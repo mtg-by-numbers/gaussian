@@ -74,6 +74,12 @@ pub mod link {
     /// writes it and the cast listing (`control::cast::origin::turn_permit`)
     /// reads it. M1T-7's.
     pub const CAST_THIS_TURN: u16 = 0x7E03;
+    /// Id on a Saga with read ahead holding the chapter number its controller
+    /// chose as it entered (1 to its final chapter number; CR 702.155b,
+    /// 715.3b). Per-turn: it lasts exactly the turn the Saga entered, the turn
+    /// a chapter ability triggers only on that exact count (CR 702.155a).
+    /// LAY-S5's.
+    pub const READ_AHEAD: u16 = 0x7E04;
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
@@ -87,6 +93,7 @@ pub mod link {
         (RING_LEVEL, "RING_LEVEL"),
         (DAMAGE_SEAT, "DAMAGE_SEAT"),
         (CAST_THIS_TURN, "CAST_THIS_TURN"),
+        (READ_AHEAD, "READ_AHEAD"),
         (LOYALTY, "LOYALTY"),
     ];
 

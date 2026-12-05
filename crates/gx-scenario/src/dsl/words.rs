@@ -33,6 +33,7 @@ pub mod flow;
 pub mod mana;
 pub mod player_rule;
 pub mod repl;
+pub mod saga;
 pub mod spell;
 pub mod statics;
 pub mod tokens;
@@ -212,6 +213,12 @@ pub const WORD_GROUPS: &[WordGroup] = &[
         triggers: cr2_damage::TRIGGERS,
         words: cr2_damage::WORDS,
         check: cr2_damage::check,
+    },
+    WordGroup {
+        name: "saga",
+        triggers: saga::TRIGGERS,
+        words: saga::WORDS,
+        check: saga::check,
     },
     WordGroup {
         name: "player_rule",

@@ -12,7 +12,7 @@ use gx_view::ce::part::{copy_val, level_src};
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program, PullCx, Source, ViewId};
 
-use super::{chosen, enter_face_of, grant, insert};
+use super::{chapter, chosen, enter_face_of, grant, insert};
 use crate::replace::{ReplError, Rows};
 
 /// The entry of `(card, face)`, if non-empty and active at Class level 1
@@ -26,7 +26,8 @@ pub(super) fn active_entry(prog: &dyn Program, card: u16, face: u8) -> Option<En
     }
     let face = chars::printed_face(prog, card, face);
     let e = prog.entry(card, face);
-    if !e.any() {
+    // CR 702.155b: a read-ahead Saga has an entry with no counters of its own.
+    if !e.any() && !chapter::face_ahead(prog, card, face) {
         return None;
     }
     let active = chars::record_active(
@@ -159,6 +160,19 @@ where
         insert(rows, at, chosen::mark_row(ev.batch, me, link))?;
         at += 1;
         chose = true;
+    }
+    // CR 702.155b, 715.3b: a Saga with read ahead chooses its lore count as it
+    // enters; its one lore row (merged with granted counters) is raised to the
+    // answer by the entry stage.
+    if chapter::ahead(g, pcx.prog, ev) {
+        insert(
+            rows,
+            at,
+            chosen::mark_row(ev.batch, me, chapter::READ_AHEAD_LINK),
+        )?;
+        at += 1;
+        chose = true;
+        grant::add_counter(acc, gx_view::sba_cand::counter::LORE, 1)?;
     }
     // CR 107.3m: X is the X its spell was cast with, 0 otherwise.
     let x = if create {

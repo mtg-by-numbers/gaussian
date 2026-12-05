@@ -75,6 +75,7 @@ pub fn kind(k: &Value) -> Result<Counter, Refusal> {
     match name {
         "StunCounter" => Ok(Counter::Stun),
         "PageCounter" => Ok(Counter::Page),
+        "LoreCounter" => Ok(Counter::Lore),
         _ => Err(format!("CounterName::{name}")),
     }
 }

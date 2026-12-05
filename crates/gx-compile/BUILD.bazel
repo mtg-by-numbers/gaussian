@@ -31,6 +31,7 @@ gx_tests(
         "census_target_reads",
         "fx10_layout_pool",
         "kicked_target_real",
+        "saga_rows",
         "support_rows",
     ],
     census_data = [

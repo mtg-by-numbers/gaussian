@@ -63,6 +63,7 @@ groups! {
     cr2_keywords::Cr2Keywords + SCOPED,
     cr2_layouts::Cr2Layouts + SCOPED,
     cr2_damage::Cr2Damage + SCOPED,
+    sagas::Sagas + SCOPED,
     // M1 lane stubs (SEAM-M1): one group per queued M1 brief, filled by
     // that lane in its own file.
     m1_l17::M1L17 + HOMES + SCOPED + PLAN,

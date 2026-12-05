@@ -11,6 +11,7 @@
 pub use super::words::ability::{Activated, Owner, Triggered};
 pub use super::words::faces::LAYOUTS;
 pub use super::words::player_rule::RuleWord;
+use super::words::saga::SagaWords;
 use super::words::{self, ability::FilterWords};
 use super::words::{attach::AttachWords, effects::EffectWords, face::FaceWords};
 use super::words::{
@@ -247,6 +248,8 @@ pub struct Def {
     pub cr2_keywords: Cr2KeywordsWords,
     /// The `layouts` lane's words (`words::cr2_layouts`).
     pub cr2_layouts: Cr2LayoutsWords,
+    /// `chapter` (CR 715.2): a Saga's chapter abilities (`words::saga`).
+    pub saga: SagaWords,
     /// `replacement` (CR 614.1, 615.1): its replacement definitions.
     pub repl: ReplWords,
 }

@@ -32,6 +32,7 @@ mod poc;
 pub mod protection;
 pub mod replace;
 pub mod rule;
+pub mod saga;
 pub mod statics;
 pub mod tokens;
 mod trig;
@@ -87,6 +88,8 @@ pub struct RealBook {
     /// `Program::static_min_level`, `Program::trigger_min_level`,
     /// `Program::ability_level_req`).
     class: class::Levels,
+    /// The Saga chapter facts (`Program::has_sagas` and its readers).
+    sagas: saga::Sagas,
     /// The Case gates (`Program::has_cases` and the solved gates).
     cases: case::Cases,
     /// Token faces: rows past the cards ([`tokens`]).
@@ -282,6 +285,18 @@ impl Program for RealBook {
         };
         self.class.ability_req(k / 8, (k % 8) as u8)
     }
+    fn has_sagas(&self) -> bool {
+        self.sagas.any()
+    }
+    fn saga_subtype(&self) -> u16 {
+        self.sagas.subtype()
+    }
+    fn final_chapter(&self, card: u16, _: u8) -> u8 {
+        self.sagas.final_chapter(card)
+    }
+    fn trigger_chapter(&self, card: u16, _: u8, i: u8) -> u8 {
+        self.sagas.trigger_chapter(card, i)
+    }
     fn has_cases(&self) -> bool {
         self.cases.any()
     }
@@ -332,7 +347,10 @@ impl Program for RealBook {
         self.trigger_row(k / 8, (k % 8) as u8)
     }
     fn has_entries(&self) -> bool {
-        self.enter.any()
+        self.enter.any() || self.sagas.any_read_ahead()
+    }
+    fn read_ahead(&self, card: u16, _: u8) -> bool {
+        self.sagas.read_ahead(card)
     }
     fn entry(&self, card: u16, _: u8) -> gx_prog::enter::Entry {
         self.enter.of_card(card)
@@ -541,6 +559,7 @@ impl RealBook {
         let triggers = rows.iter().any(|r| !r.triggers.is_empty());
         let statics = statics::Statics::of(&rows)?;
         let class = class::Levels::of(&rows);
+        let sagas = saga::Sagas::of(&rows, &st)?;
         let enter = enter::Entries::of(&rows);
         let cmdr = cmdr::Identities::of(&rows);
         let cost_mods = costred::CostMods::of(&rows);
@@ -577,6 +596,7 @@ impl RealBook {
         Ok(Self {
             statics,
             class,
+            sagas,
             cases,
             tokens: token_names.len(),
             faces,

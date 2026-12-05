@@ -26,7 +26,8 @@ use gx_prog::filter::seats;
 use gx_prog::op::REGS;
 
 /// The object counter kinds checked on each battlefield permanent (CR 122.1):
-/// `±1/±1`, loyalty, defense, stun and page, the ids the checks read.
+/// `±1/±1`, loyalty, defense, stun, page and lore (CR 715.2b), the ids the
+/// checks read.
 const OBJ: &[u8] = &[
     super::counter::PLUS_ONE,
     super::counter::MINUS_ONE,
@@ -34,6 +35,7 @@ const OBJ: &[u8] = &[
     super::counter::DEFENSE,
     super::counter::STUN,
     super::counter::PAGE,
+    super::counter::LORE,
 ];
 
 /// The seat counter kinds checked on each live seat (CR 122.1f, 122.1g,

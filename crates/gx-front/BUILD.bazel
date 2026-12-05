@@ -65,6 +65,7 @@ gx_tests(
         "performed",
         "readings",
         "sacrifice_effect",
+        "saga",
         "source_cache",
         "sweep_m1l_21",
         "this_way",

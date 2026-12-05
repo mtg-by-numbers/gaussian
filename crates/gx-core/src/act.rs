@@ -485,6 +485,10 @@ where
     let inherent_dmg = (run.phase1 || crate::trigger::inherent::ring_active(g))
         && crate::trigger::inherent::has_combat_damage(g, rows);
     let siege_rem = crate::trigger::siege::has_defense_removal(pcx.prog, rows);
+    // CR 715.2b: a Saga's lore rows are one per object per batch.
+    if pcx.prog.has_sagas() {
+        crate::trigger::program::chapter::one_lore_row_each(rows).map_err(ActError::Trigger)?;
+    }
     if !combat
         && !inherent_dmg
         && !siege_rem

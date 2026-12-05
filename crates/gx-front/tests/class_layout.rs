@@ -449,7 +449,7 @@ fn other_layouts_and_malformed_class_faces_still_refuse() {
         }}"#,
         upkeep_gain(1)
     );
-    for layout in ["case", "saga", "transform", "adventure", "split"] {
+    for layout in ["case", "transform", "adventure", "split"] {
         let f = face(layout, &plain_enchantment);
         assert_eq!(
             lower::judge(&schema, &f).unwrap_err(),

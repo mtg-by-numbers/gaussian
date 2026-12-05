@@ -45,7 +45,7 @@ pub use link::{delay, reflexive};
 pub mod keyword;
 pub(crate) mod layer6;
 pub(crate) mod player;
-mod program;
+pub(crate) mod program;
 mod resolving;
 pub mod siege;
 pub use resolving::{Resolved, resolve, still_holds};

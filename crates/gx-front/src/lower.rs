@@ -27,6 +27,7 @@ pub mod index;
 pub mod mech;
 pub mod play;
 pub mod proto;
+pub mod saga;
 pub mod statics;
 pub mod tokens;
 
@@ -91,6 +92,7 @@ pub const LOWERED: &[&str] = &[
     "Ability::WithPresentation",
     "Ability::Triggered",
     "Ability::Class",
+    "Ability::Saga",
     "Ability::Mystery",
     "Ability::Prototype",
     // Trigger events (CR 603.1, 603.6, 500.1).
@@ -103,6 +105,9 @@ pub const LOWERED: &[&str] = &[
     "EventSpec::FirstEachTurn",
     "EventSpec::NthEachTurn",
     "EventSpec::ClassLevel",
+    "EventSpec::SagaChapter",
+    // Lore counters (CR 122.1, 715.3), beside the lane's stun and page.
+    "CounterName::LoreCounter",
     "BatchPer::Whole",
     "TurnPoint::UpkeepBegins",
     "TurnPoint::DrawStepBegins",
@@ -607,7 +612,8 @@ pub fn judge(schema: &Schema, f: &FaceRec) -> Result<Lowered, Vec<Refusal>> {
     if !(f.layout == "normal"
         || (f.layout == "class" && class::is_class_face(&f.card))
         || (f.layout == "case" && case::is_case_face(&f.card))
-        || (f.layout == "prototype" && proto::is_prototype_face(&f.card)))
+        || (f.layout == "prototype" && proto::is_prototype_face(&f.card))
+        || f.layout == "saga")
     {
         return Err(vec![format!("Layout::{}", f.layout)]);
     }

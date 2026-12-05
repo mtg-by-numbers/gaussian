@@ -29,7 +29,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 703.4c | Untap the active player's permanents | `gx-core::control::step` untap entry op, through `repl_index` | `frame` | follows; gx follows (1 scn) |
 | 703.4d | Draw in the draw step | `gx-core::control::step` draw entry op | `frame` | follows; gx follows (1 scn) |
 | 703.4e | Archenemy: set a scheme in motion | `gx-core::control::step` precombat main entry op on the reserved scheme deck zone ([landing](../hld/15-everything-in.md)) | `deferred` | n/a |
-| 703.4f | Lore counters on Sagas in the precombat main phase | `gx-core::control::step` precombat main entry op | `frame` | partial: precombat main-phase Saga lore-counter turn-based action incomplete; gx unbuilt |
+| 703.4f | Lore counters on Sagas in the precombat main phase | `gx-core::control::step::lore` precombat main entry action; scenario: `its-controllers-precombat-main-phase-adds-a-lore-counter-and-chapter-ii-triggers` | `frame` | partial: precombat main-phase Saga lore-counter turn-based action incomplete |
 | 703.4g | Roll to visit Attractions | `gx-core::control::step` precombat main entry op | `frame` | not-impl: no Attraction deck; gx unbuilt |
 | 703.4h | Choose the player to attack in some multiplayer games | `gx-core::control::combat` beginning of combat op | `frame` | n/a: every attacker picks |
 | 703.4i | Declare attackers | `gx-core::control::combat` | `frame` | follows; gx follows (1 scn) |
@@ -62,7 +62,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 704.5p | A battle or creature attached to something | `gx-view::sba_cand` SBA check on `ATTACH`, `CHARS_TYPES` | `check` | follows; gx follows (1 scn) |
 | 704.5q | +1/+1 and -1/-1 counters annihilate | `gx-view::sba_cand` SBA check on `COUNTERS` | `check` | follows; gx follows (1 scn) |
 | 704.5r | More counters than an ability allows | `gx-view::sba_cand` SBA check on `COUNTERS`, `CHARS_ABILITIES` | `check` | not-impl: counter-cap excess removal SBA absent; gx unbuilt |
-| 704.5s | Saga with lore at or above its final chapter | `gx-view::sba_cand` SBA check on `COUNTERS` (not built: no check function in `sba_cand`, no action in `gx-core::control::sba`); pending-trigger read | `check` | follows; gx unbuilt |
+| 704.5s | Saga with lore at or above its final chapter | `gx-view::sba_cand::saga` check and `gx-core::control::sba::saga` action, held by a chapter ability that has triggered and not left the stack; scenarios: `it-stays-while-its-final-chapter-is-on-the-stack-and-is-sacrificed-after-it-resolves`, `a-sagas-non-chapter-trigger-on-the-stack-does-not-keep-it` | `check` | follows |
 | 704.5t | Venture marker on the last room of a dungeon | `gx-view::sba_cand` seat SBA check on the dungeon record (not built: no dungeon record and no check function in `sba_cand`, no action in `gx-core::control::sba`) | `check` | follows; gx unbuilt |
 | 704.5u | Space sculptor: creatures without a sector get one | `gx-view::sba_cand` SBA check; `control::choose` | `check` | not-impl: space sculptor sector-assignment SBA absent; gx unbuilt |
 | 704.5v | Siege with 0 defense, not a pending or stack trigger source | `gx-view::sba_cand::battle::defense_bit` (`crates/gx-view/src/sba_cand/battle.rs`, `obj::SIEGE_DEFENSE`); `gx-core::control::sba::siege::filter_triggered` (`crates/gx-core/src/control/sba/siege.rs`); `gx-core::control::sba::rows::action_of` (`crates/gx-core/src/control/sba/rows.rs`) | `check` | follows; gx follows (2 scn) |

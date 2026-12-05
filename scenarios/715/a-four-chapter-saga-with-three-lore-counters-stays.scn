@@ -1,0 +1,40 @@
+# The final chapter number is the greatest chapter number the Saga has (CR
+# 715.2d): "the greatest N among the chapter abilities the permanent has
+# now". A four-chapter Saga whose chapter III has resolved at three lore
+# counters stays on the battlefield; it waits for chapter IV.
+scenario a-four-chapter-saga-with-three-lore-counters-stays
+cites 715.2d
+source cr-rule 715.2d
+seats 2
+format duel
+tag layouts saga
+def "Long Chronicle" enchantment subtype Saga cost {2}{U} chapter 1 "GAIN_LIFE ctx.controller, #1; RET" chapter 2 "GAIN_LIFE ctx.controller, #2; RET" chapter 3 "GAIN_LIFE ctx.controller, #4; RET" chapter 4 "GAIN_LIFE ctx.controller, #8; RET"
+
+[setup]
+card p1 battlefield "Long Chronicle" as @saga counter lore 2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @saga lore 1
+
+[expect]
+events TriggerPend 1
+counter @saga lore 3
+
+[actions]
+p1 pass
+
+[expect]
+count p1 stack 1
+
+[actions]
+p2 pass
+
+[expect]
+life p1 24
+count p1 stack 0
+counter @saga lore 3
+zone @saga battlefield

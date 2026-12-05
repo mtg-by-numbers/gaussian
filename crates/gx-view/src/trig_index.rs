@@ -256,6 +256,9 @@ pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             On::Damage => (EventKind::DamageDealt, 0),
             On::Discard => (EventKind::ZoneMove, 0),
             On::Transforms | On::ClassLevel => (EventKind::SetFace, 0),
+            // CR 715.2b: a chapter ability waits for lore counters put on its
+            // Saga; the qualifier drops every other counter kind.
+            On::Chapter => (EventKind::AddCounters, crate::sba_cand::counter::LORE),
             On::TurnedFaceUp => (EventKind::TurnFaceUp, 0),
             On::ManifestDread | On::RingTempts | On::Unblocked | On::BlockersDeclared => {
                 (EventKind::Act, 0)

@@ -635,7 +635,8 @@ pub fn carries_group(on: &On) -> bool {
         | On::RingTempts
         | On::Unblocked
         | On::BlockersDeclared
-        | On::ClassLevel => false,
+        | On::ClassLevel
+        | On::Chapter => false,
     }
 }
 
