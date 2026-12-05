@@ -4,7 +4,7 @@
 //! face of the normal layout.
 
 use super::super::mutant::Mutation;
-use super::ScenarioProgram;
+use super::{Row, ScenarioProgram};
 use crate::dsl::{Def, FaceNames, LAYOUTS};
 use gx_prog::spell::Spell;
 use gx_view::ce::part::split;
@@ -118,4 +118,35 @@ pub(super) fn spell(p: &ScenarioProgram, card: u16, face: u8) -> Option<Spell<'_
         Mutation::FusedSharedDeadMask if fuse && face == 1 => Spell { targets: &[], ..s },
         _ => s,
     })
+}
+
+impl ScenarioProgram {
+    pub(super) fn at(&self, card: u16) -> Option<&Row> {
+        self.rows.get(*self.bound.get(&card)?)
+    }
+
+    /// The row of face `face` of `card`, if it has one.
+    pub(super) fn face_at(&self, card: u16, face: u8) -> Option<&Row> {
+        self.rows.get(self.face_row(card, face)?)
+    }
+
+    /// The row of face `face` of `card`: its own for face 0, else the def
+    /// its `back` or `half` names; none for a face it does not have.
+    pub(super) fn face_row(&self, card: u16, face: u8) -> Option<usize> {
+        let row = *self.bound.get(&card)?;
+        match face {
+            0 => Some(row),
+            f => self.rows.get(row)?.faces.get(usize::from(f) - 1).copied(),
+        }
+    }
+
+    /// Whether `card` was defined with `ascend` (CR 702.131b).
+    pub(crate) fn is_ascend_card(&self, card: u16) -> bool {
+        self.at(card).is_some_and(|r| r.ascend)
+    }
+}
+
+/// The hybrid and Phyrexian symbols of face `face` of `card` (CR 107.4e, 107.4f).
+pub(super) fn flex(p: &ScenarioProgram, card: u16, face: u8) -> &[gx_prog::spell::FlexPip] {
+    p.face_at(card, face).map_or(&[], |r| &r.flex)
 }

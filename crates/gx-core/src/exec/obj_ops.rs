@@ -158,7 +158,10 @@ impl Exec<'_> {
         let n = g.regions().n;
         let tapped = st & status::TAPPED != 0;
         // CR 701.26a: only an untapped permanent taps; only a tapped one untaps.
-        if zn == zone::battlefield(n) && tapped == (op == Opcode::Untap) {
+        let real = tapped == (op == Opcode::Untap);
+        // CR 603.2e: a "becomes tapped" trigger needs a real change.
+        let wrong = op == Opcode::Tap && gx_state::mutant::on("tap-ignores-tapped-state");
+        if zn == zone::battlefield(n) && (real || wrong) {
             let ev = if op == Opcode::Tap {
                 let obj = ObjRef {
                     slot: si as u16,

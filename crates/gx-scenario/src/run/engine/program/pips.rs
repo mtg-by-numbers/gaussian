@@ -62,3 +62,21 @@ pub fn split_flex(m: &str) -> Result<(String, Vec<FlexPip>, u16), String> {
     }
     Ok((rest, flex, x))
 }
+
+/// A spell's printed cost: its fixed pips and its hybrid and Phyrexian symbols
+/// (CR 107.4e, 107.4f). An `{X}` is not built here.
+pub fn spell_cost(m: &str) -> Result<(Pips, Vec<FlexPip>), String> {
+    if !m.contains('/') {
+        return Ok((pips(m, false)?, Vec::new()));
+    }
+    let (rest, flex, x) = split_flex(m)?;
+    if x > 0 {
+        return Err("mana symbol {X} is not built yet".into());
+    }
+    Ok((pips(&rest, false)?, flex))
+}
+
+/// The mana value the symbols add (CR 202.3f, 202.3g).
+pub fn flex_value(flex: &[FlexPip]) -> u8 {
+    flex.iter().map(|f| f.mana_value()).sum()
+}

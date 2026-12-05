@@ -1,0 +1,44 @@
+# "Whenever this creature attacks or blocks, each player draws a card" is two
+# trigger conditions sharing one effect (CR 603.1b): either event alone puts
+# the ability on the stack. Here only the second condition, blocking, occurs, and
+# the shared effect runs, so both seats draw.
+scenario a-trigger-on-either-of-two-events-shares-one-body
+cites 603.1b
+source cr-rule 603.1b
+seats 2
+format duel
+tag trigger combat oracle
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Gate Golem" oracle 75269a31-3819-4410-8bb7-10de16810a5e
+
+[setup]
+card p1 battlefield "Plain Bear" as @bear
+card p2 battlefield "Gate Golem" as @golem
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @bear p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+
+[actions]
+p2 block @golem @bear
+
+[expect]
+blocking @golem
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 1
+count p2 hand 1

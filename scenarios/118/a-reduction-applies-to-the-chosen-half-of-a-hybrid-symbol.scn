@@ -1,0 +1,33 @@
+# A cost reduction applies after the payer has chosen one half of each hybrid
+# symbol (CR 118.7e). A {W/U}{W/U} spell reduced by {W}: choosing white for one
+# symbol and blue for the other leaves {U} to pay, so the white mana stays in
+# the pool.
+scenario a-reduction-applies-to-the-chosen-half-of-a-hybrid-symbol
+cites 118.7e
+source cr-rule 118.7e
+seats 4
+format commander
+tag cast cost reduce multiplayer
+def "White Lantern" artifact cost {1} cost-reduce "{W}" you
+def "Twin Pair Charm" instant cost {W/U}{W/U} does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+life p1 40
+card p1 battlefield "White Lantern" as @lantern
+card p1 hand "Twin Pair Charm" as @charm
+mana p1 {W}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @charm
+p1 choose 0
+p1 choose 1
+
+[expect]
+zone @charm stack
+pool p1 1

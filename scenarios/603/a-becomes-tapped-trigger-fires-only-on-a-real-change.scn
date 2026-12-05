@@ -1,0 +1,34 @@
+# "Whenever this becomes tapped" is a state change, so it triggers only when the
+# permanent goes from untapped to tapped (CR 603.2e). Tapping a creature that is
+# already tapped changes nothing and triggers nothing; untapping it and tapping
+# it again is a real change and triggers once.
+scenario a-becomes-tapped-trigger-fires-only-on-a-real-change
+cites 603.2e
+source cr-rule 603.2e
+seats 2
+format duel
+tag trigger status
+def "Moss Cub" creature 2/2 triggered taps this "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Moss Cub" tapped as @cub
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op TAP @cub
+
+[expect]
+tapped @cub
+events TriggerPend 0
+decision p1 priority main1
+
+[actions]
+p1 op UNTAP @cub
+p1 op TAP @cub
+
+[expect]
+tapped @cub
+events TriggerPend 1

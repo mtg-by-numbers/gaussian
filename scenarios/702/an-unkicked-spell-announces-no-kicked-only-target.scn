@@ -3,7 +3,7 @@
 # and the register of the other is never set, so its destroy is skipped
 # (CR 608.2b).
 scenario an-unkicked-spell-announces-no-kicked-only-target
-cites 702.33g
+cites 702.33g 601.4
 source cr-rule 702.33g
 seats 2
 format duel
