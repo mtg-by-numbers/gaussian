@@ -12,6 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lanes  # noqa: E402
 import pins  # noqa: E402
+import test_diffbase as tdb  # noqa: E402
 
 TOML = """\
 override = "lane-override"
@@ -221,6 +222,23 @@ class Script(unittest.TestCase):
         p = self.run_script("--labels", "")
         self.assertEqual(p.returncode, 0)
         self.assertIn("has no tools/ci/lanes.toml", p.stdout)
+
+
+class StaleMerge(unittest.TestCase):
+    def test_a_lane_file_main_gained_after_the_base_is_not_the_pull_requests(self):
+        with tdb.scratch() as repo:
+            tdb.git(repo, "init", "-q", "-b", "main")
+            newer, _, _ = tdb.stale_merge(repo)
+            toml = '[[lane]]\nname = "cr"\nbranches = ["cr[0-9]*-*"]\npaths = ["docs/rules/**"]\n'
+            # the claims are read from the base the event names, which is the newer main
+            tdb.git(repo, "checkout", "-q", "main")
+            tdb.commit(repo, "tools/ci/lanes.toml", toml)
+            newer = tdb.git(repo, "rev-parse", "HEAD")
+            tdb.git(repo, "checkout", "-q", "merge")
+            r = subprocess.run([sys.executable, os.path.join(HERE, "lanes.py"), "--base", newer, "--head-ref", "other",
+                                "--labels", ""], cwd=repo, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertNotIn("claimed", r.stdout)
 
 
 if __name__ == "__main__":

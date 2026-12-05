@@ -6,7 +6,7 @@
 # its controller and leaves the fourth — which attacks the third seat — and the
 # fifth — which attacks the caster's planeswalker — alone.
 scenario attacking-you-is-the-seat-not-any-attacker
-cites 508.1b
+cites 508.1b 508.6
 source cr-rule 508.1b
 seats 3
 format commander

@@ -172,18 +172,27 @@ impl RawSearch {
         }
         let leaf = match self.leaf_weights.as_deref() {
             None => d.leaf,
-            Some(&[life, hand, permanents, stats, commander]) => {
-                let w = |v: i64| i16::try_from(v).ok().filter(|v| (-99..=99).contains(v));
-                match (w(life), w(hand), w(permanents), w(stats), w(commander)) {
-                    (Some(life), Some(hand), Some(permanents), Some(stats), Some(commander)) => {
-                        Leaf::Weighted(Weights {
-                            life,
-                            hand,
-                            permanents,
-                            stats,
-                            commander,
-                        })
-                    }
+            Some(row @ (&[_, _, _, _, _] | &[_, _, _, _, _, _])) => {
+                let w = |i: usize| {
+                    let v = row.get(i).copied().unwrap_or(0);
+                    i16::try_from(v).ok().filter(|v| (-99..=99).contains(v))
+                };
+                match (w(0), w(1), w(2), w(3), w(4), w(5)) {
+                    (
+                        Some(life),
+                        Some(hand),
+                        Some(permanents),
+                        Some(stats),
+                        Some(commander),
+                        Some(stack),
+                    ) => Leaf::Weighted(Weights {
+                        life,
+                        hand,
+                        permanents,
+                        stats,
+                        commander,
+                        stack,
+                    }),
                     _ => {
                         return Err((
                             "leaf_weights",
@@ -193,7 +202,7 @@ impl RawSearch {
                 }
             }
             Some(_) => {
-                let m = "`leaf_weights` is five integers: life, hand, permanents, stats, commander";
+                let m = "`leaf_weights` is five or six integers: life, hand, permanents, stats, commander, stack";
                 return Err(("leaf_weights", m.into()));
             }
         };
@@ -289,10 +298,14 @@ pub fn label(policy: &str, s: &Search) -> String {
     }
     if c.leaf.weights() != dc.leaf.weights() {
         let w = c.leaf.weights();
-        parts.push(format!(
+        let mut label = format!(
             "leaf_weights={}.{}.{}.{}.{}",
             w.life, w.hand, w.permanents, w.stats, w.commander
-        ));
+        );
+        if w.stack != 0 {
+            label.push_str(&format!(".{}", w.stack));
+        }
+        parts.push(label);
     }
     if parts.is_empty() {
         policy.to_owned()

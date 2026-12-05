@@ -84,7 +84,11 @@ pub(crate) fn defenders<G: EmitStore, D: Buffer>(
         }
         *total += 1;
     };
-    let opponent = |s: usize| s != usize::from(attacking) && s < n && left & (1u8 << (s & 7)) == 0;
+    let opponent = |s: usize| {
+        (s != usize::from(attacking) || gx_state::mutant::on("reselect-offers-attacking-seat"))
+            && s < n
+            && left & (1u8 << (s & 7)) == 0
+    };
     for s in (0..n).filter(|&s| opponent(s)) {
         take(
             Defender {

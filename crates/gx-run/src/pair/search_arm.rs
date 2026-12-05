@@ -26,9 +26,10 @@
 //! `-skip` (`skip_pass`), `-opp<N>` (`opponent_limit` N in 1..=6; `-opp0` is
 //! `opponent_nodes` off), `-pay<N>` (`payment_plans` N in 1..=3), `-leaf1`
 //! (`leaf: Leaf::Played`) or, in its place, `-w<life>.<hand>.<permanents>.<stats>.<commander>`
-//! (`leaf: Leaf::Weighted`, a weight row of the leaf's five signals, the
+//! (`leaf: Leaf::Weighted`, a weight row of the leaf's signals, the
 //! commander weight written unsigned: `-w1.2.1.1.2` is the plain leaf and
-//! `-w1.0.3.1.2` the played leaf with a card in hand worth nothing, LEAF-1),
+//! `-w1.0.3.1.2` the played leaf with a card in hand worth nothing, LEAF-1;
+//! a sixth entry weighs a spell on the stack, `-w1.2.3.1.2.2`, LEAF-3),
 //! and `-settle` (`leaf_settle: Settle::Stack`), as in
 //! `search-tree-100-skip-opp2-pay3-leaf1-settle`. `search-tree-tt-<sims>` is an alias of
 //! `search-tree-<sims>-tt`. The flat strategy takes no suffix.
@@ -182,9 +183,10 @@ fn digits(s: &str) -> Option<u32> {
         .flatten()
 }
 
-/// A leaf weight row, `<life>.<hand>.<permanents>.<stats>.<commander>` (LEAF-1):
-/// five counts of digits, each at most 99. The commander weight is written
-/// unsigned and applied negative, as the formula subtracts it.
+/// A leaf weight row, `<life>.<hand>.<permanents>.<stats>.<commander>` (LEAF-1)
+/// and optionally `.<stack>` (LEAF-3; 0 when left out): counts of digits, each
+/// at most 99. The commander weight is written unsigned and applied negative,
+/// as the formula subtracts it.
 fn weights(s: &str) -> Option<Weights> {
     let mut it = s.split('.');
     let mut next = || -> Option<i16> {
@@ -197,8 +199,15 @@ fn weights(s: &str) -> Option<Weights> {
         permanents: next()?,
         stats: next()?,
         commander: -next()?,
+        stack: 0,
     };
-    it.next().is_none().then_some(w)
+    match it.next() {
+        None => Some(w),
+        Some(t) => {
+            let stack = i16::try_from(digits(t)?).ok().filter(|&n| n <= 99)?;
+            it.next().is_none().then_some(Weights { stack, ..w })
+        }
+    }
 }
 
 /// One tree option token: its rank in the grammar, `Some(None)` when `t` is
@@ -675,6 +684,9 @@ mod tests {
         assert_eq!(row("search-tree-100-w1.2.1.1.2"), Weights::PLAIN);
         assert_eq!(row("search-tree-100-w1.2.3.1.2-settle"), Weights::PLAYED);
         assert_eq!(row("search-tree-100-leaf1"), Weights::PLAYED);
+        // A sixth entry weighs a spell on the stack (LEAF-3); left out, it is 0.
+        assert_eq!(row("search-tree-100-w1.2.3.1.2.2"), Weights::COUNTED);
+        assert_eq!(row("search-tree-100-w1.2.3.1.2.0"), Weights::PLAYED);
         let (_, c) = config("search-tree-100-w1.0.3.1.2-settle")
             .unwrap()
             .unwrap();
@@ -691,9 +703,11 @@ mod tests {
         for bad in [
             "search-tree-100-w",
             "search-tree-100-w1.2.3.1",
-            "search-tree-100-w1.2.3.1.2.0",
             "search-tree-100-w1.2.3.1.-2",
             "search-tree-100-w1.2.100.1.2",
+            "search-tree-100-w1.2.3.1.2.2.0",
+            "search-tree-100-w1.2.3.1.2.100",
+            "search-tree-100-w1.2.3.1.2.",
             "search-tree-100-leaf1-w1.2.3.1.2",
             "search-tree-100-settle-w1.2.3.1.2",
             "search-flat-100-w1.2.3.1.2",
