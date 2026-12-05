@@ -118,7 +118,10 @@ impl<B: MarkOps> Regions<'_, B> {
         self.facts_copy_put(si, facts);
         let sl = self.slots.get_mut(si).ok_or(EmitError::BadOperand(k))?;
         sl.card = o.card;
-        sl.face = o.face;
+        sl.face = match crate::mutant::on("copy-spell-face-dropped") {
+            true => 0,
+            false => o.face,
+        };
         sl.cast_as = o.cast_as;
         sl.cast_x = o.cast_x;
         sl.cast_flags = o.cast_flags;

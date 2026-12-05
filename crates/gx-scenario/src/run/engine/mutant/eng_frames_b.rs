@@ -1,0 +1,61 @@
+//! `gx-scenario::run::engine::mutant::eng_frames_b`: engine points for the Class
+//! level designation and the Case solved designation (CR 717.2c, 717.3, 720.3,
+//! 720.3a, 720.3b, 720.3c). A variant is a one-line wrong branch behind
+//! `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on for
+//! each engine call (docs/hld/16-scenarios.md, "Engine points"). Compiled in a
+//! debug build only.
+
+group! {
+    EngFramesB;
+    /// A resolving Class level bar raises no level, so "becomes level N" never
+    /// happens (CR 717.2c).
+    ClassBarGainsNoLevel,
+    /// A Class's abilities under no level bar stop working once it is above
+    /// level 1 (CR 717.3).
+    ClassUnbarredLapses,
+    /// A resolving "to solve" trigger solves nothing (CR 720.3a).
+    CaseSolveSkipped,
+    /// The solve event is emitted but the Case keeps no solved designation
+    /// (CR 720.3b).
+    SolvedDesignationDropped,
+    /// A "Solved" trigger works whether or not its Case is solved (CR 720.3c).
+    SolvedGateIgnoresDesignation,
+}
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::ClassBarGainsNoLevel, "class-bar-gains-no-level"),
+    (M::ClassUnbarredLapses, "class-unbarred-lapses"),
+    (M::CaseSolveSkipped, "case-solve-skipped"),
+    (M::SolvedDesignationDropped, "solved-designation-dropped"),
+    (
+        M::SolvedGateIgnoresDesignation,
+        "solved-gate-ignores-designation",
+    ),
+];
+
+/// No engine point is rule-wide: each is claim-scoped to its scenario.
+pub const ALL: &[(M, &[&str])] = &[];
+
+const CLASS: &str = "an-unbarred-ability-works-after-the-class-gains-a-level";
+const SOLVES: &str = "a-case-with-an-empty-hand-solves-at-the-end-step-and-its-solved-ability-works";
+const UNSOLVED: &str = "an-unsolved-case-does-not-use-its-solved-ability";
+
+/// Claim-scoped engine points: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (M::ClassBarGainsNoLevel, &["717.2c"], &[CLASS]),
+    (M::ClassUnbarredLapses, &["717.3"], &[CLASS]),
+    (M::CaseSolveSkipped, &["720.3", "720.3a"], &[SOLVES]),
+    (M::SolvedDesignationDropped, &["720.3b"], &[SOLVES]),
+    (M::SolvedGateIgnoresDesignation, &["720.3c"], &[UNSOLVED]),
+];
+
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::ClassBarGainsNoLevel, "gx-core::control::resolve::levels"),
+    (M::ClassUnbarredLapses, "gx-core::control::player_rules"),
+    (M::CaseSolveSkipped, "gx-core::control::resolve::levels"),
+    (M::SolvedDesignationDropped, "gx-state::event::emit::faces"),
+    (M::SolvedGateIgnoresDesignation, "gx-view::trig_index::rebuild"),
+];

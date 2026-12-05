@@ -104,7 +104,10 @@ pub(crate) fn collect<'a, G: EmitStore + ?Sized>(
             continue;
         };
         let list = prog.player_rules(card, face);
-        if list.is_empty() {
+        if list.is_empty()
+            || (gx_state::event::emit::class_level(s.ctl_base) > 1
+                && gx_state::mutant::on("class-unbarred-lapses"))
+        {
             continue;
         }
         let Some(e) = chars::get(v, usize::from(si)) else {

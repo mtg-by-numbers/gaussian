@@ -147,7 +147,7 @@ impl<B: MarkOps> Regions<'_, B> {
             }
             self.save_slot(si, slot_at::CTL_BASE, 1, ev.batch)?;
             let s = self.slot_mut(si, ev)?;
-            s.ctl_base = with_solved(s.ctl_base, true);
+            s.ctl_base = with_solved(s.ctl_base, !crate::mutant::on("solved-designation-dropped"));
             return Ok(touched(si));
         }
         let face = u8::try_from(ev.c()).map_err(|_| EmitError::BadOperand(k))?;

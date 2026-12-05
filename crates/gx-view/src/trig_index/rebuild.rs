@@ -183,7 +183,10 @@ fn add_program_triggers(
         };
         if level.is_some_and(|l| l < prog.trigger_min_level(card, face, k))
             || solved.is_some_and(|s| {
-                !crate::ce::part::case_gate::active(prog.trigger_case_gate(card, face, k), s)
+                !crate::ce::part::case_gate::active(
+                    prog.trigger_case_gate(card, face, k),
+                    s || gx_state::mutant::on("solved-gate-ignores-designation"),
+                )
             })
         {
             continue;

@@ -4,7 +4,7 @@
 # its next precombat main phase chapter III resolves and it is sacrificed
 # (CR 704.5s).
 scenario a-creature-saga-attacks-then-is-sacrificed-after-its-final-chapter
-cites 715.1a 704.5s
+cites 715.1 715.1a 704.5s
 source cr-rule 715.1a
 seats 2
 format duel
