@@ -1,0 +1,45 @@
+# "Hexproof from each colour" behaves as hexproof from white, blue, black, red
+# and green (CR 702.11g): an opponent's spell of any one colour cannot target
+# the permanent, while a colourless spell still can.
+scenario hexproof-from-each-colour-blocks-every-colour
+cites 702.11g 702.11d
+source cr-rule 702.11g
+seats 2
+format duel
+tag keyword target
+def "Prismatic Sentinel" creature 2/2 hexproof-from W U B R G
+def "White Dart" instant colour W cost {0} target creature does "DESTROY r0; RET"
+def "Blue Dart" instant colour U cost {0} target creature does "DESTROY r0; RET"
+def "Black Dart" instant colour B cost {0} target creature does "DESTROY r0; RET"
+def "Red Dart" instant colour R cost {0} target creature does "DESTROY r0; RET"
+def "Green Dart" instant colour G cost {0} target creature does "DESTROY r0; RET"
+def "Plain Dart" instant cost {0} target creature does "DESTROY r0; RET"
+
+[setup]
+card p2 battlefield "Prismatic Sentinel" as @sentinel
+card p1 hand "White Dart" as @w
+card p1 hand "Blue Dart" as @u
+card p1 hand "Black Dart" as @b
+card p1 hand "Red Dart" as @r
+card p1 hand "Green Dart" as @g
+card p1 hand "Plain Dart" as @plain
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @w
+not-castable @u
+not-castable @b
+not-castable @r
+not-castable @g
+castable @plain
+
+[actions]
+p1 cast @plain target @sentinel
+p1 pass
+p2 pass
+
+[expect]
+zone @sentinel graveyard

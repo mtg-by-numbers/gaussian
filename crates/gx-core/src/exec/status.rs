@@ -547,7 +547,11 @@ impl Exec<'_> {
                 incarnation: sl.incarnation,
             }
             .to_u32();
-            let ok = sl.zone == zone::battlefield(r.n) && sl.status & status::PHASED_OUT == 0;
+            let ok = (sl.zone == zone::battlefield(r.n)
+                || gx_state::mutant::on("exert-off-battlefield"))
+                && sl.status & status::PHASED_OUT == 0
+                && (sl.status & status::TAPPED != 0
+                    || !gx_state::mutant::on("exert-untapped-ignored"));
             let prev = crate::marks::used_rows(r.links_free, r.links.len())
                 .filter_map(|i| r.links.get(i))
                 .find(|rec| rec.owner == target && rec.link == EXERT_LINK)
@@ -555,10 +559,14 @@ impl Exec<'_> {
             (target, ok, prev)
         };
         let bit = 1u16 << s;
-        if !ok || prev & bit != 0 {
+        if !ok || (prev & bit != 0 && !gx_state::mutant::on("exert-twice-cancels")) {
             return Ok(());
         }
-        let mask = prev | bit;
+        let mask = if prev & bit != 0 {
+            prev & !bit
+        } else {
+            prev | bit
+        };
         self.stage(
             Event::new(K::LinkSet, 0)
                 .with_a(target)
