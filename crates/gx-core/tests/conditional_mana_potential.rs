@@ -575,9 +575,11 @@ fn activating_conditional_creature_with_four_power_adds_two_mana_and_casts_gg() 
     let castable_before = actions
         .iter()
         .any(|(_, a)| matches!(a, Action::Cast { slot, .. } if *slot == s_gg));
+    // CR 605.3a, 601.2g, 106.1: with the 4/4 out every ability's proved arm is
+    // two mana of its colour, so the source pays {G}{G} before it is tapped.
     assert!(
-        !castable_before,
-        "{{G}}{{G}} is not pre-listed before activating conditional mana"
+        castable_before,
+        "{{G}}{{G}} is listed before activating the conditional mana"
     );
 
     // Activate ability 4 (green) at priority: with the 4/4 Beast, it puts {G}{G} in the pool.
