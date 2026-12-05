@@ -32,6 +32,10 @@ pub mod position {
     /// At the bottom in a random order (CR 401.4; `MOVE_SET` only, of
     /// cards already in their owner's library).
     pub const RANDOM: u8 = 4;
+    /// "Nth from the top" (`MOVE` only): `FROM_TOP | k`, `k` from 1 to
+    /// 0x7F the number of cards above it; a library of `k` cards or fewer
+    /// takes it on the bottom (CR 401.7).
+    pub const FROM_TOP: u8 = 0x80;
 }
 
 /// The zone number of zone code `code` for a card owned by `owner`.

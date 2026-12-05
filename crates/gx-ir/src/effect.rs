@@ -181,6 +181,11 @@ pub enum Destination {
     LibraryTop,
     /// Its owner's library, on the bottom.
     LibraryBottom,
+    // M1T-15c (D-LABEL append)
+    /// Its owner's library, `n`th from the top (`n` from 2): `n - 1` cards
+    /// above it, or on the bottom when the library holds fewer than `n`
+    /// cards (CR 401.7).
+    LibraryFromTop(u8),
 }
 
 /// One mana type `ADD_MANA` adds: W, U, B, R, G, colourless (CR 106.1).

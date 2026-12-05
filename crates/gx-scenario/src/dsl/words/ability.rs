@@ -97,6 +97,9 @@ pub enum LegWord {
     /// `cost move-to-exile N "FILTER"`: exile N such permanents (CR 118.3,
     /// 602.2b, 406.2).
     MoveToExile(u16, FilterWords),
+    /// `cost exile-from-graveyard N "FILTER"`: exile N cards of its controller's
+    /// graveyard that pass the filter (CR 118.3, 602.2b, 406.2).
+    ExileFromGraveyard(u16, FilterWords),
     /// `cost move-this-to-hand`: the source itself returns to its owner's hand
     /// as the cost (CR 118.3, 602.2b, 400.3), one object and no choice
     /// (`gx_prog::spell_legs::MOVE_SELF`).
@@ -104,6 +107,8 @@ pub enum LegWord {
     /// `cost move-this-to-exile`: the source itself is exiled as the cost
     /// (CR 118.3, 602.2b, 406.2, `gx_prog::spell_legs::MOVE_SELF_EXILE`).
     MoveThisToExile,
+    /// `cost untap-this`: `{Q}` untaps the source as the cost (CR 107.6, 602.2b, 302.6).
+    UntapThis,
     /// `cost add-counter KIND N`: put N counters of KIND on the source as a
     /// cost (CR 118.3, 602.2b); KIND is a counter id name (`stun`, `page`,
     /// `+1/+1`, ...) and N is 1 to 255.
@@ -659,6 +664,7 @@ pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
             | LegWord::TapPower(_, f)
             | LegWord::MoveToHand(_, f)
             | LegWord::MoveToExile(_, f)
+            | LegWord::ExileFromGraveyard(_, f)
             | LegWord::RequiresControl(_, f)
             | LegWord::RequiresSameName(_, f) => Some(f),
             _ => None,

@@ -298,7 +298,7 @@ fn ability_row(
                 parts::announced(m, &mut legs);
             }
             CostPart::Tap => tap = true,
-            CostPart::Untap => return Err("engine:cost untap".into()),
+            CostPart::Untap => legs.push(parts::untap_leg()),
             other => legs.push(leg(other, st)?),
         }
     }
@@ -346,6 +346,7 @@ fn ability_row(
         return Err("engine:may in a mana ability".into());
     }
     parts::check_announced(&legs, mana, paid)?;
+    parts::check_untap(&legs, tap, mana)?;
     // A mana ability runs in `Activate` with no set tail (CR 605.3a, 605.3b; D6).
     if mana && c.regs >> 4 != 0 {
         return Err("engine:set in a mana ability".into());

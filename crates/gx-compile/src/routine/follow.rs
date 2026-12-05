@@ -39,7 +39,7 @@ pub fn became_in(ev: &TriggerEvent) -> Zone {
             to,
             objects: Filter::SameObject(ObjRef::Source),
             ..
-        } => *to,
+        } if !crate::toggle::on("source-became-reads-graveyard-only") => *to,
         _ => Zone::Graveyard,
     }
 }

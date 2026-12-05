@@ -1,0 +1,45 @@
+# A real card (by Oracle id; the name here is invented): "when this dies or is
+# put into exile from the battlefield, you may put it into its owner's library
+# third from the top". It dies; the trigger finds the card it became in the
+# graveyard, a public zone (CR 400.7e), and on yes puts it under the top two
+# cards of a four-card library. Four cards are not fewer than three, so the
+# card is not put on the bottom (CR 401.7).
+scenario a-card-that-died-goes-third-from-the-top
+cites 401.7 400.7e
+source cr-rule 401.7
+seats 4
+format duel
+tag trigger zone decision oracle
+def "Returning Colossus" oracle 183891b0-b5ec-47f4-8d09-b9d3cfc4e7f1
+
+[setup]
+card p1 battlefield "Returning Colossus" as @col
+card p1 library "Filler Card" as @a
+card p1 library "Filler Card" as @b
+card p1 library "Filler Card" as @c
+card p1 library "Filler Card" as @d
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @col
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @col graveyard
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 priority main1
+zone @col library
+library p1 @a @b @col @c @d
+count p1 library 5

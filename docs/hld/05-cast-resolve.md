@@ -1616,24 +1616,35 @@ What no listing reads, so no record is needed:
   (`crates/gx-state/src/event/emit/derived/reads.rs:12-89`) and no listing
   module names their fields (searched at f44d59f4d). The oracle holds this.
 
-**The filter read-set gap (issue #2235).** Target records for `TAPPED`,
+**The filter read-set gap (issue #2235), fixed.** Target records for `TAPPED`,
 `COMBAT` and damage changes go out only when the program's target filters read
 those facets, so the records rest on the filters' read-sets.
-`Filter::with_reads` (`crates/gx-prog/src/filter.rs:393-472`) adds no facet
-for two atoms:
+`Filter::with_reads` (`crates/gx-prog/src/filter.rs`) added no facet for two
+atoms; it now adds, to `self_reads`:
 
-- `COMMANDER` (`filter.rs:443`) reads the commander marker and the token and
-  copy bits (`filter.rs:501-504`; CR 903.3): `ZONE | CHARS_BASE` (INFERRED from
-  D20 and the write-sets).
-- `ATTACKING_SEAT` (`filter.rs:446`) reads the attacked seat (`filter.rs:690`;
-  CR 508.1b): `COMBAT`.
+- `COMMANDER` (CR 903.3, 903.3a): `DESIGNATION | CHARS_BASE`. The commander
+  marker is the slot's `cmdr` byte, which `verify::slot_facets` books as
+  `DESIGNATION` (a `Designate` write), and the token and copy status bits are
+  `CHARS_BASE` (`verify.rs`, `STATUS_FACETS`). An earlier draft of this
+  section said `ZONE | CHARS_BASE`; the facet tables say otherwise.
+- `ATTACKING_SEAT` (CR 508.1b): `COMBAT`, the facet `DeclareAttacker`,
+  `RemoveFromCombat`, `ReselectAttack` and `CombatSnap` write.
 
-Without the fix, a program whose only `COMBAT` reader is such a filter would
-leave no target record at a declaration and keep a stale answer. The same gap
-reaches `ce::delta::status_scoped` on main
-(`crates/gx-view/src/ce/delta.rs:676-695`): a static whose filter tests the
-attacked seat is not re-walked when combat status alone moves (CR 611.3a;
-INFERRED, not reproduced). The fix lands first, in its own lane.
+`crates/gx-prog/tests/declared_atom.rs` pins both read-sets. The one consumer
+of `self_reads` today is `ce::delta::status_scoped`, so a static whose filter
+tests the attacked seat now sets `STATUS_SCOPE`.
+
+**TODO, found while reproducing it: a static never sees the attacked seat.**
+No scenario shows the `status_scoped` miss alone, because the layer walk
+never fills the candidate's defender: `gx_view::chars::candidate`
+(`crates/gx-view/src/chars/subtype.rs`) leaves `defender` at `NONE`, since
+`chars` does not read the combat table. So "creatures attacking you get
+-1/-0" (`static pump -1/+0 creatures where attacking-you` in the scenario
+DSL) never applies: the attacker keeps its power after the declaration
+(CR 611.3a, 508.1b). The fix gives the layer walk the combat table's
+attacked seat, which the read-set fix above already keeps current; its
+scenario is the one just described. Target and choice callers fill the
+defender themselves (`target.rs`, `choose/object.rs`) and are not affected.
 
 **Exactness.** A test's answer is a function of the facts its read-audit row
 lists. Every write to such a fact leaves a record that re-tests that answer
@@ -1703,13 +1714,36 @@ is not proposed.
 
 **Lanes.**
 
-- **IL8a** the read-set fix (#2235), its scenario and an atom test.
+- **IL8a** the read-set fix (#2235) and an atom test: done (12-05). The
+  scenario waits on the defender TODO above.
 - **IL8b** the records and lock lines, the ring, `emit`'s and `chars`'s
   appends, the record table test, and the census columns, with the listing
   still fresh: the census counts what the records would re-test.
 - The owner's go or no-go on the census (decision 5).
 - **IL10** the entries: add, drop, re-test and post, the fork copy.
 - **IL11** the every-listing check, `listing_memo_oracle` and the mutants.
+
+**Where the lanes stand (12-05).** The perf program wound down with IL8a
+landed and the rest open. What a later lane picks up:
+
+- **TODO IL8b**, then the census. The uplift above (12% to 17% of a heuristic
+  Commander decision, less in search until rollback narrows) is still
+  INFERRED; the census is what turns it into a number, and decision 5's bar
+  gates IL10 on it.
+- **TODO: kinds the record table does not name.** `TriggerPend`, `StackWord`,
+  `GroupLki`, `SourceLki`, `LibraryOrder`, `LibraryRandomBottom`, and
+  `Shuffle` of a library. Proposed: `StackWord` leaves target (stack); the
+  rest leave none (they write the library, pending rows or images no
+  listing reads). The record table test makes each one a decision.
+- **TODO: what `emit` cannot know.** `emit` (`gx-state`) has no program and
+  no `chars`, so it cannot tell whether the program's filters read `TAPPED`
+  or `COMBAT`, whether a link is a loyalty link, or which types an object has.
+  Proposed: `emit` appends the superset with a record kind per cause (target
+  on a tap, on combat, on damage) and the zone's one-hot code, and the
+  listing drops the kinds its program does not read; `chars`' appends carry
+  the types.
+- **TODO IL10, IL11** as listed.
+
 
 **Owner decisions.**
 
