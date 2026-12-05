@@ -125,9 +125,9 @@ pub struct Cr2CostsWords {
     /// `reduce-by-power "TYPE"`: card-type bit masks per total-power reduction
     /// instance (CR 601.2f, 118.7a).
     pub reduce_by_power: Vec<u16>,
-    /// `reduce-by-count ZONE "TYPES"`: type mask and zone flag per counted
-    /// reduction (CR 601.2f, 118.7a).
-    pub reduce_by_count: Vec<(u16, u16)>,
+    /// `reduce-by-count ZONE "TYPES"` and `reduce-if-count` (`count_reduce`):
+    /// one counted or conditional reduction each (CR 601.2f, 118.7a).
+    pub reduce_by_count: Vec<super::count_reduce::CountReduce>,
     /// `if-kicked`: gates the def's triggered abilities on the source's spell
     /// having been kicked (CR 702.33d, 603.4).
     pub if_kicked: bool,

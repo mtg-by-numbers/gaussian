@@ -50,7 +50,7 @@ const fn lane(m: Mana) -> usize {
     }
 }
 
-fn pips_of(cost: &[(Option<Mana>, u8)]) -> Result<Pips, Refusal> {
+pub(crate) fn pips_of(cost: &[(Option<Mana>, u8)]) -> Result<Pips, Refusal> {
     let mut pips: Pips = [0; 8];
     for &(colour, n) in cost {
         let p = pips
@@ -96,7 +96,7 @@ fn counted(flags: u16, per_types: u16, subtype: u16) -> prog::Casting {
 /// The card-type mask of a count filter: card types, alone or in one `AnyOf`,
 /// beside an optional `Permanent` or `Card` marker (always true of the zone
 /// counted). Any other clause refuses, so no count is read wrongly.
-fn type_mask(f: &gx_ir::filter::Filter) -> Option<u16> {
+pub(crate) fn type_mask(f: &gx_ir::filter::Filter) -> Option<u16> {
     use gx_ir::filter::Filter as F;
     match f {
         F::Type(t) => Some(1u16 << crate::filter::type_bit(*t)),
@@ -240,6 +240,8 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         }
         // CR 601.2b, 601.2h, 118.8: a required discard or sacrifice, paid while casting.
         Casting::AdditionalCost(c) => additional_cost(c, st, rows)?,
+        // CR 601.2f, 118.7: a reduction while a count holds (M1P-13b).
+        Casting::If(cond, rule) => crate::routine::m1p::costred::conditional(cond, rule, st)?,
         // CR 601.3, 117.1a: one face names one turn it may be cast from.
         Casting::OnlyAfterTurn(n) => {
             if *n < 2 || rows.records.iter().any(|r| r.after_turn() != 0) {

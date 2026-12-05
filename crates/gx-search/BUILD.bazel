@@ -54,6 +54,7 @@ gx_tests(
         "tree_opts": ["tests/tree/roots.rs"],
     },
     census_data = ["playout", "fair", "sim", "tree", "tree_opts", "dup_rollouts"],
+    heavy = ["tree", "dup_rollouts"],
     # The gap stop's 100/400-sim sweep is most of `tree`'s time: one seed a
     # shard (`tree_a`..`tree_c`), the rest of `tree` in `tree`.
     shards = {"tree": ["a", "b", "c"]},
