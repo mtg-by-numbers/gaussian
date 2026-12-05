@@ -7,14 +7,19 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::{self, Row};
+use gx_compile::statics::Op;
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
 use gx_prog::combat::{Kind, Scope};
 use gx_prog::filter::{atom, cmp};
+use gx_prog::op::d02_ir_program_filters::signature_keywords as kw;
 
 /// 78cb1f05: each creature you control with power 4 or greater can't be
 /// blocked by more than one creature.
 const BIG: &str = r#"{"abilities":[{"args":{"affected":{"Objects":{"args":{"filter":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"},{"args":{"property":"Power","test":{"args":{"comparison":"GreaterOrEqual","value":{"args":4,"kind":"Constant"}},"kind":"Compare"}},"kind":"Property"}],"kind":"AllOf"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}},"changes":[{"args":{"CombatGroup":{"amount":{"args":1,"kind":"Constant"},"comparison":"LessOrEqual","others_only":false,"participants":{"kind":"Any"},"role":"BlockedAttacker"}},"kind":"Rule"}],"kind":"Ordinary"},"kind":"Static"}],"characteristics":{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":4},{"Color":"Green"}],"power_toughness":[6,5],"subtypes":["Troll"],"supertypes":[]}}"#;
+
+/// 84275aab: Clues you control have exalted.
+const CLUES: &str = r#"{"abilities":[{"args":{"kind":"Flying"},"kind":"Keyword"},{"args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"args":{"operation":{"args":{"action":{"Investigate":{"times":null}},"actor":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"Keyword"},"result":4294967295},"kind":"Effect"}]},"event":{"ZoneChange":{"from":"Battlefield","objects":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"},{"args":{"kind":"Token"},"kind":"Not"}],"kind":"AllOf"},"to":"Graveyard"}},"intervening_if":null,"limits":{"per_turn":null,"total":null}},"kind":"Triggered"},{"args":{"ability":{"args":{"affected":{"Objects":{"args":{"filter":{"args":[{"args":"Clue","kind":"Subtype"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}},"changes":[{"args":{"args":{"amount":null,"cost":null,"filter":null,"mechanic":"Exalted"},"kind":"Mechanic"},"kind":"GrantAbility"}],"kind":"Ordinary"},"kind":"Static"},"label":null,"reminder":true},"kind":"WithPresentation"}],"characteristics":{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":2},{"Color":"White"},{"Color":"White"}],"power_toughness":[2,5],"subtypes":["Angel","Detective"],"supertypes":[]}}"#;
 
 fn face_rec(card_json: &str) -> FaceRec {
     let v = gx_front::json::parse(card_json.as_bytes()).expect("valid json");
@@ -32,8 +37,12 @@ fn face_rec(card_json: &str) -> FaceRec {
 }
 
 fn compile(json: &str) -> Result<Row, String> {
+    compile_in(json, &Subtypes::default())
+}
+
+fn compile_in(json: &str, st: &Subtypes) -> Result<Row, String> {
     let card = lower::lower(&face_rec(json))?;
-    layout::compile(&card, &Subtypes::default())
+    layout::compile(&card, st)
 }
 
 /// CR 509.1b: the whole face compiles to one maximum-blockers check over
@@ -67,4 +76,18 @@ fn the_limit_is_the_printed_number() {
     );
     let row = compile(&two).expect("compiles");
     assert_eq!(row.combat[0].pips[0], 2);
+}
+
+/// CR 702.83a, 613.1f: "Clues you control have exalted" compiles whole; the
+/// grant is a layer 6 add-keywords part (the exalted signature bit) over the
+/// Clue set, so the exalted trigger's layer 6 read counts each instance
+/// (CR 702.83b).
+#[test]
+fn granted_exalted_compiles_to_an_add_keywords_part() {
+    let row = compile(CLUES).expect("the whole face compiles");
+    assert_eq!(row.statics.len(), 1);
+    let parts = &row.statics[0].parts;
+    assert_eq!(parts.len(), 1);
+    assert_eq!(parts[0].op, Op::AddKeywords(kw::EXALTED));
+    assert_eq!(row.keywords & kw::EXALTED, 0, "the source itself has none");
 }

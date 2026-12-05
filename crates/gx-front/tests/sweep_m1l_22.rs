@@ -13,10 +13,14 @@ use gx_front::lower;
 use gx_front::ogram::{self, FaceRec};
 use gx_ir::ability::Ability;
 use gx_ir::change::Change;
+use gx_ir::keyword::Keyword;
 
 /// 78cb1f05: each creature you control with power 4 or greater can't be
 /// blocked by more than one creature.
 const BIG: &str = r#"{"abilities":[{"args":{"affected":{"Objects":{"args":{"filter":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"},{"args":{"property":"Power","test":{"args":{"comparison":"GreaterOrEqual","value":{"args":4,"kind":"Constant"}},"kind":"Compare"}},"kind":"Property"}],"kind":"AllOf"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}},"changes":[{"args":{"CombatGroup":{"amount":{"args":1,"kind":"Constant"},"comparison":"LessOrEqual","others_only":false,"participants":{"kind":"Any"},"role":"BlockedAttacker"}},"kind":"Rule"}],"kind":"Ordinary"},"kind":"Static"}],"characteristics":{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":4},{"Color":"Green"}],"power_toughness":[6,5],"subtypes":["Troll"],"supertypes":[]}}"#;
+
+/// 84275aab: Clues you control have exalted.
+const CLUES: &str = r#"{"abilities":[{"args":{"kind":"Flying"},"kind":"Keyword"},{"args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"args":{"operation":{"args":{"action":{"Investigate":{"times":null}},"actor":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"Keyword"},"result":4294967295},"kind":"Effect"}]},"event":{"ZoneChange":{"from":"Battlefield","objects":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"},{"args":{"kind":"Token"},"kind":"Not"}],"kind":"AllOf"},"to":"Graveyard"}},"intervening_if":null,"limits":{"per_turn":null,"total":null}},"kind":"Triggered"},{"args":{"ability":{"args":{"affected":{"Objects":{"args":{"filter":{"args":[{"args":"Clue","kind":"Subtype"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}},"changes":[{"args":{"args":{"amount":null,"cost":null,"filter":null,"mechanic":"Exalted"},"kind":"Mechanic"},"kind":"GrantAbility"}],"kind":"Ordinary"},"kind":"Static"},"label":null,"reminder":true},"kind":"WithPresentation"}],"characteristics":{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":2},{"Color":"White"},{"Color":"White"}],"power_toughness":[2,5],"subtypes":["Angel","Detective"],"supertypes":[]}}"#;
 
 fn face_rec(card: &str) -> FaceRec {
     FaceRec {
@@ -101,4 +105,33 @@ fn other_blocker_limits_refuse() {
         let Some(r) = judge(&card) else { return };
         assert!(r.is_err(), "{what} lowered");
     }
+}
+
+/// CR 702.83a, 613.1f: a granted exalted is a layer 6 keyword.
+#[test]
+fn granted_exalted_lowers_to_the_keyword() {
+    let Some(l) = judge(CLUES) else { return };
+    let l = l.expect("the whole face lowers");
+    let grants: Vec<_> = l
+        .card
+        .abilities
+        .iter()
+        .filter_map(|a| match a {
+            Ability::Static(s) => Some(s.changes.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(grants, vec![vec![Change::GrantKeyword(Keyword::Exalted)]]);
+}
+
+/// CR 702.83a: a granted mechanic with a cost, an amount or a filter is not
+/// the bare keyword and refuses.
+#[test]
+fn a_granted_mechanic_with_an_amount_refuses() {
+    let with = CLUES.replace(
+        r#""amount":null"#,
+        r#""amount":{"args":2,"kind":"Constant"}"#,
+    );
+    let Some(r) = judge(&with) else { return };
+    assert!(r.is_err());
 }
