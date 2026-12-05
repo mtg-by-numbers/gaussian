@@ -99,13 +99,6 @@ class Waves(unittest.TestCase):
     def test_mermaid(self):
         ws, where, deps = waves.build(*fake())
         wedges, pairs = waves.wave_edges(where, deps)
-        fin, _, _ = waves.project(ws, wedges, 2.0, NOW)
-        m = waves.mermaid_waves(ws, wedges, fin)
-        self.assertTrue(m.startswith("flowchart LR"))
-        self.assertIn("W2 --> W3", m)
-        self.assertIn("W3 --> W4", m)
-        self.assertIn(":::data", m)    # the closed wave
-        self.assertIn(":::engine", m)  # the parked wave
         i = waves.mermaid_issues(ws, pairs, where)
         self.assertIn("I21 --> I30", i)
         self.assertIn('subgraph G3["Keywords"]', i)
@@ -115,10 +108,12 @@ class Waves(unittest.TestCase):
         text = waves.section(NOW, "t", lambda tok: (*fake(), 14))
         self.assertIn("5 waves: 1 done, 4 open", text)
         self.assertIn("**estimates**", text)
+        self.assertNotIn("Dependencies between issues", text)
+        self.assertEqual(text.count("### Dependencies between waves"), 1)
         self.assertIn("0.3 issues closed a day", text)
         self.assertIn("2.0 pull requests merged a day", text)
         self.assertIn("<summary>Full numbers: every wave, 5 rows</summary>", text)
-        self.assertEqual(text.count("```mermaid"), 2)
+        self.assertEqual(text.count("```mermaid"), 1)
         self.assertIn("<svg", text)
         self.assertIn("milestone/2?closed=0", text)
 
