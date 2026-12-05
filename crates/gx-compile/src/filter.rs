@@ -231,12 +231,8 @@ fn literal(
         ),
         // CR 607.2a: built by CORE-2 (`routine::linked::exiled_with`).
         Filter::ExiledWith { link } => crate::routine::linked::exiled_with(*link)?,
-        // CR 508.7a, 506.4: the declared defender is the controller (`NE` negates).
-        Filter::AttackedControllerThisCombat => Lit::Atom(
-            atom::ATTACKED_CONTROLLER_THIS_COMBAT,
-            cmp::EQ ^ u8::from(neg),
-            1,
-        ),
+        // CR 508.7a, 506.4: the creature was declared against the controller.
+        Filter::AttackedControllerThisCombat => relation::attacked_you(neg),
         // SEAM-LAY-1 (LAY-T1, seam 12-04): built by LAY-T4.
         Filter::Transformed => return Err("engine:transformed filter".into()),
         Filter::Card => st(status::CARD),
