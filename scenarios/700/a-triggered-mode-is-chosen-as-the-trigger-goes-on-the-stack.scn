@@ -1,0 +1,62 @@
+# A triggered ability with modes has its mode chosen as it is put on the stack
+# (CR 700.2b), and only the chosen mode's targets are chosen (CR 700.2c): a
+# real creature whose enters trigger is "choose one: destroy target artifact;
+# or this creature gains haste". When it enters the controller is asked for the
+# mode before either seat may pass, then for the chosen mode's target, and the
+# artifact is destroyed only once the trigger resolves.
+scenario a-triggered-mode-is-chosen-as-the-trigger-goes-on-the-stack
+cites 700.2b
+source cr-rule 700.2b
+seats 4
+format commander
+tag cast modes trigger oracle
+def "Rowdy Satyr" oracle 05abc57a-839d-4376-986c-8e3855e34239
+def "Gear Wing" oracle 062c8e40-dea7-4df7-bcaa-f1d696fe61c3
+
+[setup]
+card p1 hand "Rowdy Satyr" as @satyr
+mana p1 {2}{R}
+card p2 battlefield "Gear Wing" as @wing
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @satyr
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @satyr battlefield
+decision p1 choose
+offered mode 0
+offered mode 1
+
+[actions]
+p1 choose 0
+
+[expect]
+decision p1 choose
+offered target @wing
+zone @wing battlefield
+
+[actions]
+p1 choose target @wing
+
+[expect]
+zone @wing battlefield
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wing graveyard
