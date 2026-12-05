@@ -13,8 +13,8 @@ use gx_view::derive::{Buffer, Program};
 
 use super::super::{pay, plain};
 use super::{
-    Ctx, GameStore, StepError, chosen_ty, each, free, has_legged_free, is_flow_op, mana_mask,
-    merge_all, source, try_ready, yield_of,
+    Ctx, GameStore, StepError, chosen_ty, free, has_legged_free, is_flow_op, merge_all, source,
+    try_ready, walk, yield_of,
 };
 use crate::mana;
 
@@ -72,12 +72,10 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
 ) -> Result<bool, StepError> {
     let mut ok = true;
     let mut memo = plain::Memo::new();
-    each(cx, seat, true, |cx, slot| {
+    // The masked walk hands each source its `mana_mask` (`walk::live_word`
+    // reads the same view and status), and skips a source with none.
+    walk(cx, seat, true, true, |cx, slot, mut want| {
         let prog = cx.env.derive.prog;
-        let mut want = mana_mask(cx, slot)?;
-        if want == 0 {
-            return Ok(true);
-        }
         // `ability_of` is `face_of` then `prog.ability`; the face is read once.
         let Some((card, face)) = plain::face_of(cx.g, &*cx.d, prog, slot) else {
             return Ok(true);
@@ -126,7 +124,8 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
 
 /// One source of the full walk in a program with flexible sources: `source`,
 /// with the plain-source memo (`plain::Memo`, [`plain_word`]) for a slot with
-/// one mana ability worth decoding.
+/// one mana ability worth decoding. `want` is the slot's `mana_mask`, not zero
+/// (the masked walk skips a slot with none, to which `source` adds nothing).
 ///
 /// Exact: `slot::scan_source` visits only the abilities in `mana_mask`; with
 /// none it returns `None` and `source` adds nothing, and with one, `i`, it
@@ -139,15 +138,11 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
 /// only. Any other slot or ability goes to `source` unchanged.
 pub(super) fn flex_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (seat, slot): (u8, u16),
+    (seat, slot, want): (u8, u16, u8),
     lost: Option<&super::super::bar::Lost>,
     s: &mut mana::Supply,
     memo: &mut plain::Memo,
 ) -> Result<(), StepError> {
-    let want = mana_mask(cx, slot)?;
-    if want == 0 {
-        return Ok(());
-    }
     if want.count_ones() != 1 {
         return source(cx, seat, slot, lost, s);
     }

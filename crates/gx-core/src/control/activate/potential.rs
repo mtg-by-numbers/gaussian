@@ -22,7 +22,9 @@ use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
-use super::{Ctx, GameStore, MAX_ABILITIES, StepError, ability_of, each, mana_mask, try_ready};
+use super::{
+    Ctx, GameStore, MAX_ABILITIES, StepError, ability_of, each, mana_mask, try_ready, walk,
+};
 use crate::mana::{self, Supply};
 
 /// The mana word an `ADD_MANA` op adds when its amount is a constant or an
@@ -624,15 +626,12 @@ pub(crate) fn try_potential_into_without<
         // battlefield, so only the mana sources are asked for their
         // abilities, in slot order.
         let mut memo = super::plain::Memo::new();
-        each(cx, seat, true, |cx, slot| {
+        // The masked walk hands each source its `mana_mask` and skips one with none.
+        walk(cx, seat, true, true, |cx, slot, mut want| {
             if skip.skipped(slot) {
                 return Ok(true);
             }
             let prog = cx.env.derive.prog;
-            let mut want = mana_mask(cx, slot)?;
-            if want == 0 {
-                return Ok(true);
-            }
             // `ability_of` is `face_of` then `prog.ability`; the face is read once.
             let Some((card, face)) = super::plain::face_of(cx.g, &*cx.d, prog, slot) else {
                 return Ok(true);
@@ -685,9 +684,9 @@ pub(crate) fn try_potential_into_without<
         })?;
     } else {
         let mut memo = super::plain::Memo::new();
-        each(cx, seat, true, |cx, slot| {
+        walk(cx, seat, true, true, |cx, slot, want| {
             if !skip.skipped(slot) {
-                cells::flex_source(cx, (seat, slot), lost, s, &mut memo)?;
+                cells::flex_source(cx, (seat, slot, want), lost, s, &mut memo)?;
             }
             Ok(true)
         })?;
