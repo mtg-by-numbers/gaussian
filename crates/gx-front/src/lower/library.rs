@@ -130,11 +130,16 @@ fn look(a: &Value) -> Option<i32> {
     (you && (0..=LOOK_MAX).contains(&n)).then_some(n)
 }
 
-/// A count of cards: `UpTo` or `Exactly` of a constant that fits a byte.
+/// A count of cards: `UpTo`, `Exactly` or `AsManyAsCan` of a constant that
+/// fits a byte. "Search your library for a card" (`AsManyAsCan 1`) names a
+/// quantity, so with no stated quality the searcher finds that many if the
+/// library has them (CR 701.23c, 701.23d): it is exact, as `Exactly` is.
 fn count(c: &Value) -> Result<(u8, bool), Refusal> {
-    let (n, exact) = match (c.get("UpTo"), c.get("Exactly")) {
-        (Some(n), None) => (n, false),
-        (None, Some(n)) => (n, true),
+    let most = c.get("AsManyAsCan");
+    let (n, exact) = match (c.get("UpTo"), c.get("Exactly"), most) {
+        (Some(n), None, None) => (n, false),
+        (None, Some(n), None) => (n, true),
+        (None, None, Some(n)) => (n, !crate::toggle::on("search-a-card-may-fail")),
         _ => return Err(shape("search count")),
     };
     let n = (kind(n) == Some("Constant"))

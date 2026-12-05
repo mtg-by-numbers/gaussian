@@ -1,0 +1,45 @@
+# "Search your library for a card, put that card into your hand, then
+# shuffle" (Oracle id 14589b6b-1814-46f9-a364-83cc15dacac2). The search names
+# a quantity, one card, and no quality, so while the library holds a card the
+# searcher must find one: the choice offers no way to stop before a pick (CR
+# 701.23c, 701.23d). The found card goes to the hand and the library is
+# shuffled.
+scenario a-real-tutor-must-find-a-card
+cites 701.23d
+source cr-rule 701.23d
+seats 4
+format commander
+tag decision oracle
+def "Diabolic Tutor" oracle 14589b6b-1814-46f9-a364-83cc15dacac2
+def "Grizzly Bears" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+tape shuffle p1 3 2 1
+card p1 hand "Diabolic Tutor" as @tutor
+card p1 library "Grizzly Bears" as @bears
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {2}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @tutor
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+not-offered choose done
+
+[actions]
+p1 choose @bears
+
+[expect]
+zone @bears hand
+zone @tutor graveyard
+count p1 library 3
