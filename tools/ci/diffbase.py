@@ -10,7 +10,12 @@ change was merged into, so `first_parent..HEAD` is exactly the pull request's ow
 The checkout is shallow, which hides parents from rev-parse and log, so the parents are read from
 the raw commit object and a missing first parent is fetched. When HEAD is not a merge commit, or
 the parent cannot be had, the given base stands (a note says so).
+
+Only on a pull request event (GITHUB_EVENT_NAME=pull_request) is HEAD that merge commit. Anywhere else,
+such as the pre-push hook after merging main into a branch, a merge commit's first parent is the branch
+itself, and diffing from it would count main's files as the change's own: there the given base stands.
 """
+import os
 import subprocess
 
 
@@ -33,6 +38,8 @@ def parents(rev="HEAD", cwd=None):
 
 def diff_base(base, cwd=None):
     """(commit, note): the commit to diff from, and a line to print when it is not `base`."""
+    if os.environ.get("GITHUB_EVENT_NAME") != "pull_request":
+        return base, ""
     found = parents("HEAD", cwd)
     if len(found) < 2:
         return base, ""
