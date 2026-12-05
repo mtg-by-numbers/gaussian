@@ -569,7 +569,23 @@ where
         emit_rows::<J, L, G>(g, d, log, rows, batch, payload)?;
         let tri = (|| -> Result<(), crate::trigger::TrigError> {
             crate::trigger::pend::<J, L, G>(g, d, log, (rows, hosts), batch, matches)?;
-            crate::trigger::after_write::<J, L, G>(g, d, log, pcx, (rows, hosts), batch, matches)?;
+            // Phase 4 with no pull when only the rows were written since
+            // phase 2's pull and no refresh could hear them (`after_unheard`).
+            let unheard = snaps.is_empty()
+                && matches.as_slice().is_empty()
+                && !pcx.prog.has_ascend()
+                && listen::after_unheard(&*d, rows, matches.fresh());
+            if !unheard {
+                crate::trigger::after_write::<J, L, G>(
+                    g,
+                    d,
+                    log,
+                    pcx,
+                    (rows, hosts),
+                    batch,
+                    matches,
+                )?;
+            }
             if inherent_dmg {
                 crate::trigger::inherent::combat_damage::<J, L, G>(
                     g, d, log, pcx.prog, rows, batch,

@@ -520,7 +520,7 @@ per batch (603.2c), and 120.9 and 120.10 read damage totals by batch.
 The id is the store header's `batch_next`, a u16 that wraps; only ids inside
 one transition's pending area are compared, so a wrap is harmless.
 
-<a id="no-listener"></a>**No listener.** A batch that no replacement or trigger entry can hear skips phases 2 and 4: `repl_index` holds none of its kinds (phase 1's existing test), `trig_index` is fresh and its kind mask holds none of them, and no row writes a facet in `trig_index`'s closure (`ce`, `chars`, the index), so the index is still fresh after phase 3 and matches nothing. Observers are still called for every row. With no mark open a one-row batch emits its row and then takes the id, which journals nothing and cannot fail, so it needs no guard; otherwise phase 3 runs under the guard as before, and rows, ids, journal and log bytes are unchanged.
+<a id="no-listener"></a>**No listener.** A batch that no replacement or trigger entry can hear skips phases 2 and 4: `repl_index` holds none of its kinds (phase 1's existing test), `trig_index` is fresh and its kind mask holds none of them, and no row writes a facet in `trig_index`'s closure (`ce`, `chars`, the index), so the index is still fresh after phase 3 and matches nothing. Phase 4 is also skipped, with no pull, when phase 2's pull left the index fresh by the mask (no live dynamic static condition), only the rows were written since (no LKI snapshot, no phase-2 match, no ascend grant), no row writes a facet of the index's closure outside the status-only ones (`TAPPED`, `COMBAT`, `CONTROL_SINCE`, `STACK`), `ce` has no status-scoped static, and the index's kind mask holds none of the rows' kinds: a refresh then patches the written `chars` slots' status alone, owes the index no slot and is quiet, so the match is the same (CR 603.2, 603.10); the skipped refresh is paid by the next view reader that pulls (owner decision 12-05). Observers are still called for every row. With no mark open a one-row batch emits its row and then takes the id, which journals nothing and cannot fail, so it needs no guard; otherwise phase 3 runs under the guard as before, and rows, ids, journal and log bytes are unchanged.
 
 ### Algorithms
 
@@ -715,6 +715,12 @@ A facet's dirty bits may feed several views; a refresh consumes a bit only when
 every other built view that reads the facet and has no owed set (`ce`, `chars`)
 is fresh, and records the slot in the owed set of each one that has
 ([06](06-layers.md#incremental-behaviour); "The owed sets" below).
+
+<a id="pull-schedule"></a>View contents are exact at every reader that pulls; the counters in
+`derived` (view generations, the seen words, `ChEntry.gen`, `CHARS_OUT`) may
+depend on when pulls happen, not only on the state: a refresh skipped where no
+reader needs it (phase 4 under "No listener") is paid at the next pull, where
+two changes to one slot may count once (owner decision 12-05).
 
 #### The fresh mask
 

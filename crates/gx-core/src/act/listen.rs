@@ -59,3 +59,44 @@ pub(super) fn unheard<G: Source + ?Sized, D: Buffer + ?Sized>(
     rows.iter()
         .all(|e| kind_of(e.kind).is_some_and(|k| kinds & k.mask() == 0))
 }
+
+/// Slot facets `chars` refreshes by a status patch alone, never a walk (no
+/// layer, `ce` filter or other slot reads them; gx-view `chars::patch`'s
+/// `STATUS_ONLY`), unless `ce` says a static reads them (`STATUS_SCOPE`).
+const STATUS: gx_state::event::facet::FacetSet = gx_state::event::facet::TAPPED
+    | gx_state::event::facet::COMBAT
+    | gx_state::event::facet::CONTROL_SINCE
+    | gx_state::event::facet::STACK;
+
+/// Whether phase 4 matches nothing with no pull (03 "No listener"; owner
+/// decision 12-05): a pull now would leave `trig_index`'s bytes as phase 2
+/// pulled them, and their kind mask holds no row's kind.
+///
+/// `fresh`: phase 2's pull left the index and its closure (`ce`, `chars`)
+/// fresh by the mask, so no dynamic static condition is live; nothing but
+/// the rows has been written since (the caller's test: no LKI snapshot, no
+/// phase-2 match pended, no ascend grant). Then if no row writes a facet of
+/// the closure outside [`STATUS`] and `ce` (still fresh: it reads none of
+/// them) has no status-scoped static, a refresh finds `ce` unchanged, patches
+/// the status of each written `chars` slot (no ability, grant or copy field
+/// moves, so no slot is owed to the index) and the index refresh is quiet:
+/// no delayed record moved and no slot input is dirty or owed. `collect`
+/// would then see the same kind mask and find no candidate for any row.
+pub(super) fn after_unheard<D: Buffer + ?Sized>(d: &D, rows: &[Event], fresh: bool) -> bool {
+    if !fresh
+        || rows
+            .iter()
+            .any(|e| e.may_write() & TRIG_READS & !STATUS != 0)
+    {
+        return false;
+    }
+    if gx_view::ce::status_scoped(&d.view()) {
+        return false;
+    }
+    let Ok(idx) = gx_view::trig_index::read(d) else {
+        return false;
+    };
+    let kinds = idx.kinds();
+    rows.iter()
+        .all(|e| kind_of(e.kind).is_none_or(|k| kinds & k.mask() == 0))
+}

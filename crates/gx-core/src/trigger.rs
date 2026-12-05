@@ -102,92 +102,8 @@ pub struct Match {
     pub subject: u32,
 }
 
-/// A fixed list of matches (D2: working memory; never crosses a decision).
-///
-/// Nearly every observed batch matches nothing, so neither full-size array
-/// is written when the list is made: the match rows are zero-filled at the
-/// first push, and a batch of at most [`SMALL_ROWS`] rows keeps its
-/// pre-batch rows in a short array. Every read sees what the full arrays
-/// held: a match row past `n` is never read, and a pre-batch row past the
-/// short array reads as `BeforeRow::NONE`
-/// (`collect`'s `get`) or is never reached (`BeforeRow::find` zips with the
-/// rows of the same batch, or with `leave_combat`'s at most 16).
-pub struct Matches {
-    n: usize,
-    /// Whether any `ZoneMove` row in phase 2 had nonzero kick bits (avoids a
-    /// linear scan of `rows` inside `lki_image` on the common unkicked path).
-    any_kicks: bool,
-    /// Whether any `ZoneMove` row in phase 2 had a nonzero facts word (the same
-    /// scan, for the word `lki_image` keeps; D-ARCH1).
-    any_facts: bool,
-    /// The matches, from the first push on.
-    m: Option<[Match; MAX_MATCHES]>,
-    /// Each batch row's pre-batch zone, owner byte and kick bits, for a
-    /// batch of at most [`SMALL_ROWS`] rows.
-    before_small: [crate::act::lki::BeforeRow; SMALL_ROWS],
-    /// The same for a longer batch.
-    before_big: Option<[crate::act::lki::BeforeRow; MAX_MATCHES]>,
-}
-
-/// Batch rows whose pre-batch rows [`Matches`] keeps without its full-size
-/// array: `leave_combat`'s removals come at most 16 at a time.
-const SMALL_ROWS: usize = 16;
-
-const NO_MATCH: Match = Match {
-    entry: 0,
-    row: 0,
-    from: 0,
-    ctl: 0,
-    subject: 0,
-};
-
-impl Matches {
-    /// No matches.
-    #[inline(always)]
-    pub fn new() -> Self {
-        Self {
-            n: 0,
-            any_kicks: false,
-            any_facts: false,
-            m: None,
-            before_small: [crate::act::lki::BeforeRow::NONE; SMALL_ROWS],
-            before_big: None,
-        }
-    }
-    /// The matches so far.
-    pub fn as_slice(&self) -> &[Match] {
-        self.m.as_ref().and_then(|m| m.get(..self.n)).unwrap_or(&[])
-    }
-    fn push(&mut self, x: Match) -> Result<(), TrigError> {
-        let m = self.m.get_or_insert([NO_MATCH; MAX_MATCHES]);
-        let slot = m.get_mut(self.n).ok_or(TrigError::Full)?;
-        *slot = x;
-        self.n += 1;
-        Ok(())
-    }
-    /// Each batch row's pre-batch row, as phase 2 recorded it.
-    pub(crate) fn before(&self) -> &[crate::act::lki::BeforeRow] {
-        match &self.before_big {
-            Some(b) => b,
-            None => &self.before_small,
-        }
-    }
-    /// The pre-batch rows to fill for a batch of `rows` rows.
-    fn before_for(&mut self, rows: usize) -> &mut [crate::act::lki::BeforeRow] {
-        if rows <= SMALL_ROWS {
-            &mut self.before_small
-        } else {
-            self.before_big
-                .get_or_insert([crate::act::lki::BeforeRow::NONE; MAX_MATCHES])
-        }
-    }
-}
-
-impl Default for Matches {
-    fn default() -> Self {
-        Self::new()
-    }
-}
+mod matches;
+pub use matches::Matches;
 
 fn bits(b: &Bits) -> impl Iterator<Item = usize> + '_ {
     // Ascending, one step per set bit (not 64 tests per word).
@@ -520,6 +436,7 @@ where
     out.any_facts = any_facts;
     pcx.pull(&*g, &mut *d, ViewId::TrigIndex)
         .map_err(TrigError::Derive)?;
+    out.fresh = gx_view::derive::fresh_by_mask(&*d, ViewId::TrigIndex);
     collect(g, &*d, pcx.prog, rows, batch, true, out)?;
     Ok(any_attached)
 }
