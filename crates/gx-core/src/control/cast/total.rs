@@ -69,6 +69,8 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         let more = more.unwrap_or([0; 8]);
         cost::total(&base, &[spell.additional, kicks, more], &inc, &red)
     };
+    // CR 609.4b: a cast from the library's top may spend mana of any type.
+    let t = super::origin::top_permit::any_mana(cx, o, t)?;
     cx.set(at + PLAN, 8, u64::from_le_bytes(t))?;
     // 601.2b, 601.2h: an alternative cost's tap part is stage `COSTS`, with
     // its picks counted from zero; every other cast pays one flags test and

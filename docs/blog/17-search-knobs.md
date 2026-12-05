@@ -152,7 +152,8 @@ write-up is [page 15](15-search-memory-and-payment.md#the-position-cache-an-expe
 - **The leaf is the bottleneck.** Setting the leaf's hand weight to 0 moved a tree-100
   seat from 0.025 to 0.296 win share on forty games (measured at `85481eb33a`, not committed, interval
   0.133 to 0.458). A land drop scored as a loss: a land in hand was worth 2, on the
-  battlefield 1.
+  battlefield 1. What replaces the leaf is designed on
+  [page 25](25-belief-signals-mixing.md).
 
 ## 6. Payment plans: counted, built, off
 

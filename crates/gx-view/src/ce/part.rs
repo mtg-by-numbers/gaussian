@@ -408,6 +408,14 @@ pub trait Program {
     fn has_player_rules(&self) -> bool {
         false
     }
+    /// Whether any face carries a play permission, a player rule of kind
+    /// `PLAY_FROM_TOP`, `CAST_FROM_HAND_FREE` or `PLAY_FROM_GRAVE_PER_TYPE`
+    /// (CR 601.3): a fact of the program, so a program with none pays one
+    /// flag test in the cast listing and never walks the battlefield for
+    /// them. False by default.
+    fn has_play_permits(&self) -> bool {
+        false
+    }
     /// The player rules of face `face` of card `card` (CR 402.2, 305.2,
     /// 601.3e, 702.11c). Empty by default.
     fn player_rules(&self, card: u16, face: u8) -> &[gx_prog::player_rule::PlayerRule] {

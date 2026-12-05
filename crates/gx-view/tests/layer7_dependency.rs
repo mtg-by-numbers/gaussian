@@ -5,8 +5,8 @@
 //! sublayers there is no dependency (613.4); loops fall back to timestamp order
 //! (613.8b); waits re-evaluate after each pick (613.8c); without `PT_REACHED`
 //! the plain loop runs zero trials; `+1/+1` / `-1/-1` counters still apply
-//! after the 7c run (`counter_pt`); more than 32 entries or 32 trial copies is
-//! a counted capacity stall.
+//! after the 7c run (`counter_pt`); more than 32 entries is a counted capacity
+//! stall, while more than 32 trial copies are tried window by window (#1994).
 
 gx_alloc::install!();
 
@@ -378,21 +378,31 @@ fn multi_part_layer7_effect_does_not_depend_on_itself() {
     assert_eq!(pt(&d2, 0), (5, 5));
 }
 
-/// More than 32 trial copies returns a counted capacity stall.
+/// #1994 (CR 613.8a): a provider over more than 32 objects is tried window
+/// by window, not stalled: with 70 bears (a member past every window edge)
+/// the older Banner still waits for the newer War Chant on each bear,
+/// nothing allocates, and a rebuild matches.
 #[test]
-fn more_than_thirty_two_trial_copies_returns_capacity_error() {
+fn more_than_thirty_two_trial_copies_are_tried_in_windows() {
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
     let mut d = Box::new(Dv::ZERO);
     let mut w = Box::new(Scratch::ZERO);
-    for i in 0..33u32 {
+    for i in 0..70u32 {
         create(&mut g, &mut d, i, CARD_BEAR, 0);
     }
-    create(&mut g, &mut d, 33, CARD_BANNER, 0);
-    create(&mut g, &mut d, 34, CARD_WAR_CHANT, 0);
+    create(&mut g, &mut d, 70, CARD_BANNER, 0);
+    create(&mut g, &mut d, 71, CARD_WAR_CHANT, 0);
+    let armed = gx_alloc::check::arm();
     let r = derive::pull(&*g, &mut *d, &prog, &mut *w, ViewId::Chars);
-    assert_eq!(r.err(), Some(DeriveError::Capacity(ViewId::Chars)));
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(r.err(), None);
+    for si in [0, 31, 32, 63, 64, 69] {
+        assert_eq!(pt(&d, si), (3, 2), "613.8a: bear {si}");
+    }
+    pull_all(&g, &mut d, &prog, &mut w);
+    assert!(rebuilt_same(&g, &d, &prog, &mut w));
 }
 
 /// More than 32 layer-7c entries in one dependency run returns a counted

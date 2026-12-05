@@ -1,0 +1,131 @@
+//! The three static play permissions (M1P-4) compile to player rules of the
+//! face (CR 601.3, 118.9, 305.2, 401.5, 609.4b): the top of the library, a
+//! free cast from the hand and a land plus a spell of each type from the
+//! graveyard. Under an object scope they refuse as a player rule does.
+
+gx_alloc::install!();
+
+use gx_compile::filter::{Site, Subtypes};
+use gx_compile::layout::{self, Row};
+use gx_front::ir::ability::Ability;
+use gx_front::ir::card::Card;
+use gx_front::ir::change::Change;
+use gx_front::ir::filter::{CardType, Filter, PlayerRef, PlayerSet};
+use gx_front::ir::statics::{Scope, StaticAbility};
+use gx_prog::player_rule::{PlayerRule, kind, permit};
+
+/// An enchantment whose one static over `scope` makes `change`.
+fn compile(scope: Scope, change: Change) -> Result<Row, String> {
+    let card = Card {
+        types: vec![CardType::Enchantment],
+        abilities: vec![Ability::Static(StaticAbility {
+            scope,
+            changes: vec![change],
+            cond: None,
+        })],
+        ..Card::default()
+    };
+    layout::compile(&card, &Subtypes::default())
+}
+
+fn you() -> Scope {
+    Scope::Players(PlayerSet::One(PlayerRef::You))
+}
+
+fn creature() -> Filter {
+    Filter::Type(CardType::Creature)
+}
+
+fn prog(f: &Filter) -> gx_prog::filter::Filter {
+    gx_compile::filter::compile(f, Site::Other, &Subtypes::default()).expect("filter compiles")
+}
+
+/// CR 601.3, 401.5, 609.4b: the look and any-mana bits ride in `n`.
+#[test]
+fn play_from_top_compiles_to_one_rule() {
+    for (look, any, bits) in [
+        (true, true, permit::LOOK | permit::ANY_MANA),
+        (true, false, permit::LOOK),
+        (false, true, permit::ANY_MANA),
+        (false, false, 0),
+    ] {
+        let row = compile(
+            you(),
+            Change::PlayFromTop {
+                filter: Box::new(creature()),
+                look,
+                any_mana_type: any,
+            },
+        )
+        .expect("compiles");
+        assert_eq!(
+            row.player_rules,
+            vec![PlayerRule {
+                kind: kind::PLAY_FROM_TOP,
+                n: bits,
+                filter: prog(&creature()),
+            }]
+        );
+        assert!(row.statics.is_empty(), "no layer part");
+    }
+}
+
+/// CR 118.9, 601.3: the free cast keeps the spells it covers.
+#[test]
+fn cast_from_hand_free_compiles_to_one_rule() {
+    let row = compile(you(), Change::CastFromHandFree(Box::new(Filter::Any))).expect("compiles");
+    assert_eq!(
+        row.player_rules,
+        vec![PlayerRule {
+            kind: kind::CAST_FROM_HAND_FREE,
+            n: 0,
+            filter: prog(&Filter::Any),
+        }]
+    );
+}
+
+/// CR 305.2, 601.3: one rule, no filter.
+#[test]
+fn play_from_graveyard_per_type_compiles_to_one_rule() {
+    let row = compile(you(), Change::PlayFromGraveyardPerType).expect("compiles");
+    assert_eq!(
+        row.player_rules,
+        vec![PlayerRule {
+            kind: kind::PLAY_FROM_GRAVE_PER_TYPE,
+            ..PlayerRule::NONE
+        }]
+    );
+    assert!(kind::is_permit(kind::PLAY_FROM_GRAVE_PER_TYPE));
+    assert!(!kind::is_permit(kind::FLASH_FOR));
+}
+
+/// A permission names its seat: under an object scope it refuses as a player
+/// rule does, and another seat's permission has no reader either.
+#[test]
+fn a_permission_over_objects_or_other_seats_refuses() {
+    for scope in [Scope::This, Scope::Players(PlayerSet::All)] {
+        for change in [
+            Change::PlayFromGraveyardPerType,
+            Change::CastFromHandFree(Box::new(Filter::Any)),
+            Change::PlayFromTop {
+                filter: Box::new(Filter::Any),
+                look: true,
+                any_mana_type: false,
+            },
+        ] {
+            assert_eq!(
+                compile(scope.clone(), change).err(),
+                Some("engine:player rule scope".to_owned()),
+                "{scope:?}"
+            );
+        }
+    }
+}
+
+/// A filter the engine cannot test refuses with its own reason.
+#[test]
+fn a_filter_refusal_passes_through() {
+    let bad = Filter::SameObject(gx_front::ir::filter::ObjRef::EventSubject);
+    let got = compile(you(), Change::CastFromHandFree(Box::new(bad)));
+    assert_eq!(got.err(), Some("engine:filter same object".to_owned()));
+}
