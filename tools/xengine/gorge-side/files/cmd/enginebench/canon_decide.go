@@ -83,6 +83,9 @@ func (c *canonGame) yesNo(d *decision.Decision, yes, no string) {
 		}
 	}
 	if ch, ok := c.pose(d, xcanon.KindChoose, c.purpose(d), cands); ok {
+		if c.resPayElect(d, ch.idx) {
+			return
+		}
 		c.choose(d, ch.idx)
 	}
 }

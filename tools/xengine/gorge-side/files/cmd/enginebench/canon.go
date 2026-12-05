@@ -185,6 +185,9 @@ type canonGame struct {
 	orderPlaced     int
 	stackBuf        []uint16
 	payMinFallbacks int
+	// res is a triggered ability's optional mana cost being paid by hand
+	// under -pay-min (canon_respay.go).
+	res resPay
 
 	// Payment recording (canon_pay.go). payTrace is -pay-trace; nothing is
 	// read from the log or buffered when it is false. payMark is the payment
@@ -554,6 +557,9 @@ func (c *canonGame) choose(d *decision.Decision, idx ...int) bool {
 // starting-player ask, the payment windows (the cast or ability cost is paid
 // by gorge's auto-fill) and the colour asks of a mana ability being paid.
 func (c *canonGame) internal(d *decision.Decision) bool {
+	if c.resInternal(d) {
+		return true
+	}
 	if c.followOn() && followIsWindow(d) {
 		// A follower pays from the leader's script, never from auto-fill or
 		// option 0 (canon_payfollow.go).
