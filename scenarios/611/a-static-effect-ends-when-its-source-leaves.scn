@@ -2,7 +2,7 @@
 # battlefield and not after (611.3, 611.3b): an anthem pumps its controller's
 # creatures, and the pump is gone as the anthem is destroyed or exiled.
 scenario a-static-effect-ends-when-its-source-leaves
-cites 611.3 611.3b 604.7
+cites 611.3 611.3b 604.7 613.5
 source cr-rule 611.3b
 seats 4
 format duel

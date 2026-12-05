@@ -1,9 +1,10 @@
 # An activated ability creates a delayed trigger "at the beginning of the next
-# end step, gain 3 life": the trigger's source is the permanent and it is
-# controlled by the player who activated the ability, so only that player gains
-# life at the end step (603.7e, 603.7b).
+# end step, gain 3 life". The one-shot effect of the ability only makes the
+# delayed trigger (CR 610.2): nothing happens as it resolves. The trigger's
+# source is the permanent and it is controlled by the player who activated
+# the ability, so only that player gains life at the end step (603.7e, 603.7b).
 scenario an-ability-creates-a-delayed-trigger-for-its-controller
-cites 603.7e 603.7b
+cites 603.7e 603.7b 610.2
 source cr-rule 603.7e
 seats 4
 format duel

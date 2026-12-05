@@ -1,8 +1,9 @@
 # Mana of no type is not produced (CR 106.5): a mana ability whose
 # `ADD_MANA` names a count of zero adds nothing to the pool, though the
-# ability is still one and its source still taps.
+# ability is still one (CR 605.2): it resolves at once, nothing goes on the
+# stack, and its source still taps.
 scenario an-undefined-mana-type-produces-nothing
-cites 106.5
+cites 106.5 605.2
 source cr-rule 106.5
 seats 2
 format duel

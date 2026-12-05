@@ -54,7 +54,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::TapSymbolDropped, &["602.5a"]),
     (M::RestrictionDropped, &["602.1b", "602.5"]),
     (M::ActivatedResolvesAtOnce, &["602.2"]),
-    (M::ManaAbilityOnStack, &["605.1", "605.3", "605.3b", "405.6c"]),
+    (M::ManaAbilityOnStack, &["605.1", "605.2", "605.3", "605.3b", "405.6c"]),
     (M::TargetedManaAbility, &["605.5", "605.5a"]),
     (M::SpellCostDropped, &["601.2", "601.2e"]),
     (M::CastRestrictionDropped, &["601.3"]),
