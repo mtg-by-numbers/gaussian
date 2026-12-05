@@ -1,7 +1,7 @@
 [record]
 name = "06-ch-entry"
-title = "ChEntry: one slot's characteristics, in derived, 48 bytes"
-size = 48
+title = "ChEntry: one slot's characteristics, in derived, 56 bytes"
+size = 56
 fields = [
   { name = "signature", bytes = 16, type = "u128, see 02", kind = "chars", note = "layout owned by 02" },
   { name = "copy", bytes = 4, type = "CopyVal, see 11", kind = "chars", note = "copiable values after layer 1 (CR 613.2)" },
@@ -10,7 +10,7 @@ fields = [
   { name = "toughness", short = "tgh", bytes = 2, type = "i16", kind = "chars" },
   { name = "gen", bytes = 2, type = "u16 view gen", kind = "dirty", note = "per-slot counter, bumped when any field changes; wrap bumps the chars epoch (D11, D12)" },
   { name = "changed", bytes = 2, type = "u16 field mask", kind = "dirty", note = "chars fields changed at that generation: copy, name, text, types, subtypes, colours, abilities, pt, controller" },
-  { name = "subtypes", bytes = 8, type = "u16 x 4", kind = "chars", note = "first four subtype ids; more go to the spill pool" },
+  { name = "subtypes", bytes = 16, type = "u16 x 8", kind = "chars", note = "subtype ids once a layer-4 part changed them (CR 613.1d), eight cells (#1994); more is a capacity stall" },
   { name = "spill", bytes = 2, type = "u16 spill id", kind = "link", note = "head of this slot's spill chain, or none" },
   { name = "mana_value", short = "mv", bytes = 1, type = "u8", kind = "chars" },
   { name = "controller", short = "ctl", bits = 4, type = "u4 seat", kind = "identity", note = "the chars controller after layer 2; the store's CONTROLLER is the input (D12)" },

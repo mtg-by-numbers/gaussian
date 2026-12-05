@@ -53,9 +53,9 @@ impl Copy {
 }
 
 /// Applies part `p` to one working entry `x`, matching `Walk::apply_entry`.
-/// During speculative dependency probing, a 4-cell subtype capacity overflow
+/// During speculative dependency probing, a subtype-cell capacity overflow
 /// leaves `x` untouched rather than aborting the probe: the real apply path
-/// (`Walk::apply_entry`) still reports `DeriveError::Capacity` if a >4-subtype
+/// (`Walk::apply_entry`) still reports `DeriveError::Capacity` if a >8-subtype
 /// permanent genuinely arises once dependencies are ordered.
 fn apply_one(
     w: &Walk<'_, '_>,

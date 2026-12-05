@@ -188,7 +188,7 @@ macro_rules! rollback_oracle {
                         .with_c(frame_bytes(kind, size, 0))
                 };
                 em::<NoJournal>(&mut g, &mut d, push(16, 0), &[]).expect("frame");
-                let body = FrameResolve::SIZE + 8 + 2 * (S / 8) + 64;
+                let body = FrameResolve::SIZE + 8 + 2 * (S / 8) + gx_state::store::d01_store_identity_zones::Lki::SIZE;
                 em::<NoJournal>(&mut g, &mut d, push(body, RESOLVE_KIND), &[]).expect("frame");
                 let t = 16 + FrameResolve::SIZE;
                 set(&mut g, &mut d, 16 + RESOLVE_OBJ, 4, u64::from(spell));

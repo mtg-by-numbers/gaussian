@@ -150,6 +150,11 @@ static DROPPED_PLAN: AtomicU64 = AtomicU64::new(0);
 static LIVE_EXACT: AtomicU64 = AtomicU64::new(0);
 static LIVE_SHORT: AtomicU64 = AtomicU64::new(0);
 static LIVE_FLOAT: AtomicU64 = AtomicU64::new(0);
+/// Every tree search's leaves: scored, scored with the stack not empty, and
+/// the decisions `leaf_settle` answered first (LEAF-4).
+static SCORED: AtomicU64 = AtomicU64::new(0);
+static LEAF_STACK: AtomicU64 = AtomicU64::new(0);
+static SETTLED: AtomicU64 = AtomicU64::new(0);
 /// Searches whose choice is not the heuristic's, by the high nibble of the
 /// base code's class and of the chosen code's class (`legal::class`).
 static CHANGED: [[AtomicU64; 16]; 16] = [const { [const { AtomicU64::new(0) }; 16] }; 16];
@@ -372,7 +377,20 @@ pub fn report() -> Option<String> {
             LIVE_EXACT.load(Ordering::Relaxed),
             LIVE_SHORT.load(Ordering::Relaxed),
             LIVE_FLOAT.load(Ordering::Relaxed),
-        ) + &changed(),
+        ) + &leaves()
+            + &changed(),
+    )
+}
+
+/// The leaves scored, the share with the stack not empty, and the decisions
+/// settled per leaf.
+fn leaves() -> String {
+    let n = SCORED.load(Ordering::Relaxed);
+    let per = |a: &AtomicU64| a.load(Ordering::Relaxed) as f64 / n.max(1) as f64;
+    format!(
+        "; leaves: {n} scored, {:.1}% on a stack, {:.2} decisions settled per leaf",
+        100.0 * per(&LEAF_STACK),
+        per(&SETTLED)
     )
 }
 
@@ -421,6 +439,9 @@ fn count(o: &tree::Outcome) {
     PLAN_EXACT.fetch_add(u64::from(o.plan_exact), Ordering::Relaxed);
     ROOT_PLANS.fetch_add(u64::from(o.root_plans > 0), Ordering::Relaxed);
     CHOSE_PLAN.fetch_add(u64::from(o.plan.is_some()), Ordering::Relaxed);
+    SCORED.fetch_add(u64::from(o.scored), Ordering::Relaxed);
+    LEAF_STACK.fetch_add(u64::from(o.leaf_stack), Ordering::Relaxed);
+    SETTLED.fetch_add(o.settled, Ordering::Relaxed);
 }
 
 /// Counts what a followed plan step reported: the cast played with the pool

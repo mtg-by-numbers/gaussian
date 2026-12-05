@@ -247,6 +247,7 @@ macro_rules! layout {
             };
             use crate::store::$m::{Derived, N, S, Store};
             use crate::zone;
+            use crate::store::d06_layers::ChEntry;
 
             /// Bytes of `mana_potential` the activation sets and face-down set
             /// use (gx-view `act_sets::bytes`).
@@ -344,7 +345,7 @@ macro_rules! layout {
                 copy_store(g, dg);
                 // `derived`'s slot regions up to both of its marks.
                 let dh = derived_high(d).max(derived_high(dd)).min(S);
-                copy_to(&mut dd.chars, &d.chars, 0, 48 * dh);
+                copy_to(&mut dd.chars, &d.chars, 0, ChEntry::SIZE * dh);
                 copy_to(&mut dd.dirty, &d.dirty, 0, 8 * dh);
                 copy_to(&mut dd.dirty, &d.dirty, 8 * S, d.dirty.len());
                 let sw = 8 * words(dh);

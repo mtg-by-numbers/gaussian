@@ -14,7 +14,7 @@ pub(super) fn commit(r: &mut Refresh<'_, '_, '_>, si: usize, work: &ChEntry) -> 
         ChEntry::ZERO
     } else {
         // The committed bytes, compared before they are decoded: the codec
-        // is a bijection on the 48 bytes (every byte is one field's), so
+        // is a bijection on the 56 bytes (every byte is one field's), so
         // equal encodings are equal entries, and an unchanged entry (most
         // of a wide walk's members) decodes nothing.
         let at = ChEntry::SIZE * si;

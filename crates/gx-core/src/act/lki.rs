@@ -81,7 +81,7 @@ pub(crate) fn slot_kicks(s: &gx_state::store::d01_store_identity_zones::Slot) ->
 }
 
 /// Writes `kicks` (`cast_flags & kick::MASK`) into the `changed` bytes of a
-/// 48-byte `ChEntry` LKI copy (`lki.toml`, CR 702.33d).
+/// 56-byte `ChEntry` LKI copy (`lki.toml`, CR 702.33d).
 #[inline]
 fn write_copy_kicks(copy: &mut [u8], kicks: u16) {
     if let Some(dst) = copy.get_mut(CHANGED_OFFSET..CHANGED_OFFSET + 2) {
@@ -89,7 +89,7 @@ fn write_copy_kicks(copy: &mut [u8], kicks: u16) {
     }
 }
 
-/// Makes a 48-byte `ChEntry` LKI copy canonical: zeroes the derived dirty
+/// Makes a 56-byte `ChEntry` LKI copy canonical: zeroes the derived dirty
 /// counters `gen` and `changed`, then writes `kicks` into `changed`
 /// (CR 608.2h, 702.33d).
 #[inline]
@@ -467,10 +467,9 @@ where
             let Some(src_slot) = r.slots.get(usize::from(src_si)) else {
                 continue;
             };
-            let Some(raw) = v
-                .chars
-                .get(48 * usize::from(src_si)..48 * usize::from(src_si) + 48)
-            else {
+            let Some(raw) = v.chars.get(
+                ChEntry::SIZE * usize::from(src_si)..ChEntry::SIZE * (usize::from(src_si) + 1),
+            ) else {
                 continue;
             };
             let host = live_host(r.slots, src_slot);

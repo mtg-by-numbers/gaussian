@@ -91,8 +91,8 @@ fn scratch_repl_region_size_and_offsets() {
     assert_eq!(REPL_SET_WORDS, 5);
     assert_eq!(size_of::<[Event; REPL_ROWS]>(), 2_944);
     assert_eq!(size_of::<[[u64; REPL_SET_WORDS]; REPL_ROWS]>(), 7_360);
-    assert_eq!(size_of::<Scratch<4, 640>>(), 149_304);
-    assert_eq!(size_of::<Scratch<8, 1280>>(), 281_504);
+    assert_eq!(size_of::<Scratch<4, 640>>(), 155_224);
+    assert_eq!(size_of::<Scratch<8, 1280>>(), 293_344);
 
     let z_size = size_of::<[[u16; 64]; 5]>();
     let off4_ev = offset_of!(scratch::n4::Scratch, repl_ev);

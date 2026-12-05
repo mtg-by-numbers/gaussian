@@ -359,7 +359,7 @@ F 06-ce-record controller off=160 bits=4 kind=identity
 F 06-ce-record flags off=164 bits=4 kind=status
 F 06-ce-record dur_kind off=168 bits=8 kind=effects
 F 06-ce-record regs off=176 bits=48 kind=stack
-R 06-ch-entry size=48
+R 06-ch-entry size=56
 F 06-ch-entry signature off=0 bits=128 kind=chars
 F 06-ch-entry copy off=128 bits=32 kind=chars
 F 06-ch-entry name off=160 bits=32 kind=chars
@@ -367,15 +367,15 @@ F 06-ch-entry power off=192 bits=16 kind=chars
 F 06-ch-entry toughness off=208 bits=16 kind=chars
 F 06-ch-entry gen off=224 bits=16 kind=dirty
 F 06-ch-entry changed off=240 bits=16 kind=dirty
-F 06-ch-entry subtypes off=256 bits=64 kind=chars
-F 06-ch-entry spill off=320 bits=16 kind=link
-F 06-ch-entry mana_value off=336 bits=8 kind=chars
-F 06-ch-entry controller off=344 bits=4 kind=identity
-F 06-ch-entry n_sub off=348 bits=4 kind=chars
-F 06-ch-entry flags off=352 bits=8 kind=status
-F 06-ch-entry text_map off=360 bits=8 kind=chars
-F 06-ch-entry granted off=368 bits=8 kind=chars
-F 06-ch-entry protection off=376 bits=8 kind=chars
+F 06-ch-entry subtypes off=256 bits=128 kind=chars
+F 06-ch-entry spill off=384 bits=16 kind=link
+F 06-ch-entry mana_value off=400 bits=8 kind=chars
+F 06-ch-entry controller off=408 bits=4 kind=identity
+F 06-ch-entry n_sub off=412 bits=4 kind=chars
+F 06-ch-entry flags off=416 bits=8 kind=status
+F 06-ch-entry text_map off=424 bits=8 kind=chars
+F 06-ch-entry granted off=432 bits=8 kind=chars
+F 06-ch-entry protection off=440 bits=8 kind=chars
 R 06-ch-spill size=16
 F 06-ch-spill next off=0 bits=16 kind=link
 F 06-ch-spill kind off=16 bits=8 kind=identity
@@ -728,7 +728,7 @@ F 15-sticker owner off=48 bits=8 kind=seats
 F 15-sticker sticker_kind off=56 bits=8 kind=chars
 F 15-sticker value off=64 bits=32 kind=chars
 F 15-sticker ts off=96 bits=32 kind=status
-R lki size=64
+R lki size=72
 F lki old off=0 bits=32 kind=identity
 F lki new_ref off=32 bits=32 kind=identity
 F lki from off=64 bits=8 kind=zone
@@ -737,7 +737,7 @@ F lki owner off=80 bits=4 kind=identity
 F lki controller off=84 bits=4 kind=identity
 F lki refs off=88 bits=8 kind=status
 F lki attached off=96 bits=32 kind=link
-F lki chars_copy off=128 bits=384 kind=chars
+F lki chars_copy off=128 bits=448 kind=chars
 R slot size=64
 F slot incarnation off=0 bits=16 kind=zone
 F slot card off=16 bits=16 kind=identity
@@ -957,8 +957,8 @@ E signature_bit madness 124
 E signature_bit foretell 125
 E signature_bit cascade 126
 E signature_bit flashback 127
-R 04-frame-resolve-lki size=64
-F 04-frame-resolve-lki entry off=0 bits=512 kind=chars
+R 04-frame-resolve-lki size=72
+F 04-frame-resolve-lki entry off=0 bits=576 kind=chars
 E event_kind TargetLki 89
 R 01-seat-facts size=16
 F 01-seat-facts turns_taken off=0 bits=16 kind=counters

@@ -1,13 +1,120 @@
-//! `gx-front::lower::lanes::m1p_created`: the M1P-7 lane's lowering. Seam stub
-//! (M1P-0a): the lane fills [`KINDS`] and [`HOOKS`] here and keeps its
-//! lowering in this one file (a new `src` file needs a row in the shared
-//! `cache::LOWER_SOURCES`); no shared lowering file changes.
+//! `gx-front::lower::lanes::m1p_created`: the M1P-7 lane's lowering (CR 614.1a,
+//! 614.6, 615.1a). A resolving spell's `Operation::CreateReplacement` over the
+//! one object it targets, for the turn:
+//!
+//! - a `ZoneChange` from the battlefield to the graveyard of that object whose
+//!   body is one `ModifyEvent` `SetDestination` of exile: "if that creature
+//!   would die this turn, exile it instead" lowers to
+//!   [`Effect::DieExileThisTurn`];
+//! - a `Damage` event of that object as the recipient (kind `Combat`, or
+//!   `Any`, from any source) whose body is one `ModifyEvent` `PreventDamage`:
+//!   "prevent all combat damage that would be dealt to it this turn" lowers to
+//!   [`Effect::PreventToObject`].
+//!
+//! Both need `duration` `EndOfTurn` and `limit` `UntilExpired`; every other
+//! shape answers `None` and keeps today's refusal by the operation's kind.
+//! The object is the `SameObject` reference, lowered through the shared
+//! `obj_ref` (a target reference).
+//!
+//! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::Hooks;
+use super::{Answer, Hooks};
+use crate::json::Value;
+use crate::lower::{Refusal, args, filter, kind};
+use gx_ir::effect::Effect;
+use gx_ir::filter::ObjSet;
+use gx_ir::shield::PreventToObject;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[];
+pub const KINDS: &[&str] = &[
+    "Operation::CreateReplacement",
+    "ReplacementLimit::UntilExpired",
+    "Operation::ModifyEvent",
+    "ReplacementEvent::ZoneChange",
+    "ReplacementEvent::Damage",
+    "EventChange::SetDestination",
+    "EventChange::PreventDamage",
+];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
-pub const HOOKS: Hooks = Hooks::NONE;
+pub const HOOKS: Hooks = Hooks {
+    effect: Some(effect),
+    ..Hooks::NONE
+};
+
+fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
+    v.get(k).unwrap_or(&Value::Null)
+}
+
+/// One `Operation` by its kind: a `CreateReplacement` of one of the two shapes
+/// above, else `None`.
+fn effect(k: &str, a: &Value) -> Answer<Effect> {
+    if k != "CreateReplacement"
+        || field(a, "duration").str() != Some("EndOfTurn")
+        || field(a, "limit").str() != Some("UntilExpired")
+    {
+        return None;
+    }
+    let event = field(a, "event");
+    if let Some(z) = event.get("ZoneChange") {
+        return die_exile(z, a);
+    }
+    if let Some(d) = event.get("Damage") {
+        return prevent(d, a);
+    }
+    None
+}
+
+/// The one `ModifyEvent` change the replacement's body makes, if it is
+/// exactly one instruction.
+fn change(a: &Value) -> Option<&Value> {
+    let ins = field(a, "body")
+        .get("instructions")
+        .and_then(Value::arr)
+        .unwrap_or(&[]);
+    let [one] = ins else { return None };
+    if kind(one) != Some("Effect") {
+        return None;
+    }
+    let op = field(args(one), "operation");
+    (kind(op) == Some("ModifyEvent")).then(|| field(args(op), "change"))
+}
+
+/// The object a `SameObject` filter names, lowered as a reference (CR 400.7:
+/// the engine keys the row to that incarnation); `None` for any other filter.
+fn same_object(f: &Value) -> Option<Result<ObjSet, Refusal>> {
+    (kind(f) == Some("SameObject")).then(|| filter::obj_ref(args(f)).map(ObjSet::One))
+}
+
+/// "If it would die this turn, exile it instead" (CR 614.1a, 614.6).
+fn die_exile(z: &Value, a: &Value) -> Answer<Effect> {
+    if field(z, "from").str() != Some("Battlefield")
+        || field(z, "to").str() != Some("Graveyard")
+        || change(a)?.get("SetDestination")?.str() != Some("Exile")
+    {
+        return None;
+    }
+    Some(same_object(field(z, "objects"))?.map(Effect::DieExileThisTurn))
+}
+
+/// "Prevent all [combat] damage that would be dealt to it this turn"
+/// (CR 615.1a).
+fn prevent(d: &Value, a: &Value) -> Answer<Effect> {
+    if field(d, "grouping").str() != Some("SourceRecipient")
+        || field(d, "subject").str() != Some("Recipient")
+        || field(d, "source_kind").str() != Some("Any")
+        || kind(field(d, "sources")) != Some("Any")
+        || change(a)?.str() != Some("PreventDamage")
+    {
+        return None;
+    }
+    let combat_only = match field(d, "kind").str() {
+        // CR 510.2: combat damage only.
+        Some("Combat") => true,
+        Some("Any") => false,
+        _ => return None,
+    };
+    let set = same_object(field(field(d, "recipients"), "Objects"))?;
+    Some(set.map(|set| Effect::PreventToObject(Box::new(PreventToObject { set, combat_only }))))
+}
