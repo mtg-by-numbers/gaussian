@@ -1,0 +1,36 @@
+# Reinforce is an activated ability that functions only while the card with
+# reinforce is in a player's hand: "Reinforce N--[cost]" means "[Cost], Discard
+# this card: Put N +1/+1 counters on target creature" (CR 702.77a). A real
+# card with reinforce 2 is discarded from hand and puts two +1/+1 counters on
+# the target creature.
+scenario reinforce-discards-the-card-for-counters-on-a-creature
+cites 702.77a
+source cr-rule 702.77a
+seats 4
+format commander
+tag keyword activate oracle multiplayer
+def "Rally Guard" oracle 13ec2390-e08a-4645-99e9-bac7e41917bb
+def "Field Hound" oracle 557ce9d4-8fe3-4ffc-8e56-b9b73d58d41b
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p1 hand "Rally Guard" as @guard
+mana p1 {W}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @guard discard @guard target @hound
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @guard graveyard
+power @hound 4
+toughness @hound 3
