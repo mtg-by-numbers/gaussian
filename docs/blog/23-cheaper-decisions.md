@@ -6,18 +6,19 @@ about half. This page explains each change made so far and, above all, why the e
 plays every game exactly as before. It ends with the options still open and what was decided
 for each.
 
-![Round 1, measured at 977914509, took a decision on the R/G mirror from 20,473 to 16,937 instructions; the target is about 10,600.](img/23-progress.svg)
+![Rounds 1 and 2, measured at a0b96366d, took a decision on the R/G mirror from 20,473 to 14,884 instructions; the open options are estimated at 11,500 to 12,600, and the target is about 10,600.](img/23-progress.svg)
 
-<div class="stats cols3"><a class="stat" href="#how-the-numbers-were-taken"><span class="stat-q">Start of the series</span><span class="stat-v">20,473</span><span class="stat-u">instructions per decision, R/G mirror</span><span class="stat-c">main 2cb590aaa, perf stat</span></a><a class="stat" href="#4-round-1-change-by-change"><span class="stat-q">After round 1</span><span class="stat-v">16,937</span><span class="stat-u">17% fewer; FDN pair A 21,689 to 19,548</span><span class="stat-c">measured at 977914509, perf stat</span></a><a class="stat" href="#6-the-options-still-open"><span class="stat-q">Target</span><span class="stat-v">10,600</span><span class="stat-u">about half the start</span><span class="stat-c">issue #2184</span></a><a class="stat" href="#3-how-safety-is-checked"><span class="stat-q">Games changed</span><span class="stat-v">0</span><span class="stat-u">row hashes equal, 1,600 games a run</span><span class="stat-c">every kept change</span></a><a class="stat" href="#4-round-1-change-by-change"><span class="stat-q">Changes kept</span><span class="stat-v">15</span><span class="stat-u">measured, in four pull requests</span><span class="stat-c">each commit states its proof</span></a><a class="stat" href="#why-the-bench-decks-are-not-enough"><span class="stat-q">Changes dropped</span><span class="stat-v">1</span><span class="stat-u">same bench games, one rules scenario failed</span><span class="stat-c">scenarios/601</span></a></div>
+<div class="stats cols3"><a class="stat" href="#how-the-numbers-were-taken"><span class="stat-q">Start of the series</span><span class="stat-v">20,473</span><span class="stat-u">instructions per decision, R/G mirror</span><span class="stat-c">main 2cb590aaa, perf stat</span></a><a class="stat" href="#5-round-2-change-by-change"><span class="stat-q">After rounds 1 and 2</span><span class="stat-v">14,884</span><span class="stat-u">27% fewer; FDN pair A 21,689 to 17,179</span><span class="stat-c">measured at a0b96366d, perf stat</span></a><a class="stat" href="#6-the-options-still-open"><span class="stat-q">Target</span><span class="stat-v">10,600</span><span class="stat-u">about half the start</span><span class="stat-c">issue #2184</span></a><a class="stat" href="#3-how-safety-is-checked"><span class="stat-q">Games changed</span><span class="stat-v">0</span><span class="stat-u">row hashes equal, 1,600 games a run</span><span class="stat-c">every kept change</span></a><a class="stat" href="#4-round-1-change-by-change"><span class="stat-q">Changes kept</span><span class="stat-v">39</span><span class="stat-u">measured, in seven pull requests</span><span class="stat-c">each commit states its proof</span></a><a class="stat" href="#why-the-bench-decks-are-not-enough"><span class="stat-q">Changes dropped</span><span class="stat-v">1</span><span class="stat-u">same bench games, one rules scenario failed</span><span class="stat-c">scenarios/601</span></a></div>
 
 ### How the numbers were taken
 
 Every count is `perf stat` user-mode instructions on the two-seat `play` runner of
-[#2160](https://github.com/mtg-by-numbers/gaussian/pull/2160) (open): 200 seeds times 4 seat
+[#2160](https://github.com/mtg-by-numbers/gaussian/pull/2160): 200 seeds times 4 seat
 orders per deck pair, uniform random seats, and `record = false`, so the game runs with no
 journal. A 5-seed run is subtracted to remove startup, and the run is pinned to one core. The
 two deck pairs are a 40-card R/G mirror and FDN pair A. Two machines took the numbers, and
-each before and after pair comes from one machine. Cycles are left out: they were noisy under
+each before and after pair comes from one machine. Round 2 was measured on a third, quieter one,
+the same way. Cycles are left out: they were noisy under
 load, while instruction counts held to a few instructions.
 
 Code is read at `f44d59f4d` (2026-12-05). Terms are the [glossary](../glossary.md)'s.
@@ -154,7 +155,8 @@ the store, `derived` and the log to be byte-equal to the general `emit`.
 
 ### Relax counters, not contents
 
-This kind is new: the owner approved it for the lazy trigger pull, which is being built now.
+This kind is new: the owner approved it for the lazy trigger pull, which landed in
+[#2253](https://github.com/mtg-by-numbers/gaussian/pull/2253) ([section 5](#5-round-2-change-by-change)).
 
 After every event batch the engine pulls `trig_index` to find the triggers the event batch
 matched (CR 603.2). This step was 13.4% of all instructions at `977914509`. The existing
@@ -165,9 +167,9 @@ of 528,660 calls refreshed views and matched nothing.
 The lazy pull asks the stale index first. `may_hear` returns a superset of the event kinds a
 refreshed index could show, without pulling, or "unknown" when only a refresh can tell. If no
 row's kind is in that superset, no trigger can match, so the pull and the match are skipped.
-The next reader of the index pays the refresh. The approved change also loosens the same
-test for the replacement index at the start of each event batch, which moves most refreshes to
-one a decision.
+The next reader of the index pays the refresh. The approval also covered the replacement index
+at the start of each event batch. That half was built and proven exact, then measured slower,
+so it was not kept ([section 6](#a-lazy-replacement-index-pull)).
 
 ![An event batch no trigger can hear skips the pull; the next reader sees the same view, and only its generation count is lower.](img/23-lazy.svg)
 
@@ -184,8 +186,9 @@ since its last look. Counters only go up, and every refresh bumps the ones it ch
 "moved" still means "changed".
 
 What stays forbidden is a delay. Moving the match itself to the next reader would match against
-a later state, and CR 603.2 checks triggers against the state right after the event. The design
-adds a debug check that still pulls whenever the test skips, and asserts that nothing matched.
+a later state, and CR 603.2 checks triggers against the state right after the event. A throwaway
+build pulled whenever the test skipped and asserted that nothing matched, over every test that
+plays games. Keeping that check in the `verify` build is a TODO.
 
 ## 3. How safety is checked
 
@@ -303,37 +306,141 @@ cells-only walk returns at once there, and the check costs 23 instructions a dec
 
 </details>
 
-## 5. Round 2: exact local cuts
+## 5. Round 2, change by change
 
-<!-- round-2: placeholder; fill from the three lane reports -->
+Round 2 ran three lanes on `977914509` (R/G 16,937, FDN pair A 19,548). They kept round 1's
+rules, with one exception the owner approved: the lazy trigger pull, which relaxes counters
+([section 2](#relax-counters-not-contents)). Every other change leaves `derived` with the same
+bytes at every pull. Each pull request was rebased onto main before it merged.
 
-**Results pending.** Three lanes are running on `977914509` (R/G 16,937, FDN pair A 19,548):
-the activation listing, cast and target search, and the commit and step path. They follow
-round 1's rules. They may not change when a view refreshes or what generation it ends at, so
-`derived` keeps the same bytes at every pull. This section is filled in when they report.
+| Pull request | What it cut | R/G mirror | FDN pair A |
+|---|---|---|---|
+| [#2250](https://github.com/mtg-by-numbers/gaussian/pull/2250), merged `1942fefd9` | the activation listing | 16,937 to 16,085 | 19,548 to 17,855 |
+| [#2253](https://github.com/mtg-by-numbers/gaussian/pull/2253), merged `cecb415a1` | the commit path, and the lazy trigger pull | 16,927 to 16,252 | 19,548 to 19,098 |
+| [#2283](https://github.com/mtg-by-numbers/gaussian/pull/2283), merged `a0b96366d` | the cast listing and target search | 15,688 to 14,882 | 18,893 to 17,179 |
+| main at `a0b96366d` | rounds 1 and 2 | **14,884** | **17,179** |
 
-| Lane | Change | Kind | R/G mirror | FDN pair A |
+The first two were measured on `977914509`; the commit lane's own run of that base read 16,927.
+The cast lane was measured again on main at `1958b659f`, which already held #2250, #2253 and
+the rule changes merged since. One of those changes moved the row hashes of both bench runs
+(R/G `535173b3` to `9f52c193`) while every game kept its number of decisions. Each before and
+after pair in this section comes from one base, so each comparison holds. The last row is
+measured on main after all three: round 2 took both runs about 12% lower, the rule changes
+merged in between included.
+
+**The activation listing** decoded every copy of a land's mana ability from the program, once
+per copy, at every listing. A *plain* mana ability has `{T}` and nothing else in its cost, no
+target and instant timing, works from the battlefield, and has no Class or Case gate. It is now
+decoded once per listing, keyed by card, face and ability index. Each further copy runs only its
+own `{T}` test: untapped, not summoning sick, not prohibited. The program never changes, so every
+other test of such an ability is a function of that key, and none of them writes anything. The
+memo lives on the stack for one walk. This is "skip work whose inputs did not move" with every
+input named: the key, and the per-object test that still runs. The same memo serves the two potential walks and
+the tap-pay listing. Two tests moved ahead of the target search (zone, `{T}`, and a costed
+ability's potential from the cells-only walk): the pure-test reorder of round 1, with no `{X}`
+on these paths.
+
+**The cast listing and target search** gained a cheap first test. A candidate whose `chars`
+signature cannot pass a filter is rejected before the full test. Both tests are pure, and the
+cheap one fails only where the full one fails. Facts a listing reads many times are read once
+per listing: the sorcery-timing window, the program's cast flags, and this turn's cast
+permissions. Walks that were built and copied out are filled in place: the same bytes with no
+copy.
+
+**The commit path**'s duration watch tested every `ce` record row against the free mask at
+each step end, cleanup and end of combat, though most rows are free. It now walks the used rows
+straight from the mask: the same rows, in the same order, so the watch writes the same records. A match list writes its
+full arrays only when it has matches. Two hot calls are inlined.
+
+**The lazy trigger pull** landed there as well (`64a85a0b2`). After an event batch, the pull of
+`trig_index` is skipped when all of these hold:
+
+- the index is fresh from the batch's earlier pull;
+- nothing but the batch's rows was written since;
+- no row writes a facet the index reads, other than the tapped, combat, control and stack bits;
+- `ce` holds no status-scoped static;
+- the index holds none of the rows' kinds.
+
+A throwaway build pulled the index at every skipped batch anyway, ran the match and asserted it
+found nothing. The 2,370 tests of gx-core, gx-scenario, gx-bench and gx-search passed under it.
+The check is not kept in the tree (see [the options still open](#6-the-options-still-open)).
+Phase-4 matches fell from 0.48 to 0.16 a decision. The gain is smaller than that suggests:
+`sba::check` pulls the same views each decision, so most skipped refreshes are paid there.
+
+<details>
+<summary>Full numbers: round 2, every measured commit, 24 rows</summary>
+
+Branch commits, as rebased onto main. The activation and cast commits were measured on
+`977914509` (R/G 16,937 and FDN pair A 19,548), and the commit lane's on its own run of it
+(16,927 and 19,548).
+
+| Commit | Change | Kind | R/G mirror | FDN pair A |
 |---|---|---|---|---|
-| activation listing | pending | pending | pending | pending |
-| cast and target search | pending | pending | pending | pending |
-| commit and step path | pending | pending | pending | pending |
+| `c6d3ca0a9` (#2250) | a plain mana ability decoded once per listing | skip | 16,937 to 16,827 | 19,548 to 19,482 |
+| `e7d4f2b0e` (#2250) | cells-only potential keeps a plain source's word per walk | skip | 16,827 to 16,780 | 19,482 to 19,482 |
+| `0011d780d` (#2250) | the same in the full potential walk | skip | 16,780 to 16,746 | 19,482 to 19,482 |
+| `fb39e1808` (#2250) | zone and `{T}` tests before the target search | reorder | 16,746 to 16,630 | 19,482 to 19,462 |
+| `5c06844fe` (#2250) | a costed ability's potential before its target search | reorder | 16,630 to 16,465 | 19,462 to 19,467 |
+| `1ef8908ad` (#2250) | no pool snapshot when no mana trigger exists | skip | 16,465 to 16,377 | 19,467 to 19,384 |
+| `df48d42b7` (#2250) | the first copy of a plain source takes the plain path | skip | 16,377 to 16,144 | 19,384 to 19,308 |
+| `bb30c8a05` (#2250) | the tap-pay listing uses the memo | skip | 16,144 to 16,120 | 19,308 to 19,276 |
+| `08541adce` (#2250) | a one-ability plain source skips the flexible-source scan | skip | 16,120 to 16,120 | 19,276 to 17,955 |
+| `3b274f511` (#2250) | the potential walks reuse the masked walk's mask | skip | 16,120 to 16,085 | 17,955 to 17,855 |
+| `c655404c2` (#2253) | the `ce` duration watch steps over used records only | skip | 16,927 to 16,650 | 19,548 to 19,495 |
+| `619bd8dd2` (#2253) | a match list writes its full arrays only when needed | skip | 16,650 to 16,557 | 19,495 to 19,397 |
+| `39844a2cd` (#2253) | `PriorityTo` folds inline in its wrapper | inline | 16,557 to 16,460 | 19,397 to 19,298 |
+| `64a85a0b2` (#2253) | the lazy trigger pull | counters | 16,460 to 16,380 | 19,298 to 19,223 |
+| `5452a111c` (#2253) | `Ctx::emit_with` inlined at its callers | inline | 16,380 to 16,252 | 19,223 to 19,098 |
+| `ea81da0dc` (#2283) | a candidate rejected on its `chars` signature first | reorder | 16,937 to 16,302 | 19,548 to 18,823 |
+| `a8545f4f4` (#2283) | the scan's first test prepared once per scan | skip | 16,302 to 16,041 | 18,823 to 18,512 |
+| `8047303f3` (#2283) | the hand walk filled in place | layout | 16,041 to 16,007 | 18,512 to 18,468 |
+| `aa4bbbe55` (#2283) | the sorcery-timing window read once per listing | skip | 16,007 to 15,914 | 18,468 to 18,361 |
+| `5f5de0ca0` (#2283) | a card's spell read in place | layout | 15,914 to 15,849 | 18,361 to 18,296 |
+| `7c7e81da2` (#2283) | this turn's cast permissions found by a word loop | layout | 15,849 to 15,849 | 18,296 to 18,025 |
+| `52650f594` (#2283) | the graveyard walk reads its program flags once | skip | 15,849 to 15,849 | 18,025 to 17,991 |
+| `f3edb7626` (#2283) | a face's turn bound read after the timing test | reorder | 15,849 to 15,855 | 17,991 to 17,687 |
+| `acd8bf447` (#2283) | the other-zone walks filled in place | layout | 15,855 to 15,855 | 17,687 to 17,648 |
+
+`f3edb7626` adds 6 on the R/G mirror: that program has no casting records, so the changed path
+never runs there, and the 6 is code placement.
+
+</details>
+
+<details>
+<summary>Full numbers: tried in round 2 and not kept, 5 rows</summary>
+
+| Lane | Tried | Result |
+|---|---|---|
+| activation listing | the program's Class and Case flags kept in the memo | 13 more on R/G, 12 more on pair A |
+| cast listing | the target search ahead of the full potential walk | 180 more on R/G, 72 more on pair A |
+| cast listing | a tighter first-test loop | 17 and 18 more |
+| commit path | the decision tag read moved in `decision()` | 5 fewer, reverted as noise |
+| replacement gate | phase 1's index pull made lazy, as the trigger pull is | exact, but 507 and 519 more: see [section 6](#a-lazy-replacement-index-pull) |
+
+</details>
 
 ## 6. The options still open
 
-Four larger levers need more than a local proof: each changes a design decision. The shares
-below are estimates read from a profile measured at `977914509` on the R/G mirror, where 1% is about 170
-instructions a decision. They are not measurements.
+Main now stands at 14,884 on the R/G mirror, measured at `a0b96366d`. The target is about 10,600. The levers below
+are what is left. Their shares were read from profiles, not measured, except where the table
+says measured. On today's main, 1% of a decision is about 150 instructions.
 
-| Lever | What it would skip | Estimated share | Decision |
+| Lever | What it would skip | Estimated share | Status |
 |---|---|---|---|
-| [An incremental listing](#an-incremental-listing) | re-listing entries no change could affect | to be measured: above the cache version's 9 to 14% | design being rewritten for owner review |
-| [Lazy trigger-view pull](#relax-counters-not-contents) | trigger- and replacement-index refreshes after an event batch nothing can hear | 5 to 8% | approved, being built |
+| [An incremental listing](#an-incremental-listing) | re-testing priority-list entries no change could affect | 12 to 17% | TODO: design merged ([#2240](https://github.com/mtg-by-numbers/gaussian/pull/2240)), build not started |
+| [Profile-guided builds](#profile-guided-builds) | nothing: the compiler lays the same code out for the paths games take | measured at `1958b659f`: 19% fewer instructions, 23 to 32% more games a second | TODO: an opt-in build script |
 | [Narrower `ce` record walks](#narrower-ce-record-walks) | re-walking every slot when one effect record changes | 2 to 3% | TODO: explained, not scheduled |
 | [A pass without its savepoint](#a-pass-without-its-savepoint) | journalling a priority pass that cannot fail | 1 to 2% | TODO: explained, not scheduled |
+| [Smaller items](#smaller-items) | per-listing repeats the lanes left | under 2% each | TODO |
 
-With the cache version's estimate for the listing, all four together came to 20 to 28%, which
-would take the R/G mirror to about 12,200 to 13,500. The incremental listing should do better
-than that version. The target needs round 2's local cuts on top.
+Two levers of the first plan are settled. The [lazy trigger pull](#relax-counters-not-contents)
+landed in #2253, about 0.5% measured. The
+[lazy replacement-index pull](#a-lazy-replacement-index-pull) was built and proven exact, then
+measured 3% slower, so it was not kept.
+
+The first, third and fourth together would take the R/G mirror to about 11,500 to 12,600, an
+estimate. A profile-guided build of that engine would reach about 9,400 to 10,300, below the
+target; that estimate assumes the build's measured 19% holds on a leaner engine.
 
 ### An incremental listing
 
@@ -370,14 +477,19 @@ entry cares about. That is the same per-slot, per-facet marking the views alread
 This is "skip work whose inputs did not move" at the grain of one entry, and its trap is the
 same: an input nobody listed. So in tests and debug builds every updated list is compared with a
 full rebuild, the way the views are. A missing read is caught there instead of quietly changing
-games. One is already known: the `COMMANDER` and `ATTACKING_SEAT` filter atoms report no reads
-([#2235](https://github.com/mtg-by-numbers/gaussian/issues/2235)). That is why read sets must be
-complete before the list relies on them.
+games. One was known: the `COMMANDER` and `ATTACKING_SEAT` filter atoms reported no reads
+([#2235](https://github.com/mtg-by-numbers/gaussian/issues/2235), fixed in
+[#2285](https://github.com/mtg-by-numbers/gaussian/pull/2285)). That is why read sets must be
+complete before the list relies on them. Reproducing it found a rules gap of its own: a static
+over "creatures attacking you" never applies
+([#2286](https://github.com/mtg-by-numbers/gaussian/issues/2286)).
 
-The gain is to be measured. It should be larger than the cache version's 9 to 14%, because it
-also helps when something changed. HLD 05 records the first, cache-keyed proposal
-([#2234](https://github.com/mtg-by-numbers/gaussian/pull/2234)); its rewrite around the
-incremental listing is in owner review.
+The design is in HLD 05 ([#2240](https://github.com/mtg-by-numbers/gaussian/pull/2240)): the
+entries and their four answers, six kinds of change record, which event leaves which, a read
+audit of every fact the listing reads, and the checks. Its gain is estimated at 12 to 17% of a
+decision. The build is TODO, in the design's order: the records and a census of what they would
+re-test, with the listing still fresh, to turn that estimate into a number; then the entries;
+then the check at every listing and the mutants it must catch.
 
 ### Narrower `ce` record walks
 
@@ -403,6 +515,95 @@ A priority pass is one `FrameSet` and one `PriorityTo`, and neither can fail onc
 valid. Passes are 64% of decisions. On the success path the bytes are the same with or without
 the guard, so the skip is exact there. The question is only failure atomicity. Left as a TODO:
 explained here, not scheduled.
+
+### Profile-guided builds
+
+A profile-guided build is compiled twice. The first build counts which branches and calls the
+games take, and the second lays the code out for those paths. The engine's source does not
+change, so neither do the games. The measurement below checked that every game played the same
+under each build.
+
+Measured on main at `1958b659f`, one pinned core of a desktop machine, with wall time from CPU
+time per game. The profile was trained on other seeds than the ones measured, on both 1v1
+pairs and on four-seat Commander games under both policies.
+
+| Run | Plain build, games a core-second | Profile-guided |
+|---|--:|--:|
+| R/G mirror, two seats | 751 | 925 to 971 |
+| FDN pair A, two seats | 734 | 967 |
+| Commander, four seats, commander policy | 148.5 | 190.7 |
+| Commander, four seats, uniform seats | 39.9 | 51.5 |
+
+Instructions a decision fell by 19% and 20% on the two-seat runs and by 11% and 12% on the
+four-seat runs, measured at `1958b659f`.
+
+Training needs little play. Eight games a pair gave half the gain, 40 gave most of the
+two-seat gain, and the four-seat gain needed about 100 games a policy. That is seconds of play.
+The cost is the second release build. A profile trained on two-seat games alone made four-seat
+games 3% slower, so the profile must include every kind of game it will run.
+
+<details>
+<summary>Full numbers: training size against games a core-second, 4 rows</summary>
+
+| Training | R/G mirror | FDN pair A | Commander, commander policy | Commander, uniform |
+|---|--:|--:|--:|--:|
+| 8 games a pair, 4 a policy | 860 | 864 | 153 | 44.1 |
+| 40 a pair, 8 a policy | 900 | 879 | 182 | 48.3 |
+| 200 a pair, 36 a policy | 971 | 940 | 166 | 47.4 |
+| 600 a pair, 100 a policy | 925 | 967 | 191 | 51.5 |
+
+Wall-time figures on a shared machine move by about 5% from run to run; the instruction counts
+do not.
+
+</details>
+
+The TODO: an opt-in build script that trains on a fixed set of seeds at build time. The
+profile is never committed, because it goes stale with every change. Built with
+`-C target-cpu=native` as well, the profile-guided build ran about 3% fewer instructions and
+no fewer cycles.
+
+### A lazy replacement-index pull
+
+The owner's approval of the lazy trigger pull covered the replacement index too: phase 1 of
+every event batch pulls `repl_index` unless the batch writes nothing. A round-3 lane built that
+skip and proved it exact. A throwaway build pulled the index at every skipped batch anyway and
+asserted the batch was clear: about 2.9 million skips across gx-core, gx-scenario, gx-bench and
+gx-search, and the assertion never fired. Two suspected gaps turned out to be covered on main:
+
+- **A granted replacement.** The engine cannot grant a replacement ability (the only granting
+  effect grants a trigger), so the index never holds one, stale or fresh.
+- **A static whose condition flips.** A copy static applies only through effect records, which
+  the index's test watches. A static that removes abilities can only remove entries, so the old
+  kind list stays a superset.
+
+It was not kept: the R/G mirror went 15,679 to 16,186 and pair A 18,893 to 19,412. Most of the
+pull's cost is refreshing `ce` and `chars`, which the trigger index needs moments later anyway.
+Skipping it moved that work to `sba::check` and the listing. And the test's walk over dirty
+slots grew as they piled up between refreshes. A gain needs `repl_index` to stop sharing that
+refresh: its own narrow input stamp, so a pull never refreshes `chars` for a tap. That changes
+when views refresh, a design decision. TODO.
+
+### Smaller items
+
+Each of these was left by a lane, with its reason. Shares are from profiles.
+
+- **The activation target search** (2.0% on R/G, 1.4% on pair A), mostly one "target creature"
+  ability. It needs an exact key per listing, and the answer depends on the source: "another",
+  protection and hexproof from its qualities.
+- **The first copy of each source, and every non-mana ability, still decoded** (about 1.9%). A
+  per-card "plain" bit would avoid it, but it changes `derived` bytes or the program's
+  protected facts.
+- **The spell decode in the cast listing** (about 2%). The decode is in the program code, which
+  is protected.
+- **The graveyard walk's per-card cast-record test** (1.1%). It needs a per-card program fact.
+- **`activate::prepare` runs twice per activation** (about 1%), once from the answer and once
+  from the resume.
+- **Building the `Regions` view for out-of-line folds** (about 0.8%).
+- **The lazy trigger pull's check as a permanent debug check.** Its exactness check ran in a
+  throwaway build. Kept in the `verify` build, it would hold the skip rule against later
+  changes.
+- **A smaller store.** Copying and zeroing state are about 4% of a decision. A half-size
+  four-seat layout did not run as it stood (a frame error), so this is real work.
 
 <details>
 <summary>Where it lives</summary>
