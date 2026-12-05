@@ -34,7 +34,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::InsteadBranchDropped,
-    &["616.1a"],
+    &["616.1a", "614.15"],
     &["a-self-replacement-applies-before-another-replacement"],
 ),
 (
