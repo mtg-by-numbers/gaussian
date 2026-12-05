@@ -5,7 +5,7 @@
 # flying counters apply after the Aura and the attacker cannot be blocked by
 # a creature without flying or reach.
 scenario a-new-keyword-counter-restamps-the-old-ones
-cites 613.7c 613.1f
+cites 613.7c
 source cr-rule 613.7c
 seats 2
 format duel
