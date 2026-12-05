@@ -129,6 +129,8 @@ fn give<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 pub fn before_priority<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<Option<Flow>, StepError> {
+    // CR 401.5: a seat that may look at its library's top card learns it.
+    super::cast::origin::top_permit::look(cx)?;
     if let Some(flow) = sba_hook(cx)? {
         return Ok(Some(flow));
     }

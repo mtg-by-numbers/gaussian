@@ -193,11 +193,15 @@ pub(super) fn push_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     sink: &mut Sink,
 ) -> bool {
     let prog = cx.env.derive.prog;
-    let n = cx.g.regions().n;
     let faces = cx.g.regions().slots.get(usize::from(slot)).map_or(0, |x| {
         let f = land_faces(prog, faced, x.card);
-        // A card on an adventure is played with its main face only.
-        if x.zone == zone::exile(n) { f & 1 } else { f }
+        // A card on an adventure, or one a static permission offers from the
+        // library or a graveyard, is played with its main face only.
+        if x.zone == zone::hand(usize::from(x.owner())) {
+            f
+        } else {
+            f & 1
+        }
     });
     for a in [action::PLAY_LAND, action::PLAY_BACK] {
         if faces & (1 << a) != 0 && !sink.push(code(class::SPECIAL, operand(slot, a as u8))) {
@@ -225,6 +229,8 @@ pub(super) fn list_empty_stack<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     super::cast::faces::adventures(cx.g, seat, &mut walk);
     // CR 305.1: and a land exiled for the seat to play.
     exile_permit::lands(cx, seat, &mut walk);
+    // CR 305.1, 601.3: a land the static play permissions offer.
+    super::cast::origin::top_permit::lands(cx, seat, &mut walk)?;
     while let Some(slot) = walk.pop() {
         if !push_slot(cx, faced, slot, sink) {
             return Ok(());
@@ -263,7 +269,10 @@ pub fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     let (slot, face) = split(arg);
     let face = u32::from(face);
-    if !may_play(cx, seat)? || !land_playable(cx, seat, slot, face) {
+    let permitted = face == action::PLAY_LAND
+        && !land_playable(cx, seat, slot, face)
+        && super::cast::origin::top_permit::land_ok(cx, seat, slot)?;
+    if !may_play(cx, seat)? || !(permitted || land_playable(cx, seat, slot, face)) {
         return Err(StepError::OutOfRange);
     }
     let inc =

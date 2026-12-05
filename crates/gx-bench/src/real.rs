@@ -506,6 +506,9 @@ impl Program for RealBook {
     fn has_player_rules(&self) -> bool {
         self.players.any()
     }
+    fn has_play_permits(&self) -> bool {
+        self.players.permits()
+    }
     fn player_rules(&self, card: u16, f: u8) -> &[gx_prog::player_rule::PlayerRule] {
         let card = self.dfc.row_of(card, f);
         self.row(card).map_or(&[], |r| &r.player_rules)

@@ -42,6 +42,16 @@ pub(super) const EXPECTS: &[ExtWord] = &[
         help: "not-castable-impulse @h: the pending decision does not list casting the card from exile by an impulse exile's permission (CR 601.2, 601.3)",
     },
     ExtWord {
+        name: "castable-as",
+        parse: handle_word,
+        help: "castable-as @h top|free|grave-TYPE: the pending decision lists casting the card by the static play permission of that name (CR 601.3, 118.9)",
+    },
+    ExtWord {
+        name: "not-castable-as",
+        parse: handle_word,
+        help: "not-castable-as @h top|free|grave-TYPE: the pending decision does not list that cast (CR 601.3, 118.9)",
+    },
+    ExtWord {
         name: "gift-promised",
         parse: handle,
         help: "gift-promised @h: the object's spell had its gift promised (CR 702.174b)",
@@ -60,6 +70,12 @@ pub(super) const EXPECTS: &[ExtWord] = &[
 
 fn handle(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
     Ok(vec![Arg::Handle(c.handle()?)])
+}
+
+fn handle_word(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
+    let h = c.handle()?;
+    let w = c.word("top, free or grave-TYPE")?;
+    Ok(vec![Arg::Handle(h), Arg::Word(w.to_owned())])
 }
 
 fn gifted(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {

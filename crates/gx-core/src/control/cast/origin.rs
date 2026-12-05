@@ -99,12 +99,27 @@ pub const TURN: u8 = 10;
 pub const AFTERMATH: u8 = 11;
 
 /// The cast-as mode of a spell cast from exile by a card's impulse permission
-/// (CR 601.2, 305.1, [`exile_permit`]). Additive past [`AFTERMATH`] (M1P-4 takes
-/// 13 to 15); it costs the card's own mana cost.
+/// (CR 601.2, 305.1, [`exile_permit`]). Additive past [`AFTERMATH`]; it costs
+/// the card's own mana cost.
 pub const EXILE_PERMIT: u8 = 12;
+
+/// The cast-as mode of a spell cast from the top of its caster's library by a
+/// static permission (CR 601.3, [`top_permit`]). Additive past [`AFTERMATH`] and
+/// the impulse lane's 12; it costs the card's own mana cost.
+pub const TOP: u8 = 13;
+
+/// The cast-as mode of a spell cast from its caster's hand without paying its
+/// mana cost by a static permission (CR 118.9, [`top_permit`]).
+pub const FREE_HAND: u8 = 14;
+
+/// The cast-as mode of a permanent spell cast from its owner's graveyard by the
+/// per-type permission (CR 601.3, [`top_permit`]); the operand's face nibble
+/// names the permanent type it is cast as.
+pub const GRAVE_TYPE: u8 = 15;
 
 mod aftermath;
 pub(crate) mod exile_permit;
+pub(in crate::control) mod top_permit;
 mod turn_permit;
 mod yard;
 
@@ -124,6 +139,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     // one, so the listing walks nothing only when neither is there.
     if !casting
         && !prog.has_aftermath()
+        && !prog.has_play_permits()
         && !crate::marks::any_mark(cx.g, crate::marks::link::CAST_THIS_TURN)
         && !crate::marks::any_mark(cx.g, crate::marks::link::EXILE_PERMIT)
     {
@@ -144,7 +160,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 /// this turn ([`turn_permit`]), merged by slot so the codes ascend (a cast
 /// operand sorts by slot, then by mode; `cast::faces::arg`). Within one slot
 /// the modes ascend too: flashback (8), a yard permission (9), this turn's
-/// (10).
+/// (10), and a static play permission's (13 to 15, [`top_permit`]).
 fn others<
     J: Journal,
     L: FullLog + ?Sized,
@@ -167,8 +183,9 @@ fn others<
     };
     let mut marks = turn_permit::slots(cx, seat);
     let mut permits = exile_permit::slots(cx, seat, false);
-    while let Some((slot, recorded, marked, permitted)) =
-        next_slot(&mut records, &mut marks, &mut permits)
+    let mut offers = top_permit::offers(cx, seat);
+    while let Some((slot, [recorded, marked, permitted, offered])) =
+        next_slot([&mut records, &mut marks, &mut permits, &mut offers.walk])
     {
         let Some(card) = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.card) else {
             continue;
@@ -193,27 +210,25 @@ fn others<
         if permitted && !exile_permit::push(cx, seat, (slot, card), sink, memo) {
             return;
         }
+        if offered && !top_permit::push(cx, seat, (slot, card), sink, memo, &offers) {
+            return;
+        }
     }
 }
 
-/// The next slot of three ascending walks, taken from each that holds it.
-fn next_slot(
-    records: &mut SlotWalk,
-    marks: &mut SlotWalk,
-    permits: &mut SlotWalk,
-) -> Option<(u16, bool, bool, bool)> {
-    let at = [records.peek(), marks.peek(), permits.peek()]
-        .into_iter()
-        .flatten()
-        .min()?;
-    let take = |w: &mut SlotWalk| {
-        let hit = w.peek() == Some(at);
-        if hit {
+/// The next slot of four ascending walks (casting records, this turn's marks,
+/// impulse permits and the static permissions' offers), taken from each that
+/// holds it.
+fn next_slot(walks: [&mut SlotWalk; 4]) -> Option<(u16, [bool; 4])> {
+    let least = walks.iter().filter_map(|w| w.peek()).min()?;
+    let mut hit = [false; 4];
+    for (h, w) in hit.iter_mut().zip(walks) {
+        if w.peek() == Some(least) {
             w.pop();
+            *h = true;
         }
-        hit
-    };
-    Some((at, take(records), take(marks), take(permits)))
+    }
+    Some((least, hit))
 }
 
 /// The graveyard slots of `seat` whose card has a casting record of the two

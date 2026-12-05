@@ -9,7 +9,7 @@ use crate::dsl::Def;
 use crate::dsl::RuleWord;
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr_402_players::M;
-use gx_prog::player_rule::{PlayerRule, kind};
+use gx_prog::player_rule::{PlayerRule, kind, permit};
 use gx_view::ce::part::zone_bit;
 
 /// The `player-rule` group's `triggered` event words: none.
@@ -56,6 +56,25 @@ pub(super) fn row(
             },
             RuleWord::Hexproof => PlayerRule {
                 kind: kind::HEXPROOF,
+                ..PlayerRule::NONE
+            },
+            RuleWord::PlayFromTop {
+                filter,
+                look,
+                any_mana,
+            } => PlayerRule {
+                kind: kind::PLAY_FROM_TOP,
+                n: if *look { permit::LOOK } else { 0 }
+                    | if *any_mana { permit::ANY_MANA } else { 0 },
+                filter: words::words_filter(filter, zone_bit::STACK, ids, mutation)?,
+            },
+            RuleWord::CastFromHandFree(f) => PlayerRule {
+                kind: kind::CAST_FROM_HAND_FREE,
+                n: 0,
+                filter: words::words_filter(f, zone_bit::STACK, ids, mutation)?,
+            },
+            RuleWord::PlayFromGravePerType => PlayerRule {
+                kind: kind::PLAY_FROM_GRAVE_PER_TYPE,
                 ..PlayerRule::NONE
             },
         });

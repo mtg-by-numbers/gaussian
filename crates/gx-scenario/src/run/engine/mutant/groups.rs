@@ -110,7 +110,7 @@ groups! {
     m1p_impulse::M1pImpulse + HOMES + SCOPED + PLAN + POINTS,
     m1p_look::M1pLook + HOMES + SCOPED + PLAN,
     m1p_reveal::M1pReveal + HOMES + SCOPED + PLAN,
-    m1p_permit::M1pPermit + HOMES + SCOPED + PLAN,
+    m1p_permit::M1pPermit + HOMES + SCOPED + PLAN + POINTS,
     m1p_raid::M1pRaid + HOMES + SCOPED + PLAN,
     m1p_history::M1pHistory + HOMES + SCOPED + PLAN,
     m1p_copytok::M1pCopytok + HOMES + SCOPED + PLAN,

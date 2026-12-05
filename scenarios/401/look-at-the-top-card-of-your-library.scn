@@ -1,0 +1,43 @@
+# "You may look at the top card of your library any time" (CR 401.5): once the
+# seat whose permission it is gets priority it knows the top card, no other
+# seat does, and the card under it stays unknown until it is on top; after
+# the top card is drawn the next one is learned the same way.
+scenario look-at-the-top-card-of-your-library
+cites 401.5
+source cr-rule 401.5
+seats 2
+format duel
+tag zones visibility
+def "Lens of Foresight" enchantment player-rule play-from-top "creature" look
+def "Topmost Bear" creature 2/2 colour G cost {1}{G}
+def "Under Bear" creature 2/2 colour G cost {1}{G}
+def "Old Mill" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+
+[setup]
+card p1 battlefield "Lens of Foresight" as @lens
+card p1 battlefield "Old Mill" as @mill
+card p1 battlefield "Old Mill" as @mill2
+card p1 library "Topmost Bear" as @top
+card p1 library "Under Bear" as @under
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mill
+
+[expect]
+known @top p1
+not-known @top p2
+not-known @under p1
+not-known @under p2
+
+[actions]
+p1 op DRAW p1 1
+p1 activate @mill2
+
+[expect]
+zone @top hand
+not-known @under p2
+known @under p1
