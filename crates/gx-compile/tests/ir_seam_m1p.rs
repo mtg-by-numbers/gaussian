@@ -9,14 +9,14 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::layout;
 use gx_compile::routine::compile;
-use gx_ir::ability::{Ability, Limits};
+use gx_ir::ability::{Ability, DamageClass, Limits, Repl};
 use gx_ir::arith::{Expr, History};
 use gx_ir::card::Card;
 use gx_ir::change::Change;
 use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{Body, Counter, Destination, Effect, Recipient};
-use gx_ir::filter::{CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::filter::{CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation};
 use gx_ir::flow::Cond;
 use gx_ir::keyword::Keyword;
 use gx_ir::library::{Dest, Library, PlayUntil, Rest, Take};
@@ -366,4 +366,67 @@ fn new_keywords_refuse() {
 fn myriad_refuses() {
     let got = face(Ability::Keyword(Keyword::Myriad));
     assert_eq!(got, want("engine:m1p combat not built"));
+}
+
+// --- M1P-0d: the lanes dmgrepl and zonerepl, static replacements.
+
+/// A static replacement `r` on an artifact.
+fn repl(r: Repl) -> Option<String> {
+    face(Ability::Replacement(r))
+}
+
+/// `Repl::DamageMultiply` (CR 614.1a, 616.1).
+#[test]
+fn damage_multiply_refuses() {
+    let got = repl(Repl::DamageMultiply {
+        sources: Filter::Controller(Relation::You),
+        objects: Filter::Controller(Relation::Opponent),
+        players: PlayerSet::Opponents(PlayerRef::You),
+        factor: 2,
+    });
+    assert_eq!(got, want("engine:m1p dmgrepl not built"));
+}
+
+/// `Repl::PreventDamage` of each `DamageClass` (CR 615.1a, 120.2).
+#[test]
+fn prevent_damage_refuses() {
+    for kind in [
+        DamageClass::Any,
+        DamageClass::Combat,
+        DamageClass::Noncombat,
+    ] {
+        let got = repl(Repl::PreventDamage {
+            sources: Filter::Any,
+            objects: Filter::Type(CardType::Creature),
+            players: None,
+            kind,
+        });
+        assert_eq!(got, want("engine:m1p dmgrepl not built"), "{kind:?}");
+    }
+}
+
+/// `Repl::EntersTapped` (CR 614.1c, 614.12).
+#[test]
+fn enters_tapped_refuses() {
+    let got = repl(Repl::EntersTapped(Filter::Type(CardType::Creature)));
+    assert_eq!(got, want("engine:m1p zonerepl not built"));
+}
+
+/// `Repl::ToGraveyardInstead` (CR 614.1a).
+#[test]
+fn to_graveyard_instead_refuses() {
+    let got = repl(Repl::ToGraveyardInstead {
+        objects: Filter::Not(Box::new(Filter::Token)),
+        to: Destination::Exile,
+    });
+    assert_eq!(got, want("engine:m1p zonerepl not built"));
+}
+
+/// `Repl::SelfToLibraryShuffled`, revealed or not (CR 614.1a, 113.6, 401.3).
+#[test]
+fn self_to_library_shuffled_refuses() {
+    for reveal in [true, false] {
+        let got = repl(Repl::SelfToLibraryShuffled { reveal });
+        assert_eq!(got, want("engine:m1p zonerepl not built"), "{reveal}");
+    }
 }

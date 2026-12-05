@@ -300,7 +300,16 @@ pub fn game_end(s: &StaticAbility, out: &mut Vec<ReplDef>) -> Result<bool, Refus
 /// order (CR 614.1, 615.1). A [`Repl::DiesExileInstead`] takes the next rider
 /// index, the order of the face's token faces (`crate::tokens::Rows::repl`).
 pub fn row(r: &Repl, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
-    out.push(match r {
+    let def = match r {
+        // M1P-0d: each lane builds its own rows; refused by name until it does.
+        Repl::DamageMultiply { .. } | Repl::PreventDamage { .. } => {
+            return crate::routine::m1p::dmgrepl::row(r, out);
+        }
+        Repl::EntersTapped(_)
+        | Repl::ToGraveyardInstead { .. }
+        | Repl::SelfToLibraryShuffled { .. } => {
+            return crate::routine::m1p::zonerepl::row(r, out);
+        }
         Repl::DiesExileInstead { objects, .. } => {
             let want = Filter::AllOf(vec![
                 Filter::Type(CardType::Creature),
@@ -346,6 +355,7 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
             affected: filter::YOU,
             source: filter::ANY,
         },
-    });
+    };
+    out.push(def);
     Ok(())
 }
