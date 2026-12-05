@@ -177,9 +177,15 @@ class SiteBuildCheck(unittest.TestCase):
                 fh.write("W\n")
             with open(os.path.join(d, roadmap_live.FACTS_NAME), "w", encoding="utf-8") as fh:
                 json.dump(facts, fh)
-            with mock.patch.dict(os.environ, {"WAVES_FILE": wf}), \
+            m1 = os.path.join(d, "m1.json")
+            with open(m1, "w", encoding="utf-8") as fh:
+                json.dump({"commit": "c0ffee1234", "cards": 400, "compiled": 391, "blocked": 9, "decks": 4,
+                           "decks_clear": 0, "lists": {}}, fh)
+            with mock.patch.dict(os.environ, {"WAVES_FILE": wf, "GX_M1_FILE": m1}), \
                     mock.patch.object(roadmap_live, "head_time", return_value="2026-12-30T12:00"):
-                live = self.build.Site(offline=False).render("roadmap.md")
+                site = self.build.Site(offline=False)
+                live = site.render("roadmap.md")
+                published = roadmap_live.published(site.live_roadmap(), commit="c0ffee1234")
             with mock.patch.dict(os.environ, {"WAVES_FILE": wf}), \
                     mock.patch.object(roadmap_live, "facts_for_build", side_effect=AssertionError("offline reads no facts")):
                 offline = self.build.Site(offline=True).render("roadmap.md")
@@ -189,6 +195,11 @@ class SiteBuildCheck(unittest.TestCase):
         self.assertIn("we are here · Dec 30 12:00", live)
         self.assertNotIn("ROADMAPLIVESVG", live)
         self.assertNotIn("(not linked)", offline)
+        self.assertIn("391 of 400; 9 cards blocked", live, "M1 counts come from the m1 job's file")
+        self.assertIn("M1 lists at <code>c0ffee1234</code>", live)
+        self.assertNotIn("391 of 400", offline)
+        self.assertEqual((published["commit"], published["as_of"], published["live"]), ("c0ffee1234", "2026-12-30T12:00", True))
+        self.assertEqual(next(x for x in published["rows"] if x["id"] == r["id"])["state"], "done")
         self.assertNotRegex(offline, name + r"</td>\s*<td[^>]*>done</td>")
 
     def test_cli_check_passes_repo_without_writing_site(self):
