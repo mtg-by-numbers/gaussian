@@ -534,8 +534,8 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::TapAnyNumber { .. }
         | Effect::ReturnAfter { .. } => seam::line(e, c, t)?,
         // M1P-0b (seam M1P): each lane builds its own; refused by name until it does.
-        Effect::AddCombatAfterThis | Effect::PutAttacking { .. } => m1p::combat::not_built()?,
-        Effect::Fight { .. } => m1p::fight::not_built()?,
+        Effect::AddCombatAfterThis | Effect::PutAttacking { .. } => m1p::combat::line(e, t)?,
+        Effect::Fight { .. } => m1p::fight::line(e, t)?,
         Effect::CreateEmblem(_) => m1p::loyalty::not_built()?,
         Effect::DieExileThisTurn(_) | Effect::PreventToObject(_) => m1p::created::line(e, c, t)?,
         Effect::ReturnAtNextEndStep { .. } => m1p::delayed::not_built()?,

@@ -71,7 +71,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 500.5b | "Until end of turn" follows 514.2 | `gx-core::control::step` cleanup (514.2) | `frame` | follows |
 | 500.6 | "At the beginning of" triggers trigger as the step begins | `gx-core::trigger` probe on `StepBegin` | `index` | follows |
 | 500.7 | Extra turns go directly after; the newest is taken first | `gx-core::control::turn` extra-turn queue | `frame` | follows |
-| 500.8 | Extra phases go directly after; the newest first | `gx-core::control::turn` plan insertion | `frame` | partial: same-step grant order |
+| 500.8 | Extra phases go directly after; the newest first | `gx-core::control::turn` plan insertion; real cards: `gx-front::lower::lanes::m1p_combat` lowers `KeywordAction::AdditionalPhase` (combat) to `Effect::AddCombatAfterThis`, compiled to `ADD_COMBAT` (`gx-core::exec::m1p_combat`: the combat phase after the current phase) | `frame` | partial: same-step grant order |
 | 500.9 | Extra steps go directly after or before a step | `gx-core::control::turn` plan insertion | `frame` | follows |
 | 500.10 | A step added after a phase creates that phase first | `gx-core::control::turn` plan insertion of phase and step | `frame` | follows |
 | 500.10a | "You get" an extra step on another player's turn adds nothing | `gx-core::exec` `ADD_STEP` op checks the active seat | `op` | follows |

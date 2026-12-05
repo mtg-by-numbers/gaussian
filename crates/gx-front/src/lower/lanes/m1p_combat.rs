@@ -8,20 +8,32 @@
 //! filter `ControlledBy(One(DefendingPlayerOf(Source)))`) lowers to
 //! [`Relation::DefendingPlayerOfSource`] (CR 506.2, 508.1b). Any other
 //! object of `DefendingPlayerOf` keeps its refusal.
+//!
+//! `Keyword { action: AdditionalPhase { phases: Combat }, actor:
+//! One(AbilityController) }` ("after this phase, there is an additional
+//! combat phase") lowers to [`Effect::AddCombatAfterThis`] (CR 500.8, 506.1).
+//! Any other actor refuses `shape:additional phase actor`; any other phase
+//! list keeps its `AddedPhases::<name>` refusal.
 
 use super::Hooks;
 use crate::json::Value;
 use crate::lower::lanes::Answer;
 use crate::lower::{args, kind};
+use gx_ir::effect::Effect;
 use gx_ir::filter::Relation;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &["PlayerRef::DefendingPlayerOf"];
+pub const KINDS: &[&str] = &[
+    "PlayerRef::DefendingPlayerOf",
+    "KeywordAction::AdditionalPhase",
+    "AddedPhases::Combat",
+];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {
     relation: Some(relation),
+    effect: Some(effect),
     ..Hooks::NONE
 };
 
@@ -36,4 +48,19 @@ fn relation(v: &Value) -> Answer<Relation> {
         return None;
     }
     Some(Ok(Relation::DefendingPlayerOfSource))
+}
+
+/// "After this phase, there is an additional combat phase" (CR 500.8): the
+/// combat phase of `Keyword(AdditionalPhase)` by the ability's controller;
+/// `None` for every other operation.
+fn effect(k: &str, a: &Value) -> Answer<Effect> {
+    let phases = a.get("action")?.get("AdditionalPhase")?.get("phases")?;
+    if k != "Keyword" || phases.str() != Some("Combat") {
+        return None;
+    }
+    let actor = a.get("actor").unwrap_or(&Value::Null);
+    if kind(actor) != Some("One") || kind(args(actor)) != Some("AbilityController") {
+        return Some(Err("shape:additional phase actor".into()));
+    }
+    Some(Ok(Effect::AddCombatAfterThis))
 }

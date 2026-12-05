@@ -1,0 +1,38 @@
+# Four seats. A real sorcery (Oracle id c61374e5-a7f6-455e-a40b-a481751b536b),
+# its second mode: "Target creature you control fights target creature you
+# don't control." Each deals damage equal to its power to the other (CR
+# 701.14a): the 4/4 deals 4 to the 2/2, which dies, and the 2/2 deals 2 to the
+# 4/4, which survives with 2 damage marked.
+scenario a-real-fight-each-deals-damage-equal-to-its-power
+cites 701.14a
+source cr-rule 701.14a
+seats 4
+format commander
+tag fight damage oracle multiplayer
+def "Stand-in Clash" oracle c61374e5-a7f6-455e-a40b-a481751b536b
+def "Stand-in Beast" oracle 88aa032d-dc11-4cae-81f3-ce66353963e0
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Clash" as @clash
+card p1 battlefield "Stand-in Beast" as @beast
+card p2 battlefield "Plain Cub" as @cub
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @clash mode 1 target @beast target @cub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @beast 2
+zone @cub graveyard
+zone @beast battlefield
