@@ -185,8 +185,8 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ExertUntapsAnyway, &["701.43", "701.43a"]),
     (M::CyclingHandIgnored, &["702.29a"]),
     (M::AmassNoCounters, &["701.47", "701.47a"]),
-    (M::EchoDueIgnored, &["702.30a"]),
-    (M::EchoAskedNotRecorded, &["702.30a"]),
+    (M::EchoDueIgnored, &["702.30", "702.30a"]),
+    (M::EchoAskedNotRecorded, &["702.30", "702.30a"]),
 ];
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the

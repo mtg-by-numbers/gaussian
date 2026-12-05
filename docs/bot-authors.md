@@ -4,8 +4,10 @@ There are two ways to put your own player at a gaussian table. You can write a *
 bot**: start from the default bot, keep what it does well and replace the decisions you
 care about with your own rules. Or you can plug into the **evaluation interface**: supply
 an encoder, a signal, a mixer or a net, and let a search or a policy call it. This page
-walks through both, with code that was compiled and played at commit `7d3dc69f2`, and says
+walks through both, with code that was compiled and played at commit `d2a0409e3`, and says
 plainly which steps work on main today and which wait for a seam that is only designed.
+The checklist that registers and plays a bot, in the tree or from a crate of your own, is
+[Registering a bot and a net, step by step](bot-howto.md).
 
 <figure class="strip"><ol>
 <li><b>Engine poses a decision</b><span>one seat, a legal list</span></li>
@@ -18,7 +20,8 @@ plainly which steps work on main today and which wait for a seam that is only de
 | You want to | You write | Works on main today |
 |---|---|---|
 | change how the default bot plays some decisions | a `Policy` that wraps `Hbot` | yes, in a checkout; see sections 2 and 3 |
-| ship a bot as your own crate | the same `Policy`, built against a pinned commit | it compiles; no runner seats it by name yet (section 4) |
+| ship a bot as your own crate | the same `Policy`, built against a pinned commit | it plays through a table loop of your own; no runner seats it by name yet (section 4) |
+| bring a bot written for another engine's interface | nothing yet | planned: an adapter over this native interface |
 | feed a search your own judgement of a position | a signal or a mixer | planned (section 5) |
 | play a trained net | an encoder today; a model, a net file and run-file keys | the encoder half (section 5) |
 
@@ -148,98 +151,22 @@ proposed and not on main ([page 25](blog/25-belief-signals-mixing.md) has the si
 ## 3. Register it and play it
 
 A runner seats a bot by name, and names come from one table, `gx_policy::registry`. Today
-that table is a closed list in the gaussian tree, so this step is done in a checkout:
-
-1. Save the bot as `crates/gx-policy/src/berserk.rs` and add `pub mod berserk;` to
-   `crates/gx-policy/src/lib.rs`.
-2. Add it to `crates/gx-policy/src/registry.rs`.
-
-<details>
-<summary>Full listing: the registry lines, 9 lines in 8 places</summary>
-
-```rust
-// with the imports
-use crate::berserk::{self, Berserk};
-// in `enum Baseline`
-    Berserk(Berserk),
-// in `names()`
-        "berserk",
-// in `baseline()`
-        "berserk" => Some(Baseline::Berserk(Berserk::new())),
-// in `info()`
-        "berserk" => Some(&berserk::INFO),
-// in `impl Policy for Baseline`: info, reset, choose, note
-            Baseline::Berserk(p) => p.info(),
-            Baseline::Berserk(p) => p.reset(seed, seat),
-            Baseline::Berserk(q) => q.choose(v, p, cx),
-            Baseline::Berserk(p) => p.note(),
-```
-
-</details>
-
-Then fetch the card data once and play paired games against the default bot:
-
-```sh
-bash tools/cards/fetch.sh
-cargo run --release -p gx-search --example pair -- \
-  --candidate berserk --field hbot --seeds 1..10 \
-  --commit $(git rev-parse --short HEAD)
-```
-
-The run's last line is the result. This is the run made for this page:
-
-```text
-pair: berserk vs hbot, seeds 1..10, 40 games
-  (0 capped, 0 stalled, 165144 decisions),
-  win share 0.2250 [0.1370, 0.3130] (null 0.25) spans the null;
-  place 2.9000 [2.6784, 3.1216] (null 2.5) clears the null
-  -> target/pair/berserk-vs-hbot-1-10.json
-```
-
-| Field | Meaning |
-|---|---|
-| 40 games | ten seeds, and for each seed the candidate takes each of the four seats on the same deal |
-| capped, stalled | games cut off at the decision cap, and games dropped for an engine error; both should be 0 |
-| win share, null 0.25 | the candidate's share of wins; a bot equal to the field gets a quarter |
-| place, null 2.5 | its mean finishing place, 1 best; an equal bot gets 2.5 |
-| the interval | mean plus or minus 1.96 standard errors over the seeds; "spans the null" means no difference shown |
-
-So over ten seeds this bot does not win more or less often than the default bot by a
-margin the run can show, and it finishes in worse places. The full report is the JSON file
-under `target/`, which is never committed.
-
-**A run file cannot name it yet.** The `play` runner's `[[seat]] policy` accepts
-`commander`, `uniform` and `search` today and refuses every other name
-([run files](../runs/README.md)). Seating a registered bot from a run file is planned.
+that table is a closed list in the gaussian tree, so this is done in a checkout: add the
+file, nine registry lines and the bot's line in the tests that pin the names, then play
+paired games against the default bot. [Track A](bot-howto.md#track-a-a-bot-in-the-gaussian-tree)
+has every step, the commands and the run made for this bot: over ten seeds it wins no more
+and no less often than the default bot by a margin the run can show, and finishes in worse
+places.
 
 ## 4. The same bot as your own crate
 
-The trait is public and the crates build as dependencies, so the same file compiles in a
-crate of your own, pinned to a gaussian commit:
-
-```toml
-[dependencies.gx-policy]
-git = "https://github.com/mtg-by-numbers/gaussian"
-rev = "7d3dc69f2"
-
-[dependencies.gx-encode]
-git = "https://github.com/mtg-by-numbers/gaussian"
-rev = "7d3dc69f2"
-
-[dependencies.gx-core]
-git = "https://github.com/mtg-by-numbers/gaussian"
-rev = "7d3dc69f2"
-```
-
-In the file, `use crate::{...}` becomes `use gx_policy::{...}`. A crate with these three
-dependencies at that commit and that one change passed `cargo check` for this page.
-
-What a crate of your own does not get today is a runner. No runner takes a policy it was
-not built with, so you either add the registry lines in a checkout, as above, or bring your
-own loop around `gx_policy::answer_with_facts`: start a game, list the legal codes, ask the
-bot, apply the index. `crates/gx-bench/examples/policy_cost.rs` is that loop in one file.
-The seam that removes this step is a registry passed to the runners as a value, the way
-the encoder registry already is. It is proposed and not on main.
+The trait is public and the crates build as git dependencies, so the same file compiles
+and plays in a crate of your own, pinned to a gaussian commit. What that crate does not
+get today is a runner: none takes a policy it was not built with, so you bring a table loop
+of your own. [Track B](bot-howto.md#track-b-a-bot-in-your-own-crate) has the manifest, the
+loop, an encoder of your own held to the conformance kit, and a bot that carries weights.
+The seam that removes the loop is a registry passed to the runners as a value, the way the
+encoder registry already is. It is designed and not on main.
 
 ## 5. Plugging into the evaluation interface
 
@@ -274,7 +201,7 @@ cargo test --release -p gx-encode --test conformance
 cargo test --release -p gx-infer --test net_header
 ```
 
-At `7d3dc69f2` the first runs three tests and the second five, and all pass. The kit is the bar an outside encoder has to clear: no allocation, every
+At `d2a0409e3` the first runs three tests and the second five, and all pass. The kit is the bar an outside encoder has to clear: no allocation, every
 bound kept, and the same bytes after every card the seat cannot see has been shuffled.
 
 **What you would write once the rest lands.**
@@ -286,8 +213,8 @@ bound kept, and the same bytes after every card the seat cannot see has been shu
 | learned | a model wrapped as a signal: a value per seat or a prior per option | an encoder's rows |
 | learned | a mixer or a belief trained on game results | signals, or the view and public history |
 
-Each part would register by name, a run file would pick the mix, and the paired harness of
-section 3 would measure one part on and off. The first step on the roadmap is the
+Each part would register by name, a run file would pick the mix, and the paired harness
+would measure one part on and off. The first step on the roadmap is the
 evaluator interface with today's hand-written leaf as its first body. Nothing here has a
 date.
 

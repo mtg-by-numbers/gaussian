@@ -6,7 +6,7 @@
 # next upkeep, and not again at the one after. The stand-in's payment is out
 # of scope here: its trigger costs its controller one life.
 scenario echo-triggers-after-control-is-gained
-cites 702.30a
+cites 702.30 702.30a
 source cr-rule 702.30a
 seats 4
 format commander

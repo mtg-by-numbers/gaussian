@@ -315,6 +315,133 @@ fn note_left(g: &St, decisions: u64, at: &mut [Option<u64>; N]) {
     }
 }
 
+/// A game in progress: the store, its buffers, the posed decision and the
+/// harness's bookkeeping. [`play`] steps one to its end; [`Live::fork`] copies
+/// one, so a caller can try an answer on the copy and leave the game as it
+/// was (the leaf screen's edges and playouts, LEAF-2).
+pub struct Live {
+    /// The store.
+    pub g: Box<St>,
+    /// Its `derived` buffer.
+    pub d: Box<Dv>,
+    x: Box<Scratch>,
+    /// The decision posed and not yet answered.
+    pub dec: Decision,
+    /// Each seat's decision ordinal.
+    pub ordinal: [u32; N],
+    left_at: [Option<u64>; N],
+    /// Decisions answered and applied.
+    pub decisions: u64,
+    /// The game reached its end (CR 104.1).
+    pub over: bool,
+}
+
+impl Live {
+    /// `seed`'s game over `t`'s decks, stepped to its first decision.
+    pub fn begin(t: &Tables, seed: u64) -> Result<Live, String> {
+        let mut g = Box::new(St::EMPTY);
+        g.set_rng(&Xoshiro256::from_seed(seed));
+        let mut d = Box::new(Dv::ZERO);
+        let mut x = Box::new(Scratch::ZERO);
+        let dec = start(t, &mut g, &mut d, &mut x, &t.book)?;
+        Ok(Live {
+            g,
+            d,
+            x,
+            dec,
+            ordinal: [0; N],
+            left_at: [None; N],
+            decisions: 0,
+            over: false,
+        })
+    }
+
+    /// A copy of the game at this decision, with a fresh `Scratch` (the legal
+    /// list is listed again from the copied store). `pair` itself never forks.
+    #[allow(dead_code)]
+    pub fn fork(&self) -> Live {
+        Live {
+            g: Box::new(*self.g),
+            d: Box::new(*self.d),
+            x: Box::new(Scratch::ZERO),
+            dec: self.dec,
+            ordinal: self.ordinal,
+            left_at: self.left_at,
+            decisions: self.decisions,
+            over: self.over,
+        }
+    }
+
+    /// The posed decision's legal list.
+    pub fn codes(&mut self, t: &Tables) -> Vec<u32> {
+        list_codes(&mut self.x, &mut self.g, &mut self.d, &t.book, &self.dec)
+    }
+
+    /// Asks `arm` for the posed decision over `codes`; nothing is applied.
+    pub fn ask(&mut self, t: &Tables, seed: u64, arm: &mut dyn Arm, codes: &[u32]) -> u16 {
+        let seat = usize::from(self.dec.answerer);
+        let cx = PolCtx {
+            seed: decision_seed(seed, self.dec.answerer, u64::from(self.ordinal[seat])),
+            seat: self.dec.answerer,
+            ordinal: self.ordinal[seat],
+            turn: self.g.turn_plan.turn_no,
+        };
+        let mut pos = Pos {
+            g: &mut self.g,
+            d: &mut self.d,
+            x: &mut self.x,
+            program: &t.book,
+            facts: Some(&t.facts),
+        };
+        arm.answer(&mut pos, &self.dec, codes, &cx)
+    }
+
+    /// Answers the posed decision with index `i`: `Ok(true)` while the game
+    /// goes on, `Ok(false)` at its end. `Err` is a stall, with its reason.
+    pub fn apply(&mut self, t: &Tables, i: u16) -> Result<bool, String> {
+        let seat = usize::from(self.dec.answerer);
+        self.ordinal[seat] = self.ordinal[seat].saturating_add(1);
+        self.decisions += 1;
+        let decisions = self.decisions;
+        let mut src = StoreRng;
+        let program: &dyn gx_view::ce::part::Program = &t.book;
+        let mut env = Env::new(&mut src, program, &mut *self.x);
+        let o = apply::<NoJournal, (), St, StoreRng>(
+            &mut self.g,
+            &mut self.d,
+            &mut (),
+            &mut env,
+            self.dec.tag,
+            i,
+        )
+        .map_err(|e| format!("apply refused at decision {decisions}: {e:?}"))?;
+        note_left(&self.g, decisions, &mut self.left_at);
+        match o {
+            Outcome::Decision(next) => {
+                self.dec = next;
+                Ok(true)
+            }
+            Outcome::Over => {
+                self.over = true;
+                Ok(false)
+            }
+            Outcome::Halt(k) => Err(format!("halted at {k:?} after {decisions} decisions")),
+        }
+    }
+
+    /// What the game left behind so far, in the form the scoring reads.
+    pub fn played(&self) -> Played {
+        Played {
+            decisions: self.decisions,
+            over: self.over,
+            capped: !self.over,
+            winners: self.g.header.seat_fields[WINNERS],
+            left: self.g.header.seat_fields[LEFT],
+            left_at: self.left_at,
+        }
+    }
+}
+
 /// Plays `seed`'s game to its end or to `cap` decisions, `arms` seated by
 /// seat index. Each arm is reset for its own seat first.
 ///
@@ -328,79 +455,20 @@ pub fn play(
     for (s, a) in arms.iter_mut().enumerate() {
         a.reset(seed, s as u8);
     }
-    let program: &dyn gx_view::ce::part::Program = &t.book;
-    let mut g = Box::new(St::EMPTY);
-    g.set_rng(&Xoshiro256::from_seed(seed));
-    let mut d = Box::new(Dv::ZERO);
-    let mut x = Box::new(Scratch::ZERO);
-    let mut dec = start(t, &mut g, &mut d, &mut x, program)?;
-    let mut ordinal = [0u32; N];
-    let mut left_at = [None; N];
-    let mut decisions = 0u64;
-    let over;
-    loop {
-        if decisions >= cap {
-            over = false;
-            break;
-        }
-        let seat = usize::from(dec.answerer);
-        let turn = g.turn_plan.turn_no;
-        let codes = list_codes(&mut x, &mut g, &mut d, program, &dec);
+    let mut live = Live::begin(t, seed)?;
+    while live.decisions < cap {
+        let codes = live.codes(t);
         if codes.is_empty() {
             return Err(format!(
-                "no legal answer at decision {decisions} ({} posed)",
-                dec.count
+                "no legal answer at decision {} ({} posed)",
+                live.decisions, live.dec.count
             ));
         }
-        let cx = PolCtx {
-            seed: decision_seed(seed, dec.answerer, u64::from(ordinal[seat])),
-            seat: dec.answerer,
-            ordinal: ordinal[seat],
-            turn,
-        };
-        let i = {
-            let mut pos = Pos {
-                g: &mut g,
-                d: &mut d,
-                x: &mut x,
-                program,
-                facts: Some(&t.facts),
-            };
-            arms[seat].answer(&mut pos, &dec, &codes, &cx)
-        };
-        ordinal[seat] = ordinal[seat].saturating_add(1);
-        decisions += 1;
-        let mut src = StoreRng;
-        let mut env = Env::new(&mut src, program, &mut *x);
-        let o = match apply::<NoJournal, (), St, StoreRng>(
-            &mut g,
-            &mut d,
-            &mut (),
-            &mut env,
-            dec.tag,
-            i,
-        ) {
-            Ok(o) => o,
-            Err(e) => return Err(format!("apply refused at decision {decisions}: {e:?}")),
-        };
-        note_left(&g, decisions, &mut left_at);
-        match o {
-            Outcome::Decision(next) => dec = next,
-            Outcome::Over => {
-                over = true;
-                break;
-            }
-            Outcome::Halt(k) => {
-                return Err(format!("halted at {k:?} after {decisions} decisions"));
-            }
+        let seat = usize::from(live.dec.answerer);
+        let i = live.ask(t, seed, &mut *arms[seat], &codes);
+        if !live.apply(t, i)? {
+            break;
         }
     }
-    Ok(Played {
-        decisions,
-        over,
-        capped: !over,
-        winners: g.header.seat_fields[WINNERS],
-        left: g.header.seat_fields[LEFT],
-        left_at,
-    })
+    Ok(live.played())
 }
