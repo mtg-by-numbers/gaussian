@@ -32,6 +32,22 @@ mod game_end;
 mod hideaway;
 #[path = "linked.rs"]
 mod linked;
+#[path = "m1p_choose.rs"]
+mod m1p_choose;
+#[path = "m1p_combat.rs"]
+mod m1p_combat;
+#[path = "m1p_created.rs"]
+mod m1p_created;
+#[path = "m1p_delayed.rs"]
+mod m1p_delayed;
+#[path = "m1p_fight.rs"]
+mod m1p_fight;
+#[path = "m1p_impulse.rs"]
+mod m1p_impulse;
+#[path = "m1p_look.rs"]
+mod m1p_look;
+#[path = "m1p_reveal.rs"]
+mod m1p_reveal;
 #[path = "may_cast.rs"]
 mod may_cast;
 #[path = "query.rs"]
