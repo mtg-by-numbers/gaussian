@@ -460,13 +460,22 @@ the declaration's target (`gx-core::trigger::attack`). In its body "its
 controller" lowers to `PlayerRef::ActivePlayer` (CR 102.1, 508.1a), the
 `ctx.active` seat; elsewhere it keeps its refusal.
 
-**A player's attack declaration** (seam M1Z-14; CR 508.1, 508.3a, 603.2c).
+**A player's attack declaration** (M1Z-14; CR 508.1, 508.3a, 508.3d).
 `TriggerEvent::AttacksWith { players, attackers, min }` is "whenever you
-attack with two or more creatures" and "whenever another player attacks":
-one declaration by a player of `players` with at least `min` attacking
-creatures passing `attackers` triggers it once, and the attacking player is
-the event subject. `trigger_row` refuses it by name (`engine:attacks with
-trigger`) until M1Z-14's behaviour lane builds its row.
+attack with two or more creatures" and "whenever another player attacks
+with two or more creatures": one declaration by a player of `players` with
+at least `min` attacking creatures passing `attackers` triggers it once,
+and the attacking player is the event subject. `gx-front::lower::lanes::
+m1_z14` lowers the release's `Batch { count, event: Attack { by, defenders:
+Any } }` with `by` set (a null count is "one or more"); any other count,
+defender, `per` or `including` refuses by shape. `gx-compile::layout::
+atkwith` compiles the plain attack row (`On::Attacks`, the attacking
+player's relation, the attackers' filter) with a trigger-time `cond::COUNT`
+of the attacking creatures passing the filter, equal to `min`: each declared
+attacker is its own batch, matched after its fold, so the count reaches
+`min` on one declaration only. An intervening "if", a turn limit, a batch
+around it, "this" among the attackers and an event-group read refuse by
+name.
 
 **An Nth occurrence in a turn** (`gx-front::lower::ability::event`,
 M1L-14; CR 603.2, 119.9, 121.2). "Whenever you draw your second card each

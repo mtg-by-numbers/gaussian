@@ -1,0 +1,33 @@
+# "Whenever you attack with two or more creatures" (CR 508.3d): a
+# declaration of one attacking creature is not two or more, so the real card's
+# trigger does not fire (a second creature stays home) and nothing is drawn.
+scenario attacking-with-one-creature-is-not-two-or-more
+cites 508.3d
+source cr-rule 508.3d
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Ember Lookout" oracle ac675899-25bb-4f06-9c8c-bf188024495f
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Ember Lookout"
+card p1 battlefield "Ash Bear" as @a
+card p1 battlefield "Ash Bear"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack done
+
+[expect]
+events TriggerPend 0
+count p1 hand 0
