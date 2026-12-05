@@ -282,7 +282,7 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     // CR 602.5d, 702.6a: timing; 601.2c/602.2b: a candidate per target.
     if (ab.effect.timing != gx_prog::spell::Timing::Instant || !ab.effect.targets.is_empty())
-        && !targets::ready(cx, seat, slot, ab)
+        && (afford::ruled_out_first(cx, seat, ab, af) || !targets::ready(cx, seat, slot, ab))
     {
         return Ok(false);
     }
