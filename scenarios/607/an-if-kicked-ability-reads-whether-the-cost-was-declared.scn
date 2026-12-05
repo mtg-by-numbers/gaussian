@@ -1,0 +1,58 @@
+# An ability printed on an object that allows an additional cost to be paid and
+# an ability printed on it that refers to whether that cost was paid are linked
+# (CR 607.2i): the second refers only to whether the intent to pay the
+# additional cost was declared as the object was cast. The same creature cast
+# without the kicker never triggers its "if it was kicked" ability; cast with
+# it, the ability triggers and resolves.
+scenario an-if-kicked-ability-reads-whether-the-cost-was-declared
+cites 607.2i
+source cr-rule 607.2i
+seats 4
+format commander
+tag cast kicker linked trigger
+def "Briar Herald" creature 2/2 cost {1} kicker "{1}" triggered enters this "GAIN_LIFE ctx.controller, #2; RET" if-kicked
+
+[setup]
+card p1 hand "Briar Herald" as @plain
+card p1 hand "Briar Herald" as @herald
+mana p1 {C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# The kicker is declined: the linked ability reads "not paid".
+[actions]
+p1 cast @plain kick 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @plain battlefield
+events TriggerPend 0
+life p1 40
+
+# The kicker is declared: the linked ability reads "paid".
+[actions]
+p1 cast @herald kick 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @herald battlefield
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42

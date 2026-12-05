@@ -1,0 +1,57 @@
+# If an ability lists multiple additional costs, it may have multiple
+# abilities linked to it, and each of those specifies which cost it refers to
+# (CR 607.2i). A creature with two kickers whose enters ability reads only the
+# second kicker does not trigger when only the first was paid, and triggers
+# when only the second was.
+scenario each-kicker-is-read-by-the-ability-that-names-it
+cites 607.2i
+source cr-rule 607.2i
+seats 4
+format commander
+tag cast kicker linked trigger
+def "Fork Herald" creature 2/2 cost {1} kicker "{1}" kicker "{G}" triggered enters this "GAIN_LIFE ctx.controller, #2; RET" if-kicked-with 1
+
+[setup]
+card p1 hand "Fork Herald" as @first
+card p1 hand "Fork Herald" as @second
+mana p1 {C}{C}{G}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Only the first kicker is paid: the ability naming the second reads "not paid".
+[actions]
+p1 cast @first kick 1 kick 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @first battlefield
+events TriggerPend 0
+life p1 40
+
+# Only the second kicker is paid: the ability naming it reads "paid".
+[actions]
+p1 cast @second kick 0 kick 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @second battlefield
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42

@@ -1,0 +1,35 @@
+# "Cards in a player's sideboard are outside the game" (CR 400.11a): the
+# four sideboard cards of the first seat are in no zone at the deal. Its
+# library is exactly the ten-card deck it registered, seven drawn and three left,
+# and the sideboard adds nothing to its hand, graveyard, exile or battlefield.
+scenario a-sideboard-card-is-outside-the-game
+cites 400.11a
+source cr-rule 400.11a
+seats 2
+format standard
+start game
+tag game start sideboard
+
+def "Wide Field" basic land
+def "Pale Hound" creature 1/1 colour W
+
+[setup]
+card p1 library "Wide Field" x 10
+sideboard p1 "Pale Hound" 4
+card p2 library "Wide Field" x 10
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10
+
+[actions]
+p1 keep
+p2 keep
+
+[expect]
+count p1 hand 7
+count p1 library 3
+count p1 graveyard 0
+count p1 exile 0
+count p1 battlefield 0
+count p2 hand 7
+count p2 library 3

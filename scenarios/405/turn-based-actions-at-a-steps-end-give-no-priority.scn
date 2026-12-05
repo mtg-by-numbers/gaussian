@@ -1,0 +1,31 @@
+# "Turn-based actions also happen automatically when each step and phase ends;
+# no player receives priority afterward" (CR 405.6e, 703.1): the cleanup step's
+# actions run as the end step ends and no seat is given priority in the cleanup
+# step. Passing from the end step, the marked damage has worn off and the first
+# decision is the next seat's upkeep priority.
+scenario turn-based-actions-at-a-steps-end-give-no-priority
+cites 405.6e
+source cr-rule 405.6e
+seats 2
+format duel
+tag step cleanup stack
+def "Wounded Ox" creature 2/2
+
+[setup]
+card p1 battlefield "Wounded Ox" as @ox damage 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 end
+priority p1
+
+[expect]
+damage @ox 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+damage @ox 0
+count p1 stack 0
+decision p2 priority upkeep
