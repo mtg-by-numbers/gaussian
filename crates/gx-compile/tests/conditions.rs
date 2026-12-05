@@ -4,7 +4,7 @@
 //! `HIGHEST_OF`) and, tested again on resolution, a routine of seat and object
 //! loops; a count of the opponents with more is an amount; "life at least N
 //! over the starting total" is the `REQUIRES_CONTROL` leg with its life flag.
-//! The monarch test keeps its refusal: no routine op reads the designation.
+//! The monarch test is a `GET` of the seat's designation (CR 726.2).
 //!
 //! The cards are invented IR: no card text.
 
@@ -22,6 +22,7 @@ use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet, Prop, Relation, Zone
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::value::Value;
 use gx_prog::filter::prop;
+use gx_prog::op::{Arg, Instr, Opcode};
 use gx_prog::spell::{cond, leg};
 
 /// Creatures on the battlefield "you control".
@@ -191,19 +192,32 @@ fn the_activation_over_the_starting_life_is_a_flagged_requires_leg() {
     assert_eq!(legs[0].n, leg::LIFE_ABOVE_START | 7);
 }
 
-/// Item 4 is not built: the monarch test has no routine read.
+/// CR 726.2, 726.3, 608.2c: the monarch test reads the controller's
+/// designation with a `GET` of `prop::MONARCH`, ahead of the branch.
 #[test]
-fn the_monarch_test_still_refuses() {
-    let body = Body {
-        targets: Vec::new(),
-        effects: vec![Effect::If {
-            cond: Cond::Monarch(PlayerRef::You),
-            then: vec![gain(Value::Fixed(1))],
-            otherwise: Vec::new(),
-        }],
-    };
-    assert_eq!(
-        compile(&body, &Subtypes::default()).err(),
-        Some("engine:condition not built".to_owned())
-    );
+fn the_monarch_test_reads_the_controllers_designation() {
+    for c in [
+        Cond::Monarch(PlayerRef::You),
+        Cond::Not(Box::new(Cond::Monarch(PlayerRef::You))),
+    ] {
+        let body = Body {
+            targets: Vec::new(),
+            effects: vec![Effect::If {
+                cond: c.clone(),
+                then: vec![gain(Value::Fixed(4))],
+                otherwise: vec![gain(Value::Fixed(1))],
+            }],
+        };
+        let got = compile(&body, &Subtypes::default()).unwrap_or_else(|e| panic!("{c:?}: {e}"));
+        let ops: Vec<Instr> = got
+            .ops
+            .iter()
+            .map(|o| Instr::decode(*o).expect("a compiled op decodes"))
+            .collect();
+        let get = ops
+            .iter()
+            .find(|i| i.op == Opcode::Get)
+            .unwrap_or_else(|| panic!("no GET: {ops:?}"));
+        assert_eq!(get.args[2], Arg::Imm(u16::from(prop::MONARCH)), "{ops:?}");
+    }
 }

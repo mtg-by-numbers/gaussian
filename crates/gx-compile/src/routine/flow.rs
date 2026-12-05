@@ -456,9 +456,17 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         // CR 603.4: the controller against the other seats.
         C::OpponentHasMore(m) => super::players::opponent_more(m, false, c, t)?,
         C::HighestAmong(p, f) => super::players::highest(*p, f, c, t)?,
-        // Seam M1-IR2 (M1L-17 item 4, M1L-22): no routine op reads the
-        // monarch designation or the subject's counters yet.
-        C::Monarch(_) | C::SubjectHadCounters => return Err("engine:condition not built".into()),
+        // CR 726.2, 726.3, 608.2c: the seat's monarch designation, read when
+        // the branch is reached; 0 for every seat with no monarch.
+        C::Monarch(p) => {
+            let seat = super::player(p, t)?;
+            let d = t.reg()?;
+            t.lines
+                .push(format!("GET r{d}, {seat}, #{}", prop::MONARCH));
+            format!("r{d}")
+        }
+        // Seam M1-IR2 (M1L-22): no routine op reads the subject's counters yet.
+        C::SubjectHadCounters => return Err("engine:condition not built".into()),
         // CR 603.2, 608.2h (seam M1Z-3): built by M1Z-13.
         C::EventSubjectIs(f) => super::m1z_13::event_subject_is(f, c, t)?,
         // CR 500.1, 603.4 (seam M1-combat): built by M1Z-8.

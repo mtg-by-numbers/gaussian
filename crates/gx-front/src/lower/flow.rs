@@ -340,6 +340,11 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
             return super::lanes::m1_l17::condition(c)
                 .unwrap_or_else(|| Err("Condition::ExistsPlayer".to_owned()));
         }
+        // CR 726.2: "if you're the monarch", else today's refusal.
+        Some("PlayerState") => {
+            return super::lanes::m1_l17::player_state(c)
+                .unwrap_or_else(|| Err("Condition::PlayerState".to_owned()));
+        }
         // A payment or what a player did: the pay family, else today's refusal.
         other => {
             return super::pay::cond(c)

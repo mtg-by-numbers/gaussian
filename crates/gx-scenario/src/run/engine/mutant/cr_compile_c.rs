@@ -20,6 +20,10 @@ group! {
     /// "Whenever you attack" and "whenever another player attacks" hear any
     /// player's declaration (wrong, CR 508.1a, 508.3d).
     AttacksWithIgnoresPlayer,
+    /// The token faces of a branch are numbered `then` first, though the
+    /// routine emits `otherwise` first, so the two arms make each other's
+    /// token (wrong, CR 608.2c).
+    IfTokenFacesThenFirst,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -53,6 +57,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "another-player-attacking-you-with-one-of-two-draws-nothing",
         ],
     ),
+    (
+        M::IfTokenFacesThenFirst,
+        &["608.2c"],
+        &["the-monarch-gets-the-angel-at-its-upkeep"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -61,6 +70,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttacksWithCountsEveryAttacker, "gx-compile::layout"),
     (M::AttacksWithIgnoresCount, "gx-compile::layout"),
     (M::AttacksWithIgnoresPlayer, "gx-compile::layout"),
+    (M::IfTokenFacesThenFirst, "gx-compile::walk"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -71,5 +81,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::AttacksWithCountsEveryAttacker => "attacks-with-counts-every-attacker",
         M::AttacksWithIgnoresCount => "attacks-with-ignores-count",
         M::AttacksWithIgnoresPlayer => "attacks-with-ignores-player",
+        M::IfTokenFacesThenFirst => "if-token-faces-then-first",
     }
 }
