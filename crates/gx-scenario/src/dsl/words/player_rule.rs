@@ -12,7 +12,7 @@ use crate::dsl::{Cur, err};
 pub enum RuleWord {
     /// `no-max-hand`: its controller has no maximum hand size (CR 402.2).
     NoMaxHand,
-    /// `extra-lands N`: its controller may play N more lands each turn
+    /// `player-rule no-max-hand|extra-lands N|flash-for \"FILTER\"|hexproof|play-from-top \"FILTER\" [look] [any-mana]|cast-from-hand-free \"FILTER\"|play-from-grave-per-type: a rule of its controller (CR 402.2, 305.2, 601.3, 601.3e, 702.11c)`: its controller may play N more lands each turn
     /// (CR 305.2).
     ExtraLands(u8),
     /// `flash-for "FILTER"`: its controller may cast the spells the filter
@@ -20,6 +20,24 @@ pub enum RuleWord {
     FlashFor(super::ability::FilterWords),
     /// `hexproof`: its controller has hexproof (CR 702.11c).
     Hexproof,
+    /// `play-from-top "FILTER" [look] [any-mana]`: its controller may cast the
+    /// spells the filter passes from the top of its library, look at that card
+    /// any time and spend mana of any type on them (CR 601.3, 401.5, 609.4b).
+    PlayFromTop {
+        /// The spells it covers.
+        filter: super::ability::FilterWords,
+        /// The top card may be looked at any time.
+        look: bool,
+        /// Mana of any type may be spent.
+        any_mana: bool,
+    },
+    /// `cast-from-hand-free "FILTER"`: its controller may cast the spells the
+    /// filter passes from its hand without paying their mana costs (CR 118.9).
+    CastFromHandFree(super::ability::FilterWords),
+    /// `play-from-grave-per-type`: each turn its controller may play a land and
+    /// cast one permanent spell of each permanent type from its graveyard
+    /// (CR 305.2, 601.3).
+    PlayFromGravePerType,
 }
 
 /// What the `player-rule` group's words fill in a `def`.
@@ -35,7 +53,7 @@ pub struct PlayerRuleWords {
 /// (CR 402.2, 305.2, 601.3e, 702.11c).
 fn player_rule(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let line = c.line;
-    let rule = match c.word("no-max-hand, extra-lands, flash-for or hexproof")? {
+    let rule = match c.word("no-max-hand, extra-lands, flash-for, hexproof or a play permission")? {
         "no-max-hand" => RuleWord::NoMaxHand,
         "extra-lands" => {
             let w = c.word("a land count")?;
@@ -47,6 +65,27 @@ fn player_rule(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         }
         "flash-for" => RuleWord::FlashFor(filter_words(line, &c.string("a spell filter")?)?),
         "hexproof" => RuleWord::Hexproof,
+        "play-from-top" => {
+            let filter = filter_words(line, &c.string("a spell filter")?)?;
+            let (mut look, mut any_mana) = (false, false);
+            while let Some(w) = c.peek_word() {
+                match w {
+                    "look" => look = true,
+                    "any-mana" => any_mana = true,
+                    _ => break,
+                }
+                c.word("look or any-mana")?;
+            }
+            RuleWord::PlayFromTop {
+                filter,
+                look,
+                any_mana,
+            }
+        }
+        "cast-from-hand-free" => {
+            RuleWord::CastFromHandFree(filter_words(line, &c.string("a spell filter")?)?)
+        }
+        "play-from-grave-per-type" => RuleWord::PlayFromGravePerType,
         w => return err(line, format!("player-rule {w:?}")),
     };
     d.player_rule.rules.push(rule);

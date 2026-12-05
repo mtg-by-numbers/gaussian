@@ -98,7 +98,22 @@ pub const TURN: u8 = 10;
 /// exiled instead of going anywhere else when it leaves the stack.
 pub const AFTERMATH: u8 = 11;
 
+/// The cast-as mode of a spell cast from the top of its caster's library by a
+/// static permission (CR 601.3, [`top_permit`]). Additive past [`AFTERMATH`] and
+/// the impulse lane's 12; it costs the card's own mana cost.
+pub const TOP: u8 = 13;
+
+/// The cast-as mode of a spell cast from its caster's hand without paying its
+/// mana cost by a static permission (CR 118.9, [`top_permit`]).
+pub const FREE_HAND: u8 = 14;
+
+/// The cast-as mode of a permanent spell cast from its owner's graveyard by the
+/// per-type permission (CR 601.3, [`top_permit`]); the operand's face nibble
+/// names the permanent type it is cast as.
+pub const GRAVE_TYPE: u8 = 15;
+
 mod aftermath;
+pub(in crate::control) mod top_permit;
 mod turn_permit;
 mod yard;
 
@@ -118,6 +133,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     // one, so the listing walks nothing only when neither is there.
     if !casting
         && !prog.has_aftermath()
+        && !prog.has_play_permits()
         && !crate::marks::any_mark(cx.g, crate::marks::link::CAST_THIS_TURN)
     {
         return;
@@ -137,7 +153,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 /// this turn ([`turn_permit`]), merged by slot so the codes ascend (a cast
 /// operand sorts by slot, then by mode; `cast::faces::arg`). Within one slot
 /// the modes ascend too: flashback (8), a yard permission (9), this turn's
-/// (10).
+/// (10), and a static play permission's (13 to 15, [`top_permit`]).
 fn others<
     J: Journal,
     L: FullLog + ?Sized,
@@ -159,7 +175,10 @@ fn others<
         SlotWalk::empty()
     };
     let mut marks = turn_permit::slots(cx, seat);
-    while let Some((slot, recorded, marked)) = next_slot(&mut records, &mut marks) {
+    let mut offers = top_permit::offers(cx, seat);
+    while let Some((slot, recorded, marked, offered)) =
+        next_slot(&mut records, &mut marks, &mut offers.walk)
+    {
         let Some(card) = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.card) else {
             continue;
         };
@@ -180,22 +199,29 @@ fn others<
         if marked && !turn_permit::push(cx, seat, (slot, card), sink, memo) {
             return;
         }
+        if offered && !top_permit::push(cx, seat, (slot, card), sink, memo, &offers) {
+            return;
+        }
     }
 }
 
-/// The next slot of two ascending walks, taken from both when they meet.
-fn next_slot(records: &mut SlotWalk, marks: &mut SlotWalk) -> Option<(u16, bool, bool)> {
-    match (records.peek(), marks.peek()) {
-        (None, None) => None,
-        (Some(a), Some(b)) if a < b => records.pop().map(|s| (s, true, false)),
-        (Some(a), Some(b)) if b < a => marks.pop().map(|s| (s, false, true)),
-        (Some(_), Some(_)) => {
-            records.pop();
-            marks.pop().map(|s| (s, true, true))
+/// The next slot of three ascending walks (records, marks and the static
+/// permissions' offers), taken from each that holds it.
+fn next_slot(
+    records: &mut SlotWalk,
+    marks: &mut SlotWalk,
+    offers: &mut SlotWalk,
+) -> Option<(u16, bool, bool, bool)> {
+    let (a, b, c) = (records.peek(), marks.peek(), offers.peek());
+    let least = [a, b, c].into_iter().flatten().min()?;
+    let take = |w: &mut SlotWalk, at: Option<u16>| {
+        let hit = at == Some(least);
+        if hit {
+            w.pop();
         }
-        (Some(_), None) => records.pop().map(|s| (s, true, false)),
-        (None, Some(_)) => marks.pop().map(|s| (s, false, true)),
-    }
+        hit
+    };
+    Some((least, take(records, a), take(marks, b), take(offers, c)))
 }
 
 /// The graveyard slots of `seat` whose card has a casting record of the two
