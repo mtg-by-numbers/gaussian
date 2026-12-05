@@ -185,6 +185,9 @@ pub(super) fn expand(op: &Value) -> Result<Vec<Effect>, Refusal> {
                 .and_then(|x| x.get("Objects"))
                 .is_some_and(is_union) =>
         {
+            if super::super::untap_next::lasts_to_next_untap(a) {
+                return super::super::untap_next::effects_of(a).map(batch);
+            }
             super::super::effects::effects_of(a).map(batch)
         }
         Some("Destroy") if is_union(field(a, "objects")) => {

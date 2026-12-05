@@ -1,0 +1,69 @@
+# Four seats. A real instant (Oracle id 382097b3-f753-493c-bde4-101c0538feb4):
+# "Tap up to two target creatures. Those creatures don't untap during their
+# controller's next untap step." During that controller's next untap step
+# both stay tapped while its other permanents untap (CR 502.3), and they
+# untap normally during the untap step after it. A tapped permanent of
+# another seat stays tapped through that untap step.
+scenario a-real-spell-keeps-its-targets-tapped-through-one-untap-step
+cites 502.3
+source cr-rule 502.3
+seats 4
+format commander
+tag untap turn oracle multiplayer
+def "Stand-in Breath" oracle 382097b3-f753-493c-bde4-101c0538feb4
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Breath" as @breath
+card p2 battlefield "Plain Cub" as @a
+card p2 battlefield "Plain Cub" as @b
+card p2 battlefield "Plain Cub" as @free tapped
+card p1 battlefield "Plain Cub" as @mine tapped
+mana p1 {2}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @breath target @a target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @a
+tapped @b
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+tapped @a
+tapped @b
+untapped @free
+tapped @mine
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 upkeep
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+untapped @a
+untapped @b
+untapped @mine

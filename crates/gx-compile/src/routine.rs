@@ -80,6 +80,7 @@ mod seam;
 mod shield;
 pub(crate) mod targets;
 mod transform;
+pub mod untap_next;
 
 pub(crate) use guards::{
     emit_guards, emit_skips, eval_guards, host_lki, owner_needs_live_guard, patch_guards,
@@ -548,6 +549,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::DieExileThisTurn(_) | Effect::PreventToObject(_) => m1p::created::line(e, c, t)?,
         Effect::ReturnAtNextEndStep { .. } => m1p::delayed::not_built()?,
         Effect::CreateTokenCopies(k) => m1p::copytok::line(k, c, t)?,
+        Effect::SkipNextUntap(s) => untap_next::line(s, t)?,
     }
     Ok(())
 }

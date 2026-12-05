@@ -705,7 +705,8 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             | Effect::DieExileThisTurn(_)
             | Effect::ReturnAtNextEndStep { .. }
             | Effect::PreventToObject(_)
-            | Effect::CreateTokenCopies(_) => m1p_effect(e, seen),
+            | Effect::CreateTokenCopies(_)
+            | Effect::SkipNextUntap(_) => m1p_effect(e, seen),
             Effect::SacrificeAny { .. }
             | Effect::PutFromHand { .. }
             | Effect::ChooseMove { .. } => planned(e, seen),
