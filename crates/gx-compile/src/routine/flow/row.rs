@@ -1,0 +1,259 @@
+//! `gx-compile::routine::flow::row`: the trigger row's intervening-"if" test (CR 603.4, 603.2):
+//! the folded condition ([`Fold`]) and [`cond`], the row `Cond` of a triggered ability's body.
+
+use super::super::set_filter;
+use super::cmps::{code, monarch, negate, refuse, swap};
+use super::count::count_set;
+use crate::filter::{self, Refusal, Site, Subtypes};
+use gx_ir::arith::Expr;
+use gx_ir::effect::{Body, Effect};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
+use gx_ir::flow::Cond as C;
+use gx_ir::value::{Cmp, Value};
+use gx_prog::spell::{Cond, On, cond};
+
+/// A condition the trigger row tests when the event occurs, folded to one
+/// count or one source test.
+pub(super) enum Fold {
+    /// Battlefield objects of the set, compared with a number.
+    Count(ObjSet, Cmp, i32),
+    /// The source passes the filter.
+    Source(Filter),
+    /// The object the source is attached to now passes the filter.
+    Attached(Filter),
+    /// The source's spell was kicked at least once (CR 702.33d), or, when
+    /// the mask is not 0, with a kicker cost whose kick bit is in it (CR
+    /// 702.33f).
+    Kicked(i16),
+    /// The source's spell (or the permanent it became) had its gift promised
+    /// (CR 702.174k).
+    Gift,
+    /// A life total compared with a number: the controller's, or with `true`
+    /// the event's seat's (CR 119.1).
+    Life(bool, Cmp, i32),
+    /// The total power of the set's battlefield objects compared with a
+    /// number (CR 208.1).
+    Power(ObjSet, Cmp, i32),
+    /// The number of the controller's opponents still in the game, compared
+    /// with a number (CR 102.2, 102.3).
+    Opponents(Cmp, i32),
+    /// The current step is the step with this id, when the event occurs
+    /// (CR 500.1, 603.4).
+    Step(u8),
+    /// Some opponent has more of the measure than the controller (CR 603.4),
+    /// or the controller controls the object with the greatest property
+    /// among the filter's objects, ties included (CR 202.3).
+    Versus(C),
+    /// The event's subject had a counter as it last existed (CR 603.10a).
+    HadCounters,
+}
+
+/// A number the trigger row can read when its event occurs, compared with a
+/// fixed number `n` by `op` (CR 603.4): a life total or a total power.
+pub(super) fn measure(v: &Value, op: Cmp, n: i32) -> Option<Fold> {
+    let Value::Expr(e) = v else {
+        return None;
+    };
+    Some(match &**e {
+        Expr::Life(PlayerRef::You) => Fold::Life(false, op, n),
+        Expr::Life(PlayerRef::EventSubject) => Fold::Life(true, op, n),
+        Expr::Sum(Prop::Power, s) => Fold::Power(s.clone(), op, n),
+        Expr::Players(PlayerSet::Opponents(PlayerRef::You)) => Fold::Opponents(op, n),
+        // CR 603.4, 500.4: a this-turn tally, the history lane's row.
+        Expr::TurnHistory(..) => Fold::Versus(C::Compare(v.clone(), op, Value::Fixed(n))),
+        _ => return None,
+    })
+}
+
+/// `k` folded into one row test: a count of objects or of the controller's
+/// opponents compared with a fixed number (either side), a source test, and
+/// `Not`, `All`, `Any` of source tests or `Not` of a count; anything else
+/// refuses by its kind.
+pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
+    Ok(match k {
+        C::Compare(Value::Count(s), op, Value::Fixed(n)) => Fold::Count((**s).clone(), *op, *n),
+        C::Compare(Value::Fixed(n), op, Value::Count(s)) => {
+            Fold::Count((**s).clone(), swap(*op), *n)
+        }
+        C::Compare(v, op, Value::Fixed(n)) if !matches!(v, Value::Fixed(_)) => {
+            return measure(v, *op, *n).map_or_else(|| refuse(k), Ok);
+        }
+        C::Compare(Value::Fixed(n), op, v) => {
+            return measure(v, swap(*op), *n).map_or_else(|| refuse(k), Ok);
+        }
+        C::Is(ObjRef::Source, f) => Fold::Source(f.clone()),
+        C::Is(ObjRef::AttachedToSource, f) => Fold::Attached(f.clone()),
+        C::Kicked => Fold::Kicked(0),
+        // CR 702.33f: the trigger tests the one kicker's kick bit.
+        C::KickedWith(n @ 0..=1) => {
+            Fold::Kicked(gx_prog::casting::kick::bit(usize::from(*n)) as i16)
+        }
+        C::GiftPromised => Fold::Gift,
+        C::OpponentHasMore(_) | C::HighestAmong(..) => Fold::Versus(k.clone()),
+        C::SubjectHadCounters => Fold::HadCounters,
+        // CR 102.1, 102.2, 603.4: whose turn, or an opponent's tally (history rows).
+        C::ActivePlayerIs(_) | C::OpponentHistory(..) => Fold::Versus(k.clone()),
+        C::Not(x) if matches!(**x, C::ActivePlayerIs(_)) => Fold::Versus(k.clone()),
+        C::Not(x) => match fold(x).or_else(|_| refuse(k))? {
+            Fold::Count(s, op, n) => Fold::Count(s, negate(op), n),
+            Fold::Opponents(op, n) => Fold::Opponents(negate(op), n),
+            Fold::Source(f) => Fold::Source(Filter::Not(Box::new(f))),
+            Fold::Attached(f) => Fold::Attached(Filter::Not(Box::new(f))),
+            Fold::Life(e, op, n) => Fold::Life(e, negate(op), n),
+            Fold::Power(s, op, n) => Fold::Power(s, negate(op), n),
+            Fold::Kicked(_) | Fold::Step(_) => return refuse(k),
+            Fold::Gift | Fold::Versus(_) | Fold::HadCounters => return refuse(k),
+        },
+        C::All(v) | C::Any(v) => {
+            if let [one] = v.as_slice() {
+                return match fold(one) {
+                    Ok(
+                        Fold::Kicked(_)
+                        | Fold::Gift
+                        | Fold::Life(..)
+                        | Fold::Power(..)
+                        | Fold::Opponents(..)
+                        | Fold::Step(_)
+                        | Fold::Versus(_)
+                        | Fold::HadCounters,
+                    )
+                    | Err(_) => refuse(k),
+                    ok => ok,
+                };
+            }
+            let mut fs = Vec::with_capacity(v.len());
+            let mut attached = None;
+            for x in v {
+                match fold(x) {
+                    Ok(Fold::Source(f)) if attached != Some(true) => {
+                        attached = Some(false);
+                        fs.push(f);
+                    }
+                    Ok(Fold::Attached(f)) if attached != Some(false) => {
+                        attached = Some(true);
+                        fs.push(f);
+                    }
+                    _ => return refuse(k),
+                }
+            }
+            let combined = if matches!(k, C::All(_)) {
+                Filter::AllOf(fs)
+            } else {
+                Filter::AnyOf(fs)
+            };
+            if attached == Some(true) {
+                Fold::Attached(combined)
+            } else {
+                Fold::Source(combined)
+            }
+        }
+        // CR 603.4: "enters during the declare attackers step" is a fact of
+        // the event; only the event-time wrapper folds, never a bare test.
+        C::OnEvent(x) => match &**x {
+            C::DuringStep(s) => Fold::Step(crate::layout::parts::step_id(*s)),
+            x => fold(x)?,
+        },
+        _ => return refuse(k),
+    })
+}
+
+/// The trigger-time test of a triggered ability's body `b` (its leading
+/// `Effect::Intervening`, CR 603.4, or a trigger event's condition,
+/// 603.2), for `routine::trigger_cond`: [`Cond::NONE`] for a body with
+/// none.
+pub(in crate::routine) fn cond(b: &Body, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
+    let Some(Effect::Intervening(k)) = b.effects.first() else {
+        return Ok(Cond::NONE);
+    };
+    if crate::toggle::on("intervening-on-resolve-only") {
+        return Ok(Cond::NONE);
+    }
+    if let Some(row) = monarch(k)? {
+        return Ok(row);
+    }
+    Ok(match fold(k)? {
+        Fold::Count(s, op, n) => {
+            let (f, excluded, kind) = count_set(&s, on)?;
+            // Re-attach peeled identity exclusions (`Source` compiles to
+            // `atom::SOURCE != 1`, CR 109.2; targets refuse).
+            let f = if excluded.is_empty() {
+                f
+            } else {
+                let mut all = vec![f];
+                for ex in excluded {
+                    all.push(Filter::Not(Box::new(Filter::SameObject(ex))));
+                }
+                Filter::AllOf(all)
+            };
+            Cond {
+                kind,
+                filter: filter::compile(&f, Site::Other, st)?,
+                cmp: code(op),
+                value: i16::try_from(n).map_err(|_| "compile:intervening if count")?,
+            }
+        }
+        Fold::Source(f) => Cond {
+            kind: cond::SOURCE,
+            filter: filter::compile(&f, Site::Other, st)?,
+            ..Cond::default()
+        },
+        Fold::Attached(f) => Cond {
+            kind: cond::ATTACHED,
+            filter: filter::compile(&f, Site::Other, st)?,
+            cmp: 0,
+            value: 0,
+        },
+        Fold::Kicked(mask) => {
+            if on.is_some_and(On::looks_back) {
+                return Err("engine:intervening if Kicked on leave".into());
+            }
+            Cond {
+                kind: cond::KICKED,
+                value: mask,
+                ..Cond::NONE
+            }
+        }
+        Fold::Life(event, op, n) => Cond {
+            kind: if event { cond::EVENT_LIFE } else { cond::LIFE },
+            filter: gx_prog::filter::Filter::ANY,
+            cmp: code(op),
+            value: i16::try_from(n).map_err(|_| "compile:intervening if count")?,
+        },
+        Fold::Opponents(op, n) => Cond {
+            kind: cond::OPPONENTS,
+            cmp: code(op),
+            value: i16::try_from(n).map_err(|_| "compile:intervening if count")?,
+            ..Cond::NONE
+        },
+        Fold::Power(s, op, n) => {
+            let (f, excluded) = set_filter(&s)?;
+            if !excluded.is_empty() {
+                return Err("engine:intervening if Compare".into());
+            }
+            Cond {
+                kind: cond::SUM_POWER_AT_LEAST,
+                filter: filter::compile(&f, Site::Other, st)?,
+                cmp: code(op),
+                value: i16::try_from(n).map_err(|_| "compile:intervening if count")?,
+            }
+        }
+        Fold::Versus(k) => super::super::players::row(&k, st)?,
+        // CR 603.10a: the subject as it left, tested when the event occurs.
+        Fold::HadCounters if on.is_some_and(On::moves_subject) => Cond {
+            kind: cond::SUBJECT_HAD_COUNTERS,
+            ..Cond::NONE
+        },
+        Fold::HadCounters => return Err("engine:intervening if SubjectHadCounters".into()),
+        // CR 702.174k: the word is kept for a departed object (ARCH1-a2),
+        // so a leaves trigger may carry it.
+        Fold::Gift => Cond {
+            kind: cond::GIFT_PROMISED,
+            ..Cond::NONE
+        },
+        Fold::Step(id) => Cond {
+            kind: cond::STEP,
+            value: i16::from(id),
+            ..Cond::NONE
+        },
+    })
+}
