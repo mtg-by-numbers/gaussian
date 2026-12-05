@@ -40,7 +40,6 @@ const STORE_ROWS: &[(&str, usize, usize)] = &[
     ("pad_order", 48, 32),
     ("order", 1_280, 2_560),
     ("zones", 180, 324),
-    // #1994: 72-byte LKI rows (eight subtype cells in the chars copy).
     ("lki", 6_928, 13_848),
     ("lki_spill_pool", 1_288, 2_568),
     ("pad_control", 52, 28),
@@ -121,8 +120,7 @@ fn store_rows_match_the_ledger_in_order() {
     );
 }
 
-/// `derived`: 105,016 B at four seats, 209,656 B at eight, row by row (D1, D8;
-/// #1994: 56-byte `chars` entries).
+/// `derived`: 105,016 B at four seats, 209,656 B at eight, row by row (D1, D8; #1994).
 #[test]
 fn derived_rows_match_the_ledger() {
     const ROWS: &[(&str, usize, usize)] = &[

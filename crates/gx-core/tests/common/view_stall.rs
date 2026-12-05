@@ -204,7 +204,6 @@ impl Program for OverflowProgram {
             Some(Part {
                 layer: layer::L4,
                 op: CeOp::AddSubtypes,
-                // Four face cells plus five added ids pass the eight cells (#1994).
                 arg: if part == 0 {
                     5 | 6 << 16 | 7 << 32 | 8 << 48
                 } else {

@@ -11,7 +11,7 @@ gx_alloc::install!();
 mod prog;
 
 use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT, LAND};
-use gx_prog::filter::OBJECT_SUBTYPE_CELLS;
+use gx_prog::filter::OBJECT_SUBTYPE_CELLS as CELLS;
 use gx_state::event::{Event, EventKind as K, SEAT_NONE};
 use gx_state::journal::NoJournal;
 use gx_state::scratch::n4::Scratch;
@@ -494,7 +494,7 @@ fn four_subtype_land_creature_older_add_zombie_newer_set_artifact_does_not_stall
     );
     let e = entry(&d, 0);
     assert_eq!(chars::types(&e), ARTIFACT);
-    assert_eq!(chars::subtypes(&prog, &e), [0; OBJECT_SUBTYPE_CELLS]);
+    assert_eq!(chars::subtypes(&prog, &e), [0; CELLS]);
     pull_all(&g, &mut d, &prog, &mut w);
     assert!(rebuilt_same(&g, &d, &prog, &mut w));
 }
@@ -561,10 +561,7 @@ fn four_subtype_speculative_overflow_on_one_slot_does_not_hide_dependency_on_oth
     assert_eq!(armed.disarm(), 0);
     // Order: Land Forge (slot 0 -> ARTIFACT []) -> Creature Crypt (slot 1 -> ZOMBIE) -> Zombie Mark (slot 1 -> ENCHANTMENT).
     assert_eq!(chars::types(&entry(&d, 0)), ARTIFACT);
-    assert_eq!(
-        chars::subtypes(&prog, &entry(&d, 0)),
-        [0; OBJECT_SUBTYPE_CELLS]
-    );
+    assert_eq!(chars::subtypes(&prog, &entry(&d, 0)), [0; CELLS]);
     let hound = entry(&d, 1);
     assert!(chars::has_subtype(&prog, &hound, SUB_ZOMBIE));
     assert_eq!(chars::types(&hound), CREATURE | ENCHANTMENT);

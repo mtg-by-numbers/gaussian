@@ -262,8 +262,6 @@ fn game() -> (Box<St>, Box<Dv>, Box<Scratch>) {
     )
 }
 
-/// The four highest of an object's eight cells, sorted: every test here but
-/// the eight-cell ones holds at most four ids.
 fn sorted(mut s: pf::ObjectSubtypes) -> pf::Subtypes {
     s.sort_unstable();
     let [_, _, _, _, a, b, c, d] = s;
