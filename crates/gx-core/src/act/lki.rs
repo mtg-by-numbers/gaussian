@@ -105,9 +105,9 @@ pub(crate) fn canon_chars(copy: &mut [u8], kicks: u16) {
 /// `ZoneMove` resets `cast_flags`) and facts word (D-ARCH1: `ZoneMove` clears
 /// it, CR 400.7). Twelve bytes a row: the batch keeps one a row, so the whole
 /// match list stays under the copy the compiler inlines. The zone byte is
-/// kept XOR `zone::NONE`, so [`Self::NONE`] is all zero bytes and a fresh
-/// match list (`Matches::EMPTY`) is one zero fill, not a copy of a constant
-/// image at every observed batch.
+/// kept XOR `zone::NONE`, so [`Self::NONE`] is all zero bytes and a full
+/// pre-batch array (`Matches`) is one zero fill, not a copy of a constant
+/// image.
 #[derive(Clone, Copy)]
 pub(crate) struct BeforeRow {
     /// The zone byte XOR `zone::NONE`, the owner byte and the kick bits.

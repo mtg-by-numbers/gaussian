@@ -519,7 +519,7 @@ where
     } else {
         None
     };
-    let mut matches = crate::trigger::Matches::EMPTY;
+    let mut matches = crate::trigger::Matches::new();
     let any_attached = crate::trigger::look_back(g, d, pcx, rows, batch, &mut matches)
         .map_err(ActError::Trigger)?;
     let flags = (combat, inherent_dmg, siege_watch.as_ref());
