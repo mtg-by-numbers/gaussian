@@ -177,7 +177,7 @@ fn others<
 ) {
     let prog = cx.env.derive.prog;
     let mut records = if casting || prog.has_aftermath() {
-        record_slots(cx, seat)
+        record_slots(cx, seat, casting)
     } else {
         SlotWalk::empty()
     };
@@ -232,12 +232,16 @@ fn next_slot(mut walks: [&mut SlotWalk; 4]) -> Option<(u16, [bool; 4])> {
 }
 
 /// The graveyard slots of `seat` whose card has a casting record of the two
-/// graveyard permissions, ascending.
+/// graveyard permissions, ascending. `casting` is the program's
+/// `has_casting`, read once by the caller, and `has_aftermath` is read once
+/// here: program facts, not read again per card.
 fn record_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
+    casting: bool,
 ) -> SlotWalk {
     let prog = cx.env.derive.prog;
+    let after = prog.has_aftermath();
     let mut walk = SlotWalk::empty();
     let r = cx.g.regions();
     for &s in zone::segment(
@@ -248,9 +252,9 @@ fn record_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ) {
         let record = r.slots.get(usize::from(s)).is_some_and(|x| {
             x.status & (status::TOKEN | status::COPY) == 0
-                && ((prog.has_casting()
+                && ((casting
                     && chars::casting_active(prog, x.card, 0).any(|c| c.flashback() || c.yard()))
-                    || aftermath::has(prog, x.card))
+                    || (after && aftermath::has(prog, x.card)))
         });
         if record {
             walk.insert(s);
