@@ -2,9 +2,9 @@
 //! 102.2, 120.3a, 500.4): `Cond::OpponentHistory` becomes a loop over the
 //! controller's opponents reading each seat's damage tally (`GET_TALLY`) and
 //! comparing it with the number, 1 when some opponent passes. A this-turn
-//! tally over every seat ("a creature died this turn", CR 700.4) and some
-//! opponent's life loss compile as branch reads and as trigger rows (CR
-//! 603.4); "attacked" keeps the raid lane's refusal by name.
+//! tally over every seat ("a creature died this turn", CR 700.4), some opponent's
+//! life loss and whose turn it is (CR 102.1) compile as branch reads and as
+//! trigger rows (CR 603.2, 603.4); "attacked" keeps the raid lane's refusal by name.
 
 gx_alloc::install!();
 
@@ -115,4 +115,20 @@ fn an_opponents_loss_is_an_opponent_row() {
     let row = trigger_cond(&intervening(k), &Subtypes::default()).expect("row");
     let id = tally::LIFE_LOST | tally::ANY_OPPONENT;
     assert_eq!(row, spell::turn_history(id, gxcmp::GE, 1));
+}
+
+/// CR 102.1, 102.3, 603.2: "during your turn" and "during an opponent's turn"
+/// as event conditions are the active-player row, 1 and 0; the branch form
+/// compares the active seat with the controller.
+#[test]
+fn whose_turn_is_the_active_row() {
+    let st = Subtypes::default();
+    let you = Cond::ActivePlayerIs(PlayerRef::You);
+    for (k, v) in [(you.clone(), 1), (Cond::Not(Box::new(you.clone())), 0)] {
+        let row = trigger_cond(&intervening(Cond::OnEvent(Box::new(k))), &st).expect("row");
+        assert_eq!((row.kind, row.value), (spell::cond::ACTIVE, v));
+    }
+    let c = compile(&branch(you), &st).expect("compiles");
+    // `EQ` (0x1A) of the active seat with the controller.
+    assert!(c.ops.iter().any(|o| o.opcode == 0x1A), "{:?}", c.ops);
 }

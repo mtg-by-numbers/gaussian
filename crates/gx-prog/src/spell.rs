@@ -508,6 +508,10 @@ pub mod cond {
     /// The routine tests it again on resolution with a `GET` of
     /// `filter::prop::ATTACKED_THIS_TURN`.
     pub const ATTACKED_THIS_TURN: u8 = 23;
+    /// The controller is the active player (`value` 1) or is not (`value` 0)
+    /// when the event occurs (CR 102.1, 603.4): "during your turn", "during an
+    /// opponent's turn".
+    pub const ACTIVE: u8 = 24;
 }
 
 /// One triggered ability of a card face as the trigger path reads it (CR

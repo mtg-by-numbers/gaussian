@@ -212,9 +212,10 @@ fn turn_history_refuses() {
     }
 }
 
-/// `Cond::ActivePlayerIs` (CR 102.1).
+/// `Cond::ActivePlayerIs` (CR 102.1): built by the history lane (`EQ` of the
+/// active seat).
 #[test]
-fn active_player_is_refuses() {
+fn active_player_is_compiles() {
     let got = refusal(Effect::If {
         cond: Cond::ActivePlayerIs(PlayerRef::You),
         then: vec![Effect::GainLife(
@@ -223,7 +224,7 @@ fn active_player_is_refuses() {
         )],
         otherwise: Vec::new(),
     });
-    assert_eq!(got, want("engine:m1p history not built"));
+    assert_eq!(got, None);
 }
 
 // --- lanes combat, fight, loyalty, created, delayed: the effects.

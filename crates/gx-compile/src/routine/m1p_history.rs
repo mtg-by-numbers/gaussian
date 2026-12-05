@@ -7,6 +7,7 @@
 //! | `Expr::TurnHistory(One(p), h)` | `GET_TALLY` of `h` for the seat `p` names |
 //! | `Expr::TurnHistory(All, h)` | `GET_TALLY` of `h` with `tally::EVERY_SEAT`: the sum over every seat, a seat that left included (CR 700.4, 800.4a) |
 //! | `Compare(TurnHistory(..), op, n)` as a trigger's intervening if | the row `cond::TURN_HISTORY` of the same tally, tested when the event occurs (CR 603.4); the routine tests the read again on resolution |
+//! | `ActivePlayerIs(p)` | `EQ` of the active seat with the seat `p` names; as an event condition (or its `Not`) the row `cond::ACTIVE` (CR 102.1, 603.2) |
 //!
 //! The seat loop walks only opponents still in the game (CR 800.4a), so a
 //! departed opponent's tally is never read. The tally is the seat's own
@@ -77,6 +78,21 @@ pub(in crate::routine) fn turn(
 /// creature died this turn", "if an opponent lost life this turn". Any other
 /// condition refuses.
 pub(in crate::routine) fn row(k: &Cond) -> Result<spell::Cond, Refusal> {
+    // CR 102.1, 603.4: "during your turn" (1) or "during an opponent's
+    // turn" (0, every other seat being an opponent, CR 102.3).
+    let active = |value| spell::Cond {
+        kind: spell::cond::ACTIVE,
+        value,
+        ..spell::Cond::NONE
+    };
+    match k {
+        Cond::ActivePlayerIs(PlayerRef::You) => return Ok(active(1)),
+        Cond::Not(x) if **x == Cond::ActivePlayerIs(PlayerRef::You) => return Ok(active(0)),
+        Cond::ActivePlayerIs(_) | Cond::Not(_) => {
+            return Err("engine:intervening if active player".into());
+        }
+        _ => {}
+    }
     // CR 102.2, 800.4a: some opponent still in the game.
     if let Cond::OpponentHistory(h, op, Value::Fixed(n)) = k {
         let n = i16::try_from(*n).map_err(|_| "compile:intervening if count")?;
@@ -98,6 +114,15 @@ pub(in crate::routine) fn row(k: &Cond) -> Result<spell::Cond, Refusal> {
     }
     let n = i16::try_from(*n).map_err(|_| "compile:intervening if count")?;
     Ok(spell::turn_history(tally, code(*op), n))
+}
+
+/// The register holding 1 when the player `p` names is the active player,
+/// else 0 (CR 102.1).
+pub(in crate::routine) fn active(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let seat = super::super::player(p, t)?;
+    let d = t.reg()?;
+    t.lines.push(format!("EQ r{d}, ctx.active, {seat}"));
+    Ok(format!("r{d}"))
 }
 
 /// The `gx_prog::filter::cmp` code of `op`.

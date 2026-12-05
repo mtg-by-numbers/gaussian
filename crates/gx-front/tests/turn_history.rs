@@ -6,7 +6,8 @@
 //! census path). The card is the release's own JSON for Oracle id 690c7f8e;
 //! every other measure, window, event shape or comparison refuses by shape.
 //! The other this-turn reads of the M1P-5c lane lower on real faces: morbid
-//! (CR 700.4) and an opponent losing life (CR 119.3).
+//! (CR 700.4), an opponent losing life (CR 119.3) and whose turn it is (CR
+//! 102.1).
 
 gx_alloc::install!();
 
@@ -245,4 +246,17 @@ fn a_zone_change_history_lowers_only_its_two_shapes() {
             "{to} must refuse"
         );
     }
+}
+
+/// CR 102.1, 102.3, 603.2 (Oracle ids 916cb70f, 52f1b5a4): "during an
+/// opponent's turn" is the controller not being the active player, and
+/// "during each of your turns" the controller being it, both event facts.
+#[test]
+fn whose_turn_lowers_to_the_active_player() {
+    let you = Cond::ActivePlayerIs(PlayerRef::You);
+    leads_with(
+        "916cb70f",
+        Cond::OnEvent(Box::new(Cond::Not(Box::new(you.clone())))),
+    );
+    leads_with("52f1b5a4", Cond::OnEvent(Box::new(you)));
 }
