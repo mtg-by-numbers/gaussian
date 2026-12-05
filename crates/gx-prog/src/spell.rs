@@ -361,14 +361,11 @@ pub enum On {
     /// A permanent transforms or converts (CR 701.27f, 701.28a): a
     /// `SetFace` of change `TRANSFORM` or `CONVERT`. Appended.
     Transforms,
-    /// A permanent is turned face up (CR 701.40g, 701.58g, 708.8): a
-    /// `TurnFaceUp` event. Appended.
+    /// A permanent is turned face up (CR 701.40g, 701.58g, 708.8): `TurnFaceUp`. Appended.
     TurnedFaceUp,
-    /// A player manifests dread (CR 701.62b): an `Act` event of action
-    /// `MANIFEST_DREAD`. Appended.
+    /// A player manifests dread (CR 701.62b): an `Act` of action `MANIFEST_DREAD`. Appended.
     ManifestDread,
-    /// The Ring tempts a player (CR 701.54d): an `Act` event of action
-    /// `RING_TEMPTS`. Appended.
+    /// The Ring tempts a player (CR 701.54d): an `Act` of action `RING_TEMPTS`. Appended.
     RingTempts,
     /// An attached permanent becomes unattached (CR 603.10c; covers the
     /// attached object leaving the battlefield). Appended.
@@ -384,8 +381,7 @@ pub enum On {
     /// `Act` event of action `BLOCKERS_DECLARED`, the count in its `c` (see
     /// [`cond::EVENT_N`]). Appended.
     BlockersDeclared,
-    /// Chapter ability N of this Saga (CR 715.2b): an `AddCounters` of lore
-    /// counters on the source; N is `Program::trigger_chapter`. Appended.
+    /// Chapter N of this Saga (CR 715.2b): lore counters on the source (`Program::trigger_chapter`). Appended.
     Chapter,
 }
 
