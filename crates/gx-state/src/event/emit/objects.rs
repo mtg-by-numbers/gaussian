@@ -152,6 +152,17 @@ impl<B: MarkOps> Regions<'_, B> {
         ))
     }
 
+    /// Adds the occurrence's amount to `victim`'s `DAMAGE_TAKEN` (CR 120.3a).
+    fn tally_damage(&mut self, victim: usize, ev: &Event) -> Result<(), EmitError> {
+        if ev.c() == 0 {
+            return Ok(());
+        }
+        self.save_tally(victim, tally::DAMAGE_TAKEN, ev.batch)?;
+        let t = &mut self.history[victim][tally::DAMAGE_TAKEN];
+        *t = t.saturating_add(ev.c().min(u16::MAX as u32) as u16);
+        Ok(())
+    }
+
     /// `DamageDealt` (CR 120.9, 120.10, 903.10a): the occurrence of `c` damage from
     /// source `a` to recipient `b`, a seat (`b` < N) or an object. Damage a
     /// commander deals to a player adds to that player's commander damage
@@ -164,17 +175,25 @@ impl<B: MarkOps> Regions<'_, B> {
         if victim >= n {
             return Ok((ObjRef::NONE, Touched::default()));
         }
+        // CR 120.3a: damage dealt to a player is that seat's this-turn tally,
+        // written once the rest of the fold can no longer fail.
+        let seen = Touched {
+            seats: if ev.c() > 0 { 1 << victim } else { 0 },
+            ..Touched::default()
+        };
         // Only combat damage counts toward 903.10a (`flags` bit 0, combat).
         // Any other occurrence reads nothing of its source, which may have
         // left (CR 608.2h, 120.3; F4): its row is all triggers need.
         if ev.c() == 0 || ev.flags() & DEALT_COMBAT == 0 {
-            return Ok((ObjRef::NONE, Touched::default()));
+            self.tally_damage(victim, ev)?;
+            return Ok((ObjRef::NONE, seen));
         }
         let si = self.live(ev.a)?;
         let src = self.slots.get(si).ok_or(EmitError::BadOperand(k))?;
         let (cmdr, owner) = (src.cmdr & 3, src.owner() as usize);
         if cmdr == 0 {
-            return Ok((ObjRef::NONE, Touched::default()));
+            self.tally_damage(victim, ev)?;
+            return Ok((ObjRef::NONE, seen));
         }
         // Two commander cells per owner (CR 903.10a; 13 "Data"): a third
         // index would write the next seat's cell (F21).
@@ -185,6 +204,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let before = *self.cmd_damage.get(at).ok_or(EmitError::BadOperand(k))?;
         self.save::<{ region::POOLS }>(pool::CMD_DAMAGE, at, &[before], ev.batch)?;
         let add = ev.c().min(u8::MAX as u32) as u8;
+        self.tally_damage(victim, ev)?;
         if let Some(cell) = self.cmd_damage.get_mut(at) {
             *cell = before.saturating_add(add);
         }

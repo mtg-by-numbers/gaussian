@@ -83,8 +83,17 @@ pub mod tally {
     pub const CASTS: usize = 3;
     /// Commander casts (CR 903.8).
     pub const COMMANDER_CASTS: usize = 4;
+    /// Creatures this seat owned that died this turn: put into a graveyard
+    /// from the battlefield (CR 700.4); a token counts (CR 111.7, 704.5d).
+    pub const CREATURES_DIED: usize = 5;
+    /// Damage dealt to this seat as a player this turn, the amount summed and
+    /// saturating (CR 120.3a).
+    pub const DAMAGE_TAKEN: usize = 6;
+    /// Nonland permanents that entered the battlefield under this seat's
+    /// control this turn, one each.
+    pub const NONLAND_ENTERED: usize = 7;
     /// The first id the `Tally` kind may write.
-    pub const FIRST: usize = 5;
+    pub const FIRST: usize = 8;
     /// The first `HISTORY` id (combat and `Act` history).
     pub const HISTORY_FROM: usize = 48;
     /// Ids per seat.
@@ -96,7 +105,7 @@ pub mod tally {
             LIFE_GAINED | LIFE_LOST => facet::LIFE_TALLY,
             DRAWS => facet::DRAW_TALLY,
             CASTS | COMMANDER_CASTS => facet::CAST_TALLY,
-            FIRST..HISTORY_FROM => facet::TALLY,
+            CREATURES_DIED..=NONLAND_ENTERED | FIRST..HISTORY_FROM => facet::TALLY,
             HISTORY_FROM..COUNT => facet::HISTORY,
             _ => facet::ALL,
         }
