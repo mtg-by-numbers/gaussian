@@ -130,11 +130,18 @@ impl Stock {
         let broken = |e: &dyn core::fmt::Debug| Missing::Broken(format!("{e:?}"));
         let rel = ogram::Release::open(&dir).map_err(|e| broken(&e))?;
         let legal = rel.legalities().map_err(|e| broken(&e))?;
+        // CR 903.4: a card's colour identity is the whole card's; a face
+        // record of a two-part card carries none of its own, so the Oracle
+        // snapshot's card-level identity wins where it has one.
+        let whole = rel.color_identities().map_err(|e| broken(&e))?;
         let mut facts = BTreeMap::new();
         rel.faces(|f, line| {
             if f.face_index == 0
-                && let Some(x) = facts_of(line)
+                && let Some(mut x) = facts_of(line)
             {
+                if let Some(&i) = whole.get(&f.oracle_id) {
+                    x.identity = i;
+                }
                 facts.insert(f.oracle_id.clone(), x);
             }
         })
