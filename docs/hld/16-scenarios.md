@@ -514,6 +514,34 @@ one compile toggle (a one-line wrong branch in `gx-front` or `gx-compile` behind
 `toggle` arm, row, `HOMES`). The ledger proof rule is unchanged: the mutant must
 fail the scenario at an `[expect]` fact.
 
+#### Stall repros from saved state
+
+A capacity stall is a property of a game, so a scenario cannot hold it. The
+`stall_repro` test of `gx-bench` (`crates/gx-bench/tests/stall_repro.rs`)
+keeps each stall the four-deck soak found as a file: the state blob
+([12](12-state-blob.md)) of the store at the decision just before the stall,
+that decision (seat, kind, legal-list length) with the answer the game gave,
+and the Oracle ids of the program's cards in card-id order
+(`stall_repro/blob.rs`, magic `GXSR`). The file holds no card name, and its
+name carries the fingerprint of the card pool it was recorded on.
+
+- **The gate** (`the_stalls_replay_from_state_blobs`) decodes the store, links
+  a program of those Oracle ids alone, checks that the decoded store poses the
+  recorded decision, applies the recorded answer and expects the recorded
+  outcome, twice, for determinism. It reads no deck list, no stand-ins and no
+  seed, so a card change elsewhere in the four decks cannot move it.
+- **A file this build cannot read** (another store schema or file format, a
+  truncated file, a blob that does not decode, cards that no longer link or
+  take the recorded ids) fails the gate with the command that records again,
+  never a silent pass. The file keeps the `IR_VERSION` it was recorded at as
+  information only: the program is rebuilt from the Oracle ids by this build's
+  compiler, and a moved outcome names the version change.
+- **The recorder** (`the_sweeps_seeds_replay`, ignored) plays every case from
+  its seed over the live card pool and must match each recorded outcome. The
+  pool fingerprint it prints is information: a pool change moves the seed
+  games (a stall that is gone becomes `Ends`) and leaves the blob gate as it
+  was. `STALL_RECORD=1` rewrites the repro files.
+
 #### Decisions
 
 `decision SEAT DKIND [STEP]` steps the game to its pending decision,

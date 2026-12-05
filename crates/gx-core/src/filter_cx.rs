@@ -19,7 +19,7 @@ use gx_state::rng::ChanceSource;
 use crate::control::{Ctx, GameStore, StepError};
 
 mod read;
-mod regs;
+pub(crate) mod regs;
 mod targets;
 
 /// The filter context for testing `f` for a spell or ability controlled by

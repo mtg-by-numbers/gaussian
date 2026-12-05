@@ -387,7 +387,7 @@ fn activated<G: GameStore>(g: &mut G, si: usize) -> bool {
 }
 
 /// The frame's registers and its `dead` mask.
-fn load_regs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn load_regs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: usize,
 ) -> Regs {

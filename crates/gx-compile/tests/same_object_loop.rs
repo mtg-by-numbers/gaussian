@@ -144,7 +144,7 @@ fn count_excluding_target_compiles() {
 }
 
 #[test]
-fn target_filter_with_same_object_target_still_refuses() {
+fn target_filter_with_same_object_target_reads_the_earlier_target() {
     let card = sorcery(Body {
         targets: vec![
             Target {
@@ -163,8 +163,11 @@ fn target_filter_with_same_object_target_still_refuses() {
         ],
         effects: vec![Effect::Destroy(ObjSet::One(ObjRef::Target(0)))],
     });
-    assert_eq!(
-        layout::compile(&card, &Subtypes::default()).unwrap_err(),
-        "engine:filter same object"
+    // CR 115.3: a later target's filter naming an earlier one compiles to the
+    // `TARGET_REF` atom (`tests/another_target.rs` has its shapes and refusals).
+    let row = layout::compile(&card, &Subtypes::default()).expect("compiles");
+    assert_ne!(
+        row.targets[1].filter.needs & gx_prog::filter::needs::TARGETS,
+        0
     );
 }

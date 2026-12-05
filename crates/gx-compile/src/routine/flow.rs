@@ -29,7 +29,7 @@
 
 mod count;
 
-use super::{Compiled, Text, amount, filter_ref, resolve_obj, set_filter};
+use super::{Compiled, Text, amount, filter_ref_regs, resolve_obj, set_filter};
 use crate::filter::{self, Refusal, Site, Subtypes};
 use count::count_set;
 use gx_ir::arith::Expr;
@@ -389,7 +389,7 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
             d
         }
         C::Is(o, f) => {
-            let f = filter_ref(c, f, t.st)?;
+            let f = filter_ref_regs(c, f, t)?;
             let o = info_obj(*o, t)?;
             let d = t.reg()?;
             t.lines.push(format!("TEST r{d}, {f}, {o}"));

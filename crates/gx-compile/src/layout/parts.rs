@@ -10,6 +10,9 @@ use super::{MAX_TARGETS, Row, types};
 use crate::filter::{self, Refusal, Site, Subtypes, zone_code};
 use crate::routine;
 
+mod xtarget;
+pub(super) use xtarget::{ability_targets, modal_check, trigger_targets};
+
 pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::Target, Refusal> {
     use types::{BATTLE, CREATURE, PLANESWALKER};
     let battlefield = 1u8 << zone_code(Zone::Battlefield);
@@ -36,14 +39,14 @@ pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::T
         // "Target player or planeswalker" and the like: a player, or an
         // any-target object that also passes the filter (CR 115.4, 115.1).
         TargetKind::Any => spell::Target {
-            filter: filter::compile(&t.filter, site, st)?,
+            filter: filter::compile_with(&t.filter, site, st, filter::fills::TARGET)?,
             ..spell::Target::plain(battlefield, CREATURE | PLANESWALKER | BATTLE | opp, true)
         },
         TargetKind::Player => return Err("compile:player target filter".into()),
         TargetKind::Object(z) => {
             let (types, rem) = filter::peel_types(&t.filter);
             spell::Target {
-                filter: filter::compile(&rem, site, st)?,
+                filter: filter::compile_with(&rem, site, st, filter::fills::TARGET)?,
                 ..spell::Target::plain(1 << zone_code(z), types, false)
             }
         }
@@ -73,7 +76,11 @@ pub(super) fn targets(
 ) -> Result<Vec<spell::Target>, Refusal> {
     let mut out = Vec::with_capacity(ts.len());
     let (mut gift, mut kicked) = (false, false);
-    for t in ts {
+    for (k, t) in ts.iter().enumerate() {
+        // CR 601.2c: "another target" names an earlier one.
+        if filter::forward_ref(&t.filter, k) {
+            return Err("engine:filter same object".into());
+        }
         let x = target(t, site, st)?;
         if x.kicked_only && site != Site::SpellTarget {
             return Err("compile:kicked target outside a spell".into());
@@ -230,7 +237,7 @@ fn sacrifice_leg(set: &ObjSet, count: u16, st: &Subtypes) -> Result<spell::Leg, 
     Ok(spell::Leg {
         kind,
         n: count,
-        filter: filter::compile(&rest, Site::Other, st)?,
+        filter: filter::compile_with(&rest, Site::Cost, st, filter::fills::COST)?,
     })
 }
 
@@ -254,7 +261,7 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
         } => spell::Leg {
             kind: leg::DISCARD,
             n: u16::from(*count),
-            filter: filter::compile(f, Site::Other, st)?,
+            filter: filter::compile_with(f, Site::Cost, st, filter::fills::COST)?,
         },
         CostPart::Discard {
             count, filter: f, ..
@@ -610,6 +617,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     row.words = r.words;
     row.regs = r.regs.max(row.targets.len() as u8).max(1);
     spell_modes(row, b)?;
+    modal_check(row.modes, &row.targets)?;
     crate::replace::created_body(b, st, &mut row.created)?;
     Ok(())
 }

@@ -39,6 +39,7 @@ use crate::filter::{self, Refusal, Site, Subtypes};
 
 mod guards;
 mod mana_choices;
+mod operand;
 mod seats;
 mod tokens;
 // The lowering families' routine shapes (`gx-front::lower::families`):
@@ -77,6 +78,7 @@ pub(crate) use guards::{
     resolve_obj, set_filter, set_filter_owner, skip_hole,
 };
 pub use mana_choices::mana_choices;
+pub(crate) use operand::filter_ref_regs;
 use seats::each_seat;
 
 pub mod counter;
@@ -201,12 +203,17 @@ pub(crate) fn event_group_filter_ref(c: &mut Compiled) -> String {
 /// immediate is fixed once the mana words are counted.
 pub(crate) fn filter_ref(c: &mut Compiled, f: &Filter, st: &Subtypes) -> Result<String, Refusal> {
     let pf = filter::compile_x(f, Site::Routine, st)?;
+    Ok(place_filter(c, &pf))
+}
+
+/// [`filter_ref`] for a filter already compiled.
+pub(crate) fn place_filter(c: &mut Compiled, pf: &gx_prog::filter::Filter) -> String {
     let off = c.words.len();
     c.words.resize(off + pf.words(), 0);
     if let Some(w) = c.words.get_mut(off..) {
         pf.encode(w);
     }
-    Ok(format!("#@F{off}"))
+    format!("#@F{off}")
 }
 
 pub(super) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal> {

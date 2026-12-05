@@ -226,6 +226,8 @@ impl Exec<'_> {
         if f.reads_chosen() {
             crate::chosen::fill_cx(g, &mut cx);
         }
+        // CR 608.2h: the values the routine computed before this op.
+        crate::filter_cx::regs::fill(&mut cx, f, &self.regs.r, self.regs.dead);
         let mut c =
             gx_view::chars::candidate(self.work.derive.prog, &e, t, f, g.regions().slots.get(si));
         // CR 508.1b: whom the creature attacks, from the combat table.

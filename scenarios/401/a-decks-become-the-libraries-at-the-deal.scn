@@ -1,0 +1,30 @@
+# "When a game begins, each player's deck becomes their library" (CR 401.1):
+# each seat's whole deck, eight cards, sits in its library at the deal; the
+# seven the opening hand takes leave the one card the tape's order puts last.
+# Nothing of either deck is outside its library, and the two decks do not mix.
+scenario a-decks-become-the-libraries-at-the-deal
+cites 401.1
+source cr-rule 401.1
+seats 2
+format duel
+start game
+tag game zone
+def "Moss Plot" creature 3/2
+
+[setup]
+card p1 library "Moss Plot" x 8
+card p2 library "Tide Shoal" x 8
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7 8
+tape shuffle p2 1 2 3 4 5 6 7 8
+
+[expect]
+decision p1 mulligan
+count p1 hand 7
+count p2 hand 7
+count p1 library 1
+count p2 library 1
+count p1 exile 0
+count p2 exile 0
+count p1 graveyard 0
+count p2 graveyard 0

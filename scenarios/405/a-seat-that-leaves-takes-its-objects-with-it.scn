@@ -1,0 +1,43 @@
+# "If a player leaves a multiplayer game, objects may leave the game, cease to
+# exist, change control, or be exiled as a result. These actions happen
+# immediately" (CR 405.6h, 800.4a). Four seats: the second seat concedes while it
+# controls a creature the third seat owns. Everything it owns ceases to exist
+# from every zone, the stolen creature is exiled, and all of it has happened at
+# the next decision, before any pass.
+scenario a-seat-that-leaves-takes-its-objects-with-it
+cites 405.6h
+source cr-rule 405.6h
+seats 4
+format duel
+tag multiplayer leave
+
+def "Marsh Vole" creature 2/2 ability "Stub Vanilla"
+
+[setup]
+card p2 battlefield "Marsh Vole" as @own
+card p2 battlefield "Marsh Vole" token as @tok
+card p3 battlefield "Marsh Vole" controller p2 as @lent
+card p4 battlefield "Marsh Vole" as @bystander
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+alive p1
+alive p3
+alive p4
+stale @own
+stale @tok
+zone @lent exile
+zone @bystander battlefield
+count p2 library 0
+events SeatLeaves 1
+events GameOver 0
+decision p1 priority main1

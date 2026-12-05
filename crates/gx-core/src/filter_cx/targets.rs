@@ -1,20 +1,38 @@
 //! Earlier targets of the same spell or ability, read by a later target's
-//! filter. A stub until the joint-targets lane lands: those kinds still
-//! refuse at compile.
+//! filter (CR 115.3, 601.2c, 608.2b).
+//!
+//! Cast, activate and trigger each write a target to the stack object (a
+//! `StackWord` into its targets run) as it is chosen, before the next spec's
+//! candidates are listed, so the context reads them back from there: at
+//! choice, and on resolution, where the relation compares the objects chosen.
 
 use gx_prog::filter::{Filter, FilterCx};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
 
-use crate::control::{Ctx, GameStore, StepError};
+use crate::control::{Ctx, GameStore, StepError, cast};
+use crate::exec::SEAT_LIMIT;
 
-/// Fills the chosen earlier targets `f` reads into `fx`. Unreachable today.
+/// Fills the chosen earlier targets `f` reads into `fx` from the stack object
+/// `q`. A target not chosen yet, and a player (the relation compares objects),
+/// stay 0, which matches nothing. Before the spell is on the stack `q` holds no
+/// run, so every entry is 0 (castability sets them itself, see
+/// `control::cast::candidates::feasible`).
 pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    _cx: &mut Ctx<'_, '_, J, L, G, C>,
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     _f: &Filter,
-    _fx: &mut FilterCx,
-    _q: u32,
+    fx: &mut FilterCx,
+    q: u32,
 ) -> Result<(), StepError> {
-    debug_assert!(false, "target-reading filters still refuse at compile");
+    if q == 0 {
+        return Ok(());
+    }
+    let chosen = cast::targets_of(cx.g, ObjRef::from_u32(q), fx.targets.len());
+    for (to, v) in fx.targets.iter_mut().zip(chosen) {
+        if v >= SEAT_LIMIT {
+            *to = v;
+        }
+    }
     Ok(())
 }

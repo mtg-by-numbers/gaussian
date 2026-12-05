@@ -1,0 +1,130 @@
+//! "Another target" (CR 115.3, 601.2c): a later target's filter that excludes an
+//! earlier target of the same spell compiles to the `TARGET_REF` atom, and every
+//! shape that is not "an earlier target" keeps its refusal. Invented cards only.
+
+gx_alloc::install!();
+
+use gx_compile::filter::{Site, Subtypes, compile_with, compile_x, fills};
+use gx_compile::layout;
+use gx_ir::ability::Ability;
+use gx_ir::card::Card;
+use gx_ir::cost::ManaCost;
+use gx_ir::effect::{Body, Effect, Players, Target, TargetKind};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Zone};
+use gx_prog::filter::{atom, cmp, needs};
+
+const SAME: &str = "engine:filter same object";
+
+fn another(i: u8) -> Filter {
+    Filter::Not(Box::new(Filter::SameObject(ObjRef::Target(i))))
+}
+
+fn creature(extra: Option<Filter>) -> Target {
+    let mut parts = vec![Filter::Type(CardType::Creature)];
+    parts.extend(extra);
+    Target {
+        kind: TargetKind::Object(Zone::Battlefield),
+        filter: Filter::AllOf(parts),
+        players: Players::All,
+    }
+}
+
+fn sorcery(targets: Vec<Target>) -> Card {
+    Card {
+        types: vec![CardType::Sorcery],
+        supertypes: Vec::new(),
+        subtypes: Vec::new(),
+        cost: Some(ManaCost {
+            pips: [0, 0, 1, 0, 0, 0],
+            generic: 1,
+            x: 0,
+            flex: gx_ir::cost::FlexList::EMPTY,
+        }),
+        pt: None,
+        abilities: vec![Ability::Spell(Body {
+            targets,
+            effects: vec![
+                Effect::Destroy(ObjSet::One(ObjRef::Target(0))),
+                Effect::Destroy(ObjSet::One(ObjRef::Target(1))),
+            ],
+        })],
+    }
+}
+
+fn compiled(targets: Vec<Target>) -> Result<layout::Row, String> {
+    layout::compile(&sorcery(targets), &Subtypes::default())
+}
+
+/// CR 115.3: "target creature ... another target creature" excludes the first
+/// target from the second's candidates: one `NE` atom on target 0, and the first
+/// target's filter reads nothing.
+#[test]
+fn the_second_target_excludes_the_first() {
+    let row = compiled(vec![creature(None), creature(Some(another(0)))]).expect("compiles");
+    let (a, b) = (&row.targets[0].filter, &row.targets[1].filter);
+    assert_eq!(a.needs & needs::TARGETS, 0);
+    assert_ne!(b.needs & needs::TARGETS, 0);
+    let atoms = &b.atoms[..usize::from(b.atoms_n)];
+    assert!(
+        atoms
+            .iter()
+            .any(|x| (x.kind, x.cmp, x.value) == (atom::TARGET_REF, cmp::NE, 0)),
+        "{atoms:?}"
+    );
+}
+
+/// The third target may exclude either earlier one: the value names which.
+#[test]
+fn the_third_target_excludes_the_second() {
+    let row = compiled(vec![
+        creature(None),
+        creature(Some(another(0))),
+        creature(Some(another(1))),
+    ])
+    .expect("compiles");
+    let c = &row.targets[2].filter;
+    let atoms = &c.atoms[..usize::from(c.atoms_n)];
+    assert!(
+        atoms
+            .iter()
+            .any(|x| (x.kind, x.cmp, x.value) == (atom::TARGET_REF, cmp::NE, 1))
+    );
+}
+
+/// CR 601.2c: targets are announced in order, so a filter names only an earlier
+/// one. Itself and a later target still refuse, by name.
+#[test]
+fn a_target_that_is_not_earlier_refuses() {
+    let own = compiled(vec![creature(None), creature(Some(another(1)))]);
+    assert_eq!(own.err().as_deref(), Some(SAME));
+    let later = compiled(vec![creature(Some(another(1))), creature(None)]);
+    assert_eq!(later.err().as_deref(), Some(SAME));
+}
+
+/// Only the first four targets can be read back (`FilterCx::targets` holds four).
+#[test]
+fn a_fifth_or_later_target_cannot_be_named() {
+    let f = another(4);
+    let site = Site::Other;
+    let r = compile_with(&f, site, &Subtypes::default(), fills::TARGET);
+    assert_eq!(r.err().as_deref(), Some(SAME));
+    let mut ts = vec![creature(None); 6];
+    ts[5] = creature(Some(another(4)));
+    assert_eq!(compiled(ts).err().as_deref(), Some(SAME));
+}
+
+/// A site whose engine does not fill the earlier targets refuses, whatever the
+/// index: `compile` fills none, and a routine's filter operand fills none yet.
+#[test]
+fn a_site_that_fills_no_targets_refuses() {
+    let f = another(0);
+    let st = Subtypes::default();
+    for site in [Site::SpellTarget, Site::Other, Site::Routine, Site::Combat] {
+        let r = gx_compile::filter::compile(&f, site, &st);
+        assert_eq!(r.err().as_deref(), Some(SAME), "{site:?}");
+    }
+    assert_eq!(
+        compile_x(&f, Site::Routine, &st).err().as_deref(),
+        Some(SAME)
+    );
+}

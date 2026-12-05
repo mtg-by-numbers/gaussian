@@ -280,8 +280,11 @@ pub(crate) fn set_filter_owner(s: &ObjSet) -> Result<ZoneSet, Refusal> {
 }
 
 /// A set's object filter: its zone, whose, and what, with negated object
-/// identity (`Not(SameObject(_))`) split off as skips (CR 109.2). Refuses
-/// dynamic owner, dynamic numeric guards, or an event group.
+/// identity (`Not(SameObject(_))`) split off as skips (CR 109.2). Its dynamic
+/// numeric compares stay in the filter, for the routine to compute into
+/// registers first (`routine::operand`, CR 608.2h); a site that carries no
+/// registers refuses them (`engine:filter number`). Refuses dynamic owner or
+/// an event group.
 pub(crate) fn set_filter(s: &ObjSet) -> Result<(Filter, Vec<ObjRef>), Refusal> {
     let zs = set_filter_owner(s)?;
     if zs.event_group {
@@ -290,10 +293,13 @@ pub(crate) fn set_filter(s: &ObjSet) -> Result<(Filter, Vec<ObjRef>), Refusal> {
     if zs.owner.is_some() {
         return Err("engine:set of another player's zone".into());
     }
-    if !zs.guards.is_empty() {
-        return Err("engine:filter number".into());
-    }
-    Ok((zs.filter, zs.excluded))
+    let mut keep = vec![zs.filter];
+    keep.extend(
+        zs.guards
+            .into_iter()
+            .map(|g| Filter::Compare(g.prop, g.cmp, g.rhs)),
+    );
+    Ok((Filter::AllOf(keep), zs.excluded))
 }
 
 /// Evaluates every dynamic comparison's right-hand side before the loop.

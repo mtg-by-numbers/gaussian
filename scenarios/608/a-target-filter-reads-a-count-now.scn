@@ -1,0 +1,77 @@
+# "Destroy target creature with power less than or equal to the number of lands
+# you control": the number is read when the target is chosen (CR 601.2c) and
+# again when the target's legality is rechecked as the spell resolves
+# (CR 608.2b). With two lands the 2/2 is offered and the 4/4 is not; once a
+# land is destroyed in response, the count is 1, the 2/2 is no longer a legal
+# target, and the spell does nothing. With the land gone no creature has power
+# 1 or less, so a second copy is not castable (the count is read now).
+scenario a-target-filter-reads-a-count-now
+cites 608.2b
+source cr-rule 608.2b
+seats 2
+format duel
+tag cast resolve filter
+def "Measured Snare" instant cost {B} target creature where power<=lands does "DESTROY r0; RET"
+def "Crack Open" instant cost {R} target permanent does "DESTROY r0; RET"
+def "Big Ox" creature 4/4
+def "Small Pup" creature 2/2
+def "Quiet Field" land
+def "Doomed Snare" instant cost {B} target creature does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 hand "Doomed Snare" as @doomed
+card p1 hand "Measured Snare" as @first
+card p1 hand "Measured Snare" as @second
+card p2 hand "Crack Open" as @crack
+card p1 battlefield "Quiet Field" as @field1
+card p1 battlefield "Quiet Field" as @field2
+card p2 battlefield "Big Ox" as @ox
+card p2 battlefield "Small Pup" as @pup
+mana p1 {B}{B}
+mana p2 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @first
+
+[actions]
+p1 cast @first
+
+[expect]
+decision p1 choose
+offered target @pup
+not-offered target @ox
+
+[actions]
+p1 choose target @pup
+p1 pass
+p2 cast @crack target @field1
+p2 pass
+p1 pass
+
+[expect]
+zone @field1 graveyard
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @first graveyard
+zone @pup battlefield
+not-castable @second
+
+# A spell whose only target has left the game is not put into effect
+# (CR 608.2b): it gains no life.
+[actions]
+p1 cast @doomed target @pup
+p1 op EXILE @pup
+p1 pass
+p2 pass
+
+[expect]
+zone @doomed graveyard
+life p1 20

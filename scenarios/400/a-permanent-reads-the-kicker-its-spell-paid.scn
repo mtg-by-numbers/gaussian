@@ -1,0 +1,55 @@
+# "An ability of a permanent can reference information about the spell that
+# became that permanent as it resolved, including what costs were paid to cast
+# that spell" (CR 400.7d). A permanent whose activated ability gains life equal
+# to the kicker payments reads, while it is on the battlefield, what its own
+# spell paid: nothing for the plain cast, one for the kicked cast.
+scenario a-permanent-reads-the-kicker-its-spell-paid
+cites 400.7d
+source cr-rule 400.7d
+seats 2
+format duel
+tag cast kicker zone
+def "Briar Scout" creature 2/2 cost {1} kicker "{1}" activated {0} "GET r1, ctx.self, #7; GAIN_LIFE ctx.controller, r1; RET"
+
+[setup]
+card p1 hand "Briar Scout" as @plain
+card p1 hand "Briar Scout" as @kicked
+mana p1 {C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Cast with no kicker: the permanent on the battlefield reads no payment.
+[actions]
+p1 cast @plain kick 0
+p1 pass
+p2 pass
+
+[expect]
+zone @plain battlefield
+
+[actions]
+p1 activate @plain
+p1 pass
+p2 pass
+
+[expect]
+life p1 20
+
+# Cast kicked: the permanent that spell became reads the one payment.
+[actions]
+p1 cast @kicked kick 1
+p1 pass
+p2 pass
+
+[expect]
+zone @kicked battlefield
+
+[actions]
+p1 activate @kicked
+p1 pass
+p2 pass
+
+[expect]
+life p1 21

@@ -10,7 +10,7 @@
 //! test reads this small stack table instead of scanning slots repeatedly.
 
 use gx_prog::combat::{Check, Kind, Scope, flags};
-use gx_prog::filter::{self as pf, Filter, FilterCx};
+use gx_prog::filter::{self as pf, Filter, FilterCx, needs};
 use gx_prog::spell::Pips;
 use gx_state::event::emit::{combat_flag, combat_role};
 use gx_state::journal::{FullLog, Journal};
@@ -352,10 +352,10 @@ impl Active {
             else {
                 continue;
             };
-            if !passes(cx, &c.who, a, row.ctl) {
+            if !passes(cx, &c.who, a, (row.ctl, 0)) {
                 continue;
             }
-            if passes(cx, &c.by, b, row.ctl) {
+            if passes(cx, &c.by, b, (row.ctl, row.slot)) {
                 return true;
             }
         }
@@ -380,16 +380,38 @@ impl Active {
 
 /// Whether creature `u` passes filter `f` with `ctl` as "you" (CR 109.5),
 /// read from its current characteristics (CR 613.4c): `true` for
-/// [`Filter::ANY`] without reading anything.
+/// [`Filter::ANY`] without reading anything. `(ctl, src)` is the check's
+/// controller and the slot of the permanent that has it: a filter that
+/// compares with a value read from the game (the source's power, CR 509.1b)
+/// reads it through the prepared context, once per call.
 fn passes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: &Filter,
     u: &Unit,
-    ctl: u8,
+    (ctl, src): (u8, u16),
 ) -> bool {
     if f.is_any() {
         return true;
     }
+    let fcx = if f.needs & needs::OPERANDS != 0 {
+        let obj = cx.g.regions().slots.get(usize::from(src)).map_or(0, |s| {
+            ObjRef {
+                slot: src,
+                incarnation: s.incarnation,
+            }
+            .to_u32()
+        });
+        // The declaration pulled `chars` already, so this read cannot fail.
+        match crate::filter_cx::prepare(cx, f, ctl, obj, obj) {
+            Ok(fcx) => fcx,
+            Err(_) => return false,
+        }
+    } else {
+        FilterCx {
+            controller: ctl,
+            ..FilterCx::EMPTY
+        }
+    };
     let prog = cx.env.derive.prog;
     let v = cx.d.view();
     let Some(e) = chars::get(&v, usize::from(u.obj.slot)) else {
@@ -397,10 +419,6 @@ fn passes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let slot = cx.g.regions().slots.get(usize::from(u.obj.slot));
     let c = chars::candidate(prog, &e, u.obj.to_u32(), f, slot);
-    let fcx = FilterCx {
-        controller: ctl,
-        ..FilterCx::EMPTY
-    };
     pf::test(f, &c, &fcx)
 }
 
