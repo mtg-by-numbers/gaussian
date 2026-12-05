@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use super::search::{RawSearch, Search, label};
+use super::spec::{self, Keys};
 
 /// The seat orders a run plays.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,11 +41,17 @@ struct RawRun {
     lists: Lists,
     #[serde(default)]
     standins: bool,
-    #[serde(default)]
-    orders: RawOrders,
+    orders: Option<RawOrders>,
     seeds: Option<(u64, u64)>,
-    #[serde(default = "cap")]
-    cap: u64,
+    cap: Option<u64>,
+    // The common match vocabulary (`spec.rs`).
+    pairs: Option<u64>,
+    first_seed: Option<u64>,
+    seat_swap: Option<bool>,
+    a: Option<String>,
+    b: Option<String>,
+    max_turns: Option<u32>,
+    max_decisions: Option<u64>,
     out: PathBuf,
     #[serde(default)]
     mode: Option<String>,
@@ -69,8 +76,18 @@ fn ids() -> Lists {
     Lists::Ids
 }
 
-fn cap() -> u64 {
-    20_000
+impl RawRun {
+    fn keys(&self) -> Keys {
+        Keys {
+            pairs: self.pairs,
+            first_seed: self.first_seed,
+            seat_swap: self.seat_swap,
+            a: self.a.clone(),
+            b: self.b.clone(),
+            max_turns: self.max_turns,
+            max_decisions: self.max_decisions,
+        }
+    }
 }
 
 /// `orders = "cyclic" | "all" | ["0123", ...]`.
@@ -341,23 +358,32 @@ impl RunFile {
             }
             return continuous(path, text, doc.run, doc.table, doc.expect, &seat, policies);
         }
-        let seats = match seat.len() {
-            1 => vec![seat[0].clone(); 4],
-            4 => seat,
-            n => {
+        let line = |k: &str| find_line(text, &[k, "="]);
+        let given = spec::Given {
+            seeds: doc.run.seeds.is_some(),
+            orders: doc.run.orders.is_some(),
+            cap: doc.run.cap,
+            seat_tables: seat.len(),
+            game_seats: doc.game.seats,
+        };
+        let matched = spec::resolve(&doc.run.keys(), &given).map_err(|(k, m)| at(line(k), &m))?;
+        let seats = match matched.seats.unwrap_or(seat) {
+            s if s.len() == 4 => s,
+            s if s.len() == 1 => vec![s[0].clone(); 4],
+            s => {
+                let n = s.len();
                 let m = format!("{n} [[seat]] entries; give one (all four seats) or exactly four");
                 return Err(at(1, &m));
             }
         };
         let r = doc.run;
-        let line = |k: &str| find_line(text, &[k, "="]);
         if !doc.table.is_empty() {
             return Err(at(
                 line("table"),
                 "[[table]] is for `mode = \"continuous\"`",
             ));
         }
-        let Some(seeds) = r.seeds else {
+        let Some(seeds) = matched.seeds.or(r.seeds) else {
             return Err(at(line("name"), "`seeds` is required"));
         };
         if r.decks.len() != 4 {
@@ -372,7 +398,10 @@ impl RunFile {
                 "`seeds` is [first, last] with first <= last",
             ));
         }
-        let orders = orders_of(r.orders).map_err(|m| at(line("orders"), &m))?;
+        let orders = match matched.orders {
+            Some(o) => o,
+            None => orders_of(r.orders.unwrap_or_default()).map_err(|m| at(line("orders"), &m))?,
+        };
         for x in &doc.expect.seat {
             if x.seat > 3 || (x.min.is_none() && x.max.is_none()) {
                 let m = "[[expect.seat]] wants `seat` 0..3 and win_share_min or win_share_max";
@@ -400,7 +429,7 @@ impl RunFile {
                 standins: r.standins,
                 orders,
                 seeds,
-                cap: r.cap,
+                cap: matched.cap.or(r.cap).unwrap_or(spec::DEFAULT_CAP),
                 metrics: r.metrics,
                 record: r.record,
                 game: doc.game,
@@ -481,6 +510,12 @@ fn continuous(
     let file = path.display().to_string();
     let line = |k: &str| find_line(text, &[k, "="]);
     let at = |k: &str, m: &str| format!("{file}:{}: {m}", line(k));
+    if r.keys().any() {
+        return Err(at(
+            "mode",
+            "continuous mode reads none of `pairs`, `first_seed`, `seat_swap`, `a`, `b`, `max_turns`, `max_decisions`",
+        ));
+    }
     if !seat.is_empty() || !r.decks.is_empty() || r.seeds.is_some() {
         return Err(at(
             "mode",
@@ -559,7 +594,7 @@ fn continuous(
             standins: false,
             orders: Orders::Cyclic,
             seeds: (1, batch),
-            cap: r.cap,
+            cap: r.cap.unwrap_or(spec::DEFAULT_CAP),
             metrics: false,
             record: r.record,
             game: Game::default(),

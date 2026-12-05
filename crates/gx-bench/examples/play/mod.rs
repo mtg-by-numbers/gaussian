@@ -14,6 +14,7 @@ pub mod runner;
 pub mod search;
 mod seat;
 mod soak;
+mod spec;
 pub mod trace;
 
 use std::collections::BTreeMap;
