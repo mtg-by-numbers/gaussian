@@ -15,6 +15,11 @@ rust_library(
     # front end's pure-Rust gzip, SHA-256 and JSON readers scan the 256 MB
     # release, so running them unoptimised slows every data-backed test ~4x.
     rustc_flags = ["-Copt-level=3"],
+    # opt-level 3 turns debug assertions off, which would compile the
+    # wrong-compile toggles out (src/toggle.rs): gx-scenario's compile mutants
+    # need them, as Cargo's gx-scenario enables `toggles` (16-scenarios.md,
+    # "Oracle faces"). Off, they are a thread-local read at card compile only.
+    crate_features = ["toggles"],
     deps = [
         "//crates/gx-ir:gx_ir",
     ],

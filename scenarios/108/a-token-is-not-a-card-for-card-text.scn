@@ -1,0 +1,59 @@
+# When a rule or text on a card refers to a "card," it means only a Magic card
+# or an object represented by a Magic card (CR 108.2); a token is not a card
+# (CR 108.2b). A real artifact that gains its controller 1 life whenever a
+# creature card is put into an opponent's graveyard from anywhere gains it
+# once, not twice, when a creature card and a creature token die together.
+scenario a-token-is-not-a-card-for-card-text
+cites 108.2
+source cr-rule 108.2
+seats 4
+format commander
+tag filter token oracle
+def "Grave Ledger" oracle c81d1890-e741-49ec-a6ce-86c27fd4d502
+def "Seed Burst" oracle 424c6f5e-b386-47e9-b3fe-25b263097d40
+def "Hush Sweep" oracle d057289d-5e28-43d5-8ff3-4a1bc723477d
+def "Plain Bear" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p2 battlefield "Grave Ledger" as @ledger
+card p1 hand "Seed Burst" as @seed
+card p1 hand "Hush Sweep" as @sweep
+card p1 battlefield "Plain Bear" as @bear
+mana p1 {G}{2}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @seed
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 2
+
+[actions]
+p1 cast @sweep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear graveyard
+count p1 battlefield 0
+life p2 41

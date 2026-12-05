@@ -8,6 +8,9 @@
 
 group! {
     CrCompileC;
+    /// A basic land type's intrinsic mana ability counts as printed text for
+    /// colour identity: a Forest has identity G (wrong, CR 903.4c).
+    ReminderManaAbilityCounts,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -16,13 +19,19 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong compiles: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::ReminderManaAbilityCounts,
+    &["903.4c"],
+    &["a-basic-land-types-reminder-text-gives-no-identity"],
+)];
 
 /// The module each wrong compile breaks.
-pub const HOMES: &[(M, &str)] = &[];
+pub const HOMES: &[(M, &str)] = &[(M::ReminderManaAbilityCounts, "gx-compile::layout")];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
 /// `gx_compile::toggle`.
 pub const fn toggle(m: M) -> &'static str {
-    match m {}
+    match m {
+        M::ReminderManaAbilityCounts => "reminder-mana-ability-counts",
+    }
 }

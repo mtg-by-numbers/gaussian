@@ -1,0 +1,32 @@
+# "Only as a sorcery" means only that the player must have priority, it must
+# be during the main phase of their turn, and the stack must be empty
+# (CR 307.5): a real artifact creature's "Activate only as a sorcery"
+# ability is not offered in the upkeep and is offered in the main phase.
+scenario only-as-a-sorcery-needs-a-main-phase-of-your-turn
+cites 307.5
+source cr-rule 307.5
+seats 4
+format commander
+tag activate timing oracle
+def "Gear Wing" oracle 062c8e40-dea7-4df7-bcaa-f1d696fe61c3
+def "Pale Flat" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Gear Wing" as @wing
+card p1 battlefield "Gear Wing" as @other
+card p1 battlefield "Pale Flat" x 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+[expect]
+not-offered activate @wing 0
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+offered activate @wing 0

@@ -110,7 +110,12 @@ fn pool(sc: &Scenario, mutation: Mutation, names: &[&str]) -> Vec<DeckFacts> {
 
 /// Each seat's verdict: `legal`, or the check's first failure as a word
 /// (`size`, `copies`, `identity`, `chosen`, `commander` or the error's name).
-pub(super) fn verdicts(sc: &Scenario, row: u8, mutation: Mutation) -> Vec<String> {
+pub(super) fn verdicts(
+    sc: &Scenario,
+    row: u8,
+    mutation: Mutation,
+    real: Option<&[DeckFacts]>,
+) -> Vec<String> {
     let Some(&format) = gx_prog::format::format(row) else {
         return Vec::new();
     };
@@ -165,7 +170,11 @@ pub(super) fn verdicts(sc: &Scenario, row: u8, mutation: Mutation) -> Vec<String
             Pile::Side => add(side, card, copies),
         }
     }
-    let pool = pool(sc, mutation, &names);
+    let mut pool = pool(sc, mutation, &names);
+    // Real cards: the compiler's facts stand in for the def words'.
+    for (slot, f) in pool.iter_mut().zip(real.unwrap_or_default()) {
+        *slot = *f;
+    }
     decks
         .iter()
         .enumerate()

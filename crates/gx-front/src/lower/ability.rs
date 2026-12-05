@@ -627,7 +627,8 @@ pub(super) fn limits(l: Option<&Value>) -> Result<Limits, Refusal> {
         return Err(shape("activation limits"));
     }
     Ok(Limits {
-        sorcery: matches!(l.get("sorcery"), Some(Value::Bool(true))),
+        sorcery: matches!(l.get("sorcery"), Some(Value::Bool(true)))
+            && !crate::toggle::on("sorcery-restriction-dropped"),
         once_each_turn: matches!(l.get("once_each_turn"), Some(Value::Bool(true))),
         cond: None,
     })
