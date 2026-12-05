@@ -36,3 +36,21 @@ fn the_m1_z11_mutants_fail_at_the_fact_they_break() {
         assert!(msg.contains("Power"), "{name} {file}: {msg}");
     }
 }
+
+/// M1Z-12: the attack-history count reads the declared defender, so a
+/// reselected attacker still attacked the watcher's seat (CR 508.7a) and the
+/// draw is not made; a count that followed the live target makes it.
+#[test]
+fn the_history_count_reads_the_declared_defender() {
+    let root = ledger::root().expect("repo root");
+    let inputs = ledger::inputs(&root).expect("ledger inputs");
+    let file = "508/another-player-attacks-with-two-and-none-attacked-you.scn";
+    let path = root.join("scenarios").join(file);
+    let clean = run::run_file(&root, &path, &inputs.pin, &mut run::CoreEngine::new());
+    assert_eq!(clean.outcome, run::Outcome::Pass, "{file}");
+    let m = mutation("AttackedUsesCurrentTarget");
+    let r = run::run_file(&root, &path, &inputs.pin, &mut run::CoreEngine::mutant(m));
+    let msg = format!("{:?}", r.outcome);
+    assert!(matches!(r.outcome, run::Outcome::Fail(_)), "{file}: {msg}");
+    assert!(msg.contains("Count"), "{file}: {msg}");
+}

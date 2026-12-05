@@ -7,7 +7,9 @@
 //! - `AttackedUsesCurrentTarget`: the field follows the combat row's current
 //!   target (the creature's present attack), so it is lost with the row and
 //!   moves with a reselect (CR 508.7a: a reselected creature still attacked
-//!   the player chosen at declaration).
+//!   the player chosen at declaration). The attack-history trigger's scenario
+//!   (M1Z-12) also kills it: a history count that read the live target would
+//!   count a reselected attacker as not having attacked the watcher's seat.
 //! - `AttackedClearedOnRemoval`: a creature that leaves combat loses the field
 //!   (CR 506.4: removal from combat does not change whom it attacked).
 
@@ -32,7 +34,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AttackedUsesCurrentTarget,
         &["508.7a"],
-        &["a-creature-that-attacked-you-still-did-after-it-left-combat"],
+        &[
+            "a-creature-that-attacked-you-still-did-after-it-left-combat",
+            "another-player-attacks-with-two-and-none-attacked-you",
+        ],
     ),
     (
         M::AttackedClearedOnRemoval,
