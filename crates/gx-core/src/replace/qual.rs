@@ -20,6 +20,9 @@ pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Even
     if e.qualifier == qual::ANY {
         return true;
     }
+    if let Some(r) = super::damage_amount::noncombat(e, ev) {
+        return r;
+    }
     if ev.event_kind() != Some(K::ZoneMove) {
         if e.qualifier == qual::COMBAT {
             return ev.event_kind() == Some(K::DamageDealt)

@@ -149,6 +149,11 @@ measure. Nothing in it is edited to keep up with merges:
   `{m1.compiled:,} of {m1.cards:,} compile`. A count typed into a row that is not done
   fails `roadmap.py --check`, unless the row names where it was counted by hand in
   `measure_source`; the table shows that source beside it.
+- **State and judgement text** move with merged pull requests that name the row: a
+  label `roadmap:<ROW-ID>` (the row is in work) or `roadmap:<ROW-ID>:done`, or a line
+  `Roadmap: <ROW-ID> done` (or `active`, `planned`) in the body, with an optional
+  `: <text>` that replaces the row's text. Only pull requests merged after the row last
+  changed in the JSON count.
 - **Links**: a row names what proves it in `links` (issue or pull request numbers, a
   milestone, a label, or a branch or title pattern with the number of pull requests
   `expect`ed). A row is done when every linked issue is closed and every linked pull

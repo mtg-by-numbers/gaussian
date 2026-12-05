@@ -17,8 +17,8 @@ adding a report is a file drop: see docs/reports/README.md), the bench page's co
 (from docs/reports/scaling-32.md, CORE_SCALING), and the compliance page's tiles,
 chart and roadmap dates (from docs/hld/spec/analytics.json and docs/roadmap.json), and the
 roadmap page's chart and table with each row's counts filled from its sources (the M1 lists and
-GitHub issues besides the committed analytics row), its state read from its links, and the newest
-commit as "we are here" (tools/site/roadmap_live.py, roadmap_sources.py), also published as
+GitHub issues besides the committed analytics row), its state moved by the merged pull requests
+that name it and read from its links, and the newest commit as "we are here" (tools/site/roadmap_live.py, roadmap_sources.py), also published as
 roadmap-live.json with the commit it was built at; --check draws them as committed.
 
 The build fails on a broken link or anchor, a table cell too wide for its box, a nav title
@@ -350,8 +350,8 @@ ROADMAP_SVG_MARK = "ROADMAPLIVESVG"
 
 
 def live_roadmap(offline=False):
-    """The live roadmap (tools/site/roadmap_live.py build): counts from every source, linked rows' states
-    from GitHub, `as_of` the newest commit. None offline: the page then shows the committed chart and
+    """The live roadmap (tools/site/roadmap_live.py build): counts from every source, rows moved by the merged
+    pull requests that name them and by their links, `as_of` the newest commit. None offline: the page then shows the committed chart and
     table as they are. Never committed."""
     if offline:
         return None

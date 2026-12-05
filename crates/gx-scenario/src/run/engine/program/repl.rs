@@ -47,6 +47,11 @@ pub(super) fn defs(d: &Def, m: Mutation) -> Vec<ReplDef> {
             .iter()
             .copied()
             .filter(|x| routine::form(x.routine) != routine::EXILE_RIDER)
+            // M1P-8b: "shuffle it into its library instead" is an "instead"
+            // too (`ZONE_REPL`'s argument 2 is "enters tapped", a modification).
+            .filter(|x| {
+                routine::form(x.routine) != routine::ZONE_REPL || routine::arg(x.routine) == 2
+            })
             .collect(),
         _ => d.repl.defs.clone(),
     }

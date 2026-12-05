@@ -212,6 +212,8 @@ struct Listing<const MODS: bool, const FLEX: bool> {
     active: Option<costmods::Active>,
     /// The cells-only walk was tried before any target search, to pay first (`list_help`).
     tried: bool,
+    /// Sorcery timing's window and the program's player rules, once read (`list_help`).
+    window: Option<(bool, bool)>,
 }
 
 impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
@@ -224,6 +226,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             paid: None,
             active: None,
             tried: false,
+            window: None,
         }
     }
 
@@ -269,19 +272,6 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         } else {
             false
         }
-    }
-
-    #[cold]
-    #[inline(never)]
-    pub(super) fn supply(&mut self) -> &mana::Supply {
-        if self.full.is_none() {
-            let c = self
-                .cells
-                .take()
-                .unwrap_or([0; gx_state::event::mana::CELLS]);
-            self.full = Some(mana::Supply::of(c));
-        }
-        self.full.as_ref().unwrap_or(&EMPTY_SUPPLY)
     }
 }
 
@@ -334,7 +324,8 @@ fn castable_card<
     let (card, in_hand) = at;
     // 903.8: a commander its owner may cast from the command zone.
     let command = !in_hand && super::commander::from_command(cx.g, seat, slot);
-    let Some(spell) = prog.spell(card, face).filter(|_| in_hand || command) else {
+    let read = prog.spell(card, face); // read in place; the pricing path copies it
+    let Some(spell) = read.as_ref().filter(|_| in_hand || command) else {
         return Ok(false);
     };
     // The printed checks and locked total depend only on (card, face) and the
@@ -344,12 +335,13 @@ fn castable_card<
         && let Some((c, f, ok)) = memo.paid
         && (c, f) == (card, face)
     {
-        return Ok(ok && candidates::feasible_again(cx, &spell, slot, seat)?);
+        return Ok(ok && candidates::feasible_again(cx, spell, slot, seat)?);
     }
     // CR 601.3, 117.1a: a face's turn bound refuses the cast until the seat's
-    // own turns begun reach it. The `has_casting` flag pays for the record read.
-    if cx.env.has_casting && !turn_bound::allows(cx, seat, card, face)? {
-        memo.paid = Some((card, face, false));
+    // own turns begun reach it. The `has_casting` flag pays for the record read,
+    // after the timing test when that is exact (`turn_bound::late`).
+    let late = cx.env.has_casting && turn_bound::late(cx);
+    if cx.env.has_casting && !late && turn_bound::refuses(cx, memo, seat, (card, face))? {
         return Ok(false);
     }
     // 307.5, 117.1a, 702.8a: sorcery timing unless flash on printed face.
@@ -366,19 +358,19 @@ fn castable_card<
     }
     if spell.timing == Timing::Sorcery
         && printed.keywords & gx_view::chars::kw::FLASH == 0
-        && (header_byte(cx.g, offset_of!(SeatHeader, active)) != seat
-            || !stack_empty(cx.g)
-            || !main_phase(cx.g))
-        && !flash::ok(cx, seat, (card, face))?
+        && !memo.sorcery_ok(cx, seat, (card, face))?
     {
         return Ok(false);
     }
+    if late && turn_bound::refuses(cx, memo, seat, (card, face))? {
+        return Ok(false);
+    }
     if !MODS && !FLEX && !command && list_help::cells_first(cx, memo, seat, spell.x) {
-        return list_help::pay_first(cx, memo, seat, (slot, card, face), &spell);
+        return list_help::pay_first(cx, memo, seat, (slot, card, face), spell);
     }
     // CR 700.2a: a modal spell whose every target is not to be had may still
     // have a mode whose targets are.
-    let mut spell = spell;
+    let mut spell = *spell;
     if !candidates::feasible_priced(cx, &mut spell, slot, seat)? {
         return Ok(false);
     }
@@ -694,8 +686,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let i = cx.read(at + CURSOR, 1) as u8;
     let n = cx.read(at + N_TGT, 1) as u8;
     let a = arg_of(action);
-    // 601.2c, 115.5: only a listed candidate, never the spell itself
-    // (REVIEW-main F12).
+    // 601.2c, 115.5: only a listed candidate, never the spell itself (REVIEW-main F12).
     let seats = cx.seats() as u32;
     if (a < SLOT_BASE && a >= seats) || a == SLOT_BASE + u32::from(o.slot) {
         return Err(StepError::OutOfRange);
@@ -723,7 +714,8 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let by = controller(cx.g, o);
     let colours = target::source_colours(cx, o.to_u32())?;
-    if !target::legal(cx, &spec, v, (by, o.to_u32()), colours)? {
+    let ok = target::legal(cx, &spec, v, (by, o.to_u32()), colours)?;
+    if !ok || candidates::feasible::joint::answer_repeats(cx, o, v, i) {
         return Err(StepError::OutOfRange);
     }
     let b = cx.batch()?;

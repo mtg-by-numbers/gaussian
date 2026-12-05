@@ -541,3 +541,39 @@ pub(super) fn requires(
         filter: words::words_filter(fw, 0, ids, m)?,
     })
 }
+
+/// `cost untap-this` (CR 107.6): the `{Q}` leg, or under `UntapCostDropped` a
+/// leg that asks and pays nothing (CR 602.2b, 107.6 broken).
+pub(super) fn untap_leg(m: Mutation) -> Leg {
+    let kind = if m == Mutation::UntapCostDropped {
+        leg::REQUIRES_CONTROL
+    } else {
+        gx_prog::spell_legs::UNTAP_SELF
+    };
+    let n = u16::from(kind == gx_prog::spell_legs::UNTAP_SELF);
+    Leg {
+        kind,
+        n,
+        filter: gx_prog::filter::Filter::ANY,
+    }
+}
+
+/// `cost exile-from-graveyard N "F"` (CR 118.3, 602.2b, 406.2). The wrong
+/// engine `YardExileFromBattlefield` draws the cards from the battlefield
+/// instead of the graveyard (the leg of a chosen permanent exiled).
+pub(super) fn yard_leg(
+    n: u16,
+    fw: &FilterWords,
+    ids: &mut Ids,
+    m: Mutation,
+) -> Result<Leg, String> {
+    Ok(Leg {
+        kind: if m == Mutation::YardExileFromBattlefield {
+            leg::MOVE_EXILE
+        } else {
+            gx_prog::spell_legs::EXILE_FROM_GRAVEYARD
+        },
+        n,
+        filter: words::words_filter(fw, 0, ids, m)?,
+    })
+}

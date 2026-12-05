@@ -166,6 +166,11 @@ pub(super) fn feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
             return Ok(false);
         }
     }
+    // CR 115.3: a divided spell's targets are one instance of "target": each
+    // spec needs a distinct choice.
+    if spell.divide > 0 && spell.targets.len() > 1 {
+        return super::candidates::feasible::joint::distinct(cx, spell.targets, slot, (seat, 0));
+    }
     Ok(true)
 }
 

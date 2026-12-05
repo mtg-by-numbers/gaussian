@@ -6,6 +6,8 @@
 //! | `Sacrifice { players: Opponents(You), set, one: true }` | `LOAD rK, #255`; `CHOOSE_OBJ r0, #f', rK`; `MOVE_SET s0, #3, #2` (`f' = f` and opponent controls) | 701.21a, 101.4, 102.3 |
 //! | `Sacrifice { players: One(p), set, one: true }` | `CHOOSE_OBJ r0, #f, seat`; `MOVE_SET s0, #3, #2` | 701.21a |
 //! | `SacrificeN { players: All, set, count: n }` | `LOAD rK, #(255 \| n << 8)`; `CHOOSE_OBJ r0, #f, rK`; `MOVE_SET s0, #3, #2` (each chooser picks `n`, or all it has) | 701.21a, 101.4 |
+//! | `SacrificeN { players: One(p), set, count: n }` | `ADD rK, seat, #(n << 8)`; `CHOOSE_OBJ r0, #f, rK`; `MOVE_SET s0, #3, #2` (`p` is you, a target, or the event's player) | 701.21a |
+//! | `Sacrifice { players: One(You), set, one: false }` (the set's filter holds `Controller(You)`) | as the `All` row below: every match is the sacrificer's | 701.21a |
 //! | `Sacrifice { players: All, set, one: false }` | `BATCH_OPEN`; `FOR_EACH_OBJ r, #f, #end`; `MOVE r, #3, #2`; `NEXT`; `BATCH_CLOSE` | 701.21a, 101.4 |
 //!
 //! | `Count(Moved(i))` after effect `i`'s choice sacrifice | `COUNT_SET rD, sN, #0` over the register the sacrifice's `MOVE_SET` filled | 608.2c, 400.7j |
@@ -46,6 +48,20 @@ fn with_opponent(f: &Filter) -> Filter {
     };
     parts.push(Filter::Controller(Relation::Opponent));
     Filter::AllOf(parts)
+}
+
+/// Whether every permanent of `set` is one `You` controls: its filter holds
+/// `Controller(You)` as a conjunct (through nested `AllOf`), so the sacrificer
+/// can sacrifice each match (CR 701.21a).
+fn requires_you(set: &ObjSet) -> bool {
+    fn has(f: &Filter) -> bool {
+        match f {
+            Filter::Controller(Relation::You) => true,
+            Filter::AllOf(v) => v.iter().any(has),
+            _ => false,
+        }
+    }
+    matches!(set, ObjSet::Zone { filter, .. } if has(filter))
 }
 
 /// Whether an earlier line of the routine names set register `i`: as `sN`,
@@ -90,7 +106,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         } => (players, set, &true, *count),
         _ => return Ok(()),
     };
-    if count > 127 || (count > 1 && !matches!(players, PlayerSet::All | PlayerSet::Opponents(_))) {
+    if count > 127 {
         return Err("engine:sacrifice players".into());
     }
     if !c.adds.is_empty() {
@@ -98,7 +114,10 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     }
     if !*one {
         return match players {
-            PlayerSet::All => {
+            PlayerSet::One(PlayerRef::You) if !requires_you(set) => {
+                Err("engine:sacrifice players".into())
+            }
+            PlayerSet::All | PlayerSet::One(PlayerRef::You) => {
                 let ObjSet::Zone {
                     zone: Zone::Battlefield,
                     players: None,
@@ -150,7 +169,18 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             t.lines.push(format!("LOAD r{k}, #{seats}"));
             format!("r{k}")
         }
-        PlayerSet::One(p) => player(p, t)?,
+        PlayerSet::One(p) => {
+            let seat = player(p, t)?;
+            if count > 1 {
+                // The count rides above the seat: `seat + n * 256`.
+                let k = t.reg()?;
+                t.lines
+                    .push(format!("ADD r{k}, {seat}, #{}", u32::from(count) << 8));
+                format!("r{k}")
+            } else {
+                seat
+            }
+        }
         PlayerSet::Opponents(_) => return Err("engine:sacrifice players".into()),
     };
     t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, {seat}"));

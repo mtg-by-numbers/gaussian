@@ -252,6 +252,62 @@ pub enum Repl {
         /// The token made as the object is exiled.
         token: Box<crate::tokens::CreateTokens>,
     },
+    /// "If a source passing `sources` would deal damage to an object passing
+    /// `objects` or a player in `players`, it deals `factor` times that
+    /// damage instead" (CR 614.1a); several apply in the order the affected
+    /// player or controller chooses (CR 616.1). M1P-0d.
+    DamageMultiply {
+        /// The sources whose damage is multiplied.
+        sources: Filter,
+        /// The objects it applies to as recipients.
+        objects: Filter,
+        /// The players it applies to as recipients.
+        players: PlayerSet,
+        /// The multiplier.
+        factor: u8,
+    },
+    /// "Prevent all damage of `kind` that a source passing `sources` would
+    /// deal to an object passing `objects` (or a player in `players`)"
+    /// (CR 615.1a, 120.2). "To and by this" lowers to two rows. M1P-0d.
+    PreventDamage {
+        /// The sources whose damage is prevented.
+        sources: Filter,
+        /// The objects it applies to as recipients.
+        objects: Filter,
+        /// The players it applies to as recipients, if any.
+        players: Option<PlayerSet>,
+        /// Combat damage, noncombat damage or both (CR 120.2).
+        kind: DamageClass,
+    },
+    /// "Objects passing the filter enter tapped": another object's entering
+    /// is modified (CR 614.1c, 614.12). M1P-0d.
+    EntersTapped(Filter),
+    /// "If an object passing `objects` would be put into a graveyard from
+    /// anywhere, put it into `to` instead" (CR 614.1a). M1P-0d.
+    ToGraveyardInstead {
+        /// The objects it applies to.
+        objects: Filter,
+        /// Where it goes instead.
+        to: crate::effect::Destination,
+    },
+    /// "If this would be put into a graveyard from anywhere, (reveal it and)
+    /// shuffle it into its owner's library instead" (CR 614.1a, 113.6,
+    /// 401.3): it functions in every zone. M1P-0d.
+    SelfToLibraryShuffled {
+        /// It is revealed first (CR 701.20a).
+        reveal: bool,
+    },
+}
+
+/// Which damage a prevention applies to (CR 120.2, 510.2). M1P-0d.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DamageClass {
+    /// Combat and noncombat damage.
+    Any,
+    /// Combat damage only (CR 510.2).
+    Combat,
+    /// Noncombat damage only.
+    Noncombat,
 }
 
 /// One ability of a face.

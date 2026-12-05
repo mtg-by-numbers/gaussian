@@ -62,6 +62,9 @@ pub mod qual {
     /// "Would win the game" (CR 104.2b, 101.2): a `GameOver` row whose
     /// affected filter names a seat the winner mask includes.
     pub const WON: u8 = 6;
+    /// Noncombat damage only (CR 120.2): a `DamageDealt` row with the combat
+    /// flag clear.
+    pub const NONCOMBAT: u8 = 7;
 }
 
 /// The affected and source filters (`gx_view::repl_index::filter`).
@@ -79,6 +82,18 @@ pub mod filter {
     /// A creature with none of the subtype the entry's routine names in its
     /// 12-bit argument (CR 205.3, 615.2): [`created`]'s source clause.
     pub const NON_SUBTYPE_CREATURE: u16 = 5;
+    /// A creature its controller controls, as a damage source.
+    pub const CREATURE_YOU: u16 = 6;
+    /// Another creature the source's controller controls, as the affected object.
+    pub const OTHER_CREATURE_YOU: u16 = 7;
+    // M1P-8b: 10 to 13 are the zone-replacement lane's.
+    /// A creature entering under a player other than the source's controller
+    /// (CR 614.1c, 614.12).
+    pub const ENTERING_OPPONENT_CREATURE: u16 = 10;
+    /// An instant or sorcery card that is not a token, in any zone (CR 108.2).
+    pub const SPELL_CARD: u16 = 11;
+    /// The source itself in whatever zone it is (CR 113.6): the index lists it there.
+    pub const SELF_ANYWHERE: u16 = 12;
 }
 
 /// The entry routines (`gx_view::repl_index::routine`).
@@ -87,10 +102,16 @@ pub mod routine {
     pub const DROP: u8 = 1;
     /// Prevent `arg` of the amount, `ALL` = all (CR 615.1).
     pub const PREVENT: u8 = 2;
+    /// Multiply the amount by `arg` (a modified event, CR 614.1a).
+    pub const MULTIPLY: u8 = 3;
     /// Add `arg` to the amount (a modified event, CR 614.1a).
     pub const ADD: u8 = 4;
     /// Exile instead and create the rider's token (CR 614.1a, 614.6, 111.1).
     pub const EXILE_RIDER: u8 = 10;
+    /// Send the move to zone code `arg` instead (CR 614.1a).
+    pub const REDIRECT: u8 = 5;
+    /// The zone-replacement lane's rewrites (M1P-8b; `arg` names which).
+    pub const ZONE_REPL: u8 = 12;
     /// A shield row's use (07 "Body shield rows", D-M1S-3): the entry a
     /// created prevention is served by. Its 12-bit argument is the source
     /// clause's subtype id for [`filter::NON_SUBTYPE_CREATURE`], and unused
@@ -300,7 +321,16 @@ pub fn game_end(s: &StaticAbility, out: &mut Vec<ReplDef>) -> Result<bool, Refus
 /// order (CR 614.1, 615.1). A [`Repl::DiesExileInstead`] takes the next rider
 /// index, the order of the face's token faces (`crate::tokens::Rows::repl`).
 pub fn row(r: &Repl, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
-    out.push(match r {
+    let def = match r {
+        // M1P-0d: each lane builds its own rows; refused by name until it does.
+        Repl::DamageMultiply { .. } | Repl::PreventDamage { .. } => {
+            return crate::routine::m1p::dmgrepl::row(r, out);
+        }
+        Repl::EntersTapped(_)
+        | Repl::ToGraveyardInstead { .. }
+        | Repl::SelfToLibraryShuffled { .. } => {
+            return crate::routine::m1p::zonerepl::row(r, out);
+        }
         Repl::DiesExileInstead { objects, .. } => {
             let want = Filter::AllOf(vec![
                 Filter::Type(CardType::Creature),
@@ -346,6 +376,7 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
             affected: filter::YOU,
             source: filter::ANY,
         },
-    });
+    };
+    out.push(def);
     Ok(())
 }

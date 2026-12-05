@@ -1045,8 +1045,10 @@ within one store.
   application changes its scope membership, CR 613.8a, 613.4; `+1/+1` and
   `-1/-1` counters still apply after the 7c entry run via `counter_pt`);
   loops fall back to timestamp order (613.8b), and waits are decided again
-  after each application (613.8c); more than 32 entries in a run or 32
-  scratch copies in a trial is a capacity stall. Layer 1a needs no ordering:
+  after each application (613.8c); more than 32 entries in a run is a capacity
+  stall, while a trial over more than 32 members runs again in windows of 32
+  slots (`dep::trial::windowed`, #1994: a token army's anthem stalled four-seat
+  games), each window's copies tried as one pass would. Layer 1a needs no ordering:
   a copy part reaches only its own object, so its membership never changes.
   Layer 3 is not built (`ce::part::layer`).
 - **Same-layer static filter dependencies refused (CR 613.8, 613.8a).** Static

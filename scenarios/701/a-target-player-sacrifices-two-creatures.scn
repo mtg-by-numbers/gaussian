@@ -1,0 +1,67 @@
+# Four-seat Commander: "target player sacrifices two creatures". The seat
+# operand of CHOOSE_OBJ carries the count (512 added to the target's seat = two
+# picks), so the one targeted player chooses two permanents they control and
+# both are sacrificed at once (CR 701.21a); no other player is asked.
+scenario a-target-player-sacrifices-two-creatures
+cites 701.21a
+source cr-rule 701.21a
+seats 4
+format commander
+tag multiplayer targeting
+
+def "Grim Levy" sorcery cost {B} target player does "ADD r1, r0, #512; CHOOSE_OBJ r0, #0, r1; MOVE_SET s0, #3, #2; RET" filter "creature"
+def "Fen Patch" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+def "Bramble Cub" creature 1/1
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+commander p1 "Hound Captain" as @c1
+commander p2 "Feline Regent" as @c2
+commander p3 "Goblin Foreman" as @c3
+commander p4 "Sphinx Archivist" as @c4
+card p1 battlefield "Bramble Cub" as @a1
+card p2 battlefield "Bramble Cub" as @b1
+card p2 battlefield "Bramble Cub" as @b2
+card p2 battlefield "Bramble Cub" as @b3
+card p1 library "Chalk Flat" x 10
+card p2 library "Chalk Flat" x 10
+card p3 library "Ember Crag" x 10
+card p4 library "Tide Shoal" x 10
+card p1 hand "Grim Levy" as @spell
+card p1 battlefield "Fen Patch" as @fen
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 activate @fen
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @b1
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @b3
+
+[expect]
+zone @a1 battlefield
+zone @b1 graveyard
+zone @b2 battlefield
+zone @b3 graveyard

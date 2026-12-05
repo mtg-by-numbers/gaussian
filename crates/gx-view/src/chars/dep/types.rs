@@ -413,49 +413,71 @@ pub(super) fn provides(
             cond_x |= 1 << xi;
         }
     }
-    let mut copies = [trial::Copy::ZERO; MAX];
-    let mut n = 0;
-    let mut tried = false;
-    if yw & cf::CHARS_TYPES != 0 && cond_x != 0 {
-        n = trial::applies_group(w, buf, y_mask, &mut copies)?;
-        tried = true;
-        let over = copies.get(..n).unwrap_or(&[]);
-        let mut xm = cond_x;
-        while xm != 0 {
-            let xi = xm.trailing_zeros() as usize;
-            xm &= xm - 1;
-            let Some(ex) = buf.get(xi) else {
-                continue;
-            };
-            if w.cond_holds(&ex.ce) != w.cond_holds_over(&ex.ce, over) {
-                return Ok(true);
-            }
-        }
-    }
-    if (fixed && !output_check) || yw & xr == 0 {
+    let cond_x = if yw & cf::CHARS_TYPES != 0 { cond_x } else { 0 };
+    let slots = !((fixed && !output_check) || yw & xr == 0);
+    if cond_x == 0 && !slots {
         return Ok(false);
     }
-    if !tried {
-        n = trial::applies_group(w, buf, y_mask, &mut copies)?;
-    }
-    for c in copies.iter().take(n) {
+    let hit = |c: &trial::Copy| {
         let si = usize::from(c.slot);
-        let Some(before) = w.walk.get(si) else {
+        w.walk.get(si).is_some_and(|before| {
+            c.entry != *before
+                && slot_depends(
+                    w,
+                    buf,
+                    x_mask,
+                    (fixed, output_check),
+                    (before, &c.entry),
+                    si,
+                )
+        })
+    };
+    let mut copies = [trial::Copy::ZERO; MAX];
+    let n = match trial::applies_group(w, buf, y_mask, &mut copies) {
+        Ok(n) => n,
+        Err(DeriveError::Capacity(_)) => {
+            return provides_windowed(w, buf, y_mask, (cond_x, slots), hit);
+        }
+        Err(e) => return Err(e),
+    };
+    let over = copies.get(..n).unwrap_or(&[]);
+    let mut xm = cond_x;
+    while xm != 0 {
+        let xi = xm.trailing_zeros() as usize;
+        xm &= xm - 1;
+        let Some(ex) = buf.get(xi) else {
             continue;
         };
-        if c.entry == *before {
-            continue;
-        }
-        if slot_depends(
-            w,
-            buf,
-            x_mask,
-            (fixed, output_check),
-            (before, &c.entry),
-            si,
-        ) {
+        if w.cond_holds(&ex.ce) != w.cond_holds_over(&ex.ce, over) {
             return Ok(true);
         }
     }
-    Ok(false)
+    Ok(slots && over.iter().any(hit))
+}
+
+/// [`provides`] past [`MAX`] trial copies (#1994): the condition counts and
+/// the per-slot test run window by window ([`trial::windowed`]).
+#[cold]
+#[inline(never)]
+fn provides_windowed(
+    w: &Walk<'_, '_>,
+    buf: &[Entry],
+    y_mask: u32,
+    (cond_x, slots): (u32, bool),
+    mut hit: impl FnMut(&trial::Copy) -> bool,
+) -> Result<bool, DeriveError> {
+    let fill =
+        |win, out: &mut [trial::Copy; MAX]| trial::applies_group_in(w, buf, y_mask, win, out);
+    let mut xm = cond_x;
+    while xm != 0 {
+        let xi = xm.trailing_zeros() as usize;
+        xm &= xm - 1;
+        let Some(ex) = buf.get(xi) else {
+            continue;
+        };
+        if w.cond_holds(&ex.ce) != trial::holds_over_windowed(w, fill, &ex.ce)? {
+            return Ok(true);
+        }
+    }
+    Ok(slots && trial::windowed(w, fill, |cs, _| cs.iter().any(&mut hit))?)
 }

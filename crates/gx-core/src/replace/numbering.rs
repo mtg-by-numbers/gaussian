@@ -54,6 +54,23 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
                 }
                 i += 1;
             }
+        } else if prog.has_repl_defs()
+            && slot.zone != gx_state::zone::NONE
+            && slot.status & hidden == 0
+            && !lost(si)
+            && let Some((card, face)) = chars::ability_face(prog, copies, slot, ch.chars, si)
+        {
+            // CR 113.6: outside the battlefield, only the definitions that
+            // function in every zone.
+            for def in defs(prog, card, face)
+                .iter()
+                .filter(|d| repl_index::everywhere::is(d))
+            {
+                if idx.entry(i) != repl_index::entry_of(def, src, NIL) {
+                    return false;
+                }
+                i += 1;
+            }
         }
         // A commander's 903.9b rules entry follows its slot's own entries.
         if commanders && repl_index::commander_here(slot, f.n) {

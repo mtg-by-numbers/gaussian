@@ -7,7 +7,8 @@
 //! to `ObjRef::TargetBecame(i)`, `i` the target the move named; the second to
 //! `ObjRef::SourceBecame`. A reference with no such mover, a move to a hidden
 //! zone, a move of anything but one target, and an Aura read for another host
-//! each refuse by name.
+//! each refuse by name. "Third from the top" lowers to
+//! `Destination::LibraryFromTop(3)` (CR 401.7).
 //!
 //! The four cards below are the release's own JSON, without their names.
 
@@ -231,15 +232,32 @@ fn the_card_a_source_dying_or_exiled_became_is_the_source_became() {
     }
 }
 
-/// The real face's one refusal left is its library position: "third from the
-/// top" has no IR destination yet (`Destination` holds only the top and the
-/// bottom), so the face stays blocked by that name alone.
+/// CR 400.7e, 401.7: the real face lowers whole: each half puts the card the
+/// source became into its owner's library third from the top.
 #[test]
-fn the_real_face_refuses_only_its_library_position() {
-    let Some(why) = refused(LEAVES_TO_LIBRARY) else {
+fn the_real_face_lowers_third_from_the_top() {
+    let Some(r) = judge(LEAVES_TO_LIBRARY) else {
         return;
     };
-    assert_eq!(why, ["shape:library position"]);
+    let l = r.expect("the real face lowers through the census");
+    let s = shown(&l);
+    let moves = s
+        .matches("Move(One(SourceBecame), LibraryFromTop(3))")
+        .count();
+    assert_eq!(moves, 2, "{s}");
+}
+
+/// A position with no `MOVE` code (first from the top, past 128) keeps the
+/// shared refusal by name.
+#[test]
+fn a_library_position_outside_two_to_128_refuses() {
+    for n in [1, 129] {
+        let to = format!(r#""position":{{"FromTop":{{"args":{n},"kind":"Constant"}}}}"#);
+        let Some(why) = refused(&edited(LEAVES_TO_LIBRARY, THIRD, &to)) else {
+            return;
+        };
+        assert_eq!(why, ["shape:library position"], "{n}");
+    }
 }
 
 /// CR 400.7: a source moved to its owner's hand leaves no object the trigger

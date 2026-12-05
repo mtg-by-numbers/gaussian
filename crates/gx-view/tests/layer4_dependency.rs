@@ -2,8 +2,8 @@
 //! a layer-4 effect whose scope reads types or subtypes waits for every
 //! layer-4 effect that would change its membership, whatever the timestamps.
 //! A loop of waits falls back to timestamp order; a game with no dependent
-//! pair keeps the plain loop and runs no trial; more than 32 trial copies
-//! (or layer-4 entries) is a counted capacity stall.
+//! pair keeps the plain loop and runs no trial; more than 32 layer-4 entries
+//! is a counted capacity stall, more than 32 trial copies run in windows (#1994).
 
 gx_alloc::install!();
 
@@ -206,23 +206,32 @@ fn a_game_without_a_dependent_pair_takes_the_plain_loop() {
     );
 }
 
-/// More than 32 members in a candidate provider's trial copy returns a counted
-/// capacity stall (`DeriveError::Capacity(ViewId::Chars)`), never silent fallback.
+/// #1994 (CR 613.8a): a candidate provider over more than 32 members is tried
+/// window by window, never stalled and never a silent fallback: with 70 lands
+/// the older Spine still waits for the newer Field on every land.
 #[test]
-fn more_than_thirty_two_trial_copies_returns_capacity_error() {
+fn more_than_thirty_two_trial_copies_are_tried_in_windows() {
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
     let mut d = Box::new(Dv::ZERO);
     let mut w = Box::new(Scratch::ZERO);
-    // 33 lands (> 32 trial copies) plus Spine and Field.
-    for i in 0..33u32 {
+    // 70 lands (> 32 trial copies, past two window edges) plus Spine and Field.
+    for i in 0..70u32 {
         create(&mut g, &mut d, i, CARD_MEADOW, 0);
     }
-    create(&mut g, &mut d, 33, CARD_SPINE, 0);
-    create(&mut g, &mut d, 34, CARD_FIELD, 0);
+    create(&mut g, &mut d, 70, CARD_SPINE, 0);
+    create(&mut g, &mut d, 71, CARD_FIELD, 0);
+    let armed = gx_alloc::check::arm();
     let r = derive::pull(&*g, &mut *d, &prog, &mut *w, ViewId::Chars);
-    assert_eq!(r.err(), Some(DeriveError::Capacity(ViewId::Chars)));
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(r.err(), None);
+    for si in [0, 31, 32, 63, 64, 69] {
+        let t = chars::types(&entry(&d, si));
+        assert_eq!(t, LAND | CREATURE | ARTIFACT, "613.8a: land {si}");
+    }
+    pull_all(&g, &mut d, &prog, &mut w);
+    assert!(rebuilt_same(&g, &d, &prog, &mut w));
 }
 
 /// CR 613.8c: waits are re-evaluated after each application. Field (oldest:

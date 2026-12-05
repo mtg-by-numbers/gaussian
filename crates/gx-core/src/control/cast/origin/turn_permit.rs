@@ -32,45 +32,67 @@
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::zone;
 
 use super::super::{Listing, SlotWalk, operand};
 use crate::control::{Ctx, GameStore, StepError};
 use crate::legal::{Sink, class, code};
 use crate::marks::link::CAST_THIS_TURN;
-use crate::marks::used_rows;
 
-/// The graveyard or exile slots of `seat` whose card a live `CAST_THIS_TURN`
-/// row marks for that seat, ascending (CR 601.3, 406.3a): the permission
+/// Adds to `walk` the graveyard or exile slots of `seat` whose card a live
+/// `CAST_THIS_TURN` row marks for that seat (CR 601.3, 406.3a): the permission
 /// names the card, and a card an effect exiled for its holder to play this
 /// turn keeps it (`MAY_CAST` after the exile).
 pub(super) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-) -> SlotWalk {
-    let mut walk = SlotWalk::empty();
+    walk: &mut SlotWalk,
+) {
     let r = cx.g.regions();
     let grave = zone::graveyard(usize::from(seat));
     let exile = zone::exile(r.n);
-    for i in used_rows(r.links_free, r.links.len()) {
-        let Some(rec) = r.links.get(i) else {
-            continue;
-        };
-        if rec.link != CAST_THIS_TURN || rec.value != u16::from(seat) {
-            continue;
-        }
-        // CR 400.7: the mark names one object, and only that one. A card that
-        // moved is a new object, and one that left the graveyard is not
-        // offered from it.
-        let o = ObjRef::from_u32(rec.owner);
-        let Some(s) = r.slots.get(usize::from(o.slot)) else {
-            continue;
-        };
-        if s.incarnation == o.incarnation && (s.zone == grave || s.zone == exile) {
-            walk.insert(o.slot);
+    // `used_rows`' rows, lowest first, walked word by word in place.
+    let rows = r.links.len();
+    let words = rows.div_ceil(32).min(r.links_free.len());
+    for (w, &word) in r.links_free.iter().take(words).enumerate() {
+        let mut live = !word;
+        while live != 0 {
+            let i = w * 32 + live.trailing_zeros() as usize;
+            live &= live - 1;
+            if i < rows {
+                mark_row(r.links.get(i), (seat, grave, exile), r.slots, walk);
+            }
         }
     }
-    walk
+}
+
+/// Adds the slot `rec` marks for `seat`, when it is a live `CAST_THIS_TURN`
+/// row naming a card still in `seat`'s graveyard or in exile.
+#[inline(always)]
+fn mark_row(
+    rec: Option<&LinkedAbilityRecord>,
+    (seat, grave, exile): (u8, u8, u8),
+    slots: &[Slot],
+    walk: &mut SlotWalk,
+) {
+    let Some(rec) = rec else {
+        return;
+    };
+    if rec.link != CAST_THIS_TURN || rec.value != u16::from(seat) {
+        return;
+    }
+    // CR 400.7: the mark names one object, and only that one. A card that
+    // moved is a new object, and one that left the graveyard is not
+    // offered from it.
+    let o = ObjRef::from_u32(rec.owner);
+    let Some(s) = slots.get(usize::from(o.slot)) else {
+        return;
+    };
+    if s.incarnation == o.incarnation && (s.zone == grave || s.zone == exile) {
+        walk.insert(o.slot);
+    }
 }
 
 /// Whether the marked card `(slot, card)` is castable by `seat` now, and if

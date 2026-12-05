@@ -1,10 +1,116 @@
-//! `gx-compile::routine::m1p_zonerepl`: the M1P-8b lane's compile path. Seam stub
-//! (M1P-0a): the lane fills it; until then every IR shape it owns refuses
-//! by name.
+//! `gx-compile::routine::m1p_zonerepl`: the M1P-8b lane's compile path (CR 614.1a,
+//! 614.1c, 614.12, 113.6, 401.3). `replace::row` calls [`row`] with the
+//! replacement and the face's definitions so far; each of the three IR shapes
+//! compiles to one `ZoneMove` row:
+//!
+//! - [`Repl::EntersTapped`] of exactly "a creature an opponent controls": the
+//!   entering move ([`ENTER`]) with affected filter
+//!   [`filter::ENTERING_OPPONENT_CREATURE`] and the routine
+//!   [`routine::ZONE_REPL`] argument [`TAPPED`];
+//! - [`Repl::ToGraveyardInstead`] of exactly "an instant or sorcery card, not a
+//!   token" to exile: every move to a graveyard ([`GRAVEYARD`]) of an object
+//!   passing [`filter::SPELL_CARD`], by `REDIRECT` to exile;
+//! - [`Repl::SelfToLibraryShuffled`]: the same moves of the source itself in
+//!   whatever zone it is ([`filter::SELF_ANYWHERE`], CR 113.6), by
+//!   [`routine::ZONE_REPL`] argument [`SHUFFLED`] or [`REVEALED_SHUFFLED`].
+//!
+//! Every other filter or destination refuses by name.
 
 use crate::filter::Refusal;
+use crate::replace::{ReplDef, class, filter, kind, qual, routine};
+use gx_ir::ability::Repl;
+use gx_ir::effect::Destination;
+use gx_ir::filter::{CardType, Filter, Relation};
 
-/// The M1P-8b lane's compile path: not built.
-pub(crate) fn not_built<T>() -> Result<T, Refusal> {
-    Err("engine:m1p zonerepl not built".into())
+/// The zone-move class bit of any zone to the battlefield (`ZoneClass::Enter`).
+pub const ENTER: u16 = 1 << 0;
+
+/// The zone-move class bits of every move to a graveyard: from the battlefield
+/// (`ZoneClass::Die`) or from any other zone (`ZoneClass::ToGraveyard`;
+/// discard, mill, countered, resolved).
+pub const GRAVEYARD: u16 = 1 << 1 | 1 << 7;
+
+/// [`routine::ZONE_REPL`]'s argument: the entering object enters tapped.
+pub const TAPPED: u16 = 2;
+
+/// [`routine::ZONE_REPL`]'s argument: the move goes to its owner's library and
+/// that library is shuffled (CR 401.3, 701.24).
+pub const SHUFFLED: u16 = 0;
+
+/// [`routine::ZONE_REPL`]'s argument: as [`SHUFFLED`], the object revealed
+/// first (CR 701.20a).
+pub const REVEALED_SHUFFLED: u16 = 1;
+
+/// The exec zone code of exile (`gx_core::exec::zone_code::EXILE`), the
+/// argument of `REDIRECT`.
+const EXILE: u16 = 5;
+
+/// "A creature an opponent controls", as the front lowers it.
+fn opponent_creature(f: &Filter) -> bool {
+    *f == Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::Opponent),
+    ])
+}
+
+/// "An instant or sorcery card, not a token", as the front lowers it.
+fn spell_card(f: &Filter) -> bool {
+    *f == Filter::AllOf(vec![
+        Filter::AnyOf(vec![
+            Filter::Type(CardType::Instant),
+            Filter::Type(CardType::Sorcery),
+        ]),
+        Filter::Any,
+        Filter::Not(Box::new(Filter::Token)),
+    ])
+}
+
+/// The row of `r`: one `ZoneMove` definition.
+fn def(r: &Repl) -> Result<ReplDef, Refusal> {
+    let (zq, routine, affected) = match r {
+        Repl::EntersTapped(f) if opponent_creature(f) => (
+            ENTER,
+            routine::code(routine::ZONE_REPL, TAPPED),
+            filter::ENTERING_OPPONENT_CREATURE,
+        ),
+        Repl::EntersTapped(_) => return Err("engine:zonerepl entering objects".into()),
+        Repl::ToGraveyardInstead { objects, to } => {
+            if !spell_card(objects) {
+                return Err("engine:zonerepl graveyard objects".into());
+            }
+            if *to != Destination::Exile {
+                return Err("engine:zonerepl graveyard destination".into());
+            }
+            (
+                GRAVEYARD,
+                routine::code(routine::REDIRECT, EXILE),
+                filter::SPELL_CARD,
+            )
+        }
+        Repl::SelfToLibraryShuffled { reveal } => (
+            GRAVEYARD,
+            routine::code(
+                routine::ZONE_REPL,
+                if *reveal { REVEALED_SHUFFLED } else { SHUFFLED },
+            ),
+            filter::SELF_ANYWHERE,
+        ),
+        _ => return Err("engine:m1p zonerepl shape".into()),
+    };
+    Ok(ReplDef {
+        kind: kind::ZONE_MOVE,
+        zq,
+        qualifier: qual::ANY,
+        class: class::OTHER,
+        flags: 0,
+        routine,
+        affected,
+        source: filter::ANY,
+    })
+}
+
+/// The M1P-8b lane's compile path for `r`, pushing its definition onto `out`.
+pub(crate) fn row(r: &Repl, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
+    out.push(def(r)?);
+    Ok(())
 }

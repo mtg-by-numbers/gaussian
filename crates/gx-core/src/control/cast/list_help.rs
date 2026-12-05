@@ -9,8 +9,17 @@ use gx_state::rng::ChanceSource;
 use gx_prog::spell::{Pips, Spell};
 
 use super::super::{Ctx, GameStore, StepError, commander};
-use super::{Listing, SlotWalk, castable_in, convoke, faces, operand, origin};
+use core::mem::offset_of;
+
+use gx_state::store::d13_multiplayer::SeatHeader;
+
+use super::EMPTY_SUPPLY;
+use super::{
+    Listing, SlotWalk, castable_in, convoke, faces, flash, header_byte, main_phase, operand,
+    origin, stack_empty,
+};
 use crate::legal::{Held, Sink, class, code};
+use crate::mana;
 
 /// Appends `seat`'s cast actions, `code(CAST, operand(slot, face, mode))`
 /// ascending, to a priority decision's list (05: `legal` lists from
@@ -31,7 +40,9 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // the pool is empty, the hot path of every program without one).
     let mut other = (cx.env.has_casting
         || cx.env.derive.prog.has_aftermath()
-        || crate::marks::any_mark(cx.g, crate::marks::link::CAST_THIS_TURN))
+        || cx.env.derive.prog.has_play_permits()
+        || crate::marks::any_mark(cx.g, crate::marks::link::CAST_THIS_TURN)
+        || crate::marks::any_mark(cx.g, crate::marks::link::EXILE_PERMIT))
     .then(Held::new);
     let merged = other
         .as_mut()
@@ -95,7 +106,8 @@ fn list_with<
     // A program with no multi-faced card lists exactly as before faces
     // existed: one read of the program fact per listing (11, third build).
     let faced = cx.env.derive.prog.has_faces();
-    let mut walk = SlotWalk::hand(cx.g, seat);
+    let mut walk = SlotWalk::empty();
+    walk.add_hand(cx.g, seat);
     let mut command = commander::next_in_command(cx.g, seat, None);
     while let Some(c) = command {
         walk.insert(c);
@@ -121,6 +133,49 @@ fn list_with<
         }
     }
     true
+}
+
+impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
+    /// Whether `seat` may cast face `face` of `card`, a sorcery-timed spell
+    /// without printed flash, now (CR 307.5, 117.1a, 601.3e, 702.8a): its own
+    /// main phase with an empty stack, or a permission from [`flash::ok`].
+    /// The window (active seat, stack, step) and the program's
+    /// `has_player_rules` are read once per listing: nothing in a listing
+    /// writes the store, and a program fact does not change, so each later
+    /// card reads what the first one did; [`flash::ok`] is asked exactly when
+    /// the window is shut and the program has player rules, the only case in
+    /// which it can answer true (it answers false at once without them).
+    #[inline]
+    pub(super) fn sorcery_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        card_face: (u16, u8),
+    ) -> Result<bool, StepError> {
+        let (open, rules) = match self.window {
+            Some(w) => w,
+            None => *self.window.insert((
+                header_byte(cx.g, offset_of!(SeatHeader, active)) == seat
+                    && stack_empty(cx.g)
+                    && main_phase(cx.g),
+                cx.env.derive.prog.has_player_rules(),
+            )),
+        };
+        Ok(open || (rules && flash::ok(cx, seat, card_face)?))
+    }
+
+    #[cold]
+    #[inline(never)]
+    pub(super) fn supply(&mut self) -> &mana::Supply {
+        if self.full.is_none() {
+            let c = self
+                .cells
+                .take()
+                .unwrap_or([0; gx_state::event::mana::CELLS]);
+            self.full = Some(mana::Supply::of(c));
+        }
+        self.full.as_ref().unwrap_or(&EMPTY_SUPPLY)
+    }
 }
 
 /// Whether the listing holds its potential, trying the cells-only walk once
