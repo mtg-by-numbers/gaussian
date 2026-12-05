@@ -515,6 +515,11 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_set(s, seen)
         }
         Effect::PreventToObject(x) => obj_set(&x.set, seen),
+        Effect::CreateTokenCopies(k) => {
+            obj_ref(k.of, seen);
+            player_ref(k.who, seen);
+            value(&k.count, seen);
+        }
         Effect::ChooseMove { player, set, .. } => {
             player_ref(*player, seen);
             obj_set(set, seen);
