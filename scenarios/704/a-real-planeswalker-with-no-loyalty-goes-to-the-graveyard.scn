@@ -1,0 +1,37 @@
+# Four seats. A real planeswalker (Oracle id cc2b6e58-2d6f-495e-95f3-9496105c4cba) with one loyalty counter
+# activates "-1: Target player draws a card": the cost leaves it with 0
+# loyalty, and the state-based action puts it into its owner's graveyard
+# (CR 704.5i) before anyone has priority; the ability still resolves.
+scenario a-real-planeswalker-with-no-loyalty-goes-to-the-graveyard
+cites 704.5i
+source cr-rule 704.5i
+seats 4
+format commander
+tag activate loyalty sba oracle
+def "Mind Sage" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Mind Sage" as @sage counter loyalty 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @sage ability 1
+p1 choose target p3
+
+[expect]
+zone @sage graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p3 hand 1

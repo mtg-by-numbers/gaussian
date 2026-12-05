@@ -109,10 +109,13 @@ fn the_printed_loyalty_is_the_entry_counters() {
 /// at lowering.
 #[test]
 fn x_costs_and_x_loyalty_refuse_by_name() {
-    let minus_x =
-        r#"{"args": [{"args": -1, "kind": "Constant"}, {"kind": "AnnouncedX"}], "kind": "Multiply"}"#;
+    let minus_x = r#"{"args": [{"args": -1, "kind": "Constant"}, {"kind": "AnnouncedX"}], "kind": "Multiply"}"#;
     let got = compile(&walker(&constant(4), &[ability(minus_x)])).err();
     assert_eq!(got.as_deref(), Some("engine:loyalty X cost"));
-    let got = compile(&walker(r#"{"kind": "AnnouncedX"}"#, &[ability(&constant(1))])).err();
+    let got = compile(&walker(
+        r#"{"kind": "AnnouncedX"}"#,
+        &[ability(&constant(1))],
+    ))
+    .err();
     assert_eq!(got.as_deref(), Some("shape:printed loyalty"));
 }

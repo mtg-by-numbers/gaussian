@@ -1,0 +1,31 @@
+# Four seats. Damage dealt to a planeswalker removes that many loyalty
+# counters from it (CR 120.3c): a real planeswalker (Oracle id cc2b6e58-2d6f-495e-95f3-9496105c4cba) with 3
+# loyalty is dealt 2 damage by p3's real artifact (Oracle id
+# 00573e77-8ff6-4acb-8683-8827d965288f) and has 1 left; its controller's
+# life does not change.
+scenario damage-to-a-real-planeswalker-removes-its-loyalty
+cites 120.3c
+source cr-rule 120.3c
+seats 4
+format commander
+tag damage loyalty oracle
+def "Mind Sage" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+def "Rune Brace" oracle 00573e77-8ff6-4acb-8683-8827d965288f
+
+[setup]
+card p1 battlefield "Mind Sage" as @sage counter loyalty 3
+card p3 battlefield "Rune Brace" as @urn
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p3 op DEAL_DAMAGE @urn @sage 2
+
+[expect]
+counter @sage loyalty 1
+zone @sage battlefield
+life p1 40

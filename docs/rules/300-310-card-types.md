@@ -124,7 +124,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 306.4 | The old uniqueness rule | none: retired rule, no game effect | `definition` | n/a |
 | 306.5 | Loyalty belongs to planeswalkers | `gx-view::chars` | `view` | follows |
 | 306.5a | Loyalty off the battlefield is the printed number | `Program::printed_loyalty`, the loyalty counters the face enters with (CR 306.5b); on the battlefield the loyalty counters (CR 306.5c) | `view` | partial: no engine reader: nothing in the engine, seat view, encoder, server or search asks for a card's loyalty off the battlefield, only the scenario harness's `loyalty` word does (#2162); the scenario shows the harness's reading: a planeswalker card reads 4 in hand and 4 as its counters on the battlefield (`scenarios/306/a-planeswalkers-loyalty-off-the-battlefield-is-printed.scn`) |
-| 306.5b | Intrinsic loyalty-counter entry | `gx-compile::layout` intrinsic entry replacement on the face | `compile` | follows |
+| 306.5b | Intrinsic loyalty-counter entry | `gx-front::lower::lanes::m1p_loyalty::intrinsic` gives each planeswalker face an `Ability::Enter` of its printed loyalty in loyalty counters, `gx-compile::enter` compiles it (`scenarios/306/a-real-planeswalker-enters-with-its-printed-loyalty.scn`, wrong compile `PrintedLoyaltyIsOne`); a non-constant printed loyalty refuses `shape:printed loyalty` | `compile` | follows |
 | 306.5c | Loyalty on the battlefield is its loyalty counters | `gx-view::chars` reads `COUNTERS` | `view` | follows |
 | 306.5d | Loyalty abilities | `gx-core::control::activate` loyalty timing (CR 606) | `frame` | follows |
 | 306.6 | Planeswalkers can be attacked | `gx-core::control::combat` attackable set | `frame` | follows |

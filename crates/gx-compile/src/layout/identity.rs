@@ -147,6 +147,7 @@ fn pair_kinds(c: &Card) -> gx_prog::card::Kinds {
     if c.abilities
         .iter()
         .any(|a| matches!(a, Ability::CanBeCommander))
+        && !crate::toggle::on("can-be-commander-dropped")
     {
         k = k.or(Kinds::CAN_BE_COMMANDER);
     }

@@ -91,10 +91,10 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 605.5b | A spell is never a mana ability | `gx-compile::routine` | `compile` | follows |
 | 606 | Group title | none | `definition` | none |
 | 606.1 | Loyalty abilities are activated abilities | `gx-ir::ability` loyalty kind | `definition` | n/a |
-| 606.2 | A loyalty symbol in the cost makes a loyalty ability | `gx-core::control::activate` loyalty legs (`LOYALTY_ADD`, `LOYALTY_REMOVE`) | `compile` | partial: +N, 0 and -N loyalty legs in exec and scenario layers; -X and gx-ir lowering not built |
-| 606.3 | Main phase, empty stack, once per turn per permanent | `gx-core::control::activate` sorcery timing plus per-permanent turn mark in `links` | `filter` | follows |
-| 606.4 | The cost adds or removes loyalty counters | `gx-core::control::activate` loyalty counter cost (`AddCounters`, `RemoveCounters`) | `op` | partial: +N, 0 and -N loyalty costs built; -X not built |
-| 606.6 | A negative cost needs enough loyalty counters | `gx-core::control::activate` loyalty counter payability check | `check` | follows |
+| 606.2 | A loyalty symbol in the cost makes a loyalty ability | `gx-core::control::activate` loyalty legs (`LOYALTY_ADD`, `LOYALTY_REMOVE`); real cards: `gx-front::lower::lanes::m1p_loyalty` lowers the cost to `CostPart::Loyalty`, `gx-compile::routine::m1p_loyalty` emits the leg (`scenarios/606/a-real-planeswalker-pays-plus-and-minus-loyalty-costs.scn`); -X lowers to `CostPart::LoyaltyX`, which the compiler refuses as `engine:loyalty X cost` | `compile` | partial: +N, 0 and -N built; -X not built (follow-up RS-606-X) |
+| 606.3 | Main phase, empty stack, once per turn per permanent | `gx-core::control::activate` sorcery timing plus per-permanent turn mark in `links`; real cards carry it on the compiled loyalty leg (`scenarios/606/a-real-planeswalker-activates-one-loyalty-ability-per-turn.scn`) | `filter` | follows |
+| 606.4 | The cost adds or removes loyalty counters | `gx-core::control::activate` loyalty counter cost (`AddCounters`, `RemoveCounters`); real cards through `gx-compile::routine::m1p_loyalty` (`scenarios/606/a-real-planeswalker-pays-plus-and-minus-loyalty-costs.scn`, wrong compile `LoyaltyMinusAdds`) | `op` | partial: +N, 0 and -N loyalty costs built; -X not built (follow-up RS-606-X) |
+| 606.6 | A negative cost needs enough loyalty counters | `gx-core::control::activate` loyalty counter payability check; real cards: `scenarios/606/a-real-planeswalker-cannot-pay-more-loyalty-than-it-has.scn` | `check` | follows |
 
 ## How the reference engines do it
 

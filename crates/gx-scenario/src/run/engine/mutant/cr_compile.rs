@@ -49,6 +49,19 @@ impl super::Mutation {
                 Some("intervening-on-resolve-only")
             }
             Self::Flow(super::flow::M::InterveningOnEventOnly) => Some("intervening-on-event-only"),
+            // The rule-wide loyalty mutants (CR 606.2 to 606.6, 306.5b,
+            // 704.5i) break a real planeswalker's compile the same way
+            // (`gx-compile::routine::m1p_loyalty`, `gx-front::lower::lanes::
+            // m1p_loyalty`).
+            Self::Cr60(super::cr_60::M::LoyaltyCostDropped) => Some("loyalty-cost-dropped"),
+            Self::Cr60(super::cr_60::M::LoyaltyRestrictionsDropped) => {
+                Some("loyalty-restrictions-dropped")
+            }
+            Self::Cr60(super::cr_60::M::LoyaltyNegativeFree) => Some("loyalty-negative-free"),
+            Self::Cr2Pwbattle(super::cr2_pwbattle::M::NoLoyaltyEntry) => {
+                Some("printed-loyalty-dropped")
+            }
+            Self::Rules(super::rules::M::NoLoyaltyCheck) => Some("no-loyalty-check"),
             _ => None,
         }
     }

@@ -25,10 +25,10 @@ use crate::json::Value;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
-use gx_ir::filter::CardType;
 use gx_ir::cost::CostPart;
 use gx_ir::effect::Counter;
 use gx_ir::enter::Entry;
+use gx_ir::filter::CardType;
 use gx_ir::value::Value as Num;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
@@ -85,10 +85,23 @@ pub fn intrinsic(card: &mut Card, face: &Value) -> Result<(), Refusal> {
         .flatten()
         .filter(|n| (0..=255).contains(n))
         .ok_or_else(|| shape("printed loyalty"))?;
-    card.abilities.push(Ability::Enter(Box::new(Entry {
-        counters: vec![(Counter::Loyalty, Num::Fixed(n as i32))],
-        ..Entry::default()
-    })));
+    // Wrong lowerings (scenario mutants): no loyalty entry, or one counter.
+    let n = if crate::toggle::on("printed-loyalty-is-one") {
+        1
+    } else {
+        n
+    };
+    if !crate::toggle::on("printed-loyalty-dropped") {
+        card.abilities.push(Ability::Enter(Box::new(Entry {
+            counters: vec![(Counter::Loyalty, Num::Fixed(n as i32))],
+            ..Entry::default()
+        })));
+    }
+    // Wrong lowering: the face is no planeswalker, so 0 loyalty never puts it
+    // into its owner's graveyard (CR 704.5i).
+    if crate::toggle::on("no-loyalty-check") {
+        card.types.retain(|t| *t != CardType::Planeswalker);
+    }
     Ok(())
 }
 

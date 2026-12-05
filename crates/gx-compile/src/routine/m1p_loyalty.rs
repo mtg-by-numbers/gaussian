@@ -14,14 +14,32 @@ use gx_prog::spell::{Leg, leg};
 /// The leg of a loyalty cost part (CR 606.4); `LoyaltyX` refuses
 /// `engine:loyalty X cost`.
 pub(crate) fn cost_leg(p: &CostPart) -> Result<Leg, Refusal> {
-    let (kind, n) = match p {
+    use crate::toggle::on;
+    let (mut kind, n) = match p {
         CostPart::Loyalty(n) if *n >= 0 => (leg::LOYALTY_ADD, n.unsigned_abs()),
+        // Wrong compiles (scenario mutants): a negative cost adds, or is free.
+        CostPart::Loyalty(n) if on("loyalty-minus-adds") => (leg::LOYALTY_ADD, n.unsigned_abs()),
+        CostPart::Loyalty(_) if on("loyalty-negative-free") => (leg::LOYALTY_ADD, 0),
         CostPart::Loyalty(n) => (leg::LOYALTY_REMOVE, n.unsigned_abs()),
         _ => return Err("engine:loyalty X cost".into()),
     };
+    let mut n = u16::from(n);
+    // Wrong compiles: the cost moves no counter; or it moves them as a plain
+    // counter cost, with no loyalty timing or once-per-turn limit.
+    if on("loyalty-cost-dropped") {
+        n = 0;
+    } else if on("loyalty-restrictions-dropped") {
+        let add = kind == leg::LOYALTY_ADD;
+        kind = if add {
+            leg::ADD_COUNTERS_SELF
+        } else {
+            leg::REMOVE_COUNTERS_SELF
+        };
+        n |= u16::from(crate::routine::counter::LOYALTY) << 8;
+    }
     Ok(Leg {
         kind,
-        n: u16::from(n),
+        n,
         filter: gx_prog::filter::Filter::ANY,
     })
 }
