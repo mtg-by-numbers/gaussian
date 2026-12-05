@@ -150,6 +150,10 @@ pub enum Op {
         /// The register holding its high 16 bits.
         t: u8,
     },
+    /// Layer 6: gains the triggered ability in `Row::triggers` at this index
+    /// (CR 113.10, 613.1f). While a face compiles the value indexes its
+    /// granted list; `layout::compile` rebases it onto the trigger list.
+    GrantTrigger(u8),
 }
 
 /// One layer part of a static.
@@ -329,7 +333,6 @@ fn no_part(c: &Change) -> Refusal {
     match c {
         Change::ProhibitGameEnd { .. } => "engine:prohibit game end scope",
         Change::CopyOf(_) => "engine:copy of not built",
-        Change::GrantAbility(_) => "engine:granted ability",
         Change::SetPtFromLinked(_) => "engine:set pt from linked not built",
         Change::AddTypesFromLinked(_) => "engine:add types from linked not built",
         _ => "engine:player rule scope",
@@ -486,11 +489,30 @@ fn cond_arg(
 
 /// Compiles one static ability. The program's subtype ids number a scope's
 /// program filter (06 "Static scopes"). A combat tax appends its check to
-/// `combat` (`crate::combat`) instead of a layer part.
+/// `combat` (`crate::combat`) instead of a layer part. A granted ability
+/// refuses here: it needs the card's list ([`row_with`]).
 pub fn row(
     s: &StaticAbility,
     st: &Subtypes,
     combat: &mut Vec<gx_prog::combat::Check>,
+) -> Result<StaticRow, Refusal> {
+    let mut scratch = Vec::new();
+    let r = row_with(s, st, combat, &mut scratch)?;
+    // A grant with no card list to hold it has no routine to serve.
+    if scratch.is_empty() {
+        Ok(r)
+    } else {
+        Err("engine:granted ability kind".to_owned())
+    }
+}
+
+/// [`row`] with the card's granted triggers: a static that grants a
+/// triggered ability (CR 113.10) compiles it onto `granted`.
+pub fn row_with(
+    s: &StaticAbility,
+    st: &Subtypes,
+    combat: &mut Vec<gx_prog::combat::Check>,
+    granted: &mut Vec<crate::layout::granted::Granted>,
 ) -> Result<StaticRow, Refusal> {
     let sc = scope(&s.scope, st, all_rules(s))?;
     let tax_flags = tax_flags(s)?;
@@ -532,6 +554,9 @@ pub fn row(
                 return Err("engine:static amount".to_owned());
             }
             Change::Double => Op::Double,
+            Change::GrantAbility(ref a) => {
+                Op::GrantTrigger(crate::layout::granted::compile(a, st, granted)?)
+            }
             // A characteristic-defining or rule change: its family's part.
             Change::Cda(ref x) => {
                 parts.push(crate::cda::part(x, &sc, st)?);
@@ -550,7 +575,6 @@ pub fn row(
             Change::FlashFor(_)
             | Change::ProhibitGameEnd { .. }
             | Change::CopyOf(_)
-            | Change::GrantAbility(_)
             | Change::SetPtFromLinked(_)
             | Change::AddTypesFromLinked(_) => {
                 return Err(no_part(c));

@@ -7,6 +7,12 @@ use gx_core::trigger::keyword::ENGINE_BASE;
 use gx_prog::spell::{Spell, Trigger};
 
 impl RealBook {
+    /// The card's own printed trigger `i` (`Program::trigger`): a granted row
+    /// (CR 113.10) is the engine's by routine only.
+    pub(super) fn trigger_printed(&self, card: u16, i: u8) -> Option<Trigger<'_>> {
+        (i < self.row(card)?.own_triggers).then(|| self.trigger_row(card, i))?
+    }
+
     pub(super) fn trigger_row(&self, card: u16, i: u8) -> Option<Trigger<'_>> {
         let t = self.row(card)?.triggers.get(usize::from(i))?;
         let consts = self

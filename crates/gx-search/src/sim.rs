@@ -211,9 +211,10 @@ pub struct Config {
     /// `SkipPass` does ([`walk::skippable`]). The root is never skipped. Off
     /// by default.
     pub skip_pass: bool,
-    /// The leaf formula: [`Leaf::Plain`] (today) or [`Leaf::Played`], which
+    /// The leaf formula: [`Leaf::Played`] (the default since SRCH-FLIP1), which
     /// counts a permanent at `HAND_W + 1` so a played card never lowers its
-    /// seat's score. Both strategies honour it.
+    /// seat's score, or [`Leaf::Plain`] (the earlier formula). Both strategies
+    /// honour it.
     pub leaf: Leaf,
 }
 
@@ -224,7 +225,7 @@ impl Config {
     /// where the walk stopped, no widening (every candidate offered at
     /// once), the public-state digest in the edge keys, and mana payment left
     /// to the base policy (one plan), opponents' points as nodes capped at six
-    /// candidates, no skipped passes, and the plain leaf.
+    /// candidates, no skipped passes, and the played leaf (docs/hld/00-decisions.md, D25).
     pub const DEFAULT: Config = Config {
         sims: 100,
         worlds: 0,
@@ -242,7 +243,7 @@ impl Config {
         opponent_nodes: true,
         opponent_limit: MAX_CANDIDATES as u8,
         skip_pass: false,
-        leaf: Leaf::Plain,
+        leaf: Leaf::Played,
     };
 }
 

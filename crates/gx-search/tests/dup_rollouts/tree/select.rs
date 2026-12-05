@@ -377,7 +377,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 return true;
             };
             if self.tree.node(c).leaf() {
-                let v = self.leaf();
+                let v = self.leaf(sim.cfg.leaf);
                 self.tree.backup(c, &v);
                 return true;
             }
@@ -575,16 +575,17 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         if !walk::stack_empty(&self.world) {
             out.leaf_stack += 1;
         }
-        self.leaf()
+        self.leaf(sim.cfg.leaf)
     }
 
     /// The leaf where the world stands.
-    fn leaf(&mut self) -> [i64; SEATS] {
-        leaf::value(
+    fn leaf(&mut self, kind: crate::libsim::Leaf) -> [i64; SEATS] {
+        leaf::value_with(
             &self.world.g,
             &mut self.world.d,
             self.program,
             &mut self.world.x,
+            kind,
         )
     }
 
@@ -696,7 +697,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                         break;
                     }
                 }
-                let v = self.leaf();
+                let v = self.leaf(cfg.leaf);
                 rec(crate::sample(&mut self.world.g, key, v));
             } else {
                 out.stalled += 1;
