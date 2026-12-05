@@ -52,10 +52,10 @@ use std::cell::RefCell;
 
 /// The parser kinds this module has a case for (joined to `LOWERED`).
 /// `ObjectRef::AttachedTo` is lowered globally in `lower::filter` (and
-/// listed in `LOWERED`); `ObjectRef::AttachedToCurrentOrLastKnown` stays
-/// refused by name everywhere. `Expr::StartingLife` is read only as the
-/// `Add` base of a `Compare` test ([`starting_bonus`]); it is never a number
-/// expression in the IR (CR 119.1, 103.4).
+/// listed in `LOWERED`), as is `ObjectRef::AttachedToCurrentOrLastKnown`.
+/// `Expr::StartingLife` is read only as the `Add` base of a `Compare` test
+/// ([`starting_bonus`]); it is never a number expression in the IR (CR
+/// 119.1, 103.4).
 pub const KINDS: [&str; 14] = [
     "Ability::Static",
     "Ability::Conditional",

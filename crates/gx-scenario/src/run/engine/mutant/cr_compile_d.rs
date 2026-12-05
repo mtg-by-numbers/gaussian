@@ -37,6 +37,10 @@ group! {
     /// A real card's "sacrifice this" leaves the source on the battlefield
     /// (wrong, CR 701.21a).
     SacrificeThisSkipped,
+    /// "Enchanted creature" read as the ability resolves names the Aura or
+    /// Equipment itself, not the object it is or was attached to (wrong, CR
+    /// 608.2h, 303.4).
+    AttachedLkiNamesSource,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -91,6 +95,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.21a"],
         &["a-real-card-sacrifices-itself-at-the-end-step"],
     ),
+    (
+        M::AttachedLkiNamesSource,
+        &["608.2h"],
+        &["an-aura-sacrificed-to-its-own-ability-pumps-the-creature-it-was-on"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -107,6 +116,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AdditionalCombatDropped, "gx-compile::routine::m1p_combat"),
     (M::FightFirstFightsItself, "gx-compile::routine::m1p_fight"),
     (M::SacrificeThisSkipped, "gx-compile::routine::sacrifice"),
+    (M::AttachedLkiNamesSource, "gx-compile::routine::guards"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -122,5 +132,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::AdditionalCombatDropped => "additional-combat-dropped",
         M::FightFirstFightsItself => "fight-first-fights-itself",
         M::SacrificeThisSkipped => "sacrifice-this-skipped",
+        M::AttachedLkiNamesSource => "attached-lki-names-source",
     }
 }

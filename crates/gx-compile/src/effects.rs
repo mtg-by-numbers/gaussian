@@ -127,9 +127,8 @@ pub(crate) fn object_operand(o: &ObjRef, t: &mut Text<'_>) -> Result<String, Ref
         // CR 400.7j: a paid object is read only as the power its leg wrote
         // to X, never as a change's object.
         ObjRef::Paid(_) => return Err("compile:paid object".into()),
-        ObjRef::AttachedToSourceLki => {
-            return Err("engine:attached to source lki not built".into());
-        }
+        // CR 608.2h, 303.4: the host now, or the one the source last had.
+        ObjRef::AttachedToSourceLki => crate::routine::host_lki(t)?,
         // M1L-19 (seam M1-IR2): built by that lane.
         ObjRef::TargetBecame(_) | ObjRef::SourceBecame | ObjRef::EventDestination => {
             return Err("engine:object after a move not built".into());

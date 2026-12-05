@@ -147,12 +147,14 @@ fn an_attacking_target_player_refuses() {
 }
 
 #[test]
-fn the_last_known_attachment_refuses() {
-    // M1T-15 built the tap of it; every other use keeps the refusal.
-    assert_eq!(
-        refusal(Effect::Untap(ObjSet::One(ObjRef::AttachedToSourceLki))),
-        "engine:attached to source lki not built"
-    );
+fn the_last_known_attachment_is_an_operand() {
+    // CR 608.2h, 303.4: the host now, or the one the source last had, read
+    // with a `GET` of its attachment as the routine resolves.
+    let body = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Untap(ObjSet::One(ObjRef::AttachedToSourceLki))],
+    };
+    assert!(compile(&body, &Subtypes::default()).is_ok());
 }
 
 #[test]
