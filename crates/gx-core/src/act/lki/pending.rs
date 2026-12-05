@@ -13,7 +13,7 @@ use super::{MAX_SNAPS, canon_chars, slot_kicks};
 use crate::act::ActError;
 use crate::replace::ReplError;
 
-/// The staged words of a source image: the 32-word `Lki` image, then the
+/// The staged words of a source image: the 36-word `Lki` image, then the
 /// departing object's facts word when it has one (D-ARCH1).
 pub(super) type LkiWords = [u16; TRIG_LKI_WORDS + gx_state::facts::WORDS];
 
@@ -81,7 +81,7 @@ pub(super) fn pending_awaits_lki(pending: &[Pending], pending_free: &[u32], src:
     })
 }
 
-/// Builds the staged 32-word `Lki` image of departing slot `src_si` before
+/// Builds the staged 36-word `Lki` image of departing slot `src_si` before
 /// `ZoneMove` `ev` runs, with canonical `chars` bytes (CR 603.3, 608.2h,
 /// 702.33d). The image is 64 bytes: a facts word travels beside it, never in
 /// it (D-ARCH1).

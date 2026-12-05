@@ -4,10 +4,27 @@
 //! any id of the run, `NE` when it has none. Runs are sorted and
 //! deduplicated, and two equal runs in one filter share one.
 
-use super::Filter;
+use super::{Filter, SUBTYPE_CELLS, Subtypes};
 
 /// Subtype ids a filter's runs hold, at most.
 pub const MAX_SUBS: usize = 24;
+
+/// Subtype id cells an object carries once layer 4 has changed them (CR
+/// 205.3, 613.1d): a `chars` entry (06-ch-entry) and a filter
+/// [`Candidate`](super::Candidate) hold eight, so a face's four plus added
+/// ones fit; more is a capacity stall (02 "Subtypes in faces and filters").
+pub const OBJECT_SUBTYPE_CELLS: usize = 8;
+
+/// An object's subtype ids, empty cells 0.
+pub type ObjectSubtypes = [u16; OBJECT_SUBTYPE_CELLS];
+
+/// A face's subtype cells as an object's: the four first, the rest empty.
+pub const fn object_subtypes(face: Subtypes) -> ObjectSubtypes {
+    let [a, b, c, d] = face;
+    [a, b, c, d, 0, 0, 0, 0]
+}
+
+const _: () = assert!(SUBTYPE_CELLS == 4 && OBJECT_SUBTYPE_CELLS == 8);
 
 impl Filter {
     /// The run an atom `value` names; empty for a value that names none.

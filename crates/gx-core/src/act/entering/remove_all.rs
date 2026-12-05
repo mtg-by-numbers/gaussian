@@ -14,7 +14,7 @@
 //! common path with no `RemoveAll` effect never enters the `#[cold]` scan in
 //! [`loses_abilities`].
 
-use gx_prog::filter::{self as pf, ALL_CREATURE_TYPES, Candidate, FilterCx, Subtypes};
+use gx_prog::filter::{self as pf, ALL_CREATURE_TYPES, Candidate, FilterCx, ObjectSubtypes};
 use gx_prog::subtype_kinds::ty as sub_ty;
 use gx_state::event::emit::{CREATE_COPY, CREATE_TOKEN, ce_scope, enter_face};
 use gx_state::event::{EmitStore, Event, Regions, designation};
@@ -35,7 +35,7 @@ use crate::replace::ReplError;
 /// (CR 614.12).
 struct Prospective {
     types: u16,
-    subtypes: Subtypes,
+    subtypes: ObjectSubtypes,
     changeling: bool,
     ctl: u8,
     commander: bool,
@@ -175,7 +175,7 @@ fn prospective<G: EmitStore + ?Sized>(
     let r = g.regions();
     let info = enter_info(&r, si, ev)?;
     let printed = prog.face(info.card, info.face);
-    let subtypes = prog.subtypes(info.card, info.face);
+    let subtypes = pf::object_subtypes(prog.subtypes(info.card, info.face));
     // CR 712.6d, 710.1c: a transformed or flipped back face's mana value comes
     // from its front face's mana cost.
     let mana_value = if info.face != 0
@@ -246,7 +246,7 @@ fn part_filter_ok<B: ?Sized>(
         subtypes: if f.reads_subtypes() {
             chars::filter_subtypes(prog, ent.subtypes, ent.changeling, f)
         } else {
-            [0; 4]
+            [0; pf::OBJECT_SUBTYPE_CELLS]
         },
         obj: ent.obj,
         commander: f.reads_commander() && ent.commander,
@@ -376,7 +376,7 @@ fn clear_for_set(prog: &dyn Program, ent: &mut Prospective, ids: [u16; 4], all: 
             .fold(0u16, |acc, id| acc | prog.subtype_types(id))
     };
     if set_kinds == 0 {
-        ent.subtypes = [0; 4];
+        ent.subtypes = [0; pf::OBJECT_SUBTYPE_CELLS];
         ent.changeling = false;
         return;
     }

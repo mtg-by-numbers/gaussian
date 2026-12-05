@@ -7,6 +7,7 @@ use gx_state::event::emit::{
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Lki;
+use gx_state::store::d06_layers::ChEntry;
 use gx_state::store::d08_triggers::Pending;
 use gx_state::zone;
 use gx_view::chars;
@@ -78,8 +79,8 @@ pub(super) fn lki_image<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         rec.attached = host_before(before.1, before.2, old);
     }
     let v = d.view();
-    let at = 48 * si;
-    if let Some(src) = v.chars.get(at..at + 48) {
+    let at = ChEntry::SIZE * si;
+    if let Some(src) = v.chars.get(at..at + ChEntry::SIZE) {
         rec.chars_copy.copy_from_slice(src);
     }
     crate::act::lki::canon_chars(&mut rec.chars_copy, kicks);

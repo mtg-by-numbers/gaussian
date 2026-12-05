@@ -260,7 +260,7 @@ fn six_permanent_types_disjunction_folds_to_one_clause() {
     let soldier = st.id("Soldier").unwrap();
     let with_soldier = |t: u16| {
         let mut c = candidate_with(t, 1);
-        c.subtypes = [soldier, 0, 0, 0];
+        c.subtypes = [soldier, 0, 0, 0, 0, 0, 0, 0];
         c
     };
     let kindred = 1u16 << filter::type_bit(CardType::Kindred);

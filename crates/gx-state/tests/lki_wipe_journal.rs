@@ -78,7 +78,7 @@ fn decode(used: &[u8]) -> Journal {
                 len.next_multiple_of(8)
             };
         if reg == region::LKI && target == LKI {
-            assert_eq!(size, LKI_ROW, "a whole row is 72 B, no more");
+            assert_eq!(size, LKI_ROW, "a whole row, no more");
             assert_eq!(offset % Lki::SIZE, 0, "a whole row at offset {offset}");
             let row = offset / Lki::SIZE;
             assert!(row < ROWS, "row {row} is past the LKI table");

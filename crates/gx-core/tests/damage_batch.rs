@@ -421,8 +421,10 @@ fn a_departed_lifelink_source_reads_last_known_information() {
         old: src.to_u32(),
         ..Lki::ZERO
     };
-    lki.chars_copy
-        .copy_from_slice(&t.d.view().chars[48 * si..48 * si + 48]);
+    lki.chars_copy.copy_from_slice(
+        &t.d.view().chars[gx_state::store::d06_layers::ChEntry::SIZE * si
+            ..gx_state::store::d06_layers::ChEntry::SIZE * (si + 1)],
+    );
     let die = Event::zone_move(
         1,
         src.to_u32(),
