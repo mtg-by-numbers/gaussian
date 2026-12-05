@@ -170,4 +170,5 @@ groups! {
     eng_keyword::EngKeyword + HOMES + SCOPED + POINTS,
     eng_act_b::EngActB + HOMES + SCOPED + POINTS,
     r5_block::R5Block + HOMES + SCOPED + POINTS,
+    r5_effects::R5Effects + HOMES + SCOPED + POINTS,
 }
