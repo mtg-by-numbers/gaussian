@@ -421,12 +421,15 @@ fn keep(
     let mut kept = [0u32; plan::MAX_PLANS];
     let (mut nk, mut merged) = (0usize, 0u8);
     for &(_, _, mask) in &ranked[..nr] {
-        if nk >= want {
-            break;
-        }
         let sig = signature(sigs, mask) as u16;
+        // A repeat of a kept plan's signature counts as merged even once the
+        // kept set is full (at two plans it holds one, so a repeat is the only
+        // thing left to count).
         if kept[..nk].iter().any(|&m| signature(sigs, m) as u16 == sig) {
             merged += 1;
+            continue;
+        }
+        if nk >= want {
             continue;
         }
         kept[nk] = mask;
@@ -502,8 +505,8 @@ pub fn plan_step(g: &mut St, codes: &[u32], plan: &Plan) -> Option<u16> {
 }
 
 /// Counts what a plan's pre-tap left in the pool as the cast is reached: it
-/// covers the plan's total with mana to spare (`plan_float`, which floats
-/// until the step ends, CR 500.4) or it does not (`plan_short`, the rule pays
+/// covers the plan's total exactly (`plan_exact`), with mana to spare
+/// (`plan_float`, which floats until the step ends, CR 500.4) or it does not (`plan_short`, the rule pays
 /// the rest).
 pub fn count_pool(g: &mut St, seat: u8, p: &Plan, out: &mut Outcome) {
     let supply = Supply::of(mana::pool(g, seat));
@@ -511,6 +514,8 @@ pub fn count_pool(g: &mut St, seat: u8, p: &Plan, out: &mut Outcome) {
         let pips: u32 = p.pips.iter().map(|&x| u32::from(x)).sum();
         if supply.units() > pips {
             out.plan_float += 1;
+        } else {
+            out.plan_exact += 1;
         }
     } else {
         out.plan_short += 1;
