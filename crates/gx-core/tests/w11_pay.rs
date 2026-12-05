@@ -38,10 +38,28 @@ const TOMB: u16 = 3;
 const FIELD: u16 = 4;
 const LEVY: u16 = 5;
 const UNLS: u16 = 6;
+const RETN: u16 = 7;
+const EXLE: u16 = 8;
+const TAPS: u16 = 9;
 const ROUTINES: u16 = 100;
 const COLOURLESS: [u32; 1] = [mana::word(mana::key(0, 5, mana::GENERIC), 1)];
 const DISCARD: [Leg; 1] = [Leg {
     kind: leg::DISCARD,
+    n: 1,
+    filter: Filter::ANY,
+}];
+const RETURN: [Leg; 1] = [Leg {
+    kind: leg::MOVE,
+    n: 1,
+    filter: Filter::ANY,
+}];
+const EXILE: [Leg; 1] = [Leg {
+    kind: leg::MOVE_EXILE,
+    n: 1,
+    filter: Filter::ANY,
+}];
+const TAP: [Leg; 1] = [Leg {
+    kind: leg::TAP_UNTAPPED,
     n: 1,
     filter: Filter::ANY,
 }];
@@ -118,7 +136,7 @@ impl Book {
                 identity: 0,
                 zone: 0,
             }),
-            (TOLL | TOMB | LEVY | UNLS, 0) => Some(Ability {
+            (TOLL | TOMB | LEVY | UNLS | RETN | EXLE | TAPS, 0) => Some(Ability {
                 cost: [0; 8],
                 tap: false,
                 mana: false,
@@ -126,7 +144,7 @@ impl Book {
                     ops: match card {
                         TOLL => &self.toll,
                         UNLS => &self.unls,
-                        TOMB => &self.tomb,
+                        TOMB | RETN | EXLE | TAPS => &self.tomb,
                         _ => &self.levy,
                     },
                     timing: Timing::Instant,
@@ -166,6 +184,9 @@ impl Program for Book {
             k if k == routine(TOLL) => (generic(2), &[]),
             k if k == routine(LEVY) || k == routine(UNLS) => (generic(2), &[]),
             k if k == routine(TOMB) => ([0; 8], &DISCARD),
+            k if k == routine(RETN) => ([0; 8], &RETURN),
+            k if k == routine(EXLE) => ([0; 8], &EXILE),
+            k if k == routine(TAPS) => ([0; 8], &TAP),
             _ => return None,
         };
         Some(Ability {
@@ -594,4 +615,69 @@ fn an_unless_ask_is_marked_and_an_ordinary_ask_is_not() {
     let q = w.activate_and_pass(&d, 0);
     assert_eq!(q.topic, Topic::YesNo);
     assert!(!is_unless(&mut w, &q), "an ordinary ask is unmarked");
+}
+
+/// Runs the payment of `card` (a "you may [leg]; if you do, draw a card" ability
+/// whose source is the first permanent) with `FIELD` as the second: yes, then
+/// the object the leg poses is the `pick`th option; returns the seat, its hand
+/// before, and the game's battlefield count before and after.
+fn pay_with_leg(card: u16, pick: u16) -> (World, u8, u32, usize, usize) {
+    let mut w = World::new(&[card, FIELD]);
+    let armed = gx_alloc::check::arm();
+    let d = w.priority();
+    let seat = d.seat;
+    let hand = w.hand(seat);
+    let bf = || zone::battlefield(4) as usize;
+    let before = w.g.zones[bf()].len as usize;
+    let q = w.activate_and_pass(&d, 0);
+    assert_eq!((q.kind, q.topic), (DecisionKind::Choose, Topic::YesNo));
+    let o = decision(w.apply(&q, 1));
+    assert_eq!(
+        (o.kind, o.topic, w.posing(&o)),
+        (
+            DecisionKind::Choose,
+            Topic::Permanent,
+            Some(FrameKind::Activate)
+        ),
+        "the leg poses a permanent choice inside the payment's frame"
+    );
+    let end = decision(w.apply(&o, pick));
+    assert_eq!(end.kind, DecisionKind::Priority);
+    assert_eq!(w.stack_len(), 0);
+    let after = w.g.zones[bf()].len as usize;
+    assert_eq!(armed.disarm(), 0);
+    (w, seat, hand, before, after)
+}
+
+/// CR 118.3, 400.3, 602.2b: "return a permanent you control to its owner's
+/// hand" is paid inside a resolution: the chosen permanent goes to hand (CR
+/// 400.3) and the "if you do" card is drawn.
+#[test]
+fn a_return_cost_moves_the_chosen_permanent_to_hand() {
+    let (w, seat, hand, before, after) = pay_with_leg(RETN, 1);
+    assert_eq!(after, before - 1, "the field left the battlefield");
+    // The draw is the payer's; the card returns to its owner's hand (CR 400.3).
+    let all: u32 = (0..4).map(|s| w.hand(s)).sum();
+    assert_eq!(w.hand(seat), hand + 1, "the draw");
+    assert_eq!(all, 4 * hand + 2, "and one card returned to some hand");
+}
+
+/// CR 118.3, 406.2, 602.2b: "exile a permanent you control" is paid inside a
+/// resolution: it leaves the battlefield for exile, not the hand.
+#[test]
+fn an_exile_cost_exiles_the_chosen_permanent() {
+    let (w, seat, hand, before, after) = pay_with_leg(EXLE, 1);
+    assert_eq!(after, before - 1);
+    assert_eq!(w.hand(seat), hand + 1, "only the draw");
+    assert_eq!(w.g.zones[zone::exile(4) as usize].len, 1);
+}
+
+/// CR 602.2b: "tap an untapped permanent you control" is paid inside a
+/// resolution: the chosen permanent is tapped and stays on the battlefield.
+#[test]
+fn a_tap_cost_taps_the_chosen_permanent() {
+    let (w, seat, hand, before, after) = pay_with_leg(TAPS, 1);
+    assert_eq!(after, before);
+    assert_eq!(w.hand(seat), hand + 1);
+    assert!(w.tapped(at(seat, 1)) && !w.tapped(at(seat, 0)));
 }

@@ -148,7 +148,10 @@ fn count_part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
             },
             scope: *sc,
         }),
-        _ => Err("engine:cda count".into()),
+        // The count is packable but the part is not a source's own
+        // characteristic-defining one (CR 604.3a).
+        Some(_) => Err("engine:cda count".into()),
+        None => Err(crate::count::refusal(v)),
     }
 }
 

@@ -2,9 +2,10 @@
 //! player cast is countered (CR 701.6a, 603.10e): the release spells it
 //! `Object { event: Countered, objects: Cast { by, from: null } }` and it lowers
 //! to [`TriggerEvent::Countered`] with `players` the `by` set and `spells` any.
-//! A `from` zone, an unset `by`, or any other object shape (a spell that is
-//! itself the source, "when this spell is countered": its source is on the
-//! stack, which the trigger index does not hold) refuses by shape. Any other
+//! "When this spell is countered" (`Source`, or `SameObject` of it) lowers to
+//! the same event for any caster, about the source itself; its source is the
+//! spell on the stack, which `gx-view::trig_index` lists for this row alone.
+//! A `from` zone, an unset `by`, or any other object shape refuses by shape. Any other
 //! object event is not this lane's and keeps today's lowering.
 
 use super::{Answer, Hooks};
@@ -12,7 +13,7 @@ use crate::json::Value;
 use crate::lower::filter::player_set;
 use crate::lower::{args, kind, shape};
 use gx_ir::ability::TriggerEvent;
-use gx_ir::filter::Filter;
+use gx_ir::filter::{Filter, ObjRef, PlayerSet};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`): none new.
 pub const KINDS: &[&str] = &[];
@@ -26,6 +27,14 @@ pub const HOOKS: Hooks = Hooks {
 /// The member `k` of object `v`, null when absent.
 fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
+}
+
+/// The countered event of any caster about the source itself.
+fn this_spell() -> TriggerEvent {
+    TriggerEvent::Countered {
+        players: PlayerSet::All,
+        spells: Filter::SameObject(ObjRef::Source),
+    }
 }
 
 /// `{"Object":{"event":"Countered",..}}`: this lane's event.
@@ -49,7 +58,9 @@ fn event(v: &Value) -> Answer<TriggerEvent> {
                 spells: Filter::Any,
             })
         }
-        Some("Source" | "SameObject") => Err(shape("this spell countered")),
+        // CR 603.10e: "when this spell is countered", about its own source.
+        Some("Source") => Ok(this_spell()),
+        Some("SameObject") if kind(args(objects)) == Some("Source") => Ok(this_spell()),
         _ => Err(shape("countered objects")),
     })
 }

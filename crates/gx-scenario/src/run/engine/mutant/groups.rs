@@ -174,4 +174,5 @@ groups! {
     r5_choose::R5Choose + HOMES + SCOPED + POINTS,
     r5_resolve::R5Resolve + HOMES + SCOPED + POINTS,
     r5_misc::R5Misc + HOMES + SCOPED + POINTS,
+    eng_control::EngControl + HOMES + SCOPED + POINTS,
 }

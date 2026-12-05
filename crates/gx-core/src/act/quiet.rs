@@ -4,10 +4,12 @@ use gx_state::event::emit::kind_of;
 use gx_state::event::{EmitStore, Event, EventKind as K, commit_guard, emit, guard, undo_guard};
 use gx_state::journal::{FullLog, Journal, MarkOps};
 
-use gx_view::derive::{Buffer, PullCx, Source};
+use gx_view::derive::{Buffer, PullCx, Source, ViewId};
 
+use super::shuffle::{self, Pay};
 use super::tally::{self, Pre};
 use super::{ActError, draw_nth, take_batch};
+use crate::replace::ReplError;
 
 /// A batch with no row left. One that took its id (a `Replace` batch whose
 /// every row was dropped after its choice, CR 614.6, 616.1) names it in an
@@ -35,7 +37,7 @@ pub(super) fn quiet<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     (g, d, log, pcx): (&mut G, &mut G::Derived, &mut L, &mut PullCx<'_>),
     rows: &[Event],
     batch: u16,
-    (payload, pre): (&[u16], &Pre),
+    (pay, pre): (Pay<'_>, &Pre),
 ) -> Result<(), ActError>
 where
     G::Derived: Buffer,
@@ -48,11 +50,12 @@ where
         if kind_of(row.kind) == Some(K::Draw) {
             row.a = draw_nth(g, row.seat(), 0);
         }
-        emit::<J, L, G>(g, d, log, &row, payload).map_err(|err| ActError::Emit { row: 0, err })?;
+        emit::<J, L, G>(g, d, log, &row, pay.words)
+            .map_err(|err| ActError::Emit { row: 0, err })?;
         return take_batch(g, batch);
     }
     let m = guard::<J, L, G>(g, log).map_err(|e| ActError::Batch(e.into()))?;
-    let res = emit_rows::<J, L, G>(g, d, log, rows, batch, payload)
+    let res = emit_rows::<J, L, G>(g, d, log, rows, batch, pay)
         .and_then(|()| tally::write::<J, L, G>((g, d, log, pcx), rows, batch, pre));
     if let Err(err) = res {
         undo_guard::<J, L, G>(g, d, log, m).map_err(ActError::Batch)?;
@@ -69,18 +72,54 @@ pub(super) fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     log: &mut L,
     rows: &[Event],
     batch: u16,
-    payload: &[u16],
+    pay: Pay<'_>,
 ) -> Result<(), ActError> {
     take_batch(g, batch)?;
+    let mut shuffled = 0u16;
     for (i, ev) in rows.iter().enumerate() {
+        if let Some(m) = shuffle::read(ev) {
+            shuffle::settle::<J, L, G>(
+                (g, d, log),
+                (rows, i, batch),
+                m,
+                (&mut shuffled, pay.shuf),
+            )?;
+            continue;
+        }
         // The current top is the k-th card phase 2 named (`resolved`):
         // the batch's earlier draws took the k cards above it.
         let mut row = Event { batch, ..*ev };
         if kind_of(row.kind) == Some(K::Draw) {
             row.a = draw_nth(g, row.seat(), 0);
         }
-        emit::<J, L, G>(g, d, log, &row, payload)
+        emit::<J, L, G>(g, d, log, &row, pay.words)
             .map_err(|err| ActError::Emit { row: i as u16, err })?;
     }
     Ok(())
+}
+
+/// The combat check's rows, emitted and observed (phase 4) until `chars`
+/// leaves none, inside the batch's guard.
+pub(super) fn leave_combat<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    pcx: &mut PullCx<'_>,
+    (batch, pay): (u16, Pay<'_>),
+    matches: &mut crate::trigger::Matches,
+) -> Result<(), ActError>
+where
+    G::Derived: Buffer,
+{
+    loop {
+        pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+        let mut out = [Event::ZERO; 16];
+        let k = crate::control::combat::removals(g, &d.view(), &mut out);
+        let Some(gone) = out.get(..k).filter(|x| !x.is_empty()) else {
+            return Ok(());
+        };
+        emit_rows::<J, L, G>(g, d, log, gone, batch, pay)?;
+        crate::trigger::after_write::<J, L, G>(g, d, log, pcx, (gone, &[]), batch, matches)
+            .map_err(ActError::Trigger)?;
+    }
 }
