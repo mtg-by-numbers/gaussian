@@ -480,6 +480,10 @@ pub mod cond {
     /// 603.4): "when this enters during the declare attackers step". Unused
     /// until M1Z-8; the trigger path reads it as false until then.
     pub const STEP: u8 = 20;
+    /// The controller holds the monarch designation (CR 726.2, 603.4): "if
+    /// you're the monarch", tested when the event occurs; the routine tests
+    /// it again on resolution with a `GET` of `filter::prop::MONARCH`.
+    pub const MONARCH: u8 = 21;
 }
 
 /// One triggered ability of a card face as the trigger path reads it (CR
