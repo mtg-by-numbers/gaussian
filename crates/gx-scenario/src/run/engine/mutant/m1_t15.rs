@@ -59,7 +59,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AttachedLkiReadsCurrentOnly,
         &["608.2h"],
-        &["tap-the-enchanted-creature-after-the-aura-left"],
+        &[
+            "tap-the-enchanted-creature-after-the-aura-left",
+            "an-aura-sacrificed-to-its-own-ability-pumps-the-creature-it-was-on",
+        ],
     ),
 ];
 
