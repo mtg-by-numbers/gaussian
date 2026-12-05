@@ -59,6 +59,7 @@ mod random;
 pub(super) mod reduce;
 mod requires;
 mod tap;
+mod untap;
 use life::pay_life;
 pub(super) use lost::{lost, lost_with};
 pub use loyalty::{ECHO_LINK, OBJECT_MARKS, UNEARTHED_LINK, clear_turn_marks};
@@ -362,6 +363,9 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                 remove_loyalty = remove_loyalty.saturating_add(u32::from(l.n));
             }
             leg::ONCE_PER_TURN => once = true,
+            // CR 107.6, 602.2b, 302.6: a tapped source that may be untapped.
+            spell_legs::UNTAP_SELF if !untap::payable(cx, slot) => return false,
+            spell_legs::UNTAP_SELF => {}
             // CR 601.2h: the discard legs are tested together below.
             leg::DISCARD_RANDOM => {}
             // CR 118.13: its options are tested together by `flex::pays`.
@@ -493,6 +497,8 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         }
         // CR 701.9b: no one chooses the cards.
         leg::DISCARD_RANDOM => return random::pay(cx, f, seat, l, nx),
+        // CR 107.6: the source untaps.
+        spell_legs::UNTAP_SELF => return untap::pay(cx, f, src, nx),
         leg::LOYALTY_ADD => return loyalty::pay_loyalty(cx, f, src, true, l.n, nx),
         leg::LOYALTY_REMOVE => return loyalty::pay_loyalty(cx, f, src, false, l.n, nx),
         leg::ONCE_PER_TURN => return loyalty::pay_once(cx, f, src, ab.effect.routine, nx),

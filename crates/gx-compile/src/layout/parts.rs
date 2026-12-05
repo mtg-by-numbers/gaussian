@@ -678,3 +678,30 @@ fn random_discard(count: u8, f: &Filter) -> Result<spell::Leg, Refusal> {
         filter: gx_prog::filter::Filter::ANY,
     })
 }
+
+/// `{Q}` (CR 107.6): untap the source as a cost, no decision.
+pub(super) fn untap_leg() -> spell::Leg {
+    spell::Leg {
+        kind: gx_prog::spell_legs::UNTAP_SELF,
+        n: 1,
+        filter: gx_prog::filter::Filter::ANY,
+    }
+}
+
+/// `{Q}` beside `{T}` (a cost that taps then untaps the source) and `{Q}` in a
+/// mana ability are not built: they refuse by name.
+pub(super) fn check_untap(legs: &[spell::Leg], tap: bool, mana: bool) -> Result<(), Refusal> {
+    if !legs
+        .iter()
+        .any(|l| l.kind == gx_prog::spell_legs::UNTAP_SELF)
+    {
+        return Ok(());
+    }
+    if tap {
+        return Err("engine:cost untap with tap".into());
+    }
+    if mana {
+        return Err("engine:cost untap in a mana ability".into());
+    }
+    Ok(())
+}

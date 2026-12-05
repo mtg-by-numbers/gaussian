@@ -591,6 +591,7 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
             LegWord::MoveToHand(n, fw) | LegWord::MoveToExile(n, fw) => {
                 move_leg(matches!(l, LegWord::MoveToHand(..)), *n, fw, ids, m)
             }
+            LegWord::UntapThis => Ok(super::cr2_costs::untap_leg(m)),
             LegWord::MoveThisToHand | LegWord::MoveThisToExile => {
                 Ok(self_move_leg(matches!(l, LegWord::MoveThisToHand), m))
             }

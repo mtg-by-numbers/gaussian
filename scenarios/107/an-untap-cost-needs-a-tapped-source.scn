@@ -1,0 +1,57 @@
+# {Q} in an activated cost untaps the source (CR 107.6). It can be paid only
+# by a source that is tapped, so an untapped source is not offered the
+# ability and a tapped one is; paying leaves the source untapped. A
+# summoning-sick creature cannot pay it (CR 302.6, as for {T}), a sick
+# artifact can.
+scenario an-untap-cost-needs-a-tapped-source
+cites 107.6 302.6
+source cr-rule 107.6
+seats 4
+format commander
+tag activate cost multiplayer
+def "Wake Idol" artifact activated {1} "GAIN_LIFE ctx.controller, #2; RET" cost untap-this
+def "Dozing Hound" creature 2/2 activated {0} "GAIN_LIFE ctx.controller, #1; RET" cost untap-this
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+card p1 battlefield "Wake Idol" as @idle
+card p1 battlefield "Wake Idol" as @spent tapped
+card p1 battlefield "Dozing Hound" sick as @sick tapped
+card p1 battlefield "Dozing Hound" as @old tapped
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# CR 107.6, 602.2b: only a tapped source can pay {Q}.
+[expect]
+not-offered activate @idle
+offered activate @spent
+offered activate @old
+
+# CR 302.6: a summoning-sick creature cannot pay {Q}.
+[expect]
+not-offered activate @sick
+
+# CR 107.6: paying untaps the source.
+[actions]
+p1 activate @spent
+
+[expect]
+untapped @spent
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42
+not-offered activate @spent
