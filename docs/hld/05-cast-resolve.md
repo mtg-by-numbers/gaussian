@@ -408,7 +408,7 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   the rule must never take away the only way to pay. A source with one
   ability, an ability that costs more than `{T}`, and a window whose pool
   already pays are not tested (`activate::sacrifice`,
-  `crates/gx-core/tests/w11_act_pay.rs`). The cast and activation
+  `crates/gx-core/tests/mana_window_exact.rs`). The cast and activation
   window, the attack and block cost window and the answer path read the one
   listing, so an answer naming an unlisted ability is refused.
 - **A choice is several abilities.** "Add one mana of any one of these
