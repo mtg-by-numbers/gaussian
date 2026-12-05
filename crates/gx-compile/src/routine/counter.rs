@@ -25,10 +25,14 @@ pub const LORE: u8 = 10;
 pub const LEVEL: u8 = 11;
 /// Charge (CR 122.1, 722.2).
 pub const CHARGE: u8 = 12;
+/// The refusal of the named counter kinds M1P-0b appended (CR 122.1): the
+/// counters lane builds their ids.
+pub const NOT_BUILT: &str = "engine:m1p counters not built";
+
 /// The object counter id of a counter kind (CR 122.1).
-pub fn of(k: gx_ir::effect::Counter) -> u8 {
+pub fn of(k: gx_ir::effect::Counter) -> Result<u8, crate::filter::Refusal> {
     use gx_ir::effect::Counter;
-    match k {
+    Ok(match k {
         Counter::PlusOne => PLUS_ONE,
         Counter::MinusOne => MINUS_ONE,
         Counter::Stun => STUN,
@@ -36,7 +40,17 @@ pub fn of(k: gx_ir::effect::Counter) -> u8 {
         Counter::Lore => LORE,
         Counter::Level => LEVEL,
         Counter::Charge => CHARGE,
-    }
+        Counter::Gold
+        | Counter::Soul
+        | Counter::Incubation
+        | Counter::Fellowship
+        | Counter::Divinity
+        | Counter::Revival
+        | Counter::Wish
+        | Counter::Bait
+        | Counter::Stash
+        | Counter::Loyalty => return Err(NOT_BUILT.into()),
+    })
 }
 
 /// Poison (CR 122.1f), a seat counter (`gx-state::event::counter`).
@@ -45,3 +59,19 @@ pub const SEAT_POISON: u8 = 1;
 pub const SEAT_RAD: u8 = 2;
 /// Energy (CR 122.1g), a seat counter.
 pub const SEAT_ENERGY: u8 = 3;
+
+/// Counters of kind `k` onto each object of `on` (CR 122.1).
+pub(super) fn add_counters(
+    on: &gx_ir::filter::ObjSet,
+    k: gx_ir::effect::Counter,
+    count: &gx_ir::value::Value,
+    alone: bool,
+    c: &mut super::Compiled,
+    t: &mut super::Text<'_>,
+) -> Result<(), crate::filter::Refusal> {
+    let id = of(k)?;
+    let n = super::amount(count, c, t)?;
+    super::each_obj(on, alone, false, t, c, |o| {
+        format!("ADD_COUNTERS {o}, #{id}, {n}")
+    })
+}

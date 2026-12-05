@@ -226,6 +226,16 @@ pub enum CostPart {
         /// How many, 1 to 255.
         count: u8,
     },
+    // M1P-0b (seam M1P)
+    /// Put (positive) or remove (negative) this many loyalty counters
+    /// (CR 606.4).
+    Loyalty(i8),
+    /// Remove X loyalty counters (CR 606.4).
+    LoyaltyX,
+    /// Pay any one of these costs (CR 118.8).
+    OneOf(Vec<Cost>),
+    /// Reveal a card passing the filter from your hand (CR 701.4).
+    Behold(Filter),
 }
 
 /// A cost: its parts in printed order.

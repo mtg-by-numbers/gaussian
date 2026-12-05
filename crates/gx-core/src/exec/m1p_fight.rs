@@ -11,7 +11,6 @@ use super::At;
 
 impl Exec<'_> {
     /// The M1P-12b op `op`: not built.
-    #[allow(dead_code)]
     pub(super) fn m1p_fight_step(&mut self, _at: &At<'_, '_>, op: Opcode) -> Result<(), ExecError> {
         Err(ExecError::Unsupported(op))
     }
