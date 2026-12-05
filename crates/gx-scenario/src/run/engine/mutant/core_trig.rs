@@ -17,12 +17,17 @@ group! {
     /// 603.10e). Engine point `countered-graveyard-only` in
     /// `gx-view::trig_index::zone_classes`.
     CounteredGraveyardOnly,
+    /// A spell on the stack lists no "when this spell is countered" row, so its
+    /// own trigger never hears the counter (CR 603.10e, 701.6a). Engine point
+    /// `countered-stack-row-unlisted` in `gx-view::trig_index::stack_rows`.
+    CounteredStackRowUnlisted,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::KeywordCounterKeepsStamp, "keyword-counter-keeps-stamp"),
     (M::CounteredGraveyardOnly, "countered-graveyard-only"),
+    (M::CounteredStackRowUnlisted, "countered-stack-row-unlisted"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -42,6 +47,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.10e", "701.6a"],
         &["a-countered-spell-triggers-wherever-it-goes"],
     ),
+    (
+        M::CounteredStackRowUnlisted,
+        &["603.10e", "701.6a"],
+        &["a-spell-triggers-when-it-is-countered"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -51,6 +61,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-state::event::emit::counters",
     ),
     (M::CounteredGraveyardOnly, "gx-view::trig_index"),
+    (M::CounteredStackRowUnlisted, "gx-view::trig_index"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines
