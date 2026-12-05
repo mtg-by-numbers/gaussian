@@ -301,7 +301,8 @@ effect, type loss (the combat check), phasing and regeneration.
 | 91 | zone | `LibraryRandomBottom` | seat, c payload offset of `[count: u16, slot_0..slot_{count-1}]` (`1 <= count <= MAX_SHUFFLE`) | `ORDER`, `KNOWN`, `INCARNATION`, `CONTROL` | put cards on the bottom of a library in a random order (401.4; 701.20d, 701.20e for the cleared reveal and new incarnation): rotates listed cards to the bottom, clears `known` and `status::REVEALED`, and advances `incarnation`; the listed cards leave every set register of the set tail (400.7) |
 | 92 | effect | `GroupLki` | a payload offset of the staged 32-word `Lki` image, b stack triggered ability `ObjRef` (when cause bit 0 is 1), c pending record (when cause bit 0 is 0), cause bit 0 pending or stack and bit 1 when the member's facts word (4 u16 words, D-ARCH1) follows the image | `PENDING`, `STACK`, `LKI` | 608.2h: snapshots a departing live member of a pending or stack triggered ability's event group into an `Lki` row and swaps its `targets`-pool slot to `(lki_row, 0)` |
 | 93 | effect | `SourceLki` | a payload offset of the staged 32-word `Lki` image (`old` is the departing source's live `ObjRef`), b the stack ability `ObjRef`, cause bit 0 when the source's facts word (4 u16 words, D-ARCH1) follows the image | `STACK`, `LKI` | 113.7a, 608.2h: a stack ability whose source leaves its zone takes a reference on the source's `Lki` row (shared by equal image, D17) and stores row + 1 in `cast_flags` bits 0 to 12; activated and triggered alike |
-| 94 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
+| 94 | combat | `ReselectAttack` | a attacker, b new target (a seat index, or a planeswalker's or battle's `ObjRef`), c a permanent target's layer-2 controller + 1 (0: the store's) | `COMBAT` | 508.7a: rewrites one attacker row's `target`; `declared_target`, the header's `attacked_seats` and every history tally stay (the creature did not attack again); `defending` gains the new defender (506.2, 802.2) and an attacked planeswalker or battle gets its `ATTACKED` row |
+| 95 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
 | 96 | deferred | `StickerPut` | a obj, c sticker record | `STICKERS` | reserved for Stickers (123.3, 123.3d), [15](15-everything-in.md) |
 | 97 | deferred | `StickerRemove` | c sticker record | `STICKERS` | reserved for Stickers (123.5) |
 | 98 | deferred | `OwnerChange` | a obj, seat | `OWNER`, `CHARS_BASE` | reserved for Ante (407.4, 800.4n) |
@@ -421,7 +422,7 @@ masks:
 | `K_DAMAGE` | `MarkDamage`, `DamageDealt`, `LoseLife` with a source |
 | `K_LIFE` | `GainLife`, `LoseLife` |
 | `K_COUNTERS` | `AddCounters`, `RemoveCounters` |
-| `K_COMBAT` | `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat`, `CombatSnap` |
+| `K_COMBAT` | `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat`, `CombatSnap`, `ReselectAttack` |
 | `K_TURN` | `TurnBegin`, `StepBegin`, `StepEnd` |
 | `K_CAST` | `CastCommitted`, `PushAbility` |
 | `K_FACE` | `TurnFaceUp`, `TurnFaceDown`, `SetFace` |

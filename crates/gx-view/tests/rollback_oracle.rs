@@ -328,10 +328,12 @@ macro_rules! rollback_oracle {
                     K::PopStack => Event::new(K::PopStack, 1)
                         .with_a(objs[6])
                         .with_cause(Cause::Resolve as u8),
-                    K::DeclareBlocker | K::RemoveFromCombat => {
+                    K::DeclareBlocker | K::RemoveFromCombat | K::ReselectAttack => {
                         pre(g, attack, &[]);
                         if k == K::RemoveFromCombat {
                             Event::new(k, 1).with_a(objs[0])
+                        } else if k == K::ReselectAttack {
+                            Event::new(k, 1).with_a(objs[0]).with_b(2) // CR 508.7a
                         } else {
                             Event::new(k, 1).with_a(objs[7]).with_b(objs[0])
                         }

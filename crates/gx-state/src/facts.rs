@@ -131,6 +131,14 @@ pub const RESERVE: Field = field(48, 16, false);
 /// blob masks it out.
 pub const MARK_SRC: Field = field(48, 1, false);
 
+/// Bits 49-52: the player this creature was declared to attack in the
+/// current combat, seat + 1 (0: none, or it was declared against a
+/// planeswalker or a battle). `Designate` sets it with the declaration; a
+/// reselect, a removal from combat and the end of combat keep it (CR 508.7a,
+/// 506.4), and `Undesignate` clears it as the next combat begins. Not
+/// carried: a new object never attacked (CR 400.7).
+pub const ATTACKED_SEAT: Field = field(49, 4, false);
+
 /// The bits a stack-to-battlefield move keeps: bits 0 to 27.
 pub const CARRY_MASK: u64 = 0x0FFF_FFFF;
 
@@ -253,6 +261,9 @@ pub mod id {
     pub const PREPARED: u8 = 43;
     /// Phases in after a departed controller's turn would have begun (CR 702.26n).
     pub const PHASE_IN_AFTER_LEAVER: u8 = 44;
+    /// The player this creature was declared to attack this combat, seat + 1,
+    /// 1 to N (battlefield, value; CR 508.7a, 506.4).
+    pub const ATTACKED_SEAT: u8 = 45;
 }
 
 /// The zone an object must be in for an entry's designation.
@@ -327,6 +338,7 @@ pub const OBJECT: &[Entry] = &[
         PHASE_IN_AFTER_LEAVER,
         At::Battlefield,
     ),
+    val(id::ATTACKED_SEAT, ATTACKED_SEAT, At::Battlefield),
 ];
 
 /// The object entry of designation `id`.
@@ -339,7 +351,10 @@ impl Entry {
     /// the field's range, and for a seat field the seat count.
     pub const fn max_value(&self, n: usize) -> u64 {
         let m = self.field.max();
-        if self.field.shift == REF_SEAT.shift || self.field.shift == ECHO_SEAT.shift {
+        if self.field.shift == REF_SEAT.shift
+            || self.field.shift == ECHO_SEAT.shift
+            || self.field.shift == ATTACKED_SEAT.shift
+        {
             if (n as u64) < m { n as u64 } else { m }
         } else {
             m
