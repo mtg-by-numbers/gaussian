@@ -376,6 +376,12 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                     return false;
                 }
             }
+            // CR 602.5b, 201.2: as REQUIRES_CONTROL, `n` of one name.
+            leg::REQUIRES_SAME_NAME => {
+                if !requires::same_name(cx, seat, slot, l) {
+                    return false;
+                }
+            }
             // A leg that records the sacrificed object's number records
             // exactly one object's: any other count is a program error.
             k if power_x::records(k).is_some() && l.n != 1 => return false,
@@ -495,9 +501,11 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         // have gone to an earlier leg since (CR 602.1b, 602.5, 601.2h). The
         // reduction is not a part either: it lowered the total when that was
         // locked (CR 601.2f, 118.7).
-        leg::INSTANT_ONLY | leg::REQUIRES_CONTROL | leg::REDUCE_EACH | leg::X_MANA => {
-            cx.set(at + PART, 1, next(i))?
-        }
+        leg::INSTANT_ONLY
+        | leg::REQUIRES_CONTROL
+        | leg::REQUIRES_SAME_NAME
+        | leg::REDUCE_EACH
+        | leg::X_MANA => cx.set(at + PART, 1, next(i))?,
         // CR 702.122a: any number of creatures whose total power is at least
         // `n`, ending on `DONE` or when none is left to tap.
         leg::TAP_POWER => {

@@ -506,3 +506,23 @@ pub(super) fn reduce_each(
         filter: words::words_filter(fw, 0, ids, m)?,
     })
 }
+
+/// One "activate only if you control ..." leg (CR 602.1b, 602.5): `same_name`
+/// asks for `n` permanents that share one name (CR 602.5b, 201.2).
+pub(super) fn requires(
+    same_name: bool,
+    n: u16,
+    fw: &FilterWords,
+    ids: &mut Ids,
+    m: Mutation,
+) -> Result<Leg, String> {
+    Ok(Leg {
+        kind: if same_name {
+            leg::REQUIRES_SAME_NAME
+        } else {
+            leg::REQUIRES_CONTROL
+        },
+        n,
+        filter: words::words_filter(fw, 0, ids, m)?,
+    })
+}

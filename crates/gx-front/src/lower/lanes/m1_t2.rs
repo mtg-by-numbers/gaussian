@@ -50,7 +50,7 @@ pub const HOOKS: Hooks = Hooks {
     ..Hooks::NONE
 };
 
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
+pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
@@ -164,6 +164,10 @@ fn count_cond(a: &Value) -> Result<ActCond, Refusal> {
         return Err(shape("activation limits"));
     };
     let n = count(Some(i64::from(v)))?;
+    // CR 201.2: the largest group of one name (M1R-7).
+    if kind(field(a, "left")) == Some("LargestSharedGroup") {
+        return super::m1_r7::shared_name(field(a, "left"), n);
+    }
     let set = args(field(a, "left"));
     if kind(set) != Some("Zone") {
         return Err(shape("activation limits"));
@@ -185,7 +189,7 @@ fn count_cond(a: &Value) -> Result<ActCond, Refusal> {
 /// the leg's own (it counts the activator's phased-in permanents), and the
 /// rest is only a card type, a subtype or a fixed power test, joined by
 /// `AllOf` (anything else the leg could not test).
-fn counted(f: Filter) -> Result<Filter, Refusal> {
+pub(super) fn counted(f: Filter) -> Result<Filter, Refusal> {
     let f = match f {
         Filter::AllOf(v) => {
             let mut kept: Vec<Filter> = v
