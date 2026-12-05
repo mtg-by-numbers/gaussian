@@ -89,7 +89,6 @@ p4 pass
 # A Goblin that died still has its subtype for its dies trigger's targets (CR 702.16b, 608.2h).
 [actions]
 p1 op DESTROY @doomed
-p1 pass
 
 [expect]
 zone @doomed graveyard

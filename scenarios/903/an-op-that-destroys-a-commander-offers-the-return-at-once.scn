@@ -1,0 +1,53 @@
+# Four seats: p3's commander is exiled and its return declined; a direct op then
+# puts it onto the battlefield and another destroys it, after the priority loop
+# has finished. State-based actions are checked before the next priority (CR 117.5,
+# 704.3), so p3 is offered the return (CR 903.9a) with no further pass.
+scenario an-op-that-destroys-a-commander-offers-the-return-at-once
+cites 903.9a
+source cr-rule 903.9a
+seats 4
+format commander
+tag commander sba
+
+def "Ash Thane" legendary creature 2/2
+
+[setup]
+commander p3 "Ash Thane" battlefield as @thane
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op EXILE @thane
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose 0
+
+[expect]
+decision p1 priority main1
+zone @thane exile
+
+[actions]
+p1 op GAIN_LIFE p1 1
+
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 op MOVE @thane battlefield
+p1 op DESTROY @thane
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose 1
+
+[expect]
+zone @thane command

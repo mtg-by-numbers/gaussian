@@ -1,11 +1,13 @@
 # Damage that reduces a player's life total to 0 does not end the game until
 # state-based actions are checked before the next player receives priority
-# (CR 119.6, 704.5a).
+# (CR 119.6, 704.5a). A direct op leaves the priority loop as a resolution
+# does, so the check runs when the next verb needs the next decision; it is
+# a four-seat game, which goes on after p2 loses.
 scenario damage-to-zero-loses-at-the-next-check
 cites 119.6
 source cr-rule 119.6
-seats 2
-format duel
+seats 4
+format commander
 tag damage life sba
 def "Ember Imp" creature 1/1
 
@@ -13,6 +15,8 @@ def "Ember Imp" creature 1/1
 card p1 battlefield "Ember Imp" as @src
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
 turn p1 main1
 priority p1
 
@@ -20,15 +24,14 @@ priority p1
 decision p1 priority main1
 
 [actions]
-p1 op DEAL_DAMAGE @src p2 20
+p1 op DEAL_DAMAGE @src p2 40
 
 [expect]
 life p2 0
-alive p2
 
 [actions]
 p1 pass
 
 [expect]
 lost p2
-winner p1
+alive p1
