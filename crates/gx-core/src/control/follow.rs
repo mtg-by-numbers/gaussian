@@ -13,7 +13,8 @@
 //! layer-2 result and before any player receives priority or the turn moves
 //! on: each permanent whose `chars` controller differs from the store's gets
 //! one `ControlChange` row, all in one batch. An effect that ends returns
-//! control the same way (the fold keeps the base in `ctl_base`).
+//! control the same way (the fold keeps the base in `ctl_base`); when the base
+//! controller has left the game the permanent is exiled instead (CR 800.4c).
 //!
 //! The turn start calls [`sync_as_turn_begins`] once the seat's "until your next
 //! turn" durations have ended (CR 611.2b): the returns it makes happen as the
@@ -36,7 +37,7 @@ use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::{self, ObjRef};
-use gx_state::zone;
+use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::{Buffer, ViewId};
 use gx_view::sba_cand::follow_seen;
 
@@ -97,8 +98,20 @@ fn sync_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         };
         let b = cx.batch()?;
         for &(obj, seat) in found {
+            let departed = crate::exec::each::left(cx.g, seat);
+            let wrong = gx_state::mutant::on("control-reverts-to-departed-seat");
+            // CR 800.4c: control would revert to a seat that has left and no
+            // other effect gives the object a controller: it is exiled, never
+            // handed to the departed seat (800.4b). The wrong engine keeps the
+            // revert.
+            if departed && !wrong {
+                let n = cx.layout_seats();
+                let to = pack_dest(zone::exile(n), Pos::Top);
+                cx.emit_with(&Event::zone_move(b, obj, to, Cause::Leave), &[])?;
+                continue;
+            }
             debug_assert!(
-                !crate::exec::each::left(cx.g, seat),
+                !departed || wrong,
                 "CR 800.4b: ControlChange for departed seat {seat}"
             );
             let ev = Event::new(K::ControlChange, b)

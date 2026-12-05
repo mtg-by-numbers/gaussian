@@ -57,9 +57,21 @@ class DiffBase(unittest.TestCase):
         self.tmp = scratch()
         self.repo = self.tmp.name
         git(self.repo, "init", "-q", "-b", "main")
+        self.env = os.environ.get("GITHUB_EVENT_NAME")
+        os.environ["GITHUB_EVENT_NAME"] = "pull_request"
 
     def tearDown(self):
+        if self.env is None:
+            os.environ.pop("GITHUB_EVENT_NAME", None)
+        else:
+            os.environ["GITHUB_EVENT_NAME"] = self.env
         self.tmp.cleanup()
+
+    def test_outside_a_pull_request_event_a_merge_keeps_the_given_base(self):
+        # the pre-push hook after `git merge origin/main`: the first parent is the branch, not main
+        newer, _, _ = stale_merge(self.repo)
+        os.environ.pop("GITHUB_EVENT_NAME", None)
+        self.assertEqual(diffbase.diff_base(newer, cwd=self.repo), (newer, ""))
 
     def test_non_merge_head_keeps_the_given_base(self):
         base = commit(self.repo, "a", "1\n")

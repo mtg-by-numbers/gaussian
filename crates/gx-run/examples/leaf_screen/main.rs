@@ -552,6 +552,7 @@ mod tests {
                 ..Weights::PLAIN
             }
         );
+        assert!(arm_spec("w1.2.3.1.2.0").is_ok());
         for bad in [
             "",
             "leaf1",
