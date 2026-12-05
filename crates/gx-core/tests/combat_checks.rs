@@ -57,17 +57,18 @@ fn two_lure_attackers_allow_either_block_but_not_done() {
 }
 
 /// CR 508.1a, 508.1h-508.1j, 734.1: when an attack cost cannot be paid in the
-/// 508.1i mana window (player taps a dual source for {R} instead of {W}),
-/// payment fails and rolls back to the 508.1a undo mark: the attacker is
-/// untapped and out of combat, the dual source is untapped, and the mana pool
-/// is empty.
+/// 508.1i mana window (the player taps a source for {R}, paying 1 life for
+/// it, instead of {W}), payment fails and rolls back to the 508.1a undo mark:
+/// the attacker is untapped and out of combat, the source is untapped, the
+/// mana pool is empty and the life is back.
 #[test]
 fn unpayable_attack_cost_rolls_back_to_508_1a_undo_mark() {
     let mut w = W::new(13);
     let a = w.active();
     let def = next_seat(a);
     let boar = w.create(TOLL_BOAR_W, a);
-    let dual = w.create(DUAL_WR, a);
+    let pain = w.create(PAIN_WR, a);
+    let life = w.g.seats[usize::from(a)].life;
 
     let d = w.to(DecisionKind::DeclareAttackers);
     assert!(w.codes(&d).contains(&W::attack_code(boar, u32::from(def))));
@@ -77,11 +78,11 @@ fn unpayable_attack_cost_rolls_back_to_508_1a_undo_mark() {
     };
     assert_eq!(d.kind, DecisionKind::Choose);
     assert_eq!(d.topic, Topic::Mana);
-    // Tap dual source for {R} (ability 1) instead of {W} (ability 0): cannot pay {W}!
+    // Tap the source for {R} (ability 1) instead of {W} (ability 0): cannot pay {W}!
     // No mana abilities remain, so the frame goes to PAY, fails, and rolls back to 508.1a!
     let red_code = code(
         class::MANA,
-        gx_core::control::activate::operand(dual.slot, 1),
+        gx_core::control::activate::operand(pain.slot, 1),
     );
     let Outcome::Decision(after) = w.pick(&d, red_code) else {
         panic!("expected DeclareAttackers after rollback");
@@ -89,8 +90,9 @@ fn unpayable_attack_cost_rolls_back_to_508_1a_undo_mark() {
     assert_eq!(after.kind, DecisionKind::DeclareAttackers);
     assert_eq!(w.g.slots[boar.slot as usize].status & status::TAPPED, 0);
     assert_eq!(w.g.slots[boar.slot as usize].status & status::ATTACKING, 0);
-    assert_eq!(w.g.slots[dual.slot as usize].status & status::TAPPED, 0);
+    assert_eq!(w.g.slots[pain.slot as usize].status & status::TAPPED, 0);
     assert_eq!(gx_core::mana::pool(&mut *w.g, a), [0; emana::CELLS]);
+    assert_eq!(w.g.seats[usize::from(a)].life, life, "the life is back");
 }
 
 /// CR 509.1a, 509.1d-509.1f, 734.1: when a block cost cannot be paid in the
@@ -103,7 +105,8 @@ fn unpayable_block_cost_rolls_back_to_509_1a_undo_mark() {
     let def = next_seat(a);
     let atk = w.create(BEAR, a);
     let guard = w.create(TOLL_GUARD_W, def);
-    let dual = w.create(DUAL_WR, def);
+    let pain = w.create(PAIN_WR, def);
+    let life = w.g.seats[usize::from(def)].life;
 
     let o = w.declare_attackers(&[(atk, def)]);
     let Outcome::Decision(d) = w.until(o, |_, d| d.kind == DecisionKind::DeclareBlockers) else {
@@ -117,15 +120,59 @@ fn unpayable_block_cost_rolls_back_to_509_1a_undo_mark() {
     assert_eq!(d.topic, Topic::Mana);
     let red_code = code(
         class::MANA,
-        gx_core::control::activate::operand(dual.slot, 1),
+        gx_core::control::activate::operand(pain.slot, 1),
     );
     let Outcome::Decision(after) = w.pick(&d, red_code) else {
         panic!("expected DeclareBlockers after rollback");
     };
     assert_eq!(after.kind, DecisionKind::DeclareBlockers);
     assert_eq!(w.g.slots[guard.slot as usize].status & status::BLOCKING, 0);
-    assert_eq!(w.g.slots[dual.slot as usize].status & status::TAPPED, 0);
+    assert_eq!(w.g.slots[pain.slot as usize].status & status::TAPPED, 0);
     assert_eq!(gx_core::mana::pool(&mut *w.g, def), [0; emana::CELLS]);
+    assert_eq!(w.g.seats[usize::from(def)].life, life, "the life is back");
+}
+
+/// CR 508.1i, 509.1e, 605.3a: a `{W}` cost and a source with one cost-free
+/// ability per colour. Tapped for {R} the source could not pay, and nothing
+/// else can, so neither window lists the red ability: the white one alone.
+#[test]
+fn a_combat_cost_window_omits_the_colour_that_cannot_pay() {
+    let white = |dual: ObjRef| {
+        code(
+            class::MANA,
+            gx_core::control::activate::operand(dual.slot, 0),
+        )
+    };
+    // The attack cost.
+    let mut w = W::new(13);
+    let a = w.active();
+    let def = next_seat(a);
+    let boar = w.create(TOLL_BOAR_W, a);
+    let dual = w.create(DUAL_WR, a);
+    let d = w.to(DecisionKind::DeclareAttackers);
+    let Outcome::Decision(d) = w.pick(&d, W::attack_code(boar, u32::from(def))) else {
+        panic!("expected mana window");
+    };
+    assert_eq!((d.kind, d.topic), (DecisionKind::Choose, Topic::Mana));
+    assert_eq!(w.codes(&d), [white(dual)]);
+
+    // The block cost.
+    let mut w = W::new(14);
+    let a = w.active();
+    let def = next_seat(a);
+    let atk = w.create(BEAR, a);
+    let guard = w.create(TOLL_GUARD_W, def);
+    let dual = w.create(DUAL_WR, def);
+    let o = w.declare_attackers(&[(atk, def)]);
+    let Outcome::Decision(d) = w.until(o, |_, d| d.kind == DecisionKind::DeclareBlockers) else {
+        panic!("expected declare blockers");
+    };
+    let blk = w.block_code(guard, atk);
+    let Outcome::Decision(d) = w.pick(&d, blk) else {
+        panic!("expected mana window");
+    };
+    assert_eq!((d.kind, d.topic), (DecisionKind::Choose, Topic::Mana));
+    assert_eq!(w.codes(&d), [white(dual)]);
 }
 
 /// CR 508.1d, 508.1h: a player is never required to pay an attack cost to

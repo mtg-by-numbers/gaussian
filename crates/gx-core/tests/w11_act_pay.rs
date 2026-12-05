@@ -39,6 +39,7 @@ const BOG: u16 = 6;
 const PRESS: u16 = 7;
 const GEM: u16 = 8;
 const RITE: u16 = 9;
+const FEN: u16 = 10;
 const ROUTINES: u16 = 100;
 
 const fn word(ty: u8) -> u32 {
@@ -63,6 +64,12 @@ const SACRIFICE: [Leg; 1] = [Leg {
 
 const SACRIFICE_SELF: [Leg; 1] = [Leg {
     kind: leg::SACRIFICE_SELF,
+    n: 1,
+    filter: Filter::ANY,
+}];
+
+const LIFE: [Leg; 1] = [Leg {
+    kind: leg::LIFE,
     n: 1,
     filter: Filter::ANY,
 }];
@@ -135,6 +142,14 @@ impl Book {
             (PAIR, 0) => Some(self.mana(card, 0, &WHITE)),
             (PAIR, 1) => Some(self.mana(card, 1, &BLUE)),
             (BOG, 0) => Some(self.mana(card, 0, &GREEN)),
+            // "{T}: add {U}" and "{T}, pay 1 life: add {W}": the white one
+            // costs more than `{T}`, so the window lists it whatever is owed.
+            (FEN, 0) => Some(self.mana(card, 0, &BLUE)),
+            (FEN, 1) => {
+                let mut a = self.mana(card, 1, &WHITE);
+                a.costs = &LIFE;
+                Some(a)
+            }
             // "Sacrifice this: add {W}" (no `{T}`).
             (GEM, 0) => {
                 let mut a = self.mana(card, 0, &WHITE);
@@ -462,22 +477,54 @@ fn automatic_payment_never_taps_the_reserved_source() {
     assert_eq!(armed.disarm(), 0);
 }
 
-/// CR 601.2h, 734.1: `{W}{U}` from two lands that each add white or blue.
-/// Both tapped for white leave the window stuck; it offers `DONE ABANDON`,
-/// which rolls the whole activation back: both lands untapped, the pool
-/// empty, nothing on the stack, and the seat has priority again.
+/// CR 601.2g, 605.3a: `{W}{U}` from two lands that each add white or blue.
+/// With one tapped for white, the other owes blue: its white ability would
+/// leave the window stuck, so the window does not list it.
+#[test]
+fn the_second_land_lists_only_the_colour_still_owed() {
+    let mut w = World::new(&[PRESS, PAIR, PAIR, BOG], false, true);
+    let d = w.priority();
+    let seat = d.seat;
+    let armed = gx_alloc::check::arm();
+    let pick = w.index(&d, act(at(seat, 0), 0)).expect("listed: W and U");
+    let win = decision(w.apply(&d, pick));
+    assert_eq!(win.topic, Topic::Mana);
+    let ability = |land: u32, i: u8| code(class::MANA, operand(at(seat, land) as u16, i));
+    // Either land may pay either colour while the other is untapped.
+    for (land, i) in [(1, 0), (1, 1), (2, 0), (2, 1)] {
+        assert!(w.index(&win, ability(land, i)).is_some(), "{land} {i}");
+    }
+    let i = w.index(&win, ability(1, 0)).expect("white from the first");
+    let win = decision(w.apply(&win, i));
+    assert_eq!(win.topic, Topic::Mana);
+    assert_eq!(w.index(&win, ability(2, 0)), None, "white: a dead end");
+    let i = w.index(&win, ability(2, 1)).expect("blue from the second");
+    // The bog is still untapped, so the window is posed once more: `DONE`.
+    let win = decision(w.apply(&win, i));
+    let done = w.index(&win, code(class::DONE, 0)).expect("the pool pays");
+    let p = decision(w.apply(&win, done));
+    assert_eq!(p.kind, DecisionKind::Priority);
+    assert_eq!(w.stack_len(), 1);
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 601.2h, 734.1: `{W}{U}` from a land that adds white or blue and one
+/// that adds blue, or white at the cost of 1 life. Both tapped for white
+/// leave the window stuck; it offers `DONE ABANDON`, which rolls the whole
+/// activation back: both lands untapped, the pool empty, the life back,
+/// nothing on the stack, and the seat has priority again.
 #[test]
 fn a_stuck_window_abandons_the_whole_activation() {
-    let mut w = World::new(&[PRESS, PAIR, PAIR, BOG], false, true);
+    let mut w = World::new(&[PRESS, PAIR, FEN, BOG], false, true);
     let d = w.priority();
     let seat = d.seat;
     let snap = w.g.clone();
     let armed = gx_alloc::check::arm();
     let pick = w.index(&d, act(at(seat, 0), 0)).expect("listed: W and U");
     let mut win = decision(w.apply(&d, pick));
-    for land in [1, 2] {
+    for (land, i) in [(1, 0), (2, 1)] {
         assert_eq!(win.topic, Topic::Mana);
-        let white = code(class::MANA, operand(at(seat, land) as u16, 0));
+        let white = code(class::MANA, operand(at(seat, land) as u16, i));
         let i = w.index(&win, white).expect("the land's white ability");
         win = decision(w.apply(&win, i));
     }

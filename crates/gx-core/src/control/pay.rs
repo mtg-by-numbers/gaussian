@@ -13,11 +13,14 @@
 //! - [`open`] is the stage's step: automatic payment's rule when the game
 //!   option is set (05 "Automatic payment"), else the window when the seat
 //!   has a mana ability to activate, else straight to pay.
-//! - [`window`] lists the window: the seat's mana abilities, then `DONE`
-//!   once the pool pays the locked total, or [`ABANDON`] once nothing can.
-//! - [`answer`] answers it: a mana ability pushes its own `Activate` frame
-//!   above (605.3b, no mark of its own: the payer's mark covers it, 734.1);
-//!   `DONE` moves on to pay.
+//! - [`window`] lists the window: the seat's mana abilities (less one that
+//!   gives its source up and leaves the locked total unpayable,
+//!   `activate::sacrifice`), then `DONE` once the pool pays the total, or
+//!   [`ABANDON`] once nothing can.
+//! - [`answer`] answers it, accepting what [`window`] lists and nothing
+//!   else: a mana ability pushes its own `Activate` frame above (605.3b, no
+//!   mark of its own: the payer's mark covers it, 734.1); `DONE` moves on to
+//!   pay.
 
 use core::mem::offset_of;
 
@@ -165,6 +168,14 @@ pub fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 || activate::barred(cx, &bar, slot, i)
                 || !activate::try_activatable(cx, seat, slot, i, true)?
             {
+                return Err(StepError::OutOfRange);
+            }
+            // Only as `window` lists it: an ability that gives its source up
+            // and leaves the total unpayable is not an answer (601.2g).
+            let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
+            let admit = super::admit::admit(cx, f)?;
+            let tap_pay = super::cast::convoke::tap_pay_face(cx, f);
+            if !activate::try_lists(cx, seat, bar, &t, (admit, tap_pay), (slot, i))? {
                 return Err(StepError::OutOfRange);
             }
             activate::begin(cx, seat, slot, i)

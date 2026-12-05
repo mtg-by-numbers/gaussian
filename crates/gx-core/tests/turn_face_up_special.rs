@@ -14,7 +14,7 @@ use gx_core::control::{
 use gx_core::legal::{self, class, code};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op as Instr;
-use gx_prog::spell::{Ability, On, Pips, Spell, Timing, Trigger};
+use gx_prog::spell::{Ability, Leg, On, Pips, Spell, Timing, Trigger, leg};
 use gx_state::event::{Event, EventKind as K, mana};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::rng::Xoshiro256;
@@ -32,6 +32,10 @@ type J = Full;
 const FILL: u16 = 1;
 const GROVE: u16 = 2;
 const PEAK: u16 = 3;
+/// A land with `{T}: add {G}` and `{T}, pay 1 life: add {R}`: the red
+/// ability costs more than `{T}`, so a payment window lists it though it
+/// cannot pay a `{G}` total.
+const MIRE: u16 = 4;
 const COLOSSUS: u16 = 10;
 const RELIC: u16 = 11;
 const SPARK: u16 = 12;
@@ -46,6 +50,14 @@ const DECK: [u16; 30] = [FILL; 30];
 const RT_GROVE_G: u16 = 200;
 const RT_GROVE_R: u16 = 201;
 const RT_PEAK_R: u16 = 202;
+const RT_MIRE_G: u16 = 203;
+const RT_MIRE_R: u16 = 204;
+/// "Pay 1 life" (CR 119.4).
+const LIFE: [Leg; 1] = [Leg {
+    kind: leg::LIFE,
+    n: 1,
+    filter: gx_prog::filter::Filter::ANY,
+}];
 const RT_COLOSSUS: u16 = 210;
 const RT_RELIC: u16 = 211;
 const RT_SPARK: u16 = 212;
@@ -267,6 +279,11 @@ impl Program for Book {
             (GROVE, 0) => Some(self.mana_ability(RT_GROVE_G, &KG)),
             (GROVE, 1) => Some(self.mana_ability(RT_GROVE_R, &KR)),
             (PEAK, 0) => Some(self.mana_ability(RT_PEAK_R, &KR)),
+            (MIRE, 0) => Some(self.mana_ability(RT_MIRE_G, &KG)),
+            (MIRE, 1) => Some(Ability {
+                costs: &LIFE,
+                ..self.mana_ability(RT_MIRE_R, &KR)
+            }),
             _ => None,
         }
     }
@@ -276,6 +293,8 @@ impl Program for Book {
             RT_GROVE_G => self.ability(GROVE, 0, 0),
             RT_GROVE_R => self.ability(GROVE, 0, 1),
             RT_PEAK_R => self.ability(PEAK, 0, 0),
+            RT_MIRE_G => self.ability(MIRE, 0, 0),
+            RT_MIRE_R => self.ability(MIRE, 0, 1),
             _ => None,
         }
     }
@@ -578,11 +597,12 @@ fn e_abandoned_payment_rolls_back_face_down_and_pool() {
     let mut w = World::new(13);
     let armed = gx_alloc::check::arm();
     let seat = w.first_priority_seat();
-    // WISP costs {G}. Seat has one GROVE (taps for {G} or {R}), one PEAK
-    // (taps only for {R}, keeping the window open while stuck), and another
-    // GROVE tapped beforehand for {R} so the pool already holds 1 mana.
+    // WISP costs {G}. Seat has one MIRE (taps for {G}, or for {R} at 1 life),
+    // one PEAK (taps only for {R}, keeping the window open while stuck), and
+    // a GROVE tapped beforehand for {R} so the pool already holds 1 mana.
     let c = w.put_face_down(WISP, seat, 0);
-    let grove = w.create_in(GROVE, seat, zone::battlefield(4));
+    let grove = w.create_in(MIRE, seat, zone::battlefield(4));
+    let life = w.g.seats[usize::from(seat)].life;
     let _peak = w.create_in(PEAK, seat, zone::battlefield(4));
     let floating = w.create_in(GROVE, seat, zone::battlefield(4));
     let dec = w.main1_for(seat);
@@ -597,7 +617,7 @@ fn e_abandoned_payment_rolls_back_face_down_and_pool() {
     let win = w.pick(&dec, act);
     assert_eq!(win.kind, DecisionKind::Choose);
     assert_eq!(win.seat, seat);
-    // Tap GROVE for {R} (ability 1) so the pool now cannot pay {G}.
+    // Tap MIRE for {R} (ability 1) so the pool now cannot pay {G}.
     let tap_r = code(class::MANA, activate::operand(grove.slot, 1));
     let stuck = w.pick(&win, tap_r);
     assert_eq!(stuck.kind, DecisionKind::Choose);
@@ -623,6 +643,11 @@ fn e_abandoned_payment_rolls_back_face_down_and_pool() {
         w.pool_total(seat),
         1,
         "abandoned payment restores pool to original {{R}}"
+    );
+    assert_eq!(
+        w.g.seats[usize::from(seat)].life,
+        life,
+        "abandoned payment restores the life the mana ability cost"
     );
     assert_eq!(w.log.count(K::TurnFaceUp), 0, "no TurnFaceUp emitted");
     assert_eq!(armed.disarm(), 0);

@@ -223,8 +223,10 @@ activated ability, listed by `legal` only with priority, and it uses the stack.
 
 An `Activate` frame also has stage 9, the same window (`control::pay`;
 the stage numbers are 0 propose, 2 targets, 5 total, 9 mana window, 7 pay, 6
-costs, 8 commit). The window lists the caster's mana abilities, then `DONE` (operand 0,
-pay now) once the pool pays the locked total. A caster can spend mana the
+costs, 8 commit). The window lists the caster's mana abilities that keep the
+locked total payable ("Mana potential", *Payment agrees with the listing*),
+then `DONE` (operand 0, pay now) once the pool pays the locked total, and it
+accepts an answer only if it lists it. A caster can spend mana the
 total needed (a filter that turns `{R}` into `{G}`): when neither the pool nor
 the abilities it could still activate (the listing's potential) can pay, the
 window lists `DONE` with operand 1, *abandon*, instead; payment fails and the
@@ -380,6 +382,26 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   locked total, so a flexible gem offers the colours that pay and no other
   (`activate::sacrifice`). Automatic payment tries it last, after the
   mechanical sources cannot pay: a seat whose lands pay keeps the artifact.
+- **A tap gives up the source's other abilities.** Tapping a source for one
+  of its `{T}` mana abilities spends the others, as a sacrifice spends the
+  source. While the pool cannot pay, a source with two or more ready
+  cost-free `{T}` mana abilities (or one beside a `{T}` ability that
+  sacrifices it) lists only those that pass the same test: the pool, what
+  the ability adds and every other source's potential still pay the locked
+  total. A land that adds one mana or, with a count met, two, lists only
+  the second for a cast that needs both, and a land of two colours lists
+  only the colour still owed. Without the rule the window offered an answer
+  whose only continuation was abandon, the rollback posed the same decision
+  again, and a policy that answers by the store alone repeated it until the
+  decision cap. When no such ability of a source passes, the source lists
+  them all as before: the window is stuck and offers abandon, or the
+  potential undercounts what the tap adds (a mana trigger, CR 106.12a), and
+  the rule must never take away the only way to pay. A source with one
+  ability, an ability that costs more than `{T}`, and a window whose pool
+  already pays are not tested (`activate::sacrifice`,
+  `crates/gx-core/tests/w11_act_pay.rs`). The cast and activation
+  window, the attack and block cost window and the answer path read the one
+  listing, so an answer naming an unlisted ability is refused.
 - **A choice is several abilities.** "Add one mana of any one of these
   types" compiles to one mana ability per type, W U B R G then C order,
   each with the source ability's cost and the 605.1a bit (CR 106.1,

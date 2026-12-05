@@ -15,7 +15,7 @@ pub use gx_core::legal::{class, code};
 use gx_prog::combat::{Check, Kind, Scope, flags};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Ability, GENERIC, Pips, Spell, mana_bit};
+use gx_prog::spell::{Ability, GENERIC, Leg, Pips, Spell, leg, mana_bit};
 pub use gx_state::event::{Event, EventKind, mana as emana};
 pub use gx_state::journal::{Full, FullLog, Journal, Undo};
 use gx_state::rng::Xoshiro256;
@@ -71,6 +71,11 @@ pub const GATE_GUARD: u16 = 119;
 pub const VEIL: u16 = 120;
 /// A 3/3 creature, the blocker the veil does not forbid.
 pub const TOWERING_OX: u16 = 121;
+/// A land with `{T}: add {W}` and `{T}, pay 1 life: add {R}`: the red
+/// ability costs more than `{T}`, so a payment window lists it whatever the
+/// locked total needs (the window's "keeps the total payable" test reaches
+/// cost-free abilities only).
+pub const PAIN_WR: u16 = 122;
 
 const MUST_ATK_ROUTINE: u16 = 0x2010;
 const MANA_ROUTINES: u16 = 200;
@@ -78,6 +83,12 @@ const MANA_ROUTINES: u16 = 200;
 const GREEN: [u32; 1] = [emana::word(emana::key(0, 4, emana::GENERIC), 1)];
 const WHITE: [u32; 1] = [emana::word(emana::key(0, 0, emana::GENERIC), 1)];
 const RED: [u32; 1] = [emana::word(emana::key(0, 3, emana::GENERIC), 1)];
+/// "Pay 1 life" (CR 119.4).
+const LIFE_1: [Leg; 1] = [Leg {
+    kind: leg::LIFE,
+    n: 1,
+    filter: gx_prog::filter::Filter::ANY,
+}];
 
 const fn generic_pips(n: u8) -> Pips {
     let mut p = [0u8; 8];
@@ -244,9 +255,14 @@ impl Book {
     fn mana_ab(&self, card: u16, i: u8) -> Option<Ability<'_>> {
         let consts: &'static [u32] = match (card, i) {
             (SPRING_G, 0) => &GREEN,
-            (DUAL_WR, 0) => &WHITE,
-            (DUAL_WR, 1) => &RED,
+            (DUAL_WR | PAIN_WR, 0) => &WHITE,
+            (DUAL_WR | PAIN_WR, 1) => &RED,
             _ => return None,
+        };
+        let costs: &'static [Leg] = if (card, i) == (PAIN_WR, 1) {
+            &LIFE_1
+        } else {
+            &[]
         };
         let routine = MANA_ROUTINES + (card - SPRING_G) * 4 + u16::from(i);
         Some(Ability {
@@ -259,7 +275,7 @@ impl Book {
                 routine,
                 ..Spell::EMPTY
             },
-            costs: &[],
+            costs,
             identity: 0,
             zone: 0,
         })
@@ -269,7 +285,7 @@ impl Book {
 impl Program for Book {
     fn face(&self, card: u16, _face: u8) -> Face {
         match card {
-            SPRING_G | DUAL_WR => Face {
+            SPRING_G | DUAL_WR | PAIN_WR => Face {
                 types: ty::LAND,
                 name: u32::from(card),
                 ..Face::default()

@@ -94,7 +94,7 @@ pub use potential::{
 };
 pub use sacrifice::{first_sacrificing, list_paying_for};
 pub(crate) use sacrifice::{
-    try_first_sacrificing, try_list_paying_for, try_list_paying_for_tap_pay,
+    try_first_sacrificing, try_list_paying_for, try_list_paying_for_tap_pay, try_lists,
 };
 use walk::walk;
 pub(crate) use walk::{controlled, each, mana_mask, try_controlled};

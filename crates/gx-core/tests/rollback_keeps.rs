@@ -14,7 +14,7 @@ use gx_core::control::{
 use gx_core::legal::{self, class, class_of};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Ability, Spell, Timing, mana_bit};
+use gx_prog::spell::{Ability, Leg, Spell, Timing, leg, mana_bit};
 use gx_state::event::{
     EmitError, Event, EventKind as K, SourceFlag, emit, emit::EmitStore, keep, mana,
 };
@@ -37,9 +37,18 @@ const RED: u32 = mana::word(mana::key(0, 3, mana::GENERIC), 1);
 const GREEN: u32 = mana::word(mana::key(0, 4, mana::GENERIC), 1);
 const KR: [u32; 1] = [RED];
 const KG: [u32; 1] = [GREEN];
+/// "Pay 1 life" (CR 119.4): the stone's green ability costs it, so a payment
+/// window lists that ability whatever the locked total needs.
+const LIFE: [Leg; 1] = [Leg {
+    kind: leg::LIFE,
+    n: 1,
+    filter: gx_prog::filter::Filter::ANY,
+}];
 
-/// Invented cards: a `{R}` instant and a dual mana stone
-/// (`{T}: add {R}; {T}: add {G}`).
+/// Invented cards: a `{R}` instant and a dual mana stone (`{T}: add {R}`;
+/// `{T}, pay 1 life: add {G}`). The green ability costs more than `{T}`, so
+/// the payment window lists it though it cannot pay the instant: the way a
+/// payment fails here.
 struct Cards {
     add: [Op; 3],
 }
@@ -61,9 +70,9 @@ impl Cards {
     }
 
     fn stone_ability(&self, i: u8) -> Option<Ability<'_>> {
-        let (consts, routine): (&[u32], u16) = match i {
-            0 => (&KR, 20),
-            1 => (&KG, 21),
+        let (consts, routine, costs): (&[u32], u16, &[Leg]) = match i {
+            0 => (&KR, 20, &[]),
+            1 => (&KG, 21, &LIFE),
             _ => return None,
         };
         Some(Ability {
@@ -76,7 +85,7 @@ impl Cards {
                 routine,
                 ..Spell::EMPTY
             },
-            costs: &[],
+            costs,
             identity: 0,
             zone: 0,
         })

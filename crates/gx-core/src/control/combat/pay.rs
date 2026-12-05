@@ -146,7 +146,10 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     match class_of(action) {
         class::MANA => {
             let (slot, i) = activate::split(arg_of(action));
-            if !activate::try_activatable(cx, seat, slot, i, true)? {
+            // Only as `window` lists it (`activate::sacrifice`).
+            if !activate::try_activatable(cx, seat, slot, i, true)?
+                || !activate::try_lists(cx, seat, activate::Bar::NONE, &t, (0, None), (slot, i))?
+            {
                 return Err(StepError::OutOfRange);
             }
             activate::begin(cx, seat, slot, i)

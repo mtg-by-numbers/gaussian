@@ -6,9 +6,10 @@
 //! untapped on the battlefield and an empty pool, a two-pip spell needing
 //! one pip of each colour (and one needing two pips of one colour) is not
 //! offered, while a one-pip spell of either colour is offered, opens the
-//! mana window listing both abilities, and activating the matching ability
-//! taps the land, adds and spends that one mana (leaving an empty pool) and
-//! puts the spell on the stack; activating the other colour rolls back; and
+//! mana window listing the ability of its colour alone (the other cannot
+//! pay and would spend the land), and activating it taps the land, adds and
+//! spends that one mana (leaving an empty pool) and puts the spell on the
+//! stack; and
 //! activating either ability with priority taps the land and puts one mana
 //! of that colour in the pool. Armed: zero allocations. Fails loudly if the
 //! card release is absent or holds no matching land.
@@ -342,8 +343,9 @@ fn mana_code(slot: u16, ability: u8) -> u32 {
 
 /// Casts the one-pip spell for `which` (0 or 1), activating the matching
 /// ability in the mana window (CR 601.2g, 605.3a), and verifies the two-pip
-/// spells are not offered, the land taps, the pool empties after payment,
-/// and the spell reaches the stack.
+/// spells are not offered, the window lists the colour that pays and not the
+/// other (tapping for it would give up the one that pays), the land taps,
+/// the pool empties after payment, and the spell reaches the stack.
 fn verify_cast_via_mana_window(land: &Lowered, colours: [u8; 2], which: u8) {
     let mut p = Play::new(land, colours);
     let armed = gx_alloc::check::arm();
@@ -391,18 +393,18 @@ fn verify_cast_via_mana_window(land: &Lowered, colours: [u8; 2], which: u8) {
         Topic::Mana,
         "CR 601.2g: casting with an empty pool opens the mana window"
     );
-    let idx0 = p
-        .index(&win, mana_code(source, 0))
-        .expect("first colour mana ability listed in the mana window");
-    let idx1 = p
-        .index(&win, mana_code(source, 1))
-        .expect("second colour mana ability listed in the mana window");
+    let pick = p
+        .index(&win, mana_code(source, which))
+        .expect("the colour that pays is listed in the mana window");
+    assert!(
+        p.index(&win, mana_code(source, 1 - which)).is_none(),
+        "the other colour cannot pay and would spend the land: not listed"
+    );
     assert!(
         p.index(&win, code(class::DONE, 0)).is_none(),
         "DONE is not offered while the pool cannot pay"
     );
 
-    let pick = if which == 0 { idx0 } else { idx1 };
     let after = decision(p.apply(&win, pick));
     let allocs = armed.disarm();
     assert_eq!(allocs, 0, "the engine allocated while armed");
@@ -419,40 +421,6 @@ fn verify_cast_via_mana_window(land: &Lowered, colours: [u8; 2], which: u8) {
         p.index(&after, cast_code(other_one)).is_none(),
         "with the land tapped and pool empty, no second spell is offered"
     );
-}
-
-/// Activating the non-matching colour in the mana window cannot pay the
-/// one-pip cost and rolls back the cast (CR 601.2h, 734.1).
-fn verify_wrong_colour_rolls_back(land: &Lowered, colours: [u8; 2]) {
-    let mut p = Play::new(land, colours);
-    let armed = gx_alloc::check::arm();
-    let d = p.first_priority();
-    let seat = d.seat;
-    let s = usize::from(seat);
-    let source = p.slots.source[s];
-    let one_a = p.slots.one_a[s];
-
-    let cast_at = p
-        .index(&d, cast_code(one_a))
-        .expect("one-pip spell of colour 0 is offered");
-    let win = decision(p.apply(&d, cast_at));
-    assert_eq!(win.kind, DecisionKind::Choose);
-    assert_eq!(win.topic, Topic::Mana);
-    let wrong = p
-        .index(&win, mana_code(source, 1))
-        .expect("second colour mana ability listed in the mana window");
-    let after = decision(p.apply(&win, wrong));
-    let allocs = armed.disarm();
-    assert_eq!(allocs, 0, "the engine allocated while armed");
-    assert_eq!(after.kind, DecisionKind::Priority);
-    assert!(!p.tapped(source), "rollback untaps the land");
-    assert_eq!(
-        p.pool_by_type(seat),
-        [0; mana::TYPES],
-        "rollback empties pool"
-    );
-    assert_eq!(p.stack_len(), 0, "rollback leaves the stack empty");
-    assert_eq!(p.zone_of(one_a), zone::hand(s), "spell returns to hand");
 }
 
 /// Activating ability `which` with priority (CR 605.3a, 605.3b) does not use
@@ -515,7 +483,6 @@ fn a_real_choice_land_pays_either_colour() {
 
     verify_cast_via_mana_window(land, colours, 0);
     verify_cast_via_mana_window(land, colours, 1);
-    verify_wrong_colour_rolls_back(land, colours);
     verify_priority_mana_activation(land, colours, 0);
     verify_priority_mana_activation(land, colours, 1);
     println!(
