@@ -4,19 +4,34 @@
 //! The sweep (`docs/reports/scaling-32.md`) plays `runs/m1-soak.toml`'s four
 //! Commander decks (001, 002, 004, 005, cyclic orders, stand-ins) and stops a
 //! game at its first capacity stall. A stall is the same at every worker
-//! count, so each one is a property of its (policy, seat order, seed). This
-//! test replays those games and, at the stall, prints every store pool with
-//! its size, how full it got over the game, and — for the pool that ran out —
-//! what was in it.
+//! count, so each one is a property of its (policy, seat order, seed). At the
+//! stall the test prints every store pool with its size, how full it got and
+//! — for the pool that ran out — what was in it.
 //!
-//! [`POOL`] fingerprints the four decks' linked cards and is information only:
-//! every game must match its recorded outcome exactly, under any pool. When
-//! the fingerprint differs from [`POOL`] one line `stall_repro: POOL CHANGED`
-//! names both, and a mismatch still fails. A card change that moves a recorded
-//! game re-records in its own PR: `STALL_RECORD=1 cargo test --release -p
-//! gx-bench --test stall_repro -- --nocapture`, then paste the `POOL` line and
-//! each `expect:` line the run prints into this file. A panic, a game that
-//! neither ends nor stalls, or two runs of one seed that differ also fail.
+//! Two tests:
+//!
+//! - [`the_stalls_replay_from_state_blobs`] (the gate): each stall case's
+//!   repro file in `tests/stall_repro/` holds the state blob of the store at
+//!   the decision just before the stall, the decision and its answer, and
+//!   its cards' Oracle ids (the format: `stall_repro/blob.rs`). The test
+//!   decodes the store, links a program of those cards alone, answers the
+//!   decision and expects the same outcome. It reads no deck list and no
+//!   seed, so a card change elsewhere in the four decks does not move it.
+//! - [`the_sweeps_seeds_replay`] (ignored: it plays every case from its seed
+//!   over the live card pool, which any card change in the four decks
+//!   moves): the recorder. Every game must match its recorded outcome
+//!   exactly; [`POOL`] fingerprints the four decks' linked cards and is
+//!   information only (`stall_repro: POOL CHANGED` names both).
+//!
+//! Re-record (after a store layout or `IR_VERSION` change, a lowering change
+//! to a card a stall uses, or a moved seed game):
+//! `STALL_RECORD=1 cargo test --release -p gx-bench --test stall_repro --
+//! --ignored --nocapture`. It rewrites every stall case's repro file, and
+//! prints the `POOL` line and an `expect:` line per game to paste into this
+//! file; a stall that is gone becomes `Ends`, and its repro file and
+//! [`BLOBS`] row go. A repro file this build cannot read fails the gate with
+//! that command; it never passes silently. A panic, a game that neither ends
+//! nor stalls, or two runs that differ also fail.
 //!
 //! It asserts what each game runs out of. Every cause is a capacity at its
 //! size: a store layout — the locked-set pool (`06-locked-set.toml`), the slot
@@ -27,22 +42,36 @@
 
 gx_alloc::install!();
 
+#[path = "stall_repro/blob.rs"]
+mod blob;
 #[path = "../examples/play/mod.rs"]
 mod play;
+#[path = "stall_repro/pools.rs"]
+mod pools;
+
+/// A [`BLOBS`] row: the file `stall_repro/<name>.blob` and its outcome.
+macro_rules! blob {
+    ($name:literal, $e:expr) => {
+        (
+            $name,
+            include_bytes!(concat!("stall_repro/", $name, ".blob")),
+            $e,
+        )
+    };
+}
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use gx_bench::real::Real;
+use gx_bench::real::{Missing, Real};
 use gx_bench::real_cmdr::link::{self, List, Pool as CardPool};
 use gx_bench::real_cmdr::{Reach, SPELLS};
 use gx_bench::transition::n4::{Policy, RealWorld, Seating};
 use gx_core::control::{Decision, Outcome, game::Options};
-use gx_state::event::emit::{ce_scope, combat_at};
+use gx_state::event::EmitStore;
 use gx_state::journal::Full;
-use gx_state::store::n4::{self, Store};
-use gx_state::zone;
-use gx_view::derive::ViewId;
+use gx_state::store::n4::Store;
+use pools::{capacity_of, holders, pools, view_name};
 
 const M1_SOAK: &str = include_str!("../../../runs/m1-soak.toml");
 const IDS: [(&str, &str); 4] = [
@@ -122,9 +151,9 @@ enum Expect {
     /// this test cannot read — a `Scratch` staging buffer, or a store pool
     /// holding rows the transition has staged but not yet flushed.
     Unseen(&'static str),
-    // A `derived` view's own pool running out prints as `View(<name>)`; no
-    // recorded game stalls that way on today's pool, so no `Expect` names it
-    // (#1994's view repro ended at c807fdebb92f4ab2; STALL-BLOB-1 re-captures it).
+    /// It stops because a `derived` view's own pool ran out, which is not in
+    /// the store: the view's name.
+    View(&'static str),
 }
 
 /// One game: the sweep's policy, seat order and seed, and what it does.
@@ -179,9 +208,11 @@ const NAMED: [Case; 5] = [
 
 /// The sweep's other stalls (uniform policy, `runs/m1-soak.toml`'s decks, seeds 1 to
 /// 2,500 on main `144e4cec85`; the staging and view stalls re-found at seeds 1 to
-/// 4,000 on this pool): one game per cause. The rest of each kind
-/// are counted in `.agy-pr.md`.
-const FOUND: [Case; 7] = [
+/// 4,000 on pool `7998ea82`, and the view and slot stalls at seeds 1 to 1,500
+/// on pool `c807fdeb`): one game per cause. The rest of each kind
+/// are counted in `.agy-pr.md`. Seeds 95 and 1620 no longer stall on this
+/// pool; their #1994 stalls live on in [`BLOBS`].
+const FOUND: [Case; 9] = [
     Case {
         policy: Policy::Uniform,
         order: "0123",
@@ -224,155 +255,58 @@ const FOUND: [Case; 7] = [
         seed: 1620,
         expect: Expect::Ends,
     },
+    Case {
+        policy: Policy::Uniform,
+        order: "3012",
+        seed: 666,
+        expect: Expect::View("chars"),
+    },
+    Case {
+        policy: Policy::Uniform,
+        order: "2301",
+        seed: 1085,
+        expect: Expect::Full("slots"),
+    },
 ];
 
-/// One store buffer: its name, its size in rows, and its live rows.
-struct Buf {
-    name: &'static str,
-    size: usize,
-    live: usize,
+/// Every repro file (`stall_repro/blob.rs`) and the outcome its replay
+/// must give. A file is named for the seed game it was cut from and the
+/// first eight digits of the [`POOL`] it was recorded on; the recorder
+/// (module doc) writes one per stalling seed case. A file outlives its seed:
+/// the #1994 staging and view stalls (seeds 95 and 1620, pool `7998ea82`)
+/// replay here though their seeds no longer stall.
+const BLOBS: [(&str, &[u8], Expect); 6] = [
+    blob!("commander-3012-2133-c807fdeb", Expect::Full("locked sets")),
+    blob!("uniform-0123-435-c807fdeb", Expect::Unseen("Staging")),
+    blob!("uniform-3012-666-c807fdeb", Expect::View("chars")),
+    blob!("uniform-2301-1085-c807fdeb", Expect::Full("slots")),
+    blob!("uniform-0123-95-7998ea82", Expect::Unseen("Staging")),
+    blob!("uniform-2301-1620-7998ea82", Expect::View("chars")),
+];
+
+/// A case's repro file name, less `.blob`.
+fn stem(c: &Case) -> String {
+    format!("{}-{}-{}", policy_name(c.policy), c.order, c.seed)
 }
 
-/// Live rows of a pool: its `rows` less the set bits of its free mask.
-fn live(free: &[u32], rows: usize) -> usize {
-    (0..rows)
-        .filter(|i| !free.get(i / 32).is_some_and(|w| w & (1 << (i % 32)) != 0))
-        .count()
+/// A case's name in the test's lines.
+fn case_name(c: &Case) -> String {
+    format!(
+        "{} order {} seed {}",
+        policy_name(c.policy),
+        c.order,
+        c.seed
+    )
 }
 
-/// A buffer of `rows` rows with a free mask.
-fn buf(name: &'static str, rows: usize, free: &[u32]) -> Buf {
-    Buf {
-        name,
-        size: rows,
-        live: live(free, rows),
+/// `e` as [`Report::outcome`] spells it.
+fn want(e: Expect) -> String {
+    match e {
+        Expect::Ends => "Ends".to_owned(),
+        Expect::Full(n) => format!("Full({n})"),
+        Expect::Unseen(n) => format!("Unseen({n})"),
+        Expect::View(n) => format!("View({n})"),
     }
-}
-
-/// The combat table's rows in use: the header's `n_combatants`, which holds
-/// the count of rows written (0 for none).
-fn combat_rows(g: &Store) -> usize {
-    let at = combat_at::N_COMBATANTS;
-    let raw = match g.combat.get(at..at + 2) {
-        Some(&[lo, hi]) => u16::from_le_bytes([lo, hi]),
-        _ => 0,
-    };
-    usize::from(raw).min(g.combatants.len())
-}
-
-/// Every pool of the four-seat store, and the slot table.
-fn pools(g: &Store) -> Vec<Buf> {
-    vec![
-        Buf {
-            name: "slots",
-            size: g.slots.len(),
-            live: g.slots.iter().filter(|s| s.zone != zone::NONE).count(),
-        },
-        Buf {
-            name: "slots (bitmap)",
-            size: g.slots.len(),
-            live: live(&g.free, g.slots.len()),
-        },
-        buf("ce records", g.ce.len(), &g.ce_free),
-        buf("locked sets", g.locked.len(), &g.locked_free),
-        buf("pending triggers", g.pending.len(), &g.pending_free),
-        buf("delayed triggers", g.delayed.len(), &g.delayed_free),
-        buf("trigger records", g.trig_records.len(), &g.trig_free),
-        buf("shields", g.shields.len(), &g.shields_free),
-        buf("lki records", g.lki.len(), &g.lki_free),
-        buf("targets", g.targets.len(), &g.targets_free),
-        buf("choices", g.choices.len(), &g.choices_free),
-        buf("links", g.links.len(), &g.links_free),
-        buf("patches", g.patches.len(), &g.patches_free),
-        buf("piles", g.piles.len(), &g.piles_free),
-        buf("counter spill", g.counter_spill.len(), &g.counter_free),
-        Buf {
-            name: "combatants",
-            size: g.combatants.len(),
-            live: combat_rows(g),
-        },
-    ]
-}
-
-fn dur_name(k: u8) -> &'static str {
-    match k {
-        0 => "indefinite",
-        1 => "end-of-turn",
-        2 => "until-step",
-        3 => "while-on-battlefield",
-        4 => "while-controlled",
-        5 => "until-your-next-turn",
-        6 => "end-of-combat",
-        _ => "unknown",
-    }
-}
-
-/// What filled `name`: the card that made each live row (`names[card - 1]`),
-/// its zone or its role.
-fn holders(name: &str, g: &Store, names: &[String]) -> String {
-    let card = |r: u32| {
-        gx_state::store::resolve(&g.slots, gx_state::store::ObjRef::from_u32(r))
-            .and_then(|i| g.slots.get(usize::from(i)))
-            .map(|s| s.card)
-            .and_then(|c| names.get(usize::from(c).checked_sub(1)?))
-            .cloned()
-            .unwrap_or_else(|| "gone".to_owned())
-    };
-    let mut tally: BTreeMap<String, usize> = BTreeMap::new();
-    let mut add = |k: String| *tally.entry(k).or_default() += 1;
-    match name {
-        "slots" => {
-            for s in g.slots.iter() {
-                if s.zone == zone::NONE {
-                    continue;
-                }
-                let token = if s.status & zone::status::TOKEN != 0 {
-                    " token"
-                } else {
-                    ""
-                };
-                add(format!("{:?}{token}", zone::kind(s.zone, n4::N)));
-            }
-        }
-        "ce records" => {
-            for (k, r) in g.ce.iter().enumerate() {
-                if !row_free(&g.ce_free, k) {
-                    add(format!("{} ({})", card(r.src), dur_name(r.dur_kind)));
-                }
-            }
-        }
-        "locked sets" => {
-            for (k, r) in g.ce.iter().enumerate() {
-                if ce_scope::set(r.scope).is_some() && !row_free(&g.ce_free, k) {
-                    add(card(r.src));
-                }
-            }
-        }
-        "pending triggers" => {
-            for (k, p) in g.pending.iter().enumerate() {
-                if !row_free(&g.pending_free, k) {
-                    add(card(p.source));
-                }
-            }
-        }
-        "combatants" => {
-            for c in g.combatants.iter().take(combat_rows(g)) {
-                add(match c.flags & 0b11 {
-                    1 => "attacker",
-                    2 => "blocker",
-                    3 => "attacked permanent",
-                    _ => "none",
-                }
-                .to_owned());
-            }
-        }
-        _ => add("not readable from the test".to_owned()),
-    }
-    format!("{tally:?}")
-}
-
-fn row_free(free: &[u32], k: usize) -> bool {
-    free.get(k / 32).is_some_and(|w| w & (1 << (k % 32)) != 0)
 }
 
 /// What one replayed game did.
@@ -390,15 +324,10 @@ struct Report {
 }
 
 impl Report {
-    fn print(&self, c: &Case) {
+    fn print(&self, name: &str) {
         println!(
-            "{} order {} seed {}: {} turns, {} decisions, {}",
-            policy_name(c.policy),
-            c.order,
-            c.seed,
-            self.turns,
-            self.decisions,
-            self.end
+            "{name}: {} turns, {} decisions, {}",
+            self.turns, self.decisions, self.end
         );
         for (name, size, at, high) in &self.pools {
             let full = if at == size { " FULL" } else { "" };
@@ -447,41 +376,47 @@ impl Report {
     }
 }
 
-/// The capacity and its numbers from a stall's debug text:
-/// `Stall(CapacityExceeded { what: Staging, need: 1, free: 0 })`.
-fn capacity_of(msg: &str) -> Option<(String, u32, u32)> {
-    fn field<'a>(msg: &'a str, key: &str) -> Option<&'a str> {
-        let at = msg.find(key)? + key.len();
-        let rest = &msg[at..];
-        let end = rest.find([',', '}']).unwrap_or(rest.len());
-        Some(rest[..end].trim())
-    }
-    Some((
-        field(msg, "what: ")?.to_owned(),
-        field(msg, "need: ")?.parse().ok()?,
-        field(msg, "free: ")?.parse().ok()?,
-    ))
+/// The store at the decision before a stall, as [`blob::Repro`] needs it:
+/// the blob, the decision (seat, kind byte, list length) and its answer.
+struct Cut {
+    blob: Vec<u8>,
+    decision: (u8, u8, u16),
+    index: u16,
 }
 
-/// The name of `derived` view `id`.
-fn view_name(id: u32) -> String {
-    match ViewId::ALL.get(id as usize) {
-        Some(v) => format!("{v:?}").to_lowercase(),
-        None => format!("view {id}"),
-    }
-}
-
-/// Replays `c`, measuring every pool at each decision.
-fn replay(cards: &CardPool, lists: &[List], c: &Case) -> Report {
+/// Replays `c`, measuring every pool at each decision; with `cut`, also
+/// keeps the store at decision `cut` (counted from 0) and its answer.
+fn replay(cards: &CardPool, lists: &[List], c: &Case, cut: Option<u64>) -> (Report, Option<Cut>) {
+    use gx_blob::StoreCodec;
     let (mut w, mut d) = seat(cards, lists, c.seed, c.policy).expect("a seated game");
     let mut high: Vec<usize> = pools(w.store()).iter().map(|p| p.live).collect();
     let mut end = String::new();
     let mut stall = None;
+    let mut kept = None;
     while w.stats.turns <= TURNS {
         for (h, p) in high.iter_mut().zip(pools(w.store())) {
             *h = (*h).max(p.live);
         }
-        match w.play_j::<Full>(&d) {
+        let at_cut = cut == Some(w.stats.decisions);
+        let mut posed = ([0u32; 512], 0usize);
+        let mut blob = Vec::new();
+        if at_cut {
+            blob = vec![0u8; <Store as StoreCodec>::MAX_BYTES];
+            let n = w.store().encode(&mut blob).expect("the store encodes");
+            blob.truncate(n);
+            posed.1 = w.posed(&d, &mut posed.0).3;
+        }
+        let o = w.play_j::<Full>(&d);
+        if at_cut {
+            let index = posed.0[..posed.1].iter().position(|&x| x == w.stats.chosen);
+            let index = index.expect("the answer is listed") as u16;
+            kept = Some(Cut {
+                blob,
+                decision: (d.seat, d.kind as u8, d.count),
+                index,
+            });
+        }
+        match o {
             Ok(Outcome::Decision(next)) => d = next,
             Ok(Outcome::Over) => {
                 end = "ended".to_owned();
@@ -501,20 +436,41 @@ fn replay(cards: &CardPool, lists: &[List], c: &Case) -> Report {
     if end.is_empty() {
         end = "turn cap".to_owned();
     }
-    let now = pools(w.store());
+    let (turns, decisions) = (w.stats.turns, w.stats.decisions);
+    let r = report_of(
+        w.store(),
+        &w.real.names,
+        (turns, decisions),
+        end,
+        stall,
+        high,
+    );
+    (r, kept)
+}
+
+/// The report of a game that stopped at store `g` with `end` and `stall`;
+/// `high` is each pool's highest count over the game.
+fn report_of(
+    g: &Store,
+    names: &[String],
+    (turns, decisions): (u32, u64),
+    end: String,
+    stall: Option<String>,
+    high: Vec<usize>,
+) -> Report {
+    let now = pools(g);
     let filled_by = match stall.as_deref().and_then(capacity_of) {
         None => String::new(),
         Some((what, need, _)) if what == "View" => {
             format!("the {} view's pool, in derived", view_name(need))
         }
         Some(_) => match now.iter().find(|p| p.live == p.size) {
-            Some(p) => format!("{}: {}", p.name, holders(p.name, w.store(), &w.real.names)),
+            Some(p) => format!("{}: {}", p.name, holders(p.name, g, names)),
             None => {
                 "no store pool: a Scratch staging buffer or a pool full of staged rows".to_owned()
             }
         },
     };
-    let (turns, decisions) = (w.stats.turns, w.stats.decisions);
     Report {
         turns,
         decisions,
@@ -523,14 +479,124 @@ fn replay(cards: &CardPool, lists: &[List], c: &Case) -> Report {
         pools: now
             .iter()
             .zip(high)
-            .map(|(p, h)| (p.name, p.size, p.live, h))
+            .map(|(p, h)| (p.name, p.size, p.live, h.max(p.live)))
             .collect(),
         filled_by,
     }
 }
 
 #[test]
-fn the_sweeps_capacity_stalls_replay() {
+fn the_stalls_replay_from_state_blobs() {
+    let pool = match CardPool::load() {
+        Ok(p) => p,
+        Err(Missing::Absent) => {
+            println!("stall_repro: SKIP: card data is absent");
+            return;
+        }
+        Err(e) => panic!("{e:?}"),
+    };
+    let mut bad = Vec::new();
+    // Every seed case that stalls has its repro file.
+    for c in NAMED
+        .iter()
+        .chain(&FOUND)
+        .filter(|c| c.expect != Expect::Ends)
+    {
+        let pre = format!("{}-", stem(c));
+        if !BLOBS
+            .iter()
+            .any(|(s, _, e)| s.starts_with(&pre) && *e == c.expect)
+        {
+            bad.push(format!("{}: no repro file {pre}*.blob", case_name(c)));
+        }
+    }
+    for &(stem, file, expect) in &BLOBS {
+        let name = format!("{stem}.blob");
+        let read = blob::read(file).and_then(|r| Ok((blob::program(&pool, &r.ids)?, r)));
+        let (l, r) = match read {
+            Ok(x) => x,
+            Err(why) => {
+                bad.push(format!("{name}: {why}"));
+                continue;
+            }
+        };
+        // The file is binary and names no card.
+        if let Some(n) = l
+            .names
+            .iter()
+            .find(|n| n.len() >= 4 && contains(file, n.as_bytes()))
+        {
+            bad.push(format!("{name} holds a card name ({} bytes)", n.len()));
+        }
+        let mut runs = Vec::new();
+        for _ in 0..2 {
+            match blob::replay(&r, &l) {
+                Ok((mut g, Ok(stall))) => {
+                    let turns = EmitStore::regions(&mut *g).turn_plan.turn_no;
+                    let end = "capacity stall, from its blob".to_owned();
+                    let high = vec![0; pools(&g).len()];
+                    runs.push(report_of(&g, &l.names, (turns, 0), end, Some(stall), high));
+                }
+                Ok((_, Err(other))) => bad.push(format!("{name}: {other}, no stall")),
+                Err(why) => bad.push(format!("{name}: {why}")),
+            }
+        }
+        let [one, two] = &runs[..] else { continue };
+        one.print(&name);
+        let got = one.outcome();
+        if two.outcome() != got || two.stall != one.stall {
+            bad.push(format!("{name}: two replays of its blob differ"));
+        }
+        if got != want(expect) {
+            bad.push(format!("{name}: {got}, wanted {}", want(expect)));
+        }
+    }
+    if !bad.is_empty() {
+        bad.push(format!(
+            "a repro moved or no longer reads: re-record: {}",
+            blob::RECORD
+        ));
+    }
+    assert!(bad.is_empty(), "\n{}", bad.join("\n"));
+}
+
+/// A repro file this build cannot read is an error that says why, never a
+/// pass: another `IR_VERSION`, another store layout, a truncation, a
+/// changed byte in the store blob.
+#[test]
+fn a_repro_this_build_cannot_read_is_an_error() {
+    use gx_blob::StoreCodec;
+    let file = BLOBS[0].1;
+    let r = blob::read(file).expect("the recorded file reads");
+    let bumped = |at: usize, why: &str| {
+        let mut f = file.to_vec();
+        f[at] ^= 0xff;
+        let e = blob::read(&f).err().unwrap_or_default();
+        assert!(e.contains(why), "byte {at}: {e:?}");
+    };
+    bumped(0, "not a stall repro");
+    bumped(4, "file format");
+    bumped(6, "IR_VERSION");
+    bumped(10, "store blob schema");
+    let short = blob::read(&file[..file.len() - 1])
+        .err()
+        .unwrap_or_default();
+    assert!(short.contains("truncated"), "{short:?}");
+    let mut b = r.blob.clone();
+    let at = b.len() / 2;
+    b[at] ^= 1;
+    let mut g = Box::new(Store::EMPTY);
+    assert!(g.decode(&b).is_err(), "a changed byte decodes");
+}
+
+/// Whether `hay` holds `needle`.
+fn contains(hay: &[u8], needle: &[u8]) -> bool {
+    hay.windows(needle.len()).any(|w| w == needle)
+}
+
+#[test]
+#[ignore = "plays every case from its seed over the live card pool: the recorder (module doc)"]
+fn the_sweeps_seeds_replay() {
     let rf = play::RunFile::parse(Path::new("runs/m1-soak.toml"), M1_SOAK, play::POLICIES)
         .expect("a run file");
     let prep = match play::prepare(&rf.run, &ids) {
@@ -548,10 +614,11 @@ fn the_sweeps_capacity_stalls_replay() {
         println!("POOL: {now}");
     } else if now != POOL {
         println!(
-            "stall_repro: POOL CHANGED recorded={POOL} now={now}; re-record with \
-             STALL_RECORD=1 cargo test --release -p gx-bench --test stall_repro -- --nocapture"
+            "stall_repro: POOL CHANGED recorded={POOL} now={now}; re-record: {}",
+            blob::RECORD
         );
     }
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/stall_repro");
     let mut bad = Vec::new();
     for c in NAMED.iter().chain(&FOUND) {
         let order = orders
@@ -562,17 +629,14 @@ fn the_sweeps_capacity_stalls_replay() {
             .iter()
             .map(|&k| prep.lists[usize::from(k)].clone())
             .collect();
-        let r = replay(&prep.pool, &four, c);
-        r.print(c);
+        let (r, _) = replay(&prep.pool, &four, c, None);
+        r.print(&case_name(c));
         let got = r.outcome();
-        let name = format!(
-            "{} order {} seed {}",
-            policy_name(c.policy),
-            c.order,
-            c.seed
-        );
+        let name = case_name(c);
         // The game is deterministic: a second run of the seed must agree.
-        let again = replay(&prep.pool, &four, c);
+        // Recording, it keeps the store at the stalling decision.
+        let cut = (record && r.stall.is_some()).then_some(r.decisions);
+        let (again, kept) = replay(&prep.pool, &four, c, cut);
         if again.outcome() != got || again.decisions != r.decisions || again.end != r.end {
             bad.push(format!(
                 "{name}: two runs differ ({got}, {})",
@@ -584,26 +648,32 @@ fn the_sweeps_capacity_stalls_replay() {
             bad.push(format!("{name}: {} (neither ends nor stalls)", r.end));
         }
         if record {
+            if let Some(k) = kept {
+                let ids = blob::card_ids(&prep.pool, &four);
+                let file = blob::write(&blob::Repro {
+                    decision: k.decision,
+                    index: k.index,
+                    ids,
+                    blob: k.blob,
+                });
+                let path = dir.join(format!("{}-{}.blob", stem(c), &now[..8]));
+                std::fs::write(&path, file).expect("the repro file is written");
+                println!("wrote {}", path.display());
+            }
             println!("expect: {name}: {}", expect_src(&got));
             continue;
         }
-        let want = match c.expect {
-            Expect::Ends => "Ends".to_owned(),
-            Expect::Full(n) => format!("Full({n})"),
-            Expect::Unseen(n) => format!("Unseen({n})"),
-        };
         // The outcome must match exactly, under any pool.
-        if got != want {
-            bad.push(format!("{name}: {got}, wanted {want}"));
+        if got != want(c.expect) {
+            bad.push(format!("{name}: {got}, wanted {}", want(c.expect)));
         }
     }
     if !bad.is_empty() {
-        bad.push(
-            "an outcome moved: re-record with `STALL_RECORD=1 cargo test --release -p gx-bench \
-             --test stall_repro -- --nocapture` and paste the POOL and `expect:` lines; a card \
-             change that moves a recorded game re-records in its own PR"
-                .to_owned(),
-        );
+        bad.push(format!(
+            "an outcome moved: re-record with `{}` and paste the POOL and `expect:` lines; a card \
+             change that moves a recorded game re-records in its own PR",
+            blob::RECORD
+        ));
     }
     assert!(bad.is_empty(), "\n{}", bad.join("\n"));
 }
