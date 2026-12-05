@@ -20,6 +20,7 @@
 //!   intervening "if" is checked again (CR 603.4), then the effect runs.
 
 use gx_state::event::emit::act_kind;
+use gx_state::event::emit::kind_of;
 use gx_state::event::emit::{NO_LKI, TRIG_RECORD_WORDS, bytes_to_words, pending_to_bytes, pflag};
 use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, bucket, emit, next_batch};
 use gx_state::journal::{FullLog, Journal};
@@ -196,7 +197,7 @@ fn candidates<G: EmitStore + ?Sized>(
     ev: &Event,
     from: u8,
 ) -> Option<Bits> {
-    let kind = ev.event_kind()?;
+    let kind = kind_of(ev.kind)?;
     if idx.kinds() & kind.mask() == 0 {
         return None;
     }
@@ -277,7 +278,7 @@ fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     if f & (filter::CREATURE | filter::YOURS | filter::OTHER | filter::SELF) == 0 {
         return true;
     }
-    if ev.event_kind() != Some(K::ZoneMove) {
+    if kind_of(ev.kind) != Some(K::ZoneMove) {
         return false;
     }
     let same = at.subject == e.source;
@@ -395,7 +396,7 @@ fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     m: &Matches,
 ) -> EntryMatch {
     let ev = at.ev;
-    if ev.event_kind() == Some(K::StepBegin)
+    if kind_of(ev.kind) == Some(K::StepBegin)
         && e.qualifier != 0
         && ev.c() + 1 != u32::from(e.qualifier)
     {
@@ -403,7 +404,7 @@ fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     }
     // CR 122.1a: a counters row's qualifier is the counter kind it hears
     // (`gx-view::trig_index::program_entry`), never a step id.
-    if ev.event_kind() == Some(K::AddCounters)
+    if kind_of(ev.kind) == Some(K::AddCounters)
         && e.qualifier != 0
         && ev.c() & 0xff != u32::from(e.qualifier)
     {
@@ -525,7 +526,7 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
     // 03 catalogue: life in `b`, damage in `c`, a count in `c`'s bits 8 up
     // (REVIEW-main F14).
     // A count past the row's two bytes saturates, never wraps (F28).
-    let amount = match ev.event_kind() {
+    let amount = match kind_of(ev.kind) {
         Some(K::GainLife | K::LoseLife) => ev.b,
         Some(K::DamageDealt) => ev.c(),
         Some(K::AddCounters) => ev.c() >> 8,
@@ -555,7 +556,7 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
 /// battlefield: an `Unattach` or host-change `Attach` (CR 603.10c), whose
 /// pending row holds the object's LKI with its pre-batch host (608.2h).
 fn live_unattach(e: &TrigEntry, ev: &Event) -> bool {
-    e.flags & flags::LOOK_BACK != 0 && matches!(ev.event_kind(), Some(K::Unattach | K::Attach))
+    e.flags & flags::LOOK_BACK != 0 && matches!(kind_of(ev.kind), Some(K::Unattach | K::Attach))
 }
 
 /// Phase 3's tail (and phase 4's emit): one `TriggerPend` per match, in

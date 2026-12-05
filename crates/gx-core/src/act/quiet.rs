@@ -1,5 +1,6 @@
 //! Empty-batch and quiet-batch commit paths of `gx-core::act` (D4).
 
+use gx_state::event::emit::kind_of;
 use gx_state::event::{EmitStore, Event, EventKind as K, commit_guard, emit, guard, undo_guard};
 use gx_state::journal::{FullLog, Journal, MarkOps};
 
@@ -38,7 +39,7 @@ pub(super) fn quiet<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         && !g.regions().mb.is_open()
     {
         let mut row = Event { batch, ..*ev };
-        if row.event_kind() == Some(K::Draw) {
+        if kind_of(row.kind) == Some(K::Draw) {
             row.a = draw_nth(g, row.seat(), 0);
         }
         emit::<J, L, G>(g, d, log, &row, payload).map_err(|err| ActError::Emit { row: 0, err })?;
@@ -67,7 +68,7 @@ pub(super) fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         // The current top is the k-th card phase 2 named (`resolved`):
         // the batch's earlier draws took the k cards above it.
         let mut row = Event { batch, ..*ev };
-        if row.event_kind() == Some(K::Draw) {
+        if kind_of(row.kind) == Some(K::Draw) {
             row.a = draw_nth(g, row.seat(), 0);
         }
         emit::<J, L, G>(g, d, log, &row, payload)

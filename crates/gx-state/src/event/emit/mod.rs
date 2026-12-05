@@ -117,6 +117,24 @@ pub mod act_kind {
     pub const BLOCKERS_DECLARED: u8 = 3;
 }
 
+/// [`EventKind::from_u8`] for each byte, built from it at compile time.
+const KIND_OF: [Option<K>; 256] = {
+    let mut t = [None; 256];
+    let mut b = 0;
+    while b < 256 {
+        t[b] = K::from_u8(b as u8);
+        b += 1;
+    }
+    t
+};
+
+/// The kind of kind byte `b`: [`Event::event_kind`]'s answer as one table
+/// read, inlined, where that call goes out of line (P5).
+#[inline(always)]
+pub const fn kind_of(b: u8) -> Option<K> {
+    KIND_OF[b as usize]
+}
+
 // ---------------------------------------------------------------- errors
 
 /// Why an emit, a batch or a rollback did nothing (the store is unchanged,
@@ -582,7 +600,7 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     ev: &Event,
     payload: &[u16],
 ) -> Result<ObjRef, EmitError> {
-    let kind = ev.event_kind().ok_or(EmitError::Undefined(ev.kind))?;
+    let kind = kind_of(ev.kind).ok_or(EmitError::Undefined(ev.kind))?;
     let w = WRITES[kind as usize];
     // Each read below takes its own `Regions`, so none is built whole on
     // the stack for a fold that reads a few fields (`fold_hot`).

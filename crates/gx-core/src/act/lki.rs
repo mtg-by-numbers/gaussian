@@ -23,6 +23,7 @@
 //! moves an object and no source LKI is owed. The snapshot buffer lives only
 //! in the cold capture path.
 
+use gx_state::event::emit::kind_of;
 use gx_state::event::emit::source_lki_cause;
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, push_ability};
 use gx_state::journal::{FullLog, Journal};
@@ -149,7 +150,7 @@ impl BeforeRow {
     /// `ev`'s subject from one slot lookup, and reports whether that slot has
     /// an attachment link (`attached != ObjRef::NONE`).
     pub(crate) fn capture<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> (Self, bool) {
-        match ev.event_kind() {
+        match kind_of(ev.kind) {
             Some(K::ZoneMove) => {
                 let r = g.regions();
                 gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a))
@@ -179,7 +180,7 @@ impl BeforeRow {
     pub(crate) fn find(before: &[Self], rows: &[Event], obj: u32) -> Option<Self> {
         rows.iter()
             .zip(before.iter())
-            .find(|(ev, _)| ev.event_kind() == Some(K::ZoneMove) && ev.a == obj)
+            .find(|(ev, _)| kind_of(ev.kind) == Some(K::ZoneMove) && ev.a == obj)
             .map(|(_, &b)| b)
     }
 }
@@ -189,7 +190,7 @@ pub(super) fn lki_of<G: EmitStore + ?Sized>(
     g: &mut G,
     ev: &Event,
 ) -> Option<gx_state::store::d01_store_identity_zones::Slot> {
-    if ev.event_kind() != Some(K::ZoneMove) {
+    if kind_of(ev.kind) != Some(K::ZoneMove) {
         return None;
     }
     let r = g.regions();
@@ -213,7 +214,10 @@ pub(super) fn with_hosts<G: EmitStore + ?Sized>(
     {
         let r = g.regions();
         for (dst, ev) in hosts.iter_mut().zip(rows) {
-            if !matches!(ev.event_kind(), Some(K::ZoneMove | K::Unattach | K::Attach)) {
+            if !matches!(
+                kind_of(ev.kind),
+                Some(K::ZoneMove | K::Unattach | K::Attach)
+            ) {
                 continue;
             }
             let Some(si) = gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a)) else {
@@ -281,7 +285,7 @@ impl Snaps<'_> {
 /// Whether `ev` is a non-creation `ZoneMove` naming a live object.
 #[inline]
 fn is_object_move(ev: &Event) -> bool {
-    ev.event_kind() == Some(K::ZoneMove) && ev.cause != zone::Cause::Create as u8 && ev.a != 0
+    kind_of(ev.kind) == Some(K::ZoneMove) && ev.cause != zone::Cause::Create as u8 && ev.a != 0
 }
 
 /// Whether `ev` removes an object from its zone as a resolving target
@@ -289,7 +293,7 @@ fn is_object_move(ev: &Event) -> bool {
 /// ability (CR 608.2h, 701.6a, 113.7).
 #[inline]
 pub(super) fn is_target_departure(ev: &Event) -> bool {
-    is_object_move(ev) || (ev.event_kind() == Some(K::PopStack) && ev.a != 0)
+    is_object_move(ev) || (kind_of(ev.kind) == Some(K::PopStack) && ev.a != 0)
 }
 
 /// Whether `slot` on the stack is an ability awaiting LKI capture for `src`:
@@ -310,7 +314,7 @@ pub(super) fn watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool
             has_move = true;
             break;
         }
-        if ev.event_kind() == Some(K::PopStack) && ev.a != 0 {
+        if kind_of(ev.kind) == Some(K::PopStack) && ev.a != 0 {
             has_pop = true;
         }
     }
