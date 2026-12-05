@@ -1,0 +1,60 @@
+//! `gx-scenario::run::engine::mutant::cr_compile_700`: wrong compiles of the
+//! defined words of CR 700 that are filters, the wrong engines that break the
+//! producer itself (docs/hld/16-scenarios.md, "Oracle faces"). A variant is a
+//! one-line wrong branch in `gx-compile` behind `toggle::on("name")`, turned
+//! on while the scenario's `oracle` card table is built ([`toggle`] names it).
+//! To add one: add the variant to `group!`, a `toggle` arm, a `SCOPED` row (CR
+//! ids, the scenario stems that must fail on it) and a `HOMES` row, and the
+//! toggle call site.
+
+group! {
+    CrCompile700;
+    /// "Historic" forgets the Sagas of its list of artifacts, legendaries and
+    /// Sagas (wrong, CR 700.6).
+    HistoricForgetsSagas,
+    /// "Historic" forgets the legendaries of its list (wrong, CR 700.6).
+    HistoricForgetsLegendaries,
+    /// "Outlaw" forgets the Pirates of its list of Assassins, Mercenaries,
+    /// Pirates, Rogues and Warlocks (wrong, CR 700.12).
+    OutlawForgetsPirates,
+}
+
+/// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
+/// read the card text it breaks.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped wrong compiles: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::HistoricForgetsSagas,
+        &["700.6"],
+        &["historic-means-artifact-legendary-or-saga"],
+    ),
+    (
+        M::HistoricForgetsLegendaries,
+        &["700.6"],
+        &["historic-means-artifact-legendary-or-saga"],
+    ),
+    (
+        M::OutlawForgetsPirates,
+        &["700.12"],
+        &["an-outlaw-is-an-assassin-mercenary-pirate-rogue-or-warlock"],
+    ),
+];
+
+/// The module each wrong compile breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::HistoricForgetsSagas, "gx-compile::filter::word"),
+    (M::HistoricForgetsLegendaries, "gx-compile::filter::word"),
+    (M::OutlawForgetsPirates, "gx-compile::filter::word"),
+];
+
+/// The toggle name a wrong compile turns on in `gx_compile::toggle`.
+pub const fn toggle(m: M) -> &'static str {
+    match m {
+        M::HistoricForgetsSagas => "historic-forgets-sagas",
+        M::HistoricForgetsLegendaries => "historic-forgets-legendaries",
+        M::OutlawForgetsPirates => "outlaw-forgets-pirates",
+    }
+}
