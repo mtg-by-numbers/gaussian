@@ -6,9 +6,15 @@
 //! tiers, so the four places of a game always sum to 10.
 //!
 //! A block is one seed: the mean of the candidate's four rotation games,
-//! stalled games excluded. The interval is `mean +- 1.96 * sd / sqrt(n)`
-//! with the sample standard deviation over the `n` blocks (report only: no
-//! arm is chosen by it).
+//! stalled games excluded, so the interval is already clustered by seed. Two
+//! intervals are kept side by side (LEAF-5): `lo..hi` is `mean +- 1.96 * sd /
+//! sqrt(n)` with the sample standard deviation over the `n` blocks, the one
+//! every earlier report printed and the owner's rule reads; `t_lo..t_hi`
+//! replaces 1.96 with Student's t for `n - 1` degrees of freedom
+//! ([`t975`]), which is what a 95% interval over few blocks needs (2.262 at
+//! ten blocks). [`detectable`] is the smallest mean whose t interval would
+//! clear the null at this spread and this many blocks. Report only: no arm
+//! is chosen by any of it.
 
 use crate::game::{N, Played};
 
@@ -127,11 +133,47 @@ pub struct Estimate {
     pub hi: Option<f64>,
     /// The value a pairing that says nothing would give (0.25 and 2.5).
     pub null: f64,
+    /// The blocks the estimate is over.
+    pub n: usize,
+    /// The sample standard deviation of a block; 0 below two blocks.
+    pub sd: f64,
+    /// The low end of the 95% interval by Student's t ([`t975`]).
+    pub t_lo: Option<f64>,
+    /// Its high end.
+    pub t_hi: Option<f64>,
 }
 
-/// [`Estimate`] over `blocks`: `mean +- 1.96 * sd / sqrt(n)`, the sample
-/// standard deviation. One block gives a zero-width interval, none give
-/// `None`.
+/// Student's t at 0.975 for `df` degrees of freedom: the table to 30, then
+/// the Cornish-Fisher expansion about the normal quantile (within 0.0005 of
+/// the table from 31 on). `df = 0` has no interval and answers infinity.
+pub fn t975(df: usize) -> f64 {
+    const TABLE: [f64; 30] = [
+        12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160,
+        2.145, 2.131, 2.120, 2.110, 2.101, 2.093, 2.086, 2.080, 2.074, 2.069, 2.064, 2.060, 2.056,
+        2.052, 2.048, 2.045, 2.042,
+    ];
+    match df {
+        0 => f64::INFINITY,
+        1..=30 => TABLE[df - 1],
+        _ => {
+            let z = 1.959_964f64;
+            let d = df as f64;
+            let (z3, z5) = (z * z * z, z * z * z * z * z);
+            z + (z3 + z) / (4.0 * d) + (5.0 * z5 + 16.0 * z3 + 3.0 * z) / (96.0 * d * d)
+        }
+    }
+}
+
+/// The smallest mean whose t interval's low end clears `null` with block
+/// spread `sd` over `n` blocks: `null + t975(n - 1) * sd / sqrt(n)`. `None`
+/// below two blocks, where there is no spread to read.
+pub fn detectable(sd: f64, n: usize, null: f64) -> Option<f64> {
+    (n >= 2).then(|| null + t975(n - 1) * sd / (n as f64).sqrt())
+}
+
+/// [`Estimate`] over `blocks`: `mean +- 1.96 * sd / sqrt(n)` and the same
+/// with [`t975`], the sample standard deviation. One block gives a zero-width
+/// `lo..hi` and no t interval, none give `None`.
 pub fn estimate(blocks: &[f64], null: f64) -> Estimate {
     let n = blocks.len();
     if n == 0 {
@@ -140,6 +182,10 @@ pub fn estimate(blocks: &[f64], null: f64) -> Estimate {
             lo: None,
             hi: None,
             null,
+            n: 0,
+            sd: 0.0,
+            t_lo: None,
+            t_hi: None,
         };
     }
     let count = n as f64;
@@ -151,11 +197,16 @@ pub fn estimate(blocks: &[f64], null: f64) -> Estimate {
         (ss / (count - 1.0)).sqrt()
     };
     let half = 1.96 * sd / count.sqrt();
+    let t_half = (n >= 2).then(|| t975(n - 1) * sd / count.sqrt());
     Estimate {
         mean: Some(mean),
         lo: Some(mean - half),
         hi: Some(mean + half),
         null,
+        n,
+        sd,
+        t_lo: t_half.map(|h| mean - h),
+        t_hi: t_half.map(|h| mean + h),
     }
 }
 
@@ -295,6 +346,47 @@ mod tests {
         assert_eq!(sides(&above), Some(true));
         let below = estimate(&[0.0, 0.0, 0.1], 0.25);
         assert_eq!(sides(&below), Some(false));
+    }
+
+    #[test]
+    fn t_quantile_975() {
+        // The table's own values, and the expansion against the table.
+        for (df, want) in [(1, 12.706), (9, 2.262), (30, 2.042)] {
+            assert_eq!(t975(df), want, "df {df}");
+        }
+        for (df, want) in [(49, 2.010), (99, 1.984), (199, 1.972)] {
+            assert!((t975(df) - want).abs() < 0.0006, "df {df}: {}", t975(df));
+        }
+        assert!(t975(31) < t975(30) && t975(1_000_000) > 1.9599);
+        assert!(t975(0).is_infinite());
+    }
+
+    #[test]
+    fn the_t_interval_is_wider_at_few_blocks() {
+        // Ten blocks alternating 0 and 0.5: mean 0.25, sd sqrt(0.625 / 9).
+        let b = [0.0, 0.5, 0.0, 0.5, 0.0, 0.5, 0.0, 0.5, 0.0, 0.5];
+        let e = estimate(&b, 0.25);
+        let sd = (0.625f64 / 9.0).sqrt();
+        assert_eq!(e.n, 10);
+        assert!((e.sd - sd).abs() < 1e-12);
+        let half = 2.262 * sd / 10f64.sqrt();
+        assert!((e.t_lo.unwrap() - (0.25 - half)).abs() < 1e-12, "{e:?}");
+        assert!((e.t_hi.unwrap() - (0.25 + half)).abs() < 1e-12, "{e:?}");
+        assert!(e.t_lo < e.lo && e.t_hi > e.hi, "t is the wider one");
+        // One block: a zero-width normal interval and no t interval.
+        let one = estimate(&[0.5], 0.25);
+        assert_eq!((one.lo, one.t_lo, one.n), (Some(0.5), None, 1));
+    }
+
+    #[test]
+    fn detectable_is_the_null_plus_one_t_half_width() {
+        // Block sd 0.142 over 50 blocks: 0.25 + 2.010 * 0.142 / sqrt(50).
+        let d = detectable(0.142, 50, 0.25).unwrap();
+        assert!((d - 0.290).abs() < 0.0005, "{d}");
+        let d = detectable(0.262, 50, 0.25).unwrap();
+        assert!((d - 0.324).abs() < 0.0010, "{d}");
+        assert_eq!(detectable(0.2, 1, 0.25), None);
+        assert_eq!(detectable(0.0, 10, 0.25), Some(0.25));
     }
 
     #[test]

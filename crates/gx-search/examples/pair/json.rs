@@ -5,10 +5,11 @@
 //! `commit`, its `command` and its `seats`, and a clock or a machine name
 //! would make two runs of the same commit look different.
 
-use crate::stats::Estimate;
+use crate::seq::{Seq, Verdict};
+use crate::stats::{self, Estimate};
 
 /// The document's schema version. A field's meaning changing bumps it.
-pub const SCHEMA: u32 = 1;
+pub const SCHEMA: u32 = 2;
 
 /// Where a run's decks came from, as the document prints it.
 #[derive(Clone, Copy, Debug)]
@@ -63,6 +64,12 @@ pub struct Report<'a> {
     pub place: Estimate,
     /// The candidate's win share at each seat.
     pub by_seat: &'a [SeatRow],
+    /// The sequential read of the win share, when `--seq` asked for one.
+    pub seq: Option<Seq>,
+    /// The win-share block of every seed played, in seed order.
+    pub win_blocks: &'a [f64],
+    /// The place block of every seed played, in seed order.
+    pub place_blocks: &'a [f64],
 }
 
 /// `s` as a JSON string literal: quotes, backslashes and control characters
@@ -99,14 +106,48 @@ fn strings(v: &[String]) -> String {
     format!("[{}]", parts.join(", "))
 }
 
-/// An [`Estimate`] as its object, one line: `mean`, `lo`, `hi`, `null`.
+/// An [`Estimate`] as its object, one line: `mean`, `lo`, `hi`, `null` (the
+/// 1.96 interval every earlier document printed), then `blocks`, `block_sd`,
+/// the t interval `t_lo`, `t_hi`, and `detectable` (LEAF-5).
 fn estimate(e: &Estimate) -> String {
     format!(
-        "{{\"mean\": {}, \"lo\": {}, \"hi\": {}, \"null\": {}}}",
+        "{{\"mean\": {}, \"lo\": {}, \"hi\": {}, \"null\": {}, \"blocks\": {}, \"block_sd\": {}, \
+         \"t_lo\": {}, \"t_hi\": {}, \"detectable\": {}}}",
         num(e.mean),
         num(e.lo),
         num(e.hi),
-        num(Some(e.null))
+        num(Some(e.null)),
+        e.n,
+        num(Some(e.sd)),
+        num(e.t_lo),
+        num(e.t_hi),
+        num(stats::detectable(e.sd, e.n, e.null))
+    )
+}
+
+/// A list of numbers, one line.
+fn numbers(v: &[f64]) -> String {
+    let parts: Vec<String> = v.iter().map(|&x| num(Some(x))).collect();
+    format!("[{}]", parts.join(", "))
+}
+
+/// The sequential read as its object, or `null` without one.
+fn seq(s: Option<&Seq>) -> String {
+    let Some(s) = s else {
+        return "null".to_owned();
+    };
+    let verdict = match s.verdict {
+        Verdict::Accept => "accept",
+        Verdict::Reject => "reject",
+        Verdict::Undecided => "undecided",
+    };
+    format!(
+        "{{\"delta\": {}, \"tried\": {}, \"verdict\": {}, \"blocks\": {}, \"llr\": {}}}",
+        num(Some(s.delta)),
+        s.tried,
+        quote(verdict),
+        s.blocks,
+        num(s.llr)
     )
 }
 
@@ -154,7 +195,13 @@ pub fn render(r: &Report<'_>) -> String {
     if !r.by_seat.is_empty() {
         o.push_str("\n  ");
     }
-    o.push_str("]\n}\n");
+    o.push_str("],\n");
+    o.push_str(&format!("  \"seq\": {},\n", seq(r.seq.as_ref())));
+    o.push_str(&format!(
+        "  \"blocks\": {{\"win_share\": {}, \"place\": {}}}\n}}\n",
+        numbers(r.win_blocks),
+        numbers(r.place_blocks)
+    ));
     o
 }
 
@@ -198,6 +245,9 @@ mod tests {
             win_share: interval(&[0.0, 0.5], 0.25),
             place: interval(&[2.0, 3.0], 2.5),
             by_seat: &by_seat,
+            seq: Some(crate::seq::walk(&[0.0, 0.5], 0.25, 0.05, 2)),
+            win_blocks: &[0.0, 0.5],
+            place_blocks: &[2.0, 3.0],
         })
     }
 
@@ -228,6 +278,8 @@ mod tests {
                 "win_share",
                 "place",
                 "by_seat",
+                "seq",
+                "blocks",
             ]
         );
     }
@@ -277,10 +329,35 @@ mod tests {
     }
 
     #[test]
+    fn the_estimate_object_adds_the_block_spread_and_the_t_interval() {
+        let text = sample();
+        let line = text
+            .lines()
+            .find(|l| l.trim_start().starts_with("\"win_share\""))
+            .expect("a win_share line");
+        // Two blocks, 0 and 0.5: sd sqrt(0.125), t(1) = 12.706.
+        assert!(
+            line.contains("\"blocks\": 2, \"block_sd\": 0.35355"),
+            "{line}"
+        );
+        for key in ["t_lo", "t_hi", "detectable"] {
+            assert!(line.contains(&format!("\"{key}\": ")), "{key} in {line}");
+        }
+        assert!(
+            text.contains("\"seq\": {\"delta\": 0.05, \"tried\": 2, \"verdict\": \"undecided\", \"blocks\": 2,"),
+            "{text}"
+        );
+        assert!(
+            text.contains("\"blocks\": {\"win_share\": [0.0, 0.5], \"place\": [2.0, 3.0]}"),
+            "{text}"
+        );
+    }
+
+    #[test]
     fn the_document_is_one_object_with_no_trailing_comma() {
         let text = sample();
         assert!(text.starts_with("{\n"));
-        assert!(text.ends_with("]\n}\n"));
+        assert!(text.ends_with("]}\n}\n"));
         assert!(!text.contains(",\n}"), "no trailing comma: {text}");
     }
 }
