@@ -149,14 +149,6 @@ fn numbers_refuse() {
             Value::Expr(Box::new(Expr::OpponentsWithMore(Measure::Life))),
             "engine:opponents with more not built",
         ),
-        (
-            Value::Expr(Box::new(Expr::Performed(0))),
-            "engine:performed amount not built",
-        ),
-        (
-            Value::Expr(Box::new(Expr::Devotion(1))),
-            "engine:devotion not built",
-        ),
     ];
     for (v, want) in cases {
         stub(refusal(gain(v)), want);
@@ -212,35 +204,17 @@ fn filters_refuse() {
     );
 }
 
-#[test]
-fn moved_set_refuses() {
-    let got = refusal(Effect::GainLife(
-        PlayerSet::One(PlayerRef::You),
-        Value::Count(Box::new(ObjSet::Moved(0))),
-    ));
-    stub(got, "engine:moved this way not built");
-}
-
-/// `CostPart::Move` is built (tests/move_cost.rs).
+/// `CostPart::Move` and `CostPart::ReduceGenericEach` are built (M1 chunk, #2144).
 #[test]
 fn cost_parts_refuse() {
     let artifact = Filter::Type(CardType::Artifact);
-    let cases = [
-        (
-            CostPart::ReduceGenericEach {
-                per: 1,
-                filter: artifact.clone(),
-            },
-            "engine:cost reduce each not built",
-        ),
-        (
-            CostPart::ReduceGenericIf {
-                amount: 1,
-                opponent_controls: (3, artifact),
-            },
-            "engine:cost reduce if not built",
-        ),
-    ];
+    let cases = [(
+        CostPart::ReduceGenericIf {
+            amount: 1,
+            opponent_controls: (3, artifact),
+        },
+        "engine:cost reduce if not built",
+    )];
     for (part, want) in cases {
         stub(face(activated(part, Limits::default())), want);
     }

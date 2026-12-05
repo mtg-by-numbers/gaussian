@@ -16,8 +16,7 @@ use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::change::{Amount, Change};
 use gx_ir::effect::{Body, Effect, Recipient};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
-use gx_ir::flow::Cond;
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerSet, Zone};
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 use gx_ir::value::Value;
 
@@ -64,18 +63,6 @@ fn pump() -> Change {
     Change::Pump {
         power: Amount::Fixed(1),
         toughness: Amount::Fixed(1),
-    }
-}
-
-/// An `If` on `cond` that gains one life.
-fn when(cond: Cond) -> Effect {
-    Effect::If {
-        cond,
-        then: vec![Effect::GainLife(
-            PlayerSet::One(PlayerRef::You),
-            Value::Fixed(1),
-        )],
-        otherwise: Vec::new(),
     }
 }
 
@@ -153,15 +140,6 @@ fn attacked_controller_filter_refuses() {
             filter: Filter::AttackedControllerThisCombat,
         })),
         "engine:attacked controller this combat not built",
-    );
-}
-
-/// `Cond::EventSubjectIs` (M1Z-13, CR 603.2, 608.2h).
-#[test]
-fn event_subject_condition_refuses() {
-    stub(
-        refusal(when(Cond::EventSubjectIs(Filter::Type(CardType::Land)))),
-        "engine:event subject condition not built",
     );
 }
 
