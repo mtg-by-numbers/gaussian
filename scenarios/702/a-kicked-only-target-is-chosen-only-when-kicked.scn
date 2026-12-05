@@ -1,6 +1,7 @@
 # A part of a kicked spell that has its effect only if the spell was kicked
 # names its targets only then (CR 702.33g, 601.2c): the kicker is announced
-# first, so a kicked cast chooses the second creature as well and destroys both.
+# first, so a kicked cast chooses the second creature as well and destroys both,
+# and a creature neither target named stays.
 scenario a-kicked-only-target-is-chosen-only-when-kicked
 cites 702.33g 601.2c
 source cr-rule 702.33g
@@ -14,6 +15,7 @@ def "Twin Rend" instant cost {0} kicker "{1}" target creature target creature ki
 card p1 hand "Twin Rend" as @rend
 card p2 battlefield "Grave Brute" as @first
 card p2 battlefield "Grave Brute" as @second
+card p2 battlefield "Grave Brute" as @bystander
 mana p1 {C}
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
@@ -28,3 +30,4 @@ p2 pass
 [expect]
 zone @first graveyard
 zone @second graveyard
+zone @bystander battlefield
