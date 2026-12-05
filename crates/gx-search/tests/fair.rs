@@ -315,3 +315,112 @@ fn a_world_is_a_function_of_what_the_seat_may_know() {
 
     determinism_and_allocation(&fx, &mut re);
 }
+
+/// FNV-1a 64 over every slot's identity unit, in slot order.
+fn deal_hash(g: &St) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    let mut eat = |bytes: &[u8]| {
+        for &b in bytes {
+            h = (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    };
+    for s in g.slots.iter() {
+        eat(&s.card.to_le_bytes());
+        eat(&s.face.to_le_bytes());
+        eat(&s.base.to_le_bytes());
+        eat(&s.cmdr.to_le_bytes());
+        eat(&s.origin.to_le_bytes());
+    }
+    h
+}
+
+/// The hashes of the first four roots x four seats x world seeds 0..4,
+/// root-major, then seat, then seed; 0 where the root refuses.
+const DEAL_HASHES: [u64; 64] = [
+    0x29c2fd6d9b11c1ac,
+    0x92ec063c6e8ad334,
+    0xc0a31345a3c2d408,
+    0xd47d50ddc9e0c620,
+    0xba8e927f57d2a9d8,
+    0x58ed6c304b754c48,
+    0xcf076ee89dfd8d14,
+    0x88c79d4163d54458,
+    0xec0f9ccbc0a26424,
+    0x1c941b7beb3df244,
+    0x569d1820a13f6f20,
+    0x12749d63c2c10330,
+    0xd9129640a9efff1c,
+    0xa6bede2d4c68861c,
+    0xcd3d0731bd3720a0,
+    0xa510045f2b75b5b8,
+    0x1b9ecd17beb75a00,
+    0x7dcd1e1ef71487e4,
+    0x7dbede573d209c20,
+    0x44601453f92c5c60,
+    0x4925282037b5adac,
+    0xc930879d9f69a658,
+    0xf83ecda76db8100c,
+    0x2b6de20331a291b8,
+    0x12cd572277774be8,
+    0x09943c2a5ea3e04c,
+    0x495b4b2a94421850,
+    0xde7f54f3db2db1f8,
+    0xbcf0b17bc88f193c,
+    0xe71ab340e7e4bddc,
+    0xfe1d7df9dff3f77c,
+    0xaad2b9adcbcde2a8,
+    0xbbca7bd3bf3d0418,
+    0xe7dbfea8147cf2ec,
+    0x49f1d13bcf585914,
+    0x803f61d939c098cc,
+    0x1c1ba3a250f0bd78,
+    0x90c8d777ee903c18,
+    0xd91f5d88f5d15474,
+    0x44833cd5c86df690,
+    0xc60fb6a003de5cb0,
+    0x137488d53d2e58b4,
+    0x24105cb7c40d31d8,
+    0x5b4e2894cff5522c,
+    0xb1701a4cc76590dc,
+    0xcfad16b0a3cf088c,
+    0x422b5aeb5388003c,
+    0x996954a0d79eb6bc,
+    0x5a09c6d38ab6ef2c,
+    0xd869f2d5c2266e4c,
+    0xb084f31cea13049c,
+    0xa28a831fd540e944,
+    0x4d4479885f9ee130,
+    0xf5692129b82a75b4,
+    0x57e88de0c069abac,
+    0x46c24cdc22fb5d08,
+    0x766413095a374f3c,
+    0x54b97885b7f77cf0,
+    0x5305c1fda2b44c18,
+    0x6dfe251a0b0a4274,
+    0xd4718e1995251cdc,
+    0xa7faac3a7b63dcf8,
+    0xe78713c83c2df6cc,
+    0x9e626a23f680ed74,
+];
+
+/// The deal's output is pinned: a change to `deal_identities` that moves a
+/// unit shows here first.
+#[test]
+fn the_deal_is_unchanged() {
+    let Some(fx) = roots::build() else {
+        return;
+    };
+    let mut re = Redeal::new();
+    let mut b = Buf::new();
+    let mut got = Vec::new();
+    for r in fx.roots.iter().take(4) {
+        for d in 0..N as u8 {
+            for w in 0..4 {
+                let ok = make(&mut re, (&r.g, &r.d), &mut b, d, ws(w), Steps::ALL).is_ok();
+                got.push(if ok { deal_hash(&b.g) } else { 0 });
+            }
+        }
+    }
+    assert_eq!(got.len(), 64, "fewer than four roots");
+    assert_eq!(got, DEAL_HASHES, "the deal moved: {got:#018x?}");
+}
