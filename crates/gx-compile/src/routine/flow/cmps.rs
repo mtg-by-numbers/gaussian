@@ -71,8 +71,8 @@ pub(super) fn code(c: Cmp) -> u8 {
 /// The row test of "if you're the monarch" (CR 603.4, 726.2): `cond::MONARCH`,
 /// the controller's designation bit read when the event occurs; the routine
 /// reads it again on resolution with a `GET` of `prop::MONARCH`. Another
-/// player's monarchy refuses `engine:intervening if Monarch other`; `None` for
-/// any other condition.
+/// player's monarchy refuses `engine:intervening if Monarch other`; raid is
+/// the raid lane's row (`m1p_raid::row`); `None` for any other condition.
 pub(super) fn monarch(k: &C) -> Result<Option<gx_prog::spell::Cond>, Refusal> {
     match k {
         C::Monarch(gx_ir::filter::PlayerRef::You) => Ok(Some(gx_prog::spell::Cond {
@@ -80,7 +80,8 @@ pub(super) fn monarch(k: &C) -> Result<Option<gx_prog::spell::Cond>, Refusal> {
             ..gx_prog::spell::Cond::NONE
         })),
         C::Monarch(_) => Err("engine:intervening if Monarch other".into()),
-        _ => Ok(None),
+        // CR 508.1, 508.4: "if you attacked this turn", the raid lane's row.
+        _ => super::super::m1p::raid::row(k),
     }
 }
 

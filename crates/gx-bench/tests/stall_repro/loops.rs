@@ -158,3 +158,27 @@ fn a_cast_the_mana_cannot_pay_is_not_offered_again_forever() {
         }
     }
 }
+
+/// Before an "up to" target left unchosen passed the cast's target check (CR
+/// 601.2c: zero to N targets is a legal announcement), seed 5 of the `fixed`
+/// policy over the real Commander decks answered `DONE` at a spell's only,
+/// optional target; the check read the unchosen target as illegal, the cast
+/// was rolled back and offered again, and the same two decisions repeated
+/// for 400000 decisions. Both policies, payment posed, must now end the game
+/// or reach the turn cap.
+#[test]
+fn a_cast_with_its_up_to_target_left_unchosen_is_not_rolled_back() {
+    let c = match gx_bench::real_cmdr::load() {
+        Ok(c) => c,
+        Err(Missing::Absent) => {
+            println!("stall_repro: SKIP: card data is absent");
+            return;
+        }
+        Err(e) => panic!("{e:?}"),
+    };
+    for commander in [true, false] {
+        let turn = play(&c, 5, false, commander);
+        println!("commander={commander} autopay=false seed 5: turn {turn}");
+        assert!(turn > 1, "the game played its turns");
+    }
+}

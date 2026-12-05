@@ -1,0 +1,55 @@
+# "If you attacked this turn" asks about its own controller (CR 508.1,
+# 608.2h): p1 declares an attacker at p2, then p2 casts a check that gains 5
+# life only if its controller attacked this turn, and gains nothing; at p1's
+# end step p1's lamp asks the same for p1 and gains 5.
+scenario another-seats-attack-is-not-an-attack-of-yours
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag combat attack multiplayer
+def "Brush Bear" creature 2/2
+def "Raid Check" instant cost {0} does "GET r1, ctx.controller, #16; JUMP_IF r1, #3; RET; GAIN_LIFE ctx.controller, #5; RET"
+def "Raid Lamp" enchantment triggered end-step "GET r1, ctx.controller, #16; JUMP_IF r1, #3; RET; GAIN_LIFE ctx.controller, #5; RET"
+
+[setup]
+card p1 battlefield "Brush Bear" as @bear
+card p1 battlefield "Raid Lamp" as @lamp
+card p2 hand "Raid Check" as @check
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+p1 pass
+p2 cast @check
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @check graveyard
+life p2 40
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 45

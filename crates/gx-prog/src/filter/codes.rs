@@ -34,6 +34,11 @@ pub mod prop {
     /// 1 if the seat the operand names holds the monarch designation, else 0
     /// (CR 726.2, 726.3): no monarch at all reads 0 for every seat.
     pub const MONARCH: u8 = 15;
+    /// 1 if the seat the operand names declared an attacker this turn, else
+    /// 0 (CR 508.1, 508.4: "if you attacked this turn"; a creature put onto
+    /// the battlefield attacking does not count). Read from the combat
+    /// header's `attacked_seats`, cleared as each turn begins.
+    pub const ATTACKED_THIS_TURN: u8 = 16;
 }
 
 /// `FOR_EACH_SEAT`'s `filter` codes: which seats the loop visits, in turn

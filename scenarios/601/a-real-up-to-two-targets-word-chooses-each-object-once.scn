@@ -1,0 +1,63 @@
+# Four seats. A real artifact creature (Oracle id
+# 14878a5f-7983-4133-a1a7-9d539531e092): "When this creature enters, exile up
+# to two target artifacts and/or enchantments." A variable number of targets
+# is announced target by target (CR 601.2c, through 603.3d for a triggered
+# ability): each pick may be the last ("done"), and the same object can't be
+# chosen more than once for the one word "target" (CR 601.2c). p1 picks p2's
+# artifact, is not offered it again, picks p3's, and both are exiled.
+scenario a-real-up-to-two-targets-word-chooses-each-object-once
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag target trigger oracle
+def "Ruinward Seraph" oracle 14878a5f-7983-4133-a1a7-9d539531e092
+def "Relic Stone" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+def "Iron Walker" oracle 7af75024-6c9b-4844-aeb6-81de25464822
+
+[setup]
+card p1 hand "Ruinward Seraph" as @seraph
+card p2 battlefield "Relic Stone" as @relic
+card p3 battlefield "Iron Walker" as @walker
+mana p1 {5}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @seraph
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @seraph battlefield
+decision p1 choose
+offered target @relic
+offered target @walker
+offered choose done
+
+[actions]
+p1 choose target @relic
+
+[expect]
+decision p1 choose
+not-offered target @relic
+offered target @walker
+offered choose done
+
+[actions]
+p1 choose target @walker
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @relic exile
+zone @walker exile
+zone @seraph battlefield

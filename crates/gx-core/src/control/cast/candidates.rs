@@ -16,6 +16,7 @@ use super::SLOT_BASE;
 use crate::exec::zone_code;
 
 pub(crate) mod feasible;
+pub(crate) mod upto;
 use crate::target;
 pub(crate) use feasible::joint::listed;
 
@@ -272,7 +273,7 @@ pub(crate) fn targets_feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     if spell.divide | u16::from(spell.modes) != 0 {
         return super::modes::feasible(cx, spell, slot, seat);
     }
-    for t in spell.targets {
+    for (i, t) in spell.targets.iter().enumerate() {
         // 702.174m: a gift-only target is only chosen after a promise;
         // 702.33g: a kicked-only one only when kicked (not yet announced).
         if t.gift_only || t.kicked_only {
@@ -285,7 +286,8 @@ pub(crate) fn targets_feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         } else {
             first_candidate(cx, t, slot, (seat, 0))?.is_some()
         };
-        if !found {
+        // CR 601.2c: an "up to" target may be left unchosen.
+        if !found && !upto::optional(cx.env.derive.prog.up_to_targets(spell.routine), i) {
             return Ok(false);
         }
     }

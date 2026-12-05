@@ -332,7 +332,12 @@ impl<B: MarkOps> Regions<'_, B> {
             *b = atk as u8;
         }
         self.or_byte(at::DEFENDING, 1 << def);
-        self.or_byte(at::ATTACKED_SEATS + atk, 1 << def);
+        // CR 508.4: a creature put onto the battlefield attacking never
+        // attacked, so its seat did not attack this turn ("raid"). Engine
+        // point: the entered row counts as an attack.
+        if !entered || crate::mutant::on("attacked-seats-count-entered") {
+            self.or_byte(at::ATTACKED_SEATS + atk, 1 << def);
+        }
         if !entered {
             self.or_byte(at::FLAGS, header_flag::ATTACKERS);
         }
