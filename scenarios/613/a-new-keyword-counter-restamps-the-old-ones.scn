@@ -1,0 +1,56 @@
+# One more keyword counter of a kind the creature already has gives every
+# counter of that kind the new counter's timestamp (CR 613.7c), so all of them
+# are newer than an Aura that removes all abilities. Before the second counter
+# the older flying counter is removed by the Aura (CR 613.1f); after it the
+# flying counters apply after the Aura and the attacker cannot be blocked by
+# a creature without flying or reach.
+scenario a-new-keyword-counter-restamps-the-old-ones
+cites 613.7c 613.1f
+source cr-rule 613.7c
+seats 2
+format duel
+tag layer counters keyword combat attach
+def "Filler Bear" creature 2/2
+def "Silencing Charm" enchantment aura cost {0} target creature lose-abilities attached
+
+[setup]
+card p1 battlefield "Filler Bear" as @bear counter flying 1
+card p2 battlefield "Filler Bear" as @ground
+card p1 hand "Silencing Charm" as @charm
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# The flying counter is older than the Aura.
+[expect]
+has-keyword @bear flying
+
+# Half 1 (the guard): the Aura is newer than the one counter, so it removes it.
+[actions]
+p1 cast @charm target @bear
+p1 pass
+p2 pass
+
+[expect]
+attached @charm @bear
+not-keyword @bear flying
+
+# Half 2: a second flying counter restamps both, newer than the Aura.
+[actions]
+p1 op ADD_COUNTERS @bear flying 1
+
+[expect]
+has-keyword @bear flying
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 attack @bear p2
+p1 pass
+p2 pass
+
+[expect]
+not-offered block @ground @bear
