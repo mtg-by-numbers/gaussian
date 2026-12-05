@@ -12,8 +12,10 @@
 //!   future shuffles or coin flips;
 //! - **blanked**: the value of every linked-ability record whose owner is
 //!   hidden from `d` (the rule `d`'s own blob gets);
-//! - **marked**: every rewritten slot's `CHARS_BASE` and every blanked owner's
-//!   `LINK` dirty, one generation more, so the views that read identity refresh;
+//! - **marked**: a dealt library or hand slot whose pair passes
+//!   `chars::adopt::row_moves` takes the root's row of its card's old slot;
+//!   every other dealt slot's `CHARS_BASE` and every blanked owner's `LINK` are
+//!   marked dirty, one generation more, so the views that read identity refresh;
 //! - **refused**: a root whose open undo records hold a hidden slot's earlier
 //!   identity ([`Refused::MarkHoldsHidden`]).
 //!
@@ -30,6 +32,8 @@ use gx_state::event::{DerivedRegions, EmitDerived, EmitStore};
 use gx_state::fork::n4;
 use gx_state::rng::Xoshiro256;
 use gx_state::store::n4 as lay;
+use gx_view::chars::adopt;
+use gx_view::derive::Buffer;
 use gx_view::seat_view;
 
 /// The four-seat store.
@@ -51,6 +55,10 @@ pub struct Dealt {
     pub moved: u32,
     /// Linked-ability records whose value was blanked.
     pub links_blanked: u32,
+    /// Dealt slots that took the root's row of their card's old slot.
+    pub rows_moved: u32,
+    /// Dealt slots marked `CHARS_BASE` dirty instead.
+    pub rows_marked: u32,
 }
 
 /// Why a root cannot be made into a world.
@@ -80,6 +88,9 @@ pub struct Redeal {
     /// Owner slots of the links the last blank touched.
     pub(crate) link_owners: Box<[u16]>,
     pub(crate) n_links: usize,
+    /// The root's pinned slots, for the last [`Self::mark_derived`].
+    pub(crate) pinned: [u32; adopt::WORDS],
+    move_rows: bool,
 }
 
 impl Default for Redeal {
@@ -111,13 +122,24 @@ impl Redeal {
             wide: vec![0; lay::S].into_boxed_slice(),
             link_owners: vec![0; lay::S / 2].into_boxed_slice(),
             n_links: 0,
+            pinned: [0; adopt::WORDS],
+            move_rows: true,
         }
+    }
+
+    /// Whether [`Self::mark_derived`] moves rows with their cards (the
+    /// default) or marks every dealt slot (the reference path).
+    pub fn set_move_rows(&mut self, on: bool) {
+        self.move_rows = on;
     }
 
     /// Makes (`g`, `d`) a world of the root (`root_g`, `root_d`) for searching
     /// seat `seat` and world seed `ws`: the fork, then [`Self::check_marks`],
     /// [`Self::deal_identities`], [`reseed_chance`],
     /// [`Self::blank_hidden_links`] and [`Self::mark_derived`], in that order.
+    /// Precondition: the root's `derived` is current for the root store (true
+    /// of any root maintained through `emit`); a store edited behind `emit`
+    /// must have its `derived` rebuilt before it is a root.
     /// On `Err` the world buffers hold a half-made world: discard them.
     pub fn world(
         &mut self,
@@ -133,11 +155,13 @@ impl Redeal {
         let (hidden, moved) = self.deal_identities(g, seat, ws);
         reseed_chance(g, ws);
         let links_blanked = self.blank_hidden_links(g, seat);
-        self.mark_derived(d);
+        let (rows_moved, rows_marked) = self.mark_derived((root_g, root_d), d);
         Ok(Dealt {
             hidden,
             moved,
             links_blanked,
+            rows_moved,
+            rows_marked,
         })
     }
 
@@ -168,20 +192,58 @@ impl Redeal {
         k
     }
 
-    /// Marks `derived` stale where the deal and the blanking wrote: every
-    /// dealt slot's `CHARS_BASE`, every blanked owner's `LINK`, then one
-    /// generation more of both (which clears the fresh mask).
-    pub fn mark_derived(&mut self, d: &mut Dv) {
-        let mut dr: DerivedRegions<'_> = d.regions();
-        for (t, &c) in self.runs.iter().enumerate() {
-            for &s in self.dealt.get(t * lay::S..t * lay::S + c).unwrap_or(&[]) {
-                dr.set_dirty_slot(usize::from(s), facet::CHARS_BASE);
+    /// Brings `derived` to the dealt world: a dealt library or hand slot whose
+    /// pair passes [`adopt::row_moves`] takes the root's row of its source;
+    /// every other dealt slot's `CHARS_BASE` and every blanked owner's `LINK`
+    /// are marked dirty, then one generation more of the facets marked (which
+    /// clears the fresh mask). `d` is the fork of `root.1`, not yet written.
+    /// Returns (rows moved, rows marked).
+    pub fn mark_derived(&mut self, root: (&St, &Dv), d: &mut Dv) -> (u32, u32) {
+        let (mut moved, mut marked) = (0, 0);
+        let mut any = false;
+        let mv = self.move_rows && adopt::pinned(root.0, d, &mut self.pinned);
+        if mv {
+            let rv = root.1.view();
+            for (dst, src) in self.dealt_pairs() {
+                if adopt::row_moves(root.0, &self.pinned, src, dst) {
+                    any |= adopt::adopt_row(&rv, d, src, dst);
+                    moved += 1;
+                } else {
+                    d.regions().set_dirty_slot(dst, facet::CHARS_BASE);
+                    marked += 1;
+                }
+            }
+            adopt::adopted(d, any);
+        } else {
+            let mut dr: DerivedRegions<'_> = d.regions();
+            for (t, &c) in self.runs.iter().enumerate() {
+                for &s in self.dealt.get(t * lay::S..t * lay::S + c).unwrap_or(&[]) {
+                    dr.set_dirty_slot(usize::from(s), facet::CHARS_BASE);
+                    marked += 1;
+                }
             }
         }
+        let mut dr: DerivedRegions<'_> = d.regions();
         for &s in self.link_owners.iter().take(self.n_links) {
             dr.set_dirty_slot(usize::from(s), facet::LINK);
         }
-        dr.bump(facet::CHARS_BASE | facet::LINK);
+        // The reference path bumps both facets, as it always has; the moving
+        // path only the ones it marked.
+        let mut bump = if mv {
+            0
+        } else {
+            facet::CHARS_BASE | facet::LINK
+        };
+        if mv && marked > 0 {
+            bump |= facet::CHARS_BASE;
+        }
+        if mv && self.n_links > 0 {
+            bump |= facet::LINK;
+        }
+        if bump != 0 {
+            dr.bump(bump);
+        }
+        (moved, marked)
     }
 }
 

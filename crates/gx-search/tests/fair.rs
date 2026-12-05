@@ -26,7 +26,7 @@ use gx_state::fork::n4 as fk;
 use gx_state::journal::Undo;
 use gx_state::zone;
 use roots::{Dv, Fixture, N, Root, St};
-use world::{Steps, snapshot, stale_views, world};
+use world::{Steps, snapshot, snapshot_full, stale_views, world};
 
 const SEARCH_SEED: u64 = 0xfa17_5eed;
 const PERMS: u64 = 3;
@@ -71,8 +71,14 @@ fn fairness(fx: &mut Fixture, re: &mut Redeal, s: Steps, first: bool) -> (u32, u
             for k in 0..PERMS {
                 let w = ws(k as u32);
                 let p = world::perturb(&r.g, d, k);
+                // P(R) needs a `derived` current for P(R): with R's, a moved
+                // row would be R's row of a card P(R) does not hold there, a
+                // difference of the test's making. A zeroed `derived` pulled
+                // for P(R) is current (snapshots zero `gen` and `changed`).
+                let mut pd = Box::new(Dv::ZERO);
+                world::pull_all(&p, &mut pd, &fx.cmdr.book, &mut fx.x);
                 let ra = make(re, (&r.g, &r.d), &mut a, d, w, s);
-                let rb = make(re, (&p, &r.d), &mut b, d, w, s);
+                let rb = make(re, (&p, &pd), &mut b, d, w, s);
                 cases += 1;
                 let mut differ = !world::same_store(&ra, &a.g, &rb, &b.g);
                 if !differ && ra.is_ok() {
@@ -471,4 +477,121 @@ fn the_deal_remembers_its_sources() {
         }
     }
     assert!(pairs > 0, "nothing dealt");
+}
+
+/// Whether the roots' views are all pulled first.
+#[derive(Clone, Copy)]
+enum Roots {
+    AsPosed,
+    Pulled,
+}
+
+fn fixture_roots(fx: &mut Fixture, how: Roots) {
+    let edited = roots::edited(&fx.roots);
+    fx.roots.extend(edited);
+    if let Roots::Pulled = how {
+        for r in &mut fx.roots {
+            world::pull_all(&r.g, &mut r.d, &fx.cmdr.book, &mut fx.x);
+        }
+    }
+}
+
+/// A world of every root and seat with rows moving and with rows marked, over
+/// `ws(0..8)`: every view's bytes equal; returns (worlds, moved, marked).
+fn moved_equals_marked(fx: &mut Fixture, how: Roots) -> (u32, u32, u32) {
+    fixture_roots(fx, how);
+    let (mut re_on, mut re_off) = (Redeal::new(), Redeal::new());
+    re_off.set_move_rows(false);
+    let (mut a, mut b) = (Buf::new(), Buf::new());
+    let (mut worlds, mut moved, mut marked) = (0, 0, 0);
+    for r in &fx.roots {
+        let (mut rm, mut rk) = (0, 0);
+        for d in 0..N as u8 {
+            for w in 0..8 {
+                let on = make(&mut re_on, (&r.g, &r.d), &mut a, d, ws(w), Steps::ALL);
+                let off = make(&mut re_off, (&r.g, &r.d), &mut b, d, ws(w), Steps::ALL);
+                assert!(
+                    world::same_store(&on, &a.g, &off, &b.g),
+                    "{} d={d} w={w}: the stores differ",
+                    r.label
+                );
+                let (Ok(x), Ok(_)) = (on, off) else { continue };
+                worlds += 1;
+                rm += x.rows_moved;
+                rk += x.rows_marked;
+                let book = &fx.cmdr.book;
+                let sa = snapshot_full(&a.g, &mut a.d, book, &mut fx.x);
+                let sb = snapshot_full(&b.g, &mut b.d, book, &mut fx.x);
+                assert_eq!(
+                    sa.differs(&sb),
+                    Vec::<&str>::new(),
+                    "{} d={d} w={w}: moved rows differ from marked rows",
+                    r.label
+                );
+            }
+        }
+        moved += rm;
+        marked += rk;
+        eprintln!("fair: root {}: rows_moved {rm}, rows_marked {rk}", r.label);
+    }
+    let n = fx.roots.len().max(1) as u32;
+    eprintln!(
+        "fair: moved==marked: {worlds} worlds, rows_moved {moved} (mean {} per root), rows_marked {marked} (mean {} per root)",
+        moved / n,
+        marked / n
+    );
+    (worlds, moved, marked)
+}
+
+#[test]
+fn moved_rows_equal_marked_rows() {
+    for how in [Roots::AsPosed, Roots::Pulled] {
+        let Some(mut fx) = roots::build() else {
+            return;
+        };
+        let (worlds, moved, marked) = moved_equals_marked(&mut fx, how);
+        assert!(worlds > 0, "no world made");
+        assert!(marked > 0, "no row was marked");
+        if matches!(how, Roots::Pulled) {
+            assert!(moved > 0, "no row moved");
+        }
+    }
+}
+
+/// From a world with moved rows and one with marked rows, the same 200
+/// decisions are answered the same and end in the same store.
+#[test]
+fn a_moved_world_plays_the_same() {
+    let Some(mut fx) = roots::build() else {
+        return;
+    };
+    let mut re_on = Redeal::new();
+    let mut re_off = Redeal::new();
+    re_off.set_move_rows(false);
+    let (mut a, mut b) = (Buf::new(), Buf::new());
+    let mut played = 0;
+    for r in fx.roots.iter_mut().take(4) {
+        world::pull_all(&r.g, &mut r.d, &fx.cmdr.book, &mut fx.x);
+        // The seat of the posed decision: the first step on a copy.
+        let (mut pg, mut pd) = (Box::new(*r.g), Box::new(*r.d));
+        let seat = roots::play(&fx.cmdr.book, &mut fx.x, &mut pg, &mut pd, 1)
+            .1
+            .unwrap_or(0);
+        let on = make(&mut re_on, (&r.g, &r.d), &mut a, seat, ws(0), Steps::ALL);
+        let off = make(&mut re_off, (&r.g, &r.d), &mut b, seat, ws(0), Steps::ALL);
+        if on.is_err() || off.is_err() {
+            continue;
+        }
+        let (x, _) = roots::play(&fx.cmdr.book, &mut fx.x, &mut a.g, &mut a.d, 200);
+        let (y, _) = roots::play(&fx.cmdr.book, &mut fx.x, &mut b.g, &mut b.d, 200);
+        assert_eq!(x, y, "{}: the answers differ", r.label);
+        assert!(
+            fk::live_eq(&a.g, &b.g),
+            "{}: the final stores differ",
+            r.label
+        );
+        played += x.len();
+    }
+    eprintln!("fair: {played} decisions played in moved and marked worlds");
+    assert!(played > 0, "nothing played");
 }
