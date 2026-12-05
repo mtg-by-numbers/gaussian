@@ -103,7 +103,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::UntilFollowsStaleObject, &["603.7c"]),
     (M::UntilPhaseNeverReturns, &["610.4"]),
     (M::UntilPhaseInAtUntap, &["610.4a"]),
-    (M::UntilPhaseWhenAlreadyLeft, &["610.4b", "610.4c"]),
+    (M::UntilPhaseWhenAlreadyLeft, &["610.4b"]),
     (M::UnearthOpIgnored, &["702.84", "702.84a"]),
 ];
 
