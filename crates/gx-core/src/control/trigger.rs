@@ -290,7 +290,7 @@ fn put_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if program && let Some(t) = targets::trigger_of(cx, p.ability) {
         // CR 603.3c, 700.2a: a modal trigger chooses its mode first, even
         // with no target of its own; 603.3d: then it chooses its targets.
-        let pc = if t.effect.modes > 0 {
+        let pc = if t.effect.modes > 0 && !gx_state::mutant::on("modal-trigger-skips-mode-stage") {
             targets::MODE_PC
         } else if t.effect.targets.is_empty() {
             return Ok(());
