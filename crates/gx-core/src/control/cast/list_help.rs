@@ -6,8 +6,10 @@
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
-use super::super::{Ctx, GameStore, commander};
-use super::{Listing, SlotWalk, castable_in, faces, operand, origin};
+use gx_prog::spell::{Pips, Spell};
+
+use super::super::{Ctx, GameStore, StepError, commander};
+use super::{Listing, SlotWalk, castable_in, convoke, faces, operand, origin};
 use crate::legal::{Held, Sink, class, code};
 
 /// Appends `seat`'s cast actions, `code(CAST, operand(slot, face, mode))`
@@ -119,4 +121,60 @@ fn list_with<
         }
     }
     true
+}
+
+/// The plain path's test once the listing holds its potential: the pay test
+/// first, a few compares, then the target search, which walks zones. The
+/// answer is the conjunction [`castable_card`](super::castable_card) computes
+/// in the other order: the pay test reads the seat's potential, the card and
+/// face (never the slot or a target), the target search reads no pay state,
+/// and an error from either lists nothing (the listing's `unwrap_or(false)`).
+/// The pay answer is kept in `memo.paid` for a later copy, as the other
+/// order keeps it.
+#[inline(always)]
+pub(super) fn pay_first<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+    spell: &Spell<'_>,
+) -> Result<bool, StepError> {
+    let red = origin::own_reduction(cx, seat, card, face)?;
+    let ok = pays_plain(cx, memo, seat, (card, face), spell, &red)?;
+    memo.paid = Some((card, face, ok));
+    Ok(ok && super::targets_feasible(cx, spell, slot, seat)?)
+}
+
+/// The plain path's pay test against the listing's filled potential: the
+/// locked total (with the card's own reduction `red`) is payable under the
+/// card's admission mask, or by convoke when the program casts by other ways.
+/// Reads the card and face, never the slot.
+#[inline(always)]
+pub(super) fn pays_plain<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    seat: u8,
+    (card, face): (u16, u8),
+    spell: &Spell<'_>,
+    red: &Pips,
+) -> Result<bool, StepError> {
+    let admit = super::super::admit::listing_spell(cx, (card, face), None);
+    let t = super::locked_total(spell, red);
+    Ok(memo.pays(&t, admit)
+        || (cx.env.has_casting
+            && convoke::pays_slow(cx, seat, (card, face), memo.supply(), &t, admit)?))
 }
