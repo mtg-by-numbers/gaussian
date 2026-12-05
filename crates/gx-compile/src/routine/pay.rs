@@ -28,7 +28,8 @@
 //! and its filter's words (`gx_prog::filter::Filter::encode`).
 //!
 //! Refused: a routine with more than two payments (`compile:pay count`), `{X}`
-//! (`engine:pay X`), `{T}` or `{Q}` (`engine:pay tap`), counters other than
+//! (`engine:pay X`), a hybrid or Phyrexian symbol (`engine:flex pip in
+//! resolving payment`), a move of a target (`engine:cost names a target`), `{T}` or `{Q}` (`engine:pay tap`), counters other than
 //! a fixed number of one kind from the source (`engine:pay counters`); a leg the
 //! activation cost refuses refuses as it.
 
@@ -116,12 +117,35 @@ fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
         },
         CostPart::PayLife(_) => return Err("engine:cost life".into()),
         // CR 118.3, 602.2b, 406.2: exile cards from the payer's graveyard.
+        // A cost never targets (CR 601.2c): a move of a target is a lowering
+        // defect, refused by name.
+        CostPart::Move {
+            set: ObjSet::One(ObjRef::Target(_)),
+            ..
+        } => return Err("engine:cost names a target".into()),
         CostPart::Move { set, count, to } => {
             match crate::layout::parts::yard_leg(set, *count, *to, st) {
                 Some(r) => r.map_err(|_| "engine:cost part".to_owned())?,
+                // CR 118.3, 602.2b, 400.3, 406.2: a permanent the payer
+                // controls returns to hand or is exiled, the payer choosing,
+                // as an activation's cost does (`gx-core`
+                // `activate::costs::moved`, run by the cost-only frame).
+                None if matches!(
+                    set,
+                    ObjSet::Zone {
+                        zone: Zone::Battlefield,
+                        ..
+                    }
+                ) =>
+                {
+                    crate::layout::parts::move_leg(set, *count, *to, st)?
+                }
                 None => return Err("engine:cost part".into()),
             }
         }
+        // CR 602.2b: tap untapped permanents the payer controls, as an
+        // activation's cost does (`activate::costs::tap`).
+        CostPart::TapUntapped { .. } => crate::layout::parts::leg(part, st)?,
         _ => return Err("engine:cost part".into()),
     })
 }
@@ -134,7 +158,10 @@ fn entry(x: &Pay, st: &Subtypes) -> Result<Vec<u32>, Refusal> {
         match part {
             CostPart::Mana(m) if m.x > 0 => return Err("engine:pay X".into()),
             CostPart::Mana(m) if !m.flex.is_empty() => {
-                return Err("engine:flex pip in ability cost".into());
+                // CR 107.4e, 601.2b: an activation announces each symbol at its
+                // announce stage, which a payment's cost-only frame does not
+                // run (it starts at the total), so the choice is never made.
+                return Err("engine:flex pip in resolving payment".into());
             }
             CostPart::Mana(m) => {
                 for (d, s) in p.iter_mut().zip(pips(m)) {

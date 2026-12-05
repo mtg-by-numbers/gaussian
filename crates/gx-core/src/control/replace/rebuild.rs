@@ -537,7 +537,10 @@ fn rebuilt_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
                 &mut env.derive,
                 rows,
                 batch,
-                env.staging,
+                (
+                    &*env.staging,
+                    Some(&crate::act::shuffle::Via::new(&mut *env.chance)),
+                ),
             )
         }
     })

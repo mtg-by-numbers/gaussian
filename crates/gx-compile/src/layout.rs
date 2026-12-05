@@ -25,7 +25,7 @@ use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::card::Card;
 use gx_ir::cost::CostPart;
 use gx_ir::effect::Body;
-use gx_ir::filter::Filter;
+use gx_ir::filter::{Filter, Zone};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{self, GENERIC, Pips, Timing};
 
@@ -402,6 +402,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     }
     let targets = parts::trigger_targets(&body.targets, st)?;
     let (mut this, rest) = this_of(objects);
+    let rest = from_library(ev, rest);
     let filter = filter::compile(&rest, Site::Other, st)?;
     let (modes, mode_targets) = parts::trigger_modes(body, targets.len())?;
     let c = routine::compile_trigger(body, st, routine::became_in(ev))?;
@@ -442,6 +443,24 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         modes,
         mode_targets,
     })
+}
+
+/// The subject filter of a zone-change row: a move out of a library is heard
+/// in the graveyard bucket, so the subject must also have been in a library
+/// before the move (CR 603.10a: the row looks back at the state before it).
+fn from_library(ev: &gx_ir::ability::TriggerEvent, rest: Filter) -> Filter {
+    use gx_ir::ability::TriggerEvent as T;
+    match ev {
+        T::ZoneChange {
+            from: Some(Zone::Library),
+            ..
+        } if rest == Filter::Any => Filter::Zone(Zone::Library),
+        T::ZoneChange {
+            from: Some(Zone::Library),
+            ..
+        } => Filter::AllOf(vec![Filter::Zone(Zone::Library), rest]),
+        _ => rest,
+    }
 }
 
 /// "Any object", the filter of a row about no object.

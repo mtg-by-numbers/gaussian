@@ -1,0 +1,74 @@
+# "When this spell is countered" is a trigger of the spell itself: its source
+# is the spell on the stack, and it looks back in time (CR 603.10e: "Abilities
+# that trigger when a spell is countered look back in time."). To counter a
+# spell is to cancel it and put it into its owner's graveyard (CR 701.6a: "To
+# counter a spell or ability means to cancel it, removing it from the stack.
+# It doesn't resolve and none of its effects occur. A countered spell is put
+# into its owner's graveyard."), so the spell's controller draws. A spell that
+# resolves was never countered, and one removed because its only target is
+# illegal is not countered either (CR 608.2b: it "doesn't resolve. It's
+# removed from the stack"), so neither triggers.
+scenario a-spell-triggers-when-it-is-countered
+cites 603.10e 701.6a
+source cr-rule 603.10e
+seats 2
+format duel
+tag trigger stack look-back
+def "Hollow Verse" sorcery cost {0} triggered countered this "DRAW ctx.controller, #1; RET" does "RET"
+def "Hush Snare" instant cost {U} target spell does "COUNTER r0; RET"
+def "Marsh Verse" sorcery cost {0} target creature triggered countered this "DRAW ctx.controller, #1; RET" does "DESTROY r0; RET"
+def "Bog Snare" instant cost {B} target creature does "DESTROY r0; RET"
+def "Marsh Vole" creature 2/2
+
+[setup]
+card p1 hand "Hollow Verse" as @verse
+card p1 hand "Hollow Verse" as @verse2
+card p1 hand "Marsh Verse" as @marsh
+card p2 hand "Hush Snare" as @snare
+card p2 hand "Bog Snare" as @bog
+card p2 battlefield "Marsh Vole" as @vole
+mana p2 {U}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Case one: p2 counters the sorcery; it goes to the graveyard and p1 draws.
+[actions]
+p1 cast @verse
+p1 pass
+p2 cast @snare target @verse
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @verse graveyard
+count p1 library 4
+
+# Case two: the same spell resolves; it was not countered, so p1 draws nothing.
+[actions]
+p1 cast @verse2
+p1 pass
+p2 pass
+
+[expect]
+zone @verse2 graveyard
+count p1 library 4
+
+# Case three: its only target is destroyed in response, so it does not resolve
+# (CR 608.2b); that is not a counter, and p1 draws nothing.
+[actions]
+p1 cast @marsh target @vole
+p1 pass
+p2 cast @bog target @vole
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @marsh graveyard
+zone @vole graveyard
+count p1 library 4
