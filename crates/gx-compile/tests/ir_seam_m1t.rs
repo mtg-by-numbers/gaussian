@@ -15,7 +15,7 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::compile;
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet, Relation, Zone};
 use gx_ir::library::Library;
 use gx_ir::shield::CreatedShield;
 use gx_prog::op::{Instr, Opcode};
@@ -96,13 +96,14 @@ fn reflexive_refuses() {
 }
 
 #[test]
-fn sacrifice_any_refuses() {
+fn sacrifice_any_refuses_another_chooser() {
+    // M1T-15 built the controller's own; any other chooser refuses by name.
     assert_eq!(
         refusal(Effect::SacrificeAny {
-            players: PlayerSet::One(PlayerRef::You),
+            players: PlayerSet::All,
             set: battlefield(Filter::Any),
         }),
-        "engine:sacrifice any not built"
+        "engine:sacrifice any players"
     );
 }
 

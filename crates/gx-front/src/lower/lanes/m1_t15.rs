@@ -6,6 +6,13 @@
 //! | `ChooseObjects { player: you, objects: battlefield Permanent set (you control), count: AsManyAsCan 1 }` then `Move { Selected(r) -> OwnersHand }` | `Effect::ChooseMove { player: You, set, to: Hand }` |
 //! | `ChooseObjects { player: you, objects: your-hand Card set, count: AsManyAsCan 1 }` then `Move { Selected(r) -> Battlefield[tapped] (you control) }` | `Effect::PutFromHand { filter, upto: 1, tapped }` |
 //!
+//! One more shape rides the same hooks, accepted by [`exempt`] only where
+//! every use of its kind in the ability is the shape:
+//!
+//! | Operation | Lowers to |
+//! |---|---|
+//! | `Sacrifice { players: One(AbilityController), objects: battlefield Zone, choose: AnyNumber }` (`Count::AnyNumber`; lowered by `lower::sacrifice`) | `Effect::SacrificeAny` (CR 701.21a, 608.2d) |
+//!
 //! The pair is matched in [`pair`] (asked from `ability::instructions`, before
 //! the single-instruction arms) and [`exempt`] lets `lower::judge` accept the
 //! kind inside an ability whose every `ChooseObjects` is such a pair. Any other
@@ -213,10 +220,49 @@ pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
     Some((2, lowered))
 }
 
-/// Whether every `ChooseObjects` instruction inside ability `a` is a pair
-/// [`pair`] takes: then the kind is lowered here, not refused.
+/// Whether `a` is a `Sacrifice` of any number of the controller's permanents
+/// of a battlefield set (the arguments of the operation).
+fn sacrifices_any(a: &Value) -> bool {
+    kind(field(a, "players")) == Some("One")
+        && kind(args(field(a, "players"))) == Some("AbilityController")
+        && kind(field(a, "objects")) == Some("Zone")
+        && field(args(field(a, "objects")), "scope")
+            .get("Shared")
+            .and_then(Value::str)
+            == Some("Battlefield")
+}
+
+/// Whether every `"AnyNumber"` count in `v` sits in a `Sacrifice` that
+/// `lower::sacrifice` lowers to `Effect::SacrificeAny`.
+fn any_number_only_in_sacrifice(v: &Value) -> bool {
+    if let Some(xs) = v.arr() {
+        return xs.iter().all(any_number_only_in_sacrifice);
+    }
+    if kind(v) == Some("Sacrifice") && sacrifices_any(args(v)) {
+        return args(v).obj().is_some_and(|kv| {
+            kv.iter()
+                .all(|(k, x)| k == "choose" || any_number_only_in_sacrifice(x))
+        });
+    }
+    match v {
+        Value::Str(s) => s != "AnyNumber",
+        _ => v
+            .obj()
+            .is_none_or(|kv| kv.iter().all(|(_, x)| any_number_only_in_sacrifice(x))),
+    }
+}
+
+/// Whether the kind `k` is lowered here inside ability `a`: every
+/// `ChooseObjects` instruction is a pair [`pair`] takes, every `AnyNumber`
+/// count a controller's sacrifice.
 fn exempt(a: &Value, k: &str) -> bool {
-    k == "Operation::ChooseObjects" && all_paired(a)
+    match k {
+        "Operation::ChooseObjects" => all_paired(a),
+        // CR 701.21a, 608.2d: a count of "any number" lowers only as the
+        // controller's sacrifice of battlefield permanents.
+        "Count::AnyNumber" => any_number_only_in_sacrifice(a),
+        _ => false,
+    }
 }
 
 fn all_paired(v: &Value) -> bool {
