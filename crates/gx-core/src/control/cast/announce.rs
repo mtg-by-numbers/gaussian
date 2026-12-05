@@ -86,6 +86,7 @@ fn restrict_unkicked<G: EmitStore + ?Sized>(
 pub fn unkicked_mask<G: EmitStore + ?Sized>(g: &mut G, spell: &Spell<'_>, o: ObjRef) -> u8 {
     if !spell.targets.last().is_some_and(|t| t.kicked_only)
         || gx_prog::casting::kick::total(kicks_of(g, o)) != 0
+        || gx_state::mutant::on("unkicked-announces-kicked-target")
     {
         return 0;
     }
@@ -110,6 +111,9 @@ pub(super) fn kick_dead_end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let Some(t) = spell.targets.last().filter(|t| t.kicked_only) else {
         return Ok(false);
     };
+    if gx_state::mutant::on("kick-dead-end-unchecked") {
+        return Ok(false);
+    }
     dead_end(cx, t, o.slot, seat)
 }
 

@@ -152,6 +152,7 @@ groups! {
     eng_faces::EngFaces + HOMES + SCOPED + POINTS,
     eng_backfill::EngBackfill + HOMES + SCOPED + POINTS,
     eng_kick::EngKick + HOMES + SCOPED + POINTS,
+    eng_keyword::EngKeyword + HOMES + SCOPED + POINTS,
     cr_compile::CrCompile + HOMES + SCOPED,
     cr_compile_a::CrCompileA + HOMES + SCOPED,
     cr_compile_b::CrCompileB + HOMES + SCOPED,
