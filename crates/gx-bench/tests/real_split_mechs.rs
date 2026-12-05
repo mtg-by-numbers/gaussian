@@ -109,6 +109,20 @@ fn the_program_serves_the_split_flags() {
     assert!(b.has_aftermath());
 }
 
+/// The aftermath flag is the aftermath bit of some card's `split` byte, not
+/// "some card is split": a program with the fuse card and no aftermath card
+/// answers no.
+#[test]
+fn a_program_without_an_aftermath_card_says_so() {
+    let Some(p) = pool(&[FUSE, CREATURE]) else {
+        return;
+    };
+    let refs: Vec<&Lowered> = p.iter().collect();
+    let b = RealBook::of(&refs).expect("the cards enter the real program");
+    assert_eq!(b.split_flags(1), split::FUSE);
+    assert!(!b.has_aftermath(), "fuse alone is no aftermath");
+}
+
 /// CR 702.127a: from a hand only the first half; from the graveyard only the
 /// aftermath half, and it is exiled as it resolves.
 #[test]

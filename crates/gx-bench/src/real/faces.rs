@@ -117,6 +117,9 @@ pub struct Faces {
     layouts: Vec<u8>,
     /// Each card's face-0 `Row::split` byte (fuse, aftermath; CR 702.102a, 702.127a).
     splits: Vec<u8>,
+    /// Whether some `splits` byte has the aftermath bit: asked once per cast
+    /// listing, so it is decided here, not by a walk of `splits` per call.
+    aftermath: bool,
     any: bool,
     /// The program's subtype id of `Siege` (`Program::siege_subtype`, CR
     /// 310.12), `0` when no row is a battle.
@@ -128,7 +131,10 @@ impl Faces {
     /// extra rows start after the `base` card and token rows, in card order.
     pub fn of(cards: &[&Lowered], fronts: &[Row], base: usize) -> Self {
         let mut next = base;
-        let splits = fronts.iter().map(|r| r.split).collect();
+        let splits: Vec<u8> = fronts.iter().map(|r| r.split).collect();
+        let aftermath = splits
+            .iter()
+            .any(|&f| f & gx_compile::layout::fused::AFTERMATH != 0);
         let mut rows = Vec::with_capacity(cards.len());
         let mut layouts = Vec::with_capacity(cards.len());
         for (i, l) in cards.iter().enumerate() {
@@ -148,6 +154,7 @@ impl Faces {
             rows,
             layouts,
             splits,
+            aftermath,
             any: next > base,
             siege: 0,
         }
@@ -194,11 +201,10 @@ impl Faces {
             .unwrap_or(0)
     }
 
-    /// Whether some card has an aftermath half (`Program::has_aftermath`).
+    /// Whether some card has an aftermath half (`Program::has_aftermath`):
+    /// one stored flag, as [`Self::any`] is.
     pub fn has_aftermath(&self) -> bool {
-        self.splits
-            .iter()
-            .any(|&f| f & gx_compile::layout::fused::AFTERMATH != 0)
+        self.aftermath
     }
 
     /// Whether some card has a face past face 0 (`Program::has_faces`).

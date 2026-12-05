@@ -328,6 +328,16 @@ fn the_real_program_serves_read_ahead() {
     );
     let only = RealBook::of(&[&ahead]).expect("enters");
     assert!(only.has_entries(), "read ahead alone makes entries");
+    // Neither read ahead nor an entry of its own: no entries at all.
+    let bare = lower::Lowered {
+        card: Card {
+            types: vec![CardType::Enchantment],
+            ..Card::default()
+        },
+        ..lower::Lowered::default()
+    };
+    let none = RealBook::of(&[&bare]).expect("enters");
+    assert!(!none.has_entries(), "no read ahead and no entry");
 }
 
 /// A Saga on its controller's battlefield enters with a lore counter and chapter

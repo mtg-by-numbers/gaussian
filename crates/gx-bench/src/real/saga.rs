@@ -21,6 +21,10 @@ pub struct Sagas {
     by_card: Vec<(u8, Vec<u8>)>,
     /// Whether each row has read ahead (`Program::read_ahead`), by card id - 1.
     ahead: Vec<bool>,
+    /// Whether some row has read ahead: `Program::has_entries` asks on every
+    /// entering object, so it is decided here, not by a walk of `ahead` per
+    /// call.
+    any_ahead: bool,
     /// The program's subtype id of `Saga`, `0` when no row has a chapter.
     subtype: u16,
 }
@@ -34,6 +38,7 @@ impl Sagas {
             .map(|r| (r.final_chapter, r.chapters.clone()))
             .collect();
         let ahead: Vec<bool> = rows.iter().map(|r| r.read_ahead).collect();
+        let any_ahead = ahead.iter().any(|&a| a);
         let subtype = if by_card.iter().any(|c| c.0 > 0) {
             st.id("Saga")?
         } else {
@@ -42,6 +47,7 @@ impl Sagas {
         Ok(Self {
             by_card,
             ahead,
+            any_ahead,
             subtype,
         })
     }
@@ -53,8 +59,9 @@ impl Sagas {
 
     /// Whether some card has read ahead (CR 702.155a): its entry asks for a
     /// chapter, so the program has entries even with no counters of its own.
+    /// One stored flag.
     pub fn any_read_ahead(&self) -> bool {
-        self.ahead.iter().any(|&a| a)
+        self.any_ahead
     }
 
     /// Whether card id `card` has read ahead (`Program::read_ahead`).
