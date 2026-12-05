@@ -569,6 +569,7 @@ def main():
         with open(path, "w", encoding="utf-8") as f:
             f.write(text)
     manifest.update(entries)
+    page.prune_images()  # the pins step runs this after the baseline refresh: leave no chart page.py would delete
     print(f"article charts: wrote {len([p for p in out if p.endswith('.md')])} articles, "
           f"{len([p for p in out if p.endswith('.svg')])} figures and their manifest rows")
     return 0

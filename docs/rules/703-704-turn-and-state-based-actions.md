@@ -40,8 +40,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 703.4p | Remove damage, end "this turn" effects | `gx-core::control::step` cleanup entry op | `frame` | follows; gx follows (1 scn) |
 | 703.4q | Mana pools empty as each step and phase ends | `gx-core::control::step` exit op, through `repl_index` (`scenarios/703/untap-and-cleanup-use-no-stack-and-no-priority.scn`, `ManaKeptAcrossSteps`) | `frame` | follows |
 | 704 | Group title | none | `definition` | none |
-| 704.1 | State-based actions happen without the stack | `gx-core::control::sba` (`scenarios/704/all-state-based-actions-happen-at-once.scn`) | `frame` | follows; gx partial: 704.1a has no scenario |
-| 704.1a | Abilities that watch for a state are triggers | `gx-view::trig_index` state bucket | `index` | follows; gx unbuilt |
+| 704.1 | State-based actions happen without the stack | `gx-core::control::sba` (`scenarios/704/all-state-based-actions-happen-at-once.scn`) | `frame` | follows; gx follows: 704.1a now follows too |
+| 704.1a | Abilities that watch for a state are triggers | `gx-view::trig_index` state bucket: a state trigger is pended and waits on the stack (scenario `a-state-trigger-waits-once-on-the-stack`, mutant `StateWatcherActsAtOnce`, `cr_703_7`) | `index` | follows; gx partial: proven on the engine through the scenario word `Stub No Creatures`; no lowering emits a state trigger yet (CHUNK-m1state, M1L-29) |
 | 704.2 | Checked throughout the game, controlled by no one | `gx-core::control::sba` pushed by `control::priority` | `frame` | follows; gx follows (1 scn) |
 | 704.3 | All at once, repeated until none, then triggers | `gx-core::control::sba` gather, choose, emit loop | `frame` | follows; gx follows (1 scn) |
 | 704.4 | Ignored during resolution | `gx-core::control::sba` never pushed mid-routine | `frame` | follows; gx unbuilt |

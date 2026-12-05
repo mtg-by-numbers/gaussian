@@ -1,6 +1,7 @@
 {
   "hours_day": "2026-11-29",
   "end": "2026-12-31",
+  "no_row": {},
   "milestones": [
     {
       "at": "2026-12-31",
@@ -13,6 +14,7 @@
       "rows": [
         {
           "id": "GATE-FLOW",
+          "milestone": 11,
           "name": "Flow gate: landing, overlap, issue changes in",
           "start": "2026-12-06",
           "end": "2026-12-06",
@@ -29,6 +31,7 @@
         },
         {
           "id": "LOCK-ON",
+          "milestone": 9,
           "name": "Lockstep on: every decision compared, all day",
           "start": "2026-12-08",
           "end": "2026-12-08",
@@ -44,6 +47,7 @@
         },
         {
           "id": "M1B",
+          "milestone": 15,
           "name": "M1b: all 400 cards of four decks compile",
           "start": "2026-12-10",
           "end": "2026-12-10",
@@ -59,6 +63,7 @@
         },
         {
           "id": "M1PLUS",
+          "milestone": 16,
           "name": "M1+: five precon lists with no stand-ins, and the whole Foundations set",
           "start": "2026-12-16",
           "end": "2026-12-16",
@@ -71,6 +76,7 @@
         },
         {
           "id": "M1",
+          "milestone": 15,
           "links": {"issues": [1548]},
           "name": "M1: verdict MET, owner closes issue #1548",
           "start": "2026-12-12",
@@ -88,6 +94,7 @@
         },
         {
           "id": "M2",
+          "milestone": 9,
           "name": "M2: four decks agree across engines",
           "start": "2026-12-19",
           "end": "2026-12-19",
@@ -105,6 +112,7 @@
         },
         {
           "id": "M3",
+          "milestone": 14,
           "name": "M3: rule decks, bots, search and net, a person",
           "start": "2026-12-31",
           "end": "2026-12-31",
@@ -129,6 +137,7 @@
       "rows": [
         {
           "id": "P-LEDGER",
+          "milestone": 9,
           "name": "Scenario ledger: rules proven by mutants",
           "start": "2026-11-29T05:54",
           "end": "2026-12-31",
@@ -141,6 +150,7 @@
         },
         {
           "id": "P-CHUNKS",
+          "milestone": [4, 5],
           "name": "Rules chunks: lists, scenarios, mutants",
           "start": "2026-12-04",
           "end": "2026-12-08",
@@ -152,6 +162,7 @@
         },
         {
           "id": "P-STORIES",
+          "milestone": 4,
           "links": {"label": "kind/story"},
           "name": "Rule stories: reached rules first",
           "start": "2026-12-04",
@@ -165,6 +176,7 @@
         },
         {
           "id": "X-STATE",
+          "milestone": 9,
           "name": "Cross-engine state comparison",
           "start": "2026-11-29T22:16",
           "end": "2026-12-19",
@@ -177,6 +189,7 @@
         },
         {
           "id": "X-ADAPT",
+          "milestone": 9,
           "name": "Adapters encode every decision",
           "start": "2026-12-04",
           "end": "2026-12-08",
@@ -189,6 +202,7 @@
         },
         {
           "id": "X-LOCK",
+          "milestone": 9,
           "name": "Lockstep with the reference engine, standing",
           "start": "2026-12-04",
           "end": "2026-12-31",
@@ -201,6 +215,7 @@
         },
         {
           "id": "X-DIAG",
+          "milestone": 9,
           "name": "Each first difference diagnosed by rule",
           "start": "2026-12-04",
           "end": "2026-12-19",
@@ -214,6 +229,7 @@
         },
         {
           "id": "X-PAY",
+          "milestone": 9,
           "links": {"branch": "^agy-qxpay", "expect": 7},
           "name": "One written payment rule, every engine",
           "start": "2026-12-04",
@@ -228,6 +244,7 @@
         },
         {
           "id": "P-STRENGTH",
+          "milestone": 9,
           "name": "Proof strength: red-first, coverage ratchet",
           "start": "2026-12-02T02:23",
           "end": "2026-12-12",
@@ -244,6 +261,7 @@
       "rows": [
         {
           "id": "B0",
+          "milestone": 12,
           "name": "Review rounds of main so far",
           "start": "2026-11-29T08:00",
           "end": "2026-12-05T02:21",
@@ -255,6 +273,7 @@
         },
         {
           "id": "B1",
+          "milestone": 12,
           "links": {"label": "bug"},
           "name": "Open findings burned down, engine first",
           "start": "2026-12-04",
@@ -269,6 +288,7 @@
         },
         {
           "id": "B2",
+          "milestone": 6,
           "name": "Shipped limits get their finishing briefs",
           "start": "2026-12-04",
           "end": "2026-12-06",
@@ -280,6 +300,7 @@
         },
         {
           "id": "B3",
+          "milestone": 12,
           "name": "Class guards: a check closes a defect class",
           "start": "2026-12-05",
           "end": "2026-12-10",
@@ -293,6 +314,7 @@
         },
         {
           "id": "B4",
+          "milestone": 4,
           "links": {"issues": [426]},
           "name": "Control returning at turn start (#426)",
           "start": "2026-12-04",
@@ -305,6 +327,7 @@
         },
         {
           "id": "ST1",
+          "milestone": 6,
           "name": "Structure owed: link registry, LKI, features",
           "start": "2026-12-03",
           "end": "2026-12-12",
@@ -316,6 +339,7 @@
         },
         {
           "id": "GRANT",
+          "milestone": 7,
           "name": "Granted abilities as layer-6 grants (#1587)",
           "start": "2026-12-04",
           "end": "2026-12-07",
@@ -327,6 +351,7 @@
         },
         {
           "id": "PB",
+          "milestone": 4,
           "name": "Partial rows burned down by chunk",
           "start": "2026-12-04",
           "end": "2026-12-10",
@@ -338,6 +363,7 @@
         },
         {
           "id": "NOREGEN",
+          "milestone": 4,
           "name": "Can't be regenerated: the clause kept through lowering",
           "start": "2026-12-04",
           "end": "2026-12-06",
@@ -354,6 +380,7 @@
       "rows": [
         {
           "id": "M1-BASE",
+          "milestone": 15,
           "name": "Verdict and replay tests, lists, substitutes",
           "start": "2026-12-02T05:54",
           "end": "2026-12-02T20:30",
@@ -365,6 +392,7 @@
         },
         {
           "id": "M1-FAM",
+          "milestone": 15,
           "name": "Card families lowered and compiled so far",
           "start": "2026-12-02T07:18",
           "end": "2026-12-05T02:21",
@@ -378,6 +406,7 @@
         },
         {
           "id": "M1-SHARED",
+          "milestone": 15,
           "links": {"branch": "^agy-m1s-"},
           "name": "Shared pieces: kinds blocking 3 or more cards",
           "start": "2026-12-04",
@@ -391,6 +420,7 @@
         },
         {
           "id": "M1-CMDR",
+          "milestone": 15,
           "name": "Commanders: four of four compile",
           "start": "2026-12-04",
           "end": "2026-12-05T02:21",
@@ -402,6 +432,7 @@
         },
         {
           "id": "M1-STALL",
+          "milestone": 15,
           "links": {"issues": [1771], "branch": "^agy-soak-"},
           "name": "No stall: rollback loop, pool capacity",
           "start": "2026-12-04",
@@ -414,6 +445,7 @@
         },
         {
           "id": "M1-TAIL",
+          "milestone": 15,
           "links": {"branch": "^(agy-m1t-|bd-batch-m1t)"},
           "name": "Long tail: items ranked by cards cleared",
           "start": "2026-12-04",
@@ -430,6 +462,7 @@
         },
         {
           "id": "M1-VERDICT",
+          "milestone": 15,
           "name": "Link, deck check, seeds end, repeat, replay",
           "start": "2026-12-08",
           "end": "2026-12-12",
@@ -449,6 +482,7 @@
       "rows": [
         {
           "id": "F0",
+          "milestone": 11,
           "name": "Built: gate, merge queue, pins, brief queue",
           "start": "2026-11-29T05:30",
           "end": "2026-12-05T02:21",
@@ -460,6 +494,7 @@
         },
         {
           "id": "WS",
+          "milestone": 6,
           "links": {"branch": "^agy-s-[abc]"},
           "name": "Seams 3: cut the shared lines",
           "start": "2026-12-04",
@@ -472,6 +507,7 @@
         },
         {
           "id": "WP",
+          "milestone": 11,
           "name": "Pipeline train: 18 held items, 7 solo pull requests",
           "start": "2026-12-04",
           "end": "2026-12-05",
@@ -484,6 +520,7 @@
         },
         {
           "id": "F1",
+          "milestone": 11,
           "name": "Landing by script, no agent per landing",
           "start": "2026-12-04",
           "end": "2026-12-05",
@@ -495,6 +532,7 @@
         },
         {
           "id": "F3",
+          "milestone": 11,
           "name": "One finding, one issue; review before merge",
           "start": "2026-12-04",
           "end": "2026-12-06",
@@ -506,6 +544,7 @@
         },
         {
           "id": "F4",
+          "milestone": 11,
           "name": "M1 count measured on every merge, and gated",
           "start": "2026-12-04",
           "end": "2026-12-05",
@@ -518,6 +557,7 @@
         },
         {
           "id": "F5",
+          "milestone": 11,
           "name": "Runner floor: never zero runners",
           "start": "2026-12-04",
           "end": "2026-12-06",
@@ -529,6 +569,7 @@
         },
         {
           "id": "F6",
+          "milestone": 11,
           "name": "Pins reach main once per batch",
           "start": "2026-12-06",
           "end": "2026-12-09",
@@ -543,6 +584,7 @@
         },
         {
           "id": "F7",
+          "milestone": 11,
           "name": "Coordinator loop as a script",
           "start": "2026-12-06",
           "end": "2026-12-10",
@@ -556,6 +598,7 @@
         },
         {
           "id": "F8",
+          "milestone": 11,
           "name": "Briefs in issues; fleet tools in own repo",
           "start": "2026-12-10",
           "end": "2026-12-16",
@@ -575,6 +618,7 @@
       "rows": [
         {
           "id": "RULE-DECKS",
+          "milestone": 7,
           "name": "Next decks picked by unproven rules reached",
           "start": "2026-12-10",
           "end": "2026-12-12",
@@ -588,6 +632,7 @@
         },
         {
           "id": "RULE-DECKS-C",
+          "milestone": 7,
           "name": "Card families the chosen decks need",
           "start": "2026-12-12",
           "end": "2026-12-29",
@@ -603,6 +648,7 @@
         },
         {
           "id": "RULE-DECKS-V",
+          "milestone": 7,
           "name": "Verdict and lockstep on each added deck",
           "start": "2026-12-15",
           "end": "2026-12-30",
@@ -617,6 +663,7 @@
         },
         {
           "id": "FAM-TAF",
+          "milestone": 7,
           "name": "Lowering families: shapes, sets after a move, cost parts",
           "start": "2026-12-04",
           "end": "2026-12-17",
@@ -630,6 +677,7 @@
         },
         {
           "id": "FILT",
+          "milestone": 7,
           "name": "Filters: record core, gates, scopes, consumers",
           "start": "2026-12-04",
           "end": "2026-12-12",
@@ -641,6 +689,7 @@
         },
         {
           "id": "FAM-LAYOUT",
+          "milestone": 7,
           "name": "Lowering families: layouts, Prototype first",
           "start": "2026-12-04",
           "end": "2026-12-29",
@@ -654,6 +703,7 @@
         },
         {
           "id": "LAY-SAGA",
+          "milestone": 7,
           "name": "Sagas: lore counters and chapters",
           "start": "2026-12-04",
           "end": "2026-12-05T02:06",
@@ -670,6 +720,7 @@
       "rows": [
         {
           "id": "BOT-BASE",
+          "milestone": 17,
           "name": "Baseline policies and the portable bot view",
           "start": "2026-12-02T04:59",
           "end": "2026-12-02T15:19",
@@ -681,6 +732,7 @@
         },
         {
           "id": "BOT-H",
+          "milestone": 17,
           "name": "Heuristic bots play the real decks",
           "start": "2026-12-02T10:16",
           "end": "2026-12-17",
@@ -694,6 +746,7 @@
         },
         {
           "id": "HBOT",
+          "milestone": 17,
           "links": {"branch": "^agy-hb\\d"},
           "name": "Default policy port: the in-walk heuristic as hbot",
           "start": "2026-12-04T10:43",
@@ -708,6 +761,7 @@
         },
         {
           "id": "S0",
+          "milestone": 17,
           "links": {"branch": "^agy-(sp0|sp1|sb0|sb1)-", "expect": 4},
           "name": "Search S0: tree-simulation bench and counters",
           "start": "2026-12-04",
@@ -720,6 +774,7 @@
         },
         {
           "id": "S1",
+          "milestone": 17,
           "links": {"branch": "^agy-(sr3b-redeal|sh1-)", "expect": 2},
           "name": "Search S1: redeal by known masks, leak test",
           "start": "2026-12-04T09:31",
@@ -732,6 +787,7 @@
         },
         {
           "id": "S2",
+          "milestone": 17,
           "links": {"branch": "^agy-sr[12]b-"},
           "name": "Search S2: tree core with a heuristic leaf",
           "start": "2026-12-04T11:49",
@@ -747,6 +803,7 @@
         },
         {
           "id": "S3",
+          "milestone": 17,
           "name": "Search S3: first strength gates on M1 decks",
           "start": "2026-12-14",
           "end": "2026-12-19",
@@ -761,6 +818,7 @@
         },
         {
           "id": "S4",
+          "milestone": 17,
           "name": "Search S4: held worlds, resume, early stop",
           "start": "2026-12-04",
           "end": "2026-12-23",
@@ -775,6 +833,7 @@
         },
         {
           "id": "NET-IF",
+          "milestone": 17,
           "name": "Evaluator interface with a heuristic body",
           "start": "2026-12-08",
           "end": "2026-12-12",
@@ -786,6 +845,7 @@
         },
         {
           "id": "NETS",
+          "milestone": 17,
           "name": "Int8 net, SIMD kernels, batch driver",
           "start": "2026-12-12",
           "end": "2026-12-22",
@@ -800,6 +860,7 @@
         },
         {
           "id": "NET-TRAIN",
+          "milestone": 17,
           "name": "First net from heuristic and search games",
           "start": "2026-12-17",
           "end": "2026-12-26",
@@ -815,6 +876,7 @@
         },
         {
           "id": "S5",
+          "milestone": 17,
           "name": "Search S5: network leaf and prior",
           "start": "2026-12-22",
           "end": "2026-12-29",
@@ -830,6 +892,7 @@
         },
         {
           "id": "S6",
+          "milestone": 17,
           "name": "Search S6: hosted search seat",
           "start": "2026-12-04",
           "end": "2026-12-29",
@@ -845,6 +908,7 @@
         },
         {
           "id": "S7",
+          "milestone": 17,
           "name": "Search S7: self-play loop and value target",
           "start": "2026-12-29",
           "end": "2026-12-31",
@@ -859,6 +923,7 @@
         },
         {
           "id": "OBS",
+          "milestone": 17,
           "name": "Observation sinks, lab CLI, decision replay",
           "start": "2026-12-12",
           "end": "2026-12-24",
@@ -877,6 +942,7 @@
       "rows": [
         {
           "id": "SVC-BUILT",
+          "milestone": 13,
           "name": "Server and web client, built early",
           "start": "2026-11-29T13:00",
           "end": "2026-11-30T21:00",
@@ -888,6 +954,7 @@
         },
         {
           "id": "HUM-1",
+          "milestone": 13,
           "links": {"milestone": 13},
           "name": "Server and web findings fixed, unparked",
           "start": "2026-12-12",
@@ -902,6 +969,7 @@
         },
         {
           "id": "HUM-2",
+          "milestone": 13,
           "name": "Reference web client seats a person",
           "start": "2026-12-15",
           "end": "2026-12-22",
@@ -916,6 +984,7 @@
         },
         {
           "id": "SVC",
+          "milestone": 13,
           "name": "Service phases, spectator, WASM client",
           "start": "2026-12-04",
           "end": "2026-12-31",
@@ -930,6 +999,7 @@
         },
         {
           "id": "VARIANTS",
+          "milestone": 8,
           "links": {"issues": [15]},
           "name": "Everything in: subgames, team variants",
           "start": "2026-12-31",
@@ -950,6 +1020,7 @@
       "rows": [
         {
           "id": "SP-BENCH",
+          "milestone": 10,
           "name": "Bench suite, gate on instruction counts",
           "start": "2026-11-29T10:32",
           "end": "2026-12-31",
@@ -962,6 +1033,7 @@
         },
         {
           "id": "SP-LEVERS",
+          "milestone": 10,
           "links": {"branch": "^agy-(sp[234]|cg\\d)-"},
           "name": "Search-speed levers: listing, fork, chars, start-up",
           "start": "2026-12-04",
@@ -974,6 +1046,7 @@
         },
         {
           "id": "SP-PAYBACK",
+          "milestone": 10,
           "name": "Accepted costs paid back",
           "start": "2026-12-03",
           "end": "2026-12-12",
@@ -985,6 +1058,7 @@
         },
         {
           "id": "SP-PASSES",
+          "milestone": 10,
           "name": "Structural passes from the game profile",
           "start": "2026-12-12",
           "end": "2026-12-24",
@@ -998,6 +1072,7 @@
         },
         {
           "id": "SP-LEGAL",
+          "milestone": 10,
           "name": "Incremental legality: reuse a seat's listing",
           "start": "2026-12-04",
           "end": "2026-12-10",
@@ -1014,6 +1089,7 @@
       "rows": [
         {
           "id": "DOCS",
+          "milestone": 18,
           "name": "Site and this roadmap in step with main",
           "start": "2026-11-29T03:04",
           "end": "2026-12-31",

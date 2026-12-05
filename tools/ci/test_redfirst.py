@@ -235,7 +235,7 @@ class Flow(unittest.TestCase):
         tree = os.path.join(self.root, redfirst.SCRATCH_REL)
         self.assertTrue(os.path.exists(os.path.join(tree, "crates/gx-core/src/existing.rs")))
         self.assertFalse(os.path.exists(os.path.join(tree, "crates/gx-core/src/added_new.rs")))
-        build_m.assert_called_once_with(tree, os.path.join(self.root, "target"))
+        build_m.assert_called_once_with(tree, os.path.join(self.root, "target", "redfirst"))
         ledger_m.assert_called_once()
         lines = out.strip().splitlines()
         self.assertEqual(

@@ -117,7 +117,7 @@ group! {
     /// applies: the choice is not read at that site (CR 601.2f, 607.2 broken).
     ChosenCostModUnfilled,
     /// The gift answer writes no `Designate`: the promise is never recorded
-    /// (CR 702.174a, 702.174j broken).
+    /// (CR 702.174a, 702.174j, 702.174k broken).
     GiftNeverPromised,
     /// A gift-only target is chosen whether or not the gift was promised
     /// (CR 702.174m, 601.2c).
@@ -177,7 +177,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::HideawayIgnored, &["702.75"]),
     (M::IdentityLifeIsFixed, &["903.4f"]),
     (M::CrewCountsOne, &["702.122a"]),
-    (M::GiftNeverPromised, &["702.174a", "702.174j"]),
+    (M::GiftNeverPromised, &["702.174a", "702.174j", "702.174k"]),
     (M::GiftForgottenOnLeaving, &["702.174b"]),
 ];
 
@@ -507,15 +507,15 @@ mod tests {
         assert_eq!(msg, "expected Tapped(\"tapper\"), engine has tapped false");
     }
 
-    /// CR 702.174a, 702.174j: an unrecorded promise leaves the first
-    /// expectation with no gift fact.
+    /// CR 702.174a, 702.174j, 702.174k: an unrecorded promise leaves the
+    /// first expectation with no gift fact.
     #[test]
     fn a_gift_that_is_never_recorded_fails_the_first_expect() {
         let (msg, line) = killed(
             "GiftNeverPromised",
             "702/a-promised-gift-is-given-first.scn",
         );
-        assert_eq!(line, 26, "{msg}");
+        assert_eq!(line, 28, "{msg}");
         assert_eq!(
             msg,
             "expected Ext(ExtFact { group: \"cr2_costs\", word: \"gift-promised\", args: [Handle(\"offer\")] }), engine has gift promised false"

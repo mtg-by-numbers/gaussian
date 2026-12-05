@@ -1,9 +1,11 @@
 # Gift (CR 702.174a): as a spell is cast, its controller may promise an
 # opponent a gift (CR 601.2b). For an instant or sorcery the gift is given
 # before the spell's other effects (CR 702.174j), and the promise is a fact of
-# the spell: the gifted seat draws, then the caster gains 2 life.
+# the spell: the gifted seat draws, then the caster gains 2 life. Declaring
+# the intention to pay the gift cost is what makes the gift promised
+# (CR 702.174k): the spell's "if the gift was promised" branch reads it.
 scenario a-promised-gift-is-given-first
-cites 702.174a 702.174j 601.2b
+cites 702.174a 702.174j 702.174k 601.2b
 source cr-rule 702.174a
 seats 2
 format duel
