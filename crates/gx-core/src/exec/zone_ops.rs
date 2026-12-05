@@ -21,7 +21,9 @@ use gx_view::derive::{Buffer, Source};
 use super::{Exec, ExecError, live};
 
 impl Exec<'_> {
-    /// Runs `COUNTER` of the object `v` names.
+    /// Runs `COUNTER` of the object `v` names (CR 701.6a, 113.7, 702.34a): a
+    /// countered spell goes to its owner's graveyard (or exile if cast with
+    /// flashback); a countered ability leaves the stack and ceases to exist.
     pub(super) fn counter_op<
         J: Journal,
         L: FullLog + ?Sized,

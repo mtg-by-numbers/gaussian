@@ -692,9 +692,7 @@ impl<'w> Exec<'w> {
                     self.moved_via::<J, L, G, C>(g, d, log, (a, obj), (pc, chance))?;
                 }
             }
-            // CR 701.6a, 113.7, 702.34a: a countered spell goes to its owner's
-            // graveyard (or exile if cast with flashback); a countered ability
-            // leaves the stack and ceases to exist.
+            // CR 701.6a, 113.7, 702.34a: `counter_op`.
             Opcode::Counter => {
                 self.counter_op::<J, L, G, C>(g, d, log, chance, (get!(a), a), pc)?
             }
