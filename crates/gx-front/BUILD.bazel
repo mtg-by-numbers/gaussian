@@ -86,6 +86,7 @@ gx_tests(
     # `census_out` reads it with `cached_with_verdicts` to check the census it
     # writes, `ir_version` through `Index::open`.
     census_data = [
+        "backup",
         "adventure",
         "case_layout",
         "census_out",
