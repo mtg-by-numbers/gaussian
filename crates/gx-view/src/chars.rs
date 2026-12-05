@@ -84,6 +84,7 @@ pub mod ch_flag;
 /// Signature field bit positions, in 02-signature.toml's field order.
 pub mod sig;
 
+pub mod adopt;
 mod base;
 mod cda;
 pub mod chosen;
