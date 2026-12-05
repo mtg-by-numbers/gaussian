@@ -5,26 +5,35 @@
 //! one, the counted declaration `m1_z14` lowers for "whenever you attack with
 //! one or more Elves". The release spells it `Player { event: Attacks,
 //! objects: null, players }`; objects set, or players that do not lower,
-//! refuse by shape. The kind `PlayerEvent::Attacks` is exempted only inside
-//! an ability in which every use of it is that trigger event ([`exempt`]):
-//! the raid condition ("if you attacked this turn", an `EventHistory` of the
-//! same event) is not built and keeps the kind's refusal.
+//! refuse by shape.
+//!
+//! Its condition half, raid: "if you attacked this turn" (CR 508.1, 508.4,
+//! 603.4) is an `EventHistory` of the same event, its controller's, measure
+//! `Occurrences`, window `ThisTurn`; it lowers to the number
+//! [`Expr::TurnHistory`] of [`History::Attacked`] for the controller, which
+//! the condition compares ("at least one"). Another player, measure or
+//! window refuses by shape. The kind `PlayerEvent::Attacks` is exempted only
+//! inside an ability in which every use of it is that trigger event or that
+//! history ([`exempt`]).
 
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::player_set;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::ability::TriggerEvent;
-use gx_ir::filter::{Filter, PlayerSet};
+use gx_ir::arith::{Expr, History};
+use gx_ir::filter::{Filter, PlayerRef, PlayerSet};
+use gx_ir::value::Value as Num;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`): none; the
 /// one it needs is [`exempt`]ed inside the trigger shape.
 pub const KINDS: &[&str] = &[];
 
-/// This lane's hooks: the player's attack as a trigger event, and the census
-/// exemption.
+/// This lane's hooks: the player's attack as a trigger event, its history as
+/// a number, and the census exemption.
 pub const HOOKS: Hooks = Hooks {
     trigger_event: Some(event),
+    number: Some(number),
     exempt: Some(exempt),
     ..Hooks::NONE
 };
@@ -68,8 +77,46 @@ fn attacks(p: &Value) -> Result<TriggerEvent, Refusal> {
     })
 }
 
+/// The `EventHistory` arguments `h`, if they count the player's attacks.
+fn attack_history(v: &Value) -> Option<&Value> {
+    (kind(v) == Some("EventHistory"))
+        .then(|| args(v))
+        .filter(|h| player_attacks(at(h, "event")).is_some())
+}
+
+/// "Times you attacked this turn" (CR 508.1): `EventHistory { event: Player {
+/// Attacks, objects: null, players: One(AbilityController) }, measure:
+/// Occurrences, window: ThisTurn }`, lowered to the controller's
+/// [`History::Attacked`] this turn. `None` for any other number.
+fn number(v: &Value) -> Answer<Num> {
+    attack_history(v).map(raid)
+}
+
+/// Checks the attack history `h`, naming the first part that is not the
+/// one shape.
+fn raid(h: &Value) -> Result<Num, Refusal> {
+    if at(h, "measure").str() != Some("Occurrences") {
+        return Err(shape("attack history measure"));
+    }
+    if at(h, "window").str() != Some("ThisTurn") {
+        return Err(shape("attack history window"));
+    }
+    let p = player_attacks(at(h, "event")).map_or(&Value::Null, |p| p);
+    if !at(p, "objects").is_null() {
+        return Err(shape("player attacks objects"));
+    }
+    let you = at(p, "players");
+    if kind(you) != Some("One") || kind(args(you)) != Some("AbilityController") {
+        return Err(shape("attack history players"));
+    }
+    Ok(Num::Expr(Box::new(Expr::TurnHistory(
+        PlayerSet::One(PlayerRef::You),
+        History::Attacked,
+    ))))
+}
+
 /// Counts in `v`: `[uses of the player's attack event, uses that are a
-/// triggered ability's own event]`.
+/// triggered ability's own event or an attack history]`.
 fn tally(v: &Value, n: &mut [u32; 2]) {
     if let Some(items) = v.arr() {
         items.iter().for_each(|x| tally(x, n));
@@ -78,6 +125,9 @@ fn tally(v: &Value, n: &mut [u32; 2]) {
         return;
     };
     if kind(v) == Some("Triggered") && player_attacks(at(args(v), "event")).is_some() {
+        n[1] += 1;
+    }
+    if attack_history(v).is_some() {
         n[1] += 1;
     }
     for (k, x) in members {
@@ -89,7 +139,8 @@ fn tally(v: &Value, n: &mut [u32; 2]) {
 }
 
 /// Whether `k` is the player's attack event and every use of it in ability
-/// `a` is a triggered ability's event (CR 508.3d), never a history read.
+/// `a` is a triggered ability's event (CR 508.3d) or an attack history
+/// (CR 508.1): [`number`] refuses a history of another shape by name.
 fn exempt(a: &Value, k: &str) -> bool {
     if k != "PlayerEvent::Attacks" {
         return false;
