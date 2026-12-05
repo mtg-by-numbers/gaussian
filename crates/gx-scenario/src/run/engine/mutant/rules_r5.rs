@@ -1,12 +1,14 @@
-//! `gx-scenario::run::engine::mutant::repl_r5`: engine points for "can't"
+//! `gx-scenario::run::engine::mutant::rules_r5`: engine points for "can't"
 //! effects, a static prevention of a fixed amount and a replacement on a
-//! contained event (CR 614.17b, 614.17d, 615.10, 616.1g). A variant is a
+//! contained event (CR 614.17b, 614.17d, 615.10, 616.1g), and layer
+//! dependencies reevaluated after each application (CR 613.8c), and a linked
+//! reader of several exiled cards (CR 607.3). A variant is a
 //! one-line wrong branch behind `gx_state::mutant::on("name")`; `CoreEngine`
 //! turns the `POINTS` name on for each engine call (docs/hld/16-scenarios.md,
 //! "Engine points"). Compiled in a debug build only.
 
 group! {
-    ReplR5;
+    RulesR5;
     /// A cost whose life payment is a loss that can't happen is still
     /// payable: the ability is offered (CR 614.17b).
     CantLoseCostPayable,
@@ -21,6 +23,12 @@ group! {
     /// offered with the damage's own replacements, before the damage effect
     /// has been chosen (CR 616.1g).
     ContainedLossOffered,
+    /// A layer's dependency waits are decided once, before its first
+    /// application, and never reevaluated (CR 613.8c).
+    DependencyWaitsOnce,
+    /// A linked reader of the cards an ability exiled takes only the first
+    /// of them (CR 607.3).
+    LinkedFirstOnly,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -29,6 +37,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CantEnterIgnored, "cant-enter-ignored"),
     (M::PreventAmountWhole, "prevent-amount-whole"),
     (M::ContainedLossOffered, "contained-loss-offered"),
+    (M::DependencyWaitsOnce, "dependency-waits-once"),
+    (M::LinkedFirstOnly, "linked-first-only"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -57,6 +67,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["616.1g"],
         &["a-loss-replacement-waits-for-the-damage-replacement"],
     ),
+    (
+        M::DependencyWaitsOnce,
+        &["613.8c"],
+        &["a-dependency-is-reevaluated-after-each-application"],
+    ),
+    (
+        M::LinkedFirstOnly,
+        &["607.3"],
+        &["a-reader-of-the-exiled-card-acts-on-each-card-exiled"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -65,4 +85,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CantEnterIgnored, "gx-core::replace::qual"),
     (M::PreventAmountWhole, "gx-core::replace"),
     (M::ContainedLossOffered, "gx-core::replace"),
+    (M::DependencyWaitsOnce, "gx-view::chars::dep"),
+    (M::LinkedFirstOnly, "gx-core::exec::linked"),
 ];

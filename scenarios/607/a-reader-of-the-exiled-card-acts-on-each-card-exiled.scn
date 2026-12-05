@@ -1,0 +1,46 @@
+# When one ability of a linked pair exiled several cards and the other refers
+# to "the exiled card", "the ability refers to each of the exiled cards ...
+# If that ability performs any actions on 'the' card, it performs that action
+# on each exiled card" (CR 607.3). One warden exiles a creature twice over;
+# when it dies, its reader returns both cards, not only the first.
+scenario a-reader-of-the-exiled-card-acts-on-each-card-exiled
+cites 607.3
+source cr-rule 607.3
+seats 2
+format duel
+tag linked exile
+def "Grave Warden" creature 2/2 cost {0} activated {0} "EXILE r0; LINK r0, #0; RET" target creature where opponent-controls triggered dies this "LINKED_SET s0, #0; MOVE_SET s0, #1, #0; RET"
+def "Rubble Chorus" creature 2/2
+
+[setup]
+card p1 battlefield "Grave Warden" as @warden
+card p2 battlefield "Rubble Chorus" as @chorus1
+card p2 battlefield "Rubble Chorus" as @chorus2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @warden
+p1 choose target @chorus1
+p1 pass
+p2 pass
+p1 activate @warden
+p1 choose target @chorus2
+p1 pass
+p2 pass
+
+[expect]
+zone @chorus1 exile
+zone @chorus2 exile
+
+[actions]
+p1 op DESTROY @warden
+p1 pass
+p2 pass
+
+[expect]
+zone @warden graveyard
+zone @chorus1 hand
+zone @chorus2 hand
