@@ -134,6 +134,10 @@ pub const fn topic_of(kind: FrameKind, pc: u16, ckind: u8) -> Topic {
             stage::MANA => Topic::Mana,
             stage::TARGETS => Topic::Target,
             stage::ANNOUNCE | stage::DIVIDE => Topic::Announce,
+            // CR 601.2h: an alternative cost's tap or a kick's sacrifice picks
+            // permanents the caster controls (`cast::costs`), as an
+            // activation's cost stage does.
+            stage::COSTS => Topic::Permanent,
             _ => Topic::Plain,
         },
         FrameKind::Choose => match ckind & 0x0f {

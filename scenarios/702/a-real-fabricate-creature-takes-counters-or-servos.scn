@@ -1,0 +1,112 @@
+# CR 702.123a: "Fabricate N" means "When this permanent enters, you may put N
+# +1/+1 counters on it. If you don't, create N 1/1 colorless Servo artifact
+# creature tokens." The real creature (Oracle id
+# 31f54f88-85a6-43f4-a6de-fb6ef5f0c38d, a 4/3 with fabricate 1) is cast three
+# times: the first takes the counter and the second makes a Servo. The third
+# is destroyed in response to its trigger, so it has left the battlefield
+# when its trigger resolves: no counter can be put on it, and the Servo is made
+# with no choice (CR 400.7, 608.2b).
+scenario a-real-fabricate-creature-takes-counters-or-servos
+cites 702.123a
+source cr-rule 702.123a
+seats 4
+format commander
+tag keyword trigger token counter oracle
+def "Servo Maker" oracle 31f54f88-85a6-43f4-a6de-fb6ef5f0c38d
+def "Dark Verdict" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 hand "Servo Maker" as @first
+card p1 hand "Servo Maker" as @second
+card p1 hand "Servo Maker" as @third
+card p1 hand "Dark Verdict" as @murder
+mana p1 {13}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @first battlefield
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+stats @first 5 4
+tokens p1 0
+
+[actions]
+p1 cast @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+stats @second 4 3
+tokens p1 1 creature
+tokens p1 1 artifact
+
+[actions]
+p1 cast @third
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @third battlefield
+events TriggerPend 3
+count p1 stack 1
+
+[actions]
+p1 cast @murder target @third
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @third graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+tokens p1 2 creature
+decision p1 priority main1

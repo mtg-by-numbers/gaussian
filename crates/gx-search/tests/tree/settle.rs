@@ -10,8 +10,8 @@
 //! leaf is scored on a stack except one the cap caught. `Settle::Turn` is the
 //! same until the turn number changes.
 //!
-//! Nothing changes with the mode off: `settled` stays zero and the outcome is
-//! the one `Config::DEFAULT` gives.
+//! Nothing settles with the mode off: `settled` stays zero and the run is
+//! repeatable. `Config::DEFAULT` settles (SRCH-FLIP2).
 
 use gx_search::sim::flat;
 use gx_search::sim::{Config, Never, Root, SearchCtx, Settle};
@@ -112,24 +112,21 @@ fn stack_settle_scores_no_leaf_on_a_stack() {
     );
 }
 
-/// With the mode off nothing moves: `settled` is zero and the outcome is the
-/// one a `Config` without the field gives, tree and flat.
+/// With the mode off nothing settles: `settled` is zero, tree and flat. The
+/// default is the stack mode since SRCH-FLIP2, so the off arm is spelled out.
 #[test]
-fn settle_none_is_today() {
+fn settle_none_settles_nothing() {
     let _g = super::GATE.read().unwrap_or_else(|e| e.into_inner());
     let Some(fx) = roots::build() else {
         return;
     };
-    let today = Config {
-        sims: 48,
-        ..Config::DEFAULT
-    };
+    assert_eq!(Config::DEFAULT.leaf_settle, Settle::Stack, "SRCH-FLIP2");
     let explicit = Config {
         sims: 48,
         leaf_settle: Settle::None,
         ..Config::DEFAULT
     };
-    assert_eq!(today, explicit, "the default is the mode off");
+    let today = explicit;
     let mut tree = Searcher::new(fx.program());
     let mut fl = flat::Searcher::new(fx.program());
     for (i, r) in fx.all().enumerate() {

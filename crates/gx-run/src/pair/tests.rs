@@ -136,7 +136,13 @@ fn pos_ask_hands_hbot_its_card_facts() {
 fn hbot_tree_walks_with_hbot() {
     let t = tables();
     for seed in SEEDS {
-        let plain = play(&t, seed, &format!("search-tree-{SIMS}"), true, true);
+        let plain = play(
+            &t,
+            seed,
+            &format!("search-tree-{SIMS}-heuristic"),
+            true,
+            true,
+        );
         let hbot = play(&t, seed, &format!("search-tree-{SIMS}-hbot"), true, true);
         if plain != hbot {
             return;
