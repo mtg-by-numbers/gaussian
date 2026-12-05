@@ -156,6 +156,14 @@ fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
         // CR 602.2b: tap untapped permanents the payer controls, as an
         // activation's cost does (`activate::costs::tap`).
         CostPart::TapUntapped { .. } => crate::layout::parts::leg(part, st)?,
+        // CR 701.4a: behold one object with the quality, a permanent the
+        // payer controls or a card in their hand (`gx-core`
+        // `activate::costs::behold`).
+        CostPart::Behold(f) => spell::Leg {
+            kind: gx_prog::spell_legs::BEHOLD,
+            n: 1,
+            filter: filter::compile(f, Site::Other, st)?,
+        },
         _ => return Err("engine:cost part".into()),
     })
 }

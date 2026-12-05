@@ -41,3 +41,8 @@ pub const EXILE_FROM_GRAVEYARD: u8 = 30;
 /// [`crate::spell::leg::LOYALTY_REMOVE`]'s timing and once-per-turn limit
 /// (CR 606.3).
 pub const LOYALTY_REMOVE_X: u8 = 32;
+/// Behold `n` objects that pass the filter (CR 701.4a): each a `Choose`
+/// decision over the permanents the activator controls and the cards in
+/// their hand; a chosen card in hand is revealed to every player, and
+/// nothing moves. The same object is never chosen twice for one leg.
+pub const BEHOLD: u8 = 33;
