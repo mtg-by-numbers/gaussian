@@ -85,6 +85,9 @@ pub fn kind(k: &Value) -> Result<Counter, Refusal> {
         "WishCounter" => Ok(Counter::Wish),
         "BaitCounter" => Ok(Counter::Bait),
         "StashCounter" => Ok(Counter::Stash),
+        // CR 122.1: a charge counter has no rules meaning of its own; a
+        // Spacecraft's station counters are the same kind (CR 722.2).
+        "ChargeCounter" => Ok(Counter::Charge),
         // CR 306.5b, 122.1: the loyalty lane (`lanes::m1p_loyalty`) owns the kind.
         "LoyaltyCounter" => Ok(Counter::Loyalty),
         _ => Err(format!("CounterName::{name}")),

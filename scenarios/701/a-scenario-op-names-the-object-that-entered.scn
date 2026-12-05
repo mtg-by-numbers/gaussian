@@ -1,0 +1,33 @@
+# A scenario handle follows its card: the creature that entered by an `op`
+# is a new object (CR 400.7), and a later `op DESTROY` on the same handle
+# names it, so it is destroyed: it moves from the battlefield to its owner's
+# graveyard (CR 701.8a).
+scenario a-scenario-op-names-the-object-that-entered
+cites 701.8a
+source cr-rule 701.8a
+seats 4
+format duel
+tag zone harness
+
+def "Marsh Vole" creature 2/2 cost {0}
+
+[setup]
+card p1 hand "Marsh Vole" as @vole
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @vole battlefield
+
+[expect]
+zone @vole battlefield
+
+[actions]
+p1 op DESTROY @vole
+
+[expect]
+zone @vole graveyard

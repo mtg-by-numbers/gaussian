@@ -51,6 +51,10 @@ class M1(unittest.TestCase):
         out = "\n".join(ln for ln in M1_OUT.splitlines() if "link" not in ln)
         self.assertEqual(rs.m1_parse(out, "")["blocked"], 12)
 
+    def test_the_m1plus_lists_are_not_m1_lists(self):
+        out = M1_OUT + "\nm1_progress: plus-001 cards=100 compiled=96 blocked=4\n"
+        self.assertEqual(rs.m1_parse(out, ""), rs.m1_parse(M1_OUT, ""))
+
     def test_a_skip_writes_nothing(self):
         self.assertIsNone(rs.m1_parse("m1_progress: SKIP: card release absent\n", "abc"))
         with tempfile.TemporaryDirectory() as d, mock.patch("sys.stdin", io.StringIO("m1_progress: SKIP: x\n")), \
