@@ -1634,17 +1634,17 @@ atoms; it now adds, to `self_reads`:
 of `self_reads` today is `ce::delta::status_scoped`, so a static whose filter
 tests the attacked seat now sets `STATUS_SCOPE`.
 
-**TODO, found while reproducing it: a static never sees the attacked seat.**
-No scenario shows the `status_scoped` miss alone, because the layer walk
-never fills the candidate's defender: `gx_view::chars::candidate`
-(`crates/gx-view/src/chars/subtype.rs`) leaves `defender` at `NONE`, since
-`chars` does not read the combat table. So "creatures attacking you get
--1/-0" (`static pump -1/+0 creatures where attacking-you` in the scenario
-DSL) never applies: the attacker keeps its power after the declaration
-(CR 611.3a, 508.1b). The fix gives the layer walk the combat table's
-attacked seat, which the read-set fix above already keeps current; its
-scenario is the one just described. Target and choice callers fill the
-defender themselves (`target.rs`, `choose/object.rs`) and are not affected.
+**A static sees the attacked seat.** The layer walk's `Facts` carry the
+combat header and the combatant rows, and a static's program filter that tests
+the attacked seat (`Filter::reads_defender`) fills the candidate's defender
+from the attacker's row (`gx-view::chars::attacked`, CR 508.1b): a seat target
+answers a player, a planeswalker or battle target answers none. So "creatures
+attacking you get -1/-0" (`static pump -1/+0 creatures where attacking-you` in
+the scenario DSL) applies after the declaration and the read-set fix above
+re-walks it when combat moves (CR 611.3a). Scenario
+`a-static-reaches-only-creatures-attacking-you`, engine point
+`StaticAttackedSeatUnseen`. The declared-defender high nibble
+(`ATTACKED_CONTROLLER_THIS_COMBAT`) stays unfilled in the walk.
 
 **Exactness.** A test's answer is a function of the facts its read-audit row
 lists. Every write to such a fact leaves a record that re-tests that answer

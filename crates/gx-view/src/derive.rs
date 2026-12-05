@@ -36,6 +36,7 @@ use gx_state::store::d01_store_identity_zones::{CounterCell, Seat, SeatFacts, Sl
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d06_layers::{CeRecord, ChEntry};
 use gx_state::store::d07_replacement::Shield;
+use gx_state::store::d10_combat::Combatant;
 use gx_state::zone::ZoneHeader;
 
 /// A view, numbered in dependency order (D4): a view depends only on views
@@ -256,6 +257,11 @@ pub struct Facts<'a> {
     /// The LKI records (01, D17): a stack ability reads its departed
     /// source's here (CR 113.7a, 608.2h).
     pub lki: &'a [gx_state::store::d01_store_identity_zones::Lki],
+    /// The combat header (10): its row count bounds [`Self::combatants`].
+    pub combat: &'a [u8],
+    /// The combatant rows (10): a static filter that tests whom an attacker
+    /// attacks (CR 508.1b) reads the seat here.
+    pub combatants: &'a [Combatant],
 }
 
 impl Facts<'_> {
