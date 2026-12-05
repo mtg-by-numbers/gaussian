@@ -282,6 +282,11 @@ fn used_rows(words: &[u32], rows: usize) -> impl Iterator<Item = usize> + '_ {
         .take_while(move |&i| i < rows)
 }
 
+/// The `old` reference of an LKI image: its first four bytes (`lki.toml`).
+pub(super) fn image_old(img: &[u8; Lki::SIZE]) -> u32 {
+    img.first_chunk::<4>().map_or(0, |b| u32::from_le_bytes(*b))
+}
+
 /// Two LKI images of one departure: equal in every field but `refs` and the
 /// spill-pool id the row's copied entry names (D-ARCH1: not part of the
 /// object).
@@ -294,21 +299,22 @@ fn same_lki(a: &[u8; Lki::SIZE], b: &[u8; Lki::SIZE]) -> bool {
 /// allocator state, not the object (D-ARCH1; a row never points into
 /// `derived`, so its copy claims no granted chain).
 fn image_eq(a: &Lki, b: &Lki) -> bool {
-    let mut x = *a;
-    let mut y = *b;
-    x.refs = 0;
-    y.refs = 0;
-    let spill = core::mem::offset_of!(crate::store::d06_layers::ChEntry, spill);
-    let granted = core::mem::offset_of!(crate::store::d06_layers::ChEntry, granted);
-    for c in [&mut x.chars_copy, &mut y.chars_copy] {
-        if let Some(d) = c.get_mut(spill..spill + 2) {
-            d.fill(0);
-        }
-        if let Some(d) = c.get_mut(granted) {
-            *d = 0;
-        }
-    }
-    x == y
+    const SPILL: usize = core::mem::offset_of!(crate::store::d06_layers::ChEntry, spill);
+    const GRANTED: usize = core::mem::offset_of!(crate::store::d06_layers::ChEntry, granted);
+    const _: () =
+        assert!(SPILL + 2 <= GRANTED && GRANTED < crate::store::d06_layers::ChEntry::SIZE);
+    // Field by field, the three runs of the copied entry around the two
+    // excluded cells compared in place: no 72-byte copy of either record.
+    let (x, y) = (&a.chars_copy, &b.chars_copy);
+    a.old == b.old
+        && a.new_ref == b.new_ref
+        && a.from == b.from
+        && a.to == b.to
+        && a.bits_owner == b.bits_owner
+        && a.attached == b.attached
+        && x.get(..SPILL) == y.get(..SPILL)
+        && x.get(SPILL + 2..GRANTED) == y.get(SPILL + 2..GRANTED)
+        && x.get(GRANTED + 1..) == y.get(GRANTED + 1..)
 }
 
 /// The facts word `mask`'s four words hold at `*next`, which advances past
@@ -453,16 +459,13 @@ impl<B: MarkOps> Regions<'_, B> {
     /// other than `skip`.
     fn lki_find(&self, img: &[u8; Lki::SIZE], skip: Option<usize>) -> Option<(usize, bool)> {
         let rows = self.lki.len();
-        let want = lki_from_bytes(img);
-        // The old reference first: one compare rejects almost every row
-        // before the whole record is compared.
+        // The old reference first (its four bytes, read without decoding the
+        // image): one compare rejects almost every row before the whole
+        // record is compared.
+        let old = image_old(img);
         let shared = used_rows(self.lki_free, rows).find(|&i| {
             self.lki.get(i).is_some_and(|l| {
-                l.old == want.old && {
-                    let mut w = want;
-                    w.refs = l.refs;
-                    l.refs < u8::MAX - 1 && image_eq(l, &w)
-                }
+                l.old == old && l.refs < u8::MAX - 1 && image_eq(l, &lki_from_bytes(img))
             })
         });
         if let Some(i) = shared {
