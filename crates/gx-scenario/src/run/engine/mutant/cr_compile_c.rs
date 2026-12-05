@@ -11,6 +11,15 @@ group! {
     /// A basic land type's intrinsic mana ability counts as printed text for
     /// colour identity: a Forest has identity G (wrong, CR 903.4c).
     ReminderManaAbilityCounts,
+    /// "Attacks with two or more creatures" fires on every attacker from the
+    /// second on, not once for the declaration (wrong, CR 508.3d).
+    AttacksWithCountsEveryAttacker,
+    /// "Attacks with two or more creatures" fires on the first attacker: the
+    /// count is dropped (wrong, CR 508.3d).
+    AttacksWithIgnoresCount,
+    /// "Whenever you attack" and "whenever another player attacks" hear any
+    /// player's declaration (wrong, CR 508.1a, 508.3d).
+    AttacksWithIgnoresPlayer,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -19,19 +28,48 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong compiles: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::ReminderManaAbilityCounts,
-    &["903.4c"],
-    &["a-basic-land-types-reminder-text-gives-no-identity"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::ReminderManaAbilityCounts,
+        &["903.4c"],
+        &["a-basic-land-types-reminder-text-gives-no-identity"],
+    ),
+    (
+        M::AttacksWithCountsEveryAttacker,
+        &["508.3d"],
+        &["attacking-with-three-creatures-triggers-two-or-more-once"],
+    ),
+    (
+        M::AttacksWithIgnoresCount,
+        &["508.3d"],
+        &["attacking-with-one-creature-is-not-two-or-more"],
+    ),
+    (
+        M::AttacksWithIgnoresPlayer,
+        &["508.3d"],
+        &[
+            "attacking-with-three-creatures-triggers-two-or-more-once",
+            "another-player-attacking-with-two-creatures-draws-a-card",
+            "another-player-attacking-you-with-one-of-two-draws-nothing",
+        ],
+    ),
+];
 
 /// The module each wrong compile breaks.
-pub const HOMES: &[(M, &str)] = &[(M::ReminderManaAbilityCounts, "gx-compile::layout")];
+pub const HOMES: &[(M, &str)] = &[
+    (M::ReminderManaAbilityCounts, "gx-compile::layout"),
+    (M::AttacksWithCountsEveryAttacker, "gx-compile::layout"),
+    (M::AttacksWithIgnoresCount, "gx-compile::layout"),
+    (M::AttacksWithIgnoresPlayer, "gx-compile::layout"),
+];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
 /// `gx_compile::toggle`.
 pub const fn toggle(m: M) -> &'static str {
     match m {
         M::ReminderManaAbilityCounts => "reminder-mana-ability-counts",
+        M::AttacksWithCountsEveryAttacker => "attacks-with-counts-every-attacker",
+        M::AttacksWithIgnoresCount => "attacks-with-ignores-count",
+        M::AttacksWithIgnoresPlayer => "attacks-with-ignores-player",
     }
 }

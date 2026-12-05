@@ -179,7 +179,7 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         if modal && !modes::feasible_mode(cx, prog, &spell, o.slot, seat, v, None)? {
             continue;
         }
-        if xs.is_some_and(|s| !s.has(v)) {
+        if xs.is_some_and(|s| !s.has(v)) && !gx_state::mutant::on("announce-x-unfiltered") {
             continue;
         }
         if !sink.push(code(class::CHOOSE, v)) {

@@ -209,6 +209,8 @@ struct Listing<const MODS: bool, const FLEX: bool> {
     paid: Option<(u16, u8, bool)>,
     /// The battlefield's cost modifiers for the seat, once a card needs them.
     active: Option<costmods::Active>,
+    /// The cells-only walk was tried before any target search, to pay first (`list_help`).
+    tried: bool,
 }
 
 impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
@@ -220,6 +222,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             full: None,
             paid: None,
             active: None,
+            tried: false,
         }
     }
 
@@ -369,6 +372,9 @@ fn castable_card<
     {
         return Ok(false);
     }
+    if !MODS && !FLEX && !command && list_help::cells_first(cx, memo, seat, spell.x) {
+        return list_help::pay_first(cx, memo, seat, (slot, card, face), &spell);
+    }
     // CR 700.2a: a modal spell whose every target is not to be had may still
     // have a mode whose targets are.
     let mut spell = spell;
@@ -402,22 +408,16 @@ fn castable_card<
     {
         return Ok(ok);
     }
-    // Single flag-gated admission mask read (returns 0 when no restricted mana
-    // is in the program) so the listing avoids splitting `mana::pays` (#791).
-    let admit = super::admit::listing_spell(cx, (card, face), None);
     // 903.8: a commander cast from the command zone pays its tax, so its
     // answer is its own and is never shared with a copy in hand.
     if command {
+        // One flag-gated admission mask read (0 with no restricted mana, #791).
+        let admit = super::admit::listing_spell(cx, (card, face), None);
         let tax = super::commander::tax(cx.g, slot);
         let t = total::with_generic(locked_total(&spell, &red), tax);
         return convoke::pays(cx, seat, (card, face), memo.supply(), &t, admit);
     }
-    let t = locked_total(&spell, &red);
-    let ok = memo.pays(&t, admit)
-        || (cx.env.has_casting
-            && convoke::pays_slow(cx, seat, (card, face), memo.supply(), &t, admit)?);
-    memo.paid = Some((card, face, ok));
-    Ok(ok)
+    list_help::pays_plain(cx, memo, seat, (card, face), &spell, &red)
 }
 
 fn obj<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
