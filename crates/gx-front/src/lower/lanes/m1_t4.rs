@@ -1,13 +1,248 @@
-//! `gx-front::lower::lanes::m1_t4`: the M1T-4 lane's lowering. Seam stub
-//! (SEAM-M1): the lane fills [`KINDS`] and [`HOOKS`] here and keeps its
-//! lowering in this one file (a new `src` file needs a row in the shared
-//! `cache::LOWER_SOURCES`); no shared lowering file changes.
+//! `gx-front::lower::lanes::m1_t4`: "up to N target ..." (CR 115.1, 601.2c).
+//!
+//! | Release shape | IR | CR |
+//! |---|---|---|
+//! | a `TargetSpec` with `count: UpTo(Constant n)`, `1 <= n <= 4`, no chooser, constraints or division, in a spell, activated or triggered ability with no modes | `n` targets, each `TargetKind::UpTo(base, k)` at its place `k` in the word | 115.1, 601.2c |
+//! | `Targets(s)` of that word, `n > 1` | `ObjSet::Union` of its `n` targets (one batch, `routine::members`) | 608.2c, 608.2b |
+//! | `Target { slot: s, index: i }` of that word | target `start(s) + i` | 115.1 |
+//!
+//! The word's specs stay one per target, so every later target and every
+//! reference to it moves up by `n - 1`. The engine reads the up-to mask the
+//! compiled row keeps (`gx_compile::layout::upto`): an unchosen target ends
+//! its word, and a later target of the word never repeats an earlier one.
+//! Any other count, a body that names the word as one object while `n > 1`
+//! (a damage recipient, a player set), or more than eight targets in all
+//! keeps its refusal.
 
-use super::Hooks;
+use super::{Answer, Hooks};
+use crate::json::Value;
+use crate::lower::shape;
+use gx_ir::ability::Ability;
+use gx_ir::effect::{Body, TargetKind};
+use gx_ir::filter::{ObjRef, ObjSet};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &[];
 
-/// This lane's hooks: each set hook is asked before the shared lowering,
-/// and its `None` leaves today's lowering and refusal.
-pub const HOOKS: Hooks = Hooks::NONE;
+/// This lane's hooks.
+pub const HOOKS: Hooks = Hooks {
+    ability: Some(ability),
+    set: Some(set),
+    ..Hooks::NONE
+};
+
+/// The most targets of one "up to" word lowered (the engine reads up to four
+/// earlier targets back, `gx_prog::filter::MAX_TARGET_REFS`).
+const MAX_WORD: i64 = 4;
+/// The most targets of one ability (`gx-compile` refuses more).
+const MAX_TARGETS: usize = 8;
+/// The key that marks a union this lane wrote, so [`set`] lowers only it.
+const MARK: &str = "up_to_word";
+
+/// The count `n` of an "up to `n` target" spec this lane lowers.
+fn up_to(t: &Value) -> Option<i64> {
+    let c = t.get("count")?.get("UpTo")?;
+    let n = (c.get("kind")?.str()? == "Constant").then(|| c.get("args")?.int())??;
+    let plain = |k: &str| t.get(k).is_none_or(|v| v.is_null() || v.arr() == Some(&[]));
+    ((1..=MAX_WORD).contains(&n) && plain("chooser") && plain("constraints") && plain("distribute"))
+        .then_some(n)
+}
+
+/// The ability's node under any presentation wrapper, mutable.
+fn inner(a: &mut Value) -> Option<&mut Value> {
+    if a.get("kind").and_then(Value::str) != Some("WithPresentation") {
+        return Some(a);
+    }
+    inner(field_mut(field_mut(a, "args")?, "ability")?)
+}
+
+fn field_mut<'a>(v: &'a mut Value, k: &str) -> Option<&'a mut Value> {
+    match v {
+        Value::Obj(m) => m.iter_mut().find(|(n, _)| n == k).map(|(_, v)| v),
+        _ => None,
+    }
+}
+
+/// A `{"kind": k, "args": a}` node.
+fn node(k: &str, a: Value) -> Value {
+    Value::Obj(vec![
+        ("kind".into(), Value::Str(k.into())),
+        ("args".into(), a),
+    ])
+}
+
+/// Where each original slot's targets start and how many it has.
+struct Map {
+    start: Vec<i64>,
+    count: Vec<i64>,
+}
+
+impl Map {
+    fn slot(&self, s: i64) -> Option<(i64, i64)> {
+        let i = usize::try_from(s).ok()?;
+        Some((*self.start.get(i)?, *self.count.get(i)?))
+    }
+}
+
+/// Rewrites every reference to a target in `v` (see the module table).
+fn rewrite(v: &mut Value, m: &Map) {
+    let kind = v.get("kind").and_then(Value::str).map(str::to_owned);
+    let arg_int = v.get("args").and_then(Value::int);
+    match (kind.as_deref(), arg_int) {
+        (Some("Targets"), Some(s)) => {
+            if let Some((start, n)) = m.slot(s) {
+                *v = if n == 1 {
+                    node("Targets", Value::Int(start))
+                } else {
+                    let arms = (start..start + n).map(|j| node("Targets", Value::Int(j)));
+                    let mut u = node("Union", Value::Arr(arms.collect()));
+                    if let Value::Obj(o) = &mut u {
+                        o.push((MARK.into(), Value::Bool(true)));
+                    }
+                    u
+                };
+            }
+            return;
+        }
+        (Some("Target"), None) => {
+            let a = v.get("args");
+            let (s, i) = (
+                a.and_then(|a| a.get("slot")?.int()),
+                a.and_then(|a| a.get("index")?.int()),
+            );
+            if let (Some((start, n)), Some(i)) = (s.and_then(|s| m.slot(s)), i)
+                && let Some(args) = field_mut(v, "args")
+            {
+                // An index past the word stays out of range and refuses.
+                let (slot, index) = if i < n { (start + i, 0) } else { (start, i) };
+                if let Some(x) = field_mut(args, "slot") {
+                    *x = Value::Int(slot);
+                }
+                if let Some(x) = field_mut(args, "index") {
+                    *x = Value::Int(index);
+                }
+            }
+            return;
+        }
+        _ => {}
+    }
+    match v {
+        Value::Arr(a) => a.iter_mut().for_each(|x| rewrite(x, m)),
+        Value::Obj(o) => o.iter_mut().for_each(|(_, x)| rewrite(x, m)),
+        _ => {}
+    }
+}
+
+/// The ability with its "up to" words spread one target each, and each
+/// spread target's place in its word (`None` for a plain target).
+fn spread(a: &Value) -> Option<(Value, Vec<Option<u8>>)> {
+    let mut out = a.clone();
+    let x = inner(&mut out)?;
+    let k = x.get("kind").and_then(Value::str);
+    if !matches!(k, Some("Spell" | "Activated" | "Triggered")) {
+        return None;
+    }
+    let args = field_mut(x, "args")?;
+    let ann = args.get("announcement")?;
+    if !ann.get("modes").is_none_or(Value::is_null) {
+        return None;
+    }
+    let specs = ann.get("targets")?.arr()?.to_vec();
+    if !specs.iter().any(|t| up_to(t).is_some()) {
+        return None;
+    }
+    let (mut map, mut spreads, mut places) = (
+        Map {
+            start: vec![],
+            count: vec![],
+        },
+        vec![],
+        vec![],
+    );
+    for (s, t) in specs.iter().enumerate() {
+        if t.get("slot").and_then(Value::int) != Some(s as i64) {
+            return None;
+        }
+        let n = up_to(t).unwrap_or(1);
+        map.start.push(places.len() as i64);
+        map.count.push(n);
+        for p in 0..n {
+            let mut c = t.clone();
+            if let Some(slot) = field_mut(&mut c, "slot") {
+                *slot = Value::Int(places.len() as i64);
+            }
+            if up_to(t).is_some()
+                && let Some(count) = field_mut(&mut c, "count")
+            {
+                *count = Value::Null;
+            }
+            places.push(up_to(t).map(|_| p as u8));
+            spreads.push(c);
+        }
+    }
+    if places.len() > MAX_TARGETS {
+        return None;
+    }
+    let Value::Obj(fields) = args else {
+        return None;
+    };
+    for (key, v) in fields.iter_mut() {
+        if key == "announcement" {
+            if let Some(ts) = field_mut(v, "targets") {
+                *ts = Value::Arr(core::mem::take(&mut spreads));
+            }
+        } else {
+            rewrite(v, &map);
+        }
+    }
+    Some((out, places))
+}
+
+/// One ability with "up to" words (see the module): the shared lowering of
+/// the spread ability, then each spread target marked with its place.
+fn ability(a: &Value) -> Answer<Ability> {
+    let (spread, places) = spread(a)?;
+    let lowered = super::super::ability::ability(&spread);
+    Some(lowered.and_then(|mut ab| {
+        let body = body_mut(&mut ab).ok_or_else(|| shape("up to target"))?;
+        if body.targets.len() != places.len() {
+            return Err(shape("up to target"));
+        }
+        for (t, p) in body.targets.iter_mut().zip(&places) {
+            if let Some(p) = p {
+                if !matches!(
+                    t.kind,
+                    TargetKind::Player | TargetKind::Object(_) | TargetKind::Any
+                ) {
+                    return Err(shape("up to target"));
+                }
+                t.kind = TargetKind::UpTo(super::super::gift::base(t.kind), *p);
+            }
+        }
+        Ok(ab)
+    }))
+}
+
+fn body_mut(a: &mut Ability) -> Option<&mut Body> {
+    match a {
+        Ability::Spell(b)
+        | Ability::Activated { body: b, .. }
+        | Ability::Triggered { body: b, .. } => Some(b),
+        _ => None,
+    }
+}
+
+/// The union this lane wrote for an "up to" word of `n > 1` targets.
+fn set(v: &Value) -> Answer<ObjSet> {
+    v.get(MARK)?;
+    let arms = v.get("args")?.arr()?;
+    let refs = arms.iter().map(|a| {
+        let s = a.get("args")?.int()?;
+        Some(ObjSet::One(ObjRef::Target(u8::try_from(s).ok()?)))
+    });
+    Some(
+        refs.collect::<Option<Vec<_>>>()
+            .map(ObjSet::Union)
+            .ok_or_else(|| shape("up to targets")),
+    )
+}

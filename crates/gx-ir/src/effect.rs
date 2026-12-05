@@ -40,6 +40,12 @@ pub enum TargetKind {
     /// Chosen only if the spell was kicked (CR 702.33g, 601.2c): "if this
     /// spell was kicked, also target ...".
     KickedOnly(TargetBase),
+    // M1T-4 (D-LABEL append)
+    /// One target of an "up to N target ..." word (CR 115.1, 601.2c): it may
+    /// be left unchosen, which leaves the word's later targets unchosen too.
+    /// The `u8` is its place in the word, 0 for the first: a later place is
+    /// a new target of the same word, never the same object again.
+    UpTo(TargetBase, u8),
 }
 
 /// Which players a target that may name a player may name (CR 102.2, 115.1c).
