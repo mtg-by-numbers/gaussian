@@ -17,6 +17,16 @@ group! {
     /// A block trigger's filter reads the attacker, not the creature that
     /// blocks (CR 509.3f broken).
     BlockFilterReadsTheAttacker,
+    /// A creature put onto the battlefield blocking an attacker stages no
+    /// blocker-count row, so a count trigger never hears it (CR 509.3e
+    /// broken).
+    EnteredBlockerCountUnstaged,
+    /// A creature removed from combat stages no blocker-count row for the
+    /// attackers it blocked (CR 509.3e broken).
+    RemovedBlockerCountUnstaged,
+    /// A blocker-count change fires a count trigger whose condition already
+    /// held before it, not only one it makes true (CR 509.3e, 603.2 broken).
+    BlockerChangeRefiresHeldCount,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -27,6 +37,18 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::BlockedFiresPerBlocker, "blocked-fires-per-blocker"),
     (M::BlockFilterReadsTheAttacker, "block-filter-reads-the-attacker"),
+    (
+        M::EnteredBlockerCountUnstaged,
+        "entered-blocker-count-unstaged",
+    ),
+    (
+        M::RemovedBlockerCountUnstaged,
+        "removed-blocker-count-unstaged",
+    ),
+    (
+        M::BlockerChangeRefiresHeldCount,
+        "blocker-change-refires-held-count",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -50,6 +72,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["509.3f"],
         &["a-block-trigger-filter-reads-the-blocker-at-the-declaration"],
     ),
+    (
+        M::EnteredBlockerCountUnstaged,
+        &["509.3e"],
+        &["an-effect-adding-a-blocker-refires-a-blocker-count-trigger"],
+    ),
+    (
+        M::RemovedBlockerCountUnstaged,
+        &["509.3e"],
+        &["an-effect-removing-a-blocker-refires-a-blocker-count-trigger"],
+    ),
+    (
+        M::BlockerChangeRefiresHeldCount,
+        &["509.3e"],
+        &[
+            "an-effect-adding-a-blocker-refires-a-blocker-count-trigger",
+            "an-effect-removing-a-blocker-refires-a-blocker-count-trigger",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -57,4 +97,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BlockTriggerFirstBlockerOnly, "gx-core::trigger"),
     (M::BlockedFiresPerBlocker, "gx-core::control::combat"),
     (M::BlockFilterReadsTheAttacker, "gx-core::trigger"),
+    (M::EnteredBlockerCountUnstaged, "gx-core::exec"),
+    (M::RemovedBlockerCountUnstaged, "gx-core::exec"),
+    (M::BlockerChangeRefiresHeldCount, "gx-core::trigger"),
 ];

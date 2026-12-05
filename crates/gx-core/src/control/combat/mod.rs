@@ -253,6 +253,11 @@ pub fn pair<G: EmitStore + ?Sized>(g: &mut G, i: usize) -> Option<BlockPair> {
     r.block_pairs.get(i).copied()
 }
 
+/// `Act(BLOCKERS_DECLARED)` flags bit 1: the row reports an effect that added
+/// or removed a blocker (CR 509.3e), the count before it in `b` and the count
+/// after it in `c`. The declaration's own rows leave it clear.
+pub const BLOCKERS_CHANGED: u8 = 2;
+
 /// Rows in use (live and removed).
 pub fn rows(header: &[u8]) -> usize {
     u16_at(header, combat_at::N_COMBATANTS) as usize
