@@ -627,6 +627,8 @@ fn abilities<'a>(
             }
             // CR 204.2: read for the face's colours above; no row of its own.
             Ability::Prototype { .. } | Ability::ColourIndicator(_) => {}
+            // CR 903.3a: read by the deck check (`identity::deck_facts`) only.
+            Ability::CanBeCommander => {}
             Ability::Replacement(r) => crate::replace::row(r, &mut row.repl)?,
             Ability::CantBeCountered => row.cant_be_countered = true, // CR 101.2
             a @ (Ability::CounterBand(_) | Ability::EntersPrepared) => {

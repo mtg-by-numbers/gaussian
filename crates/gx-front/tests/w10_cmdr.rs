@@ -31,6 +31,7 @@ fn cmdr_registers_its_kind() {
             "DeckRule::Partner",
             "DeckRule::ChooseBackground",
             "DeckRule::DoctorsCompanion",
+            "DeckRule::CanBeCommander",
             "PartnerKind::Any",
             "PartnerKind::CharacterSelect",
             "PartnerKind::FatherAndSon",
@@ -38,7 +39,7 @@ fn cmdr_registers_its_kind() {
             "PartnerKind::Survivors",
         ]
     );
-    assert_eq!(cmdr::VERSION, "cmdr/3");
+    assert_eq!(cmdr::VERSION, "cmdr/4");
     assert!(families::lowered("ManaProduction::CommanderIdentity"));
     assert!(!families::lowered("ManaProduction::CouldProduce"));
 }

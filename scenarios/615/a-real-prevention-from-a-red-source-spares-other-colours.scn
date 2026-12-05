@@ -1,0 +1,38 @@
+# Four seats. Two real enchantments: "if a red source would deal damage to
+# you, prevent 2 of that damage" (Oracle id a8da7c57-c60f-42b1-b611-64a0a43295f2)
+# under p1, and its blue twin (de85c961-622d-4d70-8cd7-f722c1ac5ed1) under p2.
+# The prevention applies to damage from a source with the named quality (CR
+# 609.7, 615.2), 2 of each event (CR 615.10): a red creature's 3 damage to p1
+# loses 2, a green creature's 3 does not, and the red creature's 3 to p2,
+# whose prevention names blue, is whole.
+scenario a-real-prevention-from-a-red-source-spares-other-colours
+cites 615.10 609.7
+source cr-rule 615.10
+seats 4
+format commander
+tag replace damage oracle
+def "Red Ward" oracle a8da7c57-c60f-42b1-b611-64a0a43295f2
+def "Blue Ward" oracle de85c961-622d-4d70-8cd7-f722c1ac5ed1
+def "Ember Drake" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Red Ward"
+card p2 battlefield "Blue Ward"
+card p3 battlefield "Ember Drake" as @drake
+card p3 battlefield "Moss Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p3 op DEAL_DAMAGE @drake p1 3
+p3 op DEAL_DAMAGE @bear p1 3
+p3 op DEAL_DAMAGE @drake p2 3
+
+[expect]
+life p1 36
+life p2 37

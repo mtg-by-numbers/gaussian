@@ -408,6 +408,11 @@ pub enum Ability {
     CounterBand(Box<CounterBand>),
     /// "This enters prepared" (CR 723.3a).
     EntersPrepared,
+    // Rules chunk r13 (D-LABEL): a deck-construction ability (CR 113.6n).
+    /// "[This card] can be your commander" (CR 903.3a): the card may be a
+    /// commander though it is not a legendary creature; `gx-compile::layout`
+    /// writes it into the deck check's kinds and nothing in play reads it.
+    CanBeCommander,
 }
 
 /// A counter band (CR 711.2a-b, 722.2a-b): while the number of `counter`

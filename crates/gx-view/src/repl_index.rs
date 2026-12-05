@@ -231,6 +231,33 @@ pub mod filter {
     /// The source itself in whatever zone it is (CR 113.6). An entry with this
     /// affected filter is listed while its source is in any zone ([`super::everywhere`]).
     pub const SELF_ANYWHERE: u16 = 12;
+    // Rules chunk r13: the source clauses and recipient of a fixed-amount
+    // static prevention (CR 615.10; `gx-core::replace::source::quality`).
+    /// A white source, as a damage source, in whatever zone it is (CR 105.2,
+    /// 609.7c); [`COLOUR_U`] to [`COLOUR_G`] follow it in WUBRG order.
+    pub const COLOUR_W: u16 = 14;
+    /// A blue damage source.
+    pub const COLOUR_U: u16 = 15;
+    /// A black damage source.
+    pub const COLOUR_B: u16 = 16;
+    /// A red damage source.
+    pub const COLOUR_R: u16 = 17;
+    /// A green damage source.
+    pub const COLOUR_G: u16 = 18;
+    /// An artifact, as a damage source, in whatever zone it is (CR 609.7c).
+    pub const ARTIFACT: u16 = 19;
+    /// The object the entry's source is attached to, as the affected object
+    /// (CR 301.5, 303.4): "equipped creature", "enchanted creature".
+    pub const HOST: u16 = 20;
+
+    /// The WUBRG bit a colour source filter names, if `f` is one.
+    pub const fn colour_bit(f: u16) -> Option<u8> {
+        if f >= COLOUR_W && f <= COLOUR_G {
+            Some(1 << (f - COLOUR_W))
+        } else {
+            None
+        }
+    }
 }
 
 /// Qualifier rows (07 "Algorithms": `qual_test`): an entry's `qualifier`

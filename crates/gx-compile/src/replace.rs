@@ -96,6 +96,13 @@ pub mod filter {
     pub const SPELL_CARD: u16 = 11;
     /// The source itself in whatever zone it is (CR 113.6): the index lists it there.
     pub const SELF_ANYWHERE: u16 = 12;
+    /// A source of one colour, wherever it is: `COLOUR_W + i` for the WUBRG
+    /// index `i` (CR 105.2, 609.7c).
+    pub const COLOUR_W: u16 = 14;
+    /// An artifact, as a damage source, wherever it is (CR 609.7c).
+    pub const ARTIFACT: u16 = 19;
+    /// The object the source is attached to, as the affected object (CR 301.5, 303.4).
+    pub const HOST: u16 = 20;
 }
 
 /// The entry routines (`gx_view::repl_index::routine`).
