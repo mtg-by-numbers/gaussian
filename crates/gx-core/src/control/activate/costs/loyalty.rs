@@ -44,7 +44,7 @@ pub use crate::marks::link::ECHO as ECHO_LINK;
 /// `ObjRef` no longer resolves to a live object (CR 400.7). The
 /// chosen-type and chosen-colour marks (`crate::chosen::is_mark_record`) go
 /// with their object the same way (CR 400.7, 614.1c).
-pub const OBJECT_MARKS: [u16; 2] = [UNEARTHED_LINK, ECHO_LINK];
+pub const OBJECT_MARKS: [u16; 3] = [UNEARTHED_LINK, ECHO_LINK, crate::marks::link::MODES_GAME];
 
 /// Link id shared by all loyalty abilities of one permanent (CR 606.3); from
 /// the engine mark registry.

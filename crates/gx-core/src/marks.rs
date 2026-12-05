@@ -93,6 +93,13 @@ pub mod link {
     /// promotes it. An object-lifetime mark: the owner is the card's `ObjRef`,
     /// so CR 400.7 ends it when the card leaves exile. M1P-1's.
     pub const EXILE_PERMIT: u16 = 0x7F58;
+    /// Id on the source of a modal trigger that remembers its chosen modes
+    /// this game, holding the mode bits chosen (CR 700.2b, 603.3c): an
+    /// object-lifetime mark, so CR 400.7 ends it with the object. M1P-12b's.
+    pub const MODES_GAME: u16 = 0x7F59;
+    /// The same for a modal trigger that remembers them this turn only.
+    /// Per-turn. M1P-12b's.
+    pub const MODES_TURN: u16 = 0x7E06;
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
@@ -109,6 +116,8 @@ pub mod link {
         (READ_AHEAD, "READ_AHEAD"),
         (EXILE_PERMIT, "EXILE_PERMIT"),
         (PERMIT_TYPES, "PERMIT_TYPES"),
+        (MODES_GAME, "MODES_GAME"),
+        (MODES_TURN, "MODES_TURN"),
         (LOYALTY, "LOYALTY"),
     ];
 
@@ -213,6 +222,31 @@ pub fn damage_seats<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, source: u
         }
     }
     0
+}
+
+/// The link id holding the modes a modal trigger with mode memory `hist`
+/// (`gx_prog::spell::mode_history`) has chosen for its source, `None` for a
+/// trigger with no memory (CR 700.2b, 603.3c).
+pub const fn modes_link(hist: u8) -> Option<u16> {
+    use gx_prog::spell::mode_history as h;
+    match hist {
+        h::THIS_TURN => Some(link::MODES_TURN),
+        h::THIS_GAME => Some(link::MODES_GAME),
+        _ => None,
+    }
+}
+
+/// The value of `source`'s live link row `id`, zero when it has none (one
+/// pass over the pool's used rows; one bitmap test when the pool is empty).
+pub fn link_value<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, source: u32, id: u16) -> u16 {
+    let r = g.regions();
+    if crate::control::step::none_used(r.links_free, r.links.len()) {
+        return 0;
+    }
+    used_rows(r.links_free, r.links.len())
+        .filter_map(|i| r.links.get(i))
+        .find(|rec| rec.owner == source && rec.link == id)
+        .map_or(0, |rec| rec.value)
 }
 
 /// Whether any live link row carries `id` (one bitmap test when the pool holds

@@ -505,7 +505,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
         // CR 701.34a: proliferate reads no target; its player is the
         // ability's controller.
         Effect::Proliferate(_) => {}
-        Effect::AddCombatAfterThis | Effect::CreateEmblem(_) => {}
+        Effect::AddCombatAfterThis
+        | Effect::CreateEmblem(_)
+        | Effect::LoseGame(_)
+        | Effect::ModesUnchosen { .. } => {}
         Effect::Fight { a, b } => {
             obj_ref(*a, seen);
             obj_ref(*b, seen);

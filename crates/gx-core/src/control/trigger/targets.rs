@@ -102,7 +102,10 @@ fn mode_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Whether every target of mode `m` of `t` has a legal candidate for `by`
-/// from stack slot `slot` (CR 700.2a: a mode with none is not chosen).
+/// from stack slot `slot` (CR 700.2a: a mode with none is not chosen), and
+/// the mode is not one the trigger's source already chose within the
+/// trigger's mode memory ("choose one that hasn't been chosen [this turn]",
+/// CR 700.2b; [`chosen_modes`]).
 fn mode_viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     t: &Trigger<'_>,
@@ -110,6 +113,9 @@ fn mode_viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     slot: u16,
     by: (u8, u32),
 ) -> Result<bool, StepError> {
+    if chosen_modes(cx, t, by.1).is_some_and(|(_, bits)| bits >> m & 1 != 0) {
+        return Ok(false);
+    }
     let rg = mode_targets(cx, t, m);
     for spec in t.effect.targets.get(rg).unwrap_or(&[]) {
         if first_candidate(cx, spec, slot, by)?.is_none() {
@@ -117,6 +123,41 @@ fn mode_viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     Ok(true)
+}
+
+/// The mode memory's link id and the mode bits already chosen for `source`,
+/// `None` for a trigger with no memory (`Program::mode_history`).
+fn chosen_modes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    t: &Trigger<'_>,
+    source: u32,
+) -> Option<(u16, u16)> {
+    let id = crate::marks::modes_link(cx.env.derive.prog.mode_history(t.effect.routine))?;
+    Some((id, crate::marks::link_value(cx.g, source, id)))
+}
+
+/// Marks mode `m` chosen on `source` when the trigger remembers its modes
+/// (CR 700.2b): one `LinkSet` of the mode bits so far. A source gone from its
+/// zone is a new object hereafter (CR 400.7): nothing is marked.
+fn mark_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    t: &Trigger<'_>,
+    source: u32,
+    m: u32,
+) -> Result<(), StepError> {
+    let Some((id, bits)) = chosen_modes(cx, t, source) else {
+        return Ok(());
+    };
+    if gx_state::store::resolve(cx.g.regions().slots, ObjRef::from_u32(source)).is_none() {
+        return Ok(());
+    }
+    let b = cx.batch()?;
+    let value = bits | 1 << m;
+    let ev = Event::new(K::LinkSet, b)
+        .with_a(source)
+        .with_b(u32::from(id) | u32::from(value) << 16);
+    cx.emit_with(&ev, &[])?;
+    Ok(())
 }
 
 /// Whether some mode of `t` has a legal candidate for every target (CR
@@ -309,6 +350,7 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         {
             return Err(StepError::OutOfRange);
         }
+        mark_mode(cx, &t, by.1, m)?;
         write_mode(cx, o, MODE_TAG | 1u32 << m)?;
         let first = {
             let prog = cx.env.derive.prog;

@@ -145,6 +145,9 @@ macro_rules! forward_program {
         fn mode_pick(&$s, routine: u16) -> gx_prog::spell::ModePick {
             $inner.mode_pick(routine)
         }
+        fn mode_history(&$s, routine: u16) -> u8 {
+            $inner.mode_history(routine)
+        }
         fn trigger_cond(&$s, routine: u16) -> gx_prog::spell::Cond {
             $inner.trigger_cond(routine)
         }
