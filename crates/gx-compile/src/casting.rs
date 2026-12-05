@@ -207,6 +207,8 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             }
             alternative(c, st)?
         }
+        // Seam KICK-NM: the LOW-KICK-NM lane replaces this arm.
+        Casting::KickerCost(_) => return Err("engine:kicker non-mana cost not built".into()),
         // CR 601.3, 117.1a: one face names one turn it may be cast from.
         Casting::OnlyAfterTurn(n) => {
             if *n < 2 || rows.records.iter().any(|r| r.after_turn() != 0) {

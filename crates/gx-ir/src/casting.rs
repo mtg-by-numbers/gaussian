@@ -69,4 +69,9 @@ pub enum Casting {
     /// CR 601.3, 117.1a: the caster may cast it only from their `n`-th turn on
     /// (the turns begun count of the seat that casts it).
     OnlyAfterTurn(u8),
+    /// CR 702.33a, 118.3: an optional additional kicker cost paid at most
+    /// once, with a part that is not mana (a sacrifice of permanents its
+    /// caster controls); a mana part, if any, is one `Mana` part. Every part
+    /// is paid while casting (CR 601.2h).
+    KickerCost(Box<crate::cost::Cost>),
 }
