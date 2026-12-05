@@ -13,11 +13,13 @@ use core::mem::offset_of;
 
 use gx_state::store::d13_multiplayer::SeatHeader;
 
+use super::EMPTY_SUPPLY;
 use super::{
     Listing, SlotWalk, castable_in, convoke, faces, flash, header_byte, main_phase, operand,
     origin, stack_empty,
 };
 use crate::legal::{Held, Sink, class, code};
+use crate::mana;
 
 /// Appends `seat`'s cast actions, `code(CAST, operand(slot, face, mode))`
 /// ascending, to a priority decision's list (05: `legal` lists from
@@ -160,6 +162,19 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             )),
         };
         Ok(open || (rules && flash::ok(cx, seat, card_face)?))
+    }
+
+    #[cold]
+    #[inline(never)]
+    pub(super) fn supply(&mut self) -> &mana::Supply {
+        if self.full.is_none() {
+            let c = self
+                .cells
+                .take()
+                .unwrap_or([0; gx_state::event::mana::CELLS]);
+            self.full = Some(mana::Supply::of(c));
+        }
+        self.full.as_ref().unwrap_or(&EMPTY_SUPPLY)
     }
 }
 

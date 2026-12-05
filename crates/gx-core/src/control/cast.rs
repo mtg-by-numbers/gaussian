@@ -273,19 +273,6 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             false
         }
     }
-
-    #[cold]
-    #[inline(never)]
-    pub(super) fn supply(&mut self) -> &mana::Supply {
-        if self.full.is_none() {
-            let c = self
-                .cells
-                .take()
-                .unwrap_or([0; gx_state::event::mana::CELLS]);
-            self.full = Some(mana::Supply::of(c));
-        }
-        self.full.as_ref().unwrap_or(&EMPTY_SUPPLY)
-    }
 }
 
 /// [`castable`] with the seat's mana potential computed at most once per
@@ -351,9 +338,10 @@ fn castable_card<
         return Ok(ok && candidates::feasible_again(cx, spell, slot, seat)?);
     }
     // CR 601.3, 117.1a: a face's turn bound refuses the cast until the seat's
-    // own turns begun reach it. The `has_casting` flag pays for the record read.
-    if cx.env.has_casting && !turn_bound::allows(cx, seat, card, face)? {
-        memo.paid = Some((card, face, false));
+    // own turns begun reach it. The `has_casting` flag pays for the record read,
+    // after the timing test when that is exact (`turn_bound::late`).
+    let late = cx.env.has_casting && turn_bound::late(cx);
+    if cx.env.has_casting && !late && turn_bound::refuses(cx, memo, seat, (card, face))? {
         return Ok(false);
     }
     // 307.5, 117.1a, 702.8a: sorcery timing unless flash on printed face.
@@ -372,6 +360,9 @@ fn castable_card<
         && printed.keywords & gx_view::chars::kw::FLASH == 0
         && !memo.sorcery_ok(cx, seat, (card, face))?
     {
+        return Ok(false);
+    }
+    if late && turn_bound::refuses(cx, memo, seat, (card, face))? {
         return Ok(false);
     }
     if !MODS && !FLEX && !command && list_help::cells_first(cx, memo, seat, spell.x) {
