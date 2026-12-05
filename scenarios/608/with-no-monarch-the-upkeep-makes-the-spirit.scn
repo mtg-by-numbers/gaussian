@@ -1,7 +1,7 @@
-# With no monarch at all, nobody is the monarch (CR 726.3), so the same upkeep trigger makes the 1/1 Spirit.
+# With no monarch at all, nobody is the monarch (CR 608.2h: the test, read as the trigger resolves, is false for every seat), so the same upkeep trigger makes the 1/1 Spirit.
 scenario with-no-monarch-the-upkeep-makes-the-spirit
-cites 726.3
-source cr-rule 726.3
+cites 608.2h
+source cr-rule 608.2h
 seats 4
 format duel
 tag trigger flow multiplayer oracle

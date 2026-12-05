@@ -53,11 +53,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::SacrificeAnyTakesAll,
-        &["701.21a", "608.2d"],
-        &[
-            "sacrifice-any-number-then-draw-that-many",
-            "sacrifice-any-number-may-be-none",
-        ],
+        &["701.21a"],
+        &["sacrifice-any-number-then-draw-that-many"],
     ),
     (
         M::AttachedLkiReadsCurrentOnly,

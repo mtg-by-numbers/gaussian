@@ -28,7 +28,7 @@ group! {
     InvestigateCountedAtLeastOnce,
     /// The token faces of a branch are numbered `then` first, though the
     /// routine emits `otherwise` first, so the two arms make each other's
-    /// token (wrong, CR 608.2c).
+    /// token (wrong, CR 111.4).
     IfTokenFacesThenFirst,
     /// A branch's test overwrites the register of the count it tests, so a
     /// count bound once reads 0 or 1 from the second branch on (wrong, CR
@@ -79,7 +79,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::IfTokenFacesThenFirst,
-        &["608.2c"],
+        &["111.4"],
         &["the-monarch-gets-the-angel-at-its-upkeep"],
     ),
     (

@@ -36,7 +36,7 @@ fn sacrifice_registers_its_kinds() {
         .find(|f| f.name == "sacrifice")
         .expect("the sacrifice family is registered");
     assert_eq!(f.kinds, sacrifice::KINDS);
-    assert_eq!(f.version, "sacrifice/2");
+    assert_eq!(f.version, "sacrifice/3");
 }
 
 /// CR 701.21a, 101.4: `choose: null` and `AsManyAsCan(1)` lower to `Effect::Sacrifice`.

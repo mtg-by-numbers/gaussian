@@ -5,7 +5,7 @@
 # exactly those sacrificed (CR 608.2c, 400.7j): three of four chosen is three
 # cards.
 scenario sacrifice-any-number-then-draw-that-many
-cites 701.21a 608.2d 608.2c
+cites 701.21a
 source cr-rule 701.21a
 seats 4
 format duel

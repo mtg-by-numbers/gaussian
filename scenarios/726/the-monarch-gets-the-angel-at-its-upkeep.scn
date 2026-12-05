@@ -1,6 +1,6 @@
-# "At the beginning of your upkeep, create a Spirit; if you're the monarch, create an Angel instead": the test is read for the controller as the trigger resolves (CR 726.2, 608.2c). With p1 the monarch the token is the 4/4 Angel.
+# "At the beginning of your upkeep, create a Spirit; if you're the monarch, create an Angel instead": the test is read for the controller as the trigger resolves (CR 726.2). With p1 the monarch the token is the 4/4 Angel, the face that arm defines (CR 111.4).
 scenario the-monarch-gets-the-angel-at-its-upkeep
-cites 726.2 608.2c
+cites 726.2 111.4
 source cr-rule 726.2
 seats 4
 format duel

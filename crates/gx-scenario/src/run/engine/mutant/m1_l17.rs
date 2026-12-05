@@ -26,10 +26,10 @@ group! {
     /// the monarch (CR 726.2).
     MonarchReadZero,
     /// `GET` of `prop::MONARCH` reads 1 for every seat once any seat holds the
-    /// crown (CR 726.2).
+    /// crown (CR 608.2h).
     MonarchReadAnySeat,
     /// `GET` of `prop::MONARCH` reads 1 for every seat when nobody holds the
-    /// crown (CR 726.3).
+    /// crown (CR 608.2h).
     MonarchReadTrueWithNone,
 }
 
@@ -77,12 +77,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::MonarchReadAnySeat,
-        &["726.2"],
+        &["608.2h"],
         &["another-seat-being-the-monarch-gets-the-spirit"],
     ),
     (
         M::MonarchReadTrueWithNone,
-        &["726.3"],
+        &["608.2h"],
         &["with-no-monarch-the-upkeep-makes-the-spirit"],
     ),
 ];

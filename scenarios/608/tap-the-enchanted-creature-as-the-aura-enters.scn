@@ -3,8 +3,8 @@
 # A real card (Oracle id e89e1fae) read through the front end and the compile,
 # so the wrong-compile paths are the real ones.
 scenario tap-the-enchanted-creature-as-the-aura-enters
-cites 303.4 608.2h
-source cr-rule 303.4
+cites 608.2h
+source cr-rule 608.2h
 seats 4
 format commander
 tag trigger attach oracle

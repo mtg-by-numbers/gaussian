@@ -4,8 +4,8 @@
 # it (last-known information, CR 113.7a). A real card (Oracle id e89e1fae)
 # through the front end and the compile.
 scenario tap-the-enchanted-creature-after-the-aura-left
-cites 303.4 608.2h
-source cr-rule 303.4
+cites 608.2h
+source cr-rule 608.2h
 seats 4
 format commander
 tag trigger attach lki oracle
