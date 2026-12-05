@@ -33,7 +33,25 @@ group! {
     /// A concession sets life to 0 instead of leaving: the seat leaves at the
     /// next state-based check, not at once (CR 405.6g broken).
     ConcedeLeavesAtNextCheck,
+    /// The draw step's draw is undone as the step begins: the card is back in
+    /// the library when priority is first given, as if the action waited for
+    /// priority (CR 405.6e broken).
+    DrawWaitsForPriority,
+    /// The end step gives priority in the cleanup step before the next
+    /// seat's upkeep: the actions that end a step are followed by a priority
+    /// round (CR 405.6e broken).
+    CleanupGivesPriority,
+    /// A creature the state-based check put into the graveyard is on the
+    /// battlefield again when priority is given: the check waits for priority
+    /// (CR 405.6f broken).
+    StateBasedActionWaitsForPriority,
 }
+
+/// `dsl::STEPS` indexes the turn wrong engines read.
+const DRAW: u8 = 2;
+const UPKEEP_STEP: u8 = 1;
+const END: u8 = 10;
+const CLEANUP: u8 = 11;
 
 /// This group declares no rule-wide row: each wrong engine is scoped.
 pub const ALL: &[(M, &[&str])] = &[];
@@ -81,6 +99,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["405.6h"],
         &["a-seat-that-leaves-takes-its-objects-with-it"],
     ),
+    (
+        M::DrawWaitsForPriority,
+        &["405.6e"],
+        &["turn-based-actions-happen-when-a-step-begins-before-priority"],
+    ),
+    (
+        M::CleanupGivesPriority,
+        &["405.6e"],
+        &["turn-based-actions-at-a-steps-end-give-no-priority"],
+    ),
+    (
+        M::StateBasedActionWaitsForPriority,
+        &["405.6f"],
+        &[
+            "a-state-based-action-puts-nothing-on-the-stack",
+            "state-based-actions-are-done-before-a-player-receives-priority",
+        ],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -92,11 +128,20 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ZoneActionSkipsLastCard, "gx-core::exec"),
     (M::ConcedeOnlyOnOwnTurn, "gx-core::control::game"),
     (M::ConcedeLeavesAtNextCheck, "gx-core::control::game"),
+    (M::DrawWaitsForPriority, "gx-core::control::step"),
+    (M::CleanupGivesPriority, "gx-core::control::step"),
+    (M::StateBasedActionWaitsForPriority, "gx-core::control::sba"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines
 /// (`HookPlan::of`): the `after` and `dealt` hooks only, and no snapshot.
 pub(super) const fn plan(m: M) -> super::HookPlan {
+    if matches!(
+        m,
+        M::DrawWaitsForPriority | M::CleanupGivesPriority | M::StateBasedActionWaitsForPriority
+    ) {
+        return super::HookPlan::LANE;
+    }
     super::HookPlan::ext(matches!(m, M::ZoneActionSkipsLastCard), false, false)
 }
 
@@ -223,6 +268,53 @@ impl Hooks for M {
                         zone::graveyard(yard),
                         zone::Pos::Top,
                     )?;
+                }
+            }
+            M::DrawWaitsForPriority => {
+                let now = g.g.regions().turn_plan.cursor;
+                if now == DRAW && b.cursor != DRAW {
+                    let n = g.n();
+                    let drawn: Vec<(usize, usize)> = b
+                        .slots
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(si, old)| {
+                            let is = g.g.regions().slots.get(si).copied()?;
+                            let seat = (0..n).find(|&k| old.zone == zone::library(k))?;
+                            (is.zone == zone::hand(seat)).then_some((si, seat))
+                        })
+                        .collect();
+                    for (si, seat) in drawn {
+                        g.move_slot_dirty(
+                            si,
+                            zone::hand(seat),
+                            zone::library(seat),
+                            zone::Pos::Top,
+                        )?;
+                    }
+                }
+            }
+            M::CleanupGivesPriority => {
+                let now = g.g.regions().turn_plan.cursor;
+                if now == UPKEEP_STEP && b.cursor == END {
+                    g.g.regions().turn_plan.cursor = CLEANUP;
+                    g.touched(None, None, gx_state::event::facet::TURN_PLAN);
+                }
+            }
+            M::StateBasedActionWaitsForPriority => {
+                let n = g.n();
+                let dead: Vec<(usize, usize)> = b
+                    .slots
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(si, old)| {
+                        let is = g.g.regions().slots.get(si).copied()?;
+                        let owner = (0..n).find(|&k| is.zone == zone::graveyard(k))?;
+                        (old.zone == zone::battlefield(n)).then_some((si, owner))
+                    })
+                    .collect();
+                for (si, owner) in dead {
+                    g.move_slot_dirty(si, zone::graveyard(owner), zone::battlefield(n), zone::Pos::Top)?;
                 }
             }
             _ => {}

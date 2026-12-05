@@ -1,0 +1,33 @@
+# "State-based actions don't use the stack; they happen automatically when
+# certain conditions are met" (CR 405.6f, 704.3): a creature with toughness 0 is
+# put into its owner's graveyard by the check itself, with no object put on the
+# stack for it and nobody asked to let it resolve.
+scenario a-state-based-action-puts-nothing-on-the-stack
+cites 405.6f
+source cr-rule 405.6f
+seats 2
+format duel
+tag sba stack
+def "Hollow Vole" creature 1/0
+def "Marsh Vole" creature 2/2
+
+[setup]
+card p1 battlefield "Hollow Vole" as @h
+card p1 battlefield "Marsh Vole" as @v
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+zone @h battlefield
+count p1 stack 0
+
+[actions]
+p1 pass
+
+[expect]
+zone @h graveyard
+zone @v battlefield
+count p1 stack 0
+count p2 stack 0
