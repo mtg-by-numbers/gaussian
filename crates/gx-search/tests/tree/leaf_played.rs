@@ -19,7 +19,7 @@ use gx_core::legal::operand::{Action, decode};
 use gx_policy::{Ctx as PolCtx, Heuristic, answer_with_names};
 use gx_search::determinise::{Dv, St};
 use gx_search::sim::SEATS;
-use gx_search::sim::leaf::{HAND_W, Leaf, PLAYED_W, value_with};
+use gx_search::sim::leaf::{CMD_W, HAND_W, Leaf, PLAYED_W, Weights, shares, signals, value_with};
 use gx_state::event::EmitStore;
 use gx_state::journal::NoJournal;
 use gx_state::scratch::n4::Scratch;
@@ -227,4 +227,113 @@ fn played_leaf_rotates_with_the_seats() {
     let mut g = store(life, dmg);
     g.header.seat_fields[left] = 0b0010;
     assert_eq!(played(&g)[1], 0, "a seat that left scores nothing");
+}
+
+/// The score the leaf computed before it was written as signals (LEAF-1),
+/// kept here word for word as the oracle: `max(life, 0) + HAND_W x hand +
+/// material - CMD_W x commander damage`, a permanent counting `object_w`.
+fn score_before(g: &St, d: &Dv, program: &dyn Program, object_w: i64) -> [i64; SEATS] {
+    let (g, mut d) = (Box::new(*g), Box::new(*d));
+    let mut x = Box::new(Scratch::ZERO);
+    let pulled = gx_view::chars::pull(&*g, &mut *d, &program, &mut *x).is_ok();
+    let view = gx_view::derive::Buffer::view(&*d);
+    let mut material = [0i64; SEATS];
+    if pulled {
+        for &slot in g.zone_slots(gx_state::zone::battlefield(SEATS)) {
+            let Some(e) = gx_view::chars::get(&view, usize::from(slot)) else {
+                continue;
+            };
+            let s = usize::from(e.controller());
+            if s < SEATS {
+                material[s] += object_w + i64::from(e.power).max(0) + i64::from(e.toughness).max(0);
+            }
+        }
+    }
+    core::array::from_fn(|s| {
+        let hand = g.zone_slots(gx_state::zone::hand(s)).len() as i64;
+        let hurt = g.cmd_damage[s].iter().copied().max().map_or(0, i64::from);
+        i64::from(g.seats[s].life).max(0) + HAND_W * hand + material[s] - CMD_W * hurt
+    })
+}
+
+/// (t) LEAF-1: on every fixture root and on every position the base policy
+/// plays through from the first one, the leaf written as signals and a weight
+/// row gives the shares the earlier formula gave, bit for bit, for the plain
+/// and the played leaf, named or as a weight row.
+#[test]
+fn the_leaf_as_signals_is_the_leaf_before() {
+    let _g = super::GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = roots::build() else {
+        return;
+    };
+    let live = |g: &St| {
+        let left = g.header.seat_fields[offset_of!(SeatHeader, left)];
+        ((1u16 << SEATS) - 1) as u8 & !left
+    };
+    let mut seen = 0u32;
+    let mut on_board = 0i64;
+    let mut check = |g: &St, d: &Dv, at: &str| {
+        for (named, row, object_w) in [
+            (Leaf::Plain, Weights::PLAIN, 1),
+            (Leaf::Played, Weights::PLAYED, PLAYED_W),
+        ] {
+            let before = shares(score_before(g, d, fx.program(), object_w), live(g));
+            assert_eq!(
+                leaf_at(g, d, fx.program(), named),
+                before,
+                "{at}: {named:?}"
+            );
+            let weighted = leaf_at(g, d, fx.program(), Leaf::Weighted(row));
+            assert_eq!(weighted, before, "{at}: {row:?}");
+        }
+        let (g2, mut d2) = (Box::new(*g), Box::new(*d));
+        let mut x = Box::new(Scratch::ZERO);
+        on_board += signals(&g2, &mut d2, fx.program(), &mut x)
+            .permanents
+            .iter()
+            .sum::<i64>();
+        seen += 1;
+    };
+    for r in fx.all() {
+        check(&r.g, &r.d, &r.label);
+    }
+    let Some(start) = fx.roots.first() else {
+        return;
+    };
+    let (mut g, mut d) = (Box::new(*start.g), Box::new(*start.d));
+    let mut x = Box::new(Scratch::ZERO);
+    let mut buf = [0u32; 1024];
+    let mut pols = [Heuristic::new(); roots::N];
+    let mut ords = [0u32; roots::N];
+    let mut dec = start.dec;
+    for n_dec in 0..600u32 {
+        let n = roots::list_codes(&mut x, &mut g, &mut d, fx.program(), &dec, &mut buf);
+        let s = usize::from(dec.answerer);
+        let pcx = PolCtx {
+            seed: SEED,
+            seat: dec.answerer,
+            ordinal: ords[s],
+            turn: EmitStore::regions(&mut *g).turn_plan.turn_no,
+        };
+        ords[s] = ords[s].saturating_add(1);
+        let chars = gx_view::chars::pull(&*g, &mut *d, &fx.cmdr.book, &mut *x)
+            .ok()
+            .map(|_| gx_view::derive::Buffer::view(&*d));
+        let names = fx.cmdr.book.choosable_names();
+        let ans = answer_with_names(&mut pols[s], &mut *g, chars, &dec, &buf[..n], &pcx, names);
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, fx.program(), &mut *x);
+        match apply::<NoJournal, (), St, StoreRng>(&mut g, &mut d, &mut (), &mut env, dec.tag, ans)
+        {
+            Ok(Step::Decision(nd)) => dec = nd,
+            _ => break,
+        }
+        check(&g, &d, &format!("played@{n_dec}"));
+    }
+    assert!(seen > 100, "only {seen} positions were compared");
+    assert!(
+        on_board > 0,
+        "no position had a permanent: the test compared nothing"
+    );
+    println!("LEAF-1: {seen} positions compared, equal under both leaves");
 }
