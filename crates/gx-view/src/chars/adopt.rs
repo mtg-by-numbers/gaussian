@@ -29,12 +29,12 @@ pub const WORDS: usize = gx_state::store::n8::SET_WORDS;
 /// a view that still owes it a refresh.
 const BUILT_INPUTS: FacetSet = {
     let mut m = 0;
-    let mut i = 0;
-    while i < derive::SPECS.len() {
-        if derive::SPECS[i].built {
-            m |= derive::SPECS[i].slot_inputs;
+    let mut rest: &[derive::Spec] = &derive::SPECS;
+    while let [s, tail @ ..] = rest {
+        if s.built {
+            m |= s.slot_inputs;
         }
-        i += 1;
+        rest = tail;
     }
     m
 };
