@@ -40,7 +40,9 @@
 //! - (s) behind `Config::payment_plans`, a lead cast gets up to two more
 //!   payment plans as macro edges keyed by their leftover signature, playing
 //!   one pre-taps its sources and casts, two identical sources are one plan,
-//!   and the default is main (`tree/pay.rs`).
+//!   and the default is main (`tree/pay.rs`);
+//! - (t) the tree walks with `hbot` and its card facts: same `Outcome` twice,
+//!   allocation-free once sized, no failed simulation (`tree/walk_policy.rs`).
 //!
 //! Opponent narrowing and `skip_pass` are in their own target,
 //! `tests/tree_opts.rs`, so neither target passes the test-time gate.
@@ -83,6 +85,8 @@ mod settle;
 mod sibling;
 #[path = "tree/tt.rs"]
 mod tt;
+#[path = "tree/walk_policy.rs"]
+mod walk_policy;
 #[path = "tree/widen.rs"]
 mod widen;
 
