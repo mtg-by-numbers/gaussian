@@ -234,10 +234,10 @@ impl<B: MarkOps> Regions<'_, B> {
         f[frame::PC..frame::PC + 2].copy_from_slice(&(ev.b as u16).to_le_bytes());
         f[frame::BELOW..frame::BELOW + 2].copy_from_slice(&below.to_le_bytes());
         match body {
+            // `w` is exactly the body's `words` words: one 2-byte chunk each.
             Some(w) => {
-                for (i, x) in w.iter().enumerate() {
-                    let p = frame::HEADER + 2 * i;
-                    f[p..p + 2].copy_from_slice(&x.to_le_bytes());
+                for (b, x) in f[frame::HEADER..].as_chunks_mut::<2>().0.iter_mut().zip(w) {
+                    *b = x.to_le_bytes();
                 }
             }
             None => f[frame::HEADER..].fill(0),
