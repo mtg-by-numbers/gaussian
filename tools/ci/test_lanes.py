@@ -236,7 +236,8 @@ class StaleMerge(unittest.TestCase):
             newer = tdb.git(repo, "rev-parse", "HEAD")
             tdb.git(repo, "checkout", "-q", "merge")
             r = subprocess.run([sys.executable, os.path.join(HERE, "lanes.py"), "--base", newer, "--head-ref", "other",
-                                "--labels", ""], cwd=repo, capture_output=True, text=True)
+                                "--labels", ""], cwd=repo, capture_output=True, text=True,
+                               env=dict(os.environ, GITHUB_EVENT_NAME="pull_request"))
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertNotIn("claimed", r.stdout)
 

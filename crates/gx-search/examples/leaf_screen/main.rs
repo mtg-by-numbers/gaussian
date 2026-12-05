@@ -605,6 +605,8 @@ mod tests {
             arm_spec("w1.2.3.1.2.2").unwrap().leaf.weights(),
             Weights::COUNTED
         );
+        // a sixth entry is the stack weight (LEAF-3, #2304); a seventh is refused
+        assert!(arm_spec("w1.2.3.1.2.0").is_ok());
         for bad in [
             "",
             "leaf1",

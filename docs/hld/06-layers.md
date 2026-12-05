@@ -644,7 +644,8 @@ types, the relation and the subtype packed from the counted set; `COUNT_HAND`
 for a hand; `COUNT_PLUS_YARD` for a battlefield count added to a graveyard
 count of one quality), and refuses the remaining CDA shapes by part
 (`engine:cda types`, `engine:cda creature types`, `engine:cda colours`, `engine:cda size`,
-`engine:cda count` for a count of any other shape, `engine:cda abilities`).
+`engine:cda count` for a count of any other shape, `engine:cda count colour`, `engine:cda count chosen colour`
+(a count that reads a colour) and `engine:cda count all hands` (every seat's hand), `engine:cda abilities`).
 
 #### Static conditions (CR 611.3a, 604.1)
 

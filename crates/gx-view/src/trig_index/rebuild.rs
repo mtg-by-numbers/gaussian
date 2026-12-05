@@ -4,14 +4,14 @@
 use gx_prog::spell::MAX_TRIGGERS;
 use gx_state::event::EventKind;
 use gx_state::store::ObjRef;
-use gx_state::zone::status;
+use gx_state::zone::{self, status};
 
 use crate::ce::part::Program;
 use crate::derive::{self, DeriveError, Refresh};
 
 use super::{
     ABILITY_RECORD, ID, Layout, NIL, TrigEntry, ZoneClass, bucket, condition, entry_bytes,
-    entry_of, flags, program_entry, put_u16, stub, u16_at, zq_of_row,
+    entry_of, flags, program_entry, put_u16, stack_rows, stub, u16_at, zq_of_row,
 };
 
 struct Build<'b> {
@@ -133,6 +133,33 @@ fn add_granted(
     Ok(())
 }
 
+/// Adds the "when this spell is countered" rows of a spell on the stack
+/// (CR 603.10e): its own `ObjRef` is the source.
+#[inline]
+fn add_stack_rows(
+    b: &mut Build<'_>,
+    prog: &dyn Program,
+    n: usize,
+    chars: (&[u8], bool),
+    (slot, si): (&gx_state::store::d01_store_identity_zones::Slot, usize),
+) -> Result<(), DeriveError> {
+    if slot.zone != zone::stack(n) {
+        return Ok(());
+    }
+    let Some(f) = stack_rows::face(prog, chars, slot, si) else {
+        return Ok(());
+    };
+    let src = ObjRef {
+        slot: si as u16,
+        incarnation: slot.incarnation,
+    }
+    .to_u32();
+    for t in stack_rows::rows(prog, f) {
+        add_trigger(b, prog, &t, src, si)?;
+    }
+    Ok(())
+}
+
 fn add_program_triggers(
     b: &mut Build<'_>,
     prog: &dyn Program,
@@ -217,6 +244,9 @@ pub(super) fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, D
         // CR 702.26b: a phased-out permanent has no abilities at all, printed
         // or granted. The functions test is the emblem row's (08 "Data").
         if !crate::emblem::functions(slot, prog, facts.n) || slot.status & status::PHASED_OUT != 0 {
+            // CR 603.10e: a spell on the stack lists its own "when this spell is
+            // countered" rows, and no other.
+            add_stack_rows(&mut b, prog, facts.n, (ch, copies), (slot, si))?;
             continue;
         }
         let src = ObjRef {
