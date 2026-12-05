@@ -317,7 +317,20 @@ impl Exec<'_> {
             .iter()
             .any(|c| c.obj != 0 && ObjRef::from_u32(c.obj).slot == slot);
         if in_combat {
+            // CR 509.3e: a removed blocker changes each count it was part of.
+            let blocked = super::enter_blocking::blocked_by(g, o);
             self.stage(Event::new(K::RemoveFromCombat, 0).with_a(o), pc)?;
+            let seat = crate::control::step::active(g);
+            // Engine point (CR 509.3e): the removed blocker stages no count row.
+            let blocked = if gx_state::mutant::on("removed-blocker-count-unstaged") {
+                [None; 4]
+            } else {
+                blocked
+            };
+            for (atk, n) in blocked.into_iter().flatten() {
+                let ev = super::enter_blocking::blockers_changed(atk, n, n.saturating_sub(1), seat);
+                self.stage(ev, pc)?;
+            }
         }
         Ok(())
     }
