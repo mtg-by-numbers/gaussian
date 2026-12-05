@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="d23e" viewBox="0 0 720 214" width="720" height="214" role="img" aria-label="Three event batches then a reader. Today each event batch pulls and refreshes the trigger index, so the reader sees view V at generation 3. With the lazy pull the two Tap event batches skip the pull, the cast event batch refreshes once, and the reader sees the same view V at generation 1."><title>The lazy trigger pull: same view, fewer refreshes</title><style>.d23e text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.d23e .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.d23e .b{font-weight:600}.d23e .hd{font-weight:600;font-size:12.5px}.d23e .pull{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.d23e .skip{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.d23e .same{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.5}.d23e .diff{fill:color-mix(in srgb,#b07d00 16%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.d23e .rl{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.d23e .tl{stroke:var(--svg-muted,#5d6570);stroke-width:1.2}@media (prefers-color-scheme: dark){.d23e text{fill:#dde2e7}.d23e .mu{fill:#9aa3ad}.d23e .pull,.d23e .same{fill:#15302e;stroke:#5ec4bc}.d23e .skip{stroke:#9aa3ad}.d23e .diff{fill:#33280f}.d23e .rl{stroke:#2a3036}.d23e .tl{stroke:#9aa3ad}}</style>
+<text class="hd" x="180" y="16" text-anchor="middle">a Tap event batch</text><text class="mu" x="180" y="32" text-anchor="middle">no trigger hears it</text>
+<text class="hd" x="320" y="16" text-anchor="middle">a Tap event batch</text><text class="mu" x="320" y="32" text-anchor="middle">no trigger hears it</text>
+<text class="hd" x="460" y="16" text-anchor="middle">a cast event batch</text><text class="mu" x="460" y="32" text-anchor="middle">a trigger can hear it</text>
+<text class="hd" x="630" y="16" text-anchor="middle">the next reader</text><text class="mu" x="630" y="32" text-anchor="middle">reads trig_index</text>
+<line class="tl" x1="110" y1="44" x2="720" y2="44"/>
+<text class="hd" x="0" y="78">Today</text><text class="mu" x="0" y="94">pull after each one</text>
+<rect class="pull" x="120" y="56" width="120" height="52" rx="6"/><text class="b" x="132" y="77">pull, refresh</text><text class="mu" x="132" y="94">generation +1</text>
+<rect class="pull" x="260" y="56" width="120" height="52" rx="6"/><text class="b" x="272" y="77">pull, refresh</text><text class="mu" x="272" y="94">generation +1</text>
+<rect class="pull" x="400" y="56" width="120" height="52" rx="6"/><text class="b" x="412" y="77">pull, refresh</text><text class="mu" x="412" y="94">generation +1</text>
+<rect class="same" x="552" y="56" width="168" height="24" rx="5"/><text x="562" y="72">contents: view V</text>
+<rect class="diff" x="552" y="84" width="168" height="24" rx="5"/><text x="562" y="100">generation 3</text>
+<text class="hd" x="0" y="158">Lazy pull</text><text class="mu" x="0" y="174">approved</text>
+<line class="rl" x1="0" y1="126" x2="720" y2="126"/>
+<rect class="skip" x="120" y="136" width="120" height="52" rx="6"/><text class="b" x="132" y="157">skipped</text><text class="mu" x="132" y="174">no kind can match</text>
+<rect class="skip" x="260" y="136" width="120" height="52" rx="6"/><text class="b" x="272" y="157">skipped</text><text class="mu" x="272" y="174">no kind can match</text>
+<rect class="pull" x="400" y="136" width="120" height="52" rx="6"/><text class="b" x="412" y="157">pull, refresh</text><text class="mu" x="412" y="174">generation +1</text>
+<rect class="same" x="552" y="136" width="168" height="24" rx="5"/><text x="562" y="152">contents: view V</text>
+<rect class="diff" x="552" y="164" width="168" height="24" rx="5"/><text x="562" y="180">generation 1</text>
+</svg>

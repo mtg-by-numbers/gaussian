@@ -178,6 +178,15 @@ pub enum TriggerEvent {
         /// The least number of such attackers, 1 or more.
         min: u8,
     },
+    /// A spell a player of `players` cast, passing `spells`, is countered
+    /// (CR 701.6a). It looks back (CR 603.10e): the spell is tested as it was
+    /// on the stack, whatever zone the counter sends it to.
+    Countered {
+        /// Who cast it, relative to the trigger's controller.
+        players: PlayerSet,
+        /// What the spell must be.
+        spells: Filter,
+    },
 }
 
 /// An activation condition (CR 602.5b): the ability may be begun only while

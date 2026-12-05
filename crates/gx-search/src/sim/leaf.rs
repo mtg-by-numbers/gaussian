@@ -13,6 +13,11 @@
 //!               is `s`, of 1 + max(power, 0) + max(toughness, 0)
 //! ```
 //!
+//! [`Leaf::Played`] (an arm, `Config::leaf`) counts each battlefield object at
+//! [`PLAYED_W`] instead of `1`, so a card on the battlefield is never worth
+//! less than the card in hand it came from: playing it never lowers its
+//! seat's score. [`Leaf::Plain`] is the formula above, bit for bit.
+//!
 //! The scores become shares of [`POT`] with an integer softmax in base 2 at
 //! temperature [`TEMP`]: `w = TABLE[r] >> k` for a score `k * TEMP + r` below
 //! the best one, then `value(s) = POT * w(s) / sum(w)` over the live seats.
@@ -48,6 +53,10 @@ pub const POT: i64 = 65_536;
 pub const TEMP: i64 = 16;
 /// Weight of one card in hand.
 pub const HAND_W: i64 = 2;
+/// Weight of one battlefield object under [`Leaf::Played`]: a permanent is
+/// worth one more than the card in hand it came from, so playing a card never
+/// lowers its seat's score.
+pub const PLAYED_W: i64 = HAND_W + 1;
 /// Weight of one point of commander damage (CR 903.10a).
 pub const CMD_W: i64 = 2;
 /// The smallest shift `TABLE` answers: a score this many temperatures below
@@ -58,6 +67,16 @@ pub const TABLE: [i64; TEMP as usize] = [
     65_536, 62_757, 60_097, 57_549, 55_109, 52_773, 50_535, 48_393, 46_341, 44_376, 42_495, 40_693,
     38_968, 37_316, 35_734, 34_219,
 ];
+
+/// Which formula scores the battlefield.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Leaf {
+    /// Each battlefield object counts `1 + max(P, 0) + max(T, 0)` (today).
+    #[default]
+    Plain,
+    /// Each battlefield object counts `PLAYED_W + max(P, 0) + max(T, 0)`.
+    Played,
+}
 
 /// Every seat of this layout as a bit mask.
 const ALL: u8 = ((1u16 << SEATS) - 1) as u8;
@@ -112,6 +131,21 @@ pub fn shares(score: [i64; SEATS], live: u8) -> [i64; SEATS] {
 /// commander-damage part, which reads only the store and reads it the same way
 /// for every seat, so a broken view can never favour one.
 pub fn value(g: &St, d: &mut Dv, program: &dyn Program, x: &mut Scratch) -> [i64; SEATS] {
+    value_with(g, d, program, x, Leaf::Plain)
+}
+
+/// [`value`] under the battlefield formula `leaf`.
+pub fn value_with(
+    g: &St,
+    d: &mut Dv,
+    program: &dyn Program,
+    x: &mut Scratch,
+    leaf: Leaf,
+) -> [i64; SEATS] {
+    let object_w = match leaf {
+        Leaf::Plain => 1,
+        Leaf::Played => PLAYED_W,
+    };
     let at = |o: usize| g.header.seat_fields.get(o).copied().unwrap_or(0);
     let left = at(offset_of!(SeatHeader, left));
     let live = ALL & !left;
@@ -131,7 +165,7 @@ pub fn value(g: &St, d: &mut Dv, program: &dyn Program, x: &mut Scratch) -> [i64
             if s >= SEATS {
                 continue;
             }
-            material[s] += 1 + i64::from(e.power).max(0) + i64::from(e.toughness).max(0);
+            material[s] += object_w + i64::from(e.power).max(0) + i64::from(e.toughness).max(0);
         }
     }
     let mut score = [0i64; SEATS];

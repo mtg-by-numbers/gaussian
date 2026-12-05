@@ -1300,8 +1300,8 @@ is the next step if the counters show `Supply` misses whose seat's own sources d
 not move.
 
 IL3 then measured that the stamp cannot hit the listing at all; the
-[proposed revision](#proposed-revision-per-seat-listing-generations) below,
-for owner review, designs a key per seat for the memo.
+[proposed revision](#proposed-revision-incremental-listing) below, for owner
+review, keeps each seat's list and re-tests only what each event could change.
 
 **The oracle.** Invariant I8 for these two views: an entry the key calls valid
 equals a listing from nothing.
@@ -1353,444 +1353,385 @@ oracle over the Commander games. IL9 waits for IL1, IL4 and IL5, which edit
 `afford.rs` and `potential.rs`; none of them edits a file IL1, IL2 or IL3 edits
 before those land.
 
-#### Proposed revision: per-seat listing generations
+#### Proposed revision: incremental listing
 
-**Status: proposed for owner review (2026-12-04), not the design of record.**
-Until the owner approves it, "The key" above (D-IL1) stands and nothing in this
-subsection is built. On approval it replaces "The key", the last two sentences
-of "Tuning, after IL3", the `key` note of `05-listing-memo`, the glossary's
-**listing memo** row, the 01 ledger row of `mana_potential` and the fork
-sentence of "Cost and allocation", and IL8 and IL10 take the lanes below. The cached `Supply` keeps its stamp unless decision 4
-says otherwise.
+**Status: proposed for owner review, revised after the owner's first reading; not the design of record.**
+Until the owner approves it, the listing memo above (D-IL1's key, "`cast_cand`:
+the listing memo", its byte rows and its half of the fork paragraph) stands and
+nothing here is built. On approval this replaces them and IL10's scope.
+
+**The idea.** Each seat keeps its priority list between its decisions as
+entries, one per thing it might do (play this land, cast this face, activate
+this ability), each holding the answers to the tests that decide it. Every
+event leaves a short change record saying what it could have affected. At the
+seat's next listing only the entries those records name are tested again; the
+rest stand. Drawing a land adds that card's entries and tests nothing else.
+Playing it removes them, adds the land's mana ability, and re-tests only
+whether each entry can be paid, so a spell the new land pays for appears then,
+not before.
 
 ```mermaid
 flowchart LR
-  E["emit: an event folded"] --> W["bump the listing generations<br/>of what it wrote"]
-  C["ce rebuild that changed"] --> W
-  P["priority listing, seat s"] --> K{"seat s word + board word<br/>+ CHARS_OUT and the<br/>timing bit unchanged?"}
-  W -.-> K
-  K -->|yes| R["replay the fill's pulls,<br/>push the memo's codes"]
-  K -->|no| L["list from nothing,<br/>fill the memo"]
+  L0["the seat's entries<br/>and their answers"] --> U["re-test only what<br/>the records name"]
+  E["events since the seat's<br/>last listing"] --> R["change records"] --> U
+  U --> G["timing gate:<br/>sorcery-speed entries on or off"]
+  G --> P["the list, in the order<br/>a fresh listing gives"]
+  U --> L1["entries kept for<br/>the next decision"]
 ```
 
-**Why the stamp cannot hit.** Facet generations are game-wide, while a seat's
-listing reads mostly its own things. IL3's census
-(`crates/gx-bench/tests/activation_listing.rs:264-507`, #1882, measured at
-a947fce73) played the two four-seat Commander games of `policy_cost::verify`:
+**What an entry holds.** Its action code, and an answer to each of four tests,
+each one of untested, no or yes:
 
-- No priority decision kept every facet generation but `CONTROL` and `TURN`: 0
-  of 1,602 (heuristic seats) and 0 of 1,843 (random seats).
-- The seat's list equalled its previous one at 1,321 (82.46%) and 1,526 (82.80%)
-  of them: the ceiling for any key.
-- Among those repeats `COMBAT` moved at 727 and 656, `TAPPED` at 615 and 608,
-  `ZONE` at 506 and 580. The stamp keeps all three, so it hits at most 594 of
-  1,602 heuristic listings (37%); INFERRED far fewer, since `TALLY` and
-  `CONTROL_SINCE` move about as often.
+- **own**: what the seat's own state decides: the legend rule (CR 205.4e), a
+  turn bound, the Class level, `{T}` (untapped, not summoning sick, not
+  prohibited), the other costs (counters, life, sacrifices, loyalty once a
+  turn);
+- **targets**: some legal choice exists for every target (CR 601.2c, 602.2b);
+- **pay**: the seat's potential pays the total cost (CR 601.2f, 601.2g);
+- **flash**: for a sorcery-speed card, whether a permanent of the seat grants
+  it flash (CR 702.8a).
 
-Any draw, tap or zone move by any seat moves the stamp. This revision keys a
-seat's memo on counters that only what its listing reads can move.
+It also holds what selects it for a re-test: whether it needs sorcery speed or
+a land drop, whether its own test reads the seat's other permanents (the legend
+rule, convoke, sacrifice costs), whether its cost depends on its targets, and
+the union of its targets' zones, types and player bit, read from the program's
+`Target` specs (`crates/gx-prog/src/spell.rs:142-158`).
 
-**The read audit.** Every fact the three memoised segments (mana abilities,
-casts, other activations; `crates/gx-core/src/control/priority.rs:646-663`)
-read falls in one of five classes, traced at f44d59f4d:
+An entry is listed when every answer is yes (flash counts only when the
+timing gate is closed) and its gates are open. An untested answer is tested
+only when every other answer is yes and the gates are open, so a closed gate
+costs no target or payment work.
 
-- **program**: the `Program` and the `Env` flags read from it once
-  (`crates/gx-core/src/control/env.rs:51-63`), constant for a game;
-- **timing**: the active seat, the step cursor and an empty stack, read only
-  through the timing bit, and the turn number and turns taken, which only
-  `TurnBegin` moves;
-- **own** (seat s): s's hand, library and graveyard, the public objects s owns
-  or controls (the store's `CONTROLLER` or the layer-2 controller of their
-  `chars` entry), and s's seat record;
-- **board**: what a listing reads of public objects its seat neither owns nor
-  controls, and of the store's pools;
-- **views**: `chars` (its output generation `CHARS_OUT`), `ce`, and the views
-  built from own and board facts and `chars` (`sba_cand`'s activation sets,
-  `trig_index`'s mana-trigger rows, `repl_index`'s tap prohibitions).
+**Change records.** `emit` appends one to a short shared ring after it folds an
+event that a listing can read, and `chars` appends one for each slot whose
+entry it changed (beside `set_chars_moved`,
+`crates/gx-view/src/chars/commit.rs:56-57`). Each seat remembers how far into
+the ring its last listing read. There are six kinds:
 
 <details>
-<summary>Full numbers: the read audit, 22 rows</summary>
+<summary>Full numbers: the six kinds of change record, 6 rows</summary>
 
-| # | Read | Where (`crates/gx-core/src/control/`) | Facts | Class | Word that moves |
-|---|---|---|---|---|---|
-| 1 | the `sba_cand` closure | `priority.rs:622` | `ce`, `chars`, `sba_cand` with the activation sets | views | `CHARS_OUT`; `board` (rule 6); rows 4, 15 |
-| 2 | the seat with priority | `priority.rs:80-87`, `624` | header `HOLDER` | | none: one memo per seat |
-| 3 | empty stack, split second | `priority.rs:554-608`, `625-628` | the stack segment; each stack object's card, face and `base`; live `ce` records; `chars` keywords (CR 702.61a) | timing, board | timing bit; `board`; `CHARS_OUT` |
-| 4 | any mana or other ability | `priority.rs:629-635` | the seat's activation sets; the program | own | `seat[s]`; `CHARS_OUT` |
-| 5 | cast permissions | `cast/list_help.rs:28-35`, `cast/origin.rs:110-227`, `cast/origin/turn_permit.rs:47-74` | program flags; `CAST_THIS_TURN` rows naming the seat; its graveyard; exile (CR 601.3) | own, board | `board` (`LINK`; graveyard and exile are public) |
-| 6 | the cards walked | `cast/list_help.rs:98-106` | the seat's hand, its commanders in the command zone (CR 903.8), its cards on an adventure in exile (CR 716.3d) | own, board | `seat[s]`; `board` |
-| 7 | turn bound | `cast.rs:350`, `cast/turn_bound.rs:40-46` | the seat's `turns_taken` (CR 601.3) | timing | rule 1 (`TurnBegin`) |
-| 8 | legendary spell | `cast.rs:363`, `cast/legend.rs:40-50` | the seat's legendary creatures and planeswalkers (CR 205.4e) | own | `seat[s]`; `CHARS_OUT` |
-| 9 | sorcery timing, flash grants | `cast.rs:366-372`, `cast/flash.rs:30-49`, `player_rules.rs:65-130` | active seat, step cursor, stack (CR 307.5); the seat's permanents' player rules (CR 702.8a) | timing, own | timing bit; `seat[s]`; `CHARS_OUT` |
-| 10 | targets | `cast.rs:381`, `../target.rs:86-125`, `crates/gx-prog/src/filter.rs:393-472` | candidates' zone, incarnation, phasing, store controller; their `chars`; each filter's `self_reads` and `ctx_reads`; the live seats; hexproof player rules (CR 601.2c, 115.1) | board | `board`; `tapped` and `combat` by the program's reads; `CHARS_OUT`; rule 1 (`SeatLeaves`) |
-| 11 | cost modifiers | `cast.rs:386`, `cast/costmods.rs:87-170` | battlefield statics: phasing, card and face, Class level, `chars` controller and `LOST_ALL`, counters, chosen values (CR 601.2f) | board | `board`; `CHARS_OUT` |
-| 12 | potential and pool | `cast.rs:236-260`, `activate/potential.rs:508-512`, `activate/potential/manatrig.rs:45` | the seat's mana sources and pool; its mana-trigger rows (CR 601.2g, 605.1b) | own, views | `seat[s]`; `board` (sources' zone and card; `DELAYED`) |
-| 13 | tap prohibitions | `activate/costs/tap.rs:139-171` | `repl_index` rows that keep the seat's permanent untapped (CR 614.17c) | views | `board` (their sources; `SHIELDS`) |
-| 14 | commander tax, convoke | `cast.rs:414-418` | the seat's commander part; its untapped creatures and their colours (CR 903.8, 702.51a) | own | `seat[s]`; `CHARS_OUT` |
-| 15 | activators walked | `activate/listing.rs:65-122`, `activate/walk.rs:41-110` | the seat's activation sets; each member's zone and status bits | own | `seat[s]` |
-| 16 | abilities decoded | `activate.rs:140`, `activate/listing.rs:107-117` | granted abilities and `LOST_ALL` in `chars` | views | `CHARS_OUT` |
-| 17 | Class level, colour identity | `activate.rs:262-267` | the source's `ctl_base`; the seat's commander identity | own | `seat[s]` |
-| 18 | ability timing and targets | `activate.rs:274-276`, `activate/targets.rs:44-85` | as rows 9 and 10 (CR 602.5d) | timing, board | as rows 9 and 10 |
-| 19 | `{T}` | `activate.rs:287`, `activate/pay.rs:22-38` | the source's tapped and summoning-sick bits; `chars` creature and haste (CR 302.6) | own | `seat[s]`; rule 1 clears sickness |
-| 20 | other costs | `activate.rs:291`, `activate/costs/requires.rs:48-60`, `activate/costs/loyalty.rs:80`, `107-111` | the seat's permanents, counters, life and starting life; loyalty's once-a-turn link and the turn number (CR 606.3) | own, timing | `seat[s]`; rule 1 |
-| 21 | affordability | `activate.rs:295-298` | as rows 12 and 13 | own, views | as rows 12 and 13 |
-| 22 | hand abilities | `activate/listing.rs:46-63`, `activate/hand.rs` | the seat's hand | own | `seat[s]` |
-
-</details>
-
-What no listing reads:
-
-- Another seat's hand or library. The permissions walk only the seat's own
-  graveyard and exile (row 5), and targets are public objects and seats (row 10).
-- Another seat's record, but for the header's `left` byte
-  (`crates/gx-core/src/control/mod.rs:524-534`, moved only by `SeatLeaves`) and
-  its permanents' player rules: not its life, pool, counters, tallies or
-  commander damage.
-- `TAPPED` and `COMBAT` of another seat's object, but through a filter that
-  reads them; its `DAMAGE`, `DEATHTOUCHED`, `TIMESTAMP`, `CONTROL_SINCE`,
-  `HISTORY` and `PILE`, never (timestamps reach a listing only through `ce` and
-  `chars`).
-- `TURN`, `TURN_PLAN` and `CONTROL` but as above; `RNG`, `PENDING`, `LKI` and
-  `KNOWN` at all: no view reads them (`crates/gx-state/src/event/emit/derived/reads.rs:12-89`),
-  and no listing module names their fields (a search of `control/cast*`,
-  `control/activate*`, `priority.rs`, `target.rs`, `filter_cx.rs`, `mana*` and
-  `legal.rs` at f44d59f4d). The oracle below is what holds this.
-
-**The filter gap.** The `tapped` and `combat` words are summed only by a
-program whose filters read those facets, so the key rests on the filters'
-read-sets. `Filter::with_reads` (`crates/gx-prog/src/filter.rs:393-472`) adds
-no facet for two atoms that read store state:
-
-- `COMMANDER` (`filter.rs:443`) reads the slot's commander marker and its token
-  and copy bits (`Candidate::commander`, `filter.rs:501-504`; CR 903.3, 903.3a).
-  The marker is a physical field `Shuffle` permutes (`CHARS_BASE`, D20) and the
-  bits are set as the object is created (`ZONE`). INFERRED from D20 and the
-  write-sets; the lane checks the folds that write `cmdr`.
-- `ATTACKING_SEAT` (`filter.rs:446`) reads the combat table's defender
-  (`filter.rs:690`; CR 508.1b): `COMBAT`.
-
-The fix the key needs:
-
-```rust
-atom::COMMANDER => own |= f::ZONE | f::CHARS_BASE,
-atom::ATTACKING_SEAT => own |= f::COMBAT,
-```
-
-`ZONE` and `CHARS_BASE` are board facets every key sums, so only
-`ATTACKING_SEAT` changes a key: without the fix, a program whose only `COMBAT`
-reader is such a filter would leave `combat` out and keep a stale list across a
-declaration. The gap reaches a reader on main as well: `ce::delta::status_scoped`
-(`crates/gx-view/src/ce/delta.rs:676-695`) sets `STATUS_SCOPE` only for a part
-filter whose `self_reads` meet `TAPPED | COMBAT`, so a static whose filter tests
-the seat a creature attacks is not re-walked when combat status alone moves
-(CR 611.3a; INFERRED from the code, not reproduced). The fix lands first, in
-its own lane, with a scenario.
-
-**The key.** For seat s, read once after the `sba_cand` pull (`priority.rs:622`)
-and before the listing:
-
-```text
-key(s) = sealed(seat[s] + board + T x tapped + C x combat + CHARS_OUT)
-         with the seat's timing bit beside it in flags bit 0
-T, C   = 1 when the program's listing filters read TAPPED, COMBAT; else 0
-```
-
-- `seat[s]`, `board`, `tapped` and `combat` are the **listing generations**
-  (proposed term, below): u32s in `derived` that only go up within a game
-  epoch (D11).
-- T and C come from one new `Program` method: the union of `self_reads` and
-  `ctx_reads` over every filter a listing evaluates (spell and ability targets,
-  cost legs, cost modifiers, player rules). Its default body returns both, so a
-  program that does not implement it sums both words.
-- `CHARS_OUT` (`crates/gx-view/src/derive.rs:75`) stays game-wide. It moves only
-  when a chars field of some entry changes (`crates/gx-view/src/chars.rs:544-547`,
-  `chars/patch.rs:102-147`): never on a tap or a zone move alone.
-- `CE_RECORDS` is not summed: every `CeAdd` and `CeEnd` bumps `board` (rule 5).
-- The timing bit stays as above. Words that move during the listing (none can:
-  the closure is fresh and the listing writes nothing) leave a stored key that
-  never matches again: a miss, never a wrong hit.
-
-**Which writes bump which word.** `emit` already marks the slots and seats an
-event wrote (`Touched`, `crates/gx-state/src/event/emit/mod.rs:299-315`; the
-marks at `mod.rs:641-672`). The listing generations ride those marks, after
-`bump_stale` (`mod.rs:634`):
-
-1. `TurnBegin`, `GameSetup`, `Restart`, `SeatLeaves`, `GameOver` and rollback
-   (`crates/gx-state/src/event/emit/marks.rs:592`) bump every word: they move the
-   turn facts, every seat's summoning sickness (`emit/control.rs:490-527`) or the
-   live seats. So do the kinds whose writers are reserved (`OwnerChange`,
-   `StickerPut`, `StickerRemove`, `SeatSetup`, `SubgameBegin`, `SubgameEnd`,
-   `MarkerPass`, `MarkerDrop`; facets `OWNER` to `NEST`), until the lane that
-   builds each writer classifies it.
-2. A marked slot whose write meets the **listed facets** (every facet but
-   `TURN`, `TURN_PLAN`, `CONTROL`, `RNG`, `PENDING`, `LKI`, `KNOWN`) bumps the
-   seat words of its owner, its store controller and the controller its
-   committed `chars` entry holds (the `controller` nibble of `06-ch-entry`).
-3. When that slot is in a public zone before or after the fold
-   (`ZoneKind::is_public`, `crates/gx-state/src/zone.rs:99-107`), the write also
-   bumps `board` if it meets the **board facets**, `tapped` if it meets
-   `TAPPED`, and `combat` if it meets `COMBAT`. `Touched` gains the zone the
-   slot left (the fold's `MovePlan.from`, `mod.rs:319-327`), so a move from a
-   public zone into a hand or library bumps `board`.
-4. A marked seat bumps its own word, and `board` when the write meets
-   `DESIGNATION` (the monarch, the initiative, the city's blessing).
-5. An event that marks no slot and no seat goes by its kind: `board` when it
-   writes a pool a listing reads (stack words, pending triggers, `ce` records,
-   links, shields, delayed records), `combat` when it clears or writes the
-   combat header, the named seat's word when it writes a seat-held fact
-   (`DamageDealt`'s commander damage and tally), and nothing for the kinds that
-   write only facets outside the listed set. By kind, not by write-set, because
-   a static write-set is a union: every `Draw` carries `STACK` and `CE` in
-   `MOVE` and writes neither.
-6. Outside `emit`: a `ce` rebuild that changed its entries or records
-   (`crates/gx-view/src/ce.rs:628-636` sets `CHANGED`) bumps `board`.
-
-The board facets are `ZONE`, `INCARNATION`, `ORDER`, `CONTROLLER`, `OWNER`,
-`CHARS_BASE`, `FACE_DOWN`, `PHASING`, `COUNTERS`, `ATTACH`, `DESIGNATION`,
-`STACK`, `CE`, `LINK`, `SHIELDS` and `DELAYED`. Rule 2 reads the `chars`
-controller because the activation sets and cost modifiers go by the layer-2
-controller (`crates/gx-core/src/control/activate/walk.rs:16-26`,
-`cast/costmods.rs:119`), and a seat may control through layer 2 a permanent
-another seat controls in the store. The committed entry is the controller every
-key saw: a refresh that changes it moves `CHARS_OUT`, which every key sums.
-
-<details>
-<summary>Full numbers: which events bump which listing generation, 11 rows</summary>
-
-| Events | What they write | Words bumped |
+| Record | Says | The seat's next listing |
 |---|---|---|
-| `PriorityTo`, `StepEnd`, `FramePush`, `FramePop`, `FrameSet`, `ChoiceMade`, `SetDecision`, `MarkOpen`, `MarkClose`, `SaveLine`, `TargetLki`, `EmptyBatch`, `AddTurn`, `AddStep`, `SkipNext`, `DropTurn`, `Chance`, `Reveal`, `LookAt`, `Conceal`, `PendingLki` | `TURN`, `TURN_PLAN`, `CONTROL`, `RNG`, `KNOWN`, `PENDING`, `LKI` | none |
-| `StepBegin` | `TURN`, `TURN_PLAN`; `COMBAT` only when it clears the combat header (`emit/derived.rs:98-102`) | `combat` when it clears |
-| `TurnBegin`, `GameSetup`, `Restart`, `SeatLeaves`, `GameOver`; rollback; the reserved kinds of rule 1 | turn facts, sickness, live seats, anything restored | every word |
-| `Draw`; `Shuffle`, `LibraryOrder`, `LibraryRandomBottom`; a `ZoneMove` between a hand and a library | hidden-zone slots of seat t | `seat[t]` |
-| `Tap`, `Untap` of a permanent | `TAPPED` | `tapped`; its seat words |
-| `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat`, `ReselectAttack`, `CombatSnap` | `COMBAT`, `HISTORY` | `combat`; the creature's seat words |
-| `MarkDamage`, `ClearDamage`, `DeathtouchSeen`, `Act` | `DAMAGE`, `DEATHTOUCHED`, `HISTORY` | the object's seat words |
-| `AddMana`, `SpendMana`, `EmptyPool`, `GainLife`, `LoseLife`, `Tally`, `CastCommitted`, counters on a seat, a commander's combat `DamageDealt`, `SbaChecked`, `TailOwed` | seat-held facts | `seat[t]` |
-| `ZoneMove`, `PushSpell`, `PushAbility`, `PopStack`, `CopyStack` with a public end; `Attach`, `Unattach`, `ControlChange`, `PhaseOut`, `PhaseIn`, `TurnFaceUp`, `TurnFaceDown`, `SetFace`, `Designate`, `Undesignate`, `StackWord`, `TriggerPut`; counters on a public object | board facets of a public slot | `board` (and its seat words) |
-| `CeAdd`, `CeEnd`, `LinkSet`, `LinkClear`, `ShieldAdd`, `ShieldUse`, `ShieldEnd`, `DelayedAdd`, `DelayedEnd`, `TriggerPend`, `GroupLki`, `SourceLki` | the pools a listing reads | `board` |
-| a `ce` rebuild that changed (rule 6) | `ce`'s entries | `board` |
+| **card** (slot) | a card entered, left or changed in a zone a seat plays or casts from: its hand, the command zone, an adventure in exile, a zone a cast permission names | drops that card's entries and adds them again, every answer untested |
+| **source** (slot, seat) | a permanent entered, left, tapped, untapped or changed | drops that permanent's ability entries and adds them again; re-tests own for the seat's entries that read its other permanents |
+| **mana** (seat) | the seat's mana may have moved: a source tapped, untapped, entered or left, its pool changed | re-tests pay for every entry of the seat, from one walk of its potential |
+| **target** (zone, types) | an object in that zone, with any of those types, entered, left or changed in a fact the program's target filters read; zone 0 is the seats | re-tests targets (and pay, where the cost depends on targets) for every entry, of any seat, whose targets can name it |
+| **seat** (seat) | the seat's record moved: life, counters, commander tax | re-tests own and pay for the seat's entries |
+| **rebuild** (seat, or every seat) | anything not classified, or too wide to track | lists that seat from nothing, as today |
 
 </details>
 
-So a round in which every seat passes moves no word, and neither does a step
-change; the seat's next listing hits unless its timing bit flipped. A draw moves
-only the drawer's word. A tap moves the tapper's seat words, and `tapped` only
-for a program whose filters read `TAPPED`. A land play, a cast, a resolution or
-a death moves `board`, and every seat misses once.
+Timing has no record. The timing gate is read at every listing: the active
+seat, the step, an empty stack and the land drops left (CR 307.5, 305.2), and
+split second (CR 702.61a), which closes the cast and activation entries as a
+group. A step change re-tests nothing.
 
-**Why a hit is exact.**
-
-1. Coverage: every read in the audit is a program constant, the timing bit, a
-   turn fact only rule 1 moves, an own fact (rules 2 and 4 bump `seat[s]`), a
-   board fact (rules 3 to 5), `chars` (`CHARS_OUT`) or `ce` (rule 6). The
-   activation sets, the mana-trigger rows and the tap prohibitions are
-   functions of own and board facts and `chars`.
-2. Monotone: each word only goes up, so the sum moves whenever a word it covers
-   moves, the stamp's own argument above; `sealed` is never 0.
-3. One world: fork zeroes the memo keys, so a fill and a hit with no fork
-   between them read one buffer's words.
-4. Deterministic: the listing writes no store byte
-   (`crates/gx-core/src/control/cast/list_help.rs:133-134`). Equal inputs give
-   the same codes in the same canonical order (`priority.rs:609-669`), which a
-   hit pushes.
-5. The same counters. `env.mana_approx` is the only `Env` counter a listing
-   moves (`activate/potential/slot.rs:203`, `cast/convoke.rs:648`): the fill
-   stores what its listing added (`approx`, below) and a hit adds it again. A
-   listing that stalled is not stored. The fill records the views its listing
-   pulled past `sba_cand` (`trig_index`, `potential/manatrig.rs:58`;
-   `repl_index`, `costs/tap.rs:143`) and a hit pulls them too, so `derived`
-   outside the memo and the `Supply` entries equals a listing from nothing.
-
-**The bytes.** The words go in `mana_potential`'s reserved tail, after the
-cached `Supply` entries. No view-generation word is free (03 "Incremental
-behaviour": word 14 is `SLOT_HIGH`, word 15 the fresh mask).
+**Which event leaves which record.** Records go by the event's kind, its
+zones before and after, and the facets it writes. A kind writing only facets
+no listing reads (the read audit below) leaves none.
 
 <details>
-<summary>Full numbers: where the listing generations sit, 6 rows</summary>
+<summary>Full numbers: change records by event kind, 12 rows</summary>
 
-| Region | Bytes | Four seats | Eight seats |
+| Events | Records |
+|---|---|
+| `PriorityTo`, `StepBegin`, `StepEnd`, frames, decisions, `MarkOpen`, `MarkClose`, `Chance`, `Reveal`, `LookAt`, `Conceal`, `AddTurn`, `AddStep`, `SkipNext`, `DropTurn`, `PendingLki`, `TargetLki`, `SaveLine`, `EmptyBatch`, `Act`, `Tally`, `DamageDealt`, `SbaChecked`, `TailOwed` | none |
+| `Draw`; a `ZoneMove` into or out of a hand or the command zone; a `ZoneMove` into or out of a graveyard or exile while the program has cast permissions or adventures | card; target for a public zone a target can name |
+| `ZoneMove`, `PhaseOut`, `PhaseIn` into or out of the battlefield (a land played, a creature dying) | source, mana (its controller), target (battlefield) |
+| `PushSpell`, `PushAbility`, `PopStack`, `CopyStack`, `TriggerPut` | card when the object came from a hand or the command zone; target (stack); as `ZoneMove` for where a resolved object goes |
+| `Tap`, `Untap` | source, mana (its controller); target (battlefield) only when the program's target filters read `TAPPED` |
+| `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat`, `ReselectAttack`, `CombatSnap` | target (battlefield) only when the program's target filters read `COMBAT` |
+| `AddCounters`, `RemoveCounters`, `Attach`, `Unattach`, `Designate`, `Undesignate`, `TurnFaceUp`, `TurnFaceDown`, `SetFace`; `MarkDamage`, `ClearDamage`, `DeathtouchSeen` when the filters read them | on an object: source, and target for its zone; on a seat: seat, and target (seats) |
+| `AddMana`, `SpendMana`, `EmptyPool` | mana |
+| `GainLife`, `LoseLife`, `CastCommitted` | seat; target (seats) for life |
+| `LinkSet`, `LinkClear` | source for a loyalty activation link (CR 606.3); rebuild of the named seat for a cast permission (CR 601.3); rebuild of every seat for a chosen value a cost modifier reads |
+| `TurnBegin`, `GameSetup`, `Restart`, `SeatLeaves`, `GameOver`, `ControlChange`, `Shuffle` of a hand, `CeAdd`, `CeEnd`, the shield and delayed kinds, the reserved kinds (`OwnerChange` to `MarkerDrop`); rollback | rebuild of every seat (`ControlChange`: its two seats) |
+| a `chars` entry that changed | as the zone it is in: source and target on the battlefield, card in a hand; rebuild of every seat when the slot is a cost modifier's, a player rule's or a tap prohibition's source |
+
+</details>
+
+A program with mana triggers rebuilds a seat on any of its mana records: its
+potential reads other permanents' triggers (`potential/manatrig.rs:45`). The
+records above are a first cut: each "rebuild" can become narrower in a lane
+that shows by the oracle that it is exact.
+
+**The owner's example, step by step.**
+
+1. The seat draws a land: one card record. Its next listing adds the land play
+   and any cast faces for that card; nothing else is tested. The land play is
+   listed when the timing gate is open and a land drop is left.
+2. It plays the land: a card record (the land left its hand), a source record
+   and a mana record. The listing drops the land's entries, adds its mana
+   ability, and re-tests pay for the seat's entries, from one walk of the
+   potential. A spell the new land pays for is listed now.
+3. Another seat passes: no record. The list stands, with no test run.
+4. The step changes to combat: no record. The timing gate closes the
+   sorcery-speed entries as a group.
+
+**Order.** A fresh listing posts pass, then land plays and special actions,
+mana abilities, casts, and other activations, each ascending by code
+(`crates/gx-core/src/control/priority.rs:609-669`). The class sits in the
+code's top byte, in that order (`SPECIAL` 0x10, `MANA` 0x20, `CAST` 0x30,
+`ACTIVATE` 0x40; `crates/gx-core/src/legal.rs:36-43`, `254-256`), and every
+operand starts with the slot (`activate.rs:123-128`, `land.rs:40-44`,
+`cast/list_help.rs:15-21`). So the entries are kept sorted by code; an added
+entry goes in at its place, and posting walks them in order. Face-up special
+actions, and land plays while any face-down permanent is out, are listed fresh
+as today (`priority.rs:641-642`) and merged by code.
+
+**Where it lives.** In `cast_cand`, which is unbuilt
+(`crates/gx-view/src/cast_cand.rs:5-6`; the region sizes are pinned by
+`crates/gx-state/tests/memo_records.rs`). The memo record is retired.
+
+<details>
+<summary>Full numbers: the `cast_cand` bytes, 7 rows</summary>
+
+| Part | Bytes | Four seats | Eight seats |
 |---|---|---:|---:|
-| `mana_potential` region (01 ledger) | 1,568 x N + 4 x S | 8,832 | 17,664 |
-| activation sets, kept (`act_sets::bytes`) | 3 x N x (S/8 + 8) + 3 x S + S/8 + 8 | 3,064 | 8,040 |
-| `Supply` entries | 368 x N | 1,472 | 2,944 |
-| listing generations, at byte 3,064 + 1,472 and 8,040 + 2,944 (8-aligned) | 48 | 48 | 48 |
-| still reserved in `mana_potential` | rest | 4,248 | 6,632 |
+| `cast_cand` region (01 ledger) | 32 x S/2 | 10,240 | 20,480 |
+| change ring: 16-byte header, 192 records of 4 bytes | 784 | 784 | 784 |
+| per seat: 16-byte header, 195 entries of 12 bytes | 2,356, padded to 2,360 | 9,440 | 18,880 |
+| entries per seat at most | | 195 | 195 |
+| left reserved | rest | 16 | 816 |
+| `mana_potential` bytes used | | 0 | 0 |
 | `derived` growth | | 0 | 0 |
 
 </details>
 
-The layout files have no "proposed" marker, and a record there is generated
-into `gx-state` and locked for good (`docs/hld/spec/layouts.lock`), so
-`docs/hld/layouts/` is unchanged until approval. On approval the lane adds this
-record as `05-listing-gens.toml` and runs `tools/spike/freeze_check.py --write`:
+A seat with more than 195 entries, or whose last read is more than 192 records
+behind the ring, lists from nothing (counted, never a stall). The census below
+measures the largest entry count; a Commander seat is INFERRED to need about 70
+(15 lands, 15 other permanents with up to three abilities, eight hand cards).
+
+The layout files have no "proposed" marker and the lock never drops a record,
+so `docs/hld/layouts/` is unchanged until approval. On approval the lane adds
+these records, retitles `05-listing-memo` as retired and runs
+`tools/spike/freeze_check.py --write`:
 
 ```toml
 [record]
-name = "05-listing-gens"
-title = "Listing generations: the words a listing memo key sums, 48 bytes, in mana_potential after the cached Supply entries (D-IL1)"
-size = 48
+name = "05-listing-ring"
+title = "Listing change ring: 784 bytes at the start of cast_cand; a 16-byte header and 192 change records"
+size = 784
 offsets = true
 fields = [
-  { name = "seat[8]", bytes = 32, type = "u32 x 8", kind = "dirty", note = "one per seat: writes to what that seat's listing reads of its own; seats past N stay 0" },
-  { name = "board", bytes = 4, type = "u32", kind = "dirty", note = "board-facet writes to public objects, pool writes a listing reads, and ce rebuilds that changed" },
-  { name = "tapped", bytes = 4, type = "u32", kind = "dirty", note = "TAPPED writes to public objects; summed only when the program's listing filters read TAPPED" },
-  { name = "combat", bytes = 4, type = "u32", kind = "dirty", note = "COMBAT writes; summed only when the program's listing filters read COMBAT" },
+  { name = "head", bytes = 4, type = "u32", kind = "dirty", note = "records appended since the epoch began; the next goes at head mod 192" },
+  { name = "reserve", bytes = 12, kind = "reserve" },
+  { name = "records", bytes = 768, type = "u32 x 192", kind = "dirty", note = "kind (card, source, mana, target, seat, rebuild) in bits 24-31; then a slot and a seat, a seat, or a zone code and type bits" },
+]
+
+[record]
+name = "05-listing-seat"
+title = "One seat's incremental listing: 2,360 bytes in cast_cand after the change ring; a 16-byte header and 195 entries"
+size = 2360
+offsets = true
+fields = [
+  { name = "read", bytes = 4, type = "u32", kind = "dirty", note = "the ring head at the seat's last listing" },
+  { name = "flags", bytes = 1, type = "u8 bits", kind = "index", note = "bit 0 valid; bit 1 the last listing overflowed" },
+  { name = "reserve", bytes = 1, kind = "reserve" },
+  { name = "n", bytes = 2, type = "u16", kind = "index", note = "entries held" },
+  { name = "reserve", bytes = 8, kind = "reserve" },
+  { name = "entries", bytes = 2340, type = "listing entry x 195", kind = "index", note = "sorted by code" },
   { name = "reserve", bytes = 4, kind = "reserve" },
+]
+
+[record]
+name = "05-listing-entry"
+title = "A listing entry: 12 bytes"
+size = 12
+offsets = true
+fields = [
+  { name = "code", bytes = 4, type = "u32", kind = "index", note = "the action code (legal::code)" },
+  { name = "answers", bytes = 1, type = "u2 x 4", kind = "index", note = "own, targets, pay, flash: 0 untested, 1 no, 2 yes" },
+  { name = "gates", bytes = 1, type = "u8 bits", kind = "index", note = "sorcery speed, land play, own test reads other permanents, cost depends on targets, targets a seat" },
+  { name = "zones", bytes = 1, type = "u8", kind = "index", note = "union of its targets' zone codes (spell::Target::zones)" },
+  { name = "reserve", bytes = 1, kind = "reserve" },
+  { name = "types", bytes = 2, type = "u16", kind = "index", note = "union of its targets' type bits; all ones for a target of any type" },
+  { name = "reserve", bytes = 2, kind = "reserve" },
 ]
 ```
 
-and edits three fields of `05-listing-memo.toml`, carving the 1-byte reserve
-at byte 5 (the lock allows a carve; size and offsets stay):
+**Fork, rollback, import.**
 
-```toml
-  { name = "key", bytes = 4, type = "u32", kind = "dirty", note = "sealed sum of the seat's listing generations (seat and board; tapped and combat when the program reads them) and CHARS_OUT; 0 = empty" },
-  { name = "flags", bytes = 1, type = "u8 bits", kind = "index", note = "bit 0 the seat's sorcery-timing bit at the fill; bit 1 the fill pulled trig_index; bit 2 it pulled repl_index" },
-  { name = "approx", bytes = 1, type = "u8", kind = "index", note = "what the fill's listing added to env.mana_approx, which a hit adds again; a listing that added 255 or more is not stored" },
-```
+- **Fork** copies the ring and each seat's used bytes (header and `n` entries),
+  so a search child goes on listing incrementally. The alternative is to clear
+  each seat's valid bit, so that the child's first listing of each seat is a
+  rebuild (decision 3).
+- **Rollback** appends a rebuild of every seat. Narrowing it to records for the
+  slots the journal restores is a later step (decision 4).
+- **Blob import** zeroes `derived` (12, import row): no seat is valid, and every
+  first listing is a rebuild.
 
-`05-cast-cand.toml` and `05-mana-potential.toml`, the retired records, stay as
-they are; `05-seat-supply.toml` changes only under decision 4.
+**The read audit.** Every fact the listing reads, and the record that re-tests
+it, traced at f44d59f4d (the cited lines were re-checked on 1a206676c's tree).
 
-- **Fork** copies the 48 bytes (one more copy beside the activation sets',
-  `crates/gx-state/src/fork.rs:366-372`) and still zeroes the child's `2 x N`
-  key words. Leaving them is exact too, because the keys are zeroed
-  (decision 5). The fork tests (`fork_extent`,
-  `fork_cost::a_fork_carries_the_counted_regions`) gain the extent.
-- **Rollback** bumps every word (rule 1), so a state rolled back to never
-  matches a key filled after the mark.
-- **Blob import** starts a new epoch with `derived` zeroed (12, import row):
-  every word and every key is 0, and a key of 0 never matches.
-- **Reaching the words.** `DerivedRegions` (`crates/gx-state/src/event/emit/regions.rs:159-170`)
-  gains the record's slice, so `emit` and rollback bump through it; the `ce`
-  hook writes it through `Parts::mana_potential` (`crates/gx-view/src/derive.rs:300`).
-  Rule 2 also reads one `chars` byte from `emit`: a read, not a derive (D4).
+<details>
+<summary>Full numbers: the read audit, 22 rows</summary>
 
-**The oracle.** I8 for the memo, in four checks, the first two landing with the
-words and before any memo read:
+| # | Read | Where (`crates/gx-core/src/control/`) | Facts | Re-tested by |
+|---|---|---|---|---|
+| 1 | the `sba_cand` closure | `priority.rs:622` | `ce`, `chars`, `sba_cand` with the activation sets | pulled at every listing, as today; `chars` changes leave records |
+| 2 | the seat with priority | `priority.rs:80-87`, `624` | header `HOLDER` | one list per seat |
+| 3 | empty stack, split second | `priority.rs:554-608`, `625-628` | the stack; each stack object's card, face and `base`; live `ce` records; `chars` keywords (CR 702.61a) | the timing gate, every listing |
+| 4 | any mana or other ability | `priority.rs:629-635` | the seat's activation sets; the program | source |
+| 5 | cast permissions | `cast/list_help.rs:28-35`, `cast/origin.rs:110-227`, `cast/origin/turn_permit.rs:47-74` | program flags; `CAST_THIS_TURN` rows naming the seat; its graveyard; exile (CR 601.3) | card; rebuild for the permission |
+| 6 | the cards walked | `cast/list_help.rs:98-106` | the seat's hand, its commanders in the command zone (CR 903.8), its cards on an adventure in exile (CR 716.3d) | card |
+| 7 | turn bound | `cast.rs:350`, `cast/turn_bound.rs:40-46` | the seat's `turns_taken` (CR 601.3) | rebuild at `TurnBegin` |
+| 8 | legendary spell | `cast.rs:363`, `cast/legend.rs:40-50` | the seat's legendary creatures and planeswalkers (CR 205.4e) | source (own, other permanents) |
+| 9 | sorcery timing, flash grants | `cast.rs:366-372`, `cast/flash.rs:30-49`, `player_rules.rs:65-130` | active seat, step, stack (CR 307.5); the seat's permanents' player rules (CR 702.8a) | the timing gate; rebuild for a player rule's source |
+| 10 | targets | `cast.rs:381`, `../target.rs:86-125`, `crates/gx-prog/src/filter.rs:393-472` | candidates' zone, incarnation, phasing, controller, `chars`; each filter's reads; the live seats; hexproof player rules (CR 601.2c, 115.1) | target; rebuild at `SeatLeaves` and for a player rule's source |
+| 11 | cost modifiers | `cast.rs:386`, `cast/costmods.rs:87-170` | battlefield statics: phasing, card and face, Class level, `chars` controller and `LOST_ALL`, counters, chosen values (CR 601.2f) | rebuild of every seat for a modifier's source |
+| 12 | potential and pool | `cast.rs:236-260`, `activate/potential.rs:508-512`, `activate/potential/manatrig.rs:45` | the seat's mana sources and pool; its mana-trigger rows (CR 601.2g, 605.1b) | mana; rebuild with mana triggers |
+| 13 | tap prohibitions | `activate/costs/tap.rs:139-171` | `repl_index` rows that keep the seat's permanent untapped (CR 614.17c) | rebuild for a prohibition's source |
+| 14 | commander tax, convoke | `cast.rs:414-418` | the seat's commander part; its untapped creatures and their colours (CR 903.8, 702.51a) | seat; mana (a tap) |
+| 15 | activators walked | `activate/listing.rs:65-122`, `activate/walk.rs:41-110` | the seat's activation sets; each member's zone and status | source |
+| 16 | abilities decoded | `activate.rs:140`, `activate/listing.rs:107-117` | granted abilities and `LOST_ALL` in `chars` | source (from `chars`) |
+| 17 | Class level, colour identity | `activate.rs:262-267` | the source's `ctl_base`; the seat's commander identity | source |
+| 18 | ability timing and targets | `activate.rs:274-276`, `activate/targets.rs:44-85` | as rows 9 and 10 (CR 602.5d) | as rows 9 and 10 |
+| 19 | `{T}` | `activate.rs:287`, `activate/pay.rs:22-38` | the source's tapped and summoning-sick bits; `chars` creature and haste (CR 302.6) | source; rebuild at `TurnBegin` |
+| 20 | other costs | `activate.rs:291`, `activate/costs/requires.rs:48-60`, `activate/costs/loyalty.rs:80`, `107-111` | the seat's permanents, counters, life and starting life; loyalty's once-a-turn link and the turn number (CR 606.3) | source; seat; rebuild at `TurnBegin` |
+| 21 | affordability | `activate.rs:295-298` | as rows 12 and 13 | as rows 12 and 13 |
+| 22 | hand abilities | `activate/listing.rs:46-63`, `activate/hand.rs` | the seat's hand | card |
 
-- **Consecutive listings.** `listing_reuse_census` and the Commander search sims
-  check, at every priority decision, that a seat whose key equals its key at its
-  previous priority decision posts the same list. This needs no memo.
-- **Attribution table.** A `gx-state` test asserts a class for every event kind
-  in `docs/hld/spec/events.toml`, equal to the table above, and that the board
-  facets cover every facet a filter atom can read but `TAPPED` and `COMBAT`; a
-  new kind or atom fails it until classified.
-- **Every hit**, in debug builds: the three listings run again with the memo off
-  into a local buffer and must give the same codes (the oracle above), and `derived`
-  outside the memo and the `Supply` entries must equal a fork that listed from
-  nothing (check 5 of the exactness list).
-- **`listing_memo_oracle`** as above: every seat re-listed at every priority
+</details>
+
+What no listing reads, so no record is needed:
+
+- Another seat's hand or library: permissions walk only the seat's own
+  graveyard and exile (row 5), and targets are public objects and seats
+  (row 10).
+- Another seat's record, but for the header's `left` byte
+  (`crates/gx-core/src/control/mod.rs:524-534`, moved only by `SeatLeaves`) and
+  its permanents' player rules.
+- An object's `DAMAGE`, `DEATHTOUCHED`, `TIMESTAMP`, `CONTROL_SINCE`, `HISTORY`
+  and `PILE`, except through a target filter that reads them.
+- `TURN`, `TURN_PLAN` and `CONTROL` but through the timing gate; `RNG`,
+  `PENDING`, `LKI` and `KNOWN` at all: no view reads them
+  (`crates/gx-state/src/event/emit/derived/reads.rs:12-89`) and no listing
+  module names their fields (searched at f44d59f4d). The oracle holds this.
+
+**The filter read-set gap (issue #2235).** Target records for `TAPPED`,
+`COMBAT` and damage changes go out only when the program's target filters read
+those facets, so the records rest on the filters' read-sets.
+`Filter::with_reads` (`crates/gx-prog/src/filter.rs:393-472`) adds no facet
+for two atoms:
+
+- `COMMANDER` (`filter.rs:443`) reads the commander marker and the token and
+  copy bits (`filter.rs:501-504`; CR 903.3): `ZONE | CHARS_BASE` (INFERRED from
+  D20 and the write-sets).
+- `ATTACKING_SEAT` (`filter.rs:446`) reads the attacked seat (`filter.rs:690`;
+  CR 508.1b): `COMBAT`.
+
+Without the fix, a program whose only `COMBAT` reader is such a filter would
+leave no target record at a declaration and keep a stale answer. The same gap
+reaches `ce::delta::status_scoped` on main
+(`crates/gx-view/src/ce/delta.rs:676-695`): a static whose filter tests the
+attacked seat is not re-walked when combat status alone moves (CR 611.3a;
+INFERRED, not reproduced). The fix lands first, in its own lane.
+
+**Exactness.** A test's answer is a function of the facts its read-audit row
+lists. Every write to such a fact leaves a record that re-tests that answer
+(the two tables above), or is read live at every listing (the timing gate).
+The order is the code order a fresh listing uses. What no record covers is in
+"what no listing reads", and the oracle holds it:
+
+- **Every listing, in debug builds and tests**: the seat is listed again from
+  nothing with the entries off, into a local buffer, and the two lists must be
+  equal code for code. `listing_memo_oracle` (IL11) runs this at every priority
   pose of the two Commander games and the search sims, which fork and roll back.
+- **Registered mutants**, one per record kind, each caught by that check: no
+  card record on `Draw`; no mana record on `Tap`; no source record on a
+  loyalty `LinkSet`; no target record when a creature enters the battlefield;
+  no record from `chars`; no seat record on `CastCommitted`; the timing gate
+  ignoring split second; an entry added at the end, not at its place.
+- **A record table test** in `gx-state` gives every kind in
+  `docs/hld/spec/events.toml` a row equal to the table above; a new kind fails
+  it until classified.
 
-Registered mutants, each caught by the first check: drop the seat bump of `Tap`,
-drop rule 6, and drop `Touched`'s from-zone.
+The listing's report counter `env.mana_approx`
+(`crates/gx-core/src/control/env.rs:42-50`) counts only the potential walks
+the listing actually makes, so it reads lower than a listing from nothing.
+`activate/costs/lost.rs:94-95` already accepts this for a report counter that
+no hash or decision reads (decision 2).
 
-**The census.** `listing_reuse_census` (`activation_listing.rs:504`) gains, once
-the words exist, one key column beside the stamp columns: decisions whose key
-equals the seat's previous one, those that also repeat the list (the hit rate
-`h` the memo would get), those whose list moved under an equal key (must be 0:
-the consecutive check), and which word moved when the list repeated and the key
-did not, to direct tuning.
+**The census.** `listing_reuse_census`
+(`crates/gx-bench/tests/activation_listing.rs:504`) gains, for the heuristic and
+random games and the bench rows `policy_heuristic`, `search_sim_cmdr_d32_fork`
+and `real_cmdr_game@4`: per decision, the answers re-tested by kind (own,
+targets, pay) against the answers a fresh listing tests; the rebuilds by cause
+(rebuild record, overflow, ring overrun, fork, rollback); and the largest entry
+count a seat held.
 
-**Expected hit rate, INFERRED.** About 40 priority listings a turn in the
-heuristic game if it reaches its 40-turn cap (`policy_cost::TURN_CAP`,
-`crates/gx-bench/src/policy_cost.rs:51`).
+**Expected gain, INFERRED.** The listing is 24.4% of a decision's instructions
+(round-2 perf pass, Callgrind, measured at `977914509` on branch
+`perf/stack-2`, not on main, not re-measured here: 16,937 instructions a
+decision; the cast listing 15.11%, the activation listing 9.27%). In the
+heuristic game about 40 listings a turn are INFERRED to split like this:
 
 <details>
-<summary>Full numbers: misses a turn by cause, heuristic game, 5 rows (INFERRED)</summary>
+<summary>Full numbers: listings a turn by what they re-test, heuristic game, 6 rows (INFERRED)</summary>
 
-| Cause | Misses a turn | Who misses |
-|---|---:|---|
-| `TurnBegin` (rule 1) | 4 | every seat, once |
-| the active seat's draw | 1 | the active seat |
-| timing-bit flips into and out of the main phases | 2 to 4 | the active seat |
-| `board` moves: a land, a cast and its resolution, a death | 8 to 16 | up to every seat, once per move between its listings |
-| total | 15 to 25 of about 40 | h about 0.40 to 0.60 |
+| Listing | Share of listings | Work against a fresh listing |
+|---|---:|---:|
+| rebuild (`TurnBegin` for every seat, rebuild records) | 12% | 100% |
+| pay re-tests (a land, a cast, a tap) | 25% | 35% |
+| target re-tests (an object enters, leaves or changes) | 25% | 15% |
+| card added (a draw) | 5% | 10% |
+| nothing re-tested (others passed, a step changed) | 33% | 0% |
+| weighted | | about 25% |
 
 </details>
 
-The random game, whose lists are pass-only 85.24% of the time (IL3), should hit
-more; a search sim misses each seat's first listing after every fork. The
-census measures `h` before the memo is built.
+Re-tests then cost about 25% of today's listing, and reading the ring and
+walking the entries to post them about 2% to 3% of a decision. That makes the
+saving about 15% of a decision, between 12% and 17%, all INFERRED. In search,
+rollback rebuilds every seat until decision 4's narrowing, so the gain there is
+smaller. `emit` pays a kind test per event and about 5 to 10 instructions per
+record appended.
 
-**Cost and gain.** The listing is 24.4% of a decision's instructions in the
-round-2 perf pass (Callgrind, measured at `977914509` on branch `perf/stack-2`,
-not on main, not re-measured here: 16,937 instructions a decision; the cast
-listing 15.11%, the activation listing 9.27%). A hit saves that listing and
-pays the key and the push.
-
-<details>
-<summary>Full numbers: cost per operation, 8 rows (INFERRED unless a byte count)</summary>
-
-| Item | Cost |
-|---|---|
-| `derived` bytes | 48 carved from reserved `mana_potential` bytes, 1 carved from the memo header; growth 0 |
-| store bytes, event kinds, facets | none |
-| `emit`, an event writing no listed facet | one mask test, about 2 instructions |
-| `emit`, a marked write | a zone, owner, controller and one `chars` byte loaded, up to three seat adds and three word tests: about 10 to 15 instructions |
-| fork | 48 more bytes copied; the `2 x N` key zeroing 05 already has |
-| key, every listing | five or six word loads, the sum, `sealed`, two compares: about 20 instructions |
-| hit | the key, the recorded pulls (a mask test each when fresh), `approx`, a push per code: about 30 plus 5 a code |
-| miss | the listing as today, the key, the codes and the 16-byte header copied: about 30 plus 2 a code |
-
-</details>
-
-With overhead of about 0.3% to 0.6% of a decision (`emit` under 0.3% at a few
-marked writes a decision, plus the key and the copies), the saving is about
-`h x 24.4%` less the overhead: about 9.4% at h = 0.40, 11.8% at 0.50 and 14.2%
-at 0.60, at most about 19.7% at the 82% ceiling. All INFERRED. The design pass
-estimated 11.5% to 15% at h = 0.50 to 0.65.
+**The earlier draft's per-seat counters are dropped.** They answered "did
+anything this seat reads change"; the change records answer "what changed",
+which a listing needs to re-test only that. A rebuild record does the
+counters' remaining job, so the 48-byte record they needed in `mana_potential`
+is not proposed.
 
 **Lanes.**
 
-- **IL8a** the filter read-set fix, its scenario and the atom test.
-- **IL8b** the record and lock lines, the `DerivedRegions` slice, rules 1 to 6,
-  `Touched`'s from-zone, the fork copy, the `Program` read method, a
-  `listing_key(seat)` function, the attribution test, the census key columns
-  and the consecutive check. It reads no memo, and it measures `h`.
-- The owner's go or no-go on the measured `h` (decision 3).
-- **IL10** the memo's fill and read, with `approx` and the pulled-view bits.
-- **IL11** the every-hit check and `listing_memo_oracle`.
-
-IL9 (the cached `Supply`) is independent and takes this key under decision 4.
+- **IL8a** the read-set fix (#2235), its scenario and an atom test.
+- **IL8b** the records and lock lines, the ring, `emit`'s and `chars`'s
+  appends, the record table test, and the census columns, with the listing
+  still fresh: the census counts what the records would re-test.
+- The owner's go or no-go on the census (decision 5).
+- **IL10** the entries: add, drop, re-test and post, the fork copy.
+- **IL11** the every-listing check, `listing_memo_oracle` and the mutants.
 
 **Owner decisions.**
 
-1. Replace D-IL1's stamp with the listing generations, or keep the stamp. Kept,
-   IL10 should not be built: IL3 bounds the stamp's hits as above.
-2. Accept that the every-hit check compares `derived` outside the memo and the
-   `Supply` entries, not the whole of it: a hit replays the fill's pulls, so
-   every other view is as a listing from nothing would leave it.
-3. The bar IL8b's census must clear before IL10. Proposed: `h` at least 0.30 in
-   the heuristic game; break-even is INFERRED at about 0.01 to 0.03.
-4. Whether the cached `Supply` takes the same key. Its reads (rows 12 and 13)
-   are a subset of the listing's, so `seat[s] + board + CHARS_OUT` is exact for
-   it, where the stamp 05 gives it would miss across every tap.
-5. Fork copies the 48 bytes (proposed: they act as generations, which fork
-   copies) or leaves them; both are exact.
+1. Adopt the incremental listing in place of D-IL1's listing memo.
+2. Let `env.mana_approx` count only the potential walks made, as above.
+3. Fork copies the lists (proposed: search keeps its gain) or clears them.
+4. Rollback rebuilds every seat in the first version; narrowing it to the
+   restored slots is a later lane.
+5. The bar the census must clear before IL10. Proposed: re-tested answers at
+   most half of a fresh listing's on the heuristic game.
+6. Whether the cached `Supply` (IL9) is kept per seat until that seat's next
+   mana record: the pay re-tests read it.
 
-Not decided now, each after IL8b's census: a `chars` output word per seat in
-place of the game-wide `CHARS_OUT`; graveyard writes bumping `board` only for a
-program whose filters target a graveyard; dropping the `DYN` `OTHER` bypass,
-which rule 6 may make unneeded (`always_refresh`,
-`crates/gx-view/src/derive/dynamic.rs:43-46`, rebuilds `ce` at every pull).
+**Additive or not.** The bytes are: the records are carved from `cast_cand`,
+which is reserved and unbuilt; `derived`, the store, the event kinds and the
+facets do not change. That is the reserve-byte class the owner pre-approved on
+2026-11-29, to be listed at the wave's end. The layout files stay protected,
+so that pull request still needs `owner-ok`. The design is not: it replaces
+the D-IL1 memo, adds record appends to `emit` and `chars`, and the read-set fix
+changes `self_reads` for two atoms. Decision 1 is the owner's.
 
-**Additive or not.** The bytes are additive: 48 reserved bytes of
-`mana_potential` and one reserve byte of the memo header are carved; `derived`,
-the store, the event kinds and the facets do not change. That is the class of
-change the owner pre-approved on 2026-11-29 for reserve bytes, to be listed at
-the wave's end; the layout files stay protected paths, so the pull request
-still needs `owner-ok`. The design is not: it replaces the D-IL1 key the owner
-recorded, adds attribution work to `emit` and a field to `Touched`,
-and the filter fix changes `self_reads` for two atoms, which `ce`'s status scope
-reads today. Decision 1 is the owner's.
-
-**Proposed glossary row** (added on approval):
+**Proposed glossary rows** (added on approval):
 
 | Term | Definition | Not | Owner |
 |---|---|---|---|
-| **listing generation** | One of the u32 words a listing memo key sums, in `mana_potential`'s reserved tail: one per seat, moved by writes to what that seat's listing reads of its own; the board's, moved by board-facet writes to public objects, pool writes and `ce` changes; and the tapped and combat words, summed only by a program whose listing filters read those facets. Only goes up within a game epoch (D11). | a facet generation; a view generation | 05 |
+| **listing entry** | One thing a seat might do at priority (play a land, cast a face, activate an ability), kept in `cast_cand` with its action code and its own, targets, pay and flash answers, each untested, no or yes. | a legal action code; the retired 32-byte `cast_cand` entry | 05 |
+| **change record** | A 4-byte note `emit` or `chars` appends to the listing change ring: what an event could have affected (a card, a source, a seat's mana, a target zone, a seat, or everything), so a seat's next listing re-tests only those entries. | the journal (03); a dirty bit | 05 |
 
 ### Cost and allocation
 

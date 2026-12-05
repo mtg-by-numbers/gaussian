@@ -1,0 +1,74 @@
+# A trigger that waits for a spell its controller cast to be countered fires
+# whatever zone the counter sends the spell to (CR 701.6a): the graveyard, or
+# the exile a flashback spell goes to instead. It looks back at the spell as
+# it was on the stack, so its caster is the seat that cast it (CR 603.10e): a
+# spell another player cast, countered, triggers nothing.
+scenario a-countered-spell-triggers-wherever-it-goes
+cites 603.10e 701.6a
+source cr-rule 603.10e
+seats 2
+format duel
+tag trigger cast stack look-back
+def "Stand-in Presence" enchantment triggered countered "DRAW ctx.controller, #1; RET"
+def "Idle Verse" sorcery cost {0} does "RET"
+def "Ember Verse" sorcery cost {2}{R} alt-cost "{R}" target player does "LOSE_LIFE r0, #3; RET"
+def "Hush Snare" instant cost {U} target spell does "COUNTER r0; RET"
+def "Quick Peek" instant cost {0} does "RET"
+
+[setup]
+card p1 battlefield "Stand-in Presence"
+card p1 hand "Idle Verse" as @idle
+card p1 hand "Idle Verse" as @idle2
+card p1 hand "Hush Snare" as @snare3
+card p1 graveyard "Ember Verse" as @verse
+card p2 hand "Hush Snare" as @snare
+card p2 hand "Hush Snare" as @snare2
+card p2 hand "Quick Peek" as @peek
+mana p1 {R}{U}
+mana p2 {U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Case one: a sorcery p1 cast is countered and goes to the graveyard; p1 draws.
+[actions]
+p1 cast @idle
+p1 pass
+p2 cast @snare target @idle
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @idle graveyard
+count p1 library 4
+
+# Case two: a flashback sorcery is countered and exiled instead; p1 still draws.
+[actions]
+p1 cast @verse as flashback target p2
+p1 pass
+p2 cast @snare2 target @verse
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @verse exile
+count p1 library 3
+
+# Case three: a spell p2 cast is countered; p1's trigger is about p1's spells.
+[actions]
+p1 cast @idle2
+p1 pass
+p2 cast @peek
+p2 pass
+p1 cast @snare3 target @peek
+p1 pass
+p2 pass
+
+[expect]
+zone @peek graveyard
+count p1 library 3

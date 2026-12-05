@@ -10,8 +10,8 @@
 use core::mem::offset_of;
 
 use gx_core::control::GAME_OVER_FLAG;
-use gx_search::sim::SEATS;
-use gx_search::sim::leaf::{MAX_SHIFT, POT, TABLE, TEMP, shares, value, weight};
+use gx_search::sim::leaf::{Leaf, MAX_SHIFT, POT, TABLE, TEMP, shares, value, value_with, weight};
+use gx_search::sim::{Config, SEATS};
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::store::n4 as lay;
@@ -176,4 +176,38 @@ fn a_higher_score_never_gets_a_smaller_share() {
     // Equal scores share alike, whatever the seat.
     assert_eq!(shares([7; SEATS], 0b1111), [POT / 4; SEATS]);
     assert_eq!(shares([7; SEATS], 0b0111)[3], 0);
+}
+
+/// `value` is `value_with(.., Leaf::Plain)` on every hand-built store here.
+#[test]
+fn plain_is_value() {
+    let stores = [
+        store([10, 20, 30, 40]),
+        with_damage(store([40, 40, 40, 40]), [0, 0, 0, 20]),
+        {
+            let mut g = store([5, 5, 5, 0]);
+            g.header.seat_fields[LEFT] = 0b1000;
+            g
+        },
+        {
+            let mut g = store([10, 0, 0, 0]);
+            g.header.seat_fields[LEFT] = 0b1110;
+            g.header.seat_fields[WINNERS] = 0b0001;
+            finish(&mut g);
+            g
+        },
+    ];
+    for (i, g) in stores.iter().enumerate() {
+        let mut d = Box::new(Dv::ZERO);
+        let mut x = Box::new(Scratch::ZERO);
+        let plain = value_with(g, &mut d, &NoProgram, &mut x, Leaf::Plain);
+        assert_eq!(leaf_of(g), plain, "store {i}");
+    }
+}
+
+/// The default config keeps the plain leaf.
+#[test]
+fn default_leaf_is_plain() {
+    assert_eq!(Config::DEFAULT.leaf, Leaf::Plain);
+    assert_eq!(Leaf::default(), Leaf::Plain);
 }
