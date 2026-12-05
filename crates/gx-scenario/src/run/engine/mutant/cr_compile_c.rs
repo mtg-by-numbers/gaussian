@@ -37,6 +37,9 @@ group! {
     /// "If you're the monarch" as an intervening "if" is tested only when the
     /// event occurs, never again as the ability resolves (wrong, CR 608.2a).
     MonarchResolveCheckSkipped,
+    /// "That player" for the controller of the creature that died is the
+    /// trigger's own controller (wrong, CR 608.2h).
+    EventSubjectControllerIsYou,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -95,6 +98,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2a"],
         &["losing-the-monarchy-before-resolution-does-nothing"],
     ),
+    (
+        M::EventSubjectControllerIsYou,
+        &["608.2h"],
+        &["a-dies-trigger-names-the-dying-creatures-controller-by-card"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -108,6 +116,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::IfTokenFacesThenFirst, "gx-compile::walk"),
     (M::BoundCountClobbered, "gx-compile::routine::flow"),
     (M::MonarchResolveCheckSkipped, "gx-compile::routine::flow"),
+    (M::EventSubjectControllerIsYou, "gx-front::lower::filter"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -123,5 +132,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::IfTokenFacesThenFirst => "if-token-faces-then-first",
         M::BoundCountClobbered => "bound-count-clobbered",
         M::MonarchResolveCheckSkipped => "monarch-resolve-check-skipped",
+        M::EventSubjectControllerIsYou => "event-subject-controller-is-you",
     }
 }

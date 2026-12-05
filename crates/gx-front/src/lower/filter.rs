@@ -248,6 +248,16 @@ pub fn player_ref(v: &Value) -> Result<PlayerRef, Refusal> {
             // CR 508.3a, 508.1a: on an attack trigger, the controller of the
             // attacking creature is the attacking (active) player.
             (true, Some("EventSubject")) => Ok(PlayerRef::ActivePlayer),
+            // CR 603.10a: in a zone-change trigger the controller the object had
+            // at the event, which the pending trigger carries.
+            // Wrong lowering (scenario mutant): the watcher's own controller.
+            (_, Some("EventSubject")) if super::evsubj::in_body() => {
+                Ok(if crate::toggle::on("event-subject-controller-is-you") {
+                    PlayerRef::You
+                } else {
+                    PlayerRef::EventSubject
+                })
+            }
             _ => obj_ref(args(v)).map(PlayerRef::ControllerOf),
         },
         Some("OwnerOf") => obj_ref(args(v)).map(PlayerRef::OwnerOf),
