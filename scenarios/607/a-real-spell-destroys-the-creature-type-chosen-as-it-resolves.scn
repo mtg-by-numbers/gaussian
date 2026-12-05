@@ -10,14 +10,14 @@ source cr-rule 607.2
 seats 4
 format commander
 tag choice subtype oracle
-def "Extinction" oracle f3f01fe8-0a2c-4afa-94d2-268d27c0d252
+def "Last Blight" oracle f3f01fe8-0a2c-4afa-94d2-268d27c0d252
 def "Goblin Piker" oracle 50608184-90d3-43d2-a221-deb186c78323
 def "Goblin Raiders" oracle a37159df-f6d7-4db6-85de-0ea77f425993
 def "Grizzly Bears" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 def "Llanowar Elves" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
 
 [setup]
-card p1 hand "Extinction" as @spell
+card p1 hand "Last Blight" as @spell
 card p2 battlefield "Goblin Piker" as @piker
 card p3 battlefield "Goblin Raiders" as @raiders
 card p2 battlefield "Grizzly Bears" as @bears
