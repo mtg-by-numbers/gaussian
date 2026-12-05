@@ -12,6 +12,7 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use crate::ability::Step;
+use crate::arith::History;
 use crate::filter::{Filter, ObjRef, PlayerRef, Prop};
 use crate::value::{Cmp, Value};
 
@@ -72,6 +73,12 @@ pub enum Cond {
     // M1P-0b (seam M1P)
     /// The player is the active player (CR 102.1).
     ActivePlayerIs(PlayerRef),
+    // M1P-5c (this chunk, IR_VERSION 48)
+    /// Some opponent of the controller has a this-turn tally that compares
+    /// as stated with the number: "an opponent was dealt 7 or more damage
+    /// this turn" (CR 102.2, 120.3a, 500.4). The number is read once, for the
+    /// controller.
+    OpponentHistory(History, Cmp, Value),
 }
 
 /// What a player has more of than another (CR 603.4): their life total, or

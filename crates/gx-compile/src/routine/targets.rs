@@ -377,6 +377,8 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::DuringStep(_) => {}
         // M1P-0b (seam M1P).
         Cond::ActivePlayerIs(p) => player_ref(*p, seen),
+        // M1P-5c: a tally of the opponents names no target.
+        Cond::OpponentHistory(_, _, n) => value(n, seen),
     }
 }
 

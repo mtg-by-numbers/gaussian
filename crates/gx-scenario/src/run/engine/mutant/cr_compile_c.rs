@@ -40,6 +40,12 @@ group! {
     /// "That player" for the controller of the creature that died is the
     /// trigger's own controller (wrong, CR 608.2h).
     EventSubjectControllerIsYou,
+    /// "An opponent was dealt 7 or more damage this turn" tests more than 7:
+    /// the comparison is strict (wrong, CR 120.3a).
+    OpponentHistoryStrict,
+    /// "An opponent was dealt N damage this turn" needs every opponent to
+    /// pass, not one (wrong, CR 102.2).
+    OpponentHistoryEvery,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -103,6 +109,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2h"],
         &["a-dies-trigger-names-the-dying-creatures-controller-by-card"],
     ),
+    (
+        M::OpponentHistoryStrict,
+        &["120.3a"],
+        &["an-opponent-dealt-seven-damage-in-two-events-enables-the-play"],
+    ),
+    (
+        M::OpponentHistoryEvery,
+        &["120.3a"],
+        &["an-opponent-dealt-seven-damage-in-two-events-enables-the-play"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -117,6 +133,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BoundCountClobbered, "gx-compile::routine::flow"),
     (M::MonarchResolveCheckSkipped, "gx-compile::routine::flow"),
     (M::EventSubjectControllerIsYou, "gx-front::lower::filter"),
+    (M::OpponentHistoryStrict, "gx-compile::routine::m1p_history"),
+    (M::OpponentHistoryEvery, "gx-compile::routine::m1p_history"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -133,5 +151,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::BoundCountClobbered => "bound-count-clobbered",
         M::MonarchResolveCheckSkipped => "monarch-resolve-check-skipped",
         M::EventSubjectControllerIsYou => "event-subject-controller-is-you",
+        M::OpponentHistoryStrict => "opponent-history-strict",
+        M::OpponentHistoryEvery => "opponent-history-every",
     }
 }

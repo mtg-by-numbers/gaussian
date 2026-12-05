@@ -1,0 +1,49 @@
+# Seven damage to an opponent enables the play this turn; "this turn" ends
+# with the turn, so the same ability in the next seat's turn finds
+# no damage and asks nothing.
+scenario the-damage-tally-starts-over-with-the-next-turn
+cites 120.3a
+source cr-rule 120.3a
+seats 4
+format commander
+tag damage history turn multiplayer oracle
+def "Cinder Vault" oracle 690c7f8e-fea2-4920-afa7-02ff120701a1
+
+[setup]
+card p1 battlefield "Cinder Vault" as @vault
+card p1 battlefield "Cinder Vault" as @mana
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @mana p2 7
+
+[expect]
+life p2 33
+
+[actions]
+p1 pass-to p1 end
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority upkeep
+life p2 33
+
+[actions]
+p1 activate @mana
+p1 activate @vault ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @vault
+decision p2 priority upkeep

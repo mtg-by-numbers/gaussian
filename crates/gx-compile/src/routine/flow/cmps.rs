@@ -51,6 +51,7 @@ pub(super) fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::EventSubjectIs(_) => "EventSubjectIs",
         C::DuringStep(_) => "DuringStep",
         C::ActivePlayerIs(_) => "ActivePlayerIs",
+        C::OpponentHistory(..) => "OpponentHistory",
     };
     Err(format!("engine:intervening if {name}"))
 }
