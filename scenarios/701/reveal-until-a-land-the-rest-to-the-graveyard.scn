@@ -1,0 +1,57 @@
+# Each opponent reveals cards from the top of their library until they reveal
+# a land card, then puts all of those cards into their graveyard (CR 701.20a).
+# Every revealed card, the land too, goes to its owner's graveyard, each
+# opponent reads their own library and the caster's library is untouched. An
+# opponent whose library holds no land reveals every card.
+scenario reveal-until-a-land-the-rest-to-the-graveyard
+cites 701.20a
+source cr-rule 701.20a
+seats 4
+format commander
+tag multiplayer zone
+def "Grave Call" sorcery cost {0} filter "land in-library" does "FOR_EACH_SEAT r0, #1, #13; SET_OP s1, s1, #0; LOAD r1, #256; MUL r1, r1, #256; ADD r1, r1, #1; TAKE_TOP s0, r0, r1; FOR_EACH_IN r2, s0, #11; REVEAL r2, #255; SET_ADD s1, r2, #0; TEST r3, #0, r2; JUMP_IF_NOT r3, #4; MOVE_SET s1, #3, #0; NEXT #0; RET"
+def "Hill Wolf" creature 2/2
+def "Cave Bear" creature 4/4
+def "Moss Plot" land
+def "River Fox" creature 1/1
+
+[setup]
+card p1 hand "Grave Call" as @call
+card p1 library "River Fox" as @mine
+card p2 library "Hill Wolf" as @a1
+card p2 library "Cave Bear" as @a2
+card p2 library "Moss Plot" as @aland
+card p2 library "River Fox" as @a3
+card p3 library "Moss Plot" as @bland
+card p3 library "Hill Wolf" as @b1
+card p4 library "Hill Wolf" as @c1
+card p4 library "Cave Bear" as @c2
+card p4 library "River Fox" as @c3
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @call
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @a1 graveyard
+zone @a2 graveyard
+zone @aland graveyard
+zone @a3 library
+zone @bland graveyard
+zone @b1 library
+zone @c1 graveyard
+zone @c2 graveyard
+zone @c3 graveyard
+count p2 graveyard 3
+count p3 graveyard 1
+count p4 graveyard 3
+count p4 library 0
+zone @mine library
+count p1 library 1
+events Reveal 7
