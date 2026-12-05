@@ -170,6 +170,28 @@ fn boolean(key: &str, got: &str) -> Result<bool, String> {
 
 /// `text` (`search` or `search[k=v;k=v]`) as checked settings, or why not:
 /// an unknown key, a value outside its range, or a value above `caps`.
+/// The tree's on/off and narrowing knobs (`tt`, `edge_state`,
+/// `opponent_nodes`, `opponent_limit`, `skip_pass`): `true` when `key` is one
+/// and its value was taken, `false` for any other key.
+fn knob(s: &mut SearchSettings, key: &str, got: &str) -> Result<bool, String> {
+    match key {
+        "tt" => s.tt = boolean(key, got)?,
+        "edge_state" => s.edge_state = boolean(key, got)?,
+        "skip_pass" => s.skip_pass = boolean(key, got)?,
+        "opponent_nodes" => s.opponent_nodes = boolean(key, got)?,
+        "opponent_limit" => {
+            let v = integer(key, got)?;
+            let top = u32::from(MAX_CANDIDATES as u8);
+            if !(1..=top).contains(&v) {
+                return Err(format!("`opponent_limit` is 1..={top}"));
+            }
+            s.opponent_limit = v as u8;
+        }
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
 pub fn parse(text: &str, caps: &SearchCaps) -> Result<SearchSettings, String> {
     if text == "search" {
         return Ok(SearchSettings::DEFAULT);
@@ -189,6 +211,9 @@ pub fn parse(text: &str, caps: &SearchCaps) -> Result<SearchSettings, String> {
         let (key, got) = part
             .split_once('=')
             .ok_or_else(|| format!("`{part}` is a key=value"))?;
+        if knob(&mut s, key, got)? {
+            continue;
+        }
         match key {
             "strategy" => {
                 s.strategy = match got {
@@ -239,16 +264,6 @@ pub fn parse(text: &str, caps: &SearchCaps) -> Result<SearchSettings, String> {
                 }
                 s.cpuct = (c * ONE as f64).round().max(1.0) as u32;
             }
-            "skip_pass" => s.skip_pass = boolean(key, got)?,
-            "opponent_nodes" => s.opponent_nodes = boolean(key, got)?,
-            "opponent_limit" => {
-                let v = integer(key, got)?;
-                let top = u32::from(MAX_CANDIDATES as u8);
-                if !(1..=top).contains(&v) {
-                    return Err(format!("`opponent_limit` is 1..={top}"));
-                }
-                s.opponent_limit = v as u8;
-            }
             // Reserved, as in the run file: read, and refused unless at the
             // default.
             "fpu" => reserved(key, number::<f64>(key, got)?, 0.0)?,
@@ -256,9 +271,7 @@ pub fn parse(text: &str, caps: &SearchCaps) -> Result<SearchSettings, String> {
             "rollout_random" => reserved(key, boolean(key, got)?, false)?,
             "dedupe_rollouts" => reserved(key, boolean(key, got)?, false)?,
             "node_cache" => reserved(key, integer(key, got)?, 0)?,
-            "tt" => s.tt = boolean(key, got)?,
             "tt_entries" => reserved(key, integer(key, got)?, 4096)?,
-            "edge_state" => s.edge_state = boolean(key, got)?,
             "name_keys" => reserved(key, boolean(key, got)?, false)?,
             "noise" => reserved(key, boolean(key, got)?, false)?,
             "temp" => reserved(key, number::<f64>(key, got)?, 0.0)?,
