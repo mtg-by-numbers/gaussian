@@ -226,7 +226,14 @@ jobs:
           eval "$(tools/toolchain.sh env)"
           if python3 tools/bench/merge.py --same docs/hld/spec/bench-baseline.json .spike/merged.json; then
             echo "pins: no count moved; the baseline stays"
-            echo "changed=0" >> "$GITHUB_OUTPUT"
+            # The pages and charts still follow the generators (a chart page.py no longer draws must go).
+            python3 tools/bench/page.py
+            python3 tools/bench/article_charts.py
+            git add -N -- docs
+            git diff --name-only | python3 tools/ci/pins.py --only-ours
+            git diff --stat
+            git diff --binary > bench.patch
+            if [ -s bench.patch ]; then echo "changed=1" >> "$GITHUB_OUTPUT"; else echo "changed=0" >> "$GITHUB_OUTPUT"; fi
             exit 0
           fi
           # Always writes the measured numbers (owner 12-05: "disable the tracking... just publish the

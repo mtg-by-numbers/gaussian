@@ -9,7 +9,7 @@ use gx_front::ir::ability::Ability;
 use gx_front::ir::card::Card;
 use gx_front::ir::change::Change;
 use gx_front::ir::effect::Effect;
-use gx_front::ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_front::ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_front::json::{Value, parse};
 use gx_front::lower::{self, ability, families, sacrifice};
 use gx_front::ogram;
@@ -30,13 +30,13 @@ fn sac_op(players: &str, objects: &str, choose: &str) -> Value {
 fn sacrifice_registers_its_kinds() {
     assert!(sacrifice::KINDS.contains(&"Operation::Sacrifice"));
     assert!(sacrifice::KINDS.contains(&"Count::AsManyAsCan"));
-    assert_eq!(sacrifice::VERSION, "sacrifice/3");
+    assert_eq!(sacrifice::VERSION, "sacrifice/4");
     let f = families::ALL
         .iter()
         .find(|f| f.name == "sacrifice")
         .expect("the sacrifice family is registered");
     assert_eq!(f.kinds, sacrifice::KINDS);
-    assert_eq!(f.version, "sacrifice/3");
+    assert_eq!(f.version, "sacrifice/4");
 }
 
 /// CR 701.21a, 101.4: `choose: null` and `AsManyAsCan(1)` lower to `Effect::Sacrifice`.
@@ -138,13 +138,36 @@ fn sacrifice_count_past_one_and_non_battlefield_set_refuse() {
         Some("shape:sacrifice any players")
     );
 
-    let one_obj = sac_op(
-        r#"{"kind":"One","args":{"kind":"AbilityController"}}"#,
-        r#"{"kind":"One","args":{"kind":"Source"}}"#,
+    // CR 701.21a: "sacrifice this" is the ability's controller's alone, with
+    // no count; any other player or count keeps the set refusal.
+    let this = r#"{"kind":"One","args":{"kind":"Source"}}"#;
+    let you = r#"{"kind":"One","args":{"kind":"AbilityController"}}"#;
+    assert_eq!(
+        ability::effect(&sac_op(you, this, "null")),
+        Ok(Effect::Sacrifice {
+            players: PlayerSet::One(PlayerRef::You),
+            set: ObjSet::One(ObjRef::Source),
+            one: false,
+        })
+    );
+    for (players, choose) in [
+        (r#"{"kind":"All"}"#, "null"),
+        (you, r#"{"AsManyAsCan":{"kind":"Constant","args":1}}"#),
+    ] {
+        assert_eq!(
+            ability::effect(&sac_op(players, this, choose))
+                .err()
+                .as_deref(),
+            Some("shape:sacrifice set")
+        );
+    }
+    let target = sac_op(
+        you,
+        r#"{"kind":"One","args":{"kind":"Target","args":{"index":0,"slot":0}}}"#,
         "null",
     );
     assert_eq!(
-        ability::effect(&one_obj).err().as_deref(),
+        ability::effect(&target).err().as_deref(),
         Some("shape:sacrifice set")
     );
 

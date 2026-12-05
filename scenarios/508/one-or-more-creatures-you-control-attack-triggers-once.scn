@@ -1,0 +1,42 @@
+# Four seats. A real creature (Oracle id 60b03a44-a7bd-48fa-8c8f-1704aed02cd7):
+# "Whenever one or more creatures you control attack, you gain 1 life for each
+# attacking creature." The first seat declares two creatures at two different
+# players: the ability triggers once for the declaration (CR 508.3d),
+# and it counts both attacking creatures when it resolves.
+scenario one-or-more-creatures-you-control-attack-triggers-once
+cites 508.3d
+source cr-rule 508.3d
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Elder Wing" oracle 60b03a44-a7bd-48fa-8c8f-1704aed02cd7
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Elder Wing" as @wing
+card p1 battlefield "Ash Bear" as @a
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @wing p3
+p1 attack @a p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42

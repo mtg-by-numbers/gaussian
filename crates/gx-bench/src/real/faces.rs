@@ -7,7 +7,10 @@
 //! halves combined (CR 709.4) and whose faces 1 and 2 are its left and right
 //! half. Face 0's row is the card's own row, its card id; the other faces' rows
 //! are appended after the token rows in face order, so no card id and no token
-//! id moves. A face's row is read through its row id ([`Faces::row_of`]); its
+//! id moves. A Prototype card (CR 719.1) has one such face: face 1 is its own
+//! row with the prototype's mana cost, mana value, colours, power and toughness
+//! (`Row::proto`, CR 719.2, 719.3) and every other characteristic and ability
+//! kept (CR 719.3b). A face's row is read through its row id ([`Faces::row_of`]); its
 //! routines are named by that id like any row's (D-1459-29). Such a face's name
 //! id is its own row id, distinct from every card's and token's, while
 //! `Program::name_count` stays the number of cards.
@@ -35,17 +38,46 @@ fn has_extra_faces(l: &Lowered) -> bool {
         )
 }
 
+/// How many faces past face 0 the program serves for `l`: its other faces, or
+/// the prototyped face of a Prototype card (CR 719.1).
+fn extra_faces(l: &Lowered) -> usize {
+    if has_extra_faces(l) {
+        l.faces.len()
+    } else {
+        usize::from(l.layout == Layout::Prototype)
+    }
+}
+
+/// The prototyped face of a Prototype card's `row` (CR 719.2, 719.3, 719.3b):
+/// the row with the prototype's mana cost, mana value, colours, power and
+/// toughness, everything else as printed. `None` with no prototype.
+fn prototyped(row: &Row) -> Option<Row> {
+    let p = row.proto.as_ref()?;
+    let mut face = row.clone();
+    face.cost = p.cost;
+    face.flex = p.flex.clone();
+    face.mana_value = p.mana_value;
+    face.colours = p.colours;
+    face.power = p.power;
+    face.toughness = p.toughness;
+    face.proto = None;
+    Some(face)
+}
+
 /// Compiles every face of the cards with extra faces among `cards` (`rows` are
 /// their front rows, card id = index plus one): each front row takes the
 /// identity of the union of its faces (CR 903.4), and the other faces' rows come
 /// back in card order, each card's in face order.
 pub fn compile(cards: &[&Lowered], rows: &mut [Row], st: &Subtypes) -> Result<Vec<Row>, Refusal> {
     let mut backs = Vec::new();
-    for (l, row) in cards
-        .iter()
-        .zip(rows.iter_mut())
-        .filter(|x| has_extra_faces(x.0))
-    {
+    for (l, row) in cards.iter().zip(rows.iter_mut()) {
+        if !has_extra_faces(l) {
+            if l.layout == Layout::Prototype {
+                let face = prototyped(row).ok_or("engine:prototype face")?;
+                backs.push(face);
+            }
+            continue;
+        }
         let faces: Vec<&Card> = core::iter::once(&l.card).chain(l.faces.iter()).collect();
         let mut compiled = compile_card(&faces, l.layout, st)?.into_iter();
         if let Some(front) = compiled.next() {
@@ -102,8 +134,8 @@ impl Faces {
         for (i, l) in cards.iter().enumerate() {
             let mut row = [u16::try_from(i + 1).unwrap_or(0), 0, 0];
             let mut lay = 0;
-            if has_extra_faces(l) {
-                for slot in row.iter_mut().skip(1).take(l.faces.len()) {
+            if extra_faces(l) > 0 {
+                for slot in row.iter_mut().skip(1).take(extra_faces(l)) {
                     next += 1;
                     *slot = u16::try_from(next).unwrap_or(0);
                 }

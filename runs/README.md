@@ -119,7 +119,7 @@ The knobs search and payment experiments turn. `[game]` holds the engine's game 
 
 A search seat (`examples/play/seat.rs`) runs the search at every searched point of its own
 (`gx_search::sim::walk::searched`) from the live position and plays its choice; the search's
-simulations walk with `heuristic`. Its other decisions, and a declaration whose chosen macro
+simulations walk with `heuristic` (a pair arm `search-tree` walks with `hbot` since SRCH-FLIP2, D26; this seat has no walk key). Its other decisions, and a declaration whose chosen macro
 is the base one, are played by the other seats' policy (`commander` when every seat
 searches). Its seed is the decision seed over the seat's own decisions (`docs/seeding.md`), so
 rows stay the same at any worker count. Its steps are outside the allocation check.
@@ -142,7 +142,7 @@ meaning is the same, in snake case; a gaussian-only concept gets its own name.
 | `stop_early` | `StopEarly` | The exact gap stop: the tree ends once the most-visited root edge leads the runner-up by more visits than remain, so no simulation left could change the choice (`Config::stop_early`); the flat strategy ignores it | `true` | built |
 | `diverge_siblings` | none (gorge keeps one child per key path) | A world that reaches a point whose `(seat, kind)` differs from an edge's child adds a sibling child under that edge, so its value reaches the edge's Q instead of counting a visit the edge never sees (`Config::diverge_siblings`); `false` is the single-child rule; the flat strategy ignores it | `true` | built |
 | `max_n` | `MaxN` | Each opponent's node maximises its own entry of the value vector. The tree is always max-n; `false` (paranoid) is not built | `true` | built (`true` only) |
-| `leaf_settle` | none | Where a leaf's stack has to be before the leaf is scored: `"none"` scores it where the walk stopped, `"stack"` answers the base policy until a decision is posed with an empty stack, `"turn"` until the turn number changes (`Config::leaf_settle`); the base policy answers every decision, so it costs decisions per simulation | `"none"` | built |
+| `leaf_settle` | none | Where a leaf's stack has to be before the leaf is scored: `"none"` scores it where the walk stopped, `"stack"` answers the base policy until a decision is posed with an empty stack, `"turn"` until the turn number changes (`Config::leaf_settle`); the base policy answers every decision, so it costs decisions per simulation (+30% walked for `"stack"`, measured at ce54e8c07f) | `"stack"` (SRCH-FLIP2, D26) | built |
 | `leaf_weights` | none | The leaf's weight row, five integers in -99..=99: life, cards in hand, permanents, their power plus toughness, commander damage, and an optional sixth, a spell on the stack (`gx_search::sim::leaf::Weights`, `Config::leaf`). `[1, 2, 3, 1, -2]` is the played leaf (the default), `[1, 2, 1, 1, -2]` the plain one; any other row is an experiment arm | `[1, 2, 3, 1, -2]` | built |
 | `opponent_nodes` | `OpponentNodes` | Opponents' searched points are tree nodes (max-n). `false` lets the base policy answer the opponents, so every expansion is the searching seat's (`Config::opponent_nodes`); the flat strategy ignores it | `true` | built |
 | `opponent_limit` | none | Candidates an opponent's node keeps, 1 to 6, the base answer first (`Config::opponent_limit`); `1` makes an opponent's point a single-candidate point the walk plays without a node | `6` | built |

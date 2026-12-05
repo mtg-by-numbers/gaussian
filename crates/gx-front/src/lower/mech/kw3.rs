@@ -1,0 +1,197 @@
+//! Keyword mechanics that expand into a triggered ability the compiler
+//! already takes (02 "Keyword expansion"): For Mirrodin! (CR 702.163a), job
+//! select (702.182a), fabricate (702.123a) and mentor (702.134a). Each wrong-compile branch sits behind `gx_front::toggle` for
+//! the scenario mutants (`cr_compile_kw3`).
+
+use super::{Refusal, args, kind, null};
+use crate::json::Value;
+use crate::toggle;
+use gx_ir::ability::{Ability, TriggerEvent};
+use gx_ir::arith::Expr;
+use gx_ir::effect::{Body, Counter, Effect, Players, Target, TargetKind};
+use gx_ir::filter::{CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, Prop, Zone};
+use gx_ir::flow::Cond;
+use gx_ir::tokens::{CreateTokens, TokenFace};
+use gx_ir::value::{Cmp, Value as Num};
+
+/// The `Ability::Mechanic` names this module lowers.
+pub const MECHANICS: [&str; 4] = ["ForMirrodin", "JobSelect", "Fabricate", "Mentor"];
+
+/// The lowering of mechanic `name` (`x` is the node's `args`), or `None`
+/// when this module does not lower it.
+pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>> {
+    let refused = || format!("engine:mechanic {name}");
+    let plain = null(x.get("cost")) && null(x.get("filter"));
+    let unit = plain && null(x.get("amount"));
+    Some(match name {
+        // CR 702.163a: "When this Equipment enters, create a 2/2 red Rebel
+        // creature token, then attach this Equipment to it."
+        "ForMirrodin" if unit => Ok(equip_token(
+            "Rebel",
+            vec![Colour::R],
+            (2, 2),
+            "for-mirrodin-attach-dropped",
+        )),
+        // CR 702.182a: "When this Equipment enters, create a 1/1 colorless
+        // Hero creature token, then attach this Equipment to it."
+        "JobSelect" if unit => Ok(equip_token(
+            "Hero",
+            Vec::new(),
+            (1, 1),
+            "job-select-attach-dropped",
+        )),
+        "Fabricate" if plain => amount(x).map(fabricate).ok_or_else(refused),
+        "Mentor" if unit => Ok(mentor()),
+        "ForMirrodin" | "JobSelect" | "Fabricate" | "Mentor" => Err(refused()),
+        _ => return None,
+    })
+}
+
+/// A positive constant `amount`.
+fn amount(x: &Value) -> Option<i32> {
+    x.get("amount")
+        .filter(|v| kind(v) == Some("Constant"))
+        .and_then(|v| args(v).int())
+        .and_then(|v| i32::try_from(v).ok())
+        .filter(|&v| v > 0)
+}
+
+/// "When this enters" (CR 603.6a).
+fn enters() -> TriggerEvent {
+    TriggerEvent::ZoneChange {
+        from: None,
+        to: Zone::Battlefield,
+        objects: Filter::SameObject(ObjRef::Source),
+    }
+}
+
+/// "Whenever this creature attacks" (CR 508.1, 508.3a).
+fn attacks() -> TriggerEvent {
+    TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source))
+}
+
+/// "This creature's power", read as the ability resolves or, gone, as it
+/// last existed (CR 608.2h).
+fn source_power() -> Num {
+    Num::Expr(Box::new(Expr::Of(Prop::Power, ObjRef::Source)))
+}
+
+/// One +1/+1 counter on `on`.
+fn counter(on: ObjRef, n: i32) -> Effect {
+    Effect::AddCounters {
+        on: ObjSet::One(on),
+        counter: Counter::PlusOne,
+        count: Num::Fixed(n),
+    }
+}
+
+/// The enters trigger of an Equipment that creates a creature token and
+/// attaches itself to it (CR 702.163a, 702.182a); the wrong compile only
+/// creates the token.
+fn equip_token(
+    subtype: &str,
+    colours: Vec<Colour>,
+    pt: (i16, i16),
+    wrong: &'static str,
+) -> Ability {
+    let tokens = Box::new(CreateTokens {
+        count: Num::Fixed(1),
+        who: PlayerRef::You,
+        face: TokenFace {
+            types: vec![CardType::Creature],
+            supertypes: Vec::new(),
+            subtypes: vec![subtype.to_owned()],
+            colours,
+            pt: Some(pt),
+            abilities: Vec::new(),
+        },
+    });
+    let effect = if toggle::on(wrong) {
+        Effect::CreateTokens(tokens)
+    } else {
+        Effect::CreateTokenAndAttach(tokens)
+    };
+    Ability::Triggered {
+        event: enters(),
+        body: Body {
+            targets: Vec::new(),
+            effects: vec![effect],
+        },
+    }
+}
+
+/// CR 702.123a: fabricate N is "When this permanent enters, you may put N
+/// +1/+1 counters on it. If you don't, create N 1/1 colorless Servo artifact
+/// creature tokens." When the permanent is gone, no counter can be put on it,
+/// so the Servos are made (CR 400.7, 608.2b). The wrong compiles always put
+/// the counters, or offer the choice when the permanent is gone.
+fn fabricate(n: i32) -> Ability {
+    let servos = Effect::CreateTokens(Box::new(CreateTokens {
+        count: Num::Fixed(n),
+        who: PlayerRef::You,
+        face: TokenFace {
+            types: vec![CardType::Artifact, CardType::Creature],
+            supertypes: Vec::new(),
+            subtypes: vec!["Servo".to_owned()],
+            colours: Vec::new(),
+            pt: Some((1, 1)),
+            abilities: Vec::new(),
+        },
+    }));
+    let counters = counter(ObjRef::Source, n);
+    let choice = Effect::ChooseOne(Box::new([vec![counters.clone()], vec![servos.clone()]]));
+    let effect = if toggle::on("fabricate-always-counters") {
+        counters
+    } else if toggle::on("fabricate-choice-when-gone") {
+        choice
+    } else {
+        Effect::If {
+            cond: on_battlefield(),
+            then: vec![choice],
+            otherwise: vec![servos],
+        }
+    };
+    Ability::Triggered {
+        event: enters(),
+        body: Body {
+            targets: Vec::new(),
+            effects: vec![effect],
+        },
+    }
+}
+
+/// CR 702.134a: mentor is "Whenever this creature attacks, put a +1/+1
+/// counter on target attacking creature with lesser power." The wrong compile
+/// drops the power test.
+fn mentor() -> Ability {
+    let mut filter = vec![Filter::Type(CardType::Creature), Filter::Attacking];
+    if !toggle::on("mentor-any-power") {
+        filter.push(Filter::Compare(Prop::Power, Cmp::Lt, source_power()));
+    }
+    Ability::Triggered {
+        event: attacks(),
+        body: Body {
+            targets: vec![Target {
+                kind: TargetKind::Object(Zone::Battlefield),
+                filter: Filter::AllOf(filter),
+                players: Players::All,
+            }],
+            effects: vec![counter(ObjRef::Target(0), 1)],
+        },
+    }
+}
+
+/// "It is still on the battlefield": the source, the same object, is one of
+/// the battlefield's (CR 400.7). A read of the source itself would see it as
+/// it last existed (CR 608.2h).
+fn on_battlefield() -> Cond {
+    Cond::Compare(
+        Num::Count(Box::new(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::SameObject(ObjRef::Source),
+        })),
+        Cmp::Ge,
+        Num::Fixed(1),
+    )
+}

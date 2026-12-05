@@ -168,6 +168,12 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
             (on, seat::ANY)
         },
     },
+    // "Whenever [a creature] becomes blocked by a creature" (CR 509.3d): a
+    // block row whose object is the attacker, once per blocker.
+    TriggerWord {
+        name: "blocked-by",
+        on: |_| (On::Blocks, seat::ATTACKER_SIDE),
+    },
     // "Whenever a creature becomes blocked by N or more creatures" (CR
     // 509.3e): the declaration of blockers, the count in the event's `c`.
     TriggerWord {

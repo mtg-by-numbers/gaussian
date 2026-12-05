@@ -482,9 +482,11 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if class_of(action) == class::SPECIAL {
         let arg = crate::legal::arg_of(action);
         let (slot, kind) = super::land::split(arg);
-        if u32::from(kind) == super::land::action::TURN_FACE_UP {
+        if u32::from(kind) == super::land::action::TURN_FACE_UP
+            || u32::from(kind) == super::land::action::TURN_FACE_UP_BY_MANA
+        {
             // CR 116.2b, 708.7: turning a face-down creature card face up without the stack.
-            return super::special::turn_face_up(cx, f, d.seat, slot);
+            return super::special::turn_face_up(cx, f, d.seat, (slot, kind));
         }
         // CR 116.2a, 305.1: a land is played without the stack.
         return super::land::play(cx, f, d.seat, arg);

@@ -47,7 +47,7 @@ use crate::mana::{self, Supply};
 /// Synthetic cost-ability key stored in `CastFrame::ability` for a
 /// turn-face-up special action (`control::activate::cost_only`), from the
 /// engine mark registry.
-pub(super) use crate::marks::routine::COST_KEY;
+pub(super) use crate::marks::routine::{COST_KEY, COST_KEY_MANA};
 
 /// Built-in 2-op routine for turning a face-down permanent face up (CR 708.7):
 /// `TURN_FACE_UP ctx.source; RET`.
@@ -69,7 +69,7 @@ const TURN_UP_OPS: [Op; 2] = [
 ];
 
 /// Synthetic cost-only `Ability` paying `cost` and turning `ctx.source` face up.
-fn ability_for(cost: Pips) -> Ability<'static> {
+fn ability_for(cost: Pips, routine: u16) -> Ability<'static> {
     Ability {
         cost,
         tap: false,
@@ -82,7 +82,7 @@ fn ability_for(cost: Pips) -> Ability<'static> {
             consts: &[],
             regs: 0,
             timing: Timing::Instant,
-            routine: COST_KEY,
+            routine,
             modes: 0,
             x: false,
             divide: 0,
@@ -94,20 +94,22 @@ fn ability_for(cost: Pips) -> Ability<'static> {
     }
 }
 
-/// Resolves the synthetic cost ability of a turn-face-up `Activate` frame `f`.
+/// Resolves the synthetic cost ability of a turn-face-up `Activate` frame `f`
+/// of cost key `key`: [`COST_KEY_MANA`] pays the mana cost (CR 701.58c).
 pub(super) fn cost_ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, 'p, J, L, G, C>,
     f: FrameRef,
+    key: u16,
 ) -> Option<Ability<'p>> {
     let src = ObjRef::from_u32(cx.read(f.at as usize + offset_of!(CastFrame, obj), 4) as u32);
     let si = gx_state::store::resolve(cx.g.regions().slots, src)? as usize;
     let card = cx.g.regions().slots.get(si)?.card;
     let prog = cx.env.derive.prog;
     let cost = match morph_cost(prog, card) {
-        Some(c) => c,
-        None => prog.spell(card, 0)?.cost,
+        Some(c) if key == COST_KEY => c,
+        _ => prog.spell(card, 0)?.cost,
     };
-    Some(ability_for(cost))
+    Some(ability_for(cost, key))
 }
 
 /// The morph or disguise cost a face-down `card` turns up for (CR 702.37e,
@@ -133,10 +135,14 @@ pub(super) fn any_face_down<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
 /// on the battlefield with a payable cost: its morph cost, else its mana cost
 /// (CR 702.37e, 701.40b, 701.58b, 708.7, 118.6).
 /// Assumes `Chars` is current.
+///
+/// With `by_mana`, the cloak's way for a cloaked card with morph or disguise
+/// (CR 701.58c, 701.58d): its mana cost, `None` for any other permanent (the
+/// plain turn-up already pays the mana cost there).
 fn turn_up_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    slot: u16,
+    (slot, by_mana): (u16, bool),
 ) -> Option<Pips> {
     let si = usize::from(slot);
     let s = {
@@ -154,11 +160,10 @@ fn turn_up_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if entry.controller() != seat {
         return None;
     }
-    if gx_state::mutant::on("cloaked-not-special-turn-up") {
-        let f = gx_view::ce::part::copy_val::face(entry.copy);
-        if f == gx_view::ce::part::copy_val::PROFILE | gx_view::ce::part::face_down::CLOAK {
-            return None;
-        }
+    let f = gx_view::ce::part::copy_val::face(entry.copy);
+    let cloaked = f == gx_view::ce::part::copy_val::PROFILE | gx_view::ce::part::face_down::CLOAK;
+    if cloaked && gx_state::mutant::on("cloaked-not-special-turn-up") {
+        return None;
     }
     let prog = cx.env.derive.prog;
     let face = prog.face(s.card, 0);
@@ -169,7 +174,10 @@ fn turn_up_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // cost; any other face-down creature card (manifest, cloak) needs a mana
     // cost to pay (CR 701.40b, 701.58b).
     let morph = morph_cost(prog, s.card);
-    if morph.is_some() {
+    if by_mana && (!cloaked || morph.is_none()) {
+        return None;
+    }
+    if morph.is_some() && !by_mana {
         return morph;
     }
     if face.no_cost {
@@ -235,16 +243,25 @@ fn push_turn_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     pot: &mut Option<Supply>,
     sink: &mut Sink,
 ) -> Result<bool, StepError> {
-    let Some(cost) = turn_up_cost(cx, seat, slot) else {
-        return Ok(true);
-    };
-    if !affordable(cx, seat, cost, pot)? {
-        return Ok(true);
+    for (by_mana, kind) in [
+        (false, land::action::TURN_FACE_UP),
+        (true, land::action::TURN_FACE_UP_BY_MANA),
+    ] {
+        // Engine point (CR 701.58c): a cloaked card with morph turns up by
+        // its morph cost only.
+        if by_mana && gx_state::mutant::on("cloaked-morph-mana-way-unoffered") {
+            break;
+        }
+        let Some(cost) = turn_up_cost(cx, seat, (slot, by_mana)) else {
+            continue;
+        };
+        if affordable(cx, seat, cost, pot)?
+            && !sink.push(code(class::SPECIAL, land::operand(slot, kind as u8)))
+        {
+            return Ok(false);
+        }
     }
-    Ok(sink.push(code(
-        class::SPECIAL,
-        land::operand(slot, land::action::TURN_FACE_UP as u8),
-    )))
+    Ok(true)
 }
 
 /// Appends `seat`'s turn-face-up special actions (CR 116.2b, 708.7) in
@@ -326,10 +343,12 @@ pub fn turn_face_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     _f: FrameRef,
     seat: u8,
-    slot: u16,
+    (slot, kind): (u16, u8),
 ) -> Result<(), StepError> {
     cx.pull(ViewId::Chars)?;
-    let cost = turn_up_cost(cx, seat, slot).ok_or(StepError::OutOfRange)?;
+    let by_mana = u32::from(kind) == land::action::TURN_FACE_UP_BY_MANA;
+    let key = if by_mana { COST_KEY_MANA } else { COST_KEY };
+    let cost = turn_up_cost(cx, seat, (slot, by_mana)).ok_or(StepError::OutOfRange)?;
     if !affordable(cx, seat, cost, &mut None)? {
         return Err(StepError::OutOfRange);
     }
@@ -351,7 +370,7 @@ pub fn turn_face_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         }
     };
     put(offset_of!(CastFrame, obj), &src.to_u32().to_le_bytes());
-    put(offset_of!(CastFrame, ability), &COST_KEY.to_le_bytes());
+    put(offset_of!(CastFrame, ability), &key.to_le_bytes());
     put(offset_of!(CastFrame, seat), &[seat]);
     put(
         offset_of!(CastFrame, flags),

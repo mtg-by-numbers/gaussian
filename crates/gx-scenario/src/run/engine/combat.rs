@@ -71,8 +71,12 @@ impl<G: Layout> Game<G> {
             }
             (Verb::Cast, [Arg::Handle(h), Arg::Int(mode)]) => {
                 let slot = self.live_slot(h)? as u16;
-                let mode = u8::try_from(*mode).ok()?;
-                let c = code(class::CAST, gx_core::control::cast::operand(slot, 0, mode));
+                let face = u8::try_from(*mode >> 8).ok()?;
+                let mode = (*mode & 0xff) as u8;
+                let c = code(
+                    class::CAST,
+                    gx_core::control::cast::operand(slot, face, mode),
+                );
                 Some([c, c])
             }
             (Verb::Activate, [Arg::Handle(h), Arg::Int(i)]) => {
