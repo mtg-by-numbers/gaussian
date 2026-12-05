@@ -109,6 +109,38 @@ fn push_casting(d: &Def, ids: &mut Ids, mutation: Mutation, row: &mut Row) -> Re
             ..Default::default()
         });
     }
+    push_counted(d, ids, row);
+    if w.convoke {
+        let per_types = crate::dsl::TYPES
+            .iter()
+            .position(|&t| t == "creature")
+            .map_or(0, |i| 1u16 << i);
+        row.casting.push(Casting {
+            flags: casting::flag::TAP_PAY,
+            pips: [1, 1, 1, 1, 1, 0, 0, 1],
+            per_types,
+            ..Default::default()
+        });
+    }
+    if w.improvise {
+        let per_types = crate::dsl::TYPES
+            .iter()
+            .position(|&t| t == "artifact")
+            .map_or(0, |i| 1u16 << i);
+        row.casting.push(Casting {
+            flags: casting::flag::TAP_PAY,
+            pips: [0, 0, 0, 0, 0, 0, 0, 1],
+            per_types,
+            ..Default::default()
+        });
+    }
+    Ok(())
+}
+
+/// The counted reductions (CR 601.2f, 118.7a): affinity for a type or a
+/// subtype, by total power, and by a count of objects.
+fn push_counted(d: &Def, ids: &mut Ids, row: &mut Row) {
+    let w = &d.cr2_costs;
     let mut one = [0u8; 8];
     one[GENERIC] = 1;
     for &per_types in &w.affinity {
@@ -143,31 +175,6 @@ fn push_casting(d: &Def, ids: &mut Ids, mutation: Mutation, row: &mut Row) -> Re
             ..Default::default()
         });
     }
-    if w.convoke {
-        let per_types = crate::dsl::TYPES
-            .iter()
-            .position(|&t| t == "creature")
-            .map_or(0, |i| 1u16 << i);
-        row.casting.push(Casting {
-            flags: casting::flag::TAP_PAY,
-            pips: [1, 1, 1, 1, 1, 0, 0, 1],
-            per_types,
-            ..Default::default()
-        });
-    }
-    if w.improvise {
-        let per_types = crate::dsl::TYPES
-            .iter()
-            .position(|&t| t == "artifact")
-            .map_or(0, |i| 1u16 << i);
-        row.casting.push(Casting {
-            flags: casting::flag::TAP_PAY,
-            pips: [0, 0, 0, 0, 0, 0, 0, 1],
-            per_types,
-            ..Default::default()
-        });
-    }
-    Ok(())
 }
 
 /// `Program::mode_pick` of spell routine `routine` (a row's routine is its
