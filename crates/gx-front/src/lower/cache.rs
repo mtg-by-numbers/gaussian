@@ -38,6 +38,7 @@ pub const LOWER_SOURCES: &[(&str, &str)] = &[
         include_str!("../ogram/source_cache.rs"),
     ),
     ("../readings.rs", include_str!("../readings.rs")),
+    ("../toggle.rs", include_str!("../toggle.rs")),
     ("../../readings.toml", include_str!("../../readings.toml")),
     ("ability.rs", include_str!("ability.rs")),
     ("ability/event.rs", include_str!("ability/event.rs")),

@@ -17,3 +17,7 @@ gx-front = { path = "../gx-front" }
 
 [lints]
 workspace = true
+
+[features]
+# Test-only wrong-compile switches stay live in a release build (toggle.rs).
+toggles = []

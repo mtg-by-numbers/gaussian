@@ -11,6 +11,7 @@ pub mod lower;
 pub mod ogram;
 pub mod readings;
 pub mod sha256;
+pub mod toggle;
 
 /// The IR the lowering produces, for callers that read lowered cards
 /// without their own `gx-ir` edge.
