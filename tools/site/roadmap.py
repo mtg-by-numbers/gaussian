@@ -33,6 +33,7 @@ import json
 import os
 import re
 import sys
+import urllib.parse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "tools", "bench"))
@@ -46,6 +47,7 @@ DATA = os.path.join(ROOT, "docs", "roadmap.json")
 ANALYTICS = os.path.join(ROOT, "docs", "hld", "spec", "analytics.json")
 SVG = os.path.join(ROOT, "docs", "img", "roadmap.svg")
 PAGE = os.path.join(ROOT, "docs", "roadmap.md")
+REPO_URL = "https://github.com/mtg-by-numbers/gaussian"
 BEGIN, END = "<!-- roadmap-table:begin -->", "<!-- roadmap-table:end -->"
 
 BLUE = charts.ENGINES["gaussian"]
@@ -78,6 +80,35 @@ def written_as_of(data):
 
 def as_of(data):
     return data.get("as_of") or written_as_of(data)
+
+
+def row_milestones(r):
+    """A row's milestone numbers: `milestone` is one GitHub milestone number or a list of them."""
+    m = r.get("milestone")
+    return [m] if isinstance(m, int) and not isinstance(m, bool) else list(m) if isinstance(m, list) else []
+
+
+def link_items(r):
+    """[(text, url), ...] a row links to, from the JSON alone: each milestone (with its open and closed issue
+    counts when the build derived them into `_ms`), then the hand-written `links`: issues, a milestone, a label."""
+    out = []
+    for n in row_milestones(r):
+        c = (r.get("_ms") or {}).get(n)
+        out.append((f"milestone {n}" + (f" ({c['open']} open, {c['closed']} closed)" if c else ""),
+                    f"{REPO_URL}/milestone/{n}"))
+    links = r.get("links") or {}
+    for n in links.get("issues", []):
+        out.append((f"#{n}", f"{REPO_URL}/issues/{n}"))
+    if isinstance(links.get("milestone"), int) and links["milestone"] not in row_milestones(r):
+        out.append((f"milestone {links['milestone']}", f"{REPO_URL}/milestone/{links['milestone']}"))
+    if links.get("label"):
+        out.append((f"label {links['label']}", f"{REPO_URL}/issues?q=" + urllib.parse.quote(f'is:issue label:"{links["label"]}"')))
+    seen = set()
+    return [x for x in out if not (x[1] in seen or seen.add(x[1]))]
+
+
+def link_cell(r):
+    return " · ".join(f"[{t}]({u})" for t, u in link_items(r)) or "none"
 
 
 def shown(r):
@@ -184,12 +215,12 @@ def table(data):
             f"As written in `roadmap.json` (its newest done row ends {when(as_of(data)):%Y-%m-%d %H:%M} UTC); the published "
             "site draws it at main's newest commit, with every count measured when it builds.")
     lines = [BEGIN, head, "",
-             "| Area | Workstream | State | Start | End | Measure |", "|---|---|---|---|---|---|"]
+             "| Area | Workstream | State | Start | End | Measure | Work |", "|---|---|---|---|---|---|---|"]
     for s in data["sections"]:
         for r in s["rows"]:
             end = day(r["end"]) + (" and on" if r.get("open") else "")
             word = STATE[r["state"]] + (" (not linked)" if r.get("_unlinked") else "")
-            lines.append(f'| {s["name"]} | {r["name"]} | {word} | {day(r["start"])} | {end} | {shown(r)} |')
+            lines.append(f'| {s["name"]} | {r["name"]} | {word} | {day(r["start"])} | {end} | {shown(r)} | {link_cell(r)} |')
     if data.get("_live"):
         lines += ["", "State and counts of linked rows read from GitHub when the site was built; "
                   "\"not linked\" rows show the state written in `roadmap.json`."]
@@ -271,12 +302,6 @@ def problems(data):
     return out
 
 
-def row_milestones(r):
-    """A row's milestone numbers: `milestone` is one GitHub milestone number or a list of them."""
-    m = r.get("milestone")
-    return [m] if isinstance(m, int) and not isinstance(m, bool) else list(m) if isinstance(m, list) else []
-
-
 def milestone_problems(data, milestones=None):
     """The roadmap and GitHub milestones must align (owner 12-05). Offline: every row names a milestone (a
     number or a list). With `milestones` (GitHub's {number: {"state", "title"}}, read when the site builds):
@@ -304,6 +329,13 @@ def milestone_problems(data, milestones=None):
     return out
 
 
+def link_problems(data):
+    """A row in work or planned must render at least one link to its work (its milestone, issues or a label):
+    a row nothing links to cannot be checked by a reader."""
+    return [f"row {r.get('id')}: state {r['state']} and no link to its work (set `milestone`, or `links` issues/label)"
+            for s in data["sections"] for r in s["rows"] if r["state"] != "done" and not link_items(r)]
+
+
 def main():
     manifest.begin()
     data = measures(json.load(open(DATA)))
@@ -319,7 +351,8 @@ def main():
         st = manifest.stale(entries)
         for x in st:
             print(f"roadmap: {x}")
-        bad = problems(json.load(open(DATA))) + milestone_problems(json.load(open(DATA)))
+        bad = (problems(json.load(open(DATA))) + milestone_problems(json.load(open(DATA)))
+               + link_problems(json.load(open(DATA))))
         for x in bad:
             print(f"roadmap: docs/roadmap.json: {x}")
         return 1 if stale or st or bad else 0
