@@ -1,0 +1,66 @@
+# A player reveals the top card of their library and, if it is a creature
+# card, puts it onto the battlefield (CR 701.20a: "To reveal a card, show that
+# card to all players"): the target player's top card is shown to every seat,
+# the take is not optional (the choice offers no "done" before the one pick),
+# and the creature enters under that player's control. A top card that does not
+# pass is revealed and stays on top, and no choice is posed.
+scenario a-revealed-top-card-that-passes-must-be-taken
+cites 701.20a
+source cr-rule 701.20a
+seats 4
+format commander
+tag multiplayer decision
+def "Fate Turn" instant cost {0} target player filter "creature in-library" does "TAKE_TOP s1, r0, #1; BATCH_OPEN; FOR_EACH_IN r1, s1, #5; REVEAL r1, #255; NEXT #2; BATCH_CLOSE; LOAD r2, #33025; SEARCH r2, #0, r0; SET_OP s1, s0, #3; BATCH_OPEN; FOR_EACH_IN r1, s0, #13; PUT_ONTO_BATTLEFIELD r1, r0, #0; NEXT #10; BATCH_CLOSE; RET"
+def "Cave Bear" creature 4/4
+def "Stone Idol" artifact
+
+[setup]
+card p1 hand "Fate Turn" as @t1
+card p1 hand "Fate Turn" as @t2
+card p1 library "Filler Card" x 5
+card p2 library "Cave Bear" as @bear
+card p2 library "Filler Card" x 4
+card p3 library "Stone Idol" as @idol
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @t1 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @bear
+not-offered choose done
+known @bear p1
+known @bear p3
+events Reveal 1
+
+[actions]
+p2 choose @bear
+
+[expect]
+decision p1 priority main1
+zone @bear battlefield
+controller @bear p2
+count p2 library 4
+
+[actions]
+p1 cast @t2 target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @idol library
+library p3 @idol
+known @idol p4
+events Reveal 2
+count p3 library 5

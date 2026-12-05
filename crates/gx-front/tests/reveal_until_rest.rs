@@ -112,28 +112,71 @@ fn discover_of_another_actor_or_amount_refuses() {
     assert_eq!(r.expect_err("negative amount"), ["shape:discover amount"]);
 }
 
-/// "Discover 10, then Treasures for the difference": the discover part lowers
-/// (`KeywordAction::Discover` is no refusal); the card's own mana value read of
-/// the found card has no reader in the seam, so the card refuses by that kind.
+/// CR 701.57a, 608.2h: "discover 10, then Treasures for the difference": the
+/// discover's result read later is the found card (`ObjSet::Found(0)`), its
+/// mana value subtracted from 10.
 #[test]
-fn discover_then_a_read_of_the_found_card_still_refuses() {
+fn discover_then_a_read_of_the_found_card_lowers() {
     let Some(r) = judge(DISCOVER_THEN_TREASURES) else {
         return;
     };
-    let why = r.expect_err("the read of the found card refuses");
-    assert!(why.iter().any(|k| k.contains("Recorded")), "{why:?}");
-    assert!(why.iter().all(|k| !k.contains("Discover")), "{why:?}");
+    let s = shown(&r.expect("the found card's read lowers"));
+    assert!(s.contains("cast_free: Some(Fixed(10)), into: 0"), "{s}");
+    assert!(
+        s.contains("Sub(Fixed(10), Expr(Sum(ManaValue, Found(0))))"),
+        "{s}"
+    );
 }
 
-/// Every revealed card stays in exile there, and the seam's `Rest` has no
-/// exile: the chain stays refused by its own kinds.
+/// A recorded set that is no discover's result keeps its refusal.
 #[test]
-fn a_reveal_until_into_exile_still_refuses() {
+fn a_recorded_set_of_another_result_still_refuses() {
+    let other = edited(
+        DISCOVER_THEN_TREASURES,
+        r#""objects":{"args":0,"kind":"Recorded"}"#,
+        r#""objects":{"args":1,"kind":"Recorded"}"#,
+    );
+    let Some(r) = judge(&other) else {
+        return;
+    };
+    let why = r.expect_err("another result refuses");
+    assert!(why.iter().any(|k| k == "ObjectSet::Recorded"), "{why:?}");
+}
+
+/// CR 701.20a, 118.9: every revealed card is exiled and stays there; the
+/// nonland card found is cast free when its mana value is 8 or less, else put
+/// into the hand.
+#[test]
+fn a_reveal_until_into_exile_lowers() {
     let Some(r) = judge(EXILES_UNTIL_NONLAND) else {
         return;
     };
-    let why = r.expect_err("exile refuses");
-    assert!(why.iter().any(|k| k == "Operation::RevealUntil"), "{why:?}");
+    let s = shown(&r.expect("the exile chain lowers"));
+    assert!(
+        s.contains(
+            "RevealUntilRest { player: You, filter: Not(Type(Land)), to: Zone(Hand), rest: Exile, cast_free: Some(Fixed(8)), into: 0 }"
+        ),
+        "{s}"
+    );
+}
+
+/// The exile chain with an optional cast that is not free, or a card not cast
+/// that stays in exile, is no chain of this lane: it refuses by its kinds.
+#[test]
+fn another_exile_chain_refuses() {
+    for (from, to) in [
+        (r#""cost":"Free""#, r#""cost":"Normal""#),
+        (
+            r#"{"OwnersHand":{"counters":[],"states":[]}},"objects":{"args":{"objects""#,
+            r#"{"OwnersGraveyard":{"counters":[],"states":[]}},"objects":{"args":{"objects""#,
+        ),
+    ] {
+        let Some(r) = judge(&edited(EXILES_UNTIL_NONLAND, from, to)) else {
+            return;
+        };
+        let why = r.expect_err("the other chain refuses");
+        assert!(why.iter().any(|k| k == "Operation::RevealUntil"), "{why:?}");
+    }
 }
 
 /// A reveal-until of two cards, or whose cards go to the hand, is no chain of

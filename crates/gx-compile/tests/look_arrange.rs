@@ -8,8 +8,8 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::{assemble_text, compile};
-use gx_ir::effect::{Body, Destination, Effect};
-use gx_ir::filter::{CardType, Filter, PlayerRef, Prop, Zone};
+use gx_ir::effect::{Body, Destination, Effect, Players, Target, TargetKind};
+use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, Prop, Zone};
 use gx_ir::library::{Dest, Library, Rest, Take};
 use gx_ir::value::{Cmp, Value};
 
@@ -88,25 +88,58 @@ fn rest_on_top_of_one_card_moves_nothing() {
     assert!(c.library);
 }
 
-/// CR 701.20a: X cards, any number to the battlefield, the rest to the
-/// graveyard; the pick reads X.
+/// CR 701.20a: X cards revealed (each of them, to every player), any number to
+/// the battlefield, the rest to the graveyard; the pick reads X.
 #[test]
-fn reveal_top_x_any_number_rest_to_graveyard() {
-    let mut l = arrange(Value::X, Take::Any, Dest::Battlefield, Rest::Graveyard);
+fn reveal_top_x_reveals_every_card_any_number_rest_to_graveyard() {
     let le_x = Filter::Compare(Prop::ManaValue, Cmp::Le, Value::X);
-    if let Library::LookArrange { pick, .. } = &mut l {
-        *pick = Filter::AllOf(vec![Filter::Type(CardType::Creature), le_x]);
-    }
+    let l = Library::RevealArrange {
+        player: PlayerRef::You,
+        n: Value::X,
+        pick: Filter::AllOf(vec![Filter::Type(CardType::Creature), le_x]),
+        take: Take::Any,
+        to: Dest::Battlefield,
+        tapped: false,
+        rest: Rest::Graveyard,
+    };
     let b = body(vec![l]);
     let c = compile(&b, &Subtypes::default()).expect("compiles");
     assert!(c.x, "the routine reads X");
     let text = "TAKE_TOP s1, ctx.controller, ctx.x; BATCH_OPEN; FOR_EACH_IN r0, s1, #5; \
-        LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; LOAD r1, #33023; \
+        REVEAL r0, #255; NEXT #2; BATCH_CLOSE; LOAD r1, #33023; \
         SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; BATCH_OPEN; \
-        FOR_EACH_IN r0, s0, #13; REVEAL r0, #255; NEXT #10; BATCH_CLOSE; BATCH_OPEN; \
-        FOR_EACH_IN r0, s0, #18; PUT_ONTO_BATTLEFIELD r0, ctx.controller, #0; NEXT #15; \
+        FOR_EACH_IN r0, s0, #13; PUT_ONTO_BATTLEFIELD r0, ctx.controller, #0; NEXT #10; \
         BATCH_CLOSE; MOVE_SET s1, #3, #0; RET";
     assert_eq!(format!("{:?}", c.ops), want(text));
+}
+
+/// CR 701.20a, 110.2a: the target's owner reveals their top card and must
+/// put it onto the battlefield, under their control, when it passes: the
+/// choice's minimum is one (`#33025`), asked of that player.
+#[test]
+fn a_mandatory_take_from_the_owners_library() {
+    let b = Body {
+        targets: vec![Target {
+            kind: TargetKind::Object(Zone::Battlefield),
+            filter: Filter::Any,
+            players: Players::All,
+        }],
+        effects: vec![Effect::Library(Box::new(Library::RevealArrange {
+            player: PlayerRef::OwnerOf(ObjRef::Target(0)),
+            n: Value::Fixed(1),
+            pick: in_library(CardType::Creature),
+            take: Take::Exactly(1),
+            to: Dest::Battlefield,
+            tapped: false,
+            rest: Rest::Top,
+        }))],
+    };
+    // `GET r1, r0, #5`: the target's owner (prop 5).
+    let text = "GET r1, r0, #5; TAKE_TOP s1, r1, #1; BATCH_OPEN; FOR_EACH_IN r2, s1, #6; \
+        REVEAL r2, #255; NEXT #3; BATCH_CLOSE; LOAD r3, #33025; SEARCH r3, #0, r1; \
+        SET_OP s1, s0, #3; BATCH_OPEN; FOR_EACH_IN r2, s0, #14; \
+        PUT_ONTO_BATTLEFIELD r2, r1, #0; NEXT #11; BATCH_CLOSE; RET";
+    assert_eq!(ops_of(&b), want(text));
 }
 
 #[test]
@@ -204,5 +237,10 @@ fn each_refusal_is_named() {
     assert_eq!(
         refusal(&body(vec![search(2), Library::PutFoundOnTop(0)])),
         "engine:look arrange top order"
+    );
+    let exiled = arrange(Value::Fixed(2), Take::UpTo(1), HAND, Rest::Exile);
+    assert_eq!(
+        refusal(&body(vec![exiled])),
+        "engine:look arrange rest exile"
     );
 }
