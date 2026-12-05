@@ -512,6 +512,11 @@ pub mod cond {
     /// when the event occurs (CR 102.1, 603.4): "during your turn", "during an
     /// opponent's turn".
     pub const ACTIVE: u8 = 24;
+    /// The stack object the event names (a cast spell, CR 601.2i) has at
+    /// least one target object passing the filter (CR 115.9b, 603.2): "a
+    /// spell that targets this creature", tested when the event occurs and
+    /// never at resolution. A player target never passes.
+    pub const SPELL_TARGETS: u8 = 25;
 }
 
 /// One triggered ability of a card face as the trigger path reads it (CR

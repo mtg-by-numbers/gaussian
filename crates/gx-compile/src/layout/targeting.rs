@@ -1,0 +1,73 @@
+//! `gx-compile::layout::targeting`: two trigger events on rows the engine
+//! already hears (sb-run4).
+//!
+//! "Whenever you cast a spell that targets this creature" (heroic; CR 601.2,
+//! 115.9b; `TriggerEvent::CastTargeting`) is the plain cast row (`On::Cast`)
+//! with the caster's relation and the spell filter, and a trigger-time
+//! [`cond::SPELL_TARGETS`] whose filter is the targets' (`gx-core::trigger::
+//! cond::targets`): the cast spell must have at least one target object
+//! passing it as it becomes cast (CR 601.2c, 601.2i). The condition is tested
+//! when the event occurs only; the routine holds no copy of it, so resolution
+//! does not test it again (the trigger is no intervening "if", CR 603.4).
+//!
+//! "When this creature is turned face up" (CR 708.8; `TriggerEvent::
+//! TurnedFaceUp`) is the `On::TurnedFaceUp` row the engine hears as a
+//! `TurnFaceUp` event (`gx-view::trig_index`).
+//!
+//! Refused: an intervening "if" or a turn limit beside a cast-targeting row
+//! (the row has one condition).
+
+use gx_ir::ability::TriggerEvent;
+use gx_ir::filter::Filter;
+use gx_prog::filter::cmp;
+use gx_prog::spell::{Cond, On, cond, seat};
+
+use super::parts::seat_of;
+use crate::filter::{self, Refusal, Site, Subtypes};
+
+/// The row's event, seat relation and object filter for this module's two
+/// events (`event_parts` hands them here).
+pub(super) fn parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
+    match ev {
+        TriggerEvent::CastTargeting {
+            players, spells, ..
+        } => Ok((On::Cast, seat_of(players)?, spells)),
+        TriggerEvent::TurnedFaceUp(f) => Ok((On::TurnedFaceUp, seat::ANY, f)),
+        _ => Err("engine:trigger event not built".into()),
+    }
+}
+
+/// The row's condition and extra `this` bits: for a `CastTargeting` event the
+/// targets' test (`got`, from the earlier steps, must be empty), else `got`
+/// unchanged.
+pub(super) fn cond(
+    ev: &TriggerEvent,
+    got: (Cond, u8),
+    st: &Subtypes,
+) -> Result<(Cond, u8), Refusal> {
+    let TriggerEvent::CastTargeting { targets, .. } = ev else {
+        return Ok(got);
+    };
+    if got.0.kind != cond::NONE || got.1 != 0 {
+        return Err("engine:spell targets with a condition".into());
+    }
+    // Test-only wrong compiles (docs/hld/16-scenarios.md, "Template for a
+    // compile-time rule").
+    if crate::toggle::on("spell-targets-dropped") {
+        return Ok(got);
+    }
+    let f = if crate::toggle::on("spell-targets-negated") {
+        Filter::Not(Box::new(targets.clone()))
+    } else {
+        targets.clone()
+    };
+    Ok((
+        Cond {
+            kind: cond::SPELL_TARGETS,
+            filter: filter::compile(&f, Site::Other, st)?,
+            cmp: cmp::EQ,
+            value: 1,
+        },
+        0,
+    ))
+}

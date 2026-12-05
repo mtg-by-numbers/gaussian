@@ -32,6 +32,17 @@ group! {
     /// The compile turns a "no maximum hand size" seat rule into a row with no
     /// kind, so the permanent gives its controller no ability (CR 113.1b).
     NoMaxHandGrantsNothing,
+    /// The compile drops a cast trigger's "that targets this creature" test,
+    /// so it triggers on every spell its caster casts (wrong, CR 601.2c,
+    /// 115.9b).
+    CastTargetsDropped,
+    /// The compile negates a cast trigger's target test, so it triggers on a
+    /// spell that targets something else (wrong, CR 601.2c, 115.9b).
+    CastTargetsNegated,
+    /// The lowering drops a "turned face up" trigger's object filter, so
+    /// "when this creature is turned face up" hears any permanent (wrong, CR
+    /// 708.8).
+    TurnedFaceUpAnyPermanent,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -81,6 +92,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["113.1b"],
         &["a-permanent-can-give-its-controller-an-ability"],
     ),
+    (
+        M::CastTargetsDropped,
+        &["601.2c"],
+        &["a-real-heroic-creature-hears-only-spells-that-target-it"],
+    ),
+    (
+        M::CastTargetsNegated,
+        &["601.2c"],
+        &["a-real-heroic-creature-hears-only-spells-that-target-it"],
+    ),
+    (
+        M::TurnedFaceUpAnyPermanent,
+        &["708.8"],
+        &["a-real-card-triggers-when-it-is-turned-face-up"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -93,6 +119,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PermanentCardPlaneswalkerAsSorcery, "gx-front::lower::filter"),
     (M::TokenFilterReadsSpell, "gx-front::lower::filter"),
     (M::NoMaxHandGrantsNothing, "gx-compile::player_rule"),
+    (M::CastTargetsDropped, "gx-compile::layout::targeting"),
+    (M::CastTargetsNegated, "gx-compile::layout::targeting"),
+    (M::TurnedFaceUpAnyPermanent, "gx-front::lower::lanes::sb_trig"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -108,5 +137,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::PermanentCardPlaneswalkerAsSorcery => "permanent-card-planeswalker-as-sorcery",
         M::TokenFilterReadsSpell => "token-filter-reads-spell",
         M::NoMaxHandGrantsNothing => "no-max-hand-grants-nothing",
+        M::CastTargetsDropped => "spell-targets-dropped",
+        M::CastTargetsNegated => "spell-targets-negated",
+        M::TurnedFaceUpAnyPermanent => "turned-face-up-any-permanent",
     }
 }
