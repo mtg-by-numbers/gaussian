@@ -6,7 +6,7 @@
 # first, so the 4 is what the other effect raises to 5; the 2 it replaced never
 # becomes an event, so the gain is not 3.
 scenario a-self-replacement-applies-before-another-replacement
-cites 616.1a
+cites 616.1a 614.15
 source cr-rule 616.1a
 seats 2
 format duel

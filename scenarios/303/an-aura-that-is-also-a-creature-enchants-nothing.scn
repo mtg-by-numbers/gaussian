@@ -1,0 +1,28 @@
+# An Aura that is also a creature cannot enchant anything: attached to a
+# creature it comes unattached and, an Aura with no host, goes to its owner's
+# graveyard (CR 303.4d, 704.5m).
+scenario an-aura-that-is-also-a-creature-enchants-nothing
+cites 303.4d
+source cr-rule 303.4d
+seats 4
+format commander
+tag attach
+def "Living Mantle" enchantment creature aura cost {G} 2/2 target creature
+def "Field Hound" creature 2/2
+
+[setup]
+card p2 battlefield "Field Hound" as @hound
+card p1 battlefield "Living Mantle" as @mantle attached @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+zone @hound battlefield
+zone @mantle graveyard

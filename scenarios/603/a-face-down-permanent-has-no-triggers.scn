@@ -1,0 +1,26 @@
+# A permanent that is face down is a plain 2/2 with no abilities (CR 708.2), and
+# an ability a hidden object has does not trigger while it stays hidden
+# (CR 603.2f). An upkeep watcher placed face down stays silent when the upkeep
+# opens: nothing is pending and the seat is handed priority.
+scenario a-face-down-permanent-has-no-triggers
+cites 603.2f
+source cr-rule 603.2f
+seats 2
+format duel
+tag trigger faces
+def "Dawn Keeper" creature 1/1 triggered upkeep "GAIN_LIFE ctx.controller, #2; RET"
+
+[setup]
+card p1 battlefield "Dawn Keeper" face-down as @hidden
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p2 end
+priority p2
+
+[actions]
+p2 pass-to p1 upkeep
+
+[expect]
+face-down @hidden
+events TriggerPend 0
+decision p1 priority upkeep

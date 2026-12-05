@@ -1,0 +1,33 @@
+# A cost reduction applies after the payer has chosen how each Phyrexian symbol
+# is paid (CR 118.7f). A {W/P} spell reduced by {W}: choosing white for the
+# symbol reduces it away, so the spell costs nothing and no life is paid.
+scenario a-reduction-applies-to-the-chosen-colour-of-a-phyrexian-symbol
+cites 118.7f
+source cr-rule 118.7f
+seats 4
+format commander
+tag cast cost reduce multiplayer
+def "White Lantern" artifact cost {1} cost-reduce "{W}" you
+def "Pale Spark Charm" instant cost {W/P} does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+life p1 40
+card p1 battlefield "White Lantern" as @lantern
+card p1 hand "Pale Spark Charm" as @charm
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @charm
+
+[actions]
+p1 cast @charm
+p1 choose 0
+
+[expect]
+zone @charm stack
+life p1 40

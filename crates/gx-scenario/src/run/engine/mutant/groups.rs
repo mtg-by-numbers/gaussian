@@ -187,4 +187,8 @@ groups! {
     r6_low::R6Low + HOMES + SCOPED + POINTS,
     r6_spec::R6Spec + HOMES + SCOPED + POINTS,
     r6_mid::R6Mid + HOMES + SCOPED + PLAN,
+    lo8_trig::Lo8Trig + HOMES + SCOPED + POINTS,
+    lo7_parts::Lo7Parts + HOMES + SCOPED + POINTS,
+    lo7_costs::Lo7Costs + HOMES + SCOPED + POINTS,
+    lo7_more::Lo7More + HOMES + SCOPED + POINTS,
 }
