@@ -5,7 +5,7 @@
 # Cast and resolved, the Saga holds one lore counter and chapter I is on the
 # stack; resolving it gains 1 life.
 scenario a-saga-enters-with-a-lore-counter-and-chapter-i-triggers
-cites 715.3a 715.2b 122.6
+cites 715.3 715.3a 715.2b 122.6
 source cr-rule 715.3a
 seats 2
 format duel

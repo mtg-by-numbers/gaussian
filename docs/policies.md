@@ -34,6 +34,7 @@ No parity run yet: parity figures arrive at publish time from `parity.json` and 
 This page is the consolidated entry point for bots, seeding, state encoding, policy cost and cross-engine parity:
 
 - **[Writing a bot](bot-authors.md):** a how-to for an outside author: a heuristic bot that inherits from the default bot, registered and played, and the evaluation interface a net or a signal plugs into.
+- **[Registering a bot and a net](bot-howto.md):** the step-by-step checklist, in the tree and from a crate of your own: the registry lines and tests, the paired harness, an encoder held to the kit, and what is still planned.
 - **[Policies design](hld/26-policies.md):** the `gx-policy` contract, policy-versus-driver boundary, canonical decisions and how gaussian compares with gorge.
 - **[Seeding](seeding.md):** the stateless SplitMix64 decision-seed primitive, domain-separation tags, golden vectors and instruction cost per draw.
 - **[State encoding](state-encoding.md):** exact `SeatView`, `FullView`, `rows/1` encoder blocks, option decoding and bit-level canonical decision layouts.

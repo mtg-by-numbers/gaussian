@@ -1,7 +1,9 @@
 # A double-faced card cast transformed goes on the stack back face up
-# (CR 712.8a) and enters the battlefield with its back face up.
+# (CR 712.8a) and enters the battlefield with its back face up. A nonmodal
+# double-faced spell cast transformed has only its back face's characteristics,
+# its mana value calculated from its front face's mana cost (CR 712.6b).
 scenario a-card-cast-transformed-has-its-back-face-on-the-stack
-cites 712.8a
+cites 712.8a 712.6b
 source cr-rule 712.8a
 seats 2
 format duel
@@ -26,6 +28,7 @@ p2 pass
 [expect]
 zone @call graveyard
 zone @dfc stack
+mana-value @dfc 2
 new-object @dfc
 power @dfc 4
 toughness @dfc 4

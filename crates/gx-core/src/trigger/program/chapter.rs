@@ -57,6 +57,12 @@ pub(super) fn fires<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     else {
         return false;
     };
+    if gx_state::mutant::on("creature-saga-no-chapters")
+        && chars::get(&v, si)
+            .is_some_and(|c| chars::types(&c) & gx_view::trig_index::TYPE_CREATURE != 0)
+    {
+        return false;
+    }
     let n = u32::from(number_of(prog, card, face, t.effect.routine));
     let after = counters_in(r.counter_spill, slot, counter::LORE);
     // CR 702.155a: the turn a Saga with read ahead entered, a chapter ability
@@ -65,6 +71,12 @@ pub(super) fn fires<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         return n != 0 && after == n;
     }
     let before = after.saturating_sub(at.ev.c() >> 8);
+    if gx_state::mutant::on("chapter-exact-count") {
+        return n != 0 && after == n;
+    }
+    if gx_state::mutant::on("chapter-ignores-count-before") {
+        return n != 0 && n <= after;
+    }
     n != 0 && before < n && n <= after
 }
 
