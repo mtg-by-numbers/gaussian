@@ -74,4 +74,9 @@ pub enum Casting {
     /// caster controls); a mana part, if any, is one `Mana` part. Every part
     /// is paid while casting (CR 601.2h).
     KickerCost(Box<crate::cost::Cost>),
+    /// CR 601.2b, 601.2h, 118.8: a required additional cost with a part that is
+    /// not mana: one discard or one sacrifice of permanents its caster
+    /// controls, beside at most one `Mana` part. Every part is paid while
+    /// casting, and the spell cannot be cast if it cannot be paid.
+    AdditionalCost(Box<crate::cost::Cost>),
 }

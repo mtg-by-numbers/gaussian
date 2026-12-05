@@ -1,0 +1,47 @@
+//! `gx-scenario::run::engine::mutant::eng_addl`: engine points for a required
+//! additional cost with a discard or a sacrifice (CR 601.2b, 601.2h, 118.8,
+//! 118.3). A variant is a one-line wrong branch in `gx-core` behind
+//! `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on for
+//! each engine call (docs/hld/16-scenarios.md, "Engine points"). Compiled in a
+//! debug build only. To add one: a variant, a `POINTS` row, a `SCOPED` row, a
+//! `HOMES` row and the `on(..)` call site.
+
+group! {
+    EngAddl;
+    /// Stage `COSTS` pays the first candidate for a required additional
+    /// discard or sacrifice, not the one its caster chose (CR 601.2b, 601.2h).
+    AdditionalCostWrongCard,
+    /// The listing offers a spell whose required additional cost nothing can
+    /// pay (CR 601.2b, 118.3).
+    AdditionalCostUnchecked,
+}
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::AdditionalCostWrongCard, "additional-cost-wrong-card"),
+    (M::AdditionalCostUnchecked, "additional-cost-unchecked"),
+];
+
+/// No engine point is rule-wide: each is claim-scoped to its scenario.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped engine points: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::AdditionalCostWrongCard,
+        &["601.2", "701.9a"],
+        &["a-required-discard-cost-is-paid-as-the-spell-is-cast"],
+    ),
+    (
+        M::AdditionalCostUnchecked,
+        &["601.2", "601.2h", "118.3"],
+        &["a-spell-with-nothing-to-discard-is-not-castable"],
+    ),
+];
+
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::AdditionalCostWrongCard, "gx-core::control::cast::required_cost"),
+    (M::AdditionalCostUnchecked, "gx-core::control::cast::required_cost"),
+];
