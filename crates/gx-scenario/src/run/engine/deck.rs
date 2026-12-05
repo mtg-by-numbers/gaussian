@@ -197,6 +197,8 @@ pub(super) fn verdicts(
                 Err(DeckError::CommanderCount(_) | DeckError::NotCommander(_)) => {
                     "commander".to_string()
                 }
+                // CR 702.124f: two commanders whose partner abilities do not pair.
+                Err(DeckError::Pairing(_)) => "pairing".to_string(),
                 Err(e) => format!("{e:?}"),
             }
         })

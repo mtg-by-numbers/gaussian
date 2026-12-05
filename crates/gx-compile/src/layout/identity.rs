@@ -91,5 +91,56 @@ pub fn deck_facts(name: gx_prog::table::NameId, faces: &[&Card]) -> gx_prog::car
     f.identity = Identity::from_bits(identity_of(faces));
     f.produces = Identity::from_bits(faces.iter().fold(0, |m, c| m | produced(c, true)));
     f.land_types = LandTypes::from_bits(faces.iter().fold(0, |m, c| m | land_types(c)));
+    if let Some(front) = faces.first() {
+        f.pairings = pairings(front);
+        f.kinds = pair_kinds(front);
+    }
     f
+}
+
+/// The deck check's pairings of a front face's partner abilities, at most
+/// two (CR 702.124a, 702.124g); the rest stay [`Pairing::None`].
+fn pairings(c: &Card) -> [gx_prog::card::Pairing; 2] {
+    use gx_ir::keyword::Keyword as K;
+    use gx_prog::card::Pairing;
+    let mut out = [Pairing::None; 2];
+    let found = c.abilities.iter().filter_map(|a| match a {
+        // CR 702.124h.
+        Ability::Keyword(K::Partner) if crate::toggle::on("partner-dropped") => None,
+        Ability::Keyword(K::Partner) => Some(Pairing::Partner),
+        // CR 702.124i, 702.124f: only the same text pairs.
+        Ability::Keyword(K::PartnerText(_)) if crate::toggle::on("partner-text-as-partner") => {
+            Some(Pairing::Partner)
+        }
+        Ability::Keyword(K::PartnerText(t)) => Some(Pairing::PartnerText(*t)),
+        // CR 702.124k, 702.124m.
+        Ability::Keyword(K::ChooseBackground) => Some(Pairing::ChooseBackground),
+        Ability::Keyword(K::DoctorsCompanion) => Some(Pairing::DoctorsCompanion),
+        _ => None,
+    });
+    for (slot, p) in out.iter_mut().zip(found) {
+        *slot = p;
+    }
+    out
+}
+
+/// The kinds a pairing reads from a front face's type line: a legendary
+/// Background enchantment (CR 702.124k), and a creature whose creature types
+/// are Time Lord and Doctor and no others (CR 702.124m). The callers add the
+/// type kinds (legendary, creature, basic).
+fn pair_kinds(c: &Card) -> gx_prog::card::Kinds {
+    use gx_ir::filter::CardType;
+    use gx_prog::card::Kinds;
+    let has = |t: &str| c.subtypes.iter().any(|s| s == t);
+    let mut k = Kinds(0);
+    if c.is(CardType::Enchantment)
+        && has("Background")
+        && !crate::toggle::on("background-kind-dropped")
+    {
+        k = k.or(Kinds::BACKGROUND);
+    }
+    if c.is(CardType::Creature) && has("Time Lord") && has("Doctor") && c.subtypes.len() == 2 {
+        k = k.or(Kinds::TIME_LORD_DOCTOR);
+    }
+    k
 }

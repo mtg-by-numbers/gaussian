@@ -279,7 +279,8 @@ fn facts_of(i: usize, l: &Lowered) -> DeckFacts {
     if l.card.types.contains(&CardType::Planeswalker) {
         k |= Kinds::PLANESWALKER.0;
     }
-    f.kinds = Kinds(k);
+    // The compiler's pairing kinds (CR 702.124k, 702.124m) join the type kinds.
+    f.kinds = f.kinds.or(Kinds(k));
     f
 }
 
