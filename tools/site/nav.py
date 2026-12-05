@@ -96,6 +96,7 @@ TITLES = {
     "blog/22-history.md": "Turn history",
     "blog/23-cheaper-decisions.md": "Cheaper decisions",
     "blog/24-one-interface-for-nets.md": "One interface for nets",
+    "blog/25-belief-signals-mixing.md": "Belief, signals, mixing",
     "bench/README.md": "How fast is gaussian",
     "bench/methods.md": "Methods and data",
     "policy-cost.md": "Policy cost",
@@ -118,6 +119,7 @@ CLOSED = {"Contributing", "Dev agent feedback"}
 ARTICLE_GROUPS = [
     ("Why this design", ["01-gorge-lessons", "04-effects-are-routines", "13-search-primer", "09-search-copy-undo-playout",
                          "14-search-lessons-and-direction", "15-search-memory-and-payment", "17-search-knobs",
+                         "25-belief-signals-mixing",
                          "19-engine-interface-differences", "24-one-interface-for-nets",
                          "10-wire-protocol-and-clients", "12-from-reference-server-to-service"]),
     ("How it is built", ["08-building-with-agents", "23-cheaper-decisions"]),
