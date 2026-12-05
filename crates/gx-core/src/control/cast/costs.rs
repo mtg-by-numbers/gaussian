@@ -17,7 +17,8 @@
 //! its `Sacrifice` move at once.
 //!
 //! Cost: `TOTAL` routes a cast here only when the caster took the alternative
-//! (`flag::ALT`) or a kick with a sacrifice; every other cast never enters this stage. An alternative
+//! (`flag::ALT`, before the mana window) and `PAY` after the mana window for a kick with a
+//! sacrifice or a required additional cost (`after_pay`); every other cast never enters this stage. An alternative
 //! with no tap part pays one `flags` test here and no battlefield walk.
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
@@ -173,12 +174,19 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     o: ObjRef,
     seat: u8,
 ) -> Result<Flow, StepError> {
+    // An alternative cost's tap part comes before the mana window; a kick's
+    // or a required cost's part after it (`after_pay`), so the cast commits.
+    let next = if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT != 0 {
+        stage::MANA
+    } else {
+        stage::COMMIT
+    };
     let Some(l) = cost_leg(cx, f, o) else {
-        return cx.set_pc(f.at, stage::MANA).map(|()| Flow::Continue);
+        return cx.set_pc(f.at, next).map(|()| Flow::Continue);
     };
     let picked = cx.read(f.at as usize + CURSOR, 1) as u16;
     if picked >= l.n {
-        return cx.set_pc(f.at, stage::MANA).map(|()| Flow::Continue);
+        return cx.set_pc(f.at, next).map(|()| Flow::Continue);
     }
     let need = l.n - picked;
     let mut have = 0u16;
@@ -319,4 +327,32 @@ pub(super) fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         have < l.n
     })?;
     Ok(have)
+}
+
+/// After stage `PAY` (CR 601.2g, 601.2h): a cast with a kick's sacrifice or
+/// a required additional sacrifice or discard pays it now, at `COSTS`, its
+/// picks counted from zero; every other cast commits. Mana abilities are
+/// activated before costs are paid and the total is paid in any order, so
+/// paying the mana first lets a land tapped for mana be the one sacrificed
+/// (a cost that sacrificed it first could leave the mana unpayable and the
+/// cast abandoned every time it is tried, a loop of the same decisions).
+pub(super) fn after_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+) -> Result<Flow, StepError> {
+    let alt = cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT != 0;
+    let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
+    let prog = cx.env.derive.prog;
+    // One flags test and one `addl` test for a cast with neither part.
+    let owed = !alt
+        && ((addl != 0 && super::kick_cost::leg(cx.g, prog, o.slot, addl).is_some())
+            || (cx.env.has_casting && super::required_cost::of_slot(cx.g, prog, o.slot).is_some()));
+    // The wrong engine (scoped point `CostLegSkippedAfterMana`) commits
+    // without paying the leg.
+    if owed && !gx_state::mutant::on("cost-leg-skipped-after-mana") {
+        cx.set(f.at as usize + CURSOR, 1, 0)?;
+        return cx.set_pc(f.at, stage::COSTS).map(|()| Flow::Continue);
+    }
+    cx.set_pc(f.at, stage::COMMIT).map(|()| Flow::Continue)
 }

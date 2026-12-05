@@ -14,12 +14,16 @@ group! {
     /// The listing offers a spell whose required additional cost nothing can
     /// pay (CR 601.2b, 118.3).
     AdditionalCostUnchecked,
+    /// After the mana is paid, the cast commits without paying its required
+    /// additional sacrifice (CR 601.2g, 601.2h).
+    CostLegSkippedAfterMana,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::AdditionalCostWrongCard, "additional-cost-wrong-card"),
     (M::AdditionalCostUnchecked, "additional-cost-unchecked"),
+    (M::CostLegSkippedAfterMana, "cost-leg-skipped-after-mana"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -38,10 +42,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2", "601.2h", "118.3"],
         &["a-spell-with-nothing-to-discard-is-not-castable"],
     ),
+    (
+        M::CostLegSkippedAfterMana,
+        &["601.2g"],
+        &["a-land-tapped-for-mana-is-then-sacrificed-as-a-cost"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::AdditionalCostWrongCard, "gx-core::control::cast::required_cost"),
     (M::AdditionalCostUnchecked, "gx-core::control::cast::required_cost"),
+    (M::CostLegSkippedAfterMana, "gx-core::control::cast::costs"),
 ];
