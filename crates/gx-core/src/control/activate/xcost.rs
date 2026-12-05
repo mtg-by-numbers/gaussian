@@ -11,9 +11,14 @@
 //! (CR 601.2f). A mana ability never compiles with the leg (it has no
 //! announcement stage, CR 605.3b).
 //!
+//! A `-X` loyalty cost ([`spell_legs::LOYALTY_REMOVE_X`], CR 606.4, 107.3k)
+//! announces X the same way, with no `{X}` symbol: the leg removes `n` times X
+//! loyalty counters, so X is at most the counters over `n` (CR 606.6).
+//!
 //! Cost: an ability without the leg pays one scan of its legs.
 
 use gx_prog::spell::{Ability, GENERIC, Pips, Spell, leg};
+use gx_prog::spell_legs;
 use gx_state::event::Event;
 use gx_state::event::EventKind as K;
 use gx_state::event::emit::stack_word;
@@ -38,13 +43,40 @@ pub(super) fn count(ab: &Ability<'_>) -> u8 {
         .map_or(0, |l| u8::try_from(l.n).unwrap_or(u8::MAX))
 }
 
+/// Whether `ab` has a `-X` loyalty cost (CR 606.4, 107.3k).
+pub(super) fn loyalty_x(ab: &Ability<'_>) -> bool {
+    ab.costs
+        .iter()
+        .any(|l| l.kind == spell_legs::LOYALTY_REMOVE_X)
+}
+
+/// Whether the activator announces an X for `ab` (CR 107.3a, 107.3k, 602.2b).
+pub(super) fn announces(ab: &Ability<'_>) -> bool {
+    count(ab) > 0 || loyalty_x(ab)
+}
+
+/// The largest X a `-X` loyalty cost allows: `n` X loyalty counters removed
+/// may not pass the source's counters (CR 606.6, 107.3a); no cap without the
+/// leg, or for a leg that removes none (`n == 0`).
+pub(super) fn loyalty_cap<G: GameStore>(g: &mut G, slot: u16, ab: &Ability<'_>) -> u32 {
+    let per = ab
+        .costs
+        .iter()
+        .find(|l| l.kind == spell_legs::LOYALTY_REMOVE_X)
+        .map_or(0, |l| u32::from(l.n));
+    if per == 0 || gx_state::mutant::on("loyalty-x-uncapped") {
+        return u32::MAX;
+    }
+    super::costs::loyalty_counters(g, slot) / per
+}
+
 /// Whether X is still to be announced.
 pub(super) fn pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     ab: &Ability<'_>,
 ) -> bool {
-    count(ab) > 0 && cx.read(f.at as usize + DONE_AT, 1) == 0
+    announces(ab) && cx.read(f.at as usize + DONE_AT, 1) == 0
 }
 
 /// The X announced so far, 0 before its decision (CR 107.3a).
@@ -75,6 +107,10 @@ fn max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let at = f.at as usize;
     let seat = cx.read(at + super::SEAT, 1) as u8;
     let src = ObjRef::from_u32(cx.read(at + super::OBJ, 4) as u32);
+    let cap = u8::try_from(loyalty_cap(cx.g, src.slot, ab)).unwrap_or(u8::MAX);
+    if count(ab) == 0 {
+        return Ok(cap);
+    }
     let mut af = Afford::new();
     let n = count(ab).max(1);
     let fixed = ab.cost.get(GENERIC).copied().unwrap_or(0);
@@ -96,7 +132,7 @@ fn max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             hi = mid - 1;
         }
     }
-    Ok(lo)
+    Ok(lo.min(cap))
 }
 
 /// The X up to `hi` the ability's X-reading targets allow (CR 601.2b, 601.2c,

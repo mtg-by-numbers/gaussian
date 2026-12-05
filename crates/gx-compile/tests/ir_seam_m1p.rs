@@ -311,11 +311,10 @@ fn loyalty_cost_compiles() {
     assert_eq!(face(paid_with(CostPart::Loyalty(-2))), None);
 }
 
-/// `CostPart::LoyaltyX` (CR 606.4).
+/// `CostPart::LoyaltyX` (CR 606.4, 107.3a): the announced-X loyalty leg.
 #[test]
-fn loyalty_x_cost_refuses() {
-    let got = face(paid_with(CostPart::LoyaltyX));
-    assert_eq!(got, want("engine:loyalty X cost"));
+fn loyalty_x_cost_compiles() {
+    assert_eq!(face(paid_with(CostPart::LoyaltyX)), None);
 }
 
 /// `CostPart::OneOf` (CR 118.8).
