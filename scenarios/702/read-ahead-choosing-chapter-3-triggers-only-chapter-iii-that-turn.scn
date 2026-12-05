@@ -7,7 +7,7 @@
 # counters, so chapter III alone triggers, not chapters I and II it crossed.
 # The choice is asked while the Saga is cast and resolves, before it enters.
 scenario read-ahead-choosing-chapter-3-triggers-only-chapter-iii-that-turn
-cites 702.155a 702.155b 715.2d
+cites 702.155 702.155a 702.155b 715.3b 715.2d
 source cr-rule 702.155a
 seats 2
 format duel

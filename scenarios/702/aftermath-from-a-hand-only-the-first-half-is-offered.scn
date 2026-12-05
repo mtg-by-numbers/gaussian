@@ -1,7 +1,7 @@
 # A card with an aftermath half is cast from a hand as its first half only;
 # the aftermath half is cast only from a graveyard (CR 702.127a).
 scenario aftermath-from-a-hand-only-the-first-half-is-offered
-cites 702.127a
+cites 702.127 702.127a
 source cr-rule 702.127a
 seats 2
 format duel

@@ -67,7 +67,7 @@ pub(super) fn filter_chapters<G: EmitStore>(
                 })
             })
         });
-        if held {
+        if held && !gx_state::mutant::on("saga-hold-ignores-stack") {
             put_bit(set, si, false);
         } else {
             kept = true;

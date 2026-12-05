@@ -497,7 +497,7 @@ pub(super) fn base<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if as_ == YARD || as_ == TURN {
         return (!no_cost).then_some(spell.cost);
     }
-    (!no_cost).then_some(spell.cost)
+    (!no_cost).then(|| super::fused_cost::paid(prog, card, as_, spell.cost))
 }
 
 /// The face's alternative-cost record and its ordinal among the face's

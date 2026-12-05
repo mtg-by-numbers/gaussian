@@ -5,7 +5,7 @@
 # ability. No stack". At the first priority of p1's main phase the counter is
 # already there and chapter II waits on the stack; nobody had priority between.
 scenario its-controllers-precombat-main-phase-adds-a-lore-counter-and-chapter-ii-triggers
-cites 715.3c 703.4f
+cites 715.3c 703.4f 505.4
 source cr-rule 715.3c
 seats 2
 format duel
