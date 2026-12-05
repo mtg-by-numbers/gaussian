@@ -30,7 +30,7 @@ flowchart LR
 
 ## The worker's rules
 
-- Roadmap: edit `docs/roadmap.json` only where merged work or the ranked backlog justifies it; regenerate with `python3 tools/site/roadmap.py`; `--check` passes.
+- Roadmap: never edited to catch up with merges; the site builds it from its sources and from merged pull requests that name a row (`docs/roadmap.md`, "Keeping it current"). Edit `docs/roadmap.json` only to change the plan (a row, an estimate, a gate); regenerate with `python3 tools/site/roadmap.py`; `--check` passes.
 - Analytics: the `pins` workflow writes the snapshot row after every merge; confirm its pull request is not stale, and `python3 tools/analytics/analytics.py --check` passes.
 - Bench: build and run the optimised release profile (`python3 tools/bench/regress.py`; for the full suite `python3 tools/bench/run.py --compare docs/hld/spec/bench-baseline.json`). Write the comparison (every gated row: baseline, now, percent) to the orchestrator's `pub/bench-<commit>.md`; any row over the gate's tolerance first, with the merged pull request most likely responsible and why. Never edit the baseline or anything generated from it.
 - Generated pages are fixed in their generator, never by hand: `python3 tools/bench/page.py --check` must pass.

@@ -1,5 +1,4 @@
 {
-  "as_of": "2026-12-05T05:00",
   "hours_day": "2026-11-29",
   "end": "2026-12-31",
   "milestones": [
@@ -35,6 +34,7 @@
           "end": "2026-12-08",
           "state": "planned",
           "measure": "two hand runs; 26 to 48 of 200 excluded",
+          "measure_source": "two cross-engine runs; no standing run publishes a summary",
           "after": [
             "X-ADAPT",
             "X-LOCK"
@@ -48,7 +48,8 @@
           "start": "2026-12-10",
           "end": "2026-12-10",
           "state": "planned",
-          "measure": "386 of 400; 14 cards blocked (the four committed lists, measured on main)",
+          "from": "{m1.compiled:,} of {m1.cards:,}; {m1.blocked} cards blocked",
+          "measure": "the four committed lists, measured on main",
           "after": [
             "M1-TAIL",
             "M1-CMDR"
@@ -63,6 +64,7 @@
           "end": "2026-12-16",
           "state": "active",
           "measure": "in work: the seam is merged (#2249: stub files for 25 lanes, IR 44, a per-seat this-turn damage tally; every new variant refused by name, no census change per #2249); the permit, dig and repl chunks are running. Start measure: lists compile 96, 98, 61, 97 and 95 of 100 (all five commanders compile; 53 distinct cards blocked, 39 of them in list three); the Foundations set: 325 of 517 cards compile, 192 blocked (measured on main at the M1+ scope, before #2225)",
+          "measure_source": "the M1+ scope's start measure on main, before #2225; the M1+ lists are not committed",
           "after": ["M1B", "WS"],
           "gate": "the seam is in (#2249); lanes land one file set each",
           "done_when": "each of the five lists compiles all 100 cards and every Foundations card compiles or is refused by name"
@@ -74,7 +76,8 @@
           "start": "2026-12-12",
           "end": "2026-12-12",
           "state": "planned",
-          "measure": "verdict NOT MET: 14 cards blocked; issue #1548 open",
+          "from": "{m1.blocked} cards blocked",
+          "measure": "the verdict waits on none blocked; issue #1548",
           "after": [
             "M1B",
             "M1-VERDICT",
@@ -90,6 +93,7 @@
           "end": "2026-12-19",
           "state": "planned",
           "measure": "0 of 174 compared games identical",
+          "measure_source": "the cross-engine run on main at 605f78fbd; parity.py output is not published",
           "after": [
             "M1",
             "X-LOCK",
@@ -106,6 +110,7 @@
           "end": "2026-12-31",
           "state": "planned",
           "measure": "0 of 4 parts met; eight decks in the verdict",
+          "measure_source": "the M3 parts",
           "after": [
             "RULE-DECKS-V",
             "P-STORIES",
@@ -129,7 +134,7 @@
           "end": "2026-12-31",
           "state": "active",
           "open": true,
-          "from": "{follows:,} of {ids:,} rule ids",
+          "from": "{ledger.follows:,} of {ledger.ids:,} rule ids",
           "after": [],
           "gate": "none",
           "done_when": "the primary measure: counted on every merge, never falls, and rises every day a rules lane runs"
@@ -153,7 +158,7 @@
           "end": "2026-12-31",
           "state": "active",
           "open": true,
-          "measure": "91 story issues open, unranked",
+          "measure": "story issues, unranked",
           "after": [],
           "gate": "a rules lane now; ranking is scoping item 3 of the 12-04 plan",
           "done_when": "stories are ranked by rules a lockstep difference cites, then rules real-deck games reach; each closes with a scenario and a mutant; rules nothing reaches wait"
@@ -165,6 +170,7 @@
           "end": "2026-12-19",
           "state": "active",
           "measure": "0 of 174 compared games identical (earlier run); on main at 605f78fbd, four substituted decks, forced canonical minimum payment, 1000 seeds: 191 of 1000 identical under the canon-fixed policy (171 of 1000 before the XE-M2, XE-A3 and XE-A4 work), 15 of 1000 under canon-heuristic, 3 of 1000 under canon-random; 0 excluded, 0 stalls (a hand run, not standing)",
+          "measure_source": "the cross-engine run on main at 605f78fbd; parity.py output is not published",
           "after": [],
           "gate": "none",
           "done_when": "milestone M2"
@@ -176,6 +182,7 @@
           "end": "2026-12-08",
           "state": "active",
           "measure": "26 to 48 of 200 games excluded earlier; in the 1000-seed run at 605f78fbd no game is excluded, and gaussian reports 0, 5 and 3 unencodable decisions (fixed, heuristic, random), all after the game's first difference; the canonical mana plan reads a proved two-unit arm (#2210), unless-you-pay is posed as UNLESS (#2213), combat damage as DIVISION (#2218), trample over planeswalkers asks the excess split (#2229, CR 702.19c); the blocker walk offers BLOCK on a menace attacker only while a second blocker is possible (#2246, CR 702.111b); a divided spell's later target lists leave out earlier picks (#2233, CR 115.3)",
+          "measure_source": "the cross-engine run on main at 605f78fbd; parity.py output is not published",
           "after": [],
           "gate": "none",
           "done_when": "zero games excluded on the substituted lists over 200 seeds per policy"
@@ -253,7 +260,7 @@
           "start": "2026-12-04",
           "end": "2026-12-08",
           "state": "active",
-          "measure": "11 bug issues open of 229 (#2156 half fixed in #2212: the replacement index hears a shield or finality counter put on after the last build); the engine review of Dec 04 (#2155) and two rounds of slop fixes (#2173, #2188) merged; open: #2146, #2149, #2152, #2156, #2161 (engine and view), #1994, #2192, four server, record or tooling",
+          "measure": "#2156 half fixed in #2212 (the replacement index hears a shield or finality counter put on after the last build); the engine review of Dec 04 (#2155) and two rounds of slop fixes (#2173, #2188) merged; open: #2146, #2149, #2152, #2156, #2161 (engine and view), #1994, #2192, four server, record or tooling",
           "after": [
             "F3"
           ],
@@ -376,7 +383,8 @@
           "start": "2026-12-04",
           "end": "2026-12-06",
           "state": "active",
-          "measure": "386 of 400 compile; 14 cards blocked; M1Z census fixes (#2095), the activation condition (#2087), a this-way, performed-amount and devotion chunk (#2144), and the m1-d chunk (#2196: player rules, damage-history filter, host-monarch static, tap any number, objects after a move, sacrifice N, blocker maximum) in",
+          "from": "{m1.compiled:,} of {m1.cards:,} compile; {m1.blocked} cards blocked",
+          "measure": "M1Z census fixes (#2095), the activation condition (#2087), a this-way, performed-amount and devotion chunk (#2144), and the m1-d chunk (#2196: player rules, damage-history filter, host-monarch static, tap any number, objects after a move, sacrifice N, blocker maximum) in",
           "after": [],
           "gate": "none",
           "done_when": "no refusal kind blocks three or more cards in the four lists"
@@ -411,7 +419,8 @@
           "start": "2026-12-04",
           "end": "2026-12-10",
           "state": "active",
-          "measure": "14 cards blocked; landed: M1Z-1, M1Z-2 (#2095), the m1 chunk (#2144), chunk CG (#2167), the m1-d chunk (#2196, +17 cards), the combat chunk (#2206, +1) and counted attack declarations (#2219, +1; CR 508.3d)",
+          "from": "{m1.blocked} cards blocked",
+          "measure": "landed: M1Z-1, M1Z-2 (#2095), the m1 chunk (#2144), chunk CG (#2167), the m1-d chunk (#2196, +17 cards), the combat chunk (#2206, +1) and counted attack declarations (#2219, +1; CR 508.3d)",
           "after": [
             "M1-SHARED",
             "WS"
@@ -425,7 +434,8 @@
           "start": "2026-12-08",
           "end": "2026-12-12",
           "state": "planned",
-          "measure": "run on the four committed lists: NOT MET at the link, 14 cards blocked; not on every merge yet",
+          "from": "{m1.blocked} cards blocked",
+          "measure": "run on the four committed lists by hand; not on every merge yet",
           "after": [
             "M1-TAIL"
           ],
@@ -467,6 +477,7 @@
           "end": "2026-12-05",
           "state": "planned",
           "measure": "gate lanes and cost-dealt shards in (#1854); 0 of 7 batches landed; 18 items held",
+          "measure_source": "the batch plan",
           "after": [],
           "gate": "signed (D-NW-1, D-NW-5)",
           "done_when": "PIPE-A to PIPE-F each landed alone into an empty queue, one an hour, and the whole batch reverted on a wrong failure"
@@ -499,7 +510,8 @@
           "start": "2026-12-04",
           "end": "2026-12-05",
           "state": "planned",
-          "measure": "the m1_precons test prints each deck's compiled and blocked counts (386 of 400 today); no per-merge write and no gate yet",
+          "from": "{m1.decks_clear} of {m1.decks} lists clear",
+          "measure": "the site measures each list's compiled and blocked counts on every publish (the M1 rows); no gate yet",
           "after": [],
           "gate": "signed (D-AUD-5a)",
           "done_when": "each merge writes the four deck counts and blocked cards to the per-merge measure; a pull request that lowers a deck count fails; the site shows the curve"
@@ -522,6 +534,7 @@
           "end": "2026-12-09",
           "state": "planned",
           "measure": "one merge in five is a pins pull request (32 of 164 since Dec 04 14:10)",
+          "measure_source": "merges on Dec 05",
           "after": [
             "F4"
           ],
@@ -580,7 +593,7 @@
           "end": "2026-12-29",
           "state": "planned",
           "open": true,
-          "from": "{compiled:,} of {cards:,} cards compile",
+          "from": "{census.compiled:,} of {census.cards:,} cards compile",
           "after": [
             "M1",
             "RULE-DECKS"
@@ -880,7 +893,7 @@
           "start": "2026-12-12",
           "end": "2026-12-17",
           "state": "planned",
-          "measure": "13 issues parked; no lane until M1",
+          "measure": "parked; no lane until M1",
           "after": [
             "M1"
           ],
@@ -942,7 +955,7 @@
           "end": "2026-12-31",
           "state": "active",
           "open": true,
-          "from": "{transition_4:,.0f} instr. per decision",
+          "from": "{bench.transition_4:,.0f} instr. per decision",
           "after": [],
           "gate": "none",
           "done_when": "counted on every merge; a gated row never regresses past its tolerance"

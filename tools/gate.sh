@@ -556,7 +556,7 @@ static_ci_more() {
 static_site() {
 	# Docs-site build check (tools/site/build.py --check): matches pages.yml (links, anchors, tables, nav, folds, headings, bench/manifest counts).
 	sitestep docs-site docs_site
-	step site-tests python3 -m unittest tools/site/test_nav.py tools/site/test_waves.py tools/site/test_build.py
+	step site-tests python3 -m unittest tools/site/test_nav.py tools/site/test_waves.py tools/site/test_build.py tools/site/test_roadmap_live.py tools/site/test_roadmap_sources.py
 	step web-client web_client
 }
 
