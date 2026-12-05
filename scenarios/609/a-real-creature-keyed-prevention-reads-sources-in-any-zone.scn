@@ -1,0 +1,47 @@
+# "Some static abilities ... prevent or replace damage from sources with
+# certain properties ... the effect applies to sources that are permanents
+# with that property and to any sources that aren't on the battlefield that
+# have that property" (CR 609.7c). A real creature whose static prevents all
+# damage that would be dealt to it by creatures: damage from a creature on the
+# battlefield and from a creature card in a graveyard is prevented, and damage
+# from a land that is not a creature is dealt.
+scenario a-real-creature-keyed-prevention-reads-sources-in-any-zone
+cites 609.7c
+source cr-rule 609.7c
+seats 4
+format duel
+tag replace damage filter multiplayer
+def "Stand-in Hermit" oracle 44e855a4-95f9-4515-a868-a8ad7a2db751
+def "Plain Bear" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+def "Plain Waste" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+
+[setup]
+card p1 battlefield "Stand-in Hermit" as @hermit
+card p2 battlefield "Plain Bear" as @brute
+card p3 graveyard "Plain Bear" as @dead
+card p4 battlefield "Plain Waste" as @waste
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p2 op DEAL_DAMAGE @brute @hermit 2
+
+[expect]
+damage @hermit 0
+
+[actions]
+p3 op DEAL_DAMAGE @dead @hermit 2
+
+[expect]
+damage @hermit 0
+
+[actions]
+p4 op DEAL_DAMAGE @waste @hermit 2
+
+[expect]
+damage @hermit 2
+zone @hermit battlefield

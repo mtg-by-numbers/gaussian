@@ -86,6 +86,8 @@ pub mod filter {
     pub const CREATURE_YOU: u16 = 6;
     /// Another creature the source's controller controls, as the affected object.
     pub const OTHER_CREATURE_YOU: u16 = 7;
+    /// A creature, as a damage source, in whatever zone it is (CR 609.7c).
+    pub const CREATURE: u16 = 8;
     // M1P-8b: 10 to 13 are the zone-replacement lane's.
     /// A creature entering under a player other than the source's controller
     /// (CR 614.1c, 614.12).

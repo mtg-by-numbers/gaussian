@@ -1,0 +1,33 @@
+# "Some continuous effects are prevention effects ... they apply to damage"
+# (CR 615.1a). A real creature whose static prevents all damage that would be
+# dealt to it, combat or not: noncombat damage to it is prevented, and the
+# same damage to another creature is dealt.
+scenario a-real-creature-prevents-all-damage-to-itself
+cites 615.1a
+source cr-rule 615.1a
+seats 4
+format duel
+tag replace damage multiplayer
+def "Stand-in Rebel" oracle 91af5e35-b3b8-43ce-b1ea-997ed74e4ad2
+def "Plain Bear" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+def "Plain Waste" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+
+[setup]
+card p1 battlefield "Stand-in Rebel" as @rebel
+card p1 battlefield "Plain Bear" as @mine
+card p2 battlefield "Plain Waste" as @waste
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p2 op DEAL_DAMAGE @waste @rebel 3
+p2 op DEAL_DAMAGE @waste @mine 3
+
+[expect]
+damage @rebel 0
+damage @mine 3
+zone @rebel battlefield

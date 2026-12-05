@@ -44,3 +44,15 @@ pub(super) fn non_subtype_creature<G: EmitStore + ?Sized>(
         && (!chars::has_subtype(prog, &e, subtype)
             || gx_state::mutant::on("shield-subtype-not-rechecked"))
 }
+
+/// Whether damage source `obj` is a creature, in whatever zone it is
+/// (CR 609.7c): "damage dealt by creatures" reads a creature card off the
+/// battlefield as well as a creature permanent. A source that has left is no
+/// creature.
+#[cold]
+#[inline(never)]
+pub(super) fn creature<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, obj: u32) -> bool {
+    slot_of(g, obj)
+        .and_then(|si| chars::get(ch, si))
+        .is_some_and(|e| chars::types(&e) & crate::control::combat::ty::CREATURE != 0)
+}

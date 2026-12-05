@@ -426,6 +426,9 @@ fn source_ok<G: EmitStore + ?Sized>(
     if gx_state::mutant::on("source-filter-battlefield-only") && !source::on_battlefield(g, src) {
         return false;
     }
+    if e.source_filter == filter::CREATURE {
+        return source::creature(g, ch, src);
+    }
     relation_ok(e.source_filter, src == e.source, seat, you)
 }
 

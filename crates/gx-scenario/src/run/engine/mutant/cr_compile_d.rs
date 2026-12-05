@@ -15,6 +15,13 @@ group! {
     /// An alternative cost loses its parts: casting for it costs nothing
     /// (wrong, CR 113.6d).
     AlternativeCostPartsDropped,
+    /// "Prevent all damage that would be dealt to this by creatures" loses
+    /// its source clause: damage from every source is prevented (wrong,
+    /// CR 609.7c).
+    PreventionSourceClauseDropped,
+    /// "Prevent all damage that would be dealt to this" prevents combat
+    /// damage only (wrong, CR 615.1a).
+    PreventAllToSelfCombatOnly,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -34,12 +41,30 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["113.6d"],
         &["an-alternative-cost-works-as-the-spell-is-cast"],
     ),
+    (
+        M::PreventionSourceClauseDropped,
+        &["609.7c"],
+        &["a-real-creature-keyed-prevention-reads-sources-in-any-zone"],
+    ),
+    (
+        M::PreventAllToSelfCombatOnly,
+        &["615.1a"],
+        &["a-real-creature-prevents-all-damage-to-itself"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::ChosenXNotCounted, "gx-compile::routine::m1z_9"),
     (M::AlternativeCostPartsDropped, "gx-front::lower::casting"),
+    (
+        M::PreventionSourceClauseDropped,
+        "gx-compile::routine::m1p_dmgrepl",
+    ),
+    (
+        M::PreventAllToSelfCombatOnly,
+        "gx-compile::routine::m1p_dmgrepl",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -48,5 +73,7 @@ pub const fn toggle(m: M) -> &'static str {
     match m {
         M::ChosenXNotCounted => "chosen-x-not-counted",
         M::AlternativeCostPartsDropped => "alternative-cost-parts-dropped",
+        M::PreventionSourceClauseDropped => "prevention-source-clause-dropped",
+        M::PreventAllToSelfCombatOnly => "prevent-all-to-self-combat-only",
     }
 }
