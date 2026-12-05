@@ -9,8 +9,8 @@
 //! library, the top object of the stack. Everything works on borrowed store
 //! regions ([`Parts`]), so one body serves every seat count; nothing allocates.
 
-use crate::store::ObjRef;
 use crate::store::d01_store_identity_zones::{CounterCell, Seat, Slot};
+use crate::{event::emit::ce_scope, store::ObjRef};
 
 /// A slot in no zone: free, or ceased to exist (01, `ZoneMove` causes `Create`
 /// and `Cease`). Also the zone-header index of an unused zone number.
@@ -576,8 +576,8 @@ impl Parts<'_> {
         }
         let old = self.slots[si];
         self.free_counter_spill(old.spill);
-        let words = self.locked.len() / 16;
-        for set in 0..16 {
+        let words = self.locked.len() / ce_scope::SETS as usize;
+        for set in 0..ce_scope::SETS as usize {
             set_bit(&mut self.locked[set * words..(set + 1) * words], si, false);
         }
         let (fk, tk) = (kind(from, self.n), kind(to, self.n));
