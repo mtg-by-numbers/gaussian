@@ -569,6 +569,13 @@ impl Exec<'_> {
         if p == prop::MONARCH {
             return Ok(Self::monarch_of(g, v));
         }
+        // CR 508.1, 508.4: whether the seat declared an attacker this turn.
+        if p == prop::ATTACKED_THIS_TURN {
+            return Ok(u8::try_from(v)
+                .ok()
+                .filter(|&s| usize::from(s) < seats(g))
+                .map(|s| u32::from(crate::trigger::cond::attacked_this_turn(g, s))));
+        }
         if p == PIPS {
             return self.pips_of(g, d, v, arg, pc);
         }

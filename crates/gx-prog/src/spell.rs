@@ -484,6 +484,12 @@ pub mod cond {
     /// you're the monarch", tested when the event occurs; the routine tests
     /// it again on resolution with a `GET` of `filter::prop::MONARCH`.
     pub const MONARCH: u8 = 21;
+    /// The controller declared an attacker this turn (CR 508.1, 508.4, 603.4:
+    /// "if you attacked this turn"), tested when the event occurs; with a
+    /// `value` of 0 the test is inverted ("if you didn't attack this turn").
+    /// The routine tests it again on resolution with a `GET` of
+    /// `filter::prop::ATTACKED_THIS_TURN`.
+    pub const ATTACKED_THIS_TURN: u8 = 22;
 }
 
 /// One triggered ability of a card face as the trigger path reads it (CR

@@ -32,6 +32,21 @@ use gx_state::zone::{self, status};
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program};
 
+/// Whether seat `s` declared an attacker this turn (CR 508.1): its mask in
+/// the combat header's `attacked_seats`, which a creature put onto the
+/// battlefield attacking never sets (CR 508.4) and `TurnBegin` clears. Read
+/// by [`cond::ATTACKED_THIS_TURN`] and a `GET` of
+/// `prop::ATTACKED_THIS_TURN`. Engine point: any seat's attack counts.
+pub(crate) fn attacked_this_turn<G: EmitStore + ?Sized>(g: &mut G, s: u8) -> bool {
+    let at = gx_state::event::emit::combat_at::ATTACKED_SEATS;
+    let header = &*g.regions().combat;
+    if gx_state::mutant::on("attacked-this-turn-any-seat") {
+        let n = header.len().saturating_sub(at);
+        return (0..n).any(|k| header.get(at + k).is_some_and(|&m| m != 0));
+    }
+    header.get(at + usize::from(s)).is_some_and(|&m| m != 0)
+}
+
 /// Whether `n cmp value` holds (a `gx_prog::filter::cmp` code).
 fn compare(n: i32, c: u8, value: i16) -> bool {
     let v = i32::from(value);
@@ -343,6 +358,9 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
                     .get(usize::from(ctl))
                     .is_some_and(|s| s.designations & bit != 0)
         }
+        // CR 508.1, 508.4, 603.4: "if you attacked this turn" (value 1) or
+        // "if you didn't" (value 0), when the event occurs.
+        cond::ATTACKED_THIS_TURN => attacked_this_turn(g, ctl) == (c.value != 0),
         _ => false,
     }
 }
