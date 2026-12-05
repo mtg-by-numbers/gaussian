@@ -1,9 +1,9 @@
 //! Seam NOREGEN (#2146): `Effect::DestroyNoRegen`, "destroy ... it can't be
 //! regenerated" (CR 701.8, 701.19c), is reachable and never compiles to a
 //! routine that drops the destroy. Until its lane builds it, it refuses by
-//! name; once built, it must compile to a `DESTROY` (the lane adds the
-//! operand flag that skips the regeneration shield). A compile arm stubbed
-//! to nothing (`{}`) compiles to no `DESTROY` and fails here.
+//! name; once built, it must compile to a destroy op (`DESTROY` or the op
+//! its lane adds that skips the regeneration shield). A compile arm stubbed
+//! to nothing (`{}`) compiles to no destroy op and fails here.
 
 gx_alloc::install!();
 
@@ -41,8 +41,8 @@ fn destroy_no_regen_refuses_or_destroys() {
         }
         Err(e) => panic!("refused for another reason: {e}"),
         Ok(ops) => assert!(
-            ops.lines().any(|l| l.starts_with("DESTROY ")),
-            "a can't-be-regenerated destroy compiles to no DESTROY:\n{ops}"
+            ops.lines().any(|l| l.starts_with("DESTROY")),
+            "a can't-be-regenerated destroy compiles to no destroy op:\n{ops}"
         ),
     }
 }
