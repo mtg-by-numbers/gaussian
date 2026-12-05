@@ -144,7 +144,7 @@ fn source(ty: u16, colour: Option<u32>, subtype: u16) -> Candidate {
     let c = colour.map_or(0, |i| 1u128 << (sig::COLOURS + i));
     Candidate {
         sig: u128::from(ty) << sig::TYPES | c,
-        subtypes: [subtype, 0, 0, 0],
+        subtypes: [subtype, 0, 0, 0, 0, 0, 0, 0],
         ..Candidate::default()
     }
 }

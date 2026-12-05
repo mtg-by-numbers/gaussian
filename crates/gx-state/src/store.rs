@@ -260,7 +260,7 @@ macro_rules! layout {
                 pub order: [u16; S],
                 /// Zone headers (01, 15): 4 B x (9N + 9).
                 pub zones: [ZoneHeader; ZONES],
-                /// LKI records (01): 64 B x 3S/20.
+                /// LKI records (01): 72 B x 3S/20.
                 pub lki: [Lki; LKI_ROWS],
                 /// LKI free mask.
                 pub lki_free: [u32; mask_words(LKI_ROWS)],
@@ -589,8 +589,8 @@ macro_rules! layout {
                 /// moves, the owed sets of `trig_index`, `repl_index` and `sba_cand`,
                 /// then `chars`' own dirty summary, S bits each: 6 x S/8 B.
                 pub slot_marks: [u8; 6 * (S / 8)],
-                /// One `ChEntry` per slot (06, D9): 48 B x S.
-                pub chars: [u8; 48 * S],
+                /// One `ChEntry` per slot (06, D9): 56 B x S.
+                pub chars: [u8; 56 * S],
                 /// `chars` spill (06): 16 B x S/2.
                 pub chars_spill: [u8; 16 * (S / 2)],
                 /// `ce` entries (06): 32 B x S/2.
@@ -647,7 +647,7 @@ macro_rules! layout {
                     dirty: [0; 8 * (S + N)],
                     generations: [0; 4 * 80],
                     slot_marks: [0; 6 * (S / 8)],
-                    chars: [0; 48 * S],
+                    chars: [0; 56 * S],
                     chars_spill: [0; 16 * (S / 2)],
                     ce_entries: [0; 32 * (S / 2)],
                     ce_members: [0; (S / 8) * 32],

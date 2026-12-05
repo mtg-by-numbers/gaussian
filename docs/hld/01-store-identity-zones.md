@@ -2,14 +2,14 @@
 
 A game is one flat, pointer-free store plus a second buffer of views, so a fork is two copies and undo is a rollback. This page holds the byte ledger every other topic cites.
 
-<div class="stats"><div class="stat"><span class="stat-q">Store, four seats</span><span class="stat-v">128,960</span><span class="stat-u">bytes, 640 slots of 64</span></div><div class="stat"><span class="stat-q">Derived views</span><span class="stat-v">99,896</span><span class="stat-u">bytes, owned by gx-view</span></div><div class="stat"><span class="stat-q">Fork</span><span class="stat-v">2</span><span class="stat-u">memcpys, no destructor</span></div><div class="stat"><span class="stat-q">Hidden fields</span><span class="stat-v">2</span><span class="stat-u">per slot: card and face</span></div></div>
+<div class="stats"><div class="stat"><span class="stat-q">Store, four seats</span><span class="stat-v">129,728</span><span class="stat-u">bytes, 640 slots of 64</span></div><div class="stat"><span class="stat-q">Derived views</span><span class="stat-v">105,016</span><span class="stat-u">bytes, owned by gx-view</span></div><div class="stat"><span class="stat-q">Fork</span><span class="stat-v">2</span><span class="stat-u">memcpys, no destructor</span></div><div class="stat"><span class="stat-q">Hidden fields</span><span class="stat-v">2</span><span class="stat-u">per slot: card and face</span></div></div>
 
 A game is {program, store, derived}, run with a per-thread `Scratch`. The store
-is one flat, pointer-free `Copy` buffer of 128,960 bytes at four seats (640
+is one flat, pointer-free `Copy` buffer of 129,728 bytes at four seats (640
 slots of 64 bytes plus fixed regions, 64-byte aligned) holding only canonical
 rules state: what the state blob exports, what hashing covers and what undo
 restores ([D1](00-decisions.md)). Every view, dirty bit and generation lives in
-`derived`, a second fixed pointer-free buffer (99,896 bytes) owned by `gx-view`,
+`derived`, a second fixed pointer-free buffer (105,016 bytes) owned by `gx-view`,
 so a fork is two `memcpy`s and nothing needs a destructor.
 
 This topic holds the one byte ledger for the store, `derived` and `Scratch`
@@ -130,7 +130,7 @@ The store is the canonical rules state; `derived` is everything computed from
 it, owned by `gx-view`, rebuilt by `verify`, and never exported, hashed or
 journalled; `Scratch` is per-thread working memory that lives within one
 transition step and is never forked ([D2](00-decisions.md), [14](14-speed-alloc.md#scratch)).
-A fork copies the store and `derived`: 228,856 B at four seats, 456,440 B at eight.
+A fork copies the store and `derived`: 234,744 B at four seats, 468,216 B at eight.
 
 ![store, derived and Scratch by region, at four and eight seats](img/store-map.svg)
 
@@ -170,7 +170,7 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 | padding | zone order starts on a 64-byte line | 01 | to 64 B | 48 | 32 | hot regions on lines (14); S/8 bytes is not a whole line |
 | zone order | zone membership, in order | 01 | 2 B x S | 1,280 | 2,560 | every object is in one zone (CR 400.1) |
 | zone headers | one segment per zone, dense, through a const map from zone number: 3N + 4 in use, 6N + 5 reserved ([15](15-everything-in.md)) | 01 | 4 B x (9N + 9) | 180 | 324 | CR 400.1 zones; reserved zones ([D24](00-decisions.md)) |
-| LKI | last known information, freed by reference count (D17) | 01 | 64 B x 3S/20 | 6,160 | 12,312 | worst case: 24 a seat (wipe departures, delayed records, stack sources; CR 608.2h, 603.10a); one row per departed object, shared by every holder naming it |
+| LKI | last known information, freed by reference count (D17) | 01 | 72 B x 3S/20 | 6,928 | 13,848 | worst case: 24 a seat (wipe departures, delayed records, stack sources; CR 608.2h, 603.10a); one row per departed object, shared by every holder naming it |
 | LKI spill pool | spill entries an LKI copy owns (D17) | [06](06-layers.md) | 8 B + 16 B x S/8 | 1,288 | 2,568 | D17; 20 a seat for 24 LKI rows, since only long subtype or grant lists spill (*stated*) |
 | padding | control starts on a 64-byte line | 01 | to 64 B | 52 | 28 | hot regions on lines (14) |
 | control | 04 control header, the 56-byte turn plan (CR 500.7 to 500.11, 614.10a, 04 "Data") and the frame byte stack (D7) | [04](04-control-stack.md) | 16 B + 56 B + 6 B x S | 3,912 | 7,752 | D7, D21: a `Sba` frame beside a `Replace` frame ([04](04-control-stack.md#staged-batch-capacity) counts its events) |
@@ -193,7 +193,7 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 | sticker pool | reserved: stickers on permanents (CR 123, [D24](00-decisions.md)) | [15](15-everything-in.md) | 16 B x 8N + mask | 516 | 1,032 | D24 reservation, 8 a seat |
 | history | this-turn tallies (`Tally`) | [03](03-events-journal.md) | 2 B x 64 x N | 512 | 1,024 | one u16 per tally id (03's 64 ids) per seat; this-turn facts are store state ([D1](00-decisions.md)) |
 | padding | total a whole number of lines | 01 | to 64 B | 48 | 24 | 64-byte store total (14) |
-| **total** | | | | **128,960** | **257,024** | |
+| **total** | | | | **129,728** | **258,560** | |
 
 </details>
 
@@ -207,7 +207,7 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 | dirty bits | u64 facet mask per slot and per seat | [03](03-events-journal.md) | 8 B x (S + N) | 5,152 | 10,304 | [D11](00-decisions.md): one mask per slot and seat |
 | generations | 64 facets and 16 views, u32; view word 15 is the fresh mask | [03](03-events-journal.md) | 4 B x 80 | 320 | 320 | D11; the fresh mask uses a free view word, no byte added |
 | slot summaries | the dirty summary: a bit per slot with a dirty bit some view reads; the `chars` moves: a bit per slot whose `chars` entry changed since `sba_cand`'s last refresh; then the **owed sets** of `trig_index`, `repl_index` and `sba_cand`, a bit per slot a take cleared a bit of that the view reads and has not yet re-tested; then `chars`' **own dirty summary**, a bit per slot whose mask holds a facet `chars` reads (`CHARS_READS`) | [03](03-events-journal.md), [06](06-layers.md), [09](09-sba.md) | 6 x S/8 | 480 | 960 | a refresh finds its changed slots by trailing zeros over S/64 words, not by reading S masks (03, 06, 09 "Incremental behaviour"); one more OR per marking. The owed sets (+240 B at four seats, +480 at eight) let `chars` take its own dirty bits while those views are stale, so a stale view no longer makes `chars` re-walk every slot it holds a bit of (03 "The owed sets"); the `chars` summary (+80 B at four seats, +160 at eight) keeps the slots those stale views hold out of `chars`' own seed loop and full-R take (06 "Incremental behaviour") |
-| `chars` | one `ChEntry` per slot | [06](06-layers.md) | 48 B x S | 30,720 | 61,440 | [D9](00-decisions.md): one entry per object (CR 613) |
+| `chars` | one `ChEntry` per slot | [06](06-layers.md) | 56 B x S | 35,840 | 71,680 | [D9](00-decisions.md): one entry per object (CR 613) |
 | `chars` spill | long subtype, grant and text lists | [06](06-layers.md) | 16 B x S/2 | 5,120 | 10,240 | half the objects with one long list (*stated*) |
 | `ce` entries | one layer part of one effect | [06](06-layers.md) | 32 B x S/2 | 10,240 | 20,480 | two layer parts per `ce` record (S/4; CR 613.1) |
 | `ce` member sets | affected slots of an entry | [06](06-layers.md) | S bits x 32 | 2,560 | 5,120 | 32 effects with an explicit set (*stated*) |
@@ -221,7 +221,7 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 | `mana_potential` | 32-byte header and 12 planes of 64 u16 cells per seat; source per slot; the first 3 x N x (S/8 + 8) + 3 x S bytes hold the activation sets: per seat its activators, its mana sources and its permanents with a non-mana ability (CR 602.1, 605.1a), each with a word mask, then per slot three ability masks (non-mana, mana, `{T}` in the cost, CR 107.5) that let the priority listing skip a land, or a tapped permanent whose abilities all need `{T}`, without decoding an ability (no derived byte added: the region is reserved, unbuilt) | [05](05-cast-resolve.md) | 1,568 B x N + 4 B x S | 8,832 | 17,664 | per seat and per source (CR 106) |
 | `cast_cand` | castable and activatable candidates | [05](05-cast-resolve.md) | 32 B x S/2 | 10,240 | 20,480 | half the objects castable or activatable at once (*stated*) |
 | `seat_view` | visible and countable sets | 01 | 128 B x N | 512 | 1,024 | one per seat (CR 400.2) |
-| **total** | | | | **99,896** | **199,416** | |
+| **total** | | | | **105,016** | **209,656** | |
 
 </details>
 
@@ -234,32 +234,32 @@ Inside `mana_potential`, the activation sets take 2,976 of the region's 8,832 by
 
 | Record | Holds | Owner | Size | 4 seats | 8 seats | Why |
 |---|---|---|---|---:|---:|---|
-| layer walk copies | working `ChEntry` per object in R, started bits | [06](06-layers.md) | 48 B x S + S/2 bits | 30,760 | 61,520 | every object can be in R (CR 613) |
+| layer walk copies | working `ChEntry` per object in R, started bits | [06](06-layers.md) | 56 B x S + S/2 bits | 35,880 | 71,760 | every object can be in R (CR 613) |
 | walk-made entries | statics a layer-1b copy or layer-3 text change made during the walk | [06](06-layers.md) | 32 B x 64 | 2,048 | 2,048 | 64 at once (*stated*) |
 | walk member sets | working member set of each effect started in the walk, up to 64 | [06](06-layers.md) | S bits x 64 | 5,120 | 10,240 | as walk-made entries |
 | grant records | layer 6's granted routines, in walk order: one word a grant, word 0 the count | [06](06-layers.md) | 4 B x S/2 | 1,280 | 2,560 | a grant a slot is the pool's own bound ([06](06-layers.md#granted-abilities)) |
 | can't-have masks | per object in R: abilities it can't have or gain, built at layer 6 | [06](06-layers.md) | 16 B x S | 10,240 | 20,480 | one per object in R (CR 613.1f) |
 | solver nodes | min-cost flow nodes | [10](10-combat.md) | 12 B x S | 7,680 | 15,360 | one node per object (CR 509.1) |
 | solver arcs | min-cost flow arcs | [10](10-combat.md) | 12 B x 8S | 61,440 | 122,880 | eight arcs per node (*stated*) |
-| ETB projection | entering objects' projected `chars` | [07](07-replacement.md) | 48 B x S/32 | 960 | 1,920 | 5 objects entering at once a seat (CR 614.12; *stated*) |
+| ETB projection | entering objects' projected `chars` | [07](07-replacement.md) | 56 B x S/32 | 1,120 | 2,240 | 5 objects entering at once a seat (CR 614.12; *stated*) |
 | legal list | action codes and tag | [04](04-control-stack.md) | 4 B x 1,024 + 16 B | 4,112 | 4,112 | `legal::LIST` |
 | loop-check ranks | timestamp ranks for the masked fingerprint | [04](04-control-stack.md) | 4 B x (S + S/4) | 3,200 | 6,400 | objects and stack (CR 733.4) |
 | payload staging | shuffle orders, multi-object lists | [03](03-events-journal.md) | 2 B x S | 1,280 | 2,560 | a list of every object |
 | staged batch | batch phase 1: proposed and replaced rows before any write | [03](03-events-journal.md) | 16 B x S/2 | 5,120 | 10,240 | the reshuffle's 60 moves a seat fit |
-| LKI copies | batch phase 2: pre-batch `ChEntry` of each departing member | [03](03-events-journal.md), [08](08-triggers.md) | 48 B x S/8 | 3,840 | 7,680 | worst case: 20 a seat, the wipe's 10 departures twice over (CR 603.10a) |
+| LKI copies | batch phase 2: pre-batch `ChEntry` of each departing member | [03](03-events-journal.md), [08](08-triggers.md) | 56 B x S/8 | 4,480 | 8,960 | worst case: 20 a seat, the wipe's 10 departures twice over (CR 603.10a) |
 | look-back matches | batch phase 2: entry, member and LKI index per match | [08](08-triggers.md) | 8 B x S/4 | 1,280 | 2,560 | worst case: one per pending row, 40 a seat |
 | zeta tables | Hall test over 64 subsets: four attribute bins and the demand table | [05](05-cast-resolve.md) | 5 x 64 x 2 B | 640 | 640 | 6 cost attributes, 64 subsets |
 | replacement batch rows | the staged rows and applied sets of one replacement batch | [07](07-replacement.md) | 16 B x 184 + 40 B x 184 | 10,304 | 10,304 | `MAX_ROWS` |
-| **total** | | | | **149,304** | **281,504** | |
+| **total** | | | | **155,224** | **293,344** | |
 
 </details>
 
 | Buffer | 4 seats | 8 seats | Against |
 |---|---:|---:|---|
-| store | 128,960 | 257,024 | 131,072 at four seats (98.4%, 2,112 B left); eight seats measured ([D17](00-decisions.md)) |
-| `derived` | 99,896 | 199,416 | no target; copied by every fork |
-| fork (store + `derived`) | 228,856 | 456,440 | one store-slab block ([14](14-speed-alloc.md)) |
-| `Scratch` | 149,304 | 281,504 | one per thread, never forked |
+| store | 129,728 | 258,560 | 131,072 at four seats (99.0%, 1,344 B left); eight seats measured ([D17](00-decisions.md)) |
+| `derived` | 105,016 | 209,656 | no target; copied by every fork |
+| fork (store + `derived`) | 234,744 | 468,216 | one store-slab block ([14](14-speed-alloc.md)) |
+| `Scratch` | 155,224 | 293,344 | one per thread, never forked |
 
 <a id="bookkeeping-worst-cases"></a>**Bookkeeping worst cases.** The design case is a
 Commander table: each seat has a 99-card deck and a commander, 39 cards in the
@@ -271,10 +271,10 @@ segment edit 16, the timestamp 16), a draw 120 B (the move and the tally 16), a
 row journals 64 B holding one image and 80 B holding two (the record, its free
 word, and 16 B for each image row that is already live: a hold that only raises
 `refs` changes nothing else in the row, so it journals that byte, not the row's
-72 B); a hold that takes a free row journals the whole 72 B and the free word
+80 B); a hold that takes a free row journals the whole 80 B and the free word
 (16 B). A `Full` mark (24 B) is
 arithmetic until its fold lands. The wipe is measured from emitted records, not
-from arithmetic: 21,664 B at four seats and 43,328 B at eight, replacing the earlier
+from arithmetic: 21,984 B at four seats and 43,968 B at eight, replacing the earlier
 88 B an LKI write and 80 B a `TriggerPend` row. The control stack below a mark is its 6S frame bytes in
 248-byte records plus the 56-byte turn plan: 4,032 B at four seats, 7,992 B at eight.
 
@@ -290,7 +290,7 @@ from arithmetic: 21,664 B at four seats and 43,328 B at eight, replacing the ear
 | LKI copies S/8 | 20 | 80 | 160 | the wipe's 10 departures, and 10 more for a batch that also moves graveyard cards |
 | `TriggerOrder` frame | | 336 B | 656 B | a u16 index per pending row ([04](04-control-stack.md)) |
 | undo mark buffer | 10,288 B | 45,504 B | 90,624 B | the mass reshuffle: each seat shuffles hand and graveyard into its library and draws seven (60 moves, one shuffle, 7 draws), plus the spell's move and LKI (192 B), the control stack below the mark and four `Full` marks (96 B): 45,472 B and 90,584 B, with the 8-byte cursor rounded up to a line |
-| board wipe under one mark | | 25,696 B | 51,320 B | measured: 10 deaths a seat, 40 `TriggerPend` rows a seat (16 of 64 B, 144 of 80 B at four seats), 5 token ceases a seat: 21,664 B and 43,328 B of records plus the control stack (4,032 B, 7,992 B). Headroom under the reshuffle buffer: 19,800 B at four seats (45,496 B), 39,296 B at eight (90,616 B) |
+| board wipe under one mark | | 26,016 B | 51,960 B | measured: 10 deaths a seat, 40 `TriggerPend` rows a seat (16 of 64 B, 144 of 80 B at four seats), 5 token ceases a seat: 21,984 B and 43,968 B of records plus the control stack (4,032 B, 7,992 B). Headroom under the reshuffle buffer: 19,480 B at four seats (45,496 B), 38,656 B at eight (90,616 B) |
 | bucket ids | | 128 | 128 | 67 used, 5 kept words (ids 123 to 127, `repl_index` only: the source-slot set, the entry count, the commander byte; `KEPT` and its const assert in `repl_index/build.rs` guard the overlap, [15](15-everything-in.md)); the deferred kinds and their extra classes ([D24](00-decisions.md)) |
 
 </details>
@@ -306,7 +306,7 @@ mark and 64 pending triggers, which a four-seat wipe overflows.
 Version 2 sizes each bookkeeping region from the worst cases above.
 
 <details>
-<summary>Full numbers: byte ledger, 10 rows</summary>
+<summary>Full numbers: byte ledger, 11 rows</summary>
 
 | Change | Bytes at 4 seats | Status | Why it is safe |
 |---|---:|---|---|
@@ -320,12 +320,13 @@ Version 2 sizes each bookkeeping region from the worst cases above.
 | turn plan 40 to 48 B (#225) | +64 | v2 (giving 122,496) | 8 B more in the control row; at eight seats the end pad absorbs it (244,032 unchanged), at four the total crosses one more line. |
 | facts word 8 B x S and seat facts 16 B x N (D-ARCH1) | +5,184 | v2 (giving 127,680) | One home for per-object and per-seat facts, so a fact stops borrowing a free field of another record; the four-seat store stays under the ceiling. |
 | links pool S/4 to S/2 rows (D-ARCH1) | +1,296 | v2 (giving 128,960) | The engine's own marks (exert, ring level, unearth, echo, chosen type and colour, and the per-turn class) take registered rows beside CR 607's card links, so an id stops being picked by grep; the end pad absorbs 16 B and the four-seat store stays under the ceiling. |
+| `ChEntry` 48 to 56 B and LKI rows 64 to 72 B: eight subtype cells (#1994, D-CAP-1994) | +768 | v2 (giving 129,728) | A fifth subtype from a layer-4 add stalled realistic games; last known information carries all eight. `derived` grows 5,120 B, `Scratch` 5,920 B. |
 | 3. mark buffer halved | -22,752 | not taken | Measured: the reshuffle needs 45,456 B; half would stall an `Undo` transition. |
 
 </details>
 
-The four-seat store is 128,960 B: 2,112 B under the 128 KB ceiling, the const assert in `store.rs` and the size test hold it. At eight
-seats it is 257,024 B, which [D17](00-decisions.md) accepts as measured.
+The four-seat store is 129,728 B: 1,344 B under the 128 KB ceiling, the const assert in `store.rs` and the size test hold it. At eight
+seats it is 258,560 B, which [D17](00-decisions.md) accepts as measured.
 
 **Amendments carried here.** The mark buffer is a store region, so a fork
 carries an open mark ([D6](00-decisions.md)). Frames are padded to multiples of
@@ -362,8 +363,8 @@ each reservation is for. The ledger above already counts them.
 
 ![Sticker record, 16 bytes](img/15-sticker.svg)
 
-With every reservation and padding row the four-seat store is 128,960 B:
-2,112 B under the 128 KB ceiling.
+With every reservation and padding row the four-seat store is 129,728 B:
+1,344 B under the 128 KB ceiling.
 
 ### Records
 
@@ -408,7 +409,7 @@ taken in batch phase 2 from the pre-batch `chars`; any spill entries it names
 are copied into the store's LKI spill pool ([06](06-layers.md)), so the record
 never points into `derived` ([D17](00-decisions.md)).
 
-![LKI record, 64 bytes](img/lki.svg)
+![LKI record, 72 bytes](img/lki.svg)
 
 <a id="store-header"></a>The store header is the store's first line. Turn
 number and step live in 04's `Turn` and `Step` frames, not here. The end of a
@@ -672,7 +673,7 @@ their read-set includes `ZONE` counts (for example "for each card in your gravey
 | resolve ObjRef | 1 load, 1 compare | none |
 | ZoneMove | about 300 instructions, 2 `memmove` of at most 2 KB, 1 LKI write of 64 B | none |
 | Shuffle of 60 cards | about 1,000 instructions | none |
-| fork | `memcpy` of store 128,960 B and derived 99,896 B (four seats) | one game slab block from `gx-alloc` pool `store_slab` (sign-off `search.fork`) |
+| fork | `memcpy` of store 129,728 B and derived 105,016 B (four seats) | one game slab block from `gx-alloc` pool `store_slab` (sign-off `search.fork`) |
 | `UndoRec` | 8 B header + old bytes of each store field written (a ZoneMove's slot bytes plus one 8-byte segment edit, remove at one zone index and insert at another, which rollback inverts; about 130 B in all); rollback then sets the restored facets dirty in `derived` | none: the mark buffer is a store region ([D6](00-decisions.md)); overflow is a capacity stall |
 
 ### Invariants and verify
@@ -689,7 +690,7 @@ their read-set includes `ZONE` counts (for example "for each card in your gravey
 ### Failure modes
 
 <details>
-<summary>Full numbers: failure modes, 7 rows</summary>
+<summary>Full numbers: failure modes, 8 rows</summary>
 
 | Case | CR | Handling |
 |---|---|---|
@@ -700,6 +701,7 @@ their read-set includes `ZONE` counts (for example "for each card in your gravey
 | LKI table full | 400.7, 608.2h | capacity stall, counted and reported; raise the const |
 | Incarnation wraps at 65,536 moves of one slot | 400.7 | `verify` asserts no stored ObjRef is more than 32,768 incarnations behind; a game never reaches it in practice |
 | More than S objects | 111.1 | capacity stall `Capacity::Slots`, counted (not `Record`) |
+| A token swarm that doubles each turn under the uniform test policy | 111.1 | declared, counted limit (#1994, D-CAP-1994b): S stays 640 and the 128 KB ceiling stays, since the first step of 64 more slots alone passes that ceiling by 6,336 B; at e2cddfb21 it is 23 of 5,400 uniform games (seeds 1 to 2,700, orders 3012 and 2301, `runs/m1-soak.toml`'s decks), stopping as a slot, staging, pending, SBA-row or combatant stall; commander-policy games show none |
 
 </details>
 

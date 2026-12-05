@@ -5,7 +5,7 @@
 //! Row encodings:
 //! - `TriggerPend`: `a` is the payload offset of the staged pending record,
 //!   12 u16 words holding its 24 spec bytes little-endian. `cause` bit
-//!   [`pend::SUBJECT_LKI`] says a 32-word LKI image (64 spec bytes) of the
+//!   [`pend::SUBJECT_LKI`] says a 36-word LKI image (72 spec bytes) of the
 //!   event's subject follows, and [`pend::SOURCE_LKI`] says one of the
 //!   source follows it (or, with [`pend::SOURCE_IS_SUBJECT`], that the
 //!   subject's row serves both). The fold takes the lowest free pending row
@@ -28,15 +28,15 @@ use crate::store::d08_triggers::{Delayed, Pending, TrigMark};
 
 /// `TriggerPend.cause` bits.
 pub mod pend {
-    /// A 32-word LKI image of the subject follows the record.
+    /// A 36-word LKI image of the subject follows the record.
     pub const SUBJECT_LKI: u8 = 1;
-    /// A 32-word LKI image of the source follows (after the subject's).
+    /// A 36-word LKI image of the source follows (after the subject's).
     pub const SOURCE_LKI: u8 = 2;
     /// The source is the subject: its LKI row serves both.
     pub const SOURCE_IS_SUBJECT: u8 = 4;
     /// An event group follows (`[count: u16, members...]`, CR 603.2c).
     pub const GROUP: u8 = 8;
-    /// Each group member is followed by its 32-word LKI image (CR 603.10a).
+    /// Each group member is followed by its 36-word LKI image (CR 603.10a).
     pub const GROUP_LKI: u8 = 16;
     /// The subject's image is followed by its facts word, 4 u16 words
     /// (D-ARCH1): set only when that word is nonzero.
@@ -85,8 +85,8 @@ pub const NO_LKI: u16 = 0xFFFF;
 
 /// u16 words of a staged pending or delayed record.
 pub const RECORD_WORDS: usize = 12;
-/// u16 words of a staged LKI image.
-pub const LKI_WORDS: usize = 32;
+/// u16 words of a staged LKI image: the whole `lki.toml` record.
+pub const LKI_WORDS: usize = Lki::SIZE / 2;
 
 /// Journal targets under [`region::PENDING`].
 pub mod target {
@@ -102,7 +102,7 @@ pub mod target {
     pub const MARKS: u16 = 4;
     /// Trigger record free words.
     pub const MARKS_FREE: u16 = 5;
-    /// LKI rows, under [`region::LKI`](crate::journal::region::LKI) (offset = row x 64).
+    /// LKI rows, under [`region::LKI`](crate::journal::region::LKI) (offset = row x 72).
     pub const LKI: u16 = 0;
     /// LKI free words, under `region::LKI`.
     pub const LKI_FREE: u16 = 1;
@@ -211,7 +211,7 @@ fn mark_from_bytes(b: &[u8]) -> TrigMark {
     }
 }
 
-/// An LKI record as its 64 spec bytes.
+/// An LKI record as its 72 spec bytes.
 pub fn lki_to_bytes(l: &Lki) -> [u8; Lki::SIZE] {
     let mut b = [0u8; Lki::SIZE];
     let mut w = W { b: &mut b, at: 0 };
@@ -223,7 +223,7 @@ pub fn lki_to_bytes(l: &Lki) -> [u8; Lki::SIZE] {
     b
 }
 
-/// An LKI record from its 64 spec bytes.
+/// An LKI record from its 72 spec bytes.
 pub fn lki_from_bytes(b: &[u8]) -> Lki {
     let mut r = R { b, at: 0 };
     Lki {

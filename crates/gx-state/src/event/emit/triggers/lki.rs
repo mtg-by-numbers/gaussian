@@ -203,7 +203,7 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// `PendingLki` (CR 603.3, 608.2h, 702.33d): captures a source LKI image
-    /// (32-word staged payload at `ev.a`) onto a live pending trigger row
+    /// (36-word staged payload at `ev.a`) onto a live pending trigger row
     /// (`ev.c`) whose `source_lki` is `NO_LKI` when its source leaves its zone
     /// before `TriggerPut`. With cause bit [`pending_lki::FACTS`] the image is
     /// followed by the source's facts word, 4 words (D-ARCH1).

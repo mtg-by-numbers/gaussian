@@ -1,5 +1,5 @@
 //! The `Resolve` frame's target LKI tail (04 "Data"; CR 608.2h, 400.7):
-//! a `TargetLki` fold writes the 32-word staged `lki.toml` image of a
+//! a `TargetLki` fold writes the 36-word staged `lki.toml` image of a
 //! target that leaves its zone during resolution into entry i of the
 //! innermost `Resolve` frame's LKI tail, `refs` forced to 0 (the frame owns
 //! the copy, no D17 holder); rollback restores the entry to zero, a bad
@@ -8,8 +8,8 @@
 gx_alloc::install!();
 
 use gx_state::event::emit::{
-    NO_BODY, RESOLVE_KIND, RESOLVE_OBJ, bytes_to_words, frame_bytes, frame_set, lki_to_bytes,
-    set_tail,
+    NO_BODY, RESOLVE_KIND, RESOLVE_OBJ, TRIG_LKI_WORDS, bytes_to_words, frame_bytes, frame_set,
+    lki_to_bytes, set_tail,
 };
 use gx_state::event::{EmitError, Event, EventKind as K, emit, open_mark, rollback};
 use gx_state::journal::{Journal, NoJournal};
@@ -71,9 +71,9 @@ fn game(k: usize, n: usize) -> (Box<St>, Box<Dv>, usize, u32) {
     (g, d, entry, spell)
 }
 
-/// A 32-word staged `lki.toml` image with a non-zero `refs` (the fold
+/// A 36-word staged `lki.toml` image with a non-zero `refs` (the fold
 /// forces it to 0); returns the image bytes.
-fn image(words: &mut [u16; 32]) -> [u8; Lki::SIZE] {
+fn image(words: &mut [u16; TRIG_LKI_WORDS]) -> [u8; Lki::SIZE] {
     let mut l = Lki {
         old: 0x0102_0304,
         ..Lki::ZERO
@@ -90,7 +90,7 @@ fn image(words: &mut [u16; 32]) -> [u8; Lki::SIZE] {
 #[test]
 fn target_lki_writes_the_staged_image_with_refs_zero() {
     let (mut g, mut d, at, spell) = game(0, 1);
-    let mut words = [0u16; 32];
+    let mut words = [0u16; TRIG_LKI_WORDS];
     let img = image(&mut words);
     let armed = gx_alloc::check::arm();
     let _m = open_mark::<NoJournal, (), St>(&mut g, &()).unwrap();
@@ -105,11 +105,11 @@ fn target_lki_writes_the_staged_image_with_refs_zero() {
     assert_eq!(armed.disarm(), 0);
 }
 
-/// (b) Rollback restores the 64 entry bytes to zero, byte-equal store.
+/// (b) Rollback restores the 72 entry bytes to zero, byte-equal store.
 #[test]
 fn rollback_restores_the_entry_to_zero() {
     let (mut g, mut d, at, spell) = game(0, 1);
-    let mut words = [0u16; 32];
+    let mut words = [0u16; TRIG_LKI_WORDS];
     image(&mut words);
     let snap = *g;
     let armed = gx_alloc::check::arm();
@@ -133,7 +133,7 @@ fn rollback_restores_the_entry_to_zero() {
 fn a_bad_operand_changes_nothing() {
     let (mut g, mut d, _at, spell) = game(0, 1);
     let (mut g0, mut d0, _, spell0) = game(0, 0);
-    let mut words = [0u16; 32];
+    let mut words = [0u16; TRIG_LKI_WORDS];
     image(&mut words);
     let armed = gx_alloc::check::arm();
     let before = *g;
@@ -224,7 +224,7 @@ fn an_image_with_a_zero_old_ref_is_a_bad_operand() {
         ..Lki::ZERO
     };
     l.new_ref = 0x0506_0708;
-    let mut words = [0u16; 32];
+    let mut words = [0u16; TRIG_LKI_WORDS];
     assert!(bytes_to_words(&lki_to_bytes(&l), &mut words));
     let before = *g;
     let armed = gx_alloc::check::arm();

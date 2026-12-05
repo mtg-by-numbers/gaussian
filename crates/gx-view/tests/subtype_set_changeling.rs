@@ -19,9 +19,9 @@ fn changeling_gains_an_id_of_the_run() {
     };
     f.atoms_n = 1;
     let f = f.with_reads();
-    let none = filter_subtypes(&NoProgram, [0; 4], false, &f);
-    assert_eq!(none, [0; 4]);
-    let got = filter_subtypes(&NoProgram, [0; 4], true, &f);
+    let none = filter_subtypes(&NoProgram, [0; 8], false, &f);
+    assert_eq!(none, [0; 8]);
+    let got = filter_subtypes(&NoProgram, [0; 8], true, &f);
     assert!(got.contains(&4), "{got:?}");
     assert_eq!(got.iter().filter(|&&i| i != 0).count(), 1);
 }

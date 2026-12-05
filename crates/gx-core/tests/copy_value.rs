@@ -108,8 +108,8 @@ impl World {
     fn leave(&mut self, si: usize, row: usize) {
         gx_view::chars::pull(&*self.g, &mut *self.d, &Book, &mut *self.x).expect("chars");
         let at = ChEntry::SIZE * si;
-        let mut copy = [0u8; 48];
-        copy.copy_from_slice(&self.d.view().chars[at..at + 48]);
+        let mut copy = [0u8; ChEntry::SIZE];
+        copy.copy_from_slice(&self.d.view().chars[at..at + ChEntry::SIZE]);
         let old = ObjRef {
             slot: si as u16,
             incarnation: 1,

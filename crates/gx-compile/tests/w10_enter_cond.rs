@@ -61,7 +61,7 @@ fn perm(types: u32, ctl: u8, subs: [u16; 4]) -> Candidate {
             | zone
             | permanent
             | 1u128 << (sig::CTL + u32::from(ctl)),
-        subtypes: subs,
+        subtypes: gx_prog::filter::object_subtypes(subs),
         ..Candidate::default()
     }
 }

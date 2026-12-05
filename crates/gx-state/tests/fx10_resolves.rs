@@ -436,8 +436,8 @@ fn only_kinds_with_an_object_or_pool_operand_fail_on_a_ceased_one() {
 
 /// #1456 item 9: `TargetLki`'s `a` operand is a word offset into `payload`,
 /// never an index into `self.lki` (`LKI_ROWS = 96` in `n4::Store`). Offsets
-/// at or past `lki.len()` (e.g., the 4th 32-word snapshot at offset 96 in a
-/// 128-word payload) must resolve true and fold cleanly.
+/// at or past `lki.len()` (e.g., the 4th 36-word snapshot at offset 108 in a
+/// 144-word payload) must resolve true and fold cleanly.
 #[test]
 fn target_lki_accepts_payload_word_offset_at_or_past_lki_pool_len() {
     use gx_state::event::emit::{bytes_to_words, lki_to_bytes};
@@ -451,15 +451,15 @@ fn target_lki_accepts_payload_word_offset_at_or_past_lki_pool_len() {
         "a == lki.len() is a valid payload word offset"
     );
     assert!(
-        w.ok(&tail(3).with_a(96), None),
-        "a == 96 (4th 32-word snapshot) is a valid payload word offset"
+        w.ok(&tail(3).with_a(108), None),
+        "a == 108 (4th 36-word snapshot) is a valid payload word offset"
     );
-    let mut payload = [0u16; 128];
+    let mut payload = [0u16; 144];
     let img = Lki {
         old: 0x0102_0304,
         ..Lki::ZERO
     };
-    assert!(bytes_to_words(&lki_to_bytes(&img), &mut payload[96..128]));
-    emit::<NoJournal, (), St>(&mut w.g, &mut w.d, &mut (), &tail(3).with_a(96), &payload)
-        .expect("TargetLki at payload word offset 96 folds cleanly");
+    assert!(bytes_to_words(&lki_to_bytes(&img), &mut payload[108..144]));
+    emit::<NoJournal, (), St>(&mut w.g, &mut w.d, &mut (), &tail(3).with_a(108), &payload)
+        .expect("TargetLki at payload word offset 108 folds cleanly");
 }

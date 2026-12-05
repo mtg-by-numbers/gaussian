@@ -444,8 +444,8 @@ fn a_moved_target_reads_its_last_power() {
     );
     assert_eq!(
         w.log.resolve[..w.log.n],
-        [128],
-        "the frame carries the 8-byte head and one 64-byte entry"
+        [136],
+        "the frame carries the 8-byte head and one 72-byte entry"
     );
     assert_eq!(armed.disarm(), 0);
 }
@@ -621,8 +621,8 @@ fn two_moved_targets_are_both_captured_in_one_batch() {
     assert_eq!(w.life(caster as usize), 24, "the caster gains 3 + 1 life");
     assert_eq!(
         w.log.resolve[..w.log.n],
-        [272],
-        "56 + 8 + 80 (one set register) + 2 x 64 (two LKI entries)"
+        [288],
+        "56 + 8 + 80 (one set register) + 2 x 72 (two LKI entries)"
     );
     assert_eq!(armed.disarm(), 0);
 }

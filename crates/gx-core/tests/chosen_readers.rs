@@ -331,7 +331,7 @@ fn not_chosen_type_filter() -> pf::Filter {
 /// A candidate that is a Goblin and nothing else (CR 205.3).
 fn goblin() -> Candidate {
     Candidate {
-        subtypes: [GOBLIN, 0, 0, 0],
+        subtypes: [GOBLIN, 0, 0, 0, 0, 0, 0, 0],
         ..Candidate::default()
     }
 }
