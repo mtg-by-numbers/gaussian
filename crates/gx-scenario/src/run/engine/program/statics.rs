@@ -138,6 +138,8 @@ fn part_shape(
             };
             (layer::L6, Op::AddKeywords, arg, 0, 0)
         }
+        // CR 613.1f, 702.11e: a keyword removal in layer 6.
+        SubOp::Lose(k) => (layer::L6, Op::RemoveKeywords, k, 0, 0),
         // CR 113.10, 613.1f: the granted routine is the `K`th of the card's
         // granted triggers, numbered after its own.
         SubOp::GrantTrigger(k) => (

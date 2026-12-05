@@ -72,6 +72,53 @@ impl Policy for Clocked {
     }
 }
 
+const CHARS: Info = Info {
+    needs_chars: true,
+    ..INFO
+};
+
+/// Whether the view carries derived characteristics: a listed object shows
+/// card types only through the `chars` view.
+fn has_chars(v: &SeatView<'_>) -> bool {
+    v.objects().any(|o| o.types != 0)
+}
+
+/// Needs the characteristics view and the card facts, and answers out of
+/// range when either is missing from a decision that lists objects.
+struct Reader;
+impl Policy for Reader {
+    fn info(&self) -> &'static Info {
+        &CHARS
+    }
+    fn reset(&mut self, _: u64, _: u8) {}
+    fn choose(&mut self, v: &SeatView<'_>, p: &Pending<'_>, _: &Ctx) -> u16 {
+        let facts = v
+            .objects()
+            .filter(|o| o.known && o.card != 0)
+            .all(|o| v.facts_of(&o, p).is_some());
+        if v.object_count() > 0 && !(has_chars(v) && facts) {
+            return u16::try_from(p.codes.len()).unwrap_or(u16::MAX);
+        }
+        0
+    }
+}
+
+/// Answers out of range only when the characteristics view is there.
+struct Hostile(&'static Info);
+impl Policy for Hostile {
+    fn info(&self) -> &'static Info {
+        self.0
+    }
+    fn reset(&mut self, _: u64, _: u8) {}
+    fn choose(&mut self, v: &SeatView<'_>, p: &Pending<'_>, _: &Ctx) -> u16 {
+        if has_chars(v) {
+            u16::try_from(p.codes.len()).unwrap_or(u16::MAX)
+        } else {
+            0
+        }
+    }
+}
+
 /// Small enough for a debug build: two seeds, games cut at the cap.
 fn cfg() -> Cfg {
     Cfg {
@@ -139,4 +186,18 @@ fn registered_bots_pass() {
         assert_eq!(r.kinds.values().sum::<u64>(), r.decisions, "{name}");
         assert!(r.kinds.contains_key("Priority"), "{name}: {r:?}");
     }
+}
+
+#[test]
+fn a_bot_that_reads_chars_and_facts_passes() {
+    let r = check(&|| Box::new(Reader), &cfg()).unwrap_or_else(|f| panic!("{f:?}"));
+    assert!(r.decisions > 100, "{r:?}");
+}
+
+#[test]
+fn the_chars_view_is_attached_only_when_info_asks() {
+    let f = fails(&|| Box::new(Hostile(&CHARS)));
+    assert!(matches!(f, Failure::OutOfRange { .. }), "{f:?}");
+    // The same bot without `needs_chars` is given no view, so it never errs.
+    check(&|| Box::new(Hostile(&INFO)), &cfg()).unwrap_or_else(|f| panic!("{f:?}"));
 }

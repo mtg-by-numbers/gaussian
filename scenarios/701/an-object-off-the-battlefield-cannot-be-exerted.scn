@@ -1,0 +1,33 @@
+# An object that isn't on the battlefield can't be exerted (CR 701.43c): the
+# designation of a creature card in hand leaves no exert mark, while the same
+# designation of a permanent on the battlefield does.
+scenario an-object-off-the-battlefield-cannot-be-exerted
+cites 701.43c
+source cr-rule 701.43c
+seats 4
+format commander
+tag designation
+def "Sun Runner" creature 3/3
+def "Dust Hound" creature 2/2
+
+[setup]
+card p1 hand "Dust Hound" as @hound
+card p1 battlefield "Sun Runner" as @runner
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESIGNATE @hound exerted p1
+
+[expect]
+events LinkSet 0
+
+[actions]
+p1 op DESIGNATE @runner exerted p1
+
+[expect]
+events LinkSet 1

@@ -1,0 +1,43 @@
+# A description that names a source means a source in any zone (CR 109.2c):
+# "damage sources your opponents control would deal" reaches a spell on the
+# stack, not only a permanent. p1's shield prevents the damage an opponent's
+# spell deals to p1's creature, and does not touch p1's own spell.
+scenario a-source-may-be-a-spell-on-the-stack
+cites 109.2c 615.2
+source cr-rule 109.2c
+seats 2
+format duel
+tag damage replace filter
+def "Ember Dart" instant cost {1} target any does "DEAL_DAMAGE ctx.self, r0, #2; RET"
+def "Stone Bear" creature 2/4
+
+[setup]
+card p1 battlefield "Stub Prevent From Opponents"
+card p1 battlefield "Stone Bear" as @mine
+card p1 hand "Ember Dart" as @own
+card p2 hand "Ember Dart" as @foe
+mana p1 {C}
+mana p2 {C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @foe target @mine
+p2 pass
+p1 pass
+
+[expect]
+zone @foe graveyard
+damage @mine 0
+
+[actions]
+p1 cast @own target @mine
+p1 pass
+p2 pass
+
+[expect]
+zone @own graveyard
+damage @mine 2

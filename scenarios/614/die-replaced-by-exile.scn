@@ -1,7 +1,7 @@
 # A "would die, exile it instead" replacement modifies the move: the
 # creature never reaches the graveyard and ends in exile.
 scenario die-replaced-by-exile
-cites 614.1a 614.6
+cites 614.1a 614.6 400.6
 source cr-rule 614.6
 seats 2
 format duel

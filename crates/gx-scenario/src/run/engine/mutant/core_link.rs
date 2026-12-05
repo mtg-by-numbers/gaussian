@@ -30,7 +30,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ExiledWithAnySource,
-        &["607.1", "607.2a"],
+        &["607.1", "607.2a", "406.6"],
         &["each-exiler-returns-only-what-it-exiled"],
     ),
     (

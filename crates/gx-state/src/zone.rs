@@ -465,26 +465,24 @@ pub const fn known_after(to: ZoneKind, owner: u8, n: usize) -> u8 {
 ///   to 400.7d).
 ///
 /// The controller resets to the owner (CR 110.2, 108.4a).
-pub const fn reset_transient(old: &Slot, from: ZoneKind, to: ZoneKind) -> Slot {
+pub fn reset_transient(old: &Slot, from: ZoneKind, to: ZoneKind) -> Slot {
     let mut s = FREE_SLOT;
     s.incarnation = old.incarnation;
     s.zone = old.zone;
     s.known = old.known;
     s.card = old.card;
-    // CR 400.7, 712.6a, 716.4: a new object shows its main face, except a
-    // spell that resolves (712.10, 716.3b), a token or copy, whose face is
-    // what it is (707.8a), and an object coming into the game (its face is
-    // the `Create` operand).
-    let keep = old.status & status::CARRIED != 0
-        || old.zone == NONE
-        || (matches!(from, ZoneKind::Stack) && matches!(to, ZoneKind::Battlefield));
+    // CR 400.7, 712.6a, 716.4: a new object shows its main face, except a spell
+    // that resolves (712.10, 716.3b), a token or copy, whose face is what it is
+    // (707.8a), and an object coming into the game (the `Create` operand).
+    let spell = matches!(from, ZoneKind::Stack) && matches!(to, ZoneKind::Battlefield);
+    let keep = old.status & status::CARRIED != 0 || old.zone == NONE || spell;
     s.face = if keep { old.face } else { 0 };
     s.set_owner(old.owner());
-    // CR 110.2a, 608.3: a resolving permanent spell enters under its
-    // controller's control, the spell's controller (110.2); any other move
-    // makes a new object its owner controls until something says otherwise.
-    let spell = matches!(from, ZoneKind::Stack) && matches!(to, ZoneKind::Battlefield);
-    s.set_controller(if spell { old.controller() } else { old.owner() });
+    // CR 110.2a, 608.3: a resolving permanent spell enters under its spell's
+    // controller (110.2); any other move makes a new object its owner controls.
+    let flip = old.zone == NONE && crate::mutant::on("created-controlled-by-another-seat");
+    let who = if spell { old.controller() } else { old.owner() };
+    s.set_controller(who ^ u8::from(flip));
     s.origin = old.origin;
     // Physical commander marker (bits 0-1, D20, CR 903.3) stays; transient
     // battle protector (bits 2-5, CR 310.9, 400.7) resets on zone moves.
