@@ -1,0 +1,44 @@
+# A card exiled face down has no characteristics, but the ability that exiled
+# it may let its controller play it; the card is turned face up just before it
+# is played, so the spell on the stack is the card, not a face-down object
+# (CR 406.3a, 118.9).
+scenario a-face-down-exiled-card-is-turned-face-up-to-be-played
+cites 406.3a
+source cr-rule 406.3a
+seats 2
+format duel
+tag zone view
+def "Hollowroot Ford" land triggered enters this "TAKE_TOP s1, ctx.controller, #4; BATCH_OPEN; FOR_EACH_IN r0, s1, #5; LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; LOAD r1, #33025; SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; HIDEAWAY s0, #0; MOVE_SET s1, #1024, #0; RET" filter "sorcery in-library" activated {2}{T} "CHOOSE_MAY r2, ctx.controller; JUMP_IF_NOT r2, #3; HIDDEN #0; RET"
+def "Hollow Verse" sorcery cost {2}{G} does "GAIN_LIFE ctx.controller, #5; RET"
+
+[setup]
+card p1 hand "Hollowroot Ford" as @ford
+card p1 library "Hollow Verse" as @verse
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {2}
+tape pick 3 0
+tape pick 2 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @ford
+p1 pass
+p2 pass
+p1 choose @verse
+
+[expect]
+zone @verse exile
+face-down @verse
+
+[actions]
+p1 activate @ford
+p1 pass
+p2 pass
+p1 choose yes
+
+[expect]
+zone @verse stack
+face-up @verse
+events TurnFaceUp 1
