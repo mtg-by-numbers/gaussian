@@ -9,6 +9,8 @@ use super::hooks::Hooks;
 const KEEP_ON_TOP: &str = "look-at-the-top-and-keep-the-rest-on-top";
 /// The scenario stem of the look that sends the rest to the graveyard.
 const TO_GRAVEYARD: &str = "reveal-the-top-x-put-any-number-the-rest-to-the-graveyard";
+/// The scenario stem of the reveal whose passing card must be taken.
+const MUST_TAKE: &str = "a-revealed-top-card-that-passes-must-be-taken";
 
 group! {
     M1pLook;
@@ -23,6 +25,13 @@ group! {
     TakeAtMostOne,
     /// The number of cards looked at ignores X: one card (CR 701.20a, 107.3).
     LookAtOneCard,
+    /// Only the taken cards are revealed: each card from the top is looked
+    /// at by its player instead (CR 701.20a: every revealed card is shown to
+    /// all players).
+    RevealOnlyTaken,
+    /// The take of a revealed card that passes is a "may": none or one
+    /// (CR 701.20a, the card's own instruction).
+    TakeNotMandatory,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -36,6 +45,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::RestExiled, &["701.20a"], &[TO_GRAVEYARD]),
     (M::TakeAtMostOne, &["701.20a"], &[TO_GRAVEYARD]),
     (M::LookAtOneCard, &["701.20a"], &[TO_GRAVEYARD]),
+    (M::RevealOnlyTaken, &["701.20a"], &[TO_GRAVEYARD]),
+    (M::TakeNotMandatory, &["701.20a"], &[MUST_TAKE]),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -44,6 +55,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RestExiled, "gx-compile::routine::m1p_look"),
     (M::TakeAtMostOne, "gx-compile::routine::m1p_look"),
     (M::LookAtOneCard, "gx-compile::routine::m1p_look"),
+    (M::RevealOnlyTaken, "gx-compile::routine::m1p_look"),
+    (M::TakeNotMandatory, "gx-compile::routine::m1p_look"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines
@@ -64,6 +77,11 @@ impl Hooks for M {
                 "TAKE_TOP s1, ctx.controller, ctx.x",
                 "TAKE_TOP s1, ctx.controller, #1",
             ),
+            M::RevealOnlyTaken => (
+                "FOR_EACH_IN r0, s1, #5; REVEAL r0, #255",
+                "FOR_EACH_IN r0, s1, #5; LOOK_AT r0, ctx.controller",
+            ),
+            M::TakeNotMandatory => ("LOAD r2, #33025", "LOAD r2, #32769"),
             _ => return None,
         };
         t.contains(from).then(|| t.replace(from, to))

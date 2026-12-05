@@ -1363,7 +1363,6 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `DESTROY_NO_REGEN` | 0xA5 | `obj` | - | - | `ZONE`, `CHARS_ABILITIES` | `ZoneMove` | [701](../rules/701-moving-cards.md) | new |
 | `IMPULSE_EXILE` | 0xA6 | `obj` seat | `val` count | `index` mode | `ZONE`, `LINK` | `ZoneMove`, `LinkSet` | [601](../rules/600-601-casting.md) | new |
 | `LOOK_ARRANGE` | 0xA7 | `set` looked at | `index` mode | - | `ZONE` | `ZoneMove` | [701](../rules/701-moving-cards.md) | new |
-| `REVEAL_UNTIL_REST` | 0xA8 | `dst` | `obj` seat | `index` mode | `ZONE` | `ZoneMove` | [701](../rules/701-moving-cards.md) | new |
 | `ADD_COMBAT` | 0xA9 | `step` | `obj` seat | - | `TURN`, `TURN_PLAN` | `AddStep` | [500](../rules/500-505-turn-beginning-main.md) | new |
 | `FIGHT` | 0xAA | `obj` | `obj` | - | `ZONE`, `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER` | `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse` | [701](../rules/701-moving-cards.md) | new |
 | `DIE_EXILE` | 0xAB | `set` | - | - | `ZONE` | `DelayedAdd` | [614](../rules/614-616-replacement-prevention.md) | new |
@@ -1377,10 +1376,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 24
-  bar [13, 16, 15, 10, 24, 12, 13, 16, 13, 13]
+  bar [13, 16, 15, 10, 24, 12, 13, 16, 13, 12]
 ```
 
-145 ops, against the 120 target of the vocabulary chart below. Every op that
+144 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 
