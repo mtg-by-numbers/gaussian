@@ -2,7 +2,8 @@
 //! when the candidate's declared defender (seat plus 1 in the high nibble of
 //! `Candidate::defender`) equals the filter context's controller; it is read
 //! from the defender word (`reads_defender`) and the designation facet, and it
-//! leaves the live `ATTACKING_SEAT` atom reading the low nibble alone.
+//! leaves the live `ATTACKING_SEAT` atom reading the low nibble alone. Both
+//! atoms, and `COMMANDER`, report the facets they read (`with_reads`).
 
 gx_alloc::install!();
 
@@ -68,4 +69,19 @@ fn the_live_attack_atom_reads_the_low_nibble_alone() {
     let f = with(atom::ATTACKING_SEAT, cmp::EQ, i16::from(defender::YOU));
     assert!(filter::test(&f, &cand(3, defender::YOU), &cx(0)));
     assert!(!filter::test(&f, &cand(3, defender::OTHER), &cx(0)));
+}
+
+/// Issue #2235: each atom reports the candidate facts its tester reads, so a
+/// view keyed on a filter's read-set re-walks it when they move. The live
+/// attack atom reads the combat table (CR 508.1b: `COMBAT`); the commander
+/// atom reads the slot's `cmdr` marker (a `DESIGNATION` write) and the token
+/// and copy status bits (`CHARS_BASE`; CR 903.3, 903.3a).
+#[test]
+fn the_seat_and_commander_atoms_report_their_reads() {
+    let f = with(atom::ATTACKING_SEAT, cmp::EQ, i16::from(defender::YOU));
+    assert_eq!(f.self_reads, facet::COMBAT);
+    assert_eq!((f.chars_reads, f.ctx_reads), (0, 0));
+    let f = with(atom::COMMANDER, cmp::EQ, 1);
+    assert_eq!(f.self_reads, facet::DESIGNATION | facet::CHARS_BASE);
+    assert_eq!((f.chars_reads, f.ctx_reads), (0, 0));
 }
