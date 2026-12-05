@@ -351,11 +351,12 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .unwrap_or((0, 0));
     // CR 702.16b: an ability's colours are its source's (REVIEW F1).
     let colours = target::stack_colours(cx, o.to_u32())?;
-    let (mut live, mut dead) = (0, 0u8);
+    let (mut live, mut dead, mut chosen) = (0, 0u8, 0);
     let each = spell.targets.iter().zip(t).enumerate();
     for (i, (spec, v)) in each.take(rg.end()).filter(|e| rg.has(e.0)) {
         let ok = target::legal_from(cx, spec, v, by, colours, o.to_u32())?;
         live += usize::from(ok);
+        chosen += usize::from(v != ObjRef::NONE.to_u32());
         dead |= u8::from(!ok) << i;
         if ok {
             cx.set(at + reg_at(i), 4, u64::from(v))?;
@@ -369,8 +370,9 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     init_tail(cx, f, spell.regs)?;
     cx.set(at + FLAGS, 1, u64::from(fl | flag::RECHECKED))?;
     // 608.2b: no target legal, it does not resolve: a spell, permanent or
-    // not, goes to its owner's graveyard (REVIEW-main-c078104 F1).
-    if n > 0 && live == 0 {
+    // not, goes to its owner's graveyard (REVIEW-main-c078104 F1). One whose
+    // "up to" targets were all left unchosen has none, and resolves (601.2c).
+    if n > 0 && live == 0 && (chosen > 0 || cast::candidates::upto::mask_of(cx, o.slot) == 0) {
         return finish(cx, f, o, n, true).map(Some);
     }
     Ok(None)

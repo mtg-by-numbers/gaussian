@@ -295,8 +295,15 @@ pub(super) fn targets_legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let by = controller(cx.g, o);
     let colours = target::source_colours(cx, o.to_u32())?;
     let each = spell.targets.iter().zip(t).enumerate().take(rg.end());
-    for (_, (spec, v)) in each.filter(|e| rg.has(e.0)) {
-        if !target::legal(cx, spec, v, (by, o.to_u32()), colours)? {
+    for (i, (spec, v)) in each.filter(|e| rg.has(e.0)) {
+        // CR 601.2c: an "up to" target left unchosen is no illegal target.
+        if !target::legal(cx, spec, v, (by, o.to_u32()), colours)?
+            && !(v == ObjRef::NONE.to_u32()
+                && super::candidates::upto::optional(
+                    super::candidates::upto::mask_of(cx, o.slot),
+                    i,
+                ))
+        {
             return Ok(false);
         }
     }

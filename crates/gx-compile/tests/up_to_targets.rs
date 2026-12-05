@@ -1,0 +1,139 @@
+//! "Up to N target ..." lowers and compiles (CR 115.1, 601.2c): the word is
+//! spread one target per place, each compiled as its plain spec, and the row
+//! keeps the up-to mask the engine reads (`Program::up_to_targets`): bit `i`
+//! when target `i` may be left unchosen, bit `8 + i` when it continues the
+//! word of target `i - 1`. References to the word read every target of it
+//! (one union batch), and later slots move up.
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::layout;
+use gx_front::json;
+use gx_front::lower;
+use gx_front::ogram::FaceRec;
+
+fn face_rec(card_json: &str) -> FaceRec {
+    let v = json::parse(card_json.as_bytes()).expect("valid json");
+    FaceRec {
+        oracle_id: "00000000-0000-0000-0000-000000000000".into(),
+        name: "Test".into(),
+        pool: true,
+        layout: "normal".into(),
+        status: "unique".into(),
+        readings: 1,
+        face_index: 0,
+        printed_pt: "Known".into(),
+        card: v,
+    }
+}
+
+/// A target spec of `count` permanents on the battlefield at `slot`.
+fn spec(slot: u8, count: &str) -> String {
+    format!(
+        r#"{{"chooser": null, "constraints": [], "count": {count}, "distribute": null,
+            "filter": {{"args": "Artifact", "kind": "CardType"}},
+            "kind": {{"Object": {{"kind": "Permanent", "zones": ["Battlefield"]}}}},
+            "players": null, "slot": {slot}}}"#
+    )
+}
+
+fn up_to(n: u8) -> String {
+    format!(r#"{{"UpTo": {{"args": {n}, "kind": "Constant"}}}}"#)
+}
+
+/// An instruction exiling the objects of `objects`.
+fn exile(objects: &str) -> String {
+    format!(
+        r#"{{"kind": "Effect", "args": {{"result": 4294967295, "operation": {{"kind": "Move",
+            "args": {{"destination": {{"Exile": {{"arrival": {{"counters": [], "states": []}},
+            "visibility": "FaceUp"}}}}, "objects": {objects}, "qualifiers": []}}}}}}}}"#
+    )
+}
+
+/// A sorcery with these target specs and instructions.
+fn sorcery(specs: &[String], body: &[String]) -> String {
+    format!(
+        r#"{{"characteristics": {{"card_types": ["Sorcery"], "supertypes": [], "subtypes": [],
+            "mana_cost": [{{"Generic": 1}}], "power_toughness": null, "loyalty": null}},
+            "abilities": [{{"kind": "Spell", "args": {{
+                "announcement": {{"modes": null, "targets": [{}]}},
+                "body": {{"instructions": [{}]}}}}}}]}}"#,
+        specs.join(","),
+        body.join(",")
+    )
+}
+
+/// An artifact creature whose enters trigger has these specs and instructions.
+fn enters(specs: &[String], body: &[String]) -> String {
+    format!(
+        r#"{{"characteristics": {{"card_types": ["Artifact", "Creature"], "supertypes": [],
+            "subtypes": [], "mana_cost": [{{"Generic": 3}}], "power_toughness": [2, 2],
+            "loyalty": null}},
+            "abilities": [{{"kind": "Triggered", "args": {{
+                "announcement": {{"modes": null, "targets": [{}]}},
+                "body": {{"instructions": [{}]}},
+                "event": {{"ZoneChange": {{"from": null, "objects": {{"args": {{"kind": "Source"}},
+                    "kind": "SameObject"}}, "to": "Battlefield"}}}},
+                "intervening_if": null, "limits": {{"per_turn": null, "total": null}}}}}}]}}"#,
+        specs.join(","),
+        body.join(",")
+    )
+}
+
+fn compile(face: &str) -> Result<layout::Row, String> {
+    let card = lower::lower(&face_rec(face))?;
+    layout::compile(&card, &Subtypes::default())
+}
+
+fn targets(slot: u8) -> String {
+    format!(r#"{{"args": {slot}, "kind": "Targets"}}"#)
+}
+
+/// CR 115.1, 601.2c: "exile up to two target artifacts" is two targets, both
+/// optional, the second continuing the first's word.
+#[test]
+fn up_to_two_targets_of_one_spec_spread_into_two_optional_targets() {
+    let row = compile(&enters(&[spec(0, &up_to(2))], &[exile(&targets(0))])).expect("compiles");
+    let t = &row.triggers[0];
+    assert_eq!(t.targets.len(), 2);
+    assert_eq!(t.targets[0], t.targets[1]);
+    assert_eq!(t.up_to, 0b11 | 1 << 9);
+}
+
+/// CR 601.2c: "up to one target" is one optional target; a plain target
+/// after it keeps its own word and stays required.
+#[test]
+fn up_to_one_target_is_one_optional_target_and_later_slots_stay_required() {
+    let face = sorcery(
+        &[spec(0, &up_to(1)), spec(1, "null")],
+        &[exile(&targets(0)), exile(&targets(1))],
+    );
+    let row = compile(&face).expect("compiles");
+    assert_eq!(row.targets.len(), 2);
+    assert_eq!(row.up_to, 0b01);
+}
+
+/// A later slot moves up past the spread word: `Targets(1)` after an "up to
+/// two" word at slot 0 is target 2, and every target compiles.
+#[test]
+fn a_slot_after_an_up_to_word_moves_up() {
+    let face = sorcery(
+        &[spec(0, &up_to(2)), spec(1, "null")],
+        &[exile(&targets(0)), exile(&targets(1))],
+    );
+    let row = compile(&face).expect("compiles");
+    assert_eq!(row.targets.len(), 3);
+    assert_eq!(row.up_to, 0b011 | 1 << 9);
+}
+
+/// Counts this lane does not lower keep a refusal: a word of five, and an
+/// "up to" count that is not a constant.
+#[test]
+fn other_up_to_counts_still_refuse() {
+    let five = sorcery(&[spec(0, &up_to(5))], &[exile(&targets(0))]);
+    assert!(compile(&five).is_err());
+    let x = r#"{"UpTo": {"kind": "AnnouncedX"}}"#;
+    let face = sorcery(&[spec(0, x)], &[exile(&targets(0))]);
+    assert!(compile(&face).is_err());
+}
