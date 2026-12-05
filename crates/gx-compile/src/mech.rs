@@ -128,6 +128,8 @@ pub fn bit(k: Keyword) -> u64 {
         Keyword::Toxic(_) => kw::TOXIC,
         Keyword::Ward(_) => kw::WARD,
         Keyword::WardLife(_) => kw::WARD,
+        // CR 702.73a: the face's signature bit; layer 4 reads it in every zone.
+        Keyword::Changeling => kw::CHANGELING,
         _ => 0,
     }
 }
@@ -365,7 +367,7 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         Keyword::EnchantWhere(_) => return Err("engine:enchant filter".into()),
         // M1P-0b (seam M1P): the keywords lane builds the first three (no compile
         // stub of its own); myriad belongs to the combat lane.
-        Keyword::HexproofFrom(_) | Keyword::Changeling | Keyword::Dethrone => {
+        Keyword::HexproofFrom(_) | Keyword::Dethrone => {
             return Err("engine:m1p kw not built".into());
         }
         Keyword::Myriad => return crate::routine::m1p::combat::not_built(),

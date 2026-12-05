@@ -1,13 +1,23 @@
 //! `gx-scenario::run::engine::mutant::m1p_kw`: the wrong engines of the
-//! M1P-12a lane. Seam stub (M1P-0a): the lane adds its variants, `ALL` and
-//! `SCOPED` rows, `HOMES` rows and [`Hooks`] methods here, and its
-//! snapshot needs in [`plan`]; no other file under `mutant/` changes.
+//! M1P-12a lane (CR 702.73a, 604.3, 702.11d). Each is an engine point: a
+//! one-line wrong branch behind `gx_state::mutant::on("name")`, turned on for
+//! each engine call (docs/hld/16-scenarios.md, "Engine points").
 
 use super::hooks::Hooks;
 
 group! {
     M1pKw;
+    /// A changeling is every creature type only on the battlefield, not in
+    /// the hand, graveyard or other zones (CR 702.73a, 604.3). Engine point
+    /// `changeling-battlefield-only` in `gx-view::chars::base`.
+    ChangelingBattlefieldOnly,
 }
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[(
+    M::ChangelingBattlefieldOnly,
+    "changeling-battlefield-only",
+)];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
@@ -15,10 +25,14 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::ChangelingBattlefieldOnly,
+    &["702.73a"],
+    &["changeling-has-every-creature-type-in-all-zones"],
+)];
 
 /// The module (or mechanism) each wrong engine breaks.
-pub const HOMES: &[(M, &str)] = &[];
+pub const HOMES: &[(M, &str)] = &[(M::ChangelingBattlefieldOnly, "gx-view::chars::base")];
 
 /// The snapshot and hook plan of one of this group's wrong engines
 /// (`HookPlan::of`): every snapshot and both `ext` hooks until the lane

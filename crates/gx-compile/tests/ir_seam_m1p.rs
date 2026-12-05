@@ -347,13 +347,12 @@ fn behold_cost_refuses() {
 
 // --- lanes kw, combat: the keywords.
 
-/// `Keyword::HexproofFrom`, `Changeling` and `Dethrone` (CR 702.11d, 702.73a,
-/// 702.105a); the keywords lane has no compile stub.
+/// `Keyword::HexproofFrom` and `Dethrone` (CR 702.11d, 702.105a); the keywords
+/// lane has no compile stub. Changeling compiles (`tests/changeling.rs`).
 #[test]
 fn new_keywords_refuse() {
     for k in [
         Keyword::HexproofFrom(Box::new(Filter::Any)),
-        Keyword::Changeling,
         Keyword::Dethrone,
     ] {
         let got = face(Ability::Keyword(k.clone()));
