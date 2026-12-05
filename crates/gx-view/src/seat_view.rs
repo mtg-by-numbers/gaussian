@@ -42,8 +42,7 @@ pub const UNKNOWN_CARD: u16 = 0;
 
 /// The "picked this round" bit of an object's status word in the seat
 /// encoding (CR 101.4b): view-derived, never in a store slot (a slot's
-/// `status` stops at bit 12), the facts word's reserve bit 53 as the seat
-/// encoding shows it (`docs/hld/layouts/01-slot-facts.toml`).
+/// `status` stops at bit 12); no event writes it.
 pub const PICKED_ROUND: u16 = 1 << 15;
 
 /// The `origin` of a redacted slot: none (15's subgame origin).
