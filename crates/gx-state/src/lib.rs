@@ -12,6 +12,8 @@ pub mod facts;
 pub mod fork;
 pub mod free_scan;
 pub mod journal;
+#[doc(hidden)]
+pub mod mutant;
 pub mod nest;
 pub mod rng;
 pub mod scratch;
