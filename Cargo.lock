@@ -166,6 +166,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "gx-run"
+version = "0.0.0"
+dependencies = [
+ "gx-alloc",
+ "gx-bench",
+ "gx-core",
+ "gx-encode",
+ "gx-front",
+ "gx-policy",
+ "gx-prog",
+ "gx-search",
+ "gx-state",
+ "gx-view",
+]
+
+[[package]]
 name = "gx-scenario"
 version = "0.0.0"
 dependencies = [

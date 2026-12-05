@@ -74,7 +74,7 @@ pub use hbot::Hbot;
 pub use heuristic::Heuristic;
 pub use mode::ViewMode;
 pub use random::Random;
-pub use registry::{Baseline, baseline, info, names};
+pub use registry::{Baseline, Policies, RegisterError, baseline, info, names};
 pub use replay::Replay;
 pub use with_facts::WithFacts;
 
