@@ -518,6 +518,11 @@ pub enum Effect {
         /// The count, a number of objects.
         count: Value,
     },
+    // M1P-6 (IR 61)
+    /// Create tokens that are copies of an object (CR 707.2, 701.7a): each
+    /// takes the object's copiable values, read as it is when the effect
+    /// resolves or as it last existed (CR 608.2h).
+    CreateTokenCopies(Box<crate::tokens::CopyTokens>),
 }
 
 /// An ability's announced targets and its effects in order.

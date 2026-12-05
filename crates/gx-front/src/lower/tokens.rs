@@ -134,6 +134,10 @@ const SYNTHETIC_BINDING: u8 = u8::MAX;
 /// and multi-player sets (`All`, `Opponents(You)`) wrap them in a
 /// `ForEachPlayer` loop (CR 101.4, 111.2, 608.2c).
 pub fn effects(a: &Value) -> Result<Vec<Effect>, Refusal> {
+    // A lane's recipe (M1P-6: a token copy) answers before the shared one.
+    if let Some(r) = super::lanes::effect("CreateTokens", a) {
+        return r.map(|e| vec![e]);
+    }
     let tapped = entry(field(a, "entry"))?;
     let (who, seats) = match player_set(field(a, "players"))? {
         PlayerSet::One(p) => (p, None),

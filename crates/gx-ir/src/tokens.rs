@@ -55,3 +55,17 @@ pub struct CreateTokens {
     /// What each one is.
     pub face: TokenFace,
 }
+
+/// "Create N tokens that are copies of an object" (CR 707.2, 701.7a): how
+/// many, who creates them (their owner and controller, CR 111.2) and the
+/// object whose copiable values each one takes. No copy exception (CR
+/// 707.9) rides here: one refuses where it is lowered.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct CopyTokens {
+    /// How many: a fixed number, X, or a count (CR 107.3).
+    pub count: Value,
+    /// The player who creates them.
+    pub who: PlayerRef,
+    /// The object copied.
+    pub of: crate::filter::ObjRef,
+}
