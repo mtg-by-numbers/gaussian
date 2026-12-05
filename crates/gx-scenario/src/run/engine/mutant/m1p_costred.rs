@@ -33,6 +33,9 @@ group! {
     /// A cast that needed its card's own flash-for permission skips the
     /// surcharge (CR 601.3c). Engine point `flash-for-surcharge-unpaid`.
     FlashForSurchargeUnpaid,
+    /// A reduction read from the spell's target applies whatever target was
+    /// chosen (CR 601.2f). Engine point `targets-match-ignored`.
+    TargetsMatchIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -44,6 +47,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AltCostConditionIgnored, "alt-cost-condition-ignored"),
     (M::AltListingTapIgnoresMana, "alt-listing-tap-ignores-mana"),
     (M::FlashForSurchargeUnpaid, "flash-for-surcharge-unpaid"),
+    (M::TargetsMatchIgnored, "targets-match-ignored"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -94,6 +98,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.3c"],
         &["a-flash-permission-for-more-is-paid-only-when-used"],
     ),
+    (
+        M::TargetsMatchIgnored,
+        &["601.2f"],
+        &["a-reduction-read-from-the-chosen-target"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -107,6 +116,10 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::FlashForSurchargeUnpaid,
         "gx-core::control::cast::flash_for",
+    ),
+    (
+        M::TargetsMatchIgnored,
+        "gx-core::control::cast::origin::target_match",
     ),
 ];
 

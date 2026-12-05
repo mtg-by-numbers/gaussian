@@ -6,7 +6,11 @@
 //! condition lowering (`flow::condition`), the rule by the casting family
 //! (`casting::ability`). A condition that does not lower keeps its own
 //! refusal; a rule the casting family does not lower (flash, another `If`)
-//! keeps `shape:conditional cast cost`. What the engine takes of these is the
+//! keeps `shape:conditional cast cost`. A `TargetsMatch` condition on the
+//! spell itself ("if it targets a tapped creature") lowers to
+//! `Cond::Is(Target(0), filter)`: target 0 of this spell passes the filter
+//! (CR 601.2c, 601.2f); the compile path refuses a spell with another target
+//! count. What the engine takes of these is the
 //! compile path's (`gx-compile::routine::m1p_costred`), which refuses the rest
 //! by name.
 
@@ -16,9 +20,10 @@ use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::casting::Casting;
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`): none past
-/// the casting family's own `CastingRule::If`.
-pub const KINDS: &[&str] = &[];
+/// The parser kinds this lane lowers (joined to `lower::lowered`) past the
+/// casting family's own `CastingRule::If`: the target condition, whose other
+/// shapes keep `Condition::TargetsMatch` ([`targets_match`]).
+pub const KINDS: &[&str] = &["Condition::TargetsMatch"];
 
 /// This lane's hooks: a conditional way to cast.
 pub const HOOKS: Hooks = Hooks {
@@ -42,7 +47,11 @@ fn ability(a: &Value) -> Answer<Ability> {
 /// `If { condition, rule }` to `Casting::If` (CR 601.2f).
 fn conditional(x: &Value) -> Result<Ability, Refusal> {
     let bad = || shape("conditional cast cost");
-    let cond = super::super::flow::condition(x.get("condition").ok_or_else(bad)?)?;
+    let c = x.get("condition").ok_or_else(bad)?;
+    let cond = match kind(c) {
+        Some("TargetsMatch") => targets_match(args(c))?,
+        _ => super::super::flow::condition(c)?,
+    };
     let rule = x.get("rule").ok_or_else(bad)?;
     let rule = match super::super::casting::ability(rule) {
         Some(Ok(Ability::Casting(c))) => c,
@@ -53,4 +62,19 @@ fn conditional(x: &Value) -> Result<Ability, Refusal> {
         Box::new(cond),
         rule,
     ))))
+}
+
+/// "If it targets a tapped creature" (CR 601.2c, 601.2f): the spell's own
+/// target 0 passes the filter. Only the spell itself as the subject and a
+/// permanent target lower; a spell target ("if it targets a blue spell") and
+/// another subject keep their refusal.
+fn targets_match(a: &Value) -> Result<gx_ir::flow::Cond, Refusal> {
+    use gx_ir::filter::ObjRef;
+    if kind(a.get("object").ok_or_else(|| shape("targets match"))?) != Some("Source")
+        || kind(a) != Some("Permanent")
+    {
+        return Err("Condition::TargetsMatch".into());
+    }
+    let f = super::super::filter::filter(a.get("filter").ok_or_else(|| shape("targets match"))?)?;
+    Ok(gx_ir::flow::Cond::Is(ObjRef::Target(0), f))
 }

@@ -547,6 +547,7 @@ pub(crate) fn compile_with(
         // puts it onto the battlefield (CR 608.3).
         row.ops = routine::assemble_text("RET")?;
     }
+    routine::m1p::costred::one_target(&row)?;
     granted::finish(&mut row, granted)?;
     Ok(row)
 }

@@ -1,0 +1,78 @@
+# "As an additional cost to cast this spell, behold a Goblin or pay {2}" on a
+# real Goblin creature card that costs {B}. To behold a Goblin is to choose a
+# Goblin you control or reveal a Goblin card from your hand (CR 701.4a). With
+# only {B}{B} the {2} can never be paid, so beholding is the one way and no
+# question is asked. The first copy is cast with a second Goblin card in hand,
+# a Goblin and a non-Goblin creature on the battlefield and a non-Goblin card
+# in hand: both Goblins are offered, nothing else is (the spell itself is on
+# the stack); the card is chosen, revealed to every player, and stays in hand.
+# The second copy is then cast with no other Goblin card in hand: the Goblin
+# permanent is chosen and stays where it is.
+scenario a-real-behold-pays-a-spells-additional-cost
+cites 701.4a
+source cr-rule 701.4a
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Mire Hexer" oracle b63e5518-61f3-4cde-a799-5f3ee6aba70b
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Mire Hexer" as @first
+card p1 hand "Mire Hexer" as @second
+card p1 hand "Field Hound" as @houndcard
+card p1 battlefield "Mire Hexer" as @goblin
+card p1 battlefield "Field Hound" as @hound
+card p2 battlefield "Mire Hexer" as @foegoblin
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {B}{B}
+turn p1 main1
+priority p1
+
+[expect]
+castable @first
+
+[actions]
+p1 cast @first
+
+[expect]
+decision p1 choose
+offered choose @second
+offered choose @goblin
+not-offered choose @hound
+not-offered choose @houndcard
+not-offered choose @foegoblin
+
+[actions]
+p1 choose @second
+
+[expect]
+zone @first stack
+zone @second hand
+known-to @second p2
+pool p1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 cast @second
+
+[expect]
+decision p1 choose
+offered choose @goblin
+not-offered choose @hound
+
+[actions]
+p1 choose @goblin
+
+[expect]
+zone @second stack
+zone @goblin battlefield
+pool p1 0

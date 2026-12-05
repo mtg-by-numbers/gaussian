@@ -247,3 +247,49 @@ fn the_release_wizard_reduction_compiles() {
     assert_eq!((rec.at_least, rec.pips[GENERIC]), (1, 1));
     assert!(rec.subtype != 0 && !rec.any_controller());
 }
+
+/// A reduction read from target 0 (CR 601.2c, 601.2f) on a spell with no
+/// target slot is refused by name: no target would be read.
+#[test]
+fn a_target_reduction_without_one_target_is_refused() {
+    let tapped = Filter::AllOf(vec![Filter::Type(CardType::Creature), Filter::Tapped]);
+    let cond = Cond::Is(gx_ir::filter::ObjRef::Target(0), tapped);
+    let e = compiled(cond, one_less()).expect_err("no target slot");
+    assert_eq!(e, "engine:targets match slots");
+}
+
+/// The release card `d96141af` (FDN): "costs {3} less to cast if it targets
+/// a tapped creature" compiles to a `TARGETS_MATCH` reduction of {3}
+/// (CR 601.2c, 601.2f); with a second target slot the face is refused.
+#[test]
+fn the_release_target_reduction_compiles() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("cost-changes: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let cards = lower::cached(&rel).expect("the faces decode");
+    let l = cards
+        .iter()
+        .find(|l| l.oracle_id.starts_with("d96141af"))
+        .expect("the card lowers");
+    let row = layout::compile(&l.card, &Subtypes::default()).expect("compiles");
+    let rec = row
+        .casting
+        .records
+        .iter()
+        .find(|r| r.targets_match())
+        .expect("a TARGETS_MATCH record");
+    assert_eq!(rec.flags, flag::REDUCE | flag::TARGETS_MATCH);
+    assert_eq!(rec.pips[GENERIC], 3);
+    assert!(!rec.alt.filter.is_any());
+    let mut two = l.card.clone();
+    for a in &mut two.abilities {
+        if let Ability::Spell(b) = a {
+            let t = b.targets[0].clone();
+            b.targets.push(t);
+        }
+    }
+    let e = layout::compile(&two, &Subtypes::default()).expect_err("two target slots");
+    assert_eq!(e, "engine:targets match slots");
+}

@@ -8,8 +8,9 @@
 //! release spells the quality as a `CardsInHand` term; its other forms, a
 //! count past one and any vocabulary word but the listed creature types keep
 //! a refusal. Where a behold cost is paid is the compile path's: a resolving
-//! payment (`gx-compile::routine::pay`) takes it; a cost to cast or activate
-//! refuses by name.
+//! payment (`gx-compile::routine::pay`) takes it, and so does a spell's
+//! additional cost paid one way of two ("behold a Goblin or pay {2}",
+//! `gx-compile::routine::m1p_addcost`); a cost to activate refuses by name.
 
 use super::super::{Refusal, args, kind, shape};
 use super::{Answer, Hooks};
@@ -22,6 +23,13 @@ pub const KINDS: &[&str] = &[
     "CostPart::Behold",
     "Operand::Term[CardsInHand/IsCreatureType]",
     "Operand::Vocabulary[CreatureType/Dragon]",
+    // The release's other beheld creature types (a spell's additional cost,
+    // CHUNK-m1plus-costs4).
+    "Operand::Vocabulary[CreatureType/Elemental]",
+    "Operand::Vocabulary[CreatureType/Elf]",
+    "Operand::Vocabulary[CreatureType/Goblin]",
+    "Operand::Vocabulary[CreatureType/Kithkin]",
+    "Operand::Vocabulary[CreatureType/Merfolk]",
 ];
 
 /// This lane's hooks: a behold cost part.

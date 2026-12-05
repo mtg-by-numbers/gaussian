@@ -12,10 +12,20 @@ group! {
     /// A behold cost reads the battlefield only, never its payer's hand
     /// (CR 701.4a). Engine point `behold-hand-unread`.
     BeholdHandUnread,
+    /// A spell's behold cost reads the battlefield only, never its caster's
+    /// hand (CR 701.4a). Engine point `cast-behold-no-hand`.
+    CastBeholdNoHand,
+    /// A spell's behold cost may behold the spell itself (CR 701.4a: a card
+    /// in its caster's hand). Engine point `behold-counts-itself`.
+    BeholdCountsItself,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
-pub const POINTS: &[(M, &str)] = &[(M::BeholdHandUnread, "behold-hand-unread")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::BeholdHandUnread, "behold-hand-unread"),
+    (M::CastBeholdNoHand, "cast-behold-no-hand"),
+    (M::BeholdCountsItself, "behold-counts-itself"),
+];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
@@ -23,17 +33,30 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::BeholdHandUnread,
-    &["701.4a"],
-    &["a-real-behold-takes-a-permanent-or-a-card-in-hand"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::BeholdHandUnread,
+        &["701.4a"],
+        &["a-real-behold-takes-a-permanent-or-a-card-in-hand"],
+    ),
+    (
+        M::CastBeholdNoHand,
+        &["701.4a"],
+        &["a-real-behold-pays-a-spells-additional-cost"],
+    ),
+    (
+        M::BeholdCountsItself,
+        &["701.4a"],
+        &["a-real-behold-never-beholds-the-spell-itself"],
+    ),
+];
 
 /// The module (or mechanism) each wrong engine breaks.
-pub const HOMES: &[(M, &str)] = &[(
-    M::BeholdHandUnread,
-    "gx-core::control::activate::costs::yard",
-)];
+pub const HOMES: &[(M, &str)] = &[
+    (M::BeholdHandUnread, "gx-core::control::activate::costs::yard"),
+    (M::CastBeholdNoHand, "gx-core::control::cast::costs"),
+    (M::BeholdCountsItself, "gx-core::control::cast::costs"),
+];
 
 /// The snapshot and hook plan of one of this group's wrong engines
 /// (`HookPlan::of`): every snapshot and both `ext` hooks until the lane
