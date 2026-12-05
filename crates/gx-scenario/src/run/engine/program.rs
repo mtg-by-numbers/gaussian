@@ -613,10 +613,7 @@ impl Program for ScenarioProgram {
             .map_or(&[], |r| r.player_rules.as_slice())
     }
     fn cant_be_countered(&self, card: u16, face: u8) -> bool {
-        self.mutation != Mutation::Cr402Players(mutant::cr_402_players::M::CounterIgnoresCantBe)
-            && self
-                .face_at(card, face)
-                .is_some_and(|r| r.cant_be_countered)
+        player_rule::cant_be_countered(self, card, face)
     }
     fn has_cost_mods(&self) -> bool {
         self.has.cost_mods

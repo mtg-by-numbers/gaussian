@@ -555,9 +555,7 @@ fn abilities<'a>(
             }
             Ability::Prototype { .. } => {}
             Ability::Replacement(r) => crate::replace::row(r, &mut row.repl)?,
-            // The card can't be countered (CR 101.2): a face fact, read by the
-            // `COUNTER` op, not a layer part.
-            Ability::CantBeCountered => row.cant_be_countered = true,
+            Ability::CantBeCountered => row.cant_be_countered = true, // CR 101.2
             a @ (Ability::ColourIndicator(_)
             | Ability::CounterBand(_)
             | Ability::EntersPrepared) => {
