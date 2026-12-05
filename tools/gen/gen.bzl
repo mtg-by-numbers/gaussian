@@ -39,3 +39,39 @@ def gx_gen(name, crate, events = False):
         data.append(":" + name + "_events")
         env["GX_GEN_EVENTS"] = "$(execpath :" + name + "_events)"
     return struct(compile_data = data, rustc_env = env)
+
+def gx_sources(name, scan, base, srcs, also = [], exclude = []):
+    """Declares the genrule that lists a crate's source files (tools/gen/sources.py).
+
+    The crate's sources `include!(env!("GX_GEN_SOURCES"))`; Cargo builds the same file
+    from the crate's build.rs (cargo_sources.rs). The listed files are read with
+    include_str!, so they stay in the library's `srcs` or `compile_data`.
+
+    Args:
+        name: the genrule's name; its output is `<name>/sources.rs`.
+        scan: directories of .rs files, relative to the package.
+        base: names are relative to this directory, relative to the package.
+        srcs: every file the scan may list, for the sandbox.
+        also: further files to list, relative to the package.
+        exclude: files or directories to leave out, relative to the package.
+
+    Returns:
+        A struct with `compile_data` and `rustc_env` for rust_library.
+    """
+    pkg = native.package_name()
+    args = ["--scan " + s for s in scan] + ["--also " + s for s in also] + ["--exclude " + s for s in exclude]
+    native.genrule(
+        name = name,
+        srcs = srcs,
+        tools = ["//tools/gen:sources.py"],
+        outs = [name + "/sources.rs"],
+        cmd = "python3 $(execpath //tools/gen:sources.py) --pkg {pkg} --base {base} {args} --out $@".format(
+            pkg = pkg,
+            base = base,
+            args = " ".join(args),
+        ),
+    )
+    return struct(
+        compile_data = [":" + name],
+        rustc_env = {"GX_GEN_SOURCES": "$(execpath :" + name + ")"},
+    )

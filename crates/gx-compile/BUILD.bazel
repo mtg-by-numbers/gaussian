@@ -1,11 +1,22 @@
 load("@rules_rust//rust:defs.bzl", "rust_library")
 load("//tools/build:card_data.bzl", "ORACLE", "gx_census")
 load("//tools/build:tests.bzl", "gx_tests")
+load("//tools/gen:gen.bzl", "gx_sources")
+
+# COMPILE_SOURCES from a scan of src/ (tools/gen/sources.py); never committed.
+GEN = gx_sources(
+    name = "compile_sources_list",
+    srcs = glob(["src/**/*.rs"]),
+    scan = ["src"],
+    base = "src",
+    exclude = ["src/lib.rs"],
+)
 
 rust_library(
     name = "gx_compile",
     srcs = glob(["src/**/*.rs"]),
-    compile_data = glob(["src/**"], exclude = ["src/**/*.rs"], allow_empty = True),
+    compile_data = GEN.compile_data + glob(["src/**"], exclude = ["src/**/*.rs"], allow_empty = True),
+    rustc_env = GEN.rustc_env,
     deps = [
         "//crates/gx-ir:gx_ir",
         "//crates/gx-prog:gx_prog",
