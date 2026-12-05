@@ -37,6 +37,7 @@ mod control;
 mod counters;
 mod faces;
 mod facts;
+mod fold_hot;
 pub use faces::{cast_as, class_level, face_change, is_solved, with_class_level, with_solved};
 mod copies;
 mod derived;
@@ -356,12 +357,14 @@ impl<'a, B: MarkOps> Regions<'a, B> {
 
     // ------------------------------------------------ resolve
 
+    #[inline]
     fn live(&self, a: u32) -> Result<usize, EmitError> {
         crate::store::resolve(self.slots, ObjRef::from_u32(a))
             .map(|s| s as usize)
             .ok_or(EmitError::Stale(a))
     }
 
+    #[inline]
     fn seat(&self, ev: &Event, k: K) -> Result<usize, EmitError> {
         let s = ev.seat() as usize;
         (s < self.n && s < self.seats.len())
@@ -581,14 +584,16 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
 ) -> Result<ObjRef, EmitError> {
     let kind = ev.event_kind().ok_or(EmitError::Undefined(ev.kind))?;
     let w = WRITES[kind as usize];
-    let mut r = g.regions();
-    let head = r.mb.head();
+    // Each read below takes its own `Regions`, so none is built whole on
+    // the stack for a fold that reads a few fields (`fold_hot`).
+    let head = g.regions().mb.head();
     // A host that ceases to exist unlinks its attachments (attach.rs), so
     // the chain is walked here, before the fold clears it: each member's
     // `ATTACH` goes dirty and `sba_cand` re-tests it (CR 704.5m to 704.5p,
     // W5-1). One compare per row; the walk is the host's attachments.
     if kind == K::ZoneMove && zone::unpack_dest(ev.c()).0 == zone::NONE {
         let host = ObjRef::from_u32(ev.a).slot as usize;
+        let r = g.regions();
         let mut dr = d.regions();
         for x in attach::chain_of(r.slots, host) {
             dr.set_dirty_slot(x, facet::ATTACH);
@@ -597,11 +602,11 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     // Under a log that takes staged payloads only, for a `Shuffle` (staged.rs;
     // the mode is a constant, the kind one compare).
     let staging = J::RECORDS_EVENTS && kind == K::Shuffle && log.staged().is_some();
-    let rng = staging.then(|| staged::rng_before(&r, kind, ev));
-    let (obj, t) = match r.fold(kind, ev, payload) {
+    let rng = staging.then(|| staged::rng_before(&g.regions(), kind, ev));
+    let (obj, t) = match fold_hot::fold(g, kind, ev, payload) {
         Ok(x) => x,
         Err(e) => {
-            r.mb.truncate_to(head);
+            g.regions().mb.truncate_to(head);
             return Err(e);
         }
     };
@@ -629,6 +634,7 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         seats &= seats - 1;
     }
     if let Some(c) = t.controlled {
+        let r = g.regions();
         let bf = zone::battlefield(r.n);
         for &slot in zone::segment(r.order, r.zones, r.index, bf) {
             if r.slots
@@ -640,6 +646,7 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         }
     }
     if let Some(s) = t.library {
+        let r = g.regions();
         for &slot in zone::segment(r.order, r.zones, r.index, zone::library(s as usize)) {
             dr.set_dirty_slot(slot as usize, w);
         }
@@ -649,7 +656,7 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         if staged::stages(kind, ev)
             && let Some(s) = log.staged()
         {
-            staged::stage(s, &r, kind, ev, payload, rng.flatten());
+            staged::stage(s, &g.regions(), kind, ev, payload, rng.flatten());
         }
         log.append(ev);
     }

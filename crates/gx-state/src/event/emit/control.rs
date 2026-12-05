@@ -180,6 +180,7 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok(())
     }
 
+    #[inline]
     fn save_plan(&mut self, ev: u16) -> Result<(), EmitError> {
         if !self.mb.is_open() {
             return Ok(());
@@ -540,6 +541,7 @@ impl<B: MarkOps> Regions<'_, B> {
     /// `StepBegin` moves the plan's cursor to step `c` (CR 500.1); `StepEnd`
     /// writes no store bytes (the step lives in the `Step` frame) and exists
     /// for listeners and the `TURN` generation (500.2).
+    #[inline]
     pub(super) fn fold_step(
         &mut self,
         ev: &Event,

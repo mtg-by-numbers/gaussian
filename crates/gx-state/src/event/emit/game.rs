@@ -34,6 +34,7 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// `EmptyPool` (CR 500.4, 106.4): the seat's mana pool, every unit and
     /// rider, becomes empty.
+    #[inline]
     pub(super) fn fold_empty_pool(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let s = self.seat(ev, K::EmptyPool)?;
         let len = seat_at::COMMANDER - seat_at::MANA_POOL;
