@@ -104,10 +104,13 @@ pub(crate) fn canon_chars(copy: &mut [u8], kicks: u16) {
 /// byte (F10: a cease-to-exist move wipes the slot), kick bits (CR 702.33d:
 /// `ZoneMove` resets `cast_flags`) and facts word (D-ARCH1: `ZoneMove` clears
 /// it, CR 400.7). Twelve bytes a row: the batch keeps one a row, so the whole
-/// match list stays under the copy the compiler inlines.
+/// match list stays under the copy the compiler inlines. The zone byte is
+/// kept XOR `zone::NONE`, so [`Self::NONE`] is all zero bytes and a fresh
+/// match list (`Matches::EMPTY`) is one zero fill, not a copy of a constant
+/// image at every observed batch.
 #[derive(Clone, Copy)]
 pub(crate) struct BeforeRow {
-    /// The zone byte, the owner byte and the kick bits.
+    /// The zone byte XOR `zone::NONE`, the owner byte and the kick bits.
     meta: u32,
     /// The facts word, low then high.
     lo: u32,
@@ -116,14 +119,14 @@ pub(crate) struct BeforeRow {
 
 impl BeforeRow {
     pub(crate) const NONE: Self = Self {
-        meta: zone::NONE as u32,
+        meta: 0,
         lo: 0,
         hi: 0,
     };
 
     const fn of(zone: u8, owner: u8, kicks: u16, facts: u64) -> Self {
         Self {
-            meta: zone as u32 | (owner as u32) << 8 | (kicks as u32) << 16,
+            meta: (zone ^ zone::NONE) as u32 | (owner as u32) << 8 | (kicks as u32) << 16,
             lo: facts as u32,
             hi: (facts >> 32) as u32,
         }
@@ -131,7 +134,7 @@ impl BeforeRow {
 
     /// The zone before the batch.
     pub(crate) const fn zone(self) -> u8 {
-        self.meta as u8
+        self.meta as u8 ^ zone::NONE
     }
     /// The owner byte before the batch.
     pub(crate) const fn owner(self) -> u8 {
