@@ -205,7 +205,7 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
 /// chosen as target `i`, so the body reads target register `i` (CR 115.1).
 fn relation(r: Relation, seen: &mut Seen) {
     match r {
-        Relation::You | Relation::Opponent => {}
+        Relation::You | Relation::Opponent | Relation::DefendingPlayerOfSource => {}
         Relation::TargetPlayer(i) => note(i, seen),
     }
 }
@@ -377,6 +377,8 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::DuringStep(_) => {}
         // M1P-0b (seam M1P).
         Cond::ActivePlayerIs(p) => player_ref(*p, seen),
+        // M1P-5c: a tally of the opponents names no target.
+        Cond::OpponentHistory(_, _, n) => value(n, seen),
     }
 }
 
@@ -653,6 +655,7 @@ fn effects(list: &[Effect], seen: &mut Seen) {
                 value(n, seen);
             }
             Effect::AddMana(_) | Effect::AddManaChoice { .. } | Effect::AddManaMore(_) => {}
+            Effect::AddManaCounted { count, .. } => value(count, seen),
             Effect::CreateTokens(k) | Effect::CreateTokenAndAttach(k) => tokens(k, seen),
             Effect::CreateTokensTapped(k) => tokens(k, seen),
             Effect::Continuous(ce) => continuous(ce, seen),

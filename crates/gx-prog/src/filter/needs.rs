@@ -31,6 +31,9 @@ pub const TARGETS: u16 = 1 << 10;
 /// An [`atom::DEALT_TO_CONTROLLER`](super::atom::DEALT_TO_CONTROLLER) atom: the
 /// context carries the source's damage seats (CR 510.2).
 pub const MARK: u16 = 1 << 11;
+/// An [`atom::DEFENDING_PLAYER`](super::atom::DEFENDING_PLAYER) atom: the
+/// context carries the seat the source's attack names (CR 506.2).
+pub const DEFENDING: u16 = 1 << 12;
 
 /// The needs of one atom kind; the operands an atom's comparison code
 /// selects are added by the filter ([`Filter::with_reads`](super::Filter::with_reads)).
@@ -48,6 +51,7 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
         atom::EVENT_GROUP => EVENT_GROUP,
         atom::TARGET_REF => TARGETS,
         atom::DEALT_TO_CONTROLLER => MARK,
+        atom::DEFENDING_PLAYER => DEFENDING,
         _ => 0,
     }
 }

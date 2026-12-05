@@ -268,6 +268,8 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::EventSubjectIs(f) => filter(f, seen),
         Cond::DuringStep(_) => {}
         Cond::ActivePlayerIs(p) => player_ref(*p, seen),
+        // M1P-5c: a tally of the opponents names no target.
+        Cond::OpponentHistory(_, _, n) => value(n, seen),
     }
 }
 
@@ -432,6 +434,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             value(n, seen);
         }
         Effect::AddMana(_) | Effect::AddManaChoice { .. } | Effect::AddManaMore(_) => {}
+        Effect::AddManaCounted { count, .. } => value(count, seen),
         Effect::CreateTokens(k)
         | Effect::CreateTokenAndAttach(k)
         | Effect::CreateTokensTapped(k) => {

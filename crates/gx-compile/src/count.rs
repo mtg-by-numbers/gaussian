@@ -410,6 +410,9 @@ fn walk(f: &Filter, c: &mut ZoneCount, st: &Subtypes) -> Result<(), Refusal> {
                 Relation::You => REL_YOU,
                 Relation::Opponent => REL_OPPONENT,
                 Relation::TargetPlayer(_) => return Err("engine:target player not built".into()),
+                Relation::DefendingPlayerOfSource => {
+                    return Err("engine:defending player count".into());
+                }
             };
             if c.rel != 0 && c.rel != code {
                 return Err(ATOM.into());

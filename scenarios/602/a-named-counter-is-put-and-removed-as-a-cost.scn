@@ -1,0 +1,43 @@
+# A gold counter is put on the source, then removed as a cost to draw (CR 122.1,
+# 602.2b, 118.3): a gold counter has no rules meaning of its own, so only the
+# cost reads it. With none on the source the cost cannot be paid, so the draw is
+# not offered; after the put it is, and paying it removes the counter.
+scenario a-named-counter-is-put-and-removed-as-a-cost
+cites 602.2b
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate cost counters
+def "Gold Vault" artifact activated {0} "ADD_COUNTERS ctx.self, #13, #1; RET" activated {T} "DRAW ctx.controller, #1; RET" cost remove-counter gold 1
+
+[setup]
+card p1 battlefield "Gold Vault" as @vault
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# No gold counter: the cost is unpayable (CR 602.2b, 118.3), so the draw is not offered.
+[expect]
+not-offered activate @vault 1
+counter @vault gold 0
+
+[actions]
+p1 activate @vault ability 0
+p1 pass
+p2 pass
+
+[expect]
+counter @vault gold 1
+offered activate @vault 1
+
+# Paying the cost removes the gold counter and taps the source.
+[actions]
+p1 activate @vault ability 1
+p1 pass
+p2 pass
+
+[expect]
+counter @vault gold 0
+tapped @vault
+count p1 hand 1

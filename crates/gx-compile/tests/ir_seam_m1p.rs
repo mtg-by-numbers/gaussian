@@ -289,28 +289,16 @@ fn prevent_to_object_compiles() {
 
 // --- lane counters: the named counter kinds.
 
-/// The ten counter kinds the counters lane builds (CR 122.1, 306.5b).
+/// Loyalty counters wait on the loyalty lane (CR 306.5b); the nine named kinds
+/// compile since the named-counters change (`tests/named_counters.rs`).
 #[test]
 fn named_counters_refuse() {
-    for k in [
-        Counter::Gold,
-        Counter::Soul,
-        Counter::Incubation,
-        Counter::Fellowship,
-        Counter::Divinity,
-        Counter::Revival,
-        Counter::Wish,
-        Counter::Bait,
-        Counter::Stash,
-        Counter::Loyalty,
-    ] {
-        let got = refusal(Effect::AddCounters {
-            on: this(),
-            counter: k,
-            count: Value::Fixed(1),
-        });
-        assert_eq!(got, want("engine:m1p counters not built"), "{k:?}");
-    }
+    let got = refusal(Effect::AddCounters {
+        on: this(),
+        counter: Counter::Loyalty,
+        count: Value::Fixed(1),
+    });
+    assert_eq!(got, want("engine:m1p counters not built"));
 }
 
 // --- lanes loyalty, addcost: the cost parts.
@@ -347,18 +335,13 @@ fn behold_cost_refuses() {
 
 // --- lanes kw, combat: the keywords.
 
-/// `Keyword::HexproofFrom`, `Changeling` and `Dethrone` (CR 702.11d, 702.73a,
-/// 702.105a); the keywords lane has no compile stub.
+/// `Keyword::Dethrone` (CR 702.105a); the keywords lane has no compile stub.
+/// Changeling and hexproof-from compile (`tests/changeling.rs`,
+/// `tests/hexproof_from.rs`).
 #[test]
 fn new_keywords_refuse() {
-    for k in [
-        Keyword::HexproofFrom(Box::new(Filter::Any)),
-        Keyword::Changeling,
-        Keyword::Dethrone,
-    ] {
-        let got = face(Ability::Keyword(k.clone()));
-        assert_eq!(got, want("engine:m1p kw not built"), "{k:?}");
-    }
+    let got = face(Ability::Keyword(Keyword::Dethrone));
+    assert_eq!(got, want("engine:m1p kw not built"));
 }
 
 /// `Keyword::Myriad` (CR 702.116a) belongs to the combat lane.

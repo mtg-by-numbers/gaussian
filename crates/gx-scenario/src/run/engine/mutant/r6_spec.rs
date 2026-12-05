@@ -7,7 +7,8 @@
 group! {
     R6Spec;
     /// A source filter matches only a source on the battlefield, so a spell
-    /// on the stack is no source (CR 109.2c).
+    /// on the stack is no source, nor for a static prevention keyed to a
+    /// source's properties (CR 109.2c, 609.7c).
     SourceFilterBattlefieldOnly,
 }
 
@@ -24,7 +25,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::SourceFilterBattlefieldOnly,
-    &["109.2c"],
+    &["109.2c", "609.7c"],
     &["a-source-may-be-a-spell-on-the-stack"],
 )];
 

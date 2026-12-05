@@ -88,13 +88,16 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
             | Casting::Affinity(_)
             | Casting::AffinitySubtype(_)
             | Casting::ReduceByPower(_)
+            | Casting::ReduceByCount(_)
             | Casting::FromGraveyardWhileControl(_)
             | Casting::Convoke
             | Casting::Improvise
             | Casting::OnlyAfterTurn(_) => 0,
             // CR 903.4: the alternative cost's mana symbols count, as they do
             // in the other cast costs above (the Bringer cycle's five colours).
-            Casting::AlternativeCost(c) | Casting::KickerCost(c) => parts_colours(&c.parts),
+            Casting::AlternativeCost(c) | Casting::KickerCost(c) | Casting::AdditionalCost(c) => {
+                parts_colours(&c.parts)
+            }
         },
         Ability::Prototype { cost, .. } => cost_colours(cost),
         // CR 204.2, 903.4: a colour indicator's colours count.

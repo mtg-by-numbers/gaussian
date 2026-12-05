@@ -244,7 +244,9 @@ pub(super) fn can_pay_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     }
     let have = cx.g.regions().seats.get(usize::from(seat)).map(|s| s.life);
     have.is_some_and(|h| h >= n)
-        && !life_loss_prohibited(cx, seat, u32::try_from(n).unwrap_or(u32::MAX)).unwrap_or(false)
+        && (!life_loss_prohibited(cx, seat, u32::try_from(n).unwrap_or(u32::MAX)).unwrap_or(false)
+            // Engine point (CR 614.17b): a cost holding a loss that can't happen is payable.
+            || gx_state::mutant::on("cant-lose-cost-payable"))
 }
 
 /// `spare` life a payment search may spend, as it stands once "can't lose

@@ -1,0 +1,135 @@
+# A spell that costs {1} less for each object counted as costs are determined
+# counts every controller's creatures on the battlefield, or the instant and
+# sorcery cards in its caster's own graveyard, reduces only generic mana and
+# never below zero (CR 601.2f, 118.7a).
+scenario costs-one-less-for-each-object-counted
+cites 601.2f 118.7a
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost reduce
+def "Crowd Sorcery" sorcery cost {5}{G} reduce-by-count battlefield "creature"
+def "Yard Sorcery" sorcery cost {4}{G} reduce-by-count graveyard "instant sorcery"
+def "Zero Bear" creature 1/1 cost {0}
+def "Old Sorcery" sorcery cost {0}
+def "Old Instant" instant cost {0}
+def "Green Glade" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Break Bolt" instant cost {0} target permanent does "DESTROY r0; RET"
+
+[setup]
+card p1 hand "Crowd Sorcery" as @crowd
+card p1 hand "Yard Sorcery" as @yard
+card p1 hand "Break Bolt" as @break1
+card p1 hand "Break Bolt" as @break2
+card p1 hand "Zero Bear" as @bear1
+card p1 hand "Zero Bear" as @bear2
+card p1 hand "Zero Bear" as @bear3
+card p1 hand "Zero Bear" as @bear4
+card p1 hand "Zero Bear" as @bear5
+card p1 battlefield "Zero Bear" as @mine
+card p2 battlefield "Zero Bear" as @p2a
+card p2 battlefield "Zero Bear" as @p2b
+card p2 battlefield "Zero Bear" as @p2c
+card p1 battlefield "Green Glade" as @land1
+card p1 battlefield "Green Glade" as @land2
+card p1 graveyard "Old Sorcery"
+card p1 graveyard "Zero Bear"
+card p1 graveyard "Zero Bear"
+card p2 graveyard "Old Instant"
+card p2 graveyard "Old Instant"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Four creatures on the battlefield (one is p1's, three are p2's): {5}{G}
+# costs {1}{G}, which two lands pay. One sorcery in p1's graveyard (the
+# creatures and p2's instants do not count): {4}{G} costs {3}{G}, not payable.
+[expect]
+castable @crowd
+not-castable @yard
+
+# Destroy one of p2's creatures: three creatures leave {2}{G}, not payable.
+# One instant joins p1's graveyard: two cards, {2}{G}, not payable.
+[actions]
+p1 cast @break1 target @p2a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @p2a graveyard
+not-castable @crowd
+not-castable @yard
+
+# Another creature destroyed: two creatures (not payable). Three instant and
+# sorcery cards in p1's graveyard: {4}{G} costs {1}{G}, payable.
+[actions]
+p1 cast @break2 target @p2b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @p2b graveyard
+not-castable @crowd
+castable @yard
+
+# Five creatures: the generic part is gone and only {G} remains, so one land
+# pays for it. Seven creatures cannot reduce below {G}: with both lands tapped
+# the spell is not castable.
+[actions]
+p1 cast @bear1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @bear2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @bear3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable @crowd
+
+[actions]
+p1 cast @bear4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @bear5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op TAP @land1
+
+[expect]
+castable @crowd
+
+[actions]
+p1 op TAP @land2
+
+[expect]
+not-castable @crowd
+
+# Cast it for {G}: the total locked at TOTAL is {G}.
+[actions]
+p1 op UNTAP @land1
+p1 activate @land1
+p1 cast @crowd
+
+[expect]
+zone @crowd stack
+pool p1 0

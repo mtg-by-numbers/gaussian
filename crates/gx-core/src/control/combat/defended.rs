@@ -55,6 +55,33 @@ pub(super) fn defended_of<G: EmitStore>(
     defended_permanent(g, v, t)
 }
 
+/// The defending player of the attacking creature `source` (an `ObjRef`
+/// word; CR 506.2, 508.1b): the seat it attacks, the controller of the
+/// planeswalker it attacks or the protector of the battle it attacks, or
+/// [`gx_prog::filter::NO_DEFENDING`] when it is not an attacker of the
+/// current combat. One pass over the combat table's live rows.
+pub(crate) fn defending_of_source<G: EmitStore>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    source: u32,
+) -> u8 {
+    let r = g.regions();
+    let n = super::rows(r.combat).min(r.combatants.len());
+    let Some(row) = r.combatants.get(..n).and_then(|cs| {
+        cs.iter().position(|c| {
+            c.obj == source
+                && c.flags & gx_state::event::emit::combat_role::MASK
+                    == gx_state::event::emit::combat_role::ATTACKER
+        })
+    }) else {
+        return gx_prog::filter::NO_DEFENDING;
+    };
+    u16::try_from(row)
+        .ok()
+        .and_then(|row| defended_of(g, v, row))
+        .unwrap_or(gx_prog::filter::NO_DEFENDING)
+}
+
 /// The seat a live attacker in slot `si` attacks (CR 508.1b), or `None` when
 /// the slot is not an attacking creature or attacks a planeswalker or battle:
 /// a creature attacks one player, planeswalker or battle, so one attacking a

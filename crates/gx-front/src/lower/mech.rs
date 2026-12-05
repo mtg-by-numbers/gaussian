@@ -183,7 +183,7 @@ fn filter_colours(f: &Value) -> Option<u8> {
 /// their union (a permanent protected from each of several qualities is
 /// protected from any object matching one of them). A shape the front end
 /// cannot lower refuses `engine:protection quality`.
-fn qualities(p: &Value) -> Result<Filter, Refusal> {
+pub(crate) fn qualities(p: &Value) -> Result<Filter, Refusal> {
     let (k, v) = match p.obj() {
         Some([(k, v)]) => (k.as_str(), v),
         _ => return Err("engine:protection quality".into()),
@@ -275,7 +275,7 @@ fn hosts(f: &Filter) -> Option<Hosts> {
             Relation::Opponent => Relation::Opponent,
             // CR 115.1: an enchant restricted to a chosen player's permanents
             // is not a host set this path can name.
-            Relation::TargetPlayer(_) => return None,
+            Relation::TargetPlayer(_) | Relation::DefendingPlayerOfSource => return None,
         }),
     })
 }

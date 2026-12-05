@@ -31,6 +31,24 @@ pub const LORE: u8 = 10;
 pub const LEVEL: u8 = 11;
 /// Charge (CR 122.1; a Spacecraft's station counters, 722.2).
 pub const CHARGE: u8 = 12;
+/// Gold (CR 122.1: a counter with no rules meaning of its own).
+pub const GOLD: u8 = 13;
+/// Soul (CR 122.1: a counter with no rules meaning of its own).
+pub const SOUL: u8 = 14;
+/// Incubation (CR 122.1: a counter with no rules meaning of its own).
+pub const INCUBATION: u8 = 15;
+/// Fellowship (CR 122.1: a counter with no rules meaning of its own).
+pub const FELLOWSHIP: u8 = 16;
+/// Divinity (CR 122.1: a counter with no rules meaning of its own).
+pub const DIVINITY: u8 = 17;
+/// Revival (CR 122.1: a counter with no rules meaning of its own).
+pub const REVIVAL: u8 = 18;
+/// Wish (CR 122.1: a counter with no rules meaning of its own).
+pub const WISH: u8 = 19;
+/// Bait (CR 122.1: a counter with no rules meaning of its own).
+pub const BAIT: u8 = 20;
+/// Stash (CR 122.1: a counter with no rules meaning of its own).
+pub const STASH: u8 = 21;
 
 /// The count of counter kind `id` on a slot (CR 122): its inline cells,
 /// then its spill chain in the store's counter pool (01; F16).

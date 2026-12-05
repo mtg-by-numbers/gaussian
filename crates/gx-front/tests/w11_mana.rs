@@ -93,13 +93,13 @@ fn mana_registers_its_kinds() {
             "ManaUse::Either",
         ]
     );
-    assert_eq!(mana::VERSION, "mana/4");
+    assert_eq!(mana::VERSION, "mana/5");
     let f = families::ALL
         .iter()
         .find(|f| f.name == "mana")
         .expect("the family is registered");
     assert_eq!(f.kinds, mana::KINDS);
-    assert_eq!(f.version, "mana/4");
+    assert_eq!(f.version, "mana/5");
     assert!(families::lowered("ManaUse::Either"));
     assert!(!families::lowered("ManaProduction::CouldProduce"));
     // M1P-4 lowers a spend-as only beside a play permission of the top of the

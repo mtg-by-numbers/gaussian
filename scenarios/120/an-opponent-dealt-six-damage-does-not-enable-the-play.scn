@@ -1,0 +1,44 @@
+# 3 and 3 in two events total 6 damage to one opponent this turn, below 7;
+# 4 to another opponent and 5 to the controller do not add to it: each
+# opponent is asked on its own (CR 120.3a). The activated ability
+# resolves and asks nothing.
+scenario an-opponent-dealt-six-damage-does-not-enable-the-play
+cites 120.3a
+source cr-rule 120.3a
+seats 4
+format commander
+tag damage history multiplayer oracle
+def "Cinder Vault" oracle 690c7f8e-fea2-4920-afa7-02ff120701a1
+
+[setup]
+card p1 battlefield "Cinder Vault" as @vault
+card p1 battlefield "Cinder Vault" as @mana
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @mana p3 3
+p1 op DEAL_DAMAGE @mana p3 3
+p1 op DEAL_DAMAGE @mana p2 4
+p1 op DEAL_DAMAGE @mana p1 5
+
+[expect]
+life p3 34
+life p2 36
+life p1 35
+
+[actions]
+p1 activate @mana
+p1 activate @vault ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @vault
+decision p1 priority main1

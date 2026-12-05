@@ -136,7 +136,12 @@ pub fn condition(c: &Value) -> Option<Result<Cond, Refusal>> {
         if !opponents(field(a, "players")) {
             return Err(shape("exists player players"));
         }
-        measure(field(a, "binding"), field(a, "condition")).map(Cond::OpponentHasMore)
+        // M1P-5c: the compared side is an event history, not a measure.
+        let (bound, cond) = (field(a, "binding"), field(a, "condition"));
+        if kind(field(args(cond), "left")) == Some("EventHistory") {
+            return super::m1p_history::opponent_history(bound, cond);
+        }
+        measure(bound, cond).map(Cond::OpponentHasMore)
     })
 }
 

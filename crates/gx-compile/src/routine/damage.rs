@@ -10,7 +10,9 @@ use gx_ir::effect::{Effect, Recipient, TargetKind};
 use gx_ir::filter::ObjRef;
 
 use super::seats;
-use super::{Compiled, Text, amount, each_obj, each_seat, one_obj, resolve_obj};
+use super::{
+    Compiled, Text, amount, each_obj, each_seat, event_group_filter_ref, one_obj, resolve_obj,
+};
 use crate::filter::Refusal;
 
 /// Compiles an `Effect::Damage` or `Effect::DamageFrom` instruction `e` into
@@ -75,10 +77,54 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             // instead of the followed register.
             (format!("r{}", t.copy(*s)), to, n)
         }
+        Effect::DamageFrom {
+            source: ObjRef::EventSubject,
+            to,
+            amount: n,
+        } => return by_event_subject(to, n, c, t),
         Effect::DamageFrom { .. } => return Err("compile:damage source".into()),
         _ => return Err("compile:damage op".into()),
     };
     let n = amount(n, c, t)?;
+    deal(&src, to, &n, alone, c, t)
+}
+
+/// "It deals N damage" by the object the trigger fired for (CR 603.2, 120.3):
+/// a loop over the one-member event group whose member is the damage source,
+/// so a member that left reads from the copy the group held (CR 608.2h). Only a
+/// trigger body has an event.
+fn by_event_subject(
+    to: &Recipient,
+    n: &gx_ir::value::Value,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if !t.trigger {
+        return Err("engine:event subject outside a trigger".into());
+    }
+    let n = amount(n, c, t)?;
+    let group = event_group_filter_ref(c);
+    let member = t.reg()?;
+    let head = t.pc();
+    t.lines.push(String::new());
+    deal(&format!("r{member}"), to, &n, t.batched, c, t)?;
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_OBJ r{member}, {group}, #{end}");
+    }
+    Ok(())
+}
+
+/// The damage ops from source operand `src` to `to`.
+fn deal(
+    src: &str,
+    to: &Recipient,
+    n: &str,
+    alone: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     let op = |o: &str| format!("DEAL_DAMAGE {src}, {o}, {n}");
     match to {
         Recipient::Target(i) if alone => seats::target_arm(*i, t, op)?,

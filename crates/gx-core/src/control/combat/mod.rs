@@ -52,7 +52,7 @@ pub mod block;
 mod checks;
 pub mod damage;
 pub mod declared;
-mod defended;
+pub(crate) mod defended;
 mod pay;
 pub mod require;
 pub(crate) mod reselect;

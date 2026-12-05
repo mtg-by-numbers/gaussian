@@ -1,9 +1,12 @@
 # A description that names a source means a source in any zone (CR 109.2c):
 # "damage sources your opponents control would deal" reaches a spell on the
 # stack, not only a permanent. p1's shield prevents the damage an opponent's
-# spell deals to p1's creature, and does not touch p1's own spell.
+# spell deals to p1's creature, and does not touch p1's own spell. A static
+# prevention keyed to a source's properties "applies to sources that are
+# permanents with that property and to any sources that aren't on the
+# battlefield that have that property" (CR 609.7c).
 scenario a-source-may-be-a-spell-on-the-stack
-cites 109.2c 615.2
+cites 109.2c 615.2 609.7c
 source cr-rule 109.2c
 seats 2
 format duel

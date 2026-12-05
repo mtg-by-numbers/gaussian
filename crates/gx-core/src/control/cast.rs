@@ -64,6 +64,7 @@ pub(crate) mod legend;
 mod list_help;
 pub(crate) mod modes;
 pub(crate) mod origin;
+mod required_cost;
 mod targets;
 mod total;
 mod turn_bound;
@@ -366,6 +367,10 @@ fn castable_card<
         return Ok(false);
     }
     if late && turn_bound::refuses(cx, memo, seat, (card, face))? {
+        return Ok(false);
+    }
+    // CR 601.2b, 118.3: a required discard or sacrifice nothing can pay is no cast.
+    if cx.env.has_casting && required_cost::refuses(cx, seat, slot, (card, face))? {
         return Ok(false);
     }
     if !MODS && !FLEX && !command && list_help::cells_first(cx, memo, seat, spell.x) {

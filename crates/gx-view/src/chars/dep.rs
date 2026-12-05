@@ -249,6 +249,7 @@ pub(super) fn layer(
         (1u32 << ng) - 1
     };
     let mut applied = 0u32;
+    let mut first: Option<[u32; MAX]> = None;
     while applied != all {
         let mut waits = [0u32; MAX];
         for gx in 0..ng {
@@ -266,6 +267,11 @@ pub(super) fn layer(
                     *wx |= 1 << gy;
                 }
             }
+        }
+        // Engine point (CR 613.8c): the waits are decided once, before the
+        // first application, and never reevaluated.
+        if gx_state::mutant::on("dependency-waits-once") {
+            waits = *first.get_or_insert(waits);
         }
         let chosen = pick(&waits, applied, ng);
         let mask = groups.get(chosen).copied().unwrap_or(0);

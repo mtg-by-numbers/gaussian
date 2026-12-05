@@ -1,0 +1,28 @@
+# "If an event can't happen, a player can't choose to pay a cost that
+# includes that event" (CR 614.17b). Paying life is losing life (CR 119.4),
+# so under an opponent's "your opponents can't lose life" an ability that
+# costs 2 life is not offered; once the effect is gone it is.
+scenario a-cost-that-includes-an-event-that-cant-happen-cannot-be-paid
+cites 614.17b
+source cr-rule 614.17b
+seats 2
+format duel
+tag activate cost life replace
+def "Pale Ledger" artifact activated {0} "GAIN_LIFE ctx.controller, #5; RET" cost pay life 2
+
+[setup]
+card p2 battlefield "Stub Opponents Cant Lose" as @guard
+card p1 battlefield "Pale Ledger" as @ledger
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @ledger
+
+[actions]
+p1 op EXILE @guard
+
+[expect]
+offered activate @ledger

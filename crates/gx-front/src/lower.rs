@@ -43,6 +43,7 @@ pub mod atkdef;
 pub mod cmdr;
 pub mod costred;
 pub mod enter;
+pub mod evsubj;
 pub mod flow;
 pub mod gift;
 pub mod grant;

@@ -25,6 +25,7 @@ use gx_prog::filter::{
 
 use crate::layout::keyword_bit;
 
+mod clause;
 mod operand;
 mod operand_read;
 mod operand_reg;
@@ -32,6 +33,7 @@ mod operand_x;
 mod relation;
 pub(crate) use relation::forward_ref;
 mod subtypes;
+use clause::{clause, simplify};
 mod word;
 pub use subtypes::Subtypes;
 
@@ -97,7 +99,8 @@ pub mod fills {
 
     /// A spell's or an ability's target spec, at choice, at castability and on
     /// resolution (CR 601.2c, 602.2b, 603.3d, 608.2b).
-    pub const TARGET: u16 = operand_x::AT_TARGET | operand_read::AT_TARGET | relation::AT_TARGET;
+    pub const TARGET: u16 =
+        operand_x::AT_TARGET | operand_read::AT_TARGET | relation::AT_TARGET | needs::DEFENDING;
     /// A cost leg's object filter, at payment (CR 601.2h).
     pub const COST: u16 = operand_x::AT_COST;
     /// A blocking restriction, as blockers are declared (CR 509.1b).
@@ -213,7 +216,7 @@ fn literal(
                 Relation::You => defender::YOU,
                 Relation::Opponent => defender::OTHER,
                 // A target player's seat is not a code the atom has.
-                Relation::TargetPlayer(_) => {
+                Relation::TargetPlayer(_) | Relation::DefendingPlayerOfSource => {
                     return Err("engine:attacking player relation".into());
                 }
             };
@@ -253,6 +256,17 @@ fn literal(
         Filter::Controller(Relation::TargetPlayer(_))
         | Filter::Owner(Relation::TargetPlayer(_)) => {
             return Err("engine:target player not built".into());
+        }
+        // CR 506.2: the controller is the defending player of the source, an
+        // attacking creature; only a target spec's engine fills it.
+        Filter::Controller(Relation::DefendingPlayerOfSource) => Lit::Atom(
+            atom::DEFENDING_PLAYER,
+            if neg { cmp::NE } else { cmp::EQ },
+            1,
+        ),
+        // A player's possessions are never "the defending player's" by owner.
+        Filter::Owner(Relation::DefendingPlayerOfSource) => {
+            return Err("engine:defending player owner".into());
         }
         Filter::Controller(r) => Lit::Patch(relation_patch(*r, false, neg)),
         Filter::Owner(r) => Lit::Patch(relation_patch(*r, true, neg)),
@@ -493,126 +507,6 @@ fn dnf(f: &Filter, neg: bool, site: Site, st: &Subtypes, sx: &Scratch<'_>) -> Re
     })
 }
 
-/// Whether conjunction `a` subsumes `b` (every object matching `b` matches `a`).
-fn subsumes(a: &Conj, b: &Conj) -> bool {
-    let (ca, aa) = a;
-    let (cb, ab) = b;
-    (ca.patch == patch::NONE || ca.patch == cb.patch)
-        && (ca.mask & !cb.mask) == 0
-        && (cb.want & ca.mask) == ca.want
-        && aa.iter().all(|x| ab.contains(x))
-}
-
-/// Simplifies DNF conjunctions by deduplicating atoms, merging 1-bit
-/// complementary clauses and dropping subsumed clauses.
-fn simplify(mut list: Vec<Conj>) -> Vec<Conj> {
-    for (_, a) in &mut list {
-        a.sort_unstable();
-        a.dedup();
-    }
-    loop {
-        let mut merged = false;
-        'outer: for i in 0..list.len() {
-            for j in i + 1..list.len() {
-                if list[i].0.patch == list[j].0.patch
-                    && list[i].0.mask == list[j].0.mask
-                    && list[i].1 == list[j].1
-                {
-                    let diff = list[i].0.want ^ list[j].0.want;
-                    if diff.count_ones() == 1 {
-                        list[i].0.mask &= !diff;
-                        list[i].0.want &= !diff;
-                        list.remove(j);
-                        merged = true;
-                        break 'outer;
-                    }
-                }
-            }
-        }
-        if !merged {
-            break;
-        }
-    }
-    let mut keep: Vec<Conj> = Vec::with_capacity(list.len());
-    for c in list {
-        if keep.iter().any(|k| subsumes(k, &c)) {
-            continue;
-        }
-        keep.retain(|k| !subsumes(&c, k));
-        keep.push(c);
-    }
-    keep
-}
-
-/// The patch holding both `p` and `q`, `None` when a controller (or an owner)
-/// half of one contradicts the other's.
-fn merge_patch(p: u8, q: u8) -> Option<u8> {
-    let half = |has: fn(u8) -> bool, ne: fn(u8) -> bool| match (has(p), has(q)) {
-        (true, true) if ne(p) != ne(q) => Err(()),
-        (true, _) => Ok(Some(ne(p))),
-        (_, true) => Ok(Some(ne(q))),
-        _ => Ok(None),
-    };
-    let c = half(patch::has_ctrl, patch::ctrl_ne).ok()?;
-    let o = half(patch::has_owner, patch::owner_ne).ok()?;
-    Some(match (c, o) {
-        (Some(false), None) => patch::CTRL_EQ,
-        (Some(true), None) => patch::CTRL_NE,
-        (None, Some(false)) => patch::OWNER_EQ,
-        (None, Some(true)) => patch::OWNER_NE,
-        (Some(c), Some(o)) => patch::CTRL_EQ_OWNER_EQ + 2 * u8::from(c) + u8::from(o),
-        (None, None) => patch::NONE,
-    })
-}
-
-/// One conjunction as a clause and its atoms, None when contradictory.
-fn clause(lits: &[Lit]) -> Result<Option<Conj>, Refusal> {
-    let (mut mask, mut want, mut p) = (0u128, 0u128, patch::NONE);
-    let mut atoms = Vec::new();
-    for l in lits {
-        match *l {
-            Lit::Sig(m, w) => {
-                if mask & m & (want ^ w) != 0 {
-                    return Ok(None);
-                }
-                mask |= m;
-                want |= w;
-            }
-            Lit::Patch(q) if p == patch::NONE || p == q => p = q,
-            // CR 108.3, 109.4: a controller and an owner relation combine; two
-            // of one kind that differ contradict.
-            Lit::Patch(q) => match merge_patch(p, q) {
-                Some(both) => p = both,
-                None => return Ok(None),
-            },
-            Lit::Atom(k, c, v) => atoms.push((k, c, v)),
-            Lit::True => {}
-        }
-    }
-    // A one-hot field holds one bit: two wanted zones contradict.
-    if (want >> sig::ZONE & 0xff).count_ones() > 1 {
-        return Ok(None);
-    }
-    // A TYPE_ANY atom contradicts when the clause forces every bit in its mask to 0.
-    let (tmask, twant) = ((mask >> sig::TYPES) as u16, (want >> sig::TYPES) as u16);
-    for &(k, c, v) in &atoms {
-        if k == atom::TYPE_ANY && c == cmp::EQ {
-            let m = v as u16;
-            if m == 0 || (tmask & m == m && twant & m == 0) {
-                return Ok(None);
-            }
-        }
-    }
-    Ok(Some((
-        Clause {
-            mask,
-            want,
-            patch: p,
-        },
-        atoms,
-    )))
-}
-
 /// Compiles one filter for `site`, numbering subtypes in `st`, at a site
 /// whose engine fills nothing beyond the object: a compare against a value
 /// that is not a constant refuses (`engine:filter number`), and so does a
@@ -648,9 +542,14 @@ pub(crate) fn compile_in(
     sx: &Scratch<'_>,
 ) -> Result<pf::Filter, Refusal> {
     let pf = build(f, site, st, sx)?;
-    let missing = pf.needs & (needs::X | needs::OPERANDS | needs::TARGETS) & !fills;
+    let missing =
+        pf.needs & (needs::X | needs::OPERANDS | needs::TARGETS | needs::DEFENDING) & !fills;
     if missing & needs::TARGETS != 0 {
         return Err("engine:filter same object".into());
+    }
+    // CR 506.2: only a target spec's engine fills the defending player.
+    if missing & needs::DEFENDING != 0 {
+        return Err("engine:defending player site".into());
     }
     if missing != 0 {
         return Err(operand::NUMBER.into());
