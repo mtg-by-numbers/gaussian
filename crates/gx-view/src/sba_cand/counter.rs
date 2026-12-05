@@ -111,7 +111,10 @@ pub fn counters_total(pool: &[CounterCell], s: &Slot) -> u32 {
 /// CR 122.1): the count of counter kind `kind`, or every counter for
 /// `gx_prog::filter::atom::ANY_COUNTER`, clamped to `i16::MAX`.
 pub fn filter_count(pool: &[CounterCell], s: &Slot, kind: u8) -> i16 {
-    let n = if kind == gx_prog::filter::atom::ANY_COUNTER {
+    let any = kind == gx_prog::filter::atom::ANY_COUNTER;
+    let n = if any && gx_state::mutant::on("counter-any-reads-plus-one-only") {
+        counters_in(pool, s, PLUS_ONE)
+    } else if any || gx_state::mutant::on("counter-count-ignores-kind") {
         counters_total(pool, s)
     } else {
         counters_in(pool, s, kind)

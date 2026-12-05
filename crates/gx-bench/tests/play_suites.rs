@@ -20,7 +20,7 @@ use play::{Fail, Opts, RunFile, execute};
 const SMOKE: &str = include_str!("../../../runs/smoke.toml");
 const SEARCH_SMOKE: &str = include_str!("../../../runs/search-smoke.toml");
 const PAIRS_SMOKE: &str = include_str!("../../../runs/pairs-smoke.toml");
-const SUITES: [(&str, &str); 7] = [
+const SUITES: [(&str, &str); 8] = [
     ("smoke.toml", SMOKE),
     ("search-smoke.toml", SEARCH_SMOKE),
     ("pairs-smoke.toml", PAIRS_SMOKE),
@@ -36,6 +36,10 @@ const SUITES: [(&str, &str); 7] = [
     (
         "m1-soak-names.toml",
         include_str!("../../../runs/m1-soak-names.toml"),
+    ),
+    (
+        "stall-1994.toml",
+        include_str!("../../../runs/stall-1994.toml"),
     ),
 ];
 const IDS: [(&str, &str); 4] = [

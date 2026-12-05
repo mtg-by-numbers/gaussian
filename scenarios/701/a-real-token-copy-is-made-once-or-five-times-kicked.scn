@@ -1,0 +1,50 @@
+# Four seats. A real sorcery (Oracle id fb60739e-1dc3-481d-a056-ad72e665c680)
+# with kicker: "Create a token that's a copy of target creature. If this spell
+# was kicked, create five of those tokens instead." Each token takes the
+# creature's copiable values (CR 707.2): a 2/2 with its name. Unkicked it makes
+# one token; kicked it makes five (CR 701.7a: the specified number of tokens).
+scenario a-real-token-copy-is-made-once-or-five-times-kicked
+cites 701.7a
+source cr-rule 701.7a
+seats 4
+format commander
+tag copy token oracle multiplayer
+def "Stand-in Rite" oracle fb60739e-1dc3-481d-a056-ad72e665c680
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Rite" as @once
+card p1 hand "Stand-in Rite" as @kicked
+card p2 battlefield "Plain Cub" as @cub
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {U}{U}{U}{U}{9}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @once kick 0 target @cub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+count p1 battlefield 1
+zone @once graveyard
+
+[actions]
+p1 cast @kicked kick 1 target @cub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 6 creature
+count p1 battlefield 6
+count p2 battlefield 1
+zone @kicked graveyard

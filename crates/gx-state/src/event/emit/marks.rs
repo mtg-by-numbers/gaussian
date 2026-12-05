@@ -219,7 +219,7 @@ impl<B: MarkOps> Restore<'_, '_, '_, B> {
             return false;
         }
         let v = u32::from_le_bytes([p[0], p[1], p[2], p[3]]);
-        let per_set = self.r.locked.len() / 16;
+        let per_set = self.r.locked.len() / ce_scope::SETS as usize;
         let (words, f) = match pool_id {
             pool::FREE => (&mut *self.r.free, facet::ZONE),
             pool::COUNTER_FREE => (&mut *self.r.counter_free, facet::COUNTERS),

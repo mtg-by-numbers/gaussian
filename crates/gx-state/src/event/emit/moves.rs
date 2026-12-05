@@ -105,8 +105,9 @@ impl<B: MarkOps> Regions<'_, B> {
             cell = self.counter_spill[cell as usize].next;
             steps += 1;
         }
-        let words = self.locked.len() / 16;
-        for set in 0..16 {
+        let sets = ce_scope::SETS as usize;
+        let words = self.locked.len() / sets;
+        for set in 0..sets {
             let w = set * words + si / 32;
             if self.locked[w] & (1 << (si % 32)) != 0 {
                 self.save_word(pool::LOCKED, w, ev)?;

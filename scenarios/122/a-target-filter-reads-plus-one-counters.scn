@@ -1,0 +1,48 @@
+# A target described as "a creature you control with a +1/+1 counter on it"
+# is legal only for a creature that has at least one counter of that kind
+# (CR 122.1a): a real instant (Oracle id 3836cf33-bd1d-485d-94a2-85ea210ddf7a)
+# is not castable while the only creature its controller has carries a counter
+# of another kind, and is castable, and fights, once that creature has a
+# +1/+1 counter.
+scenario a-target-filter-reads-plus-one-counters
+cites 122.1a
+source cr-rule 122.1a
+seats 2
+format duel
+tag counters target oracle
+def "Brawl Trick" oracle 3836cf33-bd1d-485d-94a2-85ea210ddf7a
+def "Moss Cub" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+def "Rock Lizard" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p1 hand "Brawl Trick" as @trick
+card p1 battlefield "Moss Cub" as @cub counter stun 1
+card p2 battlefield "Rock Lizard" as @lizard
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# A stun counter is a counter, but not a +1/+1 counter: no legal first target.
+[expect]
+not-castable @trick
+zone @lizard battlefield
+
+# One +1/+1 counter makes the cub a legal target (CR 122.1), and the fight
+# deals damage equal to its power (8, CR 701.14a): the lizard is destroyed.
+[actions]
+p1 op ADD_COUNTERS @cub +1/+1 1
+
+[expect]
+castable @trick
+power @cub 8
+
+[actions]
+p1 cast @trick target @cub target @lizard
+p1 pass
+p2 pass
+
+[expect]
+zone @lizard graveyard
+zone @cub battlefield
