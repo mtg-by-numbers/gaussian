@@ -8,8 +8,8 @@
 //! cargo run -p gx-scenario --bin gx-ledger -- --tickets .spike/tickets
 //! cargo run -p gx-scenario --bin gx-ledger -- --affected crates/gx-core/src/control/sba.rs
 //! cargo run -p gx-scenario --bin gx-ledger -- --run-only
-//! cargo run --release -p gx-scenario --bin gx-ledger -- --suggest-cites
-//! cargo run --release -p gx-scenario --bin gx-ledger -- --titles
+//! cargo run -p gx-scenario --bin gx-ledger -- --suggest-cites
+//! cargo run -p gx-scenario --bin gx-ledger -- --titles
 //! cargo run -p gx-scenario --bin gx-ledger -- --files scenarios/119/a-duel-starts-at-twenty.scn
 //! ```
 //!
@@ -31,6 +31,11 @@
 //! scenario could close. Both print the usual summary to stderr, and reject every other
 //! mode flag.
 //!
+//! Run it in a debug build: a release build (`--release`, Bazel `-c opt`) compiles the engine
+//! points out (`gx_state::mutant::LIVE` is false), so every mode that runs mutants exits 2
+//! rather than read engine-point rows as `not-impl`. `--run-only`, `--affected` and `--files`
+//! without `--mutant` run no mutant and work in either profile.
+//!
 //! Exit status 1 when a scenario is invalid or fails, or a rule map has a problem
 //! (`--files` exits 0 whatever the verdicts are, and 2 on a usage error, missing file
 //! or missing repo root).
@@ -44,6 +49,19 @@ use gx_scenario::{dsl, ledger, run};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+
+/// True when engine points are registered but compiled out, so a mutant run would
+/// silently kill nothing.
+fn points_compiled_out(live: bool, registered: bool) -> bool {
+    registered && !live
+}
+
+/// Whether this invocation runs a mutant: the full ledger and its `--suggest-cites` and
+/// `--titles` derivations, or `--files` with `--mutant`. `--run-only`, `--affected` and plain
+/// `--files` run only the real (or dry) engine.
+fn runs_mutants(a: &Args) -> bool {
+    !a.run_only && a.affected.is_empty() && (a.files.is_empty() || a.mutant.is_some())
+}
 
 /// The command line.
 #[derive(Default)]
@@ -282,6 +300,13 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let registered = run::engine::Mutation::variants().any(|m| m.engine_point().is_some());
+    if runs_mutants(&args) && points_compiled_out(gx_state::mutant::LIVE, registered) {
+        eprintln!(
+            "gx-ledger: engine points are compiled out (gx_state::mutant::LIVE is false); run it in a debug build"
+        );
+        return ExitCode::from(2);
+    }
     let Some(root) = ledger::root() else {
         eprintln!("gx-ledger: no repo root (tools/spike/cr-ids.txt) found");
         return ExitCode::from(2);
@@ -376,6 +401,26 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compiled_out_points_refuse_only_when_registered() {
+        assert!(points_compiled_out(false, true));
+        assert!(!points_compiled_out(true, true));
+        assert!(!points_compiled_out(false, false));
+        assert!(!points_compiled_out(true, false));
+    }
+
+    #[test]
+    fn guard_covers_exactly_the_mutant_modes() {
+        let go = |v: &[&str]| runs_mutants(&parse_args(&s(v)).expect("parses"));
+        assert!(go(&[]));
+        assert!(go(&["--suggest-cites"]));
+        assert!(go(&["--titles"]));
+        assert!(go(&["--mutant", "X", "--files", "a.scn"]));
+        assert!(!go(&["--run-only"]));
+        assert!(!go(&["--files", "a.scn"]));
+        assert!(!go(&["--affected", "a.rs"]));
+    }
 
     fn s(items: &[&str]) -> Vec<String> {
         items.iter().map(|x| (*x).to_string()).collect()

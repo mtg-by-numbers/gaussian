@@ -54,6 +54,9 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(match o.kind {
         // CR 107.1a, 604.3: the number of objects, now.
         kind::COUNT => {
+            if gx_state::mutant::on("count-operand-reads-zero") {
+                return Ok(0);
+            }
             let who = whose(cx, fx);
             let (prog, facts, view) = (cx.env.derive.prog, cx.g.facts(), cx.d.view());
             count::count(prog, &facts, &view, o.arg, who)
@@ -113,6 +116,7 @@ fn source_prop<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let live = store::resolve(cx.g.regions().slots, ObjRef::from_u32(src));
     let entry = match live {
         Some(si) => gx_view::chars::get(&cx.d.view(), usize::from(si)),
+        None if gx_state::mutant::on("prop-of-drops-lki") => None,
         None => store::resolve(cx.g.regions().slots, ObjRef::from_u32(q))
             .and_then(|si| crate::act::ability_source_lki(cx.g, usize::from(si), src)),
     };
