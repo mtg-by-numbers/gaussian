@@ -9,7 +9,7 @@ use gx_bench::transition::n4::{Policy, RealWorld, Seating};
 use gx_blob::StoreCodec;
 use gx_core::control::{DecisionKind, Outcome, Topic, game::Options};
 use gx_prog::card::DeckFacts;
-use gx_state::journal::Full;
+use gx_state::journal::{Full, NoJournal};
 use gx_state::store::n4::Store;
 
 use super::metrics::Metrics;
@@ -31,6 +31,10 @@ pub struct Setup {
     pub policy: Policy,
     /// Per seat position: the `[seat.search]` settings of a search seat.
     pub search: [Option<Search>; 4],
+    /// `[game] seats`: 4 (Commander) or 2 (Limited, the order's first two).
+    pub seats: usize,
+    /// `[run] record`: play with the `Full` journal and reach counts.
+    pub record: bool,
 }
 
 impl Default for Setup {
@@ -39,6 +43,8 @@ impl Default for Setup {
             options: Options::DEFAULT,
             policy: Policy::Commander,
             search: [None; 4],
+            seats: 4,
+            record: true,
         }
     }
 }
@@ -51,6 +57,8 @@ impl Setup {
                 autopay: rf.run.game.autopay,
             },
             search: core::array::from_fn(|k| rf.seats[k].search),
+            seats: usize::from(rf.run.game.seats),
+            record: rf.run.record,
             ..Setup::default()
         }
     }
@@ -217,7 +225,14 @@ fn drive(
             }
             None => {
                 let armed = gx_alloc::check::arm();
-                let r = w.play_j::<Full>(&d).map_err(|e| format!("{e:?}"));
+                // An unrecorded game keeps no journal (`NoJournal`): the
+                // illegal-action undo works without one (04 "Illegal actions").
+                let r = if w.reach.is_some() {
+                    w.play_j::<Full>(&d)
+                } else {
+                    w.play_j::<NoJournal>(&d)
+                }
+                .map_err(|e| format!("{e:?}"));
                 st.allocs = st.allocs.saturating_add(armed.disarm());
                 r
             }
@@ -249,15 +264,24 @@ fn drive(
 }
 
 impl Table {
-    fn seating(&self, book: RealBook, seed: u64, setup: &Setup) -> (Real, Seating) {
+    fn seating(&self, book: RealBook, seed: u64, setup: &Setup, record: bool) -> (Real, Seating) {
+        // A two-seat game: the seats past it get no library, which ends the
+        // seat list (`Seating::libraries`), and no commander.
+        let two = setup.seats < 4;
         let seating = Seating {
-            libraries: self.libraries.clone(),
-            commanders: self.commanders,
+            libraries: core::array::from_fn(|k| {
+                if k < setup.seats {
+                    self.libraries[k].clone()
+                } else {
+                    Vec::new()
+                }
+            }),
+            commanders: if two { [None; 4] } else { self.commanders },
             seed,
-            commander: true,
+            commander: !two,
             options: setup.options,
             policy: self.policy,
-            record: true,
+            record,
         };
         let real = Real {
             lowerable: self.lowerable,
@@ -286,7 +310,8 @@ impl Table {
         setup: &Setup,
         x: &mut Extras,
     ) -> (Played, Option<RealBook>) {
-        let (real, seating) = self.seating(book, seed, setup);
+        // A trace needs the record whatever the run file says.
+        let (real, seating) = self.seating(book, seed, setup, setup.record || x.trace.is_some());
         // A traced game logs into a replay record too (its bundle re-applies it).
         Reach::replay_next(x.trace.is_some());
         let seated = RealWorld::seat(real, seating);
