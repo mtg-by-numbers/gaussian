@@ -136,26 +136,106 @@ pub(crate) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 ) -> Result<(), StepError> {
     // CR 115.3: a divided spell's targets are one instance of the word
     // "target", so an earlier one is not offered again.
-    let taken = if i > 0 && lookahead {
+    let taken = if i > 0 && lookahead && !gx_state::mutant::on("divided-targets-may-repeat") {
         divided_taken(cx, me, i.min(MAX_TARGET_REFS))
     } else {
         None
     };
     if let Some(taken) = taken {
-        let again = |c: u32| {
-            taken
-                .iter()
-                .take(i)
-                .any(|&v| match c.checked_sub(OBJECT_BASE) {
-                    Some(slot) => v >= SEAT_LIMIT && v & 0xffff == slot,
-                    None => v == c,
-                })
-        };
         return listed_inner(cx, (specs, i), (me, lookahead), by_source, |c| {
-            again(c) || each(c)
+            repeats(c, taken.get(..i).unwrap_or(&[])) || each(c)
         });
     }
     listed_inner(cx, (specs, i), (me, lookahead), by_source, each)
+}
+
+/// Whether candidate `c` names an object or seat already in `taken` (target
+/// values as [`cast::targets_of`] writes them): CR 115.3.
+fn repeats(c: u32, taken: &[u32]) -> bool {
+    taken.iter().any(|&v| match c.checked_sub(OBJECT_BASE) {
+        Some(slot) => v >= SEAT_LIMIT && v & 0xffff == slot,
+        None => v == c,
+    })
+}
+
+/// Whether the specs of a divided spell not yet cast can all be given
+/// different targets (CR 115.3, 601.2c): one instance of the word "target",
+/// so a spell with fewer distinct legal targets than specs has no complete
+/// choice and is not offered. Tries each spec's candidates in ascending order,
+/// leaving out those an earlier spec took, and backs out when a later spec
+/// has none.
+pub(crate) fn distinct<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    specs: &[Target],
+    me: u16,
+    by_source: (u8, u32),
+) -> Result<bool, StepError> {
+    if gx_state::mutant::on("divided-castability-counts-repeats") {
+        return Ok(true);
+    }
+    let mut taken = [0u32; 8];
+    let mut chosen = [0u32; MAX_TARGET_REFS];
+    distinct_from(cx, specs, 0, (me, by_source), (&mut taken, &mut chosen))
+}
+
+fn distinct_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    specs: &[Target],
+    k: usize,
+    (me, by_source): (u16, (u8, u32)),
+    (taken, chosen): (&mut [u32; 8], &mut [u32; MAX_TARGET_REFS]),
+) -> Result<bool, StepError> {
+    let Some(t) = specs.get(k) else {
+        return Ok(true);
+    };
+    if k >= 8 || t.gift_only || t.kicked_only {
+        return distinct_from(cx, specs, k + 1, (me, by_source), (taken, chosen));
+    }
+    let mut skip = 0usize;
+    loop {
+        let (mut seen, mut found) = (0usize, None);
+        let before = taken.get(..k).unwrap_or(&[]);
+        candidates_with(cx, t, me, by_source, Some(&*chosen), |c| {
+            if repeats(c, before) {
+                return true;
+            }
+            if seen == skip {
+                found = Some(c);
+                return false;
+            }
+            seen += 1;
+            true
+        })?;
+        let Some(c) = found else {
+            return Ok(false);
+        };
+        let obj = object_of(cx, c);
+        if let Some(e) = taken.get_mut(k) {
+            *e = if obj == 0 { c } else { obj };
+        }
+        if let Some(e) = chosen.get_mut(k) {
+            *e = obj;
+        }
+        if distinct_from(cx, specs, k + 1, (me, by_source), (taken, chosen))? {
+            return Ok(true);
+        }
+        skip += 1;
+    }
+}
+
+/// Whether answer `v` for target `i` of the divided spell `o` repeats one it
+/// chose for an earlier target (CR 115.3, 601.2c): the answer is refused.
+pub(crate) fn answer_repeats<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    v: u32,
+    i: u8,
+) -> bool {
+    if i == 0 || gx_state::mutant::on("divided-answer-may-repeat") {
+        return false;
+    }
+    divided_taken(cx, o.slot, usize::from(i).min(MAX_TARGET_REFS))
+        .is_some_and(|t| t.iter().take(usize::from(i)).any(|&x| x == v))
 }
 
 /// The first `n` targets the divided spell in slot `me` has chosen (`None`
@@ -171,9 +251,6 @@ fn divided_taken<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         return None;
     }
     if cx.env.derive.prog.spell(s.card, s.face)?.divide == 0 {
-        return None;
-    }
-    if gx_state::mutant::on("divided-targets-may-repeat") {
         return None;
     }
     let o = ObjRef {

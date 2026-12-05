@@ -694,8 +694,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let i = cx.read(at + CURSOR, 1) as u8;
     let n = cx.read(at + N_TGT, 1) as u8;
     let a = arg_of(action);
-    // 601.2c, 115.5: only a listed candidate, never the spell itself
-    // (REVIEW-main F12).
+    // 601.2c, 115.5: only a listed candidate, never the spell itself (REVIEW-main F12).
     let seats = cx.seats() as u32;
     if (a < SLOT_BASE && a >= seats) || a == SLOT_BASE + u32::from(o.slot) {
         return Err(StepError::OutOfRange);
@@ -723,7 +722,8 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let by = controller(cx.g, o);
     let colours = target::source_colours(cx, o.to_u32())?;
-    if !target::legal(cx, &spec, v, (by, o.to_u32()), colours)? {
+    let ok = target::legal(cx, &spec, v, (by, o.to_u32()), colours)?;
+    if !ok || candidates::feasible::joint::answer_repeats(cx, o, v, i) {
         return Err(StepError::OutOfRange);
     }
     let b = cx.batch()?;
