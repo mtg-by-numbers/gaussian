@@ -85,18 +85,17 @@ twice is refused with `file:line`. Parser and tests: `examples/play/spec.rs`.
 | Key | Meaning |
 |---|---|
 | `pairs = K` | `seeds = [first, first + K - 1]`; `first_seed` (default 0) names `first`. Refused with `seeds`; `first_seed` is refused without `pairs`. |
-| `seat_swap = true` | `[game] seats = 2` only: each seed plays orders `0123` and `1023`, so each of the two decks is dealt to both seat positions on the same seed. `false` plays `0123` alone. Refused with `orders`. |
+| `seat_swap = true` | `[game] seats = 2` only: each seed is one deal (the same seed, each deck at its seat), played twice: order `0123`, then order `0123s` with the policies of seat positions 0 and 1 exchanged. `false` plays `0123` alone. Refused with `orders`. |
 | `a`, `b` | policy specs for seat 0 and seat 1 of a two-seat run (`[game] seats = 2`); seats 2 and 3 take `b`'s and are never dealt. Both or neither; refused with `[[seat]]`. |
 | `max_decisions = N` | the decision cap, exactly `cap`. Refused with `cap`. |
-| `max_turns = N` | read, and refused unless it is the turn cap the runner has (`game::TURNS`, 240): the turn cap is not settable yet. |
+| `max_turns = N` | the turn cap of every game: a game still running when its turn count passes `N` ends as `turncap` (its row's `turns` is `N + 1`). Default 240, the cap before the key was read. `0` is refused. |
 
 The match keys are not read in continuous mode.
 
-`seat_swap` swaps the decks between the seat positions; a seat keeps its policy. Each
-policy therefore plays each deck once per seed, but the two games of a pair are not the
-same deal (a deal is a function of the seed and the seat position's deck). Moving a policy
-between seat positions on one deal needs a per-game seat table in the runner and is not
-built.
+A swapped game (`0123s`) is the same deal as its plain game: only the policies move. Its row's
+`seats` label lists the policy at each seat position, so the two rows of a pair differ there. `winners`
+stays the seat positions; `[[expect.seat]]` and the summary's `policies` and `seats` shares count a win
+for the policy of that seat in the plain game, wherever the swapped game seated it.
 
 ### Policy specs
 

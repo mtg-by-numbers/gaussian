@@ -1,6 +1,6 @@
 # The common match vocabulary: a flat search seat (`pimc`) against the uniform
-# baseline (`random`), two decks, two pairs, each pair played with the decks in
-# both seats. The test plays it (well under a minute) to show the keys reach a
+# baseline (`random`), two decks, two pairs, each pair one deal played twice with the policies
+# swapped between the seats. The test plays it (well under a minute) to show the keys reach a
 # real two-seat game.
 [run]
 name = "pairs-smoke"

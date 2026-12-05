@@ -706,16 +706,18 @@ fn pairs_smoke_plays_both_orders_of_each_pair_shard_c() {
         return;
     };
     assert_eq!(d.failures, Vec::<String>::new(), "{}", d.summary);
-    // Two pairs, each on both orders of the two decks.
+    // Two pairs, each the same deal played twice, the policies swapped.
     assert_eq!(d.rows.len(), 4);
     let mut orders: Vec<&str> = d.rows.iter().map(|r| r.order.as_str()).collect();
     orders.dedup();
-    assert_eq!(orders, ["0123", "1023"]);
-    assert!(
-        d.rows
-            .iter()
-            .all(|r| r.seats == "search[strategy=flat;sims=8;max_steps=32],uniform,uniform,uniform"),
-        "{:?}",
-        d.rows[0].seats
-    );
+    assert_eq!(orders, ["0123", "0123s"]);
+    let (pimc, rand) = ("search[strategy=flat;sims=8;max_steps=32]", "uniform");
+    for r in &d.rows {
+        let want = if r.order == "0123" {
+            format!("{pimc},{rand},{rand},{rand}")
+        } else {
+            format!("{rand},{pimc},{rand},{rand}")
+        };
+        assert_eq!(r.seats, want);
+    }
 }
