@@ -52,6 +52,7 @@ gx_tests(
         "adventure",
         "after_move",
         "anchor_words",
+        "backup",
         "attack_history",
         "cant_be_countered",
         "case_layout",
