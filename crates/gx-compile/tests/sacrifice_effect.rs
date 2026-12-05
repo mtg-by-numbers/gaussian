@@ -246,3 +246,29 @@ fn a_sacrifice_after_a_search_takes_another_set_register() {
     let c = routine::compile(&body, &Subtypes::default()).expect("compiles");
     assert_eq!(c.regs >> 4, 2, "s0 for the search, s1 for the picks");
 }
+
+/// CR 701.21a, 400.7: "sacrifice this" moves the source to its owner's
+/// graveyard only while the ability's controller controls it; a source that
+/// left is a new object, whose dead read skips the move.
+#[test]
+fn sacrifice_this_moves_the_source_under_a_control_guard() {
+    let body = |players| Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Sacrifice {
+            players,
+            set: ObjSet::One(ObjRef::Source),
+            one: false,
+        }],
+    };
+    let ctl = gx_prog::filter::prop::CONTROLLER;
+    assert_ops(
+        &body(PlayerSet::One(PlayerRef::You)),
+        &format!(
+            "GET r0, ctx.self, #{ctl}\nEQ r0, r0, ctx.controller\nJUMP_IF r0, #4\nJUMP #5\n\
+             MOVE ctx.self, #3, #2"
+        ),
+        0,
+    );
+    let e = routine::compile(&body(PlayerSet::All), &Subtypes::default()).unwrap_err();
+    assert_eq!(e, "engine:sacrifice players");
+}
