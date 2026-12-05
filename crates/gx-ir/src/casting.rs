@@ -84,4 +84,9 @@ pub enum Casting {
     /// battlefield of every controller, or the caster's graveyard, filtered
     /// by card types.
     ReduceByCount(Box<crate::filter::ObjSet>),
+    // M1P-13b (IR_VERSION 60)
+    /// CR 601.2f, 118.7, 118.9: the way to cast applies only while the
+    /// condition holds as the total cost is determined: "this spell costs
+    /// {1} less to cast if you control a Wizard".
+    If(Box<crate::flow::Cond>, Box<Casting>),
 }

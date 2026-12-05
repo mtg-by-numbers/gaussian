@@ -248,7 +248,7 @@ pub(super) fn pay_first<
     (slot, card, face): (u16, u16, u8),
     spell: &Spell<'_>,
 ) -> Result<bool, StepError> {
-    let red = origin::listed_reduction(cx, seat, card, face)?;
+    let red = origin::listed_reduction(cx, seat, slot, (card, face))?;
     let ok = pays_plain(cx, memo, seat, (card, face), spell, &red)?;
     Ok(ok && super::candidates::targets_feasible(cx, spell, slot, seat)?)
 }
