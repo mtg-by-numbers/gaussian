@@ -1,9 +1,8 @@
 //! Seam NOREGEN (#2146): `Effect::DestroyNoRegen`, "destroy ... it can't be
-//! regenerated" (CR 701.8, 701.19c), is reachable and never compiles to a
-//! routine that drops the destroy. Until its lane builds it, it refuses by
-//! name; once built, it must compile to a destroy op (`DESTROY` or the op
-//! its lane adds that skips the regeneration shield). A compile arm stubbed
-//! to nothing (`{}`) compiles to no destroy op and fails here.
+//! regenerated" (CR 701.8, 701.19c), is built (#2146): it compiles to
+//! `DESTROY_NO_REGEN`, the destroy no regeneration shield replaces. A
+//! compile arm stubbed to nothing (`{}`) compiles to no such op and fails
+//! here.
 
 gx_alloc::install!();
 
@@ -34,15 +33,10 @@ fn body() -> Body {
 }
 
 #[test]
-fn destroy_no_regen_refuses_or_destroys() {
-    match compiled(&body()) {
-        Err(e) if e.ends_with(" not built") => {
-            assert_eq!(e, "engine:destroy no regen not built");
-        }
-        Err(e) => panic!("refused for another reason: {e}"),
-        Ok(ops) => assert!(
-            ops.lines().any(|l| l.starts_with("DESTROY")),
-            "a can't-be-regenerated destroy compiles to no destroy op:\n{ops}"
-        ),
-    }
+fn destroy_no_regen_compiles_to_its_op() {
+    let ops = compiled(&body()).unwrap_or_else(|e| panic!("refused: {e}"));
+    assert!(
+        ops.lines().any(|l| l.starts_with("DESTROY_NO_REGEN ")),
+        "a can't-be-regenerated destroy compiles to no DESTROY_NO_REGEN:\n{ops}"
+    );
 }

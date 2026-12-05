@@ -261,6 +261,7 @@ impl Exec<'_> {
         match ins.op {
             Opcode::Move
             | Opcode::Destroy
+            | Opcode::DestroyNoRegen
             | Opcode::Sacrifice
             | Opcode::Exile
             | Opcode::Discard

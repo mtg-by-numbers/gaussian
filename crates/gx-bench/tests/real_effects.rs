@@ -557,3 +557,80 @@ fn control_until_end_of_turn_returns() {
     assert_eq!(w.chars(o).3, owner, "514.2: control returns at cleanup");
     assert_eq!(armed.disarm(), 0);
 }
+
+/// 701.19c, 701.8: "Destroy target creature. It can't be regenerated. Its
+/// controller creates a 3/3 creature token": a creature with a regeneration
+/// shield is destroyed anyway, the shield stays unused, and its controller
+/// gets the token (#2146).
+#[test]
+fn a_destroy_that_cant_be_regenerated_ignores_the_shield() {
+    use gx_front::ir::filter::ObjRef as IrRef;
+    use gx_state::event::emit::{SHIELD_WORDS, shield_flag};
+    use gx_state::store::d07_replacement::Shield;
+    const SPELL: &str = "05849bd6-8f38-4031-be2b-e2aa03beb8cc";
+    let Some(pool) = the_pool() else { return };
+    let creature = pinned_creature(&pool);
+    let spell = by_id(&pool, SPELL);
+    let [Ability::Spell(Body { targets, effects })] = spell.card.abilities.as_slice() else {
+        panic!("pinned destroy spell shape");
+    };
+    assert!(
+        targets.len() == 1
+            && effects.first() == Some(&Effect::DestroyNoRegen(ObjSet::One(IrRef::Target(0))))
+            && compiled(spell).is_some(),
+        "pinned can't-be-regenerated destroy compiles: {effects:?}"
+    );
+    let mut w = World::new(RealBook::of(&with_lands(&pool, &[spell, creature])).unwrap());
+    let (mut victim, mut owner, mut row) = (Ref::from_u32(0), 0u8, 0usize);
+    let armed = gx_alloc::check::arm();
+    cast_first(&mut w, |w| {
+        w.lands();
+        for s in 0..4u8 {
+            w.put(s, 1, zone::hand(usize::from(s)));
+        }
+        owner = (w.g.header.seat_fields[2] + 1) % 4;
+        victim = w.put(owner, 2, zone::battlefield(4));
+        // CR 701.19a: a regeneration shield on the only creature.
+        let mut sh = Shield {
+            recipient: victim.to_u32(),
+            source: victim.to_u32(),
+            remaining: 1,
+            flags: shield_flag::REGENERATION | shield_flag::ONCE,
+            ..Shield::ZERO
+        };
+        sh.set_controller(owner);
+        let mut words = [0u16; SHIELD_WORDS];
+        let add = gx_core::replace::add_event(&*w.g, &sh, &mut words, 0, 0).expect("a shield row");
+        row = add.c() as usize;
+        w.with(|cx| cx.emit_with(&add, &words).expect("ShieldAdd"));
+    });
+    let s = &w.g.slots[usize::from(victim.slot)];
+    assert_eq!(
+        s.zone,
+        zone::graveyard(usize::from(owner)),
+        "701.19c: destroyed"
+    );
+    assert_ne!(s.incarnation, victim.incarnation, "a new object (CR 400.7)");
+    assert_eq!(
+        w.g.shields_free[row / 32] & (1 << (row % 32)),
+        0,
+        "701.19c: the shield was not applied, so it is still there"
+    );
+    let bf = zone::battlefield(4);
+    let mut tokens = 0;
+    for i in 0..w.g.slots.len() {
+        let (zn, ctl, incarnation) = {
+            let s = &w.g.slots[i];
+            (s.zone, s.controller(), s.incarnation)
+        };
+        let o = Ref {
+            slot: i as u16,
+            incarnation,
+        };
+        if zn == bf && ctl == owner && w.chars(o).0 == 3 {
+            tokens += 1;
+        }
+    }
+    assert_eq!(tokens, 1, "its controller creates the 3/3 token");
+    assert_eq!(armed.disarm(), 0);
+}

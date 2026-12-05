@@ -51,6 +51,7 @@ fn members(s: &ObjSet) -> Option<Vec<ObjRef>> {
 pub(super) fn as_batch(e: &Effect) -> Option<Effect> {
     let (s, arm): (&ObjSet, &dyn Fn(ObjSet) -> Effect) = match e {
         Effect::Destroy(s) => (s, &Effect::Destroy),
+        Effect::DestroyNoRegen(s) => (s, &Effect::DestroyNoRegen),
         Effect::Tap(s) => (s, &Effect::Tap),
         Effect::Untap(s) => (s, &Effect::Untap),
         Effect::Move(s, d) => (s, &|x| Effect::Move(x, *d)),
