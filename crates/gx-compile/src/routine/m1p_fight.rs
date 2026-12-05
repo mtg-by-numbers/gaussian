@@ -11,19 +11,72 @@
 //! deals and takes none (701.14b); an object fighting itself is paired with
 //! itself and takes twice its power (701.14c). A body whose earlier lines
 //! already use `s4` or `s5` refuses `shape:fight sets`.
+//!
+//! | `Effect::LoseGame(One(You))` | `LOSE_GAME ctx.controller` | 104.3e |
+//! | `Effect::ModesUnchosen { this_turn }` | none: [`mode_history`] | 700.2b, 603.3c |
+//!
+//! "You lose the game" stages the controller's departure (`gx-core::exec::
+//! game_end`); any other player set refuses `engine:lose game players`.
+//! "Choose one that hasn't been chosen [this turn]" emits no op: the
+//! trigger row's `mode_history` ([`mode_history`]) tells the engine to offer
+//! only the modes not yet marked on the source, and to mark the one chosen
+//! (`gx-core::control::trigger::targets`). It is legal only as the first
+//! effect of a triggered ability whose second and last is the modal effect
+//! (`engine:modes unchosen` elsewhere).
 
 use crate::filter::Refusal;
-use crate::routine::Text;
 use crate::routine::guards::resolve_obj;
-use gx_ir::effect::Effect;
+use crate::routine::{Text, player};
+use gx_ir::effect::{Body, Effect};
+use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_prog::spell::mode_history as hist;
 
 /// The M1P-12b lane's compile path for an IR shape it has not built.
 pub(crate) fn not_built<T>() -> Result<T, Refusal> {
     Err("engine:m1p fight not built".into())
 }
 
-/// Compiles `Effect::Fight`.
+/// The trigger row's mode memory (`gx_prog::spell::mode_history`) of a
+/// triggered ability's body: `[ModesUnchosen, Modal]` names one, a body with
+/// no `ModesUnchosen` none, and any other place of it refuses.
+pub(crate) fn mode_history(b: &Body) -> Result<u8, Refusal> {
+    let n = crate::walk::all(&b.effects)
+        .iter()
+        .filter(|e| matches!(e, Effect::ModesUnchosen { .. }))
+        .count();
+    match (b.effects.as_slice(), n) {
+        (_, 0) => Ok(hist::NONE),
+        // Scoped wrong compile (CR 700.2b): the restriction is dropped.
+        ([Effect::ModesUnchosen { .. }, Effect::Modal(_)], 1)
+            if crate::toggle::on("unchosen-modes-forgotten") =>
+        {
+            Ok(hist::NONE)
+        }
+        ([Effect::ModesUnchosen { this_turn }, Effect::Modal(_)], 1) => Ok(if *this_turn {
+            hist::THIS_TURN
+        } else {
+            hist::THIS_GAME
+        }),
+        _ => Err("engine:modes unchosen".into()),
+    }
+}
+
+/// Compiles `Effect::Fight`, `Effect::LoseGame` and `Effect::ModesUnchosen`.
 pub(crate) fn line(e: &Effect, t: &mut Text<'_>) -> Result<(), Refusal> {
+    match e {
+        Effect::LoseGame(PlayerSet::One(PlayerRef::You)) => {
+            let you = player(&PlayerRef::You, t)?;
+            t.lines.push(format!("LOSE_GAME {you}"));
+            return Ok(());
+        }
+        Effect::LoseGame(_) => return Err("engine:lose game players".into()),
+        // Only a trigger body's first effect ([`mode_history`] reads it).
+        Effect::ModesUnchosen { .. } if t.trigger && t.lines.len() == t.prologue => {
+            return Ok(());
+        }
+        Effect::ModesUnchosen { .. } => return Err("engine:modes unchosen".into()),
+        _ => {}
+    }
     let Effect::Fight { a, b } = e else {
         return not_built();
     };

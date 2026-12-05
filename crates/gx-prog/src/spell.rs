@@ -196,6 +196,18 @@ impl Default for ModePick {
     }
 }
 
+/// How long a modal trigger remembers the modes chosen for its source, a mode
+/// so remembered not being offered again: "choose one that hasn't been chosen
+/// [this turn]" (CR 700.2b, 603.3c; `Program::mode_history`).
+pub mod mode_history {
+    /// Every mode is offered: no memory.
+    pub const NONE: u8 = 0;
+    /// The modes chosen this turn are not offered.
+    pub const THIS_TURN: u8 = 1;
+    /// The modes chosen this game (for this object, CR 400.7) are not offered.
+    pub const THIS_GAME: u8 = 2;
+}
+
 /// Whether an activated ability is a mana ability (CR 605.1a): it has no
 /// target, it could add mana, it is not a loyalty ability, and neither its
 /// cost nor its effect moves a card to or from a library. The compiler sets

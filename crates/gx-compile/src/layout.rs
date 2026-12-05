@@ -25,7 +25,7 @@ use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::card::Card;
 use gx_ir::cost::CostPart;
 use gx_ir::effect::Body;
-use gx_ir::filter::{Filter, Zone};
+use gx_ir::filter::Filter;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{self, GENERIC, Pips, Timing};
 
@@ -48,6 +48,7 @@ mod blocked;
 pub(crate) mod copy;
 mod keyword;
 mod kicked;
+mod library;
 mod manatrig;
 mod nth;
 mod pending;
@@ -138,6 +139,9 @@ pub struct TriggerRow {
     pub mode_targets: Vec<u8>,
     /// Its up-to target mask (CR 601.2c, 603.3d; [`upto`]).
     pub up_to: u16,
+    /// How long its chosen modes are not offered again
+    /// (`gx_prog::spell::mode_history`; CR 700.2b, 603.3c).
+    pub mode_history: u8,
 }
 
 impl Default for TriggerRow {
@@ -159,6 +163,7 @@ impl Default for TriggerRow {
             modes: 0,
             mode_targets: Vec::new(),
             up_to: 0,
+            mode_history: 0,
         }
     }
 }
@@ -411,9 +416,10 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     }
     let targets = parts::trigger_targets(&body.targets, st)?;
     let (mut this, rest) = this_of(objects);
-    let rest = from_library(ev, rest);
+    let rest = library::from_library(ev, rest);
     let filter = filter::compile_with(&rest, Site::TriggerSubject, st, filter::fills::TRIGGER)?;
     let (modes, mode_targets) = parts::trigger_modes(body, targets.len())?;
+    let mode_history = routine::m1p::fight::mode_history(body)?;
     let c = routine::compile_trigger(body, st, routine::became_in(ev))?;
     if usize::from(c.targets) > targets.len() {
         return Err("compile:target register".into());
@@ -453,25 +459,8 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         modes,
         mode_targets,
         up_to: upto::mask(&body.targets),
+        mode_history,
     })
-}
-
-/// The subject filter of a zone-change row: a move out of a library is heard
-/// in the graveyard bucket, so the subject must also have been in a library
-/// before the move (CR 603.10a: the row looks back at the state before it).
-fn from_library(ev: &gx_ir::ability::TriggerEvent, rest: Filter) -> Filter {
-    use gx_ir::ability::TriggerEvent as T;
-    match ev {
-        T::ZoneChange {
-            from: Some(Zone::Library),
-            ..
-        } if rest == Filter::Any => Filter::Zone(Zone::Library),
-        T::ZoneChange {
-            from: Some(Zone::Library),
-            ..
-        } => Filter::AllOf(vec![Filter::Zone(Zone::Library), rest]),
-        _ => rest,
-    }
 }
 
 /// "Any object", the filter of a row about no object.
