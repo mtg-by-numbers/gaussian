@@ -17,6 +17,24 @@ use gx_prog::op::REGS;
 use super::{Compiled, Text, amount};
 use crate::filter::Refusal;
 
+/// `Tap(One(AttachedToSourceLki))`: taps the object the source is attached to
+/// or, once the source left the battlefield, the object it was last attached
+/// to (CR 608.2h, 303.4). `GET .., #ATTACHED` reads the source's live link, else
+/// the host its held last-known information names (`exec::each`), and leaves
+/// the register dead when that host is gone or phased out, so the `TAP` then
+/// does nothing (CR 608.2b). Only this tap reads it: every other use of the
+/// reference keeps its refusal by name (`engine:attached to source lki not built`).
+pub(crate) fn tap_host_lki(t: &mut Text<'_>) -> Result<(), Refusal> {
+    if t.batched {
+        return Err("engine:attached to source lki in a batch".into());
+    }
+    let r = t.reg()?;
+    t.lines
+        .push(format!("GET r{r}, ctx.self, #{}", prop::ATTACHED));
+    t.lines.push(format!("TAP r{r}"));
+    Ok(())
+}
+
 pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     match o {
         ObjRef::Source => Ok("ctx.self".into()),

@@ -6,11 +6,13 @@
 //! | `Sacrifice { players, objects: battlefield Zone, choose: null }` | `Effect::Sacrifice { players, set, one: false }` |
 //! | `Sacrifice { players, objects: battlefield Zone, choose: AsManyAsCan(1) }` | `Effect::Sacrifice { players, set, one: true }` |
 //! | `Sacrifice { players, objects: battlefield Zone, choose: AsManyAsCan(Constant n) }`, `2 <= n <= 127` | `Effect::SacrificeN { players, set, count: n }` |
+//! | `Sacrifice { players: One(AbilityController), objects: battlefield Zone, choose: AnyNumber }` | `Effect::SacrificeAny { players, set }` (CR 701.21a, 608.2d) |
 //!
 //! Refused by name: any object set that is not a shared battlefield zone set
 //! (`shape:sacrifice set`), any `choose` count other than `null` or
-//! `AsManyAsCan(Constant(n))` for `n` in `1..=127` (`shape:sacrifice count`), and any `players` or
-//! filter the shared lowering refuses.
+//! `AsManyAsCan(Constant(n))` for `n` in `1..=127` (`shape:sacrifice count`), an "any
+//! number" of anyone but the ability's controller (`shape:sacrifice any players`), and
+//! any `players` or filter the shared lowering refuses.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -18,13 +20,13 @@ use super::filter::{player_set, set};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::effect::Effect;
-use gx_ir::filter::{ObjSet, Zone};
+use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Zone};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &["Operation::Sacrifice", "Count::AsManyAsCan"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "sacrifice/2";
+pub const VERSION: &str = "sacrifice/3";
 
 /// Whether `n` is a count `Effect::SacrificeN` carries: the compile packs it
 /// in the high byte of `CHOOSE_OBJ`'s seat operand, as an `i16` immediate.
@@ -56,6 +58,16 @@ fn sacrifice(a: &Value) -> Result<Effect, Refusal> {
         }
     ) {
         return Err(shape("sacrifice set"));
+    }
+    // CR 701.21a, 608.2d: "any number of" the permanents, chosen on resolution.
+    if a.get("choose").and_then(Value::str) == Some("AnyNumber") {
+        if players != PlayerSet::One(PlayerRef::You) {
+            return Err(shape("sacrifice any players"));
+        }
+        return Ok(Effect::SacrificeAny {
+            players,
+            set: objects,
+        });
     }
     let n = match a.get("choose") {
         None | Some(Value::Null) => 0,
