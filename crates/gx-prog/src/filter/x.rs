@@ -123,12 +123,12 @@ fn clause_bits(
         if !every && a.clauses & bit == 0 {
             continue;
         }
-        let Some(side) = super::lhs(f, a, c, cx) else {
+        let Some(side) = super::eval::lhs(f, a, c, cx) else {
             return 0;
         };
         if reads_announced(f, a.cmp) {
             m &= atom_bits(a.cmp & !cmp::OPND_MASK, side, base);
-        } else if !super::holds(f, a, c, cx) {
+        } else if !super::eval::holds(f, a, c, cx) {
             return 0;
         }
     }
