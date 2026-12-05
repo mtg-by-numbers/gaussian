@@ -218,6 +218,10 @@ pub mod filter {
     /// than the source itself, as the affected object (CR 615.1a): "other
     /// creatures you control" (M1P-8a, `gx-core::replace::damage_amount`).
     pub const OTHER_CREATURE_YOU: u16 = 7;
+    /// A creature, as a damage source, in whatever zone it is: a static
+    /// prevention keyed to a source's properties reads sources off the
+    /// battlefield too (CR 609.7c; `gx-core::replace::source::creature`).
+    pub const CREATURE: u16 = 8;
     // M1P-8b: 10 to 13 are the zone-replacement lane's (`gx-core::replace::zone_redirect`).
     /// A creature entering under a player other than the source's controller,
     /// read as it would exist on the battlefield (CR 614.1c, 614.12).

@@ -5,9 +5,10 @@
 # there (702.16c); a white "enchant creature you control" Aura in the third
 # seat's graveyard stays there, since that seat controls no creature. The
 # second seat controls the creature, so the same white Aura put onto the
-# battlefield from its hand has a legal object, and it enters.
+# battlefield from its hand has a legal object, and it enters attached to the
+# object its seat chooses (303.4f).
 scenario an-aura-put-onto-the-battlefield-with-nothing-to-enchant-stays-where-it-is
-cites 303.4g
+cites 303.4g 303.4f
 source cr-rule 303.4g
 seats 4
 format commander
@@ -51,5 +52,11 @@ events ZoneMove 0
 p2 op MOVE @kin battlefield
 
 [expect]
+decision p2 choose
+
+[actions]
+p2 choose @knight
+
+[expect]
 zone @kin battlefield
-events ZoneMove 1
+attached @kin @knight

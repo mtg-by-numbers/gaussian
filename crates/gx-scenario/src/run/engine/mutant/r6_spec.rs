@@ -26,7 +26,10 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::SourceFilterBattlefieldOnly,
     &["109.2c", "609.7c"],
-    &["a-source-may-be-a-spell-on-the-stack"],
+    &[
+        "a-source-may-be-a-spell-on-the-stack",
+        "a-real-creature-keyed-prevention-reads-sources-in-any-zone",
+    ],
 )];
 
 /// The module each engine point breaks.

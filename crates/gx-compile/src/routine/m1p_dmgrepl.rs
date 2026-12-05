@@ -11,7 +11,9 @@
 //!   Noncombat damage to other creatures you control is `OTHER_CREATURE_YOU`
 //!   with the `NONCOMBAT` qualifier; "to and by this" (the lowering's one
 //!   `PreventDamage` whose sources and objects are both the source) is two
-//!   `COMBAT` rows, one affected `SELF`, one sourced `SELF`.
+//!   `COMBAT` rows, one affected `SELF`, one sourced `SELF`. All damage to
+//!   this (kind `Any`) is one `SELF` row, its source `ANY` or, "by
+//!   creatures", [`filter::CREATURE`].
 //!
 //! Any other shape refuses by a precise `engine:` name.
 
@@ -104,6 +106,9 @@ fn prevent(
         out.push(row(qual::COMBAT, filter::ANY, filter::SELF));
         return Ok(());
     }
+    if *objects == me && players.is_none() && dk == DamageClass::Any {
+        return to_self(sources, out);
+    }
     let others = Filter::AllOf(vec![
         Filter::Type(CardType::Creature),
         Filter::Controller(Relation::You),
@@ -118,4 +123,26 @@ fn prevent(
         return Ok(());
     }
     Err("engine:damage prevention recipients".into())
+}
+
+/// "Prevent all damage that would be dealt to this", from any source or "by
+/// creatures" (CR 615.1, 609.7c): one row affected `SELF`, combat and
+/// noncombat damage alike; the creature clause is [`filter::CREATURE`], read
+/// on the damage source wherever it is.
+fn to_self(sources: &Filter, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
+    let source = match sources {
+        Filter::Any => filter::ANY,
+        // Wrong compile (scenario mutant `PreventionSourceClauseDropped`):
+        // the creature clause is dropped, so every source's damage is prevented.
+        Filter::Type(CardType::Creature)
+            if crate::toggle::on("prevention-source-clause-dropped") =>
+        {
+            filter::ANY
+        }
+        Filter::Type(CardType::Creature) => filter::CREATURE,
+        _ => return Err("engine:damage prevention sources".into()),
+    };
+    let all = routine::code(routine::PREVENT, routine::ALL);
+    out.push(def(qual::ANY, flags::PREVENTION, all, filter::SELF, source));
+    Ok(())
 }

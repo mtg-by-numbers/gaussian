@@ -93,7 +93,7 @@ use gx_view::derive::{Buffer, Program, PullCx, Source, ViewId};
 use super::echo;
 use crate::replace::{ReplError, Rows};
 
-mod aura;
+pub(crate) mod aura;
 pub(crate) mod chapter;
 pub(crate) mod chosen;
 mod gate;
@@ -407,8 +407,8 @@ fn insert(rows: &mut Rows<'_>, at: usize, ev: Event) -> Result<(), ReplError> {
 /// entering the battlefield, CR 400.4a) when `scan` saw one, then rewrites
 /// every move whose card has an entry ([`apply`]) when `scan` saw one; `scan`
 /// is [`any`]'s answer. Returns whether an entering move poses an "as this
-/// enters" choice (CR 614.1c, 614.12), which the caller must answer before
-/// the batch runs.
+/// enters" choice (CR 614.1c, 614.12) or an Aura's host choice (CR 303.4f),
+/// which the caller must answer before the batch runs.
 pub(crate) fn stage<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
@@ -420,6 +420,7 @@ pub(crate) fn stage<G: EmitStore + Source>(
 where
     G::Derived: Buffer,
 {
+    let mut hosting = false;
     for ev in events {
         if scan.has_stranded() && dropped_move(g, pcx.prog, events, ev) {
             rows.result |= crate::replace::result::SKIPPED;
@@ -439,14 +440,20 @@ where
                     })?;
                     continue;
                 }
+                aura::Outcome::Choose => {
+                    rows.push(Event { batch, ..*ev })?;
+                    rows.push(aura::host_row(batch, ev))?;
+                    hosting = true;
+                    continue;
+                }
             }
         }
         rows.push(Event { batch, ..*ev })?;
     }
     if scan.has_entries() {
-        return apply(g, d, pcx, rows, scan.has_grants());
+        return Ok(apply(g, d, pcx, rows, scan.has_grants())? || hosting);
     }
-    Ok(false)
+    Ok(hosting)
 }
 
 /// The amount of a counted entry (CR 122.6, 614.1c, 614.12): the objects
@@ -665,7 +672,9 @@ pub(crate) fn resolves<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usi
     };
     let live = |g: &mut G, v: u32| store::resolve(g.regions().slots, ObjRef::from_u32(v)).is_some();
     match kind_of(ev.kind) {
-        Some(K::Attach) => live(g, ev.b) && (live(g, ev.a) || made(g, rows, at, ev.a)),
+        Some(K::Attach) => {
+            (aura::host_pending(ev) || live(g, ev.b)) && (live(g, ev.a) || made(g, rows, at, ev.a))
+        }
         Some(K::TurnFaceDown) => live(g, ev.a) || made(g, rows, at, ev.a),
         Some(K::AddCounters | K::Designate) if ev.a != 0 => {
             live(g, ev.a) || made(g, rows, at, ev.a)

@@ -1,8 +1,9 @@
 //! The M1P-8a lane's lowering (`gx_front::lower::lanes::m1p_dmgrepl`; CR 614.1a,
 //! 615.1a, 616.1): the static damage doublers of Oracle ids 321b5cc6 and
 //! 7c340a39 lower to `Repl::DamageMultiply`, the prevention statics of 3a2bb47d
-//! ("to and by this") and 291c7abf (noncombat damage to other creatures you
-//! control) to `Repl::PreventDamage`. The shapes are the release's own; every
+//! ("to and by this"), 291c7abf (noncombat damage to other creatures you
+//! control), 91af5e35 (all damage to this) and 44e855a4 (all damage to this
+//! by creatures) to `Repl::PreventDamage`. The shapes are the release's own; every
 //! other shape keeps today's refusal.
 
 gx_alloc::install!();
@@ -145,6 +146,42 @@ fn the_noncombat_prevention_lowers() {
             ]),
             players: None,
             kind: DamageClass::Noncombat,
+        }
+    );
+}
+
+/// CR 615.1a: "prevent all damage that would be dealt to this", from any
+/// source, combat and noncombat alike.
+#[test]
+fn all_damage_to_this_lowers() {
+    let Some(got) = lowers("91af5e35") else {
+        return;
+    };
+    assert_eq!(
+        got,
+        Repl::PreventDamage {
+            sources: Filter::Any,
+            objects: Filter::SameObject(ObjRef::Source),
+            players: None,
+            kind: DamageClass::Any,
+        }
+    );
+}
+
+/// CR 609.7c: "prevent all damage that would be dealt to this by creatures",
+/// a source clause on a static prevention.
+#[test]
+fn all_damage_to_this_by_creatures_lowers() {
+    let Some(got) = lowers("44e855a4") else {
+        return;
+    };
+    assert_eq!(
+        got,
+        Repl::PreventDamage {
+            sources: Filter::Type(CardType::Creature),
+            objects: Filter::SameObject(ObjRef::Source),
+            players: None,
+            kind: DamageClass::Any,
         }
     );
 }

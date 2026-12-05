@@ -430,6 +430,34 @@ fn prevent_damage_compiles() {
     assert_eq!(got, want("engine:damage prevention recipients"));
 }
 
+/// "Prevent all damage that would be dealt to this" is one `SELF` row of
+/// every damage, its source any or, "by creatures", `CREATURE` (8; CR 615.1,
+/// 609.7c); any other source clause refuses by name.
+#[test]
+fn prevent_all_to_self_compiles() {
+    let me = Filter::SameObject(ObjRef::Source);
+    let all = |sources| {
+        rows(Repl::PreventDamage {
+            sources,
+            objects: me.clone(),
+            players: None,
+            kind: DamageClass::Any,
+        })
+        .iter()
+        .map(|d| (d.qualifier, d.affected, d.source, d.flags))
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(all(Filter::Any), [(0, 1, 0, 2)]);
+    assert_eq!(all(Filter::Type(CardType::Creature)), [(0, 1, 8, 2)]);
+    let got = repl(Repl::PreventDamage {
+        sources: Filter::Type(CardType::Artifact),
+        objects: me.clone(),
+        players: None,
+        kind: DamageClass::Any,
+    });
+    assert_eq!(got, want("engine:damage prevention sources"));
+}
+
 /// "To and by this" is two combat rows (CR 615.1a, 510.2).
 #[test]
 fn prevent_to_and_by_compiles() {

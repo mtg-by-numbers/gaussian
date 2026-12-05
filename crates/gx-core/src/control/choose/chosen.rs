@@ -36,6 +36,7 @@ use crate::chosen::{
     CHOSEN_COLOUR_LINK, CHOSEN_SIZE_LINK, CHOSEN_TYPE_LINK, CHOSEN_WORD_LINK, WORD_COUNT, colour,
 };
 use crate::control::{Ask, Ctx, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError};
+use crate::legal::operand::OBJECT_BASE;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
 /// A choice of a name is an answer, not an object: `DONE` is never legal.
@@ -133,6 +134,13 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         }
         return;
     }
+    // CR 303.4f: an Aura's host is one of the permanents it could enchant.
+    if let Some((g, host)) = host_of(cx, at) {
+        let _ = super::super::replace::hosts(cx, g, host, |h| {
+            sink.push(code(class::CHOOSE, OBJECT_BASE + h as u32))
+        });
+        return;
+    }
     if k == kind::COLOUR {
         for i in 0..u32::from(colour::COUNT) {
             if !sink.push(code(class::CHOOSE, i)) {
@@ -171,6 +179,24 @@ fn ahead_n<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     super::super::replace::ahead_chapters(cx, g)
 }
 
+/// The `Replace` frame the entry choice in the frame at `at` answers and its
+/// pending host row and chooser, when the choice is an Aura's host
+/// (CR 303.4f); `None` for any other entry choice.
+fn host_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> Option<(FrameRef, (usize, u8))> {
+    if byte(cx.g, at + super::CKIND) & 0x0f != kind::TYPE {
+        return None;
+    }
+    let dest = cx.read(at + DEST, 2) as u16;
+    let g = cx.frame(dest)?;
+    if g.kind != FrameKind::Replace {
+        return None;
+    }
+    Some((g, super::super::replace::host_choice(cx, g)?))
+}
+
 /// Answers frame `f` with `action`: `CHOOSE | id` for a legal subtype id or
 /// colour index records `id` in the pick set and counts the pick; anything
 /// else (including `DONE`) is out of range.
@@ -185,6 +211,23 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             return Err(StepError::OutOfRange);
         }
         cx.set(at + SET, 4, u64::from(arg_of(action)))?;
+        return cx.set(at + PICKED, 1, 1);
+    }
+    if let Some((g, host)) = host_of(cx, at) {
+        let want = arg_of(action).checked_sub(OBJECT_BASE).map(|h| h as usize);
+        let mut legal = false;
+        if class_of(action) == class::CHOOSE
+            && let Some(want) = want
+        {
+            let _ = super::super::replace::hosts(cx, g, host, |h| {
+                legal |= h == want;
+                !legal
+            });
+        }
+        if !legal {
+            return Err(StepError::OutOfRange);
+        }
+        cx.set(at + SET, 4, u64::from(arg_of(action) - OBJECT_BASE))?;
         return cx.set(at + PICKED, 1, 1);
     }
     let link = mark_link(byte(cx.g, at + super::CKIND) & 0x0f);

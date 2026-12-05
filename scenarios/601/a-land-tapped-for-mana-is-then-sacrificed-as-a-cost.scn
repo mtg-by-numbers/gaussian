@@ -1,0 +1,57 @@
+# Four seats. "The player activates mana abilities" before paying the total
+# cost, and "the player pays the total cost. ... Partial payments are not
+# allowed" in any order the player chooses (CR 601.2g, 601.2h). A sorcery
+# costing {R} with a required additional cost of sacrificing a land is cast by
+# a seat whose only land is the one that makes its red mana: the land is
+# tapped for mana and then sacrificed, and the spell is cast. A cost that
+# sacrificed the land first would leave the {R} unpayable and the cast
+# abandoned every time it was tried.
+scenario a-land-tapped-for-mana-is-then-sacrificed-as-a-cost
+cites 601.2g
+source cr-rule 601.2g
+seats 4
+format commander
+tag cast cost
+def "Ember Field" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Ruin Rite" sorcery cost {R} additional-sacrifice "land" 1 target permanent does "DESTROY r0; RET"
+def "Old Mill" land
+
+[setup]
+card p1 battlefield "Ember Field" as @field
+card p1 hand "Ruin Rite" as @rite
+card p2 battlefield "Old Mill" as @mill
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @rite
+
+[actions]
+p1 cast @rite target @mill pay @field
+
+[expect]
+tapped @field
+pool p1 0
+decision p1 choose
+offered choose @field
+
+[actions]
+p1 choose @field
+
+[expect]
+zone @rite stack
+zone @field graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @rite graveyard
+zone @mill graveyard

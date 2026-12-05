@@ -42,6 +42,7 @@ const UNIT: u16 = 5;
 const _: () = {
     assert!(c::filter::CREATURE_YOU == repl_index::filter::CREATURE_YOU);
     assert!(c::filter::OTHER_CREATURE_YOU == repl_index::filter::OTHER_CREATURE_YOU);
+    assert!(c::filter::CREATURE == repl_index::filter::CREATURE);
     assert!(c::qual::NONCOMBAT == repl_index::qual::NONCOMBAT);
     assert!(c::routine::MULTIPLY == repl_index::routine::MULTIPLY);
     assert!(c::routine::PREVENT == repl_index::routine::PREVENT);

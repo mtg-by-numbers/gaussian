@@ -97,13 +97,23 @@ fn gain_life_plus_lowers() {
 
 #[test]
 fn every_other_shape_keeps_the_refusal() {
-    // Combat only: any damage to self is not the card's shape.
+    // Combat only: any damage to self is not the M1 shape; the M1P-8a lane
+    // lowers it as "prevent all damage that would be dealt to this"
+    // (CR 615.1, `lower::lanes::m1p_dmgrepl`).
     let a = replacement(
         "Battlefield",
         &damage_event("Any", SELF, ANY),
         &[effect(4294967295, &modify(r#""PreventDamage""#))],
     );
-    assert_eq!(refusal(&a), Some("Ability::Replacement".to_owned()));
+    assert_eq!(
+        ability::ability(&a),
+        Ok(Ability::Replacement(Repl::PreventDamage {
+            sources: gx_ir::filter::Filter::Any,
+            objects: gx_ir::filter::Filter::SameObject(gx_ir::filter::ObjRef::Source),
+            players: None,
+            kind: gx_ir::ability::DamageClass::Any,
+        }))
+    );
 
     // The recipient must be the source, not any permanent.
     let other = r#"{"Objects":{"kind":"CardType","args":"Creature"}}"#;
