@@ -40,6 +40,7 @@ fn simple(e: &Effect) -> bool {
             | Effect::GainLife(..)
             | Effect::LoseLife(..)
             | Effect::Destroy(_)
+            | Effect::DestroyNoRegen(_)
     )
 }
 

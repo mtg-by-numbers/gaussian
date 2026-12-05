@@ -10,8 +10,13 @@ use gx_view::repl_index::qual;
 
 /// Whether `ev` passes entry `e`'s qualifier row: cause, from-zone and
 /// to-zone masks for a `ZoneMove`, the cause alone otherwise, and a kind's
-/// own row ([`qual::COMBAT`]: the row's combat-damage flag).
+/// own row ([`qual::COMBAT`]: the row's combat-damage flag). A
+/// regeneration shield never hears a destruction that can't be regenerated
+/// (CR 701.19c, [`super::regen::shield_may_apply`]).
 pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Event) -> bool {
+    if !super::regen::shield_may_apply(e, ev) {
+        return false;
+    }
     if e.qualifier == qual::ANY {
         return true;
     }

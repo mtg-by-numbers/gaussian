@@ -142,6 +142,7 @@ const GOLDEN: &str = "\
 0xA1 TARGET_SHARE
 0xA3 COPY_VALUE
 0xA4 REGENERATE
+0xA5 DESTROY_NO_REGEN
 ";
 
 #[test]
@@ -183,7 +184,7 @@ fn every_byte_is_an_op_free_or_reserved() {
         assert_eq!(*start, 0xC0 + 8 * i as u8);
         assert!(Opcode::from_u8(*start).is_none());
     }
-    assert_eq!(FREE, (0xA5, 0xBF));
+    assert_eq!(FREE, (0xA6, 0xBF));
     assert!((FREE.0..=0xFF).all(|v| Opcode::from_u8(v).is_none()));
 }
 
