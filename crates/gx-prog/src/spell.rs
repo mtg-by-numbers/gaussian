@@ -634,6 +634,19 @@ pub mod leg {
     /// at least `n & 0x7FFF` greater than their starting life total (CR
     /// 602.5b, 903.7, 119.1). The filter is unused.
     pub const LIFE_ABOVE_START: u16 = 0x8000;
+    /// Set in the `n` of a [`REQUIRES_CONTROL`] leg that tests the turn:
+    /// activate only during the activator's turn, while they are the active
+    /// player (CR 602.5b, 102.1). The rest of `n` and the filter are unused.
+    pub const YOUR_TURN: u16 = 0x4000;
+    /// Set in the `n` of a [`REQUIRES_CONTROL`] leg that counts every card in
+    /// the activator's graveyard, or their hand with [`IN_HAND`]: at least
+    /// `n & 0xFF` cards, or exactly that many with [`EXACT`] (CR 602.5b,
+    /// 404.1, 402.1). The filter is unused.
+    pub const CARDS_IN: u16 = 0x2000;
+    /// With [`CARDS_IN`]: the hand is counted, not the graveyard.
+    pub const IN_HAND: u16 = 0x1000;
+    /// With [`CARDS_IN`]: the count must equal `n & 0xFF`.
+    pub const EXACT: u16 = 0x0800;
     /// Pay life equal to the number of colours in the activator's commanders'
     /// colour identity (CR 903.4, 119.4); unpayable when the activator has no
     /// commander (CR 903.4f). `n` unused.

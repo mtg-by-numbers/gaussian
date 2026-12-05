@@ -1,0 +1,36 @@
+# "Activate only if there are seven or more cards in your graveyard" (CR
+# 602.1b, 602.5): a real card's ability is offered to the player with seven cards in
+# their graveyard and not to the one with six, though both hold priority with
+# the mana to pay for it.
+scenario a-real-threshold-ability-needs-seven-cards-in-the-graveyard
+cites 602.1b 602.5
+source cr-rule 602.1b
+seats 4
+format commander
+tag activate restriction oracle multiplayer
+def "Moss Avenger" oracle 8991b367-6fc1-4de7-a1ee-4edb57c44fc2
+
+[setup]
+card p1 battlefield "Moss Avenger" as @seven
+card p2 battlefield "Moss Avenger" as @six
+card p1 graveyard "Filler Card" x 7
+card p2 graveyard "Filler Card" x 6
+mana p1 {G}{G}
+mana p2 {G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @seven
+
+[actions]
+p1 activate @seven
+p1 pass
+
+[expect]
+decision p2 priority main1
+not-offered activate @six

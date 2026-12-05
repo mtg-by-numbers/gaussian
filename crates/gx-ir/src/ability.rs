@@ -240,6 +240,21 @@ pub enum ActCond {
     /// The activator's life total is at least `n` greater than their starting
     /// life total (CR 602.5b, 903.7, 119.1).
     LifeAtLeastAboveStart(u8),
+    /// "Activate only during your turn": the activator is the active player
+    /// (CR 602.5b, 102.1).
+    YourTurn,
+    /// The activator has at least `n` cards (exactly `n` when `exact`) in
+    /// their own `zone`, a graveyard or a hand: "activate only if seven or
+    /// more cards are in your graveyard", "only if you have no cards in hand"
+    /// (CR 602.5b, 404.1, 402.1).
+    CardsIn {
+        /// The activator's zone counted: `Zone::Graveyard` or `Zone::Hand`.
+        zone: Zone,
+        /// The count.
+        n: u8,
+        /// The count must equal `n`, not reach it.
+        exact: bool,
+    },
 }
 
 /// Timing limits of an activated ability (CR 602.5).
