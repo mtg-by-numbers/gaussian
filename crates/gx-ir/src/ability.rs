@@ -164,6 +164,20 @@ pub enum TriggerEvent {
     /// this turn, whatever happened before its source arrived. Not [`NthEachTurn`](Self::NthEachTurn) with `1`, "the
     /// first time each turn", which counts every occurrence this turn.
     OnceEachTurn(Box<TriggerEvent>),
+    // M1Z-14 (seam M1Z-14)
+    /// A player of `players` declares `min` or more attacking creatures that
+    /// pass `attackers` (CR 508.1, 508.3a): "whenever you attack with two or
+    /// more creatures", "whenever another player attacks". One declaration
+    /// of attackers triggers it once, not once per creature (CR 603.2c); the
+    /// attacking player is the event subject.
+    AttacksWith {
+        /// Who attacks, relative to the trigger's controller.
+        players: PlayerSet,
+        /// What each counted attacking creature must be.
+        attackers: Filter,
+        /// The least number of such attackers, 1 or more.
+        min: u8,
+    },
 }
 
 /// An activation condition (CR 602.5b): the ability may be begun only while
