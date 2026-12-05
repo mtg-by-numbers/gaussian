@@ -21,3 +21,12 @@ pub struct CreatedShield {
     /// It prevents combat damage only (CR 615.1).
     pub combat_only: bool,
 }
+
+/// Damage prevention over objects, for the turn (CR 615.1a).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PreventToObject {
+    /// The objects whose damage is prevented.
+    pub set: crate::filter::ObjSet,
+    /// Only combat damage is prevented (CR 615.1a).
+    pub combat_only: bool,
+}

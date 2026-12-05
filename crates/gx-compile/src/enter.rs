@@ -21,7 +21,7 @@
 //! <kind>`.
 
 use crate::filter::{Refusal, Site, Subtypes, type_bit};
-use crate::routine::{counter, set_filter, trigger_cond};
+use crate::routine::{set_filter, trigger_cond};
 use gx_ir::effect::{Body, Counter, Effect};
 use gx_ir::enter::{Choose, Entry, Grant as IrGrant};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
@@ -120,7 +120,7 @@ pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         rows.tapped_if = Some(k);
     }
     for (k, n) in &e.counters {
-        let id = counter_id(*k);
+        let id = counter_id(*k)?;
         if let Value::Count(set) = n {
             counted(rows, id, set, st)?;
             continue;
@@ -177,16 +177,8 @@ fn counted(rows: &mut Rows, id: u8, set: &ObjSet, st: &Subtypes) -> Result<(), R
     Ok(())
 }
 
-fn counter_id(k: Counter) -> u8 {
-    match k {
-        Counter::PlusOne => counter::PLUS_ONE,
-        Counter::MinusOne => counter::MINUS_ONE,
-        Counter::Stun => counter::STUN,
-        Counter::Page => counter::PAGE,
-        Counter::Lore => counter::LORE,
-        Counter::Level => counter::LEVEL,
-        Counter::Charge => counter::CHARGE,
-    }
+fn counter_id(k: Counter) -> Result<u8, Refusal> {
+    crate::routine::counter::of(k)
 }
 
 /// What a grant's filter names: the entering object's card types, its subtype,
@@ -268,7 +260,7 @@ fn grant_filter(f: &Filter, allow_permanent: bool, st: &Subtypes) -> Result<Who,
 /// Compiles one IR [`IrGrant`] into a program [`Grant`] (CR 614.1c, 614.12).
 fn compile_grant(g: &IrGrant, st: &Subtypes) -> Result<Grant, Refusal> {
     let who = grant_filter(&g.who, false, st)?;
-    let counter = counter_id(g.counter);
+    let counter = counter_id(g.counter)?;
     let (n, per_types, per_subtype) = match &g.amount {
         Value::Fixed(n) => (
             u8::try_from(*n)

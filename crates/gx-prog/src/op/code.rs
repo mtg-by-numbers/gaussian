@@ -218,8 +218,8 @@ impl OpGroup {
 /// Opcodes free for ordinary growth once a group's own range is full
 /// (inclusive): the overflow range past its built and planned rows (02
 /// "Planned ops": `IN_SET` 0xA0, `TALLY` 0xA2, `REGENERATE` 0xA4 and
-/// `DESTROY_NO_REGEN` 0xA5 are taken).
-pub const FREE: (u8, u8) = (0xA6, 0xBF);
+/// `DESTROY_NO_REGEN` 0xA5, and 0xA6 to 0xAD are taken).
+pub const FREE: (u8, u8) = (0xAE, 0xBF);
 
 /// Opcode blocks reserved for the deferred groups of 15 (D23, D24), eight each.
 pub const DEFERRED: [(u8, &str); 8] = [
@@ -516,6 +516,23 @@ ops! {
         emits [ShieldAdd];
     DestroyNoRegen = 0xA5 "DESTROY_NO_REGEN" Overflow [Obj None None] reads [ZONE] chars [CHARS_ABILITIES]
         emits [ZoneMove];
+    // M1P-0b (seam M1P)
+    ImpulseExile = 0xA6 "IMPULSE_EXILE" Overflow [Obj Val Index] reads [ZONE LINK] chars []
+        emits [ZoneMove LinkSet];
+    LookArrange = 0xA7 "LOOK_ARRANGE" Overflow [Set Index None] reads [ZONE] chars []
+        emits [ZoneMove];
+    RevealUntilRest = 0xA8 "REVEAL_UNTIL_REST" Overflow [Dst Obj Index] reads [ZONE] chars []
+        emits [ZoneMove];
+    AddCombat = 0xA9 "ADD_COMBAT" Overflow [Step Obj None] reads [TURN TURN_PLAN] chars []
+        emits [AddStep];
+    Fight = 0xAA "FIGHT" Overflow [Obj Obj None] reads [ZONE DAMAGE LIFE COUNTERS SHIELDS]
+        chars [CHARS_TYPES CHARS_ABILITIES CHARS_PT CHARS_CONTROLLER]
+        emits [MarkDamage LoseLife DamageDealt AddCounters RemoveCounters GainLife ShieldUse];
+    DieExile = 0xAB "DIE_EXILE" Overflow [Set None None] reads [ZONE] chars [] emits [DelayedAdd];
+    ReturnEndStep = 0xAC "RETURN_END_STEP" Overflow [Set Index None] reads [ZONE DELAYED] chars []
+        emits [DelayedAdd];
+    ChooseFromHand = 0xAD "CHOOSE_FROM_HAND" Overflow [Dst Obj None] reads [ZONE] chars []
+        emits [ChoiceMade];
 }
 
 const NO_ROW: u8 = 0xFF;

@@ -19,6 +19,23 @@ pub enum Round {
     Up,
 }
 
+/// A per-turn tally a player's turn history keeps (CR 500.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum History {
+    /// Life gained this turn (CR 119.2).
+    LifeGained,
+    /// Life lost this turn (CR 119.3).
+    LifeLost,
+    /// Creatures that attacked this turn (CR 508.1).
+    Attacked,
+    /// Creatures that died this turn (CR 700.4).
+    CreaturesDied,
+    /// Damage dealt to the player this turn (CR 120.3).
+    DamageTaken,
+    /// Nonland permanents that entered this turn (CR 603.6a).
+    NonlandEntered,
+}
+
 /// A number computed from other numbers (CR 107.1).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Expr {
@@ -66,4 +83,7 @@ pub enum Expr {
     // SEAM-LAY-1 (LAY-X1, seam 12-04)
     /// The number of times the source has mutated (CR 702.140c).
     TimesMutated,
+    // M1P-0b (seam M1P)
+    /// A tally of this turn over a set of players (CR 500.4).
+    TurnHistory(PlayerSet, History),
 }

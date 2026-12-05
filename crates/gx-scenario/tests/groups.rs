@@ -101,6 +101,7 @@ fn every_group_has_rows() {
         if g.starts_with("cr2_")
             || g.starts_with("m1_")
             || g.starts_with("core_")
+            || g.starts_with("m1p_")
             || g.starts_with("cr_compile")
         {
             // A wave-2 or M1 lane's stub group has no row until its lane
