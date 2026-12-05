@@ -28,7 +28,7 @@
 //! follow a search in the same body (`engine:scry after search`: they would
 //! overwrite the found cards in `s0`).
 
-mod look;
+pub(in crate::routine) mod look;
 
 use super::{Compiled, Text, each_obj, each_seat, filter_ref_regs, hidden, player};
 use crate::filter::Refusal;
@@ -70,7 +70,7 @@ fn owner_matches_controller(set: &ObjSet, controller: &PlayerRef, targets: &[Tar
 
 /// Whether the routine so far holds a search: a `SEARCH` that is not a
 /// look's choice (`look`).
-fn searched(t: &Text<'_>) -> bool {
+pub(in crate::routine) fn searched(t: &Text<'_>) -> bool {
     t.lines.iter().any(|l| l.starts_with("SEARCH ")) && !look::looked(t)
 }
 
@@ -160,8 +160,9 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         Library::Hideaway { n, link } => hidden::hideaway(*n, *link, c, t)?,
         // M1P-0b (seam M1P): the impulse, look and reveal lanes build these.
         Library::ExilePlayable { .. } => super::m1p::impulse::not_built()?,
-        Library::LookArrange { .. } | Library::PutFoundOnTop(_) => super::m1p::look::not_built()?,
-        Library::RevealUntilRest { .. } => super::m1p::reveal::not_built()?,
+        Library::LookArrange { .. } => super::m1p::look::arrange(x, c, t)?,
+        Library::PutFoundOnTop(n) => super::m1p::look::found_on_top(*n, c, t)?,
+        Library::RevealUntilRest { .. } => super::m1p::reveal::until_rest(x, c, t)?,
     }
     Ok(())
 }
@@ -170,7 +171,7 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
 /// battlefield (`tapped`, CR 614.1d) under `who`'s control, one batch, the
 /// loop in register `r` (a new one when `None`); or to your hand or
 /// graveyard by one `MOVE_SET`.
-fn put_found(
+pub(in crate::routine) fn put_found(
     to: Dest,
     tapped: bool,
     who: &str,

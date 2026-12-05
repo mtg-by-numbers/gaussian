@@ -1,0 +1,83 @@
+# Look at the top card of your library, you may reveal it and put it into your
+# hand if it is an artifact card (CR 701.20e, 701.20a); the card not taken
+# stays on top of your library, where it was (CR 401.4: nothing is ordered, no
+# `Chance`, no `LibraryRandomBottom`, no `LibraryOrder`, no `Shuffle`). A top
+# card that is not an artifact is looked at, offered nothing and left on top,
+# still known to the looker.
+scenario look-at-the-top-and-keep-the-rest-on-top
+cites 701.20e
+source cr-rule 701.20e
+seats 4
+format commander
+tag multiplayer decision
+def "Top Peek" sorcery cost {0} filter "artifact in-library" does "TAKE_TOP s1, ctx.controller, #1; BATCH_OPEN; FOR_EACH_IN r0, s1, #5; LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; LOAD r1, #32769; SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; BATCH_OPEN; FOR_EACH_IN r0, s0, #13; REVEAL r0, #255; NEXT #10; BATCH_CLOSE; MOVE_SET s0, #1, #0; RET"
+def "Hill Wolf" creature 2/2
+def "Cave Bear" creature 4/4
+def "Stone Idol" artifact
+
+[setup]
+card p2 hand "Top Peek" as @g1
+card p2 hand "Top Peek" as @g2
+card p2 library "Stone Idol" as @art
+card p2 library "Hill Wolf" as @c1
+card p2 library "Cave Bear" as @c2
+card p1 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @g1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @art
+events LookAt 1
+known @art p2
+not-known @art p1
+not-known @art p3
+
+[actions]
+p2 choose @art
+
+[expect]
+decision p2 priority main1
+zone @art hand
+events Reveal 1
+library p2 @c1 @c2
+count p2 library 2
+events Chance 0
+events LibraryRandomBottom 0
+events LibraryOrder 0
+events Shuffle 0
+
+[actions]
+p2 cast @g2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 priority main1
+events LookAt 2
+known @c1 p2
+not-known @c1 p1
+library p2 @c1 @c2
+count p2 library 2
+count p2 hand 1
+events Chance 0
+events LibraryRandomBottom 0
+
+# The same look as an op: shown to the chosen seat only (CR 701.20e).
+[actions]
+p2 op LOOK_AT @c2 p3
+
+[expect]
+known @c2 p3
+not-known @c2 p4
