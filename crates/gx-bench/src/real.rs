@@ -452,6 +452,9 @@ impl Program for RealBook {
     fn up_to_targets(&self, routine: u16) -> u16 {
         upto::of(&self.rows, routine)
     }
+    fn mode_history(&self, routine: u16) -> u8 {
+        self.modes.history_of_routine(routine)
+    }
     fn trigger_cond(&self, routine: u16) -> gx_prog::spell::Cond {
         self.trigger_cond_of(routine)
     }

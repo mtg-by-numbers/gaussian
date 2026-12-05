@@ -310,6 +310,13 @@ pub trait Program {
         let _ = routine;
         gx_prog::spell::ModePick::ONE
     }
+    /// How long modal trigger `routine` remembers the modes chosen for its
+    /// source (`gx_prog::spell::mode_history`; CR 700.2b, 603.3c).
+    /// [`gx_prog::spell::mode_history::NONE`] by default.
+    fn mode_history(&self, routine: u16) -> u8 {
+        let _ = routine;
+        gx_prog::spell::mode_history::NONE
+    }
     /// Intervening "if" condition of triggered ability `routine` (CR 603.4).
     /// [`gx_prog::spell::Cond::NONE`] by default.
     fn trigger_cond(&self, routine: u16) -> gx_prog::spell::Cond {
