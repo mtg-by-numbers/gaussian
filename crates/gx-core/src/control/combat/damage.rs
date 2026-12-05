@@ -129,10 +129,9 @@ fn snapshot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(c) = super::row(cx.g, i) else {
             continue;
         };
-        let role = c.flags & combat_role::MASK;
-        let fighter = role == combat_role::ATTACKER || role == combat_role::BLOCKER;
+        let fighter =
+            super::is(cx.g, &c, combat_role::ATTACKER) || super::is(cx.g, &c, combat_role::BLOCKER);
         if fighter
-            && super::is(cx.g, &c, role)
             && unit_of(cx, c.obj).is_some_and(|u| u.any(kw::FIRST_STRIKE | kw::DOUBLE_STRIKE))
         {
             stage(cx, k, Event::new(K::CombatSnap, 0).with_a(c.obj))?;
@@ -280,8 +279,11 @@ pub(super) fn recipient<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     }
     // CR 506.4c: an object receives it only while its `ATTACKED` row is in
     // combat (the combat check drops the row when it stops being one).
+    // A blocker that stopped being a planeswalker or battle keeps its row but
+    // is no longer attacked (CR 506.4d).
     let u = unit_of(cx, t)?;
-    attacked(cx.g, u.obj.to_u32()).then_some(u.obj.to_u32())
+    (u.types & (super::ty::PLANESWALKER | super::ty::BATTLE) != 0 && attacked(cx.g, u.obj.to_u32()))
+        .then_some(u.obj.to_u32())
 }
 
 /// Whether object `o` has a live `ATTACKED` row.

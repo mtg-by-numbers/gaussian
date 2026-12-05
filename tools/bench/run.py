@@ -119,7 +119,7 @@ _REPORT_ONLY_4 = ["search_sim_cmdr_d8_mark", "search_sim_cmdr_d8_fork", "search_
                   "search_tree_cmdr_s64", "search_tree_cmdr_s100", "search_tree_cmdr_s100_held8",
                   "search_tree_cmdr_s400",
                   "search_redeal_cmdr",
-                  "statics_dirty1"]
+                  "statics_dirty1", "statics_dirty2"]
 ROWS = ([(n, 4) for n in _SUITE] + [(n, 4) for n in _REPORT_ONLY_4] + [(n, 8) for n in _SUITE])
 # Benches whose top symbols the report lists (14 "Measured").
 TOP = [("transition", 4), ("search_mark", 4)]

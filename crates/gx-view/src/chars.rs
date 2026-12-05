@@ -85,7 +85,6 @@ pub mod ch_flag;
 pub mod sig;
 
 mod base;
-pub use base::{defense, loyalty};
 mod cda;
 pub mod chosen;
 mod cmdr;
@@ -271,9 +270,13 @@ impl Walk<'_, '_> {
     /// Applies `e` to its members in R. More than 63 started multi-part
     /// effects is a capacity stall (06 "Cost and allocation", F7).
     fn apply_entry(&mut self, e: &CeEntry, mem_buf: &mut [u32]) -> Result<(), DeriveError> {
-        let Some(p) = ce::part_of(self.prog, e.routine, e.part) else {
+        let Some(mut p) = ce::part_of(self.prog, e.routine, e.part) else {
             return Ok(());
         };
+        // CR 122.1j: the hone effect is +1/+0 per counter; the build carries
+        // the count in `value` and the part reads it as its first register.
+        let hone = e.routine == ce::BUILTIN_HONE_ROUTINE;
+        p.from_regs |= hone;
         if !self.live(e) {
             self.note_declined(e)?;
             return Ok(());
@@ -318,9 +321,13 @@ impl Walk<'_, '_> {
             derive::put(self.started, e.effect as usize, true);
             return Ok(());
         }
-        let regs = (e.record != ce::NO_RECORD)
-            .then(|| self.f.ce.get(e.record as usize).map(|r| r.regs))
-            .flatten();
+        let regs = if hone {
+            Some([e.value, 0, 0])
+        } else {
+            (e.record != ce::NO_RECORD)
+                .then(|| self.f.ce.get(e.record as usize).map(|r| r.regs))
+                .flatten()
+        };
         // CR 113.10, 613.1f: layer 6's one grant op and its removal, decided
         // once per entry so a member loop over any other entry pays one test.
         // None is a removal (113.10b); the recording stays out of `apply`, so
