@@ -31,7 +31,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::AttackingAnywhere,
-        &["508.1b"],
+        &["508.1b", "508.6"],
         &["attacking-you-is-the-seat-not-any-attacker"],
     ),
 ];

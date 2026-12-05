@@ -256,5 +256,35 @@ pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     if !has(cx.live_mask(), seat) {
         return Ok(());
     }
+    if gx_state::mutant::on("search-reveals-found") {
+        reveal_picks(cx, at)?;
+    }
     crate::control::resolve::put_set(cx, dest, reg, Some(at + SET))
+}
+
+/// Engine point `search-reveals-found`: shows each found card to every seat
+/// (the wrong engine for CR 701.23e).
+fn reveal_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> Result<(), StepError> {
+    let all = (1u32 << cx.seats()) - 1;
+    for i in 0..cx.g.regions().slots.len() {
+        if byte(cx.g, at + SET + i / 8) & (1 << (i % 8)) == 0 {
+            continue;
+        }
+        let Some(inc) = cx.g.regions().slots.get(i).map(|sl| sl.incarnation) else {
+            continue;
+        };
+        let o = ObjRef {
+            slot: i as u16,
+            incarnation: inc,
+        };
+        cx.emit(
+            &Event::new(EventKind::Reveal, 0)
+                .with_a(o.to_u32())
+                .with_b(all),
+        )?;
+    }
+    Ok(())
 }

@@ -54,7 +54,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 609.6 | Replacement and prevention effects are continuous effects | `gx-core::replace` | `index` | n/a |
 | 609.7 | Effects that apply to damage from a source | `gx-core::replace` source filter | `index` | unknown; gx partial: prevention shields fixed to sources (scenarios in `615`); not source-keyed effects generally |
 | 609.7a | Choosing a source of damage | `gx-core::control::choose` source choice filter | `decision` | unknown; gx not-impl: no choose-a-source-of-damage decision found |
-| 609.7b | Resolved-effect source properties fixed at resolution | `gx-core::replace` source set captured at creation | `index` | follows |
+| 609.7b | Resolved-effect source properties fixed at resolution | `gx-core::replace` source set captured at creation | `index` | follows; gx follows: producer `gx-front::lower::lanes::m1_t8` (`Effect::CreateShield`) (`NON_SUBTYPE_CREATURE` source clause, `gx-compile::replace::created`); scenario `a-prevention-shield-rechecks-the-source-when-damage-is-dealt` (a later static gives the attacker the excluded subtype, so its damage is not prevented and the shield is not used); the "shield prevents nothing is not used up" sentence is checked only as `events ShieldUse 0` |
 | 609.7c | Static-ability source properties read continuously | `gx-core::replace` filter read on each event | `index` | unknown; gx not-impl: no continuously read source properties for source-keyed effects found |
 | 610 | Group title | none | `definition` | none |
 | 610.1 | One-shot effects happen once, no duration | `gx-core::exec` ops | `op` | n/a |
