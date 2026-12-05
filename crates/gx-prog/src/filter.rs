@@ -438,12 +438,13 @@ impl Filter {
                 atom::SOURCE_CARD => ctx |= f::ZONE,
                 atom::ATTACHED => ctx |= f::ATTACH,
                 atom::TYPE_ANY => chars |= cf::CHARS_TYPES,
-                // The marker is store state the tester reads from the slot,
-                // never a `chars` field here (CR 903.3a).
-                atom::COMMANDER => {}
-                // The combat defence is store state the tester reads from the
-                // combat table, never a `chars` field here.
-                atom::ATTACKING_SEAT => {}
+                // CR 903.3, 903.3a: the slot's commander marker (`cmdr`, a
+                // `DESIGNATION` write) and its token and copy status bits
+                // (`CHARS_BASE`), never a `chars` field.
+                atom::COMMANDER => own |= f::DESIGNATION | f::CHARS_BASE,
+                // CR 508.1b: the seat the combat table's attacker row names,
+                // which declarations and removals write (`COMBAT`).
+                atom::ATTACKING_SEAT => own |= f::COMBAT,
                 // CR 508.7a: the declared defender is the facts word's field.
                 atom::ATTACKED_CONTROLLER_THIS_COMBAT => ctx |= f::DESIGNATION,
                 // CR 310.9e: the candidate's controller, and the protector
