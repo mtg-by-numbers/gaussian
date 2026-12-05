@@ -9,7 +9,7 @@
 //! zone, a move of anything but one target, and an Aura read for another host
 //! each refuse by name.
 //!
-//! The three cards below are the release's own JSON, without their names.
+//! The four cards below are the release's own JSON, without their names.
 
 gx_alloc::install!();
 
@@ -29,6 +29,12 @@ const RETURN_THEN_COUNT: &str = r#"{"abilities":[{"args":{"announcement":{"modes
 /// "Enchant creature ... When enchanted creature dies, return this to its
 /// owner's hand."
 const AURA: &str = r#"{"abilities":[{"args":{"hosts":{"Permanents":{"args":"Creature","kind":"CardType"}}},"kind":"Enchant"},{"args":{"affected":{"Objects":{"args":{"args":{"kind":"Source"},"kind":"AttachedTo"},"kind":"One"}},"changes":[{"args":{"power":{"args":4,"kind":"Constant"},"toughness":{"args":4,"kind":"Constant"}},"kind":"Pump"},{"args":{"kind":"Flying"},"kind":"GrantKeyword"},{"args":{"kind":"FirstStrike"},"kind":"GrantKeyword"},{"args":{"mode":"Add","types":{"Listed":["Angel"]}},"kind":"CreatureTypes"}],"kind":"Ordinary"},"kind":"Static"},{"args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"args":{"operation":{"args":{"destination":{"OwnersHand":{"counters":[],"states":[]}},"objects":{"args":{"args":{"aura":{"kind":"Source"},"host":{"kind":"EventSubject"}},"kind":"AuraAfterEnchantedLeft"},"kind":"One"},"qualifiers":[]},"kind":"Move"},"result":4294967295},"kind":"Effect"}]},"event":{"ZoneChange":{"from":"Battlefield","objects":{"args":{"args":{"kind":"Source"},"kind":"AttachedTo"},"kind":"SameObject"},"to":"Graveyard"}},"intervening_if":null,"limits":{"per_turn":null,"total":null}},"kind":"Triggered"}],"characteristics":{"card_types":["Enchantment"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":2},{"Color":"White"},{"Color":"White"}],"power_toughness":null,"subtypes":["Aura"],"supertypes":[]}}"#;
+
+/// 183891b0: menace; when this enters, sacrifice any number of other
+/// permanents, then draw that many; "when this dies or is put into exile from
+/// the battlefield, you may put it into its owner's library third from the
+/// top".
+const LEAVES_TO_LIBRARY: &str = r#"{"abilities":[{"args":{"kind":"Menace"},"kind":"Keyword"},{"args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"args":{"operation":{"args":{"choose":"AnyNumber","objects":{"args":{"filter":{"args":{"args":{"kind":"Source"},"kind":"SameObject"},"kind":"Not"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"Sacrifice"},"result":0},"kind":"Effect"},{"args":{"operation":{"args":{"amount":{"args":{"args":{"phase":"Before","result":0},"kind":"Transition"},"kind":"CountObjects"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"Draw"},"result":4294967295},"kind":"Effect"}]},"event":{"ZoneChange":{"from":null,"objects":{"args":{"kind":"Source"},"kind":"SameObject"},"to":"Battlefield"}},"intervening_if":null,"limits":{"per_turn":null,"total":null}},"kind":"Triggered"},{"args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"args":{"body":{"instructions":[{"args":{"operation":{"args":{"destination":{"Library":{"arrival":{"counters":[],"states":[]},"order":"DestinationDefault","position":{"FromTop":{"args":3,"kind":"Constant"}}}},"objects":{"args":{"kind":"EventDestination"},"kind":"One"},"qualifiers":[]},"kind":"Move"},"result":4294967295},"kind":"Effect"}]},"decider":{"kind":"AbilityController"}},"kind":"Optional"}]},"event":{"AnyOf":[{"ZoneChange":{"from":"Battlefield","objects":{"args":{"kind":"Source"},"kind":"SameObject"},"to":"Exile"}},{"ZoneChange":{"from":"Battlefield","objects":{"args":{"kind":"Source"},"kind":"SameObject"},"to":"Graveyard"}}]},"intervening_if":null,"limits":{"per_turn":null,"total":null}},"kind":"Triggered"}],"characteristics":{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":3},{"Color":"Black"},{"Color":"Black"}],"power_toughness":[5,6],"subtypes":["Zombie","God"],"supertypes":["Legendary"]}}"#;
 
 fn face_rec(card: &str) -> FaceRec {
     FaceRec {
@@ -200,4 +206,50 @@ fn an_aura_read_for_another_host_refuses() {
     );
     let Some(why) = refused(&card) else { return };
     assert!(why.iter().any(|w| w == "shape:aura after"), "{why:?}");
+}
+
+/// "Third from the top" (183891b0's own text).
+const THIRD: &str = r#""position":{"FromTop":{"args":3,"kind":"Constant"}}"#;
+
+/// CR 400.7e, 603.2c, 603.6, 603.10a: "when this dies or is put into exile"
+/// is two triggers, one per zone the source leaves to; each half's "her" is
+/// the card the source became there. With "on top" for "third from the top",
+/// the face lowers.
+#[test]
+fn the_card_a_source_dying_or_exiled_became_is_the_source_became() {
+    let card = edited(LEAVES_TO_LIBRARY, THIRD, r#""position":"Top""#);
+    let Some(r) = judge(&card) else {
+        return;
+    };
+    let l = r.expect("the face lowers through the census");
+    let s = shown(&l);
+    let moves = s.matches("Move(One(SourceBecame), LibraryTop)").count();
+    assert_eq!(moves, 2, "{s}");
+    for zone in ["Exile", "Graveyard"] {
+        let ev = format!("to: {zone}, objects: SameObject(Source)");
+        assert!(s.contains(&ev), "{zone}: {s}");
+    }
+}
+
+/// The real face's one refusal left is its library position: "third from the
+/// top" has no IR destination yet (`Destination` holds only the top and the
+/// bottom), so the face stays blocked by that name alone.
+#[test]
+fn the_real_face_refuses_only_its_library_position() {
+    let Some(why) = refused(LEAVES_TO_LIBRARY) else {
+        return;
+    };
+    assert_eq!(why, ["shape:library position"]);
+}
+
+/// CR 400.7: a source moved to its owner's hand leaves no object the trigger
+/// can find, so that half keeps its refusal.
+#[test]
+fn the_card_a_source_returned_to_hand_became_stays_refused() {
+    let card = edited(LEAVES_TO_LIBRARY, r#""to":"Exile""#, r#""to":"Hand""#);
+    let Some(why) = refused(&card) else { return };
+    assert!(
+        why.iter().any(|w| w == "ObjectRef::EventDestination"),
+        "{why:?}"
+    );
 }

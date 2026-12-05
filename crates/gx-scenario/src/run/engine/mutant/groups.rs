@@ -66,7 +66,7 @@ groups! {
     sagas::Sagas + SCOPED,
     // M1 lane stubs (SEAM-M1): one group per queued M1 brief, filled by
     // that lane in its own file.
-    m1_l17::M1L17 + HOMES + SCOPED + PLAN,
+    m1_l17::M1L17 + HOMES + SCOPED + PLAN + POINTS,
     m1_l19::M1L19 + HOMES + SCOPED + PLAN,
     m1_l21::M1L21 + HOMES + SCOPED + PLAN,
     m1_l22::M1L22 + HOMES + SCOPED + PLAN,
@@ -151,6 +151,7 @@ groups! {
     rules_scn_118_307::RulesScn118 + HOMES + SCOPED + PLAN,
     eng_faces::EngFaces + HOMES + SCOPED + POINTS,
     eng_backfill::EngBackfill + HOMES + SCOPED + POINTS,
+    eng_kick::EngKick + HOMES + SCOPED + POINTS,
     cr_compile::CrCompile + HOMES + SCOPED,
     cr_compile_a::CrCompileA + HOMES + SCOPED,
     cr_compile_b::CrCompileB + HOMES + SCOPED,

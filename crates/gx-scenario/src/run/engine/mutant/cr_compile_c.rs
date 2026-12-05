@@ -20,6 +20,23 @@ group! {
     /// "Whenever you attack" and "whenever another player attacks" hear any
     /// player's declaration (wrong, CR 508.1a, 508.3d).
     AttacksWithIgnoresPlayer,
+    /// "Investigate once for each opponent who ..." makes one Clue however
+    /// many opponents count (wrong, CR 701.16a).
+    InvestigateCountedOnce,
+    /// "Investigate once for each opponent who ..." makes a Clue even when no
+    /// opponent counts (wrong, CR 701.16a).
+    InvestigateCountedAtLeastOnce,
+    /// The token faces of a branch are numbered `then` first, though the
+    /// routine emits `otherwise` first, so the two arms make each other's
+    /// token (wrong, CR 111.4).
+    IfTokenFacesThenFirst,
+    /// A branch's test overwrites the register of the count it tests, so a
+    /// count bound once reads 0 or 1 from the second branch on (wrong, CR
+    /// 608.2h).
+    BoundCountClobbered,
+    /// "If you're the monarch" as an intervening "if" is tested only when the
+    /// event occurs, never again as the ability resolves (wrong, CR 608.2a).
+    MonarchResolveCheckSkipped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -53,6 +70,31 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "another-player-attacking-you-with-one-of-two-draws-nothing",
         ],
     ),
+    (
+        M::InvestigateCountedOnce,
+        &["701.16a"],
+        &["investigating-once-for-each-opponent-with-more-cards-makes-that-many-clues"],
+    ),
+    (
+        M::InvestigateCountedAtLeastOnce,
+        &["701.16a"],
+        &["investigating-once-for-each-opponent-makes-no-clue-when-none-has-more"],
+    ),
+    (
+        M::IfTokenFacesThenFirst,
+        &["111.4"],
+        &["the-monarch-gets-the-angel-at-its-upkeep"],
+    ),
+    (
+        M::BoundCountClobbered,
+        &["608.2h"],
+        &["investigating-once-for-each-opponent-with-more-cards-makes-that-many-clues"],
+    ),
+    (
+        M::MonarchResolveCheckSkipped,
+        &["608.2a"],
+        &["losing-the-monarchy-before-resolution-does-nothing"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -61,6 +103,11 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttacksWithCountsEveryAttacker, "gx-compile::layout"),
     (M::AttacksWithIgnoresCount, "gx-compile::layout"),
     (M::AttacksWithIgnoresPlayer, "gx-compile::layout"),
+    (M::InvestigateCountedOnce, "gx-front::lower::tokens"),
+    (M::InvestigateCountedAtLeastOnce, "gx-front::lower::tokens"),
+    (M::IfTokenFacesThenFirst, "gx-compile::walk"),
+    (M::BoundCountClobbered, "gx-compile::routine::flow"),
+    (M::MonarchResolveCheckSkipped, "gx-compile::routine::flow"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -71,5 +118,10 @@ pub const fn toggle(m: M) -> &'static str {
         M::AttacksWithCountsEveryAttacker => "attacks-with-counts-every-attacker",
         M::AttacksWithIgnoresCount => "attacks-with-ignores-count",
         M::AttacksWithIgnoresPlayer => "attacks-with-ignores-player",
+        M::InvestigateCountedOnce => "investigate-counted-once",
+        M::InvestigateCountedAtLeastOnce => "investigate-counted-at-least-once",
+        M::IfTokenFacesThenFirst => "if-token-faces-then-first",
+        M::BoundCountClobbered => "bound-count-clobbered",
+        M::MonarchResolveCheckSkipped => "monarch-resolve-check-skipped",
     }
 }

@@ -27,7 +27,7 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use gx_ir::effect::{Body, Destination, Effect, Mana, Target};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Zone};
 use gx_ir::value::Value;
 use gx_prog::filter::prop;
 use gx_prog::op::REGS;
@@ -52,6 +52,7 @@ mod discard;
 mod fight;
 mod flow;
 mod follow;
+pub use follow::became_in;
 mod hidden;
 mod library;
 pub(crate) mod linked;
@@ -131,6 +132,8 @@ pub(crate) struct Text<'s> {
     /// The body is a triggered ability's (CR 603.1): its "that player" reads
     /// the trigger event's subject seat from `ctx.event_a` (D-M5, 603.2).
     trigger: bool,
+    /// The zone `ObjRef::SourceBecame` is found in ([`became_in`]).
+    became: Zone,
     /// It read `PlayerRef::EventSubject` ([`Compiled::reads_event_subject`]).
     reads_event_subject: bool,
     /// True while emitting the arms of a simultaneous union batch (CR 608.2f):
@@ -366,7 +369,7 @@ fn each_obj(
 ) -> Result<(), Refusal> {
     match s {
         ObjSet::One(ObjRef::SourceBecame) => {
-            each_obj(&follow::source_became(), alone, moves, t, c, op)?
+            each_obj(&follow::source_became(t.became)?, alone, moves, t, c, op)?
         }
         ObjSet::One(oref) => one_obj(*oref, alone, moves, t, op)?,
         ObjSet::Created(_) => created::each(alone, t, op)?,
@@ -479,6 +482,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Destroy(s) if t.this_way.read() => sacrifice::destroy_this_way(s, c, t)?,
         Effect::Destroy(s) => each_obj(s, alone, true, t, c, |o| format!("DESTROY {o}"))?,
         Effect::DestroyNoRegen(s) => each_obj(s, alone, true, t, c, sacrifice::destroy_no_regen)?,
+        Effect::Tap(ObjSet::One(ObjRef::AttachedToSourceLki)) => guards::tap_host_lki(t)?,
         Effect::Tap(s) => each_obj(s, alone, false, t, c, |o| format!("TAP {o}"))?,
         Effect::Untap(s) => each_obj(s, alone, false, t, c, |o| format!("UNTAP {o}"))?,
         Effect::Regenerate(s) => each_obj(s, alone, false, t, c, sacrifice::regenerate)?,
@@ -646,17 +650,18 @@ pub fn assemble_text(text: &str) -> Result<Vec<Op>, Refusal> {
 /// Compiles a body's effects (its targets are the caller's); registers past
 /// the body's targets hold loop members and computed values.
 pub fn compile(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
-    compile_at(b, st, false)
+    compile_at(b, st, false, Zone::Graveyard)
 }
 
 /// Compiles a triggered ability's body: "that player" names the player the
-/// trigger event does, `ctx.event_a` (D-M5; CR 603.2, 603.7c).
-pub fn compile_trigger(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
-    compile_at(b, st, true)
+/// trigger event does, `ctx.event_a` (D-M5; CR 603.2, 603.7c), and the card
+/// the source became is found in `became` ([`became_in`]).
+pub fn compile_trigger(b: &Body, st: &Subtypes, became: Zone) -> Result<Compiled, Refusal> {
+    compile_at(b, st, true, became)
 }
 
 /// Compiles `b` into a routine: `trigger` marks a triggered ability's body.
-fn compile_at(b: &Body, st: &Subtypes, trigger: bool) -> Result<Compiled, Refusal> {
+fn compile_at(b: &Body, st: &Subtypes, trigger: bool, became: Zone) -> Result<Compiled, Refusal> {
     let mut c = Compiled {
         targets: targets::used(b),
         ..Compiled::default()
@@ -669,6 +674,7 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool) -> Result<Compiled, Refusa
         bound_values: Vec::new(),
         targets: &b.targets,
         trigger,
+        became,
         reads_event_subject: false,
         batched: false,
         batch_ones: Vec::new(),

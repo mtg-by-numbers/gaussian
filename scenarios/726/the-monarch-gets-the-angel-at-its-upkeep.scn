@@ -1,0 +1,45 @@
+# "At the beginning of your upkeep, create a Spirit; if you're the monarch, create an Angel instead": the test is read for the controller as the trigger resolves (CR 726.2). With p1 the monarch the token is the 4/4 Angel, the face that arm defines (CR 111.4).
+scenario the-monarch-gets-the-angel-at-its-upkeep
+cites 726.2 111.4
+source cr-rule 726.2
+seats 4
+format duel
+tag trigger flow multiplayer oracle
+def "Gilded Throne" oracle f63c2438-27d4-449a-828f-f0a2ea86ff16
+
+[setup]
+monarch p1
+card p1 battlefield "Gilded Throne"
+await @angel "4/4"
+await @spirit "1/1"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+events TriggerPend 1
+tokens p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+
+[actions]
+p1 pass
+
+[expect]
+stats @angel 4 4

@@ -32,7 +32,7 @@ mod count;
 
 use super::{Compiled, Text, amount, filter_ref_regs, resolve_obj, set_filter};
 use crate::filter::{self, Refusal, Site, Subtypes};
-use cmps::{code, negate, refuse, swap};
+use cmps::{code, monarch, negate, refuse, swap};
 use count::count_set;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, Effect, Recipient};
@@ -212,6 +212,16 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             // guarded branch on a condition that cannot be met.)
             let d = test(k, c, t)?;
             let jump = hole(t);
+            // The test of a bound count against a number is read by the jump
+            // alone: its fresh register is free for the arms and the next
+            // branch (a ladder of them, "investigate once for each ...").
+            if let (C::Compare(Value::Bound(_), _, Value::Fixed(_)), Some(n)) =
+                (k, d.strip_prefix('r').and_then(|n| n.parse::<u8>().ok()))
+                && n + 1 == t.next
+                && !t.bound_values.iter().any(|b| b.1 == n)
+            {
+                t.next = n;
+            }
             for x in otherwise {
                 super::line(x, c, t)?;
             }
@@ -245,14 +255,9 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         Effect::Intervening(C::OnEvent(_)) if t.pc() == t.prologue => {}
         // CR 603.10a, 603.4: the subject as it last existed never changes; the row's test holds.
         Effect::Intervening(C::SubjectHadCounters) if t.trigger && t.pc() == t.prologue => {}
-        // CR 603.4: false on resolution, the ability does nothing. The target
-        // copies precede it but are not effects (CR 608.2h).
-        Effect::Intervening(k) if t.pc() == t.prologue => {
-            let d = test(k, c, t)?;
-            let next = t.pc() + 2;
-            t.lines.push(format!("JUMP_IF {d}, #{next}"));
-            t.lines.push("RET".into());
-        }
+        // CR 603.4, 608.2a: false on resolution, the ability does nothing. The
+        // target copies precede it but are not effects (CR 608.2h).
+        Effect::Intervening(k) if t.pc() == t.prologue => cmps::retest(k, c, t)?,
         Effect::Intervening(_) => return Err("compile:intervening if not first".into()),
         _ => return Err("engine:flow".into()),
     }
@@ -362,9 +367,15 @@ fn fill(t: &mut Text<'_>, at: usize, l: String) {
     }
 }
 
-/// A register operand of `v`'s own, or a new register.
+/// A register operand of `v`'s own, or a new register; never one that holds
+/// a bound value, which later reads of the binding still need (CR 608.2h).
 fn dst(v: &[&str], t: &mut Text<'_>) -> Result<String, Refusal> {
-    match v.iter().find(|s| s.starts_with('r')) {
+    let bound = |s: &str| t.bound_values.iter().any(|b| s == format!("r{}", b.1));
+    let clobber = crate::toggle::on("bound-count-clobbered");
+    match v
+        .iter()
+        .find(|s| s.starts_with('r') && (clobber || !bound(s)))
+    {
         Some(r) => Ok((*r).to_owned()),
         None => Ok(format!("r{}", t.reg()?)),
     }
@@ -456,9 +467,17 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         // CR 603.4: the controller against the other seats.
         C::OpponentHasMore(m) => super::players::opponent_more(m, false, c, t)?,
         C::HighestAmong(p, f) => super::players::highest(*p, f, c, t)?,
-        // Seam M1-IR2 (M1L-17 item 4, M1L-22): no routine op reads the
-        // monarch designation or the subject's counters yet.
-        C::Monarch(_) | C::SubjectHadCounters => return Err("engine:condition not built".into()),
+        // CR 726.2, 726.3, 608.2c: the seat's monarch designation, read when
+        // the branch is reached; 0 for every seat with no monarch.
+        C::Monarch(p) => {
+            let seat = super::player(p, t)?;
+            let d = t.reg()?;
+            t.lines
+                .push(format!("GET r{d}, {seat}, #{}", prop::MONARCH));
+            format!("r{d}")
+        }
+        // Seam M1-IR2 (M1L-22): no routine op reads the subject's counters yet.
+        C::SubjectHadCounters => return Err("engine:condition not built".into()),
         // CR 603.2, 608.2h (seam M1Z-3): built by M1Z-13.
         C::EventSubjectIs(f) => super::m1z_13::event_subject_is(f, c, t)?,
         // CR 500.1, 603.4 (seam M1-combat): built by M1Z-8.
@@ -625,6 +644,12 @@ pub(super) fn cond(b: &Body, on: Option<On>, st: &Subtypes) -> Result<Cond, Refu
     let Some(Effect::Intervening(k)) = b.effects.first() else {
         return Ok(Cond::NONE);
     };
+    if crate::toggle::on("intervening-on-resolve-only") {
+        return Ok(Cond::NONE);
+    }
+    if let Some(row) = monarch(k)? {
+        return Ok(row);
+    }
     Ok(match fold(k)? {
         Fold::Count(s, op, n) => {
             let (f, excluded, kind) = count_set(&s, on)?;

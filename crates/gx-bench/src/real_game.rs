@@ -48,7 +48,10 @@ pub type CmdrStart = (RealWorld, Decision, Vec<&'static str>);
 
 /// How a [`RealWorld`] is seated: what [`RealWorld::seat`] takes.
 pub struct Seating {
-    /// Each seat's library (deck `i % 4` for seat `i`).
+    /// Each seat's library (deck `i % 4` for seat `i`). An empty library
+    /// ends the seat list: with fewer than N, the seats before it play a
+    /// Limited game (CR 100.2b; format row `Limited`, its two-player life),
+    /// with no commanders.
     pub libraries: [Vec<u16>; N],
     /// Each seat's commander (CR 903.3), set up in the command zone.
     pub commanders: [Option<u16>; N],
@@ -233,6 +236,8 @@ impl RealWorld {
             ordinals: [0; N],
         };
         let decks: [&[u16]; N] = core::array::from_fn(|i| s.libraries[i].as_slice());
+        let seats = decks.iter().take_while(|d| !d.is_empty()).count();
+        let short = seats < N;
         let lists: [&[u16]; N] = core::array::from_fn(|i| s.commanders[i].as_slice());
         w.stats.commanders = s.commanders.iter().filter(|c| c.is_some()).count() as u32;
         {
@@ -241,13 +246,15 @@ impl RealWorld {
             // Format row 0 is Commander (`gx_prog::format::FORMATS`).
             let life = if s.commander {
                 gx_core::control::commander::starting_life(0, N).unwrap_or(20)
+            } else if short {
+                0
             } else {
                 20
             };
             let setup = Setup {
-                decks: &decks,
+                decks: &decks[..seats],
                 life,
-                format: 0,
+                format: if short { gx_prog::format::FormatId::Limited as u8 } else { 0 },
             };
             match w.reach.as_deref_mut() {
                 None => {

@@ -1,0 +1,60 @@
+# A spell that divides its amount among "one or two targets" has one instance
+# of the word "target" with a number: the same object can't be chosen twice
+# for one instance (CR 115.3), and each target is chosen in turn (CR 601.2c).
+# After the first creature the second list leaves it out. Two words "target"
+# of an undivided spell may share one creature (CR 115.3).
+scenario a-divided-spells-targets-are-distinct
+cites 601.2c 115.3
+source cr-rule 601.2c
+seats 2
+format duel
+tag cast divide target
+def "Split Spark" instant cost {0} target creature target creature divide 3 does "RET"
+def "Twin Drain" instant cost {0} target creature target creature does "DESTROY r0; DESTROY r1; RET"
+def "Marsh Vole" creature 2/2
+
+[setup]
+card p1 hand "Split Spark" as @spark
+card p1 hand "Twin Drain" as @drain
+card p2 battlefield "Marsh Vole" as @a
+card p2 battlefield "Marsh Vole" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spark
+
+[expect]
+decision p1 choose
+offered target @a
+offered target @b
+
+[actions]
+p1 choose target @a
+
+[expect]
+decision p1 choose
+not-offered target @a
+offered target @b
+
+[actions]
+p1 choose target @b
+p1 choose 1
+p1 choose 2
+
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+
+[actions]
+p1 cast @drain target @a target @a
+p1 pass
+p2 pass
+
+[expect]
+zone @a graveyard
