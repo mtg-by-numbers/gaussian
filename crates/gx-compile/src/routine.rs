@@ -474,6 +474,12 @@ fn add_counters(
     })
 }
 
+/// The op for one object's destruction that can't be regenerated: no
+/// regeneration shield replaces it (CR 701.8, 701.19c).
+fn destroy_no_regen(o: &str) -> String {
+    format!("DESTROY_NO_REGEN {o}")
+}
+
 fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     // CR 608.2f: a set of named objects is the union batch of those objects.
     if let Some(b) = members::as_batch(e) {
@@ -486,6 +492,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         }
         Effect::Destroy(s) if t.this_way.read() => sacrifice::destroy_this_way(s, c, t)?,
         Effect::Destroy(s) => each_obj(s, alone, true, t, c, |o| format!("DESTROY {o}"))?,
+        Effect::DestroyNoRegen(s) => each_obj(s, alone, true, t, c, destroy_no_regen)?,
         Effect::Tap(s) => each_obj(s, alone, false, t, c, |o| format!("TAP {o}"))?,
         Effect::Untap(s) => each_obj(s, alone, false, t, c, |o| format!("UNTAP {o}"))?,
         Effect::Regenerate(s) => each_obj(s, alone, false, t, c, regenerate)?,
@@ -495,8 +502,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::LockOrUnlockDoor(_)
         | Effect::Prepare(_)
         | Effect::Unprepare(_)
-        | Effect::SacrificeN { .. }
-        | Effect::DestroyNoRegen(_) => return Err(seam::unbuilt(e)),
+        | Effect::SacrificeN { .. } => return Err(seam::unbuilt(e)),
         // CR 608.2h: a read after the target returns to the battlefield must
         // follow it, so the copy cannot serve; no destination does that today
         // ([`returns_to_battlefield`]).

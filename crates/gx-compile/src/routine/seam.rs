@@ -45,8 +45,6 @@ pub(super) fn unbuilt(e: &Effect) -> crate::filter::Refusal {
         Effect::Prepare(_) | Effect::Unprepare(_) => "engine:prepare",
         // CR 701.21a (seam M1L-21b): built by M1L-21b.
         Effect::SacrificeN { .. } => "engine:sacrifice n not built",
-        // CR 701.19c (seam NOREGEN, #2146): built by the NOREGEN lane.
-        Effect::DestroyNoRegen(_) => "engine:destroy no regen not built",
         _ => "compile:unbuilt",
     }
     .into()

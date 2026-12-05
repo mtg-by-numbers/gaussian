@@ -61,7 +61,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 701.16-701.16a | Investigate: create a Clue | `gx-compile::keyword` routine with `ZoneMove` cause Create; investigating `N` times performs `N` separate sequential actions (CR 701.16a), so `N` batches, each creating one Clue per player (CR 101.4: the players choose in APNAP order, then each step's actions happen simultaneously) | `compile` | follows; gx follows (1 scn) |
 | 701.17-701.17d | Mill: library top to graveyard | `ZoneMove` event batch cause Mill | `event` | follows 3, unknown 1; gx follows (3 scn): a mill that would empty the library mills what is there (`milling-more-than-the-library-mills-what-is-there`, 701.17d) |
 | 701.18-701.18e | Play: a land or cast a card | `gx-core::legal` land play or `control::cast` | `frame` | follows 2, n/a 3; gx follows (2 scn) |
-| 701.19-701.19c | Regenerate: a shield that replaces destruction | `gx-core::replace::regen` (`gx-view::repl_index::routine::REGENERATE` on `Shield` flags bit 0); `Tap`, `ClearDamage`, `RemoveFromCombat`, `ShieldUse`; a shield stages no second `Tap` for an already-tapped permanent and no second `RemoveFromCombat` in one batch | `index` | follows 2, unknown 1; gx partial (7 scn): 701.19a proven via `regen` setup shields and by a resolving `REGENERATE` (`gx-front` `CreateRegenerationShields` to `Effect::Regenerate`, `gx-compile::routine` `REGENERATE obj, #0`, `gx-core::exec::effect` writes a `REGENERATION`+`ONCE` row that ends at cleanup, CR 514.2); no static regeneration (701.19b), no can't-be-regenerated (701.19c) |
+| 701.19-701.19c | Regenerate: a shield that replaces destruction | `gx-core::replace::regen` (`gx-view::repl_index::routine::REGENERATE` on `Shield` flags bit 0); `Tap`, `ClearDamage`, `RemoveFromCombat`, `ShieldUse`; a shield stages no second `Tap` for an already-tapped permanent and no second `RemoveFromCombat` in one batch | `index` | follows 2, unknown 1; gx partial (9 scn): 701.19a proven via `regen` setup shields and by a resolving `REGENERATE` (`gx-front` `CreateRegenerationShields` to `Effect::Regenerate`, `gx-compile::routine` `REGENERATE obj, #0`, `gx-core::exec::effect` writes a `REGENERATION`+`ONCE` row that ends at cleanup, CR 514.2); 701.19c proven: "it can't be regenerated" (`gx-front` `Destroy` with `regeneration: false` to `Effect::DestroyNoRegen`, on the plain and the union path; `gx-compile::routine` `DESTROY_NO_REGEN obj`; `gx-core::exec` stages the `ZoneMove` cause Destroy with flag `NO_REGEN`, and `replace::regen::shield_may_apply` keeps every regeneration shield off it; the shield is still made and stays unused: `a-destroy-that-cant-be-regenerated-ignores-the-shield`, `cant-be-regenerated-does-not-stop-the-regenerate-ability`); no static regeneration (701.19b) |
 | 701.21-701.21a | Sacrifice: controller moves its permanent to the graveyard | `ZoneMove` cause Sacrifice; only the controller's permanents; `gx-compile::routine::sacrifice`: `CHOOSE_OBJ` then `MOVE_SET` cause Sacrifice, into the first set register no earlier line names (a second sacrifice or one after a search takes `s1`) (all, single seat, and `Opponents(You)` form conjoining opponent-controls) | `event` | partial: non-source targets lack the controller check; gx follows (2 scn) |
 | 701.36-701.36b | Populate: copy a creature token you control | `gx-compile::keyword` routine: `control::choose`, `ZoneMove` cause Create copy | `compile` | partial: never asks, first token in zone order; gx follows (1 scn); gx partial; open subrules: 701.36b |
 | 701.48-701.48a | Learn: get a Lesson from outside the game, or rummage | `gx-compile::keyword` routine with a choice; sideboard zone | `compile` | not-impl: learn discard-draw and outside-the-game Lesson pick absent; gx unbuilt |
@@ -86,13 +86,15 @@ Reference status is the reference engine's status for the rule; this engine's ow
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 7 rows</summary>
+<summary>Full numbers: scenarios, 9 rows</summary>
 
 | Scenario | Proves |
 |---|---|
 | Populate with two different creature tokens: the seat chooses which | 701.36a |
 | Destroy a regenerating creature: tapped, removed from combat, damage cleared | 701.19, 701.8 |
 | Regenerating a tapped creature: no second tap, so no "becomes tapped" trigger | 701.19a, 701.26a |
+| A destroy that can't be regenerated kills a creature with a regeneration shield; the shield is not applied | 701.19c, 701.8a |
+| "Can't be regenerated" does not stop a regenerate ability: its shield is made and not applied | 701.19c |
 | "Sacrifice target artifact" aimed at an opponent's artifact does nothing | 701.21a |
 | Each opponent sacrifices a creature in four-seat Commander (`scenarios/701/each-opponent-sacrifices-a-creature.scn`) | 701.21a, 101.4, 102.3, 109.5 |
 | Counter an ability: removed from the stack, no graveyard move | 701.6 |

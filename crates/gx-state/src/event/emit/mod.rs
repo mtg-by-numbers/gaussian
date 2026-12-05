@@ -83,7 +83,7 @@ pub use marks::{
     Guard, close_mark, close_mark_logged, commit_guard, guard, keep, mark_state, open_mark,
     open_mark_logged, rollback, undo_guard,
 };
-pub use moves::{CREATE_COPY, CREATE_TOKEN, CYCLED, SOURCELESS, enter_face};
+pub use moves::{CREATE_COPY, CREATE_TOKEN, CYCLED, NO_REGEN, SOURCELESS, enter_face};
 pub use objects::DEALT_COMBAT;
 pub use sets::{
     CHOOSE_KIND, COLLECT_NONE, LkiTail, MAX_SETS, RESOLVE_KIND, RESOLVE_OBJ, choose_pick,
