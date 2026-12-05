@@ -184,5 +184,6 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     if t.filter.reads_chosen() {
         crate::chosen::fill_cx(g, &mut cx);
     }
+    super::operand::fill(g, d, &t.filter, &mut cx);
     pf::test(&t.filter, &c, &cx)
 }
