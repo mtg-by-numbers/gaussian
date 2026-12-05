@@ -33,6 +33,9 @@ pub struct CostAbilities {
 
 /// The bit of an entry key that holds the payment's number.
 const J: u16 = 1 << 15;
+/// The ask op's "unless you pay" mark in its `index` (`gx-compile`
+/// `routine::pay::PAY_UNLESS`, CR 118.12): not part of the payment's number.
+const PAY_UNLESS: u16 = 64;
 
 /// Reads the entry at `at` in `words`: legs, pips and legs' filters
 /// (`gx-compile` `routine::pay`'s layout).
@@ -74,8 +77,10 @@ fn routine(out: &mut Vec<Entry>, id: u16, ops: &[Op], adds: usize, words: &[u32]
         else {
             continue;
         };
-        // The ask op of a payment (the pay op repeats its offset).
-        if ix >= 16 {
+        // The ask op of a payment (the pay op repeats its offset). The
+        // ask's "unless" mark (`PAY_UNLESS`, CR 118.12) is not part of the
+        // number: an unless payment still has its cost entry.
+        if ix & !PAY_UNLESS >= 16 {
             continue;
         }
         let Some(w) = usize::from(off)
