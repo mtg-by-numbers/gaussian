@@ -624,7 +624,8 @@ fn has_copy_static(prog: &dyn Program, card: u16, face: u8) -> bool {
 /// built, no shield row or `CeRecord` moved since, no unconsumed `ce` change
 /// or stale `RemoveAll`/`Copy` CE is pending, and no slot the dirty summary or
 /// the owed set names is now a source (a commander outside the command zone,
-/// an unearthed battlefield permanent, or a battlefield card / command-zone
+/// an unearthed battlefield permanent, a battlefield permanent with a shield
+/// or a finality counter, or a battlefield card / command-zone
 /// emblem with a replacement definition or static `Op::Copy`). The last
 /// build's kind mask then holds every entry a refresh would write. Costs a
 /// walk over the dirty summary, nothing on a fresh index, and pulls nothing.
@@ -662,6 +663,10 @@ where
             }
             let on_bf = s.zone == bf;
             if on_bf {
+                // A shield or finality counter lists a rules entry (122.1c, 122.1h).
+                if counters::lists(f, s) {
+                    return true;
+                }
                 let has_links = *live_links
                     .get_or_insert_with(|| unearth::has_live_links(f.links_free, f.links.len()));
                 if has_links && unearth::unearth_here_live(f, s, si) {
