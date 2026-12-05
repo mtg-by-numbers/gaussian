@@ -33,7 +33,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AttackedUsesCurrentTarget,
-        &["508.7a"],
+        &["508.7a", "508.6"],
         &[
             "a-creature-that-attacked-you-still-did-after-it-left-combat",
             "another-player-attacks-with-two-and-none-attacked-you",
@@ -41,7 +41,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::AttackedClearedOnRemoval,
-        &["508.7a"],
+        &["508.7a", "508.6"],
         &["a-creature-that-attacked-you-still-did-after-it-left-combat"],
     ),
 ];
