@@ -245,7 +245,7 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
             }
             filter(f, seen);
         }
-        ObjSet::EventGroup | ObjSet::Created(_) => {}
+        ObjSet::EventGroup | ObjSet::Created(_) | ObjSet::Found(_) => {}
         ObjSet::Moved(k) => seen.this_way |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0),
         // CR 608.2f: every arm's references are named, in arm order.
         ObjSet::Union(v) => v.iter().for_each(|s| obj_set(s, seen)),
@@ -481,6 +481,9 @@ fn library(l: &Library, seen: &mut Seen) {
             value(n, seen);
         }
         Library::LookArrange {
+            player, n, pick, ..
+        }
+        | Library::RevealArrange {
             player, n, pick, ..
         } => {
             player_ref(*player, seen);

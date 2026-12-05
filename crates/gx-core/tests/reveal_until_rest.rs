@@ -40,13 +40,22 @@ const HIT: u16 = 2;
 const PRICEY: u16 = 3;
 const DISCOVER: u16 = 4;
 const SWEEP: u16 = 5;
+const STAY: u16 = 6;
 
 /// "Discover 5", as `routine::m1p_reveal` compiles it.
-const DISCOVER_OPS: &str = "SET_OP s1, s1, #0\nLOAD r0, #256\nMUL r0, r0, #256\nADD r0, r0, #1\n\
-    TAKE_TOP s0, ctx.controller, r0\nFOR_EACH_IN r1, s0, #17\nREVEAL r1, #255\n\
-    SET_ADD s1, r1, #0\nTEST r2, #0, r1\nJUMP_IF_NOT r2, #3\nSET_ADD s1, r1, #1\n\
-    MOVE r1, #5, #0\nSET_ADD s0, r1, #0\nCHOOSE_MAY r3, ctx.controller\nJUMP_IF_NOT r3, #16\n\
-    CAST s0, #1, #5\nMOVE_SET s0, #1, #0\nMOVE_SET s1, #1024, #0\nRET";
+const DISCOVER_OPS: &str = "SET_OP s1, s1, #0\nLOAD r2, #0\nLOAD r0, #256\nMUL r0, r0, #256\n\
+    ADD r0, r0, #1\nTAKE_TOP s0, ctx.controller, r0\nFOR_EACH_IN r1, s0, #18\n\
+    TEST r2, #0, r1\nMOVE r1, #5, #0\nSET_ADD s1, r1, #0\nJUMP_IF_NOT r2, #5\n\
+    SET_ADD s1, r1, #1\nGET r2, r1, #3\nSET_ADD s0, r1, #0\nCHOOSE_MAY r0, ctx.controller\n\
+    JUMP_IF_NOT r0, #17\nCAST s0, #1, #5\nMOVE_SET s0, #1, #0\nMOVE_SET s1, #1024, #0\nRET";
+
+/// Exile until an instant, cast it free or to hand; the rest stay in exile
+/// (`Rest::Exile`: the discover's ops with no last move).
+const STAY_OPS: &str = "SET_OP s1, s1, #0\nLOAD r2, #0\nLOAD r0, #256\nMUL r0, r0, #256\n\
+    ADD r0, r0, #1\nTAKE_TOP s0, ctx.controller, r0\nFOR_EACH_IN r1, s0, #18\n\
+    TEST r2, #0, r1\nMOVE r1, #5, #0\nSET_ADD s1, r1, #0\nJUMP_IF_NOT r2, #5\n\
+    SET_ADD s1, r1, #1\nGET r2, r1, #3\nSET_ADD s0, r1, #0\nCHOOSE_MAY r0, ctx.controller\n\
+    JUMP_IF_NOT r0, #17\nCAST s0, #1, #5\nMOVE_SET s0, #1, #0\nRET";
 
 /// "Each opponent reveals cards until an instant, then puts them into their graveyard."
 const SWEEP_OPS: &str = "FOR_EACH_SEAT r0, #1, #13\nSET_OP s1, s1, #0\nLOAD r1, #256\n\
@@ -80,6 +89,8 @@ struct Book {
     discover_len: usize,
     sweep: [Op; 24],
     sweep_len: usize,
+    stay: [Op; 24],
+    stay_len: usize,
     consts: Vec<u32>,
 }
 
@@ -91,6 +102,8 @@ impl Book {
         let discover_len = assemble(DISCOVER_OPS, &mut discover).unwrap() + 1;
         let mut sweep = [Op::ZERO; 24];
         let sweep_len = assemble(SWEEP_OPS, &mut sweep).unwrap() + 1;
+        let mut stay = [Op::ZERO; 24];
+        let stay_len = assemble(STAY_OPS, &mut stay).unwrap() + 1;
         let f = instant_in_library();
         let mut consts = vec![0u32; f.words()];
         f.encode(&mut consts);
@@ -100,6 +113,8 @@ impl Book {
             discover_len,
             sweep,
             sweep_len,
+            stay,
+            stay_len,
             consts,
         }
     }
@@ -113,6 +128,7 @@ impl Book {
             PRICEY => (&self.ret[..], cost(6)),
             DISCOVER => (&self.discover[..self.discover_len], cost(0)),
             SWEEP => (&self.sweep[..self.sweep_len], cost(0)),
+            STAY => (&self.stay[..self.stay_len], cost(0)),
             _ => return None,
         };
         Some(Spell {
@@ -410,6 +426,24 @@ fn a_declined_found_card_goes_to_the_hand() {
         Some(&cards[0].slot),
         "the card revealed first is on the bottom"
     );
+}
+
+/// Exile until a card passes, the rest staying in exile (`Rest::Exile`): said
+/// no, the found card goes to the hand, the card exiled before it is still in
+/// exile, and the card after it stays on top.
+#[test]
+fn the_rest_stay_in_exile() {
+    let mut w = World::new(1705);
+    let s = w.seat;
+    let cards = w.stack_library(s, &[FILLER, HIT, FILLER]);
+    let (c, d) = ready(&mut w, STAY);
+    let ask = cast_and_pass(&mut w, c, d);
+    assert_eq!(ask.topic, Topic::YesNo);
+    let q = decision(w.apply(&ask, 0));
+    assert_eq!(q.kind, DecisionKind::Priority);
+    assert_eq!(w.zone(cards[1]), zone::hand(usize::from(s)), "to the hand");
+    assert_eq!(w.zone(cards[0]), zone::exile(4), "the rest stay in exile");
+    assert_eq!(w.library(s).first(), Some(&cards[2].slot));
 }
 
 /// CR 701.57a, 601.2h: a found card whose mana value is over the cap cannot be

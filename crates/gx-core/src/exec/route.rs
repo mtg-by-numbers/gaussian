@@ -46,8 +46,6 @@ mod m1p_fight;
 mod m1p_impulse;
 #[path = "m1p_look.rs"]
 mod m1p_look;
-#[path = "m1p_reveal.rs"]
-mod m1p_reveal;
 #[path = "may_cast.rs"]
 mod may_cast;
 #[path = "query.rs"]
@@ -150,8 +148,6 @@ impl Exec<'_> {
             Opcode::ImpulseExile => self.m1p_impulse_step(g, at)?,
             // CR 701.20, 401.4: look at the top cards and take some (M1P look lane).
             Opcode::LookArrange => self.m1p_look_step(at, Opcode::LookArrange)?,
-            // CR 701.20a, 701.57a: reveal until a card passes (M1P reveal lane).
-            Opcode::RevealUntilRest => self.m1p_reveal_step(at, Opcode::RevealUntilRest)?,
             // CR 500.8, 506.1: an additional combat phase (M1P combat lane).
             Opcode::AddCombat => self.m1p_combat_step(at, Opcode::AddCombat)?,
             // CR 701.14a: two objects fight (M1P fight lane).
