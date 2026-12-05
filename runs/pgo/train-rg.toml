@@ -1,0 +1,21 @@
+# PGO training for tools/repro/fast.sh: the two-seat R/G mirror (crates/gx-bench/tests/fdn1v1), 200 games, seeds no bench plays.
+[run]
+name = "pgo-train-rg"
+decks = ["rg", "rg", "rg", "rg"]
+lists = "names"
+standins = false
+orders = "cyclic"
+seeds = [9001, 9050]
+cap = 20000
+record = false
+out = "out/pgo-train-rg.jsonl"
+
+[game]
+seats = 2
+autopay = false
+
+[[seat]]
+policy = "uniform"
+
+[expect]
+panics = 0

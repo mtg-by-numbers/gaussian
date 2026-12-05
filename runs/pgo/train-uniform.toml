@@ -1,0 +1,17 @@
+# PGO training for tools/repro/fast.sh: the four M1 decks, uniform seats, 100 games, seeds no bench plays.
+[run]
+name = "pgo-train-uniform"
+decks = ["001", "002", "004", "005"]
+lists = "ids"
+standins = true
+orders = "cyclic"
+seeds = [9001, 9025]
+cap = 20000
+record = false
+out = "out/pgo-train-uniform.jsonl"
+
+[[seat]]
+policy = "uniform"
+
+[expect]
+panics = 0
