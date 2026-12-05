@@ -1,0 +1,40 @@
+# "If a face-down permanent becomes a copy of another permanent, its copiable
+# values become the copiable values of that permanent, as modified by its
+# face-down status. Its characteristics therefore remain the same" (CR 708.10):
+# a face-down permanent becomes a copy of a 0/4 creature with defender and is
+# still the nameless colourless 2/2 with no abilities.
+scenario a-face-down-permanent-that-becomes-a-copy-stays-face-down
+cites 708.10
+source cr-rule 708.10
+seats 2
+format duel
+tag copy face-down oracle
+def "Mirror Rite" oracle 026b7221-0caf-4c8b-8c1b-e7de836797b7
+def "Hidden Cub" oracle 3607d700-5a05-4e68-8863-3514c68566ef
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wall" oracle 5f601f48-d24b-4883-9fde-b3f620e7c9ea
+
+[setup]
+card p1 battlefield "Hidden Cub" as @cub face-down
+card p1 battlefield "Plain Cub" as @plain
+card p2 battlefield "Stand-in Wall" as @wall
+card p1 hand "Mirror Rite" as @rite
+mana p1 {U}{1}{1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite target @wall
+p1 pass
+p2 pass
+
+# The face-up creature is the copy, so the effect did apply.
+[expect]
+same-name @plain @wall
+face-down @cub
+power @cub 2
+toughness @cub 2
+colourless @cub
+not-keyword @cub defender

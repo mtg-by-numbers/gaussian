@@ -1,0 +1,55 @@
+# Colour identity is established before the game begins (CR 903.4a): a white
+# commander stays white in identity when a continuous effect later makes it
+# blue and red. A land that costs life per colour in its controller's
+# commander identity is activated twice: the second payment is still one life,
+# not three.
+scenario a-commanders-identity-is-fixed-before-the-game
+cites 903.4a
+source cr-rule 903.4a
+seats 4
+format commander
+tag commander cost multiplayer
+def "Prism Regent" legendary creature 2/2 colour W
+def "Grey Warden" legendary creature 2/2
+def "Dye Wash" enchantment colour-add U R your-creatures
+def "War Tent" land activated {T} "DRAW ctx.controller, #1; RET" cost pay life identity
+def "Wide Field" basic land
+
+[setup]
+commander p1 "Prism Regent" battlefield as @c
+commander p2 "Grey Warden"
+commander p3 "Grey Warden"
+commander p4 "Grey Warden"
+card p1 battlefield "Dye Wash"
+card p1 battlefield "War Tent" as @t1
+card p1 battlefield "War Tent" as @t2
+card p1 library "Wide Field" x 99
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+colour @c W U R
+
+[actions]
+p1 activate @t1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 39
+
+[actions]
+p1 activate @t2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 38
+count p1 hand 2
