@@ -1,0 +1,105 @@
+# CR 702.100a: "Evolve" means "Whenever a creature you control enters, if
+# that creature's power is greater than this creature's power and/or that
+# creature's toughness is greater than this creature's toughness, put a +1/+1
+# counter on this creature." The real creature (Oracle id
+# 4061572b-b7ff-4d06-9f71-9e66e064593d, a 2/1 with evolve) sees three
+# vanilla creatures enter. A 1/1 is smaller on both counts: no trigger. A 2/3
+# has greater toughness only: it triggers and the evolver becomes 3/2. A 1/4
+# triggers again (toughness 4 is greater than 2), but its controller pumps the
+# evolver by +3/+3 in response: on resolution the 1/4 is no longer greater, so
+# the intervening "if" fails and no counter is put (CR 603.4). Four seats.
+scenario a-real-evolve-creature-grows-on-greater-power-or-toughness
+cites 702.100a
+source cr-rule 702.100a
+seats 4
+format commander
+tag keyword trigger counter oracle multiplayer
+def "Growing Beast" oracle 4061572b-b7ff-4d06-9f71-9e66e064593d
+def "Tiny Drake" oracle 1bbddbd2-9c85-4a1d-87aa-0c2eb2e0fb73
+def "Stout Guard" oracle 10871545-1c44-4e31-a49a-5b16c3b5cac5
+def "Tall Wall" oracle 18710b5e-5403-48cd-9541-8154ba0a0b30
+def "Sudden Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Growing Beast" as @evolver
+card p1 hand "Tiny Drake" as @small
+card p1 hand "Stout Guard" as @stout
+card p1 hand "Tall Wall" as @tall
+card p1 hand "Sudden Growth" as @growth
+mana p1 {6}{U}{B}{W}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @small
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @small battlefield
+events TriggerPend 0
+count p1 stack 0
+stats @evolver 2 1
+
+[actions]
+p1 cast @stout
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @stout battlefield
+events TriggerPend 1
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+counter @evolver +1/+1 1
+stats @evolver 3 2
+
+[actions]
+p1 cast @tall
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @tall battlefield
+events TriggerPend 2
+count p1 stack 1
+
+[actions]
+p1 cast @growth target @evolver
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @evolver 6 5
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+counter @evolver +1/+1 1
+stats @evolver 6 5

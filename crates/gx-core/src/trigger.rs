@@ -37,6 +37,7 @@ use subject::{event_object, subject_of};
 pub(crate) mod cond;
 mod dmgtrig;
 mod group;
+mod operand;
 use group::{EntryMatch, batch_in_matches, batch_in_pending};
 mod image;
 use image::{Before, facts_before, lki_image, put_image, stage};
