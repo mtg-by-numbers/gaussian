@@ -469,6 +469,51 @@ controls it (CR 111.1, 111.2, 111.3, 701.7a). It replaces the spell's
 
 </details>
 
+#### Oracle faces
+
+`def "N" oracle ID` makes the card of Oracle id `ID` (the pinned oracle-grammar
+release) the def of the invented name `N`: the card's types, cost, power and
+toughness and abilities all come from the card, so the def takes no other word
+(one is `Invalid`). The point is the rules the card-text reading decides at
+compile time (trigger limits, colour identity from text, characteristic-defining
+abilities, keyword shorthands, linked abilities): a hand-written def never runs
+`gx-front` or `gx-compile`, so it cannot prove them.
+
+- **Input: lookup by Oracle id.** A face record inline is not possible: the front
+  end's refusal check (`lower::judge`) needs the release's schema, which the
+  repo does not vendor, and skipping it would let a scenario play a card the
+  real pipeline refuses. So `run::engine::oracle` opens the release once per
+  process (`ogram::default_dir`), then for every oracle def calls
+  `Index::lower_one` (which re-reads the face and judges it, the real lowering,
+  every time) and builds the program with `RealBook::of`, the program real games
+  run. The name stays invented; never write a real card name in a scenario.
+- **All or nothing.** If any def is an `oracle` def, every def must be one
+  (else `Invalid`, with the reason). A card name with no def still gets a blank
+  face, as before. The game's program is then `Prog::Real`, not
+  `ScenarioProgram`.
+- **Card ids.** An oracle def's card id is its row + 1 for every copy (copies
+  share an id, as in a deck); a name with no def gets an id past every row,
+  token faces included.
+- **No release.** The outcome is `NotImpl`, with a reason naming
+  `.cards/oracle-grammar` (the ledger counts it as dry, never a pass). With
+  `GX_ORACLE_REQUIRE` set it is a refusal, as for the other card-data tests. An
+  Oracle id the index lacks, or a lowering or compile error, is a refusal, never a
+  blank face.
+- **Compile toggles.** `gx_front::toggle` and `gx_compile::toggle` hold test-only
+  wrong compiles: `toggle::on("name")` guards a one-line wrong branch in the
+  producer. They are live only in debug builds or with the `toggles` feature
+  (`gx-scenario` enables it); in a release build `on` is the constant `false`.
+  The switch is thread-local and set only around the oracle build
+  (`toggle::with`), so a run is deterministic and tests do not see each other's.
+  Each mutant of the `cr_compile*` groups names its toggle
+  (`Mutation::compile_toggle`).
+
+Template for a compile-time rule: one scenario on a real card by Oracle id, and
+one compile toggle (a one-line wrong branch in `gx-front` or `gx-compile` behind
+`toggle::on("name")`) as a `SCOPED` mutant row of a `cr_compile*` group (variant,
+`toggle` arm, row, `HOMES`). The ledger proof rule is unchanged: the mutant must
+fail the scenario at an `[expect]` fact.
+
 #### Decisions
 
 `decision SEAT DKIND [STEP]` steps the game to its pending decision,

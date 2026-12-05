@@ -1,4 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/build:card_data.bzl", "CENSUS_FILES", "ORACLE", "gx_census")
 load("//tools/build:tests.bzl", "gx_tests")
 
 rust_library(
@@ -12,6 +13,9 @@ rust_library(
         "//crates/gx-view:gx_view",
         "//crates/gx-prog:gx_prog",
         "//crates/gx-alloc:gx_alloc",
+        "//crates/gx-bench:gx_bench",
+        "//crates/gx-compile:gx_compile",
+        "//crates/gx-front:gx_front",
     ],
     visibility = ["//visibility:public"],
 )
@@ -24,12 +28,32 @@ LEDGER_DATA = [
     "//scenarios:corpus",
 ]
 
+# Oracle faces (`def "N" oracle ID`, docs/hld/16-scenarios.md): a scenario with one
+# plays a real card, so what runs scenarios reads the pinned release and the shared
+# census (D-AP12) when the release is present, as `gx_tests(card_data, census_data)` does.
+gx_census(
+    name = "census_table",
+    tool = "//crates/gx-front:gx_census",
+    oracle = ORACLE,
+)
+
+ORACLE_DATA = ([ORACLE.release, ORACLE.manifest] + [
+    ":census_table/" + f
+    for f in CENSUS_FILES
+]) if ORACLE.present else []
+
+ORACLE_ENV = {
+    "GX_ORACLE_RUNFILE": "$(rlocationpath " + ORACLE.manifest + ")",
+    "GX_CENSUS_RUNFILE": "$(rlocationpath :census_table/key.txt)",
+} if ORACLE.present else {}
+
 # The ledger report: `.bin/bazelisk run //crates/gx-scenario:gx_ledger`.
 rust_binary(
     name = "gx_ledger",
     srcs = ["bin/ledger.rs"],
     crate_name = "gx_ledger",
-    data = LEDGER_DATA,
+    data = LEDGER_DATA + ORACLE_DATA,
+    env = ORACLE_ENV,
     deps = [
         ":gx_scenario",
         "//crates/gx-alloc:gx_alloc",
@@ -45,7 +69,9 @@ rust_test(
         "corpus/scoped.rs",
     ],
     crate_root = "corpus/corpus.rs",
-    data = LEDGER_DATA,
+    data = LEDGER_DATA + ORACLE_DATA,
+    env = ORACLE_ENV,
+    tags = ["card-data"],
     deps = [
         ":gx_scenario",
         "//crates/gx-alloc:gx_alloc",
@@ -56,7 +82,9 @@ rust_test(
 rust_test(
     name = "real",
     srcs = ["corpus/real.rs"],
-    data = LEDGER_DATA,
+    data = LEDGER_DATA + ORACLE_DATA,
+    env = ORACLE_ENV,
+    tags = ["card-data"],
     deps = [
         ":gx_scenario",
         "//crates/gx-alloc:gx_alloc",
@@ -106,6 +134,9 @@ gx_tests(
         "//:rule_docs",
         "//:cr_ids",
     ],
+    card_data = ["oracle_face"],
+    census_data = ["oracle_face"],
+    oracle = ORACLE,
     data = {
         "adventures_mutants": LEDGER_DATA,
         "aftermath_mutants": LEDGER_DATA,
@@ -131,5 +162,6 @@ gx_tests(
         "//crates/gx-state:gx_state",
         "//crates/gx-view:gx_view",
         "//crates/gx-prog:gx_prog",
+        "//crates/gx-front:gx_front",
     ],
 )

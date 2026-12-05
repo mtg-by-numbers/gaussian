@@ -14,6 +14,10 @@ gx-state = { path = "../gx-state" }
 gx-view = { path = "../gx-view" }
 gx-prog = { path = "../gx-prog" }
 gx-alloc = { path = "../gx-alloc" }
+# Oracle faces (docs/hld/16-scenarios.md): the real producer, with its test-only toggles.
+gx-front = { path = "../gx-front", features = ["toggles"] }
+gx-compile = { path = "../gx-compile", features = ["toggles"] }
+gx-bench = { path = "../gx-bench" }
 
 # The ledger report (docs/hld/16-scenarios.md, Data).
 [[bin]]

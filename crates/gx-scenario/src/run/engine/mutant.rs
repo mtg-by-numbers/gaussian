@@ -303,6 +303,10 @@ groups! {
     rules_scn_107_112::RulesScn107 + HOMES + SCOPED + PLAN,
     rules_scn_113_117::RulesScn113 + HOMES + SCOPED + PLAN,
     rules_scn_118_307::RulesScn118 + HOMES + SCOPED + PLAN,
+    cr_compile::CrCompile + HOMES + SCOPED,
+    cr_compile_a::CrCompileA + HOMES + SCOPED,
+    cr_compile_b::CrCompileB + HOMES + SCOPED,
+    cr_compile_c::CrCompileC + HOMES + SCOPED,
 }
 
 mod ext;

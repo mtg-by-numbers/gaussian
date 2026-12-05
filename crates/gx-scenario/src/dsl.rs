@@ -586,6 +586,18 @@ pub fn parse(text: &str) -> Result<Scenario, Problem> {
         line: 0,
         msg: "no seats line".into(),
     })?;
+    // An `oracle` card table is all or nothing: the program is the real one.
+    if defs.iter().any(|d| d.item.oracle.is_some())
+        && let Some(d) = defs.iter().find(|d| d.item.oracle.is_none())
+    {
+        return err(
+            d.line,
+            format!(
+                "def {:?}: a scenario with an oracle def has only oracle defs",
+                d.item.name
+            ),
+        );
+    }
     Ok(Scenario {
         name,
         cites,
