@@ -1,8 +1,10 @@
 //! A static "<objects> have '<triggered ability>'" compiles (CR 113.10,
 //! 613.1f): a layer-6 `GrantTrigger` part whose value indexes the granted
 //! trigger's row, appended after the card's printed triggers (CR 113.7,
-//! 603.3a). A granted activated ability, a leaves-the-battlefield trigger and
-//! a ninth trigger refuse by name.
+//! 603.3a). A granted activated ability and
+//! a ninth trigger refuse by name; a leaves-the-battlefield trigger compiles
+//! (CR 603.10a: the engine proves the look-back in
+//! `gx-core/tests/granted_leaves_trigger.rs`).
 //!
 //! The cards are invented IR: no card text.
 
@@ -100,13 +102,18 @@ fn a_granted_activated_ability_refuses() {
 }
 
 #[test]
-fn a_granted_leaves_trigger_refuses() {
+fn a_granted_leaves_trigger_compiles() {
     let a = Ability::Triggered {
-        event: TriggerEvent::Leaves(Filter::SameObject(ObjRef::Source)),
+        event: TriggerEvent::ZoneChange {
+            from: Some(Zone::Battlefield),
+            to: Zone::Graveyard,
+            objects: Filter::SameObject(ObjRef::Source),
+        },
         body: gain(),
     };
-    let e = compile(&card(vec![grant(a)]), &Subtypes::default()).expect_err("refused");
-    assert_eq!(e, "engine:granted leaves trigger");
+    let r = compile(&card(vec![grant(a)]), &Subtypes::default()).expect("compiles");
+    assert_eq!(r.triggers.len(), 1);
+    assert_eq!(r.triggers[0].on, On::Die);
 }
 
 #[test]

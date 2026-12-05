@@ -669,6 +669,7 @@ pub(crate) fn compile_with(
     if colours.count_ones() > 1 {
         colours |= 1 << 6;
     }
+    let mut granted = Vec::new();
     let mut row = Row {
         types: t,
         supertypes,
@@ -688,12 +689,11 @@ pub(crate) fn compile_with(
         },
         regs: 1,
         tokens: crate::tokens::rows(c, st)?,
-        effects: crate::effects::rows(c, st)?,
+        effects: crate::effects::rows_with(c, st, &mut granted)?,
         identity: crate::cmdr::identity(c),
         proto: crate::proto::from_card(c)?,
         ..Row::default()
     };
-    let mut granted = Vec::new();
     let spell_body = abilities(c, st, &mut row, &mut granted, on_ability)?;
     // Routine ids leave room for four checks; a face holds no more
     // (CR 508.1g, `gx_prog::combat::MAX_PER_FACE`).

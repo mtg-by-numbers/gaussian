@@ -31,6 +31,7 @@
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md), [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use crate::filter::{Refusal, Subtypes};
+use crate::layout::granted::Granted;
 use crate::layout::keyword_bit;
 use crate::routine::{
     Compiled, Text, amount as routine_amount, emit_skips, event_group_filter_ref, filter_ref_regs,
@@ -151,6 +152,7 @@ fn parts(
     x: &Continuous,
     regs: Option<(u8, u8)>,
     st: &Subtypes,
+    granted: &mut Vec<Granted>,
 ) -> Result<Vec<EffectPart>, Refusal> {
     if x.changes.len() >= SLOT {
         return Err("engine:effect parts".into());
@@ -242,8 +244,12 @@ fn parts(
                 // no home either (a layer part is per object, CR 509.1b).
                 Change::BlockedBy(_) => return Err("engine:blocked by effect".to_owned()),
                 Change::MaxBlockers(_) => return Err("engine:max blockers not built".to_owned()),
-                // A granted ability has no routine to serve yet (GT2 lifts it).
-                Change::GrantAbility(a) => return Err(granted_refusal(&a)),
+                // A granted triggered ability (CR 113.10, 611.2a): it compiles onto the
+                // card's granted list and the part names it (rebased by `granted::finish`).
+                Change::GrantAbility(a) => EffectPart {
+                    op: Op::GrantTrigger(crate::layout::granted::compile(&a, st, granted)?),
+                    from_regs: false,
+                },
                 // Layers 4 and 7b from a linked card (seam M1Z-3): built by M1Z-5.
                 Change::SetPtFromLinked(_) => {
                     return Err("engine:set pt from linked not built".to_owned());
@@ -271,17 +277,6 @@ fn parts(
             })
         })
         .collect()
-}
-
-/// The refusal of an effect that grants an ability (CR 113.10): a granted
-/// trigger from a resolving effect is not served yet, nor any other kind.
-fn granted_refusal(a: &Ability) -> Refusal {
-    if matches!(a, Ability::Triggered { .. }) {
-        "engine:granted trigger from an effect"
-    } else {
-        "engine:granted ability kind"
-    }
-    .to_owned()
 }
 
 #[derive(PartialEq, Eq)]
@@ -369,6 +364,22 @@ fn signed_amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String
 /// One body's table, in the order [`line`] numbers its effects, nested
 /// ones included ([`crate::walk::all`]).
 pub(crate) fn table(b: &Body, st: &Subtypes) -> Result<Table, Refusal> {
+    let mut scratch = Vec::new();
+    let t = table_with(b, st, &mut scratch)?;
+    // A grant names an index into the card's list: a scratch list has none.
+    if scratch.is_empty() {
+        Ok(t)
+    } else {
+        Err("engine:granted trigger nested".into())
+    }
+}
+
+/// [`table`] with the card's granted list, which a grant part appends to.
+pub(crate) fn table_with(
+    b: &Body,
+    st: &Subtypes,
+    granted: &mut Vec<Granted>,
+) -> Result<Table, Refusal> {
     let mut t = Table::new();
     for e in crate::walk::all(&b.effects) {
         if let Effect::Continuous(x) = e {
@@ -380,7 +391,7 @@ pub(crate) fn table(b: &Body, st: &Subtypes) -> Result<Table, Refusal> {
                 return Err("engine:effect two X pumps".into());
             }
             let regs = (doubles || x_pump(x)?.is_some()).then_some(X_REGS);
-            t.push(parts(x, regs, st)?);
+            t.push(parts(x, regs, st, granted)?);
         }
     }
     Ok(t)
@@ -389,12 +400,29 @@ pub(crate) fn table(b: &Body, st: &Subtypes) -> Result<Table, Refusal> {
 /// A card's effect tables (`layout::compile` order: the spell, each
 /// activated ability, each triggered ability).
 pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
+    let mut scratch = Vec::new();
+    let r = rows_with(c, st, &mut scratch)?;
+    // A grant names an index into the card's list: a scratch list has none.
+    if scratch.is_empty() {
+        Ok(r)
+    } else {
+        Err("engine:granted trigger from an effect".into())
+    }
+}
+
+/// [`rows`] with the card's granted list, which an effect's grant appends to
+/// (numbered before the card's static grants, CR 113.10).
+pub(crate) fn rows_with(
+    c: &Card,
+    st: &Subtypes,
+    granted: &mut Vec<Granted>,
+) -> Result<Rows, Refusal> {
     let mut r = Rows::default();
     for a in &c.abilities {
         match a {
-            Ability::Spell(b) => r.spell = table(b, st)?,
-            Ability::Activated { body, .. } => r.abilities.push(table(body, st)?),
-            Ability::Triggered { body, .. } => r.triggers.push(table(body, st)?),
+            Ability::Spell(b) => r.spell = table_with(b, st, granted)?,
+            Ability::Activated { body, .. } => r.abilities.push(table_with(body, st, granted)?),
+            Ability::Triggered { body, .. } => r.triggers.push(table_with(body, st, granted)?),
             _ => {}
         }
     }

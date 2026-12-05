@@ -19,7 +19,7 @@ use crate::statics::Op;
 use gx_ir::ability::Ability;
 use gx_ir::change::Change;
 use gx_ir::effect::Effect;
-use gx_prog::spell::{MAX_TRIGGERS, On};
+use gx_prog::spell::MAX_TRIGGERS;
 
 /// One granted trigger, compiled: its row and its per-trigger tables.
 #[derive(Clone, Debug)]
@@ -33,10 +33,10 @@ pub struct Granted {
 }
 
 /// Compiles the ability a static grants onto `list` and returns its index
-/// in it. Only a triggered ability that does not leave the battlefield
-/// compiles: a granted ability of any other kind, and a leaves trigger
-/// (CR 603.10a: it looks back, so the grant would need the pre-batch index),
-/// refuse by name.
+/// in it. Only a triggered ability compiles: a granted ability of any other
+/// kind refuses by name. A leaves-the-battlefield trigger compiles too: it
+/// looks back (CR 603.10a) through the pre-batch index, which the engine
+/// proves for a granted row in `gx-core/tests/granted_leaves_trigger.rs`.
 pub(crate) fn compile(a: &Ability, st: &Subtypes, list: &mut Vec<Granted>) -> Result<u8, Refusal> {
     let Ability::Triggered { event, body } = a else {
         return Err("engine:granted ability kind".into());
@@ -50,12 +50,6 @@ pub(crate) fn compile(a: &Ability, st: &Subtypes, list: &mut Vec<Granted>) -> Re
     crate::replace::no_created(body, st)?;
     paid::none(body)?;
     let row = trigger_row(event, body, st)?;
-    if matches!(
-        row.on,
-        On::Die | On::Leave | On::LeaveToExile | On::LeaveToHand | On::ToGraveyard
-    ) {
-        return Err("engine:granted leaves trigger".into());
-    }
     list.push(Granted {
         row,
         effects: crate::effects::table(body, st)?,
