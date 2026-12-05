@@ -178,6 +178,11 @@ pub enum Relation {
     Opponent,
     /// Controlled by the player chosen as target slot `k` (CR 115.1).
     TargetPlayer(u8),
+    /// Controlled by the defending player of the ability's source, an
+    /// attacking creature: the player it attacks, or the controller of the
+    /// planeswalker or protector of the battle it attacks (CR 506.2,
+    /// 508.1b). Read only while the source is attacking.
+    DefendingPlayerOfSource,
 }
 
 /// A numeric characteristic a filter compares (CR 208.1, 202.3).

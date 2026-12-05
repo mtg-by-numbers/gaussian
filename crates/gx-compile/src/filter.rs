@@ -96,7 +96,8 @@ pub mod fills {
 
     /// A spell's or an ability's target spec, at choice, at castability and on
     /// resolution (CR 601.2c, 602.2b, 603.3d, 608.2b).
-    pub const TARGET: u16 = operand_x::AT_TARGET | operand_read::AT_TARGET | relation::AT_TARGET;
+    pub const TARGET: u16 =
+        operand_x::AT_TARGET | operand_read::AT_TARGET | relation::AT_TARGET | needs::DEFENDING;
     /// A cost leg's object filter, at payment (CR 601.2h).
     pub const COST: u16 = operand_x::AT_COST;
     /// A blocking restriction, as blockers are declared (CR 509.1b).
@@ -212,7 +213,7 @@ fn literal(
                 Relation::You => defender::YOU,
                 Relation::Opponent => defender::OTHER,
                 // A target player's seat is not a code the atom has.
-                Relation::TargetPlayer(_) => {
+                Relation::TargetPlayer(_) | Relation::DefendingPlayerOfSource => {
                     return Err("engine:attacking player relation".into());
                 }
             };
@@ -252,6 +253,17 @@ fn literal(
         Filter::Controller(Relation::TargetPlayer(_))
         | Filter::Owner(Relation::TargetPlayer(_)) => {
             return Err("engine:target player not built".into());
+        }
+        // CR 506.2: the controller is the defending player of the source, an
+        // attacking creature; only a target spec's engine fills it.
+        Filter::Controller(Relation::DefendingPlayerOfSource) => Lit::Atom(
+            atom::DEFENDING_PLAYER,
+            if neg { cmp::NE } else { cmp::EQ },
+            1,
+        ),
+        // A player's possessions are never "the defending player's" by owner.
+        Filter::Owner(Relation::DefendingPlayerOfSource) => {
+            return Err("engine:defending player owner".into());
         }
         Filter::Controller(r) => Lit::Patch(relation_patch(*r, false, neg)),
         Filter::Owner(r) => Lit::Patch(relation_patch(*r, true, neg)),
@@ -647,9 +659,14 @@ pub(crate) fn compile_in(
     sx: &Scratch<'_>,
 ) -> Result<pf::Filter, Refusal> {
     let pf = build(f, site, st, sx)?;
-    let missing = pf.needs & (needs::X | needs::OPERANDS | needs::TARGETS) & !fills;
+    let missing =
+        pf.needs & (needs::X | needs::OPERANDS | needs::TARGETS | needs::DEFENDING) & !fills;
     if missing & needs::TARGETS != 0 {
         return Err("engine:filter same object".into());
+    }
+    // CR 506.2: only a target spec's engine fills the defending player.
+    if missing & needs::DEFENDING != 0 {
+        return Err("engine:defending player site".into());
     }
     if missing != 0 {
         return Err(operand::NUMBER.into());

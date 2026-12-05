@@ -149,6 +149,10 @@ pub const NO_CHOSEN_COLOUR: u8 = u8::MAX;
 /// protector designation of its own (a seat is 0 to 7, CR 310.9).
 pub const NO_PROTECTOR: u8 = u8::MAX;
 
+/// [`FilterCx::defending`] of a source that is not attacking a player's side
+/// (a seat is 0 to 7, CR 102.1).
+pub const NO_DEFENDING: u8 = u8::MAX;
+
 /// Subtype id cells a face or a changed `chars` entry carries (CR 205.3):
 /// no card of the pinned release prints more than four; 0 is an empty
 /// cell (02 "Subtypes in faces and filters").
@@ -329,6 +333,12 @@ impl Filter {
         self.needs & needs::PROTECTOR != 0
     }
 
+    /// Whether an atom tests the source's defending player (CR 506.2), so
+    /// [`FilterCx::defending`] must be filled: one bit test.
+    pub const fn reads_defending(&self) -> bool {
+        self.needs & needs::DEFENDING != 0
+    }
+
     /// Whether an atom tests the object the source is attached to now, so
     /// [`FilterCx::attached`] must be filled (CR 301.5, 303.4): one bit test.
     pub const fn reads_attached(&self) -> bool {
@@ -459,6 +469,12 @@ impl Filter {
                     chars |= cf::CHARS_CONTROLLER;
                     ctx |= f::LINK;
                 }
+                // CR 506.2: the candidate's controller against the seat the
+                // source's combat-table row attacks.
+                atom::DEFENDING_PLAYER => {
+                    chars |= cf::CHARS_CONTROLLER;
+                    ctx |= f::COMBAT;
+                }
                 atom::EVENT_GROUP => ctx |= f::STACK,
                 // CR 115.3: compares the candidate's reference with the context's.
                 atom::TARGET_REF => {}
@@ -550,6 +566,10 @@ pub struct FilterCx {
     /// Seats the source dealt combat damage this turn (CR 510.2), filled only
     /// for a filter that [reads it](Filter::reads_mark).
     pub mark: u16,
+    /// The defending player of the ability's source (CR 506.2), a seat, or
+    /// [`NO_DEFENDING`]: filled only for a filter that
+    /// [reads it](Filter::reads_defending).
+    pub defending: u8,
 }
 
 impl FilterCx {
@@ -567,6 +587,7 @@ impl FilterCx {
         x1: 0,
         targets: [0; MAX_TARGET_REFS],
         mark: 0,
+        defending: NO_DEFENDING,
     };
 }
 
@@ -678,6 +699,15 @@ fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)>
                 cx.protector != NO_PROTECTOR
                     && ((c.sig >> sig::CTL) as u8).trailing_zeros() == u32::from(cx.protector)
                     && (c.sig >> sig::CTL) as u8 != 0,
+            ),
+            1,
+        ),
+        // CR 506.2: "controlled by the defending player of the source".
+        atom::DEFENDING_PLAYER => (
+            i16::from(
+                cx.defending != NO_DEFENDING
+                    && (c.sig >> sig::CTL) as u8 != 0
+                    && ((c.sig >> sig::CTL) as u8).trailing_zeros() == u32::from(cx.defending),
             ),
             1,
         ),

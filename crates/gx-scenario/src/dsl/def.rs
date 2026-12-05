@@ -151,6 +151,10 @@ pub enum Where {
     /// (CR 310.9e): the `PROTECTOR` atom, `EQ`, which reads the source
     /// battle's stored protector (CR 310.9).
     ProtectorControls,
+    /// Is controlled by the defending player of the filter's source, an
+    /// attacking creature (CR 506.2, 508.1b): the `DEFENDING_PLAYER` atom,
+    /// `EQ`, which reads the seat the source's combat-table row attacks.
+    DefendingControls,
 }
 
 /// One `def` line: an invented card's characteristics and abilities.
