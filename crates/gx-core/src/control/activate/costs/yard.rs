@@ -4,7 +4,10 @@
 //! [`spell_legs::EXILE_FROM_GRAVEYARD`] (CR 406.2). A card in a graveyard has
 //! no controller, so only the zone says whose it is. Legs drawing from the
 //! same zone meet Hall's condition together ([`super::pool_ok`]); legs of
-//! different zones cannot compete for one card.
+//! different zones cannot compete for one card. A behold leg
+//! ([`spell_legs::BEHOLD`], CR 701.4a) draws from two: the battlefield, where
+//! the payer must control the permanent, and the payer's hand; it moves
+//! nothing, so it is a pool of its own (class 3).
 
 use gx_prog::spell::leg;
 use gx_prog::spell_legs;
@@ -15,6 +18,7 @@ pub(super) const fn class(k: u8) -> u8 {
     match k {
         leg::DISCARD => 1,
         spell_legs::EXILE_FROM_GRAVEYARD => 2,
+        spell_legs::BEHOLD => 3,
         _ => 0,
     }
 }
@@ -26,4 +30,21 @@ pub(super) fn zone_of(k: u8, seat: u8, n: usize) -> u8 {
         2 => zone::graveyard(usize::from(seat)),
         _ => zone::battlefield(n),
     }
+}
+
+/// Whether an object in zone `z` may pay leg kind `k` for `seat`, with `n`
+/// seats in the game: the leg's own zone, or for a behold leg the
+/// battlefield or `seat`'s hand (CR 701.4a).
+pub(super) fn in_zone(k: u8, z: u8, seat: u8, n: usize) -> bool {
+    if k != spell_legs::BEHOLD {
+        return z == zone_of(k, seat, n);
+    }
+    z == zone::battlefield(n)
+        || (z == zone::hand(usize::from(seat)) && !gx_state::mutant::on("behold-hand-unread"))
+}
+
+/// Whether leg kind `k` needs an object in zone `z` controlled by its payer:
+/// a battlefield leg's permanent, a beheld permanent (CR 701.4a).
+pub(super) fn controlled(k: u8, z: u8, n: usize) -> bool {
+    class(k) == 0 || (k == spell_legs::BEHOLD && z == zone::battlefield(n))
 }
