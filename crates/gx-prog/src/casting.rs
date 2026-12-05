@@ -97,7 +97,10 @@ pub struct Casting {
     pub yard_subtype: u16,
     /// The alternative cost's non-mana parts, `kind` from `spell::leg`
     /// (`TAP_UNTAPPED`), `n` the count, `filter` the set (CR 601.2b, 118.9);
-    /// kind 0 when the record is no alternative cost.
+    /// kind 0 when the record is no alternative cost. A [`flag::KICK`] record
+    /// holds its non-mana part here too (`SACRIFICE`, CR 702.33a, 118.3): paid
+    /// at stage `COSTS` only when that kick was chosen, and never read as an
+    /// alternative cost, which needs [`flag::ALTERNATIVE`].
     pub alt: Leg,
     /// Cast only from the caster's `min_turns`-th turn on (CR 601.3, 117.1a),
     /// reading the seat's turns-begun count; 0 when there is no turn bound.
