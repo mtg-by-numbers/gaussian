@@ -60,7 +60,7 @@ fn ids(stem: &str) -> Result<String, String> {
 }
 
 /// The fingerprint of the card pool the stall tables below were recorded on.
-const POOL: &str = "7998ea825eba2092";
+const POOL: &str = "c807fdebb92f4ab2";
 
 /// FNV-1a over `b`, folded into `h`.
 fn fnv(mut h: u64, b: &[u8]) -> u64 {
@@ -192,7 +192,7 @@ const FOUND: [Case; 7] = [
         policy: Policy::Uniform,
         order: "0123",
         seed: 435,
-        expect: Expect::Full("slots"),
+        expect: Expect::Unseen("Staging"),
     },
     Case {
         policy: Policy::Uniform,
@@ -216,13 +216,13 @@ const FOUND: [Case; 7] = [
         policy: Policy::Uniform,
         order: "0123",
         seed: 95,
-        expect: Expect::Unseen("Staging"),
+        expect: Expect::Ends,
     },
     Case {
         policy: Policy::Uniform,
         order: "2301",
         seed: 1620,
-        expect: Expect::View("chars"),
+        expect: Expect::Ends,
     },
 ];
 
