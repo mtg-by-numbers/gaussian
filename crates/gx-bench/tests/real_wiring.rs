@@ -15,6 +15,7 @@ use gx_compile::layout::Row;
 use gx_front::lower::{self, Lowered};
 use gx_front::ogram;
 use gx_prog::casting::Casting;
+use gx_prog::filter::atom;
 use gx_view::derive::Program;
 
 /// Maximum compiled pool cards sampled per class (Oracle-id order) so one
@@ -33,11 +34,19 @@ const KNOWN_GAPS: &[&str] = &["face_down_cast", "flex_pips"];
 /// words are table-relative the same way and are not compared here either.
 /// `gx-compile`'s own test pins the id a card gets.
 fn table_free(c: &Casting) -> Casting {
-    Casting {
+    let mut out = Casting {
         yard_subtype: c.yard_subtype.min(1),
         subtype: c.subtype.min(1),
         ..*c
+    };
+    // A non-mana leg's filter (a kicker's sacrifice, CR 702.33a) names a
+    // subtype by the same table-relative id, in its `SUBTYPE` atoms and `subs`.
+    let f = &mut out.alt.filter;
+    for a in f.atoms.iter_mut().filter(|a| a.kind == atom::SUBTYPE) {
+        a.value = a.value.min(1);
     }
+    f.subs.iter_mut().for_each(|s| *s = (*s).min(1));
+    out
 }
 
 struct Class {
