@@ -178,7 +178,7 @@ next `decision`; `over` ends the game and `replay` answers `export`.
 |---|---|---|
 | `welcome` | `v`, `game`, `seat`, `seats` | after a good `hello` |
 | `update` | `v`, `seq`, `events`, `defs`, `rollback` when a rollback undid events already sent (CR 734) | after a transition, to each seat that may see at least one of its events |
-| `decision` | `v`, `seq`, `tag`, `seat`, `answerer`, `kind`, `multi`, `stack`, `topic`, `ask` or `pay` when a cast frame asks, `options`, `view`, `defs` | to the answering seat of the posed decision |
+| `decision` | `v`, `seq`, `tag`, `seat`, `answerer`, `kind`, `multi`, `stack`, `topic`, `picked` when the decision is an open APNAP round over objects (CR 101.4b: the earlier seats' picks as this seat sees them, a pick it may not know without its `card`, CR 101.4a), `ask` or `pay` when a cast frame asks, `options`, `view`, `defs` | to the answering seat of the posed decision |
 | `view` | `v`, `seq`, `view`, `defs` | the answer to `resync` and to `hello` |
 | `over` | `v`, `seq`, `winners` (seat mask), `life`, `turns`, `decisions`, `halt` when the engine stopped | to every seat when the game ends |
 | `refused` | `v`, `tag` when it was an answer, `reason` | after an answer or request the server did not take |

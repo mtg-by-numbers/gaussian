@@ -1264,7 +1264,7 @@ def check():
     if os.path.isdir(IMG):
         for name in os.listdir(IMG):
             # This page's chart is written by tools/bench/cmdr_profile.py, not by page.py.
-            if os.path.join(IMG, name) not in want and name not in ("commander-games.svg",):
+            if os.path.join(IMG, name) not in want and name not in FOREIGN_IMAGES:
                 return f"docs/bench/img/{name} is stale: run tools/bench/page.py"
     st = manifest.stale(entries)
     if st:
@@ -1278,6 +1278,24 @@ def check():
         return ("a number on a docs page is not in docs/hld/spec/bench-manifest.json and its line names no commit "
                 "(generate it, or say `measured at <commit>` on its line):\n  " + "\n  ".join(problems))
     return None
+
+
+# Charts in IMG that another tool writes: page.py neither writes nor prunes them.
+FOREIGN_IMAGES = ("commander-games.svg",)
+
+
+def prune_images(want=None):
+    """Remove the charts in IMG that the pages no longer draw (a "moved since" chart once no row moved),
+    exactly the files check() calls stale. article_charts.py calls it too, so the pins step is clean
+    whichever of the two writers ran last."""
+    if want is None:
+        want = build(load(BASELINE), {})
+    if not os.path.isdir(IMG):
+        return
+    for name in os.listdir(IMG):
+        path = os.path.join(IMG, name)
+        if path not in want and name not in FOREIGN_IMAGES:
+            os.remove(path)
 
 
 def main():
@@ -1299,9 +1317,7 @@ def main():
         f.write(hist_text)
     entries = {}
     want = build(doc, entries)
-    for name in os.listdir(IMG):
-        if os.path.join(IMG, name) not in want:
-            os.remove(os.path.join(IMG, name))
+    prune_images(want)
     for path, text in want.items():
         with open(path, "w", encoding="utf-8") as f:
             f.write(text)

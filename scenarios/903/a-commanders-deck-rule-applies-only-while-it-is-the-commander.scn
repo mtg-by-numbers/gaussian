@@ -1,0 +1,39 @@
+# "Some cards have abilities that modify the rules for deck construction and
+# apply only if that card is designated as a deck's commander" (CR 903.5e).
+# The pack leader's ability lets a deck hold any number of each creature card.
+# As p1's commander it makes thirty copies of one creature legal. In p2's deck
+# it is one of the 99, not the commander, so the same thirty copies break the
+# one-copy rule (CR 903.5b). It names creatures only: p3's two copies of an
+# enchantment break the rule even with the pack leader as commander.
+scenario a-commanders-deck-rule-applies-only-while-it-is-the-commander
+cites 903.5e
+source cr-rule 903.5e
+seats 4
+format commander
+tag deck commander multiplayer
+def "Pack Leader" legendary creature 3/3 colour G
+def "Moss Regent" legendary creature 2/2 colour G
+def "Wide Field" basic land
+def "Wolf Pup" creature 1/1 colour G
+def "Grove Shrine" enchantment colour G
+
+[setup]
+commander-copy-limit "Pack Leader" creature any
+commander p1 "Pack Leader"
+card p1 library "Wolf Pup" x 30
+card p1 library "Wide Field" x 69
+commander p2 "Moss Regent"
+card p2 library "Pack Leader"
+card p2 library "Wolf Pup" x 30
+card p2 library "Wide Field" x 68
+commander p3 "Pack Leader"
+card p3 library "Grove Shrine" x 2
+card p3 library "Wide Field" x 97
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+deck p1 legal
+deck p2 copies
+deck p3 copies

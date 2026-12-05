@@ -55,6 +55,11 @@ group! {
     /// 704.1: they happen without the stack, before priority; 704.8: leave
     /// triggers see the one state before the whole check).
     OneDeathPerCheck,
+    /// An ability that watches for a game state is performed at once, as a
+    /// state-based action would be: no `TriggerPend` is left and nothing
+    /// waits on the stack (CR 704.1a: such abilities are triggered abilities,
+    /// not state-based actions).
+    StateWatcherActsAtOnce,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -73,6 +78,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::DieResultMisread, &["706.2", "706.3a", "706.4"]),
     (M::StepWatcherResolvesAtOnce, &["703.1a"]),
     (M::OneDeathPerCheck, &["704.1", "704.8"]),
+    (M::StateWatcherActsAtOnce, &["704.1a"]),
 ];
 
 impl<G: Layout> Game<G> {
@@ -94,6 +100,7 @@ impl<G: Layout> Game<G> {
             }
             Mutation::StepWatcherResolvesAtOnce => self.resolve_step_watcher(b)?,
             Mutation::OneDeathPerCheck => self.one_death_per_check(b)?,
+            Mutation::StateWatcherActsAtOnce => self.state_watcher_at_once()?,
             _ => {}
         }
         Ok(())
@@ -186,6 +193,17 @@ impl<G: Layout> Game<G> {
     /// (CR 703.1a).
     fn resolve_step_watcher(&mut self, b: &Before) -> Result<(), Refusal> {
         if self.g.regions().turn_plan.cursor == b.cursor || self.stack_len() == 0 {
+            return Ok(());
+        }
+        self.pass_until_stack_empty()?;
+        self.log.clear_kind(EventKind::TriggerPend as u8);
+        Ok(())
+    }
+
+    /// A trigger this action left pending is resolved at once, with no
+    /// `TriggerPend` kept, as if it were a state-based action (704.1a broken).
+    fn state_watcher_at_once(&mut self) -> Result<(), Refusal> {
+        if self.log.of(EventKind::TriggerPend as u8) == 0 || self.stack_len() == 0 {
             return Ok(());
         }
         self.pass_until_stack_empty()?;

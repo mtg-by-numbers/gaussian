@@ -138,7 +138,7 @@ pub(super) fn obj_ref(o: &mut Out, f: &mut For<'_>, k: &str, v: u32) {
 
 /// The members of one object: `"o"`, then `"card"` when visible, then
 /// owner, controller, public status and damage.
-fn object(o: &mut Out, f: &mut For<'_>, slot: usize) {
+pub(super) fn object(o: &mut Out, f: &mut For<'_>, slot: usize) {
     o.int("o", slot as i64);
     let vis = visible(f.g, slot, f.seat);
     let r = EmitStore::regions(f.g);
