@@ -550,6 +550,12 @@ pub enum Effect {
         /// The chosen modes are remembered for this turn only.
         this_turn: bool,
     },
+    // SB-CHOOSE-AMONG (IR 117)
+    /// The controller chooses one of two to eight instruction lists as the
+    /// ability resolves and does that one (CR 608.2d): "the colour of your
+    /// choice" is five lists, one per colour in W U B R G order (CR 105.1),
+    /// each naming its colour where the text says "the chosen colour".
+    ChooseAmong(Vec<Vec<Effect>>),
 }
 
 /// An ability's announced targets and its effects in order.

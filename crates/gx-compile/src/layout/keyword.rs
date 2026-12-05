@@ -34,3 +34,21 @@ pub fn keyword_bit(k: Keyword) -> u64 {
         k => crate::mech::bit(k),
     }
 }
+
+/// Where a granted protection's colours ride in an `AddKeywords` part's
+/// argument: bits 48 to 55, a W U B R G mask (CR 702.16a). Equal to
+/// `gx_view::chars::PROTECTION_ARG`.
+pub const PROTECTION_ARG: u32 = 48;
+
+/// The `AddKeywords` argument that grants keyword `k` (CR 613.1f): its
+/// signature bit, and for protection from colours the colours at
+/// [`PROTECTION_ARG`] (CR 702.16a).
+pub fn granted_bits(k: Keyword) -> u64 {
+    match k {
+        Keyword::Protection(_) if crate::toggle::on("granted-protection-colourless") => {
+            keyword_bit(k)
+        }
+        Keyword::Protection(m) => keyword_bit(k) | u64::from(m) << PROTECTION_ARG,
+        k => keyword_bit(k),
+    }
+}

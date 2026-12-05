@@ -76,6 +76,11 @@ fn walk_kicked_targets(
                     walk_kicked_targets(v, in_kicked, kicked, uncond);
                 }
             }
+            Effect::ChooseAmong(lists) => {
+                for v in lists {
+                    walk_kicked_targets(v, in_kicked, kicked, uncond);
+                }
+            }
             Effect::ForEachPlayer(x) => walk_kicked_targets(&x.body, in_kicked, kicked, uncond),
             Effect::Modal(m) => {
                 for (_, v) in &m.modes {
@@ -156,6 +161,11 @@ fn walk_only(list: &[Effect], ctx: Ctx, outside: &mut u8, with: &mut u8) {
                     walk_only(v, ctx, outside, with);
                 }
             }
+            Effect::ChooseAmong(lists) => {
+                for v in lists {
+                    walk_only(v, ctx, outside, with);
+                }
+            }
             Effect::ForEachPlayer(x) => walk_only(&x.body, ctx, outside, with),
             Effect::Modal(m) => {
                 for (_, v) in &m.modes {
@@ -186,6 +196,7 @@ fn has_modes(list: &[Effect]) -> bool {
         } => has_modes(then) || has_modes(otherwise),
         Effect::May(v) => has_modes(v),
         Effect::ChooseOne(arms) => arms.iter().any(|v| has_modes(v)),
+        Effect::ChooseAmong(lists) => lists.iter().any(|v| has_modes(v)),
         Effect::ForEachPlayer(x) => has_modes(&x.body),
         _ => false,
     })

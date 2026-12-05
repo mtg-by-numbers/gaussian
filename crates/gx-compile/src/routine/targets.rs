@@ -649,6 +649,7 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             Effect::May(v) => effects(v, seen),
             // CR 608.2d: one of the two lists happens, as a modal spell's mode does.
             Effect::ChooseOne(arms) => exclusive_lists(&arms[..], seen),
+            Effect::ChooseAmong(lists) => exclusive_lists(lists, seen),
             Effect::Intervening(c) => cond(c, seen),
             Effect::Library(l) => library(l, seen),
             Effect::Modal(m) => exclusive_modes(&m.modes, seen),

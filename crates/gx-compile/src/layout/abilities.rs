@@ -62,7 +62,9 @@ pub(super) fn ability_row(
         && crate::walk::all(&body.effects).iter().any(|e| {
             matches!(
                 e,
-                gx_ir::effect::Effect::May(_) | gx_ir::effect::Effect::ChooseOne(_)
+                gx_ir::effect::Effect::May(_)
+                    | gx_ir::effect::Effect::ChooseOne(_)
+                    | gx_ir::effect::Effect::ChooseAmong(_)
             )
         })
     {

@@ -55,7 +55,7 @@ mod manatrig;
 mod nth;
 mod pending;
 pub mod upto;
-pub use keyword::keyword_bit;
+pub use keyword::{PROTECTION_ARG, granted_bits, keyword_bit};
 pub(crate) mod paid;
 mod split;
 mod targeting;

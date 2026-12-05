@@ -32,7 +32,7 @@
 
 use crate::filter::{Refusal, Subtypes};
 use crate::layout::granted::Granted;
-use crate::layout::keyword_bit;
+use crate::layout::granted_bits;
 use crate::routine::{
     Compiled, Text, amount as routine_amount, emit_skips, event_group_filter_ref, filter_ref_regs,
     patch_skips, set_filter,
@@ -272,7 +272,7 @@ fn granted_keyword(k: Keyword) -> Result<EffectPart, Refusal> {
         }
         _ => {}
     }
-    let m = keyword_bit(k);
+    let m = granted_bits(k);
     if m == 0 {
         return Err("engine:keyword bit".to_owned());
     }

@@ -238,6 +238,11 @@ fn created_effects(
                     created_effects(arm, st, out)?;
                 }
             }
+            Effect::ChooseAmong(lists) => {
+                for arm in lists {
+                    created_effects(arm, st, out)?;
+                }
+            }
             Effect::Reflexive { body, .. } => created_effects(&body.effects, st, out)?,
             Effect::ForEachPlayer(x) => created_effects(&x.body, st, out)?,
             _ => {}

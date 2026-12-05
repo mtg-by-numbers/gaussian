@@ -47,6 +47,7 @@ mod tokens;
 // stubs that refuse by `engine:<family>` until each family fills its own.
 mod arith;
 mod cast_permit;
+mod choose_among;
 pub(crate) mod created;
 mod damage;
 mod dest;
@@ -508,6 +509,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Pay(x) => pay::line(x, c, t)?,
         Effect::PayMust(x) => pay::line_must(x, c, t)?,
         Effect::PayBy(x) => pay::line_by(x, c, t)?,
+        Effect::ChooseAmong(lists) => choose_among::line(lists, c, t)?,
         Effect::ForEachPlayer(x) => players::line(x, c, t)?,
         Effect::AddManaMore(x) => mana::line(x, c, t)?,
         Effect::AddManaCounted {

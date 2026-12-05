@@ -84,3 +84,32 @@ fn static_grant_with_signature_bit_compiles() {
     let ops: Vec<Op> = row.parts.iter().map(|p| p.op).collect();
     assert_eq!(ops, [Op::AddKeywords(kw::FLYING)]);
 }
+
+/// CR 702.16a, 613.1f: a spell effect granting protection from red carries
+/// the red bit at `PROTECTION_ARG` beside the keyword bit.
+#[test]
+fn spell_grant_of_protection_carries_its_colours() {
+    let row = compile(
+        &spell_grant(Keyword::Protection(1 << 3)),
+        &Subtypes::default(),
+    )
+    .expect("compiles");
+    let ops: Vec<Op> = row.effects.spell[0].iter().map(|p| p.op).collect();
+    let red = kw::PROTECTION | 8 << gx_compile::layout::PROTECTION_ARG;
+    assert_eq!(ops, [Op::AddKeywords(red)]);
+}
+
+/// CR 702.16a, 702.16g, 613.1f: a static granting protection from black and
+/// from red carries both colour bits.
+#[test]
+fn static_grant_of_protection_carries_its_colours() {
+    let row = statics::row(
+        &static_grant(Keyword::Protection(4 | 8)),
+        &Subtypes::default(),
+        &mut Vec::new(),
+    )
+    .expect("compiles");
+    let ops: Vec<Op> = row.parts.iter().map(|p| p.op).collect();
+    let black_red = kw::PROTECTION | 12 << gx_compile::layout::PROTECTION_ARG;
+    assert_eq!(ops, [Op::AddKeywords(black_red)]);
+}

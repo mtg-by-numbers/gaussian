@@ -178,6 +178,7 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
         },
         Effect::May(v) => Effect::May(all(v)),
         Effect::ChooseOne(a) => Effect::ChooseOne(Box::new([all(&a[0]), all(&a[1])])),
+        Effect::ChooseAmong(a) => Effect::ChooseAmong(a.iter().map(|v| all(v)).collect()),
         Effect::DamageFrom { source, to, amount } => Effect::DamageFrom {
             source: *source,
             to: match to {
