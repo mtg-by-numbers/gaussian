@@ -18,18 +18,15 @@
 //!   object, to every seat, before it (CR 701.20a: the card is revealed where it
 //!   is, before it moves and becomes a new object, CR 400.7).
 //!
-//! The shuffle row is a staged `Rng` shuffle with no order of its own: the
-//! batch's fold draws it from the store's generator, as a `Shuffle` always does
-//! under the live generator. APPROXIMATION (follow-up M1P-8c): a rewrite has no
-//! chance source, so a store that carries no generator (a tape- or
-//! search-driven game) gets the card in its owner's library with no shuffle
-//! row; the shuffle through the env's source (an order staged as the exec
-//! `SHUFFLE` op stages it) is the follow-up. Nothing here allocates.
+//! The shuffle is a marker row (`act::shuffle::marker`) after the move: phase 3
+//! shuffles the library only when the batch's final row for that card still
+//! puts it there (a later replacement, CR 616.1, 903.9b, may send it elsewhere),
+//! drawing the order from the caller's chance source (CR 401.3, 701.24a).
+//! Nothing here allocates.
 
 use super::{Affected, ReplError, Rows, affected, owner_of, result, slot_of, you_of};
 use gx_state::event::emit::enter_face;
-use gx_state::event::{EmitStore, Event, EventKind as K, SourceFlag};
-use gx_state::rng::Xoshiro256;
+use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::ObjRef;
 use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
@@ -43,10 +40,6 @@ pub(super) const SHUFFLED: u16 = 0;
 pub(super) const REVEALED_SHUFFLED: u16 = 1;
 /// `ZONE_REPL`'s argument: the entering object enters tapped (CR 614.1d).
 pub(super) const TAPPED: u16 = 2;
-
-/// The `Shuffle` operand that carries no staged order (`control::replace::stage`
-/// writes the same value for a row with none).
-const NO_ORDER: u32 = 0x00ff_ffff;
 
 /// Whether `ev` passes entry `e`'s affected filter when it is one of this
 /// lane's; `None` leaves every other filter to the shared test.
@@ -116,17 +109,8 @@ pub(super) fn rewrite<G: EmitStore + ?Sized>(
     if let Some(r) = rows.ev.get_mut(at) {
         *r = ev.with_c(pack_dest(library, Pos::Top));
     }
-    // CR 800.4a: a seat that has left has no library to shuffle. APPROXIMATION
-    // (M1P-8b, the shuffle source): the row folds from the store's own
-    // generator, so a store that carries none (a tape- or search-driven game)
-    // leaves the library unshuffled; the card is still put into it.
-    let seeded = Xoshiro256::from_bytes(&g.regions().header.rng).is_some();
-    if seeded && !crate::exec::each::left(g, owner) {
-        rows.insert_child(
-            at,
-            Event::shuffle(ev.batch, owner, NO_ORDER, SourceFlag::Rng),
-        )?;
-    }
+    // CR 800.4a: a seat that has left has no library to shuffle (phase 3 skips it).
+    rows.insert_child(at, crate::act::shuffle::marker(ev.batch, owner, ev.a))?;
     if arg == REVEALED_SHUFFLED {
         let reveal = Event::new(K::Reveal, ev.batch).with_a(ev.a).with_b(all);
         rows.insert_child(at, reveal)?;
