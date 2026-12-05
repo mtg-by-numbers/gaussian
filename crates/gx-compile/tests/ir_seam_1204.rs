@@ -15,7 +15,7 @@ use gx_compile::routine::counter as ids;
 use gx_compile::routine::{assemble_text, compile};
 use gx_ir::ability::{Ability, CounterBand, TriggerEvent};
 use gx_ir::arith::Expr;
-use gx_ir::card::Card;
+use gx_ir::card::{Card, Layout};
 use gx_ir::cost::ManaCost;
 use gx_ir::effect::{Body, Counter, Effect, Recipient, Target, TargetBase, TargetKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
@@ -106,6 +106,33 @@ fn lore_level_and_charge_counters_compile_to_their_ids() {
 fn split_keywords_refuse_by_name() {
     assert_eq!(kw(Keyword::Fuse), want("engine:fuse"));
     assert_eq!(kw(Keyword::Aftermath), want("engine:aftermath"));
+}
+
+#[test]
+fn split_keywords_compile_on_a_split_card() {
+    use gx_compile::layout::compile_card;
+    let st = Subtypes::default();
+    let with = |k| Card {
+        types: vec![CardType::Instant],
+        abilities: vec![Ability::Keyword(k)],
+        ..Card::default()
+    };
+    let (c, l, r) = (
+        with(Keyword::Fuse),
+        with(Keyword::Fuse),
+        with(Keyword::Fuse),
+    );
+    assert!(compile_card(&[&c, &l, &r], Layout::Split, &st).is_ok());
+    let (c, l, r) = (
+        with(Keyword::Aftermath),
+        Card::default(),
+        with(Keyword::Aftermath),
+    );
+    let l = Card {
+        types: vec![CardType::Instant],
+        ..l
+    };
+    assert!(compile_card(&[&c, &l, &r], Layout::Split, &st).is_ok());
 }
 
 // --- Double-faced (LAY-T1): CR 204.2, 701.27, 701.28, 702.145a.

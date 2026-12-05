@@ -36,6 +36,7 @@ use gx_prog::spell::{On, seat, this};
 mod chapter;
 mod colours;
 mod faces;
+pub mod fused;
 use colours::ability_colours;
 pub use faces::compile_card;
 mod identity;
@@ -257,6 +258,10 @@ pub struct Row {
     /// Whether this face has read ahead (CR 702.155a, 715.3b): it enters with
     /// the lore count its controller chose, not one.
     pub read_ahead: bool,
+    /// A split card's face 0 only: `fused::FUSE` (1) when it has fuse and
+    /// `fused::AFTERMATH` (2) when its right half has aftermath (CR 702.102a,
+    /// 702.127a); `gx_view::ce::part::split::{FUSE, AFTERMATH}`.
+    pub split: u8,
 }
 
 pub(crate) fn pips(m: &gx_ir::cost::ManaCost) -> Pips {
