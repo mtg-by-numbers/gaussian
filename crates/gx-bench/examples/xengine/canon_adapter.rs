@@ -234,6 +234,9 @@ pub(super) struct CanonSession<'a, P: Program> {
     asked: Vec<u16>,
     /// A divided cast's plan (CR 601.2d): its stack object, then a share per target.
     divide_plan: Vec<u16>,
+    /// The combat damage step's division plans (CR 510.1c), one block per
+    /// attacker, posed at the step's first amount ask (canon_combat_division.rs).
+    combat_plans: Vec<u16>,
     /// Per-source trigger counts over the posed listing.
     src_occ: Vec<(u16, u16)>,
     out: TraceOut,
@@ -324,6 +327,7 @@ pub fn play_canon<P: Program>(
         blk_rows: Vec::new(),
         asked: Vec::new(),
         divide_plan: Vec::new(),
+        combat_plans: Vec::new(),
         src_occ: Vec::new(),
         out: TraceOut::new(cfg.game_idx, cfg.record_trace, cfg.verbose),
         kinds,
@@ -691,6 +695,10 @@ impl<P: Program> CanonSession<'_, P> {
     }
 
     fn handle_decision(&mut self, d: Decision) -> Result<Outcome, StepError> {
+        if d.kind != DecisionKind::Choose {
+            // a damage step's amount asks come back to back: its plans end here
+            self.combat_plans.clear();
+        }
         match d.kind {
             DecisionKind::Priority => self.handle_priority(d),
             DecisionKind::DeclareAttackers => self.handle_attackers(d),

@@ -573,6 +573,55 @@ pub fn division<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Option<Division> {
     let a = open(cx, f).ok().flatten()?;
     let dest = cx.read(usize::from(f.at) + DEST, 2) as u16;
+    division_of(cx, dest, &a)
+}
+
+/// Every attacker of the damage step whose `Choose` is frame `f` that still
+/// has an open amount, as the [`Division`] of its first open amount, in row
+/// order (the order the walk asks them in): `visit` sees each once. A host
+/// that poses the step's divisions in another order (the cross-engine
+/// contract's ascending canonical attacker ref) plans them all at the first
+/// ask. An attacker over [`DIVISION_MAX`] live blockers is skipped.
+/// Read-only: the bounds are the walk's own, and one attacker's amounts never
+/// bound another's (one blocker blocks one attacker, module doc).
+#[inline(never)]
+pub fn open_divisions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    mut visit: impl FnMut(Division),
+) {
+    if f.kind != FrameKind::Choose || choose::ckind(cx, f) & 0x0f != kind::DAMAGE {
+        return;
+    }
+    let dest = cx.read(usize::from(f.at) + DEST, 2) as u16;
+    if !matches!(cx.frame(dest), Some(d) if d.kind == FrameKind::CombatDamage) {
+        return;
+    }
+    let step = damage::step_of(cx, dest);
+    if super::pull(cx).is_err() {
+        return;
+    }
+    for i in 0..super::n_rows(cx.g) {
+        let Some(c) = super::row(cx.g, i) else {
+            continue;
+        };
+        if !super::is(cx.g, &c, combat_role::ATTACKER) {
+            continue;
+        }
+        if let Ok(Walk::Ask(a)) = attacker(cx, dest, (i, &c), 0, step, false)
+            && let Some(dv) = division_of(cx, dest, &a)
+        {
+            visit(dv);
+        }
+    }
+}
+
+/// The [`Division`] of the open amount `a` of the damage frame at `dest`.
+fn division_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    dest: u16,
+    a: &Ask,
+) -> Option<Division> {
     let i = a.row;
     let c = super::row(cx.g, i)?;
     let u = damage::unit_of(cx, c.obj)?;
