@@ -34,7 +34,8 @@ pub fn target<B: ?Sized>(r: &Regions<'_, B>, si: usize) -> Option<u32> {
         .find(|c| {
             c.obj != 0
                 && c.flags & combat_role::MASK == combat_role::ATTACKER
-                && usize::from(ObjRef::from_u32(c.obj).slot) == si
+                && (usize::from(ObjRef::from_u32(c.obj).slot) == si
+                    || gx_state::mutant::on("attacked-is-first-attackers-target"))
         })
         .map(|c| c.target)
 }

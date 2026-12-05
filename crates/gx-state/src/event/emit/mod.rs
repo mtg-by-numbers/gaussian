@@ -312,6 +312,8 @@ struct Touched {
     combat: bool,
     /// `TriggerPend` allocated an event-group run in `targets` (`facet::STACK`).
     group: bool,
+    /// A zone move re-keyed effect records (CR 400.7a): a record write.
+    rekeyed: bool,
 }
 
 /// A validated zone move.
@@ -635,7 +637,7 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     // The record folds are the only forward writers of the `ce` records and
     // locked sets, a zone move's locked-set clear aside (gx-view's `ce`
     // reads that from the slot's dirty bits).
-    if RECORD_WRITERS & kind.mask() != 0 {
+    if RECORD_WRITERS & kind.mask() != 0 || t.rekeyed {
         dr.bump_ce_records();
     }
     if let Some(s) = t.slot {

@@ -4,7 +4,7 @@
 # creature, and resolving it runs the Adventure's effect without entering the
 # battlefield.
 scenario a-copy-of-an-adventure-spell-is-an-adventure
-cites 716.3c
+cites 716.2b 716.3c
 source cr-rule 716.3c
 seats 2
 format duel

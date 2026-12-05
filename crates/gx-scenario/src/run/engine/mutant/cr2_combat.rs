@@ -109,7 +109,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::BlocksReadAsAttacks, &["509.1i", "509.2a", "509.3a", "509.3"]),
     (M::OnlyFirstOpponentDefends, &["506.2", "506.2a", "802.4", "806.1"]),
     (M::DamageReadAsBlocks, &["510.3a", "603.2a"]),
-    (M::RulesAppliedEarly, &["613.11"]),
+    (M::RulesAppliedEarly, &["613.11", "613.9"]),
     (M::MustAttackDropped, &["508.1d"]),
     (M::MustAttackAsCant, &["508.1d"]),
     // Each claims only the ids all of whose scenarios it fails: with its

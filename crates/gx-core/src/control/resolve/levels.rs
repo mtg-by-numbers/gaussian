@@ -14,7 +14,7 @@ pub(super) fn apply_class_level<J: Journal, L: FullLog + ?Sized, G: GameStore, C
         .and_then(|si| cx.g.regions().slots.get(si).map(|s| s.stack_ability))
         .unwrap_or(0);
     let (_, up_to) = cx.env.derive.prog.ability_level_req(routine);
-    if up_to < 2 {
+    if up_to < 2 || gx_state::mutant::on("class-bar-gains-no-level") {
         return Ok(());
     }
     let src_ref = ObjRef::from_u32(source);
@@ -48,7 +48,9 @@ pub(super) fn apply_case_solve<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     let routine = si
         .and_then(|si| cx.g.regions().slots.get(si).map(|s| s.stack_ability))
         .unwrap_or(0);
-    if !cx.env.derive.prog.trigger_solves_by_routine(routine) {
+    if !cx.env.derive.prog.trigger_solves_by_routine(routine)
+        || gx_state::mutant::on("case-solve-skipped")
+    {
         return Ok(());
     }
     let src_ref = ObjRef::from_u32(source);

@@ -1,0 +1,46 @@
+# "Whenever a creature you control enters, put a +1/+1 counter on that
+# creature": the ability refers to the entering creature through its trigger
+# condition, so it still gets the counter when the ability resolves although
+# an effect made it a noncreature in the meantime (CR 608.2k).
+scenario a-trigger-object-is-still-acted-on-after-it-stops-being-a-creature
+cites 608.2k
+source cr-example 608.2k
+seats 2
+format duel
+tag trigger resolve type
+def "Rally Totem" artifact triggered enters from "creature you-control" "FOR_EACH_OBJ r0, #0, #3; ADD_COUNTERS r0, #1, #1; NEXT #0; RET" filter "event-group"
+def "Marsh Vole" creature 1/1 cost {0}
+def "Blank Rune" instant cost {0} target permanent set-type artifact target eot
+
+[setup]
+card p1 battlefield "Rally Totem"
+card p1 hand "Marsh Vole" as @vole
+card p1 hand "Blank Rune" as @blank
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @vole battlefield
+
+[expect]
+events TriggerPend 1
+has-type @vole creature
+
+[actions]
+p1 cast @blank target @vole
+p1 pass
+p2 pass
+
+[expect]
+not-type @vole creature
+has-type @vole artifact
+now-counter @vole +1/+1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+now-counter @vole +1/+1 1
