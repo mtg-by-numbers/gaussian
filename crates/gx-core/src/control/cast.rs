@@ -372,7 +372,7 @@ fn castable_card<
     {
         return Ok(false);
     }
-    if !MODS && !FLEX && !command && list_help::cells_first(cx, memo, seat) {
+    if !MODS && !FLEX && !command && list_help::cells_first(cx, memo, seat, spell.x) {
         return list_help::pay_first(cx, memo, seat, (slot, card, face), &spell);
     }
     // CR 700.2a: a modal spell whose every target is not to be had may still
@@ -417,9 +417,7 @@ fn castable_card<
         let t = total::with_generic(locked_total(&spell, &red), tax);
         return convoke::pays(cx, seat, (card, face), memo.supply(), &t, admit);
     }
-    let ok = list_help::pays_plain(cx, memo, seat, (card, face), &spell, &red)?;
-    memo.paid = Some((card, face, ok));
-    Ok(ok)
+    list_help::pays_plain(cx, memo, seat, (card, face), &spell, &red)
 }
 
 fn obj<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
