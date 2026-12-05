@@ -1,0 +1,153 @@
+//! `gx-core::exec` `RESELECT` (CR 508.7, 802.2): its controller chooses again
+//! which player, planeswalker or battle an attacking creature attacks.
+//!
+//! - `RESELECT creature` offers the creature's controller the defenders of
+//!   `control::combat::reselect` (an `OPTION` choice: `CHOOSE | i` is the
+//!   `i`-th defender of that list) and stages one `ReselectAttack` row for the
+//!   one picked. The creature stays attacking and is not considered to have
+//!   attacked again (CR 508.7a): no `DeclareAttacker` row, no attack trigger;
+//!   requirements, restrictions and costs of attacking are not checked (CR
+//!   508.7b). A creature that is not an attacking creature now (gone, phased out
+//!   or removed from combat), no defender, or a pick of the defender it already
+//!   attacks changes nothing (CR 608.2b). A single defender is taken without a
+//!   choice (CR 101.3).
+//! - The pick lands in register [`ANSWER`], the last: the op saves what the
+//!   register held across the suspension (`iter` and the low bits of `aux`) and
+//!   puts it back when it resumes, so a routine's own register is untouched.
+//!   A chooser that left before answering leaves the register 0: the first
+//!   defender.
+//!
+//! This file is declared by `route.rs` with `#[path]`, so `super` is `route`
+//! and `super::super` is `exec`.
+//!
+//! Cost: runs only when `RESELECT` executes; zero cost otherwise.
+
+use gx_prog::op::{Arg, Ctx, REGS};
+use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::zone::status;
+use gx_view::derive::{Buffer, Source, ViewId};
+
+use super::super::{Exec, ExecError, SEAT_LIMIT, derive_err, live};
+use super::At;
+use crate::control::choose::kind;
+use crate::control::combat::reselect;
+
+/// The register the option pick lands in.
+const ANSWER: u8 = (REGS - 1) as u8;
+/// `aux` bit: the op is waiting on its pick, and `aux` holds the saved register.
+const ASKED: u32 = 1 << 31;
+/// `aux` bit: the saved register was dead.
+const WAS_DEAD: u32 = 1 << 30;
+/// The saved register's high half is `aux`'s low sixteen bits, its low half `iter`.
+const HIGH: u32 = 0xFFFF;
+
+impl Exec<'_> {
+    /// `RESELECT creature` (CR 508.7, 802.2).
+    pub(super) fn reselect_step<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        at: &At<'_, '_>,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let (op, pc) = (at.ins.op, at.pc);
+        let [a, _, _] = at.ins.args;
+        // Back from the choice: take the pick out of the register, put the
+        // routine's own value back.
+        let pick = if self.aux & ASKED != 0 {
+            let pick = self.regs.r.get(usize::from(ANSWER)).copied().unwrap_or(0);
+            let saved = (self.aux & HIGH) << 16 | u32::from(self.iter);
+            let dead = self.aux & WAS_DEAD != 0;
+            if let Some(r) = self.regs.r.get_mut(usize::from(ANSWER)) {
+                *r = saved;
+            }
+            self.regs.dead = (self.regs.dead & !(1 << ANSWER)) | (u8::from(dead) << ANSWER);
+            self.aux &= !(ASKED | WAS_DEAD | HIGH);
+            self.iter = 0;
+            Some(pick)
+        } else {
+            None
+        };
+        let Some(o) = self.val(at.routine, a, pc, op)? else {
+            return Ok(());
+        };
+        let Some(si) = live(g, o) else { return Ok(()) };
+        let Some(now) = reselect::target_of(g, o) else {
+            return Ok(());
+        };
+        let bf = gx_state::zone::battlefield(g.regions().n);
+        let attacking = g.regions().slots.get(si).is_some_and(|s| {
+            s.zone == bf && s.status & status::ATTACKING != 0 && s.status & status::PHASED_OUT == 0
+        });
+        if !attacking {
+            return Ok(());
+        }
+        self.work
+            .derive
+            .pull(&*g, d, ViewId::Chars)
+            .map_err(derive_err(pc))?;
+        let active = g.regions().turn_plan.active;
+        let (total, _) = reselect::defenders(g, &*d, active, usize::MAX);
+        let index = match pick {
+            Some(i) => i as usize,
+            None if total == 1 => 0,
+            None if total == 0 => return Ok(()),
+            None => return self.ask_defender(g, total, pc),
+        };
+        let Some(def) = reselect::defenders(g, &*d, active, index).1 else {
+            return Ok(());
+        };
+        // Choosing the defender it attacks already changes nothing.
+        if def.target == now {
+            return Ok(());
+        }
+        let ev = Event::new(K::ReselectAttack, 0)
+            .with_a(o)
+            .with_b(def.target);
+        let ev = if def.target < SEAT_LIMIT {
+            ev
+        } else {
+            ev.with_c(u32::from(def.seat) + 1)
+        };
+        self.stage(ev, pc)
+    }
+
+    /// Suspends on the choice among `total` defenders (`OPTION`), saving the
+    /// answer register's value.
+    fn ask_defender<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        total: usize,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let op = gx_prog::op::Opcode::Reselect;
+        // A suspension inside an open batch would split it (D4).
+        if self.open {
+            return Err(ExecError::BatchNested(pc));
+        }
+        let max = u8::try_from(total).map_err(|_| ExecError::Operand { pc, op })?;
+        let chooser = self
+            .ctx
+            .slots
+            .get(Ctx::Controller as usize)
+            .copied()
+            .unwrap_or(0);
+        let seat = Self::seat(g, chooser, pc, op)?;
+        let i = usize::from(ANSWER);
+        let saved = self.regs.r.get(i).copied().unwrap_or(0);
+        let dead = self.regs.dead & (1 << ANSWER) != 0;
+        self.iter = (saved & 0xFFFF) as u16;
+        self.aux = ASKED | if dead { WAS_DEAD } else { 0 } | (saved >> 16);
+        self.set(Arg::Reg(ANSWER), 0);
+        Err(ExecError::Choose {
+            pc,
+            kind: kind::OPTION,
+            seat,
+            min: 1,
+            max,
+            reg: ANSWER,
+        })
+    }
+}
