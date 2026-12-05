@@ -1,0 +1,38 @@
+# "After each effect is applied, the order of remaining effects is
+# reevaluated and may change if an effect that has not yet been applied
+# becomes dependent on or independent of one or more other effects that have
+# not yet been applied" (CR 613.8c). Three layer-7c statics on a 1/1: War
+# Chant (oldest, +2/+0), Mid Banner (+0/+1 to creatures with power 5 or
+# greater) and Top Banner (newest, +2/+0 to creatures with power 3 or
+# greater). At first Top Banner does not reach the 1/1, so Mid Banner waits
+# for nothing; War Chant applies first. Now Top Banner reaches the 3/1, and
+# Mid Banner waits for it: the creature ends 5/2, not 5/1.
+scenario a-dependency-is-reevaluated-after-each-application
+cites 613.8c
+source cr-rule 613.8c
+seats 2
+format duel
+tag layer
+def "Plain Bear" creature 1/1
+def "War Chant" enchantment static pump +2/+0 creatures
+def "Mid Banner" enchantment static pump +0/+1 creatures where power>=5
+def "Top Banner" enchantment static pump +2/+0 creatures where power>=3
+
+[setup]
+card p1 battlefield "Plain Bear" as @bear
+card p1 hand "War Chant" as @chant
+card p1 hand "Mid Banner" as @mid
+card p1 hand "Top Banner" as @top
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @chant battlefield
+p1 op MOVE @mid battlefield
+p1 op MOVE @top battlefield
+
+[expect]
+power @bear 5
+toughness @bear 2

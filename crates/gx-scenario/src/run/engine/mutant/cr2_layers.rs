@@ -165,7 +165,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::PtDependencyIgnored,
-        &["613.8a"],
+        &["613.8a", "613.8"],
         &["an-older-power-threshold-effect-waits-for-the-newer-pump"],
     ),
     (

@@ -2,9 +2,11 @@
 # cards could be drawn because there are no cards in the affected player's
 # library" (CR 614.11). With an empty library a draw that "gains 1 life
 # instead" still happens: the life is gained and the player, who drew
-# nothing, does not lose the game for it (CR 704.5b).
+# nothing, does not lose the game for it (CR 704.5b). The same holds as "an
+# effect that replaces a card draw is applied even if no cards could be drawn"
+# (CR 121.6a).
 scenario a-draw-replacement-applies-with-no-cards-in-the-library
-cites 614.11
+cites 614.11 121.6a
 source cr-rule 614.11
 seats 4
 format duel

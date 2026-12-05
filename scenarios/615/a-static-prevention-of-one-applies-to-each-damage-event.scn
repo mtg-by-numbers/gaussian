@@ -1,0 +1,35 @@
+# "If a source would deal damage to you, prevent 1 of that damage": such an
+# effect prevents only the indicated amount in any applicable damage event,
+# and applies separately to damage from other events (CR 615.10). Two 3-damage
+# events each lose 1 to the prevention, so 4 is dealt in all; the opponent,
+# whom the effect does not name, takes the full 3.
+scenario a-static-prevention-of-one-applies-to-each-damage-event
+cites 615.10
+source cr-rule 615.10
+seats 2
+format duel
+tag replace damage
+def "Tin Aegis" artifact replacement damage prevent 1 affected=controller
+def "Ash Urn" artifact
+
+[setup]
+card p1 battlefield "Tin Aegis" as @aegis
+card p2 battlefield "Ash Urn" as @urn
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @urn p1 3
+
+[expect]
+life p1 18
+
+[actions]
+p1 op DEAL_DAMAGE @urn p1 3
+p1 op DEAL_DAMAGE @urn p2 3
+
+[expect]
+life p1 16
+life p2 17

@@ -2,9 +2,10 @@
 # power 3 or greater gets +0/+1) waits for a newer layer-7c static pump (each
 # creature gets +2/+0) under CR 613.8a: applying the pump moves a 1/1 creature
 # into the threshold static's scope, so the creature ends up 3/2 whatever the
-# timestamps.
+# timestamps. "If a dependency exists, it will override the timestamp
+# system" (CR 613.8).
 scenario an-older-power-threshold-effect-waits-for-the-newer-pump
-cites 613.8a 613.1g
+cites 613.8a 613.1g 613.8
 source cr-rule 613.8a
 seats 2
 format duel
