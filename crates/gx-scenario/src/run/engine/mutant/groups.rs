@@ -164,4 +164,9 @@ groups! {
     rules_scn_609_616::RulesScn609 + HOMES + SCOPED + PLAN,
     rules_scn_700_903::RulesScn700 + HOMES + SCOPED + PLAN,
     rules_scn_701_708::RulesScn701 + HOMES + SCOPED + PLAN,
+    eng_act_a::EngActA + HOMES + SCOPED + POINTS,
+    eng_zone::EngZone + HOMES + SCOPED + POINTS,
+    eng_trig::EngTrig + HOMES + SCOPED + POINTS,
+    eng_keyword::EngKeyword + HOMES + SCOPED + POINTS,
+    eng_act_b::EngActB + HOMES + SCOPED + POINTS,
 }

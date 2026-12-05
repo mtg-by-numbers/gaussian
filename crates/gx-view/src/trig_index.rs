@@ -271,6 +271,10 @@ pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             // CR 715.2b: a chapter ability waits for lore counters put on its
             // Saga; the qualifier drops every other counter kind.
             On::Chapter => (EventKind::AddCounters, crate::sba_cand::counter::LORE),
+            // Engine point: the bucket also hears a face change.
+            On::TurnedFaceUp if gx_state::mutant::on("face-up-hears-set-face") => {
+                (EventKind::SetFace, 0)
+            }
             On::TurnedFaceUp => (EventKind::TurnFaceUp, 0),
             On::ManifestDread | On::RingTempts | On::Unblocked | On::BlockersDeclared => {
                 (EventKind::Act, 0)

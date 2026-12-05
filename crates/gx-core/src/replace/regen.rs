@@ -20,6 +20,7 @@ pub(super) fn shield_may_apply(e: &ReplEntry, ev: &Event) -> bool {
         || ev.event_kind() != Some(K::ZoneMove)
         || ev.cause != Cause::Destroy as u8
         || ev.flags() & NO_REGEN == 0
+        || gx_state::mutant::on("no-regen-shield-applies")
 }
 
 /// Whether `obj` is an attacking or blocking combatant in the combat table that
