@@ -43,6 +43,7 @@ mod arm;
 mod game;
 mod json;
 mod search_arm;
+mod seq;
 mod stats;
 
 use std::path::{Path, PathBuf};
@@ -57,7 +58,7 @@ const ROTATIONS: usize = N;
 
 const USAGE: &str = "\
 usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
-            [--cap N] [--out PATH] [--lists DIR]
+            [--cap N] [--out PATH] [--lists DIR] [--seq DELTA] [--tried K]
        pair --self-check NAME --seeds A..B --commit SHA
             [--cap N] [--out PATH] [--lists DIR]
 
@@ -68,6 +69,9 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
   --cap N           decisions after which a game counts as capped (20000)
   --out PATH        the result file (target/pair/<candidate>-vs-<field>-<A>-<B>.json)
   --lists DIR       four `.ids.tsv` deck lists, instead of the fixed decks
+  --seq DELTA       read the win share sequentially for a gain of DELTA over
+                    0.25 and stop at the first verdict (report only)
+  --tried K         the arms tried in this family; tightens --seq's accept bound
   --self-check NAME run NAME against itself and check the pairing";
 
 /// The parsed arguments.
@@ -80,6 +84,10 @@ struct Args {
     commit: String,
     lists: Option<PathBuf>,
     self_check: Option<String>,
+    /// `--seq DELTA`: the gain a sequential read tests for.
+    seq: Option<f64>,
+    /// `--tried K`: the arms tried in this family.
+    tried: u32,
 }
 
 impl Args {
@@ -134,6 +142,8 @@ fn parse(args: &[String]) -> Result<Args, String> {
     let mut commit = None;
     let mut lists = None;
     let mut self_check = None;
+    let mut seq = None;
+    let mut tried = 1u32;
     let mut i = 0;
     while i < args.len() {
         let flag = args[i].as_str();
@@ -153,6 +163,22 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--out" => out = Some(PathBuf::from(value)),
             "--lists" => lists = Some(PathBuf::from(value)),
             "--self-check" => self_check = Some(value.clone()),
+            "--seq" => {
+                let d: f64 = value
+                    .parse()
+                    .map_err(|_| format!("--seq {value}: not a gain"))?;
+                if !(d > 0.0 && d < 0.75) {
+                    return Err(format!("--seq {value}: a gain is above 0 and below 0.75"));
+                }
+                seq = Some(d);
+            }
+            "--tried" => {
+                tried = value
+                    .parse()
+                    .ok()
+                    .filter(|&k: &u32| k >= 1)
+                    .ok_or_else(|| format!("--tried {value}: a count of at least 1"))?
+            }
             other => return Err(format!("{other}: not an option\n{USAGE}")),
         }
         i += 2;
@@ -174,6 +200,8 @@ fn parse(args: &[String]) -> Result<Args, String> {
             commit,
             lists,
             self_check: Some(name),
+            seq: None,
+            tried: 1,
         });
     }
     let candidate = candidate.ok_or_else(|| format!("--candidate NAME is required\n{USAGE}"))?;
@@ -187,6 +215,8 @@ fn parse(args: &[String]) -> Result<Args, String> {
         commit,
         lists,
         self_check: None,
+        seq,
+        tried,
     })
 }
 
@@ -235,6 +265,14 @@ fn schedule(a: &Args, t: &game::Tables) -> Result<Vec<Row>, String> {
                         place: 0.0,
                     });
                 }
+            }
+        }
+        // `--seq`: stop at the first verdict. It reads completed seeds only,
+        // in seed order, so the stop is the same seed on every run.
+        if let Some(delta) = a.seq {
+            let b = blocks(&rows, a, |r| r.share);
+            if seq::walk(&b, 0.25, delta, a.tried).verdict != seq::Verdict::Undecided {
+                break;
             }
         }
     }
@@ -290,8 +328,13 @@ fn run(a: &Args, argv: &[String]) -> Result<(), String> {
     let candidate = arm::arm(&a.candidate, &t.book, &t.facts)?.name().to_owned();
     let field = arm::arm(&a.field, &t.book, &t.facts)?.name().to_owned();
     let rows = schedule(a, &t)?;
-    let win_share = stats::estimate(&blocks(&rows, a, |r| r.share), 0.25);
-    let place = stats::estimate(&blocks(&rows, a, |r| r.place), 2.5);
+    let win_blocks = blocks(&rows, a, |r| r.share);
+    let place_blocks = blocks(&rows, a, |r| r.place);
+    let win_share = stats::estimate(&win_blocks, 0.25);
+    let place = stats::estimate(&place_blocks, 2.5);
+    let seq = a
+        .seq
+        .map(|delta| seq::walk(&win_blocks, 0.25, delta, a.tried));
     let by_seat = by_seat(&rows);
     let games = rows.len() as u64;
     let stalled = rows.iter().filter(|r| r.played.is_none()).count() as u64;
@@ -324,6 +367,9 @@ fn run(a: &Args, argv: &[String]) -> Result<(), String> {
         win_share,
         place,
         by_seat: &by_seat,
+        seq,
+        win_blocks: &win_blocks,
+        place_blocks: &place_blocks,
     };
     let text = json::render(&report);
     let path = a.out_path()?;
@@ -345,6 +391,7 @@ fn run(a: &Args, argv: &[String]) -> Result<(), String> {
         side(place),
         path.display()
     );
+    println!("{}", detail(win_share, seq));
     if let Some(cost) = search_arm::report() {
         println!("{cost}");
     }
@@ -360,6 +407,42 @@ fn span(e: Estimate) -> String {
         (Some(m), Some(lo), Some(hi)) => format!("{m:.4} [{lo:.4}, {hi:.4}]"),
         _ => "none".to_owned(),
     }
+}
+
+/// The second line (LEAF-5): what the run could show. The block count and
+/// spread, the t interval beside the 1.96 one above, the smallest win share
+/// whose t interval would clear the null, and the sequential verdict if one
+/// was asked for.
+fn detail(e: Estimate, seq: Option<seq::Seq>) -> String {
+    let t = match (e.t_lo, e.t_hi) {
+        (Some(lo), Some(hi)) => format!("[{lo:.4}, {hi:.4}]"),
+        _ => "none".to_owned(),
+    };
+    let detectable = stats::detectable(e.sd, e.n, e.null)
+        .map_or_else(|| "none".to_owned(), |d| format!("{d:.4}"));
+    let mut out = format!(
+        "pair: win share over {} seed blocks, block sd {:.4}; t interval {t}; detectable {detectable}",
+        e.n, e.sd
+    );
+    if let Some(s) = seq {
+        let verdict = match s.verdict {
+            seq::Verdict::Accept => "accept",
+            seq::Verdict::Reject => "reject",
+            seq::Verdict::Undecided => "undecided",
+        };
+        let llr = s
+            .llr
+            .map_or_else(|| "none".to_owned(), |l| format!("{l:.3}"));
+        out.push_str(&format!(
+            "; seq gain {} tried {}: {verdict} at block {} (llr {llr}, bounds {:.3} and {:.3})",
+            s.delta,
+            s.tried,
+            s.blocks,
+            seq::reject_at(),
+            seq::accept_at(s.tried)
+        ));
+    }
+    out
 }
 
 /// What the interval says about the null: the only claim a run makes.
