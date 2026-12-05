@@ -26,7 +26,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use gx_ir::effect::{Body, Destination, Effect, Mana, Target};
+use gx_ir::effect::{Body, Effect, Mana, Target};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Zone};
 use gx_ir::value::Value;
 use gx_prog::filter::prop;
@@ -48,6 +48,7 @@ mod arith;
 mod cast_permit;
 pub(crate) mod created;
 mod damage;
+mod dest;
 mod discard;
 mod fight;
 mod flow;
@@ -439,36 +440,6 @@ fn mana_index(m: Mana) -> u8 {
     m as u8
 }
 
-fn move_op(d: Destination, c: &mut Compiled) -> &'static str {
-    match d {
-        Destination::Exile => "EXILE {o}",
-        Destination::Hand => "MOVE {o}, #1, #0",
-        Destination::Graveyard => "MOVE {o}, #3, #0",
-        Destination::LibraryTop => {
-            c.library = true;
-            "MOVE {o}, #0, #0"
-        }
-        Destination::LibraryBottom => {
-            c.library = true;
-            "MOVE {o}, #256, #0"
-        }
-    }
-}
-
-/// Whether a `Move` destination returns its object to the battlefield: none
-/// does today. A read after such a return must follow the object, which the
-/// copy cannot do (CR 608.2h), so `line` refuses it. The match is exhaustive,
-/// no wildcard: a new `Destination` cannot compile without choosing.
-const fn returns_to_battlefield(d: Destination) -> bool {
-    match d {
-        Destination::Exile
-        | Destination::Hand
-        | Destination::Graveyard
-        | Destination::LibraryTop
-        | Destination::LibraryBottom => false,
-    }
-}
-
 fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     // CR 608.2f: a set of named objects is the union batch of those objects.
     if let Some(b) = members::as_batch(e) {
@@ -495,14 +466,14 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::Unprepare(_) => return Err(seam::unbuilt(e)),
         // CR 608.2h: a read after the target returns to the battlefield must
         // follow it, so the copy cannot serve; no destination does that today
-        // ([`returns_to_battlefield`]).
+        // ([`dest::returns_to_battlefield`]).
         Effect::Move(ObjSet::One(ObjRef::Target(i)), d)
-            if returns_to_battlefield(*d) && t.copy(*i) != *i =>
+            if dest::returns_to_battlefield(*d) && t.copy(*i) != *i =>
         {
             return Err("compile:target read after return".into());
         }
         Effect::Move(s, d) => {
-            let op = move_op(*d, c);
+            let op = dest::move_op(*d, c)?;
             each_obj(s, alone, true, t, c, |o| op.replace("{o}", o))?;
         }
         Effect::AddCounters {
