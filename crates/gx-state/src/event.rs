@@ -85,15 +85,18 @@ pub mod tally {
     pub const COMMANDER_CASTS: usize = 4;
     /// Creatures this seat owned that died this turn: put into a graveyard
     /// from the battlefield (CR 700.4); a token counts (CR 111.7, 704.5d).
-    /// No writer yet: the fold cannot see types; brief M1P-0c2 adds one.
+    /// The fold cannot see types: gx-core's `act` writes it with a `Tally`
+    /// row beside the move (D-M1P-TALLY2).
     pub const CREATURES_DIED: usize = 5;
     /// Damage dealt to this seat as a player this turn, the amount summed and
     /// saturating (CR 120.3a).
     pub const DAMAGE_TAKEN: usize = 6;
     /// Nonland permanents that entered the battlefield under this seat's
-    /// control this turn, one each. No writer yet (brief M1P-0c2).
+    /// control this turn, one each (CR 110.1, 205.2a); written as
+    /// `CREATURES_DIED` is (D-M1P-TALLY2).
     pub const NONLAND_ENTERED: usize = 7;
-    /// The first id the `Tally` kind may write.
+    /// The first of the open ids the `Tally` kind may write; below it, it
+    /// writes only `CREATURES_DIED` and `NONLAND_ENTERED`.
     pub const FIRST: usize = 8;
     /// The first `HISTORY` id (combat and `Act` history).
     pub const HISTORY_FROM: usize = 48;

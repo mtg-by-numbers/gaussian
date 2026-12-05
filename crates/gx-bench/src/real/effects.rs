@@ -17,7 +17,7 @@ use gx_view::ce::part::{Filter, Op, Part, layer};
 
 use super::{ABILITIES, TRIGGERS, statics::BASE};
 
-fn part_of(e: EffectPart) -> Part {
+fn part_of(e: EffectPart, routine: u16) -> Part {
     let (layer, op, arg, p, t) = match e.op {
         COp::ModPt { p, t } => (layer::L7C, Op::ModPt, 0, p, t),
         COp::AddKeywords(k) => (layer::L6, Op::AddKeywords, k, 0, 0),
@@ -46,6 +46,15 @@ fn part_of(e: EffectPart) -> Part {
         // CR 707.2, 613.2a: the layer-1a part whose `p` and `t` name the
         // registers the effect's `COPY_VALUE` filled (D-M2).
         COp::Copy { p, t } => (layer::L1A, Op::Copy, 0, i16::from(p), i16::from(t)),
+        // CR 113.10, 613.1f: a granted trigger of the card whose routine made
+        // the effect (no effect table holds one yet).
+        COp::GrantTrigger(i) => (
+            layer::L6,
+            Op::GrantTrigger,
+            u64::from(TRIGGERS + card_of(routine) * 8 + u16::from(i)),
+            0,
+            0,
+        ),
     };
     Part {
         layer,
@@ -81,5 +90,17 @@ fn table(rows: &[Row], routine: u16) -> Option<&Table> {
 
 /// Part `part` of the effects routine `routine` makes, if it has one.
 pub fn part(rows: &[Row], routine: u16, part: u8) -> Option<Part> {
-    Rows::part(table(rows, routine)?, part).map(part_of)
+    Rows::part(table(rows, routine)?, part).map(|e| part_of(e, routine))
+}
+
+/// The card whose routine `routine` is: the spell's id, or an ability's or
+/// trigger's slot divided by the eight a card holds.
+fn card_of(routine: u16) -> u16 {
+    if routine < BASE {
+        routine
+    } else if routine >= TRIGGERS {
+        (routine - TRIGGERS) / 8
+    } else {
+        routine.saturating_sub(ABILITIES) / 8
+    }
 }

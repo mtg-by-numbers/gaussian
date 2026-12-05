@@ -1,0 +1,163 @@
+//! The M1P-4 play permissions through `lower::judge` (the census path), on the
+//! release's own JSON for each Oracle id named beside it: look at the top card
+//! of the library and cast creature spells from it with mana of any type
+//! (4f890d42, CR 601.3, 401.5, 609.4b), the same with a power floor and a
+//! granted haste rider (a1602bd0), cast spells from the hand without paying
+//! their mana costs (730e39e6, CR 118.9) and a land plus one permanent spell
+//! of each type from the graveyard each turn (e4625704, CR 305.2, 601.3).
+
+gx_alloc::install!();
+
+use gx_front::census::Schema;
+use gx_front::json;
+use gx_front::lower;
+use gx_front::ogram::{self, FaceRec};
+use gx_ir::ability::Ability;
+use gx_ir::change::Change;
+use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet};
+use gx_ir::statics::Scope;
+
+/// 4f890d42: look at the top card, cast creature spells from it, mana of any type.
+const TOP: &str = r#"{"abilities":[{"args":{"affected":{"Players":{"args":{"kind":"AbilityController"},"kind":"One"}},"changes":[{"args":{"Visibility":{"audience":"AffectedPlayer","objects":{"args":{"count":{"args":1,"kind":"Constant"},"from":"Top","objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"Affected"},"kind":"One"},"zone":"Library"}}},"kind":"Zone"}},"kind":"Take"}}},"kind":"PlayerRule"},{"args":{"PlayPermission":{"action":"CastSpell","cards":{"args":{"count":{"args":1,"kind":"Constant"},"from":"Top","objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"Affected"},"kind":"One"},"zone":"Library"}}},"kind":"Zone"}},"kind":"Take"},"filter":{"args":"Creature","kind":"CardType"},"origins":["Library"]}},"kind":"PlayerRule"},{"args":{"SpendManaAs":{"on":{"Spells":{"args":"Creature","kind":"CardType"}},"spend_as":"AnyColor"}},"kind":"PlayerRule"}],"kind":"Ordinary"},"kind":"Static"}],"characteristics":{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":3},{"Color":"Green"}],"power_toughness":[3,4],"subtypes":["Snake","Cleric"],"supertypes":[]}}"#;
+
+/// a1602bd0: the same for power 4 or greater, such a spell gains haste.
+const TOP_RIDER: &str = r#"{"abilities":[{"args":{"kind":"Flying"},"kind":"Keyword"},{"args":{"affected":{"Players":{"args":{"kind":"AbilityController"},"kind":"One"}},"changes":[{"args":{"Visibility":{"audience":"AffectedPlayer","objects":{"args":{"count":{"args":1,"kind":"Constant"},"from":"Top","objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"Affected"},"kind":"One"},"zone":"Library"}}},"kind":"Zone"}},"kind":"Take"}}},"kind":"PlayerRule"},{"args":{"PlayPermissionWith":{"permission":{"PlayPermission":{"action":"CastSpell","cards":{"args":{"count":{"args":1,"kind":"Constant"},"from":"Top","objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"Affected"},"kind":"One"},"zone":"Library"}}},"kind":"Zone"}},"kind":"Take"},"filter":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"property":"Power","test":{"args":{"comparison":"GreaterOrEqual","value":{"args":4,"kind":"Constant"}},"kind":"Compare"}},"kind":"Property"}],"kind":"AllOf"},"origins":["Library"]}},"terms":{"cast_filter":null,"condition":null,"cost":"Normal","during":null,"effects":[{"args":[{"args":{"family":"SpellEffect","form":"AddAbilityUntil","operands":[{"args":{"args":{"kind":"Haste"},"kind":"Keyword"},"kind":"Ability"},{"args":"EndOfTurn","kind":"Duration"}]},"kind":"Term"}],"kind":"List"}],"face_down":null,"flash":false,"into_exile":false,"limit":null,"may_look":false,"spend_as":null,"then":null}}},"kind":"PlayerRule"}],"kind":"Ordinary"},"kind":"Static"}],"characteristics":{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":3},{"Color":"Red"}],"power_toughness":[4,4],"subtypes":["Dragon"],"supertypes":[]}}"#;
+
+/// 730e39e6: cast spells from the hand without paying their mana costs.
+const FREE: &str = r#"{"abilities":[{"args":{"affected":{"Players":{"args":{"kind":"AbilityController"},"kind":"One"}},"changes":[{"args":{"PlayPermissionWith":{"permission":{"PlayPermission":{"action":"CastSpell","cards":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"Affected"},"kind":"One"},"zone":"Hand"}}},"kind":"Zone"},"filter":{"kind":"Any"},"origins":["Hand"]}},"terms":{"cast_filter":null,"condition":null,"cost":"Free","during":null,"effects":[],"face_down":null,"flash":false,"into_exile":false,"limit":null,"may_look":false,"spend_as":null,"then":null}}},"kind":"PlayerRule"}],"kind":"Ordinary"},"kind":"Static"}],"characteristics":{"card_types":["Enchantment"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":7},{"Color":"Blue"},{"Color":"Blue"},{"Color":"Blue"}],"power_toughness":null,"subtypes":[],"supertypes":[]}}"#;
+
+/// e4625704: a land and one permanent spell of each type from the graveyard.
+const YARD: &str = r#"{"abilities":[{"args":{"ability":{"args":{"affected":{"Players":{"args":{"kind":"AbilityController"},"kind":"One"}},"changes":[{"args":{"PlayPermissionWith":{"permission":{"PlayPermission":{"action":"Either","cards":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"Affected"},"kind":"One"},"zone":"Graveyard"}}},"kind":"Zone"},"filter":{"kind":"Any"},"origins":["Graveyard"]}},"terms":{"cast_filter":null,"condition":null,"cost":"Normal","during":{"args":{"kind":"AbilityController"},"kind":"One"},"effects":[],"face_down":null,"flash":false,"into_exile":false,"limit":{"OnePerCardType":"Permanent"},"may_look":false,"spend_as":null,"then":null}}},"kind":"PlayerRule"}],"kind":"Ordinary"},"kind":"Static"},"label":null,"reminder":true},"kind":"WithPresentation"}],"characteristics":{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":3},{"Color":"Black"},{"Color":"Green"},{"Color":"Blue"}],"power_toughness":[6,6],"subtypes":["Elemental","Avatar"],"supertypes":["Legendary"]}}"#;
+
+fn face_rec(card: &str) -> FaceRec {
+    FaceRec {
+        oracle_id: "00000000-0000-0000-0000-000000000000".into(),
+        name: "Stub".into(),
+        pool: true,
+        layout: "normal".into(),
+        status: "unique".into(),
+        readings: 1,
+        face_index: 0,
+        printed_pt: "Known".into(),
+        card: json::parse(card.as_bytes()).expect("sample JSON parses"),
+    }
+}
+
+/// The census verdict of the face, or `None` with no release.
+fn judge(card: &str) -> Option<Result<lower::Lowered, Vec<String>>> {
+    let Some(dir) = ogram::default_dir() else {
+        println!("play_permits: SKIP: {}", ogram::ABSENT);
+        return None;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema");
+    Some(lower::judge(&schema, &face_rec(card)))
+}
+
+/// The one static of a lowered face: its subject and changes.
+fn the_static(card: &str) -> Option<(Scope, Vec<Change>)> {
+    let l = judge(card)?.expect("the face lowers through the census");
+    let statics: Vec<_> = l
+        .card
+        .abilities
+        .iter()
+        .filter_map(|a| match a {
+            Ability::Static(s) => Some((s.scope.clone(), s.changes.clone())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(statics.len(), 1, "{:?}", l.card.abilities);
+    Some(statics[0].clone())
+}
+
+fn you() -> Scope {
+    Scope::Players(PlayerSet::One(PlayerRef::You))
+}
+
+/// CR 601.3, 401.5, 609.4b: the top card may be looked at, creature spells may
+/// be cast from it, and mana of any type pays for them.
+#[test]
+fn look_and_cast_from_the_top_lowers_to_play_from_top() {
+    let Some((scope, changes)) = the_static(TOP) else {
+        return;
+    };
+    assert_eq!(scope, you());
+    assert_eq!(
+        changes,
+        vec![Change::PlayFromTop {
+            filter: Box::new(Filter::Type(CardType::Creature)),
+            look: true,
+            any_mana_type: true,
+        }]
+    );
+}
+
+/// CR 611.2c: the granted haste has no IR node, so the face refuses by the
+/// rider's own kind names
+/// (`Operand::Term[SpellEffect/AddAbilityUntil]`) instead of dropping it.
+#[test]
+fn a_granted_rider_refuses_by_name() {
+    let Some(r) = judge(TOP_RIDER) else { return };
+    let got = r.err().unwrap_or_default();
+    assert!(
+        got.contains(&"Operand::Term[SpellEffect/AddAbilityUntil]".to_owned()),
+        "{got:?}"
+    );
+    assert!(
+        !got.iter().any(|k| k.starts_with("PlayerRule::")),
+        "{got:?}"
+    );
+}
+
+/// CR 118.9, 601.3: a free cast from the hand covers every spell.
+#[test]
+fn a_free_cast_from_the_hand_lowers() {
+    let Some((scope, changes)) = the_static(FREE) else {
+        return;
+    };
+    assert_eq!(scope, you());
+    assert_eq!(
+        changes,
+        vec![Change::CastFromHandFree(Box::new(Filter::Any))]
+    );
+}
+
+/// CR 305.2, 601.3, 205.2a: one land and one permanent spell of each type.
+#[test]
+fn a_land_and_a_spell_of_each_type_from_the_graveyard_lowers() {
+    let Some((scope, changes)) = the_static(YARD) else {
+        return;
+    };
+    assert_eq!(scope, you());
+    assert_eq!(changes, vec![Change::PlayFromGraveyardPerType]);
+}
+
+/// A spend-as over other spells than the permission's refuses by shape.
+#[test]
+fn a_spend_as_over_other_spells_refuses() {
+    let other = TOP.replace(
+        r#""on":{"Spells":{"args":"Creature","kind":"CardType"}}"#,
+        r#""on":{"Spells":{"args":"Artifact","kind":"CardType"}}"#,
+    );
+    assert_ne!(other, TOP);
+    let Some(r) = judge(&other) else { return };
+    assert_eq!(
+        r.err().unwrap_or_default(),
+        vec!["shape:spend mana as".to_owned()]
+    );
+}
+
+/// A permission whose terms name a limit this lane does not read refuses.
+#[test]
+fn an_unread_term_refuses() {
+    let other = FREE.replace(
+        r#""limit":null"#,
+        r#""limit":{"OnePerCardType":"Permanent"}"#,
+    );
+    assert_ne!(other, FREE);
+    let Some(r) = judge(&other) else { return };
+    assert_eq!(
+        r.err().unwrap_or_default(),
+        vec!["shape:play permission terms".to_owned()]
+    );
+}

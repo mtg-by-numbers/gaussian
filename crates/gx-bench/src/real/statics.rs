@@ -83,7 +83,7 @@ pub struct Statics {
 
 /// The `gx-view` part of one compiled part row, and whether it is a
 /// characteristic-defining ability (CR 604.3).
-fn part_of(r: &PartRow) -> Part {
+fn part_of(r: &PartRow, card: u16) -> Part {
     let (layer, op, arg, p, t, cda) = match r.op {
         COp::ModPt { p, t } => (layer::L7C, Op::ModPt, 0, p, t, false),
         COp::AddKeywords(k) => (layer::L6, Op::AddKeywords, k, 0, 0, false),
@@ -110,6 +110,15 @@ fn part_of(r: &PartRow) -> Part {
         // CR 707.2, 613.1a: a static copy refuses at compile
         // (`statics::row`), so no static part ever names this op.
         COp::Copy { .. } => (layer::L1A, Op::Copy, 0, 0, 0, false),
+        // CR 113.10, 613.1f, 603.3a: the granted trigger's routine, its row past the card's own.
+        COp::GrantTrigger(i) => (
+            layer::L6,
+            Op::GrantTrigger,
+            u64::from(super::TRIGGERS + card * 8 + u16::from(i)),
+            0,
+            0,
+            false,
+        ),
     };
     let s = r.scope;
     Part {
@@ -164,7 +173,7 @@ impl Statics {
                         filters.push((routine as u16, k as u8, f));
                     }
                 }
-                parts.extend(s.parts.iter().map(part_of));
+                parts.extend(s.parts.iter().map(|p| part_of(p, k as u16 + 1)));
                 first.push(u32::try_from(parts.len()).map_err(|e| e.to_string())?);
                 v.push(Static {
                     routine: routine as u16,

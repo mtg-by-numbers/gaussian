@@ -77,6 +77,7 @@ impl Combat {
 /// Whether the program has any player rule (CR 402.2, 305.2, 601.3e, 702.11c).
 pub struct Players {
     any: bool,
+    permits: bool,
 }
 
 impl Players {
@@ -84,7 +85,18 @@ impl Players {
     pub fn of(rows: &[Row]) -> Self {
         Self {
             any: rows.iter().any(|r| !r.player_rules.is_empty()),
+            permits: rows.iter().any(|r| {
+                r.player_rules
+                    .iter()
+                    .any(|p| gx_prog::player_rule::kind::is_permit(p.kind))
+            }),
         }
+    }
+
+    /// Whether some card has a play permission (`Program::has_play_permits`,
+    /// CR 601.3).
+    pub fn permits(&self) -> bool {
+        self.permits
     }
 
     /// Whether some card has one (`Program::has_player_rules`).

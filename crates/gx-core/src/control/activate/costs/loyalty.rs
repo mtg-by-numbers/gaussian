@@ -261,5 +261,6 @@ fn clear_turn_marks_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         };
         cx.emit_with(&Event::new(K::LinkClear, b).with_c(row as u32), &[])?;
     }
-    Ok(())
+    // CR 611.2a, 513.1: the impulse windows that ended or reached their turn.
+    super::super::super::cast::origin::exile_permit::sweep(cx)
 }

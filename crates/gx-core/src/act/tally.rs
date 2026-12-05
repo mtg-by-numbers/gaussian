@@ -1,0 +1,172 @@
+//! The this-turn tallies `act` writes beside a batch's moves (D-M1P-TALLY2;
+//! 01 tally ids 5 and 7): the `ZoneMove` fold sees no types, so gx-core,
+//! which reads them in `chars`, emits one `Tally` row per seat and id after
+//! the batch's rows, in the same batch and under its guard.
+//!
+//! - `CREATURES_DIED` (5): a permanent put into a graveyard from the
+//!   battlefield that was a creature there died (CR 700.4), a token included
+//!   (CR 111.7, 704.5d). Its owner's seat counts it; the creature test reads
+//!   the pre-batch `chars`, its last known types (CR 608.2h).
+//! - `NONLAND_ENTERED` (7): a permanent that entered the battlefield from
+//!   another zone (or was created there, CR 111.1) and is not a land (CR
+//!   110.1, 205.2a) counts once for the seat that controls it. The test
+//!   reads the post-batch `chars`, the types it entered with, copy and
+//!   face-down entries included (CR 707.2, 708.2a).
+//!
+//! Cost: a batch with no `ZoneMove` pays one kind test per row; a batch whose
+//! moves neither die nor enter pays a slot lookup per move. `chars` is pulled
+//! only for a batch that holds such a move; a land play is not one.
+
+use gx_prog::subtype_kinds::ty::{CREATURE, LAND};
+use gx_state::event::emit::kind_of;
+use gx_state::event::{EmitStore, Event, EventKind as K, emit, tally};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::store::ObjRef;
+use gx_state::zone::{self, ZoneClass, unpack_dest};
+use gx_view::chars;
+use gx_view::derive::{Buffer, PullCx, Source, ViewId};
+
+use super::ActError;
+use crate::replace::{MAX_ROWS, ReplError};
+
+/// Seats a tally row can name (the largest store layout's).
+const SEATS: usize = 8;
+/// Words of the entering-row bit set, one bit per batch row.
+const WORDS: usize = MAX_ROWS.div_ceil(64);
+
+/// What phase 2 saw of a batch's moves: the creatures that die, counted by
+/// owner from the pre-batch types, and the rows that move a permanent onto
+/// the battlefield, whose types are read once the batch is written.
+#[derive(Clone, Copy)]
+pub(super) struct Pre {
+    died: [u16; SEATS],
+    enter: [u64; WORDS],
+    any: bool,
+}
+
+impl Pre {
+    /// No tally to write.
+    pub(super) const NONE: Self = Self {
+        died: [0; SEATS],
+        enter: [0; WORDS],
+        any: false,
+    };
+
+    /// Whether the batch writes a tally row (or may: an entering permanent
+    /// whose types are read after the write).
+    pub(super) const fn any(&self) -> bool {
+        self.any
+    }
+}
+
+/// Phase 2's look at `rows` against the pre-batch state ([`Pre`]).
+pub(super) fn scan<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    rows: &[Event],
+) -> Result<Pre, ActError>
+where
+    G::Derived: Buffer,
+{
+    let mut pre = Pre::NONE;
+    if !rows.iter().any(|e| kind_of(e.kind) == Some(K::ZoneMove)) {
+        return Ok(pre);
+    }
+    let n = g.regions().n;
+    let bf = zone::battlefield(n);
+    let mut pulled = false;
+    for (i, ev) in rows.iter().enumerate().take(MAX_ROWS) {
+        if kind_of(ev.kind) != Some(K::ZoneMove) {
+            continue;
+        }
+        let si = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(ev.a));
+        let (from, owner) = si
+            .and_then(|si| g.regions().slots.get(usize::from(si)))
+            .map_or((zone::NONE, 0), |s| (s.zone, s.owner()));
+        match zone::zone_class(ev.cause, from, unpack_dest(ev.c()).0, n) {
+            // A played land enters as a land (CR 305.1, 712.9: its played
+            // face), so a land play keeps the quiet one-row path.
+            ZoneClass::Enter if from != bf && ev.cause != zone::Cause::Play as u8 => {
+                if let Some(w) = pre.enter.get_mut(i / 64) {
+                    *w |= 1 << (i % 64);
+                    pre.any = true;
+                }
+            }
+            ZoneClass::Die => {
+                let Some(si) = si else { continue };
+                if !pulled {
+                    pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+                    pulled = true;
+                }
+                let t = chars::get(&d.view(), usize::from(si)).map_or(0, |e| chars::types(&e));
+                if t & CREATURE != 0
+                    && let Some(c) = pre.died.get_mut(usize::from(owner))
+                {
+                    *c = c.saturating_add(1);
+                    pre.any = true;
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(pre)
+}
+
+/// Writes `pre`'s tallies once `rows` are written, stamped `batch`: the
+/// entering rows' controllers and types are read from the post-batch `chars`
+/// (an object no longer on the battlefield counts nothing). One `Tally` row
+/// per seat and id, died before entered, in seat order.
+pub(super) fn write<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+    (g, d, log, pcx): (&mut G, &mut G::Derived, &mut L, &mut PullCx<'_>),
+    rows: &[Event],
+    batch: u16,
+    pre: &Pre,
+) -> Result<(), ActError>
+where
+    G::Derived: Buffer,
+{
+    if !pre.any {
+        return Ok(());
+    }
+    let mut entered = [0u16; SEATS];
+    if pre.enter.iter().any(|&w| w != 0) {
+        pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+        let bf = zone::battlefield(g.regions().n);
+        for (i, ev) in rows.iter().enumerate().take(MAX_ROWS) {
+            if pre.enter.get(i / 64).is_none_or(|w| w & 1 << (i % 64) == 0) {
+                continue;
+            }
+            let si = usize::from(ObjRef::from_u32(ev.a).slot);
+            if g.regions().slots.get(si).is_none_or(|s| s.zone != bf) {
+                continue;
+            }
+            let Some(e) = chars::get(&d.view(), si) else {
+                continue;
+            };
+            if chars::types(&e) & LAND == 0
+                && let Some(c) = entered.get_mut(usize::from(e.controller()))
+            {
+                *c = c.saturating_add(1);
+            }
+        }
+    }
+    let mut k = rows.len();
+    for (s, (&died, &came)) in pre.died.iter().zip(&entered).enumerate() {
+        for (id, n) in [
+            (tally::CREATURES_DIED, died),
+            (tally::NONLAND_ENTERED, came),
+        ] {
+            if n == 0 {
+                continue;
+            }
+            let ev = Event::new(K::Tally, batch)
+                .with_seat(s as u8)
+                .with_c(id as u32 | u32::from(n) << 8);
+            emit::<J, L, G>(g, d, log, &ev, &[])
+                .map_err(|err| ActError::Emit { row: k as u16, err })?;
+            k += 1;
+        }
+    }
+    Ok(())
+}
