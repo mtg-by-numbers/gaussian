@@ -64,6 +64,7 @@ pub mod player_rule;
 pub mod players;
 pub mod rule;
 pub mod sacrifice;
+pub mod untap_next;
 // M1L.
 pub mod replace;
 // Wave 12.

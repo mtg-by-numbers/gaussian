@@ -65,6 +65,9 @@ group! {
     /// A real card's "if you attacked this turn" is dropped: the trigger and
     /// the branch hold with no attack (wrong, CR 603.4, 508.1).
     RaidConditionDropped,
+    /// A real card's "doesn't untap during its controller's next untap step"
+    /// marks nothing: the object untaps as usual (wrong, CR 502.3).
+    UntapNextUnmarked,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -171,6 +174,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.4"],
         &["raid-on-a-real-card-makes-nothing-without-an-attack"],
     ),
+    (
+        M::UntapNextUnmarked,
+        &["502.3"],
+        &["a-real-spell-keeps-its-targets-tapped-through-one-untap-step"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -193,6 +201,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PlayerAttacksPerAttacker, "gx-front::lower::lanes::m1p_raid"),
     (M::PlayerAttacksAnyPlayer, "gx-front::lower::lanes::m1p_raid"),
     (M::RaidConditionDropped, "gx-compile::routine::m1p_raid"),
+    (M::UntapNextUnmarked, "gx-compile::routine::untap_next"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -217,5 +226,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::PlayerAttacksPerAttacker => "player-attacks-per-attacker",
         M::PlayerAttacksAnyPlayer => "player-attacks-any-player",
         M::RaidConditionDropped => "raid-condition-dropped",
+        M::UntapNextUnmarked => "untap-next-unmarked",
     }
 }

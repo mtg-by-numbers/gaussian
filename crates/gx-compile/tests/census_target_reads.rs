@@ -520,9 +520,9 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_ref(*b, seen);
         }
         Effect::PutAttacking { from } => filter(from, seen),
-        Effect::DieExileThisTurn(s) | Effect::ReturnAtNextEndStep { set: s, .. } => {
-            obj_set(s, seen)
-        }
+        Effect::DieExileThisTurn(s)
+        | Effect::ReturnAtNextEndStep { set: s, .. }
+        | Effect::SkipNextUntap(s) => obj_set(s, seen),
         Effect::PreventToObject(x) => obj_set(&x.set, seen),
         Effect::CreateTokenCopies(k) => {
             obj_ref(k.of, seen);
