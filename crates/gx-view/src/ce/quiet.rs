@@ -34,6 +34,24 @@ pub(super) fn cond_state(f: &Facts<'_>, conds: bool) -> (bool, u8) {
     }
 }
 
+/// Bitmask of the first eight seat records holding the monarch designation
+/// (CR 726.2, 726.3): what a host-monarch condition reads of the seats
+/// (`cond::host_monarch`, which reads the record of whichever seat controls
+/// the host, so every record counts, in the game or not), recorded in the
+/// header at each build ([`head::MONARCH_SEATS_SHIFT`]).
+#[cold]
+#[inline(never)]
+pub(super) fn monarch_seats(f: &Facts<'_>) -> u8 {
+    let bit = 1u8 << gx_state::event::designation::MONARCH;
+    let mut m = 0u8;
+    for (i, s) in f.seats.iter().take(8).enumerate() {
+        if s.designations & bit != 0 {
+            m |= 1u8 << i;
+        }
+    }
+    m
+}
+
 /// Bitmask of seats holding the city's blessing (CR 702.131c, 702.131d).
 #[cold]
 #[inline(never)]
@@ -77,7 +95,7 @@ pub(super) fn cond_reserve(
     (si, slot): (usize, &Slot),
     (face, idx): (u8, u8),
     monarch: bool,
-    dyn_codes: &mut u8,
+    dyn_codes: &mut u16,
 ) -> Option<u16> {
     let code = prog.static_cond(slot.card, face, idx);
     *dyn_codes |= head::dyn_code::bit(code);
@@ -101,9 +119,26 @@ fn cond_changed(f: &Facts<'_>, sp: u32) -> bool {
         || ((sp >> head::special::BLESSING_SHIFT) as u8) != blessing_mask(f)
 }
 
-/// Whether some slot or seat is dirty in a facet that can change `ce`'s
-/// entries or recorded `DYN_CODES` (CR 611.3a); asked only when the last
-/// build recorded a dynamic condition ([`head::special::DYNAMIC`]).
+/// Whether something a recorded dynamic condition reads, or that decides
+/// which codes are recorded, moved since the last build (CR 611.3a); asked
+/// only when that build recorded one ([`head::special::DYNAMIC`]).
+///
+/// - An unclassified code ([`head::dyn_code::OTHER`]): always.
+/// - Any slot dirty in a slot input other than `COUNTERS`: a source that came,
+///   went, turned or changed hands may add or drop a code or an entry even
+///   when its condition is false and so has no entry (the hone test of
+///   [`quiet`] reads `COUNTERS` apart). This also covers every slot a
+///   host-monarch condition reads: the source's attach link (`ATTACH`), the
+///   host leaving (`ZONE`) and the host's controller (`CONTROLLER`,
+///   `cond::host_monarch`).
+/// - [`head::dyn_code::HOST_MONARCH`]: the seats holding the monarch
+///   designation differ from the ones the last build recorded (CR 726.2).
+///   Compared as state, like [`cond_changed`]: `ce` reads no seat dirty bit,
+///   so another view may have taken it. More than eight seat records: always.
+/// - `SOURCE_UNTAPPED` and `SOURCE_ATTACKING`: a slot dirty in `TAPPED` or
+///   `COMBAT` that may be such a source now ([`cond::status_source`]). The
+///   condition reads its own source's status only (`cond::dynamic_holds`), so
+///   another permanent tapping or attacking changes no entry.
 #[cold]
 #[inline(never)]
 fn dynamic_dirty(r: &Refresh<'_, '_, '_>) -> bool {
@@ -115,19 +150,18 @@ fn dynamic_dirty(r: &Refresh<'_, '_, '_>) -> bool {
     if codes & dyn_code::OTHER != 0 {
         return true;
     }
+    if codes & dyn_code::HOST_MONARCH != 0
+        && (r.facts.seats.len() > 8
+            || super::monarch_seats(r.parts.ce_orders) != monarch_seats(r.facts))
+    {
+        return true;
+    }
     let dr = &r.parts.dr;
-    let slot_f = (SLOT_INPUTS & !facet::COUNTERS)
-        | if codes & dyn_code::SOURCE_UNTAPPED != 0 {
-            facet::TAPPED
-        } else {
-            0
-        }
-        | if codes & dyn_code::SOURCE_ATTACKING != 0 {
-            facet::COMBAT
-        } else {
-            0
-        };
-    derive::any_dirty(dr, slot_f, |_| true)
+    if derive::any_dirty(dr, SLOT_INPUTS & !facet::COUNTERS, |_| true) {
+        return true;
+    }
+    let own = cond::own_status_reads(codes);
+    own != 0 && derive::any_dirty(dr, own, |si| cond::status_source(r.facts, r.prog, si))
 }
 
 /// Whether a rebuild would write the entries and header `ce` holds (06
@@ -286,7 +320,7 @@ fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
             return false;
         }
         if conds {
-            let mut dc = 0u8;
+            let mut dc = 0u16;
             let kept = cond_reserve(f, prog, (si, slot), (face, idx as u8), monarch, &mut dc);
             // A live-zone dynamic static (even if currently false, e.g. a
             // tapped `SOURCE_UNTAPPED` source) must rebuild `ce` so

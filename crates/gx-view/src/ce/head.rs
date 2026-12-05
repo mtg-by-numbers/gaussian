@@ -67,39 +67,64 @@ pub mod special {
     /// seat mask.
     pub const STATUS_SCOPE: u32 = 1 << 29;
 }
-/// Byte offset of the per-build dynamic static condition code mask
-/// ([`dyn_code`]) in `ce_orders` (bytes 12..16, written as a little-endian
-/// u32 with bytes 13..16 zeroed, before [`DELTA`]).
+/// Byte offset of the per-build dynamic static condition word in `ce_orders`
+/// (bytes 12..16, a little-endian u32, before [`DELTA`]): the low 16 bits are
+/// the [`dyn_code`] mask, bits 16 to 23 the monarch seat mask
+/// ([`MONARCH_SEATS_SHIFT`]), the top byte zero.
 pub const DYN_CODES: usize = 12;
+
+/// Shift of the 8-bit monarch seat mask in the [`DYN_CODES`] word: one bit per
+/// seat that held the monarch designation at the last build (CR 726.2,
+/// 726.3), written only while [`dyn_code::HOST_MONARCH`] is recorded and zero
+/// otherwise. The quiet test compares it with the seats now, as it compares
+/// the city's-blessing mask of `SPECIAL`: [`special::MONARCH`] says only
+/// whether some seat is the monarch, and a host-monarch condition reads which.
+pub const MONARCH_SEATS_SHIFT: u32 = 16;
 
 /// Bits of [`DYN_CODES`] recording which dynamic static condition codes
 /// (`static_cond::DYNAMIC` and above, excluding `UNLESS_OTHER_POWER`) were
-/// present on a functioning-zone static during the last `ce` build (CR 611.3a).
+/// present on a functioning-zone static during the last `ce` build (CR 611.3a),
+/// whether or not the condition held. Each bit names what its codes read, so
+/// the pull (`derive::dynamic`) and the quiet test (`ce::quiet`) rebuild only
+/// when one of those reads moved. Sixteen bits: the header word is a u32, and
+/// a ninth class did not fit the byte the first eight filled.
 pub mod dyn_code {
     use super::super::part::static_cond;
 
-    /// `static_cond::SOURCE_UNTAPPED`: reads slot facet `TAPPED`.
-    pub const SOURCE_UNTAPPED: u8 = 1 << 0;
+    /// `static_cond::SOURCE_UNTAPPED`: reads slot facet `TAPPED` of its own
+    /// source.
+    pub const SOURCE_UNTAPPED: u16 = 1 << 0;
     /// `static_cond::CONTROLS_AT_LEAST`: reads battlefield types and control.
-    pub const CONTROLS_AT_LEAST: u8 = 1 << 1;
+    pub const CONTROLS_AT_LEAST: u16 = 1 << 1;
     /// `static_cond::CONTROLS_COMMANDER`: reads commander control and markers.
-    pub const CONTROLS_COMMANDER: u8 = 1 << 2;
+    pub const CONTROLS_COMMANDER: u16 = 1 << 2;
     /// `static_cond::LIFE_AT_LEAST`: reads seat facet `LIFE`.
-    pub const LIFE_AT_LEAST: u8 = 1 << 3;
+    pub const LIFE_AT_LEAST: u16 = 1 << 3;
     /// `static_cond::LIFE_OVER_START`: reads seat facet `LIFE` and the seat
     /// facts byte (`DESIGNATION`, where `START_LIFE` lives).
-    pub const LIFE_OVER_START: u8 = 1 << 4;
-    /// `static_cond::SOURCE_ATTACKING`: reads slot facet `COMBAT`.
-    pub const SOURCE_ATTACKING: u8 = 1 << 5;
+    pub const LIFE_OVER_START: u16 = 1 << 4;
+    /// `static_cond::SOURCE_ATTACKING`: reads slot facet `COMBAT` of its own
+    /// source.
+    pub const SOURCE_ATTACKING: u16 = 1 << 5;
     /// `static_cond::DURING_YOUR_TURN`: reads seat facet `TURN` (the active
     /// seat).
-    pub const DURING_YOUR_TURN: u8 = 1 << 6;
-    /// Any unclassified dynamic code (`>= DYNAMIC`): forces refresh.
-    pub const OTHER: u8 = 1 << 7;
+    pub const DURING_YOUR_TURN: u16 = 1 << 6;
+    /// Any unclassified dynamic code (`>= DYNAMIC`): nothing is known of what
+    /// it reads, so it forces a rebuild at every pull.
+    pub const OTHER: u16 = 1 << 7;
+    /// `static_cond::HOST_CONTROLLER_MONARCH` and
+    /// `static_cond::HOST_CONTROLLER_NOT_MONARCH` (CR 726.2): read the
+    /// source's attach link (`ATTACH`), whether the host still resolves
+    /// (`ZONE`), the host's store controller (`CONTROLLER`) and that seat's
+    /// monarch designation (`DESIGNATION`). All four are inputs of `ce`'s
+    /// stamp ([`super::super::SLOT_INPUTS`]), so no pull needs forcing; the
+    /// quiet test reads the seats from [`super::MONARCH_SEATS_SHIFT`]. One bit
+    /// for both codes: they read the same things.
+    pub const HOST_MONARCH: u16 = 1 << 8;
 
     /// Bit in [`super::DYN_CODES`] for static condition `code`, or `0` if not dynamic.
     #[inline]
-    pub const fn bit(code: u8) -> u8 {
+    pub const fn bit(code: u8) -> u16 {
         match code {
             static_cond::SOURCE_UNTAPPED => SOURCE_UNTAPPED,
             static_cond::CONTROLS_AT_LEAST => CONTROLS_AT_LEAST,
@@ -108,6 +133,9 @@ pub mod dyn_code {
             static_cond::LIFE_OVER_START => LIFE_OVER_START,
             static_cond::SOURCE_ATTACKING => SOURCE_ATTACKING,
             static_cond::DURING_YOUR_TURN => DURING_YOUR_TURN,
+            static_cond::HOST_CONTROLLER_MONARCH | static_cond::HOST_CONTROLLER_NOT_MONARCH => {
+                HOST_MONARCH
+            }
             static_cond::UNLESS_OTHER_POWER => 0,
             c if c >= static_cond::DYNAMIC => OTHER,
             _ => 0,

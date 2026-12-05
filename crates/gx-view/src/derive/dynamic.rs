@@ -8,6 +8,16 @@
 //! build actually saw a live-zone dynamic static, and [`dirty`] maps the
 //! recorded condition codes to the store facets they read so `pull` still
 //! returns [`super::Pull::Fresh`] when none of those facets is dirty.
+//!
+//! Design: [06-layers.md](../../../../docs/hld/06-layers.md) ("Static
+//! conditions"). Two kinds of read need no test here. A facet in `ce`'s
+//! stamp (`ce::SLOT_INPUTS`): its write takes `ce` out of the fresh mask and
+//! moves the stamp, so the pull refreshes `ce` by the stamp and `ce`'s quiet
+//! test decides; the host-monarch conditions read only such facets
+//! (`ce::head::dyn_code::HOST_MONARCH`). And a status facet of a slot that is
+//! no source of a condition reading its own status: `SOURCE_UNTAPPED` and
+//! `SOURCE_ATTACKING` read their own source and no other slot
+//! (`ce::status_source`).
 
 use super::{
     BUILT, Buffer, DeriveError, Facts, Parts, Program, Refresh, ViewId, WalkParts, closure,
@@ -38,55 +48,76 @@ pub fn fresh_by_mask<D: Buffer + ?Sized>(d: &D, v: ViewId) -> bool {
     need & !BUILT == 0 && mask & u32::from(need) == u32::from(need) && !is_active(need, mask)
 }
 
-/// Maps `ce`'s recorded dynamic condition codes ([`dyn_code`]) to
-/// `(slot_facets, seat_facets, always_refresh)` (CR 611.3a).
-pub(super) const fn facets(codes: u8) -> (FacetSet, FacetSet, bool) {
-    if codes & dyn_code::OTHER != 0 {
-        return (0, 0, true);
-    }
-    let mut slot = 0;
-    let mut seat = 0;
-    if codes & dyn_code::SOURCE_UNTAPPED != 0 {
-        slot |= facet::TAPPED;
-    }
-    if codes & dyn_code::SOURCE_ATTACKING != 0 {
-        slot |= facet::COMBAT;
-    }
+/// The store facets the recorded dynamic condition codes read (CR 611.3a).
+pub(super) struct Reads {
+    /// Slot facets read on any slot.
+    pub slot: FacetSet,
+    /// Slot facets read on the condition's own source only
+    /// (`ce::own_status_reads`).
+    pub own: FacetSet,
+    /// Seat facets.
+    pub seat: FacetSet,
+    /// An unclassified code is recorded: nothing is known of its reads.
+    pub always: bool,
+}
+
+/// Maps `ce`'s recorded dynamic condition codes ([`dyn_code`]) to the facets
+/// a pull tests (CR 611.3a). [`dyn_code::HOST_MONARCH`] adds none: all it
+/// reads is in `ce`'s stamp (the module doc). [`dyn_code::OTHER`] is the
+/// conservative fallback for a code with no class.
+pub(super) const fn reads(codes: u16) -> Reads {
+    let mut r = Reads {
+        slot: 0,
+        own: crate::ce::own_status_reads(codes),
+        seat: 0,
+        always: codes & dyn_code::OTHER != 0,
+    };
     if codes & dyn_code::CONTROLS_COMMANDER != 0 {
-        slot |= facet::CONTROLLER | facet::DESIGNATION | facet::ZONE | facet::PHASING;
+        r.slot |= facet::CONTROLLER | facet::DESIGNATION | facet::ZONE | facet::PHASING;
     }
     if codes & dyn_code::CONTROLS_AT_LEAST != 0 {
-        slot |= facet::ZONE | facet::CONTROLLER | facet::PHASING | facet::CHARS_BASE | facet::CE;
+        r.slot |= facet::ZONE | facet::CONTROLLER | facet::PHASING | facet::CHARS_BASE | facet::CE;
     }
     if codes & dyn_code::LIFE_AT_LEAST != 0 {
-        seat |= facet::LIFE;
+        r.seat |= facet::LIFE;
     }
     if codes & dyn_code::LIFE_OVER_START != 0 {
-        seat |= facet::LIFE | facet::DESIGNATION;
+        r.seat |= facet::LIFE | facet::DESIGNATION;
     }
     if codes & dyn_code::DURING_YOUR_TURN != 0 {
-        seat |= facet::TURN;
+        r.seat |= facet::TURN;
     }
-    (slot, seat, false)
+    r
 }
 
 /// Whether any facet read by a dynamic static condition recorded in the last
-/// `ce` build is currently dirty in `dr` (CR 611.3a).
+/// `ce` build is currently dirty in `dr` (CR 611.3a). `source` says whether a
+/// slot may be the source of a condition that reads its own status
+/// (`ce::status_source`): a slot dirty only in `TAPPED` or `COMBAT` counts
+/// when it is one, since no such condition reads another slot's status.
 #[cold]
 #[inline(never)]
-pub(crate) fn dirty(dr: &DerivedRegions<'_>, ce_orders: &[u8], n_seats: usize) -> bool {
+pub(crate) fn dirty(
+    dr: &DerivedRegions<'_>,
+    ce_orders: &[u8],
+    n_seats: usize,
+    source: impl FnMut(usize) -> bool,
+) -> bool {
     let codes = crate::ce::dyn_codes(ce_orders);
     if codes == 0 {
         return false;
     }
-    let (slot_f, seat_f, always) = facets(codes);
-    if always {
+    let r = reads(codes);
+    if r.always {
         return true;
     }
-    if slot_f != 0 && super::any_dirty(dr, slot_f, |_| true) {
+    if r.slot != 0 && super::any_dirty(dr, r.slot, |_| true) {
         return true;
     }
-    seat_f != 0 && (0..n_seats).any(|s| dr.dirty_seat(s) & seat_f != 0)
+    if r.own != 0 && super::any_dirty(dr, r.own, source) {
+        return true;
+    }
+    r.seat != 0 && (0..n_seats).any(|s| dr.dirty_seat(s) & r.seat != 0)
 }
 
 /// Whether `LIFE_AT_LEAST` or `LIFE_OVER_START` is recorded and some seat's
@@ -120,7 +151,9 @@ pub(super) fn refresh(
     mask: u32,
     (views, moved): (&mut u8, &mut u8),
 ) -> Result<u32, DeriveError> {
-    if !dirty(&parts.dr, parts.ce_orders, parts.n) {
+    if !dirty(&parts.dr, parts.ce_orders, parts.n, |si| {
+        crate::ce::status_source(facts, prog, si)
+    }) {
         if mask & u32::from(need) == u32::from(need) {
             return Ok(0);
         }
