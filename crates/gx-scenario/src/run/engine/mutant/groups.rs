@@ -172,4 +172,5 @@ groups! {
     eng_control::EngControl + HOMES + SCOPED + POINTS,
     eng_modes::EngModes + HOMES + SCOPED + POINTS,
     cr_compile_700::CrCompile700 + HOMES + SCOPED,
+    eng_700::Eng700 + HOMES + SCOPED + POINTS,
 }
