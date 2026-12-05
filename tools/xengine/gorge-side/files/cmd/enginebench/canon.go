@@ -242,6 +242,24 @@ func (c *canonGame) ref(id state.ObjID) uint16 {
 	return r
 }
 
+// divisionBefore orders the attackers whose combat damage division is asked in
+// one pass (rules.Config.CombatDivisionOrder): ascending canonical ref, the
+// order the other engine asks in. An object with no ref sorts after every
+// object that has one, by ObjID. It reads the ref map without stopping the game.
+func (c *canonGame) divisionBefore(a, b state.ObjID) bool {
+	ra, oka := c.deal.ref(a)
+	rb, okb := c.deal.ref(b)
+	switch {
+	case oka && okb:
+		if ra != rb {
+			return ra < rb
+		}
+	case oka != okb:
+		return oka
+	}
+	return a < b
+}
+
 // ownerFlags is the flags byte naming the owner of object id.
 func (c *canonGame) ownerFlags(id state.ObjID) uint8 {
 	if o := c.e.G.Obj(id); o != nil {
@@ -613,6 +631,10 @@ func (c *canonGame) play(pool *bench.SparePool) {
 	if pool != nil {
 		spare = pool.Get()
 		cfg.Spare = spare
+	}
+	if !c.heuristic {
+		// Needs gorge's rules.Config.CombatDivisionOrder (branch xe/r4-division-order).
+		cfg.CombatDivisionOrder = c.divisionBefore
 	}
 	c.e = rules.New(cfg)
 	panicked := false
