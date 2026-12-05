@@ -235,8 +235,8 @@ fn literal(
         Filter::AttackedControllerThisCombat => {
             return Err("engine:attacked controller this combat not built".into());
         }
-        // SEAM-LAY-1 (LAY-T1, seam 12-04): built by LAY-T4.
-        Filter::Transformed => return Err("engine:transformed filter".into()),
+        // CR 712.6, 701.27: the slot's TRANSFORMED bit.
+        Filter::Transformed => st(status::TRANSFORMED),
         Filter::Card => st(status::CARD),
         Filter::Permanent => st(status::PERMANENT),
         Filter::Spell => st(status::SPELL),

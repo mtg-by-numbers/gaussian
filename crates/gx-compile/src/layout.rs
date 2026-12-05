@@ -35,7 +35,9 @@ use gx_prog::spell::{On, seat, this};
 
 mod chapter;
 mod colours;
+mod faces;
 use colours::ability_colours;
+pub use faces::compile_card;
 mod identity;
 use identity::cost_colours;
 pub use identity::{deck_facts, identity, identity_of};
@@ -426,8 +428,10 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         T::NthEachTurn(..) => return Err("engine:nested nth each turn".into()),
         // CR 715.2b: a chapter ability is about its own Saga.
         T::Chapter(_) => (On::Chapter, seat::ANY, &me),
+        // CR 701.27f: "whenever this transforms" is about the transformed object.
+        T::Transforms(f) => (On::Transforms, seat::ANY, f),
         // Seam 12-04 (SEAM-LAY-1): built by the layout lanes.
-        T::Transforms(_) | T::UnlocksThisDoor | T::FullyUnlocks(_) | T::Mutates(_) => {
+        T::UnlocksThisDoor | T::FullyUnlocks(_) | T::Mutates(_) => {
             return Err(pending::trigger(ev));
         }
         T::OnceEachTurn(..) => return Err("engine:nested once each turn".into()),
@@ -565,12 +569,11 @@ fn abilities<'a>(
                 ta.push(t);
                 ea.push(e);
             }
-            Ability::Prototype { .. } => {}
+            // CR 204.2: read for the face's colours above; no row of its own.
+            Ability::Prototype { .. } | Ability::ColourIndicator(_) => {}
             Ability::Replacement(r) => crate::replace::row(r, &mut row.repl)?,
             Ability::CantBeCountered => row.cant_be_countered = true, // CR 101.2
-            a @ (Ability::ColourIndicator(_)
-            | Ability::CounterBand(_)
-            | Ability::EntersPrepared) => {
+            a @ (Ability::CounterBand(_) | Ability::EntersPrepared) => {
                 return Err(pending::ability(a));
             }
         }
@@ -620,7 +623,13 @@ pub(crate) fn compile_with(
         .cost
         .as_ref()
         .map_or_else(Vec::new, crate::mech::flex_pips);
-    let mut colours = c.cost.as_ref().map_or(0, cost_colours);
+    // CR 204.2, 202.2: a colour indicator's colours are the face's colours;
+    // without one they are its cost's.
+    let indicator = c.abilities.iter().find_map(|a| match a {
+        Ability::ColourIndicator(b) => Some(*b & 0x1F),
+        _ => None,
+    });
+    let mut colours = indicator.unwrap_or_else(|| c.cost.as_ref().map_or(0, cost_colours));
     if colours.count_ones() > 1 {
         colours |= 1 << 6;
     }

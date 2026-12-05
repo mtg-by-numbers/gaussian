@@ -60,6 +60,8 @@ pub mod status {
     pub const TAPPED: u32 = 0;
     /// A token (CR 111.1).
     pub const TOKEN: u32 = 4;
+    /// Transformed (CR 712.6, 701.27): the slot's TRANSFORMED bit, signature status bit 6.
+    pub const TRANSFORMED: u32 = 6;
     /// Attacking (CR 506.4).
     pub const ATTACKING: u32 = 7;
     /// Blocking (CR 506.4).

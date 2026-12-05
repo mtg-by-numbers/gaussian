@@ -112,24 +112,24 @@ fn split_keywords_refuse_by_name() {
 
 #[test]
 fn double_faced_variants_refuse_by_name() {
-    assert_eq!(
-        face(Ability::ColourIndicator(0b1)),
-        want("engine:colour indicator")
-    );
-    assert_eq!(refusal(Effect::Transform(this())), want("engine:transform"));
-    assert_eq!(refusal(Effect::Convert(this())), want("engine:transform"));
+    // LAY-T2: a colour indicator compiles; its colours are the face's (CR 204.2).
+    assert_eq!(face(Ability::ColourIndicator(0b1)), None);
+    // Transform, convert, the transforms trigger and the transformed filter
+    // are built since LAY-T4 (`tests/transform_rows.rs`).
+    assert_eq!(refusal(Effect::Transform(this())), None);
+    assert_eq!(refusal(Effect::Convert(this())), None);
     assert_eq!(
         face(on(TriggerEvent::Transforms(Filter::SameObject(
             ObjRef::Source
         )))),
-        want("engine:transforms trigger")
+        None
     );
     let dies = Effect::Destroy(ObjSet::Zone {
         zone: gx_ir::filter::Zone::Battlefield,
         players: None,
         filter: Filter::Transformed,
     });
-    assert_eq!(refusal(dies), want("engine:transformed filter"));
+    assert_eq!(refusal(dies), None);
     assert_eq!(kw(Keyword::Daybound), want("engine:daybound"));
     assert_eq!(kw(Keyword::Nightbound), want("engine:daybound"));
 }

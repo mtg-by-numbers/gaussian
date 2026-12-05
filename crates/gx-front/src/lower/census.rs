@@ -9,9 +9,11 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{CensusRun, Lowered, Refusal, Verdicts, cache, index, judge, tokens};
+use super::{
+    CensusRun, Lowered, Refusal, Verdicts, cache, faces::judge_card, index, judge, tokens,
+};
 use crate::census::{Census, Schema};
-use crate::ogram::{Error, Release};
+use crate::ogram::{Error, FaceRec, Release};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -66,11 +68,64 @@ impl Sink {
     }
 }
 
+/// One card's face records so far, in file order (CR 712.1).
+struct Group {
+    oracle_id: String,
+    /// The raw lines of the card's pool faces.
+    lines: Vec<Vec<u8>>,
+    /// The first face judged alone: the card's verdict when it is one face.
+    first: Result<Lowered, Vec<Refusal>>,
+}
+
+type Entry = (Result<Lowered, Vec<Refusal>>, Vec<u8>);
+
+impl Group {
+    /// The card's verdict and the raw lines the lowered cache keeps for it.
+    fn judge(self, schema: &Schema) -> (String, Entry) {
+        let id = self.oracle_id;
+        let verdict = if self.lines.len() == 1 {
+            self.first
+        } else {
+            // A multi-face card is judged as a whole (CR 712.1); a line that
+            // no longer parses is a refusal, never a panic.
+            let recs: Result<Vec<FaceRec>, _> = self
+                .lines
+                .iter()
+                .map(|l| crate::json::parse(l).map(FaceRec::of))
+                .collect();
+            match recs {
+                Ok(mut recs) => {
+                    recs.sort_by_key(|r| r.face_index);
+                    judge_card(schema, &recs.iter().collect::<Vec<_>>())
+                }
+                Err(_) => Err(vec!["Layout::unreadable".into()]),
+            }
+        };
+        let raw = if verdict.is_ok() {
+            let mut raw = Vec::new();
+            for l in &self.lines {
+                raw.extend_from_slice(l);
+                raw.push(b'\n');
+            }
+            raw
+        } else {
+            Vec::new()
+        };
+        (id, (verdict, raw))
+    }
+}
+
 fn census_inner(rel: &Release, collect_tokens: bool, sink: &Sink) -> Result<CensusRun, Error> {
     let schema = Schema::new(&rel.schema).ok_or(Error::Pin("schema types"))?;
-    type Entry = (usize, Result<Lowered, Vec<Refusal>>, Vec<u8>);
     let mut by_card: BTreeMap<String, Entry> = BTreeMap::new();
     let mut token_faces = Vec::new();
+    // The release lists a card's faces consecutively, in face order; a group
+    // closes when the Oracle id changes.
+    let mut group: Option<Group> = None;
+    let close = |g: Group, by_card: &mut BTreeMap<String, Entry>| {
+        let (id, entry) = g.judge(&schema);
+        by_card.insert(id, entry);
+    };
     rel.faces(|f, line| {
         if !f.pool {
             return;
@@ -81,31 +136,35 @@ fn census_inner(rel: &Release, collect_tokens: bool, sink: &Sink) -> Result<Cens
                 token_faces.push((f.oracle_id.clone(), profs));
             }
         }
-        let e = by_card
-            .entry(f.oracle_id.clone())
-            .or_insert((0, Err(Vec::new()), Vec::new()));
-        e.0 += 1;
-        if e.0 > 1 {
-            e.1 = Err(vec![format!("Layout::{}", f.layout)]);
-            return;
-        }
-        e.1 = judge(&schema, f);
-        if e.1.is_ok() {
-            e.2 = line.to_vec();
+        match &mut group {
+            Some(g) if g.oracle_id == f.oracle_id => g.lines.push(line.to_vec()),
+            _ => {
+                if let Some(done) = group.take() {
+                    close(done, &mut by_card);
+                }
+                group = Some(Group {
+                    oracle_id: f.oracle_id.clone(),
+                    lines: vec![line.to_vec()],
+                    first: judge(&schema, f),
+                });
+            }
         }
     })?;
+    if let Some(done) = group.take() {
+        close(done, &mut by_card);
+    }
     let mut c = Census::default();
     let mut cards = Vec::new();
     let mut verdicts = BTreeMap::new();
     let mut raw = Vec::new();
-    for (id, (_, r, line)) in by_card {
+    for (id, (r, line)) in by_card {
         match r {
             Ok(l) => {
                 c.count(Ok(()));
                 cards.push(l);
                 verdicts.insert(id, Vec::new());
+                // `line` holds the card's face lines, each ending in a newline.
                 raw.extend_from_slice(&line);
-                raw.push(b'\n');
             }
             Err(ks) => {
                 verdicts.insert(id, ks.clone());

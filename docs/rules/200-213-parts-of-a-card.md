@@ -98,7 +98,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 203.1 | The illustration has no game effect | none: printed-card detail, no game effect | `definition` | n/a |
 | 204 | Group title | none | `definition` | none |
 | 204.1 | What the colour indicator looks like | none: printed-card detail, no game effect | `definition` | n/a |
-| 204.2 | The colour indicator gives its colours | `gx-compile::layout` face colours | `compile` | follows |
+| 204.2 | The colour indicator gives its colours | `gx-front::lower` lowers a real face's colour indicator to `Ability::ColourIndicator`; `gx-compile::layout` face colours | `compile` | follows |
 | 205 | Group title | none | `definition` | none |
 | 205.1 | The type line holds card types, subtypes and supertypes | `gx-prog::card` face type fields | `definition` | n/a |
 | 205.1a | Setting a card type replaces the old; correlated subtypes go with a removed type | `gx-view::chars` layer 4, `gx-view::chars::subtype::apply` (per-kind replacement on `SetSubtypes`) and `retain_fitting` | `view` | partial: a removed type takes its correlated subtypes |

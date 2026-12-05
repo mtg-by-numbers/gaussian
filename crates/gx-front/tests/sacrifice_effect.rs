@@ -228,7 +228,11 @@ fn as_many_as_can_only_lowers_under_sacrifice_one() {
     for l in &cards {
         if l.kinds.iter().any(|k| k == "Count::AsManyAsCan") {
             checked += 1;
-            if !card_has_sacrifice_one(&l.card) {
+            // A two-faced card's kinds are both faces' (CR 712.1).
+            if !std::iter::once(&l.card)
+                .chain(&l.faces)
+                .any(card_has_sacrifice_one)
+            {
                 bad.push(l.oracle_id.as_str());
             }
         }
