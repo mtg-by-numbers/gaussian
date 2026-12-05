@@ -83,7 +83,6 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
     }
 }
 
-
 /// The colours of a way to cast's mana symbols (CR 903.4).
 fn casting_colours(c: &Casting) -> u8 {
     match c {

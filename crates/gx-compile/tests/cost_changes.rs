@@ -64,7 +64,10 @@ fn you_control_a_card_type_is_one_at_least_record() {
         panic!("one casting record, got {}", row.casting.records.len());
     };
     assert_eq!(rec.flags, flag::REDUCE | flag::PER_TYPE | flag::AT_LEAST);
-    assert_eq!((rec.per_types, rec.subtype, rec.at_least), (types::ARTIFACT, 0, 2));
+    assert_eq!(
+        (rec.per_types, rec.subtype, rec.at_least),
+        (types::ARTIFACT, 0, 2)
+    );
     assert_eq!(rec.pips[GENERIC], 1);
 }
 
@@ -122,7 +125,9 @@ fn other_shapes_are_refused_by_name() {
         Filter::Subtype("Wizard".into()),
     ]));
     assert_eq!(
-        compiled(at_least(count(two), 1), one_less()).err().as_deref(),
+        compiled(at_least(count(two), 1), one_less())
+            .err()
+            .as_deref(),
         Some("engine:conditional cast cost count")
     );
 }

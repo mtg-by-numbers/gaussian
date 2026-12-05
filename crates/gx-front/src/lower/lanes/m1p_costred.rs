@@ -49,5 +49,8 @@ fn conditional(x: &Value) -> Result<Ability, Refusal> {
         Some(Err(e)) => return Err(e),
         Some(Ok(_)) | None => return Err(bad()),
     };
-    Ok(Ability::Casting(Box::new(Casting::If(Box::new(cond), rule))))
+    Ok(Ability::Casting(Box::new(Casting::If(
+        Box::new(cond),
+        rule,
+    ))))
 }
