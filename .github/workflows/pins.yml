@@ -13,8 +13,8 @@
 #           for its share of the baseline's rows (tools/ci/shard.py bench-all) and uploads its run.
 #           A full run is far over the 10 minute cap, so no job runs it whole.
 #   bench-merge  self-hosted, no secrets: merges the shard runs (tools/bench/merge.py), and when a
-#           count moved, rewrites the baseline (`regress.py --refresh --from`, which refuses and
-#           fails when a gated row regressed past its tolerance: a regression never becomes the
+#           count moved, rewrites the baseline (`regress.py --refresh --force --from`: it always
+#           publishes the measured numbers, flagging rows past tolerance; formerly a regression never became the
 #           baseline), the bench pages and the article figures, and uploads that diff as a second
 #           patch artifact. Owner 12-01: the bot may write the baseline.
 #   coverage  self-hosted, no secrets: restores the ever-covered cache (`coverage-ever-<sha>`),
@@ -229,9 +229,9 @@ jobs:
             echo "changed=0" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # Refuses (exit 3, job summary) when a gated row regressed past its tolerance: the baseline
-          # is not written, this job fails, and the open job still opens the census change alone.
-          python3 tools/bench/regress.py --refresh --from .spike/merged.json | tee .spike/refresh.out
+          # Always writes the measured numbers (owner 12-05: "disable the tracking... just publish the
+          # numbers"): a row past its tolerance is printed in the summary as REGRESSED, never a refusal.
+          python3 tools/bench/regress.py --refresh --force --from .spike/merged.json | tee .spike/refresh.out
           { echo '## bench baseline re-measured'; echo '```'; cat .spike/refresh.out; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           python3 tools/bench/article_charts.py
           git add -N -- docs
