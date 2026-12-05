@@ -15,6 +15,7 @@
 use super::filter::{and, comparison, filter, number, obj_ref};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
+use crate::toggle;
 use gx_ir::ability::TriggerEvent;
 use gx_ir::casting::Pips;
 use gx_ir::effect::Effect;
@@ -158,7 +159,15 @@ fn choose_one(a: &Value) -> Result<Effect, Refusal> {
 fn if_effect(a: &Value) -> Result<Effect, Refusal> {
     Ok(Effect::If {
         cond: condition(field(a, "condition"))?,
-        then: effects(field(a, "then"))?,
+        // Wrong compile: the "instead" branch is dropped for the base effect (CR 616.1a).
+        then: effects(field(
+            a,
+            if toggle::on("instead-branch-dropped") {
+                "otherwise"
+            } else {
+                "then"
+            },
+        ))?,
         otherwise: effects(field(a, "otherwise"))?,
     })
 }

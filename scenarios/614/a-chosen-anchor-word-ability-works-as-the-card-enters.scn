@@ -1,0 +1,60 @@
+# "Some replacement effects cause a permanent to enter the battlefield with its
+# controller's choice of one of two abilities, each marked with an anchor word
+# and preceded by a bullet point. '[Anchor word] - [ability]' means 'As long as
+# [anchor word] was chosen as this permanent entered the battlefield, this
+# permanent has [ability].'" (CR 614.12c). A real enchantment that enters
+# choosing between two such words keeps only the ability of the word chosen:
+# choosing the second makes the upkeep ability of the first do nothing and the
+# second drain each opponent.
+scenario a-chosen-anchor-word-ability-works-as-the-card-enters
+cites 614.12c
+source cr-rule 614.12c
+seats 2
+format duel
+tag entry choice trigger
+def "Stand-in Fork" oracle 4d819d35-5cd3-48f1-a77a-b7c3ff82c62e
+
+[setup]
+life p1 20
+life p2 20
+card p1 hand "Stand-in Fork" as @fork
+mana p1 {B}{B}{3}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @fork
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose 0
+offered choose 1
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @fork battlefield
+chosen-word @fork 1
+
+[actions]
+p1 pass-to p2 end
+
+[actions]
+p2 pass-to p1 upkeep
+
+[expect]
+events TriggerPend 1
+decision p1 priority upkeep
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 22
+life p2 18
