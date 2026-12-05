@@ -37,6 +37,19 @@ pub(super) fn pick_row(dest: FrameKind, seat: u8, o: ObjRef) -> Result<Event, St
     Err(StepError::Unbuilt(dest))
 }
 
+/// Whether the frame at `at` (of `frames`, `used` bytes in use) is a `PAY`
+/// ask that carries [`super::UNLESS`]: the election of "unless you pay" (CR
+/// 118.12, 702.21a), not an ordinary "you may pay".
+pub fn is_unless(frames: &[u8], used: u16, at: u16) -> bool {
+    use gx_state::store::d04_control_stack::FrameChoose;
+    let Some(f) = crate::control::frame_at(frames, used, at) else {
+        return false;
+    };
+    let ck = frames.get(usize::from(f.at) + core::mem::offset_of!(FrameChoose, ckind));
+    f.kind == FrameKind::Choose
+        && ck.is_some_and(|&c| c & 0x0f == super::kind::PAY && c & super::UNLESS != 0)
+}
+
 /// Hands `seat`'s answer to the destination frame at `dest`: into register
 /// `reg` of a `Resolve` frame, 1 for yes and 0 for no (CR 118.12); any
 /// other destination is `Unbuilt`.

@@ -279,6 +279,16 @@ impl W {
         gx_core::legal::nth(&mut cx, f, d.kind, i as u32).unwrap()
     }
 
+    /// The pending division of the damage choice `d` (`assign::division`).
+    fn division_of(&mut self, d: &Decision) -> Option<assign::Division> {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &PROG, &mut *self.x);
+        let mut cx =
+            Ctx::<Full, Log, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
+        let f = cx.frame(d.frame)?;
+        assign::division(&mut cx, f)
+    }
+
     /// The default amount of the damage choice `d` (today's division).
     fn default_of(&mut self, d: &Decision) -> Option<u32> {
         let mut src = StoreRng;
@@ -617,4 +627,54 @@ fn a_trampler_whose_planeswalker_left_assigns_all_to_its_blocker() {
     w.finish(o);
     assert_eq!(w.dealt_to(from, bear.to_u32()), 6);
     assert_eq!(w.life(def as usize), 20);
+}
+
+/// The accessor reads the pending ask: attacker, live blockers in block
+/// order, total, each blocker's lethal, no trample excess, and the ask's
+/// bounds (CR 510.1c, 702.19b).
+#[test]
+fn the_division_accessor_reads_a_plain_ask() {
+    let (mut w, _, giant, bear, ox, o) = giant_double_blocked(51);
+    let (d, _) = w.choice(o);
+    let d = d.expect("a damage choice");
+    let dv = w.division_of(&d).expect("a division");
+    assert_eq!((dv.attacker, dv.total, dv.n), (giant.to_u32(), 5, 2));
+    assert_eq!(dv.blockers[..2], [bear.to_u32(), ox.to_u32()]);
+    assert_eq!(dv.lethal[..2], [2, 4]);
+    assert_eq!((dv.current, dv.lo, dv.hi), (0, 0, 5));
+    assert_eq!((dv.over, dv.chosen[0]), (assign::Over::None, None));
+}
+
+/// A trampler's second ask names the amount already chosen, and its excess
+/// goes to the attacked seat (CR 702.19b).
+#[test]
+fn the_division_accessor_reads_a_trampler_and_its_chosen_amounts() {
+    let mut w = W::new(52);
+    let a = w.active();
+    let def = next(a);
+    let st = w.create(STOMPER, a);
+    let b1 = w.create(BEAR, def);
+    let b2 = w.create(BEAR, def);
+    let o = w.attack(st, u32::from(def));
+    let o = w.block_with(o, &[b1, b2]);
+    let (d, _) = w.choice(o);
+    let d = d.expect("first choice");
+    let first = w.division_of(&d).expect("a division");
+    assert_eq!(first.over, assign::Over::Recipient(u32::from(def)));
+    assert_eq!((first.total, first.current), (6, 0));
+    let o = w.answer(&d, 2);
+    let (d, _) = w.choice(o);
+    let second = w
+        .division_of(&d.expect("second choice"))
+        .expect("a division");
+    assert_eq!((second.current, second.chosen[0]), (1, Some(2)));
+    assert_eq!((second.lo, second.hi), (2, 4));
+}
+
+/// A decision that is no damage ask has no division.
+#[test]
+fn the_division_accessor_is_none_off_a_damage_ask() {
+    let mut w = W::new(53);
+    let d = w.to(DecisionKind::Priority);
+    assert_eq!(w.division_of(&d), None);
 }

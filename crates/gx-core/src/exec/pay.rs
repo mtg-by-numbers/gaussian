@@ -9,6 +9,9 @@
 //! says yes), 2 pays without asking (a payment that is not optional, CR
 //! 118.12).
 //!
+//! The ask's `PAY_UNLESS` bit (64) rides in `min` bit 4 of the `Choose` and
+//! lands in the frame's `ckind` as `choose::UNLESS` (`choose::is_unless`).
+//!
 //! 1. Ask: [`Exec::pay_step`] zeroes `rK` and stops the run with
 //!    [`ExecError::Choose`] of kind `PAY` (`max` 0). The `Resolve` frame
 //!    ([`pay_resolve`]) suspends at the next op and looks up the payment's
@@ -60,6 +63,10 @@ const PAY_PHASE: u16 = 16;
 /// The ask op's must bit: set on a payment that is not optional, which pays
 /// without asking (CR 118.12).
 pub const PAY_MUST: u16 = 32;
+/// The ask op's unless bit: the payment's routine takes its consequence when
+/// the cost was not paid ("unless you pay", CR 118.12); the `Choose` frame
+/// then carries [`choose::UNLESS`].
+pub const PAY_UNLESS: u16 = 64;
 /// The key bit of the payment's number.
 const J: u16 = 1 << 15;
 
@@ -143,7 +150,12 @@ impl Exec<'_> {
             pc: next,
             kind: kind::PAY,
             seat,
-            min: (ix % PAY_PHASE) as u8,
+            min: (ix % PAY_PHASE) as u8
+                | if ix & PAY_UNLESS != 0 {
+                    choose::UNLESS
+                } else {
+                    0
+                },
             max: if must { 2 } else { u8::from(paying) },
             reg,
         })
@@ -181,7 +193,7 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     let ExecError::Choose {
         pc,
         seat,
-        min,
+        min: min_bits,
         max,
         reg,
         ..
@@ -189,6 +201,7 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     else {
         return Err(exec_error(e, last));
     };
+    let (min, unless) = (min_bits & 0x0f, min_bits & choose::UNLESS);
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
     let prog = cx.env.derive.prog;
     let entry = stack(cx, f).filter(|&(r, _)| r < J).and_then(|(r, src)| {
@@ -207,7 +220,7 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     }
     if max == 0 {
         let spec = choose::Spec {
-            kind: kind::PAY,
+            kind: kind::PAY | unless,
             seat,
             min: 0,
             max: 1,

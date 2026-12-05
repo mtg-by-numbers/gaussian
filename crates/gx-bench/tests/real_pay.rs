@@ -434,3 +434,100 @@ fn an_enters_trigger_asks_for_its_payment() {
         println!("real_pay: enters pay proved, {paid:?}, step {d:?}");
     }
 }
+
+/// Whether `l` is "when this enters, you may discard a creature card; if you
+/// don't, exile this" (the "unless you pay" shape, CR 118.12): a payment read
+/// as `Cond::Not(Cond::Paid(0))`, in a creature that compiles.
+fn enters_unless_discard(l: &Lowered) -> bool {
+    l.card.abilities.iter().any(|a| {
+        let Ability::Triggered {
+            event: TriggerEvent::ZoneChange { to, objects, .. },
+            body,
+        } = a
+        else {
+            return false;
+        };
+        let mut fs = Vec::new();
+        leaves(objects, &mut fs);
+        let [
+            Effect::Pay(p),
+            Effect::If {
+                cond: Cond::Not(n),
+                then,
+                otherwise,
+            },
+        ] = body.effects.as_slice()
+        else {
+            return false;
+        };
+        matches!(
+            p.cost.parts.as_slice(),
+            [CostPart::Discard {
+                count: 1,
+                filter: Filter::Type(CardType::Creature),
+                random: false
+            }]
+        ) && **n == Cond::Paid(0)
+            && matches!(then.as_slice(), [Effect::Move(..)])
+            && otherwise.is_empty()
+            && *to == Zone::Battlefield
+            && fs.contains(&Filter::SameObject(ObjRef::Source))
+            && body.targets.is_empty()
+            && l.card.is(CardType::Creature)
+            && compiles(l)
+    })
+}
+
+/// What `card` does when it enters with a second copy in hand to discard and
+/// its controller answers the payment's question with `yes`: the (life, hand,
+/// library, permanents) change across the question and the questions posed.
+fn play_unless(pool: &[Lowered], card: &Lowered, yes: bool) -> ((i32, i32, i32, i32), u32) {
+    let mut w = World::new(RealBook::of(&with_lands(pool, &[card])).unwrap());
+    let d = w.first_priority();
+    for s in 0..4u8 {
+        w.lands(s, 2, 10);
+        w.put(s, 1, zone::hand(usize::from(s)));
+        w.put(s, 1, zone::hand(usize::from(s)));
+    }
+    let (d, at) = w.until_cast(d);
+    let me = d.seat;
+    let o = w.apply(&d, at);
+    let (mut asked, mut at_ask) = (0u32, (0, 0, 0, 0));
+    w.settle(o, |w, q| {
+        asked += 1;
+        assert_eq!(q.seat, me, "the controller decides (CR 118.12)");
+        at_ask = w.measure(me);
+        u16::from(yes)
+    });
+    let now = w.measure(me);
+    let end = (
+        now.0 - at_ask.0,
+        now.1 - at_ask.1,
+        now.2 - at_ask.2,
+        now.3 - at_ask.3,
+    );
+    (end, asked)
+}
+
+/// CR 118.12, 608.2c: an "unless you pay" payment (the ask carries
+/// `PAY_UNLESS`) still has its cost entry (`RealBook::cost_ability`), so it is
+/// asked as the trigger resolves. Yes discards the other copy and keeps the
+/// permanent; no exiles it. A card chosen by shape.
+#[test]
+fn an_unless_payment_is_asked_and_has_its_cost_entry() {
+    let Some(pool) = pool() else {
+        println!("real_pay: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let card = pool
+        .iter()
+        .find(|l| enters_unless_discard(l))
+        .expect("an enters-unless-discard creature compiles");
+    let (yes, asked) = play_unless(&pool, card, true);
+    assert_eq!(asked, 1, "the unless payment is asked");
+    assert_eq!((yes.1, yes.3), (-1, 0), "yes: a card is discarded");
+    let (no, asked) = play_unless(&pool, card, false);
+    assert_eq!(asked, 1);
+    assert_eq!((no.1, no.3), (0, -1), "no: the permanent is exiled");
+    println!("real_pay: unless payment proved, {}", card.oracle_id);
+}
