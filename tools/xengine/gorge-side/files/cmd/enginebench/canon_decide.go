@@ -169,6 +169,10 @@ func (c *canonGame) division(d *decision.Decision) {
 		c.unencodable("division decision without options")
 		return
 	}
+	if recips, splits, ok := c.e.PendingCombatDivision(); ok {
+		c.divisionTable(d, recips, splits)
+		return
+	}
 	recipients, ok := c.divisionRecipients(d.Options[0].Obj)
 	if !ok {
 		c.unencodable("division decision: object %d has no damage recipients", d.Options[0].Obj)

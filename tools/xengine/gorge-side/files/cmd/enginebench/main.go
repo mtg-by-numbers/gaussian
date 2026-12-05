@@ -260,7 +260,7 @@ func main() {
 		if err != nil {
 			return err
 		}
-		w := workload{reg: reg, deckDir: *deckDir, burn: *burn, paidManaCensus: *paidManaCensus, podDir: *podDir}
+		w := workload{reg: reg, deckDir: *deckDir, burn: *burn, paidManaCensus: *paidManaCensus, podDir: *podDir, announceActivations: *payMin}
 		runtime.GC()
 		var ms runtime.MemStats
 		runtime.ReadMemStats(&ms)
