@@ -176,7 +176,7 @@ pub mod stub;
 
 /// The zone-move classes of a program trigger's zone change (03 "Bucket
 /// keys"): "leaves the battlefield" is every class out of it (CR 603.6c).
-const fn zone_classes(on: On) -> u16 {
+fn zone_classes(on: On) -> u16 {
     const fn b(c: ZoneClass) -> u16 {
         1 << c as u16
     }
@@ -193,6 +193,17 @@ const fn zone_classes(on: On) -> u16 {
         On::LeaveToExile => b(ZoneClass::LeaveExile),
         On::LeaveToHand => b(ZoneClass::LeaveHand),
         On::ToGraveyard => b(ZoneClass::Die) | b(ZoneClass::ToGraveyard),
+        // CR 701.6a: a countered spell goes to the zone its counter names.
+        On::Countered => {
+            // Engine point: only the graveyard is heard.
+            if gx_state::mutant::on("countered-graveyard-only") {
+                return b(ZoneClass::ToGraveyard);
+            }
+            b(ZoneClass::ToGraveyard)
+                | b(ZoneClass::ToExile)
+                | b(ZoneClass::ToHand)
+                | b(ZoneClass::ToLibrary)
+        }
         _ => 0,
     }
 }
@@ -240,6 +251,7 @@ pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             | On::LeaveToExile
             | On::LeaveToHand
             | On::ToGraveyard
+            | On::Countered
             | On::Unattached => (EventKind::ZoneMove, 0),
             On::Step(s) => (EventKind::StepBegin, s.saturating_add(1)),
             On::Attacks => (EventKind::DeclareAttacker, 0),
