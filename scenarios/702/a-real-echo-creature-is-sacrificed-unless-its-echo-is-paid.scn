@@ -1,0 +1,104 @@
+# CR 702.30a: echo is "At the beginning of your upkeep, if this permanent
+# came under your control since the beginning of your last upkeep, sacrifice
+# it unless you pay [cost]." The real 2/2 with echo {G} (Oracle id
+# 70a2b5ea-dae4-46e8-87eb-8c8d8dfb242b) is cast; at its controller's next
+# upkeep its trigger asks for {G}, paid from a basic land, and it stays. At
+# the upkeep after that nothing is due for it. A second copy put onto the
+# battlefield without being cast is due at the following upkeep; declining
+# the payment sacrifices it. Four seats: the other players' upkeeps never
+# ask.
+scenario a-real-echo-creature-is-sacrificed-unless-its-echo-is-paid
+cites 702.30 702.30a
+source cr-rule 702.30a
+seats 4
+format commander
+tag keyword trigger cost oracle multiplayer
+def "Jungle Pouncer" oracle 70a2b5ea-dae4-46e8-87eb-8c8d8dfb242b
+def "Green Patch" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Jungle Pouncer" as @kept
+card p1 hand "Jungle Pouncer" as @lost
+card p1 battlefield "Green Patch" as @patch
+mana p1 {G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @kept
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @kept battlefield
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+# The other seats' upkeeps put nothing; p1's puts the echo trigger.
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+offered activate @patch
+
+[actions]
+p1 activate @patch
+
+[expect]
+tapped @patch
+zone @kept battlefield
+
+[actions]
+p1 pass-to p1 main1
+p1 op MOVE @lost battlefield
+
+[expect]
+zone @lost battlefield
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 upkeep
+
+[expect]
+# @kept was asked at the last upkeep: only @lost's trigger is put.
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+zone @lost graveyard
+zone @kept battlefield

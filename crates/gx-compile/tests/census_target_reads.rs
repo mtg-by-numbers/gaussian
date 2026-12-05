@@ -270,6 +270,8 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::ActivePlayerIs(p) => player_ref(*p, seen),
         // M1P-5c: a tally of the opponents names no target.
         Cond::OpponentHistory(_, _, n) => value(n, seen),
+        // CR 702.30a: the echo-due mark names no target.
+        Cond::EchoDue => {}
     }
 }
 

@@ -682,6 +682,16 @@ nothing. Nothing clears the record: it is freed with its object (400.7). No
 event kind, opcode or reserve byte; the resolution-time test of 603.4 is the
 existing `GET CONTROLLER` against `ctx.controller`.
 
+Echo's lowering (`gx-front::lower::mech::kw2::echo`, CEN-5b): `Mechanic::Echo`
+with a mana cost is an upkeep trigger whose effects are
+`Intervening(Cond::EchoDue)`, `Pay(cost)` and `If(Not(Paid(0)), [sacrifice
+this], [])`; any other echo cost refuses `engine:mechanic Echo`.
+`Cond::EchoDue` (IR 84) is only a trigger's leading intervening "if"
+(`gx-compile::routine::flow::row::echo`): the row is `cond::ECHO`, the routine
+re-test is `GET rD, ctx.self, #CONTROLLER` and `EQ rD, rD, you`, and a negated
+or nested one refuses `engine:intervening if`. A face with such a trigger sets
+`enter::flags::ECHO` (`gx-compile::enter::is_echo`).
+
 **Keyword expansion** (`gx-compile::keyword`): the contract every CR 702 doc
 uses. A keyword's row names everything it becomes; nothing else in the engine
 knows the keyword exists.

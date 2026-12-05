@@ -86,6 +86,13 @@ pub enum Cond {
     /// 603.10a, 603.4, 122.1): "if it had no +1/+1 counters on it" is
     /// `(PlusOne, Eq, 0)`. Tested when the event occurs.
     SubjectCounters(Counter, Cmp, u8),
+    // CEN-5b (rules sub-orch run 24, IR_VERSION 84)
+    /// This permanent came under its controller's control since the
+    /// beginning of that player's last upkeep, and its echo has not been asked
+    /// for since (CR 702.30a). Only as a triggered ability's leading
+    /// `Effect::Intervening`; on resolution it reads "still on the
+    /// battlefield under this ability's controller" (CR 603.4).
+    EchoDue,
 }
 
 /// What a player has more of than another (CR 603.4): their life total, or
