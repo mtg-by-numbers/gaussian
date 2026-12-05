@@ -1,0 +1,60 @@
+# "Whenever this creature becomes blocked, you gain 2 life" on a real card
+# (Oracle id 3b31a9a7-6c97-4e82-bf72-de83034f81a9, a 2/4) triggers once per
+# combat (CR 509.3c): one copy blocked by two vanilla 2/2s gains 2 life once,
+# not once for each blocker, and a second copy nothing blocks gains nothing.
+# Four seats: the attack goes to p2.
+scenario a-real-becomes-blocked-creature-triggers-once-per-combat
+cites 509.3c
+source cr-rule 509.3c
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Grove Tantiv" oracle 3b31a9a7-6c97-4e82-bf72-de83034f81a9
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Grove Tantiv" as @blocked
+card p1 battlefield "Grove Tantiv" as @free
+card p2 battlefield "Field Hound" as @h1
+card p2 battlefield "Field Hound" as @h2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @blocked p2
+p1 attack @free p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+life p1 40
+
+[actions]
+p2 block @h1 @blocked
+p2 block @h2 @blocked
+
+[expect]
+blocked @blocked
+life p1 40
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42
+events TriggerPend 1

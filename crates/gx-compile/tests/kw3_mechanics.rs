@@ -2,7 +2,9 @@
 //! compile (CR 702.163a, 702.182a, 702.123a, 702.134a):
 //! the cards the scenarios name, and every lowered card naming one of these
 //! mechanics. Prints `kw3: <mechanic> compiled <n> refused <m>` and the
-//! refusals, kind names only; a refusal fails the test.
+//! refusals, kind names only; a refusal fails the test. Bushido (CR
+//! 702.45a) has its own test: a bushido card may refuse for another of its
+//! abilities, but its two bushido triggers alone always compile.
 
 gx_alloc::install!();
 
@@ -21,8 +23,10 @@ const SCENARIO_CARDS: [&str; 4] = [
     "77cff683-013c-4568-8ae0-f86ef0590fe1",
 ];
 
-/// The mechanics `gx_front::lower::mech::kw3` lowers.
-const MECHANICS_N: usize = gx_front::lower::mech::kw3::MECHANICS.len();
+/// The mechanics `gx_front::lower::mech::kw3` lowers whose every card
+/// compiles; bushido is tested by [`real_bushido_triggers_compile`].
+const MECHANICS: [&str; 4] = ["ForMirrodin", "JobSelect", "Fabricate", "Mentor"];
+const MECHANICS_N: usize = MECHANICS.len();
 
 #[test]
 fn real_keyword_trigger_cards_compile() {
@@ -35,7 +39,7 @@ fn real_keyword_trigger_cards_compile() {
     let mut tally: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
     let mut refusals: BTreeMap<String, usize> = BTreeMap::new();
     for l in &cards {
-        let Some(m) = gx_front::lower::mech::kw3::MECHANICS
+        let Some(m) = MECHANICS
             .iter()
             .find(|m| l.kinds.contains(&format!("Mechanic::{m}")))
         else {
@@ -74,4 +78,66 @@ fn real_keyword_trigger_cards_compile() {
         let faces: Vec<&Card> = std::iter::once(&l.card).chain(&l.faces).collect();
         compile_card(&faces, l.layout, &st).unwrap_or_else(|e| panic!("{id} compiles: {e}"));
     }
+}
+
+/// The bushido scenario card by Oracle id (a 1/1 with bushido 1).
+const BUSHIDO_CARD: &str = "54970935-b3d3-4f65-a262-c4975f2787e5";
+
+/// CR 702.45a: every lowered card naming bushido carries its two triggers, a
+/// card made of those triggers alone compiles, and the scenario card compiles
+/// whole. Prints `kw3: Bushido compiled <n> refused <m>` and the whole-card
+/// refusals (another ability's).
+#[test]
+fn real_bushido_triggers_compile() {
+    use gx_ir::ability::{Ability, TriggerEvent};
+    let Some(dir) = ogram::default_dir() else {
+        panic!("{}", ogram::ABSENT);
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let cards = lower::cached(&rel).expect("the faces decode");
+    let st = Subtypes::default();
+    let (mut ok, mut no, mut seen) = (0, 0, 0);
+    let mut refusals: BTreeMap<String, usize> = BTreeMap::new();
+    for l in cards
+        .iter()
+        .filter(|l| l.kinds.contains("Mechanic::Bushido"))
+    {
+        seen += 1;
+        let mut only = l.card.clone();
+        only.abilities.retain(|a| {
+            matches!(
+                a,
+                Ability::Triggered {
+                    event: TriggerEvent::Blocks(_) | TriggerEvent::BecomesBlocked(_),
+                    ..
+                }
+            )
+        });
+        assert!(
+            only.abilities.len() >= 2,
+            "{} has both triggers",
+            l.oracle_id
+        );
+        compile_card(&[&only], l.layout, &st)
+            .unwrap_or_else(|e| panic!("{} bushido triggers compile: {e}", l.oracle_id));
+        let faces: Vec<&Card> = std::iter::once(&l.card).chain(&l.faces).collect();
+        match compile_card(&faces, l.layout, &st) {
+            Ok(_) => ok += 1,
+            Err(k) => {
+                no += 1;
+                *refusals.entry(k).or_default() += 1;
+            }
+        }
+    }
+    println!("kw3: Bushido compiled {ok} refused {no}");
+    for (k, n) in &refusals {
+        println!("kw3: Bushido refusal {k}\t{n}");
+    }
+    assert!(seen > 0, "a lowered card names bushido");
+    let l = cards
+        .iter()
+        .find(|l| l.oracle_id == BUSHIDO_CARD)
+        .unwrap_or_else(|| panic!("{BUSHIDO_CARD} lowers"));
+    let faces: Vec<&Card> = std::iter::once(&l.card).chain(&l.faces).collect();
+    compile_card(&faces, l.layout, &st).unwrap_or_else(|e| panic!("{BUSHIDO_CARD} compiles: {e}"));
 }
