@@ -12,13 +12,13 @@ the search works, read the [primer](13-search-primer.md) first.
 
 Solid boxes exist on main in some form. Dashed boxes are designs that are not on main.
 
-<div class="stats"><a class="stat" href="#2-todays-leaf-and-what-it-gets-wrong"><span class="stat-q">A land drop, to its own seat</span><span class="stat-v">-1</span><span class="stat-u">score points under today's leaf; a spell that leaves no permanent is -2</span><span class="stat-c">read in code at c9beecfc2</span></a><a class="stat" href="#2-todays-leaf-and-what-it-gets-wrong"><span class="stat-q">Land drops the tree passed on</span><span class="stat-v">3,880</span><span class="stat-u">of 50,061 searches: the base policy played a land and the tree passed</span><span class="stat-c">measured at 6934a32a+filter, A/B report</span></a><a class="stat" href="#2-todays-leaf-and-what-it-gets-wrong"><span class="stat-q">Leaves scored mid-stack</span><span class="stat-v">27%</span><span class="stat-u">1,076 of 4,000 at 400 simulations</span><span class="stat-c">measured at acaf4d4fa, page 17</span></a><a class="stat" href="#4-measuring-a-screen-then-a-gate"><span class="stat-q">Win share needed at 50 seeds</span><span class="stat-v">0.29</span><span class="stat-u">to 0.32, for an even chance of clearing 0.25</span><span class="stat-c">from two reported intervals, section 4</span></a></div>
+<div class="stats"><a class="stat" href="#2-todays-leaf-and-what-it-gets-wrong"><span class="stat-q">A land drop, plain leaf</span><span class="stat-v">-1</span><span class="stat-u">to its own seat; +1 under the played leaf, the default since 4dfa2de72</span><span class="stat-c">read in code at 822e0b664</span></a><a class="stat" href="#2-todays-leaf-and-what-it-gets-wrong"><span class="stat-q">Land drops the tree passed on</span><span class="stat-v">3,880</span><span class="stat-u">of 50,061 searches: the base policy played a land and the tree passed</span><span class="stat-c">measured at 6934a32a+filter, A/B report</span></a><a class="stat" href="#2-todays-leaf-and-what-it-gets-wrong"><span class="stat-q">Leaves scored mid-stack</span><span class="stat-v">27%</span><span class="stat-u">1,076 of 4,000 at 400 simulations</span><span class="stat-c">measured at acaf4d4fa, page 17</span></a><a class="stat" href="#4-measuring-a-screen-then-a-gate"><span class="stat-q">Win share needed at 50 seeds</span><span class="stat-v">0.29</span><span class="stat-u">to 0.32, for an even chance of clearing 0.25</span><span class="stat-c">from two reported intervals, section 4</span></a></div>
 
 Read from gaussian commit
-[`c9beecfc2`](https://github.com/mtg-by-numbers/gaussian/tree/c9beecfc2) (2026-12-05), with
+[`822e0b664`](https://github.com/mtg-by-numbers/gaussian/tree/822e0b664) (2026-12-05), with
 gorge's public tree at `28d54c578e` and mtg-kernel at `15f551ce0a` read for section 10.
-No game was played for this page: a number tagged with a commit is page 17's or the
-[A/B report](../reports/policy-ab.md)'s, and section 4's arithmetic says which intervals it
+No game was played for this page: a number tagged with a commit is page 17's, the
+[A/B report](../reports/policy-ab.md)'s or decision [D25](../hld/00-decisions.md)'s, and section 4's arithmetic says which intervals it
 starts from. Sections 6 to 9 are a design; section 11 says which parts are on main.
 
 ## 1. What comes out
@@ -53,39 +53,49 @@ arriving, an attack declared, who was hit.
 
 ## 2. Today's leaf, and what it gets wrong
 
-![Today's leaf is already four signals, fixed weights and one normaliser.](img/25-leaf-as-signals.svg)
+![The leaf is already four signals, fixed weights and one normaliser.](img/25-leaf-as-signals.svg)
 
 The leaf scores each seat by its life, twice its cards in hand, each of its permanents at
-1 plus power plus toughness, less twice the largest commander damage it has taken. An
-integer softmax at temperature 16 turns the four scores into shares.
+3 plus power plus toughness, less twice the largest commander damage it has taken. An
+integer softmax at temperature 16 turns the four scores into shares. Until 2026-12-05 a
+permanent counted 1, not 3: that is the **plain** leaf, and the one every number on page 17
+was measured with.
 
-![Under today's leaf, playing a land or casting a spell that leaves no permanent lowers the seat's own score; the built variant fixes the land and not the spell.](img/25-card-count.svg)
+![Under the plain leaf, playing a land or casting a spell that leaves no permanent lowered the seat's own score; the played leaf, now the default, fixes the land and not the spell.](img/25-card-count.svg)
 
-**The leaf charges a seat for playing its cards.** A card in hand is worth 2. A land on the
-battlefield is worth 1, so a land drop costs its seat a point. A spell that leaves no
-permanent costs 2, and its effect has to pay that back inside the walk: removal by lowering
-an opponent's score, a draw spell by the cards drawn. A 2/2 gains 3. The search acts on
-exactly this:
+**The plain leaf charged a seat for playing its cards.** A card in hand is worth 2. A land
+on the battlefield was worth 1, so a land drop cost its seat a point. A spell that leaves
+no permanent costs 2, and its effect has to pay that back inside the walk: removal by
+lowering an opponent's score, a draw spell by the cards drawn. The search acted on exactly
+this:
 
-- **It passes instead of playing a land.** In 3,880 of 50,061 searches the base policy
+- **It passed instead of playing a land.** In 3,880 of 50,061 searches the base policy
   played a land and the tree passed; in another 1,029 it cast a spell and the tree passed
   (measured at `6934a32a+filter`, [A/B report](../reports/policy-ab.md)).
-- **It wins far less than an equal seat would.** The tree at 100 simulations won 0.019 of
+- **It won far less than an equal seat would.** The tree at 100 simulations won 0.019 of
   160 games (page 17), against 0.25 for a seat no better or worse than the field. The seat
   is the base policy plus the search's overrides, so a share that far below 0.25 means the
-  overrides hurt: the leaf is steering the search the wrong way, not merely failing to help.
-- **One weight moves it a long way.** With the hand weight at 0, the same seat won 0.296
-  of forty games, interval 0.133 to 0.458 (measured at `85481eb33a`, not committed). Forty
-  games do not settle it; they say where to look.
-- **27% of leaves are scored with a spell still on the stack** (1,076 of 4,000, measured
-  at `acaf4d4fa`): the card is gone from hand and nothing has been gained yet.
-  `leaf_settle` lets the base policy answer on until the stack is empty, or until the turn
-  ends, before the leaf is read. It is built and off.
+  overrides hurt: the leaf was steering the search the wrong way, not merely failing to help.
+- **One weight moved it a long way.** With the hand weight at 0, the same seat won 0.296
+  of forty games, interval 0.133 to 0.458 (measured at `85481eb33a`, not committed).
 
-Two fixes exist as switches and neither has been run past forty games: the `played` leaf,
-which counts a permanent at 3 so a land drop gains a point, and `leaf_settle`. Neither
-touches the spell that leaves no permanent. These are cheaper than any new signal, so
-they come first.
+**The default is now the played leaf** (decision [D25](../hld/00-decisions.md), a measured
+exception). A permanent counts 3, so a land drop gains a point. Head to head against three
+seats of the plain leaf it won 0.4967, interval 0.4302 to 0.5631 (measured at `008ebbf73`).
+Against the default bot over 50 seeds it won 0.1600, interval 0.1100 to 0.2100, where the
+plain leaf won 0.1000, interval 0.0580 to 0.1420 (measured at `aac936f80`). That is better,
+and still below the 0.25 of an equal seat.
+
+What that change did not touch:
+
+- **A spell that leaves no permanent still costs its seat 2** until its effect shows, and a
+  spell on the stack counts for nothing.
+- **27% of leaves were scored with a spell still on the stack** (1,076 of 4,000, measured at
+  `acaf4d4fa` under the plain leaf): the card is gone from hand and nothing has been gained
+  yet. `leaf_settle` lets the base policy answer on until the stack is empty, or until the
+  turn ends, before the leaf is read. It is built and off, and was not part of the change.
+
+These are cheaper than any new signal, so they come first.
 
 ## 3. The plan: a ladder, one rung at a time
 
@@ -141,9 +151,11 @@ positions with outcomes is also what a learned part will be fitted and tested on
 **The gate is paired games, and it should say what it can detect.** The harness already
 groups games by seed: a block is one seed, the mean of the candidate's four games on the
 same deal, and the interval is the mean plus or minus 1.96 standard errors over the blocks.
-Two reported runs give the spread of a block: 0.26 for the hand-weight run (0.2958, interval
-0.1333 to 0.4583, ten seeds, `85481eb33a`) and 0.14 for a ten-seed run of two policies
-(0.2250, interval 0.1370 to 0.3130, `7d3dc69f2`). From those:
+Reported runs give the spread of a block: 0.26 for the hand-weight run (0.2958, interval
+0.1333 to 0.4583, ten seeds, `85481eb33a`), 0.14 for a ten-seed run of two policies
+(0.2250, interval 0.1370 to 0.3130, `7d3dc69f2`), and 0.15 and 0.18 for the two fifty-seed
+runs against the default bot quoted in section 2 (`aac936f80`). From the widest and the
+narrowest:
 
 - **At 50 seeds, a candidate must win 0.29 to 0.32** for an even chance that its lower
   bound clears 0.25, and about 0.31 to 0.35 to clear it four times in five.
@@ -385,12 +397,12 @@ reader refuses them today, as it refuses every key it does not build
 ([run files](../../runs/README.md)). A row's seat label would carry each component's name
 and hash, so a resumed run never mixes rows of two mixes.
 
-The paired harness compares two leaf formulas today, with the candidate in each seat in
-turn on the same deal:
+The paired harness compares two search settings today, here a settled leaf against the
+default, with the candidate in each seat in turn on the same deal:
 
 ```sh
 cargo run --release -p gx-search --example pair -- \
-  --candidate search-tree-100-leaf1 --field search-tree-100 --seeds 1..50 --commit SHA
+  --candidate search-tree-100-settle --field search-tree-100 --seeds 1..50 --commit SHA
 ```
 
 ## 10. Two other designs
@@ -412,7 +424,7 @@ this design keeps them separate and measures each.
 
 | Part | State |
 |---|---|
-| The leaf's four terms, softmax and pot; the `played` variant; `leaf_settle` | on main; the last two off |
+| The leaf's four terms, softmax and pot, with the played leaf as the default; `leaf_settle`, off | on main |
 | Printed card facts, known masks, the even redeal, the hidden-card test; the paired harness with leaf variants as arms | on main |
 | Stages a to e of the ladder; the panel | briefed, not built |
 | Evaluator interface | an empty module; a [roadmap](../roadmap.md) row |
