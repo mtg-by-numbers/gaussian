@@ -1,0 +1,201 @@
+//! Tests of the search arm names.
+
+use super::*;
+
+#[test]
+fn names_resolve() {
+    assert_eq!(
+        config("search-flat"),
+        Some(Ok((Kind::Flat, Config::DEFAULT)))
+    );
+    assert_eq!(
+        config("search-tree"),
+        Some(Ok((Kind::Tree, Config::DEFAULT)))
+    );
+    let (k, c) = config("search-flat-16").unwrap().unwrap();
+    assert_eq!((k, c.sims, c.walk_cap), (Kind::Flat, 16, 48));
+    assert_eq!(c.candidates, Config::DEFAULT.candidates);
+    let (k, c) = config("search-tree-400").unwrap().unwrap();
+    assert_eq!((k, c.sims, c.walk_cap), (Kind::Tree, 400, 48));
+    assert!(!c.tt);
+    let (k, c) = config("search-tree-tt").unwrap().unwrap();
+    assert_eq!(
+        (k, c),
+        (
+            Kind::Tree,
+            Config {
+                tt: true,
+                ..Config::DEFAULT
+            }
+        )
+    );
+    let (k, c) = config("search-tree-tt-80").unwrap().unwrap();
+    assert_eq!((k, c.sims, c.walk_cap, c.tt), (Kind::Tree, 80, 48, true));
+    assert_eq!(c.candidates, Config::DEFAULT.candidates);
+    assert!(config("heuristic").is_none());
+    for bad in [
+        "search-",
+        "search-trees",
+        "search-flat-",
+        "search-flat-0",
+        "search-flat-x",
+        "search-flatx",
+        "search-flat-tt",
+        "search-tree-",
+        "search-tree-0",
+        "search-tree-+5",
+        "search-tree-tt-",
+        "search-tree-tt-0",
+        "search-tree-tt-+5",
+        "search-tree-ttx",
+    ] {
+        let e = config(bad).unwrap().unwrap_err();
+        assert!(e.contains(FORMS), "{bad}: {e}");
+    }
+}
+
+#[test]
+fn knob_suffixes() {
+    let (k, c) = config("search-tree-100-skip-opp2-pay3").unwrap().unwrap();
+    assert_eq!(k, Kind::Tree);
+    assert_eq!(
+        c,
+        Config {
+            sims: 100,
+            walk_cap: 48,
+            skip_pass: true,
+            opponent_limit: 2,
+            payment_plans: 3,
+            ..Config::DEFAULT
+        }
+    );
+    let (_, c) = config("search-tree-100-opp0").unwrap().unwrap();
+    assert_eq!(
+        c,
+        Config {
+            sims: 100,
+            walk_cap: 48,
+            opponent_nodes: false,
+            ..Config::DEFAULT
+        }
+    );
+    let (_, c) = config("search-tree-tt-100").unwrap().unwrap();
+    assert_eq!(config("search-tree-100-tt").unwrap().unwrap().1, c);
+    let (_, c) = config("search-tree-skip").unwrap().unwrap();
+    assert_eq!(
+        c,
+        Config {
+            skip_pass: true,
+            ..Config::DEFAULT
+        }
+    );
+    let (_, c) = config("search-tree-100-leaf1-settle").unwrap().unwrap();
+    assert_eq!(
+        c,
+        Config {
+            sims: 100,
+            walk_cap: 48,
+            leaf: Leaf::Played,
+            leaf_settle: Settle::Stack,
+            ..Config::DEFAULT
+        }
+    );
+    let hb = |n: &str| spec(n).unwrap().map(|(_, c, w)| (c, w));
+    let (c, w) = hb("search-tree-100-leaf1-settle-hbot").unwrap();
+    assert_eq!(
+        (c.sims, c.leaf, c.leaf_settle),
+        (100, Leaf::Played, Settle::Stack)
+    );
+    assert_eq!(w, Walk::Hbot);
+    let (c, w) = hb("search-tree-hbot").unwrap();
+    assert_eq!((c, w), (Config::DEFAULT, Walk::Hbot));
+    let (c, w) = hb("search-tree-tt-100-hbot").unwrap();
+    assert!(c.tt && c.sims == 100 && w == Walk::Hbot);
+    // SRCH-FLIP2: the default tree arm settles its leaves and walks with hbot;
+    // the flat strategy keeps the heuristic walk; the earlier arms have names.
+    assert_eq!(Config::DEFAULT.leaf_settle, Settle::Stack);
+    assert_eq!(hb("search-tree-100").unwrap().1, Walk::Hbot);
+    assert_eq!(hb("search-tree").unwrap(), (Config::DEFAULT, Walk::Hbot));
+    assert_eq!(hb("search-flat-100").unwrap().1, Walk::Heuristic);
+    assert_eq!(hb("search-tree-100-settle-hbot"), hb("search-tree-100"));
+    let (c, w) = hb("search-tree-100-nosettle-heuristic").unwrap();
+    assert_eq!((c.leaf_settle, w), (Settle::None, Walk::Heuristic));
+    assert_eq!(hb("search-tree-100-heuristic").unwrap().1, Walk::Heuristic);
+    assert_eq!(
+        hb("search-tree-100-nosettle").unwrap().0.leaf_settle,
+        Settle::None
+    );
+    assert_eq!(config("search-tree-100-hbot").unwrap().unwrap().1.sims, 100);
+    let (_, c) = config("search-tree-100-pay2-settle").unwrap().unwrap();
+    assert!(c.payment_plans == 2 && c.leaf_settle == Settle::Stack && c.leaf == Leaf::Played);
+    let (_, c) = config("search-tree-100-tt-skip-opp6-pay1")
+        .unwrap()
+        .unwrap();
+    assert!(c.tt && c.skip_pass && c.opponent_limit == 6 && c.payment_plans == 1);
+    // A weight row is an arm (LEAF-1): the plain and played rows by their
+    // numbers, and a row no named leaf has.
+    let row = |n: &str| config(n).unwrap().unwrap().1.leaf.weights();
+    assert_eq!(row("search-tree-100-w1.2.1.1.2"), Weights::PLAIN);
+    assert_eq!(row("search-tree-100-w1.2.3.1.2-settle"), Weights::PLAYED);
+    assert_eq!(row("search-tree-100-leaf1"), Weights::PLAYED);
+    // A sixth entry weighs a spell on the stack (LEAF-3); left out, it is 0.
+    assert_eq!(row("search-tree-100-w1.2.3.1.2.2"), Weights::COUNTED);
+    assert_eq!(row("search-tree-100-w1.2.3.1.2.0"), Weights::PLAYED);
+    let (_, c) = config("search-tree-100-w1.0.3.1.2-settle")
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (c.leaf, c.leaf_settle),
+        (
+            Leaf::Weighted(Weights {
+                hand: 0,
+                ..Weights::PLAYED
+            }),
+            Settle::Stack
+        )
+    );
+    for bad in [
+        "search-tree-100-w",
+        "search-tree-100-w1.2.3.1",
+        "search-tree-100-w1.2.3.1.-2",
+        "search-tree-100-w1.2.100.1.2",
+        "search-tree-100-w1.2.3.1.2.2.0",
+        "search-tree-100-w1.2.3.1.2.100",
+        "search-tree-100-w1.2.3.1.2.",
+        "search-tree-100-leaf1-w1.2.3.1.2",
+        "search-tree-100-settle-w1.2.3.1.2",
+        "search-flat-100-w1.2.3.1.2",
+        "search-tree-100-opp2-skip",
+        "search-tree-100-skip-tt",
+        "search-tree-100-opp7",
+        "search-tree-100-opp",
+        "search-tree-100-opp+2",
+        "search-tree-100-pay0",
+        "search-tree-100-pay4",
+        "search-tree-100-pay2-opp2",
+        "search-tree-100-skip-skip",
+        "search-tree-100-settle-leaf1",
+        "search-tree-100-leaf1-leaf1",
+        "search-tree-100-settle-settle",
+        "search-tree-100-leaf2",
+        "search-tree-100-hbot-settle",
+        "search-tree-100-hbot-hbot",
+        "search-tree-100-heuristic-nosettle",
+        "search-tree-100-hbot-heuristic",
+        "search-tree-100-settle-nosettle",
+        "search-flat-100-nosettle",
+        "search-flat-100-heuristic",
+        "search-tree-100-hbot-leaf1",
+        "search-tree-100-hbots",
+        "search-flat-100-hbot",
+        "search-flat-hbot",
+        "search-flat-100-leaf1",
+        "search-flat-100-settle",
+        "search-flat-100-skip",
+        "search-flat-100-opp2",
+        "search-flat-100-pay2",
+    ] {
+        let e = config(bad).unwrap().unwrap_err();
+        assert!(e.contains(FORMS), "{bad}: {e}");
+    }
+}

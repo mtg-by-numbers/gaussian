@@ -85,6 +85,7 @@ pub mod ch_flag;
 pub mod sig;
 
 pub mod adopt;
+mod attacked;
 mod base;
 mod cda;
 pub mod chosen;
