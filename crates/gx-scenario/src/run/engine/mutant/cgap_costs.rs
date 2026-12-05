@@ -1,7 +1,7 @@
 //! `gx-scenario::run::engine::mutant::cgap_costs`: the wrong engines of the
 //! compile-gap costs lane: activated costs the compiler newly carries
 //! (hybrid and Phyrexian symbols, CR 107.4e, 107.4f; `{X}`, CR 107.3k; a
-//! random discard, CR 701.9b; CR 602.2b).
+//! random discard, CR 701.9b; cards exiled from a graveyard, CR 406.2; CR 602.2b).
 
 use super::hooks::Hooks;
 
@@ -24,6 +24,9 @@ group! {
     /// A chosen discard leg is not counted with a random one against the hand:
     /// each leg is tested alone (CR 601.2h, 118.3, 602.2b broken).
     DiscardLegsSeparate,
+    /// A cost that exiles cards from your graveyard takes them from the
+    /// battlefield instead (CR 406.2, 602.2b broken).
+    YardExileFromBattlefield,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -52,6 +55,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::DiscardLegsSeparate,
     &["602.2b"],
     &["a-chosen-and-random-discard-legs-need-the-sum-in-hand"],
+), (
+    M::YardExileFromBattlefield,
+    &["406.2"],
+    &["an-exile-from-graveyard-cost-takes-cards-from-your-graveyard"],
 )];
 
 /// The module (or mechanism) each wrong engine breaks.

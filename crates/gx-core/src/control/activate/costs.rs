@@ -59,6 +59,7 @@ mod random;
 pub(super) mod reduce;
 mod requires;
 mod tap;
+mod yard;
 use life::pay_life;
 pub(super) use lost::{lost, lost_with};
 pub use loyalty::{ECHO_LINK, OBJECT_MARKS, UNEARTHED_LINK, clear_turn_marks};
@@ -124,11 +125,7 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     };
     let n = cx.g.regions().n;
-    let want = if l.kind == leg::DISCARD {
-        zone::hand(usize::from(seat))
-    } else {
-        zone::battlefield(n)
-    };
+    let want = yard::zone_of(l.kind, seat, n);
     if z != want || st & status::PHASED_OUT != 0 {
         return false;
     }
@@ -148,7 +145,7 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(e) = gx_view::chars::get(&v, si) else {
         return false;
     };
-    if l.kind != leg::DISCARD && e.controller() != seat {
+    if yard::class(l.kind) == 0 && e.controller() != seat {
         return false;
     }
     let c = gx_view::chars::candidate(
@@ -190,11 +187,7 @@ fn pool<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> SlotSet {
     let mut set = [0u32; super::SLOT_WORDS];
     let r = cx.g.regions();
-    let z = if l.kind == leg::DISCARD {
-        zone::hand(usize::from(seat))
-    } else {
-        zone::battlefield(r.n)
-    };
+    let z = yard::zone_of(l.kind, seat, r.n);
     for &slot in zone::segment(r.order, r.zones, r.index, z) {
         if let Some(w) = set.get_mut(usize::from(slot) / 32) {
             *w |= 1 << (slot % 32);
@@ -228,7 +221,12 @@ fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 const fn chosen(k: u8) -> bool {
     matches!(
         k,
-        leg::SACRIFICE | leg::SACRIFICE_OTHER | leg::DISCARD | leg::MOVE | leg::MOVE_EXILE
+        leg::SACRIFICE
+            | leg::SACRIFICE_OTHER
+            | leg::DISCARD
+            | leg::MOVE
+            | leg::MOVE_EXILE
+            | spell_legs::EXILE_FROM_GRAVEYARD
     ) || power_x::records(k).is_some()
 }
 
@@ -281,14 +279,14 @@ fn pool_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     who: Who,
     legs: &[Leg],
-    discard: bool,
+    class: u8,
 ) -> bool {
     let mut sets = [[0u32; super::SLOT_WORDS]; POOL_LEGS];
     let mut need = [0u32; POOL_LEGS];
     let mut m = 0;
     for l in legs
         .iter()
-        .filter(|l| chosen(l.kind) && (l.kind == leg::DISCARD) == discard)
+        .filter(|l| chosen(l.kind) && yard::class(l.kind) == class)
     {
         let (Some(s), Some(n)) = (sets.get_mut(m), need.get_mut(m)) else {
             return false;
@@ -433,7 +431,7 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             });
             k >= l.n
         }),
-        _ => pool_ok(cx, who, ab.costs, false) && pool_ok(cx, who, ab.costs, true),
+        _ => (0..3).all(|c| pool_ok(cx, who, ab.costs, c)),
     }
 }
 
@@ -667,6 +665,10 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     // goes to exile as the cost (CR 400.3, 406.2).
     if matches!(l.kind, leg::MOVE | leg::MOVE_EXILE) {
         return moved::pay(cx, f, o, l.kind == leg::MOVE_EXILE);
+    }
+    // CR 406.2, 602.2b: the chosen card leaves the graveyard for exile.
+    if l.kind == spell_legs::EXILE_FROM_GRAVEYARD {
+        return moved::pay(cx, f, o, true);
     }
     // CR 400.7j: the power the leg records is the object's as it is
     // sacrificed, so it is read before the move.

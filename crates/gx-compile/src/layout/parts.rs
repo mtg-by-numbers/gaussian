@@ -151,6 +151,9 @@ fn move_leg(
     to: Destination,
     st: &Subtypes,
 ) -> Result<spell::Leg, Refusal> {
+    if let Some(r) = yard_leg(set, count, to, st) {
+        return r;
+    }
     // CR 602.2b: "exile this" / "return this to its owner's hand" moves the
     // source, which the activator chose nothing for; the ability's effect
     // then reads its last-known information (CR 608.2h).
@@ -677,4 +680,35 @@ fn random_discard(count: u8, f: &Filter) -> Result<spell::Leg, Refusal> {
         n: u16::from(count),
         filter: gx_prog::filter::Filter::ANY,
     })
+}
+
+/// "Exile N cards from your graveyard" (CR 118.3, 602.2b, 406.2): the
+/// activator's own graveyard only, the activator choosing each card; a card
+/// the filter names the source of ("another") stays refused. `None` when the
+/// set is not a graveyard, so the caller reads it as any other move.
+pub(crate) fn yard_leg(
+    set: &ObjSet,
+    count: u8,
+    to: Destination,
+    st: &Subtypes,
+) -> Option<Result<spell::Leg, Refusal>> {
+    let ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players,
+        filter: f,
+    } = set
+    else {
+        return None;
+    };
+    let own = *players == Some(PlayerSet::One(PlayerRef::You));
+    if !own || to != Destination::Exile || count == 0 || mentions_source(f) {
+        return Some(Err("engine:cost move".into()));
+    }
+    Some(
+        filter::compile(f, Site::Other, st).map(|filter| spell::Leg {
+            kind: gx_prog::spell_legs::EXILE_FROM_GRAVEYARD,
+            n: u16::from(count),
+            filter,
+        }),
+    )
 }

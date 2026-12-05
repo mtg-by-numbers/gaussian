@@ -114,6 +114,13 @@ fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
             filter: gx_prog::filter::Filter::ANY,
         },
         CostPart::PayLife(_) => return Err("engine:cost life".into()),
+        // CR 118.3, 602.2b, 406.2: exile cards from the payer's graveyard.
+        CostPart::Move { set, count, to } => {
+            match crate::layout::parts::yard_leg(set, *count, *to, st) {
+                Some(r) => r.map_err(|_| "engine:cost part".to_owned())?,
+                None => return Err("engine:cost part".into()),
+            }
+        }
         _ => return Err("engine:cost part".into()),
     })
 }

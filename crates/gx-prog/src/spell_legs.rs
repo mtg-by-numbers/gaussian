@@ -23,3 +23,9 @@ pub const SACRIFICE_MANA_VALUE: u8 = 27;
 pub const MOVE_SELF: u8 = 28;
 /// [`MOVE_SELF`], to exile (CR 118.3, 406.2).
 pub const MOVE_SELF_EXILE: u8 = 29;
+/// Exile `n` cards from the activator's own graveyard as a cost (CR 118.3,
+/// 602.2b, 406.2): one `Choose` decision per card, each a card of that
+/// graveyard that passes the filter, whoever controls nothing (a card in a
+/// graveyard has no controller); the ability's own source is no candidate when
+/// the cost also takes it away.
+pub const EXILE_FROM_GRAVEYARD: u8 = 30;

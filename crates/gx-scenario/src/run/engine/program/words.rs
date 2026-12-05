@@ -591,6 +591,7 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
             LegWord::MoveToHand(n, fw) | LegWord::MoveToExile(n, fw) => {
                 move_leg(matches!(l, LegWord::MoveToHand(..)), *n, fw, ids, m)
             }
+            LegWord::ExileFromGraveyard(n, fw) => super::cr2_costs::yard_leg(*n, fw, ids, m),
             LegWord::MoveThisToHand | LegWord::MoveThisToExile => {
                 Ok(self_move_leg(matches!(l, LegWord::MoveThisToHand), m))
             }

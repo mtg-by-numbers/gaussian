@@ -81,6 +81,11 @@ pub(super) fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
             let n = count(c, "a move count")?;
             LegWord::MoveToExile(n, filter_words(line, &c.string("a filter")?)?)
         }
+        // CR 118.3, 602.2b, 406.2: N cards of the controller's graveyard exiled.
+        "exile-from-graveyard" => {
+            let n = count(c, "an exile count")?;
+            LegWord::ExileFromGraveyard(n, filter_words(line, &c.string("a filter")?)?)
+        }
         // CR 118.3, 602.2b: the source itself leaves, so no count and no
         // filter (CR 400.3, 406.2).
         "move-this-to-hand" => LegWord::MoveThisToHand,
@@ -105,7 +110,7 @@ pub(super) fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
             return err(
                 line,
                 format!(
-                    "cost {w:?}: sacrifice, discard, pay life, tap, tap-power, move-to-hand, move-to-exile, move-this-to-hand, move-this-to-exile or a counter"
+                    "cost {w:?}: sacrifice, discard, pay life, tap, tap-power, move-to-hand, move-to-exile, exile-from-graveyard, move-this-to-hand, move-this-to-exile or a counter"
                 ),
             );
         }
