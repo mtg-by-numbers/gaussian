@@ -63,10 +63,11 @@ pub(super) fn seed_walk(
     let set = r.work.sets.get(..r_words).unwrap_or(&[]);
     #[cfg(debug_assertions)]
     bump_words_visited(set.len());
+    let sizes = base::sizes_live(r.facts, r.prog);
     for si in derive::members(set) {
         count += 1;
         if let Some(x) = r.work.walk.get_mut(si) {
-            *x = base(r.facts, r.prog, si);
+            *x = base::base(r.facts, r.prog, si, sizes);
         }
     }
     if counted {

@@ -1,9 +1,12 @@
 //! `derived`'s dirty bits and generations, as `emit` sees them (03, D11).
 
+use crate::event::EventKind;
 use crate::event::facet::{self, FacetSet};
-use crate::event::{EventKind, WRITES};
 
+mod reads;
 mod take;
+
+pub use reads::{ANY_READ, CHARS_READS, SEAT_ONLY_READS, STALES, VIEW_READS, stale_of};
 
 /// View generations in `derived` (16, after the 64 facet generations; D11).
 pub const VIEWS: usize = 16;
@@ -40,137 +43,6 @@ pub const CE_RECORDS: usize = 10;
 /// slot-sized walk over `derived` runs to it, and every slot-indexed byte at
 /// or past it is still zero, as in [`EmitDerived::ZERO`](super::EmitDerived).
 pub const SLOT_HIGH: usize = 14;
-
-/// The store facets each view reads, on slots or seats, by view id (06 to 09;
-/// gx-view's `derive::SPECS` asserts its inputs equal these at compile time).
-/// Views 5 to 15 read nothing yet.
-pub const VIEW_READS: [FacetSet; VIEWS] = [
-    // ce (06)
-    facet::ZONE
-        | facet::CE
-        | facet::CHARS_BASE
-        | facet::CONTROLLER
-        | facet::TIMESTAMP
-        | facet::ATTACH
-        | facet::PHASING
-        | facet::FACE_DOWN
-        | facet::DESIGNATION
-        | facet::COUNTERS,
-    // chars (06)
-    facet::ZONE
-        | facet::INCARNATION
-        | facet::CHARS_BASE
-        | facet::COUNTERS
-        | facet::TIMESTAMP
-        | facet::ATTACH
-        | facet::CONTROLLER
-        | facet::OWNER
-        | facet::DESIGNATION
-        | facet::CE
-        | facet::TAPPED
-        | facet::PHASING
-        | facet::FACE_DOWN
-        | facet::COMBAT
-        | facet::CONTROL_SINCE
-        | facet::STACK
-        | facet::SEAT_STATUS,
-    // trig_index (08)
-    facet::ZONE
-        | facet::INCARNATION
-        | facet::CHARS_BASE
-        | facet::PHASING
-        | facet::FACE_DOWN
-        | facet::DELAYED,
-    // repl_index (07)
-    facet::ZONE
-        | facet::INCARNATION
-        | facet::CHARS_BASE
-        | facet::PHASING
-        | facet::FACE_DOWN
-        | facet::DESIGNATION
-        | facet::LINK
-        | facet::CONTROLLER
-        | facet::COUNTERS
-        | facet::SHIELDS
-        | facet::CE,
-    // sba_cand (09), which also keeps the activation sets (05)
-    facet::ZONE
-        | facet::INCARNATION
-        | facet::CHARS_BASE
-        | facet::DAMAGE
-        | facet::DEATHTOUCHED
-        | facet::COUNTERS
-        | facet::CONTROLLER
-        | facet::PHASING
-        | facet::ATTACH
-        | facet::TIMESTAMP
-        | facet::LIFE
-        | facet::SEAT_COUNTERS
-        | facet::SEAT_STATUS
-        | facet::CMDR_DAMAGE
-        | facet::GAME
-        | facet::DESIGNATION,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-];
-
-/// The views a bump of facets `f` makes stale: those whose [`VIEW_READS`]
-/// meet `f`, as a mask of view bits.
-pub const fn stale_of(f: FacetSet) -> u32 {
-    let (mut m, mut bit) = (0u32, 1u32);
-    let mut rest: &[FacetSet] = &VIEW_READS;
-    while let [r, tail @ ..] = rest {
-        if *r & f != 0 {
-            m |= bit;
-        }
-        bit <<= 1;
-        rest = tail;
-    }
-    m
-}
-
-/// [`stale_of`] of each kind's write-set, by kind ordinal: what `emit` clears
-/// from the fresh mask (one load per event).
-pub const STALES: [u32; 128] = {
-    let mut t = [0u32; 128];
-    let mut out: &mut [u32] = &mut t;
-    let mut src: &[FacetSet] = &WRITES;
-    while let ([o, out_tail @ ..], [w, src_tail @ ..]) = (out, src) {
-        *o = stale_of(*w);
-        out = out_tail;
-        src = src_tail;
-    }
-    t
-};
-
-/// The slot facets `chars` reads: its `SLOT_INPUTS` in gx-view, which asserts
-/// its equality at compile time. A slot marking that meets it sets the slot's
-/// `chars`-only dirty-summary bit ([`CHARS_SET`]), so a `chars` refresh walks
-/// only slots it has something to read in (06 "Incremental behaviour").
-/// [`VIEW_READS`]' `chars` row is this set plus the seat header facet
-/// `SEAT_STATUS`, which no slot mask holds.
-pub const CHARS_READS: FacetSet = VIEW_READS[1] & !facet::SEAT_STATUS;
-
-/// Every facet some view reads: a slot marking that meets it sets the
-/// slot's dirty-summary bit (03 "Incremental behaviour").
-pub const ANY_READ: FacetSet = {
-    let mut m = 0;
-    let mut rest: &[FacetSet] = &VIEW_READS;
-    while let [r, tail @ ..] = rest {
-        m |= *r;
-        rest = tail;
-    }
-    m
-};
 
 /// Views with an owed set (03 "Incremental behaviour"): `trig_index`,
 /// `repl_index` and `sba_cand`, the views a game may leave unpulled for many
@@ -332,11 +204,15 @@ impl DerivedRegions<'_> {
     /// when `f` meets a view's inputs, the slot's dirty-summary bit (03
     /// "Incremental behaviour"). Nothing else may set a slot's mask bits.
     /// Its signature is stable: rollback's offset-to-facet table calls it.
+    /// Facets views read only on seats ([`SEAT_ONLY_READS`]) are not kept in
+    /// a slot mask: no reader tests them there, and a slot holding one would
+    /// stay in the summary until some take cleared it, which none does.
     #[inline]
     pub fn set_dirty_slot(&mut self, slot: usize, f: FacetSet) {
         if slot >= self.s {
             return;
         }
+        let f = f & !SEAT_ONLY_READS;
         // One compare per marking: a slot past the mark raises it (SLOT_HIGH).
         // The raw word, not `high()`: `slot < s` here, and a raw mark at or
         // past S can never be raised by a slot below S, so the clamp is moot.
@@ -346,11 +222,20 @@ impl DerivedRegions<'_> {
         if let Some(w) = self.dirty.as_chunks_mut::<8>().0.get_mut(slot) {
             *w = (u64::from_le_bytes(*w) | f).to_le_bytes();
         }
-        // Unconditional: a summary bit is a superset, and the first `take`
-        // of a slot holding no read facet clears it.
+        // Only a marking that meets [`ANY_READ`] sets the summary bit: the
+        // summary is a superset of the slots whose mask holds a facet some
+        // view reads, and every reader tests a slot's mask against its own
+        // read-set (a subset of `ANY_READ`) before acting on it, so a slot
+        // marked only in facets no view reads (a draw's `ORDER`, `KNOWN` and
+        // tallies on every library card) is one every reader skips. Leaving
+        // its bit clear spares each summary walk (the quiet tests, the
+        // takes, `sba_cand`'s re-test) a pass over the library until a take
+        // clears it.
         let (marks, chars_at) = (&mut *self.marks, self.chars_at);
         let (byte, bit) = (slot / 8, 1u8 << (slot % 8));
-        if let Some(b) = marks.get_mut(byte) {
+        if f & ANY_READ != 0
+            && let Some(b) = marks.get_mut(byte)
+        {
             *b |= bit;
         }
         // The `chars` summary names only the slots `chars` has a facet to read
