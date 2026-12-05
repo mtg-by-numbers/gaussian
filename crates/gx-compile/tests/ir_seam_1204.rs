@@ -217,11 +217,9 @@ fn layouts_two_variants_refuse_by_name() {
 // --- Lowering seam (SEAM-LOW-1): CR 702.84a, 702.33g.
 
 #[test]
-fn unearth_and_kicked_only_targets_refuse_by_name() {
-    assert_eq!(
-        kw(Keyword::Unearth(ManaCost::default())),
-        want("engine:unearth")
-    );
+fn unearth_compiles_and_kicked_only_targets_refuse_by_name() {
+    // CEN-4c built unearth (`gx_compile::cycling::unearth`, tests/unearth.rs).
+    assert_eq!(kw(Keyword::Unearth(ManaCost::default())), None);
     let body = Body {
         targets: vec![Target {
             kind: TargetKind::KickedOnly(TargetBase::Any),

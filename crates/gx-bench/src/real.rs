@@ -465,6 +465,9 @@ impl Program for RealBook {
         let card = self.dfc.row_of(card, f);
         self.hand.of_card(card)
     }
+    fn has_graveyard_abilities(&self) -> bool {
+        self.hand.yard()
+    }
     fn has_cda(&self) -> bool {
         self.cda.any()
     }

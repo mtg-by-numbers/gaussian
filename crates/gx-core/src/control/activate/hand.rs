@@ -1,4 +1,4 @@
-//! `gx-core::control::activate` abilities worked from a hand (CR 702.29, 602.2, 113.6b).
+//! `gx-core::control::activate` abilities worked from a hand or a graveyard (CR 702.29, 702.84a, 602.2, 113.6b).
 //!
 //! A card in a hand has no abilities of its own (CR 113.6b) except the ones
 //! that say they work from there, and cycling does (CR 702.29a). The program
@@ -23,6 +23,12 @@
 //! (CR 702.29c): the cost stage (`activate/costs.rs`) marks the discard it
 //! emits with `gx_state::event::emit::CYCLED`.
 //!
+//! Abilities that work from a graveyard (CR 113.6b; unearth, 702.84a) ride
+//! the same mask with row `zone` 2 ([`zone_of`]): when
+//! `Program::has_graveyard_abilities`, the walk adds `seat`'s own graveyard
+//! to the hand's slots (a graveyard is its owner's, CR 404.1), so the codes
+//! stay in slot order, and the ability's own timing holds (CR 602.5d).
+//!
 //! Cost: a program with none pays one bool. With some, one walk over the
 //! seat's hand segment per priority listing (seven cards typically), one
 //! mask read per card, and `ready_in` only for a card whose mask is set.
@@ -40,18 +46,35 @@ use super::{Afford, operand, try_ready_in};
 /// discard the ability's cost pays is a cycling (CR 702.29c).
 pub(super) const CYCLING: u8 = 1 << 7;
 
-/// Whether `zone` is a player's hand (a zone code below the battlefield's
-/// whose index is 1 mod 3, `gx_state::zone`).
-pub(super) fn in_hand(zone: u8, bf: u8) -> bool {
-    zone < bf && zone % 3 == 1
+/// `Ability.zone` of an ability its owner's graveyard works
+/// (`gx_compile::cycling::GRAVEYARD`, CR 702.84a).
+const GRAVEYARD: u8 = 2;
+
+/// The `Ability.zone` an ability of a card in `zone` must have to work
+/// there: 1 in a hand, 2 in a graveyard (index 2 mod 3 below the
+/// battlefield's), else 0, the battlefield's (CR 113.6, 113.6b).
+pub(super) fn zone_of(zone: u8, bf: u8) -> u8 {
+    if zone < bf && !zone.is_multiple_of(3) {
+        zone % 3
+    } else {
+        0
+    }
+}
+
+/// Whether an ability whose row zone is `ab_zone` works from a card in
+/// `zone` (CR 113.6b: an ability that says where it works works only there).
+pub(super) fn zone_ok(ab_zone: u8, zone: u8, bf: u8) -> bool {
+    let want = ab_zone & !CYCLING;
+    want == zone_of(zone, bf)
+        || (want == GRAVEYARD && gx_state::mutant::on("graveyard-ability-anywhere"))
 }
 use crate::control::cast::SlotWalk;
 use crate::control::{Ctx, GameStore, StepError};
 use crate::legal::{Held, Sink, class, code};
 
 /// The printed card and face of the card in `slot` when it is in `seat`'s
-/// hand and the program gives it hand abilities (a bit per index), else
-/// `None`.
+/// hand (or graveyard, for a program with graveyard abilities) and the
+/// program gives it hand abilities (a bit per index), else `None`.
 fn printed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -59,7 +82,12 @@ fn printed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Option<(u16, u8, u8)> {
     let prog = cx.env.derive.prog;
     let s = cx.g.regions().slots.get(usize::from(slot)).copied()?;
-    if s.zone != zone::hand(usize::from(seat)) {
+    // CR 113.6b, 702.84a: an ability that works from a graveyard works from
+    // its owner's, and a graveyard is its owner's (CR 404.1).
+    let seat = usize::from(seat);
+    if s.zone != zone::hand(seat)
+        && !(s.zone == zone::graveyard(seat) && prog.has_graveyard_abilities())
+    {
         return None;
     }
     let mask = prog.hand_abilities(s.card, s.face);
@@ -110,6 +138,17 @@ fn walk_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.pull(ViewId::Chars)?;
     let prog = cx.env.derive.prog;
     let mut walk = SlotWalk::hand(cx.g, seat);
+    if prog.has_graveyard_abilities() {
+        let r = cx.g.regions();
+        for &s in zone::segment(
+            r.order,
+            r.zones,
+            r.index,
+            zone::graveyard(usize::from(seat)),
+        ) {
+            walk.insert(s);
+        }
+    }
     let mut af = Afford::new();
     while let Some(slot) = walk.pop() {
         let Some((card, face, mut want)) = printed(cx, seat, slot) else {

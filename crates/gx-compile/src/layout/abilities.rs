@@ -110,7 +110,7 @@ pub(super) fn abilities<'a>(
         let (s0, t0, a0) = (row.statics.len(), row.triggers.len(), row.abilities.len());
         match a {
             Ability::Keyword(k) => {
-                crate::mech::keyword(k.clone(), c, row, st)?;
+                crate::cycling::unearth::keyword(k, c, row, st, (&mut ta, &mut ea))?;
                 ta.resize(row.abilities.len(), Vec::new());
                 ea.resize(row.abilities.len(), Vec::new());
             }

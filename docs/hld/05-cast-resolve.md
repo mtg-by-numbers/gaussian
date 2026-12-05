@@ -289,6 +289,15 @@ face). The discard that pays a cycling cost is marked with the cycled flag
 (`emit::CYCLED`, `ZoneMove` flags bit 2 under cause `Discard`, CR 702.29c), and
 the hand's codes merge into the battlefield's by slot (`legal::Held`).
 
+**Abilities that work from a graveyard** (CR 113.6b; unearth, 702.84a) ride the
+same mask: their row's `zone` is 2 (`gx_compile::cycling::GRAVEYARD`) where a
+hand ability's is 1. When `Program::has_graveyard_abilities` is true the walk
+adds the seat's own graveyard segment to its hand's slots (a graveyard is its
+owner's, CR 404.1), so the codes stay in slot order; `ready_in` asks that the
+row's zone match where the card is (`hand::zone_ok`), and the ability keeps its
+own timing (unearth's sorcery speed, 602.5d). A program with none pays the one
+bool.
+
 `mana_potential` keeps, past the activation sets, one 368-byte entry per seat:
 the key it was built under and the seat's `Supply`. `cast_cand` keeps one
 2,560-byte memo per seat: the key, three segment counts and up to 636 action
