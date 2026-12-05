@@ -1,0 +1,71 @@
+# Four seats. A real enchantment (Oracle id 19a2f0a0-9e68-4982-a5f5-b77d805befd7):
+# "At the beginning of your upkeep, choose one that hasn't been chosen" (four
+# modes, the last "you lose the game"). The card restricts its own mode choice,
+# so a mode chosen for it before cannot be chosen (CR 700.2b): at the first
+# upkeep every mode is offered and the third (draw two cards) is chosen; at the
+# controller's next upkeep the third is not offered again and the others are.
+# Choosing "you lose the game" makes the controller lose.
+scenario a-mode-chosen-before-is-not-offered-again
+cites 700.2b
+source cr-rule 700.2b
+seats 4
+format commander
+tag modes trigger turn oracle multiplayer
+def "Bound Pact" oracle 19a2f0a0-9e68-4982-a5f5-b77d805befd7
+
+[setup]
+card p1 battlefield "Bound Pact" as @pact
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+offered mode 2
+offered mode 3
+
+[actions]
+p1 choose 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 2
+
+[actions]
+p1 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+not-offered mode 2
+offered mode 3
+
+[actions]
+p1 choose 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+lost p1
+alive p2

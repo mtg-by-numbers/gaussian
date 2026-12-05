@@ -369,6 +369,9 @@ impl Program for NonDefault {
     fn mode_pick(&self, _: u16) -> gx_prog::spell::ModePick {
         SAMPLE_PICK
     }
+    fn mode_history(&self, _: u16) -> u8 {
+        gx_prog::spell::mode_history::THIS_GAME
+    }
     fn has_hand_abilities(&self) -> bool {
         true
     }
@@ -548,6 +551,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert!(p.has_count_status());
     assert_eq!(p.mode_targets(1), &[0, 1]);
     assert_eq!(p.mode_pick(1), SAMPLE_PICK);
+    assert_eq!(p.mode_history(1), gx_prog::spell::mode_history::THIS_GAME);
     assert!(p.has_hand_abilities());
     assert_eq!(p.hand_abilities(1, 0), 0b11);
     assert!(p.has_cda());

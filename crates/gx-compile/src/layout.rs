@@ -131,6 +131,9 @@ pub struct TriggerRow {
     /// A modal trigger's first target index of each mode, then the total
     /// (CR 603.3c, 700.2c); empty when it is not modal.
     pub mode_targets: Vec<u8>,
+    /// How long its chosen modes are not offered again
+    /// (`gx_prog::spell::mode_history`; CR 700.2b, 603.3c).
+    pub mode_history: u8,
 }
 
 impl Default for TriggerRow {
@@ -151,6 +154,7 @@ impl Default for TriggerRow {
             batch: false,
             modes: 0,
             mode_targets: Vec::new(),
+            mode_history: 0,
         }
     }
 }
@@ -405,6 +409,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     let rest = from_library(ev, rest);
     let filter = filter::compile(&rest, Site::Other, st)?;
     let (modes, mode_targets) = parts::trigger_modes(body, targets.len())?;
+    let mode_history = routine::m1p::fight::mode_history(body)?;
     let c = routine::compile_trigger(body, st, routine::became_in(ev))?;
     if usize::from(c.targets) > targets.len() {
         return Err("compile:target register".into());
@@ -442,6 +447,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         batch,
         modes,
         mode_targets,
+        mode_history,
     })
 }
 

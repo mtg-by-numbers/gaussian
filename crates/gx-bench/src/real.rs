@@ -448,6 +448,9 @@ impl Program for RealBook {
     fn mode_pick(&self, routine: u16) -> gx_prog::spell::ModePick {
         self.modes.pick_of_routine(routine)
     }
+    fn mode_history(&self, routine: u16) -> u8 {
+        self.modes.history_of_routine(routine)
+    }
     fn trigger_cond(&self, routine: u16) -> gx_prog::spell::Cond {
         self.trigger_cond_of(routine)
     }
