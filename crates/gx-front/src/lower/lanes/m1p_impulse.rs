@@ -161,7 +161,7 @@ fn pairs(ins: &[Value]) -> Result<Option<Value>, Refusal> {
         );
         i += 1;
     }
-    Ok(changed.then(|| Value::Arr(out)))
+    Ok(changed.then_some(Value::Arr(out)))
 }
 
 /// The count and result id of an instruction that exiles the top cards of the

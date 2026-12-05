@@ -300,7 +300,7 @@ impl World {
     /// The `(turn, active seat, step)` of the game now.
     fn at(&self) -> (u32, u8, u8) {
         let p = &self.g.turn_plan;
-        (u32::from(p.turn_no), p.active, p.cursor)
+        (p.turn_no, p.active, p.cursor)
     }
 
     /// Passes until a priority decision where `pred` holds.

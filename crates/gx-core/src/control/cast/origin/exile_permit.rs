@@ -86,7 +86,7 @@ fn valid(v: u16, seat: u8, turn: u32, cursor: u8) -> bool {
     if (v & 7) as u8 != seat {
         return false;
     }
-    if gx_state::mutant::on("impulse-window-outlives") {
+    if outlives() {
         return true;
     }
     let (mode, t) = parts(v);
@@ -240,9 +240,7 @@ fn due<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let (mode, t) = parts(rec.value);
         let seat = (rec.value & 7) as u8;
         match mode {
-            THIS_TURN | TURN_END
-                if t != turn & 0x7FF && !gx_state::mutant::on("impulse-window-outlives") =>
-            {
+            THIS_TURN | TURN_END if t != turn & 0x7FF && !outlives() => {
                 return Some((i, None));
             }
             NEXT_TURN | NEXT_END if seat == active && t != turn & 0x7FF => {
@@ -273,4 +271,10 @@ pub(in crate::control) fn lands<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     while let Some(s) = found.pop() {
         walk.insert(s);
     }
+}
+
+/// The engine point of the `ImpulseWindowOutlives` mutant: a window that does
+/// not end. One site, read by the listing and the sweep.
+fn outlives() -> bool {
+    gx_state::mutant::on("impulse-window-outlives")
 }

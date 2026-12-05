@@ -72,7 +72,7 @@ impl Exec<'_> {
                 k += 1;
             }
             (
-                u32::from(r.turn_plan.turn_no),
+                r.turn_plan.turn_no,
                 r.turn_plan.active,
                 r.turn_plan.cursor,
                 zone::exile(r.n),
