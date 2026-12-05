@@ -6,12 +6,13 @@
 //! | `ChooseObjects { player: you, objects: battlefield Permanent set (you control), count: AsManyAsCan 1 }` then `Move { Selected(r) -> OwnersHand }` | `Effect::ChooseMove { player: You, set, to: Hand }` |
 //! | `ChooseObjects { player: you, objects: your-hand Card set, count: AsManyAsCan 1 }` then `Move { Selected(r) -> Battlefield[tapped] (you control) }` | `Effect::PutFromHand { filter, upto: 1, tapped }` |
 //!
-//! One more shape rides the same hooks, accepted by [`exempt`] only where
+//! Two more shapes ride the same hooks, each accepted by [`exempt`] only where
 //! every use of its kind in the ability is the shape:
 //!
 //! | Operation | Lowers to |
 //! |---|---|
 //! | `Sacrifice { players: One(AbilityController), objects: battlefield Zone, choose: AnyNumber }` (`Count::AnyNumber`; lowered by `lower::sacrifice`) | `Effect::SacrificeAny` (CR 701.21a, 608.2d) |
+//! | `SetTapped { objects: One(AttachedToCurrentOrLastKnown(Source)), tapped: true }` | `Effect::Tap(One(AttachedToSourceLki))` (CR 608.2h, 303.4) |
 //!
 //! The pair is matched in [`pair`] (asked from `ability::instructions`, before
 //! the single-instruction arms) and [`exempt`] lets `lower::judge` accept the
@@ -20,12 +21,12 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
-use super::Hooks;
+use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::set;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::effect::{Destination, Effect};
-use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`): none, the
 /// pair is accepted through [`exempt`] so a lone `ChooseObjects` still refuses.
@@ -34,6 +35,7 @@ pub const KINDS: &[&str] = &[];
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {
+    effect: Some(effect),
     exempt: Some(exempt),
     ..Hooks::NONE
 };
@@ -220,6 +222,24 @@ pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
     Some((2, lowered))
 }
 
+/// Whether `a` (a `SetTapped`'s arguments) taps the one object the source is
+/// attached to or was last attached to.
+fn taps_last_known_host(a: &Value) -> bool {
+    let o = field(a, "objects");
+    let r = args(o);
+    kind(o) == Some("One")
+        && kind(r) == Some("AttachedToCurrentOrLastKnown")
+        && kind(args(r)) == Some("Source")
+        && matches!(a.get("tapped"), Some(Value::Bool(true)))
+}
+
+/// A `SetTapped` of the source's current-or-last-known host (CR 608.2h,
+/// 303.4); any other operation keeps today's lowering.
+fn effect(k: &str, a: &Value) -> Answer<Effect> {
+    (k == "SetTapped" && taps_last_known_host(a))
+        .then_some(Ok(Effect::Tap(ObjSet::One(ObjRef::AttachedToSourceLki))))
+}
+
 /// Whether `a` is a `Sacrifice` of any number of the controller's permanents
 /// of a battlefield set (the arguments of the operation).
 fn sacrifices_any(a: &Value) -> bool {
@@ -252,15 +272,32 @@ fn any_number_only_in_sacrifice(v: &Value) -> bool {
     }
 }
 
+/// Whether every `AttachedToCurrentOrLastKnown` reference in `v` sits in a
+/// `SetTapped` that [`effect`] lowers.
+fn host_only_in_tap(v: &Value) -> bool {
+    if let Some(xs) = v.arr() {
+        return xs.iter().all(host_only_in_tap);
+    }
+    match kind(v) {
+        Some("SetTapped") if taps_last_known_host(args(v)) => true,
+        Some("AttachedToCurrentOrLastKnown") => false,
+        _ => v
+            .obj()
+            .is_none_or(|kv| kv.iter().all(|(_, x)| host_only_in_tap(x))),
+    }
+}
+
 /// Whether the kind `k` is lowered here inside ability `a`: every
 /// `ChooseObjects` instruction is a pair [`pair`] takes, every `AnyNumber`
-/// count a controller's sacrifice.
+/// count a controller's sacrifice, every last-known host the tap [`effect`] takes.
 fn exempt(a: &Value, k: &str) -> bool {
     match k {
         "Operation::ChooseObjects" => all_paired(a),
         // CR 701.21a, 608.2d: a count of "any number" lowers only as the
         // controller's sacrifice of battlefield permanents.
         "Count::AnyNumber" => any_number_only_in_sacrifice(a),
+        // CR 608.2h, 303.4: the reference lowers only as the one tap of it.
+        "ObjectRef::AttachedToCurrentOrLastKnown" => host_only_in_tap(a),
         _ => false,
     }
 }

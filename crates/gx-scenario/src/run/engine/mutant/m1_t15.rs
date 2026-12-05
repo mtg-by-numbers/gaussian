@@ -9,11 +9,21 @@
 //! - `SacrificeAnyTakesAll`: a sacrifice of "any number" takes every
 //!   permanent it offers, because the wrong engine never asks the controller
 //!   (CR 701.21a, 608.2d).
+//! - `AttachedLkiReadsCurrentOnly`: the object an Aura was attached to is
+//!   forgotten when the Aura leaves, so a trigger that outlives it reads no
+//!   host (CR 608.2h).
 //!
-//! The mutations are program text (the lane needs no snapshot): they rewrite a
-//! routine's text only.
+//! The first and the put-from-hand mutant are program text (the lane needs
+//! no snapshot): they rewrite a routine's text only. The last breaks the
+//! store after each action: it drops the attached object of every held
+//! last-known row.
 
+use super::Before;
 use super::hooks::Hooks;
+use crate::run::Refusal;
+use crate::run::engine::{Game, Layout};
+use gx_state::zone;
+use std::any::Any;
 
 group! {
     M1T15;
@@ -24,6 +34,9 @@ group! {
     /// A sacrifice of any number takes every permanent it offers: the wrong
     /// engine never asks the controller which (CR 701.21a, 608.2d).
     SacrificeAnyTakesAll,
+    /// A held last-known row forgets the object its Aura was attached to, so
+    /// a trigger that outlives the Aura reads no host (CR 608.2h).
+    AttachedLkiReadsCurrentOnly,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -46,10 +59,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "sacrifice-any-number-may-be-none",
         ],
     ),
+    (
+        M::AttachedLkiReadsCurrentOnly,
+        &["608.2h"],
+        &["tap-the-enchanted-creature-after-the-aura-left"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
-pub const HOMES: &[(M, &str)] = &[];
+pub const HOMES: &[(M, &str)] = &[(M::AttachedLkiReadsCurrentOnly, "gx-core::exec")];
 
 /// The snapshot and hook plan of one of this group's wrong engines
 /// (`HookPlan::of`): the mutation rewrites the routine's text before it is
@@ -76,5 +94,22 @@ impl Hooks for M {
             }
             _ => None,
         }
+    }
+
+    fn after<G: Layout>(
+        self,
+        g: &mut Game<G>,
+        _b: &Before,
+        _saved: Option<&dyn Any>,
+    ) -> Result<(), Refusal> {
+        if self == M::AttachedLkiReadsCurrentOnly {
+            let r = g.g.regions();
+            for (i, row) in r.lki.iter_mut().enumerate() {
+                if !zone::bit(r.lki_free, i) {
+                    row.attached = 0;
+                }
+            }
+        }
+        Ok(())
     }
 }

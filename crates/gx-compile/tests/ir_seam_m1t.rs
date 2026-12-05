@@ -148,8 +148,9 @@ fn an_attacking_target_player_refuses() {
 
 #[test]
 fn the_last_known_attachment_refuses() {
+    // M1T-15 built the tap of it; every other use keeps the refusal.
     assert_eq!(
-        refusal(Effect::Tap(ObjSet::One(ObjRef::AttachedToSourceLki))),
+        refusal(Effect::Untap(ObjSet::One(ObjRef::AttachedToSourceLki))),
         "engine:attached to source lki not built"
     );
 }

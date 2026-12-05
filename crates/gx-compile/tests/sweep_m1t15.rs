@@ -1,6 +1,8 @@
-//! The M1T-15 compile: `Effect::SacrificeAny` (CR 701.21a, 608.2d: the
+//! The M1T-15 compiles: `Effect::SacrificeAny` (CR 701.21a, 608.2d: the
 //! controller chooses any number of their permanents as it resolves, all
-//! sacrificed at once, and a later count reads those sacrificed, CR 608.2c).
+//! sacrificed at once, and a later count reads those sacrificed, CR 608.2c)
+//! and the tap of the object the source is or was last attached to
+//! (`Effect::Tap(One(AttachedToSourceLki))`, CR 608.2h, 303.4).
 //!
 //! The bodies are invented IR: no card text.
 
@@ -146,4 +148,30 @@ fn another_chooser_or_set_refuses_by_name() {
         compile(vec![hand]).expect_err("refuses"),
         "engine:sacrifice any set"
     );
+}
+
+/// CR 608.2h, 303.4: the tap reads the source's attached object (its last
+/// known one once the source left) and taps it; the read comes first.
+#[test]
+fn tap_of_the_last_known_host_reads_it_then_taps() {
+    let c = compile(vec![Effect::Tap(ObjSet::One(ObjRef::AttachedToSourceLki))])
+        .expect("a tap of the last-known host compiles");
+    let o = ops(&c);
+    assert!(index(&o, Opcode::Get) < index(&o, Opcode::Tap), "{o:?}");
+}
+
+/// Every other use of the reference keeps its refusal by name.
+#[test]
+fn every_other_use_of_the_last_known_host_still_refuses() {
+    let host = ObjSet::One(ObjRef::AttachedToSourceLki);
+    for e in [
+        Effect::Untap(host.clone()),
+        Effect::Destroy(host.clone()),
+        Effect::Regenerate(host),
+    ] {
+        assert_eq!(
+            compile(vec![e]).expect_err("refuses"),
+            "engine:attached to source lki not built"
+        );
+    }
 }

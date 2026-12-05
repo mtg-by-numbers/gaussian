@@ -1,7 +1,8 @@
 //! The M1T-15 sweep through `lower::judge` (the census path), on the
 //! release's own JSON for each Oracle id named beside it: "sacrifice any
 //! number of other permanents, then draw that many cards" (183891b0, CR
-//! 701.21a, 608.2d).
+//! 701.21a, 608.2d) and "tap enchanted creature" read as the creature the
+//! source is attached to or was last attached to (e89e1fae, CR 608.2h, 303.4).
 
 gx_alloc::install!();
 
@@ -11,13 +12,17 @@ use gx_front::lower;
 use gx_front::ogram::{self, FaceRec};
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
-use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 
 /// 183891b0 without its third ability (a trigger of the source's own leaving
 /// that reads the object it became, which another brief lowers): its keyword
 /// and the enters trigger that sacrifices any number of other permanents, then
 /// draws that many cards.
 const ANY: &str = r#"{"abilities":[{"args":{"kind":"Menace"},"kind":"Keyword"},{"args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"args":{"operation":{"args":{"choose":"AnyNumber","objects":{"args":{"filter":{"args":{"args":{"kind":"Source"},"kind":"SameObject"},"kind":"Not"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"Sacrifice"},"result":0},"kind":"Effect"},{"args":{"operation":{"args":{"amount":{"args":{"args":{"phase":"Before","result":0},"kind":"Transition"},"kind":"CountObjects"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"Draw"},"result":4294967295},"kind":"Effect"}]},"event":{"ZoneChange":{"from":null,"objects":{"args":{"kind":"Source"},"kind":"SameObject"},"to":"Battlefield"}},"intervening_if":null,"limits":{"per_turn":null,"total":null}},"kind":"Triggered"}],"characteristics":{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":3},{"Color":"Black"},{"Color":"Black"}],"power_toughness":[5,6],"subtypes":["Zombie","God"],"supertypes":["Legendary"]}}"#;
+
+/// e89e1fae: when this Aura enters, tap enchanted creature and become the
+/// monarch.
+const AURA: &str = r#"{"abilities":[{"args":{"hosts":{"Permanents":{"args":"Creature","kind":"CardType"}}},"kind":"Enchant"},{"args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"args":{"operation":{"args":{"objects":{"args":{"args":{"kind":"Source"},"kind":"AttachedToCurrentOrLastKnown"},"kind":"One"},"tapped":true},"kind":"SetTapped"},"result":4294967295},"kind":"Effect"},{"args":{"operation":{"args":{"action":"BecomeMonarch","actor":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"Keyword"},"result":4294967294},"kind":"Effect"}]},"event":{"ZoneChange":{"from":null,"objects":{"args":{"kind":"Source"},"kind":"SameObject"},"to":"Battlefield"}},"intervening_if":null,"limits":{"per_turn":null,"total":null}},"kind":"Triggered"},{"args":{"condition":{"args":{"args":{"player":{"args":{"args":{"kind":"Source"},"kind":"AttachedTo"},"kind":"ControllerOf"},"state":"Monarch"},"kind":"PlayerState"},"kind":"Not"},"otherwise":[],"then":[{"args":{"affected":{"Objects":{"args":{"args":{"kind":"Source"},"kind":"AttachedTo"},"kind":"One"}},"changes":[{"args":{"UntapStep":{"behavior":"Skip","players":{"args":{"args":{"kind":"Affected"},"kind":"ControllerOf"},"kind":"One"}}},"kind":"Rule"}],"kind":"Ordinary"},"kind":"Static"}]},"kind":"Conditional"}],"characteristics":{"card_types":["Enchantment"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":2},{"Color":"Blue"}],"power_toughness":null,"subtypes":["Aura"],"supertypes":[]}}"#;
 
 fn face_rec(card: &str) -> FaceRec {
     FaceRec {
@@ -87,4 +92,33 @@ fn another_chooser_keeps_the_refusal() {
     assert_ne!(each, ANY);
     let Some(r) = judge(&each) else { return };
     assert!(r.is_err(), "lowered");
+}
+
+/// CR 608.2h, 303.4: "tap enchanted creature" taps the object the Aura is
+/// attached to or, once it left, was last attached to.
+#[test]
+fn tap_enchanted_creature_reads_current_or_last_known() {
+    let Some(e) = first_trigger(AURA) else { return };
+    let [
+        Effect::Tap(ObjSet::One(ObjRef::AttachedToSourceLki)),
+        Effect::BecomeMonarch(_),
+    ] = e.as_slice()
+    else {
+        panic!("a tap of the last-known host then the monarch, got {e:?}");
+    };
+}
+
+/// An untap (or any other effect) of the last-known host is not the tap the
+/// compile builds: it keeps the refusal.
+#[test]
+fn an_untap_of_the_last_known_host_keeps_the_refusal() {
+    let untap = AURA.replacen(r#""tapped":true"#, r#""tapped":false"#, 1);
+    assert_ne!(untap, AURA);
+    let Some(r) = judge(&untap) else { return };
+    let Err(why) = r else { panic!("lowered") };
+    assert!(
+        why.iter()
+            .any(|k| k == "ObjectRef::AttachedToCurrentOrLastKnown"),
+        "{why:?}"
+    );
 }
