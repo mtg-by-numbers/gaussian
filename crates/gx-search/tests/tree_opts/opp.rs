@@ -1,4 +1,4 @@
-//! (s) opponent narrowing (`Config::opponent_nodes`, `Config::opponent_limit`):
+//! Opponent narrowing (`Config::opponent_nodes`, `Config::opponent_limit`):
 //! with opponents' points never nodes, or narrowed to the base answer, every
 //! node of the tree is the searching seat's (SRCH-N2).
 //!

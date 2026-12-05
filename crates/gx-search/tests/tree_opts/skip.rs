@@ -1,4 +1,4 @@
-//! (t) `Config::skip_pass` (SRCH-S1): a priority point outside a main phase
+//! `Config::skip_pass` (SRCH-S1): a priority point outside a main phase
 //! with an empty stack where the base policy passes is played, not searched,
 //! by the tree and the flat strategy alike; off, nothing moves.
 //!
