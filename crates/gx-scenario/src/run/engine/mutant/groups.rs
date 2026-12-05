@@ -175,4 +175,5 @@ groups! {
     eng_control::EngControl + HOMES + SCOPED + POINTS,
     eng_frames_a::EngFramesA + HOMES + SCOPED + POINTS,
     cr_compile_frames_a::CrCompileFramesA + HOMES + SCOPED,
+    eng_frames_b::EngFramesB + HOMES + SCOPED + POINTS,
 }
