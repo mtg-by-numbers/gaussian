@@ -342,6 +342,35 @@ impl Filter {
         self.needs & needs::DEFENDING != 0
     }
 
+    /// Whether an atom tests a count of counters, so [`Candidate::counters`]
+    /// must be filled (CR 122.1): one bit test.
+    pub const fn reads_counters(&self) -> bool {
+        self.needs & needs::COUNTERS != 0
+    }
+
+    /// The counter kind the filter's [`atom::COUNTERS`] atom counts (CR 122.1):
+    /// a counter-pool id, [`atom::ANY_COUNTER`] for every kind, 0 when it has
+    /// no such atom. A filter has one such kind: two atoms of different kinds
+    /// never compile ([`Self::counter_kinds`]).
+    pub fn counter_kind(&self) -> u8 {
+        self.counter_atoms().next().map_or(0, |a| a.value as u8)
+    }
+
+    /// Whether every counters atom of the filter counts the same kind, so one
+    /// [`Candidate::counters`] serves them all.
+    pub fn counter_kinds(&self) -> bool {
+        let mut kinds = self.counter_atoms().map(|a| a.value as u8);
+        let first = kinds.next();
+        kinds.all(|k| Some(k) == first)
+    }
+
+    fn counter_atoms(&self) -> impl Iterator<Item = &Atom> {
+        self.atoms
+            .iter()
+            .take(usize::from(self.atoms_n))
+            .filter(|a| a.kind == atom::COUNTERS)
+    }
+
     /// Whether an atom tests the object the source is attached to now, so
     /// [`FilterCx::attached`] must be filled (CR 301.5, 303.4): one bit test.
     pub const fn reads_attached(&self) -> bool {
@@ -478,6 +507,8 @@ impl Filter {
                     chars |= cf::CHARS_CONTROLLER;
                     ctx |= f::COMBAT;
                 }
+                // CR 122.1: the slot's counter cells.
+                atom::COUNTERS => own |= f::COUNTERS,
                 atom::EVENT_GROUP => ctx |= f::STACK,
                 // CR 115.3: compares the candidate's reference with the context's.
                 atom::TARGET_REF => {}
@@ -527,6 +558,10 @@ pub struct Candidate {
     /// high one ([`defender::declared`]); filled only for a filter that
     /// [reads it](Filter::reads_defender).
     pub defender: u8,
+    /// The count of the counter kind the filter's [`atom::COUNTERS`] atom
+    /// names (CR 122.1), clamped to `i16::MAX`: filled only for a filter that
+    /// [reads it](Filter::reads_counters), else 0.
+    pub counters: i16,
 }
 
 /// The context a filter's patches, its source atoms and its chosen atoms

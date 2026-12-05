@@ -17,9 +17,9 @@ use gx_ir::arith::Expr;
 use gx_ir::card::Card;
 use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
-use gx_ir::value::{Cmp, Value};
+use gx_ir::value::Value;
 
 /// Asserts a seam refusal: `got` is exactly the variant's own `want`. A
 /// variant that compiles (`None`), even to nothing, or refuses for any other
@@ -48,15 +48,6 @@ fn face(ability: Ability) -> Option<String> {
         ..Card::default()
     };
     layout::compile(&card, &Subtypes::default()).err()
-}
-
-/// A battlefield set filtered by `filter`.
-fn battlefield(filter: Filter) -> ObjSet {
-    ObjSet::Zone {
-        zone: Zone::Battlefield,
-        players: None,
-        filter,
-    }
 }
 
 /// "You gain `v` life".
@@ -136,19 +127,6 @@ fn conditions_refuse() {
     for c in cases {
         stub(refusal(when(c)), "engine:condition not built");
     }
-}
-
-#[test]
-fn filters_refuse() {
-    let counters = Filter::Counters {
-        kind: 1,
-        cmp: Cmp::Ge,
-        value: Value::Fixed(4),
-    };
-    stub(
-        refusal(Effect::Destroy(battlefield(counters))),
-        "engine:counter filter not built",
-    );
 }
 
 /// `CostPart::Move` is built (tests/move_cost.rs).

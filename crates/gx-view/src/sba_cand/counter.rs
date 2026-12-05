@@ -82,3 +82,39 @@ pub fn counters_in(pool: &[CounterCell], s: &Slot, id: u8) -> u32 {
     }
     0
 }
+
+/// Every counter on a slot, of any kind (CR 122.1): the sum of its inline
+/// cells and its spill chain. Loyalty and defense counters count (CR 306.5b,
+/// 310.4b: they are counters on the object).
+pub fn counters_total(pool: &[CounterCell], s: &Slot) -> u32 {
+    // CR 122.1: a stack ability has no counters (`counters_1` carries event amount).
+    if s.stack_source != 0 {
+        return 0;
+    }
+    let mut n: u32 = [s.counters_0, s.counters_1, s.counters_2]
+        .into_iter()
+        .map(|c| c >> 8)
+        .sum();
+    let mut cell = s.spill;
+    // A chain is at most the pool long; a longer walk is a corrupt chain.
+    for _ in 0..pool.len() {
+        let Some(c) = pool.get(usize::from(cell)) else {
+            break;
+        };
+        n = n.saturating_add(c.cell >> 8);
+        cell = c.next;
+    }
+    n
+}
+
+/// The count a filter's counters atom reads off a slot (`Candidate::counters`,
+/// CR 122.1): the count of counter kind `kind`, or every counter for
+/// `gx_prog::filter::atom::ANY_COUNTER`, clamped to `i16::MAX`.
+pub fn filter_count(pool: &[CounterCell], s: &Slot, kind: u8) -> i16 {
+    let n = if kind == gx_prog::filter::atom::ANY_COUNTER {
+        counters_total(pool, s)
+    } else {
+        counters_in(pool, s, kind)
+    };
+    i16::try_from(n).unwrap_or(i16::MAX)
+}

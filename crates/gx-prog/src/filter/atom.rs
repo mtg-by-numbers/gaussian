@@ -46,9 +46,16 @@ pub const CHOSEN_TYPE: u8 = 11;
 /// with no choice matches nothing (`EQ` false, `NE` true).
 pub const CHOSEN_COLOUR: u8 = 12;
 /// `value` packs the counter kind in the low byte and the threshold in the
-/// high byte (CR 122.1); compares `Candidate::counters`. Unused until
-/// M1L-25.
+/// high byte (CR 122.1); compares [`Candidate::counters`](super::Candidate::counters)
+/// with the threshold. The kind is a counter-pool id, or [`ANY_COUNTER`]
+/// for "a counter of any kind".
 pub const COUNTERS: u8 = 13;
+/// The kind byte of a [`COUNTERS`] atom that counts every kind of counter on
+/// the object (CR 122.1: loyalty and defense counters are counters too).
+pub const ANY_COUNTER: u8 = 0xff;
+/// The largest threshold a [`COUNTERS`] atom packs (the high byte, kept
+/// non-negative so the packed `i16` stays positive).
+pub const MAX_COUNTER_THRESHOLD: i16 = 127;
 /// The candidate's controller is a seat in the source's per-turn mark mask:
 /// the ability's source dealt that player combat damage this turn (CR
 /// 510.2). Unused until M1S-7.

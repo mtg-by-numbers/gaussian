@@ -1,0 +1,164 @@
+//! The counters filter compiles (CR 122.1) to the `COUNTERS` atom where the
+//! engine counts counters (a target spec, a routine's operand) and refuses by
+//! name everywhere else: a trigger's subject, a cost, a static's scope. A
+//! routine that tests the count of an object that may have left refuses too:
+//! the last-known information holds no count (CR 122.2, 608.2h).
+
+gx_alloc::install!();
+
+use gx_compile::filter::{Site, Subtypes, compile, compile_with, compile_x, fills};
+use gx_compile::layout;
+use gx_compile::routine::compile as compile_body;
+use gx_front::lower::lanes::m1_l25::counter_id;
+use gx_ir::ability::Ability;
+use gx_ir::card::Card;
+use gx_ir::change::{Amount, Change};
+use gx_ir::effect::{Body, Counter, Effect, Target, TargetKind};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::flow::Cond;
+use gx_ir::statics::{Scope, StaticAbility};
+use gx_ir::value::{Cmp, Value};
+use gx_prog::filter::{atom, cmp};
+
+fn counters(kind: u8, cmp: Cmp, n: i32) -> Filter {
+    Filter::Counters {
+        kind,
+        cmp,
+        value: Value::Fixed(n),
+    }
+}
+
+/// The refusal of `f` compiled as a target spec's filter, `None` when it compiles.
+fn at_target(f: &Filter) -> Option<String> {
+    compile_with(f, Site::SpellTarget, &Subtypes::default(), fills::TARGET).err()
+}
+
+/// "Four or more page counters": the threshold in the high byte, the id in
+/// the low; "no counters on it" is a count of 0 of every kind; "without"
+/// negates the comparison (an absent counter is a count of 0).
+#[test]
+fn the_atom_packs_threshold_and_kind() {
+    let st = Subtypes::default();
+    let one = |f: &Filter| {
+        let pf = compile_with(f, Site::SpellTarget, &st, fills::TARGET).expect("compiles");
+        assert_eq!(pf.atoms_n, 1);
+        (pf.atoms[0].kind, pf.atoms[0].cmp, pf.atoms[0].value)
+    };
+    let c = atom::COUNTERS;
+    assert_eq!(one(&counters(6, Cmp::Ge, 4)), (c, cmp::GE, (4 << 8) | 6));
+    let any = i16::from(atom::ANY_COUNTER);
+    assert_eq!(
+        one(&counters(atom::ANY_COUNTER, Cmp::Eq, 0)),
+        (c, cmp::EQ, any)
+    );
+    let without = Filter::Not(Box::new(counters(1, Cmp::Gt, 0)));
+    assert_eq!(one(&without), (c, cmp::LE, 1));
+}
+
+/// A target spec and a routine count counters; nowhere else does.
+#[test]
+fn only_a_target_or_a_routine_counts() {
+    let (f, st) = (counters(1, Cmp::Gt, 0), Subtypes::default());
+    assert!(at_target(&f).is_none() && compile_x(&f, Site::Routine, &st).is_ok());
+    let site = Some("engine:counter filter site".to_owned());
+    for s in [Site::Other, Site::Static, Site::TriggerSubject] {
+        assert_eq!(compile(&f, s, &st).err(), site, "{s:?}");
+    }
+    let cost = compile_with(&f, Site::Cost, &st, fills::COST).err();
+    assert_eq!(cost, site);
+}
+
+/// A threshold that is not a constant in 0..=127, and two kinds in one
+/// filter, refuse by name.
+#[test]
+fn a_threshold_and_one_kind_per_filter() {
+    let count = Some("compile:counter filter count".to_owned());
+    let x = Filter::Counters {
+        kind: 1,
+        cmp: Cmp::Lt,
+        value: Value::X,
+    };
+    assert_eq!(at_target(&x), count);
+    assert_eq!(at_target(&counters(1, Cmp::Ge, 128)), count);
+    assert_eq!(at_target(&counters(1, Cmp::Ge, -1)), count);
+    assert!(at_target(&counters(1, Cmp::Ge, 127)).is_none());
+    let two = Filter::AllOf(vec![counters(1, Cmp::Gt, 0), counters(2, Cmp::Gt, 0)]);
+    assert_eq!(
+        at_target(&two).as_deref(),
+        Some("engine:counter filter kinds")
+    );
+    let same = Filter::AllOf(vec![counters(1, Cmp::Gt, 0), counters(1, Cmp::Le, 3)]);
+    assert!(at_target(&same).is_none());
+}
+
+/// The front's counter ids are the compiler's, for every counter kind.
+#[test]
+fn the_front_and_the_compiler_agree_on_ids() {
+    use Counter::*;
+    for c in [
+        PlusOne, MinusOne, Stun, Page, Lore, Level, Charge, Gold, Soul, Incubation, Fellowship,
+        Divinity, Revival, Wish, Bait, Stash, Loyalty,
+    ] {
+        let want = gx_compile::routine::counter::of(c).expect("a counter id");
+        assert_eq!(counter_id(c), want, "{c:?}");
+    }
+}
+
+/// A static's scope never reads a count: the layer walk does not re-test a
+/// member whose counters changed.
+#[test]
+fn a_static_scope_refuses() {
+    let scope = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: counters(1, Cmp::Gt, 0),
+    };
+    let card = Card {
+        types: vec![CardType::Enchantment],
+        abilities: vec![Ability::Static(StaticAbility {
+            scope: Scope::Objects(scope),
+            changes: vec![Change::Pump {
+                power: Amount::Fixed(1),
+                toughness: Amount::Fixed(1),
+            }],
+            cond: None,
+        })],
+        ..Card::default()
+    };
+    let why = layout::compile(&card, &Subtypes::default()).err();
+    assert_eq!(why.as_deref(), Some("engine:counter filter site"));
+}
+
+/// "If `o` has a counter, gain 1 life" after `before`, over `targets` targets.
+fn tested(o: ObjRef, before: Vec<Effect>, targets: usize) -> Result<(), String> {
+    let target = Target {
+        kind: TargetKind::Object(Zone::Battlefield),
+        filter: Filter::Type(CardType::Creature),
+        players: Default::default(),
+    };
+    let gain = Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(1));
+    let mut effects = before;
+    effects.push(Effect::If {
+        cond: Cond::Is(o, counters(atom::ANY_COUNTER, Cmp::Gt, 0)),
+        then: vec![gain],
+        otherwise: Vec::new(),
+    });
+    let body = Body {
+        targets: vec![target; targets],
+        effects,
+    };
+    compile_body(&body, &Subtypes::default()).map(|_| ())
+}
+
+/// A test of a lone target compiles when nothing moved it first; after a
+/// destroy, beside another target, and on the source it refuses (CR 122.2).
+#[test]
+fn a_test_of_a_gone_object_refuses() {
+    let t0 = ObjRef::Target(0);
+    let gone = Err("engine:counter test of a gone object".to_owned());
+    assert_eq!(tested(t0, Vec::new(), 1), Ok(()));
+    let destroy = Effect::Destroy(ObjSet::One(t0));
+    assert_eq!(tested(t0, vec![destroy], 1), gone);
+    assert_eq!(tested(t0, Vec::new(), 2), gone);
+    assert_eq!(tested(ObjRef::Source, Vec::new(), 0), gone);
+}

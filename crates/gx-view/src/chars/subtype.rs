@@ -252,6 +252,27 @@ pub fn candidate(
                 None => (sig & (1u128 << (pf::sig::STATUS + crate::emblem::STATUS_COMMANDER))) != 0,
             },
         defender: pf::defender::NONE,
+        // CR 122.1: the object's counter cells are store state, which a layer
+        // walk does not have: a caller that has the store fills it
+        // ([`reads_counters`](pf::Filter::reads_counters)).
+        counters: 0,
+    }
+}
+
+/// Fills `c.counters` from `slot`'s counter cells when `f` counts counters
+/// (CR 122.1): one bit test for a filter that does not. A candidate with no
+/// live slot keeps 0.
+#[inline]
+pub fn fill_counters(
+    c: &mut Candidate,
+    f: &pf::Filter,
+    pool: &[gx_state::store::d01_store_identity_zones::CounterCell],
+    slot: Option<&gx_state::store::d01_store_identity_zones::Slot>,
+) {
+    if f.reads_counters()
+        && let Some(s) = slot
+    {
+        c.counters = crate::sba_cand::filter_count(pool, s, f.counter_kind());
     }
 }
 

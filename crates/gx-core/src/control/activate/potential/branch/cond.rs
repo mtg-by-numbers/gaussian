@@ -361,6 +361,8 @@ fn reads_context(f: &pf::Filter) -> bool {
         || f.reads_attached()
         || f.reads_source_card()
         || f.reads_chosen()
+        // CR 122.1: the count is read from the slot's counter cells, not `chars`.
+        || f.reads_counters()
         || f.atoms
             .iter()
             .take(usize::from(f.atoms_n))
