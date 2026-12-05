@@ -620,7 +620,7 @@ mod tests {
         assert_eq!(hb("search-tree-100").unwrap().1, Walk::Heuristic);
         assert_eq!(config("search-tree-100-hbot").unwrap().unwrap().1.sims, 100);
         let (_, c) = config("search-tree-100-pay2-settle").unwrap().unwrap();
-        assert!(c.payment_plans == 2 && c.leaf_settle == Settle::Stack && c.leaf == Leaf::Plain);
+        assert!(c.payment_plans == 2 && c.leaf_settle == Settle::Stack && c.leaf == Leaf::Played);
         let (_, c) = config("search-tree-100-tt-skip-opp6-pay1")
             .unwrap()
             .unwrap();

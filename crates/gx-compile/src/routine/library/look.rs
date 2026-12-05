@@ -41,25 +41,29 @@ use gx_ir::value::Value;
 
 /// The most cards one look takes from the top: a `LibraryOrder` row lists at
 /// most 255 cards.
-pub(super) const TAKE_MAX: i32 = 255;
+pub(in crate::routine) const TAKE_MAX: i32 = 255;
 
 /// `SEARCH`'s counts flag: the look's choice.
-const LOOK: u16 = 0x8000;
+pub(in crate::routine) const LOOK: u16 = 0x8000;
 /// `TAKE_TOP`'s count flag, bit 16, is this squared: the one card at that
 /// depth (an immediate holds 16 bits).
-const ONE_ROOT: u16 = 256;
+pub(in crate::routine) const ONE_ROOT: u16 = 256;
 /// `MOVE_SET`'s zone operand: the library, position 4 (random).
-const RANDOM_BOTTOM: u16 = 4 << 8;
+pub(in crate::routine) const RANDOM_BOTTOM: u16 = 4 << 8;
 /// `REVEAL`'s mask: every player.
-const ALL: u8 = 0xff;
+pub(in crate::routine) const ALL: u8 = 0xff;
 
 /// Whether the routine so far holds a look or reveal-until (it names `s1`).
-pub(super) fn looked(t: &Text<'_>) -> bool {
+pub(in crate::routine) fn looked(t: &Text<'_>) -> bool {
     t.lines.iter().any(|l| l.contains(" s1,"))
 }
 
 /// The checks every look and reveal-until makes.
-fn guard(player: &PlayerRef, c: &Compiled, t: &Text<'_>) -> Result<(), Refusal> {
+pub(in crate::routine) fn guard(
+    player: &PlayerRef,
+    c: &Compiled,
+    t: &Text<'_>,
+) -> Result<(), Refusal> {
     if *player != PlayerRef::You {
         return Err("engine:look another library".into());
     }
@@ -78,7 +82,7 @@ fn guard(player: &PlayerRef, c: &Compiled, t: &Text<'_>) -> Result<(), Refusal> 
 
 /// One op per member of set register `s` in register `r`, between
 /// `BATCH_OPEN` and `BATCH_CLOSE` (one batch, CR 608.2c).
-fn each_in(s: u8, r: u8, op: &str, t: &mut Text<'_>) {
+pub(in crate::routine) fn each_in(s: u8, r: u8, op: &str, t: &mut Text<'_>) {
     t.lines.push("BATCH_OPEN".into());
     let head = t.pc();
     t.lines.push(String::new());
@@ -92,7 +96,7 @@ fn each_in(s: u8, r: u8, op: &str, t: &mut Text<'_>) {
 }
 
 /// The rest, `s1`, to the bottom in a random order (CR 401.4).
-fn random_bottom(t: &mut Text<'_>) {
+pub(in crate::routine) fn random_bottom(t: &mut Text<'_>) {
     t.lines.push(format!("MOVE_SET s1, #{RANDOM_BOTTOM}, #0"));
 }
 

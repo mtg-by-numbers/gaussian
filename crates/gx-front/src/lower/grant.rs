@@ -4,8 +4,8 @@
 //! The granted ability lowers as any ability of its kind does; the grantee is
 //! its source (CR 113.10b), so `Source` in its body names the grantee. Any
 //! other payload (a keyword-like mechanic, a casting permission, a static)
-//! keeps its refusal by the change's name. The engine does not serve a granted
-//! ability yet: `gx-compile` refuses the change as `engine:granted ability`.
+//! keeps its refusal by the change's name. `gx-compile` serves a static grant of
+//! a triggered ability; any other grant refuses there (`engine:granted ability kind`).
 
 use super::{Refusal, kind};
 use crate::json::Value;
