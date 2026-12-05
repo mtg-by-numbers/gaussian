@@ -165,8 +165,8 @@ of 528,660 calls refreshed views and matched nothing.
 The lazy pull asks the stale index first. `may_hear` returns a superset of the event kinds a
 refreshed index could show, without pulling, or "unknown" when only a refresh can tell. If no
 row's kind is in that superset, no trigger can match, so the pull and the match are skipped.
-The next reader of the index pays the refresh. The design proposes the same skip for the
-replacement index's test at the start of each event batch, which would move most refreshes to
+The next reader of the index pays the refresh. The approved change also loosens the same
+test for the replacement index at the start of each event batch, which moves most refreshes to
 one a decision.
 
 ![An event batch no trigger can hear skips the pull; the next reader sees the same view, and only its generation count is lower.](img/23-lazy.svg)
@@ -327,12 +327,12 @@ instructions a decision. They are not measurements.
 | Lever | What it would skip | Estimated share | Decision |
 |---|---|---|---|
 | [Listing reuse across decisions](#listing-reuse-across-decisions) | a seat's priority listing when nothing it reads moved | 11.5 to 15% | a design doc first, being written |
-| [Lazy trigger-view pull](#relax-counters-not-contents) | the trigger-index refresh after an event batch no trigger can hear | 2 to 3.5%; 5 to 8% with the replacement index | approved, being built |
+| [Lazy trigger-view pull](#relax-counters-not-contents) | trigger- and replacement-index refreshes after an event batch nothing can hear | 5 to 8% | approved, being built |
 | [Narrower `ce` record walks](#narrower-ce-record-walks) | re-walking every slot when one effect record changes | 2 to 3% | TODO: explained, not scheduled |
 | [A pass without its savepoint](#a-pass-without-its-savepoint) | journalling a priority pass that cannot fail | 1 to 2% | TODO: explained, not scheduled |
 
-All four together are estimated at 16.5 to 28%, which would take the R/G mirror to about 12,200
-to 14,150. The target needs round 2's local cuts on top.
+All four together are estimated at 20 to 28%, which would take the R/G mirror to about 12,200
+to 13,500. The target needs round 2's local cuts on top.
 
 ### Listing reuse across decisions
 
