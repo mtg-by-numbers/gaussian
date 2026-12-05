@@ -37,9 +37,10 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
 
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
-use super::{ADDL_AT, CURSOR, FLAGS, SEAT, abandon, ask, flag, obj, stage};
+use super::{ADDL_AT, CURSOR, FLAGS, PLAN, SEAT, abandon, ask, flag, obj, stage};
 use crate::act::Acted;
 use crate::legal::{Sink, arg_of, class, class_of, code};
+use crate::mana::{self, Supply};
 
 /// Pre-approved additive reserve byte in `CastFrame` (D-ARCH1 rule 6): `0` =
 /// none; `slot + 1` = a tap awaiting a suspended `EventKind::Tap` replacement.
@@ -200,8 +201,54 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     Ok(ask(seat))
 }
 
+/// Candidates a tap pick lists past which the mana guard is not applied.
+const GUARD_MAX: usize = 32;
+
+/// Whether the permanent in `slot` may still tap as the alternative cost's tap
+/// part and leave the locked total payable (CR 601.2g, 601.2h): a permanent
+/// tapped as a cost cannot also be tapped for mana, so the mana that remains
+/// without it must pay the total. Pulls `SbaCand` for the potential.
+fn keeps_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    slot: u16,
+) -> Result<bool, StepError> {
+    let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
+    let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
+    super::super::activate::try_potential_into_without(
+        cx,
+        seat,
+        ([Some(slot), None], None),
+        &mut s,
+    )?;
+    let admit = super::super::admit::admit(cx, f)?;
+    Ok(mana::pays(&s, &t, admit))
+}
+
+/// Whether the pick list of leg `l` is narrowed to the permanents that leave
+/// the mana payable (CR 601.2b, 601.2g, 601.2h): the alternative cost's tap
+/// part, paid before the mana window, on a face with no tap-pay part (its
+/// convoke or improvise taps join the same pool).
+fn guards_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    l: &Leg,
+) -> bool {
+    l.kind == leg::TAP_UNTAPPED
+        && cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT != 0
+        && super::convoke::tap_pay_face(cx, f).is_none()
+        // The wrong engine (scoped point `AltTapIgnoresMana`) offers every
+        // permanent, one that leaves the mana unpayable among them.
+        && !gx_state::mutant::on("alt-tap-ignores-mana")
+}
+
 /// Stage `COSTS`'s list: one `CHOOSE` per candidate for the next pick
-/// (CR 601.2b, 601.2h).
+/// (CR 601.2b, 601.2h). An alternative cost's tap part lists only the
+/// permanents that leave the total payable when some do, so the caster is
+/// never led into a payment the mana window cannot make, abandoned and
+/// offered again unchanged (CR 601.2g: mana abilities are activated before
+/// costs are paid, in any order the player chooses).
 pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -215,6 +262,36 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let picked = cx.read(f.at as usize + CURSOR, 1) as u16;
     if picked >= l.n {
         return Ok(());
+    }
+    if guards_mana(cx, f, &l) {
+        let mut slots = [0u16; GUARD_MAX];
+        let mut n = 0usize;
+        let mut over = false;
+        each(cx, o, seat, &l, |c| {
+            match slots.get_mut(n) {
+                Some(x) => *x = c.slot,
+                None => over = true,
+            }
+            n += 1;
+            true
+        })?;
+        if !over {
+            cx.pull(ViewId::SbaCand)?;
+            let mut keep = [false; GUARD_MAX];
+            let mut any = false;
+            for (k, &si) in keep.iter_mut().zip(slots.iter().take(n)) {
+                *k = keeps_mana(cx, f, seat, si)?;
+                any |= *k;
+            }
+            // None keeps it payable: the cast cannot be paid whichever is
+            // tapped, so every candidate stays listed and it is abandoned.
+            for (&si, &k) in slots.iter().zip(&keep).take(n) {
+                if k || !any {
+                    sink.push(code(class::CHOOSE, u32::from(si) + SLOT_BASE));
+                }
+            }
+            return Ok(());
+        }
     }
     each(cx, o, seat, &l, |obj| {
         sink.push(code(class::CHOOSE, u32::from(obj.slot) + SLOT_BASE))

@@ -17,6 +17,10 @@ group! {
     /// After the mana is paid, the cast commits without paying its required
     /// additional sacrifice (CR 601.2g, 601.2h).
     CostLegSkippedAfterMana,
+    /// The alternative cost's tap part lists every untapped permanent, one
+    /// that leaves the total unpayable among them, so the cast is abandoned
+    /// when it is picked (CR 601.2g, 601.2h).
+    AltTapIgnoresMana,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -24,6 +28,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AdditionalCostWrongCard, "additional-cost-wrong-card"),
     (M::AdditionalCostUnchecked, "additional-cost-unchecked"),
     (M::CostLegSkippedAfterMana, "cost-leg-skipped-after-mana"),
+    (M::AltTapIgnoresMana, "alt-tap-ignores-mana"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -47,6 +52,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2g"],
         &["a-land-tapped-for-mana-is-then-sacrificed-as-a-cost"],
     ),
+    (
+        M::AltTapIgnoresMana,
+        &["601.2g"],
+        &["a-tapped-cost-leaves-the-mana-payable"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -54,4 +64,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AdditionalCostWrongCard, "gx-core::control::cast::required_cost"),
     (M::AdditionalCostUnchecked, "gx-core::control::cast::required_cost"),
     (M::CostLegSkippedAfterMana, "gx-core::control::cast::costs"),
+    (M::AltTapIgnoresMana, "gx-core::control::cast::costs"),
 ];
