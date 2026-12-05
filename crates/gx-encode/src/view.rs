@@ -381,6 +381,9 @@ pub struct SeatView<'a> {
     /// `offs[i]`: the list position of zone `i`'s first object;
     /// `offs[nz]`: the object count. Built on first read by `offs()`.
     offs: core::cell::OnceCell<[u16; LISTED + 1]>,
+    /// The pick set of an open APNAP round, read on first use: the bytes of
+    /// the top `Choose` frame's slot bitset, as a range of the frame bytes.
+    picks: core::cell::OnceCell<Option<(usize, usize)>>,
 }
 
 /// Seat `s` relative to `seat` among `k` seats: 0 the viewer, then turn order.
@@ -435,6 +438,7 @@ impl<'a> SeatView<'a> {
             zl,
             nz,
             offs: core::cell::OnceCell::new(),
+            picks: core::cell::OnceCell::new(),
         }
     }
 

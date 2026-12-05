@@ -40,6 +40,12 @@ pub const ID: ViewId = ViewId::SeatView;
 /// card key). Card id 0 is never a card definition.
 pub const UNKNOWN_CARD: u16 = 0;
 
+/// The "picked this round" bit of an object's status word in the seat
+/// encoding (CR 101.4b): view-derived, never in a store slot (a slot's
+/// `status` stops at bit 12), the facts word's reserve bit 53 as the seat
+/// encoding shows it (`docs/hld/layouts/01-slot-facts.toml`).
+pub const PICKED_ROUND: u16 = 1 << 15;
+
 /// The `origin` of a redacted slot: none (15's subgame origin).
 pub const NO_ORIGIN: u16 = 0xFFFF;
 
@@ -143,18 +149,7 @@ pub fn round_picks(
     n: usize,
     mut f: impl FnMut(usize, u16),
 ) -> Option<usize> {
-    let Some(&[kind, _, s0, s1, _, _, _, _]) = frames.get(at..at + frame::HEADER) else {
-        return None;
-    };
-    let size = usize::from(u16::from_le_bytes([s0, s1]));
-    if kind != CHOOSE_KIND || size < FrameChoose::SIZE {
-        return None;
-    }
-    let ck = *frames.get(at + core::mem::offset_of!(FrameChoose, ckind))?;
-    if ck & APNAP == 0 || choose_pick::OBJECT_KINDS >> (ck & 0x0f) & 1 == 0 {
-        return None;
-    }
-    let set = frames.get(at + FrameChoose::SIZE..at + size)?;
+    let set = round_pick_set(frames, at)?;
     let mut picked = 0;
     for (i, s) in slots.iter().enumerate() {
         let Some(b) = set.get(i / 8) else { break };
@@ -170,6 +165,26 @@ pub fn round_picks(
         picked += 1;
     }
     Some(picked)
+}
+
+/// The pick set of the `Choose` frame at `at`: a slot bitset, one bit per
+/// slot, the objects an open APNAP round has picked so far (CR 101.4b).
+/// `None` when the frame is no `Choose` frame of an APNAP round over objects.
+/// The bytes are the store's, unredacted: a caller shows only the slots its
+/// seat lists ([`round_picks`] names a hidden one without its card).
+pub fn round_pick_set(frames: &[u8], at: usize) -> Option<&[u8]> {
+    let &[kind, _, s0, s1, _, _, _, _] = frames.get(at..at + frame::HEADER)? else {
+        return None;
+    };
+    let size = usize::from(u16::from_le_bytes([s0, s1]));
+    if kind != CHOOSE_KIND || size < FrameChoose::SIZE {
+        return None;
+    }
+    let ck = *frames.get(at + core::mem::offset_of!(FrameChoose, ckind))?;
+    if ck & APNAP == 0 || choose_pick::OBJECT_KINDS >> (ck & 0x0f) & 1 == 0 {
+        return None;
+    }
+    frames.get(at + FrameChoose::SIZE..at + size)
 }
 
 /// Clears, in the slot bitset `set`, the bit of every slot hidden from `seat`;

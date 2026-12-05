@@ -181,7 +181,7 @@ element kind under `gxenc/2`.
 |---|---|---|---|
 | `game` | fixed 1 | 7 | turn, step, active, priority, seats, stack size, objects |
 | `seats` | max 8 | 19 | relative seat, left, life, poison, rad, energy, designations, lands played, hand, library, graveyard, W, U, B, R, G, C, other mana, commander damage |
-| `objects` | max 512 | 21 | place, zone seat, card, known, owner, controller, public status, damage, types, power, toughness, mana value, commander, three (kind, count) counter cells, more counters, attached-to row |
+| `objects` | max 512 | 21 | place, zone seat, card, known, owner, controller, public status (and, in bit 15, "picked this round": the object an open APNAP round has picked, CR 101.4b), damage, types, power, toughness, mana value, commander, three (kind, count) counter cells, more counters, attached-to row |
 | `options` | max 1,024 | 11 | class, subject kind and value, target kind and value, ability, face, mode, value, topic, decision kind |
 
 </details>

@@ -1,6 +1,7 @@
 //! One listed object as a seat, or a clairvoyant view, reads it.
 
 use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::d04_control_stack::FrameChoose;
 use gx_state::store::{ObjRef, resolve};
 use gx_view::chars;
 use gx_view::seat_view;
@@ -44,6 +45,22 @@ impl SeatView<'_> {
         Some(self.object(at, l.place, l.zone_seat, slot, false))
     }
 
+    /// Whether `slot` is one an open APNAP round has picked (CR 101.4b): its
+    /// bit in the top `Choose` frame's pick set. The set is located once per
+    /// view; each object then costs one byte test.
+    fn picked_in_round(&self, slot: usize) -> bool {
+        let r = self.picks.get_or_init(|| {
+            let at = usize::from(self.b.top?);
+            let set =
+                seat_view::round_pick_set(self.b.frames.get(..usize::from(self.b.used))?, at)?;
+            let start = at + FrameChoose::SIZE;
+            Some((start, start + set.len()))
+        });
+        r.and_then(|(a, z)| self.b.frames.get(a..z))
+            .and_then(|set| set.get(slot / 8))
+            .is_some_and(|b| b & (1 << (slot % 8)) != 0)
+    }
+
     /// The object in `slot`, listed at position `at`. `reveal` is the
     /// [`super::FullView`]'s one difference: the object counts as known to
     /// the viewer whatever `seat_view::sees` says.
@@ -84,7 +101,12 @@ impl SeatView<'_> {
             known,
             owner: self.rel(s.owner()),
             controller: self.rel(s.controller()),
-            status: s.status & seat_view::PUBLIC_STATUS,
+            status: s.status & seat_view::PUBLIC_STATUS
+                | if self.picked_in_round(si) {
+                    seat_view::PICKED_ROUND
+                } else {
+                    0
+                },
             damage: s.damage,
             counters,
             more_counters: s.spill != 0,
