@@ -7,6 +7,7 @@
 //! belong to the token's own abilities rather than the enclosing routine
 //! (CR 111.1, 115.1).
 
+mod paid_by;
 use gx_ir::arith::Expr;
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::discard::Discard;
@@ -656,8 +657,8 @@ fn effects(list: &[Effect], seen: &mut Seen) {
                     effects(v, seen);
                 }
             }
-            Effect::Pay(p) => cost(&p.cost, seen),
-            Effect::PayMust(p) => cost(&p.cost, seen),
+            Effect::Pay(p) | Effect::PayMust(p) => cost(&p.cost, seen),
+            Effect::PayBy(p) => paid_by::reads(p, seen),
             Effect::ForEachPlayer(x) => for_each_player(&x.body, seen),
             Effect::Discard(d) => match &**d {
                 Discard::Cards { players, count, .. } => {

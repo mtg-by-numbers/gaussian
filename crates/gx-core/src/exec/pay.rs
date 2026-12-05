@@ -9,6 +9,10 @@
 //! says yes), 2 pays without asking (a payment that is not optional, CR
 //! 118.12).
 //!
+//! A payment by another player (`Effect::PayBy`) sets [`PAY_PAYER`] (128) on
+//! both ops, with the register holding the payer's seat in `index`'s high
+//! byte: that seat is asked and pays (CR 118.12).
+//!
 //! The ask's `PAY_UNLESS` bit (64) rides in `min` bit 4 of the `Choose` and
 //! lands in the frame's `ckind` as `choose::UNLESS` (`choose::is_unless`).
 //!
@@ -67,6 +71,10 @@ pub const PAY_MUST: u16 = 32;
 /// the cost was not paid ("unless you pay", CR 118.12); the `Choose` frame
 /// then carries [`choose::UNLESS`].
 pub const PAY_UNLESS: u16 = 64;
+/// Both ops' payer bit: the payer is the seat in the register the `index`
+/// operand's high byte numbers (`gx-compile` `routine::pay::PAY_PAYER`,
+/// CR 118.12), not the resolving ability's controller.
+pub const PAY_PAYER: u16 = 128;
 /// The key bit of the payment's number.
 const J: u16 = 1 << 15;
 
@@ -105,10 +113,25 @@ impl Exec<'_> {
         if paying && self.regs.r.get(usize::from(reg)).copied().unwrap_or(0) == 0 {
             return Ok(());
         }
-        // Operand `c` == `#1`: payer is the controller of `ctx.source` (Ward,
-        // CR 702.21a); if `ctx.source` is no longer live on the stack, skip.
-        // Otherwise the payer is the resolving ability's controller.
-        let ctl = if Self::imm(c) == 1 {
+        // `PAY_PAYER`: the payer is the seat in register `ix >> 8` (CR
+        // 118.12: "unless its controller pays"). A value that names no seat
+        // (no player to ask) is not paid. Operand `c` == `#1`: payer is the
+        // controller of `ctx.source` (Ward, CR 702.21a); if `ctx.source` is
+        // no longer live on the stack, skip. Otherwise the payer is the
+        // resolving ability's controller.
+        let ctl = if ix & PAY_PAYER != 0 {
+            let v = self
+                .regs
+                .r
+                .get(usize::from(ix >> 8))
+                .copied()
+                .unwrap_or(u32::MAX);
+            if (v as usize) >= super::seats(g) {
+                self.set(a, 0);
+                return Ok(());
+            }
+            v
+        } else if Self::imm(c) == 1 {
             let src = self
                 .ctx
                 .slots

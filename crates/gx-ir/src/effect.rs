@@ -529,6 +529,10 @@ pub enum Effect {
     /// takes the object's copiable values, read as it is when the effect
     /// resolves or as it last existed (CR 608.2h).
     CreateTokenCopies(Box<crate::tokens::CopyTokens>),
+    /// A payment by a player other than the ability's controller (CR
+    /// 118.12; `crate::pay::PayBy`): "counter target spell unless its
+    /// controller pays {2}", "unless that player pays {1}".
+    PayBy(Box<crate::pay::PayBy>),
 }
 
 /// An ability's announced targets and its effects in order.
