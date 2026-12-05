@@ -101,6 +101,7 @@ TITLES = {
     "blog/25-belief-signals-mixing.md": "Belief, signals, mixing",
     "bench/README.md": "How fast is gaussian",
     "bench/methods.md": "Methods and data",
+    "eval/README.md": "Evaluation panel",
     "policy-cost.md": "Policy cost",
 }
 
@@ -300,7 +301,7 @@ def plan(exists, titles, reports):
         articles.append(Group("Other", [item(r, str(n + i + 1)) for i, r in enumerate(take(rest))]))
 
     bench = [Group(None, [item(r) for r in take(
-        ["bench/README.md"] + [r for r in pages if r.startswith("bench/")]
+        ["bench/README.md"] + [r for r in pages if r.startswith("bench/")] + ["eval/README.md"]
     )])]
 
     other = [r for r in pages if r not in placed]
