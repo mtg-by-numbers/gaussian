@@ -5,6 +5,7 @@
 // (anthem, lord, attached pump, layer 7c counters) instead of taking the
 // status-only path a Tap or Untap takes (CR 613.4c, 122.1a).
 
+use crate::scale_prog::SHIELD;
 use crate::statics_prog::{ANTHEM, LORD, PUMP, StaticsBook, VANILLA};
 use gx_view::sba_cand::counter::PLUS_ONE;
 
@@ -204,6 +205,55 @@ pub fn statics_dirty2(n: u64) -> Result<Run, Error> {
         let work = 0u64;
         for i in 0..n {
             statics_dirty2_step(&mut b, i)?;
+        }
+        Ok(work)
+    })
+}
+
+/// The `statics_dirty` board plus seat 0's replacement permanent (`SHIELD`,
+/// "if a creature would die, exile it instead"), with `repl_index` built once.
+pub fn repl_world() -> Result<(StaticsBoard, ObjRef), Error> {
+    let mut b = world()?;
+    let shield = b.w.create_in(0, SHIELD, zone::battlefield(N))?;
+    gx_view::repl_index::refresh_only(&*b.w.g, &mut *b.w.d, &b.w.book, &mut *b.w.x)
+        .map_err(Error::of("repl pull"))?;
+    Ok((b, shield))
+}
+
+/// One measured step of `repl_counter_source`: a +1/+1 counter on (`i` even)
+/// or off (`i` odd) the permanent holding the replacement entry, then
+/// `repl_index` is pulled (CR 122.1a, 614.1a).
+pub fn repl_counter_step(b: &mut StaticsBoard, shield: ObjRef, i: u64) -> Result<(), Error> {
+    let kind = if i.is_multiple_of(2) {
+        K::AddCounters
+    } else {
+        K::RemoveCounters
+    };
+    let one_plus_one = u32::from(PLUS_ONE) | 1 << 8;
+    emit::<NoJournal, (), St>(
+        &mut b.w.g,
+        &mut b.w.d,
+        &mut (),
+        &Event::new(kind, 0)
+            .with_a(shield.to_u32())
+            .with_c(one_plus_one),
+        &[],
+    )
+    .map_err(Error::of("emit"))?;
+    gx_view::repl_index::refresh_only(&*b.w.g, &mut *b.w.d, &b.w.book, &mut *b.w.x)
+        .map_err(Error::of("repl pull"))?;
+    Ok(())
+}
+
+/// `repl_counter_source`: one +1/+1 counter on and off a permanent that holds
+/// a replacement entry, then `repl_index` is pulled: the counter is no input
+/// of the entry, so the pull must not re-list the source.
+pub fn repl_counter_source(n: u64) -> Result<Run, Error> {
+    let (mut b, shield) = repl_world()?;
+    armed(|| {
+        let work = 0u64;
+        for i in 0..n {
+            repl_counter_step(&mut b, shield, i)?;
         }
         Ok(work)
     })

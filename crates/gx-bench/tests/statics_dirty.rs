@@ -139,3 +139,21 @@ fn statics_dirty2_counters_the_anthem_source() {
     n4::statics_dirty2_step(&mut w, 1).expect("step 1");
     assert_eq!(w.w.g.slots[slot].counters_0, 0, "step 1 removes it");
 }
+
+/// `repl_counter_source@4`: registered once at four seats, allocation-free,
+/// and its step puts the counter on the permanent holding the replacement.
+#[test]
+fn repl_counter_source_counters_the_replacement_holder() {
+    let b = suite::find("repl_counter_source", 4).expect("repl_counter_source@4 registered");
+    assert!(suite::find("repl_counter_source", 8).is_none());
+    let r = (b.run)(3).unwrap_or_else(|e| panic!("repl_counter_source@4 failed: {e:?}"));
+    assert_eq!(r.allocs, 0, "repl_counter_source@4 allocated in its body");
+    let (mut w, shield) = n4::repl_world().expect("build repl world");
+    let slot = usize::from(shield.slot);
+    let ri = gx_view::repl_index::read(&*w.w.d).expect("read repl_index");
+    assert_ne!(ri.by_object(slot), 0xFFFF, "the holder has a replacement entry");
+    n4::repl_counter_step(&mut w, shield, 0).expect("step 0");
+    assert_ne!(w.w.g.slots[slot].counters_0, 0, "the holder carries the counter");
+    n4::repl_counter_step(&mut w, shield, 1).expect("step 1");
+    assert_eq!(w.w.g.slots[slot].counters_0, 0, "step 1 removes it");
+}
