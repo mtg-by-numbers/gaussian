@@ -120,7 +120,7 @@ groups! {
     m1p_loyalty::M1pLoyalty + HOMES + SCOPED + PLAN,
     m1p_combat::M1pCombat + HOMES + SCOPED + PLAN,
     m1p_counters::M1pCounters + HOMES + SCOPED + PLAN,
-    m1p_kw::M1pKw + HOMES + SCOPED + PLAN,
+    m1p_kw::M1pKw + HOMES + SCOPED + PLAN + POINTS,
     m1p_fight::M1pFight + HOMES + SCOPED + PLAN,
     m1p_addcost::M1pAddcost + HOMES + SCOPED + PLAN,
     m1p_costred::M1pCostred + HOMES + SCOPED + PLAN,

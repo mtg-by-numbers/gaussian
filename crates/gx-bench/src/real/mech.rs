@@ -84,6 +84,16 @@ pub(super) fn ward_life(rows: &[Row], card: u16) -> u8 {
         .map_or(0, |r| r.mech.ward_life)
 }
 
+/// The printed "hexproof from" `(colours, card types)` of card id `card`
+/// (row `card - 1`), `(0, 0)` when it has none (`Program::hexproof_from`,
+/// CR 702.11d).
+pub(super) fn hexproof_from(rows: &[Row], card: u16) -> (u8, u16) {
+    usize::from(card)
+        .checked_sub(1)
+        .and_then(|i| rows.get(i))
+        .map_or((0, 0), |r| (r.mech.hexproof_colours, r.mech.hexproof_types))
+}
+
 /// Who must control what the Aura card id `card` (row `card - 1`) enchants
 /// (`Program::enchant_controller`, CR 702.5a, 303.4a).
 pub(super) fn enchant_controller(rows: &[Row], card: u16) -> u8 {

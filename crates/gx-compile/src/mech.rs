@@ -117,6 +117,11 @@ pub struct Mech {
     /// Printed "ward - pay N life" (CR 702.21a, 119.4), 0 for none, served by
     /// `Program::ward_life`; the ward code carries N in its low byte.
     pub ward_life: u8,
+    /// The colours the face has "hexproof from" (W U B R G bits 0 to 4,
+    /// CR 702.11d), served by `Program::hexproof_from`.
+    pub hexproof_colours: u8,
+    /// The card types the face has "hexproof from" (02-signature bits).
+    pub hexproof_types: u16,
 }
 
 /// The signature bit of a parameterised keyword, 0 for one with none.
@@ -128,6 +133,9 @@ pub fn bit(k: Keyword) -> u64 {
         Keyword::Toxic(_) => kw::TOXIC,
         Keyword::Ward(_) => kw::WARD,
         Keyword::WardLife(_) => kw::WARD,
+        // CR 702.73a: the face's signature bit; layer 4 reads it in every zone.
+        Keyword::Changeling => kw::CHANGELING,
+        Keyword::HexproofFrom(_) => kw::HEXPROOF_FROM,
         _ => 0,
     }
 }
@@ -227,6 +235,30 @@ fn ward_life(n: u8, row: &mut Row) -> Result<(), Refusal> {
         return Err("engine:ward twice".into());
     }
     row.mech.ward_life = n;
+    Ok(())
+}
+
+/// The colour and card-type masks of a "hexproof from" quality (CR 702.11d):
+/// a colour, a card type, or a union of them; `None` for any other quality.
+fn hexproof_masks(f: &gx_ir::filter::Filter) -> Option<(u8, u16)> {
+    use gx_ir::filter::Filter as F;
+    match f {
+        F::Colour(c) => Some((1 << *c as u8, 0)),
+        F::Type(t) => Some((0, 1u16 << crate::filter::type_bit(*t))),
+        F::AnyOf(v) if !v.is_empty() => v.iter().try_fold((0, 0), |(c, t), x| {
+            hexproof_masks(x).map(|(xc, xt)| (c | xc, t | xt))
+        }),
+        _ => None,
+    }
+}
+
+/// CR 702.11d: "hexproof from [quality]" ORs its quality into the face's
+/// masks (each instance is a separate ability, 702.11f); a quality the masks
+/// cannot hold refuses by name.
+fn hexproof_from(f: &gx_ir::filter::Filter, row: &mut Row) -> Result<(), Refusal> {
+    let (c, t) = hexproof_masks(f).ok_or("engine:hexproof quality")?;
+    row.mech.hexproof_colours |= c;
+    row.mech.hexproof_types |= t;
     Ok(())
 }
 
@@ -365,7 +397,8 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         Keyword::EnchantWhere(_) => return Err("engine:enchant filter".into()),
         // M1P-0b (seam M1P): the keywords lane builds the first three (no compile
         // stub of its own); myriad belongs to the combat lane.
-        Keyword::HexproofFrom(_) | Keyword::Changeling | Keyword::Dethrone => {
+        Keyword::HexproofFrom(f) => return hexproof_from(f, row),
+        Keyword::Dethrone => {
             return Err("engine:m1p kw not built".into());
         }
         Keyword::Myriad => return crate::routine::m1p::combat::not_built(),

@@ -368,6 +368,10 @@ impl Program for RealBook {
         let card = self.dfc.row_of(card, f);
         mech::ward_life(&self.rows, card)
     }
+    fn hexproof_from(&self, card: u16, f: u8) -> (u8, u16) {
+        let card = self.dfc.row_of(card, f);
+        mech::hexproof_from(&self.rows, card)
+    }
     fn enchant_controller(&self, card: u16, f: u8) -> u8 {
         let card = self.dfc.row_of(card, f);
         mech::enchant_controller(&self.rows, card)

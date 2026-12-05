@@ -69,6 +69,7 @@ gx_tests(
         "ir_version",
         "lower_index",
         "performed",
+        "hexproof_from_changeling",
         "play_permits",
         "readings",
         "sacrifice_effect",

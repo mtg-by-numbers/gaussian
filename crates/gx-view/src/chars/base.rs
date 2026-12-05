@@ -56,7 +56,10 @@ pub(super) fn base(f: &Facts<'_>, prog: &dyn Program, si: usize, sizes: bool) ->
         }
         // CR 702.73a: changeling CDA grants every creature type in all zones
         // (layer 4, surviving layer-6 ability removal; cleared by SetSubtypes).
-        if face.keywords & kw::CHANGELING != 0 {
+        if face.keywords & kw::CHANGELING != 0
+            && !(gx_state::mutant::on("changeling-battlefield-only")
+                && zb != ce::part::zone_bit::BATTLEFIELD)
+        {
             e.flags |= ch_flag::ALL_CREATURE_TYPES;
         }
     }
