@@ -4,7 +4,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use crate::filter::Refusal;
-use gx_ir::effect::{Body, Effect};
+use gx_ir::effect::{Body, Effect, Mana};
 
 /// Activated abilities a face may have (`gx-core` `MAX_ABILITIES`).
 const ABILITIES: usize = 8;
@@ -65,6 +65,49 @@ fn if_branch_mana_choices(b: &Body) -> Result<Option<Vec<(Body, u8)>>, Refusal> 
     Ok(Some(out))
 }
 
+/// Whether `e` is a restricted production of one mana of any colour.
+fn is_any(e: &Effect) -> bool {
+    matches!(e, Effect::AddManaMore(x) if x.mana.iter().any(|(m, _)| *m == Mana::Any))
+}
+
+/// The bodies a restricted production of one mana of any colour
+/// (`Mana::Any`, CR 106.1) splits into: one per colour in W U B R G order,
+/// each the same restriction (CR 106.6), so the colour is the choice of an
+/// ability (CR 605.1a). None for a body with none; refused for two, or one
+/// nested in another effect, as [`mana_choices`] refuses them.
+fn any_colour(b: &Body) -> Result<Option<Vec<(Body, u8)>>, Refusal> {
+    let n = crate::walk::all(&b.effects)
+        .iter()
+        .filter(|e| is_any(e))
+        .count();
+    if n == 0 {
+        return Ok(None);
+    }
+    if n > 1 {
+        return Err("engine:two mana choices".into());
+    }
+    let Some(i) = b.effects.iter().position(is_any) else {
+        return Err("engine:mana choice outside an ability".into());
+    };
+    let mut out = Vec::with_capacity(5);
+    let five = [Mana::W, Mana::U, Mana::B, Mana::R, Mana::G];
+    let n = if crate::toggle::on("mana-any-colour-first-only") {
+        1
+    } else {
+        five.len()
+    };
+    for &m in five.iter().take(n) {
+        let mut one = b.clone();
+        if let Some(Effect::AddManaMore(x)) = one.effects.get_mut(i) {
+            for (t, _) in x.mana.iter_mut().filter(|(t, _)| *t == Mana::Any) {
+                *t = m;
+            }
+        }
+        out.push((one, 0));
+    }
+    Ok(Some(out))
+}
+
 /// The bodies of the mana abilities a body with a choice of mana types
 /// compiles to (CR 106.1, 605.1a): one per type in W U B R G C order, each
 /// with the choice replaced by that type, so the player chooses the type
@@ -88,7 +131,7 @@ pub fn mana_choices(b: &Body) -> Result<Option<Vec<(Body, u8)>>, Refusal> {
         identity,
     }) = choices.first().copied()
     else {
-        return Ok(None);
+        return any_colour(b);
     };
     if choices.len() == 2
         && let Some(split) = if_branch_mana_choices(b)?

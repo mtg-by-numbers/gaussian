@@ -142,8 +142,12 @@ pub fn asked_admit<G: EmitStore>(
                 None => face.keywords & gx_view::chars::kw::CHANGELING != 0,
             };
             if changeling {
-                for (k, &id) in list.iter().take(64).enumerate() {
-                    if id != 0 && prog.is_creature_subtype(id) {
+                for (k, &e) in list.iter().take(64).enumerate() {
+                    let id = crate::control::admit::entry_id(e);
+                    if id != 0
+                        && prog.is_creature_subtype(id)
+                        && crate::control::admit::entry_admits(e, face.types)
+                    {
                         m |= 1u128 << (64 + k as u32);
                     }
                 }

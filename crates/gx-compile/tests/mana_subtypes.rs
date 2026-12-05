@@ -148,3 +148,59 @@ fn mana_more_refuses_subtype_with_non_any_spell_and_none_none() {
         "None/None restriction must refuse instead of compiling to class 0"
     );
 }
+
+/// CR 106.1, 605.1a, 106.6, 205.3: one mana of any colour for a creature
+/// spell of one subtype compiles to one mana ability per colour, W U B R G,
+/// each unit of one class: a place of its own in the program's list (not the
+/// place of any spell of the subtype), flagged a creature spell. "Any colour"
+/// prints no symbol, so the identity reads none (CR 903.4).
+#[test]
+fn any_colour_for_a_creature_spell_of_a_subtype_splits_per_colour() {
+    let st = Subtypes::default();
+    let any = Effect::AddManaMore(Box::new(ManaMore {
+        mana: vec![(Mana::Any, 1)],
+        spell: Use::Creature,
+        ability: Use::None,
+        spell_subtype: Some("Dragon".into()),
+    }));
+    let mut card = well(Some("Dragon"));
+    if let Ability::Activated { body, .. } = &mut card.abilities[0] {
+        body.effects = vec![any];
+    }
+    let plain = compile(&well(Some("Dragon")), &st).expect("any Dragon spell compiles");
+    assert_eq!(class(&plain), 64);
+    let row = compile(&card, &st).expect("any colour for a Dragon creature spell compiles");
+    assert_eq!(row.abilities.len(), 5, "one ability per colour");
+    for (i, a) in row.abilities.iter().enumerate() {
+        let w = a.words.first().copied().unwrap_or(0);
+        assert_eq!(w as u8, 65, "a class of its own");
+        assert_eq!(
+            (w >> 8) as u8 & 0xf,
+            i as u8,
+            "colour {i} in W U B R G order"
+        );
+        assert!(a.mana, "each is a mana ability (CR 605.1a)");
+    }
+    let ids = st.mana_subtypes().expect("the subtype ids");
+    let dragon = st.id("Dragon").expect("Dragon's id");
+    assert_eq!(ids, [dragon, dragon | gx_prog::spell::MANA_SUB_CREATURE]);
+    assert_eq!(identity(&card), 0, "any colour prints no symbol");
+}
+
+/// One mana of any colour left outside a mana ability (here beside a
+/// target, CR 605.1a) is not split, and refuses by name.
+#[test]
+fn any_colour_outside_a_mana_ability_refuses() {
+    let st = Subtypes::default();
+    let any = Effect::AddManaMore(Box::new(ManaMore {
+        mana: vec![(Mana::Any, 1)],
+        spell: Use::Creature,
+        ability: Use::None,
+        spell_subtype: None,
+    }));
+    let mut card = well(None);
+    if let Ability::Activated { body, .. } = &mut card.abilities[0] {
+        body.effects = vec![Effect::May(vec![any])];
+    }
+    assert!(compile(&card, &st).is_err());
+}
