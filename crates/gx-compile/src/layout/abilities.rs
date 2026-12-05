@@ -1,0 +1,193 @@
+//! `gx-compile::layout::abilities`: compiles a face's activated and keyword ability rows and expands
+//! its keyword, activated, triggered and static abilities into the [`Row`].
+
+use super::*;
+
+pub(super) fn ability_row(
+    cost: &gx_ir::cost::Cost,
+    limits: &gx_ir::ability::Limits,
+    body: &Body,
+    st: &Subtypes,
+    identity: u8,
+) -> Result<AbilityRow, Refusal> {
+    let (mut p, mut tap): (Pips, bool) = ([0; 8], false);
+    let mut legs = Vec::new();
+    for part in &cost.parts {
+        match part {
+            CostPart::Mana(m) => {
+                for (d, s) in p.iter_mut().zip(pips(m)) {
+                    *d = d.saturating_add(s);
+                }
+                parts::announced(m, &mut legs);
+            }
+            CostPart::Tap => tap = true,
+            CostPart::Untap => legs.push(parts::untap_leg()),
+            other => legs.push(leg(other, st)?),
+        }
+    }
+    if let Some(cond) = &limits.cond {
+        legs.push(parts::act_cond(cond, st)?);
+    }
+    if limits.once_each_turn {
+        legs.push(spell::Leg {
+            kind: spell::leg::ONCE_PER_TURN,
+            n: 1,
+            filter: gx_prog::filter::Filter::ANY,
+        });
+    }
+    // CR 400.7j: "the sacrificed creature's power" is the leg's own X.
+    let paid = paid::mark(cost, body, &mut legs)?;
+    if body.targets.len() > MAX_TARGETS {
+        return Err("compile:targets".into());
+    }
+    if parts::has_modal_pick(&body.effects) {
+        return Err("engine:modes pick".into());
+    }
+    let targets = parts::ability_targets(&body.targets, &legs, st)?;
+    let c = routine::compile(body, st)?;
+    if usize::from(c.targets) > targets.len() {
+        return Err("compile:target register".into());
+    }
+    if c.x && !paid && !legs.iter().any(parts::announces_x) {
+        return Err("engine:activated X".into());
+    }
+    if c.reads_group {
+        return Err("engine:event group outside batch trigger".into());
+    }
+    let library = c.library;
+    let mana = spell::mana_bit(!targets.is_empty(), !c.adds.is_empty(), false, library);
+    // A mana ability resolves in its activation, where no choice is posed
+    // (`exec::choice::flow_activate`); anything else is not one (CR 605.1a).
+    if mana
+        && crate::walk::all(&body.effects).iter().any(|e| {
+            matches!(
+                e,
+                gx_ir::effect::Effect::May(_) | gx_ir::effect::Effect::ChooseOne(_)
+            )
+        })
+    {
+        return Err("engine:may in a mana ability".into());
+    }
+    parts::check_announced(&legs, mana, paid)?;
+    parts::check_untap(&legs, tap, mana)?;
+    // A mana ability runs in `Activate` with no set tail (CR 605.3a, 605.3b; D6).
+    if mana && c.regs >> 4 != 0 {
+        return Err("engine:set in a mana ability".into());
+    }
+    Ok(AbilityRow {
+        cost: p,
+        tap,
+        mana,
+        ops: c.ops,
+        adds: c.adds,
+        words: c.words,
+        regs: c.regs.max(targets.len() as u8).max(1),
+        targets,
+        sorcery: limits.sorcery,
+        legs,
+        identity,
+        up_to: upto::mask(&body.targets),
+        ..AbilityRow::default()
+    })
+}
+
+/// Compiles a face's keyword, activated, triggered and static abilities
+/// into `row` and returns its spell body. The token and effect tables stay
+/// row-aligned with `row.abilities`: a row a keyword adds (equip, fortify)
+/// has empty tables, and each row of a split ability has the ability's own.
+pub(super) fn abilities<'a>(
+    c: &'a Card,
+    st: &Subtypes,
+    row: &mut Row,
+    granted: &mut Vec<granted::Granted>,
+    on_ability: &mut impl FnMut(usize, usize, usize, usize, &Row),
+) -> Result<Option<&'a Body>, Refusal> {
+    let mut tok = core::mem::take(&mut row.tokens.abilities).into_iter();
+    let mut eff = core::mem::take(&mut row.effects.abilities).into_iter();
+    let (mut ta, mut ea) = (Vec::new(), Vec::new());
+    let mut spell_body = None;
+    for (idx, a) in c.abilities.iter().enumerate() {
+        let (s0, t0, a0) = (row.statics.len(), row.triggers.len(), row.abilities.len());
+        match a {
+            Ability::Keyword(k) => {
+                crate::mech::keyword(k.clone(), c, row, st)?;
+                ta.resize(row.abilities.len(), Vec::new());
+                ea.resize(row.abilities.len(), Vec::new());
+            }
+            Ability::Spell(b) => {
+                paid::none(b)?;
+                spell_body = Some(b);
+            }
+            Ability::Activated { cost, limits, body } => {
+                // A created shield's definition is served by a spell routine
+                // id (`Program::repl_routine`); an ability's is not one.
+                crate::replace::no_created(body, st)?;
+                // A choice of mana types is one ability per type (106.1),
+                // but only a mana ability may be split: anywhere else the
+                // choice is made at resolution (CR 605.1a, 608.2d).
+                let split = mana_split(cost, limits, body, st)?;
+                let (t, e) = (
+                    tok.next().unwrap_or_default(),
+                    eff.next().unwrap_or_default(),
+                );
+                let parts = split.iter().flatten().map(|(b, id)| (b, *id));
+                for (b, id) in parts.chain(split.is_none().then_some((body, 0))) {
+                    if row.abilities.len() == MAX_ABILITIES {
+                        return Err("engine:ability count".into());
+                    }
+                    let r = ability_row(cost, limits, b, st, id)?;
+                    if split.is_some() && !r.mana {
+                        return Err("engine:mana choice outside an ability".into());
+                    }
+                    row.abilities.push(r);
+                    ta.push(t.clone());
+                    ea.push(e.clone());
+                }
+            }
+            Ability::Triggered { event, body } => {
+                crate::replace::no_created(body, st)?;
+                paid::none(body)?;
+                if row.triggers.len() == usize::from(spell::MAX_TRIGGERS) {
+                    return Err("engine:triggers per face".into());
+                }
+                row.triggers.push(trigger_row(event, body, st)?);
+                chapter::note(event, row);
+            }
+            Ability::Static(s) if matches!(s.scope, gx_ir::statics::Scope::Players(_)) => {
+                crate::player_rule::seat_static(s, st, row)?;
+            }
+            Ability::Static(s) => {
+                if row.statics.len() == crate::statics::MAX_STATICS {
+                    return Err("engine:static count".into());
+                }
+                let r = crate::statics::row_with(s, st, &mut row.combat, granted)?;
+                row.ascend |= r.ascend;
+                row.statics.push(r);
+            }
+            Ability::Enter(x) => crate::enter::row(x, st, &mut row.enter)?,
+            // CR 607.2m: an ability anchored to a word is its trigger with the
+            // word's own trigger-time condition (`crate::anchor`).
+            Ability::Anchored { word, ability } => crate::anchor::row(*word, ability, st, row)?,
+            Ability::CostMod(x) => crate::costred::row(x, st, &mut row.cost_mods)?,
+            Ability::Casting(x) => crate::casting::row(x, st, &mut row.casting)?,
+            Ability::Scoped(x) => {
+                let (t, e) = crate::cycling::row(x, st, row)?;
+                ta.push(t);
+                ea.push(e);
+            }
+            // CR 204.2: read for the face's colours above; no row of its own.
+            Ability::Prototype { .. } | Ability::ColourIndicator(_) => {}
+            // CR 903.3a: read by the deck check (`identity::deck_facts`) only.
+            Ability::CanBeCommander => {}
+            Ability::Replacement(r) => crate::replace::row(r, &mut row.repl)?,
+            Ability::CantBeCountered => row.cant_be_countered = true, // CR 101.2
+            a @ (Ability::CounterBand(_) | Ability::EntersPrepared) => {
+                return Err(pending::ability(a));
+            }
+        }
+        on_ability(idx, s0, t0, a0, row);
+    }
+    row.tokens.abilities = ta;
+    row.effects.abilities = ea;
+    Ok(spell_body)
+}
