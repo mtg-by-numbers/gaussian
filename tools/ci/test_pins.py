@@ -142,9 +142,20 @@ class StaleMerge(unittest.TestCase):
             tdb.git(repo, "init", "-q", "-b", "main")
             newer, _, _ = tdb.stale_merge(repo)
             r = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "pins.py"),
-                                "--base", newer], cwd=repo, capture_output=True, text=True)
+                                "--base", newer], cwd=repo, capture_output=True, text=True,
+                               env=dict(os.environ, GITHUB_EVENT_NAME="pull_request"))
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertNotIn(tdb.PIN, r.stdout)
+
+    def test_a_local_merge_of_main_is_diffed_from_the_given_base(self):
+        # the pre-push hook after merging main into a branch: HEAD's first parent is the branch itself
+        with tdb.scratch() as repo:
+            tdb.git(repo, "init", "-q", "-b", "main")
+            newer, _, _ = tdb.stale_merge(repo)
+            env = {k: v for k, v in os.environ.items() if k != "GITHUB_EVENT_NAME"}
+            r = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "pins.py"),
+                                "--base", newer], cwd=repo, capture_output=True, text=True, env=env)
+            self.assertNotIn("diffbase:", r.stdout + r.stderr)
 
 
 if __name__ == "__main__":
