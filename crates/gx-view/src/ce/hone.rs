@@ -4,8 +4,11 @@
 //! Equipment: it comes from the counter, so it is indexed whatever the
 //! permanent's abilities or face.
 //!
-//! One entry per Equipment with one or more hone counters (CR 122.1j names
-//! the counter, not each counter), sourced by the Equipment with the
+//! One entry per Equipment with one or more hone counters, carrying the
+//! count in `CeEntry::value` (CR 122.1j gives +1/+0 per hone counter, like
+//! 122.1a, not one effect for all of them; the walk reads `value` as the
+//! first register of the +N/+0 part, and a count change rebuilds the entry
+//! through `facet::COUNTERS`), sourced by the Equipment with the
 //! `ATTACHED` filter, so the walk resolves its host and follows an `Attach`
 //! or `Unattach`.
 //!
@@ -33,6 +36,12 @@ pub fn here(facts: &Facts<'_>, slot: &Slot) -> bool {
         && slot.zone == zone::battlefield(facts.n)
         && slot.status & (status::PHASED_OUT | status::FACE_DOWN) == 0
         && has_hone(facts, slot)
+}
+
+/// How many hone counters `slot` carries, clamped to the entry's `i16` value.
+#[inline]
+fn hone_count(facts: &Facts<'_>, slot: &Slot) -> i16 {
+    counter::counters_in(facts.counter_spill, slot, counter::HONE).min(i16::MAX as u32) as i16
 }
 
 /// Whether `slot` carries at least one hone counter (CR 122.1j): three inline
@@ -76,7 +85,7 @@ pub(super) fn add(
         record: NO_RECORD,
         filter: 0,
         order: 0,
-        value: 0,
+        value: hone_count(facts, slot),
         flags: 0,
         zones: super::zone_bit_of(slot.zone, facts.n),
         text_map: 0,
