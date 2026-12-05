@@ -7,6 +7,7 @@ mod decks;
 mod evidence;
 pub mod game;
 pub mod metrics;
+mod policy_seat;
 mod report;
 mod rows;
 pub mod runfile;
@@ -21,6 +22,9 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::Path;
 use std::process::ExitCode;
+use std::sync::OnceLock;
+
+use gx_policy::Policies;
 
 // The test reads `prepare`; the example does not.
 #[allow(unused_imports)]
@@ -34,12 +38,15 @@ pub use trace::reapply;
 
 use runner::{Item, Shared, play_items};
 
-/// The policies a `[[seat]]` may name: the Commander policy that
-/// `gx-bench --decks --play` plays, `uniform` (uniform over the posed list)
-/// and `search` (`seat.rs`, over the other seats' policy). The seats that
-/// do not search name one. Others register here by name (`game::policy_of`
-/// maps a name to the engine's policy).
-pub const POLICIES: &[&str] = &["commander", "uniform", runfile::SEARCH];
+/// The policies the command line seats: every baseline of `gx_policy`
+/// ([`Policies::builtin`]). A `[[seat]]` names one of these, the bench world's
+/// `commander` or `uniform` (`game::policy_of`), or `search` (`seat.rs`). A
+/// caller with bots of its own builds a [`Policies`] and passes it to
+/// [`RunFile::read`] and [`execute`].
+pub fn policies() -> &'static Policies {
+    static BUILTIN: OnceLock<Policies> = OnceLock::new();
+    BUILTIN.get_or_init(Policies::builtin)
+}
 
 /// Items replayed for `same_at_workers`.
 const SAME_ITEMS: usize = 40;
@@ -152,7 +159,12 @@ fn existing_rows(
 /// Plays the run and checks its expectations. The summary's wall time is the
 /// one clock read: rows carry none.
 #[allow(clippy::disallowed_methods)]
-pub fn execute(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<Done, Fail> {
+pub fn execute(
+    rf: &RunFile,
+    opts: &Opts,
+    ids: IdsSource<'_>,
+    policies: &Policies,
+) -> Result<Done, Fail> {
     let started = std::time::Instant::now();
     let prep = match decks::prepare(&rf.run, ids) {
         Ok(p) => p,
@@ -170,14 +182,22 @@ pub fn execute(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<Done, Fa
         .map(runfile::SeatSpec::label)
         .collect::<Vec<_>>()
         .join(",");
+    if let Some(s) = rf
+        .seats
+        .iter()
+        .find(|s| runfile::is_bot(&s.policy) && policies.info(&s.policy).is_none())
+    {
+        let valid = runfile::valid_names(policies).join(", ");
+        return fail(2, format!("unknown policy `{}`; valid: {valid}", s.policy));
+    }
     let names = rf
         .seats
         .iter()
-        .filter(|s| s.search.is_none())
+        .filter(|s| s.search.is_none() && !runfile::is_bot(&s.policy))
         .map(|s| s.policy.as_str())
         .collect::<Vec<_>>()
         .join(",");
-    let mut setup = game::Setup::of(rf);
+    let mut setup = game::Setup::of(rf, policies);
     setup.policy = game::policy_of(&names).map_err(|m| Fail { code: 2, msg: m })?;
     if rf.run.game.autopay {
         seats.push_str(";autopay");
@@ -188,6 +208,7 @@ pub fn execute(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<Done, Fa
         order_names: &order_names,
         cap: rf.run.cap,
         setup,
+        policies,
         commit: &commit,
         seats: &seats,
         stop: None,
@@ -339,7 +360,7 @@ pub fn cli(args: &[String]) -> ExitCode {
         }
         let mut bad = false;
         for f in &args[1..] {
-            match RunFile::read(Path::new(f), POLICIES) {
+            match RunFile::read(Path::new(f), policies()) {
                 Ok(_) => println!("ok {f}"),
                 Err(e) => {
                     eprintln!("{e}");
@@ -386,7 +407,7 @@ pub fn cli(args: &[String]) -> ExitCode {
         return ExitCode::from(2);
     };
     let path = Path::new(&file);
-    let rf = match RunFile::read(path, POLICIES) {
+    let rf = match RunFile::read(path, policies()) {
         Ok(r) => r,
         Err(e) => {
             eprintln!("{e}");
@@ -408,7 +429,7 @@ pub fn cli(args: &[String]) -> ExitCode {
             }
         };
     }
-    match execute(&rf, &opts, &ids_from_disk(path)) {
+    match execute(&rf, &opts, &ids_from_disk(path), policies()) {
         Ok(done) => {
             for f in &done.failures {
                 println!("{f}");

@@ -609,7 +609,7 @@ fn contains(hay: &[u8], needle: &[u8]) -> bool {
 #[test]
 #[ignore = "plays every case from its seed over the live card pool: the recorder (module doc)"]
 fn the_sweeps_seeds_replay() {
-    let rf = play::RunFile::parse(Path::new("runs/m1-soak.toml"), M1_SOAK, play::POLICIES)
+    let rf = play::RunFile::parse(Path::new("runs/m1-soak.toml"), M1_SOAK, play::policies())
         .expect("a run file");
     let prep = match play::prepare(&rf.run, &ids) {
         Ok(p) => p,
