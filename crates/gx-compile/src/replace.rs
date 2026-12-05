@@ -89,6 +89,11 @@ pub mod routine {
     pub const PREVENT: u8 = 2;
     /// Add `arg` to the amount (a modified event, CR 614.1a).
     pub const ADD: u8 = 4;
+    /// Send a `ZoneMove` to zone code `arg` instead (CR 614.1a); the arg is
+    /// [`ZONE_EXILE`] for a created "exile it instead" row.
+    pub const REDIRECT: u8 = 5;
+    /// The exile zone code (`gx_core::exec::zone_code::EXILE`).
+    pub const ZONE_EXILE: u16 = 5;
     /// Exile instead and create the rider's token (CR 614.1a, 614.6, 111.1).
     pub const EXILE_RIDER: u8 = 10;
     /// A shield row's use (07 "Body shield rows", D-M1S-3): the entry a
@@ -190,6 +195,9 @@ fn created_effects(
     for e in effects {
         match e {
             Effect::CreateShield(x) => out.push(created(x, st)?),
+            Effect::DieExileThisTurn(_) | Effect::PreventToObject(_) => {
+                crate::routine::m1p::created::def(e, out)?;
+            }
             Effect::If {
                 then, otherwise, ..
             } => {

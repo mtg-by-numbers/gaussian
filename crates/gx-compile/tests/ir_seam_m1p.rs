@@ -255,11 +255,10 @@ fn put_attacking_refuses() {
     assert_eq!(got, want("engine:m1p combat not built"));
 }
 
-/// `Effect::DieExileThisTurn` (CR 614.1a).
+/// `Effect::DieExileThisTurn` (CR 614.1a): built by the created lane (M1P-7).
 #[test]
-fn die_exile_this_turn_refuses() {
-    let got = refusal(Effect::DieExileThisTurn(this()));
-    assert_eq!(got, want("engine:m1p created not built"));
+fn die_exile_this_turn_compiles() {
+    assert_eq!(refusal(Effect::DieExileThisTurn(this())), None);
 }
 
 /// `Effect::ReturnAtNextEndStep` (CR 603.7, 610.3).
@@ -272,14 +271,15 @@ fn return_at_next_end_step_refuses() {
     assert_eq!(got, want("engine:m1p delayed not built"));
 }
 
-/// `Effect::PreventToObject` and its `shield::PreventToObject` (CR 615.1a).
+/// `Effect::PreventToObject` and its `shield::PreventToObject` (CR 615.1a):
+/// built by the created lane (M1P-7).
 #[test]
-fn prevent_to_object_refuses() {
+fn prevent_to_object_compiles() {
     let got = refusal(Effect::PreventToObject(Box::new(PreventToObject {
         set: this(),
         combat_only: true,
     })));
-    assert_eq!(got, want("engine:m1p created not built"));
+    assert_eq!(got, None);
 }
 
 // --- lane counters: the named counter kinds.

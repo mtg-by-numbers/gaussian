@@ -560,7 +560,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::AddCombatAfterThis | Effect::PutAttacking { .. } => m1p::combat::not_built()?,
         Effect::Fight { .. } => m1p::fight::not_built()?,
         Effect::CreateEmblem(_) => m1p::loyalty::not_built()?,
-        Effect::DieExileThisTurn(_) | Effect::PreventToObject(_) => m1p::created::not_built()?,
+        Effect::DieExileThisTurn(_) | Effect::PreventToObject(_) => m1p::created::line(e, c, t)?,
         Effect::ReturnAtNextEndStep { .. } => m1p::delayed::not_built()?,
     }
     Ok(())

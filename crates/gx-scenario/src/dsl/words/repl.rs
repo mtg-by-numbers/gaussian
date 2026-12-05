@@ -160,6 +160,22 @@ fn created(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         return err(line, "one created replacement a def");
     }
     let first = c.word("a replacement kind")?;
+    if first == "die-exile" {
+        // "If it would die this turn, exile it instead" (CR 614.1a, 614.6):
+        // the recipient's battlefield-to-graveyard move goes to exile
+        // (`gx_compile::replace`'s `DieExileThisTurn` definition).
+        d.repl.routine = Some(ReplDef {
+            kind: EventKind::ZoneMove,
+            zq: 1 << ZoneClass::Die as u16,
+            qualifier: qual::ANY,
+            class: class::OTHER,
+            flags: 0,
+            routine: routine::code(routine::REDIRECT, 5),
+            affected: filter::SELF,
+            source: filter::ANY,
+        });
+        return Ok(());
+    }
     let mut def = general(c, line, first)?;
     if c.peek_word() == Some("excludes") {
         c.i += 1;
@@ -250,6 +266,6 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "replacement-routine",
         parse: created,
-        help: "replacement-routine KIND ROUTINE ARG affected=WORD [combat] [excludes SUBTYPE]: the replacement a castable def's resolution creates (one a def; the def needs cost)",
+        help: "replacement-routine die-exile | KIND ROUTINE ARG affected=WORD [combat] [excludes SUBTYPE]: the replacement a castable def's resolution creates (one a def; the def needs cost)",
     },
 ];
