@@ -28,6 +28,9 @@ The graph joins each blocker to the attackers it may block, and `BlockForbid`
 removes arcs for flying, fear and landwalk. An option is offered only when the
 fixed prefix still reaches M and menace and alone checks stay satisfiable; each
 action chooses none, one attacker, several when capacity allows, or finishes.
+The cross-engine canonical walk offers BLOCK on an unblocked menace attacker
+(CR 702.111b) only while a later unasked creature can be its second blocker
+(per #2246).
 Block costs are totalled and paid in a mana window (509.1d-f), and the commit's
 `DeclareBlocker` events meet block, becomes-blocked and unblocked triggers.
 

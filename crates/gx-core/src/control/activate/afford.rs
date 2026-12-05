@@ -34,6 +34,8 @@ pub(super) struct Afford {
     /// (its `barrable` set, computed once: the seat's sources and their
     /// abilities do not change while a listing is walked).
     barrable: Option<super::bar::Lost>,
+    /// Whether [`ruled_out_first`] has tried the cells-only walk.
+    tried: bool,
 }
 
 impl Afford {
@@ -43,6 +45,7 @@ impl Afford {
             pot: None,
             exact: true,
             barrable: None,
+            tried: false,
         }
     }
 }
@@ -115,6 +118,62 @@ pub(super) fn ruled_out_cached(restricted_mana: bool, ab: &Ability<'_>, af: &Aff
             .pot
             .as_ref()
             .is_some_and(|pot| !mana::pays(pot, &ab.cost, 0))
+}
+
+/// [`ruled_out_cached`] before a target search, filling the cache first from
+/// the cells-only walk when it is empty (CR 602.2b, 601.2g): an ability the
+/// seat's potential cannot pay skips its search.
+///
+/// # Why it is exact
+///
+/// It only ever fills `af.pot` with what [`pays_with_admit`] would put there,
+/// and moves nothing else. It tries once per [`Afford`], for a non-mana
+/// ability with a mana cost the pool does not pay, in a program with no
+/// restricted mana, and none whose total a reduction lowers (those are the
+/// abilities `pays_with_admit` would walk the potential for, with admit 0),
+/// and only while `SbaCand`, with its closure `ce` and `chars`, is fresh:
+/// then the walk's pulls do nothing (it pulls `TrigIndex` only in a program
+/// with mana triggers, for which it returns at once). When
+/// `potential_cells_only` answers `Ok(true)`, the program has no flexible
+/// source and no mana trigger, and every source the walk met was free of cost
+/// legs: [`try_potential_into`] then takes its non-flexible branch, meets the
+/// same sources in the same order (nothing in a listing writes the store),
+/// merges the same words into the same pool cells, never calls `source` or
+/// `manatrig::bonus`, so it leaves `mana_approx` as it was and builds
+/// `Supply::of(cells)` byte for byte; `exact` is [`is_exact`] with no count
+/// moved, as it would be. Any other answer keeps nothing, and the listing goes
+/// on as before. With the cache filled, [`ruled_out_cached`] is the test it
+/// already is.
+pub(super) fn ruled_out_first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    ab: &Ability<'_>,
+    af: &mut Afford,
+) -> bool {
+    if af.tried || af.pot.is_some() || ab.cost == [0; 8] || ab.mana {
+        return false;
+    }
+    // `potential_cells_only` answers `Ok(false)` at once for these programs.
+    let prog = cx.env.derive.prog;
+    if prog.has_flex_mana() || prog.has_mana_trigger() || cx.env.restricted_mana {
+        af.tried = true;
+        return false;
+    }
+    if reduces_each(ab)
+        || mana::plan(&mana::pool(cx.g, seat), &ab.cost, 0).is_some()
+        || !gx_view::derive::fresh_by_mask(&*cx.d, gx_view::derive::ViewId::SbaCand)
+    {
+        return false;
+    }
+    af.tried = true;
+    let mut cells = [0u32; gx_state::event::mana::CELLS];
+    if !matches!(super::potential_cells_only(cx, seat, &mut cells), Ok(true)) {
+        return false;
+    }
+    let approx = cx.env.mana_approx;
+    let pot = af.pot.insert(Supply::of(cells));
+    af.exact = is_exact(pot, approx, approx);
+    ruled_out_cached(cx.env.restricted_mana, ab, af)
 }
 
 /// [`pays`] with the payment's restricted-mana `admit` mask given: a

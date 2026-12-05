@@ -16,7 +16,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::{
-    Afford, Bar, Ctx, GameStore, StepError, ability_of, operand,
+    Afford, Bar, Ctx, GameStore, StepError, ability_of, operand, pay, plain,
     potential::{SlotPot, chosen_ty, free, merge_all},
     try_potential_into_without, try_ready, try_ready_in, walk,
 };
@@ -168,21 +168,42 @@ pub(crate) fn try_list_paying_for_tap_pay<
     let pooled = mana::plan(&mana::pool(cx.g, seat), total, admit).is_some();
     let mut af = Afford::new();
     let mut cache = SacCache::new(admit, tap_pay);
+    let mut memo = plain::Memo::new();
     walk(cx, seat, true, true, |cx, slot, mut want| {
         if bar.reserved() == Some(slot) {
             return Ok(true);
         }
         let prog = cx.env.derive.prog;
+        // `ability_of` is `face_of` then `prog.ability`; the face is read once.
+        let Some((card, face)) = plain::face_of(cx.g, &*cx.d, prog, slot) else {
+            return Ok(true);
+        };
         while want != 0 {
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
-            let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
-                break;
-            };
-            if ab.mana
-                && !bar.bars(slot, &ab)
-                && try_ready_in(cx, seat, slot, &ab, true, &mut af)?
-                && (pooled || cache.keeps_payable(cx, seat, slot, &bar, &ab, total)?)
+            let key = plain::key(card, face, i);
+            // A plain ability (see `plain`), decoded now or before: ready is
+            // `{T}`, `bars` is `bars_plain`, and with no leg it sacrifices
+            // nothing, so `keeps_payable` is true.
+            if memo.get(key).is_none() {
+                let Some(ab) = prog.ability(card, face, i) else {
+                    break;
+                };
+                if !plain::is_plain(prog, &ab) {
+                    if ab.mana
+                        && !bar.bars(slot, &ab)
+                        && try_ready_in(cx, seat, slot, &ab, true, &mut af)?
+                        && (pooled || cache.keeps_payable(cx, seat, slot, &bar, &ab, total)?)
+                        && !sink.push(code(class::MANA, operand(slot, i)))
+                    {
+                        return Ok(false);
+                    }
+                    continue;
+                }
+                memo.note(key, 0);
+            }
+            if !bar.bars_plain(slot)
+                && pay::can_tap(cx, slot)
                 && !sink.push(code(class::MANA, operand(slot, i)))
             {
                 return Ok(false);

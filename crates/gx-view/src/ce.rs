@@ -249,6 +249,13 @@ pub(crate) fn special(orders: &[u8]) -> u32 {
     u32_at(orders, head::SPECIAL)
 }
 
+/// Whether, as of the last `ce` build, a static's filter or a counted part
+/// reads a status-only facet ([`head::special::STATUS_SCOPE`]): `chars` then
+/// walks a slot whose status alone moved instead of patching its status.
+pub fn status_scoped(v: &View<'_>) -> bool {
+    special(v.ce_orders) & head::special::STATUS_SCOPE != 0
+}
+
 /// The per-build [`head::dyn_code`] byte of a `ce_orders` region.
 pub(crate) fn dyn_codes(orders: &[u8]) -> u8 {
     orders.get(head::DYN_CODES).copied().unwrap_or(0)

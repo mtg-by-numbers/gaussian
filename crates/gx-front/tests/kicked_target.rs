@@ -9,6 +9,7 @@ use gx_front::lower;
 use gx_front::ogram::FaceRec;
 use gx_ir::ability::Ability;
 use gx_ir::casting::Casting;
+use gx_ir::cost::CostPart;
 use gx_ir::effect::{Effect, TargetBase, TargetKind};
 use gx_ir::flow::Cond;
 
@@ -146,15 +147,49 @@ fn different_targets_refuse() {
 }
 
 #[test]
-fn non_mana_kicker_cost_refuses_by_the_mechanic_name() {
+fn a_sacrifice_kicker_cost_lowers_to_kicker_cost() {
     let a = branch(
         "Kicker",
         SACRIFICE,
         &spell(&[ARTIFACT_OR_ENCHANTMENT], &[DESTROY_0]),
         &spell(&[ARTIFACT_OR_ENCHANTMENT], &[DESTROY_0]),
     );
+    let card = lowered("Instant", &a).expect("a sacrifice kicker lowers");
+    let Ability::Casting(c) = &card.abilities[0] else {
+        panic!("the first ability is the kicker")
+    };
+    let Casting::KickerCost(cost) = &**c else {
+        panic!("a sacrifice kicker is a KickerCost, not {c:?}")
+    };
+    assert!(matches!(
+        cost.parts.as_slice(),
+        [CostPart::Sacrifice { count: 1, .. }]
+    ));
+}
+
+#[test]
+fn a_mana_part_before_the_sacrifice_stays_in_the_cost() {
+    let both = r#"{"parts":[{"Mana":[{"Generic":1}]},{"Sacrifice":{"choose":{"Exactly":{"args":2,"kind":"Constant"}},"objects":{"args":{"filter":{"args":"Artifact","kind":"CardType"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}}}]}"#;
+    let s = spell(&[ARTIFACT_OR_ENCHANTMENT], &[DESTROY_0]);
+    let card = lowered("Instant", &branch("Kicker", both, &s, &s)).expect("lowers");
+    let Ability::Casting(c) = &card.abilities[0] else {
+        panic!("the first ability is the kicker")
+    };
+    let Casting::KickerCost(cost) = &**c else {
+        panic!("not a KickerCost: {c:?}")
+    };
+    assert!(matches!(
+        cost.parts.as_slice(),
+        [CostPart::Mana(_), CostPart::Sacrifice { count: 2, .. }]
+    ));
+}
+
+#[test]
+fn another_non_mana_kicker_cost_refuses_by_the_mechanic_name() {
+    let discard = r#"{"parts":[{"Discard":{"count":{"args":1,"kind":"Constant"},"filter":{"kind":"Any"},"random":false}}]}"#;
+    let s = spell(&[ARTIFACT_OR_ENCHANTMENT], &[DESTROY_0]);
     assert_eq!(
-        lowered("Instant", &a).unwrap_err(),
+        lowered("Instant", &branch("Kicker", discard, &s, &s)).unwrap_err(),
         "engine:mechanic Kicker"
     );
 }
