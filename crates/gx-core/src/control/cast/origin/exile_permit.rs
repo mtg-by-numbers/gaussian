@@ -1,0 +1,269 @@
+//! `gx-core::control::cast::origin::exile_permit`: a card in exile its
+//! controller may play for a time (CR 406.1, 601.2, 305.1, 611.2a, 513.1).
+//!
+//! A resolving "exile the top cards of your library; you may play them
+//! until ..." marks each exiled card (`IMPULSE_EXILE`,
+//! `marks::link::EXILE_PERMIT`): the row's owner is the card's `ObjRef`, so
+//! the permission dies with the object (CR 400.7: a card that leaves exile
+//! and comes back is a new one), and its value packs the seat that may play
+//! it, the window and the turn it opened in ([`value`]):
+//!
+//! | mode | meaning | valid |
+//! |---|---|---|
+//! | [`THIS_TURN`] | until the end of turn `t` | while the turn is `t` |
+//! | [`NEXT_TURN`] | until the end of the seat's next turn | now, until the turn sweep promotes it to `THIS_TURN` when the seat's next turn begins |
+//! | [`NEXT_END`] | until the seat's next end step | now, until the sweep promotes it to `TURN_END` when the seat's next turn begins |
+//! | [`TURN_END`] | until the end step of turn `t` begins (CR 513.1) | while the turn is `t` and its step is before the end step |
+//!
+//! A window that opens during the seat's own turn before its end step and
+//! says "your next end step" is that turn's end step, so [`window`] opens it
+//! as `TURN_END`. A turn that begins is any turn (an extra one, a seat that
+//! skipped one): the sweep promotes at the first turn of the seat after the
+//! row's own, and frees every row whose window has ended or whose card has
+//! left exile.
+//!
+//! The listing offers a permitted nonland card as a cast at its own mana
+//! cost with its normal timing (cast-as mode [`super::EXILE_PERMIT`]; the
+//! same printed tests as a graveyard permission, CR 601.2f, 601.3) and a
+//! permitted land as the turn's land play (`control::land`, CR 305.1, 305.2:
+//! it uses a land drop, so none is offered when none is left).
+//!
+//! Cost: nothing when the links pool holds no `EXILE_PERMIT` row (one bitmap
+//! test per listing); else one pass over the pool's used rows.
+
+use gx_state::event::{Event, EventKind as K};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_state::zone;
+
+use super::super::{Listing, SlotWalk, operand};
+use crate::control::{Ctx, GameStore, StepError, step};
+use crate::legal::{Sink, class, code};
+use crate::marks::link::EXILE_PERMIT;
+use crate::marks::used_rows;
+
+/// Until the end of the turn the row opened in.
+pub const THIS_TURN: u8 = 0;
+/// Until the end of the seat's next turn, which has not begun.
+pub const NEXT_TURN: u8 = 1;
+/// Until the seat's next end step, which has not begun.
+pub const NEXT_END: u8 = 2;
+/// Until the end step of the turn the row opened in begins.
+pub const TURN_END: u8 = 3;
+
+/// The land card type bit (02-signature order).
+const LAND: u16 = 1 << 8;
+
+/// A row's value: the `seat` (3 bits) that may play the card, its `mode` (2
+/// bits) and the low 11 bits of the `turn` it is valid in.
+pub const fn value(seat: u8, mode: u8, turn: u32) -> u16 {
+    (seat & 7) as u16 | ((mode & 3) as u16) << 3 | ((turn & 0x7FF) as u16) << 5
+}
+
+/// The mode and turn bits of a row's value.
+const fn parts(v: u16) -> (u8, u32) {
+    (((v >> 3) & 3) as u8, (v >> 5) as u32)
+}
+
+/// The value a window opens with (CR 611.2a, 513.1): `until` is the
+/// `IMPULSE_EXILE` window operand (0 this turn, 1 the end of the seat's next
+/// turn, 2 its next end step), opened for `seat` in turn `turn` (the active
+/// seat `active`, at step `cursor`).
+pub const fn window(until: u8, seat: u8, turn: u32, active: u8, cursor: u8) -> u16 {
+    let mode = match until {
+        1 => NEXT_TURN,
+        2 if active == seat && cursor < step::id::END => TURN_END,
+        2 => NEXT_END,
+        _ => THIS_TURN,
+    };
+    value(seat, mode, turn)
+}
+
+/// Whether a row's value `v` is a permission for `seat` now, in turn `turn`
+/// at step `cursor`.
+const fn valid(v: u16, seat: u8, turn: u32, cursor: u8) -> bool {
+    if (v & 7) as u8 != seat {
+        return false;
+    }
+    let (mode, t) = parts(v);
+    match mode {
+        THIS_TURN => t == turn & 0x7FF,
+        TURN_END => t == turn & 0x7FF && cursor < step::id::END,
+        _ => true,
+    }
+}
+
+/// The slots of `seat`'s permitted cards in exile that are lands (`lands`)
+/// or are not, ascending (CR 305.1, 601.2): each a live row naming the card
+/// in its current incarnation.
+pub(in crate::control) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    lands: bool,
+) -> SlotWalk {
+    let mut walk = SlotWalk::empty();
+    let prog = cx.env.derive.prog;
+    let r = cx.g.regions();
+    let (turn, cursor) = (r.turn_plan.turn_no, r.turn_plan.cursor);
+    let exile = zone::exile(r.n);
+    for i in used_rows(r.links_free, r.links.len()) {
+        let Some(rec) = r.links.get(i) else {
+            continue;
+        };
+        if rec.link != EXILE_PERMIT || !valid(rec.value, seat, turn, cursor) {
+            continue;
+        }
+        let o = ObjRef::from_u32(rec.owner);
+        let Some(s) = r.slots.get(usize::from(o.slot)) else {
+            continue;
+        };
+        if s.incarnation == o.incarnation
+            && s.zone == exile
+            && (prog.face(s.card, 0).types & LAND != 0) == lands
+        {
+            walk.insert(o.slot);
+        }
+    }
+    walk
+}
+
+/// Whether `seat` may play the land in `slot` from exile now (CR 305.1).
+pub(in crate::control) fn land_permitted<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+) -> bool {
+    let mut walk = slots(cx, seat, true);
+    while let Some(s) = walk.pop() {
+        if s == slot {
+            return true;
+        }
+    }
+    false
+}
+
+/// Pushes the cast of the permitted card `(slot, card)` for `seat` when it is
+/// castable now, at its own mana cost (CR 118.6, 601.2f, 601.2g, 601.3);
+/// `false` when the sink is full. A stall while testing one card under-lists
+/// that cast, as every permission's listing does.
+pub(super) fn push<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card): (u16, u16),
+    sink: &mut Sink,
+    memo: &mut Listing<MODS, FLEX>,
+) -> bool {
+    let prog = cx.env.derive.prog;
+    if prog.face(card, 0).no_cost {
+        return true;
+    }
+    let Some(spell) = prog.spell(card, 0) else {
+        return true;
+    };
+    if !super::printed_testable(cx, seat, (slot, card), &spell, memo, true, 0).unwrap_or(false) {
+        return true;
+    }
+    sink.push(code(class::CAST, operand(slot, 0, super::EXILE_PERMIT)))
+}
+
+/// The turn sweep (CR 514.2): at a turn's beginning, promotes the rows whose
+/// seat has reached its next turn and frees every row whose window has ended
+/// or whose card is no longer the object it marked (CR 400.7).
+#[cold]
+#[inline(never)]
+pub(crate) fn sweep<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    let mut batch = None;
+    let rows = cx.g.regions().links.len();
+    // Each pass handles one row; a promoted row is no longer due.
+    for _ in 0..rows {
+        let Some((row, promote)) = due(cx) else {
+            break;
+        };
+        let b = match batch {
+            Some(b) => b,
+            None => {
+                let b = cx.batch()?;
+                batch = Some(b);
+                b
+            }
+        };
+        let ev = match promote {
+            Some((owner, v)) => Event::new(K::LinkSet, b)
+                .with_a(owner)
+                .with_b(u32::from(EXILE_PERMIT) | u32::from(v) << 16),
+            None => Event::new(K::LinkClear, b).with_c(row as u32),
+        };
+        cx.emit_with(&ev, &[])?;
+    }
+    Ok(())
+}
+
+/// The first row the sweep must act on: its index and, for a promotion, the
+/// owner and the new value; `None` in the second place frees the row.
+fn due<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Option<(usize, Option<(u32, u16)>)> {
+    let r = cx.g.regions();
+    let (turn, active) = (r.turn_plan.turn_no, r.turn_plan.active);
+    let exile = zone::exile(r.n);
+    for i in used_rows(r.links_free, r.links.len()) {
+        let rec = r.links.get(i)?;
+        if rec.link != EXILE_PERMIT {
+            continue;
+        }
+        let o = ObjRef::from_u32(rec.owner);
+        let there = r
+            .slots
+            .get(usize::from(o.slot))
+            .is_some_and(|s| s.incarnation == o.incarnation && s.zone == exile);
+        if !there {
+            return Some((i, None));
+        }
+        let (mode, t) = parts(rec.value);
+        let seat = (rec.value & 7) as u8;
+        match mode {
+            THIS_TURN | TURN_END if t != turn & 0x7FF => return Some((i, None)),
+            NEXT_TURN | NEXT_END if seat == active && t != turn & 0x7FF => {
+                let to = if mode == NEXT_TURN {
+                    THIS_TURN
+                } else {
+                    TURN_END
+                };
+                return Some((i, Some((rec.owner, value(seat, to, turn)))));
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Adds `seat`'s permitted lands in exile to `walk` (CR 305.1); one bitmap
+/// test when no card holds a permission.
+pub(in crate::control) fn lands<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    walk: &mut SlotWalk,
+) {
+    if !crate::marks::any_mark(cx.g, EXILE_PERMIT) {
+        return;
+    }
+    let mut found = slots(cx, seat, true);
+    while let Some(s) = found.pop() {
+        walk.insert(s);
+    }
+}

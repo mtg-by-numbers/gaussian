@@ -98,7 +98,13 @@ pub const TURN: u8 = 10;
 /// exiled instead of going anywhere else when it leaves the stack.
 pub const AFTERMATH: u8 = 11;
 
+/// The cast-as mode of a spell cast from exile by a card's impulse permission
+/// (CR 601.2, 305.1, [`exile_permit`]). Additive past [`AFTERMATH`] (M1P-4 takes
+/// 13 to 15); it costs the card's own mana cost.
+pub const EXILE_PERMIT: u8 = 12;
+
 mod aftermath;
+pub(crate) mod exile_permit;
 mod turn_permit;
 mod yard;
 
@@ -119,6 +125,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if !casting
         && !prog.has_aftermath()
         && !crate::marks::any_mark(cx.g, crate::marks::link::CAST_THIS_TURN)
+        && !crate::marks::any_mark(cx.g, crate::marks::link::EXILE_PERMIT)
     {
         return;
     }
@@ -159,7 +166,10 @@ fn others<
         SlotWalk::empty()
     };
     let mut marks = turn_permit::slots(cx, seat);
-    while let Some((slot, recorded, marked)) = next_slot(&mut records, &mut marks) {
+    let mut permits = exile_permit::slots(cx, seat, false);
+    while let Some((slot, recorded, marked, permitted)) =
+        next_slot(&mut records, &mut marks, &mut permits)
+    {
         let Some(card) = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.card) else {
             continue;
         };
@@ -180,22 +190,30 @@ fn others<
         if marked && !turn_permit::push(cx, seat, (slot, card), sink, memo) {
             return;
         }
+        if permitted && !exile_permit::push(cx, seat, (slot, card), sink, memo) {
+            return;
+        }
     }
 }
 
-/// The next slot of two ascending walks, taken from both when they meet.
-fn next_slot(records: &mut SlotWalk, marks: &mut SlotWalk) -> Option<(u16, bool, bool)> {
-    match (records.peek(), marks.peek()) {
-        (None, None) => None,
-        (Some(a), Some(b)) if a < b => records.pop().map(|s| (s, true, false)),
-        (Some(a), Some(b)) if b < a => marks.pop().map(|s| (s, false, true)),
-        (Some(_), Some(_)) => {
-            records.pop();
-            marks.pop().map(|s| (s, true, true))
+/// The next slot of three ascending walks, taken from each that holds it.
+fn next_slot(
+    records: &mut SlotWalk,
+    marks: &mut SlotWalk,
+    permits: &mut SlotWalk,
+) -> Option<(u16, bool, bool, bool)> {
+    let at = [records.peek(), marks.peek(), permits.peek()]
+        .into_iter()
+        .flatten()
+        .min()?;
+    let take = |w: &mut SlotWalk| {
+        let hit = w.peek() == Some(at);
+        if hit {
+            w.pop();
         }
-        (Some(_), None) => records.pop().map(|s| (s, true, false)),
-        (None, Some(_)) => marks.pop().map(|s| (s, false, true)),
-    }
+        hit
+    };
+    Some((at, take(records), take(marks), take(permits)))
 }
 
 /// The graveyard slots of `seat` whose card has a casting record of the two

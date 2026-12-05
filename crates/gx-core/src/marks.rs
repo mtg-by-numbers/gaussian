@@ -81,6 +81,14 @@ pub mod link {
     /// LAY-S5's.
     pub const READ_AHEAD: u16 = 0x7E04;
 
+    /// Id on a card in exile its controller may play for a time (CR 601.2, 305.1,
+    /// 611.2a), holding the seat, the window and the turn it opened in
+    /// (`control::cast::origin::exile_permit`): the `IMPULSE_EXILE` op writes
+    /// it, the cast and land listings read it and the turn sweep ends or
+    /// promotes it. An object-lifetime mark: the owner is the card's `ObjRef`,
+    /// so CR 400.7 ends it when the card leaves exile. M1P-1's.
+    pub const EXILE_PERMIT: u16 = 0x7F58;
+
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
         (EXERT, "EXERT"),
@@ -94,6 +102,7 @@ pub mod link {
         (DAMAGE_SEAT, "DAMAGE_SEAT"),
         (CAST_THIS_TURN, "CAST_THIS_TURN"),
         (READ_AHEAD, "READ_AHEAD"),
+        (EXILE_PERMIT, "EXILE_PERMIT"),
         (LOYALTY, "LOYALTY"),
     ];
 

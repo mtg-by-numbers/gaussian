@@ -34,6 +34,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::Buffer;
 
 use super::cast::faces::on_adventure;
+use super::cast::origin::exile_permit;
 use super::{Ctx, FrameRef, GameStore, StepError, player_rules, priority, step};
 use crate::legal::{Sink, class, code};
 
@@ -169,13 +170,16 @@ fn land_playable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     slot: u16,
     face: u32,
 ) -> bool {
+    // CR 305.1: a land exiled for the seat to play, while its window is open.
+    let permitted = face == action::PLAY_LAND && exile_permit::land_permitted(cx, seat, slot);
     let prog = cx.env.derive.prog;
     let n = cx.g.regions().n;
     cx.g.regions()
         .slots
         .get(usize::from(slot))
         .filter(|s| {
-            s.zone == zone::hand(usize::from(seat))
+            permitted
+                || s.zone == zone::hand(usize::from(seat))
                 || (face == action::PLAY_LAND && on_adventure(s, seat, n))
         })
         .is_some_and(|s| face < 2 && land_faces(prog, prog.has_faces(), s.card) & (1 << face) != 0)
@@ -219,6 +223,8 @@ pub(super) fn list_empty_stack<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     let mut walk = super::cast::SlotWalk::hand(cx.g, seat);
     // CR 716.3d: a land on an adventure in exile may be played too.
     super::cast::faces::adventures(cx.g, seat, &mut walk);
+    // CR 305.1: and a land exiled for the seat to play.
+    exile_permit::lands(cx, seat, &mut walk);
     while let Some(slot) = walk.pop() {
         if !push_slot(cx, faced, slot, sink) {
             return Ok(());
