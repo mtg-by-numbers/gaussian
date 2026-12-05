@@ -506,24 +506,8 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             counter: k,
             count,
         } => counter::add_counters(on, *k, count, alone, c, t)?,
-        Effect::Draw(p, n) | Effect::Mill(p, n) => {
-            c.library = true;
-            let name = if matches!(e, Effect::Draw(..)) {
-                "DRAW"
-            } else {
-                "MILL"
-            };
-            let n = amount(n, c, t)?;
-            each_seat(p, true, t, |s| format!("{name} {s}, {n}"))?;
-        }
-        Effect::GainLife(p, n) | Effect::LoseLife(p, n) => {
-            let name = if matches!(e, Effect::GainLife(..)) {
-                "GAIN_LIFE"
-            } else {
-                "LOSE_LIFE"
-            };
-            let n = amount(n, c, t)?;
-            each_seat(p, alone, t, |s| format!("{name} {s}, {n}"))?;
+        Effect::Draw(..) | Effect::Mill(..) | Effect::GainLife(..) | Effect::LoseLife(..) => {
+            seat_line(e, alone, c, t)?
         }
         // A mana ability splits into one ability per type first
         // ([`mana_choices`]); anywhere else the type is chosen on resolution.
@@ -576,6 +560,23 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::ReturnAtNextEndStep { .. } => m1p::delayed::not_built()?,
     }
     Ok(())
+}
+
+/// `DRAW`, `MILL`, `GAIN_LIFE` or `LOSE_LIFE` of `n` for each seat of `p`
+/// (CR 121.1, 701.17a, 119.1); draws and mills always run batched.
+fn seat_line(e: &Effect, alone: bool, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let (name, p, n, alone) = match e {
+        Effect::Draw(p, n) => ("DRAW", p, n, true),
+        Effect::Mill(p, n) => ("MILL", p, n, true),
+        Effect::GainLife(p, n) => ("GAIN_LIFE", p, n, alone),
+        Effect::LoseLife(p, n) => ("LOSE_LIFE", p, n, alone),
+        _ => return Err("compile:not a seat line".into()),
+    };
+    if matches!(e, Effect::Draw(..) | Effect::Mill(..)) {
+        c.library = true;
+    }
+    let n = amount(n, c, t)?;
+    each_seat(p, alone, t, |s| format!("{name} {s}, {n}"))
 }
 
 /// The intervening "if" a triggered ability's body tests when its event

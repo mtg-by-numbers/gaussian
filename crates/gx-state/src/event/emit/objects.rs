@@ -158,8 +158,13 @@ impl<B: MarkOps> Regions<'_, B> {
             return Ok(());
         }
         self.save_tally(victim, tally::DAMAGE_TAKEN, ev.batch)?;
-        let t = &mut self.history[victim][tally::DAMAGE_TAKEN];
-        *t = t.saturating_add(ev.c().min(u16::MAX as u32) as u16);
+        if let Some(t) = self
+            .history
+            .get_mut(victim)
+            .and_then(|h| h.get_mut(tally::DAMAGE_TAKEN))
+        {
+            *t = t.saturating_add(ev.c().min(u16::MAX as u32) as u16);
+        }
         Ok(())
     }
 

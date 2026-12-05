@@ -582,9 +582,9 @@ pub fn row(
             // M1P-0b (seam M1P): the permit, mana and small lanes build these.
             Change::PlayFromTop { .. }
             | Change::CastFromHandFree(_)
-            | Change::PlayFromGraveyardPerType => return crate::routine::m1p::permit::not_built(),
-            Change::RetainMana(_) => return crate::routine::m1p::mana::not_built(),
-            Change::NoLifeGain => return crate::routine::m1p::small::not_built(),
+            | Change::PlayFromGraveyardPerType
+            | Change::RetainMana(_)
+            | Change::NoLifeGain => crate::routine::m1p::change(c)?,
             Change::Rule(ref x) => {
                 parts.push(crate::rule::part(x, &sc)?);
                 continue;
