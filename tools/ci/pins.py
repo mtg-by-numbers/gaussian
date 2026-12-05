@@ -36,8 +36,12 @@ CENSUS = (
     "crates/gx-compile/tests/census.counts",
     "crates/gx-compile/tests/census.ids",
 )
+# The M1 and M1+ deck floors (tools/ci/m1_floors.py), raised by the same workflow step. Not a census
+# floor: a run that moves them alone does not make the bench due.
+M1_FLOORS = "crates/gx-bench/tests/m1/m1.floors"
 # Files a feature pull request must not change.
 PINNED = CENSUS + (
+    M1_FLOORS,
     "docs/hld/spec/bench-baseline.json",
     "docs/hld/spec/analytics.json",
     "docs/hld/spec/strength.json",
