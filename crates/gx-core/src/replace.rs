@@ -445,7 +445,8 @@ fn non_subtype_creature<G: EmitStore + ?Sized>(
         return false;
     };
     chars::types(&e) & crate::control::combat::ty::CREATURE != 0
-        && !chars::has_subtype(prog, &e, subtype)
+        && (!chars::has_subtype(prog, &e, subtype)
+            || gx_state::mutant::on("shield-subtype-not-rechecked"))
 }
 
 /// The zone-move class of a `ZoneMove` row (03 "Bucket keys").

@@ -12,7 +12,7 @@ gx_alloc::install!();
 use gx_front::census::Schema;
 use gx_front::ir::ability::Ability;
 use gx_front::ir::effect::{Destination, Effect};
-use gx_front::ir::filter::{Filter, PlayerRef};
+use gx_front::ir::filter::PlayerRef;
 use gx_front::ir::library::{Dest, Library, Rest, Take};
 use gx_front::ir::value::Value as Num;
 use gx_front::json::{self, Value};
@@ -136,10 +136,10 @@ fn search_then_put_on_top_lowers() {
     assert_eq!(*top, lib(Library::PutFoundOnTop(0)));
 }
 
-/// CR 701.20a: reveal the top X cards, any number of the permanents onto the
-/// battlefield, the rest to the graveyard.
+/// CR 701.20a: reveal the top X cards (every one of them is revealed), any
+/// number of the permanents onto the battlefield, the rest to the graveyard.
 #[test]
-fn reveal_top_x_any_number_rest_to_graveyard_lowers() {
+fn reveal_top_x_reveals_every_card_any_number_rest_to_graveyard_lowers() {
     let Some(got) = judged(&[DIG]) else {
         return;
     };
@@ -149,39 +149,40 @@ fn reveal_top_x_any_number_rest_to_graveyard_lowers() {
     let [Effect::Library(l)] = fx.as_slice() else {
         panic!("one effect: {fx:?}");
     };
-    let Library::LookArrange {
-        n,
-        pick,
-        take,
-        reveal,
-        to,
-        tapped,
-        rest,
-        ..
-    } = &**l
-    else {
-        panic!("expected LookArrange: {l:?}");
-    };
-    assert_eq!(*n, Num::X);
-    assert!(matches!(pick, Filter::AllOf(_)), "{pick:?}");
-    assert_eq!(*take, Take::Any);
-    assert!(*reveal);
-    assert_eq!(*to, Dest::Battlefield);
-    assert!(!*tapped);
-    assert_eq!(*rest, Rest::Graveyard);
+    let s = format!("{l:?}");
+    assert!(
+        s.starts_with("RevealArrange { player: You, n: X, pick: AllOf("),
+        "{s}"
+    );
+    assert!(
+        s.ends_with("take: Any, to: Battlefield, tapped: false, rest: Graveyard }"),
+        "{s}"
+    );
 }
 
-/// The reveal-the-top-card-of-another-library chain is mandatory and has no
-/// "exactly" take: it still refuses.
+/// CR 701.20a, 110.2a, 701.24a: the target's owner shuffles it into their
+/// library, reveals their top card, and must put it onto the battlefield when
+/// it is a permanent card; it stays on top otherwise.
 #[test]
-fn mandatory_top_card_to_battlefield_still_refuses() {
+fn mandatory_top_card_of_the_owners_library_lowers() {
     let Some(got) = judged(&[MANDATORY]) else {
         return;
     };
-    let [(_, Err(why))] = got.as_slice() else {
-        panic!("must refuse: {got:?}");
+    let [(_, Ok(fx))] = got.as_slice() else {
+        panic!("must lower: {got:?}");
     };
-    assert!(!why.is_empty());
+    let s = format!("{fx:?}");
+    assert!(
+        s.starts_with(
+            "[Move(One(Target(0)), LibraryTop), Library(Shuffle(One(OwnerOf(Target(0))))), \
+             Library(RevealArrange { player: OwnerOf(Target(0)), n: Fixed(1), pick: AnyOf("
+        ),
+        "{s}"
+    );
+    assert!(
+        s.ends_with("take: Exactly(1), to: Battlefield, tapped: false, rest: Top })]"),
+        "{s}"
+    );
 }
 
 fn spell(instructions: &str) -> Value {
@@ -332,4 +333,59 @@ fn chain_kinds_are_not_lowered_elsewhere() {
         why.iter().any(|k| k == "Operation::ReorderLibrary"),
         "{why:?}"
     );
+}
+
+fn reveal_top(library: &str) -> String {
+    format!(
+        r#"{{"kind":"Effect","args":{{"result":4294967294,"operation":{{"kind":"Reveal","args":{{
+            "objects":{{"kind":"Take","args":{{
+                "count":{{"kind":"Constant","args":1}},"from":"Top",
+                "objects":{{"kind":"Zone","args":{{"filter":{{"kind":"Any"}},"kind":"Card",
+                    "scope":{{"Players":{{"players":{{"kind":"One","args":{library}}},"zone":"Library"}}}}}}}}
+            }}}}
+        }}}}}}}}"#
+    )
+}
+
+fn top_to_battlefield(actor: &str) -> String {
+    format!(
+        r#"{{"kind":"Effect","args":{{"result":4294967293,"operation":{{"kind":"MoveTopCard","args":{{
+            "actor":{{"kind":"One","args":{actor}}},
+            "cards":{{"kind":"CardType","args":"Creature"}},
+            "destination":{{"Battlefield":{{"arrival":{{"controller":null,"counters":[],"states":[],"tapped":false}},"controller":"Owner"}}}},
+            "reveal":false}}}}}}}}"#
+    )
+}
+
+/// CR 701.20a: the reveal of a library's top card and the mandatory move by
+/// that library's player lowers; a move by another player, or a shuffle into a
+/// library with no such reveal after it, keeps its refusal.
+#[test]
+fn reveal_top_chain_of_another_shape_refuses() {
+    let ok = ability::ability(&spell(&format!(
+        "{},{}",
+        reveal_top(YOU),
+        top_to_battlefield(YOU)
+    )));
+    let Ok(Ability::Spell(b)) = &ok else {
+        panic!("{ok:?}");
+    };
+    let s = format!("{:?}", b.effects);
+    assert!(
+        s.contains("RevealArrange { player: You, n: Fixed(1)"),
+        "{s}"
+    );
+    assert!(s.contains("take: Exactly(1)"), "{s}");
+    let owner = r#"{"kind":"OwnerOf","args":{"kind":"Target","args":{"index":0,"slot":0}}}"#;
+    let other = ability::ability(&spell(&format!(
+        "{},{}",
+        reveal_top(YOU),
+        top_to_battlefield(owner)
+    )));
+    assert!(other.is_err(), "{other:?}");
+    let shuffle_in = r#"{"kind":"Effect","args":{"result":4294967295,"operation":{"kind":"Move","args":{
+        "destination":{"Library":{"arrival":{"counters":[],"states":[]},"order":"DestinationDefault","position":"Shuffled"}},
+        "objects":{"kind":"One","args":{"kind":"Source"}},"qualifiers":[]}}}}"#;
+    let alone = ability::ability(&spell(shuffle_in));
+    assert!(alone.is_err(), "{alone:?}");
 }

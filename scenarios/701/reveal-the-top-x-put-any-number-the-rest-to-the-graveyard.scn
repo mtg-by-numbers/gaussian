@@ -1,16 +1,17 @@
-# Look at the top X cards of your library, put any number of creature cards
+# Reveal the top X cards of your library, put any number of creature cards
 # from among them onto the battlefield, and put the rest into your graveyard
-# (CR 701.20a, 400.6): with X = 4 the four top cards are looked at, each
-# creature card picked is revealed and enters the battlefield, every other one of
-# the four goes to the graveyard, and the fifth card is not looked at. With
-# X = 0 no card is looked at.
+# (CR 701.20a: "To reveal a card, show that card to all players"): with X = 4
+# each of the four top cards is revealed to every player before the choice,
+# each creature card picked enters the battlefield, every other one of the four
+# goes to the graveyard, and the fifth card is not revealed. With X = 0 no card
+# is revealed.
 scenario reveal-the-top-x-put-any-number-the-rest-to-the-graveyard
 cites 701.20a
 source cr-rule 701.20a
 seats 4
 format commander
 tag multiplayer decision
-def "Wave Call" sorcery cost {0} x filter "creature in-library" does "TAKE_TOP s1, ctx.controller, ctx.x; BATCH_OPEN; FOR_EACH_IN r0, s1, #5; LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; LOAD r1, #33023; SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; BATCH_OPEN; FOR_EACH_IN r0, s0, #13; REVEAL r0, #255; NEXT #10; BATCH_CLOSE; BATCH_OPEN; FOR_EACH_IN r0, s0, #18; PUT_ONTO_BATTLEFIELD r0, ctx.controller, #0; NEXT #15; BATCH_CLOSE; MOVE_SET s1, #3, #0; RET"
+def "Wave Call" sorcery cost {0} x filter "creature in-library" does "TAKE_TOP s1, ctx.controller, ctx.x; BATCH_OPEN; FOR_EACH_IN r0, s1, #5; REVEAL r0, #255; NEXT #2; BATCH_CLOSE; LOAD r1, #33023; SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; BATCH_OPEN; FOR_EACH_IN r0, s0, #13; PUT_ONTO_BATTLEFIELD r0, ctx.controller, #0; NEXT #10; BATCH_CLOSE; MOVE_SET s1, #3, #0; RET"
 def "Hill Wolf" creature 2/2
 def "Cave Bear" creature 4/4
 def "Stone Idol" artifact
@@ -46,9 +47,13 @@ offered choose @bear
 offered choose @fox
 not-offered choose @idol
 not-offered choose @land
-events LookAt 4
+events Reveal 4
+events LookAt 0
 known @fox p1
+known @idol p3
+known @fox p4
 not-known @land p1
+not-known @land p2
 
 [actions]
 p1 choose @wolf
@@ -73,7 +78,7 @@ library p1 @land
 count p1 library 1
 count p1 graveyard 3
 count p1 battlefield 2
-events Reveal 2
+events Reveal 4
 
 [actions]
 p1 cast @g2 x 0
@@ -89,6 +94,6 @@ p4 pass
 
 [expect]
 decision p1 priority main1
-events LookAt 4
+events Reveal 4
 count p1 library 1
 count p1 graveyard 4

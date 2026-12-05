@@ -5,7 +5,9 @@
 //! | Chain (a body's instructions) | Lowers to | CR |
 //! |---|---|---|
 //! | `LookAt(Take(1, Top, your library))` + `Optional(MoveTopCard(you, filter, your hand, reveal))` | `Library::LookArrange { n: 1, pick, take: UpTo(1), reveal, to: Hand, rest: Top }` | 701.20e, 701.20a, 401.4 |
-//! | `Reveal(Take(n, Top, your library))` + `ChooseObjects(AnyNumber, CanMoveTo(battlefield), Matching(filter, Observed))` + `Move(Selected -> battlefield, you)` + `Move(Observed less the moved -> graveyard)` | `Library::LookArrange { n, pick, take: Any, reveal: true, to: Battlefield, rest: Graveyard }` | 701.20a, 400.6 |
+//! | `Reveal(Take(n, Top, your library))` + `ChooseObjects(AnyNumber, CanMoveTo(battlefield), Matching(filter, Observed))` + `Move(Selected -> battlefield, you)` + `Move(Observed less the moved -> graveyard)` | `Library::RevealArrange { player: You, n, pick, take: Any, to: Battlefield, rest: Graveyard }` | 701.20a, 400.6 |
+//! | `Reveal(Take(1, Top, P's library))` + `MoveTopCard(P, filter, battlefield under its owner \| P's hand)`, no `Optional` | `Library::RevealArrange { player: P, n: 1, pick, take: Exactly(1), to, rest: Top }` | 701.20a, 110.2a |
+//! | right before that chain, with P the owner of object O: `Move(One(O) -> Library, Shuffled)` | the same move to the top, then `Shuffle(One(P))` | 701.24a |
 //! | after a `Search` `i`: `Shuffle(you, excluding Selected(i))` + `ReorderLibrary(you, Top, Chosen, Selected(i))` | `Library::Shuffle(you)` + `Library::PutFoundOnTop(0)` | 701.23a, 401.4 |
 //!
 //! The chains span several instructions, and the shared lowering sees one
@@ -20,16 +22,12 @@
 //! chooser, destination or count keeps its refusal; the chain kinds are
 //! exempted only inside an ability holding one of these chains.
 //!
-//! Approximation: the reveal-and-take chain reveals every one of the `n`
-//! cards, but `LookArrange` reveals only the cards taken; the others go
-//! straight to the (public) graveyard.
-//!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::ability as lower_ability;
-use crate::lower::filter::{filter, number};
+use crate::lower::filter::{filter, number, player_ref};
 use crate::lower::{Refusal, args, empty, kind, null, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Destination, Effect};
@@ -60,9 +58,11 @@ const TOP_CARD: u8 = 1;
 const DIG: u8 = 2;
 /// Chain flag: the shuffle excluding the found card, then put on top.
 const FOUND: u8 = 4;
+/// Chain flag: the reveal of a player's top card and its mandatory move.
+const REVEAL_TOP: u8 = 8;
 
 /// The kinds a chain flag exempts.
-const KINDS_OF: [(u8, &[&str]); 3] = [
+const KINDS_OF: [(u8, &[&str]); 4] = [
     (
         TOP_CARD,
         &[
@@ -96,6 +96,15 @@ const KINDS_OF: [(u8, &[&str]); 3] = [
             "Operation::ReorderLibrary",
             "CardOrder::Chosen",
             "SequenceEnd::Top",
+        ],
+    ),
+    (
+        REVEAL_TOP,
+        &[
+            "Operation::Reveal",
+            "SequenceEnd::Top",
+            "ObjectSet::Take",
+            "Operation::MoveTopCard",
         ],
     ),
 ];
@@ -149,31 +158,37 @@ fn is_observed(v: &Value, id: i64) -> bool {
     kind(v) == Some("Observed") && args(v).int() == Some(id)
 }
 
-/// `Zone` of the cards of your library.
-fn your_library(v: &Value) -> bool {
+/// `Zone` of the cards of one player's library: that player.
+fn library_of(v: &Value) -> Option<&Value> {
     if kind(v) != Some("Zone") {
-        return false;
+        return None;
     }
     let a = args(v);
     if !matches!(field(a, "kind").str(), Some("Card" | "Any"))
         || kind(field(a, "filter")) != Some("Any")
     {
-        return false;
+        return None;
     }
-    let Some(p) = field(a, "scope").get("Players") else {
-        return false;
-    };
-    field(p, "zone").str() == Some("Library") && one_you(field(p, "players"))
+    let p = field(a, "scope").get("Players")?;
+    let one = field(p, "players");
+    (field(p, "zone").str() == Some("Library") && kind(one) == Some("One")).then(|| args(one))
 }
 
-/// A `Take` of the top of your library: its count node.
-fn top_take(v: &Value) -> Option<&Value> {
+/// A `Take` of the top of a player's library: its count node and the player.
+fn top_take_of(v: &Value) -> Option<(&Value, &Value)> {
     if kind(v) != Some("Take") {
         return None;
     }
     let a = args(v);
-    (field(a, "from").str() == Some("Top") && your_library(field(a, "objects")))
-        .then(|| field(a, "count"))
+    if field(a, "from").str() != Some("Top") {
+        return None;
+    }
+    library_of(field(a, "objects")).map(|p| (field(a, "count"), p))
+}
+
+/// A `Take` of the top of your library: its count node.
+fn top_take(v: &Value) -> Option<&Value> {
+    top_take_of(v).and_then(|(n, p)| is_you(p).then_some(n))
 }
 
 /// A count of a constant or X.
@@ -316,8 +331,138 @@ fn match_dig(ins: &[Value], at: usize) -> Option<(usize, Value)> {
         ("tapped", Value::Bool(tapped)),
         ("rest", Value::Str("Graveyard".into())),
         ("permanent", Value::Bool(true)),
+        ("reveal_all", Value::Bool(true)),
     ]);
     Some((4, synthetic(LOOK, a)))
+}
+
+/// `Reveal(Take 1 of P's library)` then `MoveTopCard` by P of a passing card
+/// onto the battlefield under its owner's control or into P's hand: a
+/// mandatory take (CR 701.20a, 110.2a).
+fn match_reveal_top(ins: &[Value], at: usize) -> Option<(usize, Value)> {
+    let (_, "Reveal", ra) = effect_op(ins.get(at)?)? else {
+        return None;
+    };
+    let (count, who) = top_take_of(field(ra, "objects"))?;
+    if kind(count) != Some("Constant") || args(count).int() != Some(1) {
+        return None;
+    }
+    let (_, "MoveTopCard", m) = effect_op(ins.get(at + 1)?)? else {
+        return None;
+    };
+    let actor = field(m, "actor");
+    if kind(actor) != Some("One") || args(actor) != who {
+        return None;
+    }
+    let d = field(m, "destination");
+    let (to, tapped, permanent) = if let Some(b) = d.get("Battlefield") {
+        let arr = field(b, "arrival");
+        let owner = field(b, "controller").str() == Some("Owner")
+            || (is_you(who) && field(b, "controller").get("Player").is_some_and(is_you));
+        let tapped = match arr.get("tapped") {
+            None | Some(Value::Null | Value::Bool(false)) => false,
+            Some(Value::Bool(true)) => true,
+            Some(_) => return None,
+        };
+        if !owner || !null(arr.get("controller")) || !plain(b) {
+            return None;
+        }
+        ("Battlefield", tapped, true)
+    } else if d.get("OwnersHand").is_some_and(plain) {
+        ("Hand", false, false)
+    } else {
+        return None;
+    };
+    let a = obj(vec![
+        ("n", count.clone()),
+        ("pick", field(m, "cards").clone()),
+        ("take", Value::Str("Exactly".into())),
+        ("to", Value::Str(to.into())),
+        ("tapped", Value::Bool(tapped)),
+        ("rest", Value::Str("Top".into())),
+        ("permanent", Value::Bool(permanent)),
+        ("reveal_all", Value::Bool(true)),
+        ("player", who.clone()),
+    ]);
+    Some((2, synthetic(LOOK, a)))
+}
+
+/// A move of one object to its owner's library, shuffled, right before a
+/// [`match_reveal_top`] of that library: the move to the top, then a shuffle
+/// of the owner's library (a shuffle randomizes every card of it, CR 701.24a,
+/// so where the object went in is lost).
+fn match_shuffle_in(ins: &[Value], at: usize) -> Option<(usize, [Value; 2])> {
+    let (_, "Move", m) = effect_op(ins.get(at)?)? else {
+        return None;
+    };
+    let lib = field(m, "destination").get("Library")?;
+    let one = field(m, "objects");
+    let (_, "Reveal", ra) = effect_op(ins.get(at + 1)?)? else {
+        return None;
+    };
+    let (_, who) = top_take_of(field(ra, "objects"))?;
+    if !empty(m.get("qualifiers"))
+        || kind(one) != Some("One")
+        || field(lib, "position").str() != Some("Shuffled")
+        || field(lib, "order").str() != Some("DestinationDefault")
+        || !plain(lib)
+        || kind(who) != Some("OwnerOf")
+        || args(who) != args(one)
+        || match_reveal_top(ins, at + 1).is_none()
+    {
+        return None;
+    }
+    let mut top = ins[at].clone();
+    if let Value::Obj(a) = &mut top
+        && let Some((_, a)) = a.iter_mut().find(|(k, _)| k == "args")
+        && let Value::Obj(a) = a
+        && let Some((_, op)) = a.iter_mut().find(|(k, _)| k == "operation")
+    {
+        *op = obj(vec![
+            ("kind", Value::Str("Move".into())),
+            ("args", with_top(m)),
+        ]);
+    }
+    let shuffle = obj(vec![
+        ("kind", Value::Str("Shuffle".into())),
+        (
+            "args",
+            obj(vec![
+                ("excluding", Value::Null),
+                (
+                    "players",
+                    obj(vec![
+                        ("kind", Value::Str("One".into())),
+                        ("args", who.clone()),
+                    ]),
+                ),
+            ]),
+        ),
+    ]);
+    let a = obj(vec![
+        ("result", Value::Int(0xffff_fffe)),
+        ("operation", shuffle),
+    ]);
+    let shuffle = obj(vec![("kind", Value::Str("Effect".into())), ("args", a)]);
+    Some((1, [top, shuffle]))
+}
+
+/// A move's arguments with its library destination on top.
+fn with_top(m: &Value) -> Value {
+    match m {
+        Value::Obj(xs) => Value::Obj(
+            xs.iter()
+                .map(|(k, x)| {
+                    let x = match (k.as_str(), x) {
+                        ("position", Value::Str(_)) => Value::Str("Top".into()),
+                        _ => with_top(x),
+                    };
+                    (k.clone(), x)
+                })
+                .collect(),
+        ),
+        _ => m.clone(),
+    }
 }
 
 /// A shuffle excluding the card a search found, then that card put on top.
@@ -377,6 +522,14 @@ fn rewrite(ins: &[Value]) -> Option<(Vec<Value>, u8)> {
             i += used;
         } else if let Some((used, one)) = match_dig(ins, i) {
             flags |= DIG;
+            out.push(one);
+            i += used;
+        } else if let Some((used, two)) = match_shuffle_in(ins, i) {
+            flags |= REVEAL_TOP;
+            out.extend(two);
+            i += used;
+        } else if let Some((used, one)) = match_reveal_top(ins, i) {
+            flags |= REVEAL_TOP;
             out.push(one);
             i += used;
         } else if let Some((used, two)) = match_found(ins, i, &searched) {
@@ -513,6 +666,7 @@ fn arrange(a: &Value) -> Result<Effect, Refusal> {
     };
     let take = match field(a, "take") {
         Value::Int(k) => Take::UpTo(u8::try_from(*k).map_err(|_| shape("look take"))?),
+        Value::Str(k) if k == "Exactly" => Take::Exactly(1),
         _ => Take::Any,
     };
     let bool_of = |k: &str| matches!(field(a, k), Value::Bool(true));
@@ -525,9 +679,26 @@ fn arrange(a: &Value) -> Result<Effect, Refusal> {
         Some("Bottom") => Rest::Bottom,
         _ => Rest::Top,
     };
+    let n = number(field(a, "n"))?;
+    // CR 701.20a: every card is revealed, from the named player's library.
+    if bool_of("reveal_all") {
+        let player = match field(a, "player") {
+            Value::Null => PlayerRef::You,
+            p => player_ref(p)?,
+        };
+        return Ok(Effect::Library(Box::new(Library::RevealArrange {
+            player,
+            n,
+            pick,
+            take,
+            to,
+            tapped: bool_of("tapped"),
+            rest,
+        })));
+    }
     Ok(Effect::Library(Box::new(Library::LookArrange {
         player: PlayerRef::You,
-        n: number(field(a, "n"))?,
+        n,
         pick,
         take,
         reveal: bool_of("reveal"),

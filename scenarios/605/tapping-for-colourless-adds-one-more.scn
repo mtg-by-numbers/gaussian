@@ -6,7 +6,7 @@
 # on the stack (CR 605.4a); a land tapped for {G} adds nothing extra, and an
 # opponent's tap for {C} adds nothing for the idol's controller.
 scenario tapping-for-colourless-adds-one-more
-cites 605.1b 605.4a 106.12a
+cites 605.1b 605.4 605.4a 106.12a
 source cr-rule 106.12a
 seats 2
 format duel

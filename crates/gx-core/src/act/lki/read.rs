@@ -315,6 +315,9 @@ pub(crate) fn source_card_for_resolving<G: EmitStore + ?Sized>(g: &mut G, source
         return 0;
     }
     if let Some(l) = top_source_lki_row(g, source) {
+        if gx_state::mutant::on("aura-new-object-lost") {
+            return 0;
+        }
         return public_new_ref(g, &l);
     }
     live_public_obj(g, source)

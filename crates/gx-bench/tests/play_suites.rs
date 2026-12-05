@@ -459,9 +459,16 @@ fn search_leaf_weights_reach_the_leaf() {
     let (c, l) = cfg("\n[seat.search]\nleaf_weights = [1, 2, 1, 1, -2]\n");
     assert_eq!(c.leaf.weights(), Weights::PLAIN);
     assert_eq!(l, "search[leaf_weights=1.2.1.1.-2]");
+    // A sixth entry weighs a spell on the stack (LEAF-3).
+    let (c, l) = cfg("\n[seat.search]\nleaf_weights = [1, 2, 3, 1, -2, 2]\n");
+    assert_eq!(c.leaf.weights(), Weights::COUNTED);
+    assert_eq!(l, "search[leaf_weights=1.2.3.1.-2.2]");
+    let (c, l) = cfg("\n[seat.search]\nleaf_weights = [1, 2, 3, 1, -2, 0]\n");
+    assert_eq!((c.leaf.weights(), l.as_str()), (Weights::PLAYED, "search"));
     for bad in [
         "leaf_weights = [1, 2, 3, 1]",
-        "leaf_weights = [1, 2, 3, 1, -2, 0]",
+        "leaf_weights = [1, 2, 3, 1, -2, 0, 0]",
+        "leaf_weights = [1, 2, 3, 1, -2, 100]",
         "leaf_weights = [1, 2, 100, 1, -2]",
         "leaf_weights = 3",
     ] {

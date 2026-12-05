@@ -41,7 +41,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::AftermathFromHand,
-        &["702.127a"],
+        &["702.127", "702.127a"],
         &["aftermath-from-a-hand-only-the-first-half-is-offered"],
     ),
 ];
