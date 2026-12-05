@@ -48,7 +48,7 @@ use gx_core::control::{Decision, DecisionKind};
 use gx_core::legal::class_of;
 use gx_encode::facts::CardFacts;
 use gx_policy::Ctx as PolCtx;
-use gx_policy::{Hbot, Policy, WithFacts};
+use gx_policy::{Hbot, Policies, Policy, WithFacts};
 use gx_search::sim::flat;
 use gx_search::sim::leaf::Weights;
 use gx_search::sim::walk::searched;
@@ -284,6 +284,7 @@ fn parse(kind: Kind, rest: &str) -> Option<(Kind, Config, Walk)> {
 /// `facts` is the run's table (built once, borrowed by every arm); the `hbot`
 /// walk attaches it, the others ignore it.
 pub fn of<'p>(
+    policies: &Policies,
     name: &str,
     program: &'p dyn Program,
     facts: &'p CardFacts,
@@ -293,7 +294,7 @@ pub fn of<'p>(
             Walk::Heuristic => "heuristic",
             Walk::Hbot => "hbot",
         };
-        let base = Bot::of(base).expect("the registry has the walk's policy");
+        let base = Bot::of(policies, base).expect("the registry has the walk's policy");
         let s = match (kind, walk) {
             (Kind::Flat, _) => Engine::Flat(flat::Searcher::new(program)),
             (Kind::Tree, Walk::Heuristic) => {

@@ -12,7 +12,7 @@
 use gx_core::control::Decision;
 use gx_encode::facts::CardFacts;
 use gx_policy::Ctx as PolCtx;
-use gx_policy::registry::{Baseline, baseline, names};
+use gx_policy::Policies;
 use gx_policy::{Attach, Policy, answer_with_facts};
 use gx_state::scratch::n4::Scratch;
 use gx_view::ce::part::Program;
@@ -75,16 +75,16 @@ pub trait Arm {
     fn answer(&mut self, pos: &mut Pos<'_, '_>, dec: &Decision, codes: &[u32], cx: &PolCtx) -> u16;
 }
 
-/// Any registered baseline, as an [`Arm`].
+/// Any registered policy, as an [`Arm`].
 pub struct Bot {
-    pol: Baseline,
+    pol: Box<dyn Policy + Send>,
     needs_chars: bool,
 }
 
 impl Bot {
-    /// The baseline called `name`, or `None` when the registry has none.
-    pub fn of(name: &str) -> Option<Bot> {
-        let pol = baseline(name)?;
+    /// The policy called `name`, or `None` when `policies` has none.
+    pub fn of(policies: &Policies, name: &str) -> Option<Bot> {
+        let pol = policies.make(name)?;
         let needs_chars = pol.info().needs_chars;
         Some(Bot { pol, needs_chars })
     }
@@ -100,28 +100,29 @@ impl Arm for Bot {
     }
 
     fn answer(&mut self, pos: &mut Pos<'_, '_>, dec: &Decision, codes: &[u32], cx: &PolCtx) -> u16 {
-        pos.ask(&mut self.pol, self.needs_chars, dec, codes, cx)
+        pos.ask(&mut *self.pol, self.needs_chars, dec, codes, cx)
     }
 }
 
 /// A fresh arm called `name`, or the registry's reason there is none.
 ///
 /// A `search-` name builds a search arm over `program`; anything else is a
-/// registry baseline.
+/// policy of `policies`.
 pub fn arm<'p>(
+    policies: &Policies,
     name: &str,
     program: &'p dyn Program,
     facts: &'p CardFacts,
 ) -> Result<Box<dyn Arm + 'p>, String> {
-    if let Some(r) = search_arm::of(name, program, facts) {
+    if let Some(r) = search_arm::of(policies, name, program, facts) {
         return r;
     }
-    match Bot::of(name) {
+    match Bot::of(policies, name) {
         Some(b) => Ok(Box::new(b)),
         None => Err(format!(
             "no arm called {name:?}; the accepted arms are {}, {}",
             search_arm::FORMS,
-            names().join(", ")
+            policies.names().collect::<Vec<_>>().join(", ")
         )),
     }
 }
@@ -132,6 +133,7 @@ pub fn arm<'p>(
 /// Each is its own instance, so each is reset for its own seat and no arm
 /// carries another seat's memory.
 pub fn table<'p>(
+    policies: &Policies,
     candidate: &str,
     field: &str,
     seat: usize,
@@ -141,6 +143,7 @@ pub fn table<'p>(
     let mut out: Vec<Box<dyn Arm + 'p>> = Vec::with_capacity(4);
     for s in 0..4 {
         out.push(arm(
+            policies,
             if s == seat { candidate } else { field },
             program,
             facts,

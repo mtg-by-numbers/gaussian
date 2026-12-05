@@ -5,7 +5,12 @@
 //! An enum, not a `Box<dyn Policy>`: a driver holds a [`Baseline`] by
 //! value, so choosing a policy by name allocates nothing and the policy
 //! forks with `Clone`. Each later baseline adds an arm to [`Baseline`],
-//! [`names`], [`baseline`] and [`info`].
+//! [`names`], [`baseline`] and [`info`]. A policy defined outside the crate
+//! registers into [`Policies`], the same names as a value.
+
+mod policies;
+
+pub use policies::{Policies, RegisterError};
 
 use gx_encode::{Pending, SeatView};
 
