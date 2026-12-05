@@ -23,7 +23,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone;
 
-use super::super::{candidates, candidates_with, first_candidate};
+use super::super::{candidates, candidates_with, first_candidate, upto};
 use crate::control::{Ctx, GameStore, StepError, cast};
 use crate::exec::SEAT_LIMIT;
 use crate::legal::operand::OBJECT_BASE;
@@ -53,7 +53,7 @@ pub(super) fn spec<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 /// a spec that reads an earlier target is judged by [`feasible`].
 pub(crate) fn all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    specs: &[Target],
+    (specs, routine): (&[Target], u16),
     me: u16,
     by_source: (u8, u32),
 ) -> Result<bool, StepError> {
@@ -69,7 +69,8 @@ pub(crate) fn all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         } else {
             first_candidate(cx, t, me, by_source)?.is_some()
         };
-        if !found {
+        // CR 601.2c: an "up to" target may be left unchosen.
+        if !found && !upto::optional(cx.env.derive.prog.up_to_targets(routine), k) {
             return Ok(false);
         }
     }
@@ -144,6 +145,12 @@ pub(crate) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if let Some(taken) = taken {
         return listed_inner(cx, (specs, i), (me, lookahead), by_source, |c| {
             repeats(c, taken.get(..i).unwrap_or(&[])) || each(c)
+        });
+    }
+    // CR 601.2c: a later target of an "up to" word never repeats its word.
+    if let Some((taken, lo)) = upto::taken(cx, me, i) {
+        return listed_inner(cx, (specs, i), (me, lookahead), by_source, |c| {
+            repeats(c, taken.get(lo..i).unwrap_or(&[])) || each(c)
         });
     }
     listed_inner(cx, (specs, i), (me, lookahead), by_source, each)
@@ -233,6 +240,9 @@ pub(crate) fn answer_repeats<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
 ) -> bool {
     if i == 0 {
         return false;
+    }
+    if upto::repeats(cx, o, v, usize::from(i)) {
+        return true;
     }
     divided_taken(cx, o.slot, usize::from(i).min(MAX_TARGET_REFS))
         .is_some_and(|t| t.iter().take(usize::from(i)).any(|&x| x == v))

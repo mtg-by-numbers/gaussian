@@ -1,0 +1,145 @@
+//! `gx-core::control::cast::candidates::upto`: the targets of an "up to N
+//! target ..." word (CR 115.1, 601.2c) at the target stages of a cast, an
+//! activation and a trigger (CR 602.2b, 603.3d).
+//!
+//! `Program::up_to_targets` gives a spell's or ability's mask: bit `i` when
+//! target `i` may be left unchosen, bit `8 + i` when target `i` continues the
+//! word of target `i - 1`. At an optional target the decision also lists
+//! `DONE` ([`DONE`]): it leaves that target and the rest of its word unchosen
+//! (unwritten, so `NONE`, a dead register on resolution, CR 608.2b). A later
+//! target of a word never repeats an object an earlier one chose (CR 601.2c:
+//! one object is chosen once for one word "target"). An optional target with
+//! no candidate never makes the spell or ability unchoosable.
+//!
+//! Cost: a spell or ability whose mask is 0 reads it only where a target has
+//! no candidate, or at a later target of a stack object's listing.
+
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_state::zone;
+
+use crate::control::{Ctx, GameStore, cast};
+use crate::legal::{class, code};
+
+/// The code an optional target's decision lists to leave it unchosen.
+pub const DONE: u32 = code(class::DONE, 0);
+
+/// Whether target `i` may be left unchosen under `mask`.
+pub(crate) fn optional(mask: u16, i: usize) -> bool {
+    i < 8 && mask >> i & 1 != 0
+}
+
+/// Whether target `i` continues the word of target `i - 1` under `mask`.
+fn continues(mask: u16, i: usize) -> bool {
+    i < 8 && mask >> (8 + i) & 1 != 0
+}
+
+/// One past the last target of the word of target `i`, among `n` targets.
+pub(crate) fn word_end(mask: u16, i: usize, n: usize) -> usize {
+    let mut j = i + 1;
+    while j < n && continues(mask, j) {
+        j += 1;
+    }
+    j
+}
+
+/// The up-to mask of the stack object in slot `me`: its ability routine's,
+/// or its spell's; 0 for any other slot and a delayed or reflexive record.
+pub(crate) fn mask_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    me: u16,
+) -> u16 {
+    let Some(s) = cx.g.regions().slots.get(usize::from(me)).copied() else {
+        return 0;
+    };
+    if zone::kind(s.zone, cx.layout_seats()) != zone::ZoneKind::Stack {
+        return 0;
+    }
+    let prog = cx.env.derive.prog;
+    let routine = if s.stack_source != 0 {
+        s.stack_ability
+    } else {
+        match prog.spell(s.card, s.face) {
+            Some(sp) => sp.routine,
+            None => return 0,
+        }
+    };
+    if routine & gx_view::trig_index::ABILITY_RECORD != 0 {
+        return 0;
+    }
+    prog.up_to_targets(routine)
+}
+
+/// The targets stack object `me` chose earlier in the word of target `i`,
+/// when target `i` continues a word: what it may not choose again (CR 601.2c).
+pub(crate) fn taken<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    me: u16,
+    i: usize,
+) -> Option<([u32; 8], usize)> {
+    let mask = mask_of(cx, me);
+    if !continues(mask, i) || gx_state::mutant::on("up-to-target-may-repeat") {
+        return None;
+    }
+    let mut lo = i;
+    while lo > 0 && continues(mask, lo) {
+        lo -= 1;
+    }
+    let inc = cx.g.regions().slots.get(usize::from(me))?.incarnation;
+    let o = ObjRef {
+        slot: me,
+        incarnation: inc,
+    };
+    Some((cast::targets_of(cx.g, o, i), lo))
+}
+
+/// Whether answer `v` for target `i` of stack object `o` repeats a target an
+/// earlier target of the same word chose (CR 601.2c): the answer is refused.
+pub(crate) fn repeats<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    v: u32,
+    i: usize,
+) -> bool {
+    taken(cx, o.slot, i).is_some_and(|(t, lo)| t.get(lo..i).is_some_and(|w| w.contains(&v)))
+}
+
+/// Lists `DONE` first at target `i` of stack object `me` when it is an "up
+/// to" target; true while the sink takes more (the listing goes on).
+pub(crate) fn offer_done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    me: u16,
+    i: usize,
+    sink: &mut crate::legal::Sink,
+) -> bool {
+    !optional(mask_of(cx, me), i)
+        || gx_state::mutant::on("up-to-done-not-offered")
+        || sink.push(DONE)
+}
+
+/// Answers `DONE` at a cast or activation frame (a `CastFrame` at `at` whose
+/// stack object is the `u32` at `at + obj`): the target at the cursor and the
+/// rest of its word stay unchosen and the cursor moves past them (CR
+/// 601.2c). Any other answer, or `DONE` at a target that must be chosen, is
+/// refused.
+pub(crate) fn answer_done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    obj: usize,
+    action: u32,
+) -> Result<(), crate::control::StepError> {
+    use core::mem::offset_of;
+    use gx_state::store::d05_cast_resolve::CastFrame;
+    let (cursor, n_tgt) = (offset_of!(CastFrame, cursor), offset_of!(CastFrame, n_tgt));
+    let o = ObjRef::from_u32(cx.read(at + obj, 4) as u32);
+    let (i, n) = (
+        cx.read(at + cursor, 1) as usize,
+        cx.read(at + n_tgt, 1) as usize,
+    );
+    let mask = mask_of(cx, o.slot);
+    if action != DONE || !optional(mask, i) {
+        return Err(crate::control::StepError::OutOfRange);
+    }
+    cx.set(at + cursor, 1, word_end(mask, i, n) as u64)
+}

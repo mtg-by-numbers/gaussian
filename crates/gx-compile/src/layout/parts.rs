@@ -22,7 +22,7 @@ pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::T
         Players::Opponents => spell::Target::OPPONENTS,
     };
     // CR 702.174m: a promised-only target is its plain base, marked.
-    let (kind, gift_only) = match t.kind {
+    let (kind, gift_only) = match super::upto::plain(t.kind) {
         TargetKind::GiftOnly(b) => (base(b), true),
         k => (k, false),
     };
@@ -50,7 +50,9 @@ pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::T
                 ..spell::Target::plain(1 << zone_code(z), types, false)
             }
         }
-        TargetKind::GiftOnly(_) | TargetKind::KickedOnly(_) => unreachable!("unwrapped above"),
+        TargetKind::GiftOnly(_) | TargetKind::KickedOnly(_) | TargetKind::UpTo(..) => {
+            unreachable!("unwrapped above")
+        }
     };
     out.gift_only = gift_only;
     out.kicked_only = kicked_only;
@@ -612,6 +614,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
         return Err("compile:targets".into());
     }
     row.targets = targets(&b.targets, Site::SpellTarget, st)?;
+    row.up_to = super::upto::mask(&b.targets);
     super::kicked::check(b)?;
     let r = routine::compile(b, st)?;
     if usize::from(r.targets) > row.targets.len() {
