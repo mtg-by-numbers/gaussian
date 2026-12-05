@@ -360,8 +360,13 @@ fn divided_damage_reads_each_share_at_resolution() {
     let armed = gx_alloc::check::arm();
     let d = w.until_cast();
     let t0 = decision(w.apply(&d, 1));
+    let seat = |s: u32| gx_core::legal::code(gx_core::legal::class::CHOOSE, s);
     let t1 = decision(w.apply(&t0, 1));
-    let s0 = decision(w.apply(&t1, 2));
+    // CR 115.3: one instance of "target", so the first target (seat 1) is not offered again.
+    let c1 = [0, 1, 2].map(|i| w.code(&t1, i));
+    assert!(!c1.contains(&seat(1)), "seat 1 chosen once: {c1:?}");
+    assert_eq!(c1[1], seat(2), "seat 2 is the second option");
+    let s0 = decision(w.apply(&t1, 1));
     let s1 = decision(w.apply(&s0, 1));
     let p = decision(w.apply(&s1, 0));
     let _ = pass_round(&mut w, p);
