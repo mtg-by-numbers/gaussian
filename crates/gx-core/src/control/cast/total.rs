@@ -68,9 +68,12 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let t = if addl == 0 && more.is_none() {
         cost::total(&base, &[spell.additional], &inc, &red)
     } else {
-        let kicks = kick::sum(cx.g, cx.env.derive.prog, o.slot, addl);
+        let prog = cx.env.derive.prog;
+        let kicks = kick::sum(cx.g, prog, o.slot, addl);
         let more = more.unwrap_or([0; 8]);
-        cost::total(&base, &[spell.additional, kicks, more], &inc, &red)
+        // CR 601.2b, 118.8: the mana a required cost's choice took.
+        let chosen = super::required_cost::pips(cx.g, prog, o.slot, addl);
+        cost::total(&base, &[spell.additional, kicks, more, chosen], &inc, &red)
     };
     // CR 609.4b: a cast from the library's top may spend mana of any type.
     let t = super::origin::top_permit::any_mana(cx, o, t)?;

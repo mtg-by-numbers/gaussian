@@ -37,9 +37,12 @@ fn tally(on: On, n: u8, body: &Body, st: &Subtypes) -> Result<spell::Cond, Refus
         On::GainLife => return Err("engine:nth life gain".into()),
         _ => return Err("engine:nth each turn".into()),
     };
-    if routine::trigger_cond_on(body, on, st)?.kind != spell::cond::NONE {
-        return Err("engine:nth each turn with an intervening if".into());
-    }
+    // CR 102.1: "during each of your turns" rides on the tally row as a flag.
+    let id = match routine::trigger_cond_on(body, on, st)? {
+        c if c.kind == spell::cond::NONE => id,
+        c if c.kind == spell::cond::ACTIVE && c.value == 1 => id | spell::tally::YOUR_TURN,
+        _ => return Err("engine:nth each turn with an intervening if".into()),
+    };
     Ok(spell::tally_nth(id, i16::from(n)))
 }
 

@@ -192,6 +192,23 @@ pub enum TriggerEvent {
     /// once per combat for that creature at the declaration of blockers,
     /// however many creatures block it (bushido, CR 702.45a).
     BecomesBlocked(Filter),
+    // sb-run4 (IR_VERSION 73)
+    /// A player of `players` casts a spell passing `spells` that has at least
+    /// one target object passing `targets` (CR 601.2, 115.9b): "whenever you
+    /// cast a spell that targets this creature" (heroic), "whenever you cast
+    /// a spell that targets a creature you control". Its targets are read as
+    /// the spell becomes cast (CR 601.2c, 601.2i).
+    CastTargeting {
+        /// Who casts it.
+        players: PlayerSet,
+        /// What the spell must be.
+        spells: Filter,
+        /// What one of its target objects must be.
+        targets: Filter,
+    },
+    /// A permanent passing the filter is turned face up (CR 708.8, 701.40g,
+    /// 702.37e): "when this creature is turned face up".
+    TurnedFaceUp(Filter),
 }
 
 /// An activation condition (CR 602.5b): the ability may be begun only while

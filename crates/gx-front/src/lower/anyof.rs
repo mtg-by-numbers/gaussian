@@ -187,7 +187,8 @@ fn class(e: &TriggerEvent) -> Class {
         // same engine event as a plain becomes-tapped and never proved
         // disjoint from it.
         T::TappedForMana { .. } => Class::Other(2),
-        T::Cast { .. } => Class::Other(3),
+        // CR 601.2: a cast that must target is the same cast event.
+        T::Cast { .. } | T::CastTargeting { .. } => Class::Other(3),
         T::Draws(_) => Class::Other(4),
         T::GainsLife(_) => Class::Other(5),
         T::LosesLife(_) => Class::Other(6),
@@ -208,6 +209,8 @@ fn class(e: &TriggerEvent) -> Class {
         T::Mutates(_) => Class::Other(16),
         // CR 701.6a: a countered spell is its own occurrence (CORE-5).
         T::Countered { .. } => Class::Other(17),
+        // CR 708.8: turning face up is its own occurrence.
+        T::TurnedFaceUp(_) => Class::Other(19),
         // CR 603.2: "the Nth time each turn" hears its inner event, so it is
         // never provably disjoint from another alternative on that event.
         T::NthEachTurn(inner, _) | T::OnceEachTurn(inner) => class(inner),
@@ -223,7 +226,8 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         | T::Attacks(f)
         | T::Blocks(f)
         | T::BecomesTapped(f)
-        | T::BecomesBlocked(f) => Some(f),
+        | T::BecomesBlocked(f)
+        | T::TurnedFaceUp(f) => Some(f),
         T::AttacksDefender { attackers, .. } => Some(attackers),
         T::CountersPut { objects, .. } => Some(objects),
         T::NthEachTurn(inner, _) | T::OnceEachTurn(inner) => objects(inner),

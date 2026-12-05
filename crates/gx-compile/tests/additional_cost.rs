@@ -1,8 +1,9 @@
 //! CR 601.2b, 601.2h, 118.8: a required additional cost with a discard or a
 //! sacrifice compiles to one `ADDITIONAL` record that carries the part as its
 //! `alt` leg, and every release face the front lowers to
-//! `Casting::AdditionalCost` compiles. Skips, saying so, when the release is
-//! absent.
+//! `Casting::AdditionalCost` compiles. A choice of a sacrifice or mana (CR
+//! 118.8, M1P-13a) compiles to one `CHOICE` record, the release card
+//! `d437ecc2` (FDN) among them. Skips, saying so, when the release is absent.
 
 gx_alloc::install!();
 
@@ -97,6 +98,104 @@ fn other_shapes_are_refused_by_name() {
     }
 }
 
+fn mana(generic: u8, black: u8) -> CostPart {
+    let mut m = ManaCost {
+        generic,
+        ..ManaCost::default()
+    };
+    m.pips[2] = black;
+    CostPart::Mana(m)
+}
+
+fn one_of(a: Vec<CostPart>, b: Vec<CostPart>) -> CostPart {
+    CostPart::OneOf(vec![Cost { parts: a }, Cost { parts: b }])
+}
+
+#[test]
+fn a_sacrifice_or_mana_is_one_choice_record() {
+    for part in [
+        one_of(vec![sacrifice(1)], vec![mana(3, 1)]),
+        one_of(vec![mana(3, 1)], vec![sacrifice(1)]),
+    ] {
+        let row = compiled(vec![part]).expect("compiles");
+        let [rec] = row.casting.records.as_slice() else {
+            panic!("one casting record, got {}", row.casting.records.len());
+        };
+        assert_eq!(rec.flags, flag::CHOICE);
+        assert!(rec.choice() && rec.flags & flag::ADDITIONAL == 0);
+        assert_eq!((rec.alt.kind, rec.alt.n), (leg::SACRIFICE, 1));
+        assert_eq!((rec.pips[2], rec.pips[gx_prog::spell::GENERIC]), (1, 3));
+    }
+}
+
+#[test]
+fn another_choice_is_refused_by_name() {
+    for part in [
+        one_of(vec![discard(1, false)], vec![mana(3, 1)]),
+        one_of(vec![sacrifice(1)], vec![sacrifice(2)]),
+        one_of(vec![sacrifice(1), mana(1, 0)], vec![mana(3, 1)]),
+        CostPart::OneOf(vec![
+            Cost {
+                parts: vec![sacrifice(1)],
+            },
+            Cost {
+                parts: vec![mana(3, 1)],
+            },
+            Cost {
+                parts: vec![discard(1, false)],
+            },
+        ]),
+    ] {
+        assert_eq!(
+            compiled(vec![part]).err().as_deref(),
+            Some("engine:additional cost choice")
+        );
+    }
+}
+
+#[test]
+fn a_choice_beside_a_kicker_is_refused_by_name() {
+    let mut c = card(vec![one_of(vec![sacrifice(1)], vec![mana(3, 1)])]);
+    c.abilities.insert(
+        1,
+        Ability::Casting(Box::new(Casting::Kicker(vec![(None, 1)]))),
+    );
+    assert_eq!(
+        layout::compile(&c, &Subtypes::default()).err().as_deref(),
+        Some("engine:additional cost count")
+    );
+}
+
+/// The release card `d437ecc2` (FDN): "as an additional cost to cast this
+/// spell, sacrifice a creature or pay {3}{B}" compiles to one `CHOICE` record.
+#[test]
+fn the_release_sacrifice_or_mana_choice_compiles() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("additional-cost: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let cards = lower::cached(&rel).expect("the faces decode");
+    let l = cards
+        .iter()
+        .find(|l| l.oracle_id.starts_with("d437ecc2"))
+        .expect("the card lowers");
+    let row = layout::compile(&l.card, &Subtypes::default()).expect("compiles");
+    let rec = row
+        .casting
+        .records
+        .iter()
+        .find(|r| r.choice())
+        .expect("a CHOICE record");
+    assert_eq!((rec.alt.kind, rec.alt.n), (leg::SACRIFICE, 1));
+    assert_eq!((rec.pips[2], rec.pips[gx_prog::spell::GENERIC]), (1, 3));
+}
+
+/// Whether `l`'s additional cost is a choice (the tests above own those).
+fn is_choice(c: &Casting) -> bool {
+    matches!(c, Casting::AdditionalCost(c) if matches!(c.parts[..], [CostPart::OneOf(_)]))
+}
+
 #[test]
 fn every_release_additional_cost_face_compiles() {
     let Some(dir) = ogram::default_dir() else {
@@ -110,7 +209,7 @@ fn every_release_additional_cost_face_compiles() {
     for l in &cards {
         let has =
             l.card.abilities.iter().any(
-                |a| matches!(a, Ability::Casting(c) if matches!(**c, Casting::AdditionalCost(_))),
+                |a| matches!(a, Ability::Casting(c) if matches!(**c, Casting::AdditionalCost(_)) && !is_choice(c)),
             );
         if !has {
             continue;

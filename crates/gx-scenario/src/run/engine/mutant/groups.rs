@@ -114,7 +114,7 @@ groups! {
     m1p_look::M1pLook + HOMES + SCOPED + PLAN,
     m1p_reveal::M1pReveal + HOMES + SCOPED + PLAN,
     m1p_permit::M1pPermit + HOMES + SCOPED + PLAN + POINTS,
-    m1p_raid::M1pRaid + HOMES + SCOPED + PLAN,
+    m1p_raid::M1pRaid + HOMES + SCOPED + PLAN + POINTS,
     m1p_history::M1pHistory + HOMES + SCOPED + PLAN + POINTS,
     m1p_copytok::M1pCopytok + HOMES + SCOPED + PLAN,
     m1p_created::M1pCreated + HOMES + SCOPED + PLAN + POINTS,
@@ -125,7 +125,7 @@ groups! {
     m1p_counters::M1pCounters + HOMES + SCOPED + PLAN,
     m1p_kw::M1pKw + HOMES + SCOPED + PLAN + POINTS,
     m1p_fight::M1pFight + HOMES + SCOPED + PLAN,
-    m1p_addcost::M1pAddcost + HOMES + SCOPED + PLAN,
+    m1p_addcost::M1pAddcost + HOMES + SCOPED + PLAN + POINTS,
     m1p_costred::M1pCostred + HOMES + SCOPED + PLAN + POINTS,
     m1p_mana::M1pMana + HOMES + SCOPED + PLAN,
     m1p_subject::M1pSubject + HOMES + SCOPED + PLAN,
@@ -203,4 +203,5 @@ groups! {
     lo7_more::Lo7More + HOMES + SCOPED + POINTS,
     rules_r5::RulesR5 + HOMES + SCOPED + POINTS,
     rules_r7::RulesR7 + HOMES + SCOPED + POINTS,
+    eng_locked::EngLocked + HOMES + SCOPED + POINTS,
 }

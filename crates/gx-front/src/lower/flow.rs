@@ -345,6 +345,8 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
             return super::lanes::m1_l17::player_state(c)
                 .unwrap_or_else(|| Err("Condition::PlayerState".to_owned()));
         }
+        // CR 102.1: "during your turn" (the history lane).
+        Some("PlayerIsActive") => return super::lanes::m1p_history::active(a),
         // A payment or what a player did: the pay family, else today's refusal.
         other => {
             return super::pay::cond(c)

@@ -63,11 +63,17 @@ fn a_constant_count_for_you_lowers() {
 fn a_target_player_and_the_opponents_lower() {
     let target = r#"{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"}"#;
     let Discard::Cards { players, .. } =
-        lowered(&op(r#"{"args":1,"kind":"Constant"}"#, target, false));
+        lowered(&op(r#"{"args":1,"kind":"Constant"}"#, target, false))
+    else {
+        panic!("not a discard of a number of cards")
+    };
     assert_eq!(players, PlayerSet::One(PlayerRef::Target(0)));
     let opps = r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#;
     let Discard::Cards { players, .. } =
-        lowered(&op(r#"{"args":1,"kind":"Constant"}"#, opps, false));
+        lowered(&op(r#"{"args":1,"kind":"Constant"}"#, opps, false))
+    else {
+        panic!("not a discard of a number of cards")
+    };
     assert_eq!(players, PlayerSet::Opponents(PlayerRef::You));
 }
 
@@ -77,14 +83,18 @@ fn discard_your_hand_lowers_as_a_count_of_the_hand() {
     let hand = format!(
         r#"{{"args":{{"args":{{"filter":{{"kind":"Any"}},"kind":"Card","scope":{{"Players":{{"players":{YOU},"zone":"Hand"}}}}}},"kind":"Zone"}},"kind":"CountObjects"}}"#
     );
-    let Discard::Cards { count, .. } = lowered(&op(&hand, YOU, false));
+    let Discard::Cards { count, .. } = lowered(&op(&hand, YOU, false)) else {
+        panic!("not a discard of a number of cards")
+    };
     assert!(matches!(count, Num::Count(_)), "{count:?}");
 }
 
 /// A count of X is the announced X (CR 107.3).
 #[test]
 fn x_lowers() {
-    let Discard::Cards { count, .. } = lowered(&op(r#"{"kind":"AnnouncedX"}"#, YOU, false));
+    let Discard::Cards { count, .. } = lowered(&op(r#"{"kind":"AnnouncedX"}"#, YOU, false)) else {
+        panic!("not a discard of a number of cards")
+    };
     assert_eq!(count, Num::X);
 }
 

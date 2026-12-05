@@ -19,7 +19,7 @@
 
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::filter::{comparison, number};
+use crate::lower::filter::{comparison, number, player_ref};
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::arith::{Expr, History};
 use gx_ir::filter::{PlayerRef, PlayerSet};
@@ -27,7 +27,7 @@ use gx_ir::flow::Cond;
 use gx_ir::value::Value as Num;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &["HistoryMeasure::TotalAmount"];
+pub const KINDS: &[&str] = &["HistoryMeasure::TotalAmount", "Condition::PlayerIsActive"];
 
 /// This lane's hooks: the zone-change history count as a number;
 /// `m1_l17::condition` calls [`opponent_history`].
@@ -167,4 +167,24 @@ fn zone_change(h: &Value, z: &Value) -> Result<Expr, Refusal> {
         ),
         _ => Err(shape("history zone change")),
     }
+}
+
+/// `PlayerIsActive` of player `p` (CR 102.1): "during your turn".
+pub fn active(p: &Value) -> Result<Cond, Refusal> {
+    player_ref(p).map(Cond::ActivePlayerIs)
+}
+
+/// The condition of an `ExistsPlayer` over the controller's opponents that
+/// the bound player is the active player: "during an opponent's turn". In a
+/// free-for-all game every other player is an opponent (CR 102.3), so it is
+/// the controller not being the active player (CR 102.1).
+pub fn opponent_active(binding: &Value, cond: &Value) -> Result<Cond, Refusal> {
+    let b = binding
+        .int()
+        .ok_or_else(|| shape("exists player binding"))?;
+    let p = args(cond);
+    if kind(p) != Some("Bound") || args(p).int() != Some(b) {
+        return Err(shape("exists player active"));
+    }
+    Ok(Cond::Not(Box::new(Cond::ActivePlayerIs(PlayerRef::You))))
 }

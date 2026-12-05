@@ -165,16 +165,14 @@ fn stack_empty<G: EmitStore>(g: &mut G) -> bool {
     zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty()
 }
 
-/// Whether the current step is a main phase (CR 505.1, 307.5): the turn
-/// plan's cursor names the precombat or postcombat main phase.
+/// Whether the turn plan's cursor names a main phase (CR 505.1, 307.5).
 fn main_phase<G: EmitStore>(g: &mut G) -> bool {
     let c = g.regions().turn_plan.cursor;
     c == super::step::id::MAIN1 || c == super::step::id::MAIN2
 }
 
-/// The cost `spell` locks at 601.2f: its mana cost plus its additional
-/// cost, before the increases and reductions of cost statics (`costmods`).
-/// `red` is the spell's own reduction ([`origin::own_reduction`]).
+/// The cost `spell` locks at 601.2f before cost statics (`costmods`): its mana cost and
+/// additional cost, less `red`, the spell's own reduction ([`origin::own_reduction`]).
 pub fn locked_total(spell: &Spell<'_>, red: &Pips) -> Pips {
     cost::total(&spell.cost, &[spell.additional], &[0; 8], red)
 }
@@ -369,10 +367,12 @@ fn castable_card<
     if late && turn_bound::refuses(cx, memo, seat, (card, face))? {
         return Ok(false);
     }
-    // CR 601.2b, 118.3: a required discard or sacrifice nothing can pay is no cast.
-    if cx.env.has_casting && required_cost::refuses(cx, seat, slot, (card, face))? {
+    // CR 601.2b, 118.3, 118.8: a required cost nothing can pay is no cast.
+    let mut own = None;
+    if cx.env.has_casting && !required_cost::listed(cx, (seat, slot, face), spell, &mut own)? {
         return Ok(false);
     }
+    let spell = own.as_ref().unwrap_or(spell);
     if !MODS && !FLEX && !command && list_help::cells_first(cx, memo, seat, spell.x) {
         return list_help::pay_first(cx, memo, seat, (slot, card, face), spell);
     }

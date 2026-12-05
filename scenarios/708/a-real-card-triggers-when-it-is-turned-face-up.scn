@@ -1,0 +1,49 @@
+# "When this creature is turned face up, untap it" (CR 708.8): turning a
+# face-down permanent face up gives it its face-up values (a 2/3 again) and
+# triggers its own "turned face up" ability; the same card already face up
+# does not hear another permanent being turned face up.
+scenario a-real-card-triggers-when-it-is-turned-face-up
+cites 708.8
+source cr-rule 708.8
+seats 4
+format commander
+tag faces trigger oracle multiplayer
+def "Axe Liege" oracle d838969a-b219-4964-bc7e-df0348392bbe
+
+[setup]
+card p1 battlefield "Axe Liege" as @up tapped
+card p1 battlefield "Axe Liege" as @down face-down tapped
+mana p1 {W}{W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+face-down @down
+power @down 2
+toughness @down 2
+playable @down up
+
+[actions]
+p1 play @down up
+
+[expect]
+face-up @down
+toughness @down 3
+count p1 stack 1
+tapped @down
+tapped @up
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+untapped @down
+tapped @up

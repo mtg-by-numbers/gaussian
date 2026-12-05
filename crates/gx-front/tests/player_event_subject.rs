@@ -25,9 +25,12 @@ fn a_discard_by_the_events_player_lowers() {
         r#"{"kind":"Discard","args":{"amount":{"kind":"Constant","args":1},
         "players":{"kind":"One","args":{"kind":"EventSubject"}},"random":false}}"#,
     );
-    let Discard::Cards { players, .. } = match ability::effect(&op).expect("the discard lowers") {
+    let d = match ability::effect(&op).expect("the discard lowers") {
         Effect::Discard(d) => *d,
         other => panic!("not a discard: {other:?}"),
+    };
+    let Discard::Cards { players, .. } = d else {
+        panic!("not a discard of a number of cards");
     };
     assert_eq!(players, PlayerSet::One(PlayerRef::EventSubject));
 }

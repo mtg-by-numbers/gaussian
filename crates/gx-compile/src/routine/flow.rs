@@ -389,6 +389,10 @@ fn dst(v: &[&str], t: &mut Text<'_>) -> Result<String, Refusal> {
 /// 1. Other `Not` shapes keep the `EQ` path.
 fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
     Ok(match k {
+        // CR 508.1, 508.4: "if you attacked this turn".
+        C::Compare(l, op, r) if super::m1p::raid::is_history(l) => {
+            super::m1p::raid::compare(l, *op, r, t)?
+        }
         C::Compare(l, op, r) => {
             let (a, b) = (amount(l, c, t)?, amount(r, c, t)?);
             let d = dst(&[&a, &b], t)?;
@@ -484,7 +488,7 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         // CR 500.1, 603.4 (seam M1-combat): built by M1Z-8.
         C::DuringStep(_) => return Err("engine:condition not built".into()),
         // CR 102.1 (seam M1P): built by the history lane.
-        C::ActivePlayerIs(_) => return super::m1p::history::not_built(),
+        C::ActivePlayerIs(p) => super::m1p::history::active(p, t)?,
         // CR 102.2, 120.3a, 500.4: some opponent's tally of this turn.
         C::OpponentHistory(h, op, n) => super::m1p::history::opponent(*h, *op, n, c, t)?,
     })
@@ -578,8 +582,9 @@ fn fold(k: &C) -> Result<Fold, Refusal> {
         C::GiftPromised => Fold::Gift,
         C::OpponentHasMore(_) | C::HighestAmong(..) => Fold::Versus(k.clone()),
         C::SubjectHadCounters => Fold::HadCounters,
-        // CR 102.2, 603.4: some opponent's tally, the history lane's row.
-        C::OpponentHistory(..) => Fold::Versus(k.clone()),
+        // CR 102.1, 102.2, 603.4: whose turn, or an opponent's tally (history rows).
+        C::ActivePlayerIs(_) | C::OpponentHistory(..) => Fold::Versus(k.clone()),
+        C::Not(x) if matches!(**x, C::ActivePlayerIs(_)) => Fold::Versus(k.clone()),
         C::Not(x) => match fold(x).or_else(|_| refuse(k))? {
             Fold::Count(s, op, n) => Fold::Count(s, negate(op), n),
             Fold::Opponents(op, n) => Fold::Opponents(negate(op), n),

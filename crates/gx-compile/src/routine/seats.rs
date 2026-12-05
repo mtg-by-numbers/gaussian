@@ -56,6 +56,7 @@ fn scan_union(arms: &[Effect], targets: &[Target], multi: &mut usize, player_arm
                 Discard::Cards { players, .. } => {
                     classify_player_set(players, multi, player_arms);
                 }
+                Discard::AnyNumber => {}
             },
             Effect::ForEachPlayer(_) => {
                 *multi += 1;

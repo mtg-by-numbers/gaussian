@@ -572,14 +572,14 @@ fn alt_offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     face_of(cx.g, o).is_some_and(|(card, face)| alt_record(prog, card, face).is_some())
 }
 
-/// Whether the cast of `o` has an alternative cost to choose at the announce
-/// stage (CR 601.2b).
+/// Whether the cast of `o` has an alternative cost, or a way to pay a
+/// required cost, to choose at the announce stage (CR 601.2b, 118.8).
 pub(super) fn wants_announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     o: ObjRef,
 ) -> bool {
-    alt_offered(cx, f, o)
+    alt_offered(cx, f, o) || super::required_cost::wants(cx, f, o)
 }
 
 /// Whether the announce stage is asking the alternative-cost question for
@@ -613,7 +613,8 @@ pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         }
     }
     if !alt_pending(cx, f, o) {
-        return Ok(None);
+        // CR 601.2b, 118.8: then a required cost paid one way of two.
+        return super::required_cost::announce(cx, f, (o, seat), spell);
     }
     Ok(Some(ask(seat)))
 }
