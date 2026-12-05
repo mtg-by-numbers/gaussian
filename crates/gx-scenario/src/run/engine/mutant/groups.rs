@@ -152,6 +152,7 @@ groups! {
     eng_faces::EngFaces + HOMES + SCOPED + POINTS,
     eng_backfill::EngBackfill + HOMES + SCOPED + POINTS,
     eng_kick::EngKick + HOMES + SCOPED + POINTS,
+    eng_act_a::EngActA + HOMES + SCOPED + POINTS,
     eng_zone::EngZone + HOMES + SCOPED + POINTS,
     eng_trig::EngTrig + HOMES + SCOPED + POINTS,
     eng_keyword::EngKeyword + HOMES + SCOPED + POINTS,
