@@ -71,6 +71,7 @@ mod modal;
 pub mod pay;
 pub(in crate::routine) mod players;
 mod proliferate;
+mod put_counter;
 mod put_from_hand;
 mod reflexive;
 mod sacrifice;
@@ -504,6 +505,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             flow::line(e, c, t)?
         }
         Effect::Library(x) => library::line(x, c, t)?,
+        Effect::PutWithCounter { set, counter } => put_counter::line(set, *counter, c, t)?,
         Effect::Modal(x) => modal::line(x, c, t)?,
         Effect::ModalPick(x) => modal::line(&x.modal, c, t)?,
         Effect::Pay(x) => pay::line(x, c, t)?,

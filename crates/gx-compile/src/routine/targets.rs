@@ -375,7 +375,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::OpponentHasMore(m) => measure(m, seen),
         Cond::Monarch(p) => player_ref(*p, seen),
         Cond::HighestAmong(_, f) => filter(f, seen),
-        Cond::SubjectHadCounters => {}
+        Cond::SubjectHadCounters | Cond::SubjectCounters(..) => {}
         Cond::EventSubjectIs(f) => filter(f, seen),
         // Seam M1-combat (M1Z-8).
         Cond::DuringStep(_) => {}
@@ -592,6 +592,24 @@ fn for_each_player(body: &[Effect], seen: &mut Seen) {
     }
 }
 
+/// Every mode a modal-pick effect may pick reads its own targets (CR 700.2).
+fn modal_pick(p: &gx_ir::modal::ModalPick, seen: &mut Seen) {
+    for (_, v) in &p.modal.modes {
+        effects(v, seen);
+    }
+}
+
+/// The players a discard names, and its count.
+fn discard(d: &Discard, seen: &mut Seen) {
+    match d {
+        Discard::Cards { players, count, .. } => {
+            player_set(players, seen);
+            value(count, seen);
+        }
+        Discard::AnyNumber => {}
+    }
+}
+
 fn effects(list: &[Effect], seen: &mut Seen) {
     for e in list {
         match e {
@@ -625,6 +643,7 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             }
             Effect::ReselectAttack(o) => obj_ref(*o, seen),
             Effect::TapAnyNumber { set, .. } => obj_set(set, seen),
+            Effect::PutWithCounter { set, .. } => obj_set(set, seen),
             Effect::AddCounters { on, count, .. } => {
                 obj_set(on, seen);
                 value(count, seen);
@@ -653,21 +672,11 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             Effect::Intervening(c) => cond(c, seen),
             Effect::Library(l) => library(l, seen),
             Effect::Modal(m) => exclusive_modes(&m.modes, seen),
-            Effect::ModalPick(p) => {
-                for (_, v) in &p.modal.modes {
-                    effects(v, seen);
-                }
-            }
+            Effect::ModalPick(p) => modal_pick(p, seen),
             Effect::Pay(p) | Effect::PayMust(p) => cost(&p.cost, seen),
             Effect::PayBy(p) => paid_by::reads(p, seen),
             Effect::ForEachPlayer(x) => for_each_player(&x.body, seen),
-            Effect::Discard(d) => match &**d {
-                Discard::Cards { players, count, .. } => {
-                    player_set(players, seen);
-                    value(count, seen);
-                }
-                Discard::AnyNumber => {}
-            },
+            Effect::Discard(d) => discard(d, seen),
             Effect::BindValue(_, v) => value(v, seen),
             Effect::BecomeMonarch(p) => player_ref(*p, seen),
             Effect::Sacrifice { players, set, .. } | Effect::SacrificeN { players, set, .. } => {

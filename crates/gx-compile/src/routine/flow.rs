@@ -362,7 +362,7 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
             format!("r{d}")
         }
         // Seam M1-IR2 (M1L-22): no routine op reads the subject's counters yet.
-        C::SubjectHadCounters => return Err("engine:condition not built".into()),
+        C::SubjectHadCounters | C::SubjectCounters(..) => return cmps::not_built(),
         // CR 603.2, 608.2h (seam M1Z-3): built by M1Z-13.
         C::EventSubjectIs(f) => super::m1z_13::event_subject_is(f, c, t)?,
         // CR 500.1, 603.4 (seam M1-combat): built by M1Z-8.

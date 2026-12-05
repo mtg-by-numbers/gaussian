@@ -264,7 +264,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::OpponentHasMore(m) => measure(m, seen),
         Cond::Monarch(p) => player_ref(*p, seen),
         Cond::HighestAmong(_, f) => filter(f, seen),
-        Cond::SubjectHadCounters => {}
+        Cond::SubjectHadCounters | Cond::SubjectCounters(..) => {}
         Cond::EventSubjectIs(f) => filter(f, seen),
         Cond::DuringStep(_) => {}
         Cond::ActivePlayerIs(p) => player_ref(*p, seen),
@@ -421,7 +421,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::Prepare(s)
         | Effect::Unprepare(s) => obj_set(s, seen),
         Effect::ReselectAttack(o) => obj_ref(*o, seen),
-        Effect::TapAnyNumber { set, .. } => obj_set(set, seen),
+        Effect::TapAnyNumber { set, .. } | Effect::PutWithCounter { set, .. } => obj_set(set, seen),
         Effect::AddCounters { on, count, .. } => {
             obj_set(on, seen);
             value(count, seen);

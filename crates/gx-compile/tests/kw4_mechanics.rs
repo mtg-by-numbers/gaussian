@@ -1,7 +1,9 @@
-//! Real evolve cards lower and compile (CR 702.100a):
-//! the cards the scenarios name, and every lowered card naming one of these
-//! mechanics. Prints `kw4: <mechanic> compiled <n> refused <m>` and the
-//! refusals, kind names only; a refusal fails the test.
+//! Real evolve, undying and persist cards lower and compile (CR 702.100a,
+//! 702.93a, 702.79a): the cards the scenarios name, and every lowered card
+//! naming one of these mechanics. Prints `kw4: <mechanic> compiled <n> refused
+//! <m>` and the refusals, kind names only. A refusal fails the test, except a
+//! card's other ability: an undying or persist card that refuses must compile
+//! with its return trigger alone.
 
 gx_alloc::install!();
 
@@ -12,7 +14,22 @@ use gx_ir::card::Card;
 use std::collections::BTreeMap;
 
 /// The scenario cards by Oracle id: evolve.
-const SCENARIO_CARDS: [&str; 1] = ["4061572b-b7ff-4d06-9f71-9e66e064593d"];
+const SCENARIO_CARDS: [&str; 3] = [
+    "4061572b-b7ff-4d06-9f71-9e66e064593d",
+    UNDYING_CARD,
+    PERSIST_CARD,
+];
+
+/// The undying scenario's card (a 1/1 with undying alone).
+const UNDYING_CARD: &str = "8b492764-10b6-4506-be11-22daa9220a91";
+/// The persist scenario's card (a 2/2 with persist alone).
+const PERSIST_CARD: &str = "27faa94b-c7a7-45e7-8630-80126fab74ba";
+
+/// Whether `a` is the return trigger of undying or persist.
+fn returns(a: &gx_ir::ability::Ability) -> bool {
+    matches!(a, gx_ir::ability::Ability::Triggered { body, .. }
+        if body.effects.iter().any(|e| matches!(e, gx_ir::effect::Effect::PutWithCounter { .. })))
+}
 
 /// The mechanics `gx_front::lower::mech::kw3::kw4` lowers.
 const MECHANICS_N: usize = gx_front::lower::mech::kw3::kw4::MECHANICS.len();
@@ -38,6 +55,16 @@ fn real_keyword_trigger_cards_compile() {
         let e = tally.entry(m).or_default();
         match compile_card(&faces, l.layout, &st) {
             Ok(_) => e.0 += 1,
+            Err(k) if *m != "Evolve" => {
+                e.1 += 1;
+                println!("kw4: other ability {k}");
+                let mut alone = l.card.clone();
+                alone.abilities.retain(returns);
+                assert_eq!(alone.abilities.len(), 1, "{m}: one return trigger");
+                if let Err(k) = compile_card(&[&alone], l.layout, &st) {
+                    *refusals.entry(k).or_default() += 1;
+                }
+            }
             Err(k) => {
                 e.1 += 1;
                 *refusals.entry(k).or_default() += 1;

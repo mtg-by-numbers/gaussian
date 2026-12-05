@@ -86,6 +86,35 @@ fn had_counters<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
         })
 }
 
+/// Whether the number of counters of one kind on the object `ev` moves, as it
+/// last existed, compares as `c` says (`cond::SUBJECT_COUNTERS`: the kind in
+/// `value`'s high byte, the threshold in its low byte; CR 603.10a, 122.1):
+/// read like [`had_counters`], before the move is written. An event that is
+/// not a move counts none.
+fn subject_counters<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, c: &Cond) -> bool {
+    let n = if ev.event_kind() == Some(K::ZoneMove) {
+        subject_count(g, ev, (c.value >> 8) as u8)
+    } else {
+        0
+    };
+    compare(n, c.cmp, c.value & 0xff)
+}
+
+/// The count of counter kind `id` on the slot `ev` (a `ZoneMove`) moves.
+fn subject_count<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, id: u8) -> i32 {
+    let r = g.regions();
+    let n = gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a))
+        .and_then(|si| r.slots.get(usize::from(si)))
+        .map_or(0, |s| {
+            gx_view::sba_cand::counter::counters_in(r.counter_spill, s, id)
+        });
+    // Engine point: the count is always read as none.
+    if gx_state::mutant::on("subject-counters-read-none") {
+        return 0;
+    }
+    i32::try_from(n).unwrap_or(i32::MAX)
+}
+
 /// Whether the source is the Ring-bearer: a live battlefield permanent with
 /// the designation (CR 701.54e).
 fn ring_bearer<G: EmitStore + ?Sized>(
@@ -373,6 +402,8 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         }),
         cond::GIFT_PROMISED => gift_promised(g, source),
         cond::SUBJECT_HAD_COUNTERS => ev.is_some_and(|e| had_counters(g, e)),
+        // CR 603.10a, 603.4: "if it had no +1/+1 counters on it".
+        cond::SUBJECT_COUNTERS => ev.is_some_and(|e| subject_counters(g, e, c)),
         cond::KICKED => kicked(g, source, c.value),
         cond::ECHO => crate::act::echo::due(g, source, ctl),
         cond::OPPONENTS => compare(opponents(g, ctl), c.cmp, c.value),
