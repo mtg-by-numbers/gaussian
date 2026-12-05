@@ -1,12 +1,13 @@
-//! A delayed trigger's linked object at resolution (CR 610.3, 610.4).
+//! A delayed trigger's linked object at resolution (CR 702.84a, 603.7).
 //!
-//! `DELAY` consumes the link row and `trigger::pend` carries the record's
-//! `named` object on the `TriggerPend` as a one-member event group, so the
-//! stack object holds it from `TriggerPut` to `PopStack`, countered or
-//! resolved. A resolving triggered ability that holds a group run reads
-//! member 0 of the `targets` run here into `ctx.event_a`; only the `until`
-//! return routines read `ctx.event_a`, so a batch trigger's group does no
-//! harm. No link row is read or cleared at resolution.
+//! `trigger::pend` carries a delayed record's `named` object on the
+//! `TriggerPend` as a one-member event group, so the stack object holds it
+//! from `TriggerPut` to `PopStack`, countered or resolved. A resolving
+//! triggered ability that holds a group run reads member 0 of the `targets`
+//! run here into `ctx.event_a`; a batch trigger's group does no harm. An
+//! "until" return or phase-in never reaches here: `control::trigger::until` runs it
+//! unplaced, with its object in `ctx.event_a` (CR 610.3, 610.3d, 610.4). No link
+//! row is read or cleared at resolution.
 
 use super::GameStore;
 use crate::exec::Exec;

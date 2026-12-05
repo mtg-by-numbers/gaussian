@@ -75,6 +75,52 @@ impl Exec<'_> {
         Ok(())
     }
 
+    /// Runs `routine` from pc 0, with registers `regs` and context `ctx`, into
+    /// a batch held open across runs (CR 610.3d: the one-shot effects one
+    /// event creates happen together): its events stay staged for the next
+    /// run, and [`Exec::flush_held`] emits them all as one batch (D4). A
+    /// routine that closes the held batch itself, or opens one of its own
+    /// (`BatchNested`), or needs a flush (`NeedsFlush`), is refused.
+    pub(crate) fn run_held<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: EmitStore + Source,
+        C: ChanceSource,
+    >(
+        &mut self,
+        (g, d, log, chance): (&mut G, &mut G::Derived, &mut L, &mut C),
+        routine: &Routine<'_>,
+        ctx: super::Context,
+        budget: u32,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        self.regs = super::Regs::ZERO;
+        self.ctx = ctx;
+        (self.pc, self.iter, self.aux) = (0, 0, 0);
+        self.open = true;
+        match self.run::<J, L, G, C>(g, d, log, chance, routine, budget) {
+            Err(ExecError::BatchOpenAtEnd) if self.open => Ok(()),
+            Ok(_) => Err(ExecError::BatchNotOpen(self.pc)),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Emits the batch [`Exec::run_held`] held open, as one batch (D4).
+    pub(crate) fn flush_held<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        self.open = false;
+        self.flush::<J, L, G>(g, d, log, self.pc)
+    }
+
     pub(super) fn need_flush(&self, pc: u16) -> Result<(), ExecError> {
         if self.open {
             Err(ExecError::NeedsFlush(pc))

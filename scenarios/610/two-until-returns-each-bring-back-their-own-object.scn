@@ -1,6 +1,7 @@
 # One artifact exiles two creatures with its "until leaves" ability. When it
 # leaves, each exile has its own return, done at once with nothing on the
-# stack to counter; each creature returns, none is left behind (CR 610.3).
+# stack to counter and no order to choose; each creature returns, none is
+# left behind (CR 610.3).
 scenario two-until-returns-each-bring-back-their-own-object
 cites 610.3
 source cr-rule 610.3
@@ -50,12 +51,6 @@ p4 pass
 
 [expect]
 zone @seal graveyard
-decision p1 trigger-order
-
-[actions]
-p1 order 1
-
-[expect]
 count p1 stack 0
 zone @ox battlefield
 zone @hound battlefield
