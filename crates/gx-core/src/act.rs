@@ -91,6 +91,7 @@ pub(crate) mod entering;
 mod listen;
 pub(crate) mod lki;
 mod quiet;
+mod tally;
 mod toxic;
 use quiet::{emit_rows, empty_batch, quiet};
 pub mod observe;
@@ -415,7 +416,8 @@ where
     let combat = crate::control::combat::rows(&*g.regions().combat) != 0
         && rows.iter().any(|e| e.may_write() & COMBAT_INPUTS != 0)
         && !combat_skip::cannot_touch_combat(g, pcx.prog, rows);
-    commit_rows::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat))
+    let pre = tally::scan(g, d, pcx, rows)?;
+    commit_rows::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat, &pre))
 }
 
 /// The combat check's rows, emitted and observed (phase 4) until `chars`
@@ -451,7 +453,7 @@ fn commit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     pcx: &mut PullCx<'_>,
     rows: &[Event],
     batch: u16,
-    (run, combat): (Run<'_, O>, bool),
+    (run, combat, pre): (Run<'_, O>, bool, &tally::Pre),
 ) -> Result<(), ActError>
 where
     G::Derived: Buffer,
@@ -462,7 +464,7 @@ where
     }
     if lki::watching(g, rows) {
         return lki::with_snapshots(g, d, pcx, rows, |g, d, pcx, snaps| {
-            commit_body::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat, snaps))
+            commit_body::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat, snaps, pre))
         });
     }
     commit_body::<J, L, G, O>(
@@ -472,7 +474,7 @@ where
         pcx,
         rows,
         batch,
-        (run, combat, lki::Snaps::EMPTY),
+        (run, combat, lki::Snaps::EMPTY, pre),
     )
 }
 
@@ -483,7 +485,7 @@ fn commit_body<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     pcx: &mut PullCx<'_>,
     rows: &[Event],
     batch: u16,
-    (run, combat, snaps): (Run<'_, O>, bool, lki::Snaps<'_>),
+    (run, combat, snaps, pre): (Run<'_, O>, bool, lki::Snaps<'_>, &tally::Pre),
 ) -> Result<(), ActError>
 where
     G::Derived: Buffer,
@@ -508,7 +510,7 @@ where
         && snaps.is_empty()
         && listen::unheard(&*g, &mut *d, pcx.prog, rows)
     {
-        quiet::<J, L, G>(g, d, log, rows, batch, run.payload)?;
+        quiet::<J, L, G>((g, d, log, pcx), rows, batch, (run.payload, pre))?;
         for ev in rows {
             run.obs.after_write(&stamped(ev));
         }
@@ -528,7 +530,7 @@ where
             commit_phases::<J, L, G>(
                 (g, d, log, pcx),
                 (rows, hosts, batch),
-                (run.payload, snaps),
+                (run.payload, snaps, pre),
                 flags,
                 &mut matches,
             )
@@ -537,7 +539,7 @@ where
         commit_phases::<J, L, G>(
             (g, d, log, pcx),
             (rows, &[], batch),
-            (run.payload, snaps),
+            (run.payload, snaps, pre),
             flags,
             &mut matches,
         )?;
@@ -553,7 +555,7 @@ where
 fn commit_phases<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     (g, d, log, pcx): (&mut G, &mut G::Derived, &mut L, &mut PullCx<'_>),
     (rows, hosts, batch): (&[Event], &[u32], u16),
-    (payload, snaps): (&[u16], lki::Snaps<'_>),
+    (payload, snaps, pre): (&[u16], lki::Snaps<'_>, &tally::Pre),
     (combat, inherent_dmg, siege_watch): (bool, bool, Option<&crate::trigger::siege::SiegeWatch>),
     matches: &mut crate::trigger::Matches,
 ) -> Result<(), ActError>
@@ -567,6 +569,7 @@ where
             lki::emit_snaps::<J, L, G>(g, d, log, snaps, batch)?;
         }
         emit_rows::<J, L, G>(g, d, log, rows, batch, payload)?;
+        tally::write::<J, L, G>((g, d, log, pcx), rows, batch, pre)?;
         let tri = (|| -> Result<(), crate::trigger::TrigError> {
             crate::trigger::pend::<J, L, G>(g, d, log, (rows, hosts), batch, matches)?;
             crate::trigger::after_write::<J, L, G>(g, d, log, pcx, (rows, hosts), batch, matches)?;
