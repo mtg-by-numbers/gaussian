@@ -85,16 +85,16 @@ fn paid_with(part: CostPart) -> Ability {
 
 // --- lane impulse, look, reveal: the library appends.
 
-/// `Library::ExilePlayable` (CR 601.2, 305.1).
+/// `Library::ExilePlayable` compiles (M1P-1; CR 601.2, 305.1): its own proof is `tests/impulse.rs`.
 #[test]
-fn exile_playable_refuses() {
+fn exile_playable_compiles() {
     let got = refusal(lib(Library::ExilePlayable {
         player: PlayerRef::You,
         n: Value::Fixed(1),
         choose_one: false,
         until: PlayUntil::ThisTurn,
     }));
-    assert_eq!(got, want("engine:m1p impulse not built"));
+    assert_eq!(got, None);
 }
 
 /// `Library::LookArrange` (CR 701.20, 401.4).
