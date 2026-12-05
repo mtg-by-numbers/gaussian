@@ -542,3 +542,23 @@ pub(super) fn untap_leg(m: Mutation) -> Leg {
         filter: gx_prog::filter::Filter::ANY,
     }
 }
+
+/// `cost exile-from-graveyard N "F"` (CR 118.3, 602.2b, 406.2). The wrong
+/// engine `YardExileFromBattlefield` draws the cards from the battlefield
+/// instead of the graveyard (the leg of a chosen permanent exiled).
+pub(super) fn yard_leg(
+    n: u16,
+    fw: &FilterWords,
+    ids: &mut Ids,
+    m: Mutation,
+) -> Result<Leg, String> {
+    Ok(Leg {
+        kind: if m == Mutation::YardExileFromBattlefield {
+            leg::MOVE_EXILE
+        } else {
+            gx_prog::spell_legs::EXILE_FROM_GRAVEYARD
+        },
+        n,
+        filter: words::words_filter(fw, 0, ids, m)?,
+    })
+}
