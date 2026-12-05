@@ -90,6 +90,11 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     within: Option<usize>,
 ) -> Result<(), StepError> {
     cx.pull(ViewId::Chars)?;
+    // CR 608.2h: the values the routine computed before the search.
+    let mut filled = *fcx;
+    let dest = cx.read(usize::from(at) + DEST, 2) as u16;
+    crate::filter_cx::regs::fill_frame(cx, &mut filled, f, dest);
+    let fcx = &filled;
     let s = cx.g.regions().slots.len();
     let base = usize::from(at) + SET + set_bytes(s);
     let prog = cx.env.derive.prog;

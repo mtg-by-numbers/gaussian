@@ -3,6 +3,13 @@
 
 use super::{Refusal, Site, operand::NUMBER};
 
+/// The [`needs`](gx_prog::filter::needs) bits a target site fills for X: a
+/// spell's and an activated ability's target read the announced X, and
+/// castability offers only an X that leaves a candidate (CR 601.2b, 601.2c).
+pub(super) const AT_TARGET: u16 = gx_prog::filter::needs::X;
+/// The [`needs`](gx_prog::filter::needs) bits a cost leg fills for X.
+pub(super) const AT_COST: u16 = 0;
+
 /// Accepts X where a filter's atoms may read it: a routine's filter operand
 /// and the sites the compile entry points check afterwards (`compile` refuses
 /// an X atom outside a routine, `compile_x` keeps it). A cost, a static

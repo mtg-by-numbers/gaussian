@@ -1,0 +1,56 @@
+//! Where a target filter may read the announced X (CR 107.3a, 601.2b, 601.2c):
+//! a spell's targets and an activated ability's with an `{X}` in its cost,
+//! where castability and the announcement offer only an X that leaves each
+//! such target a candidate (`gx-core::control::cast::candidates::feasible::x`).
+//! A triggered ability's target, a modal spell's and an ability whose X is not
+//! announced refuse `engine:filter number`.
+
+use gx_ir::effect::Target as IrTarget;
+use gx_prog::spell::{self, leg};
+
+use super::targets;
+use crate::filter::{Refusal, Site, Subtypes};
+
+/// The refusal of an X no announcement fills at this target.
+const NUMBER: &str = "engine:filter number";
+
+/// Whether any target of `ts` reads X.
+fn reads(ts: &[spell::Target]) -> bool {
+    ts.iter().any(|t| t.filter.reads_x())
+}
+
+/// An activated ability's targets: X-reading ones only when its cost has an
+/// `{X}` the activator announces first (CR 602.2b, 601.2b).
+pub(in crate::layout) fn ability_targets(
+    ts: &[IrTarget],
+    legs: &[spell::Leg],
+    st: &Subtypes,
+) -> Result<Vec<spell::Target>, Refusal> {
+    let out = targets(ts, Site::Other, st)?;
+    if reads(&out) && !legs.iter().any(|l| l.kind == leg::X_MANA) {
+        return Err(NUMBER.into());
+    }
+    Ok(out)
+}
+
+/// A triggered ability's targets: none may read X, which a trigger does not
+/// announce (CR 603.3d).
+pub(in crate::layout) fn trigger_targets(
+    ts: &[IrTarget],
+    st: &Subtypes,
+) -> Result<Vec<spell::Target>, Refusal> {
+    let out = targets(ts, Site::Other, st)?;
+    if reads(&out) {
+        return Err(NUMBER.into());
+    }
+    Ok(out)
+}
+
+/// A modal spell's targets are judged mode by mode, which does not mask X
+/// (CR 700.2a): none may read it.
+pub(in crate::layout) fn modal_check(modes: u8, ts: &[spell::Target]) -> Result<(), Refusal> {
+    if modes > 0 && reads(ts) {
+        return Err(NUMBER.into());
+    }
+    Ok(())
+}

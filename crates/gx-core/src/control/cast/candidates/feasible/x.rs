@@ -1,20 +1,200 @@
-//! Castability of a target spec that reads X announced after targets (CR 107.3a, 601.2b). A stub: the plain
-//! candidate scan, the same answer as before.
+//! Castability of a target spec that reads the announced X (CR 107.3a, 601.2b,
+//! 601.2c). X is announced before targets are chosen, so a cast is only
+//! completable when some X leaves every X-reading target spec a legal target;
+//! otherwise it would be reversed (CR 734). A spec's [`window`] is the set of X
+//! (64 values at a time) at which some candidate passes the filter
+//! ([`gx_prog::filter::x_mask_from`]), the specs AND together, and the
+//! announcement offers only those X ([`XSet`]). The listing pays the least such
+//! X ([`first`]): payable at it exactly when payable at some X in the set.
 
 use gx_prog::spell::{Spell, Target};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_view::derive::ViewId;
 
-use super::super::first_candidate;
 use crate::control::{Ctx, GameStore, StepError};
+use crate::target;
 
-/// Whether `t` has a legal candidate.
+/// The 64-value windows of X an `x_max` of a byte spans.
+const WINDOWS: u16 = 4;
+
+/// The X values an announcement may name, one bit each.
+#[derive(Clone, Copy, Default)]
+pub(in crate::control) struct XSet([u64; WINDOWS as usize]);
+
+impl XSet {
+    /// Whether X = `x` is in the set.
+    pub(in crate::control) fn has(&self, x: u32) -> bool {
+        self.0
+            .get(x as usize / 64)
+            .is_some_and(|w| w >> (x % 64) & 1 != 0)
+    }
+}
+
+/// Whether `spell` has a target spec whose filter reads X (CR 107.3a).
+pub(in crate::control) fn reads(spell: &Spell<'_>) -> bool {
+    spell
+        .targets
+        .iter()
+        .any(|t| !(t.gift_only || t.kicked_only) && t.filter.reads_x())
+}
+
+/// The X values 64 * `w` and up for which spec `t` has a legal candidate, 64
+/// at a time (CR 601.2c): each candidate's [`gx_prog::filter::x_mask_from`],
+/// ORed, stopping when every value is in.
+fn spec_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    t: &Target,
+    (slot, seat, src): (u16, u8, u32),
+    w: u16,
+) -> Result<u64, StepError> {
+    let base = w * 64;
+    if !t.filter.reads_x() {
+        let any = super::super::first_candidate(cx, t, slot, (seat, src))?.is_some();
+        return Ok(if any { !0 } else { 0 });
+    }
+    let mut m = 0u64;
+    if t.players {
+        let n = cx.seats().min(8) as u32;
+        let live = t.seats(cx.live_mask(), seat);
+        if (0..n).any(|s| live & (1 << s) != 0) {
+            // A seat is never tested against the filter (CR 115.1).
+            return Ok(!0);
+        }
+    }
+    if t.zones == 0 {
+        return Ok(m);
+    }
+    cx.pull(ViewId::Chars)?;
+    let (src, colours, q) = super::super::resolve_source_pulled(cx, slot, src);
+    let fx = crate::filter_cx::prepare(cx, &t.filter, seat, src, q)?;
+    let slots = cx.g.facts().slot_high;
+    for i in 0..slots {
+        let Some(inc) = cx.g.regions().slots.get(i).map(|s| s.incarnation) else {
+            break;
+        };
+        if i as u16 == slot {
+            continue;
+        }
+        let v = ObjRef {
+            slot: i as u16,
+            incarnation: inc,
+        }
+        .to_u32();
+        m |= target::legal_x_mask_prepared(cx, t, v, seat, (colours, q), &fx, base)?;
+        if m == !0 {
+            break;
+        }
+    }
+    Ok(m)
+}
+
+/// The X values of window `w` that leave every X-reading target spec of
+/// `spell` a legal candidate (CR 601.2b, 601.2c): the AND of the specs'
+/// windows. A spell with no `{X}` announces none, so only X = 0.
+fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    at: (u16, u8, u32),
+    w: u16,
+) -> Result<u64, StepError> {
+    let mut m = if spell.x {
+        !0
+    } else if w == 0 {
+        1
+    } else {
+        0
+    };
+    for t in spell.targets {
+        // 702.174m: a gift-only target is only chosen after a promise.
+        if m == 0 || t.gift_only || t.kicked_only {
+            continue;
+        }
+        if t.filter.reads_x() {
+            m &= spec_window(cx, t, at, w)?;
+        }
+    }
+    Ok(m)
+}
+
+/// The X values up to `hi` that `spell`'s X-reading targets allow (CR 601.2b,
+/// 601.2c); every value when no spec reads X.
+pub(in crate::control) fn allowed<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    at: (u16, u8, u32),
+    hi: u8,
+) -> Result<XSet, StepError> {
+    if !reads(spell) {
+        return Ok(XSet([!0; WINDOWS as usize]));
+    }
+    let mut out = XSet::default();
+    for w in 0..=u16::from(hi) / 64 {
+        if let Some(slot) = out.0.get_mut(usize::from(w)) {
+            *slot = window(cx, spell, at, w)?;
+        }
+    }
+    Ok(out)
+}
+
+/// The least X that leaves every X-reading target spec a legal candidate, if
+/// any (CR 601.2c, 734): `Some(0)` when no spec reads X.
+pub(in crate::control) fn first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    at: (u16, u8, u32),
+) -> Result<Option<u8>, StepError> {
+    if !reads(spell) {
+        return Ok(Some(0));
+    }
+    for w in 0..WINDOWS {
+        let m = window(cx, spell, at, w)?;
+        if m != 0 {
+            return Ok(u8::try_from(u32::from(w) * 64 + m.trailing_zeros()).ok());
+        }
+    }
+    Ok(None)
+}
+
+/// Whether `t` has a legal candidate at some X (CR 601.2c).
 pub(super) fn spec<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    _spell: &Spell<'_>,
+    spell: &Spell<'_>,
     t: &Target,
     slot: u16,
     seat: u8,
 ) -> Result<bool, StepError> {
-    Ok(first_candidate(cx, t, slot, (seat, 0))?.is_some())
+    // X = 0 only for a spell that announces none.
+    for w in 0..if spell.x { WINDOWS } else { 1 } {
+        let m = spec_window(cx, t, (slot, seat, 0), w)?;
+        if m != 0 && (spell.x || m & 1 != 0) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Whether some X completes the cast of `spell` (CR 601.2c, 734): any X the
+/// targets allow, or X = 0 when the spell is cast for free (CR 107.3b).
+pub(in crate::control) fn completable<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    at: (u16, u8, u32),
+    free: bool,
+) -> Result<bool, StepError> {
+    if free {
+        return Ok(window(cx, spell, at, 0)? & 1 != 0);
+    }
+    Ok(first(cx, spell, at)?.is_some())
 }

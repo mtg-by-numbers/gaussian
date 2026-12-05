@@ -56,6 +56,9 @@ group! {
     FilterKeywordIgnored,
     /// A filter's "X" reads 0, not the announced X (CR 107.3a).
     XReadAsZero,
+    /// A filter's computed operand is not stored: its atom reads the
+    /// announced X, which is 0 (CR 107.1a, 608.2b).
+    ReadOperandAsZero,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -83,11 +86,23 @@ pub const ALL: &[(M, &[&str])] = &[
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each must
 /// kill. `XReadAsZero` breaks one where word, which only its scenario uses.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::XReadAsZero,
-    &["107.3a"],
-    &["a-target-filter-reads-the-announced-x"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::XReadAsZero,
+        &["107.3a"],
+        &["a-target-filter-reads-the-announced-x"],
+    ),
+    (
+        M::ReadOperandAsZero,
+        &["608.2b", "509.1b", "608.2h"],
+        &[
+            "a-search-reads-a-count-once",
+            "a-target-filter-reads-a-count-now",
+            "a-target-filter-reads-the-departed-source",
+            "a-block-restriction-reads-the-attackers-power",
+        ],
+    ),
+];
 
 
 impl<G: Layout> Game<G> {
