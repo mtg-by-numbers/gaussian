@@ -17,11 +17,10 @@ use gx_ir::arith::Expr;
 use gx_ir::card::Card;
 use gx_ir::change::Change;
 use gx_ir::cost::{Cost, CostPart, ManaCost};
-use gx_ir::effect::{Body, Effect, Recipient};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
-use gx_ir::flow::{Cond, Measure};
+use gx_ir::effect::{Body, Effect};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::flow::Cond;
 use gx_ir::statics::{Scope, StaticAbility};
-use gx_ir::tokens::{CreateTokens, TokenFace};
 use gx_ir::value::{Cmp, Value};
 
 /// Asserts a seam refusal: `got` is exactly the variant's own `want`. A
@@ -118,16 +117,6 @@ fn static_change(change: Change) -> Ability {
 
 #[test]
 fn routine_effects_refuse() {
-    let face = TokenFace::default();
-    let tokens = CreateTokens {
-        count: Value::Fixed(1),
-        who: PlayerRef::You,
-        face,
-    };
-    stub(
-        refusal(Effect::CreateTokensTapped(Box::new(tokens))),
-        "engine:create tokens tapped not built",
-    );
     stub(
         refusal(Effect::ReturnAfter {
             objects: ObjSet::Moved(0),
@@ -145,10 +134,6 @@ fn numbers_refuse() {
             Value::Expr(Box::new(Expr::StartingLife(PlayerRef::You))),
             "engine:starting life not built",
         ),
-        (
-            Value::Expr(Box::new(Expr::OpponentsWithMore(Measure::Life))),
-            "engine:opponents with more not built",
-        ),
     ];
     for (v, want) in cases {
         stub(refusal(gain(v)), want);
@@ -157,31 +142,9 @@ fn numbers_refuse() {
 
 #[test]
 fn conditions_refuse() {
-    let cases = [
-        Cond::OpponentHasMore(Measure::Count(Filter::Type(CardType::Creature))),
-        Cond::Monarch(PlayerRef::You),
-        Cond::HighestAmong(Prop::ManaValue, Filter::Type(CardType::Artifact)),
-        Cond::SubjectHadCounters,
-    ];
+    let cases = [Cond::Monarch(PlayerRef::You), Cond::SubjectHadCounters];
     for c in cases {
         stub(refusal(when(c)), "engine:condition not built");
-    }
-}
-
-#[test]
-fn objects_after_a_move_refuse() {
-    for o in [
-        ObjRef::TargetBecame(0),
-        ObjRef::SourceBecame,
-        ObjRef::EventDestination,
-    ] {
-        stub(
-            refusal(Effect::Damage {
-                to: Recipient::Objects(ObjSet::One(o)),
-                amount: Value::Fixed(1),
-            }),
-            "engine:object after a move not built",
-        );
     }
 }
 
@@ -196,15 +159,9 @@ fn filters_refuse() {
         refusal(Effect::Destroy(battlefield(counters))),
         "engine:counter filter not built",
     );
-    stub(
-        refusal(Effect::Destroy(battlefield(
-            Filter::DealtDamageToControllerBySource,
-        ))),
-        "engine:damage history filter not built",
-    );
 }
 
-/// `CostPart::Move` and `CostPart::ReduceGenericEach` are built (M1 chunk, #2144).
+/// `CostPart::Move` is built (tests/move_cost.rs).
 #[test]
 fn cost_parts_refuse() {
     let artifact = Filter::Type(CardType::Artifact);
@@ -223,19 +180,13 @@ fn cost_parts_refuse() {
 /// `ActCond::Controls` is built (tests/activate_only_if.rs).
 #[test]
 fn activation_conditions_refuse() {
-    let cases = [
-        (
-            ActCond::SharedName {
-                n: 3,
-                filter: Filter::Type(CardType::Land),
-            },
-            "engine:activation shared name not built",
-        ),
-        (
-            ActCond::LifeAtLeastAboveStart(7),
-            "engine:activation life above start not built",
-        ),
-    ];
+    let cases = [(
+        ActCond::SharedName {
+            n: 3,
+            filter: Filter::Type(CardType::Land),
+        },
+        "engine:activation shared name not built",
+    )];
     for (cond, want) in cases {
         let limits = Limits {
             cond: Some(cond),

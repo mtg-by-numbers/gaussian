@@ -141,7 +141,12 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     let seat = match players {
         PlayerSet::All | PlayerSet::Opponents(PlayerRef::You) => {
             let k = t.reg()?;
-            let seats = 255 | u32::from(count) << 8;
+            // One pick stays the bare `255`: programs that sacrifice one are unchanged.
+            let seats = if count > 1 {
+                255 | u32::from(count) << 8
+            } else {
+                255
+            };
             t.lines.push(format!("LOAD r{k}, #{seats}"));
             format!("r{k}")
         }
