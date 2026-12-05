@@ -58,6 +58,7 @@ pub mod random;
 pub mod registry;
 pub mod replay;
 pub mod seed;
+pub mod with_facts;
 
 use gx_core::control::Decision;
 use gx_encode::facts::CardFacts;
@@ -75,6 +76,7 @@ pub use mode::ViewMode;
 pub use random::Random;
 pub use registry::{Baseline, baseline, info, names};
 pub use replay::Replay;
+pub use with_facts::WithFacts;
 
 /// What the driver tells a policy about one decision.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
