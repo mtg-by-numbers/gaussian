@@ -47,7 +47,8 @@ pub(super) fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         let Some(s) = cx.g.regions().slots.get(usize::from(o.slot)) else {
             continue;
         };
-        let theirs = usize::from(e.controller()) != a && !gx_state::mutant::on("lore-step-any-controller");
+        let theirs =
+            usize::from(e.controller()) != a && !gx_state::mutant::on("lore-step-any-controller");
         let chaptered = saga::final_of(prog, &v, s, usize::from(o.slot), &e) != 0
             || gx_state::mutant::on("lore-step-ignores-chapter-test");
         if theirs || !chaptered {
