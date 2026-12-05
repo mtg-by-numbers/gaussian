@@ -225,7 +225,7 @@ impl Config {
     /// where the walk stopped, no widening (every candidate offered at
     /// once), the public-state digest in the edge keys, and mana payment left
     /// to the base policy (one plan), opponents' points as nodes capped at six
-    /// candidates, no skipped passes, and the played leaf (docs/DECISIONS.md, 12-05).
+    /// candidates, no skipped passes, and the played leaf (docs/hld/00-decisions.md, D25).
     pub const DEFAULT: Config = Config {
         sims: 100,
         worlds: 0,
