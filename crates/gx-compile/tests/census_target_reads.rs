@@ -368,7 +368,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_set(fighters, seen);
             obj_set(others, seen);
         }
-        Effect::Destroy(s) | Effect::Counter(s) | Effect::Move(s, _) => obj_set(s, seen),
+        Effect::Destroy(s)
+        | Effect::DestroyNoRegen(s)
+        | Effect::Counter(s)
+        | Effect::Move(s, _) => obj_set(s, seen),
         Effect::Tap(s)
         | Effect::Untap(s)
         | Effect::Regenerate(s)

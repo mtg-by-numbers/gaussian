@@ -473,6 +473,8 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Prepare(_) | Effect::Unprepare(_) => return Err("engine:prepare".into()),
         // CR 701.21a (seam M1L-21b): built by M1L-21b.
         Effect::SacrificeN { .. } => return Err("engine:sacrifice n not built".into()),
+        // CR 701.19c (seam NOREGEN, #2146): built by the NOREGEN lane.
+        Effect::DestroyNoRegen(_) => return Err("engine:destroy no regen not built".into()),
         // CR 608.2h: a read after the target returns to the battlefield must
         // follow it, so the copy cannot serve; no destination does that today
         // ([`returns_to_battlefield`]).
