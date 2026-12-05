@@ -508,13 +508,14 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Tap(s) => each_obj(s, alone, false, t, c, |o| format!("TAP {o}"))?,
         Effect::Untap(s) => each_obj(s, alone, false, t, c, |o| format!("UNTAP {o}"))?,
         Effect::Regenerate(s) => each_obj(s, alone, false, t, c, regenerate)?,
+        // CR 701.21a (seam M1L-21b): each chooser picks `count`.
+        Effect::SacrificeN { .. } => sacrifice::line(e, c, t)?,
         Effect::Transform(_)
         | Effect::Convert(_)
         | Effect::UnlockDoor(_)
         | Effect::LockOrUnlockDoor(_)
         | Effect::Prepare(_)
-        | Effect::Unprepare(_)
-        | Effect::SacrificeN { .. } => return Err(seam::unbuilt(e)),
+        | Effect::Unprepare(_) => return Err(seam::unbuilt(e)),
         // CR 608.2h: a read after the target returns to the battlefield must
         // follow it, so the copy cannot serve; no destination does that today
         // ([`returns_to_battlefield`]).

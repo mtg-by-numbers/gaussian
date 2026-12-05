@@ -11,6 +11,9 @@ group! {
     /// in your graveyard" puts no counter on the permanent (CR 614.1c, 122.6,
     /// 614.12).
     CountedEntryZero,
+    /// A counted sacrifice reads its count as one: each player sacrifices
+    /// one permanent, not `n` (CR 701.21a, 101.4).
+    SacrificeCountOne,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -19,11 +22,18 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::CountedEntryZero,
-    &["614.1c", "122.6"],
-    &["enters-with-a-counter-per-graveyard-card"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::CountedEntryZero,
+        &["614.1c", "122.6"],
+        &["enters-with-a-counter-per-graveyard-card"],
+    ),
+    (
+        M::SacrificeCountOne,
+        &["701.21a", "101.4"],
+        &["each-player-sacrifices-two-creatures"],
+    ),
+];
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[];
@@ -38,4 +48,11 @@ pub(super) const fn plan(_m: M) -> super::HookPlan {
     super::HookPlan::ext(false, false, false)
 }
 
-impl Hooks for M {}
+impl Hooks for M {
+    /// A routine's assembly text as the wrong engine reads it: under
+    /// [`M::SacrificeCountOne`] the seat operand of `CHOOSE_OBJ` loses its
+    /// count byte (`LOAD rK, #767` reads `#255`), so each chooser picks one.
+    fn text(self, t: &str) -> Option<String> {
+        (self == M::SacrificeCountOne).then(|| t.replace("#767", "#255"))
+    }
+}

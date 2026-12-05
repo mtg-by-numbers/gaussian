@@ -144,9 +144,9 @@ fn attacked_controller_filter_refuses() {
 }
 
 /// `Effect::SacrificeN` (M1L-21b, CR 701.21a): "each player sacrifices two
-/// creatures" refuses by name until its lane builds it.
+/// creatures" compiles (M1L-21b built it).
 #[test]
-fn sacrifice_n_refuses() {
+fn sacrifice_n_compiles() {
     let got = refusal(Effect::SacrificeN {
         players: PlayerSet::All,
         set: ObjSet::Zone {
@@ -156,6 +156,5 @@ fn sacrifice_n_refuses() {
         },
         count: 2,
     });
-    assert!(got.is_some(), "a sacrifice of N compiles before its lane");
-    stub(got, "engine:sacrifice n not built");
+    assert_eq!(got, None, "a sacrifice of N compiles");
 }

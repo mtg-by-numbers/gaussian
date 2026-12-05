@@ -5,6 +5,7 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::layout;
+use gx_compile::routine;
 use gx_compile::tokens;
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
@@ -136,4 +137,54 @@ fn a_count_of_another_zone_refuses() {
         let why = layout::compile(&card, &Subtypes::default()).expect_err("refuses");
         assert_eq!(why, "engine:enter counted set");
     }
+}
+
+/// "Each player sacrifices `count` creatures" as a body.
+fn sacrifice_n(players: PlayerSet, count: u8) -> Body {
+    Body {
+        targets: Vec::new(),
+        effects: vec![Effect::SacrificeN {
+            players,
+            set: ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter: Filter::Type(CardType::Creature),
+            },
+            count,
+        }],
+    }
+}
+
+/// CR 701.21a, 101.4: each player picks `count` (carried in the seat
+/// operand's high byte) and all the picks are sacrificed at once.
+#[test]
+fn a_sacrifice_of_n_packs_the_count_in_the_seat_operand() {
+    let st = Subtypes::default();
+    let got = routine::compile(&sacrifice_n(PlayerSet::All, 6), &st).expect("compiles");
+    let want = routine::assemble_text(&format!(
+        "LOAD r0, #{}\nCHOOSE_OBJ r0, #0, r0\nMOVE_SET s0, #3, #2\nRET",
+        255 | 6 << 8
+    ))
+    .expect("assembles");
+    assert_eq!(format!("{:?}", got.ops), format!("{want:?}"));
+}
+
+/// Only the every-seat form carries a count; a counted choice of one seat, or
+/// a count beyond the `i16` immediate, refuses by name.
+#[test]
+fn a_sacrifice_of_n_by_one_seat_or_too_many_refuses() {
+    let st = Subtypes::default();
+    for (p, n) in [(PlayerSet::One(PlayerRef::You), 2), (PlayerSet::All, 128)] {
+        let why = routine::compile(&sacrifice_n(p, n), &st).expect_err("refuses");
+        assert_eq!(why, "engine:sacrifice players");
+    }
+}
+
+/// The whole face (a sacrifice of six, then six tapped tokens) compiles.
+#[test]
+fn the_whole_face_compiles() {
+    let mut body = sacrifice_n(PlayerSet::All, 6);
+    body.effects.push(Effect::CreateTokensTapped(make(6)));
+    let card = sorcery(body.effects);
+    layout::compile(&card, &Subtypes::default()).expect("the whole card compiles");
 }

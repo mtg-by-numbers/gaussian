@@ -143,6 +143,13 @@ impl Exec<'_> {
                 reg,
             });
         }
+        // The seat operand packs the pick count in its high byte (the
+        // convention `GET` uses for pips): low byte = the seat or
+        // `ALL_SEATS`, high byte `n` = each chooser picks `n` permanents (0 or
+        // 1 is one pick). A chooser with fewer candidates picks all it can
+        // (CR 701.21a, 101.3, 101.4).
+        let n = ((s >> 8) as u8).max(1);
+        let s = s & 0xFF;
         // `ALL_SEATS`: every live seat chooses, the active seat
         // first (CR 101.4); else the one seat named.
         let all = s == ALL_SEATS;
@@ -163,8 +170,8 @@ impl Exec<'_> {
             pc: pc.wrapping_add(1),
             kind: kind::OBJECT | if all { APNAP } else { 0 },
             seat,
-            min: 1,
-            max: 1,
+            min: n,
+            max: n,
             reg,
         })
     }

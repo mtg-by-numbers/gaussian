@@ -134,3 +134,54 @@ fn a_count_of_another_zone_refuses() {
         "{why:?}"
     );
 }
+
+/// The release's shape of "each player sacrifices `n` creatures" (`choose`
+/// as given: `null` or an `AsManyAsCan` count).
+fn sacrifice_creatures(choose: &str) -> String {
+    format!(
+        r#"{{"args":{{"operation":{{"args":{{"choose":{choose},"objects":{{"args":{{"filter":{{"args":"Creature","kind":"CardType"}},"kind":"Permanent","scope":{{"Shared":"Battlefield"}}}},"kind":"Zone"}},"players":{{"kind":"All"}}}},"kind":"Sacrifice"}},"result":4294967295}},"kind":"Effect"}}"#
+    )
+}
+
+fn as_many(n: u32) -> String {
+    format!(r#"{{"AsManyAsCan":{{"args":{n},"kind":"Constant"}}}}"#)
+}
+
+/// CR 701.21a, 101.4: "each player sacrifices six creatures, then you create
+/// six tapped tokens" (the card's whole face) lowers to `SacrificeN` and the
+/// tapped creation, and its whole face judges clean.
+#[test]
+fn each_player_sacrifices_n_lowers() {
+    let face = sorcery(&[&sacrifice_creatures(&as_many(6)), &create(6, true, "[]")]);
+    let Some(r) = judge_card(&face) else {
+        return;
+    };
+    let s = shown(&r.expect("the whole face judges clean"));
+    assert!(s.contains("SacrificeN"), "{s}");
+    assert!(s.contains("count: 6"), "{s}");
+    assert!(s.contains("CreateTokensTapped"), "{s}");
+}
+
+/// One pick stays `Sacrifice { one: true }`, no choice stays all of them.
+#[test]
+fn a_count_of_one_or_none_keeps_its_effect() {
+    for (choose, one) in [(as_many(1), "one: true"), ("null".into(), "one: false")] {
+        let Some(r) = judge_card(&sorcery(&[&sacrifice_creatures(&choose)])) else {
+            return;
+        };
+        let s = shown(&r.expect("lowers"));
+        assert!(!s.contains("SacrificeN") && s.contains(one), "{s}");
+    }
+}
+
+/// A count of zero or one the compile cannot carry keeps the refusal.
+#[test]
+fn an_unbuilt_sacrifice_count_refuses() {
+    for n in [0, 128] {
+        let Some(r) = judge_card(&sorcery(&[&sacrifice_creatures(&as_many(n))])) else {
+            return;
+        };
+        let why = r.expect_err("not built");
+        assert!(why.iter().any(|w| w == "shape:sacrifice count"), "{why:?}");
+    }
+}

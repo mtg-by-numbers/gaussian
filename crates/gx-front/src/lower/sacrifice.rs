@@ -5,10 +5,11 @@
 //! |---|---|
 //! | `Sacrifice { players, objects: battlefield Zone, choose: null }` | `Effect::Sacrifice { players, set, one: false }` |
 //! | `Sacrifice { players, objects: battlefield Zone, choose: AsManyAsCan(1) }` | `Effect::Sacrifice { players, set, one: true }` |
+//! | `Sacrifice { players, objects: battlefield Zone, choose: AsManyAsCan(Constant n) }`, `2 <= n <= 127` | `Effect::SacrificeN { players, set, count: n }` |
 //!
 //! Refused by name: any object set that is not a shared battlefield zone set
 //! (`shape:sacrifice set`), any `choose` count other than `null` or
-//! `AsManyAsCan(Constant(1))` (`shape:sacrifice count`), and any `players` or
+//! `AsManyAsCan(Constant(n))` for `n` in `1..=127` (`shape:sacrifice count`), and any `players` or
 //! filter the shared lowering refuses.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
@@ -23,7 +24,13 @@ use gx_ir::filter::{ObjSet, Zone};
 pub const KINDS: &[&str] = &["Operation::Sacrifice", "Count::AsManyAsCan"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "sacrifice/1";
+pub const VERSION: &str = "sacrifice/2";
+
+/// Whether `n` is a count `Effect::SacrificeN` carries: the compile packs it
+/// in the high byte of `CHOOSE_OBJ`'s seat operand, as an `i16` immediate.
+fn count_ok(n: Option<i64>) -> bool {
+    n.is_some_and(|n| (1..=127).contains(&n))
+}
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -50,19 +57,25 @@ fn sacrifice(a: &Value) -> Result<Effect, Refusal> {
     ) {
         return Err(shape("sacrifice set"));
     }
-    let one = match a.get("choose") {
-        None | Some(Value::Null) => false,
+    let n = match a.get("choose") {
+        None | Some(Value::Null) => 0,
         Some(c) => match c.obj() {
             Some([(k, e)])
-                if k == "AsManyAsCan"
-                    && kind(e) == Some("Constant")
-                    && args(e).int() == Some(1) =>
+                if k == "AsManyAsCan" && kind(e) == Some("Constant") && count_ok(args(e).int()) =>
             {
-                true
+                args(e).int().unwrap_or(0)
             }
             _ => return Err(shape("sacrifice count")),
         },
     };
+    if n >= 2 {
+        return Ok(Effect::SacrificeN {
+            players,
+            set: objects,
+            count: n as u8,
+        });
+    }
+    let one = n == 1;
     Ok(Effect::Sacrifice {
         players,
         set: objects,
