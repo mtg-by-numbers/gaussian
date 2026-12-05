@@ -23,7 +23,7 @@ use gx_search::sim::walk::searched;
 use gx_search::sim::{Never, Root, SearchCtx, flat};
 use gx_search::tree;
 use gx_search::tree::macros::{NO_STEP, Variant, declaration, macro_step};
-use gx_state::journal::Full;
+use gx_state::journal::{Full, NoJournal};
 
 use super::search::{Search, Strategy};
 
@@ -90,9 +90,12 @@ pub fn play(
     let i = choose(w, d, s, m, seed);
     m.prev = Some(*d);
     m.ord += 1;
-    match i {
-        Some(i) => w.play_at::<Full>(d, i),
-        None => w.play_j::<Full>(d),
+    let recorded = w.reach.is_some();
+    match (i, recorded) {
+        (Some(i), true) => w.play_at::<Full>(d, i),
+        (Some(i), false) => w.play_at::<NoJournal>(d, i),
+        (None, true) => w.play_j::<Full>(d),
+        (None, false) => w.play_j::<NoJournal>(d),
     }
     .map_err(|e| format!("{e:?}"))
 }
