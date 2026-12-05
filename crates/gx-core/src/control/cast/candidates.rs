@@ -163,11 +163,13 @@ pub(crate) fn candidates_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                 (*colours, *q, &*fx)
             }
         };
-        let r = ObjRef {
+        let v = ObjRef {
             slot: i as u16,
             incarnation: inc,
-        };
-        if target::legal_pulled_prepared(cx, spec, r.to_u32(), by, (colours, q), fx)?
+        }
+        .to_u32();
+        if !target::plainly_illegal(cx, spec, v, (i, by), fx)
+            && target::legal_pulled_prepared(cx, spec, v, by, (colours, q), fx)?
             && !each(SLOT_BASE + i as u32)
         {
             return Ok(());
@@ -229,11 +231,17 @@ pub fn first_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
             if si == me {
                 continue;
             }
-            let r = ObjRef {
+            let v = ObjRef {
                 slot: si,
                 incarnation: inc,
-            };
-            if target::legal_pulled_prepared(cx, spec, r.to_u32(), by, (colours, q), &fx)? {
+            }
+            .to_u32();
+            // Most of a zone fails the type or filter test on its
+            // signature alone: that answer is read first.
+            if target::plainly_illegal(cx, spec, v, (usize::from(si), by), &fx) {
+                continue;
+            }
+            if target::legal_pulled_prepared(cx, spec, v, by, (colours, q), &fx)? {
                 return Ok(Some(SLOT_BASE + u32::from(si)));
             }
         }
