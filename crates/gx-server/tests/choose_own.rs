@@ -481,6 +481,21 @@ fn server_and_encoder_agree_on_object_operand_slots() {
         let line = out.finish();
         let v = wire::read(&line).unwrap_or_else(|e| panic!("{label}: {e}"));
         let server_own = wire::int(&v, "own");
+        // The option names the object it picks (`"src"`), so a client can
+        // show the card, not the operand (#2424).
+        let src = v
+            .get("src")
+            .unwrap_or_else(|| panic!("{label}: the option names no object"));
+        assert_eq!(
+            wire::int(src, "o"),
+            Some(i64::from(slot)),
+            "{label}: src slot"
+        );
+        assert_eq!(
+            wire::int(src, "card"),
+            Some(i64::from(100 + slot)),
+            "{label}: src card"
+        );
 
         let dec = Decision {
             seat: 0,
@@ -523,4 +538,36 @@ fn server_and_encoder_agree_on_object_operand_slots() {
             "{label}: server own and encoder subject disagree"
         );
     }
+    // A library choice (a search's finds, CR 701.23a) carries the slot itself,
+    // with no base: the option still names its card.
+    let at = pose_top(
+        &mut g,
+        FrameKind::Choose,
+        0,
+        Some(choose::kind::LIBRARY),
+        None,
+    );
+    let _ = at;
+    let mut out = Out::new();
+    let mut defs = Defs::default();
+    {
+        let mut f = For {
+            g: &mut g,
+            seat: 0,
+            defs: &mut defs,
+        };
+        write_option(
+            &mut out,
+            &mut f,
+            &prog,
+            code(class::CHOOSE, 37),
+            Topic::Library,
+        );
+    }
+    let v = wire::read(&out.finish()).unwrap_or_else(|e| panic!("library: {e}"));
+    let src = v
+        .get("src")
+        .unwrap_or_else(|| panic!("library choice names no object"));
+    assert_eq!(wire::int(src, "o"), Some(37), "library: src slot");
+    assert_eq!(wire::int(src, "card"), Some(137), "library: src card");
 }

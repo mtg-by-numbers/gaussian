@@ -14,13 +14,24 @@
 //! combat phase") lowers to [`Effect::AddCombatAfterThis`] (CR 500.8, 506.1).
 //! Any other actor refuses `shape:additional phase actor`; any other phase
 //! list keeps its `AddedPhases::<name>` refusal.
+//!
+//! "Whenever one or more creatures you control attack" (CR 508.3d, 603.2c:
+//! one batch for the declaration) is the release's `Batch { count: null,
+//! event: Attack { attackers, by: null, defenders: Any }, per: Whole,
+//! including: null }`; it lowers to [`TriggerEvent::AttacksWith`] by any
+//! player with the attackers' own filter and a minimum of one, so it fires
+//! once when the first passing attacker is declared, never once per creature.
+//! A batch whose `by` is set is `m1_z14`'s; a count, another `per`, an
+//! `including` or another defender set keeps today's refusal.
 
 use super::Hooks;
 use crate::json::Value;
+use crate::lower::filter::filter;
 use crate::lower::lanes::Answer;
-use crate::lower::{args, kind};
+use crate::lower::{Refusal, args, kind};
+use gx_ir::ability::TriggerEvent;
 use gx_ir::effect::Effect;
-use gx_ir::filter::Relation;
+use gx_ir::filter::{PlayerSet, Relation};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &[
@@ -34,8 +45,43 @@ pub const KINDS: &[&str] = &[
 pub const HOOKS: Hooks = Hooks {
     relation: Some(relation),
     effect: Some(effect),
+    trigger_event: Some(trigger_event),
     ..Hooks::NONE
 };
+
+/// The member `k` of object `v`, null when absent.
+fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
+    v.get(k).unwrap_or(&Value::Null)
+}
+
+/// `{"Batch":{...}}`, uncounted and whole, around an `Attack` on any
+/// defender whose `by` is null: this lane's event; `None` for every other
+/// event spec, which keeps today's lowering or refusal.
+fn trigger_event(v: &Value) -> Answer<TriggerEvent> {
+    let b = v.get("Batch")?;
+    let a = at(b, "event").get("Attack")?;
+    let whole = at(b, "per").str() == Some("Whole")
+        && at(b, "count").is_null()
+        && at(b, "including").is_null();
+    if !at(a, "by").is_null() || !whole || at(a, "defenders").str() != Some("Any") {
+        return None;
+    }
+    Some(one_or_more_attack(a))
+}
+
+/// "Whenever one or more [attackers] attack" (CR 508.3d, 603.2c): the
+/// declaration in which at least one creature passing `attackers` attacks.
+fn one_or_more_attack(a: &Value) -> Result<TriggerEvent, Refusal> {
+    // Scoped wrong lowering (CR 508.3d): one trigger per attacking creature.
+    if crate::toggle::on("attack-batch-per-attacker") {
+        return Ok(TriggerEvent::Attacks(filter(at(a, "attackers"))?));
+    }
+    Ok(TriggerEvent::AttacksWith {
+        players: PlayerSet::All,
+        attackers: filter(at(a, "attackers"))?,
+        min: 1,
+    })
+}
 
 /// `One(DefendingPlayerOf(Source))` as a relation to the source's defending
 /// player; `None` for every other player set.

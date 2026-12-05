@@ -29,6 +29,7 @@ gx_tests(
         "adventure_rows",
         "anchor_words",
         "census",
+        "combat_words",
         "census_mech",
         "census_target_reads",
         "fx10_layout_pool",
@@ -44,6 +45,7 @@ gx_tests(
     census_data = [
         "backup",
         "adventure_rows",
+        "combat_words",
         "census_mech",
         "census_target_reads",
         "fx10_layout_pool",
