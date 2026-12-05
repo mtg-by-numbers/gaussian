@@ -69,6 +69,7 @@ mod identity;
 mod listing;
 mod mana_trigger;
 mod pay;
+mod plain;
 mod potential;
 mod sacrifice;
 mod targets;
@@ -144,12 +145,7 @@ pub(crate) fn ability_of<'p, G: EmitStore, D: Buffer + ?Sized>(
     slot: u16,
     i: u8,
 ) -> Option<Ability<'p>> {
-    let s = g.regions().slots.get(slot as usize).copied()?;
-    let v = d.view();
-    // A card in a hand has no copy value: its own card and face (113.6b).
-    let hand = hand::in_hand(s.zone, zone::battlefield(g.regions().n));
-    let copies = chars::copies(v.ce_orders) && !hand;
-    let (card, face) = chars::ability_face(prog, copies, &s, v.chars, slot.into())?;
+    let (card, face) = plain::face_of(g, d, prog, slot)?;
     prog.ability(card, face, i)
 }
 
