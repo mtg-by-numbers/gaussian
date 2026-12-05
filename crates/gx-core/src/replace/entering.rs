@@ -28,3 +28,13 @@ pub(super) fn attach_holds<G: EmitStore + ?Sized>(
     // (`act::entering::made`; CR 608.3c).
     crate::act::entering::made(g, rows.rows(), at, ev.a)
 }
+
+/// The controller the object `v` will have when it is the one a `ZoneMove` of
+/// the batch `staged` makes (an entering permanent's `AddCounters`; CR 614.1c,
+/// 110.2a), `None` for any other object.
+pub(super) fn made_seat<G: EmitStore + ?Sized>(g: &mut G, staged: &[Event], v: u32) -> Option<u8> {
+    let at = staged.len();
+    (at > 0 && crate::act::entering::made(g, staged, at, v))
+        .then(|| crate::act::entering::chosen::chooser_in(g, staged, at, v))
+        .flatten()
+}

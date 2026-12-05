@@ -136,3 +136,33 @@ fn without_read_ahead_one_counter_and_no_choice() {
     assert_eq!(w.lore(saga), 1);
     assert_eq!(w.pending_routines(), vec![FCH1]);
 }
+
+/// CR 702.155b, 715.3b, 614.12, 614.1c: the Saga enters with the CHOSEN
+/// number of lore counters, and a replacement that doubles counters put on a
+/// permanent its controller controls modifies that number, so choosing 3 under
+/// a doubler enters with 6, not 2 + 2. The turn it entered the exact-count test
+/// reads 6, which names none of chapters I to IV.
+#[test]
+fn a_counter_doubler_doubles_the_chosen_number() {
+    let mut w = W::started(27);
+    let me = w.active();
+    w.create_bf(gx_view::repl_index::stub::DOUBLE_COUNTERS, me);
+    let (saga, d) = enter_asking(&mut w, AHEAD4, me);
+    let _ = w.apply(&d, 2);
+    assert!(w.on_battlefield(saga));
+    assert_eq!(w.lore(saga), 6, "twice the chosen 3, not 2 + 2");
+    assert!(w.pending_routines().is_empty(), "6 is no chapter's number");
+}
+
+/// CR 614.1c, 614.12: a Saga without read ahead enters under the same
+/// doubler: its one lore counter is put on "a permanent you control" as it
+/// enters, so it enters with two.
+#[test]
+fn a_counter_doubler_doubles_the_entry_lore_counter() {
+    let mut w = W::started(28);
+    let me = w.active();
+    w.create_bf(gx_view::repl_index::stub::DOUBLE_COUNTERS, me);
+    let saga = w.create_in(FOUR, me, gx_state::zone::hand(usize::from(me)));
+    w.act_events(&[enter_row(saga)]);
+    assert_eq!(w.lore(saga), 2);
+}

@@ -30,6 +30,7 @@ use gx_prog::spell::{cond, seat, this};
 use gx_state::event::emit::{act_kind, face_change};
 use gx_state::event::{EmitStore, EventKind as K, SEAT_NONE};
 use gx_state::store::d08_triggers::TrigEntry;
+use gx_state::zone::{self, Cause, status};
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program, Source};
 
@@ -53,6 +54,46 @@ fn declared_ok(t: &gx_prog::spell::Trigger<'_>, at: &Seen<'_>) -> bool {
         gx_prog::spell::On::BlockersDeclared => true,
         _ => false,
     }
+}
+
+/// Whether the `ZoneMove` at `at` counters a spell (CR 701.6a): cause
+/// `Counter`, and its subject was a spell on the stack before the batch, not
+/// a copy (CR 707.10: a copy is never cast). A countered ability is a
+/// `PopStack`, never a `ZoneMove`, so it triggers nothing.
+fn countered<G: EmitStore + ?Sized>(g: &mut G, at: &Seen<'_>) -> bool {
+    let n = g.regions().n;
+    at.ev.event_kind() == Some(K::ZoneMove)
+        && at.ev.cause == Cause::Counter as u8
+        && slot_of(g, at.subject)
+            .and_then(|si| g.regions().slots.get(si))
+            .is_some_and(|s| {
+                s.zone == zone::stack(n) && s.stack_source == 0 && s.status & status::COPY == 0
+            })
+}
+
+/// The event tests that run after the per-kind arms and before the object
+/// path (subject, `this` relation, filter).
+fn pre_object_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    t: &gx_prog::spell::Trigger<'_>,
+    at: &Seen<'_>,
+    ctl: u8,
+) -> bool {
+    // CR 508.3b-508.3e: a "whenever you attack" row (or "you're attacked",
+    // "you attack a player") fires on the first declaration it counts this
+    // combat, so the combat table is asked for an earlier one before the
+    // attacker's own relation and filter tests run. Each declared attacker is
+    // its own event batch, so the "one or more" batch bit cannot say it.
+    if at.ev.event_kind() == Some(K::DeclareAttacker)
+        && t.seat & seat::FIRST != 0
+        && !super::attack::first(g, d, at, t.seat, ctl)
+    {
+        return false;
+    }
+    // CR 603.10e, 701.6a: a spell cast by a player is countered, whatever zone
+    // the counter sends it to.
+    t.on != gx_prog::spell::On::Countered || countered(g, at)
 }
 
 /// Whether seat `s` stands in relation `rel` to controller `ctl`.
@@ -178,15 +219,7 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         Some(K::DamageDealt) => return super::dmgtrig::matches(g, d, prog, t, e, at, ctl),
         _ => {}
     }
-    // CR 508.3b-508.3e: a "whenever you attack" row (or "you're attacked",
-    // "you attack a player") fires on the first declaration it counts this
-    // combat, so the combat table is asked for an earlier one before the
-    // attacker's own relation and filter tests run. Each declared attacker is
-    // its own event batch, so the "one or more" batch bit cannot say it.
-    if ev.event_kind() == Some(K::DeclareAttacker)
-        && t.seat & seat::FIRST != 0
-        && !super::attack::first(g, d, at, t.seat, ctl)
-    {
+    if !pre_object_ok(g, d, t, at, ctl) {
         return false;
     }
     let same = at.subject == e.source;
