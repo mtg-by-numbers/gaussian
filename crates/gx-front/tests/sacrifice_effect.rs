@@ -10,6 +10,7 @@ use gx_front::ir::card::Card;
 use gx_front::ir::change::Change;
 use gx_front::ir::effect::Effect;
 use gx_front::ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_front::ir::library::Library;
 use gx_front::json::{Value, parse};
 use gx_front::lower::{self, ability, families, sacrifice};
 use gx_front::ogram;
@@ -190,6 +191,8 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
         | Effect::SacrificeN { .. }
         | Effect::ChooseMove { .. }
         | Effect::PutFromHand { upto: 1, .. } => true,
+        // "Search your library for a card": an exact search (CR 701.23d).
+        Effect::Library(l) => matches!(**l, Library::Search { exact: true, .. }),
         Effect::If {
             then, otherwise, ..
         } => effects_have_sacrifice_one(then) || effects_have_sacrifice_one(otherwise),
@@ -238,7 +241,8 @@ fn card_has_sacrifice_one(card: &Card) -> bool {
 
 /// Guard for `Count::AsManyAsCan`: every lowered pool card whose kinds contain
 /// `Count::AsManyAsCan` must hold an `Effect::Sacrifice { one: true, .. }` (or
-/// `Effect::ChooseMove`, or `Effect::PutFromHand { upto: 1, .. }`) in its IR,
+/// `Effect::ChooseMove`, `Effect::PutFromHand { upto: 1, .. }`, or an exact
+/// `Library::Search`) in its IR,
 /// so the kind is never silently accepted under another parent.
 #[test]
 fn as_many_as_can_only_lowers_under_sacrifice_one() {

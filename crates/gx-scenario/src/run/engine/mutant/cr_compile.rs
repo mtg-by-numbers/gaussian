@@ -54,6 +54,11 @@ impl super::Mutation {
             // A real mana ability that uses the stack (CR 605.3b): the 605.1a
             // bit compiled clear, as for an ability that reads the library.
             Self::Cr60(super::cr_60::M::ManaAbilityOnStack) => Some("mana-ability-on-stack"),
+            // "A search for a quantity may find fewer" (CR 701.23c, 701.23d)
+            // breaks a real "search your library for a card" the same way.
+            Self::Cr701Search(super::cr_701_search::M::SearchQuantityMayFail) => {
+                Some("search-a-card-may-fail")
+            }
             // The rule-wide intervening "if" mutants (`flow`, CR 603.4,
             // 608.2a) break a real card's compile the way they break a
             // card-table word: the row test dropped, or the resolution test.

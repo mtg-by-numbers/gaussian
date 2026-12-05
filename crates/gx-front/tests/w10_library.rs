@@ -117,6 +117,17 @@ fn exactly_n_is_an_exact_search() {
     assert_eq!((max, exact), (2, true));
 }
 
+/// CR 701.23c, 701.23d: "search your library for a card" (`AsManyAsCan 1`)
+/// names a quantity, so it is exact too.
+#[test]
+fn a_card_is_an_exact_search() {
+    let c = r#"{"AsManyAsCan":{"args":1,"kind":"Constant"}}"#;
+    let Library::Search { max, exact, .. } = lowered(&search(c)) else {
+        panic!("a search");
+    };
+    assert_eq!((max, exact), (1, true));
+}
+
 /// CR 701.24a: a shuffle of your library.
 #[test]
 fn a_shuffle_lowers() {
