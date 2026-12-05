@@ -22,6 +22,8 @@
 //! event's bucket, so an event nothing listens to never reaches here (08
 //! "Per-event cost").
 
+pub(crate) mod chapter;
+
 use super::{Seen, event_seat, slot_of};
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::{cond, seat, this};
@@ -145,6 +147,10 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         // level just reached, on the Class itself.
         Some(K::SetFace) if ev.cause == face_change::CLASS_LEVEL => {
             return class_level_ok(g, d, prog, t, e, at);
+        }
+        // CR 715.2b: a chapter row fires on the lore counters put on its Saga.
+        Some(K::AddCounters) if t.on == gx_prog::spell::On::Chapter => {
+            return chapter::fires(g, d, prog, t, e, at);
         }
         // CR 701.27f, 701.28a: only a transform or convert; a flip or a Class
         // level change is not one.

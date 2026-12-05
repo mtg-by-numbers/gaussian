@@ -25,6 +25,8 @@ pub(super) fn action_of(check: usize, owner: usize, n: usize) -> Option<(u32, Ca
         | obj::LEGEND
         | obj::AURA
         | obj::ROLE => Some((grave, Cause::Sba)),
+        // CR 704.5s, 701.21a: the controller sacrifices the final-chapter Saga.
+        obj::SAGA_FINAL => Some((grave, Cause::Sacrifice)),
         obj::LETHAL | obj::DEATHTOUCH => Some((grave, Cause::Destroy)),
         _ => None,
     }

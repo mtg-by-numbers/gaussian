@@ -20,6 +20,7 @@ use super::{
     Ctx, Flow, FrameRef, GameStore, Off, StepError, act, choose, load, step_error, suspend_entry,
     under_mark,
 };
+use crate::act::entering::chapter::READ_AHEAD_LINK;
 use crate::replace::{self as repl, Rows};
 
 /// Reads staged event row `i` from `Replace` frame `f`.
@@ -75,11 +76,43 @@ fn mark_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     crate::act::entering::chosen::chooser_in(cx.g, &[], 0, me)
 }
 
+/// The number of chapters the read-ahead choice staged in `f` offers: the
+/// final chapter number of the entering Saga's face (CR 702.155b), `None`
+/// when the first mark still waiting is no read-ahead choice. The staged mark
+/// row names the object the move makes, and the move before it names the card
+/// and face.
+pub(in crate::control) fn ahead_chapters<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<u8> {
+    let (row, link) = pending_mark(cx, f)?;
+    if link != READ_AHEAD_LINK {
+        return None;
+    }
+    let o = Off::at(cx.g.regions().slots.len());
+    let slot = gx_state::store::ObjRef::from_u32(frame_row(cx, f, &o, row).a).slot;
+    let prog = cx.env.derive.prog;
+    let mv = (0..row).rev().map(|i| frame_row(cx, f, &o, i)).find(|m| {
+        m.event_kind() == Some(gx_state::event::EventKind::ZoneMove)
+            && gx_state::store::ObjRef::from_u32(m.a).slot == slot
+    })?;
+    let (card, face) = crate::act::entering::chapter::move_face(cx.g, prog, &mv)?;
+    Some(prog.final_chapter(card, face))
+}
+
 /// The `Choose` kind a mark link asks for.
 const fn mark_kind(link: u16) -> u8 {
     if link == crate::chosen::CHOSEN_TYPE_LINK {
         choose::kind::TYPE
-    } else if link == crate::chosen::CHOSEN_WORD_LINK || link == crate::chosen::CHOSEN_SIZE_LINK {
+    } else if link == crate::chosen::CHOSEN_WORD_LINK
+        || link == crate::chosen::CHOSEN_SIZE_LINK
+        || link == READ_AHEAD_LINK
+    {
         // CR 208.2b, 614.12a: a size choice is one of two listed sizes, the
         // same shape as a word choice, `CHOOSE | 0..1`.
         choose::kind::WORD
@@ -219,5 +252,45 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     };
     let o = Off::at(cx.g.regions().slots.len());
     let at = f.at as usize + o.rows() + 16 * row + 8;
-    cx.set(at, 4, u64::from(link) | u64::from(value) << 16)
+    if link != READ_AHEAD_LINK {
+        return cx.set(at, 4, u64::from(link) | u64::from(value) << 16);
+    }
+    // CR 702.155b: the answer's index i is chapter i + 1 (never 0), and the
+    // Saga enters with that many lore counters.
+    let n = value.saturating_add(1);
+    cx.set(at, 4, u64::from(link) | u64::from(n) << 16)?;
+    raise_lore(cx, f, row, n)
+}
+
+/// Raises the lore `AddCounters` row after staged mark `row` of `f` (the
+/// amount-1 row `act::entering::chapter` staged for the same object, merged
+/// with any granted lore counters) to `n` lore counters (CR 702.155b, 715.3b):
+/// its amount grows by `n - 1`.
+fn raise_lore<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    row: usize,
+    n: u16,
+) -> Result<(), StepError> {
+    let o = Off::at(cx.g.regions().slots.len());
+    let k = cx.read(f.at as usize + o.count(), 2) as usize;
+    let me = frame_row(cx, f, &o, row).a;
+    let lore = u32::from(gx_view::sba_cand::counter::LORE);
+    for i in row + 1..k {
+        let ev = frame_row(cx, f, &o, i);
+        if ev.event_kind() == Some(gx_state::event::EventKind::AddCounters)
+            && ev.a == me
+            && ev.c() & 0xff == lore
+        {
+            let amount = (ev.c() >> 8)
+                .saturating_add(u32::from(n).saturating_sub(1))
+                .min(0xFFFF);
+            // Bytes 12 to 15 of the row: its `c` and its flag and seat byte.
+            let b = ev.with_c(lore | amount << 8).to_bytes();
+            let word = u32::from_le_bytes([b[12], b[13], b[14], b[15]]);
+            let at = f.at as usize + o.rows() + 16 * i + 12;
+            return cx.set(at, 4, u64::from(word));
+        }
+    }
+    Ok(())
 }

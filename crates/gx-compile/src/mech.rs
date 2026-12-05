@@ -351,8 +351,12 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
             row.gift = true;
             return Ok(());
         }
-        // Seam 12-04 (SEAM-LAY-1, SEAM-LOW-1, D-FILT-1): built by their lanes.
-        Keyword::ReadAhead => return Err("engine:read ahead".into()),
+        // Seam 12-04 (SEAM-LOW-1, D-FILT-1): built by their lanes.
+        // CR 702.155a: the engine asks for the chapter as the Saga enters.
+        Keyword::ReadAhead => {
+            row.read_ahead = true;
+            return Ok(());
+        }
         Keyword::Fuse => return Err("engine:fuse".into()),
         Keyword::Aftermath => return Err("engine:aftermath".into()),
         Keyword::Daybound | Keyword::Nightbound => return Err("engine:daybound".into()),

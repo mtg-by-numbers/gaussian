@@ -1,0 +1,41 @@
+# A Saga without read ahead enters with one lore counter, and counters a
+# permanent enters with are put on it, so chapter I triggers (CR 715.3a, 715.2b,
+# 122.6): "a Saga without read ahead enters with one lore counter; counters a
+# permanent enters with are \"put on\" it (122.6), so chapter I triggers".
+# Cast and resolved, the Saga holds one lore counter and chapter I is on the
+# stack; resolving it gains 1 life.
+scenario a-saga-enters-with-a-lore-counter-and-chapter-i-triggers
+cites 715.3a 715.2b 122.6
+source cr-rule 715.3a
+seats 2
+format duel
+tag layouts saga
+def "Tide Chronicle" enchantment subtype Saga cost {1}{U} chapter 1 "GAIN_LIFE ctx.controller, #1; RET" chapter 2 "GAIN_LIFE ctx.controller, #2; RET" chapter 3 "GAIN_LIFE ctx.controller, #4; RET"
+
+[setup]
+card p1 hand "Tide Chronicle" as @saga
+mana p1 {1}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @saga
+p1 pass
+p2 pass
+
+[expect]
+zone @saga battlefield
+now-counter @saga lore 1
+count p1 stack 1
+life p1 20
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 21
+count p1 stack 0
+zone @saga battlefield

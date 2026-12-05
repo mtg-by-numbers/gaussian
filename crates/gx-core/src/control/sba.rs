@@ -51,6 +51,7 @@ mod board;
 mod protector;
 mod resumed;
 mod rows;
+mod saga;
 mod siege;
 
 use self::board::stage_rows;
@@ -177,7 +178,7 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if let (Some(dst), true) = (body.get_mut(at..at + sb), OBJ_BUILT & (1 << c) != 0) {
                 let src = cand.slots(c);
                 dst.copy_from_slice(src.get(..sb).ok_or(StepError::Derive)?);
-                if (protector::MASK | siege::MASK) & (1 << c) == 0 {
+                if (protector::MASK | siege::MASK | saga::MASK) & (1 << c) == 0 {
                     any |= src.iter().any(|&b| b != 0);
                 }
             }
@@ -207,6 +208,11 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if summary & siege::MASK != 0 {
         any |= siege::filter_triggered(cx.g, &mut body, sb);
+    }
+    if summary & saga::MASK != 0 {
+        cx.pull(ViewId::Chars)?;
+        let prog = cx.env.derive.prog;
+        any |= saga::filter_chapters(cx.g, prog, &cx.d.view(), &mut body, sb);
     }
     let n_prot = if summary & protector::MASK != 0 {
         protector::filter_attacked(cx.g, &mut body, sb);

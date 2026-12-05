@@ -40,6 +40,7 @@ impl<G: Layout> Game<G> {
             ("shield", obj::SHIELD),
             ("finality", finality),
             ("hone", obj::HONE),
+            ("lore", obj::LORE),
         ];
         Game {
             g: G::fresh(),

@@ -33,8 +33,12 @@ use crate::filter::{self, Refusal, Site, Subtypes};
 use crate::routine;
 use gx_prog::spell::{On, seat, this};
 
+mod chapter;
 mod colours;
 use colours::ability_colours;
+mod identity;
+use identity::cost_colours;
+pub use identity::{deck_facts, identity, identity_of};
 pub(crate) mod copy;
 mod keyword;
 mod kicked;
@@ -243,6 +247,14 @@ pub struct Row {
     pub player_rules: Vec<gx_prog::player_rule::PlayerRule>,
     /// The spell can't be countered (CR 101.2; `Program::cant_be_countered`).
     pub cant_be_countered: bool,
+    /// Chapter number of each trigger, 0 for a trigger that is not a chapter
+    /// ability (CR 715.2b); empty for a face with none.
+    pub chapters: Vec<u8>,
+    /// The final chapter number (CR 715.2d); 0 for a face with no chapter.
+    pub final_chapter: u8,
+    /// Whether this face has read ahead (CR 702.155a, 715.3b): it enters with
+    /// the lore count its controller chose, not one.
+    pub read_ahead: bool,
 }
 
 pub(crate) fn pips(m: &gx_ir::cost::ManaCost) -> Pips {
@@ -369,6 +381,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     // CR 106.12a, 605.1b: a "tapped for mana" row is a triggered mana ability.
     let for_mana = manatrig::marks(ev, batch, nth)?;
     let any = Filter::Any;
+    let me = Filter::SameObject(gx_ir::filter::ObjRef::Source);
     let (on, seat, objects) = match ev {
         T::ZoneChange { from, to, objects } => (zone_change(*from, *to)?, seat::ANY, objects),
         T::Leaves(f) => (On::Leave, seat::ANY, f),
@@ -411,12 +424,10 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         T::TappedForMana { by, objects, .. } => (On::Tapped, seat_of(by)?, objects),
         T::Batch(_) => return Err("engine:nested batch trigger".into()),
         T::NthEachTurn(..) => return Err("engine:nested nth each turn".into()),
+        // CR 715.2b: a chapter ability is about its own Saga.
+        T::Chapter(_) => (On::Chapter, seat::ANY, &me),
         // Seam 12-04 (SEAM-LAY-1): built by the layout lanes.
-        T::Chapter(_)
-        | T::Transforms(_)
-        | T::UnlocksThisDoor
-        | T::FullyUnlocks(_)
-        | T::Mutates(_) => {
+        T::Transforms(_) | T::UnlocksThisDoor | T::FullyUnlocks(_) | T::Mutates(_) => {
             return Err(pending::trigger(ev));
         }
         T::OnceEachTurn(..) => return Err("engine:nested once each turn".into()),
@@ -530,6 +541,7 @@ fn abilities<'a>(
                     return Err("engine:triggers per face".into());
                 }
                 row.triggers.push(trigger_row(event, body, st)?);
+                chapter::note(event, row);
             }
             Ability::Static(s) if matches!(s.scope, gx_ir::statics::Scope::Players(_)) => {
                 crate::player_rule::seat_static(s, st, row)?;
@@ -643,6 +655,7 @@ pub(crate) fn compile_with(
         return Err("engine:combat checks".into());
     }
     crate::pay::row(c, st, &mut row.cost_rows)?;
+    chapter::finish(c, &mut row)?;
     if let Some(b) = spell_body {
         spell_routine(&mut row, b, st)?;
     } else if t & types::LAND == 0 {
@@ -651,83 +664,4 @@ pub(crate) fn compile_with(
         row.ops = routine::assemble_text("RET")?;
     }
     Ok(row)
-}
-
-/// Basic land types among a face's subtypes, WUBRG bits (CR 205.3i, 305.6).
-fn land_types(c: &Card) -> u8 {
-    ["Plains", "Island", "Swamp", "Mountain", "Forest"]
-        .iter()
-        .enumerate()
-        .filter(|(_, t)| c.subtypes.iter().any(|s| s == *t))
-        .fold(0, |m, (i, _)| m | 1 << i)
-}
-
-/// The WUBRG bits of a mana cost's coloured symbols (fixed pips + side-list).
-fn cost_colours(m: &gx_ir::cost::ManaCost) -> u8 {
-    colours::cost_mask(m)
-}
-
-/// The mana colours a face's abilities and spell effect could add, WUBRG bits, past its
-/// basic land types' intrinsic abilities (the deck check's `produces`, CR
-/// 903.5d). `choices` also counts a choice of every colour ("one mana of
-/// any color"), which prints no symbol (CR 903.4), so identity leaves it
-/// out; a choice among fewer colours ("{W} or {U}") prints its symbols and
-/// always counts.
-fn produced(c: &Card, choices: bool) -> u8 {
-    use gx_ir::effect::{Effect, Mana};
-    let lands = land_types(c);
-    let mut out = 0u8;
-    for a in c.abilities.iter().filter(|a| !colours::intrinsic(a, lands)) {
-        if let Ability::Activated { body, .. }
-        | Ability::Triggered { body, .. }
-        | Ability::Spell(body) = a
-        {
-            for e in crate::walk::all(&body.effects) {
-                let types: Vec<Mana> = match e {
-                    Effect::AddMana(v) => v.iter().map(|(m, _)| *m).collect(),
-                    Effect::AddManaChoice { colours, .. } if choices || colours.len() < 5 => {
-                        colours.clone()
-                    }
-                    // A restricted production still prints its symbol (CR
-                    // 106.6, 903.4): "{T}: add {W}, spend only on Angel
-                    // spells" puts W in its commander's identity.
-                    Effect::AddManaMore(x) => x.mana.iter().map(|(m, _)| *m).collect(),
-                    _ => continue,
-                };
-                out |= types
-                    .iter()
-                    .filter(|m| (**m as u8) < 5)
-                    .fold(0, |b, m| b | 1 << (*m as u8));
-            }
-        }
-    }
-    out
-}
-
-/// One face's colour identity, WUBRG bits (CR 903.4): its mana cost and
-/// printed mana symbols in rules text, never a basic land's intrinsic ability
-/// (903.4c). Faces with colour indicators are refused at lowering.
-pub fn identity(c: &Card) -> u8 {
-    let mut id = c.cost.as_ref().map_or(0, cost_colours);
-    for a in &c.abilities {
-        id |= ability_colours(a);
-    }
-    id | produced(c, false)
-}
-
-/// A card's colour identity over its faces (CR 903.4d): their union.
-pub fn identity_of(faces: &[&Card]) -> u8 {
-    faces.iter().fold(0, |m, c| m | identity(c))
-}
-
-/// The deck check's facts of a card from its faces (CR 903.4, 903.5d):
-/// identity, the colours it could produce and its basic land types; the
-/// rest is left as [`gx_prog::card::DeckFacts::new`] sets it.
-pub fn deck_facts(name: gx_prog::table::NameId, faces: &[&Card]) -> gx_prog::card::DeckFacts {
-    use gx_prog::card::{DeckFacts, Identity, LandTypes};
-    let mut f = DeckFacts::new(name);
-    f.identity = Identity::from_bits(identity_of(faces));
-    f.produces = Identity::from_bits(faces.iter().fold(0, |m, c| m | produced(c, true)));
-    f.land_types = LandTypes::from_bits(faces.iter().fold(0, |m, c| m | land_types(c)));
-    f
 }

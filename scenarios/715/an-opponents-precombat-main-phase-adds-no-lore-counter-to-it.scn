@@ -1,0 +1,27 @@
+# Only the Saga's controller adds the lore counter, as that player's own
+# precombat main phase begins (CR 715.3c): "that player puts one lore counter
+# on each Saga they control". When p2's main phase begins, p1's Saga gains no
+# counter and no chapter triggers.
+scenario an-opponents-precombat-main-phase-adds-no-lore-counter-to-it
+cites 715.3c
+source cr-rule 715.3c
+seats 2
+format duel
+tag layouts saga
+def "Tide Chronicle" enchantment subtype Saga cost {1}{U} chapter 1 "GAIN_LIFE ctx.controller, #1; RET" chapter 2 "GAIN_LIFE ctx.controller, #2; RET" chapter 3 "GAIN_LIFE ctx.controller, #4; RET"
+
+[setup]
+card p1 battlefield "Tide Chronicle" as @saga counter lore 1
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+decision p2 priority main1
+counter @saga lore 1
+count p1 stack 0
+life p1 20

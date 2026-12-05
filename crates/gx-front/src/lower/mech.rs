@@ -57,7 +57,7 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 17] = [
+pub const MECHANICS: [&str; 18] = [
     "Outlast",
     "Fortify",
     "Soulshift",
@@ -75,6 +75,7 @@ pub const MECHANICS: [&str; 17] = [
     "Multikicker",
     "Exalted",
     "Hideaway",
+    "ReadAhead",
 ];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
@@ -449,6 +450,9 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         "Toxic" => toxic(x, &refused),
         // CR 702.83a: exalted.
         "Exalted" => unit_keyword(x, Keyword::Exalted, &refused),
+        // CR 702.155a: read ahead (a second instance is dropped as redundant,
+        // CR 702.155c, by `dedup::keyword_redundant`).
+        "ReadAhead" => unit_keyword(x, Keyword::ReadAhead, &refused),
         // CR 702.75a: "When this permanent enters, look at the top N cards
         // of your library, exile one of them face down, put the rest on the
         // bottom in a random order." The first link id is 0: the face's own

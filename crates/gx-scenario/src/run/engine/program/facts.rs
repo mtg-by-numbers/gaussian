@@ -48,7 +48,7 @@ impl ScenarioProgram {
             player_rules: any(|r| !r.player_rules.is_empty()),
             cost_mods: any(|r| !r.cost_mods.is_empty()),
             casting: any(|r| !r.casting.is_empty()),
-            entries: any(|r| r.entry != Entry::NONE),
+            entries: any(|r| r.entry != Entry::NONE || r.saga.read_ahead),
             entry_grants: any(|r| !r.grants.is_empty()),
             class_levels: any(|r| r.layout == gx_view::ce::part::layout::CLASS),
             static_conds: any(|r| r.static_conds.iter().any(|&c| c != 0)),

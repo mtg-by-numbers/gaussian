@@ -19,14 +19,14 @@ use crate::run::engine::mutant::cr2_keywords::M;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_state::event::counter::{ENERGY, POISON, RAD};
-use gx_view::sba_cand::counter::{DEFENSE, LOYALTY, MINUS_ONE, PLUS_ONE};
+use gx_view::sba_cand::counter::{DEFENSE, LORE, LOYALTY, MINUS_ONE, PLUS_ONE};
 use std::collections::BTreeMap;
 
 /// The most ops a proliferate routine may hold.
 const OPS: usize = 128;
 
 /// Permanent counter kinds checked on each battlefield permanent.
-const OBJ_COUNTERS: &[u8] = &[PLUS_ONE, MINUS_ONE, LOYALTY, DEFENSE];
+const OBJ_COUNTERS: &[u8] = &[PLUS_ONE, MINUS_ONE, LOYALTY, DEFENSE, LORE];
 
 /// Player counter kinds checked on each live seat.
 const SEAT_COUNTERS: &[u8] = &[POISON, RAD, ENERGY];
