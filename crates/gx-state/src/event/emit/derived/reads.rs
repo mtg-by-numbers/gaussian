@@ -2,7 +2,7 @@
 //! and the sets `emit`'s slot marking derives from them: which views a bump
 //! makes stale, which facets any view reads, which only on seats.
 
-use super::{OWED_READS, OWED_VIEWS, VIEWS};
+use super::{OWED_READS, VIEWS};
 use crate::event::WRITES;
 use crate::event::facet::{self, FacetSet};
 
@@ -145,15 +145,18 @@ pub const ANY_READ: FacetSet = {
 /// assert the three exact rows against their `slot_inputs`.
 pub const SLOT_READS: FacetSet = {
     let mut m = VIEW_READS[0] | CHARS_READS;
-    let mut i = 0;
-    while i < OWED_VIEWS {
-        m |= OWED_READS[i];
-        i += 1;
+    let mut owed: &[FacetSet] = &OWED_READS;
+    while let [r, tail @ ..] = owed {
+        m |= *r;
+        owed = tail;
     }
-    let mut v = 5;
-    while v < VIEWS {
-        m |= VIEW_READS[v];
+    let (mut rest, mut v): (&[FacetSet], usize) = (&VIEW_READS, 0);
+    while let [r, tail @ ..] = rest {
+        if v >= 5 {
+            m |= *r;
+        }
         v += 1;
+        rest = tail;
     }
     m
 };
