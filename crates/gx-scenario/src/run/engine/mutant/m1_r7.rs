@@ -24,7 +24,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::SameNameCountsAll,
-    &["602.5b", "201.2"],
+    &["602.5b"],
     &["an-ability-activated-only-with-three-lands-of-one-name"],
 )];
 
