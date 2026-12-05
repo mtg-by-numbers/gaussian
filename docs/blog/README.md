@@ -13,7 +13,7 @@ explains parts of the engine, and each of those will move into its design doc.
 5. [What gorge's search taught us](14-search-lessons-and-direction.md): the primer's open questions answered, four-seat depth and cost measured, and where gx-search goes.
 6. [What a search remembers, and how it pays](15-search-memory-and-payment.md): a position cache tested before it is built, payment plans as search edges, and edge keys for look-alike objects.
 7. [What makes the search fast](17-search-knobs.md): every knob of gx-search, its value on main, the measurement that set it, and what was rejected.
-8. [What a position is worth](25-belief-signals-mixing.md): the signals that go into a leaf for four-seat Commander, a belief about hidden cards, what comes out, and how the parts are mixed and measured one at a time.
+8. [What a position is worth](25-belief-signals-mixing.md): what today's leaf gets wrong, a ladder of small stages with a panel that shows whether the search is converging, and the signals, belief and mixing that follow.
 9. [How players and bots talk to an engine](19-engine-interface-differences.md): a survey of engine interfaces, and how the harness bridges gaussian and gorge decision by decision.
 10. [One interface for many nets](24-one-interface-for-nets.md): three learned players read side by side, what can be carried over, and the encoder, model and evaluator contract a private net plugs into.
 11. [Intents in, views out](10-wire-protocol-and-clients.md): why a client sends only listed option ids, and what that leaves a client to do.
