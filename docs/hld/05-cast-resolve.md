@@ -1229,6 +1229,12 @@ codes, with a count per segment, and is read in their place:
   split second is what a hit pushes.
 - Pass, lands and special actions stay outside: they are cheap and read the
   land count of the turn.
+- **A second copy in one listing.** A card's later copy reuses the earlier copy's
+  payability answer. It reuses the target answer too when every target of the spell
+  is a player chosen by a filter that reads neither X nor another target (CR
+  601.2c): no candidate then depends on the slot cast from
+  (`candidates::feasible_again`). Any spell with an object target, a mode or a
+  division scans again, because an object candidate can be the slot itself.
 
 ```mermaid
 stateDiagram-v2
