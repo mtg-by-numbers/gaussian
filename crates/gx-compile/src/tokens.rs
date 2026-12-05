@@ -171,7 +171,15 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
             // trigger it wraps, in the row `layout::compile` numbers it by; an
             // anchored ability of another kind carries no table and is
             // refused by `crate::anchor` where the face is compiled.
-            | Ability::Replacement(Repl::PreventCombatDamageToSelf | Repl::GainLifePlus(_)) => {}
+            | Ability::Replacement(
+                Repl::PreventCombatDamageToSelf
+                | Repl::GainLifePlus(_)
+                | Repl::DamageMultiply { .. }
+                | Repl::PreventDamage { .. }
+                | Repl::EntersTapped(_)
+                | Repl::ToGraveyardInstead { .. }
+                | Repl::SelfToLibraryShuffled { .. },
+            ) => {}
             Ability::Anchored { ability, .. } => {
                 if let Ability::Triggered { body: b, .. } = &**ability {
                     r.triggers.push(body(b, st)?);
