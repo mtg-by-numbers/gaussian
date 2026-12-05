@@ -292,7 +292,7 @@ impl Active {
             else {
                 continue;
             };
-            if passes(cx, &c.who, a, r.ctl) {
+            if passes(cx, &c.who, a, (r.ctl, r.slot)) {
                 max = max.min(usize::from(r.check.pips[0]));
             }
         }
