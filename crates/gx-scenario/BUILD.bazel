@@ -168,5 +168,6 @@ gx_tests(
         "//crates/gx-view:gx_view",
         "//crates/gx-prog:gx_prog",
         "//crates/gx-front:gx_front",
+        "//crates/gx-compile:gx_compile",
     ],
 )

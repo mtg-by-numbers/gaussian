@@ -548,8 +548,7 @@ pub(super) fn zone_change(from: Option<Zone>, to: Zone) -> Result<On, Refusal> {
     })
 }
 
-/// Walks `list` collecting target indexes read outside a gift-promised
-/// then-branch (CR 702.174m).
+/// Walks `list` collecting the target indexes read outside a gift then-branch (CR 702.174m).
 fn walk_gift_targets(list: &[gx_ir::effect::Effect], in_gift: bool, outside: &mut u8) {
     use gx_ir::effect::Effect;
     use gx_ir::flow::Cond;
@@ -568,11 +567,12 @@ fn walk_gift_targets(list: &[gx_ir::effect::Effect], in_gift: bool, outside: &mu
                 walk_gift_targets(otherwise, in_gift, outside);
             }
             Effect::May(v) => walk_gift_targets(v, in_gift, outside),
-            Effect::ChooseOne(arms) => {
-                for v in arms.iter() {
-                    walk_gift_targets(v, in_gift, outside);
-                }
-            }
+            Effect::ChooseOne(a) => a
+                .iter()
+                .for_each(|v| walk_gift_targets(v, in_gift, outside)),
+            Effect::ChooseAmong(a) => a
+                .iter()
+                .for_each(|v| walk_gift_targets(v, in_gift, outside)),
             Effect::ForEachPlayer(x) => walk_gift_targets(&x.body, in_gift, outside),
             Effect::Modal(m) => {
                 for (_, v) in &m.modes {

@@ -173,6 +173,7 @@ fn convert(es: &mut [Effect]) -> usize {
             } => convert(then) + convert(otherwise),
             Effect::May(v) => convert(v),
             Effect::ChooseOne(b) => b.iter_mut().map(|v| convert(v)).sum(),
+            Effect::ChooseAmong(b) => b.iter_mut().map(|v| convert(v)).sum(),
             _ => 0,
         };
     }

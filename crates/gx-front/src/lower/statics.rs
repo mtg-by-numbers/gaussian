@@ -230,6 +230,10 @@ fn change(c: &Value) -> Result<Change, Refusal> {
                 toughness: amount(t)?,
             })
         }
+        // CR 702.16a: protection from colours; another quality refuses in the compile.
+        Some("GrantKeyword") if kind(super::ability::keyword_node(a)) == Some("Protection") => {
+            super::mech::protection(args(super::ability::keyword_node(a))).map(Change::GrantKeyword)
+        }
         Some("GrantKeyword") => {
             let n = kind(super::ability::keyword_node(a)).unwrap_or("?");
             let k = Keyword::of(n).ok_or_else(|| format!("Keyword::{n}"))?;

@@ -222,7 +222,7 @@ fn empty_choice(f: &Filter) -> bool {
     }
 }
 
-fn protection(p: &Value) -> Result<Keyword, Refusal> {
+pub(crate) fn protection(p: &Value) -> Result<Keyword, Refusal> {
     if let Some(m) = colours(p) {
         return Ok(Keyword::Protection(m));
     }

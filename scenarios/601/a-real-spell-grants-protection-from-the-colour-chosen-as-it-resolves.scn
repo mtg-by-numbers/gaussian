@@ -1,0 +1,71 @@
+# Four seats. A real instant (Oracle id c77c23bc-efde-43ce-bf6f-7a8531d81d89):
+# "Target creature gains protection from the color of your choice until end
+# of turn." Its target is the creature chosen as it was cast (CR 601.2c);
+# the colour is chosen as it resolves (CR 608.2d), one decision of the five
+# colours (CR 105.1), and that creature then has protection from that colour
+# (CR 702.16b): a real red sorcery (Oracle id
+# 8d98d674-6811-4d45-b22a-63792e272a2b, "deals 4 damage to target creature")
+# offers the other creature as its target and not the protected one.
+scenario a-real-spell-grants-protection-from-the-colour-chosen-as-it-resolves
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag keyword choose target oracle multiplayer
+def "Stand-in Ward" oracle c77c23bc-efde-43ce-bf6f-7a8531d81d89
+def "Stand-in Slash" oracle 8d98d674-6811-4d45-b22a-63792e272a2b
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Plain Cub" as @cub
+card p2 battlefield "Plain Cub" as @other
+card p1 hand "Stand-in Ward" as @ward
+card p1 hand "Stand-in Slash" as @slash
+mana p1 {W}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ward target @cub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 4
+not-offered mode 5
+
+[actions]
+p1 choose 3
+
+[expect]
+count p1 stack 0
+zone @ward graveyard
+has-keyword @cub protection
+not-keyword @other protection
+
+[actions]
+p1 cast @slash
+
+[expect]
+decision p1 choose
+offered target @other
+not-offered target @cub
+
+[actions]
+p1 choose target @other
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @other graveyard
+zone @cub battlefield

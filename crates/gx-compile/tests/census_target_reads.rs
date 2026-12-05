@@ -464,6 +464,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             effects(&arms[0], seen);
             effects(&arms[1], seen);
         }
+        Effect::ChooseAmong(lists) => lists.iter().for_each(|v| effects(v, seen)),
         Effect::Intervening(c) => cond(c, seen),
         Effect::Library(l) => library(l, seen),
         Effect::Modal(m) => {

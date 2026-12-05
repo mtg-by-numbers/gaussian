@@ -25,7 +25,6 @@
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md), [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use crate::filter::{Refusal, Site, Subtypes, type_bit};
-use crate::layout::keyword_bit;
 use gx_ir::change::{Amount, Change};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation, Zone};
 use gx_ir::keyword::Keyword;
@@ -536,7 +535,7 @@ pub fn row_with(
                     }
                     _ => {}
                 }
-                let m = keyword_bit(k);
+                let m = crate::layout::granted_bits(k);
                 if m == 0 {
                     return Err("engine:keyword bit".to_owned());
                 }

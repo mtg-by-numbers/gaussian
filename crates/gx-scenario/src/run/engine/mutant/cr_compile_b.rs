@@ -40,6 +40,12 @@ group! {
     /// of the named player, so the other player never pays (wrong, CR
     /// 118.12a).
     PayOtherPlayerIsYou,
+    /// "The colour of your choice" always takes the first colour, white,
+    /// without asking (wrong, CR 608.2d, 105.1).
+    ChosenColourIsWhite,
+    /// A granted "protection from a colour" grants the keyword with no
+    /// colour, so it protects from nothing (wrong, CR 702.16a, 613.1f).
+    GrantedProtectionColourless,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -107,6 +113,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         "a-real-counterspell-asks-the-target-spells-controller-to-pay",
         "a-real-cast-trigger-asks-the-caster-to-pay",
     ],
+),
+(
+    M::ChosenColourIsWhite,
+    &["601.2c"],
+    &["a-real-spell-grants-protection-from-the-colour-chosen-as-it-resolves"],
+),
+(
+    M::GrantedProtectionColourless,
+    &["601.2c"],
+    &["a-real-spell-grants-protection-from-the-colour-chosen-as-it-resolves"],
 )];
 
 /// The module each wrong compile breaks.
@@ -120,6 +136,8 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     (M::PreventAmountDropped, "gx-compile::routine::m1p_dmgrepl"),
     (M::PreventAmountSourceDropped, "gx-compile::routine::m1p_dmgrepl"),
     (M::PayOtherPlayerIsYou, "gx-front::lower::pay"),
+    (M::ChosenColourIsWhite, "gx-compile::routine::choose_among"),
+    (M::GrantedProtectionColourless, "gx-compile::layout::keyword"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -136,5 +154,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::PreventAmountDropped => "prevent-amount-dropped",
         M::PreventAmountSourceDropped => "prevent-amount-source-dropped",
         M::PayOtherPlayerIsYou => "pay-other-player-is-you",
+        M::ChosenColourIsWhite => "chosen-colour-is-white",
+        M::GrantedProtectionColourless => "granted-protection-colourless",
     }
 }
