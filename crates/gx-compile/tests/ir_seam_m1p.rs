@@ -293,14 +293,12 @@ fn prevent_to_object_refuses() {
 /// compile since the named-counters change (`tests/named_counters.rs`).
 #[test]
 fn named_counters_refuse() {
-    for k in [Counter::Loyalty] {
-        let got = refusal(Effect::AddCounters {
-            on: this(),
-            counter: k,
-            count: Value::Fixed(1),
-        });
-        assert_eq!(got, want("engine:m1p counters not built"), "{k:?}");
-    }
+    let got = refusal(Effect::AddCounters {
+        on: this(),
+        counter: Counter::Loyalty,
+        count: Value::Fixed(1),
+    });
+    assert_eq!(got, want("engine:m1p counters not built"));
 }
 
 // --- lanes loyalty, addcost: the cost parts.
