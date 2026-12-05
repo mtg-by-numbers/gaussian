@@ -73,6 +73,11 @@ pub mod flag {
     /// added to the total ("sacrifice a creature or pay {3}{B}"). Never read
     /// as [`ADDITIONAL`], whose pips are always added.
     pub const CHOICE: u16 = 8192;
+    /// With [`REDUCE`]: the reduction [`super::Casting::pips`] applies only
+    /// while the spell's target 0 passes [`super::Casting::alt`]'s filter
+    /// (CR 601.2c, 601.2f: "costs {3} less if it targets a tapped
+    /// creature"), read from the chosen target as the total is locked.
+    pub const TARGETS_MATCH: u16 = 32768;
 }
 
 /// Bit layout of a spell's kick flags in `CostPlan.addl` and `Slot.cast_flags`
@@ -246,6 +251,12 @@ impl Casting {
     /// two ([`flag::CHOICE`], CR 601.2b, 118.8).
     pub const fn choice(&self) -> bool {
         self.flags & flag::CHOICE != 0
+    }
+
+    /// Whether this reduction holds only while target 0 passes
+    /// `alt.filter` ([`flag::TARGETS_MATCH`]).
+    pub const fn targets_match(&self) -> bool {
+        self.flags & flag::TARGETS_MATCH != 0
     }
 
     /// The first turn the caster may cast from (CR 601.3, 117.1a); 0 when the

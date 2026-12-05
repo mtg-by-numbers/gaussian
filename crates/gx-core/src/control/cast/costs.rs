@@ -27,6 +27,7 @@ use core::mem::offset_of;
 
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::{Leg, leg};
+use gx_prog::spell_legs;
 use gx_state::event::Event;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -97,13 +98,16 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 701.9a, 118.3: a discard's candidates are the caster's hand, never the
     // spell itself (it has left the hand for the stack as it is cast).
     let discard = l.kind == leg::DISCARD;
-    let from = if discard {
-        zone::hand(usize::from(seat))
-    } else {
-        zone::battlefield(n)
-    };
-    if z != from
-        || (discard && si == usize::from(o.slot))
+    // CR 701.4a: a behold leg takes a permanent its caster controls or a
+    // card in their hand, never the spell itself (on the stack, 601.2a).
+    let behold = l.kind == spell_legs::BEHOLD;
+    let hand = zone::hand(usize::from(seat));
+    let from = if discard { hand } else { zone::battlefield(n) };
+    let in_hand = z == hand && (discard || behold);
+    let itself =
+        si == usize::from(o.slot) && !(behold && gx_state::mutant::on("behold-counts-itself"));
+    if (z != from && !in_hand)
+        || (in_hand && itself)
         || st & status::PHASED_OUT != 0
         || (taps && st & status::TAPPED != 0)
     {
@@ -119,7 +123,7 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let v = cx.d.view();
     let e = chars::get(&v, si)?;
     // A card in a hand has its owner's seat, not a controller.
-    if !discard && e.controller() != seat {
+    if !in_hand && e.controller() != seat {
         return None;
     }
     let prog = cx.env.derive.prog;
@@ -148,7 +152,13 @@ pub(super) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let mut walk = if l.kind == leg::DISCARD {
         super::SlotWalk::hand(cx.g, seat)
     } else {
-        let mut w = super::SlotWalk::empty();
+        // CR 701.4a: a behold leg also reads the caster's hand.
+        let mut w = if l.kind == spell_legs::BEHOLD && !gx_state::mutant::on("cast-behold-no-hand")
+        {
+            super::SlotWalk::hand(cx.g, seat)
+        } else {
+            super::SlotWalk::empty()
+        };
         let r = cx.g.regions();
         let bf = zone::battlefield(r.n);
         for &si in zone::segment(r.order, r.zones, r.index, bf) {
@@ -327,6 +337,9 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let check_tap = l.kind == leg::TAP_UNTAPPED && super::convoke::pull_tap_repl(cx)?;
     let obj = fits(cx, o, seat, &l, usize::from(si), check_tap).ok_or(StepError::OutOfRange)?;
     let (si, obj) = super::required_cost::first_instead(cx, o, seat, &l, (si, obj))?;
+    if l.kind == spell_legs::BEHOLD {
+        return behold(cx, f, obj);
+    }
     cx.set(f.at as usize + PENDING, 1, u64::from(si) + 1)?;
     // CR 701.21a: a sacrifice moves the permanent to its owner's graveyard.
     // CR 701.9a: a discard moves the card from the hand to its owner's graveyard.
@@ -353,6 +366,31 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         Acted::Done { .. } => paid(cx, f, acted),
         Acted::Suspended { .. } => Ok(()),
     }
+}
+
+/// CR 701.4a, 701.20a: a beheld card in hand is revealed to every player; a
+/// beheld permanent is only chosen. Either way the pick counts.
+fn behold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    obj: ObjRef,
+) -> Result<(), StepError> {
+    let n = cx.g.regions().n;
+    let on_bf =
+        cx.g.regions()
+            .slots
+            .get(usize::from(obj.slot))
+            .is_some_and(|s| s.zone == zone::battlefield(n));
+    if !on_bf {
+        let ev = [Event::new(gx_state::event::EventKind::Reveal, 0)
+            .with_a(obj.to_u32())
+            .with_b((1u32 << n) - 1)];
+        let env = &mut *cx.env;
+        crate::act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, &ev, &[], &[])
+            .map_err(|e| super::super::replace::step_error(e, f))?;
+    }
+    let picked = cx.read(f.at as usize + CURSOR, 1);
+    cx.set(f.at as usize + CURSOR, 1, picked.saturating_add(1))
 }
 
 /// Finishes a suspended tap after its `Replace` frame pops (CR 118.11,

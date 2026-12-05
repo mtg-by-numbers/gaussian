@@ -18,6 +18,13 @@
 //! (`gx-core::control::cast::origin::alt_cast`). One alternative cost and one
 //! leg a face, as an unconditional alternative cost.
 //!
+//! `Casting::If(Is(Target(0), F), ReduceSelf(pips))`, "costs {3} less if it
+//! targets a tapped creature" (CR 601.2c, 601.2f), becomes a `REDUCE` record
+//! with `flag::TARGETS_MATCH` and F in `alt.filter`: stage `TOTAL` reads the
+//! chosen target, the listing any legal target passing F. A face whose spell
+//! has another number of target slots than one, or modes, refuses
+//! (`engine:targets match slots`, [`one_target`]).
+//!
 //! Refused by name, never read wrongly: another rule under the condition
 //! (`engine:conditional cast cost rule`: an additional cost, flash), a second
 //! alternative cost or leg (`engine:alternative cost`), another condition
@@ -27,7 +34,7 @@
 use crate::casting::{pips_of, type_mask};
 use crate::filter::{Refusal, Subtypes};
 use gx_ir::casting::Casting;
-use gx_ir::filter::{Filter, ObjSet, Relation, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::casting::{self as prog, flag};
@@ -42,6 +49,16 @@ pub(crate) fn conditional(
 ) -> Result<prog::Casting, Refusal> {
     if !matches!(rule, Casting::ReduceSelf(_) | Casting::AlternativeCost(_)) {
         return Err("engine:conditional cast cost rule".into());
+    }
+    if let (Cond::Is(ObjRef::Target(0), f), Casting::ReduceSelf(pips)) = (cond, rule) {
+        let mut alt = prog::Casting::NONE.alt;
+        alt.filter = crate::filter::compile(f, crate::filter::Site::SpellTarget, st)?;
+        return Ok(prog::Casting {
+            flags: flag::REDUCE | flag::TARGETS_MATCH,
+            pips: pips_of(pips)?,
+            alt,
+            ..Default::default()
+        });
     }
     let Cond::Compare(Value::Count(set), Cmp::Ge, Value::Fixed(n)) = cond else {
         return Err("engine:conditional cast cost condition".into());
@@ -113,4 +130,15 @@ fn flatten<'a>(f: &'a Filter, out: &mut Vec<&'a Filter>) {
         Filter::AllOf(xs) => xs.iter().for_each(|x| flatten(x, out)),
         x => out.push(x),
     }
+}
+
+/// Refuses a face whose `TARGETS_MATCH` reduction would read a target the
+/// spell does not have alone: the spell has exactly one target slot and no
+/// modes (CR 601.2c), so target 0 is the target the condition names.
+pub(crate) fn one_target(row: &crate::layout::Row) -> Result<(), Refusal> {
+    let reads = row.casting.records.iter().any(prog::Casting::targets_match);
+    if reads && (row.targets.len() != 1 || row.modes != 0) {
+        return Err("engine:targets match slots".into());
+    }
+    Ok(())
 }

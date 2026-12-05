@@ -120,6 +120,7 @@ pub const GRAVE_TYPE: u8 = 15;
 mod aftermath;
 pub(super) mod alt_cast;
 pub(crate) mod exile_permit;
+mod target_match;
 pub(in crate::control) mod top_permit;
 mod turn_permit;
 mod yard;
@@ -410,7 +411,9 @@ fn printed_testable<
 pub(super) fn self_reduction(prog: &dyn gx_view::derive::Program, card: u16, face: u8) -> Pips {
     let mut red: Pips = [0; 8];
     if prog.has_casting() {
-        for c in chars::casting_active(prog, card, face).filter(|c| c.reduces() && !c.counted()) {
+        for c in chars::casting_active(prog, card, face)
+            .filter(|c| c.reduces() && !c.counted() && !c.targets_match())
+        {
             for (r, p) in red.iter_mut().zip(c.pips) {
                 *r = r.saturating_add(p);
             }
@@ -466,6 +469,8 @@ fn own_reduction_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     for (r, p) in red.iter_mut().zip(aff) {
         *r = r.saturating_add(p);
     }
+    // CR 601.2c, 601.2f: a reduction read from the spell's target.
+    target_match::add(cx, seat, slot, (card, face), &mut red)?;
     Ok(red)
 }
 

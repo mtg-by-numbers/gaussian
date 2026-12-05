@@ -1,0 +1,61 @@
+# A real instant says "This spell costs {3} less to cast if it targets a
+# tapped creature." and costs {4}{W}. Its target is chosen (CR 601.2c) before
+# the total cost is locked (CR 601.2f: the mana cost plus increases, minus
+# reductions), so the reduction reads the target chosen. With a tapped and an
+# untapped creature and {1}{W} to spare, it is castable. Choosing the untapped
+# one leaves the full {4}{W}, which the caster cannot pay: the cast is rolled
+# back (CR 601.2, 734.1), the card back in hand and the mana unspent. Choosing
+# the tapped one pays {1}{W}. With only an untapped creature left, the same
+# {1}{W} casts nothing.
+scenario a-reduction-read-from-the-chosen-target
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost target oracle multiplayer
+def "Moonlit Rebuke" oracle d96141af-313f-4ea9-a249-d9eb22cd2431
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Moonlit Rebuke" as @first
+card p1 hand "Moonlit Rebuke" as @second
+card p2 battlefield "Field Hound" as @resting tapped
+card p2 battlefield "Field Hound" as @awake
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {W}{W}{C}{C}
+turn p1 main1
+priority p1
+
+[expect]
+castable @first
+
+# An untapped target: no reduction, and {4}{W} is more than the pool holds.
+[actions]
+p1 cast @first target @awake
+
+[expect]
+zone @first hand
+pool p1 4
+count p1 stack 0
+
+# A tapped target: {3} less.
+[actions]
+p1 cast @first target @resting
+
+[expect]
+zone @first stack
+pool p1 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @first graveyard
+zone @resting graveyard
+not-castable @second

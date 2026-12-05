@@ -1,0 +1,28 @@
+# "As an additional cost to cast this spell, behold a Goblin or pay {2}" on a
+# real Goblin creature card that costs {B}: to behold a Goblin is to choose a
+# Goblin you control or reveal a Goblin card from your hand (CR 701.4a). The
+# card being cast is on the stack as its costs are paid (CR 601.2a), so it is
+# never the Goblin it beholds. With it the only Goblin card and only {B},
+# neither way can be paid and it is not castable.
+scenario a-real-behold-never-beholds-the-spell-itself
+cites 701.4a
+source cr-rule 701.4a
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Mire Hexer" oracle b63e5518-61f3-4cde-a799-5f3ee6aba70b
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Mire Hexer" as @hexer
+card p1 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {B}
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @hexer

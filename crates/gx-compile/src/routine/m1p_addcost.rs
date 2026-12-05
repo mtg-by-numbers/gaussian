@@ -5,7 +5,9 @@
 //! options, one a sacrifice of permanents its caster controls and the other
 //! mana only ("sacrifice a creature or pay {3}{B}"), becomes one
 //! [`flag::CHOICE`] record: the sacrifice as its `alt` leg, the mana as its
-//! `pips`. The caster chooses as the spell is announced; stage `TOTAL` adds
+//! `pips`; a behold of one object with a quality ("behold a Goblin or pay
+//! {2}", CR 701.4a) is the leg the same way (`spell_legs::BEHOLD`). The
+//! caster chooses as the spell is announced; stage `TOTAL` adds
 //! the pips when the mana was chosen, stage `COSTS` pays the leg when the
 //! sacrifice was (`gx-core::control::cast::required_cost`).
 //!
@@ -47,17 +49,29 @@ pub(crate) fn choice(
         return Err(bad());
     };
     let (sac, mana) = match (&a.parts[..], &b.parts[..]) {
-        ([s @ CostPart::Sacrifice { .. }], [CostPart::Mana(m)])
-        | ([CostPart::Mana(m)], [s @ CostPart::Sacrifice { .. }]) => (s, m),
+        ([s @ (CostPart::Sacrifice { .. } | CostPart::Behold(_))], [CostPart::Mana(m)])
+        | ([CostPart::Mana(m)], [s @ (CostPart::Sacrifice { .. } | CostPart::Behold(_))]) => (s, m),
         _ => return Err(bad()),
     };
-    if !matches!(sac, CostPart::Sacrifice { set: ObjSet::Zone { .. }, count } if *count > 0)
-        || m_unplain(mana)
-    {
+    if m_unplain(mana) {
         return Err(bad());
     }
-    let l = crate::layout::parts::leg(sac, st)?;
-    if l.kind != leg::SACRIFICE {
+    let l = match sac {
+        // CR 701.4a: behold one object with the quality, a permanent its
+        // caster controls or a card in their hand (`gx-core`
+        // `cast::costs`, the leg's candidates).
+        CostPart::Behold(f) => gx_prog::spell::Leg {
+            kind: gx_prog::spell_legs::BEHOLD,
+            n: 1,
+            filter: crate::filter::compile(f, crate::filter::Site::Other, st)?,
+        },
+        CostPart::Sacrifice {
+            set: ObjSet::Zone { .. },
+            count,
+        } if *count > 0 => crate::layout::parts::leg(sac, st)?,
+        _ => return Err(bad()),
+    };
+    if !matches!(l.kind, leg::SACRIFICE | gx_prog::spell_legs::BEHOLD) {
         return Err(bad());
     }
     Ok(prog::Casting {
