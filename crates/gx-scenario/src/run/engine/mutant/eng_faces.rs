@@ -27,6 +27,9 @@ group! {
     /// A divided spell's later target list still offers the targets chosen
     /// before it: one instance of "target" may repeat an object (CR 115.3, 601.2c).
     DividedTargetsMayRepeat,
+    /// A divided spell's castability does not count distinct targets: one
+    /// legal creature serves every target (CR 115.3, 601.2c).
+    DividedCastabilityCountsRepeats,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -40,6 +43,10 @@ pub const POINTS: &[(M, &str)] = &[
         "fused-half-parts-of-left-half",
     ),
     (M::DividedTargetsMayRepeat, "divided-targets-may-repeat"),
+    (
+        M::DividedCastabilityCountsRepeats,
+        "divided-castability-counts-repeats",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to the scenarios that
@@ -91,6 +98,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2c", "115.3"],
         &["a-divided-spells-targets-are-distinct"],
     ),
+    (
+        M::DividedCastabilityCountsRepeats,
+        &["601.2c", "115.3"],
+        &["a-divided-spell-needs-as-many-distinct-targets-as-it-has"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -105,6 +117,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FusedHalfPartsOfLeftHalf, "gx-core::control::resolve::fused"),
     (
         M::DividedTargetsMayRepeat,
+        "gx-core::control::cast::candidates::feasible::joint",
+    ),
+    (
+        M::DividedCastabilityCountsRepeats,
         "gx-core::control::cast::candidates::feasible::joint",
     ),
 ];
