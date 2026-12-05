@@ -284,8 +284,8 @@ fn sorcery_artifact(subtypes: &'static [&'static str], cost: &str, does: &str, a
     sacrifice_artifact(subtypes, cost, does, aim, true)
 }
 
-/// Predefined artifact tokens with a sacrifice ability (Map, Lander, Mutagen;
-/// CR 111.10s, 111.10u, 111.10v). Map's and Mutagen's are sorcery-speed;
+/// Predefined artifact tokens with a sacrifice ability (Map, Lander, Mutagen, Junk;
+/// CR 111.10s, 111.10t, 111.10u, 111.10v). Map's and Mutagen's are sorcery-speed;
 /// Lander's is not.
 fn sacrifice_artifact_kind(name: &str) -> Option<Kind> {
     match name {
@@ -327,6 +327,15 @@ fn sacrifice_artifact_kind(name: &str) -> Option<Kind> {
             },
             false,
         )),
+        // CR 111.10t: "{T}, Sacrifice this token: Exile the top card of your
+        // library. You may play that card this turn. Activate only as a
+        // sorcery." (the impulse op, window "this turn").
+        "Junk" => Some(sorcery_artifact(
+            &["Junk"],
+            "",
+            "IMPULSE_EXILE ctx.controller, #1, #0; RET",
+            Aim::default(),
+        )),
         // CR 111.10v: "{1}, {T}, Sacrifice this token: Put a +1/+1 counter on
         // target creature. Activate only as a sorcery."
         "Mutagen" => Some(sorcery_artifact(
@@ -358,7 +367,7 @@ fn powerstone_mana() -> Activated {
 
 /// The predefined token `name` (CR 111.10): Treasure, Food, Gold, Walker,
 /// Clue, Blood, Powerstone, Incubator, Heartwood, Shard, Vibranium,
-/// Map, Lander, Mutagen, RoleMonster, RoleCursed, RoleRoyal, RoleSorcerer,
+/// Map, Lander, Mutagen, Junk, RoleMonster, RoleCursed, RoleRoyal, RoleSorcerer,
 /// RoleVirtuous, RoleWicked or RoleYoungHero.
 fn kind(name: &str) -> Option<Kind> {
     role_kind(name)
@@ -494,13 +503,13 @@ fn face_kind(name: &str) -> Option<Kind> {
 fn token_kind(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let line = c.line;
     let name = c.word(
-        "a predefined token (Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Incubator, Heartwood, Shard, Vibranium, Map, Lander, Mutagen, RoleMonster, RoleCursed, RoleRoyal, RoleSorcerer, RoleVirtuous, RoleWicked, RoleYoungHero)",
+        "a predefined token (Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Incubator, Heartwood, Shard, Vibranium, Map, Lander, Mutagen, Junk, RoleMonster, RoleCursed, RoleRoyal, RoleSorcerer, RoleVirtuous, RoleWicked, RoleYoungHero)",
     )?;
     let Some(k) = kind(name) else {
         return err(
             line,
             format!(
-                "token-kind {name:?}: Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Incubator, Heartwood, Shard, Vibranium, Map, Lander, Mutagen, RoleMonster, RoleCursed, RoleRoyal, RoleSorcerer, RoleVirtuous, RoleWicked or RoleYoungHero"
+                "token-kind {name:?}: Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Incubator, Heartwood, Shard, Vibranium, Map, Lander, Mutagen, Junk, RoleMonster, RoleCursed, RoleRoyal, RoleSorcerer, RoleVirtuous, RoleWicked or RoleYoungHero"
             ),
         );
     };

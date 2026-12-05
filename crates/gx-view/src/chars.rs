@@ -432,7 +432,9 @@ fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Option<[i16; 3]
         }
         Op::RemoveKeywords => {
             // CR 702.11e: losing hexproof also loses every "hexproof from [quality]".
-            let drop = if p.arg & self::kw::HEXPROOF != 0 {
+            let drop = if p.arg & self::kw::HEXPROOF != 0
+                && !gx_state::mutant::on("hexproof-loss-keeps-hexproof-from")
+            {
                 p.arg | self::kw::HEXPROOF_FROM
             } else {
                 p.arg

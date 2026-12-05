@@ -136,9 +136,15 @@ fn turn_up_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         s
     };
-    let ctl = chars::get(&cx.d.view(), si)?.controller();
-    if ctl != seat {
+    let entry = chars::get(&cx.d.view(), si)?;
+    if entry.controller() != seat {
         return None;
+    }
+    if gx_state::mutant::on("cloaked-not-special-turn-up") {
+        let f = gx_view::ce::part::copy_val::face(entry.copy);
+        if f == gx_view::ce::part::copy_val::PROFILE | gx_view::ce::part::face_down::CLOAK {
+            return None;
+        }
     }
     let prog = cx.env.derive.prog;
     let face = prog.face(s.card, 0);

@@ -1,0 +1,57 @@
+# A permanent can be exerted even if it is untapped, and exerting it more than
+# once before its controller's next untap step has every effect expire during
+# that same untap step (CR 701.43b). Here p1 exerts an untapped creature twice
+# and then attacks with it: it stays tapped through p1's next untap step and
+# untaps on the one after, with no second effect left over.
+scenario exerting-an-untapped-permanent-twice-expires-together
+cites 701.43b
+source cr-rule 701.43b
+seats 4
+format commander
+tag combat designation turn
+def "Sun Runner" creature 3/3
+
+[setup]
+card p1 battlefield "Sun Runner" as @runner
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 op DESIGNATE @runner exerted p1
+p1 op DESIGNATE @runner exerted p1
+
+[expect]
+untapped @runner
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @runner p2
+
+[expect]
+tapped @runner
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p1 upkeep
+
+[expect]
+tapped @runner
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 upkeep
+p2 pass-to p1 upkeep
+
+[expect]
+untapped @runner

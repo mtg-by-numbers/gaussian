@@ -79,3 +79,14 @@ pub(super) fn noncombat(e: &ReplEntry, ev: &Event) -> Option<bool> {
     (e.qualifier == qual::NONCOMBAT)
         .then(|| ev.event_kind() == Some(K::DamageDealt) && ev.flags() & DEALT_COMBAT == 0)
 }
+
+/// A `MULTIPLY` replacement's new amount: `amount` times `factor` (CR 701.10g
+/// for damage a source would deal). Scoped wrong engine (scenario mutant
+/// `DamageDoubleAdds`): adds the factor instead.
+pub(super) fn scaled(amount: u32, factor: u32) -> u32 {
+    if gx_state::mutant::on("damage-double-adds-two") {
+        amount.saturating_add(factor)
+    } else {
+        amount.saturating_mul(factor)
+    }
+}

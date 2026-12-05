@@ -172,7 +172,13 @@ groups! {
     eng_trig::EngTrig + HOMES + SCOPED + POINTS,
     eng_keyword::EngKeyword + HOMES + SCOPED + POINTS,
     eng_act_b::EngActB + HOMES + SCOPED + POINTS,
+    r4_moves::R4Moves + HOMES + SCOPED + POINTS,
+    r4_faces::R4Faces + HOMES + SCOPED + POINTS,
+    r4_kw::R4Kw + HOMES + SCOPED + POINTS,
     eng_control::EngControl + HOMES + SCOPED + POINTS,
+    r6_low::R6Low + HOMES + SCOPED + POINTS,
+    r6_spec::R6Spec + HOMES + SCOPED + POINTS,
+    r6_mid::R6Mid + HOMES + SCOPED + PLAN,
     lo7_parts::Lo7Parts + HOMES + SCOPED + POINTS,
     lo7_costs::Lo7Costs + HOMES + SCOPED + POINTS,
 }
