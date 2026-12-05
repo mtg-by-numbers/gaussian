@@ -37,6 +37,7 @@ const TOLL: u16 = 2;
 const TOMB: u16 = 3;
 const FIELD: u16 = 4;
 const LEVY: u16 = 5;
+const UNLS: u16 = 6;
 const ROUTINES: u16 = 100;
 const COLOURLESS: [u32; 1] = [mana::word(mana::key(0, 5, mana::GENERIC), 1)];
 const DISCARD: [Leg; 1] = [Leg {
@@ -61,6 +62,7 @@ struct Book {
     toll: [Op; 8],
     tomb: [Op; 8],
     levy: [Op; 8],
+    unls: [Op; 8],
     ret: [Op; 2],
 }
 
@@ -92,6 +94,11 @@ impl Book {
                 "PAY_COST r0, #32, #0\nPAY_COST r0, #16, #0\nJUMP_IF_NOT r0, #4\n\
                  DRAW ctx.controller, #2\nRET",
             ),
+            // The unless ask (index 64, `PAY_UNLESS`): the draw when it is paid.
+            unls: text(
+                "PAY_COST r0, #64, #0\nPAY_COST r0, #16, #0\nJUMP_IF_NOT r0, #4\n\
+                 DRAW ctx.controller, #2\nRET",
+            ),
             ret,
         }
     }
@@ -111,13 +118,14 @@ impl Book {
                 identity: 0,
                 zone: 0,
             }),
-            (TOLL | TOMB | LEVY, 0) => Some(Ability {
+            (TOLL | TOMB | LEVY | UNLS, 0) => Some(Ability {
                 cost: [0; 8],
                 tap: false,
                 mana: false,
                 effect: Spell {
                     ops: match card {
                         TOLL => &self.toll,
+                        UNLS => &self.unls,
                         TOMB => &self.tomb,
                         _ => &self.levy,
                     },
@@ -156,7 +164,7 @@ impl Program for Book {
     fn cost_ability(&self, key: u16) -> Option<Ability<'_>> {
         let (cost, costs): (Pips, &'static [Leg]) = match key {
             k if k == routine(TOLL) => (generic(2), &[]),
-            k if k == routine(LEVY) => (generic(2), &[]),
+            k if k == routine(LEVY) || k == routine(UNLS) => (generic(2), &[]),
             k if k == routine(TOMB) => ([0; 8], &DISCARD),
             _ => return None,
         };
@@ -558,4 +566,32 @@ fn the_shortcut_pays_the_same() {
     pay_through(&mut w, q);
     assert_eq!(w.hand(seat), hand + 2);
     assert_eq!(armed.disarm(), 0);
+}
+
+/// Whether the `Choose` frame `q` poses is a `PAY` ask marked "unless you pay".
+fn is_unless(w: &mut World, q: &Decision) -> bool {
+    let r = w.g.regions();
+    gx_core::control::choose::is_unless(r.frames, r.control.used, q.frame)
+}
+
+/// CR 118.12: an ask whose op carries `PAY_UNLESS` poses the same yes or no
+/// but its frame is marked; an ordinary "you may pay" ask is not, and an
+/// answer of yes pays through the window all the same.
+#[test]
+fn an_unless_ask_is_marked_and_an_ordinary_ask_is_not() {
+    let mut w = World::new(&[UNLS, FIELD, FIELD]);
+    let d = w.priority();
+    let seat = d.seat;
+    let hand = w.hand(seat);
+    let q = w.activate_and_pass(&d, 0);
+    assert_eq!((q.kind, q.topic), (DecisionKind::Choose, Topic::YesNo));
+    assert!(is_unless(&mut w, &q), "the unless bit is on the frame");
+    let end = pay_through(&mut w, q);
+    assert_eq!(w.hand(seat), hand + 2, "yes still pays");
+    assert_eq!(end.kind, DecisionKind::Priority);
+    let mut w = World::new(&[TOLL, FIELD, FIELD]);
+    let d = w.priority();
+    let q = w.activate_and_pass(&d, 0);
+    assert_eq!(q.topic, Topic::YesNo);
+    assert!(!is_unless(&mut w, &q), "an ordinary ask is unmarked");
 }

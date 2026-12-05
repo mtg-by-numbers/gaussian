@@ -23,6 +23,8 @@ mod mana;
 mod mana_follow;
 #[path = "canon_offer.rs"]
 mod offer;
+#[path = "canon_unless.rs"]
+mod unless;
 
 use follow::PayLog;
 use follow_script::FollowLog;
@@ -696,6 +698,7 @@ impl<P: Program> CanonSession<'_, P> {
             DecisionKind::Choose if d.topic == Topic::Mana => self.handle_mana_window(d),
             DecisionKind::Choose if d.topic == Topic::Library => self.handle_library(d),
             DecisionKind::Choose if self.is_divide_ask(&d) => self.handle_divide(d),
+            DecisionKind::Choose if self.is_unless_ask(&d) => self.handle_unless(d),
             DecisionKind::Choose => self.handle_choose(d),
         }
     }
