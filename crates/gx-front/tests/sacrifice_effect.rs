@@ -30,7 +30,7 @@ fn sac_op(players: &str, objects: &str, choose: &str) -> Value {
 fn sacrifice_registers_its_kinds() {
     assert!(sacrifice::KINDS.contains(&"Operation::Sacrifice"));
     assert!(sacrifice::KINDS.contains(&"Count::AsManyAsCan"));
-    assert_eq!(sacrifice::VERSION, "sacrifice/2");
+    assert_eq!(sacrifice::VERSION, "sacrifice/3");
     let f = families::ALL
         .iter()
         .find(|f| f.name == "sacrifice")
@@ -130,10 +130,12 @@ fn sacrifice_count_past_one_and_non_battlefield_set_refuse() {
         Some("shape:sacrifice count")
     );
 
+    // "Any number" is the controller's own choice (M1T-15, CR 701.21a): for
+    // every player it refuses by its players, not by its count.
     let any_number = sac_op(r#"{"kind":"All"}"#, BF_CREATURES, r#""AnyNumber""#);
     assert_eq!(
         ability::effect(&any_number).err().as_deref(),
-        Some("shape:sacrifice count")
+        Some("shape:sacrifice any players")
     );
 
     let one_obj = sac_op(
