@@ -363,6 +363,12 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         Keyword::Mutate(_) => return Err("engine:mutate".into()),
         Keyword::Unearth(_) => return Err("engine:unearth".into()),
         Keyword::EnchantWhere(_) => return Err("engine:enchant filter".into()),
+        // M1P-0b (seam M1P): the keywords lane builds the first three (no compile
+        // stub of its own); myriad belongs to the combat lane.
+        Keyword::HexproofFrom(_) | Keyword::Changeling | Keyword::Dethrone => {
+            return Err("engine:m1p kw not built".into());
+        }
+        Keyword::Myriad => return crate::routine::m1p::combat::not_built(),
         _ => return Ok(()),
     };
     if row.abilities.len() == MAX_ABILITIES {

@@ -26,7 +26,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use gx_ir::effect::{Body, Counter, Destination, Effect, Mana, Target};
+use gx_ir::effect::{Body, Destination, Effect, Mana, Target};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef};
 use gx_ir::value::Value;
 use gx_prog::filter::prop;
@@ -466,22 +466,6 @@ const fn returns_to_battlefield(d: Destination) -> bool {
     }
 }
 
-/// Counters of kind `k` onto each object of `on` (CR 122.1).
-fn add_counters(
-    on: &ObjSet,
-    k: Counter,
-    count: &Value,
-    alone: bool,
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
-    let id = counter::of(k);
-    let n = amount(count, c, t)?;
-    each_obj(on, alone, false, t, c, |o| {
-        format!("ADD_COUNTERS {o}, #{id}, {n}")
-    })
-}
-
 fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     // CR 608.2f: a set of named objects is the union batch of those objects.
     if let Some(b) = members::as_batch(e) {
@@ -521,7 +505,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             on,
             counter: k,
             count,
-        } => add_counters(on, *k, count, alone, c, t)?,
+        } => counter::add_counters(on, *k, count, alone, c, t)?,
         Effect::Draw(p, n) | Effect::Mill(p, n) => {
             c.library = true;
             let name = if matches!(e, Effect::Draw(..)) {
@@ -584,6 +568,12 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::ReselectAttack(_)
         | Effect::TapAnyNumber { .. }
         | Effect::ReturnAfter { .. } => seam::line(e, c, t)?,
+        // M1P-0b (seam M1P): each lane builds its own; refused by name until it does.
+        Effect::AddCombatAfterThis | Effect::PutAttacking { .. } => m1p::combat::not_built()?,
+        Effect::Fight { .. } => m1p::fight::not_built()?,
+        Effect::CreateEmblem(_) => m1p::loyalty::not_built()?,
+        Effect::DieExileThisTurn(_) | Effect::PreventToObject(_) => m1p::created::not_built()?,
+        Effect::ReturnAtNextEndStep { .. } => m1p::delayed::not_built()?,
     }
     Ok(())
 }

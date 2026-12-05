@@ -139,6 +139,15 @@ pub enum Keyword {
     /// the Aura may enchant (303.4f, 704.5m) are the objects the filter
     /// matches. Boxed for the same reason as [`Keyword::ProtectionFrom`].
     EnchantWhere(Box<crate::filter::Filter>),
+    // M1P-0b (seam M1P)
+    /// 702.11d: hexproof from the objects a quality matches.
+    HexproofFrom(Box<crate::filter::Filter>),
+    /// 702.73a: changeling.
+    Changeling,
+    /// 702.105a: dethrone.
+    Dethrone,
+    /// 702.116a: myriad.
+    Myriad,
 }
 
 impl Keyword {

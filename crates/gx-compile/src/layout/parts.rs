@@ -316,7 +316,7 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
         // bits 8 to 15.
         CostPart::PutCountersOnSource { kind, count } => spell::Leg {
             kind: leg::ADD_COUNTERS_SELF,
-            n: u16::from(*count) | u16::from(counter_id(*kind)) << 8,
+            n: u16::from(*count) | u16::from(counter_id(*kind)?) << 8,
             filter: gx_prog::filter::Filter::ANY,
         },
         CostPart::RemoveCounters {
@@ -330,11 +330,14 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
                 .ok_or_else(|| "compile:counter count".to_owned())?;
             spell::Leg {
                 kind: leg::REMOVE_COUNTERS_SELF,
-                n: u16::from(count) | u16::from(counter_id(*kind)) << 8,
+                n: u16::from(count) | u16::from(counter_id(*kind)?) << 8,
                 filter: gx_prog::filter::Filter::ANY,
             }
         }
         CostPart::RemoveCounters { .. } => return Err("engine:cost remove counters".into()),
+        // M1P-0b (seam M1P): the loyalty and additional-cost lanes build these.
+        CostPart::Loyalty(_) | CostPart::LoyaltyX => return routine::m1p::loyalty::not_built(),
+        CostPart::OneOf(_) | CostPart::Behold(_) => return routine::m1p::addcost::not_built(),
         _ => return Err("engine:cost part".into()),
     })
 }
@@ -368,17 +371,8 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
 
 /// The counter id a [`gx_ir::effect::Counter`] names (CR 122.1), as an
 /// activation cost's counter word reads it.
-fn counter_id(c: gx_ir::effect::Counter) -> u8 {
-    use gx_ir::effect::Counter;
-    match c {
-        Counter::PlusOne => routine::counter::PLUS_ONE,
-        Counter::MinusOne => routine::counter::MINUS_ONE,
-        Counter::Stun => routine::counter::STUN,
-        Counter::Page => routine::counter::PAGE,
-        Counter::Lore => routine::counter::LORE,
-        Counter::Level => routine::counter::LEVEL,
-        Counter::Charge => routine::counter::CHARGE,
-    }
+fn counter_id(c: gx_ir::effect::Counter) -> Result<u8, Refusal> {
+    routine::counter::of(c)
 }
 
 /// Whether `effects` (or any nested effect) holds an [`gx_ir::effect::Effect::ModalPick`].

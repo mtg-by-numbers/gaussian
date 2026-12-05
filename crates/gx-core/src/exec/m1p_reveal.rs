@@ -11,7 +11,6 @@ use super::At;
 
 impl Exec<'_> {
     /// The M1P-3 op `op`: not built.
-    #[allow(dead_code)]
     pub(super) fn m1p_reveal_step(
         &mut self,
         _at: &At<'_, '_>,
