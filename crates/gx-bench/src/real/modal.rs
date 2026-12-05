@@ -23,6 +23,8 @@ pub struct Modes {
     by_card: Vec<Vec<u8>>,
     picks: Vec<ModePick>,
     by_trigger: Vec<Vec<Vec<u8>>>,
+    /// Each card's triggers' `TriggerRow::mode_history`.
+    history: Vec<Vec<u8>>,
 }
 
 impl Modes {
@@ -34,6 +36,10 @@ impl Modes {
             by_trigger: rows
                 .iter()
                 .map(|r| r.triggers.iter().map(|t| t.mode_targets.clone()).collect())
+                .collect(),
+            history: rows
+                .iter()
+                .map(|r| r.triggers.iter().map(|t| t.mode_history).collect())
                 .collect(),
         }
     }
@@ -69,5 +75,17 @@ impl Modes {
             })
             .flatten()
             .unwrap_or(ModePick::ONE)
+    }
+
+    /// How long the trigger whose routine is `routine` remembers its chosen
+    /// modes (`Program::mode_history`); `NONE` for a spell or another id.
+    pub fn history_of_routine(&self, routine: u16) -> u8 {
+        routine
+            .checked_sub(TRIGGERS)
+            .and_then(|k| {
+                let c = usize::from(k / 8).checked_sub(1)?;
+                self.history.get(c)?.get(usize::from(k % 8)).copied()
+            })
+            .unwrap_or(gx_prog::spell::mode_history::NONE)
     }
 }

@@ -101,7 +101,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 104.3b | Life 0 or less | `gx-core::control::sba` | `check` | follows |
 | 104.3c | Drawing from an empty library | `gx-core::control::sba` on the seat's drew-from-empty flag | `check` | follows |
 | 104.3d | Ten poison counters | `gx-core::control::sba` | `check` | follows |
-| 104.3e | An effect says a player loses | `gx-core::exec` `LOSE_GAME` op | `op` | follows: `LOSE_GAME` on a seat a can't-lose effect protects changes nothing (`scenarios/104/a-seat-that-cannot-lose-keeps-everything.scn`) |
+| 104.3e | An effect says a player loses | `gx-core::exec` `LOSE_GAME` op; real cards: "you lose the game" lowers in `gx-front::lower::lanes::m1p_fight` and compiles in `gx-compile::routine::m1p_fight` | `op` | follows: `LOSE_GAME` on a seat a can't-lose effect protects changes nothing (`scenarios/104/a-seat-that-cannot-lose-keeps-everything.scn`) |
 | 104.3f | Win and lose at once: lose | `gx-core::control::game` resolves losses first | `frame` | follows: WIN_GAME names a seat that has left, nothing happens |
 | 104.3g-104.3i | Team, range of influence and Emperor losses | `gx-core::control::game` | `frame` | n/a |
 | 104.3j | 21 combat damage from one commander | `gx-core::control::sba` | `check` | follows |

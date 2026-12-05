@@ -445,7 +445,9 @@ pub(super) fn trigger_modes(
         return Err("engine:modes pick".into());
     }
     let modal = match body.effects.as_slice() {
-        [Effect::Modal(m)] | [Effect::Intervening(_), Effect::Modal(m)] => Some(m),
+        [Effect::Modal(m)]
+        | [Effect::Intervening(_), Effect::Modal(m)]
+        | [Effect::ModesUnchosen { .. }, Effect::Modal(m)] => Some(m),
         _ => None,
     };
     let Some(m) = modal else {

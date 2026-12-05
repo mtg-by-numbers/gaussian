@@ -44,6 +44,7 @@ impl super::Mutation {
             Self::CrCompileR8(m) => Some(super::cr_compile_r8::toggle(m)),
             Self::Lo8Trig(m) => super::lo8_trig::toggle(m),
             Self::M1pCombat(m) => super::m1p_combat::toggle(m),
+            Self::M1pFight(m) => Some(super::m1p_fight::toggle(m)),
             // The rule-wide intervening "if" mutants (`flow`, CR 603.4,
             // 608.2a) break a real card's compile the way they break a
             // card-table word: the row test dropped, or the resolution test.

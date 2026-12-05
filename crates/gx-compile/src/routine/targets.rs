@@ -685,9 +685,8 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             Effect::Reflexive { body, .. } => effects(&body.effects, seen),
             // CR 610.3a (M1S-11, seam M1-IR2).
             Effect::ReturnAfter { objects, until } => return_after(objects, *until, seen),
-            // CR 701.34a: proliferate reads no target; its player is the
-            // ability's controller.
-            Effect::Proliferate(_) => {}
+            // CR 701.34a, 104.3e, 700.2b: these read no target.
+            Effect::Proliferate(_) | Effect::LoseGame(_) | Effect::ModesUnchosen { .. } => {}
             // M1P-0b (seam M1P): the lanes refuse these in compile ([`m1p_effect`]).
             Effect::AddCombatAfterThis
             | Effect::CreateEmblem(_)

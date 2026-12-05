@@ -533,6 +533,17 @@ pub enum Effect {
     /// 118.12; `crate::pay::PayBy`): "counter target spell unless its
     /// controller pays {2}", "unless that player pays {1}".
     PayBy(Box<crate::pay::PayBy>),
+    // M1P-12b (IR 79, D-LABEL)
+    /// The players of the set lose the game (CR 104.3e).
+    LoseGame(PlayerSet),
+    /// The modal effect that follows in the same body may choose only a mode
+    /// that has not been chosen for this object's ability before: this turn
+    /// when `this_turn`, else this game (the card's own restriction on its
+    /// choice, CR 700.2b, 603.3c).
+    ModesUnchosen {
+        /// The chosen modes are remembered for this turn only.
+        this_turn: bool,
+    },
 }
 
 /// An ability's announced targets and its effects in order.
