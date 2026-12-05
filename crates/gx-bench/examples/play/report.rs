@@ -123,6 +123,9 @@ pub fn summary(
     wall_ms: u128,
     v: &[Verdict],
 ) -> String {
+    if let Some(line) = super::seat::plans_line() {
+        eprintln!("{line}");
+    }
     let ended: Vec<&Row> = rows.iter().filter(|r| r.outcome == "ended").collect();
     let mean_turns = if ended.is_empty() {
         0.0

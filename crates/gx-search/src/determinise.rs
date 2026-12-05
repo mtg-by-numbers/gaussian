@@ -33,7 +33,7 @@ use gx_state::fork::n4;
 use gx_state::rng::Xoshiro256;
 use gx_state::store::n4 as lay;
 use gx_view::chars::adopt;
-use gx_view::derive::Buffer;
+use gx_view::derive::{Buffer, Source};
 use gx_view::seat_view;
 
 /// The four-seat store.
@@ -204,8 +204,9 @@ impl Redeal {
         let mv = self.move_rows && adopt::pinned(root.0, d, &mut self.pinned);
         if mv {
             let rv = root.1.view();
+            let f = root.0.facts();
             for (dst, src) in self.dealt_pairs() {
-                if adopt::row_moves(root.0, &self.pinned, src, dst) {
+                if adopt::row_moves_in(&f, &self.pinned, src, dst) {
                     any |= adopt::adopt_row(&rv, d, src, dst);
                     moved += 1;
                 } else {
