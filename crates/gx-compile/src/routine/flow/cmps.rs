@@ -1,6 +1,7 @@
 //! `gx-compile::routine::flow::cmps`: the comparison helpers of the
 //! trigger-row fold (swap, negate, the filter `cmp` code) and the refusal of
-//! an intervening "if" the row cannot test (CR 603.4).
+//! an intervening "if" the row cannot test (CR 603.4), the monarch's row test,
+//! and the resolution re-test at the head of the routine (CR 608.2a).
 
 use crate::filter::Refusal;
 use gx_ir::flow::Cond as C;
@@ -64,4 +65,40 @@ pub(super) fn code(c: Cmp) -> u8 {
         Cmp::Gt => cmp::GT,
         Cmp::Ge => cmp::GE,
     }
+}
+
+/// The row test of "if you're the monarch" (CR 603.4, 726.2): `cond::MONARCH`,
+/// the controller's designation bit read when the event occurs; the routine
+/// reads it again on resolution with a `GET` of `prop::MONARCH`. Another
+/// player's monarchy refuses `engine:intervening if Monarch other`; `None` for
+/// any other condition.
+pub(super) fn monarch(k: &C) -> Result<Option<gx_prog::spell::Cond>, Refusal> {
+    match k {
+        C::Monarch(gx_ir::filter::PlayerRef::You) => Ok(Some(gx_prog::spell::Cond {
+            kind: gx_prog::spell::cond::MONARCH,
+            ..gx_prog::spell::Cond::NONE
+        })),
+        C::Monarch(_) => Err("engine:intervening if Monarch other".into()),
+        _ => Ok(None),
+    }
+}
+
+/// The resolution re-test of an intervening "if" `k` at the head of the
+/// routine (CR 603.4, 608.2a): false, the routine returns at once. A wrong
+/// compile (test-only toggle) leaves out the monarch's, or every one.
+pub(super) fn retest(
+    k: &C,
+    c: &mut super::Compiled,
+    t: &mut super::Text<'_>,
+) -> Result<(), Refusal> {
+    if (matches!(k, C::Monarch(_)) && crate::toggle::on("monarch-resolve-check-skipped"))
+        || crate::toggle::on("intervening-on-event-only")
+    {
+        return Ok(());
+    }
+    let d = super::test(k, c, t)?;
+    let next = t.pc() + 2;
+    t.lines.push(format!("JUMP_IF {d}, #{next}"));
+    t.lines.push("RET".into());
+    Ok(())
 }

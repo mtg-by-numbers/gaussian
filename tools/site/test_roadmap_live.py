@@ -116,8 +116,20 @@ class Derive(unittest.TestCase):
         self.assertEqual(out["as_of"], "2026-12-04T14:00")
         self.assertEqual(d["as_of"], "2026-12-04T09:07", "the committed data is not changed")
 
-    def test_as_of_never_moves_back(self):
-        self.assertEqual(rl.derive(data(), None, head="2026-12-01T00:00")["as_of"], "2026-12-04T09:07")
+    def test_as_of_is_the_head_commit(self):
+        out = rl.derive(data(), None, head="2026-12-01T00:00")
+        self.assertEqual((out["as_of"], out["_head"]), ("2026-12-01T00:00", True))
+
+    def test_without_head_or_as_of_the_newest_done_end_is_drawn_as_written(self):
+        d = data(row("A", "done"), row("B", "active"))
+        d.pop("as_of")
+        d["sections"][0]["rows"][0]["end"] = "2026-12-05T02:21"
+        d["sections"][0]["rows"][1]["start"] = "2026-12-20"
+        out = rl.derive(d, None)
+        self.assertNotIn("as_of", out)
+        self.assertEqual(roadmap.as_of(out), "2026-12-05T02:21")
+        self.assertIn("as written · Dec 05 02:21", roadmap.svg(out))
+        self.assertIn("As written in `roadmap.json`", roadmap.table(out))
 
 
 class Rendering(unittest.TestCase):
@@ -193,6 +205,16 @@ class Committed(unittest.TestCase):
             for k in ("branch", "title"):
                 if k in links:
                     __import__("re").compile(links[k])
+
+    def test_no_count_is_typed_and_no_as_of(self):
+        self.assertEqual(roadmap.problems(self.data), [])
+        self.assertNotIn("as_of", self.data, "we are here is main's newest commit, never typed")
+
+    def test_every_from_fills_on_a_full_set_of_sources(self):
+        import roadmap_sources as rs
+        for r in self.rows:
+            for k in rs.keys(r.get("from")):
+                self.assertIn(rs.source_of(k), ("ledger", "census", "bench", "m1", "github"), r["id"])
 
     def test_a_linked_row_flips_to_done_when_its_issues_close(self):
         r = next(r for r in self.rows if r.get("links", {}).keys() == {"issues"})
