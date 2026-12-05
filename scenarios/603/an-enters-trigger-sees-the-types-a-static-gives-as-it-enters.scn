@@ -1,10 +1,11 @@
 # Continuous effects that modify characteristics of a permanent do so the
 # moment the permanent is on the battlefield: it is never on the battlefield
-# with its unmodified characteristics (CR 603.6b). A land whose own static
+# with its unmodified characteristics (CR 603.6b), so it is applied before the entering
+# permanent is checked for triggers (CR 611.3c). A land whose own static
 # ability makes it a creature is played, and a watcher that waits for a creature
 # entering hears it; an artifact that stays only an artifact is not heard.
 scenario an-enters-trigger-sees-the-types-a-static-gives-as-it-enters
-cites 603.6b
+cites 603.6b 611.3c
 source cr-rule 603.6b
 seats 2
 format duel

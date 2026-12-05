@@ -30,7 +30,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AfterWriteStaleView,
-        &["603.6b"],
+        &["603.6b", "611.3c"],
         &["an-enters-trigger-sees-the-types-a-static-gives-as-it-enters"],
     ),
     (
