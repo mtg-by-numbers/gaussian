@@ -49,6 +49,7 @@ gx_tests(
     lib = ":gx_front",
     card_data = [
         "activate_reduce",
+        "adventure",
         "after_move",
         "anchor_words",
         "attack_history",
@@ -67,6 +68,8 @@ gx_tests(
         "sacrifice_effect",
         "saga",
         "source_cache",
+        "split",
+        "split_mechs",
         "sweep_m1l_21",
         "this_way",
         "transform",
@@ -80,11 +83,14 @@ gx_tests(
     # `census_out` reads it with `cached_with_verdicts` to check the census it
     # writes, `ir_version` through `Index::open`.
     census_data = [
+        "adventure",
         "case_layout",
         "census_out",
         "copy_of",
         "ir_version",
         "lower_index",
+        "split",
+        "split_mechs",
         "transform",
         "two_faced",
         "w10_anyof",

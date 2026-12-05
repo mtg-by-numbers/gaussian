@@ -71,7 +71,7 @@ groups! {
     m1_l21::M1L21 + HOMES + SCOPED + PLAN,
     m1_l22::M1L22 + HOMES + SCOPED + PLAN,
     m1_l25::M1L25 + HOMES + SCOPED + PLAN,
-    m1_r7::M1R7 + HOMES + SCOPED + PLAN,
+    m1_r7::M1R7 + HOMES + SCOPED + PLAN + POINTS,
     m1_s1::M1S1 + HOMES + SCOPED + PLAN,
     m1_s4::M1S4 + HOMES + SCOPED + PLAN,
     m1_s5::M1S5 + HOMES + SCOPED + PLAN,

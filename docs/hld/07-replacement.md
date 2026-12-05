@@ -150,7 +150,7 @@ table instead, for the scenarios and the test card set. The slot's card and face
 are what the entry is built from; the other tests (zone, phasing, face-down,
 the `chars` layer-6 flag) are the same for both, so a program-served source is a
 source the quiet test and the three refresh forms treat exactly as a stub one
-(`build::lists`, `build::has_entries`, `build::may_hear`).
+(`build::lists`, `build::has_entries`, `build::may_hear`). `may_hear`, which answers which kinds the index could hear without a refresh, asks the same counter test as the refresh (`counters::lists`: a battlefield permanent with a shield or a finality counter), so a counter put on after the last build is heard (CR 122.1c, 122.1h).
 
 While phase 1 runs, the staged batch lives in `Scratch` (`repl_ev` and
 `repl_applied`, borrowed through `WorkParts` for one `Rows` scope and returned

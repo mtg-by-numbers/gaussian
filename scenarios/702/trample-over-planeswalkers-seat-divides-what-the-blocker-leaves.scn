@@ -1,0 +1,50 @@
+# A blocked creature with trample over planeswalkers assigns lethal damage to
+# its blocker first; the damage past the blocker is divided between the
+# attacked planeswalker and its controller as the attacking player chooses
+# (CR 702.19c). 6 power: 2 on the 2/2 blocker, 4 left past it, 3 of them on
+# the 2-loyalty planeswalker and 1 on its controller.
+scenario trample-over-planeswalkers-seat-divides-what-the-blocker-leaves
+cites 702.19b 702.19c
+source cr-rule 702.19c
+seats 2
+format duel
+tag combat keyword
+def "Moor Stomper" creature 6/6 trample-over-planeswalkers
+def "Filler Bear" creature 2/2
+def "Ash Seer" planeswalker
+
+[setup]
+card p1 battlefield "Moor Stomper" as @stomper
+card p2 battlefield "Filler Bear" as @bear
+card p2 battlefield "Ash Seer" as @seer counter loyalty 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @stomper @seer
+p1 pass
+p2 pass
+p2 block @bear @stomper
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose damage
+
+[actions]
+p1 choose 2
+
+[expect]
+decision p1 choose damage
+
+[actions]
+p1 choose 3
+p1 pass-to p1 main2
+
+[expect]
+zone @bear graveyard
+zone @seer graveyard
+life p2 19

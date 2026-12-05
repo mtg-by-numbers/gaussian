@@ -102,10 +102,12 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         let plain = ab.effect.targets.is_empty()
             && ab.effect.timing == gx_prog::spell::Timing::Instant
             && ab.identity == 0
-            && !ab
-                .costs
-                .iter()
-                .any(|l| l.kind == gx_prog::spell::leg::REQUIRES_CONTROL);
+            && !ab.costs.iter().any(|l| {
+                matches!(
+                    l.kind,
+                    gx_prog::spell::leg::REQUIRES_CONTROL | gx_prog::spell::leg::REQUIRES_SAME_NAME
+                )
+            });
         let r = match ok.get(k).copied().flatten().filter(|_| plain) {
             Some(r) => r,
             None => {

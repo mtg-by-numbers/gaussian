@@ -29,6 +29,7 @@ pub mod mech;
 pub mod play;
 pub mod proto;
 pub mod saga;
+pub mod split;
 pub mod statics;
 pub mod tokens;
 pub mod transform;
@@ -498,11 +499,14 @@ pub struct Lowered {
     pub kinds: BTreeSet<String>,
     /// The card.
     pub card: Card,
-    /// Card-frame layout (`Layout::Normal` unless Class, Case, Prototype or a
-    /// double-faced layout, CR 717.1, 719.1, 712.1).
+    /// Card-frame layout (`Layout::Normal` unless Class, Case, Prototype, a
+    /// double-faced, Adventure or split layout, CR 717.1, 719.1, 712.1, 716.1,
+    /// 709).
     pub layout: Layout,
     /// The faces after `card` (face 0), in face order: a transforming or
-    /// modal double-faced card's back face (CR 712.1, 712.6); empty otherwise.
+    /// modal double-faced card's back face (CR 712.1, 712.6), an Adventurer's
+    /// inset (CR 716.1), or a split card's two halves (CR 709.4, face 0 is
+    /// their combination); empty otherwise.
     pub faces: Vec<Card>,
     /// Class levels beyond level 1 (`levels[0]` is level 2, CR 717.2a).
     pub levels: Vec<ClassLevel>,

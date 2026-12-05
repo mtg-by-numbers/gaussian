@@ -20,6 +20,7 @@
 use gx_prog::spell::{Leg, leg};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_view::derive::Buffer;
 
 use super::super::super::{Ctx, GameStore};
 
@@ -76,4 +77,37 @@ pub(super) fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         true
     });
     have
+}
+
+/// Whether `seat`, activating the ability of the permanent in `slot`,
+/// controls at least `l.n` permanents (at least one when `n` is 0) that pass
+/// `l.filter` and share one name (`leg::REQUIRES_SAME_NAME`, CR 602.5b,
+/// 201.2).
+///
+/// The name is the layered characteristic, so a copy shows the name it copies
+/// and a token the name of its token row; a face-down permanent has no name
+/// (id 0, CR 708.2a) and neither starts a group nor joins one. The passing
+/// slots are collected into a fixed set first, then the walk runs inside the
+/// walk, each stopping at the count: no buffer and no allocation.
+#[inline(never)]
+pub(super) fn same_name<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    l: &Leg,
+) -> bool {
+    let need = usize::from(l.n.max(1));
+    let set = super::fit_set(cx, l, (seat, slot, false, None, None));
+    let v = cx.d.view();
+    let all = gx_state::mutant::on("same-name-counts-all");
+    let named = |si: usize| gx_view::chars::get(&v, si).map_or(0, |e| e.name);
+    super::members(&set, 0).any(|a| {
+        let name = named(a);
+        name != 0
+            && super::members(&set, 0)
+                .filter(|&b| all || named(b) == name)
+                .take(need)
+                .count()
+                >= need
+    })
 }

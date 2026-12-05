@@ -57,7 +57,7 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 18] = [
+pub const MECHANICS: [&str; 20] = [
     "Outlast",
     "Fortify",
     "Soulshift",
@@ -76,6 +76,8 @@ pub const MECHANICS: [&str; 18] = [
     "Exalted",
     "Hideaway",
     "ReadAhead",
+    "Fuse",
+    "Aftermath",
 ];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
@@ -450,6 +452,10 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         "Toxic" => toxic(x, &refused),
         // CR 702.83a: exalted.
         "Exalted" => unit_keyword(x, Keyword::Exalted, &refused),
+        // CR 702.102a: fuse (a split card's two halves cast together from hand).
+        "Fuse" => unit_keyword(x, Keyword::Fuse, &refused),
+        // CR 702.127a: aftermath (cast only from the graveyard; the right half).
+        "Aftermath" => unit_keyword(x, Keyword::Aftermath, &refused),
         // CR 702.155a: read ahead (a second instance is dropped as redundant,
         // CR 702.155c, by `dedup::keyword_redundant`).
         "ReadAhead" => unit_keyword(x, Keyword::ReadAhead, &refused),

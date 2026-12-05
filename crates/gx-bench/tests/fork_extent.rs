@@ -14,7 +14,7 @@
 //!
 //! The table it prints is the one the search-performance scope's SP2 lane
 //! pastes into its pull request: rows in use, the highest row in use and the
-//! capacity. The store's comes from the 21 search-sim roots themselves; a
+//! capacity. The store's comes from the search-sim roots themselves; a
 //! root's `derived` is reachable only through `gx-bench`'s private buffers, so
 //! its regions are reported from a real-card game of the same decks, seeded
 //! and taken at the same cadence.
@@ -37,7 +37,7 @@ use gx_view::ce::part::Program;
 use gx_view::derive::Buffer;
 
 /// Roots the search sim takes (one every 50 common decisions of its game).
-const ROOTS: usize = 21;
+const ROOTS: usize = 22;
 /// The seed the bench's real-card games play.
 const SEED: u64 = 3;
 /// Every this many decisions, a decision with two or more options is a root.
@@ -542,7 +542,7 @@ fn a_fork_of_every_search_root_equals_a_whole_copy() {
     print_pools(&first.expect("one root's pools"), &mut table);
     eprintln!("{table}");
     eprintln!(
-        "the 21 roots: {} B whole, {} B below the marks",
+        "the {ROOTS} roots: {} B whole, {} B below the marks",
         bytes.0, bytes.1
     );
 }

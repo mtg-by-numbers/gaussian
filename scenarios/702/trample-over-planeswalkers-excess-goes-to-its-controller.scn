@@ -1,7 +1,8 @@
 # A creature with trample over planeswalkers attacking a planeswalker unblocked
 # assigns damage equal to the planeswalker's loyalty to it and the excess to
-# the planeswalker's controller (CR 702.19c): 5 power into 2 loyalty puts 2 on
-# the planeswalker (sending it to the graveyard) and 3 on its controller.
+# the planeswalker's controller (CR 702.19c): 5 power into 2 loyalty, the seat
+# choosing lethal (2) for it, puts 2 on the planeswalker (sending it to the
+# graveyard) and 3 on its controller.
 scenario trample-over-planeswalkers-excess-goes-to-its-controller
 cites 702.19 702.19c
 source cr-rule 702.19c
@@ -22,6 +23,16 @@ turn p1 begin-combat
 p1 pass
 p2 pass
 p1 attack @stomper @seer
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose damage
+
+[actions]
+p1 choose 2
 p1 pass-to p1 main2
 
 [expect]

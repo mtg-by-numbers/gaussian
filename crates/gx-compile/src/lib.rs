@@ -73,6 +73,7 @@ pub const COMPILE_SOURCES: &[(&str, &str)] = &[
     ("layout/chapter.rs", include_str!("layout/chapter.rs")),
     ("layout/colours.rs", include_str!("layout/colours.rs")),
     ("layout/faces.rs", include_str!("layout/faces.rs")),
+    ("layout/fused.rs", include_str!("layout/fused.rs")),
     ("layout/copy.rs", include_str!("layout/copy.rs")),
     ("layout/counters.rs", include_str!("layout/counters.rs")),
     ("layout/identity.rs", include_str!("layout/identity.rs")),
