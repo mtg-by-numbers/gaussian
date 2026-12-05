@@ -1,8 +1,10 @@
 //! `gx-scenario::run::engine::mutant::rules_r7`: engine points for the
-//! multiplayer and zones rules chunk (CR 303.4e, 800.1, 802.3a): who
-//! controls an Aura when its host changes control, what makes a game
-//! multiplayer, and a requirement that names no player in a game of several
-//! defending players. A variant is a one-line wrong branch behind
+//! multiplayer and zones rules chunks (CR 303.4e, 303.4g, 800.1, 800.4c,
+//! 802.3a): who controls an Aura when its host changes control, an Aura put
+//! onto the battlefield with nothing to enchant, what makes a game
+//! multiplayer, the exile of an object whose control would revert to a
+//! departed seat, and a requirement that names no player in a game of
+//! several defending players. A variant is a one-line wrong branch behind
 //! `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on
 //! for each engine call (docs/hld/16-scenarios.md, "Engine points").
 //! Compiled in a debug build only.
@@ -24,6 +26,9 @@ group! {
     /// departed seat is written straight into the log, past every
     /// replacement effect (CR 614.1a).
     DepartedExileSkipsReplacements,
+    /// An Aura card put onto the battlefield, not cast, enters even when
+    /// nothing is a legal object for it to enchant (CR 303.4g).
+    AuraEntersWithNothingToEnchant,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -37,6 +42,10 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::DepartedExileSkipsReplacements,
         "departed-exile-skips-replacements",
+    ),
+    (
+        M::AuraEntersWithNothingToEnchant,
+        "aura-enters-with-nothing-to-enchant",
     ),
 ];
 
@@ -69,6 +78,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-departed-controllers-exile-waits-on-a-replacement-choice",
         ],
     ),
+    (
+        M::AuraEntersWithNothingToEnchant,
+        &["303.4g"],
+        &["an-aura-put-onto-the-battlefield-with-nothing-to-enchant-stays-where-it-is"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -82,5 +96,9 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::DepartedExileSkipsReplacements,
         "gx-core::control::follow",
+    ),
+    (
+        M::AuraEntersWithNothingToEnchant,
+        "gx-core::act::entering::aura",
     ),
 ];

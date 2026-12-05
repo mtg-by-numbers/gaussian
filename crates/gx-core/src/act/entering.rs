@@ -93,6 +93,7 @@ use gx_view::derive::{Buffer, Program, PullCx, Source, ViewId};
 use super::echo;
 use crate::replace::{ReplError, Rows};
 
+mod aura;
 pub(crate) mod chapter;
 pub(crate) mod chosen;
 mod gate;
@@ -118,6 +119,9 @@ impl Scan {
     /// Some non-stranded move enters the battlefield while the grant gate
     /// (`gate::battlefield_grants`) is open (CR 614.1c, 614.12).
     const GRANTS: u8 = 8;
+    /// Some move puts an Aura card onto the battlefield with no `Attach`
+    /// row (CR 303.4g, [`aura`]).
+    const AURA: u8 = 16;
 
     /// Whether the batch must be staged by `entering`.
     #[inline]
@@ -374,8 +378,11 @@ pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: 
             }
         } else {
             flags |= scan_move(g, prog, events, ev, flags, granted);
+            if to_bf && flags & Scan::AURA == 0 && aura::is_entry(g, prog, events, ev) {
+                flags |= Scan::AURA;
+            }
         }
-        if flags == (Scan::ENTRIES | Scan::GRANTS | Scan::STRANDED | Scan::UNEARTH) {
+        if flags == (Scan::ENTRIES | Scan::GRANTS | Scan::STRANDED | Scan::UNEARTH | Scan::AURA) {
             break;
         }
     }
@@ -417,6 +424,22 @@ where
         if scan.has_stranded() && dropped_move(g, pcx.prog, events, ev) {
             rows.result |= crate::replace::result::SKIPPED;
             continue;
+        }
+        if scan.0 & Scan::AURA != 0 {
+            match aura::outcome(g, d, pcx, events, ev)? {
+                aura::Outcome::Keep => {}
+                aura::Outcome::Stay => {
+                    rows.result |= crate::replace::result::SKIPPED;
+                    continue;
+                }
+                aura::Outcome::To(dest) => {
+                    rows.push(Event {
+                        batch,
+                        ..ev.with_c(dest)
+                    })?;
+                    continue;
+                }
+            }
         }
         rows.push(Event { batch, ..*ev })?;
     }
