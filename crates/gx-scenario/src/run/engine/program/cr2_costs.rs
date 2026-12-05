@@ -101,6 +101,7 @@ fn push_casting(d: &Def, ids: &mut Ids, mutation: Mutation, row: &mut Row) -> Re
             ..Default::default()
         });
     }
+    push_addl_leg(d, ids, mutation, row)?;
     if let Some(m) = &w.multikicker {
         row.casting.push(Casting {
             flags: casting::flag::MULTI,
@@ -576,4 +577,32 @@ pub(super) fn yard_leg(
         n,
         filter: words::words_filter(fw, 0, ids, m)?,
     })
+}
+
+/// CR 601.2b, 601.2h, 118.8: the required discard or sacrifice, as the front
+/// lowers it: the mana part in `pips` (and in the row's additional cost, as
+/// the book sums its records), the part as the record's leg.
+fn push_addl_leg(d: &Def, ids: &mut Ids, mutation: Mutation, row: &mut Row) -> Result<(), String> {
+    let Some(a) = &d.cr2_costs.addl_leg else {
+        return Ok(());
+    };
+    let mana = pips(&a.mana, false)?;
+    for (t, m) in row.additional.iter_mut().zip(mana) {
+        *t = t.saturating_add(m);
+    }
+    let (kind, filter) = match &a.filter {
+        Some(fw) => (leg::SACRIFICE, words::words_filter(fw, 0, ids, mutation)?),
+        None => (leg::DISCARD, gx_prog::filter::Filter::ANY),
+    };
+    row.casting.push(Casting {
+        flags: casting::flag::ADDITIONAL,
+        pips: mana,
+        alt: Leg {
+            kind,
+            n: a.n,
+            filter,
+        },
+        ..Default::default()
+    });
+    Ok(())
 }

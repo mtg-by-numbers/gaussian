@@ -8,13 +8,15 @@
 //!   own mana cost (`ManaCostOf` the source);
 //! - a `ReduceCost` of the spell itself by constant amounts, generic or one
 //!   colour (CR 601.2f, 118.7);
-//! - an `AdditionalCost` that is mana only, once and not optional;
+//! - an `AdditionalCost` that is mana only, once and not optional, or that has
+//!   one non-random discard or one sacrifice (and at most one mana part), to
+//!   `Casting::AdditionalCost` (CR 601.2b, 601.2h, 118.8);
 //! - an `AlternativeCost` whose every part is mana or one tap of `n` untapped
 //!   permanents its caster controls (CR 601.2b, 118.9).
 //!
 //! Refused by shape, each counted under its own name:
-//! `shape:additional cost parts` (a sacrifice, a discard or a tap as a cast
-//! cost needs a cost-parts stage in the `Cast` frame), `shape:alternative cost
+//! `shape:additional cost parts` (any other part, a second non-mana part, a
+//! random discard), `shape:alternative cost
 //! parts` (a part of an alternative cost that is not mana or one tap of a set),
 //! `shape:alternative cost taps` (a tap selection that is not one `Exactly n`),
 //! `shape:conditional cast cost` (`CastingRule::If`, `Ability::CostBranch`),
@@ -52,7 +54,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "casting/3";
+pub const VERSION: &str = "casting/4";
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
@@ -255,7 +257,8 @@ fn reduce(rs: &Value) -> Result<Casting, Refusal> {
     Ok(Casting::ReduceSelf(out))
 }
 
-/// An additional cost that is mana only, once and required (CR 601.2b).
+/// A required additional cost, once (CR 601.2b): mana only, or with one
+/// discard or sacrifice part (CR 601.2h, 118.8), beside at most one mana part.
 fn additional(a: &Value) -> Result<Casting, Refusal> {
     let cost = a.get("cost").unwrap_or(&Value::Null);
     let once = a.get("repetition").and_then(Value::str) == Some("Once")
@@ -264,8 +267,11 @@ fn additional(a: &Value) -> Result<Casting, Refusal> {
     let mana = parts
         .iter()
         .all(|p| only(p).is_some_and(|(k, _)| k == "Mana"));
-    if !once || !mana || parts.is_empty() {
+    if !once || parts.is_empty() {
         return Err(shape("additional cost parts"));
+    }
+    if !mana {
+        return non_mana_additional(cost);
     }
     let mut pips = Vec::new();
     for p in parts {
@@ -274,6 +280,26 @@ fn additional(a: &Value) -> Result<Casting, Refusal> {
         }
     }
     Ok(Casting::AdditionalMana(pips))
+}
+
+/// An additional cost with a part past mana (CR 601.2b, 601.2h): at most one
+/// `Mana` part and exactly one non-random discard or one sacrifice. Any other
+/// part, a second one or a random discard keeps `shape:additional cost parts`.
+fn non_mana_additional(cost: &Value) -> Result<Casting, Refusal> {
+    let bad = || shape("additional cost parts");
+    let c = super::ability::cost(cost).map_err(|_| bad())?;
+    let (mut mana, mut other) = (0, 0);
+    for p in &c.parts {
+        match p {
+            CostPart::Mana(_) => mana += 1,
+            CostPart::Discard { random: false, .. } | CostPart::Sacrifice { .. } => other += 1,
+            _ => return Err(bad()),
+        }
+    }
+    if mana > 1 || other != 1 {
+        return Err(bad());
+    }
+    Ok(Casting::AdditionalCost(Box::new(c)))
 }
 
 /// The mana part of an alternative cost as a [`ManaCost`]: the same symbols

@@ -20,7 +20,7 @@ use gx_ir::cost::CostPart;
 use gx_ir::effect::Mana;
 use gx_ir::filter::ObjSet;
 use gx_prog::casting::{self as prog, flag};
-use gx_prog::spell::{GENERIC, Pips};
+use gx_prog::spell::{GENERIC, Pips, leg};
 
 pub use prog::MAX_PER_FACE;
 
@@ -190,6 +190,8 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             }
             alternative(c, st)?
         }
+        // CR 601.2b, 601.2h, 118.8: a required discard or sacrifice, paid while casting.
+        Casting::AdditionalCost(c) => additional_cost(c, st, rows)?,
         // CR 601.3, 117.1a: one face names one turn it may be cast from.
         Casting::OnlyAfterTurn(n) => {
             if *n < 2 || rows.records.iter().any(|r| r.after_turn() != 0) {
@@ -206,6 +208,54 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     }
     rows.records.push(r);
     Ok(())
+}
+
+/// The record of a required additional cost with one discard or sacrifice (CR
+/// 601.2b, 601.2h, 118.8): its one mana part becomes `pips` (added to the
+/// total like [`Casting::AdditionalMana`]), its other part the `alt` leg stage
+/// `COSTS` pays. One leg a face (the stage pays one), never beside an
+/// alternative cost or a kicker's own leg; any other part refuses the face.
+fn additional_cost(
+    c: &gx_ir::cost::Cost,
+    st: &Subtypes,
+    rows: &Rows,
+) -> Result<prog::Casting, Refusal> {
+    let bad = || "engine:additional cost part".to_owned();
+    if rows
+        .records
+        .iter()
+        .any(|r| r.alternative() || r.alt.kind != 0)
+    {
+        return Err("engine:additional cost count".into());
+    }
+    let mut pips: Pips = [0; 8];
+    let mut alt = None;
+    for part in &c.parts {
+        match part {
+            CostPart::Mana(m) if pips == [0; 8] && m.x == 0 && m.flex.is_empty() => {
+                pips = crate::layout::pips(m);
+            }
+            CostPart::Discard { random: false, .. }
+            | CostPart::Sacrifice {
+                set: ObjSet::Zone { .. },
+                ..
+            } if alt.is_none() => {
+                let l = crate::layout::parts::leg(part, st)?;
+                // "Another" would leave the source out; a spell has none.
+                if !matches!(l.kind, leg::DISCARD | leg::SACRIFICE) || l.n == 0 {
+                    return Err(bad());
+                }
+                alt = Some(l);
+            }
+            _ => return Err(bad()),
+        }
+    }
+    Ok(prog::Casting {
+        flags: flag::ADDITIONAL,
+        pips,
+        alt: alt.ok_or_else(bad)?,
+        ..Default::default()
+    })
 }
 
 /// The record of a kicker cost with a sacrifice (CR 702.33a, 118.3): its one

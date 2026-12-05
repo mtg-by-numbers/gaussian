@@ -79,6 +79,8 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     // 118.3); a cast with no kick pays the `addl` test.
     if fl & flag::ALT != 0
         || (addl != 0 && kick_cost::leg(cx.g, cx.env.derive.prog, o.slot, addl).is_some())
+        || (cx.env.has_casting
+            && super::required_cost::of_slot(cx.g, cx.env.derive.prog, o.slot).is_some())
     {
         cx.set(at + super::CURSOR, 1, 0)?;
         return cx.set_pc(f.at, stage::COSTS).map(|()| Flow::Continue);
