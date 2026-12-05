@@ -1,13 +1,538 @@
-//! `gx-front::lower::lanes::m1p_look`: the M1P-2 lane's lowering. Seam stub
-//! (M1P-0a): the lane fills [`KINDS`] and [`HOOKS`] here and keeps its
-//! lowering in this one file (a new `src` file needs a row in the shared
-//! `cache::LOWER_SOURCES`); no shared lowering file changes.
+//! `gx-front::lower::lanes::m1p_look`: the M1P-2 lane's lowering: looking at
+//! the top of your library and arranging it (CR 701.20a, 701.20e, 401.4,
+//! 701.23a).
+//!
+//! | Chain (a body's instructions) | Lowers to | CR |
+//! |---|---|---|
+//! | `LookAt(Take(1, Top, your library))` + `Optional(MoveTopCard(you, filter, your hand, reveal))` | `Library::LookArrange { n: 1, pick, take: UpTo(1), reveal, to: Hand, rest: Top }` | 701.20e, 701.20a, 401.4 |
+//! | `Reveal(Take(n, Top, your library))` + `ChooseObjects(AnyNumber, CanMoveTo(battlefield), Matching(filter, Observed))` + `Move(Selected -> battlefield, you)` + `Move(Observed less the moved -> graveyard)` | `Library::LookArrange { n, pick, take: Any, reveal: true, to: Battlefield, rest: Graveyard }` | 701.20a, 400.6 |
+//! | after a `Search` `i`: `Shuffle(you, excluding Selected(i))` + `ReorderLibrary(you, Top, Chosen, Selected(i))` | `Library::Shuffle(you)` + `Library::PutFoundOnTop(0)` | 701.23a, 401.4 |
+//!
+//! The chains span several instructions, and the shared lowering sees one
+//! operation at a time, so the `ability` hook rewrites a copy of the ability:
+//! each matched chain becomes instructions of two operations of this lane's
+//! own (`GxLookArrange`, `GxPutFoundOnTop`), which the `effect` hook lowers
+//! (a chain nested in an `Optional` is found at any depth). A shuffle
+//! excluding the found card lowers as a plain shuffle of the library only
+//! when the very next instruction puts that card on top: the shuffled-in card
+//! is then back on top, the same library state (CR 401.4: the card is not
+//! shuffled, then put on top). Every other shuffle excluding cards, order,
+//! chooser, destination or count keeps its refusal; the chain kinds are
+//! exempted only inside an ability holding one of these chains.
+//!
+//! Approximation: the reveal-and-take chain reveals every one of the `n`
+//! cards, but `LookArrange` reveals only the cards taken; the others go
+//! straight to the (public) graveyard.
+//!
+//! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::Hooks;
+use super::{Answer, Hooks};
+use crate::json::Value;
+use crate::lower::ability::ability as lower_ability;
+use crate::lower::filter::{filter, number};
+use crate::lower::{Refusal, args, empty, kind, null, shape};
+use gx_ir::ability::Ability;
+use gx_ir::effect::{Destination, Effect};
+use gx_ir::filter::{CardType, Filter, PlayerRef};
+use gx_ir::library::{Dest, Library, Rest, Take};
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
+/// The parser kinds this lane lowers everywhere they appear: none (every
+/// chain kind lowers only inside a matched chain, [`exempt`]).
 pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
-pub const HOOKS: Hooks = Hooks::NONE;
+pub const HOOKS: Hooks = Hooks {
+    ability: Some(ability),
+    effect: Some(effect),
+    exempt: Some(exempt),
+    ..Hooks::NONE
+};
+
+/// The synthetic operation a matched look chain becomes.
+const LOOK: &str = "GxLookArrange";
+/// The synthetic operation a matched put-on-top becomes.
+const TOP: &str = "GxPutFoundOnTop";
+
+/// Chain flag: the look at the top and the optional take of the top card.
+const TOP_CARD: u8 = 1;
+/// Chain flag: the reveal, the any-number take and the graveyard rest.
+const DIG: u8 = 2;
+/// Chain flag: the shuffle excluding the found card, then put on top.
+const FOUND: u8 = 4;
+
+/// The kinds a chain flag exempts.
+const KINDS_OF: [(u8, &[&str]); 3] = [
+    (
+        TOP_CARD,
+        &[
+            "Operation::LookAt",
+            "SequenceEnd::Top",
+            "ObjectSet::Take",
+            "Operation::MoveTopCard",
+        ],
+    ),
+    (
+        DIG,
+        &[
+            "Operation::Reveal",
+            "SequenceEnd::Top",
+            "ObjectSet::Take",
+            "Operation::ChooseObjects",
+            "SelectionConstraint::CanMoveTo",
+            "Count::AnyNumber",
+            "ObjectSet::Matching",
+            "ObjectSet::Observed",
+            "ObjectSet::InZone",
+            "ObjectSet::Difference",
+            "ObjectSet::Union",
+            "ObjectSet::Transition",
+            "ObjectPhase::Before",
+        ],
+    ),
+    (
+        FOUND,
+        &[
+            "Operation::ReorderLibrary",
+            "CardOrder::Chosen",
+            "SequenceEnd::Top",
+        ],
+    ),
+];
+
+fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
+    v.get(k).unwrap_or(&Value::Null)
+}
+
+fn obj(members: Vec<(&str, Value)>) -> Value {
+    Value::Obj(
+        members
+            .into_iter()
+            .map(|(k, v)| (k.to_owned(), v))
+            .collect(),
+    )
+}
+
+/// An `Effect` instruction of the synthetic operation `op`.
+fn synthetic(op: &str, a: Value) -> Value {
+    let op = obj(vec![("kind", Value::Str(op.into())), ("args", a)]);
+    let a = obj(vec![("result", Value::Int(0xffff_ffff)), ("operation", op)]);
+    obj(vec![("kind", Value::Str("Effect".into())), ("args", a)])
+}
+
+/// `(result, operation kind, operation arguments)` of an `Effect` instruction.
+fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
+    if kind(inst) != Some("Effect") {
+        return None;
+    }
+    let a = args(inst);
+    let op = field(a, "operation");
+    Some((a.get("result").and_then(Value::int), kind(op)?, args(op)))
+}
+
+fn is_you(v: &Value) -> bool {
+    kind(v) == Some("AbilityController")
+}
+
+/// `{"kind":"One","args":{"kind":"AbilityController"}}`.
+fn one_you(v: &Value) -> bool {
+    kind(v) == Some("One") && is_you(args(v))
+}
+
+fn selected_id(v: &Value) -> Option<i64> {
+    (kind(v) == Some("Selected"))
+        .then(|| args(v).int())
+        .flatten()
+}
+
+fn is_observed(v: &Value, id: i64) -> bool {
+    kind(v) == Some("Observed") && args(v).int() == Some(id)
+}
+
+/// `Zone` of the cards of your library.
+fn your_library(v: &Value) -> bool {
+    if kind(v) != Some("Zone") {
+        return false;
+    }
+    let a = args(v);
+    if !matches!(field(a, "kind").str(), Some("Card" | "Any"))
+        || kind(field(a, "filter")) != Some("Any")
+    {
+        return false;
+    }
+    let Some(p) = field(a, "scope").get("Players") else {
+        return false;
+    };
+    field(p, "zone").str() == Some("Library") && one_you(field(p, "players"))
+}
+
+/// A `Take` of the top of your library: its count node.
+fn top_take(v: &Value) -> Option<&Value> {
+    if kind(v) != Some("Take") {
+        return None;
+    }
+    let a = args(v);
+    (field(a, "from").str() == Some("Top") && your_library(field(a, "objects")))
+        .then(|| field(a, "count"))
+}
+
+/// A count of a constant or X.
+fn count_node(c: &Value) -> bool {
+    kind(c) == Some("AnnouncedX") || (kind(c) == Some("Constant") && args(c).int().is_some())
+}
+
+/// A plain destination's arrival (no counters, no states).
+fn plain(d: &Value) -> bool {
+    let arr = d.get("arrival").unwrap_or(d);
+    empty(arr.get("counters")) && empty(arr.get("states"))
+}
+
+/// The battlefield arrival under your control: whether it enters tapped.
+fn battlefield(d: &Value) -> Option<bool> {
+    let b = d.get("Battlefield")?;
+    let arr = field(b, "arrival");
+    if !null(arr.get("controller")) || !plain(b) {
+        return None;
+    }
+    let c = field(b, "controller");
+    if !c.get("Player").is_some_and(is_you) {
+        return None;
+    }
+    match arr.get("tapped") {
+        None | Some(Value::Null | Value::Bool(false)) => Some(false),
+        Some(Value::Bool(true)) => Some(true),
+        Some(_) => None,
+    }
+}
+
+/// `LookAt(Take 1 of your library)` then `Optional(MoveTopCard to hand)`.
+fn match_top_card(ins: &[Value], at: usize) -> Option<(usize, Value)> {
+    let (_, "LookAt", la) = effect_op(ins.get(at)?)? else {
+        return None;
+    };
+    let count = top_take(field(la, "objects"))?;
+    if !is_you(field(la, "player"))
+        || kind(count) != Some("Constant")
+        || args(count).int() != Some(1)
+    {
+        return None;
+    }
+    let opt = ins.get(at + 1)?;
+    if kind(opt) != Some("Optional") || !is_you(field(args(opt), "decider")) {
+        return None;
+    }
+    let [only] = field(field(args(opt), "body"), "instructions").arr()? else {
+        return None;
+    };
+    let (_, "MoveTopCard", m) = effect_op(only)? else {
+        return None;
+    };
+    let hand = field(m, "destination").get("OwnersHand")?;
+    if !one_you(field(m, "actor")) || !plain(hand) {
+        return None;
+    }
+    let reveal = matches!(m.get("reveal"), Some(Value::Bool(true)));
+    let a = obj(vec![
+        ("n", count.clone()),
+        ("pick", field(m, "cards").clone()),
+        ("take", Value::Int(1)),
+        ("reveal", Value::Bool(reveal)),
+        ("to", Value::Str("Hand".into())),
+        ("tapped", Value::Bool(false)),
+        ("rest", Value::Str("Top".into())),
+        ("permanent", Value::Bool(false)),
+    ]);
+    Some((2, synthetic(LOOK, a)))
+}
+
+/// `Reveal(Take n)`, `ChooseObjects(AnyNumber)`, `Move` to the battlefield and
+/// `Move` of the rest to the graveyard.
+fn match_dig(ins: &[Value], at: usize) -> Option<(usize, Value)> {
+    let (Some(r0), "Reveal", ra) = effect_op(ins.get(at)?)? else {
+        return None;
+    };
+    let count = top_take(field(ra, "objects"))?;
+    if !count_node(count) {
+        return None;
+    }
+    let (Some(r1), "ChooseObjects", ca) = effect_op(ins.get(at + 1)?)? else {
+        return None;
+    };
+    let objs = field(ca, "objects");
+    let in_lib = field(args(objs), "objects");
+    if !is_you(field(ca, "player"))
+        || field(ca, "count").str() != Some("AnyNumber")
+        || kind(objs) != Some("Matching")
+        || kind(in_lib) != Some("InZone")
+        || field(args(in_lib), "zone").str() != Some("Library")
+        || !is_observed(field(args(in_lib), "objects"), r0)
+    {
+        return None;
+    }
+    let [can] = field(ca, "constraints").arr()? else {
+        return None;
+    };
+    let dest = can.get("CanMoveTo")?.get("destination")?;
+    let (Some(r2), "Move", m1) = effect_op(ins.get(at + 2)?)? else {
+        return None;
+    };
+    if !empty(m1.get("qualifiers"))
+        || selected_id(field(m1, "objects")) != Some(r1)
+        || field(m1, "destination") != dest
+    {
+        return None;
+    }
+    let tapped = battlefield(dest)?;
+    let (_, "Move", m2) = effect_op(ins.get(at + 3)?)? else {
+        return None;
+    };
+    let lib = field(m2, "objects");
+    let diff = field(args(lib), "objects");
+    let gone = field(args(diff), "excluding");
+    let is_moved = |x: &Value| {
+        kind(x) == Some("Transition")
+            && field(args(x), "phase").str() == Some("Before")
+            && field(args(x), "result").int() == Some(r2)
+    };
+    let excluded = is_moved(gone)
+        || matches!(kind(gone), Some("Union") if matches!(args(gone).arr(), Some([x]) if is_moved(x)));
+    let yard = field(m2, "destination").get("OwnersGraveyard")?;
+    if !empty(m2.get("qualifiers"))
+        || kind(lib) != Some("InZone")
+        || field(args(lib), "zone").str() != Some("Library")
+        || kind(diff) != Some("Difference")
+        || !is_observed(field(args(diff), "objects"), r0)
+        || !excluded
+        || !plain(yard)
+    {
+        return None;
+    }
+    let a = obj(vec![
+        ("n", count.clone()),
+        ("pick", field(args(objs), "filter").clone()),
+        ("take", Value::Str("Any".into())),
+        ("reveal", Value::Bool(true)),
+        ("to", Value::Str("Battlefield".into())),
+        ("tapped", Value::Bool(tapped)),
+        ("rest", Value::Str("Graveyard".into())),
+        ("permanent", Value::Bool(true)),
+    ]);
+    Some((4, synthetic(LOOK, a)))
+}
+
+/// A shuffle excluding the card a search found, then that card put on top.
+fn match_found(ins: &[Value], at: usize, searched: &[i64]) -> Option<(usize, [Value; 2])> {
+    let (_, "Shuffle", sh) = effect_op(ins.get(at)?)? else {
+        return None;
+    };
+    let (_, "ReorderLibrary", ro) = effect_op(ins.get(at + 1)?)? else {
+        return None;
+    };
+    let id = selected_id(field(sh, "excluding"))?;
+    if searched.last() != Some(&id)
+        || selected_id(field(ro, "objects")) != Some(id)
+        || !one_you(field(sh, "players"))
+        || !is_you(field(ro, "chooser"))
+        || !is_you(field(ro, "library_owner"))
+        || field(ro, "end").str() != Some("Top")
+        || field(ro, "order").str() != Some("Chosen")
+    {
+        return None;
+    }
+    // The same shuffle with no card excluded (the found card is put on top
+    // right after, so it is back where an exclusion would have left it).
+    Some((2, [nulled(&ins[at]), synthetic(TOP, Value::Int(0))]))
+}
+
+/// `v` with every `excluding` member null.
+fn nulled(v: &Value) -> Value {
+    match v {
+        Value::Obj(m) => Value::Obj(
+            m.iter()
+                .map(|(k, x)| {
+                    let x = if k == "excluding" {
+                        Value::Null
+                    } else {
+                        nulled(x)
+                    };
+                    (k.clone(), x)
+                })
+                .collect(),
+        ),
+        _ => v.clone(),
+    }
+}
+
+/// An instruction array with its matched chains replaced, and the flags of
+/// the chains found; `None` when none matched.
+fn rewrite(ins: &[Value]) -> Option<(Vec<Value>, u8)> {
+    let mut out = Vec::with_capacity(ins.len());
+    let mut flags = 0;
+    let mut searched: Vec<i64> = Vec::new();
+    let mut i = 0;
+    while i < ins.len() {
+        if let Some((used, one)) = match_top_card(ins, i) {
+            flags |= TOP_CARD;
+            out.push(one);
+            i += used;
+        } else if let Some((used, one)) = match_dig(ins, i) {
+            flags |= DIG;
+            out.push(one);
+            i += used;
+        } else if let Some((used, two)) = match_found(ins, i, &searched) {
+            flags |= FOUND;
+            out.extend(two);
+            i += used;
+        } else {
+            if let Some((Some(r), "Search", _)) = effect_op(&ins[i]) {
+                searched.push(r);
+            }
+            out.push(ins[i].clone());
+            i += 1;
+        }
+    }
+    (flags != 0).then_some((out, flags))
+}
+
+/// `v` with every `instructions` array (at any depth) rewritten; `None` when
+/// nothing matched. `flags` collects the chains found.
+fn walk(v: &Value, flags: &mut u8) -> Option<Value> {
+    match v {
+        Value::Obj(m) => {
+            let mut out = m.clone();
+            let mut changed = false;
+            for (k, x) in &mut out {
+                let inner = walk(x, flags);
+                let base = inner.as_ref().unwrap_or(x);
+                let again = (k == "instructions")
+                    .then(|| base.arr())
+                    .flatten()
+                    .and_then(rewrite);
+                if let Some((new, f)) = again {
+                    *flags |= f;
+                    *x = Value::Arr(new);
+                    changed = true;
+                } else if let Some(new) = inner {
+                    *x = new;
+                    changed = true;
+                }
+            }
+            changed.then_some(Value::Obj(out))
+        }
+        Value::Arr(xs) => {
+            let mut out = xs.clone();
+            let mut changed = false;
+            for x in &mut out {
+                if let Some(new) = walk(x, flags) {
+                    *x = new;
+                    changed = true;
+                }
+            }
+            changed.then_some(Value::Arr(out))
+        }
+        _ => None,
+    }
+}
+
+/// An ability holding a look chain of this lane: lowered from a copy whose
+/// chains are this lane's synthetic operations; `None` for any other.
+fn ability(a: &Value) -> Answer<Ability> {
+    let mut flags = 0;
+    let copy = walk(a, &mut flags)?;
+    Some(lower_ability(&copy))
+}
+
+/// Whether kind `k` inside ability `a` is lowered by a chain this lane
+/// matched there (CR 701.20, 701.23).
+fn exempt(a: &Value, k: &str) -> bool {
+    let wanted = |f: u8| KINDS_OF.iter().any(|(b, ks)| f & b != 0 && ks.contains(&k));
+    if !KINDS_OF.iter().any(|(_, ks)| ks.contains(&k)) {
+        return false;
+    }
+    let mut flags = 0;
+    walk(a, &mut flags).is_some() && wanted(flags)
+}
+
+/// The two synthetic operations.
+fn effect(k: &str, a: &Value) -> Answer<Effect> {
+    match k {
+        LOOK => Some(arrange(a)),
+        TOP => Some(match a.int().and_then(|n| u8::try_from(n).ok()) {
+            Some(n) => Ok(Effect::Library(Box::new(Library::PutFoundOnTop(n)))),
+            None => Err(shape("put found on top")),
+        }),
+        _ => None,
+    }
+}
+
+fn permanent_types() -> Filter {
+    Filter::AnyOf(
+        [
+            CardType::Artifact,
+            CardType::Battle,
+            CardType::Creature,
+            CardType::Enchantment,
+            CardType::Land,
+            CardType::Planeswalker,
+        ]
+        .map(Filter::Type)
+        .to_vec(),
+    )
+}
+
+/// Whether the filter only passes permanent card types.
+fn implies_permanent(f: &Filter) -> bool {
+    match f {
+        Filter::Type(t) => matches!(
+            t,
+            CardType::Artifact
+                | CardType::Battle
+                | CardType::Creature
+                | CardType::Enchantment
+                | CardType::Land
+                | CardType::Planeswalker
+        ),
+        Filter::AllOf(xs) => xs.iter().any(implies_permanent),
+        Filter::AnyOf(xs) => !xs.is_empty() && xs.iter().all(implies_permanent),
+        _ => false,
+    }
+}
+
+/// A `GxLookArrange` operation's `Library::LookArrange`.
+fn arrange(a: &Value) -> Result<Effect, Refusal> {
+    let pick = match field(a, "pick") {
+        Value::Null => Filter::Any,
+        f => filter(f)?,
+    };
+    // CR 400.6: only a permanent card can go onto the battlefield.
+    let pick = match (matches!(field(a, "permanent"), Value::Bool(true)), pick) {
+        (true, p) if implies_permanent(&p) => p,
+        (true, Filter::Any) => permanent_types(),
+        (true, p) => Filter::AllOf(vec![p, permanent_types()]),
+        (false, p) => p,
+    };
+    let take = match field(a, "take") {
+        Value::Int(k) => Take::UpTo(u8::try_from(*k).map_err(|_| shape("look take"))?),
+        _ => Take::Any,
+    };
+    let bool_of = |k: &str| matches!(field(a, k), Value::Bool(true));
+    let to = match field(a, "to").str() {
+        Some("Battlefield") => Dest::Battlefield,
+        _ => Dest::Zone(Destination::Hand),
+    };
+    let rest = match field(a, "rest").str() {
+        Some("Graveyard") => Rest::Graveyard,
+        Some("Bottom") => Rest::Bottom,
+        _ => Rest::Top,
+    };
+    Ok(Effect::Library(Box::new(Library::LookArrange {
+        player: PlayerRef::You,
+        n: number(field(a, "n"))?,
+        pick,
+        take,
+        reveal: bool_of("reveal"),
+        to,
+        tapped: bool_of("tapped"),
+        rest,
+    })))
+}
