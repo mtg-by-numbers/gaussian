@@ -121,11 +121,7 @@ pub fn ability(a: &Value) -> Option<Result<Ability, Refusal>> {
 /// CR 702.108a: prowess expands into "Whenever you cast a noncreature spell,
 /// this creature gets +1/+1 until end of turn."
 fn prowess() -> Ability {
-    let spells = if crate::toggle::on("prowess-hears-creature-spells") {
-        Filter::Any
-    } else {
-        Filter::Not(Box::new(Filter::Type(CardType::Creature)))
-    };
+    let spells = kw2::prowess_spells();
     Ability::Triggered {
         event: TriggerEvent::Cast {
             players: PlayerSet::One(PlayerRef::You),
@@ -677,12 +673,7 @@ fn reinforce(
         .and_then(|v| i32::try_from(v).ok())
         .filter(|&v| v > 0)
         .ok_or_else(refused)?;
-    // CR 702.77a: N counters, not N + 1.
-    let n = if crate::toggle::on("reinforce-one-extra-counter") {
-        n + 1
-    } else {
-        n
-    };
+    let n = kw2::reinforce_count(n);
     Ok(Ability::Scoped(Box::new(Scoped {
         zone: ScopeZone::Hand,
         cycling: false,
