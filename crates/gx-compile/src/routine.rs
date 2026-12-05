@@ -363,9 +363,8 @@ fn each_obj(
     op: impl Fn(&str) -> String,
 ) -> Result<(), Refusal> {
     match s {
-        // CR 400.7, 603.10a: the card the source became is a loop over its zone.
         ObjSet::One(ObjRef::SourceBecame) => {
-            each_obj(&follow::source_became(), alone, moves, t, c, op)?;
+            each_obj(&follow::source_became(), alone, moves, t, c, op)?
         }
         ObjSet::One(oref) => one_obj(*oref, alone, moves, t, op)?,
         ObjSet::Created(_) => created::each(alone, t, op)?,
@@ -465,11 +464,6 @@ const fn returns_to_battlefield(d: Destination) -> bool {
     }
 }
 
-/// The op for one object's regeneration shield, for the turn (CR 701.19a, 514.2).
-fn regenerate(o: &str) -> String {
-    format!("REGENERATE {o}, #0")
-}
-
 /// Counters of kind `k` onto each object of `on` (CR 122.1).
 fn add_counters(
     on: &ObjSet,
@@ -486,12 +480,6 @@ fn add_counters(
     })
 }
 
-/// The op for one object's destruction that can't be regenerated: no
-/// regeneration shield replaces it (CR 701.8, 701.19c).
-fn destroy_no_regen(o: &str) -> String {
-    format!("DESTROY_NO_REGEN {o}")
-}
-
 fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     // CR 608.2f: a set of named objects is the union batch of those objects.
     if let Some(b) = members::as_batch(e) {
@@ -504,11 +492,10 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         }
         Effect::Destroy(s) if t.this_way.read() => sacrifice::destroy_this_way(s, c, t)?,
         Effect::Destroy(s) => each_obj(s, alone, true, t, c, |o| format!("DESTROY {o}"))?,
-        Effect::DestroyNoRegen(s) => each_obj(s, alone, true, t, c, destroy_no_regen)?,
+        Effect::DestroyNoRegen(s) => each_obj(s, alone, true, t, c, sacrifice::destroy_no_regen)?,
         Effect::Tap(s) => each_obj(s, alone, false, t, c, |o| format!("TAP {o}"))?,
         Effect::Untap(s) => each_obj(s, alone, false, t, c, |o| format!("UNTAP {o}"))?,
-        Effect::Regenerate(s) => each_obj(s, alone, false, t, c, regenerate)?,
-        // CR 701.21a (seam M1L-21b): each chooser picks `count`.
+        Effect::Regenerate(s) => each_obj(s, alone, false, t, c, sacrifice::regenerate)?,
         Effect::SacrificeN { .. } => sacrifice::line(e, c, t)?,
         Effect::Transform(_)
         | Effect::Convert(_)
@@ -704,10 +691,7 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool) -> Result<Compiled, Refusa
     // `Resolve` frame's target LKI) instead of the followed register. A target
     // the body never moves keeps its followed register and needs no copy, so a
     // body without a moving effect gains no register.
-    // CR 400.7: an object a move made is read only after that move.
-    if targets::became_early(b) != 0 {
-        return Err("compile:object after a move before the move".into());
-    }
+    follow::check_late(b)?;
     let info = targets::info_mask(b) & targets::moved_mask(b);
     if info & targets::info_after_return_mask(b) != 0 {
         return Err("compile:target read after return".into());

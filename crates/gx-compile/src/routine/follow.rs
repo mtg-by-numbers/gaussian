@@ -16,7 +16,12 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
+use super::targets;
+use crate::filter::Refusal;
+use gx_ir::{
+    effect::Body,
+    filter::{Filter, ObjRef, ObjSet, Zone},
+};
 
 /// The set `ObjRef::SourceBecame` stands for: the graveyard's one card that is
 /// the source's own.
@@ -25,5 +30,13 @@ pub(super) fn source_became() -> ObjSet {
         zone: Zone::Graveyard,
         players: None,
         filter: Filter::SameObject(ObjRef::SourceCard),
+    }
+}
+
+/// CR 400.7: an object a move made is read only after that move.
+pub(super) fn check_late(b: &Body) -> Result<(), Refusal> {
+    match targets::became_early(b) {
+        0 => Ok(()),
+        _ => Err("compile:object after a move before the move".into()),
     }
 }

@@ -283,3 +283,14 @@ pub(super) fn count_this_way(k: u8, t: &mut Text<'_>) -> Result<String, Refusal>
     t.lines.push(format!("COUNT_SET r{d}, s{reg}, #0"));
     Ok(format!("r{d}"))
 }
+
+/// The op for one object's regeneration shield, for the turn (CR 701.19a, 514.2).
+pub(super) fn regenerate(o: &str) -> String {
+    format!("REGENERATE {o}, #0")
+}
+
+/// The op for one object's destruction that can't be regenerated: no
+/// regeneration shield replaces it (CR 701.8, 701.19c).
+pub(super) fn destroy_no_regen(o: &str) -> String {
+    format!("DESTROY_NO_REGEN {o}")
+}
