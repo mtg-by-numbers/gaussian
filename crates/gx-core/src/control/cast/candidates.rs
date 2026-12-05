@@ -136,7 +136,7 @@ pub(crate) fn candidates_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     // Slots at or past `slot_high` are never-used free slots (zone::NONE).
     let slots = cx.g.facts().slot_high;
     let only_zone = single_shared_zone(spec.zones, layout);
-    let mut resolved: Option<(u32, u8, u32, gx_prog::filter::FilterCx)> = None;
+    let mut resolved: Option<(u8, u32, gx_prog::filter::FilterCx, target::Quick)> = None;
     for i in 0..slots {
         let Some((z, inc)) = cx.g.regions().slots.get(i).map(|s| (s.zone, s.incarnation)) else {
             break;
@@ -150,8 +150,8 @@ pub(crate) fn candidates_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         if !named || i as u16 == me {
             continue;
         }
-        let (colours, q, fx) = match &resolved {
-            Some((_, colours, q, fx)) => (*colours, *q, fx),
+        let (colours, q, fx, quick) = match &resolved {
+            Some((colours, q, fx, quick)) => (*colours, *q, fx, quick),
             None => {
                 cx.pull(ViewId::Chars)?;
                 let (src, colours, q) = resolve_source_pulled(cx, me, source);
@@ -159,15 +159,18 @@ pub(crate) fn candidates_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                 if let Some(t) = chosen {
                     fx.targets = *t;
                 }
-                let (_, colours, q, fx) = resolved.insert((src, colours, q, fx));
-                (*colours, *q, &*fx)
+                let quick = target::Quick::new(spec, by, &fx);
+                let (colours, q, fx, quick) = resolved.insert((colours, q, fx, quick));
+                (*colours, *q, &*fx, &*quick)
             }
         };
-        let r = ObjRef {
+        let v = ObjRef {
             slot: i as u16,
             incarnation: inc,
-        };
-        if target::legal_pulled_prepared(cx, spec, r.to_u32(), by, (colours, q), fx)?
+        }
+        .to_u32();
+        if !quick.rejects(cx, v, i)
+            && target::legal_pulled_prepared(cx, spec, v, by, (colours, q), fx)?
             && !each(SLOT_BASE + i as u32)
         {
             return Ok(());
@@ -215,6 +218,7 @@ pub fn first_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         cx.pull(ViewId::Chars)?;
         let (source, colours, q) = resolve_source_pulled(cx, me, source);
         let fx = crate::filter_cx::prepare(cx, &spec.filter, by, source, q)?;
+        let quick = target::Quick::new(spec, by, &fx);
         for k in 0..len {
             let slot_inc = {
                 let r = cx.g.regions();
@@ -229,11 +233,17 @@ pub fn first_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
             if si == me {
                 continue;
             }
-            let r = ObjRef {
+            let v = ObjRef {
                 slot: si,
                 incarnation: inc,
-            };
-            if target::legal_pulled_prepared(cx, spec, r.to_u32(), by, (colours, q), &fx)? {
+            }
+            .to_u32();
+            // Most of a zone fails the type or filter test on its
+            // signature alone: that answer is read first.
+            if quick.rejects(cx, v, usize::from(si)) {
+                continue;
+            }
+            if target::legal_pulled_prepared(cx, spec, v, by, (colours, q), &fx)? {
                 return Ok(Some(SLOT_BASE + u32::from(si)));
             }
         }
