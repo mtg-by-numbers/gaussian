@@ -152,12 +152,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ex.sets = has_tail(f).then_some(f.at + FrameResolve::SIZE as u16);
     // CR 603.3c, 700.2a: `Opcode::Mode` reads this object's chosen mode.
     ex.stack_obj = o.to_u32();
-    // CR 702.102d: a fused spell's half runs under its own routine id.
-    let left_only = gx_state::mutant::on("fused-half-parts-of-left-half");
-    ex.half_routine = fused.map(|card| {
-        let fl = if left_only { 0 } else { fl };
-        fused::half(prog, card, fl, spell).routine
-    });
+    ex.half_routine = fused.map(|card| fused::routine(prog, card, fl, spell));
     // CR 701.27g, 701.28f (ability timestamp) and CR 603.2c (batch event group).
     if let Some(si) = si.filter(|_| ability)
         && let Some(s) = cx.g.regions().slots.get(si)

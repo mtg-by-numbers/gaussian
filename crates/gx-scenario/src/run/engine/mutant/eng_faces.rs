@@ -93,5 +93,5 @@ pub const HOMES: &[(M, &str)] = &[
         M::AskFaceSkipsTargetTest,
         "gx-core::control::resolve::begin_cast",
     ),
-    (M::FusedHalfPartsOfLeftHalf, "gx-core::control::resolve"),
+    (M::FusedHalfPartsOfLeftHalf, "gx-core::control::resolve::fused"),
 ];
