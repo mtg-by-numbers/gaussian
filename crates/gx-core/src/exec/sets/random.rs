@@ -15,7 +15,10 @@
 //! The rows record every draw, so a replay and a tape give the same order
 //! (03 "Randomness").
 //!
-//! A member outside its owner's library (a random bottom from another zone) is
+//! When every member is outside its owner's library (a discover's exiled
+//! cards), the order is drawn the same way and each card is then put on the
+//! bottom of its owner's library in that order, one `ZoneMove` a card (CR
+//! 401.4, 400.7); a set with members both in and out of their libraries is
 //! not built: `Unsupported`. The reordered cards become new objects (CR 701.20d,
 //! 400.7), so the fold clears their bits from every set register of the tail,
 //! this register included.
@@ -29,7 +32,7 @@ use gx_state::event::{EmitStore, Event, EventKind as K, Purpose};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::{ChanceSource, MAX_SHUFFLE};
 use gx_state::store::ObjRef;
-use gx_state::zone;
+use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::{Buffer, Source};
 
 use super::super::route::At;
@@ -82,18 +85,27 @@ impl Exec<'_> {
         }
         self.need_flush(pc)?;
         let (t, reg) = self.set_reg(g, a, pc, op)?;
-        let mut si = 0;
+        let (mut si, mut home, mut away) = (0, 0usize, 0usize);
         while let Some(o) = Self::member_from(g, t, reg, si) {
             let r = ObjRef::from_u32(o);
             si = usize::from(r.slot) + 1;
-            let home = g
+            let at_home = g
                 .regions()
                 .slots
                 .get(usize::from(r.slot))
                 .is_some_and(|s| s.zone == zone::library(usize::from(s.owner())));
-            if !home {
-                return Err(ExecError::Unsupported(op));
+            if at_home {
+                home += 1;
+            } else {
+                away += 1;
             }
+        }
+        // Every member outside its library: drawn, then moved in that order.
+        if home == 0 && away > 0 {
+            return self.random_into_library::<J, L, G, C>(g, d, log, chance, (t, reg), pc);
+        }
+        if away > 0 {
+            return Err(ExecError::Unsupported(op));
         }
         for seat in 0..g.regions().n {
             self.random_library::<J, L, G, C>(g, d, log, chance, (reg, seat), pc)?;
@@ -175,6 +187,80 @@ impl Exec<'_> {
             .with_c(0);
         self.stage(ev, pc)?;
         self.payload = 1 + k;
+        self.flush::<J, L, G>(g, d, log, pc)
+    }
+
+    /// Every member is outside its owner's library (a discover's exiled
+    /// cards, CR 701.57a): the members, listed by slot, are drawn into a
+    /// random order as [`Self::random_library`] draws (one `Chance` row a
+    /// card but the last), then each is put on the bottom of its owner's
+    /// library in that order, one `ZoneMove` a card (CR 401.4, 400.7).
+    fn random_into_library<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: EmitStore + Source,
+        C: ChanceSource,
+    >(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        chance: &mut C,
+        (t, reg): (super::Tail, usize),
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let staging = ExecError::Staging(pc);
+        if self.staged > 0 || self.payload > 0 {
+            self.flush::<J, L, G>(g, d, log, pc)?;
+            self.payload = 0;
+        }
+        let mut k = 0usize;
+        let mut si = 0;
+        while let Some(o) = Self::member_from(g, t, reg, si) {
+            let r = ObjRef::from_u32(o);
+            si = usize::from(r.slot) + 1;
+            if k >= MAX_SHUFFLE {
+                return Err(staging);
+            }
+            *self.work.payload.get_mut(1 + k).ok_or(staging)? = r.slot;
+            k += 1;
+        }
+        for i in 0..k.saturating_sub(1) {
+            let bound = (k - i) as u32;
+            if self.staged + 2 >= self.work.staged.len() {
+                self.flush::<J, L, G>(g, d, log, pc)?;
+            }
+            let (x, next) = self.chance(g, chance, Purpose::Pick, bound, pc)?;
+            self.stage(Event::chance(0, Purpose::Pick, bound, x, C::FLAG), pc)?;
+            self.commit(0, next);
+            let lo = 1 + i;
+            self.work
+                .payload
+                .get_mut(lo..=lo + x as usize)
+                .ok_or(staging)?
+                .rotate_right(1);
+        }
+        for i in 0..k {
+            if self.staged + 2 >= self.work.staged.len() {
+                self.flush::<J, L, G>(g, d, log, pc)?;
+            }
+            let si = *self.work.payload.get(1 + i).ok_or(staging)?;
+            let s = g
+                .regions()
+                .slots
+                .get(usize::from(si))
+                .copied()
+                .ok_or(staging)?;
+            let o = ObjRef {
+                slot: si,
+                incarnation: s.incarnation,
+            };
+            let to = pack_dest(zone::library(usize::from(s.owner())), Pos::Bottom);
+            self.stage(Event::zone_move(0, o.to_u32(), to, Cause::Effect), pc)?;
+        }
         self.flush::<J, L, G>(g, d, log, pc)
     }
 }

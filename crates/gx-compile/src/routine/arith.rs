@@ -45,6 +45,10 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
             Ok(d)
         }
         Expr::Div(a, b, r) => divide(a, b, *r, c, t),
+        // CR 701.57a, 608.2h: the discovered card's mana value, kept when
+        // the discover found it (`routine::m1p::reveal`).
+        Expr::Sum(Prop::ManaValue, ObjSet::Found(0))
+        | Expr::Most(Prop::ManaValue, ObjSet::Found(0)) => super::m1p::reveal::found(t),
         Expr::Most(p, s) => fold("MAX", *p, s, c, t),
         Expr::Sum(p, s) => fold("ADD", *p, s, c, t),
         Expr::Players(p) => players(p, t),

@@ -1,0 +1,17 @@
+# tools/repro/fast.sh --check: the four M1 decks, commander policy, 20 games; the fast binary's rows must equal release's byte for byte.
+[run]
+name = "pgo-check-cmdr"
+decks = ["001", "002", "004", "005"]
+lists = "ids"
+standins = true
+orders = "cyclic"
+seeds = [1, 5]
+cap = 20000
+record = false
+out = "out/pgo-check-cmdr.jsonl"
+
+[[seat]]
+policy = "commander"
+
+[expect]
+panics = 0

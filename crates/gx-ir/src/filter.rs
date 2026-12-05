@@ -314,4 +314,9 @@ pub enum ObjSet {
     /// The objects the body's effect at index `i` moved, as they are now
     /// ("sacrificed this way", "destroyed this way"; CR 400.7j, 608.2c).
     Moved(u8),
+    // M1P-3b
+    /// The card a reveal-until with result register `.0` found, "the
+    /// discovered card" of a discover (CR 701.57c), read as it was when found
+    /// (CR 608.2h); empty when it found none.
+    Found(u8),
 }

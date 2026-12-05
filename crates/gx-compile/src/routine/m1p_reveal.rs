@@ -7,15 +7,18 @@
 //! |---|---|---|
 //! | `RevealUntilRest { player, filter, to, rest, None, 0 }` | [`look::until`](super::super::library::look)'s loop over `TAKE_TOP s0, <player>, rI`, with `SET_OP s1, s1, #0` first; the found card leaves `s1` and goes to `to` (`MOVE r, #1, #0` hand, `#3` graveyard, `PUT_ONTO_BATTLEFIELD` for you); the rest: `MOVE_SET s1, #1024, #0` (bottom, random) or `MOVE_SET s1, #3, #0` (graveyard) | 701.20a, 401.4 |
 //! | `RevealUntilRest { to: graveyard, rest: Graveyard, .. }` | the found card stays in `s1`: the whole set, found card included, goes in one `MOVE_SET s1, #3, #0` | 701.20a |
-//! | `RevealUntilRest { to: hand, cast_free: Some(v), .. }` | the found card: `MOVE r, #5, #0` (exile); `SET_ADD s0, r, #0` (the move left the old object, CR 400.7: `r` follows it to the new one); `CHOOSE_MAY rD, ctx.controller`; `JUMP_IF_NOT rD, #after`; `CAST s0, #CAST_FREE, #v` (its mana value at most `v`); after: `MOVE_SET s0, #1, #0` (the card not cast goes to the hand) | 701.57a, 118.9, 601.2 |
+//! | `RevealUntilRest { to: hand, cast_free: Some(v), .. }` (discover) | the loop takes the top card each time, and each card goes to exile as it is taken: `TEST rT, #filter, r`; `MOVE r, #5, #0`; `SET_ADD s1, r, #0` (the move left the old object, CR 400.7: `r` follows it to the new one); the found card: `SET_ADD s1, r, #1`; `GET rT, r, #MANA_VALUE`; `SET_ADD s0, r, #0`; `CHOOSE_MAY rI, ctx.controller` (the spent counter); `JUMP_IF_NOT rI, #after`; `CAST s0, #CAST_FREE, #v` (its mana value at most `v`); after: `MOVE_SET s0, #1, #0` (the card not cast goes to the hand); the rest from exile: `MOVE_SET s1, #1024, #0` | 701.57a, 118.9, 601.2, 401.4 |
+//! | `rest: Exile` with a cast leg | the same loop; the rest stay in exile (no last move) | 701.20a, 406.3 |
+//! | `ObjSet::Found(0)` as a mana value (`Sum` or `Most`) | `rT`, the test's register: `LOAD rT, #0` at the head (a failed test leaves 0), the `GET` when found | 608.2h, 701.57a |
 //!
-//! The loop takes one card at a time at depth `rI` (`TAKE_TOP`'s one-card
-//! flag), so `s0` holds only the card being tested: once it passes, `s0` is
-//! the found card. A move takes the moved object out of every set (CR 400.7), so after the
-//! exile move the new object (the register follows it) is added to `s0` again, and the cast
-//! and the hand move read it there. `CAST` skips a card
-//! over the cap or with no spell, which stays in `s0` and goes to the hand
-//! (CR 701.57a).
+//! The graveyard loop takes one card at a time at depth `rI` (`TAKE_TOP`'s
+//! one-card flag), so `s0` holds only the card being tested: once it passes,
+//! `s0` is the found card. The exile loop keeps `rI` at the top: each card has
+//! left the library before the next is taken. A move takes the moved object
+//! out of every set (CR 400.7), so the found card's new object is added to
+//! `s0` again, and the cast and the hand move read it there. `CAST` skips a
+//! card over the cap or with no spell, which stays in `s0` and goes to the
+//! hand (CR 701.57a).
 //!
 //! The player is `You` (`ctx.controller`) or a seat register (a for-each
 //! player's bound seat): that seat's library is revealed from, and its
@@ -26,13 +29,8 @@
 //! a cast limit that is not a constant of 0 to 65535 (`engine:reveal until
 //! cast limit`), a cast with `to` other than the hand (`engine:reveal until
 //! cast destination`), and `look::guard`'s (a mana ability, a second library
-//! set).
-//!
-//! Approximation: discover exiles every revealed card (CR 701.57a), and the
-//! rest then go to the bottom in a random order; here only the found card
-//! goes to exile, and the others go to the bottom straight from the library
-//! (no reader of an object across that move). The follow-up brief queued for
-//! it finishes the exile leg.
+//! set); a found-card read with no discover before it (`compile:found card
+//! without discover`).
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -44,6 +42,7 @@ use gx_ir::effect::Destination;
 use gx_ir::filter::PlayerRef;
 use gx_ir::library::{Dest, Library, Rest};
 use gx_ir::value::Value;
+use gx_prog::filter::prop;
 
 /// `MOVE`'s and `MOVE_SET`'s zone operand: the hand.
 const HAND: u16 = 1;
@@ -51,6 +50,9 @@ const HAND: u16 = 1;
 const GRAVEYARD: u16 = 3;
 /// Exile.
 const EXILE: u16 = 5;
+/// The `Text::bound_values` id a discover keeps its found card's mana value
+/// under (`ObjSet::Found(0)`); no `Effect::BindValue` numbers this high.
+pub(crate) const FOUND: u8 = 0xFF;
 
 /// Compiles a `Library::RevealUntilRest` (CR 701.20a, 701.57a).
 pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -96,51 +98,91 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
     t.lines.push("SET_OP s1, s1, #0".into());
     let f = filter_ref_regs(c, filter, t)?;
     c.library = true;
+    // CR 701.57a: a discover (a cast leg) exiles every card as it goes; so
+    // does a rest that stays in exile. The top card is then always the next.
+    let exile = cap.is_some() || *rest == Rest::Exile;
     let (i, o, yes) = (t.reg()?, t.reg()?, t.reg()?);
+    // CR 608.2h: a discover keeps its found card's mana value (0 for none)
+    // for a later "the discovered card" read (`ObjSet::Found`), in the test's
+    // register: a failed test leaves 0 there, and the found card's `GET`
+    // replaces its 1. The register budget is eight.
+    if cap.is_some() {
+        t.lines.push(format!("LOAD r{yes}, #0"));
+        t.bound_values.push((FOUND, yes));
+    }
     t.lines.push(format!("LOAD r{i}, #{ONE_ROOT}"));
     t.lines.push(format!("MUL r{i}, r{i}, #{ONE_ROOT}"));
+    if exile {
+        t.lines.push(format!("ADD r{i}, r{i}, #1"));
+    }
     let again = t.pc();
-    t.lines.push(format!("ADD r{i}, r{i}, #1"));
+    if !exile {
+        t.lines.push(format!("ADD r{i}, r{i}, #1"));
+    }
     t.lines.push(format!("TAKE_TOP s0, {seat}, r{i}"));
     let head = t.pc();
     t.lines.push(String::new());
-    t.lines.push(format!("REVEAL r{o}, #{ALL}"));
-    t.lines.push(format!("SET_ADD s1, r{o}, #0"));
-    t.lines.push(format!("TEST r{yes}, {f}, r{o}"));
+    if exile {
+        // The move leaves the old object (CR 400.7): `r` follows it, and the
+        // new one is kept in `s1`.
+        t.lines.push(format!("TEST r{yes}, {f}, r{o}"));
+        t.lines.push(format!("MOVE r{o}, #{EXILE}, #0"));
+        t.lines.push(format!("SET_ADD s1, r{o}, #0"));
+    } else {
+        t.lines.push(format!("REVEAL r{o}, #{ALL}"));
+        t.lines.push(format!("SET_ADD s1, r{o}, #0"));
+        t.lines.push(format!("TEST r{yes}, {f}, r{o}"));
+    }
     t.lines.push(format!("JUMP_IF_NOT r{yes}, #{again}"));
     // The found card goes with the rest when both go to the graveyard.
     let whole = *to == Dest::Zone(Destination::Graveyard) && *rest == Rest::Graveyard;
     if !whole {
         t.lines.push(format!("SET_ADD s1, r{o}, #1"));
     }
+    if cap.is_some() {
+        t.lines
+            .push(format!("GET r{yes}, r{o}, #{}", prop::MANA_VALUE));
+    }
     match cap {
         None if whole => {}
         None => t.lines.push(put.replace("{o}", &format!("r{o}"))),
-        Some(v) => {
-            // CR 701.57a: exiled, then cast free when its mana value is at
-            // most `v`; not cast, it goes to the hand.
-            let d = t.reg()?;
-            t.lines.push(format!("MOVE r{o}, #{EXILE}, #0"));
-            t.lines.push(format!("SET_ADD s0, r{o}, #0"));
-            t.lines.push(format!("CHOOSE_MAY r{d}, ctx.controller"));
-            let skip = t.pc();
-            t.lines.push(String::new());
-            t.lines.push(format!("CAST s0, #{CAST_FREE}, #{v}"));
-            let after = t.pc();
-            if let Some(l) = t.lines.get_mut(skip) {
-                *l = format!("JUMP_IF_NOT r{d}, #{after}");
-            }
-            t.lines.push(format!("MOVE_SET s0, #{HAND}, #0"));
-        }
+        // The loop's counter is spent: it takes the answer.
+        Some(v) => cast_leg(o, i, v, t),
     }
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_IN r{o}, s0, #{end}");
     }
     match rest {
+        // CR 701.57a: the rest go from exile to the bottom.
         Rest::Bottom => random_bottom(t),
         Rest::Graveyard => t.lines.push(format!("MOVE_SET s1, #{GRAVEYARD}, #0")),
-        Rest::Top => {}
+        // CR 701.20a: the rest stay where they are (on top, or in exile).
+        Rest::Top | Rest::Exile => {}
     }
     Ok(())
+}
+
+/// CR 701.57a: the found card `r{o}`, in exile, cast free when its mana value
+/// is at most `v` and `r{d}` says yes; not cast, it goes to the hand.
+fn cast_leg(o: u8, d: u8, v: i32, t: &mut Text<'_>) {
+    t.lines.push(format!("SET_ADD s0, r{o}, #0"));
+    t.lines.push(format!("CHOOSE_MAY r{d}, ctx.controller"));
+    let skip = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("CAST s0, #{CAST_FREE}, #{v}"));
+    let after = t.pc();
+    if let Some(l) = t.lines.get_mut(skip) {
+        *l = format!("JUMP_IF_NOT r{d}, #{after}");
+    }
+    t.lines.push(format!("MOVE_SET s0, #{HAND}, #0"));
+}
+
+/// The register a discover earlier in the routine keeps its found card's mana
+/// value in (CR 701.57a, 608.2h): `ObjSet::Found(0)` read as a mana value.
+pub(crate) fn found(t: &Text<'_>) -> Result<String, Refusal> {
+    match t.bound_values.iter().rev().find(|b| b.0 == FOUND) {
+        Some(&(_, r)) => Ok(format!("r{r}")),
+        None => Err("compile:found card without discover".into()),
+    }
 }

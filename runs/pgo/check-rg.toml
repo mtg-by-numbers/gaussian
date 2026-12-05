@@ -1,0 +1,21 @@
+# tools/repro/fast.sh --check: the two-seat R/G mirror, 100 games; the fast binary's rows must equal release's byte for byte.
+[run]
+name = "pgo-check-rg"
+decks = ["rg", "rg", "rg", "rg"]
+lists = "names"
+standins = false
+orders = "cyclic"
+seeds = [1, 25]
+cap = 20000
+record = false
+out = "out/pgo-check-rg.jsonl"
+
+[game]
+seats = 2
+autopay = false
+
+[[seat]]
+policy = "uniform"
+
+[expect]
+panics = 0
