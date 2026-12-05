@@ -101,14 +101,9 @@ fn linked_changes_refuse() {
     );
 }
 
-/// `Effect::ReselectAttack` (M1Z-7, CR 508.7) and `Effect::TapAnyNumber`
-/// (M1Z-9, CR 118.12, 701.26a).
+/// `Effect::TapAnyNumber` (M1Z-9, CR 118.12, 701.26a).
 #[test]
 fn effects_refuse() {
-    stub(
-        refusal(Effect::ReselectAttack(ObjRef::Source)),
-        "engine:reselect attack not built",
-    );
     stub(
         refusal(Effect::TapAnyNumber {
             set: ObjSet::One(ObjRef::Source),
