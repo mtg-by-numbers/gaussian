@@ -125,9 +125,8 @@ fn plain_terms(t: &Value, read: &[&str]) -> Result<(), Refusal> {
         if read.contains(&k.as_str()) {
             continue;
         }
-        let inert = v.is_null()
-            || matches!(v, Value::Bool(false))
-            || v.arr().is_some_and(<[_]>::is_empty);
+        let inert =
+            v.is_null() || matches!(v, Value::Bool(false)) || v.arr().is_some_and(<[_]>::is_empty);
         if inert {
             continue;
         }
@@ -144,7 +143,10 @@ fn plain_terms(t: &Value, read: &[&str]) -> Result<(), Refusal> {
 /// A permission's `PlayPermission` node and its terms (empty for a bare one).
 fn permission(p: &Value) -> (&Value, Option<&Value>) {
     match p.get("permission") {
-        Some(inner) => (inner.get("PlayPermission").unwrap_or(&Value::Null), p.get("terms")),
+        Some(inner) => (
+            inner.get("PlayPermission").unwrap_or(&Value::Null),
+            p.get("terms"),
+        ),
         None => (p, None),
     }
 }

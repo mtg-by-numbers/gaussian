@@ -35,9 +35,7 @@ pub(crate) fn object_scope<T>() -> Result<T, Refusal> {
 pub(crate) const fn is_permit(c: &Change) -> bool {
     matches!(
         c,
-        Change::PlayFromTop { .. }
-            | Change::CastFromHandFree(_)
-            | Change::PlayFromGraveyardPerType
+        Change::PlayFromTop { .. } | Change::CastFromHandFree(_) | Change::PlayFromGraveyardPerType
     )
 }
 

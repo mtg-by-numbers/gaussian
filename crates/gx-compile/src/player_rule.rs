@@ -77,9 +77,7 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
             filter: crate::filter::compile(f, Site::Other, st)?,
         },
         // CR 601.3: the three play permissions (M1P-4).
-        c if crate::routine::m1p::permit::is_permit(c) => {
-            crate::routine::m1p::permit::rule(c, st)?
-        }
+        c if crate::routine::m1p::permit::is_permit(c) => crate::routine::m1p::permit::rule(c, st)?,
         _ => return Err("engine:player rule scope".to_owned()),
     })
 }

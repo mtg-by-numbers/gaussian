@@ -99,8 +99,14 @@ fn look_and_cast_from_the_top_lowers_to_play_from_top() {
 fn a_granted_rider_refuses_by_name() {
     let Some(r) = judge(TOP_RIDER) else { return };
     let got = r.err().unwrap_or_default();
-    assert!(got.contains(&"Operand::Term[SpellEffect/AddAbilityUntil]".to_owned()), "{got:?}");
-    assert!(!got.iter().any(|k| k.starts_with("PlayerRule::")), "{got:?}");
+    assert!(
+        got.contains(&"Operand::Term[SpellEffect/AddAbilityUntil]".to_owned()),
+        "{got:?}"
+    );
+    assert!(
+        !got.iter().any(|k| k.starts_with("PlayerRule::")),
+        "{got:?}"
+    );
 }
 
 /// CR 118.9, 601.3: a free cast from the hand covers every spell.
