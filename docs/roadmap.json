@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-12-05T04:30",
+  "as_of": "2026-12-05T05:00",
   "hours_day": "2026-11-29",
   "end": "2026-12-31",
   "milestones": [
@@ -61,11 +61,11 @@
           "name": "M1+: five precon lists with no stand-ins, and the whole Foundations set",
           "start": "2026-12-16",
           "end": "2026-12-16",
-          "state": "planned",
-          "measure": "lists compile 96, 98, 61, 97 and 95 of 100 (all five commanders compile; 53 distinct cards blocked, 39 of them in list three); the Foundations set: 325 of 517 cards compile, 192 blocked (measured on main at the M1+ scope, before #2225)",
+          "state": "active",
+          "measure": "in work: the seam is merged (#2249: stub files for 25 lanes, IR 44, a per-seat this-turn damage tally; every new variant refused by name, no census change per #2249); the permit, dig and repl chunks are running. Start measure: lists compile 96, 98, 61, 97 and 95 of 100 (all five commanders compile; 53 distinct cards blocked, 39 of them in list three); the Foundations set: 325 of 517 cards compile, 192 blocked (measured on main at the M1+ scope, before #2225)",
           "after": ["M1B", "WS"],
-          "gate": "one protected seam first; an owner question is open (the turn tallies change state bytes of existing games)",
-          "done_when": "each of the five lists compiles all 100 cards and every Foundations card compiles or is refused by name; planned, starts after the seam"
+          "gate": "the seam is in (#2249); lanes land one file set each",
+          "done_when": "each of the five lists compiles all 100 cards and every Foundations card compiles or is refused by name"
         },
         {
           "id": "M1",
@@ -175,7 +175,7 @@
           "start": "2026-12-04",
           "end": "2026-12-08",
           "state": "active",
-          "measure": "26 to 48 of 200 games excluded earlier; in the 1000-seed run at 605f78fbd no game is excluded, and gaussian reports 0, 5 and 3 unencodable decisions (fixed, heuristic, random), all after the game's first difference; the canonical mana plan reads a proved two-unit arm (#2210), unless-you-pay is posed as UNLESS (#2213), combat damage as DIVISION (#2218), trample over planeswalkers asks the excess split (#2229, CR 702.19c)",
+          "measure": "26 to 48 of 200 games excluded earlier; in the 1000-seed run at 605f78fbd no game is excluded, and gaussian reports 0, 5 and 3 unencodable decisions (fixed, heuristic, random), all after the game's first difference; the canonical mana plan reads a proved two-unit arm (#2210), unless-you-pay is posed as UNLESS (#2213), combat damage as DIVISION (#2218), trample over planeswalkers asks the excess split (#2229, CR 702.19c); the blocker walk offers BLOCK on a menace attacker only while a second blocker is possible (#2246, CR 702.111b); a divided spell's later target lists leave out earlier picks (#2233, CR 115.3)",
           "after": [],
           "gate": "none",
           "done_when": "zero games excluded on the substituted lists over 200 seeds per policy"
@@ -212,7 +212,7 @@
           "start": "2026-12-04",
           "end": "2026-12-09",
           "state": "active",
-          "measure": "leader, follower and driver write and follow the M record; the probe reads mana-add events, each colour option alone (#1955); offered-source sets report-only (XPAY4, XPAY5); payment class not zero; the canonical mana plan reads a proved two-unit arm (#2210), an unless-you-pay election is marked and posed as UNLESS (#2213), combat damage is posed as DIVISION (#2218); a must payment gets its cost entry (#2228, CR 118.12)",
+          "measure": "leader, follower and driver write and follow the M record; the probe reads mana-add events, each colour option alone (#1955); offered-source sets report-only (XPAY4, XPAY5); payment class not zero; the canonical mana plan reads a proved two-unit arm (#2210), an unless-you-pay election is marked and posed as UNLESS (#2213), combat damage is posed as DIVISION (#2218); a must payment gets its cost entry (#2228, CR 118.12); a source with five two-of-one-colour alternatives counts as two units of any one colour it picks (#2247, CR 605.3a)",
           "after": [
             "X-ADAPT"
           ],
@@ -455,7 +455,7 @@
           "start": "2026-12-04",
           "end": "2026-12-05",
           "state": "active",
-          "measure": "S-a, S-c1 and the M1T, M1-IR2 and M1Z seams in (#1893, #1948, #1977, #2094); one wave seam per wave: IR 35 (#2136: Saga, split, double-faced, Rooms, bands, Prepare, Mutate, unearth, kicked-only target), 36 (#2157), then 37 to 39 (#2166, #2170, #2175), every new variant refused by name; IR 40 with the M1 combat seam (#2201: ReselectAttack, event kind 94, RESELECT, `Cond::DuringStep`, a declared-defender facts field), 41 (#2211: `TriggerEvent::AttacksWith`) 42 (#2221: `Casting::KickerCost`) and 43 (#2238: `TriggerEvent::Countered`), live; S-b to design",
+          "measure": "S-a, S-c1 and the M1T, M1-IR2 and M1Z seams in (#1893, #1948, #1977, #2094); one wave seam per wave: IR 35 (#2136: Saga, split, double-faced, Rooms, bands, Prepare, Mutate, unearth, kicked-only target), 36 (#2157), then 37 to 39 (#2166, #2170, #2175), every new variant refused by name; IR 40 with the M1 combat seam (#2201: ReselectAttack, event kind 94, RESELECT, `Cond::DuringStep`, a declared-defender facts field), 41 (#2211: `TriggerEvent::AttacksWith`) 42 (#2221: `Casting::KickerCost`) and 43 (#2238: `TriggerEvent::Countered`) and 44 (#2249: the M1+ seam, lane stub files and appended variants refused by name), live; S-b to design",
           "after": [],
           "gate": "signed (D-NW-2, D-NW-3); no behaviour change, proven by equal census ids and ledger",
           "done_when": "the M1 tail and every later family edit only their own files: hooks, program codes and compile registration each take one line per family, and the 14 gate rows stay within 0.25%"
@@ -686,7 +686,7 @@
           "start": "2026-12-04T10:43",
           "end": "2026-12-12",
           "state": "active",
-          "measure": "uniform-random baseline proven, keywords and colours on the view, CardFacts and the hbot frame with its land drop in; HB3 to HB9 in, HB10 queued",
+          "measure": "uniform-random baseline proven, keywords and colours on the view, CardFacts and the hbot frame with its land drop in; the search seat can follow hbot's card facts as the walk (#2245); HB3 to HB9 in, HB10 queued",
           "after": [
             "BOT-H"
           ],
@@ -724,7 +724,7 @@
           "start": "2026-12-04T11:49",
           "end": "2026-12-14",
           "state": "active",
-          "measure": "PUCT tree, edge keys and macro edges in; first tree-against-heuristic A/B report-only; a settled leaf, widening and a transposition table (default off) in (#2061, #2066, #2069); leaf waits on hbot; a cast's payment plans as macro edges behind `Config.payment_plans` (#2135, #2137, #2197); objects with the same card and different public state are different edges (#2078); opponent narrowing, skip-pass and pair-arm knob suffixes in (#2191)",
+          "measure": "PUCT tree, edge keys and macro edges in; first tree-against-heuristic A/B report-only; a settled leaf, widening and a transposition table (default off) in (#2061, #2066, #2069); leaf waits on hbot; a cast's payment plans as macro edges behind `Config.payment_plans` (#2135, #2137, #2197); objects with the same card and different public state are different edges (#2078); opponent narrowing, skip-pass and pair-arm knob suffixes in (#2191); the seat plays the payment plan it chose and a played-card leaf arm is in, default-off (#2245, no default moved)",
           "after": [
             "S0",
             "S1"
@@ -752,7 +752,7 @@
           "start": "2026-12-04",
           "end": "2026-12-23",
           "state": "active",
-          "measure": "each world dealt once and copied after (#2046), an exact gap stop (#2037), no repeated (candidate, world) pair (#2013) in; resume left",
+          "measure": "each world dealt once and copied after (#2046), an exact gap stop (#2037), no repeated (candidate, world) pair (#2013) in; a redeal moves hidden rows with their cards, first pull per world -90% and world plus pull -49% Ir, exact (per #2243); resume left",
           "after": [
             "S2",
             "S3"
@@ -954,7 +954,7 @@
           "start": "2026-12-04",
           "end": "2026-12-08",
           "state": "active",
-          "measure": "fork by use, one-link table, chars scope and tap patches, dirty-reach block read, release index cache in; a size counts over its members (#1889), one reach per batch (#1947); SP4, PERF-RC1 left; fork copies only the used part of the derived regions and a seat view builds its offset table lazily (#2143), control events fold the frame kinds over a region view the compiler can drop (#2183); the #2184 per-decision target of 2.1x: hot event folds and the step loop (#2217), a cast listing that tests the pay before the target search (#2216), derived views that skip unchanged entries and seat-only markings (#2220)",
+          "measure": "fork by use, one-link table, chars scope and tap patches, dirty-reach block read, release index cache in; a size counts over its members (#1889), one reach per batch (#1947); SP4, PERF-RC1 left; fork copies only the used part of the derived regions and a seat view builds its offset table lazily (#2143), control events fold the frame kinds over a region view the compiler can drop (#2183); the #2184 per-decision target of 2.1x: hot event folds and the step loop (#2217), a cast listing that tests the pay before the target search (#2216), derived views that skip unchanged entries and seat-only markings (#2220); the replacement index stays quiet for a counter event that changes no source entry (#2237)",
           "after": [],
           "gate": "one store-layout lane at a time",
           "done_when": "the activation listing tests the full potential first, the chars refresh visits its own dirty slots, and real-card start-up skips the re-hash, each with equal game hashes and no gated row up"
@@ -1006,7 +1006,7 @@
           "end": "2026-12-31",
           "state": "active",
           "open": true,
-          "measure": "roadmap and site in step every 6 hours; articles 15 and 16 in, then six more (search knobs, card layouts, engine interfaces, layers, filter lowering, turn history), tall and repeated figures cut and flowcharts dropped (#2097, #2141, #2151); the waves part has one Dependencies between waves graph (#2232); the cheaper-decisions article is in (#2239)",
+          "measure": "roadmap and site in step every 6 hours; articles 15 and 16 in, then six more (search knobs, card layouts, engine interfaces, layers, filter lowering, turn history), tall and repeated figures cut and flowcharts dropped (#2097, #2141, #2151); the waves part has one Dependencies between waves graph (#2232); the cheaper-decisions article is in (#2239); the pipeline lane list takes seat branch prefixes chunk/, xe/ and bug/ into the cr lane (#2241)",
           "after": [
             "F4"
           ],

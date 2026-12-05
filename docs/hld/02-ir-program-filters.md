@@ -485,6 +485,14 @@ by `gx-view::trig_index`). `gx-front::lower::lanes::core_trig` lowers the
 `Cast`-by-a-player shape; "this spell is countered", a set `from` and any other
 object refuse by name.
 
+**The M1+ seam** (IR 44; per #2249). One append-only IR bump gives the M1+ lanes
+their shapes: new `Expr::TurnHistory`, `Cond::ActivePlayerIs`, effects such as
+`AddCombatAfterThis`, `PutAttacking`, `Fight` and `CreateEmblem`, further
+counter kinds, and eight opcodes in the overflow group (0xA6 to 0xAD). Every
+appended variant is refused by its lane's name (`engine:m1p <lane> not built`)
+until that lane lands, so no card behaves differently. Each lane has its own
+stub files in the front, compile and mutant trees.
+
 **An Nth occurrence in a turn** (`gx-front::lower::ability::event`,
 M1L-14; CR 603.2, 119.9, 121.2). "Whenever you draw your second card each
 turn" and "whenever you gain life for the first time each turn" are
