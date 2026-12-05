@@ -5,7 +5,7 @@
 # and that upkeep has passed). The stand-in's payment is out of scope here:
 # its trigger costs its controller one life.
 scenario a-countered-echo-trigger-does-not-ask-again
-cites 702.30a
+cites 702.30 702.30a
 source cr-rule 702.30a
 seats 4
 format commander
