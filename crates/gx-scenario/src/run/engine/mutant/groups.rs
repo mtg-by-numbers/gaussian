@@ -172,4 +172,5 @@ groups! {
     r5_block::R5Block + HOMES + SCOPED + POINTS,
     r5_effects::R5Effects + HOMES + SCOPED + POINTS,
     r5_choose::R5Choose + HOMES + SCOPED + POINTS,
+    r5_resolve::R5Resolve + HOMES + SCOPED + POINTS,
 }
