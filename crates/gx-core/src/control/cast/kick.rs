@@ -14,7 +14,9 @@ use gx_view::chars;
 use gx_view::derive::Program;
 
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
-use super::{ADDL_AT, CURSOR, FLAGS, PART, announce, ask, costmods, flag, origin, total};
+use super::{
+    ADDL_AT, CURSOR, FLAGS, PART, announce, ask, costmods, flag, kick_cost, origin, total,
+};
 use crate::legal::{Sink, class, code};
 use crate::{cost, mana};
 
@@ -129,7 +131,7 @@ pub(super) fn advance<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     while let Some(rec) = at(cx.g, prog, o.slot, i) {
         let offer = match pay.as_ref() {
             Some(p) if rec.multikicker() => p.max_multi(rec.pips) >= 1,
-            Some(p) => p.pays_extra(rec.pips),
+            Some(p) => p.pays_extra(rec.pips) && kick_cost::payable(cx, seat, o, &rec)?,
             None => false,
         };
         if offer {
@@ -172,7 +174,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let hi = if rec.multikicker() {
         u32::from(p.max_multi(rec.pips))
     } else {
-        u32::from(p.pays_extra(rec.pips))
+        u32::from(p.pays_extra(rec.pips) && kick_cost::payable(cx, seat, o, &rec)?)
     };
     for v in 0..=hi.min(crate::legal::LIST as u32) {
         if !sink.push(code(class::CHOOSE, v)) {
@@ -212,7 +214,9 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         }
         casting::kick::with_multi(prev, v as u8)
     } else {
-        if v > 1 || (v == 1 && !pay.pays_extra(rec.pips)) {
+        if v > 1
+            || (v == 1 && !(pay.pays_extra(rec.pips) && kick_cost::payable(cx, seat, o, &rec)?))
+        {
             return Err(StepError::OutOfRange);
         }
         if v == 1 {

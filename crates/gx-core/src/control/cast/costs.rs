@@ -1,5 +1,6 @@
 //! `gx-core::control::cast::costs`: stage `COSTS`, the alternative cost's
-//! non-mana parts (CR 601.2b, 601.2h).
+//! non-mana parts (CR 601.2b, 601.2h) and a paid kicker's sacrifice (CR
+//! 702.33a, 118.3, `kick_cost`).
 //!
 //! A face with a [`gx_prog::casting::flag::ALTERNATIVE`] record whose `alt` is
 //! a [`leg::TAP_UNTAPPED`] leg taps `n` untapped permanents its caster controls
@@ -11,8 +12,12 @@
 //! abandoned exactly as an unpayable total is (CR 118.6): the undo mark rolls
 //! the tap, the spell's move and the frame back.
 //!
+//! A kicked record's [`leg::SACRIFICE`] leg is paid the same way, one `Choose`
+//! per permanent the caster controls that passes its filter, each answered by
+//! its `Sacrifice` move at once.
+//!
 //! Cost: `TOTAL` routes a cast here only when the caster took the alternative
-//! (`flag::ALT`); every other cast never enters this stage. An alternative
+//! (`flag::ALT`) or a kick with a sacrifice; every other cast never enters this stage. An alternative
 //! with no tap part pays one `flags` test here and no battlefield walk.
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
@@ -26,12 +31,12 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::CastFrame;
-use gx_state::zone::{self, status};
+use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
 
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
-use super::{CURSOR, FLAGS, SEAT, abandon, ask, flag, obj, stage};
+use super::{ADDL_AT, CURSOR, FLAGS, SEAT, abandon, ask, flag, obj, stage};
 use crate::act::Acted;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
@@ -43,18 +48,20 @@ const PENDING: usize = offset_of!(CastFrame, reserve);
 /// A candidate's code operand: slot `i` is `i + 16`, as targets are.
 const SLOT_BASE: u32 = crate::legal::operand::OBJECT_BASE;
 
-/// The alternative cost's tap leg, when the frame took the alternative and
-/// the face offers a tap part (CR 601.2b, 118.9): one `flags` test for an
-/// alternative cost whose record has none.
-fn tap_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// The leg this cast pays at stage `COSTS`: the alternative cost's tap part
+/// when the frame took the alternative (CR 601.2b, 118.9), else the sacrifice
+/// of a kicker the caster paid (CR 702.33a, 118.3). One `flags` test for an
+/// alternative cost whose record has no tap part, and for any other cast.
+fn cost_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     o: ObjRef,
 ) -> Option<Leg> {
-    if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT == 0 {
-        return None;
-    }
     let prog = cx.env.derive.prog;
+    if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT == 0 {
+        let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
+        return super::kick_cost::leg(cx.g, prog, o.slot, addl);
+    }
     let (card, face) =
         cx.g.regions()
             .slots
@@ -65,9 +72,10 @@ fn tap_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The permanent in `si` as a candidate for leg `l` (CR 602.2b, 601.2h): on
-/// the battlefield, untapped, not phased out, controlled by `seat`, passing the
-/// leg's filter, and not kept untapped by a `class::CANT` tap replacement (CR
-/// 101.2, 614.17c). Expects `Chars` and `ReplIndex` pulled.
+/// the battlefield, untapped (a tap leg only), not phased out, controlled by
+/// `seat`, passing the leg's filter, and not kept untapped by a `class::CANT`
+/// tap replacement (CR 101.2, 614.17c). Expects `Chars` pulled, and
+/// `ReplIndex` for a tap leg.
 fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
@@ -81,7 +89,11 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let s = r.slots.get(si)?;
         (s.zone, s.status, s.incarnation, r.n)
     };
-    if z != zone::battlefield(n) || st & (status::TAPPED | status::PHASED_OUT) != 0 {
+    let taps = l.kind == leg::TAP_UNTAPPED;
+    if z != zone::battlefield(n)
+        || st & status::PHASED_OUT != 0
+        || (taps && st & status::TAPPED != 0)
+    {
         return None;
     }
     if check_tap && super::convoke::tap_prohibited(cx, si as u16) {
@@ -118,7 +130,7 @@ fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     mut f: impl FnMut(ObjRef) -> bool,
 ) -> Result<(), StepError> {
     cx.pull(ViewId::Chars)?;
-    let check_tap = super::convoke::pull_tap_repl(cx)?;
+    let check_tap = l.kind == leg::TAP_UNTAPPED && super::convoke::pull_tap_repl(cx)?;
     let mut walk = super::SlotWalk::empty();
     {
         let r = cx.g.regions();
@@ -146,7 +158,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     o: ObjRef,
     seat: u8,
 ) -> Result<Flow, StepError> {
-    let Some(l) = tap_leg(cx, f, o) else {
+    let Some(l) = cost_leg(cx, f, o) else {
         return cx.set_pc(f.at, stage::MANA).map(|()| Flow::Continue);
     };
     let picked = cx.read(f.at as usize + CURSOR, 1) as u16;
@@ -174,7 +186,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 ) -> Result<(), StepError> {
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     let o = obj(cx, f);
-    let Some(l) = tap_leg(cx, f, o) else {
+    let Some(l) = cost_leg(cx, f, o) else {
         return Ok(());
     };
     let picked = cx.read(f.at as usize + CURSOR, 1) as u16;
@@ -200,7 +212,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     }
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     let o = obj(cx, f);
-    let Some(l) = tap_leg(cx, f, o) else {
+    let Some(l) = cost_leg(cx, f, o) else {
         return Err(StepError::OutOfRange);
     };
     let picked = cx.read(f.at as usize + CURSOR, 1) as u16;
@@ -212,10 +224,21 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         .and_then(|s| u16::try_from(s).ok())
         .ok_or(StepError::OutOfRange)?;
     cx.pull(ViewId::Chars)?;
-    let check_tap = super::convoke::pull_tap_repl(cx)?;
+    let check_tap = l.kind == leg::TAP_UNTAPPED && super::convoke::pull_tap_repl(cx)?;
     let obj = fits(cx, o, seat, &l, usize::from(si), check_tap).ok_or(StepError::OutOfRange)?;
     cx.set(f.at as usize + PENDING, 1, u64::from(si) + 1)?;
-    let ev = [Event::tap(0, obj.to_u32())];
+    // CR 701.21a: a sacrifice moves the permanent to its owner's graveyard.
+    let ev = if l.kind == leg::SACRIFICE {
+        let owner =
+            cx.g.regions()
+                .slots
+                .get(si as usize)
+                .map_or(0, |s| s.owner());
+        let to = pack_dest(zone::graveyard(usize::from(owner)), Pos::Top);
+        [Event::zone_move(0, obj.to_u32(), to, Cause::Sacrifice)]
+    } else {
+        [Event::tap(0, obj.to_u32())]
+    };
     let env = &mut *cx.env;
     let acted = crate::act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, &ev, &[], &[])
         .map_err(|e| super::super::replace::step_error(e, f))?;
@@ -257,4 +280,21 @@ fn paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return cx.set(f.at as usize + CURSOR, 1, picked.saturating_add(1));
     }
     Ok(())
+}
+
+/// How many permanents `seat` controls that may pay the sacrifice leg `l` for
+/// the spell `o` (CR 702.33a, 118.3): the spell is on the stack, so it is
+/// never one of them. Pulls `Chars`.
+pub(super) fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    seat: u8,
+    l: &Leg,
+) -> Result<u16, StepError> {
+    let mut have = 0u16;
+    each(cx, o, seat, l, |_| {
+        have = have.saturating_add(1);
+        have < l.n
+    })?;
+    Ok(have)
 }
