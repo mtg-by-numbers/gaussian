@@ -209,6 +209,8 @@ struct Listing<const MODS: bool, const FLEX: bool> {
     paid: Option<(u16, u8, bool)>,
     /// The battlefield's cost modifiers for the seat, once a card needs them.
     active: Option<costmods::Active>,
+    /// The cells-only walk was tried before any target search, to pay first (`list_help`).
+    tried: bool,
 }
 
 impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
@@ -220,6 +222,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             full: None,
             paid: None,
             active: None,
+            tried: false,
         }
     }
 
@@ -369,8 +372,7 @@ fn castable_card<
     {
         return Ok(false);
     }
-    // Pay before targets once the potential is filled (`list_help::pay_first`).
-    if !MODS && !FLEX && !command && memo.has_pot() {
+    if !MODS && !FLEX && !command && list_help::cells_first(cx, memo, seat) {
         return list_help::pay_first(cx, memo, seat, (slot, card, face), &spell);
     }
     // CR 700.2a: a modal spell whose every target is not to be had may still

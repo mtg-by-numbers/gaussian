@@ -123,6 +123,46 @@ fn list_with<
     true
 }
 
+/// Whether the listing holds its potential, trying the cells-only walk once
+/// first when it does not, so that [`pay_first`] can run before any target
+/// search. Only the cells-only walk is tried here, never the full one: it
+/// moves no counter (`env.mana_approx` counts only in the full walk), and it
+/// is tried only while `SbaCand` (with `Ce` and `Chars`, its closure) is
+/// fresh, as the priority listing's pull leaves it, so its pulls of those
+/// views do nothing; it pulls `TrigIndex` only for a program with mana
+/// triggers, for which it returns at once, and nothing in the listing writes
+/// the store. Should it fail or need the full walk anyway, nothing is kept and
+/// the listing goes on as before: targets first, then `fill_pot` (which walks
+/// the cells again, then the full potential), so the full walk runs, and
+/// counts, exactly where it did.
+#[inline]
+pub(super) fn cells_first<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    seat: u8,
+) -> bool {
+    if memo.has_pot() || memo.tried {
+        return memo.has_pot();
+    }
+    // Only over fresh views: then the walk's pulls of them change nothing.
+    if !gx_view::derive::fresh_by_mask(&*cx.d, gx_view::derive::ViewId::SbaCand) {
+        return false;
+    }
+    memo.tried = true;
+    let mut cells = [0u32; gx_state::event::mana::CELLS];
+    if let Ok(true) = super::super::activate::potential_cells_only(cx, seat, &mut cells) {
+        memo.cells = Some(cells);
+    }
+    memo.has_pot()
+}
+
 /// The plain path's test once the listing holds its potential: the pay test
 /// first, a few compares, then the target search, which walks zones. The
 /// answer is the conjunction [`castable_card`](super::castable_card) computes
