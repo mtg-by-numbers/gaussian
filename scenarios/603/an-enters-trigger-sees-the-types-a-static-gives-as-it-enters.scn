@@ -1,0 +1,38 @@
+# Continuous effects that modify characteristics of a permanent do so the
+# moment the permanent is on the battlefield: it is never on the battlefield
+# with its unmodified characteristics (CR 603.6b). A land whose own static
+# ability makes it a creature is played, and a watcher that waits for a creature
+# entering hears it; an artifact that stays only an artifact is not heard.
+scenario an-enters-trigger-sees-the-types-a-static-gives-as-it-enters
+cites 603.6b
+source cr-rule 603.6b
+seats 2
+format duel
+tag trigger layer entry
+def "Gong Dial" artifact triggered enters from "creature" "GAIN_LIFE ctx.controller, #1; RET"
+def "Living Grove" land 2/2 add-type creature self
+def "Plain Relic" artifact
+
+[setup]
+card p1 battlefield "Gong Dial" as @gong
+card p1 hand "Living Grove" as @living
+card p1 hand "Plain Relic" as @plain
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @plain battlefield
+
+[expect]
+zone @plain battlefield
+events TriggerPend 0
+
+[actions]
+p1 play @living
+
+[expect]
+zone @living battlefield
+has-type @living creature
+events TriggerPend 1
