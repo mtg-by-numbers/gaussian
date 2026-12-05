@@ -224,11 +224,9 @@ fn literal(
         }
         // Seam M1-IR2 (M1L-25): built by that lane.
         Filter::Counters { .. } => return Err("engine:counter filter not built".into()),
-        // CR 120.2a, 510.2: the candidate's controller is a seat the source dealt
-        // combat damage this turn (`FilterCx::mark`, one mask test).
         Filter::DealtDamageToControllerBySource => Lit::Atom(
             atom::DEALT_TO_CONTROLLER,
-            if neg { cmp::NE } else { cmp::EQ },
+            [cmp::EQ, cmp::NE][usize::from(neg)],
             1,
         ),
         // CR 607.2a: built by CORE-2 (`routine::linked::exiled_with`).
