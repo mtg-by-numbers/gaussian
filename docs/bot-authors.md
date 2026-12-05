@@ -150,23 +150,22 @@ proposed and not on main ([page 25](blog/25-belief-signals-mixing.md) has the si
 
 ## 3. Register it and play it
 
-A runner seats a bot by name, and names come from one table, `gx_policy::registry`. Today
-that table is a closed list in the gaussian tree, so this is done in a checkout: add the
-file, nine registry lines and the bot's line in the tests that pin the names, then play
-paired games against the default bot. [Track A](bot-howto.md#track-a-a-bot-in-the-gaussian-tree)
-has every step, the commands and the run made for this bot: over ten seeds it wins no more
-and no less often than the default bot by a margin the run can show, and finishes in worse
-places.
+A runner seats a bot by name. In the gaussian tree the names come from one table,
+`gx_policy::registry`: add the file, nine registry lines and the bot's line in the tests
+that pin the names, then play paired games against the default bot.
+[Track A](bot-howto.md#track-a-a-bot-in-the-gaussian-tree) has every step, the commands and
+the run made for this bot: over ten seeds it wins no more and no less often than the default
+bot by a margin the run can show, and finishes in worse places.
 
 ## 4. The same bot as your own crate
 
 The trait is public and the crates build as git dependencies, so the same file compiles
 and plays in a crate of your own, pinned to a gaussian commit. What that crate does not
-get today is a runner: none takes a policy it was not built with, so you bring a table loop
-of your own. [Track B](bot-howto.md#track-b-a-bot-in-your-own-crate) has the manifest, the
-loop, an encoder of your own held to the conformance kit, and a bot that carries weights.
-The seam that removes the loop is a registry passed to the runners as a value, the way the
-encoder registry already is. It is designed and not on main.
+gets is the same runner: a `gx_policy::Policies` value is the registry, your `main` registers
+the bot into it and hands it to the paired harness (`gx_run::pair::main_with`), and
+`gx_run::botkit::check` holds the bot to the rules the tree's series test does.
+[Track B](bot-howto.md#track-b-a-bot-in-your-own-crate) has the manifest, that `main`, an
+encoder of your own held to the encoder kit, and a bot that carries weights.
 
 ## 5. Plugging into the evaluation interface
 
@@ -235,7 +234,7 @@ date.
   falls back to: `heuristic.rs`. A wrapper already in the tree: `with_facts.rs`.
 - What a bot reads: `crates/gx-encode/src/view.rs` (`SeatView`, `Pending`),
   `crates/gx-encode/src/facts.rs` (printed card facts), `crates/gx-core/src/legal.rs` (action classes).
-- The paired harness: `crates/gx-search/examples/pair/`; a whole driver loop in one file:
+- The paired harness: `crates/gx-run/src/pair/`; a whole driver loop in one file:
   `crates/gx-bench/examples/policy_cost.rs`.
 - Encoders and the kit: `crates/gx-encode/src/encoder.rs`, `registry.rs`, `kit.rs`,
   `tests/conformance.rs`; the net header: `crates/gx-infer/src/net.rs`, `tests/net_header.rs`.

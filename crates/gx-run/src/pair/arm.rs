@@ -18,8 +18,8 @@ use gx_state::scratch::n4::Scratch;
 use gx_view::ce::part::Program;
 use gx_view::derive::Buffer;
 
-use crate::game::{Dv, St};
-use crate::search_arm;
+use crate::pair::game::{Dv, St};
+use crate::pair::search_arm;
 
 /// The position an arm answers from: the store, the `derived` buffer, the
 /// `Scratch` the decision's legal list was posed in, and the program the game

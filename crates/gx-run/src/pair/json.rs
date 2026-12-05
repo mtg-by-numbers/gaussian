@@ -5,8 +5,8 @@
 //! `commit`, its `command` and its `seats`, and a clock or a machine name
 //! would make two runs of the same commit look different.
 
-use crate::seq::{Seq, Verdict};
-use crate::stats::{self, Estimate};
+use crate::pair::seq::{Seq, Verdict};
+use crate::pair::stats::{self, Estimate};
 
 /// The document's schema version. A field's meaning changing bumps it.
 pub const SCHEMA: u32 = 2;
@@ -208,7 +208,7 @@ pub fn render(r: &Report<'_>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::stats::estimate as interval;
+    use crate::pair::stats::estimate as interval;
 
     fn sample() -> String {
         let command = vec![
@@ -245,7 +245,7 @@ mod tests {
             win_share: interval(&[0.0, 0.5], 0.25),
             place: interval(&[2.0, 3.0], 2.5),
             by_seat: &by_seat,
-            seq: Some(crate::seq::walk(&[0.0, 0.5], 0.25, 0.05, 2)),
+            seq: Some(crate::pair::seq::walk(&[0.0, 0.5], 0.25, 0.05, 2)),
             win_blocks: &[0.0, 0.5],
             place_blocks: &[2.0, 3.0],
         })

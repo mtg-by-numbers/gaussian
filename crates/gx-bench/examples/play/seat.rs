@@ -8,7 +8,7 @@
 //! The search's own simulations walk with `gx_policy::Heuristic` (D-SR4). The
 //! tree keeps the macro variant it chose at a declaration's first decision
 //! and plays the declaration's later decisions with `macro_step`, as the
-//! paired harness's search arm does (`gx-search/examples/pair/search_arm.rs`).
+//! paired harness's search arm does (`gx-run/src/pair/search_arm.rs`).
 //!
 //! A search's seed is `decision_seed(game seed, seat, ordinal)` over the
 //! seat's own decisions (`docs/seeding.md`), so a game stays a function of

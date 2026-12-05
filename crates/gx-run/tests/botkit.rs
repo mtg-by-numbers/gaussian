@@ -5,8 +5,7 @@
 gx_alloc::install!();
 
 use gx_encode::{Pending, SeatView};
-use gx_policy::registry::baseline;
-use gx_policy::{Ctx, Info, Policy, Tier};
+use gx_policy::{Ctx, Info, Policies, Policy, Tier};
 use gx_run::botkit::{Cfg, Failure, check};
 
 const INFO: Info = Info {
@@ -130,9 +129,9 @@ fn clocked_differs_on_replay() {
 
 #[test]
 fn registered_bots_pass() {
+    let policies = Policies::builtin();
     for name in ["hbot", "heuristic"] {
-        let make =
-            move || -> Box<dyn Policy + Send> { Box::new(baseline(name).expect("registered")) };
+        let make = || -> Box<dyn Policy + Send> { policies.make(name).expect("registered") };
         let r = check(&make, &cfg()).unwrap_or_else(|f| panic!("{name}: {f:?}"));
         // Two seeds: a series, each alone, and the replay of the first.
         assert_eq!(r.games, 5, "{name}: {r:?}");

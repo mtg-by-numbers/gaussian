@@ -10,6 +10,9 @@ DEPS = [
     "//crates/gx-state:gx_state",
     "//crates/gx-alloc:gx_alloc",
     "//crates/gx-front:gx_front",
+    "//crates/gx-search:gx_search",
+    "//crates/gx-view:gx_view",
+    "//crates/gx-prog:gx_prog",
 ]
 
 rust_library(
@@ -30,8 +33,8 @@ gx_census(
 
 gx_tests(
     lib = ":gx_run",
-    card_data = ["botkit"],
-    census_data = ["botkit"],
+    card_data = ["botkit", "outside_bot"],
+    census_data = ["botkit", "outside_bot"],
     oracle = ORACLE,
     deps = DEPS,
 )

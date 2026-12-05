@@ -123,7 +123,7 @@ pub struct Searcher<'a, P = Heuristic> {
     redeal: Redeal,
     tree: Tree,
     /// The transposition table, boxed so a searcher stays small enough to sit
-    /// beside the flat one in an enumerator (`examples/pair`).
+    /// beside the flat one in an enumerator (`crates/gx-run/src/pair/`).
     tt: Option<Box<Tt>>,
     program: &'a dyn Program,
 }

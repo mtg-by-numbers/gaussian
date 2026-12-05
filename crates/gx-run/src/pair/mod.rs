@@ -37,8 +37,6 @@
 //! Agreement tests measure how alike two arms are; this measures how often
 //! one beats the other. Neither picks an action.
 
-gx_alloc::install!();
-
 mod arm;
 mod game;
 mod json;
@@ -342,7 +340,7 @@ fn table(a: &Args) -> Result<game::Tables, String> {
 }
 
 /// `pair`'s run: the schedule, the statistics, the document and the summary.
-fn run(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String> {
+fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String> {
     // The arm's own name is the label a result is compared by, so a registry
     // alias cannot make two runs of one arm look like two arms.
     let t = table(a)?;
@@ -552,7 +550,16 @@ fn self_check(rows: &[Row], a: &Args, win_share: Estimate, place: Estimate) -> R
     Ok(())
 }
 
-fn main() -> ExitCode {
+/// Runs the harness over `argv` (the arguments after the program name), the
+/// arms of `policies` at the seats.
+pub fn run(argv: &[String], policies: &Policies) -> Result<(), String> {
+    let args = parse(argv)?;
+    execute(policies, &args, argv)
+}
+
+/// The program entry: reads `std::env::args`, prints a refusal, and exits 2
+/// for a bad command line and 1 for a failed run.
+pub fn main_with(policies: &Policies) -> ExitCode {
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let args = match parse(&argv) {
         Ok(a) => a,
@@ -561,7 +568,7 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    match run(&Policies::builtin(), &args, &argv) {
+    match execute(policies, &args, &argv) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("pair: {e}");
