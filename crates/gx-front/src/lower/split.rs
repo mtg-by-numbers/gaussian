@@ -107,7 +107,11 @@ pub fn combine(left: &Card, right: &Card) -> Result<Card, Refusal> {
         }
     }
     Ok(Card {
-        types: union(&left.types, &right.types),
+        types: if crate::toggle::on("split-types-left-only") {
+            left.types.clone()
+        } else {
+            union(&left.types, &right.types)
+        },
         supertypes: union(&left.supertypes, &right.supertypes),
         subtypes: union(&left.subtypes, &right.subtypes),
         cost: sum_cost(left.cost.as_ref(), right.cost.as_ref())?,

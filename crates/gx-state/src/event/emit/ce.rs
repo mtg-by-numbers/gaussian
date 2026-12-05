@@ -316,6 +316,50 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok((ObjRef::NONE, self.touched_src(src)))
     }
 
+    /// CR 400.7a, 112.4: a permanent spell moving from the stack to the
+    /// battlefield (`from`, `to`; never a `Create`) carries its effects to the
+    /// permanent. Journals every live record whose scope is the spell `old`
+    /// and says whether the move carries; [`Self::ce_carry_put`] rewrites the
+    /// scopes once the move is made.
+    pub(super) fn ce_carry_save(
+        &mut self,
+        old: u32,
+        (from, to): (u8, u8),
+        create: bool,
+        batch: u16,
+    ) -> Result<bool, EmitError> {
+        if create || from != zone::stack(self.n) || to != zone::battlefield(self.n) {
+            return Ok(false);
+        }
+        for k in 0..self.ce.len() {
+            if !bit(self.ce_free, k) && self.ce.get(k).is_some_and(|r| r.scope == old) {
+                self.save_ce(k, batch)?;
+            }
+        }
+        Ok(true)
+    }
+
+    /// CR 400.7a, 112.4: effects that changed the characteristics or
+    /// controller of a permanent spell keep applying to the permanent it
+    /// becomes: each live record scoped to the spell `old` now names `new`.
+    /// Its timestamp is the effect's own and does not change.
+    pub(super) fn ce_carry_put(&mut self, old: u32, new: ObjRef) -> bool {
+        let mut any = false;
+        if crate::mutant::on("ce-carry-dropped") {
+            return any;
+        }
+        for k in 0..self.ce.len() {
+            if !bit(self.ce_free, k)
+                && let Some(r) = self.ce.get_mut(k)
+                && r.scope == old
+            {
+                r.scope = new.to_u32();
+                any = true;
+            }
+        }
+        any
+    }
+
     /// `CeEnd` (CR 611.2b, 514.2): frees a record and its locked set.
     pub(super) fn fold_ce_end(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let k = ev.c() as usize;

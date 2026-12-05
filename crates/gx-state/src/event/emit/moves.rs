@@ -196,17 +196,12 @@ impl<B: MarkOps> Regions<'_, B> {
         let carry = self.face_carry(si, (from, to, cause), ev.batch)?;
         let facts = self.facts_move_save(si, (from, to), ev.batch)?;
         // CR 506.4: a combatant that moves leaves combat in this fold (10).
-        let combat = if create {
-            None
-        } else {
-            self.combat_leave_save(si, ev.batch)?
-        };
+        let combat = (!create).then(|| self.combat_leave_save(si, ev.batch));
+        let combat = combat.transpose()?.flatten();
         // CR 903.9a: a commander's pending-return bit follows its move (13).
-        let cmdr = if create {
-            None
-        } else {
-            self.commander_move_save(si, to, ev.batch)?
-        };
+        let cmdr = (!create).then(|| self.commander_move_save(si, to, ev.batch));
+        let cmdr = cmdr.transpose()?.flatten();
+        let ce_moves = self.ce_carry_save(ev.a, (from, to), create, ev.batch)?;
         let played = self.played_seat(ev, si, cause, to);
         if let Some(s) = played {
             self.save_seat(s, seat_at::LANDS_PLAYED, 1, ev.batch)?;
@@ -229,6 +224,7 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         let r = self.parts().zone_move(si as u16, from, to, pos, cause)?;
         self.header.damaged = damaged;
+        let rekeyed = ce_moves && self.ce_carry_put(ev.a, r);
         self.marks_sweep_put(swept);
         self.links_put(links);
         if let Some(s) = played {
@@ -258,6 +254,7 @@ impl<B: MarkOps> Regions<'_, B> {
                     was,
                     self.slots.get(si).map_or(0, |s| s.attached),
                 ),
+                rekeyed,
                 ..Touched::default()
             },
         ))

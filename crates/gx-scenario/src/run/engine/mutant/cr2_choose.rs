@@ -67,7 +67,7 @@ group! {
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::ApnapOneSeat, &["101.4a"]),
-    (M::ApnapStartsLate, &["121.2c"]),
+    (M::ApnapStartsLate, &["121.2c", "701.55d"]),
     (M::StartChoiceAskedLate, &["101.4e"]),
     (M::ChoicesSwapped, &["101.4c"]),
     (M::OptionalForced, &["121.3", "121.3a"]),

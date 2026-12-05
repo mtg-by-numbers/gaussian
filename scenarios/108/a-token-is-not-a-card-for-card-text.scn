@@ -4,7 +4,7 @@
 # creature card is put into an opponent's graveyard from anywhere gains it
 # once, not twice, when a creature card and a creature token die together.
 scenario a-token-is-not-a-card-for-card-text
-cites 108.2
+cites 108.2 108.2b
 source cr-rule 108.2
 seats 4
 format commander

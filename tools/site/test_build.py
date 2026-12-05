@@ -350,3 +350,53 @@ class CoreScaling(unittest.TestCase):
     def test_a_report_without_markers_leaves_the_page_alone(self):
         self.assertEqual(self.build.with_core_scaling(self.PAGE, "# Report\n\nNo section.\n"), self.PAGE)
         self.assertEqual(self.build.with_core_scaling(self.PAGE, None), self.PAGE)
+
+
+class EvalPanel(unittest.TestCase):
+    """The evaluation panel (docs/eval/README.md, tools/eval/panel.py): drawn from the report job's panel,
+    and "no run yet" with none."""
+
+    FIXTURE = os.path.join(ROOT, "tools", "eval", "fixture", "panel.json")
+
+    @classmethod
+    def setUpClass(cls):
+        os.makedirs(SPIKE, exist_ok=True)
+        cls.build, _ = _load_build()
+
+    def setUp(self):
+        if self.build is None:
+            self.skipTest("markdown package unavailable in this Python environment")
+
+    def _page(self, panel_file):
+        with mock.patch.dict(os.environ, {"EVAL_PANEL_FILE": panel_file}):
+            return self.build.Site(offline=True).render(self.build.EVAL_PAGE)
+
+    def test_the_page_has_a_tile_and_a_trend_per_measure_from_the_panel(self):
+        import panel
+        page = self._page(self.FIXTURE)
+        self.assertNotIn("<!-- eval:panel -->", page)
+        self.assertEqual(page.count('<div class="stat">'), len(panel.MEASURES))
+        self.assertEqual(page.count('class="evtrend"'), len(panel.MEASURES))
+        for _, label, _, _ in panel.MEASURES:
+            self.assertIn(f'<span class="stat-q">{label}</span>', page)
+        self.assertIn("measured at commit <code>fixture-d</code>", page)
+        self.assertNotIn(f"<span class=\"stat-v\">{panel.NO_RUN}</span>", page)
+
+    def test_a_stage_worse_calibrated_and_below_the_band_reads_diverging(self):
+        page = self._page(self.FIXTURE)
+        self.assertRegex(page, r"<code>g-learned</code>.*?<strong>diverging</strong>")
+        self.assertRegex(page, r"<code>b-settled</code>.*?<strong>converging</strong>")
+        self.assertRegex(page, r"<code>c-counted</code>.*?<strong>flat</strong>")
+
+    def test_with_no_artifact_each_tile_says_no_run_yet_and_the_build_passes(self):
+        import panel
+        missing = os.path.join(SPIKE, "no-such-panel.json")
+        page = self._page(missing)
+        self.assertEqual(page.count(f'<span class="stat-v">{panel.NO_RUN}</span>'), len(panel.MEASURES))
+        with mock.patch.dict(os.environ, {"EVAL_PANEL_FILE": missing}), redirect_stdout(io.StringIO()):
+            self.build.Site(offline=True).check()
+
+    def test_the_panel_check_passes_on_the_fixture(self):
+        import panel
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(panel.check(), 0)

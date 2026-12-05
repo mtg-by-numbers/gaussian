@@ -1,16 +1,10 @@
 # Hexproof from red and blue prevents opponents' red or blue spells from
 # targeting the permanent while allowing opponents' white spells and the
-# controller's own red spells (CR 702.11d). CR 702.11e (losing hexproof loses
-# hexproof-from; targeting as though it lacked hexproof; finding a hexproof
-# card) is untested here because the scenario DSL has no keyword-specific
-# removal word (only lose-abilities) and the engine has no ignore-hexproof or
-# hexproof-search effects. CR 702.11f and 702.11g (two-quality and
-# each-characteristic shorthands acting as separate hexproof abilities) are
-# untested because hexproof-from is stored as one keyword bit plus a single
-# printed colour/type mask with no per-quality removal or each-characteristic
-# expansion.
+# controller's own red spells (CR 702.11d); naming two qualities behaves as two
+# separate hexproof abilities (CR 702.11f). CR 702.11e (losing hexproof) is
+# observed in losing-hexproof-loses-hexproof-from.
 scenario hexproof-from-blocks-matching-opponent-spells
-cites 702.11d
+cites 702.11d 702.11f
 source cr-rule 702.11d
 seats 2
 format duel

@@ -26,10 +26,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::ImpulseWindowOutlives,
-    &["601.3", "513.1", "305.2"],
+    &["601.3", "513.1", "305.2", "111.10t"],
     &[
         "exiled-cards-playable-until-a-window-ends",
         "a-land-exiled-this-way-is-played-as-the-land-drop",
+        "a-junk-token-exiles-the-top-card-to-play",
     ],
 )];
 

@@ -1,0 +1,45 @@
+//! `gx-scenario::run::engine::mutant::r4_faces`: engine points for face and
+//! choice rules (CR 701.55b, 701.58b). A variant is a one-line wrong branch
+//! behind `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name
+//! on for each engine call (docs/hld/16-scenarios.md, "Engine points").
+//! Compiled in a debug build only. To add one: a variant, a `POINTS` row, a
+//! `SCOPED` row, a `HOMES` row and the `on(..)` call site.
+
+group! {
+    R4Faces;
+    /// A discard larger than the hand discards nothing, so a villainous
+    /// choice of an impossible option does none of it (CR 701.55b).
+    ImpossibleDiscardNothing,
+    /// A cloaked permanent has no turn-face-up special action (CR 701.58b).
+    CloakedNoSpecialTurnUp,
+}
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::ImpossibleDiscardNothing, "impossible-discard-does-nothing"),
+    (M::CloakedNoSpecialTurnUp, "cloaked-not-special-turn-up"),
+];
+
+/// No engine point is rule-wide: each is claim-scoped to its scenario.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped engine points: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::ImpossibleDiscardNothing,
+        &["701.55b"],
+        &["a-villainous-choice-may-pick-an-impossible-option"],
+    ),
+    (
+        M::CloakedNoSpecialTurnUp,
+        &["701.58b"],
+        &["a-cloaked-creature-turns-up-by-paying-its-cost"],
+    ),
+];
+
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::ImpossibleDiscardNothing, "gx-core::exec::discard"),
+    (M::CloakedNoSpecialTurnUp, "gx-core::control::special::turn_up_cost"),
+];
