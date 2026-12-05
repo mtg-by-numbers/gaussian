@@ -198,7 +198,7 @@ fn apply_where(
                 _ => patch::OWNER_EQ,
             };
         }
-        // CR 510.2: `filter-hurt-by-source` (`cr2_queries`) is `HasKeyword(MAX)`.
+        // CR 510.2: `filter-hurt-by-source` is `HasKeyword(MAX)`.
         Where::HasKeyword(u64::MAX) => push_atom(f, atom::DEALT_TO_CONTROLLER, cmp::EQ, 1)?,
         Where::HasKeyword(kw) if m != Mutation::FilterKeywordIgnored => {
             let bits = u128::from(*kw) << sig::KEYWORDS;
@@ -251,8 +251,7 @@ fn apply_where(
         }
         Where::PowerAtMostX | Where::ManaValueIsX => x_where(w, f, m)?,
         Where::PowerRead(..) | Where::AnotherTarget(_) => read::word(w, f, m)?,
-        // CR 903.3: the object's commander marker, which the tester reads from
-        // the slot.
+        // CR 903.3: the object's commander marker, read from the slot.
         Where::Commander => push_atom(f, atom::COMMANDER, cmp::EQ, 1)?,
         Where::ProtectorControls => protector_where(f, c, m)?,
         // CR 400.7: the source's card in any zone (`SourceCardComparesIncarnation`: whole ref).
@@ -388,8 +387,7 @@ pub(super) fn target(k: TargetKind, m: Mutation) -> Target {
     let bf = zone_bit::BATTLEFIELD | wide;
     let (zones, types, players) = match k {
         TargetKind::Player => (0, 0, true),
-        // "Target opponent" (CR 102.2, 115.1c): the seat flag rides in the
-        // unused bit of `types`, as `gx_prog::spell::Target::OPPONENTS` does.
+        // CR 102.2, 115.1c: the seat flag rides in the unused bit of `types`.
         TargetKind::Opponent => (0, Target::OPPONENTS, true),
         TargetKind::Creature => (bf, CREATURE, false),
         TargetKind::Permanent => (bf, 0, false),
