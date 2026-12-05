@@ -151,9 +151,16 @@ fn repl_counter_source_counters_the_replacement_holder() {
     let (mut w, shield) = n4::repl_world().expect("build repl world");
     let slot = usize::from(shield.slot);
     let ri = gx_view::repl_index::read(&*w.w.d).expect("read repl_index");
-    assert_ne!(ri.by_object(slot), 0xFFFF, "the holder has a replacement entry");
+    assert_ne!(
+        ri.by_object(slot),
+        0xFFFF,
+        "the holder has a replacement entry"
+    );
     n4::repl_counter_step(&mut w, shield, 0).expect("step 0");
-    assert_ne!(w.w.g.slots[slot].counters_0, 0, "the holder carries the counter");
+    assert_ne!(
+        w.w.g.slots[slot].counters_0, 0,
+        "the holder carries the counter"
+    );
     n4::repl_counter_step(&mut w, shield, 1).expect("step 1");
     assert_eq!(w.w.g.slots[slot].counters_0, 0, "step 1 removes it");
 }
