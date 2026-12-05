@@ -44,6 +44,12 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
 /// same-kind non-source alternatives (`P(x) ∨ x=s ≡ (P(x) ∧ x≠s) ∨ x=s`)
 /// and running the overlap check.
 fn split(x: &Value, alts: &[Value]) -> Result<Vec<Ability>, Refusal> {
+    // CR 603.1b: every alternative is a trigger condition of the one effect.
+    let alts = if crate::toggle::on("anyof-first-alternative-only") {
+        alts.get(..1).unwrap_or(alts)
+    } else {
+        alts
+    };
     let mut out = Vec::with_capacity(alts.len());
     for ev in alts {
         out.push(super::ability::triggered(x, ev)?);

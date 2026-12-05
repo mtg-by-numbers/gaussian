@@ -1,0 +1,50 @@
+# CR 702.46a: "Soulshift N" means "When this permanent is put into a
+# graveyard from the battlefield, you may return target Spirit card with
+# mana value N or less from your graveyard to your hand." The real card is a
+# Spirit with mana value 4 and Soulshift 3: a Spirit card of mana value 3 in
+# the graveyard is offered, another Soulshift Spirit card (mana value 4,
+# one over N) is not.
+scenario a-dying-soulshift-creature-returns-a-spirit-card
+cites 702.46a
+source cr-rule 702.46a
+seats 2
+format duel
+tag keyword trigger target
+def "Drifting Shade" oracle bff92baa-fc0e-4da4-8bd5-e57e4963d642
+def "Quiet Wisp" oracle 06424141-2c26-4ee8-83c2-dac62e3d3540
+
+[setup]
+card p1 battlefield "Drifting Shade" as @shade
+card p1 graveyard "Quiet Wisp" as @wisp
+card p1 graveyard "Drifting Shade" as @late
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @shade
+
+[expect]
+zone @shade graveyard
+decision p1 choose
+offered target @wisp
+not-offered target @late
+
+[actions]
+p1 choose target @wisp
+
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @wisp hand
+zone @late graveyard

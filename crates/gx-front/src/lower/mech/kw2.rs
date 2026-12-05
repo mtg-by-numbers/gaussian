@@ -1,0 +1,56 @@
+//! Wrong-compile branches for keyword lowerings
+//! (`gx_front::toggle`, test-only): Afterlife (CR 702.135a), Soulshift
+//! (CR 702.46a), Living weapon (CR 702.92a), Prowess (CR 702.108a)
+//! and Reinforce (CR 702.77a).
+
+use crate::toggle;
+use gx_ir::ability::Ability;
+use gx_ir::effect::Effect;
+use gx_ir::keyword::Keyword;
+use gx_ir::tokens::CreateTokens;
+
+/// The abilities of an Afterlife Spirit token: flying (CR 702.135a); the
+/// wrong compile makes the token without it.
+pub(super) fn afterlife_token_abilities() -> Vec<Ability> {
+    if toggle::on("afterlife-token-no-flying") {
+        return Vec::new();
+    }
+    vec![Ability::Keyword(Keyword::Flying)]
+}
+
+/// The mana value bound of a Soulshift N return (CR 702.46a: N or less); the
+/// wrong compile reads one over.
+pub(super) fn soulshift_bound(n: i32) -> i32 {
+    if toggle::on("soulshift-bound-one-over") {
+        return n + 1;
+    }
+    n
+}
+
+/// The Living weapon effect (CR 702.92a): create the Germ, "then attach this
+/// Equipment to it"; the wrong compile only creates it.
+pub(super) fn living_weapon_effect(tokens: CreateTokens) -> Effect {
+    if toggle::on("living-weapon-attach-dropped") {
+        return Effect::CreateTokens(Box::new(tokens));
+    }
+    Effect::CreateTokenAndAttach(Box::new(tokens))
+}
+
+/// The spells a prowess trigger hears: noncreature spells (CR 702.108a); the
+/// wrong compile hears every spell.
+pub(super) fn prowess_spells() -> gx_ir::filter::Filter {
+    use gx_ir::filter::{CardType, Filter};
+    if toggle::on("prowess-hears-creature-spells") {
+        return Filter::Any;
+    }
+    Filter::Not(Box::new(Filter::Type(CardType::Creature)))
+}
+
+/// The +1/+1 counters a reinforce N ability puts (CR 702.77a: N); the wrong
+/// compile puts one more.
+pub(super) fn reinforce_count(n: i32) -> i32 {
+    if toggle::on("reinforce-one-extra-counter") {
+        return n + 1;
+    }
+    n
+}

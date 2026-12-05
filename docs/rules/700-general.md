@@ -15,14 +15,14 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 700 | Group title | none | `definition` | none |
-| 700.1 | Events, and several events at once as one event batch | `gx-state::event` event-batch id | `event` | follows |
+| 700.1 | Events, and several events at once as one event batch | `gx-state::event` event-batch id; a batch trigger is matched once per batch (`gx-core::trigger::test_entry`; `scenarios/700/several-events-at-once-are-one-event-batch.scn`, `BatchTriggerPerEvent`) | `event` | follows |
 | 700.2 | Modal spells and abilities | `gx-ir::ability` modal carrier; how many modes a spell chooses is `Program::mode_pick` | `front` | follows; gx follows (1 scn); gx partial; open subrules: 700.2b, 700.2c, 700.2e, 700.2f, 700.2h, 700.2i; 700.2 itself follows (choose-two-modes) |
 | 700.2a | Modes chosen while casting or activating | `gx-core::control::cast` mode stage (601.2b), listing only modes whose targets exist (`cast::modes`); several modes asked one at a time (`cast::modes::several`) and run in printed order (`gx-compile::routine::modal`) | `frame` | partial: zero-mode repeatable charm; gx follows (1 scn) |
-| 700.2b | Modes of a triggered ability chosen as it is put on the stack | `gx-core::control::trigger::targets` mode stage (`MODE_PC`; the chosen mode word rides the ability's `choices` run and `Opcode::Mode` reads it, CR 700.2c targets only) | `frame` | follows |
-| 700.2c | Targets only for the chosen modes | `gx-core::control::cast::modes` the union of the chosen modes' ranges of the target list (`modes::pick`), read by the target stage, the recheck and a copy (`Program::mode_targets`) | `frame` | follows |
+| 700.2b | Modes of a triggered ability chosen as it is put on the stack | `gx-core::control::trigger::targets` mode stage (`MODE_PC`; the chosen mode word rides the ability's `choices` run and `Opcode::Mode` reads it, CR 700.2c targets only; `scenarios/700/a-triggered-mode-is-chosen-as-the-trigger-goes-on-the-stack.scn`, `ModalTriggerSkipsModeStage`) | `frame` | follows |
+| 700.2c | Targets only for the chosen modes | `gx-core::control::cast::modes` the union of the chosen modes' ranges of the target list (`modes::pick`), read by the target stage, the recheck and a copy (`Program::mode_targets`; `scenarios/700/a-mode-asks-targets-only-for-itself.scn`, `ModalRangeTakesEveryTarget`) | `frame` | follows |
 | 700.2d | A mode is chosen at most once unless the spell allows repeats, and a repeated mode is a separate instance | `gx-core::control::cast::modes::several` offers only the modes not yet chosen; repeats are not built (`scenarios/700/choose-two-modes.scn`, `scenarios/700/a-mode-may-not-be-chosen-twice-unless-it-says-so.scn`, `SecondModeDropped`) | `frame` | follows |
 | 700.2e | Another player chooses the mode | `gx-core::control::choose` chooser operand | `decision` | deviates: caster picks |
-| 700.2f | Modes have their own targeting requirements | `gx-compile::routine` per-mode target specs | `compile` | follows |
+| 700.2f | Modes have their own targeting requirements | `gx-compile::routine` per-mode target specs; a mode is listed only with its own targets (`gx-core::control::cast::modes::feasible_mode`; `scenarios/700/a-mode-asks-targets-only-for-itself.scn`, `ModeIgnoresOwnTargets`) | `compile` | follows |
 | 700.2g | A copy keeps the chosen modes | `gx-state::store` stack object mode bits copied (`scenarios/700/a-mode-may-not-be-chosen-twice-unless-it-says-so.scn`, `CopyLosesModes`) | `table` | follows |
 | 700.2h | A mode with a cost listed before its effect | `gx-core::cost` per-mode additional cost | `op` | follows |
 | 700.2i | Pawprint modes up to a total | `gx-core::control::cast` mode stage sum limit | `frame` | follows |
@@ -34,7 +34,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 700.4 | "Dies" means battlefield to graveyard | `gx-compile::filter` zone-move kind (`scenarios/700/dies-means-battlefield-to-graveyard-only.scn` covers the rule and its exile and mill negatives) | `compile` | follows; gx follows (dies-means-battlefield-to-graveyard-only) |
 | 700.5 | Devotion counts coloured mana symbols | `Expr::Devotion(mask)` (`gx-compile::routine::arith`): a loop over the permanents you control summing `GET`'s mana-symbols property, the colour mask in the operand's high byte (`gx-core::exec::each`, which counts a hybrid or Phyrexian symbol once for each of its colours in the mask and a generic or colourless symbol never; `scenarios/700/devotion-drain-gains-what-was-lost.scn`, `DevotionCountsEveryColour`) | `compile` | follows |
 | 700.5a | Effects that modify devotion | `gx-core::exec` devotion op reads `ce` modifiers | `op` | partial: modifier absent |
-| 700.6 | "Historic" | `gx-compile::filter` signature bits | `compile` | follows |
+| 700.6 | "Historic" | `gx-compile::filter` signature bits (`scenarios/700/historic-means-artifact-legendary-or-saga.scn`, `HistoricForgetsSagas`, `HistoricForgetsLegendaries`) | `compile` | follows |
 | 700.7 | "This [something]" names the object itself | `gx-compile::routine` self ObjRef | `compile` | follows |
 | 700.8 | A player's party | `gx-core::exec` party value op | `op` | follows |
 | 700.8a | Counting the party | `gx-core::exec` party value op | `op` | follows |
@@ -44,7 +44,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 700.9 | "Modified" permanents | `gx-compile::filter` signature bits (counters, equipped, enchanted by you) | `compile` | follows |
 | 700.10 | A permanent "that was activated this turn" | `gx-state::store` per-object activated-this-turn bit | `table` | not-impl: fails closed |
 | 700.11 | "Descended this turn" | `gx-state::store` seat turn flag set by a zone-move event | `event` | follows |
-| 700.12 | "Outlaw" | `gx-compile::filter` subtype set | `compile` | follows |
+| 700.12 | "Outlaw" | `gx-compile::filter` subtype set (`scenarios/700/an-outlaw-is-an-assassin-mercenary-pirate-rogue-or-warlock.scn`, `OutlawForgetsPirates`) | `compile` | follows |
 | 700.12a | Outlaws a player controls are permanents | `gx-compile::filter` zone bit | `compile` | follows |
 | 700.13 | Committing a crime | `gx-state::event` `Crime` event emitted by cast, activate and trigger targeting | `event` | follows |
 | 700.14 | Expending N | `gx-state::store` seat mana-spent-this-turn counter; `Expend` event | `event` | follows |

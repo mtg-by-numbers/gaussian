@@ -34,6 +34,7 @@ mod relation;
 pub(crate) use relation::forward_ref;
 mod subtypes;
 use clause::{clause, simplify};
+mod word;
 pub use subtypes::Subtypes;
 
 /// A compile refusal: an `engine:` or `compile:` kind name.
@@ -487,7 +488,7 @@ fn dnf(f: &Filter, neg: bool, site: Site, st: &Subtypes, sx: &Scratch<'_>) -> Re
         Filter::AllOf(v) => conj(v)?,
         // CR 205.3: two or more subtypes fold to one set atom; the rest stay arms.
         Filter::AnyOf(v) if v.iter().filter(|x| matches!(x, Filter::Subtype(_))).count() > 1 => {
-            let (subs, rest): (Vec<_>, Vec<_>) = v
+            let (subs, rest): (Vec<_>, Vec<_>) = word::cut(v)
                 .iter()
                 .cloned()
                 .partition(|x| matches!(x, Filter::Subtype(_)));
@@ -500,8 +501,8 @@ fn dnf(f: &Filter, neg: bool, site: Site, st: &Subtypes, sx: &Scratch<'_>) -> Re
                 acc
             }
         }
-        Filter::AnyOf(v) if neg => conj(v)?,
-        Filter::AnyOf(v) => disj(v)?,
+        Filter::AnyOf(v) if neg => conj(&word::cut(v))?,
+        Filter::AnyOf(v) => disj(&word::cut(v))?,
         other => vec![vec![literal(other, neg, site, st, sx)?]],
     })
 }

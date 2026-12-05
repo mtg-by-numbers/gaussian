@@ -1,7 +1,7 @@
 # An effect that gives an object a new colour replaces the colours it had;
 # one that says it becomes that colour in addition keeps them.
 scenario a-new-colour-replaces-the-old
-cites 105.3 613.1e
+cites 105.3 202.2f 613.1e
 source cr-rule 105.3
 seats 2
 format duel

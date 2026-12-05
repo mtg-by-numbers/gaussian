@@ -1,0 +1,79 @@
+//! `gx-scenario::run::engine::mutant::lo8_trig`: engine points for triggered
+//! abilities (CR 603.1 to 603.10). A variant is a one-line wrong branch behind
+//! `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on for
+//! each engine call (docs/hld/16-scenarios.md, "Engine points"). Compiled in a
+//! debug build only. To add one: a variant, a `POINTS` row, a `SCOPED` row, a
+//! `HOMES` row and the `on(..)` call site.
+
+group! {
+    Lo8Trig;
+    /// `TAP` stages a tap event for a permanent that is already tapped, so a
+    /// "becomes tapped" trigger fires without a change (wrong, CR 603.2e).
+    TapIgnoresTappedState,
+    /// A face-down permanent keeps its printed triggered abilities in the trigger
+    /// index, so a hidden object triggers (wrong, CR 603.2f).
+    FaceDownSourceTriggers,
+    /// A modal trigger's mode decision lists every mode, including one whose
+    /// target has no legal candidate (wrong, CR 603.3c, 700.2a).
+    TriggerModeListedWithoutTarget,
+    /// A trigger on any of several events lowers only its first alternative, so
+    /// the other conditions never trigger the shared effect (wrong, CR 603.1b).
+    AnyOfFirstAlternativeOnly,
+}
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[(M::TapIgnoresTappedState, "tap-ignores-tapped-state"),
+    (M::FaceDownSourceTriggers, "face-down-source-triggers"),
+    (
+        M::TriggerModeListedWithoutTarget,
+        "trigger-mode-listed-without-target",
+    ),
+];
+
+/// No engine point is rule-wide: each is claim-scoped to its scenario.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped engine points: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::TapIgnoresTappedState,
+        &["603.2e"],
+        &["a-becomes-tapped-trigger-fires-only-on-a-real-change"],
+    ),
+    (
+        M::FaceDownSourceTriggers,
+        &["603.2f"],
+        &["a-face-down-permanent-has-no-triggers"],
+    ),
+    (
+        M::TriggerModeListedWithoutTarget,
+        &["603.3c"],
+        &["a-modal-trigger-lists-only-modes-with-a-target"],
+    ),
+    (
+        M::AnyOfFirstAlternativeOnly,
+        &["603.1b"],
+        &["a-trigger-on-either-of-two-events-shares-one-body"],
+    ),
+];
+
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::TapIgnoresTappedState, "gx-core::exec::obj_ops"),
+    (M::FaceDownSourceTriggers, "gx-view::trig_index::rebuild"),
+    (
+        M::TriggerModeListedWithoutTarget,
+        "gx-core::control::trigger::targets",
+    ),
+    (M::AnyOfFirstAlternativeOnly, "gx-front::lower::anyof"),
+];
+
+/// The wrong-compile toggle a variant turns on while the oracle card table is
+/// built (`None` for an engine point).
+pub const fn toggle(m: M) -> Option<&'static str> {
+    match m {
+        M::AnyOfFirstAlternativeOnly => Some("anyof-first-alternative-only"),
+        _ => None,
+    }
+}

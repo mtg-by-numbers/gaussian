@@ -36,8 +36,12 @@ impl super::Mutation {
             Self::CrCompileA(m) => Some(super::cr_compile_a::toggle(m)),
             Self::CrCompileB(m) => Some(super::cr_compile_b::toggle(m)),
             Self::CrCompileC(m) => Some(super::cr_compile_c::toggle(m)),
+            Self::CrCompile700(m) => Some(super::cr_compile_700::toggle(m)),
+            Self::CrCompileKw2a(m) => Some(super::cr_compile_kw2a::toggle(m)),
+            Self::CrCompileKw2b(m) => Some(super::cr_compile_kw2b::toggle(m)),
             Self::CrCompileD(m) => Some(super::cr_compile_d::toggle(m)),
             Self::CrCompileFramesA(m) => Some(super::cr_compile_frames_a::toggle(m)),
+            Self::Lo8Trig(m) => super::lo8_trig::toggle(m),
             // The rule-wide intervening "if" mutants (`flow`, CR 603.4,
             // 608.2a) break a real card's compile the way they break a
             // card-table word: the row test dropped, or the resolution test.
