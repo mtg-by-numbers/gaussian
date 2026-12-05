@@ -85,6 +85,7 @@ pub(super) fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
         // filter (CR 400.3, 406.2).
         "move-this-to-hand" => LegWord::MoveThisToHand,
         "move-this-to-exile" => LegWord::MoveThisToExile,
+        "untap-this" => LegWord::UntapThis,
         "add-counter" => super::cost_counters::leg(c, true)?,
         "remove-counter" => super::cost_counters::leg(c, false)?,
         "pay" => {

@@ -23,3 +23,7 @@ pub const SACRIFICE_MANA_VALUE: u8 = 27;
 pub const MOVE_SELF: u8 = 28;
 /// [`MOVE_SELF`], to exile (CR 118.3, 406.2).
 pub const MOVE_SELF_EXILE: u8 = 29;
+/// `{Q}` (CR 107.6): untap the ability's own source as the cost is paid. Unpayable
+/// while the source is untapped (CR 602.2b, 118.3), and a summoning-sick creature
+/// without haste cannot pay it (CR 302.6). No decision is posed.
+pub const UNTAP_SELF: u8 = 31;

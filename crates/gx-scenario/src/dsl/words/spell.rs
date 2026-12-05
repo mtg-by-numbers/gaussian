@@ -31,6 +31,7 @@ fn cost(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
                 | "move-to-exile"
                 | "move-this-to-hand"
                 | "move-this-to-exile"
+                | "untap-this"
                 | "add-counter"
                 | "remove-counter",
         )

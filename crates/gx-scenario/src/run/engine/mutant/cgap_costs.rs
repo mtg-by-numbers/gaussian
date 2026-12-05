@@ -1,7 +1,7 @@
 //! `gx-scenario::run::engine::mutant::cgap_costs`: the wrong engines of the
 //! compile-gap costs lane: activated costs the compiler newly carries
 //! (hybrid and Phyrexian symbols, CR 107.4e, 107.4f; `{X}`, CR 107.3k; a
-//! random discard, CR 701.9b; CR 602.2b).
+//! random discard, CR 701.9b; `{Q}`, CR 107.6; CR 602.2b).
 
 use super::hooks::Hooks;
 
@@ -24,6 +24,9 @@ group! {
     /// A chosen discard leg is not counted with a random one against the hand:
     /// each leg is tested alone (CR 601.2h, 118.3, 602.2b broken).
     DiscardLegsSeparate,
+    /// A `{Q}` cost asks and pays nothing: an untapped source is offered the
+    /// ability and a tapped one stays tapped (CR 107.6, 602.2b broken).
+    UntapCostDropped,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -52,6 +55,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::DiscardLegsSeparate,
     &["602.2b"],
     &["a-chosen-and-random-discard-legs-need-the-sum-in-hand"],
+), (
+    M::UntapCostDropped,
+    &["107.6", "302.6"],
+    &["an-untap-cost-needs-a-tapped-source"],
 )];
 
 /// The module (or mechanism) each wrong engine breaks.
