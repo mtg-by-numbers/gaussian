@@ -751,7 +751,11 @@ Beside the masks, `derived` keeps one bit per slot
 (S/8 bytes, the first half of the 01 ledger's "slot summaries" row), set by
 the same marking function that ORs a slot's mask
 (`DerivedRegions::set_dirty_slot`, used by `emit`, rollback and the scenario
-engine alike): one more OR per marking, with no test.
+engine alike). A marking drops the facets views read only on seats
+(`SEAT_ONLY_READS`, such as a draw's `SEAT_STATUS` on every library card) from
+the slot's mask, and sets the summary bit only when a facet some view reads
+(`ANY_READ`) is left: one test per marking, so a draw does not put the whole
+library in the summary.
 
 A view takes its bits through `take_slot` or `take_slots`, which clear a slot's
 summary bit once its mask holds no facet any view reads (`ANY_READ`), so a
