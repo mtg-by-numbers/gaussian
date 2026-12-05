@@ -522,7 +522,7 @@ CR 400.7, 608.2h). A trigger that resolves after its source left reads the
 word its source had: a permanent cast with the gift promised keeps that bit
 when it later leaves, so "if the gift was promised" holds at resolution. A
 departing object with a nonzero word travels as the kick bits do — beside the
-staged 64-byte `Lki` image, never in it: `TriggerPend` sets `pend::SUBJECT_FACTS`
+staged 72-byte `Lki` image, never in it: `TriggerPend` sets `pend::SUBJECT_FACTS`
 or `pend::SOURCE_FACTS` (and `pend::GROUP_FACTS` for each event-group member
 copy), `PendingLki` sets `pending_lki::FACTS`, `GroupLki` sets
 `group_lki_cause::FACTS`, and `SourceLki` sets `source_lki_cause::FACTS`, and

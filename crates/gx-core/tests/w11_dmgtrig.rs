@@ -483,8 +483,10 @@ fn a_source_that_left_the_battlefield_matches_by_its_last_known_information() {
             old: src.to_u32(),
             ..Lki::ZERO
         };
-        lki.chars_copy
-            .copy_from_slice(&w.d.view().chars[48 * si..48 * si + 48]);
+        lki.chars_copy.copy_from_slice(
+            &w.d.view().chars[gx_state::store::d06_layers::ChEntry::SIZE * si
+                ..gx_state::store::d06_layers::ChEntry::SIZE * (si + 1)],
+        );
         let grave = pack_dest(zone::graveyard(usize::from(owner)), Pos::Top);
         w.act(&[Event::zone_move(0, src.to_u32(), grave, Cause::Destroy)]);
         w.g.lki[0] = lki;

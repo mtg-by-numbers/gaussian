@@ -1,6 +1,6 @@
 //! The `TargetLki` fold (04 "Data"; CR 608.2h, 400.7): a target of the
 //! resolving object that leaves its zone during resolution writes its last
-//! known information — a 32-word staged `lki.toml` image at `ev.a` — into
+//! known information — a 36-word staged `lki.toml` image at `ev.a` — into
 //! entry `ev.c` of the innermost `Resolve` frame's target LKI tail. The
 //! frame owns the copy, so `refs` is forced to 0 and no D17 holder exists.
 //! A first capture wins: a fold on an entry already written is
