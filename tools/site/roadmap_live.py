@@ -40,8 +40,10 @@ merge did (the label and the body line are read from GitHub; nothing goes into a
 Only pull requests merged after the row last changed in docs/roadmap.json count (git history of
 the file: an edit there supersedes what earlier merges said), applied in merge order, and before
 the links: a row's links still move it as above. A name that is no row is listed on stderr.
-A row with no `links` keeps its written state and, unless it is done, shows "not linked", so a
-row nothing proves is visible as such.
+A row with no `links` keeps its written state. The table's Work column links every row to its work
+(its `milestone`, with that milestone's open and closed counts, and any `links`); a row that is not done
+and links to nothing shows "not linked", so a row nothing points at is visible as such (`roadmap.py
+--check` fails it).
 
 Offline (`build.py --check`, `roadmap.py`, no token or no network) the committed JSON is drawn as
 written and nothing here runs: the committed chart and table never hold a live number.
@@ -59,6 +61,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
+import roadmap  # noqa: E402  (the row's link items: one place says what a row links to)
 import waves  # noqa: E402  (the GitHub reader the Waves section uses: one fetch serves both)
 
 FACTS_NAME = "roadmap-live.json"
@@ -264,6 +267,12 @@ def apply_moves(r, said):
         r.setdefault("_moved_by", []).append(number)
 
 
+def milestone_counts(facts, n):
+    """{"open", "closed"}: the issues of milestone n in the facts."""
+    mine = [i for i in facts.get("issues", {}).values() if i.get("milestone") == n]
+    return {"open": sum(1 for i in mine if i["state"] == "open"), "closed": sum(1 for i in mine if i["state"] == "closed")}
+
+
 def derive(data, facts, head=None, edits=None):
     """A copy of the roadmap data with each row moved by the merged pull requests that name it (merged after
     `edits[row id]`, the row's last change in git; None: all), each linked row's state and measure read
@@ -283,7 +292,9 @@ def derive(data, facts, head=None, edits=None):
                 r["state"], counts = derive_row(r, facts)
                 if counts:
                     r["measure"] = f"{counts}; {r['measure']}"
-            elif r["state"] != "done":
+            if roadmap.row_milestones(r):
+                r["_ms"] = {n: milestone_counts(facts, n) for n in roadmap.row_milestones(r) if str(n) in facts.get("milestones", {})}
+            if not roadmap.link_items(r) and r["state"] != "done":
                 r["_unlinked"] = True
     return out
 
