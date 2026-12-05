@@ -59,6 +59,7 @@ gx_tests(
     card_data = [
         "activation_listing",
         "autopay_real_game",
+        "backup",
         "fork_extent",
         "granted_trigger",
         "granted_trigger_effect",
@@ -126,6 +127,7 @@ gx_tests(
     census_data = [
         "activation_listing",
         "autopay_real_game",
+        "backup",
         "fork_extent",
         "granted_trigger",
         "granted_trigger_effect",
