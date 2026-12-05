@@ -41,6 +41,8 @@ use gx_ir::scoped::{ScopeZone, Scoped};
 use gx_ir::tokens::{CreateTokens, TokenFace};
 use gx_ir::value::{Cmp, Value as Num};
 
+mod kw2;
+
 /// The kinds this module lowers (added to the lowering's own list).
 pub const LOWERED: &[&str] = &[
     "Ability::Enchant",
@@ -400,7 +402,11 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
                         filter: Filter::AllOf(vec![
                             Filter::Owner(Relation::You),
                             Filter::Subtype("Spirit".to_owned()),
-                            Filter::Compare(Prop::ManaValue, Cmp::Le, Num::Fixed(n)),
+                            Filter::Compare(
+                                Prop::ManaValue,
+                                Cmp::Le,
+                                Num::Fixed(kw2::soulshift_bound(n)),
+                            ),
                         ]),
                         players: Players::All,
                     }],
@@ -609,11 +615,11 @@ fn living_weapon(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Re
         },
         body: Body {
             targets: Vec::new(),
-            effects: vec![Effect::CreateTokenAndAttach(Box::new(CreateTokens {
+            effects: vec![kw2::living_weapon_effect(CreateTokens {
                 count: Num::Fixed(1),
                 who: PlayerRef::You,
                 face,
-            }))],
+            })],
         },
     })
 }
@@ -636,7 +642,7 @@ fn afterlife(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusa
         subtypes: vec!["Spirit".to_owned()],
         colours: vec![Colour::W, Colour::B],
         pt: Some((1, 1)),
-        abilities: vec![Ability::Keyword(Keyword::Flying)],
+        abilities: kw2::afterlife_token_abilities(),
     };
     Ok(Ability::Triggered {
         event: TriggerEvent::ZoneChange {

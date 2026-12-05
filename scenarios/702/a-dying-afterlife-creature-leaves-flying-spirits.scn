@@ -1,0 +1,36 @@
+# CR 702.135a: "Afterlife N" means "When this permanent is put into a
+# graveyard from the battlefield, create N 1/1 white and black Spirit
+# creature tokens with flying." The real card has Afterlife 2: when it dies,
+# its controller gets two 1/1 flying Spirit tokens.
+scenario a-dying-afterlife-creature-leaves-flying-spirits
+cites 702.135a
+source cr-rule 702.135a
+seats 2
+format duel
+tag keyword trigger token
+def "Parting Cleric" oracle 0cee5539-d10b-4de2-aee8-e02f0e24ac26
+
+[setup]
+card p1 battlefield "Parting Cleric" as @cleric
+await @spirit "1/1"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @cleric
+
+[expect]
+zone @cleric graveyard
+events TriggerPend 1
+tokens p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 2 creature
+stats @spirit 1 1
+has-keyword @spirit flying

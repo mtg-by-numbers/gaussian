@@ -1,0 +1,39 @@
+# CR 702.92a: "Living weapon" means "When this Equipment enters, create a
+# 0/0 black Phyrexian Germ creature token, then attach this Equipment to
+# it." The real card gives +1/+1 to the creature it is attached to, so the
+# Germ survives only because the Equipment is attached to it.
+scenario a-living-weapon-equipment-attaches-to-its-germ
+cites 702.92a
+source cr-rule 702.92a
+seats 2
+format duel
+tag keyword trigger token attach
+def "Bone Hilt" oracle 389d459d-446a-4b84-82b2-a30fe6ced11f
+
+[setup]
+card p1 hand "Bone Hilt" as @hilt
+mana p1 {2}
+await @germ "0/0"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hilt
+p1 pass
+p2 pass
+
+[expect]
+zone @hilt battlefield
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 creature
+attached @hilt @germ
+zone @germ battlefield
+stats @germ 1 1

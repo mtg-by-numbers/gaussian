@@ -119,7 +119,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.134b | Mentor: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows; gx unbuilt |
 | 702.134c | Mentor: "mentors" triggers on that ability resolving with that target | `gx-state::event` `Act` (mentored) (source, target) | `event` | follows; gx unbuilt |
 | 702.135 | Afterlife: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |
-| 702.135a | Afterlife: dies, N flying Spirit tokens | `gx-view::trig_index` entry on `ZoneMove` battlefield to graveyard, LKI | `index` | follows; gx unproven |
+| 702.135a | Afterlife: dies, N flying Spirit tokens | `gx-view::trig_index` entry on `ZoneMove` battlefield to graveyard, LKI; the flying Spirit tokens lowered by `gx-front::lower::mech`: scenario `a-dying-afterlife-creature-leaves-flying-spirits`, mutant `AfterlifeTokenNoFlying` (`cr_compile_kw2b`) | `index` | follows; gx unproven |
 | 702.135b | Afterlife: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows; gx unproven |
 | 702.144 | Demonstrate: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |
 | 702.144a | Demonstrate: on cast, optionally copy, then an opponent copies | `gx-view::trig_index` entry on `Cast` of self; `COPY_STACK_OBJECT` op ([11](../hld/11-copy-faces.md)) | `index` | follows; gx unbuilt |
