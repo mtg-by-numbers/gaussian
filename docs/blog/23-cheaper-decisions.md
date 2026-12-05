@@ -326,7 +326,7 @@ instructions a decision. They are not measurements.
 
 | Lever | What it would skip | Estimated share | Decision |
 |---|---|---|---|
-| [An incremental listing](#an-incremental-listing) | re-listing entries no change could affect | to be measured: above the cache version's 9 to 14% | design under owner review in #2234 |
+| [An incremental listing](#an-incremental-listing) | re-listing entries no change could affect | to be measured: above the cache version's 9 to 14% | design being rewritten for owner review |
 | [Lazy trigger-view pull](#relax-counters-not-contents) | trigger- and replacement-index refreshes after an event batch nothing can hear | 5 to 8% | approved, being built |
 | [Narrower `ce` record walks](#narrower-ce-record-walks) | re-walking every slot when one effect record changes | 2 to 3% | TODO: explained, not scheduled |
 | [A pass without its savepoint](#a-pass-without-its-savepoint) | journalling a priority pass that cannot fail | 1 to 2% | TODO: explained, not scheduled |
@@ -375,8 +375,9 @@ games. One is already known: the `COMMANDER` and `ATTACKING_SEAT` filter atoms r
 complete before the list relies on them.
 
 The gain is to be measured. It should be larger than the cache version's 9 to 14%, because it
-also helps when something changed. The design is under owner review in
-[#2234](https://github.com/mtg-by-numbers/gaussian/pull/2234).
+also helps when something changed. HLD 05 records the first, cache-keyed proposal
+([#2234](https://github.com/mtg-by-numbers/gaussian/pull/2234)); its rewrite around the
+incremental listing is in owner review.
 
 ### Narrower `ce` record walks
 
