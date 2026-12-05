@@ -54,7 +54,7 @@ case $mode in
     echo "fast: instrumented build" >&2
     cargo_build "$ROOT/target/fast-pgo-gen" "-C profile-generate=$prof/raw"
     for f in "$ROOT"/runs/pgo/train-*.toml; do
-      echo "fast: training on ${f#$ROOT/}" >&2
+      echo "fast: training on ${f#"$ROOT"/}" >&2
       run env GX_DECKS_DIR="$decks" "$ROOT/target/fast-pgo-gen/release/examples/play" "$f" >/dev/null
     done
     if [ "$dry" = 1 ]; then pd=llvm-profdata; else
@@ -80,12 +80,12 @@ if [ "$check" = 1 ]; then
     n=$(basename "$f" .toml)
     for b in release "$mode"; do
       bin=$ROOT/target/release/examples/play; [ "$b" = release ] || bin=$out/play
-      if [ "$dry" = 1 ]; then printf '+ play %s > %s\n' "${f#$ROOT/}" "$work/$n-$b.jsonl" >&2; continue; fi
+      if [ "$dry" = 1 ]; then printf '+ play %s > %s\n' "${f#"$ROOT"/}" "$work/$n-$b.jsonl" >&2; continue; fi
       sed "s#^out = .*#out = \"$work/$n-$b.jsonl\"#" "$f" > "$work/$n-$b.toml"
       GX_DECKS_DIR="$decks" "$bin" "$work/$n-$b.toml" >/dev/null
     done
     [ "$dry" = 1 ] || cmp -s "$work/$n-release.jsonl" "$work/$n-$mode.jsonl" \
-      || { echo "fast: GAMES DIFFER on ${f#$ROOT/}: $work/$n-release.jsonl vs $work/$n-$mode.jsonl"; exit 1; }
+      || { echo "fast: GAMES DIFFER on ${f#"$ROOT"/}: $work/$n-release.jsonl vs $work/$n-$mode.jsonl"; exit 1; }
   done
   verdict="$verdict, same games as release"
 fi
