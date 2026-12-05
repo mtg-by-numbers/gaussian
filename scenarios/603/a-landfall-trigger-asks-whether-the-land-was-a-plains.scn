@@ -1,0 +1,92 @@
+# "Whenever a land you control enters, if that land is a Plains, gain 3 life;
+# otherwise gain 1 life" tests the object the event names against a filter
+# (CR 603.2, 608.2h): a Plains entering gains 3, a Forest 1. A land that is a
+# Plains by an effect reads as one while it is still on the battlefield, and a
+# Plains bounced in response reads as a Plains from the copy the trigger held
+# (the information of an object that left its zone is its last-known one).
+scenario a-landfall-trigger-asks-whether-the-land-was-a-plains
+cites 603.2 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag trigger flow
+def "Dawn Warden" creature 4/4 triggered enters from "land you-control" "LOAD r1, #0; FOR_EACH_OBJ r0, #0, #5; TEST r2, #63, r0; MAX r1, r1, r2; NEXT #1; JUMP_IF r1, #8; GAIN_LIFE ctx.controller, #1; RET; GAIN_LIFE ctx.controller, #3; RET" filter "event-group" filter "land subtype Plains"
+def "Sunlit Flat" land subtype Plains
+def "Mossy Flat" land subtype Forest
+def "Shifting Flat" land static add-subtype Plains self
+def "Fleeting Flat" land subtype Plains triggered enters this "MOVE ctx.self, #1, #0; RET"
+
+[setup]
+card p1 battlefield "Dawn Warden"
+card p1 hand "Sunlit Flat" as @plains
+card p1 hand "Fleeting Flat" as @bounced
+card p1 hand "Mossy Flat" as @forest
+card p1 hand "Shifting Flat" as @shifting
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# A Plains enters: the test holds.
+[actions]
+p1 op MOVE @plains battlefield
+
+[expect]
+events TriggerPend 1
+life p1 20
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 23
+
+# A Forest enters: the test fails.
+[actions]
+p1 op MOVE @forest battlefield
+p1 pass
+p2 pass
+
+[expect]
+life p1 24
+
+# A land an effect makes a Plains reads as a Plains while it is there.
+[actions]
+p1 op MOVE @shifting battlefield
+p1 pass
+p2 pass
+
+[expect]
+life p1 27
+
+# A Plains that bounces itself as it enters: its own trigger returns it to
+# hand first, and the landfall trigger reads it from its held copy.
+[actions]
+p1 op MOVE @bounced battlefield
+
+[expect]
+events TriggerPend 5
+life p1 27
+
+[actions]
+p1 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p2 pass
+
+[expect]
+zone @bounced hand
+life p1 27
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @bounced hand
+life p1 30

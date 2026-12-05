@@ -646,6 +646,7 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
                 n: *n,
                 filter: words_filter(fw, 0, ids, m)?,
             }),
+            LegWord::ReduceEach(per, fw) => super::cr2_costs::reduce_each(*per, fw, ids, m),
         })
         .collect::<Result<Vec<_>, String>>()?;
     if a.instant {

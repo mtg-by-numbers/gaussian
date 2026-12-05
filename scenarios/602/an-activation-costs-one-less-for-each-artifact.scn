@@ -1,0 +1,92 @@
+# "This ability costs {1} less to activate for each other artifact you
+# control" (CR 601.2f): the reduction is counted when the total is locked, only
+# from the activator's own phased-in artifacts and never the source; it lowers
+# the generic part only, so a {U} pip stays due. One other artifact is not
+# enough for {3}{U}; two are; with many, {U} alone pays.
+scenario an-activation-costs-one-less-for-each-artifact
+cites 602.2b 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag activate cost
+def "Ledger Engine" artifact cost {0} activated {5}{U}{T} "DRAW ctx.controller, #1; RET" reduce-each "artifact you-control another" 1
+def "Brass Gear" artifact cost {0}
+def "Mist Spring" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {U}
+def "Prism Shard" artifact cost {0} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {U}
+
+[setup]
+card p1 battlefield "Ledger Engine" as @engine
+card p1 battlefield "Ledger Engine" as @engine2
+card p1 battlefield "Brass Gear" as @gear1
+card p1 battlefield "Brass Gear" as @gear2
+card p1 battlefield "Brass Gear" as @gear3
+card p1 battlefield "Brass Gear" as @gear4
+card p1 battlefield "Brass Gear" as @gear5
+card p1 battlefield "Brass Gear" as @gear6
+card p1 hand "Mist Spring" as @pool
+card p1 hand "Prism Shard" as @prism
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+mana p1 {3}{U}
+
+# One other artifact: {5}{U} becomes {4}{U}, and the three generic in the pool
+# are not enough.
+[actions]
+p1 op PHASE_OUT @engine2
+p1 op PHASE_OUT @gear2
+p1 op PHASE_OUT @gear3
+p1 op PHASE_OUT @gear4
+p1 op PHASE_OUT @gear5
+p1 op PHASE_OUT @gear6
+
+[expect]
+phased-out @gear2
+not-offered activate @engine
+
+# A second other artifact: {5}{U} becomes {3}{U}, which the pool pays.
+[actions]
+p1 op PHASE_IN @gear2
+p1 play @pool
+p1 activate @pool
+
+[expect]
+offered activate @engine
+
+[actions]
+p1 activate @engine
+p1 pass
+p2 pass
+
+[expect]
+tapped @engine
+count p1 hand 2
+pool p1 1
+
+# The tapped engine still counts for the second one, and the prism adds the
+# blue: seven other artifacts take all five generic off, so {U} alone pays.
+[actions]
+p1 op PHASE_IN @engine2
+p1 op PHASE_IN @gear3
+p1 op PHASE_IN @gear4
+p1 op PHASE_IN @gear5
+p1 op PHASE_IN @gear6
+p1 cast @prism
+p1 pass
+p2 pass
+p1 activate @prism
+
+[expect]
+zone @prism battlefield
+offered activate @engine2
+
+[actions]
+p1 activate @engine2
+p1 pass
+p2 pass
+
+[expect]
+tapped @engine2
+count p1 hand 2
+pool p1 1

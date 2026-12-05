@@ -1,15 +1,42 @@
 //! `gx-compile::routine::m1z_13`: `Cond::EventSubjectIs` (CR 603.2, 608.2h).
-//! Seam stub (M1Z-3): M1Z-13 fills it.
+//!
+//! "If that land is a Plains": the object the trigger's event names is the
+//! one member of its event group (a trigger that reads the group carries
+//! `this::GROUP`, CR 603.2), so the test loops over that group:
+//!
+//! | `Cond::EventSubjectIs(f)` | ops | CR |
+//! |---|---|---|
+//! | in a trigger body | `LOAD acc, #0`, `FOR_EACH_OBJ m, #group, #end`, `TEST t, #f, m`, `MAX acc, acc, t`, `NEXT` | 603.2, 608.2h |
+//! | anywhere else | refused `engine:event subject outside a trigger` | 603.2 |
+//!
+//! `TEST` reads a live object as it is now and an object that left its zone
+//! from the copy the group held (CR 608.2h); a dead member tests false.
 
-use super::{Compiled, Refusal, Text};
+use super::{Compiled, Refusal, Text, event_group_filter_ref, filter_ref};
 use gx_ir::filter::Filter;
 
-/// The test of `Cond::EventSubjectIs(f)`, a register holding 0 or 1: not
-/// built.
+/// The test of `Cond::EventSubjectIs(f)`: a register holding 1 when the
+/// event's object passes `f`, else 0.
 pub(super) fn event_subject_is(
-    _f: &Filter,
-    _c: &mut Compiled,
-    _t: &mut Text<'_>,
+    f: &Filter,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
-    Err("engine:event subject condition not built".into())
+    if !t.trigger {
+        return Err("engine:event subject outside a trigger".into());
+    }
+    let test = filter_ref(c, f, t.st)?;
+    let group = event_group_filter_ref(c);
+    let (acc, member, hit) = (t.reg()?, t.reg()?, t.reg()?);
+    t.lines.push(format!("LOAD r{acc}, #0"));
+    let head = t.lines.len();
+    t.lines.push(String::new());
+    t.lines.push(format!("TEST r{hit}, {test}, r{member}"));
+    t.lines.push(format!("MAX r{acc}, r{acc}, r{hit}"));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.lines.len();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_OBJ r{member}, {group}, #{end}");
+    }
+    Ok(format!("r{acc}"))
 }

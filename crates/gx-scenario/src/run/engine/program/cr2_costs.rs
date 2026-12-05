@@ -6,12 +6,12 @@
 
 use super::pips::pips;
 use super::{ABILITIES, Ids, Row, ScenarioProgram, TRIGGER_ROUTINES, TriggerWord, words};
-use crate::dsl::Def;
+use crate::dsl::{Def, FilterWords};
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_costs::M;
 use gx_prog::casting::{self, Casting};
 use gx_prog::costmod::{self, CostMod};
-use gx_prog::spell::{Cond, GENERIC, ModePick, cond};
+use gx_prog::spell::{Cond, GENERIC, Leg, ModePick, cond, leg};
 
 /// The `costs` lane's `triggered` event words.
 pub(super) const TRIGGERS: &[TriggerWord] = &[];
@@ -485,4 +485,24 @@ fn alt_and_no_cost_mutants(m: M, d: &Def, row: &mut Row) {
         }
         _ => {}
     }
+}
+
+/// One "costs `per` less for each ..." leg (CR 601.2f, 118.7). The wrong
+/// engine of M1T-2 counts nothing: the per-object amount is 0, so the whole
+/// mana cost is charged.
+pub(super) fn reduce_each(
+    per: u8,
+    fw: &FilterWords,
+    ids: &mut Ids,
+    m: Mutation,
+) -> Result<Leg, String> {
+    Ok(Leg {
+        kind: leg::REDUCE_EACH,
+        n: if m == Mutation::ActivationReductionDropped {
+            0
+        } else {
+            u16::from(per)
+        },
+        filter: words::words_filter(fw, 0, ids, m)?,
+    })
 }

@@ -7,6 +7,14 @@
 //! | `Sacrifice { players: One(p), set, one: true }` | `CHOOSE_OBJ r0, #f, seat`; `MOVE_SET s0, #3, #2` | 701.21a |
 //! | `Sacrifice { players: All, set, one: false }` | `BATCH_OPEN`; `FOR_EACH_OBJ r, #f, #end`; `MOVE r, #3, #2`; `NEXT`; `BATCH_CLOSE` | 701.21a, 101.4 |
 //!
+//! | `Count(Moved(i))` after effect `i`'s choice sacrifice | `COUNT_SET rD, sN, #0` over the register the sacrifice's `MOVE_SET` filled | 608.2c, 400.7j |
+//! | `Destroy(set)` effect `i` that a later `Count(Moved(i))` reads | `SET_OP sN, sN, #0`; `FOR_EACH_OBJ r, #f, #end`; `SET_ADD sN, r, #0`; `NEXT`; `MOVE_SET sN, #3, #1` (indestructible members are spared, a member a replacement sent elsewhere is dropped); every other `Destroy` keeps its batch loop | 701.8a, 614.1a |
+//!
+//! `Moved` anywhere but a count, a count of a move that left no set register (a
+//! sacrifice of every permanent, a move in a nested body, an unrecorded index), one
+//! whose register a later line names, and a destroy of anything but a zone set refuse
+//! `compile:this way set`: limitations of this compile, not rules.
+//!
 //! Choice-based sacrifice (`one: true`) poses an `OBJECT` choice through
 //! `CHOOSE_OBJ` (APNAP when `All` or `Opponents(You)` via seat `#255`, or a
 //! single seat for `One(p)`), which delivers all picks into set register `s0`,
@@ -23,9 +31,9 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Compiled, Text, each_obj, filter_ref, player};
+use super::{Compiled, Text, each_obj, filter_ref, player, targets};
 use crate::filter::Refusal;
-use gx_ir::effect::{Destination, Effect};
+use gx_ir::effect::{Body, Destination, Effect};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 
 /// Conjoins `Filter::Controller(Relation::Opponent)` into `f`, flattening
@@ -129,6 +137,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     };
     t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, {seat}"));
     t.lines.push(format!("MOVE_SET s{set_reg}, #3, #2"));
+    record_this_way(t);
     Ok(())
 }
 
@@ -164,4 +173,95 @@ pub(super) fn choose_move(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Res
     t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, {seat}"));
     t.lines.push(format!("MOVE_SET s{set_reg}, #1, #0"));
     Ok(())
+}
+
+// "For each creature sacrificed (destroyed) this way" (CR 608.2c, 400.7j).
+
+/// The refusal for a moved set this compile cannot serve.
+const THIS_WAY: &str = "compile:this way set";
+
+/// What a body's "this way" reads need while it compiles ([`record_this_way`], [`count_this_way`]).
+#[derive(Default)]
+pub(super) struct ThisWay {
+    /// Bit `k` set: a `Count(Moved(k))` in the body reads effect `k`'s move.
+    reads: u8,
+    /// The index of the top-level effect being compiled.
+    pub(super) at: usize,
+    /// Each recorded move: (effect index, set register, the pc after its
+    /// `MOVE_SET`).
+    moves: Vec<(usize, u8, usize)>,
+}
+
+impl ThisWay {
+    /// The state for compiling `b`.
+    pub(super) fn new(b: &Body) -> ThisWay {
+        ThisWay {
+            reads: targets::this_way_mask(b),
+            ..ThisWay::default()
+        }
+    }
+
+    /// Whether a later instruction reads the move of the effect being compiled.
+    pub(super) fn read(&self) -> bool {
+        self.at < 8 && self.reads & (1 << self.at) != 0
+    }
+}
+
+/// Notes that the effect being compiled left its move in set register `reg`,
+/// when a later instruction reads it.
+pub(super) fn record_this_way(t: &mut Text<'_>) {
+    let Some(reg) = t.lines.last().and_then(|l| {
+        l.strip_prefix("MOVE_SET s")?
+            .split(',')
+            .next()?
+            .parse::<u8>()
+            .ok()
+    }) else {
+        return;
+    };
+    if t.this_way.read() {
+        let at = (t.this_way.at, reg, t.lines.len());
+        t.this_way.moves.push(at);
+    }
+}
+
+/// Compiles `Destroy(s)` that a later instruction counts: the objects go to a
+/// set register and `MOVE_SET` destroys them at once (CR 701.8a).
+pub(super) fn destroy_this_way(
+    s: &ObjSet,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if t.batched || !matches!(s, ObjSet::Zone { .. }) {
+        return Err(THIS_WAY.into());
+    }
+    let reg = free_set(t, "destroy")?;
+    t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+    each_obj(s, true, false, t, c, |o| format!("SET_ADD s{reg}, {o}, #0"))?;
+    t.lines.push(format!("MOVE_SET s{reg}, #3, #1"));
+    record_this_way(t);
+    Ok(())
+}
+
+/// `Count(Moved(k))`: the size of the set effect `k`'s move left.
+pub(super) fn count_this_way(k: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let Some(&(_, reg, from)) = t.this_way.moves.iter().find(|m| m.0 == usize::from(k)) else {
+        return Err(THIS_WAY.into());
+    };
+    let name = format!("s{reg}");
+    // Reads of the set are fine; any other line naming it since the move may
+    // have changed it.
+    let touched = t.lines[from..]
+        .iter()
+        .filter(|l| !l.starts_with("COUNT_SET "))
+        .any(|l| {
+            l.split(|ch: char| !ch.is_ascii_alphanumeric())
+                .any(|w| w == name)
+        });
+    if t.batched || touched {
+        return Err(THIS_WAY.into());
+    }
+    let d = t.reg()?;
+    t.lines.push(format!("COUNT_SET r{d}, s{reg}, #0"));
+    Ok(format!("r{d}"))
 }

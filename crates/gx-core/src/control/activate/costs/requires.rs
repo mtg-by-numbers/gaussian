@@ -34,3 +34,22 @@ pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     });
     have >= need
 }
+
+/// How many permanents `seat`, activating the ability of the permanent in
+/// `slot`, controls that pass `l.filter` (CR 601.2f): the same walk as
+/// [`holds`], without stopping at a count. The total is locked before any
+/// cost is paid (CR 601.2f), so no slot is gone or tapped yet.
+#[inline(never)]
+pub(super) fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    l: &Leg,
+) -> u16 {
+    let mut have = 0u16;
+    super::each(cx, l, (seat, slot, false, None, None), |_| {
+        have = have.saturating_add(1);
+        true
+    });
+    have
+}

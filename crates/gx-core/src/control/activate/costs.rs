@@ -5,7 +5,8 @@
 //! hand or exile ([`moved`]), tap chosen permanents (one of them a creature
 //! for its power, [`tap`]), discard chosen cards, pay life; and the
 //! activation restrictions carried as legs (loyalty timing, once each turn,
-//! only as an instant, only if you control ...: [`requires`]).
+//! only as an instant, only if you control ...: [`requires`]) and a
+//! reduction of the mana total (`reduce`).
 //!
 //! They are paid at stage [`super::stage::COSTS`], after the mana and
 //! `{T}` (so those find the source where it was, 601.2h lets the parts be
@@ -44,6 +45,7 @@ use crate::legal::{Sink, arg_of, class, class_of, code};
 
 mod counters;
 mod identity_life;
+mod life;
 
 /// The life a `LIFE_IDENTITY` leg pays (CR 903.4), for the Phyrexian search.
 pub(super) fn identity_amount<G: GameStore>(g: &mut G, seat: u8) -> Option<u32> {
@@ -54,8 +56,10 @@ mod loyalty;
 mod moved;
 mod power_x;
 mod random;
+pub(super) mod reduce;
 mod requires;
 mod tap;
+use life::pay_life;
 pub(super) use lost::{lost, lost_with};
 pub use loyalty::{ECHO_LINK, OBJECT_MARKS, UNEARTHED_LINK, clear_turn_marks};
 pub(super) use moved::removes_self;
@@ -362,6 +366,9 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             leg::DISCARD_RANDOM => {}
             // CR 118.13: its options are tested together by `flex::pays`.
             leg::INSTANT_ONLY | leg::FLEX_PIP | leg::X_MANA => {}
+            // CR 601.2f, 118.7: a reduction of the total, not a part to pay;
+            // it is applied where the total is locked ([`reduce`]).
+            leg::REDUCE_EACH => {}
             // CR 602.1b, 602.5: checked as the activation begins, so a
             // permanent a mana ability sacrifices later (`gone`) still counts.
             leg::REQUIRES_CONTROL => {
@@ -485,8 +492,12 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         leg::ONCE_PER_TURN => return loyalty::pay_once(cx, f, src, ab.effect.routine, nx),
         // An activation instruction, not a cost: it was checked when the
         // ability was offered and is never paid; a permanent it counted may
-        // have gone to an earlier leg since (CR 602.1b, 602.5, 601.2h).
-        leg::INSTANT_ONLY | leg::REQUIRES_CONTROL | leg::X_MANA => cx.set(at + PART, 1, next(i))?,
+        // have gone to an earlier leg since (CR 602.1b, 602.5, 601.2h). The
+        // reduction is not a part either: it lowered the total when that was
+        // locked (CR 601.2f, 118.7).
+        leg::INSTANT_ONLY | leg::REQUIRES_CONTROL | leg::REDUCE_EACH | leg::X_MANA => {
+            cx.set(at + PART, 1, next(i))?
+        }
         // CR 702.122a: any number of creatures whose total power is at least
         // `n`, ending on `DONE` or when none is left to tap.
         leg::TAP_POWER => {
@@ -517,35 +528,6 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
                 answerer: seat,
                 kind: DecisionKind::Choose,
             })));
-        }
-    }
-    Ok(Paid::On(Flow::Continue))
-}
-
-/// Pays `n` life (CR 119.4): a `LoseLife` row, or nothing for 0, which is
-/// payable at any life total even a negative one (CR 119.4b). A payment whose
-/// loss a `class::CANT` replacement drops is no payment (CR 119.8, 118.12):
-/// the leg fails, so the activation rolls back rather than marking it paid.
-fn pay_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    src: ObjRef,
-    seat: u8,
-    n: u16,
-    nx: u8,
-) -> Result<Paid, StepError> {
-    let at = f.at as usize;
-    // Paying 0 is always possible; `can_pay_life` says so (CR 119.4b).
-    if !super::super::pay::can_pay_life(cx, seat, i32::from(n)) {
-        return Ok(Paid::Fail);
-    }
-    cx.set(at + PART, 1, u64::from(nx))?;
-    if n > 0 {
-        // A replacement that drops the whole row (or skips it) lost no life, so
-        // the leg it pays did not happen either (CR 119.8, 614.17c).
-        let ev = Event::lose_life(0, seat, u32::from(n), src.to_u32());
-        if !emit(cx, f, &ev)? {
-            return Ok(Paid::Fail);
         }
     }
     Ok(Paid::On(Flow::Continue))

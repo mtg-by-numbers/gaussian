@@ -13,6 +13,8 @@
 //! | `Players(p)` | `LOAD acc, #0`, `FOR_EACH_SEAT s, #all or #opponents, #end`, `ADD acc, acc, #1`, `NEXT` | 102.1 |
 //! | `Life(p)` | `GET v, seat, #LIFE` | 119.1 |
 //! | `Of(p, o)` | `GET v, o, #p`, through the target's copy register when the body reads its information (CR 608.2h) | 608.2h, 208.1, 202.3 |
+//! | `Devotion(mask)` | `LOAD acc, #0`, `FOR_EACH_OBJ o, #f, #end` over the permanents you control, `GET v, o, #PIPS`, `ADD acc, acc, v`, `NEXT` (`GET`'s operand carries the colour mask above [`PIPS`]) | 700.5 |
+//! | `Performed(i)`, effect `i` a life loss or gain or a draw | the effect's own ops between a read of every seat's life total (a draw: the cards in every hand) before and after; the reader is the difference, never below 0 | 608.2c, 119.3, 121.1 |
 //! | `EventAmount` | `ctx.event_n`, the triggering event's amount (a damage group's sum) | 603.2, 120.3 |
 //!
 //! A set that skips the source ("other") adds `EQ k, o, ctx.self` and
@@ -21,11 +23,12 @@
 
 use super::{
     Compiled, Text, amount as operand, emit_guards, eval_guards, event_group_filter_ref,
-    filter_ref, owner_needs_live_guard, patch_guards, player, set_filter_owner,
+    filter_ref, owner_needs_live_guard, patch_guards, player, set_filter_owner, targets,
 };
 use crate::filter::Refusal;
 use gx_ir::arith::{Expr, Round};
-use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
+use gx_ir::effect::{Body, Effect};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::value::Value;
 use gx_prog::filter::{prop, seats};
 
@@ -60,8 +63,8 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         // Seam M1-IR2 (M1L-17, CHUNK-m1thisway's M1L-12): built by those lanes.
         Expr::StartingLife(_) => Err("engine:starting life not built".into()),
         Expr::OpponentsWithMore(_) => Err("engine:opponents with more not built".into()),
-        Expr::Performed(_) => Err("engine:performed amount not built".into()),
-        Expr::Devotion(_) => Err("engine:devotion not built".into()),
+        Expr::Performed(i) => performed(*i, t),
+        Expr::Devotion(mask) => devotion(*mask, c, t),
         // SEAM-LAY-1 (LAY-X1, seam 12-04): built by LAY-X15.
         Expr::TimesMutated => Err("engine:times mutated".into()),
     }
@@ -241,4 +244,141 @@ fn life(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     let v = t.reg()?;
     t.lines.push(format!("GET r{v}, {seat}, #{}", prop::LIFE));
     Ok(format!("r{v}"))
+}
+
+/// `GET`'s property code for the mana symbols of the colours in the mask held
+/// in the operand's high byte (CR 700.5).
+pub(crate) const PIPS: u16 = prop::PIPS as u16;
+
+/// Devotion to the colours of `mask` (WUBRG bits 0 to 4; CR 700.5): the sum of
+/// those colours' mana symbols over the permanents the controller controls.
+fn devotion(mask: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let yours = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(vec![Filter::Permanent, Filter::Controller(Relation::You)]),
+    };
+    let f = filter_ref(c, &set_filter_owner(&yours)?.filter, t.st)?;
+    let (acc, o, v) = (t.reg()?, t.reg()?, t.reg()?);
+    t.lines.push(format!("LOAD r{acc}, #0"));
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines
+        .push(format!("GET r{v}, r{o}, #{}", PIPS | u16::from(mask) << 8));
+    t.lines.push(format!("ADD r{acc}, r{acc}, r{v}"));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_OBJ r{o}, {f}, #{end}");
+    }
+    Ok(format!("r{acc}"))
+}
+
+/// The effects whose amount a later `Expr::Performed(i)` reads, and where each
+/// difference is held (CR 608.2c).
+#[derive(Default)]
+pub(super) struct Performed {
+    /// Bit `i` set: a later instruction reads effect `i`'s amount.
+    reads: u8,
+    /// The register holding the difference of each effect compiled so far.
+    done: Vec<(usize, u8)>,
+}
+
+impl Performed {
+    /// The reads of `b`'s effects.
+    pub(super) fn new(b: &Body) -> Performed {
+        Performed {
+            reads: targets::performed_mask(b),
+            done: Vec::new(),
+        }
+    }
+}
+
+/// What effect `e` changes and which way: the sum of every seat's life total
+/// (a life loss lowers it, a gain raises it) or the cards in every hand (a
+/// draw raises it); `true` when it rises.
+fn measure(e: &Effect) -> Result<bool, Refusal> {
+    match e {
+        Effect::LoseLife(..) => Ok(false),
+        Effect::GainLife(..) | Effect::Draw(..) => Ok(true),
+        _ => Err("compile:performed amount".into()),
+    }
+}
+
+/// Emits one read of the quantity effect `e` changes into `acc`, signed: the
+/// sum of every seat's life total (a draw: the cards in every hand) is added
+/// when `plus`, else taken away. `regs` are the seat and value registers.
+fn sum(
+    e: &Effect,
+    plus: bool,
+    (acc, s, v): (u8, u8, u8),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let op = if plus { "ADD" } else { "SUB" };
+    if matches!(e, Effect::Draw(..)) {
+        let hands = ObjSet::Zone {
+            zone: Zone::Hand,
+            players: None,
+            filter: Filter::Any,
+        };
+        let f = filter_ref(c, &set_filter_owner(&hands)?.filter, t.st)?;
+        t.lines.push(format!("COUNT r{v}, {f}"));
+        t.lines.push(format!("{op} r{acc}, r{acc}, r{v}"));
+        return Ok(());
+    }
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("GET r{v}, r{s}, #{}", prop::LIFE));
+    t.lines.push(format!("{op} r{acc}, r{acc}, r{v}"));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_SEAT r{s}, #{}, #{end}", seats::ALL);
+    }
+    Ok(())
+}
+
+/// Opens effect `i`'s measure when a later instruction reads its amount: the
+/// registers and the first read. `None` when none does.
+pub(super) fn performed_before(
+    e: &Effect,
+    i: usize,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Option<(u8, u8, u8)>, Refusal> {
+    if i >= 8 || t.performed.reads & (1 << i) == 0 {
+        return Ok(None);
+    }
+    let rises = measure(e)?;
+    let regs = (t.reg()?, t.reg()?, t.reg()?);
+    t.lines.push(format!("LOAD r{}, #0", regs.0));
+    sum(e, !rises, regs, c, t)?;
+    Ok(Some(regs))
+}
+
+/// Closes effect `i`'s measure: the second read, and the difference (never
+/// below 0) in the register a later `Expr::Performed(i)` names.
+pub(super) fn performed_after(
+    e: &Effect,
+    i: usize,
+    regs: (u8, u8, u8),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let rises = measure(e)?;
+    sum(e, rises, regs, c, t)?;
+    t.lines.push(format!("MAX r{0}, r{0}, #0", regs.0));
+    t.performed.done.push((i, regs.0));
+    Ok(())
+}
+
+/// `Expr::Performed(i)`: the register holding what effect `i` did.
+fn performed(i: u8, t: &Text<'_>) -> Result<String, Refusal> {
+    t.performed
+        .done
+        .iter()
+        .find(|d| d.0 == usize::from(i))
+        .map(|d| format!("r{}", d.1))
+        .ok_or_else(|| "compile:performed amount".into())
 }

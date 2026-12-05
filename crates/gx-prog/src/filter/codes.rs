@@ -25,6 +25,9 @@ pub mod prop {
     /// The gifted seat (the facts word's `ref_seat` less 1), `SEAT_NONE` when
     /// none (CR 702.174a).
     pub const GIFTED: u8 = 12;
+    /// The mana symbols of the colours in the mask the operand's high byte
+    /// holds, among the object's mana cost (CR 700.5, devotion).
+    pub const PIPS: u8 = 13;
 }
 
 /// `FOR_EACH_SEAT`'s `filter` codes: which seats the loop visits, in turn

@@ -126,6 +126,10 @@ pub enum LegWord {
     /// controller controls at least N permanents that pass the filter (CR
     /// 602.1b, 602.5); a restriction, never paid.
     RequiresControl(u16, FilterWords),
+    /// `reduce-each "FILTER" N`: this ability's mana cost costs N generic less
+    /// for each permanent its controller controls that passes the filter
+    /// (CR 601.2f, 118.7); a reduction of the total, never paid.
+    ReduceEach(u8, FilterWords),
 }
 
 /// One `triggered EVENT [batch] [this|another] [from "FILTER"] "ASM"` ability (CR 603.1): a

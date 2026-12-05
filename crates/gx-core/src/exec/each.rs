@@ -18,12 +18,16 @@
 
 use gx_prog::filter::{self as pf, FilterCx, prop, seats as seat_set};
 use gx_prog::op::{Arg, Ctx, Instr, Opcode};
+use gx_prog::spell::FlexKind;
 use gx_state::event::EmitStore;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
+use gx_view::ce::part::copy_val;
 use gx_view::derive::{Buffer, Source, ViewId};
 
 use super::{Exec, ExecError, LEFT_AT, Routine, SEAT_LIMIT, derive_err, live, seats};
+
+use prop::PIPS;
 
 /// Whether seat `s` has left the game (CR 800.4a, 800.4i; `13-seat-header.toml`).
 #[inline]
@@ -429,7 +433,8 @@ impl Exec<'_> {
                     }
                     return Ok(());
                 };
-                match self.get(g, d, v, Self::imm(c) as u8, pc)? {
+                let prop = Self::imm(c);
+                match self.get(g, d, v, prop as u8, (prop >> 8) as u8, pc)? {
                     Some(x) => self.set(a, x),
                     // CR 608.2b: an object that is gone leaves the register dead.
                     None => {
@@ -464,13 +469,63 @@ impl Exec<'_> {
         }
     }
 
-    /// `GET`: property `p` of the object `v` names.
+    /// `GET` of `PIPS` (CR 700.5): the mana symbols of the colours in `mask`
+    /// (WUBRG bits 0 to 4) in the mana cost of the permanent `v` names, as its
+    /// copiable values give it (CR 707.2): a hybrid or Phyrexian symbol counts
+    /// once for each of its colours in the mask (CR 700.5a), a generic or
+    /// colourless symbol never, and a face-down permanent, a token with no cost
+    /// or a departed object counts none (CR 708.2).
+    fn pips_of<G: EmitStore + Source + ?Sized>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        v: u32,
+        mask: u8,
+        pc: u16,
+    ) -> Result<Option<u32>, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let Some(si) = live(g, v) else {
+            return Ok(None);
+        };
+        self.work
+            .derive
+            .pull(&*g, d, ViewId::Chars)
+            .map_err(derive_err(pc))?;
+        let Some(e) = gx_view::chars::get(&d.view(), si) else {
+            return Ok(None);
+        };
+        let (card, face) = (copy_val::card(e.copy), copy_val::face(e.copy));
+        let prog = self.work.derive.prog;
+        let has = |colour: u8| u32::from(mask >> colour & 1);
+        let Some(spell) = prog
+            .spell(card, face)
+            .filter(|_| face & copy_val::PROFILE == 0)
+        else {
+            return Ok(Some(0));
+        };
+        let mut n: u32 = (0..5u8)
+            .map(|k| has(k) * spell.cost.get(usize::from(k)).map_or(0, |&n| u32::from(n)))
+            .sum();
+        for f in prog.flex_pips(card, face) {
+            n += match f.kind {
+                FlexKind::Hybrid | FlexKind::HybridPhyrexian => has(f.a) + has(f.b),
+                FlexKind::TwoGeneric | FlexKind::Phyrexian => has(f.a),
+            };
+        }
+        Ok(Some(n))
+    }
+
+    /// `GET`: property `p` of the object `v` names; `arg` is the operand's
+    /// high byte, the colour mask of [`PIPS`].
     fn get<G: EmitStore + Source + ?Sized>(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
         v: u32,
         p: u8,
+        arg: u8,
         pc: u16,
     ) -> Result<Option<u32>, ExecError>
     where
@@ -478,6 +533,9 @@ impl Exec<'_> {
     {
         if p == prop::LIFE {
             return Ok(Self::life_of(g, v));
+        }
+        if p == PIPS {
+            return self.pips_of(g, d, v, arg, pc);
         }
         if p == prop::GIFT_PROMISED || p == prop::GIFTED {
             let group = self.group;

@@ -1,0 +1,188 @@
+//! "For each creature sacrificed (destroyed) this way" through the census
+//! (`lower::judge`, the path the probe and the bench take; CR 608.2c, 400.7j).
+//!
+//! The release writes the count as `CountObjects` over `Transition { phase:
+//! Before, result: r }`, optionally inside a `Matching` filter, where `r` is the
+//! `result` id of the moving instruction. It lowers to `ObjSet::Moved(i)`, `i`
+//! the moving effect's index in the body; a reference with no moving
+//! instruction, a mover that is not a sacrifice or a destroy, and a `Matching`
+//! filter the move does not imply each refuse by name.
+
+gx_alloc::install!();
+
+use gx_front::census::Schema;
+use gx_front::json;
+use gx_front::lower;
+use gx_front::ogram::{self, FaceRec};
+
+/// Each opponent sacrifices a creature; the controller makes a token for each.
+const SACRIFICE: &str = r#"{"args":{"operation":{"args":{"choose":{"AsManyAsCan":{"args":1,"kind":"Constant"}},"objects":{"args":{"filter":{"args":"Creature","kind":"CardType"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"},"players":{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}},"kind":"Sacrifice"},"result":0},"kind":"Effect"}"#;
+
+/// Destroy every flying creature.
+const DESTROY: &str = r#"{"args":{"operation":{"args":{"objects":{"args":{"filter":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"kind":"Flying"},"kind":"HasKeyword"}],"kind":"AllOf"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"},"regeneration":true},"kind":"Destroy"},"result":0},"kind":"Effect"}"#;
+
+/// "Create a 2/2 token for each creature sacrificed this way": `count`.
+fn tokens(count: &str) -> String {
+    format!(
+        r#"{{"args":{{"operation":{{"args":{{"entry":{{"controller":null,"counters":[],"states":[],"tapped":false}},"players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}},"tokens":[{{"amount":{count},"recipe":{{"Defined":{{"abilities":[],"abilities_of":null,"card_types":["Creature"],"chosen_color":false,"chosen_creature_type":false,"colors":["Black"],"name":"FromSubtypes","power_toughness":[{{"args":2,"kind":"Constant"}},{{"args":2,"kind":"Constant"}}],"subtypes":["Zombie"],"supertypes":[]}}}},"words":"CreatingEffect"}}]}},"kind":"CreateTokens"}},"result":4294967295}},"kind":"Effect"}}"#
+    )
+}
+
+/// "Put a +1/+1 counter on the source for each creature destroyed this way": `count`.
+fn counters(count: &str) -> String {
+    format!(
+        r#"{{"args":{{"operation":{{"args":{{"placements":[{{"amount":{count},"kind":{{"PowerToughness":[1,1]}},"recipients":{{"args":{{"args":{{"kind":"Source"}},"kind":"One"}},"kind":"Objects"}},"selection":null}}]}},"kind":"PutCounters"}},"result":4294967295}},"kind":"Effect"}}"#
+    )
+}
+
+/// `CountObjects` over `Transition { Before, result }`.
+fn transition(result: u32) -> String {
+    format!(
+        r#"{{"args":{{"args":{{"phase":"Before","result":{result}}},"kind":"Transition"}},"kind":"CountObjects"}}"#
+    )
+}
+
+/// `CountObjects` over `Matching { filter, Transition { Before, 0 } }`.
+fn matching(filter: &str) -> String {
+    format!(
+        r#"{{"args":{{"args":{{"filter":{filter},"objects":{{"args":{{"phase":"Before","result":0}},"kind":"Transition"}}}},"kind":"Matching"}},"kind":"CountObjects"}}"#
+    )
+}
+
+/// A sorcery whose spell has `instructions`.
+fn sorcery(instructions: &[&str]) -> String {
+    format!(
+        r#"{{"abilities":[{{"args":{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{}]}}}},"kind":"Spell"}}],
+"characteristics":{{"card_types":["Sorcery"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":null,"power_toughness":null,"subtypes":[],"supertypes":[]}}}}"#,
+        instructions.join(",")
+    )
+}
+
+/// A creature whose enters trigger has `instructions` (the release's own shape:
+/// no intervening if, a zone-change event on the source).
+fn creature(instructions: &[&str]) -> String {
+    format!(
+        r#"{{"abilities":[{{"args":{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{}]}},"event":{{"ZoneChange":{{"from":null,"objects":{{"args":{{"kind":"Source"}},"kind":"SameObject"}},"to":"Battlefield"}}}},"intervening_if":null,"limits":{{"per_turn":null,"total":null}}}},"kind":"Triggered"}}],
+"characteristics":{{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":null,"power_toughness":[3,3],"subtypes":[],"supertypes":[]}}}}"#,
+        instructions.join(",")
+    )
+}
+
+fn face_rec(card: &str) -> FaceRec {
+    FaceRec {
+        oracle_id: "00000000-0000-0000-0000-000000000000".into(),
+        name: "Stub Sorcery".into(),
+        pool: true,
+        layout: "normal".into(),
+        status: "unique".into(),
+        readings: 1,
+        face_index: 0,
+        printed_pt: "Known".into(),
+        card: json::parse(card.as_bytes()).expect("sample JSON parses"),
+    }
+}
+
+/// The census verdict of `instructions` as a sorcery, `None` with no release.
+fn judge(instructions: &[&str]) -> Option<Result<lower::Lowered, Vec<String>>> {
+    judge_card(&sorcery(instructions))
+}
+
+/// The census verdict of the card `json`, `None` with no release.
+fn judge_card(json: &str) -> Option<Result<lower::Lowered, Vec<String>>> {
+    let Some(dir) = ogram::default_dir() else {
+        println!("this_way: SKIP: {}", ogram::ABSENT);
+        return None;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema");
+    Some(lower::judge(&schema, &face_rec(json)))
+}
+
+/// The lowered body of the first ability, as text.
+fn shown(l: &lower::Lowered) -> String {
+    format!("{:?}", l.card.abilities[0])
+}
+
+/// CR 608.2c, 400.7j: "a token for each creature sacrificed this way" counts
+/// the set the sacrifice moved.
+#[test]
+fn a_sacrifice_count_lowers_to_the_moved_set() {
+    let Some(r) = judge(&[SACRIFICE, &tokens(&transition(0))]) else {
+        return;
+    };
+    let l = r.expect("the sacrifice and its token count lower through the census");
+    assert!(shown(&l).contains("Moved(0)"), "{}", shown(&l));
+}
+
+/// CR 608.2c, 400.7j: "a counter for each creature destroyed this way", the
+/// `Matching` creature filter implied by the destroy's own filter.
+#[test]
+fn a_destroy_count_lowers_through_an_implied_matching() {
+    let creature = r#"{"args":"Creature","kind":"CardType"}"#;
+    let Some(r) = judge(&[DESTROY, &counters(&matching(creature))]) else {
+        return;
+    };
+    let l = r.expect("the destroy and its counter count lower through the census");
+    assert!(shown(&l).contains("Moved(0)"), "{}", shown(&l));
+}
+
+/// The move is the second instruction: the index is its effect index, not its
+/// result id.
+#[test]
+fn the_index_is_the_effect_index() {
+    let filler = r#"{"args":{"operation":{"args":{"amount":{"args":1,"kind":"Constant"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"GainLife"},"result":7},"kind":"Effect"}"#;
+    let moved = SACRIFICE.replace(r#""result":0"#, r#""result":3"#);
+    let Some(r) = judge(&[filler, &moved, &tokens(&transition(3))]) else {
+        return;
+    };
+    let l = r.expect("lowers");
+    assert!(shown(&l).contains("Moved(1)"), "{}", shown(&l));
+}
+
+/// A `Matching` filter the destroy does not imply keeps its refusal.
+#[test]
+fn a_matching_the_move_does_not_imply_refuses() {
+    let zombie = r#"{"args":"Zombie","kind":"Subtype"}"#;
+    let Some(r) = judge(&[SACRIFICE, &tokens(&matching(zombie))]) else {
+        return;
+    };
+    let why = r.expect_err("a Zombie filter is not implied by a creature sacrifice");
+    assert!(
+        why.iter().any(|w| w == "shape:matching this way"),
+        "{why:?}"
+    );
+}
+
+/// A reference to a result no earlier instruction made refuses.
+#[test]
+fn a_reference_to_no_mover_refuses() {
+    let Some(r) = judge(&[SACRIFICE, &tokens(&transition(9))]) else {
+        return;
+    };
+    let why = r.expect_err("result 9 is no instruction");
+    assert!(why.iter().any(|w| w == "shape:this way source"), "{why:?}");
+}
+
+/// A mover that is neither a sacrifice nor a destroy refuses.
+#[test]
+fn a_mover_that_is_not_a_sacrifice_or_destroy_refuses() {
+    let gain = r#"{"args":{"operation":{"args":{"amount":{"args":1,"kind":"Constant"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"GainLife"},"result":0},"kind":"Effect"}"#;
+    let Some(r) = judge(&[gain, &tokens(&transition(0))]) else {
+        return;
+    };
+    let why = r.expect_err("a life gain moves nothing");
+    assert!(why.iter().any(|w| w == "shape:this way source"), "{why:?}");
+}
+
+/// The release's own trigger shape: "when this enters, destroy all creatures
+/// with flying; put a +1/+1 counter on this for each creature destroyed this way".
+#[test]
+fn the_enters_trigger_lowers() {
+    let creature_atom = r#"{"args":"Creature","kind":"CardType"}"#;
+    let card = creature(&[DESTROY, &counters(&matching(creature_atom))]);
+    let Some(r) = judge_card(&card) else {
+        return;
+    };
+    let l = r.expect("the trigger lowers through the census");
+    assert!(shown(&l).contains("Moved(0)"), "{}", shown(&l));
+}

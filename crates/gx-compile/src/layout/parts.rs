@@ -188,10 +188,39 @@ fn tap_set(set: &ObjSet, another: bool, st: &Subtypes) -> Result<gx_prog::filter
     filter::compile(&f, Site::Other, st)
 }
 
+/// A sacrifice cost's set as a leg (CR 602.2b, 701.5a): "another" drops the
+/// source as a candidate, and a set that is anything but the activator's own
+/// battlefield permanents is not compiled.
+fn sacrifice_leg(set: &ObjSet, count: u16, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+    use spell::leg;
+    let ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None | Some(PlayerSet::One(PlayerRef::You)),
+        filter: f,
+    } = set
+    else {
+        return Err("engine:cost sacrifice".into());
+    };
+    // "Another": the source is not a candidate.
+    let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
+    let (kind, rest) = match f {
+        x if *x == other => (leg::SACRIFICE_OTHER, Filter::Any),
+        Filter::AllOf(v) if v.contains(&other) => (
+            leg::SACRIFICE_OTHER,
+            Filter::AllOf(v.iter().filter(|x| **x != other).cloned().collect()),
+        ),
+        x => (leg::SACRIFICE, x.clone()),
+    };
+    Ok(spell::Leg {
+        kind,
+        n: count,
+        filter: filter::compile(&rest, Site::Other, st)?,
+    })
+}
+
 /// One cost part past mana and `{T}` as an engine leg (CR 118.3).
 pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
     use spell::leg;
-    let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
     Ok(match part {
         CostPart::Sacrifice {
             set: ObjSet::One(ObjRef::Source),
@@ -201,31 +230,7 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
             n: 1,
             filter: gx_prog::filter::Filter::ANY,
         },
-        CostPart::Sacrifice {
-            set:
-                ObjSet::Zone {
-                    zone: Zone::Battlefield,
-                    players: None | Some(PlayerSet::One(PlayerRef::You)),
-                    filter: f,
-                },
-            count,
-        } => {
-            // "Another": the source is not a candidate.
-            let (kind, rest) = match f {
-                x if *x == other => (leg::SACRIFICE_OTHER, Filter::Any),
-                Filter::AllOf(v) if v.contains(&other) => (
-                    leg::SACRIFICE_OTHER,
-                    Filter::AllOf(v.iter().filter(|x| **x != other).cloned().collect()),
-                ),
-                x => (leg::SACRIFICE, x.clone()),
-            };
-            spell::Leg {
-                kind,
-                n: u16::from(*count),
-                filter: filter::compile(&rest, Site::Other, st)?,
-            }
-        }
-        CostPart::Sacrifice { .. } => return Err("engine:cost sacrifice".into()),
+        CostPart::Sacrifice { set, count } => sacrifice_leg(set, u16::from(*count), st)?,
         CostPart::Discard {
             count,
             filter: f,
@@ -269,10 +274,15 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
             n: u16::from(*power),
             filter: tap_set(set, true, st)?,
         },
-        // Seam M1-IR2 (M1T-2, M1S-1, M1T-3): built by those lanes.
-        CostPart::ReduceGenericEach { .. } => {
-            return Err("engine:cost reduce each not built".into());
-        }
+        // CR 601.2f, 118.7: not paid, but lowers the mana cost's generic part
+        // by `per` for each counted permanent (`gx-core::control::activate::
+        // costs::reduce`).
+        CostPart::ReduceGenericEach { per, filter: f } => spell::Leg {
+            kind: leg::REDUCE_EACH,
+            n: u16::from(*per),
+            filter: filter::compile(f, Site::Other, st)?,
+        },
+        // Seam M1-IR2 (M1S-1, M1T-3): built by those lanes.
         // CR 118.3, 602.2b, 400.3, 406.2: return a permanent the activator
         // controls to its owner's hand, or exile it, the activator choosing
         // which. "Another" and a move of the source itself stay refused.
