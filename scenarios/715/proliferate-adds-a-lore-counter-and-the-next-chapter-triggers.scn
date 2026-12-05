@@ -26,9 +26,10 @@ p2 pass
 
 [expect]
 decision p1 choose
+offered choose @saga
 
 [actions]
-p1 choose yes
+p1 choose @saga
 
 [expect]
 counter @saga lore 2

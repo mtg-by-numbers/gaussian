@@ -5,7 +5,7 @@
 # has exactly four, so chapter IV triggers (and chapters II and III, whose
 # numbers it passed on the way, do not).
 scenario read-ahead-a-lore-counter-later-that-turn-triggers-the-next-chapter
-cites 702.155a
+cites 702.155a 715.2d
 source cr-rule 702.155a
 seats 2
 format duel
@@ -24,6 +24,11 @@ priority p1
 p1 cast @saga
 p1 pass
 p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
 p1 choose 2
 
 [expect]
@@ -35,9 +40,11 @@ count p1 stack 1
 p1 pass
 p2 pass
 
+# Three lore counters on a four-chapter Saga: it stays (CR 715.2d).
 [expect]
 life p1 24
 count p1 stack 0
+zone @saga battlefield
 
 # A fourth lore counter the same turn: exactly four, so one more trigger pends (two
 # in all, III then IV) and it is chapter IV's 8 life.

@@ -49,7 +49,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::ReadAheadIgnored,
-        &["702.155a", "702.155b", "715.3b"],
+        &["702.155a", "702.155b"],
         &[
             "read-ahead-choosing-chapter-3-triggers-only-chapter-iii-that-turn",
             "read-ahead-a-lore-counter-later-that-turn-triggers-the-next-chapter",
