@@ -213,9 +213,10 @@ fn unearth_and_kicked_only_targets_refuse_by_name() {
         abilities: vec![Ability::Spell(body)],
         ..Card::default()
     };
+    // CHUNK-low-kick builds the slot: read outside a kicked branch it refuses.
     assert_eq!(
         layout::compile(&card, &Subtypes::default()).err(),
-        want("engine:kicked target")
+        want("compile:kicked target outside kick")
     );
 }
 
