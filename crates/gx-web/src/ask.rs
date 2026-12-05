@@ -480,7 +480,12 @@ fn choose_label(cx: &Cx<'_>, o: &Value) -> (&'static str, String) {
             Some(s) => ("player", cx.seat(s)),
             None => ("obj", cx.obj_name(Obj::read(t).as_ref())),
         },
-        None => ("choose", format!("Choose {}", int(o, "n"))),
+        // A hand, permanent, legend or library choice names its object
+        // (`"src"`); a card the seat may not know reads as `a card`.
+        None => match o.get("src").and_then(Obj::read) {
+            Some(s) => ("obj", cx.obj_name(Some(&s))),
+            None => ("choose", format!("Choose {}", int(o, "n"))),
+        },
     }
 }
 
