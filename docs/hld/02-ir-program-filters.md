@@ -477,6 +477,14 @@ attacker is its own batch, matched after its fold, so the count reaches
 around it, "this" among the attackers and an event-group read refuse by
 name.
 
+**A countered spell** (CORE-5; CR 603.10e, 701.6a).
+`TriggerEvent::Countered { players, spells }` (IR 43) is "whenever a spell you
+cast is countered": it triggers whatever zone the counter sends the spell to,
+and looks back at the spell as it was on the stack (`On::Countered`, indexed
+by `gx-view::trig_index`). `gx-front::lower::lanes::core_trig` lowers the
+`Cast`-by-a-player shape; "this spell is countered", a set `from` and any other
+object refuse by name.
+
 **An Nth occurrence in a turn** (`gx-front::lower::ability::event`,
 M1L-14; CR 603.2, 119.9, 121.2). "Whenever you draw your second card each
 turn" and "whenever you gain life for the first time each turn" are
