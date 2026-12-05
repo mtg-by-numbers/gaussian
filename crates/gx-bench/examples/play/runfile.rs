@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use gx_policy::Policies;
 use serde::Deserialize;
 
 use super::search::{RawSearch, Search, label};
@@ -124,6 +125,23 @@ pub struct SeatSpec {
 
 /// The policy name that runs `gx-search` and reads `[seat.search]`.
 pub const SEARCH: &str = "search";
+
+/// The policies the bench world answers itself.
+pub const WORLD: [&str; 2] = ["commander", "uniform"];
+
+/// Whether `policy` names a bot of the registry: neither the bench world's
+/// own policy nor the search seat.
+pub fn is_bot(policy: &str) -> bool {
+    !WORLD.contains(&policy) && policy != SEARCH
+}
+
+/// The names a `[[seat]]` may take: the bench world's two, `search`, then the
+/// registry's, in registry order.
+pub fn valid_names(policies: &Policies) -> Vec<&'static str> {
+    let mut v = vec![WORLD[0], WORLD[1], SEARCH];
+    v.extend(policies.names());
+    v
+}
 
 impl SeatSpec {
     /// A seat of `policy` at its default settings.
@@ -313,9 +331,18 @@ fn find_line(text: &str, needles: &[&str]) -> usize {
         .map_or(1, |i| i + 1)
 }
 
+/// The line of the `n`th (from 0) line of `text` holding every needle, else 1.
+fn nth_line(text: &str, needles: &[&str], n: usize) -> usize {
+    text.lines()
+        .enumerate()
+        .filter(|(_, l)| needles.iter().all(|k| l.contains(k)))
+        .nth(n)
+        .map_or(1, |(i, _)| i + 1)
+}
+
 impl RunFile {
-    /// Parses `text`, read from `path`, against the valid policy names.
-    pub fn parse(path: &Path, text: &str, policies: &[&str]) -> Result<RunFile, String> {
+    /// Parses `text`, read from `path`, against the registry's policies.
+    pub fn parse(path: &Path, text: &str, policies: &Policies) -> Result<RunFile, String> {
         let file = path.display().to_string();
         let at = |line: usize, m: &str| format!("{file}:{line}: {m}");
         let doc: Doc = toml::from_str(text).map_err(|e| {
@@ -323,15 +350,24 @@ impl RunFile {
             at(line, e.message().trim())
         })?;
         let mut seat: Vec<SeatSpec> = Vec::new();
-        for s in &doc.seat {
+        let valid = valid_names(policies);
+        for (k, s) in doc.seat.iter().enumerate() {
             let q = format!("\"{}\"", s.policy);
-            if !policies.contains(&s.policy.as_str()) {
+            let nth = doc.seat[..k]
+                .iter()
+                .filter(|o| o.policy == s.policy)
+                .count();
+            let here = nth_line(text, &["policy", &q], nth);
+            if !valid.contains(&s.policy.as_str()) {
+                let m = format!("unknown policy `{}`; valid: {}", s.policy, valid.join(", "));
+                return Err(at(here, &m));
+            }
+            if policies.info(&s.policy).is_some_and(|i| i.needs_autopay) && !doc.game.autopay {
                 let m = format!(
-                    "unknown policy `{}`; valid: {}",
-                    s.policy,
-                    policies.join(", ")
+                    "policy `{}` does not pay for spells itself: it needs `[game] autopay = true`",
+                    s.policy
                 );
-                return Err(at(find_line(text, &["policy", &q]), &m));
+                return Err(at(here, &m));
             }
             let mut spec = SeatSpec::of(s.policy.clone());
             match (&s.search, spec.search.is_some()) {
@@ -446,7 +482,7 @@ impl RunFile {
     }
 
     /// Reads and parses the file at `path`.
-    pub fn read(path: &Path, policies: &[&str]) -> Result<RunFile, String> {
+    pub fn read(path: &Path, policies: &Policies) -> Result<RunFile, String> {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
         Self::parse(path, &text, policies)
     }
@@ -505,7 +541,7 @@ fn continuous(
     tables: Vec<RawTable>,
     expect: Expect,
     seat: &[SeatSpec],
-    policies: &[&str],
+    policies: &Policies,
 ) -> Result<RunFile, String> {
     let file = path.display().to_string();
     let line = |k: &str| find_line(text, &[k, "="]);
@@ -561,10 +597,15 @@ fn continuous(
             if p == SEARCH {
                 return Err(tl("continuous mode plays no search seat yet"));
             }
-            if !policies.contains(&p.as_str()) {
+            if policies.info(&p).is_some() {
+                return Err(tl(&format!(
+                    "continuous mode plays no registered policy seat yet (`{p}`)"
+                )));
+            }
+            if !WORLD.contains(&p.as_str()) {
                 return Err(tl(&format!(
                     "unknown policy `{p}`; valid: {}",
-                    policies.join(", ")
+                    valid_names(policies).join(", ")
                 )));
             }
             seats.push(SeatSpec::of(p));

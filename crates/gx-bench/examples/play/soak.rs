@@ -426,6 +426,7 @@ pub fn soak(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<SoakDone, F
             orders: &c.orders,
             order_names: &c.names,
             cap: rf.run.cap,
+            policies: super::policies(),
             setup: Setup {
                 policy: policy_of(&c.seats).map_err(|m| Fail { code: 2, msg: m })?,
                 ..Setup::default()
