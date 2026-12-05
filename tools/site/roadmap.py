@@ -12,7 +12,10 @@ No number and no time in the roadmap is typed by hand:
   blocked counts, bug and story issues, issues per milestone), e.g.
   `"from": "{m1.compiled:,} of {m1.cards:,} cards compile"`; `measure` is the judgement text after it;
 - "we are here" is main's newest commit when the site builds (tools/site/roadmap_live.py); drawn
-  offline, it is the newest end of a done row, labelled "as written".
+  offline, it is the newest end of a done row, labelled "as written";
+- a row's state and its judgement text move with merged pull requests that name the row (a
+  `roadmap:<ROW-ID>` label or a `Roadmap: <ROW-ID> <state>` line in the body), read when the site
+  builds (tools/site/roadmap_live.py).
 
 A count typed into the `measure` of a row that is not done ("386 of 400") fails `--check`, unless
 the row declares where it was counted in `measure_source` (a hand run with no published summary);
@@ -195,6 +198,9 @@ def table(data):
         lines += ["", "Measures filled from the data: " + "; ".join(
             f"{k} at `{v[:10]}`" if v else f"{k} when the site was built" for k, v in sorted(src.items()))
                   + " ([manifest](hld/spec/bench-manifest.json))."]
+    moved = sorted({n for s in data["sections"] for r in s["rows"] for n in r.get("_moved_by", [])})
+    if moved:
+        lines += ["", "Rows moved by merged pull requests that name them: " + ", ".join(f"#{n}" for n in moved) + "."]
     return "\n".join(lines + [END])
 
 

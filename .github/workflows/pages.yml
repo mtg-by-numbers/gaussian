@@ -10,7 +10,8 @@
 # them would show the numbers of the last commit that wrote a row. If only `coverage`
 # fails, the site publishes with the committed coverage page.
 # The roadmap is generated here too, never edited to keep up: `m1` counts the four committed M1
-# lists (compiled and blocked cards), the `waves` step reads the issues, and the build fills each
+# lists (compiled and blocked cards), the `waves` step reads the issues and the merged pull requests
+# that name a row (a `roadmap:<ROW-ID>` label or a `Roadmap: <ROW-ID> <state>` body line), and the build fills each
 # row from them with main's newest commit as "we are here" (tools/site/roadmap.py,
 # roadmap_live.py, roadmap_sources.py), publishing roadmap-live.json (the rows and the commit they
 # were built at) for a staleness check to read. If `m1` fails, the M1 rows read "measured when the site builds" and the site still publishes.
@@ -156,6 +157,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # the roadmap reads each row's last edit from the history of docs/roadmap.json: a pull request
+          # that names a row counts only when it merged after that edit (roadmap_live.row_edits)
+          fetch-depth: 0
       # The gate's Python version (tools/toolchain.toml), from setup-python on this hosted runner.
       - name: python version
         id: pin
