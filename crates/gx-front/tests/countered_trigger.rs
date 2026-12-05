@@ -1,12 +1,12 @@
 //! The countered-spell event's lowering (CORE-5; CR 701.6a, 603.10e):
 //! `Object { event: Countered, objects: Cast { by, from: null } }` lowers to
 //! `TriggerEvent::Countered` with `by` as the players and any spell; a `from`
-//! zone, an unset `by`, or a spell that is itself the source refuses by shape.
+//! zone or an unset `by` refuses by shape; "this spell" lowers to the source.
 
 gx_alloc::install!();
 
 use gx_front::ir::ability::{Ability, TriggerEvent};
-use gx_front::ir::filter::{Filter, PlayerRef, PlayerSet};
+use gx_front::ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
 use gx_front::json;
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
@@ -70,17 +70,33 @@ fn a_cast_spell_countered_lowers_with_its_caster() {
     );
 }
 
-/// A `from` zone, an unset `by` and "this spell" refuse by shape.
+/// CR 603.10e, 701.6a: "when this spell is countered" lowers to a countered
+/// event of any caster about the source itself, written either way.
+#[test]
+fn this_spell_countered_lowers_to_the_source() {
+    let want = Ok(TriggerEvent::Countered {
+        players: PlayerSet::All,
+        spells: Filter::SameObject(ObjRef::Source),
+    });
+    assert_eq!(event(&countered(r#"{"kind":"Source"}"#)), want);
+    assert_eq!(
+        event(&countered(
+            r#"{"kind":"SameObject","args":{"kind":"Source"}}"#
+        )),
+        want
+    );
+}
+
+/// A `from` zone and an unset `by` refuse by shape; so does any other object.
 #[test]
 fn every_other_shape_refuses() {
     let from = r#"{"kind":"Hand","args":null}"#;
     for (ev, why) in [
         (countered(&cast(YOU, from)), "countered from"),
         (countered(&cast("null", "null")), "countered by"),
-        (countered(r#"{"kind":"Source"}"#), "this spell countered"),
         (
-            countered(r#"{"kind":"SameObject","args":{"kind":"Source"}}"#),
-            "this spell countered",
+            countered(r#"{"kind":"SameObject","args":{"kind":"Target"}}"#),
+            "countered objects",
         ),
         (
             countered(r#"{"kind":"CardType","args":"Creature"}"#),
