@@ -7,7 +7,7 @@
 # first (CR 614.1a, 616.1): the exile waits on that answer, and with the
 # replacement chosen the creature goes to its owner's hand.
 scenario a-departed-controllers-exile-waits-on-a-replacement-choice
-cites 800.4c 614.1a
+cites 800.4c
 source cr-rule 800.4c
 seats 4
 format commander

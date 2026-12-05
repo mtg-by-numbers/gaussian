@@ -72,7 +72,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::DepartedExileSkipsReplacements,
-        &["800.4c", "614.1a"],
+        &["800.4c"],
         &[
             "a-departed-controllers-exile-goes-through-replacement-effects",
             "a-departed-controllers-exile-waits-on-a-replacement-choice",

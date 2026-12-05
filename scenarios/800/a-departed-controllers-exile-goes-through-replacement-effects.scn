@@ -7,7 +7,7 @@
 # other: the replacement effect applies to it, and the creature goes to its
 # owner's graveyard (CR 614.1a).
 scenario a-departed-controllers-exile-goes-through-replacement-effects
-cites 800.4c 614.1a
+cites 800.4c
 source cr-rule 800.4c
 seats 4
 format commander
