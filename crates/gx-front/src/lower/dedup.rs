@@ -41,6 +41,11 @@ pub(crate) fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result
         card.abilities.extend(abs?);
         return Ok(());
     }
+    // Bushido: two triggers of one printed ability (CR 702.45a).
+    if let Some(abs) = mech::kw3::bushido::abilities(a) {
+        card.abilities.extend(abs?);
+        return Ok(());
+    }
     if let Some(abs) = anyof::abilities(a) {
         card.abilities.extend(abs?);
         return Ok(());

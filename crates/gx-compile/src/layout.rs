@@ -44,6 +44,7 @@ mod identity;
 use identity::cost_colours;
 pub use identity::{deck_facts, identity, identity_of};
 mod atkwith;
+mod blocked;
 pub(crate) mod copy;
 mod keyword;
 mod kicked;
@@ -426,7 +427,8 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     if let T::CountersPut { counter, .. } = ev {
         this |= counters::this_bits(*counter, nth);
     }
-    let (cond, once) = atkwith::cond(ev, nth::cond(on, nth, once, counters, body, st)?, this, st)?;
+    let got = atkwith::cond(ev, nth::cond(on, nth, once, counters, body, st)?, this, st)?;
+    let (cond, once) = blocked::cond(ev, got)?;
     let this = manatrig::finish(this | once, cond, for_mana)?;
     Ok(TriggerRow {
         on,
@@ -486,6 +488,8 @@ fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
             attackers,
         ),
         T::Blocks(f) => (On::Blocks, seat::ANY, f),
+        // CR 509.3c: the declaration's `Act` per attacker; `blocked::cond`.
+        T::BecomesBlocked(f) => (On::BlockersDeclared, seat::ANY, f),
         T::BecomesTapped(f) => (On::Tapped, seat::ANY, f),
         T::Cast { players, spells } => (On::Cast, seat_of(players)?, spells),
         // CR 701.6a, 603.10e: the spell's caster, tested as it was on the stack.

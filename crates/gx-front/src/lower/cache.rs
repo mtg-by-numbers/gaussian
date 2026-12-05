@@ -156,6 +156,7 @@ pub const LOWER_SOURCES: &[(&str, &str)] = &[
     ("library/look.rs", include_str!("library/look.rs")),
     ("mana.rs", include_str!("mana.rs")),
     ("mech.rs", include_str!("mech.rs")),
+    ("mech/kw3/bushido.rs", include_str!("mech/kw3/bushido.rs")),
     ("mech/kw2.rs", include_str!("mech/kw2.rs")),
     ("mech/kw3.rs", include_str!("mech/kw3.rs")),
     ("mech/kw3/kw4.rs", include_str!("mech/kw3/kw4.rs")),

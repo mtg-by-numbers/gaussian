@@ -1,0 +1,54 @@
+# CR 702.45a: "Bushido N" means "Whenever this creature blocks or becomes
+# blocked, it gets +N/+N until end of turn." The real 1/1 with bushido 1
+# (Oracle id 54970935-b3d3-4f65-a262-c4975f2787e5) attacks and a vanilla 2/2
+# blocks it: its "becomes blocked" half triggers once and it is a 2/2 before
+# combat damage. Four seats: the attack goes to p2.
+scenario a-real-bushido-creature-grows-when-it-becomes-blocked
+cites 702.45a
+source cr-rule 702.45a
+seats 4
+format commander
+tag keyword combat trigger oracle multiplayer
+def "Oath Retainer" oracle 54970935-b3d3-4f65-a262-c4975f2787e5
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Oath Retainer" as @retainer
+card p2 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @retainer p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+stats @retainer 1 1
+
+[actions]
+p2 block @hound @retainer
+
+[expect]
+blocked @retainer
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @retainer 2 2
