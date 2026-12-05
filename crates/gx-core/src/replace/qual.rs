@@ -17,6 +17,14 @@ pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Even
     if !super::regen::shield_may_apply(e, ev) {
         return false;
     }
+    // Engine point (CR 614.17d): a "can't" effect of another permanent is not
+    // read for a permanent entering the battlefield.
+    if e.class() == gx_view::repl_index::class::CANT
+        && ev.event_kind() == Some(K::ZoneMove)
+        && gx_state::mutant::on("cant-enter-ignored")
+    {
+        return false;
+    }
     if e.qualifier == qual::ANY {
         return true;
     }

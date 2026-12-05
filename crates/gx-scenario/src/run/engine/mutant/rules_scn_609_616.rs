@@ -40,12 +40,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
 ),
 (
     M::EmptyDrawNotProposed,
-    &["614.11"],
+    &["614.11", "121.6a"],
     &["a-draw-replacement-applies-with-no-cards-in-the-library"],
 ),
 (
     M::ReplacedDrawEndsSequence,
-    &["614.11a"],
+    &["614.11a", "121.6b"],
     &["a-replaced-draw-finishes-its-draws-before-the-sequence-resumes"],
 ),
 (

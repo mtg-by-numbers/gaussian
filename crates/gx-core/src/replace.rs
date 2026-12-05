@@ -482,6 +482,15 @@ pub fn probe<G: EmitStore + Source + ?Sized>(
         ZoneClass::Enter
     };
     let mut c = idx.bucket(gx_state::event::bucket::id(kind, q));
+    // Engine point (CR 616.1g): the loss contained in damage to a player is
+    // offered beside the damage, before the damage effect has been chosen.
+    if kind == K::DamageDealt
+        && ev.b < crate::exec::SEAT_LIMIT
+        && gx_state::mutant::on("contained-loss-offered")
+    {
+        let l = idx.bucket(gx_state::event::bucket::id(K::LoseLife, q));
+        c.iter_mut().zip(l.iter()).for_each(|(w, x)| *w |= *x);
+    }
     for (w, a) in c.iter_mut().zip(applied.iter()) {
         *w &= !*a;
     }
@@ -545,7 +554,8 @@ pub fn rewrite<G: EmitStore + ?Sized>(
             result::SKIPPED
         }
         routine::PREVENT => {
-            let left = if arg == routine::ALL {
+            // Engine point (CR 615.10): a fixed amount prevents the whole event.
+            let left = if arg == routine::ALL || gx_state::mutant::on("prevent-amount-whole") {
                 0
             } else {
                 amount(&ev).saturating_sub(arg as u32)
