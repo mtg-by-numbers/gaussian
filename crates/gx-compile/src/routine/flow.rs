@@ -241,8 +241,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         }
         // CR 603.2: a trigger event's condition is the row's alone.
         Effect::Intervening(C::OnEvent(_)) if t.pc() == t.prologue => {}
-        // CR 603.10a, 603.4: the subject as it last existed never changes, so
-        // the row's test when it left holds again as the ability resolves.
+        // CR 603.10a, 603.4: the subject as it last existed never changes; the row's test holds.
         Effect::Intervening(C::SubjectHadCounters) if t.trigger && t.pc() == t.prologue => {}
         // CR 603.4: false on resolution, the ability does nothing. The target
         // copies precede it but are not effects (CR 608.2h).
