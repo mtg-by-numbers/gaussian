@@ -1,0 +1,42 @@
+# A modal triggered ability chooses its mode as it is put on the stack (CR
+# 603.3c), and a mode whose target has no legal candidate is not offered (CR
+# 700.2a). A creature enters with "choose one" modes of gaining life, destroying
+# an enchantment and exiling a graveyard card; with no enchantment in play only
+# the first and last modes are listed, and the chosen mode's target is asked
+# next.
+scenario a-modal-trigger-lists-only-modes-with-a-target
+cites 603.3c
+source cr-rule 603.3c
+seats 2
+format duel
+tag trigger modes oracle
+def "Rite Cleric" oracle 0146f430-da82-48d3-a576-c2b05101797f
+
+[setup]
+card p1 hand "Rite Cleric" as @cleric
+card p2 graveyard "Filler Card" as @gone
+mana p1 {1}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cleric
+p1 pass
+p2 pass
+
+[expect]
+zone @cleric battlefield
+events TriggerPend 1
+decision p1 choose
+offered mode 0
+not-offered mode 1
+offered mode 2
+
+[actions]
+p1 choose 2
+
+[expect]
+decision p1 choose
+offered target @gone
