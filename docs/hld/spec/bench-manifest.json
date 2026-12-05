@@ -2062,6 +2062,7 @@
     ["", "3,329", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.ids", "ids", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
     ["", "6,897", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.compiled", "compiled", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
     ["", "31,593", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.cards", "cards", "56138f5e70", "-", "python3 -I tools/analytics/analytics.py snapshot"],
+    ["", "-49%", "docs/hld/spec/analytics.json", "rows.43 0120cb947d.date", "date", "0120cb947d", "-", "python3 -I tools/analytics/analytics.py snapshot"],
     ["", "10,583", "docs/hld/spec/analytics.json", "rows.155 56138f5e70.transition/4", "callgrind (the bench baseline's count)", "921ff6e8f4", "release profile", "python3 tools/bench/refresh.py"]
    ]
   }

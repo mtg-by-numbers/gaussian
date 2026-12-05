@@ -333,6 +333,7 @@ impl<B: MarkOps> Regions<'_, B> {
     /// Header byte of the priority holder.
     const PRIORITY: usize = 3;
 
+    #[inline(always)]
     pub(super) fn fold_priority_to(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let s = self.seat(ev, K::PriorityTo)?;
         let old = self.header.seat_fields[Self::PRIORITY] as u16;

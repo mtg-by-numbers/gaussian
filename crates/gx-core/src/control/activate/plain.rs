@@ -1,0 +1,124 @@
+//! `gx-core::control::activate::plain`: a walk's memo of the plain mana
+//! abilities it has decoded, so each further copy of a basic land (or of any
+//! permanent with the same face) costs a `{T}` test, not a decode.
+//!
+//! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Mana potential"; module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
+//!
+//! # Why it is exact
+//!
+//! An ability is read as `prog.ability(card, face, i)` with `(card, face)`
+//! from [`face_of`] ([`super::ability_of`] is the two together). The program
+//! is immutable, so the ability, and every test of it that reads only the
+//! ability and program facts, is a function of the key `(card, face, i)`.
+//! A *plain* ability ([`is_plain`]) is a mana ability with `{T}` and nothing
+//! else in its cost, no target, instant timing, no identity bit, worked from
+//! the battlefield and with no Class level or Case gate. For one,
+//! [`super::try_ready_in`] on a permanent the walk admitted (on the
+//! battlefield and phased in: `walk::live_word`) returns `Ok(can_tap)` and
+//! touches nothing else: the paying test fails only for a non-mana or
+//! "activate only as an instant" ability (no cost leg here); `class::ready`
+//! returns true with no gate; `identity_ok` with bit 0 is true;
+//! `ruled_out_cached` needs a mana cost; the target test is skipped for an
+//! instant-speed ability with no target; the zone test passes for a
+//! battlefield slot and a zone-0 ability; there are no cost legs, flexible
+//! symbols or mana cost, so `afford::pays` returns `Ok(true)`. None of those
+//! steps writes the store, `derived` or an `env` counter. So a key the memo
+//! holds stands for "plain", and the slot's own answer is [`super::pay::can_tap`].
+//!
+//! A memo lives for one walk (stack only, nothing allocated) and holds at
+//! most [`WAYS`] keys; a key it does not hold is decoded as before.
+
+use gx_prog::spell::{Ability, Timing};
+use gx_state::event::EmitStore;
+use gx_state::zone;
+use gx_view::chars;
+use gx_view::derive::{Buffer, Program};
+
+use super::hand;
+
+/// Keys one memo holds.
+const WAYS: usize = 4;
+
+/// No key: a face index of 0xFF with ability index 0xFF names no ability
+/// (indices are below [`super::MAX_ABILITIES`]).
+const NONE: u32 = u32::MAX;
+
+/// The face whose abilities the permanent in `slot` has, read exactly as
+/// [`super::ability_of`] reads it: none face down (CR 708.2a), a copy's
+/// copiable values (707.2, 613.2a), a transformed permanent's back (712.6d);
+/// a card in a hand has its own (113.6b).
+pub(crate) fn face_of<G: EmitStore, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    slot: u16,
+) -> Option<(u16, u8)> {
+    let s = g.regions().slots.get(slot as usize).copied()?;
+    let v = d.view();
+    let hand = hand::in_hand(s.zone, zone::battlefield(g.regions().n));
+    let copies = chars::copies(v.ce_orders) && !hand;
+    chars::ability_face(prog, copies, &s, v.chars, slot.into())
+}
+
+/// The memo key of ability `i` of face `face` of `card`.
+pub(super) const fn key(card: u16, face: u8, i: u8) -> u32 {
+    (card as u32) << 16 | (face as u32) << 8 | i as u32
+}
+
+/// Whether `ab` is plain (see the module docs): its readiness on a permanent
+/// the walk admitted is the permanent's `{T}` test alone.
+pub(super) fn is_plain(prog: &dyn Program, ab: &Ability<'_>) -> bool {
+    let r = ab.effect.routine;
+    ab.mana
+        && ab.tap
+        && ab.cost == [0; 8]
+        && ab.costs.is_empty()
+        && ab.identity == 0
+        && ab.zone == 0
+        && ab.effect.timing == Timing::Instant
+        && ab.effect.targets.is_empty()
+        && !(prog.has_cases() && prog.ability_requires_solved(r))
+        && (!prog.has_class_levels() || {
+            let (min, up_to) = prog.ability_level_req(r);
+            min <= 1 && up_to < 2
+        })
+}
+
+/// The plain abilities one walk has decoded, each with a word the caller
+/// chose to keep beside it.
+pub(super) struct Memo {
+    keys: [u32; WAYS],
+    words: [u32; WAYS],
+    next: u8,
+}
+
+impl Memo {
+    /// An empty memo.
+    pub(super) const fn new() -> Self {
+        Self {
+            keys: [NONE; WAYS],
+            words: [0; WAYS],
+            next: 0,
+        }
+    }
+
+    /// The word kept with `key` when the memo holds it.
+    #[inline]
+    pub(super) fn get(&self, key: u32) -> Option<u32> {
+        self.keys
+            .iter()
+            .zip(self.words.iter())
+            .find_map(|(&k, &w)| (k == key).then_some(w))
+    }
+
+    /// Holds `key` with `word`, in place of the oldest key when full.
+    #[inline]
+    pub(super) fn note(&mut self, key: u32, word: u32) {
+        let at = usize::from(self.next) % WAYS;
+        if let (Some(k), Some(w)) = (self.keys.get_mut(at), self.words.get_mut(at)) {
+            *k = key;
+            *w = word;
+        }
+        self.next = self.next.wrapping_add(1);
+    }
+}
