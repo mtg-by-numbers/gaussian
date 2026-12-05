@@ -72,7 +72,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 508.3 | Attack trigger conditions vary | `gx-ir::ability` trigger conditions over `DeclareAttacker` | `front` | follows |
 | 508.3a | "Whenever [a creature] attacks [target]"; not when entering attacking | trigger filter on the declared pair: the attacker filter is the row's, and "you" or "you or a planeswalker you control" is the row's `seat::DEFENDER`/`seat::WALKERS` bits tested against the declaration's target (`gx-core::trigger::attack`, lowered by `gx-front::lower::atkdef`); an entered `DeclareAttacker` carries the entered flag, which the filter excludes | `index` | follows |
 | 508.3b | "Whenever [a player or permanent] is attacked" | `gx-core::trigger::attack` `first` on the declaration's `seat::DEFENDER` and `seat::FIRST` bits: the first creature declared against the controller this combat, once (each declaration is its own event batch) | `index` | follows |
-| 508.3c-508.3d | "Whenever [a player] attacks (with a creature)" | the `seat::YOU` relation on the attacker's controller, and `gx-core::trigger::attack` `first` on the `seat::FIRST` bit for "whenever you attack": the first creature the controller declares this combat, once | `index` | follows |
+| 508.3c-508.3d | "Whenever [a player] attacks (with a creature)" | the `seat::YOU` relation on the attacker's controller, and `gx-core::trigger::attack` `first` on the `seat::FIRST` bit for "whenever you attack": the first creature the controller declares this combat, once; "whenever you attack with two or more creatures" and "whenever another player attacks with two or more creatures" are `TriggerEvent::AttacksWith` (lowered by `gx-front::lower::lanes::m1_z14`), compiled by `gx-compile::layout::atkwith` to the attack row with the attacking player's relation and a trigger-time `cond::COUNT` of the attacking creatures equal to the minimum, so the declaration triggers it once | `index` | follows |
 | 508.3e | "Whenever [a player] attacks [another player]" | `gx-core::trigger::attack` `first` on the `seat::EACH_PLAYER` bit: once for each player attacked, only when the declaration's target is a seat (an attack on a planeswalker or battle is not one) | `index` | follows |
 | 508.3f | "Attacks and isn't blocked" triggers in declare blockers | `gx-core::control::combat` `block` `pc::SENT` stages one `Act` of cause `act_kind::BLOCKERS_DECLARED` per live attacking row once the last defending seat finishes, after the `DeclareBlocker` batches and before the step's priority (508.2b, 509.2a); `gx-view::trig_index` maps `On::Unblocked` to it and `gx-core::trigger::program` takes an attacker only with `c` 0 and no blocked mark (`scenarios/508/an-unblocked-attacker-triggers-after-blockers-are-declared.scn`) | `index` | partial: through a scenario word only; no gx-front lowering or compile path emits `On::Unblocked`, so no card reaches it (#2152) |
 | 508.4 | Entering attacking: controller chooses what it attacks, or the effect says | `gx-state::zone` enter-attacking path with a `Choose` over legal targets | `decision` | partial: enters tapped only when its text says so; the controller does not... |
@@ -102,7 +102,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 19 rows</summary>
+<summary>Full numbers: scenarios, 22 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -116,6 +116,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | "Attacks and isn't blocked" fires at the declaration of blockers, for each unblocked attacker, and not for one whose blocker left combat | 508.3f, 509.3g |
 | "Whenever a creature attacks you or a planeswalker you control": two creatures on the second seat trigger each wording twice, a third seat's attacker none, and the second seat's planeswalker only the wording that names one | 508.3a, 603.2 |
 | "Whenever you attack" triggers once per combat: the first seat's watcher fires for the first of two creatures it declares against two different players, and a third seat's watcher of the same wording never fires | 508.3d |
+| "Whenever you attack with two or more creatures" (a real card): three attackers trigger it once, one attacker never | 508.3d |
+| "Whenever another player attacks with two or more creatures" (the same card): the attacking player's two attackers trigger it once and they draw; the controller's own-attack wording does not hear it; one of the two at the controller and nothing is drawn | 508.3d |
 | "Whenever you're attacked" triggers once for each attacked player: two creatures on the second seat fire its watcher once, a third seat's attacker once, and an un-attacked seat's watcher never | 508.3b |
 | "Whenever you attack a player" triggers once for each player attacked: two creatures on one player and one on another fire the watcher twice | 508.3e |
 | Ninjutsu creature enters attacking the planeswalker its returned creature attacked | 508.4 |
