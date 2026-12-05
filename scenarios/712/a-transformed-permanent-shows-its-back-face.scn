@@ -2,7 +2,7 @@
 # face's characteristics (CR 712.6d) and stays the same object (712.15): the
 # `back` word gives the card row its second face.
 scenario a-transformed-permanent-shows-its-back-face
-cites 712.6d
+cites 712.6 712.6d
 source cr-rule 712.6d
 seats 2
 format duel

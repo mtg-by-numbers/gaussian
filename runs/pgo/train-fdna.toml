@@ -1,0 +1,21 @@
+# PGO training for tools/repro/fast.sh: two-seat FDN pair A with stand-ins, 200 games, seeds no bench plays.
+[run]
+name = "pgo-train-fdna"
+decks = ["FDN_top_04956_UG", "FDN_top_20626_WG", "FDN_top_04956_UG", "FDN_top_20626_WG"]
+lists = "names"
+standins = true
+orders = "cyclic"
+seeds = [9001, 9050]
+cap = 20000
+record = false
+out = "out/pgo-train-fdna.jsonl"
+
+[game]
+seats = 2
+autopay = false
+
+[[seat]]
+policy = "uniform"
+
+[expect]
+panics = 0

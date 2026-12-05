@@ -56,6 +56,7 @@ mod facedown;
 pub(in crate::control) mod faces;
 mod flash;
 mod flex;
+mod fused_cost;
 mod gift;
 mod kick;
 mod kick_cost;
@@ -328,6 +329,8 @@ fn castable_card<
     let Some(spell) = read.as_ref().filter(|_| in_hand || command) else {
         return Ok(false);
     };
+    let swapped = fused_cost::listing(prog, card, face, spell);
+    let spell = swapped.as_ref().unwrap_or(spell);
     // The printed checks and locked total depend only on (card, face) and the
     // board (fixed within a listing), so a second copy in hand reuses the
     // previous answer and re-checks only targets its own slot can change.
