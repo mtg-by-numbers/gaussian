@@ -2,9 +2,6 @@
 //! D-XPAR1 grain rule 2): large costs over many interchangeable sources, and
 //! the class walk against the full walk.
 
-extern crate std;
-use std::eprintln;
-
 use gx_state::event::mana as unit;
 
 use super::search::{Acc, Search};
@@ -189,8 +186,10 @@ fn large_costs_over_interchangeable_sources_find_their_sets() {
         let cands = &cands[..n];
         let mut search = Search::new(&pool, &w.pips, cands, 0);
         let found = search.run(Acc::of_pool(&pool, 0));
-        eprintln!(
-            "pips={:?} n={n} nodes={} budget={MAX_NODES}",
+        // 73 to 177 nodes measured; the full walk spends all 4096.
+        assert!(
+            search.nodes() < MAX_NODES / 8,
+            "pips={:?} n={n} nodes={}",
             w.pips,
             search.nodes()
         );
