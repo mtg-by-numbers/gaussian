@@ -60,7 +60,7 @@ fn ids(stem: &str) -> Result<String, String> {
 }
 
 /// The fingerprint of the card pool the stall tables below were recorded on.
-const POOL: &str = "7998ea825eba2092";
+const POOL: &str = "c807fdebb92f4ab2";
 
 /// FNV-1a over `b`, folded into `h`.
 fn fnv(mut h: u64, b: &[u8]) -> u64 {
@@ -122,9 +122,9 @@ enum Expect {
     /// this test cannot read — a `Scratch` staging buffer, or a store pool
     /// holding rows the transition has staged but not yet flushed.
     Unseen(&'static str),
-    /// It stops because a `derived` view's own pool ran out, which is not in
-    /// the store: the view's name.
-    View(&'static str),
+    // A `derived` view's own pool running out prints as `View(<name>)`; no
+    // recorded game stalls that way on today's pool, so no `Expect` names it
+    // (#1994's view repro ended at c807fdebb92f4ab2; STALL-BLOB-1 re-captures it).
 }
 
 /// One game: the sweep's policy, seat order and seed, and what it does.
@@ -192,7 +192,7 @@ const FOUND: [Case; 7] = [
         policy: Policy::Uniform,
         order: "0123",
         seed: 435,
-        expect: Expect::Full("slots"),
+        expect: Expect::Unseen("Staging"),
     },
     Case {
         policy: Policy::Uniform,
@@ -216,13 +216,13 @@ const FOUND: [Case; 7] = [
         policy: Policy::Uniform,
         order: "0123",
         seed: 95,
-        expect: Expect::Unseen("Staging"),
+        expect: Expect::Ends,
     },
     Case {
         policy: Policy::Uniform,
         order: "2301",
         seed: 1620,
-        expect: Expect::View("chars"),
+        expect: Expect::Ends,
     },
 ];
 
@@ -591,7 +591,6 @@ fn the_sweeps_capacity_stalls_replay() {
             Expect::Ends => "Ends".to_owned(),
             Expect::Full(n) => format!("Full({n})"),
             Expect::Unseen(n) => format!("Unseen({n})"),
-            Expect::View(n) => format!("View({n})"),
         };
         // The outcome must match exactly, under any pool.
         if got != want {
