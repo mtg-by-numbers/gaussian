@@ -402,7 +402,7 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         C::Not(x) => match &**x {
             C::Is(o, f) => test(&C::Is(*o, Filter::Not(Box::new(f.clone()))), c, t)?,
             _ => {
-                let r = test(x, c, t)?;
+                let r = test(x, c, t).inspect(|_| super::pay::unless(x, t))?;
                 t.lines.push(format!("EQ {r}, {r}, #0"));
                 r
             }

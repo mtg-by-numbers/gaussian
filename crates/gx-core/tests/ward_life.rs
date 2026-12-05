@@ -686,3 +686,37 @@ fn a_life_leg_whose_loss_is_replaced_is_not_paid() {
         "the unpayable cost rolled the ability back"
     );
 }
+
+/// CR 702.21a, 118.12: the payment a ward trigger asks for ("counter it unless
+/// that player pays") is the "unless you pay" election: its `Choose` frame
+/// carries the `UNLESS` bit a decision reader tells it by.
+#[test]
+fn the_ward_payment_ask_is_marked_unless() {
+    use gx_state::event::EmitStore as _;
+    let mut w = Game::new(5);
+    let warden = [
+        w.put(G_WARDEN, 0),
+        w.put(G_WARDEN, 1),
+        w.put(G_WARDEN, 2),
+        w.put(G_WARDEN, 3),
+    ];
+    let d = w.until_cast();
+    let target = warden[usize::from((d.seat + 1) % 4)];
+    let t = decision(w.apply(&d, 1));
+    let i = w.choose(&t, OBJECT_BASE + u32::from(target.slot));
+    let mut o = w.apply(&t, i);
+    for _ in 0..64 {
+        let d = decision(o);
+        if d.kind == DecisionKind::Choose && d.topic == Topic::YesNo {
+            let r = w.g.regions();
+            assert!(gx_core::control::choose::is_unless(
+                r.frames,
+                r.control.used,
+                d.frame
+            ));
+            return;
+        }
+        o = w.apply(&d, 0);
+    }
+    panic!("the ward payment was never asked");
+}

@@ -29,6 +29,7 @@ impl<B: MarkOps> Regions<'_, B> {
 
     // ------------------------------------------------ status, damage, life
 
+    #[inline]
     pub(super) fn fold_tap(
         &mut self,
         ev: &Event,
