@@ -87,7 +87,8 @@ Caveats:
   the answered decisions when gorge follows and 85.2% when gaussian follows). A script whose
   header's `start=` digest or `seats=` is not this run's stops the run by name instead of comparing
   two different games, and an empty script leaves every trace byte-identical. The gorge driver's
-  `-pay-min` answers a cast with `Intent{Announce}` and drives the CR 601.2g mana window to the
+  `-pay-min` answers a cast with `Intent{Announce}`, sets gorge's `Config.AnnounceActivations` so
+  an activation opens the same window (CR 602.2b), and drives the CR 601.2g mana window to the
   canonical-minimum set (fewest creature sources, then fewest sources, then ascending refs),
   counting `PayMinFallbacks` in the result's `detail` when no paying subset is found; with the
   answer-script flags off every trace is unchanged.
@@ -102,7 +103,9 @@ Caveats:
 Cross-engine runs on a development box take the gorge driver from one stamped build, never a
 hand-built binary. `gorge-side/files/scripts/standing-driver.sh build --gorge DIR` takes a gorge
 checkout with no tracked changes and its corpus linked (a fresh detached worktree of gorge
-`origin/main`, then gorge's `scripts/link-cards.sh`), copies this tree's `gorge-side/files/`
+`origin/main`, then gorge's `scripts/link-cards.sh`; until gorge's `gaussian` branch is merged, a
+worktree of `origin/gaussian`, since the driver reads `Engine.PendingCombatDivision` and
+`Config.AnnounceActivations` from it), copies this tree's `gorge-side/files/`
 driver sources over it (so a reused checkout never keeps stale copies), runs
 `perf-compare-build.sh` there, takes the copies back out, and writes the binaries,
 `manifest.json` and a `STAMP` (gorge commit, gaussian commit, the tree id of `gorge-side/files`,

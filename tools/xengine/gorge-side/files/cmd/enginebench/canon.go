@@ -174,11 +174,20 @@ type canonGame struct {
 	bfObjs      []bfObj
 
 	// Answer script and forced-minimum payment state (lockstep.go, paymin.go).
-	ls              *lsScript
-	payMin          bool // -pay-min: pay through the announce window to the canonical minimum
-	payCard         state.ObjID
-	payPlan         []payStep
+	ls      *lsScript
+	payMin  bool // -pay-min: pay through the announce window to the canonical minimum
+	payCard state.ObjID
+	payPlan []payStep
+	// orderPlaced is how many triggers of the trigger-order sequence being
+	// posed are already placed (canon_decide.go triggerOrder). gorge stacks
+	// them only after the last placement; the canonical view has each one on
+	// the stack as it is placed (CR 603.3b), so botView shows them.
+	orderPlaced     int
+	stackBuf        []uint16
 	payMinFallbacks int
+	// res is a triggered ability's optional mana cost being paid by hand
+	// under -pay-min (canon_respay.go).
+	res resPay
 
 	// Payment recording (canon_pay.go). payTrace is -pay-trace; nothing is
 	// read from the log or buffered when it is false. payMark is the payment
@@ -233,6 +242,24 @@ func (c *canonGame) ref(id state.ObjID) uint16 {
 	return r
 }
 
+// divisionBefore orders the attackers whose combat damage division is asked in
+// one pass (rules.Config.CombatDivisionOrder): ascending canonical ref, the
+// order the other engine asks in. An object with no ref sorts after every
+// object that has one, by ObjID. It reads the ref map without stopping the game.
+func (c *canonGame) divisionBefore(a, b state.ObjID) bool {
+	ra, oka := c.deal.ref(a)
+	rb, okb := c.deal.ref(b)
+	switch {
+	case oka && okb:
+		if ra != rb {
+			return ra < rb
+		}
+	case oka != okb:
+		return oka
+	}
+	return a < b
+}
+
 // ownerFlags is the flags byte naming the owner of object id.
 func (c *canonGame) ownerFlags(id state.ObjID) uint8 {
 	if o := c.e.G.Obj(id); o != nil {
@@ -245,6 +272,16 @@ func (c *canonGame) ownerFlags(id state.ObjID) uint8 {
 // projecting the current state.
 func (c *canonGame) emitSync() {
 	p := c.proj.project(c.deal, c.e.G)
+	c.emitSyncProjection(&p)
+}
+
+// emitGameOverSync writes the game's last S record. No player has priority
+// once the game is over (CR 104.2a: the game ends immediately), so the
+// canonical projection names the active seat there, whoever gorge last passed
+// priority to (CR 800.4a passes it on when the leaving player held it).
+func (c *canonGame) emitGameOverSync() {
+	p := c.proj.project(c.deal, c.e.G)
+	p.Priority = p.Active
 	c.emitSyncProjection(&p)
 }
 
@@ -538,6 +575,9 @@ func (c *canonGame) choose(d *decision.Decision, idx ...int) bool {
 // starting-player ask, the payment windows (the cast or ability cost is paid
 // by gorge's auto-fill) and the colour asks of a mana ability being paid.
 func (c *canonGame) internal(d *decision.Decision) bool {
+	if c.resInternal(d) {
+		return true
+	}
 	if c.followOn() && followIsWindow(d) {
 		// A follower pays from the leader's script, never from auto-fill or
 		// option 0 (canon_payfollow.go).
@@ -592,6 +632,10 @@ func (c *canonGame) play(pool *bench.SparePool) {
 		spare = pool.Get()
 		cfg.Spare = spare
 	}
+	if !c.heuristic {
+		// Needs gorge's rules.Config.CombatDivisionOrder (branch xe/r4-division-order).
+		cfg.CombatDivisionOrder = c.divisionBefore
+	}
 	c.e = rules.New(cfg)
 	panicked := false
 	func() {
@@ -626,7 +670,7 @@ func (c *canonGame) play(pool *bench.SparePool) {
 	}
 	g := c.e.G
 	if !c.stopped && g.Over {
-		c.emitSync()
+		c.emitGameOverSync()
 	}
 	winner := int8(-1)
 	if g.Over && !g.Draw && !c.stopped {

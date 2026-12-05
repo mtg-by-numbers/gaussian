@@ -83,6 +83,9 @@ func (c *canonGame) yesNo(d *decision.Decision, yes, no string) {
 		}
 	}
 	if ch, ok := c.pose(d, xcanon.KindChoose, c.purpose(d), cands); ok {
+		if c.resPayElect(d, ch.idx) {
+			return
+		}
 		c.choose(d, ch.idx)
 	}
 }
@@ -167,6 +170,10 @@ func (c *canonGame) choosing(d *decision.Decision) {
 func (c *canonGame) division(d *decision.Decision) {
 	if len(d.Options) == 0 {
 		c.unencodable("division decision without options")
+		return
+	}
+	if recips, splits, ok := c.e.PendingCombatDivision(); ok {
+		c.divisionTable(d, recips, splits)
 		return
 	}
 	recipients, ok := c.divisionRecipients(d.Options[0].Obj)
@@ -559,7 +566,9 @@ func (c *canonGame) triggerOrder(d *decision.Decision) {
 			occ[r] = n + 1
 			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActOrder, r, 0, n, c.ownerFlags(o.Obj)), idx: i})
 		}
+		c.orderPlaced = len(order)
 		ch, ok := c.pose(d, xcanon.KindOrder, 0, cands)
+		c.orderPlaced = 0
 		if !ok {
 			return
 		}
