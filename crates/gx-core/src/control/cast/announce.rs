@@ -150,7 +150,8 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         (u32::from(lo), u32::from(hi))
     } else {
         // CR 601.2b, 118.9: the alternative cost is asked before kickers.
-        if origin::alt_list(cx, f, o, sink) {
+        if origin::alt_list(cx, f, o, sink) || required_cost::list(cx, f, (o, seat), &spell, sink)?
+        {
             return Ok(());
         }
         if kick::list(cx, f, seat, &spell, o, sink)? {
@@ -206,7 +207,10 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let seat = cx.read(at + SEAT, 1) as u8;
     // CR 601.2b, 118.9: the alternative-cost answer is the frame's, not the
     // kicker's, when it is the question the stage posed first.
-    if f.pc == stage::ANNOUNCE && origin::alt_answer(cx, f, o, action)? {
+    if f.pc == stage::ANNOUNCE
+        && (origin::alt_answer(cx, f, o, action)?
+            || required_cost::answer(cx, f, (o, seat), &spell, action)?)
+    {
         return Ok(());
     }
     let v = arg_of(action);
@@ -410,6 +414,7 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let generic = own.get(GENERIC).copied().unwrap_or(0).saturating_add(tax);
     let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
     let kick_sum = kick::sum(cx.g, cx.env.derive.prog, o.slot, addl);
+    let chosen = required_cost::pips(cx.g, cx.env.derive.prog, o.slot, addl);
     // 702.120a: the modes are announced before X, so their surcharge is known.
     let more = modes::surcharge(cx.g, cx.env.derive.prog, spell, o).unwrap_or([0; 8]);
     let units = cells.units().saturating_add(u32::from(gen_only));
@@ -418,7 +423,7 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         if let Some(g) = b.get_mut(GENERIC) {
             *g = generic.saturating_add(x);
         }
-        let mut t = crate::cost::total(&b, &[spell.additional, kick_sum, more], &inc, &red);
+        let mut t = crate::cost::total(&b, &[spell.additional, kick_sum, more, chosen], &inc, &red);
         if let Some(g) = t.get_mut(GENERIC) {
             *g = g.saturating_sub(gen_only);
         }

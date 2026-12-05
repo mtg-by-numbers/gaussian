@@ -60,6 +60,12 @@ pub mod flag {
     /// least [`super::Casting::at_least`] ("costs {1} less if you control a
     /// Wizard").
     pub const AT_LEAST: u16 = 4096;
+    /// A required additional cost the caster pays one way of two, chosen as
+    /// the spell is announced (CR 601.2b, 118.8): the
+    /// [`super::Casting::alt`] leg, or the mana [`super::Casting::pips`]
+    /// added to the total ("sacrifice a creature or pay {3}{B}"). Never read
+    /// as [`ADDITIONAL`], whose pips are always added.
+    pub const CHOICE: u16 = 8192;
 }
 
 /// Bit layout of a spell's kick flags in `CostPlan.addl` and `Slot.cast_flags`
@@ -221,6 +227,12 @@ impl Casting {
     /// and [`Self::alt`] its remaining parts.
     pub const fn alternative(&self) -> bool {
         self.flags & flag::ALTERNATIVE != 0
+    }
+
+    /// Whether this record is a required additional cost paid one way of
+    /// two ([`flag::CHOICE`], CR 601.2b, 118.8).
+    pub const fn choice(&self) -> bool {
+        self.flags & flag::CHOICE != 0
     }
 
     /// The first turn the caster may cast from (CR 601.3, 117.1a); 0 when the
