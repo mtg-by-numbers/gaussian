@@ -15,6 +15,25 @@ group! {
     /// An alternative cost loses its parts: casting for it costs nothing
     /// (wrong, CR 113.6d).
     AlternativeCostPartsDropped,
+    /// "Prevent all damage that would be dealt to this by creatures" loses
+    /// its source clause: damage from every source is prevented (wrong,
+    /// CR 609.7c).
+    PreventionSourceClauseDropped,
+    /// A negative loyalty cost adds that many loyalty counters instead of
+    /// removing them (wrong, CR 606.4).
+    LoyaltyMinusAdds,
+    /// A planeswalker enters with one loyalty counter, whatever its printed
+    /// loyalty (wrong, CR 306.5b).
+    PrintedLoyaltyIsOne,
+    /// "[This card] can be your commander" is read as no ability: the deck
+    /// check refuses a planeswalker commander that has it (wrong, CR 903.3a).
+    CanBeCommanderDropped,
+    /// "After this phase, there is an additional combat phase" compiles to
+    /// nothing: the turn goes on to its main phase (wrong, CR 500.8).
+    AdditionalCombatDropped,
+    /// "A fights B" compiles as A fighting itself: B is dealt no damage and
+    /// A is dealt twice its power (wrong, CR 701.14a).
+    FightFirstFightsItself,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -34,12 +53,51 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["113.6d"],
         &["an-alternative-cost-works-as-the-spell-is-cast"],
     ),
+    (
+        M::PreventionSourceClauseDropped,
+        &["609.7c"],
+        &["a-real-creature-keyed-prevention-reads-sources-in-any-zone"],
+    ),
+    (
+        M::LoyaltyMinusAdds,
+        &["606.4"],
+        &["a-real-planeswalker-pays-plus-and-minus-loyalty-costs"],
+    ),
+    (
+        M::PrintedLoyaltyIsOne,
+        &["306.5b"],
+        &["a-real-planeswalker-enters-with-its-printed-loyalty"],
+    ),
+    (
+        M::CanBeCommanderDropped,
+        &["903.3a"],
+        &["a-real-planeswalker-that-can-be-your-commander-leads-a-deck"],
+    ),
+    (
+        M::AdditionalCombatDropped,
+        &["500.8"],
+        &["a-real-attack-trigger-adds-a-combat-phase-after-this-one"],
+    ),
+    (
+        M::FightFirstFightsItself,
+        &["701.14a"],
+        &["a-real-fight-each-deals-damage-equal-to-its-power"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::ChosenXNotCounted, "gx-compile::routine::m1z_9"),
     (M::AlternativeCostPartsDropped, "gx-front::lower::casting"),
+    (
+        M::PreventionSourceClauseDropped,
+        "gx-compile::routine::m1p_dmgrepl",
+    ),
+    (M::LoyaltyMinusAdds, "gx-compile::routine::m1p_loyalty"),
+    (M::PrintedLoyaltyIsOne, "gx-front::lower::lanes::m1p_loyalty"),
+    (M::CanBeCommanderDropped, "gx-compile::layout::identity"),
+    (M::AdditionalCombatDropped, "gx-compile::routine::m1p_combat"),
+    (M::FightFirstFightsItself, "gx-compile::routine::m1p_fight"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -48,5 +106,11 @@ pub const fn toggle(m: M) -> &'static str {
     match m {
         M::ChosenXNotCounted => "chosen-x-not-counted",
         M::AlternativeCostPartsDropped => "alternative-cost-parts-dropped",
+        M::PreventionSourceClauseDropped => "prevention-source-clause-dropped",
+        M::LoyaltyMinusAdds => "loyalty-minus-adds",
+        M::PrintedLoyaltyIsOne => "printed-loyalty-is-one",
+        M::CanBeCommanderDropped => "can-be-commander-dropped",
+        M::AdditionalCombatDropped => "additional-combat-dropped",
+        M::FightFirstFightsItself => "fight-first-fights-itself",
     }
 }

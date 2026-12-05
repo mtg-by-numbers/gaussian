@@ -51,6 +51,11 @@ pub(crate) fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result
         card.abilities.extend(abs?);
         return Ok(());
     }
+    // A partner ability, at deck construction only (CR 702.124a).
+    if let Some(ab) = super::cmdr::deck_rule(a) {
+        card.abilities.push(ab?);
+        return Ok(());
+    }
     let ab = mech::ability(a).unwrap_or_else(|| ability::ability(a))?;
     match &ab {
         Ability::Spell(_) if !one_shot => return Err(shape("spell ability on a permanent")),

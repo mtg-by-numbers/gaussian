@@ -493,6 +493,7 @@ fn lower_face_in(f: &FaceRec) -> Result<Face, Refusal> {
         card.abilities.push(Ability::ColourIndicator(bits));
     }
     intrinsic(&mut card);
+    lanes::m1p_loyalty::intrinsic(&mut card, &f.card)?;
     Ok((card, layout, levels, case))
 }
 

@@ -56,7 +56,7 @@ fn tally(seeds: u64) -> Option<Tally> {
     let rf = RunFile::parse(
         Path::new("runs/balance.toml"),
         &RUN.replace("SEEDS", &seeds.to_string()),
-        play::POLICIES,
+        play::policies(),
     )
     .expect("a valid run file");
     let prep = match prepare(&rf.run, &ids) {
@@ -75,8 +75,10 @@ fn tally(seeds: u64) -> Option<Tally> {
         order_names: &names,
         cap: rf.run.cap,
         setup: Default::default(),
+        policies: play::policies(),
         commit: "",
         seats: "",
+        swap: None,
         stop: None,
         fault: None,
     };

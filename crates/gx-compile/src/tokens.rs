@@ -167,6 +167,7 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
             | Ability::ColourIndicator(_)
             | Ability::CounterBand(_)
             | Ability::EntersPrepared
+            | Ability::CanBeCommander
             // CR 607.2m: an anchored ability contributes the body of the
             // trigger it wraps, in the row `layout::compile` numbers it by; an
             // anchored ability of another kind carries no table and is
@@ -176,9 +177,11 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
                 | Repl::GainLifePlus(_)
                 | Repl::DamageMultiply { .. }
                 | Repl::PreventDamage { .. }
+                | Repl::PreventDamageAmount { .. }
                 | Repl::EntersTapped(_)
                 | Repl::ToGraveyardInstead { .. }
-                | Repl::SelfToLibraryShuffled { .. },
+                | Repl::SelfToLibraryShuffled { .. }
+                | Repl::RegenerateSelf,
             ) => {}
             Ability::Anchored { ability, .. } => {
                 if let Ability::Triggered { body: b, .. } = &**ability {

@@ -61,6 +61,8 @@ pub mod solver;
 
 /// Card-type bits of `chars::types` (02-signature order).
 pub mod ty {
+    /// Artifact (CR 301).
+    pub const ARTIFACT: u16 = 1;
     /// Battle (CR 310).
     pub const BATTLE: u16 = 1 << 1;
     /// Creature.

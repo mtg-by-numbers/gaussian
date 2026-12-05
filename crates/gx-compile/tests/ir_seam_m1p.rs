@@ -227,21 +227,21 @@ fn active_player_is_refuses() {
 
 // --- lanes combat, fight, loyalty, created, delayed: the effects.
 
-/// `Effect::AddCombatAfterThis` (CR 500.8, 506.1).
+/// `Effect::AddCombatAfterThis` (CR 500.8, 506.1): built by the combat lane
+/// (`ADD_COMBAT`).
 #[test]
-fn add_combat_after_this_refuses() {
-    let got = refusal(Effect::AddCombatAfterThis);
-    assert_eq!(got, want("engine:m1p combat not built"));
+fn add_combat_after_this_compiles() {
+    assert_eq!(refusal(Effect::AddCombatAfterThis), None);
 }
 
-/// `Effect::Fight` (CR 701.14a).
+/// `Effect::Fight` (CR 701.14a): built by the fight lane (`FIGHT_EACH`).
 #[test]
-fn fight_refuses() {
+fn fight_compiles() {
     let got = refusal(Effect::Fight {
         a: ObjRef::Source,
         b: ObjRef::Target(0),
     });
-    assert_eq!(got, want("engine:m1p fight not built"));
+    assert_eq!(got, None);
 }
 
 /// `Effect::CreateEmblem` (CR 114.1).
@@ -289,32 +289,31 @@ fn prevent_to_object_compiles() {
 
 // --- lane counters: the named counter kinds.
 
-/// Loyalty counters wait on the loyalty lane (CR 306.5b); the nine named kinds
-/// compile since the named-counters change (`tests/named_counters.rs`).
+/// Loyalty counters compile since the loyalty lane (CR 306.5b, 122.1); the
+/// nine named kinds since the named-counters change (`tests/named_counters.rs`).
 #[test]
-fn named_counters_refuse() {
+fn loyalty_counters_compile() {
     let got = refusal(Effect::AddCounters {
         on: this(),
         counter: Counter::Loyalty,
         count: Value::Fixed(1),
     });
-    assert_eq!(got, want("engine:m1p counters not built"));
+    assert_eq!(got, None);
 }
 
 // --- lanes loyalty, addcost: the cost parts.
 
-/// `CostPart::Loyalty` (CR 606.4).
+/// `CostPart::Loyalty` (CR 606.4): the loyalty legs (`tests/loyalty_costs.rs`).
 #[test]
-fn loyalty_cost_refuses() {
-    let got = face(paid_with(CostPart::Loyalty(-2)));
-    assert_eq!(got, want("engine:m1p loyalty not built"));
+fn loyalty_cost_compiles() {
+    assert_eq!(face(paid_with(CostPart::Loyalty(-2))), None);
 }
 
 /// `CostPart::LoyaltyX` (CR 606.4).
 #[test]
 fn loyalty_x_cost_refuses() {
     let got = face(paid_with(CostPart::LoyaltyX));
-    assert_eq!(got, want("engine:m1p loyalty not built"));
+    assert_eq!(got, want("engine:loyalty X cost"));
 }
 
 /// `CostPart::OneOf` (CR 118.8).
@@ -430,6 +429,34 @@ fn prevent_damage_compiles() {
     assert_eq!(got, want("engine:damage prevention recipients"));
 }
 
+/// "Prevent all damage that would be dealt to this" is one `SELF` row of
+/// every damage, its source any or, "by creatures", `CREATURE` (8; CR 615.1,
+/// 609.7c); any other source clause refuses by name.
+#[test]
+fn prevent_all_to_self_compiles() {
+    let me = Filter::SameObject(ObjRef::Source);
+    let all = |sources| {
+        rows(Repl::PreventDamage {
+            sources,
+            objects: me.clone(),
+            players: None,
+            kind: DamageClass::Any,
+        })
+        .iter()
+        .map(|d| (d.qualifier, d.affected, d.source, d.flags))
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(all(Filter::Any), [(0, 1, 0, 2)]);
+    assert_eq!(all(Filter::Type(CardType::Creature)), [(0, 1, 8, 2)]);
+    let got = repl(Repl::PreventDamage {
+        sources: Filter::Type(CardType::Artifact),
+        objects: me.clone(),
+        players: None,
+        kind: DamageClass::Any,
+    });
+    assert_eq!(got, want("engine:damage prevention sources"));
+}
+
 /// "To and by this" is two combat rows (CR 615.1a, 510.2).
 #[test]
 fn prevent_to_and_by_compiles() {
@@ -496,5 +523,122 @@ fn self_to_library_shuffled_compiles() {
             None,
             "{reveal}"
         );
+    }
+}
+
+/// "If a source would deal damage to you, prevent `n` of that damage" is one
+/// `YOU` prevention row whose `PREVENT` routine carries `n` (CR 615.10); an
+/// amount of 0, another recipient, source or kind refuses by name.
+#[test]
+fn prevent_an_amount_to_you_compiles() {
+    let you = Some(PlayerSet::One(PlayerRef::You));
+    let some = |sources, objects, players, kind, amount| Repl::PreventDamageAmount {
+        sources,
+        objects,
+        players,
+        kind,
+        amount,
+    };
+    let got = rows(some(Filter::Any, None, you, DamageClass::Any, 2));
+    let got: Vec<_> = got
+        .iter()
+        .map(|d| (d.qualifier, d.affected, d.source, d.flags, d.routine))
+        .collect();
+    assert_eq!(got, [(0, 2, 0, 2, 2 << 12 | 2)]);
+    // Rules chunk r13: a colour (`COLOUR_W` 14 + WUBRG index), an opponent's
+    // source (`OPPONENT` 3), a creature (`CREATURE` 8) or an artifact
+    // (`ARTIFACT` 19) as the source; the equipped creature (`HOST` 20) as the
+    // recipient (CR 609.7, 615.10).
+    let host = Some(Filter::SameObject(ObjRef::AttachedToSource));
+    let cases = [
+        (
+            some(Filter::Colour(Colour::R), None, you, DamageClass::Any, 2),
+            (2, 17),
+        ),
+        (
+            some(Filter::Colour(Colour::W), None, you, DamageClass::Any, 2),
+            (2, 14),
+        ),
+        (
+            some(
+                Filter::Controller(Relation::Opponent),
+                None,
+                you,
+                DamageClass::Any,
+                1,
+            ),
+            (2, 3),
+        ),
+        (
+            some(
+                Filter::Type(CardType::Creature),
+                None,
+                you,
+                DamageClass::Any,
+                1,
+            ),
+            (2, 8),
+        ),
+        (
+            some(
+                Filter::Type(CardType::Artifact),
+                None,
+                you,
+                DamageClass::Any,
+                1,
+            ),
+            (2, 19),
+        ),
+        (some(Filter::Any, host, None, DamageClass::Any, 2), (20, 0)),
+    ];
+    for (r, (affected, source)) in cases {
+        let got = rows(r.clone());
+        let got: Vec<_> = got.iter().map(|d| (d.affected, d.source)).collect();
+        assert_eq!(got, [(affected, source)], "{r:?}");
+    }
+    let refuse = [
+        (
+            some(Filter::Any, None, you, DamageClass::Any, 0),
+            "engine:damage prevention amount 0",
+        ),
+        (
+            some(Filter::Any, None, Some(PlayerSet::All), DamageClass::Any, 1),
+            "engine:damage prevention amount recipients",
+        ),
+        (
+            some(Filter::Any, Some(Filter::Any), you, DamageClass::Any, 1),
+            "engine:damage prevention amount recipients",
+        ),
+        (
+            some(Filter::Any, None, you, DamageClass::Combat, 1),
+            "engine:damage prevention amount kind",
+        ),
+        (
+            some(Filter::Type(CardType::Land), None, you, DamageClass::Any, 1),
+            "engine:damage prevention amount sources",
+        ),
+        (
+            some(
+                Filter::Controller(Relation::You),
+                None,
+                you,
+                DamageClass::Any,
+                1,
+            ),
+            "engine:damage prevention amount sources",
+        ),
+        (
+            some(
+                Filter::Any,
+                Some(Filter::SameObject(ObjRef::Source)),
+                None,
+                DamageClass::Any,
+                1,
+            ),
+            "engine:damage prevention amount recipients",
+        ),
+    ];
+    for (r, why) in refuse {
+        assert_eq!(repl(r), want(why));
     }
 }

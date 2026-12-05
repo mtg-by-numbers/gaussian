@@ -1,0 +1,51 @@
+# Four seats. Typecycling is a variant of cycling: "[Type]cycling [cost]"
+# means "[Cost], Discard this card: Search your library for a [type] card,
+# reveal it, and put it into your hand. Then shuffle your library."
+# (CR 702.29e). A real card with basic landcycling {1}{B} (Oracle id
+# 04ea7e88-7ea5-4b4c-9a7c-2a6ac0bc0682): p1 pays and discards it from the
+# hand, the search offers the basic land but not the creature card, the
+# found land goes to the hand and the library is shuffled.
+scenario a-real-basic-landcycling-card-searches-for-a-basic-land
+cites 702.29e
+source cr-rule 702.29e
+seats 4
+format commander
+tag keyword cycling oracle
+def "Vis Drain" oracle 04ea7e88-7ea5-4b4c-9a7c-2a6ac0bc0682
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+tape shuffle p1 4 3 2 1
+card p1 hand "Vis Drain" as @vis
+card p1 library "Black Mire" as @mire
+card p1 library "Plain Bear" as @bear
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {1}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @vis discard @vis
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @vis graveyard
+decision p1 choose
+offered choose @mire
+not-offered choose @bear
+
+[actions]
+p1 choose @mire
+
+[expect]
+zone @mire hand
+zone @bear library
+count p1 hand 1
+events Shuffle 1

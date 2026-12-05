@@ -43,10 +43,6 @@ pub const WISH: u8 = 19;
 pub const BAIT: u8 = 20;
 /// Stash (CR 122.1).
 pub const STASH: u8 = 21;
-/// The refusal of the named counter kinds M1P-0b appended (CR 122.1): the
-/// counters lane builds their ids.
-pub const NOT_BUILT: &str = "engine:m1p counters not built";
-
 /// The object counter id of a counter kind (CR 122.1).
 pub fn of(k: gx_ir::effect::Counter) -> Result<u8, crate::filter::Refusal> {
     use gx_ir::effect::Counter;
@@ -67,7 +63,7 @@ pub fn of(k: gx_ir::effect::Counter) -> Result<u8, crate::filter::Refusal> {
         Counter::Wish => WISH,
         Counter::Bait => BAIT,
         Counter::Stash => STASH,
-        Counter::Loyalty => return Err(NOT_BUILT.into()),
+        Counter::Loyalty => LOYALTY,
     })
 }
 

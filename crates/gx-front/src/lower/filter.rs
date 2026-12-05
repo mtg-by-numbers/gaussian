@@ -261,6 +261,8 @@ pub fn player_ref(v: &Value) -> Result<PlayerRef, Refusal> {
             _ => obj_ref(args(v)).map(PlayerRef::ControllerOf),
         },
         Some("OwnerOf") => obj_ref(args(v)).map(PlayerRef::OwnerOf),
+        // The gifted seat (CR 702.174a); the toggle gives the gift to the caster.
+        Some("GiftedPlayer") if crate::toggle::on("gift-to-caster") => Ok(PlayerRef::You),
         Some("GiftedPlayer") => Ok(PlayerRef::GiftedPlayer),
         // A bound or affected player: the players family, else today's refusal.
         _ => super::players::player(v).unwrap_or_else(|| refuse("PlayerRef", v)),

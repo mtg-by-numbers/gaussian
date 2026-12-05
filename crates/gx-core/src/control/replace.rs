@@ -46,6 +46,7 @@ pub use decode::load;
 pub(super) use entry::ahead_chapters;
 pub(super) use entry::answer as entry_answer;
 use entry::entry_run;
+pub(super) use entry::{host_choice, hosts};
 use legal::check_entry;
 pub use legal::{choices, enumerate};
 pub(super) use rebuild::{Keys, entry_replace_frame, rebuilt};
@@ -570,11 +571,12 @@ fn carry_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 Ok(act::Acted::Suspended { frame, batch })
             }
             Phase1::Done => {
-                if cx.env.derive.prog.has_entries()
-                    && rows
-                        .rows()
-                        .iter()
-                        .any(crate::act::entering::chosen::pending)
+                // An Aura's host choice (CR 303.4f) waits here with or without
+                // a program entry.
+                if rows
+                    .rows()
+                    .iter()
+                    .any(crate::act::entering::chosen::pending)
                 {
                     let frame =
                         suspend_entry::<J, L, G>(cx.g, cx.d, cx.log, rows, batch, cx.env.staging)

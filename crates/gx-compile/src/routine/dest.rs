@@ -8,11 +8,17 @@
 //! 128; the state's move puts a card past the bottom on the bottom (CR
 //! 401.7). Any other `n` refuses `engine:library position <n>`.
 //!
+//! "Shuffle it into its owner's library" ([`shuffled`]) puts each object on
+//! top of its owner's library and then shuffles each of those libraries once
+//! with `SHUFFLE` (CR 701.24a, 701.24c), even when the set is empty (CR
+//! 701.24d); a set of several owners refuses.
+//!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::Compiled;
 use crate::filter::Refusal;
 use gx_ir::effect::Destination;
+use gx_ir::filter::{ObjSet, PlayerRef, Zone};
 
 /// The first "`n`th from the top" position code (gx-core
 /// `exec::codes::position::FROM_TOP`); the low seven bits hold `n - 1`.
@@ -36,7 +42,57 @@ pub(super) fn move_op(d: Destination, c: &mut Compiled) -> Result<String, Refusa
             c.library = true;
             format!("MOVE {{o}}, #{}, #0", from_top(n)?)
         }
+        // A move into the shuffled library is [`shuffled`]'s: one move and a
+        // shuffle of the library, never a lone op.
+        Destination::LibraryShuffled => return Err("compile:shuffled library move".into()),
     })
+}
+
+/// The position code of "shuffled in" (gx-core `exec::codes::position`).
+const SHUFFLED_IN: u16 = 2;
+
+/// "Shuffle `s` into its owners' libraries" (CR 701.24a): each object on top
+/// of its owner's library, then each of those libraries shuffled once. The
+/// owner of one object is read before it moves, so the library is shuffled
+/// even when the object is gone or went elsewhere (CR 701.24c). A set of the
+/// cards in a hand, graveyard or library of named players, whose owners are
+/// those players (CR 400.3), shuffles each of their libraries even when the
+/// set is empty (CR 701.24d); any other set (permanents, several owners, a
+/// union) refuses by name.
+pub(super) fn shuffled(
+    s: &ObjSet,
+    alone: bool,
+    t: &mut super::Text<'_>,
+    c: &mut Compiled,
+) -> Result<(), Refusal> {
+    // A shuffle draws against the library as it is, so it cannot sit inside
+    // a batch whose moves are not yet written (exec `NeedsFlush`).
+    if alone {
+        return Err("engine:shuffle inside a simultaneous batch".into());
+    }
+    c.library = true;
+    let top = |o: &str| format!("MOVE {o}, #0, #0");
+    match s {
+        ObjSet::One(o) => {
+            let owner = super::player(&PlayerRef::OwnerOf(*o), t)?;
+            super::one_obj(*o, alone, true, t, top)?;
+            t.lines.push(format!("SHUFFLE {owner}"));
+            Ok(())
+        }
+        ObjSet::Zone {
+            zone: Zone::Hand | Zone::Graveyard | Zone::Library,
+            players: Some(owners),
+            ..
+        } => {
+            if crate::toggle::on("shuffled-set-shuffles-per-card") {
+                let op = format!("MOVE {{o}}, #{}, #0", SHUFFLED_IN << 8);
+                return super::each_obj(s, alone, true, t, c, |o| op.replace("{o}", o));
+            }
+            super::each_obj(s, alone, true, t, c, top)?;
+            super::each_seat(owners, true, t, |p| format!("SHUFFLE {p}"))
+        }
+        _ => Err("engine:shuffle a set of several owners into libraries".into()),
+    }
 }
 
 /// The `zone` operand of "`n`th from the top of its owner's library": the
@@ -62,6 +118,7 @@ pub(super) const fn returns_to_battlefield(d: Destination) -> bool {
         | Destination::Graveyard
         | Destination::LibraryTop
         | Destination::LibraryBottom
-        | Destination::LibraryFromTop(_) => false,
+        | Destination::LibraryFromTop(_)
+        | Destination::LibraryShuffled => false,
     }
 }

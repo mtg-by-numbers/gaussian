@@ -510,7 +510,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if !mana::pay(cx, seat, &t, admit)? || !flex::pay_life(cx, f, seat)? {
                 return abandon(cx, f);
             }
-            cx.set_pc(f.at, stage::COMMIT).map(|()| Flow::Continue)
+            costs::after_pay(cx, f, o)
         }
         stage::COMMIT => commit(cx, f, o, seat),
         _ => Err(StepError::BadFrame(f.at)),

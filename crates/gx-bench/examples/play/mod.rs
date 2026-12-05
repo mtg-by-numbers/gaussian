@@ -7,6 +7,7 @@ mod decks;
 mod evidence;
 pub mod game;
 pub mod metrics;
+mod policy_seat;
 mod report;
 mod rows;
 pub mod runfile;
@@ -21,6 +22,9 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::Path;
 use std::process::ExitCode;
+use std::sync::OnceLock;
+
+use gx_policy::Policies;
 
 // The test reads `prepare`; the example does not.
 #[allow(unused_imports)]
@@ -34,12 +38,15 @@ pub use trace::reapply;
 
 use runner::{Item, Shared, play_items};
 
-/// The policies a `[[seat]]` may name: the Commander policy that
-/// `gx-bench --decks --play` plays, `uniform` (uniform over the posed list)
-/// and `search` (`seat.rs`, over the other seats' policy). The seats that
-/// do not search name one. Others register here by name (`game::policy_of`
-/// maps a name to the engine's policy).
-pub const POLICIES: &[&str] = &["commander", "uniform", runfile::SEARCH];
+/// The policies the command line seats: every baseline of `gx_policy`
+/// ([`Policies::builtin`]). A `[[seat]]` names one of these, the bench world's
+/// `commander` or `uniform` (`game::policy_of`), or `search` (`seat.rs`). A
+/// caller with bots of its own builds a [`Policies`] and passes it to
+/// [`RunFile::read`] and [`execute`].
+pub fn policies() -> &'static Policies {
+    static BUILTIN: OnceLock<Policies> = OnceLock::new();
+    BUILTIN.get_or_init(Policies::builtin)
+}
 
 /// Items replayed for `same_at_workers`.
 const SAME_ITEMS: usize = 40;
@@ -117,7 +124,8 @@ fn items_of(n_orders: usize, seeds: (u64, u64)) -> Vec<Item> {
 fn existing_rows(
     out: &Path,
     commit: &str,
-    seats: &str,
+    labels: &[&str],
+    seats_of: &dyn Fn(usize) -> String,
     keys: &BTreeMap<(String, u64), usize>,
 ) -> Result<BTreeMap<usize, Row>, Fail> {
     let text = match std::fs::read_to_string(out) {
@@ -136,12 +144,15 @@ fn existing_rows(
             code: 2,
             msg: format!("{}:{}: {m}; move the file aside", out.display(), i + 1),
         };
-        if r.commit != commit || r.seats != seats {
-            return Err(at("a row of another commit or seats"));
-        }
         let Some(&idx) = keys.get(&(r.order.clone(), r.seed)) else {
+            if r.commit != commit || !labels.contains(&r.seats.as_str()) {
+                return Err(at("a row of another commit or seats"));
+            }
             return Err(at("a row outside this run"));
         };
+        if r.commit != commit || r.seats != seats_of(idx) {
+            return Err(at("a row of another commit or seats"));
+        }
         if have.insert(idx, r).is_some() {
             return Err(at("a game twice"));
         }
@@ -152,7 +163,12 @@ fn existing_rows(
 /// Plays the run and checks its expectations. The summary's wall time is the
 /// one clock read: rows carry none.
 #[allow(clippy::disallowed_methods)]
-pub fn execute(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<Done, Fail> {
+pub fn execute(
+    rf: &RunFile,
+    opts: &Opts,
+    ids: IdsSource<'_>,
+    policies: &Policies,
+) -> Result<Done, Fail> {
     let started = std::time::Instant::now();
     let prep = match decks::prepare(&rf.run, ids) {
         Ok(p) => p,
@@ -161,8 +177,19 @@ pub fn execute(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<Done, Fa
         }
         Err(PrepError::Bad(m)) => return fail(2, m),
     };
-    let orders = rf.run.orders.list();
-    let order_names: Vec<String> = orders.iter().map(runfile::order_name).collect();
+    let mut orders = rf.run.orders.list();
+    let mut order_names: Vec<String> = orders.iter().map(runfile::order_name).collect();
+    // `seat_swap`: each order is played again, on the same deal, with the
+    // policies of seat positions 0 and 1 exchanged.
+    let mut legs = vec![false; orders.len()];
+    if rf.run.swap {
+        let n = orders.len();
+        for k in 0..n {
+            orders.push(orders[k]);
+            order_names.push(format!("{}{}", order_names[k], spec::SWAP_MARK));
+            legs.push(true);
+        }
+    }
     let commit = commit_of(rf.path.parent().unwrap_or(Path::new(".")));
     let mut seats = rf
         .seats
@@ -170,17 +197,33 @@ pub fn execute(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<Done, Fa
         .map(runfile::SeatSpec::label)
         .collect::<Vec<_>>()
         .join(",");
+    if let Some(s) = rf
+        .seats
+        .iter()
+        .find(|s| runfile::is_bot(&s.policy) && policies.info(&s.policy).is_none())
+    {
+        let valid = runfile::valid_names(policies).join(", ");
+        return fail(2, format!("unknown policy `{}`; valid: {valid}", s.policy));
+    }
     let names = rf
         .seats
         .iter()
-        .filter(|s| s.search.is_none())
+        .filter(|s| s.search.is_none() && !runfile::is_bot(&s.policy))
         .map(|s| s.policy.as_str())
         .collect::<Vec<_>>()
         .join(",");
-    let mut setup = game::Setup::of(rf);
+    let mut setup = game::Setup::of(rf, policies);
     setup.policy = game::policy_of(&names).map_err(|m| Fail { code: 2, msg: m })?;
+    let mut swapped_seats = rf
+        .seats
+        .iter()
+        .map(runfile::SeatSpec::label)
+        .collect::<Vec<_>>();
+    swapped_seats.swap(0, 1);
+    let mut swapped_seats = swapped_seats.join(",");
     if rf.run.game.autopay {
         seats.push_str(";autopay");
+        swapped_seats.push_str(";autopay");
     }
     let sh = Shared {
         prep: &prep,
@@ -188,12 +231,24 @@ pub fn execute(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<Done, Fa
         order_names: &order_names,
         cap: rf.run.cap,
         setup,
+        policies,
         commit: &commit,
         seats: &seats,
+        swap: rf.run.swap.then_some(runner::Swap {
+            legs: &legs,
+            seats: &swapped_seats,
+        }),
         stop: None,
         fault: opts.fault_panic_at,
     };
     let items = items_of(orders.len(), rf.run.seeds);
+    let seats_of = |idx: usize| {
+        if legs[items[idx].order] {
+            swapped_seats.clone()
+        } else {
+            seats.clone()
+        }
+    };
     let keys: BTreeMap<(String, u64), usize> = items
         .iter()
         .map(|it| ((order_names[it.order].clone(), it.seed), it.idx))
@@ -201,7 +256,7 @@ pub fn execute(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<Done, Fa
 
     let out = &rf.run.out;
     let have = if opts.resume {
-        existing_rows(out, &commit, &seats, &keys)?
+        existing_rows(out, &commit, &[&seats, &swapped_seats], &seats_of, &keys)?
     } else {
         BTreeMap::new()
     };
@@ -339,7 +394,7 @@ pub fn cli(args: &[String]) -> ExitCode {
         }
         let mut bad = false;
         for f in &args[1..] {
-            match RunFile::read(Path::new(f), POLICIES) {
+            match RunFile::read(Path::new(f), policies()) {
                 Ok(_) => println!("ok {f}"),
                 Err(e) => {
                     eprintln!("{e}");
@@ -386,7 +441,7 @@ pub fn cli(args: &[String]) -> ExitCode {
         return ExitCode::from(2);
     };
     let path = Path::new(&file);
-    let rf = match RunFile::read(path, POLICIES) {
+    let rf = match RunFile::read(path, policies()) {
         Ok(r) => r,
         Err(e) => {
             eprintln!("{e}");
@@ -408,7 +463,7 @@ pub fn cli(args: &[String]) -> ExitCode {
             }
         };
     }
-    match execute(&rf, &opts, &ids_from_disk(path)) {
+    match execute(&rf, &opts, &ids_from_disk(path), policies()) {
         Ok(done) => {
             for f in &done.failures {
                 println!("{f}");

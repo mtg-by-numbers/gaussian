@@ -10,6 +10,13 @@
 //! arrives as the conjunction of this leaf and `OwnedBy`, so it needs no
 //! lowering of its own (903.3d). Not lowered, refused by name:
 //! `ManaProduction::CouldProduce` (CR 106.7).
+//! [`deck_rule`] lowers the partner abilities (CR 702.124a): partner, the
+//! four "partner—[text]" abilities, choose a Background and Doctor's
+//! companion, each to its `Keyword`; `gx-compile::layout` writes the deck
+//! check's pairing from it. It lowers "can be your commander" (CR 903.3a)
+//! to `Ability::CanBeCommander`, which the deck check's kinds read. Refused by name: `PartnerKind::With` (a name
+//! needs the deck's name table, and its search trigger, CR 702.124j),
+//! `PartnerKind::NamedGroup`, and every other `DeckRule`.
 //! `PlayerNumber::CommanderColorIdentity` is the arith family's, which lowers
 //! it as the number of colours an identity life cost pays (`Expr::IdentityColours`,
 //! CR 903.4, 903.4f, `super::arith`).
@@ -18,19 +25,31 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::Refusal;
+use super::{Refusal, args, kind};
 use crate::json::Value;
+use gx_ir::ability::Ability;
 use gx_ir::effect::{Effect, Mana};
 use gx_ir::filter::Filter;
+use gx_ir::keyword::{Keyword, partner_text};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
     "ManaProduction::CommanderIdentity",
     "ObjectState::Commander",
+    "Ability::DeckRule",
+    "DeckRule::Partner",
+    "DeckRule::ChooseBackground",
+    "DeckRule::DoctorsCompanion",
+    "DeckRule::CanBeCommander",
+    "PartnerKind::Any",
+    "PartnerKind::CharacterSelect",
+    "PartnerKind::FatherAndSon",
+    "PartnerKind::FriendsForever",
+    "PartnerKind::Survivors",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cmdr/2";
+pub const VERSION: &str = "cmdr/4";
 
 /// The effect a `ManaProduction` `m` that no other arm takes lowers to, or
 /// `None` for today's `ManaProduction::` refusal (`super::ability`,
@@ -51,4 +70,54 @@ pub fn mana(m: &Value) -> Option<Result<Effect, Refusal>> {
 /// `Kicked`, which the flow family owns, CR 702.33f) keeps its refusal.
 pub fn state(v: &Value) -> Option<Result<Filter, Refusal>> {
     (v.get("args").and_then(Value::str) == Some("Commander")).then_some(Ok(Filter::Commander))
+}
+
+/// The ability a printed `DeckRule` ability `a` (through its presentation
+/// wrapper) lowers to, or `None` when `a` is not a `DeckRule`: a partner
+/// keyword (CR 702.124a), or "can be your commander" (CR 903.3a).
+pub fn deck_rule(a: &Value) -> Option<Result<Ability, Refusal>> {
+    let mut a = a;
+    while kind(a) == Some("WithPresentation") {
+        a = args(a).get("ability")?;
+    }
+    if kind(a) != Some("DeckRule") {
+        return None;
+    }
+    let r = args(a);
+    if r.str() == Some("CanBeCommander") {
+        return Some(Ok(Ability::CanBeCommander));
+    }
+    Some(deck_keyword(r).map(Ability::Keyword))
+}
+
+fn deck_keyword(r: &Value) -> Result<Keyword, Refusal> {
+    match r.str() {
+        Some("ChooseBackground") => return Ok(Keyword::ChooseBackground),
+        Some("DoctorsCompanion") => return Ok(Keyword::DoctorsCompanion),
+        Some(other) => return Err(format!("DeckRule::{other}")),
+        None => {}
+    }
+    let Some(p) = r.get("Partner") else {
+        let name = r
+            .obj()
+            .and_then(|o| o.first())
+            .map_or("?", |(k, _)| k.as_str());
+        return Err(format!("DeckRule::{name}"));
+    };
+    let text = match p.str() {
+        Some("Any") => return Ok(Keyword::Partner),
+        Some("CharacterSelect") => partner_text::CHARACTER_SELECT,
+        Some("FatherAndSon") => partner_text::FATHER_AND_SON,
+        Some("FriendsForever") => partner_text::FRIENDS_FOREVER,
+        Some("Survivors") => partner_text::SURVIVORS,
+        Some(other) => return Err(format!("PartnerKind::{other}")),
+        None => {
+            let name = p
+                .obj()
+                .and_then(|o| o.first())
+                .map_or("?", |(k, _)| k.as_str());
+            return Err(format!("PartnerKind::{name}"));
+        }
+    };
+    Ok(Keyword::PartnerText(text))
 }

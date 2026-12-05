@@ -11,7 +11,13 @@
 //!   Noncombat damage to other creatures you control is `OTHER_CREATURE_YOU`
 //!   with the `NONCOMBAT` qualifier; "to and by this" (the lowering's one
 //!   `PreventDamage` whose sources and objects are both the source) is two
-//!   `COMBAT` rows, one affected `SELF`, one sourced `SELF`.
+//!   `COMBAT` rows, one affected `SELF`, one sourced `SELF`. All damage to
+//!   this (kind `Any`) is one `SELF` row, its source `ANY` or, "by
+//!   creatures", [`filter::CREATURE`].
+//! - [`Repl::PreventDamageAmount`]: "prevent `n` of that damage" to you
+//!   (`YOU`) or to the object the source is attached to (`HOST`), from any
+//!   source or from a colour, an opponent's source, a creature or an
+//!   artifact: one row, routine `PREVENT` with `n` (CR 615.10).
 //!
 //! Any other shape refuses by a precise `engine:` name.
 
@@ -46,6 +52,22 @@ pub(crate) fn row(r: &Repl, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
             players,
             kind: dk,
         } => prevent(sources, objects, players.as_ref(), *dk, out),
+        Repl::PreventDamageAmount {
+            sources,
+            objects,
+            players,
+            kind: dk,
+            amount,
+        } => {
+            out.push(prevent_amount(
+                sources,
+                objects.as_ref(),
+                players.as_ref(),
+                *dk,
+                *amount,
+            )?);
+            Ok(())
+        }
         _ => Err("engine:m1p dmgrepl not built".into()),
     }
 }
@@ -104,6 +126,9 @@ fn prevent(
         out.push(row(qual::COMBAT, filter::ANY, filter::SELF));
         return Ok(());
     }
+    if *objects == me && players.is_none() && dk == DamageClass::Any {
+        return to_self(sources, out);
+    }
     let others = Filter::AllOf(vec![
         Filter::Type(CardType::Creature),
         Filter::Controller(Relation::You),
@@ -118,4 +143,95 @@ fn prevent(
         return Ok(());
     }
     Err("engine:damage prevention recipients".into())
+}
+
+/// "Prevent all damage that would be dealt to this", from any source or "by
+/// creatures" (CR 615.1, 609.7c): one row affected `SELF`, combat and
+/// noncombat damage alike; the creature clause is [`filter::CREATURE`], read
+/// on the damage source wherever it is.
+fn to_self(sources: &Filter, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
+    let source = match sources {
+        Filter::Any => filter::ANY,
+        // Wrong compile (scenario mutant `PreventionSourceClauseDropped`):
+        // the creature clause is dropped, so every source's damage is prevented.
+        Filter::Type(CardType::Creature)
+            if crate::toggle::on("prevention-source-clause-dropped") =>
+        {
+            filter::ANY
+        }
+        Filter::Type(CardType::Creature) => filter::CREATURE,
+        _ => return Err("engine:damage prevention sources".into()),
+    };
+    let all = routine::code(routine::PREVENT, routine::ALL);
+    out.push(def(qual::ANY, flags::PREVENTION, all, filter::SELF, source));
+    Ok(())
+}
+
+/// "If a source would deal damage to you, prevent `amount` of that damage"
+/// (CR 615.10): one prevention row affected `YOU`, routine `PREVENT` with the
+/// amount, from any source; the engine prevents that much of each damage
+/// event on its own. Any other recipient, source or kind refuses by name.
+fn prevent_amount(
+    sources: &Filter,
+    objects: Option<&Filter>,
+    players: Option<&PlayerSet>,
+    dk: DamageClass,
+    amount: u8,
+) -> Result<ReplDef, Refusal> {
+    let host = Filter::SameObject(ObjRef::AttachedToSource);
+    let affected = match (objects, players) {
+        (None, Some(PlayerSet::One(PlayerRef::You))) => filter::YOU,
+        (Some(o), None) if *o == host => filter::HOST,
+        _ => return Err("engine:damage prevention amount recipients".into()),
+    };
+    if dk != DamageClass::Any {
+        return Err("engine:damage prevention amount kind".into());
+    }
+    let source = amount_source(sources)?;
+    if amount == 0 {
+        return Err("engine:damage prevention amount 0".into());
+    }
+    // Wrong compile (scenario mutant `PreventAmountDropped`): the amount is
+    // dropped, so all of each event is prevented.
+    let n = if crate::toggle::on("prevent-amount-dropped") {
+        routine::ALL
+    } else {
+        u16::from(amount)
+    };
+    Ok(def(
+        qual::ANY,
+        flags::PREVENTION,
+        routine::code(routine::PREVENT, n),
+        affected,
+        source,
+    ))
+}
+
+/// The source code of a fixed-amount prevention's source clause (CR 615.10,
+/// 609.7c): any source, a colour, an opponent's source, a creature or an
+/// artifact; any other clause refuses by name.
+fn amount_source(sources: &Filter) -> Result<u16, Refusal> {
+    use gx_ir::filter::Colour;
+    // Wrong compile (scenario mutant `PreventAmountSourceDropped`): the
+    // source clause is dropped, so every source's damage is prevented.
+    if crate::toggle::on("prevent-amount-source-dropped") {
+        return Ok(filter::ANY);
+    }
+    Ok(match sources {
+        Filter::Any => filter::ANY,
+        Filter::Colour(c) => {
+            let i = match c {
+                Colour::W => 0,
+                Colour::U => 1,
+                Colour::B => 2,
+                Colour::R => 3,
+                Colour::G => 4,
+            };
+            filter::COLOUR_W + i
+        }
+        Filter::Controller(Relation::Opponent) => filter::OPPONENT,
+        Filter::Type(CardType::Creature) => filter::CREATURE,
+        Filter::Type(CardType::Artifact) => filter::ARTIFACT,
+        _ => return Err("engine:damage prevention amount sources".into()),
+    })
 }

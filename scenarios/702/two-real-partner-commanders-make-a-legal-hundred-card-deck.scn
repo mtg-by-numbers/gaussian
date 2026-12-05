@@ -1,0 +1,43 @@
+# Four seats. Two real legendary creatures with partner (Oracle ids
+# 584cee10-f18c-4633-95cc-f2e7a11841ac, red, and
+# 4daa7b7d-e410-4bcf-b3e2-2751774bef47, white): partner lets a deck designate
+# both as its commander (CR 702.124a, 702.124h), and the deck is exactly 100
+# cards including the two (CR 702.124b). The deck's colour identity is the
+# union of both commanders' (CR 702.124c): p1's Plains need the white one,
+# its Mountains the red one. p1's deck is legal; p2 pairs a
+# partner with a legendary creature that has no partner ability
+# (686d8449-e132-4478-b4f5-f5cadc8971c8), which is refused; p3 has the two
+# partners and 99 more cards, 101 in all, which is refused for its size.
+scenario two-real-partner-commanders-make-a-legal-hundred-card-deck
+cites 702.124a 702.124h 702.124b 702.124c
+source cr-rule 702.124h
+seats 4
+format commander
+tag commander deck oracle
+def "Ember Partner" oracle 584cee10-f18c-4633-95cc-f2e7a11841ac
+def "Steel Partner" oracle 4daa7b7d-e410-4bcf-b3e2-2751774bef47
+def "Lone Healer" oracle 686d8449-e132-4478-b4f5-f5cadc8971c8
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+commander p1 "Ember Partner"
+commander p1 "Steel Partner"
+card p1 library "Red Peak" x 49
+card p1 library "Pale Field" x 49
+commander p2 "Ember Partner"
+commander p2 "Lone Healer"
+card p2 library "Red Peak" x 49
+card p2 library "Pale Field" x 49
+commander p3 "Ember Partner"
+commander p3 "Steel Partner"
+card p3 library "Red Peak" x 50
+card p3 library "Pale Field" x 49
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+deck p1 legal
+deck p2 pairing
+deck p3 size

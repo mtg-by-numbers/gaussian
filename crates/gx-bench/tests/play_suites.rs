@@ -20,10 +20,14 @@ use play::{Fail, Opts, RunFile, execute};
 const SMOKE: &str = include_str!("../../../runs/smoke.toml");
 const SEARCH_SMOKE: &str = include_str!("../../../runs/search-smoke.toml");
 const PAIRS_SMOKE: &str = include_str!("../../../runs/pairs-smoke.toml");
-const SUITES: [(&str, &str); 6] = [
+const SUITES: [(&str, &str); 7] = [
     ("smoke.toml", SMOKE),
     ("search-smoke.toml", SEARCH_SMOKE),
     ("pairs-smoke.toml", PAIRS_SMOKE),
+    (
+        "policy-smoke.toml",
+        include_str!("../../../runs/policy-smoke.toml"),
+    ),
     (
         "continuous.toml",
         include_str!("../../../runs/continuous.toml"),
@@ -70,7 +74,7 @@ fn with(text: &str, out: &Path, seeds: &str, orders: &str) -> RunFile {
         })
         .collect::<Vec<_>>()
         .join("\n");
-    RunFile::parse(Path::new("runs/test.toml"), &text, play::POLICIES).expect("a valid run file")
+    RunFile::parse(Path::new("runs/test.toml"), &text, play::policies()).expect("a valid run file")
 }
 
 fn opts(workers: usize, resume: bool) -> Opts {
@@ -83,7 +87,7 @@ fn opts(workers: usize, resume: bool) -> Opts {
 
 /// Runs, or `None` (a printed SKIP) when the card data is absent.
 fn run(rf: &RunFile, o: &Opts) -> Option<play::Done> {
-    match execute(rf, o, &ids) {
+    match execute(rf, o, &ids, play::policies()) {
         Ok(d) => Some(d),
         Err(Fail { code: 3, msg }) => {
             println!("play_suites: SKIP: {msg}");
@@ -96,7 +100,7 @@ fn run(rf: &RunFile, o: &Opts) -> Option<play::Done> {
 #[test]
 fn check_passes_on_every_suite() {
     for (name, text) in SUITES {
-        RunFile::parse(Path::new(name), text, play::POLICIES)
+        RunFile::parse(Path::new(name), text, play::policies())
             .unwrap_or_else(|e| panic!("{name}: {e}"));
     }
     // Where the directory is readable, no suite is left out of the list above.
@@ -143,9 +147,9 @@ fn malformed_files_are_refused_with_file_and_line() {
             "valid: commander",
         ),
     ];
-    assert!(RunFile::parse(Path::new("f.toml"), ok, play::POLICIES).is_ok());
+    assert!(RunFile::parse(Path::new("f.toml"), ok, play::policies()).is_ok());
     for (what, text, line, needle) in cases {
-        let e = RunFile::parse(Path::new("f.toml"), &text, play::POLICIES)
+        let e = RunFile::parse(Path::new("f.toml"), &text, play::policies())
             .err()
             .unwrap_or_else(|| panic!("{what}: accepted"));
         assert!(e.starts_with(&format!("f.toml:{line}:")), "{what}: {e}");
@@ -291,7 +295,7 @@ fn uniform_policy_plays_the_same_at_any_worker_count_shard_d() {
 fn seats_of_two_policies_are_refused() {
     let ok = "[run]\nname = \"t\"\ndecks = [\"001\", \"002\", \"004\", \"005\"]\nlists = \"ids\"\nstandins = true\nseeds = [1, 1]\nout = \"o.jsonl\"\n\n[[seat]]\npolicy = \"uniform\"\n[[seat]]\npolicy = \"commander\"\n[[seat]]\npolicy = \"commander\"\n[[seat]]\npolicy = \"commander\"\n";
     let rf = with(ok, &scratch("mixed.jsonl"), "[1, 1]", "\"cyclic\"");
-    match execute(&rf, &opts(1, false), &ids) {
+    match execute(&rf, &opts(1, false), &ids, play::policies()) {
         Err(Fail { code: 3, .. }) => {}
         Err(Fail { code, msg }) => {
             assert_eq!(code, 2, "{msg}");
@@ -300,8 +304,6 @@ fn seats_of_two_policies_are_refused() {
         Ok(d) => panic!("mixed seats played: {}", d.summary),
     }
 }
-/// The policies the parse tests accept: the runner's, plus the search seat.
-const WITH_SEARCH: &[&str] = &["commander", "search"];
 
 fn search_file(table: &str) -> String {
     format!(
@@ -313,11 +315,11 @@ fn search_file(table: &str) -> String {
 fn search_settings_reach_the_search_config() {
     use gx_search::sim::Config;
     use play::search::{Search, Strategy};
-    let rf = RunFile::parse(Path::new("f.toml"), &search_file(""), WITH_SEARCH).unwrap();
+    let rf = RunFile::parse(Path::new("f.toml"), &search_file(""), play::policies()).unwrap();
     assert_eq!(rf.seats[0].search, Some(Search::default()));
     assert_eq!(rf.seats[0].label(), "search");
     let t = "\n[seat.search]\nstrategy = \"flat\"\nsims = 16\nworlds = 4\nmax_steps = 48\nlimit = 4\ncpuct = 2.5\npayment_plans = 1\nname_keys = false\nmax_n = true\n";
-    let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), WITH_SEARCH).unwrap();
+    let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), play::policies()).unwrap();
     let want = Search {
         strategy: Strategy::Flat,
         config: Config {
@@ -344,7 +346,7 @@ fn search_gap_stop_off_is_labelled() {
     use gx_search::sim::Config;
     use play::search::{Search, Strategy};
     let t = "\n[seat.search]\nstop_early = false\n";
-    let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), WITH_SEARCH).unwrap();
+    let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), play::policies()).unwrap();
     let want = Search {
         strategy: Strategy::Tree,
         config: Config {
@@ -361,7 +363,7 @@ fn search_diverge_siblings_off_is_labelled() {
     use gx_search::sim::Config;
     use play::search::{Search, Strategy};
     let t = "\n[seat.search]\ndiverge_siblings = false\n";
-    let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), WITH_SEARCH).unwrap();
+    let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), play::policies()).unwrap();
     let want = Search {
         strategy: Strategy::Tree,
         config: Config {
@@ -378,7 +380,7 @@ fn search_leaf_settle_is_labelled() {
     use gx_search::sim::{Config, Settle};
     use play::search::{Search, Strategy};
     let t = "\n[seat.search]\nleaf_settle = \"stack\"\n";
-    let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), WITH_SEARCH).unwrap();
+    let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), play::policies()).unwrap();
     let want = Search {
         strategy: Strategy::Tree,
         config: Config {
@@ -389,7 +391,7 @@ fn search_leaf_settle_is_labelled() {
     assert_eq!(rf.seats[0].search, Some(want));
     assert_eq!(rf.seats[0].label(), "search[leaf_settle=stack]");
     let bad = search_file("\n[seat.search]\nleaf_settle = \"later\"\n");
-    assert!(RunFile::parse(Path::new("f.toml"), &bad, WITH_SEARCH).is_err());
+    assert!(RunFile::parse(Path::new("f.toml"), &bad, play::policies()).is_err());
 }
 
 #[test]
@@ -397,7 +399,7 @@ fn search_prior_widening_is_labelled() {
     use gx_search::sim::Config;
     use play::search::{Search, Strategy};
     let t = "\n[seat.search]\nprior_top_k = 2\nwiden_visits = 16\n";
-    let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), WITH_SEARCH).unwrap();
+    let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), play::policies()).unwrap();
     let want = Search {
         strategy: Strategy::Tree,
         config: Config {
@@ -409,11 +411,11 @@ fn search_prior_widening_is_labelled() {
     assert_eq!(rf.seats[0].search, Some(want));
     assert_eq!(rf.seats[0].label(), "search[prior_top_k=2;widen_visits=16]");
     let t = "\n[seat.search]\npayment_plans = 3\n";
-    let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), WITH_SEARCH).unwrap();
+    let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), play::policies()).unwrap();
     assert_eq!(rf.seats[0].search.unwrap().config.payment_plans, 3);
     assert_eq!(rf.seats[0].label(), "search[payment_plans=3]");
     let t = "\n[seat.search]\nopponent_nodes = false\nopponent_limit = 2\n";
-    let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), WITH_SEARCH).unwrap();
+    let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), play::policies()).unwrap();
     let c = rf.seats[0].search.unwrap().config;
     assert_eq!((c.opponent_nodes, c.opponent_limit), (false, 2));
     assert_eq!(
@@ -421,21 +423,21 @@ fn search_prior_widening_is_labelled() {
         "search[opponent_limit=2;opponent_nodes=false]"
     );
     let t = "\n[seat.search]\nskip_pass = true\n";
-    let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), WITH_SEARCH).unwrap();
+    let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), play::policies()).unwrap();
     assert!(rf.seats[0].search.unwrap().config.skip_pass);
     assert_eq!(rf.seats[0].label(), "search[skip_pass=true]");
     let bad = search_file("\n[seat.search]\nskip_pass = 3\n");
-    assert!(RunFile::parse(Path::new("f.toml"), &bad, WITH_SEARCH).is_err());
+    assert!(RunFile::parse(Path::new("f.toml"), &bad, play::policies()).is_err());
     let bad = search_file("\n[seat.search]\nopponent_limit = 0\n");
-    assert!(RunFile::parse(Path::new("f.toml"), &bad, WITH_SEARCH).is_err());
+    assert!(RunFile::parse(Path::new("f.toml"), &bad, play::policies()).is_err());
     let bad = search_file("\n[seat.search]\nopponent_limit = 7\n");
-    assert!(RunFile::parse(Path::new("f.toml"), &bad, WITH_SEARCH).is_err());
+    assert!(RunFile::parse(Path::new("f.toml"), &bad, play::policies()).is_err());
     let bad = search_file("\n[seat.search]\npayment_plans = 4\n");
-    assert!(RunFile::parse(Path::new("f.toml"), &bad, WITH_SEARCH).is_err());
+    assert!(RunFile::parse(Path::new("f.toml"), &bad, play::policies()).is_err());
     let bad = search_file("\n[seat.search]\nprior_top_k = 7\n");
-    assert!(RunFile::parse(Path::new("f.toml"), &bad, WITH_SEARCH).is_err());
+    assert!(RunFile::parse(Path::new("f.toml"), &bad, play::policies()).is_err());
     let bad = search_file("\n[seat.search]\nwiden_visits = 0\n");
-    assert!(RunFile::parse(Path::new("f.toml"), &bad, WITH_SEARCH).is_err());
+    assert!(RunFile::parse(Path::new("f.toml"), &bad, play::policies()).is_err());
 }
 
 /// LEAF-1: `leaf_weights` is a built key: five integers reach `Config::leaf`
@@ -445,7 +447,7 @@ fn search_prior_widening_is_labelled() {
 fn search_leaf_weights_reach_the_leaf() {
     use gx_search::sim::leaf::Weights;
     let cfg = |t: &str| {
-        let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), WITH_SEARCH).unwrap();
+        let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), play::policies()).unwrap();
         (rf.seats[0].search.unwrap().config, rf.seats[0].label())
     };
     let (c, l) = cfg("\n[seat.search]\nleaf_weights = [1, 0, 3, 1, -2]\n");
@@ -476,7 +478,7 @@ fn search_leaf_weights_reach_the_leaf() {
     ] {
         let text = search_file(&format!("\n[seat.search]\n{bad}\n"));
         assert!(
-            RunFile::parse(Path::new("f.toml"), &text, WITH_SEARCH).is_err(),
+            RunFile::parse(Path::new("f.toml"), &text, play::policies()).is_err(),
             "{bad}"
         );
     }
@@ -486,7 +488,7 @@ fn search_leaf_weights_reach_the_leaf() {
 fn search_edge_state_and_tt_are_real_keys() {
     use gx_search::sim::Config;
     let cfg = |t: &str| {
-        let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), WITH_SEARCH).unwrap();
+        let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), play::policies()).unwrap();
         (rf.seats[0].search.unwrap().config, rf.seats[0].label())
     };
     let (c, l) = cfg("\n[seat.search]\nedge_state = false\n");
@@ -507,7 +509,7 @@ fn reserved_keys_accept_exactly_the_default() {
     // `max_n` is reserved at `true`: the default is a value, never a literal
     // a moving `Config::DEFAULT` could invert.
     let ok = search_file("\n[seat.search]\nmax_n = true\nopponent_nodes = true\nnoise = false\n");
-    assert!(RunFile::parse(Path::new("f.toml"), &ok, WITH_SEARCH).is_ok());
+    assert!(RunFile::parse(Path::new("f.toml"), &ok, play::policies()).is_ok());
     for t in [
         "max_n = false",
         "noise = true",
@@ -516,7 +518,7 @@ fn reserved_keys_accept_exactly_the_default() {
     ] {
         let bad = search_file(&format!("\n[seat.search]\n{t}\n"));
         assert!(
-            RunFile::parse(Path::new("f.toml"), &bad, WITH_SEARCH).is_err(),
+            RunFile::parse(Path::new("f.toml"), &bad, play::policies()).is_err(),
             "{t}"
         );
     }
@@ -576,7 +578,7 @@ fn search_and_game_tables_refuse_bad_keys_with_file_and_line() {
         ),
     ];
     for (what, text, line, needle) in cases {
-        let e = RunFile::parse(Path::new("f.toml"), &text, WITH_SEARCH)
+        let e = RunFile::parse(Path::new("f.toml"), &text, play::policies())
             .err()
             .unwrap_or_else(|| panic!("{what}: accepted"));
         assert!(e.starts_with(&format!("f.toml:{line}:")), "{what}: {e}");
@@ -672,8 +674,8 @@ fn game_seats_two_plays_a_two_seat_limited_game_shard_d() {
         "two seats played the four-seat games"
     );
     let bad = SMOKE.replace("[[seat]]", "[game]\nseats = 3\n\n[[seat]]");
-    let e =
-        RunFile::parse(Path::new("f.toml"), &bad, play::POLICIES).expect_err("seats = 3 accepted");
+    let e = RunFile::parse(Path::new("f.toml"), &bad, play::policies())
+        .expect_err("seats = 3 accepted");
     assert!(e.contains("`[game] seats` is 2 or 4"), "{e}");
 }
 
@@ -704,16 +706,18 @@ fn pairs_smoke_plays_both_orders_of_each_pair_shard_c() {
         return;
     };
     assert_eq!(d.failures, Vec::<String>::new(), "{}", d.summary);
-    // Two pairs, each on both orders of the two decks.
+    // Two pairs, each the same deal played twice, the policies swapped.
     assert_eq!(d.rows.len(), 4);
     let mut orders: Vec<&str> = d.rows.iter().map(|r| r.order.as_str()).collect();
     orders.dedup();
-    assert_eq!(orders, ["0123", "1023"]);
-    assert!(
-        d.rows
-            .iter()
-            .all(|r| r.seats == "search[strategy=flat;sims=8;max_steps=32],uniform,uniform,uniform"),
-        "{:?}",
-        d.rows[0].seats
-    );
+    assert_eq!(orders, ["0123", "0123s"]);
+    let (pimc, rand) = ("search[strategy=flat;sims=8;max_steps=32]", "uniform");
+    for r in &d.rows {
+        let want = if r.order == "0123" {
+            format!("{pimc},{rand},{rand},{rand}")
+        } else {
+            format!("{rand},{pimc},{rand},{rand}")
+        };
+        assert_eq!(r.seats, want);
+    }
 }

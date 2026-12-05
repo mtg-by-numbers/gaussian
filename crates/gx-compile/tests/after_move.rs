@@ -284,3 +284,79 @@ fn a_library_position_outside_two_to_128_refuses() {
         assert_eq!(why, format!("engine:library position {n}"));
     }
 }
+
+/// CR 701.24a, 701.24c: "shuffle target card into its owner's library" reads
+/// the owner first, moves the card on top of that library, then shuffles the
+/// library with `SHUFFLE` (so it is shuffled even when the card went
+/// elsewhere).
+#[test]
+fn a_target_shuffled_into_its_library_moves_then_shuffles_the_owner() {
+    let c = compile(vec![Effect::Move(
+        one(ObjRef::Target(0)),
+        Destination::LibraryShuffled,
+    )])
+    .expect("a shuffle into a library compiles");
+    assert!(c.library, "the routine moves a card to a library");
+    let k = codes(&c);
+    let at = |op: Opcode| k.iter().position(|&x| x == op as u8);
+    let (get, mv, sh) = (at(Opcode::Get), at(Opcode::Move), at(Opcode::Shuffle));
+    assert!(get < mv && mv < sh && get.is_some(), "{}", text(&c));
+    let m = mv.and_then(|i| c.ops.get(i)).expect("a MOVE op");
+    assert_eq!(m.b, 0, "on top, then shuffled: {}", text(&c));
+}
+
+/// CR 701.24d: a set of one player's cards shuffled into that player's
+/// library ends with one `SHUFFLE` of the library after the loop, which runs
+/// even when the set is empty; a set of permanents (several owners) refuses.
+#[test]
+fn a_set_shuffled_into_a_library_shuffles_it_once_after_the_loop() {
+    let yard = ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter: Filter::Type(CardType::Creature),
+    };
+    let c = compile(vec![Effect::Move(yard, Destination::LibraryShuffled)])
+        .expect("a graveyard shuffled into its library compiles");
+    let k = codes(&c);
+    let shuffles = k.iter().filter(|&&x| x == Opcode::Shuffle as u8).count();
+    assert_eq!(shuffles, 1, "{}", text(&c));
+    let last_move = k.iter().rposition(|&x| x == Opcode::Move as u8);
+    let shuffle = k.iter().position(|&x| x == Opcode::Shuffle as u8);
+    assert!(last_move < shuffle, "{}", text(&c));
+    let permanents = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::Type(CardType::Creature),
+    };
+    let e = compile(vec![Effect::Move(permanents, Destination::LibraryShuffled)]);
+    assert_eq!(
+        e.err().as_deref(),
+        Some("engine:shuffle a set of several owners into libraries")
+    );
+}
+
+/// A shuffle draws against the library as it is, so a shuffled move that is
+/// one arm of a simultaneous union batch (the source and a graveyard, CR
+/// 608.2f) refuses by name instead of shuffling before the batch's moves
+/// are written.
+#[test]
+fn a_shuffled_move_inside_a_batch_refuses() {
+    let yard = ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter: Filter::Any,
+    };
+    let batch = Effect::If {
+        cond: Cond::OnEvent(Box::new(Cond::All(Vec::new()))),
+        then: vec![
+            Effect::Move(one(ObjRef::Source), Destination::LibraryShuffled),
+            Effect::Move(yard, Destination::LibraryShuffled),
+        ],
+        otherwise: Vec::new(),
+    };
+    let e = compile(vec![batch]);
+    assert_eq!(
+        e.err().as_deref(),
+        Some("engine:shuffle inside a simultaneous batch")
+    );
+}

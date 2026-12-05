@@ -331,6 +331,8 @@ pub fn soak(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<SoakDone, F
             seeds: (1, 1),
             cap: rf.run.cap,
             metrics: false,
+            max_turns: rf.run.max_turns,
+            swap: false,
             record: rf.run.record,
             game: rf.run.game,
             out: out.clone(),
@@ -426,12 +428,14 @@ pub fn soak(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<SoakDone, F
             orders: &c.orders,
             order_names: &c.names,
             cap: rf.run.cap,
+            policies: super::policies(),
             setup: Setup {
                 policy: policy_of(&c.seats).map_err(|m| Fail { code: 2, msg: m })?,
                 ..Setup::default()
             },
             commit: &commit,
             seats: &c.seats,
+            swap: None,
             stop: Some(&stop),
             fault: opts.fault_panic_at,
         };

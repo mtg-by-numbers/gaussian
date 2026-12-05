@@ -7,7 +7,7 @@
 
 use super::super::{Game, Layout};
 use super::Mutation;
-use gx_prog::card::{DeckFacts, Kinds, LandTypes};
+use gx_prog::card::{CardId, DeckFacts, Identity, Kinds, LandTypes};
 use gx_prog::format::Format;
 
 group! {
@@ -49,6 +49,9 @@ group! {
     /// A colour chosen before the game is dropped: neither the deck check nor
     /// the identity sees it (CR 903.4b).
     ChosenColourIgnored,
+    /// Two partner commanders' deck takes the first commander's colour
+    /// identity alone, not the union of both (CR 702.124c).
+    PartnerIdentityFirstOnly,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -74,11 +77,18 @@ pub const ALL: &[(M, &[&str])] = &[
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::OrderConcedeDeferred,
-    &["800.4d"],
-    &["a-departed-seats-triggers-are-dropped"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::OrderConcedeDeferred,
+        &["800.4d"],
+        &["a-departed-seats-triggers-are-dropped"],
+    ),
+    (
+        M::PartnerIdentityFirstOnly,
+        &["702.124c"],
+        &["two-real-partner-commanders-make-a-legal-hundred-card-deck"],
+    ),
+];
 
 /// The colours a seat's commander chose before the game (CR 903.4b), WUBRG
 /// bits: 0 when the mutation drops the choice.
@@ -88,6 +98,24 @@ pub(in crate::run::engine) fn chosen(m: Mutation, c: u8) -> u8 {
     } else {
         c
     }
+}
+
+/// The facts one deck is checked over, when the mutation reads them
+/// differently for that deck: with two commanders, the second adds no colour
+/// to the deck's identity (CR 702.124c broken). `None`: the shared facts.
+pub(in crate::run::engine) fn deck_pool(
+    m: Mutation,
+    pool: &[DeckFacts],
+    commanders: &[CardId],
+) -> Option<Vec<DeckFacts>> {
+    let (Mutation::PartnerIdentityFirstOnly, [_, second]) = (m, commanders) else {
+        return None;
+    };
+    let mut own = pool.to_vec();
+    if let Some(f) = own.get_mut(usize::from(second.0)) {
+        f.identity = Identity::NONE;
+    }
+    Some(own)
 }
 
 /// The Commander row of `gx_prog::format::FORMATS`.

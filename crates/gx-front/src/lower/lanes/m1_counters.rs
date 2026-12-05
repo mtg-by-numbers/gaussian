@@ -83,7 +83,8 @@ fn effect(op: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
             | Counter::Revival
             | Counter::Wish
             | Counter::Bait
-            | Counter::Stash),
+            | Counter::Stash
+            | Counter::Loyalty),
         ) => c,
         Ok(_) => return None,
         Err(e) => return Some(Err(e)),

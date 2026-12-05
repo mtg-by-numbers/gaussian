@@ -475,6 +475,7 @@ fn build_session<'a>(
         blk_rows: Vec::new(),
         asked: Vec::new(),
         divide_plan: Vec::new(),
+        combat_plans: Vec::new(),
         src_occ: Vec::new(),
         commanders: [0; MAX_SEATS],
         k: 0,

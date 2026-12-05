@@ -1,0 +1,62 @@
+# Four seats. Effects put two Aura cards onto the battlefield, neither of
+# them cast, and neither has a legal object to enchant, so each remains in its
+# current zone and nothing moves (CR 303.4g). The only creature has
+# protection from green, so a green "enchant creature" Aura in a hand stays
+# there (702.16c); a white "enchant creature you control" Aura in the third
+# seat's graveyard stays there, since that seat controls no creature. The
+# second seat controls the creature, so the same white Aura put onto the
+# battlefield from its hand has a legal object, and it enters attached to the
+# object its seat chooses (303.4f).
+scenario an-aura-put-onto-the-battlefield-with-nothing-to-enchant-stays-where-it-is
+cites 303.4g 303.4f
+source cr-rule 303.4g
+seats 4
+format commander
+tag attach zone
+def "Thorn Ward" enchantment aura cost {G} target creature
+def "Kin Charm" enchantment aura cost {W} target creature where you-control
+def "Ash Knight" creature 2/2 protection G
+def "Old Mill" land
+
+[setup]
+card p2 battlefield "Ash Knight" as @knight
+card p1 battlefield "Old Mill"
+card p1 hand "Thorn Ward" as @held
+card p3 graveyard "Kin Charm" as @buried
+card p2 hand "Kin Charm" as @kin
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @held battlefield
+
+[expect]
+zone @held hand
+count p1 battlefield 1
+events ZoneMove 0
+
+[actions]
+p3 op MOVE @buried battlefield
+
+[expect]
+zone @buried graveyard
+count p3 battlefield 0
+events ZoneMove 0
+
+
+[actions]
+p2 op MOVE @kin battlefield
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @knight
+
+[expect]
+zone @kin battlefield
+attached @kin @knight

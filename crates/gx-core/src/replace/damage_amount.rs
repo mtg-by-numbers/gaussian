@@ -9,6 +9,8 @@
 //!   entry's source itself.
 //! - [`qual::NONCOMBAT`]: a `DamageDealt` row whose combat flag is clear
 //!   (CR 120.2, 510.2).
+//! - [`filter::HOST`], the affected side of "equipped creature" or
+//!   "enchanted creature": the object the entry's source is attached to.
 //!
 //! Each is one early answer from the shared test it joins (`source_ok`,
 //! `affected_ok`, `qual_ok`); any other code answers `None`.
@@ -67,6 +69,9 @@ pub(super) fn affected_obj<G: EmitStore + ?Sized>(
     {
         return Some(true);
     }
+    if e.affected_filter == filter::HOST {
+        return Some(host(g, e, ev));
+    }
     (e.affected_filter == filter::OTHER_CREATURE_YOU).then(|| {
         let you = you_of(g, ch, e);
         matches!(affected(ev), Affected::Obj(v) if v != e.source && creature_of(g, ch, v, you))
@@ -89,4 +94,21 @@ pub(super) fn scaled(amount: u32, factor: u32) -> u32 {
     } else {
         amount.saturating_mul(factor)
     }
+}
+
+/// Whether `ev`'s affected object is the object entry `e`'s source is
+/// attached to now (CR 301.5, 303.4): [`filter::HOST`], "equipped creature".
+/// A source attached to nothing, or that has left, names no host.
+fn host<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Event) -> bool {
+    let Affected::Obj(v) = affected(ev) else {
+        return false;
+    };
+    let Some(si) = slot_of(g, e.source) else {
+        return false;
+    };
+    let none = gx_state::store::ObjRef::NONE.to_u32();
+    let at = g.regions().slots.get(si).map_or(none, |s| s.attached);
+    // Scoped wrong engine (scenario mutant `HostReadsAnyObject`): every
+    // object is the host.
+    gx_state::mutant::on("prevention-host-any") || (at != none && at == v)
 }

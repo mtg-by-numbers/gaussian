@@ -148,6 +148,29 @@ pub enum Keyword {
     Dethrone,
     /// 702.116a: myriad.
     Myriad,
+    // Rules chunk r12 (D-LABEL): the partner abilities, which act at deck
+    // construction only (CR 702.124a); `gx-compile::layout` reads them.
+    /// 702.124h: partner.
+    Partner,
+    /// 702.124i: "partner—[text]", the text's id in [`partner_text`].
+    PartnerText(u8),
+    /// 702.124k: choose a Background.
+    ChooseBackground,
+    /// 702.124m: Doctor's companion.
+    DoctorsCompanion,
+}
+
+/// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],
+/// CR 702.124i): two cards pair only when their ids are equal.
+pub mod partner_text {
+    /// "Partner—Character select".
+    pub const CHARACTER_SELECT: u8 = 1;
+    /// "Partner—Father & son".
+    pub const FATHER_AND_SON: u8 = 2;
+    /// "Partner—Friends forever".
+    pub const FRIENDS_FOREVER: u8 = 3;
+    /// "Partner—Survivors".
+    pub const SURVIVORS: u8 = 4;
 }
 
 impl Keyword {

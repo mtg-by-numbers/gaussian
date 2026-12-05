@@ -218,6 +218,10 @@ pub mod filter {
     /// than the source itself, as the affected object (CR 615.1a): "other
     /// creatures you control" (M1P-8a, `gx-core::replace::damage_amount`).
     pub const OTHER_CREATURE_YOU: u16 = 7;
+    /// A creature, as a damage source, in whatever zone it is: a static
+    /// prevention keyed to a source's properties reads sources off the
+    /// battlefield too (CR 609.7c; `gx-core::replace::source::creature`).
+    pub const CREATURE: u16 = 8;
     // M1P-8b: 10 to 13 are the zone-replacement lane's (`gx-core::replace::zone_redirect`).
     /// A creature entering under a player other than the source's controller,
     /// read as it would exist on the battlefield (CR 614.1c, 614.12).
@@ -227,6 +231,33 @@ pub mod filter {
     /// The source itself in whatever zone it is (CR 113.6). An entry with this
     /// affected filter is listed while its source is in any zone ([`super::everywhere`]).
     pub const SELF_ANYWHERE: u16 = 12;
+    // Rules chunk r13: the source clauses and recipient of a fixed-amount
+    // static prevention (CR 615.10; `gx-core::replace::source::quality`).
+    /// A white source, as a damage source, in whatever zone it is (CR 105.2,
+    /// 609.7c); [`COLOUR_U`] to [`COLOUR_G`] follow it in WUBRG order.
+    pub const COLOUR_W: u16 = 14;
+    /// A blue damage source.
+    pub const COLOUR_U: u16 = 15;
+    /// A black damage source.
+    pub const COLOUR_B: u16 = 16;
+    /// A red damage source.
+    pub const COLOUR_R: u16 = 17;
+    /// A green damage source.
+    pub const COLOUR_G: u16 = 18;
+    /// An artifact, as a damage source, in whatever zone it is (CR 609.7c).
+    pub const ARTIFACT: u16 = 19;
+    /// The object the entry's source is attached to, as the affected object
+    /// (CR 301.5, 303.4): "equipped creature", "enchanted creature".
+    pub const HOST: u16 = 20;
+
+    /// The WUBRG bit a colour source filter names, if `f` is one.
+    pub const fn colour_bit(f: u16) -> Option<u8> {
+        if f >= COLOUR_W && f <= COLOUR_G {
+            Some(1 << (f - COLOUR_W))
+        } else {
+            None
+        }
+    }
 }
 
 /// Qualifier rows (07 "Algorithms": `qual_test`): an entry's `qualifier`

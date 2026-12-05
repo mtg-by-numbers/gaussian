@@ -1,0 +1,34 @@
+# Four seats. "Gift a card" means the chosen player draws a card
+# (CR 702.174e). A real sorcery with gift a card (Oracle id
+# 04fd8c1f-80e5-4b3d-b63e-7af6ccafbbaa): p1 promises the gift to p3, so p3
+# draws one card before the spell's other effects; the caster draws none.
+scenario a-real-gift-of-a-card-makes-the-chosen-player-draw
+cites 702.174e
+source cr-rule 702.174e
+seats 4
+format commander
+tag cast gift oracle
+def "Howl Gift" oracle 04fd8c1f-80e5-4b3d-b63e-7af6ccafbbaa
+
+[setup]
+card p1 hand "Howl Gift" as @gift
+mana p1 {1}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gift gift p3 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @gift graveyard
+count p3 hand 1
+count p1 hand 0
+life p2 39

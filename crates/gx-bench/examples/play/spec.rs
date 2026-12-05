@@ -2,7 +2,6 @@
 //! `a`, `b`, `max_turns`, `max_decisions`, and the policy spec grammar
 //! (see "Match keys" in `runs/README.md`).
 
-use super::game::TURNS;
 use super::runfile::{Orders, SeatSpec};
 use super::search::RawSearch;
 
@@ -56,6 +55,20 @@ pub struct Resolved {
     /// Always four entries.
     pub seats: Option<Vec<SeatSpec>>,
     pub cap: Option<u64>,
+    /// `seat_swap = true`: each deal is played twice, the policies of seat
+    /// positions 0 and 1 swapped in the second game.
+    pub swap: bool,
+    /// `max_turns`.
+    pub max_turns: Option<u32>,
+}
+
+/// The mark a swapped game's order name carries (`0123s`): the same deal as
+/// `0123`, the policies of seat positions 0 and 1 exchanged.
+pub const SWAP_MARK: char = 's';
+
+/// Whether `order` names a game with the two policies swapped.
+pub fn is_swapped(order: &str) -> bool {
+    order.ends_with(SWAP_MARK)
 }
 
 /// One policy spec: `random`, or `pimc:sims=N:depth=D:<world>` with the
@@ -159,12 +172,10 @@ pub fn resolve(k: &Keys, g: &Given) -> Result<Resolved, Refusal> {
                 "`seat_swap` is for a two-seat run: set `[game] seats = 2`".into(),
             ));
         }
-        // The two decks in both seat positions, on every seed.
-        out.orders = Some(Orders::List(if swap {
-            vec![[0, 1, 2, 3], [1, 0, 2, 3]]
-        } else {
-            vec![[0, 1, 2, 3]]
-        }));
+        // One deal per seed; with `swap` it is played a second time with the
+        // policies of seat positions 0 and 1 exchanged.
+        out.orders = Some(Orders::List(vec![[0, 1, 2, 3]]));
+        out.swap = swap;
     }
     match (&k.a, &k.b) {
         (None, None) => {}
@@ -189,11 +200,9 @@ pub fn resolve(k: &Keys, g: &Given) -> Result<Resolved, Refusal> {
         }
         _ => return Err(("a", "`a` and `b` go together".into())),
     }
-    if let Some(t) = k.max_turns.filter(|&t| t != TURNS) {
-        return Err((
-            "max_turns",
-            format!("`max_turns` = {t} is not read: the turn cap is {TURNS} for every run"),
-        ));
+    match k.max_turns {
+        Some(0) => return Err(("max_turns", "`max_turns` is at least 1".into())),
+        t => out.max_turns = t,
     }
     match (k.max_decisions, g.cap) {
         (Some(_), Some(_)) => {
@@ -218,8 +227,6 @@ mod tests {
     use super::super::runfile::RunFile;
     use super::super::search::Strategy;
 
-    const POLICIES: &[&str] = &["commander", "uniform", "search"];
-
     fn file(run: &str, tail: &str) -> String {
         let seat = if run.contains("a = ") || tail.contains("[[seat]]") {
             ""
@@ -232,7 +239,7 @@ mod tests {
     }
 
     fn parse(text: &str) -> Result<RunFile, String> {
-        RunFile::parse(Path::new("f.toml"), text, POLICIES)
+        RunFile::parse(Path::new("f.toml"), text, super::super::policies())
     }
 
     fn err(text: &str) -> String {
@@ -261,11 +268,13 @@ mod tests {
     }
 
     #[test]
-    fn seat_swap_plays_both_orders_of_the_two_decks() {
+    fn seat_swap_keeps_the_deal_and_swaps_the_policies() {
         let on = parse(&file("pairs = 1\nseat_swap = true\n", "")).unwrap_err_or_ok();
-        assert_eq!(on.run.orders.list(), vec![[0, 1, 2, 3], [1, 0, 2, 3]]);
+        assert_eq!(on.run.orders.list(), vec![[0, 1, 2, 3]]);
+        assert!(on.run.swap);
         let off = parse(&file("pairs = 1\nseat_swap = false\n", "")).unwrap_err_or_ok();
         assert_eq!(off.run.orders.list(), vec![[0, 1, 2, 3]]);
+        assert!(!off.run.swap);
     }
 
     #[test]
@@ -355,11 +364,13 @@ mod tests {
     }
 
     #[test]
-    fn max_turns_accepts_only_the_turn_cap_there_is() {
-        let ok = format!("pairs = 1\nmax_turns = {}\n", super::super::game::TURNS);
-        parse(&file(&ok, "")).unwrap_err_or_ok();
-        let e = err(&file("pairs = 1\nmax_turns = 100\n", ""));
-        assert!(e.contains("`max_turns` = 100 is not read"), "{e}");
+    fn max_turns_is_the_runs_turn_cap_and_defaults_to_the_old_one() {
+        let rf = parse(&file("pairs = 1\n", "")).unwrap_err_or_ok();
+        assert_eq!(rf.run.max_turns, super::super::game::TURNS);
+        let rf = parse(&file("pairs = 1\nmax_turns = 5\n", "")).unwrap_err_or_ok();
+        assert_eq!(rf.run.max_turns, 5);
+        let e = err(&file("pairs = 1\nmax_turns = 0\n", ""));
+        assert!(e.contains("`max_turns` is at least 1"), "{e}");
     }
 
     #[test]

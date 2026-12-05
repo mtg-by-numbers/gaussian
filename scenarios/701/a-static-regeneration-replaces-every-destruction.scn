@@ -1,0 +1,49 @@
+# Four seats. A creature's own static ability says: if this would be
+# destroyed, regenerate it. Unlike a regeneration shield it is never used up:
+# each time the creature would be destroyed it is tapped instead and stays on
+# the battlefield (CR 701.19b), and no shield is spent.
+scenario a-static-regeneration-replaces-every-destruction
+cites 701.19b
+source cr-rule 701.19b
+seats 4
+format commander
+tag replace zone
+def "Moss Golem" creature 3/3 replacement regenerate-self
+
+[setup]
+card p1 battlefield "Moss Golem" as @golem
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p2 op DESTROY @golem
+
+[expect]
+zone @golem battlefield
+live @golem
+tapped @golem
+events ShieldUse 0
+events ZoneMove 0
+
+[actions]
+p1 op UNTAP @golem
+p3 op DESTROY @golem
+
+[expect]
+zone @golem battlefield
+live @golem
+tapped @golem
+events ZoneMove 0
+
+[actions]
+p4 op DESTROY @golem
+
+[expect]
+zone @golem battlefield
+live @golem
+tapped @golem
+events ZoneMove 0

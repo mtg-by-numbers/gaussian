@@ -603,15 +603,22 @@ impl<G: Layout> Game<G> {
         // entered) is the only frame on the stack: once it is answered the
         // stack is empty again, which `apply`'s next step reports as
         // `NoGame`. The answer is written by then; the next decision verb
-        // enters the turn as at any written position.
-        let lone = self.g.regions().control.depth == 1;
+        // enters the turn as at any written position. The same holds for an
+        // entry choice (a `Choose` frame) posed above such a frame
+        // (CR 303.4f, 614.12).
+        let depth = self.g.regions().control.depth;
         self.control(|g, d, log, env| {
             let posing = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env)
                 .frame(dec.frame)
                 .map(|f| f.kind);
             match ctl::apply::<Full, Counts, G, ScenarioTape>(g, d, log, env, dec.tag, index as u16)
             {
-                Err(StepError::NoGame) if lone && posing == Some(FrameKind::Replace) => Ok(()),
+                Err(StepError::NoGame)
+                    if (depth == 1 && posing == Some(FrameKind::Replace))
+                        || (depth == 2 && posing == Some(FrameKind::Choose)) =>
+                {
+                    Ok(())
+                }
                 r => r.map(|_| ()),
             }
         })?;

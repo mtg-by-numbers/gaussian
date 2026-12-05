@@ -24,6 +24,18 @@ group! {
     /// A trigger of the source's own move to exile looks for the card it
     /// became in the graveyard, so it finds nothing (wrong, CR 400.7e).
     SourceBecameReadsGraveyardOnly,
+    /// A set shuffled into a library shuffles once per card, so an empty set
+    /// shuffles nothing (wrong, CR 701.24d).
+    ShuffledSetShufflesPerCard,
+    /// A static "if this would be destroyed, regenerate it" is dropped, so the
+    /// permanent is destroyed (wrong, CR 701.19b).
+    RegenerateSelfDropped,
+    /// A static "prevent `n` of that damage" drops its amount, so all of
+    /// each damage event is prevented (wrong, CR 615.10).
+    PreventAmountDropped,
+    /// A static "prevent `n` of that damage" drops its source clause, so
+    /// damage from every source is prevented (wrong, CR 609.7, 615.10).
+    PreventAmountSourceDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -59,6 +71,30 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::SourceBecameReadsGraveyardOnly,
     &["400.7e"],
     &["third-from-the-top-of-a-two-card-library-is-the-bottom"],
+),
+(
+    M::ShuffledSetShufflesPerCard,
+    &["701.24d"],
+    &["shuffling-an-empty-set-into-a-library-still-shuffles-it"],
+),
+(
+    M::RegenerateSelfDropped,
+    &["701.19b"],
+    &["a-real-static-regeneration-replaces-each-destruction"],
+),
+(
+    M::PreventAmountDropped,
+    &["615.10"],
+    &["a-real-static-prevention-of-one-applies-to-each-damage-event"],
+),
+(
+    M::PreventAmountSourceDropped,
+    &["615.10", "609.7"],
+    &[
+        "a-real-prevention-from-a-red-source-spares-other-colours",
+        "a-real-prevention-from-opponents-sources-spares-your-own",
+        "a-real-prevention-from-creatures-or-artifacts-reads-the-source-type",
+    ],
 )];
 
 /// The module each wrong compile breaks.
@@ -67,6 +103,10 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     (M::AnchorTestsOtherWord, "gx-compile::anchor"),
     (M::LibraryFromTopIsTop, "gx-compile::routine::dest"),
     (M::SourceBecameReadsGraveyardOnly, "gx-compile::routine::follow"),
+    (M::ShuffledSetShufflesPerCard, "gx-compile::routine::dest"),
+    (M::RegenerateSelfDropped, "gx-compile::routine::m1p_zonerepl"),
+    (M::PreventAmountDropped, "gx-compile::routine::m1p_dmgrepl"),
+    (M::PreventAmountSourceDropped, "gx-compile::routine::m1p_dmgrepl"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -78,5 +118,9 @@ pub const fn toggle(m: M) -> &'static str {
         M::AnchorTestsOtherWord => "anchor-tests-other-word",
         M::LibraryFromTopIsTop => "library-from-top-is-top",
         M::SourceBecameReadsGraveyardOnly => "source-became-reads-graveyard-only",
+        M::ShuffledSetShufflesPerCard => "shuffled-set-shuffles-per-card",
+        M::RegenerateSelfDropped => "regenerate-self-dropped",
+        M::PreventAmountDropped => "prevent-amount-dropped",
+        M::PreventAmountSourceDropped => "prevent-amount-source-dropped",
     }
 }

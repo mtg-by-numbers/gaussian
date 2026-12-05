@@ -15,6 +15,7 @@
 use gx_state::event::Event;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_view::derive::Buffer as _;
 
 use super::{
     Ctx, Flow, FrameRef, GameStore, Off, StepError, act, choose, load, step_error, suspend_entry,
@@ -48,6 +49,9 @@ pub(super) fn pending_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     let ahead = cx.read(f.at as usize + o.step(), 1) as u16 == super::AHEAD;
     for i in 0..k {
         let ev = frame_row(cx, f, &o, i);
+        if !ahead && crate::act::entering::aura::host_pending(&ev) {
+            return Some((i, crate::act::entering::aura::HOST_TAG));
+        }
         if let Some(link) = crate::act::entering::chosen::link_of(&ev)
             && crate::act::entering::chosen::pending(&ev)
             && (!ahead || link == READ_AHEAD_LINK)
@@ -73,6 +77,12 @@ fn mark_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if m.event_kind() == Some(gx_state::event::EventKind::ZoneMove)
             && gx_state::store::ObjRef::from_u32(m.a).slot == slot
         {
+            // CR 303.4f: the player the Aura enters under, when the move names one.
+            if m.seat() != gx_state::event::SEAT_NONE
+                && crate::act::entering::aura::host_pending(&frame_row(cx, f, &o, row))
+            {
+                return Some(m.seat());
+            }
             return crate::act::entering::chosen::chooser_in(cx.g, &[m], 1, me);
         }
     }
@@ -110,7 +120,9 @@ pub(in crate::control) fn ahead_chapters<
 
 /// The `Choose` kind a mark link asks for.
 const fn mark_kind(link: u16) -> u8 {
-    if link == crate::chosen::CHOSEN_TYPE_LINK {
+    // CR 303.4f: a host choice is posed in the type kind's frame, which reads
+    // its host list from this frame (`choose::chosen`).
+    if link == crate::chosen::CHOSEN_TYPE_LINK || link == crate::act::entering::aura::HOST_TAG {
         choose::kind::TYPE
     } else if link == crate::chosen::CHOSEN_WORD_LINK
         || link == crate::chosen::CHOSEN_SIZE_LINK
@@ -139,7 +151,15 @@ pub(super) fn entry_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let seats = cx.seats();
     let live = cx.live_mask();
     let seat = mark_seat(cx, f, row).filter(|&s| choose::has(live, s) && usize::from(s) < seats);
-    let askable = seat.is_some() && choose::any_candidate(cx.env.derive.prog, link);
+    let askable = seat.is_some()
+        && if link == crate::act::entering::aura::HOST_TAG {
+            // CR 303.4f: no legal object left to choose: the Aura enters
+            // unattached and the state-based check puts it into its owner's
+            // graveyard (704.5m).
+            seat.is_some_and(|s| hosts(cx, f, (row, s), |_| false).is_some_and(|n| n > 0))
+        } else {
+            choose::any_candidate(cx.env.derive.prog, link)
+        };
     let Some(seat) = seat.filter(|_| askable) else {
         return entry_drop(cx, f, row);
     };
@@ -284,6 +304,20 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     };
     let o = Off::at(cx.g.regions().slots.len());
     let at = f.at as usize + o.rows() + 16 * row + 8;
+    if link == crate::act::entering::aura::HOST_TAG {
+        // CR 303.4f: the answer is the host's slot; the row names it live.
+        let r = cx.g.regions();
+        let inc = r.slots.get(usize::from(value)).map(|s| s.incarnation);
+        let Some(incarnation) = inc else {
+            entry_drop(cx, f, row)?;
+            return Ok(());
+        };
+        let host = gx_state::store::ObjRef {
+            slot: value,
+            incarnation,
+        };
+        return cx.set(at, 4, u64::from(host.to_u32()));
+    }
     if link != READ_AHEAD_LINK {
         return cx.set(at, 4, u64::from(link) | u64::from(value) << 16);
     }
@@ -360,4 +394,57 @@ pub(super) fn rebuilt_ahead<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         })
         .map_err(|e| step_error(e, f)),
     }
+}
+
+/// The host choice the entry-stage frame `f` asks now (CR 303.4f): the row of
+/// its first pending mark when that is an Aura's host row, and the seat that
+/// chooses; `None` for any other mark.
+pub(in crate::control) fn host_choice<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<(usize, u8)> {
+    let (row, link) = pending_mark(cx, f)?;
+    if link != crate::act::entering::aura::HOST_TAG {
+        return None;
+    }
+    Some((row, mark_seat(cx, f, row)?))
+}
+
+/// Runs `each` on every legal host of the Aura whose pending host row is
+/// staged at `row` of `f`, for `seat`, the player it enters under (CR 303.4f),
+/// in battlefield order, until `each` answers false; returns how many it saw,
+/// or `None` when the Aura or its view is gone. The Aura is the object the row
+/// names, its controller set to `seat`; any controller's permanent may be
+/// chosen.
+pub(in crate::control) fn hosts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (row, seat): (usize, u8),
+    mut each: impl FnMut(usize) -> bool,
+) -> Option<usize> {
+    let o = Off::at(cx.g.regions().slots.len());
+    let si = usize::from(gx_state::store::ObjRef::from_u32(frame_row(cx, f, &o, row).a).slot);
+    cx.pull(gx_view::derive::ViewId::Chars).ok()?;
+    let prog = cx.env.derive.prog;
+    let v = cx.d.view();
+    let mut e = gx_view::chars::get(&v, si)?;
+    e.set_controller(seat);
+    let r = cx.g.regions();
+    let bf = gx_state::zone::battlefield(r.n);
+    let mut n = 0;
+    for &h in gx_state::zone::segment(r.order, r.zones, r.index, bf) {
+        let h = usize::from(h);
+        if crate::act::entering::aura::fits(&r, &v, prog, (si, &e), h) {
+            n += 1;
+            if !each(h) {
+                break;
+            }
+        }
+    }
+    Some(n)
 }

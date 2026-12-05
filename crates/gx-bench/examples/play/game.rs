@@ -8,11 +8,15 @@ use gx_bench::real_cmdr::{Reach, SPELLS};
 use gx_bench::transition::n4::{Policy, RealWorld, Seating};
 use gx_blob::StoreCodec;
 use gx_core::control::{DecisionKind, Outcome, Topic, game::Options};
+use gx_encode::facts::CardFacts;
+use gx_policy::Policies;
 use gx_prog::card::DeckFacts;
 use gx_state::journal::{Full, NoJournal};
 use gx_state::store::n4::Store;
 
 use super::metrics::Metrics;
+use super::policy_seat::PolicySeat;
+use super::runfile;
 use super::search::Search;
 use super::seat;
 use super::trace::{Trace, quiet, reapply, take_panic};
@@ -31,10 +35,15 @@ pub struct Setup {
     pub policy: Policy,
     /// Per seat position: the `[seat.search]` settings of a search seat.
     pub search: [Option<Search>; 4],
+    /// Per seat position: the registry name of a policy seat's bot
+    /// (`policy_seat.rs`).
+    pub bots: [Option<&'static str>; 4],
     /// `[game] seats`: 4 (Commander) or 2 (Limited, the order's first two).
     pub seats: usize,
     /// `[run] record`: play with the `Full` journal and reach counts.
     pub record: bool,
+    /// `[run] max_turns`: a game past this turn ends as `turncap`.
+    pub max_turns: u32,
 }
 
 impl Default for Setup {
@@ -43,24 +52,43 @@ impl Default for Setup {
             options: Options::DEFAULT,
             policy: Policy::Commander,
             search: [None; 4],
+            bots: [None; 4],
             seats: 4,
             record: true,
+            max_turns: TURNS,
         }
     }
 }
 
 impl Setup {
     /// The setup a run file asks for.
-    pub fn of(rf: &super::RunFile) -> Self {
+    pub fn of(rf: &super::RunFile, policies: &Policies) -> Self {
         Setup {
             options: Options {
                 autopay: rf.run.game.autopay,
             },
             search: core::array::from_fn(|k| rf.seats[k].search),
+            bots: core::array::from_fn(|k| {
+                let p = rf.seats[k].policy.as_str();
+                policies
+                    .info(p)
+                    .filter(|_| runfile::is_bot(p))
+                    .map(|i| i.name)
+            }),
             seats: usize::from(rf.run.game.seats),
             record: rf.run.record,
+            max_turns: rf.run.max_turns,
             ..Setup::default()
         }
+    }
+
+    /// The same setup with the policies of seat positions 0 and 1 exchanged:
+    /// the second game of a `seat_swap` pair, on the same deal.
+    pub fn swapped(&self) -> Self {
+        let mut s = *self;
+        s.search.swap(0, 1);
+        s.bots.swap(0, 1);
+        s
     }
 }
 
@@ -73,6 +101,8 @@ pub struct Table {
     facts: Vec<DeckFacts>,
     lowerable: usize,
     policy: Policy,
+    /// The printed card facts a policy seat reads, built when a seat is one.
+    card_facts: Option<CardFacts>,
 }
 
 /// The engine policy a run's seat names stand for: one name for all four
@@ -91,7 +121,12 @@ pub fn policy_of(seats: &str) -> Result<Policy, String> {
 }
 
 /// Links `four` once: the table and its program.
-pub fn link_table(pool: &Pool, four: &[List], policy: Policy) -> Result<(Table, RealBook), String> {
+pub fn link_table(
+    pool: &Pool,
+    four: &[List],
+    policy: Policy,
+    bots: bool,
+) -> Result<(Table, RealBook), String> {
     let l = link::link(pool, four).map_err(|r| {
         format!(
             "link refused: {} cards blocked, {} reasons",
@@ -115,6 +150,10 @@ pub fn link_table(pool: &Pool, four: &[List], policy: Policy) -> Result<(Table, 
         facts: l.facts.clone(),
         lowerable: l.book.len(),
         policy,
+        card_facts: bots.then(|| {
+            let cards = u16::try_from(l.book.len()).unwrap_or(u16::MAX);
+            CardFacts::build(&l.book, cards)
+        }),
     };
     Ok((table, l.book))
 }
@@ -170,6 +209,8 @@ pub struct Extras<'a> {
     pub trace: Option<&'a mut Trace>,
     /// Per-seat metrics to add this game to.
     pub metrics: Option<&'a mut Metrics>,
+    /// The policy seats of this game, by seat position.
+    pub bots: [Option<PolicySeat>; 4],
 }
 
 /// The play loop's running state, kept outside the loop so a panic leaves it.
@@ -192,8 +233,9 @@ fn drive(
     cap: u64,
     x: &mut Extras,
     st: &mut Drive,
+    facts: Option<&CardFacts>,
 ) {
-    while w.stats.turns <= TURNS {
+    while w.stats.turns <= st.setup.max_turns {
         if w.stats.decisions >= cap {
             st.outcome = "deccap";
             break;
@@ -217,12 +259,14 @@ fn drive(
         if let Some(m) = x.metrics.as_deref_mut() {
             m.before(w, &d);
         }
-        let r = match st.setup.search[usize::from(d.answerer) % 4] {
+        let seat_at = usize::from(d.answerer) % 4;
+        let r = match st.setup.search[seat_at] {
             // A search allocates its worlds: its seat's steps are not armed.
             Some(s) => {
                 let m = &mut st.mem[usize::from(d.answerer) % 4];
                 seat::play(w, &d, &s, m, st.seed)
             }
+            None if x.bots[seat_at].is_some() => bot_step(w, &d, x, st, facts, seat_at),
             None => {
                 let armed = gx_alloc::check::arm();
                 // An unrecorded game keeps no journal (`NoJournal`): the
@@ -261,6 +305,39 @@ fn drive(
             }
         }
     }
+}
+
+/// Answers `d` for a policy seat and steps to the next outcome. A policy
+/// that allocates in `choose` fails the game (`error`).
+fn bot_step(
+    w: &mut RealWorld,
+    d: &gx_core::control::Decision,
+    x: &mut Extras,
+    st: &mut Drive,
+    facts: Option<&CardFacts>,
+    seat: usize,
+) -> Result<Outcome, String> {
+    let (Some(bot), Some(facts)) = (x.bots[seat].as_mut(), facts) else {
+        return Err("a policy seat has no card facts".into());
+    };
+    let a = bot.answer(w, d, facts, st.seed);
+    if a.allocs > 0 {
+        st.allocs = st.allocs.saturating_add(a.allocs);
+        return Err(format!(
+            "policy `{}` allocated {} time(s) in choose",
+            bot.name(),
+            a.allocs
+        ));
+    }
+    let armed = gx_alloc::check::arm();
+    let r = if w.reach.is_some() {
+        w.play_at::<Full>(d, a.index)
+    } else {
+        w.play_at::<NoJournal>(d, a.index)
+    }
+    .map_err(|e| format!("{e:?}"));
+    st.allocs = st.allocs.saturating_add(armed.disarm());
+    r
 }
 
 impl Table {
@@ -320,6 +397,12 @@ impl Table {
             Ok(x) => x,
             Err(e) => return (Played::error(format!("seat: {e:?}")), None),
         };
+        for (k, b) in x.bots.iter_mut().enumerate() {
+            if let Some(b) = b {
+                b.reset(seed, k as u8);
+            }
+        }
+        let facts = self.card_facts.as_ref();
         let mut st = Drive {
             h: 0xcbf2_9ce4_8422_2325,
             allocs: 0,
@@ -332,12 +415,12 @@ impl Table {
         let caught = if x.trace.is_some() {
             quiet(true);
             let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                drive(&mut w, d, cap, x, &mut st);
+                drive(&mut w, d, cap, x, &mut st, facts);
             }));
             quiet(false);
             r.is_err()
         } else {
-            drive(&mut w, d, cap, x, &mut st);
+            drive(&mut w, d, cap, x, &mut st, facts);
             false
         };
         if let Some(m) = x.metrics.as_deref_mut() {

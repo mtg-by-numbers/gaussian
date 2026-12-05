@@ -86,6 +86,8 @@ pub mod filter {
     pub const CREATURE_YOU: u16 = 6;
     /// Another creature the source's controller controls, as the affected object.
     pub const OTHER_CREATURE_YOU: u16 = 7;
+    /// A creature, as a damage source, in whatever zone it is (CR 609.7c).
+    pub const CREATURE: u16 = 8;
     // M1P-8b: 10 to 13 are the zone-replacement lane's.
     /// A creature entering under a player other than the source's controller
     /// (CR 614.1c, 614.12).
@@ -94,6 +96,13 @@ pub mod filter {
     pub const SPELL_CARD: u16 = 11;
     /// The source itself in whatever zone it is (CR 113.6): the index lists it there.
     pub const SELF_ANYWHERE: u16 = 12;
+    /// A source of one colour, wherever it is: `COLOUR_W + i` for the WUBRG
+    /// index `i` (CR 105.2, 609.7c).
+    pub const COLOUR_W: u16 = 14;
+    /// An artifact, as a damage source, wherever it is (CR 609.7c).
+    pub const ARTIFACT: u16 = 19;
+    /// The object the source is attached to, as the affected object (CR 301.5, 303.4).
+    pub const HOST: u16 = 20;
 }
 
 /// The entry routines (`gx_view::repl_index::routine`).
@@ -329,12 +338,15 @@ pub fn game_end(s: &StaticAbility, out: &mut Vec<ReplDef>) -> Result<bool, Refus
 pub fn row(r: &Repl, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
     let def = match r {
         // M1P-0d: each lane builds its own rows; refused by name until it does.
-        Repl::DamageMultiply { .. } | Repl::PreventDamage { .. } => {
+        Repl::DamageMultiply { .. }
+        | Repl::PreventDamage { .. }
+        | Repl::PreventDamageAmount { .. } => {
             return crate::routine::m1p::dmgrepl::row(r, out);
         }
         Repl::EntersTapped(_)
         | Repl::ToGraveyardInstead { .. }
-        | Repl::SelfToLibraryShuffled { .. } => {
+        | Repl::SelfToLibraryShuffled { .. }
+        | Repl::RegenerateSelf => {
             return crate::routine::m1p::zonerepl::row(r, out);
         }
         Repl::DiesExileInstead { objects, .. } => {

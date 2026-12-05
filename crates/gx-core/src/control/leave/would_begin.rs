@@ -85,8 +85,5 @@ fn end_one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if cx.top().map(|t| t.at) != Some(f) {
         return Ok(true);
     }
-    if ended {
-        super::super::follow::sync(cx)?;
-    }
-    Ok(false)
+    Ok(ended && super::super::follow::sync(cx)?)
 }

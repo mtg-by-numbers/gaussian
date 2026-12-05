@@ -297,6 +297,28 @@ pub enum Repl {
         /// It is revealed first (CR 701.20a).
         reveal: bool,
     },
+    // RS-701-19b-LOW (D-LABEL append)
+    /// "If this would be destroyed, regenerate it": a static regeneration of
+    /// the permanent itself, which replaces each of its destructions with no
+    /// shield to use up (CR 701.19b, 614.8).
+    RegenerateSelf,
+    // RS-615-10-IR (D-LABEL append)
+    /// "If a source passing `sources` would deal damage of `kind` to an object
+    /// passing `objects` (or a player in `players`), prevent `amount` of that
+    /// damage": a static prevention of a specific amount, applied separately
+    /// to each damage event (CR 615.10, 615.1a).
+    PreventDamageAmount {
+        /// The sources whose damage is prevented.
+        sources: Filter,
+        /// The objects it applies to as recipients, if any.
+        objects: Option<Filter>,
+        /// The players it applies to as recipients, if any.
+        players: Option<PlayerSet>,
+        /// Combat damage, noncombat damage or both (CR 120.2).
+        kind: DamageClass,
+        /// How much of each damage event is prevented.
+        amount: u8,
+    },
 }
 
 /// Which damage a prevention applies to (CR 120.2, 510.2). M1P-0d.
@@ -386,6 +408,11 @@ pub enum Ability {
     CounterBand(Box<CounterBand>),
     /// "This enters prepared" (CR 723.3a).
     EntersPrepared,
+    // Rules chunk r13 (D-LABEL): a deck-construction ability (CR 113.6n).
+    /// "[This card] can be your commander" (CR 903.3a): the card may be a
+    /// commander though it is not a legendary creature; `gx-compile::layout`
+    /// writes it into the deck check's kinds and nothing in play reads it.
+    CanBeCommander,
 }
 
 /// A counter band (CR 711.2a-b, 722.2a-b): while the number of `counter`

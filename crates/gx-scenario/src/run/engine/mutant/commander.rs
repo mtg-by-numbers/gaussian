@@ -57,7 +57,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::CommanderDamageSummed, &["903.10a"]),
     (M::CommanderLifeTwenty, &["903.7"]),
     (M::CommanderInLibrary, &["903.6", "408.1", "408.3"]),
-    (M::DeckSizeIgnored, &["903.5a", "903.5"]),
+    (M::DeckSizeIgnored, &["903.5a", "903.5", "702.124b"]),
     (M::DeckCopiesIgnored, &["903.5b", "903.5"]),
     (M::DeckIdentityIgnored, &["903.5c", "903.5"]),
     (M::CommanderAtomMatchesAnyCreature, &["903.3d"]),
