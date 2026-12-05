@@ -424,3 +424,51 @@ fn the_deal_is_unchanged() {
     assert_eq!(got.len(), 64, "fewer than four roots");
     assert_eq!(got, DEAL_HASHES, "the deal moved: {got:#018x?}");
 }
+
+/// The deal records where each unit came from: the sources are a permutation
+/// of each owner's run, and every dealt slot holds its source's root unit.
+#[test]
+fn the_deal_remembers_its_sources() {
+    let Some(fx) = roots::build() else {
+        return;
+    };
+    let mut re = Redeal::new();
+    let mut b = Buf::new();
+    let mut pairs = 0;
+    for r in fx.roots.iter().take(8) {
+        for d in 0..N as u8 {
+            for w in 0..3 {
+                if make(&mut re, (&r.g, &r.d), &mut b, d, ws(w), Steps::ALL).is_err() {
+                    continue;
+                }
+                let mut dsts: Vec<usize> = re.dealt_pairs().map(|p| p.0).collect();
+                let mut srcs: Vec<usize> = re.dealt_pairs().map(|p| p.1).collect();
+                // Each run is a set of slots, dealt among themselves.
+                dsts.sort_unstable();
+                srcs.sort_unstable();
+                assert_eq!(
+                    dsts, srcs,
+                    "{} d={d}: sources are not a permutation",
+                    r.label
+                );
+                dsts.dedup();
+                assert_eq!(
+                    dsts.len(),
+                    srcs.len(),
+                    "{} d={d}: a slot dealt twice",
+                    r.label
+                );
+                for (dst, src) in re.dealt_pairs() {
+                    pairs += 1;
+                    assert_eq!(
+                        world::unit(&b.g.slots[dst]),
+                        world::unit(&r.g.slots[src]),
+                        "{} d={d}: slot {dst} is not the unit of slot {src}",
+                        r.label
+                    );
+                }
+            }
+        }
+    }
+    assert!(pairs > 0, "nothing dealt");
+}

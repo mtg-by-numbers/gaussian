@@ -71,9 +71,11 @@ pub struct Redeal {
     pub(crate) dealt: Box<[u16]>,
     /// Each run's length.
     pub(crate) runs: [usize; deal::OWNERS],
-    /// The identity units of the dealt slots but their origin, as sort keys.
+    /// Before the sort, the identity units of the dealt slots but their
+    /// origin, as keys; after a deal, the source slot of each dealt slot's
+    /// unit (`heads[t x S + k]` was read from, `dealt[t x S + k]` written to).
     pub(crate) heads: Box<[u64]>,
-    /// One run's whole units, for a run whose origins differ.
+    /// One run's sort keys: the whole unit, then its source slot.
     pub(crate) wide: Box<[u128]>,
     /// Owner slots of the links the last blank touched.
     pub(crate) link_owners: Box<[u16]>,
@@ -87,6 +89,19 @@ impl Default for Redeal {
 }
 
 impl Redeal {
+    /// The last deal's moves as (destination, source) slot pairs: the unit
+    /// now in the destination was the source's in the root.
+    pub fn dealt_pairs(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
+        self.runs.iter().enumerate().flat_map(move |(t, &c)| {
+            let run = t * lay::S..t * lay::S + c;
+            let (d, h) = (self.dealt.get(run.clone()), self.heads.get(run));
+            d.into_iter()
+                .flatten()
+                .zip(h.into_iter().flatten())
+                .map(|(&d, &h)| (usize::from(d), h as usize))
+        })
+    }
+
     /// The buffers, sized from the four-seat slot count: the one allocation.
     pub fn new() -> Self {
         Self {

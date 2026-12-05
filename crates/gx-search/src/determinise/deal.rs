@@ -48,10 +48,13 @@ impl Redeal {
     /// Nothing else changes (no incarnation, `known` or order). Returns the
     /// slots dealt and how many changed card.
     ///
+    /// Each unit carries its source slot through the sort and the shuffle:
+    /// afterwards `heads[t x S + k]` is the slot unit `k` of owner `t`'s run
+    /// was read from, and `dealt[t x S + k]` the slot it was written to.
+    ///
     /// Cost: one walk of the zone order files each hidden slot straight into
-    /// its owner's run, in canonical order. A run whose units share one
-    /// origin (every run but a subgame's) sorts 64-bit keys; another sorts
-    /// the whole 80-bit unit, in the same order.
+    /// its owner's run, in canonical order, then one sort of 128-bit keys
+    /// (unit, then source) per run.
     pub fn deal_identities(&mut self, g: &mut St, seat: u8, ws: u64) -> (u32, u32) {
         let r = g.regions();
         let n = r.n;
@@ -93,30 +96,28 @@ impl Redeal {
             else {
                 continue;
             };
-            if !mixed[t] {
-                heads.sort_unstable();
-                shuffle(&mut rng, heads);
-                for (&h, &s) in heads.iter().zip(slots) {
-                    if let Some(x) = r.slots.get_mut(usize::from(s)) {
-                        moved += u32::from(put(x, h, origin[t]));
-                    }
-                }
-                continue;
-            }
-            // A subgame's run: the whole unit, origins read back from the
-            // slots (no slot of this run is written yet).
+            // The unit, then the source slot: sorting by the unit first
+            // keeps the sequence of units; equal units tie-break by source.
             let Some(units) = self.wide.get_mut(..c) else {
                 continue;
             };
             for ((u, &h), &s) in units.iter_mut().zip(heads.iter()).zip(slots) {
-                *u = whole(h, r.slots.get(usize::from(s)).map_or(0, |x| x.origin));
+                // A subgame's run reads each origin back from its slot (no
+                // slot of this run is written yet); another run has one.
+                let o = if mixed[t] {
+                    r.slots.get(usize::from(s)).map_or(0, |x| x.origin)
+                } else {
+                    origin[t]
+                };
+                *u = whole(h, o) << 16 | u128::from(s);
             }
             units.sort_unstable();
             shuffle(&mut rng, units);
-            for (&u, &s) in units.iter().zip(slots) {
+            for ((&u, &s), src) in units.iter().zip(slots).zip(heads.iter_mut()) {
                 if let Some(x) = r.slots.get_mut(usize::from(s)) {
-                    moved += u32::from(put(x, (u >> 16) as Head, u as u16));
+                    moved += u32::from(put(x, (u >> 32) as Head, (u >> 16) as u16));
                 }
+                *src = u64::from(u as u16);
             }
         }
         (count.iter().sum::<usize>() as u32, moved)
