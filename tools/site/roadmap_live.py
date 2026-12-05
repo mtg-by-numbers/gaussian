@@ -101,7 +101,9 @@ def fetch(tok, repo=waves.REPO, issue_items=None):
         if named:
             pull.update(merged_at=p["merged_at"], roadmap=named)
         pulls.append(pull)
-    return {"issues": issues, "pulls": pulls}
+    ms = {str(m["number"]): {"state": m["state"], "title": m["title"]}
+          for m in waves.pages(f"/repos/{repo}/milestones", tok, {"state": "all"}, MAX_PAGES)}
+    return {"issues": issues, "pulls": pulls, "milestones": ms}
 
 
 def head_time(root=ROOT):
@@ -316,6 +318,9 @@ def build(offline=False, data_path=None):
     with open(data_path or roadmap.DATA, encoding="utf-8") as f:
         data = json.load(f)
     live = None if offline else {"m1": os.environ.get(roadmap_sources.M1_ENV), "facts": facts}
+    bad = roadmap.milestone_problems(data, (facts or {}).get("milestones"))
+    if bad:
+        raise SystemExit("roadmap: the roadmap and GitHub milestones disagree:\n  " + "\n  ".join(bad))
     data = roadmap.measures(data, live)
     return derive(data, facts, None if offline else head_time(), None if facts is None else row_edits())
 

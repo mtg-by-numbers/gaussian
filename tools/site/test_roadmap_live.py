@@ -253,9 +253,12 @@ class Fetch(unittest.TestCase):
                       "body": "x\nRoadmap: S2 done: tree in\n", "labels": [{"name": "roadmap:B1"}]}]
 
         def fake_pages(path, tok, params, max_pages=20):
+            if path.endswith("/milestones"):
+                return [{"number": 4, "state": "open", "title": "Four"}]
             return raw_pulls if path.endswith("/pulls") else raw_issues
         with mock.patch.object(waves, "pages", fake_pages), mock.patch.dict(waves._ITEMS, clear=True):
             f = rl.fetch("tok")
+        self.assertEqual(f["milestones"], {"4": {"state": "open", "title": "Four"}})
         self.assertEqual(f["issues"], {"1": {"state": "closed", "labels": ["bug"], "milestone": 4}})
         self.assertEqual(f["pulls"], [pull(2, "open", False, "agy-x", "T"), pull(3, "closed", True, "b", "U"),
                                       dict(pull(4, "closed", True, "c", "V"), merged_at="2026-12-02T00:00:00Z",

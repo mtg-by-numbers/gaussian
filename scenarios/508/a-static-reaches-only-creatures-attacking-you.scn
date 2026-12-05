@@ -1,0 +1,48 @@
+# A static whose scope is "creatures attacking you" applies to whatever matches
+# now (CR 611.3a), and a creature attacks one player, planeswalker or battle
+# (CR 508.1b). The layer walk reads the seat each attacker was declared
+# against: of three 3/3 attackers, the one attacking the static's controller
+# is 2/3, the one attacking another seat and the one attacking the
+# controller's planeswalker keep their power, and before the declaration
+# nothing is attacking anyone, so no creature is changed.
+scenario a-static-reaches-only-creatures-attacking-you
+cites 508.1b 611.3a
+source cr-rule 611.3a
+seats 3
+format commander
+tag static layers combat
+def "Dust Warden" creature 1/1 static pump -1/+0 creatures where attacking-you
+def "Ash Bear" creature 3/3
+def "Ash Seer" planeswalker
+
+[setup]
+card p1 battlefield "Dust Warden"
+card p2 battlefield "Ash Bear" as @a
+card p2 battlefield "Ash Bear" as @b
+card p2 battlefield "Ash Bear" as @c
+card p1 battlefield "Ash Seer" as @walker counter loyalty 9
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p2 begin-combat
+
+[actions]
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+power @a 3
+power @b 3
+power @c 3
+
+[actions]
+p2 attack @a p1
+p2 attack @b p3
+p2 attack @c @walker
+
+[expect]
+power @a 2
+power @b 3
+power @c 3
+toughness @a 3

@@ -8,9 +8,47 @@ use gx_core::control::Topic;
 use gx_view::ce::part::Program;
 use gx_view::derive::View as DView;
 
-use super::{For, obj_of, obj_ref};
+use gx_state::event::EmitStore;
+use gx_view::seat_view;
+
+use super::{For, obj_of, obj_ref, object};
 use crate::json::Out;
 use crate::posed::Posed;
+use crate::session::N;
+
+/// Writes `"picked"`, the objects an open APNAP round has chosen so far, as
+/// the deciding seat sees them (CR 101.4b: a player knows the choices made
+/// by the previous players when making their choice). Each is an object
+/// reference, with its `"card"` only where the seat may know it (CR 101.4a:
+/// a pick left face down stays face down). Absent when the decision is no
+/// APNAP round over objects; present, and empty, for the first seat of one.
+/// Cost: one frame read, and one byte test per slot of the pick set.
+fn write_picked(o: &mut Out, f: &mut For<'_>, p: &Posed) {
+    if super::is_viewer(f.seat) {
+        return;
+    }
+    let mut slots: Vec<usize> = Vec::new();
+    {
+        let r = EmitStore::regions(f.g);
+        let Some(fr) = gx_core::control::frame_at(r.frames, r.control.used, p.decision.frame)
+        else {
+            return;
+        };
+        let at = usize::from(fr.at);
+        let seen =
+            seat_view::round_picks(r.frames, at, r.slots, f.seat, N, |slot, _| slots.push(slot));
+        if seen.is_none() {
+            return;
+        }
+    }
+    o.arr_at("picked");
+    for slot in slots {
+        o.obj();
+        object(o, f, slot);
+        o.end_obj();
+    }
+    o.end_arr();
+}
 
 /// Writes what a decision asks beyond its kind (17, "Adapter to the
 /// reference web client"): `"topic"`, and for a cast frame's ask
@@ -46,6 +84,7 @@ pub fn write_ask(
         o.str("offer", "commander");
         obj_ref(o, f, "obj", obj_of(u32::from(slot)));
     }
+    write_picked(o, f, p);
     if !matches!(p.topic, Topic::Mana | Topic::Announce) {
         return;
     }
