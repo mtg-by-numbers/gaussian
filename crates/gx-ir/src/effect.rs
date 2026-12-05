@@ -186,6 +186,12 @@ pub enum Destination {
     /// above it, or on the bottom when the library holds fewer than `n`
     /// cards (CR 401.7).
     LibraryFromTop(u8),
+    // RS-701-24d (D-LABEL append)
+    /// Its owner's library, shuffled in: the object joins the library and
+    /// that library is shuffled, even when the object goes elsewhere or is
+    /// gone (CR 701.24a, 701.24c); moving a set shuffles each library once,
+    /// even when the set is empty (CR 701.24d).
+    LibraryShuffled,
 }
 
 /// One mana type `ADD_MANA` adds: W, U, B, R, G, colourless (CR 106.1).

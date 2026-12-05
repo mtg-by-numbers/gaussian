@@ -321,6 +321,9 @@ fn destination(d: &Value) -> Result<Destination, Refusal> {
         "Library" => match field(a, "position").str() {
             Some("Top") => Destination::LibraryTop,
             Some("Bottom") => Destination::LibraryBottom,
+            Some("Shuffled") if field(a, "order").str() == Some("DestinationDefault") => {
+                Destination::LibraryShuffled
+            }
             _ => return Err(shape("library position")),
         },
         other => return Err(format!("MovementDestination::{other}")),

@@ -14,6 +14,9 @@
 //!   whatever zone it is ([`filter::SELF_ANYWHERE`], CR 113.6), by
 //!   [`routine::ZONE_REPL`] argument [`SHUFFLED`] or [`REVEALED_SHUFFLED`].
 //!
+//! - [`Repl::RegenerateSelf`]: each destruction of the source itself, by
+//!   the `REGENERATE` routine with no shield row (CR 701.19b, 614.8).
+//!
 //! Every other filter or destination refuses by name.
 
 use crate::filter::Refusal;
@@ -109,8 +112,37 @@ fn def(r: &Repl) -> Result<ReplDef, Refusal> {
     })
 }
 
+/// The routine form that regenerates the affected object instead
+/// (`gx_view::repl_index::routine::REGENERATE`, CR 701.19a).
+const REGENERATE: u8 = 9;
+
+/// The qualifier row of a destruction only (`gx_view::repl_index::qual::DESTROYED`).
+const DESTROYED: u8 = 1;
+
+/// [`Repl::RegenerateSelf`]: each destruction of the source itself
+/// (`ZoneClass::Die`, qualifier destroyed) is replaced by its regeneration,
+/// with no shield row to use up (CR 701.19b, 614.8).
+const fn regenerate_self() -> ReplDef {
+    ReplDef {
+        kind: kind::ZONE_MOVE,
+        zq: crate::replace::DIE,
+        qualifier: DESTROYED,
+        class: class::OTHER,
+        flags: 0,
+        routine: routine::code(REGENERATE, 0),
+        affected: filter::SELF,
+        source: filter::ANY,
+    }
+}
+
 /// The M1P-8b lane's compile path for `r`, pushing its definition onto `out`.
 pub(crate) fn row(r: &Repl, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
+    if *r == Repl::RegenerateSelf {
+        if !crate::toggle::on("regenerate-self-dropped") {
+            out.push(regenerate_self());
+        }
+        return Ok(());
+    }
     out.push(def(r)?);
     Ok(())
 }

@@ -176,9 +176,11 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
                 | Repl::GainLifePlus(_)
                 | Repl::DamageMultiply { .. }
                 | Repl::PreventDamage { .. }
+                | Repl::PreventDamageAmount { .. }
                 | Repl::EntersTapped(_)
                 | Repl::ToGraveyardInstead { .. }
-                | Repl::SelfToLibraryShuffled { .. },
+                | Repl::SelfToLibraryShuffled { .. }
+                | Repl::RegenerateSelf,
             ) => {}
             Ability::Anchored { ability, .. } => {
                 if let Ability::Triggered { body: b, .. } = &**ability {
