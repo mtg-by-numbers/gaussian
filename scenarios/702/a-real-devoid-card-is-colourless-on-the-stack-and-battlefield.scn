@@ -1,0 +1,56 @@
+# A spell with devoid and a coloured mana cost is colourless on the stack and
+# on the battlefield (CR 702.114a, 604.3, 105.2c); the same cost without
+# devoid keeps its colour.
+scenario a-real-devoid-card-is-colourless-on-the-stack-and-battlefield
+cites 702.114a
+source cr-rule 702.114a
+seats 4
+format duel
+tag keyword cast
+def "Hollow Drifter" creature 2/2 cost {1}{G} keywords devoid
+def "Verdant Drifter" creature 2/2 cost {1}{G}
+
+[setup]
+card p1 hand "Hollow Drifter" as @void
+card p1 hand "Verdant Drifter" as @plain
+mana p1 {1}{G}{1}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @void
+
+[expect]
+zone @void stack
+colourless @void
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @void battlefield
+colourless @void
+
+[actions]
+p1 cast @plain
+
+[expect]
+zone @plain stack
+colour @plain G
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @plain battlefield
+colour @plain G
