@@ -194,6 +194,7 @@ gx_tests(
         "whole_game",
     ],
     oracle = ORACLE,
+    heavy = ["play_evidence", "play_policy_seats", "play_suites", "search_tree", "seat_balance"],
     deps = DEPS + DEV_DEPS,
     compile_data = ["src/lib.rs", "tests/stream_hash.pins"] + glob(["src/*.rs"], exclude = ["src/lib.rs"]) + glob(["tests/m1/*.ids.tsv"]) + glob(["tests/stall_repro/*.blob"]) + [
         "//runs:suites",

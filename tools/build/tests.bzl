@@ -30,7 +30,17 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 # `GX_CENSUS_RUNFILE`.
 CENSUS_FILES = ["lowered.jsonl", "lowered.idx", "verdicts.tsv", "key.txt"]
 
-def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = {}, extra_srcs = {}, card_data = [], census_data = [], oracle = None):
+# libtest runs a binary's #[test] functions on RUST_TEST_THREADS threads, which defaults to
+# available_parallelism() (64 on a CI box), while Bazel reserves ONE cpu per test target. A runner's
+# bazel runs 8 targets at once and a box runs 8 runners, so the default put hundreds of busy
+# threads on 64 cores (12-05: play_suites_a 229 s of 300). Every target gets LIGHT_TEST_THREADS;
+# a `heavy` target gets HEAVY_TEST_THREADS and the tag `cpu:HEAVY_CPUS`, so bazel reserves what
+# it uses. See .spike/RCA-test-times-1205.md.
+LIGHT_TEST_THREADS = "2"
+HEAVY_TEST_THREADS = "2"
+HEAVY_CPUS = 2
+
+def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = {}, extra_srcs = {}, card_data = [], census_data = [], oracle = None, heavy = []):
     """Declares a rust_test named after each tests/<name>.rs.
 
     Args:
@@ -54,6 +64,9 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = 
             the cache; each gets the package's shared census `genrule` in `data`
             and `GX_CENSUS_RUNFILE` pointing at its `key.txt`, when the release
             is present. The crate declares that rule with `gx_census(...)`.
+        heavy: [<test name>, ...] tests that run their own worker threads (games, playouts) and
+            take most of their time; each of their targets (every shard too) reserves HEAVY_CPUS
+            cpus in bazel (`cpu:N` tag) instead of one.
         oracle: the `ORACLE` struct from `//tools/build:card_data.bzl`; required
             when `card_data` or `census_data` is non-empty, since only that load
             puts the release repository in this crate's analysis.
@@ -82,6 +95,11 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = 
         if name not in known:
             fail("gx_tests: census_data names unknown test '{}'".format(name))
         census_data_set[name] = True
+    heavy_set = {}
+    for name in heavy:
+        if name not in known:
+            fail("gx_tests: heavy names unknown test '{}'".format(name))
+        heavy_set[name] = True
     for src in test_srcs:
         name = src[len("tests/"):-len(".rs")]
         letters = shards.get(name, [])
@@ -94,9 +112,11 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = 
             deps = base + [d for d in deps if d not in base],
         )
         test_data = list(data.get(name, []))
-        env = {}
+        heavy_test = name in heavy_set
+        env = {"RUST_TEST_THREADS": HEAVY_TEST_THREADS if heavy_test else LIGHT_TEST_THREADS}
+        tags = ["cpu:" + str(HEAVY_CPUS)] if heavy_test else []
         if name in card_data_set:
-            common["tags"] = ["card-data"]
+            tags.append("card-data")
             if oracle.present:
                 test_data.append(oracle.release)
                 test_data.append(oracle.manifest)
@@ -108,8 +128,9 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = 
             for out in CENSUS_FILES:
                 test_data.append(census + out)
             env["GX_CENSUS_RUNFILE"] = "$(rlocationpath " + census + "key.txt)"
-        if env:
-            common["env"] = env
+        common["env"] = env
+        if tags:
+            common["tags"] = tags
         if test_data:
             common["data"] = test_data
         skips = []
