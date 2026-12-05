@@ -1,0 +1,53 @@
+# Read ahead: "This Saga enters with the chosen number of lore counters on it"
+# (CR 702.155b, 715.3b). The choice is made as the Saga enters, before a
+# replacement of the counters it enters with modifies the event (CR 614.12,
+# 614.1c), so a replacement that puts twice that many counters on a permanent
+# its controller controls doubles the CHOSEN number: choosing 3 enters with 6,
+# not 2 + 2. The seven-chapter Saga then has exactly six lore counters, so only
+# chapter VI triggers the turn it entered (CR 702.155a); had the choice been
+# modified after the fact it would show four and chapter IV would trigger.
+scenario read-ahead-a-counter-doubler-doubles-the-chosen-number
+cites 702.155a 702.155b 614.12
+source cr-rule 702.155b
+seats 2
+format duel
+tag layouts saga
+def "Foretold Verses" enchantment subtype Saga cost {1}{U} read-ahead chapter 1 "GAIN_LIFE ctx.controller, #1; RET" chapter 2 "GAIN_LIFE ctx.controller, #2; RET" chapter 3 "GAIN_LIFE ctx.controller, #3; RET" chapter 4 "GAIN_LIFE ctx.controller, #4; RET" chapter 5 "GAIN_LIFE ctx.controller, #5; RET" chapter 6 "GAIN_LIFE ctx.controller, #6; RET" chapter 7 "GAIN_LIFE ctx.controller, #7; RET"
+
+[setup]
+card p1 battlefield "Stub Double Counters"
+card p1 hand "Foretold Verses" as @saga
+mana p1 {1}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @saga
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+zone @saga stack
+
+# Answer 2 is chapter 3 (index = chapter - 1): three counters chosen, doubled.
+[actions]
+p1 choose 2
+
+[expect]
+zone @saga battlefield
+now-counter @saga lore 6
+count p1 stack 1
+life p1 20
+
+# Only chapter VI's 6 life: not chapter IV's 4, and not chapters I to V.
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 26
+count p1 stack 0
+zone @saga battlefield
