@@ -474,6 +474,42 @@ impl Exec<'_> {
         self.stage_record(g, rec, set, pc)
     }
 
+    /// Cold fallback when every locked set is held: ends the lowest record
+    /// whose locked set is empty now (its members only ever leave, CR 611.2c,
+    /// so it affects nothing for the rest of its duration), staging a `CeEnd`
+    /// that frees the record and its set before the `CeAdd` that reuses it.
+    /// Returns that set. Reached only when the pool is full, so a game that
+    /// never fills it plays the same.
+    #[cold]
+    #[inline(never)]
+    fn reclaim_empty_set<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        sets: u32,
+        pc: u16,
+    ) -> Result<usize, ExecError> {
+        let stall = ExecError::Staging(pc);
+        let r = g.regions();
+        let words = r.locked.len() / ce_scope::SETS as usize;
+        let ending = |k: usize| {
+            self.work
+                .staged
+                .iter()
+                .take(self.staged)
+                .any(|ev| ev.event_kind() == Some(K::CeEnd) && ev.c() as usize == k)
+        };
+        let (k, s) = (0..r.ce.len())
+            .filter(|&k| !free(r.ce_free, k) && !ending(k))
+            .find_map(|k| {
+                let s = ce_scope::set(r.ce.get(k)?.scope)?;
+                let held = r.locked.get(s * words..(s + 1) * words)?;
+                (sets & 1 << s == 0 && held.iter().all(|&w| w == 0)).then_some((k, s))
+            })
+            .ok_or(stall)?;
+        self.stage(Event::new(K::CeEnd, 0).with_c(k as u32), pc)?;
+        Ok(s)
+    }
+
     /// Stages `rec` as a `CeAdd` into a free record, with set register
     /// `set - 1` copied into a free locked set when `set` is not 0.
     fn stage_record<G: EmitStore + ?Sized>(
@@ -485,6 +521,18 @@ impl Exec<'_> {
     ) -> Result<(), ExecError> {
         let (recs, sets) = self.claimed();
         let stall = ExecError::Staging(pc);
+        // PROTOTYPE (#1994): a locked set fixed empty at resolution affects
+        // nothing for the effect's whole duration (CR 611.2c), so no record
+        // and no locked set are taken for it.
+        if set != 0 {
+            let words = g.regions().slots.len() / 16;
+            let mut probe = [0u16; 2 * LOCKED_WORDS_MAX];
+            let t = probe.get_mut(..words).ok_or(stall)?;
+            self.set_words(g, set - 1, t, pc)?;
+            if t.iter().all(|&w| w == 0) {
+                return Ok(());
+            }
+        }
         let (k, locked) = {
             let r = g.regions();
             let k = (0..r.ce.len())
@@ -494,9 +542,11 @@ impl Exec<'_> {
                 None
             } else {
                 let s = (0..ce_scope::SETS as usize)
-                    .find(|&s| free(r.locked_free, s) && sets & 1 << s == 0)
-                    .ok_or(stall)?;
-                Some(s)
+                    .find(|&s| free(r.locked_free, s) && sets & 1 << s == 0);
+                Some(match s {
+                    Some(s) => s,
+                    None => self.reclaim_empty_set(g, sets, pc)?,
+                })
             };
             (k, locked)
         };

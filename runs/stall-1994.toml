@@ -1,0 +1,19 @@
+# #1994: one commander game that stalled `Staging, need 1, free 0` at turn 40 on main,
+# because empty "until end of turn" locked sets (CR 611.2c) held every locked set.
+[run]
+name = "stall-1994"
+decks = ["001", "002", "004", "005"]
+lists = "ids"
+standins = true
+orders = ["0123"]
+seeds = [887, 887]
+cap = 20000
+out = "out/stall-1994.jsonl"
+
+[[seat]]
+policy = "commander"
+
+[expect]
+loops = 0
+panics = 0
+errors = 0
