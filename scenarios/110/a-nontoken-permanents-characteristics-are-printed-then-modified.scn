@@ -1,0 +1,40 @@
+# "A nontoken permanent's characteristics are the same as those printed on its
+# card, as modified by any continuous effects" (CR 110.3). The hound is a 2/2
+# green creature as printed; a spell gives it +2/+2 until end of turn, so it is
+# a 4/4 while the effect lasts, and the second hound, which the effect does not
+# reach, stays as printed.
+scenario a-nontoken-permanents-characteristics-are-printed-then-modified
+cites 110.3
+source cr-rule 110.3
+seats 2
+format duel
+tag effect layers characteristics
+def "Sudden Vigor" instant cost {G} target creature effect pump +2/+2 target eot
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 hand "Sudden Vigor" as @vigor
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Field Hound" as @other
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+has-type @hound creature
+power @hound 2
+toughness @hound 2
+
+[actions]
+p1 cast @vigor target @hound
+p1 pass
+p2 pass
+
+[expect]
+has-type @hound creature
+power @hound 4
+toughness @hound 4
+power @other 2
+toughness @other 2

@@ -1,0 +1,59 @@
+# "[Do something] unless [a player does something else]" means "[A player may
+# do something else]. If [that player doesn't], [do something]" (CR 118.12a).
+# Ward counters the spell unless its controller pays {2}: the controller is
+# asked whether to pay. Paying keeps the spell; declining lets it be countered.
+scenario a-payer-may-pay-or-the-effect-happens-unless
+cites 118.12a
+source cr-rule 118.12a
+seats 2
+format duel
+tag keyword trigger cost
+def "Aegis Warden" creature 2/2 ward {2}
+def "Shatter Bolt" instant cost {0} target creature does "DESTROY r0; RET"
+
+[setup]
+card p2 battlefield "Aegis Warden" as @warden1
+card p2 battlefield "Aegis Warden" as @warden2
+card p1 hand "Shatter Bolt" as @bolt1
+card p1 hand "Shatter Bolt" as @bolt2
+mana p1 {4}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bolt1 target @warden1
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+
+[actions]
+p1 choose 1
+p1 pass
+p2 pass
+
+[expect]
+zone @warden1 graveyard
+zone @bolt1 graveyard
+pool p1 2
+
+[actions]
+p1 cast @bolt2 target @warden2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+zone @warden2 battlefield
+zone @bolt2 graveyard
+pool p1 2

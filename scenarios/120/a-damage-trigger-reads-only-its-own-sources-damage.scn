@@ -1,0 +1,37 @@
+# "If an ability triggers on damage being dealt by a specific source or
+# sources, and the effect refers to the 'damage dealt,' it refers only to the
+# damage dealt by the specified sources and not to any damage dealt at the
+# same time by other sources" (CR 120.9). The artifact creature (2) and the
+# plain creature (3) deal combat damage to the same player together; the
+# watcher triggers on artifact creatures only, so "that much" is 2, not 5.
+scenario a-damage-trigger-reads-only-its-own-sources-damage
+cites 120.9
+source cr-rule 120.9
+seats 2
+format duel
+tag combat damage trigger
+def "Brass Watcher" enchantment triggered combat-damage-per-player from "artifact you-control" "GAIN_LIFE ctx.controller, ctx.event_n; RET"
+def "Brass Hound" artifact creature 2/2
+def "Moss Bear" creature 3/3
+
+[setup]
+card p1 battlefield "Brass Watcher"
+card p1 battlefield "Brass Hound" as @hound
+card p1 battlefield "Moss Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @hound p2
+p1 attack @bear p2
+p1 pass
+p2 pass
+p1 pass-to p1 main2
+
+[expect]
+life p2 15
+life p1 22
+events TriggerPend 1

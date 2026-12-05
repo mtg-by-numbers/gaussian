@@ -1,0 +1,37 @@
+# "An object's ability that restricts or modifies what zones that particular
+# object can be played or cast from functions everywhere" (CR 113.6f): the
+# ability that lets a card be cast from a graveyard works while the card is in
+# a graveyard: the cast at its flashback cost succeeds from there.
+scenario an-ability-that-allows-a-cast-from-another-zone-works-in-that-zone
+cites 113.6f
+source cr-rule 113.6f
+seats 2
+format duel
+tag cast keyword flashback
+def "Ember Verse" sorcery cost {2}{R} alt-cost "{R}" target player does "LOSE_LIFE r0, #3; RET"
+
+[setup]
+card p1 graveyard "Ember Verse" as @verse
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+zone @verse graveyard
+
+[actions]
+p1 cast @verse as flashback target p2
+
+[expect]
+zone @verse stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 17
+zone @verse exile

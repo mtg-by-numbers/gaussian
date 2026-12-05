@@ -206,6 +206,9 @@ ext_groups! {
     stack_exits::StackExits,
     aftermath::Aftermath,
     rules_lists::RulesLists,
+    rules_scn_107_112::RulesScn107,
+    rules_scn_113_117::RulesScn113,
+    rules_scn_118_307::RulesScn118,
 }
 
 #[cfg(test)]

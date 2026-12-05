@@ -1,0 +1,42 @@
+# "A triggered ability that has triggered but is waiting to be placed on the
+# stack is controlled by the player who controlled its source at the time it
+# triggered" (CR 109.4b). The creature p2 owns is under p1's control, so its
+# upkeep trigger triggers at p1's upkeep and is p1's, not its owner's: p1 gains
+# the life and p2, who owns the card, gains none.
+scenario a-pending-trigger-belongs-to-its-sources-controller
+cites 109.4b
+source cr-rule 109.4b
+seats 4
+format commander
+tag trigger controller
+def "Dawn Keeper" creature 1/1 triggered upkeep "GAIN_LIFE ctx.controller, #2; RET"
+
+[setup]
+card p2 battlefield "Dawn Keeper" as @keeper controller p1
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+events TriggerPend 1
+count p1 stack 1
+count p2 stack 0
+controller @keeper p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42
+life p2 40
+life p3 40
+life p4 40
