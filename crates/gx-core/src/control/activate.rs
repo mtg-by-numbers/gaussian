@@ -651,8 +651,10 @@ fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Err(StepError::Exec(0));
     }
     // CR 106.12a: the pool before the routine runs is what its mana is
-    // measured against, for the "tapped for mana" triggers below.
-    let pool = crate::mana::pool(cx.g, seat);
+    // measured against, for the "tapped for mana" triggers below; with none
+    // in the program `tap_for_mana` does nothing, so neither is read.
+    let heard = ab.tap && cx.env.derive.prog.has_mana_trigger();
+    let pool = heard.then(|| crate::mana::pool(cx.g, seat));
     // `ctx.active` is the active seat (CR 102.1), not the priority holder.
     let active = super::step::active(cx.g);
     let mut ctx = Context::seats(seat, active);
@@ -704,7 +706,7 @@ fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // activated, so the controller's triggered mana abilities that hear the
     // mana it produced run now, before the payment this activation serves
     // continues.
-    if ab.tap {
+    if let Some(pool) = pool {
         let produced = mana_trigger::produced(cx.g, seat, &pool);
         mana_trigger::tap_for_mana(cx, seat, src, produced)?;
     }
