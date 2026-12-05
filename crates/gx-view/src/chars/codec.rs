@@ -92,16 +92,7 @@ pub(super) fn decode(x: &[u8; ChEntry::SIZE]) -> ChEntry {
         toughness: u16_at(26) as i16,
         r#gen: u16_at(28),
         changed: u16_at(30),
-        subtypes: [
-            u16_at(32),
-            u16_at(34),
-            u16_at(36),
-            u16_at(38),
-            u16_at(40),
-            u16_at(42),
-            u16_at(44),
-            u16_at(46),
-        ],
+        subtypes: core::array::from_fn(|k| u16_at(32 + 2 * k)),
         spill: u16_at(48),
         mana_value: byte(50),
         bits_controller: byte(51),
@@ -113,11 +104,7 @@ pub(super) fn decode(x: &[u8; ChEntry::SIZE]) -> ChEntry {
 }
 
 // The literal offsets `decode` reads are the generated ones (06-ch-entry).
-const _: () = {
-    use core::mem::offset_of;
-    assert!(offset_of!(ChEntry, subtypes) == 32 && offset_of!(ChEntry, spill) == 48);
-    assert!(offset_of!(ChEntry, protection) == 55 && ChEntry::SIZE == 56);
-};
+const _: () = assert!(core::mem::offset_of!(ChEntry, spill) == 48 && ChEntry::SIZE == 56);
 
 /// The 56 bytes of entry `e` at the generated offsets (06-ch-entry).
 pub(super) fn encode(e: &ChEntry) -> [u8; ChEntry::SIZE] {

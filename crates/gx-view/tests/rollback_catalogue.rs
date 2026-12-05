@@ -28,6 +28,7 @@ use gx_state::event::{
 use gx_state::journal::{NoJournal, Undo};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
+use gx_state::store::d01_store_identity_zones::Lki;
 use gx_state::store::d04_control_stack::FrameResolve;
 use gx_state::store::d06_layers::CeRecord;
 use gx_state::store::d07_replacement::Shield;
@@ -188,10 +189,7 @@ fn board() -> (Box<St>, Box<Dv>, [u32; 8]) {
         &mut g,
         &mut d,
         push(
-            FrameResolve::SIZE
-                + 8
-                + 2 * (s / 8)
-                + gx_state::store::d01_store_identity_zones::Lki::SIZE,
+            FrameResolve::SIZE + 8 + 2 * (s / 8) + Lki::SIZE,
             RESOLVE_KIND,
         ),
         &[],

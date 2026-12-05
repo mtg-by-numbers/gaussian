@@ -519,12 +519,7 @@ macro_rules! suite {
                 // Stale entries below the slot high-water mark (two slots):
                 // a slot past it was never built, so its bytes are ZERO's (01
                 // "Slot high-water mark").
-                for b in d
-                    .chars
-                    .iter_mut()
-                    .take(2 * gx_state::store::d06_layers::ChEntry::SIZE)
-                    .skip(16)
-                {
+                for b in d.chars.iter_mut().take(2 * ChEntry::SIZE).skip(16) {
                     *b = 0xFE;
                 }
                 d.generations.fill(0);

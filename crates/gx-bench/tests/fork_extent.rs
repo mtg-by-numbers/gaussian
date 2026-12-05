@@ -32,6 +32,7 @@ use gx_state::fork::{extent, n4 as fk};
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
+use gx_state::store::d06_layers::ChEntry;
 use gx_state::store::n4 as lay;
 use gx_view::ce::part::Program;
 use gx_view::derive::Buffer;
@@ -392,7 +393,7 @@ fn derived_regions<P: Program>(
     vec![
         (
             "chars",
-            Extent::new(sh, sh, s, gx_state::store::d06_layers::ChEntry::SIZE),
+            Extent::new(sh, sh, s, ChEntry::SIZE),
             nonzero(&d.chars),
         ),
         (
