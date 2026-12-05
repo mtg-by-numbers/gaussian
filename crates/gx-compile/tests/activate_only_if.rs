@@ -77,3 +77,30 @@ fn no_condition_compiles_to_no_leg() {
         "no leg without a condition"
     );
 }
+
+/// CR 602.5b, 102.1, 404.1, 402.1: "only during your turn" and "N cards in
+/// your graveyard / hand" are `REQUIRES_CONTROL` legs whose `n` carries the
+/// mode bits and the count.
+#[test]
+fn turn_and_card_counts_compile_to_mode_bits() {
+    use gx_ir::filter::Zone;
+    let n_of = |cond: ActCond| {
+        let row = compile(&card(Some(cond)), &Subtypes::default()).expect("compiles");
+        let l = &row.abilities[0].legs[0];
+        assert_eq!(l.kind, leg::REQUIRES_CONTROL);
+        l.n
+    };
+    assert_eq!(n_of(ActCond::YourTurn), leg::YOUR_TURN);
+    let yard = ActCond::CardsIn {
+        zone: Zone::Graveyard,
+        n: 7,
+        exact: false,
+    };
+    assert_eq!(n_of(yard), leg::CARDS_IN | 7);
+    let hand = ActCond::CardsIn {
+        zone: Zone::Hand,
+        n: 0,
+        exact: true,
+    };
+    assert_eq!(n_of(hand), leg::CARDS_IN | leg::IN_HAND | leg::EXACT);
+}

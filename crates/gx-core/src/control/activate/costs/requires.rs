@@ -16,6 +16,11 @@
 //! N greater than your starting life total" holds while the activator's life
 //! total is `n & 0x7FFF` or more over the starting total their seat facts
 //! record. A negative difference never holds.
+//!
+//! [`leg::YOUR_TURN`] holds while the activator is the active player (CR
+//! 602.5b, 102.1): "activate only during your turn". [`leg::CARDS_IN`] counts
+//! every card in the activator's graveyard (or hand, [`leg::IN_HAND`]): at
+//! least `n & 0xFF`, or exactly that many with [`leg::EXACT`] (CR 602.5b).
 
 use gx_prog::spell::{Leg, leg};
 use gx_state::journal::{FullLog, Journal};
@@ -36,6 +41,13 @@ pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if l.n & leg::LIFE_ABOVE_START != 0 {
         return life_over_start(cx, seat, l.n & !leg::LIFE_ABOVE_START);
     }
+    // CR 602.5b, 102.1: "activate only during your turn".
+    if l.n & leg::YOUR_TURN != 0 {
+        return crate::control::step::active(cx.g) == seat;
+    }
+    if l.n & leg::CARDS_IN != 0 {
+        return cards_in(cx, seat, l.n);
+    }
     let need = l.n.max(1);
     let mut have = 0u16;
     super::each(cx, l, (seat, slot, false, None, None), |_| {
@@ -43,6 +55,30 @@ pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         have < need
     });
     have >= need
+}
+
+/// Whether `seat` has at least `n & 0xFF` cards (exactly that many with
+/// [`leg::EXACT`]) in their graveyard, or their hand with [`leg::IN_HAND`]
+/// (CR 602.5b, 404.1, 402.1): the zone's segment length, every card counted.
+fn cards_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    n: u16,
+) -> bool {
+    use gx_state::zone;
+    let r = cx.g.regions();
+    let z = if n & leg::IN_HAND != 0 {
+        zone::hand(usize::from(seat))
+    } else {
+        zone::graveyard(usize::from(seat))
+    };
+    let have = zone::segment(r.order, r.zones, r.index, z).len();
+    let want = usize::from(n & 0xFF);
+    if n & leg::EXACT != 0 {
+        have == want
+    } else {
+        have >= want
+    }
 }
 
 /// Whether `seat`'s life total is at least `by` over their starting life total.

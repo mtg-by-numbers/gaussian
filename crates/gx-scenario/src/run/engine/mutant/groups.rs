@@ -135,6 +135,7 @@ groups! {
     m1p_count::M1pCount + HOMES + SCOPED + PLAN,
     m1p_choose::M1pChoose + HOMES + SCOPED + PLAN,
     m1p_yard::M1pYard + HOMES + SCOPED + PLAN,
+    m1p_behold::M1pBehold + HOMES + SCOPED + PLAN + POINTS,
     cgap_costs::CgapCosts + HOMES + SCOPED + PLAN,
     pb1::Pb1 + HOMES + SCOPED + PLAN,
     pb2::Pb2 + HOMES + SCOPED + PLAN,

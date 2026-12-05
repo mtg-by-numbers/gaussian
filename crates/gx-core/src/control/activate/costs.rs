@@ -3,7 +3,8 @@
 //! sacrifice chosen permanents (one of them handing its power to the
 //! ability's X, [`power_x`]), move a chosen permanent or the source itself to
 //! hand or exile ([`moved`]), tap chosen permanents (one of them a creature
-//! for its power, [`tap`]), discard chosen cards, pay life; and the
+//! for its power, [`tap`]), discard chosen cards, pay life, behold an object
+//! (a permanent or a card in hand, [`yard`]); and the
 //! activation restrictions carried as legs (loyalty timing, once each turn,
 //! only as an instant, only if you control ...: [`requires`]) and a
 //! reduction of the mana total (`reduce`).
@@ -127,8 +128,7 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     };
     let n = cx.g.regions().n;
-    let want = yard::zone_of(l.kind, seat, n);
-    if z != want || st & status::PHASED_OUT != 0 {
+    if !yard::in_zone(l.kind, z, seat, n) || st & status::PHASED_OUT != 0 {
         return false;
     }
     // A tap cost needs an untapped permanent (CR 602.2b, 702.122a); no
@@ -147,7 +147,7 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(e) = gx_view::chars::get(&v, si) else {
         return false;
     };
-    if yard::class(l.kind) == 0 && e.controller() != seat {
+    if yard::controlled(l.kind, z, n) && e.controller() != seat {
         return false;
     }
     let c = gx_view::chars::candidate(
@@ -190,9 +190,13 @@ fn pool<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut set = [0u32; super::SLOT_WORDS];
     let r = cx.g.regions();
     let z = yard::zone_of(l.kind, seat, r.n);
-    for &slot in zone::segment(r.order, r.zones, r.index, z) {
-        if let Some(w) = set.get_mut(usize::from(slot) / 32) {
-            *w |= 1 << (slot % 32);
+    // CR 701.4a: a behold leg also reads the payer's hand.
+    let hand = (l.kind == spell_legs::BEHOLD).then(|| zone::hand(usize::from(seat)));
+    for z in core::iter::once(z).chain(hand) {
+        for &slot in zone::segment(r.order, r.zones, r.index, z) {
+            if let Some(w) = set.get_mut(usize::from(slot) / 32) {
+                *w |= 1 << (slot % 32);
+            }
         }
     }
     set
@@ -229,6 +233,7 @@ const fn chosen(k: u8) -> bool {
             | leg::MOVE
             | leg::MOVE_EXILE
             | spell_legs::EXILE_FROM_GRAVEYARD
+            | spell_legs::BEHOLD
     ) || power_x::records(k).is_some()
 }
 
@@ -438,7 +443,7 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             });
             k >= l.n
         }),
-        _ => (0..3).all(|c| pool_ok(cx, who, ab.costs, c)),
+        _ => (0..4).all(|c| pool_ok(cx, who, ab.costs, c)),
     }
 }
 
@@ -601,6 +606,29 @@ fn sacrifice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     .map(|_| ())
 }
 
+/// CR 701.4a, 701.20a: a beheld card in hand is revealed to every player; a
+/// beheld permanent is only chosen.
+fn behold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+) -> Result<(), StepError> {
+    let n = cx.g.regions().n;
+    let on_bf =
+        cx.g.regions()
+            .slots
+            .get(usize::from(o.slot))
+            .is_some_and(|s| s.zone == zone::battlefield(n));
+    if on_bf {
+        return Ok(());
+    }
+    let all = (1u32 << n) - 1;
+    let ev = Event::new(gx_state::event::EventKind::Reveal, 0)
+        .with_a(o.to_u32())
+        .with_b(all);
+    emit(cx, f, &ev).map(|_| ())
+}
+
 /// The leg the frame's `part` names, if it is a chosen one.
 fn chosen_leg<'a, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -674,6 +702,11 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         let cycled = ab.zone & super::hand::CYCLING != 0;
         let ev = Event::zone_move(0, o.to_u32(), to, Cause::Discard);
         return emit(cx, f, &if cycled { ev.with_flags(CYCLED) } else { ev }).map(|_| ());
+    }
+    // CR 701.4a: the beheld object stays where it is; a card in hand is
+    // revealed to every player.
+    if l.kind == spell_legs::BEHOLD {
+        return behold(cx, f, o);
     }
     // CR 118.3, 602.2b: the chosen permanent returns to its owner's hand or
     // goes to exile as the cost (CR 400.3, 406.2).

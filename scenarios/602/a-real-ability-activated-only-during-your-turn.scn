@@ -1,0 +1,42 @@
+# "Activate only during your turn" (CR 602.1b, 602.5): a real card's ability is
+# offered to the active player and not to an opponent who holds priority on
+# that turn with the mana to pay for it.
+scenario a-real-ability-activated-only-during-your-turn
+cites 602.1b 602.5
+source cr-rule 602.1b
+seats 4
+format commander
+tag activate restriction oracle multiplayer
+def "Bright Steed" oracle c823d38c-e73c-4e09-ab20-c5e7de1f1c64
+
+[setup]
+card p1 battlefield "Bright Steed" as @mine
+card p2 battlefield "Bright Steed" as @theirs
+mana p1 {W}{W}{W}{W}
+mana p2 {W}{W}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @mine
+
+[actions]
+p1 activate @mine
+p1 pass
+
+[expect]
+decision p2 priority main1
+not-offered activate @theirs
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @mine 2 3
+stats @theirs 1 2
