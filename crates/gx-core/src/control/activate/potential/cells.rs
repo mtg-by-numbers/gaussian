@@ -86,31 +86,34 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
             let key = plain::key(card, face, i);
-            // A plain ability decoded before: `free`, ready is `{T}` (see
-            // `plain`), no cost leg, and it adds its one word.
-            if let Some(w) = memo.get(key) {
-                if !pay::can_tap(cx, slot) {
-                    continue;
-                }
-                if want == 0 || !has_legged_free(cx, slot, want) {
-                    mana::merge(cells, w);
+            let w = if let Some(w) = memo.get(key) {
+                w
+            } else {
+                let Some(ab) = prog.ability(card, face, i) else {
                     break;
-                }
-                ok = false;
-                return Ok(false);
-            }
-            let Some(ab) = prog.ability(card, face, i) else {
-                break;
-            };
-            if let Some(w) = plain_word(prog, &ab) {
+                };
+                let Some(w) = plain_word(prog, &ab) else {
+                    if !free(&ab) || !try_ready(cx, seat, slot, &ab, true)? {
+                        continue;
+                    }
+                    if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
+                        let chosen = chosen_ty(cx, slot);
+                        merge_all(cx, cells, &ab, seat, chosen);
+                        break;
+                    }
+                    ok = false;
+                    return Ok(false);
+                };
                 memo.note(key, w);
-            }
-            if !free(&ab) || !try_ready(cx, seat, slot, &ab, true)? {
+                w
+            };
+            // A plain ability, decoded now or before: `free`, ready is `{T}`
+            // (see `plain`), no cost leg, and `merge_all` merges its one word.
+            if !pay::can_tap(cx, slot) {
                 continue;
             }
-            if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
-                let chosen = chosen_ty(cx, slot);
-                merge_all(cx, cells, &ab, seat, chosen);
+            if want == 0 || !has_legged_free(cx, slot, want) {
+                mana::merge(cells, w);
                 break;
             }
             ok = false;

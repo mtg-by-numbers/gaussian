@@ -117,25 +117,26 @@ fn list_except_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
             let key = plain::key(card, face, i);
-            // A plain mana ability decoded before (see `plain`): ready is `{T}`.
-            if mana_class && memo.get(key).is_some() {
-                if !bar.bars_plain(slot)
-                    && pay::can_tap(cx, slot)
-                    && !sink.push(code(cls, operand(slot, i)))
-                {
-                    return Ok(false);
+            // A plain mana ability (see `plain`), decoded now or before: ready
+            // is `{T}`, and `bars` is `bars_plain`.
+            if !(mana_class && memo.get(key).is_some()) {
+                let Some(ab) = prog.ability(card, face, i) else {
+                    break;
+                };
+                if !(mana_class && plain::is_plain(prog, &ab)) {
+                    if ab.mana == mana_class
+                        && !bar.bars(slot, &ab)
+                        && try_ready_in(cx, seat, slot, &ab, paying, &mut af)?
+                        && !sink.push(code(cls, operand(slot, i)))
+                    {
+                        return Ok(false);
+                    }
+                    continue;
                 }
-                continue;
-            }
-            let Some(ab) = prog.ability(card, face, i) else {
-                break;
-            };
-            if mana_class && plain::is_plain(prog, &ab) {
                 memo.note(key, 0);
             }
-            if ab.mana == mana_class
-                && !bar.bars(slot, &ab)
-                && try_ready_in(cx, seat, slot, &ab, paying, &mut af)?
+            if !bar.bars_plain(slot)
+                && pay::can_tap(cx, slot)
                 && !sink.push(code(cls, operand(slot, i)))
             {
                 return Ok(false);

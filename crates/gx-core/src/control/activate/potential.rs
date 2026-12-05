@@ -641,37 +641,42 @@ pub(crate) fn try_potential_into_without<
                 let i = want.trailing_zeros() as u8;
                 want &= want - 1;
                 let key = super::plain::key(card, face, i);
-                // A plain ability decoded before (`cells::plain_word`): `free`,
-                // barred only by the `{T}` half of `lost`, ready is `{T}`.
-                if let Some(w) = memo.get(key) {
-                    if lost.is_some_and(|l| super::bar::lost_bit(l, 1, slot))
-                        || !super::pay::can_tap(cx, slot)
-                    {
-                        continue;
-                    }
-                    if want == 0 || !has_legged_free(cx, slot, want) {
-                        mana::merge(&mut s.cells, w);
-                    } else {
-                        source(cx, seat, slot, lost, s)?;
-                    }
-                    break;
-                }
-                let Some(ab) = prog.ability(card, face, i) else {
-                    break;
-                };
-                if let Some(w) = cells::plain_word(prog, &ab) {
+                let w = if let Some(w) = memo.get(key) {
+                    w
+                } else {
+                    let Some(ab) = prog.ability(card, face, i) else {
+                        break;
+                    };
+                    let Some(w) = cells::plain_word(prog, &ab) else {
+                        if !free(&ab)
+                            || lost_ab(lost, slot, &ab)
+                            || !try_ready(cx, seat, slot, &ab, true)?
+                        {
+                            continue;
+                        }
+                        if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
+                            let chosen = chosen_ty(cx, slot);
+                            merge_all(cx, &mut s.cells, &ab, seat, chosen);
+                        } else {
+                            // A sacrifice/restriction leg on this source: the flag may
+                            // not count it, so read all alternatives, never just first.
+                            source(cx, seat, slot, lost, s)?;
+                        }
+                        break;
+                    };
                     memo.note(key, w);
-                }
-                if !free(&ab) || lost_ab(lost, slot, &ab) || !try_ready(cx, seat, slot, &ab, true)?
+                    w
+                };
+                // A plain ability, decoded now or before (`cells::plain_word`):
+                // `free`, barred only by the `{T}` half of `lost`, ready is `{T}`.
+                if lost.is_some_and(|l| super::bar::lost_bit(l, 1, slot))
+                    || !super::pay::can_tap(cx, slot)
                 {
                     continue;
                 }
-                if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
-                    let chosen = chosen_ty(cx, slot);
-                    merge_all(cx, &mut s.cells, &ab, seat, chosen);
+                if want == 0 || !has_legged_free(cx, slot, want) {
+                    mana::merge(&mut s.cells, w);
                 } else {
-                    // A sacrifice/restriction leg on this source: the flag may
-                    // not count it, so read all alternatives, never just first.
                     source(cx, seat, slot, lost, s)?;
                 }
                 break;
