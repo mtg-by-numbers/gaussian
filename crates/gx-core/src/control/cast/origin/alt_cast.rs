@@ -96,11 +96,10 @@ fn alt_castable<
     let Some(mut spell) = prog.spell(card, face).filter(|_| in_hand || command) else {
         return Ok(false);
     };
-    // CR 305.9, 601.3, 118.3: an uncastable type, a turn bound, a required
-    // cost nothing can pay refuse it whatever cost is paid.
+    // CR 305.9, 601.3: an uncastable type or a turn bound refuses it
+    // whatever cost is paid.
     if prog.face(card, face).types & UNCASTABLE != 0
         || !turn_bound::allows(cx, seat, card, face)?
-        || required_cost::refuses(cx, seat, slot, (card, face))?
         || !affinity::holds(cx, seat, slot, &rec)?
     {
         return Ok(false);
@@ -111,6 +110,14 @@ fn alt_castable<
         0
     };
     spell.cost = total::with_generic(rec.cost(spell.cost), tax);
+    // CR 118.3, 118.8, 118.9d: the required additional costs stay on top of
+    // the alternative, as the printed listing prices them (a cost choice's
+    // mana when its sacrifice cannot be paid).
+    let mut own = None;
+    if !required_cost::listed(cx, (seat, slot, face), &spell, &mut own)? {
+        return Ok(false);
+    }
+    let spell = own.unwrap_or(spell);
     if !printed_testable(cx, seat, (slot, card), &spell, memo, false, face)? {
         return Ok(false);
     }
