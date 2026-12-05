@@ -294,7 +294,7 @@ fn castable_in<
     memo: &mut Listing<MODS, FLEX>,
 ) -> Result<bool, StepError> {
     let (card, in_hand, _) = faces::read_card(cx.g, seat, slot);
-    castable_card(cx, seat, slot, (card, in_hand), face, memo)
+    origin::alt_cast::listed(cx, seat, slot, (card, in_hand), face, memo)
 }
 
 /// Card types that are never cast (02 type bits): conspiracy, land, phenomenon,

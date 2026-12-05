@@ -1,5 +1,6 @@
 //! `gx-scenario::run::engine::mutant::m1p_costred`: the wrong engines of the
-//! M1P-13b lane and of M1DB-3 (CR 601.2a, 601.2f, 118.7). Each is an engine
+//! M1P-13b lane, of M1DB-3 and of a spell payable only by its alternative
+//! cost (CR 601.2a, 601.2b, 601.2f, 118.7, 118.9). Each is an engine
 //! point: a one-line wrong branch in `gx-core` behind
 //! `gx_state::mutant::on("name")`, turned on for each engine call
 //! (docs/hld/16-scenarios.md, "Engine points"). Compiled in a debug build
@@ -17,12 +18,28 @@ group! {
     /// applies whether its condition holds or not (CR 601.2f). Engine point
     /// `cost-condition-ignored`.
     CostConditionIgnored,
+    /// The listing tests only the mana cost, never the alternative cost
+    /// (CR 118.9). Engine point `alt-cost-not-listed`.
+    AltCostNotListed,
+    /// The cast asks which cost to pay when the mana cost cannot be paid
+    /// (CR 601.2b). Engine point `alt-printed-offered-unpayable`.
+    AltPrintedOfferedUnpayable,
+    /// An alternative cost under a battlefield count is offered whether the
+    /// count holds or not (CR 118.9). Engine point `alt-cost-condition-ignored`.
+    AltCostConditionIgnored,
+    /// The listing counts a tap of the alternative cost that leaves its mana
+    /// unpayable (CR 601.2b). Engine point `alt-listing-tap-ignores-mana`.
+    AltListingTapIgnoresMana,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::YardCountCountsItself, "yard-count-counts-itself"),
     (M::CostConditionIgnored, "cost-condition-ignored"),
+    (M::AltCostNotListed, "alt-cost-not-listed"),
+    (M::AltPrintedOfferedUnpayable, "alt-printed-offered-unpayable"),
+    (M::AltCostConditionIgnored, "alt-cost-condition-ignored"),
+    (M::AltListingTapIgnoresMana, "alt-listing-tap-ignores-mana"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -42,12 +59,42 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2f"],
         &["a-spell-costs-less-while-you-control-a-subtype"],
     ),
+    (
+        M::AltCostNotListed,
+        &["601.2f"],
+        &[
+            "a-spell-payable-only-by-its-alternative-cost-is-listed",
+            "a-conditional-alternative-cost-counts-the-battlefield",
+        ],
+    ),
+    (
+        M::AltPrintedOfferedUnpayable,
+        &["601.2f"],
+        &[
+            "a-spell-payable-only-by-its-alternative-cost-is-listed",
+            "a-conditional-alternative-cost-counts-the-battlefield",
+        ],
+    ),
+    (
+        M::AltCostConditionIgnored,
+        &["601.2f"],
+        &["a-conditional-alternative-cost-counts-the-battlefield"],
+    ),
+    (
+        M::AltListingTapIgnoresMana,
+        &["601.2f"],
+        &["a-spell-payable-only-by-its-alternative-cost-is-listed"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::YardCountCountsItself, "gx-core::control::cast::affinity"),
     (M::CostConditionIgnored, "gx-core::control::cast::affinity"),
+    (M::AltCostNotListed, "gx-core::control::cast::origin"),
+    (M::AltPrintedOfferedUnpayable, "gx-core::control::cast::origin"),
+    (M::AltCostConditionIgnored, "gx-core::control::cast::affinity"),
+    (M::AltListingTapIgnoresMana, "gx-core::control::cast::origin"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines
