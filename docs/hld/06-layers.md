@@ -654,7 +654,7 @@ build, from the entry's `static_cond` code (`gx-view::ce::part::static_cond`), a
 false condition drops the entry from the build (walk-time conditions aside):
 
 <details>
-<summary>Full numbers: static condition codes, 6 rows</summary>
+<summary>Full numbers: static condition codes, 9 rows</summary>
 
 | Code | Applies while | Read from |
 |---|---|---|
@@ -663,16 +663,42 @@ false condition drops the entry from the build (walk-time conditions aside):
 | `TEN_PERMANENTS` | never as a layer entry: it marks ascend (CR 702.131b), checked by `control::ascend` | none |
 | `CITYS_BLESSING` | the static's controller holds the city's blessing (CR 702.131c); `ce` keeps the entry and `chars` tests it against the layer-2 controller (CR 613.1b) | the seat's designation |
 | `SOURCE_UNTAPPED` | the source is untapped (CR 110.5) | the source's `TAPPED` bit |
+| `SOURCE_ATTACKING` | the source is an attacking creature (CR 506.4) | the source's attacking bit |
+| `HOST_CONTROLLER_MONARCH` | the controller of the object the source is attached to is the monarch (CR 726.2); never with no host | the source's attach link, the host's store controller, that seat's designation |
+| `HOST_CONTROLLER_NOT_MONARCH` | that controller is not the monarch, which holds while nobody is (CR 726.3); never with no host | the same |
 | `CONTROLS_AT_LEAST` | the controller controls at least `n` phased-in permanents whose types after layer 4 meet a mask (`Program::static_cond_arg`); `ce` keeps the entry with `FULL_WALK` and `chars::Walk::live` tests it against walked types and layer-2 control (CR 613.1b, 613.1d) | the battlefield walk in `chars::Walk::count` |
 
 </details>
 
-The first four read a designation, which the `ce` stamp already covers. The last two
-(`static_cond::DYNAMIC` and above) read board state, so a tap leaves the `ce` stamp
-fresh while its entries are out of date. A program whose statics use one sets
-`Program::has_dynamic_static_conds`; `ce` records that in its header, its quiet test also
-reruns the build when a slot is dirty in `TAPPED` or the slot inputs, and the pull
-refreshes `ce` before `chars` (`derive::dynamic`). A program with no dynamic condition
+The first four read a designation, which the `ce` stamp already covers. The codes from
+`static_cond::DYNAMIC` on read board state. A program whose statics use one sets
+`Program::has_dynamic_static_conds`; each `ce` build records in its header which classes
+of dynamic code it met on a static that functions in its zone, whether or not the
+condition held (`ce::head::dyn_code`), and a refresh rebuilds only when something a
+recorded class reads moved:
+
+- **`SOURCE_UNTAPPED`, `SOURCE_ATTACKING`.** They read their own source's status, which
+  is no input of the `ce` stamp: a tap leaves the stamp fresh while the entries are out of
+  date. So the pull tests the dirty slots itself before its fast path and refreshes `ce`
+  before `chars` (`derive::dynamic`) when a slot dirty in `TAPPED` or `COMBAT` may be such
+  a source: its card has such a static on its up face (`ce::status_source`), in any zone
+  and whether or not the condition holds now, since a false condition has no entry to
+  find its source by. Another permanent tapping or attacking reads nothing these
+  conditions read and rebuilds nothing.
+- **The host-monarch codes.** They read the source's attach link, whether the host is
+  still there, the host's store controller and that seat's designation: `ATTACH`, `ZONE`,
+  `CONTROLLER` and `DESIGNATION`, all inputs of the `ce` stamp. The pull forces nothing
+  for them: a write of one makes `ce` stale, and its quiet test rebuilds when a slot is
+  dirty in a slot input or the seats holding the monarch designation differ from the ones
+  the header recorded at the last build (the designation moving from one seat to another
+  leaves "some player is the monarch" as it was).
+- **Any recorded class.** The quiet test reruns the build when any slot is dirty in a
+  slot input, counters aside: a source that arrives, leaves or turns can add or drop a
+  class.
+- **A code with no class** (`dyn_code::OTHER`) rebuilds at every pull, the rule a new code
+  starts under until its reads are written down.
+
+A program with no dynamic condition
 never takes that path. `CONTROLS_AT_LEAST` carries `FULL_WALK` and packs its code and
 static index into `CeEntry.reserve`, so `chars` walks the entry's members and reads the
 battlefield's committed entries from the walk, and decides the condition inside

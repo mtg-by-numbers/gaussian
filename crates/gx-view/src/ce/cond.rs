@@ -4,13 +4,71 @@
 //! `CeEntry.reserve` for the layer walk (`chars::Walk::live`).
 //!
 //! Design: [06-layers.md](../../../../docs/hld/06-layers.md) ("Where effects
-//! live"). The refresh learns of every change a dynamic condition reads from
-//! `ce`'s per-build `DYN_CODES` header byte and `derive::dynamic`.
+//! live", "Static conditions"). The refresh learns of every change a dynamic
+//! condition reads from `ce`'s per-build `DYN_CODES` header word and
+//! `derive::dynamic`.
+//!
+//! What each build-time condition reads, and what tells the refresh:
+//!
+//! | Code | Reads | Covered by |
+//! |---|---|---|
+//! | `SOURCE_UNTAPPED` | its own source's `status` tapped bit | slot facet `TAPPED` on a slot [`status_source`] names |
+//! | `SOURCE_ATTACKING` | its own source's `status` attacking bit | slot facet `COMBAT` on such a slot |
+//! | `HOST_CONTROLLER_MONARCH`, `HOST_CONTROLLER_NOT_MONARCH` | the source's `attached` link; the host slot's incarnation and zone (whether the link resolves); the host's store controller; that seat's `designations` | slot facets `ATTACH`, `ZONE` and `CONTROLLER`, and facet `DESIGNATION`: all in `ce`'s stamp ([`super::SLOT_INPUTS`]), so the write makes `ce` stale and its quiet test decides, from the dirty slots and the recorded monarch seats |
+//!
+//! Neither status bit is in `ce`'s stamp, which is why a pull tests them
+//! itself (`derive::dynamic::dirty`).
 
 use super::part::static_cond;
+use super::{Program, head};
 use crate::derive::Facts;
+use gx_state::event::facet::{self, FacetSet};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::status;
+
+/// The slot facets the recorded codes `codes` ([`head::dyn_code`]) read on
+/// their own source and on no other slot (CR 611.3a): `TAPPED` for
+/// `SOURCE_UNTAPPED` (CR 110.5), `COMBAT` for `SOURCE_ATTACKING` (CR 506.4).
+/// [`dynamic_holds`] reads `slot.status` of the static's source for these two
+/// codes and nothing else of any slot's status.
+pub(crate) const fn own_status_reads(codes: u16) -> FacetSet {
+    let mut f = 0;
+    if codes & head::dyn_code::SOURCE_UNTAPPED != 0 {
+        f |= facet::TAPPED;
+    }
+    if codes & head::dyn_code::SOURCE_ATTACKING != 0 {
+        f |= facet::COMBAT;
+    }
+    f
+}
+
+/// Whether a `ce` build now could read slot `si`'s tapped or attacking status
+/// (CR 611.3a): the face whose statics the build reads for it
+/// (`chars::printed_face` of the slot's card and up face, as
+/// `ce::statics::add` and `ce::quiet` take it) has a static whose condition is
+/// `SOURCE_UNTAPPED` or `SOURCE_ATTACKING`. A superset of the slots the build
+/// does read: it tests neither the zone, phasing or face-down status, the
+/// Class level, the Case, nor which of the two codes meets which facet, so a
+/// source whose condition is false now (it has no entry to find it by) and
+/// one whose static does not function now both count. A slot that is no such
+/// source and was one at the last build changed its card, face or zone since,
+/// which are inputs of `ce`'s stamp, and the quiet test rebuilds for any
+/// dirty slot input while a dynamic code is recorded. A slot that cannot be
+/// read counts.
+#[cold]
+#[inline(never)]
+pub(crate) fn status_source(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
+    let Some(slot) = f.slots.get(si) else {
+        return true;
+    };
+    let face = crate::chars::printed_face(prog, slot.card, slot.face);
+    (0..prog.statics(slot.card, face).len()).any(|idx| {
+        matches!(
+            prog.static_cond(slot.card, face, idx as u8),
+            static_cond::SOURCE_UNTAPPED | static_cond::SOURCE_ATTACKING
+        )
+    })
+}
 
 /// Packs `CeEntry.reserve` for a walk-time static condition
 /// (`CITYS_BLESSING`, `CONTROLS_AT_LEAST`, `CONTROLS_COMMANDER`,
@@ -33,6 +91,9 @@ pub(super) fn walk_reserve(code: u8, idx: u8) -> u16 {
 
 /// Whether the controller of `slot`'s host holds the monarch designation
 /// (CR 726.2, 726.3): `None` with no host (unattached, or gone, CR 400.7).
+/// Reads `slot.attached`, the host slot's incarnation and zone
+/// (`Facts::resolve`), the host's store controller and that seat's
+/// `designations`: the module table says what covers each.
 #[cold]
 #[inline(never)]
 fn host_monarch(f: &Facts<'_>, slot: &Slot) -> Option<bool> {

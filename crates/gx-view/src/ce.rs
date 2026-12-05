@@ -20,6 +20,7 @@
 mod build;
 mod builtin;
 mod cond;
+pub(crate) use cond::{own_status_reads, status_source};
 mod delta;
 pub(crate) mod head;
 pub use builtin::{BUILTIN_CONTROL_ROUTINE, BUILTIN_HONE_ROUTINE, BUILTIN_MOD_PT_ROUTINE, part_of};
@@ -256,9 +257,15 @@ pub fn status_scoped(v: &View<'_>) -> bool {
     special(v.ce_orders) & head::special::STATUS_SCOPE != 0
 }
 
-/// The per-build [`head::dyn_code`] byte of a `ce_orders` region.
-pub(crate) fn dyn_codes(orders: &[u8]) -> u8 {
-    orders.get(head::DYN_CODES).copied().unwrap_or(0)
+/// The per-build [`head::dyn_code`] mask of a `ce_orders` region.
+pub(crate) fn dyn_codes(orders: &[u8]) -> u16 {
+    u16_at(orders, head::DYN_CODES)
+}
+
+/// The seats that held the monarch designation at the last build that
+/// recorded [`head::dyn_code::HOST_MONARCH`] ([`head::MONARCH_SEATS_SHIFT`]).
+fn monarch_seats(orders: &[u8]) -> u8 {
+    (u32_at(orders, head::DYN_CODES) >> head::MONARCH_SEATS_SHIFT) as u8
 }
 
 /// Whether some entry changes control, or some slot's store controller is
@@ -543,7 +550,7 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
 
 /// Builds the sorted entry list from the store and program into the entry
 /// region from entry `at` on; returns its length.
-fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u8), DeriveError> {
+fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u16), DeriveError> {
     let effects = 32 * r.work.started.len();
     let out = r
         .parts
@@ -643,7 +650,17 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     set_u16(o, head::COUNT, n as u16);
     set_u16(o, head::FLAGS, flags);
     set_u32(o, head::SPECIAL, special);
-    set_u32(o, head::DYN_CODES, u32::from(dyn_codes));
+    // The seats a host-monarch condition read, for the quiet test (CR 726.2).
+    let seats = if dyn_codes & head::dyn_code::HOST_MONARCH != 0 {
+        quiet::monarch_seats(r.facts)
+    } else {
+        0
+    };
+    set_u32(
+        o,
+        head::DYN_CODES,
+        u32::from(dyn_codes) | (u32::from(seats) << head::MONARCH_SEATS_SHIFT),
+    );
     // The fresh mask carries the bit the pull reads with it (gx-state
     // `set_dyn`): set only when the last build saw a live-zone dynamic static.
     r.parts.dr.set_dyn(dyn_codes != 0);
