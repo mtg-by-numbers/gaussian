@@ -676,6 +676,7 @@ pub enum Effect {
     /// control dies, ...".
     DelayedTrigger(Box<crate::ability::DelayedTrigger>),
     // SB-ATTACH (IR 93)
+    // SB-ATTACH (IR 96)
     /// Attach `what` to `to` (CR 701.3a): "attach this Equipment to target
     /// creature you control", "attach target Aura you control to target
     /// creature". Nothing happens when it cannot be attached to that object
