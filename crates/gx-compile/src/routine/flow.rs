@@ -32,7 +32,7 @@ mod count;
 
 use super::{Compiled, Text, amount, filter_ref_regs, resolve_obj, set_filter};
 use crate::filter::{self, Refusal, Site, Subtypes};
-use cmps::{code, negate, refuse, swap};
+use cmps::{code, monarch, negate, refuse, swap};
 use count::count_set;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, Effect, Recipient};
@@ -255,14 +255,9 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         Effect::Intervening(C::OnEvent(_)) if t.pc() == t.prologue => {}
         // CR 603.10a, 603.4: the subject as it last existed never changes; the row's test holds.
         Effect::Intervening(C::SubjectHadCounters) if t.trigger && t.pc() == t.prologue => {}
-        // CR 603.4: false on resolution, the ability does nothing. The target
-        // copies precede it but are not effects (CR 608.2h).
-        Effect::Intervening(k) if t.pc() == t.prologue => {
-            let d = test(k, c, t)?;
-            let next = t.pc() + 2;
-            t.lines.push(format!("JUMP_IF {d}, #{next}"));
-            t.lines.push("RET".into());
-        }
+        // CR 603.4, 608.2a: false on resolution, the ability does nothing. The
+        // target copies precede it but are not effects (CR 608.2h).
+        Effect::Intervening(k) if t.pc() == t.prologue => cmps::retest(k, c, t)?,
         Effect::Intervening(_) => return Err("compile:intervening if not first".into()),
         _ => return Err("engine:flow".into()),
     }
@@ -649,6 +644,12 @@ pub(super) fn cond(b: &Body, on: Option<On>, st: &Subtypes) -> Result<Cond, Refu
     let Some(Effect::Intervening(k)) = b.effects.first() else {
         return Ok(Cond::NONE);
     };
+    if crate::toggle::on("intervening-on-resolve-only") {
+        return Ok(Cond::NONE);
+    }
+    if let Some(row) = monarch(k)? {
+        return Ok(row);
+    }
     Ok(match fold(k)? {
         Fold::Count(s, op, n) => {
             let (f, excluded, kind) = count_set(&s, on)?;

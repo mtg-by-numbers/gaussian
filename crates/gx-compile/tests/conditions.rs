@@ -245,3 +245,32 @@ fn a_bound_count_ladder_compiles() {
     let got = compile(&body, &Subtypes::default());
     assert!(got.is_ok(), "{:?}", got.err());
 }
+
+/// CR 603.4, 726.2: "at the beginning of your upkeep, if you're the monarch"
+/// is a row condition (`cond::MONARCH`) tested when the step begins, and the
+/// same test again on resolution, a `GET` of `prop::MONARCH` ahead of the
+/// effect.
+#[test]
+fn the_monarch_as_an_intervening_if_is_a_row_condition() {
+    let r = trigger_row(Cond::Monarch(PlayerRef::You)).expect("compiles");
+    let t = &r.triggers[0];
+    assert_eq!((t.cond.kind, t.cond.value), (cond::MONARCH, 0));
+    let ops: Vec<Instr> = t
+        .ops
+        .iter()
+        .map(|o| Instr::decode(*o).expect("a compiled op decodes"))
+        .collect();
+    let get = ops.iter().position(|i| i.op == Opcode::Get);
+    let ret = ops.iter().position(|i| i.op == Opcode::Ret);
+    assert!(get.is_some() && get < ret, "{ops:?}");
+    let get = &ops[get.unwrap_or(0)];
+    assert_eq!(get.args[2], Arg::Imm(u16::from(prop::MONARCH)), "{ops:?}");
+}
+
+/// Another player's monarchy is no row test the engine reads: it refuses by
+/// name.
+#[test]
+fn another_players_monarchy_as_an_intervening_if_refuses() {
+    let why = trigger_row(Cond::Monarch(PlayerRef::EventSubject)).expect_err("refuses");
+    assert_eq!(why, "engine:intervening if Monarch other");
+}

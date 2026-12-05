@@ -18,7 +18,8 @@
 //!    lands excepted), Commander-legal (a card with no legality row is
 //!    unknown and allowed), with the mana value closest to the blocked
 //!    card's, ties to the lowest Oracle id. A land stands in for a land
-//!    that makes only colours inside the identity.
+//!    that makes only colours inside the identity. A list with no commander
+//!    (a two-seat Limited run) uses the colours of its own cards instead.
 //! 3. A card with no candidate is reported (`no stand-in: <type>, identity
 //!    <bits>`) and the list is not playable.
 //!
@@ -346,6 +347,14 @@ pub fn stand_in(lines: &[Resolved], pool: &Pool, stock: &Stock) -> StoodIn {
                 )),
             }
         }
+    }
+    // A list with no commander (a two-seat Limited run) has no identity to
+    // keep inside: its stand-ins stay inside the colours its own cards have.
+    if !lines.iter().any(|r| r.line.section == Section::Commander) {
+        bound = lines
+            .iter()
+            .filter_map(|r| r.oracle.as_deref().and_then(|id| stock.facts(id)))
+            .fold(0, |b, f| b | f.identity);
     }
     for (i, r) in lines.iter().enumerate() {
         if r.line.section == Section::Commander {
