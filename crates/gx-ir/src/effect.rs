@@ -568,6 +568,7 @@ pub enum Effect {
         counter: Counter,
     },
     // SB-UNTAP (IR 80)
+    // SB-UNTAP (IR 81)
     /// The objects of the set don't untap during their controller's next
     /// untap step (CR 502.3, 611.2a): the controller each has as this
     /// resolves (CR 608.2h), once.
