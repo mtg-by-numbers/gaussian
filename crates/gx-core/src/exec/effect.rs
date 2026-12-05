@@ -545,6 +545,10 @@ impl Exec<'_> {
                     .find(|&s| free(r.locked_free, s) && sets & 1 << s == 0);
                 Some(match s {
                     Some(s) => s,
+                    // Mutant: a full pool never reclaims, and the effect is dropped.
+                    None if gx_state::mutant::on("emptied-locked-set-not-reclaimed") => {
+                        return Ok(());
+                    }
                     None => self.reclaim_empty_set(g, sets, pc)?,
                 })
             };
