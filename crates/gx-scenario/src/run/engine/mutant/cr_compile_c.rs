@@ -40,6 +40,10 @@ group! {
     /// "That player" for the controller of the creature that died is the
     /// trigger's own controller (wrong, CR 608.2h).
     EventSubjectControllerIsYou,
+    /// "Target creature deals damage to each other creature and each
+    /// opponent": the spell itself is the source, so the creature's lifelink
+    /// never applies (wrong, CR 120.2, 120.3f).
+    UnionDamageSourceIsSpell,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -103,6 +107,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2h"],
         &["a-dies-trigger-names-the-dying-creatures-controller-by-card"],
     ),
+    (
+        M::UnionDamageSourceIsSpell,
+        &["608.2h"],
+        &["a-target-creature-deals-damage-to-each-other-creature-and-opponent"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -117,6 +126,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BoundCountClobbered, "gx-compile::routine::flow"),
     (M::MonarchResolveCheckSkipped, "gx-compile::routine::flow"),
     (M::EventSubjectControllerIsYou, "gx-front::lower::filter"),
+    (M::UnionDamageSourceIsSpell, "gx-front::lower::ability::unions"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -133,5 +143,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::BoundCountClobbered => "bound-count-clobbered",
         M::MonarchResolveCheckSkipped => "monarch-resolve-check-skipped",
         M::EventSubjectControllerIsYou => "event-subject-controller-is-you",
+        M::UnionDamageSourceIsSpell => "damage-union-source-is-spell",
     }
 }

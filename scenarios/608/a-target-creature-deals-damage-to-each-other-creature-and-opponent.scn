@@ -1,0 +1,40 @@
+# A real card (by Oracle id; the name here is invented): "target creature you
+# control deals damage equal to its power to each other creature and each
+# opponent". The amount is the target creature's power read as the spell
+# resolves (CR 608.2h), and that creature, not the spell, is the source of each
+# damage event (CR 120.2), so its lifelink gains its controller life for each:
+# for the other creature of theirs, the opponent's creature and the opponent.
+# The mutant makes the spell the source: no lifelink, so the life total fails.
+scenario a-target-creature-deals-damage-to-each-other-creature-and-opponent
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag damage oracle
+def "Rolling Blow" oracle f61680da-606e-4d16-b0a0-361aa5210901
+def "Lifelink Stand-in" oracle 5e95618c-4f58-4ae9-9e5e-deffd5e210a4
+
+[setup]
+card p1 hand "Rolling Blow" as @blow
+card p1 battlefield "Lifelink Stand-in" as @hound
+card p1 battlefield "Lifelink Stand-in" as @mine
+card p2 battlefield "Lifelink Stand-in" as @theirs
+mana p1 {3}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @blow target @hound
+p1 pass
+p2 pass
+
+[expect]
+zone @mine graveyard
+zone @theirs graveyard
+zone @hound battlefield
+damage @hound 0
+life p2 18
+life p1 26
+events DamageDealt 3
