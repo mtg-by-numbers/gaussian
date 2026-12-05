@@ -115,7 +115,7 @@ groups! {
     m1p_reveal::M1pReveal + HOMES + SCOPED + PLAN,
     m1p_permit::M1pPermit + HOMES + SCOPED + PLAN + POINTS,
     m1p_raid::M1pRaid + HOMES + SCOPED + PLAN,
-    m1p_history::M1pHistory + HOMES + SCOPED + PLAN,
+    m1p_history::M1pHistory + HOMES + SCOPED + PLAN + POINTS,
     m1p_copytok::M1pCopytok + HOMES + SCOPED + PLAN,
     m1p_created::M1pCreated + HOMES + SCOPED + PLAN + POINTS,
     m1p_dmgrepl::M1pDmgrepl + HOMES + SCOPED + PLAN + POINTS,
