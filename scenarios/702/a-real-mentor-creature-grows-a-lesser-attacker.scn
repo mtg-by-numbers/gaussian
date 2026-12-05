@@ -1,0 +1,51 @@
+# CR 702.134a: "Mentor" means "Whenever this creature attacks, put a +1/+1
+# counter on target attacking creature with lesser power." The real creature
+# (Oracle id 77cff683-013c-4568-8ae0-f86ef0590fe1, a 3/1 with mentor) attacks
+# beside a vanilla 2/2 and a vanilla 3/3: only the 2/2 has lesser power, so it is the only
+# legal target, and it gets the counter. Four seats: the attack goes to p2.
+scenario a-real-mentor-creature-grows-a-lesser-attacker
+cites 702.134a
+source cr-rule 702.134a
+seats 4
+format commander
+tag keyword trigger combat counter oracle multiplayer
+def "Drill Captain" oracle 77cff683-013c-4568-8ae0-f86ef0590fe1
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Field Ox" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Drill Captain" as @captain
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Field Ox" as @ox
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @captain p2
+p1 attack @hound p2
+p1 attack @ox p2
+
+[expect]
+decision p1 choose
+offered target @hound
+not-offered target @ox
+not-offered target @captain
+
+[actions]
+p1 choose target @hound
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @hound +1/+1 1
+stats @hound 3 3
+counter @ox +1/+1 0

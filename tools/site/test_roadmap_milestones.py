@@ -81,3 +81,43 @@ class Committed(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Links(unittest.TestCase):
+    """Every row links to its work (owner 12-05): its milestone, with counts when the build has facts."""
+
+    def test_a_row_with_only_a_milestone_renders_a_milestone_link(self):
+        items = roadmap.link_items(row("A1", milestone=4))
+        self.assertEqual(items, [("milestone 4", f"{roadmap.REPO_URL}/milestone/4")])
+
+    def test_a_list_renders_each_milestone_beside_the_hand_written_links(self):
+        items = roadmap.link_items(row("A1", milestone=[4, 5], links={"issues": [7], "label": "bug"}))
+        urls = [u for _, u in items]
+        self.assertEqual(urls[:2], [f"{roadmap.REPO_URL}/milestone/4", f"{roadmap.REPO_URL}/milestone/5"])
+        self.assertIn(f"{roadmap.REPO_URL}/issues/7", urls)
+        self.assertTrue(any("label" in u for u in urls))
+
+    def test_live_counts_ride_the_milestone_link(self):
+        r = row("A1", milestone=4)
+        r["_ms"] = {4: {"open": 3, "closed": 2}}
+        self.assertEqual(roadmap.link_items(r)[0][0], "milestone 4 (3 open, 2 closed)")
+
+    def test_the_table_shows_the_links(self):
+        text = roadmap.table(data(row("A1", milestone=4, measure="m"), row("A2", milestone=4, links={"issues": [9]}, measure="m")))
+        self.assertIn(f"[milestone 4]({roadmap.REPO_URL}/milestone/4)", text)
+        self.assertIn(f"[#9]({roadmap.REPO_URL}/issues/9)", text)
+
+    def test_an_open_row_that_renders_no_link_fails(self):
+        for state in ("active", "planned"):
+            bad = roadmap.link_problems(data(row("A1", state=state)))
+            self.assertEqual(len(bad), 1, state)
+            self.assertIn("A1", bad[0])
+        self.assertEqual(roadmap.link_problems(data(row("A1", state="done"))), [])
+        self.assertEqual(roadmap.link_problems(data(row("A1", milestone=4))), [])
+
+    def test_a_milestone_row_is_not_called_unlinked(self):
+        facts = {"issues": {}, "pulls": [], "milestones": {"4": {"state": "open", "title": "T"}}}
+        out = rl.derive(data(row("A1", milestone=4), row("A2")), facts)
+        a1, a2 = out["sections"][0]["rows"]
+        self.assertFalse(a1.get("_unlinked"))
+        self.assertTrue(a2.get("_unlinked"))

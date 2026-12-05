@@ -379,17 +379,26 @@ fn search_diverge_siblings_off_is_labelled() {
 fn search_leaf_settle_is_labelled() {
     use gx_search::sim::{Config, Settle};
     use play::search::{Search, Strategy};
-    let t = "\n[seat.search]\nleaf_settle = \"stack\"\n";
+    let t = "\n[seat.search]\nleaf_settle = \"none\"\n";
+    // SRCH-FLIP2: a seat that leaves the key out settles, and its label is bare.
+    let d = RunFile::parse(
+        Path::new("f.toml"),
+        &search_file("\n[seat.search]\n"),
+        play::policies(),
+    )
+    .unwrap();
+    assert_eq!(d.seats[0].search.unwrap().config.leaf_settle, Settle::Stack);
+    assert_eq!(d.seats[0].label(), "search");
     let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), play::policies()).unwrap();
     let want = Search {
         strategy: Strategy::Tree,
         config: Config {
-            leaf_settle: Settle::Stack,
+            leaf_settle: Settle::None,
             ..Config::DEFAULT
         },
     };
     assert_eq!(rf.seats[0].search, Some(want));
-    assert_eq!(rf.seats[0].label(), "search[leaf_settle=stack]");
+    assert_eq!(rf.seats[0].label(), "search[leaf_settle=none]");
     let bad = search_file("\n[seat.search]\nleaf_settle = \"later\"\n");
     assert!(RunFile::parse(Path::new("f.toml"), &bad, play::policies()).is_err());
 }

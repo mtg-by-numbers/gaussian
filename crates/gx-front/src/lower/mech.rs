@@ -42,6 +42,7 @@ use gx_ir::tokens::{CreateTokens, TokenFace};
 use gx_ir::value::{Cmp, Value as Num};
 
 mod kw2;
+pub mod kw3;
 
 /// The kinds this module lowers (added to the lowering's own list).
 pub const LOWERED: &[&str] = &[
@@ -88,7 +89,7 @@ pub fn missing(kinds: &std::collections::BTreeSet<String>) -> impl Iterator<Item
     kinds
         .iter()
         .filter_map(|k| k.strip_prefix("Mechanic::"))
-        .filter(|m| !MECHANICS.contains(m))
+        .filter(|m| !MECHANICS.contains(m) && !kw3::MECHANICS.contains(m))
         .map(|m| format!("engine:mechanic {m}"))
 }
 
@@ -471,7 +472,7 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         // bottom in a random order." The first link id is 0: the face's own
         // hideaway pair is the only one it prints.
         "Hideaway" => hideaway(x, &refused),
-        _ => Err(refused()),
+        _ => kw3::mechanic(name, x).unwrap_or_else(|| Err(refused())),
     }
 }
 

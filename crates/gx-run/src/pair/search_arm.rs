@@ -37,7 +37,10 @@
 //! The last tree suffix, `-hbot` (SRCH-WALK1), is not a [`Config`] field: the
 //! tree walks with `hbot` (its card facts attached, [`WithFacts`]) instead of
 //! `heuristic`, and the arm's own base answers come from `hbot` too. See
-//! [`Walk`].
+//! [`Walk`]. Since SRCH-FLIP2 (docs/hld/00-decisions.md, D26) a tree arm
+//! settles its leaves and walks with `hbot` unless told otherwise: `-nosettle`
+//! (`leaf_settle: Settle::None`) and `-heuristic` (the `heuristic` walk) name
+//! the earlier arms, and `-settle` and `-hbot` stay accepted as the defaults.
 //!
 //! Every tree search adds to process-wide counters that [`report`] prints at
 //! the end of a run (the cost row: searches, nodes, decisions walked and
@@ -71,7 +74,7 @@ const TT_ENTRIES: u32 = 4096;
 pub const FORMS: &str = "search-flat, search-flat-<sims>, search-tree, search-tree-<sims>, \
      and on the tree after the simulations the suffixes -tt, -skip, -opp<N> (0..=6), -pay<N> \
      (1..=3), -leaf1 or -w<life>.<hand>.<permanents>.<stats>.<commander> (a leaf weight row, each \
-     0..=99), -settle, -hbot, in that order, each once; search-tree-tt[-<sims>] is an alias of \
+     0..=99), -settle or -nosettle, -hbot or -heuristic, in that order, each once; search-tree-tt[-<sims>] is an alias of \
      search-tree[-<sims>]-tt";
 
 /// Which search an arm runs.
@@ -87,9 +90,10 @@ pub enum Kind {
 /// own non-searched decisions with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Walk {
-    /// The registry's `heuristic` (the default).
+    /// The registry's `heuristic` (`-heuristic`; the flat strategy's only walk).
     Heuristic,
-    /// `hbot`, with the run's card facts attached (`-hbot`).
+    /// `hbot`, with the run's card facts attached (`-hbot`, the tree's default
+    /// since SRCH-FLIP2).
     Hbot,
 }
 
@@ -252,12 +256,20 @@ fn tree_option(t: &str, cfg: &mut Config, walk: &mut Walk) -> Option<Option<u8>>
             cfg.leaf = Leaf::Weighted(weights(&t[1..])?);
             5
         }
-        "settle" => {
-            cfg.leaf_settle = Settle::Stack;
+        "settle" | "nosettle" => {
+            cfg.leaf_settle = if t == "settle" {
+                Settle::Stack
+            } else {
+                Settle::None
+            };
             6
         }
-        "hbot" => {
-            *walk = Walk::Hbot;
+        "hbot" | "heuristic" => {
+            *walk = if t == "hbot" {
+                Walk::Hbot
+            } else {
+                Walk::Heuristic
+            };
             7
         }
         _ => return Some(None),
@@ -270,7 +282,11 @@ fn tree_option(t: &str, cfg: &mut Config, walk: &mut Walk) -> Option<Option<u8>>
 /// most once and in that order. `-tt` before `-<sims>` is the one alias.
 fn parse(kind: Kind, rest: &str) -> Option<(Kind, Config, Walk)> {
     let mut cfg = Config::DEFAULT;
-    let mut walk = Walk::Heuristic;
+    let mut walk = if kind == Kind::Tree {
+        Walk::Hbot
+    } else {
+        Walk::Heuristic
+    };
     let mut toks = rest.split('-');
     if toks.next() != Some("") {
         return None;
@@ -579,186 +595,4 @@ impl Arm for SearchArm<'_> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn names_resolve() {
-        assert_eq!(
-            config("search-flat"),
-            Some(Ok((Kind::Flat, Config::DEFAULT)))
-        );
-        assert_eq!(
-            config("search-tree"),
-            Some(Ok((Kind::Tree, Config::DEFAULT)))
-        );
-        let (k, c) = config("search-flat-16").unwrap().unwrap();
-        assert_eq!((k, c.sims, c.walk_cap), (Kind::Flat, 16, 48));
-        assert_eq!(c.candidates, Config::DEFAULT.candidates);
-        let (k, c) = config("search-tree-400").unwrap().unwrap();
-        assert_eq!((k, c.sims, c.walk_cap), (Kind::Tree, 400, 48));
-        assert!(!c.tt);
-        let (k, c) = config("search-tree-tt").unwrap().unwrap();
-        assert_eq!(
-            (k, c),
-            (
-                Kind::Tree,
-                Config {
-                    tt: true,
-                    ..Config::DEFAULT
-                }
-            )
-        );
-        let (k, c) = config("search-tree-tt-80").unwrap().unwrap();
-        assert_eq!((k, c.sims, c.walk_cap, c.tt), (Kind::Tree, 80, 48, true));
-        assert_eq!(c.candidates, Config::DEFAULT.candidates);
-        assert!(config("heuristic").is_none());
-        for bad in [
-            "search-",
-            "search-trees",
-            "search-flat-",
-            "search-flat-0",
-            "search-flat-x",
-            "search-flatx",
-            "search-flat-tt",
-            "search-tree-",
-            "search-tree-0",
-            "search-tree-+5",
-            "search-tree-tt-",
-            "search-tree-tt-0",
-            "search-tree-tt-+5",
-            "search-tree-ttx",
-        ] {
-            let e = config(bad).unwrap().unwrap_err();
-            assert!(e.contains(FORMS), "{bad}: {e}");
-        }
-    }
-
-    #[test]
-    fn knob_suffixes() {
-        let (k, c) = config("search-tree-100-skip-opp2-pay3").unwrap().unwrap();
-        assert_eq!(k, Kind::Tree);
-        assert_eq!(
-            c,
-            Config {
-                sims: 100,
-                walk_cap: 48,
-                skip_pass: true,
-                opponent_limit: 2,
-                payment_plans: 3,
-                ..Config::DEFAULT
-            }
-        );
-        let (_, c) = config("search-tree-100-opp0").unwrap().unwrap();
-        assert_eq!(
-            c,
-            Config {
-                sims: 100,
-                walk_cap: 48,
-                opponent_nodes: false,
-                ..Config::DEFAULT
-            }
-        );
-        let (_, c) = config("search-tree-tt-100").unwrap().unwrap();
-        assert_eq!(config("search-tree-100-tt").unwrap().unwrap().1, c);
-        let (_, c) = config("search-tree-skip").unwrap().unwrap();
-        assert_eq!(
-            c,
-            Config {
-                skip_pass: true,
-                ..Config::DEFAULT
-            }
-        );
-        let (_, c) = config("search-tree-100-leaf1-settle").unwrap().unwrap();
-        assert_eq!(
-            c,
-            Config {
-                sims: 100,
-                walk_cap: 48,
-                leaf: Leaf::Played,
-                leaf_settle: Settle::Stack,
-                ..Config::DEFAULT
-            }
-        );
-        let hb = |n: &str| spec(n).unwrap().map(|(_, c, w)| (c, w));
-        let (c, w) = hb("search-tree-100-leaf1-settle-hbot").unwrap();
-        assert_eq!(
-            (c.sims, c.leaf, c.leaf_settle),
-            (100, Leaf::Played, Settle::Stack)
-        );
-        assert_eq!(w, Walk::Hbot);
-        let (c, w) = hb("search-tree-hbot").unwrap();
-        assert_eq!((c, w), (Config::DEFAULT, Walk::Hbot));
-        let (c, w) = hb("search-tree-tt-100-hbot").unwrap();
-        assert!(c.tt && c.sims == 100 && w == Walk::Hbot);
-        assert_eq!(hb("search-tree-100").unwrap().1, Walk::Heuristic);
-        assert_eq!(config("search-tree-100-hbot").unwrap().unwrap().1.sims, 100);
-        let (_, c) = config("search-tree-100-pay2-settle").unwrap().unwrap();
-        assert!(c.payment_plans == 2 && c.leaf_settle == Settle::Stack && c.leaf == Leaf::Played);
-        let (_, c) = config("search-tree-100-tt-skip-opp6-pay1")
-            .unwrap()
-            .unwrap();
-        assert!(c.tt && c.skip_pass && c.opponent_limit == 6 && c.payment_plans == 1);
-        // A weight row is an arm (LEAF-1): the plain and played rows by their
-        // numbers, and a row no named leaf has.
-        let row = |n: &str| config(n).unwrap().unwrap().1.leaf.weights();
-        assert_eq!(row("search-tree-100-w1.2.1.1.2"), Weights::PLAIN);
-        assert_eq!(row("search-tree-100-w1.2.3.1.2-settle"), Weights::PLAYED);
-        assert_eq!(row("search-tree-100-leaf1"), Weights::PLAYED);
-        // A sixth entry weighs a spell on the stack (LEAF-3); left out, it is 0.
-        assert_eq!(row("search-tree-100-w1.2.3.1.2.2"), Weights::COUNTED);
-        assert_eq!(row("search-tree-100-w1.2.3.1.2.0"), Weights::PLAYED);
-        let (_, c) = config("search-tree-100-w1.0.3.1.2-settle")
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            (c.leaf, c.leaf_settle),
-            (
-                Leaf::Weighted(Weights {
-                    hand: 0,
-                    ..Weights::PLAYED
-                }),
-                Settle::Stack
-            )
-        );
-        for bad in [
-            "search-tree-100-w",
-            "search-tree-100-w1.2.3.1",
-            "search-tree-100-w1.2.3.1.-2",
-            "search-tree-100-w1.2.100.1.2",
-            "search-tree-100-w1.2.3.1.2.2.0",
-            "search-tree-100-w1.2.3.1.2.100",
-            "search-tree-100-w1.2.3.1.2.",
-            "search-tree-100-leaf1-w1.2.3.1.2",
-            "search-tree-100-settle-w1.2.3.1.2",
-            "search-flat-100-w1.2.3.1.2",
-            "search-tree-100-opp2-skip",
-            "search-tree-100-skip-tt",
-            "search-tree-100-opp7",
-            "search-tree-100-opp",
-            "search-tree-100-opp+2",
-            "search-tree-100-pay0",
-            "search-tree-100-pay4",
-            "search-tree-100-pay2-opp2",
-            "search-tree-100-skip-skip",
-            "search-tree-100-settle-leaf1",
-            "search-tree-100-leaf1-leaf1",
-            "search-tree-100-settle-settle",
-            "search-tree-100-leaf2",
-            "search-tree-100-hbot-settle",
-            "search-tree-100-hbot-hbot",
-            "search-tree-100-hbot-leaf1",
-            "search-tree-100-hbots",
-            "search-flat-100-hbot",
-            "search-flat-hbot",
-            "search-flat-100-leaf1",
-            "search-flat-100-settle",
-            "search-flat-100-skip",
-            "search-flat-100-opp2",
-            "search-flat-100-pay2",
-        ] {
-            let e = config(bad).unwrap().unwrap_err();
-            assert!(e.contains(FORMS), "{bad}: {e}");
-        }
-    }
-}
+mod tests;

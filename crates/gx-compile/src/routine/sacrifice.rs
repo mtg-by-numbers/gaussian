@@ -9,6 +9,7 @@
 //! | `SacrificeN { players: One(p), set, count: n }` | `ADD rK, seat, #(n << 8)`; `CHOOSE_OBJ r0, #f, rK`; `MOVE_SET s0, #3, #2` (`p` is you, a target, or the event's player) | 701.21a |
 //! | `Sacrifice { players: One(You), set, one: false }` (the set's filter holds `Controller(You)`) | as the `All` row below: every match is the sacrificer's | 701.21a |
 //! | `Sacrifice { players: All, set, one: false }` | `BATCH_OPEN`; `FOR_EACH_OBJ r, #f, #end`; `MOVE r, #3, #2`; `NEXT`; `BATCH_CLOSE` | 701.21a, 101.4 |
+//! | `Sacrifice { players: One(You), set: One(Source), one: false }` ("sacrifice this") | `GET rK, ctx.self, #CONTROLLER`; `EQ rK, rK, you`; `JUMP_IF rK, #move`; `JUMP #end`; `MOVE ctx.self, #3, #2` (a source that left is a new object and its dead register skips the move; one another player controls is not sacrificed) | 701.21a, 400.7 |
 //!
 //! | `Count(Moved(i))` after effect `i`'s choice sacrifice | `COUNT_SET rD, sN, #0` over the register the sacrifice's `MOVE_SET` filled | 608.2c, 400.7j |
 //! | `Destroy(set)` effect `i` that a later `Count(Moved(i))` reads | `SET_OP sN, sN, #0`; `FOR_EACH_OBJ r, #f, #end`; `SET_ADD sN, r, #0`; `NEXT`; `MOVE_SET sN, #3, #1` (indestructible members are spared, a member a replacement sent elsewhere is dropped); every other `Destroy` keeps its batch loop | 701.8a, 614.1a |
@@ -37,7 +38,7 @@
 use super::{Compiled, Text, each_obj, filter_ref_regs, player, targets};
 use crate::filter::Refusal;
 use gx_ir::effect::{Body, Destination, Effect};
-use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 
 /// Conjoins `Filter::Controller(Relation::Opponent)` into `f`, flattening
 /// when `f` is already `Filter::AllOf` (CR 102.3, 109.5).
@@ -111,6 +112,9 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     }
     if !c.adds.is_empty() {
         return Err("engine:sacrifice in a mana ability".into());
+    }
+    if !*one && *set == ObjSet::One(ObjRef::Source) {
+        return source(players, t);
     }
     if !*one {
         return match players {
@@ -186,6 +190,38 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, {seat}"));
     t.lines.push(format!("MOVE_SET s{set_reg}, #3, #2"));
     record_this_way(t);
+    Ok(())
+}
+
+/// "Sacrifice this" (CR 701.21a): the ability's controller sacrifices the
+/// source only while it is the same object (CR 400.7) and they control it.
+/// The controller test reads a dead register once the source is gone, so
+/// neither jump of the guard is taken and the move is skipped.
+fn source(players: &PlayerSet, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if *players != PlayerSet::One(PlayerRef::You) {
+        return Err("engine:sacrifice players".into());
+    }
+    if t.batched {
+        return Err("engine:sacrifice this in a batch".into());
+    }
+    let you = player(&PlayerRef::You, t)?;
+    let k = t.reg()?;
+    t.lines.push(format!(
+        "GET r{k}, ctx.self, #{}",
+        gx_prog::filter::prop::CONTROLLER
+    ));
+    t.lines.push(format!("EQ r{k}, r{k}, {you}"));
+    let at = t.pc();
+    // Test-only wrong compile (docs/hld/16-scenarios.md, "Oracle faces"):
+    // the pass jump skips the move too.
+    let pass = if crate::toggle::on("sacrifice-this-skipped") {
+        at + 3
+    } else {
+        at + 2
+    };
+    t.lines.push(format!("JUMP_IF r{k}, #{pass}"));
+    t.lines.push(format!("JUMP #{}", at + 3));
+    t.lines.push("MOVE ctx.self, #3, #2".into());
     Ok(())
 }
 
