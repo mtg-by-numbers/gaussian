@@ -21,8 +21,12 @@ requests only; a merge-queue group holds several pull requests at once and is no
 """
 import argparse
 import fnmatch
+import os
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import diffbase  # noqa: E402
 
 # The census floors, the files the workflow's `raise the census floors` step writes
 # (GX_CENSUS_PIN=1). They are the only part of its patch that moves a count: the red-first step's
@@ -85,6 +89,9 @@ def strays(paths):
 
 
 def changed(base):
+    base, note = diffbase.diff_base(base)
+    if note:
+        print(note)
     out = subprocess.run(["git", "diff", "--name-only", "--no-renames", base, "HEAD"],
                          capture_output=True, text=True)
     if out.returncode != 0:

@@ -27,6 +27,7 @@ import tomllib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scope import glob_match  # noqa: E402
+import diffbase  # noqa: E402
 
 FILE = "tools/ci/lanes.toml"
 NAME = re.compile(r"^[a-z][a-z0-9-]*$")
@@ -104,9 +105,12 @@ def main(argv=None, env=None):
     except ValueError as err:  # tomllib.TOMLDecodeError is a ValueError
         print("lanes: %s at %s does not load: %s" % (FILE, a.base, err))
         return 1
-    diff = git("diff", "--name-only", "--no-renames", a.base, "HEAD")
+    since, note = diffbase.diff_base(a.base)
+    if note:
+        print(note)
+    diff = git("diff", "--name-only", "--no-renames", since, "HEAD")
     if diff.returncode != 0:
-        print("lanes: cannot read the diff since %s: %s" % (a.base, diff.stderr.strip()))
+        print("lanes: cannot read the diff since %s: %s" % (since, diff.stderr.strip()))
         return 1
     head_ref = a.head_ref or env.get("GITHUB_HEAD_REF") or git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
     known = True
