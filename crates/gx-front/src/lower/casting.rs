@@ -12,7 +12,10 @@
 //!   one non-random discard or one sacrifice (and at most one mana part), to
 //!   `Casting::AdditionalCost` (CR 601.2b, 601.2h, 118.8);
 //! - an `AlternativeCost` whose every part is mana or one tap of `n` untapped
-//!   permanents its caster controls (CR 601.2b, 118.9).
+//!   permanents its caster controls (CR 601.2b, 118.9);
+//! - a `Flash` permission whose additional cost is mana only ("as though it
+//!   had flash if you pay {2} more"), to `Casting::FlashFor` (CR 601.3c,
+//!   702.8a); any other cost is `shape:flash cost`.
 //!
 //! Refused by shape, each counted under its own name:
 //! `shape:additional cost parts` (any other part, a second non-mana part, a
@@ -24,7 +27,7 @@
 //! rider that is not the flashback exile), `shape:flashback cost` (a cost with
 //! a part that is not mana), `shape:cost amount` (an amount that counts) and
 //! `shape:cost symbol`.
-//! Any other `CastingRule` (flash, spend as any type, ...) returns `None`:
+//! Any other `CastingRule` (spend as any type, ...) returns `None`:
 //! today's refusal by its kind.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
@@ -48,13 +51,14 @@ pub const KINDS: &[&str] = &[
     "CastingRule::ReduceCost",
     "CastingRule::AdditionalCost",
     "CastingRule::If",
+    "CastingRule::Flash",
     "CostRepetition::Once",
     // The permission's `leave_stack`, checked to be exile (CR 702.34a).
     "Destination::Exile",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "casting/5";
+pub const VERSION: &str = "casting/6";
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
@@ -397,6 +401,18 @@ fn alternative(cost: &Value) -> Result<Casting, Refusal> {
     Ok(Casting::AlternativeCost(Box::new(Cost { parts: out })))
 }
 
+/// `Flash { additional_cost }` (CR 601.3c, 702.8a): cast as though it had
+/// flash for a mana surcharge.
+fn flash_for(v: &Value) -> Result<Casting, Refusal> {
+    let cost = v
+        .get("additional_cost")
+        .ok_or_else(|| shape("flash cost"))?;
+    match mana_cost(cost, "flash cost")? {
+        Some(p) if !p.is_empty() => Ok(Casting::FlashFor(p)),
+        _ => Err(shape("flash cost")),
+    }
+}
+
 /// The ability a `Casting` or `CostBranch` ability's arguments `x` lower to, or `None` for today's `Ability::<kind>` refusal (`super::ability::ability`).
 pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     let Some((k, v)) = only(x) else {
@@ -411,6 +427,7 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
         "ReduceCost" => reduce(v),
         "AdditionalCost" => additional(v),
         "AlternativeCost" => alternative(v),
+        "Flash" => flash_for(v),
         "If" => Err(shape("conditional cast cost")),
         _ => return None,
     };

@@ -49,6 +49,9 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     // before `cost::total`, so a reduction can reduce them. The plan holds
     // a byte per colour: a generic total past it is a counted capacity
     // stall, never a cut to the low byte (F30).
+    // CR 601.2f, 601.3c: a flash-for surcharge is an additional cost, so it
+    // stays when the mana cost is not paid (118.9).
+    super::flash_for::add(cx.g, cx.env.derive.prog, o.slot, fl, &mut base);
     let x = cx.read(at + X_AT, 2);
     let tax = u64::from(announce::command_tax(cx, f, o));
     if let Some(g) = base.get_mut(gx_prog::spell::GENERIC) {

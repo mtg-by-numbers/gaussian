@@ -57,11 +57,12 @@ fn casting_registers_its_kinds() {
         "CastingRule::ReduceCost",
         "CastingRule::AdditionalCost",
         "CastingRule::If",
+        "CastingRule::Flash",
         "CostRepetition::Once",
     ] {
         assert!(casting::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(casting::VERSION, "casting/5");
+    assert_eq!(casting::VERSION, "casting/6");
     let f = families::ALL
         .iter()
         .find(|f| f.name == "casting")
@@ -170,10 +171,22 @@ fn conditional_costs_are_refused() {
     assert_eq!(refusal(branch), "shape:conditional cast cost");
 }
 
-/// Any other casting rule (flash, spending mana as any type) is not this
-/// family's: `None`, today's refusal by its kind.
+/// Any other casting rule (spending mana as any type) is not this family's:
+/// `None`, today's refusal by its kind.
 #[test]
 fn other_casting_rules_are_not_ours() {
     assert!(casting::ability(&json(r#""SpendAsThoughAnyType""#)).is_none());
-    assert!(casting::ability(&json(r#"{"Flash":{"additional_cost":null}}"#)).is_none());
+}
+
+/// CR 601.3c, 702.8a: "as though it had flash if you pay {2} more"
+/// (`9f5277e8`) lowers to `Casting::FlashFor` with the surcharge; a flash
+/// rule whose cost is not mana refuses by name.
+#[test]
+fn flash_for_more_lowers_to_its_surcharge() {
+    let x = r#"{"Flash":{"additional_cost":{"parts":[{"Mana":[{"Generic":2}]}]}}}"#;
+    assert_eq!(lowered(x), Casting::FlashFor(vec![(None, 2)]));
+    assert_eq!(
+        refusal(r#"{"Flash":{"additional_cost":null}}"#),
+        "shape:flash cost"
+    );
 }

@@ -20,6 +20,10 @@ pub mod flag {
     /// `CastCommitted` waits in a `Replace` frame (D4, REVIEW-main F8): the
     /// next entry at 601.2i only closes the mark.
     pub const COMMITTED: u8 = 8;
+    /// The cast used its face's own permission to be cast as though it had
+    /// flash for a surcharge (CR 601.3c, 702.8a): stage `TOTAL` adds it
+    /// (`cast::flash_for`).
+    pub const FLASH_FOR: u8 = 4;
     /// `PushSpell` was proposed (601.2a): a re-entry after a `Replace`
     /// frame only reads where the card went (REVIEW-main-c078104 F24).
     pub const PUSHED: u8 = 16;

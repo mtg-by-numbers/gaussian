@@ -89,4 +89,10 @@ pub enum Casting {
     /// condition holds as the total cost is determined: "this spell costs
     /// {1} less to cast if you control a Wizard".
     If(Box<crate::flow::Cond>, Box<Casting>),
+    // CHUNK-m1plus-costs3 (IR_VERSION 81)
+    /// CR 601.3c, 702.8a: its caster may cast it as though it had flash by
+    /// paying these pips more as an additional cost; the surcharge is paid
+    /// only when the permission is used ("You may cast this spell as though
+    /// it had flash if you pay {2} more to cast it").
+    FlashFor(Pips),
 }
