@@ -1,0 +1,41 @@
+# Artifacts, legendaries, and Sagas are historic (CR 700.6). A real "target
+# nonland historic permanent" spell offers an artifact, a legendary creature
+# and a Saga, and does not offer a plain creature or a land.
+scenario historic-means-artifact-legendary-or-saga
+cites 700.6
+source cr-rule 700.6
+seats 4
+format commander
+tag filter supertype subtype oracle
+def "Legend Recall" oracle a92edf30-6c7f-481c-855e-2a7dc4963ea7
+def "Rune Brace" oracle 00573e77-8ff6-4acb-8683-8827d965288f
+def "Stout Hero" oracle 014d0bcd-b80f-4c43-8f00-f4c31e8f3370
+def "Tide Chronicle" oracle 83f426db-3b25-4407-afd0-0465e3900c24
+def "Plain Bear" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+def "Pale Flat" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Legend Recall" as @recall
+card p2 battlefield "Rune Brace" as @artifact
+card p2 battlefield "Stout Hero" as @legend
+card p2 battlefield "Tide Chronicle" as @saga
+card p2 battlefield "Plain Bear" as @plain
+card p2 battlefield "Pale Flat" as @land
+mana p1 {W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @recall
+
+[expect]
+decision p1 choose
+offered target @artifact
+offered target @legend
+offered target @saga
+not-offered target @plain
+not-offered target @land

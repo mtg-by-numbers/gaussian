@@ -34,7 +34,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 700.4 | "Dies" means battlefield to graveyard | `gx-compile::filter` zone-move kind (`scenarios/700/dies-means-battlefield-to-graveyard-only.scn` covers the rule and its exile and mill negatives) | `compile` | follows; gx follows (dies-means-battlefield-to-graveyard-only) |
 | 700.5 | Devotion counts coloured mana symbols | `Expr::Devotion(mask)` (`gx-compile::routine::arith`): a loop over the permanents you control summing `GET`'s mana-symbols property, the colour mask in the operand's high byte (`gx-core::exec::each`, which counts a hybrid or Phyrexian symbol once for each of its colours in the mask and a generic or colourless symbol never; `scenarios/700/devotion-drain-gains-what-was-lost.scn`, `DevotionCountsEveryColour`) | `compile` | follows |
 | 700.5a | Effects that modify devotion | `gx-core::exec` devotion op reads `ce` modifiers | `op` | partial: modifier absent |
-| 700.6 | "Historic" | `gx-compile::filter` signature bits | `compile` | follows |
+| 700.6 | "Historic" | `gx-compile::filter` signature bits (`scenarios/700/historic-means-artifact-legendary-or-saga.scn`, `HistoricForgetsSagas`, `HistoricForgetsLegendaries`) | `compile` | follows |
 | 700.7 | "This [something]" names the object itself | `gx-compile::routine` self ObjRef | `compile` | follows |
 | 700.8 | A player's party | `gx-core::exec` party value op | `op` | follows |
 | 700.8a | Counting the party | `gx-core::exec` party value op | `op` | follows |
@@ -44,7 +44,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 700.9 | "Modified" permanents | `gx-compile::filter` signature bits (counters, equipped, enchanted by you) | `compile` | follows |
 | 700.10 | A permanent "that was activated this turn" | `gx-state::store` per-object activated-this-turn bit | `table` | not-impl: fails closed |
 | 700.11 | "Descended this turn" | `gx-state::store` seat turn flag set by a zone-move event | `event` | follows |
-| 700.12 | "Outlaw" | `gx-compile::filter` subtype set | `compile` | follows |
+| 700.12 | "Outlaw" | `gx-compile::filter` subtype set (`scenarios/700/an-outlaw-is-an-assassin-mercenary-pirate-rogue-or-warlock.scn`, `OutlawForgetsPirates`) | `compile` | follows |
 | 700.12a | Outlaws a player controls are permanents | `gx-compile::filter` zone bit | `compile` | follows |
 | 700.13 | Committing a crime | `gx-state::event` `Crime` event emitted by cast, activate and trigger targeting | `event` | follows |
 | 700.14 | Expending N | `gx-state::store` seat mana-spent-this-turn counter; `Expend` event | `event` | follows |
