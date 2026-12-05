@@ -21,6 +21,10 @@
 //! finds the current choice with no candidate (a seat left, CR 800.4a)
 //! removes the ability from the stack (603.3d).
 //!
+//! Before any row is placed, the "until" returns of one event run together
+//! in one batch and leave the pending area unplaced (CR 610.3, 610.3d;
+//! [`until`]).
+//!
 //! The order of rows is read from the store's pending area each time (rows
 //! in ascending row order), never kept in the frame: the pending area is
 //! canonical (D1), so a fork or a rollback at a `TriggerOrder` decision
@@ -38,6 +42,7 @@ use crate::control::priority::apnap;
 use crate::legal::{Sink, class, class_of, code};
 
 pub(crate) mod targets;
+mod until;
 
 /// The used rows of the pending area, ascending: one step per used row,
 /// read from the free words (not one test per row).
@@ -168,29 +173,6 @@ pub fn hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // each time (D1; W4B-10).
     cx.push(FrameKind::TriggerOrder, 0, &[])?;
     Ok(Some(Flow::Continue))
-}
-
-/// [`put_row`], then an "until" return (CR 610.3, 610.4) resolves at once:
-/// no player gets priority between the event and the return.
-fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    row: usize,
-) -> Result<(), StepError> {
-    let one_shot =
-        cx.g.regions()
-            .pending
-            .get(row)
-            .is_some_and(|p| p.flags & gx_state::event::emit::pflag::ONE_SHOT != 0);
-    let before = super::priority::stack_top(cx.g).map(|t| t.0);
-    put_row(cx, f, row)?;
-    if one_shot
-        && let Some((top, ctl)) = super::priority::stack_top(cx.g)
-        && Some(top) != before
-    {
-        super::priority::push_resolve(cx, top, ctl)?;
-    }
-    Ok(())
 }
 
 /// Puts pending row `row` on the stack (CR 603.3): `PushAbility` of a new
@@ -355,13 +337,18 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         drop_row(cx, row)?;
         return Ok(Flow::Continue);
     }
+    // CR 610.3, 610.3d: "until" returns are done, together, before any
+    // trigger is placed; none is ordered or put on the stack.
+    if until::returns(cx)? {
+        return Ok(Flow::Continue);
+    }
     match placing(cx, &c) {
         None => {
             cx.pop()?;
             Ok(Flow::Continue)
         }
         Some((_, 1, row)) => {
-            put(cx, f, row)?;
+            put_row(cx, f, row)?;
             Ok(Flow::Continue)
         }
         Some((seat, _, _)) => Ok(Flow::Decide(Ask {
@@ -395,7 +382,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !ok {
         return Err(StepError::OutOfRange);
     }
-    put(cx, f, row)
+    put_row(cx, f, row)
 }
 
 /// The decision's legal list: `ORDER | row` for each of the placing seat's

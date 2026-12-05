@@ -472,7 +472,7 @@ Facts word, v1 (bit numbers within the 64-bit word):
 | 24-27 | `ref_seat` | yes | seat + 1 |
 | 28-31 | `echo_seat` | no | echo due for seat + 1 |
 | 32-47 | `desig` | no | 32 monstrous, 33 renowned, 34 suspected (reserved: nothing writes it), 35 unearthed, 36 echo asked, 37 exhausted 0, 38 exhausted 1, 39 tribute paid, 40 door 0, 41 door 1, 42 phased indirectly with its host (CR 702.26g), 43 prepared (CR 723.3a), 44 phases in after a departed controller's turn would have begun (CR 702.26n); 45 to 47 reserve |
-| 48-63 | `reserve` | no | free, carved field by field by later briefs; bit 48 `MARK_SRC`: a trigger record names this slot as its source (hint, 08; not a designation) |
+| 48-63 | `reserve` | no | free, carved field by field by later briefs; bit 48 `MARK_SRC`: a trigger record names this slot as its source (hint, 08; not a designation); bits 49-52 `attacked_seat`: the player this creature was declared to attack in the current combat, seat + 1 (id 45; set with the declaration, kept through a reselect and a removal from combat, cleared as the next combat begins; CR 508.7a, 506.4, [10](10-combat.md)) |
 
 </details>
 

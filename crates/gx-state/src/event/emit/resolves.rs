@@ -75,7 +75,9 @@ impl<B: MarkOps> Regions<'_, B> {
             K::DamageDealt => source(ev.a),
             K::Attach => live(ev.b) && (live(ev.a) || self.makes(prev, ev.a)),
             K::TurnFaceDown => live(ev.a) || self.makes(prev, ev.a),
-            K::DeclareAttacker => live(ev.a) && ((ev.b as usize) < self.n || live(ev.b)),
+            K::DeclareAttacker | K::ReselectAttack => {
+                live(ev.a) && ((ev.b as usize) < self.n || live(ev.b))
+            }
             K::DeclareBlocker => live(ev.a) && live(ev.b),
             K::CombatSnap => ev.a == 0 || live(ev.a),
             K::CopyStack => live(ev.b),

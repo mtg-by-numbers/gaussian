@@ -1,6 +1,7 @@
 //! The `COMBAT` folds (10 "Data", "Read-sets and write-sets"; CR 506.4,
 //! 508.1, 509.1): `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat`,
-//! and the combat part of a `ZoneMove` (its fold clears the mover's row).
+//! `ReselectAttack` (508.7a), and the combat part of a `ZoneMove` (its fold
+//! clears the mover's row).
 //!
 //! The combat header is `16 + N` bytes (10-combat-header.toml is its
 //! four-seat form). Combatant rows `0..n_combatants` are appended in
@@ -430,6 +431,67 @@ impl<B: MarkOps> Regions<'_, B> {
             ObjRef::NONE,
             Touched {
                 slot: Some(si as u16),
+                ..Touched::default()
+            },
+        ))
+    }
+
+    /// `ReselectAttack` (CR 508.7a): `a` an attacker, `b` its new target (a
+    /// seat index or a planeswalker's or battle's ObjRef), `c` as
+    /// `DeclareAttacker`'s. Rewrites the row's `target` only: its
+    /// `declared_target`, the header's `attacked_seats` and the declared flag
+    /// stay, since the creature is not considered to have attacked again. The
+    /// new defender joins `defending` and an attacked object gets its
+    /// `ATTACKED` row, as a declaration would give it (CR 506.4, 508.1b); an
+    /// earlier defender keeps its bit, as every opponent is a defending player
+    /// under the attack-multiple-players option (CR 802.2). Which candidates
+    /// are legal (508.7c, 508.7d) is the op's; the fold refuses only the
+    /// attacking seat itself.
+    pub(super) fn fold_reselect_attack(
+        &mut self,
+        ev: &Event,
+    ) -> Result<(ObjRef, Touched), EmitError> {
+        let k = K::ReselectAttack;
+        let si = self.live(ev.a)?;
+        let row = self.row_of(si).ok_or(EmitError::BadOperand(k))?;
+        let c = self.combatants.get(row).copied().unwrap_or(Combatant::ZERO);
+        if c.flags & role::MASK != role::ATTACKER {
+            return Err(EmitError::BadOperand(k));
+        }
+        let def = self.target_seat(ev.b, ev.c())?;
+        let atk = self
+            .combat
+            .get(at::ATTACKING_SEAT)
+            .map_or(usize::MAX, |&b| usize::from(b));
+        if def == atk || def >= self.n {
+            return Err(EmitError::BadOperand(k));
+        }
+        let attacked = self.attacked_row(ev.b)?.is_some();
+        let i = self.n_rows();
+        if attacked && i >= self.combatants.len() {
+            return Err(full(i));
+        }
+        self.save_combat_header(ev.batch)?;
+        self.save_combatant(row, ev.batch)?;
+        if attacked {
+            self.save_combatant(i, ev.batch)?;
+        }
+        if let Some(x) = self.combatants.get_mut(row) {
+            x.target = ev.b;
+        }
+        if attacked {
+            let mut t = Combatant::ZERO;
+            t.obj = ev.b;
+            t.flags = role::ATTACKED;
+            self.put_row(i, t);
+            self.set_u16(at::N_COMBATANTS, i as u16 + 1);
+        }
+        self.or_byte(at::DEFENDING, 1 << def);
+        Ok((
+            ObjRef::NONE,
+            Touched {
+                slot: Some(si as u16),
+                seats: 1 << def,
                 ..Touched::default()
             },
         ))

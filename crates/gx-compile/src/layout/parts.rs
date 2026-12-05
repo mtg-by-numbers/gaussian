@@ -462,6 +462,7 @@ pub(super) const fn step_id(s: Step) -> u8 {
         Step::BeginCombat => 4,
         Step::PostcombatMain => 9,
         Step::End => 10,
+        Step::DeclareAttackers => 5,
     }
 }
 

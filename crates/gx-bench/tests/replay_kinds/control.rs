@@ -162,6 +162,25 @@ fn a_blocker_replays() {
     });
 }
 
+/// `ReselectAttack` (CR 508.7a) after a `DeclareAttacker`: the tampered row
+/// names another new defender.
+#[test]
+fn a_reselect_replays() {
+    big(|| {
+        let mut b = Bench::new();
+        let att = b.obj(BF);
+        b.emit(
+            |id| Event::new(K::DeclareAttacker, id).with_a(att).with_b(1),
+            &[],
+        );
+        let ev = b.emit(
+            |id| Event::new(K::ReselectAttack, id).with_a(att).with_b(2),
+            &[],
+        );
+        b.check(2, ev.with_b(3), &[], "new target");
+    });
+}
+
 /// A plain `CeAdd` (CR 611.2, no locked set; the locked-set form is in
 /// `replay_branches.rs`) and `CeEnd` (CR 611.2b).
 #[test]
