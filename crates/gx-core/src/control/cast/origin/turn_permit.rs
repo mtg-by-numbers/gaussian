@@ -41,15 +41,15 @@ use crate::control::{Ctx, GameStore, StepError};
 use crate::legal::{Sink, class, code};
 use crate::marks::link::CAST_THIS_TURN;
 
-/// The graveyard or exile slots of `seat` whose card a live `CAST_THIS_TURN`
-/// row marks for that seat, ascending (CR 601.3, 406.3a): the permission
+/// Adds to `walk` the graveyard or exile slots of `seat` whose card a live
+/// `CAST_THIS_TURN` row marks for that seat (CR 601.3, 406.3a): the permission
 /// names the card, and a card an effect exiled for its holder to play this
 /// turn keeps it (`MAY_CAST` after the exile).
 pub(super) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-) -> SlotWalk {
-    let mut walk = SlotWalk::empty();
+    walk: &mut SlotWalk,
+) {
     let r = cx.g.regions();
     let grave = zone::graveyard(usize::from(seat));
     let exile = zone::exile(r.n);
@@ -62,11 +62,10 @@ pub(super) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             let i = w * 32 + live.trailing_zeros() as usize;
             live &= live - 1;
             if i < rows {
-                mark_row(r.links.get(i), (seat, grave, exile), r.slots, &mut walk);
+                mark_row(r.links.get(i), (seat, grave, exile), r.slots, walk);
             }
         }
     }
-    walk
 }
 
 /// Adds the slot `rec` marks for `seat`, when it is a live `CAST_THIS_TURN`

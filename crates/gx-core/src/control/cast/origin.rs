@@ -176,12 +176,14 @@ fn others<
     memo: &mut Listing<MODS, FLEX>,
 ) {
     let prog = cx.env.derive.prog;
-    let mut records = if casting || prog.has_aftermath() {
-        record_slots(cx, seat, casting)
-    } else {
-        SlotWalk::empty()
-    };
-    let mut marks = turn_permit::slots(cx, seat);
+    // The record and mark walks are filled in place: a walk is a bit per slot
+    // of the largest layout, too wide to build and copy out at every listing.
+    let mut records = SlotWalk::empty();
+    if casting || prog.has_aftermath() {
+        record_slots(cx, seat, casting, &mut records);
+    }
+    let mut marks = SlotWalk::empty();
+    turn_permit::slots(cx, seat, &mut marks);
     let mut permits = exile_permit::slots(cx, seat, false);
     let mut offers = top_permit::offers(cx, seat);
     while let Some((slot, [recorded, marked, permitted, offered])) =
@@ -231,18 +233,18 @@ fn next_slot(mut walks: [&mut SlotWalk; 4]) -> Option<(u16, [bool; 4])> {
     Some((least, hit))
 }
 
-/// The graveyard slots of `seat` whose card has a casting record of the two
-/// graveyard permissions, ascending. `casting` is the program's
+/// Adds to `walk` the graveyard slots of `seat` whose card has a casting
+/// record of the two graveyard permissions. `casting` is the program's
 /// `has_casting`, read once by the caller, and `has_aftermath` is read once
 /// here: program facts, not read again per card.
 fn record_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     casting: bool,
-) -> SlotWalk {
+    walk: &mut SlotWalk,
+) {
     let prog = cx.env.derive.prog;
     let after = prog.has_aftermath();
-    let mut walk = SlotWalk::empty();
     let r = cx.g.regions();
     for &s in zone::segment(
         r.order,
@@ -260,7 +262,6 @@ fn record_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             walk.insert(s);
         }
     }
-    walk
 }
 
 /// The cast codes of the card in `slot` with a casting record, ascending by
