@@ -12,7 +12,7 @@ use crate::ce::part::{Op, Part, copy_val};
 use crate::ce::{self, NO_RECORD};
 use crate::chars::{ID, MAX_WORDS, Walk, apply, copy, effect_controller, subtype, types};
 use crate::derive::{self, DeriveError};
-use gx_state::store::d06_layers::ChEntry;
+use gx_state::store::d06_layers::{CeEntry, ChEntry};
 
 #[cfg(debug_assertions)]
 mod counter {
@@ -108,10 +108,40 @@ fn apply_part(
 
 /// Applies `y`'s part to stack copies of `y`'s members in R, writing each
 /// `(slot, after)` into `out` and returning the count. More than [`MAX`]
-/// members is [`DeriveError::Capacity`], never a silent fallback.
+/// members is [`DeriveError::Capacity`], never a silent fallback: the
+/// caller then runs the trial window by window ([`windowed`]).
 pub(super) fn applies(
     w: &Walk<'_, '_>,
     y: &Entry,
+    out: &mut [Copy; MAX],
+) -> Result<usize, DeriveError> {
+    applies_in(w, y, ALL, out)
+}
+
+/// Every slot: the one window of a trial whose members fit in [`MAX`] copies.
+pub(in crate::chars) const ALL: (usize, usize) = (0, usize::MAX);
+
+/// Clears the member bits of `mem` outside slot window `win`; nothing for
+/// [`ALL`], so a trial that fits pays one compare.
+fn clip(mem: &mut [u32], win: (usize, usize)) {
+    if win == ALL {
+        return;
+    }
+    for (k, word) in mem.iter_mut().enumerate() {
+        for b in 0..32 {
+            let si = k * 32 + b;
+            if si < win.0 || si >= win.1 {
+                *word &= !(1 << b);
+            }
+        }
+    }
+}
+
+/// [`applies`] over the members in slot window `win` only.
+pub(super) fn applies_in(
+    w: &Walk<'_, '_>,
+    y: &Entry,
+    win: (usize, usize),
     out: &mut [Copy; MAX],
 ) -> Result<usize, DeriveError> {
     #[cfg(debug_assertions)]
@@ -124,6 +154,7 @@ pub(super) fn applies(
     let mut buf = [0u32; MAX_WORDS];
     let mem = buf.get_mut(..w.words).ok_or(DeriveError::Mismatch)?;
     w.members(&y.ce, &py, fixed, mem);
+    clip(mem, win);
     let ctl = effect_controller(w.f, w.walk, &y.ce);
     let pt_delta = py
         .op
@@ -194,11 +225,24 @@ fn apply_group_part(
 
 /// Applies every part of effect group `y_mask` in ascending part order onto
 /// stack copies in `out`, returning the slot count. A single-part group
-/// delegates directly to [`applies`].
+/// delegates directly to [`applies`]. More than [`MAX`] members is
+/// [`DeriveError::Capacity`]: the caller runs [`windowed`].
 pub(super) fn applies_group(
     w: &Walk<'_, '_>,
     buf: &[Entry],
     y_mask: u32,
+    out: &mut [Copy; MAX],
+) -> Result<usize, DeriveError> {
+    applies_group_in(w, buf, y_mask, ALL, out)
+}
+
+/// [`applies_group`] over the members in slot window `win` only: each part
+/// applies to the window's members in part order, as over the whole set.
+pub(super) fn applies_group_in(
+    w: &Walk<'_, '_>,
+    buf: &[Entry],
+    y_mask: u32,
+    win: (usize, usize),
     out: &mut [Copy; MAX],
 ) -> Result<usize, DeriveError> {
     if y_mask == 0 {
@@ -208,7 +252,7 @@ pub(super) fn applies_group(
         let Some(y) = buf.get(y_mask.trailing_zeros() as usize) else {
             return Ok(0);
         };
-        return applies(w, y, out);
+        return applies_in(w, y, win, out);
     }
     #[cfg(debug_assertions)]
     counter::bump();
@@ -239,6 +283,7 @@ pub(super) fn applies_group(
             let mem = part_buf.get_mut(..w.words).ok_or(DeriveError::Mismatch)?;
             mem.fill(0);
             w.members(&y.ce, &py, fixed, mem);
+            clip(mem, win);
             if !started && y.ce.flags & ce::flag::MULTI != 0 {
                 if let Some(dst) = fixed_buf.get_mut(..w.words) {
                     dst.copy_from_slice(mem);
@@ -250,6 +295,75 @@ pub(super) fn applies_group(
         local_started = true;
     }
     Ok(n)
+}
+
+/// A trial whose members do not fit in [`MAX`] copies (#1994: an effect over
+/// more objects than that), run window by window: `fill` writes the copies of
+/// one span of [`MAX`] slots of the walk (at most [`MAX`] members, so it
+/// never overflows) and `visit` reads them with the window; the first window
+/// `visit` answers true for ends it. The windows partition every slot, so
+/// each member is tried once, as in one pass. Cold: a trial that fits never
+/// comes here.
+#[cold]
+#[inline(never)]
+pub(super) fn windowed(
+    w: &Walk<'_, '_>,
+    mut fill: impl FnMut((usize, usize), &mut [Copy; MAX]) -> Result<usize, DeriveError>,
+    mut visit: impl FnMut(&[Copy], (usize, usize)) -> bool,
+) -> Result<bool, DeriveError> {
+    let mut out = [Copy::ZERO; MAX];
+    for lo in (0..w.walk.len()).step_by(MAX) {
+        let win = (lo, lo + MAX);
+        let n = fill(win, &mut out)?;
+        if visit(out.get(..n).unwrap_or(&[]), win) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Whether `hit` holds for any trial copy of effect group `y_mask` (CR
+/// 613.8a): one pass when its members fit in [`MAX`] copies, else
+/// [`windowed`].
+pub(super) fn any_copy(
+    w: &Walk<'_, '_>,
+    buf: &[Entry],
+    y_mask: u32,
+    mut hit: impl FnMut(&Copy) -> bool,
+) -> Result<bool, DeriveError> {
+    let mut copies = [Copy::ZERO; MAX];
+    match applies_group(w, buf, y_mask, &mut copies) {
+        Ok(n) => Ok(copies.iter().take(n).any(&mut hit)),
+        Err(DeriveError::Capacity(_)) => windowed(
+            w,
+            |win, out| applies_group_in(w, buf, y_mask, win, out),
+            |cs, _| cs.iter().any(&mut hit),
+        ),
+        Err(e) => Err(e),
+    }
+}
+
+/// [`Walk::cond_holds_over`] for entry `e` over a trial too large for one
+/// pass ([`windowed`]): a `CONTROLS_AT_LEAST` count is summed window by
+/// window and compared once; any other condition reads no trial copy.
+#[cold]
+#[inline(never)]
+pub(super) fn holds_over_windowed(
+    w: &Walk<'_, '_>,
+    fill: impl FnMut((usize, usize), &mut [Copy; MAX]) -> Result<usize, DeriveError>,
+    e: &CeEntry,
+) -> Result<bool, DeriveError> {
+    if w.controls_over(e, &[], (0, 0)).is_none() {
+        return Ok(w.cond_holds_over(e, &[]));
+    }
+    let (mut total, mut need) = (0, 0);
+    windowed(w, fill, |over, win| {
+        if let Some((n, k)) = w.controls_over(e, over, win) {
+            (total, need) = (total + n, k);
+        }
+        false
+    })?;
+    Ok(need == 0 || total >= need)
 }
 
 /// Applies `y`'s part to a stack copy of one working entry `base`, returning
