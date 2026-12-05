@@ -27,6 +27,12 @@ class Problems(unittest.TestCase):
     def test_generated_pages_alone_pass(self):
         self.assertEqual(pins.problems(["docs/bench/README.md", "crates/x.rs"]), [])
 
+    def test_the_m1_floors_are_a_pin_but_not_a_census_floor(self):
+        floors = "crates/gx-bench/tests/m1/m1.floors"
+        self.assertEqual(pins.problems(["crates/gx-core/src/lib.rs", floors]), [floors])
+        self.assertEqual(pins.problems([floors]), [])
+        self.assertFalse(pins.census_moved([floors]))
+
     def test_empty_change_passes(self):
         self.assertEqual(pins.problems([]), [])
 

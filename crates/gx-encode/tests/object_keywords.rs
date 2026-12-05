@@ -444,8 +444,12 @@ fn grant_and_hide(c: &RealCmdr, seen: &mut Seen) {
     let (mut w, mut d) = Game::start(c, SEED);
     let mut ch = Chars::new();
     // Play until a creature is on a battlefield.
+    // and a card is in another seat's graveyard (the second half of this test
+    // narrows one; which turn that first happens on depends on the decks'
+    // compiled cards, so play on until both hold).
     let mut found = None;
-    while found.is_none() && w.turn() <= TURNS {
+    let mut yard = false;
+    while !(found.is_some() && yard) && w.turn() <= TURNS {
         let codes = w.codes(&d);
         let i = w.choose(&d, &codes);
         match w.apply(&d, i) {
@@ -454,7 +458,12 @@ fn grant_and_hide(c: &RealCmdr, seen: &mut Seen) {
         }
         if w.turn() >= 3 {
             ch.pull(&mut w);
-            found = creature_without_flying(&mut w, &mut ch);
+            if found.is_none() {
+                found = creature_without_flying(&mut w, &mut ch);
+            }
+            let r = w.g.regions();
+            yard = (1..N)
+                .any(|s| !zone::segment(r.order, r.zones, r.index, zone::graveyard(s)).is_empty());
         }
     }
     let slot = found.expect("a creature on a battlefield");

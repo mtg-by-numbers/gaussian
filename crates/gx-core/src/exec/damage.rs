@@ -9,7 +9,7 @@
 
 mod fight;
 
-use gx_prog::op::Instr;
+use gx_prog::op::{Ctx, Instr};
 use gx_state::event::EmitStore;
 use gx_state::zone::{self, status};
 use gx_view::chars;
@@ -45,7 +45,10 @@ impl Exec<'_> {
         }
         match op {
             Opcode::DealDamage => {
-                let (src, to) = (get!(a), get!(b));
+                let (mut src, to) = (get!(a), get!(b));
+                if gx_state::mutant::on("damage-from-trigger-source") {
+                    src = self.ctx_of(Ctx::Source);
+                }
                 let n = amount(get!(c)).min(0xFF_FFFF);
                 if n == 0 {
                     return Ok(None); // CR 120.8: 0 damage is not dealt
