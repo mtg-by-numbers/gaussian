@@ -11,7 +11,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError, stall};
-use super::{ADDL_AT, FLAGS, PLAN, X_AT, announce, costmods, flag, kick, modes, stage};
+use super::{ADDL_AT, FLAGS, PLAN, X_AT, announce, costmods, flag, kick, kick_cost, modes, stage};
 use crate::cost;
 
 /// Stage `TOTAL` (CR 601.2f): the locked total with the commander tax and
@@ -73,7 +73,11 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     // 601.2b, 601.2h: an alternative cost's tap part is stage `COSTS`, with
     // its picks counted from zero; every other cast pays one flags test and
     // goes straight to the mana window.
-    if fl & flag::ALT != 0 {
+    // A kick whose cost sacrifices permanents is paid there too (CR 702.33a,
+    // 118.3); a cast with no kick pays the `addl` test.
+    if fl & flag::ALT != 0
+        || (addl != 0 && kick_cost::leg(cx.g, cx.env.derive.prog, o.slot, addl).is_some())
+    {
         cx.set(at + super::CURSOR, 1, 0)?;
         return cx.set_pc(f.at, stage::COSTS).map(|()| Flow::Continue);
     }

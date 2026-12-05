@@ -521,7 +521,7 @@ where
     } else {
         None
     };
-    let mut matches = crate::trigger::Matches::EMPTY;
+    let mut matches = crate::trigger::Matches::new();
     let any_attached = crate::trigger::look_back(g, d, pcx, rows, batch, &mut matches)
         .map_err(ActError::Trigger)?;
     let flags = (combat, inherent_dmg, siege_watch.as_ref());
@@ -572,7 +572,23 @@ where
         tally::write::<J, L, G>((g, d, log, pcx), rows, batch, pre)?;
         let tri = (|| -> Result<(), crate::trigger::TrigError> {
             crate::trigger::pend::<J, L, G>(g, d, log, (rows, hosts), batch, matches)?;
-            crate::trigger::after_write::<J, L, G>(g, d, log, pcx, (rows, hosts), batch, matches)?;
+            // Phase 4 with no pull when only the rows were written since
+            // phase 2's pull and no refresh could hear them (`after_unheard`).
+            let unheard = snaps.is_empty()
+                && matches.as_slice().is_empty()
+                && !pcx.prog.has_ascend()
+                && listen::after_unheard(&*d, rows, matches.fresh());
+            if !unheard {
+                crate::trigger::after_write::<J, L, G>(
+                    g,
+                    d,
+                    log,
+                    pcx,
+                    (rows, hosts),
+                    batch,
+                    matches,
+                )?;
+            }
             if inherent_dmg {
                 crate::trigger::inherent::combat_damage::<J, L, G>(
                     g, d, log, pcx.prog, rows, batch,

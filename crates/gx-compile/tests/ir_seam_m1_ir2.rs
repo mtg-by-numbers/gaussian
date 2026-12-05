@@ -132,7 +132,7 @@ fn numbers_refuse() {
 
 #[test]
 fn conditions_refuse() {
-    let cases = [Cond::Monarch(PlayerRef::You), Cond::SubjectHadCounters];
+    let cases = [Cond::SubjectHadCounters];
     for c in cases {
         stub(refusal(when(c)), "engine:condition not built");
     }

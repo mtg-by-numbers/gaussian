@@ -19,9 +19,11 @@
 //!   starting life total": the activation condition lowers to
 //!   [`ActCond::LifeAtLeastAboveStart`] through the `limits` hook.
 //!
-//! The monarch test (`PlayerState` `Monarch`) is not lowered here: no
-//! routine op reads a seat's designation, so a lowered condition could not
-//! compile.
+//! - "if you're the monarch": a `PlayerState` of `Monarch` for the controller
+//!   lowers to [`Cond::Monarch`], read inside a routine branch by a `GET` of
+//!   `prop::MONARCH` (CR 726.2, 726.3, 608.2c). Another player, or the
+//!   controller of the source's host (`m1_z4`'s static condition), is not
+//!   this shape.
 
 use super::super::filter::{comparison, number, set};
 use super::{Answer, Hooks};
@@ -46,6 +48,7 @@ pub const KINDS: &[&str] = &[
 pub const HOOKS: Hooks = Hooks {
     limits: Some(limits),
     number: Some(opponents_with_more),
+    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -134,6 +137,43 @@ pub fn condition(c: &Value) -> Option<Result<Cond, Refusal>> {
             return Err(shape("exists player players"));
         }
         measure(field(a, "binding"), field(a, "condition")).map(Cond::OpponentHasMore)
+    })
+}
+
+/// Whether `v` holds a `PlayerState` of `Monarch` for the controller.
+fn has_monarch_test(v: &Value) -> bool {
+    match v {
+        Value::Arr(a) => a.iter().any(has_monarch_test),
+        Value::Obj(m) => {
+            (kind(v) == Some("PlayerState") && is_monarch_you(args(v)))
+                || m.iter().any(|(_, x)| has_monarch_test(x))
+        }
+        _ => false,
+    }
+}
+
+/// `a` names the controller and the monarch designation.
+fn is_monarch_you(a: &Value) -> bool {
+    field(a, "state").str() == Some("Monarch")
+        && kind(field(a, "player")) == Some("AbilityController")
+}
+
+/// Exempts the two parser kinds of the monarch test inside an ability that
+/// holds it for the controller (CR 726.2); `condition` lowers it.
+fn exempt(a: &Value, k: &str) -> bool {
+    matches!(k, "Condition::PlayerState" | "PlayerState::Monarch") && has_monarch_test(a)
+}
+
+/// A condition `c` of kind `PlayerState`: "you're the monarch" lowers to
+/// [`Cond::Monarch`] of the controller (CR 726.2, 726.3), any other state or
+/// player refuses by shape.
+pub fn player_state(c: &Value) -> Option<Result<Cond, Refusal>> {
+    (kind(c) == Some("PlayerState")).then(|| {
+        if is_monarch_you(args(c)) {
+            Ok(Cond::Monarch(PlayerRef::You))
+        } else {
+            Err(shape("player state"))
+        }
     })
 }
 

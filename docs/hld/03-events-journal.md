@@ -277,7 +277,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 58 | game | `SeatLeaves` | b seat mask, cause reason | `SEAT_STATUS` | concede (104.3a), 800.4a; `PlayerLeft` |
 | 59 | game | `GameOver` | b seat mask of winners | `SEAT_STATUS`, `GAME` | 104.2 |
 | 60 | game | `Restart` | none | `GAME` | restart (728) |
-| 61 | history | `Tally` | seat, c counter id and n | `TALLY` | "this turn" counts |
+| 61 | history | `Tally` | seat, c counter id and n | `TALLY` | "this turn" counts; ids 5 to 7 (creatures died, damage taken, nonland permanents entered) are zeroed at `TurnBegin` and never written by a `Tally` event; `DamageDealt` adds the amount dealt to a seat into damage taken (per #2249; the writers for ids 5 and 7 are a queued follow-up) |
 | 62 | history | `Act` | cause action id, a obj, b second obj | `HISTORY` | notifications with no state of their own: `Cycled`, `Crewed`, `Saddled`, `Exploited`, `Evolved`, `Mentored`, `Trained`, `Firebent`, `Plotted`, `PhenomenonEncountered` (312.5), `Planeswalk`, `RollToVisit`, `DieStored`, `BlockersDeclared` (509.1h: closes a `DeclareBlockers` batch, frenzy listens) |
 | 63 | game | `GameSetup` | seat starting seat, c seat count, format row and the automatic payment option (bit 16), b starting life (0 leaves life unchanged) | `TURN`, `CONTROL`, `GAME`, `LIFE` | start of game (103.1, 103.2, 103.4): the header's seat count, starting seat and format, and each seat's starting life, which is not a life gain (119.1) |
 | 64 | stack | `StackWord` | a stack object, b value, c index, count, release and pool | `STACK` | a stack object's targets and choice pools: 601.2b, 601.2c, 601.2d, 115.7, 707.10c |
@@ -520,7 +520,7 @@ per batch (603.2c), and 120.9 and 120.10 read damage totals by batch.
 The id is the store header's `batch_next`, a u16 that wraps; only ids inside
 one transition's pending area are compared, so a wrap is harmless.
 
-<a id="no-listener"></a>**No listener.** A batch that no replacement or trigger entry can hear skips phases 2 and 4: `repl_index` holds none of its kinds (phase 1's existing test), `trig_index` is fresh and its kind mask holds none of them, and no row writes a facet in `trig_index`'s closure (`ce`, `chars`, the index), so the index is still fresh after phase 3 and matches nothing. Observers are still called for every row. With no mark open a one-row batch emits its row and then takes the id, which journals nothing and cannot fail, so it needs no guard; otherwise phase 3 runs under the guard as before, and rows, ids, journal and log bytes are unchanged.
+<a id="no-listener"></a>**No listener.** A batch that no replacement or trigger entry can hear skips phases 2 and 4: `repl_index` holds none of its kinds (phase 1's existing test), `trig_index` is fresh and its kind mask holds none of them, and no row writes a facet in `trig_index`'s closure (`ce`, `chars`, the index), so the index is still fresh after phase 3 and matches nothing. Phase 4 is also skipped, with no pull, when phase 2's pull left the index fresh by the mask (no live dynamic static condition), only the rows were written since (no LKI snapshot, no phase-2 match, no ascend grant), no row writes a facet of the index's closure outside the status-only ones (`TAPPED`, `COMBAT`, `CONTROL_SINCE`, `STACK`), `ce` has no status-scoped static, and the index's kind mask holds none of the rows' kinds: a refresh then patches the written `chars` slots' status alone, owes the index no slot and is quiet, so the match is the same (CR 603.2, 603.10); the skipped refresh is paid by the next view reader that pulls (owner decision 12-05). Observers are still called for every row. With no mark open a one-row batch emits its row and then takes the id, which journals nothing and cannot fail, so it needs no guard; otherwise phase 3 runs under the guard as before, and rows, ids, journal and log bytes are unchanged.
 
 ### Algorithms
 
@@ -715,6 +715,12 @@ A facet's dirty bits may feed several views; a refresh consumes a bit only when
 every other built view that reads the facet and has no owed set (`ce`, `chars`)
 is fresh, and records the slot in the owed set of each one that has
 ([06](06-layers.md#incremental-behaviour); "The owed sets" below).
+
+<a id="pull-schedule"></a>View contents are exact at every reader that pulls; the counters in
+`derived` (view generations, the seen words, `ChEntry.gen`, `CHARS_OUT`) may
+depend on when pulls happen, not only on the state: a refresh skipped where no
+reader needs it (phase 4 under "No listener") is paid at the next pull, where
+two changes to one slot may count once (owner decision 12-05).
 
 #### The fresh mask
 
