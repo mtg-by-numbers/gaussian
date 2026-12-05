@@ -96,7 +96,11 @@ impl Exec<'_> {
             let r = g.regions();
             zone::segment(r.order, r.zones, r.index, hand).len()
         };
-        let k = n.min(h);
+        let k = if n > h && gx_state::mutant::on("impossible-discard-does-nothing") {
+            0
+        } else {
+            n.min(h)
+        };
         if k == 0 {
             return Ok(());
         }

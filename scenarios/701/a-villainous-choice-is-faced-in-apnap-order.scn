@@ -1,0 +1,68 @@
+# "Each player faces a villainous choice": when more than one player faces it,
+# each does so one at a time in APNAP order (CR 701.55d). The third seat is the
+# active player, so the players face it p3, then p4, then p1, then p2, and each
+# choice is performed before the next player is asked.
+scenario a-villainous-choice-is-faced-in-apnap-order
+cites 701.55d
+source cr-rule 701.55d
+seats 4
+format commander
+tag multiplayer decision
+
+def "Cruel Offer" sorcery cost {R} does "FOR_EACH_SEAT r0, #0, #7; CHOOSE_MAY r1, r0; JUMP_IF_NOT r1, #5; LOSE_LIFE r0, #3; JUMP #6; LOSE_LIFE r0, #1; NEXT #0; RET"
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+card p3 hand "Cruel Offer" as @spell
+mana p3 {R}
+card p1 library "Moss Plot" x 5
+card p2 library "Moss Plot" x 5
+card p3 library "Moss Plot" x 5
+card p4 library "Moss Plot" x 5
+turn p3 main1
+priority p3
+
+[actions]
+p3 cast @spell
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 choose
+life p3 40
+
+[actions]
+p3 choose no
+
+[expect]
+life p3 39
+decision p4 choose
+life p4 40
+
+[actions]
+p4 choose yes
+
+[expect]
+life p4 37
+life p1 40
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+life p1 39
+life p2 40
+decision p2 choose
+
+[actions]
+p2 choose yes
+
+[expect]
+life p2 37
+zone @spell graveyard

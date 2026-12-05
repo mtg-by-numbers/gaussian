@@ -1,0 +1,41 @@
+# While facing a villainous choice a player may pick an option they cannot
+# fully perform; they do as much of it as is possible (CR 701.55b). "Each
+# opponent faces a villainous choice: lose 5 life, or discard three cards":
+# the opponent holds one card, picks the discard option and discards that one.
+scenario a-villainous-choice-may-pick-an-impossible-option
+cites 701.55b
+source cr-rule 701.55b
+seats 2
+format duel
+tag decision
+
+def "Grim Offer" sorcery cost {B} does "FOR_EACH_SEAT r0, #1, #7; CHOOSE_MAY r1, r0; JUMP_IF_NOT r1, #5; LOSE_LIFE r0, #5; JUMP #6; DISCARD r0, #3, #0; NEXT #0; RET"
+
+[setup]
+life p1 40
+life p2 40
+card p1 hand "Grim Offer" as @spell
+card p2 hand "Filler Card" as @held
+mana p1 {B}
+card p1 library "Moss Plot" x 5
+card p2 library "Moss Plot" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+count p2 hand 1
+
+[actions]
+p2 choose no
+
+[expect]
+count p2 hand 0
+zone @held graveyard
+life p2 40
+zone @spell graveyard
