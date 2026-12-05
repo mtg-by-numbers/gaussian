@@ -684,9 +684,10 @@ pub(crate) fn try_potential_into_without<
             Ok(true)
         })?;
     } else {
+        let mut memo = super::plain::Memo::new();
         each(cx, seat, true, |cx, slot| {
             if !skip.skipped(slot) {
-                source(cx, seat, slot, lost, s)?;
+                cells::flex_source(cx, (seat, slot), lost, s, &mut memo)?;
             }
             Ok(true)
         })?;

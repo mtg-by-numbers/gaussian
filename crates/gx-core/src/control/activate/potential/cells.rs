@@ -14,7 +14,7 @@ use gx_view::derive::{Buffer, Program};
 use super::super::{pay, plain};
 use super::{
     Ctx, GameStore, StepError, chosen_ty, each, free, has_legged_free, is_flow_op, mana_mask,
-    merge_all, try_ready, yield_of,
+    merge_all, source, try_ready, yield_of,
 };
 use crate::mana;
 
@@ -122,4 +122,56 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
         Ok(true)
     })?;
     Ok(ok)
+}
+
+/// One source of the full walk in a program with flexible sources: `source`,
+/// with the plain-source memo (`plain::Memo`, [`plain_word`]) for a slot with
+/// one mana ability worth decoding.
+///
+/// Exact: `slot::scan_source` visits only the abilities in `mana_mask`; with
+/// none it returns `None` and `source` adds nothing, and with one, `i`, it
+/// decodes that ability alone (the mask holds only indices the face has). For
+/// a plain ability it is `free` and a mana ability, `lost_ab` reads only the
+/// `{T}` half of `lost` (`lost_halves` is `[false, true]`), and `try_ready`
+/// (paying) is `can_tap` on a walked slot (see `plain`); if that passes, `n`
+/// is 1, so `source_tracked` merges it with `merge_all`, which is
+/// `mana::merge` of its one word, else nothing. `chosen_ty` and the face read
+/// only. Any other slot or ability goes to `source` unchanged.
+pub(super) fn flex_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    lost: Option<&super::super::bar::Lost>,
+    s: &mut mana::Supply,
+    memo: &mut plain::Memo,
+) -> Result<(), StepError> {
+    let want = mana_mask(cx, slot)?;
+    if want == 0 {
+        return Ok(());
+    }
+    if want.count_ones() != 1 {
+        return source(cx, seat, slot, lost, s);
+    }
+    let prog = cx.env.derive.prog;
+    let Some((card, face)) = plain::face_of(cx.g, &*cx.d, prog, slot) else {
+        return Ok(());
+    };
+    let i = want.trailing_zeros() as u8;
+    let key = plain::key(card, face, i);
+    let w = match memo.get(key) {
+        Some(w) => w,
+        None => {
+            let Some(w) = prog
+                .ability(card, face, i)
+                .and_then(|ab| plain_word(prog, &ab))
+            else {
+                return source(cx, seat, slot, lost, s);
+            };
+            memo.note(key, w);
+            w
+        }
+    };
+    if !lost.is_some_and(|l| super::super::bar::lost_bit(l, 1, slot)) && pay::can_tap(cx, slot) {
+        mana::merge(&mut s.cells, w);
+    }
+    Ok(())
 }
