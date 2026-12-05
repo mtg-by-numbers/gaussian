@@ -148,30 +148,7 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         },
         Casting::Affinity(t) => counted(flag::PER_TYPE, 1u16 << crate::filter::type_bit(*t), 0),
         Casting::AffinitySubtype(s) => counted(flag::PER_TYPE, 0, st.id(s)?),
-        Casting::Kicker(m) => {
-            // CR 702.33: at most two kicker costs, never beside a multikicker.
-            if rows.records.iter().filter(|r| r.kicker()).count() >= 2
-                || rows.records.iter().any(prog::Casting::multikicker)
-            {
-                return Err("engine:kicker count".into());
-            }
-            prog::Casting {
-                flags: flag::KICK,
-                pips: pips_of(m)?,
-                ..Default::default()
-            }
-        }
-        // CR 702.33c: one multikicker record a face, never beside a kicker.
-        Casting::Multikicker(m) => {
-            if rows.records.iter().any(prog::Casting::is_kick) {
-                return Err("engine:kicker count".into());
-            }
-            prog::Casting {
-                flags: flag::MULTI,
-                pips: pips_of(m)?,
-                ..Default::default()
-            }
-        }
+        Casting::Kicker(_) | Casting::Multikicker(_) | Casting::KickerCost(_) => kick(x, rows)?,
         Casting::ReduceByPower(t) => {
             counted(flag::PER_POWER, 1u16 << crate::filter::type_bit(*t), 0)
         }
@@ -207,8 +184,6 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             }
             alternative(c, st)?
         }
-        // Seam KICK-NM: the LOW-KICK-NM lane replaces this arm.
-        Casting::KickerCost(_) => return Err("engine:kicker non-mana cost not built".into()),
         // CR 601.3, 117.1a: one face names one turn it may be cast from.
         Casting::OnlyAfterTurn(n) => {
             if *n < 2 || rows.records.iter().any(|r| r.after_turn() != 0) {
@@ -225,4 +200,38 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     }
     rows.records.push(r);
     Ok(())
+}
+
+/// The record of a kicker or multikicker `x` (CR 702.33a-c) beside the face's
+/// earlier `rows`.
+fn kick(x: &Casting, rows: &Rows) -> Result<prog::Casting, Refusal> {
+    Ok(match x {
+        Casting::Kicker(m) => {
+            // CR 702.33: at most two kicker costs, never beside a multikicker.
+            if rows.records.iter().filter(|r| r.kicker()).count() >= 2
+                || rows.records.iter().any(prog::Casting::multikicker)
+            {
+                return Err("engine:kicker count".into());
+            }
+            prog::Casting {
+                flags: flag::KICK,
+                pips: pips_of(m)?,
+                ..Default::default()
+            }
+        }
+        // CR 702.33c: one multikicker record a face, never beside a kicker.
+        Casting::Multikicker(m) => {
+            if rows.records.iter().any(prog::Casting::is_kick) {
+                return Err("engine:kicker count".into());
+            }
+            prog::Casting {
+                flags: flag::MULTI,
+                pips: pips_of(m)?,
+                ..Default::default()
+            }
+        }
+        // Seam KICK-NM: the LOW-KICK-NM lane replaces this arm.
+        Casting::KickerCost(_) => return Err("engine:kicker non-mana cost not built".into()),
+        _ => return Err("engine:kicker".into()),
+    })
 }
