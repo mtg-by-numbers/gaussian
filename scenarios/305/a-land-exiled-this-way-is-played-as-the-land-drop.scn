@@ -1,0 +1,68 @@
+# A land exiled for its controller to play this turn is played as the turn's land
+# play (CR 305.2): it is offered while a land play is left, playing it uses the
+# play (a land in hand is no longer offered), a second exiled land is not
+# offered once the play is used, and the permission ends with the turn, so it
+# is not offered on the next turn although a land play is left again (CR 611.2a).
+scenario a-land-exiled-this-way-is-played-as-the-land-drop
+cites 305.2 611.2a
+source cr-rule 305.2
+seats 2
+format duel
+tag play exile
+def "Brazier Alpha" artifact activated {0} "IMPULSE_EXILE ctx.controller, #1, #0; RET"
+def "Moss Plot" land
+def "Rock Shelf" land
+def "Sunlit Plain" land
+
+[setup]
+card p1 battlefield "Brazier Alpha" as @alpha1
+card p1 battlefield "Brazier Alpha" as @alpha2
+card p1 hand "Sunlit Plain" as @spare
+card p1 library "Moss Plot" as @first
+card p1 library "Rock Shelf" as @second
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+# Case 1: the exiled land is offered and playing it is the turn's land play.
+[actions]
+p1 activate @alpha1
+p1 pass
+p2 pass
+
+[expect]
+zone @first exile
+playable @first
+playable @spare
+
+[actions]
+p1 play @first
+
+[expect]
+zone @first battlefield
+lands-played p1 1
+not-playable @spare
+
+# Case 2: with the land play used, a second exiled land is not offered, and
+# the unused permission does not carry to the next turn.
+[actions]
+p1 activate @alpha2
+p1 pass
+p2 pass
+
+[expect]
+zone @second exile
+lands-played p1 1
+not-playable @second
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+decision p1 priority main1
+zone @second exile
+lands-played p1 0
+not-playable @second
+playable @spare

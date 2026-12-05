@@ -1,0 +1,118 @@
+# A resolving ability that exiles the top card of its controller's library and
+# lets them play it for a time leaves a permission that names that card (CR 406.1,
+# 601.3, 611.2a, 513.1): the card is offered as a cast at its own mana cost while
+# the window is open and not once it has ended. "This turn" ends with the turn;
+# "until the end of your next turn" holds through the controller's next turn;
+# "until your next end step" made in the controller's main phase ends as that
+# turn's end step begins.
+scenario exiled-cards-playable-until-a-window-ends
+cites 601.3 611.2a 513.1
+source cr-rule 601.3
+seats 2
+format duel
+tag cast exile
+def "Brazier Alpha" artifact activated {0} "IMPULSE_EXILE ctx.controller, #1, #0; RET"
+def "Brazier Beta" artifact activated {0} "IMPULSE_EXILE ctx.controller, #1, #2; RET"
+def "Brazier Gamma" artifact activated {0} "IMPULSE_EXILE ctx.controller, #1, #4; RET"
+def "Quick Scout" creature 2/1 cost {0} keywords flash
+
+[setup]
+card p1 battlefield "Brazier Alpha" as @alpha
+card p1 battlefield "Brazier Beta" as @beta
+card p1 battlefield "Brazier Gamma" as @gamma
+card p1 library "Quick Scout" as @this_turn
+card p1 library "Filler Card" x 1
+card p1 library "Quick Scout" as @next_turn
+card p1 library "Filler Card" x 1
+card p1 library "Filler Card" x 1
+card p1 library "Quick Scout" as @end_step
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+# Case 1: "this turn". The card is offered while the turn lasts and is gone,
+# with its permission, when the turn has ended (CR 611.2a).
+[actions]
+p1 activate @alpha
+p1 pass
+p2 pass
+
+[expect]
+zone @this_turn exile
+decision p1 priority main1
+castable-impulse @this_turn
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+decision p1 priority end
+castable-impulse @this_turn
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+decision p1 priority main1
+zone @this_turn exile
+not-castable-impulse @this_turn
+
+# Case 2: "until the end of your next turn", made on the seat's own turn: it
+# holds through the opponent's turn and the seat's whole next turn, and ends
+# with that turn (CR 611.2a).
+[actions]
+p1 activate @beta
+p1 pass
+p2 pass
+
+[expect]
+zone @next_turn exile
+castable-impulse @next_turn
+
+[actions]
+p1 pass-to p2 main1
+p2 pass
+
+[expect]
+decision p1 priority main1
+castable-impulse @next_turn
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+decision p1 priority end
+castable-impulse @next_turn
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+not-castable-impulse @next_turn
+
+# Case 3: "until your next end step", made in the seat's main phase: it is
+# this turn's end step, which ends the window as it begins (CR 513.1).
+[actions]
+p1 activate @gamma
+p1 pass
+p2 pass
+
+[expect]
+zone @end_step exile
+castable-impulse @end_step
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+castable-impulse @end_step
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+decision p1 priority end
+not-castable-impulse @end_step

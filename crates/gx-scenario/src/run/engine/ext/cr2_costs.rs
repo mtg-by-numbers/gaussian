@@ -20,6 +20,9 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
         ("castable-turn" | "not-castable-turn", [Arg::Handle(h)]) => {
             mode_castable(g, h, TURN, f.word == "castable-turn")
         }
+        ("castable-impulse" | "not-castable-impulse", [Arg::Handle(h)]) => {
+            mode_castable(g, h, IMPULSE, f.word == "castable-impulse")
+        }
         ("gift-promised" | "not-gift-promised", [Arg::Handle(h)]) => {
             gift_fact(g, h, f.word == "gift-promised")
         }
@@ -133,7 +136,12 @@ const YARD: u8 = 9;
 /// (`gx_core::control::cast::origin::TURN`, CR 601.3).
 const TURN: u8 = 10;
 
-/// The answers `costs` gives the verb `a`: `cast @h as flashback|yard|turn [x N]
+/// The cast-as mode of a spell cast from exile by the permission an impulse
+/// exile left its card (`gx_core::control::cast::origin::EXILE_PERMIT`,
+/// CR 601.2).
+const IMPULSE: u8 = 12;
+
+/// The answers `costs` gives the verb `a`: `cast @h as flashback|yard|turn|impulse [x N]
 /// [target SEAT|@h]... [pay @h [N]]...`, the cast by the permission the card
 /// has from its owner's graveyard (CR 118.9, 601.2b, 601.3); `None` for every
 /// other verb.
@@ -154,6 +162,7 @@ pub(in crate::run::engine) fn answers<G: Layout>(
         "flashback" => FLASHBACK,
         "yard" => YARD,
         "turn" => TURN,
+        "impulse" => IMPULSE,
         _ => return None,
     };
     Some(cast_mode(g, h, how, mode, rest))

@@ -32,6 +32,16 @@ pub(super) const EXPECTS: &[ExtWord] = &[
         help: "not-castable-turn @h: the pending decision does not list casting the card from its owner's graveyard by a permission granted this turn (CR 601.3)",
     },
     ExtWord {
+        name: "castable-impulse",
+        parse: handle,
+        help: "castable-impulse @h: the pending decision lists casting the card from exile by the permission an impulse exile left it (CR 601.2, 601.3)",
+    },
+    ExtWord {
+        name: "not-castable-impulse",
+        parse: handle,
+        help: "not-castable-impulse @h: the pending decision does not list casting the card from exile by an impulse exile's permission (CR 601.2, 601.3)",
+    },
+    ExtWord {
         name: "gift-promised",
         parse: handle,
         help: "gift-promised @h: the object's spell had its gift promised (CR 702.174b)",
