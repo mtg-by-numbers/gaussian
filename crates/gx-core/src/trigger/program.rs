@@ -85,6 +85,29 @@ fn filter_subject(t: &gx_prog::spell::Trigger<'_>, at: &Seen<'_>) -> u32 {
     }
 }
 
+/// The block tests of row `t` for the `DeclareBlocker` `ev` (CR 509.3a,
+/// 509.3d, 509.4): a creature put onto the battlefield blocking, or made to
+/// block, triggers only a "becomes blocked by" row.
+fn block_ok<G: EmitStore + ?Sized>(
+    g: &mut G,
+    t: &gx_prog::spell::Trigger<'_>,
+    ev: &gx_state::event::Event,
+) -> bool {
+    if ev.flags() & ENTERED_BLOCKER != 0
+        && (!blocked_by(t) || gx_state::mutant::on("blocked-by-skips-entered"))
+    {
+        return false;
+    }
+    if later_blocker_dropped(g, ev.b) {
+        return false;
+    }
+    // Engine point (CR 509.3d): "becomes blocked by" fires for the first
+    // blocker only.
+    !(blocked_by(t)
+        && gx_state::mutant::on("blocked-by-first-blocker-only")
+        && already_blocked(g, ev.b))
+}
+
 /// Whether a second block pair names attacker `obj`: the pair of the event
 /// being observed is in the table already, so this blocker is not the first.
 fn already_blocked<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> bool {
@@ -222,24 +245,7 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                 return false;
             }
         }
-        // CR 509.3d: a creature put onto the battlefield blocking, or made to
-        // block, blocks the attacker of a "becomes blocked by" row too.
-        Some(K::DeclareBlocker)
-            if ev.flags() & ENTERED_BLOCKER != 0
-                && (!blocked_by(t) || gx_state::mutant::on("blocked-by-skips-entered")) =>
-        {
-            return false;
-        }
-        Some(K::DeclareBlocker) if later_blocker_dropped(g, ev.b) => return false,
-        // Engine point (CR 509.3d): "becomes blocked by" fires for the first
-        // blocker only.
-        Some(K::DeclareBlocker)
-            if blocked_by(t)
-                && gx_state::mutant::on("blocked-by-first-blocker-only")
-                && already_blocked(g, ev.b) =>
-        {
-            return false;
-        }
+        Some(K::DeclareBlocker) if !block_ok(g, t, ev) => return false,
         // CR 717.2a, 603.2: a Class level change fires only the row of the
         // level just reached, on the Class itself.
         Some(K::SetFace) if ev.cause == face_change::CLASS_LEVEL => {
