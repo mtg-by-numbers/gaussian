@@ -196,6 +196,9 @@ fn passes(prog: &dyn Program, seat: u8, card: u16, rule: &PlayerRule) -> bool {
 /// `cost` with every coloured and colourless pip made generic (CR 609.4b: mana
 /// of any type pays any of them); snow pips stay, they ask for a snow source.
 fn generic(cost: Pips) -> Pips {
+    if gx_state::mutant::on("permit-any-mana-ignored") {
+        return cost;
+    }
     let mut out = cost;
     let mut sum = 0u8;
     for (i, p) in out.iter_mut().enumerate() {
@@ -353,7 +356,9 @@ pub(super) fn push<
             return true;
         }
         // CR 118.9: no mana cost is paid; additional costs still apply.
-        spell.cost = [0; 8];
+        if !gx_state::mutant::on("permit-free-keeps-cost") {
+            spell.cost = [0; 8];
+        }
         let ok = castable(cx, seat, (slot, card), &spell, memo, false);
         return !ok || sink.push(code(class::CAST, operand(slot, 0, FREE_HAND)));
     }
@@ -437,6 +442,10 @@ pub(in crate::control::cast) fn burn<
     let Some(i) = burn.checked_sub(1) else {
         return Ok(());
     };
+    // The wrong engine never records the allowance it spends.
+    if gx_state::mutant::on("permit-grave-type-unspent") {
+        return Ok(());
+    }
     let p = gather(cx, seat)?;
     let used = spent(cx.g, &p);
     let Some((obj, value)) = p.of_kind(kind::PLAY_FROM_GRAVE_PER_TYPE).find_map(|s| {

@@ -14,7 +14,7 @@ use gx_state::store::ObjRef;
 pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -> Observed {
     match (f.word, f.args.as_slice()) {
         ("mana-value", [Arg::Handle(h), Arg::Int(want)]) => mana_value(g, h, *want),
-        ("castable-flashback|yard|turn" | "not-castable-yard", [Arg::Handle(h)]) => {
+        ("castable-yard" | "not-castable-yard", [Arg::Handle(h)]) => {
             yard_castable(g, h, f.word == "castable-yard")
         }
         ("castable-turn" | "not-castable-turn", [Arg::Handle(h)]) => {

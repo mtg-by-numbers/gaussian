@@ -15,12 +15,25 @@ group! {
     /// permission's filter says of it (CR 601.3). Engine point
     /// `permit-top-ignores-filter` in `gx-core::control::cast::origin::top_permit`.
     TopIgnoresFilter,
+    /// A free cast from the hand keeps its mana cost, so the permission frees
+    /// nothing (CR 118.9). Engine point `permit-free-keeps-cost`.
+    FreeKeepsCost,
+    /// The allowance a graveyard cast spends is never recorded, so a second
+    /// spell of the same type is offered (CR 601.3). Engine point
+    /// `permit-grave-type-unspent`.
+    GraveTypeUnspent,
+    /// Mana of any type pays only the types of the cost (CR 609.4b). Engine
+    /// point `permit-any-mana-ignored`.
+    AnyManaIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::TopLookedByAll, "permit-top-looked-by-all"),
     (M::TopIgnoresFilter, "permit-top-ignores-filter"),
+    (M::FreeKeepsCost, "permit-free-keeps-cost"),
+    (M::GraveTypeUnspent, "permit-grave-type-unspent"),
+    (M::AnyManaIgnored, "permit-any-mana-ignored"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -40,12 +53,30 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.3"],
         &["cast-creatures-from-the-top-of-your-library"],
     ),
+    (
+        M::FreeKeepsCost,
+        &["118.8"],
+        &["cast-spells-from-your-hand-without-paying-their-mana-costs"],
+    ),
+    (
+        M::GraveTypeUnspent,
+        &["601.3"],
+        &["a-land-and-a-spell-of-each-type-from-your-graveyard"],
+    ),
+    (
+        M::AnyManaIgnored,
+        &["609.4b"],
+        &["spend-mana-of-any-type-on-spells-cast-from-the-top"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::TopLookedByAll, "gx-core::control::cast::origin"),
     (M::TopIgnoresFilter, "gx-core::control::cast::origin"),
+    (M::FreeKeepsCost, "gx-core::control::cast::origin"),
+    (M::GraveTypeUnspent, "gx-core::control::cast::origin"),
+    (M::AnyManaIgnored, "gx-core::control::cast::origin"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

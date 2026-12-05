@@ -1,8 +1,9 @@
 # "You may cast creature spells from the top of your library" (CR 601.3): the
 # top card is offered as a cast when the permission's filter names it, and
-# only the top card is. A creature on top is castable from the library; once
-# it is gone, the noncreature card now on top is not, and neither is the
-# creature below it.
+# only the top card is. A creature on top is castable from the library, with
+# the timing of any creature spell: not while a spell is on the stack. Once
+# the creatures are gone, the noncreature card now on top is not offered, and
+# neither is the creature below it.
 scenario cast-creatures-from-the-top-of-your-library
 cites 601.3
 source cr-rule 601.3
@@ -11,38 +12,52 @@ format duel
 tag cast zones
 def "Lens of Foresight" enchantment player-rule play-from-top "creature"
 def "Topmost Bear" creature 2/2 colour G cost {1}{G}
+def "Second Bear" creature 2/2 colour G cost {1}{G}
 def "Topmost Banner" enchantment cost {1}
 def "Buried Wisp" creature 1/1 colour U cost {U}
 
 [setup]
 card p1 battlefield "Lens of Foresight" as @lens
 card p1 library "Topmost Bear" as @bear
+card p1 library "Second Bear" as @bear2
 card p1 library "Topmost Banner" as @banner
 card p1 library "Buried Wisp" as @wisp
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
-mana p1 {1}{G}{U}
+mana p1 {1}{G}{1}{G}{U}
 turn p1 main1
 priority p1
 
 [expect]
 castable-as @bear top
+not-castable-as @bear2 top
 not-castable-as @wisp top
 
-# The cast is made from the library: the creature goes to the stack.
+# The cast is made from the library: the creature goes to the stack. The
+# creature now on top is a creature spell, so it waits for an empty stack.
 [actions]
 p1 cast @bear as top
 
 [expect]
 zone @bear stack
+not-castable-as @bear2 top
 
 [actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @bear battlefield
+castable-as @bear2 top
+
+[actions]
+p1 cast @bear2 as top
 p1 pass
 p2 pass
 
 # The next card is an enchantment, which the filter does not name; the
 # creature under it is not on top.
 [expect]
-zone @bear battlefield
+zone @bear2 battlefield
 not-castable-as @banner top
 not-castable-as @wisp top
