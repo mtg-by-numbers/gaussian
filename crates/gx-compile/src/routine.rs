@@ -507,6 +507,11 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::PayMust(x) => pay::line_must(x, c, t)?,
         Effect::ForEachPlayer(x) => players::line(x, c, t)?,
         Effect::AddManaMore(x) => mana::line(x, c, t)?,
+        Effect::AddManaCounted {
+            mana: m,
+            per,
+            count,
+        } => mana::counted(*m, *per, count, c, t)?,
         Effect::Discard(x) => discard::line(x, c, t)?,
         Effect::Counter(s) => each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}"))?,
         Effect::BindValue(id, v) => arith::bind(*id, v, c, t)?,

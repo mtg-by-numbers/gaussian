@@ -19,7 +19,9 @@
 
 use super::{Compiled, Text};
 use crate::filter::Refusal;
+use gx_ir::effect::Mana;
 use gx_ir::mana::ManaMore;
+use gx_ir::value::Value;
 
 /// The unit key's attribute nibble: the unit may pay generic pips
 /// (`gx_state::event::mana::GENERIC`).
@@ -54,5 +56,35 @@ pub(super) fn line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
         c.adds.push((ty, 0));
         t.lines.push(format!("ADD_MANA ctx.controller, k@F{off}"));
     }
+    Ok(())
+}
+
+/// The most units one `ADD_MANA` word carries (its amount is one byte).
+const MOST: u16 = 255;
+
+/// Compiles `per` mana of type `m` for each of `count`, the count read when
+/// the ability runs (CR 106.4, 605.3b): the word is the type's unrestricted
+/// word with no units plus the units shifted into the amount byte, so a count
+/// of 0 is a word of no units, which adds nothing (CR 106.5). A count over
+/// 255 units adds 255: the word's one byte (`gx_state::event::mana::word`).
+pub(super) fn counted(
+    m: Mana,
+    per: u8,
+    count: &Value,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let n = super::amount(count, c, t)?;
+    let ty = m as u8;
+    let (base, shift) = (c.words.len(), c.words.len() + 1);
+    c.words.push(u32::from(u16::from(ty) << 8 | GENERIC << 12));
+    c.words.push(1 << 16);
+    c.adds.push((ty, 0));
+    let w = t.reg()?;
+    t.lines.push(format!("MUL r{w}, {n}, #{per}"));
+    t.lines.push(format!("MIN r{w}, r{w}, #{MOST}"));
+    t.lines.push(format!("MUL r{w}, r{w}, k@F{shift}"));
+    t.lines.push(format!("ADD r{w}, r{w}, k@F{base}"));
+    t.lines.push(format!("ADD_MANA ctx.controller, r{w}"));
     Ok(())
 }

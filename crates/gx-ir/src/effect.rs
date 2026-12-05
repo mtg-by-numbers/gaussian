@@ -501,6 +501,17 @@ pub enum Effect {
     /// Damage to the objects of `set` is prevented this turn, only combat
     /// damage when `combat_only` (CR 615.1a).
     PreventToObject(Box<crate::shield::PreventToObject>),
+    /// Add `per` mana of `mana` for each of a counted amount, the count read
+    /// when the ability resolves (CR 106.4, 605.3b): "add {R} for each tapped
+    /// land your opponents control". A count of 0 adds nothing (CR 106.5).
+    AddManaCounted {
+        /// The type added.
+        mana: Mana,
+        /// How many units each of the count adds, 1 to 255.
+        per: u8,
+        /// The count, a number of objects.
+        count: Value,
+    },
 }
 
 /// An ability's announced targets and its effects in order.

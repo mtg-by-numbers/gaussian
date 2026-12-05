@@ -653,6 +653,7 @@ fn effects(list: &[Effect], seen: &mut Seen) {
                 value(n, seen);
             }
             Effect::AddMana(_) | Effect::AddManaChoice { .. } | Effect::AddManaMore(_) => {}
+            Effect::AddManaCounted { count, .. } => value(count, seen),
             Effect::CreateTokens(k) | Effect::CreateTokenAndAttach(k) => tokens(k, seen),
             Effect::CreateTokensTapped(k) => tokens(k, seen),
             Effect::Continuous(ce) => continuous(ce, seen),

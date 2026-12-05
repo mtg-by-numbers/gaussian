@@ -1,0 +1,41 @@
+# "Add {G} for each creature" adds as many mana as there are creatures when the
+# ability resolves (CR 106.4, 605.3b): three creatures give three units at
+# once, and a count of none adds none. The stand-in routine computes the
+# `ADD_MANA` word from a count of the creatures, as the compiled
+# "for each" production does.
+scenario mana-added-for-each-object-follows-the-count
+cites 605.3b
+source cr-rule 605.3b
+seats 2
+format duel
+tag mana
+def "Chorus Stone" artifact activated {T} "COUNT r0, #0; MUL r1, r0, #256; MUL r1, r1, #256; ADD r1, r1, #9216; ADD_MANA ctx.controller, r1; RET" filter "creature"
+def "Hush Stone" artifact activated {T} "COUNT r0, #0; MUL r1, r0, #256; MUL r1, r1, #256; ADD r1, r1, #9216; ADD_MANA ctx.controller, r1; RET" filter "land"
+def "Grove Warden" creature 1/1
+
+[setup]
+card p1 battlefield "Chorus Stone" as @chorus
+card p1 battlefield "Hush Stone" as @hush
+card p1 battlefield "Grove Warden" x 2
+card p2 battlefield "Grove Warden" x 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Three creatures are on the battlefield: three units, with no stack between.
+[actions]
+p1 activate @chorus
+
+[expect]
+tapped @chorus
+pool p1 3
+count p1 stack 0
+
+# No land is on the battlefield: the count is none, so none is added.
+[actions]
+p1 activate @hush
+
+[expect]
+tapped @hush
+pool p1 3
