@@ -95,6 +95,7 @@ TITLES = {
     "blog/21-lowering-a-filter.md": "Lowering a filter",
     "blog/22-history.md": "Turn history",
     "blog/23-cheaper-decisions.md": "Cheaper decisions",
+    "blog/24-one-interface-for-nets.md": "One interface for nets",
     "bench/README.md": "How fast is gaussian",
     "bench/methods.md": "Methods and data",
     "policy-cost.md": "Policy cost",
@@ -117,7 +118,7 @@ CLOSED = {"Contributing", "Dev agent feedback"}
 ARTICLE_GROUPS = [
     ("Why this design", ["01-gorge-lessons", "04-effects-are-routines", "13-search-primer", "09-search-copy-undo-playout",
                          "14-search-lessons-and-direction", "15-search-memory-and-payment", "17-search-knobs",
-                         "19-engine-interface-differences",
+                         "19-engine-interface-differences", "24-one-interface-for-nets",
                          "10-wire-protocol-and-clients", "12-from-reference-server-to-service"]),
     ("How it is built", ["08-building-with-agents", "23-cheaper-decisions"]),
     ("How it works", ["00-series-map", "02-oracle-text-to-bytes", "03-what-it-lowers-to", "05-one-door",
