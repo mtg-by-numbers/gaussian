@@ -46,9 +46,28 @@ fn leader_and_runner(o: &Outcome) -> (u32, u32) {
 /// The gap stop never changes a choice: at 100 and 400 simulations, three
 /// seeds and every fixture root, the gapped run picks the full run's action
 /// and variant, spends no more than the budget, and (when it stops) leaves a
-/// leader the remaining simulations could not have caught.
+/// leader the remaining simulations could not have caught. One seed a test,
+/// each in its own Bazel shard (`tree_a`..`tree_c`): the sweep is most of the
+/// `tree` target's time.
 #[test]
-fn the_gap_stop_keeps_every_choice() {
+fn the_gap_stop_keeps_every_choice_shard_a() {
+    keeps_every_choice(0);
+}
+
+/// The second seed of [`the_gap_stop_keeps_every_choice_shard_a`].
+#[test]
+fn the_gap_stop_keeps_every_choice_shard_b() {
+    keeps_every_choice(1);
+}
+
+/// The third seed of [`the_gap_stop_keeps_every_choice_shard_a`].
+#[test]
+fn the_gap_stop_keeps_every_choice_shard_c() {
+    keeps_every_choice(2);
+}
+
+/// The sweep at seed `SEED + k`.
+fn keeps_every_choice(k: u64) {
     let _g = super::GATE.read().unwrap_or_else(|e| e.into_inner());
     let Some(fx) = roots::build() else {
         return;
@@ -56,7 +75,7 @@ fn the_gap_stop_keeps_every_choice() {
     let (mut stopped, mut runs) = (0u32, 0u32);
     let mut s = Searcher::new(fx.program());
     for (i, r) in fx.all().enumerate() {
-        for k in 0..3 {
+        {
             let seed = SEED + k;
             for sims in [100, 400] {
                 let a = run(&mut s, r, fx.program(), seed, sims, false);
@@ -88,7 +107,9 @@ fn the_gap_stop_keeps_every_choice() {
             }
         }
     }
-    eprintln!("tree: (l) gap stop: {stopped} of {runs} runs ended early, no choice moved");
+    eprintln!(
+        "tree: (l) gap stop, seed +{k}: {stopped} of {runs} runs ended early, no choice moved"
+    );
 }
 
 /// The gap stop pays: over the fixture roots at `Config::DEFAULT`, the

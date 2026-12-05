@@ -73,8 +73,9 @@
 //! held-world ring grows inside `alloc_scope!(search.fork)`
 //! ([`World::hold`](crate::sim::world::World::hold)). Not built here, by the
 //! brief: tree reuse across decisions, a learned prior, paranoid backup,
-//! opponent narrowing (`Config::opponent_nodes` and `opponent_limit` are the
-//! SRCH-N2 brief, which this lane did not reach).
+//! the choice by paired games. Opponent narrowing is `Config::opponent_nodes`
+//! (the base policy answers the opponents) and `opponent_limit` (an opponent's
+//! point keeps that many candidates; one is no node at all).
 
 pub mod key;
 pub mod macros;
@@ -137,6 +138,9 @@ pub struct Outcome {
     pub plan_exact: u32,
     /// Two plans of one cast with one 16-bit signature: the first was kept.
     pub plan_merged: u32,
+    /// Priority points `Config::skip_pass` played the base pass at instead of
+    /// searching (two or more candidates, no node made).
+    pub skipped: u32,
     /// Codes keyed by their raw operand.
     pub raw_keyed: u32,
     /// Nodes in the tree.
@@ -204,6 +208,7 @@ impl Default for Outcome {
             plan_float: 0,
             plan_exact: 0,
             plan_merged: 0,
+            skipped: 0,
             raw_keyed: 0,
             nodes: 0,
             max_depth: 0,

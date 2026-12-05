@@ -76,7 +76,7 @@ pub use targets::targets_of;
 mod begin;
 mod resolving;
 pub use begin::{Ready, begin, open, prepare, push_spell};
-use candidates::{listed, targets_feasible};
+use candidates::listed;
 pub use resolving::{
     begin_new_targets, begin_resolving, begin_resolving_as, begin_resolving_transformed, flag,
 };
@@ -335,12 +335,12 @@ fn castable_card<
     };
     // The printed checks and locked total depend only on (card, face) and the
     // board (fixed within a listing), so a second copy in hand reuses the
-    // previous answer and only re-checks target feasibility when payable.
+    // previous answer and re-checks only targets its own slot can change.
     if !command
         && let Some((c, f, ok)) = memo.paid
         && (c, f) == (card, face)
     {
-        return Ok(ok && targets_feasible(cx, &spell, slot, seat)?);
+        return Ok(ok && candidates::feasible_again(cx, &spell, slot, seat)?);
     }
     // CR 601.3, 117.1a: a face's turn bound refuses the cast until the seat's
     // own turns begun reach it. The `has_casting` flag pays for the record read.
