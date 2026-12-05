@@ -23,10 +23,13 @@ const SEAT_LIMIT: u32 = 0x1_0000;
 /// controller `you` (CR 508.1b): [`defender::NONE`] for a slot that is not an
 /// attacker or that attacks a planeswalker or battle.
 pub(super) fn code(f: &Facts<'_>, si: usize, you: u8) -> u8 {
-    let n = f
-        .combat
-        .get(combat_at::N_COMBATANTS..combat_at::N_COMBATANTS + 2)
-        .map_or(0, |b| usize::from(u16::from_le_bytes([b[0], b[1]])));
+    let n = match (
+        f.combat.get(combat_at::N_COMBATANTS),
+        f.combat.get(combat_at::N_COMBATANTS + 1),
+    ) {
+        (Some(&l), Some(&h)) => usize::from(u16::from_le_bytes([l, h])),
+        _ => 0,
+    };
     f.combatants
         .get(..n.min(f.combatants.len()))
         .and_then(|rows| {
