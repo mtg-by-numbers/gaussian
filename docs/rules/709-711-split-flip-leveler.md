@@ -24,15 +24,15 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 709.4b | Combined mana cost; colours and mana value from it | `gx-front::lower::split::combine` sums the halves' costs into face 0; `gx-compile::layout::compile_card` compiles it as the combined row (cost, colours, mana value) | `compile` | partial: off-stack abilities unverified |
 | 709.4c | Every card type and ability of both halves | `gx-front::lower::split::combine`: face 0 has both halves' types and their non-spell abilities; `gx-compile::layout::compile_card` combined row; scenario `a-split-card-has-the-types-of-both-halves`, mutant `SplitTypesLeftOnly` | `compile` | partial |
 | 709.4d | A fused split spell has both halves combined | `gx-view::chars` `CHARS_BASE` read, `cast_as` fused | `view` | follows |
-| 709.5 | Shared type line: two statics, one per half | `gx-compile::keyword` Room expansion | `compile` | follows |
-| 709.5a | Each half has the shared types | `gx-compile::layout` Room rows | `compile` | follows |
-| 709.5b | Each half's existence is copiable, even on the stack | `gx-view::chars` `CopyVal` keeps both rows | `view` | follows: copy case unverified |
-| 709.5c | Left and right unlocked are designations | `gx-state::store` `DESIGNATION` bits | `table` | follows |
-| 709.5d | A cast half enters unlocked | `gx-state::zone` `ZoneMove` sets the designation | `event` | follows |
+| 709.5 | Shared type line: two statics, one per half | none built: no Room expansion exists in `gx-compile`; Rooms are refused at lowering (`gx-front::lower::faces`, `Layout::room`) | `compile` | follows; gx unbuilt: Rooms are refused at lowering |
+| 709.5a | Each half has the shared types | none built: `gx-compile::layout` makes no Room rows (the layout code `ROOM` exists in `gx-view::ce::part::codes`); Rooms are refused at lowering (`gx-front::lower::faces`, `Layout::room`) | `compile` | follows; gx unbuilt: Rooms are refused at lowering |
+| 709.5b | Each half's existence is copiable, even on the stack | none built: no Room object exists to copy; Rooms are refused at lowering (`gx-front::lower::faces`, `Layout::room`) | `view` | follows: copy case unverified; gx unbuilt: Rooms are refused at lowering |
+| 709.5c | Left and right unlocked are designations | none built: the facts-word bits `gx-state::facts` `DOOR_0` and `DOOR_1` are reserved, but nothing writes them (the `gx-state::event::emit::faces` change `UNLOCK` is refused) | `table` | follows; gx unbuilt: no door is ever unlocked or locked |
+| 709.5d | A cast half enters unlocked | none built: no zone move sets a door bit; Rooms are refused at lowering (`gx-front::lower::faces`, `Layout::room`) | `event` | follows; gx unbuilt: Rooms are refused at lowering |
 | 709.5e | Paying a locked half's cost unlocks it, sorcery speed | none built: no unlock special action exists (116.2m is unbuilt; `gx-core::control::special` lists land plays and turning face up only), and `gx-front::lower::faces` refuses a Room as `Layout::room` | `frame` | follows; gx unbuilt: Rooms are refused at lowering and nothing pays an unlock cost |
-| 709.5f, 709.5g | Effects that unlock or lock a half | `gx-core::exec` `Designate` op | `op` | follows |
-| 709.5h, 709.5i | Triggers on unlocking a half and on fully unlocking | `gx-core::trigger` on `Designate` | `index` | follows |
-| 709.5j | A door is a half | `gx-compile::filter` door is half | `compile` | follows |
+| 709.5f, 709.5g | Effects that unlock or lock a half | none built: `gx-ir` `Effect::UnlockDoor` and `Effect::LockOrUnlockDoor` compile to the refusal `engine:door effect` (`gx-compile::routine::seam`); the `Designate` op sets seat and commander designations, not doors | `op` | follows; gx unbuilt: no door effect is compiled |
+| 709.5h, 709.5i | Triggers on unlocking a half and on fully unlocking | none built: `gx-ir` `TriggerEvent::UnlocksThisDoor` and `TriggerEvent::FullyUnlocks` compile to the refusal `engine:room trigger` (`gx-compile::layout::pending`); `Program::has_rooms` and `Program::trigger_door` keep their default bodies, with no producer | `index` | follows; gx unbuilt: no door trigger is compiled |
+| 709.5j | A door is a half | none built: `gx-compile::filter` has no door word; Rooms are refused at lowering (`gx-front::lower::faces`, `Layout::room`) | `compile` | follows; gx unbuilt: Rooms are refused at lowering |
 | 710 | Group title | none | `definition` | none |
 | 710.1 | Flip cards: two-part frame, normal right side up | `gx-compile::layout` flip layout, main and flipped rows | `compile` | follows; gx partial; open subrules: 710.1a |
 | 710.1a, 710.1b | Top half normal; bottom half used only when flipped | `gx-compile::layout` flipped row | `compile` | follows |

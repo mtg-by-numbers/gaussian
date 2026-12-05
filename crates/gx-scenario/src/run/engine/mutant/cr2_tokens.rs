@@ -187,7 +187,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::EmblemNoneMade, &["114.1", "114.2", "408.2"]),
     (M::EmblemIsCard, &["114.3", "114.4", "114.5"]),
     (M::EmblemHasColour, &["114.3"]),
-    (M::EmblemInert, &["114.4"]),
+    (M::EmblemInert, &["114.4", "113.6p"]),
     (M::PopulateNone, &["701.36", "701.36a"]),
     (M::LegendaryTokenNameLost, &["111.9"]),
     (M::TurnedUpStaysDown, &["708.8"]),

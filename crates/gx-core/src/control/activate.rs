@@ -621,7 +621,7 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         incarnation: 0,
     };
     let ev = Event::new(K::PushAbility, b)
-        .with_seat(seat)
+        .with_seat(identity::stack_controller(cx.g, seat, src))
         .with_a(obj.to_u32())
         .with_b(src.to_u32())
         .with_c(u32::from(ab.effect.routine))

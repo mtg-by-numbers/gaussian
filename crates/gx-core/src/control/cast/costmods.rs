@@ -464,7 +464,7 @@ pub(super) fn pays<
     let own = if opt.face_down.is_some() {
         [0; 8]
     } else {
-        super::origin::own_reduction(cx, seat, card, face)?
+        super::origin::listed_reduction(cx, seat, card, face)?
     };
     let (inc, red) = match memo.active.as_ref().filter(|a| !a.is_empty()) {
         Some(active) => {

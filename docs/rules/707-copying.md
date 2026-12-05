@@ -42,7 +42,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 707.10f | A permanent spell copy becomes a token as it resolves | `gx-core::control::resolve` (608.3f) | `frame` | follows |
 | 707.10g | A copy of a double-faced permanent spell is double-faced | `gx-core::exec` copy keeps the card and face | `op` | follows |
 | 707.11 | Effects that refer to a permanent by name keep tracking it | `gx-compile::routine` self-reference by ObjRef, never by name | `compile` | follows |
-| 707.12, 707.12a | Casting a copy follows casting rules; each of several copies chosen separately | `gx-core::control::cast` casting a copy object made in the original's zone | `frame` | partial: copy made in a holding zone |
+| 707.12, 707.12a | Casting a copy follows casting rules; each of several copies chosen separately | none built: no effect casts a copy of a card (`gx-core::exec::sets` marks the copy cast unbuilt) | `frame` | partial: copy made in a holding zone; gx unbuilt: no effect casts a copy of a card |
 | 707.13 | Copy of a card defined by name | `gx-core::exec` token base from the program's card by name | `op` | not-impl |
 | 707.14 | Note a card's name in a graveyard, create a copy later | `gx-core::exec` stores the card id in a `CeRecord` register | `op` | unknown; gx not-impl: no card-name note stored for a later copy |
 

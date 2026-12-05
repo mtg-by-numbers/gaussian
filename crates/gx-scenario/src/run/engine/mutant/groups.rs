@@ -191,6 +191,7 @@ groups! {
     eng_frames_a::EngFramesA + HOMES + SCOPED + POINTS,
     cr_compile_frames_a::CrCompileFramesA + HOMES + SCOPED,
     eng_frames_b::EngFramesB + HOMES + SCOPED + POINTS,
+    rules_r6::RulesR6 + HOMES + SCOPED + POINTS,
     r6_low::R6Low + HOMES + SCOPED + POINTS,
     r6_spec::R6Spec + HOMES + SCOPED + POINTS,
     r6_mid::R6Mid + HOMES + SCOPED + PLAN,

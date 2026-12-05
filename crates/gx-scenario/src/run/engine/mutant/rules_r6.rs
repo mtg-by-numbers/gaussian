@@ -1,0 +1,77 @@
+//! `gx-scenario::run::engine::mutant::rules_r6`: engine points for the rules
+//! chunk on CR 112, 113, 708 and 729 (spells, abilities, the zones an
+//! ability works in, who controls it on the stack, a face-down copy and the
+//! rad ability). A variant is a one-line wrong branch
+//! behind `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name
+//! on for each engine call (docs/hld/16-scenarios.md, "Engine points").
+//! Compiled in a debug build only.
+
+group! {
+    RulesR6;
+    /// A copy of a spell is controlled by the original's controller, not by
+    /// the player who put it on the stack (wrong, CR 112.2).
+    CopyKeepsOriginalController,
+    /// An activated ability on the stack is controlled by its source's owner,
+    /// not by the player who activated it (wrong, CR 113.8).
+    ActivatedAbilityOwnerControls,
+    /// A card's own "this spell costs less" does not work in the hand it is
+    /// cast from, so the listing prices it at its full cost (wrong, CR 113.6e).
+    OwnReductionNotInHand,
+    /// A face-down permanent that becomes a copy shows the copied values at
+    /// once instead of keeping its face-down profile (wrong, CR 708.10).
+    FaceDownCopyShowsCopiedValues,
+    /// The rad ability takes 1 life and one rad counter for every card it
+    /// mills, a land included (wrong, CR 729.1: "for each nonland card").
+    RadPaysForEveryMilledCard,
+}
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::CopyKeepsOriginalController, "copy-keeps-original-controller"),
+    (M::ActivatedAbilityOwnerControls, "activated-ability-owner-controls"),
+    (M::OwnReductionNotInHand, "own-reduction-not-in-hand"),
+    (M::FaceDownCopyShowsCopiedValues, "face-down-copy-shows-copied-values"),
+    (M::RadPaysForEveryMilledCard, "rad-pays-for-every-milled-card"),
+];
+
+/// No engine point is rule-wide: each is claim-scoped to its scenario.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped engine points: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::CopyKeepsOriginalController,
+        &["112.2"],
+        &["a-copy-of-a-spell-is-controlled-by-the-player-who-put-it-on-the-stack"],
+    ),
+    (
+        M::ActivatedAbilityOwnerControls,
+        &["113.8"],
+        &["an-activated-ability-is-controlled-by-the-player-who-activated-it"],
+    ),
+    (
+        M::OwnReductionNotInHand,
+        &["113.6e"],
+        &["a-cost-reducer-in-hand-reduces-only-its-own-spell"],
+    ),
+    (
+        M::FaceDownCopyShowsCopiedValues,
+        &["708.10"],
+        &["a-face-down-permanent-that-becomes-a-copy-stays-face-down"],
+    ),
+    (
+        M::RadPaysForEveryMilledCard,
+        &["729.1"],
+        &["rad-counters-mill-at-the-precombat-main"],
+    ),
+];
+
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::CopyKeepsOriginalController, "gx-state::event::emit::copies"),
+    (M::ActivatedAbilityOwnerControls, "gx-core::control::activate::identity"),
+    (M::OwnReductionNotInHand, "gx-core::control::cast::origin"),
+    (M::FaceDownCopyShowsCopiedValues, "gx-view::chars::copy"),
+    (M::RadPaysForEveryMilledCard, "gx-core::control::rad"),
+];

@@ -1,8 +1,8 @@
 # An emblem's static ability functions in the command zone (CR 114.4): the
 # emblem a spell gave p1 buffs the creatures p1 controls, and none that p2
-# controls.
+# controls. Emblem abilities function in the command zone (CR 113.6p).
 scenario an-emblems-static-ability-works-in-the-command-zone
-cites 114.4
+cites 114.4 113.6p
 source cr-rule 114.4
 seats 4
 format duel
