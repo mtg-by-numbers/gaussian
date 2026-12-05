@@ -11,7 +11,7 @@ designed, and what was looked at and dropped. For how the search works, read the
 Filled dots are what a default search runs. Hollow dots are built and off. Dotted dots
 are designs that are not on main.
 
-<div class="stats cols3"><a class="stat" href="#1-the-budget-fewer-simulations-for-the-same-answer"><span class="stat-q">Default budget</span><span class="stat-v">100</span><span class="stat-u">simulations per searched decision</span><span class="stat-c">read in code at 4a4f0f51b</span></a><a class="stat" href="#1-the-budget-fewer-simulations-for-the-same-answer"><span class="stat-q">Simulations the gap stop skips</span><span class="stat-v">41%</span><span class="stat-u">at 100 simulations, same choice</span><span class="stat-c">measured at acaf4d4fa</span></a><a class="stat" href="#2-the-cost-of-a-world-redeal-held-worlds-and-the-derive"><span class="stat-q">First derive after a redeal</span><span class="stat-v">30%</span><span class="stat-u">of a searched decision, the largest single cost</span><span class="stat-c">measured at acaf4d4fa</span></a><a class="stat" href="#4-a-position-cache-that-is-built-and-off"><span class="stat-q">Position-cache hit rate</span><span class="stat-v">3.3%</span><span class="stat-u">mean of ten roots at 400 simulations</span><span class="stat-c">measured at 4a4f0f51b</span></a><a class="stat" href="#6-payment-plans-counted-not-built"><span class="stat-q">Casts with 2+ payment plans</span><span class="stat-v">28%</span><span class="stat-u">of 50; the engine's plan was never the worse one</span><span class="stat-c">measured at 4a4f0f51b</span></a><a class="stat" href="#7-does-any-of-it-win"><span class="stat-q">Win share, tree at 100</span><span class="stat-v">0.019</span><span class="stat-u">against three heuristic seats; null 0.25</span><span class="stat-c">measured at 4a4f0f51b</span></a></div>
+<div class="stats cols3"><a class="stat" href="#1-the-budget-fewer-simulations-for-the-same-answer"><span class="stat-q">Default budget</span><span class="stat-v">100</span><span class="stat-u">simulations per searched decision</span><span class="stat-c">read in code at 4a4f0f51b</span></a><a class="stat" href="#1-the-budget-fewer-simulations-for-the-same-answer"><span class="stat-q">Simulations the gap stop skips</span><span class="stat-v">41%</span><span class="stat-u">at 100 simulations, same choice</span><span class="stat-c">measured at acaf4d4fa</span></a><a class="stat" href="#2-the-cost-of-a-world-redeal-held-worlds-and-the-derive"><span class="stat-q">First derive after a redeal</span><span class="stat-v">30%</span><span class="stat-u">of a searched decision, the largest single cost</span><span class="stat-c">measured at acaf4d4fa</span></a><a class="stat" href="#4-a-position-cache-that-is-built-and-off"><span class="stat-q">Position-cache hit rate</span><span class="stat-v">3.3%</span><span class="stat-u">mean of ten roots at 400 simulations</span><span class="stat-c">measured at 4a4f0f51b</span></a><a class="stat" href="#6-payment-plans-counted-built-off"><span class="stat-q">Casts with 2+ payment plans</span><span class="stat-v">28%</span><span class="stat-u">of 50; the engine's plan was never the worse one</span><span class="stat-c">measured at 4a4f0f51b</span></a><a class="stat" href="#7-does-any-of-it-win"><span class="stat-q">Win share, tree at 100</span><span class="stat-v">0.019</span><span class="stat-u">against three heuristic seats; null 0.25</span><span class="stat-c">measured at 4a4f0f51b</span></a></div>
 
 Read from gaussian commit
 [`4a4f0f51b`](https://github.com/mtg-by-numbers/gaussian/tree/4a4f0f51bccd7e548f390485b21bca4210956cf0)
@@ -154,7 +154,7 @@ write-up is [page 15](15-search-memory-and-payment.md#the-position-cache-an-expe
   0.133 to 0.458). A land drop scored as a loss: a land in hand was worth 2, on the
   battlefield 1.
 
-## 6. Payment plans: counted, not built
+## 6. Payment plans: counted, built, off
 
 The owner decided on 12-04 that mana payment should be a search option: a cast with a
 chosen payment plan would be one macro edge. The gate in the design was to count first:
@@ -171,7 +171,8 @@ four-seat game (seed 3, 50 casts, `4a4f0f51b`):
 
 The first gate passes and the second does not, so the design's rule is to stop at the
 count. This is one game and every total is the printed cost, so it is a calibration,
-not a verdict. The `payment_plans` key is reserved (default 1); the edge is not built.
+not a verdict. The edge is built behind `payment_plans` (default 1, the engine's plan only; 2 or 3 add up to two more plans
+as macro edges, in a run file; a hosted seat refuses more than 1).
 
 ## 7. Does any of it win?
 
@@ -217,12 +218,12 @@ and the leaf is the first suspect. A knob's default moves only on a paired-game 
 | macro variants | 3 | per-creature edges would multiply depth |
 | `cpuct` | 1.25 | no sweep; values rescaled to span first (top share 0.43 to 0.84) |
 | `diverge_siblings` | on | 21.6% and 36.9% of simulations diverged |
-| `edge_state` | on | correctness fix; config field, not yet a run-file key |
+| `edge_state` | on | correctness fix; a run-file and server key |
 | `prior_top_k`, `widen_visits` | 0, 8 | off; hard cut agreed on 21 of 30, full 24 of 30 |
-| `tt` | off | 3.3% mean hits at 400; no strength run; config field only |
+| `tt` | off | 3.3% mean hits at 400; no strength run; a run-file and server key |
 | `leaf_settle` | none | 27% of leaves had a stack; strength unmeasured |
 | leaf softmax | T = 16, pot 65,536 | untuned until a trained leaf exists |
-| `payment_plans` | 1 (reserved) | 28% multi-plan, 0% base worse; stop at the count |
+| `payment_plans` | 1 | 28% multi-plan, 0% base worse; the edge is built and off by default |
 | `skip_pass`, derive | not built | signed arm; planned study |
 
 </details>
