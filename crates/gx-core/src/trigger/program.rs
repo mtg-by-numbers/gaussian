@@ -56,6 +56,23 @@ fn declared_ok(t: &gx_prog::spell::Trigger<'_>, at: &Seen<'_>) -> bool {
     }
 }
 
+/// Engine point (CR 509.3a): only the first blocker of an attacker triggers.
+fn later_blocker_dropped<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> bool {
+    gx_state::mutant::on("block-trigger-first-blocker-only") && already_blocked(g, obj)
+}
+
+/// The object a trigger filter reads: the event's subject. Engine point (CR
+/// 509.3f): a block trigger's filter reads the attacker instead.
+fn filter_subject(at: &Seen<'_>) -> u32 {
+    if at.ev.event_kind() == Some(K::DeclareBlocker)
+        && gx_state::mutant::on("block-filter-reads-the-attacker")
+    {
+        at.ev.b
+    } else {
+        at.subject
+    }
+}
+
 /// Whether a second block pair names attacker `obj`: the pair of the event
 /// being observed is in the table already, so this blocker is not the first.
 fn already_blocked<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> bool {
@@ -194,13 +211,7 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             }
         }
         Some(K::DeclareBlocker) if ev.flags() & ENTERED_BLOCKER != 0 => return false,
-        // Engine point (CR 509.3b): only the first blocker of an attacker triggers.
-        Some(K::DeclareBlocker)
-            if gx_state::mutant::on("block-trigger-first-blocker-only")
-                && already_blocked(g, ev.b) =>
-        {
-            return false;
-        }
+        Some(K::DeclareBlocker) if later_blocker_dropped(g, ev.b) => return false,
         // CR 717.2a, 603.2: a Class level change fires only the row of the
         // level just reached, on the Class itself.
         Some(K::SetFace) if ev.cause == face_change::CLASS_LEVEL => {
@@ -261,15 +272,7 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         return true;
     }
     let v = d.view();
-    // Engine point (CR 509.3f): a block trigger's filter reads the attacker.
-    let read = if ev.event_kind() == Some(K::DeclareBlocker)
-        && gx_state::mutant::on("block-filter-reads-the-attacker")
-    {
-        ev.b
-    } else {
-        at.subject
-    };
-    let si = slot_of(g, read);
+    let si = slot_of(g, filter_subject(at));
     let Some(ch) = si.and_then(|si| chars::get(&v, si)) else {
         return false;
     };
