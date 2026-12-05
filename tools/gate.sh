@@ -567,6 +567,10 @@ static_checks() {
 	step python python3 tools/static/pycheck.py
 	step workflows python3 tools/static/workflows.py
 	step no-alloc tools/static/no_alloc.sh
+	# Engine points: every on(..) site has its POINTS row, names are literals, `with` callers are pinned
+	# (docs/hld/16-scenarios.md "Engine points").
+	step mutant-points python3 tools/static/mutant_points.py
+	step mutant-points-tests python3 -m unittest tools/static/test_mutant_points.py
 	step deny tools/static/check.sh deny
 	# A test that reads the shared lowered table says so in its crate's BUILD (`census_data`),
 	# or the Bazel data test has no table to hand it. //tools/build:census_data_test runs only
@@ -645,6 +649,8 @@ group_bench() {
 		return 0
 	fi
 	step bench-regress bench_regress
+	# No engine point name survives in the release binary the bench just measured (a missing binary is a SKIP).
+	step mutant-points-release python3 tools/static/mutant_points.py --release-binary target/release/gx-bench
 	[ ! -s "$SKIP_FILE" ] || SKIP_REASON=$(cat "$SKIP_FILE")
 }
 
