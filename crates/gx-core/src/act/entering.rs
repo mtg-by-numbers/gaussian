@@ -81,6 +81,7 @@
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::Cond;
 use gx_state::event::emit::enter_face;
+use gx_state::event::emit::kind_of;
 use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::{self, ObjRef};
@@ -162,7 +163,7 @@ fn face_down_profile(rows: &[Event], ev: &Event) -> Option<u8> {
     }
     let me = made_ref(ev);
     rows.iter()
-        .find(|r| r.event_kind() == Some(K::TurnFaceDown) && r.a == me)
+        .find(|r| kind_of(r.kind) == Some(K::TurnFaceDown) && r.a == me)
         .map(|r| r.cause)
 }
 
@@ -254,7 +255,7 @@ fn dropped_move<G: EmitStore + ?Sized>(
     events: &[Event],
     ev: &Event,
 ) -> bool {
-    if ev.event_kind() != Some(K::ZoneMove)
+    if kind_of(ev.kind) != Some(K::ZoneMove)
         || ev.cause == Cause::Cease as u8
         || ev.cause == Cause::Create as u8
     {
@@ -355,7 +356,7 @@ pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: 
     let mut flags = 0u8;
     let (mut bf, mut grant) = (None, None);
     for ev in events {
-        if ev.event_kind() != Some(K::ZoneMove) || ev.cause == Cause::Cease as u8 {
+        if kind_of(ev.kind) != Some(K::ZoneMove) || ev.cause == Cause::Cease as u8 {
             continue;
         }
         let to_bf = zone::unpack_dest(ev.c()).0
@@ -566,7 +567,7 @@ where
         let seat = entry_seat(g, pcx.prog, si, &ev);
         let mut at = i + 1;
         while rows.ev.get(at).is_some_and(|r| {
-            at < rows.n && matches!(r.event_kind(), Some(K::Attach | K::TurnFaceDown)) && r.a == me
+            at < rows.n && matches!(kind_of(r.kind), Some(K::Attach | K::TurnFaceDown)) && r.a == me
         }) {
             at += 1;
         }
@@ -616,7 +617,7 @@ pub(crate) fn made<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usize, 
         .unwrap_or(&[])
         .iter()
         .rev()
-        .find(|m| m.event_kind() == Some(K::ZoneMove) && ObjRef::from_u32(m.a).slot == slot);
+        .find(|m| kind_of(m.kind) == Some(K::ZoneMove) && ObjRef::from_u32(m.a).slot == slot);
     mv.is_some() && g.regions().makes(mv, v)
 }
 
@@ -624,7 +625,7 @@ pub(crate) fn made<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usize, 
 /// entering `TurnFaceDown`, or an object row of the move (`AddCounters`,
 /// `Designate`, and the chosen-type/colour marks of [`chosen`]).
 pub(crate) fn names_moved(ev: &Event) -> bool {
-    match ev.event_kind() {
+    match kind_of(ev.kind) {
         Some(K::Attach | K::TurnFaceDown) => true,
         Some(K::AddCounters | K::Designate) => ev.a != 0,
         Some(K::LinkSet) => chosen::is_mark(ev) || echo::is_mark(ev),
@@ -640,7 +641,7 @@ pub(crate) fn resolves<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usi
         return true;
     };
     let live = |g: &mut G, v: u32| store::resolve(g.regions().slots, ObjRef::from_u32(v)).is_some();
-    match ev.event_kind() {
+    match kind_of(ev.kind) {
         Some(K::Attach) => live(g, ev.b) && (live(g, ev.a) || made(g, rows, at, ev.a)),
         Some(K::TurnFaceDown) => live(g, ev.a) || made(g, rows, at, ev.a),
         Some(K::AddCounters | K::Designate) if ev.a != 0 => {
@@ -661,9 +662,9 @@ pub(crate) fn resolves<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usi
 /// ([`resolves`] decides it), never dropped as gone (CR 800.4a).
 pub(crate) fn names_made<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usize) -> bool {
     rows.get(at).is_some_and(|ev| {
-        matches!(ev.event_kind(), Some(K::Attach))
-            || (ev.event_kind() == Some(K::TurnFaceDown) && made(g, rows, at, ev.a))
-            || (matches!(ev.event_kind(), Some(K::AddCounters | K::Designate))
+        matches!(kind_of(ev.kind), Some(K::Attach))
+            || (kind_of(ev.kind) == Some(K::TurnFaceDown) && made(g, rows, at, ev.a))
+            || (matches!(kind_of(ev.kind), Some(K::AddCounters | K::Designate))
                 && ev.a != 0
                 && made(g, rows, at, ev.a))
             || ((chosen::is_mark(ev) || echo::is_mark(ev)) && made(g, rows, at, ev.a))
