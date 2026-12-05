@@ -710,6 +710,7 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
             super::casting::ability(x).unwrap_or_else(|| Err(format!("Ability::{k}")))
         }
         Some("Prototype") => super::proto::ability(x),
+        Some("Backup") => super::backup::ability(x),
         other => Err(format!("Ability::{}", other.unwrap_or("?"))),
     }
 }
