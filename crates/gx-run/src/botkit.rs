@@ -23,6 +23,10 @@
 //!    counted in [`Report::capped`], not failed; the checks above still hold
 //!    over the decisions it played.
 //!
+//! The bot is asked as the paired harness asks it: the derived `chars` view
+//! when its `Info` sets `needs_chars`, the card-name shortlist, and the
+//! printed card facts are attached to every decision.
+//!
 //! The caller's binary installs the checking allocator (`gx_alloc::install!()`);
 //! the kit refuses to run without it ([`Failure::AllocatorMissing`]), as
 //! `gx_encode::kit` does. The card data must be present: its absence is
@@ -248,9 +252,15 @@ fn ask(
         ordinal,
         turn: w.turn(),
     };
+    // What a driver (`Pos::ask`) attaches: the `chars` view when the bot's
+    // `Info` asks for it, the name shortlist and the card facts. The pull
+    // runs before the arm, as the driver's does not count toward `choose`.
+    let names = w.names();
+    let facts = w.facts();
+    let (g, chars) = w.seen(p.info().needs_chars);
     let armed = gx_alloc::check::arm();
-    let v = SeatView::new(Board::new(&mut *w.g, None), d.answerer);
-    let pending = Pending::of(d, codes);
+    let v = SeatView::new(Board::new(g, chars), d.answerer);
+    let pending = Pending::of(d, codes).with_names(names).with_facts(facts);
     let i = p.choose(&v, &pending, &cx);
     let count = armed.disarm();
     if count != 0 {
