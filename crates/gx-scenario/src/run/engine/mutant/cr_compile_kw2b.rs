@@ -1,8 +1,9 @@
 //! `gx-scenario::run::engine::mutant::cr_compile_kw2b`: wrong compiles of the dies
 //! and enters keywords (Afterlife, Soulshift, Living weapon), and (rules chunk
 //! r12) of the partner abilities, the gift kinds and typecycling, and (rules
-//! chunk r21) of bushido and "becomes blocked". A variant is a
-//! one-line wrong branch in `gx-front` behind `toggle::on("name")`, turned on
+//! chunk r21) of bushido and "becomes blocked", and (rules chunk r23) of
+//! unearth. A variant is a one-line wrong branch in `gx-front` or
+//! `gx-compile` behind `toggle::on("name")`, turned on
 //! while the scenario's `oracle` card table is built ([`toggle`] names it).
 
 group! {
@@ -41,6 +42,14 @@ group! {
     /// triggers at the declaration of blockers, blocked or not (wrong, CR
     /// 509.3c).
     BecomesBlockedEveryAttacker,
+    /// Unearth returns the card with haste but never marks it, so it is not
+    /// exiled at the end step or instead of leaving (wrong, CR 702.84a).
+    UnearthNotMarked,
+    /// Unearth may be activated at any time a player has priority, not only
+    /// as a sorcery (wrong, CR 702.84a).
+    UnearthAnyTime,
+    /// The unearthed card does not gain haste (wrong, CR 702.84a).
+    UnearthNoHaste,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenario that
@@ -113,6 +122,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["509.3c"],
         &["a-real-becomes-blocked-creature-triggers-once-per-combat"],
     ),
+    (
+        M::UnearthNotMarked,
+        &["702.84a"],
+        &["a-real-unearth-card-returns-from-the-graveyard-for-one-turn"],
+    ),
+    (
+        M::UnearthAnyTime,
+        &["702.84a"],
+        &["a-real-unearth-card-returns-from-the-graveyard-for-one-turn"],
+    ),
+    (
+        M::UnearthNoHaste,
+        &["702.84a"],
+        &["a-real-unearth-card-returns-from-the-graveyard-for-one-turn"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -128,6 +152,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BushidoBlocksOnly, "gx-front::lower::mech::kw3::bushido"),
     (M::BushidoOneShort, "gx-front::lower::mech::kw3::bushido"),
     (M::BecomesBlockedEveryAttacker, "gx-compile::layout::blocked"),
+    (M::UnearthNotMarked, "gx-compile::cycling::unearth"),
+    (M::UnearthAnyTime, "gx-compile::cycling::unearth"),
+    (M::UnearthNoHaste, "gx-compile::cycling::unearth"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -145,5 +172,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::BushidoBlocksOnly => "bushido-blocks-only",
         M::BushidoOneShort => "bushido-one-short",
         M::BecomesBlockedEveryAttacker => "becomes-blocked-every-attacker",
+        M::UnearthNotMarked => "unearth-not-marked",
+        M::UnearthAnyTime => "unearth-any-time",
+        M::UnearthNoHaste => "unearth-no-haste",
     }
 }

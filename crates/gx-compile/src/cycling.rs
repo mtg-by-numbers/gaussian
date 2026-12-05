@@ -4,7 +4,8 @@
 //! compiling a face that holds it alone (so its cost, targets and routine
 //! are the ones every activated ability gets, [`crate::layout::compile`]),
 //! then its row is pushed into `Row.abilities` with [`AbilityRow::zone`] set:
-//! [`HAND`], and [`CYCLING`] beside it for cycling (CR 702.29a). Refused:
+//! [`HAND`], and [`CYCLING`] beside it for cycling (CR 702.29a); unearth's
+//! row ([`unearth`]) has [`GRAVEYARD`]. Refused:
 //!
 //! | Refusal | Stops |
 //! |---|---|
@@ -27,8 +28,14 @@ use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::scoped::{ScopeZone, Scoped};
 
+pub mod unearth;
+
 /// `AbilityRow.zone` of an ability a hand works (CR 113.6b); 0 is the battlefield.
 pub const HAND: u8 = 1;
+
+/// `AbilityRow.zone` of an ability its owner's graveyard works (CR 113.6b,
+/// 702.84a; [`unearth`]).
+pub const GRAVEYARD: u8 = 2;
 
 /// The bit of `AbilityRow.zone` that marks a cycling ability (CR 702.29a, 702.29e): the
 /// discard its cost makes is a cycling, which "when you cycle" triggers hear (702.29c).
@@ -66,7 +73,7 @@ pub fn row(
 }
 
 /// The hand abilities of a card's rows: bit `i` is set when ability `i` works from a hand
-/// (`Program::hand_abilities`).
+/// or a graveyard, the row's `zone` saying which (`Program::hand_abilities`).
 pub fn hand_mask(abilities: &[AbilityRow]) -> u8 {
     abilities
         .iter()
@@ -74,4 +81,10 @@ pub fn hand_mask(abilities: &[AbilityRow]) -> u8 {
         .enumerate()
         .filter(|(_, a)| a.zone != 0)
         .fold(0, |m, (i, _)| m | 1 << i)
+}
+
+/// Whether some row of `abilities` works from a graveyard
+/// (`Program::has_graveyard_abilities`).
+pub fn graveyard_any(abilities: &[AbilityRow]) -> bool {
+    abilities.iter().any(|a| a.zone & !CYCLING == GRAVEYARD)
 }

@@ -160,12 +160,12 @@ fn try_may_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     slot: u16,
 ) -> Result<bool, StepError> {
     cx.pull(ViewId::Chars)?;
-    // An ability worked from a hand (CR 702.29): the cycling family's.
+    // An ability worked from a hand or a graveyard (CR 702.29, 702.84a).
     let r = cx.g.regions();
     let bf = zone::battlefield(r.n);
     if r.slots
         .get(slot as usize)
-        .is_some_and(|s| hand::in_hand(s.zone, bf))
+        .is_some_and(|s| hand::zone_of(s.zone, bf) != 0)
     {
         return hand::try_may_activate(cx, seat, slot);
     }
@@ -272,8 +272,8 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(s) = r.slots.get(slot as usize) else {
         return Ok(false);
     };
-    // A hand ability is read from a hand, any other from the battlefield.
-    if (ab.zone != 0) != hand::in_hand(s.zone, zone::battlefield(r.n)) {
+    // A hand or graveyard ability is read from there, any other from the battlefield.
+    if !hand::zone_ok(ab.zone, s.zone, zone::battlefield(r.n)) {
         return Ok(false);
     }
     if ab.tap && !pay::can_tap(cx, slot) {

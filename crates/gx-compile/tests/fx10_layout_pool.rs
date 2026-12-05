@@ -20,7 +20,8 @@ use gx_ir::keyword::Keyword;
 /// activated ability's tables.
 fn rows_of(a: &Ability) -> usize {
     match a {
-        Ability::Keyword(Keyword::Equip(_) | Keyword::Fortify(_)) | Ability::Scoped(_) => 1,
+        Ability::Keyword(Keyword::Equip(_) | Keyword::Fortify(_) | Keyword::Unearth(_))
+        | Ability::Scoped(_) => 1,
         Ability::Activated { cost, limits, body } => {
             gx_compile::layout::mana_split(cost, limits, body, &Subtypes::default())
                 .expect("compiled")
@@ -31,7 +32,7 @@ fn rows_of(a: &Ability) -> usize {
 }
 
 /// The tables each row must carry, in row order, as text: empty for a
-/// keyword row, the source ability's for an activated or scoped one.
+/// keyword row (unearth's: its haste grant), the source ability's for an activated or scoped one.
 fn expected(c: &Card, st: &Subtypes) -> Vec<(String, String)> {
     let tok = tokens::rows(c, st).expect("compiled");
     let eff = effects::rows(c, st).expect("compiled");
@@ -55,6 +56,14 @@ fn expected(c: &Card, st: &Subtypes) -> Vec<(String, String)> {
                     format!("{:?}", st_eff.abilities.first().expect("an effect table")),
                 )
             }
+            // CR 702.84a: unearth's row carries its haste grant.
+            Ability::Keyword(Keyword::Unearth(_)) => (
+                format!("{:?}", Vec::<()>::new()),
+                format!(
+                    "{:?}",
+                    gx_compile::cycling::unearth::table(st).expect("compiled")
+                ),
+            ),
             _ => (
                 format!("{:?}", Vec::<()>::new()),
                 format!("{:?}", Vec::<()>::new()),

@@ -378,6 +378,9 @@ impl Program for NonDefault {
     fn hand_abilities(&self, _: u16, _: u8) -> u8 {
         0b11
     }
+    fn has_graveyard_abilities(&self) -> bool {
+        true
+    }
     fn has_cda(&self) -> bool {
         true
     }
@@ -554,6 +557,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.mode_history(1), gx_prog::spell::mode_history::THIS_GAME);
     assert!(p.has_hand_abilities());
     assert_eq!(p.hand_abilities(1, 0), 0b11);
+    assert!(p.has_graveyard_abilities());
     assert!(p.has_cda());
     assert!(p.has_casting());
     assert_eq!(p.morph_cost(0), Some([1, 2, 3, 4, 5, 6, 7, 8]));

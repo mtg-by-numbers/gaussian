@@ -323,7 +323,7 @@ pub trait Program {
         let _ = routine;
         gx_prog::spell::Cond::NONE
     }
-    /// Whether some face has an ability activated from a hand
+    /// Whether some face has an ability activated from a hand or a graveyard
     /// ([`hand_abilities`](Self::hand_abilities)): a fact of the program, so
     /// the hand is not walked when false (the w11-cycling brief fills it; CR
     /// 702.29). False by default.
@@ -331,11 +331,20 @@ pub trait Program {
         false
     }
     /// The activated abilities of face `face` of card `card` that work from a
-    /// hand, as a bit per ability index (CR 702.29; the w11-cycling brief
-    /// fills it). 0 by default.
+    /// zone other than the battlefield, as a bit per ability index: a hand
+    /// (row `zone` 1, CR 702.29) or its owner's graveyard (row `zone` 2, CR
+    /// 702.84a). 0 by default.
     fn hand_abilities(&self, card: u16, face: u8) -> u8 {
         let _ = (card, face);
         0
+    }
+    /// Whether some face has an ability activated from its owner's
+    /// graveyard (CR 113.6b, 702.84a): such an ability's bit is in
+    /// [`hand_abilities`](Self::hand_abilities) and its row's `zone` is 2, so
+    /// a listing walks the graveyards only when this is true. False by
+    /// default.
+    fn has_graveyard_abilities(&self) -> bool {
+        false
     }
     /// Whether some face has a characteristic-defining ability
     /// ([`cda`](Self::cda)): a fact of the program, so the layer walk reads

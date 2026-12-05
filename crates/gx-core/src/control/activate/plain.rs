@@ -46,7 +46,7 @@ const NONE: u32 = u32::MAX;
 /// The face whose abilities the permanent in `slot` has, read exactly as
 /// [`super::ability_of`] reads it: none face down (CR 708.2a), a copy's
 /// copiable values (707.2, 613.2a), a transformed permanent's back (712.6d);
-/// a card in a hand has its own (113.6b).
+/// a card in a hand or a graveyard has its own (113.6b).
 pub(crate) fn face_of<G: EmitStore, D: Buffer + ?Sized>(
     g: &mut G,
     d: &D,
@@ -55,7 +55,7 @@ pub(crate) fn face_of<G: EmitStore, D: Buffer + ?Sized>(
 ) -> Option<(u16, u8)> {
     let s = g.regions().slots.get(slot as usize).copied()?;
     let v = d.view();
-    let hand = hand::in_hand(s.zone, zone::battlefield(g.regions().n));
+    let hand = hand::zone_of(s.zone, zone::battlefield(g.regions().n)) != 0;
     let copies = chars::copies(v.ce_orders) && !hand;
     chars::ability_face(prog, copies, &s, v.chars, slot.into())
 }

@@ -15,6 +15,7 @@ use gx_ir::tokens::{CreateTokens, TokenFace};
 use gx_ir::value::{Cmp, Value as Num};
 
 pub mod kw4;
+pub mod unearth;
 
 /// The `Ability::Mechanic` names this module lowers.
 pub const MECHANICS: [&str; 5] = ["ForMirrodin", "JobSelect", "Fabricate", "Mentor", "Bushido"];
@@ -48,13 +49,13 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         "Fabricate" if plain => amount(x).map(fabricate).ok_or_else(refused),
         "Mentor" if unit => Ok(mentor()),
         "ForMirrodin" | "JobSelect" | "Fabricate" | "Mentor" => Err(refused()),
-        _ => return kw4::mechanic(name, x),
+        _ => return kw4::mechanic(name, x).or_else(|| unearth::mechanic(name, x)),
     })
 }
 
 /// Whether this module or its child lowers mechanic `m`.
 pub fn lowers(m: &str) -> bool {
-    MECHANICS.contains(&m) || kw4::MECHANICS.contains(&m)
+    MECHANICS.contains(&m) || kw4::MECHANICS.contains(&m) || unearth::MECHANICS.contains(&m)
 }
 
 /// A positive constant `amount`.
