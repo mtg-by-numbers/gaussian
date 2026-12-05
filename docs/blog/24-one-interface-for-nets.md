@@ -182,7 +182,7 @@ training data and its trainer stay outside it. Four ways to connect them were we
 An out-of-tree crate depends on gaussian at a pinned commit and never the other way around.
 The registry is a value handed to it, not a global, so nothing in the public tree names what
 registers. The encoder half of this works today: the conformance test registers an encoder
-the built-in registry has never heard of.
+the built-in registry has never heard of. [Writing a bot](../bot-authors.md) is the how-to.
 
 A run file picks a net by its file. The file names its architecture, encoder and vocabulary,
 and loading checks all three:

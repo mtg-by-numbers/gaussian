@@ -1,0 +1,35 @@
+# A permission to cast spells from the top of the library with no filter
+# (CR 601.3) names every spell: the noncreature card on top is offered as a
+# cast, the card under it is not on top, and only the top card is.
+scenario cast-any-spell-from-the-top-of-your-library
+cites 601.3
+source cr-rule 601.3
+seats 2
+format duel
+tag cast zones
+def "Lens of Openness" enchantment player-rule play-from-top ""
+def "Topmost Banner" enchantment cost {1}
+def "Buried Wisp" creature 1/1 colour U cost {U}
+
+[setup]
+card p1 battlefield "Lens of Openness" as @lens
+card p1 library "Topmost Banner" as @banner
+card p1 library "Buried Wisp" as @wisp
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {1}{U}
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @banner top
+not-castable-as @wisp top
+
+# The cast is a spell on the stack: the creature card now on top waits for an
+# empty stack, as any creature spell does.
+[actions]
+p1 cast @banner as top
+
+[expect]
+zone @banner stack
+not-castable-as @wisp top

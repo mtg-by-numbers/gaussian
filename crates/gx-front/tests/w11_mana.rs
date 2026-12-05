@@ -102,7 +102,9 @@ fn mana_registers_its_kinds() {
     assert_eq!(f.version, "mana/4");
     assert!(families::lowered("ManaUse::Either"));
     assert!(!families::lowered("ManaProduction::CouldProduce"));
-    assert!(!families::lowered("SpendAs::AnyColor"));
+    // M1P-4 lowers a spend-as only beside a play permission of the top of the
+    // library (`lanes::m1p_permit`); any other shape refuses by name.
+    assert!(families::lowered("SpendAs::AnyColor"));
 }
 
 /// CR 106.1, 106.4: "add three mana of any one colour" is one choice of type
