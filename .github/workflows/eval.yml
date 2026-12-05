@@ -1,0 +1,64 @@
+# The evaluation panel's report job (docs/eval/README.md, tools/eval/): plays the current stage of the leaf
+# ladder (tools/eval/stage.toml) on a report runner, a small screen and two paired runs, and uploads the
+# panel (every stage so far, carried forward from the previous run's artifact) for the pages build to draw.
+# Report-only: not a required check, no threshold, and nothing it measures is committed. Capped at 10 minutes
+# (owner rule 11-30) under a 7-minute play deadline, so a slow run ends with an empty part, not a kill.
+name: eval
+
+on:
+  schedule:
+    - cron: "41 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: eval
+  cancel-in-progress: false
+
+jobs:
+  panel:
+    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: card data
+        run: tools/cards/fetch.sh
+      - name: toolchain
+        run: tools/toolchain.sh fetch
+      - name: build the run tools
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          eval "$(tools/toolchain.sh env)"
+          # the paired harness lives in gx-run once it has moved out of gx-search; the examples keep their names
+          pkg=gx-search; [ -d crates/gx-run/examples ] && pkg=gx-run
+          timeout --signal=TERM --kill-after=20 150 nice -n 19 cargo build -q --release -p "$pkg" --example pair --example leaf_screen
+          out="${CARGO_TARGET_DIR:-target}/release/examples"
+          mkdir -p target/eval/bin && cp "$out/pair" "$out/leaf_screen" target/eval/bin/
+      - name: play the stage
+        run: |
+          set -euo pipefail
+          export GX_ORACLE_DIR="$(readlink -f .cards/oracle-grammar)"
+          python3 -I tools/eval/run.py --bin target/eval/bin --commit "$(git rev-parse --short=10 HEAD)" \
+            --out target/eval/run.json --deadline 330
+      - name: carry the earlier stages forward
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          id=$(gh run list -R "$GITHUB_REPOSITORY" --workflow eval.yml --status success -L 1 --json databaseId --jq '.[0].databaseId // empty' || true)
+          if [ -n "$id" ]; then gh run download "$id" -R "$GITHUB_REPOSITORY" -n eval-panel -D target/eval/previous || echo "eval: the previous run kept no panel"; fi
+          prev=target/eval/previous/panel.json
+          [ -f "$prev" ] || prev=""
+          python3 -I tools/eval/panel.py collect --out target/eval/panel.json ${prev:+--previous "$prev"} target/eval/run.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: eval-panel
+          path: target/eval/panel.json
+          retention-days: 30
