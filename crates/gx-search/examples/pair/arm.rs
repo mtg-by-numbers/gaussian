@@ -10,9 +10,10 @@
 //! ordinal only, never on which arm sits there ([`gx_policy::seed`]).
 
 use gx_core::control::Decision;
+use gx_encode::facts::CardFacts;
 use gx_policy::Ctx as PolCtx;
 use gx_policy::registry::{Baseline, baseline, names};
-use gx_policy::{Policy, answer_with_names};
+use gx_policy::{Attach, Policy, answer_with_facts};
 use gx_state::scratch::n4::Scratch;
 use gx_view::ce::part::Program;
 use gx_view::derive::Buffer;
@@ -32,6 +33,9 @@ pub struct Pos<'a, 'p> {
     pub x: &'a mut Scratch,
     /// The program the four decks are built from.
     pub program: &'p dyn Program,
+    /// The run's printed card facts, attached to every decision a seat is
+    /// asked (SRCH-WALK1); a policy that reads none answers as before.
+    pub facts: Option<&'p CardFacts>,
 }
 
 impl Pos<'_, '_> {
@@ -53,15 +57,11 @@ impl Pos<'_, '_> {
         } else {
             None
         };
-        answer_with_names(
-            pol,
-            &mut *self.g,
-            chars,
-            dec,
-            codes,
-            cx,
-            self.program.choosable_names(),
-        )
+        let attach = Attach {
+            names: self.program.choosable_names(),
+            facts: self.facts,
+        };
+        answer_with_facts(pol, &mut *self.g, chars, dec, codes, cx, attach)
     }
 }
 
@@ -108,8 +108,12 @@ impl Arm for Bot {
 ///
 /// A `search-` name builds a search arm over `program`; anything else is a
 /// registry baseline.
-pub fn arm<'p>(name: &str, program: &'p dyn Program) -> Result<Box<dyn Arm + 'p>, String> {
-    if let Some(r) = search_arm::of(name, program) {
+pub fn arm<'p>(
+    name: &str,
+    program: &'p dyn Program,
+    facts: &'p CardFacts,
+) -> Result<Box<dyn Arm + 'p>, String> {
+    if let Some(r) = search_arm::of(name, program, facts) {
         return r;
     }
     match Bot::of(name) {
@@ -132,10 +136,15 @@ pub fn table<'p>(
     field: &str,
     seat: usize,
     program: &'p dyn Program,
+    facts: &'p CardFacts,
 ) -> Result<[Box<dyn Arm + 'p>; 4], String> {
     let mut out: Vec<Box<dyn Arm + 'p>> = Vec::with_capacity(4);
     for s in 0..4 {
-        out.push(arm(if s == seat { candidate } else { field }, program)?);
+        out.push(arm(
+            if s == seat { candidate } else { field },
+            program,
+            facts,
+        )?);
     }
     out.try_into().map_err(|_| "four arms".to_owned())
 }

@@ -18,8 +18,8 @@
 
 use super::{
     Build, Layout, NIL, ReplDef, SLOT_INPUTS, class, commander, commander_here, counters, defs,
-    entry_from, entry_of, filter, flags, put_u16, qual, regen_def, routine, shield_def, u16_at,
-    unearth,
+    entry_from, entry_of, filter, flags, put_u16, qual, regen_def, routine, same, shield_def,
+    u16_at, unearth,
 };
 use crate::ce::part::Program;
 use crate::derive::{self, DeriveError, Facts, Refresh};
@@ -283,15 +283,18 @@ fn slots_moved(r: &Refresh<'_, '_, '_>, lay: &Layout) -> bool {
     let copies = crate::chars::copies(r.parts.ce_orders);
     let live_links = unearth::has_live_links(f.links_free, f.links.len());
     derive::any_owed(&r.parts.dr, SLOT_INPUTS, OWED, |si| {
-        u16_at(buf, lay.by_object() + 2 * si) != NIL
-            || lists(r.prog, f, (ch, copies), live_links, si)
+        match u16_at(buf, lay.by_object() + 2 * si) {
+            NIL => lists(r.prog, f, (ch, copies), live_links, si),
+            // A source stays quiet when a rebuild would write its entries again.
+            head => !same::entries_kept(r.prog, f, (buf, lay), (ch, copies), si, head),
+        }
     })
 }
 
 /// The replacement definitions of slot `si`, resolved through
 /// [`crate::chars::ability_face`] (handles copies, prototypes, and `PROFILE`).
 #[inline]
-fn slot_defs<'p>(
+pub(super) fn slot_defs<'p>(
     prog: &'p dyn Program,
     copies: bool,
     slot: &Slot,
@@ -306,7 +309,13 @@ fn slot_defs<'p>(
 /// battlefield, or an emblem in the command zone; CR 114.4), not phased out
 /// or face down, not stripped of its abilities in layer 6 (CR 613.1f, 614.4;
 /// REVIEW-main F8).
-fn visible(prog: &dyn Program, facts: &Facts<'_>, ch: &[u8], si: usize, slot: &Slot) -> bool {
+pub(super) fn visible(
+    prog: &dyn Program,
+    facts: &Facts<'_>,
+    ch: &[u8],
+    si: usize,
+    slot: &Slot,
+) -> bool {
     crate::emblem::functions(slot, prog, facts.n)
         && slot.status & (status::PHASED_OUT | status::FACE_DOWN) == 0
         && crate::chars::flags_at(ch, si) & crate::chars::ch_flag::LOST_ALL == 0
