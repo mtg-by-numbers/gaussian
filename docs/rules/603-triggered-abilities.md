@@ -61,7 +61,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 603.10f | Player-loses triggers look back | `gx-core::trigger` look-back probe | `index` | follows |
 | 603.10g | Planeswalking-away triggers look back | `gx-core::trigger` look-back probe | `index` | follows |
 | 603.11 | A static ability linked to triggered abilities | `gx-compile::routine` linked-ability id shared by the pair | `compile` | unknown: not audited; gx follows (code read): linked statics read through `gx-core::control::resolve::linked` |
-| 603.12 | Reflexive triggered abilities | `gx-core::exec` `REFLEX` op appends to the pending area | `op` | partial: granted bodies inline |
+| 603.12 | Reflexive triggered abilities | `gx-core::exec` `REFLEX` op appends to the pending area | `op` | partial: granted bodies inline; the lowering `gx-front::lower::lanes::m1_t12` emits `Effect::Reflexive`, compile refuses `engine:reflexive not built` |
 | 603.12a | A reflexive trigger fires once per resolution | `gx-core::exec` `REFLEX` op guarded per resolution | `op` | unknown: not traced; gx follows: scenario `a-reflexive-trigger-triggers-once-per-event`; `gx-core::exec::delay` REFLEX |
 
 ## How the reference engines do it
