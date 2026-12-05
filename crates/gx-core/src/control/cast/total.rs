@@ -28,7 +28,7 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let free = fl & flag::FREE != 0;
     // 601.2f, 118.7: increases and reductions from the battlefield, for
     // the spell's characteristics on the stack, locked with the total.
-    let (inc, red) = costmods::at_total(cx, o)?;
+    let (inc, mut red) = costmods::at_total(cx, o)?;
     let mut base = if free {
         [0; 8]
     } else {
@@ -37,6 +37,9 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             return super::abandon(cx, f);
         };
         super::flex::apply_chosen(cx, f, o, &mut b)?;
+        if super::flex::reductions_skipped(cx, o) {
+            red = [0; 8];
+        }
         b
     };
     // 601.2f: the total is the mana cost plus additional costs and

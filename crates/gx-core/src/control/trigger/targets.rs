@@ -266,7 +266,10 @@ pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
             return Ok(());
         };
         for m in 0..u32::from(t.effect.modes) {
-            if mode_viable(cx, &t, m, o.slot, by)? && !sink.push(code(class::CHOOSE, m)) {
+            if (mode_viable(cx, &t, m, o.slot, by)?
+                || gx_state::mutant::on("trigger-mode-listed-without-target"))
+                && !sink.push(code(class::CHOOSE, m))
+            {
                 return Ok(());
             }
         }

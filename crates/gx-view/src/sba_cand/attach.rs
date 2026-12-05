@@ -62,7 +62,8 @@ pub(super) fn bits(
     }
     // CR 704.5p: a battle or creature attached to anything, or an object
     // that is no attachment, becomes unattached.
-    if types & (ty::CREATURE | BATTLE) != 0 || kind == attach::NONE {
+    let creature_aura = kind == attach::AURA && gx_state::mutant::on("aura-creature-enchants");
+    if (types & (ty::CREATURE | BATTLE) != 0 && !creature_aura) || kind == attach::NONE {
         return 1 << obj::UNATTACHABLE;
     }
     let host = f

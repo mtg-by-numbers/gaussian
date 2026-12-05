@@ -57,13 +57,13 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 116.2c | Action that ends a continuous effect or stops a delayed trigger | `gx-compile::routine` "any player may" action row on the effect | `compile` | unknown: not reached; gx not-impl: no special action ends an effect or stops a delayed trigger (`gx-core::control::special` lists land plays and turning face up only) |
 | 116.2d | Action to ignore a static ability for a duration | `gx-compile::routine` ignore-action row, `CeAdd` for the duration | `compile` | unknown: not reached; gx not-impl: no special action ignores a static ability (`gx-core::control::special`) |
 | 116.2e | The one card that may be discarded at instant speed | `gx-compile::keyword` card-specific special action | `compile` | unknown: not reached; gx not-impl: no discard-at-instant-speed special action (`gx-core::control::special`) |
-| 116.2f | Exiling a suspend card from hand | `gx-compile::keyword` suspend | `compile` | follows |
+| 116.2f | Exiling a suspend card from hand | none built: gx-compile has no suspend keyword (planned `gx-compile::keyword` suspend) | `compile` | follows; gx unbuilt: no exile-from-hand special action (`gx-core::control::special` lists land plays and turning face up only) |
 | 116.2g | Putting a chosen companion into hand for {3} | `gx-compile::keyword` companion, `ZoneMove` from outside the game | `compile` | not-impl |
-| 116.2h | Foretelling a card from hand | `gx-compile::keyword` foretell | `compile` | follows |
+| 116.2h | Foretelling a card from hand | none built: gx-compile has no foretell keyword (planned `gx-compile::keyword` foretell) | `compile` | follows; gx unbuilt: no foretell special action (`gx-core::control::special` lists land plays and turning face up only) |
 | 116.2i | Rolling the planar die | `gx-core::control::priority` special action, `ROLL` op; plan: [15](../hld/15-everything-in.md) | `deferred` | not-impl |
 | 116.2j | Turning a conspiracy face up | `gx-core::control::priority` special action, `TurnFaceUp`; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
-| 116.2k | Plotting a card from hand | `gx-compile::keyword` plot | `compile` | follows |
-| 116.2m | Unlocking a locked half | `gx-compile::keyword` door unlock routine | `compile` | follows |
+| 116.2k | Plotting a card from hand | none built: gx-compile has no plot keyword (planned `gx-compile::keyword` plot) | `compile` | follows; gx unbuilt: no plot special action (`gx-core::control::special` lists land plays and turning face up only) |
+| 116.2m | Unlocking a locked half | none built: `gx-compile::routine` refuses `UnlockDoor` and `LockOrUnlockDoor` as unbuilt (planned door unlock routine) | `compile` | follows; gx unbuilt: no unlock special action (`gx-core::control::special` lists land plays and turning face up only) |
 | 116.3 | After a special action, that player receives priority | `gx-core::control::priority` resume: holder unchanged, passes 0 | `frame` | follows |
 | 117 | Group title | none | `definition` | none |
 | 117.1 | Priority decides who may act unless an effect instructs | `gx-core::control::priority` | `frame` | follows |
@@ -117,6 +117,6 @@ xychart-beta
 | Turn a face-down creature up with an empty stack, then again with a spell on the stack: no pass needed | 116.2b, 708.7 |
 | Three of four seats pass, the fourth casts an instant; all four must pass again | 117.4, 117.3c |
 | A creature dies to an SBA while a trigger waits: SBA, trigger put, then priority | 117.5, 117.2d |
-| Plot a card, then later cast it free on a later turn at sorcery timing | 116.2k |
+| Plot a card, then later cast it free on a later turn at sorcery timing (not written: no plot special action) | 116.2k |
 
 </details>
