@@ -4,8 +4,8 @@
 # {3} costs {1}, so the listing offers it only while one mana can be made, and
 # the cast pays exactly that {1}.
 scenario a-graveyard-count-reduction-cast-from-the-graveyard-skips-itself
-cites 601.2a 601.2f
-source cr-rule 601.2a
+cites 601.2f
+source cr-rule 601.2f
 seats 4
 format commander
 tag cast cost reduce graveyard

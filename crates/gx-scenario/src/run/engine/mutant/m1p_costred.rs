@@ -34,7 +34,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::YardCountCountsItself,
-        &["601.2a"],
+        &["601.2f"],
         &["a-graveyard-count-reduction-cast-from-the-graveyard-skips-itself"],
     ),
     (

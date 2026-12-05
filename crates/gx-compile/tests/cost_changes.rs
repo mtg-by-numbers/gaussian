@@ -13,7 +13,6 @@ use gx_front::{lower, ogram};
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::casting::Casting;
-use gx_ir::cost::Cost;
 use gx_ir::effect::Body;
 use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Cond;
@@ -96,7 +95,7 @@ fn a_subtype_counts_by_its_id() {
 #[test]
 fn other_shapes_are_refused_by_name() {
     let wizard = || at_least(count(yours(Filter::Subtype("Wizard".into()))), 1);
-    let alt = Casting::AlternativeCost(Box::new(Cost::default()));
+    let alt = Casting::AlternativeCost(Box::default());
     assert_eq!(
         compiled(wizard(), alt).err().as_deref(),
         Some("engine:conditional cast cost rule")
