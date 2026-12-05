@@ -15,14 +15,15 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     /// admitted as its visits grow. A withheld key is a cut, as one the node
     /// had no room for is.
     pub(super) fn offered(&self, node: u32, n_cand: usize, sim: &Sim, out: &mut Outcome) -> usize {
+        let cap = sim.cap_for(self.tree.node(node).seat);
         let w = width(
             self.tree.node(node).visits,
             sim.cfg.prior_top_k,
             sim.cfg.widen_visits,
-            sim.cap,
+            cap,
         );
-        let pass = if w >= sim.cap { n_cand } else { w.min(n_cand) };
-        out.cut += (n_cand.min(sim.cap) - pass) as u32;
+        let pass = if w >= cap { n_cand } else { w.min(n_cand) };
+        out.cut += (n_cand.min(cap) - pass) as u32;
         pass
     }
 }

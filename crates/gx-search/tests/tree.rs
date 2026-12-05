@@ -42,6 +42,9 @@
 //!   one pre-taps its sources and casts, two identical sources are one plan,
 //!   and the default is main (`tree/pay.rs`).
 //!
+//! Opponent narrowing and `skip_pass` are in their own target,
+//! `tests/tree_opts.rs`, so neither target passes the test-time gate.
+//!
 //! Every test that runs a tree takes [`GATE`] for reading; the allocation
 //! tests take it for writing, because the scope counters they read are
 //! process-wide.

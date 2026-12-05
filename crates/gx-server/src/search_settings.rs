@@ -5,7 +5,8 @@
 //! `search[k=v;k=v]` with the run file's `[seat.search]` keys and ranges
 //! (`crates/gx-bench/examples/play/search.rs`, "Search settings" in
 //! `runs/README.md`): `strategy` (`tree` or `flat`), `sims`, `worlds`,
-//! `max_steps`, `limit`, `cpuct`, `tt`, `edge_state`. `cpuct` is read as a decimal and converted
+//! `max_steps`, `limit`, `cpuct`, `tt`, `edge_state`, `opponent_nodes`,
+//! `opponent_limit`, `skip_pass`. `cpuct` is read as a decimal and converted
 //! to the Q16 `u32` the tree reads, as that file does with
 //! [`gx_search::tree::node::ONE`]. A key whose feature is not built yet is
 //! reserved, as it is there: it is read, and any value but its default is
@@ -52,6 +53,13 @@ pub struct SearchSettings {
     pub tt: bool,
     /// The public-state digest in edge keys ([`Config::edge_state`]).
     pub edge_state: bool,
+    /// Whether an opponent's searched points are tree nodes.
+    pub opponent_nodes: bool,
+    /// Candidates an opponent's node keeps, `1..=limit`.
+    pub opponent_limit: u8,
+    /// Whether a priority pass outside a main phase with an empty stack is
+    /// played without a search.
+    pub skip_pass: bool,
 }
 
 impl SearchSettings {
@@ -65,6 +73,9 @@ impl SearchSettings {
         cpuct: Config::DEFAULT.cpuct,
         tt: Config::DEFAULT.tt,
         edge_state: Config::DEFAULT.edge_state,
+        opponent_nodes: Config::DEFAULT.opponent_nodes,
+        opponent_limit: Config::DEFAULT.opponent_limit,
+        skip_pass: Config::DEFAULT.skip_pass,
     };
 
     /// The settings as a [`Config`] a searcher reads. A `Config` field these
@@ -78,6 +89,9 @@ impl SearchSettings {
         c.cpuct = self.cpuct;
         c.tt = self.tt;
         c.edge_state = self.edge_state;
+        c.opponent_nodes = self.opponent_nodes;
+        c.opponent_limit = self.opponent_limit;
+        c.skip_pass = self.skip_pass;
         c
     }
 }
@@ -156,6 +170,28 @@ fn boolean(key: &str, got: &str) -> Result<bool, String> {
 
 /// `text` (`search` or `search[k=v;k=v]`) as checked settings, or why not:
 /// an unknown key, a value outside its range, or a value above `caps`.
+/// The tree's on/off and narrowing knobs (`tt`, `edge_state`,
+/// `opponent_nodes`, `opponent_limit`, `skip_pass`): `true` when `key` is one
+/// and its value was taken, `false` for any other key.
+fn knob(s: &mut SearchSettings, key: &str, got: &str) -> Result<bool, String> {
+    match key {
+        "tt" => s.tt = boolean(key, got)?,
+        "edge_state" => s.edge_state = boolean(key, got)?,
+        "skip_pass" => s.skip_pass = boolean(key, got)?,
+        "opponent_nodes" => s.opponent_nodes = boolean(key, got)?,
+        "opponent_limit" => {
+            let v = integer(key, got)?;
+            let top = u32::from(MAX_CANDIDATES as u8);
+            if !(1..=top).contains(&v) {
+                return Err(format!("`opponent_limit` is 1..={top}"));
+            }
+            s.opponent_limit = v as u8;
+        }
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
 pub fn parse(text: &str, caps: &SearchCaps) -> Result<SearchSettings, String> {
     if text == "search" {
         return Ok(SearchSettings::DEFAULT);
@@ -175,6 +211,9 @@ pub fn parse(text: &str, caps: &SearchCaps) -> Result<SearchSettings, String> {
         let (key, got) = part
             .split_once('=')
             .ok_or_else(|| format!("`{part}` is a key=value"))?;
+        if knob(&mut s, key, got)? {
+            continue;
+        }
         match key {
             "strategy" => {
                 s.strategy = match got {
@@ -232,9 +271,7 @@ pub fn parse(text: &str, caps: &SearchCaps) -> Result<SearchSettings, String> {
             "rollout_random" => reserved(key, boolean(key, got)?, false)?,
             "dedupe_rollouts" => reserved(key, boolean(key, got)?, false)?,
             "node_cache" => reserved(key, integer(key, got)?, 0)?,
-            "tt" => s.tt = boolean(key, got)?,
             "tt_entries" => reserved(key, integer(key, got)?, 4096)?,
-            "edge_state" => s.edge_state = boolean(key, got)?,
             "name_keys" => reserved(key, boolean(key, got)?, false)?,
             "noise" => reserved(key, boolean(key, got)?, false)?,
             "temp" => reserved(key, number::<f64>(key, got)?, 0.0)?,
@@ -253,9 +290,28 @@ pub fn parse(text: &str, caps: &SearchCaps) -> Result<SearchSettings, String> {
                 }
             }
             "max_n" => reserved(key, boolean(key, got)?, true)?,
-            "opponent_nodes" => reserved(key, boolean(key, got)?, true)?,
             _ => return Err(format!("`{key}` is not a search key")),
         }
     }
     Ok(s)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opponent_keys_reach_the_config() {
+        let caps = SearchCaps::DEFAULT;
+        let s = parse("search[opponent_nodes=false;opponent_limit=2]", &caps).unwrap();
+        let c = s.config();
+        assert_eq!((c.opponent_nodes, c.opponent_limit), (false, 2));
+        assert_eq!(parse("search", &caps).unwrap().config(), Config::DEFAULT);
+        let s = parse("search[skip_pass=true]", &caps).unwrap();
+        assert!(s.config().skip_pass);
+        assert!(parse("search[skip_pass=1]", &caps).is_err());
+        assert!(parse("search[opponent_limit=0]", &caps).is_err());
+        assert!(parse("search[opponent_limit=7]", &caps).is_err());
+        assert!(parse("search[opponent_nodes=maybe]", &caps).is_err());
+    }
 }

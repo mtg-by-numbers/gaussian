@@ -24,10 +24,12 @@
 //! gone from hand and the spell worth nothing (audit F9), so `Config::leaf_settle`
 //! answers on with the same policies until the stack is empty or the turn ends.
 
+use gx_core::control::step::id as step_id;
 use gx_core::control::{
     Ctx, Decision, DecisionKind, Env, Outcome, StepError, StoreRng, Topic, apply, step,
 };
 use gx_core::legal;
+use gx_core::legal::operand::{Action, decode};
 use gx_policy::seed::{self, tag};
 use gx_policy::{Ctx as PolCtx, Policy, answer_with_names};
 use gx_state::event::EmitStore;
@@ -249,6 +251,87 @@ pub fn searched(dec: &Decision, prev: Option<(DecisionKind, u8, u16)>) -> bool {
             prev != Some((dec.kind, dec.answerer, dec.frame))
         }
         _ => false,
+    }
+}
+
+/// Whether a searched point is one `skip_pass` does not search: a priority
+/// decision outside a main phase (CR 505.1) with an empty stack (CR 117.3a)
+/// where the base answer `base` (an index into `codes`) is the pass.
+pub fn skippable(g: &mut St, dec: &Decision, codes: &[u32], base: u16) -> bool {
+    if dec.kind != DecisionKind::Priority {
+        return false;
+    }
+    let step = EmitStore::regions(&mut *g).turn_plan.cursor;
+    if step == step_id::MAIN1 || step == step_id::MAIN2 {
+        return false;
+    }
+    g.zone_slots(zone::stack(SEATS)).is_empty()
+        && codes
+            .get(usize::from(base))
+            .is_some_and(|&c| decode(c) == Action::Pass)
+}
+
+/// [`walk`] that plays the base answer at every [`skippable`] searched point
+/// instead of stopping there (`Config::skip_pass`), and walks on. The decision
+/// cap and the tallies span the whole run; the second value counts the points
+/// played. The seat's own policy answers, as `walk` would have.
+pub fn walk_skipping<P: Policy>(
+    w: &mut World,
+    pols: &mut [P; SEATS],
+    program: &dyn Program,
+    cx: &SearchCtx,
+    j: u32,
+    from: Outcome,
+    cfg: &WalkCfg,
+) -> (Reached, u32) {
+    let seed = seed::stream(cx.seed, tag::SIMULATION, j as u64);
+    let (mut spent, mut turns, mut skipped) = (0u32, 0u32, 0u32);
+    let (mut o, mut c) = (from, *cfg);
+    loop {
+        c.cap = cfg.cap.saturating_sub(spent);
+        let mut r = walk(w, pols, program, cx, j, o, &c);
+        r.tallies.decisions += spent;
+        r.tallies.turns += turns;
+        let At::Searched(d) = r.at else {
+            return (r, skipped);
+        };
+        let n = list_codes(&mut w.g, &mut w.d, &mut w.x, program, &d, &mut w.codes);
+        let turn = EmitStore::regions(&mut *w.g).turn_plan.turn_no;
+        let pcx = PolCtx {
+            seed,
+            seat: d.answerer,
+            ordinal: r.tallies.decisions,
+            turn,
+        };
+        let parts = Parts {
+            g: &mut w.g,
+            d: &mut w.d,
+            x: &mut w.x,
+        };
+        let base = ask_parts(
+            parts,
+            program,
+            &mut pols[usize::from(d.answerer)],
+            &d,
+            &w.codes[..n],
+            &pcx,
+        );
+        if !skippable(&mut w.g, &d, &w.codes[..n], base) {
+            return (r, skipped);
+        }
+        let Some(next) = answer(&mut w.g, &mut w.d, &mut w.x, program, d.tag, base) else {
+            r.at = At::Stalled;
+            return (r, skipped);
+        };
+        skipped += 1;
+        spent = r.tallies.decisions + 1;
+        turns = r.tallies.turns;
+        if matches!(next, Outcome::Decision(_))
+            && EmitStore::regions(&mut *w.g).turn_plan.turn_no != turn
+        {
+            turns += 1;
+        }
+        o = next;
     }
 }
 

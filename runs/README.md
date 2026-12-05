@@ -93,7 +93,9 @@ meaning is the same, in snake case; a gaussian-only concept gets its own name.
 | `diverge_siblings` | none (gorge keeps one child per key path) | A world that reaches a point whose `(seat, kind)` differs from an edge's child adds a sibling child under that edge, so its value reaches the edge's Q instead of counting a visit the edge never sees (`Config::diverge_siblings`); `false` is the single-child rule; the flat strategy ignores it | `true` | built |
 | `max_n` | `MaxN` | Each opponent's node maximises its own entry of the value vector. The tree is always max-n; `false` (paranoid) is not built | `true` | built (`true` only) |
 | `leaf_settle` | none | Where a leaf's stack has to be before the leaf is scored: `"none"` scores it where the walk stopped, `"stack"` answers the base policy until a decision is posed with an empty stack, `"turn"` until the turn number changes (`Config::leaf_settle`); the base policy answers every decision, so it costs decisions per simulation | `"none"` | built |
-| `opponent_nodes` | `OpponentNodes` | Opponents' searched points are tree nodes. Always on in the tree | `true` | built (`true` only) |
+| `opponent_nodes` | `OpponentNodes` | Opponents' searched points are tree nodes (max-n). `false` lets the base policy answer the opponents, so every expansion is the searching seat's (`Config::opponent_nodes`); the flat strategy ignores it | `true` | built |
+| `opponent_limit` | none | Candidates an opponent's node keeps, 1 to 6, the base answer first (`Config::opponent_limit`); `1` makes an opponent's point a single-candidate point the walk plays without a node | `6` | built |
+| `skip_pass` | `SkipPass` | A priority point outside a main phase with an empty stack where the base policy passes is not searched: the walk plays the pass, in the tree and the flat strategy alike (`Config::skip_pass`, `sim::walk::skippable`); the root is never skipped | `false` | built |
 | `fpu` | `FPU` | First-play urgency: an unvisited edge reads its node's mean minus `fpu`; today the reduction is zero | `0.0` | reserved |
 | `payment_plans` | `PaymentPlans` | Payment plans per cast searched as their own macro edges (owner 12-04, `Config::payment_plans`), 1 to 3: the engine's plan is the cast's own edge, and `2` or `3` add one or two alternative plans beside it; `0` and `1` leave mana to the base policy | `1` | built |
 | `rollout_random` | none | The walk's policies draw from their per-simulation seed. Today `Fixed` and `Heuristic` ignore the seed `reset` passes, so two simulations of one world walk the same line | `false` | reserved |
@@ -112,7 +114,7 @@ meaning is the same, in snake case; a gaussian-only concept gets its own name.
 Not taken over from gorge: `Seed` (a search's seed is the decision seed, `docs/seeding.md`),
 `ChoiceSalt`, `Sample`, `Second`, `Explore`/`ExploreTurns` (self-play generation, added with
 it), `RootPerWorld` (every world is a redeal of the root whose list is checked against the
-root's), `HoldUpkeep`, `SkipPass`, `ForcedK` and the mulligan budget. `gx_search::playout`'s
+root's), `HoldUpkeep`, `ForcedK` and the mulligan budget. `gx_search::playout`'s
 `Cfg` is not exposed: it reads the true store, so no seat plays it (`gx_search::sim`'s module
 doc). A row's `seats` names each search seat with the settings that differ from the defaults
 (`search[sims=16;limit=4]`) and ends in `;autopay` under automatic payment, so `--resume`

@@ -120,6 +120,8 @@ pub struct Outcome {
     pub settled: u64,
     /// Leaves scored with a non-empty stack.
     pub leaf_stack: u32,
+    /// Searched points `Config::skip_pass` played the base pass at.
+    pub skipped: u32,
     /// Settles that stalled (an apply error or a halt); the leaf is scored
     /// where the settle stopped.
     pub settle_stalled: u32,
@@ -143,6 +145,7 @@ impl Default for Outcome {
             turns: 0,
             settled: 0,
             leaf_stack: 0,
+            skipped: 0,
             settle_stalled: 0,
         }
     }
@@ -268,15 +271,29 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 out.stalled += 1;
                 continue;
             };
-            let r = walk::walk(
-                &mut self.world,
-                &mut self.pols,
-                self.program,
-                cx,
-                j,
-                o,
-                &walk_cfg,
-            );
+            let r = if cfg.skip_pass {
+                let (r, n) = walk::walk_skipping(
+                    &mut self.world,
+                    &mut self.pols,
+                    self.program,
+                    cx,
+                    j,
+                    o,
+                    &walk_cfg,
+                );
+                out.skipped += n;
+                r
+            } else {
+                walk::walk(
+                    &mut self.world,
+                    &mut self.pols,
+                    self.program,
+                    cx,
+                    j,
+                    o,
+                    &walk_cfg,
+                )
+            };
             spend(&mut out, r.tallies);
             if !r.at.scored() {
                 out.stalled += 1;
