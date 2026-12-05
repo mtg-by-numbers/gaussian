@@ -2,7 +2,9 @@
 //! destruction (`ZoneMove` cause `Destroy`) of the shield's recipient with
 //! `Tap`, `ClearDamage`, `RemoveFromCombat` (when the object is an attacking
 //! or blocking creature in combat that the batch has not already removed), and
-//! `ShieldUse`.
+//! `ShieldUse`. A static ability that regenerates (an entry with no shield
+//! row, CR 701.19b) replaces each destruction the same way and stages no
+//! `ShieldUse`: nothing is used up.
 
 use super::{Event, K, ReplEntry, ReplError, Rows, result, routine, slot_of};
 use gx_state::event::EmitStore;
@@ -16,6 +18,13 @@ use gx_view::derive::Source;
 /// regenerated" (`ZoneMove` cause `Destroy` with [`NO_REGEN`]), which no
 /// shield replaces (CR 701.19c).
 pub(super) fn shield_may_apply(e: &ReplEntry, ev: &Event) -> bool {
+    if routine::form(e.routine) == routine::REGENERATE
+        && e.shield == gx_view::repl_index::NIL
+        && gx_state::mutant::on("static-regeneration-ignored")
+    {
+        // The wrong engine: only a shield regenerates (CR 701.19b broken).
+        return false;
+    }
     routine::form(e.routine) != routine::REGENERATE
         || ev.event_kind() != Some(K::ZoneMove)
         || ev.cause != Cause::Destroy as u8
@@ -112,6 +121,10 @@ pub(super) fn apply<G: EmitStore + Source + ?Sized>(
     if in_combat(g, rows, obj) {
         rows.insert_child(pos, Event::new(K::RemoveFromCombat, batch).with_a(obj))?;
         pos += 1;
+    }
+    // CR 701.19b: a static regeneration has no shield to use up.
+    if e.shield == gx_view::repl_index::NIL {
+        return Ok(result::INSTEAD);
     }
     let shield_use = Event::new(K::ShieldUse, batch)
         .with_a(shield_src)

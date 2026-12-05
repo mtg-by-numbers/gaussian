@@ -489,7 +489,11 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         clear_skip(cx, seat, skip::TURN)?;
         return no_turn(cx, seat, extra);
     }
-    super::follow::sync(cx)?;
+    // An 800.4c exile that waits on a replacement choice runs first; the
+    // turn start runs again once it is done.
+    if super::follow::sync(cx)? {
+        return Ok(Flow::Continue);
+    }
     cx.set(at + FLAGS, 1, (fl | flag::BEGUN) as u64)?;
     cx.set_pc(f.at, (LAST_NONE as u16) << 8)?;
     let ev = Event::new(K::TurnBegin, 0)
@@ -565,8 +569,9 @@ fn ended<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // seat's since the turn began and is not summoning sick (the common path
     // with no control effect is one header bit and no walk).
     // Only a row that ended a record can return a control.
-    if ended {
-        super::follow::sync_as_turn_begins(cx)?;
+    if ended && super::follow::sync_as_turn_begins(cx)? {
+        cx.set(at + FLAGS, 1, (fl | flag::BEGUN | flag::PROPOSED) as u64)?;
+        return Ok(Flow::Continue);
     }
     // CR 500.1: the seat's turns begun is this turn, the one that began. The
     // write is after the proposal and its turn-number test, so a `TurnBegin` a

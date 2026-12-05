@@ -155,8 +155,11 @@ fn mask_losses(
 pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<bool, StepError> {
-    // CR 613.1b: the store controller follows layer 2 before the check.
-    super::follow::sync(cx)?;
+    // CR 613.1b: the store controller follows layer 2 before the check. An
+    // 800.4c exile that waits on a replacement choice runs first.
+    if super::follow::sync(cx)? {
+        return Ok(true);
+    }
     let live = cx.live_mask();
     let s = cx.g.regions().slots.len();
     let sb = s / 8;
@@ -247,7 +250,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Flow, StepError> {
     let at = f.at as usize;
     match cx.read(at + STEP, 1) as u8 {
-        stage::CHOOSE => match regather(cx, f).and_then(|()| open_legend(cx, f))? {
+        stage::CHOOSE if regather(cx, f)? => Ok(Flow::Continue),
+        stage::CHOOSE => match open_legend(cx, f)? {
             Some((seat, _)) => {
                 cx.set(at + CHOICE, 1, obj::LEGEND as u64)?;
                 cx.set(at + SEAT, 1, seat as u64)?;
@@ -411,17 +415,18 @@ fn open_legend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// together: REVIEW-422 F2), so this runs once per departure. A departure
 /// can also take a member out of a group (it ceased or was exiled): a
 /// pending legend left with no other of its name and controller leaves the
-/// set, so no one-option choice is posed (F3).
+/// set, so no one-option choice is posed (F3). Returns whether a batch the
+/// follow proposed waits in a `Replace` frame now on top (CR 800.4c).
 fn regather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-) -> Result<(), StepError> {
+) -> Result<bool, StepError> {
     let (sb, hi, mut set) = {
         let r = cx.g.regions();
         let sb = r.slots.len() / 8;
         let src = obj_set(r.frames, f, sb, obj::LEGEND);
         if src.iter().all(|&b| b == 0) {
-            return Ok(());
+            return Ok(false);
         }
         let mut set = [0u8; MAX_SET];
         if let Some(dst) = set.get_mut(..src.len()) {
@@ -463,7 +468,7 @@ fn regather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if moved {
         super::follow::sync(cx)
     } else {
-        Ok(())
+        Ok(false)
     }
 }
 

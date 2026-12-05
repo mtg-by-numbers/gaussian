@@ -49,10 +49,12 @@ const ROWS: usize = 32;
 
 /// CR 613.1b: emits `ControlChange` batches until every permanent's store
 /// controller matches its layer-2 controller (fixed point); nothing when no
-/// entry changes control.
+/// entry changes control. Returns whether a batch waits in a `Replace` frame
+/// now on top (an 800.4c exile whose replacements need a choice): the caller
+/// lets that frame run first and comes back.
 pub fn sync<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-) -> Result<(), StepError> {
+) -> Result<bool, StepError> {
     sync_at(cx, 0)
 }
 
@@ -65,7 +67,7 @@ pub fn sync<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// caller is the turn start, before the turn's first step.
 pub fn sync_as_turn_begins<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-) -> Result<(), StepError> {
+) -> Result<bool, StepError> {
     sync_at(cx, gx_state::event::emit::control_flag::AS_TURN_BEGINS)
 }
 
@@ -73,10 +75,10 @@ pub fn sync_as_turn_begins<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
 fn sync_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     flags: u8,
-) -> Result<(), StepError> {
+) -> Result<bool, StepError> {
     cx.pull(ViewId::Ce)?;
     if !gx_view::ce::controls(&cx.d.view()) {
-        return Ok(());
+        return Ok(false);
     }
     let mut first = true;
     loop {
@@ -85,7 +87,7 @@ fn sync_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // stamped, `now` the two generations it summed. Equal after the pull
         // means nothing moved that a walk could find, so the walk is skipped.
         if first && follow_seen::get(&*cx.d) == follow_seen::now(&*cx.d) {
-            return Ok(());
+            return Ok(false);
         }
         first = false;
         let mut rows = [(0u32, 0u8); ROWS];
@@ -94,9 +96,10 @@ fn sync_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             // Nothing to move: the next pass can trust these generations.
             let stamp = follow_seen::now(&*cx.d);
             follow_seen::set(cx.d, stamp);
-            return Ok(());
+            return Ok(false);
         };
-        let b = cx.batch()?;
+        let mut batch = None;
+        let mut exiles = 0;
         for &(obj, seat) in found {
             let departed = crate::exec::each::left(cx.g, seat);
             let wrong = gx_state::mutant::on("control-reverts-to-departed-seat");
@@ -105,15 +108,19 @@ fn sync_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             // handed to the departed seat (800.4b). The wrong engine keeps the
             // revert.
             if departed && !wrong {
-                let n = cx.layout_seats();
-                let to = pack_dest(zone::exile(n), Pos::Top);
-                cx.emit_with(&Event::zone_move(b, obj, to, Cause::Leave), &[])?;
+                let to = pack_dest(zone::exile(cx.layout_seats()), Pos::Top);
+                super::step::stage(cx, exiles, Event::zone_move(0, obj, to, Cause::Leave))?;
+                exiles += 1;
                 continue;
             }
             debug_assert!(
                 !departed || wrong,
                 "CR 800.4b: ControlChange for departed seat {seat}"
             );
+            let b = match batch {
+                Some(b) => b,
+                None => *batch.insert(cx.batch()?),
+            };
             let ev = Event::new(K::ControlChange, b)
                 .with_a(obj)
                 .with_seat(seat)
@@ -125,7 +132,31 @@ fn sync_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 cx.emit_with(&echo::mark_row(obj, seat, false, b), &[])?;
             }
         }
+        if exiles > 0 && exile(cx, exiles)? {
+            return Ok(true);
+        }
     }
+}
+
+/// Proposes the `n` staged 800.4c exiles as one batch through `act`, so the
+/// exile is an event like any other: replacement effects apply to it (CR
+/// 800.4c, 614.1a). Returns whether the batch waits in a `Replace` frame. The
+/// wrong engine writes the rows straight into the log, past every
+/// replacement.
+fn exile<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    n: usize,
+) -> Result<bool, StepError> {
+    if gx_state::mutant::on("departed-exile-skips-replacements") {
+        let b = cx.batch()?;
+        for i in 0..n {
+            let ev = cx.env.staged.get(i).copied().ok_or(StepError::Derive)?;
+            cx.emit_with(&Event::zone_move(b, ev.a, ev.c(), Cause::Leave), &[])?;
+        }
+        return Ok(false);
+    }
+    let at = cx.top().map_or(0, |t| t.at);
+    Ok(super::step::propose(cx, at, n)? == super::step::Proposed::Suspended)
 }
 
 /// Whether the permanent `obj`'s face carries the echo entry flag.

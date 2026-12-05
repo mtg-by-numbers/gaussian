@@ -1,0 +1,61 @@
+# Four seats: the third seat's creature entered under the second seat's
+# control, and the first seat takes control of it until end of turn. The
+# fourth seat's permanent says: if a permanent would be exiled from the
+# battlefield, you may return it to its owner's hand instead. The second seat
+# concedes; when the control effect ends the creature would return to the
+# departed seat, so it is exiled (CR 800.4c). The optional replacement asks
+# first (CR 614.1a, 616.1): the exile waits on that answer, and with the
+# replacement chosen the creature goes to its owner's hand.
+scenario a-departed-controllers-exile-waits-on-a-replacement-choice
+cites 800.4c
+source cr-rule 800.4c
+seats 4
+format commander
+tag multiplayer leave control replace
+def "Borrowed Will" sorcery cost {0} target creature effect control target eot
+def "Field Hound" creature 2/2
+
+[setup]
+card p3 battlefield "Field Hound" controller p2 as @lent
+card p4 battlefield "Stub May Exile To Hand" as @may
+card p1 hand "Borrowed Will" as @will
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @will target @lent
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @lent p1
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+zone @lent battlefield
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 choose
+zone @lent battlefield
+
+[actions]
+p3 choose @may
+
+[expect]
+zone @lent hand
+count p3 exile 0
