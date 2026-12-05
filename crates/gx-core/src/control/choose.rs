@@ -173,6 +173,10 @@ pub const MIXED: u8 = 0x20;
 /// choose declines as before (CR 800.4a).
 pub const PASS_ON: u8 = 0x40;
 
+/// `ckind` bit on a `PAY` ask: "unless you pay" (CR 118.12), read by [`is_unless`].
+pub const UNLESS: u8 = 0x10;
+pub use pay::is_unless;
+
 /// What to choose and who chooses.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Spec {
@@ -225,9 +229,8 @@ pub fn push<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spec: &Spec,
 ) -> Result<u16, StepError> {
-    if spec.seat as usize >= cx.seats()
-        || spec.kind & !(0x0f | kind::HAND_ZONE | APNAP | MIXED) != 0
-    {
+    // With [`UNLESS`] every `ckind` bit has a meaning, so no flag is invalid.
+    if spec.seat as usize >= cx.seats() {
         return Err(StepError::BadSetup);
     }
     let mut body = [0u8; FrameChoose::SIZE - H];

@@ -89,15 +89,38 @@ fn the_release_filter_lowers_to_the_attack_atom() {
     );
 }
 
-/// The card as printed: the two counted batch triggers ("attacks with two or
-/// more creatures") are not in the IR (a count on an attack batch), the one
-/// refusal left once the filter lowers.
+/// The card as printed lowers whole (M1Z-14; CR 508.1, 508.3a): its two
+/// counted batch triggers are a player's declaration of two or more
+/// attacking creatures, the controller's and another player's.
 #[test]
-fn the_counted_attack_batch_is_the_one_refusal_left() {
+fn the_counted_attack_batches_lower_to_attacks_with() {
+    use gx_ir::ability::TriggerEvent;
+    use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet};
     let Some(r) = judge(CARD) else {
         return;
     };
-    assert_eq!(r.err(), Some(vec!["shape:batch count".to_owned()]));
+    let l = r.expect("the card lowers through the census");
+    let events: Vec<&TriggerEvent> = l
+        .card
+        .abilities
+        .iter()
+        .filter_map(|a| match a {
+            Ability::Triggered { event, .. } => Some(event),
+            _ => None,
+        })
+        .collect();
+    let with = |players| TriggerEvent::AttacksWith {
+        players,
+        attackers: Filter::Type(CardType::Creature),
+        min: 2,
+    };
+    assert_eq!(
+        events,
+        [
+            &with(PlayerSet::One(PlayerRef::You)),
+            &with(PlayerSet::Opponents(PlayerRef::You)),
+        ]
+    );
 }
 
 /// Any other window, measure, event shape, count or comparison keeps a named
