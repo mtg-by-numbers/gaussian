@@ -11,9 +11,12 @@ use gx_bench::real::RealBook;
 use gx_front::lower;
 use gx_front::ogram;
 
+/// One card's verdict: its Oracle id, its refusals and its lowering.
+type Verdict = (String, Vec<String>, Option<lower::Lowered>);
+
 /// The verdict of each card whose Oracle id starts with one of `prefixes`:
 /// its id and the refusals, empty when it lowers.
-fn verdicts(prefixes: &[&str]) -> Option<Vec<(String, Vec<String>, Option<lower::Lowered>)>> {
+fn verdicts(prefixes: &[&str]) -> Option<Vec<Verdict>> {
     let Some(dir) = ogram::default_dir() else {
         println!("real_named_counters: SKIP: {}", ogram::ABSENT);
         return None;
