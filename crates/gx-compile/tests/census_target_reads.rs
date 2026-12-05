@@ -163,7 +163,7 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
                 obj_set(a, seen);
             }
         }
-        ObjSet::EventGroup | ObjSet::Created(_) | ObjSet::Moved(_) => {}
+        ObjSet::EventGroup | ObjSet::Created(_) | ObjSet::Moved(_) | ObjSet::Found(_) => {}
     }
 }
 
@@ -352,6 +352,9 @@ fn library(l: &Library, seen: &mut Seen) {
             value(n, seen);
         }
         Library::LookArrange {
+            player, n, pick, ..
+        }
+        | Library::RevealArrange {
             player, n, pick, ..
         } => {
             player_ref(*player, seen);

@@ -59,6 +59,10 @@ pub enum Take {
     UpTo(u8),
     /// Any number.
     Any,
+    // M1P-2b
+    /// Exactly this many of the cards that pass the pick, or every one of
+    /// them when fewer pass (a mandatory take, CR 701.20a).
+    Exactly(u8),
 }
 
 /// Where the cards not taken go (CR 401.4).
@@ -70,6 +74,10 @@ pub enum Rest {
     Top,
     /// The graveyard.
     Graveyard,
+    // M1P-3b
+    /// Exile: each card is exiled as it is taken from the top, and stays
+    /// there.
+    Exile,
 }
 
 /// One library instruction (CR 701.23, 701.24, 701.22, 701.25).
@@ -215,4 +223,25 @@ pub enum Library {
     /// Put the cards a search or look kept in result register `n` on top of
     /// their owner's library (CR 701.23).
     PutFoundOnTop(u8),
+    // M1P-2b
+    /// `player` reveals the top `n` cards of their library (every one of
+    /// them, CR 701.20a), then takes `take` of them passing `pick` to `to`
+    /// (onto the battlefield under `player`'s control, CR 110.2a); `rest` go
+    /// where it says (CR 401.4).
+    RevealArrange {
+        /// Who reveals and chooses, and whose library.
+        player: PlayerRef,
+        /// How many cards from the top.
+        n: Value,
+        /// What a taken card must be.
+        pick: Filter,
+        /// How many are taken.
+        take: Take,
+        /// Where a taken card goes.
+        to: Dest,
+        /// It enters tapped (only onto the battlefield).
+        tapped: bool,
+        /// Where the others go.
+        rest: Rest,
+    },
 }

@@ -1,14 +1,16 @@
 //! `Library::RevealUntilRest` compiles to the ops `routine::m1p_reveal`
 //! documents (CR 701.20a, 701.57a, 601.2, 118.9): the same text the scenarios
 //! `701/reveal-until-a-land-the-rest-to-the-graveyard` and
-//! `701/discover-casts-or-keeps-the-found-card` run, and each refusal.
+//! `701/discover-casts-or-keeps-the-found-card` run, the rest kept in exile, a
+//! read of the found card, and each refusal.
 
 gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::{assemble_text, compile};
+use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, Destination, Effect};
-use gx_ir::filter::{CardType, Filter, PlayerRef, Zone};
+use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::library::{Dest, Library, Rest};
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::Value;
@@ -85,23 +87,72 @@ fn each_opponent_reveals_until_a_land_all_to_the_graveyard() {
     assert_eq!(ops_of(&b), want(text));
 }
 
-/// CR 701.57a, 118.9, 601.2: the found card is exiled, may be cast without
-/// paying its mana cost (mana value at most the limit), else goes to the hand;
-/// the rest go to the bottom in a random order.
+/// The ops of a discover of 5 up to the found card's hand move: every card
+/// exiled as it is taken from the top (CR 701.57a), the found one's mana
+/// value kept in `r2` (608.2h), the cast or the hand.
+const DISCOVER: &str = "SET_OP s1, s1, #0; LOAD r2, #0; LOAD r0, #256; MUL r0, r0, #256; \
+    ADD r0, r0, #1; TAKE_TOP s0, ctx.controller, r0; FOR_EACH_IN r1, s0, #18; \
+    TEST r2, #0, r1; MOVE r1, #5, #0; SET_ADD s1, r1, #0; JUMP_IF_NOT r2, #5; \
+    SET_ADD s1, r1, #1; GET r2, r1, #3; SET_ADD s0, r1, #0; CHOOSE_MAY r0, ctx.controller; \
+    JUMP_IF_NOT r0, #17; CAST s0, #1, #5; MOVE_SET s0, #1, #0";
+
+/// CR 701.57a, 118.9, 601.2: every card taken is exiled; the found card may be
+/// cast without paying its mana cost (mana value at most the limit), else goes
+/// to the hand; the rest go from exile to the bottom in a random order.
 #[test]
-fn discover_exiles_may_casts_free_else_hand_and_bottoms_the_rest() {
+fn discover_exiles_every_card_casts_free_else_hand_and_bottoms_the_rest() {
     let b = body(vec![reveal(
         PlayerRef::You,
         HAND,
         Rest::Bottom,
         Some(Value::Fixed(5)),
     )]);
-    let text = "SET_OP s1, s1, #0; LOAD r0, #256; MUL r0, r0, #256; ADD r0, r0, #1; \
-        TAKE_TOP s0, ctx.controller, r0; FOR_EACH_IN r1, s0, #17; REVEAL r1, #255; \
-        SET_ADD s1, r1, #0; TEST r2, #0, r1; JUMP_IF_NOT r2, #3; SET_ADD s1, r1, #1; \
-        MOVE r1, #5, #0; SET_ADD s0, r1, #0; CHOOSE_MAY r3, ctx.controller; JUMP_IF_NOT r3, #16; \
-        CAST s0, #1, #5; MOVE_SET s0, #1, #0; MOVE_SET s1, #1024, #0; RET";
-    assert_eq!(ops_of(&b), want(text));
+    let text = format!("{DISCOVER}; MOVE_SET s1, #1024, #0; RET");
+    assert_eq!(ops_of(&b), want(&text));
+}
+
+/// CR 701.20a, 118.9: the rest stay in exile: no last move.
+#[test]
+fn the_rest_stay_in_exile() {
+    let b = body(vec![reveal(
+        PlayerRef::You,
+        HAND,
+        Rest::Exile,
+        Some(Value::Fixed(5)),
+    )]);
+    let text = format!("{DISCOVER}; RET");
+    assert_eq!(ops_of(&b), want(&text));
+}
+
+/// CR 701.57a, 608.2h: a later read of the discovered card's mana value is the
+/// register the discover kept it in; with no discover before it, it refuses.
+#[test]
+fn the_found_cards_mana_value_reads_the_kept_register() {
+    let found = Value::Expr(Box::new(Expr::Sub(
+        Value::Fixed(10),
+        Value::Expr(Box::new(Expr::Sum(Prop::ManaValue, ObjSet::Found(0)))),
+    )));
+    let you = PlayerSet::One(PlayerRef::You);
+    let mut b = body(vec![reveal(
+        PlayerRef::You,
+        HAND,
+        Rest::Bottom,
+        Some(Value::Fixed(5)),
+    )]);
+    b.effects.push(Effect::GainLife(you, found.clone()));
+    let text = format!(
+        "{DISCOVER}; MOVE_SET s1, #1024, #0; SUB r3, #10, r2; MAX r3, r3, #0; \
+         GAIN_LIFE ctx.controller, r3; RET"
+    );
+    assert_eq!(ops_of(&b), want(&text));
+    let alone = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::GainLife(you, found)],
+    };
+    assert_eq!(
+        compile(&alone, &Subtypes::default()).expect_err("refuses"),
+        "compile:found card without discover"
+    );
 }
 
 /// CR 701.20a: the found card to the hand and the rest to the graveyard
