@@ -50,6 +50,7 @@ mod kicked;
 mod manatrig;
 mod nth;
 mod pending;
+pub mod upto;
 pub use keyword::keyword_bit;
 pub(crate) mod paid;
 mod split;
@@ -97,6 +98,8 @@ pub struct AbilityRow {
     /// The zone it is activated from: 0, the battlefield, for every ability
     /// but a scoped one ([`crate::cycling`]).
     pub zone: u8,
+    /// Its up-to target mask (CR 601.2c, 602.2b; [`upto`]).
+    pub up_to: u16,
 }
 
 /// One triggered ability row (CR 603.1; `gx_prog::spell::Trigger`).
@@ -131,6 +134,8 @@ pub struct TriggerRow {
     /// A modal trigger's first target index of each mode, then the total
     /// (CR 603.3c, 700.2c); empty when it is not modal.
     pub mode_targets: Vec<u8>,
+    /// Its up-to target mask (CR 601.2c, 603.3d; [`upto`]).
+    pub up_to: u16,
 }
 
 impl Default for TriggerRow {
@@ -151,6 +156,7 @@ impl Default for TriggerRow {
             batch: false,
             modes: 0,
             mode_targets: Vec::new(),
+            up_to: 0,
         }
     }
 }
@@ -238,6 +244,8 @@ pub struct Row {
     /// A modal spell's first target index of each mode, then the total
     /// (CR 700.2c, 601.2c); empty when it is not modal.
     pub mode_targets: Vec<u8>,
+    /// Its spell's up-to target mask (CR 601.2c; [`upto`]).
+    pub up_to: u16,
     /// How many modes its spell chooses and its per-extra-mode surcharge
     /// (CR 700.2, 700.2d, 702.120a; `Program::mode_pick`).
     pub mode_pick: spell::ModePick,
@@ -325,7 +333,7 @@ fn ability_row(
     if usize::from(c.targets) > targets.len() {
         return Err("compile:target register".into());
     }
-    if c.x && !paid && !legs.iter().any(|l| l.kind == spell::leg::X_MANA) {
+    if c.x && !paid && !legs.iter().any(parts::announces_x) {
         return Err("engine:activated X".into());
     }
     if c.reads_group {
@@ -363,6 +371,7 @@ fn ability_row(
         sorcery: limits.sorcery,
         legs,
         identity,
+        up_to: upto::mask(&body.targets),
         ..AbilityRow::default()
     })
 }
@@ -442,6 +451,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         batch,
         modes,
         mode_targets,
+        up_to: upto::mask(&body.targets),
     })
 }
 

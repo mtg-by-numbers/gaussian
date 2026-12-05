@@ -25,7 +25,7 @@ use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone;
 
 use super::super::cast::candidates::feasible::{joint, x};
-use super::super::cast::candidates::listed;
+use super::super::cast::candidates::{listed, upto};
 use super::super::{Ctx, DecisionKind, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::target;
@@ -80,7 +80,12 @@ pub(super) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     });
     // CR 115.3, 602.2b: "another target" is judged over the earlier choices.
     matches!(
-        joint::all(cx, ab.effect.targets, u16::MAX, (seat, src)),
+        joint::all(
+            cx,
+            (ab.effect.targets, ab.effect.routine),
+            u16::MAX,
+            (seat, src)
+        ),
         Ok(true)
     ) && x_ready(cx, (seat, slot, src), ab)
 }
@@ -94,9 +99,8 @@ fn x_ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (seat, slot, src): (u8, u16, u32),
     ab: &Ability<'_>,
 ) -> bool {
-    let n = super::xcost::count(ab);
     let spell = Spell {
-        x: n > 0,
+        x: super::xcost::announces(ab),
         ..ab.effect
     };
     if !x::reads(&spell) {
@@ -105,6 +109,10 @@ fn x_ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Ok(Some(least)) = x::first(cx, &spell, (u16::MAX, seat, src)) else {
         return false;
     };
+    // CR 606.6, 107.3k: a `-X` loyalty cost allows X up to the counters.
+    if u32::from(least) > super::xcost::loyalty_cap(cx.g, slot, ab) {
+        return false;
+    }
     if least == 0 {
         return true;
     }
@@ -163,6 +171,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let me = stack_obj(cx, f).slot;
     let by_source = (seat, src.to_u32());
     let ts = (ab.effect.targets, i);
+    if !upto::offer_done(cx, me, i, sink) {
+        return Ok(());
+    }
     listed(cx, ts, (me, true), by_source, |c| {
         sink.push(code(class::CHOOSE, c));
         true
@@ -177,8 +188,12 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     action: u32,
 ) -> Result<(), StepError> {
-    if f.pc != super::stage::TARGETS || class_of(action) != class::CHOOSE {
+    if f.pc != super::stage::TARGETS {
         return Err(StepError::OutOfRange);
+    }
+    // CR 601.2c: `DONE` leaves an "up to" target unchosen.
+    if class_of(action) != class::CHOOSE {
+        return upto::answer_done(cx, f.at as usize, STACK_OBJ, action);
     }
     let at = f.at as usize;
     let (src, seat) = (
@@ -220,7 +235,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         src.to_u32()
     };
-    if !target::legal_from(cx, &spec, v, (seat, src.to_u32()), colours, q)? {
+    if !target::legal_from(cx, &spec, v, (seat, src.to_u32()), colours, q)?
+        || upto::repeats(cx, o, v, usize::from(i))
+    {
         return Err(StepError::OutOfRange);
     }
     let b = cx.batch()?;

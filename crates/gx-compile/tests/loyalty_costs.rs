@@ -2,8 +2,8 @@
 //! `+N`, `0` and `-N` loyalty costs become the engine's `LOYALTY_ADD` and
 //! `LOYALTY_REMOVE` legs (CR 606.4, 118.3; the legs carry CR 606.3's timing
 //! and CR 606.6's payability), and its printed loyalty becomes the intrinsic
-//! entry with that many loyalty counters (CR 306.5b). An X loyalty cost
-//! refuses by name.
+//! entry with that many loyalty counters (CR 306.5b). A `-X` loyalty cost is
+//! the `LOYALTY_REMOVE_X` leg (CR 606.4, 107.3a).
 
 gx_alloc::install!();
 
@@ -105,13 +105,21 @@ fn the_printed_loyalty_is_the_entry_counters() {
     assert_eq!(row.enter.counters[1].0, 0, "one counter pair");
 }
 
-/// CR 606.4: an X loyalty cost refuses by name; an X printed loyalty refuses
-/// at lowering.
+/// CR 606.4, 107.3a: a `-X` loyalty cost is one `LOYALTY_REMOVE_X` leg
+/// removing one counter per announced X; an X printed loyalty refuses at
+/// lowering.
 #[test]
-fn x_costs_and_x_loyalty_refuse_by_name() {
+fn minus_x_is_the_announced_x_leg_and_x_loyalty_refuses() {
     let minus_x = r#"{"args": [{"args": -1, "kind": "Constant"}, {"kind": "AnnouncedX"}], "kind": "Multiply"}"#;
-    let got = compile(&walker(&constant(4), &[ability(minus_x)])).err();
-    assert_eq!(got.as_deref(), Some("engine:loyalty X cost"));
+    let row = compile(&walker(&constant(4), &[ability(minus_x)])).expect("-X compiles");
+    let legs: Vec<&[Leg]> = row.abilities.iter().map(|a| a.legs.as_slice()).collect();
+    let want = Leg {
+        kind: gx_prog::spell_legs::LOYALTY_REMOVE_X,
+        n: 1,
+        filter: gx_prog::filter::Filter::ANY,
+    };
+    assert_eq!(legs, [&[want][..]]);
+    assert!(row.abilities.iter().all(|a| a.sorcery && !a.tap && !a.mana));
     let got = compile(&walker(
         r#"{"kind": "AnnouncedX"}"#,
         &[ability(&constant(1))],
