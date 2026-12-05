@@ -119,7 +119,7 @@ impl<G: Layout> Game<G> {
         let life =
             super::mutant::cr_8_903::start_life(mutation, row, sc.seats).unwrap_or(format_life);
         let life = mutation.ext_start_life(row, sc.seats, life);
-        gm.decks = deck::verdicts(sc, row, mutation);
+        gm.decks = deck::verdicts(sc, row, mutation, gm.prog.deck_facts());
         // A written position has no `GameSetup`: its header takes the seat
         // count and format row directly (13-seat-header bytes 0 and 6).
         gm.g.regions().header.seat_fields[0] = sc.seats;

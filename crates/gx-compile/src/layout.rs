@@ -671,6 +671,9 @@ fn cost_colours(m: &gx_ir::cost::ManaCost) -> u8 {
 /// land types in `lands` (CR 305.6): `{T}` for one mana of that type's
 /// colour, which is reminder text and gives no identity (CR 903.4c).
 fn intrinsic(a: &Ability, lands: u8) -> bool {
+    if crate::toggle::on("reminder-mana-ability-counts") {
+        return false;
+    }
     use gx_ir::effect::Effect;
     let Ability::Activated { cost, body, .. } = a else {
         return false;
