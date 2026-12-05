@@ -172,6 +172,36 @@ pub const ANY_READ: FacetSet = {
     m
 };
 
+/// Every facet some view reads on slots: `ce`'s row (it reads nothing on
+/// seats or the header), `chars`' slot facets ([`CHARS_READS`]), the owed
+/// views' slot facets ([`OWED_READS`]), and the whole row of every view not
+/// split into slot and seat inputs yet (views 5 to 15, which read nothing
+/// today), so the set only errs towards keeping a facet. gx-view's specs
+/// assert the three exact rows against their `slot_inputs`.
+pub const SLOT_READS: FacetSet = {
+    let mut m = VIEW_READS[0] | CHARS_READS;
+    let mut i = 0;
+    while i < OWED_VIEWS {
+        m |= OWED_READS[i];
+        i += 1;
+    }
+    let mut v = 5;
+    while v < VIEWS {
+        m |= VIEW_READS[v];
+        v += 1;
+    }
+    m
+};
+
+/// Facets views read only on seats or the header (a seat's life, status,
+/// counters, commander damage and game flags; the delayed and shield pools'
+/// generations): no view tests them in a slot mask, so a slot marking drops
+/// them ([`DerivedRegions::set_dirty_slot`]). A `Draw` writes `SEAT_STATUS`
+/// with every library card it marks (its drew-from-empty flag, CR 704.5b).
+pub const SEAT_ONLY_READS: FacetSet = ANY_READ & !SLOT_READS;
+const _: () = assert!(SLOT_READS & !ANY_READ == 0);
+const _: () = assert!(SEAT_ONLY_READS & CHARS_READS == 0);
+
 /// Views with an owed set (03 "Incremental behaviour"): `trig_index`,
 /// `repl_index` and `sba_cand`, the views a game may leave unpulled for many
 /// refreshes of `chars`, and whose refresh tests a changed slot, not S.
@@ -332,11 +362,15 @@ impl DerivedRegions<'_> {
     /// when `f` meets a view's inputs, the slot's dirty-summary bit (03
     /// "Incremental behaviour"). Nothing else may set a slot's mask bits.
     /// Its signature is stable: rollback's offset-to-facet table calls it.
+    /// Facets views read only on seats ([`SEAT_ONLY_READS`]) are not kept in
+    /// a slot mask: no reader tests them there, and a slot holding one would
+    /// stay in the summary until some take cleared it, which none does.
     #[inline]
     pub fn set_dirty_slot(&mut self, slot: usize, f: FacetSet) {
         if slot >= self.s {
             return;
         }
+        let f = f & !SEAT_ONLY_READS;
         // One compare per marking: a slot past the mark raises it (SLOT_HIGH).
         // The raw word, not `high()`: `slot < s` here, and a raw mark at or
         // past S can never be raised by a slot below S, so the clamp is moot.
@@ -346,11 +380,20 @@ impl DerivedRegions<'_> {
         if let Some(w) = self.dirty.as_chunks_mut::<8>().0.get_mut(slot) {
             *w = (u64::from_le_bytes(*w) | f).to_le_bytes();
         }
-        // Unconditional: a summary bit is a superset, and the first `take`
-        // of a slot holding no read facet clears it.
+        // Only a marking that meets [`ANY_READ`] sets the summary bit: the
+        // summary is a superset of the slots whose mask holds a facet some
+        // view reads, and every reader tests a slot's mask against its own
+        // read-set (a subset of `ANY_READ`) before acting on it, so a slot
+        // marked only in facets no view reads (a draw's `ORDER`, `KNOWN` and
+        // tallies on every library card) is one every reader skips. Leaving
+        // its bit clear spares each summary walk (the quiet tests, the
+        // takes, `sba_cand`'s re-test) a pass over the library until a take
+        // clears it.
         let (marks, chars_at) = (&mut *self.marks, self.chars_at);
         let (byte, bit) = (slot / 8, 1u8 << (slot % 8));
-        if let Some(b) = marks.get_mut(byte) {
+        if f & ANY_READ != 0
+            && let Some(b) = marks.get_mut(byte)
+        {
             *b |= bit;
         }
         // The `chars` summary names only the slots `chars` has a facet to read
