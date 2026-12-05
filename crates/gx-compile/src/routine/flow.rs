@@ -389,6 +389,10 @@ fn dst(v: &[&str], t: &mut Text<'_>) -> Result<String, Refusal> {
 /// 1. Other `Not` shapes keep the `EQ` path.
 fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
     Ok(match k {
+        // CR 508.1, 508.4: "if you attacked this turn".
+        C::Compare(l, op, r) if super::m1p::raid::is_history(l) => {
+            super::m1p::raid::compare(l, *op, r, t)?
+        }
         C::Compare(l, op, r) => {
             let (a, b) = (amount(l, c, t)?, amount(r, c, t)?);
             let d = dst(&[&a, &b], t)?;

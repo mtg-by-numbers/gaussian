@@ -1,0 +1,50 @@
+# A creature put onto the battlefield attacking never attacked (CR 508.4), so
+# its controller did not attack this turn: "if you attacked this turn" stays
+# false. p1 declares no attacker; in combat a relic puts a creature onto the
+# attack at p3. At p1's end step the lamp, which gains 5 life only if its
+# controller attacked this turn (the `GET` raid reads), gains nothing.
+scenario a-creature-put-onto-the-attack-is-no-attack-this-turn
+cites 508.4
+source cr-rule 508.4
+seats 4
+format commander
+tag combat attack multiplayer
+def "Brush Bear" creature 2/2
+def "Muster Horn" artifact activated {T} "LOAD r1, #2; ENTER_ATTACKING r0, r1; RET" target creature
+def "Raid Lamp" enchantment triggered end-step "GET r1, ctx.controller, #16; JUMP_IF r1, #3; RET; GAIN_LIFE ctx.controller, #5; RET"
+
+[setup]
+card p1 battlefield "Brush Bear" as @bear tapped
+card p1 battlefield "Muster Horn" as @horn
+card p1 battlefield "Raid Lamp" as @lamp
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 activate @horn target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attacking @bear
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40

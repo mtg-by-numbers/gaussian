@@ -184,3 +184,20 @@ fn combat_a_control_change_removes_from_combat() {
     assert_eq!(armed.disarm(), 0);
     assert!(*g == snap, "byte-equal after rollback");
 }
+
+/// CR 508.4: a creature put onto the battlefield attacking (the entered
+/// flag) is attacking, but its seat did not attack: the header's
+/// `attacked_seats` stays clear until a declared attacker sets it ("if you
+/// attacked this turn" reads it).
+#[test]
+fn combat_an_entered_attacker_does_not_mark_its_seat_as_having_attacked() {
+    let (mut g, mut d) = game();
+    let x = put(&mut g, &mut d, 10, 0);
+    let y = put(&mut g, &mut d, 11, 0);
+    em(&mut g, &mut d, attack(x, 1).with_flags(1)).unwrap();
+    assert_ne!(g.slots[10].status & status::ATTACKING, 0);
+    assert_eq!(g.combat[combat_at::DEFENDING], 1 << 1);
+    assert_eq!(g.combat[combat_at::ATTACKED_SEATS], 0, "508.4");
+    em(&mut g, &mut d, attack(y, 2)).unwrap();
+    assert_eq!(g.combat[combat_at::ATTACKED_SEATS], 1 << 2);
+}

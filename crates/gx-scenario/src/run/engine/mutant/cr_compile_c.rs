@@ -62,6 +62,9 @@ group! {
     /// A real card's "whenever you attack" hears any player's declaration
     /// (wrong, CR 508.3d).
     PlayerAttacksAnyPlayer,
+    /// A real card's "if you attacked this turn" is dropped: the trigger and
+    /// the branch hold with no attack (wrong, CR 603.4, 508.1).
+    RaidConditionDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -163,6 +166,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["508.3d"],
         &["whenever-you-attack-on-a-real-card-ignores-another-players-attack"],
     ),
+    (
+        M::RaidConditionDropped,
+        &["603.4"],
+        &["raid-on-a-real-card-makes-nothing-without-an-attack"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -184,6 +192,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::IdentityFirstFaceOnly, "gx-compile::layout"),
     (M::PlayerAttacksPerAttacker, "gx-front::lower::lanes::m1p_raid"),
     (M::PlayerAttacksAnyPlayer, "gx-front::lower::lanes::m1p_raid"),
+    (M::RaidConditionDropped, "gx-compile::routine::m1p_raid"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -207,5 +216,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::IdentityFirstFaceOnly => "identity-first-face-only",
         M::PlayerAttacksPerAttacker => "player-attacks-per-attacker",
         M::PlayerAttacksAnyPlayer => "player-attacks-any-player",
+        M::RaidConditionDropped => "raid-condition-dropped",
     }
 }

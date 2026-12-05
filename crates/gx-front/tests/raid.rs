@@ -1,15 +1,21 @@
 //! "Whenever you attack" lowered (M1P-5b, the trigger half; CR 508.3d): the
 //! release's `Player { event: Attacks, objects: null, players }` trigger event
 //! lowers to `TriggerEvent::AttacksWith` with any attacker and a minimum of
-//! one; objects set refuse by shape. The kind `PlayerEvent::Attacks` is
-//! exempted only in an ability whose every use of it is a trigger event: the
-//! raid condition ("if you attacked this turn", an `EventHistory` of the same
-//! event) keeps the kind's refusal.
+//! one; objects set refuse by shape. Raid, the condition half (CR 508.1,
+//! 603.4): "if you attacked this turn", an `EventHistory` of the controller's
+//! attacks this turn, lowers to `Expr::TurnHistory` of `History::Attacked`
+//! compared with 1; another player, measure or window refuses by shape. The
+//! kind `PlayerEvent::Attacks` is exempted in an ability whose every use of it
+//! is one of the two.
 
 gx_alloc::install!();
 
 use gx_front::ir::ability::{Ability, TriggerEvent};
+use gx_front::ir::arith::{Expr, History};
+use gx_front::ir::effect::Effect;
 use gx_front::ir::filter::{Filter, PlayerRef, PlayerSet};
+use gx_front::ir::flow::Cond;
+use gx_front::ir::value::{Cmp, Value};
 use gx_front::json;
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
@@ -91,20 +97,76 @@ fn an_attack_with_objects_refuses_by_shape() {
     );
 }
 
-/// The kind is exempted in the trigger, and only there: a raid condition
-/// reads the same event in an `EventHistory` and keeps the kind's refusal.
+/// The kind is exempted in the trigger and in the attack history; any other
+/// use (here a bare event spec outside both) keeps the kind's refusal.
 #[test]
-fn only_the_trigger_event_is_exempted() {
+fn the_trigger_event_and_the_history_are_exempted() {
     let trig = json::parse(triggered(&attacks("null", YOU)).as_bytes()).expect("json");
     assert!(lower::lanes::exempt(&trig, KIND));
     assert!(!lower::lanes::exempt(&trig, "PlayerEvent::Draws"));
-    let raid = format!(
-        r#"{{"kind":"EventHistory","args":{{"event":{},"measure":"Occurrences","window":"ThisTurn"}}}}"#,
-        attacks("null", YOU)
+    let history = json::parse(history(YOU, "ThisTurn").as_bytes()).expect("json");
+    assert!(lower::lanes::exempt(&history, KIND));
+    let bare = json::parse(attacks("null", YOU).as_bytes()).expect("json");
+    assert!(!lower::lanes::exempt(&bare, KIND));
+}
+
+/// The controller's attacks counted over `window`.
+fn history(players: &str, window: &str) -> String {
+    format!(
+        r#"{{"kind":"EventHistory","args":{{"event":{},"measure":"Occurrences","window":"{window}"}}}}"#,
+        attacks("null", players)
+    )
+}
+
+/// An end-step trigger that draws a card if `history` is at least one.
+fn raid(history: &str) -> String {
+    let ev = r#"{"Turn":{"players":{"kind":"One","args":{"kind":"AbilityController"}},"point":"EndStepBegins"}}"#;
+    let cond = format!(
+        r#"{{"kind":"Compare","args":{{"left":{history},"test":{{"kind":"Compare","args":{{"comparison":"GreaterOrEqual","value":{{"kind":"Constant","args":1}}}}}}}}}}"#
     );
-    let history = json::parse(raid.as_bytes()).expect("json");
-    assert!(!lower::lanes::exempt(&history, KIND));
-    let both = format!(r#"[{},{raid}]"#, triggered(&attacks("null", YOU)));
-    let both = json::parse(both.as_bytes()).expect("json");
-    assert!(!lower::lanes::exempt(&both, KIND));
+    triggered(ev).replace(
+        r#""intervening_if":null"#,
+        &format!(r#""intervening_if":{cond}"#),
+    )
+}
+
+/// The intervening "if" of the lowered trigger, or the refusal.
+fn intervening(ability: &str) -> Result<Cond, String> {
+    let c = lower::lower(&card(ability))?;
+    match &c.abilities[..] {
+        [Ability::Triggered { body, .. }] => match body.effects.first() {
+            Some(Effect::Intervening(k)) => Ok(k.clone()),
+            other => panic!("an intervening if expected, got {other:?}"),
+        },
+        other => panic!("one trigger expected, got {other:?}"),
+    }
+}
+
+/// CR 508.1, 603.4: "if you attacked this turn" is the controller's attack
+/// history this turn, at least one.
+#[test]
+fn raid_lowers_to_the_controllers_attack_history() {
+    let want = Cond::Compare(
+        Value::Expr(Box::new(Expr::TurnHistory(
+            PlayerSet::One(PlayerRef::You),
+            History::Attacked,
+        ))),
+        Cmp::Ge,
+        Value::Fixed(1),
+    );
+    assert_eq!(intervening(&raid(&history(YOU, "ThisTurn"))), Ok(want));
+}
+
+/// Another player's attacks, or another window, are not this shape.
+#[test]
+fn another_player_or_window_refuses_by_shape() {
+    let theirs = r#"{"kind":"One","args":{"kind":"ControllerOf","args":{"kind":"EventSubject"}}}"#;
+    assert_eq!(
+        intervening(&raid(&history(theirs, "ThisTurn"))),
+        Err("shape:attack history players".into())
+    );
+    assert_eq!(
+        intervening(&raid(&history(YOU, "ThisCombat"))),
+        Err("shape:attack history window".into())
+    );
 }

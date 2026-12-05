@@ -502,6 +502,12 @@ pub mod cond {
     /// controller's) compares by `cmp` with `value` (CR 603.4, 500.4): "if a
     /// creature died this turn"; build it with [`super::turn_history`].
     pub const TURN_HISTORY: u8 = 22;
+    /// The controller declared an attacker this turn (CR 508.1, 508.4, 603.4:
+    /// "if you attacked this turn"), tested when the event occurs; with a
+    /// `value` of 0 the test is inverted ("if you didn't attack this turn").
+    /// The routine tests it again on resolution with a `GET` of
+    /// `filter::prop::ATTACKED_THIS_TURN`.
+    pub const ATTACKED_THIS_TURN: u8 = 23;
 }
 
 /// One triggered ability of a card face as the trigger path reads it (CR
