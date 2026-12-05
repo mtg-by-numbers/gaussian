@@ -17,12 +17,18 @@ group! {
     /// 603.10e). Engine point `countered-graveyard-only` in
     /// `gx-view::trig_index::zone_classes`.
     CounteredGraveyardOnly,
+    /// A "put into a graveyard from anywhere" trigger hears only a card that
+    /// died on the battlefield, not a milled card (CR 603.1).
+    /// Engine point `to-graveyard-misses-mill` in
+    /// `gx-view::trig_index::zone_classes`.
+    ToGraveyardMissesMill,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::KeywordCounterKeepsStamp, "keyword-counter-keeps-stamp"),
     (M::CounteredGraveyardOnly, "countered-graveyard-only"),
+    (M::ToGraveyardMissesMill, "to-graveyard-misses-mill"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -42,6 +48,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.10e", "701.6a"],
         &["a-countered-spell-triggers-wherever-it-goes"],
     ),
+    (
+        M::ToGraveyardMissesMill,
+        &["603.1"],
+        &["a-milled-card-triggers-a-library-to-graveyard-watcher"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -51,6 +62,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-state::event::emit::counters",
     ),
     (M::CounteredGraveyardOnly, "gx-view::trig_index"),
+    (M::ToGraveyardMissesMill, "gx-view::trig_index"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

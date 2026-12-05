@@ -192,7 +192,14 @@ fn zone_classes(on: On) -> u16 {
         }
         On::LeaveToExile => b(ZoneClass::LeaveExile),
         On::LeaveToHand => b(ZoneClass::LeaveHand),
-        On::ToGraveyard => b(ZoneClass::Die) | b(ZoneClass::ToGraveyard),
+        On::ToGraveyard => {
+            // Engine point: a card put into a graveyard from a library or a
+            // hand is not heard, only one from the battlefield.
+            if gx_state::mutant::on("to-graveyard-misses-mill") {
+                return b(ZoneClass::Die);
+            }
+            b(ZoneClass::Die) | b(ZoneClass::ToGraveyard)
+        }
         // CR 701.6a: a countered spell goes to the zone its counter names.
         On::Countered => {
             // Engine point: only the graveyard is heard.
