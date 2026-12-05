@@ -231,10 +231,8 @@ fn literal(
         ),
         // CR 607.2a: built by CORE-2 (`routine::linked::exiled_with`).
         Filter::ExiledWith { link } => crate::routine::linked::exiled_with(*link)?,
-        // CR 508.7a, 506.4 (seam M1Z-3): built by M1Z-11.
-        Filter::AttackedControllerThisCombat => {
-            return Err("engine:attacked controller this combat not built".into());
-        }
+        // CR 508.7a, 506.4: the creature was declared against the controller.
+        Filter::AttackedControllerThisCombat => relation::attacked_you(neg),
         // CR 712.6, 701.27: the slot's TRANSFORMED bit.
         Filter::Transformed => st(status::TRANSFORMED),
         Filter::Card => st(status::CARD),

@@ -41,3 +41,13 @@ pub(crate) fn forward_ref(f: &Filter, k: usize) -> bool {
         _ => false,
     }
 }
+
+/// "Attacked you this combat" (CR 508.7a, 506.4): the
+/// [`atom::ATTACKED_CONTROLLER_THIS_COMBAT`](gx_prog::filter::atom::ATTACKED_CONTROLLER_THIS_COMBAT)
+/// membership atom, the creature's declared player against the filter's
+/// "you"; `neg` tests it with `NE`.
+pub(super) fn attacked_you(neg: bool) -> super::Lit {
+    use gx_prog::filter::{atom, cmp};
+    let c = if neg { cmp::NE } else { cmp::EQ };
+    super::Lit::Atom(atom::ATTACKED_CONTROLLER_THIS_COMBAT, c, 1)
+}

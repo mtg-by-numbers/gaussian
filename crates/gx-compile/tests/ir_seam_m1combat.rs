@@ -1,6 +1,7 @@
-//! Seam M1-combat: the appended `Cond::DuringStep` and `Step::DeclareAttackers`
-//! (M1Z-8, CR 500.1, 603.4) are reachable and refused by name; M1Z-8 builds
-//! the condition and deletes its case here in the same pull request.
+//! Seam M1-combat: `Cond::DuringStep` inside a routine `If` is refused by name
+//! (CR 500.1, 603.4): M1Z-8 builds the condition only as a trigger event's
+//! window (`OnEvent`, folded into the row's `cond::STEP`, `reselect_trigger.rs`),
+//! never as a test a routine makes.
 //! `Effect::ReselectAttack` keeps the M1Z-3 seam's refusal (`ir_seam_m1z.rs`).
 
 gx_alloc::install!();

@@ -18,6 +18,16 @@ pub const YOU: u8 = 1;
 /// It attacks another seat (an opponent, CR 102.3).
 pub const OTHER: u8 = 2;
 
+/// Where [`Candidate::defender`](super::Candidate::defender) keeps the declared
+/// defender (CR 508.7a): the seat declared against, plus 1, in the high
+/// nibble; the low nibble is the [`code`] above.
+pub const DECLARED_SHIFT: u8 = 4;
+
+/// The declared defender's seat plus 1 in `word` (0: none declared).
+pub const fn declared(word: u8) -> u8 {
+    word >> DECLARED_SHIFT
+}
+
 /// The code of an attacker whose defender seat is `seat`, for the ability's
 /// controller `you`.
 pub const fn code(seat: u8, you: u8) -> u8 {

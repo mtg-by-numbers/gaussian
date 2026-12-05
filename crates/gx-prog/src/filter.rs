@@ -444,6 +444,8 @@ impl Filter {
                 // The combat defence is store state the tester reads from the
                 // combat table, never a `chars` field here.
                 atom::ATTACKING_SEAT => {}
+                // CR 508.7a: the declared defender is the facts word's field.
+                atom::ATTACKED_CONTROLLER_THIS_COMBAT => ctx |= f::DESIGNATION,
                 // CR 310.9e: the candidate's controller, and the protector
                 // designation on the source's own slot.
                 atom::PROTECTOR => {
@@ -500,8 +502,10 @@ pub struct Candidate {
     /// set and it is neither a token nor a copy (CR 903.3a, 707.2). Filled
     /// only for a filter that [reads it](Filter::reads_commander).
     pub commander: bool,
-    /// The seat it attacks, as a [`defender`] code (CR 508.1b), filled only
-    /// for a filter that [reads it](Filter::reads_defender).
+    /// The seat it attacks, as a [`defender`] code (CR 508.1b) in the low
+    /// nibble, and the seat it was declared against plus 1 (CR 508.7a) in the
+    /// high one ([`defender::declared`]); filled only for a filter that
+    /// [reads it](Filter::reads_defender).
     pub defender: u8,
 }
 
@@ -683,7 +687,16 @@ fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)>
         ),
         // CR 508.1b: the seat the candidate's attacker attacks, 0 when it is
         // not attacking.
-        atom::ATTACKING_SEAT => (i16::from(c.defender), a.value),
+        atom::ATTACKING_SEAT => (i16::from(c.defender & 0x0f), a.value),
+        // CR 508.7a: "attacked you this combat as declared": the declared
+        // seat plus 1 is the controller's seat plus 1.
+        atom::ATTACKED_CONTROLLER_THIS_COMBAT => (
+            i16::from(
+                defender::declared(c.defender) != 0
+                    && defender::declared(c.defender) == cx.controller.wrapping_add(1),
+            ),
+            1,
+        ),
         // CR 115.3: the candidate is (or is not) the earlier target `value`;
         // a target not chosen yet (0) matches nothing.
         atom::TARGET_REF => (
