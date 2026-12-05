@@ -68,15 +68,11 @@ p1 op MOVE @bounced battlefield
 [expect]
 events TriggerPend 5
 life p1 27
-
-[actions]
-p1 pass
-
-[expect]
 decision p1 trigger-order
 
 [actions]
 p1 order 0
+p1 pass
 p2 pass
 
 [expect]
