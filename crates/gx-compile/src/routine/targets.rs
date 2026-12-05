@@ -18,7 +18,7 @@ use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::value::Value;
 
 mod seam;
-use seam::{m1p_effect, planned, return_after};
+use seam::{m1p_effect, planned};
 
 #[derive(Default)]
 struct Seen {
@@ -619,10 +619,6 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             }
             Effect::DamageFrom { source, to, amount } => damage_from(*source, to, amount, seen),
             Effect::DamageExcess { source, to, amount } => damage_excess(source, to, amount, seen),
-            Effect::FightEach { fighters, others } => {
-                obj_set(fighters, seen);
-                obj_set(others, seen);
-            }
             Effect::Destroy(s)
             | Effect::DestroyNoRegen(s)
             | Effect::Counter(s)
@@ -678,25 +674,7 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             Effect::ForEachPlayer(x) => for_each_player(&x.body, seen),
             Effect::Discard(d) => discard(d, seen),
             Effect::BindValue(_, v) => value(v, seen),
-            Effect::BecomeMonarch(p) => player_ref(*p, seen),
-            Effect::Sacrifice { players, set, .. } | Effect::SacrificeN { players, set, .. } => {
-                player_set(players, seen);
-                obj_set(set, seen);
-            }
             Effect::PlayCards(p) => obj_set(&p.set, seen),
-            // CR 601.3: the card the permission allows to be cast; the cast
-            // itself reads its own characteristics.
-            Effect::MayCastThisTurn(o) => obj_ref(*o, seen),
-            // CR 615.1: the sources whose damage the shield prevents.
-            Effect::CreateShield(x) => filter(&x.sources, seen),
-            // CR 118.9: the linked card is not a target of this instruction.
-            Effect::PlayHidden { .. } => {}
-            // CR 603.12: the reflexive trigger's body is the controller's own.
-            Effect::Reflexive { body, .. } => effects(&body.effects, seen),
-            // CR 610.3a (M1S-11, seam M1-IR2).
-            Effect::ReturnAfter { objects, until } => return_after(objects, *until, seen),
-            // CR 701.34a, 104.3e, 700.2b: these read no target.
-            Effect::Proliferate(_) | Effect::LoseGame(_) | Effect::ModesUnchosen { .. } => {}
             // M1P-0b (seam M1P): the lanes refuse these in compile ([`m1p_effect`]).
             Effect::AddCombatAfterThis
             | Effect::CreateEmblem(_)
@@ -709,7 +687,20 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             | Effect::SkipNextUntap(_) => m1p_effect(e, seen),
             Effect::SacrificeAny { .. }
             | Effect::PutFromHand { .. }
-            | Effect::ChooseMove { .. } => planned(e, seen),
+            | Effect::ChooseMove { .. }
+            | Effect::DelayedTrigger(_)
+            | Effect::MayCastThisTurn(_)
+            | Effect::CreateShield(_)
+            | Effect::PlayHidden { .. }
+            | Effect::Reflexive { .. }
+            | Effect::ReturnAfter { .. }
+            | Effect::BecomeMonarch(_)
+            | Effect::Proliferate(_)
+            | Effect::LoseGame(_)
+            | Effect::ModesUnchosen { .. }
+            | Effect::FightEach { .. }
+            | Effect::Sacrifice { .. }
+            | Effect::SacrificeN { .. } => planned(e, seen),
         }
     }
 }

@@ -1,0 +1,59 @@
+# Four seats. A real instant (Oracle id 4c4559a5-a7a4-4a40-8a8f-e7375c741748):
+# "Target creature gets +2/+0 until end of turn. When that creature dies this
+# turn, you draw a card." Its target is chosen as it is cast (CR 601.2c). The
+# creature then attacks, so its object carries a fact of this turn (the seat
+# it attacked), and it is destroyed in combat: the delayed trigger that
+# follows it goes on the stack holding that creature's last known information
+# with its facts (CR 603.7c, 603.10a), and its controller draws. The other
+# candidate is untouched.
+scenario a-real-spells-delayed-trigger-follows-an-attacker
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag trigger target combat oracle multiplayer
+def "Stand-in Good Day" oracle 4c4559a5-a7a4-4a40-8a8f-e7375c741748
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Plain Cub" as @cub
+card p2 battlefield "Plain Cub" as @other
+card p1 hand "Stand-in Good Day" as @day
+mana p1 {B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @day target @cub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @cub 4
+power @other 2
+count p1 hand 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @cub p3
+p1 op DESTROY @cub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cub graveyard
+count p1 stack 0
+count p1 hand 1
+zone @other battlefield

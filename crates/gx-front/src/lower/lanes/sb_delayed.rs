@@ -1,0 +1,163 @@
+//! `gx-front::lower::lanes::sb_delayed`: a delayed triggered ability created
+//! as an ability resolves and lasting until end of turn (CR 603.7a, 603.7b),
+//! a reason the single-blocker census ranked (sb-run7).
+//!
+//! | Instruction | Lowers to |
+//! |---|---|
+//! | `CreateTrigger { duration: EndOfTurn, event, body, once, .. }` | [`Effect::DelayedTrigger`] of the event and body a printed triggered ability of the same shape lowers to |
+//!
+//! "When that creature dies this turn, create a 3/2 Spirit token", "until end
+//! of turn, whenever a creature you control dies, draw a card", "whenever you
+//! cast a creature spell this turn, draw a card". The event names the creating
+//! ability's target through one `SameObject(Target)` (the event's object, or a
+//! member of its top-level `AllOf`): that member is taken out of the event and
+//! kept as [`DelayedTrigger::subject`] (CR 603.7c: the trigger follows that
+//! object). Any other duration (the next end step, an indefinite one), a body
+//! that reads the creating ability's targets, a second target reference in
+//! the event, or one in a place the event does not name its object keeps the
+//! refusal.
+//!
+//! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
+
+use super::{Answer, Hooks};
+use crate::json::Value;
+use crate::lower::{Refusal, args, kind, shape};
+use gx_ir::ability::{Ability, DelayedTrigger};
+use gx_ir::effect::Effect;
+
+/// The parser kinds this lane lowers.
+pub const KINDS: &[&str] = &["Operation::CreateTrigger"];
+
+/// This lane's hooks: the instruction.
+pub const HOOKS: Hooks = Hooks {
+    effect: Some(effect),
+    ..Hooks::NONE
+};
+
+/// The member `k` of object `v`, null when absent.
+fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
+    v.get(k).unwrap_or(&Value::Null)
+}
+
+/// Whether `v` is `SameObject(Target(..))`.
+fn same_target(v: &Value) -> bool {
+    kind(v) == Some("SameObject") && kind(args(v)) == Some("Target")
+}
+
+/// How many `Target` references `v` holds anywhere.
+fn targets_in(v: &Value) -> usize {
+    match v {
+        Value::Arr(xs) => xs.iter().map(targets_in).sum(),
+        Value::Obj(kv) => {
+            usize::from(kind(v) == Some("Target"))
+                + kv.iter().map(|(_, x)| targets_in(x)).sum::<usize>()
+        }
+        _ => 0,
+    }
+}
+
+/// `v` with member `k` of its object replaced by `x`.
+fn with(v: &Value, k: &str, x: Value) -> Value {
+    match v {
+        Value::Obj(kv) => Value::Obj(
+            kv.iter()
+                .map(|(n, y)| (n.clone(), if n == k { x.clone() } else { y.clone() }))
+                .collect(),
+        ),
+        _ => v.clone(),
+    }
+}
+
+/// The object filter `objects` without its one `SameObject(Target)`, and
+/// that target's index: the filter itself becomes `Any`, a member of its
+/// top-level `AllOf` is dropped. `None` for any other place.
+fn split_objects(objects: &Value) -> Option<Result<(Value, u8), Refusal>> {
+    let any = || Value::Obj(vec![("kind".to_owned(), Value::Str("Any".to_owned()))]);
+    if same_target(objects) {
+        return Some(crate::lower::filter::target_index(args(args(objects))).map(|i| (any(), i)));
+    }
+    if kind(objects) != Some("AllOf") {
+        return None;
+    }
+    let members = args(objects).arr()?;
+    let (hits, rest): (Vec<&Value>, Vec<&Value>) = members.iter().partition(|m| same_target(m));
+    let [hit] = hits.as_slice() else {
+        return None;
+    };
+    let i = match crate::lower::filter::target_index(args(args(hit))) {
+        Ok(i) => i,
+        Err(e) => return Some(Err(e)),
+    };
+    let left = match rest.as_slice() {
+        [] => any(),
+        [one] => (*one).clone(),
+        _ => with(
+            objects,
+            "args",
+            Value::Arr(rest.into_iter().cloned().collect()),
+        ),
+    };
+    Some(Ok((left, i)))
+}
+
+/// The event `ev` without the creating ability's target and that target's
+/// index (`None` when it names none): only an object event's `objects`
+/// (a zone change, an object or player event) may name it.
+fn split_event(ev: &Value) -> Result<(Value, Option<u8>), Refusal> {
+    let n = targets_in(ev);
+    if n == 0 {
+        return Ok((ev.clone(), None));
+    }
+    let refused = || shape("delayed trigger event target");
+    let Some((name, inner)) = ev.obj().and_then(|kv| match kv {
+        [(name, inner)] => Some((name.as_str(), inner)),
+        _ => None,
+    }) else {
+        return Err(refused());
+    };
+    if n != 1 || !matches!(name, "ZoneChange" | "Object" | "Player") {
+        return Err(refused());
+    }
+    let (objects, i) = split_objects(at(inner, "objects")).ok_or_else(refused)??;
+    let inner = with(inner, "objects", objects);
+    Ok((Value::Obj(vec![(name.to_owned(), inner)]), Some(i)))
+}
+
+/// `CreateTrigger` lasting until end of turn.
+fn effect(k: &str, a: &Value) -> Answer<Effect> {
+    (k == "CreateTrigger").then(|| lower(a))
+}
+
+fn lower(a: &Value) -> Result<Effect, Refusal> {
+    if at(a, "duration").str() != Some("EndOfTurn") {
+        return Err(shape("delayed trigger duration"));
+    }
+    let once = match at(a, "once") {
+        Value::Bool(b) => *b,
+        _ => return Err(shape("delayed trigger once")),
+    };
+    let own = at(at(a, "announcement"), "targets")
+        .arr()
+        .map_or(0, <[Value]>::len);
+    // CR 603.7c: the creating ability's targets are not the trigger's; only
+    // the event may name one (as its subject), and a body that reads any
+    // target is refused unless the trigger has its own targets and the event
+    // names none.
+    let (event, subject) = split_event(at(a, "event"))?;
+    let reads = targets_in(at(a, "body")) + targets_in(at(a, "intervening_if"));
+    if reads != 0 && (own == 0 || subject.is_some()) {
+        return Err(shape("delayed trigger reads the creating targets"));
+    }
+    let x = with(a, "event", event.clone());
+    match crate::lower::ability::triggered(&x, &event)? {
+        Ability::Triggered { event, body } => {
+            Ok(Effect::DelayedTrigger(Box::new(DelayedTrigger {
+                event,
+                body,
+                subject,
+                once,
+            })))
+        }
+        _ => Err(shape("delayed trigger ability")),
+    }
+}

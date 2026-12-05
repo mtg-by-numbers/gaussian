@@ -63,6 +63,7 @@ pub(crate) mod m1p;
 mod mana;
 mod members;
 use members::one_obj;
+mod delayed_trigger;
 pub(crate) mod m1z_10;
 mod m1z_13;
 mod m1z_8;
@@ -550,6 +551,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::ReturnAtNextEndStep { .. } => m1p::delayed::not_built()?,
         Effect::CreateTokenCopies(k) => m1p::copytok::line(k, c, t)?,
         Effect::SkipNextUntap(s) => untap_next::line(s, t)?,
+        Effect::DelayedTrigger(d) => delayed_trigger::line(d, c, t)?,
     }
     Ok(())
 }

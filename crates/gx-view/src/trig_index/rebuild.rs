@@ -217,6 +217,66 @@ fn add_program_triggers(
     Ok(())
 }
 
+/// Adds one entry for each used delayed record of the store (CR 603.7; D1:
+/// the index is rebuilt from them).
+fn add_delayed(
+    b: &mut Build<'_>,
+    facts: &derive::Facts<'_>,
+    prog: &dyn Program,
+) -> Result<(), DeriveError> {
+    for (row, rec) in facts.delayed.iter().enumerate() {
+        if derive::has(facts.delayed_free, row) {
+            continue;
+        }
+        let mut f = flags::DELAYED;
+        if rec.flags & 1 != 0 {
+            f |= flags::ONCE;
+        }
+        // CR 603.7: a compiled card's delayed trigger is keyed and flagged as
+        // its program row is (look-back, "one or more"); the row's own filter
+        // runs at observe time through `filter::PROGRAM`.
+        if rec.subject_filter == super::filter::PROGRAM {
+            let Some(t) = prog.trigger_by_routine(rec.routine) else {
+                continue;
+            };
+            let (mut e, zq) = program_entry(&t, rec.source);
+            if prog.trigger_batch(rec.routine) {
+                e.flags |= flags::BATCH;
+            }
+            e.ability = ABILITY_RECORD | (rec.routine & !ABILITY_RECORD);
+            e.flags |= f;
+            e.row = row as u16;
+            b.add(&e, zq, None)?;
+            continue;
+        }
+        // CR 603.10a, 603.10c: a leaves trigger of its own source and a
+        // "becomes unattached" trigger see the state before the batch.
+        if (rec.kind == EventKind::ZoneMove as u8 && rec.subject_filter & super::filter::SELF != 0)
+            || rec.kind == EventKind::Unattach as u8
+        {
+            f |= flags::LOOK_BACK;
+        }
+        let e = TrigEntry {
+            source: rec.source,
+            ability: ABILITY_RECORD | (rec.routine & !ABILITY_RECORD), // CR 603.7b
+            subject_filter: rec.subject_filter,
+            condition: condition::NONE,
+            kind: rec.kind,
+            qualifier: rec.qualifier,
+            zones: 0,
+            flags: f,
+            row: row as u16,
+        };
+        let zq = if rec.kind == EventKind::ZoneMove as u8 {
+            zq_of_row(rec.qualifier)
+        } else {
+            0
+        };
+        b.add(&e, zq, None)?;
+    }
+    Ok(())
+}
+
 pub(super) fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveError> {
     let (facts, prog) = (r.facts, r.prog);
     let s = facts.slots.len();
@@ -293,39 +353,7 @@ pub(super) fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, D
         }
         add_program_triggers(&mut b, prog, slot.ctl_base, (card, face), src, si)?;
     }
-    for (row, rec) in facts.delayed.iter().enumerate() {
-        if derive::has(facts.delayed_free, row) {
-            continue;
-        }
-        let mut f = flags::DELAYED;
-        if rec.flags & 1 != 0 {
-            f |= flags::ONCE;
-        }
-        // CR 603.10a, 603.10c: a leaves trigger of its own source and a
-        // "becomes unattached" trigger see the state before the batch.
-        if (rec.kind == EventKind::ZoneMove as u8 && rec.subject_filter & super::filter::SELF != 0)
-            || rec.kind == EventKind::Unattach as u8
-        {
-            f |= flags::LOOK_BACK;
-        }
-        let e = TrigEntry {
-            source: rec.source,
-            ability: ABILITY_RECORD | (rec.routine & !ABILITY_RECORD), // CR 603.7b
-            subject_filter: rec.subject_filter,
-            condition: condition::NONE,
-            kind: rec.kind,
-            qualifier: rec.qualifier,
-            zones: 0,
-            flags: f,
-            row: row as u16,
-        };
-        let zq = if rec.kind == EventKind::ZoneMove as u8 {
-            zq_of_row(rec.qualifier)
-        } else {
-            0
-        };
-        b.add(&e, zq, None)?;
-    }
+    add_delayed(&mut b, facts, prog)?;
     let (kinds, zq, state) = (b.kinds, b.zq, b.state);
     put_u16(r.parts.trig_index, lay.state(), state);
     if let Some(x) = r.parts.trig_index.get_mut(lay.kinds()..lay.kinds() + 16) {

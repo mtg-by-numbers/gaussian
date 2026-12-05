@@ -31,6 +31,9 @@ use super::{Before, TrigError, stage};
 pub const PHASE_UNTIL: u8 = 2;
 /// The record is an "until" return, made by `DELAY` from a link row (CR 610.3).
 pub const UNTIL: u8 = 4;
+/// Only an event whose object is the record's `named` triggers it: a compiled
+/// card's "when that creature dies this turn" (CR 603.7c; `gx_prog::delayed::NAMED`).
+pub const NAMED: u8 = 8;
 
 /// Packs a source `ObjRef` into the 16-bit `value` field of a link record:
 /// all 12 bits of the slot (up to 4,095; eight-seat S is 1,280) and the low 4
@@ -149,8 +152,12 @@ where
     let s = stage(g, &*d, p, (from, event_subject, live_unattach), before);
     let images = usize::from(s.cause & pbit::SUBJECT_LKI != 0)
         + usize::from(s.cause & pbit::SOURCE_LKI != 0);
+    // Each image's facts word follows it when its bit is set (D-ARCH1), as
+    // `fold_trigger_pend` reads them before the group count.
+    let facts = usize::from(s.cause & pbit::SUBJECT_FACTS != 0)
+        + usize::from(s.cause & pbit::SOURCE_FACTS != 0);
     let mut w = [0u16; MAX_GROUP_WORDS];
-    let at = TRIG_RECORD_WORDS + images * TRIG_LKI_WORDS;
+    let at = TRIG_RECORD_WORDS + images * TRIG_LKI_WORDS + facts * gx_state::facts::WORDS;
     if let (Some(dst), Some(src)) = (w.get_mut(..at), s.w.get(..at)) {
         dst.copy_from_slice(src);
     }

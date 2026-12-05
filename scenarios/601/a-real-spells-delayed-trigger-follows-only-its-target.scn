@@ -1,0 +1,77 @@
+# Four seats. A real instant (Oracle id 4c4559a5-a7a4-4a40-8a8f-e7375c741748):
+# "Target creature gets +2/+0 until end of turn. When that creature dies this
+# turn, you draw a card." Its target is the creature chosen as it was cast
+# (CR 601.2c); as it resolves it makes a delayed triggered ability that
+# follows that creature only (CR 603.7a, 603.7c). A real sorcery (Oracle id
+# 8d98d674-6811-4d45-b22a-63792e272a2b, "deals 4 damage to target creature")
+# kills the other creature first: nothing triggers. Then it kills the chosen
+# one: the delayed trigger goes on the stack and its controller draws.
+scenario a-real-spells-delayed-trigger-follows-only-its-target
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag trigger target oracle multiplayer
+def "Stand-in Good Day" oracle 4c4559a5-a7a4-4a40-8a8f-e7375c741748
+def "Stand-in Slash" oracle 8d98d674-6811-4d45-b22a-63792e272a2b
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Plain Cub" as @cub
+card p2 battlefield "Plain Cub" as @other
+card p1 hand "Stand-in Good Day" as @day
+card p1 hand "Stand-in Slash" as @first
+card p1 hand "Stand-in Slash" as @second
+mana p1 {B}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @day target @cub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+zone @day graveyard
+count p1 hand 2
+
+[actions]
+p1 cast @first target @other
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @other graveyard
+count p1 stack 0
+count p1 hand 1
+
+[actions]
+p1 cast @second target @cub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cub graveyard
+count p1 stack 1
+count p1 hand 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+count p1 hand 1
