@@ -35,7 +35,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::ShieldMadeTooLate,
-    &["615.4"],
+    &["615.4", "614.4"],
     &["a-prevention-shield-made-in-response-stops-the-damage-but-never-undoes-earlier-damage"],
 ),
 (

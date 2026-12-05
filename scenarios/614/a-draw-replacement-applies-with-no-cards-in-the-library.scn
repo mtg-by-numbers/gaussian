@@ -6,13 +6,15 @@
 scenario a-draw-replacement-applies-with-no-cards-in-the-library
 cites 614.11
 source cr-rule 614.11
-seats 2
+seats 4
 format duel
 tag replace draw
 
 [setup]
 card p1 battlefield "Stub Draw To Life"
 card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
 turn p1 main1
 priority p1
 
@@ -26,6 +28,9 @@ alive p1
 
 [actions]
 p1 pass
+p2 pass
+p3 pass
+p4 pass
 
 [expect]
 alive p1

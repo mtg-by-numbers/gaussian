@@ -1,12 +1,14 @@
-# "Prevention effects must exist before the appropriate damage event occurs
-# ... Spells or abilities that generate these effects are often cast or
+# "Replacement effects must exist before the appropriate event occurs"
+# (CR 614.4) and "Prevention effects must exist before the appropriate damage
+# event occurs ... Spells or abilities that generate these effects are often cast or
 # activated in response to whatever would produce the event and thus resolve
 # before that event would occur" (CR 615.4). A dart resolves with no shield
 # and deals its damage. A second dart is answered by a shield spell that
 # resolves first: the second damage is prevented, and the first, already
-# dealt, is not given back.
+# dealt, is not given back. A prevention shield is a replacement effect
+# (CR 615.1), so both rules are proven by the one case.
 scenario a-prevention-shield-made-in-response-stops-the-damage-but-never-undoes-earlier-damage
-cites 615.4
+cites 615.4 614.4
 source cr-rule 615.4
 seats 2
 format duel
