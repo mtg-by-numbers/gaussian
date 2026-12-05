@@ -76,6 +76,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["405.6g"],
         &["a-conceding-seat-leaves-the-game-immediately"],
     ),
+    (
+        M::ConcedeLeavesAtNextCheck,
+        &["405.6h"],
+        &["a-seat-that-leaves-takes-its-objects-with-it"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
