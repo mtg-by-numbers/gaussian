@@ -278,6 +278,11 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
         }
         _ => return Err("engine:token controller".into()),
     };
+    if let (Num::Expr(e), None) = (&count, seats)
+        && matches!(**e, gx_ir::arith::Expr::OpponentsWithMore(_))
+    {
+        return Ok(investigate_counted(count, who));
+    }
     let n = match count {
         Num::Fixed(0) => return Ok(Vec::new()),
         Num::Fixed(n) if (1..=MAX_INVESTIGATE_TIMES).contains(&n) => n,
@@ -307,6 +312,47 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
             .collect(),
         None => makes,
     })
+}
+
+/// The binding of the count an "investigate N times" computes once.
+const INVESTIGATE_COUNT: u8 = u8::MAX - 1;
+
+/// Most opponents a seat has (`SEAT_LIMIT` less the seat itself): the longest
+/// run a count of opponents can reach.
+const MAX_OPPONENTS: i32 = 7;
+
+/// "Investigate once for each opponent who ..." (CR 701.16a, 608.2h): the
+/// count `n` is computed once as the ability resolves, then the `k`th
+/// separate Clue creation happens when it is at least `k`; a count of 0
+/// creates nothing. Each creation is its own action, not one batch.
+fn investigate_counted(n: Num, who: PlayerRef) -> Vec<Effect> {
+    let mut v = vec![Effect::BindValue(INVESTIGATE_COUNT, n)];
+    let most = if crate::toggle::on("investigate-counted-once") {
+        1
+    } else {
+        MAX_OPPONENTS
+    };
+    for k in 1..=most {
+        let at = if k == 1 && crate::toggle::on("investigate-counted-at-least-once") {
+            0
+        } else {
+            k
+        };
+        v.push(Effect::If {
+            cond: gx_ir::flow::Cond::Compare(
+                Num::Bound(INVESTIGATE_COUNT),
+                gx_ir::value::Cmp::Ge,
+                Num::Fixed(at),
+            ),
+            then: vec![Effect::CreateTokens(Box::new(CreateTokens {
+                count: Num::Fixed(1),
+                who,
+                face: clue_face(),
+            }))],
+            otherwise: Vec::new(),
+        });
+    }
+    v
 }
 
 /// One single-effect `Operation::Keyword`.

@@ -48,6 +48,25 @@ pub struct OracleBook {
     facts: Vec<DeckFacts>,
 }
 
+impl OracleBook {
+    /// The card id of the one token face of printed size `"P/T"` the real
+    /// cards make (a real table has no def for a token to name; `await`
+    /// names it by its size). `None` for another form of name, or none or
+    /// several faces of that size.
+    fn token_by_size(&self, name: &str) -> Option<u16> {
+        let (p, t) = name.split_once('/')?;
+        let (p, t): (i16, i16) = (p.parse().ok()?, t.parse().ok()?);
+        let first = u16::try_from(self.names.len()).ok()? + 1;
+        let mut hits = (first..=self.rows).filter(|&id| {
+            self.book
+                .row(id)
+                .is_some_and(|r| r.power == p && r.toughness == t)
+        });
+        let one = hits.next();
+        one.filter(|_| hits.next().is_none())
+    }
+}
+
 impl Program for Prog {
     gx_view::forward_program!(self => self.p());
 }
@@ -100,7 +119,10 @@ impl Prog {
 
     /// The card id of the token face def `name` is (a real table has none).
     pub fn token_face(&self, name: &str) -> Option<u16> {
-        self.scenario().and_then(|p| p.token_face(name))
+        match self {
+            Prog::Scen(p) => p.token_face(name),
+            Prog::Real(b) => b.token_by_size(name),
+        }
     }
 
     pub(crate) fn is_ascend_card(&self, card: u16) -> bool {

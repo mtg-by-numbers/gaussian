@@ -10,10 +10,10 @@
 use gx_ir::effect::Effect;
 
 /// Every effect of `effects` and every effect nested in one, depth first
-/// in routine order: an effect, then its nested effects (an `If`'s `then`,
-/// then its `otherwise`), then the next. The order `routine::line` compiles
-/// them in, so tables numbered by this walk match the routine's
-/// placeholders.
+/// in routine order: an effect, then its nested effects (an `If`'s
+/// `otherwise`, then its `then`: the fall-through arm is emitted first, CR
+/// 608.2b), then the next. The order `routine::line` compiles them in, so
+/// tables numbered by this walk match the routine's placeholders.
 pub fn all(effects: &[Effect]) -> Vec<&Effect> {
     let mut out = Vec::with_capacity(effects.len());
     push(effects, &mut out);
@@ -27,8 +27,13 @@ fn push<'a>(effects: &'a [Effect], out: &mut Vec<&'a Effect>) {
             Effect::If {
                 then, otherwise, ..
             } => {
-                push(then, out);
-                push(otherwise, out);
+                if crate::toggle::on("if-token-faces-then-first") {
+                    push(then, out);
+                    push(otherwise, out);
+                } else {
+                    push(otherwise, out);
+                    push(then, out);
+                }
             }
             Effect::May(steps) => push(steps, out),
             Effect::ChooseOne(arms) => arms.iter().for_each(|a| push(a, out)),
