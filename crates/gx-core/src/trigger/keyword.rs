@@ -15,6 +15,7 @@
 
 use self::l6_kw::{before_entry, reads_keywords};
 use self::part_filter::{on_battlefield, passes_part_filter};
+use crate::exec::pay::{PAY_UNLESS, PAY_WARD};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Ctx as OpCtx, Mode, Opcode};
 use gx_prog::spell::{Ability, GENERIC, Pips, Spell, Timing};
@@ -156,8 +157,8 @@ pub fn ward_pips(prog: &dyn Program, ability: u16) -> Pips {
 
 /// Built-in 5-op routine for Ward (CR 702.21a):
 /// ```text
-/// 0: PAY_COST r0, #0, #1   (ask controller of ctx.source to pay ward cost)
-/// 1: PAY_COST r0, #16, #1  (pay ward cost if r0 == 1)
+/// 0: PAY_COST r0, #PAY_WARD|PAY_UNLESS, #0   (ask controller of ctx.source to pay ward cost)
+/// 1: PAY_COST r0, #PAY_WARD|16, #0  (pay ward cost if r0 == 1)
 /// 2: JUMP_IF r0, #4        (if paid, skip counter)
 /// 3: COUNTER ctx.source
 /// 4: RET
@@ -167,15 +168,15 @@ const WARD_OPS: [Op; 5] = [
         opcode: Opcode::PayCost as u8,
         modes: (Mode::Reg as u8) | ((Mode::Imm as u8) << 2) | ((Mode::Imm as u8) << 4),
         a: 0,
-        b: 64, // PAY_UNLESS (CR 118.12)
-        c: 1,
+        b: PAY_WARD | PAY_UNLESS, // CR 702.21a, 118.12
+        c: 0,
     },
     Op {
         opcode: Opcode::PayCost as u8,
         modes: (Mode::Reg as u8) | ((Mode::Imm as u8) << 2) | ((Mode::Imm as u8) << 4),
         a: 0,
-        b: 16,
-        c: 1,
+        b: PAY_WARD | 16,
+        c: 0,
     },
     Op {
         opcode: Opcode::JumpIf as u8,

@@ -75,6 +75,13 @@ pub const PAY_UNLESS: u16 = 64;
 /// operand's high byte numbers (`gx-compile` `routine::pay::PAY_PAYER`,
 /// CR 118.12), not the resolving ability's controller.
 pub const PAY_PAYER: u16 = 128;
+/// The ward bit of the `index` operand (CR 702.21a), set only by the built-in
+/// Ward routine (`trigger::keyword`): the payer is the controller of the
+/// stack object `ctx.source`. An explicit flag, never the `filter` operand:
+/// that operand is a compiled payment's cost-entry offset, and an entry at
+/// offset 1 is an ordinary payment. Ward has no [`PAY_PAYER`], so the bit
+/// shares the payer register's byte.
+pub const PAY_WARD: u16 = 1 << 14;
 /// The key bit of the payment's number.
 const J: u16 = 1 << 15;
 
@@ -99,7 +106,7 @@ impl Exec<'_> {
     {
         let _ = (d, routine);
         let op = ins.op;
-        let [a, b, c] = ins.args;
+        let [a, b, _] = ins.args;
         let Arg::Reg(reg) = a else {
             return Err(ExecError::Operand { pc, op });
         };
@@ -115,7 +122,7 @@ impl Exec<'_> {
         }
         // `PAY_PAYER`: the payer is the seat in register `ix >> 8` (CR
         // 118.12: "unless its controller pays"). A value that names no seat
-        // (no player to ask) is not paid. Operand `c` == `#1`: payer is the
+        // (no player to ask) is not paid. `PAY_WARD`: payer is the
         // controller of `ctx.source` (Ward, CR 702.21a); if `ctx.source` is
         // no longer live on the stack, skip. Otherwise the payer is the
         // resolving ability's controller.
@@ -131,7 +138,7 @@ impl Exec<'_> {
                 return Ok(());
             }
             v
-        } else if Self::imm(c) == 1 {
+        } else if ix & PAY_WARD != 0 {
             let src = self
                 .ctx
                 .slots
