@@ -63,7 +63,7 @@ mod m1z_13;
 mod m1z_8;
 mod m1z_9;
 mod modal;
-mod pay;
+pub mod pay;
 mod players;
 mod proliferate;
 mod put_from_hand;
