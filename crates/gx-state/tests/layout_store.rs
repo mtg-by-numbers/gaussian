@@ -40,7 +40,8 @@ const STORE_ROWS: &[(&str, usize, usize)] = &[
     ("pad_order", 48, 32),
     ("order", 1_280, 2_560),
     ("zones", 180, 324),
-    ("lki", 6_160, 12_312),
+    // #1994: 72-byte LKI rows (eight subtype cells in the chars copy).
+    ("lki", 6_928, 13_848),
     ("lki_spill_pool", 1_288, 2_568),
     ("pad_control", 52, 28),
     // 16 B over ledger v2 at both seat counts: the 56-byte turn plan (#225, #870).
@@ -84,15 +85,15 @@ fn store_rows8() -> Vec<(&'static str, usize)> {
         stickers, history, pad_end)
 }
 
-/// Store total: 128,960 B at four seats (2,112 B under the 128 KB ceiling,
-/// D17), 257,024 B at eight (measured, D17). Four seats is 1,280 B over the
-/// 127,680 B before this step of D-ARCH1: the links pool at S/2 rows (1,296 B)
-/// less 16 B the end pad absorbs.
+/// Store total: 129,728 B at four seats (1,344 B under the 128 KB ceiling,
+/// D17), 258,560 B at eight (measured, D17). Four seats is 768 B over the
+/// 128,960 B before #1994 widened the LKI rows from 64 to 72 bytes (96 x 8 B;
+/// D-CAP-1994b).
 #[test]
 fn store_totals_match_the_ledger() {
-    assert_eq!(size_of::<Store<4, 640>>(), 128_960);
-    assert_eq!(size_of::<Store<8, 1280>>(), 257_024);
-    assert_eq!(131_072 - size_of::<Store<4, 640>>(), 2_112);
+    assert_eq!(size_of::<Store<4, 640>>(), 129_728);
+    assert_eq!(size_of::<Store<8, 1280>>(), 258_560);
+    assert_eq!(131_072 - size_of::<Store<4, 640>>(), 1_344);
     const { assert!(size_of::<Store<4, 640>>() <= 131_072) };
 }
 
@@ -105,8 +106,8 @@ fn store_rows_match_the_ledger_in_order() {
         assert_eq!(r4[i], (name, b4), "row {name} at four seats");
         assert_eq!(r8[i], (name, b8), "row {name} at eight seats");
     }
-    assert_eq!(STORE_ROWS.iter().map(|r| r.1).sum::<usize>(), 128_960);
-    assert_eq!(STORE_ROWS.iter().map(|r| r.2).sum::<usize>(), 257_024);
+    assert_eq!(STORE_ROWS.iter().map(|r| r.1).sum::<usize>(), 129_728);
+    assert_eq!(STORE_ROWS.iter().map(|r| r.2).sum::<usize>(), 258_560);
     // Padding rows: 164 B at four seats, 108 B at eight (re-measured with the
     // S/2 links pool, D-ARCH1).
     let pad = |r: &&(&str, usize, usize)| r.0.starts_with("pad_");
@@ -120,14 +121,15 @@ fn store_rows_match_the_ledger_in_order() {
     );
 }
 
-/// `derived`: 99,896 B at four seats, 199,416 B at eight, row by row (D1, D8).
+/// `derived`: 105,016 B at four seats, 209,656 B at eight, row by row (D1, D8;
+/// #1994: 56-byte `chars` entries).
 #[test]
 fn derived_rows_match_the_ledger() {
     const ROWS: &[(&str, usize, usize)] = &[
         ("dirty", 5_152, 10_304),
         ("generations", 320, 320),
         ("slot_marks", 480, 960),
-        ("chars", 30_720, 61_440),
+        ("chars", 35_840, 71_680),
         ("chars_spill", 5_120, 10_240),
         ("ce_entries", 10_240, 20_480),
         ("ce_members", 2_560, 5_120),
@@ -153,42 +155,42 @@ fn derived_rows_match_the_ledger() {
         assert_eq!(r4[i], (name, b4), "row {name} at four seats");
         assert_eq!(r8[i], (name, b8), "row {name} at eight seats");
     }
-    assert_eq!(size_of::<Derived<4, 640>>(), 99_896);
-    assert_eq!(size_of::<Derived<8, 1280>>(), 199_416);
+    assert_eq!(size_of::<Derived<4, 640>>(), 105_016);
+    assert_eq!(size_of::<Derived<8, 1280>>(), 209_656);
 }
 
-/// A fork copies the store and `derived`: 228,856 B at four seats, 456,440 B at eight
-/// (D-ARCH1: the facts word, the seat facts and the S/2 links pool).
+/// A fork copies the store and `derived`: 234,744 B at four seats, 468,216 B at eight
+/// (D-ARCH1: the facts word, the seat facts and the S/2 links pool; #1994).
 #[test]
 fn fork_bytes_match_the_ledger() {
     assert_eq!(
         size_of::<Store<4, 640>>() + size_of::<Derived<4, 640>>(),
-        228_856
+        234_744
     );
     assert_eq!(
         size_of::<Store<8, 1280>>() + size_of::<Derived<8, 1280>>(),
-        456_440
+        468_216
     );
 }
 
-/// `Scratch`: 149,304 B at four seats, 281,504 B at eight (D2; 14 "Scratch";
+/// `Scratch`: 155,224 B at four seats, 293,344 B at eight (D2; 14 "Scratch";
 /// the layer-6 grant table is the derived pool's builder).
 #[test]
 fn scratch_rows_match_the_ledger() {
     const ROWS: &[(&str, usize, usize)] = &[
-        ("walk", 30_760, 61_520),
+        ("walk", 35_880, 71_760),
         ("walk_made", 2_048, 2_048),
         ("walk_members", 5_120, 10_240),
         ("grants", 1_280, 2_560),
         ("cant_have", 10_240, 20_480),
         ("nodes", 7_680, 15_360),
         ("arcs", 61_440, 122_880),
-        ("etb", 960, 1_920),
+        ("etb", 1_120, 2_240),
         ("legal", 4_112, 4_112),
         ("ranks", 3_200, 6_400),
         ("staging", 1_280, 2_560),
         ("staged", 5_120, 10_240),
-        ("lki_copies", 3_840, 7_680),
+        ("lki_copies", 4_480, 8_960),
         ("matches", 1_280, 2_560),
         ("zeta", 640, 640),
         ("repl_ev", 10_304, 10_304),
@@ -204,8 +206,8 @@ fn scratch_rows_match_the_ledger() {
         assert_eq!(r4[i], (name, b4), "row {name} at four seats");
         assert_eq!(r8[i], (name, b8), "row {name} at eight seats");
     }
-    assert_eq!(size_of::<Scratch<4, 640>>(), 149_304);
-    assert_eq!(size_of::<Scratch<8, 1280>>(), 281_504);
+    assert_eq!(size_of::<Scratch<4, 640>>(), 155_224);
+    assert_eq!(size_of::<Scratch<8, 1280>>(), 293_344);
 }
 
 /// The store is 64-aligned and a whole number of lines; `derived` is
@@ -245,6 +247,6 @@ fn hot_regions_start_on_lines() {
     on_lines!(n8::Store);
     assert_eq!(offset_of!(n4::Store, slots), 576);
     assert_eq!(offset_of!(n8::Store, slots), 1_088);
-    assert_eq!(offset_of!(n4::Store, control), 55_744);
-    assert_eq!(offset_of!(n8::Store, control), 111_232);
+    assert_eq!(offset_of!(n4::Store, control), 56_512);
+    assert_eq!(offset_of!(n8::Store, control), 112_768);
 }

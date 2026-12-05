@@ -45,10 +45,10 @@ fn header_and_seat_records_are_pinned() {
     assert_eq!(offset_of!(n8::Store, seats), 64);
 }
 
-/// LKI records copy one 48-byte `chars` entry (D17); event rows are 16 B (03).
+/// LKI records copy one 56-byte `chars` entry (D17); event rows are 16 B (03).
 #[test]
 fn lki_event_counter_and_zone_records_are_pinned() {
-    assert_eq!(size_of::<Lki>(), 64);
+    assert_eq!(size_of::<Lki>(), 72);
     assert_eq!(offset_of!(Lki, chars_copy), 16);
     assert_eq!(size_of::<Event>(), 16);
     assert_eq!(size_of::<CounterCell>(), 12);
@@ -86,6 +86,6 @@ fn buffers_are_pointer_free_copy() {
     let b = a;
     assert!(a == b);
     let d = std::hint::black_box(n4::Derived::ZERO);
-    assert_eq!(d.chars.len(), 48 * 640);
+    assert_eq!(d.chars.len(), 56 * 640);
     assert_eq!(armed.disarm(), 0);
 }
