@@ -7,7 +7,14 @@ use super::hooks::Hooks;
 
 group! {
     M1pZonerepl;
+    /// "If this would be put into a graveyard from anywhere" applies only to
+    /// the card leaving the battlefield: a discard, a mill and a counter put
+    /// it into the graveyard (CR 113.6, 614.1a).
+    ShuffleOnlyFromBattlefield,
 }
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[(M::ShuffleOnlyFromBattlefield, "zonerepl-battlefield-only")];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
@@ -15,10 +22,17 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::ShuffleOnlyFromBattlefield,
+    &["113.6", "614.1a"],
+    &["to-the-graveyard-from-anywhere-shuffles-instead"],
+)];
 
 /// The module (or mechanism) each wrong engine breaks.
-pub const HOMES: &[(M, &str)] = &[];
+pub const HOMES: &[(M, &str)] = &[(
+    M::ShuffleOnlyFromBattlefield,
+    "gx-core::replace::zone_redirect::affected_ok",
+)];
 
 /// The snapshot and hook plan of one of this group's wrong engines
 /// (`HookPlan::of`): every snapshot and both `ext` hooks until the lane

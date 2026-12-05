@@ -1,13 +1,248 @@
-//! `gx-front::lower::lanes::m1p_dmgrepl`: the M1P-8a lane's lowering. Seam stub
-//! (M1P-0a): the lane fills [`KINDS`] and [`HOOKS`] here and keeps its
-//! lowering in this one file (a new `src` file needs a row in the shared
-//! `cache::LOWER_SOURCES`); no shared lowering file changes.
+//! `gx-front::lower::lanes::m1p_dmgrepl`: the M1P-8a lane's lowering of the
+//! static damage replacements and preventions (CR 614.1a, 615.1a, 616.1).
+//! A `Replacement` ability, active on the battlefield, over a `Damage` event
+//! (grouping `SourceRecipient`, subject `Recipient`) whose body is one
+//! `ModifyEvent`:
+//!
+//! - `SetAmount` of `Multiply(Constant n, EventAmount)` over recipients
+//!   `ObjectsAndPlayers`, lowered to [`Repl::DamageMultiply`]: "a source you
+//!   control deals double damage to an opponent or their permanents", "a
+//!   creature you control deals double damage". Kind `Any`; `source_kind`
+//!   `Any`, or `Permanent` when the sources name `Creature` (a creature that
+//!   is not a permanent deals no damage as a source here).
+//! - `PreventDamage` of combat or noncombat damage to `Objects` (kind
+//!   `Combat` or `Noncombat`), lowered to [`Repl::PreventDamage`].
+//! - `PreventDamage` under `Either` of "combat damage to the source" and
+//!   "combat damage from the source" ("to and by this"): one shared-lowering
+//!   ability holds one rule, so the pair is one [`Repl::PreventDamage`] whose
+//!   `sources` and `objects` are both `SameObject(Source)`, which the compile
+//!   (`gx-compile::routine::m1p_dmgrepl`) reads as the two rows. Damage dealt
+//!   by an object to itself needs no separate reading: both rows prevent it.
+//!
+//! Every other shape (another kind, a body with more than one instruction,
+//! a field the lowering does not read) answers `None` and keeps today's
+//! refusal by name.
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::Hooks;
+use super::{Answer, Hooks};
+use crate::json::Value;
+use crate::lower::{args, filter, kind};
+use gx_ir::ability::{Ability, DamageClass, Repl};
+use gx_ir::filter::{CardType, Filter, ObjRef, PlayerSet, Relation};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[];
+pub const KINDS: &[&str] = &[
+    "ReplacementEvent::Either",
+    "DamageKind::Any",
+    "DamageKind::Noncombat",
+    "DamageRecipients::Any",
+    "DamageRecipients::ObjectsAndPlayers",
+    "EventChange::SetAmount",
+];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
-pub const HOOKS: Hooks = Hooks::NONE;
+pub const HOOKS: Hooks = Hooks {
+    ability: Some(ability),
+    exempt: Some(exempt),
+    ..Hooks::NONE
+};
+
+fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
+    v.get(k).unwrap_or(&Value::Null)
+}
+
+/// Whether object `v` has exactly the members `keys`.
+fn keys(v: &Value, keys: &[&str]) -> bool {
+    v.obj().is_some_and(|m| {
+        m.len() == keys.len() && keys.iter().all(|k| m.iter().any(|(n, _)| n == k))
+    })
+}
+
+/// The ability under any presentation wrapper (CR 207.2c).
+fn presented(mut a: &Value) -> &Value {
+    while kind(a) == Some("WithPresentation") {
+        a = field(args(a), "ability");
+    }
+    a
+}
+
+/// Whether this lane lowers ability `a` (the shared judge exempts the
+/// battlefield activity of exactly these).
+fn exempt(a: &Value, k: &str) -> bool {
+    k == "ReplacementActive::Battlefield" && matches!(ability(a), Some(Ok(_)))
+}
+
+/// One `Replacement` ability of the shapes above, else `None`.
+fn ability(a: &Value) -> Answer<Ability> {
+    let a = presented(a);
+    if kind(a) != Some("Replacement") {
+        return None;
+    }
+    let x = args(a);
+    if !keys(x, &["active", "body", "event"]) || field(x, "active").str() != Some("Battlefield") {
+        return None;
+    }
+    let change = only_change(x)?;
+    let event = field(x, "event");
+    let r = if let Some(d) = event.get("Damage") {
+        single(d, change)?
+    } else {
+        to_and_by(event.get("Either")?, change)?
+    };
+    Some(Ok(Ability::Replacement(r)))
+}
+
+/// The `EventChange` of a body that is exactly one `Effect` `ModifyEvent`.
+fn only_change(x: &Value) -> Option<&Value> {
+    let [one] = field(field(x, "body"), "instructions").arr()? else {
+        return None;
+    };
+    if kind(one) != Some("Effect") {
+        return None;
+    }
+    let op = field(args(one), "operation");
+    (kind(op) == Some("ModifyEvent")).then(|| field(args(op), "change"))
+}
+
+/// The members every damage event of these shapes has.
+const DAMAGE: &[&str] = &[
+    "grouping",
+    "kind",
+    "recipients",
+    "source_kind",
+    "sources",
+    "subject",
+];
+
+/// Whether damage event `d` has the fixed members of every shape here.
+fn plain(d: &Value) -> bool {
+    keys(d, DAMAGE)
+        && field(d, "grouping").str() == Some("SourceRecipient")
+        && field(d, "subject").str() == Some("Recipient")
+}
+
+/// `EventAmount * n` as `n` (CR 107.1, 614.1a), `n` from 2 on.
+fn factor(change: &Value) -> Option<u8> {
+    let m = change.get("SetAmount")?;
+    if kind(m) != Some("Multiply") {
+        return None;
+    }
+    let [n, e] = args(m).arr()? else { return None };
+    if kind(n) != Some("Constant") || kind(e) != Some("EventAmount") {
+        return None;
+    }
+    u8::try_from(args(n).int()?).ok().filter(|n| *n >= 2)
+}
+
+/// The sources of damage event `d`: `Permanent` sources must name creature.
+fn sources(d: &Value) -> Option<Filter> {
+    let f = filter::filter(field(d, "sources")).ok()?;
+    match field(d, "source_kind").str()? {
+        "Any" => Some(f),
+        "Permanent" => match &f {
+            Filter::AllOf(p) if p.contains(&Filter::Type(CardType::Creature)) => Some(f),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// One damage event with its change: the doubler or the one-row prevention.
+fn single(d: &Value, change: &Value) -> Option<Repl> {
+    if !plain(d) {
+        return None;
+    }
+    let sources = sources(d)?;
+    let recipients = field(d, "recipients");
+    if let Some(n) = factor(change) {
+        if field(d, "kind").str() != Some("Any") {
+            return None;
+        }
+        let r = recipients.get("ObjectsAndPlayers")?;
+        if !keys(r, &["objects", "players"]) {
+            return None;
+        }
+        return Some(Repl::DamageMultiply {
+            sources,
+            objects: filter::filter(field(r, "objects")).ok()?,
+            players: filter::player_set(field(r, "players")).ok()?,
+            factor: n,
+        });
+    }
+    if change.str() != Some("PreventDamage") {
+        return None;
+    }
+    let kind = match field(d, "kind").str()? {
+        "Combat" => DamageClass::Combat,
+        "Noncombat" => DamageClass::Noncombat,
+        _ => return None,
+    };
+    let objects = filter::filter(recipients.get("Objects")?).ok()?;
+    // Only the one-row shape the compile builds lowers here ("prevent all
+    // noncombat damage that would be dealt to other creatures you control");
+    // every other prevention keeps today's lowering and refusal, so "combat
+    // damage to this" stays the M1 `Repl::PreventCombatDamageToSelf`
+    // (`lower::replace`).
+    let others = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::You),
+        Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
+    ]);
+    if kind != DamageClass::Noncombat || sources != Filter::Any || objects != others {
+        return None;
+    }
+    Some(Repl::PreventDamage {
+        sources,
+        objects,
+        players: None,
+        kind,
+    })
+}
+
+/// "Prevent all combat damage that would be dealt to and by this": the
+/// source as recipient, then the source as the source dealing to any
+/// recipient (CR 615.1a, 510.2).
+fn to_and_by(either: &Value, change: &Value) -> Option<Repl> {
+    let [to, by] = either.arr()? else { return None };
+    if change.str() != Some("PreventDamage") {
+        return None;
+    }
+    let (to, by) = (to.get("Damage")?, by.get("Damage")?);
+    let me = Filter::SameObject(ObjRef::Source);
+    if !plain(to)
+        || !plain(by)
+        || [to, by]
+            .iter()
+            .any(|d| field(d, "kind").str() != Some("Combat"))
+    {
+        return None;
+    }
+    let ok = |d: &Value, src: &str, rec: bool| -> Option<()> {
+        let s = filter::filter(field(d, "sources")).ok()?;
+        let r = field(d, "recipients");
+        let r = if rec {
+            filter::filter(r.get("Objects")?).ok()?
+        } else if r.str() == Some("Any") {
+            Filter::Any
+        } else {
+            return None;
+        };
+        let want_s = if src == "Any" {
+            Filter::Any
+        } else {
+            me.clone()
+        };
+        let want_r = if rec { me.clone() } else { Filter::Any };
+        (field(d, "source_kind").str() == Some(src) && s == want_s && r == want_r).then_some(())
+    };
+    ok(to, "Any", true)?;
+    ok(by, "Permanent", false)?;
+    Some(Repl::PreventDamage {
+        sources: me.clone(),
+        objects: me,
+        players: Some(PlayerSet::All),
+        kind: DamageClass::Combat,
+    })
+}

@@ -18,8 +18,8 @@
 
 use super::{
     Build, Layout, NIL, ReplDef, SLOT_INPUTS, class, commander, commander_here, counters, defs,
-    entry_from, entry_of, filter, flags, put_u16, qual, regen_def, routine, same, shield_def,
-    u16_at, unearth,
+    entry_from, entry_of, everywhere, filter, flags, put_u16, qual, regen_def, routine, same,
+    shield_def, u16_at, unearth,
 };
 use crate::ce::part::Program;
 use crate::derive::{self, DeriveError, Facts, Refresh};
@@ -334,6 +334,7 @@ fn has_entries(
         || counters::lists(facts, slot)
         || (live_links && unearth::unearth_here_live(facts, slot, si))
         || (visible(prog, facts, ch, si, slot) && !slot_defs(prog, copies, slot, ch, si).is_empty())
+        || everywhere::lists(prog, copies, slot, ch, si)
 }
 
 /// Adds slot `si`'s entries, then its counter rules entries (122.1c,
@@ -356,6 +357,18 @@ fn add_slot(
         .to_u32();
         for def in slot_defs(prog, copies, slot, ch, si) {
             b.add(&entry_of(def, src, NIL), def.zq, Some(si))?;
+        }
+    } else {
+        // CR 113.6: a definition that functions in every zone.
+        let src = ObjRef {
+            slot: si as u16,
+            incarnation: slot.incarnation,
+        }
+        .to_u32();
+        for def in everywhere::defs_of(prog, copies, slot, ch, si) {
+            if everywhere::is(def) {
+                b.add(&entry_of(def, src, NIL), def.zq, Some(si))?;
+            }
         }
     }
     counters::add(b, facts, slot, si)?;
@@ -610,6 +623,7 @@ fn lists(
             || (live_links && unearth::unearth_here_live(facts, slot, si))
             || (visible(prog, facts, chars, si, slot)
                 && !slot_defs(prog, copies, slot, chars, si).is_empty())
+            || everywhere::lists(prog, copies, slot, chars, si)
     })
 }
 
@@ -682,7 +696,7 @@ where
                     return true;
                 }
             } else if !crate::emblem::is_emblem(s, prog, f.n) {
-                return false;
+                return everywhere::lists(prog, copies, s, parts.chars, si);
             }
             crate::chars::ability_face(prog, copies, s, parts.chars, si).is_some_and(
                 |(card, face)| {

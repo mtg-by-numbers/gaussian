@@ -60,6 +60,7 @@ use codec::{entry_bytes, entry_from, put_u16, u16_at};
 pub mod commander;
 mod counters;
 mod defs;
+pub mod everywhere;
 mod same;
 
 pub mod unearth;
@@ -166,6 +167,11 @@ pub mod routine {
     /// event: the rules entry of a counter that replaces what would happen to
     /// its permanent (CR 122.1c shield: damage and destruction).
     pub const COUNTER_INSTEAD: u8 = 11;
+    /// The zone-replacement lane's rewrites, by `arg` (gx-core `replace::zone_redirect`;
+    /// CR 614.1a, 614.1c, 401.3, 701.24): the move to the owner's library with
+    /// the library shuffled after it (`0`; `1`: the object revealed first), or
+    /// the entering object tapped (`2`).
+    pub const ZONE_REPL: u8 = 12;
     /// "All" for [`PREVENT`].
     pub const ALL: u16 = 0xFFF;
 
@@ -204,6 +210,23 @@ pub mod filter {
     /// argument carries the id; `gx-compile::replace` refuses an id past the
     /// 12 bits it holds.
     pub const NON_SUBTYPE_CREATURE: u16 = 5;
+    /// A creature on the battlefield the source's controller controls, as a
+    /// damage source (CR 614.1a, 110.4): "a creature you control deals double
+    /// damage" (M1P-8a, `gx-core::replace::damage_amount`).
+    pub const CREATURE_YOU: u16 = 6;
+    /// A creature on the battlefield the source's controller controls other
+    /// than the source itself, as the affected object (CR 615.1a): "other
+    /// creatures you control" (M1P-8a, `gx-core::replace::damage_amount`).
+    pub const OTHER_CREATURE_YOU: u16 = 7;
+    // M1P-8b: 10 to 13 are the zone-replacement lane's (`gx-core::replace::zone_redirect`).
+    /// A creature entering under a player other than the source's controller,
+    /// read as it would exist on the battlefield (CR 614.1c, 614.12).
+    pub const ENTERING_OPPONENT_CREATURE: u16 = 10;
+    /// An instant or sorcery card that is not a token, in any zone (CR 108.2).
+    pub const SPELL_CARD: u16 = 11;
+    /// The source itself in whatever zone it is (CR 113.6). An entry with this
+    /// affected filter is listed while its source is in any zone ([`super::everywhere`]).
+    pub const SELF_ANYWHERE: u16 = 12;
 }
 
 /// Qualifier rows (07 "Algorithms": `qual_test`): an entry's `qualifier`
@@ -248,6 +271,10 @@ pub mod qual {
     /// [`row`] has no cause row for it ([`test`] never passes a zone move)
     /// and `gx-core::replace` reads the event.
     pub const WON: u8 = 6;
+    /// Noncombat damage only (CR 120.2): a `DamageDealt` row whose combat
+    /// flag is clear (M1P-8a, `gx-core::replace::damage_amount`). Like
+    /// [`COMBAT`] it has no cause row.
+    pub const NONCOMBAT: u8 = 7;
 
     const CREATE: u32 = 1 << Cause::Create as u32;
     /// Each row's causes; every row takes any from-zone and to-zone. A
@@ -509,6 +536,20 @@ fn slot_step(defs: &[ReplDef], idx: &ReplIndex<'_>, n: usize, i: usize, src: u32
     if defs.first().is_some_and(|d0| eq(0, d0)) {
         let all = defs.iter().enumerate().all(|(k, d)| eq(k, d));
         step = all.then_some(defs.len())?;
+    } else {
+        // CR 113.6: outside the battlefield, only the definitions that
+        // function in every zone.
+        let mut own = defs.iter().filter(|d| everywhere::is(d));
+        if own.next().is_some_and(|d| eq(0, d)) {
+            let mut k = 1;
+            for d in own {
+                if !eq(k, d) {
+                    return None;
+                }
+                k += 1;
+            }
+            step = k;
+        }
     }
     // CR 122.1c, 122.1h: the counter rules entries, in this order, whichever
     // the permanent carries.
