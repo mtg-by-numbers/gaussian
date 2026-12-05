@@ -1,0 +1,44 @@
+# "At the beginning of your upkeep, if you're the monarch, create a 5/5 Dragon with flying": p1 holds the crown as their upkeep begins, so the ability triggers and, still the monarch as it resolves, p1 gets the Dragon: the monarch is the player who holds that designation (CR 726.2).
+scenario an-upkeep-trigger-of-the-monarch-triggers
+cites 726.2
+source cr-rule 726.2
+seats 4
+format duel
+tag trigger flow multiplayer oracle
+def "Throne Drake" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+monarch p1
+card p1 battlefield "Throne Drake"
+await @dragon "5/5"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+events TriggerPend 1
+tokens p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+
+[actions]
+p1 pass
+
+[expect]
+stats @dragon 5 5
