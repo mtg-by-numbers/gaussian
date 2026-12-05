@@ -603,6 +603,11 @@ fn tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             stage(cx, k, Event::tap(0, c.obj))?;
             k += 1;
         }
+        // CR 508.7a: the player it was declared against, kept for the combat.
+        if let Some(ev) = super::declared::designation(c.obj, c.declared_target) {
+            stage(cx, k, ev)?;
+            k += 1;
+        }
     }
     if declared_count == 1 {
         let seat = cx.read(at as usize + SEAT, 1) as u8;

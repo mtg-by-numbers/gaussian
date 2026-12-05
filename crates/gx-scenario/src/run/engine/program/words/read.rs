@@ -21,6 +21,10 @@ pub(super) fn word(w: &crate::dsl::Where, f: &mut Filter, m: Mutation) -> Result
         crate::dsl::Where::AnotherTarget(i) => {
             push_atom(f, atom::TARGET_REF, cmp::NE, i16::from(*i)).map(|_| ())
         }
+        // CR 508.7a: attacked the ability's controller this combat as declared.
+        crate::dsl::Where::AttackedYou => {
+            push_atom(f, atom::ATTACKED_CONTROLLER_THIS_COMBAT, cmp::EQ, 1).map(|_| ())
+        }
         _ => Err("not a filter-operand word".into()),
     }
 }

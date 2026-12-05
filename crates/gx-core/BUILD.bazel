@@ -29,6 +29,7 @@ gx_tests(
         "combat_mark": ["tests/combat_support/mod.rs"],
         "combat_menace_req": ["tests/combat_support/mod.rs"],
         "combat_options_legal": ["tests/combat_support/mod.rs"],
+        "declared_defender": ["tests/combat_support/mod.rs"],
         "control_view_stall": ["tests/common/mod.rs", "tests/common/view_stall.rs"],
         "entry_choice_copy_remove_all": ["tests/entry_choice_copy_support/mod.rs"],
         "exec_legend_stall": ["tests/common/mod.rs", "tests/common/view_stall.rs"],

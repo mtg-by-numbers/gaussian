@@ -36,6 +36,8 @@ mod linked;
 mod may_cast;
 #[path = "query.rs"]
 mod query;
+#[path = "reselect.rs"]
+mod reselect;
 #[path = "status.rs"]
 mod status;
 #[path = "token_ops.rs"]
@@ -94,6 +96,8 @@ impl Exec<'_> {
                 return self.turns_step::<J, L, G, C>(g, d, log, chance, at);
             }
             Opcode::EnterBlocking => self.enter_blocking_step(g, d, at)?,
+            // CR 508.7: choose again what an attacking creature attacks.
+            Opcode::Reselect => self.reselect_step(g, d, at)?,
             Opcode::PhaseOut
             | Opcode::PhaseIn
             | Opcode::PhaseAll
@@ -167,6 +171,6 @@ impl Exec<'_> {
 pub(super) fn resumes_itself(op: Opcode) -> bool {
     matches!(
         op,
-        Opcode::Draw | Opcode::Manifest | Opcode::EndTurn | Opcode::EndCombat
+        Opcode::Draw | Opcode::Manifest | Opcode::EndTurn | Opcode::EndCombat | Opcode::Reselect
     )
 }
