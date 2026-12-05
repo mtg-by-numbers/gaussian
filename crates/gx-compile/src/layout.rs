@@ -37,6 +37,7 @@ mod chapter;
 mod colours;
 mod faces;
 pub mod fused;
+pub mod granted;
 use colours::ability_colours;
 pub use faces::compile_card;
 mod identity;
@@ -199,6 +200,9 @@ pub struct Row {
     pub abilities: Vec<AbilityRow>,
     /// Triggered abilities, in order.
     pub triggers: Vec<TriggerRow>,
+    /// How many of `triggers` the face prints: those from this index on were
+    /// granted by its statics (CR 113.10) and are served by routine only.
+    pub own_triggers: u8,
     /// Static abilities, in order (CR 604; [`crate::statics`]).
     pub statics: crate::statics::Rows,
     /// Token faces its routines create (CR 111.3; [`crate::tokens`]).
@@ -525,6 +529,7 @@ fn abilities<'a>(
     c: &'a Card,
     st: &Subtypes,
     row: &mut Row,
+    granted: &mut Vec<granted::Granted>,
     on_ability: &mut impl FnMut(usize, usize, usize, usize, &Row),
 ) -> Result<Option<&'a Body>, Refusal> {
     let mut tok = core::mem::take(&mut row.tokens.abilities).into_iter();
@@ -585,7 +590,7 @@ fn abilities<'a>(
                 if row.statics.len() == crate::statics::MAX_STATICS {
                     return Err("engine:static count".into());
                 }
-                let r = crate::statics::row(s, st, &mut row.combat)?;
+                let r = crate::statics::row_with(s, st, &mut row.combat, granted)?;
                 row.ascend |= r.ascend;
                 row.statics.push(r);
             }
@@ -688,7 +693,8 @@ pub(crate) fn compile_with(
         proto: crate::proto::from_card(c)?,
         ..Row::default()
     };
-    let spell_body = abilities(c, st, &mut row, on_ability)?;
+    let mut granted = Vec::new();
+    let spell_body = abilities(c, st, &mut row, &mut granted, on_ability)?;
     // Routine ids leave room for four checks; a face holds no more
     // (CR 508.1g, `gx_prog::combat::MAX_PER_FACE`).
     if row.combat.len() > gx_prog::combat::MAX_PER_FACE {
@@ -703,5 +709,6 @@ pub(crate) fn compile_with(
         // puts it onto the battlefield (CR 608.3).
         row.ops = routine::assemble_text("RET")?;
     }
+    granted::finish(&mut row, granted)?;
     Ok(row)
 }

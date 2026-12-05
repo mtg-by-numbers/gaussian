@@ -243,7 +243,14 @@ fn parts(
                 Change::BlockedBy(_) => return Err("engine:blocked by effect".to_owned()),
                 Change::MaxBlockers(_) => return Err("engine:max blockers not built".to_owned()),
                 // A granted ability has no routine to serve yet (GT2 lifts it).
-                Change::GrantAbility(_) => return Err("engine:granted ability".to_owned()),
+                Change::GrantAbility(a) => {
+                    return Err(if matches!(*a, gx_ir::ability::Ability::Triggered { .. }) {
+                        "engine:granted trigger from an effect"
+                    } else {
+                        "engine:granted ability kind"
+                    }
+                    .to_owned());
+                }
                 // Layers 4 and 7b from a linked card (seam M1Z-3): built by M1Z-5.
                 Change::SetPtFromLinked(_) => {
                     return Err("engine:set pt from linked not built".to_owned());
@@ -357,7 +364,7 @@ fn signed_amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String
 
 /// One body's table, in the order [`line`] numbers its effects, nested
 /// ones included ([`crate::walk::all`]).
-fn table(b: &Body, st: &Subtypes) -> Result<Table, Refusal> {
+pub(crate) fn table(b: &Body, st: &Subtypes) -> Result<Table, Refusal> {
     let mut t = Table::new();
     for e in crate::walk::all(&b.effects) {
         if let Effect::Continuous(x) = e {

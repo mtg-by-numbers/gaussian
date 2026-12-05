@@ -60,6 +60,7 @@ gx_tests(
         "conditions",
         "copy_of",
         "event_subject_cond",
+        "granted_trigger",
         "history_filter",
         "ir_version",
         "lower_index",

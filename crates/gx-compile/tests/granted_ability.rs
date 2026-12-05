@@ -1,5 +1,6 @@
-//! `Change::GrantAbility` (CR 613.1f, 113.10) has no routine to serve yet: a
-//! static and an effect that grant one refuse by name, `engine:granted ability`.
+//! `Change::GrantAbility` (CR 613.1f, 113.10) of an activated ability has no
+//! routine to serve yet: a static refuses by name, `engine:granted ability
+//! kind`, and an effect that grants one refuses the same.
 
 gx_alloc::install!();
 
@@ -35,7 +36,7 @@ fn a_static_grant_refuses_by_name() {
         cond: None,
     };
     let e = row(&s, &Subtypes::default(), &mut Vec::new()).expect_err("refused");
-    assert_eq!(e, "engine:granted ability");
+    assert_eq!(e, "engine:granted ability kind");
 }
 
 #[test]
@@ -57,5 +58,5 @@ fn an_effect_grant_refuses_by_name() {
         ..Card::default()
     };
     let e = compile(&card, &Subtypes::default()).expect_err("refused");
-    assert_eq!(e, "engine:granted ability");
+    assert_eq!(e, "engine:granted ability kind");
 }
