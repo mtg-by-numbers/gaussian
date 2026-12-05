@@ -22,6 +22,7 @@ use gx_view::repl_index::{self, Bits, EMPTY, NIL, ReplIndex, class, filter, flag
 
 mod apnap;
 mod counters;
+mod damage_amount;
 mod entering;
 mod numbering;
 mod phase1;
@@ -32,6 +33,7 @@ mod rider;
 mod shield;
 pub(crate) mod unearth;
 mod values;
+mod zone_redirect;
 pub use apnap::apnap_order;
 pub use numbering::numbering_ok;
 pub use phase1::phase1;
@@ -364,6 +366,9 @@ fn affected_ok<G: EmitStore + ?Sized>(
     if e.qualifier == gx_view::repl_index::qual::WON {
         return qual::win_ok(g, ch, e, ev);
     }
+    if let Some(r) = damage_amount::affected_obj(g, ch, e, ev) {
+        return r;
+    }
     let you = you_of(g, ch, e);
     if e.affected_filter == filter::OPPONENT_NONTOKEN_CREATURE {
         return matches!(affected(ev), Affected::Obj(v) if rider::nontoken_opponent_creature(g, ch, v, you));
@@ -411,6 +416,9 @@ fn source_ok<G: EmitStore + ?Sized>(
     // but the one subtype its routine names.
     if e.source_filter == filter::NON_SUBTYPE_CREATURE {
         return non_subtype_creature(g, prog, ch, src, routine::arg(e.routine));
+    }
+    if let Some(r) = damage_amount::source(g, ch, e, src) {
+        return r;
     }
     let you = you_of(g, ch, e);
     let seat = controller_of(g, ch, src);
@@ -504,7 +512,8 @@ pub fn probe<G: EmitStore + Source + ?Sized>(
         let shield_ok = shield_serves(g, &e, staged, ev);
         if shield_ok
             && qual_ok(g, &e, ev)
-            && affected_ok(g, ch, &e, (ev, staged))
+            && zone_redirect::affected_ok(g, prog, ch, &e, (ev, staged))
+                .unwrap_or_else(|| affected_ok(g, ch, &e, (ev, staged)))
             && source_ok(g, prog, ch, &e, ev)
         {
             repl_index::insert(&mut out, i);
@@ -603,6 +612,7 @@ pub fn rewrite<G: EmitStore + ?Sized>(
             result::INSTEAD
         }
         routine::COUNTER_INSTEAD => counters::remove_instead(rows, at, arg)?,
+        routine::ZONE_REPL => zone_redirect::rewrite(g, rows, at, arg)?,
         routine::GAIN_INSTEAD => {
             let seat = match affected(&ev) {
                 Affected::Seat(s) => s,

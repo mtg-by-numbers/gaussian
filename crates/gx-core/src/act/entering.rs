@@ -96,7 +96,7 @@ use crate::replace::{ReplError, Rows};
 pub(crate) mod chapter;
 pub(crate) mod chosen;
 mod gate;
-mod grant;
+pub(crate) mod grant;
 mod own;
 mod remove_all;
 
@@ -157,7 +157,7 @@ fn made_ref(ev: &Event) -> u32 {
 /// put onto the battlefield face down skips its hidden front face's own entry
 /// modifiers and enters as that profile.
 #[inline]
-fn face_down_profile(rows: &[Event], ev: &Event) -> Option<u8> {
+pub(crate) fn face_down_profile(rows: &[Event], ev: &Event) -> Option<u8> {
     if rows.len() <= 1 {
         return None;
     }
