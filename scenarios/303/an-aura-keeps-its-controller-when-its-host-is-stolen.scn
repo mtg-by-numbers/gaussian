@@ -1,0 +1,46 @@
+# "If an Aura enchants an object, changing control of the object doesn't
+# change control of the Aura" (CR 303.4e). Four seats: the first seat's Aura
+# gives its own creature +1/+1. The second seat casts an Aura that gives it
+# control of that creature. The creature is now the second seat's; the
+# first seat's Aura stays the first seat's, still attached, and still gives
+# its bonus.
+scenario an-aura-keeps-its-controller-when-its-host-is-stolen
+cites 303.4e
+source cr-rule 303.4e
+seats 4
+format duel
+tag control attach multiplayer
+def "Bright Halo" enchantment aura cost {W} target creature static pump +1/+1 attached
+def "Mind Tether" enchantment aura cost {U} target creature control-enchanted
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Bright Halo" as @halo attached @hound
+card p2 hand "Mind Tether" as @tether
+mana p2 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[expect]
+controller @hound p1
+controller @halo p1
+
+[actions]
+p2 cast @tether target @hound
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+attached @tether @hound
+attached @halo @hound
+controller @hound p2
+controller @tether p2
+controller @halo p1
+power @hound 3

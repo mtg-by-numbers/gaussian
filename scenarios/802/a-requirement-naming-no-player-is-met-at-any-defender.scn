@@ -1,0 +1,53 @@
+# "Restrictions and requirements that don't apply to attacking a specific
+# player are evaluated based on the entire group of attacking creatures"
+# (CR 802.3a). Four seats: a creature that attacks each combat if able names
+# no player, so attacking any opponent, or a planeswalker the fourth seat
+# controls, obeys it; once it attacks that planeswalker the declaration may
+# end.
+scenario a-requirement-naming-no-player-is-met-at-any-defender
+cites 802.3a
+source cr-rule 802.3a
+seats 4
+format duel
+tag combat multiplayer
+def "Rampage Boar" creature 3/3 must-attack self
+def "Filler Bear" creature 2/2
+def "Ash Seer" planeswalker
+
+[setup]
+card p1 battlefield "Rampage Boar" as @boar
+card p1 battlefield "Filler Bear" as @bear
+card p4 battlefield "Ash Seer" as @seer counter loyalty 5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+done-not-offered
+offered attack @boar p2
+offered attack @boar p3
+offered attack @boar p4
+offered attack @boar @seer
+
+[actions]
+p1 attack @boar @seer
+
+[expect]
+done-offered
+offered attack @bear p2
+
+[actions]
+p1 attack done
+
+[expect]
+attacking @boar
+out-of-combat @bear

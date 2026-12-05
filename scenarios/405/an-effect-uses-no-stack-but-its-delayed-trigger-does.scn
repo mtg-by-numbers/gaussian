@@ -1,0 +1,62 @@
+# "Effects don't go on the stack; they're the result of spells and abilities
+# resolving. Effects may create delayed triggered abilities, however, and
+# these may go on the stack when they trigger" (CR 405.6a). Four seats: a
+# spell's effect makes a delayed "draw a card" at the next end step. As it
+# resolves nothing is drawn and nothing is put on the stack; at the end step
+# the delayed trigger goes on the stack, every seat gets priority with it
+# there, and the card is drawn only when it resolves.
+scenario an-effect-uses-no-stack-but-its-delayed-trigger-does
+cites 405.6a
+source cr-rule 405.6a
+seats 4
+format duel
+tag trigger delayed stack multiplayer
+def "Lingering Thought" instant cost {U} does "RET" delayed end "DRAW ctx.controller, #1; RET"
+
+[setup]
+card p1 hand "Lingering Thought" as @thought
+mana p1 {U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @thought
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @thought graveyard
+count p1 stack 0
+count p1 hand 0
+decision p1 priority main1
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+count p1 hand 0
+decision p1 priority end
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 1
+count p1 hand 0
+decision p3 priority end
+
+[actions]
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+count p1 hand 1

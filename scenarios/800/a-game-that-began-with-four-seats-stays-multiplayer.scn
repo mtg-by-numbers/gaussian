@@ -1,0 +1,53 @@
+# "A multiplayer game is a game that begins with more than two players"
+# (CR 800.1). Four seats begin; two concede while their mulligan decisions
+# are pending, so two play on. The game is still multiplayer: the starting
+# seat does not skip the draw of its first turn (CR 103.8c), and its hand is
+# eight at its first main phase.
+scenario a-game-that-began-with-four-seats-stays-multiplayer
+cites 800.1
+source cr-rule 800.1
+seats 4
+format duel
+start game
+tag game start multiplayer leave
+
+[setup]
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10
+
+[actions]
+p1 keep
+
+[expect]
+decision p2 mulligan
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+decision p3 mulligan
+
+[actions]
+p3 concede
+
+[expect]
+lost p3
+decision p4 mulligan
+
+[actions]
+p4 keep
+p1 pass-to p1 main1
+
+[expect]
+alive p1
+alive p4
+count p1 hand 8
+count p1 library 2
