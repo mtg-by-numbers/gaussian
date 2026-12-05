@@ -508,11 +508,31 @@ abilities, keyword shorthands, linked abilities): a hand-written def never runs
   (`toggle::with`), so a run is deterministic and tests do not see each other's.
   Each mutant of the `cr_compile*` groups names its toggle
   (`Mutation::compile_toggle`).
+- **Engine points.** `gx_state::mutant::on("name")` guards a one-line wrong
+  branch in `gx-state`, `gx-view` or `gx-core`. A group file with the `+ POINTS`
+  mark declares a `POINTS` table naming the point each variant turns on
+  (`Mutation::engine_point`; `None` for the real engine and for other groups), and
+  `CoreEngine` runs each `Engine` call (`setup`, `tape`, `apply`, `observe`,
+  `open_decision`) and `views_off_rebuild` inside `gx_state::mutant::with`, so a
+  point is on for that call only, on that thread. Points are live only with debug
+  assertions; in a release build `on` is the constant `false` and `with` just runs
+  its closure, so bench rows do not move. The scoped check panics ("engine points
+  are compiled out") rather than pass when it runs in a release build. The groups
+  so far: `eng_faces` (the face question of a cast made by a resolving effect).
 
 Template for a compile-time rule: one scenario on a real card by Oracle id, and
 one compile toggle (a one-line wrong branch in `gx-front` or `gx-compile` behind
 `toggle::on("name")`) as a `SCOPED` mutant row of a `cr_compile*` group (variant,
 `toggle` arm, row, `HOMES`). The ledger proof rule is unchanged: the mutant must
+fail the scenario at an `[expect]` fact.
+
+Template for a rule proven by an engine point: one scenario, and one point (a
+one-line wrong branch behind `gx_state::mutant::on("name")` at the rule's site in
+`gx-core`, one name and one site) as a variant of a `+ HOMES + SCOPED + POINTS`
+group: the variant, its `POINTS` row, its `SCOPED` row (CR ids the scenario cites,
+the stems that must fail) and its `HOMES` row. `CoreEngine` scopes the point with
+`with` for each engine call, and the `LIVE` guard in `corpus/scoped.rs` keeps a
+release build from passing the row. The proof rule is unchanged: the mutant must
 fail the scenario at an `[expect]` fact.
 
 #### Stall repros from saved state
