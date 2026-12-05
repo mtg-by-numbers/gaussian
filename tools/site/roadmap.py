@@ -3,24 +3,32 @@
 
 A Gantt chart with one row per workstream and a "we are here" line. The time axis has two
 parts, because the work so far took hours and the work ahead takes weeks: the first day is
-drawn by the hour, the days after it by the day. Nothing reads the clock: "we are here" is
-`as_of` in the JSON, so the output changes only when the data does. A row with `from` in
-place of `measure` takes its measure from the newest row of docs/hld/spec/analytics.json
-(tools/analytics): `{follows:,} of {ids:,} rule ids` names the ledger and census counts, and
-`{transition_4:,.0f} instr. per decision` a bench row (`<bench>_<seats>`, the baseline's count the
-row copies). Each filled measure is a row of docs/hld/spec/bench-manifest.json.
+drawn by the hour, the days after it by the day.
+
+No number and no time in the roadmap is typed by hand:
+
+- a row's counts come from `from`, a template over named sources (tools/site/roadmap_sources.py:
+  the ledger, census and bench counts of the newest analytics row, the M1 lists' compiled and
+  blocked counts, bug and story issues, issues per milestone), e.g.
+  `"from": "{m1.compiled:,} of {m1.cards:,} cards compile"`; `measure` is the judgement text after it;
+- "we are here" is main's newest commit when the site builds (tools/site/roadmap_live.py); drawn
+  offline, it is the newest end of a done row, labelled "as written".
+
+A count typed into the `measure` of a row that is not done ("386 of 400") fails `--check`, unless
+the row declares where it was counted in `measure_source` (a hand run with no published summary);
+the table shows that source beside it.
 
 This tool draws the JSON as written: the committed chart and table. The published site draws the
-live roadmap instead (tools/site/roadmap_live.py): each row's `links` read from GitHub, and `as_of`
-from the newest commit, at build time, never committed.
+live roadmap (tools/site/build.py), never committed.
 
   python3 tools/site/roadmap.py            write the SVG and the table
-  python3 tools/site/roadmap.py --check    exit 1 if either is stale
+  python3 tools/site/roadmap.py --check    exit 1 if either is stale or a count is typed
 """
 import datetime as dt
 import html
 import json
 import os
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -28,6 +36,8 @@ sys.path.insert(0, os.path.join(ROOT, "tools", "bench"))
 sys.path.insert(0, os.path.join(ROOT, "tools", "analytics"))
 import charts  # noqa: E402  (one chart system: its fonts, text classes and theme tokens)
 import manifest  # noqa: E402  (one row per published number)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import roadmap_sources as sources  # noqa: E402  (the named sources a row's `from` reads)
 
 DATA = os.path.join(ROOT, "docs", "roadmap.json")
 ANALYTICS = os.path.join(ROOT, "docs", "hld", "spec", "analytics.json")
@@ -55,6 +65,23 @@ def when(text):
     return dt.datetime.fromisoformat(text)
 
 
+def written_as_of(data):
+    """The newest end of a done row: the offline "we are here", so the committed chart moves only when the
+    JSON does (a row in work may start ahead of today, so its start is not read)."""
+    times = [r["end"] for s in data["sections"] for r in s["rows"] if r["state"] == "done"]
+    newest = max((when(t) for t in times), default=when(data["hours_day"]))
+    return newest.strftime("%Y-%m-%dT%H:%M")
+
+
+def as_of(data):
+    return data.get("as_of") or written_as_of(data)
+
+
+def shown(r):
+    """A row's measure as printed: the filled counts and judgement text, and a typed count's declared source."""
+    return r["measure"] + (f" (counted by hand: {r['measure_source']})" if r.get("measure_source") else "")
+
+
 class Axis:
     """Hours of the first day on the left, whole days after it on the right."""
 
@@ -78,7 +105,7 @@ def bar(x0, x1, y, cls, tip):
 
 
 def svg(data):
-    ax, now = Axis(data), when(data["as_of"])
+    ax, now = Axis(data), when(as_of(data))
     rows_h = sum(SECTION + ROW * len(s["rows"]) for s in data["sections"])
     width, height = LEFT + HOURS_W + DAYS_W + RIGHT, TOP + rows_h + 46
     bottom = TOP + rows_h
@@ -110,7 +137,7 @@ def svg(data):
         for r in s["rows"]:
             x0, x1 = ax.x(when(r["start"])), ax.x(when(r["end"]) + (dt.timedelta(days=1) if "T" not in r["end"] else dt.timedelta()))
             word = STATE[r["state"]] + (", not linked" if r.get("_unlinked") else "")
-            tip = f'{r["name"]}: {word}, {r["measure"]}'
+            tip = f'{r["name"]}: {word}, {shown(r)}'
             out.append(f'<text class="gxn" x="8" y="{y + 15}">{html.escape(r["name"])}</text>')
             if r["state"] == "done":
                 out.append(bar(x0, x1, y + 5, "rmd", tip))
@@ -125,7 +152,7 @@ def svg(data):
                 out.append(f'<path class="{"rmp" if r["state"] == "planned" else "rma"}" '
                            f'd="M{e:.1f},{y + 5}l7,6l-7,6z"/>')
             out.append(f'<text class="gxm" x="{split + DAYS_W + 16}" y="{y + 15}">'
-                       f'{html.escape(word + " · " + r["measure"])}</text>')
+                       f'{html.escape(word + " · " + shown(r))}</text>')
             y += ROW
     for m in data["milestones"]:
         x = ax.x(when(m["at"]) + dt.timedelta(days=1))
@@ -136,7 +163,7 @@ def svg(data):
     xn = ax.x(now)
     out.append(f'<line class="rmh" x1="{xn:.1f}" y1="{TOP - 8}" x2="{xn:.1f}" y2="{bottom + 4}"/>')
     out.append(f'<text class="rmw" x="{xn:.1f}" y="{bottom + 32}" text-anchor="middle">'
-               f'we are here · {now:%b %d %H:%M}</text>')
+               f'{"we are here" if data.get("_head") else "as written"} · {now:%b %d %H:%M}</text>')
     lx = 0
     for cls, label in (("rmd", "done or time spent"), ("rma", "in work, time left"), ("rmp", "planned")):
         out.append(f'<rect class="{cls}" x="{lx}" y="{TOP - 48}" width="18" height="8" rx="2"/>')
@@ -150,19 +177,23 @@ def table(data):
     def day(text):
         t = when(text)
         return f"{t:%b %d %H:%M}" if "T" in text else f"{t:%b %d}"
-    lines = [BEGIN, f"As of {when(data['as_of']):%Y-%m-%d %H:%M} UTC.", "",
+    head = (f"As of {when(as_of(data)):%Y-%m-%d %H:%M} UTC, main's newest commit." if data.get("_head") else
+            f"As written in `roadmap.json` (its newest done row ends {when(as_of(data)):%Y-%m-%d %H:%M} UTC); the published "
+            "site draws it at main's newest commit, with every count measured when it builds.")
+    lines = [BEGIN, head, "",
              "| Area | Workstream | State | Start | End | Measure |", "|---|---|---|---|---|---|"]
     for s in data["sections"]:
         for r in s["rows"]:
             end = day(r["end"]) + (" and on" if r.get("open") else "")
             word = STATE[r["state"]] + (" (not linked)" if r.get("_unlinked") else "")
-            lines.append(f'| {s["name"]} | {r["name"]} | {word} | {day(r["start"])} | {end} | {r["measure"]} |')
+            lines.append(f'| {s["name"]} | {r["name"]} | {word} | {day(r["start"])} | {end} | {shown(r)} |')
     if data.get("_live"):
         lines += ["", "State and counts of linked rows read from GitHub when the site was built; "
                   "\"not linked\" rows show the state written in `roadmap.json`."]
     src = data.get("_from_commits") or {}
     if src:
-        lines += ["", "Measures filled from the data: " + "; ".join(f"{k} at `{v[:10]}`" for k, v in sorted(src.items()))
+        lines += ["", "Measures filled from the data: " + "; ".join(
+            f"{k} at `{v[:10]}`" if v else f"{k} when the site was built" for k, v in sorted(src.items()))
                   + " ([manifest](hld/spec/bench-manifest.json))."]
     return "\n".join(lines + [END])
 
@@ -175,29 +206,63 @@ def provenance(ctx):
     return ctx["field"], row.get("commit"), "-", "python3 -I tools/analytics/analytics.py snapshot"
 
 
-def measures(data):
-    """Fills each `from` row's measure from the newest analytics row: ledger and census counts, and bench
-    rows as `<bench>_<seats>` (the baseline's counts that row copies)."""
+LIVE_LABELS = {"m1": "M1 lists", "github": "GitHub issues"}
+
+
+def measures(data, live=None):
+    """Fills each `from` row's measure from the named sources (tools/site/roadmap_sources.py): the newest
+    analytics row always, and with `live` ({"m1": path, "facts": GitHub facts}, the site build) the M1
+    lists and the issues. A template whose source is absent reads "measured when the site builds"."""
     doc = manifest.load(ANALYTICS, provenance) if os.path.exists(ANALYTICS) else {"rows": []}
-    last = doc["rows"][-1] if doc["rows"] else {}
-    values = {k: v for part in ("ledger", "census") for k, v in (last.get(part) or {}).items()
-              if isinstance(v, int) and not isinstance(v, bool)}
-    bench = last.get("bench") or {}
-    values.update({k.replace("/", "_"): v for k, v in (bench.get("rows") or {}).items()})
+    values, commits = sources.analytics_values(doc)
+    if live:
+        m1, commit = sources.m1_values(live.get("m1"))
+        values.update(m1)
+        commits["M1 lists"] = commit
+        values.update(sources.github_values(live.get("facts")))
     used = {}
     for s in data["sections"]:
         for r in s["rows"]:
-            if "from" in r:
-                try:
-                    r["measure"] = r["from"].format(**values)
-                    if "_" in r["from"] and bench.get("baseline"):
-                        used["bench counts"] = bench["baseline"]
-                    elif last.get("commit"):
-                        used["ledger and census counts"] = last["commit"]
-                except KeyError:
-                    r["measure"] = "not measured yet"
+            if "from" not in r:
+                continue
+            text = sources.fill(r["from"], values)
+            r["measure"] = (text or sources.UNMEASURED) + (f"; {r['measure']}" if r.get("measure") else "")
+            if text is None:
+                continue
+            for k in sources.keys(r["from"]):
+                src = sources.source_of(k)
+                label = ("bench counts" if src == "bench" else "ledger and census counts" if src in ("ledger", "census")
+                         else LIVE_LABELS[src])
+                used[label] = commits.get(label)
     data["_from_commits"] = used
     return data
+
+
+TYPED = re.compile(r"\b\d[\d,]*(?:\s+to\s+\d[\d,]*)?\s+of\s+\d[\d,]*\b")
+ROW_ID = re.compile(r"^[A-Z][A-Z0-9-]*$")
+
+
+def problems(data):
+    """What the JSON must not hold: a count typed into a row that is not done (it goes stale at the next
+    merge; read it from a source, or declare `measure_source`), a template naming no known source, a
+    row id a pull request could not name, or two rows with one id."""
+    out, seen = [], set()
+    for s in data["sections"]:
+        for r in s["rows"]:
+            rid = r.get("id", "")
+            if not ROW_ID.match(rid):
+                out.append(f"row {r['name']!r}: id {rid!r} is not upper case letters, digits and dashes")
+            if rid in seen:
+                out.append(f"row {rid}: the id is used twice")
+            seen.add(rid)
+            for k in sources.keys(r.get("from")):
+                if sources.source_of(k) not in ("ledger", "census", "bench", "m1", "github"):
+                    out.append(f"row {rid}: `from` names {k!r}, which no source has (tools/site/roadmap_sources.py)")
+            m = TYPED.search(r.get("measure") or "")
+            if m and r["state"] != "done" and not r.get("measure_source"):
+                out.append(f"row {rid}: the count {m.group(0)!r} is typed into `measure`; read it from a source "
+                           "with `from`, or name where it was counted in `measure_source`")
+    return out
 
 
 def main():
@@ -215,7 +280,10 @@ def main():
         st = manifest.stale(entries)
         for x in st:
             print(f"roadmap: {x}")
-        return 1 if stale or st else 0
+        bad = problems(json.load(open(DATA)))
+        for x in bad:
+            print(f"roadmap: docs/roadmap.json: {x}")
+        return 1 if stale or st or bad else 0
     open(SVG, "w").write(picture)
     open(PAGE, "w").write(fresh)
     manifest.update(entries)

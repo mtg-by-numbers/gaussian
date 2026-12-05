@@ -21,7 +21,7 @@ date is in [everything in](hld/15-everything-in.md).
 | Pale bar | The time left on work that has started |
 | Grey bar | Planned work that has not started |
 | Arrow at the end | The work continues past the milestone |
-| Vertical line | We are here: the time the data was last updated |
+| Vertical line | We are here: main's newest commit when the site was built |
 | Broken axis | The first day is drawn by the hour, later days by the day |
 
 </details>
@@ -37,28 +37,28 @@ is updated.
 <summary>Every workstream as a table: state, dates and measure, one row each</summary>
 
 <!-- roadmap-table:begin -->
-As of 2026-12-05 05:00 UTC.
+As written in `roadmap.json` (its newest done row ends 2026-12-05 02:21 UTC); the published site draws it at main's newest commit, with every count measured when it builds.
 
 | Area | Workstream | State | Start | End | Measure |
 |---|---|---|---|---|---|
 | Milestones and owner gates | Flow gate: landing, overlap, issue changes in | planned | Dec 06 | Dec 06 | F1, F3, F4 merged; seams cut in; lanes at target, 8 ready |
-| Milestones and owner gates | Lockstep on: every decision compared, all day | planned | Dec 08 | Dec 08 | two hand runs; 26 to 48 of 200 excluded |
-| Milestones and owner gates | M1b: all 400 cards of four decks compile | planned | Dec 10 | Dec 10 | 386 of 400; 14 cards blocked (the four committed lists, measured on main) |
-| Milestones and owner gates | M1+: five precon lists with no stand-ins, and the whole Foundations set | in work | Dec 16 | Dec 16 | in work: the seam is merged (#2249: stub files for 25 lanes, IR 44, a per-seat this-turn damage tally; every new variant refused by name, no census change per #2249); the permit, dig and repl chunks are running. Start measure: lists compile 96, 98, 61, 97 and 95 of 100 (all five commanders compile; 53 distinct cards blocked, 39 of them in list three); the Foundations set: 325 of 517 cards compile, 192 blocked (measured on main at the M1+ scope, before #2225) |
-| Milestones and owner gates | M1: verdict MET, owner closes issue #1548 | planned | Dec 12 | Dec 12 | verdict NOT MET: 14 cards blocked; issue #1548 open |
-| Milestones and owner gates | M2: four decks agree across engines | planned | Dec 19 | Dec 19 | 0 of 174 compared games identical |
-| Milestones and owner gates | M3: rule decks, bots, search and net, a person | planned | Dec 31 | Dec 31 | 0 of 4 parts met; eight decks in the verdict |
+| Milestones and owner gates | Lockstep on: every decision compared, all day | planned | Dec 08 | Dec 08 | two hand runs; 26 to 48 of 200 excluded (counted by hand: two cross-engine runs; no standing run publishes a summary) |
+| Milestones and owner gates | M1b: all 400 cards of four decks compile | planned | Dec 10 | Dec 10 | measured when the site builds; the four committed lists, measured on main |
+| Milestones and owner gates | M1+: five precon lists with no stand-ins, and the whole Foundations set | in work | Dec 16 | Dec 16 | in work: the seam is merged (#2249: stub files for 25 lanes, IR 44, a per-seat this-turn damage tally; every new variant refused by name, no census change per #2249); the permit, dig and repl chunks are running. Start measure: lists compile 96, 98, 61, 97 and 95 of 100 (all five commanders compile; 53 distinct cards blocked, 39 of them in list three); the Foundations set: 325 of 517 cards compile, 192 blocked (measured on main at the M1+ scope, before #2225) (counted by hand: the M1+ scope's start measure on main, before #2225; the M1+ lists are not committed) |
+| Milestones and owner gates | M1: verdict MET, owner closes issue #1548 | planned | Dec 12 | Dec 12 | measured when the site builds; the verdict waits on none blocked; issue #1548 |
+| Milestones and owner gates | M2: four decks agree across engines | planned | Dec 19 | Dec 19 | 0 of 174 compared games identical (counted by hand: the cross-engine run on main at 605f78fbd; parity.py output is not published) |
+| Milestones and owner gates | M3: rule decks, bots, search and net, a person | planned | Dec 31 | Dec 31 | 0 of 4 parts met; eight decks in the verdict (counted by hand: the M3 parts) |
 | Rules first: ledger and lockstep | Scenario ledger: rules proven by mutants | in work | Nov 29 05:54 | Dec 31 and on | 600 of 3,329 rule ids |
 | Rules first: ledger and lockstep | Rules chunks: lists, scenarios, mutants | in work | Dec 04 | Dec 08 | R0 list classes and 31 mutant rows (#2158, #2164: 146 ids n/a); R2, CR 100-399, 10 ids follow (#2178); oracle faces, the seam for proofs on real cards (#2185); R6, 12 compile-time ids proven on real cards with compile-toggle mutants (#2193); CR 400-616, 15 ids (#2180); CR 700-905, 707.4 and 903.4a (#2200; 708.10 cited, stays partial); engine points checked in the gate and in the release binary (#2215, #2222), two more landed fixes guarded by registered mutants (#2223: 903.9a, 122.1j); CORE-5: a new keyword counter restamps the old ones and regeneration is a destruction replacement, both proven by scenario and mutant (#2230, CR 613.7c, 614.8) |
-| Rules first: ledger and lockstep | Rule stories: reached rules first | in work | Dec 04 | Dec 31 and on | 91 story issues open, unranked |
-| Rules first: ledger and lockstep | Cross-engine state comparison | in work | Nov 29 22:16 | Dec 19 | 0 of 174 compared games identical (earlier run); on main at 605f78fbd, four substituted decks, forced canonical minimum payment, 1000 seeds: 191 of 1000 identical under the canon-fixed policy (171 of 1000 before the XE-M2, XE-A3 and XE-A4 work), 15 of 1000 under canon-heuristic, 3 of 1000 under canon-random; 0 excluded, 0 stalls (a hand run, not standing) |
-| Rules first: ledger and lockstep | Adapters encode every decision | in work | Dec 04 | Dec 08 | 26 to 48 of 200 games excluded earlier; in the 1000-seed run at 605f78fbd no game is excluded, and gaussian reports 0, 5 and 3 unencodable decisions (fixed, heuristic, random), all after the game's first difference; the canonical mana plan reads a proved two-unit arm (#2210), unless-you-pay is posed as UNLESS (#2213), combat damage as DIVISION (#2218), trample over planeswalkers asks the excess split (#2229, CR 702.19c); the blocker walk offers BLOCK on a menace attacker only while a second blocker is possible (#2246, CR 702.111b); a divided spell's later target lists leave out earlier picks (#2233, CR 115.3) |
+| Rules first: ledger and lockstep | Rule stories: reached rules first | in work | Dec 04 | Dec 31 and on | story issues, unranked |
+| Rules first: ledger and lockstep | Cross-engine state comparison | in work | Nov 29 22:16 | Dec 19 | 0 of 174 compared games identical (earlier run); on main at 605f78fbd, four substituted decks, forced canonical minimum payment, 1000 seeds: 191 of 1000 identical under the canon-fixed policy (171 of 1000 before the XE-M2, XE-A3 and XE-A4 work), 15 of 1000 under canon-heuristic, 3 of 1000 under canon-random; 0 excluded, 0 stalls (a hand run, not standing) (counted by hand: the cross-engine run on main at 605f78fbd; parity.py output is not published) |
+| Rules first: ledger and lockstep | Adapters encode every decision | in work | Dec 04 | Dec 08 | 26 to 48 of 200 games excluded earlier; in the 1000-seed run at 605f78fbd no game is excluded, and gaussian reports 0, 5 and 3 unencodable decisions (fixed, heuristic, random), all after the game's first difference; the canonical mana plan reads a proved two-unit arm (#2210), unless-you-pay is posed as UNLESS (#2213), combat damage as DIVISION (#2218), trample over planeswalkers asks the excess split (#2229, CR 702.19c); the blocker walk offers BLOCK on a menace attacker only while a second blocker is possible (#2246, CR 702.111b); a divided spell's later target lists leave out earlier picks (#2233, CR 115.3) (counted by hand: the cross-engine run on main at 605f78fbd; parity.py output is not published) |
 | Rules first: ledger and lockstep | Lockstep with the reference engine, standing | in work | Dec 04 | Dec 31 and on | both directions run by hand: the follower reads a leader's answers, so either engine can lead (#1933, #1960); no standing daily run yet; the standing gorge driver and the ARRANGE and DIVISION decision kinds in (#2100) |
 | Rules first: ledger and lockstep | Each first difference diagnosed by rule | in work | Dec 04 | Dec 19 | 11 difference classes named on Dec 04; the class census is a tool |
 | Rules first: ledger and lockstep | One written payment rule, every engine | in work | Dec 04 | Dec 09 | leader, follower and driver write and follow the M record; the probe reads mana-add events, each colour option alone (#1955); offered-source sets report-only (XPAY4, XPAY5); payment class not zero; the canonical mana plan reads a proved two-unit arm (#2210), an unless-you-pay election is marked and posed as UNLESS (#2213), combat damage is posed as DIVISION (#2218); a must payment gets its cost entry (#2228, CR 118.12); a source with five two-of-one-colour alternatives counts as two units of any one colour it picks (#2247, CR 605.3a) |
 | Rules first: ledger and lockstep | Proof strength: red-first, coverage ratchet | in work | Dec 02 02:23 | Dec 12 | red-first in; ratchet report-only |
 | Rules correctness | Review rounds of main so far | done | Nov 29 08:00 | Dec 05 02:21 | 218 of 229 bug issues closed |
-| Rules correctness | Open findings burned down, engine first | in work | Dec 04 | Dec 08 | 11 bug issues open of 229 (#2156 half fixed in #2212: the replacement index hears a shield or finality counter put on after the last build); the engine review of Dec 04 (#2155) and two rounds of slop fixes (#2173, #2188) merged; open: #2146, #2149, #2152, #2156, #2161 (engine and view), #1994, #2192, four server, record or tooling |
+| Rules correctness | Open findings burned down, engine first | in work | Dec 04 | Dec 08 | #2156 half fixed in #2212 (the replacement index hears a shield or finality counter put on after the last build); the engine review of Dec 04 (#2155) and two rounds of slop fixes (#2173, #2188) merged; open: #2146, #2149, #2152, #2156, #2161 (engine and view), #1994, #2192, four server, record or tooling |
 | Rules correctness | Shipped limits get their finishing briefs | planned | Dec 04 | Dec 06 | six merged compile-gap pull requests each name a leftover with no brief (#2008, #2026, #2034, #2036, #2039, #2048) |
 | Rules correctness | Class guards: a check closes a defect class | planned | Dec 05 | Dec 10 | label, test-data listing and census-data checks in (#2020, #2031); the other classes open |
 | Rules correctness | Control returning at turn start (#426) | done | Dec 04 | Dec 04 03:48 | reorder and CR 302.6 scenario merged; #426 closed |
@@ -68,19 +68,19 @@ As of 2026-12-05 05:00 UTC.
 | Rules correctness | Can't be regenerated: the clause kept through lowering | in work | Dec 04 | Dec 06 | the seam Effect::DestroyNoRegen in (#2175); Destroy carries the clause to DESTROY_NO_REGEN and no shield applies (#2182, CR 701.19c); the other effects (#2146) open |
 | M1: four precon decks, every card real | Verdict and replay tests, lists, substitutes | done | Dec 02 05:54 | Dec 02 20:30 | tests in; games end with substitutes |
 | M1: four precon decks, every card real | Card families lowered and compiled so far | done | Dec 02 07:18 | Dec 05 02:21 | 254 to 386 of 400 in three days |
-| M1: four precon decks, every card real | Shared pieces: kinds blocking 3 or more cards | in work | Dec 04 | Dec 06 | 386 of 400 compile; 14 cards blocked; M1Z census fixes (#2095), the activation condition (#2087), a this-way, performed-amount and devotion chunk (#2144), and the m1-d chunk (#2196: player rules, damage-history filter, host-monarch static, tap any number, objects after a move, sacrifice N, blocker maximum) in |
+| M1: four precon decks, every card real | Shared pieces: kinds blocking 3 or more cards | in work | Dec 04 | Dec 06 | measured when the site builds; M1Z census fixes (#2095), the activation condition (#2087), a this-way, performed-amount and devotion chunk (#2144), and the m1-d chunk (#2196: player rules, damage-history filter, host-monarch static, tap any number, objects after a move, sacrifice N, blocker maximum) in |
 | M1: four precon decks, every card real | Commanders: four of four compile | done | Dec 04 | Dec 05 02:21 | 4 of 4 |
 | M1: four precon decks, every card real | No stall: rollback loop, pool capacity | in work | Dec 04 | Dec 06 | soak loop classes fixed (#1787, #1792); each named capacity stall replays from a state blob cut one decision before it, so a card change elsewhere in the four lists cannot move the gate (#2086, #2186); a seed that no longer stalls reports drift (#2067) |
-| M1: four precon decks, every card real | Long tail: items ranked by cards cleared | in work | Dec 04 | Dec 10 | 14 cards blocked; landed: M1Z-1, M1Z-2 (#2095), the m1 chunk (#2144), chunk CG (#2167), the m1-d chunk (#2196, +17 cards), the combat chunk (#2206, +1) and counted attack declarations (#2219, +1; CR 508.3d) |
-| M1: four precon decks, every card real | Link, deck check, seeds end, repeat, replay | planned | Dec 08 | Dec 12 | run on the four committed lists: NOT MET at the link, 14 cards blocked; not on every merge yet |
+| M1: four precon decks, every card real | Long tail: items ranked by cards cleared | in work | Dec 04 | Dec 10 | measured when the site builds; landed: M1Z-1, M1Z-2 (#2095), the m1 chunk (#2144), chunk CG (#2167), the m1-d chunk (#2196, +17 cards), the combat chunk (#2206, +1) and counted attack declarations (#2219, +1; CR 508.3d) |
+| M1: four precon decks, every card real | Link, deck check, seeds end, repeat, replay | planned | Dec 08 | Dec 12 | measured when the site builds; run on the four committed lists by hand; not on every merge yet |
 | Flow: from brief to merge | Built: gate, merge queue, pins, brief queue | done | Nov 29 05:30 | Dec 05 02:21 | one required check, batches, file queue |
 | Flow: from brief to merge | Seams 3: cut the shared lines | in work | Dec 04 | Dec 05 | S-a, S-c1 and the M1T, M1-IR2 and M1Z seams in (#1893, #1948, #1977, #2094); one wave seam per wave: IR 35 (#2136: Saga, split, double-faced, Rooms, bands, Prepare, Mutate, unearth, kicked-only target), 36 (#2157), then 37 to 39 (#2166, #2170, #2175), every new variant refused by name; IR 40 with the M1 combat seam (#2201: ReselectAttack, event kind 94, RESELECT, `Cond::DuringStep`, a declared-defender facts field), 41 (#2211: `TriggerEvent::AttacksWith`) 42 (#2221: `Casting::KickerCost`) and 43 (#2238: `TriggerEvent::Countered`) and 44 (#2249: the M1+ seam, lane stub files and appended variants refused by name), live; S-b to design |
-| Flow: from brief to merge | Pipeline train: 18 held items, 7 solo pull requests | planned | Dec 04 | Dec 05 | gate lanes and cost-dealt shards in (#1854); 0 of 7 batches landed; 18 items held |
+| Flow: from brief to merge | Pipeline train: 18 held items, 7 solo pull requests | planned | Dec 04 | Dec 05 | gate lanes and cost-dealt shards in (#1854); 0 of 7 batches landed; 18 items held (counted by hand: the batch plan) |
 | Flow: from brief to merge | Landing by script, no agent per landing | in work | Dec 04 | Dec 05 | a scripted lander finishes green lanes with no agent and no longer arms auto-merge; a freshness-gated sweeper merges; an agent is called only for a conflict or a red check |
 | Flow: from brief to merge | One finding, one issue; review before merge | planned | Dec 04 | Dec 06 | 16 grouped issues open; 40 findings unfiled |
-| Flow: from brief to merge | M1 count measured on every merge, and gated | planned | Dec 04 | Dec 05 | the m1_precons test prints each deck's compiled and blocked counts (386 of 400 today); no per-merge write and no gate yet |
+| Flow: from brief to merge | M1 count measured on every merge, and gated | planned | Dec 04 | Dec 05 | measured when the site builds; the site measures each list's compiled and blocked counts on every publish (the M1 rows); no gate yet |
 | Flow: from brief to merge | Runner floor: never zero runners | planned | Dec 04 | Dec 06 | one 8 hour gap with no runner, Dec 03 |
-| Flow: from brief to merge | Pins reach main once per batch | planned | Dec 06 | Dec 09 | one merge in five is a pins pull request (32 of 164 since Dec 04 14:10) |
+| Flow: from brief to merge | Pins reach main once per batch | planned | Dec 06 | Dec 09 | one merge in five is a pins pull request (32 of 164 since Dec 04 14:10) (counted by hand: merges on Dec 05) |
 | Flow: from brief to merge | Coordinator loop as a script | planned | Dec 06 | Dec 10 | ten rungs read by an agent each tick |
 | Flow: from brief to merge | Briefs in issues; fleet tools in own repo | planned | Dec 10 | Dec 16 | designed; not started |
 | Decks chosen for the rules they exercise | Next decks picked by unproven rules reached | planned | Dec 10 | Dec 12 | 117 lists measured for kinds, not rules |
@@ -106,7 +106,7 @@ As of 2026-12-05 05:00 UTC.
 | Bots, search and nets | Search S7: self-play loop and value target | planned | Dec 29 | Dec 31 and on | waits on S5 |
 | Bots, search and nets | Observation sinks, lab CLI, decision replay | planned | Dec 12 | Dec 24 | first sink in; three briefs held |
 | A person at the table | Server and web client, built early | done | Nov 29 13:00 | Nov 30 21:00 | lobby, tables, bot seats; parked |
-| A person at the table | Server and web findings fixed, unparked | planned | Dec 12 | Dec 17 | 13 issues parked; no lane until M1 |
+| A person at the table | Server and web findings fixed, unparked | planned | Dec 12 | Dec 17 | parked; no lane until M1 |
 | A person at the table | Reference web client seats a person | planned | Dec 15 | Dec 22 | client served; no real-deck game tried |
 | A person at the table | Service phases, spectator, WASM client | in work | Dec 04 | Dec 31 and on | watcher lines and watching tables in (#2035, #2042); finished records carry their source seat, replay checked (#2029); phases and WASM held |
 | A person at the table | Everything in: subgames, team variants | planned | Dec 31 | Dec 31 and on | landing plans written; stub only |
@@ -133,20 +133,33 @@ Measures filled from the data: bench counts at `921ff6e8f4`; ledger and census c
 | Review findings | [Reports](reports/README.md) |
 
 The rule ids that follow and the compiled count are read from the newest row of
-[analytics](analytics.md) (`docs/hld/spec/analytics.json`), never typed.
+[analytics](analytics.md) (`docs/hld/spec/analytics.json`), never typed. So are the
+M1 counts (the four committed lists, counted when the site builds) and the issue
+counts (bugs, stories, a milestone's issues, read from GitHub).
 
 ## Keeping it current
 
 The chart and the table are generated from [`roadmap.json`](roadmap.json) by
 [`tools/site/roadmap.py`](../tools/site/roadmap.py). The JSON is the plan: names,
-start and end estimates, gates and each row's `done_when`. Progress is not typed
-there. A row names what proves it in `links` (issue or pull request numbers, a
-milestone, a label, or a branch or title pattern with the number of pull requests
-`expect`ed), and the published site reads them from GitHub each time it builds
-([`tools/site/roadmap_live.py`](../tools/site/roadmap_live.py)): a row is done when
-every linked issue is closed and every linked pull request merged, in work while a
-linked pull request is open or merged or an open linked issue is `in-progress`, and
-its measure leads with the counts. "We are here" is the newest commit. A row with no
-links keeps its written state and shows "not linked" on the site. The committed
-chart and table draw the JSON as written; a change to the plan is an edit to the
-JSON, a run of the tool, and a commit of all three.
+start and end estimates, gates, each row's `done_when` and the judgement text of its
+measure. Nothing in it is edited to keep up with merges:
+
+- **Counts** come from a row's `from`, a template over named sources
+  ([`tools/site/roadmap_sources.py`](../tools/site/roadmap_sources.py)), e.g.
+  `{m1.compiled:,} of {m1.cards:,} compile`. A count typed into a row that is not done
+  fails `roadmap.py --check`, unless the row names where it was counted by hand in
+  `measure_source`; the table shows that source beside it.
+- **Links**: a row names what proves it in `links` (issue or pull request numbers, a
+  milestone, a label, or a branch or title pattern with the number of pull requests
+  `expect`ed). A row is done when every linked issue is closed and every linked pull
+  request merged, in work while a linked pull request is open or merged or an open
+  linked issue is `in-progress`, and its measure leads with the counts. A row with no
+  links keeps its state and shows "not linked" on the site.
+- **We are here** is main's newest commit.
+
+The published site does all of this each time it builds
+([`tools/site/roadmap_live.py`](../tools/site/roadmap_live.py), the pages workflow:
+on every push to main and hourly) and publishes the result beside the page as
+`roadmap-live.json`, with the commit it was built at. The committed chart and table
+draw the JSON as written, with counts from the committed analytics row only; a change
+to the plan is an edit to the JSON, a run of the tool, and a commit of all three.
