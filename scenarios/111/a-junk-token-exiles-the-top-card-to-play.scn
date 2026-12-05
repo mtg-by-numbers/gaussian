@@ -1,0 +1,65 @@
+# A Junk token is a colourless Junk artifact token with "{T}, Sacrifice this
+# token: Exile the top card of your library. You may play that card this turn.
+# Activate only as a sorcery" (CR 111.10, 111.10t).
+scenario a-junk-token-exiles-the-top-card-to-play
+cites 111.10 111.10t
+source cr-rule 111.10t
+seats 2
+format duel
+tag token
+def "Scrap Cache" sorcery cost {R} token 1 "Scrap Piece"
+def "Scrap Piece" token-kind Junk
+def "Quick Spark" instant cost {0} does "GAIN_LIFE ctx.controller, #1; RET"
+def "Plain Scout" creature 2/1 cost {0}
+
+[setup]
+card p1 hand "Scrap Cache" as @cache
+card p1 hand "Quick Spark" as @spark
+mana p1 {R}
+await @junk "Scrap Piece"
+card p1 library "Plain Scout" as @top
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cache
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 artifact
+subtype @junk Junk
+offered activate @junk
+
+[actions]
+p1 cast @spark
+
+[expect]
+not-offered activate @junk
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+offered activate @junk
+
+[actions]
+p1 activate @junk
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 0
+zone @top exile
+castable-impulse @top
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+zone @top exile
+not-castable-impulse @top
