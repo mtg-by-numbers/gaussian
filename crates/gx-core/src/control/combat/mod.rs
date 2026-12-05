@@ -51,7 +51,7 @@ mod attack_ext;
 pub mod block;
 mod checks;
 pub mod damage;
-mod declared;
+pub mod declared;
 mod defended;
 mod pay;
 pub mod require;

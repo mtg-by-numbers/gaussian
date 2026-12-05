@@ -118,6 +118,10 @@ pub enum Where {
     /// atom, `EQ`, read from the combat table. A creature attacking a
     /// planeswalker that player controls is not attacking the player.
     AttackingYou,
+    /// Attacked the ability's controller this combat, as declared (CR 508.7a,
+    /// 506.4): the `ATTACKED_CONTROLLER_THIS_COMBAT` atom, `EQ`, read from the
+    /// attacker's declared-defender field, not from its current target.
+    AttackedYou,
     /// Is an attacking creature (CR 506.4, 611.3a): the signature's
     /// attacking status bit.
     Attacking,

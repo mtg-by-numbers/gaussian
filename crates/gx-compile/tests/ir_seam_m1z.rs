@@ -130,19 +130,6 @@ fn attacked_by_recipient_refuses() {
     );
 }
 
-/// `Filter::AttackedControllerThisCombat` (M1Z-11, CR 508.7a, 506.4).
-#[test]
-fn attacked_controller_filter_refuses() {
-    stub(
-        refusal(Effect::Destroy(ObjSet::Zone {
-            zone: Zone::Battlefield,
-            players: None,
-            filter: Filter::AttackedControllerThisCombat,
-        })),
-        "engine:attacked controller this combat not built",
-    );
-}
-
 /// `Effect::SacrificeN` (M1L-21b, CR 701.21a): "each player sacrifices two
 /// creatures" refuses by name until its lane builds it.
 #[test]
