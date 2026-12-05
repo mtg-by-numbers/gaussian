@@ -9,7 +9,7 @@
 //!
 //! Design: [06-layers.md](../../../../../docs/hld/06-layers.md) ("Dependency order").
 
-use super::{Entry, MAX, trial};
+use super::{Entry, trial};
 use crate::ce::part::{Op, Part, Program, layer};
 use crate::ce::{self, NO_RECORD};
 use crate::chars::{Walk, colours};
@@ -135,18 +135,11 @@ pub(super) fn provides(
     if yw & xr == 0 {
         return Ok(false);
     }
-    let mut copies = [trial::Copy::ZERO; MAX];
-    let n = trial::applies_group(w, buf, y_mask, &mut copies)?;
-    for c in copies.iter().take(n) {
+    trial::any_copy(w, buf, y_mask, |c| {
         let si = usize::from(c.slot);
-        let Some(before) = w.walk.get(si) else {
-            continue;
-        };
-        if colours(&c.entry) != colours(before)
-            && membership_changed(w, buf, x_mask, before, &c.entry, si)
-        {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+        w.walk.get(si).is_some_and(|before| {
+            colours(&c.entry) != colours(before)
+                && membership_changed(w, buf, x_mask, before, &c.entry, si)
+        })
+    })
 }

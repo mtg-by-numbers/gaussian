@@ -210,8 +210,9 @@ const NAMED: [Case; 5] = [
 /// 2,500 on main `144e4cec85`; the staging and view stalls re-found at seeds 1 to
 /// 4,000 on pool `7998ea82`, and the view and slot stalls at seeds 1 to 1,500
 /// on pool `c807fdeb`): one game per cause. The rest of each kind
-/// are counted in `.agy-pr.md`. Seeds 95 and 1620 no longer stall on this
-/// pool; their #1994 stalls live on in [`BLOBS`].
+/// are counted in `.agy-pr.md`. Seed 95 no longer stalls on this pool; its
+/// #1994 stall lives on in [`BLOBS`] (seed 1620's view stall, a dependency
+/// trial past 32 members, is fixed by the windowed trial).
 const FOUND: [Case; 9] = [
     Case {
         policy: Policy::Uniform,
@@ -273,15 +274,14 @@ const FOUND: [Case; 9] = [
 /// must give. A file is named for the seed game it was cut from and the
 /// first eight digits of the [`POOL`] it was recorded on; the recorder
 /// (module doc) writes one per stalling seed case. A file outlives its seed:
-/// the #1994 staging and view stalls (seeds 95 and 1620, pool `7998ea82`)
-/// replay here though their seeds no longer stall.
-const BLOBS: [(&str, &[u8], Expect); 6] = [
+/// the #1994 staging stall (seed 95, pool `7998ea82`) replays here though
+/// its seed no longer stalls.
+const BLOBS: [(&str, &[u8], Expect); 5] = [
     blob!("commander-3012-2133-c807fdeb", Expect::Full("locked sets")),
     blob!("uniform-0123-435-c807fdeb", Expect::Unseen("Staging")),
     blob!("uniform-3012-666-c807fdeb", Expect::View("chars")),
     blob!("uniform-2301-1085-c807fdeb", Expect::Full("slots")),
     blob!("uniform-0123-95-7998ea82", Expect::Unseen("Staging")),
-    blob!("uniform-2301-1620-7998ea82", Expect::View("chars")),
 ];
 
 /// A case's repro file name, less `.blob`.

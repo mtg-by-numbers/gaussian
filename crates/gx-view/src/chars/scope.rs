@@ -445,16 +445,9 @@ impl Walk<'_, '_> {
         let ctl = effect_controller(self.f, self.walk, e);
         match e.reserve as u8 {
             static_cond::CITYS_BLESSING => crate::ce::seat_blessed(self.f, ctl),
-            static_cond::CONTROLS_AT_LEAST => {
-                let src = e.src as u16 as usize;
-                let Some(slot) = self.f.slots.get(src) else {
-                    return false;
-                };
-                let face = super::printed_face(self.prog, slot.card, slot.face);
-                let idx = (e.reserve >> 8) as u8;
-                let (mask, n) = self.prog.static_cond_arg(slot.card, face, idx);
-                n == 0 || self.count_over(mask, 1, ctl, 0, over) >= i32::from(n)
-            }
+            static_cond::CONTROLS_AT_LEAST => self
+                .controls_over(e, over, trial::ALL)
+                .is_some_and(|(have, need)| need == 0 || have >= need),
             static_cond::CONTROLS_COMMANDER => self.controls_commander(ctl),
             // CR 102.1, 500.1: the controller is the active player.
             static_cond::DURING_YOUR_TURN => ctl == self.f.active,
@@ -487,5 +480,32 @@ impl Walk<'_, '_> {
             }
             _ => true,
         }
+    }
+
+    /// A `CONTROLS_AT_LEAST` entry `e`'s count over the trial copies `over`,
+    /// of the battlefield slots in window `win` only, and the count it needs
+    /// (CR 613.8a); `None` for any other condition, or a source slot that is
+    /// gone. A windowed trial sums the counts ([`trial::holds_over_windowed`]).
+    pub(super) fn controls_over(
+        &self,
+        e: &CeEntry,
+        over: &[trial::Copy],
+        win: (usize, usize),
+    ) -> Option<(i32, i32)> {
+        use crate::ce::part::static_cond;
+        if e.reserve as u8 != static_cond::CONTROLS_AT_LEAST {
+            return None;
+        }
+        let slot = self.f.slots.get(e.src as u16 as usize)?;
+        let ctl = effect_controller(self.f, self.walk, e);
+        let face = super::printed_face(self.prog, slot.card, slot.face);
+        let idx = (e.reserve >> 8) as u8;
+        let (mask, n) = self.prog.static_cond_arg(slot.card, face, idx);
+        let have = if n == 0 {
+            0
+        } else {
+            self.count_over(mask, 1, ctl, 0, over, win)
+        };
+        Some((have, i32::from(n)))
     }
 }
