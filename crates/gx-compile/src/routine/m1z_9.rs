@@ -66,7 +66,10 @@ pub(super) fn line(
     let no = t.pc();
     t.lines.push(String::new());
     t.lines.push(format!("TAP r{r}"));
-    t.lines.push(format!("ADD r{n}, r{n}, #1"));
+    // CR 107.3f: the value the controller chooses is the number tapped.
+    if !crate::toggle::on("chosen-x-not-counted") {
+        t.lines.push(format!("ADD r{n}, r{n}, #1"));
+    }
     let next = t.pc();
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
