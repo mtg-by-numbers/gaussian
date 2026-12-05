@@ -752,7 +752,7 @@
           "start": "2026-12-04",
           "end": "2026-12-23",
           "state": "active",
-          "measure": "each world dealt once and copied after (#2046), an exact gap stop (#2037), no repeated (candidate, world) pair (#2013) in; a redeal moves hidden rows with their cards, first pull per world -90% and world plus pull -49% Ir, exact (per #2243); resume left",
+          "measure": "each world dealt once and copied after (#2046), an exact gap stop (#2037), no repeated (candidate, world) pair (#2013) in; a redeal moves hidden rows with their cards, first pull per world -90% and world plus pull -49% Ir, exact (per #2243, measured at f35ee33fc5); resume left",
           "after": [
             "S2",
             "S3"
