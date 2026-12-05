@@ -25,6 +25,8 @@
 //!   be activated only while its controller controls at least N permanents
 //!   that pass the filter (CR 602.1b, 602.5): a restriction leg of that
 //!   ability (`LegWord::RequiresControl`), never paid.
+//! - `requires-same-name "FILTER" N`: as `activate-only-if-controls`, but the
+//!   N permanents must share one name (CR 602.5b, 201.2; `LegWord::RequiresSameName`).
 //! - `reduce-each "FILTER" N`: the last activated ability's mana cost is N
 //!   generic less for each permanent its controller controls that passes the
 //!   filter (CR 601.2f, 118.7): a reduction leg of that ability
@@ -324,6 +326,26 @@ fn activate_only_if_controls(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem
     Ok(())
 }
 
+/// `requires-same-name "FILTER" N` after an activated ability.
+fn requires_same_name(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let f = super::ability::filter_words(line, &c.string("a filter")?)?;
+    let n = u16::try_from(c.uint("a permanent count")?)
+        .ok()
+        .filter(|&n| n >= 1)
+        .ok_or_else(|| Problem {
+            line,
+            msg: "requires-same-name: a count of 1 to 65535".into(),
+        })?;
+    let Owner::Activated(i) = d.last else {
+        return err(line, "requires-same-name follows an activated ability");
+    };
+    if let Some(a) = d.activated.get_mut(i) {
+        a.costs.push(LegWord::RequiresSameName(n, f));
+    }
+    Ok(())
+}
+
 /// `reduce-each "FILTER" N` after an activated ability: its mana cost costs N
 /// generic less for each permanent its controller controls that passes the
 /// filter (CR 601.2f, 118.7).
@@ -494,6 +516,11 @@ pub const WORDS: &[Word] = &[
         name: "activate-only-if-controls",
         parse: activate_only_if_controls,
         help: "activate-only-if-controls N \"FILTER\": the last activated ability only while you control N permanents passing FILTER (CR 602.1b, 602.5)",
+    },
+    Word {
+        name: "requires-same-name",
+        parse: requires_same_name,
+        help: "requires-same-name \"FILTER\" N: the last activated ability only while you control N permanents passing FILTER that share one name (CR 602.5b, 201.2)",
     },
     Word {
         name: "reduce-each",

@@ -352,7 +352,12 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
             n: u16::from(*n),
             filter: filter::compile(f, Site::Other, st)?,
         }),
-        ActCond::SharedName { .. } => Err("engine:activation shared name not built".into()),
+        // CR 602.5b, 201.2: `n` permanents that share one name.
+        ActCond::SharedName { n, filter: f } => Ok(spell::Leg {
+            kind: spell::leg::REQUIRES_SAME_NAME,
+            n: u16::from(*n),
+            filter: filter::compile(f, Site::Other, st)?,
+        }),
         ActCond::LifeAtLeastAboveStart(n) => Ok(spell::Leg {
             kind: spell::leg::REQUIRES_CONTROL,
             n: spell::leg::LIFE_ABOVE_START | u16::from(*n),
