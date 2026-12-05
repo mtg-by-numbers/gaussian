@@ -408,7 +408,7 @@ taken in batch phase 2 from the pre-batch `chars`; any spill entries it names
 are copied into the store's LKI spill pool ([06](06-layers.md)), so the record
 never points into `derived` ([D17](00-decisions.md)).
 
-![LKI record, 64 bytes](img/lki.svg)
+![LKI record, 72 bytes](img/lki.svg)
 
 <a id="store-header"></a>The store header is the store's first line. Turn
 number and step live in 04's `Turn` and `Step` frames, not here. The end of a

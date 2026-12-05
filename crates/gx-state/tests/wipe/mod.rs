@@ -32,8 +32,8 @@ pub const fn rec_bytes(k: usize) -> usize {
 }
 /// The record a hold that only raises `refs` journals: one stored byte (#391).
 pub const LKI_REF: usize = rec_bytes(1);
-/// The record a freed or newly taken LKI row journals: its whole 64 bytes.
-pub const LKI_ROW: usize = rec_bytes(64);
+/// The record a freed or newly taken LKI row journals: the whole row.
+pub const LKI_ROW: usize = rec_bytes(gx_state::store::d01_store_identity_zones::Lki::SIZE);
 
 /// What the sizing wipe journals, as [`n4::measured_wipe`] returns it: record
 /// bytes, LKI rows taken, shared references, pending records, ceases, and the

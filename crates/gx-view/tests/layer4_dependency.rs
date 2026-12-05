@@ -11,7 +11,7 @@ gx_alloc::install!();
 mod prog;
 
 use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT, LAND};
-use gx_prog::filter::SUBTYPE_CELLS;
+use gx_prog::filter::OBJECT_SUBTYPE_CELLS;
 use gx_state::event::{Event, EventKind as K, SEAT_NONE};
 use gx_state::journal::NoJournal;
 use gx_state::scratch::n4::Scratch;
@@ -456,7 +456,7 @@ fn four_subtype_land_creature_remove_land_and_add_zombie_does_not_stall() {
     assert_eq!(chars::types(&e), CREATURE);
     let mut subs = chars::subtypes(&prog, &e);
     subs.sort_unstable();
-    assert_eq!(subs, [0, 0, 0, SUB_ZOMBIE]);
+    assert_eq!(subs, [0, 0, 0, 0, 0, 0, 0, SUB_ZOMBIE]);
     pull_all(&g, &mut d, &prog, &mut w);
     assert!(rebuilt_same(&g, &d, &prog, &mut w));
 }
@@ -485,7 +485,7 @@ fn four_subtype_land_creature_older_add_zombie_newer_set_artifact_does_not_stall
     );
     let e = entry(&d, 0);
     assert_eq!(chars::types(&e), ARTIFACT);
-    assert_eq!(chars::subtypes(&prog, &e), [0; SUBTYPE_CELLS]);
+    assert_eq!(chars::subtypes(&prog, &e), [0; OBJECT_SUBTYPE_CELLS]);
     pull_all(&g, &mut d, &prog, &mut w);
     assert!(rebuilt_same(&g, &d, &prog, &mut w));
 }
@@ -494,7 +494,7 @@ fn four_subtype_land_creature_older_add_zombie_newer_set_artifact_does_not_stall
 /// `AddSubtypes(ZOMBIE)` (newer) on a 4-subtype Land Creature, speculative
 /// probing of `(y = AddSubtypes(ZOMBIE), x = RemoveTypes(LAND) on Swamps)`
 /// runs `trial::applies_group` on the pre-removal 4-subtype entry and must not
-/// stall; meanwhile a genuine >4-subtype result at apply time still stalls.
+/// stall; a genuine fifth subtype at apply time fits the eight cells (#1994).
 #[test]
 fn four_subtype_swamp_filtered_remove_land_and_add_zombie_does_not_stall() {
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
@@ -516,17 +516,20 @@ fn four_subtype_swamp_filtered_remove_land_and_add_zombie_does_not_stall() {
     assert_eq!(chars::types(&e), CREATURE);
     let mut subs = chars::subtypes(&prog, &e);
     subs.sort_unstable();
-    assert_eq!(subs, [0, 0, 0, SUB_ZOMBIE]);
+    assert_eq!(subs, [0, 0, 0, 0, 0, 0, 0, SUB_ZOMBIE]);
     pull_all(&g, &mut d, &prog, &mut w);
     assert!(rebuilt_same(&g, &d, &prog, &mut w));
 
-    // Genuine >4-subtype permanent at apply time still reports Capacity.
+    // A genuine fifth subtype at apply time fits the eight cells (#1994).
     let mut g2 = Box::new(St::EMPTY);
     let mut d2 = Box::new(Dv::ZERO);
     create(&mut g2, &mut d2, 0, CARD_QUAD_MOOR, 0);
     create(&mut g2, &mut d2, 1, CARD_CRYPT_BELL, 0);
     let r2 = derive::pull(&*g2, &mut *d2, &prog, &mut *w, ViewId::Chars);
-    assert_eq!(r2.err(), Some(DeriveError::Capacity(ViewId::Chars)));
+    assert_eq!(r2.err(), None);
+    let subs = chars::subtypes(&prog, &entry(&d2, 0));
+    assert_eq!(subs.iter().filter(|&&s| s != 0).count(), 5);
+    assert!(subs.contains(&SUB_ZOMBIE));
 }
 
 /// CR 613.8a: a 4-subtype speculative overflow on slot 0 during `trial::applies`
@@ -549,7 +552,10 @@ fn four_subtype_speculative_overflow_on_one_slot_does_not_hide_dependency_on_oth
     assert_eq!(armed.disarm(), 0);
     // Order: Land Forge (slot 0 -> ARTIFACT []) -> Creature Crypt (slot 1 -> ZOMBIE) -> Zombie Mark (slot 1 -> ENCHANTMENT).
     assert_eq!(chars::types(&entry(&d, 0)), ARTIFACT);
-    assert_eq!(chars::subtypes(&prog, &entry(&d, 0)), [0; SUBTYPE_CELLS]);
+    assert_eq!(
+        chars::subtypes(&prog, &entry(&d, 0)),
+        [0; OBJECT_SUBTYPE_CELLS]
+    );
     let hound = entry(&d, 1);
     assert!(chars::has_subtype(&prog, &hound, SUB_ZOMBIE));
     assert_eq!(chars::types(&hound), CREATURE | ENCHANTMENT);

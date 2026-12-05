@@ -18,7 +18,7 @@ pub mod source_lki_cause {
 }
 
 impl<B: MarkOps> Regions<'_, B> {
-    /// `SourceLki` (CR 113.7a, 608.2h): the 32-word image at `ev.a` is the
+    /// `SourceLki` (CR 113.7a, 608.2h): the 36-word image at `ev.a` is the
     /// departure of stack ability `ev.b`'s source (`old`), which must match
     /// the ability's `stack_source` (CR 400.7: a new object has no relation
     /// to the old one). A holder that already has a row writes nothing.

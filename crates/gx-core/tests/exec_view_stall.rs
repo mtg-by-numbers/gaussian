@@ -29,7 +29,7 @@ const PLAIN_CARD: u16 = 2;
 
 const OVERFLOW_STATICS: [Static; 1] = [Static {
     routine: 1,
-    parts: 1,
+    parts: 2,
     zones: 0,
 }];
 
@@ -65,11 +65,16 @@ impl Program for OverflowProgram {
     }
 
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
-        if routine == 1 && part == 0 {
+        if routine == 1 && part < 2 {
             Some(Part {
                 layer: layer::L4,
                 op: CeOp::AddSubtypes,
-                arg: (SUBTYPE_CELLS as u64) + 1,
+                // Four face cells plus five added ids pass the eight cells (#1994).
+                arg: if part == 0 {
+                    5 | 6 << 16 | 7 << 32 | 8 << 48
+                } else {
+                    9
+                },
                 p: 0,
                 t: 0,
                 from_regs: false,

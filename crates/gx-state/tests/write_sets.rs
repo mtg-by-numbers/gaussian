@@ -96,7 +96,13 @@ fn board() -> (Box<St>, Box<Dv>, [u32; 8]) {
     em(
         &mut g,
         &mut d,
-        push(FrameResolve::SIZE + 8 + 2 * (s / 8) + 64, RESOLVE_KIND),
+        push(
+            FrameResolve::SIZE
+                + 8
+                + 2 * (s / 8)
+                + gx_state::store::d01_store_identity_zones::Lki::SIZE,
+            RESOLVE_KIND,
+        ),
         &[],
     )
     .unwrap();

@@ -18,7 +18,7 @@ pub(super) const STATUS_ONLY: FacetSet =
 /// CR 202.3e) and commits it as `commit` does: a status-only change moves no
 /// other chars field, so only `gen` advances. Cost: the entry's signature,
 /// `gen` and mana value are read and written at their generated offsets
-/// (06-ch-entry), never the 48 bytes decoded, compared and encoded.
+/// (06-ch-entry), never the 56 bytes decoded, compared and encoded.
 pub(super) fn patch_status(r: &mut Refresh<'_, '_, '_>, si: usize) {
     let Some(slot) = r.facts.slots.get(si) else {
         return;

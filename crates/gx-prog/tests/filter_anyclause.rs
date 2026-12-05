@@ -5,7 +5,7 @@
 gx_alloc::install!();
 
 use gx_prog::filter::{
-    Atom, Candidate, Clause, Filter, FilterCx, SUBTYPE_CELLS, atom, cmp, patch, sig,
+    Atom, Candidate, Clause, Filter, FilterCx, OBJECT_SUBTYPE_CELLS, atom, cmp, patch, sig,
 };
 
 const LAND: u128 = 1 << 8;
@@ -44,7 +44,7 @@ fn union() -> Filter {
 }
 
 fn cand(types: u128, seat: u8, sub: u16) -> Candidate {
-    let mut subtypes = [0; SUBTYPE_CELLS];
+    let mut subtypes = [0; OBJECT_SUBTYPE_CELLS];
     subtypes[0] = sub;
     Candidate {
         sig: types | 1u128 << (sig::CTL + u32::from(seat)),

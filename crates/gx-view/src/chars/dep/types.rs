@@ -12,16 +12,16 @@ use crate::ce::part::{Op, Part, Program, layer, static_cond};
 use crate::ce::{self, NO_RECORD};
 use crate::chars::{Walk, ch_flag, subtype, types};
 use crate::derive::{self, DeriveError};
-use gx_prog::filter::{ALL_CREATURE_TYPES, SUBTYPE_CELLS};
+use gx_prog::filter::{ALL_CREATURE_TYPES, OBJECT_SUBTYPE_CELLS};
 use gx_prog::subtype_kinds::ty;
 use gx_state::event::chars_field::{self as cf, FieldMask};
 use gx_state::event::emit::ce_scope;
 use gx_state::store::d06_layers::{CeEntry, ChEntry};
 
-/// Stack buffer wide enough for `SUBTYPE_CELLS` existing subtypes plus at most
+/// Stack buffer wide enough for `OBJECT_SUBTYPE_CELLS` existing subtypes plus at most
 /// 4 ids carried by one `Part::arg`, so speculative subtype-delta probing never
-/// hits the 4-cell inline limit.
-const WIDE: usize = SUBTYPE_CELLS + 4;
+/// hits the entry's cell limit.
+const WIDE: usize = OBJECT_SUBTYPE_CELLS + 4;
 type WideSubtypes = [u16; WIDE];
 
 /// Whether a layer-4 subtype op's output is gated by the target's current

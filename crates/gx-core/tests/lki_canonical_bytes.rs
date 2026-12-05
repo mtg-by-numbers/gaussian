@@ -113,7 +113,7 @@ impl World {
             self.act(&[add]);
             self.pull();
         }
-        let at = 48 * usize::from(o.slot);
+        let at = gx_state::store::d06_layers::ChEntry::SIZE * usize::from(o.slot);
         let n = u16::from_le_bytes([self.d.chars[at + GEN.start], self.d.chars[at + GEN.end - 1]]);
         assert!(n > 1, "derived gen was refreshed (got {n})");
     }

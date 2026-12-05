@@ -390,7 +390,11 @@ fn derived_regions<P: Program>(
     let sh = usize::from(r.g.header.slot_high);
     let d = &*r.d;
     vec![
-        ("chars", Extent::new(sh, sh, s, 48), nonzero(&d.chars)),
+        (
+            "chars",
+            Extent::new(sh, sh, s, gx_state::store::d06_layers::ChEntry::SIZE),
+            nonzero(&d.chars),
+        ),
         (
             "ce_entries",
             Extent::new(ce_n, ce_n, s / 2, 32),

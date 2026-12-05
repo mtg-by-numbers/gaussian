@@ -358,8 +358,8 @@ fn oracle_controller_moved(f: &Facts<'_>, chars_bytes: &[u8], src: usize) -> boo
         0 => slot.controller(),
         b => b - 1,
     };
-    let at = 48 * src;
-    let old = chars::from_bytes(&chars_bytes[at..at + 48]);
+    let at = gx_state::store::d06_layers::ChEntry::SIZE * src;
+    let old = chars::from_bytes(&chars_bytes[at..at + gx_state::store::d06_layers::ChEntry::SIZE]);
     old.controller() != base_ctl || old.flags & ch_flag::LOST_ALL != 0
 }
 

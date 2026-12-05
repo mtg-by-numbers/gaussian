@@ -201,8 +201,8 @@ layer 2, not the store's `CONTROLLER` (D12).
 
 ![Signature, 16 bytes](img/02-signature.svg)
 
-Subtypes are not in the signature: a `chars` entry keeps four subtype ids
-inline, spills the rest ([06](06-layers.md)), and carries an all-creature-types
+Subtypes are not in the signature: a `chars` entry keeps eight subtype ids
+inline ([06](06-layers.md); more is a capacity stall), and carries an all-creature-types
 flag (changeling, CR 702.73); the residual op `HAS_SUBTYPE` scans them. Mana
 value, power, toughness, counters, names and history are residual too.
 
@@ -363,15 +363,17 @@ flowchart LR
   never holds a name. No card of the pinned release prints more than four
   subtypes, so a face has four `u16` cells (0 empty); a fifth refuses the card
   (`engine:subtypes past four`).
-- **Derived.** A `chars` entry's four `subtypes` cells (06-ch-entry) hold a set
-  only after a layer-4 part changed it, marked by `ch_flag::SUBTYPES`; otherwise
-  the face's cells apply, read through the entry's copy value (layer 1 carries
-  them, 707.2; a face-down profile has none, 708.2). More ids than the cells
-  hold is a capacity stall (the spill pool is not built). `diff` reports
-  `CHARS_SUBTYPES` when the cells or the flag change.
+- **Derived.** A `chars` entry's eight `subtypes` cells (06-ch-entry,
+  `OBJECT_SUBTYPE_CELLS`) hold a set only after a layer-4 part changed it,
+  marked by `ch_flag::SUBTYPES`; otherwise the face's cells apply, read through
+  the entry's copy value (layer 1 carries them, 707.2; a face-down profile has
+  none, 708.2). Eight cells hold a face's four plus four added ones (#1994: a
+  fifth, added in layer 4, stalled four-seat games); more is a capacity stall,
+  and an LKI copy carries all eight. A filter candidate carries the same eight.
+  `diff` reports `CHARS_SUBTYPES` when the cells or the flag change.
 - **Cost.** Layer 0 writes nothing for subtypes, so a refresh in a game with no
   subtype-changing effect costs nothing more; a slot a layer-4 subtype part
-  reaches costs one program lookup and at most four compares per id. A filter
+  reaches costs one program lookup and at most eight compares per id. A filter
   test fills the candidate's cells only when the filter has a `SUBTYPE` atom
   (`Filter::reads_subtypes`, a compare per atom): one program lookup per
   candidate, and none for any other filter.
@@ -2026,7 +2028,7 @@ card-data tests are the ones still to migrate.
 | the face release schema is not the one `ogram` lowers | none | build fails; `ogram` matches one schema version exactly |
 | an IR construct has no op pattern | none | refuse, kind `no-lowering`, naming the IR variant |
 | a filter's DNF exceeds 4 clauses | none | shared atoms stay in the signature, the rest goes residual (slower, still correct) |
-| an object carries more than 4 subtypes | 205.3 | a face with more refuses its card at compile (`engine:subtypes past four`); a layer-4 change past four is a capacity stall, counted, until the `chars` spill pool ([06](06-layers.md)) is built |
+| an object carries more than 8 subtypes | 205.3 | a face with more than four refuses its card at compile (`engine:subtypes past four`); a layer-4 change past the entry's eight cells is a capacity stall, counted (#1994) |
 | a keyword has no contract row | 702 | refuse the card, kind `keyword` |
 | a trigger reads its event group on an event with no object subject (damage, draw, life, step, manifest dread, ring) | none | refuse, `engine:event group without a batch of objects` |
 | a keyword grant whose keyword has no signature bit (trample over planeswalkers, equip, fortify, enchant, morph, disguise) | none | refuse, `engine:keyword bit`: the grant would do nothing |
