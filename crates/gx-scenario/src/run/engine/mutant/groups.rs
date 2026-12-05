@@ -173,4 +173,5 @@ groups! {
     eng_keyword::EngKeyword + HOMES + SCOPED + POINTS,
     eng_act_b::EngActB + HOMES + SCOPED + POINTS,
     eng_control::EngControl + HOMES + SCOPED + POINTS,
+    lo7_parts::Lo7Parts + HOMES + SCOPED + POINTS,
 }

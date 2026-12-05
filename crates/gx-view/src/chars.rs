@@ -414,7 +414,15 @@ fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Option<[i16; 3]
         Op::SetTypes => set_field(&mut s, sig::TYPES, 16, p.arg),
         Op::RemoveTypes => set_field(&mut s, sig::TYPES, 16, types & !p.arg),
         Op::AddColors => set_field(&mut s, sig::COLOURS, 8, colour_byte(col | p.arg)),
-        Op::SetColors => set_field(&mut s, sig::COLOURS, 8, colour_byte(p.arg)),
+        Op::SetColors => {
+            // CR 202.2f, 105.3: an effect that sets a colour replaces the old ones.
+            let keep = if gx_state::mutant::on("colour-set-keeps-old") {
+                col
+            } else {
+                0
+            };
+            set_field(&mut s, sig::COLOURS, 8, colour_byte(keep | p.arg));
+        }
         // Protection's quality rides in `arg` bits 48 to 55 (702.16a).
         Op::AddKeywords => {
             set_field(&mut s, sig::KEYWORDS, 48, kw | p.arg);
