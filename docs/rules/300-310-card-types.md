@@ -86,7 +86,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 303.4a | An Aura spell targets per its enchant ability | `gx-compile::keyword` enchant row: target slot, with a controller patch for "you control" or "an opponent controls" (`gx-compile::mech`, `Program::enchant_controller`; `scenarios/303/an-aura-enchants-only-a-creature-its-controller-controls.scn`) | `compile` | follows |
 | 303.4b | Enchanted object or player | `gx-compile::filter` atom attached-to | `filter` | follows |
 | 303.4c | An illegally attached Aura goes to the graveyard | `gx-core::control::sba` (704.5m) | `check` | follows |
-| 303.4d | An Aura cannot enchant itself; an Aura creature enchants nothing | `gx-core::control::sba` (704.5m) | `check` | not-impl |
+| 303.4d | An Aura cannot enchant itself; an Aura creature enchants nothing | `gx-view::sba_cand::attach` (704.5p unattaches an attached creature, 704.5m then puts the unattached Aura into the graveyard); an attach effect refuses a host equal to its object (`gx-core::exec::attach`, not yet proven by a scenario: a mutant that lifts it fails by an exec refusal, not an expectation); scenario `an-aura-that-is-also-a-creature-enchants-nothing`, mutant `AuraCreatureEnchants` (`lo7_more`) | `check` | not-impl; gx partial: the Aura-creature half is proven through a scenario word; no lowering emits it |
 | 303.4e | Aura controller is separate from the enchanted object's | `gx-state::store` `CONTROLLER` | `table` | unknown; gx follows: `CONTROLLER` per object; crate tests `gx-core/tests/fx8_leave.rs`, `departure_walks.rs` cite it |
 | 303.4f | An Aura entering without being cast: its controller chooses what it enchants | `gx-core::control::choose` as the Aura enters (not a target) | `decision` | follows |
 | 303.4g | No legal object to enchant: the Aura stays where it is | `gx-core::exec` move op refuses the move | `op` | follows |
@@ -137,7 +137,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 307.3 | Spell types | `gx-prog::table` | `table` | follows |
 | 307.4 | Sorceries cannot enter the battlefield | `gx-core::act::entering` drops a face-up move of a sorcery card onto the battlefield (CR 400.4a); `gx-core::exec::faces` `create_token` refuses token copies of a sorcery | `op` | follows |
 | 307.5 | "Only as a sorcery" timing | `gx-front::lower::ability` limits (`sorcery`) lowers the restriction, `gx-compile::layout` carries it; `gx-view::cast_cand` and `control::activate` timing | `check` | follows |
-| 307.5a | "Any time a sorcery couldn't have been cast" checks timing only | residual op `WAS_SORCERY_TIMING` reading the cast record | `filter` | follows |
+| 307.5a | "Any time a sorcery couldn't have been cast" checks timing only | none built: the op `WAS_SORCERY_TIMING` is declared in `gx-prog::op` but `gx-core::exec::route` routes it as unsupported (`gx-core/tests/exec_routes.rs`), and no lowering emits it | `filter` | follows; gx unbuilt: no engine reads whether a sorcery could have been cast |
 | 308 | Group title | none | `definition` | none |
 | 308.1 | Kindred cards cast and resolve as their other type | `gx-prog::table` kindred row | `table` | follows |
 | 308.2 | Kindred subtypes are creature types | `gx-prog::table` subtype sets | `table` | follows |

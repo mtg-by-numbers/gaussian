@@ -20,6 +20,9 @@ pub(super) struct Row {
     pub(super) face: Face,
     pub(super) timing: Timing,
     pub(super) cost: Pips,
+    /// Its hybrid and Phyrexian symbols in printed order (CR 107.4e, 107.4f;
+    /// `Program::flex_pips`).
+    pub(super) flex: Vec<gx_prog::spell::FlexPip>,
     pub(super) targets: Vec<Target>,
     pub(super) ops: Vec<Op>,
     pub(super) spell: bool,

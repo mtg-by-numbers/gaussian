@@ -36,7 +36,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::UnkickedAnnouncesKickedTarget,
-        &["702.33g"],
+        &["702.33g", "601.4"],
         &["an-unkicked-spell-announces-no-kicked-only-target"],
     ),
     (
