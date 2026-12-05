@@ -41,6 +41,7 @@ pub use faces::compile_card;
 mod identity;
 use identity::cost_colours;
 pub use identity::{deck_facts, identity, identity_of};
+mod atkwith;
 pub(crate) mod copy;
 mod keyword;
 mod kicked;
@@ -414,7 +415,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     if let T::CountersPut { counter, .. } = ev {
         this |= counters::this_bits(*counter, nth);
     }
-    let (cond, once) = nth::cond(on, nth, once, counters, body, st)?;
+    let (cond, once) = atkwith::cond(ev, nth::cond(on, nth, once, counters, body, st)?, this, st)?;
     let this = manatrig::finish(this | once, cond, for_mana)?;
     Ok(TriggerRow {
         on,
@@ -488,12 +489,24 @@ fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         T::Chapter(_) => (On::Chapter, seat::ANY, &ME),
         // CR 701.27f: "whenever this transforms" is about the transformed object.
         T::Transforms(f) => (On::Transforms, seat::ANY, f),
-        // Seam 12-04 (SEAM-LAY-1): built by the layout lanes; seam M1Z-14
-        // (`AttacksWith`): built by M1Z-14's behaviour lane.
-        T::UnlocksThisDoor | T::FullyUnlocks(_) | T::Mutates(_) | T::AttacksWith { .. } => {
+        // Seam 12-04 (SEAM-LAY-1): built by the layout lanes.
+        T::UnlocksThisDoor | T::FullyUnlocks(_) | T::Mutates(_) => {
             return Err(pending::trigger(ev));
         }
         T::OnceEachTurn(..) => return Err("engine:nested once each turn".into()),
+        // CR 508.1a, 508.3a: the attacker's controller is the attacking
+        // player; `atkwith::cond` counts the declaration.
+        T::AttacksWith {
+            players, attackers, ..
+        } => (
+            On::Attacks,
+            if crate::toggle::on("attacks-with-ignores-player") {
+                seat::ANY
+            } else {
+                seat_of(players)?
+            },
+            attackers,
+        ),
     })
 }
 

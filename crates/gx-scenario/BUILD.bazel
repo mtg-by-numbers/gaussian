@@ -57,6 +57,7 @@ rust_binary(
     deps = [
         ":gx_scenario",
         "//crates/gx-alloc:gx_alloc",
+        "//crates/gx-state:gx_state",
     ],
 )
 

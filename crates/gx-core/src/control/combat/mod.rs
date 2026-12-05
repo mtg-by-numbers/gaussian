@@ -293,6 +293,7 @@ pub fn is<G: EmitStore + ?Sized>(g: &mut G, c: &Combatant, role: u8) -> bool {
     mine == role
         || (role == combat_role::BLOCKER
             && mine == combat_role::ATTACKED
+            && !gx_state::mutant::on("blocker-role-rejects-attacked-row")
             && g.regions()
                 .slots
                 .get(s as usize)
@@ -406,7 +407,8 @@ fn leaves_as(types: u16, controller: u8, flags: u8, active: u8, def: u8, status:
         combat_role::ATTACKED => {
             let blocks =
                 creature && status & status::BLOCKING != 0 && def & (1u8 << (controller & 7)) != 0;
-            types & (ty::PLANESWALKER | ty::BATTLE) == 0 && !blocks
+            types & (ty::PLANESWALKER | ty::BATTLE) == 0
+                && (!blocks || gx_state::mutant::on("attacked-blocker-leaves-combat"))
         }
         _ => false,
     }
