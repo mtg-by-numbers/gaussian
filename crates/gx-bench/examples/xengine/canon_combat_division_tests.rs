@@ -509,3 +509,118 @@ fn more_than_sixteen_blockers_stop_the_game() {
     assert!(r.trace.contains("combat division over cap"), "{}", r.trace);
     assert!(divisions(&r.trace).is_empty(), "{}", r.trace);
 }
+
+/// The engine's combat row of the attacker in `slot`.
+fn row_of(sess: &mut CanonSession<'_, CombatBook>, slot: u16) -> Option<u32> {
+    let n = gx_core::control::combat::n_rows(sess.g);
+    (0..n).find_map(|i| {
+        let c = gx_core::control::combat::row(sess.g, i)?;
+        (gx_state::store::ObjRef::from_u32(c.obj).slot == slot).then_some(i as u32)
+    })
+}
+
+/// Canon "Arrange, division and unless": two attackers of one damage step
+/// each divide over two blockers (CR 510.1c); the divisions are posed in
+/// ascending canonical attacker ref, not the engine's row order. The attacker
+/// in the higher slot is created first, so it has the lower created ref
+/// (`0x4000 + n` in creation order) and its row comes second: its three
+/// points are posed first, then the other attacker's.
+#[test]
+fn two_attackers_divide_in_ascending_attacker_ref() {
+    with_session(CanonKind::Fixed, |sess, o| {
+        let a = gx_core::control::step::active(sess.g);
+        let def = (a + 1) % 4;
+        let first_ref = create(sess, CARD_THREE, a, 420);
+        let first_row = create(sess, CARD_THREE, a, 400);
+        assert!(first_row < first_ref, "row order is slot order");
+        let r_ref = sess.refs.ref_of(sess.g, first_ref).expect("ref");
+        let r_row = sess.refs.ref_of(sess.g, first_row).expect("ref");
+        assert!(r_ref < r_row, "created first, lower ref");
+        let blockers: Vec<u16> = (0..4)
+            .map(|i| create(sess, CARD_BEAR, def, 430 + i))
+            .collect();
+        let refs: Vec<u16> = blockers
+            .iter()
+            .map(|&s| sess.refs.ref_of(sess.g, s).expect("ref"))
+            .collect();
+        // blockers 0 and 1 block the lower-ref attacker, 2 and 3 the other
+        let blocks = [first_ref, first_ref, first_row, first_row];
+        let (mut attacked, mut blocked, mut o) = (0, 0, o);
+        for _ in 0..3000 {
+            let Outcome::Decision(d) = o else {
+                panic!("game ended")
+            };
+            if d.kind == DecisionKind::Choose && d.topic == Topic::Plain {
+                let mut next = Outcome::Decision(d);
+                while let Outcome::Decision(d) = next {
+                    if !(d.kind == DecisionKind::Choose && d.topic == Topic::Plain) {
+                        break;
+                    }
+                    next = sess.handle_decision(d).expect("damage ask");
+                    assert!(!sess.stopped, "stopped: {}", sess.out.trace);
+                }
+                let ds = divisions(&sess.out.trace);
+                assert_eq!(ds.len(), 6, "three points each: {}", sess.out.trace);
+                for (i, dr) in ds.iter().enumerate() {
+                    let want = if i < 3 {
+                        [refs[0], refs[1]]
+                    } else {
+                        [refs[2], refs[3]]
+                    };
+                    let got: Vec<u16> = options_of(&sess.out.trace, dr.k)
+                        .iter()
+                        .map(|&c| unpack(c).b)
+                        .collect();
+                    assert_eq!(
+                        got, want,
+                        "point {i}: the lower-ref attacker's blockers first"
+                    );
+                }
+                return;
+            }
+            let mut buf = [0u32; 1024];
+            let n = sess.list_codes(&d, &mut buf);
+            let find = |f: &dyn Fn(u32) -> bool| buf[..n].iter().position(|&c| f(c));
+            let pick = match d.kind {
+                DecisionKind::DeclareAttackers if attacked < 2 => {
+                    attacked += 1;
+                    find(&|c| {
+                        class_of(c) == class::ATTACK
+                            && [first_ref, first_row]
+                                .iter()
+                                .any(|&s| (c & 0xFF_FFFF) == (u32::from(s) << 12 | u32::from(def)))
+                    })
+                    .unwrap_or_else(|| panic!("attack offered: {:x?}", &buf[..n]))
+                }
+                DecisionKind::DeclareBlockers if blocked < 4 => {
+                    let (s, at) = (blockers[blocked], blocks[blocked]);
+                    blocked += 1;
+                    let Some(row) = row_of(sess, at) else {
+                        let n = gx_core::control::combat::n_rows(sess.g);
+                        let rows: Vec<(u32, u8)> = (0..n)
+                            .filter_map(|i| gx_core::control::combat::row(sess.g, i))
+                            .map(|c| (c.obj, c.flags))
+                            .collect();
+                        panic!(
+                            "attacker row of slot {at}: rows {rows:x?}, codes {:x?}",
+                            &buf[..n]
+                        );
+                    };
+                    find(&|c| {
+                        class_of(c) == class::BLOCK
+                            && (c & 0xFF_FFFF) >> 12 == u32::from(s)
+                            && c & 0xFFF == row
+                    })
+                    .expect("block offered")
+                }
+                DecisionKind::DeclareAttackers | DecisionKind::DeclareBlockers => {
+                    find(&|c| class_of(c) == class::DONE).expect("done")
+                }
+                DecisionKind::Priority => find(&|c| class_of(c) == class::PASS).expect("pass"),
+                _ => 0,
+            };
+            o = sess.apply_native(&d, pick as u16).expect("apply");
+        }
+        panic!("no damage ask")
+    })
+}
