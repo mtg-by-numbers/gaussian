@@ -109,16 +109,13 @@ impl Hooks for M {
         _b: &super::Before,
         _saved: Option<&dyn Any>,
     ) -> Result<(), Refusal> {
-        match self {
-            M::ShieldMadeTooLate => {
-                for k in live_shields(g) {
-                    let r = g.g.regions();
-                    if r.shields[k].flags & shield_flag::BODY != 0 {
-                        r.shields[k].remaining = 0;
-                    }
+        if self == M::ShieldMadeTooLate {
+            for k in live_shields(g) {
+                let r = g.g.regions();
+                if r.shields[k].flags & shield_flag::BODY != 0 {
+                    r.shields[k].remaining = 0;
                 }
             }
-            _ => {}
         }
         Ok(())
     }
