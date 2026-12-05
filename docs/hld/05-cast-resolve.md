@@ -894,8 +894,13 @@ answering the window with those abilities in slot order, less the
   ability when flexible): at the next opening that source is tapped and its
   mana is in the pool, so the optimal subset is the same set minus that
   source. Each source is chosen at most once, and the rule reads only the
-  store and `chars`, so one state gives one plan. When the search's candidate
-  cap (`MAX_CANDS`), node budget (`MAX_NODES`), or a non-uniform multi-ability
+  store and `chars`, so one state gives one plan. Interchangeable sources (the
+  same creature flag and the same mana: many basics of one type) are walked
+  as one class: by the third key, a best set holds a class's lowest slots, so
+  the search picks how many of each class to take, never which ones. The set
+  it finds is the one the walk over every subset finds; only the nodes spent
+  fall, so a large cost over many basics stays inside the budget. When the
+  search's candidate cap (`MAX_CANDS`), node budget (`MAX_NODES`), or a non-uniform multi-ability
   source makes `plan::best` return `None`, the engine falls back to the
   flexible step below (when the program has flexible sources) and then to the
   greedy loop (fewest types, ties by lowest slot, coloured pips in W, U, B, R,
