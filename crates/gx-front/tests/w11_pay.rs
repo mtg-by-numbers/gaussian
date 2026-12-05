@@ -150,3 +150,24 @@ fn payment_chosen_lowers_to_paid() {
         Some("Condition::PlayerDid")
     );
 }
+
+/// CR 701.4a: "you may behold a Dragon" (`71cb48e2`) is a payment whose one
+/// part is `CostPart::Behold` with the type as its quality; a count past one
+/// keeps a refusal by name.
+#[test]
+fn a_behold_is_a_part() {
+    let parts = r#"[{"Behold":{"count":{"args":1,"kind":"Constant"},"what":{"args":{"family":"CardsInHand","form":"IsCreatureType","operands":[{"args":{"family":"CreatureType","form":"Dragon"},"kind":"Vocabulary"}]},"kind":"Term"}}}]"#;
+    let e = ability::effect(&op(YOU, true, parts)).expect("lowers");
+    let Effect::Pay(p) = e else { panic!("{e:?}") };
+    assert_eq!(
+        p.cost.parts,
+        vec![CostPart::Behold(gx_ir::filter::Filter::Subtype(
+            "Dragon".into()
+        ))]
+    );
+    let two = parts.replace(r#""args":1,"kind""#, r#""args":2,"kind""#);
+    assert_eq!(
+        ability::effect(&op(YOU, true, &two)).err().as_deref(),
+        Some("shape:behold count")
+    );
+}
