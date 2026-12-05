@@ -46,7 +46,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 107.18 | Pawprint modes | `gx-compile::routine` modal budget | `compile` | follows |
 | 108 | Group title | none | `definition` | none |
 | 108.1 | Oracle wording governs | `gx-front::ogram` | `front` | n/a |
-| 108.2-108.2b | "Card" means a card; tokens are not cards | `gx-front::lower::filter` lowers the release's "not a token" test of "card"; `gx-compile::filter` card predicate (token status bit clear) | `compile` | partial: 108.2 follows (scenario `a-token-is-not-a-card-for-card-text`); 108.2a and 108.2b open |
+| 108.2-108.2b | "Card" means a card; tokens are not cards | `gx-front::lower::filter` lowers the release's "not a token" test of "card"; `gx-compile::filter` card predicate (token status bit clear); gx follows 108.2b: scenario `a-token-is-not-a-card-for-card-text` against wrong compile `TokenFilterReadsSpell` | `compile` | partial: 108.2 follows (scenario `a-token-is-not-a-card-for-card-text`); 108.2a and 108.2b open |
 | 108.3-108.3b | The owner of a card | `gx-state::store` slot `owner` | `table` | follows |
 | 108.4-108.4a | Cards without a controller; asking for one gives the owner | `gx-state::store` slot `controller` valid on battlefield and stack; reads fall back to `owner` | `table` | follows |
 | 108.5 | Nontraditional cards start in the command zone | `gx-core::control::game` | `frame` | n/a |
