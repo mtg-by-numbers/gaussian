@@ -44,6 +44,8 @@ gx_alloc::install!();
 
 #[path = "stall_repro/blob.rs"]
 mod blob;
+#[path = "stall_repro/loops.rs"]
+mod loops;
 #[path = "../examples/play/mod.rs"]
 mod play;
 #[path = "stall_repro/pools.rs"]

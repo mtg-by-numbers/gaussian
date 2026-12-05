@@ -102,6 +102,20 @@ fn push_casting(d: &Def, ids: &mut Ids, mutation: Mutation, row: &mut Row) -> Re
         });
     }
     push_addl_leg(d, ids, mutation, row)?;
+    // CR 118.9, 601.2b, 601.2h: an alternative cost that taps permanents, as
+    // the front lowers it: the mana part in `pips`, the tap as the record's leg.
+    if let Some(a) = &w.alt_tap {
+        row.casting.push(Casting {
+            flags: casting::flag::ALTERNATIVE,
+            pips: pips(&a.mana, false)?,
+            alt: Leg {
+                kind: leg::TAP_UNTAPPED,
+                n: a.n,
+                filter: words::words_filter(&a.filter, 0, ids, mutation)?,
+            },
+            ..Default::default()
+        });
+    }
     if let Some(m) = &w.multikicker {
         row.casting.push(Casting {
             flags: casting::flag::MULTI,

@@ -1,0 +1,68 @@
+# Four seats. "The player activates mana abilities" before paying the total
+# cost, and "the player pays the total cost" in any order they choose (CR
+# 601.2g, 601.2h): a cost that cannot be paid cannot be chosen (CR 601.2b).
+# A sorcery whose alternative cost is {R} and tapping an untapped land is cast
+# by a seat with two lands, one that makes the red mana and one that makes
+# only colourless mana. Tapping the red land for the cost would leave the {R} unpayable and
+# the cast abandoned every time it was tried, so only the other land is
+# offered for the tap, and the red land then pays the mana.
+scenario a-tapped-cost-leaves-the-mana-payable
+cites 601.2g
+source cr-rule 601.2h
+seats 4
+format commander
+tag cast cost alternative
+def "Ember Field" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Quiet Rite" sorcery cost {1}{R} alt-tap "land" 1 "{R}" target permanent does "DESTROY r0; RET"
+def "Old Mill" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}
+def "Far Hill" land
+
+[setup]
+card p1 battlefield "Ember Field" as @field
+card p1 battlefield "Old Mill" as @mill
+card p1 hand "Quiet Rite" as @rite
+card p2 battlefield "Far Hill" as @hill
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @rite
+
+[actions]
+p1 cast @rite
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @hill
+
+[actions]
+p1 choose @hill
+
+[expect]
+decision p1 choose
+offered choose @mill
+not-offered choose @field
+
+[actions]
+p1 choose @mill
+
+[expect]
+tapped @mill
+untapped @field
+
+[actions]
+p1 activate @field
+
+[expect]
+tapped @field
+zone @rite stack

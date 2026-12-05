@@ -10,6 +10,7 @@
 //! Parsing is tooling: it allocates.
 
 pub mod ability;
+pub mod alt_tap;
 pub mod attach;
 pub mod count_reduce;
 pub mod cr2_choose;
@@ -184,6 +185,12 @@ pub const WORD_GROUPS: &[WordGroup] = &[
         triggers: cr2_costs::TRIGGERS,
         words: cr2_costs::WORDS,
         check: cr2_costs::check,
+    },
+    WordGroup {
+        name: "alt_tap",
+        triggers: &[],
+        words: alt_tap::WORDS,
+        check: alt_tap::check,
     },
     WordGroup {
         name: "cr2_queries",

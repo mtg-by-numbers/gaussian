@@ -106,6 +106,8 @@ pub struct Cr2CostsWords {
     /// `additional-discard N ["{1}"]` or `additional-sacrifice "FILTER" N
     /// ["{1}"]`: a required additional cost paid while casting (CR 601.2b, 118.8).
     pub addl_leg: Option<AddlLegWord>,
+    /// `alt-tap "FILTER" N ["{1}"]` (`words::alt_tap`): an alternative cost that taps permanents.
+    pub alt_tap: Option<super::alt_tap::AltTapWord>,
     /// `multikicker "{1}"`: optional multikicker cost (CR 702.33c).
     pub multikicker: Option<String>,
     /// `gift`: the spell has gift (CR 702.174a).
@@ -708,6 +710,7 @@ pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
         + w.kickers.len()
         + usize::from(w.kicker_sac.is_some())
         + usize::from(w.addl_leg.is_some())
+        + usize::from(w.alt_tap.is_some())
         + usize::from(w.multikicker.is_some())
         + w.affinity.len()
         + w.affinity_subtype.len()
