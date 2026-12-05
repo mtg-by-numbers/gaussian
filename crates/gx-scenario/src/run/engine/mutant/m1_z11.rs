@@ -36,7 +36,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::AttackedClearedOnRemoval,
-        &["506.4"],
+        &["508.7a"],
         &["a-creature-that-attacked-you-still-did-after-it-left-combat"],
     ),
 ];

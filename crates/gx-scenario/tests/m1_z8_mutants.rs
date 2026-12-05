@@ -21,7 +21,7 @@ fn mutation(name: &str) -> Mutation {
 fn the_window_not_checked_mutant_fails_at_the_trigger_in_the_wrong_step() {
     let root = ledger::root().expect("repo root");
     let inputs = ledger::inputs(&root).expect("ledger inputs");
-    let file = "508/a-trigger-on-entering-fires-only-in-the-declare-attackers-step.scn";
+    let file = "603/a-trigger-on-entering-fires-only-in-the-declare-attackers-step.scn";
     let path = root.join("scenarios").join(file);
     let clean = run::run_file(&root, &path, &inputs.pin, &mut run::CoreEngine::new());
     assert_eq!(

@@ -4,7 +4,7 @@
 # (CR 508) triggers; one cast in the declare blockers step (CR 509) does not.
 # Four seats.
 scenario a-trigger-on-entering-fires-only-in-the-declare-attackers-step
-cites 508.1 603.4
+cites 603.4
 source cr-rule 508.1
 seats 4
 format commander

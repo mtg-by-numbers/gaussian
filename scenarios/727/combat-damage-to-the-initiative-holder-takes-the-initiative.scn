@@ -48,5 +48,6 @@ p4 pass
 [expect]
 designated p1 initiative
 not-designated p3 initiative
-events Designate 1
+# Three: the initiative, and each attacker's declared player (CR 508.7a).
+events Designate 3
 events Undesignate 1

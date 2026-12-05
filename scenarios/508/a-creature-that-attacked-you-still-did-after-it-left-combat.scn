@@ -9,7 +9,7 @@
 # and not the one declared against the third seat; the second, cast in the
 # second combat phase, counters nothing.
 scenario a-creature-that-attacked-you-still-did-after-it-left-combat
-cites 508.7a 506.4
+cites 508.7a
 source cr-rule 508.7a
 seats 4
 format commander
