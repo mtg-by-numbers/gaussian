@@ -24,6 +24,11 @@
 //! `search-tree-100-skip-opp2-pay3-leaf1-settle`. `search-tree-tt-<sims>` is an alias of
 //! `search-tree-<sims>-tt`. The flat strategy takes no suffix.
 //!
+//! The last tree suffix, `-hbot` (SRCH-WALK1), is not a [`Config`] field: the
+//! tree walks with `hbot` (its card facts attached, [`WithFacts`]) instead of
+//! `heuristic`, and the arm's own base answers come from `hbot` too. See
+//! [`Walk`].
+//!
 //! Every tree search adds to process-wide counters that [`report`] prints at
 //! the end of a run (the cost row: searches, nodes, decisions walked and
 //! replayed). No clock is read.
@@ -32,7 +37,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use gx_core::control::{Decision, DecisionKind};
 use gx_core::legal::class_of;
+use gx_encode::facts::CardFacts;
 use gx_policy::Ctx as PolCtx;
+use gx_policy::{Hbot, Policy, WithFacts};
 use gx_search::sim::flat;
 use gx_search::sim::walk::searched;
 use gx_search::sim::{Config, Leaf, Never, Root, SearchCtx, Settle};
@@ -51,7 +58,7 @@ const TT_ENTRIES: u32 = 4096;
 /// The accepted forms, for an error text.
 pub const FORMS: &str = "search-flat, search-flat-<sims>, search-tree, search-tree-<sims>, \
      and on the tree after the simulations the suffixes -tt, -skip, -opp<N> (0..=6), -pay<N> \
-     (1..=3), -leaf1, -settle, in that order, each once; search-tree-tt[-<sims>] is an alias of \
+     (1..=3), -leaf1, -settle, -hbot, in that order, each once; search-tree-tt[-<sims>] is an alias of \
      search-tree[-<sims>]-tt";
 
 /// Which search an arm runs.
@@ -63,16 +70,33 @@ pub enum Kind {
     Tree,
 }
 
-/// The searcher an arm holds.
+/// The policy a tree walks its simulations with, and the arm answers its
+/// own non-searched decisions with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Walk {
+    /// The registry's `heuristic` (the default).
+    Heuristic,
+    /// `hbot`, with the run's card facts attached (`-hbot`).
+    Hbot,
+}
+
+/// The searcher an arm holds. The `hbot` tree is boxed: it carries five
+/// copies of the walk policy, and the enum stays the size of the others.
 enum Engine<'p> {
     Flat(flat::Searcher<'p>),
     Tree(tree::Searcher<'p>),
+    TreeHbot(Box<tree::Searcher<'p, WithFacts<'p, Hbot>>>),
 }
 
 /// A searching seat.
 pub struct SearchArm<'p> {
     name: String,
     s: Engine<'p>,
+    st: Seat,
+}
+
+/// What a searching seat keeps beside its searcher.
+struct Seat {
     cfg: Config,
     prev: Option<Decision>,
     /// The macro variant of the declaration in progress, if the tree chose
@@ -106,7 +130,13 @@ static CHANGED: [[AtomicU64; 16]; 16] = [const { [const { AtomicU64::new(0) }; 1
 
 /// The settings a search arm name asks for: `None` when it is not a `search-`
 /// name, `Some(Err)` when it is one in no accepted form.
+#[cfg(test)]
 pub fn config(name: &str) -> Option<Result<(Kind, Config), String>> {
+    spec(name).map(|r| r.map(|(kind, cfg, _)| (kind, cfg)))
+}
+
+/// [`config`] and the walk policy (`-hbot`) the name asks for.
+pub fn spec(name: &str) -> Option<Result<(Kind, Config, Walk), String>> {
     let rest = name.strip_prefix("search-")?;
     let bad = || format!("no search arm called {name:?}; the accepted forms are {FORMS}");
     let (kind, n) = if let Some(n) = rest.strip_prefix("flat") {
@@ -128,10 +158,11 @@ fn digits(s: &str) -> Option<u32> {
 }
 
 /// The settings behind `rest`, what follows `flat` or `tree`: `-<sims>`, then
-/// on the tree `-tt`, `-skip`, `-opp<N>`, `-pay<N>`, `-leaf1`, `-settle`, each at most once and in
+/// on the tree `-tt`, `-skip`, `-opp<N>`, `-pay<N>`, `-leaf1`, `-settle`, `-hbot`, each at most once and in
 /// that order. `-tt` before `-<sims>` is the one alias.
-fn parse(kind: Kind, rest: &str) -> Option<(Kind, Config)> {
+fn parse(kind: Kind, rest: &str) -> Option<(Kind, Config, Walk)> {
     let mut cfg = Config::DEFAULT;
+    let mut walk = Walk::Heuristic;
     let mut toks = rest.split('-');
     if toks.next() != Some("") {
         return None;
@@ -175,6 +206,10 @@ fn parse(kind: Kind, rest: &str) -> Option<(Kind, Config)> {
                 cfg.leaf_settle = Settle::Stack;
                 6
             }
+            "hbot" if kind == Kind::Tree => {
+                walk = Walk::Hbot;
+                7
+            }
             _ => {
                 // The simulations: first, or right after an aliased `-tt`.
                 let n = digits(t).filter(|&n| n > 0)?;
@@ -192,17 +227,28 @@ fn parse(kind: Kind, rest: &str) -> Option<(Kind, Config)> {
         }
         rank = r;
     }
-    Some((kind, cfg))
+    Some((kind, cfg, walk))
 }
 
 /// A fresh search arm called `name` over `program`, or `None` for a name that
 /// is not a `search-` one.
-pub fn of<'p>(name: &str, program: &'p dyn Program) -> Option<Result<Box<dyn Arm + 'p>, String>> {
-    Some(config(name)?.map(|(kind, cfg)| {
-        let base = Bot::of("heuristic").expect("the registry has a heuristic");
-        let s = match kind {
-            Kind::Flat => Engine::Flat(flat::Searcher::new(program)),
-            Kind::Tree => {
+///
+/// `facts` is the run's table (built once, borrowed by every arm); the `hbot`
+/// walk attaches it, the others ignore it.
+pub fn of<'p>(
+    name: &str,
+    program: &'p dyn Program,
+    facts: &'p CardFacts,
+) -> Option<Result<Box<dyn Arm + 'p>, String>> {
+    Some(spec(name)?.map(|(kind, cfg, walk)| {
+        let base = match walk {
+            Walk::Heuristic => "heuristic",
+            Walk::Hbot => "hbot",
+        };
+        let base = Bot::of(base).expect("the registry has the walk's policy");
+        let s = match (kind, walk) {
+            (Kind::Flat, _) => Engine::Flat(flat::Searcher::new(program)),
+            (Kind::Tree, Walk::Heuristic) => {
                 let mut s = tree::Searcher::new(program);
                 if cfg.tt {
                     // The table's only allocation, before the first run.
@@ -210,14 +256,24 @@ pub fn of<'p>(name: &str, program: &'p dyn Program) -> Option<Result<Box<dyn Arm
                 }
                 Engine::Tree(s)
             }
+            (Kind::Tree, Walk::Hbot) => {
+                let pol = WithFacts::new(Hbot::new(), facts);
+                let mut s = tree::Searcher::with_policy(program, pol);
+                if cfg.tt {
+                    s.tt_reserve(TT_ENTRIES);
+                }
+                Engine::TreeHbot(Box::new(s))
+            }
         };
         Box::new(SearchArm {
             name: name.to_owned(),
             s,
-            cfg,
-            prev: None,
-            decl: None,
-            base,
+            st: Seat {
+                cfg,
+                prev: None,
+                decl: None,
+                base,
+            },
         }) as Box<dyn Arm + 'p>
     }))
 }
@@ -303,19 +359,17 @@ fn continues(dec: &Decision, prev: Option<&Decision>) -> bool {
             .is_some_and(|p| (p.kind, p.answerer, p.frame) == (dec.kind, dec.answerer, dec.frame))
 }
 
-impl SearchArm<'_> {
+impl Seat {
     /// The tree's answer at `dec`: a search at a searched point, the kept
-    /// macro variant inside a declaration, the heuristic elsewhere.
-    fn tree_answer(
+    /// macro variant inside a declaration, the walk policy's answer elsewhere.
+    fn tree_answer<P: Policy + Clone>(
         &mut self,
+        s: &mut tree::Searcher<'_, P>,
         pos: &mut Pos<'_, '_>,
         dec: &Decision,
         codes: &[u32],
         cx: &PolCtx,
     ) -> u16 {
-        let Engine::Tree(s) = &mut self.s else {
-            unreachable!("a tree arm holds a tree");
-        };
         let decl = declaration(dec);
         // The heuristic answers every declaration decision, so its block
         // memory follows the declaration; its answer is the fallback.
@@ -357,27 +411,29 @@ impl Arm for SearchArm<'_> {
     }
 
     fn reset(&mut self, seed: u64, seat: u8) {
-        self.base.reset(seed, seat);
-        self.prev = None;
-        self.decl = None;
+        self.st.base.reset(seed, seat);
+        self.st.prev = None;
+        self.st.decl = None;
     }
 
     fn answer(&mut self, pos: &mut Pos<'_, '_>, dec: &Decision, codes: &[u32], cx: &PolCtx) -> u16 {
+        let st = &mut self.st;
         let choice = match &mut self.s {
-            Engine::Tree(_) => self.tree_answer(pos, dec, codes, cx),
+            Engine::Tree(s) => st.tree_answer(s, pos, dec, codes, cx),
+            Engine::TreeHbot(s) => st.tree_answer(&mut **s, pos, dec, codes, cx),
             Engine::Flat(s) => {
                 let prev: Option<(DecisionKind, u8, u16)> =
-                    self.prev.map(|p| (p.kind, p.answerer, p.frame));
+                    st.prev.map(|p| (p.kind, p.answerer, p.frame));
                 if searched(dec, prev) {
                     let root = Root::new(&*pos.g, &*pos.d, pos.program, *dec, codes);
-                    s.run(&root, &SearchCtx { seed: cx.seed }, &self.cfg, &mut Never)
+                    s.run(&root, &SearchCtx { seed: cx.seed }, &st.cfg, &mut Never)
                         .choice
                 } else {
-                    self.base.answer(pos, dec, codes, cx)
+                    st.base.answer(pos, dec, codes, cx)
                 }
             }
         };
-        self.prev = Some(*dec);
+        st.prev = Some(*dec);
         choice
     }
 }
@@ -484,6 +540,19 @@ mod tests {
                 ..Config::DEFAULT
             }
         );
+        let hb = |n: &str| spec(n).unwrap().map(|(_, c, w)| (c, w));
+        let (c, w) = hb("search-tree-100-leaf1-settle-hbot").unwrap();
+        assert_eq!(
+            (c.sims, c.leaf, c.leaf_settle),
+            (100, Leaf::Played, Settle::Stack)
+        );
+        assert_eq!(w, Walk::Hbot);
+        let (c, w) = hb("search-tree-hbot").unwrap();
+        assert_eq!((c, w), (Config::DEFAULT, Walk::Hbot));
+        let (c, w) = hb("search-tree-tt-100-hbot").unwrap();
+        assert!(c.tt && c.sims == 100 && w == Walk::Hbot);
+        assert_eq!(hb("search-tree-100").unwrap().1, Walk::Heuristic);
+        assert_eq!(config("search-tree-100-hbot").unwrap().unwrap().1.sims, 100);
         let (_, c) = config("search-tree-100-pay2-settle").unwrap().unwrap();
         assert!(c.payment_plans == 2 && c.leaf_settle == Settle::Stack && c.leaf == Leaf::Plain);
         let (_, c) = config("search-tree-100-tt-skip-opp6-pay1")
@@ -504,6 +573,12 @@ mod tests {
             "search-tree-100-leaf1-leaf1",
             "search-tree-100-settle-settle",
             "search-tree-100-leaf2",
+            "search-tree-100-hbot-settle",
+            "search-tree-100-hbot-hbot",
+            "search-tree-100-hbot-leaf1",
+            "search-tree-100-hbots",
+            "search-flat-100-hbot",
+            "search-flat-hbot",
             "search-flat-100-leaf1",
             "search-flat-100-settle",
             "search-flat-100-skip",
