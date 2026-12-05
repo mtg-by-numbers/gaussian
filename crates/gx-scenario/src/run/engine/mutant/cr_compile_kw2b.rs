@@ -1,5 +1,6 @@
 //! `gx-scenario::run::engine::mutant::cr_compile_kw2b`: wrong compiles of the dies
-//! and enters keywords (Afterlife, Soulshift, Living weapon). A variant is a
+//! and enters keywords (Afterlife, Soulshift, Living weapon), and (rules chunk
+//! r12) of the partner abilities, the gift kinds and typecycling. A variant is a
 //! one-line wrong branch in `gx-front` behind `toggle::on("name")`, turned on
 //! while the scenario's `oracle` card table is built ([`toggle`] names it).
 
@@ -13,6 +14,23 @@ group! {
     /// Living weapon creates the Germ but never attaches the Equipment (wrong,
     /// CR 702.92a).
     LivingWeaponAttachDropped,
+    /// A card's partner ability writes no pairing, so two partners cannot
+    /// both be a deck's commander (wrong, CR 702.124a, 702.124h).
+    PartnerDropped,
+    /// Every "partner—[text]" ability pairs as plain partner, so different
+    /// texts and partner combine (wrong, CR 702.124f, 702.124i).
+    PartnerTextAsPartner,
+    /// A legendary Background enchantment card is not read as a Background,
+    /// so it cannot be a "choose a Background" commander's pair (wrong,
+    /// CR 702.124k).
+    BackgroundKindDropped,
+    /// A gift's instructions name the caster instead of the chosen player, so
+    /// the caster gets the Food, card, Fish or Treasure (wrong, CR 702.174d,
+    /// 702.174e, 702.174f, 702.174h).
+    GiftToCaster,
+    /// A typecycling ability draws a card instead of searching, as plain
+    /// cycling does (wrong, CR 702.29e).
+    TypecyclingDraws,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenario that
@@ -37,6 +55,36 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.92", "702.92a"],
         &["a-living-weapon-equipment-attaches-to-its-germ"],
     ),
+    (
+        M::PartnerDropped,
+        &["702.124a", "702.124h"],
+        &["two-real-partner-commanders-make-a-legal-hundred-card-deck"],
+    ),
+    (
+        M::PartnerTextAsPartner,
+        &["702.124f", "702.124i"],
+        &["only-the-same-partner-text-pairs-two-real-commanders"],
+    ),
+    (
+        M::BackgroundKindDropped,
+        &["702.124k"],
+        &["a-real-choose-a-background-commander-pairs-only-with-a-background"],
+    ),
+    (
+        M::GiftToCaster,
+        &["702.174d", "702.174e", "702.174f", "702.174h"],
+        &[
+            "a-real-gift-of-a-food-gives-the-chosen-player-a-food",
+            "a-real-gift-of-a-card-makes-the-chosen-player-draw",
+            "a-real-gift-of-a-tapped-fish-gives-the-chosen-player-a-tapped-fish",
+            "a-real-gift-of-a-treasure-gives-the-chosen-player-a-treasure",
+        ],
+    ),
+    (
+        M::TypecyclingDraws,
+        &["702.29e"],
+        &["a-real-basic-landcycling-card-searches-for-a-basic-land"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -44,13 +92,24 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AfterlifeTokenNoFlying, "gx-front::lower::mech"),
     (M::SoulshiftBoundOneOver, "gx-front::lower::mech"),
     (M::LivingWeaponAttachDropped, "gx-front::lower::mech"),
+    (M::PartnerDropped, "gx-compile::layout::identity"),
+    (M::PartnerTextAsPartner, "gx-compile::layout::identity"),
+    (M::BackgroundKindDropped, "gx-compile::layout::identity"),
+    (M::GiftToCaster, "gx-front::lower::filter"),
+    (M::TypecyclingDraws, "gx-front::lower::cycling"),
 ];
 
-/// The toggle name a wrong compile turns on in `gx_front::toggle`.
+/// The toggle name a wrong compile turns on in `gx_front::toggle` and
+/// `gx_compile::toggle`.
 pub const fn toggle(m: M) -> &'static str {
     match m {
         M::AfterlifeTokenNoFlying => "afterlife-token-no-flying",
         M::SoulshiftBoundOneOver => "soulshift-bound-one-over",
         M::LivingWeaponAttachDropped => "living-weapon-attach-dropped",
+        M::PartnerDropped => "partner-dropped",
+        M::PartnerTextAsPartner => "partner-text-as-partner",
+        M::BackgroundKindDropped => "background-kind-dropped",
+        M::GiftToCaster => "gift-to-caster",
+        M::TypecyclingDraws => "typecycling-draws",
     }
 }

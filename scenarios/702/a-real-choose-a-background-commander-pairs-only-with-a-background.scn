@@ -1,0 +1,36 @@
+# Four seats. "Choose a Background" (CR 702.124k): a deck may designate this
+# card (Oracle id 01ab3603-6c2f-4d65-9bb2-da95efdbe622, green) and a
+# legendary Background enchantment card
+# (1682cf24-17a3-49ad-8b6f-9b7f13ebf53c, green) as its two commanders: p1 is
+# legal. A Background cannot be a commander without such a partner: p2's
+# lone Background is refused. Nor may it pair with a legendary creature that
+# is not a Background: p3 pairs two "choose a Background" creatures
+# (1b76a54d-5a9f-4b1b-a075-4b4c4de8ba0a), refused.
+scenario a-real-choose-a-background-commander-pairs-only-with-a-background
+cites 702.124k
+source cr-rule 702.124k
+seats 4
+format commander
+tag commander deck oracle
+def "Grove Keeper" oracle 01ab3603-6c2f-4d65-9bb2-da95efdbe622
+def "Giant Upbringing" oracle 1682cf24-17a3-49ad-8b6f-9b7f13ebf53c
+def "Gloom Ranger" oracle 1b76a54d-5a9f-4b1b-a075-4b4c4de8ba0a
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+commander p1 "Grove Keeper"
+commander p1 "Giant Upbringing"
+card p1 library "Green Wood" x 98
+commander p2 "Giant Upbringing"
+card p2 library "Green Wood" x 99
+commander p3 "Grove Keeper"
+commander p3 "Gloom Ranger"
+card p3 library "Green Wood" x 98
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+deck p1 legal
+deck p2 commander
+deck p3 pairing

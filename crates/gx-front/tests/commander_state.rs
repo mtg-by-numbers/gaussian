@@ -30,7 +30,8 @@ const OWNED_COMMANDER: &str = r#"{"kind":"AllOf","args":[
 #[test]
 fn the_cmdr_family_registers_the_commander_state() {
     assert!(cmdr::KINDS.contains(&"ObjectState::Commander"));
-    assert_eq!(cmdr::VERSION, "cmdr/2");
+    assert_eq!(cmdr::VERSION, "cmdr/3");
+    assert!(cmdr::KINDS.contains(&"Ability::DeckRule"));
     assert!(families::lowered("ObjectState::Commander"));
 }
 

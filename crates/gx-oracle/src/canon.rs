@@ -75,7 +75,11 @@
 //! A recipient takes the points whose picks name it. Combat damage has no
 //! floor, so its sequence is one pick per point of the damage; a total divided
 //! among targets gives each target one point first (CR 601.2d), so its
-//! sequence places only the points above that floor.
+//! sequence places only the points above that floor. When several attackers
+//! of one combat damage step each divide their damage, the divisions are
+//! posed attacker by attacker in ascending canonical attacker ref, every point
+//! of one attacker before the next (CR 510.1 has the attackers assign at once
+//! and fixes no order among them).
 //!
 //! `UNLESS` (`kind::UNLESS`, CR 118.12) is the two-option election: `PAY`
 //! (`act::PAY`) or `DECLINE` (`act::DECLINE`). The payment a `PAY` leads

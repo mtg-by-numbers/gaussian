@@ -5,9 +5,15 @@
 //! (`assign::division` reads the pending ask). The contract (`canon.rs`
 //! "Arrange, division and unless") poses one `ASSIGN` decision per point of
 //! the attacker's damage, the recipient's ref in `b` and its owner flags in
-//! `flags`, the options in ascending code order, purpose 0. The first amount
-//! ask of an attacker poses every point; each ask (that one and the later
-//! ones) is answered from the shares the points made.
+//! `flags`, the options in ascending code order, purpose 0. The engine asks
+//! the attackers of a damage step in its row order; the contract poses their
+//! divisions in ascending canonical attacker ref (`canon.rs` "Arrange,
+//! division and unless"; CR 510.1 fixes no order among them). So the first
+//! amount ask of a step poses every point of every attacker with an open
+//! amount (`assign::open_divisions`), attacker by attacker in ascending ref,
+//! and each ask (that one and the later ones, of any attacker) is answered
+//! from the shares the points made. The plans live until the next decision
+//! that is not a `Choose` (a damage step's asks come back to back).
 //!
 //! Trample design call. The recipients of a point are the attacker's live
 //! blockers and, for a trampler whose attacked recipient is live (CR 702.19b,
@@ -47,10 +53,13 @@ use super::{Cand, CanonSession};
 use crate::canon_state::CountingRng;
 use gx_bench::transition::n4::St;
 
-/// Plan layout in `divide_plan`: the attacker's two halves, then a share per
-/// blocker, then the planeswalker's share (CR 702.19c). Its length differs from a divided cast's plan, so neither reads
-/// the other's.
+/// Plan layout in `combat_plans`, one block per attacker: the attacker's two
+/// halves, then a share per blocker, then the planeswalker's share (CR
+/// 702.19c).
 const HEAD: usize = 2;
+
+/// One attacker's block in `combat_plans`.
+const BLOCK: usize = HEAD + DIVISION_MAX + 1;
 
 /// The target of the trample excess, if any.
 const fn excess_of(dv: &Division) -> Option<u32> {
@@ -105,8 +114,19 @@ impl<P: Program> CanonSession<'_, P> {
             && (self.combat_division(d).is_some() || self.is_combat_amount(d))
     }
 
-    /// Answers one amount ask from the `DIVISION` points, posing them first
-    /// when the attacker's first amount is asked.
+    /// The block of `combat_plans` holding attacker `key`'s shares.
+    fn combat_plan_of(&self, key: u32) -> Option<usize> {
+        self.combat_plans
+            .as_chunks::<BLOCK>()
+            .0
+            .iter()
+            .position(|b| (u32::from(b[0]) | u32::from(b[1]) << 16) == key)
+            .map(|j| j * BLOCK)
+    }
+
+    /// Answers one amount ask from the `DIVISION` points, posing every open
+    /// attacker's first, in ascending canonical attacker ref, when the step's
+    /// first amount is asked.
     pub(super) fn handle_combat_divide(&mut self, d: Decision) -> Result<Outcome, StepError> {
         let mut buf = [0u32; 1024];
         let n = self.list_codes(&d, &mut buf);
@@ -115,19 +135,25 @@ impl<P: Program> CanonSession<'_, P> {
             return Ok(Outcome::Decision(d));
         };
         let key = dv.attacker;
-        let fresh = dv.current == 0
-            || self.divide_plan.len() != HEAD + DIVISION_MAX + 1
-            || (u32::from(self.divide_plan[0]) | u32::from(self.divide_plan[1]) << 16) != key;
-        if fresh && self.plan_combat_division(&d, &dv).is_none() {
-            return Ok(Outcome::Decision(d));
+        if self.combat_plan_of(key).is_none() {
+            self.combat_plans.clear();
+            if self.plan_step_divisions(&d, &dv).is_none() {
+                return Ok(Outcome::Decision(d));
+            }
         }
+        let Some(base) = self.combat_plan_of(key) else {
+            if !self.stopped {
+                self.stop_with(ExceptionClass::Unencodable, "combat division not planned");
+            }
+            return Ok(Outcome::Decision(d));
+        };
         // The planeswalker's amount is the ask past the blockers' (CR 702.19c).
         let at = if dv.current == dv.n {
             DIVISION_MAX
         } else {
             dv.current
         };
-        let share = self.divide_plan.get(HEAD + at).copied();
+        let share = self.combat_plans.get(base + HEAD + at).copied();
         let found = share.and_then(|s| {
             buf[..n]
                 .iter()
@@ -156,6 +182,42 @@ impl<P: Program> CanonSession<'_, P> {
             return None;
         };
         Some(pack(act::ASSIGN, 0, r, 0, owner_flag(owner)))
+    }
+
+    /// Poses the points of every attacker of the step with an open amount
+    /// (`asked` among them), attacker by attacker in ascending canonical ref
+    /// (grain rule 4's order; the CR fixes none, 510.1), and stores each
+    /// one's shares.
+    fn plan_step_divisions(&mut self, d: &Decision, asked: &Division) -> Option<()> {
+        let mut all: Vec<Division> = Vec::new();
+        {
+            let mut env = Env::new(&mut self.rng, self.book, &mut *self.x);
+            let mut log = ();
+            let mut cx =
+                Ctx::<NoJournal, (), St, CountingRng>::new(self.g, self.d, &mut log, &mut env);
+            if let Some(f) = cx.frame(d.frame) {
+                assign::open_divisions(&mut cx, f, |dv| all.push(dv));
+            }
+        }
+        if !all.iter().any(|dv| dv.attacker == asked.attacker) {
+            all.push(*asked);
+        }
+        let mut keyed = Vec::with_capacity(all.len());
+        for dv in all {
+            let Some(r) = self
+                .refs
+                .ref_of_objref(self.g, ObjRef::from_u32(dv.attacker))
+            else {
+                self.stop_with(ExceptionClass::Unencodable, "combat attacker has no ref");
+                return None;
+            };
+            keyed.push((r, dv));
+        }
+        keyed.sort_by_key(|&(r, _)| r);
+        for (_, dv) in &keyed {
+            self.plan_combat_division(d, dv)?;
+        }
+        Some(())
     }
 
     /// Poses every point of the attacker's damage and stores the shares.
@@ -187,13 +249,12 @@ impl<P: Program> CanonSession<'_, P> {
             let ch = self.pose_canon(d.answerer, kind::DIVISION, 0)?;
             shares[usize::from(ch.native_idx)] += 1;
         }
-        self.divide_plan.clear();
-        self.divide_plan.push(dv.attacker as u16);
-        self.divide_plan.push((dv.attacker >> 16) as u16);
-        self.divide_plan
+        self.combat_plans.push(dv.attacker as u16);
+        self.combat_plans.push((dv.attacker >> 16) as u16);
+        self.combat_plans
             .extend(shares[..DIVISION_MAX].iter().map(|&s| s as u16));
         // Past the blockers' shares: the planeswalker's (bit `n`).
-        self.divide_plan.push(shares[dv.n] as u16);
+        self.combat_plans.push(shares[dv.n] as u16);
         Some(())
     }
 }
