@@ -1,0 +1,59 @@
+# A resolving triggered ability that would phase an object out "until this
+# leaves the battlefield" does nothing when the source has already left, after
+# the ability triggered and before it resolved (CR 610.4c): the object does not
+# phase out, and it is not left phased out waiting for a return that no event
+# will make.
+scenario a-triggered-until-phase-out-skips-an-object-when-its-source-left-first
+cites 610.4c
+source cr-rule 610.4c
+seats 4
+format commander
+tag effect delayed phasing multiplayer
+def "Gate Warden" creature 1/1 triggered enters this "RET" target creature where opponent-controls until leaves phase
+def "Unbind" instant cost {W} target permanent does "DESTROY r0; RET"
+def "Field Hound" creature 2/2 keywords defender
+
+[setup]
+card p1 hand "Gate Warden" as @warden
+card p1 hand "Unbind" as @unbind
+mana p1 {W}
+card p2 battlefield "Field Hound" as @hound
+card p3 battlefield "Field Hound" as @hound3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+# The trigger is on the stack aimed at p2's creature; the Warden is destroyed
+# in response, so by the time the trigger resolves its source has left.
+[actions]
+p1 op MOVE @warden battlefield
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @hound
+p1 cast @unbind target @warden
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @warden graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+phased-in @hound
+controller @hound p2
+zone @hound3 battlefield
