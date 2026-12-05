@@ -160,7 +160,7 @@ bot by a margin the run can show, and finishes in worse places.
 ## 4. The same bot as your own crate
 
 The trait is public and the crates build as git dependencies, so the same file compiles
-and plays in a crate of your own, pinned to a gaussian commit. What that crate does not
+and plays in a crate of your own, pinned to a gaussian commit. What that crate
 gets is the same runner: a `gx_policy::Policies` value is the registry, your `main` registers
 the bot into it and hands it to the paired harness (`gx_run::pair::main_with`), and
 `gx_run::botkit::check` holds the bot to the rules the tree's series test does.
