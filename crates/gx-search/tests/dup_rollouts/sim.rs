@@ -222,7 +222,13 @@ impl Flat {
             if !walk::stack_empty(&self.world) {
                 out.leaf_stack += 1;
             }
-            let v = leaf::value(&self.world.g, &mut self.world.d, program, &mut self.world.x);
+            let v = leaf::value_with(
+                &self.world.g,
+                &mut self.world.d,
+                program,
+                &mut self.world.x,
+                cfg.leaf,
+            );
             let key = u64::from(root.codes[usize::from(cand[c])]);
             rec(crate::sample(&mut self.world.g, key, v));
             for (sum, x) in out.value[c].iter_mut().zip(v) {
