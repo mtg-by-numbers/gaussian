@@ -25,6 +25,7 @@ gx_census(
 gx_tests(
     lib = ":gx_compile",
     card_data = [
+        "adventure_rows",
         "anchor_words",
         "census",
         "census_mech",
@@ -32,13 +33,18 @@ gx_tests(
         "fx10_layout_pool",
         "kicked_target_real",
         "saga_rows",
+        "split_mech_rows",
+        "split_rows",
         "support_rows",
     ],
     census_data = [
+        "adventure_rows",
         "census_mech",
         "census_target_reads",
         "fx10_layout_pool",
         "kicked_target_real",
+        "split_mech_rows",
+        "split_rows",
         "support_rows",
     ],
     oracle = ORACLE,

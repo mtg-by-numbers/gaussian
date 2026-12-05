@@ -1,13 +1,16 @@
-//! `gx-bench::real::faces`: the two-faced cards of the real-card program
-//! (CR 712.1; `Program::layout`, `Program::has_faces`).
+//! `gx-bench::real::faces`: the cards with more than one face in the real-card
+//! program (CR 712.1, 716.1, 709.1; `Program::layout`, `Program::has_faces`).
 //!
-//! A transforming or modal double-faced card compiles to one row per face
-//! (`gx_compile::layout::compile_card`). Face 0's row is the card's own row,
-//! its card id; the back face's row is appended after the token rows, so no
-//! card id and no token id moves. A back row is read through its row id
-//! ([`Faces::row_of`]); its routines are named by that id like any row's
-//! (D-1459-29). A back face's name id is its own row id, distinct from every
-//! card's and token's, while `Program::name_count` stays the number of cards.
+//! A transforming or modal double-faced card, an Adventure card and a split
+//! card compile to one row per face (`gx_compile::layout::compile_card`): two
+//! rows for the first three, three for a split card, whose face 0 is the
+//! halves combined (CR 709.4) and whose faces 1 and 2 are its left and right
+//! half. Face 0's row is the card's own row, its card id; the other faces' rows
+//! are appended after the token rows in face order, so no card id and no token
+//! id moves. A face's row is read through its row id ([`Faces::row_of`]); its
+//! routines are named by that id like any row's (D-1459-29). Such a face's name
+//! id is its own row id, distinct from every card's and token's, while
+//! `Program::name_count` stays the number of cards.
 //!
 //! Cost: built once with the program; a read is one vector index.
 
@@ -16,23 +19,46 @@ use gx_compile::layout::{Row, compile_card};
 use gx_front::ir::card::{Card, Layout};
 use gx_front::lower::Lowered;
 
-/// Whether `l` is a two-faced card the program serves faces for.
-fn two_faced(l: &Lowered) -> bool {
-    !l.faces.is_empty() && matches!(l.layout, Layout::Transforming | Layout::Modal)
+// The row's `split` byte and the engine's flags are one set of bits.
+const _: () = assert!(
+    gx_compile::layout::fused::FUSE == gx_view::ce::part::split::FUSE
+        && gx_compile::layout::fused::AFTERMATH == gx_view::ce::part::split::AFTERMATH
+);
+
+/// Whether `l` has faces beyond face 0 the program serves: a transforming or
+/// modal double-faced card, an Adventure card or a split card.
+fn has_extra_faces(l: &Lowered) -> bool {
+    !l.faces.is_empty()
+        && matches!(
+            l.layout,
+            Layout::Transforming | Layout::Modal | Layout::Adventure | Layout::Split
+        )
 }
 
-/// Compiles every face of the two-faced cards among `cards` (`rows` are their
-/// front rows, card id = index plus one): each front row takes the identity of
-/// the union of its faces (CR 903.4), and the back rows come back in card order.
+/// Compiles every face of the cards with extra faces among `cards` (`rows` are
+/// their front rows, card id = index plus one): each front row takes the
+/// identity of the union of its faces (CR 903.4), and the other faces' rows come
+/// back in card order, each card's in face order.
 pub fn compile(cards: &[&Lowered], rows: &mut [Row], st: &Subtypes) -> Result<Vec<Row>, Refusal> {
     let mut backs = Vec::new();
-    for (l, row) in cards.iter().zip(rows.iter_mut()).filter(|x| two_faced(x.0)) {
+    for (l, row) in cards
+        .iter()
+        .zip(rows.iter_mut())
+        .filter(|x| has_extra_faces(x.0))
+    {
         let faces: Vec<&Card> = core::iter::once(&l.card).chain(l.faces.iter()).collect();
         let mut compiled = compile_card(&faces, l.layout, st)?.into_iter();
         if let Some(front) = compiled.next() {
-            row.identity = front.identity;
+            // A split card's face 0 is the halves combined (CR 709.4) with its
+            // `split` byte, and with fuse the fused spell (CR 702.102b-c):
+            // `compile_card`'s row is the card's row.
+            if l.layout == Layout::Split {
+                *row = front;
+            } else {
+                row.identity = front.identity;
+            }
         }
-        backs.extend(compiled.take(1));
+        backs.extend(compiled.take(l.faces.len()));
     }
     Ok(backs)
 }
@@ -52,11 +78,13 @@ pub fn siege(rows: &[Row], st: &Subtypes) -> Result<u16, Refusal> {
 
 /// Each card's rows and layout, by card id - 1.
 pub struct Faces {
-    /// The row id of face 0 (the card id) and of face 1 (0 for none).
-    rows: Vec<[u16; 2]>,
+    /// The row id of face 0 (the card id), of face 1 and of face 2 (0 for none).
+    rows: Vec<[u16; 3]>,
     /// The card's layout code (`gx_ir::card::Layout as u8`); 0 for a card
     /// with one face.
     layouts: Vec<u8>,
+    /// Each card's face-0 `Row::split` byte (fuse, aftermath; CR 702.102a, 702.127a).
+    splits: Vec<u8>,
     any: bool,
     /// The program's subtype id of `Siege` (`Program::siege_subtype`, CR
     /// 310.12), `0` when no row is a battle.
@@ -64,48 +92,55 @@ pub struct Faces {
 }
 
 impl Faces {
-    /// The faces of `cards`, whose back rows start at row id `base + 1`
-    /// (`base` is the number of card and token rows), in card order.
-    pub fn of(cards: &[&Lowered], base: usize) -> Self {
+    /// The faces of `cards` (`fronts` are their compiled face-0 rows), whose
+    /// extra rows start after the `base` card and token rows, in card order.
+    pub fn of(cards: &[&Lowered], fronts: &[Row], base: usize) -> Self {
         let mut next = base;
+        let splits = fronts.iter().map(|r| r.split).collect();
         let mut rows = Vec::with_capacity(cards.len());
         let mut layouts = Vec::with_capacity(cards.len());
         for (i, l) in cards.iter().enumerate() {
-            let mut back = 0;
+            let mut row = [u16::try_from(i + 1).unwrap_or(0), 0, 0];
             let mut lay = 0;
-            if two_faced(l) {
-                next += 1;
-                back = u16::try_from(next).unwrap_or(0);
+            if has_extra_faces(l) {
+                for slot in row.iter_mut().skip(1).take(l.faces.len()) {
+                    next += 1;
+                    *slot = u16::try_from(next).unwrap_or(0);
+                }
                 lay = l.layout as u8;
             }
-            rows.push([u16::try_from(i + 1).unwrap_or(0), back]);
+            rows.push(row);
             layouts.push(lay);
         }
         Self {
             rows,
             layouts,
+            splits,
             any: next > base,
             siege: 0,
         }
     }
 
-    /// Back-face rows in the program.
+    /// Rows past face 0 in the program (every extra face of every card).
     pub fn backs(&self) -> usize {
-        self.rows.iter().filter(|r| r[1] != 0).count()
+        self.rows
+            .iter()
+            .flat_map(|r| &r[1..])
+            .filter(|&&x| x != 0)
+            .count()
     }
 
-    /// The row id of face `face` of card `card`: the card's own row for face
-    /// 0, a card with one face or an unknown face.
+    /// The row id of face `face` of card `card` (face 2 like face 1): the
+    /// card's own row for face 0, a card without that face or an unknown face.
     pub fn row_of(&self, card: u16, face: u8) -> u16 {
         let own = self
             .rows
             .get(usize::from(card).wrapping_sub(1))
             .copied()
-            .unwrap_or([card, 0]);
-        if face == 1 && own[1] != 0 {
-            own[1]
-        } else {
-            card
+            .unwrap_or([card, 0, 0]);
+        match own.get(usize::from(face)) {
+            Some(&row) if face != 0 && row != 0 => row,
+            _ => card,
         }
     }
 
@@ -118,7 +153,23 @@ impl Faces {
             .unwrap_or(0)
     }
 
-    /// Whether some card has a second face (`Program::has_faces`).
+    /// The `split` flags of `card` (`Program::split_flags`).
+    pub fn split_flags(&self, card: u16) -> u8 {
+        usize::from(card)
+            .checked_sub(1)
+            .and_then(|k| self.splits.get(k))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// Whether some card has an aftermath half (`Program::has_aftermath`).
+    pub fn has_aftermath(&self) -> bool {
+        self.splits
+            .iter()
+            .any(|&f| f & gx_compile::layout::fused::AFTERMATH != 0)
+    }
+
+    /// Whether some card has a face past face 0 (`Program::has_faces`).
     pub fn any(&self) -> bool {
         self.any
     }

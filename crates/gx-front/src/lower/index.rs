@@ -272,7 +272,7 @@ pub(super) fn write_sidecar(idx_path: &Path, sealed_jsonl: &[u8], cards: &[Lower
         // The card's face lines are consecutive: one entry spans them all.
         let start = pos;
         let mut end = pos;
-        for _ in 0..=card.faces.len() {
+        for _ in 0..super::faces::records(card) {
             let rest = &body[pos..];
             let line_len = rest.iter().position(|&b| b == b'\n').unwrap_or(rest.len());
             if line_len == 0 {

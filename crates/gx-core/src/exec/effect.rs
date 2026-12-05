@@ -157,9 +157,14 @@ impl Exec<'_> {
         (recs, sets)
     }
 
-    /// The running routine's id: the stack object that is `ctx.source`
-    /// itself (a spell) or whose source it is (an ability), topmost first.
+    /// The running routine's id: a fused spell's running half's, else the
+    /// stack object that is `ctx.source` itself (a spell) or whose source it
+    /// is (an ability), topmost first.
     fn routine_id<G: EmitStore + ?Sized>(&self, g: &mut G) -> u16 {
+        // CR 702.102d: a fused spell's half runs its own routine.
+        if let Some(r) = self.half_routine {
+            return r;
+        }
         let src = self
             .ctx
             .slots
