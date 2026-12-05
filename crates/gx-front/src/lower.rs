@@ -106,6 +106,8 @@ pub const LOWERED: &[&str] = &[
     "EventSpec::NthEachTurn",
     "EventSpec::ClassLevel",
     "EventSpec::SagaChapter",
+    // Lore counters (CR 122.1, 715.3), beside the lane's stun and page.
+    "CounterName::LoreCounter",
     "BatchPer::Whole",
     "TurnPoint::UpkeepBegins",
     "TurnPoint::DrawStepBegins",
