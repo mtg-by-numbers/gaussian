@@ -113,3 +113,29 @@ The bot-policy plan counted five pre-primitive seedings, assuming a fixed-policy
 - **Chance after the deal across engines.** Phase 1 parity runs exclude cards that draw a random result after the deal; unifying post-deal chance streams across engines belongs to phase 2, while single-engine replays already record every `Chance` and `Shuffle` result on a `Tape`.
 - **Cryptographic strength.** SplitMix64 is not a cryptographic generator and is not used where unpredictability against an adversary is required. Live server tables draw independent host-entropy seeds for the deal and for bot seats ([`gx-web/src/table.rs:58-78`](../crates/gx-web/src/table.rs#L58-L78)), and never reveal the game seed until the game ends.
 - **Bot traits, view modes and parity runs.** See the consolidated hub [Bots and policies](policies.md) and its design doc [26 policies](hld/26-policies.md).
+
+## The search determinism contract of other engines' play drivers
+
+The common match vocabulary (see "Match keys" in [`runs/README.md`](../runs/README.md)) rests on two promises that other engines' play drivers state about a search:
+
+1. **Every simulation's seed is a function of its coordinates.** The seed of one simulation derives from `(authority, episode, decision, substep, simulation, player)`: who runs the search, which game (pair) of the series, which decision, which sub-step inside the decision, which simulation of the budget, and which seat searches. Nothing carried between simulations, so a simulation can be rerun alone.
+2. **A search leaves the hidden state alone.** The hash of the hidden state (every hand, library and other zone the searching seat may not see) is the same before and after a search, so searching never changes the game that is played.
+
+How gaussian's seeding compares:
+
+| Coordinate | gaussian today |
+|---|---|
+| authority | not a coordinate. One run file is one authority; two run files that share a game seed share every stream. |
+| episode | the game seed. `play` takes it from the run file's `seeds` (`pairs` and `first_seed` name them) as written, with no hash; the XOR collision above applies to consecutive seeds, so a series that wants decorrelated streams passes hashed seeds. |
+| decision | the seat's decision ordinal: `decision_seed(game seed, seat, ordinal)` ([`seed.rs`](../crates/gx-policy/src/seed.rs)). |
+| substep | not a coordinate. A decision runs one search, so there is nothing to separate; a decision that searched twice (a re-search after a refused answer) would draw the same simulation seeds twice. |
+| simulation | `stream(decision_seed, SIMULATION, j)`, and world `w` of that search at `stream(decision_seed, REDEAL, w)` ([`world_seed`](../crates/gx-search/src/determinise.rs)). |
+| player | the seat is inside `decision_seed` (`seat_seed = game seed ^ (seat + 1)`). |
+
+What is missing, in order of cost:
+
+- **The hidden-state hash check.** Every search runs on forks of the root (a world is a redealt fork, `determinise.rs`), so the live store is not written by construction, but no test hashes the hidden state before and after a search. A test that does would turn promise 2 from a design property into a ratchet.
+- **A substep coordinate.** Needed only if a decision ever runs more than one search; add it as one more `child` step with its own tag in [`seed.rs`](../crates/gx-policy/src/seed.rs) and a golden row.
+- **An authority coordinate.** Needed only when two searchers must share a game seed without sharing streams; today the harness varies the game seed instead.
+
+None of the three changes a seed drawn today: the first is a test, the other two are additive tags.

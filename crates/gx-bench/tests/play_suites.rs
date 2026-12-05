@@ -17,9 +17,11 @@ use play::{Fail, Opts, RunFile, execute};
 
 const SMOKE: &str = include_str!("../../../runs/smoke.toml");
 const SEARCH_SMOKE: &str = include_str!("../../../runs/search-smoke.toml");
-const SUITES: [(&str, &str); 5] = [
+const PAIRS_SMOKE: &str = include_str!("../../../runs/pairs-smoke.toml");
+const SUITES: [(&str, &str); 6] = [
     ("smoke.toml", SMOKE),
     ("search-smoke.toml", SEARCH_SMOKE),
+    ("pairs-smoke.toml", PAIRS_SMOKE),
     (
         "continuous.toml",
         include_str!("../../../runs/continuous.toml"),
@@ -682,4 +684,27 @@ fn record_off_plays_the_same_rows() {
     assert!(!off_rf.run.record);
     let off = run(&off_rf, &opts(2, false)).expect("card data");
     assert_eq!(on.rows, off.rows, "recording changed a game");
+}
+
+#[test]
+fn pairs_smoke_plays_both_orders_of_each_pair() {
+    let out = scratch("pairs-smoke.jsonl");
+    let rf = with(PAIRS_SMOKE, &out, "", "");
+    assert_eq!(rf.run.seeds, (0, 1));
+    let Some(d) = run(&rf, &opts(2, false)) else {
+        return;
+    };
+    assert_eq!(d.failures, Vec::<String>::new(), "{}", d.summary);
+    // Two pairs, each on both orders of the two decks.
+    assert_eq!(d.rows.len(), 4);
+    let mut orders: Vec<&str> = d.rows.iter().map(|r| r.order.as_str()).collect();
+    orders.dedup();
+    assert_eq!(orders, ["0123", "1023"]);
+    assert!(
+        d.rows
+            .iter()
+            .all(|r| r.seats == "search[strategy=flat;sims=8;max_steps=32],uniform,uniform,uniform"),
+        "{:?}",
+        d.rows[0].seats
+    );
 }
