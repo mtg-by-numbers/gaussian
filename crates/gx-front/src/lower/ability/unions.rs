@@ -109,7 +109,9 @@ fn expand_players(v: &Value) -> Result<Vec<PlayerSet>, Refusal> {
 /// recipients union (CR 608.2f). A source that is not the ability itself is
 /// that object dealing the damage (CR 120.2), which [`super::effect`] lowers.
 fn deal_damage(op: &Value, a: &Value) -> Result<Vec<Effect>, Refusal> {
-    if obj_ref(field(a, "source"))? != ObjRef::Source {
+    // CR 603.2, 120.3: the event's object as the source goes to the single arm.
+    let event_source = kind(field(a, "source")) == Some("EventSubject");
+    if event_source || obj_ref(field(a, "source"))? != ObjRef::Source {
         if kind(field(a, "recipients")) == Some("Union") {
             return Err(shape("damage source"));
         }

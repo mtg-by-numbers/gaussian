@@ -62,6 +62,7 @@ gx_tests(
         "damage_replacements",
         "copy_of",
         "event_subject_cond",
+        "event_subject_refs",
         "granted_trigger",
         "granted_trigger_effect",
         "history_filter",
