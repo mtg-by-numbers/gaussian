@@ -417,6 +417,46 @@ fn search_prior_widening_is_labelled() {
 }
 
 #[test]
+fn search_edge_state_and_tt_are_real_keys() {
+    use gx_search::sim::Config;
+    let cfg = |t: &str| {
+        let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), WITH_SEARCH).unwrap();
+        (rf.seats[0].search.unwrap().config, rf.seats[0].label())
+    };
+    let (c, l) = cfg("\n[seat.search]\nedge_state = false\n");
+    assert!(!c.edge_state);
+    assert_eq!(l, "search[edge_state=false]");
+    let (c, l) = cfg("\n[seat.search]\nedge_state = true\n");
+    assert!(c.edge_state);
+    assert_eq!(l, "search");
+    let (c, l) = cfg("\n[seat.search]\ntt = true\n");
+    assert!(c.tt);
+    assert_eq!(l, "search[tt=true]");
+    let (c, _) = cfg("\n[seat.search]\ntt = false\n");
+    assert_eq!(c.tt, Config::DEFAULT.tt);
+}
+
+#[test]
+fn reserved_keys_accept_exactly_the_default() {
+    // `max_n` is reserved at `true`: the default is a value, never a literal
+    // a moving `Config::DEFAULT` could invert.
+    let ok = search_file("\n[seat.search]\nmax_n = true\nopponent_nodes = true\nnoise = false\n");
+    assert!(RunFile::parse(Path::new("f.toml"), &ok, WITH_SEARCH).is_ok());
+    for t in [
+        "max_n = false",
+        "noise = true",
+        "temp = 1.0",
+        "node_cache = 1",
+    ] {
+        let bad = search_file(&format!("\n[seat.search]\n{t}\n"));
+        assert!(
+            RunFile::parse(Path::new("f.toml"), &bad, WITH_SEARCH).is_err(),
+            "{t}"
+        );
+    }
+}
+
+#[test]
 fn search_and_game_tables_refuse_bad_keys_with_file_and_line() {
     let cases: [(&str, String, usize, &str); 8] = [
         (

@@ -1,0 +1,34 @@
+# The rad ability does nothing when the seat has no rad counters as it resolves (CR 729.1, 603.4, 608.2h)
+scenario rad-ability-does-nothing-when-the-counters-are-gone
+cites 122.1i 729.1
+source cr-rule 122.1i
+seats 4
+format duel
+tag counters mill
+def "Field Hound" creature 2/2
+def "Filler Land" land
+
+[setup]
+rad p1 2
+card p1 library "Field Hound" as @drawn
+card p1 library "Field Hound" x 4
+card p1 library "Filler Land" x 4
+card p2 library "Filler Land" x 5
+card p3 library "Filler Land" x 5
+card p4 library "Filler Land" x 5
+turn p4 end
+priority p4
+
+[actions]
+p1 pass-to p1 main1
+p1 op REMOVE_COUNTERS p1 rad 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 graveyard 0
+count p1 library 8
+life p1 20
+rad p1 0

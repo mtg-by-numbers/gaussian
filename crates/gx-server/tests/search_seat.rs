@@ -160,6 +160,24 @@ fn the_settings_refuse_a_value_above_the_cap() {
     }
 }
 
+#[test]
+fn edge_state_and_tt_are_real_keys_and_reserved_keys_follow_the_default() {
+    use gx_search::sim::Config;
+    let caps = SearchCaps::DEFAULT;
+    let off = search_settings::parse("search[edge_state=false]", &caps).expect("false");
+    assert!(!off.config().edge_state);
+    let on = search_settings::parse("search[edge_state=true]", &caps).expect("true");
+    assert!(on.config().edge_state);
+    assert_eq!(on.config(), Config::DEFAULT);
+    let tt = search_settings::parse("search[tt=true]", &caps).expect("tt");
+    assert!(tt.config().tt);
+    // A reserved key accepts exactly the default and refuses the rest.
+    assert!(search_settings::parse("search[max_n=true;noise=false]", &caps).is_ok());
+    assert!(search_settings::parse("search[max_n=false]", &caps).is_err());
+    let e = search_settings::parse("search[prior_top_k=2]", &caps).expect_err("prior_top_k");
+    assert!(!e.contains("not built yet"), "{e}");
+}
+
 /// The game budget: with 16 simulations and 8 per searched decision, the seat
 /// searches twice and answers with its base from then on, and each of those
 /// answers is the base policy's for the same position.

@@ -1,6 +1,7 @@
 //! Seam M1-IR2: the appended IR variants of the queued M1 briefs are reachable
 //! and refused by name, each by its own refusal arm ([`stub`]); the lane that
-//! builds a variant replaces that arm and leaves this file alone.
+//! builds a variant replaces that arm and deletes the variant's case here in
+//! the same pull request (#2153).
 //!
 //! Routine-level variants compile a hand-built body; face-level variants
 //! (cost parts, the activation condition, trigger events and static
@@ -16,23 +17,20 @@ use gx_ir::arith::Expr;
 use gx_ir::card::Card;
 use gx_ir::change::Change;
 use gx_ir::cost::{Cost, CostPart, ManaCost};
-use gx_ir::effect::{Body, Destination, Effect, Recipient};
+use gx_ir::effect::{Body, Effect, Recipient};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::statics::{Scope, StaticAbility};
 use gx_ir::tokens::{CreateTokens, TokenFace};
 use gx_ir::value::{Cmp, Value};
 
-/// Asserts a seam refusal: `got` is exactly the variant's own `want` while the
-/// variant is a stub. Once its lane builds it, the compile succeeds or refuses
-/// for another reason (never a "not built"), and this passes, so no lane edits
-/// this file. A variant wired to another variant's stub always fails.
+/// Asserts a seam refusal: `got` is exactly the variant's own `want`. A
+/// variant that compiles (`None`), even to nothing, or refuses for any other
+/// reason fails (#2153): the lane that builds it deletes its case here, and a
+/// variant wired to another variant's stub fails too.
 #[track_caller]
 fn stub(got: Option<String>, want: &str) {
-    match got {
-        Some(e) if e.ends_with(" not built") => assert_eq!(e, want),
-        _ => {}
-    }
+    assert_eq!(got.as_deref(), Some(want));
 }
 
 /// The refusal compiling `effect` alone produces, `None` when it compiles.
@@ -223,6 +221,7 @@ fn moved_set_refuses() {
     stub(got, "engine:moved this way not built");
 }
 
+/// `CostPart::Move` is built (tests/move_cost.rs).
 #[test]
 fn cost_parts_refuse() {
     let artifact = Filter::Type(CardType::Artifact);
@@ -233,14 +232,6 @@ fn cost_parts_refuse() {
                 filter: artifact.clone(),
             },
             "engine:cost reduce each not built",
-        ),
-        (
-            CostPart::Move {
-                set: battlefield(artifact.clone()),
-                count: 1,
-                to: Destination::Hand,
-            },
-            "engine:cost move not built",
         ),
         (
             CostPart::ReduceGenericIf {
@@ -255,16 +246,10 @@ fn cost_parts_refuse() {
     }
 }
 
+/// `ActCond::Controls` is built (tests/activate_only_if.rs).
 #[test]
 fn activation_conditions_refuse() {
     let cases = [
-        (
-            ActCond::Controls {
-                n: 1,
-                filter: Filter::Type(CardType::Creature),
-            },
-            "engine:activation condition not built",
-        ),
         (
             ActCond::SharedName {
                 n: 3,
@@ -295,12 +280,9 @@ fn trigger_events_refuse() {
     }
 }
 
+/// `Change::ProhibitGameEnd` is built (tests/game_end_prohibition.rs).
 #[test]
 fn static_changes_refuse() {
-    stub(
-        face(static_change(Change::ProhibitGameEnd { win: false })),
-        "engine:prohibit game end not built",
-    );
     stub(
         face(static_change(Change::MaxBlockers(1))),
         "engine:max blockers not built",
