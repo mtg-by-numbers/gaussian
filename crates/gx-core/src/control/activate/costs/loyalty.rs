@@ -57,7 +57,7 @@ pub const fn once_link(routine: u16) -> u16 {
 }
 
 /// Loyalty counters currently on `slot` (CR 306.5c, 606.6).
-pub(super) fn counters<G: GameStore>(g: &mut G, slot: u16) -> u32 {
+pub(crate) fn counters<G: GameStore>(g: &mut G, slot: u16) -> u32 {
     let r = g.regions();
     let Some(s) = r.slots.get(usize::from(slot)) else {
         return 0;

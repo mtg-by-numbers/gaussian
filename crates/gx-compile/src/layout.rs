@@ -334,7 +334,7 @@ fn ability_row(
     if usize::from(c.targets) > targets.len() {
         return Err("compile:target register".into());
     }
-    if c.x && !paid && !legs.iter().any(|l| l.kind == spell::leg::X_MANA) {
+    if c.x && !paid && !legs.iter().any(parts::announces_x) {
         return Err("engine:activated X".into());
     }
     if c.reads_group {

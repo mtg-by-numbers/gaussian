@@ -515,7 +515,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             // CR 601.2b: the symbols are announced before the targets; an
             // announced frame moves on to `TARGETS`, which passes a frame
             // with none to `TOTAL`.
-            let first = if flex::any(&ab) || xcost::count(&ab) > 0 {
+            let first = if flex::any(&ab) || xcost::announces(&ab) {
                 stage::ANNOUNCE
             } else {
                 stage::TARGETS
