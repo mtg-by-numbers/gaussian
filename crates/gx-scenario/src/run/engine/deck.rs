@@ -187,7 +187,8 @@ pub(super) fn verdicts(
                 main,
                 sideboard: side,
             };
-            match check(&format, &pool, &deck) {
+            let own = super::mutant::cr_8_903::deck_pool(mutation, &pool, cmdrs);
+            match check(&format, own.as_deref().unwrap_or(&pool), &deck) {
                 Ok(()) => "legal".to_string(),
                 Err(DeckError::Size(_)) => "size".to_string(),
                 Err(DeckError::Copies(_)) => "copies".to_string(),

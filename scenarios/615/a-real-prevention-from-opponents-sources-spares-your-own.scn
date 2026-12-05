@@ -1,0 +1,32 @@
+# Four seats. A real enchantment: "if a source an opponent controls would
+# deal damage to you, prevent 1 of that damage" (Oracle id
+# c5f611c9-9e6e-4719-ad71-8686327a8564) under p1. The prevention applies to
+# damage from a source an opponent controls (CR 609.7, 615.2), 1 of each event
+# (CR 615.10): p3's creature's 3 damage to p1 loses 1; p1's own creature's 3
+# is whole.
+scenario a-real-prevention-from-opponents-sources-spares-your-own
+cites 615.10 609.7
+source cr-rule 615.10
+seats 4
+format commander
+tag replace damage oracle
+def "Foe Ward" oracle c5f611c9-9e6e-4719-ad71-8686327a8564
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Foe Ward"
+card p1 battlefield "Moss Bear" as @own
+card p3 battlefield "Moss Bear" as @foe
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p3 op DEAL_DAMAGE @foe p1 3
+p1 op DEAL_DAMAGE @own p1 3
+
+[expect]
+life p1 35

@@ -108,6 +108,46 @@ fn only_a_bare_time_lord_doctor_is_one() {
     }
 }
 
+/// CR 903.3a: "can be your commander" lowers and gives the card the deck
+/// check's `CAN_BE_COMMANDER` kind, so a legendary planeswalker with it may
+/// lead a Commander deck, which takes no planeswalker on its own; without it,
+/// the same card may not.
+#[test]
+fn can_be_your_commander_lets_a_planeswalker_lead() {
+    use gx_prog::card::{CardId, DeckFacts, Identity, LandTypes};
+    use gx_prog::format::{Deck, DeckError, Entry, FORMATS, Legality, check};
+    let walker = |rule: &str| {
+        let mut f = facts(&face(r#""Planeswalker""#, r#""Walker""#, rule));
+        // The callers add the type kinds (`gx-scenario::run::engine::oracle::facts_of`).
+        f.kinds = f.kinds.or(Kinds::LEGENDARY).or(Kinds::PLANESWALKER);
+        f.legality = Legality::ALL_LEGAL;
+        f
+    };
+    let with = walker(r#""CanBeCommander""#);
+    assert!(with.kinds.has(Kinds::CAN_BE_COMMANDER));
+    let mut land = DeckFacts::new(NameId(2));
+    land.kinds = Kinds::BASIC;
+    land.legality = Legality::ALL_LEGAL;
+    land.identity = Identity::from_bits(0);
+    land.land_types = LandTypes::NONE;
+    let main = [Entry {
+        card: CardId(1),
+        count: 99,
+    }];
+    let deck = Deck {
+        commanders: &[CardId(0)],
+        chosen: Identity::from_bits(0),
+        main: &main,
+        sideboard: &[],
+    };
+    assert_eq!(check(&FORMATS[0], &[with, land], &deck), Ok(()));
+    let without = walker("");
+    assert_eq!(
+        check(&FORMATS[0], &[without, land], &deck),
+        Err(DeckError::NotCommander(CardId(0)))
+    );
+}
+
 /// CR 702.124j and the other deck rules: refused by name, never dropped.
 #[test]
 fn other_deck_rules_refuse_by_name() {
@@ -120,7 +160,6 @@ fn other_deck_rules_refuse_by_name() {
             r#"{"Partner":{"NamedGroup":"Pair Name"}}"#,
             "PartnerKind::NamedGroup",
         ),
-        (r#""CanBeCommander""#, "DeckRule::CanBeCommander"),
         (r#""AnyNumberOfCopies""#, "DeckRule::AnyNumberOfCopies"),
         (
             r#"{"CommanderPair":{"grants_source_eligibility":false,"partner":{"NamedCard":"Other Leader"}}}"#,

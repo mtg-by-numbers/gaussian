@@ -546,6 +546,57 @@ fn prevent_an_amount_to_you_compiles() {
         .map(|d| (d.qualifier, d.affected, d.source, d.flags, d.routine))
         .collect();
     assert_eq!(got, [(0, 2, 0, 2, 2 << 12 | 2)]);
+    // Rules chunk r13: a colour (`COLOUR_W` 14 + WUBRG index), an opponent's
+    // source (`OPPONENT` 3), a creature (`CREATURE` 8) or an artifact
+    // (`ARTIFACT` 19) as the source; the equipped creature (`HOST` 20) as the
+    // recipient (CR 609.7, 615.10).
+    let host = Some(Filter::SameObject(ObjRef::AttachedToSource));
+    let cases = [
+        (
+            some(Filter::Colour(Colour::R), None, you, DamageClass::Any, 2),
+            (2, 17),
+        ),
+        (
+            some(Filter::Colour(Colour::W), None, you, DamageClass::Any, 2),
+            (2, 14),
+        ),
+        (
+            some(
+                Filter::Controller(Relation::Opponent),
+                None,
+                you,
+                DamageClass::Any,
+                1,
+            ),
+            (2, 3),
+        ),
+        (
+            some(
+                Filter::Type(CardType::Creature),
+                None,
+                you,
+                DamageClass::Any,
+                1,
+            ),
+            (2, 8),
+        ),
+        (
+            some(
+                Filter::Type(CardType::Artifact),
+                None,
+                you,
+                DamageClass::Any,
+                1,
+            ),
+            (2, 19),
+        ),
+        (some(Filter::Any, host, None, DamageClass::Any, 2), (20, 0)),
+    ];
+    for (r, (affected, source)) in cases {
+        let got = rows(r.clone());
+        let got: Vec<_> = got.iter().map(|d| (d.affected, d.source)).collect();
+        assert_eq!(got, [(affected, source)], "{r:?}");
+    }
     let refuse = [
         (
             some(Filter::Any, None, you, DamageClass::Any, 0),
@@ -564,14 +615,28 @@ fn prevent_an_amount_to_you_compiles() {
             "engine:damage prevention amount kind",
         ),
         (
+            some(Filter::Type(CardType::Land), None, you, DamageClass::Any, 1),
+            "engine:damage prevention amount sources",
+        ),
+        (
             some(
-                Filter::Type(CardType::Creature),
+                Filter::Controller(Relation::You),
                 None,
                 you,
                 DamageClass::Any,
                 1,
             ),
             "engine:damage prevention amount sources",
+        ),
+        (
+            some(
+                Filter::Any,
+                Some(Filter::SameObject(ObjRef::Source)),
+                None,
+                DamageClass::Any,
+                1,
+            ),
+            "engine:damage prevention amount recipients",
         ),
     ];
     for (r, why) in refuse {
