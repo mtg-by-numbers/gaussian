@@ -1,0 +1,193 @@
+//! The random walk of `dynamic_quiet`: random events over a board of every
+//! kind of dynamic static condition, some under a mark that is rolled back as
+//! a search rolls back, with the incremental `ce` and `chars` compared with a
+//! rebuild from a zeroed `derived` after each step (06 "Incremental
+//! behaviour").
+
+use super::*;
+use gx_state::event::{open_mark, rollback};
+use gx_state::journal::Undo;
+use gx_state::rng::Xoshiro256;
+use gx_state::store::n4::S;
+use gx_state::zone::status;
+
+/// Every `chars` entry (its `gen` and `changed` aside: they count this
+/// buffer's history) and every `ce` byte.
+fn same(a: &Dv, b: &Dv) -> bool {
+    let (va, vb) = (a.view(), b.view());
+    (0..S).all(|s| {
+        let z = gx_state::store::d06_layers::ChEntry::ZERO;
+        let mut x = chars::get(&va, s).unwrap_or(z);
+        let mut y = chars::get(&vb, s).unwrap_or(z);
+        (x.r#gen, x.changed, y.r#gen, y.changed) = (0, 0, 0, 0);
+        x == y
+    }) && a.ce_entries == b.ce_entries
+        && a.ce_orders == b.ce_orders
+}
+
+/// Slots used by the walk: fourteen permanents, some of which leave and return.
+const SLOTS: u16 = 14;
+
+/// The cards the walk deals, by slot.
+const DEAL: [u16; SLOTS as usize] = [
+    HOST, HOST, TAPPER, BYSTANDER, UNLESS, WHILE, UNLESS, SENTRY, SENTRY, RAIDER, TURNCOAT, WHILE,
+    CROWD, LIFER,
+];
+
+fn is_aura(card: u16) -> bool {
+    matches!(card, UNLESS | WHILE)
+}
+
+/// One random event, or `None` when the pick does not apply to the board.
+fn step(w: &mut World, rng: &mut Xoshiro256) -> Option<()> {
+    let bf = zone::battlefield(N);
+    let s = rng.below(u32::from(SLOTS)) as u16;
+    let slot = w.g.slots[usize::from(s)];
+    let live = slot.zone == bf;
+    let o = w.g.obj(s).map(|o| o.to_u32());
+    let seat = rng.below(4) as u8;
+    let ev = match rng.below(16) {
+        0 | 1 => Event::new(EventKind::Tap, 0).with_a(live.then_some(o?)?),
+        2 | 3 => Event::new(EventKind::Untap, 0).with_a(live.then_some(o?)?),
+        4 => {
+            w.monarch(seat);
+            return Some(());
+        }
+        5 => {
+            w.uncrown(seat);
+            return Some(());
+        }
+        6 | 7 => {
+            // An Aura moves onto a creature, or comes off.
+            let a = live.then_some(o?)?;
+            if !is_aura(slot.card) {
+                return None;
+            }
+            let h = rng.below(u32::from(SLOTS)) as u16;
+            let host = w.g.slots[usize::from(h)];
+            if rng.below(3) == 0 || host.zone != bf || is_aura(host.card) {
+                Event::new(EventKind::Unattach, 0).with_a(a)
+            } else {
+                Event::new(EventKind::Attach, 0)
+                    .with_a(a)
+                    .with_b(w.g.obj(h)?.to_u32())
+            }
+        }
+        8 => Event::new(EventKind::ControlChange, 0)
+            .with_a(live.then_some(o?)?)
+            .with_seat(seat),
+        9 => {
+            // Leaves for a graveyard, or comes back from one.
+            let to = if live { zone::graveyard(0) } else { bf };
+            Event::zone_move(0, o?, pack_dest(to, Pos::Top), Cause::Effect)
+        }
+        10 => Event::new(EventKind::SetFace, 0)
+            .with_a(live.then_some(o?)?)
+            .with_c(u32::from(slot.face == 0))
+            .with_cause(face_change::TRANSFORM),
+        11 => {
+            if rng.below(2) == 0 {
+                Event::gain_life(0, seat, 3, 0)
+            } else {
+                Event::lose_life(0, seat, 1, 0)
+            }
+        }
+        12 => {
+            let kind = if slot.status & status::PHASED_OUT != 0 {
+                EventKind::PhaseIn
+            } else {
+                EventKind::PhaseOut
+            };
+            Event::new(kind, 0).with_a(live.then_some(o?)?)
+        }
+        13 => {
+            let kind = if slot.status & status::FACE_DOWN != 0 {
+                EventKind::TurnFaceUp
+            } else {
+                EventKind::TurnFaceDown
+            };
+            Event::new(kind, 0).with_a(live.then_some(o?)?)
+        }
+        14 => {
+            if !live || is_aura(slot.card) || slot.status & status::ATTACKING != 0 {
+                return None;
+            }
+            Event::new(EventKind::DeclareAttacker, 0)
+                .with_a(o?)
+                .with_b(u32::from(seat))
+        }
+        _ => {
+            if !live || slot.status & status::ATTACKING == 0 {
+                return None;
+            }
+            Event::new(EventKind::RemoveFromCombat, 0).with_a(o?)
+        }
+    };
+    w.try_em(ev).then_some(())
+}
+
+/// After every random event the incremental `ce` and `chars` equal a rebuild
+/// from a zeroed `derived`: no skipped rebuild would have written anything
+/// else. Some pulls are of `ce` alone first, as the control follow's are, and
+/// some events are played under a mark, pulled, and rolled back, as a search
+/// plays them.
+#[test]
+fn incremental_views_equal_a_rebuild_through_random_events() {
+    let mut full = Box::new(Dv::ZERO);
+    let (mut events, mut rebuilt, mut kept, mut undone) = (0u32, 0u32, 0u32, 0u32);
+    for seed in 1..=6u64 {
+        let mut rng = Xoshiro256::from_seed(seed);
+        let mut w = World::new();
+        for (s, &card) in DEAL.iter().enumerate() {
+            w.create(rng.below(4) as u8, s as u32, card);
+        }
+        for step_no in 0..600 {
+            // One to three events between pulls.
+            for _ in 0..=rng.below(3) {
+                events += u32::from(step(&mut w, &mut rng).is_some());
+            }
+            if rng.below(4) == 0 {
+                // A search's look ahead: events under a mark, some pulled,
+                // then all of it rolled back.
+                if rng.below(2) == 0 {
+                    let _ = w.pt(0);
+                }
+                let h = open_mark::<Undo, (), St>(&mut *w.g, &()).expect("mark");
+                w.marked = true;
+                for _ in 0..=rng.below(4) {
+                    undone += u32::from(step(&mut w, &mut rng).is_some());
+                    match rng.below(3) {
+                        0 => drop(w.rebuilds()),
+                        1 => drop(w.pt(0)),
+                        _ => {}
+                    }
+                }
+                w.marked = false;
+                rollback::<Undo, (), St>(&mut *w.g, &mut *w.d, &mut (), h, &mut [], &[])
+                    .expect("rollback");
+            }
+            if rng.below(3) == 0 {
+                let did = w.rebuilds();
+                rebuilt += u32::from(did);
+                kept += u32::from(!did);
+            }
+            let _ = w.pt(0);
+            *full = Dv::ZERO;
+            derive::pull(
+                &*w.g,
+                &mut *full,
+                &Prog::default(),
+                &mut *w.w,
+                ViewId::Chars,
+            )
+            .expect("full");
+            assert!(same(&w.d, &full), "seed {seed} step {step_no}");
+        }
+    }
+    assert!(events > 2_000, "events applied: {events}");
+    assert!(undone > 500, "events rolled back: {undone}");
+    assert!(
+        rebuilt > 100 && kept > 100,
+        "rebuilt {rebuilt}, kept {kept}"
+    );
+}

@@ -10,13 +10,15 @@
 //! A rebuild is seen through the program: `ce`'s build asks every used slot
 //! for its statics, the quiet test and the pull's own-source test only a
 //! dirty one, so a pull that asked for a never-touched bystander's statics
-//! rebuilt. This file holds the host-monarch cases; the status cases and a
-//! random walk against a rebuild from zero follow in their own change.
+//! rebuilt. The last test walks random events, some under a mark that is then
+//! rolled back as a search does, and compares the incremental `ce` and `chars`
+//! with a rebuild from a zeroed `derived` after each.
 
 gx_alloc::install!();
 
 use core::cell::Cell;
 use gx_compile::layout::types::{CREATURE, ENCHANTMENT};
+use gx_state::event::emit::face_change;
 use gx_state::event::{Event, EventKind, designation, emit};
 use gx_state::journal::{NoJournal, Undo};
 use gx_state::scratch::n4::Scratch;
@@ -212,6 +214,17 @@ impl World {
         self.em(Event::new(EventKind::Attach, 0).with_a(a).with_b(h));
     }
 
+    fn unattach(&mut self, att: u16) {
+        let a = self.obj(att);
+        self.em(Event::new(EventKind::Unattach, 0).with_a(a));
+    }
+
+    fn leave(&mut self, slot: u16) {
+        let o = self.obj(slot);
+        let to = pack_dest(zone::graveyard(0), Pos::Top);
+        self.em(Event::zone_move(0, o, to, Cause::Destroy));
+    }
+
     fn control(&mut self, slot: u16, seat: u8) {
         let o = self.obj(slot);
         self.em(Event::new(EventKind::ControlChange, 0)
@@ -222,6 +235,15 @@ impl World {
     fn turn(&mut self, slot: u16, kind: EventKind) {
         let o = self.obj(slot);
         self.em(Event::new(kind, 0).with_a(o));
+    }
+
+    fn transform(&mut self, slot: u16) {
+        let o = self.obj(slot);
+        let next = u32::from(self.g.slots[usize::from(slot)].face == 0);
+        self.em(Event::new(EventKind::SetFace, 0)
+            .with_a(o)
+            .with_c(next)
+            .with_cause(face_change::TRANSFORM));
     }
 
     /// The crown passes to `seat`: the one holder (CR 726.3) is replaced.
@@ -358,6 +380,42 @@ fn a_host_control_change_rebuilds_and_moves_the_host() {
 /// CR 303.4, 704.5m: the attach link is read, so attaching, unattaching and
 /// moving the Aura each rebuild.
 #[test]
+fn attaching_and_unattaching_rebuild_and_move_the_hosts() {
+    let mut w = aura_board(UNLESS);
+    w.monarch(3);
+    assert_eq!((w.pt(0), w.pt(3)), ((4, 4), (2, 2)));
+    w.unattach(1);
+    assert!(w.rebuilds(), "unattached: no host");
+    assert_eq!((w.entries(), w.pt(0)), (0, (2, 2)));
+    // Onto the tapper, which the monarch controls: attached, yet no entry.
+    w.attach(1, 3);
+    assert!(w.rebuilds(), "attached to the monarch's creature");
+    assert_eq!((w.entries(), w.pt(0), w.pt(3)), (0, (2, 2), (2, 2)));
+    // And back onto seat 1's host.
+    w.attach(1, 0);
+    assert!(w.rebuilds(), "moved to another host");
+    assert_eq!((w.entries(), w.pt(0), w.pt(3)), (1, (4, 4), (2, 2)));
+}
+
+/// CR 604.7, 400.7: the static goes with its source, and with no host it
+/// applies to nothing.
+#[test]
+fn the_source_or_the_host_leaving_rebuilds() {
+    let mut w = aura_board(UNLESS);
+    assert_eq!((w.entries(), w.pt(0)), (1, (4, 4)));
+    w.leave(1);
+    assert!(w.rebuilds(), "the Aura left");
+    assert_eq!((w.entries(), w.pt(0)), (0, (2, 2)));
+
+    let mut w = aura_board(UNLESS);
+    w.leave(0);
+    assert!(w.rebuilds(), "the host left");
+    assert_eq!(w.entries(), 0, "no host, no entry");
+}
+
+/// An event that reads nothing the condition reads leaves `ce` alone: the
+/// pull of `ce` is fresh, and a pull of `chars` does not visit `ce`.
+#[test]
 fn an_unrelated_event_does_not_rebuild_beside_a_host_monarch_static() {
     for aura in [UNLESS, WHILE] {
         let mut w = aura_board(aura);
@@ -391,3 +449,151 @@ fn an_unrelated_event_does_not_rebuild_beside_a_host_monarch_static() {
         assert_ne!(w.pt(0), want, "{aura}");
     }
 }
+
+/// The sentry in slot 0, the tapper in slot 1, the bystander in slot 2.
+fn sentry_board(card: u16) -> World {
+    let mut w = World::new();
+    w.create(0, 0, card);
+    w.create(0, 1, TAPPER);
+    w.create(1, 2, BYSTANDER);
+    let _ = w.pt(0);
+    w
+}
+
+/// CR 110.5, 611.3a: `SOURCE_UNTAPPED` reads its own source's tapped status:
+/// that source tapping or untapping rebuilds, another permanent's does not,
+/// also while the source is tapped and so has no entry to find it by.
+#[test]
+fn only_its_own_source_tapping_rebuilds_an_untapped_gate() {
+    let mut w = sentry_board(SENTRY);
+    assert_eq!((w.entries(), w.pt(0)), (1, (3, 3)));
+    w.turn(1, EventKind::Tap);
+    assert_eq!(w.pull_ce(), (Pull::Fresh, false), "another permanent taps");
+    assert_eq!(w.chars(0), (false, (3, 3)));
+    w.turn(0, EventKind::Tap);
+    assert!(w.rebuilds(), "the source taps");
+    assert_eq!((w.entries(), w.pt(0)), (0, (1, 1)));
+    // The source is tapped: the static has no entry now.
+    w.turn(1, EventKind::Untap);
+    assert_eq!(
+        w.pull_ce(),
+        (Pull::Fresh, false),
+        "another permanent untaps"
+    );
+    assert_eq!(w.chars(0), (false, (1, 1)));
+    w.turn(0, EventKind::Untap);
+    assert!(w.rebuilds(), "the source untaps, with no entry to name it");
+    assert_eq!((w.entries(), w.pt(0)), (1, (3, 3)));
+    // Both in one batch: the source's own change decides.
+    w.turn(1, EventKind::Tap);
+    w.turn(0, EventKind::Tap);
+    assert!(w.rebuilds(), "both tap before the pull");
+    assert_eq!((w.entries(), w.pt(0)), (0, (1, 1)));
+}
+
+/// The same when the pull is of `chars` and `ce` has no pull of its own.
+#[test]
+fn an_untapped_gate_follows_its_source_through_a_pull_of_chars() {
+    let mut w = sentry_board(SENTRY);
+    w.turn(1, EventKind::Tap);
+    assert_eq!(w.chars(0), (false, (3, 3)), "another permanent taps");
+    w.turn(0, EventKind::Tap);
+    assert_eq!(w.chars(0), (true, (1, 1)), "the source taps");
+    w.turn(1, EventKind::Untap);
+    assert_eq!(w.chars(0), (false, (1, 1)), "another permanent untaps");
+    w.turn(0, EventKind::Untap);
+    assert_eq!(w.chars(0), (true, (3, 3)), "the source untaps");
+}
+
+/// CR 712.6d, 701.27: the condition is the up face's. A permanent whose other
+/// face has the gate is no source until it transforms, and is one after.
+#[test]
+fn the_up_face_decides_whether_a_permanent_is_a_source() {
+    let mut w = sentry_board(TURNCOAT);
+    assert_eq!((w.entries(), w.pt(0)), (0, (1, 1)), "face 0 has no static");
+    w.transform(0);
+    assert!(w.rebuilds(), "the face with the gate comes up");
+    assert_eq!((w.entries(), w.pt(0)), (1, (3, 3)));
+    w.turn(1, EventKind::Tap);
+    assert_eq!(w.pull_ce(), (Pull::Fresh, false), "another permanent taps");
+    w.turn(0, EventKind::Tap);
+    assert!(w.rebuilds(), "the transformed source taps");
+    assert_eq!((w.entries(), w.pt(0)), (0, (1, 1)));
+    w.turn(0, EventKind::Untap);
+    assert!(w.rebuilds(), "the transformed source untaps");
+    assert_eq!((w.entries(), w.pt(0)), (1, (3, 3)));
+    w.transform(0);
+    assert!(w.rebuilds(), "the face with the gate goes down");
+    assert_eq!((w.entries(), w.pt(0)), (0, (1, 1)));
+}
+
+/// CR 506.4: `SOURCE_ATTACKING` reads its own source's attacking status.
+#[test]
+fn only_its_own_source_attacking_rebuilds_an_attacking_gate() {
+    let mut w = sentry_board(RAIDER);
+    assert_eq!((w.entries(), w.pt(0)), (0, (1, 1)), "not attacking");
+    let other = w.obj(1);
+    w.em(Event::new(EventKind::DeclareAttacker, 0)
+        .with_a(other)
+        .with_b(1));
+    assert_eq!(
+        w.pull_ce(),
+        (Pull::Fresh, false),
+        "another creature attacks"
+    );
+    assert_eq!(w.chars(0), (false, (1, 1)));
+    let own = w.obj(0);
+    w.em(Event::new(EventKind::DeclareAttacker, 0)
+        .with_a(own)
+        .with_b(1));
+    assert!(w.rebuilds(), "the source attacks");
+    assert_eq!((w.entries(), w.pt(0)), (1, (3, 3)));
+    w.em(Event::new(EventKind::RemoveFromCombat, 0).with_a(other));
+    assert_eq!(
+        w.pull_ce(),
+        (Pull::Fresh, false),
+        "another creature leaves combat"
+    );
+    w.em(Event::new(EventKind::RemoveFromCombat, 0).with_a(own));
+    assert!(w.rebuilds(), "the source leaves combat");
+    assert_eq!((w.entries(), w.pt(0)), (0, (1, 1)));
+}
+
+/// A dynamic code nothing classifies keeps the conservative rule: every pull
+/// rebuilds while its static is on the battlefield.
+#[test]
+fn an_unclassified_dynamic_code_rebuilds_at_every_pull() {
+    let mut w = sentry_board(ODD);
+    assert_eq!((w.entries(), w.pt(0)), (1, (3, 3)), "an unknown code holds");
+    assert!(w.rebuilds(), "nothing happened, and it rebuilds");
+    w.turn(1, EventKind::Tap);
+    assert!(w.rebuilds(), "another permanent taps");
+    w.em(Event::gain_life(0, 0, 1, 0));
+    assert!(w.rebuilds(), "life moves");
+    assert_eq!(w.pt(0), (3, 3));
+}
+
+/// Both kinds on one board: each rebuilds for its own reads only.
+#[test]
+fn each_condition_on_a_shared_board_answers_for_its_own_reads() {
+    let mut w = aura_board(UNLESS);
+    w.create(2, 4, SENTRY);
+    let _ = w.pt(0);
+    assert_eq!((w.pt(0), w.pt(4)), ((4, 4), (3, 3)));
+    w.turn(3, EventKind::Tap);
+    assert_eq!(w.pull_ce(), (Pull::Fresh, false), "the tapper taps");
+    w.turn(0, EventKind::Tap);
+    assert_eq!(w.pull_ce(), (Pull::Fresh, false), "the host taps");
+    w.turn(1, EventKind::Tap);
+    assert_eq!(w.pull_ce(), (Pull::Fresh, false), "the Aura taps");
+    w.turn(4, EventKind::Tap);
+    assert!(w.rebuilds(), "the sentry taps");
+    assert_eq!((w.pt(0), w.pt(4)), ((4, 4), (1, 1)));
+    w.monarch(1);
+    assert!(w.rebuilds(), "the host's controller takes the crown");
+    assert_eq!((w.pt(0), w.pt(4)), ((2, 2), (1, 1)));
+}
+
+/// The random walk against a rebuild from zero.
+#[path = "dynamic_quiet/walk.rs"]
+mod walk;
