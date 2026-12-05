@@ -8,7 +8,9 @@
 //! 0): `+1` per matching permanent for `per_type()` and `+power` (layer-7
 //! power, which may be negative, and 0 for a noncreature, CR 208.3) for
 //! `per_power()`. Clamps each record's total to `0..=255` and sums
-//! `pips * total` (saturating) across active records.
+//! `pips * total` (saturating) across active records; a conditional record
+//! (`flag::AT_LEAST`, "costs {1} less if you control a Wizard", CR 601.2f)
+//! takes `pips` once when its total reaches `at_least`, else none.
 //!
 //! Cost: zero reads past one flag test when the face has no `counted()` record;
 //! otherwise one `Chars` pull and one battlefield walk.
@@ -130,11 +132,17 @@ fn add_yard(yard: impl Iterator<Item = u16>, records: &[Casting], totals: &mut [
     }
 }
 
-/// The reduction each record gives for its counted total (CR 118.7a).
+/// The reduction each record gives for its counted total (CR 118.7a); a
+/// conditional record's applies once when its total reaches the least count
+/// (CR 601.2f: "if you control a Wizard").
 fn pips_of(records: &[Casting], totals: &[i32]) -> Pips {
     let mut red: Pips = [0; 8];
     for (rec, &total) in records.iter().zip(totals.iter()) {
-        let count = u8::try_from(total.clamp(0, 255)).unwrap_or(0);
+        let mut count = u8::try_from(total.clamp(0, 255)).unwrap_or(0);
+        if rec.at_least() {
+            let holds = count >= rec.at_least || gx_state::mutant::on("cost-condition-ignored");
+            count = u8::from(holds);
+        }
         if count == 0 {
             continue;
         }

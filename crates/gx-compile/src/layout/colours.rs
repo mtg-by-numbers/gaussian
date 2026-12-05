@@ -75,34 +75,42 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
             | Keyword::Unearth(m),
         ) => cost_colours(m),
         Ability::Scoped(x) => ability_colours(&x.ability),
-        Ability::Casting(x) => match &**x {
-            Casting::Flashback(FlashCost::Mana(m))
-            | Casting::ReduceSelf(m)
-            | Casting::AdditionalMana(m)
-            | Casting::Kicker(m)
-            | Casting::Multikicker(m) => m
-                .iter()
-                .filter_map(|(c, _)| c.filter(|m| (*m as u8) < 5))
-                .fold(0, |b, m| b | 1 << (m as u8)),
-            Casting::Flashback(FlashCost::Printed)
-            | Casting::Affinity(_)
-            | Casting::AffinitySubtype(_)
-            | Casting::ReduceByPower(_)
-            | Casting::ReduceByCount(_)
-            | Casting::FromGraveyardWhileControl(_)
-            | Casting::Convoke
-            | Casting::Improvise
-            | Casting::OnlyAfterTurn(_) => 0,
-            // CR 903.4: the alternative cost's mana symbols count, as they do
-            // in the other cast costs above (the Bringer cycle's five colours).
-            Casting::AlternativeCost(c) | Casting::KickerCost(c) | Casting::AdditionalCost(c) => {
-                parts_colours(&c.parts)
-            }
-        },
+        Ability::Casting(x) => casting_colours(x),
         Ability::Prototype { cost, .. } => cost_colours(cost),
         // CR 204.2, 903.4: a colour indicator's colours count.
         Ability::ColourIndicator(bits) => *bits & 0x1F,
         _ => 0,
+    }
+}
+
+
+/// The colours of a way to cast's mana symbols (CR 903.4).
+fn casting_colours(c: &Casting) -> u8 {
+    match c {
+        Casting::Flashback(FlashCost::Mana(m))
+        | Casting::ReduceSelf(m)
+        | Casting::AdditionalMana(m)
+        | Casting::Kicker(m)
+        | Casting::Multikicker(m) => m
+            .iter()
+            .filter_map(|(c, _)| c.filter(|m| (*m as u8) < 5))
+            .fold(0, |b, m| b | 1 << (m as u8)),
+        Casting::Flashback(FlashCost::Printed)
+        | Casting::Affinity(_)
+        | Casting::AffinitySubtype(_)
+        | Casting::ReduceByPower(_)
+        | Casting::ReduceByCount(_)
+        | Casting::FromGraveyardWhileControl(_)
+        | Casting::Convoke
+        | Casting::Improvise
+        | Casting::OnlyAfterTurn(_) => 0,
+        // CR 903.4: the alternative cost's mana symbols count, as they do
+        // in the other cast costs above (the Bringer cycle's five colours).
+        Casting::AlternativeCost(c) | Casting::KickerCost(c) | Casting::AdditionalCost(c) => {
+            parts_colours(&c.parts)
+        }
+        // M1P-13b: a condition on a way to cast adds no symbol.
+        Casting::If(_, inner) => casting_colours(inner),
     }
 }
 
