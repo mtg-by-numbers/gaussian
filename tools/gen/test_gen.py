@@ -10,7 +10,7 @@ import glob, os, re, shutil, subprocess, sys, tempfile, tomllib, unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
-import events, layouts  # noqa: E402
+import events, layouts, sources  # noqa: E402
 
 SPECS = os.path.join(ROOT, "docs/hld/layouts")
 SPEC = os.path.join(ROOT, "docs/hld/spec")
@@ -185,6 +185,25 @@ class Compiles(unittest.TestCase):
             r = subprocess.run([RUSTC, "--edition", "2024", "--crate-type", "lib", "--crate-name", "gx_gen_check",
                                 "--out-dir", d, os.path.join(d, "lib.rs")], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr[-4000:])
+        finally:
+            shutil.rmtree(d)
+
+
+class Sources(unittest.TestCase):
+    def test_scan_names_sort_and_exclusions(self):
+        d = tempfile.mkdtemp(dir=spike())
+        try:
+            for rel in ["src/lib.rs", "src/b.rs", "src/a.rs", "src/lower/z.rs", "src/lower/x.rs",
+                        "src/bin/t.rs", "src/notes.txt", "data.toml"]:
+                os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True)
+                open(os.path.join(d, rel), "w").write("x")
+            paths = sources.scan(d, ["src"], ["data.toml"], ["src/lib.rs", "src/bin"])
+            self.assertEqual(paths, ["data.toml", "src/a.rs", "src/b.rs", "src/lower/x.rs", "src/lower/z.rs"])
+            names = [n for n, _ in sorted((os.path.relpath(p, "src/lower"), p) for p in paths)]
+            self.assertEqual(names, ["../../data.toml", "../a.rs", "../b.rs", "x.rs", "z.rs"])
+            text = sources.render(paths, "src/lower")
+            self.assertEqual(text, sources.render(list(reversed(paths)), "src/lower"))
+            self.assertIn('("../a.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/a.rs"))),', text)
         finally:
             shutil.rmtree(d)
 

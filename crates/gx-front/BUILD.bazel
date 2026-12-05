@@ -1,8 +1,24 @@
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
 load("//tools/build:card_data.bzl", "ORACLE", "gx_census")
 load("//tools/build:tests.bzl", "gx_tests")
+load("//tools/gen:gen.bzl", "gx_sources")
 
 exports_files(["src/ogram.rs"])
+
+# LOWER_SOURCES from a scan of src/ and readings.toml (tools/gen/sources.py); never committed.
+GEN = gx_sources(
+    name = "lower_sources_list",
+    srcs = glob(["src/**/*.rs"]) + ["readings.toml"],
+    scan = ["src"],
+    also = ["readings.toml"],
+    base = "src/lower",
+    exclude = [
+        "src/lib.rs",
+        "src/sha256.rs",
+        "src/bin",
+        "src/lower/key_tests.rs",
+    ],
+)
 
 rust_library(
     name = "gx_front",
@@ -10,7 +26,8 @@ rust_library(
         ["src/**/*.rs"],
         exclude = ["src/bin/**"],
     ),
-    compile_data = ["readings.toml"] + glob(["src/**"], exclude = ["src/**/*.rs"], allow_empty = True),
+    compile_data = GEN.compile_data + ["readings.toml"] + glob(["src/**"], exclude = ["src/**/*.rs"], allow_empty = True),
+    rustc_env = GEN.rustc_env,
     # Mirror Cargo.toml's `[profile.dev.package.gx-front] opt-level = 3`: the
     # front end's pure-Rust gzip, SHA-256 and JSON readers scan the 256 MB
     # release, so running them unoptimised slows every data-backed test ~4x.

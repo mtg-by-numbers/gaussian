@@ -312,11 +312,6 @@ const LOWERED_PREFIX: [&str; 13] = [
     "Color::",
 ];
 
-/// This file's own text: the shared lowering's code is hashed into the cache
-/// key, so editing it never needs a hand-bumped constant. A family's file is
-/// covered by its own `VERSION` ([`families::key`]).
-pub(crate) const SOURCE: &str = include_str!("lower.rs");
-
 fn lowered(kind: &str) -> bool {
     if kind.ends_with("::Custom") {
         return false;
