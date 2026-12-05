@@ -29,7 +29,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 709.5b | Each half's existence is copiable, even on the stack | `gx-view::chars` `CopyVal` keeps both rows | `view` | follows: copy case unverified |
 | 709.5c | Left and right unlocked are designations | `gx-state::store` `DESIGNATION` bits | `table` | follows |
 | 709.5d | A cast half enters unlocked | `gx-state::zone` `ZoneMove` sets the designation | `event` | follows |
-| 709.5e | Paying a locked half's cost unlocks it, sorcery speed | `gx-core::control::priority` unlock special action (116.2m) | `frame` | follows |
+| 709.5e | Paying a locked half's cost unlocks it, sorcery speed | none built: no unlock special action exists (116.2m is unbuilt; `gx-core::control::special` lists land plays and turning face up only), and `gx-front::lower::faces` refuses a Room as `Layout::room` | `frame` | follows; gx unbuilt: Rooms are refused at lowering and nothing pays an unlock cost |
 | 709.5f, 709.5g | Effects that unlock or lock a half | `gx-core::exec` `Designate` op | `op` | follows |
 | 709.5h, 709.5i | Triggers on unlocking a half and on fully unlocking | `gx-core::trigger` on `Designate` | `index` | follows |
 | 709.5j | A door is a half | `gx-compile::filter` door is half | `compile` | follows |

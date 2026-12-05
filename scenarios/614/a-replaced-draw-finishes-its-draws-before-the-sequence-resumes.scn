@@ -2,9 +2,11 @@
 # required by the replacement are completed, if possible, before resuming the
 # sequence" (CR 614.11a). Two draws under "draw two instead": the first draw
 # is replaced by two whole draws, and only then does the sequence go on to its
-# second draw, which is replaced by two more, so four cards are drawn.
+# second draw, which is replaced by two more, so four cards are drawn. CR
+# 121.6b says the same: "the replacement effect is completed before resuming
+# the sequence".
 scenario a-replaced-draw-finishes-its-draws-before-the-sequence-resumes
-cites 614.11a
+cites 614.11a 121.6b
 source cr-rule 614.11a
 seats 2
 format duel

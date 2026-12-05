@@ -144,6 +144,11 @@ impl Exec<'_> {
                     continue;
                 }
                 match row_of(r.slots, exile, source, source_tag, rec) {
+                    // Engine point (CR 607.3): the reader takes only the
+                    // first exiled card.
+                    Row::Member(_)
+                        if gx_state::mutant::on("linked-first-only")
+                            && members.iter().any(|w| *w != 0) => {}
                     Row::Member(o) => {
                         let slot = usize::from(o.slot);
                         if let Some(w) = members.get_mut(slot / 64) {

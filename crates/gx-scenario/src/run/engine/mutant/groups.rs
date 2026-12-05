@@ -198,4 +198,5 @@ groups! {
     lo7_parts::Lo7Parts + HOMES + SCOPED + POINTS,
     lo7_costs::Lo7Costs + HOMES + SCOPED + POINTS,
     lo7_more::Lo7More + HOMES + SCOPED + POINTS,
+    rules_r5::RulesR5 + HOMES + SCOPED + POINTS,
 }

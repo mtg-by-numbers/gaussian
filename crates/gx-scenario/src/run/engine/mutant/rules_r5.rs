@@ -1,0 +1,90 @@
+//! `gx-scenario::run::engine::mutant::rules_r5`: engine points for "can't"
+//! effects, a static prevention of a fixed amount and a replacement on a
+//! contained event (CR 614.17b, 614.17d, 615.10, 616.1g), and layer
+//! dependencies reevaluated after each application (CR 613.8c), and a linked
+//! reader of several exiled cards (CR 607.3). A variant is a
+//! one-line wrong branch behind `gx_state::mutant::on("name")`; `CoreEngine`
+//! turns the `POINTS` name on for each engine call (docs/hld/16-scenarios.md,
+//! "Engine points"). Compiled in a debug build only.
+
+group! {
+    RulesR5;
+    /// A cost whose life payment is a loss that can't happen is still
+    /// payable: the ability is offered (CR 614.17b).
+    CantLoseCostPayable,
+    /// A "can't" effect is not read for a permanent entering the
+    /// battlefield: a creature card enters under "permanents can't enter"
+    /// (CR 614.17d).
+    CantEnterIgnored,
+    /// A static prevention of a fixed amount prevents the whole damage
+    /// event (CR 615.10).
+    PreventAmountWhole,
+    /// A replacement of the life loss contained in damage to a player is
+    /// offered with the damage's own replacements, before the damage effect
+    /// has been chosen (CR 616.1g).
+    ContainedLossOffered,
+    /// A layer's dependency waits are decided once, before its first
+    /// application, and never reevaluated (CR 613.8c).
+    DependencyWaitsOnce,
+    /// A linked reader of the cards an ability exiled takes only the first
+    /// of them (CR 607.3).
+    LinkedFirstOnly,
+}
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::CantLoseCostPayable, "cant-lose-cost-payable"),
+    (M::CantEnterIgnored, "cant-enter-ignored"),
+    (M::PreventAmountWhole, "prevent-amount-whole"),
+    (M::ContainedLossOffered, "contained-loss-offered"),
+    (M::DependencyWaitsOnce, "dependency-waits-once"),
+    (M::LinkedFirstOnly, "linked-first-only"),
+];
+
+/// No engine point is rule-wide: each is claim-scoped to its scenario.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped engine points: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::CantLoseCostPayable,
+        &["614.17b"],
+        &["a-cost-that-includes-an-event-that-cant-happen-cannot-be-paid"],
+    ),
+    (
+        M::CantEnterIgnored,
+        &["614.17d"],
+        &["a-cant-enter-effect-from-another-permanent-stops-the-entry"],
+    ),
+    (
+        M::PreventAmountWhole,
+        &["615.10"],
+        &["a-static-prevention-of-one-applies-to-each-damage-event"],
+    ),
+    (
+        M::ContainedLossOffered,
+        &["616.1g"],
+        &["a-loss-replacement-waits-for-the-damage-replacement"],
+    ),
+    (
+        M::DependencyWaitsOnce,
+        &["613.8c"],
+        &["a-dependency-is-reevaluated-after-each-application"],
+    ),
+    (
+        M::LinkedFirstOnly,
+        &["607.3"],
+        &["a-reader-of-the-exiled-card-acts-on-each-card-exiled"],
+    ),
+];
+
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::CantLoseCostPayable, "gx-core::control::pay"),
+    (M::CantEnterIgnored, "gx-core::replace::qual"),
+    (M::PreventAmountWhole, "gx-core::replace"),
+    (M::ContainedLossOffered, "gx-core::replace"),
+    (M::DependencyWaitsOnce, "gx-view::chars::dep"),
+    (M::LinkedFirstOnly, "gx-core::exec::linked"),
+];
