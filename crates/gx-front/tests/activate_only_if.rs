@@ -94,3 +94,62 @@ fn an_unsupported_condition_refuses() {
         );
     }
 }
+
+/// CR 602.5b, 102.1: "activate only during your turn".
+#[test]
+fn your_turn_lowers() {
+    let c = r#"{"kind":"PlayerIsActive","args":{"kind":"AbilityController"}}"#;
+    assert_eq!(limits(c).cond, Some(ActCond::YourTurn));
+    // Another player's turn keeps the refusal.
+    let other = r#"{"kind":"PlayerIsActive","args":{"kind":"Target","args":{"slot":0,"index":0}}}"#;
+    assert_eq!(
+        lower(other).err().as_deref(),
+        Some("shape:activation limits")
+    );
+}
+
+/// A count of every card in one of the activator's zones.
+fn cards(zone: &str, filter: &str, cmp: &str, n: i64) -> String {
+    format!(
+        r#"{{"kind":"Compare","args":{{"left":{{"kind":"CountObjects","args":{{"kind":"Zone","args":{{
+            "filter":{filter},"kind":"Card",
+            "scope":{{"Players":{{"players":{{"kind":"One","args":{{"kind":"AbilityController"}}}},"zone":"{zone}"}}}}}}}}}},
+            "test":{{"kind":"Compare","args":{{"comparison":"{cmp}","value":{{"kind":"Constant","args":{n}}}}}}}}}}}"#
+    )
+}
+
+/// CR 602.5b, 404.1, 402.1: "seven or more cards in your graveyard" and "no
+/// cards in hand"; a filtered count and another comparison refuse.
+#[test]
+fn cards_in_a_zone_lower() {
+    use gx_front::ir::filter::Zone;
+    let any = r#"{"kind":"Any"}"#;
+    assert_eq!(
+        limits(&cards("Graveyard", any, "GreaterOrEqual", 7)).cond,
+        Some(ActCond::CardsIn {
+            zone: Zone::Graveyard,
+            n: 7,
+            exact: false
+        })
+    );
+    assert_eq!(
+        limits(&cards("Hand", any, "Equal", 0)).cond,
+        Some(ActCond::CardsIn {
+            zone: Zone::Hand,
+            n: 0,
+            exact: true
+        })
+    );
+    let creature = r#"{"kind":"CardType","args":"Creature"}"#;
+    for c in [
+        cards("Graveyard", creature, "GreaterOrEqual", 2),
+        cards("Graveyard", any, "Less", 3),
+        cards("Hand", any, "GreaterOrEqual", 0),
+    ] {
+        assert_eq!(
+            lower(&c).err().as_deref(),
+            Some("shape:activation limits"),
+            "{c}"
+        );
+    }
+}

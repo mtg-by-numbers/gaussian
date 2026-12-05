@@ -10,7 +10,11 @@
 //! one thing to the engine's `leg::REQUIRES_CONTROL`: the activator controls
 //! at least `n` phased-in permanents that pass a filter it counts with the
 //! controller and the zone already added, and tests only a card type, a
-//! subtype and a fixed power. Anything else refuses `shape:activation limits`.
+//! subtype and a fixed power. "Activate only during your turn"
+//! (`PlayerIsActive` of the controller) is [`ActCond::YourTurn`]; a count of
+//! every card in the activator's own graveyard or hand, at least or exactly a
+//! constant, is [`ActCond::CardsIn`]. Anything else refuses `shape:activation
+//! limits`.
 //!
 //! The release writes the reduction in `limits.modifiers`: one
 //! `ActivationRule` with a `Cost` whose `condition` is null and whose `Reduce`
@@ -117,6 +121,10 @@ fn limits_node(l: Option<&Value>) -> Result<Limits, Refusal> {
         Some(c) if !c.is_null() => Some(cond(c)?),
         _ => None,
     };
+    // Wrong lowering (the rule-wide scenario mutant `RestrictionDropped`, CR
+    // 602.1b, 602.5): the condition is dropped, so the ability is offered
+    // whenever its cost can be paid.
+    let cond = cond.filter(|_| !crate::toggle::on("activation-restriction-dropped"));
     // The modifier is the cost part's (`reduce`, CR 601.2f): a reduction
     // this lane lowers, else the named refusal.
     reduce(field(l, "modifiers"))?;
@@ -145,6 +153,8 @@ fn cond(c: &Value) -> Result<ActCond, Refusal> {
         }
         // A count compared with a constant, over a zone of permanents.
         Some("Compare") => count_cond(a),
+        // "Activate only during your turn" (CR 602.5b, 102.1).
+        Some("PlayerIsActive") if kind(a) == Some("AbilityController") => Ok(ActCond::YourTurn),
         _ => Err(shape("activation limits")),
     }
 }
@@ -157,12 +167,17 @@ fn count_cond(a: &Value) -> Result<ActCond, Refusal> {
         return Err(shape("activation limits"));
     }
     let ta = args(t);
-    if comparison(field(ta, "comparison"))? != Cmp::Ge {
-        return Err(shape("activation limits"));
-    }
+    let cmp = comparison(field(ta, "comparison"))?;
     let Num::Fixed(v) = number(field(ta, "value"))? else {
         return Err(shape("activation limits"));
     };
+    // "N or more cards in your graveyard", "no cards in hand" (CR 602.5b).
+    if let Some(r) = cards_in(field(a, "left"), cmp, v) {
+        return r;
+    }
+    if cmp != Cmp::Ge {
+        return Err(shape("activation limits"));
+    }
     let n = count(Some(i64::from(v)))?;
     // CR 201.2: the largest group of one name (M1R-7).
     if kind(field(a, "left")) == Some("LargestSharedGroup") {
@@ -183,6 +198,43 @@ fn count_cond(a: &Value) -> Result<ActCond, Refusal> {
         n,
         filter: counted(f)?,
     })
+}
+
+/// "Activate only if N or more cards are in your graveyard" and "only if you
+/// have no (exactly N) cards in hand" (CR 602.5b, 404.1, 402.1): a count of
+/// every card in the activator's own graveyard or hand, at least `v` or
+/// exactly `v`; `None` for any other left side (the permanents' shapes).
+/// A filtered count, another player's zone or another comparison refuses.
+fn cards_in(left: &Value, cmp: Cmp, v: i32) -> Option<Result<ActCond, Refusal>> {
+    let set = args(left);
+    let za = args(set);
+    if kind(left) != Some("CountObjects")
+        || kind(set) != Some("Zone")
+        || kind(za) != Some("Card")
+        || field(za, "scope").get("Players").is_none()
+    {
+        return None;
+    }
+    let refuse = || Some(Err(shape("activation limits")));
+    let Ok((zone, Some(who))) = scope(field(za, "scope")) else {
+        return refuse();
+    };
+    let own = who == gx_ir::filter::PlayerSet::One(gx_ir::filter::PlayerRef::You);
+    if !own
+        || !matches!(zone, Zone::Graveyard | Zone::Hand)
+        || kind(field(za, "filter")) != Some("Any")
+    {
+        return refuse();
+    }
+    let Ok(n) = u8::try_from(v) else {
+        return refuse();
+    };
+    let exact = match cmp {
+        Cmp::Ge if n >= 1 => false,
+        Cmp::Eq => true,
+        _ => return refuse(),
+    };
+    Some(Ok(ActCond::CardsIn { zone, n, exact }))
 }
 
 /// The filter the leg counts with: the controller and "permanent" leaves are

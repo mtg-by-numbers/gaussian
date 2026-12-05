@@ -1,0 +1,33 @@
+//! `gx-compile::layout::parts::act_mode`: the activation conditions that ride
+//! in a `leg::REQUIRES_CONTROL` leg's `n` as mode bits (CR 602.5b):
+//! "activate only during your turn" (`leg::YOUR_TURN`, CR 102.1) and a count
+//! of every card in the activator's graveyard or hand (`leg::CARDS_IN`, with
+//! `leg::IN_HAND` and `leg::EXACT`; CR 404.1, 402.1). The engine tests them
+//! as the ability is offered (`gx-core::control::activate::costs::requires`).
+
+use super::Refusal;
+use gx_ir::ability::ActCond;
+use gx_ir::filter::Zone;
+use gx_prog::spell::{self, leg};
+
+/// The leg of a turn or card-count condition `c`; any other condition is
+/// `act_cond`'s own arm, refused here as a program error.
+pub(super) fn leg(c: &ActCond) -> Result<spell::Leg, Refusal> {
+    let n = match *c {
+        ActCond::YourTurn => leg::YOUR_TURN,
+        ActCond::CardsIn { zone, n, exact } => {
+            let z = match zone {
+                Zone::Graveyard => 0,
+                Zone::Hand => leg::IN_HAND,
+                _ => return Err("engine:activation count zone".into()),
+            };
+            leg::CARDS_IN | z | if exact { leg::EXACT } else { 0 } | u16::from(n)
+        }
+        _ => return Err("compile:activation mode".into()),
+    };
+    Ok(spell::Leg {
+        kind: leg::REQUIRES_CONTROL,
+        n,
+        filter: gx_prog::filter::Filter::ANY,
+    })
+}

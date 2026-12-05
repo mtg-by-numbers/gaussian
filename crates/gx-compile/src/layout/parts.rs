@@ -10,6 +10,7 @@ use super::{MAX_TARGETS, Row, types};
 use crate::filter::{self, Refusal, Site, Subtypes, zone_code};
 use crate::routine;
 
+mod act_mode;
 mod xtarget;
 pub(super) use xtarget::{ability_targets, announces_x, modal_check, trigger_targets};
 
@@ -371,6 +372,8 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
             n: spell::leg::LIFE_ABOVE_START | u16::from(*n),
             filter: gx_prog::filter::Filter::ANY,
         }),
+        // CR 602.5b, 102.1, 404.1, 402.1: the turn and card-count modes.
+        c @ (ActCond::YourTurn | ActCond::CardsIn { .. }) => act_mode::leg(c),
     }
 }
 

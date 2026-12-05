@@ -56,6 +56,9 @@ impl super::Mutation {
             // 704.5i) break a real planeswalker's compile the same way
             // (`gx-compile::routine::m1p_loyalty`, `gx-front::lower::lanes::
             // m1p_loyalty`).
+            // The rule-wide "activate only if" mutant (CR 602.1b, 602.5) drops a
+            // real card's activation condition (`gx-front::lower::lanes::m1_t2`).
+            Self::Cr60(super::cr_60::M::RestrictionDropped) => Some("activation-restriction-dropped"),
             Self::Cr60(super::cr_60::M::LoyaltyCostDropped) => Some("loyalty-cost-dropped"),
             Self::Cr60(super::cr_60::M::LoyaltyRestrictionsDropped) => {
                 Some("loyalty-restrictions-dropped")
