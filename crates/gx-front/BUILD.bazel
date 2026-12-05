@@ -74,6 +74,7 @@ gx_tests(
         "hexproof_from_changeling",
         "play_permits",
         "readings",
+        "reflexive_trigger",
         "sacrifice_effect",
         "saga",
         "source_cache",
