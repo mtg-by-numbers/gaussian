@@ -429,6 +429,9 @@ fn source_ok<G: EmitStore + ?Sized>(
     if e.source_filter == filter::CREATURE {
         return source::creature(g, ch, src);
     }
+    if let Some(r) = source::quality(g, ch, e.source_filter, src) {
+        return r;
+    }
     relation_ok(e.source_filter, src == e.source, seat, you)
 }
 

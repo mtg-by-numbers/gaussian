@@ -126,8 +126,9 @@ fn pairings(c: &Card) -> [gx_prog::card::Pairing; 2] {
 
 /// The kinds a pairing reads from a front face's type line: a legendary
 /// Background enchantment (CR 702.124k), and a creature whose creature types
-/// are Time Lord and Doctor and no others (CR 702.124m). The callers add the
-/// type kinds (legendary, creature, basic).
+/// are Time Lord and Doctor and no others (CR 702.124m); and the face's "can
+/// be your commander" ability (CR 903.3a). The callers add the type kinds
+/// (legendary, creature, basic).
 fn pair_kinds(c: &Card) -> gx_prog::card::Kinds {
     use gx_ir::filter::CardType;
     use gx_prog::card::Kinds;
@@ -141,6 +142,13 @@ fn pair_kinds(c: &Card) -> gx_prog::card::Kinds {
     }
     if c.is(CardType::Creature) && has("Time Lord") && has("Doctor") && c.subtypes.len() == 2 {
         k = k.or(Kinds::TIME_LORD_DOCTOR);
+    }
+    // CR 903.3a: "[this card] can be your commander".
+    if c.abilities
+        .iter()
+        .any(|a| matches!(a, Ability::CanBeCommander))
+    {
+        k = k.or(Kinds::CAN_BE_COMMANDER);
     }
     k
 }

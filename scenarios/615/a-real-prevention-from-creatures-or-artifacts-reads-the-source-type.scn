@@ -1,0 +1,42 @@
+# Four seats. Two real permanents: "if a creature would deal damage to you,
+# prevent 1 of that damage" (Oracle id c420d9c8-dc54-46b8-bd22-39c21019c3d7)
+# under p1, and "if an artifact would deal damage to you, prevent 1 of that
+# damage" (790d3ee2-8b93-464c-9b16-afe62db0048c) under p2. Each applies to
+# damage from a source of its card type (CR 609.7, 615.2), 1 of each event
+# (CR 615.10). p3 deals 3 with a creature, 3 with a noncreature artifact and
+# 2 with an artifact creature: p1 loses 2 and 3; p2 loses 2, 3 and 1.
+scenario a-real-prevention-from-creatures-or-artifacts-reads-the-source-type
+cites 615.10 609.7
+source cr-rule 615.10
+seats 4
+format commander
+tag replace damage oracle
+def "Beast Ward" oracle c420d9c8-dc54-46b8-bd22-39c21019c3d7
+def "Gear Ward" oracle 790d3ee2-8b93-464c-9b16-afe62db0048c
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Rune Brace" oracle 00573e77-8ff6-4acb-8683-8827d965288f
+def "Gear Wing" oracle 062c8e40-dea7-4df7-bcaa-f1d696fe61c3
+
+[setup]
+card p1 battlefield "Beast Ward"
+card p2 battlefield "Gear Ward"
+card p3 battlefield "Moss Bear" as @bear
+card p3 battlefield "Rune Brace" as @brace
+card p3 battlefield "Gear Wing" as @wing
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p3 op DEAL_DAMAGE @bear p1 3
+p3 op DEAL_DAMAGE @brace p1 3
+p3 op DEAL_DAMAGE @bear p2 3
+p3 op DEAL_DAMAGE @brace p2 3
+p3 op DEAL_DAMAGE @wing p2 2
+
+[expect]
+life p1 35
+life p2 34

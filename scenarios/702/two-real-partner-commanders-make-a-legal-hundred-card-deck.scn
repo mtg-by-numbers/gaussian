@@ -2,12 +2,14 @@
 # 584cee10-f18c-4633-95cc-f2e7a11841ac, red, and
 # 4daa7b7d-e410-4bcf-b3e2-2751774bef47, white): partner lets a deck designate
 # both as its commander (CR 702.124a, 702.124h), and the deck is exactly 100
-# cards including the two (CR 702.124b). p1's deck is legal; p2 pairs a
+# cards including the two (CR 702.124b). The deck's colour identity is the
+# union of both commanders' (CR 702.124c): p1's Plains need the white one,
+# its Mountains the red one. p1's deck is legal; p2 pairs a
 # partner with a legendary creature that has no partner ability
 # (686d8449-e132-4478-b4f5-f5cadc8971c8), which is refused; p3 has the two
 # partners and 99 more cards, 101 in all, which is refused for its size.
 scenario two-real-partner-commanders-make-a-legal-hundred-card-deck
-cites 702.124a 702.124h 702.124b
+cites 702.124a 702.124h 702.124b 702.124c
 source cr-rule 702.124h
 seats 4
 format commander

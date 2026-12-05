@@ -45,6 +45,7 @@ fn kind_of(a: &Ability) -> &'static str {
         Ability::ColourIndicator(_) => "ColourIndicator",
         Ability::CounterBand(_) => "CounterBand",
         Ability::EntersPrepared => "EntersPrepared",
+        Ability::CanBeCommander => "CanBeCommander",
     }
 }
 

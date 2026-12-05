@@ -13,7 +13,8 @@
 //! [`deck_rule`] lowers the partner abilities (CR 702.124a): partner, the
 //! four "partner—[text]" abilities, choose a Background and Doctor's
 //! companion, each to its `Keyword`; `gx-compile::layout` writes the deck
-//! check's pairing from it. Refused by name: `PartnerKind::With` (a name
+//! check's pairing from it. It lowers "can be your commander" (CR 903.3a)
+//! to `Ability::CanBeCommander`, which the deck check's kinds read. Refused by name: `PartnerKind::With` (a name
 //! needs the deck's name table, and its search trigger, CR 702.124j),
 //! `PartnerKind::NamedGroup`, and every other `DeckRule`.
 //! `PlayerNumber::CommanderColorIdentity` is the arith family's, which lowers
@@ -39,6 +40,7 @@ pub const KINDS: &[&str] = &[
     "DeckRule::Partner",
     "DeckRule::ChooseBackground",
     "DeckRule::DoctorsCompanion",
+    "DeckRule::CanBeCommander",
     "PartnerKind::Any",
     "PartnerKind::CharacterSelect",
     "PartnerKind::FatherAndSon",
@@ -47,7 +49,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cmdr/3";
+pub const VERSION: &str = "cmdr/4";
 
 /// The effect a `ManaProduction` `m` that no other arm takes lowers to, or
 /// `None` for today's `ManaProduction::` refusal (`super::ability`,
@@ -70,14 +72,22 @@ pub fn state(v: &Value) -> Option<Result<Filter, Refusal>> {
     (v.get("args").and_then(Value::str) == Some("Commander")).then_some(Ok(Filter::Commander))
 }
 
-/// The keyword a printed `DeckRule` ability `a` (through its presentation
-/// wrapper) lowers to, or `None` when `a` is not a `DeckRule` (CR 702.124a).
+/// The ability a printed `DeckRule` ability `a` (through its presentation
+/// wrapper) lowers to, or `None` when `a` is not a `DeckRule`: a partner
+/// keyword (CR 702.124a), or "can be your commander" (CR 903.3a).
 pub fn deck_rule(a: &Value) -> Option<Result<Ability, Refusal>> {
     let mut a = a;
     while kind(a) == Some("WithPresentation") {
         a = args(a).get("ability")?;
     }
-    (kind(a) == Some("DeckRule")).then(|| deck_keyword(args(a)).map(Ability::Keyword))
+    if kind(a) != Some("DeckRule") {
+        return None;
+    }
+    let r = args(a);
+    if r.str() == Some("CanBeCommander") {
+        return Some(Ok(Ability::CanBeCommander));
+    }
+    Some(deck_keyword(r).map(Ability::Keyword))
 }
 
 fn deck_keyword(r: &Value) -> Result<Keyword, Refusal> {

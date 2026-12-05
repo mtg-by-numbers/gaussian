@@ -14,9 +14,10 @@
 //!   `COMBAT` rows, one affected `SELF`, one sourced `SELF`. All damage to
 //!   this (kind `Any`) is one `SELF` row, its source `ANY` or, "by
 //!   creatures", [`filter::CREATURE`].
-//! - [`Repl::PreventDamageAmount`]: "prevent `n` of that damage" to you, from
-//!   any source: one `YOU` row, routine `PREVENT` with `n`
-//!   (CR 615.10).
+//! - [`Repl::PreventDamageAmount`]: "prevent `n` of that damage" to you
+//!   (`YOU`) or to the object the source is attached to (`HOST`), from any
+//!   source or from a colour, an opponent's source, a creature or an
+//!   artifact: one row, routine `PREVENT` with `n` (CR 615.10).
 //!
 //! Any other shape refuses by a precise `engine:` name.
 
@@ -177,15 +178,16 @@ fn prevent_amount(
     dk: DamageClass,
     amount: u8,
 ) -> Result<ReplDef, Refusal> {
-    if objects.is_some() || players != Some(&PlayerSet::One(PlayerRef::You)) {
-        return Err("engine:damage prevention amount recipients".into());
-    }
+    let host = Filter::SameObject(ObjRef::AttachedToSource);
+    let affected = match (objects, players) {
+        (None, Some(PlayerSet::One(PlayerRef::You))) => filter::YOU,
+        (Some(o), None) if *o == host => filter::HOST,
+        _ => return Err("engine:damage prevention amount recipients".into()),
+    };
     if dk != DamageClass::Any {
         return Err("engine:damage prevention amount kind".into());
     }
-    if *sources != Filter::Any {
-        return Err("engine:damage prevention amount sources".into());
-    }
+    let source = amount_source(sources)?;
     if amount == 0 {
         return Err("engine:damage prevention amount 0".into());
     }
@@ -200,7 +202,36 @@ fn prevent_amount(
         qual::ANY,
         flags::PREVENTION,
         routine::code(routine::PREVENT, n),
-        filter::YOU,
-        filter::ANY,
+        affected,
+        source,
     ))
+}
+
+/// The source code of a fixed-amount prevention's source clause (CR 615.10,
+/// 609.7c): any source, a colour, an opponent's source, a creature or an
+/// artifact; any other clause refuses by name.
+fn amount_source(sources: &Filter) -> Result<u16, Refusal> {
+    use gx_ir::filter::Colour;
+    // Wrong compile (scenario mutant `PreventAmountSourceDropped`): the
+    // source clause is dropped, so every source's damage is prevented.
+    if crate::toggle::on("prevent-amount-source-dropped") {
+        return Ok(filter::ANY);
+    }
+    Ok(match sources {
+        Filter::Any => filter::ANY,
+        Filter::Colour(c) => {
+            let i = match c {
+                Colour::W => 0,
+                Colour::U => 1,
+                Colour::B => 2,
+                Colour::R => 3,
+                Colour::G => 4,
+            };
+            filter::COLOUR_W + i
+        }
+        Filter::Controller(Relation::Opponent) => filter::OPPONENT,
+        Filter::Type(CardType::Creature) => filter::CREATURE,
+        Filter::Type(CardType::Artifact) => filter::ARTIFACT,
+        _ => return Err("engine:damage prevention amount sources".into()),
+    })
 }

@@ -29,6 +29,12 @@ group! {
     /// A linked reader of the cards an ability exiled takes only the first
     /// of them (CR 607.3).
     LinkedFirstOnly,
+    /// (Rules chunk r13.) A prevention's colour or artifact source clause
+    /// passes every damage source (CR 609.7, 615.10).
+    SourceQualityIgnored,
+    /// (Rules chunk r13.) "Equipped creature" as a prevention's recipient
+    /// passes every object (CR 615.10).
+    HostReadsAnyObject,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -39,6 +45,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ContainedLossOffered, "contained-loss-offered"),
     (M::DependencyWaitsOnce, "dependency-waits-once"),
     (M::LinkedFirstOnly, "linked-first-only"),
+    (M::SourceQualityIgnored, "source-quality-ignored"),
+    (M::HostReadsAnyObject, "prevention-host-any"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -77,6 +85,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["607.3"],
         &["a-reader-of-the-exiled-card-acts-on-each-card-exiled"],
     ),
+    (
+        M::SourceQualityIgnored,
+        &["615.10", "609.7"],
+        &[
+            "a-real-prevention-from-a-red-source-spares-other-colours",
+            "a-real-prevention-from-creatures-or-artifacts-reads-the-source-type",
+        ],
+    ),
+    (
+        M::HostReadsAnyObject,
+        &["615.10"],
+        &["a-real-prevention-for-the-equipped-creature-spares-other-creatures"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -87,4 +108,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ContainedLossOffered, "gx-core::replace"),
     (M::DependencyWaitsOnce, "gx-view::chars::dep"),
     (M::LinkedFirstOnly, "gx-core::exec::linked"),
+    (M::SourceQualityIgnored, "gx-core::replace::source"),
+    (M::HostReadsAnyObject, "gx-core::replace::damage_amount"),
 ];
