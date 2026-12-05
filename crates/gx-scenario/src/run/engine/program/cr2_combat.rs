@@ -261,12 +261,22 @@ pub(super) fn row(
             CheckKind::BlockCost => mutation == Mutation::Cr2Combat(M::BlockCostDropped),
             // `BlockedByIgnored`: the check never reaches the declaration.
             CheckKind::CantBeBlockedBy => mutation == Mutation::Cr2Combat(M::BlockedByIgnored),
+            // `MaxBlockersIgnored`: the limit never reaches the declaration.
+            CheckKind::MaxBlockers => {
+                mutation
+                    == Mutation::M1L22(crate::run::engine::mutant::m1_l22::M::MaxBlockersIgnored)
+            }
             CheckKind::None => true,
         };
         if drop {
             continue;
         }
         let cost = match &c.pips {
+            // A blocker limit's count is a plain number, in the first pip byte.
+            Some(s) if c.kind == CheckKind::MaxBlockers => {
+                let n = s.parse::<u8>().map_err(|_| format!("max-blockers {s}"))?;
+                [n, 0, 0, 0, 0, 0, 0, 0]
+            }
             Some(s) => pips(s, false)?,
             None => [0; 8],
         };

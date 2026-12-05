@@ -15,12 +15,10 @@ use gx_compile::routine::compile;
 use gx_ir::ability::{Ability, ActCond, Limits, TriggerEvent};
 use gx_ir::arith::Expr;
 use gx_ir::card::Card;
-use gx_ir::change::Change;
 use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
-use gx_ir::statics::{Scope, StaticAbility};
 use gx_ir::value::{Cmp, Value};
 
 /// Asserts a seam refusal: `got` is exactly the variant's own `want`. A
@@ -107,14 +105,6 @@ fn triggered(event: TriggerEvent) -> Ability {
 }
 
 /// A static over the source with one change.
-fn static_change(change: Change) -> Ability {
-    Ability::Static(StaticAbility {
-        scope: Scope::This,
-        changes: vec![change],
-        cond: None,
-    })
-}
-
 #[test]
 fn routine_effects_refuse() {
     stub(
@@ -205,11 +195,6 @@ fn trigger_events_refuse() {
     }
 }
 
-/// `Change::ProhibitGameEnd` is built (tests/game_end_prohibition.rs).
-#[test]
-fn static_changes_refuse() {
-    stub(
-        face(static_change(Change::MaxBlockers(1))),
-        "engine:max blockers not built",
-    );
-}
+// `Change::ProhibitGameEnd` is built (tests/game_end_prohibition.rs) and
+// `Change::MaxBlockers` is built (tests/sweep_m1l_22.rs): no static change
+// of the seam refuses now.

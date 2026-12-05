@@ -6,7 +6,7 @@
 use super::Hooks;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[];
+pub const KINDS: &[&str] = &["RuleChange::CombatGroup", "CombatRole::BlockedAttacker"];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.

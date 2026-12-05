@@ -298,13 +298,9 @@ fn blocked_by_scope(w: &str) -> Option<CheckScope> {
     })
 }
 
-/// `cant-be-blocked-by "FILTER" [SCOPE] [who "FILTER"]`: the objects in
-/// scope can't be blocked by blockers that pass the filter (CR 509.1b), the
-/// source itself by default; `who` narrows which creatures of a scope over
-/// others it covers.
-fn cant_be_blocked_by(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
-    let line = c.line;
-    let by = filter_words(line, &c.string("a blocker filter")?)?;
+/// The `[SCOPE] [who "FILTER"]` tail of a blocker rule word: its scope and
+/// which creatures of a scope over others it covers (CR 509.1b).
+fn scope_and_who(c: &mut Cur<'_>, line: u32) -> Result<(CheckScope, Option<FilterWords>), Problem> {
     let mut scope = CheckScope::SelfOnly;
     let mut who = None;
     while let Some(Tok::Word(w)) = c.toks.get(c.i) {
@@ -322,12 +318,44 @@ fn cant_be_blocked_by(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     if who.is_some() && matches!(scope, CheckScope::SelfOnly | CheckScope::Attached) {
         return err(line, "who needs a scope over others (your-creatures, all)");
     }
+    Ok((scope, who))
+}
+
+/// `cant-be-blocked-by "FILTER" [SCOPE] [who "FILTER"]`: the objects in
+/// scope can't be blocked by blockers that pass the filter (CR 509.1b), the
+/// source itself by default; `who` narrows which creatures of a scope over
+/// others it covers.
+fn cant_be_blocked_by(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let by = filter_words(line, &c.string("a blocker filter")?)?;
+    let (scope, who) = scope_and_who(c, line)?;
     d.cr2_combat.checks.push(CombatCheckWord {
         kind: CheckKind::CantBeBlockedBy,
         scope,
         flags: 0,
         pips: None,
         by: Some(by),
+        who,
+    });
+    Ok(())
+}
+
+/// `max-blockers N [SCOPE] [who "FILTER"]`: the objects in scope can't be
+/// blocked by more than `N` creatures (CR 509.1b), the source itself by
+/// default. The count rides in the word's `pips` as its decimal text.
+fn max_blockers(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let n = c.uint("a blocker limit")?;
+    if !(1..=255).contains(&n) {
+        return err(line, format!("max-blockers {n}: 1 to 255"));
+    }
+    let (scope, who) = scope_and_who(c, line)?;
+    d.cr2_combat.checks.push(CombatCheckWord {
+        kind: CheckKind::MaxBlockers,
+        scope,
+        flags: 0,
+        pips: Some(n.to_string()),
+        by: None,
         who,
     });
     Ok(())
@@ -369,6 +397,11 @@ pub const WORDS: &[Word] = &[
         name: "cant-be-blocked-by",
         parse: cant_be_blocked_by,
         help: "cant-be-blocked-by \"FILTER\" [SCOPE] [who \"FILTER\"]: creatures in scope can't be blocked by blockers that pass the filter (CR 509.1b); self by default, attached for the object the source is attached to, your-creatures or all with who for a static over others",
+    },
+    Word {
+        name: "max-blockers",
+        parse: max_blockers,
+        help: "max-blockers N [SCOPE] [who \"FILTER\"]: creatures in scope can't be blocked by more than N creatures (CR 509.1b); self by default, your-creatures or all with who for a static over others",
     },
     Word {
         name: "goad",

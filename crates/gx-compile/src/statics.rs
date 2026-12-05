@@ -324,12 +324,10 @@ fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
 /// The refusal of a change that makes no layer part here: a flash grant (a
 /// seat's rule, CR 601.3e), the player prohibition of a game end (its
 /// subject is a seat, `crate::replace::game_end`; CR 101.2, 104.3a, 104.2b)
-/// and the blocker limit seam M1-IR2 appended, which its lane (M1L-22)
-/// builds.
+/// and the layer parts seam M1-IR2 appended.
 fn no_part(c: &Change) -> Refusal {
     match c {
         Change::ProhibitGameEnd { .. } => "engine:prohibit game end scope",
-        Change::MaxBlockers(_) => "engine:max blockers not built",
         Change::CopyOf(_) => "engine:copy of not built",
         Change::GrantAbility(_) => "engine:granted ability",
         Change::SetPtFromLinked(_) => "engine:set pt from linked not built",
@@ -370,12 +368,16 @@ fn program_scope(filter: &Filter, st: &Subtypes, rules_only: bool) -> Result<Sco
 
 /// Whether every change of the static is one rules-layer part (`Op::Rule`,
 /// CR 613.11). A static with no change is no rules-layer part, and a combat
-/// tax is a check read at a declaration, not a layer part (CR 508.1c).
+/// tax is a check read at a declaration, not a layer part (CR 508.1c). A
+/// blocker rule (`BlockedBy`, `MaxBlockers`, CR 509.1b) is a check too, whose
+/// own `who` reads the attacker at the declaration: its scope may compare
+/// power or toughness like a rules part's.
 fn all_rules(s: &StaticAbility) -> bool {
     !s.changes.is_empty()
         && s.changes.iter().all(|c| {
-            matches!(c, Change::Rule(x)
-                if !crate::player_rule::is_seat_rule(x) && !crate::combat::is_tax(x))
+            matches!(c, Change::BlockedBy(_) | Change::MaxBlockers(_))
+                || matches!(c, Change::Rule(x)
+                    if !crate::player_rule::is_seat_rule(x) && !crate::combat::is_tax(x))
         })
 }
 
@@ -547,7 +549,6 @@ pub fn row(
             // copy a resolving effect makes.
             Change::FlashFor(_)
             | Change::ProhibitGameEnd { .. }
-            | Change::MaxBlockers(_)
             | Change::CopyOf(_)
             | Change::GrantAbility(_)
             | Change::SetPtFromLinked(_)
@@ -567,6 +568,15 @@ pub fn row(
                     return Err("engine:blocked by condition".to_owned());
                 }
                 combat.push(crate::combat::blocked_by(f, &s.scope, st)?);
+                continue;
+            }
+            // "Can't be blocked by more than `n` creatures" (CR 509.1b): the
+            // same kind of combat check, with the limit in its pips.
+            Change::MaxBlockers(n) => {
+                if s.cond.is_some() {
+                    return Err("engine:blocked by condition".to_owned());
+                }
+                combat.push(crate::combat::max_blockers(n, &s.scope, st)?);
                 continue;
             }
             Change::Rule(ref x) => {
