@@ -101,7 +101,9 @@ impl Exec<'_> {
                 .map_err(|err| ExecError::Chance { pc, err })?;
             Some(store.state)
         } else {
-            src.shuffle(order)
+            // The order is drawn for the library's own seat, whoever acted
+            // last (a tape names the seat whose library it orders).
+            src.shuffle_for(seat, order)
                 .map_err(|err| ExecError::Chance { pc, err })?;
             Self::after(src)
         };

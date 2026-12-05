@@ -1,0 +1,42 @@
+# Four seats. A real creature card whose static ability says "if this would be
+# destroyed, regenerate it" (Oracle id 87aa466e-7985-40ff-bef6-dcae35fe0106).
+# Regeneration is a destruction-replacement effect (CR 614.8), and a static
+# ability that regenerates applies to each destruction, with no shield to use
+# up (CR 701.19b): destroyed twice, the creature is tapped instead both times
+# and stays on the battlefield.
+scenario a-real-static-regeneration-replaces-each-destruction
+cites 701.19b
+source cr-rule 701.19b
+seats 4
+format commander
+tag replace zone oracle
+def "Bog Brute" oracle 87aa466e-7985-40ff-bef6-dcae35fe0106
+
+[setup]
+card p1 battlefield "Bog Brute" as @brute
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p2 op DESTROY @brute
+
+[expect]
+zone @brute battlefield
+live @brute
+tapped @brute
+events ShieldUse 0
+events ZoneMove 0
+
+[actions]
+p1 op UNTAP @brute
+p3 op DESTROY @brute
+
+[expect]
+zone @brute battlefield
+live @brute
+tapped @brute
+events ZoneMove 0

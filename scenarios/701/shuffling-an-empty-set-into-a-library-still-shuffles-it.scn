@@ -1,0 +1,36 @@
+# Four seats. A real instant (Oracle id 3a225d39-c1f8-4ab0-98ec-dad63bf268db):
+# "shuffle all creature cards from target player's graveyard into that
+# player's library". p2's graveyard holds no creature card, so the set is
+# empty, and p2's library is still shuffled, once (CR 701.24d).
+scenario shuffling-an-empty-set-into-a-library-still-shuffles-it
+cites 701.24d
+source cr-rule 701.24d
+seats 4
+format commander
+tag zone library oracle
+def "Grave Churn" oracle 3a225d39-c1f8-4ab0-98ec-dad63bf268db
+def "Rune Brace" oracle 00573e77-8ff6-4acb-8683-8827d965288f
+
+[setup]
+tape shuffle p2 5 4 3 2 1
+card p1 hand "Grave Churn" as @churn
+card p2 graveyard "Rune Brace" as @brace
+mana p1 {2}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @churn
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @brace graveyard
+events Shuffle 1

@@ -1,5 +1,5 @@
 //! `gx-front::lower::lanes::m1p_zonerepl`: the M1P-8b lane's lowering (CR 614.1a,
-//! 614.1c, 614.12, 113.6, 401.3). Three static `Replacement` abilities:
+//! 614.1c, 614.12, 113.6, 401.3). Four static `Replacement` abilities:
 //!
 //! - active `Battlefield`, event `Enter` of exactly `AllOf[Creature,
 //!   ControlledBy(OpponentsOf You)]`, body one `ModifyEvent` `SetTapped true`:
@@ -14,7 +14,10 @@
 //!   `Graveyard` of `SameObject(Source)`, body `Reveal One(Source)` then
 //!   `ModifyEvent` `SetDestination OwnersLibraryShuffled`: "if this would be
 //!   put into a graveyard from anywhere, reveal it and shuffle it into its
-//!   owner's library instead" is [`Repl::SelfToLibraryShuffled`].
+//!   owner's library instead" is [`Repl::SelfToLibraryShuffled`];
+//! - active `Battlefield`, event `Object` `Destroyed` of `SameObject(Source)`,
+//!   body one `CreateRegenerationShields` of `One(Source)`: "if this would be
+//!   destroyed, regenerate it" is [`Repl::RegenerateSelf`] (CR 701.19b, 614.8).
 //!
 //! Every other shape (another object filter, a `from`, a destination, a body
 //! of another length, a field this reading does not carry) answers `None` and
@@ -86,7 +89,34 @@ fn lower(x: &Value) -> Option<Repl> {
     if let Some(e) = event.get("Enter") {
         return enters_tapped(x, e, ins);
     }
+    if let Some(e) = event.get("Object") {
+        return regenerate_self(x, e, ins);
+    }
     zone_change(x, event.get("ZoneChange")?, ins)
+}
+
+/// "If this would be destroyed, regenerate it" (CR 701.19b, 614.8): the
+/// source's own destruction, body one regeneration of the source alone.
+fn regenerate_self(x: &Value, e: &Value, ins: &[Value]) -> Option<Repl> {
+    let objects = field(e, "objects");
+    let [one] = ins else { return None };
+    if field(x, "active").str() != Some("Battlefield")
+        || e.obj()?.len() != 2
+        || field(e, "event").str() != Some("Destroyed")
+        || kind(objects) != Some("SameObject")
+        || kind(args(objects)) != Some("Source")
+        || kind(one) != Some("Effect")
+    {
+        return None;
+    }
+    let op = field(args(one), "operation");
+    let a = args(op);
+    let target = field(a, "objects");
+    (kind(op) == Some("CreateRegenerationShields")
+        && a.obj().is_some_and(|f| f.len() == 1)
+        && kind(target) == Some("One")
+        && kind(args(target)) == Some("Source"))
+    .then_some(Repl::RegenerateSelf)
 }
 
 /// "Creatures your opponents control enter tapped" (CR 614.1c, 614.12).
@@ -152,5 +182,7 @@ fn exempt(a: &Value, k: &str) -> bool {
             | "ReplacementActive::Everywhere"
             | "Destination::OwnersLibraryShuffled"
             | "Operation::Reveal"
+            | "ReplacementEvent::Object"
+            | "ReplacedObjectEvent::Destroyed"
     ) && replacement(a).and_then(lower).is_some()
 }

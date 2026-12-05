@@ -21,6 +21,8 @@
 //!   `sources` and `objects` are both `SameObject(Source)`, which the compile
 //!   (`gx-compile::routine::m1p_dmgrepl`) reads as the two rows. Damage dealt
 //!   by an object to itself needs no separate reading: both rows prevent it.
+//! - `PreventSomeDamage` of a constant `n`, any damage from any source to
+//!   you, lowered to [`Repl::PreventDamageAmount`] (CR 615.10).
 //!
 //! Every other shape (another kind, a body with more than one instruction,
 //! a field the lowering does not read) answers `None` and keeps today's
@@ -42,6 +44,7 @@ pub const KINDS: &[&str] = &[
     "DamageRecipients::Any",
     "DamageRecipients::ObjectsAndPlayers",
     "EventChange::SetAmount",
+    "EventChange::PreventSomeDamage",
 ];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
@@ -174,6 +177,9 @@ fn single(d: &Value, change: &Value) -> Option<Repl> {
             factor: n,
         });
     }
+    if let Some(n) = change.get("PreventSomeDamage") {
+        return prevent_some(d, sources, recipients, n);
+    }
     if change.str() != Some("PreventDamage") {
         return None;
     }
@@ -207,6 +213,29 @@ fn single(d: &Value, change: &Value) -> Option<Repl> {
         objects,
         players: None,
         kind,
+    })
+}
+
+/// "If a source would deal damage to you, prevent `n` of that damage" (CR
+/// 615.10): any damage from any source to the ability's controller, `n` a
+/// constant from 1. Only the shape the compile builds lowers.
+fn prevent_some(d: &Value, sources: Filter, recipients: &Value, n: &Value) -> Option<Repl> {
+    let players = filter::player_set(recipients.get("Players")?).ok()?;
+    if field(d, "kind").str() != Some("Any")
+        || field(d, "source_kind").str() != Some("Any")
+        || sources != Filter::Any
+        || players != PlayerSet::One(gx_ir::filter::PlayerRef::You)
+        || kind(n) != Some("Constant")
+    {
+        return None;
+    }
+    let amount = u8::try_from(args(n).int()?).ok().filter(|n| *n >= 1)?;
+    Some(Repl::PreventDamageAmount {
+        sources,
+        objects: None,
+        players: Some(players),
+        kind: DamageClass::Any,
+        amount,
     })
 }
 
