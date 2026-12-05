@@ -1,0 +1,50 @@
+# Four seats. A real artifact (Oracle id 6a9c3401-570c-41cb-a605-75dfa57d6ab7) has "{T}: Target player
+# exiles a card from their graveyard." The targeted player makes the choice as the ability resolves
+# (CR 608.2d), among the cards of their own graveyard only: neither a card of their hand nor a card of
+# another player's graveyard is offered. The chosen card is exiled; the other stays where it was.
+# The player is the ability's target, chosen as it is activated (CR 601.2c via 602.2b): only that player
+# chooses.
+scenario a-real-target-player-exiles-a-card-of-their-own-graveyard
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag activate choose graveyard oracle
+def "Dust Reliquary" oracle 6a9c3401-570c-41cb-a605-75dfa57d6ab7
+
+[setup]
+card p1 battlefield "Dust Reliquary" as @relic
+card p2 graveyard "Filler Card" as @keep
+card p2 graveyard "Filler Card" as @gone
+card p2 hand "Filler Card" as @held
+card p1 graveyard "Filler Card" as @mine
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @relic target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @relic
+decision p2 choose
+offered choose @keep
+offered choose @gone
+not-offered choose @held
+not-offered choose @mine
+
+[actions]
+p2 choose @gone
+
+[expect]
+zone @gone exile
+zone @keep graveyard
+zone @held hand
+zone @mine graveyard

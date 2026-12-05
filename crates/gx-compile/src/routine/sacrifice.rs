@@ -231,6 +231,10 @@ fn source(players: &PlayerSet, t: &mut Text<'_>) -> Result<(), Refusal> {
 /// ability's controller chooses, only to the hand, and only among a shared
 /// battlefield set; any other shape refuses by name.
 pub(super) fn choose_move(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    // A choice of cards of a hand or graveyard (`put_from_hand::cards`).
+    if let Effect::ChooseCards(x) = e {
+        return super::put_from_hand::cards(x, c, t);
+    }
     let Effect::ChooseMove { player, set, to } = e else {
         return Ok(());
     };

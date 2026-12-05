@@ -105,14 +105,12 @@ fn a_may_put_of_a_hand_card_onto_the_battlefield_lowers() {
     }
 }
 
-/// Every shape the pair does not take keeps its refusal: a count past one or
-/// an exact one, a chooser who is not you, another player's hand, another
-/// controller as it enters, a state as it arrives, no move, and a move of
-/// another result.
+/// Every shape the pair does not take keeps its refusal: a chooser who is
+/// not you, another player's hand, another controller as it enters, a state
+/// as it arrives, no move, and a move of another result. (A count past one
+/// or an exact one is `ChooseCards`, `choose_cards.rs`.)
 #[test]
 fn every_other_shape_keeps_its_refusal() {
-    let two = r#"{"AsManyAsCan":{"kind":"Constant","args":2}}"#;
-    let exactly = r#"{"Exactly":{"kind":"Constant","args":1}}"#;
     let target = r#"{"kind":"Target","args":{"index":0,"slot":0}}"#;
     let opponents_hand = r#"{"kind":"Zone","args":{"kind":"Card","filter":{"kind":"CardType","args":"Land"},"scope":{"Players":{"players":{"kind":"Players","args":{"kind":"Opponent","args":{"kind":"AbilityController"}}},"zone":"Hand"}}}}"#;
     let owner_controls = r#"{"Battlefield":{"arrival":{"controller":null,"counters":[],"states":[],"tapped":false},"controller":{"Player":{"kind":"OwnerOf","args":{"kind":"AbilityController"}}}}}"#;
@@ -123,8 +121,6 @@ fn every_other_shape_keeps_its_refusal() {
         body(&[choose(player, objects, count, 0), mv(0, dest)])
     };
     for (label, got) in [
-        ("count two", pair(YOU, &land_hand, two, &plain)),
-        ("exactly one", pair(YOU, &land_hand, exactly, &plain)),
         ("a target chooser", pair(target, &land_hand, ONE, &plain)),
         (
             "another player's hand",

@@ -5,6 +5,8 @@
 //! |---|---|
 //! | `ChooseObjects { player: you, objects: battlefield Permanent set (you control), count: AsManyAsCan 1 }` then `Move { Selected(r) -> OwnersHand }` | `Effect::ChooseMove { player: You, set, to: Hand }` |
 //! | `ChooseObjects { player: you, objects: your-hand Card set, count: AsManyAsCan 1 }` then `Move { Selected(r) -> Battlefield[tapped] (you control) }` | `Effect::PutFromHand { filter, upto: 1, tapped }` |
+//! | `CreateTokens` (one token, result `r`), `ChooseObjects { player: you, objects: Created(r), count: AsManyAsCan 1 }`, `Attach { attachments: One(Source), host: Result(choice) }` | `Effect::CreateTokenAndAttach` (CR 701.3a, 111.1) |
+//! | `ChooseObjects { player: p, objects: p's hand or graveyard Card set, count: AsManyAsCan\|Exactly\|UpTo n }` then `Move { Selected(r) -> a zone \| Battlefield[tapped] (you control, p is you) }` (any other pair over cards) | `Effect::ChooseCards { player: p, set, n, upto, to, tapped }` (CR 608.2d, 400.3, 609.3) |
 //!
 //! Two more shapes ride the same hooks, each accepted by [`exempt`] only where
 //! every use of its kind in the ability is the shape:
@@ -23,9 +25,10 @@
 
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::filter::set;
+use crate::lower::ability::destination;
+use crate::lower::filter::{player_ref, set};
 use crate::lower::{Refusal, args, kind, shape};
-use gx_ir::effect::{Destination, Effect};
+use gx_ir::effect::{ChooseCards, Destination, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`): none, the
@@ -63,17 +66,51 @@ fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
 /// object set is lowered.
 struct Pair<'a> {
     objects: &'a Value,
-    /// Where the move sends the pick: to its owner's hand, or onto the
-    /// battlefield (tapped or not).
-    to: To,
+    /// Who chooses (the operation's `player`).
+    player: &'a Value,
+    /// How many: `(n, up to)`.
+    count: (u8, bool),
+    /// Cards of the chooser's own zone: `Effect::ChooseCards`.
+    cards: bool,
+    /// Where the move sends the pick: to its owner's hand, onto the
+    /// battlefield (tapped or not), or another zone.
+    to: To<'a>,
 }
 
 /// What the pair's `Move` names.
-enum To {
+enum To<'a> {
     /// `OwnersHand`.
     Hand,
     /// `Battlefield`, entering tapped when `true`.
     Battlefield { tapped: bool },
+    /// Any other destination, lowered by `ability::destination`.
+    Zone(&'a Value),
+}
+
+/// The pick count of a `ChooseObjects`: "a"/"two" (as many as it can, CR
+/// 609.3), exactly `n`, or up to `n`, each a constant from 1.
+fn pick_count(count: &Value) -> Option<(u8, bool)> {
+    let (n, upto) = match count.obj()? {
+        [(k, n)] if k == "AsManyAsCan" || k == "Exactly" => (n, false),
+        [(k, n)] if k == "UpTo" => (n, true),
+        _ => return None,
+    };
+    if kind(n) != Some("Constant") {
+        return None;
+    }
+    let n = u8::try_from(args(n).int()?).ok().filter(|n| *n > 0)?;
+    Some((n, upto))
+}
+
+/// Whether `objects` is a `Zone` set over some players' hand or graveyard.
+fn players_cards(objects: &Value) -> bool {
+    kind(objects) == Some("Zone")
+        && matches!(
+            field(field(args(objects), "scope"), "Players")
+                .get("zone")
+                .and_then(Value::str),
+            Some("Hand" | "Graveyard")
+        )
 }
 
 /// Whether `objects` is a `Zone` set with the `Shared` scope `zone`.
@@ -126,18 +163,17 @@ fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
     let (Some(res), "ChooseObjects", ca) = effect_op(ins.get(at)?)? else {
         return None;
     };
-    if kind(field(ca, "player")) != Some("AbilityController")
-        || !field(ca, "constraints")
-            .arr()
-            .is_some_and(<[Value]>::is_empty)
+    if !field(ca, "constraints")
+        .arr()
+        .is_some_and(<[Value]>::is_empty)
     {
         return None;
     }
+    let player = field(ca, "player");
+    let you = kind(player) == Some("AbilityController");
+    let count = pick_count(field(ca, "count"))?;
     // "A": as many as it can, up to one.
-    let count = field(ca, "count").get("AsManyAsCan")?;
-    if kind(count) != Some("Constant") || args(count).int() != Some(1) {
-        return None;
-    }
+    let one = field(ca, "count").get("AsManyAsCan").is_some() && count.0 == 1;
     let (_, "Move", ma) = effect_op(ins.get(at + 1)?)? else {
         return None;
     };
@@ -155,6 +191,27 @@ fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
     // The set each destination is a pair with: a permanent the ability's
     // controller controls, or a card of their own hand. Any other set keeps
     // today's refusal by the instruction's kind.
+    // CR 608.2d, 400.3: cards a player chooses from their own hand or
+    // graveyard go anywhere `ability::destination` lowers, or onto the
+    // battlefield under the controller's control.
+    if players_cards(objects) && !(you && one && players_hand(objects)) {
+        let to = match plain_arrival(dest) {
+            Some(tapped) if you => To::Battlefield { tapped },
+            Some(_) => return None,
+            None if dest.get("Battlefield").is_some() => return None,
+            None => To::Zone(dest),
+        };
+        return Some(Pair {
+            objects,
+            player,
+            count,
+            cards: true,
+            to,
+        });
+    }
+    if !(you && one) {
+        return None;
+    }
     let to = match dest.get("OwnersHand") {
         Some(h) => {
             if !empty(h.get("counters"))
@@ -173,7 +230,13 @@ fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
             To::Battlefield { tapped }
         }
     };
-    Some(Pair { objects, to })
+    Some(Pair {
+        objects,
+        player,
+        count,
+        cards: false,
+        to,
+    })
 }
 
 /// Whether `f` holds only of permanents the ability's controller controls:
@@ -186,10 +249,73 @@ fn you_control(f: &Filter) -> bool {
     }
 }
 
+/// Whether `ins[at..at + 3]` is "create a token, then attach this to it":
+/// `CreateTokens` (result `r`), a choice of one of `Created(r)` by the
+/// controller (result `s`), and `Attach` of the source to `Result(s)`.
+fn create_and_attach(ins: &[Value], at: usize) -> bool {
+    let shape = || {
+        let (Some(r), "CreateTokens", _) = effect_op(ins.get(at)?)? else {
+            return None;
+        };
+        let (Some(s), "ChooseObjects", ca) = effect_op(ins.get(at + 1)?)? else {
+            return None;
+        };
+        let created = field(ca, "objects");
+        let one = field(ca, "count").get("AsManyAsCan").map(|c| args(c).int());
+        let (_, "Attach", aa) = effect_op(ins.get(at + 2)?)? else {
+            return None;
+        };
+        let what = field(aa, "attachments");
+        let host = field(aa, "host");
+        Some(
+            kind(field(ca, "player")) == Some("AbilityController")
+                && empty(ca.get("constraints"))
+                && kind(created) == Some("Created")
+                && args(created).int() == Some(r)
+                && one == Some(Some(1))
+                && kind(what) == Some("One")
+                && kind(args(what)) == Some("Source")
+                && kind(host) == Some("Result")
+                && field(args(host), "result").int() == Some(s)
+                && field(args(host), "index").int() == Some(0),
+        )
+    };
+    shape() == Some(true)
+}
+
+/// "Create a token, then attach this Equipment to it" (CR 701.3a, 111.1):
+/// the one token the instruction makes, `Effect::CreateTokenAndAttach`.
+fn token_and_attach(op: &Value) -> Result<Effect, Refusal> {
+    match crate::lower::ability::effects(op)?.as_slice() {
+        // Test-only wrong lowering (docs/hld/16-scenarios.md, "Oracle
+        // faces"): the token is made and nothing is attached.
+        [e @ Effect::CreateTokens(_)] if crate::toggle::on("created-token-attach-dropped") => {
+            Ok(e.clone())
+        }
+        [Effect::CreateTokens(k)] if k.count == gx_ir::value::Value::Fixed(1) => {
+            Ok(Effect::CreateTokenAndAttach(k.clone()))
+        }
+        _ => Err(shape("create and attach")),
+    }
+}
+
 /// The effect the pair at `ins[at]` lowers to and the instructions it uses,
 /// or `None` for any other instruction (CR 608.2d).
 pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Refusal>)> {
+    if create_and_attach(ins, at) {
+        return Some((3, token_and_attach(field(args(&ins[at]), "operation"))));
+    }
     let p = matched(ins, at)?;
+    if p.cards {
+        // Two choices of cards in a row may be one action ("return a creature
+        // card and a land card", CR 608.2c) or two ("then do the same"); the
+        // parse does not tell them apart, so neither lowers.
+        let next = |j: usize| matched(ins, j).is_some_and(|q| q.cards);
+        if next(at + 2) || at.checked_sub(2).is_some_and(next) {
+            return Some((2, Err(shape("choose cards twice"))));
+        }
+        return Some((2, cards(&p)));
+    }
     let lowered = set(p.objects).and_then(|s| match (&s, p.to) {
         (
             ObjSet::Zone {
@@ -220,6 +346,39 @@ pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
         _ => Err(shape("choose objects set")),
     });
     Some((2, lowered))
+}
+
+/// A choice of cards from the chooser's own hand or graveyard and their move
+/// (CR 608.2d, 400.3): `Effect::ChooseCards`. The set must be the chooser's
+/// own zone; anything else refuses by shape.
+fn cards(p: &Pair<'_>) -> Result<Effect, Refusal> {
+    let player = player_ref(p.player)?;
+    let set = set(p.objects)?;
+    let own = matches!(
+        &set,
+        ObjSet::Zone {
+            zone: Zone::Hand | Zone::Graveyard,
+            players: Some(PlayerSet::One(q)),
+            ..
+        } if *q == player
+    );
+    if !own {
+        return Err(shape("choose cards set"));
+    }
+    let (to, tapped) = match p.to {
+        To::Battlefield { tapped } => (None, tapped),
+        To::Zone(d) => (Some(destination(d)?), false),
+        To::Hand => return Err(shape("choose cards set")),
+    };
+    let (n, upto) = p.count;
+    Ok(Effect::ChooseCards(Box::new(ChooseCards {
+        player,
+        set,
+        n,
+        upto,
+        to,
+        tapped,
+    })))
 }
 
 /// Whether `a` (a `SetTapped`'s arguments) taps the one object the source is
@@ -307,7 +466,9 @@ fn all_paired(v: &Value) -> bool {
         let mut i = 0;
         while i < xs.len() {
             if matches!(effect_op(&xs[i]), Some((_, "ChooseObjects", _))) {
-                if matched(xs, i).is_none() {
+                if matched(xs, i).is_none()
+                    && !i.checked_sub(1).is_some_and(|j| create_and_attach(xs, j))
+                {
                     return false;
                 }
                 i += 1;
