@@ -583,7 +583,13 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.set(f.at as usize + STEP, 1, u64::from(next))?;
     let env = &mut *cx.env;
     let rows = env.staged.get(..n).ok_or(StepError::Derive)?;
-    match act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, rows, &[], &[]) {
+    match act::shuffle::act_via::<J, L, G, C>(
+        cx.g,
+        cx.d,
+        cx.log,
+        &mut env.derive,
+        (rows, &mut *env.chance),
+    ) {
         Ok(Acted::Done { emitted, .. }) if losers != 0 && usize::from(emitted) > kept => {
             depart(cx, f)
         }

@@ -172,4 +172,5 @@ groups! {
     r4_moves::R4Moves + HOMES + SCOPED + POINTS,
     r4_faces::R4Faces + HOMES + SCOPED + POINTS,
     r4_kw::R4Kw + HOMES + SCOPED + POINTS,
+    eng_control::EngControl + HOMES + SCOPED + POINTS,
 }
