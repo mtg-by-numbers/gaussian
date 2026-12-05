@@ -128,5 +128,9 @@ pub(crate) fn flanking<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         prog: cx.env.derive.prog,
         seats: r.seats,
     };
+    // CR 702.25b: a mutant counts one instance, as a single signature bit would.
+    if gx_state::mutant::on("flanking-one-instance") {
+        return Ok(1);
+    }
     Ok(instances(&rd, slot, &e, kw::FLANKING).max(1))
 }

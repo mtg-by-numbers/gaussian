@@ -1,0 +1,52 @@
+//! `gx-scenario::run::engine::mutant::cr_compile_d`: lane D's wrong compiles,
+//! the wrong engines that break the producer itself (docs/hld/16-scenarios.md,
+//! "Oracle faces"). A variant is a one-line wrong branch in `gx-front` or
+//! `gx-compile` behind `toggle::on("name")`, turned on while the scenario's
+//! `oracle` card table is built ([`toggle`] names it). To add one: add the
+//! variant to `group!`, a `toggle` arm, a `SCOPED` row (CR ids, the scenario
+//! stems that must fail on it) and a `HOMES` row, and the toggle call site.
+
+group! {
+    CrCompileD;
+    /// "Tap X untapped ..." counts none of the permanents the controller
+    /// chose to tap, so the X the rest of the text reads is always 0 (wrong,
+    /// CR 107.3f).
+    ChosenXNotCounted,
+    /// An alternative cost loses its parts: casting for it costs nothing
+    /// (wrong, CR 113.6d).
+    AlternativeCostPartsDropped,
+}
+
+/// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
+/// read the card text it breaks.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped wrong compiles: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::ChosenXNotCounted,
+        &["107.3f"],
+        &["x-in-resolving-text-is-chosen-as-it-resolves"],
+    ),
+    (
+        M::AlternativeCostPartsDropped,
+        &["113.6d"],
+        &["an-alternative-cost-works-as-the-spell-is-cast"],
+    ),
+];
+
+/// The module each wrong compile breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::ChosenXNotCounted, "gx-compile::routine::m1z_9"),
+    (M::AlternativeCostPartsDropped, "gx-front::lower::casting"),
+];
+
+/// The toggle name a wrong compile turns on in `gx_front::toggle` and
+/// `gx_compile::toggle`.
+pub const fn toggle(m: M) -> &'static str {
+    match m {
+        M::ChosenXNotCounted => "chosen-x-not-counted",
+        M::AlternativeCostPartsDropped => "alternative-cost-parts-dropped",
+    }
+}

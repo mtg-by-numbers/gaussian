@@ -1,7 +1,7 @@
 # To draw is to put the top card of the library into the hand: the second
 # card stays, now on top, and a later draw takes it.
 scenario draw-takes-the-top-card
-cites 121.1
+cites 121.1 400.5
 source cr-rule 121.1
 seats 2
 format duel

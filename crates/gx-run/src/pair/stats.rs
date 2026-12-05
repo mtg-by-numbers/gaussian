@@ -16,7 +16,7 @@
 //! clear the null at this spread and this many blocks. Report only: no arm
 //! is chosen by any of it.
 
-use crate::game::{N, Played};
+use crate::pair::game::{N, Played};
 
 /// Every seat of this layout, as a bit mask.
 pub const ALL: u8 = ((1u16 << N) - 1) as u8;

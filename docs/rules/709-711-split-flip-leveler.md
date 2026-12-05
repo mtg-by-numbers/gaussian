@@ -22,7 +22,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 709.4 | Outside the stack, both halves combined | `gx-view::chars` `CHARS_BASE` read combined row | `view` | follows |
 | 709.4a | A split card has two names; either can be chosen | `gx-core::control::choose` name choice lists both (`choose::kind::NAME`, `Program::choosable_names`, `Program::name_count`) | `decision` | follows |
 | 709.4b | Combined mana cost; colours and mana value from it | `gx-front::lower::split::combine` sums the halves' costs into face 0; `gx-compile::layout::compile_card` compiles it as the combined row (cost, colours, mana value) | `compile` | partial: off-stack abilities unverified |
-| 709.4c | Every card type and ability of both halves | `gx-front::lower::split::combine`: face 0 has both halves' types and their non-spell abilities; `gx-compile::layout::compile_card` combined row | `compile` | partial |
+| 709.4c | Every card type and ability of both halves | `gx-front::lower::split::combine`: face 0 has both halves' types and their non-spell abilities; `gx-compile::layout::compile_card` combined row; scenario `a-split-card-has-the-types-of-both-halves`, mutant `SplitTypesLeftOnly` | `compile` | partial |
 | 709.4d | A fused split spell has both halves combined | `gx-view::chars` `CHARS_BASE` read, `cast_as` fused | `view` | follows |
 | 709.5 | Shared type line: two statics, one per half | `gx-compile::keyword` Room expansion | `compile` | follows |
 | 709.5a | Each half has the shared types | `gx-compile::layout` Room rows | `compile` | follows |

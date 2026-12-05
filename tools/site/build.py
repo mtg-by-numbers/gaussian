@@ -19,7 +19,10 @@ chart and roadmap dates (from docs/hld/spec/analytics.json and docs/roadmap.json
 roadmap page's chart and table with each row's counts filled from its sources (the M1 lists and
 GitHub issues besides the committed analytics row), its state moved by the merged pull requests
 that name it and read from its links, and the newest commit as "we are here" (tools/site/roadmap_live.py, roadmap_sources.py), also published as
-roadmap-live.json with the commit it was built at; --check draws them as committed.
+roadmap-live.json with the commit it was built at; --check draws them as committed. The evaluation
+panel (docs/eval/README.md) is drawn by tools/eval/panel.py from the panel the `eval` workflow uploaded,
+which the pages workflow downloads (EVAL_PANEL_FILE); with none, and under --check, each tile says
+"no run yet".
 
 The build fails on a broken link or anchor, a table cell too wide for its box, a nav title
 over nav.NAV_MAX characters, a `<details>` and `<summary>` written on one line, and a `## `
@@ -387,6 +390,16 @@ def waves_text(offline=False):
     return waves.section()
 
 
+EVAL_PAGE = "eval/README.md"
+
+
+def eval_panel_html():
+    """The evaluation panel's body: tiles, trends and verdicts from EVAL_PANEL_FILE, or "no run yet"."""
+    sys.path.insert(0, os.path.join(ROOT, "tools", "eval"))
+    import panel
+    return panel.MARK, panel.render(panel.load(os.environ.get("EVAL_PANEL_FILE")))
+
+
 def tiles(body):
     """An ordered list right after a `<!-- tiles -->` line renders as numbered tiles (the invariants
     page). Item n gets the anchor `i<n>`, so a decision or the home page can point at it; an item
@@ -593,6 +606,9 @@ class Site:
             body = body.replace(COMPLIANCE_TILES, compliance_tiles(row, out_path("analytics.md")))
             body = body.replace(COMPLIANCE_CHART, f'<figure class="chart scroll" tabindex="0" role="region" '
                                  f'aria-label="CR ledger chart (scrolls sideways on a narrow screen)">{compliance_chart(row)}</figure>')
+        if rel == EVAL_PAGE:
+            mark, panel_html = eval_panel_html()
+            body = body.replace(mark, panel_html)
         body = tiles(body)
         if rel == "bench/README.md":
             body = with_bench_age(body, bench_baseline(), bench_head())

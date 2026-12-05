@@ -196,10 +196,18 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/site/waves.py --out "$RUNNER_TEMP/waves.md"
+      # The evaluation panel: the newest panel the `eval` workflow uploaded. With none the page says "no run yet".
+      - name: eval panel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh run list -R "$GITHUB_REPOSITORY" --workflow eval.yml --status success -L 1 --json databaseId --jq '.[0].databaseId // empty' || true)
+          if [ -n "$id" ]; then gh run download "$id" -R "$GITHUB_REPOSITORY" -n eval-panel -D "$RUNNER_TEMP/eval" || echo "eval: no panel artifact"; else echo "eval: no run yet"; fi
       - name: build
         env:
           WAVES_FILE: ${{ runner.temp }}/waves.md
           GX_M1_FILE: ${{ runner.temp }}/m1/m1-progress.json
+          EVAL_PANEL_FILE: ${{ runner.temp }}/eval/panel.json
         run: python3 tools/site/build.py _site
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

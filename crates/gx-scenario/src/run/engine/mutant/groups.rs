@@ -4,6 +4,9 @@
 // one line here and one in `mutant/ext.rs`.
 
 groups! {
+    eng_title_c::EngTitleC + HOMES + SCOPED + POINTS,
+    cr_compile_d::CrCompileD + HOMES + SCOPED,
+    eng_title_d::EngTitleD + HOMES + SCOPED + POINTS,
     life::Life + SCOPED,
     moves::Moves + HOMES,
     start::Start,
@@ -175,4 +178,7 @@ groups! {
     r5_resolve::R5Resolve + HOMES + SCOPED + POINTS,
     r5_misc::R5Misc + HOMES + SCOPED + POINTS,
     eng_control::EngControl + HOMES + SCOPED + POINTS,
+    r6_low::R6Low + HOMES + SCOPED + POINTS,
+    r6_spec::R6Spec + HOMES + SCOPED + POINTS,
+    r6_mid::R6Mid + HOMES + SCOPED + PLAN,
 }

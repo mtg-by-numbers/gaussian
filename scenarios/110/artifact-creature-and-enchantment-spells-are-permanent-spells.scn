@@ -1,0 +1,43 @@
+# A permanent spell is an artifact, creature or enchantment spell (CR 110.4b):
+# it enters the battlefield as it resolves, where an instant spell goes to the
+# graveyard. No battle or planeswalker card is lowerable yet.
+scenario artifact-creature-and-enchantment-spells-are-permanent-spells
+cites 110.4b
+source cr-rule 110.4b
+seats 2
+format duel
+tag cast resolve
+def "Moss Cub" creature 2/2 cost {0}
+def "Brass Urn" artifact cost {0}
+def "Quiet Glade" enchantment cost {0}
+def "Idle Whisper" instant cost {0}
+
+[setup]
+card p1 hand "Moss Cub" as @cub
+card p1 hand "Brass Urn" as @urn
+card p1 hand "Quiet Glade" as @glade
+card p1 hand "Idle Whisper" as @whisper
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cub
+p1 pass
+p2 pass
+p1 cast @urn
+p1 pass
+p2 pass
+p1 cast @glade
+p1 pass
+p2 pass
+p1 cast @whisper
+p1 pass
+p2 pass
+
+[expect]
+zone @cub battlefield
+zone @urn battlefield
+zone @glade battlefield
+zone @whisper graveyard

@@ -1,0 +1,52 @@
+# An ability on the stack is not a spell, but an effect that counters abilities
+# counters it (CR 113.9): the countered upkeep trigger leaves the stack and its
+# effect never happens; the next upkeep's trigger, not countered, resolves.
+scenario a-countered-triggered-ability-never-resolves
+cites 113.9
+source cr-rule 113.9
+seats 4
+format commander
+tag trigger counter multiplayer
+def "Upkeep Sting" creature 2/2 cost {1} keywords defender triggered upkeep "LOSE_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 hand "Upkeep Sting" as @sting
+mana p1 {1}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sting
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 upkeep
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 op COUNTER stack-top
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+
+[actions]
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 2
+life p1 39

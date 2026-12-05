@@ -90,10 +90,9 @@ pub(super) fn pass_on_to<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     at: usize,
     seat: u8,
 ) -> Result<Option<u8>, StepError> {
-    if matches!(
-        byte(cx.g, at + CKIND) & 0x0f,
-        kind::PAY | kind::YES_NO | kind::FLOW
-    ) {
+    let ck = byte(cx.g, at + CKIND) & 0x0f;
+    let pay_stays = ck == kind::PAY && !gx_state::mutant::on("departed-payer-choice-passes-on");
+    if pay_stays || matches!(ck, kind::YES_NO | kind::FLOW) {
         return Ok(None);
     }
     let dest = cx.read(at + DEST, 2) as u16;

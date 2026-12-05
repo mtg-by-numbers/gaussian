@@ -1,0 +1,21 @@
+# The stage the `eval` workflow plays (tools/eval/run.py), and what it is read against. Small on purpose:
+# a report job has ten minutes, so these runs give wide intervals; a stage is decided by the larger runs in
+# docs/reports/. Moving to the next stage is an edit here; a default never moves because of this file.
+stage = "d-settled"
+# the pair arm of the stage, and the champion before it
+arm = "search-tree-100-settle"
+champion = "search-tree-100"
+# the same leaf as a leaf_screen arm
+screen_arm = "played+settle"
+lists = "crates/gx-bench/tests/m1"
+standins = true
+cap = 8000
+# seeds, as first and last; each pair plays four games a seed, the candidate in every seat
+pair_seeds = [1, 4]
+screen_seeds = [1, 2]
+# the screen: a point every `every` decisions, sibling points every `sib_every`, at most `sib_max` a game
+every = 50
+sib_every = 12
+sib_max = 2
+playouts = 8
+playout_cap = 6000

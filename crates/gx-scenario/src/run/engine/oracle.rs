@@ -261,7 +261,9 @@ pub(super) fn build(
 /// The deck check's facts of def `i`: identity, produced colours and land
 /// types from the compiler (CR 903.4), kinds from the card's types.
 fn facts_of(i: usize, l: &Lowered) -> DeckFacts {
-    let mut f = gx_compile::layout::deck_facts(NameId(i as u32), &[&l.card]);
+    // Every face counts (CR 903.4d, 903.4e): the back face or the inset joins the front.
+    let faces: Vec<&gx_front::ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
+    let mut f = gx_compile::layout::deck_facts(NameId(i as u32), &faces);
     f.legality = gx_prog::format::Legality::ALL_LEGAL;
     let has = |s: Supertype| l.card.supertypes.contains(&s);
     let mut k = 0;

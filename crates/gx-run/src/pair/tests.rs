@@ -16,8 +16,9 @@ use std::rc::Rc;
 use gx_core::control::Decision;
 use gx_policy::Ctx as PolCtx;
 
-use crate::arm::{self, Arm, Bot, Pos};
-use crate::game::{self, Tables};
+use crate::pair::arm::{self, Arm, Bot, Pos};
+use crate::pair::game::{self, Tables};
+use gx_policy::Policies;
 
 /// The decision cap of every game here.
 const CAP: u64 = 400;
@@ -88,25 +89,25 @@ impl Arm for Watch<'_> {
 /// returns the game's answers in order.
 fn play(t: &Tables, seed: u64, name: &str, facts: bool, probe: bool) -> Vec<Step> {
     let log = Log::default();
+    let policies = Policies::builtin();
     let mut arms: Vec<Box<dyn Arm + '_>> = Vec::new();
     for seat in 0..4u8 {
         arms.push(Box::new(Watch {
-            inner: arm::arm(name, &t.book, &t.facts).expect("the arm builds"),
+            inner: arm::arm(&policies, name, &t.book, &t.facts).expect("the arm builds"),
             seat,
             facts,
             log: Rc::clone(&log),
             probes: probe.then(|| {
                 (
-                    Bot::of("hbot").expect("hbot is registered"),
-                    Bot::of("heuristic").expect("heuristic is registered"),
+                    Bot::of(&policies, "hbot").expect("hbot is registered"),
+                    Bot::of(&policies, "heuristic").expect("heuristic is registered"),
                 )
             }),
         }));
     }
     let mut arms: [Box<dyn Arm + '_>; 4] = arms.try_into().ok().expect("four arms");
     game::play(t, seed, &mut arms, CAP).expect("the game plays");
-    let out = log.borrow().clone();
-    out
+    log.borrow().clone()
 }
 
 fn tables() -> Tables {
