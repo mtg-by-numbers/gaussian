@@ -31,6 +31,12 @@ pub const FIRST: u8 = 1 << 4;
 /// With [`FIRST`]: once for each defending player, and only an attack on a
 /// player counts ("whenever you attack a player", CR 508.3e).
 pub const EACH_PLAYER: u8 = 1 << 5;
+/// On a `Blocks` row: the row's object is the attacker the declaration names,
+/// not the blocker, and a creature put onto the battlefield blocking or made
+/// to block by an effect counts too ("whenever this creature becomes blocked
+/// by a creature": once for each creature that blocks it, CR 509.3d). The
+/// trigger's subject stays the blocker ("that creature").
+pub const ATTACKER_SIDE: u8 = 1 << 6;
 /// The relation bits (bits 0 and 1), which [`FIRST`] and [`EACH_PLAYER`]
 /// sit above: an object-event path reads the relation alone.
 pub const RELATION: u8 = 0x03;
