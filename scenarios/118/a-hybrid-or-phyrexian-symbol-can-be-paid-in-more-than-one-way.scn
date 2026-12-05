@@ -1,0 +1,46 @@
+# "Some costs contain mana symbols that can be paid in multiple ways. These
+# include hybrid mana symbols and Phyrexian mana symbols" (CR 118.13). An
+# ability costing {W/U}{B/P} offers two ways to pay each symbol: white or blue
+# for the hybrid symbol, black or 2 life for the Phyrexian symbol. Paying with
+# white and 2 life leaves the blue and the black mana in the pool.
+scenario a-hybrid-or-phyrexian-symbol-can-be-paid-in-more-than-one-way
+cites 118.13
+source cr-rule 118.13
+seats 2
+format duel
+tag cast cost
+def "Twin Spark" creature 1/1 activated {W/U}{B/P} "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+life p1 20
+card p1 battlefield "Twin Spark" as @spark
+mana p1 {W}{U}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @spark
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+
+[actions]
+p1 choose 0
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+
+[actions]
+p1 choose 1
+p1 pass
+p2 pass
+
+[expect]
+life p1 21
+pool p1 2

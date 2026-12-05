@@ -300,6 +300,9 @@ groups! {
     aftermath::Aftermath + SCOPED + PLAN,
     fuse::Fuse + SCOPED,
     rules_lists::RulesLists + HOMES + SCOPED + PLAN,
+    rules_scn_107_112::RulesScn107 + HOMES + SCOPED + PLAN,
+    rules_scn_113_117::RulesScn113 + HOMES + SCOPED + PLAN,
+    rules_scn_118_307::RulesScn118 + HOMES + SCOPED + PLAN,
 }
 
 mod ext;

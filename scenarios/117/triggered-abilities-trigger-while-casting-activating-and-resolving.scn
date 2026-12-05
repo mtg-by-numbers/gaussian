@@ -1,0 +1,111 @@
+# "Triggered abilities can trigger at any time, including while a spell is
+# being cast, an ability is being activated, or a spell or ability is
+# resolving" (CR 117.2a): a cast watcher triggers as a spell is cast, a death
+# watcher triggers as a creature is sacrificed to pay an activation cost, and
+# the same death watcher triggers as a destroy spell resolves. Each trigger
+# gets its own pending row at that moment.
+scenario triggered-abilities-trigger-while-casting-activating-and-resolving
+cites 117.2a
+source cr-rule 117.2a
+seats 2
+format duel
+tag trigger cast activate resolve
+def "Rune Listener" artifact triggered cast "GAIN_LIFE ctx.controller, #1; RET"
+def "Grave Watcher" artifact triggered dies from "creature" "GAIN_LIFE ctx.controller, #2; RET"
+def "Spark Jab" instant cost {R} target player does "LOSE_LIFE r0, #3; RET"
+def "Doom Rite" instant cost {0} target creature does "DESTROY r0; RET"
+def "Ember Flinger" creature 1/1 activated {0} "DEAL_DAMAGE ctx.self, r0, #1; RET" cost sacrifice this target player
+def "Bog Vole" creature 2/2
+
+[setup]
+card p1 battlefield "Rune Listener" as @listener
+card p1 battlefield "Grave Watcher" as @watcher
+card p1 battlefield "Ember Flinger" as @flinger
+card p2 battlefield "Bog Vole" as @vole
+card p1 hand "Spark Jab" as @jab
+card p1 hand "Doom Rite" as @rite
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# While a spell is being cast.
+[actions]
+p1 cast @jab target p2
+
+[expect]
+events TriggerPend 1
+life p1 20
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 21
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 17
+count p1 stack 0
+
+# While an ability is being activated.
+[actions]
+p1 activate @flinger target p2
+
+[expect]
+zone @flinger graveyard
+events TriggerPend 2
+life p1 21
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 23
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 16
+count p1 stack 0
+
+# While a spell is resolving.
+[actions]
+p1 cast @rite target @vole
+p1 pass
+p2 pass
+
+[expect]
+events TriggerPend 3
+life p1 24
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @vole graveyard
+events TriggerPend 4
+life p1 24
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 26
+count p1 stack 0

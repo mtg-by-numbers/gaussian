@@ -1,0 +1,35 @@
+# "The source of an activated ability on the stack is the object whose ability
+# was activated" (CR 113.7): two identical artifacts stand side by side and
+# the effect taps its own source. Activating one taps that one, never its
+# twin.
+scenario the-source-of-an-activated-ability-is-the-object-that-was-activated
+cites 113.7
+source cr-rule 113.7
+seats 2
+format duel
+tag activate stack
+def "Twin Dial" artifact activated {0} "TAP ctx.self; RET"
+
+[setup]
+card p1 battlefield "Twin Dial" as @first
+card p1 battlefield "Twin Dial" as @second
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @second
+
+[expect]
+count p1 stack 1
+untapped @first
+untapped @second
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+tapped @second
+untapped @first

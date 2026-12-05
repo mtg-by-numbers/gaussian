@@ -120,7 +120,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 120.6 | Marked damage lasts until cleanup; lethal damage defined | `gx-state::store` `DAMAGE` facet; cleared by `control::step` cleanup | `event` | follows |
 | 120.7 | What counts as a source when a player chooses one | `gx-core::control::choose` source choice filter | `decision` | unknown: not traced; gx not-impl: no effect has a player choose a source of damage |
 | 120.8 | Zero damage is not dealt | `DEAL_DAMAGE` after 120.4b: amount 0 emits nothing | `op` | follows |
-| 120.9 | "The damage dealt" by named sources counts only those sources | `gx-core::trigger` event batch read | `index` | unknown: not traced; gx follows (code read): one `DamageDealt` per source (`gx-state::event::emit::objects`), and a damage trigger reads its own source's event (`gx-core::trigger::dmgtrig`) |
+| 120.9 | "The damage dealt" by named sources counts only those sources | `gx-core::trigger` event batch read (`dmgtrig::amount`); lowered by `gx-front::lower::dmgtrig` into `gx-compile::dmgtrig` rows | `index` | unknown: not traced; gx follows: one `DamageDealt` per source (`gx-state::event::emit::objects`), and a damage trigger sums only the matching sources of a recipient's batch (`gx-core::trigger::dmgtrig`); gx follows: `gx-front::lower::dmgtrig` to `gx-compile::dmgtrig`; scenarios a-damage-trigger-reads-only-its-own-sources-damage |
 | 120.10 | Excess damage checked after all sources of an event batch | `gx-core::trigger` event batch read | `index` | follows |
 
 ## How the reference engines do it

@@ -1,0 +1,30 @@
+# "The controller of a mana ability is determined as though it were on the
+# stack" (CR 109.4a): the player who controls its source. p2 owns the stone
+# but p1 controls it, so the mana it makes goes to p1's pool, and p2's stays
+# empty. The ability never reaches the stack (CR 605.3b).
+scenario a-mana-abilitys-controller-is-its-sources-controller
+cites 109.4a
+source cr-rule 109.4a
+seats 4
+format commander
+tag activate mana controller
+def "Ember Stone" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+
+[setup]
+card p2 battlefield "Ember Stone" as @stone controller p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @stone
+
+[expect]
+tapped @stone
+pool p1 1
+pool p2 0
+count p1 stack 0
+decision p1 priority main1

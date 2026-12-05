@@ -72,7 +72,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 117.1c | Special-action timing | `gx-core::legal` per-action timing flag; the turn-face-up special action is offered with a spell on the stack (`scenarios/708/a-face-down-creature-turns-up-at-any-priority.scn`) | `decision` | follows |
 | 117.1d | Mana abilities with priority, while paying, or when asked | `gx-core::mana` mana-ability rows in Priority and Cast payment decisions | `decision` | follows: no manual mana abilities at priority |
 | 117.2 | Other abilities and actions happen without priority | `gx-core::control` frame order | `frame` | follows |
-| 117.2a | Triggers can trigger at any time; put on the stack at the next priority | `gx-core::trigger` pending records; `control::trigger` | `index` | follows |
+| 117.2a | Triggers can trigger at any time; put on the stack at the next priority | `gx-core::trigger` pending records, put on the stack by `gx-core::control::trigger` | `index` | follows; gx follows: every game's trigger path records a trigger as its event happens (a cast, an activation cost, a resolution) and puts it on the stack at the next priority; scenarios `triggered-abilities-trigger-while-casting-activating-and-resolving`, `every-triggered-ability-waits-and-goes-on-the-stack-at-the-next-priority` |
 | 117.2b | Static abilities apply continuously | `gx-view::ce` | `view` | follows |
 | 117.2c | Turn-based actions happen as steps begin, before priority | `gx-core::control::step` `pc::ACTIONS` (`step.rs:12,418`) | `frame` | follows |
 | 117.2d | State-based actions happen before priority | `gx-core::control::sba` | `frame` | follows |
