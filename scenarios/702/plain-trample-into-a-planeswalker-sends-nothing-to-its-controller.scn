@@ -22,8 +22,12 @@ turn p1 begin-combat
 p1 pass
 p2 pass
 p1 attack @stomper @seer
-p1 pass-to p1 main2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
 
 [expect]
+decision p1 priority damage
 zone @seer graveyard
 life p2 20

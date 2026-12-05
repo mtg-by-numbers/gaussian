@@ -4,16 +4,18 @@
 //! per-blocker amount asks (`CHOOSE`).
 //!
 //! The board is made by hand on the stand-in book of `self_check.rs` plus
-//! three invented creatures: a 3/3, a 6/6 trampler and an 8/8 trampler.
+//! invented cards: a 3/3, a 6/6 trampler, an 8/8 trampler, a 6/6 with trample
+//! over planeswalkers (CR 702.19c) and a planeswalker.
 
 use gx_bench::transition::n4::{Dv, St};
+use gx_core::control::combat::assign::DIVISION_MAX;
 use gx_core::control::{Ctx, DecisionKind, Env, Outcome, Topic};
 use gx_core::legal::{class, class_of};
 use gx_oracle::canon::{act, kind, unpack};
 use gx_oracle::trace::{Record, parse_line};
 use gx_prog::format::FormatId;
 use gx_prog::spell::Spell;
-use gx_state::event::{EmitStore, Event};
+use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
@@ -33,6 +35,9 @@ const CARD_THREE: u16 = 21;
 const CARD_STOMP: u16 = 22;
 const CARD_HUGE: u16 = 23;
 const CARD_BEAR: u16 = 2;
+/// A 6/6 trampler with trample over planeswalkers, and a planeswalker.
+const CARD_OVER: u16 = 24;
+const CARD_WALKER: u16 = 25;
 
 struct CombatBook(StandInBook);
 
@@ -42,10 +47,17 @@ impl Program for CombatBook {
             CARD_THREE => (3, 3, 0),
             CARD_STOMP => (6, 6, kw::TRAMPLE),
             CARD_HUGE => (8, 8, kw::TRAMPLE),
+            CARD_OVER => (6, 6, kw::TRAMPLE),
+            CARD_WALKER => (0, 0, 0),
             _ => return self.0.face(card, face),
         };
         Face {
-            types: gx_compile::layout::types::CREATURE,
+            types: if card == CARD_WALKER {
+                gx_compile::layout::types::PLANESWALKER
+            } else {
+                gx_compile::layout::types::CREATURE
+            },
+            trample_over_planeswalkers: card == CARD_OVER,
             power,
             toughness,
             keywords,
@@ -155,6 +167,18 @@ fn destroy(sess: &mut CanonSession<'_, CombatBook>, slot: u16, seat: u8) {
         .expect("destroy");
 }
 
+/// Loyalty counters for `obj` (CR 306.5b).
+fn loyalty(sess: &mut CanonSession<'_, CombatBook>, obj: u32, n: u32) {
+    let mut env = Env::new(&mut sess.rng, sess.book, &mut *sess.x);
+    let mut log = ();
+    let mut cx = Ctx::<NoJournal, (), St, CountingRng>::new(sess.g, sess.d, &mut log, &mut env);
+    let b = cx.batch().expect("batch");
+    let ev = Event::new(K::AddCounters, b)
+        .with_a(obj)
+        .with_c(gx_view::sba_cand::counter::LOYALTY as u32 | n << 8);
+    cx.emit_with(&ev, &[]).expect("loyalty");
+}
+
 /// What one combat left behind.
 struct Run {
     trace: String,
@@ -164,6 +188,8 @@ struct Run {
     life: i32,
     dead: Vec<bool>,
     elided: u32,
+    /// Whether the adapter stopped the game.
+    stopped: bool,
     /// Canonical refs of the live blockers and the defending seat's own ref.
     refs: Vec<u16>,
 }
@@ -172,10 +198,43 @@ struct Run {
 /// `blockers` (declared in order), then every damage ask is answered through
 /// the driver. `leave`: a blocker destroyed after blocks, before damage.
 fn run(attacker: u16, blockers: &[u16], policy: CanonKind, leave: Option<usize>) -> Run {
+    let r = run_at(attacker, blockers, policy, (leave, None));
+    assert!(!r.stopped, "stopped: {}", r.trace);
+    r
+}
+
+/// A planeswalker of `loyalty` under the defending seat that the attacker
+/// attacks; `leaves`: it is destroyed after blocks (CR 506.4c, 702.19e).
+#[derive(Clone, Copy)]
+struct Walker {
+    loyalty: u32,
+    leaves: bool,
+}
+
+/// [`run`], attacking `walker` instead of the defending seat when given.
+fn run_at(
+    attacker: u16,
+    blockers: &[u16],
+    policy: CanonKind,
+    (leave, walker): (Option<usize>, Option<Walker>),
+) -> Run {
     with_session(policy, |sess, o| {
         let a = gx_core::control::step::active(sess.g);
         let def = (a + 1) % 4;
         let atk = create(sess, attacker, a, 400);
+        let pw = walker.map(|w| {
+            let slot = create(sess, CARD_WALKER, def, 430);
+            let inc = EmitStore::regions(sess.g).slots[usize::from(slot)].incarnation;
+            let obj = gx_state::store::ObjRef {
+                slot,
+                incarnation: inc,
+            };
+            loyalty(sess, obj.to_u32(), w.loyalty);
+            slot
+        });
+        let target = pw.map_or(u32::from(def), |s| {
+            (gx_core::control::combat::TARGET_OBJ + u32::from(s)) & 0xFFF
+        });
         let slots: Vec<u16> = (0..blockers.len())
             .map(|i| create(sess, blockers[i], def, 410 + i as u32))
             .collect();
@@ -196,6 +255,9 @@ fn run(attacker: u16, blockers: &[u16], policy: CanonKind, leave: Option<usize>)
                 if let Some(i) = leave {
                     destroy(sess, slots[i], def);
                 }
+                if let (Some(s), Some(Walker { leaves: true, .. })) = (pw, walker) {
+                    destroy(sess, s, def);
+                }
             }
             if d.kind == DecisionKind::Choose && d.topic == Topic::Plain {
                 let mut next = Outcome::Decision(d);
@@ -204,7 +266,9 @@ fn run(attacker: u16, blockers: &[u16], policy: CanonKind, leave: Option<usize>)
                         break;
                     }
                     next = sess.handle_decision(d).expect("damage ask");
-                    assert!(!sess.stopped, "stopped: {}", sess.out.trace);
+                    if sess.stopped {
+                        break;
+                    }
                 }
                 return finish(sess, (slots, refs), def, elided0, leave);
             }
@@ -216,7 +280,7 @@ fn run(attacker: u16, blockers: &[u16], policy: CanonKind, leave: Option<usize>)
                     declared = true;
                     find(&|c| {
                         class_of(c) == class::ATTACK
-                            && (c & 0xFF_FFFF) == (u32::from(atk) << 12 | u32::from(def))
+                            && (c & 0xFF_FFFF) == (u32::from(atk) << 12 | target)
                     })
                     .expect("attack offered")
                 }
@@ -245,6 +309,7 @@ fn finish(
     elided0: u32,
     leave: Option<usize>,
 ) -> Run {
+    let stopped = sess.stopped;
     let dead = slots
         .iter()
         .map(|&s| sess.g.slots[usize::from(s)].zone != zone::battlefield(4))
@@ -262,6 +327,7 @@ fn finish(
         life: sess.g.seats[usize::from(def)].life,
         dead,
         elided: sess.elided - elided0,
+        stopped,
         refs,
     }
 }
@@ -376,4 +442,70 @@ fn a_blocker_that_left_is_not_offered() {
         assert_eq!(got, want, "the two live blockers");
     }
     assert_eq!(r.blockers.len(), 3);
+}
+
+/// CR 702.19c: a blocked trampler with trample over planeswalkers at a live
+/// planeswalker of loyalty 2: the attacked planeswalker's controller is
+/// offered as a further recipient, never before the planeswalker holds its
+/// loyalty and the blocker its lethal; the engine's amounts follow the points
+/// (the game does not stop), and the controller's life is what it was given.
+#[test]
+fn a_planeswalkers_controller_is_offered_after_the_planeswalker_has_lethal() {
+    let walker = Some(Walker {
+        loyalty: 2,
+        leaves: false,
+    });
+    let r = run_at(CARD_OVER, &[CARD_BEAR], CanonKind::Random, (None, walker));
+    assert!(!r.stopped, "stopped: {}", r.trace);
+    let ds = divisions(&r.trace);
+    assert_eq!(ds.len(), 4, "points 3 to 6: {}", r.trace);
+    let seat_ref = gx_oracle::canon::seat_ref(r.def);
+    let (mut to_seat, mut offered, mut to_walker) = (0, 0, 0);
+    for d in &ds {
+        let opts = options_of(&r.trace, d.k);
+        let seat = opts.iter().any(|&c| unpack(c).b == seat_ref);
+        if seat {
+            offered += 1;
+            assert!(to_walker >= 2, "offered with {to_walker} on the walker");
+        }
+        let pick = unpack(d.action).b;
+        if pick == seat_ref {
+            to_seat += 1;
+        } else if !r.refs.contains(&pick) {
+            to_walker += 1;
+        }
+    }
+    assert!(offered > 0, "the controller is offered once it has lethal");
+    assert_eq!(r.life, 40 - to_seat, "the controller's life: {}", r.trace);
+}
+
+/// CR 702.19e: the attacked planeswalker left combat: its controller is the
+/// excess's one recipient, offered after the blocker's lethal; the fixed
+/// policy gives it the four points past the 2/2.
+#[test]
+fn a_planeswalker_that_left_sends_the_excess_to_its_controller() {
+    let walker = Some(Walker {
+        loyalty: 5,
+        leaves: true,
+    });
+    let r = run_at(CARD_OVER, &[CARD_BEAR], CanonKind::Fixed, (None, walker));
+    assert!(!r.stopped, "stopped: {}", r.trace);
+    assert_eq!(divisions(&r.trace).len(), 4, "points 3 to 6: {}", r.trace);
+    assert_eq!(r.life, 36);
+    assert_eq!(r.dead, [true]);
+}
+
+/// More live blockers than the engine lists (`DIVISION_MAX`): the game stops,
+/// `unencodable "combat division over cap"`, not a plain CHOOSE ask.
+#[test]
+fn more_than_sixteen_blockers_stop_the_game() {
+    let r = run_at(
+        CARD_HUGE,
+        &[CARD_BEAR; DIVISION_MAX + 1],
+        CanonKind::Fixed,
+        (None, None),
+    );
+    assert!(r.stopped, "{}", r.trace);
+    assert!(r.trace.contains("combat division over cap"), "{}", r.trace);
+    assert!(divisions(&r.trace).is_empty(), "{}", r.trace);
 }

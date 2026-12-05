@@ -566,7 +566,7 @@ fn trample_over_pw_mutants_fail_at_expect() {
         (
             "scenarios/702/trample-over-planeswalkers-excess-goes-to-its-controller.scn",
             M::TrampleOverPwIsPlain,
-            &["Life", "17", "20"],
+            &["Decision", "choose", "priority"],
         ),
         (
             "scenarios/702/trample-over-planeswalkers-hits-controller-when-planeswalker-leaves.scn",
@@ -576,7 +576,7 @@ fn trample_over_pw_mutants_fail_at_expect() {
         (
             "scenarios/702/plain-trample-into-a-planeswalker-sends-nothing-to-its-controller.scn",
             M::PlainTrampleOverflows,
-            &["Life", "20", "17"],
+            &["Decision", "priority", "choose"],
         ),
         (
             "scenarios/702/plain-trample-sends-nothing-past-a-removed-planeswalker.scn",
