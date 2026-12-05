@@ -119,6 +119,9 @@ group! {
     FaceDownReplacesPrinted,
     /// A transforming back face reads its own mana value instead of its front face's (CR 202.3b).
     BackCostOwn,
+    /// A transforming card's mana value is its back face's own, which has no mana
+    /// cost, not calculated from its front face's (CR 712.6b, 712.6d).
+    BackManaValueOwn,
     /// A split or two-face card adds a combined two-face entry to the choosable
     /// card-name set (CR 709.4a, 710.5, 712.16, 716.5).
     NameListsCombinedFaces,
@@ -186,9 +189,10 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::FaceDownFromAnyCard, &["702.37a"]),
     (M::FaceDownReplacesPrinted, &["702.37"]),
     (M::BackCostOwn, &["202.3b"]),
+    (M::BackManaValueOwn, &["712.6b"]),
     (M::NameListsCombinedFaces, &["709.4a", "710.5", "712.16", "716.5"]),
     (M::NameDropsBackFace, &["709.4a", "710.5", "712.16", "716.5"]),
-    (M::TransformedCastShowsFront, &["712.8a"]),
+    (M::TransformedCastShowsFront, &["712.6b", "712.8a"]),
     (M::PrototypeNotCopiable, &["719.2a"]),
     (M::NameUniverseCapped, &["201.4"]),
 ];

@@ -244,6 +244,7 @@ fn layouts(p: &mut ScenarioProgram, mutation: Mutation) {
                 r.face.toughness = face.toughness;
             }
             (M::BackCostOwn, 3) => r.layout = 0,
+            (M::BackManaValueOwn, 3) => r.face.mana_value = face.mana_value,
             (M::AdventureWholeCost, 6) => {
                 let whole = r.cost;
                 p.rows[first].cost = whole;

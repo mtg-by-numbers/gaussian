@@ -29,7 +29,7 @@ group! {
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::PotentialMissesForManaTrigger, &["106.12a"]),
-    (M::ForManaTriggerUsesStack, &["605.1b", "605.4a"]),
+    (M::ForManaTriggerUsesStack, &["605.1b", "605.4", "605.4a"]),
 ];
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
