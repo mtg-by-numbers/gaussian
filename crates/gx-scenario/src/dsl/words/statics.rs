@@ -262,6 +262,21 @@ fn player_def(op: SubOp) -> Option<ReplDef> {
     })
 }
 
+/// A `grant KW` or `lose-keyword KW` static part: the keyword's bit, wrapped by
+/// `op`, and its name.
+fn keyword_op(
+    c: &mut Cur<'_>,
+    word: &str,
+    op: fn(u64) -> SubOp,
+) -> Result<(SubOp, String), Problem> {
+    let line = c.line;
+    let k = c.word("a keyword name (first-strike)")?;
+    let Some(bit) = super::face::keyword(k) else {
+        return err(line, format!("static {word} {k:?}"));
+    };
+    Ok((op(bit), k.to_string()))
+}
+
 fn sub_static(c: &mut Cur<'_>) -> Result<SubStatic, Problem> {
     let line = c.line;
     let first = c.word(
@@ -284,20 +299,8 @@ fn sub_static(c: &mut Cur<'_>) -> Result<SubStatic, Problem> {
         "pump" => (pump(line, c.word("+P/+T")?)?, String::new()),
         // CR 613.4c, 107.1a: "this gets +1/+1 for each ..." of a count.
         "pump-per" => (SubOp::PumpPer(1, 1, count_arg(c, true)?), String::new()),
-        "grant" => {
-            let k = c.word("a keyword name (first-strike)")?;
-            let Some(bit) = super::face::keyword(k) else {
-                return err(line, format!("static grant {k:?}"));
-            };
-            (SubOp::Grant(bit), k.to_string())
-        }
-        "lose-keyword" => {
-            let k = c.word("a keyword name (hexproof)")?;
-            let Some(bit) = super::face::keyword(k) else {
-                return err(line, format!("static lose-keyword {k:?}"));
-            };
-            (SubOp::Lose(bit), k.to_string())
-        }
+        "grant" => keyword_op(c, "grant", SubOp::Grant)?,
+        "lose-keyword" => keyword_op(c, "lose-keyword", SubOp::Lose)?,
         // CR 702.164a, 613.1f: a toxic N grant carries N in the `arg` byte
         // above the keyword bits, as a ward grant carries its code.
         "grants-toxic" => {
