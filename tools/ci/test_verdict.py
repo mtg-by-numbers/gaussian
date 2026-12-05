@@ -34,6 +34,9 @@ def needs(mode="pr", **jobs):
     return n
 
 
+BENCH_PAGE_MODULES = ("page", "charts", "manifest", "notes", "scaling_page", "speed_sections")
+
+
 class Decide(unittest.TestCase):
     def test_all_pass(self):
         self.assertEqual(v.decide(needs("full"), 1), ("success", "PASS 6 jobs", False))
@@ -298,6 +301,8 @@ class GateScript(unittest.TestCase):
             write("docs/hld/sample.md", "# Sample\n")
             write("tools/site/nav.py", "# nav\n")
             write("tools/spike/site.py", "# render\n")
+            for mod in BENCH_PAGE_MODULES + ("regress",):
+                write("tools/bench/%s.py" % mod, "# %s\n" % mod)
             git("add", "-A")
             git("commit", "-qm", "base")
             base = git("rev-parse", "HEAD").stdout.strip()
@@ -312,6 +317,21 @@ class GateScript(unittest.TestCase):
             rc, out = run_gate("--group", "static", "--base", base)
             self.assertEqual(rc, 0, out)
             self.assertIn("DOCS_SITE_RAN", out)
+
+            # tools/site/build.py loads tools/bench/page.py and its imports: a change to any of them runs the
+            # docs-site check (#1591 b); a bench module the page does not load does not.
+            for mod in BENCH_PAGE_MODULES:
+                git("reset", "-q", "--hard", base)
+                write("tools/bench/%s.py" % mod, "# changed\n")
+                git("commit", "-qam", mod)
+                rc, out = run_gate("--group", "static", "--pr", "--base", base)
+                self.assertEqual(rc, 0, out)
+                self.assertIn("DOCS_SITE_RAN", out, mod)
+            git("reset", "-q", "--hard", base)
+            write("tools/bench/regress.py", "# changed\n")
+            git("commit", "-qam", "regress")
+            rc, out = run_gate("--group", "static", "--pr", "--base", base)
+            self.assertIn("== docs-site: skipped", out)
 
             # Unreadable base in --pr mode: fail-safe runs the check.
             rc, out = run_gate("--group", "static", "--pr", "--base", "no-such-ref")

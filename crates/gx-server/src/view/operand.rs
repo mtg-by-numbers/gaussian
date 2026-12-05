@@ -24,7 +24,9 @@ const SBA_CHOICE: usize = offset_of!(SbaFrame, choice);
 /// `"own"` seat, wire object reference `"src"`, and `"pip"` index without
 /// emitting raw packed `"n"`. For other topics, emits operand `"n"`, `"own"`
 /// for an object choice (targets, hand, permanent, or legend choices:
-/// CR 601.2c, 701.9, 701.21, 704.5j), and `"target"` for `Topic::Target`.
+/// CR 601.2c, 701.9, 701.21, 704.5j), `"src"` (the object, its `"card"` only
+/// where the seat may know it) for each of them but a target, and `"target"`
+/// for `Topic::Target`. A library choice (CR 701.23a) names its slot likewise.
 pub(super) fn choose(o: &mut Out, f: &mut For<'_>, n: u32, topic: Topic) {
     if topic == Topic::Mana {
         let (slot, pip) = gx_core::control::cast::convoke::decode(n);
@@ -46,6 +48,8 @@ pub(super) fn choose(o: &mut Out, f: &mut For<'_>, n: u32, topic: Topic) {
         Topic::Hand | Topic::Permanent | Topic::StateBased => object_base(f.g, topic)
             .and_then(|base| n.checked_sub(base))
             .and_then(|s| u16::try_from(s).ok()),
+        // CR 701.23a: a library choice's operand is the slot itself.
+        Topic::Library => u16::try_from(n).ok(),
         _ => None,
     };
     if let Some(slot) = slot {
@@ -54,6 +58,9 @@ pub(super) fn choose(o: &mut Out, f: &mut For<'_>, n: u32, topic: Topic) {
             .get(usize::from(slot))
             .map_or(u8::MAX, |s| s.owner());
         o.int("own", i64::from(own));
+        // The object the option picks, as any other option's `"src"`: its
+        // `"card"` only where the seat may know it (CR 101.4a, 400.2).
+        ref_of(o, f, "src", Ref::Object(slot));
     }
     if topic == Topic::Target {
         ref_of(o, f, "target", legal_operand::target(n));

@@ -29,9 +29,9 @@ pub(super) fn stack_exit(s: &Slot, n: usize) -> Option<u8> {
 
 impl Exec<'_> {
     /// Stages `MOVE`'s one `ZoneMove` and returns the moved object, with the
-    /// owner whose library it joined when that library must be shuffled after
-    /// the move (the caller flushes, shuffles and runs `moved`). `None` when the
-    /// operand names no object.
+    /// owner whose library must be shuffled after the move, also when the
+    /// object is exiled instead of joining it (CR 701.24c; the caller flushes,
+    /// shuffles and runs `moved`). `None` when the operand names no object.
     pub(super) fn move_stage<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -90,9 +90,11 @@ impl Exec<'_> {
             Event::zone_move(0, obj.to_u32(), pack_dest(to, pos), cause),
             pc,
         )?;
-        // The move first, then the shuffle of the library it joined.
+        // The move first, then the shuffle of the owner's library: shuffled
+        // even when the object went elsewhere instead (CR 701.24c).
+        let redirected = exit.is_some() && gx_state::mutant::on("shuffle-skipped-when-redirected");
         let shuffle =
-            ((zop >> 8) as u8 == position::SHUFFLED_IN && exit.is_none()).then_some(owner as u8);
+            ((zop >> 8) as u8 == position::SHUFFLED_IN && !redirected).then_some(owner as u8);
         Ok(Some((obj, shuffle)))
     }
 }

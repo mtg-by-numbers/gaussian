@@ -1,0 +1,35 @@
+# An effect that shuffles a specific object into a library shuffles that
+# library even when an effect moves the object to another zone instead (CR
+# 701.24c): a spell cast with flashback that shuffles itself into its owner's
+# library is exiled instead, as flashback says (CR 702.34a), and its owner's
+# library is still shuffled.
+scenario a-redirected-card-still-shuffles-the-library
+cites 701.24c
+source cr-rule 701.24c
+seats 4
+format commander
+tag zone flashback
+def "Ember Verse" sorcery cost {2}{R} alt-cost "{R}" does "MOVE ctx.self, #512, #0; RET"
+
+[setup]
+tape shuffle p1 5 4 3 2 1
+card p1 graveyard "Ember Verse" as @verse
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @verse as flashback
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @verse exile
+count p1 library 5
+events Shuffle 1

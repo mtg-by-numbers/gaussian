@@ -372,6 +372,19 @@
           "done_when": "51 compiled cards keep the clause, with a scenario and a mutant",
           "after": [],
           "gate": "none"
+        },
+        {
+          "id": "WS",
+          "milestone": 6,
+          "links": {"branch": "^agy-s-[abc]"},
+          "name": "Seams 3: cut the shared lines",
+          "start": "2026-12-04",
+          "end": "2026-12-05",
+          "state": "active",
+          "measure": "S-a, S-c1 and the M1T, M1-IR2 and M1Z seams in (#1893, #1948, #1977, #2094); one wave seam per wave: IR 35 (#2136: Saga, split, double-faced, Rooms, bands, Prepare, Mutate, unearth, kicked-only target), 36 (#2157), then 37 to 39 (#2166, #2170, #2175), every new variant refused by name; IR 40 with the M1 combat seam (#2201: ReselectAttack, event kind 94, RESELECT, `Cond::DuringStep`, a declared-defender facts field), 41 (#2211: `TriggerEvent::AttacksWith`) 42 (#2221: `Casting::KickerCost`) and 43 (#2238: `TriggerEvent::Countered`) and 44 (#2249: the M1+ seam, lane stub files and appended variants refused by name), live; S-b to design",
+          "after": [],
+          "gate": "signed (D-NW-2, D-NW-3); no behaviour change, proven by equal census ids and ledger",
+          "done_when": "the M1 tail and every later family edit only their own files: hooks, program codes and compile registration each take one line per family, and the 14 gate rows stay within 0.25%"
         }
       ]
     },
@@ -481,51 +494,13 @@
       "name": "Flow: from brief to merge",
       "rows": [
         {
-          "id": "F0",
-          "milestone": 11,
-          "name": "Built: gate, merge queue, pins, brief queue",
-          "start": "2026-11-29T05:30",
-          "end": "2026-12-05T02:21",
-          "state": "done",
-          "measure": "one required check, batches, file queue",
-          "after": [],
-          "gate": "none",
-          "done_when": "done"
-        },
-        {
-          "id": "WS",
-          "milestone": 6,
-          "links": {"branch": "^agy-s-[abc]"},
-          "name": "Seams 3: cut the shared lines",
-          "start": "2026-12-04",
-          "end": "2026-12-05",
-          "state": "active",
-          "measure": "S-a, S-c1 and the M1T, M1-IR2 and M1Z seams in (#1893, #1948, #1977, #2094); one wave seam per wave: IR 35 (#2136: Saga, split, double-faced, Rooms, bands, Prepare, Mutate, unearth, kicked-only target), 36 (#2157), then 37 to 39 (#2166, #2170, #2175), every new variant refused by name; IR 40 with the M1 combat seam (#2201: ReselectAttack, event kind 94, RESELECT, `Cond::DuringStep`, a declared-defender facts field), 41 (#2211: `TriggerEvent::AttacksWith`) 42 (#2221: `Casting::KickerCost`) and 43 (#2238: `TriggerEvent::Countered`) and 44 (#2249: the M1+ seam, lane stub files and appended variants refused by name), live; S-b to design",
-          "after": [],
-          "gate": "signed (D-NW-2, D-NW-3); no behaviour change, proven by equal census ids and ledger",
-          "done_when": "the M1 tail and every later family edit only their own files: hooks, program codes and compile registration each take one line per family, and the 14 gate rows stay within 0.25%"
-        },
-        {
-          "id": "WP",
-          "milestone": 11,
-          "name": "Pipeline train: 18 held items, 7 solo pull requests",
-          "start": "2026-12-04",
-          "end": "2026-12-05",
-          "state": "planned",
-          "measure": "gate lanes and cost-dealt shards in (#1854); 0 of 7 batches landed; 18 items held",
-          "measure_source": "the batch plan",
-          "after": [],
-          "gate": "signed (D-NW-1, D-NW-5)",
-          "done_when": "PIPE-A to PIPE-F each landed alone into an empty queue, one an hour, and the whole batch reverted on a wrong failure"
-        },
-        {
           "id": "F1",
           "milestone": 11,
           "name": "Landing by script, no agent per landing",
           "start": "2026-12-04",
           "end": "2026-12-05",
-          "state": "active",
-          "measure": "a scripted lander finishes green lanes with no agent and no longer arms auto-merge; a freshness-gated sweeper merges; an agent is called only for a conflict or a red check",
+          "state": "done",
+          "measure": "the lander script opens a pull request for each green lane with no agent, and the freshness-gated sweeper merges it; an agent is called only for a conflict or a red check",
           "after": [],
           "gate": "none (fleet tool change)",
           "done_when": "a lane that ends green has a pull request within 5 minutes with no agent run; a freshness-gated sweeper merges it once it is fresh; an agent is called only for a conflict or a red check"
@@ -536,8 +511,8 @@
           "name": "One finding, one issue; review before merge",
           "start": "2026-12-04",
           "end": "2026-12-06",
-          "state": "planned",
-          "measure": "16 grouped issues open; 40 findings unfiled",
+          "state": "active",
+          "measure": "the issue audit of 12-05 grouped the open review follow-ups under #2401; each new finding is filed as its own issue",
           "after": [],
           "gate": "signed (D-AUD-4)",
           "done_when": "review runs on the open pull request (report-only two days, then blocking for engine crates); a script files one issue per finding; the grouped issues are split and closed"
@@ -556,18 +531,6 @@
           "done_when": "each merge writes the four deck counts and blocked cards to the per-merge measure; a pull request that lowers a deck count fails; the site shows the curve"
         },
         {
-          "id": "F5",
-          "milestone": 11,
-          "name": "Runner floor: never zero runners",
-          "start": "2026-12-04",
-          "end": "2026-12-06",
-          "state": "planned",
-          "measure": "one 8 hour gap with no runner, Dec 03",
-          "after": [],
-          "gate": "signed (D-AUD-6)",
-          "done_when": "the remote runners serve both pools; a fallback pool starts by itself after 15 minutes with jobs waiting and no runner online, and stops when a remote runner is back"
-        },
-        {
           "id": "F6",
           "milestone": 11,
           "name": "Pins reach main once per batch",
@@ -583,33 +546,31 @@
           "done_when": "pins take under 5% of merges"
         },
         {
-          "id": "F7",
-          "milestone": 11,
-          "name": "Coordinator loop as a script",
-          "start": "2026-12-06",
-          "end": "2026-12-10",
-          "state": "planned",
-          "measure": "ten rungs read by an agent each tick",
-          "after": [
-            "F1"
-          ],
-          "gate": "none (fleet tool change)",
-          "done_when": "dispatch, landing, reaping, issue sync, measures and the status page run from a timer; a tick that changes nothing costs no agent run"
-        },
-        {
           "id": "F8",
           "milestone": 11,
           "name": "Briefs in issues; fleet tools in own repo",
           "start": "2026-12-10",
           "end": "2026-12-16",
-          "state": "planned",
-          "measure": "designed; not started",
+          "state": "active",
+          "measure": "every brief carries an issue, and the check added in #2418 maps each roadmap row to a milestone",
           "after": [
             "F3",
             "M1B"
           ],
           "gate": "signed (D-AUD-7): after all 400 compile",
           "done_when": "a brief is an issue with front matter; the dispatcher reads issues; the file queue is read-only history"
+        },
+        {
+          "id": "F5",
+          "milestone": 14,
+          "name": "Runner floor: never zero runners",
+          "start": "2026-12-04",
+          "end": "2026-12-06",
+          "state": "planned",
+          "measure": "one 8 hour gap with no runner, Dec 03",
+          "after": [],
+          "gate": "signed (D-AUD-6)",
+          "done_when": "the remote runners serve both pools; a fallback pool starts by itself after 15 minutes with jobs waiting and no runner online, and stops when a remote runner is back"
         }
       ]
     },

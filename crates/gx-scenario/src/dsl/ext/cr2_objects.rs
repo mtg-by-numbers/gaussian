@@ -23,6 +23,12 @@ fn playable_args(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
     } else if c.peek_word() == Some("up") {
         c.i += 1;
         out.push(Arg::Word("up".into()));
+        // `up mana`: a cloaked card with morph turned up by its mana cost
+        // (CR 701.58c).
+        if c.peek_word() == Some("mana") {
+            c.i += 1;
+            out.push(Arg::Word("mana".into()));
+        }
     }
     Ok(out)
 }
