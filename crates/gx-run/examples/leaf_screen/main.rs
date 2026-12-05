@@ -543,11 +543,20 @@ mod tests {
             arm_spec("w1.2.1.1.2").unwrap().leaf.weights(),
             Weights::PLAIN
         );
+        // A sixth entry is the stack weight (LEAF-3); a seventh is refused.
+        let six = arm_spec("w1.2.1.1.2.4").unwrap().leaf.weights();
+        assert_eq!(
+            six,
+            Weights {
+                stack: 4,
+                ..Weights::PLAIN
+            }
+        );
         for bad in [
             "",
             "leaf1",
             "w1.2.3.1",
-            "w1.2.3.1.2.0",
+            "w1.2.3.1.2.0.0",
             "w1.2.100.1.2",
             "w1..3.1.2",
             "plain+turn",
