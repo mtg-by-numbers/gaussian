@@ -21,6 +21,9 @@ group! {
     /// `ask_face` keeps every option of the mask without testing that its
     /// targets can be chosen (CR 709.3a, 601.2c).
     AskFaceSkipsTargetTest,
+    /// A fused spell's right half looks its effect parts up by the left
+    /// half's routine, so it makes the left half's effect (CR 702.102d).
+    FusedHalfPartsOfLeftHalf,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -29,6 +32,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::FaceCapOnFaceZero, "face-cap-on-face-zero"),
     (M::FacePickIgnoresChoice, "face-pick-ignores-choice"),
     (M::AskFaceSkipsTargetTest, "ask-face-skips-target-test"),
+    (
+        M::FusedHalfPartsOfLeftHalf,
+        "fused-half-parts-of-left-half",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to the scenarios that
@@ -70,6 +77,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["709.3a"],
         &["a-half-with-no-legal-target-is-not-offered-to-a-resolving-cast"],
     ),
+    (
+        M::FusedHalfPartsOfLeftHalf,
+        &["702.102d"],
+        &["fuse-each-half-of-a-fused-spell-makes-its-own-continuous-effect"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -81,4 +93,5 @@ pub const HOMES: &[(M, &str)] = &[
         M::AskFaceSkipsTargetTest,
         "gx-core::control::resolve::begin_cast",
     ),
+    (M::FusedHalfPartsOfLeftHalf, "gx-core::control::resolve"),
 ];

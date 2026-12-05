@@ -150,13 +150,7 @@ fn an_aftermath_half_is_cast_from_the_graveyard_and_exiled() {
 
 /// CR 702.102a, 702.102d: the fused cast is listed from a hand and resolves
 /// both halves: the creature gets +2/+4 and -6/-0.
-///
-/// Ignored until gx-core's `AddEffect` reads the running half's routine: it
-/// looks its effect part up by the stack object's routine id (`Exec::routine_id`,
-/// `exec/effect.rs`), which for a fused spell is face 0's, whose row holds no
-/// continuous-effect parts, so the halves' pumps fail with `Operand` at pc 0.
 #[test]
-#[ignore = "gx-core: a fused spell's AddEffect looks parts up by face 0's routine"]
 fn a_fused_cast_resolves_both_halves() {
     let Some((mut w, slots, creature)) = world(2, zone::hand) else {
         return;
