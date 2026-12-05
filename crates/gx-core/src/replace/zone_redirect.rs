@@ -1,0 +1,147 @@
+//! `gx-core::replace::zone_redirect`: the zone replacements of M1P-8b (CR 614.1a,
+//! 614.1c, 614.12, 113.6, 401.3, 701.20a, 701.24), the three filters and the
+//! rewrite `gx_view::repl_index` names for them.
+//!
+//! - [`filter::ENTERING_OPPONENT_CREATURE`]: the object a move onto the
+//!   battlefield makes is a creature as it would enter (face down included) and
+//!   will be controlled by a player other than the entry's source's controller
+//!   (`act::entering::grant::entering_info`, the one reading of an entering
+//!   object's characteristics), so "creatures your opponents control enter
+//!   tapped" reads the permanent as it would exist (CR 614.12).
+//! - [`filter::SPELL_CARD`]: the moving object is an instant or sorcery card
+//!   that is not a token or a copy of a spell, in whatever zone it moves from.
+//! - [`filter::SELF_ANYWHERE`]: the moving object is the entry's source, in any
+//!   zone (`repl_index::everywhere` lists the source wherever it is).
+//! - [`routine::ZONE_REPL`]: [`TAPPED`] marks the entering move tapped; the
+//!   shuffle forms send the move to the owner's library and add a `Shuffle` of
+//!   that library after it, and [`REVEALED_SHUFFLED`] puts a `Reveal` of the
+//!   object, to every seat, before it (CR 701.20a: the card is revealed where it
+//!   is, before it moves and becomes a new object, CR 400.7).
+//!
+//! The shuffle row is a staged `Rng` shuffle with no order of its own: the
+//! batch's fold draws it from the store's generator, as a `Shuffle` always does
+//! under the live generator. APPROXIMATION (follow-up M1P-8c): a rewrite has no
+//! chance source, so a store that carries no generator (a tape- or
+//! search-driven game) gets the card in its owner's library with no shuffle
+//! row; the shuffle through the env's source (an order staged as the exec
+//! `SHUFFLE` op stages it) is the follow-up. Nothing here allocates.
+
+use super::{Affected, ReplError, Rows, affected, owner_of, result, slot_of, you_of};
+use gx_state::event::emit::enter_face;
+use gx_state::event::{EmitStore, Event, EventKind as K, SourceFlag};
+use gx_state::rng::Xoshiro256;
+use gx_state::store::ObjRef;
+use gx_state::store::d07_replacement::ReplEntry;
+use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_view::ce::part::Program;
+use gx_view::derive::View;
+use gx_view::repl_index::filter;
+
+/// `ZONE_REPL`'s argument: the library, then a shuffle (CR 401.3).
+pub(super) const SHUFFLED: u16 = 0;
+/// `ZONE_REPL`'s argument: revealed, then the library and a shuffle.
+pub(super) const REVEALED_SHUFFLED: u16 = 1;
+/// `ZONE_REPL`'s argument: the entering object enters tapped (CR 614.1d).
+pub(super) const TAPPED: u16 = 2;
+
+/// The `Shuffle` operand that carries no staged order (`control::replace::stage`
+/// writes the same value for a row with none).
+const NO_ORDER: u32 = 0x00ff_ffff;
+
+/// Whether `ev` passes entry `e`'s affected filter when it is one of this
+/// lane's; `None` leaves every other filter to the shared test.
+pub(super) fn affected_ok<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    e: &ReplEntry,
+    (ev, staged): (&Event, &[Event]),
+) -> Option<bool> {
+    Some(match e.affected_filter {
+        filter::SELF_ANYWHERE => {
+            matches!(affected(ev), Affected::Obj(v) if v == e.source)
+                && !(gx_state::mutant::on("zonerepl-battlefield-only") && !on_battlefield(g, e))
+        }
+        filter::SPELL_CARD => {
+            let Affected::Obj(v) = affected(ev) else {
+                return Some(false);
+            };
+            let Some(si) = slot_of(g, v) else {
+                return Some(false);
+            };
+            let Some(s) = g.regions().slots.get(si).copied() else {
+                return Some(false);
+            };
+            s.status & (status::TOKEN | status::COPY) == 0
+                && prog.face(s.card, s.face).types & crate::exec::faces::SPELL_TYPES != 0
+        }
+        filter::ENTERING_OPPONENT_CREATURE => {
+            let Some(you) = you_of(g, ch, e) else {
+                return Some(false);
+            };
+            let si = ObjRef::from_u32(ev.a).slot as usize;
+            let down = crate::act::entering::face_down_profile(staged, ev);
+            crate::act::entering::grant::entering_info(g, prog, si, ev, down)
+                .is_some_and(|i| i.is_creature() && i.controller() != you)
+        }
+        _ => return None,
+    })
+}
+
+/// Runs `ZONE_REPL`'s `arg` on row `at`; returns the result bit.
+pub(super) fn rewrite<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    at: usize,
+    arg: u16,
+) -> Result<u8, ReplError> {
+    let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
+    if arg == TAPPED {
+        let tapped = if ev.cause == Cause::Create as u8 {
+            ev.with_flags(ev.flags() | enter_face::CREATE_TAPPED)
+        } else {
+            ev.with_b(ev.b | enter_face::TAPPED)
+        };
+        if let Some(r) = rows.ev.get_mut(at) {
+            *r = tapped;
+        }
+        return Ok(result::MODIFIED);
+    }
+    if arg != SHUFFLED && arg != REVEALED_SHUFFLED {
+        return Ok(0);
+    }
+    let owner = owner_of(g, ev.a).ok_or(ReplError::Staging)?;
+    let library = gx_state::zone::library(usize::from(owner));
+    let all = (1u32 << g.regions().n) - 1;
+    if let Some(r) = rows.ev.get_mut(at) {
+        *r = ev.with_c(pack_dest(library, Pos::Top));
+    }
+    // CR 800.4a: a seat that has left has no library to shuffle. APPROXIMATION
+    // (M1P-8b, the shuffle source): the row folds from the store's own
+    // generator, so a store that carries none (a tape- or search-driven game)
+    // leaves the library unshuffled; the card is still put into it.
+    let seeded = Xoshiro256::from_bytes(&g.regions().header.rng).is_some();
+    if seeded && !crate::exec::each::left(g, owner) {
+        rows.insert_child(
+            at,
+            Event::shuffle(ev.batch, owner, NO_ORDER, SourceFlag::Rng),
+        )?;
+    }
+    if arg == REVEALED_SHUFFLED {
+        let reveal = Event::new(K::Reveal, ev.batch).with_a(ev.a).with_b(all);
+        rows.insert_child(at, reveal)?;
+        // The reveal comes first: the move makes a new object (CR 400.7).
+        rows.ev.swap(at, at + 1);
+        rows.applied.swap(at, at + 1);
+    }
+    Ok(result::MODIFIED)
+}
+
+/// Whether the source of entry `e` is on the battlefield now (the engine
+/// point `zonerepl-battlefield-only` reads it).
+fn on_battlefield<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry) -> bool {
+    let n = g.regions().n;
+    slot_of(g, e.source)
+        .and_then(|si| g.regions().slots.get(si).map(|s| s.zone))
+        .is_some_and(|z| z == zone::battlefield(n))
+}
