@@ -190,6 +190,7 @@ groups! {
     cr_compile_kw2b::CrCompileKw2b + HOMES + SCOPED,
     eng_frames_a::EngFramesA + HOMES + SCOPED + POINTS,
     cr_compile_frames_a::CrCompileFramesA + HOMES + SCOPED,
+    cr_compile_r8::CrCompileR8 + HOMES + SCOPED,
     eng_frames_b::EngFramesB + HOMES + SCOPED + POINTS,
     eng_r8::EngR8 + HOMES + SCOPED + POINTS,
     rules_r6::RulesR6 + HOMES + SCOPED + POINTS,

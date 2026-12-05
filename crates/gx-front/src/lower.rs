@@ -460,7 +460,16 @@ fn lower_face_in(f: &FaceRec) -> Result<Face, Refusal> {
                     push_ability(&mut card, one_shot, a)?;
                 }
                 proto::check_lowered(&card)?;
-                Ok((Layout::Prototype, Vec::new(), None))
+                let normal = crate::toggle::on("prototype-lowers-as-normal");
+                Ok((
+                    if normal {
+                        Layout::Normal
+                    } else {
+                        Layout::Prototype
+                    },
+                    Vec::new(),
+                    None,
+                ))
             } else {
                 for a in abs {
                     push_ability(&mut card, one_shot, a)?;
