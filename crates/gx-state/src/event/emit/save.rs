@@ -8,6 +8,7 @@ impl<B: MarkOps> Regions<'_, B> {
     /// Journals `prior` as the bytes of data region `REG`. `REG` is a
     /// constant at every call site, so its refusal test (`region::is_data`)
     /// folds away here and `push_data` is then a length test and a copy.
+    #[inline]
     pub(super) fn save<const REG: u8>(
         &mut self,
         target: u16,
@@ -44,6 +45,7 @@ impl<B: MarkOps> Regions<'_, B> {
         self.save::<{ region::SLOT }>(si as u16, off, &b[off..off + len], ev)
     }
 
+    #[inline]
     pub(super) fn save_seat(
         &mut self,
         s: usize,

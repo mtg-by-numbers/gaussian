@@ -23,6 +23,7 @@
 //! moves an object and no source LKI is owed. The snapshot buffer lives only
 //! in the cold capture path.
 
+use gx_state::event::emit::kind_of;
 use gx_state::event::emit::source_lki_cause;
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, push_ability};
 use gx_state::journal::{FullLog, Journal};
@@ -103,10 +104,13 @@ pub(crate) fn canon_chars(copy: &mut [u8], kicks: u16) {
 /// byte (F10: a cease-to-exist move wipes the slot), kick bits (CR 702.33d:
 /// `ZoneMove` resets `cast_flags`) and facts word (D-ARCH1: `ZoneMove` clears
 /// it, CR 400.7). Twelve bytes a row: the batch keeps one a row, so the whole
-/// match list stays under the copy the compiler inlines.
+/// match list stays under the copy the compiler inlines. The zone byte is
+/// kept XOR `zone::NONE`, so [`Self::NONE`] is all zero bytes and a fresh
+/// match list (`Matches::EMPTY`) is one zero fill, not a copy of a constant
+/// image at every observed batch.
 #[derive(Clone, Copy)]
 pub(crate) struct BeforeRow {
-    /// The zone byte, the owner byte and the kick bits.
+    /// The zone byte XOR `zone::NONE`, the owner byte and the kick bits.
     meta: u32,
     /// The facts word, low then high.
     lo: u32,
@@ -115,14 +119,14 @@ pub(crate) struct BeforeRow {
 
 impl BeforeRow {
     pub(crate) const NONE: Self = Self {
-        meta: zone::NONE as u32,
+        meta: 0,
         lo: 0,
         hi: 0,
     };
 
     const fn of(zone: u8, owner: u8, kicks: u16, facts: u64) -> Self {
         Self {
-            meta: zone as u32 | (owner as u32) << 8 | (kicks as u32) << 16,
+            meta: (zone ^ zone::NONE) as u32 | (owner as u32) << 8 | (kicks as u32) << 16,
             lo: facts as u32,
             hi: (facts >> 32) as u32,
         }
@@ -130,7 +134,7 @@ impl BeforeRow {
 
     /// The zone before the batch.
     pub(crate) const fn zone(self) -> u8 {
-        self.meta as u8
+        self.meta as u8 ^ zone::NONE
     }
     /// The owner byte before the batch.
     pub(crate) const fn owner(self) -> u8 {
@@ -149,7 +153,7 @@ impl BeforeRow {
     /// `ev`'s subject from one slot lookup, and reports whether that slot has
     /// an attachment link (`attached != ObjRef::NONE`).
     pub(crate) fn capture<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> (Self, bool) {
-        match ev.event_kind() {
+        match kind_of(ev.kind) {
             Some(K::ZoneMove) => {
                 let r = g.regions();
                 gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a))
@@ -179,7 +183,7 @@ impl BeforeRow {
     pub(crate) fn find(before: &[Self], rows: &[Event], obj: u32) -> Option<Self> {
         rows.iter()
             .zip(before.iter())
-            .find(|(ev, _)| ev.event_kind() == Some(K::ZoneMove) && ev.a == obj)
+            .find(|(ev, _)| kind_of(ev.kind) == Some(K::ZoneMove) && ev.a == obj)
             .map(|(_, &b)| b)
     }
 }
@@ -189,7 +193,7 @@ pub(super) fn lki_of<G: EmitStore + ?Sized>(
     g: &mut G,
     ev: &Event,
 ) -> Option<gx_state::store::d01_store_identity_zones::Slot> {
-    if ev.event_kind() != Some(K::ZoneMove) {
+    if kind_of(ev.kind) != Some(K::ZoneMove) {
         return None;
     }
     let r = g.regions();
@@ -213,7 +217,10 @@ pub(super) fn with_hosts<G: EmitStore + ?Sized>(
     {
         let r = g.regions();
         for (dst, ev) in hosts.iter_mut().zip(rows) {
-            if !matches!(ev.event_kind(), Some(K::ZoneMove | K::Unattach | K::Attach)) {
+            if !matches!(
+                kind_of(ev.kind),
+                Some(K::ZoneMove | K::Unattach | K::Attach)
+            ) {
                 continue;
             }
             let Some(si) = gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a)) else {
@@ -281,7 +288,7 @@ impl Snaps<'_> {
 /// Whether `ev` is a non-creation `ZoneMove` naming a live object.
 #[inline]
 fn is_object_move(ev: &Event) -> bool {
-    ev.event_kind() == Some(K::ZoneMove) && ev.cause != zone::Cause::Create as u8 && ev.a != 0
+    kind_of(ev.kind) == Some(K::ZoneMove) && ev.cause != zone::Cause::Create as u8 && ev.a != 0
 }
 
 /// Whether `ev` removes an object from its zone as a resolving target
@@ -289,7 +296,7 @@ fn is_object_move(ev: &Event) -> bool {
 /// ability (CR 608.2h, 701.6a, 113.7).
 #[inline]
 pub(super) fn is_target_departure(ev: &Event) -> bool {
-    is_object_move(ev) || (ev.event_kind() == Some(K::PopStack) && ev.a != 0)
+    is_object_move(ev) || (kind_of(ev.kind) == Some(K::PopStack) && ev.a != 0)
 }
 
 /// Whether `slot` on the stack is an ability awaiting LKI capture for `src`:
@@ -310,7 +317,7 @@ pub(super) fn watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool
             has_move = true;
             break;
         }
-        if ev.event_kind() == Some(K::PopStack) && ev.a != 0 {
+        if kind_of(ev.kind) == Some(K::PopStack) && ev.a != 0 {
             has_pop = true;
         }
     }
