@@ -368,10 +368,18 @@ blockers, or a trampler with power above lethal. The bounds
   with no live blocker all of it goes there (702.19d);
 - trample whose attacked planeswalker or battle has left combat (506.4c,
   702.19f): as no trample, so no damage is dropped.
+- trample over planeswalkers (702.19c; printed ability) at a live
+  planeswalker of loyalty L whose controller is live: once the blockers'
+  amounts are settled (an unblocked attacker has none), the damage left is
+  one more amount, the planeswalker's, from L (lethal first) to all that is
+  left, posed only when that is more than L; the rest goes to its controller.
+  It waits in the damage frame's tail, one `u16` per combat row after the
+  block pairs' amounts. With no live controller the planeswalker takes it all.
 
 The decision's default, the answer of a seat that never answers otherwise,
 is the division before the choice existed: lethal to each blocker in block
-order, the rest to the last, a trampler's excess to what it attacks. All
+order, the rest to the last, a trampler's excess to what it attacks (a
+planeswalker's loyalty, then its controller). All
 assignments form one event batch (510.2); the step frame then runs the
 `Sba` frame, triggers and priority (510.3). In the damage results stage
 (`act::damage_results`), combat damage dealt to a player by a creature with

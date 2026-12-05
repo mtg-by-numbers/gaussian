@@ -35,6 +35,8 @@ const GIANT: u16 = 103;
 const WALKER: u16 = 104;
 const STOMPER: u16 = 105;
 const PUP: u16 = 106;
+/// A 6/6 trampler with trample over planeswalkers.
+const OVER: u16 = 107;
 /// An artifact whose static removes the planeswalker type from every
 /// permanent (layer 4).
 const ERASER: u16 = 120;
@@ -57,6 +59,7 @@ impl Program for Cards {
             WALKER => (1 << 11, 0, 0, 0),
             STOMPER => (1 << 3, 6, 6, kw::TRAMPLE),
             PUP => (1 << 3, 2, 2, kw::TRAMPLE),
+            OVER => (1 << 3, 6, 6, kw::TRAMPLE),
             ERASER => (1, 0, 0, 0),
             _ => return Face::default(),
         };
@@ -66,6 +69,7 @@ impl Program for Cards {
             toughness,
             keywords,
             name: card as u32,
+            trample_over_planeswalkers: card == OVER,
             ..Face::default()
         }
     }
@@ -677,4 +681,63 @@ fn the_division_accessor_is_none_off_a_damage_ask() {
     let mut w = W::new(53);
     let d = w.to(DecisionKind::Priority);
     assert_eq!(w.division_of(&d), None);
+}
+
+/// CR 702.19c: an unblocked trampler with trample over planeswalkers poses
+/// the planeswalker's amount, from its loyalty to all the damage; the rest
+/// goes to its controller. Default: the loyalty (the split before the choice).
+#[test]
+fn an_unblocked_trample_over_planeswalkers_chooses_the_split() {
+    let mut w = W::new(54);
+    let a = w.active();
+    let def = next(a);
+    let st = w.create(OVER, a);
+    let walker = w.create(WALKER, def);
+    w.loyalty(walker, 2);
+    let t = gx_core::control::combat::TARGET_OBJ + walker.slot as u32;
+    let o = w.attack(st, t & 0xFFF);
+    let (d, _) = w.choice(o);
+    let d = d.expect("the planeswalker's amount");
+    assert_eq!(w.codes(&d), amounts(2, 6));
+    assert_eq!(w.default_of(&d), Some(2));
+    let dv = w.division_of(&d).expect("a division");
+    assert_eq!((dv.n, dv.current, dv.total), (0, 0, 6));
+    assert_eq!(dv.over, assign::Over::Walker(walker.to_u32()));
+    let split = dv.walker.expect("a live controller");
+    assert_eq!((split.controller, split.lethal), (u32::from(def), 2));
+    assert_eq!(split.chosen, None);
+    let from = w.log.n;
+    let o = w.answer(&d, 5);
+    w.finish(o);
+    assert_eq!(w.dealt_to(from, walker.to_u32()), 5);
+    assert_eq!(w.life(def as usize), 19);
+}
+
+/// CR 702.19c: past a blocker, the planeswalker's amount is a further ask
+/// (`current == n`); a loyalty that covers what is left poses none.
+#[test]
+fn trample_over_planeswalkers_asks_what_is_left_past_the_blocker() {
+    let mut w = W::new(55);
+    let a = w.active();
+    let def = next(a);
+    let st = w.create(OVER, a);
+    let walker = w.create(WALKER, def);
+    w.loyalty(walker, 3);
+    let bear = w.create(BEAR, def);
+    let t = gx_core::control::combat::TARGET_OBJ + walker.slot as u32;
+    let o = w.attack(st, t & 0xFFF);
+    let o = w.block_with(o, &[bear]);
+    let (d, _) = w.choice(o);
+    let o = w.answer(&d.expect("the blocker's amount"), 2);
+    let (d, _) = w.choice(o);
+    let d = d.expect("the planeswalker's amount");
+    assert_eq!(w.codes(&d), amounts(3, 4));
+    let dv = w.division_of(&d).expect("a division");
+    assert_eq!((dv.n, dv.current, dv.lo, dv.hi), (1, 1, 3, 4));
+    assert_eq!(dv.chosen[0], Some(2));
+    let from = w.log.n;
+    let o = w.answer(&d, 3);
+    w.finish(o);
+    assert_eq!(w.dealt_to(from, walker.to_u32()), 3);
+    assert_eq!(w.life(def as usize), 19);
 }

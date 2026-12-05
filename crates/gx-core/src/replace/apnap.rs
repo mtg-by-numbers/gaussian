@@ -1,7 +1,7 @@
 //! Phase 1's order of questions (CR 101.4; 07 "Decider"): the staged batch
 //! sorted by decider in APNAP order.
 
-use super::{Event, K, MAX_ROWS, ReplError, Rows, decider, probe, repl_index};
+use super::{Event, K, MAX_ROWS, ReplError, Rows, probe, repl_index};
 use gx_state::event::EmitStore;
 use gx_view::derive::{Buffer, PullCx, Source};
 
@@ -75,7 +75,7 @@ where
         {
             cr
         } else {
-            let seat = usize::from(decider(g, &ch, &ev));
+            let seat = usize::from(super::decider_in(g, &ch, &ev, rows.rows()));
             u8::try_from((seat + seats - active) % seats).unwrap_or(u8::MAX)
         };
         sorted &= k >= last;

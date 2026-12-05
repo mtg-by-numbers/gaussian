@@ -105,7 +105,7 @@ groups! {
     core_link::CoreLink + HOMES + SCOPED + PLAN,
     core_word::CoreWord + HOMES + SCOPED + PLAN,
     core_copy::CoreCopy + HOMES + SCOPED + PLAN,
-    core_trig::CoreTrig + HOMES + SCOPED + PLAN,
+    core_trig::CoreTrig + HOMES + SCOPED + PLAN + POINTS,
     core_value::CoreValue + HOMES + SCOPED + PLAN,
     cgap_costs::CgapCosts + HOMES + SCOPED + PLAN,
     pb1::Pb1 + HOMES + SCOPED + PLAN,

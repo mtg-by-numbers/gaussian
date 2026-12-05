@@ -198,31 +198,8 @@ def day(t):
     return t.strftime("%Y-%m-%d") if t else "n/a"
 
 
-def label(w, finish):
-    n = len(w["open"]) + len(w["closed"])
-    est = f"<br/>~{day(finish)}" if finish else ""
-    return f'W{w["number"]}["{short(w["title"])}<br/>{len(w["closed"])} of {n} closed{est}"]'
-
-
 def short(text):
     return re.sub(r'["<>\[\]]', "", text)
-
-
-def cls(w):
-    if w["state"] == "closed" or (not w["open"] and w["closed"]):
-        return "data"
-    if w["parked"]:
-        return "engine"
-    return "key" if w["open"] and w["closed"] else "step"
-
-
-def mermaid_waves(waves, wedges, finish):
-    lines = ["flowchart LR"]
-    for w in waves:
-        lines.append(f"  {label(w, finish.get(w['number']))}:::{cls(w)}")
-    for a, b in wedges:
-        lines.append(f"  W{b} --> W{a}")
-    return "\n".join(lines)
 
 
 def mermaid_issues(waves, pairs, where):
@@ -278,12 +255,13 @@ def render(waves, where, deps, rate, prs_per_day, now, repo=REPO):
     out = [f"{len(waves)} waves: {done_w} done, {len(waves) - done_w} open, {openn} open issues in all. "
            "Each wave is a [GitHub milestone](https://github.com/%s/milestones); "
            "a dependency is a `Depends on #N` line in an issue body. Finish dates are **estimates**." % repo, ""]
-    out += ["### Waves, issues closed and open", "", bars(waves, finish), "", "### Dependencies between waves", "",
-            "An arrow runs from a wave to the wave that needs it. Solid fill: done. Dashed: parked.", "",
-            "```mermaid", mermaid_waves(waves, wedges, finish), "```", ""]
+    out += ["### Waves, issues closed and open", "", bars(waves, finish), "", "### Dependencies between waves", ""]
     iss = mermaid_issues(waves, pairs, where)
     if iss:
-        out += ["### Dependencies between issues across waves", "", "```mermaid", iss, "```", ""]
+        out += ["Each box is an issue, grouped by its wave. An arrow runs from an issue to the issue that needs it. "
+                "Only issues with a cross-wave dependency are drawn.", "", "```mermaid", iss, "```", ""]
+    else:
+        out += ["No issue depends on an issue in another wave.", ""]
     out += ["<details>", f"<summary>Full numbers: every wave, {len(waves)} rows</summary>", "",
             "| Wave | State | Contains | Open | Closed | Due | Projected finish |", "|---|---|---|---:|---:|---|---|"]
     for n in seq:

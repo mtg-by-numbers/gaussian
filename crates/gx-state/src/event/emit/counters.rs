@@ -132,7 +132,11 @@ impl<B: MarkOps> Regions<'_, B> {
             if v != 0 {
                 // One more keyword counter of a kind already there takes
                 // the next timestamp (CR 613.7c; F30); removal keeps it.
-                self.put_spill(ci, v, add && id >= counter::KEYWORD_FROM, ev.batch)?;
+                // Engine point: the old stamp is kept.
+                let restamp = add
+                    && id >= counter::KEYWORD_FROM
+                    && !crate::mutant::on("keyword-counter-keeps-stamp");
+                self.put_spill(ci, v, restamp, ev.batch)?;
                 return Ok((ObjRef::NONE, t));
             }
             // Unlink and free the emptied cell.
