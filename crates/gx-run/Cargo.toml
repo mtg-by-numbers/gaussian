@@ -1,0 +1,24 @@
+[package]
+name = "gx-run"
+description = "gaussian: runners as a library: the paired harness and the bot conformance kit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# The `Policy` trait a bot implements and the one call every driver makes.
+gx-policy = { path = "../gx-policy" }
+# The real Commander decks (fixed lists, linked into one program).
+gx-bench = { path = "../gx-bench" }
+# The seat view and pending decision the kit builds for `choose`.
+gx-encode = { path = "../gx-encode" }
+gx-core = { path = "../gx-core" }
+gx-state = { path = "../gx-state" }
+# The checking allocator the kit arms around every answer.
+gx-alloc = { path = "../gx-alloc" }
+gx-front = { path = "../gx-front" }
+
+[lints]
+workspace = true

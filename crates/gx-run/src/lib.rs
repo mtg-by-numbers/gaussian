@@ -1,0 +1,11 @@
+//! `gx-run`: runners and bot support as a library (edge crate, `std`).
+//!
+//! Design: `docs/hld/00-overview.md` (module map row `gx-run`) and
+//! `docs/hld/26-policies.md`.
+//!
+//! [`botkit`] is what a bot must pass to register: one call, run by the
+//! bot's own crate on its own `Policy`.
+
+#![forbid(unsafe_code)]
+
+pub mod botkit;

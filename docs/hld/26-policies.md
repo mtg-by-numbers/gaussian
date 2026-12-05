@@ -107,8 +107,8 @@ A policy answers one decision; a driver owns every outer resource. Keeping every
 
 | Runner need | How the trait gives it | Checked by |
 |---|---|---|
-| determinism | pure in `(view, pending, ctx, memory)`; `draw` only | `gx-policy` test: solo game matches game inside a batch |
-| no allocation on the hot path | fixed-size memory, no `Vec` in `choose` | armed-allocator test (`gx_alloc::check::arm()`) per baseline |
+| determinism | pure in `(view, pending, ctx, memory)`; `draw` only | `gx-policy` test: solo game matches game inside a batch; `gx_run::botkit::check` (alone equals series, replay equals) |
+| no allocation on the hot path | fixed-size memory, no `Vec` in `choose` | armed-allocator test (`gx_alloc::check::arm()`) per baseline; `gx_run::botkit::check` (no allocation, index in range) |
 | cheap forks | `Clone` memory of declared `memory_bytes`, no RNG state | `Info::memory_bytes` and `Clone` bounds |
 | attributable cost | driver brackets `answer`; Callgrind diffs a policy game against `Replay` of its recorded answers | `tools/bench/policy_cost.py` ([Policy cost](../policy-cost.md)) |
 

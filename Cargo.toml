@@ -28,6 +28,7 @@ members = [
     "crates/gx-web",
     "crates/gx-oracle",
     "crates/gx-bench",
+    "crates/gx-run",
 ]
 
 [workspace.package]
