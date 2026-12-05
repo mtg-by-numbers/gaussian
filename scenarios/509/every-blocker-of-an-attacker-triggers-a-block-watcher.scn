@@ -1,10 +1,10 @@
-# "Whenever a creature blocks a creature" triggers once per blocker declared
-# (CR 509.3b), and an attacker blocked by two creatures is two such events: a
+# "Whenever a creature blocks" triggers when a creature is declared as a
+# blocker (CR 509.3a), and an attacker blocked by two creatures is two such events: a
 # watcher that hears any block gains life once for each of the two Watch Oxen
 # that block the same attacker, not once for the attacker. Four seats.
 scenario every-blocker-of-an-attacker-triggers-a-block-watcher
-cites 509.1i 509.3b
-source cr-rule 509.3b
+cites 509.1i 509.3a
+source cr-rule 509.3a
 seats 4
 format commander
 tag combat trigger multiplayer
