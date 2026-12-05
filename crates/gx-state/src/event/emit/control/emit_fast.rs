@@ -44,8 +44,61 @@ const _: () = assert!(
 /// reserves before it writes), so a refused fold of theirs leaves the mark
 /// buffer's head where it was: they skip the head read and the truncate.
 /// `SetDecision` journals nothing (the control header is never journalled).
-#[inline]
+///
+/// A `FrameSet` (over half of all rows) with no mark or savepoint open is
+/// folded here, inlined at the call: [`frame_set_bare`]. Every other row,
+/// and a `FrameSet` it declines, goes to the out-of-line body.
+#[inline(always)]
 pub fn emit_control<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    ev: &Event,
+    payload: &[u16],
+) -> Result<ObjRef, EmitError> {
+    if ev.kind == K::FrameSet as u8 && frame_set_bare(g, ev) {
+        d.regions().bump_only(facet::CONTROL);
+        if J::RECORDS_EVENTS {
+            // `FrameSet` stages no payload (`staged::stages`).
+            log.append(ev);
+        }
+        return Ok(ObjRef::NONE);
+    }
+    emit_control_body::<J, L, G>(g, d, log, ev, payload)
+}
+
+// `emit_control`'s inlined `FrameSet` appends its row without staging.
+const _: () = assert!(super::super::staged::STAGED_KINDS & K::FrameSet.mask() == 0);
+
+/// `fold_frame_set` with no mark or savepoint open, when its operands are
+/// good: `save_frames` then saves nothing, so the fold is the bounds test
+/// and the byte write. Returns whether it wrote; `false` writes nothing and
+/// leaves the row to [`emit_control_body`] (an open mark, a bad operand).
+#[inline(always)]
+fn frame_set_bare<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
+    let r = g.regions();
+    let c = ev.c();
+    let off = (c & 0xffff) as usize;
+    let w = 1usize << ((c >> 16) & 3);
+    if r.mb.is_open() || off + w > r.control.used as usize || c >> 18 != 0 {
+        return false;
+    }
+    let v = (ev.b as u64 | (ev.a as u64) << 32).to_le_bytes();
+    let Some(dst) = r.frames.get_mut(off..off + w) else {
+        return false;
+    };
+    match dst {
+        [a] => *a = v[0],
+        [a, b] => [*a, *b] = [v[0], v[1]],
+        [a, b, c, e] => [*a, *b, *c, *e] = [v[0], v[1], v[2], v[3]],
+        _ => dst.copy_from_slice(v.get(..w).unwrap_or(&[])),
+    }
+    true
+}
+
+/// [`emit_control`]'s body: every control kind, out of line.
+#[inline(never)]
+fn emit_control_body<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
