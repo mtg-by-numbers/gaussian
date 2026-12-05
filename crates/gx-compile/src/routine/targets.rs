@@ -16,6 +16,9 @@ use gx_ir::flow::{Cond, Measure};
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::value::Value;
 
+mod seam;
+use seam::{m1p_effect, planned, return_after};
+
 #[derive(Default)]
 struct Seen {
     hi: u8,
@@ -567,28 +570,6 @@ fn tokens(k: &gx_ir::tokens::CreateTokens, seen: &mut Seen) {
     value(&k.count, seen);
 }
 
-/// CR 610.3a: the returning objects and the object whose leaving returns them.
-fn return_after(objects: &ObjSet, until: ObjRef, seen: &mut Seen) {
-    obj_set(objects, seen);
-    obj_ref(until, seen);
-}
-
-/// The planned effects (seams M1T-IR, SK-CHOOSE) that read players or sets.
-fn planned(e: &Effect, seen: &mut Seen) {
-    match e {
-        Effect::SacrificeAny { players, set } => {
-            player_set(players, seen);
-            obj_set(set, seen);
-        }
-        Effect::PutFromHand { filter: f, .. } => filter(f, seen),
-        Effect::ChooseMove { player, set, .. } => {
-            player_ref(*player, seen);
-            obj_set(set, seen);
-        }
-        _ => {}
-    }
-}
-
 /// A continuous effect's recipients and its computed pumps.
 fn continuous(ce: &gx_ir::continuous::Continuous, seen: &mut Seen) {
     recipient(&ce.on, seen);
@@ -712,7 +693,8 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             | Effect::PutAttacking { .. }
             | Effect::DieExileThisTurn(_)
             | Effect::ReturnAtNextEndStep { .. }
-            | Effect::PreventToObject(_) => m1p_effect(e, seen),
+            | Effect::PreventToObject(_)
+            | Effect::CreateTokenCopies(_) => m1p_effect(e, seen),
             Effect::SacrificeAny { .. }
             | Effect::PutFromHand { .. }
             | Effect::ChooseMove { .. } => planned(e, seen),
@@ -729,21 +711,4 @@ fn damage_from(source: ObjRef, to: &Recipient, amount: &Value, seen: &mut Seen) 
     }
     recipient(to, seen);
     value(amount, seen);
-}
-
-/// The reads of an M1P seam effect (M1P-0b): what each names, though its
-/// lane refuses it in compile until it lands.
-fn m1p_effect(e: &Effect, seen: &mut Seen) {
-    match e {
-        Effect::Fight { a, b } => {
-            obj_ref(*a, seen);
-            obj_ref(*b, seen);
-        }
-        Effect::PutAttacking { from } => filter(from, seen),
-        Effect::DieExileThisTurn(s) | Effect::ReturnAtNextEndStep { set: s, .. } => {
-            obj_set(s, seen);
-        }
-        Effect::PreventToObject(x) => obj_set(&x.set, seen),
-        _ => {}
-    }
 }

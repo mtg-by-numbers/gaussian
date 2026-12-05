@@ -658,7 +658,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let Some(spell) = spell_of(cx.g, prog, o.slot) else {
         return Ok(());
     };
-    if i < spell.targets.len() {
+    if i < spell.targets.len() && candidates::upto::offer_done(cx, o.slot, i, sink) {
         let (by, ts) = (controller(cx.g, o), (spell.targets, i));
         // A view-pool stall reaches `step` counted, never a 0-option list (D5).
         listed(cx, ts, (o.slot, spell.modes == 0), (by, 0), |c| {
@@ -687,7 +687,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return announce_answer(cx, f, action);
     }
     if class_of(action) != class::CHOOSE {
-        return Err(StepError::OutOfRange);
+        return candidates::upto::answer_done(cx, f.at as usize, OBJ, action);
     }
     let at = f.at as usize;
     let o = obj(cx, f);

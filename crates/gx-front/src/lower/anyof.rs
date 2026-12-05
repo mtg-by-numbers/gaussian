@@ -179,6 +179,9 @@ fn class(e: &TriggerEvent) -> Class {
         // declaration (CR 508.1).
         T::AttacksWith { .. } => Class::Other(0),
         T::Blocks(_) => Class::Other(1),
+        // CR 509.3c: the declaration of blockers, an `Act` per attacker, never
+        // a block pair.
+        T::BecomesBlocked(_) => Class::Other(18),
         T::BecomesTapped(_) => Class::Other(2),
         // CR 106.12a: a tap for mana is a `Tap` too (605.1b), so it is the
         // same engine event as a plain becomes-tapped and never proved
@@ -216,7 +219,11 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
     use TriggerEvent as T;
     match e {
         T::ZoneChange { objects, .. } => Some(objects),
-        T::Leaves(f) | T::Attacks(f) | T::Blocks(f) | T::BecomesTapped(f) => Some(f),
+        T::Leaves(f)
+        | T::Attacks(f)
+        | T::Blocks(f)
+        | T::BecomesTapped(f)
+        | T::BecomesBlocked(f) => Some(f),
         T::AttacksDefender { attackers, .. } => Some(attackers),
         T::CountersPut { objects, .. } => Some(objects),
         T::NthEachTurn(inner, _) | T::OnceEachTurn(inner) => objects(inner),

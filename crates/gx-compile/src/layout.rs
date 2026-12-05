@@ -44,12 +44,14 @@ mod identity;
 use identity::cost_colours;
 pub use identity::{deck_facts, identity, identity_of};
 mod atkwith;
+mod blocked;
 pub(crate) mod copy;
 mod keyword;
 mod kicked;
 mod manatrig;
 mod nth;
 mod pending;
+pub mod upto;
 pub use keyword::keyword_bit;
 pub(crate) mod paid;
 mod split;
@@ -97,6 +99,8 @@ pub struct AbilityRow {
     /// The zone it is activated from: 0, the battlefield, for every ability
     /// but a scoped one ([`crate::cycling`]).
     pub zone: u8,
+    /// Its up-to target mask (CR 601.2c, 602.2b; [`upto`]).
+    pub up_to: u16,
 }
 
 /// One triggered ability row (CR 603.1; `gx_prog::spell::Trigger`).
@@ -131,6 +135,8 @@ pub struct TriggerRow {
     /// A modal trigger's first target index of each mode, then the total
     /// (CR 603.3c, 700.2c); empty when it is not modal.
     pub mode_targets: Vec<u8>,
+    /// Its up-to target mask (CR 601.2c, 603.3d; [`upto`]).
+    pub up_to: u16,
 }
 
 impl Default for TriggerRow {
@@ -151,6 +157,7 @@ impl Default for TriggerRow {
             batch: false,
             modes: 0,
             mode_targets: Vec::new(),
+            up_to: 0,
         }
     }
 }
@@ -238,6 +245,8 @@ pub struct Row {
     /// A modal spell's first target index of each mode, then the total
     /// (CR 700.2c, 601.2c); empty when it is not modal.
     pub mode_targets: Vec<u8>,
+    /// Its spell's up-to target mask (CR 601.2c; [`upto`]).
+    pub up_to: u16,
     /// How many modes its spell chooses and its per-extra-mode surcharge
     /// (CR 700.2, 700.2d, 702.120a; `Program::mode_pick`).
     pub mode_pick: spell::ModePick,
@@ -363,6 +372,7 @@ fn ability_row(
         sorcery: limits.sorcery,
         legs,
         identity,
+        up_to: upto::mask(&body.targets),
         ..AbilityRow::default()
     })
 }
@@ -426,7 +436,8 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     if let T::CountersPut { counter, .. } = ev {
         this |= counters::this_bits(*counter, nth);
     }
-    let (cond, once) = atkwith::cond(ev, nth::cond(on, nth, once, counters, body, st)?, this, st)?;
+    let got = atkwith::cond(ev, nth::cond(on, nth, once, counters, body, st)?, this, st)?;
+    let (cond, once) = blocked::cond(ev, got)?;
     let this = manatrig::finish(this | once, cond, for_mana)?;
     Ok(TriggerRow {
         on,
@@ -442,6 +453,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         batch,
         modes,
         mode_targets,
+        up_to: upto::mask(&body.targets),
     })
 }
 
@@ -486,6 +498,8 @@ fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
             attackers,
         ),
         T::Blocks(f) => (On::Blocks, seat::ANY, f),
+        // CR 509.3c: the declaration's `Act` per attacker; `blocked::cond`.
+        T::BecomesBlocked(f) => (On::BlockersDeclared, seat::ANY, f),
         T::BecomesTapped(f) => (On::Tapped, seat::ANY, f),
         T::Cast { players, spells } => (On::Cast, seat_of(players)?, spells),
         // CR 701.6a, 603.10e: the spell's caster, tested as it was on the stack.

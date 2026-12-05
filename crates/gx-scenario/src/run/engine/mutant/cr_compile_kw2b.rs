@@ -1,6 +1,7 @@
 //! `gx-scenario::run::engine::mutant::cr_compile_kw2b`: wrong compiles of the dies
 //! and enters keywords (Afterlife, Soulshift, Living weapon), and (rules chunk
-//! r12) of the partner abilities, the gift kinds and typecycling. A variant is a
+//! r12) of the partner abilities, the gift kinds and typecycling, and (rules
+//! chunk r21) of bushido and "becomes blocked". A variant is a
 //! one-line wrong branch in `gx-front` behind `toggle::on("name")`, turned on
 //! while the scenario's `oracle` card table is built ([`toggle`] names it).
 
@@ -31,6 +32,15 @@ group! {
     /// A typecycling ability draws a card instead of searching, as plain
     /// cycling does (wrong, CR 702.29e).
     TypecyclingDraws,
+    /// Bushido lowers only its "blocks" trigger, so a bushido creature that
+    /// becomes blocked does not grow (wrong, CR 702.45a).
+    BushidoBlocksOnly,
+    /// Bushido N pumps by N - 1 (wrong, CR 702.45a).
+    BushidoOneShort,
+    /// A "becomes blocked" row tests no blocker count, so every attacker
+    /// triggers at the declaration of blockers, blocked or not (wrong, CR
+    /// 509.3c).
+    BecomesBlockedEveryAttacker,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenario that
@@ -85,6 +95,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.29e"],
         &["a-real-basic-landcycling-card-searches-for-a-basic-land"],
     ),
+    (
+        M::BushidoBlocksOnly,
+        &["702.45a"],
+        &["a-real-bushido-creature-grows-when-it-becomes-blocked"],
+    ),
+    (
+        M::BushidoOneShort,
+        &["702.45a"],
+        &[
+            "a-real-bushido-creature-grows-when-it-becomes-blocked",
+            "a-real-bushido-creature-grows-when-it-blocks",
+        ],
+    ),
+    (
+        M::BecomesBlockedEveryAttacker,
+        &["509.3c"],
+        &["a-real-becomes-blocked-creature-triggers-once-per-combat"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -97,6 +125,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BackgroundKindDropped, "gx-compile::layout::identity"),
     (M::GiftToCaster, "gx-front::lower::filter"),
     (M::TypecyclingDraws, "gx-front::lower::cycling"),
+    (M::BushidoBlocksOnly, "gx-front::lower::mech::kw3::bushido"),
+    (M::BushidoOneShort, "gx-front::lower::mech::kw3::bushido"),
+    (M::BecomesBlockedEveryAttacker, "gx-compile::layout::blocked"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -111,5 +142,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::BackgroundKindDropped => "background-kind-dropped",
         M::GiftToCaster => "gift-to-caster",
         M::TypecyclingDraws => "typecycling-draws",
+        M::BushidoBlocksOnly => "bushido-blocks-only",
+        M::BushidoOneShort => "bushido-one-short",
+        M::BecomesBlockedEveryAttacker => "becomes-blocked-every-attacker",
     }
 }

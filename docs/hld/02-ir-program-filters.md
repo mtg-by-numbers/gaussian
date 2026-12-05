@@ -500,6 +500,15 @@ by `gx-view::trig_index`). `gx-front::lower::lanes::core_trig` lowers the
 `Cast`-by-a-player shape; "this spell is countered", a set `from` and any other
 object refuse by name.
 
+**Becomes blocked** (rules chunk r21; CR 509.3c, 702.45a).
+`TriggerEvent::BecomesBlocked(objects)` (IR 63) is "whenever this creature
+becomes blocked": `gx-compile::layout::blocked` compiles it to the
+declaration-of-blockers row (`On::BlockersDeclared`, one `Act` per attacker)
+with a trigger-time `cond::EVENT_N` of at least one, so a blocked attacker
+triggers once per combat however many creatures block it. An intervening "if"
+or a turn limit beside it refuses by name. Bushido N lowers to a `Blocks` and a
+`BecomesBlocked` trigger with one pump body (`gx-front::lower::mech::kw3::bushido`).
+
 **The M1+ seam** (IR 44; per #2249). One append-only IR bump gives the M1+ lanes
 their shapes: new `Expr::TurnHistory`, `Cond::ActivePlayerIs`, effects such as
 `AddCombatAfterThis`, `PutAttacking`, `Fight` and `CreateEmblem`, further

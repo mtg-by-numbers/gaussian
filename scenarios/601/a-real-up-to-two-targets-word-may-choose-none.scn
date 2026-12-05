@@ -1,0 +1,78 @@
+# Four seats. The same real artifact creature (Oracle id
+# 14878a5f-7983-4133-a1a7-9d539531e092): "exile up to two target artifacts
+# and/or enchantments" announces zero to two targets (CR 601.2c, through
+# 603.3d). "Done" at the first pick announces none: the ability still goes on
+# the stack and resolves, and nothing is exiled. A second copy's ability takes
+# one target and stops: that one is exiled.
+scenario a-real-up-to-two-targets-word-may-choose-none
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag target trigger oracle
+def "Ruinward Seraph" oracle 14878a5f-7983-4133-a1a7-9d539531e092
+def "Relic Stone" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+
+[setup]
+card p1 hand "Ruinward Seraph" as @seraph
+card p1 hand "Ruinward Seraph" as @second
+card p2 battlefield "Relic Stone" as @relic
+mana p1 {5}{W}{W}{5}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @seraph
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+zone @relic battlefield
+zone @seraph battlefield
+
+[actions]
+p1 cast @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @relic
+
+[expect]
+decision p1 choose
+offered choose done
+
+[actions]
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @relic exile
+zone @seraph battlefield
+zone @second battlefield

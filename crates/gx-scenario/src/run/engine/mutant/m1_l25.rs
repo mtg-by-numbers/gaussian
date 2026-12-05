@@ -1,13 +1,27 @@
 //! `gx-scenario::run::engine::mutant::m1_l25`: the wrong engines of the
-//! M1L-25 lane. Seam stub (SEAM-M1): the lane adds its variants, `ALL` and
-//! `SCOPED` rows, `HOMES` rows and [`Hooks`] methods here, and its
-//! snapshot needs in [`plan`]; no other file under `mutant/` changes.
+//! M1L-25 and FILT-13 lane (a filter that counts counters, CR 122.1). Each
+//! is a one-line wrong branch in `gx-view`'s `sba_cand::counter::filter_count`
+//! behind `gx_state::mutant::on("name")` (docs/hld/16-scenarios.md, "Engine
+//! points"), compiled in a debug build only.
 
 use super::hooks::Hooks;
 
 group! {
     M1L25;
+    /// A filter that names one counter kind counts every counter on the
+    /// object: a creature with only a stun counter has "a +1/+1 counter on
+    /// it" (CR 122.1).
+    CounterCountIgnoresKind,
+    /// A filter that names no kind ("a counter on it") counts only +1/+1
+    /// counters, not counters of every kind (CR 122.1).
+    CounterAnyReadsPlusOneOnly,
 }
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::CounterCountIgnoresKind, "counter-count-ignores-kind"),
+    (M::CounterAnyReadsPlusOneOnly, "counter-any-reads-plus-one-only"),
+];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
@@ -15,14 +29,30 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::CounterCountIgnoresKind,
+        &["122.1a"],
+        &["a-target-filter-reads-plus-one-counters"],
+    ),
+    (
+        M::CounterAnyReadsPlusOneOnly,
+        &["122.1a"],
+        &[
+            "a-target-filter-reads-a-counter-of-any-kind",
+            "a-sweep-spares-a-creature-with-a-counter",
+        ],
+    ),
+];
 
 /// The module (or mechanism) each wrong engine breaks.
-pub const HOMES: &[(M, &str)] = &[];
+pub const HOMES: &[(M, &str)] = &[
+    (M::CounterCountIgnoresKind, "gx-view::sba_cand::counter"),
+    (M::CounterAnyReadsPlusOneOnly, "gx-view::sba_cand::counter"),
+];
 
 /// The snapshot and hook plan of one of this group's wrong engines
-/// (`HookPlan::of`): every snapshot and both `ext` hooks until the lane
-/// narrows it.
+/// (`HookPlan::of`): the point is read in the engine, no hook runs.
 pub(super) const fn plan(_m: M) -> super::HookPlan {
     super::HookPlan::LANE
 }

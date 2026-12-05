@@ -33,7 +33,7 @@ use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause};
 
 use super::super::cast::candidates::feasible::joint;
-use super::super::cast::candidates::{first_candidate, listed};
+use super::super::cast::candidates::{first_candidate, listed, upto};
 use super::super::cast::modes;
 use super::{Ctx, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, arg_of, class, class_of, code};
@@ -83,7 +83,7 @@ pub(super) fn viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return Ok(false);
     }
     // CR 603.3d: a spec that reads an earlier target is judged over its choices.
-    joint::all(cx, t.effect.targets, u16::MAX, by)
+    joint::all(cx, (t.effect.targets, t.effect.routine), u16::MAX, by)
 }
 
 /// The target indices of mode `m` of `t`'s effect among its one target list
@@ -213,7 +213,10 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         crate::trigger::keyword::ward_on_targets(cx, o, by.0)?;
         return Ok(Stage::Done);
     };
-    if first_candidate(cx, spec, o.slot, by)?.is_some() {
+    // CR 601.2c: an "up to" target lists `DONE` even with no candidate.
+    if first_candidate(cx, spec, o.slot, by)?.is_some()
+        || upto::optional(upto::mask_of(cx, o.slot), i)
+    {
         return Ok(Stage::Ask(by.0));
     }
     removed(cx, f, o)
@@ -282,6 +285,9 @@ pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         return Ok(());
     };
     let ts = (t.effect.targets, usize::from(i));
+    if !upto::offer_done(cx, o.slot, usize::from(i), sink) {
+        return Ok(());
+    }
     listed(cx, ts, (o.slot, t.effect.modes == 0), by, |c| {
         sink.push(code(class::CHOOSE, c));
         true
@@ -325,6 +331,13 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         .copied()
         .ok_or(StepError::OutOfRange)?;
     let n = t.effect.targets.len().min(8) as u8;
+    // CR 601.2c: `DONE` leaves this "up to" target and the rest of its word
+    // unchosen.
+    let mask = upto::mask_of(cx, o.slot);
+    if action == upto::DONE && upto::optional(mask, usize::from(i)) {
+        let end = upto::word_end(mask, usize::from(i), usize::from(n));
+        return cx.set_pc(f.at, BASE + end as u16);
+    }
     let a = arg_of(action);
     if class_of(action) != class::CHOOSE || (a < SLOT_BASE && a >= cx.seats() as u32) {
         return Err(StepError::OutOfRange);
@@ -349,7 +362,10 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     // CR 702.16b, 702.11d: the stack object's colours and types
     // (follows the ability's source live or via LKI; REVIEW-main-f7b03ba F1).
     let colours = target::stack_colours(cx, o.to_u32())?;
-    if v == o.to_u32() || !target::legal_from(cx, &spec, v, by, colours, o.to_u32())? {
+    if v == o.to_u32()
+        || !target::legal_from(cx, &spec, v, by, colours, o.to_u32())?
+        || upto::repeats(cx, o, v, usize::from(i))
+    {
         return Err(StepError::OutOfRange);
     }
     let b = cx.batch()?;

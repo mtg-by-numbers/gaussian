@@ -187,6 +187,11 @@ pub enum TriggerEvent {
         /// What the spell must be.
         spells: Filter,
     },
+    // rules-r21 (IR_VERSION 63)
+    /// An attacking creature passing the filter becomes blocked (CR 509.3c):
+    /// once per combat for that creature at the declaration of blockers,
+    /// however many creatures block it (bushido, CR 702.45a).
+    BecomesBlocked(Filter),
 }
 
 /// An activation condition (CR 602.5b): the ability may be begun only while

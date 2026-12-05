@@ -38,6 +38,7 @@ pub mod saga;
 pub mod statics;
 pub mod tokens;
 mod trig;
+pub mod upto;
 
 pub use rows::compile_row;
 pub(crate) use rows::{colour_of, deck_facts};
@@ -447,6 +448,9 @@ impl Program for RealBook {
     }
     fn mode_pick(&self, routine: u16) -> gx_prog::spell::ModePick {
         self.modes.pick_of_routine(routine)
+    }
+    fn up_to_targets(&self, routine: u16) -> u16 {
+        upto::of(&self.rows, routine)
     }
     fn trigger_cond(&self, routine: u16) -> gx_prog::spell::Cond {
         self.trigger_cond_of(routine)

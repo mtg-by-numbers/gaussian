@@ -46,6 +46,21 @@ fn members(s: &ObjSet) -> Option<Vec<ObjRef>> {
     out
 }
 
+/// The targets of `s`, when it is a union of two or more single targets: the
+/// targets of one "up to N target ..." word (CR 601.2c, 608.2c), each acted
+/// on at once; an unchosen or no longer legal one is a dead register whose
+/// arm does nothing (CR 608.2b).
+fn target_union(s: &ObjSet) -> Option<Vec<ObjRef>> {
+    let ObjSet::Union(v) = s else {
+        return None;
+    };
+    let refs = v.iter().map(|a| match a {
+        ObjSet::One(o @ ObjRef::Target(_)) => Some(*o),
+        _ => None,
+    });
+    refs.collect::<Option<Vec<_>>>().filter(|r| r.len() > 1)
+}
+
 /// `e` as a union batch of single-object arms (the sentinel `If` that
 /// `routine::flow` opens one batch for), when its set names its members.
 pub(super) fn as_batch(e: &Effect) -> Option<Effect> {
@@ -55,17 +70,31 @@ pub(super) fn as_batch(e: &Effect) -> Option<Effect> {
         Effect::Tap(s) => (s, &Effect::Tap),
         Effect::Untap(s) => (s, &Effect::Untap),
         Effect::Move(s, d) => (s, &|x| Effect::Move(x, *d)),
+        Effect::AddCounters { on, counter, count } => {
+            let then = target_union(on)?.into_iter().map(|o| Effect::AddCounters {
+                on: ObjSet::One(o),
+                counter: *counter,
+                count: count.clone(),
+            });
+            return Some(batch(then.collect()));
+        }
         _ => return None,
     };
-    let then = members(s)?
+    let then = members(s)
+        .or_else(|| target_union(s))?
         .into_iter()
         .map(|o| arm(ObjSet::One(o)))
         .collect();
-    Some(Effect::If {
+    Some(batch(then))
+}
+
+/// The sentinel `If` that `routine::flow` opens one batch for.
+fn batch(then: Vec<Effect>) -> Effect {
+    Effect::If {
         cond: Cond::OnEvent(Box::new(Cond::All(Vec::new()))),
         then,
         otherwise: Vec::new(),
-    })
+    }
 }
 
 /// Scratch register `i` of the single-object arms ([`Text::arm_regs`]): each

@@ -17,6 +17,7 @@ use super::decks::Prepared;
 use super::game::{Extras, Played, Setup, Table, link_table};
 use super::policy_seat::PolicySeat;
 use super::rows::Row;
+use super::search::{Strategy, Walk};
 use super::trace::Trace;
 
 /// One game to play: its place in the run's canonical order, the seat order
@@ -82,7 +83,14 @@ fn link_order(sh: &Shared, order: usize) -> Result<Linked, String> {
         &sh.prep.pool,
         &four,
         sh.setup.policy,
-        sh.setup.bots.iter().any(Option::is_some),
+        // Card facts: a policy seat reads them, and so does a tree seat that walks with hbot.
+        sh.setup.bots.iter().any(Option::is_some)
+            || sh
+                .setup
+                .search
+                .iter()
+                .flatten()
+                .any(|s| s.strategy == Strategy::Tree && s.walk == Walk::Hbot),
     )?;
     Ok(Linked {
         order,

@@ -126,6 +126,8 @@ pub const LOWERED: &[&str] = &[
     "TurnPoint::EndStepBegins",
     "ObjectEvent::Attacks",
     "ObjectEvent::Blocks",
+    // "Becomes blocked" (CR 509.3c), `TriggerEvent::BecomesBlocked`.
+    "ObjectEvent::BecomesBlocked",
     "ObjectEvent::BecomesTapped",
     "ObjectEvent::LeavesBattlefield",
     // Transform and convert (CR 701.27a, 701.28a, 712.6), `lower::transform`.

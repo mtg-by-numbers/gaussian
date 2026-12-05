@@ -31,6 +31,9 @@ pub struct Board<'a> {
     pub(super) turn: &'a TurnPlan,
     pub(super) frames: &'a [u8],
     pub(super) used: u16,
+    /// Byte offset of the top control frame, when the stack holds one: the
+    /// frame that poses the open decision.
+    pub(super) top: Option<u16>,
     /// The pending trigger rows (08): what an `ORDER` option's source is.
     pub(super) pending: &'a [Pending],
     /// The pending free mask: bit set = row free.
@@ -58,6 +61,7 @@ impl<'a> Board<'a> {
             cmd_damage: r.cmd_damage,
             turn: r.turn_plan,
             used: r.control.used,
+            top: (r.control.depth > 0).then_some(r.control.top),
             frames: r.frames,
             pending: r.pending,
             pending_free: r.pending_free,

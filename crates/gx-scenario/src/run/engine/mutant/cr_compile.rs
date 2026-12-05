@@ -64,6 +64,11 @@ impl super::Mutation {
                 Some("printed-loyalty-dropped")
             }
             Self::Rules(super::rules::M::NoLoyaltyCheck) => Some("no-loyalty-check"),
+            // M1P-6: the token-copy lane's wrong compiles; the rule-wide
+            // "create N tokens creates one" (CR 701.7a) breaks a real token
+            // copy's count the same way.
+            Self::M1pCopytok(m) => Some(super::m1p_copytok::toggle(m)),
+            Self::Tokens(super::tokens::M::CountIgnored) => Some("token-copy-made-once"),
             _ => None,
         }
     }
