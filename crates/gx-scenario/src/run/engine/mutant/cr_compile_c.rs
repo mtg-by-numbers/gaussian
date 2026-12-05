@@ -37,6 +37,9 @@ group! {
     /// "If you're the monarch" as an intervening "if" is tested only when the
     /// event occurs, never again as the ability resolves (wrong, CR 608.2a).
     MonarchResolveCheckSkipped,
+    /// A card's colour identity is its first face's alone: a back face's
+    /// and an Adventure's colours are left out (wrong, CR 903.4d, 903.4e).
+    IdentityFirstFaceOnly,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -95,6 +98,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2a"],
         &["losing-the-monarchy-before-resolution-does-nothing"],
     ),
+    (
+        M::IdentityFirstFaceOnly,
+        &["903.4d", "903.4e"],
+        &[
+            "a-double-faced-cards-back-face-colour-joins-its-identity-in-a-deck",
+            "an-adventurers-adventure-colour-joins-its-identity-in-a-deck",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -108,6 +119,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::IfTokenFacesThenFirst, "gx-compile::walk"),
     (M::BoundCountClobbered, "gx-compile::routine::flow"),
     (M::MonarchResolveCheckSkipped, "gx-compile::routine::flow"),
+    (M::IdentityFirstFaceOnly, "gx-compile::layout"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -123,5 +135,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::IfTokenFacesThenFirst => "if-token-faces-then-first",
         M::BoundCountClobbered => "bound-count-clobbered",
         M::MonarchResolveCheckSkipped => "monarch-resolve-check-skipped",
+        M::IdentityFirstFaceOnly => "identity-first-face-only",
     }
 }

@@ -4,6 +4,7 @@
 // one line here and one in `mutant/ext.rs`.
 
 groups! {
+    eng_title_c::EngTitleC + HOMES + SCOPED + POINTS,
     life::Life + SCOPED,
     moves::Moves + HOMES,
     start::Start,
