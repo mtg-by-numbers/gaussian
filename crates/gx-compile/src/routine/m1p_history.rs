@@ -4,6 +4,10 @@
 //! | IR | Ops |
 //! |---|---|
 //! | `Cond::OpponentHistory(h, op, n)` | the number `n`, then `FOR_EACH_SEAT` over the opponents: `GET_TALLY` of `h` for the seat, the comparison with `n`, `MAX` into the result (1 when some opponent passes, else 0) |
+//! | `Expr::TurnHistory(One(p), h)` | `GET_TALLY` of `h` for the seat `p` names |
+//! | `Expr::TurnHistory(All, h)` | `GET_TALLY` of `h` with `tally::EVERY_SEAT`: the sum over every seat, a seat that left included (CR 700.4, 800.4a) |
+//! | `Compare(TurnHistory(..), op, n)` as a trigger's intervening if | the row `cond::TURN_HISTORY` of the same tally, tested when the event occurs (CR 603.4); the routine tests the read again on resolution |
+//! | `ActivePlayerIs(p)` | `EQ` of the active seat with the seat `p` names; as an event condition (or its `Not`) the row `cond::ACTIVE` (CR 102.1, 603.2) |
 //!
 //! The seat loop walks only opponents still in the game (CR 800.4a), so a
 //! departed opponent's tally is never read. The tally is the seat's own
@@ -12,21 +16,124 @@
 
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text, amount, players};
-use gx_ir::arith::History;
+use gx_ir::arith::{Expr, History};
+use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value};
-use gx_prog::filter::seats;
-use gx_prog::spell::tally;
+use gx_prog::filter::{cmp, seats};
+use gx_prog::spell::{self, tally};
 
 /// The lane's refusal: a tally no compile path reads yet.
 pub(crate) fn not_built<T>() -> Result<T, Refusal> {
     Err("engine:m1p history not built".into())
 }
 
-/// The id of the seat's tally `h`.
+/// The id of the seat's tally `h`. "Attacked" is no tally: the raid lane's.
 fn id(h: History) -> Result<u16, Refusal> {
     match h {
+        History::LifeGained => Ok(tally::LIFE_GAINED),
+        History::LifeLost => Ok(tally::LIFE_LOST),
+        History::CreaturesDied => Ok(tally::CREATURES_DIED),
         History::DamageTaken => Ok(tally::DAMAGE_TAKEN),
-        _ => not_built(),
+        History::NonlandEntered => Ok(tally::NONLAND_ENTERED),
+        History::Attacked => super::raid::not_built(),
+    }
+}
+
+/// The tally id (with `EVERY_SEAT` for every seat's sum) a read of `h` over
+/// `p` makes, and the seat it names. A creature's death counts for its owner
+/// (CR 700.4), so only the every-seat sum is "a creature died"; an
+/// opponents' sum is not built.
+fn read(p: &PlayerSet, h: History) -> Result<(u16, Option<PlayerRef>), Refusal> {
+    let tally = id(h)?;
+    match p {
+        PlayerSet::All => Ok((tally | tally::EVERY_SEAT, None)),
+        PlayerSet::One(_) if h == History::CreaturesDied => {
+            Err("engine:creatures died by one player".into())
+        }
+        PlayerSet::One(r) => Ok((tally, Some(*r))),
+        PlayerSet::Opponents(_) => Err("engine:turn history over opponents".into()),
+    }
+}
+
+/// The register holding the this-turn tally `h` over the players `p` (CR
+/// 500.4): `Expr::TurnHistory` as a number.
+pub(in crate::routine) fn turn(
+    p: &PlayerSet,
+    h: History,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    let (tally, seat) = read(p, h)?;
+    let seat = match seat {
+        Some(r) => super::super::player(&r, t)?,
+        None => "ctx.controller".to_owned(),
+    };
+    let d = t.reg()?;
+    t.lines.push(format!("GET_TALLY r{d}, {seat}, #{tally}"));
+    Ok(format!("r{d}"))
+}
+
+/// The trigger row of an intervening "if" that compares a this-turn tally
+/// of the controller or of every seat with a fixed number (CR 603.4): "if a
+/// creature died this turn", "if an opponent lost life this turn". Any other
+/// condition refuses.
+pub(in crate::routine) fn row(k: &Cond) -> Result<spell::Cond, Refusal> {
+    // CR 102.1, 603.4: "during your turn" (1) or "during an opponent's
+    // turn" (0, every other seat being an opponent, CR 102.3).
+    let active = |value| spell::Cond {
+        kind: spell::cond::ACTIVE,
+        value,
+        ..spell::Cond::NONE
+    };
+    match k {
+        Cond::ActivePlayerIs(PlayerRef::You) => return Ok(active(1)),
+        Cond::Not(x) if **x == Cond::ActivePlayerIs(PlayerRef::You) => return Ok(active(0)),
+        Cond::ActivePlayerIs(_) | Cond::Not(_) => {
+            return Err("engine:intervening if active player".into());
+        }
+        _ => {}
+    }
+    // CR 102.2, 800.4a: some opponent still in the game.
+    if let Cond::OpponentHistory(h, op, Value::Fixed(n)) = k {
+        let n = i16::try_from(*n).map_err(|_| "compile:intervening if count")?;
+        return Ok(spell::turn_history(
+            id(*h)? | tally::ANY_OPPONENT,
+            code(*op),
+            n,
+        ));
+    }
+    let Cond::Compare(Value::Expr(e), op, Value::Fixed(n)) = k else {
+        return Err("engine:intervening if".into());
+    };
+    let Expr::TurnHistory(p, h) = &**e else {
+        return Err("engine:intervening if".into());
+    };
+    let (tally, seat) = read(p, *h)?;
+    if !matches!(seat, None | Some(PlayerRef::You)) {
+        return Err("engine:intervening if turn history".into());
+    }
+    let n = i16::try_from(*n).map_err(|_| "compile:intervening if count")?;
+    Ok(spell::turn_history(tally, code(*op), n))
+}
+
+/// The register holding 1 when the player `p` names is the active player,
+/// else 0 (CR 102.1).
+pub(in crate::routine) fn active(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let seat = super::super::player(p, t)?;
+    let d = t.reg()?;
+    t.lines.push(format!("EQ r{d}, ctx.active, {seat}"));
+    Ok(format!("r{d}"))
+}
+
+/// The `gx_prog::filter::cmp` code of `op`.
+fn code(op: Cmp) -> u8 {
+    match op {
+        Cmp::Eq => cmp::EQ,
+        Cmp::Ne => cmp::NE,
+        Cmp::Lt => cmp::LT,
+        Cmp::Le => cmp::LE,
+        Cmp::Gt => cmp::GT,
+        Cmp::Ge => cmp::GE,
     }
 }
 

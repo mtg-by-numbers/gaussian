@@ -8,20 +8,33 @@
 //! kind and source `Any`, measure `TotalAmount`, window `ThisTurn`. Any other
 //! measure, window, grouping, kind, source, binding or number refuses by
 //! shape.
+//!
+//! A count of this turn's occurrences of a zone change (CR 500.4) lowers to
+//! [`Expr::TurnHistory`], the tally the engine keeps: "a creature died this
+//! turn" (morbid; from the battlefield to a graveyard, any creature, CR
+//! 700.4) to every player's `CreaturesDied`, and "nonland permanents entered
+//! the battlefield under your control this turn" (celebration, CR 110.1) to
+//! the controller's `NonlandEntered`. Any other zone change, object filter,
+//! measure or window refuses by shape; another event keeps today's refusal.
 
-use super::Hooks;
+use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::filter::{comparison, number};
+use crate::lower::filter::{comparison, number, player_ref};
 use crate::lower::{Refusal, args, kind, shape};
-use gx_ir::arith::History;
+use gx_ir::arith::{Expr, History};
+use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value as Num;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &["HistoryMeasure::TotalAmount"];
+pub const KINDS: &[&str] = &["HistoryMeasure::TotalAmount", "Condition::PlayerIsActive"];
 
-/// This lane's hooks: none; `m1_l17::condition` calls [`opponent_history`].
-pub const HOOKS: Hooks = Hooks::NONE;
+/// This lane's hooks: the zone-change history count as a number;
+/// `m1_l17::condition` calls [`opponent_history`].
+pub const HOOKS: Hooks = Hooks {
+    number: Some(history),
+    ..Hooks::NONE
+};
 
 /// The member `k` of object `v`, null when absent.
 fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
@@ -69,6 +82,9 @@ pub fn opponent_history(binding: &Value, cond: &Value) -> Result<Cond, Refusal> 
     if kind(t) != Some("Compare") {
         return Err(shape("history compare"));
     }
+    if at(h, "measure").str() == Some("Occurrences") {
+        return lost_life(h, t, b);
+    }
     is(h, "measure", "TotalAmount", "history measure")?;
     is(h, "window", "ThisTurn", "history window")?;
     damage(at(h, "event"), b)?;
@@ -78,4 +94,97 @@ pub fn opponent_history(binding: &Value, cond: &Value) -> Result<Cond, Refusal> 
         n @ Num::Fixed(_) => Ok(Cond::OpponentHistory(History::DamageTaken, op, n)),
         _ => Err(shape("history number")),
     }
+}
+
+/// "An opponent lost life this turn" (CR 119.3, 102.2): the bound player's
+/// life-loss events this turn, at least one. A loss is never of 0 life, so at
+/// least one loss is a this-turn loss tally of at least 1. Any other event,
+/// player, window or count refuses by shape.
+fn lost_life(h: &Value, t: &Value, b: i64) -> Result<Cond, Refusal> {
+    is(h, "window", "ThisTurn", "history window")?;
+    let p = at(h, "event")
+        .get("Player")
+        .ok_or_else(|| shape("history event"))?;
+    is(p, "event", "LosesLife", "history event")?;
+    let one = at(p, "players");
+    let bound = kind(one) == Some("One")
+        && kind(args(one)) == Some("Bound")
+        && args(args(one)).int() == Some(b)
+        && at(p, "objects").is_null();
+    if !bound {
+        return Err(shape("history recipient"));
+    }
+    let op = comparison(at(args(t), "comparison"))?;
+    match (op, number(at(args(t), "value"))?) {
+        (gx_ir::value::Cmp::Ge, n @ Num::Fixed(1)) => {
+            Ok(Cond::OpponentHistory(History::LifeLost, op, n))
+        }
+        _ => Err(shape("history count")),
+    }
+}
+
+/// An `EventHistory` of a zone change, or `None` for any other number.
+fn history(v: &Value) -> Answer<Num> {
+    if kind(v) != Some("EventHistory") {
+        return None;
+    }
+    let h = args(v);
+    let z = at(h, "event").get("ZoneChange")?;
+    Some(zone_change(h, z).map(|e| Num::Expr(Box::new(e))))
+}
+
+/// `v` is `CardType` of `t`.
+fn card_type(v: &Value, t: &str) -> bool {
+    kind(v) == Some("CardType") && args(v).str() == Some(t)
+}
+
+/// `v` is "not a land, controlled by you", in either order.
+fn nonland_yours(v: &Value) -> bool {
+    let parts = args(v).arr().unwrap_or(&[]);
+    let nonland = |p: &Value| kind(p) == Some("Not") && card_type(args(p), "Land");
+    let yours = |p: &Value| {
+        kind(p) == Some("ControlledBy")
+            && kind(args(p)) == Some("One")
+            && kind(args(args(p))) == Some("AbilityController")
+    };
+    kind(v) == Some("AllOf")
+        && matches!(parts, [a, b] if (nonland(a) && yours(b)) || (yours(a) && nonland(b)))
+}
+
+/// This turn's count of the zone change `z` (CR 500.4): creatures put into a
+/// graveyard from the battlefield (CR 700.4), or nonland permanents entering
+/// under the controller's control (CR 110.1).
+fn zone_change(h: &Value, z: &Value) -> Result<Expr, Refusal> {
+    is(h, "measure", "Occurrences", "history measure")?;
+    is(h, "window", "ThisTurn", "history window")?;
+    let (from, to, o) = (at(z, "from").str(), at(z, "to").str(), at(z, "objects"));
+    match (from, to) {
+        (Some("Battlefield"), Some("Graveyard")) if card_type(o, "Creature") => {
+            Ok(Expr::TurnHistory(PlayerSet::All, History::CreaturesDied))
+        }
+        (None, Some("Battlefield")) if at(z, "from").is_null() && nonland_yours(o) => Ok(
+            Expr::TurnHistory(PlayerSet::One(PlayerRef::You), History::NonlandEntered),
+        ),
+        _ => Err(shape("history zone change")),
+    }
+}
+
+/// `PlayerIsActive` of player `p` (CR 102.1): "during your turn".
+pub fn active(p: &Value) -> Result<Cond, Refusal> {
+    player_ref(p).map(Cond::ActivePlayerIs)
+}
+
+/// The condition of an `ExistsPlayer` over the controller's opponents that
+/// the bound player is the active player: "during an opponent's turn". In a
+/// free-for-all game every other player is an opponent (CR 102.3), so it is
+/// the controller not being the active player (CR 102.1).
+pub fn opponent_active(binding: &Value, cond: &Value) -> Result<Cond, Refusal> {
+    let b = binding
+        .int()
+        .ok_or_else(|| shape("exists player binding"))?;
+    let p = args(cond);
+    if kind(p) != Some("Bound") || args(p).int() != Some(b) {
+        return Err(shape("exists player active"));
+    }
+    Ok(Cond::Not(Box::new(Cond::ActivePlayerIs(PlayerRef::You))))
 }

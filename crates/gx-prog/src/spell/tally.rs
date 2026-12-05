@@ -14,3 +14,24 @@ pub const DRAWS: u16 = 2;
 /// Damage dealt to the seat as a player this turn, the amount summed
 /// (CR 120.3a); every source, combat or not.
 pub const DAMAGE_TAKEN: u16 = 6;
+/// Life lost this turn (CR 119.3), the points summed.
+pub const LIFE_LOST: u16 = 1;
+/// Creatures the seat owned that died this turn (CR 700.4), a token included
+/// (CR 111.7).
+pub const CREATURES_DIED: u16 = 5;
+/// Nonland permanents that entered the battlefield under the seat's control
+/// this turn, one each (CR 110.1, 205.2a).
+pub const NONLAND_ENTERED: u16 = 7;
+/// A flag on an id `GET_TALLY` and a [`super::cond::TURN_HISTORY`] row read:
+/// the tally summed over every seat of the game, a seat that left included,
+/// in place of the named seat's ("a creature died this turn", CR 700.4).
+pub const EVERY_SEAT: u16 = 0x100;
+/// A flag on a [`super::cond::TURN_HISTORY`] row's id: the row holds when
+/// some opponent of the controller still in the game has a tally that
+/// compares as the row says ("if an opponent lost life this turn", CR 102.2,
+/// 800.4a).
+pub const ANY_OPPONENT: u16 = 0x400;
+/// A flag on a [`super::cond::TALLY_NTH`] row's id: the count holds only
+/// while the controller is the active player ("the first time during each of
+/// your turns", CR 102.1, 603.2).
+pub const YOUR_TURN: u16 = 0x200;

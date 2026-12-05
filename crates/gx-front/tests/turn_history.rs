@@ -5,6 +5,9 @@
 //! this turn lowers to `Cond::OpponentHistory`, through `lower::judge` (the
 //! census path). The card is the release's own JSON for Oracle id 690c7f8e;
 //! every other measure, window, event shape or comparison refuses by shape.
+//! The other this-turn reads of the M1P-5c lane lower on real faces: morbid
+//! (CR 700.4), an opponent losing life (CR 119.3) and whose turn it is (CR
+//! 102.1).
 
 gx_alloc::install!();
 
@@ -13,8 +16,9 @@ use gx_front::json;
 use gx_front::lower;
 use gx_front::ogram::{self, FaceRec};
 use gx_ir::ability::Ability;
-use gx_ir::arith::History;
+use gx_ir::arith::{Expr, History};
 use gx_ir::effect::Effect;
+use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
 
@@ -125,4 +129,134 @@ fn the_real_face_lowers() {
     if let Some(r) = real("690c7f8e") {
         r.expect("the real face lowers");
     }
+}
+
+/// The lowered triggered abilities' bodies of the real face `id`, or `None`
+/// with no release.
+fn triggered_bodies(id: &str) -> Option<Vec<Vec<Effect>>> {
+    let l = real(id)?.expect("the real face lowers");
+    Some(
+        l.card
+            .abilities
+            .iter()
+            .filter_map(|a| match a {
+                Ability::Triggered { body, .. } => Some(body.effects.clone()),
+                _ => None,
+            })
+            .collect(),
+    )
+}
+
+/// Whether some triggered ability of `id` leads with the intervening `want`.
+fn leads_with(id: &str, want: Cond) {
+    let Some(bodies) = triggered_bodies(id) else {
+        return;
+    };
+    let lead = Effect::Intervening(want);
+    assert!(
+        bodies.iter().any(|b| b.first() == Some(&lead)),
+        "{id}: {bodies:?}"
+    );
+}
+
+/// CR 700.4, 603.4 (morbid, Oracle id 898da62e): "if a creature died this
+/// turn" is every player's died tally, at least one.
+#[test]
+fn morbid_lowers_to_every_players_died_tally() {
+    let e = Expr::TurnHistory(PlayerSet::All, History::CreaturesDied);
+    leads_with(
+        "898da62e",
+        Cond::Compare(Num::Expr(Box::new(e)), Cmp::Ge, Num::Fixed(1)),
+    );
+}
+
+/// CR 119.3, 102.2 (Oracle id c85987b4): "if an opponent lost life this
+/// turn" is some opponent's life-loss tally, at least one.
+#[test]
+fn an_opponents_loss_lowers_to_the_opponent_history() {
+    leads_with(
+        "c85987b4",
+        Cond::OpponentHistory(History::LifeLost, Cmp::Ge, Num::Fixed(1)),
+    );
+}
+
+/// CR 119.3: only "at least one loss" by the bound opponent this turn lowers;
+/// another count, window, event or binding refuses by shape.
+#[test]
+fn a_life_loss_other_than_at_least_one_refuses() {
+    let base = r#"{"args":{"binding":0,"condition":{"args":{"left":{"args":{"event":{"Player":{"event":"LosesLife","objects":null,"players":{"args":{"args":0,"kind":"Bound"},"kind":"One"}}},"measure":"Occurrences","window":"ThisTurn"},"kind":"EventHistory"},"test":{"args":{"comparison":"GreaterOrEqual","value":{"args":1,"kind":"Constant"}},"kind":"Compare"}},"kind":"Compare"},"players":{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}},"kind":"ExistsPlayer"}"#;
+    let lower = |s: &str| {
+        let v = json::parse(s.as_bytes()).expect("parses");
+        lower::flow::condition(&v)
+    };
+    assert_eq!(
+        lower(base),
+        Ok(Cond::OpponentHistory(
+            History::LifeLost,
+            Cmp::Ge,
+            Num::Fixed(1)
+        ))
+    );
+    for (from, to) in [
+        (
+            r#""args":1,"kind":"Constant""#,
+            r#""args":2,"kind":"Constant""#,
+        ),
+        (r#""ThisTurn""#, r#""ThisCombat""#),
+        (r#""LosesLife""#, r#""GainsLife""#),
+        (r#""args":0,"kind":"Bound"}"#, r#""args":1,"kind":"Bound"}"#),
+    ] {
+        assert!(base.contains(from), "{from}");
+        assert!(
+            lower(&base.replacen(from, to, 1)).is_err(),
+            "{to} must refuse"
+        );
+    }
+}
+
+/// CR 700.4, 110.1: the zone-change history counts lower only for a creature
+/// dying and a nonland permanent entering under the controller's control;
+/// another zone, object, measure or window refuses by shape.
+#[test]
+fn a_zone_change_history_lowers_only_its_two_shapes() {
+    let died = r#"{"args":{"event":{"ZoneChange":{"from":"Battlefield","objects":{"args":"Creature","kind":"CardType"},"to":"Graveyard"}},"measure":"Occurrences","window":"ThisTurn"},"kind":"EventHistory"}"#;
+    let entered = r#"{"args":{"event":{"ZoneChange":{"from":null,"objects":{"args":[{"args":{"args":"Land","kind":"CardType"},"kind":"Not"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"},"to":"Battlefield"}},"measure":"Occurrences","window":"ThisTurn"},"kind":"EventHistory"}"#;
+    let lower = |s: &str| {
+        let v = json::parse(s.as_bytes()).expect("parses");
+        lower::filter::number(&v)
+    };
+    let expr = |p, h| Ok(Num::Expr(Box::new(Expr::TurnHistory(p, h))));
+    assert_eq!(lower(died), expr(PlayerSet::All, History::CreaturesDied));
+    assert_eq!(
+        lower(entered),
+        expr(PlayerSet::One(PlayerRef::You), History::NonlandEntered)
+    );
+    for (base, from, to) in [
+        (died, r#""Creature""#, r#""Artifact""#),
+        (died, r#""Graveyard""#, r#""Exile""#),
+        (died, r#""Occurrences""#, r#""TotalAmount""#),
+        (died, r#""ThisTurn""#, r#""ThisCombat""#),
+        (entered, r#""Land""#, r#""Creature""#),
+        (entered, r#""from":null"#, r#""from":"Graveyard""#),
+        (entered, r#""AbilityController""#, r#""EventSubject""#),
+    ] {
+        assert!(base.contains(from), "{from}");
+        assert!(
+            lower(&base.replacen(from, to, 1)).is_err(),
+            "{to} must refuse"
+        );
+    }
+}
+
+/// CR 102.1, 102.3, 603.2 (Oracle ids 916cb70f, 52f1b5a4): "during an
+/// opponent's turn" is the controller not being the active player, and
+/// "during each of your turns" the controller being it, both event facts.
+#[test]
+fn whose_turn_lowers_to_the_active_player() {
+    let you = Cond::ActivePlayerIs(PlayerRef::You);
+    leads_with(
+        "916cb70f",
+        Cond::OnEvent(Box::new(Cond::Not(Box::new(you.clone())))),
+    );
+    leads_with("52f1b5a4", Cond::OnEvent(Box::new(you)));
 }

@@ -365,7 +365,8 @@ impl Cond {
         value: 0,
     };
 
-    /// The tally id a [`cond::TALLY_NTH`] row carries in its filter slot;
+    /// The tally id a [`cond::TALLY_NTH`] or [`cond::TURN_HISTORY`] row
+    /// carries in its filter slot;
     /// `None` for any other condition or a filter that carries no id.
     pub const fn tally_id(&self) -> Option<u16> {
         let c = &self.filter.clauses[0];
@@ -382,13 +383,25 @@ impl Cond {
 /// (a [`Cond`] has no number field to spare) and `n` in
 /// [`value`](Cond::value); nothing tests that filter.
 pub const fn tally_nth(id: u16, n: i16) -> Cond {
+    tally_row(cond::TALLY_NTH, id, crate::filter::cmp::EQ, n)
+}
+
+/// "If a creature died this turn" (CR 603.4, 500.4): tally `id` (a
+/// [`tally`] id, with [`tally::EVERY_SEAT`] for every seat's sum) compared by
+/// `cmp` (a `crate::filter::cmp` code) with `n` when the event occurs.
+pub const fn turn_history(id: u16, cmp: u8, n: i16) -> Cond {
+    tally_row(cond::TURN_HISTORY, id, cmp, n)
+}
+
+/// A row of kind `kind` carrying tally `id` in its filter slot.
+const fn tally_row(kind: u8, id: u16, cmp: u8, n: i16) -> Cond {
     let none = crate::filter::Clause {
         mask: 0,
         want: 0,
         patch: crate::filter::patch::NONE,
     };
     Cond {
-        kind: cond::TALLY_NTH,
+        kind,
         filter: Filter {
             clauses: [
                 crate::filter::Clause {
@@ -402,7 +415,7 @@ pub const fn tally_nth(id: u16, n: i16) -> Cond {
             n: 1,
             ..Filter::ANY
         },
-        cmp: crate::filter::cmp::EQ,
+        cmp,
         value: n,
     }
 }
@@ -484,6 +497,15 @@ pub mod cond {
     /// you're the monarch", tested when the event occurs; the routine tests
     /// it again on resolution with a `GET` of `filter::prop::MONARCH`.
     pub const MONARCH: u8 = 21;
+    /// A this-turn tally (the id in the filter slot, as [`TALLY_NTH`] carries
+    /// it; with [`super::tally::EVERY_SEAT`] summed over every seat, else the
+    /// controller's) compares by `cmp` with `value` (CR 603.4, 500.4): "if a
+    /// creature died this turn"; build it with [`super::turn_history`].
+    pub const TURN_HISTORY: u8 = 22;
+    /// The controller is the active player (`value` 1) or is not (`value` 0)
+    /// when the event occurs (CR 102.1, 603.4): "during your turn", "during an
+    /// opponent's turn".
+    pub const ACTIVE: u8 = 23;
 }
 
 /// One triggered ability of a card face as the trigger path reads it (CR

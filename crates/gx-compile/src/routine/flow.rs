@@ -483,7 +483,7 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         // CR 500.1, 603.4 (seam M1-combat): built by M1Z-8.
         C::DuringStep(_) => return Err("engine:condition not built".into()),
         // CR 102.1 (seam M1P): built by the history lane.
-        C::ActivePlayerIs(_) => return super::m1p::history::not_built(),
+        C::ActivePlayerIs(p) => super::m1p::history::active(p, t)?,
         // CR 102.2, 120.3a, 500.4: some opponent's tally of this turn.
         C::OpponentHistory(h, op, n) => super::m1p::history::opponent(*h, *op, n, c, t)?,
     })
@@ -545,6 +545,8 @@ fn measure(v: &Value, op: Cmp, n: i32) -> Option<Fold> {
         Expr::Life(PlayerRef::EventSubject) => Fold::Life(true, op, n),
         Expr::Sum(Prop::Power, s) => Fold::Power(s.clone(), op, n),
         Expr::Players(PlayerSet::Opponents(PlayerRef::You)) => Fold::Opponents(op, n),
+        // CR 603.4, 500.4: a this-turn tally, the history lane's row.
+        Expr::TurnHistory(..) => Fold::Versus(C::Compare(v.clone(), op, Value::Fixed(n))),
         _ => return None,
     })
 }
@@ -575,6 +577,10 @@ fn fold(k: &C) -> Result<Fold, Refusal> {
         C::GiftPromised => Fold::Gift,
         C::OpponentHasMore(_) | C::HighestAmong(..) => Fold::Versus(k.clone()),
         C::SubjectHadCounters => Fold::HadCounters,
+        // CR 102.1, 102.2, 603.4: whose turn it is, or some opponent's tally:
+        // the history lane's rows.
+        C::ActivePlayerIs(_) | C::OpponentHistory(..) => Fold::Versus(k.clone()),
+        C::Not(x) if matches!(**x, C::ActivePlayerIs(_)) => Fold::Versus(k.clone()),
         C::Not(x) => match fold(x).or_else(|_| refuse(k))? {
             Fold::Count(s, op, n) => Fold::Count(s, negate(op), n),
             Fold::Opponents(op, n) => Fold::Opponents(negate(op), n),
