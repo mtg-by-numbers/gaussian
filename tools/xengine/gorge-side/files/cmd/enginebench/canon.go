@@ -254,6 +254,16 @@ func (c *canonGame) emitSync() {
 	c.emitSyncProjection(&p)
 }
 
+// emitGameOverSync writes the game's last S record. No player has priority
+// once the game is over (CR 104.2a: the game ends immediately), so the
+// canonical projection names the active seat there, whoever gorge last passed
+// priority to (CR 800.4a passes it on when the leaving player held it).
+func (c *canonGame) emitGameOverSync() {
+	p := c.proj.project(c.deal, c.e.G)
+	p.Priority = p.Active
+	c.emitSyncProjection(&p)
+}
+
 // emitSyncView writes the S record of the projection the bot view already
 // built, saving a second projection of the same state.
 func (c *canonGame) emitSyncView() { c.emitSyncProjection(&c.view.Projection) }
@@ -632,7 +642,7 @@ func (c *canonGame) play(pool *bench.SparePool) {
 	}
 	g := c.e.G
 	if !c.stopped && g.Over {
-		c.emitSync()
+		c.emitGameOverSync()
 	}
 	winner := int8(-1)
 	if g.Over && !g.Draw && !c.stopped {
