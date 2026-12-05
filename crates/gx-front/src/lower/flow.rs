@@ -277,6 +277,10 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
         // "You control N or more X" (CR 109.5): the count of permanents
         // you control passing the filter, at least `minimum`.
         Some("Controls") => {
+            // CR 603.4, 202.3: the highest of a set, ties included.
+            if let Some(r) = super::lanes::m1_l17::controls_extreme(a) {
+                return r;
+            }
             if kind(field(a, "player")) != Some("AbilityController") {
                 return Err(shape("controls player"));
             }
@@ -298,6 +302,10 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
         Some("ObjectMatches") => {
             let o = field(a, "object");
             let f = field(a, "filter");
+            // CR 603.10a: "if it had counters on it", the subject as it left.
+            if super::lanes::m1_l22::had_counters(a) {
+                return Ok(Cond::SubjectHadCounters);
+            }
             if kind(o) == Some("Source") {
                 if kind(f) == Some("State") && args(f).str() == Some("Kicked") {
                     return Ok(Cond::Kicked);
@@ -327,6 +335,11 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
             Value::Bool(false) => Cond::Not(Box::new(Cond::GiftPromised)),
             _ => return Err(shape("gift promised")),
         },
+        // CR 603.4: an opponent has more life, or controls more, than you.
+        Some("ExistsPlayer") => {
+            return super::lanes::m1_l17::condition(c)
+                .unwrap_or_else(|| Err("Condition::ExistsPlayer".to_owned()));
+        }
         // A payment or what a player did: the pay family, else today's refusal.
         other => {
             return super::pay::cond(c)

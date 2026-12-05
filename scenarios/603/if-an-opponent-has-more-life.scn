@@ -1,0 +1,108 @@
+# "When this creature enters, if an opponent has more life than you, you gain
+# 5 life" and "when this creature enters, if an opponent controls more
+# creatures than you, you gain 3 life": each condition is tested as the
+# creature enters (603.4). With every seat at 20 life no opponent has more, so
+# nothing triggers; one opponent at 21 does, in a four-seat game where the
+# other two are level; once the controller is ahead of all three, a third
+# Angel does not trigger. For creatures, p2 controls six and the controller
+# counts its own entering creature: with the three Angels and a first Leader
+# that is four against six, and a second five, so both trigger; a third
+# makes six against six, a tie, and does not.
+scenario if-an-opponent-has-more-life
+cites 603.4
+source cr-rule 603.4
+seats 4
+format duel
+tag trigger flow multiplayer
+def "Gloat Angel" creature 4/4 triggered enters this "GAIN_LIFE ctx.controller, #5; RET" if-opponent-more-life
+def "Pack Leader" creature 2/2 triggered enters this "GAIN_LIFE ctx.controller, #3; RET" if-opponent-more "creature you-control"
+def "Lone Wolf" creature 1/1
+
+[setup]
+card p1 hand "Gloat Angel" as @first
+card p1 hand "Gloat Angel" as @second
+card p1 hand "Gloat Angel" as @third
+card p1 hand "Pack Leader" as @lead1
+card p1 hand "Pack Leader" as @lead2
+card p1 hand "Pack Leader" as @lead3
+card p2 battlefield "Lone Wolf" x 6
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Level at 20: no opponent has more.
+[actions]
+p1 op MOVE @first battlefield
+
+[expect]
+events TriggerPend 0
+life p1 20
+
+# One opponent at 21: it triggers, and resolves for 5.
+[actions]
+p1 op GAIN_LIFE p3 1
+p1 op MOVE @second battlefield
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 25
+life p3 21
+
+# Ahead of all three: no opponent has more.
+[actions]
+p1 op MOVE @third battlefield
+
+[expect]
+events TriggerPend 1
+life p1 25
+
+# Four creatures against six: p2 has more.
+[actions]
+p1 op MOVE @lead1 battlefield
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 28
+
+# Five against six: still more.
+[actions]
+p1 op MOVE @lead2 battlefield
+
+[expect]
+events TriggerPend 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 31
+
+# Six against six: tied, so no opponent has more.
+[actions]
+p1 op MOVE @lead3 battlefield
+
+[expect]
+events TriggerPend 3
+life p1 31

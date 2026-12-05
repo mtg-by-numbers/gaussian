@@ -11,7 +11,7 @@ use gx_state::store::ObjRef;
 use gx_state::zone;
 use gx_view::derive::ViewId;
 
-use super::super::{Ctx, GameStore, StepError};
+use super::super::{Ctx, GameStore, StepError, player_rules};
 use super::SLOT_BASE;
 use crate::exec::zone_code;
 
@@ -118,7 +118,12 @@ pub(crate) fn candidates_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         // "Target opponent": all but the controller's seat (CR 102.2, 115.1c).
         let live = spec.seats(live, by);
         for s in 0..n as u32 {
-            if live & (1 << s) != 0 && !each(s) {
+            // CR 702.11c: an opponent's spell or ability can't target a seat
+            // with hexproof.
+            if live & (1 << s) == 0 || player_rules::hexproof(cx, s as u8, by)? {
+                continue;
+            }
+            if !each(s) {
                 return Ok(());
             }
         }
@@ -182,9 +187,15 @@ pub fn first_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     if spec.players {
         let n = cx.seats().min(8);
         let mask = ((1u16 << n) - 1) as u8;
-        let live = spec.seats(cx.live_mask(), by) & mask;
-        if live != 0 {
-            return Ok(Some(live.trailing_zeros()));
+        let mut live = spec.seats(cx.live_mask(), by) & mask;
+        while live != 0 {
+            let s = live.trailing_zeros();
+            // CR 702.11c: an opponent's spell or ability can't target a seat
+            // with hexproof.
+            if !player_rules::hexproof(cx, s as u8, by)? {
+                return Ok(Some(s));
+            }
+            live &= live - 1;
         }
     }
     if spec.zones == 0 {

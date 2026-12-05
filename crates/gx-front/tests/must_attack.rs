@@ -51,7 +51,7 @@ fn other_require_combat_shapes_keep_kind_refusal() {
 /// `RequirementAmount::AtLeast` at `rule/6`.
 #[test]
 fn the_family_registers_must_attack_kinds() {
-    assert_eq!(rule::VERSION, "rule/6");
+    assert_eq!(rule::VERSION, "rule/7");
     for k in ["RuleChange::RequireCombat", "RequirementAmount::AtLeast"] {
         assert!(rule::KINDS.contains(&k), "{k}");
         assert!(families::lowered(k), "{k}");

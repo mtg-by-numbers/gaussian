@@ -50,6 +50,8 @@ pub const SUPERTYPES: [&str; 5] = ["basic", "legendary", "ongoing", "snow", "wor
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TargetKind {
     Player,
+    /// "Target opponent" (CR 102.2, 115.1c).
+    Opponent,
     Creature,
     Permanent,
     /// A spell or ability on the stack (CR 115.1a).
@@ -114,6 +116,9 @@ pub enum Where {
     /// Is not the source's card in whatever zone it is now (CR 400.7): the
     /// `SOURCE_CARD` atom, `NE`, which compares slots and not incarnations.
     NotSourceCard,
+    /// Is the source's card in the zone it is in now (CR 400.7, 603.10a): the
+    /// `SOURCE_CARD` atom, `EQ`.
+    SourceCard,
     /// Is attacking the ability's controller (CR 508.1b): the `ATTACKING_SEAT`
     /// atom, `EQ`, read from the combat table. A creature attacking a
     /// planeswalker that player controls is not attacking the player.

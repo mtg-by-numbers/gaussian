@@ -1,0 +1,56 @@
+# "Whenever another creature you control dies, if it had counters on it, you
+# gain 1 life" (CR 603.10a, 603.4): the trigger looks back at the creature as
+# it last existed on the battlefield, since a creature that changes zones is a
+# new object with no counters (CR 400.7, 122.2). A creature with a +1/+1
+# counter dies: the trigger goes on the stack. A creature with none dies: no
+# trigger. The watcher leaving in the same event as a creature with a counter
+# still sees the counter (a leaves-the-battlefield ability looks back, CR
+# 603.10a). Four seats.
+scenario if-the-creature-that-left-had-counters
+cites 603.10a 603.4
+source cr-rule 603.10a
+seats 4
+format duel
+tag trigger zone multiplayer
+def "Grief Watcher" creature 2/2 triggered dies another "GAIN_LIFE ctx.controller, #1; RET" if-had-counters
+def "Marked Beast" creature 2/2
+def "Plain Beast" creature 2/2
+
+[setup]
+card p1 battlefield "Grief Watcher" as @watcher
+card p1 battlefield "Marked Beast" as @marked counter +1/+1 1
+card p1 battlefield "Marked Beast" as @marked2 counter +1/+1 1
+card p1 battlefield "Plain Beast" as @plain
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# A creature with no counters dies: nothing triggers.
+[actions]
+p1 op DESTROY @plain
+
+[expect]
+zone @plain graveyard
+events TriggerPend 0
+
+# A creature with a counter dies: the trigger is put on the stack.
+[actions]
+p1 op DESTROY @marked
+
+[expect]
+zone @marked graveyard
+events TriggerPend 1
+
+# The watcher and a creature with a counter die together: the watcher looks
+# back at the counter and the ability triggers again (the count of pending
+# triggers is the game's so far).
+[actions]
+p1 op DESTROY @watcher @marked2
+
+[expect]
+zone @watcher graveyard
+zone @marked2 graveyard
+events TriggerPend 2

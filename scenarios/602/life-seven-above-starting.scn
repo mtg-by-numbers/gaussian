@@ -1,0 +1,74 @@
+# "Activate only if your life total is at least 7 greater than your starting
+# life total": the ability is offered only while the activator's life total is
+# seven or more over the total their seat started the game at (602.5, 119.1).
+# In a Commander game every seat starts at 40, so it is not offered at 46 life
+# (six more), is offered at 47 (seven more), and is not offered again back at
+# 40; an opponent at 47 the whole time makes no difference to the controller.
+# An instant that does nothing makes the next priority a fresh decision after
+# each change of life.
+scenario life-seven-above-starting
+cites 602.5
+source cr-rule 602.5
+seats 4
+format commander
+tag activate restriction life
+def "Tithe Cup" artifact activated {T} "DRAW ctx.controller, #1; RET" activate-only-if-life-over-start 7
+def "Quiet Charm" instant cost {0} does "RET"
+
+[setup]
+card p1 battlefield "Tithe Cup" as @cup
+card p1 hand "Quiet Charm" as @charm1
+card p1 hand "Quiet Charm" as @charm2
+life p1 46
+life p2 47
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Six over the 40 each seat started at: not enough, whatever p2 has.
+[expect]
+life p1 46
+not-offered activate @cup
+
+# One more life makes seven over the start.
+[actions]
+p1 op GAIN_LIFE p1 1
+p1 cast @charm1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 47
+offered activate @cup
+
+[actions]
+p1 activate @cup
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @cup
+count p1 hand 2
+
+# Back at the start, the restriction holds again (the Cup untaps by hand, so
+# only the restriction keeps it from being offered).
+[actions]
+p1 op LOSE_LIFE p1 7
+p1 op UNTAP @cup
+p1 cast @charm2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+untapped @cup
+not-offered activate @cup

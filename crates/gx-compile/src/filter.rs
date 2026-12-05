@@ -222,11 +222,13 @@ fn literal(
                 i16::from(code),
             )
         }
-        // Seam M1-IR2 (M1L-25, M1S-7): built by those lanes.
+        // Seam M1-IR2 (M1L-25): built by that lane.
         Filter::Counters { .. } => return Err("engine:counter filter not built".into()),
-        Filter::DealtDamageToControllerBySource => {
-            return Err("engine:damage history filter not built".into());
-        }
+        Filter::DealtDamageToControllerBySource => Lit::Atom(
+            atom::DEALT_TO_CONTROLLER,
+            [cmp::EQ, cmp::NE][usize::from(neg)],
+            1,
+        ),
         // CR 607.2a: built by CORE-2 (`routine::linked::exiled_with`).
         Filter::ExiledWith { link } => crate::routine::linked::exiled_with(*link)?,
         // CR 508.7a, 506.4 (seam M1Z-3): built by M1Z-11.

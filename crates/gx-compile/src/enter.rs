@@ -3,7 +3,9 @@
 //!
 //! Every `Ability::Enter` of a face folds into one [`Rows`]: tapped, and up
 //! to two counter kinds, each a fixed amount or the X its spell was cast
-//! with (CR 107.3m). Two entries of one kind and amount form add up; a
+//! with (CR 107.3m), or counting the cards of a graveyard you own that pass a
+//! filter as it enters ("a +1/+1 counter for each Zombie card in your
+//! graveyard", CR 122.6, 614.1c; [`Rows::counted`], counter pair 0). Two entries of one kind and amount form add up; a
 //! third counter kind refuses `engine:enter counters`. An entry that chooses
 //! a creature type, a colour (CR 614.1c, 205.3m, 105.1) or between two words
 //! with no rules meaning (CR 614.12b, 607.2f) sets its choice flag; a face
@@ -18,15 +20,15 @@
 //! tapped). A condition that does not fold refuses `engine:enter condition
 //! <kind>`.
 
-use crate::filter::{Refusal, Subtypes, type_bit};
-use crate::routine::{counter, trigger_cond};
+use crate::filter::{Refusal, Site, Subtypes, type_bit};
+use crate::routine::{counter, set_filter, trigger_cond};
 use gx_ir::effect::{Body, Counter, Effect};
 use gx_ir::enter::{Choose, Entry, Grant as IrGrant};
-use gx_ir::filter::{Filter, ObjSet, Relation, Zone};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::Value;
 use gx_prog::enter::{Grant, grant_flags};
-use gx_prog::spell::Cond;
+use gx_prog::spell::{Cond, cond};
 
 /// Maximum entering-counter grants compiled on one face.
 const MAX_GRANTS: usize = 2;
@@ -42,6 +44,9 @@ pub struct Rows {
     pub tapped_if: Option<[Cond; 2]>,
     /// Up to two counter pairs (CR 122.6); id 0 is an empty pair.
     pub counters: [(u8, u8, bool); 2],
+    /// Counter pair 0's amount is the number of cards passing this test as it
+    /// enters (CR 122.6, 614.1c, 614.12; `gx_prog::enter::Entry::counted`).
+    pub counted: Option<Cond>,
     /// Entering-counter grants for other permanents its controller puts onto
     /// the battlefield (CR 614.1c, 614.12; at most two per face).
     pub grants: Vec<Grant>,
@@ -80,6 +85,11 @@ impl Rows {
             Some(Choose::Word(_)) => f |= flags::CHOOSE_WORD,
             None => {}
         }
+        // A counted pair 0 is marked by `conds[1]` (`Entry::counted`).
+        let mut conds = conds;
+        if let Some(c) = self.counted {
+            conds[1] = c;
+        }
         gx_prog::enter::Entry {
             flags: f,
             counters: [(i0, n0), (i1, n1)],
@@ -101,6 +111,9 @@ pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     }
     if let Some(c) = &e.tapped_if {
         let k = tests(c, st)?;
+        if rows.counted.is_some() {
+            return Err("engine:enter counted twice".into());
+        }
         if rows.tapped_if.is_some_and(|x| x != k) {
             return Err("engine:enter condition twice".into());
         }
@@ -108,6 +121,10 @@ pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     }
     for (k, n) in &e.counters {
         let id = counter_id(*k);
+        if let Value::Count(set) = n {
+            counted(rows, id, set, st)?;
+            continue;
+        }
         let (n, x) = match n {
             Value::Fixed(n) => (
                 u8::try_from(*n)
@@ -127,6 +144,36 @@ pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         }
         rows.grants.push(compile_grant(g, st)?);
     }
+    Ok(())
+}
+
+/// Counter pair 0 of `rows` counts the cards of a graveyard its controller
+/// owns that pass the set's filter (CR 122.6, 614.1c, 614.12). Another zone,
+/// another player's graveyard, an excluded object or a filter that reads the
+/// source's own state refuses `engine:enter counted ...`.
+fn counted(rows: &mut Rows, id: u8, set: &ObjSet, st: &Subtypes) -> Result<(), Refusal> {
+    let ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        ..
+    } = set
+    else {
+        return Err("engine:enter counted set".into());
+    };
+    if rows.counted.is_some() || rows.counters[0].0 != 0 || rows.tapped_if.is_some() {
+        return Err("engine:enter counted twice".into());
+    }
+    let (f, excluded) = set_filter(set)?;
+    let filter = crate::filter::compile(&f, Site::Other, st)?;
+    if !excluded.is_empty() || filter.reads_attached() || filter.reads_chosen() {
+        return Err("engine:enter counted filter".into());
+    }
+    rows.counters[0] = (id, 0, false);
+    rows.counted = Some(Cond {
+        kind: cond::COUNT,
+        filter,
+        ..Cond::NONE
+    });
     Ok(())
 }
 
@@ -268,13 +315,21 @@ fn compile_grant(g: &IrGrant, st: &Subtypes) -> Result<Grant, Refusal> {
 /// Adds `n` (or X) counters of `id` to the first pair of that id and form,
 /// else to the first empty pair.
 fn add(rows: &mut Rows, id: u8, n: u8, x: bool) -> Result<(), Refusal> {
-    if let Some(p) = rows.counters.iter_mut().find(|p| !x && !p.2 && p.0 == id) {
+    // A counted pair 0 takes no fixed amount (`Rows::counted`).
+    let skip = usize::from(rows.counted.is_some());
+    if let Some(p) = rows
+        .counters
+        .iter_mut()
+        .skip(skip)
+        .find(|p| !x && !p.2 && p.0 == id)
+    {
         p.1 = p.1.checked_add(n).ok_or("engine:enter counter amount")?;
         return Ok(());
     }
     let free = rows
         .counters
         .iter_mut()
+        .skip(skip)
         .find(|p| p.0 == 0)
         .ok_or("engine:enter counters")?;
     *free = (id, n, x);

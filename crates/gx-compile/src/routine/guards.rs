@@ -34,8 +34,12 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
         // never as an operand of its own.
         ObjRef::Paid(_) => Err("compile:paid object".into()),
         ObjRef::AttachedToSourceLki => Err("engine:attached to source lki not built".into()),
-        // M1L-19 (seam M1-IR2): built by that lane.
-        ObjRef::TargetBecame(_) | ObjRef::SourceBecame | ObjRef::EventDestination => {
+        // CR 400.7: the register the move of target `i` left holds the object
+        // it made (`exec::moved`), so the read takes it as it is.
+        ObjRef::TargetBecame(i) => Ok(format!("r{i}")),
+        // The source's card after it left is found by a loop (`routine::follow`),
+        // never held as an operand; the event subject's new object needs `FOLLOW`.
+        ObjRef::SourceBecame | ObjRef::EventDestination => {
             Err("engine:object after a move not built".into())
         }
         // SK-E1 (seam 12-04): built by that lane.
@@ -79,7 +83,7 @@ pub(crate) fn emit_skips(
     for &ex in excluded {
         let ex_op = match ex {
             ObjRef::Source => "ctx.self".to_owned(),
-            ObjRef::Target(i) => format!("r{i}"),
+            ObjRef::Target(i) | ObjRef::TargetBecame(i) => format!("r{i}"),
             ObjRef::AttachedToSource => {
                 let tmp = *next;
                 if u16::from(tmp) >= REGS {
@@ -95,8 +99,7 @@ pub(crate) fn emit_skips(
             ObjRef::AttachedToSourceLki => {
                 return Err("engine:attached to source lki not built".into());
             }
-            // M1L-19 (seam M1-IR2): built by that lane.
-            ObjRef::TargetBecame(_) | ObjRef::SourceBecame | ObjRef::EventDestination => {
+            ObjRef::SourceBecame | ObjRef::EventDestination => {
                 return Err("engine:object after a move not built".into());
             }
             ObjRef::EventSubject => return Err("engine:event subject".into()),

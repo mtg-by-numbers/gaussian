@@ -81,7 +81,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 726.2 | Two inherent sourceless triggers of the monarch | `gx-prog::table` inherent triggered abilities, indexed by `trig_index` | `table` | follows: both inherent sourceless triggers (end-step draw and combat-damage steal, `gx-core::trigger::inherent`) |
 | 726.3 | Only one monarch | `gx-state::event` `Designate` replaces the holder | `event` | follows |
 | 726.4 | Monarch leaves: the active player becomes monarch | `gx-core::control::game` departure procedure | `frame` | follows: handed over in the leaver's own batch (`control::leave::designations`) |
-| 726.5 | Monarch-dependent statics with no monarch | `gx-view::ce` condition (`StaticCond::Monarch`) evaluates false with no holder; hand-built IR and scenario program; real cards need the lowering and a `gx-bench` decision | `view` | partial: view gate, IR, compile and scenario proven; real-card lowering stays refused pending monarch `PlayerRef`/`Relation` and `gx-bench` wiring |
+| 726.5 | Monarch-dependent statics with no monarch | `gx-view::ce` condition (`StaticCond::Monarch`) evaluates false with no holder; hand-built IR and scenario program; real cards need the lowering and a `gx-bench` decision | `view` | partial: view gate, IR, compile and scenario proven; real-card lowering stays refused pending monarch `PlayerRef`/`Relation` and `gx-bench` wiring; the monarch of the controller of a static's host ("unless that player is the monarch") is its own condition pair, `StaticCond::HostControllerIsMonarch` and `HostControllerNotMonarch` (`ce::cond`, `an-aura-stops-untapping-unless-its-hosts-controller-is-the-monarch`) |
 | 727 | Group title | none | `definition` | none |
 | 727.1 | The initiative designation | `gx-state::store` global `DESIGNATION` byte | `table` | follows |
 | 727.2 | Three inherent sourceless triggers of the initiative | `gx-prog::table` inherent triggered abilities (venture into the Undercity) | `table` | partial: combat-damage steal trigger built (`gx-core::trigger::inherent`); the two Undercity venture triggers wait on dungeon machinery (CR 309, 701.49) |
@@ -134,6 +134,7 @@ xychart-beta
 | Time Stop with a trigger waiting and a creature attacking: trigger gone, stack exiled, no end-step trigger | 725.1a to 725.1e |
 | Mandate of Peace outside combat: nothing | 725.2g |
 | Monarch leaves a four-seat game on another's turn: the active seat becomes monarch | 726.4 |
+| An Aura's host untaps only while the host's controller is the monarch: not with no monarch, not for another seat, not for the Aura's controller | 726.2, 502.3, 611.3a |
 | Holder of the initiative takes it again: ventures again | 727.5 |
 | Karn restart with an exempted card: new game, card not in the deck, restarter's controller starts | 728.1a, 728.5 |
 

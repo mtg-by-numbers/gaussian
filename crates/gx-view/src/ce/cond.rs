@@ -31,6 +31,17 @@ pub(super) fn walk_reserve(code: u8, idx: u8) -> u16 {
     }
 }
 
+/// Whether the controller of `slot`'s host holds the monarch designation
+/// (CR 726.2, 726.3): `None` with no host (unattached, or gone, CR 400.7).
+#[cold]
+#[inline(never)]
+fn host_monarch(f: &Facts<'_>, slot: &Slot) -> Option<bool> {
+    let host = f.slots.get(f.resolve(slot.attached)?)?;
+    let bit = 1u8 << gx_state::event::designation::MONARCH;
+    let seat = f.seats.get(usize::from(host.controller()))?;
+    Some(seat.designations & bit != 0)
+}
+
 /// Whether dynamic condition `code` with argument `arg`
 /// (`Program::static_cond_arg`) holds for the static whose source is `slot`
 /// (slot index `si`) now (CR 611.3a). An unknown code holds.
@@ -44,6 +55,9 @@ pub(super) fn walk_reserve(code: u8, idx: u8) -> u16 {
 /// control, so reading it here would disagree with layer-2 control effects
 /// (CR 611.3a, 613.1b, 613.1d, 702.26b, 903.3, 119.1). `UNLESS_OTHER_POWER`:
 /// never holds here; combat reads it at declaration (CR 508.1c, 509.1b).
+/// `HOST_CONTROLLER_MONARCH` and `HOST_CONTROLLER_NOT_MONARCH`: the monarch
+/// designation of the seat controlling the source's host, from the store
+/// controller (which follows layer 2 at every state-based check, CR 613.1b).
 #[cold]
 #[inline(never)]
 pub(super) fn dynamic_holds(
@@ -63,6 +77,9 @@ pub(super) fn dynamic_holds(
         | static_cond::LIFE_AT_LEAST
         | static_cond::LIFE_OVER_START
         | static_cond::DURING_YOUR_TURN => true,
+        // CR 726.2, 611.3a: the host's controller against the monarch.
+        static_cond::HOST_CONTROLLER_MONARCH => host_monarch(f, slot) == Some(true),
+        static_cond::HOST_CONTROLLER_NOT_MONARCH => host_monarch(f, slot) == Some(false),
         // `UNLESS_OTHER_POWER`: combat checks it when a creature is declared
         // (CR 508.1c, 509.1b, 613.4c), so the static is never an entry and its
         // `Rule` parts never set a rule bit.

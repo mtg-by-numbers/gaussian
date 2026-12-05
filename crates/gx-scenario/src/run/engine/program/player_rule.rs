@@ -1,9 +1,10 @@
 //! `gx-scenario::run::engine::program::player_rule`: the `player-rule` group's
-//! card-table words compiled for the engine (CR 402.2, 305.2, 601.3e, 702.11c).
-//! `row` runs for every def after the base row is built; the group has no
-//! `link` and no `triggered` event word.
+//! card-table words compiled for the engine (CR 402.2, 305.2, 601.3e, 702.11c)
+//! and a spell that can't be countered (CR 101.2). `row` runs for every def
+//! after the base row is built; the group has no `link` and no `triggered`
+//! event word.
 
-use super::{Ids, Row, TriggerWord, words};
+use super::{Ids, Row, ScenarioProgram, TriggerWord, words};
 use crate::dsl::Def;
 use crate::dsl::RuleWord;
 use crate::run::engine::Mutation;
@@ -59,5 +60,13 @@ pub(super) fn row(
             },
         });
     }
+    row.cant_be_countered = d.player_rule.cant_be_countered;
     Ok(())
+}
+
+/// Whether the face can't be countered (CR 101.2), unless the
+/// `CounterIgnoresCantBe` wrong engine is on.
+pub(super) fn cant_be_countered(p: &ScenarioProgram, card: u16, face: u8) -> bool {
+    p.mutation != Mutation::Cr402Players(M::CounterIgnoresCantBe)
+        && p.face_at(card, face).is_some_and(|r| r.cant_be_countered)
 }

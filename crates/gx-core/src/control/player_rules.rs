@@ -11,7 +11,7 @@
 //! hand size, the land limit, cast timing and player hexproof) each take one
 //! walk instead of scanning the battlefield again.
 
-use gx_prog::player_rule::PlayerRule;
+use gx_prog::player_rule::{self, PlayerRule};
 use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -148,4 +148,17 @@ pub fn any<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     kind: u8,
 ) -> Result<bool, StepError> {
     Ok(active(cx, seat, kind)?.next().is_some())
+}
+
+/// Whether seat `to` has hexproof against a spell or ability of seat `by`: an
+/// opponent's spell or ability can't target it (CR 702.11c). Its own can.
+pub fn hexproof<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    to: u8,
+    by: u8,
+) -> Result<bool, StepError> {
+    if to == by {
+        return Ok(false);
+    }
+    any(cx, to, player_rule::kind::HEXPROOF)
 }
