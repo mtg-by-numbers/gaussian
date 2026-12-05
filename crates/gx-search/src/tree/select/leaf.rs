@@ -2,8 +2,9 @@
 //! (or the turn) is settled when `Config::leaf_settle` asks for it. Kept in a
 //! child module of `select` so that file stays under the 750-line cap.
 
+use crate::sim::leaf::{self, Leaf};
 use crate::sim::walk::{self, At};
-use crate::sim::{SEATS, Settle, leaf};
+use crate::sim::{SEATS, Settle};
 
 use super::Outcome;
 use super::Sim;
@@ -43,16 +44,17 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         if !walk::stack_empty(&self.world) {
             out.leaf_stack += 1;
         }
-        self.leaf()
+        self.leaf(sim.cfg.leaf)
     }
 
     /// The leaf where the world stands.
-    pub(super) fn leaf(&mut self) -> [i64; SEATS] {
-        leaf::value(
+    pub(super) fn leaf(&mut self, kind: Leaf) -> [i64; SEATS] {
+        leaf::value_with(
             &self.world.g,
             &mut self.world.d,
             self.program,
             &mut self.world.x,
+            kind,
         )
     }
 }

@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-12-05T03:44",
+  "as_of": "2026-12-05T04:30",
   "hours_day": "2026-11-29",
   "end": "2026-12-31",
   "milestones": [
@@ -55,6 +55,17 @@
           ],
           "gate": "none",
           "done_when": "the per-merge measure prints blocked_cards=0 and four of four commanders, with no stand-in and no stripped line"
+        },
+        {
+          "id": "M1PLUS",
+          "name": "M1+: five precon lists with no stand-ins, and the whole Foundations set",
+          "start": "2026-12-16",
+          "end": "2026-12-16",
+          "state": "planned",
+          "measure": "lists compile 96, 98, 61, 97 and 95 of 100 (all five commanders compile; 53 distinct cards blocked, 39 of them in list three); the Foundations set: 325 of 517 cards compile, 192 blocked (measured on main at the M1+ scope, before #2225)",
+          "after": ["M1B", "WS"],
+          "gate": "one protected seam first; an owner question is open (the turn tallies change state bytes of existing games)",
+          "done_when": "each of the five lists compiles all 100 cards and every Foundations card compiles or is refused by name; planned, starts after the seam"
         },
         {
           "id": "M1",
@@ -129,7 +140,7 @@
           "start": "2026-12-04",
           "end": "2026-12-08",
           "state": "active",
-          "measure": "R0 list classes and 31 mutant rows (#2158, #2164: 146 ids n/a); R2, CR 100-399, 10 ids follow (#2178); oracle faces, the seam for proofs on real cards (#2185); R6, 12 compile-time ids proven on real cards with compile-toggle mutants (#2193); CR 400-616, 15 ids (#2180); CR 700-905, 707.4 and 903.4a (#2200; 708.10 cited, stays partial); engine points checked in the gate and in the release binary (#2215, #2222), two more landed fixes guarded by registered mutants (#2223: 903.9a, 122.1j)",
+          "measure": "R0 list classes and 31 mutant rows (#2158, #2164: 146 ids n/a); R2, CR 100-399, 10 ids follow (#2178); oracle faces, the seam for proofs on real cards (#2185); R6, 12 compile-time ids proven on real cards with compile-toggle mutants (#2193); CR 400-616, 15 ids (#2180); CR 700-905, 707.4 and 903.4a (#2200; 708.10 cited, stays partial); engine points checked in the gate and in the release binary (#2215, #2222), two more landed fixes guarded by registered mutants (#2223: 903.9a, 122.1j); CORE-5: a new keyword counter restamps the old ones and regeneration is a destruction replacement, both proven by scenario and mutant (#2230, CR 613.7c, 614.8)",
           "done_when": "each chunk of the rules backlog merged, every claimed id with its own scenario and a scoped mutant",
           "after": [],
           "gate": "none"
@@ -153,7 +164,7 @@
           "start": "2026-11-29T22:16",
           "end": "2026-12-19",
           "state": "active",
-          "measure": "0 of 174 compared games identical",
+          "measure": "0 of 174 compared games identical (earlier run); on main at 605f78fbd, four substituted decks, forced canonical minimum payment, 1000 seeds: 191 of 1000 identical under the canon-fixed policy (171 of 1000 before the XE-M2, XE-A3 and XE-A4 work), 15 of 1000 under canon-heuristic, 3 of 1000 under canon-random; 0 excluded, 0 stalls (a hand run, not standing)",
           "after": [],
           "gate": "none",
           "done_when": "milestone M2"
@@ -164,7 +175,7 @@
           "start": "2026-12-04",
           "end": "2026-12-08",
           "state": "active",
-          "measure": "26 to 48 of 200 games excluded",
+          "measure": "26 to 48 of 200 games excluded earlier; in the 1000-seed run at 605f78fbd no game is excluded, and gaussian reports 0, 5 and 3 unencodable decisions (fixed, heuristic, random), all after the game's first difference; the canonical mana plan reads a proved two-unit arm (#2210), unless-you-pay is posed as UNLESS (#2213), combat damage as DIVISION (#2218), trample over planeswalkers asks the excess split (#2229, CR 702.19c)",
           "after": [],
           "gate": "none",
           "done_when": "zero games excluded on the substituted lists over 200 seeds per policy"
@@ -201,7 +212,7 @@
           "start": "2026-12-04",
           "end": "2026-12-09",
           "state": "active",
-          "measure": "leader, follower and driver write and follow the M record; the probe reads mana-add events, each colour option alone (#1955); offered-source sets report-only (XPAY4, XPAY5); payment class not zero; the canonical mana plan reads a proved two-unit arm (#2210), an unless-you-pay election is marked and posed as UNLESS (#2213), combat damage is posed as DIVISION (#2218)",
+          "measure": "leader, follower and driver write and follow the M record; the probe reads mana-add events, each colour option alone (#1955); offered-source sets report-only (XPAY4, XPAY5); payment class not zero; the canonical mana plan reads a proved two-unit arm (#2210), an unless-you-pay election is marked and posed as UNLESS (#2213), combat damage is posed as DIVISION (#2218); a must payment gets its cost entry (#2228, CR 118.12)",
           "after": [
             "X-ADAPT"
           ],
@@ -291,7 +302,7 @@
           "start": "2026-12-03",
           "end": "2026-12-12",
           "state": "active",
-          "measure": "facts word, link registry (CORE-2 links, CORE-3 word choice), target look-back end to end (#1896, #1911), shared LKI row in; features word queued; once-each-turn is a trigger condition (#2157, IR 36)",
+          "measure": "facts word, link registry (CORE-2 links, CORE-3 word choice), target look-back end to end (#1896, #1911), shared LKI row in; features word queued; once-each-turn is a trigger condition (#2157, IR 36); a spell you cast that is countered triggers wherever it goes, with a look-back at the stack (#2238, CR 603.10e; \"this spell is countered\" still refuses)",
           "after": [],
           "gate": "signed (standing architecture rule)",
           "done_when": "the queued chains merge; no card family brief waits on them"
@@ -444,7 +455,7 @@
           "start": "2026-12-04",
           "end": "2026-12-05",
           "state": "active",
-          "measure": "S-a, S-c1 and the M1T, M1-IR2 and M1Z seams in (#1893, #1948, #1977, #2094); one wave seam per wave: IR 35 (#2136: Saga, split, double-faced, Rooms, bands, Prepare, Mutate, unearth, kicked-only target), 36 (#2157), then 37 to 39 (#2166, #2170, #2175), every new variant refused by name; IR 40 with the M1 combat seam (#2201: ReselectAttack, event kind 94, RESELECT, `Cond::DuringStep`, a declared-defender facts field), 41 (#2211: `TriggerEvent::AttacksWith`) and 42 (#2221: `Casting::KickerCost`), live; S-b to design",
+          "measure": "S-a, S-c1 and the M1T, M1-IR2 and M1Z seams in (#1893, #1948, #1977, #2094); one wave seam per wave: IR 35 (#2136: Saga, split, double-faced, Rooms, bands, Prepare, Mutate, unearth, kicked-only target), 36 (#2157), then 37 to 39 (#2166, #2170, #2175), every new variant refused by name; IR 40 with the M1 combat seam (#2201: ReselectAttack, event kind 94, RESELECT, `Cond::DuringStep`, a declared-defender facts field), 41 (#2211: `TriggerEvent::AttacksWith`) 42 (#2221: `Casting::KickerCost`) and 43 (#2238: `TriggerEvent::Countered`), live; S-b to design",
           "after": [],
           "gate": "signed (D-NW-2, D-NW-3); no behaviour change, proven by equal census ids and ledger",
           "done_when": "the M1 tail and every later family edit only their own files: hooks, program codes and compile registration each take one line per family, and the 14 gate rows stay within 0.25%"
@@ -621,7 +632,7 @@
           "start": "2026-12-04",
           "end": "2026-12-29",
           "state": "active",
-          "measure": "1,133 pool cards need a layout; none in the four M1 lists; the engine for adventure and split (#2138), a resolving cast that chooses a face (#2165), the wave seam variants (#2136) and the Layouts II Program surface (CR 715, 703.4f, 704.5s, 702.155; #2190) and transform and modal double-faced cards, both faces, colour indicators and real-card faces (+85 compiled; #2208) in; rooms, day and night, mutate, prepare and bands chunks queued",
+          "measure": "1,133 pool cards need a layout; none in the four M1 lists; the engine for adventure and split (#2138), a resolving cast that chooses a face (#2165), the wave seam variants (#2136) and the Layouts II Program surface (CR 715, 703.4f, 704.5s, 702.155; #2190) and transform and modal double-faced cards, both faces, colour indicators and real-card faces (+85 compiled; #2208) in; adventure, split, fuse and aftermath cards lower, compile and play (+110 compiled; Omen and Room refused by name; #2225, CR 716, 709.4, 702.102, 702.127); rooms, day and night, mutate, prepare and bands chunks queued",
           "after": [
             "FAM-TAF"
           ],
@@ -634,7 +645,7 @@
           "start": "2026-12-04",
           "end": "2026-12-05T02:06",
           "state": "done",
-          "measure": "lore counters, chapter abilities, final-chapter sacrifice and read ahead; Saga cards lower and compile (+26, #2190)",
+          "measure": "lore counters, chapter abilities, final-chapter sacrifice and read ahead; Saga cards lower and compile (+26, #2190); read ahead asks the number before replacements modify it, and counter replacements see an entering permanent's controller (#2231, CR 702.155b, 614.12)",
           "done_when": "Saga cards play through the real pipeline, each chapter with a scenario",
           "after": [],
           "gate": "none"
@@ -978,7 +989,7 @@
           "start": "2026-12-04",
           "end": "2026-12-10",
           "state": "active",
-          "measure": "payment test narrowed, empty pool shortcut, reuse rate report-only, memo records in; reserved-source walk its own function (#1976); a second copy whose targets are all seats reuses the first copy's target answer (#2203); listing memo queued; an activation is announced only when payable (#2074); the listing memo chunk queued (IL9 to IL11)",
+          "measure": "payment test narrowed, empty pool shortcut, reuse rate report-only, memo records in; reserved-source walk its own function (#1976); a second copy whose targets are all seats reuses the first copy's target answer (#2203); listing memo queued; an activation is announced only when payable (#2074); the listing memo chunk queued (IL9 to IL11); the incremental listing, a list plus a delta per change, is a proposal in review (#2234, #2240), not built",
           "after": [],
           "gate": "one store-layout lane at a time",
           "done_when": "a seat's priority listing is reused while nothing it reads changed, with equal game hashes and no gated row up"
@@ -995,7 +1006,7 @@
           "end": "2026-12-31",
           "state": "active",
           "open": true,
-          "measure": "roadmap and site in step every 6 hours; articles 15 and 16 in, then six more (search knobs, card layouts, engine interfaces, layers, filter lowering, turn history), tall and repeated figures cut and flowcharts dropped (#2097, #2141, #2151)",
+          "measure": "roadmap and site in step every 6 hours; articles 15 and 16 in, then six more (search knobs, card layouts, engine interfaces, layers, filter lowering, turn history), tall and repeated figures cut and flowcharts dropped (#2097, #2141, #2151); the waves part has one Dependencies between waves graph (#2232); the cheaper-decisions article is in (#2239)",
           "after": [
             "F4"
           ],
