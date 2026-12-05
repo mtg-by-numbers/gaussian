@@ -667,26 +667,6 @@ fn cost_colours(m: &gx_ir::cost::ManaCost) -> u8 {
     colours::cost_mask(m)
 }
 
-/// Whether ability `a` is the intrinsic mana ability of one of the basic
-/// land types in `lands` (CR 305.6): `{T}` for one mana of that type's
-/// colour, which is reminder text and gives no identity (CR 903.4c).
-fn intrinsic(a: &Ability, lands: u8) -> bool {
-    if crate::toggle::on("reminder-mana-ability-counts") {
-        return false;
-    }
-    use gx_ir::effect::Effect;
-    let Ability::Activated { cost, body, .. } = a else {
-        return false;
-    };
-    match body.effects.as_slice() {
-        [Effect::AddMana(v)] if cost.parts == [CostPart::Tap] => match v.as_slice() {
-            [(m, 1)] => (*m as u8) < 5 && lands & 1 << (*m as u8) != 0,
-            _ => false,
-        },
-        _ => false,
-    }
-}
-
 /// The mana colours a face's abilities and spell effect could add, WUBRG bits, past its
 /// basic land types' intrinsic abilities (the deck check's `produces`, CR
 /// 903.5d). `choices` also counts a choice of every colour ("one mana of
@@ -697,7 +677,7 @@ fn produced(c: &Card, choices: bool) -> u8 {
     use gx_ir::effect::{Effect, Mana};
     let lands = land_types(c);
     let mut out = 0u8;
-    for a in c.abilities.iter().filter(|a| !intrinsic(a, lands)) {
+    for a in c.abilities.iter().filter(|a| !colours::intrinsic(a, lands)) {
         if let Ability::Activated { body, .. }
         | Ability::Triggered { body, .. }
         | Ability::Spell(body) = a
