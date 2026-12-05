@@ -15,7 +15,7 @@
 //! Cost: built once with the program; a read is one binary search.
 
 use gx_compile::layout::Row;
-use gx_compile::routine::pay::PAY_UNLESS;
+use gx_compile::routine::pay::PAY_PHASE;
 use gx_prog::op::{Arg, Instr, Opcode, d02_ir_program_filters::Op};
 use gx_prog::spell::{Ability, Leg, Pips, Spell, Timing};
 
@@ -76,9 +76,10 @@ fn routine(out: &mut Vec<Entry>, id: u16, ops: &[Op], adds: usize, words: &[u32]
             continue;
         };
         // The ask op of a payment (the pay op repeats its offset). The
-        // ask's "unless" mark (`PAY_UNLESS`, CR 118.12) is not part of the
-        // number: an unless payment still has its cost entry.
-        if ix & !PAY_UNLESS >= 16 {
+        // ask's marks (`PAY_MUST`, `PAY_UNLESS`, CR 118.12) are not part of
+        // the number: a must or unless payment still has its cost entry, and
+        // `j` counts every ask in order.
+        if ix & PAY_PHASE != 0 {
             continue;
         }
         let Some(w) = usize::from(off)
