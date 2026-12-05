@@ -1,5 +1,5 @@
 //! `gx-scenario::run::engine::mutant::eng_saga_lore`: engine points for the
-//! Saga lore turn-based action and the final-chapter hold (CR 703.4f, 715.3c,
+//! Saga lore turn-based action and the final-chapter hold (CR 505.4, 703.4f, 715.3c,
 //! 715.4). A variant is a one-line wrong branch in `gx-core` behind
 //! `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on for
 //! each engine call (docs/hld/16-scenarios.md, "Engine points"). Compiled in
@@ -34,12 +34,12 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::LoreStepAddsNothing,
-        &["715.3c", "703.4f"],
+        &["715.3c", "703.4f", "505.4"],
         &["its-controllers-precombat-main-phase-adds-a-lore-counter-and-chapter-ii-triggers"],
     ),
     (
         M::LoreStepAnyController,
-        &["715.3c"],
+        &["715.3c", "505.4"],
         &["an-opponents-precombat-main-phase-adds-no-lore-counter-to-it"],
     ),
     (

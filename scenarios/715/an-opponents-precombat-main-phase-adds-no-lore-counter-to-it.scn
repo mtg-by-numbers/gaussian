@@ -3,7 +3,7 @@
 # on each Saga they control". When p2's main phase begins, p1's Saga gains no
 # counter and no chapter triggers.
 scenario an-opponents-precombat-main-phase-adds-no-lore-counter-to-it
-cites 715.3c
+cites 715.3c 505.4
 source cr-rule 715.3c
 seats 2
 format duel
