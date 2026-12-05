@@ -2,7 +2,7 @@
 //! effects (seams M1T-IR, SK-CHOOSE, M1-IR2, M1P): what each names, though a
 //! lane may still refuse it in compile. Moved out of `targets.rs` whole.
 
-use super::{Seen, filter, obj_ref, obj_set, player_ref, player_set, value};
+use super::{Seen, effects, filter, obj_ref, obj_set, player_ref, player_set, value};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjRef, ObjSet};
 
@@ -12,8 +12,9 @@ pub(super) fn return_after(objects: &ObjSet, until: ObjRef, seen: &mut Seen) {
     obj_ref(until, seen);
 }
 
-/// The planned effects (seams M1T-IR, SK-CHOOSE) that read players or sets,
-/// and a delayed trigger's followed target.
+/// The planned effects (seams M1T-IR, SK-CHOOSE, M1-IR2), fights and
+/// sacrifices: the players, sets and objects they read, and a delayed
+/// trigger's followed target.
 pub(super) fn planned(e: &Effect, seen: &mut Seen) {
     match e {
         Effect::SacrificeAny { players, set } => {
@@ -32,6 +33,26 @@ pub(super) fn planned(e: &Effect, seen: &mut Seen) {
                 obj_ref(ObjRef::Target(i), seen);
             }
         }
+        // CR 601.3: the card the permission allows to be cast; the cast
+        // itself reads its own characteristics.
+        Effect::MayCastThisTurn(o) => obj_ref(*o, seen),
+        // CR 615.1: the sources whose damage the shield prevents.
+        Effect::CreateShield(x) => filter(&x.sources, seen),
+        // CR 603.12: the reflexive trigger's body is the controller's own.
+        Effect::Reflexive { body, .. } => effects(&body.effects, seen),
+        // CR 610.3a (M1S-11, seam M1-IR2).
+        Effect::ReturnAfter { objects, until } => return_after(objects, *until, seen),
+        Effect::BecomeMonarch(p) => player_ref(*p, seen),
+        Effect::FightEach { fighters, others } => {
+            obj_set(fighters, seen);
+            obj_set(others, seen);
+        }
+        Effect::Sacrifice { players, set, .. } | Effect::SacrificeN { players, set, .. } => {
+            player_set(players, seen);
+            obj_set(set, seen);
+        }
+        // CR 118.9: the linked card is not a target of this instruction; CR
+        // 701.34a, 104.3e, 700.2b: these read no target.
         _ => {}
     }
 }

@@ -152,8 +152,12 @@ where
     let s = stage(g, &*d, p, (from, event_subject, live_unattach), before);
     let images = usize::from(s.cause & pbit::SUBJECT_LKI != 0)
         + usize::from(s.cause & pbit::SOURCE_LKI != 0);
+    // Each image's facts word follows it when its bit is set (D-ARCH1), as
+    // `fold_trigger_pend` reads them before the group count.
+    let facts = usize::from(s.cause & pbit::SUBJECT_FACTS != 0)
+        + usize::from(s.cause & pbit::SOURCE_FACTS != 0);
     let mut w = [0u16; MAX_GROUP_WORDS];
-    let at = TRIG_RECORD_WORDS + images * TRIG_LKI_WORDS;
+    let at = TRIG_RECORD_WORDS + images * TRIG_LKI_WORDS + facts * gx_state::facts::WORDS;
     if let (Some(dst), Some(src)) = (w.get_mut(..at), s.w.get(..at)) {
         dst.copy_from_slice(src);
     }
