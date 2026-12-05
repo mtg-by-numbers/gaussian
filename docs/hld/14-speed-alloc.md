@@ -333,7 +333,7 @@ The undo mark buffer is a store region ([D6](00-decisions.md)), so undo needs no
 
 ### Invariants and verify
 
-- `gx-state`, `gx-prog`, `gx-view` and `gx-core` build with `#![no_std]` for `x86_64-unknown-none`, a target without `std` (gate step `no-std`). No file in their `src/` names `alloc` or `std` (gate step `no-alloc`), since `extern crate alloc` builds on that target and only a scan of every file finds it.
+- `gx-state`, `gx-prog`, `gx-view` and `gx-core` build with `#![no_std]` for `x86_64-unknown-none`, a target without `std` (gate step `no-std`). No file in their `src/` names `alloc` or `std` (gate step `no-alloc`), since `extern crate alloc` builds on that target and only a scan of every file finds it. The scan exempts one file, `crates/gx-state/src/mutant.rs`, the test-only engine break switch, which names `std` only under `cfg(debug_assertions)` (owner decision D-MUT1); the `no-std` step builds with debug assertions off, so the switch's `std` code is compiled out and the step still proves production core code needs no `std`.
 - Panic freedom in core non-test code is a ratchet: clippy's `indexing_slicing`, `unwrap_used`, `expect_used`, `panic`, `unreachable`, `todo` and `unimplemented` over the core crates' lib targets. Today's violations are listed by crate, file and item in `tools/static/baseline/ratchet.txt`, and a new item fails the gate. The list only shrinks, toward the promise that `emit` never panics.
 - Complexity is a ratchet in the same file: cognitive complexity over 15, functions over 100 lines, more than 7 arguments (thresholds in `clippy.toml`), and source files over 800 lines.
 - Dependencies are held by `deny.toml`: Apache-2.0-compatible licences, crates.io only, and an allowlist naming each crate.

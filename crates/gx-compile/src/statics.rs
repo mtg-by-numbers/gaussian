@@ -315,8 +315,8 @@ fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         Filter::ExiledWith { link } => {
             crate::routine::linked::exiled_with(*link)?;
         }
-        // SEAM-LAY-1 (LAY-T1, seam 12-04): built by LAY-T4.
-        Filter::Transformed => return Err("engine:transformed filter".into()),
+        // CR 712.6: the walk tests no status atom; refused by name.
+        Filter::Transformed => return Err(atom("transformed")),
     }
     Ok(())
 }

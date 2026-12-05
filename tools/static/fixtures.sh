@@ -27,6 +27,7 @@ expect() {
 
 expect no-std "can't find crate for \`std\`" tools/static/check.sh no-std "$F/nostd-uses-std/Cargo.toml"
 expect no-alloc "extern crate alloc" tools/static/no_alloc.sh "$F/alloc-in-submodule/src"
+expect std-outside-switch "extern crate std" tools/static/no_alloc.sh "$F/std-outside-switch/src"
 expect doctests "FAILED" tools/static/check.sh doctests "$F/doctest-fails/Cargo.toml"
 expect deny-licence "GPL-3.0-only" tools/static/check.sh deny "$F/bad-deps/Cargo.toml"
 expect deny-allowlist "not explicitly allowed" tools/static/check.sh deny "$F/bad-deps/Cargo.toml"

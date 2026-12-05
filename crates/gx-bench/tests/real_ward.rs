@@ -37,6 +37,7 @@ fn ward_creature(id: &str, syms: &str) -> Lowered {
             ..Card::default()
         },
         layout: Default::default(),
+        faces: Vec::new(),
         levels: Vec::new(),
         case: None,
     }
@@ -83,6 +84,7 @@ fn ward_life_creature(id: &str, n: i64) -> Lowered {
             ..Card::default()
         },
         layout: Default::default(),
+        faces: Vec::new(),
         levels: Vec::new(),
         case: None,
     }

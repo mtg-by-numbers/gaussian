@@ -7,7 +7,7 @@
 gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
-use gx_compile::layout::{compile, identity};
+use gx_compile::layout::{compile, identity, identity_of};
 use gx_compile::{effects, tokens};
 use gx_front::{lower, ogram};
 use gx_ir::ability::Ability;
@@ -103,7 +103,9 @@ fn every_row_carries_its_own_ability_tables() {
             Ok(row) => {
                 faces += 1;
                 if let Some(&want) = release.get(&l.oracle_id) {
-                    let now = identity(&l.card);
+                    // CR 903.4: a two-faced card's identity is both faces'.
+                    let all: Vec<&Card> = std::iter::once(&l.card).chain(&l.faces).collect();
+                    let now = identity_of(&all);
                     off_after += usize::from(now != want);
                     // CR 903.4c: reminder text is ignored, so a land whose
                     // only off colours are its basic land types' reminder

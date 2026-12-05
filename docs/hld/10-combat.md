@@ -189,14 +189,16 @@ restriction, requirement and cost into a check record of one of these kinds, and
 `gx-compile::combat` turns a card's `Rule::AttackTax` / `Rule::BlockTax` into an
 `AttackCost` / `BlockCost` record of the face's `Row::combat` (CR 508.1g-h, 509.1d),
 and a `Change::BlockedBy` into a `CantBeBlockedBy` record (CR 509.1b): the one
-restriction whose filter has no `chars` bit left to hold.
+restriction whose filter has no `chars` bit left to hold. A `Change::MaxBlockers`
+("can't be blocked by more than N creatures", CR 509.1b) is a `MaxBlockers` record
+with N in its first pip byte.
 A check's `flags` carry a game-state condition (CR 611.3a): `SOURCE_UNTAPPED`
 (CR 110.5) and `SOURCE_ATTACKING` (CR 506.4) are read by `combat::checks` when it
 collects the checks at a declaration step, and a check whose condition fails is
 not collected at all, so it neither forbids, requires nor charges.
 
 <details>
-<summary>Full numbers: algorithms, 11 rows</summary>
+<summary>Full numbers: algorithms, 12 rows</summary>
 
 | Kind | Scope | Example rules | Solver model |
 |---|---|---|---|
@@ -211,6 +213,7 @@ not collected at all, so it neither forbids, requires nor charges.
 | `Alone(subject, mode)` | declaration | "can't attack alone", "can attack only alone" (506.5) | case split, at most three cases |
 | `AttackCost`, `BlockCost` | pair | propaganda-style taxes (508.1g-j, 509.1d-f) | legal edge; no reward until the seat chooses to pay it, then a free edge with its reward |
 | `CantBeBlockedBy(who, by)` | pair | "can't be blocked by ..." (509.1b) | edge removed when the scope covers the attacker, its `who` it passes and its `by` the blocker |
+| `MaxBlockers(who, n)` | attacker | "can't be blocked by more than N creatures" (509.1b) | a block is offered only while the declared blockers of the attacker are below the least `n` of the checks that cover it and whose `who` it passes; a menace attacker with no blocker yet needs room for two (702.111b), so both together make it unblockable |
 
 </details>
 

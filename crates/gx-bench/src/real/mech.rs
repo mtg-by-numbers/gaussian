@@ -158,9 +158,10 @@ pub fn face(r: &Row, base: Face) -> Face {
 
 /// Each row's layer-0 face, with its keyword mechanics' bytes
 /// ([`face`]); the rows past the cards are token faces named by
-/// `tokens` (in order), a card's name id is its card id.
-pub(super) fn faces(rows: &[Row], tokens: &[u32]) -> Vec<Face> {
-    let first = rows.len() - tokens.len();
+/// `tokens` (in order) after the `cards` first rows; a card's name id is its
+/// card id and a back face's (a row past the tokens) is its own row id.
+pub(super) fn faces(rows: &[Row], tokens: &[u32], cards: usize) -> Vec<Face> {
+    let first = cards;
     rows.iter()
         .enumerate()
         .map(|(i, r)| {

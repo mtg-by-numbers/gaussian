@@ -61,6 +61,9 @@ pub(crate) fn status_bits(slot: &Slot, zone_b: u8, types: u16) -> u64 {
             && status::ATTACKING == 1 << 8
             && status::BLOCKING == 1 << 9
             && status::SICK == 1 << 6
+            // The filter's status atom: slot bit 7 lands at signature bit 6.
+            && gx_prog::filter::status::TRANSFORMED == 6
+            && status::TRANSFORMED >> 1 == 1 << gx_prog::filter::status::TRANSFORMED
     );
     let st = slot.status;
     let mut b =

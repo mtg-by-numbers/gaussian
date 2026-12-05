@@ -169,6 +169,9 @@ fn class(e: &TriggerEvent) -> Class {
         // The same engine event as a plain attack, so an alternative pair of
         // the two is never provably disjoint (CR 508.3a, 603.2c).
         T::AttacksDefender { .. } => Class::Other(0),
+        // Seam M1Z-14: a player's declaration of attackers is the same
+        // declaration (CR 508.1).
+        T::AttacksWith { .. } => Class::Other(0),
         T::Blocks(_) => Class::Other(1),
         T::BecomesTapped(_) => Class::Other(2),
         // CR 106.12a: a tap for mana is a `Tap` too (605.1b), so it is the

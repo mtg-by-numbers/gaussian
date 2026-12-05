@@ -85,6 +85,11 @@ pub(super) fn check_scoped_shard(
     shard: usize,
     shards: usize,
 ) {
+    assert!(
+        gx_state::mutant::LIVE
+            || run::engine::Mutation::variants().all(|m| m.engine_point().is_none()),
+        "engine points are compiled out; run the corpus in a debug build"
+    );
     for (m, ids, stems) in run::engine::Mutation::scoped()
         .enumerate()
         .filter(|(i, _)| i % shards == shard)

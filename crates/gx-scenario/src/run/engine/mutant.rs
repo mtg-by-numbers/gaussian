@@ -47,8 +47,8 @@ macro_rules! group {
     };
 }
 
-/// Expands optional `+ HOMES`, `+ SCOPED` and `+ PLAN` markers on a
-/// [`groups!`] entry.
+/// Expands optional `+ HOMES`, `+ SCOPED`, `+ POINTS` and `+ PLAN` markers
+/// on a [`groups!`] entry.
 macro_rules! group_opt {
     (@check) => {};
     (@check PLAN $($rest:ident)*) => {
@@ -68,6 +68,18 @@ macro_rules! group_opt {
     };
     (@check SCOPED $($rest:ident)*) => {
         group_opt!(@check $($rest)*);
+    };
+    (@check POINTS $($rest:ident)*) => {
+        group_opt!(@check $($rest)*);
+    };
+    (@points $file:ident $m:ident) => {
+        None
+    };
+    (@points $file:ident $m:ident POINTS $($rest:ident)*) => {
+        $file::POINTS.iter().find(|&&(v, _)| v == $m).map(|&(_, n)| n)
+    };
+    (@points $file:ident $m:ident $other:ident $($rest:ident)*) => {
+        group_opt!(@points $file $m $($rest)*)
     };
     (@homes $var:ident $file:ident) => {
         std::iter::empty::<(Mutation, &'static str)>()
@@ -160,6 +172,17 @@ macro_rules! groups {
                 match self {
                     Mutation::None => None,
                     $(Mutation::$var(_m) => group_opt!(@plan $file _m $($opt)*),)*
+                }
+            }
+
+            /// The gx-core engine point this wrong engine turns on for each
+            /// engine call (`gx_state::mutant::with`), named by its group's
+            /// `POINTS` table (the `+ POINTS` mark); `None` for the real
+            /// engine and for a group without engine points.
+            pub fn engine_point(self) -> Option<&'static str> {
+                match self {
+                    Mutation::None => None,
+                    $(Mutation::$var(_m) => group_opt!(@points $file _m $($opt)*),)*
                 }
             }
 

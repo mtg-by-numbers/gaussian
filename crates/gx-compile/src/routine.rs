@@ -73,6 +73,7 @@ mod sacrifice_any;
 mod seam;
 mod shield;
 pub(crate) mod targets;
+mod transform;
 
 pub(crate) use guards::{
     emit_guards, emit_skips, eval_guards, owner_needs_live_guard, patch_guards, patch_skips,
@@ -497,9 +498,9 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Untap(s) => each_obj(s, alone, false, t, c, |o| format!("UNTAP {o}"))?,
         Effect::Regenerate(s) => each_obj(s, alone, false, t, c, sacrifice::regenerate)?,
         Effect::SacrificeN { .. } => sacrifice::line(e, c, t)?,
-        Effect::Transform(_)
-        | Effect::Convert(_)
-        | Effect::UnlockDoor(_)
+        Effect::Transform(s) => transform::line(s, false, alone, t, c)?,
+        Effect::Convert(s) => transform::line(s, true, alone, t, c)?,
+        Effect::UnlockDoor(_)
         | Effect::LockOrUnlockDoor(_)
         | Effect::Prepare(_)
         | Effect::Unprepare(_) => return Err(seam::unbuilt(e)),

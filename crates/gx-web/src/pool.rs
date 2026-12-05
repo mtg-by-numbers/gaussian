@@ -251,7 +251,9 @@ impl Pool {
                 continue;
             };
             let name = *first.entry(l.name.as_str()).or_insert(k as u32 + 1);
-            let mut f = gx_compile::layout::deck_facts(NameId(name), &[&l.card]);
+            // CR 903.4: a two-faced card's facts count both faces.
+            let faces: Vec<_> = std::iter::once(&l.card).chain(&l.faces).collect();
+            let mut f = gx_compile::layout::deck_facts(NameId(name), &faces);
             f.legality = self.legality(&l.oracle_id);
             f.kinds = Kinds(bits);
             v.push(f);
