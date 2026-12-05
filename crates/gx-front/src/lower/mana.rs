@@ -13,12 +13,17 @@
 //! to activate abilities of sources of one (CR 106.6, 106.6a) to
 //! `AddManaMore`. The card-type restriction is the closed set of
 //! `gx_ir::mana::Use`, the corpus's most printed kinds; a lone `Subtype`
-//! filter is the subtype its units carry. A card-type restriction outside
-//! that set, riders on spending (`shape:mana when spent`), mana that lasts
-//! past its step (`shape:mana persists`), a choice with a restriction, and a
-//! colour with a card-type restriction are each refused by their own name; a
-//! fixed colour with a subtype restriction lowers, since the colour identity
-//! reads the production (`gx-compile` `layout::produced`).
+//! filter is the subtype its units carry, and `AllOf[CardType Creature,
+//! Subtype S]` is a creature spell of that subtype (`spell` `Creature`, both
+//! conditions: CR 106.6, 205.3). One mana of any colour is `Mana::Any`,
+//! which the compile splits into one ability per colour (CR 106.1, 605.1a).
+//! A card-type restriction outside that set, riders on spending (`shape:mana
+//! when spent`), mana that lasts past its step (`shape:mana persists`), the
+//! creature type its source chose (`shape:mana restriction chosen type`), a
+//! choice of other than the five colours, and a colour with a card-type
+//! restriction are each refused by their own name; a fixed colour with a
+//! subtype restriction lowers, since the colour identity reads the
+//! production (`gx-compile` `layout::produced`).
 //!
 //! Bumps [`VERSION`] (only its own: the cache key hashes every family's,
 //! `super::families::key`).
@@ -44,7 +49,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "mana/5";
+pub const VERSION: &str = "mana/6";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -224,9 +229,30 @@ fn filter_use(f: &Value) -> Result<Use, Refusal> {
     out.ok_or_else(|| shape("mana restriction filter"))
 }
 
+/// The subtype of a creature spell of one subtype, `AllOf[CardType Creature,
+/// Subtype S]` in either order (CR 106.6, 205.3); the creature type its
+/// source chose is refused by name, any other `AllOf` is not one.
+fn creature_of(f: &Value) -> Result<Option<&str>, Refusal> {
+    let Some([a, b]) = (kind(f) == Some("AllOf")).then(|| args(f).arr()).flatten() else {
+        return Ok(None);
+    };
+    let creature = |x: &Value| kind(x) == Some("CardType") && args(x).str() == Some("Creature");
+    let other = match (creature(a), creature(b)) {
+        (true, false) => b,
+        (false, true) => a,
+        _ => return Ok(None),
+    };
+    match kind(other) {
+        Some("Subtype") => Ok(args(other).str()),
+        Some("Chosen") => Err(shape("mana restriction chosen type")),
+        _ => Ok(None),
+    }
+}
+
 /// The (spell, ability, subtype) uses one restriction clause allows. A lone
 /// `Subtype` filter on `CastSpell` is the subtype the units may pay (CR
-/// 205.3, 106.6): any spell of it, so `spell` becomes `Use::Any`.
+/// 205.3, 106.6): any spell of it, so `spell` becomes `Use::Any`; a creature
+/// spell of one subtype ([`creature_of`]) keeps `Use::Creature` beside it.
 fn clause(
     c: &Value,
     spell: &mut Use,
@@ -244,7 +270,13 @@ fn clause(
             *subtype = Some(name.to_owned());
             (&mut *spell, Use::Any)
         }
-        "CastSpell" => (&mut *spell, filter_use(a)?),
+        "CastSpell" => match creature_of(a)? {
+            Some(name) => {
+                *subtype = Some(name.to_owned());
+                (&mut *spell, Use::Creature)
+            }
+            None => (&mut *spell, filter_use(a)?),
+        },
         "ActivateAbility" => (&mut *ability, filter_use(field(a, "sources"))?),
         "Persists" => return Err(shape("mana persists")),
         "WhenSpent" | "SpentOn" | "SpentGives" => return Err(shape("mana when spent")),
@@ -363,13 +395,17 @@ pub(super) fn add_mana(a: &Value) -> Result<Effect, Refusal> {
     Ok(Effect::AddMana(list))
 }
 
-/// The units a restricted production adds; a choice is refused (a choice has
-/// no ability per type to carry the class), and so is a colour unless the
-/// restriction names a spell subtype (CR 106.6): a colour is a printed symbol
-/// its card's colour identity reads (CR 903.4), which `gx-compile`
-/// `layout::produced` reads from `AddManaMore`.
+/// The units a restricted production adds. A choice of one of the five
+/// colours is `Mana::Any`, which the compile splits into one ability per
+/// colour (CR 106.1, 605.1a); any other choice is refused. A colour is
+/// refused unless the restriction names a spell subtype (CR 106.6): a colour
+/// is a printed symbol its card's colour identity reads (CR 903.4), which
+/// `gx-compile` `layout::produced` reads from `AddManaMore`; "any colour"
+/// prints none.
 fn mana_of(m: &Value, subtype: bool) -> Result<Vec<(Mana, u8)>, Refusal> {
+    const FIVE: [Mana; 5] = [Mana::W, Mana::U, Mana::B, Mana::R, Mana::G];
     match prod(m, 1)? {
+        Prod::Choice(colours, n) if colours == FIVE => Ok(vec![(Mana::Any, n)]),
         Prod::Choice(..) => Err(shape("mana restricted choice")),
         Prod::Counted(..) => Err(shape("mana counted restriction")),
         Prod::Fixed(v) if v.iter().any(|(c, _)| *c == Mana::Chosen) => {

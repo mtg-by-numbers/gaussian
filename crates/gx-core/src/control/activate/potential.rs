@@ -15,7 +15,8 @@ pub(crate) use slot::{SlotMana, slot_mana, unmerge_unit};
 use slot::{SourceKind, flex_unit_of, lost_ab, source, source_tracked};
 
 use branch::{
-    has_branch, is_flow_op, merge_branched, one_unit_branched, unmerge_branched, unmerge_units,
+    has_branch, is_flow_op, merge_branched, merge_counted, one_unit_branched, unmerge_branched,
+    unmerge_units,
 };
 use gx_prog::spell::Ability;
 use gx_state::event::mana as unit;
@@ -148,7 +149,8 @@ pub(super) fn free(ab: &Ability<'_>) -> bool {
 
 /// Adds every guaranteed constant `ADD_MANA` of `ab` to `cells` (exact sum for
 /// unbranched routines; the yield of the arm a proved predicate takes, else the
-/// minimum across `if / else` branches).
+/// minimum across `if / else` branches), and an unbranched one counted from the
+/// board ([`merge_counted`], CR 605.3b).
 pub(super) fn merge_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     cells: &mut [u32; unit::CELLS],
@@ -156,7 +158,7 @@ pub(super) fn merge_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     seat: u8,
     chosen: u8,
 ) {
-    let mut first = None;
+    let (mut first, mut counted) = (None, false);
     for &op in ab.effect.ops {
         match classify_op(op, ab.effect.consts, chosen) {
             ManaOp::Add(w) => {
@@ -172,11 +174,14 @@ pub(super) fn merge_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
                 merge_branched(cx, cells, ab, seat, chosen);
                 return;
             }
-            ManaOp::Other => {}
+            ManaOp::Other => counted |= op.opcode == gx_prog::op::Opcode::AddMana as u8,
         }
     }
     if let Some(w) = first {
         mana::merge(cells, w);
+    }
+    if counted {
+        merge_counted(cx, cells, ab, seat);
     }
 }
 

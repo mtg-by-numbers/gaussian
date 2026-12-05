@@ -127,7 +127,7 @@ groups! {
     m1p_fight::M1pFight + HOMES + SCOPED + PLAN,
     m1p_addcost::M1pAddcost + HOMES + SCOPED + PLAN + POINTS,
     m1p_costred::M1pCostred + HOMES + SCOPED + PLAN + POINTS,
-    m1p_mana::M1pMana + HOMES + SCOPED + PLAN,
+    m1p_mana::M1pMana + HOMES + SCOPED + PLAN + POINTS,
     m1p_subject::M1pSubject + HOMES + SCOPED + PLAN,
     m1p_targets::M1pTargets + HOMES + SCOPED + PLAN,
     m1p_delayed::M1pDelayed + HOMES + SCOPED + PLAN,

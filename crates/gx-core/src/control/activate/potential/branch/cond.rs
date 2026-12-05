@@ -74,6 +74,25 @@ pub(super) fn taken_arm<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     Some(reg_value(cx, ops, consts, seat, r, jump_pc, DEPTH)? != 0)
 }
 
+/// The word the `ADD_MANA` at `at` adds when its amount register is computed
+/// from the board alone: a count of objects times a constant, as
+/// `gx-compile::routine::mana::counted` emits it for "add {G} for each Elf
+/// you control" (CR 106.4, 605.3b), with the arithmetic `crate::exec` runs.
+/// `None` for a constant amount or a register this walk cannot read.
+pub(super) fn counted_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ops: &[Op],
+    consts: &[u32],
+    seat: u8,
+    at: usize,
+) -> Option<u32> {
+    let ins = Instr::decode(*ops.get(at)?).ok()?;
+    let (Opcode::AddMana, Some(&Arg::Reg(r))) = (ins.op, ins.args.get(1)) else {
+        return None;
+    };
+    reg_value(cx, ops, consts, seat, r, at, DEPTH)
+}
+
 /// The value register `r` holds when the op at `at` reads it: the nearest
 /// preceding op that writes it, and no control flow in between (see the
 /// module doc for why the range is straight-line).
@@ -262,6 +281,7 @@ fn op_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         Opcode::Add
         | Opcode::Sub
+        | Opcode::Mul
         | Opcode::Min
         | Opcode::Max
         | Opcode::Eq
@@ -277,12 +297,13 @@ fn op_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// `op` over `x` and `y`, as `crate::exec::arith` computes it: wrapping for
-/// `ADD` and `SUB`, signed for `MIN`, `MAX`, `LT` and `LE` (CR 107.1).
+/// `ADD`, `SUB` and `MUL`, signed for `MIN`, `MAX`, `LT` and `LE` (CR 107.1).
 fn arith(op: Opcode, x: u32, y: u32) -> u32 {
     let (sx, sy) = (x as i32, y as i32);
     match op {
         Opcode::Add => x.wrapping_add(y),
         Opcode::Sub => x.wrapping_sub(y),
+        Opcode::Mul => x.wrapping_mul(y),
         Opcode::Min => sx.min(sy) as u32,
         Opcode::Max => sx.max(sy) as u32,
         Opcode::Eq => u32::from(x == y),
