@@ -539,6 +539,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::CreateEmblem(_) => m1p::loyalty::not_built()?,
         Effect::DieExileThisTurn(_) | Effect::PreventToObject(_) => m1p::created::line(e, c, t)?,
         Effect::ReturnAtNextEndStep { .. } => m1p::delayed::not_built()?,
+        Effect::CreateTokenCopies(k) => m1p::copytok::line(k, c, t)?,
     }
     Ok(())
 }
