@@ -149,7 +149,7 @@ impl Exec<'_> {
             // CR 701.20, 401.4: look at the top cards and take some (M1P look lane).
             Opcode::LookArrange => self.m1p_look_step(at, Opcode::LookArrange)?,
             // CR 500.8, 506.1: an additional combat phase (M1P combat lane).
-            Opcode::AddCombat => self.m1p_combat_step(at, Opcode::AddCombat)?,
+            Opcode::AddCombat => self.m1p_combat_step(g, at)?,
             // CR 701.14a: two objects fight (M1P fight lane).
             Opcode::Fight => self.m1p_fight_step(at, Opcode::Fight)?,
             // CR 614.1a: exile instead of dying this turn (M1P created lane).

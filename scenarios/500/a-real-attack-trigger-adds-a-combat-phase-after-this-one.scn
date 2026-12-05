@@ -1,0 +1,90 @@
+# Four seats. A real creature (Oracle id d4f28a4b-d821-4132-bdec-4c528318f8e2):
+# "Whenever this creature attacks, you may pay {5}{R}{R}. If you do, untap all
+# attacking creatures and after this phase, there is an additional combat
+# phase." The added phase goes directly after the combat phase the trigger
+# resolved in (CR 500.8): the first end of combat step is followed by a second
+# beginning of combat step, not by the postcombat main phase. In the second
+# combat the lands that paid are still tapped, so nothing is paid and no
+# third combat follows.
+scenario a-real-attack-trigger-adds-a-combat-phase-after-this-one
+cites 500.8
+source cr-rule 500.8
+seats 4
+format commander
+tag combat turn trigger oracle multiplayer
+def "Stand-in Charger" oracle d4f28a4b-d821-4132-bdec-4c528318f8e2
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Charger" as @charger
+card p1 battlefield "Red Peak" as @m1
+card p1 battlefield "Red Peak" as @m2
+card p1 battlefield "Red Peak" as @m3
+card p1 battlefield "Red Peak" as @m4
+card p1 battlefield "Red Peak" as @m5
+card p1 battlefield "Red Peak" as @m6
+card p1 battlefield "Red Peak" as @m7
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @charger p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 activate @m1
+p1 activate @m2
+p1 activate @m3
+p1 activate @m4
+p1 activate @m5
+p1 activate @m6
+p1 activate @m7
+
+[expect]
+decision p1 priority attackers
+untapped @charger
+
+[actions]
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+life p2 35
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @charger p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main2
+life p3 35

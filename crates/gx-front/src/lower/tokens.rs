@@ -259,6 +259,10 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
     if let Some(r) = super::transform::action(a) {
         return r.map(|e| vec![e]);
     }
+    // A lane's keyword action (`lanes::Hooks::effect` asked with `Keyword`).
+    if let Some(r) = super::lanes::effect("Keyword", a) {
+        return r.map(|e| vec![e]);
+    }
     let Some(inv) = act.get("Investigate") else {
         let name = act
             .str()
