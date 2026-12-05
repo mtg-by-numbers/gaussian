@@ -30,6 +30,9 @@ group! {
     /// The listing counts a tap of the alternative cost that leaves its mana
     /// unpayable (CR 601.2b). Engine point `alt-listing-tap-ignores-mana`.
     AltListingTapIgnoresMana,
+    /// A cast that needed its card's own flash-for permission skips the
+    /// surcharge (CR 601.3c). Engine point `flash-for-surcharge-unpaid`.
+    FlashForSurchargeUnpaid,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -40,6 +43,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AltPrintedOfferedUnpayable, "alt-printed-offered-unpayable"),
     (M::AltCostConditionIgnored, "alt-cost-condition-ignored"),
     (M::AltListingTapIgnoresMana, "alt-listing-tap-ignores-mana"),
+    (M::FlashForSurchargeUnpaid, "flash-for-surcharge-unpaid"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -85,6 +89,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2f"],
         &["a-spell-payable-only-by-its-alternative-cost-is-listed"],
     ),
+    (
+        M::FlashForSurchargeUnpaid,
+        &["601.3c"],
+        &["a-flash-permission-for-more-is-paid-only-when-used"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -95,6 +104,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AltPrintedOfferedUnpayable, "gx-core::control::cast::origin"),
     (M::AltCostConditionIgnored, "gx-core::control::cast::affinity"),
     (M::AltListingTapIgnoresMana, "gx-core::control::cast::origin"),
+    (
+        M::FlashForSurchargeUnpaid,
+        "gx-core::control::cast::flash_for",
+    ),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

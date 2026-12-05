@@ -245,6 +245,18 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             crate::routine::m1p::costred::conditional(cond, rule, st, &rows.records)?
         }
         // CR 601.3, 117.1a: one face names one turn it may be cast from.
+        // CR 601.3c, 702.8a: cast as though it had flash for a surcharge,
+        // one permission a face.
+        Casting::FlashFor(m) => {
+            if rows.records.iter().any(prog::Casting::flash_for) {
+                return Err("engine:flash for count".into());
+            }
+            prog::Casting {
+                flags: flag::FLASH_FOR,
+                pips: pips_of(m)?,
+                ..Default::default()
+            }
+        }
         Casting::OnlyAfterTurn(n) => {
             if *n < 2 || rows.records.iter().any(|r| r.after_turn() != 0) {
                 return Err("engine:cast turn bound".into());

@@ -39,6 +39,11 @@ pub mod flag {
     /// of the permanents of a type in [`super::Casting::per_types`] its caster
     /// controls, CR 601.2f.
     pub const PER_POWER: u16 = 128;
+    /// Its caster may cast it as though it had flash by paying
+    /// [`super::Casting::pips`] more (CR 601.3c, 702.8a): the surcharge
+    /// joins the total only when the cast needed the permission. (8192 is
+    /// the cost choice's, CHUNK-m1plus-costs2.)
+    pub const FLASH_FOR: u16 = 16384;
     /// The caster may tap an untapped permanent it controls whose card types
     /// meet [`super::Casting::per_types`] instead of paying one pip whose bit
     /// is set in [`super::Casting::pips`] (used as a 0/1 mask: W U B R G C S
@@ -222,6 +227,12 @@ impl Casting {
     /// paying pips in [`Self::pips`] (CR 702.51a convoke, 702.126a improvise).
     pub const fn tap_pay(&self) -> bool {
         self.flags & flag::TAP_PAY != 0
+    }
+
+    /// Whether this record lets its caster cast the face as though it had
+    /// flash for the surcharge [`Self::pips`] ([`flag::FLASH_FOR`]).
+    pub const fn flash_for(&self) -> bool {
+        self.flags & flag::FLASH_FOR != 0
     }
 
     /// Whether this record is an alternative cost the caster may pay instead

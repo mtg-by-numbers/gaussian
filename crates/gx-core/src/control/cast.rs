@@ -55,6 +55,7 @@ pub(crate) mod costs;
 mod facedown;
 pub(in crate::control) mod faces;
 mod flash;
+mod flash_for;
 mod flex;
 mod fused_cost;
 mod gift;
@@ -358,12 +359,16 @@ fn castable_card<
     if !legend::legendary_allowed(cx, seat, printed.types, printed.supertypes)? {
         return Ok(false);
     }
+    // CR 601.3c: a card's own flash-for permission prices its surcharge in.
+    let mut ff = None;
     if spell.timing == Timing::Sorcery
         && printed.keywords & gx_view::chars::kw::FLASH == 0
         && !memo.sorcery_ok(cx, seat, (card, face))?
+        && !flash_for::listed(cx, (card, face), spell, &mut ff)
     {
         return Ok(false);
     }
+    let spell = ff.as_ref().unwrap_or(spell);
     if late && turn_bound::refuses(cx, memo, seat, (card, face))? {
         return Ok(false);
     }
@@ -738,13 +743,5 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 use super::pay;
 pub use super::pay::ABANDON;
 mod asked;
+use asked::ask;
 pub use asked::{Asked, asked, asked_admit};
-
-/// A `Choose`-class decision for the caster, posed by this frame.
-fn ask(seat: u8) -> Flow {
-    Flow::Decide(Ask {
-        seat,
-        answerer: seat,
-        kind: DecisionKind::Choose,
-    })
-}

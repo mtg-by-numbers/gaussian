@@ -165,3 +165,12 @@ pub fn asked_admit<G: EmitStore>(
         _ => 0,
     }
 }
+
+/// A `Choose`-class decision for the caster, posed by this frame.
+pub(super) fn ask(seat: u8) -> Flow {
+    Flow::Decide(Ask {
+        seat,
+        answerer: seat,
+        kind: DecisionKind::Choose,
+    })
+}

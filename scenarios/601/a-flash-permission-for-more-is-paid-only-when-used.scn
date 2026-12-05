@@ -1,0 +1,46 @@
+# A real creature card says "You may cast this spell as though it had flash
+# if you pay {2} more to cast it." (CR 601.3c: cast as though it had flash
+# only by paying an additional cost, which the player must be able to pay;
+# 702.8a). Cast in its
+# controller's main phase with an empty stack it needs no permission and pays
+# its printed {U}{U}. Cast while a spell is on the stack it needs the
+# permission and pays {2}{U}{U} (CR 601.2f: the total cost is the mana cost
+# plus additional costs). With only {U}{U} left at that timing, it is not
+# castable.
+scenario a-flash-permission-for-more-is-paid-only-when-used
+cites 601.3c
+source cr-rule 601.3c
+seats 4
+format commander
+tag cast cost timing oracle multiplayer
+def "Tide Herald" oracle 9f5277e8-1cbe-478c-a8bc-ac028f13305e
+
+[setup]
+card p1 hand "Tide Herald" as @first
+card p1 hand "Tide Herald" as @second
+card p1 hand "Tide Herald" as @third
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {U}{U}{U}{U}{U}{U}{U}{U}
+turn p1 main1
+priority p1
+
+# Sorcery timing: the printed cost.
+[actions]
+p1 cast @first
+
+[expect]
+zone @first stack
+pool p1 6
+castable @second
+
+# A spell on the stack: the permission, and {2} more.
+[actions]
+p1 cast @second
+
+[expect]
+zone @second stack
+pool p1 2
+not-castable @third

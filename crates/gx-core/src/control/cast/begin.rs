@@ -59,6 +59,9 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let s = r.slots.get(slot as usize).ok_or(StepError::OutOfRange)?;
     let from = target::code_of(s.zone, r.n).unwrap_or(crate::exec::zone_code::HAND);
     let (incarnation, obj) = (s.incarnation, slot);
+    // CR 601.3c: whether the cast needs the card's own flash-for permission,
+    // read before the card moves.
+    let flags = flags | super::flash_for::begin_flag(cx, seat, (slot, face))?;
     let obj = ObjRef {
         slot: obj,
         incarnation,
