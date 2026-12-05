@@ -155,7 +155,14 @@ fn gather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(s) = r.slots.get(si) else {
             continue;
         };
-        let Some(ctl) = gx_view::chars::controller_at(&view, si) else {
+        // CR 303.4e: an attached permanent keeps its own controller. Engine
+        // point: the wrong engine gives it its host's.
+        let at = if gx_state::mutant::on("attached-follows-host-control") {
+            store::resolve(r.slots, ObjRef::from_u32(s.attached)).map_or(si, usize::from)
+        } else {
+            si
+        };
+        let Some(ctl) = gx_view::chars::controller_at(&view, at) else {
             continue;
         };
         if ctl == s.controller() {

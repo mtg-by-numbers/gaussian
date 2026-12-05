@@ -340,6 +340,11 @@ pub(super) fn pref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         }
     }
     let live = cx.live_mask();
+    // Engine point (CR 802.3a): the wrong engine reads a requirement that
+    // names no player as naming the next opponent in turn order.
+    if gx_state::mutant::on("requirement-names-next-opponent") {
+        name_next(&mut p, seat, live, cx.seats().min(SEATS));
+    }
     for s in 0..cx.seats().min(SEATS) {
         if s != usize::from(seat)
             && live & (1 << s) != 0
@@ -368,4 +373,24 @@ pub(super) fn pref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         }
     }
     p
+}
+
+/// The wrong engine's reading of a requirement that names no player (CR
+/// 802.3a): as if every live opponent but the next in turn order after
+/// `seat` had goaded the creature, so only that opponent obeys it.
+#[cold]
+#[inline(never)]
+fn name_next(p: &mut Pref, seat: u8, live: u8, n: usize) {
+    let next = (1..n)
+        .map(|k| (usize::from(seat) + k) % n)
+        .find(|&s| live & (1 << s) != 0);
+    for s in (0..n).filter(|&s| s != usize::from(seat) && Some(s) != next) {
+        if live & (1 << s) != 0
+            && let Some(c) = p.goads.get_mut(s)
+            && *c == 0
+        {
+            *c = 1;
+            p.total += 1;
+        }
+    }
 }

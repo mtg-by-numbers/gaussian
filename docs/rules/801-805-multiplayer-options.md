@@ -48,7 +48,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 802.2 | Every opponent is a defending player | `gx-core::control::combat` defending set = opponents minus left mask | `frame` | follows |
 | 802.2a | "Defending player" means the one an attacker attacks | `gx-compile::filter` ctx operand resolves per attacker | `compile` | follows |
 | 802.3 | Each attacker chooses a player, planeswalker or battle | `gx-core::control::combat` per-attacker target | `decision` | follows |
-| 802.3a | Restrictions not naming a player apply to the whole group | `gx-core::control::combat` group check | `check` | partial: known approximation |
+| 802.3a | Restrictions not naming a player apply to the whole group | `gx-core::control::combat` group check: `combat::require::pref` lets a requirement that names no player ("attacks each combat if able", `ch_flag::MUST_ATTACK`) be obeyed at any defending player or planeswalker; scenario `a-requirement-naming-no-player-is-met-at-any-defender` (four seats), mutant `RequirementNamesNextOpponent` (`rules_r7`) | `check` | partial: known approximation; gx partial: the first sentence (a requirement naming no player) is proven; no restriction names a player (`cant-attack` is per creature) and goad's requirement (701.15b) is the only one that names one (queued as RS-802-3a) |
 | 802.3b | A band attacks one player, planeswalker or battle | `gx-core::control::combat` band check | `check` | follows |
 | 802.4 | Defending players declare blockers in APNAP order | `gx-core::control::combat` APNAP declaration rounds | `frame` | follows |
 | 802.4a | Block only with your creatures, only attackers of you or yours | `gx-core::control::combat` block legality | `check` | follows |

@@ -407,7 +407,13 @@ fn read_plan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Plan {
     let turn_no = cx.read(f.at as usize + TURN_NO, 4) as u32;
     let seat = cx.read(f.at as usize + ACTIVE, 1) as usize;
-    let n = cx.seats() as u8;
+    // CR 800.1: a game is multiplayer by the seats it began with. Engine
+    // point: the wrong engine counts the seats still in the game.
+    let n = if gx_state::mutant::on("multiplayer-by-live-seats") {
+        cx.live_mask().count_ones() as u8
+    } else {
+        cx.seats() as u8
+    };
     let attackers = step::attackers_declared(cx.g);
     let r = cx.g.regions();
     // CR 103.8a: the format row says whether the starting seat draws
