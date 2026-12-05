@@ -88,9 +88,10 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             let mut avail = [0u32; MAX_CANDIDATES];
             let n_cand = usize::from(pt.cands.n);
             let pass = self.offered(node, n_cand, sim, out);
+            let cap = sim.cap_for(self.tree.node(node).seat);
             let (a, cut) = self
                 .tree
-                .visit(node, pt.cands.keys().take(pass), sim.cap, &mut avail);
+                .visit(node, pt.cands.keys().take(pass), cap, &mut avail);
             out.cut += cut;
             let Some(e) = self.tree.select(node, &avail[..a]) else {
                 return false;
@@ -220,8 +221,13 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         pt: &mut Point,
     ) -> Option<At> {
         loop {
+            let stop_at = if sim.cfg.opponent_nodes {
+                ALL_SEATS
+            } else {
+                1 << sim.searching
+            };
             let wcfg = WalkCfg {
-                stop_at: ALL_SEATS,
+                stop_at,
                 cap: sim.cfg.walk_cap.saturating_sub(sim.spent),
             };
             let r = walk::walk(
@@ -247,7 +253,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 &d,
                 &mut pt.codes,
             );
-            let (cands, plans) = self.point(&d, &pt.codes[..pt.n], sim);
+            let (cands, plans, base) = self.point(&d, &pt.codes[..pt.n], sim);
             pt.cands = cands;
             pt.plans = plans;
             pt.plan = Plan::default();
@@ -260,15 +266,26 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                     let c = pt.cands.c[0];
                     o = self.play(&d, &pt.codes[..pt.n], c, None, sim, out)?.0;
                 }
+                _ if sim.cfg.skip_pass
+                    && walk::skippable(&mut self.world.g, &d, &pt.codes[..pt.n], base) =>
+                {
+                    // The base passes in a window this arm does not search:
+                    // play it as a single-candidate point, not a node.
+                    out.skipped += 1;
+                    let c = pt.cands.c[0];
+                    o = self.play(&d, &pt.codes[..pt.n], c, None, sim, out)?.0;
+                }
                 _ => return Some(r.at),
             }
         }
     }
 
-    /// The candidates at a searched point of this world: the base answer is
-    /// asked of a probe clone of the acting seat's policy.
-    fn point(&mut self, dec: &Decision, codes: &[u32], sim: &Sim) -> (Cands, Plans) {
-        let (searching, cap, state) = (sim.searching, sim.cap, sim.cfg.edge_state);
+    /// The candidates at a searched point of this world, and the base answer
+    /// (asked of a probe clone of the acting seat's policy). An opponent's
+    /// point keeps at most `opponent_limit` of them.
+    fn point(&mut self, dec: &Decision, codes: &[u32], sim: &Sim) -> (Cands, Plans, u16) {
+        let (searching, cap, state) =
+            (sim.searching, sim.cap_for(dec.answerer), sim.cfg.edge_state);
         let s = usize::from(dec.answerer);
         self.probe.clone_from(&self.pols[s]);
         let pcx = self.pcx(dec.answerer, sim.seed, sim.ord);
@@ -284,6 +301,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             return (
                 macro_candidates(&self.world.g, dec, searching, codes, base, cap),
                 Plans::default(),
+                base,
             );
         }
         let ask = Ask {
@@ -298,11 +316,13 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         let World { g, d, x, .. } = &mut self.world;
         let mut buf = Buf { g, d, x };
         if max > 1 {
-            pay::planned(&mut buf, self.program, &ask, max)
+            let (c, p) = pay::planned(&mut buf, self.program, &ask, max);
+            (c, p, base)
         } else {
             (
                 candidates(&*buf.g, dec, searching, codes, base, cap, state),
                 Plans::default(),
+                base,
             )
         }
     }
