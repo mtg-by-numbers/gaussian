@@ -21,6 +21,7 @@
 
 use crate::filter::{Refusal, Subtypes, type_bit};
 use crate::statics::{Op, PartRow, Scope};
+use crate::toggle;
 use gx_ir::cda::{Cda, CdaChange, Mode, Types};
 use gx_ir::filter::{CardType, Colour};
 use gx_ir::value::Value;
@@ -140,7 +141,11 @@ fn count_part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
     };
     match count_arg(v, st) {
         Some(arg) if x.cda && sc.self_only => Ok(PartRow {
-            op: Op::SetPtCount(arg),
+            op: if toggle::on("cda-size-as-modifier") {
+                Op::ModPtCount(arg)
+            } else {
+                Op::SetPtCount(arg)
+            },
             scope: *sc,
         }),
         _ => Err("engine:cda count".into()),

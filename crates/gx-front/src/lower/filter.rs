@@ -61,6 +61,7 @@ pub fn card_type(n: &str) -> Result<CardType, Refusal> {
         "Land" => T::Land,
         "Phenomenon" => T::Phenomenon,
         "Plane" => T::Plane,
+        "Planeswalker" if crate::toggle::on("permanent-card-planeswalker-as-sorcery") => T::Sorcery,
         "Planeswalker" => T::Planeswalker,
         "Scheme" => T::Scheme,
         "Sorcery" => T::Sorcery,
@@ -428,6 +429,7 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
                 Filter::Compare(prop(p)?, c, n)
             }
         }
+        Some("Token") if crate::toggle::on("token-filter-reads-spell") => Filter::Spell,
         Some("Token") => Filter::Token,
         Some("Tapped") => Filter::Tapped,
         Some("Attacking") => Filter::Attacking,

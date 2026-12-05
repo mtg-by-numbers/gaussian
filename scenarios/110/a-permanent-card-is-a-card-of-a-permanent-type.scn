@@ -1,0 +1,47 @@
+# The term "permanent card" refers to a card that could be put onto the
+# battlefield: an artifact, battle, creature, enchantment, land, or
+# planeswalker card (CR 110.4a). A real "return target permanent card from
+# your graveyard" spell offers an artifact, a creature, an enchantment and a
+# land card, and does not offer a sorcery or an instant card. (No battle or
+# planeswalker card is lowerable yet, so those two types are not shown.)
+scenario a-permanent-card-is-a-card-of-a-permanent-type
+cites 110.4a
+source cr-rule 110.4a
+seats 4
+format commander
+tag filter card-type oracle
+def "Grave Recall" oracle 05d1e797-bda2-4411-a546-919493768650
+def "Plain Bear" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+def "Pale Flat" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Rune Brace" oracle 00573e77-8ff6-4acb-8683-8827d965288f
+def "Faint Veil" oracle 0006faf6-7a61-426c-9034-579f2cfcfa83
+def "Pale Purge" oracle 0012bc78-e69d-4a67-a302-e5fe0dfd4407
+def "Thin Snare" oracle 1a0770e6-b093-4439-baff-6889a50ba12e
+
+[setup]
+card p1 hand "Grave Recall" as @recall
+card p1 graveyard "Plain Bear" as @creature
+card p1 graveyard "Pale Flat" as @land
+card p1 graveyard "Rune Brace" as @artifact
+card p1 graveyard "Faint Veil" as @enchantment
+card p1 graveyard "Pale Purge" as @sorcery
+card p1 graveyard "Thin Snare" as @instant
+mana p1 {1}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @recall
+
+[expect]
+decision p1 choose
+offered choose @creature
+offered choose @land
+offered choose @artifact
+offered choose @enchantment
+not-offered choose @sorcery
+not-offered choose @instant

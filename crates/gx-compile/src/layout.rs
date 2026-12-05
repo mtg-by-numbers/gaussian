@@ -618,7 +618,7 @@ pub(crate) fn compile_with(
         colours,
         power: c.pt.map_or(0, |p| p.0),
         toughness: c.pt.map_or(0, |p| p.1),
-        mana_value: c.cost.map_or(0, |m| m.value()),
+        mana_value: c.cost.map_or(0, colours::mana_value),
         subtypes,
         cost,
         no_cost: c.cost.is_none(),
@@ -664,24 +664,7 @@ fn land_types(c: &Card) -> u8 {
 
 /// The WUBRG bits of a mana cost's coloured symbols (fixed pips + side-list).
 fn cost_colours(m: &gx_ir::cost::ManaCost) -> u8 {
-    m.colour_mask()
-}
-
-/// Whether ability `a` is the intrinsic mana ability of one of the basic
-/// land types in `lands` (CR 305.6): `{T}` for one mana of that type's
-/// colour, which is reminder text and gives no identity (CR 903.4c).
-fn intrinsic(a: &Ability, lands: u8) -> bool {
-    use gx_ir::effect::Effect;
-    let Ability::Activated { cost, body, .. } = a else {
-        return false;
-    };
-    match body.effects.as_slice() {
-        [Effect::AddMana(v)] if cost.parts == [CostPart::Tap] => match v.as_slice() {
-            [(m, 1)] => (*m as u8) < 5 && lands & 1 << (*m as u8) != 0,
-            _ => false,
-        },
-        _ => false,
-    }
+    colours::cost_mask(m)
 }
 
 /// The mana colours a face's abilities and spell effect could add, WUBRG bits, past its
@@ -694,7 +677,7 @@ fn produced(c: &Card, choices: bool) -> u8 {
     use gx_ir::effect::{Effect, Mana};
     let lands = land_types(c);
     let mut out = 0u8;
-    for a in c.abilities.iter().filter(|a| !intrinsic(a, lands)) {
+    for a in c.abilities.iter().filter(|a| !colours::intrinsic(a, lands)) {
         if let Ability::Activated { body, .. }
         | Ability::Triggered { body, .. }
         | Ability::Spell(body) = a

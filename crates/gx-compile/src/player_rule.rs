@@ -49,7 +49,11 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
     Ok(match c {
         Change::Rule(x) => match **x {
             Rule::NoMaxHandSize => PlayerRule {
-                kind: kind::NO_MAX_HAND,
+                kind: if crate::toggle::on("no-max-hand-grants-nothing") {
+                    kind::NONE
+                } else {
+                    kind::NO_MAX_HAND
+                },
                 ..PlayerRule::NONE
             },
             Rule::ExtraLands(n) if n > 0 => PlayerRule {
