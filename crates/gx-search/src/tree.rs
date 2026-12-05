@@ -132,6 +132,9 @@ pub struct Outcome {
     /// Plan edges that left mana in the pool when the cast was reached: it
     /// floated until the step ended (CR 500.4).
     pub plan_float: u32,
+    /// Plan edges whose pre-tap left exactly the plan's total in the pool when
+    /// the cast was reached: the plans played with nothing short or floating.
+    pub plan_exact: u32,
     /// Two plans of one cast with one 16-bit signature: the first was kept.
     pub plan_merged: u32,
     /// Codes keyed by their raw operand.
@@ -199,6 +202,7 @@ impl Default for Outcome {
             macro_failed: 0,
             plan_short: 0,
             plan_float: 0,
+            plan_exact: 0,
             plan_merged: 0,
             raw_keyed: 0,
             nodes: 0,

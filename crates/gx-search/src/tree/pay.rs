@@ -505,8 +505,8 @@ pub fn plan_step(g: &mut St, codes: &[u32], plan: &Plan) -> Option<u16> {
 }
 
 /// Counts what a plan's pre-tap left in the pool as the cast is reached: it
-/// covers the plan's total with mana to spare (`plan_float`, which floats
-/// until the step ends, CR 500.4) or it does not (`plan_short`, the rule pays
+/// covers the plan's total exactly (`plan_exact`), with mana to spare
+/// (`plan_float`, which floats until the step ends, CR 500.4) or it does not (`plan_short`, the rule pays
 /// the rest).
 pub fn count_pool(g: &mut St, seat: u8, p: &Plan, out: &mut Outcome) {
     let supply = Supply::of(mana::pool(g, seat));
@@ -514,6 +514,8 @@ pub fn count_pool(g: &mut St, seat: u8, p: &Plan, out: &mut Outcome) {
         let pips: u32 = p.pips.iter().map(|&x| u32::from(x)).sum();
         if supply.units() > pips {
             out.plan_float += 1;
+        } else {
+            out.plan_exact += 1;
         }
     } else {
         out.plan_short += 1;
