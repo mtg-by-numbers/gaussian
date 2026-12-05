@@ -69,6 +69,9 @@ pub enum Cond {
     /// declare attackers step", wrapped in [`Cond::OnEvent`] so it is tested
     /// when the event occurs (CR 603.2, 603.4).
     DuringStep(Step),
+    // M1P-0b (seam M1P)
+    /// The player is the active player (CR 102.1).
+    ActivePlayerIs(PlayerRef),
 }
 
 /// What a player has more of than another (CR 603.4): their life total, or

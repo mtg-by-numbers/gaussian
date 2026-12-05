@@ -22,6 +22,10 @@ pub const MULTI: usize = 8;
 pub const ALTS: usize = 4;
 /// `alt_mask` value of an alternative whose unit pays only a generic pip.
 pub const GEN_ONLY: u8 = 0x80;
+/// `alt_mask` flag of an alternative whose `alt_amt` units are all of one
+/// type, chosen once per source among the mask's type bits ("two mana of any
+/// one colour", CR 106.1): never one unit of each.
+pub const ONE_TYPE: u8 = 0x40;
 
 /// A seat's multi-unit alternative sources, grouped into counted buckets: each
 /// bucket holds `count[b]` identical sources, each of which picks one
@@ -301,6 +305,9 @@ fn choice_pays(
     // `Flex`; generic-only units shave generic pips off a local cost.
     let mut flex = s.flex;
     let mut left = *pips;
+    // One-type alternatives, each source's type picked below (CR 106.1).
+    let mut one = [OneType::default(); MULTI];
+    let mut one_n = 0;
     for b in 0..nb {
         let m = usize::from(s.multi.n_alts.get(b).copied().unwrap_or(0)).min(ALTS);
         let (Some(split), Some(keys), Some(amts), Some(masks)) = (
@@ -330,6 +337,18 @@ fn choice_pays(
                         *g -= take as u8;
                     }
                 }
+                mask if mask & ONE_TYPE != 0 => {
+                    let Some(o) = one.get_mut(one_n) else {
+                        return false;
+                    };
+                    *o = OneType {
+                        key,
+                        mask: mask & super::TYPE_BITS,
+                        amt,
+                        left: u8::try_from(k).unwrap_or(u8::MAX),
+                    };
+                    one_n += 1;
+                }
                 mask => {
                     for _ in 0..k.saturating_mul(usize::from(amt)) {
                         if !flex.push_counted(key, mask) {
@@ -340,13 +359,77 @@ fn choice_pays(
             }
         }
     }
-    if flex.len == 0 {
-        super::pays_cells(&cells, &left, admit)
-    } else {
-        let mut sup = Supply::of(cells);
-        sup.flex = flex;
-        super::plan_flex(&sup, &left, admit).is_some()
+    let mut leaf = |cells: &[u32; mana::CELLS]| {
+        if flex.len == 0 {
+            super::pays_cells(cells, &left, admit)
+        } else {
+            let mut sup = Supply::of(*cells);
+            sup.flex = flex;
+            super::plan_flex(&sup, &left, admit).is_some()
+        }
+    };
+    if one_n == 0 {
+        return leaf(&cells);
     }
+    // More mana never stops a payment, so no more sources than pips choose.
+    let budget: u32 = left.iter().map(|&p| u32::from(p)).sum();
+    let Some(one) = one.get_mut(..one_n) else {
+        return false;
+    };
+    pick_types(&cells, one, 0, 0, budget, admit, &mut leaf)
+}
+
+/// One [`ONE_TYPE`] alternative in a choice: its key, its type bits, the units
+/// each source adds and the sources still to pick a type for.
+#[derive(Clone, Copy, Default)]
+struct OneType {
+    key: u16,
+    mask: u8,
+    amt: u8,
+    left: u8,
+}
+
+/// Whether some type for each source of the [`ONE_TYPE`] alternatives in
+/// `one[i..]`, every source adding all its units of that one type (CR 106.1),
+/// lets `leaf` pay. Sources of one alternative pick types in non-decreasing
+/// order from `lo`, so each multiset of picks is tried once; at most `budget`
+/// sources pick.
+fn pick_types(
+    cells: &[u32; mana::CELLS],
+    one: &mut [OneType],
+    i: usize,
+    lo: u8,
+    budget: u32,
+    admit: u128,
+    leaf: &mut dyn FnMut(&[u32; mana::CELLS]) -> bool,
+) -> bool {
+    let Some(&o) = one.get(i) else {
+        return leaf(cells);
+    };
+    if o.left == 0 || budget == 0 {
+        return pick_types(cells, one, i + 1, 0, budget, admit, leaf);
+    }
+    for t in lo..mana::TYPES as u8 {
+        if (o.mask >> t) & 1 == 0 {
+            continue;
+        }
+        let key = (o.key & !0x0f00) | u16::from(t) << 8;
+        let mut next = *cells;
+        if super::admits(admit, key) {
+            merge_amount(&mut next, key, u32::from(o.amt));
+        }
+        if let Some(e) = one.get_mut(i) {
+            e.left -= 1;
+        }
+        let pays = pick_types(&next, one, i, t, budget - 1, admit, leaf);
+        if let Some(e) = one.get_mut(i) {
+            e.left += 1;
+        }
+        if pays {
+            return true;
+        }
+    }
+    false
 }
 
 /// Necessary condition of payability: for every non-empty SET of demand groups
@@ -509,5 +592,31 @@ mod tests {
         );
         pips[3] = 0;
         assert!(within_bounds(&s, &pips, 0), "U alone is coverable");
+    }
+
+    /// CR 106.1: a one-type alternative adds all its units of one type its
+    /// source picks; two sources pick two types, never three.
+    #[test]
+    fn a_one_type_alternative_pays_one_type_per_source() {
+        let mut s = Supply::of([0; mana::CELLS]);
+        assert!(s.multi.push_with(&[key(0)], &[2], &[0x1f | ONE_TYPE]));
+        let mut pips: Pips = [0; 8];
+        pips[4] = 2;
+        assert!(pays_multi(&s, &pips, 0), "{{G}}{{G}} from one source");
+        pips[4] = 1;
+        pips[1] = 1;
+        assert!(!pays_multi(&s, &pips, 0), "{{G}}{{U}} needs two types");
+        assert!(s.multi.push_with(&[key(0)], &[2], &[0x1f | ONE_TYPE]));
+        pips[1] = 2;
+        pips[4] = 2;
+        assert!(pays_multi(&s, &pips, 0), "{{G}}{{G}}{{U}}{{U}} from two");
+        pips = [0; 8];
+        pips[1] = 1;
+        pips[2] = 1;
+        pips[4] = 1;
+        assert!(!pays_multi(&s, &pips, 0), "three types from two sources");
+        pips = [0; 8];
+        pips[5] = 1;
+        assert!(!pays_multi(&s, &pips, 0), "{{C}} is outside the mask");
     }
 }

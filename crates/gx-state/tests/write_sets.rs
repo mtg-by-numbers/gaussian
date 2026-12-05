@@ -501,7 +501,7 @@ const UNREACHED: &[(K, &[&str])] = &[
     (K::TurnFaceDown, &["CHARS_BASE"]),
     (K::SetFace, &["DESIGNATION", "PILE"]),
     (K::ControlChange, &["TIMESTAMP", "CONTROL_SINCE", "COMBAT"]),
-    (K::DamageDealt, &["TALLY", "CMDR_DAMAGE"]),
+    (K::DamageDealt, &["CMDR_DAMAGE"]),
     (
         K::PushSpell,
         &[

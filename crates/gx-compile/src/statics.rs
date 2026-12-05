@@ -579,6 +579,12 @@ pub fn row(
                 combat.push(crate::combat::max_blockers(n, &s.scope, st)?);
                 continue;
             }
+            // M1P-0b (seam M1P): the permit, mana and small lanes build these.
+            Change::PlayFromTop { .. }
+            | Change::CastFromHandFree(_)
+            | Change::PlayFromGraveyardPerType
+            | Change::RetainMana(_)
+            | Change::NoLifeGain => crate::routine::m1p::change(c)?,
             Change::Rule(ref x) => {
                 parts.push(crate::rule::part(x, &sc)?);
                 continue;

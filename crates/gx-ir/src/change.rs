@@ -59,4 +59,28 @@ pub enum Change {
     /// Layer 4: gains the creature types of the card exiled under link `n`
     /// (CR 613.1d, 205.3).
     AddTypesFromLinked(u8),
+    // M1P-0b (seam M1P): Rule is Copy and a filter is not, so the permission
+    // and mana rules live here, where Change already boxes its filters.
+    /// The seat may play the cards on top of their library passing `filter`,
+    /// and look at the top card when `look`, spending mana as any type when
+    /// `any_mana_type` (CR 601.3, 305.1, 401.5).
+    PlayFromTop {
+        /// What a playable card must be.
+        filter: Box<crate::filter::Filter>,
+        /// The top card of the library is revealed to its owner.
+        look: bool,
+        /// Mana of any type may be spent to cast it.
+        any_mana_type: bool,
+    },
+    /// The seat may cast spells passing the filter from their hand without
+    /// paying their mana costs (CR 601.3, 118.9).
+    CastFromHandFree(Box<crate::filter::Filter>),
+    /// The seat may play a land and cast a spell of each card type from their
+    /// graveyard (CR 601.3, 305.1, 401.5).
+    PlayFromGraveyardPerType,
+    /// The seat's mana of this colour does not empty as steps and phases end
+    /// (CR 500.4).
+    RetainMana(crate::filter::Colour),
+    /// The affected players can't gain life (CR 119.7).
+    NoLifeGain,
 }

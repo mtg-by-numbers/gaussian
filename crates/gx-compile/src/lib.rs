@@ -119,6 +119,78 @@ pub const COMPILE_SOURCES: &[(&str, &str)] = &[
     ("routine/hidden.rs", include_str!("routine/hidden.rs")),
     ("routine/library.rs", include_str!("routine/library.rs")),
     ("routine/linked.rs", include_str!("routine/linked.rs")),
+    ("routine/m1p.rs", include_str!("routine/m1p.rs")),
+    (
+        "routine/m1p_impulse.rs",
+        include_str!("routine/m1p_impulse.rs"),
+    ),
+    ("routine/m1p_look.rs", include_str!("routine/m1p_look.rs")),
+    (
+        "routine/m1p_reveal.rs",
+        include_str!("routine/m1p_reveal.rs"),
+    ),
+    (
+        "routine/m1p_permit.rs",
+        include_str!("routine/m1p_permit.rs"),
+    ),
+    ("routine/m1p_raid.rs", include_str!("routine/m1p_raid.rs")),
+    (
+        "routine/m1p_history.rs",
+        include_str!("routine/m1p_history.rs"),
+    ),
+    (
+        "routine/m1p_copytok.rs",
+        include_str!("routine/m1p_copytok.rs"),
+    ),
+    (
+        "routine/m1p_created.rs",
+        include_str!("routine/m1p_created.rs"),
+    ),
+    (
+        "routine/m1p_dmgrepl.rs",
+        include_str!("routine/m1p_dmgrepl.rs"),
+    ),
+    (
+        "routine/m1p_zonerepl.rs",
+        include_str!("routine/m1p_zonerepl.rs"),
+    ),
+    (
+        "routine/m1p_loyalty.rs",
+        include_str!("routine/m1p_loyalty.rs"),
+    ),
+    (
+        "routine/m1p_combat.rs",
+        include_str!("routine/m1p_combat.rs"),
+    ),
+    ("routine/m1p_fight.rs", include_str!("routine/m1p_fight.rs")),
+    (
+        "routine/m1p_addcost.rs",
+        include_str!("routine/m1p_addcost.rs"),
+    ),
+    (
+        "routine/m1p_costred.rs",
+        include_str!("routine/m1p_costred.rs"),
+    ),
+    ("routine/m1p_mana.rs", include_str!("routine/m1p_mana.rs")),
+    (
+        "routine/m1p_subject.rs",
+        include_str!("routine/m1p_subject.rs"),
+    ),
+    (
+        "routine/m1p_targets.rs",
+        include_str!("routine/m1p_targets.rs"),
+    ),
+    (
+        "routine/m1p_delayed.rs",
+        include_str!("routine/m1p_delayed.rs"),
+    ),
+    ("routine/m1p_small.rs", include_str!("routine/m1p_small.rs")),
+    ("routine/m1p_count.rs", include_str!("routine/m1p_count.rs")),
+    (
+        "routine/m1p_choose.rs",
+        include_str!("routine/m1p_choose.rs"),
+    ),
+    ("routine/m1p_yard.rs", include_str!("routine/m1p_yard.rs")),
     ("routine/m1z_8.rs", include_str!("routine/m1z_8.rs")),
     ("routine/m1z_9.rs", include_str!("routine/m1z_9.rs")),
     ("routine/m1z_10.rs", include_str!("routine/m1z_10.rs")),

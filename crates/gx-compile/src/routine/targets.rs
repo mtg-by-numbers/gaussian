@@ -323,6 +323,8 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::Performed(i) => seen.performed |= 1u8.checked_shl(u32::from(*i)).unwrap_or(0),
             Expr::StartingLife(p) => player_ref(*p, seen),
             Expr::OpponentsWithMore(m) => measure(m, seen),
+            // M1P-0b (seam M1P): a tally of this turn names no target.
+            Expr::TurnHistory(p, _) => player_set(p, seen),
             Expr::Of(p, o) => match *o {
                 // CR 400.7j, 608.2h: the power, toughness or mana value of
                 // the object a cost paid; two different ones have no form.
@@ -373,6 +375,8 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::EventSubjectIs(f) => filter(f, seen),
         // Seam M1-combat (M1Z-8).
         Cond::DuringStep(_) => {}
+        // M1P-0b (seam M1P).
+        Cond::ActivePlayerIs(p) => player_ref(*p, seen),
     }
 }
 
@@ -406,6 +410,14 @@ fn cost(c: &Cost, seen: &mut Seen) {
                 opponent_controls: (_, f),
                 ..
             } => filter(f, seen),
+            // M1P-0b (seam M1P): costs of the loyalty and additional-cost lanes.
+            CostPart::Loyalty(_) | CostPart::LoyaltyX => {}
+            CostPart::OneOf(v) => {
+                for x in v {
+                    cost(x, seen);
+                }
+            }
+            CostPart::Behold(f) => filter(f, seen),
         }
     }
 }
@@ -462,6 +474,32 @@ fn library(l: &Library, seen: &mut Seen) {
         Library::RevealFound(_) => {}
         // CR 702.75a: `n` and `link` are numbers, so no target is named.
         Library::Hideaway { .. } => {}
+        // M1P-0b (seam M1P): the lanes refuse these in compile; the walk reads the
+        // players, values and filters they name.
+        Library::ExilePlayable { player, n, .. } => {
+            player_ref(*player, seen);
+            value(n, seen);
+        }
+        Library::LookArrange {
+            player, n, pick, ..
+        } => {
+            player_ref(*player, seen);
+            value(n, seen);
+            filter(pick, seen);
+        }
+        Library::RevealUntilRest {
+            player,
+            filter: f,
+            cast_free,
+            ..
+        } => {
+            player_ref(*player, seen);
+            filter(f, seen);
+            if let Some(v) = cast_free {
+                value(v, seen);
+            }
+        }
+        Library::PutFoundOnTop(_) => {}
     }
 }
 
@@ -574,14 +612,7 @@ fn effects(list: &[Effect], seen: &mut Seen) {
                 recipient(to, seen);
                 value(amount, seen);
             }
-            Effect::DamageFrom { source, to, amount } => {
-                obj_ref(*source, seen);
-                if let ObjRef::Target(i) = *source {
-                    note_info(i, seen);
-                }
-                recipient(to, seen);
-                value(amount, seen);
-            }
+            Effect::DamageFrom { source, to, amount } => damage_from(*source, to, amount, seen),
             Effect::DamageExcess { source, to, amount } => damage_excess(source, to, amount, seen),
             Effect::FightEach { fighters, others } => {
                 obj_set(fighters, seen);
@@ -668,9 +699,45 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             // CR 701.34a: proliferate reads no target; its player is the
             // ability's controller.
             Effect::Proliferate(_) => {}
+            // M1P-0b (seam M1P): the lanes refuse these in compile ([`m1p_effect`]).
+            Effect::AddCombatAfterThis
+            | Effect::CreateEmblem(_)
+            | Effect::Fight { .. }
+            | Effect::PutAttacking { .. }
+            | Effect::DieExileThisTurn(_)
+            | Effect::ReturnAtNextEndStep { .. }
+            | Effect::PreventToObject(_) => m1p_effect(e, seen),
             Effect::SacrificeAny { .. }
             | Effect::PutFromHand { .. }
             | Effect::ChooseMove { .. } => planned(e, seen),
         }
+    }
+}
+
+/// `DamageFrom`'s reads: its source (whose information a target source
+/// keeps, CR 608.2h), recipient and amount.
+fn damage_from(source: ObjRef, to: &Recipient, amount: &Value, seen: &mut Seen) {
+    obj_ref(source, seen);
+    if let ObjRef::Target(i) = source {
+        note_info(i, seen);
+    }
+    recipient(to, seen);
+    value(amount, seen);
+}
+
+/// The reads of an M1P seam effect (M1P-0b): what each names, though its
+/// lane refuses it in compile until it lands.
+fn m1p_effect(e: &Effect, seen: &mut Seen) {
+    match e {
+        Effect::Fight { a, b } => {
+            obj_ref(*a, seen);
+            obj_ref(*b, seen);
+        }
+        Effect::PutAttacking { from } => filter(from, seen),
+        Effect::DieExileThisTurn(s) | Effect::ReturnAtNextEndStep { set: s, .. } => {
+            obj_set(s, seen);
+        }
+        Effect::PreventToObject(x) => obj_set(&x.set, seen),
+        _ => {}
     }
 }

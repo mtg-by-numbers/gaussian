@@ -2,7 +2,8 @@
 //! hand-checked breaks of #2188 (CR 506.4d) and #2194 (CR 601.2b, 601.2c,
 //! 608.2b, 608.2h): the combat-role rows of a blocking planeswalker or
 //! battle, the X list of a spell with a target, and the computed reads of a
-//! target filter. A variant is a one-line wrong branch in `gx-core` behind
+//! target filter, and the one-type mana alternative of a source that adds two
+//! mana of any one colour (CR 605.3a). A variant is a one-line wrong branch in `gx-core` behind
 //! `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on
 //! for each engine call (docs/hld/16-scenarios.md, "Engine points"). Compiled
 //! in a debug build only. To add one: a variant, a `POINTS` row, a `SCOPED`
@@ -42,6 +43,10 @@ group! {
     /// entering counters ran, so a doubler modifies a placeholder of one and
     /// the answer adds the rest: 2 + 2, not twice 3 (CR 702.155b, 614.12).
     ReadAheadAskedAfterReplacements,
+    /// A source with more than four alternatives of two units of one type
+    /// each counts its first ability's yield alone, not two units of any one
+    /// of those types (CR 605.3a, 601.2g).
+    OneTypeArmUnread,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -56,6 +61,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::HoneCountForcedToOne, "hone-count-forced-to-one"),
     (M::TrampleWalkerShareIgnoresChoice, "trample-walker-share-ignores-choice"),
     (M::ReadAheadAskedAfterReplacements, "read-ahead-asked-after-replacements"),
+    (M::OneTypeArmUnread, "one-type-arm-unread"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -120,6 +126,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.155b", "614.12"],
         &["read-ahead-a-counter-doubler-doubles-the-chosen-number"],
     ),
+    (
+        M::OneTypeArmUnread,
+        &["605.3a", "601.2g"],
+        &[
+            "a-proved-two-of-one-colour-arm-pays-any-one-colour",
+            "two-sources-of-two-of-one-colour-each-pick-their-own-colour",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -134,4 +148,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HoneCountForcedToOne, "gx-view::chars"),
     (M::TrampleWalkerShareIgnoresChoice, "gx-core::control::combat"),
     (M::ReadAheadAskedAfterReplacements, "gx-core::act"),
+    (M::OneTypeArmUnread, "gx-core::control::activate::potential"),
 ];

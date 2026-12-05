@@ -256,6 +256,14 @@ fn parts(
                     op: crate::layout::copy::copy_of(o)?,
                     from_regs: true,
                 },
+                // M1P-0b (seam M1P): the permit, mana and small lanes build these.
+                Change::PlayFromTop { .. }
+                | Change::CastFromHandFree(_)
+                | Change::PlayFromGraveyardPerType => {
+                    return crate::routine::m1p::permit::not_built();
+                }
+                Change::RetainMana(_) => return crate::routine::m1p::mana::not_built(),
+                Change::NoLifeGain => return crate::routine::m1p::small::not_built(),
                 Change::Cda(ref x) => EffectPart {
                     op: crate::cda::effect_op(x, st)?.ok_or("engine:effect change")?,
                     from_regs: false,
