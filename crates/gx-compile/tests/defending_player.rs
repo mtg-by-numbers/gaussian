@@ -1,0 +1,67 @@
+//! Compiling "controlled by the defending player of the source" (CR 506.2):
+//! `Relation::DefendingPlayerOfSource` is the `DEFENDING_PLAYER` atom, read
+//! only where the engine fills the source's defending player (a target spec).
+
+gx_alloc::install!();
+
+use gx_compile::filter::{self, Site, Subtypes, fills};
+use gx_ir::filter::{CardType, Filter, Relation};
+use gx_prog::filter::{atom, cmp};
+
+fn defended() -> Filter {
+    Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::DefendingPlayerOfSource),
+    ])
+}
+
+/// A target spec reads the atom and its filter asks for the defending player.
+#[test]
+fn a_target_filter_compiles_to_the_defending_player_atom() {
+    let f = filter::compile_with(
+        &defended(),
+        Site::Other,
+        &Subtypes::default(),
+        fills::TARGET,
+    )
+    .expect("a target filter compiles");
+    assert!(f.reads_defending());
+    assert!(
+        f.atoms
+            .iter()
+            .take(usize::from(f.atoms_n))
+            .any(|a| a.kind == atom::DEFENDING_PLAYER && a.cmp == cmp::EQ),
+        "the atom is in the filter"
+    );
+}
+
+/// A site whose engine does not fill it refuses by name, never reads nothing.
+#[test]
+fn a_site_that_does_not_fill_it_refuses() {
+    for site in [
+        Site::Routine,
+        Site::Cost,
+        Site::Static,
+        Site::TriggerSubject,
+    ] {
+        let e =
+            filter::compile_with(&defended(), site, &Subtypes::default(), 0).expect_err("refused");
+        assert_eq!(e, "engine:defending player site");
+    }
+}
+
+/// "Not controlled by the defending player" is the atom's `NE`.
+#[test]
+fn the_negation_is_the_ne_comparison() {
+    let f = Filter::Not(Box::new(Filter::Controller(
+        Relation::DefendingPlayerOfSource,
+    )));
+    let f = filter::compile_with(&f, Site::Other, &Subtypes::default(), fills::TARGET)
+        .expect("compiles");
+    assert!(
+        f.atoms
+            .iter()
+            .take(usize::from(f.atoms_n))
+            .any(|a| a.kind == atom::DEFENDING_PLAYER && a.cmp == cmp::NE)
+    );
+}

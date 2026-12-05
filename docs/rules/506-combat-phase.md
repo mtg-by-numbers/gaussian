@@ -45,7 +45,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 |---|---|---|---|---|
 | 506 | Group title | none | `definition` | none |
 | 506.1 | Five steps; blockers and damage skipped with no attackers; a second damage step with first strike | `gx-core::control::step` step list | `frame` | follows |
-| 506.2 | Attacking player is the active player; who may be attacked in two-player games | `gx-core::control::combat` defender set in `CombatHeader.defending_mask` | `frame` | follows |
+| 506.2 | Attacking player is the active player; who may be attacked in two-player games | `gx-core::control::combat` defender set in `CombatHeader.defending_mask` | `frame` | follows; "the defending player of the source" is the `DEFENDING_PLAYER` filter atom (`gx-core::control::combat::defended::defending_of_source`, scenario `an-attackers-defending-player-is-the-seat-it-attacks.scn`) |
 | 506.2a | Multiplayer defending players: all opponents, or one chosen (507.1) | `gx-core::control::game` variant flags, read by `gx-core::control::combat` | `frame` | follows |
 | 506.2b | Shared team turns: attacking and defending teams | `gx-core::control::game` team variant (CR 805), read by `gx-core::control::combat` | `frame` | n/a: shared team turns not offered |
 | 506.3 | Only creatures attack or block; only players, planeswalkers, battles are attacked | `gx-core::control::combat` solver pair graph node kinds | `check` | follows |

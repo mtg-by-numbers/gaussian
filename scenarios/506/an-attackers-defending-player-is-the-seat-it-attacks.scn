@@ -1,0 +1,52 @@
+# In a four-seat game each attacker has its own defending player: the player it
+# attacks (CR 506.2, 508.1b). An attack trigger that targets a creature the
+# defending player controls offers the creatures of the seat the source
+# attacks, and neither the controller's own nor another opponent's.
+scenario an-attackers-defending-player-is-the-seat-it-attacks
+cites 506.2 508.1b 603.3d
+source cr-rule 506.2
+seats 4
+format duel
+tag combat trigger target multiplayer
+def "Drum Rider" creature 2/2 triggered attacks this "DESTROY r0; RET" target creature where defending-controls
+def "Filler Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Drum Rider" as @rider
+card p1 battlefield "Filler Bear" as @own
+card p2 battlefield "Filler Bear" as @two
+card p3 battlefield "Filler Bear" as @three
+card p4 battlefield "Filler Bear" as @four
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @rider p3
+p1 attack done
+
+[expect]
+decision p1 choose
+offered target @three
+not-offered target @two
+not-offered target @four
+not-offered target @own
+
+[actions]
+p1 choose target @three
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @three graveyard
+zone @two battlefield
+zone @four battlefield
+zone @own battlefield

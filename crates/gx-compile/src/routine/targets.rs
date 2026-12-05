@@ -205,7 +205,7 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
 /// chosen as target `i`, so the body reads target register `i` (CR 115.1).
 fn relation(r: Relation, seen: &mut Seen) {
     match r {
-        Relation::You | Relation::Opponent => {}
+        Relation::You | Relation::Opponent | Relation::DefendingPlayerOfSource => {}
         Relation::TargetPlayer(i) => note(i, seen),
     }
 }

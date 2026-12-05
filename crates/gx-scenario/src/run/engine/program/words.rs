@@ -254,6 +254,16 @@ fn apply_where(
         // CR 903.3: the object's commander marker, read from the slot.
         Where::Commander => push_atom(f, atom::COMMANDER, cmp::EQ, 1)?,
         Where::ProtectorControls => protector_where(f, c, m)?,
+        // CR 506.2: the controller is the source attacker's defending player
+        // (the mutant reads "an opponent" instead).
+        Where::DefendingControls
+            if m == Mutation::M1pCombat(
+                crate::run::engine::mutant::m1p_combat::M::DefendingIsAnyOpponent,
+            ) =>
+        {
+            c.patch = patch::CTRL_NE;
+        }
+        Where::DefendingControls => push_atom(f, atom::DEFENDING_PLAYER, cmp::EQ, 1)?,
         // CR 400.7: the source's card in any zone (`SourceCardComparesIncarnation`: whole ref).
         Where::NotSourceCard if m == Mutation::SourceCardComparesIncarnation => {
             push_atom(f, atom::SOURCE, cmp::NE, 1)?;
