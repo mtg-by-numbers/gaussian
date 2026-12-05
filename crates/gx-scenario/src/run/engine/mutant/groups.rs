@@ -170,4 +170,5 @@ groups! {
     eng_keyword::EngKeyword + HOMES + SCOPED + POINTS,
     eng_act_b::EngActB + HOMES + SCOPED + POINTS,
     eng_control::EngControl + HOMES + SCOPED + POINTS,
+    cr_compile_kw2b::CrCompileKw2b + HOMES + SCOPED,
 }
