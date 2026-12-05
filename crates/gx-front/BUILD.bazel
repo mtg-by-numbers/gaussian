@@ -64,6 +64,7 @@ gx_tests(
         "ir_version",
         "lower_index",
         "performed",
+        "play_permits",
         "readings",
         "sacrifice_effect",
         "saga",
