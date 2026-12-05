@@ -1,0 +1,62 @@
+# CR 702.136a, 614.12: riot's choice is made as the permanent enters, before
+# a replacement that modifies the counters it enters with applies, so a
+# replacement that puts twice that many counters on a permanent its
+# controller controls doubles the riot counter when it is chosen (a 2/2 with
+# two +1/+1 counters, 4/4), and has nothing to double when haste is chosen
+# (2/2). Had the choice come after the doubler, choosing haste would take
+# away only one of the two counters (a 3/3). The real creature has Oracle id
+# 1003304f-af01-4235-af82-6ef901bd00bf.
+scenario a-real-riot-choice-comes-before-a-counter-doubler
+cites 702.136a
+source cr-rule 702.136a
+seats 4
+format commander
+tag keyword counter replacement oracle
+def "Riot Goblin" oracle 1003304f-af01-4235-af82-6ef901bd00bf
+
+[setup]
+card p1 battlefield "Stub Double Counters"
+card p1 hand "Riot Goblin" as @first
+card p1 hand "Riot Goblin" as @second
+mana p1 {R}{G}{R}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+zone @first battlefield
+stats @first 4 4
+
+[actions]
+p1 cast @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @second battlefield
+stats @second 2 2
+has-keyword @second haste

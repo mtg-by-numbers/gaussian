@@ -141,3 +141,60 @@ fn real_bushido_triggers_compile() {
     let faces: Vec<&Card> = std::iter::once(&l.card).chain(&l.faces).collect();
     compile_card(&faces, l.layout, &st).unwrap_or_else(|e| panic!("{BUSHIDO_CARD} compiles: {e}"));
 }
+
+/// The riot scenario card by Oracle id (a 2/2 with riot).
+const RIOT_CARD: &str = "1003304f-af01-4235-af82-6ef901bd00bf";
+
+/// CR 702.136a: every lowered card naming riot carries its own entry with the
+/// riot choice, a card made of that entry alone compiles to an entry whose
+/// `riot` is set, and the scenario card compiles whole. Prints `kw3: Riot
+/// compiled <n> refused <m>` and the whole-card refusals (another ability's).
+#[test]
+fn real_riot_entries_compile() {
+    use gx_ir::ability::Ability;
+    use gx_ir::enter::Choose;
+    let Some(dir) = ogram::default_dir() else {
+        panic!("{}", ogram::ABSENT);
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let cards = lower::cached(&rel).expect("the faces decode");
+    let st = Subtypes::default();
+    let (mut ok, mut no, mut seen) = (0, 0, 0);
+    let mut refusals: BTreeMap<String, usize> = BTreeMap::new();
+    for l in cards.iter().filter(|l| l.kinds.contains("Mechanic::Riot")) {
+        let mut only = l.card.clone();
+        only.abilities
+            .retain(|a| matches!(a, Ability::Enter(e) if e.choose == Some(Choose::Riot)));
+        if only.abilities.is_empty() {
+            // Riot granted to other permanents, not printed: not this entry.
+            continue;
+        }
+        seen += 1;
+        let rows = compile_card(&[&only], l.layout, &st)
+            .unwrap_or_else(|e| panic!("{} riot entry compiles: {e}", l.oracle_id));
+        assert!(
+            rows.first().is_some_and(|r| r.enter.entry().riot),
+            "{} compiles to a riot entry",
+            l.oracle_id
+        );
+        let faces: Vec<&Card> = std::iter::once(&l.card).chain(&l.faces).collect();
+        match compile_card(&faces, l.layout, &st) {
+            Ok(_) => ok += 1,
+            Err(k) => {
+                no += 1;
+                *refusals.entry(k).or_default() += 1;
+            }
+        }
+    }
+    println!("kw3: Riot compiled {ok} refused {no}");
+    for (k, n) in &refusals {
+        println!("kw3: Riot refusal {k}\t{n}");
+    }
+    assert!(seen > 0, "a lowered card prints riot");
+    let l = cards
+        .iter()
+        .find(|l| l.oracle_id == RIOT_CARD)
+        .unwrap_or_else(|| panic!("{RIOT_CARD} lowers"));
+    let faces: Vec<&Card> = std::iter::once(&l.card).chain(&l.faces).collect();
+    compile_card(&faces, l.layout, &st).unwrap_or_else(|e| panic!("{RIOT_CARD} compiles: {e}"));
+}

@@ -22,7 +22,8 @@ pub(super) fn add(
     first: usize,
     effects: usize,
 ) -> Result<(), DeriveError> {
-    let mut effect = first;
+    // CR 702.136a: riot's haste, an effect its mark carries.
+    let mut effect = super::riot::add(b, prog, f, first, effects)?;
     // A phased-out permanent's statics do not function (702.26b), and a
     // face-down one has none of its printed abilities (708.2a).
     let hidden = status::PHASED_OUT | status::FACE_DOWN;

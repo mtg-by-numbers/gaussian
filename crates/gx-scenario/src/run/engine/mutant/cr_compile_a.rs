@@ -43,6 +43,10 @@ group! {
     /// "when this creature is turned face up" hears any permanent (wrong, CR
     /// 708.8).
     TurnedFaceUpAnyPermanent,
+    /// Riot lowers as a plain "enters with a +1/+1 counter", so its
+    /// controller is never asked and the creature never gains haste (wrong,
+    /// CR 702.136a).
+    RiotAlwaysCounter,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -107,6 +111,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["708.8"],
         &["a-real-card-triggers-when-it-is-turned-face-up"],
     ),
+    (
+        M::RiotAlwaysCounter,
+        &["702.136a"],
+        &["a-real-riot-creature-enters-with-a-counter-or-haste"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -122,6 +131,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CastTargetsDropped, "gx-compile::layout::targeting"),
     (M::CastTargetsNegated, "gx-compile::layout::targeting"),
     (M::TurnedFaceUpAnyPermanent, "gx-front::lower::lanes::sb_trig"),
+    (M::RiotAlwaysCounter, "gx-front::lower::mech::kw3::riot"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -140,5 +150,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::CastTargetsDropped => "spell-targets-dropped",
         M::CastTargetsNegated => "spell-targets-negated",
         M::TurnedFaceUpAnyPermanent => "turned-face-up-any-permanent",
+        M::RiotAlwaysCounter => "riot-always-counter",
     }
 }

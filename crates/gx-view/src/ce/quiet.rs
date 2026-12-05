@@ -228,6 +228,8 @@ pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
     // flag test, not one `statics` lookup per dirty slot
     // (`Program::has_statics`).
     let statics_on = r.prog.has_statics();
+    // CR 702.136a: a slot that entered with riot's haste since the last build.
+    let riot_on = crate::ce::riot::possible(r.facts, r.prog);
     // One pass over the dirty summary: a slot dirty in `COUNTERS` is loud
     // when it carries a hone counter now (one that carried it at the last
     // build was caught above); otherwise a counter event's `TIMESTAMP` is no
@@ -247,6 +249,7 @@ pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
             && ((reached && d & facet::ATTACH != 0)
                 || locked
                 || (statics_on && functions(r.facts, r.prog, si))
+                || (riot_on && crate::ce::riot::here(r.facts, si))
                 || ctl_base_moves(r, si, ctl, entry))
     })
 }

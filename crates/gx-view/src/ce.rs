@@ -27,6 +27,7 @@ pub use builtin::{BUILTIN_CONTROL_ROUTINE, BUILTIN_HONE_ROUTINE, BUILTIN_MOD_PT_
 mod hone;
 pub mod part;
 mod quiet;
+pub mod riot;
 pub mod stamp;
 mod statics;
 

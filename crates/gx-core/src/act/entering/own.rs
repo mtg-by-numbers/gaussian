@@ -174,6 +174,19 @@ where
         chose = true;
         grant::add_counter(acc, gx_view::sba_cand::counter::LORE, 1)?;
     }
+    // CR 702.136a: riot's choice is asked before phase 1 runs; its +1/+1
+    // counter row (merged with the others) is lowered by one by the entry
+    // stage when its controller chooses haste.
+    if e.riot {
+        insert(
+            rows,
+            at,
+            chosen::mark_row(ev.batch, me, crate::chosen::RIOT_LINK),
+        )?;
+        at += 1;
+        chose = true;
+        grant::add_counter(acc, gx_view::sba_cand::counter::PLUS_ONE, 1)?;
+    }
     // CR 107.3m: X is the X its spell was cast with, 0 otherwise.
     let x = if create {
         0

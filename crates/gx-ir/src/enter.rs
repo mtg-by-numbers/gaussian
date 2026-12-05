@@ -44,6 +44,13 @@ pub enum Choose {
     ///
     /// [`Anchored`]: crate::ability::Ability::Anchored
     Word(u8),
+    /// Riot (CR 702.136a): its controller chooses whether it enters with an
+    /// additional +1/+1 counter; if they don't, it gains haste. The choice is
+    /// made as it enters, before the replacements that modify the counters it
+    /// enters with (CR 614.12, 616.1); the haste is an effect of its own,
+    /// not an ability of the permanent, so it lasts as long as the permanent
+    /// does. Each instance chooses separately (CR 702.136b).
+    Riot,
 }
 
 /// What a permanent's own replacement effects change as it enters (CR 614.1c).

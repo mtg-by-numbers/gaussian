@@ -72,6 +72,12 @@ pub struct Entry {
     /// chooses one as it enters, and the size it chose is its base power and
     /// toughness. Both [`None`] for an entry with no size choice.
     pub sizes: [Option<(i16, i16)>; 2],
+    /// Riot (CR 702.136a): as it enters, its controller chooses an additional
+    /// +1/+1 counter or haste. The choice is asked before the replacements
+    /// that modify its counters apply (CR 614.12, 616.1), written as
+    /// `gx_core::chosen`'s riot mark; the haste is a built-in layer-6 effect
+    /// that the mark carries (`gx_view::ce::riot`), not an ability.
+    pub riot: bool,
 }
 
 impl Default for Entry {
@@ -87,12 +93,18 @@ impl Entry {
         counters: [(0, 0); 2],
         conds: [Cond::NONE; 2],
         sizes: [None; 2],
+        riot: false,
     };
 
     /// Whether anything changes as it enters.
     pub const fn any(&self) -> bool {
         let [(_, a), (_, b)] = self.counters;
-        self.flags != 0 || a != 0 || b != 0 || self.sizes[0].is_some() || self.counted().is_some()
+        self.flags != 0
+            || a != 0
+            || b != 0
+            || self.sizes[0].is_some()
+            || self.counted().is_some()
+            || self.riot
     }
 
     /// The test counter pair 0's amount counts (CR 122.6, 614.1c): the

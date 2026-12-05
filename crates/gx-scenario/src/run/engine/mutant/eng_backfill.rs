@@ -3,7 +3,8 @@
 //! 608.2b, 608.2h): the combat-role rows of a blocking planeswalker or
 //! battle, the X list of a spell with a target, and the computed reads of a
 //! target filter, and the one-type mana alternative of a source that adds two
-//! mana of any one colour (CR 605.3a). A variant is a one-line wrong branch in `gx-core` behind
+//! mana of any one colour (CR 605.3a), and riot's choice and haste (CR
+//! 702.136a). A variant is a one-line wrong branch in `gx-core` behind
 //! `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on
 //! for each engine call (docs/hld/16-scenarios.md, "Engine points"). Compiled
 //! in a debug build only. To add one: a variant, a `POINTS` row, a `SCOPED`
@@ -47,6 +48,16 @@ group! {
     /// each counts its first ability's yield alone, not two units of any one
     /// of those types (CR 605.3a, 601.2g).
     OneTypeArmUnread,
+    /// Riot's haste mark carries no layer-6 entry, so a riot creature whose
+    /// controller chose haste has none (CR 702.136a).
+    RiotHasteIgnored,
+    /// Choosing haste for riot keeps the additional +1/+1 counter as well
+    /// (CR 702.136a).
+    RiotHasteKeepsCounter,
+    /// Riot's choice is asked after the replacements of its entering counters
+    /// ran, so a doubler doubles the placeholder counter and choosing haste
+    /// takes only one of the two away (CR 702.136a, 614.12).
+    RiotAskedAfterReplacements,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -62,6 +73,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TrampleWalkerShareIgnoresChoice, "trample-walker-share-ignores-choice"),
     (M::ReadAheadAskedAfterReplacements, "read-ahead-asked-after-replacements"),
     (M::OneTypeArmUnread, "one-type-arm-unread"),
+    (M::RiotHasteIgnored, "riot-haste-ignored"),
+    (M::RiotHasteKeepsCounter, "riot-haste-keeps-counter"),
+    (M::RiotAskedAfterReplacements, "riot-asked-after-replacements"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -134,6 +148,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "two-sources-of-two-of-one-colour-each-pick-their-own-colour",
         ],
     ),
+    (
+        M::RiotHasteIgnored,
+        &["702.136a"],
+        &["a-real-riot-creature-enters-with-a-counter-or-haste"],
+    ),
+    (
+        M::RiotHasteKeepsCounter,
+        &["702.136a"],
+        &["a-real-riot-creature-enters-with-a-counter-or-haste"],
+    ),
+    (
+        M::RiotAskedAfterReplacements,
+        &["702.136a"],
+        &["a-real-riot-choice-comes-before-a-counter-doubler"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -149,4 +178,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TrampleWalkerShareIgnoresChoice, "gx-core::control::combat"),
     (M::ReadAheadAskedAfterReplacements, "gx-core::act"),
     (M::OneTypeArmUnread, "gx-core::control::activate::potential"),
+    (M::RiotHasteIgnored, "gx-view::ce::riot"),
+    (M::RiotHasteKeepsCounter, "gx-core::control::replace"),
+    (M::RiotAskedAfterReplacements, "gx-core::act::entering"),
 ];

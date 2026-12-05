@@ -83,7 +83,7 @@ impl Rows {
             Some(Choose::CreatureType) => f |= flags::CHOOSE_TYPE,
             Some(Choose::Colour) => f |= flags::CHOOSE_COLOUR,
             Some(Choose::Word(_)) => f |= flags::CHOOSE_WORD,
-            None => {}
+            Some(Choose::Riot) | None => {}
         }
         // A counted pair 0 is marked by `conds[1]` (`Entry::counted`).
         let mut conds = conds;
@@ -96,6 +96,7 @@ impl Rows {
             conds,
             // CR 208.2b: no gx_ir entry carries a size choice yet.
             sizes: [None; 2],
+            riot: self.choose == Some(Choose::Riot),
         }
     }
 }
@@ -104,6 +105,11 @@ impl Rows {
 pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     rows.tapped |= e.tapped;
     if let Some(c) = e.choose {
+        // CR 702.136b: each riot instance chooses separately; one mark holds
+        // one choice, so a second instance refuses rather than folding in.
+        if c == Choose::Riot && rows.choose == Some(Choose::Riot) {
+            return Err("engine:enter riot twice".into());
+        }
         if rows.choose.is_some_and(|x| x != c) {
             return Err("engine:enter choices".into());
         }
