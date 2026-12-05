@@ -56,13 +56,13 @@ fn cycling_registers_its_kinds() {
     ] {
         assert!(cycling::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(cycling::VERSION, "cycling/2");
+    assert_eq!(cycling::VERSION, "cycling/3");
     let f = families::ALL
         .iter()
         .find(|f| f.name == "cycling")
         .expect("the family is registered");
     assert_eq!(f.kinds, cycling::KINDS);
-    assert_eq!(f.version, "cycling/2");
+    assert_eq!(f.version, "cycling/3");
 }
 
 /// CR 702.29a: cycling `{2}` is a hand ability that discards the card and
@@ -111,7 +111,6 @@ fn other_shapes_refuse_by_name() {
     let c = r#"{"Cycling":{"search":null}}"#;
     let ord = r#""Ordinary""#;
     let z = |zones: &str| scoped(zones, c, &[MANA2, SELF_DISCARD], &[DRAW], "null");
-    assert_eq!(refusal(&z(r#"["Graveyard"]"#)), "shape:scoped graveyard");
     assert_eq!(refusal(&z(r#"["Exile"]"#)), "shape:scoped exile");
     assert_eq!(refusal(&z(r#"["Hand","Graveyard"]"#)), "shape:scoped zones");
     let with_cond = scoped(
@@ -139,6 +138,18 @@ fn other_shapes_refuse_by_name() {
         r#"{"kind":"Scoped","args":{"zones":["Hand"],"condition":null,"ability":{"kind":"Triggered","args":{}}}}"#,
     );
     assert_eq!(refusal(&triggered), "shape:scoped triggered");
+    let yard_triggered = json(
+        r#"{"kind":"Scoped","args":{"zones":["Graveyard"],"condition":null,"ability":{"kind":"Triggered","args":{}}}}"#,
+    );
+    assert_eq!(refusal(&yard_triggered), "shape:scoped graveyard triggered");
+    let yard_cycling = scoped(
+        r#"["Graveyard"]"#,
+        c,
+        &[MANA2, SELF_DISCARD],
+        &[DRAW],
+        "null",
+    );
+    assert_eq!(refusal(&yard_cycling), "ActivationOrigin::Cycling");
     let other = scoped(
         r#"["Hand"]"#,
         r#"{"Equip":{}}"#,
@@ -147,4 +158,24 @@ fn other_shapes_refuse_by_name() {
         "null",
     );
     assert_eq!(refusal(&other), "ActivationOrigin::Equip");
+}
+
+/// CR 113.6b: an activated ability the card says works from its owner's
+/// graveyard lowers to a graveyard scope; its cost need not move the card,
+/// and it is never cycling.
+#[test]
+fn a_graveyard_ability_lowers_to_a_graveyard_scope() {
+    let v = scoped(
+        r#"["Graveyard"]"#,
+        r#""Ordinary""#,
+        &[MANA2],
+        &[DRAW],
+        "null",
+    );
+    let Ok(Ability::Scoped(s)) = lower(&v) else {
+        panic!("not scoped: {}", refusal(&v));
+    };
+    assert_eq!(s.zone, ScopeZone::Graveyard);
+    assert!(!s.cycling);
+    assert!(matches!(s.ability, Ability::Activated { .. }));
 }

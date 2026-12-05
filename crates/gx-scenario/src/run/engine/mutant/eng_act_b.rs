@@ -35,7 +35,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::GraveyardAbilityAnywhere,
         &["113.6b"],
-        &["a-real-unearth-card-returns-from-the-graveyard-for-one-turn"],
+        &[
+            "a-real-unearth-card-returns-from-the-graveyard-for-one-turn",
+            "a-real-graveyard-ability-works-only-from-its-owners-graveyard",
+        ],
     ),
 ];
 

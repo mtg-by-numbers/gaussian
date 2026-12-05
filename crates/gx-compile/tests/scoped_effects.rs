@@ -1,4 +1,4 @@
-//! Scoped (hand-activated / cycling) abilities with continuous effects or
+//! Scoped (hand- or graveyard-activated / cycling) abilities with continuous effects or
 //! token creation (`gx_compile::cycling`, `gx_compile::layout`; CR 113.6b,
 //! 602.1, 702.29).
 
@@ -165,4 +165,50 @@ fn mixed_battlefield_and_scoped_abilities_stay_row_aligned() {
     assert!(row.tokens.abilities[0].is_empty());
     assert!(row.tokens.abilities[1].is_empty());
     assert_eq!(row.tokens.abilities[2].len(), 1);
+}
+
+/// "{1}{B}: Return this card from your graveyard to the battlefield tapped"
+/// (CR 113.6b, 602.2): a graveyard scope (its put under "your" control, the
+/// owner's, who alone activates it).
+fn yard_return() -> Ability {
+    use gx_ir::library::{Chosen, Dest, Library};
+    Ability::Scoped(Box::new(Scoped {
+        zone: ScopeZone::Graveyard,
+        cycling: false,
+        ability: Ability::Activated {
+            cost: Cost {
+                parts: vec![mana(2)],
+            },
+            limits: Limits::default(),
+            body: Body {
+                targets: Vec::new(),
+                effects: vec![Effect::Library(Box::new(Library::Put {
+                    from: Chosen::Set(gx_ir::filter::ObjSet::One(ObjRef::Source)),
+                    to: Dest::Battlefield,
+                    tapped: true,
+                    controller: PlayerRef::You,
+                }))],
+            },
+        },
+    }))
+}
+
+/// CR 113.6b, 404.1: a graveyard ability's row works from its owner's
+/// graveyard (zone 2), and the card's put of itself compiles as one move.
+#[test]
+fn graveyard_ability_row_works_from_the_graveyard() {
+    let card = Card {
+        types: vec![CardType::Creature],
+        pt: Some((1, 1)),
+        abilities: vec![battlefield_draw(), yard_return()],
+        ..Card::default()
+    };
+    let row = compile(&card, &Subtypes::default()).expect("compiles");
+    assert_eq!(row.abilities.len(), 2);
+    assert_eq!(row.abilities[0].zone, 0);
+    assert_eq!(row.abilities[1].zone, cycling::GRAVEYARD);
+    assert!(cycling::graveyard_any(&row.abilities));
+    assert_eq!(cycling::hand_mask(&row.abilities), 0b10);
+    assert_eq!(row.effects.abilities.len(), 2);
+    assert_eq!(row.tokens.abilities.len(), 2);
 }

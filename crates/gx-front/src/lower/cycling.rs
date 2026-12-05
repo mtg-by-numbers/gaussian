@@ -3,6 +3,7 @@
 //! | Parser kind | IR | CR |
 //! |---|---|---|
 //! | `Ability::Scoped` of the hand wrapping an `Activated` ability | `Ability::Scoped` (`Scoped { zone: Hand, .. }`) | 113.6b |
+//! | `Ability::Scoped` of the graveyard wrapping an `Activated` ability | `Scoped { zone: Graveyard, .. }` | 113.6b, 602.2 |
 //! | `ActivationOrigin::Cycling` (a search included: typecycling) | `Scoped.cycling` | 702.29a, 702.29e |
 //! | `DiscardKind::Cycling` | a kind this family owns; the event itself is the discard family's | 702.29c |
 //!
@@ -13,7 +14,8 @@
 //!
 //! | Refusal | Stops |
 //! |---|---|
-//! | `shape:scoped <zone>` | a zone other than the hand, one name per zone (`graveyard`, `exile`, `stack`, `command`); several zones: `shape:scoped zones` |
+//! | `shape:scoped <zone>` | a zone other than a hand or a graveyard, one name per zone (`exile`, `command`); several zones: `shape:scoped zones` |
+//! | `shape:scoped graveyard <kind>` | a graveyard ability that is not an activated one (`triggered`, `static`) |
 //! | `shape:scoped condition` | a scope with a condition |
 //! | `shape:scoped <kind>` | a wrapped ability that is not an activated one (`triggered`, `static`, ...) |
 //! | `shape:scoped mana` | a mana ability (CR 605.1a) |
@@ -45,7 +47,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cycling/2";
+pub const VERSION: &str = "cycling/3";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -56,11 +58,12 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     Some(scoped(x))
 }
 
-/// The zone of the scope: the hand alone.
+/// The zone of the scope: a hand, or its owner's graveyard (CR 113.6b).
 fn zone(x: &Value) -> Result<ScopeZone, Refusal> {
     match field(x, "zones").arr().unwrap_or(&[]) {
         [z] => match z.str() {
             Some("Hand") => Ok(ScopeZone::Hand),
+            Some("Graveyard") => Ok(ScopeZone::Graveyard),
             Some(other) => Err(shape(&format!("scoped {}", other.to_ascii_lowercase()))),
             None => Err(shape("scoped zone")),
         },
@@ -182,15 +185,21 @@ fn scoped(x: &Value) -> Result<Ability, Refusal> {
     }
     let inner = field(x, "ability");
     if kind(inner) != Some("Activated") {
+        let yard = if zone == ScopeZone::Graveyard {
+            "graveyard "
+        } else {
+            ""
+        };
         return Err(shape(&format!(
-            "scoped {}",
+            "scoped {yard}{}",
             kind(inner).unwrap_or("?").to_ascii_lowercase()
         )));
     }
     let origin = field(args(inner), "origin");
     let cycling = match origin.str() {
         Some("Ordinary") => false,
-        _ if origin.get("Cycling").is_some() => true,
+        // Cycling works from a hand alone (CR 702.29a).
+        _ if origin.get("Cycling").is_some() && zone == ScopeZone::Hand => true,
         _ => {
             let name = origin.str().or_else(|| {
                 origin
@@ -216,7 +225,9 @@ fn scoped(x: &Value) -> Result<Ability, Refusal> {
     if cost.parts.contains(&CostPart::Tap) {
         return Err(shape("scoped tap"));
     }
-    if !discards_itself(&cost.parts) {
+    // A graveyard ability's cost need not move the card (CR 113.6b: it says
+    // where it works, and a battlefield permanent is never in a graveyard).
+    if zone == ScopeZone::Hand && !discards_itself(&cost.parts) {
         return Err(shape("scoped without discarding itself"));
     }
     Ok(Ability::Scoped(Box::new(Scoped {

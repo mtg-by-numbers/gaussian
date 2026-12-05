@@ -4,12 +4,13 @@
 //! compiling a face that holds it alone (so its cost, targets and routine
 //! are the ones every activated ability gets, [`crate::layout::compile`]),
 //! then its row is pushed into `Row.abilities` with [`AbilityRow::zone`] set:
-//! [`HAND`], and [`CYCLING`] beside it for cycling (CR 702.29a); unearth's
-//! row ([`unearth`]) has [`GRAVEYARD`]. Refused:
+//! [`HAND`], and [`CYCLING`] beside it for cycling (CR 702.29a); a
+//! graveyard scope's row and unearth's ([`unearth`]) have [`GRAVEYARD`].
+//! Refused:
 //!
 //! | Refusal | Stops |
 //! |---|---|
-//! | `engine:scoped mana` | a mana ability from a hand (CR 605.1a) |
+//! | `engine:scoped mana` | a mana ability from a hand or a graveyard (CR 605.1a) |
 //!
 //! Any token or continuous-effect table produced by the wrapped activated
 //! ability is returned alongside its row so `layout::abilities` keeps
@@ -26,6 +27,9 @@ use crate::layout::{AbilityRow, MAX_ABILITIES, Row};
 use crate::tokens;
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
+use gx_ir::effect::Effect;
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef};
+use gx_ir::library::{Chosen, Library};
 use gx_ir::scoped::{ScopeZone, Scoped};
 
 pub mod unearth;
@@ -48,15 +52,18 @@ pub fn row(
     st: &Subtypes,
     row: &mut Row,
 ) -> Result<(Vec<tokens::Face>, effects::Table), Refusal> {
-    let ScopeZone::Hand = x.zone;
     let Ability::Activated { .. } = &x.ability else {
         return Err("engine:scoped ability".into());
     };
     if row.abilities.len() == MAX_ABILITIES {
         return Err("engine:ability count".into());
     }
+    let mut ability = x.ability.clone();
+    if x.zone == ScopeZone::Graveyard {
+        owner_returns(&mut ability);
+    }
     let face = Card {
-        abilities: vec![x.ability.clone()],
+        abilities: vec![ability],
         ..Card::default()
     };
     let one = crate::layout::compile(&face, st)?;
@@ -65,11 +72,38 @@ pub fn row(
     if a.mana {
         return Err("engine:scoped mana".into());
     }
-    a.zone = HAND | if x.cycling { CYCLING } else { 0 };
+    a.zone = match x.zone {
+        ScopeZone::Hand => HAND | if x.cycling { CYCLING } else { 0 },
+        // CR 113.6b, 404.1: its owner's graveyard; the listing walks it
+        // (`Program::has_graveyard_abilities`), as unearth's row.
+        ScopeZone::Graveyard if !crate::toggle::on("yard-ability-from-hand") => GRAVEYARD,
+        ScopeZone::Graveyard => HAND,
+    };
     row.abilities.push(a);
     let tok = one.tokens.abilities.into_iter().next().unwrap_or_default();
     let eff = one.effects.abilities.into_iter().next().unwrap_or_default();
     Ok((tok, eff))
+}
+
+/// A graveyard ability is activated by the card's owner alone (CR 113.6b,
+/// 404.1, 108.4a, 602.2), so "return this card from your graveyard to the
+/// battlefield" under "your" control is under its owner's: the put of the
+/// source itself names the owner, which the put compiles as one move.
+fn owner_returns(a: &mut Ability) {
+    let Ability::Activated { body, .. } = a else {
+        return;
+    };
+    for e in &mut body.effects {
+        if let Effect::Library(l) = e
+            && let Library::Put {
+                from: Chosen::Set(ObjSet::One(ObjRef::Source)),
+                controller: c @ PlayerRef::You,
+                ..
+            } = l.as_mut()
+        {
+            *c = PlayerRef::OwnerOf(ObjRef::Source);
+        }
+    }
 }
 
 /// The hand abilities of a card's rows: bit `i` is set when ability `i` works from a hand

@@ -1,0 +1,71 @@
+# Four seats. An ability of a card in a graveyard works only when it says it
+# works there (CR 113.6b). A real creature card with "{1}{B}: Return this card
+# from your graveyard to the battlefield tapped" (Oracle id
+# 9dbc3530-b278-4c8d-b2cc-a09dfac9d5e5): its ability is offered from p1's
+# graveyard, not from the battlefield or the hand, and the card returns tapped
+# under p1's control as a new object (CR 400.7). A real creature card with
+# "{4}{B}{B}, Exile this card from your graveyard: Create two 2/2 black Zombie
+# creature tokens. Activate only as a sorcery." (Oracle id
+# ea6ee33f-0cba-4e96-817f-dc89c9064ead): not offered while an ability is on
+# the stack; its cost exiles it as it is activated, and it makes two tokens.
+scenario a-real-graveyard-ability-works-only-from-its-owners-graveyard
+cites 113.6b
+source cr-rule 113.6b
+seats 4
+format commander
+tag zone oracle activated
+def "Rattle Bones" oracle 9dbc3530-b278-4c8d-b2cc-a09dfac9d5e5
+def "Mire Lurcher" oracle ea6ee33f-0cba-4e96-817f-dc89c9064ead
+
+[setup]
+card p1 graveyard "Rattle Bones" as @bones
+card p1 battlefield "Rattle Bones" as @live
+card p1 hand "Rattle Bones" as @held
+card p1 graveyard "Mire Lurcher" as @lurcher
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {B}{B}{B}{B}{B}{B}{B}{B}
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @bones 0
+offered activate @lurcher 0
+not-offered activate @live 0
+not-offered activate @held 0
+
+[actions]
+p1 activate @bones
+
+[expect]
+not-offered activate @lurcher 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+new-object @bones
+zone @bones battlefield
+tapped @bones
+controller @bones p1
+
+[actions]
+p1 activate @lurcher
+
+[expect]
+zone @lurcher exile
+tokens p1 0 creature
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 creature
