@@ -169,15 +169,13 @@ fn a_sacrifice_of_n_packs_the_count_in_the_seat_operand() {
     assert_eq!(format!("{:?}", got.ops), format!("{want:?}"));
 }
 
-/// Only the every-seat form carries a count; a counted choice of one seat, or
-/// a count beyond the `i16` immediate, refuses by name.
+/// A count beyond the `i16` immediate refuses by name; a counted choice of
+/// one seat compiles (`sacrifice_players.rs`).
 #[test]
-fn a_sacrifice_of_n_by_one_seat_or_too_many_refuses() {
+fn a_sacrifice_of_too_many_refuses() {
     let st = Subtypes::default();
-    for (p, n) in [(PlayerSet::One(PlayerRef::You), 2), (PlayerSet::All, 128)] {
-        let why = routine::compile(&sacrifice_n(p, n), &st).expect_err("refuses");
-        assert_eq!(why, "engine:sacrifice players");
-    }
+    let why = routine::compile(&sacrifice_n(PlayerSet::All, 128), &st).expect_err("refuses");
+    assert_eq!(why, "engine:sacrifice players");
 }
 
 /// The whole face (a sacrifice of six, then six tapped tokens) compiles.
