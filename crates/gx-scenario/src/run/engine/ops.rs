@@ -9,6 +9,7 @@ use gx_core::exec::ExecError;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{self as gop, Arg as OpArg, Instr, Opcode, Slot};
 use gx_state::event::{Event, EventKind};
+use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause};
 
 /// A scenario integer as an immediate operand: refused past 16 bits.
@@ -139,10 +140,28 @@ impl<G: Layout> Game<G> {
         })
     }
 
+    /// The object a handle names now (CR 400.7): the object it was bound to
+    /// while that is live, else the object now in the slot that holds its card,
+    /// a new incarnation after a zone change. Without either, the bound
+    /// reference, which no longer resolves.
+    fn current(&mut self, h: &str) -> Result<ObjRef, Refusal> {
+        let bound = self.handle(h)?;
+        if self.live_slot(h).is_some() {
+            return Ok(bound);
+        }
+        Ok(self.follow(h).map_or(bound, |i| {
+            let r = self.g.regions();
+            ObjRef {
+                slot: i as u16,
+                incarnation: r.slots.get(i).map_or(0, |s| s.incarnation),
+            }
+        }))
+    }
+
     /// One operand of an `op` action for `slot`: an immediate, or a register value.
     fn operand<'a>(
         &mut self,
-        name: &str,
+        (name, at): (&str, usize),
         slot: Slot,
         args: &mut std::iter::Peekable<impl Iterator<Item = &'a Arg>>,
     ) -> Result<(OpArg, Option<u32>), Refusal> {
@@ -151,7 +170,12 @@ impl<G: Layout> Game<G> {
             Slot::None => (OpArg::None, None),
             Slot::Dst => (OpArg::None, Some(0)),
             Slot::Obj => match args.next() {
-                Some(Arg::Handle(h)) => (OpArg::None, Some(self.handle(h)?.to_u32())),
+                // A gone object read by last known information is named by its prior
+                // reference (CR 111.12, 608.2h).
+                Some(Arg::Handle(h)) if names_prior(name, at) => {
+                    (OpArg::None, Some(self.handle(h)?.to_u32()))
+                }
+                Some(Arg::Handle(h)) => (OpArg::None, Some(self.current(h)?.to_u32())),
                 Some(Arg::Seat(s)) => (OpArg::None, Some(u32::from(s.0))),
                 Some(Arg::Word(w)) if w == "stack-top" => (OpArg::None, Some(self.stack_top()?)),
                 other => return Err(bad("object or seat", other)),
@@ -230,7 +254,7 @@ impl<G: Layout> Game<G> {
         let mut ops = [OpArg::None; 3];
         let mut args = a.args.get(1..).unwrap_or(&[]).iter().peekable();
         for (i, slot) in code.info().slots.iter().enumerate() {
-            let (arg, reg) = self.operand(name, *slot, &mut args)?;
+            let (arg, reg) = self.operand((name, i), *slot, &mut args)?;
             ops[i] = arg;
             if let Some(v) = reg {
                 regs[i] = v;
@@ -248,4 +272,11 @@ impl<G: Layout> Game<G> {
             Some(extra) => Err(refused(format!("{name}: extra operand {extra:?}"))),
         }
     }
+}
+
+/// Whether operand `at` of `op` names the object as it was: a copy of a gone
+/// object (CR 111.12) and a source of damage that left (CR 608.2h) read its
+/// last known information, so they keep the handle's prior reference.
+fn names_prior(op: &str, at: usize) -> bool {
+    op == "CREATE_TOKEN_COPY" || (op == "DEAL_DAMAGE" && at == 0)
 }
