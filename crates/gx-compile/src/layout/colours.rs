@@ -73,7 +73,8 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
             | Keyword::Disguise(m)
             | Keyword::Ward(m)
             | Keyword::Mutate(m)
-            | Keyword::Unearth(m),
+            | Keyword::Unearth(m)
+            | Keyword::Madness(m),
         ) => cost_colours(m),
         Ability::Scoped(x) => ability_colours(&x.ability),
         Ability::Casting(x) => casting_colours(x),

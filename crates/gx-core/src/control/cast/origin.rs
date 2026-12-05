@@ -117,9 +117,16 @@ pub const FREE_HAND: u8 = 14;
 /// names the permanent type it is cast as.
 pub const GRAVE_TYPE: u8 = 15;
 
+/// The cast-as mode of a spell its madness trigger casts for its madness cost
+/// (CR 702.35a, 702.35b): past the operand's nibble, so only the `Cast` frame a
+/// resolution pushes writes it ([`madness`]); the spell goes where it would
+/// when it leaves the stack (CR 702.35c).
+pub const MADNESS: u8 = 16;
+
 mod aftermath;
 pub(super) mod alt_cast;
 pub(crate) mod exile_permit;
+pub(super) mod madness;
 mod target_match;
 pub(in crate::control) mod top_permit;
 mod turn_permit;
@@ -500,6 +507,10 @@ pub(super) fn base<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if as_ == gx_state::event::emit::cast_as::FACE_DOWN {
         return Some(super::facedown::COST);
     }
+    // CR 702.35b, 118.9: a madness cast pays the madness cost.
+    if as_ == MADNESS {
+        return madness::cost(prog, card, face, spell);
+    }
     // CR 601.2b, 118.9: the alternative cost replaces the mana cost.
     if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT != 0
         && let Some((_, c)) = alt_record(prog, card, face)
@@ -571,7 +582,7 @@ fn alt_offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .map(|s| s.cast_as);
     if matches!(
         as_,
-        Some(FLASHBACK | gx_state::event::emit::cast_as::FACE_DOWN)
+        Some(FLASHBACK | MADNESS | gx_state::event::emit::cast_as::FACE_DOWN)
     ) {
         return false;
     }
@@ -677,7 +688,10 @@ pub(crate) fn leave_to_slot(
     s: &gx_state::store::d01_store_identity_zones::Slot,
     n: usize,
 ) -> Option<u8> {
-    ((s.cast_as == FLASHBACK || s.cast_as == AFTERMATH)
+    // The wrong engine (scoped point `MadnessSpellExiled`) exiles a spell cast
+    // for its madness cost as it leaves the stack (CR 702.35c).
+    let mad = s.cast_as == MADNESS && gx_state::mutant::on("madness-spell-exiled");
+    ((s.cast_as == FLASHBACK || s.cast_as == AFTERMATH || mad)
         && s.status & (status::TOKEN | status::COPY) == 0)
         .then(|| zone::exile(n))
 }

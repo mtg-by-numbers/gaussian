@@ -39,7 +39,9 @@ pub struct Ready {
     /// frame so no write follows the mark (F24).
     pub(super) flags: u8,
     face: u8,
-    cast_as: u8,
+    /// The cast-as mode the frame and then `PushSpell` write (`faces::split`'s,
+    /// or a mode past the operand's nibble such as `origin::MADNESS`).
+    pub(super) cast_as: u8,
     /// The permanent type a graveyard permission spends, one more than its
     /// index (0 for none; `origin::top_permit`).
     burn: u8,

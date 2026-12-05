@@ -385,6 +385,18 @@ pub trait Program {
         let _ = card;
         None
     }
+    /// Whether some face has madness (CR 702.35a): a fact of the program, so
+    /// a batch looks for a madness exile only when it is true. False by
+    /// default.
+    fn has_madness(&self) -> bool {
+        false
+    }
+    /// The madness cost of face `face` of card `card` (CR 702.35a, 702.35b),
+    /// the cost its madness trigger casts it for. None by default.
+    fn madness_cost(&self, card: u16, face: u8) -> Option<gx_prog::spell::Pips> {
+        let _ = (card, face);
+        None
+    }
     /// The ways to cast face `face` of card `card` besides the printed one
     /// (CR 601.2b, 118.9; the w11-casting brief fills it). None by default.
     fn casting(&self, card: u16, face: u8) -> &[gx_prog::casting::Casting] {

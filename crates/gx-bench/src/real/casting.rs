@@ -1,7 +1,9 @@
 //! `gx-bench::real::casting`: the real-card program's ways to cast (CR 601.2b, 118.9, 702.34a)
 //! as `Program::has_casting` and `Program::casting` of [`super::RealBook`] read them.
 //!
-//! Built from each row's `Row.casting` records (`gx_compile::casting`).
+//! Built from each row's `Row.casting` records (`gx_compile::casting`), and
+//! its madness cost (`Row.madness`, CR 702.35a) as `Program::has_madness`
+//! and `Program::madness_cost` read it (D-M2).
 //!
 //! Cost: built once with the program; a read is one flag or vector index.
 
@@ -15,6 +17,10 @@ pub struct Castings {
     /// The required additional mana cost of each card (`Spell::additional`).
     additional: Vec<Pips>,
     any: bool,
+    /// The madness cost of each card (CR 702.35a, 702.35b).
+    madness: Vec<Option<Pips>>,
+    /// Some card has madness.
+    any_madness: bool,
 }
 
 impl Castings {
@@ -38,6 +44,8 @@ impl Castings {
             by_card,
             additional,
             any,
+            madness: rows.iter().map(|r| r.madness).collect(),
+            any_madness: rows.iter().any(|r| r.madness.is_some()),
         }
     }
 
@@ -48,6 +56,20 @@ impl Castings {
             .and_then(|k| self.additional.get(k))
             .copied()
             .unwrap_or([0; 8])
+    }
+
+    /// Whether some card has madness (`Program::has_madness`).
+    pub fn any_madness(&self) -> bool {
+        self.any_madness
+    }
+
+    /// The madness cost of card id `card` (`Program::madness_cost`).
+    pub fn madness(&self, card: u16) -> Option<Pips> {
+        usize::from(card)
+            .checked_sub(1)
+            .and_then(|k| self.madness.get(k))
+            .copied()
+            .flatten()
     }
 
     /// Whether some card has one (`Program::has_casting`).

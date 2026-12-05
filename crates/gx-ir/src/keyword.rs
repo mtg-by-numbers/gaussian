@@ -158,6 +158,11 @@ pub enum Keyword {
     ChooseBackground,
     /// 702.124m: Doctor's companion.
     DoctorsCompanion,
+    // Rules sub-orch run 27 (D-LABEL)
+    /// 702.35a: madness, the cost its owner may cast it for after a discard
+    /// exiles it instead of putting it into a graveyard (702.35b: an
+    /// alternative cost).
+    Madness(ManaCost),
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],

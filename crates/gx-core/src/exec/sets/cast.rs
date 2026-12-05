@@ -48,7 +48,11 @@ impl Exec<'_> {
         let op = ins.op;
         let [a, b, c] = ins.args;
         let flags = Self::imm(b);
-        let allowed = cast_flag::FREE | cast_flag::MAY | cast_flag::TRANSFORMED | cast_flag::ONE;
+        let allowed = cast_flag::FREE
+            | cast_flag::MAY
+            | cast_flag::TRANSFORMED
+            | cast_flag::ONE
+            | cast_flag::MADNESS;
         if flags & !allowed != 0 {
             return Err(ExecError::Unsupported(op));
         }
