@@ -135,6 +135,14 @@ fn push_casting(d: &Def, ids: &mut Ids, mutation: Mutation, row: &mut Row) -> Re
             ..Default::default()
         });
     }
+    for &(per_types, extra) in &w.reduce_by_count {
+        row.casting.push(Casting {
+            flags: casting::flag::REDUCE | casting::flag::PER_TYPE | extra,
+            pips: one,
+            per_types,
+            ..Default::default()
+        });
+    }
     if w.convoke {
         let per_types = crate::dsl::TYPES
             .iter()
@@ -327,6 +335,18 @@ fn reduction_mutants(m: M, row: &mut Row) {
         // CR 601.2f, 607.2 broken: a modifier that reads its source's chosen
         // type is built with the choice unread, so it applies to nothing.
         M::ChosenCostModUnfilled => row.cost_mods.retain(|c| !c.filter.reads_chosen()),
+        // CR 601.2f, 118.7a broken: a counted reduction reads only the caster's permanents.
+        M::CountReductionOwnOnly => {
+            for c in row.casting.iter_mut() {
+                c.flags &= !casting::flag::ANY_CONTROLLER;
+            }
+        }
+        // CR 601.2f, 118.7a broken: a graveyard count takes cards of every type.
+        M::YardCountIgnoresType => {
+            for c in row.casting.iter_mut().filter(|c| c.from_yard()) {
+                c.per_types = u16::MAX;
+            }
+        }
         // CR 601.2f broken: a total-power self reduction reduces the cost by nothing.
         M::PowerReductionCountsNothing => {
             row.casting.retain(|c| !c.per_power());
@@ -393,7 +413,9 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
             row.cost_mods.clear();
             row.casting.retain(|c| !c.reduces());
         }
-        M::AffinityCountsNothing
+        M::CountReductionOwnOnly
+        | M::YardCountIgnoresType
+        | M::AffinityCountsNothing
         | M::AffinityFirstOnly
         | M::AffinitySubtypeCountsAll
         | M::PerCounterOnce

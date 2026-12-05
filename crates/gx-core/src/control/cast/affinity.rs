@@ -72,11 +72,12 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         let Some(e) = chars::get(&v, usize::from(si)) else {
             continue;
         };
-        if e.controller() != seat {
-            continue;
-        }
         let types = chars::types(&e);
         for (rec, total) in records.iter().zip(totals.iter_mut()).take(n) {
+            // A graveyard count reads the caster's graveyard below (CR 601.2f).
+            if rec.from_yard() || (e.controller() != seat && !rec.any_controller()) {
+                continue;
+            }
             let matches = if rec.per_types != 0 {
                 types & rec.per_types != 0
             } else if rec.subtype != 0 {
@@ -92,6 +93,27 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                     1
                 };
                 *total = total.saturating_add(delta);
+            }
+        }
+    }
+    // CR 601.2f, 118.7a: "for each card of a type in your graveyard"; the card
+    // being cast is on the stack by then (CR 601.2a), so it is not counted.
+    if records.iter().take(n).any(|r| r.from_yard()) {
+        let ys = zone::segment(
+            r.order,
+            r.zones,
+            r.index,
+            zone::graveyard(usize::from(seat)),
+        );
+        for &si in ys {
+            let Some(e) = chars::get(&v, usize::from(si)) else {
+                continue;
+            };
+            let types = chars::types(&e);
+            for (rec, total) in records.iter().zip(totals.iter_mut()).take(n) {
+                if rec.from_yard() && types & rec.per_types != 0 {
+                    *total = total.saturating_add(1);
+                }
             }
         }
     }

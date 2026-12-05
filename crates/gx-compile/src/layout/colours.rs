@@ -88,6 +88,7 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
             | Casting::Affinity(_)
             | Casting::AffinitySubtype(_)
             | Casting::ReduceByPower(_)
+            | Casting::ReduceByCount(_)
             | Casting::FromGraveyardWhileControl(_)
             | Casting::Convoke
             | Casting::Improvise

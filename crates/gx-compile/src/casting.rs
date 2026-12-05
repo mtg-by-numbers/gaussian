@@ -93,6 +93,53 @@ fn counted(flags: u16, per_types: u16, subtype: u16) -> prog::Casting {
     }
 }
 
+/// The card-type mask of a count filter: card types, alone or in one `AnyOf`,
+/// beside an optional `Permanent` or `Card` marker (always true of the zone
+/// counted). Any other clause refuses, so no count is read wrongly.
+fn type_mask(f: &gx_ir::filter::Filter) -> Option<u16> {
+    use gx_ir::filter::Filter as F;
+    match f {
+        F::Type(t) => Some(1u16 << crate::filter::type_bit(*t)),
+        F::AnyOf(xs) if !xs.is_empty() => xs
+            .iter()
+            .try_fold(0u16, |m, x| Some(m | type_mask(x).filter(|&b| b != 0)?)),
+        F::AllOf(xs) => {
+            let mut mask = None;
+            for x in xs {
+                match x {
+                    F::Permanent | F::Card => {}
+                    _ if mask.is_some() => return None,
+                    _ => mask = Some(type_mask(x)?),
+                }
+            }
+            mask
+        }
+        _ => None,
+    }
+}
+
+/// "This spell costs {1} less for each <type> on the battlefield" (every
+/// controller's) or "in your graveyard" (CR 601.2f, 118.7a): the counted
+/// `PER_TYPE` record with `ANY_CONTROLLER` or `FROM_YARD`. Another set refuses.
+fn by_count(set: &ObjSet) -> Result<prog::Casting, Refusal> {
+    use gx_ir::filter::{PlayerRef, PlayerSet, Zone};
+    let ObjSet::Zone {
+        zone,
+        players,
+        filter,
+    } = set
+    else {
+        return Err("engine:count reduction".into());
+    };
+    let mask = type_mask(filter).ok_or_else(|| "engine:count reduction".to_owned())?;
+    let extra = match (zone, players) {
+        (Zone::Battlefield, None) => flag::ANY_CONTROLLER,
+        (Zone::Graveyard, Some(PlayerSet::One(PlayerRef::You))) => flag::FROM_YARD,
+        _ => return Err("engine:count reduction".into()),
+    };
+    Ok(counted(flag::PER_TYPE | extra, mask, 0))
+}
+
 /// One alternative cost (CR 601.2b, 118.9): its mana parts become `pips`,
 /// its one tap part becomes `alt`, and any other part refuses the face.
 fn alternative(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::Casting, Refusal> {
@@ -150,6 +197,7 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Casting::Affinity(t) => counted(flag::PER_TYPE, 1u16 << crate::filter::type_bit(*t), 0),
         Casting::AffinitySubtype(s) => counted(flag::PER_TYPE, 0, st.id(s)?),
         Casting::Kicker(_) | Casting::Multikicker(_) | Casting::KickerCost(_) => kick(x, st, rows)?,
+        Casting::ReduceByCount(set) => by_count(set)?,
         Casting::ReduceByPower(t) => {
             counted(flag::PER_POWER, 1u16 << crate::filter::type_bit(*t), 0)
         }

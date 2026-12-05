@@ -123,6 +123,9 @@ pub struct Cr2CostsWords {
     /// `reduce-by-power "TYPE"`: card-type bit masks per total-power reduction
     /// instance (CR 601.2f, 118.7a).
     pub reduce_by_power: Vec<u16>,
+    /// `reduce-by-count ZONE "TYPES"`: type mask and zone flag per counted
+    /// reduction (CR 601.2f, 118.7a).
+    pub reduce_by_count: Vec<(u16, u16)>,
     /// `if-kicked`: gates the def's triggered abilities on the source's spell
     /// having been kicked (CR 702.33d, 603.4).
     pub if_kicked: bool,
@@ -620,6 +623,11 @@ pub const WORDS: &[Word] = &[
         help: "reduce-by-power \"TYPE\": this spell costs {1} less per point of total power of TYPE permanents you control (CR 601.2f, 118.7a)",
     },
     Word {
+        name: "reduce-by-count",
+        parse: super::count_reduce::reduce_by_count,
+        help: "reduce-by-count battlefield|graveyard \"TYPES\": {1} less per such permanent of any controller, or card in your graveyard (CR 601.2f)",
+    },
+    Word {
         name: "activate-only-if-controls",
         parse: activate_only_if_controls,
         help: "activate-only-if-controls N \"FILTER\": the last activated ability only while you control N permanents passing FILTER (CR 602.1b, 602.5)",
@@ -704,6 +712,7 @@ pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
         + w.affinity.len()
         + w.affinity_subtype.len()
         + w.reduce_by_power.len()
+        + w.reduce_by_count.len()
         + usize::from(w.convoke)
         + usize::from(w.improvise);
     if records > gx_prog::casting::MAX_PER_FACE {

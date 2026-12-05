@@ -79,4 +79,9 @@ pub enum Casting {
     /// controls, beside at most one `Mana` part. Every part is paid while
     /// casting, and the spell cannot be cast if it cannot be paid.
     AdditionalCost(Box<crate::cost::Cost>),
+    /// CR 601.2f, 118.7a: this spell costs {1} less to cast for each object in
+    /// the set, counted as costs are determined. The compiler takes the
+    /// battlefield of every controller, or the caster's graveyard, filtered
+    /// by card types.
+    ReduceByCount(Box<crate::filter::ObjSet>),
 }

@@ -36,7 +36,7 @@ use gx_ir::ability::Ability;
 use gx_ir::casting::{Casting, FlashCost, Pips};
 use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::effect::Mana;
-use gx_ir::filter::{CardType, Colour};
+use gx_ir::filter::{CardType, Colour, ObjSet};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -54,7 +54,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "casting/4";
+pub const VERSION: &str = "casting/5";
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
@@ -245,6 +245,11 @@ fn reduce(rs: &Value) -> Result<Casting, Refusal> {
     {
         return Ok(Casting::ReduceByPower(t));
     }
+    if let [r] = entries
+        && let Some(set) = reduce_by_count(r)
+    {
+        return Ok(Casting::ReduceByCount(Box::new(set)));
+    }
     let mut out = Vec::new();
     for r in entries {
         let n = amount(r.get("amount").unwrap_or(&Value::Null))?;
@@ -255,6 +260,21 @@ fn reduce(rs: &Value) -> Result<Casting, Refusal> {
         out.push((c, n));
     }
     Ok(Casting::ReduceSelf(out))
+}
+
+/// One uncoloured reduction counted by `CountObjects` of a zone set (CR
+/// 601.2f, 118.7a): "for each creature on the battlefield". `None` when the
+/// amount is not that; the compiler decides which sets it can read.
+fn reduce_by_count(r: &Value) -> Option<ObjSet> {
+    if !matches!(r.get("color"), None | Some(Value::Null)) {
+        return None;
+    }
+    let a = r.get("amount")?;
+    if kind(a) != Some("CountObjects") {
+        return None;
+    }
+    let set = super::filter::set(a.get("args")?).ok()?;
+    matches!(set, ObjSet::Zone { .. }).then_some(set)
 }
 
 /// A required additional cost, once (CR 601.2b): mana only, or with one
