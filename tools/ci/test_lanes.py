@@ -84,7 +84,7 @@ class Load(unittest.TestCase):
     def test_tracked_cr_branch_globs(self):
         with open(os.path.join(HERE, "lanes.toml"), encoding="utf-8") as fh:
             tracked = lanes.load(fh.read())[1]
-        for branch in ("cr-701", "w10-modal", "chunk/burn5-kick", "xe/e1-distinct-targets", "bug/2156-counter-quiet"):
+        for branch in ("cr-701", "w10-modal", "chunk/burn5-kick", "xe/e1-distinct-targets", "bug/2156-counter-quiet", "docs/sync-1205c"):
             with self.subTest(branch=branch):
                 self.assertEqual(lanes.violations(tracked, ["scenarios/701/x.scn"], branch, []), [])
                 self.assertEqual(lanes.violations(tracked, ["tools/gate.sh"], branch, []),
