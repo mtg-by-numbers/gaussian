@@ -194,22 +194,23 @@ pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
     // flag test, not one `statics` lookup per dirty slot
     // (`Program::has_statics`).
     let statics_on = r.prog.has_statics();
-    // A slot dirty only in `COUNTERS` is loud when it carries a hone counter
-    // now; one that carried it at the last build was caught above.
-    if derive::any_dirty(dr, facet::COUNTERS, |si| hone_slot(r.facts, si)) {
-        return false;
-    }
-    !derive::any_dirty(dr, watch, |si| {
-        // A counter event's `TIMESTAMP` is no input of a slot with no entry
-        // (a source was decided above), so it alone does not stale `ce`.
+    // One pass over the dirty summary: a slot dirty in `COUNTERS` is loud
+    // when it carries a hone counter now (one that carried it at the last
+    // build was caught above); otherwise a counter event's `TIMESTAMP` is no
+    // input of a slot with no entry (a source was decided above), so it
+    // alone does not stale `ce`.
+    !derive::any_dirty(dr, watch | facet::COUNTERS, |si| {
         let d = dr.dirty_slot(si);
+        if d & facet::COUNTERS != 0 && hone_slot(r.facts, si) {
+            return true;
+        }
         let d = if d & facet::COUNTERS != 0 {
             d & !facet::TIMESTAMP
         } else {
             d
         };
         d & watch != 0
-            && ((reached && dr.dirty_slot(si) & facet::ATTACH != 0)
+            && ((reached && d & facet::ATTACH != 0)
                 || locked
                 || (statics_on && functions(r.facts, r.prog, si))
                 || ctl_base_moves(r, si, ctl, entry))
