@@ -147,6 +147,12 @@ pub mod operand {
             /// The face-down permanent.
             slot: u16,
         },
+        /// Exile the card with suspend in `slot` from hand with its time
+        /// counters (a special action; CR 116.2f, 702.62a).
+        Suspend {
+            /// The card.
+            slot: u16,
+        },
         /// Activate mana ability `ability` of `slot`.
         Mana {
             /// The source.
@@ -219,6 +225,7 @@ pub mod operand {
                         Action::PlayLand { slot, face: act }
                     }
                     crate::control::land::action::TURN_FACE_UP => Action::TurnFaceUp { slot },
+                    crate::control::land::action::SUSPEND => Action::Suspend { slot },
                     _ => Action::Other,
                 }
             }

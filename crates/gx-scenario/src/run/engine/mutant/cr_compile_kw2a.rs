@@ -1,6 +1,6 @@
 //! `gx-scenario::run::engine::mutant::cr_compile_kw2a`: keyword wrong
 //! compiles (prowess, reinforce, For Mirrodin!, job select, fabricate,
-//! mentor, evolve, undying, persist), the wrong engines that break the producer itself
+//! mentor, evolve, undying, persist, suspend), the wrong engines that break the producer itself
 //! (docs/hld/16-scenarios.md, "Oracle faces"). A variant is a one-line wrong
 //! branch in `gx-front` behind `toggle::on("name")`, turned on while the
 //! scenario's `oracle` card table is built ([`toggle`] names it). To add one:
@@ -41,6 +41,9 @@ group! {
     /// Persist returns the creature even when it had a -1/-1 counter (wrong,
     /// CR 702.79a).
     PersistIgnoresCounters,
+    /// Suspend exiles the card with one time counter, whatever its N (wrong,
+    /// CR 702.62a).
+    SuspendOneCounter,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -97,6 +100,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (M::UndyingIgnoresCounters, &["702.93a"], &["a-real-undying-creature-returns-once-with-a-counter"]),
     (M::PersistIgnoresCounters, &["702.79a"], &["a-real-persist-creature-returns-once-with-a-counter"]),
+    (
+        M::SuspendOneCounter,
+        &["702.62a"],
+        &["a-real-suspend-card-is-exiled-with-its-time-counters"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -112,6 +120,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EvolveNoResolutionTest, "gx-front::lower::mech::kw3::kw4"),
     (M::UndyingIgnoresCounters, "gx-front::lower::mech::kw3::kw4::returns"),
     (M::PersistIgnoresCounters, "gx-front::lower::mech::kw3::kw4::returns"),
+    (M::SuspendOneCounter, "gx-compile::mech::suspend"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle`.
@@ -128,5 +137,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::EvolveNoResolutionTest => "evolve-no-resolution-test",
         M::UndyingIgnoresCounters => "undying-ignores-counters",
         M::PersistIgnoresCounters => "persist-ignores-counters",
+        M::SuspendOneCounter => "suspend-one-counter",
     }
 }

@@ -175,6 +175,12 @@ macro_rules! forward_program {
         fn has_casting(&$s) -> bool {
             $inner.has_casting()
         }
+        fn has_suspend(&$s) -> bool {
+            $inner.has_suspend()
+        }
+        fn suspend(&$s, card: u16) -> Option<(u8, gx_prog::spell::Pips)> {
+            $inner.suspend(card)
+        }
         fn has_face_down_cast(&$s, card: u16) -> bool {
             $inner.has_face_down_cast(card)
         }

@@ -484,6 +484,12 @@ impl Program for RealBook {
     fn cost_ability(&self, routine: u16) -> Option<Ability<'_>> {
         self.pay.of_routine(routine)
     }
+    fn has_suspend(&self) -> bool {
+        self.casting.any_suspend()
+    }
+    fn suspend(&self, card: u16) -> Option<(u8, gx_prog::spell::Pips)> {
+        self.casting.suspend(self.dfc.row_of(card, 0))
+    }
     fn has_casting(&self) -> bool {
         self.casting.any()
     }

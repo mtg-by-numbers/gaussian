@@ -1,0 +1,38 @@
+# Four seats. "Suspend N—[cost]" means "If you could begin to cast this card
+# by putting it onto the stack from your hand, you may pay [cost] and exile it
+# with N time counters on it. This action doesn't use the stack" (CR 702.62a);
+# it is a special action (CR 116.2f). A real creature card with suspend 5—{G}
+# (Oracle id 1732cd31-1393-426f-a2fe-9b6b3f27136b): in p1's precombat main
+# phase with {G} in its pool, p1 suspends it. It is exiled with five time
+# counters, the {G} is paid, nothing goes on the stack and p1 keeps priority.
+# A card in exile with suspend and a time counter is suspended (CR 702.62b).
+scenario a-real-suspend-card-is-exiled-with-its-time-counters
+cites 702.62 702.62a 702.62b 116.2f
+source cr-rule 702.62a
+seats 4
+format commander
+tag keyword suspend oracle
+def "Durkwood Baloth" oracle 1732cd31-1393-426f-a2fe-9b6b3f27136b
+
+[setup]
+card p1 hand "Durkwood Baloth" as @baloth
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {G}
+turn p1 main1
+priority p1
+
+[expect]
+playable @baloth suspend
+
+[actions]
+p1 play @baloth suspend
+
+[expect]
+zone @baloth exile
+now-counter @baloth time 5
+pool p1 0
+count p1 stack 0
+decision p1 priority

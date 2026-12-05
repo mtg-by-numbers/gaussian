@@ -50,6 +50,7 @@ impl<G: Layout> Game<G> {
             ("wish", obj::WISH),
             ("bait", obj::BAIT),
             ("stash", obj::STASH),
+            ("time", obj::TIME),
         ];
         Game {
             g: G::fresh(),

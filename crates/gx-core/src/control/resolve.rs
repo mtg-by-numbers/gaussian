@@ -300,6 +300,10 @@ pub fn effect_of<'p>(
         Some(crate::trigger::inherent::ring_loot_spell())
     } else if s.cast_flags & (ACTIVATED | PROGRAM) == 0 && crate::trigger::keyword::is_ward(r) {
         Some(crate::trigger::keyword::ward_spell(r))
+    } else if s.cast_flags & (ACTIVATED | PROGRAM) == 0
+        && let Some(sp) = crate::trigger::suspend::spell(r)
+    {
+        Some(sp)
     } else if s.cast_flags & (ACTIVATED | PROGRAM) == 0 && r == crate::trigger::siege::SIEGE_DEFEAT
     {
         Some(crate::trigger::siege::spell())
@@ -644,6 +648,10 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         if let Some(p) = protector {
             super::step::stage(cx, staged, battle::entering_protector(o, p))?;
+            staged += 1;
+        }
+        if let Some(ev) = super::cast::suspend::haste_row(cx, (si, o), dest) {
+            super::step::stage(cx, staged, ev)?;
             staged += 1;
         }
         if super::step::propose(cx, f.at, staged)? == super::step::Proposed::Suspended {

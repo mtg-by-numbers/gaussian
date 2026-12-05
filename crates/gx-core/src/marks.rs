@@ -110,6 +110,11 @@ pub mod link {
     /// (`trigger::madness`). An object-lifetime mark, so CR 400.7 ends it
     /// when the card leaves exile. Rules sub-orch run 27's.
     pub const MADNESS: u16 = 0x7F5E;
+    /// Id on a permanent its controller cast as a creature spell by suspend
+    /// (CR 702.62a): value 1 while it has haste. Staged with the entering
+    /// move; a control change sets it to 0 ("until you lose control of the
+    /// spell or the permanent it becomes"). An object-lifetime mark.
+    pub const SUSPEND_HASTE: u16 = 0x7F5F;
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
@@ -130,6 +135,7 @@ pub mod link {
         (MODES_TURN, "MODES_TURN"),
         (RIOT, "RIOT"),
         (MADNESS, "MADNESS"),
+        (SUSPEND_HASTE, "SUSPEND_HASTE"),
         (LOYALTY, "LOYALTY"),
     ];
 
@@ -189,12 +195,20 @@ pub mod routine {
     /// The rebound trigger (CR 702.88a): at the beginning of its controller's
     /// next upkeep, they may cast the exiled card without paying its mana cost.
     pub const REBOUND: u16 = 0x7F42;
+    /// Suspend's upkeep trigger, "remove a time counter from it" (CR 702.62a).
+    pub const SUSPEND_UPKEEP: u16 = 0x7F38;
+    /// Suspend's last-counter trigger, "you may play it without paying its
+    /// mana cost" (CR 702.62a).
+    pub const SUSPEND_CAST: u16 = 0x7F39;
     /// Synthetic cost-ability key of a turn-face-up special action (CR 708.7).
     pub const COST_KEY: u16 = 0x7F60;
     /// Synthetic cost-ability key of turning a cloaked card with morph or
     /// disguise face up by its mana cost, the cloak's way (CR 701.58c,
     /// 701.58d).
     pub const COST_KEY_MANA: u16 = 0x7F61;
+    /// Synthetic cost-ability key of suspend's special action (CR 116.2f,
+    /// 702.62a).
+    pub const COST_KEY_SUSPEND: u16 = 0x7F62;
     /// Mask of a routine operand: a routine id is 15 bits (below
     /// `trig_index::ABILITY_RECORD`).
     pub const ROUTINE: u16 = 0x7FFF;
@@ -218,8 +232,11 @@ pub mod routine {
         (SIEGE_DEFEAT, SIEGE_DEFEAT, "SIEGE_DEFEAT"),
         (MADNESS, MADNESS, "MADNESS"),
         (REBOUND, REBOUND, "REBOUND"),
+        (SUSPEND_UPKEEP, SUSPEND_UPKEEP, "SUSPEND_UPKEEP"),
+        (SUSPEND_CAST, SUSPEND_CAST, "SUSPEND_CAST"),
         (COST_KEY, COST_KEY, "COST_KEY"),
         (COST_KEY_MANA, COST_KEY_MANA, "COST_KEY_MANA"),
+        (COST_KEY_SUSPEND, COST_KEY_SUSPEND, "COST_KEY_SUSPEND"),
         (ROUTINE, ROUTINE, "ROUTINE"),
     ];
 

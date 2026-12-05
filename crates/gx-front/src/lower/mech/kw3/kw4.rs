@@ -2,7 +2,8 @@
 //! already takes (02 "Keyword expansion"): evolve (CR 702.100a), and in
 //! [`returns`] undying (CR 702.93a) and persist (CR 702.79a). Each
 //! wrong-compile branch sits behind `gx_front::toggle` for the scenario
-//! mutants (`cr_compile_kw2a`).
+//! mutants (`cr_compile_kw2a`). [`suspend`] (CR 702.62a) is a parameterised
+//! keyword the engine runs.
 
 use crate::json::Value;
 use crate::lower::{Refusal, null};
@@ -15,9 +16,10 @@ use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
 
 pub mod returns;
+pub mod suspend;
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 4] = ["Evolve", "Undying", "Persist", "Modular"];
+pub const MECHANICS: [&str; 5] = ["Evolve", "Undying", "Persist", "Modular", "Suspend"];
 
 /// The lowering of mechanic `name` (`x` is the node's `args`), or `None`
 /// when this module does not lower it.
@@ -29,6 +31,7 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         "Undying" if unit => Ok(returns::undying()),
         "Persist" if unit => Ok(returns::persist()),
         "Evolve" | "Undying" | "Persist" => Err(refused()),
+        "Suspend" => suspend::lower(x).ok_or_else(refused),
         _ => return None,
     })
 }

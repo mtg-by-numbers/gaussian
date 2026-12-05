@@ -66,6 +66,7 @@ mod list_help;
 pub(crate) mod modes;
 pub(crate) mod origin;
 mod required_cost;
+pub(crate) mod suspend;
 mod targets;
 mod total;
 mod turn_bound;

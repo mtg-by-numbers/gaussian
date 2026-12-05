@@ -372,6 +372,18 @@ pub trait Program {
     fn has_casting(&self) -> bool {
         false
     }
+    /// Whether some card has suspend (CR 702.62a): a fact of the program, so
+    /// the special action's listing, the upkeep and the counter watch look
+    /// only when it is true. False by default.
+    fn has_suspend(&self) -> bool {
+        false
+    }
+    /// Card `card`'s suspend: its time counters and the cost of the special
+    /// action that exiles it with them (CR 702.62a, 116.2f). None by default.
+    fn suspend(&self, card: u16) -> Option<(u8, gx_prog::spell::Pips)> {
+        let _ = card;
+        None
+    }
     /// Whether card `card` may be cast face down for {3} (CR 708.4; morph,
     /// megamorph, disguise). False by default.
     fn has_face_down_cast(&self, card: u16) -> bool {

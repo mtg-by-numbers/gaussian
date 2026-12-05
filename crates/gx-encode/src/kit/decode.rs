@@ -156,6 +156,7 @@ fn refs_of(c: u32, op: Operand, k: usize) -> (Option<Ref>, Option<Ref>) {
     match operand::decode(c) {
         Action::PlayLand { slot, .. }
         | Action::TurnFaceUp { slot }
+        | Action::Suspend { slot }
         | Action::Cast { slot, .. }
         | Action::Mana { slot, .. }
         | Action::Activate { slot, .. }

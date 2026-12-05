@@ -488,6 +488,10 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             // CR 116.2b, 708.7: turning a face-down creature card face up without the stack.
             return super::special::turn_face_up(cx, f, d.seat, (slot, kind));
         }
+        if u32::from(kind) == super::land::action::SUSPEND {
+            // CR 116.2f, 702.62a: exiling a card with suspend without the stack.
+            return super::special::suspend::act(cx, d.seat, slot);
+        }
         // CR 116.2a, 305.1: a land is played without the stack.
         return super::land::play(cx, f, d.seat, arg);
     }
@@ -642,11 +646,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         // turning face-down creatures face up any time with priority, 116.2b),
         // mana abilities (605.3a), casts, then other activated abilities (CR 602.2).
         if stack_empty {
-            if super::special::any_face_down(cx) {
-                super::special::list_with_lands(cx, h, sink)?;
-            } else {
-                super::land::list_empty_stack(cx, h, sink)?;
-            }
+            super::special::suspend::list(cx, h, true, sink)?;
             if has_mana {
                 super::activate::try_list(cx, h, class::MANA, sink)?;
             }
@@ -655,9 +655,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
                 super::activate::try_list(cx, h, class::ACTIVATE, sink)?;
             }
         } else {
-            if super::special::any_face_down(cx) {
-                super::special::try_list(cx, h, sink)?;
-            }
+            super::special::suspend::list(cx, h, false, sink)?;
             if has_mana {
                 super::activate::try_list(cx, h, class::MANA, sink)?;
             }
