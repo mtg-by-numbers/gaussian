@@ -119,7 +119,7 @@ The knobs search and payment experiments turn. `[game]` holds the engine's game 
 
 A search seat (`examples/play/seat.rs`) runs the search at every searched point of its own
 (`gx_search::sim::walk::searched`) from the live position and plays its choice; the search's
-simulations walk with `heuristic` (a pair arm `search-tree` walks with `hbot` since SRCH-FLIP2, D26; this seat has no walk key). Its other decisions, and a declaration whose chosen macro
+simulations walk with `hbot` and the run's card facts, like a pair arm `search-tree` (the `walk` key, SRCH-FLIP2, D26; `walk = "heuristic"` opts out, and the flat strategy always walks with `heuristic`). Its other decisions, and a declaration whose chosen macro
 is the base one, are played by the other seats' policy (`commander` when every seat
 searches). Its seed is the decision seed over the seat's own decisions (`docs/seeding.md`), so
 rows stay the same at any worker count. Its steps are outside the allocation check.
@@ -134,6 +134,7 @@ meaning is the same, in snake case; a gaussian-only concept gets its own name.
 |---|---|---|---|---|
 | `[game] autopay` | `AutoPayment`, enginebench `-autopay` | The engine pays a cast's mana by its one rule (05 "Automatic payment") instead of posing the mana window. A game option kept in the store, so every search world inherits it; gorge's is a search option instead | `false` | built |
 | `strategy` | none (one tree) | `"tree"`: `gx_search::tree`, PUCT with max-n opponent nodes. `"flat"`: `gx_search::sim::flat`, candidates scored by their mean | `"tree"` | built |
+| `walk` | none | The policy the tree's simulations walk with: `"hbot"` (its card facts attached) or `"heuristic"`, the walk before SRCH-FLIP2. A row's `seats` label names `walk=heuristic` only; the flat strategy ignores the key | `"hbot"` (SRCH-FLIP2, D26) | built |
 | `sims` | `Sims` | Simulations per searched decision | `100` | built |
 | `worlds` | `CachedWorlds` differs | Simulation `j` plays world `j % worlds`; each held world is dealt once per search and copied after; `0` is a fresh deal per simulation. gorge's `CachedWorlds` K walks K fixed deals with K trees and merges the roots | `0` | built |
 | `max_steps` | `MaxSteps` | Decisions one simulation's walks answer before the leaf is scored where it stopped (`Config::walk_cap`) | `256` | built |

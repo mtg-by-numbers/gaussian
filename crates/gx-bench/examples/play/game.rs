@@ -264,7 +264,7 @@ fn drive(
             // A search allocates its worlds: its seat's steps are not armed.
             Some(s) => {
                 let m = &mut st.mem[usize::from(d.answerer) % 4];
-                seat::play(w, &d, &s, m, st.seed)
+                seat::play(w, &d, &s, m, st.seed, facts)
             }
             None if x.bots[seat_at].is_some() => bot_step(w, &d, x, st, facts, seat_at),
             None => {
