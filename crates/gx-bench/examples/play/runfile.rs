@@ -57,6 +57,12 @@ struct RawRun {
     stop_after_cycles: Option<u64>,
     #[serde(default)]
     metrics: bool,
+    #[serde(default = "yes")]
+    record: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 fn ids() -> Lists {
@@ -120,13 +126,30 @@ impl SeatSpec {
 }
 
 /// `[game]`: the engine's game options (`gx_core::control::game::Options`).
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Game {
     /// Automatic payment (05 "Automatic payment"): the engine pays a cast's
     /// mana by its one rule instead of posing the mana window.
     #[serde(default)]
     pub autopay: bool,
+    /// Seats per game: 4 (Commander, the default) or 2 (a Limited game of
+    /// each order's first two seat positions, no commanders).
+    #[serde(default = "four")]
+    pub seats: u8,
+}
+
+fn four() -> u8 {
+    4
+}
+
+impl Default for Game {
+    fn default() -> Self {
+        Game {
+            autopay: false,
+            seats: four(),
+        }
+    }
 }
 
 /// `[[expect.seat]]`: bounds on one seat position's 95 % interval.
@@ -182,6 +205,9 @@ pub struct Run {
     pub cap: u64,
     /// Print the per-seat metrics tables (`metrics.rs`) on stderr.
     pub metrics: bool,
+    /// Record each game (the `Full` journal and the reach counts); `false`
+    /// plays unrecorded (`NoJournal`), for throughput. Rows are the same.
+    pub record: bool,
     /// `[game]`: the options every game starts with.
     pub game: Game,
     /// The output file, made absolute against the run file's directory (in
@@ -337,6 +363,9 @@ impl RunFile {
         if r.decks.len() != 4 {
             return Err(at(line("decks"), "`decks` names exactly four decks"));
         }
+        if !matches!(doc.game.seats, 2 | 4) {
+            return Err(at(line("seats"), "`[game] seats` is 2 or 4"));
+        }
         if seeds.0 > seeds.1 {
             return Err(at(
                 line("seeds"),
@@ -373,6 +402,7 @@ impl RunFile {
                 seeds,
                 cap: r.cap,
                 metrics: r.metrics,
+                record: r.record,
                 game: doc.game,
                 out: if r.out.is_absolute() {
                     r.out
@@ -531,6 +561,7 @@ fn continuous(
             seeds: (1, batch),
             cap: r.cap,
             metrics: false,
+            record: r.record,
             game: Game::default(),
             out: r.out,
         },

@@ -331,6 +331,7 @@ pub fn soak(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<SoakDone, F
             seeds: (1, 1),
             cap: rf.run.cap,
             metrics: false,
+            record: rf.run.record,
             game: rf.run.game,
             out: out.clone(),
         };
