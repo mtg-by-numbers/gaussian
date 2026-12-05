@@ -464,6 +464,8 @@ fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         T::Blocks(f) => (On::Blocks, seat::ANY, f),
         T::BecomesTapped(f) => (On::Tapped, seat::ANY, f),
         T::Cast { players, spells } => (On::Cast, seat_of(players)?, spells),
+        // CR 701.6a, 603.10e: the spell's caster, tested as it was on the stack.
+        T::Countered { players, spells } => (On::Countered, seat_of(players)?, spells),
         T::Draws(p) => (On::Draw, seat_of(p)?, &ANY),
         T::GainsLife(p) => (On::GainLife, seat_of(p)?, &ANY),
         T::LosesLife(p) => (On::LoseLife, seat_of(p)?, &ANY),
