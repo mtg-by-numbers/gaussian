@@ -30,7 +30,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::SagaNoEntryCounter,
-        &["715.3a", "122.6"],
+        &["715.3a", "715.3", "715.2b", "122.6"],
         &["a-saga-enters-with-a-lore-counter-and-chapter-i-triggers"],
     ),
     (
@@ -49,7 +49,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::ReadAheadIgnored,
-        &["702.155a", "702.155b"],
+        &["702.155", "702.155a", "702.155b", "715.3b"],
         &[
             "read-ahead-choosing-chapter-3-triggers-only-chapter-iii-that-turn",
             "read-ahead-a-lore-counter-later-that-turn-triggers-the-next-chapter",
