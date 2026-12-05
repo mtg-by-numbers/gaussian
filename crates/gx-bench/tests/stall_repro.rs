@@ -122,9 +122,9 @@ enum Expect {
     /// this test cannot read — a `Scratch` staging buffer, or a store pool
     /// holding rows the transition has staged but not yet flushed.
     Unseen(&'static str),
-    /// It stops because a `derived` view's own pool ran out, which is not in
-    /// the store: the view's name.
-    View(&'static str),
+    // A `derived` view's own pool running out prints as `View(<name>)`; no
+    // recorded game stalls that way on today's pool, so no `Expect` names it
+    // (#1994's view repro ended at c807fdebb92f4ab2; STALL-BLOB-1 re-captures it).
 }
 
 /// One game: the sweep's policy, seat order and seed, and what it does.
@@ -591,7 +591,6 @@ fn the_sweeps_capacity_stalls_replay() {
             Expect::Ends => "Ends".to_owned(),
             Expect::Full(n) => format!("Full({n})"),
             Expect::Unseen(n) => format!("Unseen({n})"),
-            Expect::View(n) => format!("View({n})"),
         };
         // The outcome must match exactly, under any pool.
         if got != want {
