@@ -28,8 +28,9 @@
 //! and its filter's words (`gx_prog::filter::Filter::encode`).
 //!
 //! Refused: a routine with more than two payments (`compile:pay count`), `{X}`
-//! (`engine:pay X`), `{T}` or `{Q}` (`engine:pay tap`), counters
-//! (`engine:pay counters`); a leg the activation cost refuses refuses as it.
+//! (`engine:pay X`), `{T}` or `{Q}` (`engine:pay tap`), counters other than
+//! a fixed number of one kind from the source (`engine:pay counters`); a leg the
+//! activation cost refuses refuses as it.
 
 use super::{Compiled, Text};
 use crate::filter::{self, Refusal, Site, Subtypes};
@@ -141,6 +142,14 @@ fn entry(x: &Pay, st: &Subtypes) -> Result<Vec<u32>, Refusal> {
                 }
             }
             CostPart::Tap | CostPart::Untap => return Err("engine:pay tap".into()),
+            // CR 118.3, 122.6: the payment's synthetic ability has the routine's
+            // source as its source (`gx-core` `exec::pay`), so the activation
+            // cost's exact shape is the same leg; any other is refused.
+            CostPart::RemoveCounters {
+                from: ObjRef::Source,
+                counter: Some(_),
+                count: gx_ir::value::Value::Fixed(1..=255),
+            } => legs.push(crate::layout::parts::leg(part, st)?),
             CostPart::RemoveCounters { .. } => return Err("engine:pay counters".into()),
             other => legs.push(leg(other, st)?),
         }
