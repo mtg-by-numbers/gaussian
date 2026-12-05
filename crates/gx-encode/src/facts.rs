@@ -307,7 +307,13 @@ fn spell_classes(s: &Spell<'_>, out: &mut FaceFacts) {
         if c == Opcode::Counter as u8 {
             out.kind |= kind::COUNTER;
         }
-        if c == Opcode::Destroy as u8 || c == Opcode::Exile as u8 || c == Opcode::DealDamage as u8 {
+        let removal = [
+            Opcode::Destroy,
+            Opcode::DestroyNoRegen,
+            Opcode::Exile,
+            Opcode::DealDamage,
+        ];
+        if removal.iter().any(|&r| c == r as u8) {
             out.kind |= kind::REMOVAL;
         }
         // The damage operand (CR 120.3) is the op's third: a constant, else

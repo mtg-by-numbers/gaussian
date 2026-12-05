@@ -1,0 +1,28 @@
+# "Can't be regenerated" does not stop a regenerate ability from being
+# activated: the ability resolves and makes its shield, and the destruction
+# that can't be regenerated does not apply it (CR 701.19c).
+scenario cant-be-regenerated-does-not-stop-the-regenerate-ability
+cites 701.19c
+source cr-rule 701.19c
+seats 2
+format duel
+tag replace zone activate
+def "Mire Thrasher" creature 2/2 activated {0} "REGENERATE ctx.self, #0; RET"
+
+[setup]
+card p1 battlefield "Mire Thrasher" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @bear
+p1 pass
+p2 pass
+p2 op DESTROY_NO_REGEN @bear
+
+[expect]
+zone @bear graveyard
+events ShieldAdd 1
+events ShieldUse 0
