@@ -24,6 +24,9 @@ group! {
     /// A fused spell's right half looks its effect parts up by the left
     /// half's routine, so it makes the left half's effect (CR 702.102d).
     FusedHalfPartsOfLeftHalf,
+    /// A divided spell's later target list still offers the targets chosen
+    /// before it: one instance of "target" may repeat an object (CR 115.3, 601.2c).
+    DividedTargetsMayRepeat,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -36,6 +39,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::FusedHalfPartsOfLeftHalf,
         "fused-half-parts-of-left-half",
     ),
+    (M::DividedTargetsMayRepeat, "divided-targets-may-repeat"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to the scenarios that
@@ -82,6 +86,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.102d"],
         &["fuse-each-half-of-a-fused-spell-makes-its-own-continuous-effect"],
     ),
+    (
+        M::DividedTargetsMayRepeat,
+        &["601.2c", "115.3"],
+        &["a-divided-spells-targets-are-distinct"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -94,4 +103,8 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::resolve::begin_cast",
     ),
     (M::FusedHalfPartsOfLeftHalf, "gx-core::control::resolve::fused"),
+    (
+        M::DividedTargetsMayRepeat,
+        "gx-core::control::cast::candidates::feasible::joint",
+    ),
 ];

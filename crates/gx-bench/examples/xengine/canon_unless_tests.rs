@@ -185,9 +185,7 @@ fn with_session<R>(
 const MAX_SHARE_ROUNDS: usize = 20;
 
 /// Plays on until the cast's first share ask, answers every share ask of that
-/// cast through the driver, and returns the trace. The fixed policy would pick
-/// the same player for both target slots (two equal `ASSIGN` codes), so the
-/// second target ask of the cast takes the engine's second option.
+/// cast through the driver, and returns the trace.
 fn divided_cast_trace(divide: u16) -> String {
     let book = DivBook::new(divide);
     with_session(&book, |sess, o| {
@@ -195,23 +193,12 @@ fn divided_cast_trace(divide: u16) -> String {
             d.kind == DecisionKind::Choose && d.topic == Topic::Announce && s.is_divide_ask(d)
         };
         let mut o = o;
-        let mut targets_seen = 0;
         let mut dec = loop {
             let d = advance_to(sess, o, |s, d| d.topic == Topic::Target || is_share(s, d));
             if is_share(sess, &d) {
                 break d;
             }
-            targets_seen += 1;
-            o = if targets_seen == 2 {
-                let mut buf = [0u32; 1024];
-                assert!(
-                    sess.list_codes(&d, &mut buf) >= 2,
-                    "a second target to pick"
-                );
-                sess.apply_native(&d, 1).expect("second target")
-            } else {
-                sess.handle_decision(d).expect("first target")
-            };
+            o = sess.handle_decision(d).expect("target");
         };
         // Every share ask of this cast, the last one (a single option) included.
         for _ in 0..MAX_SHARE_ROUNDS {
