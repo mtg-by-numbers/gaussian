@@ -1,0 +1,52 @@
+# Four seats. A real planeswalker (Oracle id cc2b6e58-2d6f-495e-95f3-9496105c4cba) with three loyalty abilities.
+# A loyalty ability is activated only at sorcery speed and only if none of
+# that permanent's loyalty abilities has been activated this turn (CR 606.3):
+# none is offered during an opponent's turn, one is offered in its
+# controller's main phase, and after one activation none is, until the next
+# turn.
+scenario a-real-planeswalker-activates-one-loyalty-ability-per-turn
+cites 606.3
+source cr-rule 606.3
+seats 4
+format commander
+tag activate loyalty oracle
+def "Mind Sage" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Mind Sage" as @sage counter loyalty 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @sage 0
+
+[actions]
+p1 pass
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+offered activate @sage 0
+offered activate @sage 1
+
+[actions]
+p1 activate @sage ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @sage loyalty 5
+not-offered activate @sage 0
+not-offered activate @sage 1

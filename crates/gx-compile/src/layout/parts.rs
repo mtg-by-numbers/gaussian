@@ -338,8 +338,8 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
             }
         }
         CostPart::RemoveCounters { .. } => return Err("engine:cost remove counters".into()),
-        // M1P-0b (seam M1P): the loyalty and additional-cost lanes build these.
-        CostPart::Loyalty(_) | CostPart::LoyaltyX => return routine::m1p::loyalty::not_built(),
+        // CR 606.4: loyalty legs (M1P-9); M1P-0b: the additional-cost lane's.
+        CostPart::Loyalty(_) | CostPart::LoyaltyX => routine::m1p::loyalty::cost_leg(part)?,
         CostPart::OneOf(_) | CostPart::Behold(_) => return routine::m1p::addcost::not_built(),
         _ => return Err("engine:cost part".into()),
     })

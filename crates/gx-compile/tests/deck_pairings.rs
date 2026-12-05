@@ -34,6 +34,7 @@ fn face(types: &str, subtypes: &str, rule: &str) -> FaceRec {
                     "subtypes": [{subtypes}],
                     "mana_cost": [{{"Generic": 2}}],
                     "power_toughness": [2, 2],
+                    "loyalty": {{"args": 3, "kind": "Constant"}},
                     "color_indicator": []
                 }},
                 "abilities": [{abilities}]

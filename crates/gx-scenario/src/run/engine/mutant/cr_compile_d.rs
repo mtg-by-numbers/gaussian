@@ -19,6 +19,15 @@ group! {
     /// its source clause: damage from every source is prevented (wrong,
     /// CR 609.7c).
     PreventionSourceClauseDropped,
+    /// A negative loyalty cost adds that many loyalty counters instead of
+    /// removing them (wrong, CR 606.4).
+    LoyaltyMinusAdds,
+    /// A planeswalker enters with one loyalty counter, whatever its printed
+    /// loyalty (wrong, CR 306.5b).
+    PrintedLoyaltyIsOne,
+    /// "[This card] can be your commander" is read as no ability: the deck
+    /// check refuses a planeswalker commander that has it (wrong, CR 903.3a).
+    CanBeCommanderDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -43,6 +52,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["609.7c"],
         &["a-real-creature-keyed-prevention-reads-sources-in-any-zone"],
     ),
+    (
+        M::LoyaltyMinusAdds,
+        &["606.4"],
+        &["a-real-planeswalker-pays-plus-and-minus-loyalty-costs"],
+    ),
+    (
+        M::PrintedLoyaltyIsOne,
+        &["306.5b"],
+        &["a-real-planeswalker-enters-with-its-printed-loyalty"],
+    ),
+    (
+        M::CanBeCommanderDropped,
+        &["903.3a"],
+        &["a-real-planeswalker-that-can-be-your-commander-leads-a-deck"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -53,6 +77,9 @@ pub const HOMES: &[(M, &str)] = &[
         M::PreventionSourceClauseDropped,
         "gx-compile::routine::m1p_dmgrepl",
     ),
+    (M::LoyaltyMinusAdds, "gx-compile::routine::m1p_loyalty"),
+    (M::PrintedLoyaltyIsOne, "gx-front::lower::lanes::m1p_loyalty"),
+    (M::CanBeCommanderDropped, "gx-compile::layout::identity"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -62,5 +89,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::ChosenXNotCounted => "chosen-x-not-counted",
         M::AlternativeCostPartsDropped => "alternative-cost-parts-dropped",
         M::PreventionSourceClauseDropped => "prevention-source-clause-dropped",
+        M::LoyaltyMinusAdds => "loyalty-minus-adds",
+        M::PrintedLoyaltyIsOne => "printed-loyalty-is-one",
+        M::CanBeCommanderDropped => "can-be-commander-dropped",
     }
 }

@@ -1,0 +1,23 @@
+# Four seats. A real planeswalker (Oracle id cc2b6e58-2d6f-495e-95f3-9496105c4cba): "-10: Target player mills
+# twenty cards". With 3 loyalty counters its -10 cost cannot be paid, so the
+# ability cannot be activated (CR 606.6); its +2 can.
+scenario a-real-planeswalker-cannot-pay-more-loyalty-than-it-has
+cites 606.6
+source cr-rule 606.6
+seats 4
+format commander
+tag activate loyalty oracle
+def "Mind Sage" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Mind Sage" as @sage counter loyalty 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @sage 0
+not-offered activate @sage 2

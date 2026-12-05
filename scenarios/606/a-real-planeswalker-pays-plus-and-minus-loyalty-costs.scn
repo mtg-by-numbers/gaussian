@@ -1,0 +1,59 @@
+# Four seats. A real planeswalker (Oracle id cc2b6e58-2d6f-495e-95f3-9496105c4cba): "+2: Each player draws a
+# card", "-1: Target player draws a card". A loyalty ability's cost puts
+# loyalty counters on it (+N) or removes them (-N) as it is activated, before
+# it resolves (CR 606.4, 606.2): +2 takes 3 to 5 at once; the next turn -1
+# takes 5 to 4.
+scenario a-real-planeswalker-pays-plus-and-minus-loyalty-costs
+cites 606.2 606.4
+source cr-rule 606.4
+seats 4
+format commander
+tag activate loyalty oracle
+def "Mind Sage" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Mind Sage" as @sage counter loyalty 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @sage ability 0
+
+[expect]
+counter @sage loyalty 5
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+count p3 hand 1
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 activate @sage ability 1
+p1 choose target p2
+
+[expect]
+counter @sage loyalty 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @sage loyalty 4
+count p2 hand 3

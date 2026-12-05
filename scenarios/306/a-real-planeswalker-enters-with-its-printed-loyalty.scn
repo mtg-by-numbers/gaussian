@@ -1,0 +1,33 @@
+# Four seats. A real planeswalker (Oracle id cc2b6e58-2d6f-495e-95f3-9496105c4cba), printed loyalty 3,
+# "+2: Each player draws a card", "-1: Target player draws a card", "-10:
+# Target player mills twenty cards". Cast from hand, it enters with loyalty
+# counters equal to its printed loyalty (CR 306.5b): the intrinsic entry the
+# lowering gives every planeswalker face.
+scenario a-real-planeswalker-enters-with-its-printed-loyalty
+cites 306.5b
+source cr-rule 306.5b
+seats 4
+format commander
+tag cast loyalty oracle
+def "Mind Sage" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 hand "Mind Sage" as @sage
+mana p1 {1}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @sage battlefield
+now-counter @sage loyalty 3
