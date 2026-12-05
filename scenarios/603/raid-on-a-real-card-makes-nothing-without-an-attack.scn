@@ -1,0 +1,33 @@
+# Raid on a real card (Oracle id 86ec0b56-..., "Raid - At the beginning of
+# your end step, if you attacked this turn, create a 1/1 red Goblin creature
+# token"): with no attacker declared this turn the intervening "if" is false
+# when the step begins, so the ability does not trigger at all (CR 603.4).
+scenario raid-on-a-real-card-makes-nothing-without-an-attack
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Raid Skirmisher" oracle 86ec0b56-497f-481c-a03a-c4e64e8e7404
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Raid Skirmisher" as @raider
+card p1 battlefield "Ash Bear" as @a
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+events TriggerPend 0
+count p1 battlefield 2
