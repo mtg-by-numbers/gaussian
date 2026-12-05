@@ -305,8 +305,10 @@ fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         // The program filter reads the source's choice (CR 607.2).
         Filter::ChosenType | Filter::ChosenColour => return Err(atom("chosen")),
         Filter::AttackingPlayer(_) => return Err("engine:attacking player not built".into()),
-        // Seam M1-IR2 (M1L-25): built by that lane.
-        Filter::Counters { .. } => return Err("engine:counter filter not built".into()),
+        // CR 122.1: a count of counters is read where an ability runs, not by the
+        // layer walk, which does not re-test a member whose counters changed
+        // (FILT-14 builds that); `program_scope` refuses it the same way.
+        Filter::Counters { .. } => return Err("engine:counter filter site".into()),
         // CR 510.2 (M1S-7): the damage record is read where an ability runs, with
         // the source's seat mask; a static's affected set is read with none.
         Filter::DealtDamageToControllerBySource => {

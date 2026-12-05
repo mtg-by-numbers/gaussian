@@ -26,6 +26,7 @@ use gx_prog::filter::{
 use crate::layout::keyword_bit;
 
 mod clause;
+mod counters;
 mod operand;
 mod operand_read;
 mod operand_reg;
@@ -95,18 +96,22 @@ pub(crate) struct Scratch<'a> {
 /// them. A filter that reads one its site does not fill refuses: `compile`
 /// fills none. Each operand lane owns its own constant in its own file.
 pub mod fills {
-    use super::{needs, operand_read, operand_reg, operand_x, relation};
+    use super::{counters, needs, operand_read, operand_reg, operand_x, relation};
 
     /// A spell's or an ability's target spec, at choice, at castability and on
     /// resolution (CR 601.2c, 602.2b, 603.3d, 608.2b).
-    pub const TARGET: u16 =
-        operand_x::AT_TARGET | operand_read::AT_TARGET | relation::AT_TARGET | needs::DEFENDING;
+    pub const TARGET: u16 = operand_x::AT_TARGET
+        | operand_read::AT_TARGET
+        | relation::AT_TARGET
+        | counters::AT_TARGET
+        | needs::DEFENDING;
     /// A cost leg's object filter, at payment (CR 601.2h).
     pub const COST: u16 = operand_x::AT_COST;
     /// A blocking restriction, as blockers are declared (CR 509.1b).
     pub const COMBAT: u16 = operand_read::AT_COMBAT;
     /// A routine op's filter operand, once as the effect applies (CR 608.2h).
-    pub const ROUTINE: u16 = needs::X | operand_reg::AT_ROUTINE | relation::AT_ROUTINE;
+    pub const ROUTINE: u16 =
+        needs::X | operand_reg::AT_ROUTINE | relation::AT_ROUTINE | counters::AT_ROUTINE;
 }
 
 /// A residual atom before placement: kind, comparison, constant.
@@ -226,8 +231,8 @@ fn literal(
                 i16::from(code),
             )
         }
-        // Seam M1-IR2 (M1L-25): built by that lane.
-        Filter::Counters { .. } => return Err("engine:counter filter not built".into()),
+        // CR 122.1: a count of counters, read where the engine fills it.
+        Filter::Counters { kind, cmp, value } => counters::compile(*kind, *cmp, value, neg)?,
         Filter::DealtDamageToControllerBySource => Lit::Atom(
             atom::DEALT_TO_CONTROLLER,
             [cmp::EQ, cmp::NE][usize::from(neg)],
@@ -542,8 +547,17 @@ pub(crate) fn compile_in(
     sx: &Scratch<'_>,
 ) -> Result<pf::Filter, Refusal> {
     let pf = build(f, site, st, sx)?;
-    let missing =
-        pf.needs & (needs::X | needs::OPERANDS | needs::TARGETS | needs::DEFENDING) & !fills;
+    let missing = pf.needs
+        & (needs::X | needs::OPERANDS | needs::TARGETS | needs::DEFENDING | needs::COUNTERS)
+        & !fills;
+    // CR 122.1: only a site that counts counters may test a count of them, and
+    // one count serves one kind.
+    if missing & needs::COUNTERS != 0 {
+        return Err(counters::SITE.into());
+    }
+    if !pf.counter_kinds() {
+        return Err(counters::KINDS.into());
+    }
     if missing & needs::TARGETS != 0 {
         return Err("engine:filter same object".into());
     }

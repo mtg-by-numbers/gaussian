@@ -236,6 +236,9 @@ impl Exec<'_> {
         if f.reads_defender() {
             c.defender = crate::control::combat::defender_code(&g.regions(), si, cx.controller);
         }
+        // CR 122.1: the count of counters on the object.
+        let r = g.regions();
+        gx_view::chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
         pf::test(f, &c, &cx)
     }
 

@@ -37,6 +37,7 @@ use gx_prog::spell::On;
 
 use crate::filter::{self, Refusal, Site, Subtypes};
 
+mod counter_test;
 mod guards;
 mod mana_choices;
 mod operand;

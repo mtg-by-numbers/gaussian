@@ -51,7 +51,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 122 | Group title | none | `definition` | none |
-| 122.1 | A counter is a marker on an object or player | `gx-state::store` slot counter cells, seat counters; the object counter ids are `gx-view::sba_cand::counter` (`gx-compile::routine::counter` for the compiler) | `table` | follows |
+| 122.1 | A counter is a marker on an object or player | `gx-state::store` slot counter cells, seat counters; the object counter ids are `gx-view::sba_cand::counter` (`gx-compile::routine::counter` for the compiler); a filter that counts them is `gx_ir::filter::Filter::Counters`, lowered by `gx-front::lower::lanes::m1_l25`, compiled to the `COUNTERS` atom by `gx-compile::filter::counters` and read by `gx-view::sba_cand::counter::filter_count` | `table` | follows |
 | 122.1a | +X/+Y counters change P/T | `gx-view::chars` layer 7c | `view` | follows |
 | 122.1b | Keyword counters grant their keyword | `gx-view::chars` layer 6 | `view` | follows |
 | 122.1c | Shield counters: one replacement for destruction and damage | `gx-core::replace::counters` `remove_instead`: the row becomes the removal of one counter, whatever the count; `gx-view::repl_index`'s counters module lists one damage entry and one destruction entry per battlefield permanent carrying a shield counter | `index` | follows: `scenarios/122/a-shield-counter-replaces-a-destruction.scn` |

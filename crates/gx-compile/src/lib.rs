@@ -57,6 +57,7 @@ pub const COMPILE_SOURCES: &[(&str, &str)] = &[
     ("family.rs", include_str!("family.rs")),
     ("filter.rs", include_str!("filter.rs")),
     ("filter/clause.rs", include_str!("filter/clause.rs")),
+    ("filter/counters.rs", include_str!("filter/counters.rs")),
     ("filter/operand.rs", include_str!("filter/operand.rs")),
     (
         "filter/operand_read.rs",
@@ -204,6 +205,10 @@ pub const COMPILE_SOURCES: &[(&str, &str)] = &[
         include_str!("routine/library/look.rs"),
     ),
     ("routine/counter.rs", include_str!("routine/counter.rs")),
+    (
+        "routine/counter_test.rs",
+        include_str!("routine/counter_test.rs"),
+    ),
     ("routine/mana.rs", include_str!("routine/mana.rs")),
     (
         "routine/mana_choices.rs",

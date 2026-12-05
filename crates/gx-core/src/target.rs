@@ -354,10 +354,13 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
         return Ok(!0);
     }
     let prog = cx.env.derive.prog;
-    let slot = cx.g.regions().slots.get(si);
-    let c = e.map_or(Candidate::default(), |e| {
+    let regions = cx.g.regions();
+    let slot = regions.slots.get(si);
+    let mut c = e.map_or(Candidate::default(), |e| {
         chars::candidate(prog, &e, v, &spec.filter, slot)
     });
+    // CR 122.1: the count of counters, read from the slot's cells.
+    chars::fill_counters(&mut c, &spec.filter, regions.counter_spill, slot);
     Ok(if MASK {
         filter::x_mask_from(&spec.filter, &c, fx, base)
     } else if filter::test(&spec.filter, &c, fx) {

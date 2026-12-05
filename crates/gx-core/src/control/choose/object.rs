@@ -165,7 +165,8 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         };
         let hit = {
             let v = cx.d.view();
-            cx.g.regions().slots.get(i).is_some_and(|sl| {
+            let r = cx.g.regions();
+            r.slots.get(i).is_some_and(|sl| {
                 let o = ObjRef {
                     slot: i as u16,
                     incarnation: sl.incarnation,
@@ -174,6 +175,8 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                     && chars::get(&v, i).is_some_and(|e| {
                         let mut c = chars::candidate(prog, &e, o.to_u32(), f, Some(sl));
                         c.defender = defender;
+                        // CR 122.1: the count of counters on the object.
+                        chars::fill_counters(&mut c, f, r.counter_spill, Some(sl));
                         pf::test(f, &c, &fcx)
                     })
             })
