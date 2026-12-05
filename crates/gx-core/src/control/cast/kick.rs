@@ -120,7 +120,12 @@ pub(super) fn advance<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     let at_off = f.at as usize;
     let start = cx.read(at_off + CURSOR, 1) as usize;
     let mut i = start;
-    let pay = Pay::build(cx, f, seat, spell, o)?;
+    // 702.33g, F24: no kick leads to a kicked-only target with no candidate.
+    let pay = if announce::kick_dead_end(cx, spell, o, seat)? {
+        None
+    } else {
+        Pay::build(cx, f, seat, spell, o)?
+    };
     while let Some(rec) = at(cx.g, prog, o.slot, i) {
         let offer = match pay.as_ref() {
             Some(p) if rec.multikicker() => p.max_multi(rec.pips) >= 1,
@@ -195,6 +200,9 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let Some(rec) = at(cx.g, cx.env.derive.prog, o.slot, idx) else {
         return Ok(Answer::NotKick);
     };
+    if v > 0 && announce::kick_dead_end(cx, spell, o, seat)? {
+        return Err(StepError::OutOfRange);
+    }
     let pay = Pay::build(cx, f, seat, spell, o)?.ok_or(StepError::OutOfRange)?;
     let prev = cx.read(at_off + ADDL_AT, 2) as u16;
     let next = if rec.multikicker() {

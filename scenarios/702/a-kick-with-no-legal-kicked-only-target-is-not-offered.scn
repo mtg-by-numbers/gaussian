@@ -1,0 +1,31 @@
+# A kick that would lead to a kicked-only target with nothing to choose is not
+# offered (CR 702.33g, 601.2c): with no creature on the battlefield the cast
+# has no kick decision, so it takes its player target and completes unkicked.
+scenario a-kick-with-no-legal-kicked-only-target-is-not-offered
+cites 702.33g 601.2c
+source cr-rule 702.33g
+seats 2
+format duel
+tag cast kicker target
+def "Twin Rend" instant cost {0} kicker "{1}" target player target creature kicked-target does "LOSE_LIFE r0, #1; DESTROY r1; RET"
+
+[setup]
+card p1 hand "Twin Rend" as @rend
+mana p1 {C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rend target p2
+
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 19

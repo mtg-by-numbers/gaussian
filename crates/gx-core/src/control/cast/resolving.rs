@@ -163,7 +163,11 @@ pub fn begin_new_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     }
     let prog = cx.env.derive.prog;
     let spell = super::spell_of(cx.g, prog, copy.slot);
-    let n = spell.as_ref().map_or(0, |s| s.targets.len().min(8));
+    // CR 702.33g, 707.10: a copy of an unkicked spell has no kicked-only target.
+    let kicks = super::announce::kicks_of(cx.g, copy);
+    let n = spell
+        .as_ref()
+        .map_or(0, |s| super::announce::targets_for(s, kicks));
     // CR 707.10c, 608.2b: a copy with a target and no legal object to aim
     // at has no choice to pose: it keeps its targets and resolution treats
     // the illegal one as 608.2b says. No frame, no mark.

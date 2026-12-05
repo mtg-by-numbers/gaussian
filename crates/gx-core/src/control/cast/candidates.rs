@@ -232,8 +232,9 @@ pub(crate) fn targets_feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         return super::modes::feasible(cx, spell, slot, seat);
     }
     for t in spell.targets {
-        // 702.174m: a gift-only target is only chosen after a promise.
-        if t.gift_only {
+        // 702.174m: a gift-only target is only chosen after a promise;
+        // 702.33g: a kicked-only one only when kicked (not yet announced).
+        if t.gift_only || t.kicked_only {
             continue;
         }
         // A spec whose filter reads X or earlier targets is judged by the

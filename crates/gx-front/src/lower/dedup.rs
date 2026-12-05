@@ -33,6 +33,10 @@ pub(crate) fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result
         card.abilities.extend(abs?);
         return Ok(());
     }
+    if let Some(abs) = super::kicker_branch::abilities(a, one_shot, &card.abilities) {
+        card.abilities.extend(abs?);
+        return Ok(());
+    }
     if let Some(abs) = anyof::abilities(a) {
         card.abilities.extend(abs?);
         return Ok(());

@@ -23,6 +23,11 @@ pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::T
         TargetKind::GiftOnly(b) => (base(b), true),
         k => (k, false),
     };
+    // CR 702.33g: a kicked-only target is its plain base, marked.
+    let (kind, kicked_only) = match kind {
+        TargetKind::KickedOnly(b) => (base(b), true),
+        k => (k, false),
+    };
     let mut out = match kind {
         TargetKind::Player if t.filter == Filter::Any => spell::Target::plain(0, opp, true),
         TargetKind::Any if t.filter == Filter::Any => {
@@ -35,8 +40,6 @@ pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::T
             ..spell::Target::plain(battlefield, CREATURE | PLANESWALKER | BATTLE | opp, true)
         },
         TargetKind::Player => return Err("compile:player target filter".into()),
-        // SEAM-LOW-1 (seam 12-04): built by the kicked-target lane.
-        TargetKind::KickedOnly(_) => return Err("engine:kicked target".into()),
         TargetKind::Object(z) => {
             let (types, rem) = filter::peel_types(&t.filter);
             spell::Target {
@@ -44,9 +47,10 @@ pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::T
                 ..spell::Target::plain(1 << zone_code(z), types, false)
             }
         }
-        TargetKind::GiftOnly(_) => unreachable!("unwrapped above"),
+        TargetKind::GiftOnly(_) | TargetKind::KickedOnly(_) => unreachable!("unwrapped above"),
     };
     out.gift_only = gift_only;
+    out.kicked_only = kicked_only;
     Ok(out)
 }
 
@@ -60,22 +64,34 @@ fn base(b: TargetBase) -> TargetKind {
 }
 
 /// Compiles a target list, refusing a gift-only target before a plain one
-/// (CR 702.174m, 601.2c).
+/// (CR 702.174m, 601.2c), a kicked-only target before a plain one or outside
+/// a spell, and a body with both kinds (CR 702.33g).
 pub(super) fn targets(
     ts: &[IrTarget],
     site: Site,
     st: &Subtypes,
 ) -> Result<Vec<spell::Target>, Refusal> {
     let mut out = Vec::with_capacity(ts.len());
-    let mut gift = false;
+    let (mut gift, mut kicked) = (false, false);
     for t in ts {
         let x = target(t, site, st)?;
+        if x.kicked_only && site != Site::SpellTarget {
+            return Err("compile:kicked target outside a spell".into());
+        }
+        if x.kicked_only {
+            kicked = true;
+        } else if kicked {
+            return Err("compile:kicked target order".into());
+        }
         if x.gift_only {
             gift = true;
-        } else if gift {
+        } else if gift && !x.kicked_only {
             return Err("compile:gift target order".into());
         }
         out.push(x);
+    }
+    if gift && kicked {
+        return Err("compile:kicked target with gift".into());
     }
     Ok(out)
 }
@@ -506,106 +522,6 @@ pub(super) fn zone_change(from: Option<Zone>, to: Zone) -> Result<On, Refusal> {
     })
 }
 
-/// Whether condition `c` tests whether the spell was kicked (CR 702.33d, 702.33f).
-fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
-    use gx_ir::flow::Cond;
-    match c {
-        Cond::Kicked | Cond::KickedWith(_) => true,
-        Cond::Not(x) | Cond::OnEvent(x) => cond_mentions_kick(x),
-        Cond::All(v) | Cond::Any(v) => v.iter().any(cond_mentions_kick),
-        Cond::Compare(_, _, _) | Cond::Is(_, _) | Cond::Paid(_) | Cond::GiftPromised => false,
-        // Seam M1-IR2 (M1L-17, M1L-22): none reads a kick.
-        Cond::OpponentHasMore(_)
-        | Cond::Monarch(_)
-        | Cond::HighestAmong(..)
-        | Cond::SubjectHadCounters
-        | Cond::EventSubjectIs(_) => false,
-    }
-}
-
-/// Walks `list` collecting target-index bitmasks `kicked` (used inside a
-/// kick-gated branch) and `uncond` (used unconditionally outside every
-/// kick-gated branch, or in both branches of a kick-gated `If`).
-fn walk_kicked_targets(
-    list: &[gx_ir::effect::Effect],
-    in_kicked: bool,
-    kicked: &mut u8,
-    uncond: &mut u8,
-) {
-    use gx_ir::effect::Effect;
-    for e in list {
-        match e {
-            Effect::If {
-                cond,
-                then,
-                otherwise,
-            } => {
-                let cm = routine::targets::cond_mask(cond);
-                if in_kicked || cond_mentions_kick(cond) {
-                    *kicked |= cm;
-                } else {
-                    *uncond |= cm;
-                }
-                if in_kicked {
-                    walk_kicked_targets(then, true, kicked, uncond);
-                    walk_kicked_targets(otherwise, true, kicked, uncond);
-                } else if cond_mentions_kick(cond) {
-                    let (mut tk, mut tu) = (0u8, 0u8);
-                    let (mut ek, mut eu) = (0u8, 0u8);
-                    walk_kicked_targets(then, false, &mut tk, &mut tu);
-                    walk_kicked_targets(otherwise, false, &mut ek, &mut eu);
-                    // Targets used unconditionally in both branches are required
-                    // whether or not the spell was kicked.
-                    *uncond |= tu & eu;
-                    *kicked |= tk | tu | ek | eu;
-                } else {
-                    walk_kicked_targets(then, false, kicked, uncond);
-                    walk_kicked_targets(otherwise, false, kicked, uncond);
-                }
-            }
-            Effect::May(v) => walk_kicked_targets(v, in_kicked, kicked, uncond),
-            Effect::ChooseOne(arms) => {
-                for v in arms.iter() {
-                    walk_kicked_targets(v, in_kicked, kicked, uncond);
-                }
-            }
-            Effect::ForEachPlayer(x) => walk_kicked_targets(&x.body, in_kicked, kicked, uncond),
-            Effect::Modal(m) => {
-                for (_, v) in &m.modes {
-                    walk_kicked_targets(v, in_kicked, kicked, uncond);
-                }
-            }
-            Effect::ModalPick(p) => {
-                for (_, v) in &p.modal.modes {
-                    walk_kicked_targets(v, in_kicked, kicked, uncond);
-                }
-            }
-            other => {
-                let m = routine::targets::mask(core::slice::from_ref(other));
-                if in_kicked {
-                    *kicked |= m;
-                } else {
-                    *uncond |= m;
-                }
-            }
-        }
-    }
-}
-
-/// Refuses a spell whose targets include one referenced only inside a kicked
-/// branch until CR 702.33g conditional target gating exists (`engine:kicked target`).
-pub(super) fn check_kicked_targets(b: &Body) -> Result<(), Refusal> {
-    if b.targets.is_empty() {
-        return Ok(());
-    }
-    let (mut kicked, mut uncond) = (0u8, 0u8);
-    walk_kicked_targets(&b.effects, false, &mut kicked, &mut uncond);
-    if (kicked & !uncond) != 0 {
-        return Err("engine:kicked target".into());
-    }
-    Ok(())
-}
-
 /// Walks `list` collecting target indexes read outside a gift-promised
 /// then-branch (CR 702.174m).
 fn walk_gift_targets(list: &[gx_ir::effect::Effect], in_gift: bool, outside: &mut u8) {
@@ -677,6 +593,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
         return Err("compile:targets".into());
     }
     row.targets = targets(&b.targets, Site::SpellTarget, st)?;
+    super::kicked::check(b)?;
     let r = routine::compile(b, st)?;
     if usize::from(r.targets) > row.targets.len() {
         return Err("compile:target register".into());
@@ -687,7 +604,6 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     if r.reads_group {
         return Err("engine:event group outside batch trigger".into());
     }
-    check_kicked_targets(b)?;
     check_gift_targets(b)?;
     row.ops = r.ops;
     row.adds = r.adds;

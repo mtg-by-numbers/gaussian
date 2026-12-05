@@ -8,6 +8,120 @@ use gx_prog::spell::GENERIC;
 use super::*;
 use gx_state::event::emit::{MODE_TAG, TAG_BITS};
 
+/// How many of `spell`'s targets a spell cast with `kicks` has (CR 702.33g,
+/// 601.2c): all of them when it was kicked, else those before the first
+/// kicked-only one. A spell with no kicked-only target pays one test.
+#[inline]
+pub(super) fn targets_for(spell: &Spell<'_>, kicks: u16) -> usize {
+    let n = spell.targets.len().min(8);
+    if gx_prog::casting::kick::total(kicks) != 0
+        || !spell.targets.last().is_some_and(|t| t.kicked_only)
+    {
+        return n;
+    }
+    spell
+        .targets
+        .iter()
+        .position(|t| t.kicked_only)
+        .unwrap_or(n)
+}
+
+/// A target list in which every gift-only target (CR 702.174m) and every
+/// kicked-only one (702.33g) comes after every other target: both are read by
+/// index, so a spell that breaks this is a program error (CR 601.2c).
+pub(super) fn check_order(spell: &Spell<'_>) -> Result<(), StepError> {
+    let flagged = |t: &gx_prog::spell::Target| t.gift_only || t.kicked_only;
+    if !spell.gift && !spell.targets.iter().any(flagged) {
+        return Ok(());
+    }
+    gift::check_order(spell)?;
+    let mut kicked = false;
+    for t in spell.targets.iter().take(8) {
+        if t.kicked_only {
+            kicked = true;
+        } else if kicked {
+            return Err(StepError::OutOfRange);
+        }
+    }
+    Ok(())
+}
+
+/// Stack object `o`'s kick flags (CR 702.33d, 707.10: a copy carries them).
+pub(super) fn kicks_of<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef) -> u16 {
+    g.regions()
+        .slots
+        .get(usize::from(o.slot))
+        .map_or(0, crate::act::lki::slot_kicks)
+}
+
+/// Drops the kicked-only targets of `p` when stack object `o` was not kicked
+/// (CR 702.33g). One test for a spell without one.
+#[inline]
+pub(crate) fn restrict_kicked<G: EmitStore + ?Sized>(
+    g: &mut G,
+    spell: &Spell<'_>,
+    o: ObjRef,
+    p: modes::Picked,
+) -> modes::Picked {
+    if !spell.targets.last().is_some_and(|t| t.kicked_only) {
+        return p;
+    }
+    restrict_unkicked(g, spell, o, p)
+}
+
+#[inline(never)]
+fn restrict_unkicked<G: EmitStore + ?Sized>(
+    g: &mut G,
+    spell: &Spell<'_>,
+    o: ObjRef,
+    p: modes::Picked,
+) -> modes::Picked {
+    p.without(unkicked_mask(g, spell, o))
+}
+
+/// The target indices that are kicked-only when stack object `o` was not
+/// kicked, else 0 (CR 702.33g): those registers hold no target, so the
+/// resolution marks them dead (608.2b) and an op that reads one skips.
+pub fn unkicked_mask<G: EmitStore + ?Sized>(g: &mut G, spell: &Spell<'_>, o: ObjRef) -> u8 {
+    if !spell.targets.last().is_some_and(|t| t.kicked_only)
+        || gx_prog::casting::kick::total(kicks_of(g, o)) != 0
+    {
+        return 0;
+    }
+    let mut mask = 0u8;
+    for (i, t) in spell.targets.iter().take(8).enumerate() {
+        if t.kicked_only {
+            mask |= 1 << i;
+        }
+    }
+    mask
+}
+
+/// Whether offering a kick would lead to a target stage with nothing to
+/// choose (the no-dead-end rule, F24): the spell's last target is kicked-only
+/// and has no legal candidate. A cold path, taken only for such a spell.
+pub(super) fn kick_dead_end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    o: ObjRef,
+    seat: u8,
+) -> Result<bool, StepError> {
+    let Some(t) = spell.targets.last().filter(|t| t.kicked_only) else {
+        return Ok(false);
+    };
+    dead_end(cx, t, o.slot, seat)
+}
+
+#[inline(never)]
+fn dead_end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    t: &gx_prog::spell::Target,
+    slot: u16,
+    seat: u8,
+) -> Result<bool, StepError> {
+    Ok(candidates::first_candidate(cx, t, slot, (seat, 0))?.is_none())
+}
+
 /// Stage 1 and stage 3's lists: a mode index, a value of X (0 to
 /// [`x_max`]), or a share, as `CHOOSE` codes in ascending order. Out of line:
 /// a priority listing inlines `cast::enumerate`, and this is a rare stage.
@@ -111,7 +225,11 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     } else {
         match kick::answer(cx, f, seat, &spell, o, v)? {
             kick::Answer::Declined => return Ok(()),
-            kick::Answer::Paid(bits) => (stack_word::FLAGS, 0, 1, u32::from(bits)),
+            kick::Answer::Paid(bits) => {
+                // 702.33g: a kicked spell's kicked-only targets now exist.
+                cx.set(at + N_TGT, 1, targets_for(&spell, bits) as u64)?;
+                (stack_word::FLAGS, 0, 1, u32::from(bits))
+            }
             kick::Answer::NotKick => match gift::answer(cx, f, seat, &spell, o, v)? {
                 gift::Answer::NotGift => match announcing(&spell, cx.read(at + PART, 1) as u8) {
                     Some(Announce::Mode) if let Some(pick) = modes::several::of(prog, &spell) => {

@@ -234,6 +234,12 @@ pub(super) fn row(
         let bad = t.replace("SUB r5, r3, r4;", "LOAD r5, r3;");
         row.ops = routine(Some(&bad))?;
     }
+    // CR 702.33g: the marked target is chosen only when the spell was kicked.
+    if d.cr2_keywords.kicked_target.is_some()
+        && let Some(t) = row.targets.last_mut()
+    {
+        t.kicked_only = true;
+    }
     echo_entry(d, row);
     Ok(())
 }
