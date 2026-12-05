@@ -294,7 +294,7 @@ impl<'w> Exec<'w> {
             };
             let r = r.and_then(|done| {
                 if done.is_none() && !self.open {
-                    self.flush::<J, L, G>(g, d, log, pc)?;
+                    self.flush_via::<J, L, G, C>(g, d, log, chance, pc)?;
                 }
                 Ok(done)
             });
@@ -543,7 +543,7 @@ impl<'w> Exec<'w> {
                 }
                 self.open = false;
                 self.unmade_watch(g);
-                self.flush::<J, L, G>(g, d, log, pc)?;
+                self.flush_via::<J, L, G, C>(g, d, log, chance, pc)?;
                 self.unmade_settle(g);
             }
             // ---------------- register and amount arithmetic (CR 107.1)
@@ -619,7 +619,7 @@ impl<'w> Exec<'w> {
                         self.flush::<J, L, G>(g, d, log, pc)?;
                         self.shuffle(g, chance, owner, pc)?;
                     }
-                    self.moved::<J, L, G>(g, d, log, a, obj, pc)?;
+                    self.moved_via::<J, L, G, C>(g, d, log, (a, obj), (pc, chance))?;
                 }
             }
             // CR 701.9: a player discards (`discard`; the discard family's).
@@ -689,13 +689,15 @@ impl<'w> Exec<'w> {
                         Event::zone_move(0, obj.to_u32(), pack_dest(to, Pos::Top), cause),
                         pc,
                     )?;
-                    self.moved::<J, L, G>(g, d, log, a, obj, pc)?;
+                    self.moved_via::<J, L, G, C>(g, d, log, (a, obj), (pc, chance))?;
                 }
             }
             // CR 701.6a, 113.7, 702.34a: a countered spell goes to its owner's
             // graveyard (or exile if cast with flashback); a countered ability
             // leaves the stack and ceases to exist.
-            Opcode::Counter => self.counter_op::<J, L, G>(g, d, log, get!(a), a, pc)?,
+            Opcode::Counter => {
+                self.counter_op::<J, L, G, C>(g, d, log, chance, (get!(a), a), pc)?
+            }
             Opcode::Mill => {
                 // CR 701.17a: the top N cards, one batch; fewer when the library is short (701.17b).
                 let s = Self::seat(g, get!(a), pc, op)?;

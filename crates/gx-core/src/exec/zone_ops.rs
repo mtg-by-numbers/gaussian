@@ -22,13 +22,18 @@ use super::{Exec, ExecError, live};
 
 impl Exec<'_> {
     /// Runs `COUNTER` of the object `v` names.
-    pub(super) fn counter_op<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+    pub(super) fn counter_op<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: EmitStore + Source,
+        C: gx_state::rng::ChanceSource,
+    >(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
         log: &mut L,
-        v: u32,
-        a: gx_prog::op::Arg,
+        chance: &mut C,
+        (v, a): (u32, gx_prog::op::Arg),
         pc: u16,
     ) -> Result<(), ExecError>
     where
@@ -75,7 +80,7 @@ impl Exec<'_> {
                 Event::zone_move(0, obj.to_u32(), pack_dest(dest, Pos::Top), Cause::Counter),
                 pc,
             )?;
-            self.moved::<J, L, G>(g, d, log, a, obj, pc)?;
+            self.moved_via::<J, L, G, C>(g, d, log, (a, obj), (pc, chance))?;
         }
         Ok(())
     }

@@ -128,6 +128,13 @@ impl ChanceSource for ScenarioTape {
         }
     }
 
+    fn shuffle_for(&mut self, seat: u8, order: &mut [u16]) -> Result<(), ChanceError> {
+        let before = self.asker.replace(seat);
+        let r = self.shuffle(order);
+        self.asker = before;
+        r
+    }
+
     fn shuffle(&mut self, order: &mut [u16]) -> Result<(), ChanceError> {
         // An empty library has one order: nothing random is read, and 16's
         // grammar has no empty `tape shuffle` (REVIEW-228 F12).
