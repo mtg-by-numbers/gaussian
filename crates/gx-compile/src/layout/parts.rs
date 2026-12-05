@@ -145,7 +145,7 @@ fn mentions_source(f: &Filter) -> bool {
 /// choice (`spell_legs::MOVE_SELF`, `::MOVE_SELF_EXILE`, CR 602.2b, 608.2h).
 /// "Another", moving more than the source itself, other zones and other
 /// destinations stay refused.
-fn move_leg(
+pub(crate) fn move_leg(
     set: &ObjSet,
     count: u8,
     to: Destination,
