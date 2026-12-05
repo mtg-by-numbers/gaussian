@@ -13,6 +13,7 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 pub mod ability;
+mod backup;
 pub mod cache;
 pub mod case;
 mod census;
@@ -99,6 +100,8 @@ pub const LOWERED: &[&str] = &[
     "Ability::Saga",
     "Ability::Mystery",
     "Ability::Prototype",
+    // Backup N (CR 702.165a), `lower::backup`.
+    "Ability::Backup",
     // Trigger events (CR 603.1, 603.6, 500.1).
     "EventSpec::ZoneChange",
     "EventSpec::Turn",
