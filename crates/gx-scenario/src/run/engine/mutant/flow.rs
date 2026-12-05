@@ -70,6 +70,8 @@ impl super::Mutation {
             (super::Mutation::InterveningLifeReadsController, cond::EVENT_LIFE) => cond::LIFE,
             (super::Mutation::InterveningPowerCountsObjects, cond::SUM_POWER_AT_LEAST) => cond::COUNT,
             (super::Mutation::InterveningCountReadsController, cond::EVENT_COUNT) => cond::COUNT,
+            // CR 603.4: the declare attackers window read as always true.
+            (super::Mutation::WindowNotChecked, cond::STEP) => cond::NONE,
             _ => k,
         }
     }

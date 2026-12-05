@@ -1,0 +1,89 @@
+# Reselecting what an attacking creature attacks moves it to the new defender
+# without a second attack (CR 508.7a): two creatures attack the second seat, a
+# lens reselects one of them to the third seat, and the combat damage of that
+# one goes to the third seat. The "whenever this attacks" abilities of both
+# creatures and the "whenever you attack a player" watcher each triggered once,
+# at the declaration: the reselected creature is not considered to have attacked
+# again, so none of them triggers a second time (508.7a), and attacking the
+# third seat is not "attacking a player" a second time.
+scenario a-reselected-attacker-attacks-the-new-defender-but-did-not-attack-again
+cites 508.7a 508.7c
+source cr-rule 508.7a
+seats 4
+format commander
+tag combat attack multiplayer
+def "Field Hound" creature 2/2 triggered attacks this "GAIN_LIFE ctx.controller, #1; RET"
+def "Brush Bear" creature 3/3 triggered attacks this "GAIN_LIFE ctx.controller, #2; RET"
+def "War Drums" enchantment triggered you-attack-a-player "GAIN_LIFE ctx.controller, #4; RET"
+def "Turncoat Lens" artifact activated {T} "RESELECT r0; RET" target creature
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Brush Bear" as @bear
+card p1 battlefield "War Drums"
+card p1 battlefield "Turncoat Lens" as @lens
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hound p2
+p1 attack @bear p2
+
+[expect]
+events TriggerPend 3
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 order 1
+
+[expect]
+decision p1 priority attackers
+life p1 40
+
+[actions]
+p1 activate @lens target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+life p1 40
+
+[actions]
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 47
+decision p1 priority attackers
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p1 47
+life p2 38
+life p3 37
+life p4 40

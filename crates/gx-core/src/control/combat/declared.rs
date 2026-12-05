@@ -1,3 +1,123 @@
 //! `gx-core::control::combat::declared`: whom an attacker was declared to
 //! attack, as declared and unchanged by a reselect or a removal from combat
-//! (CR 508.7a, 506.4). Seam stub (M1Z-3): M1Z-11 fills it.
+//! (CR 508.7a, 506.4).
+//!
+//! The record is the facts word's `ATTACKED_SEAT` field ([`facts::ATTACKED_SEAT`]):
+//! the declaration's batch writes it with a `Designate` of seat + 1 for each
+//! attacker declared against a player (a planeswalker or battle is not a
+//! player, CR 506.3, 508.1b; a creature that entered attacking was never
+//! declared, CR 508.4). A reselect rewrites only the combat row's target and
+//! a removal from combat leaves the word alone; the word survives a departure
+//! in the last-known image (D-ARCH1) and a zone move starts a new object at 0.
+//! The next combat phase's `StepBegin` clears every set field in one batch
+//! ([`clear`]), and the readers answer "no" outside a combat phase (CR 511.3).
+
+use gx_state::event::emit::Regions;
+use gx_state::event::{Event, EventKind as K};
+use gx_state::facts;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+
+use crate::control::step::{id, propose, stage};
+use crate::control::{Ctx, GameStore, StepError};
+
+/// Whether the turn plan's `cursor` is inside a combat phase, from its
+/// beginning step to its end step (CR 506.1, 511.3).
+pub(crate) const fn in_combat_phase(cursor: u8) -> bool {
+    cursor >= id::BEGIN_COMBAT && cursor <= id::END_COMBAT
+}
+
+/// The declaration's row for `obj`, declared against `target` (CR 508.1b): a
+/// `Designate` of seat + 1, or `None` when `target` is not a player.
+pub(super) fn designation(obj: u32, target: u32) -> Option<Event> {
+    (target < crate::exec::SEAT_LIMIT).then(|| {
+        Event::new(K::Designate, 0)
+            .with_a(obj)
+            .with_c(u32::from(facts::id::ATTACKED_SEAT) | (target + 1) << 8)
+    })
+}
+
+/// The seat plus 1 `attacker` was declared against, 0 for none, as the
+/// facts word of slot `si` holds it while a combat phase runs (CR 511.3);
+/// the filter candidate's high nibble ([`gx_prog::filter::defender::declared`]).
+pub(crate) fn declared_bits<B: ?Sized>(r: &Regions<'_, B>, si: usize) -> u8 {
+    if !in_combat_phase(r.turn_plan.cursor) {
+        return 0;
+    }
+    r.facts
+        .get(si)
+        .map_or(0, |&w| facts::get(w, facts::ATTACKED_SEAT) as u8)
+}
+
+/// The seat `obj` was declared to attack this combat (CR 508.7a), live or
+/// departed (its last-known facts), `None` when it was not declared against a
+/// player. Not a combat-phase test: see [`attacked_player_this_combat`].
+pub fn declared_defender<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    obj: u32,
+) -> Option<u8> {
+    let w = crate::facts::of(g, None, obj);
+    match facts::get(w, facts::ATTACKED_SEAT) {
+        0 => None,
+        s => Some(s as u8 - 1),
+    }
+}
+
+/// Whether `obj` attacked player `seat` this combat as declared (CR 508.7a),
+/// whatever a reselect or a removal from combat did since (CR 506.4); false
+/// outside a combat phase, whose end ends "this combat" (CR 511.3).
+pub fn attacked_player_this_combat<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    obj: u32,
+    seat: u8,
+) -> bool {
+    in_combat_phase(g.regions().turn_plan.cursor) && declared_defender(g, obj) == Some(seat)
+}
+
+/// A new combat phase begins (CR 507.1, 511.3): every object's declared
+/// defender is cleared, one `Undesignate` each, in slot order, through
+/// `act`. Skipped at one flag test when no attacker was declared since the
+/// last clear; the walk stops at the store's slot high-water mark.
+pub(crate) fn clear<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+) -> Result<(), StepError> {
+    if !super::any_attacker(cx.g) {
+        return Ok(());
+    }
+    let cap = cx.env.staged.len();
+    let (mut from, mut k) = (0usize, 0usize);
+    loop {
+        let found = {
+            let r = cx.g.regions();
+            let high = usize::from(r.header.slot_high).min(r.facts.len());
+            (from..high)
+                .find(|&j| {
+                    r.facts
+                        .get(j)
+                        .is_some_and(|&w| facts::get(w, facts::ATTACKED_SEAT) != 0)
+                })
+                .map(|j| (j, r.slots.get(j).map_or(0, |s| s.incarnation)))
+        };
+        let Some((j, incarnation)) = found else {
+            break;
+        };
+        let o = ObjRef {
+            slot: j as u16,
+            incarnation,
+        };
+        let ev = Event::new(K::Undesignate, 0)
+            .with_a(o.to_u32())
+            .with_c(u32::from(facts::id::ATTACKED_SEAT));
+        stage(cx, k, ev)?;
+        k += 1;
+        from = j + 1;
+        if k == cap {
+            propose(cx, at, k)?;
+            k = 0;
+        }
+    }
+    propose(cx, at, k)?;
+    Ok(())
+}

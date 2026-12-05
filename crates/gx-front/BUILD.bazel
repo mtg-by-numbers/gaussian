@@ -51,6 +51,7 @@ gx_tests(
         "activate_reduce",
         "after_move",
         "anchor_words",
+        "attack_history",
         "cant_be_countered",
         "case_layout",
         "census",

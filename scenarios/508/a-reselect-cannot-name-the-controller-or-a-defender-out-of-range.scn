@@ -1,0 +1,52 @@
+# The defender an attacking creature is reselected onto is an opponent, an
+# opponent's planeswalker or a battle an opponent protects (CR 508.7c). Gaussian
+# plays every multiplayer game with the attack-multiple-players option (CR 802.2),
+# so every opponent still in the game is offered. The first seat attacks the
+# second, the third seat has left the game, and the lens offers the second and
+# fourth seats only: never the attacking seat itself (a third pick is out of
+# range) and never the seat that left (CR 800.4a). Picking the fourth seat sends
+# the creature's combat damage there.
+scenario a-reselect-cannot-name-the-controller-or-a-defender-out-of-range
+cites 508.7c
+source cr-rule 508.7c
+seats 4
+format commander
+tag combat attack multiplayer
+def "Brush Bear" creature 3/3
+def "Turncoat Lens" artifact activated {T} "RESELECT r0; RET" target creature
+
+[setup]
+card p1 battlefield "Brush Bear" as @bear
+card p1 battlefield "Turncoat Lens" as @lens
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p3 concede
+p1 pass
+p2 pass
+p4 pass
+p1 attack @bear p2
+p1 activate @lens target @bear
+p1 pass
+p2 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+not-offered mode 2
+
+[actions]
+p1 choose 1
+p1 pass-to p1 main2
+
+[expect]
+life p2 40
+life p3 40
+life p4 37

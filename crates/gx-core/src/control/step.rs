@@ -299,6 +299,10 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     step: u8,
 ) -> Result<Flow, StepError> {
     cx.set_pc(f.at, pc::ACTIONS)?;
+    if step == id::BEGIN_COMBAT {
+        // CR 511.3, 508.7a: the last combat's declared defenders end.
+        super::combat::declared::clear(cx, f.at)?;
+    }
     let a = active(cx.g);
     let ev = Event::new(K::StepBegin, 0).with_seat(a).with_c(step as u32);
     match propose_one(cx, f.at, ev)? {

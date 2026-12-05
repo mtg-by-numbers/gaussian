@@ -68,3 +68,9 @@ pub const SUBTYPE_IN: u8 = 17;
 /// Is the earlier target `value` (`value` < 4, CR 115.3): `EQ` is, `NE` is
 /// not ("another target"). Read against [`FilterCx::targets`](super::FilterCx::targets).
 pub const TARGET_REF: u8 = 18;
+/// The candidate's declared defender (the seat it was declared against as an
+/// attacker this combat, CR 508.7a, 506.4) is the ability's controller:
+/// `EQ` is, `NE` is not. Read against [`Candidate::defender`]'s high nibble
+/// ([`defender::declared`]): kept until the combat ends, so a reselect or a
+/// removal from combat does not change it.
+pub const ATTACKED_CONTROLLER_THIS_COMBAT: u8 = 19;
