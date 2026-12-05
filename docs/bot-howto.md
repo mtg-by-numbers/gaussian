@@ -132,9 +132,9 @@ Test only the crate you changed; the merge queue runs the rest.
 ### A5. Play paired games
 
 ```sh
-cargo run --release -p gx-search --example pair -- \
+cargo run --release -p gx-run --example pair -- \
   --self-check berserk --seeds 1..3 --commit $(git rev-parse --short HEAD)
-cargo run --release -p gx-search --example pair -- \
+cargo run --release -p gx-run --example pair -- \
   --candidate berserk --field hbot --seeds 1..10 --commit $(git rev-parse --short HEAD)
 ```
 
@@ -601,7 +601,7 @@ Nothing below is on main, and nothing here has a date.
 
 - The trait, `answer_with_facts` and the names: `crates/gx-policy/src/lib.rs`, `registry.rs`;
   the tests that pin them: `tests/game.rs`, `tests/random.rs`.
-- The paired harness: `crates/gx-search/examples/pair/`; the `play` runner's names:
+- The paired harness: `crates/gx-run/src/pair/`; the `play` runner's names:
   `crates/gx-bench/examples/play/mod.rs`.
 - Encoders, their registry and the kit: `crates/gx-encode/src/`; the net header:
   `crates/gx-infer/src/net.rs`; where a build looks for card data: `crates/gx-front/src/ogram.rs`.

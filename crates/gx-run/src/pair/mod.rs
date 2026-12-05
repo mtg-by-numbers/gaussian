@@ -37,12 +37,12 @@
 //! Agreement tests measure how alike two arms are; this measures how often
 //! one beats the other. Neither picks an action.
 
-mod arm;
-mod game;
+pub mod arm;
+pub mod game;
 mod json;
-mod search_arm;
+pub mod search_arm;
 mod seq;
-mod stats;
+pub mod stats;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
