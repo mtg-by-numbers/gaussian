@@ -225,7 +225,7 @@ fn strip(f: &Filter, by: &mut Option<u8>) -> Option<Filter> {
 }
 
 /// Opens a `FOR_EACH_*` head to fill once its end is known; its index.
-fn open(t: &mut Text<'_>) -> usize {
+pub(in crate::routine) fn open(t: &mut Text<'_>) -> usize {
     let at = t.pc();
     t.lines.push(String::new());
     at
@@ -233,7 +233,7 @@ fn open(t: &mut Text<'_>) -> usize {
 
 /// Closes the loop opened at `head` (`NEXT`), writing its head line `line`
 /// with the pc after the `NEXT` as its end.
-fn close(head: usize, line: impl FnOnce(usize) -> String, t: &mut Text<'_>) {
+pub(in crate::routine) fn close(head: usize, line: impl FnOnce(usize) -> String, t: &mut Text<'_>) {
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(head) {

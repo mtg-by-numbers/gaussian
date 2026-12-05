@@ -67,7 +67,7 @@ mod m1z_8;
 mod m1z_9;
 mod modal;
 pub mod pay;
-mod players;
+pub(in crate::routine) mod players;
 mod proliferate;
 mod put_from_hand;
 mod reflexive;

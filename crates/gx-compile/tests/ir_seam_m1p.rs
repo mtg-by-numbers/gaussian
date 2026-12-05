@@ -289,21 +289,11 @@ fn prevent_to_object_refuses() {
 
 // --- lane counters: the named counter kinds.
 
-/// The ten counter kinds the counters lane builds (CR 122.1, 306.5b).
+/// Loyalty counters wait on the loyalty lane (CR 306.5b); the nine named kinds
+/// compile since the named-counters change (`tests/named_counters.rs`).
 #[test]
 fn named_counters_refuse() {
-    for k in [
-        Counter::Gold,
-        Counter::Soul,
-        Counter::Incubation,
-        Counter::Fellowship,
-        Counter::Divinity,
-        Counter::Revival,
-        Counter::Wish,
-        Counter::Bait,
-        Counter::Stash,
-        Counter::Loyalty,
-    ] {
+    for k in [Counter::Loyalty] {
         let got = refusal(Effect::AddCounters {
             on: this(),
             counter: k,
