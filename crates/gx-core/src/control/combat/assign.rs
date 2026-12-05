@@ -501,13 +501,12 @@ pub fn division<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         };
         let k = dv.n;
-        if k == DIVISION_MAX {
-            return None;
-        }
         let rest = (b.toughness.max(0) as u32).saturating_sub(u32::from(b.damage));
-        dv.blockers[k] = obj;
-        dv.lethal[k] = if deathtouch { rest.min(1) } else { rest };
-        dv.chosen[k] = chosen(cx, dest, p);
+        let pick = chosen(cx, dest, p);
+        // Past `DIVISION_MAX` live blockers there is no slot: no division.
+        *dv.blockers.get_mut(k)? = obj;
+        *dv.lethal.get_mut(k)? = if deathtouch { rest.min(1) } else { rest };
+        *dv.chosen.get_mut(k)? = pick;
         if p == a.pair {
             dv.current = k;
         }
