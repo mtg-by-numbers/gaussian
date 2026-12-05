@@ -266,12 +266,9 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if afford::ruled_out_cached(cx.env.restricted_mana, ab, af) {
         return Ok(false);
     }
-    // CR 602.5d, 702.6a: timing; 601.2c/602.2b: a candidate per target.
-    if (ab.effect.timing != gx_prog::spell::Timing::Instant || !ab.effect.targets.is_empty())
-        && !targets::ready(cx, seat, slot, ab)
-    {
-        return Ok(false);
-    }
+    // The zone and `{T}` tests come before the target search: all three only
+    // read (the search pulls `chars`, fresh in a listing) and answer a bool,
+    // so their order changes no answer and no counter.
     let r = cx.g.regions();
     let Some(s) = r.slots.get(slot as usize) else {
         return Ok(false);
@@ -281,6 +278,12 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     if ab.tap && !pay::can_tap(cx, slot) {
+        return Ok(false);
+    }
+    // CR 602.5d, 702.6a: timing; 601.2c/602.2b: a candidate per target.
+    if (ab.effect.timing != gx_prog::spell::Timing::Instant || !ab.effect.targets.is_empty())
+        && !targets::ready(cx, seat, slot, ab)
+    {
         return Ok(false);
     }
     // CR 602.2b, 118.3: every other cost part can be paid.
