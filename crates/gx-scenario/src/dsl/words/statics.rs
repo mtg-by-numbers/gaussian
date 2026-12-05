@@ -68,6 +68,9 @@ pub enum SubOp {
     /// earlier effects made them (`double-size`, CR 613.4c, 613.8b).
     Double,
     Grant(u64),
+    /// Layer 6: the affected objects lose these keywords (`lose-keyword`,
+    /// CR 613.1f, 702.11e).
+    Lose(u64),
     /// Layer 6: grant the `K`th granted trigger of the card's
     /// [`Def::granted_triggers`] to the affected object (CR 113.10, 613.1f).
     /// The engine numbers its routine after the card's own triggers.
@@ -262,7 +265,7 @@ fn player_def(op: SubOp) -> Option<ReplDef> {
 fn sub_static(c: &mut Cur<'_>) -> Result<SubStatic, Problem> {
     let line = c.line;
     let first = c.word(
-        "add-subtype, add-chosen-type, remove-subtype, set-subtype, set-pt, pump, pump-per, grant, grants-toxic, cant-untap, cant-lose or cant-win-opponents",
+        "add-subtype, add-chosen-type, remove-subtype, set-subtype, set-pt, pump, pump-per, grant, lose-keyword, grants-toxic, cant-untap, cant-lose or cant-win-opponents",
     )?;
     if let Some(op) = player_op(first) {
         return Ok(SubStatic {
@@ -287,6 +290,13 @@ fn sub_static(c: &mut Cur<'_>) -> Result<SubStatic, Problem> {
                 return err(line, format!("static grant {k:?}"));
             };
             (SubOp::Grant(bit), k.to_string())
+        }
+        "lose-keyword" => {
+            let k = c.word("a keyword name (hexproof)")?;
+            let Some(bit) = super::face::keyword(k) else {
+                return err(line, format!("static lose-keyword {k:?}"));
+            };
+            (SubOp::Lose(bit), k.to_string())
         }
         // CR 702.164a, 613.1f: a toxic N grant carries N in the `arg` byte
         // above the keyword bits, as a ward grant carries its code.

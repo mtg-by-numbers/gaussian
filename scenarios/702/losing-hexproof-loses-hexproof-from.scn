@@ -1,0 +1,43 @@
+# An Aura whose static ability removes hexproof from the creature it enchants
+# takes the creature's "hexproof from red" with it (CR 702.11e): an opponent's
+# red spell may then target the enchanted creature, while the unenchanted twin
+# keeps its hexproof from red and stays out of reach.
+scenario losing-hexproof-loses-hexproof-from
+cites 702.11e 702.11d
+source cr-rule 702.11e
+seats 2
+format duel
+tag keyword target layer
+def "Veiled Sentinel" creature 2/2 hexproof-from R
+def "Stripping Aura" enchantment aura cost {0} target creature static lose-keyword hexproof attached
+def "Meadow Bear" creature 2/2
+def "Flame Dart" instant colour R cost {0} target creature does "DESTROY r0; RET"
+
+[setup]
+card p2 battlefield "Veiled Sentinel" as @stripped
+card p2 battlefield "Veiled Sentinel" as @twin
+card p2 battlefield "Meadow Bear" as @bear
+card p2 battlefield "Stripping Aura" attached @stripped as @aura
+card p1 hand "Flame Dart" as @red
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @red
+
+[expect]
+decision p1 choose
+offered target @bear
+offered target @stripped
+not-offered target @twin
+
+[actions]
+p1 choose target @stripped
+p1 pass
+p2 pass
+
+[expect]
+zone @stripped graveyard
+zone @twin battlefield
