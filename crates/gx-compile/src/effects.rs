@@ -243,14 +243,7 @@ fn parts(
                 Change::BlockedBy(_) => return Err("engine:blocked by effect".to_owned()),
                 Change::MaxBlockers(_) => return Err("engine:max blockers not built".to_owned()),
                 // A granted ability has no routine to serve yet (GT2 lifts it).
-                Change::GrantAbility(a) => {
-                    return Err(if matches!(*a, gx_ir::ability::Ability::Triggered { .. }) {
-                        "engine:granted trigger from an effect"
-                    } else {
-                        "engine:granted ability kind"
-                    }
-                    .to_owned());
-                }
+                Change::GrantAbility(a) => return Err(granted_refusal(&a)),
                 // Layers 4 and 7b from a linked card (seam M1Z-3): built by M1Z-5.
                 Change::SetPtFromLinked(_) => {
                     return Err("engine:set pt from linked not built".to_owned());
@@ -278,6 +271,17 @@ fn parts(
             })
         })
         .collect()
+}
+
+/// The refusal of an effect that grants an ability (CR 113.10): a granted
+/// trigger from a resolving effect is not served yet, nor any other kind.
+fn granted_refusal(a: &Ability) -> Refusal {
+    if matches!(a, Ability::Triggered { .. }) {
+        "engine:granted trigger from an effect"
+    } else {
+        "engine:granted ability kind"
+    }
+    .to_owned()
 }
 
 #[derive(PartialEq, Eq)]
