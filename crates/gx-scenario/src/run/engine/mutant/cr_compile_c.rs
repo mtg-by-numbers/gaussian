@@ -56,6 +56,12 @@ group! {
     /// A card's colour identity is its first face's alone: a back face's
     /// and an Adventure's colours are left out (wrong, CR 903.4d, 903.4e).
     IdentityFirstFaceOnly,
+    /// A real card's "whenever you attack" is heard once per attacking
+    /// creature, not once for the declaration (wrong, CR 508.3d).
+    PlayerAttacksPerAttacker,
+    /// A real card's "whenever you attack" hears any player's declaration
+    /// (wrong, CR 508.3d).
+    PlayerAttacksAnyPlayer,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -147,6 +153,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "an-adventurers-adventure-colour-joins-its-identity-in-a-deck",
         ],
     ),
+    (
+        M::PlayerAttacksPerAttacker,
+        &["508.3d"],
+        &["whenever-you-attack-on-a-real-card-triggers-once"],
+    ),
+    (
+        M::PlayerAttacksAnyPlayer,
+        &["508.3d"],
+        &["whenever-you-attack-on-a-real-card-ignores-another-players-attack"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -166,6 +182,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OpponentHistoryEvery, "gx-compile::routine::m1p_history"),
     (M::SplitTypesLeftOnly, "gx-front::lower::split"),
     (M::IdentityFirstFaceOnly, "gx-compile::layout"),
+    (M::PlayerAttacksPerAttacker, "gx-front::lower::lanes::m1p_raid"),
+    (M::PlayerAttacksAnyPlayer, "gx-front::lower::lanes::m1p_raid"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -187,5 +205,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::OpponentHistoryEvery => "opponent-history-every",
         M::SplitTypesLeftOnly => "split-types-left-only",
         M::IdentityFirstFaceOnly => "identity-first-face-only",
+        M::PlayerAttacksPerAttacker => "player-attacks-per-attacker",
+        M::PlayerAttacksAnyPlayer => "player-attacks-any-player",
     }
 }
