@@ -375,58 +375,143 @@ fn repl(r: Repl) -> Option<String> {
     face(Ability::Replacement(r))
 }
 
-/// `Repl::DamageMultiply` (CR 614.1a, 616.1).
+/// The rows a static replacement `r` on an artifact compiles to.
+fn rows(r: Repl) -> Vec<gx_compile::replace::ReplDef> {
+    let card = Card {
+        types: vec![CardType::Artifact],
+        abilities: vec![Ability::Replacement(r)],
+        ..Card::default()
+    };
+    layout::compile(&card, &Subtypes::default())
+        .expect("compiles")
+        .repl
+}
+
+/// `Repl::DamageMultiply` (CR 614.1a, 616.1) compiles (M1P-8a): one
+/// `DAMAGE_DEALT` row, routine `MULTIPLY` by the factor.
 #[test]
-fn damage_multiply_refuses() {
-    let got = repl(Repl::DamageMultiply {
+fn damage_multiply_compiles() {
+    let got = rows(Repl::DamageMultiply {
         sources: Filter::Controller(Relation::You),
         objects: Filter::Controller(Relation::Opponent),
         players: PlayerSet::Opponents(PlayerRef::You),
         factor: 2,
     });
-    assert_eq!(got, want("engine:m1p dmgrepl not built"));
-}
-
-/// `Repl::PreventDamage` of each `DamageClass` (CR 615.1a, 120.2).
-#[test]
-fn prevent_damage_refuses() {
-    for kind in [
-        DamageClass::Any,
-        DamageClass::Combat,
-        DamageClass::Noncombat,
-    ] {
-        let got = repl(Repl::PreventDamage {
-            sources: Filter::Any,
-            objects: Filter::Type(CardType::Creature),
-            players: None,
-            kind,
-        });
-        assert_eq!(got, want("engine:m1p dmgrepl not built"), "{kind:?}");
-    }
-}
-
-/// `Repl::EntersTapped` (CR 614.1c, 614.12).
-#[test]
-fn enters_tapped_refuses() {
-    let got = repl(Repl::EntersTapped(Filter::Type(CardType::Creature)));
-    assert_eq!(got, want("engine:m1p zonerepl not built"));
-}
-
-/// `Repl::ToGraveyardInstead` (CR 614.1a).
-#[test]
-fn to_graveyard_instead_refuses() {
-    let got = repl(Repl::ToGraveyardInstead {
-        objects: Filter::Not(Box::new(Filter::Token)),
-        to: Destination::Exile,
+    let [d] = got.as_slice() else {
+        panic!("one row")
+    };
+    assert_eq!((d.kind, d.routine >> 12, d.routine & 0xFFF), (25, 3, 2));
+    assert_eq!((d.affected, d.source), (3, 2));
+    // A shape with no codes refuses by its own name.
+    let got = repl(Repl::DamageMultiply {
+        sources: Filter::Any,
+        objects: Filter::Any,
+        players: PlayerSet::All,
+        factor: 2,
     });
-    assert_eq!(got, want("engine:m1p zonerepl not built"));
+    assert_eq!(got, want("engine:damage multiply recipients"));
 }
 
-/// `Repl::SelfToLibraryShuffled`, revealed or not (CR 614.1a, 113.6, 401.3).
+/// `Repl::PreventDamage` (CR 615.1a, 120.2) compiles (M1P-8a): other creatures
+/// you control, noncombat only; every other shape refuses by name.
 #[test]
-fn self_to_library_shuffled_refuses() {
+fn prevent_damage_compiles() {
+    let others = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::You),
+        Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
+    ]);
+    let got = rows(Repl::PreventDamage {
+        sources: Filter::Any,
+        objects: others.clone(),
+        players: None,
+        kind: DamageClass::Noncombat,
+    });
+    let [d] = got.as_slice() else {
+        panic!("one row")
+    };
+    assert_eq!((d.qualifier, d.affected, d.flags), (7, 7, 2));
+    let got = repl(Repl::PreventDamage {
+        sources: Filter::Any,
+        objects: others,
+        players: None,
+        kind: DamageClass::Combat,
+    });
+    assert_eq!(got, want("engine:damage prevention kind"));
+    let got = repl(Repl::PreventDamage {
+        sources: Filter::Any,
+        objects: Filter::Type(CardType::Creature),
+        players: None,
+        kind: DamageClass::Any,
+    });
+    assert_eq!(got, want("engine:damage prevention recipients"));
+}
+
+/// "To and by this" is two combat rows (CR 615.1a, 510.2).
+#[test]
+fn prevent_to_and_by_compiles() {
+    let me = Filter::SameObject(ObjRef::Source);
+    let got = rows(Repl::PreventDamage {
+        sources: me.clone(),
+        objects: me,
+        players: Some(PlayerSet::All),
+        kind: DamageClass::Combat,
+    });
+    let pairs: Vec<_> = got
+        .iter()
+        .map(|d| (d.qualifier, d.affected, d.source))
+        .collect();
+    assert_eq!(pairs, [(5, 1, 0), (5, 0, 1)]);
+}
+
+/// `Repl::EntersTapped` (CR 614.1c, 614.12): "a creature an opponent
+/// controls" compiles (M1P-8b); any other filter refuses by name.
+#[test]
+fn enters_tapped_compiles() {
+    let opponents = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::Opponent),
+    ]);
+    assert_eq!(repl(Repl::EntersTapped(opponents)), None);
+    let got = repl(Repl::EntersTapped(Filter::Type(CardType::Creature)));
+    assert_eq!(got, want("engine:zonerepl entering objects"));
+}
+
+/// `Repl::ToGraveyardInstead` (CR 614.1a): an instant or sorcery card that is
+/// not a token, to exile, compiles (M1P-8b); any other set or destination
+/// refuses by name.
+#[test]
+fn to_graveyard_instead_compiles() {
+    let spells = Filter::AllOf(vec![
+        Filter::AnyOf(vec![
+            Filter::Type(CardType::Instant),
+            Filter::Type(CardType::Sorcery),
+        ]),
+        Filter::Any,
+        Filter::Not(Box::new(Filter::Token)),
+    ]);
+    let instead = |objects: Filter, to| Repl::ToGraveyardInstead { objects, to };
+    assert_eq!(repl(instead(spells.clone(), Destination::Exile)), None);
+    assert_eq!(
+        repl(instead(spells, Destination::Hand)),
+        want("engine:zonerepl graveyard destination")
+    );
+    let got = repl(instead(
+        Filter::Not(Box::new(Filter::Token)),
+        Destination::Exile,
+    ));
+    assert_eq!(got, want("engine:zonerepl graveyard objects"));
+}
+
+/// `Repl::SelfToLibraryShuffled`, revealed or not (CR 614.1a, 113.6, 401.3)
+/// compiles (M1P-8b).
+#[test]
+fn self_to_library_shuffled_compiles() {
     for reveal in [true, false] {
-        let got = repl(Repl::SelfToLibraryShuffled { reveal });
-        assert_eq!(got, want("engine:m1p zonerepl not built"), "{reveal}");
+        assert_eq!(
+            repl(Repl::SelfToLibraryShuffled { reveal }),
+            None,
+            "{reveal}"
+        );
     }
 }

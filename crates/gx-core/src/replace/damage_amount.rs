@@ -1,0 +1,81 @@
+//! `gx-core::replace::damage_amount`: the filters and qualifier of the static
+//! damage replacements (M1P-8a; CR 614.1a, 615.1a, 616.1).
+//!
+//! - [`filter::CREATURE_YOU`], the source side of "a creature you control
+//!   deals double damage": the damage source is a creature on the battlefield
+//!   its entry's controller controls (CR 110.4).
+//! - [`filter::OTHER_CREATURE_YOU`], the affected side of "other creatures you
+//!   control": a creature on the battlefield that controller controls, not the
+//!   entry's source itself.
+//! - [`qual::NONCOMBAT`]: a `DamageDealt` row whose combat flag is clear
+//!   (CR 120.2, 510.2).
+//!
+//! Each is one early answer from the shared test it joins (`source_ok`,
+//! `affected_ok`, `qual_ok`); any other code answers `None`.
+
+use super::{Affected, affected, controller_of, slot_of, you_of};
+use gx_state::event::{EmitStore, Event, EventKind as K, emit::DEALT_COMBAT};
+use gx_state::store::d07_replacement::ReplEntry;
+use gx_state::zone;
+use gx_view::chars;
+use gx_view::derive::View;
+use gx_view::repl_index::{filter, qual, routine};
+
+/// Whether `obj` is a creature on the battlefield controlled by `you`.
+fn creature_of<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, obj: u32, you: Option<u8>) -> bool {
+    let (Some(si), Some(you)) = (slot_of(g, obj), you) else {
+        return false;
+    };
+    let r = g.regions();
+    let on_battlefield = r
+        .slots
+        .get(si)
+        .is_some_and(|s| s.zone == zone::battlefield(r.n));
+    on_battlefield
+        && controller_of(g, ch, obj) == Some(you)
+        && chars::get(ch, si)
+            .is_some_and(|e| chars::types(&e) & crate::control::combat::ty::CREATURE != 0)
+}
+
+/// Whether damage source `src` passes source filter [`filter::CREATURE_YOU`]
+/// of `e`; `None` for any other filter.
+pub(super) fn source<G: EmitStore + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    e: &ReplEntry,
+    src: u32,
+) -> Option<bool> {
+    (e.source_filter == filter::CREATURE_YOU).then(|| {
+        let you = you_of(g, ch, e);
+        creature_of(g, ch, src, you)
+    })
+}
+
+/// Whether `ev`'s affected object passes [`filter::OTHER_CREATURE_YOU`] of
+/// `e`; `None` for any other filter.
+pub(super) fn affected_obj<G: EmitStore + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    e: &ReplEntry,
+    ev: &Event,
+) -> Option<bool> {
+    // Scoped wrong engine (scenario mutant `DoublerHitsOwn`): an opponents-only
+    // doubler passes every recipient.
+    if e.affected_filter == filter::OPPONENT
+        && routine::form(e.routine) == routine::MULTIPLY
+        && gx_state::mutant::on("damage-doubler-hits-own")
+    {
+        return Some(true);
+    }
+    (e.affected_filter == filter::OTHER_CREATURE_YOU).then(|| {
+        let you = you_of(g, ch, e);
+        matches!(affected(ev), Affected::Obj(v) if v != e.source && creature_of(g, ch, v, you))
+    })
+}
+
+/// Whether `ev` passes qualifier [`qual::NONCOMBAT`] of `e`; `None` for any
+/// other qualifier.
+pub(super) fn noncombat(e: &ReplEntry, ev: &Event) -> Option<bool> {
+    (e.qualifier == qual::NONCOMBAT)
+        .then(|| ev.event_kind() == Some(K::DamageDealt) && ev.flags() & DEALT_COMBAT == 0)
+}

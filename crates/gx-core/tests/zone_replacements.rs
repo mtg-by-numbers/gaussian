@@ -1,0 +1,553 @@
+//! The zone replacements of M1P-8b (CR 614.1a, 614.1c, 614.12, 113.6, 401.3,
+//! 701.20a), as the real compiled definitions serve them: a battlefield card
+//! that makes opponents' creatures enter tapped, one that exiles every instant
+//! and sorcery card bound for a graveyard, and a card that, from any zone it is
+//! in, is revealed and shuffled into its owner's library instead of being put
+//! into a graveyard. Each definition is what `gx-compile` builds from the IR
+//! the front lowers the matching Oracle ids to (`gx-front`'s
+//! `zone_replacements` test). Every engine call that is measured runs armed
+//! with zero allocations.
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::layout::{self, types};
+use gx_compile::replace as c;
+use gx_core::act::{self, Acted, Proposal, observe::NoObserve};
+use gx_core::control::game::{self, Setup};
+use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_ir::ability::{Ability, Repl};
+use gx_ir::card::Card;
+use gx_ir::effect::Destination;
+use gx_ir::filter::{CardType, Filter, Relation};
+use gx_state::event::emit::CREATE_TOKEN;
+use gx_state::event::{Event, EventKind as K, emit};
+use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
+use gx_state::rng::Xoshiro256;
+use gx_state::scratch::n4::Scratch;
+use gx_state::store::{ObjRef, n4};
+use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::derive::PullCx;
+use gx_view::repl_index::{ReplDef, filter, routine};
+
+type St = n4::Store;
+type Dv = n4::Derived;
+
+// The codes this lane adds, equal in both tables (gx-bench's own asserts hold
+// the older codes).
+const _: () = assert!(c::filter::ENTERING_OPPONENT_CREATURE == filter::ENTERING_OPPONENT_CREATURE);
+const _: () = assert!(c::filter::SPELL_CARD == filter::SPELL_CARD);
+const _: () = assert!(c::filter::SELF_ANYWHERE == filter::SELF_ANYWHERE);
+const _: () = assert!(c::routine::ZONE_REPL == routine::ZONE_REPL);
+const _: () = assert!(c::routine::REDIRECT == routine::REDIRECT);
+
+const BOLT: u16 = 1;
+const RITUAL: u16 = 2;
+const BEAR: u16 = 3;
+const SHUFFLER: u16 = 4;
+const EXILER: u16 = 5;
+const TAPPER: u16 = 6;
+const DECK: [u16; 12] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+
+/// The definition `gx-compile` builds for `r` (a card with the one
+/// replacement), mapped onto the view's.
+fn def_of(r: Repl) -> ReplDef {
+    let card = Card {
+        types: vec![CardType::Creature],
+        abilities: vec![Ability::Replacement(r)],
+        ..Card::default()
+    };
+    let row = layout::compile(&card, &Subtypes::default()).expect("the card compiles");
+    let [d] = row.repl.as_slice() else {
+        panic!("one definition")
+    };
+    assert_eq!(d.kind, c::kind::ZONE_MOVE);
+    ReplDef {
+        kind: K::ZoneMove,
+        zq: d.zq,
+        qualifier: d.qualifier,
+        class: d.class,
+        flags: d.flags,
+        routine: d.routine,
+        affected: d.affected,
+        source: d.source,
+    }
+}
+
+struct Cards {
+    shuffle: [ReplDef; 1],
+    exile: [ReplDef; 1],
+    tap: [ReplDef; 1],
+    /// Whether the cards above are served at all (the control games serve none).
+    served: bool,
+}
+
+impl Cards {
+    fn new(served: bool) -> Cards {
+        Cards {
+            shuffle: [def_of(Repl::SelfToLibraryShuffled { reveal: true })],
+            exile: [def_of(Repl::ToGraveyardInstead {
+                objects: Filter::AllOf(vec![
+                    Filter::AnyOf(vec![
+                        Filter::Type(CardType::Instant),
+                        Filter::Type(CardType::Sorcery),
+                    ]),
+                    Filter::Any,
+                    Filter::Not(Box::new(Filter::Token)),
+                ]),
+                to: Destination::Exile,
+            })],
+            tap: [def_of(Repl::EntersTapped(Filter::AllOf(vec![
+                Filter::Type(CardType::Creature),
+                Filter::Controller(Relation::Opponent),
+            ])))],
+            served,
+        }
+    }
+}
+
+impl Program for Cards {
+    fn face(&self, card: u16, _face: u8) -> Face {
+        let types = match card {
+            BOLT => types::INSTANT,
+            RITUAL => types::SORCERY,
+            BEAR | SHUFFLER | EXILER => types::CREATURE,
+            TAPPER => types::ENCHANTMENT,
+            _ => 0,
+        };
+        Face {
+            types,
+            name: u32::from(card),
+            ..Face::default()
+        }
+    }
+    fn statics(&self, _card: u16, _face: u8) -> &[Static] {
+        &[]
+    }
+    fn part(&self, _routine: u16, _part: u8) -> Option<Part> {
+        None
+    }
+    fn has_repl_defs(&self) -> bool {
+        self.served
+    }
+    fn repl_defs(&self, card: u16, _face: u8) -> &[ReplDef] {
+        match card {
+            SHUFFLER if self.served => &self.shuffle,
+            EXILER if self.served => &self.exile,
+            TAPPER if self.served => &self.tap,
+            _ => &[],
+        }
+    }
+}
+
+struct Log {
+    ev: [Event; 8192],
+    n: usize,
+}
+
+impl FullLog for Log {
+    fn append(&mut self, ev: &Event) {
+        if let Some(e) = self.ev.get_mut(self.n) {
+            *e = *ev;
+        }
+        self.n += 1;
+    }
+    fn mark(&self) -> FullMark {
+        FullMark::ZERO
+    }
+    fn check(&self, _m: FullMark) -> Result<(), FullLogError> {
+        Ok(())
+    }
+    fn restore(&mut self, _m: FullMark) -> Result<(), FullLogError> {
+        Ok(())
+    }
+}
+
+struct W {
+    prog: Cards,
+    g: Box<St>,
+    d: Box<Dv>,
+    x: Box<Scratch>,
+    log: Box<Log>,
+    next: u16,
+}
+
+impl W {
+    fn new(seed: u64, served: bool) -> W {
+        let mut g = Box::new(St::EMPTY);
+        g.set_rng(&Xoshiro256::from_seed(seed));
+        let mut w = W {
+            prog: Cards::new(served),
+            g,
+            d: Box::new(Dv::ZERO),
+            x: Box::new(Scratch::ZERO),
+            log: Box::new(Log {
+                ev: [Event::ZERO; 8192],
+                n: 0,
+            }),
+            next: 500,
+        };
+        let decks: [&[u16]; 4] = [&DECK; 4];
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &w.prog, &mut *w.x);
+        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+        game::start(
+            &mut cx,
+            &Setup {
+                decks: &decks,
+                life: 20,
+                format: 0,
+            },
+        )
+        .unwrap();
+        let mut o = w.step();
+        for _ in 0..4000 {
+            let Outcome::Decision(d) = o else {
+                panic!("no decision")
+            };
+            if d.kind == DecisionKind::Priority {
+                return w;
+            }
+            o = w.apply(&d, 0);
+        }
+        panic!("no priority")
+    }
+
+    fn step(&mut self) -> Outcome {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &self.prog, &mut *self.x);
+        step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
+    }
+
+    fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &self.prog, &mut *self.x);
+        apply::<Full, Log, St, StoreRng>(
+            &mut self.g,
+            &mut self.d,
+            &mut *self.log,
+            &mut env,
+            d.tag,
+            i,
+        )
+        .unwrap()
+    }
+
+    fn em(&mut self, ev: Event) -> ObjRef {
+        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap()
+    }
+
+    /// The live object of card `card` owned by `owner`.
+    fn find(&self, card: u16, owner: u8) -> ObjRef {
+        let (i, s) = self
+            .g
+            .slots
+            .iter()
+            .enumerate()
+            .find(|(_, s)| s.card == card && s.owner() == owner && s.zone != zone::NONE)
+            .expect("the card is in the game");
+        ObjRef {
+            slot: i as u16,
+            incarnation: s.incarnation,
+        }
+    }
+
+    /// Puts `card` of `owner` into zone `to`, without any rule (setup).
+    fn put(&mut self, card: u16, owner: u8, to: u8) -> ObjRef {
+        let o = self.find(card, owner);
+        if self.g.slots[usize::from(o.slot)].zone == to {
+            return o;
+        }
+        let r = self.em(Event::zone_move(
+            0,
+            o.to_u32(),
+            pack_dest(to, Pos::Top),
+            Cause::Effect,
+        ));
+        self.g.slots[usize::from(r.slot)].set_controller(owner);
+        r
+    }
+
+    /// A token of card `card` under `owner`'s control on the battlefield.
+    fn token(&mut self, card: u16, owner: u8) -> ObjRef {
+        let slot = self.next;
+        self.next += 1;
+        let ev = Event::zone_move(
+            0,
+            u32::from(slot),
+            pack_dest(zone::battlefield(n4::N), Pos::Bottom),
+            Cause::Create,
+        )
+        .with_b(u32::from(card) | u32::from(owner) << 24)
+        .with_flags(CREATE_TOKEN);
+        let r = self.em(ev);
+        self.g.slots[usize::from(r.slot)].set_controller(owner);
+        r
+    }
+
+    /// Proposes one move through the replacement rules, armed with zero
+    /// allocations; returns the log's rows from before it.
+    fn act(&mut self, ev: Event) -> Vec<Event> {
+        let first = self.log.n;
+        let rows = [ev];
+        let p = Proposal {
+            events: &rows,
+            own: &[],
+            payload: &[],
+        };
+        let mut pcx = PullCx::new(&self.prog, &mut *self.x);
+        let armed = gx_alloc::check::arm();
+        let out = act::act_observed::<Full, Log, St, _>(
+            &mut self.g,
+            &mut self.d,
+            &mut *self.log,
+            &mut pcx,
+            p,
+            &mut NoObserve,
+        )
+        .expect("act");
+        assert_eq!(armed.disarm(), 0, "no allocation");
+        assert!(matches!(out, Acted::Done { .. }));
+        self.log.ev[first..self.log.n].to_vec()
+    }
+
+    fn zone(&self, card: u16, owner: u8) -> u8 {
+        self.g.slots[usize::from(self.find(card, owner).slot)].zone
+    }
+
+    fn tapped(&self, o: ObjRef) -> bool {
+        self.g.slots[usize::from(o.slot)].status & status::TAPPED != 0
+    }
+}
+
+fn to_graveyard(o: ObjRef, owner: u8, cause: Cause) -> Event {
+    Event::zone_move(
+        0,
+        o.to_u32(),
+        pack_dest(zone::graveyard(usize::from(owner)), Pos::Top),
+        cause,
+    )
+}
+
+/// CR 113.6, 614.1a, 401.3, 701.20a: from the hand (discarded), the library
+/// (milled), the stack (countered) and the battlefield (destroyed), the card is
+/// revealed, put into its owner's library and the library is shuffled; it is
+/// not put into a graveyard.
+#[test]
+fn it_is_revealed_and_shuffled_instead_from_every_zone() {
+    let n = n4::N;
+    let cases = [
+        ("hand", zone::hand(1), Cause::Discard),
+        ("library", zone::library(1), Cause::Mill),
+        ("stack", zone::stack(n), Cause::Counter),
+        ("battlefield", zone::battlefield(n), Cause::Destroy),
+    ];
+    for (name, from, cause) in cases {
+        let mut w = W::new(11, true);
+        let o = w.put(SHUFFLER, 1, from);
+        let rows = w.act(to_graveyard(o, 1, cause));
+        assert_eq!(
+            w.zone(SHUFFLER, 1),
+            zone::library(1),
+            "{name}: in the library"
+        );
+        // The reveal names the object where it was, before the move; the
+        // shuffle of the owner's library follows it.
+        let at = |k: K| rows.iter().position(|e| e.event_kind() == Some(k));
+        let (reveal, moved, shuffled) = (at(K::Reveal), at(K::ZoneMove), at(K::Shuffle));
+        assert!(
+            matches!((reveal, moved, shuffled), (Some(r), Some(m), Some(s)) if r < m && m < s),
+            "{name}: reveal, move, shuffle: {rows:?}"
+        );
+        assert_eq!(
+            rows[reveal.unwrap()].a,
+            o.to_u32(),
+            "{name}: revealed where it was"
+        );
+        assert_eq!(
+            rows[shuffled.unwrap()].seat(),
+            1,
+            "{name}: its owner's library"
+        );
+    }
+}
+
+/// The same moves with no such card served go to the graveyard.
+#[test]
+fn without_the_definition_it_goes_to_the_graveyard() {
+    let n = n4::N;
+    for (from, cause) in [
+        (zone::hand(1), Cause::Discard),
+        (zone::library(1), Cause::Mill),
+        (zone::stack(n), Cause::Counter),
+        (zone::battlefield(n), Cause::Destroy),
+    ] {
+        let mut w = W::new(12, false);
+        let o = w.put(SHUFFLER, 1, from);
+        w.act(to_graveyard(o, 1, cause));
+        assert_eq!(w.zone(SHUFFLER, 1), zone::graveyard(1), "{cause:?}");
+    }
+}
+
+/// CR 614.6: the definition is the card's own: another card going to a
+/// graveyard is put there.
+#[test]
+fn another_card_is_put_into_the_graveyard() {
+    let mut w = W::new(13, true);
+    w.put(SHUFFLER, 1, zone::hand(1));
+    let o = w.put(BEAR, 1, zone::hand(1));
+    w.act(to_graveyard(o, 1, Cause::Discard));
+    assert_eq!(w.zone(BEAR, 1), zone::graveyard(1));
+    assert_eq!(w.zone(SHUFFLER, 1), zone::hand(1), "untouched");
+}
+
+/// CR 400.7: a card that was shuffled away is a new object, and its
+/// definition still applies the next time it would be put into a graveyard.
+#[test]
+fn it_applies_again_as_a_new_object() {
+    let mut w = W::new(14, true);
+    let o = w.put(SHUFFLER, 1, zone::hand(1));
+    w.act(to_graveyard(o, 1, Cause::Discard));
+    let again = w.put(SHUFFLER, 1, zone::hand(1));
+    w.act(to_graveyard(again, 1, Cause::Discard));
+    assert_eq!(w.zone(SHUFFLER, 1), zone::library(1));
+}
+
+/// CR 614.1a: an instant or sorcery card, not a token, that would be put into
+/// a graveyard from anywhere is exiled instead: discarded from the hand,
+/// countered on the stack, whichever owner.
+#[test]
+fn instants_and_sorceries_are_exiled_instead() {
+    let n = n4::N;
+    let cases = [
+        (BOLT, 0, zone::hand(0), Cause::Discard),
+        (BOLT, 1, zone::hand(1), Cause::Discard),
+        (RITUAL, 1, zone::stack(n), Cause::Counter),
+        (RITUAL, 0, zone::library(0), Cause::Mill),
+    ];
+    for (card, owner, from, cause) in cases {
+        let mut w = W::new(21, true);
+        w.put(EXILER, 0, zone::battlefield(n));
+        let o = w.put(card, owner, from);
+        w.act(to_graveyard(o, owner, cause));
+        assert_eq!(w.zone(card, owner), zone::exile(n), "{card} {cause:?}");
+    }
+}
+
+/// CR 614.6: a creature card, or a token, is put into the graveyard; and
+/// without the definition's source on the battlefield so is an instant.
+#[test]
+fn other_objects_are_put_into_the_graveyard() {
+    let n = n4::N;
+    // A creature card.
+    let mut w = W::new(22, true);
+    w.put(EXILER, 0, zone::battlefield(n));
+    let o = w.put(BEAR, 1, zone::hand(1));
+    w.act(to_graveyard(o, 1, Cause::Discard));
+    assert_eq!(w.zone(BEAR, 1), zone::graveyard(1));
+    // A token, even one with an instant's face (it is not a card, CR 111.1).
+    let mut w = W::new(23, true);
+    w.put(EXILER, 0, zone::battlefield(n));
+    let t = w.token(BOLT, 1);
+    w.act(to_graveyard(t, 1, Cause::Destroy));
+    let s = &w.g.slots[usize::from(t.slot)];
+    assert_ne!(s.zone, zone::exile(n), "a token is not exiled");
+    // The source in the hand does nothing: it functions on the battlefield.
+    let mut w = W::new(24, true);
+    w.put(EXILER, 0, zone::hand(0));
+    let o = w.put(BOLT, 1, zone::hand(1));
+    w.act(to_graveyard(o, 1, Cause::Discard));
+    assert_eq!(w.zone(BOLT, 1), zone::graveyard(1));
+}
+
+/// CR 614.1c, 614.12: a creature an opponent of the source's controller
+/// controls enters tapped; the controller's own enters untapped.
+#[test]
+fn opponents_creatures_enter_tapped() {
+    let n = n4::N;
+    let bf = |_| pack_dest(zone::battlefield(n), Pos::Bottom);
+    let mut w = W::new(31, true);
+    w.put(TAPPER, 0, zone::battlefield(n));
+    let theirs = w.put(BEAR, 1, zone::hand(1));
+    w.act(Event::zone_move(0, theirs.to_u32(), bf(0), Cause::Effect));
+    assert!(
+        w.tapped(w.find(BEAR, 1)),
+        "an opponent's creature is tapped"
+    );
+    let mine = w.put(SHUFFLER, 0, zone::hand(0));
+    w.act(Event::zone_move(0, mine.to_u32(), bf(0), Cause::Effect));
+    assert!(
+        !w.tapped(w.find(SHUFFLER, 0)),
+        "its controller's is untapped"
+    );
+    // A creature token an opponent creates enters tapped too.
+    let tok = Event::zone_move(0, u32::from(w.next), bf(0), Cause::Create)
+        .with_b(u32::from(BEAR) | 2 << 24)
+        .with_flags(CREATE_TOKEN);
+    w.act(tok);
+    let made =
+        w.g.slots
+            .iter()
+            .filter(|s| s.zone == zone::battlefield(n) && s.card == BEAR && s.owner() == 2)
+            .count();
+    assert_eq!(made, 1);
+    assert!(
+        w.g.slots
+            .iter()
+            .any(|s| s.card == BEAR && s.owner() == 2 && s.status & status::TAPPED != 0),
+        "the token enters tapped"
+    );
+}
+
+/// CR 614.1c: a noncreature permanent of an opponent enters untapped, and
+/// without the source nothing is tapped.
+#[test]
+fn only_creatures_and_only_with_the_source() {
+    let n = n4::N;
+    let bf = pack_dest(zone::battlefield(n), Pos::Bottom);
+    let mut w = W::new(32, true);
+    w.put(TAPPER, 0, zone::battlefield(n));
+    let o = w.put(TAPPER, 1, zone::hand(1));
+    w.act(Event::zone_move(0, o.to_u32(), bf, Cause::Effect));
+    // The seat-1 enchantment is the second source on the battlefield and is not
+    // a creature: untapped.
+    assert!(!w.tapped(w.find(TAPPER, 1)));
+    let mut w = W::new(33, true);
+    let o = w.put(BEAR, 1, zone::hand(1));
+    w.act(Event::zone_move(0, o.to_u32(), bf, Cause::Effect));
+    assert!(!w.tapped(w.find(BEAR, 1)), "no source on the battlefield");
+}
+
+/// 07 "Entry numbering": a source outside the battlefield lists only the
+/// definitions that function in every zone, and the pinned numbering (which a
+/// `Replace` frame checks before it reads a set back) holds with the card in
+/// each zone, beside a battlefield source.
+#[test]
+fn the_entry_numbering_holds_in_every_zone() {
+    use gx_view::derive::ViewId;
+    let n = n4::N;
+    for from in [
+        zone::hand(1),
+        zone::library(1),
+        zone::stack(n),
+        zone::battlefield(n),
+        zone::graveyard(1),
+    ] {
+        let mut w = W::new(41, true);
+        w.put(EXILER, 0, zone::battlefield(n));
+        w.put(SHUFFLER, 1, from);
+        let mut pcx = PullCx::new(&w.prog, &mut *w.x);
+        pcx.pull(&*w.g, &mut *w.d, ViewId::ReplIndex).expect("pull");
+        assert!(
+            gx_core::replace::numbering_ok(&*w.g, &*w.d, &w.prog),
+            "zone {from}"
+        );
+        let idx = gx_view::repl_index::read(&*w.d).expect("view");
+        assert_eq!(
+            gx_view::repl_index::count(&idx.live()),
+            5,
+            "the exile entry and the four seats' shuffle entries (every copy, wherever it is), zone {from}"
+        );
+    }
+}

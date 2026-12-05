@@ -6,7 +6,9 @@
 //! source's card after it left, found in its graveyard by the source-card atom
 //! (a `FOR_EACH_OBJ` over that zone), since no routine holds a reference to it.
 //! That zone is the one the trigger's own event names: exile for the source's
-//! own move to exile, else the graveyard.
+//! own move to exile, else the graveyard. A move into a library `n`th from
+//! the top is the `MOVE` of the top move with position `0x80 | (n - 1)` (CR
+//! 401.7); a position outside 2 to 128 refuses by name.
 //! A read of a target no earlier instruction moved has no object to find and
 //! refuses.
 //!
@@ -239,5 +241,46 @@ fn the_source_became_in_a_hidden_zone_refuses() {
         (Zone::Library, "engine:source became Library"),
     ] {
         assert_eq!(self_left_to(to).expect_err("a hidden zone"), why);
+    }
+}
+
+/// "Put this card into its owner's library `n`th from the top", in a trigger
+/// of the source's own death.
+fn from_top(n: u8) -> Result<Compiled, String> {
+    let b = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Move(
+            one(ObjRef::SourceBecame),
+            Destination::LibraryFromTop(n),
+        )],
+    };
+    routine::compile_trigger(&b, &Subtypes::default(), Zone::Graveyard)
+}
+
+/// CR 401.7: "third from the top" is the loop of the top move with one
+/// operand changed: the library's zone code 0 with position `0x80 | 2`, two
+/// cards above it (gx-core's `exec::codes::position::FROM_TOP`).
+#[test]
+fn third_from_the_top_moves_with_two_cards_above() {
+    let c = from_top(3).expect("third from the top compiles");
+    let top = source_card_in(Zone::Graveyard);
+    assert!(c.library, "the routine moves a card to a library");
+    let mv = Opcode::Move as u8;
+    let at = codes(&c).iter().position(|&x| x == mv);
+    let k = at.expect("a MOVE op");
+    assert_eq!(c.ops[k].b, 0x82 << 8, "{}", text(&c));
+    assert_eq!(top.ops[k].b, 0, "the top move's position is 0");
+    let mut same = c.ops.clone();
+    same[k].b = 0;
+    assert_eq!(same, top.ops, "only the position differs");
+    assert_eq!(from_top(128).expect("128th").ops[k].b, 0xFF << 8);
+}
+
+/// A position no `MOVE` code holds refuses by name.
+#[test]
+fn a_library_position_outside_two_to_128_refuses() {
+    for n in [0, 1, 129, 255] {
+        let why = from_top(n).expect_err("no position code");
+        assert_eq!(why, format!("engine:library position {n}"));
     }
 }

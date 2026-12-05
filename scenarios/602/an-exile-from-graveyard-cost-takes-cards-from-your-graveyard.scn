@@ -1,0 +1,55 @@
+# A cost that exiles creature cards from your graveyard (CR 118.3, 406.2,
+# 602.2b): only cards of your own graveyard that pass the filter count, so
+# three creature cards between two graveyards do not pay for "exile three",
+# and with two the activator chooses them and they are exiled as the cost is
+# paid, not when the ability resolves; the creature on the battlefield, the
+# artifact card and the other player's card stay where they are.
+scenario an-exile-from-graveyard-cost-takes-cards-from-your-graveyard
+cites 602.2b 406.2
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate cost
+def "Ash Reliquary" artifact activated {1} "GAIN_LIFE ctx.controller, #5; RET" cost exile-from-graveyard 3 "creature"
+def "Bone Reliquary" artifact activated {1} "GAIN_LIFE ctx.controller, #3; RET" cost exile-from-graveyard 2 "creature"
+def "Husk Walker" creature 2/2
+def "Cracked Urn" artifact
+
+[setup]
+card p1 battlefield "Ash Reliquary" as @ash
+card p1 battlefield "Bone Reliquary" as @bone
+card p1 battlefield "Husk Walker" as @live1
+card p1 battlefield "Husk Walker" as @live2
+card p1 battlefield "Husk Walker" as @live3
+card p1 graveyard "Husk Walker" as @husk1
+card p1 graveyard "Husk Walker" as @husk2
+card p1 graveyard "Cracked Urn" as @urn
+card p2 graveyard "Husk Walker" as @theirs
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Two of your own creature cards are not three, whoever else has a graveyard.
+[expect]
+not-offered activate @ash
+offered activate @bone
+
+[actions]
+p1 activate @bone move @husk1 move @husk2
+
+[expect]
+zone @husk1 exile
+zone @husk2 exile
+zone @urn graveyard
+zone @theirs graveyard
+zone @live1 battlefield
+not-offered activate @bone
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 23

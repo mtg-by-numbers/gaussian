@@ -1,0 +1,213 @@
+//! The M1P-8b lane's lowering (`gx_front::lower::lanes::m1p_zonerepl`; CR 614.1a,
+//! 614.1c, 614.12, 113.6, 401.3): "creatures your opponents control enter
+//! tapped" lowers to `Repl::EntersTapped`, "an instant or sorcery card, not a
+//! token, that would be put into a graveyard from anywhere is exiled instead"
+//! to `Repl::ToGraveyardInstead` and "if this would be put into a graveyard
+//! from anywhere, reveal it and shuffle it into its owner's library instead"
+//! to `Repl::SelfToLibraryShuffled`. The shapes are the release's own for
+//! Oracle ids 55f3c721, b8ca5877, 1b09d0cf and 2d7e00b6; every other shape
+//! keeps today's refusal.
+
+gx_alloc::install!();
+
+use gx_front::census::Schema;
+use gx_front::ir::effect::Destination;
+use gx_front::ir::filter::{CardType, Filter, Relation};
+use gx_front::json::{Value, parse};
+use gx_front::lower::{self, ability};
+use gx_front::ogram;
+use gx_ir::ability::{Ability, Repl};
+
+fn json(s: &str) -> Value {
+    parse(s.as_bytes()).expect("sample JSON parses")
+}
+
+/// Runs `each` over the faces whose Oracle id starts with `prefix`; false with
+/// no release.
+fn visit(prefix: &str, mut each: impl FnMut(&Schema, &ogram::FaceRec)) -> bool {
+    let Some(dir) = ogram::default_dir() else {
+        println!("zone_replacements: SKIP: {}", ogram::ABSENT);
+        return false;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema types");
+    let mut seen = 0;
+    rel.faces(|f, _| {
+        if f.oracle_id.starts_with(prefix) {
+            seen += 1;
+            each(&schema, f);
+        }
+    })
+    .expect("faces read");
+    assert!(seen > 0, "{prefix} is in the release");
+    true
+}
+
+/// The replacement of face `f`: the one `Replacement` ability it lowers to,
+/// by the whole-card judgement (so every kind the ability names is accepted).
+fn replacement(schema: &Schema, f: &ogram::FaceRec, id: &str) -> Repl {
+    let l = lower::judge(schema, f).unwrap_or_else(|r| panic!("{id}: {r:?}"));
+    let found: Vec<&Repl> = l
+        .card
+        .abilities
+        .iter()
+        .filter_map(|a| match a {
+            Ability::Replacement(r) => Some(r),
+            _ => None,
+        })
+        .collect();
+    let [one] = found.as_slice() else {
+        panic!("{id}: one replacement, got {found:?}")
+    };
+    (*one).clone()
+}
+
+/// CR 614.1c, 614.12: opponents' creatures enter tapped.
+#[test]
+fn opponents_creatures_enter_tapped() {
+    visit("55f3c721", |schema, f| {
+        assert_eq!(
+            replacement(schema, f, "55f3c721"),
+            Repl::EntersTapped(Filter::AllOf(vec![
+                Filter::Type(CardType::Creature),
+                Filter::Controller(Relation::Opponent),
+            ]))
+        );
+    });
+}
+
+/// CR 614.1a: an instant or sorcery card that is not a token goes to exile
+/// from any graveyard-bound move.
+#[test]
+fn instants_and_sorceries_go_to_exile_instead() {
+    visit("b8ca5877", |schema, f| {
+        assert_eq!(
+            replacement(schema, f, "b8ca5877"),
+            Repl::ToGraveyardInstead {
+                objects: Filter::AllOf(vec![
+                    Filter::AnyOf(vec![
+                        Filter::Type(CardType::Instant),
+                        Filter::Type(CardType::Sorcery),
+                    ]),
+                    Filter::Any,
+                    Filter::Not(Box::new(Filter::Token)),
+                ]),
+                to: Destination::Exile,
+            }
+        );
+    });
+}
+
+/// CR 614.1a, 113.6, 401.3, 701.20a: revealed and shuffled into the owner's
+/// library from anywhere.
+#[test]
+fn the_self_shuffle_lowers() {
+    for id in ["1b09d0cf", "2d7e00b6"] {
+        visit(id, |schema, f| {
+            assert_eq!(
+                replacement(schema, f, id),
+                Repl::SelfToLibraryShuffled { reveal: true },
+                "{id}"
+            );
+        });
+    }
+}
+
+const CREATURE_OPP: &str = r#"{"args":[{"args":"Creature","kind":"CardType"},{"args":{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"},"kind":"ControlledBy"}],"kind":"AllOf"}"#;
+const SELF: &str = r#"{"args":{"kind":"Source"},"kind":"SameObject"}"#;
+const REVEAL: &str = r#"{"args":{"operation":{"args":{"objects":{"args":{"kind":"Source"},"kind":"One"}},"kind":"Reveal"},"result":4294967295},"kind":"Effect"}"#;
+
+fn effect(change: &str) -> String {
+    format!(
+        r#"{{"args":{{"operation":{{"args":{{"change":{change}}},"kind":"ModifyEvent"}},"result":4294967294}},"kind":"Effect"}}"#
+    )
+}
+
+fn replacement_ability(active: &str, event: &str, body: &[String]) -> Value {
+    json(&format!(
+        r#"{{"args":{{"active":{active:?},"body":{{"instructions":[{}]}},"event":{event}}},"kind":"Replacement"}}"#,
+        body.join(",")
+    ))
+}
+
+fn enter(objects: &str) -> String {
+    format!(r#"{{"Enter":{{"objects":{objects}}}}}"#)
+}
+
+fn to_graveyard(from: &str, objects: &str) -> String {
+    format!(r#"{{"ZoneChange":{{"from":{from},"objects":{objects},"to":"Graveyard"}}}}"#)
+}
+
+/// The shapes the lane lowers, as the control: the tests below change one
+/// thing each.
+#[test]
+fn the_control_shapes_lower() {
+    let tapped = effect(r#"{"SetTapped":true}"#);
+    let a = replacement_ability("Battlefield", &enter(CREATURE_OPP), &[tapped]);
+    assert_eq!(
+        ability::ability(&a).expect("lowers"),
+        Ability::Replacement(Repl::EntersTapped(Filter::AllOf(vec![
+            Filter::Type(CardType::Creature),
+            Filter::Controller(Relation::Opponent),
+        ])))
+    );
+    let shuffle = effect(r#"{"SetDestination":"OwnersLibraryShuffled"}"#);
+    let a = replacement_ability(
+        "Everywhere",
+        &to_graveyard("null", SELF),
+        &[REVEAL.to_string(), shuffle],
+    );
+    assert_eq!(
+        ability::ability(&a).expect("lowers"),
+        Ability::Replacement(Repl::SelfToLibraryShuffled { reveal: true })
+    );
+}
+
+/// Another filter, active zone, source zone, destination, body or field keeps
+/// the ability's refusal.
+#[test]
+fn every_other_shape_keeps_its_refusal() {
+    let tapped = effect(r#"{"SetTapped":true}"#);
+    let untapped = effect(r#"{"SetTapped":false}"#);
+    let shuffle = effect(r#"{"SetDestination":"OwnersLibraryShuffled"}"#);
+    let exile = effect(r#"{"SetDestination":"Exile"}"#);
+    let any_creature = r#"{"args":"Creature","kind":"CardType"}"#;
+    let others = [
+        // Enter untapped, or every creature, or the source's own entry.
+        replacement_ability("Battlefield", &enter(CREATURE_OPP), &[untapped]),
+        replacement_ability(
+            "Battlefield",
+            &enter(any_creature),
+            std::slice::from_ref(&tapped),
+        ),
+        replacement_ability(
+            "SourceEntering",
+            &enter(CREATURE_OPP),
+            std::slice::from_ref(&tapped),
+        ),
+        // A move from a named zone, or the self move elsewhere than every zone.
+        replacement_ability(
+            "Everywhere",
+            &to_graveyard(r#""Battlefield""#, SELF),
+            &[REVEAL.to_string(), shuffle.clone()],
+        ),
+        replacement_ability(
+            "Battlefield",
+            &to_graveyard("null", SELF),
+            &[REVEAL.to_string(), shuffle.clone()],
+        ),
+        // No reveal, a reveal of something else, or exile in the shuffle's place.
+        replacement_ability("Everywhere", &to_graveyard("null", SELF), &[shuffle]),
+        replacement_ability(
+            "Everywhere",
+            &to_graveyard("null", SELF),
+            &[REVEAL.to_string(), exile.clone()],
+        ),
+        // Exile of any card, not the instant and sorcery set.
+        replacement_ability("Battlefield", &to_graveyard("null", any_creature), &[exile]),
+    ];
+    for a in &others {
+        let err = ability::ability(a).expect_err("refused");
+        assert!(!err.is_empty(), "{a:?}");
+    }
+}

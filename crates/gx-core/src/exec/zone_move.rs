@@ -1,6 +1,7 @@
 //! `gx-core::exec` the `MOVE` op: one object to a zone (CR 400, 701).
 //!
-//! `MOVE obj, #zone|position, #cause` stages one `ZoneMove` of the object and
+//! `MOVE obj, #zone|position, #cause` stages one `ZoneMove` of the object (a
+//! library position "Nth from the top" too, CR 401.7) and
 //! returns the object for the caller's follow-up (`moved`). Cost: one slot
 //! read and one event.
 
@@ -77,6 +78,10 @@ impl Exec<'_> {
             position::SHUFFLED_IN if zop as u8 == zone_code::LIBRARY => {
                 self.need_flush(pc)?;
                 Pos::Top
+            }
+            // CR 401.7: `k` cards above it, or the bottom of a shorter library.
+            k if k > position::FROM_TOP && zop as u8 == zone_code::LIBRARY => {
+                Pos::FromTop(u16::from(k & !position::FROM_TOP))
             }
             _ => return Err(bad),
         };

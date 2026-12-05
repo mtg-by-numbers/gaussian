@@ -58,6 +58,7 @@ gx_tests(
         "census",
         "census_out",
         "conditions",
+        "damage_replacements",
         "copy_of",
         "created_replacements",
         "event_subject_cond",
@@ -81,6 +82,7 @@ gx_tests(
         "w10_anyof",
         "w10_costred",
         "yard_cast",
+        "zone_replacements",
     ],
     # Tests that read the lowered table through the cache: they get the shared
     # census in `data` and `GX_CENSUS_RUNFILE` instead of deriving it per binary.

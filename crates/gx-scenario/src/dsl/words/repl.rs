@@ -96,6 +96,51 @@ pub const NAMES: &[Name] = &[
             source: filter::ANY,
         },
     },
+    // M1P-8b: "If this would be put into a graveyard from anywhere, reveal it
+    // and shuffle it into its owner's library instead" (CR 614.1a, 113.6,
+    // 401.3, 701.20a): every move to a graveyard, from any zone.
+    Name {
+        name: "reveal-and-shuffle-self-instead",
+        def: ReplDef {
+            kind: EventKind::ZoneMove,
+            zq: 1 << ZoneClass::Die as u16 | 1 << ZoneClass::ToGraveyard as u16,
+            qualifier: qual::ANY,
+            class: class::OTHER,
+            flags: 0,
+            routine: routine::code(routine::ZONE_REPL, 1),
+            affected: filter::SELF_ANYWHERE,
+            source: filter::ANY,
+        },
+    },
+    // "An instant or sorcery card, not a token, that would be put into a
+    // graveyard from anywhere is exiled instead" (CR 614.1a).
+    Name {
+        name: "spell-cards-to-exile-instead",
+        def: ReplDef {
+            kind: EventKind::ZoneMove,
+            zq: 1 << ZoneClass::Die as u16 | 1 << ZoneClass::ToGraveyard as u16,
+            qualifier: qual::ANY,
+            class: class::OTHER,
+            flags: 0,
+            routine: routine::code(routine::REDIRECT, 5),
+            affected: filter::SPELL_CARD,
+            source: filter::ANY,
+        },
+    },
+    // "Creatures your opponents control enter tapped" (CR 614.1c, 614.12).
+    Name {
+        name: "opponents-creatures-enter-tapped",
+        def: ReplDef {
+            kind: EventKind::ZoneMove,
+            zq: 1 << ZoneClass::Enter as u16,
+            qualifier: qual::ANY,
+            class: class::OTHER,
+            flags: 0,
+            routine: routine::code(routine::ZONE_REPL, 2),
+            affected: filter::ENTERING_OPPONENT_CREATURE,
+            source: filter::ANY,
+        },
+    },
 ];
 
 /// A def's replacement definitions, in printed order.
@@ -261,7 +306,7 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "replacement",
         parse: replacement,
-        help: "replacement prevent-combat-damage-to-self | gain-life-plus-one | dies-exile-instead \"TOKEN\" | KIND ROUTINE ARG affected=WORD [combat]",
+        help: "replacement prevent-combat-damage-to-self | gain-life-plus-one | reveal-and-shuffle-self-instead | spell-cards-to-exile-instead | opponents-creatures-enter-tapped | dies-exile-instead \"TOKEN\" | KIND ROUTINE ARG affected=WORD [combat]",
     },
     Word {
         name: "replacement-routine",
