@@ -20,6 +20,10 @@ group! {
     /// A requirement that names no player is read as naming the next
     /// opponent in turn order, so only that opponent obeys it (CR 802.3a).
     RequirementNamesNextOpponent,
+    /// The CR 800.4c exile of an object whose control would revert to a
+    /// departed seat is written straight into the log, past every
+    /// replacement effect (CR 614.1a).
+    DepartedExileSkipsReplacements,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -29,6 +33,10 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::RequirementNamesNextOpponent,
         "requirement-names-next-opponent",
+    ),
+    (
+        M::DepartedExileSkipsReplacements,
+        "departed-exile-skips-replacements",
     ),
 ];
 
@@ -53,6 +61,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["802.3a"],
         &["a-requirement-naming-no-player-is-met-at-any-defender"],
     ),
+    (
+        M::DepartedExileSkipsReplacements,
+        &["800.4c", "614.1a"],
+        &[
+            "a-departed-controllers-exile-goes-through-replacement-effects",
+            "a-departed-controllers-exile-waits-on-a-replacement-choice",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -62,5 +78,9 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::RequirementNamesNextOpponent,
         "gx-core::control::combat::require",
+    ),
+    (
+        M::DepartedExileSkipsReplacements,
+        "gx-core::control::follow",
     ),
 ];
