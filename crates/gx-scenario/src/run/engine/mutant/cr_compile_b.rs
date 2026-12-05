@@ -17,6 +17,13 @@ group! {
     /// An anchored trigger tests the other word's index than its own anchor,
     /// so the unchosen word's ability functions (CR 614.12c).
     AnchorTestsOtherWord,
+    /// "`n`th from the top of its owner's library" puts the card on top,
+    /// whatever `n` and however many cards the library holds (wrong, CR
+    /// 401.7).
+    LibraryFromTopIsTop,
+    /// A trigger of the source's own move to exile looks for the card it
+    /// became in the graveyard, so it finds nothing (wrong, CR 400.7e).
+    SourceBecameReadsGraveyardOnly,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -39,12 +46,27 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::AnchorTestsOtherWord,
     &["614.12c"],
     &["a-chosen-anchor-word-ability-works-as-the-card-enters"],
+),
+(
+    M::LibraryFromTopIsTop,
+    &["401.7"],
+    &[
+        "a-card-that-died-goes-third-from-the-top",
+        "third-from-the-top-of-a-two-card-library-is-the-bottom",
+    ],
+),
+(
+    M::SourceBecameReadsGraveyardOnly,
+    &["400.7e"],
+    &["third-from-the-top-of-a-two-card-library-is-the-bottom"],
 )];
 
 /// The module each wrong compile breaks.
 pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::flow"),
     (M::CdaSizeAsModifier, "gx-compile::cda"),
     (M::AnchorTestsOtherWord, "gx-compile::anchor"),
+    (M::LibraryFromTopIsTop, "gx-compile::routine::dest"),
+    (M::SourceBecameReadsGraveyardOnly, "gx-compile::routine::follow"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -54,5 +76,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::InsteadBranchDropped => "instead-branch-dropped",
         M::CdaSizeAsModifier => "cda-size-as-modifier",
         M::AnchorTestsOtherWord => "anchor-tests-other-word",
+        M::LibraryFromTopIsTop => "library-from-top-is-top",
+        M::SourceBecameReadsGraveyardOnly => "source-became-reads-graveyard-only",
     }
 }

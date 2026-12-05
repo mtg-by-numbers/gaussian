@@ -6,6 +6,7 @@
 //! | `Result { phase: After, result: r, index: 0 }` of an earlier `Move` of one target `i` to exile, a graveyard or the battlefield | `ObjRef::TargetBecame(i)` | 400.7, 608.2c |
 //! | `AuraAfterEnchantedLeft { aura: Source, host: EventSubject }` | `ObjRef::SourceBecame` | 400.7, 603.10a, 704.5m |
 //! | `EventDestination`, or `Query { index: 0, InZone(One(EventDestination), z) }`, in a trigger of the source's own move to a graveyard or exile `z` | `ObjRef::SourceBecame` | 400.7e, 603.6, 603.10a |
+//! | `Move { destination: Library { position: FromTop(Constant n) } }`, `n` from 2 to 128 | `Effect::Move(_, Destination::LibraryFromTop(n))` | 401.7 |
 //!
 //! The release names the moving instruction by its `result` id; the IR names
 //! the target the move named. The `ability` hook resolves every id of a spell,
@@ -33,14 +34,22 @@
 //! A move to a hand or a library leaves no object a later instruction can
 //! find (CR 400.2, 400.7): those refuse rather than read a stale reference.
 //!
+//! "Put it into its owner's library `n`th from the top" (the `effect` hook):
+//! a `Move` whose destination is the library at `FromTop` of a constant `n`
+//! from 2 to 128, arriving plain in the default order, lowers to
+//! `Destination::LibraryFromTop(n)` (CR 401.7: a library of fewer than `n`
+//! cards takes it on the bottom). Any other position keeps the shared
+//! refusal `shape:library position`.
+//!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use super::m1_thisway::{Swap, body_map, with};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::ability as lower_ability;
-use crate::lower::{args, kind, shape};
+use crate::lower::{args, empty, filter, kind, shape};
 use gx_ir::ability::Ability;
+use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::ObjRef;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
@@ -55,6 +64,7 @@ pub const KINDS: &[&str] = &[
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     triggered: Some(triggered),
+    effect: Some(effect),
     obj_ref: Some(obj_ref),
     ..Hooks::NONE
 };
@@ -96,6 +106,30 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
         Ok(None) => None,
         Err(e) => Some(Err(e)),
     }
+}
+
+/// A `Move` into its owner's library `n`th from the top (CR 401.7); `None`
+/// keeps the shared lowering and its refusal for every other operation.
+fn effect(op: &str, a: &Value) -> Answer<Effect> {
+    if op != "Move" || !empty(a.get("qualifiers")) {
+        return None;
+    }
+    let n = from_top(a.get("destination")?)?;
+    let set = filter::set(a.get("objects").unwrap_or(&Value::Null));
+    Some(set.map(|s| Effect::Move(s, Destination::LibraryFromTop(n))))
+}
+
+/// `n` of a plain library destination `FromTop(Constant n)`, `n` from 2 to
+/// 128 (`gx-compile`'s `MOVE` position code holds `n - 1` in seven bits).
+fn from_top(d: &Value) -> Option<u8> {
+    let lib = d.get("Library")?;
+    let arr = lib.get("arrival").unwrap_or(&Value::Null);
+    let plain = empty(arr.get("counters")) && empty(arr.get("states"));
+    let order = lib.get("order").and_then(Value::str) == Some("DestinationDefault");
+    let n = lib.get("position")?.get("FromTop")?;
+    let n = (kind(n) == Some("Constant")).then(|| args(n).int())??;
+    let n = u8::try_from(n).ok().filter(|n| (2..=128).contains(n))?;
+    (plain && order).then_some(n)
 }
 
 /// An `ObjectRef` that names the object a move made.
