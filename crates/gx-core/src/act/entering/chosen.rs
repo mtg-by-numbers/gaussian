@@ -27,6 +27,7 @@ use gx_state::zone;
 
 use crate::chosen::{
     CHOSEN_COLOUR_LINK, CHOSEN_SIZE_LINK, CHOSEN_TYPE_LINK, CHOSEN_WORD_LINK, MARK_PENDING,
+    RIOT_LINK,
 };
 
 /// The link ids the entry `e` asks for, one row each, in flag order
@@ -65,6 +66,7 @@ pub(crate) fn link_of(ev: &Event) -> Option<u16> {
             | CHOSEN_WORD_LINK
             | CHOSEN_SIZE_LINK
             | super::chapter::READ_AHEAD_LINK
+            | RIOT_LINK
     )
     .then_some(ev.b as u16)
 }
@@ -75,10 +77,18 @@ pub(crate) fn pending(ev: &Event) -> bool {
     (link_of(ev).is_some() && (ev.b >> 16) as u16 == MARK_PENDING) || super::aura::host_pending(ev)
 }
 
-/// Whether `ev` is a read-ahead mark row still waiting for its answer, the
-/// only mark asked before phase 1 runs (CR 702.155b, 614.12).
+/// Whether `ev` is a read-ahead or riot mark row still waiting for its
+/// answer, the marks asked before phase 1 runs: each sets the counters the
+/// permanent enters with, which the counter replacements then modify
+/// (CR 702.155b, 702.136a, 614.12, 616.1).
 pub(crate) fn ahead_pending(ev: &Event) -> bool {
-    pending(ev) && link_of(ev) == Some(super::chapter::READ_AHEAD_LINK)
+    pending(ev) && link_of(ev).is_some_and(is_ahead)
+}
+
+/// Whether mark `link` is asked before phase 1 runs (see [`ahead_pending`]).
+pub(crate) fn is_ahead(link: u16) -> bool {
+    link == super::chapter::READ_AHEAD_LINK
+        || (link == RIOT_LINK && !gx_state::mutant::on("riot-asked-after-replacements"))
 }
 
 /// Whether `ev` is a mark row of ours, answered or not (CR 614.1c).

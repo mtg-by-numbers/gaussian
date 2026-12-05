@@ -42,6 +42,14 @@ pub use crate::marks::link::CHOSEN_WORD as CHOSEN_WORD_LINK;
 /// mark registry.
 pub use crate::marks::link::CHOSEN_SIZE as CHOSEN_SIZE_LINK;
 
+/// `LinkSet` link id on an entering permanent with riot holding the index its
+/// controller chose (0 the +1/+1 counter, 1 haste; CR 702.136a), from the
+/// engine mark registry.
+pub use crate::marks::link::RIOT as RIOT_LINK;
+
+/// The riot answer that gives haste instead of the counter (CR 702.136a).
+pub const RIOT_HASTE: u16 = 1;
+
 /// How many sizes an entering permanent's size choice offers (CR 208.2b):
 /// two, the first at index 0.
 pub const SIZE_COUNT: u8 = 2;
@@ -254,7 +262,11 @@ pub(crate) fn protector_cx<G: EmitStore + ?Sized>(
     protector_of(g.regions().slots, source)
 }
 
-/// Whether live link record `rec` is a mark of ours (CR 614.1c).
+/// Whether live link record `rec` is a mark of ours (CR 614.1c), riot's
+/// included (CR 702.136a).
 pub const fn is_mark_record(rec: &LinkedAbilityRecord) -> bool {
-    rec.link == CHOSEN_TYPE_LINK || rec.link == CHOSEN_COLOUR_LINK || rec.link == CHOSEN_WORD_LINK
+    rec.link == CHOSEN_TYPE_LINK
+        || rec.link == CHOSEN_COLOUR_LINK
+        || rec.link == CHOSEN_WORD_LINK
+        || rec.link == RIOT_LINK
 }

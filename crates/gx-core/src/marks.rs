@@ -100,6 +100,11 @@ pub mod link {
     /// The same for a modal trigger that remembers them this turn only.
     /// Per-turn. M1P-12b's.
     pub const MODES_TURN: u16 = 0x7E06;
+    /// Id on an entering permanent with riot holding the index its
+    /// controller chose as it entered: 0 the additional +1/+1 counter, 1
+    /// haste (CR 702.136a). An object-lifetime mark: the haste it carries
+    /// (`gx_view::ce::riot`) lasts as long as the permanent (CR 400.7).
+    pub const RIOT: u16 = 0x7F5C;
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
@@ -118,6 +123,7 @@ pub mod link {
         (PERMIT_TYPES, "PERMIT_TYPES"),
         (MODES_GAME, "MODES_GAME"),
         (MODES_TURN, "MODES_TURN"),
+        (RIOT, "RIOT"),
         (LOYALTY, "LOYALTY"),
     ];
 

@@ -54,7 +54,7 @@ pub(super) fn pending_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         }
         if let Some(link) = crate::act::entering::chosen::link_of(&ev)
             && crate::act::entering::chosen::pending(&ev)
-            && (!ahead || link == READ_AHEAD_LINK)
+            && (!ahead || crate::act::entering::chosen::is_ahead(link))
         {
             return Some((i, link));
         }
@@ -127,6 +127,7 @@ const fn mark_kind(link: u16) -> u8 {
     } else if link == crate::chosen::CHOSEN_WORD_LINK
         || link == crate::chosen::CHOSEN_SIZE_LINK
         || link == READ_AHEAD_LINK
+        || link == crate::chosen::RIOT_LINK
     {
         // CR 208.2b, 614.12a: a size choice is one of two listed sizes, the
         // same shape as a word choice, `CHOOSE | 0..1`.
@@ -318,6 +319,14 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
         };
         return cx.set(at, 4, u64::from(host.to_u32()));
     }
+    if link == crate::chosen::RIOT_LINK {
+        cx.set(at, 4, u64::from(link) | u64::from(value) << 16)?;
+        // CR 702.136a: "If you don't, it gains haste": no additional counter.
+        if value == crate::chosen::RIOT_HASTE && !gx_state::mutant::on("riot-haste-keeps-counter") {
+            return lower_riot(cx, f, row);
+        }
+        return Ok(());
+    }
     if link != READ_AHEAD_LINK {
         return cx.set(at, 4, u64::from(link) | u64::from(value) << 16);
     }
@@ -353,6 +362,40 @@ fn raise_lore<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 .min(0xFFFF);
             // Bytes 12 to 15 of the row: its `c` and its flag and seat byte.
             let b = ev.with_c(lore | amount << 8).to_bytes();
+            let word = u32::from_le_bytes([b[12], b[13], b[14], b[15]]);
+            let at = f.at as usize + o.rows() + 16 * i + 12;
+            return cx.set(at, 4, u64::from(word));
+        }
+    }
+    Ok(())
+}
+
+/// Lowers the +1/+1 `AddCounters` row after riot mark `row` of `f` (the
+/// amount-1 row `act::entering::own` staged for the same object, merged with
+/// its other +1/+1 counters) by one, its controller having chosen haste
+/// (CR 702.136a); a row left with none is dropped. Phase 1 has not run yet,
+/// so no counter replacement has modified it (CR 614.12, 616.1).
+fn lower_riot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    row: usize,
+) -> Result<(), StepError> {
+    let o = Off::at(cx.g.regions().slots.len());
+    let k = cx.read(f.at as usize + o.count(), 2) as usize;
+    let me = frame_row(cx, f, &o, row).a;
+    let plus = u32::from(gx_view::sba_cand::counter::PLUS_ONE);
+    for i in row + 1..k {
+        let ev = frame_row(cx, f, &o, i);
+        if ev.event_kind() == Some(gx_state::event::EventKind::AddCounters)
+            && ev.a == me
+            && ev.c() & 0xff == plus
+        {
+            let amount = (ev.c() >> 8).saturating_sub(1);
+            if amount == 0 {
+                return entry_drop(cx, f, i).map(|_| ());
+            }
+            // Bytes 12 to 15 of the row: its `c` and its flag and seat byte.
+            let b = ev.with_c(plus | amount << 8).to_bytes();
             let word = u32::from_le_bytes([b[12], b[13], b[14], b[15]]);
             let at = f.at as usize + o.rows() + 16 * i + 12;
             return cx.set(at, 4, u64::from(word));

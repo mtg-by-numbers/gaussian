@@ -18,7 +18,14 @@ pub mod kw4;
 pub mod unearth;
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 5] = ["ForMirrodin", "JobSelect", "Fabricate", "Mentor", "Bushido"];
+pub const MECHANICS: [&str; 6] = [
+    "ForMirrodin",
+    "JobSelect",
+    "Fabricate",
+    "Mentor",
+    "Bushido",
+    "Riot",
+];
 
 /// The lowering of mechanic `name` (`x` is the node's `args`), or `None`
 /// when this module does not lower it.
@@ -46,6 +53,8 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         // CR 702.45a: two triggered abilities, which `bushido::abilities`
         // makes (`dedup::push_ability`); never one.
         "Bushido" => Err(refused()),
+        // CR 702.136a: the face's own entry with the riot choice.
+        "Riot" => return riot::mechanic(name, x),
         "Fabricate" if plain => amount(x).map(fabricate).ok_or_else(refused),
         "Mentor" if unit => Ok(mentor()),
         "ForMirrodin" | "JobSelect" | "Fabricate" | "Mentor" => Err(refused()),
@@ -208,3 +217,4 @@ fn on_battlefield() -> Cond {
 }
 
 pub mod bushido;
+pub mod riot;

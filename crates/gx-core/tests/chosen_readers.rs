@@ -453,4 +453,7 @@ fn a_departed_sources_atom_matches_nothing() {
         gx_view::chars::chosen::CHOSEN_COLOUR_LINK,
         chosen::CHOSEN_COLOUR_LINK
     );
+    // CR 702.136a: riot's mark and its haste answer, read by `gx_view::ce::riot`.
+    assert_eq!(gx_view::ce::riot::RIOT_LINK, chosen::RIOT_LINK);
+    assert_eq!(gx_view::ce::riot::RIOT_HASTE, chosen::RIOT_HASTE);
 }

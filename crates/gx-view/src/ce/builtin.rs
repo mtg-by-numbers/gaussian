@@ -56,6 +56,18 @@ pub fn part_of(prog: &dyn Program, routine: u16, part: u8) -> Option<part::Part>
             filter: part::Filter::ATTACHED,
         });
     }
+    if routine == BUILTIN_RIOT_HASTE_ROUTINE {
+        return (part == 0).then_some(part::Part {
+            layer: layer::L6,
+            op: part::Op::AddKeywords,
+            arg: crate::chars::kw::HASTE,
+            p: 0,
+            t: 0,
+            from_regs: false,
+            cda: false,
+            filter: part::Filter::SELF,
+        });
+    }
     prog.part(routine, part)
 }
 
@@ -70,3 +82,9 @@ pub const BUILTIN_MOD_PT_ROUTINE: u16 = 0xFFFD;
 /// [`super::hone`] once per Equipment carrying one; no compiled or scenario
 /// routine reaches `0xFFFC` (`0xFFFE` and `0xFFFD` are taken above).
 pub const BUILTIN_HONE_ROUTINE: u16 = 0xFFFC;
+
+/// Built-in layer-6 routine of riot's haste (CR 702.136a): the permanent
+/// whose controller chose haste as it entered gains haste, an effect carried
+/// by its riot mark, not an ability ([`super::riot`]). No compiled or scenario
+/// routine reaches `0xFFFB` (`0xFFFC` to `0xFFFE` are taken above).
+pub const BUILTIN_RIOT_HASTE_ROUTINE: u16 = 0xFFFB;
