@@ -89,6 +89,8 @@ pub(super) struct Row {
     pub(super) static_args: Vec<(u16, u8)>,
     /// May be cast face down for {3} (CR 708.4; `morph`).
     pub(super) face_down_cast: bool,
+    /// The `morph COST` turn-up cost (CR 702.37e).
+    pub(super) morph_cost: Option<Pips>,
     /// Def carries `ascend` (CR 702.131b; kept even when a mutant suppresses
     /// `TEN_PERMANENTS` so mutation fixtures can identify Ascend permanents).
     pub(super) ascend: bool,

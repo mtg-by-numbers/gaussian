@@ -354,6 +354,13 @@ pub trait Program {
         let _ = card;
         false
     }
+    /// The cost of turning card `card` face up when it is face down: its morph
+    /// or disguise cost (CR 702.37e, 702.168a). None by default: a face-down
+    /// card without one turns up for its mana cost (CR 701.40b, 701.58b).
+    fn morph_cost(&self, card: u16) -> Option<gx_prog::spell::Pips> {
+        let _ = card;
+        None
+    }
     /// The ways to cast face `face` of card `card` besides the printed one
     /// (CR 601.2b, 118.9; the w11-casting brief fills it). None by default.
     fn casting(&self, card: u16, face: u8) -> &[gx_prog::casting::Casting] {

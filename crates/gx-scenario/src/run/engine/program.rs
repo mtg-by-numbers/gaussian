@@ -617,6 +617,9 @@ impl Program for ScenarioProgram {
     fn has_face_down_cast(&self, card: u16) -> bool {
         self.at(card).is_some_and(|r| r.face_down_cast)
     }
+    fn morph_cost(&self, card: u16) -> Option<Pips> {
+        self.at(card).and_then(|r| r.morph_cost)
+    }
     fn casting(&self, card: u16, face: u8) -> &[Casting] {
         self.face_at(card, face)
             .map_or(&[], |r| r.casting.as_slice())
