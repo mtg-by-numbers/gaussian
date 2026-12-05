@@ -43,6 +43,8 @@ mod json;
 pub mod search_arm;
 mod seq;
 pub mod stats;
+#[cfg(test)]
+mod tests;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
