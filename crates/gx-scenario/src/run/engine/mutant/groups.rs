@@ -169,4 +169,5 @@ groups! {
     eng_trig::EngTrig + HOMES + SCOPED + POINTS,
     eng_keyword::EngKeyword + HOMES + SCOPED + POINTS,
     eng_act_b::EngActB + HOMES + SCOPED + POINTS,
+    r4_faces::R4Faces + HOMES + SCOPED + POINTS,
 }
