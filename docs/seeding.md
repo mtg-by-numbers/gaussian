@@ -123,6 +123,9 @@ The common match vocabulary (see "Match keys" in [`runs/README.md`](../runs/READ
 
 How gaussian's seeding compares:
 
+<details>
+<summary>Full numbers: gaussian's seed per coordinate, 6 rows</summary>
+
 | Coordinate | gaussian today |
 |---|---|
 | authority | not a coordinate. One run file is one authority; two run files that share a game seed share every stream. |
@@ -131,6 +134,8 @@ How gaussian's seeding compares:
 | substep | not a coordinate. A decision runs one search, so there is nothing to separate; a decision that searched twice (a re-search after a refused answer) would draw the same simulation seeds twice. |
 | simulation | `stream(decision_seed, SIMULATION, j)`, and world `w` of that search at `stream(decision_seed, REDEAL, w)` ([`world_seed`](../crates/gx-search/src/determinise.rs)). |
 | player | the seat is inside `decision_seed` (`seat_seed = game seed ^ (seat + 1)`). |
+
+</details>
 
 What is missing, in order of cost:
 
