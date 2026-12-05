@@ -159,7 +159,12 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         Library::RevealFound(into) => look::found(*into, c, t)?,
         Library::Hideaway { n, link } => hidden::hideaway(*n, *link, c, t)?,
         // M1P-0b (seam M1P): the impulse, look and reveal lanes build these.
-        Library::ExilePlayable { .. } => super::m1p::impulse::not_built()?,
+        Library::ExilePlayable {
+            player,
+            n,
+            choose_one,
+            until,
+        } => super::m1p::impulse::line(player, n, *choose_one, *until, c, t)?,
         Library::LookArrange { .. } => super::m1p::look::arrange(x, c, t)?,
         Library::PutFoundOnTop(n) => super::m1p::look::found_on_top(*n, c, t)?,
         Library::RevealUntilRest { .. } => super::m1p::reveal::until_rest(x, c, t)?,

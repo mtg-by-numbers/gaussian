@@ -1,0 +1,86 @@
+# "During each of your turns, you may play a land and cast a permanent spell
+# of each permanent type from your graveyard" (CR 601.3, 305.2): one spell of
+# each type, and a card with several types is cast as one of them, the
+# caster's choice (CR 205.2a), so a second artifact is refused once an
+# artifact spell was cast, and the artifact creature that is both can still
+# be cast as its other type. The land is the turn's land play.
+scenario a-land-and-a-spell-of-each-type-from-your-graveyard
+cites 601.3 305.2
+source cr-rule 601.3
+seats 2
+format duel
+tag cast zones limit
+def "Lens of Return" enchantment player-rule play-from-grave-per-type
+def "Spare Bauble" artifact cost {1}
+def "Second Bauble" artifact cost {1}
+def "Gear Golem" artifact creature 2/2 cost {1}
+def "Wanderer Bear" creature 2/2 colour G cost {1}
+def "Buried Plot" land
+def "Buried Dell" land
+def "Quick Charm" instant cost {0}
+
+[setup]
+card p1 battlefield "Lens of Return" as @lens
+card p1 graveyard "Spare Bauble" as @bauble
+card p1 graveyard "Second Bauble" as @bauble2
+card p1 graveyard "Gear Golem" as @golem
+card p1 graveyard "Wanderer Bear" as @bear
+card p1 graveyard "Buried Plot" as @plot
+card p1 graveyard "Buried Dell" as @dell
+card p1 graveyard "Quick Charm" as @charm
+mana p1 {C}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @bauble grave-artifact
+castable-as @bauble2 grave-artifact
+castable-as @golem grave-artifact
+castable-as @golem grave-creature
+castable-as @bear grave-creature
+not-castable-as @bear grave-artifact
+not-castable-as @charm grave-artifact
+playable @plot
+playable @dell
+
+[actions]
+p1 cast @bauble as grave-artifact
+
+# A creature card waits for an empty stack, whatever zone it is cast from.
+[expect]
+zone @bauble stack
+not-castable-as @bear grave-creature
+
+[actions]
+p1 pass
+p2 pass
+
+# The artifact allowance is spent: no other artifact, and the golem only as a
+# creature.
+[expect]
+zone @bauble battlefield
+not-castable-as @bauble2 grave-artifact
+not-castable-as @golem grave-artifact
+castable-as @golem grave-creature
+castable-as @bear grave-creature
+
+[actions]
+p1 cast @golem as grave-creature
+p1 pass
+p2 pass
+
+# The creature allowance is spent too, by the golem.
+[expect]
+zone @golem battlefield
+not-castable-as @bear grave-creature
+
+# A land from the graveyard is the land play: one only.
+[actions]
+p1 play @plot
+
+[expect]
+zone @plot battlefield
+lands-played p1 1
+not-playable @dell
