@@ -80,7 +80,7 @@ flowchart LR
 - **Randomness as `draw`.** Game randomness belongs to the driver's `ChanceSource` ([03](03-events-journal.md)). Policy randomness comes only from `gx_policy::draw(cx, salt, bound)`, a pure function of `(game seed, seat, decision ordinal, domain-separation tag)` with zero carried state; see [Seeding](../seeding.md) for the SplitMix64 contract, tag table and golden vectors.
 - **Per-game memory.** A policy may keep fixed-size memory cleared by `reset(seed, seat)` and declared in `Info::memory_bytes`. `Policy` stays object safe (`dyn Policy`), while every in-tree baseline derives `Clone` so forking drivers bound `P: Policy + Clone`.
 - **Hidden information by type.** `SeatView` keeps its `Board` private, never exposes a slot number, and refuses another seat's decision (`NotAnswerer`). A **clairvoyant policy** that inspects every hidden zone must implement the separate trait `ClairvoyantPolicy` over `gx_encode::FullView` (`gx_policy::answer_clairvoyant`). Drivers pick the **view mode** at run time (`ViewMode`: `--view=masked` default, or `--view=clairvoyant`), never via a Cargo feature; parity runs are masked-only, and `gx-server` refuses clairvoyant seats at live tables. See [State encoding](../state-encoding.md#masked-versus-clairvoyant-views) for the exact layouts and compile-time and permutation proofs.
-- **Observability and registry.** `gx_policy::answer_with` reports each decision and optional `obs::Note` to a generic `obs::Sink` whose `NoSink` (`ON = false`) compiles out completely. `gx_policy::registry` exposes every registered baseline as the value enum `Baseline` (no `Box<dyn Policy>` allocation) through `names()`, `baseline(name)` and `info(name)`.
+- **Observability and registry.** `gx_policy::answer_with` reports each decision and optional `obs::Note` to a generic `obs::Sink` whose `NoSink` (`ON = false`) compiles out completely. `gx_policy::registry` exposes every registered baseline as the value enum `Baseline` (no `Box<dyn Policy>` allocation) through `names()`, `baseline(name)` and `info(name)`; `gx_policy::Policies` is the same names as a value (`builtin()`, `register(make)`, `make(name)`) so a bot defined outside the tree registers by name without an edit to the crate.
 
 ## Policy and driver
 
@@ -107,8 +107,8 @@ A policy answers one decision; a driver owns every outer resource. Keeping every
 
 | Runner need | How the trait gives it | Checked by |
 |---|---|---|
-| determinism | pure in `(view, pending, ctx, memory)`; `draw` only | `gx-policy` test: solo game matches game inside a batch |
-| no allocation on the hot path | fixed-size memory, no `Vec` in `choose` | armed-allocator test (`gx_alloc::check::arm()`) per baseline |
+| determinism | pure in `(view, pending, ctx, memory)`; `draw` only | `gx-policy` test: solo game matches game inside a batch; `gx_run::botkit::check` (alone equals series, replay equals) |
+| no allocation on the hot path | fixed-size memory, no `Vec` in `choose` | armed-allocator test (`gx_alloc::check::arm()`) per baseline; `gx_run::botkit::check` (no allocation, index in range) |
 | cheap forks | `Clone` memory of declared `memory_bytes`, no RNG state | `Info::memory_bytes` and `Clone` bounds |
 | attributable cost | driver brackets `answer`; Callgrind diffs a policy game against `Replay` of its recorded answers | `tools/bench/policy_cost.py` ([Policy cost](../policy-cost.md)) |
 

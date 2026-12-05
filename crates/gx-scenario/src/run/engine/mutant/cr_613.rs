@@ -38,7 +38,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::CantEffectDropped, &["614.17"]),
     (M::PreventIsNoPrevention, &["615.1a"]),
     (M::CounterReplacementDropped, &["614.16"]),
-    (M::SubtypeKindsUnread, &["205.3d"]),
+    (M::SubtypeKindsUnread, &["205.3d", "205.3c"]),
 ];
 
 impl<G: Layout> Game<G> {

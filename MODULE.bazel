@@ -43,6 +43,7 @@ crate.from_cargo(
         "//crates/gx-client:Cargo.toml",
         "//crates/gx-oracle:Cargo.toml",
         "//crates/gx-bench:Cargo.toml",
+        "//crates/gx-run:Cargo.toml",
     ],
 )
 

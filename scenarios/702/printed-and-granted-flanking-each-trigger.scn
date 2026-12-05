@@ -1,0 +1,42 @@
+# A creature with two instances of flanking (one printed, one granted) triggers
+# once per instance when blocked by a creature without flanking, so the blocker
+# gets -1/-1 twice (CR 702.25b, 113.2c); one instance would leave it 3/3.
+scenario printed-and-granted-flanking-each-trigger
+cites 702.25b 702.25a 113.2c
+source cr-rule 702.25b
+seats 2
+format duel
+tag keyword combat trigger layer
+def "Mounted Lancer" creature 2/2 keywords flanking
+def "Lancer Banner" enchantment aura cost {0} target creature static grant flanking attached
+def "Stout Sentry" creature 4/4
+
+[setup]
+card p1 battlefield "Mounted Lancer" as @lancer
+card p1 battlefield "Lancer Banner" attached @lancer as @banner
+card p2 battlefield "Stout Sentry" as @sentry
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @lancer p2
+p1 pass
+p2 pass
+p2 block @sentry @lancer
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+power @sentry 2
+toughness @sentry 2
