@@ -28,7 +28,7 @@ pub(super) fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     a: usize,
 ) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
-    if !prog.has_sagas() {
+    if !prog.has_sagas() || gx_state::mutant::on("lore-step-adds-nothing") {
         return Ok(());
     }
     let bf = zone::battlefield(cx.layout_seats());
@@ -47,9 +47,10 @@ pub(super) fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         let Some(s) = cx.g.regions().slots.get(usize::from(o.slot)) else {
             continue;
         };
-        if usize::from(e.controller()) != a
-            || saga::final_of(prog, &v, s, usize::from(o.slot), &e) == 0
-        {
+        let theirs = usize::from(e.controller()) != a && !gx_state::mutant::on("lore-step-any-controller");
+        let chaptered = saga::final_of(prog, &v, s, usize::from(o.slot), &e) != 0
+            || gx_state::mutant::on("lore-step-ignores-chapter-test");
+        if theirs || !chaptered {
             continue;
         }
         let ev = Event::new(K::AddCounters, 0)
