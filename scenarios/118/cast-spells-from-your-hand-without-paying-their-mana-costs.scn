@@ -1,0 +1,38 @@
+# "You may cast spells from your hand without paying their mana costs"
+# (CR 118.9): the free cast replaces the mana cost and nothing else, so an
+# additional cost still has to be paid (CR 118.8). With one mana in the pool
+# the spell whose additional cost is {1} is offered as a free cast and the
+# one whose additional cost is {2} is not; the free cast leaves the pool
+# empty.
+scenario cast-spells-from-your-hand-without-paying-their-mana-costs
+cites 118.8
+source cr-rule 118.9
+seats 2
+format duel
+tag cast cost alternative
+def "Lens of Plenty" enchantment player-rule cast-from-hand-free ""
+def "Costly Giant" creature 5/5 colour G cost {4}{G}{G} additional "{1}"
+def "Costlier Giant" creature 6/6 colour G cost {4}{G}{G} additional "{2}"
+
+[setup]
+card p1 battlefield "Lens of Plenty" as @lens
+card p1 hand "Costly Giant" as @cheap
+card p1 hand "Costlier Giant" as @dear
+mana p1 {C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @cheap
+not-castable @dear
+castable-as @cheap free
+not-castable-as @dear free
+
+[actions]
+p1 cast @cheap as free
+
+[expect]
+zone @cheap stack
+pool p1 0

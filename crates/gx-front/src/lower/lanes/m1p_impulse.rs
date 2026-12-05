@@ -1,13 +1,359 @@
-//! `gx-front::lower::lanes::m1p_impulse`: the M1P-1 lane's lowering. Seam stub
-//! (M1P-0a): the lane fills [`KINDS`] and [`HOOKS`] here and keeps its
-//! lowering in this one file (a new `src` file needs a row in the shared
-//! `cache::LOWER_SOURCES`); no shared lowering file changes.
+//! `gx-front::lower::lanes::m1p_impulse`: the M1P-1 lane's lowering (CR 406.1,
+//! 601.2, 305.1, 611.2a, 513.1).
+//!
+//! "Exile the top N cards of your library. You may play them until ..." is
+//! two instructions of the release: a `Move` of `Take { Top, N, your library }`
+//! to face-up exile (result `r`), then a `CreateContinuousEffect` over the
+//! controller whose one change is a `PlayPermission` of `Either` (play = cast
+//! or land) for the cards of that result (`One(Result { index 0, After, r })`,
+//! or `Transition { After, r }`) from exile, `filter` `Any`.
+//!
+//! | `duration` | `PlayUntil` | CR |
+//! |---|---|---|
+//! | `EndOfTurn` | `ThisTurn` | 611.2a |
+//! | `UntilEndOfNextTurn(AbilityController)` | `EndOfYourNextTurn` | 611.2a |
+//! | `UntilNext { EndStepBegins, AbilityController }` | `YourNextEndStep` | 513.1 |
+//!
+//! The pair is one effect with no result of its own, so the `ability` hook
+//! rewrites every body (a spell, a trigger or an activated ability's own, a
+//! modal option, a conditional's branch, a granted ability's) holding a pair
+//! into one instruction of the lane's own operation kind `ImpulseExile`, and
+//! the `effect` hook lowers that to [`Library::ExilePlayable`]. A pair whose
+//! permission is any other shape (another action, origin, filter or duration)
+//! refuses `shape:impulse permission`; a later instruction that reads the
+//! exiled cards' result refuses `shape:impulse result`; a `Take` with no
+//! permission after it keeps the shared refusal by kind. The "choose one of
+//! them" form has no parse tree in the release yet and refuses with the
+//! other kinds.
+//!
+//! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::Hooks;
+use super::{Answer, Hooks};
+use crate::json::Value;
+use crate::lower::ability::ability as lower_ability;
+use crate::lower::{Refusal, args, kind, shape};
+use gx_ir::ability::Ability;
+use gx_ir::effect::Effect;
+use gx_ir::filter::PlayerRef;
+use gx_ir::library::{Library, PlayUntil};
+use gx_ir::value::Value as Num;
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[];
+/// The parser kinds this lane lowers (joined to `lower::lowered`). Each is
+/// read only by the shared effects that refuse an unknown shape by name.
+pub const KINDS: &[&str] = &[
+    "ObjectSet::Take",
+    "SequenceEnd::Top",
+    "Duration::UntilEndOfNextTurn",
+    "Duration::UntilNext",
+];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
-pub const HOOKS: Hooks = Hooks::NONE;
+pub const HOOKS: Hooks = Hooks {
+    ability: Some(ability),
+    effect: Some(effect),
+    ..Hooks::NONE
+};
+
+/// The lane's own operation kind a rewritten pair carries.
+const OP: &str = "ImpulseExile";
+
+/// An ability holding a pair, lowered from a copy with the pair rewritten.
+fn ability(a: &Value) -> Answer<Ability> {
+    match rewrite(a) {
+        Ok(Some(copy)) => Some(lower_ability(&copy)),
+        Ok(None) => None,
+        Err(e) => Some(Err(e)),
+    }
+}
+
+/// The rewritten `ImpulseExile` operation as an effect.
+fn effect(k: &str, a: &Value) -> Answer<Effect> {
+    if k != OP {
+        return None;
+    }
+    let n = a
+        .get("count")
+        .and_then(Value::int)
+        .and_then(|n| i32::try_from(n).ok());
+    let until = match a.get("until").and_then(Value::str) {
+        Some("this") => PlayUntil::ThisTurn,
+        Some("next") => PlayUntil::EndOfYourNextTurn,
+        Some("end") => PlayUntil::YourNextEndStep,
+        _ => return Some(Err(shape("impulse permission"))),
+    };
+    Some(
+        n.map(|n| {
+            Effect::Library(Box::new(Library::ExilePlayable {
+                player: PlayerRef::You,
+                n: Num::Fixed(n),
+                choose_one: false,
+                until,
+            }))
+        })
+        .ok_or_else(|| shape("impulse permission")),
+    )
+}
+
+/// `v` with every pair under it rewritten; `Ok(None)` when it holds none.
+fn rewrite(v: &Value) -> Result<Option<Value>, Refusal> {
+    match v {
+        Value::Obj(m) => {
+            let mut out = m.clone();
+            let mut changed = false;
+            for (k, x) in &mut out {
+                let swapped = match (k.as_str(), &*x) {
+                    ("instructions", Value::Arr(ins)) => pairs(ins)?,
+                    _ => None,
+                };
+                let swapped = match swapped {
+                    Some(n) => Some(n),
+                    None => rewrite(x)?,
+                };
+                if let Some(new) = swapped {
+                    *x = new;
+                    changed = true;
+                }
+            }
+            Ok(changed.then_some(Value::Obj(out)))
+        }
+        Value::Arr(xs) => {
+            let mut out = xs.clone();
+            let mut changed = false;
+            for x in &mut out {
+                if let Some(new) = rewrite(x)? {
+                    *x = new;
+                    changed = true;
+                }
+            }
+            Ok(changed.then_some(Value::Arr(out)))
+        }
+        _ => Ok(None),
+    }
+}
+
+/// An instruction array with each pair replaced by one `ImpulseExile`
+/// instruction (and nested pairs rewritten); `None` when it holds none.
+fn pairs(ins: &[Value]) -> Result<Option<Value>, Refusal> {
+    let mut out: Vec<Value> = Vec::with_capacity(ins.len());
+    let mut changed = false;
+    let mut i = 0;
+    while i < ins.len() {
+        if let Some((count, r)) = exile(&ins[i])
+            && let Some(next) = ins.get(i + 1).filter(|n| permission_of(n).is_some())
+            && reads(next, r)
+        {
+            let until = until_of(next)?;
+            // CR 608.2c: a later instruction naming the result reads cards
+            // this lane's one effect has no register for.
+            if ins[i + 2..].iter().any(|x| mentions(x, r)) {
+                return Err(shape("impulse result"));
+            }
+            out.push(instruction(count, until));
+            changed = true;
+            i += 2;
+            continue;
+        }
+        out.push(
+            rewrite(&ins[i])?
+                .inspect(|_| changed = true)
+                .unwrap_or_else(|| ins[i].clone()),
+        );
+        i += 1;
+    }
+    Ok(changed.then_some(Value::Arr(out)))
+}
+
+/// The count and result id of an instruction that exiles the top cards of the
+/// controller's library face up (CR 406.1, 401.2).
+fn exile(inst: &Value) -> Option<(i64, i64)> {
+    if kind(inst) != Some("Effect") {
+        return None;
+    }
+    let a = args(inst);
+    let r = a.get("result").and_then(Value::int)?;
+    let op = a.get("operation")?;
+    if kind(op) != Some("Move") {
+        return None;
+    }
+    let m = args(op);
+    let dest = m.get("destination")?.get("Exile")?;
+    if dest.get("visibility").and_then(Value::str) != Some("FaceUp") || !plain(dest.get("arrival")?)
+    {
+        return None;
+    }
+    if !m
+        .get("qualifiers")
+        .is_none_or(|q| q.arr().is_some_and(<[_]>::is_empty) || q.is_null())
+    {
+        return None;
+    }
+    let take = m.get("objects")?;
+    if kind(take) != Some("Take") {
+        return None;
+    }
+    let t = args(take);
+    if t.get("from").and_then(Value::str) != Some("Top") {
+        return None;
+    }
+    let count = t.get("count")?;
+    if kind(count) != Some("Constant") {
+        return None;
+    }
+    let n = args(count).int().filter(|n| *n >= 0)?;
+    let zone = t.get("objects")?;
+    let z = args(zone);
+    let scope = z.get("scope")?.get("Players")?;
+    let you = scope.get("players")?;
+    let yours = kind(zone) == Some("Zone")
+        && kind(z) == Some("Card")
+        && kind(z.get("filter")?) == Some("Any")
+        && scope.get("zone").and_then(Value::str) == Some("Library")
+        && kind(you) == Some("One")
+        && kind(args(you)) == Some("AbilityController");
+    yours.then_some((n, r))
+}
+
+/// Whether an arrival changes nothing about how the card enters.
+fn plain(arrival: &Value) -> bool {
+    ["counters", "states"].iter().all(|k| {
+        arrival
+            .get(k)
+            .is_none_or(|v| v.arr().is_some_and(<[_]>::is_empty) || v.is_null())
+    })
+}
+
+/// The `PlayPermission` of an instruction that is one
+/// `CreateContinuousEffect` with one `PlayerRule` change.
+fn permission_of(inst: &Value) -> Option<&Value> {
+    if kind(inst) != Some("Effect") {
+        return None;
+    }
+    let op = args(inst).get("operation")?;
+    if kind(op) != Some("CreateContinuousEffect") {
+        return None;
+    }
+    let [change] = args(op).get("changes")?.arr()? else {
+        return None;
+    };
+    if kind(change) != Some("PlayerRule") {
+        return None;
+    }
+    args(change).get("PlayPermission")
+}
+
+/// Whether the permission's cards are the result `r` of the exile before it.
+fn reads(inst: &Value, r: i64) -> bool {
+    let Some(cards) = permission_of(inst).and_then(|p| p.get("cards")) else {
+        return false;
+    };
+    let node = if kind(cards) == Some("One") {
+        args(cards)
+    } else {
+        cards
+    };
+    matches!(kind(node), Some("Result" | "Transition"))
+        && args(node).get("result").and_then(Value::int) == Some(r)
+}
+
+/// The window the pair's permission names, or the shape refusal when any part
+/// of the permission is not the one this lane lowers (CR 601.2, 305.1).
+fn until_of(inst: &Value) -> Result<&'static str, Refusal> {
+    let deny = || shape("impulse permission");
+    let op = args(inst).get("operation").ok_or_else(deny)?;
+    let a = args(op);
+    let p = permission_of(inst).ok_or_else(deny)?;
+    crate::lower::statics::check_keys(p, &["action", "cards", "filter", "origins"])
+        .map_err(|_| deny())?;
+    let cards = p.get("cards").ok_or_else(deny)?;
+    let node = if kind(cards) == Some("One") {
+        args(cards)
+    } else {
+        cards
+    };
+    // One card is `Result` index 0 after the move; many are a `Transition`.
+    let phase = args(node).get("phase").and_then(Value::str) == Some("After");
+    let index =
+        kind(node) != Some("Result") || args(node).get("index").and_then(Value::int) == Some(0);
+    let origin =
+        matches!(p.get("origins").and_then(Value::arr), Some([Value::Str(z)]) if z == "Exile");
+    if p.get("action").and_then(Value::str) != Some("Either")
+        || kind(p.get("filter").ok_or_else(deny)?) != Some("Any")
+        || !origin
+        || !phase
+        || !index
+    {
+        return Err(deny());
+    }
+    let who = |v: &Value| kind(v) == Some("AbilityController");
+    let affected = a
+        .get("affected")
+        .and_then(|x| x.get("Players"))
+        .ok_or_else(deny)?;
+    if kind(affected) != Some("One")
+        || !who(args(affected))
+        || kind(a.get("source").ok_or_else(deny)?) != Some("Source")
+        || a.get("evaluation").and_then(Value::str) != Some("LiveObjects")
+    {
+        return Err(deny());
+    }
+    let d = a.get("duration").ok_or_else(deny)?;
+    if d.str() == Some("EndOfTurn") {
+        return Ok("this");
+    }
+    if let Some(p) = d.get("UntilEndOfNextTurn")
+        && who(p)
+    {
+        return Ok("next");
+    }
+    if let Some(u) = d.get("UntilNext")
+        && u.get("point").and_then(Value::str) == Some("EndStepBegins")
+        && let Some(players) = u.get("players")
+        && kind(players) == Some("One")
+        && who(args(players))
+    {
+        return Ok("end");
+    }
+    Err(deny())
+}
+
+/// Whether `v` holds a `Result` or `Transition` node of result `r`.
+fn mentions(v: &Value, r: i64) -> bool {
+    match v {
+        Value::Obj(m) => {
+            (matches!(kind(v), Some("Result" | "Transition"))
+                && args(v).get("result").and_then(Value::int) == Some(r))
+                || m.iter().any(|(_, x)| mentions(x, r))
+        }
+        Value::Arr(xs) => xs.iter().any(|x| mentions(x, r)),
+        _ => false,
+    }
+}
+
+/// The one `ImpulseExile` instruction for `count` cards and window `until`.
+fn instruction(count: i64, until: &str) -> Value {
+    let obj =
+        |m: Vec<(&str, Value)>| Value::Obj(m.into_iter().map(|(k, v)| (k.to_owned(), v)).collect());
+    obj(vec![
+        ("kind", Value::Str("Effect".into())),
+        (
+            "args",
+            obj(vec![
+                ("result", Value::Int(4_294_967_295)),
+                (
+                    "operation",
+                    obj(vec![
+                        ("kind", Value::Str(OP.into())),
+                        (
+                            "args",
+                            obj(vec![
+                                ("count", Value::Int(count)),
+                                ("until", Value::Str(until.into())),
+                            ]),
+                        ),
+                    ]),
+                ),
+            ]),
+        ),
+    ])
+}

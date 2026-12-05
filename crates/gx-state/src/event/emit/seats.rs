@@ -231,7 +231,9 @@ impl<B: MarkOps> Regions<'_, B> {
         let k = K::Tally;
         let s = self.seat(ev, k)?;
         let id = (ev.c() & 0xff) as usize;
-        if !(tally::FIRST..tally::HISTORY_FROM).contains(&id) {
+        // gx-core writes the move tallies, which need types (D-M1P-TALLY2).
+        let moved = id == tally::CREATURES_DIED || id == tally::NONLAND_ENTERED;
+        if !moved && !(tally::FIRST..tally::HISTORY_FROM).contains(&id) {
             return Err(EmitError::BadOperand(k));
         }
         let n = (ev.c() >> 8) as u16;

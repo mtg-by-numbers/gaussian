@@ -152,6 +152,7 @@ impl Walk<'_, '_> {
         ctl: u8,
         subtype: u16,
         over: &[trial::Copy],
+        win: (usize, usize),
     ) -> i32 {
         let mut n = 0i32;
         let bf = zone::segment(
@@ -162,6 +163,10 @@ impl Walk<'_, '_> {
         );
         for &si in bf {
             let si = usize::from(si);
+            // A windowed trial counts only its window's slots (#1994).
+            if si < win.0 || si >= win.1 {
+                continue;
+            }
             let Some(slot) = self.f.slots.get(si) else {
                 continue;
             };

@@ -556,7 +556,8 @@ view masked to what the seat may see ([`search.go:153-155`](https://github.com/a
 - **Four players with one number:** a scalar turns the opponents into one team.
 - **Weak leaf scores:** with a heuristic leaf, agreement with strong players stayed flat
   from 100 to 10,000 simulations; with a trained leaf win rate grew
-  ([`search.md:56-68`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/docs/site/research/search.md#L56-L68)).
+  ([`search.md:56-68`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/docs/site/research/search.md#L56-L68)). gaussian's design for the
+  leaf, as signals over a belief, is [page 25](25-belief-signals-mixing.md).
 - **Noise:** 400 simulations over five options is about 80 each if spread evenly, and
   PUCT does not spread them evenly.
 - **A search against a bot:** with the base policy playing opponents, the search finds a
