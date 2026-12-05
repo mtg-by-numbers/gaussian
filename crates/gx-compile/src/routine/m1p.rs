@@ -15,7 +15,6 @@ pub(crate) mod combat;
 #[allow(dead_code)]
 #[path = "m1p_copytok.rs"]
 pub(crate) mod copytok;
-#[allow(dead_code)]
 #[path = "m1p_costred.rs"]
 pub(crate) mod costred;
 #[allow(dead_code)]
