@@ -5,10 +5,12 @@
 
 mod alts;
 mod branch;
+mod cells;
 mod manatrig;
 pub mod proved;
 mod slot;
 pub(crate) use alts::buckets;
+pub(crate) use cells::potential_cells_only;
 pub(crate) use slot::{SlotMana, slot_mana, unmerge_unit};
 use slot::{SourceKind, flex_unit_of, lost_ab, source, source_tracked};
 
@@ -22,7 +24,6 @@ use gx_state::rng::ChanceSource;
 
 use super::{Ctx, GameStore, MAX_ABILITIES, StepError, ability_of, each, mana_mask, try_ready};
 use crate::mana::{self, Supply};
-use gx_view::derive::Buffer;
 
 /// The mana word an `ADD_MANA` op adds when its amount is a constant or an
 /// immediate (a register amount is not known before the ability runs).
@@ -511,66 +512,6 @@ pub(crate) fn try_potential_into<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     s: &mut Supply,
 ) -> Result<(), StepError> {
     try_potential_into_without(cx, seat, ([None, None], None), s)
-}
-
-/// Fast cells-only potential for programs without flexible mana sources: fills
-/// `cells` without zeroing a [`Supply`], returning `Ok(false)` if the program
-/// has flexible sources or a ready legged mana source is encountered (in which
-/// case the caller falls back to [`try_potential_into`]).
-#[inline]
-pub(crate) fn potential_cells_only<
-    J: Journal,
-    L: FullLog + ?Sized,
-    G: GameStore,
-    C: ChanceSource,
->(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    cells: &mut [u32; unit::CELLS],
-) -> Result<bool, StepError> {
-    // CR 106.12a: a "tapped for mana" trigger adds mana no source of its own
-    // holds, so the cells-only walk cannot be exact; the caller falls back.
-    if cx.env.derive.prog.has_flex_mana() || cx.env.derive.prog.has_mana_trigger() {
-        return Ok(false);
-    }
-    *cells = mana::pool(cx.g, seat);
-    cx.pull(gx_view::derive::ViewId::SbaCand)?;
-    if gx_view::act_sets::walked(&cx.d.view(), usize::from(seat), true).mask() == 0 {
-        return Ok(true);
-    }
-    potential_cells_only_nonempty(cx, seat, cells)
-}
-
-#[inline(never)]
-fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    cells: &mut [u32; unit::CELLS],
-) -> Result<bool, StepError> {
-    let mut ok = true;
-    each(cx, seat, true, |cx, slot| {
-        let prog = cx.env.derive.prog;
-        let mut want = mana_mask(cx, slot)?;
-        while want != 0 {
-            let i = want.trailing_zeros() as u8;
-            want &= want - 1;
-            let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
-                break;
-            };
-            if !free(&ab) || !try_ready(cx, seat, slot, &ab, true)? {
-                continue;
-            }
-            if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
-                let chosen = chosen_ty(cx, slot);
-                merge_all(cx, cells, &ab, seat, chosen);
-                break;
-            }
-            ok = false;
-            return Ok(false);
-        }
-        Ok(true)
-    })?;
-    Ok(ok)
 }
 
 /// [`potential_into`] less the source in slot `skip`: what `seat` could pay

@@ -1,0 +1,122 @@
+//! `gx-core::control::activate::potential::cells`: the cells-only potential
+//! walk for programs with no flexible mana source (CR 601.2g, 605.3a, 106.1):
+//! moved out of `potential.rs` so that file keeps room under the line cap.
+//!
+//! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Mana potential".
+
+use gx_prog::op::Opcode;
+use gx_prog::spell::Ability;
+use gx_state::event::mana as unit;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_view::derive::{Buffer, Program};
+
+use super::super::{pay, plain};
+use super::{
+    Ctx, GameStore, StepError, chosen_ty, each, free, has_legged_free, is_flow_op, mana_mask,
+    merge_all, try_ready, yield_of,
+};
+use crate::mana;
+
+/// Fast cells-only potential for programs without flexible mana sources: fills
+/// `cells` without zeroing a [`mana::Supply`], returning `Ok(false)` if the program
+/// has flexible sources or a ready legged mana source is encountered (in which
+/// case the caller falls back to [`super::try_potential_into`]).
+#[inline]
+pub(crate) fn potential_cells_only<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    cells: &mut [u32; unit::CELLS],
+) -> Result<bool, StepError> {
+    // CR 106.12a: a "tapped for mana" trigger adds mana no source of its own
+    // holds, so the cells-only walk cannot be exact; the caller falls back.
+    if cx.env.derive.prog.has_flex_mana() || cx.env.derive.prog.has_mana_trigger() {
+        return Ok(false);
+    }
+    *cells = mana::pool(cx.g, seat);
+    cx.pull(gx_view::derive::ViewId::SbaCand)?;
+    if gx_view::act_sets::walked(&cx.d.view(), usize::from(seat), true).mask() == 0 {
+        return Ok(true);
+    }
+    potential_cells_only_nonempty(cx, seat, cells)
+}
+
+/// The one word a plain ability (`plain::is_plain`) adds whatever its source
+/// chose: no flow op, one `ADD_MANA` op, a constant word that is not of the
+/// chosen type. For such an ability [`merge_all`] is `mana::merge` of that
+/// word for every `chosen`: `classify_op` reads it as `Add(w)` (`resolved`
+/// keeps a word not of the chosen type) and every other op as `Other`.
+fn plain_word(prog: &dyn Program, ab: &Ability<'_>) -> Option<u32> {
+    if !plain::is_plain(prog, ab) || ab.effect.ops.iter().any(|op| is_flow_op(op.opcode)) {
+        return None;
+    }
+    let mut adds = ab
+        .effect
+        .ops
+        .iter()
+        .filter(|op| op.opcode == Opcode::AddMana as u8);
+    let w = yield_of(*adds.next()?, ab.effect.consts)?;
+    (adds.next().is_none() && mana::resolved(w, None) == Some(w)).then_some(w)
+}
+
+#[inline(never)]
+fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    cells: &mut [u32; unit::CELLS],
+) -> Result<bool, StepError> {
+    let mut ok = true;
+    let mut memo = plain::Memo::new();
+    each(cx, seat, true, |cx, slot| {
+        let prog = cx.env.derive.prog;
+        let mut want = mana_mask(cx, slot)?;
+        if want == 0 {
+            return Ok(true);
+        }
+        // `ability_of` is `face_of` then `prog.ability`; the face is read once.
+        let Some((card, face)) = plain::face_of(cx.g, &*cx.d, prog, slot) else {
+            return Ok(true);
+        };
+        while want != 0 {
+            let i = want.trailing_zeros() as u8;
+            want &= want - 1;
+            let key = plain::key(card, face, i);
+            // A plain ability decoded before: `free`, ready is `{T}` (see
+            // `plain`), no cost leg, and it adds its one word.
+            if let Some(w) = memo.get(key) {
+                if !pay::can_tap(cx, slot) {
+                    continue;
+                }
+                if want == 0 || !has_legged_free(cx, slot, want) {
+                    mana::merge(cells, w);
+                    break;
+                }
+                ok = false;
+                return Ok(false);
+            }
+            let Some(ab) = prog.ability(card, face, i) else {
+                break;
+            };
+            if let Some(w) = plain_word(prog, &ab) {
+                memo.note(key, w);
+            }
+            if !free(&ab) || !try_ready(cx, seat, slot, &ab, true)? {
+                continue;
+            }
+            if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
+                let chosen = chosen_ty(cx, slot);
+                merge_all(cx, cells, &ab, seat, chosen);
+                break;
+            }
+            ok = false;
+            return Ok(false);
+        }
+        Ok(true)
+    })?;
+    Ok(ok)
+}
