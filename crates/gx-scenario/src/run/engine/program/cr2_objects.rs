@@ -23,6 +23,11 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
             (on, seat::ANY)
         },
     },
+    // "Whenever a spell you cast is countered" (CR 701.6a, 603.10e).
+    TriggerWord {
+        name: "countered",
+        on: |_| (On::Countered, seat::YOU),
+    },
 ];
 
 /// The `objects` lane's part of def `i`'s row.
