@@ -60,6 +60,8 @@ use codec::{entry_bytes, entry_from, put_u16, u16_at};
 pub mod commander;
 mod counters;
 mod defs;
+mod same;
+
 pub mod unearth;
 pub use bits::{count, first, from_bytes, has, insert, is_empty, remove, to_bytes};
 pub use commander::{COMMANDER_ZQ, commander_def, commander_here};
