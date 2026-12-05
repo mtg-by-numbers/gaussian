@@ -221,3 +221,27 @@ fn the_monarch_test_reads_the_controllers_designation() {
         assert_eq!(get.args[2], Arg::Imm(u16::from(prop::MONARCH)), "{ops:?}");
     }
 }
+
+/// CR 608.2h: a count bound once, then seven branches each testing it
+/// against the next number, compile within the registers ("investigate once
+/// for each opponent").
+#[test]
+fn a_bound_count_ladder_compiles() {
+    let mut effects = vec![Effect::BindValue(
+        250,
+        Value::Expr(Box::new(Expr::OpponentsWithMore(Measure::Count(hand())))),
+    )];
+    for k in 1..=7 {
+        effects.push(Effect::If {
+            cond: Cond::Compare(Value::Bound(250), gx_ir::value::Cmp::Ge, Value::Fixed(k)),
+            then: vec![gain(Value::Fixed(1))],
+            otherwise: Vec::new(),
+        });
+    }
+    let body = Body {
+        targets: Vec::new(),
+        effects,
+    };
+    let got = compile(&body, &Subtypes::default());
+    assert!(got.is_ok(), "{:?}", got.err());
+}

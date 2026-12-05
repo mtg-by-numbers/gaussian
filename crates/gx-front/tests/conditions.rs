@@ -5,8 +5,9 @@
 //! control the artifact with the highest mana value or tied" (0c7ba712), a
 //! count of the opponents with more cards in hand (ab41243d) and "activate
 //! only if your life total is at least 7 greater than your starting life
-//! total" (e4bacf1b) and "if you're the monarch" inside a routine branch
-//! (f63c2438).
+//! total" (e4bacf1b), "if you're the monarch" inside a routine branch
+//! (f63c2438) and "investigate once for each opponent who has more cards in
+//! hand than you" (ab41243d).
 
 gx_alloc::install!();
 
@@ -271,4 +272,40 @@ fn the_monarch_test_of_another_player_refuses() {
         return;
     };
     assert!(r.is_err(), "lowered");
+}
+
+/// ab41243d: "investigate once for each opponent who has more cards in hand
+/// than you".
+const INVESTIGATE_EACH: &str = r#"{"args":{"operation":{"args":{"action":{"Investigate":{"times":HAND_COUNT}},"actor":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"Keyword"},"result":4294967295},"kind":"Effect"}"#;
+
+/// CR 701.16a, 608.2h: the count is bound once, then each Clue is its own
+/// creation, made when the count reaches it; none when it is 0.
+#[test]
+fn investigating_once_for_each_lowers_to_a_bound_count_and_separate_creations() {
+    let ins = INVESTIGATE_EACH.replace("HAND_COUNT", HAND_COUNT);
+    let card = creature(&format!(
+        r#"{{"args":{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{ins}]}},"event":{UPKEEP},"intervening_if":null,"limits":{{"per_turn":null,"total":null}}}},"kind":"Triggered"}}"#
+    ));
+    let Some(r) = judge(&card) else { return };
+    let l = r.expect("the face lowers through the census");
+    let Ability::Triggered { body, .. } = &l.card.abilities[0] else {
+        panic!("not a triggered ability");
+    };
+    let Effect::BindValue(id, Num::Expr(e)) = &body.effects[0] else {
+        panic!("count not bound first: {:?}", body.effects[0]);
+    };
+    assert!(matches!(**e, Expr::OpponentsWithMore(_)));
+    let ifs = &body.effects[1..];
+    assert_eq!(ifs.len(), 7, "one creation for each possible opponent");
+    for (k, e) in ifs.iter().enumerate() {
+        let Effect::If { cond, then, .. } = e else {
+            panic!("not a branch: {e:?}");
+        };
+        let at = i32::try_from(k + 1).expect("small");
+        assert_eq!(
+            *cond,
+            Cond::Compare(Num::Bound(*id), gx_ir::value::Cmp::Ge, Num::Fixed(at))
+        );
+        assert!(matches!(&then[..], [Effect::CreateTokens(_)]), "{then:?}");
+    }
 }
