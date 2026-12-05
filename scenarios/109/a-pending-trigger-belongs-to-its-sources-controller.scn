@@ -2,9 +2,10 @@
 # stack is controlled by the player who controlled its source at the time it
 # triggered" (CR 109.4b). The creature p2 owns is under p1's control, so its
 # upkeep trigger triggers at p1's upkeep and is p1's, not its owner's: p1 gains
-# the life and p2, who owns the card, gains none.
+# the life and p2, who owns the card, gains none. On the stack the trigger is
+# still the player's who controlled its source when it triggered (CR 113.8).
 scenario a-pending-trigger-belongs-to-its-sources-controller
-cites 109.4b
+cites 109.4b 113.8
 source cr-rule 109.4b
 seats 4
 format commander

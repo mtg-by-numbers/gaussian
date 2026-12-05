@@ -59,7 +59,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::SpellCostDropped, &["601.2", "601.2e"]),
     (M::CastRestrictionDropped, &["601.3"]),
     (M::LoyaltyCostDropped, &["209.2", "606.2", "606.4"]),
-    (M::LoyaltyRestrictionsDropped, &["306.5d", "606.3"]),
+    (M::LoyaltyRestrictionsDropped, &["306.5d", "606.3", "113.5"]),
     (M::LoyaltyNegativeFree, &["606.6"]),
     (M::OncePerTurnDropped, &["602.5b"]),
     (M::InstantAbilityAsSorcery, &["602.5e"]),

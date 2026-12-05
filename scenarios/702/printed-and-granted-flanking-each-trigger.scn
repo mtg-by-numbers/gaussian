@@ -1,6 +1,7 @@
 # A creature with two instances of flanking (one printed, one granted) triggers
 # once per instance when blocked by a creature without flanking, so the blocker
-# gets -1/-1 twice (CR 702.25b, 113.2c); one instance would leave it 3/3.
+# gets -1/-1 twice (CR 702.25b, 113.2c: each instance of an ability functions
+# independently); one instance would leave it 3/3.
 scenario printed-and-granted-flanking-each-trigger
 cites 702.25b 702.25a 113.2c
 source cr-rule 702.25b

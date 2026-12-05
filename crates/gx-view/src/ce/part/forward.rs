@@ -169,6 +169,9 @@ macro_rules! forward_program {
         fn has_face_down_cast(&$s, card: u16) -> bool {
             $inner.has_face_down_cast(card)
         }
+        fn morph_cost(&$s, card: u16) -> Option<gx_prog::spell::Pips> {
+            $inner.morph_cost(card)
+        }
         fn casting(&$s, card: u16, face: u8) -> &[gx_prog::casting::Casting] {
             $inner.casting(card, face)
         }

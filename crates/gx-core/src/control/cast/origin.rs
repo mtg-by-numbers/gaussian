@@ -381,7 +381,7 @@ fn printed_testable<
     if !memo.has_pot() {
         memo.fill_pot(cx, seat)?;
     }
-    let red = own_reduction(cx, seat, card, face)?;
+    let red = listed_reduction(cx, seat, card, face)?;
     if FLEX
         && printed_cost
         && let Some(ok) = super::flex::listing_pays(
@@ -432,6 +432,21 @@ pub(super) fn own_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         return Ok([0; 8]);
     }
     own_reduction_slow(cx, seat, card, face)
+}
+
+/// [`own_reduction`] for a card a listing tests where it could be cast from:
+/// its own "costs less" works there, not only on the stack (CR 113.6e).
+#[inline]
+pub(super) fn listed_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    card: u16,
+    face: u8,
+) -> Result<Pips, StepError> {
+    if gx_state::mutant::on("own-reduction-not-in-hand") {
+        return Ok([0; 8]);
+    }
+    own_reduction(cx, seat, card, face)
 }
 
 #[inline(never)]

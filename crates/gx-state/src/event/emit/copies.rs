@@ -116,6 +116,7 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         self.copy_lki_put(&lki);
         self.facts_copy_put(si, facts);
+        let ctl = self.copy_controller(src, s as u8);
         let sl = self.slots.get_mut(si).ok_or(EmitError::BadOperand(k))?;
         sl.card = o.card;
         sl.face = match crate::mutant::on("copy-spell-face-dropped") {
@@ -134,7 +135,7 @@ impl<B: MarkOps> Regions<'_, B> {
         sl.base = o.base;
         sl.status |= status::COPY;
         sl.set_owner(s as u8);
-        sl.set_controller(s as u8);
+        sl.set_controller(ctl);
         Ok((
             r,
             Touched {
@@ -142,6 +143,15 @@ impl<B: MarkOps> Regions<'_, B> {
                 ..Touched::default()
             },
         ))
+    }
+
+    /// The controller of a copy seat `seat` puts on the stack: that seat
+    /// (CR 112.2), whoever controls the original `src`.
+    fn copy_controller(&self, src: usize, seat: u8) -> u8 {
+        match crate::mutant::on("copy-keeps-original-controller") {
+            true => self.slots.get(src).map_or(seat, |o| o.controller()),
+            false => seat,
+        }
     }
 
     /// What a copy of stack object `src` takes, or none when `src` is not

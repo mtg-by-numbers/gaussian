@@ -1,7 +1,7 @@
 # A loyalty ability may be activated only during a main phase of its
 # controller's turn when the stack is empty.
 scenario a-loyalty-ability-waits-for-a-main-phase-and-empty-stack
-cites 606.3 306.5d 209.2
+cites 606.3 306.5d 209.2 113.5
 source cr-rule 606.3
 seats 2
 format duel

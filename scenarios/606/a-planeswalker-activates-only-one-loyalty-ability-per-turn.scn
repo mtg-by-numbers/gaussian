@@ -1,7 +1,7 @@
 # A permanent's loyalty abilities may be activated at most once per turn across
 # all of its loyalty abilities, and reset on the next turn.
 scenario a-planeswalker-activates-only-one-loyalty-ability-per-turn
-cites 606.3 306.5d
+cites 606.3 306.5d 113.5
 source cr-rule 606.3
 seats 2
 format duel

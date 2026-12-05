@@ -1,0 +1,38 @@
+# "The controller of an activated ability on the stack is the player who
+# activated it" (CR 113.8). p2 controls an artifact p1 owns and activates it:
+# the ability on the stack is p2's, so "you gain 3 life" gives the life to
+# p2, not to the artifact's owner.
+scenario an-activated-ability-is-controlled-by-the-player-who-activated-it
+cites 113.8
+source cr-rule 113.8
+seats 4
+format commander
+tag activate stack controller
+def "Borrowed Censer" artifact activated {0} "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Borrowed Censer" as @censer controller p2
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 activate @censer
+
+[expect]
+count p2 stack 1
+controller @censer p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p2 stack 0
+life p2 43
+life p1 40

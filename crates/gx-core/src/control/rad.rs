@@ -84,7 +84,8 @@ pub fn rows<J: gx_state::journal::Journal, L: FullLog + ?Sized, G: GameStore, C:
                 break;
             };
             let face = gx_view::chars::printed_face(cx.env.derive.prog, slot.card, slot.face);
-            let land = cx.env.derive.prog.face(slot.card, face).types & LAND != 0;
+            let land = cx.env.derive.prog.face(slot.card, face).types & LAND != 0
+                && !gx_state::mutant::on("rad-pays-for-every-milled-card");
             let obj = ObjRef {
                 slot: si,
                 incarnation: slot.incarnation,
