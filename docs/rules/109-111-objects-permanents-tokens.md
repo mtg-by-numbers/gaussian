@@ -18,7 +18,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 |---|---|---|---|---|
 | 109 | Group title | none | `definition` | none |
 | 109.1 | What an object is | `gx-state::store` slot at an incarnation | `table` | follows |
-| 109.2-109.2d | A card-type word means a permanent; "card", "spell", "source", "this scheme" widen it | `gx-compile::filter` default zone and object-kind operand | `compile` | follows (109.2); no rows for 109.2a-109.2d |
+| 109.2-109.2b | A card-type word means a permanent; "card", "spell" widen it | `gx-compile::filter` default zone and object-kind operand | `compile` | follows (109.2); no rows for 109.2a-109.2b |
+| 109.2c | A described "source" is a source in any zone | `gx-core::replace::source_ok` reads the damage source whatever zone it is in (a spell on the stack counts); scenario `a-source-may-be-a-spell-on-the-stack`, engine point `SourceFilterBattlefieldOnly` | `filter` | partial: the scenario and engine point pin the source-filter read; no real card's source-described prevention is lowered to it yet |
+| 109.2d | "this scheme" widens it | `gx-compile::filter` default zone and object-kind operand | `compile` | no rows for 109.2d |
 | 109.3 | An object's characteristics | `gx-view::chars` | `view` | follows |
 | 109.4 | Only stack and battlefield objects have a controller | `gx-state::store` slot `controller`, valid by zone | `table` | follows |
 | 109.4a | A mana ability's controller, as if on the stack | `gx-core::control::activate` mana path (`ctx.controller` is the source's controller, so its mana lands in that seat's pool); producer `gx-front::lower::mana` | `frame` | follows; gx follows: `gx-front::lower::mana` lowers the ability and `gx-core::control::activate` runs it for its source's controller; scenarios `a-mana-abilitys-controller-is-its-sources-controller` |
