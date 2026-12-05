@@ -32,6 +32,10 @@ group! {
     /// Only a shield regenerates: a static ability that regenerates its
     /// permanent replaces no destruction (CR 701.19b).
     StaticRegenerationIgnored,
+    /// An Aura put onto the battlefield without being cast poses no choice of
+    /// what it enchants, though a legal object exists: it enters unattached
+    /// (CR 303.4f).
+    AuraHostNotChosen,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -51,6 +55,7 @@ pub const POINTS: &[(M, &str)] = &[
         "aura-enters-with-nothing-to-enchant",
     ),
     (M::StaticRegenerationIgnored, "static-regeneration-ignored"),
+    (M::AuraHostNotChosen, "aura-host-not-chosen"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -92,6 +97,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.19b"],
         &["a-static-regeneration-replaces-every-destruction"],
     ),
+    (
+        M::AuraHostNotChosen,
+        &["303.4f"],
+        &[
+            "an-aura-put-onto-the-battlefield-chooses-what-it-enchants",
+            "an-aura-put-onto-the-battlefield-with-nothing-to-enchant-stays-where-it-is",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -111,4 +124,5 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::act::entering::aura",
     ),
     (M::StaticRegenerationIgnored, "gx-core::replace::regen"),
+    (M::AuraHostNotChosen, "gx-core::act::entering::aura"),
 ];

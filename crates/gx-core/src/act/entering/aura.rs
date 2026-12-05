@@ -12,10 +12,14 @@
 //! (303.4g). Staging drops or redirects the move before any replacement
 //! sees it, so nothing moves and nothing triggers.
 //!
-//! Not built here: the choice of CR 303.4f when a legal object does exist
-//! (such an Aura still enters unattached and the state-based check puts it
-//! into its owner's graveyard, 704.5m); brief RS-303-4f. Enchant player is
-//! not lowered, so every Aura enchants a permanent.
+//! When a legal object does exist, the player the Aura enters under chooses
+//! what it enchants as it enters (CR 303.4f): staging puts a pending `Attach`
+//! row ([`HOST_PENDING`]) right after the move, and the `Replace` frame's
+//! entry stage asks it like an "as this enters, choose" mark
+//! (`control::replace::entry`), offering every permanent [`fits`] accepts,
+//! of any controller. The choice does not target: shroud and hexproof do not
+//! stop it, protection does (CR 702.16c). The answer becomes the row's host.
+//! Enchant player is not lowered, so every Aura enchants a permanent.
 //!
 //! Cost: [`is_entry`] is one face read per move onto the battlefield; the
 //! legality walk ([`outcome`]) runs only for a batch that holds an Aura
@@ -42,6 +46,63 @@ pub(super) enum Outcome {
     /// The Aura was on the stack: it goes to this destination (its owner's
     /// graveyard, packed) instead of the battlefield.
     To(u32),
+    /// A legal object exists: the row goes on, followed by a pending host row
+    /// ([`host_row`]) its controller-to-be answers (CR 303.4f).
+    Choose,
+}
+
+/// The host operand of a staged `Attach` row still waiting for the choice of
+/// CR 303.4f: no live object has it (slot `0xFFFF`).
+pub(crate) const HOST_PENDING: u32 = u32::MAX;
+
+/// The tag `control::replace::entry` gives a pending host row among the
+/// entry marks it asks: a frame-local tag, never a links-pool id.
+pub(crate) const HOST_TAG: u16 = 0xFFFE;
+
+/// The pending host row of the Aura `ZoneMove` `ev` makes (CR 303.4f).
+pub(super) fn host_row(batch: u16, ev: &Event) -> Event {
+    Event::new(K::Attach, batch)
+        .with_a(super::made_ref(ev))
+        .with_b(HOST_PENDING)
+}
+
+/// Whether `ev` is a staged `Attach` row still waiting for its host
+/// (CR 303.4f).
+pub(crate) fn host_pending(ev: &Event) -> bool {
+    kind_of(ev.kind) == Some(K::Attach) && ev.b == HOST_PENDING
+}
+
+/// Whether the permanent in slot `h` is a legal object for the Aura `e`
+/// (`e`'s controller already set to the one it enters under) to enchant:
+/// phased in, not the Aura itself (`si`), and passing
+/// `gx_view::sba_cand::attach::host_fits` (its enchant restriction, "you
+/// control", protection; CR 303.4f, 702.16c).
+pub(crate) fn fits<B: ?Sized>(
+    r: &gx_state::event::emit::Regions<'_, B>,
+    v: &gx_view::derive::View<'_>,
+    prog: &dyn Program,
+    (si, e): (usize, &gx_state::store::d06_layers::ChEntry),
+    h: usize,
+) -> bool {
+    let Some(hs) = r.slots.get(h) else {
+        return false;
+    };
+    if hs.status & status::PHASED_OUT != 0 || h == si || hs.zone != zone::battlefield(r.n) {
+        return false;
+    }
+    let Some(he) = chars::get(v, h) else {
+        return false;
+    };
+    let host = ObjRef {
+        slot: h as u16,
+        incarnation: hs.incarnation,
+    };
+    let chosen = if chars::protection(&he) & chars::PROTECTION_CHOSEN != 0 {
+        chars::chosen::marks_in(r.links, r.links_free, host.to_u32())
+    } else {
+        chars::chosen::Marks::EMPTY
+    };
+    gx_view::sba_cand::attach::host_fits(prog, e, &he, chosen)
 }
 
 /// Whether non-`Create`, non-`Cease` `ZoneMove` `ev` puts an Aura card onto
@@ -122,30 +183,17 @@ where
     let bf = zone::battlefield(r.n);
     let any_host = zone::segment(r.order, r.zones, r.index, bf)
         .iter()
-        .any(|&h| {
-            let h = usize::from(h);
-            let Some(hs) = r.slots.get(h) else {
-                return false;
-            };
-            if hs.status & status::PHASED_OUT != 0 || h == si {
-                return false;
-            }
-            let Some(he) = chars::get(&v, h) else {
-                return false;
-            };
-            let host = ObjRef {
-                slot: h as u16,
-                incarnation: hs.incarnation,
-            };
-            let chosen = if chars::protection(&he) & chars::PROTECTION_CHOSEN != 0 {
-                chars::chosen::marks_in(r.links, r.links_free, host.to_u32())
-            } else {
-                chars::chosen::Marks::EMPTY
-            };
-            gx_view::sba_cand::attach::host_fits(pcx.prog, &e, &he, chosen)
-        });
+        .any(|&h| fits(&r, &v, pcx.prog, (si, &e), usize::from(h)));
     // The wrong engine lets the Aura enter with nothing to enchant.
-    if any_host || gx_state::mutant::on("aura-enters-with-nothing-to-enchant") {
+    if any_host {
+        // CR 303.4f: its controller-to-be chooses the host as it enters. The
+        // wrong engine poses no choice, so the Aura enters unattached.
+        if gx_state::mutant::on("aura-host-not-chosen") {
+            return Ok(Outcome::Keep);
+        }
+        return Ok(Outcome::Choose);
+    }
+    if gx_state::mutant::on("aura-enters-with-nothing-to-enchant") {
         return Ok(Outcome::Keep);
     }
     if from_stack {

@@ -69,9 +69,10 @@ pub(crate) fn link_of(ev: &Event) -> Option<u16> {
     .then_some(ev.b as u16)
 }
 
-/// Whether `ev` is a mark row still waiting for its controller's answer.
+/// Whether `ev` is a mark row still waiting for its controller's answer, or
+/// an Aura's host row still waiting for its choice (CR 303.4f).
 pub(crate) fn pending(ev: &Event) -> bool {
-    link_of(ev).is_some() && (ev.b >> 16) as u16 == MARK_PENDING
+    (link_of(ev).is_some() && (ev.b >> 16) as u16 == MARK_PENDING) || super::aura::host_pending(ev)
 }
 
 /// Whether `ev` is a read-ahead mark row still waiting for its answer, the

@@ -1,0 +1,50 @@
+# Four seats. "If an Aura is entering the battlefield under a player's control
+# by any means other than by resolving as an Aura spell, and the effect putting
+# it onto the battlefield doesn't specify the object or player the Aura will
+# enchant, that player chooses what it will enchant as the Aura enters the
+# battlefield. The player must choose a legal object or player according to
+# the Aura's enchant ability and any other applicable effects" (CR 303.4f).
+# An effect puts a white "enchant creature" Aura from the first seat's
+# graveyard onto the battlefield. The first seat chooses among the creatures
+# of every seat: one with shroud may be chosen, since the choice does not
+# target (the Aura is not cast); one with protection from white may not.
+# The Aura enters attached to the creature chosen.
+scenario an-aura-put-onto-the-battlefield-chooses-what-it-enchants
+cites 303.4f
+source cr-rule 303.4f
+seats 4
+format commander
+tag attach zone choice
+def "Kin Ward" enchantment aura cost {W} target creature
+def "Ash Knight" creature 2/2
+def "Mist Lynx" creature 2/2 keywords shroud
+def "Pale Knight" creature 2/2 protection W
+
+[setup]
+card p2 battlefield "Ash Knight" as @knight
+card p3 battlefield "Mist Lynx" as @lynx
+card p4 battlefield "Pale Knight" as @pale
+card p1 graveyard "Kin Ward" as @ward
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @ward battlefield
+
+[expect]
+decision p1 choose
+offered choose @knight
+offered choose @lynx
+not-offered choose @pale
+zone @ward graveyard
+
+[actions]
+p1 choose @lynx
+
+[expect]
+zone @ward battlefield
+attached @ward @lynx
