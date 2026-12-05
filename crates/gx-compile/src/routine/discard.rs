@@ -2,6 +2,7 @@
 //!
 //! | IR | Ops | CR |
 //! |---|---|---|
+//! | `AnyNumber` | `routine::m1p_choose` | 701.9b, 608.2d |
 //! | `Cards { players, count }` | `DISCARD seat, n, #0` for one seat; `DISCARD ctx.controller, n, #1` for each player, `#2` for each opponent: one APNAP choice, then one batch | 701.9a, 701.9b, 101.4 |
 //!
 //! The op poses the discarding player's choice of exactly the number of cards
@@ -23,7 +24,11 @@ pub(super) fn line(x: &Discard, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         players,
         count,
         random,
-    } = x;
+    } = x
+    else {
+        // CR 608.2d: any number, the M1P-19 lane's.
+        return super::m1p::choose::discard_any(c, t);
+    };
     if *random {
         return Err("engine:discard random".into());
     }

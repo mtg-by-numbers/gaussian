@@ -664,6 +664,7 @@ fn effects(list: &[Effect], seen: &mut Seen) {
                     player_set(players, seen);
                     value(count, seen);
                 }
+                Discard::AnyNumber => {}
             },
             Effect::BindValue(_, v) => value(v, seen),
             Effect::BecomeMonarch(p) => player_ref(*p, seen),
