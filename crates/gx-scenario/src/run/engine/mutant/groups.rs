@@ -172,4 +172,5 @@ groups! {
     eng_control::EngControl + HOMES + SCOPED + POINTS,
     r6_low::R6Low + HOMES + SCOPED + POINTS,
     r6_spec::R6Spec + HOMES + SCOPED + POINTS,
+    r6_mid::R6Mid + HOMES + SCOPED + PLAN,
 }
