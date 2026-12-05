@@ -26,7 +26,7 @@
 
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Ctx, Instr, Opcode, REGS};
-use gx_state::event::{EmitStore, Event, EventKind as K, Purpose, SourceFlag, counter, tally};
+use gx_state::event::{EmitStore, Event, EventKind as K, Purpose, SourceFlag, counter};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::{ChanceError, ChanceSource, Rng, Xoshiro256};
 use gx_state::store::{self, ObjRef};
@@ -52,6 +52,7 @@ mod pay;
 mod route;
 mod seat_ops;
 mod sets;
+pub(crate) mod tally;
 mod zone_move;
 mod zone_ops;
 use codes::zone_of;
@@ -600,17 +601,8 @@ impl<'w> Exec<'w> {
                     return Ok(None);
                 };
                 let s = Self::seat(g, raw, pc, op)? as usize;
-                let id = Self::imm(c) as usize;
-                if id >= tally::COUNT {
-                    return Err(bad);
-                }
-                let &n = g
-                    .regions()
-                    .history
-                    .get(s)
-                    .and_then(|row| row.get(id))
-                    .ok_or(bad)?;
-                self.set(a, n as u32);
+                let n = tally::read(g, s, Self::imm(c)).ok_or(bad)?;
+                self.set(a, n);
             }
             // ---------------- zone moves (CR 400, 701)
             Opcode::Move => {

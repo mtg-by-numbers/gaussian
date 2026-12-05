@@ -1,0 +1,64 @@
+# "At the beginning of your end step, if an opponent lost life this turn,
+# put a +1/+1 counter on target Vampire you control" (Oracle id c85987b4), an
+# intervening "if" tested when the step begins (CR 603.4). In the first
+# seat's first turn only that seat loses life (CR 119.3): it is no opponent
+# of itself, so no trigger. In its next turn the third seat loses 1 life, one
+# opponent among three is enough, and the ability triggers, targets the only
+# Vampire (itself) and resolves.
+scenario an-opponent-who-lost-life-this-turn-satisfies-the-end-step-if
+cites 119.3 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger history life multiplayer oracle
+def "Night Prowler" oracle c85987b4-090e-472e-b9af-1114cce56ffb
+
+[setup]
+card p1 battlefield "Night Prowler" as @prowler sick
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_LIFE p1 2
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# Only the controller lost life: no trigger.
+[expect]
+life p1 38
+events TriggerPend 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 op LOSE_LIFE p3 1
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 39
+events TriggerPend 1
+
+[actions]
+p1 choose @prowler
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @prowler 3
