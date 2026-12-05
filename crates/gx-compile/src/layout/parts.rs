@@ -452,7 +452,7 @@ pub(super) fn trigger_modes(
 }
 
 /// The step id of a step (16's `STEP` words; `gx-core::control::step::id`).
-pub(super) const fn step_id(s: Step) -> u8 {
+pub(crate) const fn step_id(s: Step) -> u8 {
     match s {
         Step::Upkeep => 1,
         Step::Draw => 2,

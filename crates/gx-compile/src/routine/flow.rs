@@ -494,6 +494,9 @@ enum Fold {
     /// The number of the controller's opponents still in the game, compared
     /// with a number (CR 102.2, 102.3).
     Opponents(Cmp, i32),
+    /// The current step is the step with this id, when the event occurs
+    /// (CR 500.1, 603.4).
+    Step(u8),
 }
 
 /// A number the trigger row can read when its event occurs, compared with a
@@ -588,8 +591,7 @@ fn fold(k: &C) -> Result<Fold, Refusal> {
             Fold::Attached(f) => Fold::Attached(Filter::Not(Box::new(f))),
             Fold::Life(e, op, n) => Fold::Life(e, negate(op), n),
             Fold::Power(s, op, n) => Fold::Power(s, negate(op), n),
-            Fold::Kicked(_) => return refuse(k),
-            Fold::Gift => return refuse(k),
+            Fold::Kicked(_) | Fold::Gift | Fold::Step(_) => return refuse(k),
         },
         C::All(v) | C::Any(v) => {
             if let [one] = v.as_slice() {
@@ -599,7 +601,8 @@ fn fold(k: &C) -> Result<Fold, Refusal> {
                         | Fold::Gift
                         | Fold::Life(..)
                         | Fold::Power(..)
-                        | Fold::Opponents(..),
+                        | Fold::Opponents(..)
+                        | Fold::Step(_),
                     )
                     | Err(_) => refuse(k),
                     ok => ok,
@@ -631,7 +634,12 @@ fn fold(k: &C) -> Result<Fold, Refusal> {
                 Fold::Source(combined)
             }
         }
-        C::OnEvent(x) => fold(x)?,
+        // CR 603.4: "enters during the declare attackers step" is a fact of
+        // the event; only the event-time wrapper folds, never a bare test.
+        C::OnEvent(x) => match &**x {
+            C::DuringStep(s) => Fold::Step(crate::layout::parts::step_id(*s)),
+            x => fold(x)?,
+        },
         _ => return refuse(k),
     })
 }
@@ -726,6 +734,11 @@ pub(super) fn cond(b: &Body, on: Option<On>, st: &Subtypes) -> Result<Cond, Refu
         // so a leaves trigger may carry it.
         Fold::Gift => Cond {
             kind: cond::GIFT_PROMISED,
+            ..Cond::NONE
+        },
+        Fold::Step(id) => Cond {
+            kind: cond::STEP,
+            value: i16::from(id),
             ..Cond::NONE
         },
     })

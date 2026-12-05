@@ -96,6 +96,7 @@ groups! {
     m1_z4::M1Z4 + HOMES + SCOPED + PLAN,
     m1_z5::M1Z5 + HOMES + SCOPED + PLAN,
     m1_z7::M1Z7 + HOMES + SCOPED + PLAN,
+    m1_z8::M1Z8 + HOMES + SCOPED + PLAN,
     m1_z9::M1Z9 + HOMES + SCOPED + PLAN,
     m1_z10::M1Z10 + HOMES + SCOPED + PLAN,
     m1_z11::M1Z11 + HOMES + SCOPED + PLAN,
