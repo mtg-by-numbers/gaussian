@@ -40,6 +40,7 @@ pub mod transform;
 pub mod anyof;
 pub mod arith;
 pub mod atkdef;
+pub mod attach;
 pub mod cmdr;
 pub mod costred;
 pub mod enter;

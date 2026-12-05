@@ -1,0 +1,53 @@
+# Four seats. A real Equipment (Oracle id 11b969f2-ff68-4c9e-b3f3-839736084303):
+# "Equipped creature gets +2/+1. Whenever a creature you control enters,
+# attach this Equipment to that creature." The trigger moves it from the
+# creature it equips onto the creature that entered (CR 701.3a): the
+# new creature gets the bonus and the old one loses it.
+scenario a-real-equipment-attaches-to-the-creature-that-entered
+cites 701.3
+source cr-rule 701.3
+seats 4
+format commander
+tag attach trigger oracle multiplayer
+def "Stand-in Club" oracle 11b969f2-ff68-4c9e-b3f3-839736084303
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Plain Cub" as @old
+card p1 battlefield "Stand-in Club" as @club attached @old
+card p1 hand "Plain Cub" as @new
+mana p1 {1}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+attached @club @old
+power @old 4
+
+[actions]
+p1 cast @new
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @new battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+attached @club @new
+power @new 4
+toughness @new 3
+power @old 2

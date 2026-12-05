@@ -521,7 +521,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::CreateEmblem(_)
         | Effect::LoseGame(_)
         | Effect::ModesUnchosen { .. } => {}
-        Effect::Fight { a, b } => {
+        Effect::Fight { a, b } | Effect::Attach { what: a, to: b } => {
             obj_ref(*a, seen);
             obj_ref(*b, seen);
         }

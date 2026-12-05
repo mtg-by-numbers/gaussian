@@ -46,6 +46,7 @@ mod tokens;
 // The lowering families' routine shapes (`gx-front::lower::families`):
 // stubs that refuse by `engine:<family>` until each family fills its own.
 mod arith;
+mod attach;
 mod cast_permit;
 mod choose_among;
 pub(crate) mod created;
@@ -552,6 +553,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::CreateTokenCopies(k) => m1p::copytok::line(k, c, t)?,
         Effect::SkipNextUntap(s) => untap_next::line(s, t)?,
         Effect::DelayedTrigger(d) => delayed_trigger::line(d, c, t)?,
+        Effect::Attach { what, to } => attach::line(*what, *to, c, t)?,
     }
     Ok(())
 }

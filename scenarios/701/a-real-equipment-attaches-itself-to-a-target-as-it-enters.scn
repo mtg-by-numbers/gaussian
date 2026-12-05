@@ -1,0 +1,50 @@
+# Four seats. A real Equipment (Oracle id 25328cab-c7c0-4c55-99bb-a4149f6c511a):
+# "When this Equipment enters, attach it to target creature you control.
+# Equipped creature gets +2/+1." Its trigger attaches it to the target its
+# controller chose (CR 701.3a), not to another creature, and the static then
+# applies to that creature.
+scenario a-real-equipment-attaches-itself-to-a-target-as-it-enters
+cites 701.3
+source cr-rule 701.3
+seats 4
+format commander
+tag attach trigger oracle multiplayer
+def "Stand-in Armor" oracle 25328cab-c7c0-4c55-99bb-a4149f6c511a
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Armor" as @armor
+card p1 battlefield "Plain Cub" as @cub
+card p1 battlefield "Plain Cub" as @other
+mana p1 {1}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @armor
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @armor battlefield
+events TriggerPend 1
+
+[actions]
+p1 choose target @other
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+attached @armor @other
+power @other 4
+toughness @other 3
+power @cub 2
