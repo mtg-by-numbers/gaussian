@@ -14,6 +14,12 @@ use crate::filter::{Refusal, Site, Subtypes};
 /// The refusal of an X no announcement fills at this target.
 const NUMBER: &str = "engine:filter number";
 
+/// Whether leg `l` makes the activator announce X: an `{X}` in the mana
+/// cost (CR 107.3k) or a `-X` loyalty cost (CR 606.4).
+pub(in crate::layout) fn announces_x(l: &spell::Leg) -> bool {
+    matches!(l.kind, leg::X_MANA | gx_prog::spell_legs::LOYALTY_REMOVE_X)
+}
+
 /// Whether any target of `ts` reads X.
 fn reads(ts: &[spell::Target]) -> bool {
     ts.iter().any(|t| t.filter.reads_x())
@@ -27,7 +33,7 @@ pub(in crate::layout) fn ability_targets(
     st: &Subtypes,
 ) -> Result<Vec<spell::Target>, Refusal> {
     let out = targets(ts, Site::Other, st)?;
-    if reads(&out) && !legs.iter().any(|l| l.kind == leg::X_MANA) {
+    if reads(&out) && !legs.iter().any(announces_x) {
         return Err(NUMBER.into());
     }
     Ok(out)

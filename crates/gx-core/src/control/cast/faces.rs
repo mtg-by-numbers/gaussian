@@ -28,7 +28,8 @@ use gx_state::zone;
 use gx_view::ce::part::{layout, split};
 
 use super::super::{Ctx, GameStore};
-use super::{Listing, SlotWalk, castable_card};
+use super::origin::alt_cast::listed;
+use super::{Listing, SlotWalk};
 use crate::legal::{Sink, class, code};
 
 /// A cast operand's slot, face and cast-as mode: the inverse of `arg`
@@ -139,7 +140,7 @@ pub(super) fn list_card<
     let (card, ok, away) = read_card(cx.g, seat, slot);
     let lay = cx.env.derive.prog.layout(card);
     if lay == layout::NORMAL || away {
-        let printed = !castable_card(cx, seat, slot, (card, ok), 0, memo).unwrap_or(false)
+        let printed = !listed(cx, seat, slot, (card, ok), 0, memo).unwrap_or(false)
             || sink.push(code(class::CAST, arg(slot, 0, 0)));
         if !printed || away || !cx.env.derive.prog.has_face_down_cast(card) {
             return printed;
@@ -158,7 +159,7 @@ pub(super) fn list_card<
         if mode == cast_as::FUSED && !ok {
             continue;
         }
-        if castable_card(cx, seat, slot, (card, ok), face, memo).unwrap_or(false)
+        if listed(cx, seat, slot, (card, ok), face, memo).unwrap_or(false)
             && !sink.push(code(class::CAST, arg(slot, face, mode)))
         {
             return false;

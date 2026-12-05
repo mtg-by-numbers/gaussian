@@ -1,0 +1,67 @@
+# Four seats. The total cost a player determines is the mana cost or an
+# alternative cost (CR 601.2f, 118.9), so a spell whose mana cost cannot be
+# paid but whose alternative cost can is still a spell that player may cast. A sorcery costs {5}{R}, or {R} and tapping an
+# untapped land. Its caster has a land that makes {R} and one that makes only
+# colourless mana: the mana cost is out of reach, the alternative is not.
+# Since only the alternative can be paid, the cast poses no question of which
+# cost to pay (the first choice is the target). Tapping the colourless land
+# first leaves the red one, which cannot both be tapped for the cost and make
+# the {R}: then neither cost can be paid, and the sorcery is not listed.
+scenario a-spell-payable-only-by-its-alternative-cost-is-listed
+cites 601.2f
+source cr-rule 118.9
+seats 4
+format commander
+tag cast cost alternative
+def "Ember Field" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Quiet Rite" sorcery cost {5}{R} alt-tap "land" 1 "{R}" target permanent does "DESTROY r0; RET"
+def "Old Mill" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}
+def "Far Hill" land
+
+[setup]
+card p1 battlefield "Ember Field" as @field
+card p1 battlefield "Old Mill" as @mill
+card p1 hand "Quiet Rite" as @rite
+card p2 battlefield "Far Hill" as @hill
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @rite
+
+# The colourless land tapped: the red land alone cannot pay the tap and the {R}.
+[actions]
+p1 op TAP @mill
+
+[expect]
+not-castable @rite
+
+[actions]
+p1 op UNTAP @mill
+p1 cast @rite
+
+# No question: the mana cost cannot be paid, so the target comes first.
+[expect]
+decision p1 choose
+offered choose @hill
+
+[actions]
+p1 choose @hill
+
+[expect]
+decision p1 choose
+offered choose @mill
+not-offered choose @field
+
+[actions]
+p1 choose @mill
+p1 activate @field
+
+[expect]
+tapped @mill
+tapped @field
+zone @rite stack

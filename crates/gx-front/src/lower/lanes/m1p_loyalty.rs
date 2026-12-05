@@ -4,7 +4,7 @@
 //! - A `Loyalty` cost part of a constant `+N`, `0` or `-N` (CR 606.4, 118.3)
 //!   lowers to [`CostPart::Loyalty`]; the `-X` shape (`Multiply` of `-1` and
 //!   the announced X) lowers to [`CostPart::LoyaltyX`], which the compiler
-//!   refuses by name until an X loyalty cost is built. Any other amount, or
+//!   emits as the announced-X loyalty leg (CR 107.3a). Any other amount, or
 //!   one outside `i8`, refuses `shape:loyalty cost`.
 //! - A planeswalker face with a constant printed loyalty gets the intrinsic
 //!   entry replacement CR 306.5b states ("This permanent enters with a number

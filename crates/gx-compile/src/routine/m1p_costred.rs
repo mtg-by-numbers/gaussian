@@ -9,10 +9,20 @@
 //! reaches N, read as the total cost is determined. X is card types (one, or
 //! any of several) or one subtype.
 //!
+//! `Casting::If(cond, AlternativeCost(cost))` under the same condition ("you
+//! may pay {B} rather than pay this spell's mana cost if there are thirteen
+//! or more creatures on the battlefield", CR 118.9, 601.2b) becomes the
+//! alternative-cost record (`casting::alternative`) with `flag::AT_LEAST` and
+//! the same count fields: the engine offers it, in the listing and at the
+//! announce stage, only while the count reaches N
+//! (`gx-core::control::cast::origin::alt_cast`). One alternative cost and one
+//! leg a face, as an unconditional alternative cost.
+//!
 //! Refused by name, never read wrongly: another rule under the condition
-//! (`engine:conditional cast cost rule`: an alternative or additional cost,
-//! flash), another condition (`engine:conditional cast cost condition`), and
-//! a count of another set or filter (`engine:conditional cast cost count`).
+//! (`engine:conditional cast cost rule`: an additional cost, flash), a second
+//! alternative cost or leg (`engine:alternative cost`), another condition
+//! (`engine:conditional cast cost condition`), and a count of another set or
+//! filter (`engine:conditional cast cost count`).
 
 use crate::casting::{pips_of, type_mask};
 use crate::filter::{Refusal, Subtypes};
@@ -22,15 +32,17 @@ use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::casting::{self as prog, flag};
 
-/// The record of `Casting::If(cond, rule)` (CR 601.2f, 118.7).
+/// The record of `Casting::If(cond, rule)` (CR 601.2f, 118.7, 118.9),
+/// beside the face's `earlier` records.
 pub(crate) fn conditional(
     cond: &Cond,
     rule: &Casting,
     st: &Subtypes,
+    earlier: &[prog::Casting],
 ) -> Result<prog::Casting, Refusal> {
-    let Casting::ReduceSelf(pips) = rule else {
+    if !matches!(rule, Casting::ReduceSelf(_) | Casting::AlternativeCost(_)) {
         return Err("engine:conditional cast cost rule".into());
-    };
+    }
     let Cond::Compare(Value::Count(set), Cmp::Ge, Value::Fixed(n)) = cond else {
         return Err("engine:conditional cast cost condition".into());
     };
@@ -40,16 +52,28 @@ pub(crate) fn conditional(
         return Err("engine:conditional cast cost condition".into());
     }
     let (mine, per_types, subtype) = counted(set, st)?;
+    let base = match rule {
+        Casting::AlternativeCost(c) => {
+            // CR 118.9a: one alternative cost; the stage pays one leg a cast.
+            if earlier.iter().any(|r| r.alternative() || r.alt.kind != 0) {
+                return Err("engine:alternative cost".into());
+            }
+            crate::casting::alternative(c, st)?
+        }
+        Casting::ReduceSelf(pips) => prog::Casting {
+            flags: flag::REDUCE | flag::PER_TYPE,
+            pips: pips_of(pips)?,
+            ..Default::default()
+        },
+        _ => return Err("engine:conditional cast cost rule".into()),
+    };
+    let whose = if mine { 0 } else { flag::ANY_CONTROLLER };
     Ok(prog::Casting {
-        flags: flag::REDUCE
-            | flag::PER_TYPE
-            | flag::AT_LEAST
-            | if mine { 0 } else { flag::ANY_CONTROLLER },
-        pips: pips_of(pips)?,
+        flags: base.flags | flag::AT_LEAST | whose,
         per_types,
         subtype,
         at_least,
-        ..Default::default()
+        ..base
     })
 }
 

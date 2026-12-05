@@ -1,9 +1,11 @@
 //! CR 601.2f, 118.7: a spell's own reduction under a condition that counts
 //! permanents on the battlefield ("this spell costs {1} less to cast if you
 //! control a Wizard") compiles to one counted `PER_TYPE` record with
-//! `AT_LEAST`; another rule, condition or count is refused by name. The
-//! release card `fe1556cc` (FDN) lowers to `Casting::If` and compiles so.
-//! Skips, saying so, when the release is absent.
+//! `AT_LEAST`; an alternative cost under the same condition (CR 118.9)
+//! compiles to its `ALTERNATIVE` record with `AT_LEAST` and the count; another
+//! rule, condition or count is refused by name. The release cards `fe1556cc`
+//! and `6cf50e21` (FDN) lower to `Casting::If` and compile so. Skips, saying
+//! so, when the release is absent.
 
 gx_alloc::install!();
 
@@ -13,12 +15,16 @@ use gx_front::{lower, ogram};
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::casting::Casting;
+use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::effect::Body;
 use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::casting::flag;
 use gx_prog::spell::GENERIC;
+
+/// The `{B}` lane of `Pips` (W U B R G C S generic).
+const B: usize = 2;
 
 fn count(filter: Filter) -> Value {
     Value::Count(Box::new(ObjSet::Zone {
@@ -95,9 +101,8 @@ fn a_subtype_counts_by_its_id() {
 #[test]
 fn other_shapes_are_refused_by_name() {
     let wizard = || at_least(count(yours(Filter::Subtype("Wizard".into()))), 1);
-    let alt = Casting::AlternativeCost(Box::default());
     assert_eq!(
-        compiled(wizard(), alt).err().as_deref(),
+        compiled(wizard(), Casting::Convoke).err().as_deref(),
         Some("engine:conditional cast cost rule")
     );
     let not = Cond::Not(Box::new(wizard()));
@@ -129,6 +134,86 @@ fn other_shapes_are_refused_by_name() {
             .as_deref(),
         Some("engine:conditional cast cost count")
     );
+}
+
+/// "You may pay {B} rather than pay this spell's mana cost".
+fn pay_black() -> Casting {
+    let b = ManaCost {
+        pips: [0, 0, 1, 0, 0, 0],
+        ..ManaCost::default()
+    };
+    Casting::AlternativeCost(Box::new(Cost {
+        parts: vec![CostPart::Mana(b)],
+    }))
+}
+
+#[test]
+fn an_alternative_cost_under_a_count_is_one_alternative_at_least_record() {
+    let f = Filter::AllOf(vec![Filter::Permanent, Filter::Type(CardType::Creature)]);
+    let row = compiled(at_least(count(f), 13), pay_black()).expect("compiles");
+    let [rec] = row.casting.records.as_slice() else {
+        panic!("one casting record, got {}", row.casting.records.len());
+    };
+    assert_eq!(
+        rec.flags,
+        flag::ALTERNATIVE | flag::AT_LEAST | flag::ANY_CONTROLLER
+    );
+    assert_eq!((rec.per_types, rec.at_least), (types::CREATURE, 13));
+    assert_eq!((rec.pips[B], rec.pips[GENERIC]), (1, 0));
+    assert!(
+        !rec.counted() && !rec.reduces(),
+        "never read as a reduction"
+    );
+}
+
+#[test]
+fn a_second_alternative_cost_is_refused() {
+    let card = Card {
+        types: vec![CardType::Sorcery],
+        abilities: vec![
+            Ability::Casting(Box::new(pay_black())),
+            Ability::Casting(Box::new(Casting::If(
+                Box::new(at_least(count(yours(Filter::Subtype("Wizard".into()))), 1)),
+                Box::new(pay_black()),
+            ))),
+            Ability::Spell(Body::default()),
+        ],
+        ..Card::default()
+    };
+    assert_eq!(
+        layout::compile(&card, &Subtypes::default())
+            .err()
+            .as_deref(),
+        Some("engine:alternative cost")
+    );
+}
+
+/// The release card `6cf50e21` (FDN): "you may pay {B} rather than pay this
+/// spell's mana cost if there are thirteen or more creatures on the
+/// battlefield" lowers to `Casting::If` and compiles to an alternative-cost
+/// record with `AT_LEAST`.
+#[test]
+fn the_release_conditional_alternative_cost_compiles() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("cost-changes: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let cards = lower::cached(&rel).expect("the faces decode");
+    let l = cards
+        .iter()
+        .find(|l| l.oracle_id.starts_with("6cf50e21"))
+        .expect("the card lowers");
+    let row = layout::compile(&l.card, &Subtypes::default()).expect("compiles");
+    let rec = row
+        .casting
+        .records
+        .iter()
+        .find(|r| r.alternative())
+        .expect("an alternative-cost record");
+    assert!(rec.at_least() && rec.any_controller());
+    assert_eq!((rec.at_least, rec.per_types), (13, types::CREATURE));
+    assert_eq!((rec.pips[B], rec.pips[GENERIC]), (1, 0));
 }
 
 /// The release card `fe1556cc` (FDN): "costs {1} less to cast if you control

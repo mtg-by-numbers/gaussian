@@ -142,7 +142,7 @@ fn by_count(set: &ObjSet) -> Result<prog::Casting, Refusal> {
 
 /// One alternative cost (CR 601.2b, 118.9): its mana parts become `pips`,
 /// its one tap part becomes `alt`, and any other part refuses the face.
-fn alternative(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::Casting, Refusal> {
+pub(crate) fn alternative(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::Casting, Refusal> {
     let mut pips: Pips = [0; 8];
     let mut alt = prog::Casting::NONE.alt;
     let mut tapped = false;
@@ -240,8 +240,10 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         }
         // CR 601.2b, 601.2h, 118.8: a required discard or sacrifice, paid while casting.
         Casting::AdditionalCost(c) => additional_cost(c, st, rows)?,
-        // CR 601.2f, 118.7: a reduction while a count holds (M1P-13b).
-        Casting::If(cond, rule) => crate::routine::m1p::costred::conditional(cond, rule, st)?,
+        // CR 601.2f, 118.7, 118.9: a reduction or an alternative cost while a count holds.
+        Casting::If(cond, rule) => {
+            crate::routine::m1p::costred::conditional(cond, rule, st, &rows.records)?
+        }
         // CR 601.3, 117.1a: one face names one turn it may be cast from.
         Casting::OnlyAfterTurn(n) => {
             if *n < 2 || rows.records.iter().any(|r| r.after_turn() != 0) {

@@ -99,9 +99,8 @@ fn x_ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (seat, slot, src): (u8, u16, u32),
     ab: &Ability<'_>,
 ) -> bool {
-    let n = super::xcost::count(ab);
     let spell = Spell {
-        x: n > 0,
+        x: super::xcost::announces(ab),
         ..ab.effect
     };
     if !x::reads(&spell) {
@@ -110,6 +109,10 @@ fn x_ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Ok(Some(least)) = x::first(cx, &spell, (u16::MAX, seat, src)) else {
         return false;
     };
+    // CR 606.6, 107.3k: a `-X` loyalty cost allows X up to the counters.
+    if u32::from(least) > super::xcost::loyalty_cap(cx.g, slot, ab) {
+        return false;
+    }
     if least == 0 {
         return true;
     }

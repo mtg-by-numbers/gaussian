@@ -63,6 +63,7 @@ mod untap;
 mod yard;
 use life::pay_life;
 pub(super) use lost::{lost, lost_with};
+pub(super) use loyalty::counters as loyalty_counters;
 pub use loyalty::{ECHO_LINK, OBJECT_MARKS, UNEARTHED_LINK, clear_turn_marks};
 pub(super) use moved::removes_self;
 
@@ -249,9 +250,10 @@ pub(super) fn sacrifices_self(ab: &Ability<'_>) -> bool {
 /// frame keeps that object in [`targets`] for it, as it does for an ability
 /// with targets.
 pub(super) fn records_x(ab: &Ability<'_>) -> bool {
-    ab.costs
-        .iter()
-        .any(|l| l.kind == leg::X_MANA || power_x::records(l.kind).is_some())
+    ab.costs.iter().any(|l| {
+        matches!(l.kind, leg::X_MANA | spell_legs::LOYALTY_REMOVE_X)
+            || power_x::records(l.kind).is_some()
+    })
 }
 
 /// The slots that may pay leg `l`, as a set.
@@ -355,7 +357,8 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                 None => return false,
             },
             leg::SACRIFICE_SELF | spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE => {}
-            leg::LOYALTY_ADD => has_loyalty = true,
+            // CR 606.4, 107.3a: `-X` may announce 0, so it needs no counter yet.
+            leg::LOYALTY_ADD | spell_legs::LOYALTY_REMOVE_X => has_loyalty = true,
             leg::LOYALTY_REMOVE => {
                 has_loyalty = true;
                 remove_loyalty = remove_loyalty.saturating_add(u32::from(l.n));
@@ -499,6 +502,11 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         spell_legs::UNTAP_SELF => return untap::pay(cx, f, src, nx),
         leg::LOYALTY_ADD => return loyalty::pay_loyalty(cx, f, src, true, l.n, nx),
         leg::LOYALTY_REMOVE => return loyalty::pay_loyalty(cx, f, src, false, l.n, nx),
+        // CR 606.4, 107.3a: `n` times the announced X.
+        spell_legs::LOYALTY_REMOVE_X => {
+            let x = u16::from(super::xcost::announced(cx, f)).saturating_mul(l.n);
+            return loyalty::pay_loyalty(cx, f, src, false, x, nx);
+        }
         leg::ONCE_PER_TURN => return loyalty::pay_once(cx, f, src, ab.effect.routine, nx),
         // An activation instruction, not a cost: it was checked when the
         // ability was offered and is never paid; a permanent it counted may
