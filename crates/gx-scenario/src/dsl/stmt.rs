@@ -362,17 +362,18 @@ fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
             _ => (Verb::Attack, Arg::Seat(c.seat()?)),
         },
         "block" => (Verb::Block, Arg::Handle(c.handle()?)),
-        // `cast @h [as face-down|as prototype]`: the cast listed, in a cast-as
-        // mode (CR 708.4), or of face 1 prototyped (CR 719.3; face in the
-        // second byte).
+        // `cast @h [as face-down|as prototype|as flashback]`: the cast listed,
+        // in a cast-as mode (CR 708.4, 702.34a), or of face 1 prototyped
+        // (CR 719.3; face in the second byte).
         "cast" if c.done() => (Verb::Cast, Arg::Int(0)),
-        "cast" => match (c.word("as")?, c.word("face-down or prototype")?) {
+        "cast" => match (c.word("as")?, c.word("face-down, prototype or flashback")?) {
             ("as", "face-down") => (Verb::Cast, Arg::Int(6)),
             ("as", "prototype") => (Verb::Cast, Arg::Int(1 << 8 | 4)),
+            ("as", "flashback") => (Verb::Cast, Arg::Int(8)),
             _ => {
                 return err(
                     line,
-                    "offered cast @h: nothing, as face-down or as prototype",
+                    "offered cast @h: nothing, as face-down, as prototype or as flashback",
                 );
             }
         },
