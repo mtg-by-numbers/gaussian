@@ -580,7 +580,7 @@ pub fn rewrite<G: EmitStore + ?Sized>(
         routine::MULTIPLY => {
             set(
                 rows,
-                with_amount(&ev, amount(&ev).saturating_mul(arg as u32)),
+                with_amount(&ev, damage_amount::scaled(amount(&ev), arg as u32)),
             );
             result::MODIFIED
         }
