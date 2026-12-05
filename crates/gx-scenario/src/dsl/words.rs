@@ -187,6 +187,12 @@ pub const WORD_GROUPS: &[WordGroup] = &[
         check: cr2_costs::check,
     },
     WordGroup {
+        name: "count_reduce",
+        triggers: &[],
+        words: count_reduce::WORDS,
+        check: no_check,
+    },
+    WordGroup {
         name: "alt_tap",
         triggers: &[],
         words: alt_tap::WORDS,

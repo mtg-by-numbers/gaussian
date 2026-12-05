@@ -64,6 +64,7 @@
         {
           "id": "M1PLUS",
           "milestone": 16,
+          "links": {"issues": [2362, 2363, 2364, 2365, 2366, 2367, 2368, 2369, 2370, 2371, 2372]},
           "name": "M1+: five precon lists with no stand-ins, and the whole Foundations set",
           "start": "2026-12-16",
           "end": "2026-12-16",
@@ -151,6 +152,7 @@
         {
           "id": "P-CHUNKS",
           "milestone": [4, 5],
+          "links": {"issues": [2385, 2386, 2387, 2388, 2389, 2390, 2391, 2392, 2393]},
           "name": "Rules chunks: lists, scenarios, mutants",
           "start": "2026-12-04",
           "end": "2026-12-08",
@@ -230,7 +232,7 @@
         {
           "id": "X-PAY",
           "milestone": 9,
-          "links": {"branch": "^agy-qxpay", "expect": 7},
+          "links": {"branch": "^agy-qxpay", "expect": 7, "issues": [2413]},
           "name": "One written payment rule, every engine",
           "start": "2026-12-04",
           "end": "2026-12-09",
@@ -352,6 +354,7 @@
         {
           "id": "PB",
           "milestone": 4,
+          "links": {"issues": [2379, 2381, 2382, 2383, 2384]},
           "name": "Partial rows burned down by chunk",
           "start": "2026-12-04",
           "end": "2026-12-10",
@@ -376,7 +379,7 @@
         {
           "id": "WS",
           "milestone": 6,
-          "links": {"branch": "^agy-s-[abc]"},
+          "links": {"branch": "^agy-s-[abc]", "issues": [2404]},
           "name": "Seams 3: cut the shared lines",
           "start": "2026-12-04",
           "end": "2026-12-05",
@@ -446,7 +449,7 @@
         {
           "id": "M1-STALL",
           "milestone": 15,
-          "links": {"issues": [1771], "branch": "^agy-soak-"},
+          "links": {"issues": [1771, 2398], "branch": "^agy-soak-"},
           "name": "No stall: rollback loop, pool capacity",
           "start": "2026-12-04",
           "end": "2026-12-06",
@@ -520,6 +523,7 @@
         {
           "id": "F4",
           "milestone": 11,
+          "links": {"issues": [2427]},
           "name": "M1 count measured on every merge, and gated",
           "start": "2026-12-04",
           "end": "2026-12-05",
@@ -639,6 +643,7 @@
         {
           "id": "FILT",
           "milestone": 7,
+          "links": {"issues": [2375]},
           "name": "Filters: record core, gates, scopes, consumers",
           "start": "2026-12-04",
           "end": "2026-12-12",
@@ -651,6 +656,7 @@
         {
           "id": "FAM-LAYOUT",
           "milestone": 7,
+          "links": {"issues": [2376]},
           "name": "Lowering families: layouts, Prototype first",
           "start": "2026-12-04",
           "end": "2026-12-29",
@@ -795,6 +801,7 @@
         {
           "id": "NET-IF",
           "milestone": 17,
+          "links": {"issues": [2407]},
           "name": "Evaluator interface with a heuristic body",
           "start": "2026-12-08",
           "end": "2026-12-12",
@@ -807,6 +814,7 @@
         {
           "id": "NETS",
           "milestone": 17,
+          "links": {"issues": [2407]},
           "name": "Int8 net, SIMD kernels, batch driver",
           "start": "2026-12-12",
           "end": "2026-12-22",
@@ -885,6 +893,7 @@
         {
           "id": "OBS",
           "milestone": 17,
+          "links": {"issues": [2408]},
           "name": "Observation sinks, lab CLI, decision replay",
           "start": "2026-12-12",
           "end": "2026-12-24",
@@ -916,7 +925,7 @@
         {
           "id": "HUM-1",
           "milestone": 13,
-          "links": {"milestone": 13},
+          "links": {"milestone": 13, "issues": [2424, 2437]},
           "name": "Server and web findings fixed, unparked",
           "start": "2026-12-12",
           "end": "2026-12-17",
@@ -946,6 +955,7 @@
         {
           "id": "SVC",
           "milestone": 13,
+          "links": {"issues": [2406]},
           "name": "Service phases, spectator, WASM client",
           "start": "2026-12-04",
           "end": "2026-12-31",
@@ -995,7 +1005,7 @@
         {
           "id": "SP-LEVERS",
           "milestone": 10,
-          "links": {"branch": "^agy-(sp[234]|cg\\d)-"},
+          "links": {"branch": "^agy-(sp[234]|cg\\d)-", "issues": [2396, 2397]},
           "name": "Search-speed levers: listing, fork, chars, start-up",
           "start": "2026-12-04",
           "end": "2026-12-08",
@@ -1034,6 +1044,7 @@
         {
           "id": "SP-LEGAL",
           "milestone": 10,
+          "links": {"issues": [2396]},
           "name": "Incremental legality: reuse a seat's listing",
           "start": "2026-12-04",
           "end": "2026-12-10",
@@ -1051,6 +1062,7 @@
         {
           "id": "DOCS",
           "milestone": 18,
+          "links": {"issues": [2403]},
           "name": "Site and this roadmap in step with main",
           "start": "2026-11-29T03:04",
           "end": "2026-12-31",

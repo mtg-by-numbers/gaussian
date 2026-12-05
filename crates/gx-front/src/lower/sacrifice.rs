@@ -7,9 +7,10 @@
 //! | `Sacrifice { players, objects: battlefield Zone, choose: AsManyAsCan(1) }` | `Effect::Sacrifice { players, set, one: true }` |
 //! | `Sacrifice { players, objects: battlefield Zone, choose: AsManyAsCan(Constant n) }`, `2 <= n <= 127` | `Effect::SacrificeN { players, set, count: n }` |
 //! | `Sacrifice { players: One(AbilityController), objects: battlefield Zone, choose: AnyNumber }` | `Effect::SacrificeAny { players, set }` (CR 701.21a, 608.2d) |
+//! | `Sacrifice { players: One(AbilityController), objects: One(Source), choose: null }` | `Effect::Sacrifice { players, set: One(Source), one: false }` ("sacrifice this", CR 701.21a) |
 //!
-//! Refused by name: any object set that is not a shared battlefield zone set
-//! (`shape:sacrifice set`), any `choose` count other than `null` or
+//! Refused by name: any other object set that is not a shared battlefield
+//! zone set (`shape:sacrifice set`), any `choose` count other than `null` or
 //! `AsManyAsCan(Constant(n))` for `n` in `1..=127` (`shape:sacrifice count`), an "any
 //! number" of anyone but the ability's controller (`shape:sacrifice any players`), and
 //! any `players` or filter the shared lowering refuses.
@@ -20,13 +21,13 @@ use super::filter::{player_set, set};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::effect::Effect;
-use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &["Operation::Sacrifice", "Count::AsManyAsCan"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "sacrifice/3";
+pub const VERSION: &str = "sacrifice/4";
 
 /// Whether `n` is a count `Effect::SacrificeN` carries: the compile packs it
 /// in the high byte of `CHOOSE_OBJ`'s seat operand, as an `i16` immediate.
@@ -49,6 +50,17 @@ pub fn effect(op_kind: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
 fn sacrifice(a: &Value) -> Result<Effect, Refusal> {
     let players = player_set(field(a, "players"))?;
     let objects = set(field(a, "objects"))?;
+    // CR 701.21a: "sacrifice this", by the ability's controller.
+    if objects == ObjSet::One(ObjRef::Source)
+        && players == PlayerSet::One(PlayerRef::You)
+        && field(a, "choose").is_null()
+    {
+        return Ok(Effect::Sacrifice {
+            players,
+            set: objects,
+            one: false,
+        });
+    }
     if !matches!(
         objects,
         ObjSet::Zone {
