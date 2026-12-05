@@ -137,6 +137,16 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Change::GrantAbility(_) => (12, 0, 0, None),
         Change::SetPtFromLinked(n) => (13, i32::from(*n), 0, None),
         Change::AddTypesFromLinked(n) => (14, i32::from(*n), 0, None),
+        // M1P-0b: the permission filters hold no bits in the key, as above.
+        Change::PlayFromTop {
+            look,
+            any_mana_type,
+            ..
+        } => (15, i32::from(*look), i32::from(*any_mana_type), None),
+        Change::CastFromHandFree(_) => (16, 0, 0, None),
+        Change::PlayFromGraveyardPerType => (17, 0, 0, None),
+        Change::RetainMana(c) => (18, *c as i32, 0, None),
+        Change::NoLifeGain => (19, 0, 0, None),
     }
 }
 

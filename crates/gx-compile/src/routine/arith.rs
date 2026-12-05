@@ -67,6 +67,8 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         // (a prop code in `gx-prog` and `gx-core::exec::each` would); the
         // activation condition reads it in the engine instead.
         Expr::StartingLife(_) => Err("engine:starting life not built".into()),
+        // CR 500.4 (seam M1P): built by the raid lane.
+        Expr::TurnHistory(..) => super::m1p::raid::not_built(),
         Expr::Performed(i) => performed(*i, t),
         Expr::Devotion(mask) => devotion(*mask, c, t),
         // SEAM-LAY-1 (LAY-X1, seam 12-04): built by LAY-X15.

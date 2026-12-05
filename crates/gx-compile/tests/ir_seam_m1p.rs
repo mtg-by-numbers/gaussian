@@ -1,0 +1,364 @@
+//! The M1+ seam's appended IR variants are reachable (D-M1PLUS, D-LABEL): each
+//! compiles a hand-built body or face and is refused by the name of the lane
+//! stub that owns it (`engine:m1p <lane> not built`); the lane that builds a
+//! variant replaces its assertion with its own proof. One test per variant
+//! (the counter kinds and the keyword group share one each).
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::layout;
+use gx_compile::routine::compile;
+use gx_ir::ability::{Ability, Limits};
+use gx_ir::arith::{Expr, History};
+use gx_ir::card::Card;
+use gx_ir::change::Change;
+use gx_ir::continuous::{Continuous, Duration};
+use gx_ir::cost::{Cost, CostPart};
+use gx_ir::effect::{Body, Counter, Destination, Effect, Recipient};
+use gx_ir::filter::{CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::flow::Cond;
+use gx_ir::keyword::Keyword;
+use gx_ir::library::{Dest, Library, PlayUntil, Rest, Take};
+use gx_ir::shield::PreventToObject;
+use gx_ir::statics::{Scope, StaticAbility};
+use gx_ir::value::Value;
+
+/// The refusal compiling `effect` alone produces, `None` when it compiles.
+fn refusal(effect: Effect) -> Option<String> {
+    let body = Body {
+        targets: Vec::new(),
+        effects: vec![effect],
+    };
+    compile(&body, &Subtypes::default()).err()
+}
+
+/// The refusal compiling an artifact with `ability` alone produces.
+fn face(ability: Ability) -> Option<String> {
+    let card = Card {
+        types: vec![CardType::Artifact],
+        abilities: vec![ability],
+        ..Card::default()
+    };
+    layout::compile(&card, &Subtypes::default()).err()
+}
+
+/// `Some(s)`, for the comparisons below.
+fn want(s: &str) -> Option<String> {
+    Some(s.to_owned())
+}
+
+fn lib(l: Library) -> Effect {
+    Effect::Library(Box::new(l))
+}
+
+fn this() -> ObjSet {
+    ObjSet::One(ObjRef::Source)
+}
+
+/// A static ability over the source making `change`.
+fn static_of(change: Change) -> Ability {
+    Ability::Static(StaticAbility {
+        scope: Scope::This,
+        changes: vec![change],
+        cond: None,
+    })
+}
+
+/// A resolving effect making `change` on the source.
+fn change_effect(change: Change) -> Effect {
+    Effect::Continuous(Continuous {
+        duration: Duration::EndOfTurn,
+        changes: vec![change],
+        on: Recipient::Objects(this()),
+    })
+}
+
+/// An activated ability whose cost is `part`.
+fn paid_with(part: CostPart) -> Ability {
+    Ability::Activated {
+        cost: Cost { parts: vec![part] },
+        limits: Limits::default(),
+        body: Body::default(),
+    }
+}
+
+// --- lane impulse, look, reveal: the library appends.
+
+/// `Library::ExilePlayable` (CR 601.2, 305.1).
+#[test]
+fn exile_playable_refuses() {
+    let got = refusal(lib(Library::ExilePlayable {
+        player: PlayerRef::You,
+        n: Value::Fixed(1),
+        choose_one: false,
+        until: PlayUntil::ThisTurn,
+    }));
+    assert_eq!(got, want("engine:m1p impulse not built"));
+}
+
+/// `Library::LookArrange` (CR 701.20, 401.4).
+#[test]
+fn look_arrange_refuses() {
+    let got = refusal(lib(Library::LookArrange {
+        player: PlayerRef::You,
+        n: Value::Fixed(3),
+        pick: Filter::Any,
+        take: Take::UpTo(1),
+        reveal: true,
+        to: Dest::Zone(Destination::Hand),
+        tapped: false,
+        rest: Rest::Bottom,
+    }));
+    assert_eq!(got, want("engine:m1p look not built"));
+}
+
+/// `Library::RevealUntilRest` (CR 701.20a, 701.57a).
+#[test]
+fn reveal_until_rest_refuses() {
+    let got = refusal(lib(Library::RevealUntilRest {
+        player: PlayerRef::You,
+        filter: Filter::Any,
+        to: Dest::Zone(Destination::Hand),
+        rest: Rest::Graveyard,
+        cast_free: Some(Value::Fixed(3)),
+        into: 0,
+    }));
+    assert_eq!(got, want("engine:m1p reveal not built"));
+}
+
+/// `Library::PutFoundOnTop` (CR 701.23).
+#[test]
+fn put_found_on_top_refuses() {
+    let got = refusal(lib(Library::PutFoundOnTop(0)));
+    assert_eq!(got, want("engine:m1p look not built"));
+}
+
+// --- lane permit, mana, small: the changes.
+
+/// `Change::PlayFromTop` as a static (CR 601.3, 305.1, 401.5).
+#[test]
+fn play_from_top_refuses() {
+    let change = Change::PlayFromTop {
+        filter: Box::new(Filter::Any),
+        look: true,
+        any_mana_type: false,
+    };
+    assert_eq!(
+        face(static_of(change.clone())),
+        want("engine:m1p permit not built")
+    );
+    // As a resolving effect, through a spell face (CR 601.3).
+    let spell = Ability::Spell(Body {
+        targets: Vec::new(),
+        effects: vec![change_effect(change)],
+    });
+    assert_eq!(face(spell), want("engine:m1p permit not built"));
+}
+
+/// `Change::CastFromHandFree` (CR 601.3, 118.9).
+#[test]
+fn cast_from_hand_free_refuses() {
+    let got = face(static_of(Change::CastFromHandFree(Box::new(Filter::Any))));
+    assert_eq!(got, want("engine:m1p permit not built"));
+}
+
+/// `Change::PlayFromGraveyardPerType` (CR 601.3, 305.1, 401.5).
+#[test]
+fn play_from_graveyard_per_type_refuses() {
+    let got = face(static_of(Change::PlayFromGraveyardPerType));
+    assert_eq!(got, want("engine:m1p permit not built"));
+}
+
+/// `Change::RetainMana` (CR 500.4).
+#[test]
+fn retain_mana_refuses() {
+    let got = face(static_of(Change::RetainMana(Colour::G)));
+    assert_eq!(got, want("engine:m1p mana not built"));
+}
+
+/// `Change::NoLifeGain` (CR 119.7).
+#[test]
+fn no_life_gain_refuses() {
+    let got = face(static_of(Change::NoLifeGain));
+    assert_eq!(got, want("engine:m1p small not built"));
+}
+
+// --- lane raid, history: the number and the condition.
+
+/// `Expr::TurnHistory` (CR 500.4), every tally.
+#[test]
+fn turn_history_refuses() {
+    for h in [
+        History::LifeGained,
+        History::LifeLost,
+        History::Attacked,
+        History::CreaturesDied,
+        History::DamageTaken,
+        History::NonlandEntered,
+    ] {
+        let n = Value::Expr(Box::new(Expr::TurnHistory(
+            PlayerSet::One(PlayerRef::You),
+            h,
+        )));
+        let got = refusal(Effect::GainLife(PlayerSet::One(PlayerRef::You), n));
+        assert_eq!(got, want("engine:m1p raid not built"), "{h:?}");
+    }
+}
+
+/// `Cond::ActivePlayerIs` (CR 102.1).
+#[test]
+fn active_player_is_refuses() {
+    let got = refusal(Effect::If {
+        cond: Cond::ActivePlayerIs(PlayerRef::You),
+        then: vec![Effect::GainLife(
+            PlayerSet::One(PlayerRef::You),
+            Value::Fixed(1),
+        )],
+        otherwise: Vec::new(),
+    });
+    assert_eq!(got, want("engine:m1p history not built"));
+}
+
+// --- lanes combat, fight, loyalty, created, delayed: the effects.
+
+/// `Effect::AddCombatAfterThis` (CR 500.8, 506.1).
+#[test]
+fn add_combat_after_this_refuses() {
+    let got = refusal(Effect::AddCombatAfterThis);
+    assert_eq!(got, want("engine:m1p combat not built"));
+}
+
+/// `Effect::Fight` (CR 701.14a).
+#[test]
+fn fight_refuses() {
+    let got = refusal(Effect::Fight {
+        a: ObjRef::Source,
+        b: ObjRef::Target(0),
+    });
+    assert_eq!(got, want("engine:m1p fight not built"));
+}
+
+/// `Effect::CreateEmblem` (CR 114.1).
+#[test]
+fn create_emblem_refuses() {
+    let got = refusal(Effect::CreateEmblem(Box::new(Ability::Keyword(
+        Keyword::Flying,
+    ))));
+    assert_eq!(got, want("engine:m1p loyalty not built"));
+}
+
+/// `Effect::PutAttacking` (CR 508.4).
+#[test]
+fn put_attacking_refuses() {
+    let got = refusal(Effect::PutAttacking { from: Filter::Any });
+    assert_eq!(got, want("engine:m1p combat not built"));
+}
+
+/// `Effect::DieExileThisTurn` (CR 614.1a).
+#[test]
+fn die_exile_this_turn_refuses() {
+    let got = refusal(Effect::DieExileThisTurn(this()));
+    assert_eq!(got, want("engine:m1p created not built"));
+}
+
+/// `Effect::ReturnAtNextEndStep` (CR 603.7, 610.3).
+#[test]
+fn return_at_next_end_step_refuses() {
+    let got = refusal(Effect::ReturnAtNextEndStep {
+        set: this(),
+        under_owner: true,
+    });
+    assert_eq!(got, want("engine:m1p delayed not built"));
+}
+
+/// `Effect::PreventToObject` and its `shield::PreventToObject` (CR 615.1a).
+#[test]
+fn prevent_to_object_refuses() {
+    let got = refusal(Effect::PreventToObject(Box::new(PreventToObject {
+        set: this(),
+        combat_only: true,
+    })));
+    assert_eq!(got, want("engine:m1p created not built"));
+}
+
+// --- lane counters: the named counter kinds.
+
+/// The ten counter kinds the counters lane builds (CR 122.1, 306.5b).
+#[test]
+fn named_counters_refuse() {
+    for k in [
+        Counter::Gold,
+        Counter::Soul,
+        Counter::Incubation,
+        Counter::Fellowship,
+        Counter::Divinity,
+        Counter::Revival,
+        Counter::Wish,
+        Counter::Bait,
+        Counter::Stash,
+        Counter::Loyalty,
+    ] {
+        let got = refusal(Effect::AddCounters {
+            on: this(),
+            counter: k,
+            count: Value::Fixed(1),
+        });
+        assert_eq!(got, want("engine:m1p counters not built"), "{k:?}");
+    }
+}
+
+// --- lanes loyalty, addcost: the cost parts.
+
+/// `CostPart::Loyalty` (CR 606.4).
+#[test]
+fn loyalty_cost_refuses() {
+    let got = face(paid_with(CostPart::Loyalty(-2)));
+    assert_eq!(got, want("engine:m1p loyalty not built"));
+}
+
+/// `CostPart::LoyaltyX` (CR 606.4).
+#[test]
+fn loyalty_x_cost_refuses() {
+    let got = face(paid_with(CostPart::LoyaltyX));
+    assert_eq!(got, want("engine:m1p loyalty not built"));
+}
+
+/// `CostPart::OneOf` (CR 118.8).
+#[test]
+fn one_of_cost_refuses() {
+    let got = face(paid_with(CostPart::OneOf(vec![Cost {
+        parts: vec![CostPart::Tap],
+    }])));
+    assert_eq!(got, want("engine:m1p addcost not built"));
+}
+
+/// `CostPart::Behold` (CR 701.4).
+#[test]
+fn behold_cost_refuses() {
+    let got = face(paid_with(CostPart::Behold(Filter::Any)));
+    assert_eq!(got, want("engine:m1p addcost not built"));
+}
+
+// --- lanes kw, combat: the keywords.
+
+/// `Keyword::HexproofFrom`, `Changeling` and `Dethrone` (CR 702.11d, 702.73a,
+/// 702.105a); the keywords lane has no compile stub.
+#[test]
+fn new_keywords_refuse() {
+    for k in [
+        Keyword::HexproofFrom(Box::new(Filter::Any)),
+        Keyword::Changeling,
+        Keyword::Dethrone,
+    ] {
+        let got = face(Ability::Keyword(k.clone()));
+        assert_eq!(got, want("engine:m1p kw not built"), "{k:?}");
+    }
+}
+
+/// `Keyword::Myriad` (CR 702.116a) belongs to the combat lane.
+#[test]
+fn myriad_refuses() {
+    let got = face(Ability::Keyword(Keyword::Myriad));
+    assert_eq!(got, want("engine:m1p combat not built"));
+}
