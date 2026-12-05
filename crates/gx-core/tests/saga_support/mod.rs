@@ -38,6 +38,11 @@ pub const BARE: u16 = 103;
 /// Three chapters plus a non-chapter trigger on any life gain.
 pub const EXTRA: u16 = 104;
 
+/// Three chapters with read ahead (no intrinsic lore counter).
+pub const AHEAD3: u16 = 105;
+/// Four chapters with read ahead.
+pub const AHEAD4: u16 = 106;
+
 pub const CH1: u16 = 301;
 pub const CH2: u16 = 302;
 pub const CH3: u16 = 303;
@@ -81,8 +86,8 @@ static FOUR_ROWS: [Row; 4] = [(311, &GAIN1), (312, &GAIN1), (313, &GAIN1), (FCH4
 
 fn rows(card: u16) -> &'static [Row] {
     match card {
-        THREE | EXTRA => &THREE_ROWS,
-        FOUR => &FOUR_ROWS,
+        THREE | EXTRA | AHEAD3 => &THREE_ROWS,
+        FOUR | AHEAD4 => &FOUR_ROWS,
         _ => &[],
     }
 }
@@ -101,7 +106,7 @@ pub struct Cards;
 impl Program for Cards {
     fn face(&self, card: u16, face: u8) -> Face {
         match (card, face) {
-            (THREE | FOUR | BARE | EXTRA, 0) => Face {
+            (THREE | FOUR | BARE | EXTRA | AHEAD3 | AHEAD4, 0) => Face {
                 types: ENCHANTMENT,
                 name: u32::from(card) * 10,
                 ..Face::default()
@@ -115,7 +120,7 @@ impl Program for Cards {
     }
 
     fn subtypes(&self, card: u16, face: u8) -> gx_prog::filter::Subtypes {
-        if face == 0 && matches!(card, THREE | FOUR | BARE | EXTRA) {
+        if face == 0 && matches!(card, THREE | FOUR | BARE | EXTRA | AHEAD3 | AHEAD4) {
             [SAGA_SUBTYPE, 0, 0, 0]
         } else {
             [0; 4]
@@ -132,17 +137,23 @@ impl Program for Cards {
 
     fn final_chapter(&self, card: u16, face: u8) -> u8 {
         match (card, face) {
-            (THREE | EXTRA, 0) => 3,
-            (FOUR, 0) => 4,
+            (THREE | EXTRA | AHEAD3, 0) => 3,
+            (FOUR | AHEAD4, 0) => 4,
             _ => 0,
         }
     }
 
     fn trigger_chapter(&self, card: u16, face: u8, i: u8) -> u8 {
         match (card, face) {
-            (THREE | EXTRA | FOUR, 0) if usize::from(i) < rows(card).len() => i + 1,
+            (THREE | EXTRA | FOUR | AHEAD3 | AHEAD4, 0) if usize::from(i) < rows(card).len() => {
+                i + 1
+            }
             _ => 0,
         }
+    }
+
+    fn read_ahead(&self, card: u16, face: u8) -> bool {
+        face == 0 && matches!(card, AHEAD3 | AHEAD4)
     }
 
     fn has_entries(&self) -> bool {
@@ -261,6 +272,17 @@ const DECK: [u16; 12] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 impl W {
     /// A four-seat game stopped at the first upkeep priority.
     pub fn new(seed: u64) -> W {
+        let mut w = W::started(seed);
+        let o = w.step();
+        w.until(o, |w, d| {
+            d.kind == DecisionKind::Priority && w.g.turn_plan.cursor == 1
+        });
+        w
+    }
+
+    /// A four-seat game dealt and ready to enter its first turn: no decision
+    /// is posed yet, so a suspended batch's own choice is the first one.
+    pub fn started(seed: u64) -> W {
         let mut g = Box::new(St::EMPTY);
         g.set_rng(&Xoshiro256::from_seed(seed));
         let mut w = W {
@@ -286,10 +308,6 @@ impl W {
             },
         )
         .unwrap();
-        let o = w.step();
-        w.until(o, |w, d| {
-            d.kind == DecisionKind::Priority && w.g.turn_plan.cursor == 1
-        });
         w
     }
 

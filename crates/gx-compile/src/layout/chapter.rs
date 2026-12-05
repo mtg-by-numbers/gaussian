@@ -6,9 +6,10 @@
 //! [`note`] records each row's chapter number beside it in `Row::chapters`
 //! and [`finish`] pads that list to the trigger list, sets the final chapter
 //! (CR 715.2d, the greatest number) and gives the Saga its entry with one
-//! lore counter (CR 715.3a, 122.1). A Saga with read ahead is refused earlier
-//! (`engine:read ahead`, the keyword has no row yet), so no face reaches
-//! [`finish`] with a read-ahead choice to honour (CR 702.155a).
+//! lore counter (CR 715.3a, 122.1). A Saga with read ahead (`Row::read_ahead`,
+//! set by its keyword) gets no intrinsic lore entry: it enters with the chosen
+//! number of lore counters instead (CR 702.155b, 715.3b), which the engine's
+//! entry stage asks for (`Program::read_ahead`).
 
 use gx_ir::ability::TriggerEvent;
 use gx_ir::card::Card;
@@ -41,8 +42,9 @@ pub(super) fn finish(c: &Card, row: &mut Row) -> Result<(), Refusal> {
         return Ok(());
     }
     row.chapters.resize(row.triggers.len(), 0);
-    if c.subtypes.iter().any(|s| s == SAGA) {
+    if c.subtypes.iter().any(|s| s == SAGA) && !row.read_ahead {
         // CR 715.3a: "As a Saga enters, its controller puts a lore counter on it."
+        // (A Saga with read ahead chooses its count instead, CR 702.155b.)
         let free = row
             .enter
             .counters

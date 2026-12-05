@@ -132,7 +132,7 @@ impl<G: Layout> Game<G> {
     /// Whether the pending entry choice offers the word `w`: a subtype id a
     /// `kind::TYPE` frame lists, a colour a `kind::COLOUR` frame lists
     /// (CR 614.1c, 614.12, 205.3m, 105.1), or an index a `kind::WORD` frame
-    /// lists (CR 614.12b, 607.2f).
+    /// lists (CR 614.12b, 607.2f, 702.155b).
     fn entry_choice_offered(&mut self, w: &str) -> Result<bool, crate::run::Refusal> {
         let Some(kind) = self.entry_choice_pending()? else {
             return Ok(false);
@@ -144,12 +144,10 @@ impl<G: Layout> Game<G> {
             return self.listed(code(class::CHOOSE, u32::from(i)));
         }
         if kind == gx_core::control::choose::kind::WORD {
-            // A word has no rules meaning, so the option is its index.
-            let Some(i) = w
-                .parse::<u8>()
-                .ok()
-                .filter(|&i| i < gx_core::chosen::WORD_COUNT)
-            else {
+            // A word has no rules meaning, so the option is its index; the
+            // list says how many there are (two words, or a read-ahead
+            // Saga's chapters, CR 702.155b).
+            let Some(i) = w.parse::<u8>().ok() else {
                 return Ok(false);
             };
             return self.listed(code(class::CHOOSE, u32::from(i)));

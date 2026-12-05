@@ -60,7 +60,11 @@ pub(crate) fn link_of(ev: &Event) -> Option<u16> {
     }
     matches!(
         ev.b as u16,
-        CHOSEN_TYPE_LINK | CHOSEN_COLOUR_LINK | CHOSEN_WORD_LINK | CHOSEN_SIZE_LINK
+        CHOSEN_TYPE_LINK
+            | CHOSEN_COLOUR_LINK
+            | CHOSEN_WORD_LINK
+            | CHOSEN_SIZE_LINK
+            | super::chapter::READ_AHEAD_LINK
     )
     .then_some(ev.b as u16)
 }

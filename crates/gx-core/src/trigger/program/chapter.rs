@@ -28,7 +28,8 @@ pub(crate) fn number_of(prog: &dyn Program, card: u16, face: u8, routine: u16) -
 
 /// CR 715.2b: whether the lore `AddCounters` row at `at` fires chapter row
 /// `t` of the Saga `e.source`: onto this Saga itself, the count below the
-/// chapter's number before the row and at least it after.
+/// chapter's number before the row and at least it after (exactly it, on the
+/// turn a Saga with read ahead entered, CR 702.155a).
 #[cold]
 #[inline(never)]
 pub(super) fn fires<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
@@ -58,6 +59,11 @@ pub(super) fn fires<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     };
     let n = u32::from(number_of(prog, card, face, t.effect.routine));
     let after = counters_in(r.counter_spill, slot, counter::LORE);
+    // CR 702.155a: the turn a Saga with read ahead entered, a chapter ability
+    // triggers only if it has exactly that many lore counters.
+    if crate::chosen::read_ahead_of(r.links, r.links_free, e.source).is_some() {
+        return n != 0 && after == n;
+    }
     let before = after.saturating_sub(at.ev.c() >> 8);
     n != 0 && before < n && n <= after
 }

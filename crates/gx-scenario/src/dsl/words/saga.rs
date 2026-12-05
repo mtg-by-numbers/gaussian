@@ -4,6 +4,9 @@
 //!   of the card itself whose effect is the routine (`gx-prog::op` assembly).
 //!   "{rN1}, {rN2}" is two abilities (CR 715.2c), so it is written as two
 //!   `chapter` words. A def with a chapter has the `Saga` subtype.
+//! - `read-ahead`: the Saga has read ahead (CR 702.155a): its controller
+//!   chooses a chapter number as it enters and it enters with that many lore
+//!   counters, not one.
 //!
 //! `Def::saga` ([`SagaWords`]) holds what it fills; the engine reads it in
 //! `run::engine::program::saga`.
@@ -16,6 +19,8 @@ use crate::dsl::{Cur, err};
 pub struct SagaWords {
     /// `(index into Def::triggered, N)` of each chapter ability, in order.
     pub chapters: Vec<(usize, u8)>,
+    /// `read-ahead` (CR 702.155a): the Saga chooses its lore count as it enters.
+    pub read_ahead: bool,
 }
 
 /// The most a chapter number may be written (a Saga has few chapters).
@@ -42,12 +47,25 @@ fn chapter(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn read_ahead(_: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    // CR 702.155c: a second instance changes nothing.
+    d.saga.read_ahead = true;
+    Ok(())
+}
+
 /// The Saga card-table words.
-pub const WORDS: &[Word] = &[Word {
-    name: "chapter",
-    parse: chapter,
-    help: "chapter N \"ASM\": chapter ability N, triggered when lore counters take the card from below N to N or more (CR 715.2b)",
-}];
+pub const WORDS: &[Word] = &[
+    Word {
+        name: "chapter",
+        parse: chapter,
+        help: "chapter N \"ASM\": chapter ability N, triggered when lore counters take the card from below N to N or more (CR 715.2b)",
+    },
+    Word {
+        name: "read-ahead",
+        parse: read_ahead,
+        help: "read-ahead: as the Saga enters its controller chooses a chapter number and it enters with that many lore counters; that turn a chapter triggers only at exactly its number (CR 702.155a-b)",
+    },
+];
 
 /// Trigger event words the Saga group adds: none (`chapter` is its own word;
 /// the engine maps the row's `chapter` event in `program::saga::TRIGGERS`).
@@ -55,8 +73,15 @@ pub const TRIGGERS: &[&str] = &[];
 
 /// The Saga words' check after the whole `def` line: a chapter belongs to a Saga.
 pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
-    if !d.saga.chapters.is_empty() && !d.statics.subtypes.iter().any(|s| s == "Saga") {
+    let saga = d.statics.subtypes.iter().any(|s| s == "Saga");
+    if !d.saga.chapters.is_empty() && !saga {
         return err(line, "chapter requires the Saga subtype (CR 715.1)");
+    }
+    if d.saga.read_ahead && (!saga || d.saga.chapters.is_empty()) {
+        return err(
+            line,
+            "read-ahead requires a Saga with a chapter (CR 702.155a)",
+        );
     }
     Ok(())
 }

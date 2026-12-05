@@ -4,6 +4,9 @@
 //! rows, card or observation. The Saga rules inside `gx-core` (the lore
 //! turn-based action, the crossing test, the state-based action's hold) have
 //! no mutant here: the mutation switch reaches the program and its hooks only.
+//! The same holds for read ahead's exact-count test and its 1 to n offer
+//! (`gx-core::trigger::program::chapter`, `gx-core::control::choose::chosen`);
+//! only the program's answer `read_ahead` is a mutant.
 
 group! {
     Sagas;
@@ -14,6 +17,9 @@ group! {
     /// Any triggered ability of a Saga, not only a chapter ability, keeps it on
     /// the battlefield while it waits or is on the stack (CR 704.5s).
     SagaHeldByAnyTrigger,
+    /// A Saga with read ahead is read as one without it: no chapter is chosen
+    /// and it enters with one lore counter (CR 702.155a, 702.155b, 715.3b).
+    ReadAheadIgnored,
 }
 
 /// This group declares no rule-wide row: each wrong engine breaks one case.
@@ -30,11 +36,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::FinalChapterIsThree,
         &["715.2d"],
-        &["a-four-chapter-saga-with-three-lore-counters-stays"],
+        &[
+            "a-four-chapter-saga-with-three-lore-counters-stays",
+            "read-ahead-choosing-chapter-3-triggers-only-chapter-iii-that-turn",
+            "read-ahead-a-lore-counter-later-that-turn-triggers-the-next-chapter",
+        ],
     ),
     (
         M::SagaHeldByAnyTrigger,
         &["704.5s"],
         &["a-sagas-non-chapter-trigger-on-the-stack-does-not-keep-it"],
+    ),
+    (
+        M::ReadAheadIgnored,
+        &["702.155a", "702.155b", "715.3b"],
+        &[
+            "read-ahead-choosing-chapter-3-triggers-only-chapter-iii-that-turn",
+            "read-ahead-a-lore-counter-later-that-turn-triggers-the-next-chapter",
+            "read-ahead-the-choice-offers-1-to-the-final-chapter-number",
+        ],
     ),
 ];

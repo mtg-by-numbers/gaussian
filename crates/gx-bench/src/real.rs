@@ -347,7 +347,10 @@ impl Program for RealBook {
         self.trigger_row(k / 8, (k % 8) as u8)
     }
     fn has_entries(&self) -> bool {
-        self.enter.any()
+        self.enter.any() || self.sagas.any_read_ahead()
+    }
+    fn read_ahead(&self, card: u16, _: u8) -> bool {
+        self.sagas.read_ahead(card)
     }
     fn entry(&self, card: u16, _: u8) -> gx_prog::enter::Entry {
         self.enter.of_card(card)

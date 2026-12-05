@@ -92,7 +92,8 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::WardLife(_) => None,   // 702.21a: the N of ward - pay N life
         K::Toxic(_) => None,      // 702.164a: the N of toxic N
         // Seam 12-04: each arrives as a `Mechanic` node, not a
-        // `Keyword::<name>` kind; compile refuses each by name until its lane.
+        // `Keyword::<name>` kind; compile refuses each by name until its lane
+        // (read ahead, 702.155a, is built: it lowers from its `Mechanic`).
         K::ReadAhead => None,       // 702.155a
         K::Fuse => None,            // 702.102a
         K::Aftermath => None,       // 702.127a

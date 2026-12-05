@@ -252,6 +252,9 @@ pub struct Row {
     pub chapters: Vec<u8>,
     /// The final chapter number (CR 715.2d); 0 for a face with no chapter.
     pub final_chapter: u8,
+    /// Whether this face has read ahead (CR 702.155a, 715.3b): it enters with
+    /// the lore count its controller chose, not one.
+    pub read_ahead: bool,
 }
 
 pub(crate) fn pips(m: &gx_ir::cost::ManaCost) -> Pips {

@@ -738,6 +738,9 @@ impl Program for ScenarioProgram {
     fn trigger_chapter(&self, card: u16, face: u8, i: u8) -> u8 {
         saga::trigger_chapter(self, card, face, i)
     }
+    fn read_ahead(&self, card: u16, face: u8) -> bool {
+        saga::read_ahead(self, card, face)
+    }
 }
 
 #[cfg(test)]

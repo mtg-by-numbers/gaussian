@@ -19,6 +19,8 @@ pub(super) struct SagaRow {
     pub(super) chapters: Vec<u8>,
     /// The face has the Saga subtype.
     pub(super) is_saga: bool,
+    /// The face has read ahead (CR 702.155a).
+    pub(super) read_ahead: bool,
 }
 
 /// The `chapter` event word: a chapter ability (CR 715.2b), seat unqualified.
@@ -48,8 +50,11 @@ pub(super) fn row(
     for &(i, n) in &d.saga.chapters {
         row.saga.chapters[i] = n;
     }
-    // CR 715.3a: a Saga without read ahead enters with one lore counter.
-    if row.saga.is_saga && mutation != Mutation::SagaNoEntryCounter {
+    // CR 702.155a: `ReadAheadIgnored` reads a read-ahead Saga as one without it.
+    row.saga.read_ahead = d.saga.read_ahead && mutation != Mutation::ReadAheadIgnored;
+    // CR 715.3a: a Saga without read ahead enters with one lore counter (one
+    // with it chooses its count as it enters instead, CR 702.155b).
+    if row.saga.is_saga && !row.saga.read_ahead && mutation != Mutation::SagaNoEntryCounter {
         let k = free(row).ok_or("a Saga def has at most 1 other entry counter")?;
         row.entry.counters[k] = (LORE, 1);
     }
@@ -70,6 +75,11 @@ pub(super) fn link(
 /// `Program::saga_subtype`: the program's id of `Saga`.
 pub(super) fn subtype(p: &ScenarioProgram) -> u16 {
     p.ids.get("Saga").unwrap_or(0)
+}
+
+/// `Program::read_ahead` (CR 702.155a): whether the printed face has it.
+pub(super) fn read_ahead(p: &ScenarioProgram, card: u16, face: u8) -> bool {
+    p.face_at(card, face).is_some_and(|r| r.saga.read_ahead)
 }
 
 /// `Program::final_chapter` (CR 715.2d): the greatest chapter number of the

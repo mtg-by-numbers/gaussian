@@ -1,13 +1,14 @@
 //! `Layout::saga` lowering (CR 715.2, 715.3): a Saga face lowers as a plain
 //! `Layout::Normal` face whose `Ability::Saga` chapters become one triggered
 //! ability each on `TriggerEvent::Chapter(n)`, in printed order. Read ahead
-//! keeps its refusal until its own lane (CR 702.155a).
+//! (CR 702.155a) lowers to `Keyword::ReadAhead`.
 
 gx_alloc::install!();
 
 use gx_front::census::Schema;
 use gx_front::ir::ability::{Ability, TriggerEvent};
 use gx_front::ir::card::Layout;
+use gx_front::ir::keyword::Keyword;
 use gx_front::ogram::{self, FaceRec};
 
 const THREE: &str = "1ae54fe7-b1d3-4c13-a8ef-f502cf3eb1a0";
@@ -77,20 +78,45 @@ fn creature_saga_lowers_chapters() {
     }
 }
 
-/// Read ahead (CR 702.155a) is a later lane: every Saga with it refuses by name.
+/// CR 702.155a: a Saga with read ahead lowers its `Mechanic` to
+/// `Keyword::ReadAhead` (a second instance is redundant, CR 702.155c); it may
+/// still refuse on another kind, but never on read ahead.
 #[test]
-fn read_ahead_saga_still_refuses() {
-    let mut seen = 0;
+fn read_ahead_saga_lowers_the_keyword() {
+    let (mut seen, mut lowered) = (0, 0);
     let ran = visit(
         |f| f.layout == "saga" && format!("{:?}", f.card).contains("ReadAhead"),
         |schema, f| {
             seen += 1;
-            let kinds = gx_front::lower::judge(schema, f).expect_err("read ahead refuses");
-            assert!(
-                kinds.iter().any(|k| k == "engine:mechanic ReadAhead"),
-                "{kinds:?}"
-            );
+            match gx_front::lower::judge(schema, f) {
+                Ok(l) => {
+                    lowered += 1;
+                    let n = l
+                        .card
+                        .abilities
+                        .iter()
+                        .filter(|a| matches!(a, Ability::Keyword(Keyword::ReadAhead)))
+                        .count();
+                    assert_eq!(n, 1, "one read ahead, never two (CR 702.155c)");
+                }
+                Err(kinds) => assert!(kinds.iter().all(|k| !k.contains("ReadAhead")), "{kinds:?}"),
+            }
         },
     );
     assert!(!ran || seen > 0, "the release has read-ahead Sagas");
+    println!("saga: {seen} read-ahead Sagas, {lowered} lower in full");
+}
+
+/// CR 702.155a: the `ReadAhead` mechanic lowers to the unit keyword.
+#[test]
+fn read_ahead_mechanic_lowers_to_the_keyword() {
+    use gx_front::json;
+    use gx_front::lower::mech;
+    let node = json::parse(
+        br#"{"kind":"Mechanic","args":{"amount":null,"cost":null,"filter":null,"mechanic":"ReadAhead"}}"#,
+    )
+    .expect("json parses");
+    let lowered = mech::ability(&node).expect("a mechanic").expect("lowers");
+    assert_eq!(lowered, Ability::Keyword(Keyword::ReadAhead));
+    assert!(mech::MECHANICS.contains(&"ReadAhead"));
 }

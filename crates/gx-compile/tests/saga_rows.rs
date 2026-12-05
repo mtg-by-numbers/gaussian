@@ -14,6 +14,7 @@ use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::card::Card;
 use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::{CardType, PlayerRef, PlayerSet};
+use gx_ir::keyword::Keyword;
 use gx_ir::value::Value;
 use gx_prog::spell::{On, this};
 
@@ -137,4 +138,38 @@ fn full_entry_counters_refuse() {
         compile(&c, &Subtypes::default()).err().as_deref(),
         Some("compile:entry counters")
     );
+}
+
+/// CR 702.155a, 715.3b: a Saga with read ahead has no intrinsic lore entry (it
+/// chooses its count as it enters, CR 702.155b) and its row says so; one
+/// without it keeps the entry and no flag.
+#[test]
+fn read_ahead_saga_has_no_intrinsic_lore_entry() {
+    let ahead = saga(
+        vec![Ability::Keyword(Keyword::ReadAhead), chapter(1), chapter(2)],
+        "Saga",
+    );
+    let r = compile(&ahead, &Subtypes::default()).expect("compiles");
+    assert!(r.read_ahead);
+    assert_eq!(
+        (r.chapters.as_slice(), r.final_chapter),
+        ([1, 2].as_slice(), 2)
+    );
+    assert_eq!(r.enter.counters[0].0, 0, "no intrinsic lore counter");
+    let plain = compile(&saga(vec![chapter(1)], "Saga"), &Subtypes::default()).expect("compiles");
+    assert!(!plain.read_ahead);
+    assert_eq!(plain.enter.counters[0], (LORE, 1, false));
+}
+
+/// CR 702.155c: a second instance changes nothing.
+#[test]
+fn a_second_read_ahead_changes_nothing() {
+    let abilities = vec![
+        Ability::Keyword(Keyword::ReadAhead),
+        Ability::Keyword(Keyword::ReadAhead),
+        chapter(1),
+    ];
+    let r = compile(&saga(abilities, "Saga"), &Subtypes::default()).expect("compiles");
+    assert!(r.read_ahead);
+    assert_eq!(r.enter.counters[0].0, 0);
 }

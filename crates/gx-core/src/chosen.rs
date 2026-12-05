@@ -151,6 +151,17 @@ pub fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u8> 
     u8::try_from(v).ok().filter(|&i| i < WORD_COUNT)
 }
 
+/// The chapter number the Saga `obj` (an `ObjRef::to_u32`) chose as it entered
+/// with read ahead (CR 702.155b, 715.3b), `None` when it has no live mark: it
+/// has no read ahead, or the turn it entered is over (the mark is per-turn).
+pub(crate) fn read_ahead_of(
+    links: &[LinkedAbilityRecord],
+    links_free: &[u32],
+    obj: u32,
+) -> Option<u16> {
+    mark(links, links_free, obj, crate::marks::link::READ_AHEAD).filter(|&v| v < MARK_NONE)
+}
+
 /// Both marks of the object `obj` (an `ObjRef::to_u32`; CR 607.2): the
 /// creature type it chose (0 for none) and the colour it chose (`None` for
 /// none). One pass over the live rows, and none when no row is live.

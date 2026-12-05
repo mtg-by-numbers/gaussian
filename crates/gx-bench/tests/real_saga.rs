@@ -274,6 +274,62 @@ fn the_real_program_serves_the_saga_chapters() {
     );
 }
 
+/// CR 702.155a, 715.3b: a hand-built Saga with read ahead is served through
+/// the program: `read_ahead` holds, there are entries though it has no counters
+/// of its own, and its entry carries no lore counter (it chooses one as it
+/// enters, CR 702.155b).
+#[test]
+fn the_real_program_serves_read_ahead() {
+    use gx_front::ir::ability::{Ability, TriggerEvent};
+    use gx_front::ir::card::Card;
+    use gx_front::ir::effect::{Body, Effect};
+    use gx_front::ir::filter::{CardType, PlayerRef, PlayerSet};
+    use gx_front::ir::keyword::Keyword;
+    use gx_front::ir::value::Value;
+    let chapter = |n| Ability::Triggered {
+        event: TriggerEvent::Chapter(n),
+        body: Body {
+            targets: Vec::new(),
+            effects: vec![Effect::GainLife(
+                PlayerSet::One(PlayerRef::You),
+                Value::Fixed(1),
+            )],
+        },
+    };
+    let mk = |ahead: bool| {
+        let mut abilities = vec![chapter(1), chapter(2)];
+        if ahead {
+            abilities.insert(0, Ability::Keyword(Keyword::ReadAhead));
+        }
+        lower::Lowered {
+            card: Card {
+                types: vec![CardType::Enchantment],
+                subtypes: vec!["Saga".into()],
+                abilities,
+                ..Card::default()
+            },
+            ..lower::Lowered::default()
+        }
+    };
+    let (ahead, plain) = (mk(true), mk(false));
+    let book = RealBook::of(&[&ahead, &plain]).expect("both enter the real program");
+    assert!(book.read_ahead(1, 0) && !book.read_ahead(2, 0));
+    assert!(!book.read_ahead(3, 0), "no such card");
+    assert!(book.has_entries());
+    assert_eq!((book.final_chapter(1, 0), book.final_chapter(2, 0)), (2, 2));
+    assert!(
+        book.entry(1, 0).counters.iter().all(|c| c.0 == 0),
+        "no lore"
+    );
+    assert!(
+        book.entry(2, 0)
+            .counters
+            .contains(&(gx_compile::routine::counter::LORE, 1))
+    );
+    let only = RealBook::of(&[&ahead]).expect("enters");
+    assert!(only.has_entries(), "read ahead alone makes entries");
+}
+
 /// A Saga on its controller's battlefield enters with a lore counter and chapter
 /// I resolves; its next precombat main phase puts a lore counter and chapter II
 /// resolves; after chapter III resolves it is in its owner's graveyard.

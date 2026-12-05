@@ -5,8 +5,9 @@
 //! served through `Program` methods only).
 //!
 //! A row compiled from a Saga carries `Row::chapters` (the chapter number of
-//! each trigger, 0 for any other) and `Row::final_chapter`. [`Sagas`] keeps
-//! them by card id and answers `0` for a card with none. One face per card.
+//! each trigger, 0 for any other), `Row::final_chapter` and `Row::read_ahead`
+//! (CR 702.155a). [`Sagas`] keeps them by card id and answers `0` or `false`
+//! for a card with none. One face per card.
 //!
 //! Cost: one table built with the program; each read is one index and one
 //! slice, and a program with no chapter says so once, through `any()`.
@@ -18,6 +19,8 @@ use gx_compile::layout::Row;
 pub struct Sagas {
     /// Each row's `(final chapter, chapter of each trigger)`.
     by_card: Vec<(u8, Vec<u8>)>,
+    /// Whether each row has read ahead (`Program::read_ahead`), by card id - 1.
+    ahead: Vec<bool>,
     /// The program's subtype id of `Saga`, `0` when no row has a chapter.
     subtype: u16,
 }
@@ -30,17 +33,37 @@ impl Sagas {
             .iter()
             .map(|r| (r.final_chapter, r.chapters.clone()))
             .collect();
+        let ahead: Vec<bool> = rows.iter().map(|r| r.read_ahead).collect();
         let subtype = if by_card.iter().any(|c| c.0 > 0) {
             st.id("Saga")?
         } else {
             0
         };
-        Ok(Self { by_card, subtype })
+        Ok(Self {
+            by_card,
+            ahead,
+            subtype,
+        })
     }
 
     /// Whether some card has a chapter ability (`Program::has_sagas`).
     pub fn any(&self) -> bool {
         self.subtype != 0
+    }
+
+    /// Whether some card has read ahead (CR 702.155a): its entry asks for a
+    /// chapter, so the program has entries even with no counters of its own.
+    pub fn any_read_ahead(&self) -> bool {
+        self.ahead.iter().any(|&a| a)
+    }
+
+    /// Whether card id `card` has read ahead (`Program::read_ahead`).
+    pub fn read_ahead(&self, card: u16) -> bool {
+        usize::from(card)
+            .checked_sub(1)
+            .and_then(|k| self.ahead.get(k))
+            .copied()
+            .unwrap_or(false)
     }
 
     /// The subtype id of `Saga` (`Program::saga_subtype`), `0` for none.
