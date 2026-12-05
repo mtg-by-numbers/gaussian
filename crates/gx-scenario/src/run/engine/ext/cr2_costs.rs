@@ -20,6 +20,15 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
         ("castable-turn" | "not-castable-turn", [Arg::Handle(h)]) => {
             mode_castable(g, h, TURN, f.word == "castable-turn")
         }
+        ("castable-impulse" | "not-castable-impulse", [Arg::Handle(h)]) => {
+            mode_castable(g, h, IMPULSE, f.word == "castable-impulse")
+        }
+        ("castable-as" | "not-castable-as", [Arg::Handle(h), Arg::Word(w)]) => {
+            match permit_mode(w) {
+                Some((mode, face)) => cast_listed(g, h, (mode, face), f.word == "castable-as"),
+                None => Observed::Broken(format!("{}: no play permission named {w:?}", f.word)),
+            }
+        }
         ("gift-promised" | "not-gift-promised", [Arg::Handle(h)]) => {
             gift_fact(g, h, f.word == "gift-promised")
         }
@@ -52,6 +61,38 @@ fn mode_castable<G: Layout>(g: &mut Game<G>, h: &str, mode: u8, want: bool) -> O
             "{}: the engine failed while observing: {e}",
             if want { "castable" } else { "not-castable" }
         )),
+    }
+}
+
+/// The cast-as mode and face nibble of a static play permission's name
+/// (`gx_core::control::cast::origin::{TOP, FREE_HAND, GRAVE_TYPE}`, CR 601.3,
+/// 118.9, 205.2a): `top`, `free` or `grave-` and a permanent type.
+fn permit_mode(w: &str) -> Option<(u8, u8)> {
+    match w {
+        "top" => Some((TOP, 0)),
+        "free" => Some((FREE_HAND, 0)),
+        _ => {
+            let t = ["artifact", "battle", "creature", "enchantment", "planeswalker"];
+            let i = t.iter().position(|n| w.strip_prefix("grave-") == Some(n))?;
+            Some((GRAVE_TYPE, i as u8))
+        }
+    }
+}
+
+/// Whether the pending decision lists casting the card in a play permission's
+/// `mode` and type nibble (CR 601.3).
+fn cast_listed<G: Layout>(g: &mut Game<G>, h: &str, (mode, face): (u8, u8), want: bool) -> Observed {
+    let Some(si) = g.follow(h) else {
+        return Observed::Differs("the card is in no zone".into());
+    };
+    let action = code(
+        class::CAST,
+        gx_core::control::cast::operand(si as u16, face, mode),
+    );
+    match g.listed(action) {
+        Ok(l) if l == want => Observed::Holds,
+        Ok(l) => Observed::Differs(format!("castable {l}")),
+        Err(e) => Observed::Broken(format!("castable-as: the engine failed while observing: {e}")),
     }
 }
 
@@ -128,12 +169,24 @@ const FLASHBACK: u8 = 8;
 /// own cost (`gx_core::control::cast::origin::YARD`, CR 601.3).
 const YARD: u8 = 9;
 
+/// The cast-as modes of the static play permissions
+/// (`gx_core::control::cast::origin::{TOP, FREE_HAND, GRAVE_TYPE}`, CR 601.3,
+/// 118.9): the top of the library, the hand for free, the graveyard by type.
+const TOP: u8 = 13;
+const FREE_HAND: u8 = 14;
+const GRAVE_TYPE: u8 = 15;
+
 /// The cast-as mode of a spell cast from the graveyard by a permission a
 /// resolving ability granted until the turn ends
 /// (`gx_core::control::cast::origin::TURN`, CR 601.3).
 const TURN: u8 = 10;
 
-/// The answers `costs` gives the verb `a`: `cast @h as flashback|yard|turn [x N]
+/// The cast-as mode of a spell cast from exile by the permission an impulse
+/// exile left its card (`gx_core::control::cast::origin::EXILE_PERMIT`,
+/// CR 601.2).
+const IMPULSE: u8 = 12;
+
+/// The answers `costs` gives the verb `a`: `cast @h as flashback|yard|turn|impulse [x N]
 /// [target SEAT|@h]... [pay @h [N]]...`, the cast by the permission the card
 /// has from its owner's graveyard (CR 118.9, 601.2b, 601.3); `None` for every
 /// other verb.
@@ -150,24 +203,25 @@ pub(in crate::run::engine) fn answers<G: Layout>(
     if as_ != "as" {
         return None;
     }
-    let mode = match how.as_str() {
-        "flashback" => FLASHBACK,
-        "yard" => YARD,
-        "turn" => TURN,
-        _ => return None,
+    let (mode, face) = match how.as_str() {
+        "flashback" => (FLASHBACK, 0),
+        "yard" => (YARD, 0),
+        "turn" => (TURN, 0),
+        "impulse" => (IMPULSE, 0),
+        w => permit_mode(w)?,
     };
-    Some(cast_mode(g, h, how, mode, rest))
+    Some(cast_mode(g, h, how, (mode, face), rest))
 }
 
 fn cast_mode<G: Layout>(
     g: &mut Game<G>,
     h: &str,
     how: &str,
-    mode: u8,
+    (mode, face): (u8, u8),
     rest: &[Arg],
 ) -> Result<Vec<Answer>, Refusal> {
     let slot = g.slot_of(h)?;
-    let cast = gx_core::control::cast::operand(slot as u16, 0, mode);
+    let cast = gx_core::control::cast::operand(slot as u16, face, mode);
     let mut out = vec![Answer {
         want: code(class::CAST, cast),
         alt: None,

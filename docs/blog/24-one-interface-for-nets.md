@@ -103,7 +103,7 @@ the vocabulary, the model and the evaluator are designed here.
 | Encoder | reads a seat view, writes rows into the caller's buffer | schema hash; the conformance kit |
 | Vocabulary | maps a card to a token a net can embed | its hash, in the net header |
 | Model | reads rows, writes a logit per option and a share per seat | a model kit |
-| Evaluator | an encoder, a model and the batch buffers | what a policy and a search hold |
+| Evaluator | encoders, models and other [signals](25-belief-signals-mixing.md), mixed | what a policy and a search hold |
 
 **Encoder.** A schema is a name, a version and a list of blocks; a block is a list of named
 columns and a row bound. A column is a number, a bit set, an id or a row reference. That is
@@ -139,6 +139,10 @@ Model
 and reads a value per seat and a prior per candidate. Pushing one and flushing is a plain
 call. The first evaluator has no net at all: it is today's hand-written leaf score behind the
 same interface, so a search can be shown to play exactly as before with the seam in place.
+
+An evaluator is a composition, not one model. A net is one part of it: a learned value is
+one signal among several, beside a belief about hidden cards and a mixer that combines them.
+[Page 25](25-belief-signals-mixing.md) designs those parts.
 
 ## 4. The rules a model keeps inside a search
 
@@ -178,7 +182,7 @@ training data and its trainer stay outside it. Four ways to connect them were we
 An out-of-tree crate depends on gaussian at a pinned commit and never the other way around.
 The registry is a value handed to it, not a global, so nothing in the public tree names what
 registers. The encoder half of this works today: the conformance test registers an encoder
-the built-in registry has never heard of.
+the built-in registry has never heard of. [Writing a bot](../bot-authors.md) is the how-to.
 
 A run file picks a net by its file. The file names its architecture, encoder and vocabulary,
 and loading checks all three:

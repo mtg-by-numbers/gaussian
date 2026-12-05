@@ -37,6 +37,8 @@ const WEAVER: u16 = 5; // land: 2+ artifacts -> also a creature
 const SHUTTLE: u16 = 6; // land: 2+ creatures -> also an artifact
 const BIPED: u16 = 7; // printed creature
 const SHIMMER: u16 = 8; // artifacts are also enchantments
+const SMELTER: u16 = 9; // land: every land is also an artifact
+const PLAIN: u16 = 30; // land, no ability
 const TYCOON: u16 = 20; // land: 2+ artifacts -> you control all creatures
 const TYRANT: u16 = 21; // land: 2+ artifacts -> all creatures go to seat 1
 const HOARDER: u16 = 22; // land: 2+ creatures -> all artifacts go to seat 1
@@ -47,6 +49,7 @@ const ROUTINE_BULWARK: u16 = 12;
 const ROUTINE_WEAVER: u16 = 13;
 const ROUTINE_SHUTTLE: u16 = 14;
 const ROUTINE_SHIMMER: u16 = 15;
+const ROUTINE_SMELTER: u16 = 16;
 const ROUTINE_TYCOON: u16 = 20;
 const ROUTINE_TYRANT: u16 = 21;
 const ROUTINE_HOARDER: u16 = 22;
@@ -72,6 +75,7 @@ const S_BULWARK: [Static; 1] = [Static {
 const S_WEAVER: [Static; 1] = one(ROUTINE_WEAVER);
 const S_SHUTTLE: [Static; 1] = one(ROUTINE_SHUTTLE);
 const S_SHIMMER: [Static; 1] = one(ROUTINE_SHIMMER);
+const S_SMELTER: [Static; 1] = one(ROUTINE_SMELTER);
 const S_TYCOON: [Static; 1] = one(ROUTINE_TYCOON);
 const S_TYRANT: [Static; 1] = one(ROUTINE_TYRANT);
 const S_HOARDER: [Static; 1] = one(ROUTINE_HOARDER);
@@ -152,6 +156,7 @@ impl Program for Prog {
             WEAVER => &S_WEAVER,
             SHUTTLE => &S_SHUTTLE,
             SHIMMER => &S_SHIMMER,
+            SMELTER => &S_SMELTER,
             TYCOON => &S_TYCOON,
             TYRANT => &S_TYRANT,
             HOARDER => &S_HOARDER,
@@ -188,6 +193,11 @@ impl Program for Prog {
                 Op::AddTypes,
                 u64::from(types::ENCHANTMENT),
                 of_type(types::ARTIFACT),
+            )),
+            (ROUTINE_SMELTER, 0) => Some(l4(
+                Op::AddTypes,
+                u64::from(types::ARTIFACT),
+                of_type(types::LAND),
             )),
             (ROUTINE_TYCOON, 0) => Some(l2(0, of_type(types::CREATURE))),
             (ROUTINE_TYRANT, 0) => Some(l2(1, of_type(types::CREATURE))),
@@ -341,6 +351,27 @@ fn one_artifact_does_not_hold_the_condition() {
         0,
         "611.3a: one artifact is below the count of two"
     );
+}
+
+/// #1994 (CR 613.8a, 611.3a): a provider over more than 32 objects ("every
+/// land is also an artifact", later, over 41 lands) decides the earlier
+/// gated effect's count window by window, never a stall: the count of two
+/// artifacts holds and the gated land is a creature.
+#[test]
+fn a_condition_counts_a_type_a_provider_adds_to_more_than_thirty_two() {
+    let mut w = World::new();
+    w.create(0, 0, STONE); // gated: earlier
+    for slot in 1..40 {
+        w.create(0, slot, PLAIN);
+    }
+    w.create(0, 40, SMELTER); // provider: later
+    let e = w.pull(0);
+    assert_ne!(
+        chars::types(&e) & types::CREATURE,
+        0,
+        "613.8a: the gated land waits for the provider, so its count holds"
+    );
+    assert_ne!(chars::types(&w.pull(39)) & types::ARTIFACT, 0);
 }
 
 /// CR 613.8a, 613.6: a two-part static (layer 4 "is an artifact creature",

@@ -31,7 +31,9 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // the pool is empty, the hot path of every program without one).
     let mut other = (cx.env.has_casting
         || cx.env.derive.prog.has_aftermath()
-        || crate::marks::any_mark(cx.g, crate::marks::link::CAST_THIS_TURN))
+        || cx.env.derive.prog.has_play_permits()
+        || crate::marks::any_mark(cx.g, crate::marks::link::CAST_THIS_TURN)
+        || crate::marks::any_mark(cx.g, crate::marks::link::EXILE_PERMIT))
     .then(Held::new);
     let merged = other
         .as_mut()

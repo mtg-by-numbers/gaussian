@@ -40,6 +40,9 @@ pub struct Ready {
     pub(super) flags: u8,
     face: u8,
     cast_as: u8,
+    /// The permanent type a graveyard permission spends, one more than its
+    /// index (0 for none; `origin::top_permit`).
+    burn: u8,
 }
 
 /// [`begin`]'s checks, writing nothing: every refusal of [`begin`] that is
@@ -50,6 +53,8 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     arg: u32,
 ) -> Result<Ready, StepError> {
     let (slot, face, cast_as) = faces::split(arg);
+    // CR 118.9, 205.2a: a static play permission's mode makes its own frame flags.
+    let (face, burn, flags) = super::origin::top_permit::begin(face, cast_as);
     let r = cx.g.regions();
     let s = r.slots.get(slot as usize).ok_or(StepError::OutOfRange)?;
     let from = target::code_of(s.zone, r.n).unwrap_or(crate::exec::zone_code::HAND);
@@ -62,9 +67,10 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         seat,
         obj,
         from,
-        flags: 0,
+        flags,
         face,
         cast_as,
+        burn,
     })
 }
 
@@ -92,6 +98,8 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
         return Err(e);
     }
+    // CR 601.3: the allowance a graveyard permission spends, under the cast's mark.
+    super::origin::top_permit::burn(cx, r.seat, r.burn)?;
     Ok(())
 }
 
