@@ -511,6 +511,15 @@ pub(crate) fn suspend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     Ok(Flow::Continue)
 }
 
+/// The resolving spell or ability of the `Resolve` frame at `at`, as an
+/// `ObjRef::to_u32` (CR 608.2): where a choice made as it resolves is kept.
+pub(super) fn stack_object<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+) -> u32 {
+    cx.read(usize::from(at) + OBJ, 4) as u32
+}
+
 /// Writes `v` into register `reg` of the `Resolve` frame at `at` (a
 /// choice's answer, CR 608.2d; `choose::flow`): the frame runs on with it.
 /// A register past the frame's is a bad frame.

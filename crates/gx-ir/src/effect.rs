@@ -718,6 +718,12 @@ pub enum Effect {
     /// hand on top of your library", "return a creature card from your
     /// graveyard to your hand", "target opponent exiles a card from their hand".
     ChooseCards(Box<ChooseCards>),
+    // SB-CTYPE (IR 135)
+    /// The controller chooses a creature type as the ability resolves (CR
+    /// 608.2d, 205.3m): "choose a creature type", "of the creature type of
+    /// your choice". The instructions after it read it as
+    /// [`Filter::ChosenType`](crate::filter::Filter::ChosenType) (CR 607.2).
+    ChooseCreatureType,
 }
 
 /// The cards [`Effect::ChooseCards`] chooses and where they go.

@@ -49,6 +49,7 @@ mod arith;
 mod attach;
 mod cast_permit;
 mod choose_among;
+mod choose_type;
 mod counters_on;
 pub(crate) mod created;
 mod damage;
@@ -543,7 +544,8 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::BecomeMonarch(_)
         | Effect::ReselectAttack(_)
         | Effect::TapAnyNumber { .. }
-        | Effect::ReturnAfter { .. } => seam::line(e, c, t)?,
+        | Effect::ReturnAfter { .. }
+        | Effect::ChooseCreatureType => seam::line(e, c, t)?,
         // M1P-0b (seam M1P): each lane builds its own; refused by name until it does.
         Effect::AddCombatAfterThis | Effect::PutAttacking { .. } => m1p::combat::line(e, t)?,
         Effect::Fight { .. } | Effect::LoseGame(_) | Effect::ModesUnchosen { .. } => {

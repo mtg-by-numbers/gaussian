@@ -231,11 +231,9 @@ impl Exec<'_> {
             x: slot(Slot::X) as i16,
             ..FilterCx::default()
         };
-        // CR 607.2: the ability's source's own choice, read only for an atom
-        // that asks for it.
-        if f.reads_chosen() {
-            crate::chosen::fill_cx(g, &mut cx);
-        }
+        // CR 607.2, 608.2d: the choice made as it resolves, else the ability's
+        // source's own, read only for an atom that asks for it.
+        crate::chosen::fill_resolving(g, f, &mut cx, self.stack_obj);
         // CR 608.2h: the values the routine computed before this op.
         crate::filter_cx::regs::fill(&mut cx, f, &self.regs.r, self.regs.dead);
         if let Some(si) = live(g, o) {
@@ -339,7 +337,8 @@ pub(crate) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
             kind: kind::PAY, ..
         } => super::pay::pay_resolve(cx, f, e, regs, kept, last),
         ExecError::Choose {
-            kind: kind::NAME, ..
+            kind: kind::NAME | kind::TYPE,
+            ..
         } => name::name_resolve(cx, f, e, regs, kept, last),
         ExecError::Choose {
             kind: kind::OPTION, ..

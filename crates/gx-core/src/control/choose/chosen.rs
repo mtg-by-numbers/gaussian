@@ -21,6 +21,11 @@
 //! chooser left the game before answering (CR 800.4a), that row is dropped,
 //! so the permanent enters with no choice made.
 //!
+//! A `TYPE` frame may also answer a `Resolve` frame: "choose a creature type"
+//! as a spell or ability resolves (CR 608.2d; `exec::choice::name`). Its
+//! answer goes into the routine's register and onto the resolving object as
+//! its chosen type ([`resolving`]); the same list and answer apply.
+//!
 //! Cost: cold; runs only for a permanent whose entry asks for a choice.
 
 use gx_prog::subtype_kinds::ty;
@@ -30,7 +35,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_view::derive::{Program, View};
 
-use super::{DEST, MAX, PICKED, SEAT, SET, byte, has, kind};
+use super::{DEST, MAX, PICKED, REG, SEAT, SET, byte, has, kind};
 use crate::act::entering::chapter::READ_AHEAD_LINK;
 use crate::chosen::{
     CHOSEN_COLOUR_LINK, CHOSEN_SIZE_LINK, CHOSEN_TYPE_LINK, CHOSEN_WORD_LINK, WORD_COUNT, colour,
@@ -271,9 +276,41 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let value = (!left)
         .then(|| u16::try_from(cx.read(at + SET, 4)).ok())
         .flatten();
+    let reg = byte(cx.g, at + REG);
     cx.pop()?;
-    if let Some(g) = cx.frame(dest) {
-        super::super::replace::entry_answer(cx, g, value)?;
+    match cx.frame(dest) {
+        Some(g) if g.kind == FrameKind::Resolve => resolving(cx, g.at, reg, value)?,
+        Some(g) => super::super::replace::entry_answer(cx, g, value)?,
+        None => {}
     }
     Ok(Flow::Continue)
+}
+
+/// A creature type chosen as a spell or ability resolves (CR 608.2d, 205.3m;
+/// `exec::choice::name`): the subtype id goes into register `reg` of the
+/// `Resolve` frame at `at` and onto the resolving object as a
+/// [`CHOSEN_TYPE_LINK`] row, which the rest of its instructions read as "the
+/// chosen type" (CR 607.2; `crate::chosen::fill_resolving`). The row names the
+/// stack object, so it leaves with it (CR 400.7). No answer (the chooser left,
+/// CR 800.4a) writes nothing.
+fn resolving<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    reg: u8,
+    value: Option<u16>,
+) -> Result<(), StepError> {
+    let Some(v) = value else {
+        return Ok(());
+    };
+    super::super::resolve::put_reg(cx, at, reg, u32::from(v))?;
+    if gx_state::mutant::on("resolution-type-unkept") {
+        return Ok(());
+    }
+    let obj = super::super::resolve::stack_object(cx, at);
+    let b = cx.batch()?;
+    let ev = Event::new(gx_state::event::EventKind::LinkSet, b)
+        .with_a(obj)
+        .with_b(u32::from(CHOSEN_TYPE_LINK) | u32::from(v) << 16);
+    cx.emit_with(&ev, &[])?;
+    Ok(())
 }
