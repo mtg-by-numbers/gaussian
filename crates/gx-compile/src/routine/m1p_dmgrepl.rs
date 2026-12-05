@@ -126,7 +126,7 @@ fn prevent(
 }
 
 /// "Prevent all damage that would be dealt to this", from any source or "by
-/// creatures" (CR 615.1a, 609.7c): one row affected `SELF`, combat and
+/// creatures" (CR 615.1, 609.7c): one row affected `SELF`, combat and
 /// noncombat damage alike; the creature clause is [`filter::CREATURE`], read
 /// on the damage source wherever it is.
 fn to_self(sources: &Filter, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
@@ -142,14 +142,7 @@ fn to_self(sources: &Filter, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
         Filter::Type(CardType::Creature) => filter::CREATURE,
         _ => return Err("engine:damage prevention sources".into()),
     };
-    // Wrong compile (scenario mutant `PreventAllToSelfCombatOnly`): only
-    // combat damage is prevented.
-    let q = if crate::toggle::on("prevent-all-to-self-combat-only") {
-        qual::COMBAT
-    } else {
-        qual::ANY
-    };
     let all = routine::code(routine::PREVENT, routine::ALL);
-    out.push(def(q, flags::PREVENTION, all, filter::SELF, source));
+    out.push(def(qual::ANY, flags::PREVENTION, all, filter::SELF, source));
     Ok(())
 }

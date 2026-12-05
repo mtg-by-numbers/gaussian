@@ -212,7 +212,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ShardDrawsFirst, &["111.10e"]),
     (M::RestrictionIgnored, &["111.10h", "106.6", "106.6a"]),
     (M::RoleStaticDropped, &["111.10j", "111.10k"]),
-    (M::RoleNotAttached, &["111.10j", "111.10k", "303.4f"]),
     (M::RoleBonusLost, &["111.10m", "111.10n", "111.10p", "111.10q"]),
     (M::WickedNoDrain, &["111.10q"]),
     (M::VirtuousCountsNone, &["111.10p"]),
@@ -231,11 +230,24 @@ pub const ALL: &[(M, &[&str])] = &[
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::StaleTokenCopyCreates,
-    &["111.12"],
-    &["a-token-copy-of-a-gone-object-creates-nothing"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::StaleTokenCopyCreates,
+        &["111.12"],
+        &["a-token-copy-of-a-gone-object-creates-nothing"],
+    ),
+    // Role tokens only: CR 303.4f for an Aura card put onto the battlefield
+    // is chosen for elsewhere (`AuraHostNotChosen`).
+    (
+        M::RoleNotAttached,
+        &["111.10j", "111.10k", "303.4f"],
+        &[
+            "a-role-token-is-created-attached-to-a-creature",
+            "a-monster-role-gives-plus-one-trample",
+            "a-cursed-role-sets-base-one-one",
+        ],
+    ),
+];
 
 /// The module each declared wrong engine breaks (`Mutation::homes`); required
 /// for mutations that kill a scenario citing a section-303 id (`cite_homes`).

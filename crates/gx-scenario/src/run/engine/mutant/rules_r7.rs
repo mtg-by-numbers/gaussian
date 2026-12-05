@@ -125,4 +125,7 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::StaticRegenerationIgnored, "gx-core::replace::regen"),
     (M::AuraHostNotChosen, "gx-core::act::entering::aura"),
+    // The point stages no host row, so no host choice is posed (the rule
+    // row's home, CR 303.4f).
+    (M::AuraHostNotChosen, "gx-core::control::choose"),
 ];

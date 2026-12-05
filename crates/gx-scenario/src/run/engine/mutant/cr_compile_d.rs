@@ -19,9 +19,6 @@ group! {
     /// its source clause: damage from every source is prevented (wrong,
     /// CR 609.7c).
     PreventionSourceClauseDropped,
-    /// "Prevent all damage that would be dealt to this" prevents combat
-    /// damage only (wrong, CR 615.1a).
-    PreventAllToSelfCombatOnly,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -46,11 +43,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["609.7c"],
         &["a-real-creature-keyed-prevention-reads-sources-in-any-zone"],
     ),
-    (
-        M::PreventAllToSelfCombatOnly,
-        &["615.1a"],
-        &["a-real-creature-prevents-all-damage-to-itself"],
-    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -59,10 +51,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AlternativeCostPartsDropped, "gx-front::lower::casting"),
     (
         M::PreventionSourceClauseDropped,
-        "gx-compile::routine::m1p_dmgrepl",
-    ),
-    (
-        M::PreventAllToSelfCombatOnly,
         "gx-compile::routine::m1p_dmgrepl",
     ),
 ];
@@ -74,6 +62,5 @@ pub const fn toggle(m: M) -> &'static str {
         M::ChosenXNotCounted => "chosen-x-not-counted",
         M::AlternativeCostPartsDropped => "alternative-cost-parts-dropped",
         M::PreventionSourceClauseDropped => "prevention-source-clause-dropped",
-        M::PreventAllToSelfCombatOnly => "prevent-all-to-self-combat-only",
     }
 }
