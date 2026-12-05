@@ -4,7 +4,7 @@
 # still taps it once. Both stay on the battlefield, tapped, with no damage and
 # both shields are spent (CR 701.19a).
 scenario regenerating-a-tapped-creature-does-not-tap-it-again
-cites 701.19 701.19a 701.26a
+cites 701.19 701.19a 701.26a 603.2e
 source cr-rule 701.26a
 seats 2
 format duel

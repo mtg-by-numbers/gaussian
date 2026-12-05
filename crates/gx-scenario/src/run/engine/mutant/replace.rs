@@ -149,7 +149,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::RegenTapsTapped,
-        &["701.26a"],
+        &["701.26a", "603.2e"],
         &["regenerating-a-tapped-creature-does-not-tap-it-again"],
     ),
 ];
