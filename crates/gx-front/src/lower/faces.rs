@@ -79,6 +79,16 @@ pub fn judge_card(schema: &Schema, faces: &[&FaceRec]) -> Result<Lowered, Vec<Re
     Ok(out)
 }
 
+/// How many release face records `l` lowered from: a split card's face 0 is
+/// built from its halves (CR 709.4) and has none of its own.
+pub fn records(l: &Lowered) -> usize {
+    if l.layout == Layout::Split {
+        l.faces.len()
+    } else {
+        l.faces.len() + 1
+    }
+}
+
 /// The subtype names of a face's reading.
 fn subtypes(card: &Value) -> Vec<&str> {
     card.get("characteristics")

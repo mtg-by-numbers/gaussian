@@ -40,13 +40,14 @@ fn aftermath_lowers_on_the_right_half() {
     let Some(l) = lowered(AFTERMATH) else { return };
     assert_eq!(count(&l.faces[0], Keyword::Aftermath), 0);
     assert_eq!(count(&l.faces[1], Keyword::Aftermath), 1);
-    assert_eq!(count(&l.card, Keyword::Aftermath), 1);
+    // Face 0 carries neither: the compiler reads them off the halves.
+    assert_eq!(count(&l.card, Keyword::Aftermath), 0);
 }
 
 #[test]
-fn fuse_lowers_once_on_face_zero() {
+fn fuse_lowers_on_both_halves() {
     let Some(l) = lowered(FUSE) else { return };
     assert_eq!(count(&l.faces[0], Keyword::Fuse), 1);
     assert_eq!(count(&l.faces[1], Keyword::Fuse), 1);
-    assert_eq!(count(&l.card, Keyword::Fuse), 1);
+    assert_eq!(count(&l.card, Keyword::Fuse), 0);
 }

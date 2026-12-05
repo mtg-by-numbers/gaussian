@@ -89,7 +89,7 @@ fn sum_cost(a: Option<&ManaCost>, b: Option<&ManaCost>) -> Result<Option<ManaCos
 /// Face 0 of a split card (CR 709.4): both halves' types, supertypes and
 /// subtypes (left's first, no repeats, 709.4c), no power or toughness, the
 /// summed cost (709.4b), and the halves' abilities in printed order without
-/// either half's spell ability (709.3), a keyword once.
+/// either half's spell ability (709.3) or Fuse and Aftermath, a keyword once.
 ///
 /// 709.4b's "sees the separate symbols" sentence has no reader today (no
 /// effect counts a card's individual generic symbols off the battlefield); a
@@ -99,6 +99,9 @@ pub fn combine(left: &Card, right: &Card) -> Result<Card, Refusal> {
     for a in left.abilities.iter().chain(&right.abilities) {
         match a {
             Ability::Spell(_) => {}
+            // Fuse and aftermath are the halves' (702.102a, 702.127a); the
+            // compiler carries them as face 0's `split` byte, read off the halves.
+            Ability::Keyword(Keyword::Fuse | Keyword::Aftermath) => {}
             Ability::Keyword(_) if abilities.contains(a) => {}
             _ => abilities.push(a.clone()),
         }
