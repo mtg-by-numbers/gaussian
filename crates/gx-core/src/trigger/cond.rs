@@ -328,6 +328,9 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // when nothing was gained before it, i.e. when the tally is this
         // gain's own amount.
         cond::TALLY_NTH => tally_nth(g, ctl, c, ev),
+        // CR 500.1, 603.4: the turn plan's cursor names the step now, which
+        // is the step the event occurred in (an event is tested as it occurs).
+        cond::STEP => i16::from(g.regions().turn_plan.cursor) == c.value,
         _ => false,
     }
 }

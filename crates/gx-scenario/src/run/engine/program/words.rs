@@ -250,7 +250,7 @@ fn apply_where(
             c.want |= bit;
         }
         Where::PowerAtMostX | Where::ManaValueIsX => x_where(w, f, m)?,
-        Where::PowerRead(..) | Where::AnotherTarget(_) => read::word(w, f, m)?,
+        Where::PowerRead(..) | Where::AnotherTarget(_) | Where::AttackedYou => read::word(w, f, m)?,
         // CR 903.3: the object's commander marker, read from the slot.
         Where::Commander => push_atom(f, atom::COMMANDER, cmp::EQ, 1)?,
         Where::ProtectorControls => protector_where(f, c, m)?,

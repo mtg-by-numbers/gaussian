@@ -16,7 +16,7 @@ use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::change::{Amount, Change};
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerSet, Zone};
+use gx_ir::filter::{CardType, Filter, ObjSet, PlayerSet, Zone};
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 
 /// Asserts a seam refusal: `got` is exactly the variant's own `want`. A
@@ -87,28 +87,6 @@ fn linked_changes_refuse() {
     stub(
         face(static_of(None, Change::AddTypesFromLinked(0))),
         "engine:add types from linked not built",
-    );
-}
-
-/// `Effect::ReselectAttack` (M1Z-7, CR 508.7).
-#[test]
-fn effects_refuse() {
-    stub(
-        refusal(Effect::ReselectAttack(ObjRef::Source)),
-        "engine:reselect attack not built",
-    );
-}
-
-/// `Filter::AttackedControllerThisCombat` (M1Z-11, CR 508.7a, 506.4).
-#[test]
-fn attacked_controller_filter_refuses() {
-    stub(
-        refusal(Effect::Destroy(ObjSet::Zone {
-            zone: Zone::Battlefield,
-            players: None,
-            filter: Filter::AttackedControllerThisCombat,
-        })),
-        "engine:attacked controller this combat not built",
     );
 }
 

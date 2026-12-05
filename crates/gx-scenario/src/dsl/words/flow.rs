@@ -124,6 +124,25 @@ fn count_words(c: &mut Cur<'_>, measures: bool) -> Result<CountWords, Problem> {
     })
 }
 
+/// `step NAME`, after `intervening`: the trigger's event happened in that
+/// step (CR 500.1, 603.4), a fact of the event tested only when it occurs
+/// (`cond::STEP`, the step's id as the number).
+fn step_words(c: &mut Cur<'_>) -> Result<CountWords, Problem> {
+    use gx_prog::spell::cond;
+    let line = c.line;
+    c.word("step")?;
+    let n = match c.word("a step (declare-attackers)")? {
+        "declare-attackers" => gx_core::control::step::id::ATTACKERS,
+        w => return err(line, format!("step {w:?}: declare-attackers")),
+    };
+    Ok(CountWords {
+        kind: cond::STEP,
+        filter: FilterWords::default(),
+        cmp: gx_prog::filter::cmp::EQ,
+        n: i16::from(n),
+    })
+}
+
 fn if_word(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let line = c.line;
     let w = count_words(c, false)?;
@@ -148,7 +167,11 @@ fn intervening_word(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     if !matches!(d.last, Owner::Triggered(_)) {
         return err(line, "`intervening` follows a `triggered` word (CR 603.4)");
     }
-    let w = count_words(c, true)?;
+    let w = if c.peek_word() == Some("step") {
+        step_words(c)?
+    } else {
+        count_words(c, true)?
+    };
     let f = d.flow.at(d.last);
     if f.intervening.replace(w).is_some() {
         return err(line, "one `intervening` per triggered ability");
@@ -171,6 +194,6 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "intervening",
         parse: intervening_word,
-        help: "intervening count|power|that-player \"FILTER\" CMP N, intervening life you|that-player CMP N, or intervening event-n CMP N: the trigger's intervening if, at the event and on resolution (CR 603.4)",
+        help: "intervening count|power|that-player \"FILTER\" CMP N, intervening life you|that-player CMP N, intervening event-n CMP N, or intervening step declare-attackers (tested only at the event): the trigger's intervening if, at the event and on resolution (CR 603.4)",
     },
 ];

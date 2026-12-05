@@ -352,7 +352,10 @@ flowchart LR
 The untap step runs 703.4a, 703.4b and 703.4c in that order; the draw step
 703.4d; the precombat main phase 703.4e to 703.4g; combat 703.4h to 703.4m,
 through `control::combat` ([10](10-combat.md)); cleanup 703.4n then 703.4p.
-Mana empties as each step and phase ends (703.4q). Each action is an `act`
+In the precombat main phase the lore action (703.4f, `control::step::lore`) puts one
+lore counter on each phased-in Saga the active seat controls that has a chapter
+ability, as one proposed batch, so a replacement applies and the chapter abilities the
+counters reach trigger; a program with no chapter ability pays one flag test. Mana empties as each step and phase ends (703.4q). Each action is an `act`
 call, so replacements apply, and pending triggers and priority follow (703.3).
 
 ### Read-sets and write-sets

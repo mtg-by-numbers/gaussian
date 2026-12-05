@@ -244,8 +244,6 @@ Built, and playable at any value in range: `strategy`, `sims`, `worlds`, `max_st
 | `cpuct` | 1.25 | PUCT's exploration constant | `CPUCT` |
 | `opponent_nodes` | true | opponents' searched points are tree nodes; `false` lets the base policy answer them | `OpponentNodes` |
 | `opponent_limit` | 6 | candidates an opponent's node keeps; `1` is no node at all | none |
-| `opponent_nodes` | true | opponents' searched points are tree nodes; `false` lets the base policy answer them | `OpponentNodes` |
-| `opponent_limit` | 6 | candidates an opponent's node keeps; `1` is no node at all | none |
 | `skip_pass` | false | a priority point outside a main phase with an empty stack where the base passes is played, not searched | `SkipPass` |
 | `tt` (`tt_entries` reserved) | false, 4,096 | transposition table at tree nodes, the experiment's key | none; `NodeCache` stores engine states for a fixed world, a different cache |
 | `payment_plans` | 1 (the engine's plan only) | up to three plans per cast as edges | `AutoPayment` with `PaymentPlans` |

@@ -231,10 +231,8 @@ fn literal(
         ),
         // CR 607.2a: built by CORE-2 (`routine::linked::exiled_with`).
         Filter::ExiledWith { link } => crate::routine::linked::exiled_with(*link)?,
-        // CR 508.7a, 506.4 (seam M1Z-3): built by M1Z-11.
-        Filter::AttackedControllerThisCombat => {
-            return Err("engine:attacked controller this combat not built".into());
-        }
+        // CR 508.7a, 506.4: the creature was declared against the controller.
+        Filter::AttackedControllerThisCombat => relation::attacked_you(neg),
         // SEAM-LAY-1 (LAY-T1, seam 12-04): built by LAY-T4.
         Filter::Transformed => return Err("engine:transformed filter".into()),
         Filter::Card => st(status::CARD),

@@ -79,10 +79,13 @@ pub(crate) fn attacked_seat<B: ?Sized>(r: &Regions<'_, B>, si: usize) -> Option<
 
 /// The [`gx_prog::filter::defender`] code of the object in slot `si` for the
 /// ability's controller `you`, for a filter candidate (CR 508.1b).
+///
+/// The high nibble is the seat it was declared against plus 1 (CR 508.7a),
+/// read from its facts word, for the `ATTACKED_CONTROLLER_THIS_COMBAT` atom.
 pub(crate) fn defender_code<B: ?Sized>(r: &Regions<'_, B>, si: usize, you: u8) -> u8 {
     attacked_seat(r, si).map_or(gx_prog::filter::defender::NONE, |s| {
         gx_prog::filter::defender::code(s, you)
-    })
+    }) | super::declared::declared_bits(r, si) << gx_prog::filter::defender::DECLARED_SHIFT
 }
 
 /// The seat the permanent `t` defends: its controller, or a battle's
