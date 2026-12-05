@@ -4,6 +4,9 @@ use gx_state::event::emit::kind_of;
 use gx_state::event::{EmitStore, Event, EventKind as K, commit_guard, emit, guard, undo_guard};
 use gx_state::journal::{FullLog, Journal, MarkOps};
 
+use gx_view::derive::{Buffer, PullCx, Source};
+
+use super::tally::{self, Pre};
 use super::{ActError, draw_nth, take_batch};
 
 /// A batch with no row left. One that took its id (a `Replace` batch whose
@@ -25,17 +28,20 @@ pub(super) fn empty_batch<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized
 /// row is emitted before its batch id is taken: `emit` changes nothing on
 /// an error, and taking the id journals nothing and cannot fail, so the
 /// pair is all or nothing with no guard. Otherwise the batch runs under the
-/// guard as `commit` runs it. Rows, ids and journal bytes are those of
-/// `commit` (no phase-2 or phase-4 match, so no `TriggerPend`).
-pub(super) fn quiet<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
-    g: &mut G,
-    d: &mut G::Derived,
-    log: &mut L,
+/// guard as `commit` runs it, and so does a batch that writes a move tally
+/// ([`tally::write`], after its rows). Rows, ids and journal bytes are those
+/// of `commit` (no phase-2 or phase-4 match, so no `TriggerPend`).
+pub(super) fn quiet<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+    (g, d, log, pcx): (&mut G, &mut G::Derived, &mut L, &mut PullCx<'_>),
     rows: &[Event],
     batch: u16,
-    payload: &[u16],
-) -> Result<(), ActError> {
+    (payload, pre): (&[u16], &Pre),
+) -> Result<(), ActError>
+where
+    G::Derived: Buffer,
+{
     if let [ev] = rows
+        && !pre.any()
         && !g.regions().mb.is_open()
     {
         let mut row = Event { batch, ..*ev };
@@ -46,7 +52,9 @@ pub(super) fn quiet<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         return take_batch(g, batch);
     }
     let m = guard::<J, L, G>(g, log).map_err(|e| ActError::Batch(e.into()))?;
-    if let Err(err) = emit_rows::<J, L, G>(g, d, log, rows, batch, payload) {
+    let res = emit_rows::<J, L, G>(g, d, log, rows, batch, payload)
+        .and_then(|()| tally::write::<J, L, G>((g, d, log, pcx), rows, batch, pre));
+    if let Err(err) = res {
         undo_guard::<J, L, G>(g, d, log, m).map_err(ActError::Batch)?;
         return Err(err);
     }

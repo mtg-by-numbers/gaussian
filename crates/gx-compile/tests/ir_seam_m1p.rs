@@ -85,16 +85,16 @@ fn paid_with(part: CostPart) -> Ability {
 
 // --- lane impulse, look, reveal: the library appends.
 
-/// `Library::ExilePlayable` (CR 601.2, 305.1).
+/// `Library::ExilePlayable` compiles (M1P-1; CR 601.2, 305.1): its own proof is `tests/impulse.rs`.
 #[test]
-fn exile_playable_refuses() {
+fn exile_playable_compiles() {
     let got = refusal(lib(Library::ExilePlayable {
         player: PlayerRef::You,
         n: Value::Fixed(1),
         choose_one: false,
         until: PlayUntil::ThisTurn,
     }));
-    assert_eq!(got, want("engine:m1p impulse not built"));
+    assert_eq!(got, None);
 }
 
 /// `Library::LookArrange` (CR 701.20, 401.4): built by the look lane
@@ -147,9 +147,11 @@ fn play_from_top_refuses() {
         look: true,
         any_mana_type: false,
     };
+    // M1P-4: a permission names its seat, so over the source it is a player
+    // rule under an object scope.
     assert_eq!(
         face(static_of(change.clone())),
-        want("engine:m1p permit not built")
+        want("engine:player rule scope")
     );
     // As a resolving effect, through a spell face (CR 601.3).
     let spell = Ability::Spell(Body {
@@ -163,14 +165,14 @@ fn play_from_top_refuses() {
 #[test]
 fn cast_from_hand_free_refuses() {
     let got = face(static_of(Change::CastFromHandFree(Box::new(Filter::Any))));
-    assert_eq!(got, want("engine:m1p permit not built"));
+    assert_eq!(got, want("engine:player rule scope"));
 }
 
 /// `Change::PlayFromGraveyardPerType` (CR 601.3, 305.1, 401.5).
 #[test]
 fn play_from_graveyard_per_type_refuses() {
     let got = face(static_of(Change::PlayFromGraveyardPerType));
-    assert_eq!(got, want("engine:m1p permit not built"));
+    assert_eq!(got, want("engine:player rule scope"));
 }
 
 /// `Change::RetainMana` (CR 500.4).

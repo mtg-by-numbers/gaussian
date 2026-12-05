@@ -80,6 +80,19 @@ pub mod link {
     /// a chapter ability triggers only on that exact count (CR 702.155a).
     /// LAY-S5's.
     pub const READ_AHEAD: u16 = 0x7E04;
+    /// Id on a permanent with the per-type play permission holding the bits of
+    /// the permanent types it has spent this turn (CR 601.3, 205.2a): the cast
+    /// operand's type index is the bit. Per-turn: it lasts the turn it was
+    /// written (`control::cast::origin::top_permit`). M1P-4's.
+    pub const PERMIT_TYPES: u16 = 0x7E05;
+
+    /// Id on a card in exile its controller may play for a time (CR 601.2, 305.1,
+    /// 611.2a), holding the seat, the window and the turn it opened in
+    /// (`control::cast::origin::exile_permit`): the `IMPULSE_EXILE` op writes
+    /// it, the cast and land listings read it and the turn sweep ends or
+    /// promotes it. An object-lifetime mark: the owner is the card's `ObjRef`,
+    /// so CR 400.7 ends it when the card leaves exile. M1P-1's.
+    pub const EXILE_PERMIT: u16 = 0x7F58;
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
@@ -94,6 +107,8 @@ pub mod link {
         (DAMAGE_SEAT, "DAMAGE_SEAT"),
         (CAST_THIS_TURN, "CAST_THIS_TURN"),
         (READ_AHEAD, "READ_AHEAD"),
+        (EXILE_PERMIT, "EXILE_PERMIT"),
+        (PERMIT_TYPES, "PERMIT_TYPES"),
         (LOYALTY, "LOYALTY"),
     ];
 
