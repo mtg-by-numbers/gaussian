@@ -63,6 +63,7 @@ gx_tests(
         "copy_of",
         "event_subject_cond",
         "event_subject_refs",
+        "target_constraints",
         "granted_trigger",
         "granted_trigger_effect",
         "history_filter",

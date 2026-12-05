@@ -105,6 +105,47 @@ fn expand_players(v: &Value) -> Result<Vec<PlayerSet>, Refusal> {
     Ok(sets)
 }
 
+/// A `DealDamage` from a target (or the event's object) to a union of
+/// recipients: that object deals the damage to every arm (CR 120.2, 120.3),
+/// all arms in one simultaneous batch (CR 608.2f). Any other source, an
+/// unpreventable clause or a rider stays refused.
+fn damage_from_union(a: &Value) -> Result<Vec<Effect>, Refusal> {
+    let source = match field(a, "source") {
+        s if kind(s) == Some("EventSubject") && super::super::evsubj::in_body() => {
+            ObjRef::EventSubject
+        }
+        s => match obj_ref(s)? {
+            o @ ObjRef::Target(_) => o,
+            _ => return Err(shape("damage source")),
+        },
+    };
+    if is_false(a.get("preventable")) || !null(a.get("rider")) {
+        return Err(shape("damage source"));
+    }
+    let amount = number(field(a, "amount"))?;
+    let tos = expand_recipients(field(a, "recipients"))?;
+    // Wrong lowering (scenario mutant): the spell itself deals the damage.
+    let itself = crate::toggle::on("damage-union-source-is-spell");
+    Ok(batch(
+        tos.into_iter()
+            .map(|to| {
+                if itself {
+                    Effect::Damage {
+                        to,
+                        amount: amount.clone(),
+                    }
+                } else {
+                    Effect::DamageFrom {
+                        source,
+                        to,
+                        amount: amount.clone(),
+                    }
+                }
+            })
+            .collect(),
+    ))
+}
+
 /// A `DealDamage` operation: one `Effect::Damage` per recipient arm of a
 /// recipients union (CR 608.2f). A source that is not the ability itself is
 /// that object dealing the damage (CR 120.2), which [`super::effect`] lowers.
@@ -113,7 +154,7 @@ fn deal_damage(op: &Value, a: &Value) -> Result<Vec<Effect>, Refusal> {
     let event_source = kind(field(a, "source")) == Some("EventSubject");
     if event_source || obj_ref(field(a, "source"))? != ObjRef::Source {
         if kind(field(a, "recipients")) == Some("Union") {
-            return Err(shape("damage source"));
+            return damage_from_union(a);
         }
         return super::effect(op).map(|e| vec![e]);
     }
