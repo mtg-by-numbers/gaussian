@@ -79,9 +79,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 702.100 | Evolve: group title | `gx-compile::keyword` trigger template | `compile` | none; gx n/a: group title |
-| 702.100a | Evolve: entering creature with greater power or toughness; one counter | `gx-view::trig_index` entry on `ZoneMove`; intervening if in `gx-core::control::resolve` (608.2a) | `index` | partial: evolve intervening-if trigger and resolution recheck incomplete; gx unbuilt |
+| 702.100a | Evolve: entering creature with greater power or toughness; one counter | `gx-view::trig_index` entry on `ZoneMove`; the event-time size test reads the source through `gx-core::trigger::operand` (`gx-compile::filter::fills::TRIGGER`); the resolution re-test is a routine `If` over the entering creature as it last existed; lowered by `gx-front::lower::mech::kw3::kw4`: scenario `a-real-evolve-creature-grows-on-greater-power-or-toughness`, mutants `EvolvePowerOnly`, `EvolveNoResolutionTest` (`cr_compile_kw2a`), `TriggerOperandUnread` (`eng_keyword`) | `index` | partial: evolve intervening-if trigger and resolution recheck incomplete; gx follows (1 scn) |
 | 702.100b | Evolve: "evolves" means a counter was put by its own evolve | `gx-state::event` `Act` (evolved) from the routine | `event` | follows; gx unbuilt |
-| 702.100c | Evolve: a noncreature has no greater power or toughness | intervening if filter: both sides must be creatures | `filter` | follows; gx unbuilt |
+| 702.100c | Evolve: a noncreature has no greater power or toughness | intervening if filter: both sides must be creatures; at the event a noncreature source has no size to compare (`gx-core::trigger::operand`) | `filter` | follows; gx unbuilt: the resolution re-test reads no card type (RS-702-100c) |
 | 702.100d | Evolve: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows; gx unbuilt |
 | 702.101 | Extort: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |
 | 702.101a | Extort: on each spell you cast, pay {W/B} to drain each opponent 1 | `gx-view::trig_index` entry on `Cast`; resolution-time cost (118.12) | `index` | follows; gx unbuilt |

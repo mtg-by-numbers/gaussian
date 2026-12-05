@@ -21,6 +21,10 @@ use crate::count::{COUNT_HAND, COUNT_PLUS_YARD, COUNT_YARD};
 pub(super) const AT_TARGET: u16 = needs::OPERANDS;
 /// The [`needs`] bits a blocking restriction fills for these operands.
 pub(super) const AT_COMBAT: u16 = needs::OPERANDS;
+/// The [`needs`] bits a trigger's subject test fills for these operands:
+/// only a characteristic of the source ([`kind::PROP_OF`]), read as the event
+/// is seen (CR 603.2, 603.4).
+pub(super) const AT_TRIGGER: u16 = needs::OPERANDS;
 
 /// The operand for `v` and the constant folded into the atom.
 pub(super) fn compile(v: &Value, site: Site, st: &Subtypes) -> Result<(Operand, i16), Refusal> {
@@ -29,7 +33,12 @@ pub(super) fn compile(v: &Value, site: Site, st: &Subtypes) -> Result<(Operand, 
         return Err(NUMBER.into());
     }
     let (k, x) = split(v)?;
-    Ok((operand(x, st)?, k))
+    let o = operand(x, st)?;
+    // CR 603.2: the trigger path reads only the source's own characteristic.
+    if site == Site::TriggerSubject && o.kind != kind::PROP_OF {
+        return Err(NUMBER.into());
+    }
+    Ok((o, k))
 }
 
 /// `v` as a constant and the computed value it adds to: `Add(Fixed(k), x)` or

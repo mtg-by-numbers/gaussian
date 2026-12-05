@@ -403,7 +403,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     let targets = parts::trigger_targets(&body.targets, st)?;
     let (mut this, rest) = this_of(objects);
     let rest = from_library(ev, rest);
-    let filter = filter::compile(&rest, Site::Other, st)?;
+    let filter = filter::compile_with(&rest, Site::TriggerSubject, st, filter::fills::TRIGGER)?;
     let (modes, mode_targets) = parts::trigger_modes(body, targets.len())?;
     let c = routine::compile_trigger(body, st, routine::became_in(ev))?;
     if usize::from(c.targets) > targets.len() {

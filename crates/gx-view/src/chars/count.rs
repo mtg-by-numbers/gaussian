@@ -52,6 +52,15 @@ pub fn prop_of(e: &ChEntry, prop: u8) -> i32 {
     }
 }
 
+/// [`prop_of`], with `None` for the power or toughness of a noncreature: it has
+/// none, so no comparison with it exists (CR 208.3).
+pub fn prop_if_any(e: &ChEntry, prop: u8) -> Option<i32> {
+    match prop {
+        atom::POWER | atom::TOUGHNESS if types(e) & CREATURE == 0 => None,
+        _ => Some(prop_of(e, prop)),
+    }
+}
+
 /// The number of objects the packed set `arg` names (CR 107.1a, 604.3): the
 /// same objects the layer walk counts for a counted part, read from the
 /// committed entries.

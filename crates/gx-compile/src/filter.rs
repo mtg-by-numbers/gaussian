@@ -107,6 +107,8 @@ pub mod fills {
     pub const COMBAT: u16 = operand_read::AT_COMBAT;
     /// A routine op's filter operand, once as the effect applies (CR 608.2h).
     pub const ROUTINE: u16 = needs::X | operand_reg::AT_ROUTINE | relation::AT_ROUTINE;
+    /// A trigger's subject filter, as the event is seen (CR 603.2, 603.4).
+    pub const TRIGGER: u16 = operand_read::AT_TRIGGER;
 }
 
 /// A residual atom before placement: kind, comparison, constant.
