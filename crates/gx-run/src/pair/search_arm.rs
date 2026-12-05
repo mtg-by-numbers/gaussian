@@ -49,7 +49,7 @@ use gx_core::control::{Decision, DecisionKind};
 use gx_core::legal::class_of;
 use gx_encode::facts::CardFacts;
 use gx_policy::Ctx as PolCtx;
-use gx_policy::{Hbot, Policy, WithFacts};
+use gx_policy::{Hbot, Policies, Policy, WithFacts};
 use gx_search::sim::flat;
 use gx_search::sim::leaf::Weights;
 use gx_search::sim::walk::searched;
@@ -59,7 +59,7 @@ use gx_search::tree::follow::{Follow, Live};
 use gx_search::tree::macros::{NO_STEP, Variant, declaration, macro_step};
 use gx_view::ce::part::Program;
 
-use crate::arm::{Arm, Bot, Pos};
+use crate::pair::arm::{Arm, Bot, Pos};
 
 /// The walk depth of a `search-flat-<sims>` or `search-tree-<sims>` arm.
 const WALK_CAP: u32 = 48;
@@ -150,6 +150,11 @@ static DROPPED_PLAN: AtomicU64 = AtomicU64::new(0);
 static LIVE_EXACT: AtomicU64 = AtomicU64::new(0);
 static LIVE_SHORT: AtomicU64 = AtomicU64::new(0);
 static LIVE_FLOAT: AtomicU64 = AtomicU64::new(0);
+/// Every tree search's leaves: scored, scored with the stack not empty, and
+/// the decisions `leaf_settle` answered first (LEAF-4).
+static SCORED: AtomicU64 = AtomicU64::new(0);
+static LEAF_STACK: AtomicU64 = AtomicU64::new(0);
+static SETTLED: AtomicU64 = AtomicU64::new(0);
 /// Searches whose choice is not the heuristic's, by the high nibble of the
 /// base code's class and of the chosen code's class (`legal::class`).
 static CHANGED: [[AtomicU64; 16]; 16] = [const { [const { AtomicU64::new(0) }; 16] }; 16];
@@ -210,6 +215,56 @@ fn weights(s: &str) -> Option<Weights> {
     }
 }
 
+/// One tree option token: its rank in the grammar, `Some(None)` when `t` is
+/// not a tree option (it is the simulations), `None` when it is malformed.
+fn tree_option(t: &str, cfg: &mut Config, walk: &mut Walk) -> Option<Option<u8>> {
+    let r = match t {
+        "tt" => {
+            cfg.tt = true;
+            1
+        }
+        "skip" => {
+            cfg.skip_pass = true;
+            2
+        }
+        _ if t.starts_with("opp") => {
+            let n = u8::try_from(digits(&t[3..])?).ok()?;
+            match n {
+                0 => cfg.opponent_nodes = false,
+                1..=6 => cfg.opponent_limit = n,
+                _ => return None,
+            }
+            3
+        }
+        _ if t.starts_with("pay") => {
+            let n = u8::try_from(digits(&t[3..])?).ok()?;
+            if !(1..=3).contains(&n) {
+                return None;
+            }
+            cfg.payment_plans = n;
+            4
+        }
+        "leaf1" => {
+            cfg.leaf = Leaf::Played;
+            5
+        }
+        _ if t.starts_with('w') => {
+            cfg.leaf = Leaf::Weighted(weights(&t[1..])?);
+            5
+        }
+        "settle" => {
+            cfg.leaf_settle = Settle::Stack;
+            6
+        }
+        "hbot" => {
+            *walk = Walk::Hbot;
+            7
+        }
+        _ => return Some(None),
+    };
+    Some(Some(r))
+}
+
 /// The settings behind `rest`, what follows `flat` or `tree`: `-<sims>`, then
 /// on the tree `-tt`, `-skip`, `-opp<N>`, `-pay<N>`, `-leaf1` or `-w<row>`, `-settle`, `-hbot`, each at
 /// most once and in that order. `-tt` before `-<sims>` is the one alias.
@@ -225,49 +280,13 @@ fn parse(kind: Kind, rest: &str) -> Option<(Kind, Config, Walk)> {
     let mut rank = 0u8;
     let mut sims = false;
     for t in toks {
-        let r = match t {
-            "tt" if kind == Kind::Tree => {
-                cfg.tt = true;
-                1
-            }
-            "skip" if kind == Kind::Tree => {
-                cfg.skip_pass = true;
-                2
-            }
-            _ if kind == Kind::Tree && t.starts_with("opp") => {
-                let n = u8::try_from(digits(&t[3..])?).ok()?;
-                match n {
-                    0 => cfg.opponent_nodes = false,
-                    1..=6 => cfg.opponent_limit = n,
-                    _ => return None,
-                }
-                3
-            }
-            _ if kind == Kind::Tree && t.starts_with("pay") => {
-                let n = u8::try_from(digits(&t[3..])?).ok()?;
-                if !(1..=3).contains(&n) {
-                    return None;
-                }
-                cfg.payment_plans = n;
-                4
-            }
-            "leaf1" if kind == Kind::Tree => {
-                cfg.leaf = Leaf::Played;
-                5
-            }
-            _ if kind == Kind::Tree && t.starts_with('w') => {
-                cfg.leaf = Leaf::Weighted(weights(&t[1..])?);
-                5
-            }
-            "settle" if kind == Kind::Tree => {
-                cfg.leaf_settle = Settle::Stack;
-                6
-            }
-            "hbot" if kind == Kind::Tree => {
-                walk = Walk::Hbot;
-                7
-            }
-            _ => {
+        let r = match if kind == Kind::Tree {
+            tree_option(t, &mut cfg, &mut walk)?
+        } else {
+            None
+        } {
+            Some(r) => r,
+            None => {
                 // The simulations: first, or right after an aliased `-tt`.
                 let n = digits(t).filter(|&n| n > 0)?;
                 if sims || rank > 1 {
@@ -293,6 +312,7 @@ fn parse(kind: Kind, rest: &str) -> Option<(Kind, Config, Walk)> {
 /// `facts` is the run's table (built once, borrowed by every arm); the `hbot`
 /// walk attaches it, the others ignore it.
 pub fn of<'p>(
+    policies: &Policies,
     name: &str,
     program: &'p dyn Program,
     facts: &'p CardFacts,
@@ -302,7 +322,7 @@ pub fn of<'p>(
             Walk::Heuristic => "heuristic",
             Walk::Hbot => "hbot",
         };
-        let base = Bot::of(base).expect("the registry has the walk's policy");
+        let base = Bot::of(policies, base).expect("the registry has the walk's policy");
         let s = match (kind, walk) {
             (Kind::Flat, _) => Engine::Flat(flat::Searcher::new(program)),
             (Kind::Tree, Walk::Heuristic) => {
@@ -372,7 +392,20 @@ pub fn report() -> Option<String> {
             LIVE_EXACT.load(Ordering::Relaxed),
             LIVE_SHORT.load(Ordering::Relaxed),
             LIVE_FLOAT.load(Ordering::Relaxed),
-        ) + &changed(),
+        ) + &leaves()
+            + &changed(),
+    )
+}
+
+/// The leaves scored, the share with the stack not empty, and the decisions
+/// settled per leaf.
+fn leaves() -> String {
+    let n = SCORED.load(Ordering::Relaxed);
+    let per = |a: &AtomicU64| a.load(Ordering::Relaxed) as f64 / n.max(1) as f64;
+    format!(
+        "; leaves: {n} scored, {:.1}% on a stack, {:.2} decisions settled per leaf",
+        100.0 * per(&LEAF_STACK),
+        per(&SETTLED)
     )
 }
 
@@ -421,6 +454,9 @@ fn count(o: &tree::Outcome) {
     PLAN_EXACT.fetch_add(u64::from(o.plan_exact), Ordering::Relaxed);
     ROOT_PLANS.fetch_add(u64::from(o.root_plans > 0), Ordering::Relaxed);
     CHOSE_PLAN.fetch_add(u64::from(o.plan.is_some()), Ordering::Relaxed);
+    SCORED.fetch_add(u64::from(o.scored), Ordering::Relaxed);
+    LEAF_STACK.fetch_add(u64::from(o.leaf_stack), Ordering::Relaxed);
+    SETTLED.fetch_add(o.settled, Ordering::Relaxed);
 }
 
 /// Counts what a followed plan step reported: the cast played with the pool

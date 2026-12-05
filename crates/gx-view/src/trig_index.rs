@@ -33,7 +33,7 @@ use gx_prog::spell::{On, Trigger};
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::event::{EventKind, bucket};
 use gx_state::store::d08_triggers::TrigEntry;
-use gx_state::zone::{ZoneClass, status};
+use gx_state::zone::{self, ZoneClass, status};
 
 mod hear;
 pub mod rows;
@@ -171,6 +171,7 @@ pub struct TrigDef {
     pub effect: u16,
 }
 
+mod stack_rows;
 pub mod state_seen;
 pub mod stub;
 
@@ -192,7 +193,14 @@ fn zone_classes(on: On) -> u16 {
         }
         On::LeaveToExile => b(ZoneClass::LeaveExile),
         On::LeaveToHand => b(ZoneClass::LeaveHand),
-        On::ToGraveyard => b(ZoneClass::Die) | b(ZoneClass::ToGraveyard),
+        On::ToGraveyard => {
+            // Engine point: a card put into a graveyard from a library or a
+            // hand is not heard, only one from the battlefield.
+            if gx_state::mutant::on("to-graveyard-misses-mill") {
+                return b(ZoneClass::Die);
+            }
+            b(ZoneClass::Die) | b(ZoneClass::ToGraveyard)
+        }
         // CR 701.6a: a countered spell goes to the zone its counter names.
         On::Countered => {
             // Engine point: only the graveyard is heard.
@@ -572,6 +580,11 @@ fn lists(
     si: usize,
 ) -> bool {
     facts.slots.get(si).is_some_and(|slot| {
+        // CR 603.10e: a spell on the stack with "when this spell is countered".
+        if slot.zone == zone::stack(facts.n) {
+            return stack_rows::face(prog, (chars, copies), slot, si)
+                .is_some_and(|f| stack_rows::rows(prog, f).next().is_some());
+        }
         crate::emblem::functions(slot, prog, facts.n)
             && slot.status & status::PHASED_OUT == 0
             && ((pool && crate::chars::grants_at(chars, si).1 != 0)

@@ -15,10 +15,12 @@
 //! `derived`'s `ce_entries`, `ce_orders` and `chars_spill` are copied to what
 //! their own headers count ([`ce_bytes`], `CE_ORDERS_LIVE`, [`spill_bytes`]; each
 //! doc names the writers that keep the rest zero), and `ce_members`, which
-//! nothing writes, is skipped like the unbuilt views. `repl_index`, `trig_index`,
-//! `sba_cand` and `generations` stay whole: their entry rows hold no count
-//! (a live bitset and buckets mark them), so a bound would need a proof of
-//! every form of every rebuild.
+//! nothing writes, is skipped like the unbuilt views. The entry rows of
+//! `repl_index` and `trig_index` are copied below the highest live bit of the
+//! larger of both buffers ([`live_rows`]; the rest of each region, its sets,
+//! buckets and links, whole). `sba_cand` and `generations` stay whole: their
+//! rows hold no count, so a bound would need a proof of every form of every
+//! rebuild.
 //! A const assert holds that the copied and skipped regions sum to each
 //! record's size, so a new region cannot be missed silently.
 //!
@@ -70,7 +72,7 @@ macro_rules! store_fields {
 macro_rules! derived_fields {
     ($mac:ident!($($pre:tt)*)) => {
         $mac!($($pre)*
-            generations, repl_index, pad_repl, trig_index, pad_trig, sba_cand, pad_sba,
+            generations, pad_repl, pad_trig, sba_cand, pad_sba,
         )
     };
 }
@@ -237,16 +239,48 @@ fn spill_bytes(d: &[u8], dd: &[u8], len: usize) -> usize {
     n.saturating_mul(SPILL_ENTRY_BYTES).min(len)
 }
 
+/// Bytes of one entry row of `repl_index` and of `trig_index` (mirrors gx-view
+/// `ReplEntry::SIZE`, `TrigEntry::SIZE`; the layout asserts below hold both).
+pub const INDEX_ENTRY_BYTES: usize = 16;
+
+/// One past the highest set bit of the E-bit set at byte `at` of `index`: the
+/// entry rows a fork of the index copies.
+///
+/// Both indexes write an entry row only with its live bit (`add` writes the
+/// row, then sets the bit; a failed `add` writes neither), and zero a row
+/// whenever they clear its bit (`repl_index` `clear`; a full rebuild zero-fills
+/// the region first), so every row at or past this mark is zero.
+fn live_rows(index: &[u8], at: usize, e: usize) -> usize {
+    let set = index.get(at..at + e / 8).unwrap_or(&[]);
+    for (w, chunk) in set.chunks(8).enumerate().rev() {
+        let mut b = [0u8; 8];
+        if let Some(d) = b.get_mut(..chunk.len()) {
+            d.copy_from_slice(chunk);
+        }
+        let v = u64::from_le_bytes(b);
+        if v != 0 {
+            return (w * 64 + 64 - v.leading_zeros() as usize).min(e);
+        }
+    }
+    0
+}
+
 macro_rules! layout {
     ($m:ident) => {
         /// The fork of this layout.
         pub mod $m {
             use super::{
                 CE_BITMAPS_AT, COMBAT_PAIRS, COMBAT_ROWS, ce_bytes, combat_count, copy_rows,
-                extent, size, spill_bytes, words,
+                extent, size, spill_bytes, words, INDEX_ENTRY_BYTES, live_rows,
             };
             use crate::store::$m::{Derived, N, S, Store};
             use crate::zone;
+            use crate::store::d06_layers::ChEntry;
+
+            /// Entries of `repl_index` (gx-view `repl_index` E = S / 4).
+            const REPL_E: usize = S / 4;
+            /// Entries of `trig_index` (gx-view `trig_index` E = S / 2).
+            const TRIG_E: usize = S / 2;
 
             /// Bytes of `mana_potential` the activation sets and face-down set
             /// use (gx-view `act_sets::bytes`).
@@ -274,6 +308,8 @@ macro_rules! layout {
             );
             const _: () = assert!(
                 derived_fields!(sum!(Derived;))
+                    + size(|x: &Derived| &x.repl_index)
+                    + size(|x: &Derived| &x.trig_index)
                     + counted_fields!(sum!(Derived;))
                     + size(|x: &Derived| &x.ce_members)
                     + size(|x: &Derived| &x.dirty)
@@ -283,6 +319,10 @@ macro_rules! layout {
                     + size(|x: &Derived| &x.cast_cand)
                     + size(|x: &Derived| &x.seat_view)
                     == core::mem::size_of::<Derived>()
+            );
+            const _: () = assert!(
+                INDEX_ENTRY_BYTES == crate::store::d07_replacement::ReplEntry::SIZE
+                    && INDEX_ENTRY_BYTES == crate::store::d08_triggers::TrigEntry::SIZE
             );
             // The combat header holds both counts the tables are copied to.
             const _: () = assert!(
@@ -342,9 +382,31 @@ macro_rules! layout {
             /// game or `ZERO` is.
             pub fn fork(g: &Store, d: &Derived, dg: &mut Store, dd: &mut Derived) {
                 copy_store(g, dg);
+                // The two indexes' entry rows below the larger of both live sets,
+                // read before the live sets are copied.
+                let rn = INDEX_ENTRY_BYTES
+                    * live_rows(&d.repl_index, INDEX_ENTRY_BYTES * REPL_E, REPL_E)
+                        .max(live_rows(&dd.repl_index, INDEX_ENTRY_BYTES * REPL_E, REPL_E));
+                let tn = INDEX_ENTRY_BYTES
+                    * live_rows(&d.trig_index, INDEX_ENTRY_BYTES * TRIG_E, TRIG_E)
+                        .max(live_rows(&dd.trig_index, INDEX_ENTRY_BYTES * TRIG_E, TRIG_E));
+                copy_to(&mut dd.repl_index, &d.repl_index, 0, rn);
+                copy_to(
+                    &mut dd.repl_index,
+                    &d.repl_index,
+                    INDEX_ENTRY_BYTES * REPL_E,
+                    d.repl_index.len(),
+                );
+                copy_to(&mut dd.trig_index, &d.trig_index, 0, tn);
+                copy_to(
+                    &mut dd.trig_index,
+                    &d.trig_index,
+                    INDEX_ENTRY_BYTES * TRIG_E,
+                    d.trig_index.len(),
+                );
                 // `derived`'s slot regions up to both of its marks.
                 let dh = derived_high(d).max(derived_high(dd)).min(S);
-                copy_to(&mut dd.chars, &d.chars, 0, 48 * dh);
+                copy_to(&mut dd.chars, &d.chars, 0, ChEntry::SIZE * dh);
                 copy_to(&mut dd.dirty, &d.dirty, 0, 8 * dh);
                 copy_to(&mut dd.dirty, &d.dirty, 8 * S, d.dirty.len());
                 let sw = 8 * words(dh);

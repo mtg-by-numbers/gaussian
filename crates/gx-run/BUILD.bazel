@@ -1,0 +1,40 @@
+load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//tools/build:card_data.bzl", "ORACLE", "gx_census")
+load("//tools/build:tests.bzl", "gx_tests")
+
+DEPS = [
+    "//crates/gx-policy:gx_policy",
+    "//crates/gx-bench:gx_bench",
+    "//crates/gx-encode:gx_encode",
+    "//crates/gx-core:gx_core",
+    "//crates/gx-state:gx_state",
+    "//crates/gx-alloc:gx_alloc",
+    "//crates/gx-front:gx_front",
+    "//crates/gx-search:gx_search",
+    "//crates/gx-view:gx_view",
+    "//crates/gx-prog:gx_prog",
+]
+
+rust_library(
+    name = "gx_run",
+    srcs = glob(["src/**/*.rs"]),
+    compile_data = glob(["src/**"], exclude = ["src/**/*.rs"], allow_empty = True),
+    deps = DEPS,
+    visibility = ["//visibility:public"],
+)
+
+# The shared census (D-AP12): the kit plays real-card Commander games through
+# `gx-bench`'s `link::Pool::load`, which reads the lowered table and verdicts caches.
+gx_census(
+    name = "census_table",
+    tool = "//crates/gx-front:gx_census",
+    oracle = ORACLE,
+)
+
+gx_tests(
+    lib = ":gx_run",
+    card_data = ["botkit", "outside_bot"],
+    census_data = ["botkit", "outside_bot"],
+    oracle = ORACLE,
+    deps = DEPS,
+)

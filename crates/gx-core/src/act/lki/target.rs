@@ -30,7 +30,7 @@ use crate::act::ActError;
 /// The most target LKI entries a `Resolve` frame holds (`lki_n`, at most 8).
 pub(super) const MAX_TARGETS: usize = 8;
 
-/// One captured target image: tail entry `i` and its 32-word staged `Lki`
+/// One captured target image: tail entry `i` and its 36-word staged `Lki`
 /// (CR 608.2h).
 #[derive(Clone, Copy)]
 pub(in crate::act) struct TargetSnap {

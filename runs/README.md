@@ -20,7 +20,7 @@ decks = ["001", "002", "004", "005"]   # four deck stems
 lists = "ids"                          # ids | names
 standins = true                        # stand in for cards that do not compile
 orders = "cyclic"                      # cyclic | all | ["0123", "1032"]
-seeds = [1, 2000]                      # inclusive
+seeds = [1, 2000]                      # inclusive; or pairs = K, see "Match keys"
 cap = 20000                            # decisions per game; past it the game is a loop
 out = "out/m1-soak.jsonl"              # relative to the run file unless absolute
 metrics = false                        # true: per-seat metrics tables on stderr (actions, attack and target matrices,
@@ -59,6 +59,41 @@ seed). The four seats name one policy; mixed seats are refused (exit 2). Others 
 name and are refused until they do. `search` is a seat that runs `gx-search` (below, "Search
 settings"); the seats that do not search still name one policy, and continuous mode plays no
 search seat yet.
+
+## Match keys
+
+The match vocabulary other engines' play drivers share, as `[run]` keys. They map onto
+the keys above and add no setting of their own; a combination that would name one thing
+twice is refused with `file:line`. Parser and tests: `examples/play/spec.rs`.
+
+| Key | Meaning |
+|---|---|
+| `pairs = K` | `seeds = [first, first + K - 1]`; `first_seed` (default 0) names `first`. Refused with `seeds`; `first_seed` is refused without `pairs`. |
+| `seat_swap = true` | `[game] seats = 2` only: each seed plays orders `0123` and `1023`, so each of the two decks is dealt to both seat positions on the same seed. `false` plays `0123` alone. Refused with `orders`. |
+| `a`, `b` | policy specs for seat 0 and seat 1 of a two-seat run (`[game] seats = 2`); seats 2 and 3 take `b`'s and are never dealt. Both or neither; refused with `[[seat]]`. |
+| `max_decisions = N` | the decision cap, exactly `cap`. Refused with `cap`. |
+| `max_turns = N` | read, and refused unless it is the turn cap the runner has (`game::TURNS`, 240): the turn cap is not settable yet. |
+
+The match keys are not read in continuous mode.
+
+`seat_swap` swaps the decks between the seat positions; a seat keeps its policy. Each
+policy therefore plays each deck once per seed, but the two games of a pair are not the
+same deal (a deal is a function of the seed and the seat position's deck). Moving a policy
+between seat positions on one deal needs a per-game seat table in the runner and is not
+built.
+
+### Policy specs
+
+| Spec | Plays |
+|---|---|
+| `random` | the `uniform` policy |
+| `pimc:sims=N:depth=D:closedlist` | a search seat with `strategy = "flat"`, `sims = N`, `max_steps = D`; every other setting at its default. The parts after `pimc:` may come in any order, each once. |
+
+`closedlist` is the only world: every `gx-search` world is dealt from what the searching
+seat may know. `truelist` and `peek` (worlds that reveal hidden cards) are refused by name,
+as is any other word, and any other spec. `depth` is the search's walk cap in steps; it is
+the knob the flat search has for how far a simulation plays, not a count of turns.
+Determinism: see "The search determinism contract" in `docs/seeding.md`.
 
 ## Search settings
 
@@ -143,6 +178,7 @@ file is bad, 3 the card data is missing (never a silent pass).
 |---|---|---|---|
 | `smoke.toml` | id lists, cyclic orders, seeds 1..16 | no loops, no panics, same at 1 and 4 workers | played by `tests/play_suites.rs` |
 | `search-smoke.toml` | one tree search seat at 8 simulations against three `commander` seats, two orders, seeds 1..2 | no loops, panics or errors, same at 1 and 2 workers | one game played by `tests/play_suites.rs` |
+| `pairs-smoke.toml` | a flat search seat (`pimc`) against `random`, two decks in both seat positions, `pairs = 2` | no loops, panics or errors, same at 1 and 2 workers | played by `tests/play_suites.rs` |
 | `continuous.toml` | three tables, 2000 seeds per table, order and cycle, forever | no loops, panics, errors or replay mismatches | a local service (see "Continuous soak" in `docs/bench/methods.md`) |
 | `m1-soak.toml` | id lists, cyclic orders, seeds 1..2000 | no loops, panics or errors | by hand |
 | `m1-soak-names.toml` | name lists, all 24 orders, seeds 1..300 | the same | by hand |

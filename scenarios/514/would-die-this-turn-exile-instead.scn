@@ -1,0 +1,70 @@
+# "Deal damage to target creature. If that creature would die this turn, exile
+# it instead.": the spell's resolution creates a replacement for the turn
+# (CR 614.1a), a body shield row on that one creature. The damage is marked
+# first, state-based actions then destroy the creature, and the replacement
+# changes the destination of that move: it is exiled and never reaches the
+# graveyard (CR 614.6). (a) Three damage to a 3-toughness creature exiles it.
+# (b) One damage to another creature leaves it alive; the row ends in that
+# turn's cleanup (CR 514.2), so when the creature is destroyed in a later turn
+# it dies to the graveyard as usual.
+scenario would-die-this-turn-exile-instead
+cites 514.2
+source cr-rule 614.6
+seats 4
+format commander
+tag replace zone
+def "Pyre Smite" instant cost {0} target creature does "DEAL_DAMAGE ctx.self, r0, #3; SHIELD r0, #65535; RET" replacement-routine die-exile
+def "Pyre Singe" instant cost {0} target creature does "DEAL_DAMAGE ctx.self, r0, #1; SHIELD r0, #65535; RET" replacement-routine die-exile
+def "Moss Boar" creature 3/3
+
+[setup]
+card p2 battlefield "Moss Boar" as @boar1
+card p2 battlefield "Moss Boar" as @boar2
+card p1 hand "Pyre Smite" as @smite
+card p1 hand "Pyre Singe" as @singe
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @smite target @boar1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stale @boar1
+count p2 exile 1
+count p2 graveyard 0
+
+[actions]
+p1 cast @singe target @boar2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @boar2 battlefield
+damage @boar2 1
+
+[actions]
+# The turn ends: cleanup removes the damage and ends the replacement together
+# (CR 514.2).
+p1 pass-to p2 main1
+
+[expect]
+zone @boar2 battlefield
+damage @boar2 0
+
+[actions]
+p2 op DESTROY @boar2
+
+[expect]
+stale @boar2
+count p2 exile 1
+count p2 graveyard 1

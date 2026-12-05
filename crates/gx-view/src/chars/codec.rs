@@ -1,4 +1,4 @@
-//! `gx-view::chars::codec`: one slot's 48-byte `chars` entry, read and written
+//! `gx-view::chars::codec`: one slot's 56-byte `chars` entry, read and written
 //! at its generated offsets (06-ch-entry); moved out of `chars.rs` by Seams 3,
 //! no change.
 
@@ -6,7 +6,7 @@ use crate::derive::View;
 use gx_state::store::d06_layers::ChEntry;
 
 /// The `flags` byte of slot `slot`'s entry in `b` alone, at its generated
-/// offset (06-ch-entry), without decoding the other 47 bytes: the index
+/// offset (06-ch-entry), without decoding the other 55 bytes: the index
 /// refreshes read only `LOST_ALL` (CR 613.1f). 0 past the end, as [`entry_at`].
 pub(crate) fn flags_at(b: &[u8], slot: usize) -> u8 {
     b.get(ChEntry::SIZE * slot + core::mem::offset_of!(ChEntry, flags))
@@ -15,7 +15,7 @@ pub(crate) fn flags_at(b: &[u8], slot: usize) -> u8 {
 }
 
 /// The layer-2 `controller` nibble of slot `slot`'s entry alone, at its
-/// generated offset (06-ch-entry), without decoding the other 47 bytes:
+/// generated offset (06-ch-entry), without decoding the other 55 bytes:
 /// `control::follow::sync` reads only this field (CR 613.1b). Same `None`
 /// rules as [`get`](super::get).
 pub fn controller_at(v: &View<'_>, slot: usize) -> Option<u8> {
@@ -35,7 +35,7 @@ pub fn controller_at(v: &View<'_>, slot: usize) -> Option<u8> {
 }
 
 /// Slot `slot`'s `spill` head and `granted` count from `b` alone, at their
-/// generated offsets (06-ch-entry), without decoding the other 46 bytes:
+/// generated offsets (06-ch-entry), without decoding the other 54 bytes:
 /// the granted-trigger pool's readers (CR 113.10) look at these two fields
 /// and nothing else. `(0, 0)` past the end, as [`entry_at`].
 pub(crate) fn grants_at(b: &[u8], slot: usize) -> (u16, u8) {
@@ -64,7 +64,7 @@ pub(crate) fn entry_at(b: &[u8], slot: usize) -> ChEntry {
     }
 }
 
-/// The entry the 48 bytes `x` hold, at the generated offsets (06-ch-entry).
+/// The entry the 56 bytes `x` hold, at the generated offsets (06-ch-entry).
 /// Every byte is one field's, so `decode` and [`encode`] are inverse:
 /// two entries are equal exactly when their encodings are.
 pub(super) fn decode(x: &[u8; ChEntry::SIZE]) -> ChEntry {
@@ -92,21 +92,24 @@ pub(super) fn decode(x: &[u8; ChEntry::SIZE]) -> ChEntry {
         toughness: u16_at(26) as i16,
         r#gen: u16_at(28),
         changed: u16_at(30),
-        subtypes: [u16_at(32), u16_at(34), u16_at(36), u16_at(38)],
-        spill: u16_at(40),
-        mana_value: byte(42),
-        bits_controller: byte(43),
-        flags: byte(44),
-        text_map: byte(45),
-        granted: byte(46),
-        protection: byte(47),
+        subtypes: core::array::from_fn(|k| u16_at(32 + 2 * k)),
+        spill: u16_at(48),
+        mana_value: byte(50),
+        bits_controller: byte(51),
+        flags: byte(52),
+        text_map: byte(53),
+        granted: byte(54),
+        protection: byte(55),
     }
 }
 
-/// The 48 bytes of entry `e` at the generated offsets (06-ch-entry).
+// The literal offsets `decode` reads are the generated ones (06-ch-entry).
+const _: () = assert!(core::mem::offset_of!(ChEntry, spill) == 48 && ChEntry::SIZE == 56);
+
+/// The 56 bytes of entry `e` at the generated offsets (06-ch-entry).
 pub(super) fn encode(e: &ChEntry) -> [u8; ChEntry::SIZE] {
     let mut x = [0u8; ChEntry::SIZE];
-    let mut w = Vec48 { b: &mut x, at: 0 };
+    let mut w = EntryWriter { b: &mut x, at: 0 };
     w.put(&e.signature);
     w.put(&e.copy.to_le_bytes());
     w.put(&e.name.to_le_bytes());
@@ -139,15 +142,58 @@ pub(super) fn put_entry(b: &mut [u8], slot: usize, e: &ChEntry) {
     }
 }
 
-struct Vec48<'a> {
+struct EntryWriter<'a> {
     b: &'a mut [u8],
     at: usize,
 }
-impl Vec48<'_> {
+impl EntryWriter<'_> {
     fn put(&mut self, x: &[u8]) {
         if let Some(d) = self.b.get_mut(self.at..self.at + x.len()) {
             d.copy_from_slice(x);
         }
         self.at += x.len();
+    }
+}
+
+/// Slot `slot`'s entry bytes in `b`, zero past the end (as [`entry_at`]).
+pub(super) fn bytes_at(b: &[u8], slot: usize) -> [u8; ChEntry::SIZE] {
+    b.get(ChEntry::SIZE * slot..)
+        .and_then(|x| x.first_chunk::<{ ChEntry::SIZE }>())
+        .copied()
+        .unwrap_or([0; ChEntry::SIZE])
+}
+
+/// The `gen` and `changed` bytes: the entry's history, which one buffer's
+/// past writes and a row moved from another buffer keeps (`adopt_row`).
+const HISTORY: core::ops::Range<usize> =
+    core::mem::offset_of!(ChEntry, r#gen)..core::mem::offset_of!(ChEntry, changed) + 2;
+
+/// Copies `from`'s `gen` and `changed` bytes into `to`.
+pub(super) fn copy_history(from: &[u8; ChEntry::SIZE], to: &mut [u8; ChEntry::SIZE]) {
+    if let (Some(t), Some(f)) = (to.get_mut(HISTORY), from.get(HISTORY)) {
+        t.copy_from_slice(f);
+    }
+}
+
+/// Writes `gen` and `changed` into `x` at their offsets, as [`encode`] does.
+pub(super) fn set_history(x: &mut [u8; ChEntry::SIZE], r#gen: u16, changed: u16) {
+    let g = core::mem::offset_of!(ChEntry, r#gen);
+    let c = core::mem::offset_of!(ChEntry, changed);
+    if let Some(b) = x.get_mut(g..g + 2) {
+        b.copy_from_slice(&r#gen.to_le_bytes());
+    }
+    if let Some(b) = x.get_mut(c..c + 2) {
+        b.copy_from_slice(&changed.to_le_bytes());
+    }
+}
+
+/// Writes the entry bytes `x` as slot `slot`'s entry; nothing past the end (as
+/// [`put_entry`]).
+pub(super) fn put_bytes(b: &mut [u8], slot: usize, x: &[u8; ChEntry::SIZE]) {
+    if let Some(d) = b
+        .get_mut(ChEntry::SIZE * slot..)
+        .and_then(|d| d.first_chunk_mut::<{ ChEntry::SIZE }>())
+    {
+        *d = *x;
     }
 }

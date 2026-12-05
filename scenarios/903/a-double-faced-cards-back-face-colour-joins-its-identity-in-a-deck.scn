@@ -1,0 +1,28 @@
+# A card's colour identity includes the back face of a double-faced card (CR
+# 903.4d): this card's front face is white and its back face black, so under a
+# white commander it is outside the identity and the deck is refused; a deck
+# of white-identity cards only is legal.
+scenario a-double-faced-cards-back-face-colour-joins-its-identity-in-a-deck
+cites 903.4d
+source cr-rule 903.4d
+seats 4
+format commander
+tag commander deck faces
+def "White Chief" oracle 8a0e35ac-6c03-4922-b3b4-e419419fe3d7
+def "Back Face Card" oracle 7552a9b4-b82f-491f-ad52-e271cf730211
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+commander p1 "White Chief"
+card p1 library "Pale Field" x 98
+card p1 library "Back Face Card"
+commander p2 "White Chief"
+card p2 library "Pale Field" x 99
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+deck p1 identity
+deck p2 legal

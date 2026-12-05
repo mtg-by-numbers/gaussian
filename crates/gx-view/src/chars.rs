@@ -151,7 +151,7 @@ pub fn get(v: &View<'_>, slot: usize) -> Option<ChEntry> {
     (slot < v.s).then(|| entry_at(v.chars, slot))
 }
 
-/// The entry a 48-byte copy holds (an LKI record's `chars_copy`, D17).
+/// The entry a 56-byte copy holds (an LKI record's `chars_copy`, D17).
 pub fn from_bytes(b: &[u8]) -> ChEntry {
     entry_at(b, 0)
 }
@@ -437,6 +437,10 @@ fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Option<[i16; 3]
         Op::RemoveAll => {
             x.protection = 0;
             set_field(&mut s, sig::KEYWORDS, 48, 0);
+            // CR 113.12: a set colour is not an ability; a mutant strips it too.
+            if gx_state::mutant::on("remove-all-strips-set-colours") {
+                set_field(&mut s, sig::COLOURS, 8, 0);
+            }
             x.flags |= ch_flag::LOST_ALL;
         }
         Op::SetPt => (x.power, x.toughness) = (pp, tt),

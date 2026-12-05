@@ -1,0 +1,51 @@
+# A trigger's condition names its event (CR 603.1): "whenever a card is put
+# into a graveyard from a library" matches a milled card, tested as the card
+# was before the move, in the library. A creature destroyed on the battlefield
+# and a spell that goes from the stack to the graveyard are moves to a
+# graveyard too, but neither came from a library, so the watcher stays quiet.
+scenario a-milled-card-triggers-a-library-to-graveyard-watcher
+cites 603.1
+source cr-rule 603.1
+seats 2
+format duel
+tag trigger zone look-back
+def "Stand-in Sieve" enchantment triggered to-graveyard from "in-library" "GAIN_LIFE ctx.controller, #1; RET"
+def "Field Hound" creature cost {0} 2/2
+def "Smash" sorcery cost {0} target creature does "DESTROY r0; RET"
+def "Grave Dig" sorcery cost {0} does "MILL ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Stand-in Sieve"
+card p1 battlefield "Field Hound" as @hound
+card p1 hand "Smash" as @smash
+card p1 hand "Grave Dig" as @dig
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# A destroyed creature and the resolving spell both reach the graveyard, but
+# not from a library: no life.
+[actions]
+p1 cast @smash target @hound
+p1 pass
+p2 pass
+
+[expect]
+zone @hound graveyard
+zone @smash graveyard
+life p1 20
+decision p1 priority main1
+
+# A milled card comes from the library: the watcher gains its controller 1.
+[actions]
+p1 cast @dig
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+count p1 library 4
+life p1 21
+decision p1 priority main1

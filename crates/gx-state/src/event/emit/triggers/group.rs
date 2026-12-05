@@ -242,16 +242,13 @@ impl<B: MarkOps> Regions<'_, B> {
     /// in `claimed`.
     fn lki_find_not(&self, img: &[u8; Lki::SIZE], claimed: &[HoldSlot]) -> Option<(usize, bool)> {
         let rows = self.lki.len();
-        let want = lki_from_bytes(img);
+        let old = image_old(img);
         let shared = used_rows(self.lki_free, rows).find(|&i| {
             self.lki.get(i).is_some_and(|l| {
-                l.old == want.old && {
-                    let mut w = want;
-                    w.refs = l.refs;
-                    l.refs < u8::MAX - 1
-                        && image_eq(l, &w)
-                        && !claimed.iter().any(|c| !c.fresh && c.row == i)
-                }
+                l.old == old
+                    && l.refs < u8::MAX - 1
+                    && image_eq(l, &lki_from_bytes(img))
+                    && !claimed.iter().any(|c| !c.fresh && c.row == i)
             })
         });
         if let Some(i) = shared {

@@ -285,9 +285,9 @@ impl Active {
             toughness,
             mana_value: f.mana_value,
             subtypes: if self.subtypes && face_down.is_none() {
-                prog.subtypes(card, face)
+                gx_prog::filter::object_subtypes(prog.subtypes(card, face))
             } else {
-                [0; gx_prog::filter::SUBTYPE_CELLS]
+                [0; gx_prog::filter::OBJECT_SUBTYPE_CELLS]
             },
             obj: 0,
             commander,
@@ -322,7 +322,7 @@ impl Active {
             subtypes: if self.subtypes {
                 chars::subtypes(prog, &e)
             } else {
-                [0; gx_prog::filter::SUBTYPE_CELLS]
+                [0; gx_prog::filter::OBJECT_SUBTYPE_CELLS]
             },
             obj: o.to_u32(),
             // CR 903.3: the spell's slot keeps the marker on the stack.

@@ -3,7 +3,7 @@
 //!
 //! Design: [13-multiplayer.md](../../../../../docs/hld/13-multiplayer.md).
 
-use gx_state::event::emit::{controller, dur, shield_dur};
+use gx_state::event::emit::{controller, dur, shield_dur, shield_flag};
 use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -94,7 +94,10 @@ pub fn shield_ends<G: GameStore>(
                 }
                 Ends::Cleanup => {
                     let sl = slots.get_or_insert_with(|| g.facts().slots);
-                    dur(sh) == shield_dur::END_OF_TURN || !recipient_lives(sh.recipient, sl)
+                    (dur(sh) == shield_dur::END_OF_TURN
+                        && !(sh.flags & shield_flag::BODY != 0
+                            && gx_state::mutant::on("created-row-outlives-turn")))
+                        || !recipient_lives(sh.recipient, sl)
                 }
                 Ends::TurnBegins(seat) => {
                     dur(sh) == shield_dur::UNTIL_YOUR_NEXT_TURN && controller(sh) == seat

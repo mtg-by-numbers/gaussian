@@ -35,7 +35,7 @@ macro_rules! scratch {
             #[repr(C)]
             #[derive(Clone, Copy)]
             pub struct Scratch {
-                /// Layer walk copies: working `ChEntry` per object in R (06): 48 B x S.
+                /// Layer walk copies: working `ChEntry` per object in R (06): 56 B x S.
                 pub walk: [ChEntry; S],
                 /// Layer walk started bits (06): S/2 bits.
                 pub walk_started: [u32; S / 64],
@@ -54,7 +54,7 @@ macro_rules! scratch {
                 pub nodes: [FlowNode; S],
                 /// Combat solver arcs (10): 12 B x 8S.
                 pub arcs: [FlowArc; 8 * S],
-                /// ETB projection (07): 48 B x S/32.
+                /// ETB projection (07): 56 B x S/32.
                 pub etb: [ChEntry; S / 32],
                 /// Legal list action codes (04): 4 B x 1,024.
                 pub legal: [u32; 1024],
@@ -66,7 +66,7 @@ macro_rules! scratch {
                 pub staging: [u16; S],
                 /// Batch phase 1 staged rows (03): 16 B x S/2.
                 pub staged: [Event; S / 2],
-                /// Batch phase 2 LKI copies (03, 08): 48 B x S/8, 20 per seat.
+                /// Batch phase 2 LKI copies (03, 08): 56 B x S/8, 20 per seat.
                 /// 01 "Bookkeeping worst cases": the wipe's 10 departures per
                 /// seat, twice over for a batch that also moves 10 objects per
                 /// seat out of a graveyard (leaves-the-graveyard looks back too,

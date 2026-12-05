@@ -125,6 +125,57 @@ pub fn arg(v: &Value, st: &Subtypes) -> Option<u64> {
     }
 }
 
+/// The refusal of a count [`arg`] cannot pack: the shape the count reads that
+/// no count code carries, by name, else the general `engine:cda count`. A
+/// colour is not a code (CR 105.1, 604.3a), nor is the colour a permanent
+/// chose as it entered (CR 607.2), nor is every player's hand (CR 402.1).
+pub fn refusal(v: &Value) -> Refusal {
+    let mut sets = Vec::new();
+    match v {
+        Value::Count(s) => sets.push(&**s),
+        Value::Expr(e) => {
+            if let Expr::Add(Value::Count(a), Value::Count(b)) = &**e {
+                sets.extend([&**a, &**b]);
+            }
+        }
+        _ => {}
+    }
+    for s in sets {
+        let ObjSet::Zone {
+            zone,
+            players,
+            filter,
+        } = s
+        else {
+            continue;
+        };
+        if *zone == Zone::Hand && matches!(players, Some(PlayerSet::All)) {
+            return "engine:cda count all hands".into();
+        }
+        if reads(filter, &|f| matches!(f, Filter::ChosenColour)) {
+            return "engine:cda count chosen colour".into();
+        }
+        if reads(filter, &|f| {
+            matches!(
+                f,
+                Filter::Colour(_) | Filter::Colourless | Filter::Multicoloured
+            )
+        }) {
+            return "engine:cda count colour".into();
+        }
+    }
+    ATOM.into()
+}
+
+/// Whether `f`, or a filter it combines, is one `is` names.
+fn reads(f: &Filter, is: &dyn Fn(&Filter) -> bool) -> bool {
+    match f {
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(|x| reads(x, is)),
+        Filter::Not(b) => reads(b, is),
+        x => is(x),
+    }
+}
+
 /// The `arg` of a static pump whose two sides are the one count `power`
 /// (CR 613.4c): the part adds `n` to power and to toughness. The greatest
 /// mana value among the controller's commanders is the other amount this

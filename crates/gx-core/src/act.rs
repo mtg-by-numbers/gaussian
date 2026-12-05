@@ -91,9 +91,11 @@ pub(crate) mod entering;
 mod listen;
 pub(crate) mod lki;
 mod quiet;
+pub mod shuffle;
 mod tally;
 mod toxic;
-use quiet::{emit_rows, empty_batch, quiet};
+use quiet::{emit_rows, empty_batch, leave_combat, quiet};
+use shuffle::{Pay, ShuffleSource};
 pub mod observe;
 
 pub(crate) use lki::{ability_source_lki, held_lki, held_lki_owner, lki_card_slot};
@@ -151,6 +153,24 @@ where
     G::Derived: Buffer,
     O: observe::Observe + ?Sized,
 {
+    act_shuffled::<J, L, G, O>(g, d, log, pcx, (p, None), obs)
+}
+
+/// [`act_observed`] with the chance source `shuf` a library-joining
+/// replacement draws its shuffle from ([`shuffle`]; `None` leaves the draw to
+/// the store's own generator).
+pub fn act_shuffled<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    pcx: &mut PullCx<'_>,
+    (p, shuf): (Proposal<'_>, Option<&dyn ShuffleSource>),
+    obs: &mut O,
+) -> Result<Acted, ActError>
+where
+    G::Derived: Buffer,
+    O: observe::Observe + ?Sized,
+{
     let batch = g.regions().header.batch_next;
     let scan = entering::any(g, pcx.prog, p.events); // CR 614.12, 111.8: own entries, grants or stranded tokens stage it
     if p.own.is_empty() && !scan.any() {
@@ -179,6 +199,7 @@ where
                 payload: p.payload,
                 obs,
                 phase1: false,
+                shuf,
             };
             commit::<J, L, G, O>(g, d, log, pcx, p.events, batch, run)?;
             return Ok(Acted::Done {
@@ -189,7 +210,7 @@ where
         }
     }
     let mut rows = replace::take_rows(&mut pcx.work)?;
-    let out = phase1_with::<J, L, G, O>(g, d, log, pcx, &mut rows, (p, batch, scan), obs);
+    let out = phase1_with::<J, L, G, O>(g, d, log, pcx, &mut rows, (p, batch, scan, shuf), obs);
     pcx.work.put_repl(rows.into_buf());
     out
 }
@@ -200,7 +221,12 @@ fn phase1_with<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     log: &mut L,
     pcx: &mut PullCx<'_>,
     rows: &mut Rows<'_>,
-    (p, batch, scan): (Proposal<'_>, u16, entering::Scan),
+    (p, batch, scan, shuf): (
+        Proposal<'_>,
+        u16,
+        entering::Scan,
+        Option<&dyn ShuffleSource>,
+    ),
     obs: &mut O,
 ) -> Result<Acted, ActError>
 where
@@ -218,6 +244,7 @@ where
         payload: p.payload,
         obs,
         phase1: true,
+        shuf,
     };
     finish_observed::<J, L, G, O>(g, d, log, pcx, rows, (batch, choosing), run)
 }
@@ -237,6 +264,7 @@ struct Run<'a, O: ?Sized> {
     payload: &'a [u16],
     obs: &'a mut O,
     phase1: bool,
+    shuf: Option<&'a dyn ShuffleSource>,
 }
 
 /// Where phase 1 resumes: the batch, the row, and the entry the decider chose.
@@ -259,7 +287,7 @@ pub(crate) fn commit_done<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source
     pcx: &mut PullCx<'_>,
     rows: &Rows<'_>,
     batch: u16,
-    payload: &[u16],
+    (payload, shuf): (&[u16], Option<&dyn ShuffleSource>),
 ) -> Result<Acted, ActError>
 where
     G::Derived: Buffer,
@@ -268,6 +296,7 @@ where
         payload,
         obs: &mut observe::NoObserve,
         phase1: true,
+        shuf,
     };
     commit::<J, L, G, observe::NoObserve>(g, d, log, pcx, rows.rows(), batch, run)?;
     Ok(Acted::Done {
@@ -420,32 +449,6 @@ where
     commit_rows::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat, &pre))
 }
 
-/// The combat check's rows, emitted and observed (phase 4) until `chars`
-/// leaves none, inside the batch's guard.
-fn leave_combat<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
-    g: &mut G,
-    d: &mut G::Derived,
-    log: &mut L,
-    pcx: &mut PullCx<'_>,
-    (batch, payload): (u16, &[u16]),
-    matches: &mut crate::trigger::Matches,
-) -> Result<(), ActError>
-where
-    G::Derived: Buffer,
-{
-    loop {
-        pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-        let mut out = [Event::ZERO; 16];
-        let k = crate::control::combat::removals(g, &d.view(), &mut out);
-        let Some(gone) = out.get(..k).filter(|x| !x.is_empty()) else {
-            return Ok(());
-        };
-        emit_rows::<J, L, G>(g, d, log, gone, batch, payload)?;
-        crate::trigger::after_write::<J, L, G>(g, d, log, pcx, (gone, &[]), batch, matches)
-            .map_err(ActError::Trigger)?;
-    }
-}
-
 fn commit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     g: &mut G,
     d: &mut G::Derived,
@@ -492,6 +495,10 @@ where
     O: observe::Observe + ?Sized,
 {
     let stamped = |ev: &Event| Event { batch, ..*ev };
+    let pay = Pay {
+        words: run.payload,
+        shuf: run.shuf,
+    };
     for i in 0..rows.len() {
         let ev = resolved(g, rows, i, batch);
         let lki = lki::lki_of(g, &ev);
@@ -510,7 +517,7 @@ where
         && snaps.is_empty()
         && listen::unheard(&*g, &mut *d, pcx.prog, rows)
     {
-        quiet::<J, L, G>((g, d, log, pcx), rows, batch, (run.payload, pre))?;
+        quiet::<J, L, G>((g, d, log, pcx), rows, batch, (pay, pre))?;
         for ev in rows {
             run.obs.after_write(&stamped(ev));
         }
@@ -530,7 +537,7 @@ where
             commit_phases::<J, L, G>(
                 (g, d, log, pcx),
                 (rows, hosts, batch),
-                (run.payload, snaps, pre),
+                (pay, snaps, pre),
                 flags,
                 &mut matches,
             )
@@ -539,7 +546,7 @@ where
         commit_phases::<J, L, G>(
             (g, d, log, pcx),
             (rows, &[], batch),
-            (run.payload, snaps, pre),
+            (pay, snaps, pre),
             flags,
             &mut matches,
         )?;
@@ -555,7 +562,7 @@ where
 fn commit_phases<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     (g, d, log, pcx): (&mut G, &mut G::Derived, &mut L, &mut PullCx<'_>),
     (rows, hosts, batch): (&[Event], &[u32], u16),
-    (payload, snaps, pre): (&[u16], lki::Snaps<'_>, &tally::Pre),
+    (pay, snaps, pre): (Pay<'_>, lki::Snaps<'_>, &tally::Pre),
     (combat, inherent_dmg, siege_watch): (bool, bool, Option<&crate::trigger::siege::SiegeWatch>),
     matches: &mut crate::trigger::Matches,
 ) -> Result<(), ActError>
@@ -568,7 +575,7 @@ where
             take_batch(g, batch)?;
             lki::emit_snaps::<J, L, G>(g, d, log, snaps, batch)?;
         }
-        emit_rows::<J, L, G>(g, d, log, rows, batch, payload)?;
+        emit_rows::<J, L, G>(g, d, log, rows, batch, pay)?;
         tally::write::<J, L, G>((g, d, log, pcx), rows, batch, pre)?;
         let tri = (|| -> Result<(), crate::trigger::TrigError> {
             crate::trigger::pend::<J, L, G>(g, d, log, (rows, hosts), batch, matches)?;
@@ -601,7 +608,7 @@ where
         })();
         tri.map_err(ActError::Trigger)?;
         if combat {
-            leave_combat::<J, L, G>(g, d, log, pcx, (batch, payload), matches)?;
+            leave_combat::<J, L, G>(g, d, log, pcx, (batch, pay), matches)?;
         }
         Ok(())
     })();

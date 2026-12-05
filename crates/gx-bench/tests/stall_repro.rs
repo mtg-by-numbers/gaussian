@@ -89,7 +89,7 @@ fn ids(stem: &str) -> Result<String, String> {
 }
 
 /// The fingerprint of the card pool the stall tables below were recorded on.
-const POOL: &str = "c807fdebb92f4ab2";
+const POOL: &str = "2b2903a40942bc85";
 
 /// FNV-1a over `b`, folded into `h`.
 fn fnv(mut h: u64, b: &[u8]) -> u64 {
@@ -178,7 +178,7 @@ const NAMED: [Case; 5] = [
         policy: Policy::Commander,
         order: "3012",
         seed: 2133,
-        expect: Expect::Full("locked sets"),
+        expect: Expect::Ends,
     },
     Case {
         policy: Policy::Commander,
@@ -206,37 +206,35 @@ const NAMED: [Case; 5] = [
     },
 ];
 
-/// The sweep's other stalls (uniform policy, `runs/m1-soak.toml`'s decks, seeds 1 to
-/// 2,500 on main `144e4cec85`; the staging and view stalls re-found at seeds 1 to
-/// 4,000 on pool `7998ea82`, and the view and slot stalls at seeds 1 to 1,500
-/// on pool `c807fdeb`): one game per cause. The rest of each kind
-/// are counted in `.agy-pr.md`. Seed 95 no longer stalls on this pool; its
-/// #1994 stall lives on in [`BLOBS`] (seed 1620's view stall, a dependency
-/// trial past 32 members, is fixed by the windowed trial).
+/// The sweep's other stalls (uniform policy, `runs/m1-soak.toml`'s decks): the
+/// #1994 cases, which end on pool `2b2903a4` (the eight subtype cells, the
+/// windowed dependency trial and card changes), and one game per cause of the
+/// token-swarm stall that stays a declared, counted limit (D-CAP-1994b; 01
+/// "Failure modes"): no free slot, a full combat table, a full staging buffer.
 const FOUND: [Case; 9] = [
     Case {
         policy: Policy::Uniform,
-        order: "0123",
-        seed: 413,
-        expect: Expect::Ends,
+        order: "3012",
+        seed: 1052,
+        expect: Expect::Full("slots"),
     },
     Case {
         policy: Policy::Uniform,
         order: "0123",
         seed: 435,
+        expect: Expect::Ends,
+    },
+    Case {
+        policy: Policy::Uniform,
+        order: "2301",
+        seed: 2404,
+        expect: Expect::Full("combatants"),
+    },
+    Case {
+        policy: Policy::Uniform,
+        order: "3012",
+        seed: 1025,
         expect: Expect::Unseen("Staging"),
-    },
-    Case {
-        policy: Policy::Uniform,
-        order: "0123",
-        seed: 772,
-        expect: Expect::Ends,
-    },
-    Case {
-        policy: Policy::Uniform,
-        order: "0123",
-        seed: 2319,
-        expect: Expect::Ends,
     },
     Case {
         policy: Policy::Uniform,
@@ -260,28 +258,25 @@ const FOUND: [Case; 9] = [
         policy: Policy::Uniform,
         order: "3012",
         seed: 666,
-        expect: Expect::View("chars"),
+        expect: Expect::Ends,
     },
     Case {
         policy: Policy::Uniform,
         order: "2301",
         seed: 1085,
-        expect: Expect::Full("slots"),
+        expect: Expect::Ends,
     },
 ];
 
 /// Every repro file (`stall_repro/blob.rs`) and the outcome its replay
 /// must give. A file is named for the seed game it was cut from and the
 /// first eight digits of the [`POOL`] it was recorded on; the recorder
-/// (module doc) writes one per stalling seed case. A file outlives its seed:
-/// the #1994 staging stall (seed 95, pool `7998ea82`) replays here though
-/// its seed no longer stalls.
-const BLOBS: [(&str, &[u8], Expect); 5] = [
-    blob!("commander-3012-2133-c807fdeb", Expect::Full("locked sets")),
-    blob!("uniform-0123-435-c807fdeb", Expect::Unseen("Staging")),
-    blob!("uniform-3012-666-c807fdeb", Expect::View("chars")),
-    blob!("uniform-2301-1085-c807fdeb", Expect::Full("slots")),
-    blob!("uniform-0123-95-7998ea82", Expect::Unseen("Staging")),
+/// (module doc) writes one per stalling seed case. A file outlives its seed.
+/// Re-recorded under #1994's 72-byte LKI rows, which no older file decodes.
+const BLOBS: [(&str, &[u8], Expect); 3] = [
+    blob!("uniform-3012-1052-2b2903a4", Expect::Full("slots")),
+    blob!("uniform-2301-2404-2b2903a4", Expect::Full("combatants")),
+    blob!("uniform-3012-1025-2b2903a4", Expect::Unseen("Staging")),
 ];
 
 /// A case's repro file name, less `.blob`.
@@ -574,6 +569,8 @@ fn the_stalls_replay_from_state_blobs() {
 #[test]
 fn a_repro_this_build_cannot_read_is_an_error() {
     use gx_blob::StoreCodec;
+    // A view stall spells its view, as `Report::outcome` does (none is recorded now).
+    assert_eq!(want(Expect::View("chars")), "View(chars)");
     let file = BLOBS[0].1;
     let r = blob::read(file).expect("the recorded file reads");
     let bumped = |at: usize, why: &str| {

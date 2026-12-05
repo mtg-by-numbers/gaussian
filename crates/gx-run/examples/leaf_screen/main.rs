@@ -1,6 +1,6 @@
 //! `leaf_screen`: score a leaf formula against what happened, offline (LEAF-2).
 //!
-//! The paired harness (`examples/pair`) says whether a search seat wins more;
+//! The paired harness (`gx_run::pair`) says whether a search seat wins more;
 //! it needs hundreds of games per arm. This screen asks the two questions a
 //! leaf can be asked directly, on thousands of positions in minutes:
 //!
@@ -16,6 +16,7 @@
 //! leaf_screen --seeds 1..10 --arms plain,played,w1.0.3.1.2,played+settle --commit SHA
 //!             [--policy hbot] [--every 25] [--sib-every 12] [--sib-max 8] [--playouts 8]
 //!             [--playout-cap 6000] [--cap 20000] [--lists DIR] [--standins true] [--out PATH]
+//!             [--signals true]
 //! ```
 //!
 //! No log is read: a game is a pure function of its decks, its seed and its
@@ -44,24 +45,16 @@
 //! <stats>.<commander>` (as `pair`'s suffix), optionally `+settle`: the policy
 //! answers on until the stack is empty before the leaf is read.
 //!
+//! With `--signals true` each calibration position also writes the leaf's six
+//! signals, seat by seat, before and after a settle: the rows a weight row
+//! is fitted to offline.
+//!
 //! Output: one JSON line per row, in (seed, decision) order; the same seeds
 //! give the same bytes.
 
 gx_alloc::install!();
 
-#[allow(dead_code)]
-#[path = "../pair/arm.rs"]
-mod arm;
-#[allow(dead_code)]
-#[path = "../pair/game.rs"]
-mod game;
 mod metrics;
-#[allow(dead_code)]
-#[path = "../pair/search_arm.rs"]
-mod search_arm;
-#[allow(dead_code)]
-#[path = "../pair/stats.rs"]
-mod stats;
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -71,8 +64,9 @@ use game::{Live, N, Tables};
 use gx_core::control::DecisionKind;
 use gx_core::legal::{class, class_of};
 use gx_policy::seed;
+use gx_run::pair::{arm, game, search_arm, stats};
 use gx_search::determinise::Redeal;
-use gx_search::sim::leaf::{Leaf, POT, value_with};
+use gx_search::sim::leaf::{Leaf, POT, signals, value_with};
 use gx_search::sim::walk::searched;
 use gx_state::scratch::n4::Scratch;
 use gx_state::zone;
@@ -90,6 +84,7 @@ const USAGE: &str = "\
 usage: leaf_screen --seeds A..B --arms ARM[,ARM...] --commit SHA
                    [--policy NAME] [--every N] [--sib-every N] [--sib-max N] [--playouts R]
                    [--playout-cap N] [--cap N] [--lists DIR] [--standins true] [--out PATH]
+                   [--signals true]
 
   --arms      plain, played or w<life>.<hand>.<permanents>.<stats>.<commander>, each optionally +settle
   --policy    the policy at every seat and in every playout (hbot)
@@ -145,6 +140,7 @@ struct Args {
     cap: u64,
     lists: Option<PathBuf>,
     standins: bool,
+    signals: bool,
     out: Option<PathBuf>,
 }
 
@@ -168,6 +164,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
         cap: 20_000,
         lists: None,
         standins: false,
+        signals: false,
         out: None,
     };
     let mut seeds = None;
@@ -199,6 +196,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--cap" => a.cap = count(flag, value)?,
             "--lists" => a.lists = Some(PathBuf::from(value)),
             "--standins" => a.standins = value == "true",
+            "--signals" => a.signals = value == "true",
             "--out" => a.out = Some(PathBuf::from(value)),
             other => return Err(format!("{other}: not an option\n{USAGE}")),
         }
@@ -230,19 +228,20 @@ fn out_path(a: &Args) -> Result<PathBuf, String> {
 
 /// Four fresh arms of the screen's policy, reset for `seed`.
 fn policies<'p>(a: &Args, t: &'p Tables, seed: u64) -> Result<[Box<dyn arm::Arm + 'p>; N], String> {
-    let mut arms = arm::table(&a.policy, &a.policy, 0, &t.book, &t.facts)?;
+    let policies = gx_policy::Policies::builtin();
+    let mut arms = arm::table(&policies, &a.policy, &a.policy, 0, &t.book, &t.facts)?;
     for (s, p) in arms.iter_mut().enumerate() {
         p.reset(seed, s as u8);
     }
     Ok(arms)
 }
 
-/// `spec`'s shares at `live`, as fractions of the pot. A `+settle` arm lets
-/// fresh policies answer on a copy until the stack is empty (or the game is
-/// over, stalls, or [`SETTLE_CAP`] decisions pass) and scores the copy there.
-fn shares(a: &Args, t: &Tables, seed: u64, live: &Live, spec: &ArmSpec) -> [f64; N] {
+/// A copy of `live`; with `settle`, fresh policies answer on the copy until
+/// the stack is empty (or the game is over, stalls, or [`SETTLE_CAP`]
+/// decisions pass).
+fn copy_of(a: &Args, t: &Tables, seed: u64, live: &Live, settle: bool) -> Live {
     let mut copy = live.fork();
-    if spec.settle
+    if settle
         && !copy.over
         && let Ok(mut pols) = policies(a, t, seed)
     {
@@ -261,9 +260,45 @@ fn shares(a: &Args, t: &Tables, seed: u64, live: &Live, spec: &ArmSpec) -> [f64;
             }
         }
     }
+    copy
+}
+
+/// `spec`'s shares at `live`, as fractions of the pot; a `+settle` arm scores
+/// the settled copy.
+fn shares(a: &Args, t: &Tables, seed: u64, live: &Live, spec: &ArmSpec) -> [f64; N] {
+    let mut copy = copy_of(a, t, seed, live, spec.settle);
     let mut x = Box::new(Scratch::ZERO);
     let v = value_with(&copy.g, &mut copy.d, &t.book, &mut x, spec.leaf);
     core::array::from_fn(|s| v[s] as f64 / POT as f64)
+}
+
+/// `--signals true`: one row of the leaf's six signals at `live` (`x`) and at
+/// its settled copy (`xs`), seat by seat, with the mask of the seats that
+/// left. A weight row can then be fitted to the outcomes offline; the row is
+/// what `leaf::mix` reads, before any weight.
+fn signal_row(a: &Args, t: &Tables, seed: u64, live: &Live, text: &mut String) {
+    let _ = write!(
+        text,
+        "{{\"t\":\"g\",\"seed\":{seed},\"k\":{},\"left\":{},\"over\":{}",
+        live.decisions,
+        live.played().left,
+        live.over
+    );
+    for (key, settle) in [("x", false), ("xs", true)] {
+        let mut copy = copy_of(a, t, seed, live, settle);
+        let mut x = Box::new(Scratch::ZERO);
+        let g = signals(&copy.g, &mut copy.d, &t.book, &mut x);
+        let _ = write!(text, ",\"{key}\":[");
+        for (i, v) in [g.life, g.hand, g.permanents, g.stats, g.commander, g.stack]
+            .iter()
+            .enumerate()
+        {
+            let sep = if i > 0 { "," } else { "" };
+            let _ = write!(text, "{sep}{v:?}");
+        }
+        text.push(']');
+    }
+    text.push_str("}\n");
 }
 
 /// The candidates of a sibling row: `base` first, then the other listed
@@ -376,6 +411,9 @@ fn screen(
                 .map(|s| shares(a, t, seed, &live, s))
                 .collect();
             cal.push((live.decisions, per_arm));
+            if a.signals {
+                signal_row(a, t, seed, &live, &mut text);
+            }
         }
         let seat = usize::from(live.dec.answerer);
         let base = live.ask(t, seed, &mut *pols[seat], &codes);
@@ -553,11 +591,26 @@ mod tests {
             arm_spec("w1.2.1.1.2").unwrap().leaf.weights(),
             Weights::PLAIN
         );
+        // A sixth entry is the stack weight (LEAF-3); a seventh is refused.
+        let six = arm_spec("w1.2.1.1.2.4").unwrap().leaf.weights();
+        assert_eq!(
+            six,
+            Weights {
+                stack: 4,
+                ..Weights::PLAIN
+            }
+        );
+        assert_eq!(
+            arm_spec("w1.2.3.1.2.2").unwrap().leaf.weights(),
+            Weights::COUNTED
+        );
+        // a sixth entry is the stack weight (LEAF-3, #2304); a seventh is refused
+        assert!(arm_spec("w1.2.3.1.2.0").is_ok());
         for bad in [
             "",
             "leaf1",
             "w1.2.3.1",
-            "w1.2.3.1.2.0",
+            "w1.2.3.1.2.0.1",
             "w1.2.100.1.2",
             "w1..3.1.2",
             "plain+turn",

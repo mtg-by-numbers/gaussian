@@ -8,7 +8,7 @@
 //! The search's own simulations walk with `gx_policy::Heuristic` (D-SR4). The
 //! tree keeps the macro variant it chose at a declaration's first decision
 //! and plays the declaration's later decisions with `macro_step`, as the
-//! paired harness's search arm does (`gx-search/examples/pair/search_arm.rs`).
+//! paired harness's search arm does (`gx-run/src/pair/search_arm.rs`).
 //!
 //! A search's seed is `decision_seed(game seed, seat, ordinal)` over the
 //! seat's own decisions (`docs/seeding.md`), so a game stays a function of
@@ -17,18 +17,22 @@
 //! takes mutably.
 
 use gx_bench::transition::n4::RealWorld;
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use gx_core::control::{Decision, Outcome};
 use gx_policy::seed::decision_seed;
+use gx_search::determinise::St;
 use gx_search::sim::walk::searched;
 use gx_search::sim::{Never, Root, SearchCtx, flat};
 use gx_search::tree;
+use gx_search::tree::follow::{Follow, Live};
 use gx_search::tree::macros::{NO_STEP, Variant, declaration, macro_step};
 use gx_state::journal::{Full, NoJournal};
 
 use super::search::{Search, Strategy};
 
 /// What a search seat keeps over one game.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub struct Memory {
     /// The seat's last decision.
     prev: Option<Decision>,
@@ -36,6 +40,56 @@ pub struct Memory {
     decl: Option<Variant>,
     /// The seat's decisions so far: the decision seed's ordinal.
     ord: u64,
+    /// The payment plan the tree chose, being played (CR 605.3a, 601.2g-h).
+    follow: Follow,
+}
+
+impl Default for Memory {
+    fn default() -> Self {
+        Memory {
+            prev: None,
+            decl: None,
+            ord: 0,
+            follow: Follow::NONE,
+        }
+    }
+}
+
+// Process-wide counts over every search seat of the run, for the end-of-run line.
+static PLAN_SEATS: AtomicU64 = AtomicU64::new(0);
+static CHOSE_PLAN: AtomicU64 = AtomicU64::new(0);
+static PLAYED_PLAN: AtomicU64 = AtomicU64::new(0);
+static DROPPED_PLAN: AtomicU64 = AtomicU64::new(0);
+
+/// The run's payment-plan line, when a search seat searched plans.
+pub fn plans_line() -> Option<String> {
+    (PLAN_SEATS.load(Ordering::Relaxed) > 0).then(|| {
+        format!(
+            "payment plans: chosen {} followed {} dropped {}",
+            CHOSE_PLAN.load(Ordering::Relaxed),
+            PLAYED_PLAN.load(Ordering::Relaxed),
+            DROPPED_PLAN.load(Ordering::Relaxed)
+        )
+    })
+}
+
+/// The held plan's next code index at `d`, counting what the step reported.
+/// The step reads a copy of the store (it takes it by `&mut`; the game's own
+/// is only borrowed here), so the live game is untouched.
+fn follow_step(f: &mut Follow, g: &St, d: &Decision, codes: &[u32]) -> Option<u16> {
+    let mut copy = Box::new(*g);
+    let (step, live) = f.next(&mut copy, d, codes);
+    count_live(live);
+    step
+}
+
+/// Counts what a followed plan step reported.
+fn count_live(live: Option<Live>) {
+    match live {
+        Some(Live::Dropped) => DROPPED_PLAN.fetch_add(1, Ordering::Relaxed),
+        Some(_) => PLAYED_PLAN.fetch_add(1, Ordering::Relaxed),
+        None => 0,
+    };
 }
 
 /// Whether `d` continues the declaration `prev` was part of.
@@ -56,6 +110,12 @@ fn choose(w: &mut RealWorld, d: &Decision, s: &Search, m: &mut Memory, seed: u64
         };
     }
     m.decl = None;
+    if m.follow.holds() {
+        let step = follow_step(&mut m.follow, g, d, codes);
+        if step.is_some() {
+            return step;
+        }
+    }
     if !searched(d, m.prev.map(|p| (p.kind, p.answerer, p.frame))) {
         return None;
     }
@@ -73,6 +133,17 @@ fn choose(w: &mut RealWorld, d: &Decision, s: &Search, m: &mut Memory, seed: u64
             let o = tree::Searcher::new(program).run(&root, &cx, &s.config, &mut Never);
             if declaration(d) && o.searched {
                 m.decl = o.variant;
+            }
+            if s.config.payment_plans > 1 {
+                PLAN_SEATS.fetch_add(1, Ordering::Relaxed);
+            }
+            m.follow = Follow::start(&o, d);
+            if m.follow.holds() {
+                CHOSE_PLAN.fetch_add(1, Ordering::Relaxed);
+                let step = follow_step(&mut m.follow, g, d, codes);
+                if step.is_some() {
+                    return step;
+                }
             }
             Some(o.choice)
         }

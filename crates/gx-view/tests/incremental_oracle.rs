@@ -328,7 +328,9 @@ macro_rules! oracle {
                 let store = (hs..S).all(|i| g.slots[i] == St::EMPTY.slots[i]);
                 let hd = gx_state::event::EmitDerived::regions(d).high();
                 let bit = |b: &[u8], i: usize| b[i / 8] & (1 << (i % 8)) != 0;
-                let derived = d.chars[48 * hd..].iter().all(|&b| b == 0)
+                let derived = d.chars[gx_state::store::d06_layers::ChEntry::SIZE * hd..]
+                    .iter()
+                    .all(|&b| b == 0)
                     && d.dirty[8 * hd..8 * S].iter().all(|&b| b == 0)
                     && (hd..S).all(|i| !bit(&d.slot_marks, i) && !bit(&d.slot_marks, S + i));
                 store && derived && hd >= hs

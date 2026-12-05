@@ -137,7 +137,7 @@ mod subs;
 pub use codec::MAX_WORDS;
 pub use codes::{prop, seats};
 pub use operand::Operand;
-pub use subs::MAX_SUBS;
+pub use subs::{MAX_SUBS, OBJECT_SUBTYPE_CELLS, ObjectSubtypes, object_subtypes};
 
 /// The "attacking a seat" codes and the flag that reads them (CR 508.1b).
 pub mod defender;
@@ -156,9 +156,9 @@ pub const NO_PROTECTOR: u8 = u8::MAX;
 /// (a seat is 0 to 7, CR 102.1).
 pub const NO_DEFENDING: u8 = u8::MAX;
 
-/// Subtype id cells a face or a changed `chars` entry carries (CR 205.3):
-/// no card of the pinned release prints more than four; 0 is an empty
-/// cell (02 "Subtypes in faces and filters").
+/// Subtype id cells a face carries (CR 205.3): no card of the pinned release
+/// prints more than four; 0 is an empty cell (02 "Subtypes in faces and
+/// filters"). An object's cells are [`OBJECT_SUBTYPE_CELLS`].
 pub const SUBTYPE_CELLS: usize = 4;
 
 /// A subtype part's `arg` that means every creature type (CR 205.3m,
@@ -512,7 +512,7 @@ pub struct Candidate {
     pub mana_value: u8,
     /// Its subtype ids (CR 205.3), filled only for a filter that
     /// [reads them](Filter::reads_subtypes); empty cells 0.
-    pub subtypes: Subtypes,
+    pub subtypes: ObjectSubtypes,
     /// The candidate as an object reference (`ObjRef::to_u32`), compared whole
     /// against [`FilterCx::source`] ([`atom::SOURCE`]),
     /// [`FilterCx::source_card`] ([`atom::SOURCE_CARD`]), and

@@ -4,6 +4,9 @@
 // one line here and one in `mutant/ext.rs`.
 
 groups! {
+    eng_title_c::EngTitleC + HOMES + SCOPED + POINTS,
+    cr_compile_d::CrCompileD + HOMES + SCOPED,
+    eng_title_d::EngTitleD + HOMES + SCOPED + POINTS,
     life::Life + SCOPED,
     moves::Moves + HOMES,
     start::Start,
@@ -114,7 +117,7 @@ groups! {
     m1p_raid::M1pRaid + HOMES + SCOPED + PLAN,
     m1p_history::M1pHistory + HOMES + SCOPED + PLAN,
     m1p_copytok::M1pCopytok + HOMES + SCOPED + PLAN,
-    m1p_created::M1pCreated + HOMES + SCOPED + PLAN,
+    m1p_created::M1pCreated + HOMES + SCOPED + PLAN + POINTS,
     m1p_dmgrepl::M1pDmgrepl + HOMES + SCOPED + PLAN + POINTS,
     m1p_zonerepl::M1pZonerepl + HOMES + SCOPED + PLAN + POINTS,
     m1p_loyalty::M1pLoyalty + HOMES + SCOPED + PLAN,
@@ -171,4 +174,5 @@ groups! {
     eng_keyword::EngKeyword + HOMES + SCOPED + POINTS,
     eng_act_b::EngActB + HOMES + SCOPED + POINTS,
     eng_mana::EngMana + HOMES + SCOPED + POINTS,
+    eng_control::EngControl + HOMES + SCOPED + POINTS,
 }

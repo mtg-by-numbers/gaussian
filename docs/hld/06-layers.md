@@ -117,7 +117,7 @@ events in one frame step share one walk because nothing refreshes until a read.
 | Layer 1 inputs | face state in the store (face index, face-down profile, merge pile) plus copy effects; see [11-copy-faces](11-copy-faces.md) | card-state objects swapped in place (Forge, gorge) | one walk owns every characteristic, so copy and face changes are ordinary inputs with timestamps |
 | Text changes | compile tags every replaceable word in routines and filters as a **text slot**; layer 3 yields a small text map per object | rewrite the text and recompile | 612.2 changes words used in a rules role; a text slot is exactly such a word, and swapping operands needs no compiler at run time |
 | Durations | `CeRecord.dur_kind`; turn and step frames emit `CeEnd`; the observe step of `act` ends "for as long as" effects | prune inside the layer pass (phase.rs); a watch inside `emit` | the view stays a pure function of the store; ending an effect is a mutation (611.2b); `emit` never probes (D4), so the watch belongs to `act` |
-| `chars` coverage | one 48-byte entry per slot and a signature for every slot, with a spill pool for long lists | entries only for objects an effect reaches (a "trivial object" cap) | D9: the signature carries zone, controller and status bits no face table holds, and a cap turns a large token board into a stall |
+| `chars` coverage | one 56-byte entry per slot and a signature for every slot, with a spill pool for long lists | entries only for objects an effect reaches (a "trivial object" cap) | D9: the signature carries zone, controller and status bits no face table holds, and a cap turns a large token board into a stall |
 | Scratch | the walk's working copies in the per-thread `Scratch` | in `derived` | D2: dead between refreshes, so forking it is waste |
 | Simultaneous timestamps | APNAP, then each player's chosen order as a decision recorded in the blob | a fixed default | D15: 613.7m leaves the order to players |
 
@@ -149,7 +149,7 @@ Derived records:
 
 ![CeEntry, 32 bytes](img/06-ce-entry.svg)
 
-![ChEntry, 48 bytes](img/06-ch-entry.svg)
+![ChEntry, 56 bytes](img/06-ch-entry.svg)
 
 ![ChSpill, 16 bytes](img/06-ch-spill.svg)
 
@@ -179,7 +179,7 @@ LKI copy needs only the result. A committed list would cost a spill entry per
 prohibited object that `verify` must match, for no reader.
 
 Store records for last known information (D17): an LKI record copies the
-48-byte `chars` entry, and the departing object's spill chain is copied into
+56-byte `chars` entry, and the departing object's spill chain is copied into
 the store's own LKI spill pool, so no store record points into `derived`,
 which `verify` may renumber. The copied entry's `spill` field then names an
 `LkiSpill` id (0 none). Freeing the LKI record (its reference count reaches
@@ -187,9 +187,9 @@ zero) returns its chain to the pool's free list.
 
 Copying that chain is not built: no LKI copy holds a spill chain, because
 copying it is D-LKI3's question and the derived `chars` spill pool writes only
-the granted-trigger lists below (a layer-4 subtype change past the four inline
-cells is still a capacity stall, [02](02-ir-program-filters.md#failure-modes)).
-An LKI copy therefore keeps the four inline subtypes, and it copies neither
+the granted-trigger lists below (a layer-4 subtype change past the eight inline
+cells is a capacity stall, [02](02-ir-program-filters.md#failure-modes)).
+An LKI copy therefore keeps all eight inline subtype cells, and it copies neither
 pool link: its `spill` field names the store's own pool, and its `granted`
 count is zeroed, so a copy never claims a granted chain it does not hold
 ([facts.rs](../../crates/gx-state/src/facts.rs)).
@@ -644,7 +644,8 @@ types, the relation and the subtype packed from the counted set; `COUNT_HAND`
 for a hand; `COUNT_PLUS_YARD` for a battlefield count added to a graveyard
 count of one quality), and refuses the remaining CDA shapes by part
 (`engine:cda types`, `engine:cda creature types`, `engine:cda colours`, `engine:cda size`,
-`engine:cda count` for a count of any other shape, `engine:cda abilities`).
+`engine:cda count` for a count of any other shape, `engine:cda count colour`, `engine:cda count chosen colour`
+(a count that reads a colour) and `engine:cda count all hands` (every seat's hand), `engine:cda abilities`).
 
 #### Static conditions (CR 611.3a, 604.1)
 

@@ -145,7 +145,7 @@ fn mentions_source(f: &Filter) -> bool {
 /// choice (`spell_legs::MOVE_SELF`, `::MOVE_SELF_EXILE`, CR 602.2b, 608.2h).
 /// "Another", moving more than the source itself, other zones and other
 /// destinations stay refused.
-fn move_leg(
+pub(crate) fn move_leg(
     set: &ObjSet,
     count: u8,
     to: Destination,
@@ -523,13 +523,20 @@ pub(super) fn this_of(f: &Filter) -> (u8, Filter) {
 /// The event of a zone change (from, to), if the engine buckets it (03
 /// "Bucket keys").
 pub(super) fn zone_change(from: Option<Zone>, to: Zone) -> Result<On, Refusal> {
-    use Zone::{Battlefield, Exile, Graveyard, Hand};
+    use Zone::{Battlefield, Exile, Graveyard, Hand, Library};
     Ok(match (from, to) {
         (None, Battlefield) => On::Enter,
         (Some(Battlefield), Graveyard) => On::Die,
         (Some(Battlefield), Exile) => On::LeaveToExile,
         (Some(Battlefield), Hand) => On::LeaveToHand,
         (None, Graveyard) => On::ToGraveyard,
+        // CR 701.17a: a milled card is put into a graveyard from a library; the
+        // row hears the graveyard bucket and `trigger_row` adds the zone test.
+        (Some(Library), Graveyard) => On::ToGraveyard,
+        // The program's `On` has no event for a move into a library or out of
+        // one to anywhere but a graveyard.
+        (_, Library) => return Err("engine:zone change trigger to library".into()),
+        (Some(Library), _) => return Err("engine:zone change trigger from library".into()),
         _ => return Err("engine:zone change trigger".into()),
     })
 }

@@ -13,7 +13,7 @@
 //! or the slot itself, so those slots are pinned; a commander's marker moves
 //! with its card (CR 903.9b), so the pair must agree on the rest.
 
-use super::{codec, diff, put_entry};
+use super::{codec, diff};
 use crate::ce::{self, part::zone_bit};
 use crate::derive::{self, Buffer, Facts, Source, View, ViewId};
 use crate::{repl_index, trig_index};
@@ -81,10 +81,15 @@ pub fn pinned<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &mut D, out: &mu
         }
         pin_record(&f, rec.src, rec.scope, w, out);
     }
-    for s in 0..v.s {
+    // A slot at or past the high-water mark was never used: its row is zero
+    // and no index names it, so the walk stops there.
+    for s in 0..f.slot_high.min(v.s) {
         // A granted-ability chain or a spill head is an index into a pool of
         // this buffer: that row cannot move to another.
-        let plain = super::get(&v, s).is_none_or(|e| e.granted == 0 && e.spill == 0);
+        // Read at their offsets: decoding the whole row per slot was most of
+        // this walk's cost (SRCH-DRV3).
+        let (spill, granted) = codec::grants_at(v.chars, s);
+        let plain = granted == 0 && spill == 0;
         if !plain || trig.by_object(s) != trig_index::NIL || repl.by_object(s) != repl_index::NIL {
             pin(out, s);
         }
@@ -132,9 +137,10 @@ fn pin_record(f: &Facts<'_>, src: u32, scope: u32, w: usize, out: &mut [u32]) {
 /// identity (`card`, `face`, `base`, `cmdr`): owner, controller, `ctl_base`,
 /// `status`, `attached`, `stack_source`, the three counter cells, `spill`,
 /// `cast_x`, `cast_as` and `down` (`chars::base` and the counter passes).
+#[inline]
 fn same_frame(a: &Slot, b: &Slot) -> bool {
-    a.owner() == b.owner()
-        && a.controller() == b.controller()
+    // `owner` and `controller` are the two nibbles of one byte: one compare.
+    a.bits_owner == b.bits_owner
         && a.ctl_base == b.ctl_base
         && a.status == b.status
         && a.attached == b.attached
@@ -153,7 +159,12 @@ fn same_frame(a: &Slot, b: &Slot) -> bool {
 /// clauses are folded into [`pinned`]: a slot some view owes a refresh (3) and a
 /// row with granted abilities or a spill head (5) are pinned there.
 pub fn row_moves<G: Source + ?Sized>(g: &G, pinned: &[u32], src: usize, dst: usize) -> bool {
-    let f = g.facts();
+    row_moves_in(&g.facts(), pinned, src, dst)
+}
+
+/// [`row_moves`] over facts built once: a redeal tests hundreds of pairs, and
+/// building [`Facts`] per pair cost more than the test (SRCH-DRV3).
+pub fn row_moves_in(f: &Facts<'_>, pinned: &[u32], src: usize, dst: usize) -> bool {
     let (Some(a), Some(b)) = (f.slots.get(src), f.slots.get(dst)) else {
         return false;
     };
@@ -178,28 +189,32 @@ pub fn row_moves<G: Source + ?Sized>(g: &G, pinned: &[u32], src: usize, dst: usi
 /// proved no dependent view holds anything for either slot. Returns whether a
 /// chars field changed; call [`adopted`] with the OR of them.
 pub fn adopt_row<D: Buffer + ?Sized>(root: &View<'_>, d: &mut D, src: usize, dst: usize) -> bool {
-    let Some(row) = super::get(root, src) else {
+    if src >= root.s {
         return false;
-    };
-    let mut parts = d.parts();
+    }
+    let parts = d.parts();
     if dst >= parts.dr.s {
         return false;
     }
-    let old = codec::entry_at(parts.chars, dst);
-    let mut new = row;
-    new.r#gen = old.r#gen;
-    new.changed = old.changed;
+    // The rows as bytes (the codec is a bijection, so byte equality is entry
+    // equality): an equal row is skipped before anything is decoded, and the
+    // new row is the root's bytes with `dst`'s `gen` and `changed` patched in,
+    // never re-encoded (SRCH-DRV3).
+    let old = codec::bytes_at(parts.chars, dst);
+    let mut new = codec::bytes_at(root.chars, src);
+    codec::copy_history(&old, &mut new);
     if new == old {
         return false;
     }
-    let changed = diff(&old, &new);
-    let (g, wrapped) = old.r#gen.overflowing_add(1);
-    new.r#gen = if wrapped { 0 } else { g };
-    new.changed = changed;
+    let (o, n) = (codec::decode(&old), codec::decode(&new));
+    let changed = diff(&o, &n);
+    let (g, wrapped) = o.r#gen.overflowing_add(1);
+    codec::set_history(&mut new, if wrapped { 0 } else { g }, changed);
+    let mut parts = parts;
     if wrapped {
         parts.dr.bump_view(derive::CHARS_EPOCH);
     }
-    put_entry(parts.chars, dst, &new);
+    codec::put_bytes(parts.chars, dst, &new);
     changed != 0
 }
 

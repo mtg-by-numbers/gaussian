@@ -390,6 +390,10 @@ fn alternative(cost: &Value) -> Result<Casting, Refusal> {
             _ => return Err(shape("alternative cost parts")),
         }
     }
+    // CR 113.6d: the cost the object's own ability sets for the cast.
+    if crate::toggle::on("alternative-cost-parts-dropped") {
+        out.clear();
+    }
     Ok(Casting::AlternativeCost(Box::new(Cost { parts: out })))
 }
 
