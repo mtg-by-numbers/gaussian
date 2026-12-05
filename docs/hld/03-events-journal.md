@@ -795,7 +795,10 @@ summed to at its last build. A stale view whose seen word equals that sum now,
 and none of whose sources is in the dirty summary (or, for the indexes, its
 owed set) with a dirty input, keeps its bytes. The dirty bits a stale view reads stay set until it refreshes,
 because no other view may take them while it is stale, so the summary holds
-every slot that changed since its last build. Word 14 is free. No store byte
+every slot that changed since its last build. Word 14 holds `derived`'s
+[slot high-water mark](01-store-identity-zones.md#slot-high-water-mark)
+(`SLOT_HIGH`, `crates/gx-state/src/event/emit/derived.rs:45`) and word 15 the
+fresh mask: no view-generation word is free. No store byte
 is added; a zeroed `derived` restarts the count and seen words at 0 with the
 view generations, so every view rebuilds.
 
