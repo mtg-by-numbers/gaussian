@@ -17,7 +17,8 @@ use std::any::Any;
 group! {
     Cr2Delayed;
     /// The delayed trigger's effect runs as the spell resolves instead of
-    /// later (CR 603.7: it waits for its event).
+    /// later (CR 603.7: it waits for its event; 405.6a: it goes on the stack
+    /// when it triggers).
     DelayedRunsAtOnce,
     /// The delayed trigger is never created (CR 603.7).
     DelayedNeverMade,
@@ -85,7 +86,7 @@ group! {
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
-    (M::DelayedRunsAtOnce, &["603.7"]),
+    (M::DelayedRunsAtOnce, &["603.7", "405.6a"]),
     (M::DelayedNeverMade, &["603.7"]),
     (M::DelayedFiresEveryTime, &["603.7b"]),
     (M::ReflexiveRunsAtOnce, &["603.12"]),

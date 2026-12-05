@@ -14,7 +14,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 800 | Group title | none | `definition` | none |
-| 800.1 | A multiplayer game begins with more than two players | `gx-state::store` const seat count `N` | `table` | follows: 2 to 8 seats; gx unproven |
+| 800.1 | A multiplayer game begins with more than two players | `gx-core::control::turn` reads the `gx-state::store` const seat count `N`, the seats the game began with, for the first draw (`gx-prog::format` `starting_player_draws`), never the seats still in the game; scenario `a-game-that-began-with-four-seats-stays-multiplayer`, mutant `MultiplayerByLiveSeats` (`rules_r7`) | `table` | follows: 2 to 8 seats; gx follows |
 | 800.2 | Options and variants may be combined | `gx-prog::format` format row | `table` | n/a: descriptive |
 | 800.3 | Tournament rules outside the CR | none: tournament rules have no game effect | `definition` | n/a: tournament rules |
 | 800.4 | Multiplayer games continue after players leave | `gx-core::control::game` `Leave` | `frame` | follows; gx follows (5 scn) |

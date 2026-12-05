@@ -1,0 +1,66 @@
+//! `gx-scenario::run::engine::mutant::rules_r7`: engine points for the
+//! multiplayer and zones rules chunk (CR 303.4e, 800.1, 802.3a): who
+//! controls an Aura when its host changes control, what makes a game
+//! multiplayer, and a requirement that names no player in a game of several
+//! defending players. A variant is a one-line wrong branch behind
+//! `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on
+//! for each engine call (docs/hld/16-scenarios.md, "Engine points").
+//! Compiled in a debug build only.
+
+group! {
+    RulesR7;
+    /// An attached permanent takes its host's controller: an Aura moves
+    /// with the creature it enchants when that creature is stolen
+    /// (CR 303.4e).
+    AttachedFollowsHostControl,
+    /// A game is multiplayer by the seats still in it, not by the seats it
+    /// began with: a four-seat game down to two skips the first draw
+    /// (CR 800.1).
+    MultiplayerByLiveSeats,
+    /// A requirement that names no player is read as naming the next
+    /// opponent in turn order, so only that opponent obeys it (CR 802.3a).
+    RequirementNamesNextOpponent,
+}
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::AttachedFollowsHostControl, "attached-follows-host-control"),
+    (M::MultiplayerByLiveSeats, "multiplayer-by-live-seats"),
+    (
+        M::RequirementNamesNextOpponent,
+        "requirement-names-next-opponent",
+    ),
+];
+
+/// No engine point is rule-wide: each is claim-scoped to its scenarios.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped engine points: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::AttachedFollowsHostControl,
+        &["303.4e"],
+        &["an-aura-keeps-its-controller-when-its-host-is-stolen"],
+    ),
+    (
+        M::MultiplayerByLiveSeats,
+        &["800.1"],
+        &["a-game-that-began-with-four-seats-stays-multiplayer"],
+    ),
+    (
+        M::RequirementNamesNextOpponent,
+        &["802.3a"],
+        &["a-requirement-naming-no-player-is-met-at-any-defender"],
+    ),
+];
+
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::AttachedFollowsHostControl, "gx-core::control::follow"),
+    (M::MultiplayerByLiveSeats, "gx-core::control::turn"),
+    (
+        M::RequirementNamesNextOpponent,
+        "gx-core::control::combat::require",
+    ),
+];
