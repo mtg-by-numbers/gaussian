@@ -31,6 +31,10 @@ group! {
     /// `GET` of `prop::MONARCH` reads 1 for every seat when nobody holds the
     /// crown (CR 608.2h).
     MonarchReadTrueWithNone,
+    /// "At the beginning of your upkeep, if you're the monarch" is not tested
+    /// when the step begins: the row's `cond::MONARCH` always holds, so the
+    /// ability triggers for a controller who is not the monarch (CR 603.4).
+    MonarchTriggerCondIgnored,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -38,6 +42,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::MonarchReadZero, "monarch-read-zero"),
     (M::MonarchReadAnySeat, "monarch-read-any-seat"),
     (M::MonarchReadTrueWithNone, "monarch-read-true-with-none"),
+    (M::MonarchTriggerCondIgnored, "monarch-trigger-cond-ignored"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -85,6 +90,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2h"],
         &["with-no-monarch-the-upkeep-makes-the-spirit"],
     ),
+    (
+        M::MonarchTriggerCondIgnored,
+        &["603.4"],
+        &["an-upkeep-trigger-without-the-monarchy-does-not-trigger"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -92,6 +102,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MonarchReadZero, "gx-core::exec::each"),
     (M::MonarchReadAnySeat, "gx-core::exec::each"),
     (M::MonarchReadTrueWithNone, "gx-core::exec::each"),
+    (M::MonarchTriggerCondIgnored, "gx-core::trigger::cond"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

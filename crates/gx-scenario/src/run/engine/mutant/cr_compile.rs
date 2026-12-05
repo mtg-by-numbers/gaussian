@@ -36,6 +36,13 @@ impl super::Mutation {
             Self::CrCompileA(m) => Some(super::cr_compile_a::toggle(m)),
             Self::CrCompileB(m) => Some(super::cr_compile_b::toggle(m)),
             Self::CrCompileC(m) => Some(super::cr_compile_c::toggle(m)),
+            // The rule-wide intervening "if" mutants (`flow`, CR 603.4,
+            // 608.2a) break a real card's compile the way they break a
+            // card-table word: the row test dropped, or the resolution test.
+            Self::Flow(super::flow::M::InterveningOnResolveOnly) => {
+                Some("intervening-on-resolve-only")
+            }
+            Self::Flow(super::flow::M::InterveningOnEventOnly) => Some("intervening-on-event-only"),
             _ => None,
         }
     }
