@@ -151,7 +151,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 Transposed::Cycle => {
                     // The position is above us on this path: the world is
                     // looping, so the simulation ends where it stands.
-                    let v = self.leaf();
+                    let v = self.leaf(sim.cfg.leaf);
                     self.end(trail, (node, e), None, &v);
                     return Next::Ended;
                 }
@@ -191,7 +191,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             return Next::Ended;
         };
         if self.tree.node(c).leaf() {
-            let v = self.leaf();
+            let v = self.leaf(sim.cfg.leaf);
             self.end(trail, (node, e), Some(c), &v);
             return Next::Ended;
         }
@@ -200,7 +200,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         };
         if trail.n == PATH_CAP {
             // A path at the cap: the node the world stands on is the leaf.
-            let v = self.leaf();
+            let v = self.leaf(sim.cfg.leaf);
             self.tree.backup_path(&trail.at[..trail.n], Some(node), &v);
             return Next::Ended;
         }
