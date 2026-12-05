@@ -147,7 +147,7 @@ impl Exec<'_> {
             if f.reads_defender() {
                 c.defender = crate::control::combat::defender_code(&r, si, cx.controller);
             }
-            if pf::test(f, &c, &cx) {
+            if pf::test(f, &c, &cx) && !related_colour_fails(f, &c) {
                 return Some(o);
             }
         }
@@ -208,7 +208,7 @@ impl Exec<'_> {
             return false;
         }
         if f.n == 0 && f.atoms_n == 1 {
-            return true;
+            return !si.is_some_and(|si| lost_creature(d, si));
         }
         let source = self.ctx_of(Ctx::Source);
         let mut cx = FilterCx {
@@ -294,7 +294,7 @@ impl Exec<'_> {
         let Some((first, count)) = self.group_run(g) else {
             return Ok(None);
         };
-        if idx < count && !(f.n == 0 && f.atoms_n == 1) {
+        if idx < count && (!(f.n == 0 && f.atoms_n == 1) || group_recheck()) {
             self.work
                 .derive
                 .pull(&*g, d, ViewId::Chars)
@@ -697,4 +697,29 @@ impl Exec<'_> {
         }
         Ok(())
     }
+}
+
+/// Wrong engine (`colour-test-reads-related`, CR 608.2j): a colour literal also
+/// rejects a candidate with another colour, as if the test read related ones.
+fn related_colour_fails(f: &pf::Filter, c: &pf::Candidate) -> bool {
+    gx_state::mutant::on("colour-test-reads-related")
+        && c.sig & (1u128 << (pf::sig::COLOURS + 6)) != 0
+        && f.clauses
+            .iter()
+            .take(usize::from(f.n))
+            .any(|cl| cl.mask & (0x1fu128 << pf::sig::COLOURS) != 0)
+}
+
+/// Wrong engine (`group-member-rechecks-type`, CR 608.2k): an event-group
+/// member that is no longer a creature is skipped, as if the trigger's filter
+/// were tested again against its changed characteristics.
+fn lost_creature<D: Buffer + ?Sized>(d: &D, si: usize) -> bool {
+    group_recheck()
+        && gx_view::chars::get(&d.view(), si)
+            .is_some_and(|e| gx_view::chars::types(&e) & crate::control::combat::ty::CREATURE == 0)
+}
+
+/// Whether the wrong engine `group-member-rechecks-type` is on.
+fn group_recheck() -> bool {
+    gx_state::mutant::on("group-member-rechecks-type")
 }

@@ -131,6 +131,10 @@ fn run_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             row: 0,
             err,
         })?;
+        // Engine point: the returns of one event no longer happen together.
+        if gx_state::mutant::on("until-returns-one-at-a-time") {
+            break;
+        }
     }
     ex.flush_held::<J, L, G>(cx.g, cx.d, cx.log)
 }

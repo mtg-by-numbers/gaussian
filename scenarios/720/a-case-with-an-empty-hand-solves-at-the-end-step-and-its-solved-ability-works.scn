@@ -1,0 +1,30 @@
+# To solve a Case, its controller's end-step trigger with its condition met
+# solves it (CR 720.3a); being solved is a designation the permanent keeps
+# (CR 720.3b), and its "Solved" abilities then work (CR 720.3c). A real Case's
+# condition is an empty hand: at the end step of its controller's turn the
+# hand is empty, so the Case is solved, and at the next upkeep its solved
+# trigger discards the hand and draws two cards.
+scenario a-case-with-an-empty-hand-solves-at-the-end-step-and-its-solved-ability-works
+cites 720.3 720.3a 720.3b 720.3c
+source cr-rule 720.3a
+seats 2
+format duel
+tag faces layouts oracle
+def "Cipher Case" oracle 955504bc-050a-42a2-b2e4-ab213183b2be
+
+[setup]
+card p1 battlefield "Cipher Case" as @case
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[expect]
+count p1 hand 0
+
+[actions]
+p1 pass-to p1 end
+p1 pass-to p1 draw
+
+[expect]
+count p1 hand 3

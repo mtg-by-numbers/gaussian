@@ -1,0 +1,33 @@
+# "Destroy all black creatures" checks only for the colour it names, whatever
+# other colours the creature also has (CR 608.2j): a white-and-black creature
+# is black and dies with the black one; the white one lives.
+scenario a-colour-filter-checks-only-that-colour
+cites 608.2j
+source cr-example 608.2j
+seats 2
+format duel
+tag filter resolve
+def "Dusk Moth" creature 1/1 colour B
+def "Pearl Raven" creature 2/2 colour W B
+def "Pale Lamb" creature 1/2 colour W
+def "Blackout Wave" sorcery cost {0} filter "creature B" does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; DESTROY r0; NEXT #1; BATCH_CLOSE; RET"
+
+[setup]
+card p1 hand "Blackout Wave" as @wave
+card p1 battlefield "Dusk Moth" as @moth
+card p2 battlefield "Pearl Raven" as @raven
+card p2 battlefield "Pale Lamb" as @lamb
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @wave
+p1 pass
+p2 pass
+
+[expect]
+zone @moth graveyard
+zone @raven graveyard
+zone @lamb battlefield

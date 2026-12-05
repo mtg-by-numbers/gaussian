@@ -4,7 +4,7 @@
 # creature type added in layer 4 (CR 613.1d) is seen by it, because each
 # layer's scope is decided as the layers stand (CR 613.6).
 scenario a-lord-pumps-only-the-chosen-type
-cites 607.2 613.1d
+cites 607.2 607.2d 613.1d
 source cr-rule 607.2
 seats 2
 format duel

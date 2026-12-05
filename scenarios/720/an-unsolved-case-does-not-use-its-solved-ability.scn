@@ -1,0 +1,30 @@
+# A Case's "Solved" abilities work only while it is solved (CR 720.3c). A real
+# Case is not solved at its controller's end step when its condition (an empty
+# hand) is not met, so at the next upkeep its solved trigger does nothing: the
+# one card in hand stays and only the draw step adds a card.
+scenario an-unsolved-case-does-not-use-its-solved-ability
+cites 720.3c
+source cr-rule 720.3c
+seats 2
+format duel
+tag faces layouts oracle
+def "Cipher Case" oracle 955504bc-050a-42a2-b2e4-ab213183b2be
+
+[setup]
+card p1 battlefield "Cipher Case" as @case
+card p1 hand "Filler Card" x 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[expect]
+count p1 hand 1
+
+[actions]
+p1 pass-to p1 end
+p1 pass-to p1 draw
+
+[expect]
+count p1 hand 2
+count p1 graveyard 0

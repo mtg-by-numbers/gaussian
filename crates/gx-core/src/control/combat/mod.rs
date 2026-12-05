@@ -242,7 +242,7 @@ pub fn row<G: EmitStore + ?Sized>(g: &mut G, i: usize) -> Option<Combatant> {
 }
 
 /// Block pair `i` while it is in use.
-pub fn pair<G: EmitStore>(g: &mut G, i: usize) -> Option<BlockPair> {
+pub fn pair<G: EmitStore + ?Sized>(g: &mut G, i: usize) -> Option<BlockPair> {
     let r = g.regions();
     let n = u16_at(&*r.combat, combat_at::N_PAIRS) as usize;
     if i >= n {
@@ -262,7 +262,7 @@ pub fn n_rows<G: EmitStore + ?Sized>(g: &mut G) -> usize {
 }
 
 /// Pairs in use in `g`'s table.
-pub fn n_pairs<G: EmitStore>(g: &mut G) -> usize {
+pub fn n_pairs<G: EmitStore + ?Sized>(g: &mut G) -> usize {
     u16_at(&*g.regions().combat, combat_at::N_PAIRS) as usize
 }
 
