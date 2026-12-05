@@ -27,7 +27,17 @@ use gx_state::zone;
 use gx_view::ce::part::{Program, layout};
 use gx_view::chars;
 use gx_view::derive::Buffer;
-use real_faces_support::{W, is_cast, is_cast_of, pool};
+use real_faces_support::{W, is_cast, is_cast_of, pool_from, release};
+
+/// The lowered cards of `ids` and the five basics, `None` (saying so) without
+/// the pinned release.
+fn pool(ids: &[&str]) -> Option<Vec<Lowered>> {
+    let rel = release("real_split")?;
+    Some(pool_from(
+        &lower::cached(&rel).expect("the release lowers"),
+        ids,
+    ))
+}
 
 /// An instant/instant split card.
 const SPLIT: &str = "087018b6-6355-4534-9a35-9336b4b7fccc";
@@ -40,7 +50,7 @@ const TOKEN_MAKER: &str = "00173df7-a584-410c-af1d-ada9c791056a";
 /// 709.3, 709.4), each on its own row.
 #[test]
 fn the_program_serves_the_three_faces() {
-    let Some(p) = pool("real_split", &[SPLIT]) else {
+    let Some(p) = pool(&[SPLIT]) else {
         return;
     };
     let refs: Vec<&Lowered> = p.iter().collect();
@@ -81,7 +91,7 @@ fn the_program_serves_the_three_faces() {
 /// where the card's mana value is the combined one.
 #[test]
 fn a_half_is_cast_and_the_card_has_the_combined_value_in_the_graveyard() {
-    let Some(p) = pool("real_split", &[SPLIT, ADVENTURER]) else {
+    let Some(p) = pool(&[SPLIT, ADVENTURER]) else {
         return;
     };
     let refs: Vec<&Lowered> = p.iter().collect();
@@ -144,7 +154,7 @@ fn a_half_is_cast_and_the_card_has_the_combined_value_in_the_graveyard() {
 /// adding those cards after one-faced ones moves no card and no token.
 #[test]
 fn card_and_token_ids_do_not_move() {
-    let Some(p) = pool("real_split", &[SPLIT, ADVENTURER, TOKEN_MAKER]) else {
+    let Some(p) = pool(&[SPLIT, ADVENTURER, TOKEN_MAKER]) else {
         return;
     };
     let dir = ogram::default_dir().expect("the release is present");

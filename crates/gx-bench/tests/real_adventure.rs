@@ -17,14 +17,24 @@ mod real_faces_support;
 
 use gx_bench::real::RealBook;
 use gx_core::control::Outcome;
-use gx_front::lower::Lowered;
+use gx_front::lower::{self, Lowered};
 use gx_state::event::emit::cast_as;
 use gx_state::store::n4;
 use gx_state::zone;
 use gx_view::ce::part::{Program, layout};
 use gx_view::chars;
 use gx_view::derive::Buffer;
-use real_faces_support::{W, is_cast, is_cast_of, is_play, pool};
+use real_faces_support::{W, is_cast, is_cast_of, is_play, pool_from, release};
+
+/// The lowered cards of `ids` and the five basics, `None` (saying so) without
+/// the pinned release.
+fn pool(ids: &[&str]) -> Option<Vec<Lowered>> {
+    let rel = release("real_adventure")?;
+    Some(pool_from(
+        &lower::cached(&rel).expect("the release lowers"),
+        ids,
+    ))
+}
 
 /// A creature with a sorcery Adventure.
 const CREATURE: &str = "0f222f3d-f02b-42b9-aedf-fb7ed92d4889";
@@ -35,7 +45,7 @@ const LAND: &str = "4e34a49d-f031-48ac-a458-97b79124b76c";
 /// and 3 to 7; the world has every seat's lands out and each seat's copy of
 /// `card` in hand.
 fn world(card: u16) -> Option<(W, Vec<u16>)> {
-    let p = pool("real_adventure", &[CREATURE, LAND])?;
+    let p = pool(&[CREATURE, LAND])?;
     let refs: Vec<&Lowered> = p.iter().collect();
     let book = RealBook::of(&refs).expect("the cards enter the real program");
     let mut w = W::new(book, true);

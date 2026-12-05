@@ -10,7 +10,7 @@ use gx_core::control::game::{self, Options, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_core::legal::{self, arg_of, class, class_of};
 use gx_front::ir::filter::Supertype;
-use gx_front::lower::{self, Lowered};
+use gx_front::lower::Lowered;
 use gx_front::ogram;
 use gx_state::event::Event;
 use gx_state::journal::NoJournal;
@@ -185,16 +185,19 @@ pub fn is_play(x: u32, slot: u16, face: u8) -> bool {
     class_of(x) == class::SPECIAL && gx_core::control::land::split(arg_of(x)) == (slot, face)
 }
 
-/// The lowered cards of `ids` (Oracle ids) followed by the five basic lands
-/// (WUBRG), so the basics are card ids `ids.len() + 1` to `ids.len() + 5`;
-/// `None` (saying so) when the pinned release is absent. `name` labels the SKIP.
-pub fn pool(name: &str, ids: &[&str]) -> Option<Vec<Lowered>> {
+/// The pinned release, `None` (saying so, labelled `name`) when it is absent.
+pub fn release(name: &str) -> Option<ogram::Release> {
     let Some(dir) = ogram::default_dir() else {
         println!("{name}: SKIP: {}", ogram::ABSENT);
         return None;
     };
-    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let all = lower::cached(&rel).expect("the release lowers");
+    Some(ogram::Release::open(&dir).expect("the pinned release checks"))
+}
+
+/// The lowered cards of `ids` (Oracle ids) among `all` followed by the five
+/// basic lands (WUBRG), so the basics are card ids `ids.len() + 1` to
+/// `ids.len() + 5`. Each test reads `all` from the shared census itself.
+pub fn pool_from(all: &[Lowered], ids: &[&str]) -> Vec<Lowered> {
     let mut v: Vec<Lowered> = ids
         .iter()
         .map(|id| {
@@ -215,7 +218,7 @@ pub fn pool(name: &str, ids: &[&str]) -> Option<Vec<Lowered>> {
             .unwrap_or_else(|| panic!("a basic land of subtype {t}"));
         v.push(basic.clone());
     }
-    Some(v)
+    v
 }
 
 /// `x` is a cast of `slot` as face `face` in cast-as mode `mode` (CR 601.2a).

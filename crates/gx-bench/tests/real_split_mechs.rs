@@ -25,7 +25,17 @@ use gx_state::zone;
 use gx_view::ce::part::{Program, layout, split};
 use gx_view::chars;
 use gx_view::derive::Buffer;
-use real_faces_support::{W, is_cast, is_cast_of, pool};
+use real_faces_support::{W, is_cast, is_cast_of, pool_from, release};
+
+/// The lowered cards of `ids` and the five basics, `None` (saying so) without
+/// the pinned release.
+fn pool(ids: &[&str]) -> Option<Vec<Lowered>> {
+    let rel = release("real_split_mechs")?;
+    Some(pool_from(
+        &lower::cached(&rel).expect("the release lowers"),
+        ids,
+    ))
+}
 
 /// A split card with aftermath: a sorcery half, then an aftermath half that
 /// pumps a creature and gives it haste.
@@ -57,7 +67,7 @@ fn cheap_creature() -> Option<String> {
 /// creature) and 5 to 9 (basics).
 fn book() -> Option<RealBook> {
     let cheap = cheap_creature()?;
-    let p = pool("real_split_mechs", &[AFTERMATH, FUSE, CREATURE, &cheap])?;
+    let p = pool(&[AFTERMATH, FUSE, CREATURE, &cheap])?;
     let refs: Vec<&Lowered> = p.iter().collect();
     Some(RealBook::of(&refs).expect("the cards enter the real program"))
 }
