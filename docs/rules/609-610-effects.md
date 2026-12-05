@@ -35,7 +35,7 @@ return happens at once; the card returns under its owner's control (610.3c).
 | `ZONE`, `PHASING` | the ops | `ZoneMove`, `PhaseOut`, `PhaseIn` |
 
 Cost per transition: one delayed-trigger record (16 bytes) per "until"
-effect; returns that happen together are one zone-move event batch (610.3d). No allocation.
+effect; an "until" return is a pending row put on the stack and resolved at once, one zone-move batch per return: two returns after one event are not yet one batch (610.3d, #2161). No allocation.
 
 ## Rule map
 
@@ -59,11 +59,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 610 | Group title | none | `definition` | none |
 | 610.1 | One-shot effects happen once, no duration | `gx-core::exec` ops | `op` | n/a |
 | 610.2 | One-shot effects that create delayed triggers | `gx-core::trigger` `DelayedAdd` | `index` | unknown: deferred to 603.7; gx follows: `gx-core::exec::delay` DELAY; scenario `an-ability-creates-a-delayed-trigger-for-its-controller` |
-| 610.3 | Zone change "until" an event, and the return | `gx-core::trigger` delayed return keyed on linked `ObjRef` (`LINK`, `DELAY`, `ctx.event_a`); `DELAY` consumes the link; the return is a one-shot effect done at once: `put` (`control::trigger`) resolves a `ONE_SHOT` row without a priority window, so no stack object waits between the event and the return; the record carries its object as a one-member event group to `ctx.event_a` | `index` | follows |
+| 610.3 | Zone change "until" an event, and the return | `gx-core::trigger` delayed return keyed on linked `ObjRef` (`LINK`, `DELAY`, `ctx.event_a`); `DELAY` consumes the link; the return is a one-shot effect done at once: `put` (`control::trigger`) puts a `ONE_SHOT` row on the stack and pushes its `Resolve` frame at once, without a priority window; the record carries its object as a one-member event group to `ctx.event_a` | `index` | partial: two returns after one event pose a trigger-order decision and move one at a time (#2161); the return is placed by the trigger step, after state-based actions, not right after the event |
 | 610.3a | The event already happened (spell or activated ability): no change | `gx-core::exec` checks source live before moving | `op` | follows |
 | 610.3b | The event already happened (triggered ability): return at once | `gx-core::exec` op moves, then returns at once | `op` | follows |
 | 610.3c | Returns under its owner's control | `gx-core::exec` delayed return `ZoneMove` controller = owner | `event` | unknown: returns under owner; gx follows: scenario `exile-until-source-leaves-returns-the-card`; returns under owner's control |
-| 610.3d | Several returns after simultaneous events happen together | one zone-move event batch | `event` | partial: moves ordered within the event batch |
+| 610.3d | Several returns after simultaneous events happen together | none yet: each return resolves alone, its own zone-move batch, in the order the controller picks | `event` | partial: two returns after one event pose a trigger-order decision and move one at a time, so neither object sees the other enter (CR 603.6a); #2161 |
 | 610.4 | Phase out "until" an event | `gx-core::trigger` delayed phase-in (`LINK`, `DELAY`, `PHASE_ALL` on `ctx.event_a`); `DELAY` consumes the link; the return is a one-shot effect done at once: `put` (`control::trigger`) resolves a `ONE_SHOT` row without a priority window, so no stack object waits between the event and the return; the record carries its object as a one-member event group to `ctx.event_a` | `index` | unknown; gx follows: scenario `phase-out-until-source-leaves-skips-untap-and-returns` |
 | 610.4a | Not phased in by the untap step | `gx-core::control::phasing::untap` and `gx-core::exec::status::phase_with_attached` skip live `Delayed` `PHASE_UNTIL` records for hosts and attachments; early `PHASE_IN` cancels live `PHASE_UNTIL` delayed records via `DelayedEnd` | `check` | unknown; gx follows: `gx-core::control::phasing`; scenarios `phase-in-cancels-until-and-skips-indirect-attachments`, `an-until-phased-aura-stays-out-when-its-host-phases-in` |
 | 610.4b | Event already happened (spell or activated ability) | `gx-core::exec` checks source live before phasing out | `op` | unknown; gx follows: scenario `phase-out-until-leaves-does-nothing-if-source-already-left` |
