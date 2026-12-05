@@ -34,6 +34,9 @@ group! {
     /// count bound once reads 0 or 1 from the second branch on (wrong, CR
     /// 608.2h).
     BoundCountClobbered,
+    /// "If you're the monarch" as an intervening "if" is tested only when the
+    /// event occurs, never again as the ability resolves (wrong, CR 608.2a).
+    MonarchResolveCheckSkipped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -87,6 +90,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2h"],
         &["investigating-once-for-each-opponent-with-more-cards-makes-that-many-clues"],
     ),
+    (
+        M::MonarchResolveCheckSkipped,
+        &["608.2a"],
+        &["losing-the-monarchy-before-resolution-does-nothing"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -99,6 +107,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::InvestigateCountedAtLeastOnce, "gx-front::lower::tokens"),
     (M::IfTokenFacesThenFirst, "gx-compile::walk"),
     (M::BoundCountClobbered, "gx-compile::routine::flow"),
+    (M::MonarchResolveCheckSkipped, "gx-compile::routine::flow"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -113,5 +122,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::InvestigateCountedAtLeastOnce => "investigate-counted-at-least-once",
         M::IfTokenFacesThenFirst => "if-token-faces-then-first",
         M::BoundCountClobbered => "bound-count-clobbered",
+        M::MonarchResolveCheckSkipped => "monarch-resolve-check-skipped",
     }
 }

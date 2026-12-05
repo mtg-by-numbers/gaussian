@@ -11,7 +11,8 @@
 //! [`cond::SOURCE`] tests the source's own entry, a [`cond::OPPONENTS`]
 //! counts the controller's opponents still in the game, the three of
 //! [`compare`] set the controller against the other seats, and a
-//! [`cond::CHOSEN_WORD`] reads the source's word mark (CR 607.2m, 614.12b).
+//! [`cond::CHOSEN_WORD`] reads the source's word mark (CR 607.2m, 614.12b), and a
+//! [`cond::MONARCH`] the controller's monarch designation bit (CR 726.2).
 //! The filter reads the
 //! context's controller and source (`FilterCx`), so "you control" and
 //! "another" are the ability's.
@@ -331,6 +332,17 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // CR 500.1, 603.4: the turn plan's cursor names the step now, which
         // is the step the event occurred in (an event is tested as it occurs).
         cond::STEP => i16::from(g.regions().turn_plan.cursor) == c.value,
+        // CR 603.4, 726.2: "if you're the monarch", the controller's own
+        // designation bit when the event occurs (`prop::MONARCH` reads the
+        // same bit on resolution). Engine point: the test always holds.
+        cond::MONARCH => {
+            let bit = 1u8 << gx_state::event::designation::MONARCH;
+            gx_state::mutant::on("monarch-trigger-cond-ignored")
+                || g.regions()
+                    .seats
+                    .get(usize::from(ctl))
+                    .is_some_and(|s| s.designations & bit != 0)
+        }
         _ => false,
     }
 }
