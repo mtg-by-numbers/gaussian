@@ -8,6 +8,14 @@
 
 group! {
     CrCompileA;
+    /// The compile gives a mana cost only its coloured pips' colours, so a
+    /// hybrid or Phyrexian symbol colours nothing (CR 202.2d).
+    HybridSymbolsGiveNoColour,
+    /// The compile counts a `{2/c}` hybrid symbol as its smallest component,
+    /// 1, not its largest, 2 (CR 202.3f).
+    HybridManaValueSmallest,
+    /// The compile counts a Phyrexian symbol as 0 mana value, not 1 (CR 202.3g).
+    PhyrexianManaValueZero,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -16,13 +24,37 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong compiles: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::HybridSymbolsGiveNoColour,
+        &["202.2d"],
+        &["hybrid-and-phyrexian-symbols-give-all-their-colours"],
+    ),
+    (
+        M::HybridManaValueSmallest,
+        &["202.3f"],
+        &["a-hybrid-symbol-counts-its-largest-component"],
+    ),
+    (
+        M::PhyrexianManaValueZero,
+        &["202.3g"],
+        &["each-phyrexian-symbol-contributes-one"],
+    ),
+];
 
 /// The module each wrong compile breaks.
-pub const HOMES: &[(M, &str)] = &[];
+pub const HOMES: &[(M, &str)] = &[
+    (M::HybridSymbolsGiveNoColour, "gx-compile::layout"),
+    (M::HybridManaValueSmallest, "gx-compile::layout"),
+    (M::PhyrexianManaValueZero, "gx-compile::layout"),
+];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
 /// `gx_compile::toggle`.
 pub const fn toggle(m: M) -> &'static str {
-    match m {}
+    match m {
+        M::HybridSymbolsGiveNoColour => "hybrid-symbols-give-no-colour",
+        M::HybridManaValueSmallest => "hybrid-mana-value-smallest",
+        M::PhyrexianManaValueZero => "phyrexian-mana-value-zero",
+    }
 }

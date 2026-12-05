@@ -618,7 +618,7 @@ pub(crate) fn compile_with(
         colours,
         power: c.pt.map_or(0, |p| p.0),
         toughness: c.pt.map_or(0, |p| p.1),
-        mana_value: c.cost.map_or(0, |m| m.value()),
+        mana_value: c.cost.map_or(0, colours::mana_value),
         subtypes,
         cost,
         no_cost: c.cost.is_none(),
@@ -664,7 +664,7 @@ fn land_types(c: &Card) -> u8 {
 
 /// The WUBRG bits of a mana cost's coloured symbols (fixed pips + side-list).
 fn cost_colours(m: &gx_ir::cost::ManaCost) -> u8 {
-    m.colour_mask()
+    colours::cost_mask(m)
 }
 
 /// Whether ability `a` is the intrinsic mana ability of one of the basic

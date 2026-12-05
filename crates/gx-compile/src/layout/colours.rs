@@ -1,13 +1,44 @@
 //! The colours of the mana symbols in a card's abilities (CR 903.4), for
-//! [`super::identity`].
+//! [`super::identity`], and a printed mana cost's colours and mana value
+//! (CR 202.2d, 202.3f, 202.3g).
 
 use gx_ir::ability::Ability;
 use gx_ir::casting::{Casting, FlashCost};
-use gx_ir::cost::CostPart;
+use gx_ir::cost::{CostPart, FlexList, FlexPip, ManaCost};
 use gx_ir::effect::Body;
 use gx_ir::keyword::Keyword;
 
 use super::cost_colours;
+
+/// The WUBRG bits of a mana cost: its coloured pips and every colour of its
+/// hybrid and Phyrexian symbols (CR 202.2d).
+pub(super) fn cost_mask(m: &ManaCost) -> u8 {
+    if crate::toggle::on("hybrid-symbols-give-no-colour") {
+        return ManaCost {
+            flex: FlexList::EMPTY,
+            ..*m
+        }
+        .colour_mask();
+    }
+    m.colour_mask()
+}
+
+/// A printed mana cost's mana value, X as 0: each hybrid symbol is its
+/// largest component (CR 202.3f) and each Phyrexian symbol is 1 (CR 202.3g).
+pub(super) fn mana_value(m: ManaCost) -> u8 {
+    let of = |f: fn(&FlexPip) -> bool| u8::try_from(m.flex.iter().filter(f).count()).unwrap_or(0);
+    if crate::toggle::on("hybrid-mana-value-smallest") {
+        return m
+            .value()
+            .saturating_sub(of(|p| matches!(p, FlexPip::TwoGeneric(_))));
+    }
+    if crate::toggle::on("phyrexian-mana-value-zero") {
+        return m.value().saturating_sub(of(|p| {
+            !matches!(p, FlexPip::Hybrid(..) | FlexPip::TwoGeneric(_))
+        }));
+    }
+    m.value()
+}
 
 pub(super) fn parts_colours(parts: &[CostPart]) -> u8 {
     parts
