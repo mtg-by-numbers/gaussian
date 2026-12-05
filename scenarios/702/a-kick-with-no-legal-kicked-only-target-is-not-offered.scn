@@ -1,8 +1,8 @@
 # A kick that would lead to a kicked-only target with nothing to choose is not
-# offered (CR 702.33g, 601.2c, 601.4): with no creature on the battlefield the cast
+# offered (CR 702.33g, 601.2c): with no creature on the battlefield the cast
 # has no kick decision, so it takes its player target and completes unkicked.
 scenario a-kick-with-no-legal-kicked-only-target-is-not-offered
-cites 702.33g 601.2c 601.4
+cites 702.33g 601.2c
 source cr-rule 702.33g
 seats 2
 format duel
