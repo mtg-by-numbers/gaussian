@@ -23,6 +23,12 @@ group! {
     /// The found card that is not cast stays in exile instead of going to the
     /// hand (CR 701.57a broken).
     DeclinedStaysInExile,
+    /// Each card a discover takes from the top goes to the graveyard instead
+    /// of exile (CR 701.57a broken).
+    ExiledToGraveyard,
+    /// The discovered card's mana value is not kept: a later read of it is 0
+    /// (CR 701.57c broken).
+    FoundValueNotKept,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -52,6 +58,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.57a"],
         &["discover-casts-or-keeps-the-found-card"],
     ),
+    (
+        M::ExiledToGraveyard,
+        &["701.57a"],
+        &["discover-casts-or-keeps-the-found-card"],
+    ),
+    (
+        M::FoundValueNotKept,
+        &["701.57c"],
+        &["the-discovered-card-is-the-last-card-exiled"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -60,6 +76,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RevealSkipped, "gx-core::exec::library"),
     (M::CastNotFree, "gx-core::exec::sets::cast"),
     (M::DeclinedStaysInExile, "gx-core::exec::sets"),
+    (M::ExiledToGraveyard, "gx-compile::routine::m1p_reveal"),
+    (M::FoundValueNotKept, "gx-compile::routine::m1p_reveal"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines
@@ -82,6 +100,10 @@ impl Hooks for M {
             M::CastNotFree => ("CAST s0, #1,", "CAST s0, #0,"),
             // The card not cast: exile (5) instead of the hand (1).
             M::DeclinedStaysInExile => ("MOVE_SET s0, #1, #0", "MOVE_SET s0, #5, #0"),
+            // Each card taken: the graveyard (3) instead of exile (5).
+            M::ExiledToGraveyard => ("TEST r2, #0, r1; MOVE r1, #5,", "TEST r2, #0, r1; MOVE r1, #3,"),
+            // The found card's mana value: a constant 0 in its place.
+            M::FoundValueNotKept => ("GET r2, r1, #3", "LOAD r2, #0"),
         };
         t.contains(from).then(|| t.replacen(from, to, 1))
     }

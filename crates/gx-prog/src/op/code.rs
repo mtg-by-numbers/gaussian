@@ -521,8 +521,6 @@ ops! {
         emits [ZoneMove LinkSet];
     LookArrange = 0xA7 "LOOK_ARRANGE" Overflow [Set Index None] reads [ZONE] chars []
         emits [ZoneMove];
-    RevealUntilRest = 0xA8 "REVEAL_UNTIL_REST" Overflow [Dst Obj Index] reads [ZONE] chars []
-        emits [ZoneMove];
     AddCombat = 0xA9 "ADD_COMBAT" Overflow [Step Obj None] reads [TURN TURN_PLAN] chars []
         emits [AddStep];
     Fight = 0xAA "FIGHT" Overflow [Obj Obj None] reads [ZONE DAMAGE LIFE COUNTERS SHIELDS]

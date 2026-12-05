@@ -10,7 +10,10 @@
 use core::mem::offset_of;
 
 use gx_core::control::GAME_OVER_FLAG;
-use gx_search::sim::leaf::{Leaf, MAX_SHIFT, POT, TABLE, TEMP, shares, value, value_with, weight};
+use gx_search::sim::leaf::{
+    CMD_W, HAND_W, Leaf, MAX_SHIFT, PLAYED_W, POT, Signals, TABLE, TEMP, Weights, mix, shares,
+    signals, value, value_with, weight,
+};
 use gx_search::sim::{Config, SEATS};
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::d13_multiplayer::SeatHeader;
@@ -211,4 +214,90 @@ fn default_leaf_is_played() {
     assert_eq!(Config::DEFAULT.leaf, Leaf::Played);
     assert_eq!(Config::default().leaf, Leaf::Played);
     assert_eq!(Leaf::default(), Leaf::Plain);
+}
+
+/// LEAF-1: the two named formulas are weight rows, and the rows carry the
+/// module's named weights.
+#[test]
+fn plain_and_played_are_weight_rows() {
+    assert_eq!(Leaf::Plain.weights(), Weights::PLAIN);
+    assert_eq!(Leaf::Played.weights(), Weights::PLAYED);
+    let w = Weights::PLAYED;
+    assert_eq!(Leaf::Weighted(w).weights(), w);
+    assert_eq!(i64::from(Weights::PLAIN.hand), HAND_W);
+    assert_eq!(i64::from(Weights::PLAIN.commander), -CMD_W);
+    assert_eq!(i64::from(Weights::PLAIN.permanents), 1);
+    assert_eq!(i64::from(Weights::PLAYED.permanents), PLAYED_W);
+    assert_eq!(
+        Weights {
+            permanents: 1,
+            ..Weights::PLAYED
+        },
+        Weights::PLAIN
+    );
+}
+
+/// LEAF-1: `mix` is the weighted sum of the five signals, seat by seat, and a
+/// row differs from another exactly by the signal whose weight moved.
+#[test]
+fn mix_is_the_weighted_sum() {
+    let s = Signals {
+        life: [40, 30, 20, 0],
+        hand: [7, 0, 3, 1],
+        permanents: [2, 5, 0, 1],
+        stats: [4, 11, 0, 9],
+        commander: [0, 6, 21, 0],
+    };
+    // life + 2 hand + permanents + stats - 2 commander, the plain formula.
+    assert_eq!(mix(&s, Weights::PLAIN), [60, 34, -16, 12]);
+    assert_eq!(mix(&s, Weights::PLAYED), [64, 44, -16, 14]);
+    let no_hand = Weights {
+        hand: 0,
+        ..Weights::PLAIN
+    };
+    assert_eq!(mix(&s, no_hand), [46, 34, -22, 10]);
+    assert_eq!(mix(&Signals::default(), Weights::PLAYED), [0; SEATS]);
+}
+
+/// LEAF-1: a weighted leaf with a named row is that named leaf, bit for bit,
+/// on every hand-built store here; and the signals read what the store holds.
+#[test]
+fn a_weighted_leaf_is_its_named_leaf() {
+    let stores = [
+        store([10, 20, 30, 40]),
+        with_damage(store([40, 40, 40, 40]), [0, 0, 0, 20]),
+        with_damage(store([-3, 1, 40, 17]), [5, 0, 9, 20]),
+        {
+            let mut g = store([5, 5, 5, 0]);
+            g.header.seat_fields[LEFT] = 0b1000;
+            g
+        },
+        {
+            let mut g = store([10, 0, 0, 0]);
+            g.header.seat_fields[LEFT] = 0b1110;
+            g.header.seat_fields[WINNERS] = 0b0001;
+            finish(&mut g);
+            g
+        },
+    ];
+    for (i, g) in stores.iter().enumerate() {
+        let mut d = Box::new(Dv::ZERO);
+        let mut x = Box::new(Scratch::ZERO);
+        for (named, row) in [
+            (Leaf::Plain, Weights::PLAIN),
+            (Leaf::Played, Weights::PLAYED),
+        ] {
+            let a = value_with(g, &mut d, &NoProgram, &mut x, named);
+            let b = value_with(g, &mut d, &NoProgram, &mut x, Leaf::Weighted(row));
+            assert_eq!(a, b, "store {i}, {named:?}");
+        }
+    }
+    let g = with_damage(store([-3, 1, 40, 17]), [5, 0, 9, 20]);
+    let mut d = Box::new(Dv::ZERO);
+    let mut x = Box::new(Scratch::ZERO);
+    let s = signals(&g, &mut d, &NoProgram, &mut x);
+    assert_eq!(s.life, [0, 1, 40, 17], "life is never below 0");
+    assert_eq!(s.commander, [5, 0, 9, 20]);
+    assert_eq!(s.hand, [0; SEATS]);
+    assert_eq!(s.permanents, [0; SEATS]);
 }

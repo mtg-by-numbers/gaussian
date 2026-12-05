@@ -25,7 +25,11 @@
 //! positions once when it is built, before any search, experiment X1),
 //! `-skip` (`skip_pass`), `-opp<N>` (`opponent_limit` N in 1..=6; `-opp0` is
 //! `opponent_nodes` off), `-pay<N>` (`payment_plans` N in 1..=3), `-leaf1`
-//! (`leaf: Leaf::Played`) and `-settle` (`leaf_settle: Settle::Stack`), as in
+//! (`leaf: Leaf::Played`) or, in its place, `-w<life>.<hand>.<permanents>.<stats>.<commander>`
+//! (`leaf: Leaf::Weighted`, a weight row of the leaf's five signals, the
+//! commander weight written unsigned: `-w1.2.1.1.2` is the plain leaf and
+//! `-w1.0.3.1.2` the played leaf with a card in hand worth nothing, LEAF-1),
+//! and `-settle` (`leaf_settle: Settle::Stack`), as in
 //! `search-tree-100-skip-opp2-pay3-leaf1-settle`. `search-tree-tt-<sims>` is an alias of
 //! `search-tree-<sims>-tt`. The flat strategy takes no suffix.
 //!
@@ -46,6 +50,7 @@ use gx_encode::facts::CardFacts;
 use gx_policy::Ctx as PolCtx;
 use gx_policy::{Hbot, Policy, WithFacts};
 use gx_search::sim::flat;
+use gx_search::sim::leaf::Weights;
 use gx_search::sim::walk::searched;
 use gx_search::sim::{Config, Leaf, Never, Root, SearchCtx, Settle};
 use gx_search::tree;
@@ -64,7 +69,8 @@ const TT_ENTRIES: u32 = 4096;
 /// The accepted forms, for an error text.
 pub const FORMS: &str = "search-flat, search-flat-<sims>, search-tree, search-tree-<sims>, \
      and on the tree after the simulations the suffixes -tt, -skip, -opp<N> (0..=6), -pay<N> \
-     (1..=3), -leaf1, -settle, -hbot, in that order, each once; search-tree-tt[-<sims>] is an alias of \
+     (1..=3), -leaf1 or -w<life>.<hand>.<permanents>.<stats>.<commander> (a leaf weight row, each \
+     0..=99), -settle, -hbot, in that order, each once; search-tree-tt[-<sims>] is an alias of \
      search-tree[-<sims>]-tt";
 
 /// Which search an arm runs.
@@ -176,9 +182,28 @@ fn digits(s: &str) -> Option<u32> {
         .flatten()
 }
 
+/// A leaf weight row, `<life>.<hand>.<permanents>.<stats>.<commander>` (LEAF-1):
+/// five counts of digits, each at most 99. The commander weight is written
+/// unsigned and applied negative, as the formula subtracts it.
+fn weights(s: &str) -> Option<Weights> {
+    let mut it = s.split('.');
+    let mut next = || -> Option<i16> {
+        let n = digits(it.next()?)?;
+        i16::try_from(n).ok().filter(|&n| n <= 99)
+    };
+    let w = Weights {
+        life: next()?,
+        hand: next()?,
+        permanents: next()?,
+        stats: next()?,
+        commander: -next()?,
+    };
+    it.next().is_none().then_some(w)
+}
+
 /// The settings behind `rest`, what follows `flat` or `tree`: `-<sims>`, then
-/// on the tree `-tt`, `-skip`, `-opp<N>`, `-pay<N>`, `-leaf1`, `-settle`, `-hbot`, each at most once and in
-/// that order. `-tt` before `-<sims>` is the one alias.
+/// on the tree `-tt`, `-skip`, `-opp<N>`, `-pay<N>`, `-leaf1` or `-w<row>`, `-settle`, `-hbot`, each at
+/// most once and in that order. `-tt` before `-<sims>` is the one alias.
 fn parse(kind: Kind, rest: &str) -> Option<(Kind, Config, Walk)> {
     let mut cfg = Config::DEFAULT;
     let mut walk = Walk::Heuristic;
@@ -219,6 +244,10 @@ fn parse(kind: Kind, rest: &str) -> Option<(Kind, Config, Walk)> {
             }
             "leaf1" if kind == Kind::Tree => {
                 cfg.leaf = Leaf::Played;
+                5
+            }
+            _ if kind == Kind::Tree && t.starts_with('w') => {
+                cfg.leaf = Leaf::Weighted(weights(&t[1..])?);
                 5
             }
             "settle" if kind == Kind::Tree => {
@@ -625,7 +654,34 @@ mod tests {
             .unwrap()
             .unwrap();
         assert!(c.tt && c.skip_pass && c.opponent_limit == 6 && c.payment_plans == 1);
+        // A weight row is an arm (LEAF-1): the plain and played rows by their
+        // numbers, and a row no named leaf has.
+        let row = |n: &str| config(n).unwrap().unwrap().1.leaf.weights();
+        assert_eq!(row("search-tree-100-w1.2.1.1.2"), Weights::PLAIN);
+        assert_eq!(row("search-tree-100-w1.2.3.1.2-settle"), Weights::PLAYED);
+        assert_eq!(row("search-tree-100-leaf1"), Weights::PLAYED);
+        let (_, c) = config("search-tree-100-w1.0.3.1.2-settle")
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            (c.leaf, c.leaf_settle),
+            (
+                Leaf::Weighted(Weights {
+                    hand: 0,
+                    ..Weights::PLAYED
+                }),
+                Settle::Stack
+            )
+        );
         for bad in [
+            "search-tree-100-w",
+            "search-tree-100-w1.2.3.1",
+            "search-tree-100-w1.2.3.1.2.0",
+            "search-tree-100-w1.2.3.1.-2",
+            "search-tree-100-w1.2.100.1.2",
+            "search-tree-100-leaf1-w1.2.3.1.2",
+            "search-tree-100-settle-w1.2.3.1.2",
+            "search-flat-100-w1.2.3.1.2",
             "search-tree-100-opp2-skip",
             "search-tree-100-skip-tt",
             "search-tree-100-opp7",

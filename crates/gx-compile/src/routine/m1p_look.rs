@@ -5,12 +5,14 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `LookArrange { n, pick, take, reveal, to, tapped, rest }` | `TAKE_TOP s1, ctx.controller, #n \| ctx.x`; a `LOOK_AT` of each, one batch; `LOAD rK, #k \| 0x8000` (`k` the up-to count, 255 for any number); `SEARCH rK, #pick, ctx.controller` (the look's choice among `s1`, into `s0`); `SET_OP s1, s0, #3`; a `REVEAL` of each pick, one batch, when `reveal`; the picks to `to`; then the rest | 701.20e, 701.20a, 400.6 |
+//! | `RevealArrange { player, .. }` | the same, from `player`'s library (`TAKE_TOP s1, <player>, ..`), with a `REVEAL rK, #255` of every card taken from the top in place of the `LOOK_AT` (no second reveal of the picks); `player` chooses and the picks enter under their control | 701.20a, 110.2a |
+//! | take `Exactly(k)` | `LOAD rK, #k \| k << 8 \| 0x8000`: the choice's minimum is `k`, cut to the cards that pass | 701.20a |
 //! | rest `Bottom` | `MOVE_SET s1, #1024, #0` (the library at position 4, random) | 401.4 |
 //! | rest `Graveyard` | `MOVE_SET s1, #3, #0` | 701.20a |
 //! | rest `Top`, `n` is 1 | none: the one card not taken is still on top | 401.4 |
 //! | `PutFoundOnTop(0)` after a search of one card | `MOVE_SET s0, #0, #0` (the library, position 0: top) | 701.23a, 401.4 |
 //!
-//! Refused by name: another library or not by you, a mana ability, a second
+//! Refused by name: a look at another library or not by you, a mana ability, a second
 //! library set in the body (`guard`, as a look-take); a count that is not a
 //! constant or X (`engine:look amount`), a constant past `TAKE_MAX` the same;
 //! a constant of none or fewer looks at nothing (no ops); the rest left on top
@@ -18,12 +20,14 @@
 //! lets the looker order several, and no op reaches that choice); a
 //! `PutFoundOnTop` with no search before it (`compile:put found without
 //! search`) or after a search of several cards (`engine:look arrange top
-//! order`, the same reason).
+//! order`, the same reason); the rest to exile (`engine:look arrange rest
+//! exile`: no lowering makes it).
 
-use super::super::{Compiled, Text, filter_ref_regs};
+use super::super::{Compiled, Text, filter_ref_regs, player};
 use crate::filter::Refusal;
 use crate::routine::library::look::{ALL, LOOK, TAKE_MAX, each_in, guard, random_bottom};
 use crate::routine::library::{put_found, searched};
+use gx_ir::filter::PlayerRef;
 use gx_ir::library::{Library, Rest, Take};
 use gx_ir::value::Value;
 
@@ -34,22 +38,34 @@ const LIBRARY_TOP: u16 = 0;
 /// `SEARCH`'s count for any number of cards.
 const ANY: u16 = 255;
 
-/// Compiles a `Library::LookArrange` (CR 701.20, 401.4).
+/// Compiles a `Library::LookArrange` or `Library::RevealArrange` (CR 701.20,
+/// 401.4).
 pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let Library::LookArrange {
-        player,
-        n,
-        pick,
-        take,
-        reveal,
-        to,
-        tapped,
-        rest,
-    } = x
-    else {
-        return Err("compile:look arrange".into());
+    let (who, n, pick, take, reveal, to, tapped, rest, all) = match x {
+        Library::LookArrange {
+            player,
+            n,
+            pick,
+            take,
+            reveal,
+            to,
+            tapped,
+            rest,
+        } => (player, n, pick, take, *reveal, to, tapped, rest, false),
+        Library::RevealArrange {
+            player,
+            n,
+            pick,
+            take,
+            to,
+            tapped,
+            rest,
+        } => (player, n, pick, take, false, to, tapped, rest, true),
+        _ => return Err("compile:look arrange".into()),
     };
-    guard(player, c, t)?;
+    // A reveal is from any seat's library, a look from yours (`guard`); the
+    // other checks are the same.
+    guard(if all { &PlayerRef::You } else { who }, c, t)?;
     let count = match n {
         Value::Fixed(k) if *k > TAKE_MAX => return Err("engine:look amount".into()),
         // CR 107.1b: no cards, or a negative number of them, is nothing to look at.
@@ -66,31 +82,44 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
     if *rest == Rest::Top && *n != Value::Fixed(1) {
         return Err("engine:look arrange top order".into());
     }
+    if *rest == Rest::Exile {
+        return Err("engine:look arrange rest exile".into());
+    }
+    let seat = player(who, t)?;
     c.library = true;
     let r = t.reg()?;
-    t.lines
-        .push(format!("TAKE_TOP s1, ctx.controller, {count}"));
-    each_in(1, r, "LOOK_AT {o}, ctx.controller", t);
-    let most = match take {
-        Take::UpTo(k) => u16::from(*k),
-        Take::Any => ANY,
+    t.lines.push(format!("TAKE_TOP s1, {seat}, {count}"));
+    // CR 701.20a: a reveal shows every card to every player; a look shows
+    // them to the looker.
+    if all {
+        each_in(1, r, &format!("REVEAL {{o}}, #{ALL}"), t);
+    } else {
+        each_in(1, r, &format!("LOOK_AT {{o}}, {seat}"), t);
+    }
+    let (most, least) = match take {
+        Take::UpTo(k) => (u16::from(*k), 0),
+        Take::Any => (ANY, 0),
+        // CR 701.20a: a mandatory take of every card that passes, up to `k`
+        // (the choice's minimum is cut to the cards it offers).
+        Take::Exactly(k) => (u16::from(*k), u16::from(*k)),
     };
     if most > 0 {
         let f = filter_ref_regs(c, pick, t)?;
         let k = t.reg()?;
-        t.lines.push(format!("LOAD r{k}, #{}", most | LOOK));
-        t.lines.push(format!("SEARCH r{k}, {f}, ctx.controller"));
+        t.lines
+            .push(format!("LOAD r{k}, #{}", most | least << 8 | LOOK));
+        t.lines.push(format!("SEARCH r{k}, {f}, {seat}"));
         t.lines.push("SET_OP s1, s0, #3".into());
-        if *reveal {
+        if reveal {
             each_in(0, r, &format!("REVEAL {{o}}, #{ALL}"), t);
         }
-        put_found(*to, *tapped, "ctx.controller", Some(r), t)?;
+        put_found(*to, *tapped, &seat, Some(r), t)?;
     }
     match rest {
         Rest::Bottom => random_bottom(t),
         Rest::Graveyard => t.lines.push(format!("MOVE_SET s1, #{GRAVEYARD}, #0")),
         // The one card not taken has not moved.
-        Rest::Top => {}
+        Rest::Top | Rest::Exile => {}
     }
     Ok(())
 }

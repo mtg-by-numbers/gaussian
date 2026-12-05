@@ -1,0 +1,62 @@
+# Discover 5, then gain life equal to the discovered card's mana value
+# (CR 701.57c: "If the final card exiled during the process described in rule
+# 701.57a has mana value N or less, it is the 'discovered card,' regardless of
+# whether it was cast or put into a player's hand"). The first run finds a
+# creature card of mana value 2, declines the cast and keeps it in hand: its
+# mana value is read after it left exile. The second run exiles only lands, so
+# its last card is a land of mana value 0 and nothing is gained.
+scenario the-discovered-card-is-the-last-card-exiled
+cites 701.57c
+source cr-rule 701.57c
+seats 4
+format commander
+tag multiplayer zone decision
+def "Seek Gain" sorcery cost {0} filter "creature in-library" does "SET_OP s1, s1, #0; LOAD r2, #0; LOAD r0, #256; MUL r0, r0, #256; ADD r0, r0, #1; TAKE_TOP s0, ctx.controller, r0; FOR_EACH_IN r1, s0, #18; TEST r2, #0, r1; MOVE r1, #5, #0; SET_ADD s1, r1, #0; JUMP_IF_NOT r2, #5; SET_ADD s1, r1, #1; GET r2, r1, #3; SET_ADD s0, r1, #0; CHOOSE_MAY r0, ctx.controller; JUMP_IF_NOT r0, #17; CAST s0, #1, #5; MOVE_SET s0, #1, #0; MOVE_SET s1, #1024, #0; GAIN_LIFE ctx.controller, r2; RET"
+def "Moss Plot" land
+def "Quick Fox" creature 2/1 cost {2}
+
+[setup]
+card p1 hand "Seek Gain" as @c1
+card p1 hand "Seek Gain" as @c2
+card p1 library "Moss Plot" as @l1
+card p1 library "Quick Fox" as @fox
+card p1 library "Moss Plot" as @l2
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape pick 2 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+decision p1 priority main1
+zone @fox hand
+life p1 42
+library p1 @l2 @l1
+
+[actions]
+p1 cast @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+life p1 42
+count p1 library 2
+count p1 exile 0
+tape-empty
