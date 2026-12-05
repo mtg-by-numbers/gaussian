@@ -34,7 +34,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::LivingWeaponAttachDropped,
-        &["702.92a"],
+        &["702.92", "702.92a"],
         &["a-living-weapon-equipment-attaches-to-its-germ"],
     ),
 ];

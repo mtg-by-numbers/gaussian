@@ -3,7 +3,7 @@
 # it." The real card gives +1/+1 to the creature it is attached to, so the
 # Germ survives only because the Equipment is attached to it.
 scenario a-living-weapon-equipment-attaches-to-its-germ
-cites 702.92a
+cites 702.92 702.92a
 source cr-rule 702.92a
 seats 2
 format duel
