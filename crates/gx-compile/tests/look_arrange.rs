@@ -1,0 +1,208 @@
+//! `Library::LookArrange` and `PutFoundOnTop` compile to the ops
+//! `routine::m1p_look` documents (CR 701.20a, 701.20e, 401.4, 701.23a): the
+//! same text the scenarios `701/look-at-the-top-and-keep-the-rest-on-top` and
+//! `701/reveal-the-top-x-put-any-number-the-rest-to-the-graveyard` run, and
+//! each refusal.
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::routine::{assemble_text, compile};
+use gx_ir::effect::{Body, Destination, Effect};
+use gx_ir::filter::{CardType, Filter, PlayerRef, Prop, Zone};
+use gx_ir::library::{Dest, Library, Rest, Take};
+use gx_ir::value::{Cmp, Value};
+
+fn body(effects: Vec<Library>) -> Body {
+    Body {
+        targets: Vec::new(),
+        effects: effects
+            .into_iter()
+            .map(|l| Effect::Library(Box::new(l)))
+            .collect(),
+    }
+}
+
+fn in_library(t: CardType) -> Filter {
+    Filter::AllOf(vec![Filter::Type(t), Filter::Zone(Zone::Library)])
+}
+
+fn arrange(n: Value, take: Take, to: Dest, rest: Rest) -> Library {
+    Library::LookArrange {
+        player: PlayerRef::You,
+        n,
+        pick: in_library(CardType::Creature),
+        take,
+        reveal: true,
+        to,
+        tapped: false,
+        rest,
+    }
+}
+
+fn search(max: u8) -> Library {
+    Library::Search {
+        searcher: PlayerRef::You,
+        owner: PlayerRef::You,
+        filter: in_library(CardType::Land),
+        max,
+        exact: false,
+        into: 0,
+    }
+}
+
+fn ops_of(b: &Body) -> String {
+    let c = compile(b, &Subtypes::default()).expect("the body compiles");
+    format!("{:?}", c.ops)
+}
+
+fn want(text: &str) -> String {
+    format!(
+        "{:?}",
+        assemble_text(&text.replace("; ", "\n")).expect("ops")
+    )
+}
+
+fn refusal(b: &Body) -> String {
+    compile(b, &Subtypes::default()).expect_err("the body refuses")
+}
+
+const HAND: Dest = Dest::Zone(Destination::Hand);
+
+/// CR 701.20e, 401.4: the one card not taken stays on top: no op moves it.
+#[test]
+fn rest_on_top_of_one_card_moves_nothing() {
+    let b = body(vec![arrange(
+        Value::Fixed(1),
+        Take::UpTo(1),
+        HAND,
+        Rest::Top,
+    )]);
+    let text = "TAKE_TOP s1, ctx.controller, #1; BATCH_OPEN; FOR_EACH_IN r0, s1, #5; \
+        LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; LOAD r1, #32769; \
+        SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; BATCH_OPEN; \
+        FOR_EACH_IN r0, s0, #13; REVEAL r0, #255; NEXT #10; BATCH_CLOSE; \
+        MOVE_SET s0, #1, #0; RET";
+    assert_eq!(ops_of(&b), want(text));
+    let c = compile(&b, &Subtypes::default()).expect("compiles");
+    assert!(c.library);
+}
+
+/// CR 701.20a: X cards, any number to the battlefield, the rest to the
+/// graveyard; the pick reads X.
+#[test]
+fn reveal_top_x_any_number_rest_to_graveyard() {
+    let mut l = arrange(Value::X, Take::Any, Dest::Battlefield, Rest::Graveyard);
+    let le_x = Filter::Compare(Prop::ManaValue, Cmp::Le, Value::X);
+    if let Library::LookArrange { pick, .. } = &mut l {
+        *pick = Filter::AllOf(vec![Filter::Type(CardType::Creature), le_x]);
+    }
+    let b = body(vec![l]);
+    let c = compile(&b, &Subtypes::default()).expect("compiles");
+    assert!(c.x, "the routine reads X");
+    let text = "TAKE_TOP s1, ctx.controller, ctx.x; BATCH_OPEN; FOR_EACH_IN r0, s1, #5; \
+        LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; LOAD r1, #33023; \
+        SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; BATCH_OPEN; \
+        FOR_EACH_IN r0, s0, #13; REVEAL r0, #255; NEXT #10; BATCH_CLOSE; BATCH_OPEN; \
+        FOR_EACH_IN r0, s0, #18; PUT_ONTO_BATTLEFIELD r0, ctx.controller, #0; NEXT #15; \
+        BATCH_CLOSE; MOVE_SET s1, #3, #0; RET";
+    assert_eq!(format!("{:?}", c.ops), want(text));
+}
+
+#[test]
+fn rest_on_the_bottom_is_a_random_bottom() {
+    let b = body(vec![arrange(
+        Value::Fixed(3),
+        Take::UpTo(1),
+        HAND,
+        Rest::Bottom,
+    )]);
+    let text = "TAKE_TOP s1, ctx.controller, #3; BATCH_OPEN; FOR_EACH_IN r0, s1, #5; \
+        LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; LOAD r1, #32769; \
+        SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; BATCH_OPEN; \
+        FOR_EACH_IN r0, s0, #13; REVEAL r0, #255; NEXT #10; BATCH_CLOSE; \
+        MOVE_SET s0, #1, #0; MOVE_SET s1, #1024, #0; RET";
+    assert_eq!(ops_of(&b), want(text));
+}
+
+#[test]
+fn rest_to_the_graveyard_is_one_move() {
+    let b = body(vec![arrange(
+        Value::Fixed(4),
+        Take::Any,
+        HAND,
+        Rest::Graveyard,
+    )]);
+    let text = "TAKE_TOP s1, ctx.controller, #4; BATCH_OPEN; FOR_EACH_IN r0, s1, #5; \
+        LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; LOAD r1, #33023; \
+        SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; BATCH_OPEN; \
+        FOR_EACH_IN r0, s0, #13; REVEAL r0, #255; NEXT #10; BATCH_CLOSE; \
+        MOVE_SET s0, #1, #0; MOVE_SET s1, #3, #0; RET";
+    assert_eq!(ops_of(&b), want(text));
+}
+
+/// CR 107.1b: looking at no cards, or a negative number, does nothing.
+#[test]
+fn a_look_at_zero_or_fewer_cards_has_no_ops() {
+    for n in [0, -1] {
+        let b = body(vec![arrange(
+            Value::Fixed(n),
+            Take::UpTo(1),
+            HAND,
+            Rest::Top,
+        )]);
+        assert_eq!(ops_of(&b), want("RET"), "n {n}");
+    }
+}
+
+/// CR 701.23a, 401.4: the card a search found goes on top of the library.
+#[test]
+fn a_found_card_is_put_on_top() {
+    let b = body(vec![
+        search(1),
+        Library::Shuffle(gx_ir::filter::PlayerSet::One(PlayerRef::You)),
+        Library::PutFoundOnTop(0),
+    ]);
+    let text = "LOAD r0, #1; SEARCH r0, #0, ctx.controller; SHUFFLE ctx.controller; \
+        MOVE_SET s0, #0, #0; RET";
+    assert_eq!(ops_of(&b), want(text));
+}
+
+#[test]
+fn each_refusal_is_named() {
+    let top3 = arrange(Value::Fixed(3), Take::UpTo(1), HAND, Rest::Top);
+    assert_eq!(refusal(&body(vec![top3])), "engine:look arrange top order");
+    let top_x = arrange(Value::X, Take::UpTo(1), HAND, Rest::Top);
+    assert_eq!(refusal(&body(vec![top_x])), "engine:look arrange top order");
+    let many = arrange(Value::Fixed(256), Take::UpTo(1), HAND, Rest::Bottom);
+    assert_eq!(refusal(&body(vec![many])), "engine:look amount");
+    let mut other = arrange(Value::Fixed(2), Take::UpTo(1), HAND, Rest::Bottom);
+    if let Library::LookArrange { player, .. } = &mut other {
+        *player = PlayerRef::Target(0);
+    }
+    assert_eq!(refusal(&body(vec![other])), "engine:look another library");
+    let two = body(vec![
+        arrange(Value::Fixed(2), Take::UpTo(1), HAND, Rest::Bottom),
+        search(1),
+    ]);
+    assert_eq!(refusal(&two), "engine:two library sets");
+    let exile = arrange(
+        Value::Fixed(2),
+        Take::UpTo(1),
+        Dest::Zone(Destination::Exile),
+        Rest::Bottom,
+    );
+    assert_eq!(refusal(&body(vec![exile])), "engine:put zone");
+    assert_eq!(
+        refusal(&body(vec![Library::PutFoundOnTop(0)])),
+        "compile:put found without search"
+    );
+    assert_eq!(
+        refusal(&body(vec![search(1), Library::PutFoundOnTop(1)])),
+        "compile:put found without search"
+    );
+    assert_eq!(
+        refusal(&body(vec![search(2), Library::PutFoundOnTop(0)])),
+        "engine:look arrange top order"
+    );
+}
