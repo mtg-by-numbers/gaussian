@@ -219,6 +219,16 @@ pub fn search_tree_cmdr_s100(n: u64) -> Result<Run, Error> {
 pub fn search_tree_cmdr_s100_held8(n: u64) -> Result<Run, Error> {
     tree_run(&cfg_with(100, |c| c.worlds = 8), n)
 }
+/// `search_tree_cmdr_s100_skip`: one searched decision at 100 simulations
+/// with `Config::skip_pass`.
+pub fn search_tree_cmdr_s100_skip(n: u64) -> Result<Run, Error> {
+    tree_run(&cfg_with(100, |c| c.skip_pass = true), n)
+}
+/// `search_tree_cmdr_s100_opp0`: one searched decision at 100 simulations
+/// with the opponents' nodes off (`Config::opponent_nodes = false`).
+pub fn search_tree_cmdr_s100_opp0(n: u64) -> Result<Run, Error> {
+    tree_run(&cfg_with(100, |c| c.opponent_nodes = false), n)
+}
 /// `search_tree_cmdr_s400`: one searched decision at 400 simulations.
 pub fn search_tree_cmdr_s400(n: u64) -> Result<Run, Error> {
     tree_run(&cfg(400), n)

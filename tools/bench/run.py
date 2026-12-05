@@ -105,6 +105,8 @@ COUNTS = {
     "search_tree_cmdr_s100_held8": (0, 16),
     "search_tree_cmdr_s400": (0, 4),
     "search_redeal_cmdr": (0, 64),
+    "search_tree_cmdr_s100_skip": (0, 16),
+    "search_tree_cmdr_s100_opp0": (0, 16),
 }
 # Every (bench, seats) `gx-bench --list` prints, in its order (crates/gx-bench/src/suite.rs `all()`): the
 # pins workflow reads this where it cannot build gx-bench. tools/bench/test_run.py checks it against the list.
@@ -119,6 +121,7 @@ _REPORT_ONLY_4 = ["search_sim_cmdr_d8_mark", "search_sim_cmdr_d8_fork", "search_
                   "search_tree_cmdr_s64", "search_tree_cmdr_s100", "search_tree_cmdr_s100_held8",
                   "search_tree_cmdr_s400",
                   "search_redeal_cmdr",
+                  "search_tree_cmdr_s100_skip", "search_tree_cmdr_s100_opp0",
                   "statics_dirty1", "statics_dirty2"]
 ROWS = ([(n, 4) for n in _SUITE] + [(n, 4) for n in _REPORT_ONLY_4] + [(n, 8) for n in _SUITE])
 # Benches whose top symbols the report lists (14 "Measured").

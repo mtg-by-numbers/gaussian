@@ -366,7 +366,7 @@ static SIM4: [Bench; 6] = [
 // `Fixed`, so the decision is measured in the game search plays. Report-only:
 // registered in `all()` so `tools/bench/run.py` can measure them, but in no
 // gate row and outside the committed baseline.
-static TREE4: [Bench; 5] = [
+static TREE4: [Bench; 7] = [
     Bench {
         name: "search_tree_cmdr_s64",
         seats: 4,
@@ -405,6 +405,22 @@ static TREE4: [Bench; 5] = [
         per: 1,
         unit: "one determinised world of a four-seat Commander root (the redeal every simulation of every budget pays first); skips with no release",
         run: n4::search_redeal_cmdr,
+        waiting: "",
+    },
+    Bench {
+        name: "search_tree_cmdr_s100_skip",
+        seats: 4,
+        per: 1,
+        unit: "one searched decision at 100 simulations with skip_pass from a four-seat Commander root (the tree built once, outside the unit); skips with no release",
+        run: n4::search_tree_cmdr_s100_skip,
+        waiting: "",
+    },
+    Bench {
+        name: "search_tree_cmdr_s100_opp0",
+        seats: 4,
+        per: 1,
+        unit: "one searched decision at 100 simulations with opponents' nodes off from a four-seat Commander root (the tree built once, outside the unit); skips with no release",
+        run: n4::search_tree_cmdr_s100_opp0,
         waiting: "",
     },
 ];
