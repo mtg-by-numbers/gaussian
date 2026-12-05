@@ -1,7 +1,8 @@
 //! `gx-scenario::run::engine::mutant::cr_compile_kw2a`: keyword wrong
-//! compiles (prowess, reinforce), the wrong engines that break the producer
-//! itself (docs/hld/16-scenarios.md, "Oracle faces"). A variant is a one-line
-//! wrong branch in `gx-front` behind `toggle::on("name")`, turned on while the
+//! compiles (prowess, reinforce, For Mirrodin!, job select, fabricate,
+//! mentor), the wrong engines that break the producer itself
+//! (docs/hld/16-scenarios.md, "Oracle faces"). A variant is a one-line wrong
+//! branch in `gx-front` behind `toggle::on("name")`, turned on while the
 //! scenario's `oracle` card table is built ([`toggle`] names it). To add one:
 //! add the variant to `group!`, a `toggle` arm, a `SCOPED` row (CR ids, the
 //! scenario stems that must fail on it) and a `HOMES` row, and the toggle call
@@ -14,6 +15,21 @@ group! {
     ProwessHearsCreatureSpells,
     /// Reinforce N puts N + 1 +1/+1 counters on the target (wrong, CR 702.77a).
     ReinforceOneExtraCounter,
+    /// For Mirrodin! creates the Rebel but never attaches the Equipment to it
+    /// (wrong, CR 702.163a).
+    ForMirrodinAttachDropped,
+    /// Job select creates the Hero but never attaches the Equipment to it
+    /// (wrong, CR 702.182a).
+    JobSelectAttachDropped,
+    /// Fabricate always puts the counters: no choice, and no Servos when the
+    /// permanent is gone (wrong, CR 702.123a).
+    FabricateAlwaysCounters,
+    /// Fabricate offers the choice even when the permanent is gone, so its
+    /// controller may take counters that cannot be put (wrong, CR 702.123a).
+    FabricateChoiceWhenGone,
+    /// Mentor may target any attacking creature, not only one with lesser
+    /// power (wrong, CR 702.134a).
+    MentorAnyPower,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -33,12 +49,42 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.77a"],
         &["reinforce-discards-the-card-for-counters-on-a-creature"],
     ),
+    (
+        M::ForMirrodinAttachDropped,
+        &["702.163", "702.163a"],
+        &["a-real-for-mirrodin-equipment-makes-a-rebel-and-attaches"],
+    ),
+    (
+        M::JobSelectAttachDropped,
+        &["702.182", "702.182a"],
+        &["a-real-job-select-equipment-makes-a-hero-and-attaches"],
+    ),
+    (
+        M::FabricateAlwaysCounters,
+        &["702.123a"],
+        &["a-real-fabricate-creature-takes-counters-or-servos"],
+    ),
+    (
+        M::FabricateChoiceWhenGone,
+        &["702.123a"],
+        &["a-real-fabricate-creature-takes-counters-or-servos"],
+    ),
+    (
+        M::MentorAnyPower,
+        &["702.134a"],
+        &["a-real-mentor-creature-grows-a-lesser-attacker"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::ProwessHearsCreatureSpells, "gx-front::lower::mech"),
     (M::ReinforceOneExtraCounter, "gx-front::lower::mech"),
+    (M::ForMirrodinAttachDropped, "gx-front::lower::mech::kw3"),
+    (M::JobSelectAttachDropped, "gx-front::lower::mech::kw3"),
+    (M::FabricateAlwaysCounters, "gx-front::lower::mech::kw3"),
+    (M::FabricateChoiceWhenGone, "gx-front::lower::mech::kw3"),
+    (M::MentorAnyPower, "gx-front::lower::mech::kw3"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle`.
@@ -46,5 +92,10 @@ pub const fn toggle(m: M) -> &'static str {
     match m {
         M::ProwessHearsCreatureSpells => "prowess-hears-creature-spells",
         M::ReinforceOneExtraCounter => "reinforce-one-extra-counter",
+        M::ForMirrodinAttachDropped => "for-mirrodin-attach-dropped",
+        M::JobSelectAttachDropped => "job-select-attach-dropped",
+        M::FabricateAlwaysCounters => "fabricate-always-counters",
+        M::FabricateChoiceWhenGone => "fabricate-choice-when-gone",
+        M::MentorAnyPower => "mentor-any-power",
     }
 }

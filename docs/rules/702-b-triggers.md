@@ -109,13 +109,13 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.121a | Melee: +1/+1 per opponent you attacked this combat | `gx-view::trig_index` entry on `DeclareAttacker`; count from the combat record | `index` | follows; gx unbuilt |
 | 702.121b | Melee: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows; gx unbuilt |
 | 702.123 | Fabricate: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |
-| 702.123a | Fabricate: N counters or N Servos on entry | `gx-view::trig_index` entry on self entering; `gx-core::control::choose` | `index` | follows; gx unbuilt |
+| 702.123a | Fabricate: N counters or N Servos on entry | `gx-view::trig_index` entry on self entering; `gx-core::control::choose`; lowered by `gx-front::lower::mech::kw3` (the choice while the permanent is on the battlefield, the Servos alone once it is gone): scenario `a-real-fabricate-creature-takes-counters-or-servos`, mutants `FabricateAlwaysCounters`, `FabricateChoiceWhenGone` (`cr_compile_kw2a`) | `index` | follows; gx follows (1 scn) |
 | 702.123b | Fabricate: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows; gx unbuilt |
 | 702.130 | Afflict: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |
 | 702.130a | Afflict: becomes blocked, defending player loses N | `gx-view::trig_index` entry on `DeclareBlocker` | `index` | follows; gx unbuilt |
 | 702.130b | Afflict: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows; gx unbuilt |
 | 702.134 | Mentor: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |
-| 702.134a | Mentor: counter on target attacker with less power | `gx-view::trig_index` entry on `DeclareAttacker`; target filter on `CHARS_PT` | `index` | follows; gx unbuilt |
+| 702.134a | Mentor: counter on target attacker with less power | `gx-view::trig_index` entry on `DeclareAttacker`; target filter on `CHARS_PT`; lowered by `gx-front::lower::mech::kw3`: scenario `a-real-mentor-creature-grows-a-lesser-attacker`, mutant `MentorAnyPower` (`cr_compile_kw2a`) | `index` | follows; gx follows (1 scn) |
 | 702.134b | Mentor: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows; gx unbuilt |
 | 702.134c | Mentor: "mentors" triggers on that ability resolving with that target | `gx-state::event` `Act` (mentored) (source, target) | `event` | follows; gx unbuilt |
 | 702.135 | Afterlife: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |
@@ -127,16 +127,16 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.149a | Training: attacks with a greater-power attacker; one counter | `gx-view::trig_index` entry on `DeclareAttacker` with an attacker-set filter | `index` | follows; gx unbuilt |
 | 702.149b | Training: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows; gx unbuilt |
 | 702.149c | Training: "trains" means its training put counters | `gx-state::event` `Act` (trained) | `event` | follows; gx unbuilt |
-| 702.163 | For Mirrodin!: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |
-| 702.163a | For Mirrodin!: 2/2 Rebel token, attach this Equipment | `gx-view::trig_index` entry on self entering; `CREATE_TOKEN`, `ATTACH_TO` | `index` | follows; gx unbuilt |
+| 702.163 | For Mirrodin!: group title | `gx-front::lower::mech::kw3` trigger expansion | `compile` | follows; gx follows (1 scn) |
+| 702.163a | For Mirrodin!: 2/2 Rebel token, attach this Equipment | `gx-view::trig_index` entry on self entering; `CREATE_TOKEN`, `ATTACH_TO`; lowered by `gx-front::lower::mech::kw3`: scenario `a-real-for-mirrodin-equipment-makes-a-rebel-and-attaches`, mutant `ForMirrodinAttachDropped` (`cr_compile_kw2a`) | `index` | follows; gx follows (1 scn) |
 | 702.165 | Backup: group title | `gx-front` lowers `Ability::Backup` to a self-enter trigger; `gx-compile` compiles it as any triggered ability | `compile` | follows; gx partial: activated and static abilities below refuse (`engine:backup grants activated`, `engine:backup grants static`) pending GT3b; keyword and triggered grants play |
 | 702.165a | Backup: N counters on target; another creature gains the printed non-backup abilities | enter trigger: `AddCounters`, then `If(Is(Target(0), Not(SameObject(Source))))` over one `Continuous` of `GrantKeyword` and `GrantTrigger` until end of turn; a granted trigger is an extra trigger row after the card's own, named by `Op::GrantTrigger` | `index` | follows; gx partial: keyword and triggered grants play (gx-bench `backup`); activated grants refused pending GT3b |
 | 702.165b-702.165c | Backup: printed order kept in copies; only printed abilities are granted | the change list is the printed abilities below the keyword, in order, lowered from the card definition, not `chars`; each granted triggered ability is its own appended copy of the printed one | `compile` | follows; gx partial: keyword and triggered grants; activated refused pending GT3b |
 | 702.165d | Backup: the granted set is fixed as the trigger is put on the stack | the granted rows and the change list are fixed at compile and the record is made by the trigger's routine, so the backup creature losing its abilities or leaving changes nothing; nothing is stored on the stack object (gx-bench `backup`) | `frame` | follows; gx follows for keyword and triggered grants (gx-bench `backup`) |
 | 702.181 | Mobilize: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |
 | 702.181a | Mobilize: N Warriors tapped and attacking, sacrificed at the next end step | `gx-view::trig_index` entry on `DeclareAttacker`; delayed trigger | `index` | follows; gx unbuilt |
-| 702.182 | Job select: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |
-| 702.182a | Job select: 1/1 Hero token, attach this Equipment | `gx-view::trig_index` entry on self entering; `CREATE_TOKEN`, `ATTACH_TO` | `index` | follows; gx unbuilt |
+| 702.182 | Job select: group title | `gx-front::lower::mech::kw3` trigger expansion | `compile` | follows; gx follows (1 scn) |
+| 702.182a | Job select: 1/1 Hero token, attach this Equipment | `gx-view::trig_index` entry on self entering; `CREATE_TOKEN`, `ATTACH_TO`; lowered by `gx-front::lower::mech::kw3`: scenario `a-real-job-select-equipment-makes-a-hero-and-attaches`, mutant `JobSelectAttachDropped` (`cr_compile_kw2a`) | `index` | follows; gx follows (1 scn) |
 | 702.189 | Firebending: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |
 | 702.189a | Firebending: add N {R} that stays until end of combat | `gx-view::trig_index` entry on `DeclareAttacker`; `gx-core::mana` pool rider until end of combat | `index` | follows; gx unbuilt |
 | 702.189b | Firebending: "firebends" triggers on its resolution | `gx-state::event` `Act` (firebent) | `event` | follows; gx unbuilt |
