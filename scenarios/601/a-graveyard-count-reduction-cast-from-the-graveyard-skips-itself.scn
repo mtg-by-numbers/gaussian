@@ -1,0 +1,48 @@
+# A spell that costs {1} less for each instant card in its caster's graveyard,
+# cast from that graveyard, is on the stack when its total cost is determined
+# (CR 601.2a, 601.2f): it does not count itself. With two other instants there,
+# {3} costs {1}, so the listing offers it only while one mana can be made, and
+# the cast pays exactly that {1}.
+scenario a-graveyard-count-reduction-cast-from-the-graveyard-skips-itself
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost reduce graveyard
+def "Yard Echo" instant cost {3} reduce-by-count graveyard "instant" alt-cost "{3}"
+def "Old Instant" instant cost {0}
+def "Green Glade" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 graveyard "Yard Echo" as @echo
+card p1 graveyard "Old Instant"
+card p1 graveyard "Old Instant"
+card p1 battlefield "Green Glade" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# The land can make the {1}: castable.
+[expect]
+offered cast @echo as flashback
+
+# With the land tapped no mana can be made. Counting itself would make the
+# cost {0} and list it.
+[actions]
+p1 op TAP @land
+
+[expect]
+not-offered cast @echo as flashback
+
+# Cast from the graveyard: the locked total is {1}, which the land pays.
+[actions]
+p1 op UNTAP @land
+p1 activate @land
+p1 cast @echo as flashback
+
+[expect]
+zone @echo stack
+pool p1 0

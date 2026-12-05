@@ -1,35 +1,110 @@
-//! `gx-scenario::dsl::words::count_reduce`: the `reduce-by-count` card-table
-//! word (CR 601.2f, 118.7a).
+//! `gx-scenario::dsl::words::count_reduce`: the counted reduction card-table
+//! words (CR 601.2f, 118.7, 118.7a).
 //!
 //! `reduce-by-count battlefield "TYPES"`: this spell costs {1} less for each
 //! permanent of any of the types on the battlefield, whoever controls it.
 //! `reduce-by-count graveyard "TYPES"`: {1} less for each card of any of the
 //! types in its caster's graveyard.
+//! `reduce-if-count yours|battlefield "TYPES" N "{1}"`: this spell costs that
+//! much less while its caster controls (`yours`), or the battlefield holds
+//! (`battlefield`), N or more permanents of any of the types; a single word
+//! that is no card type names a subtype instead.
 //!
 //! Parsing is tooling: it allocates.
 
-use super::{Def, Problem};
+use super::{Def, Problem, Word};
 use crate::dsl::def::TYPES;
-use crate::dsl::{Cur, err};
+use crate::dsl::{Cur, err, is_mana};
 use gx_prog::casting::flag;
 
-pub(super) fn reduce_by_count(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+/// One counted reduction of a def (`Def::cr2_costs.reduce_by_count`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CountReduce {
+    /// Card-type bits counted (0 with a subtype).
+    pub types: u16,
+    /// The subtype counted, when no card type is.
+    pub subtype: Option<String>,
+    /// `flag` bits past `REDUCE | PER_TYPE`: where it counts, and
+    /// `AT_LEAST` for a condition.
+    pub flags: u16,
+    /// With `AT_LEAST`, the least count.
+    pub at_least: u8,
+    /// The mana taken off ("{1}" for a count).
+    pub mana: String,
+}
+
+/// `"TYPES"`: card types, or one subtype name.
+fn counted(c: &mut Cur<'_>, word: &str) -> Result<(u16, Option<String>), Problem> {
     let line = c.line;
-    let extra = match c.word("battlefield or graveyard")? {
-        "battlefield" => flag::ANY_CONTROLLER,
-        "graveyard" => flag::FROM_YARD,
-        w => return err(line, format!("reduce-by-count zone {w:?}")),
-    };
+    let s = c.string("card types or a subtype")?;
+    let words: Vec<&str> = s.split_whitespace().collect();
+    if let [one] = words.as_slice()
+        && !TYPES.contains(one)
+    {
+        return Ok((0, Some((*one).to_owned())));
+    }
     let mut types = 0u16;
-    for w in c.string("card types")?.split_whitespace() {
+    for w in words {
         let Some(i) = TYPES.iter().position(|t| *t == w) else {
-            return err(line, format!("reduce-by-count card type {w:?}"));
+            return err(line, format!("{word} card type {w:?}"));
         };
         types |= 1 << i;
     }
     if types == 0 {
-        return err(line, "reduce-by-count: no card type");
+        return err(line, format!("{word}: no card type"));
     }
-    d.cr2_costs.reduce_by_count.push((types, extra));
+    Ok((types, None))
+}
+
+pub(super) fn reduce_by_count(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let flags = match c.word("battlefield or graveyard")? {
+        "battlefield" => flag::ANY_CONTROLLER,
+        "graveyard" => flag::FROM_YARD,
+        w => return err(line, format!("reduce-by-count zone {w:?}")),
+    };
+    let (types, subtype) = counted(c, "reduce-by-count")?;
+    if subtype.is_some() {
+        return err(line, "reduce-by-count: card types only");
+    }
+    d.cr2_costs.reduce_by_count.push(CountReduce {
+        types,
+        flags,
+        mana: "{1}".into(),
+        ..CountReduce::default()
+    });
     Ok(())
 }
+
+fn reduce_if_count(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let whose = match c.word("yours or battlefield")? {
+        "yours" => 0,
+        "battlefield" => flag::ANY_CONTROLLER,
+        w => return err(line, format!("reduce-if-count {w:?}: yours or battlefield")),
+    };
+    let (types, subtype) = counted(c, "reduce-if-count")?;
+    let n = c.uint("a least count")?;
+    let Ok(at_least @ 1..) = u8::try_from(n) else {
+        return err(line, "reduce-if-count: a least count of 1 to 255");
+    };
+    let mana = c.string("a mana reduction")?;
+    if !is_mana(&mana) {
+        return err(line, format!("reduce-if-count: bad mana {mana:?}"));
+    }
+    d.cr2_costs.reduce_by_count.push(CountReduce {
+        types,
+        subtype,
+        flags: whose | flag::AT_LEAST,
+        at_least,
+        mana,
+    });
+    Ok(())
+}
+
+/// This group's words (`reduce-by-count` is the `cr2_costs` group's).
+pub const WORDS: &[Word] = &[Word {
+    name: "reduce-if-count",
+    parse: reduce_if_count,
+    help: "reduce-if-count yours|battlefield \"TYPES\" N \"{1}\": this spell costs that much less while you control (or the battlefield holds) N or more such permanents (CR 601.2f, 118.7)",
+}];

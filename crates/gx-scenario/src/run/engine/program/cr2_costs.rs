@@ -123,7 +123,7 @@ fn push_casting(d: &Def, ids: &mut Ids, mutation: Mutation, row: &mut Row) -> Re
             ..Default::default()
         });
     }
-    push_counted(d, ids, row);
+    push_counted(d, ids, row)?;
     if w.convoke {
         let per_types = crate::dsl::TYPES
             .iter()
@@ -153,7 +153,7 @@ fn push_casting(d: &Def, ids: &mut Ids, mutation: Mutation, row: &mut Row) -> Re
 
 /// The counted reductions (CR 601.2f, 118.7a): affinity for a type or a
 /// subtype, by total power, and by a count of objects.
-fn push_counted(d: &Def, ids: &mut Ids, row: &mut Row) {
+fn push_counted(d: &Def, ids: &mut Ids, row: &mut Row) -> Result<(), String> {
     let w = &d.cr2_costs;
     let mut one = [0u8; 8];
     one[GENERIC] = 1;
@@ -181,14 +181,17 @@ fn push_counted(d: &Def, ids: &mut Ids, row: &mut Row) {
             ..Default::default()
         });
     }
-    for &(per_types, extra) in &w.reduce_by_count {
+    for r in &w.reduce_by_count {
         row.casting.push(Casting {
-            flags: casting::flag::REDUCE | casting::flag::PER_TYPE | extra,
-            pips: one,
-            per_types,
+            flags: casting::flag::REDUCE | casting::flag::PER_TYPE | r.flags,
+            pips: pips(&r.mana, false)?,
+            per_types: r.types,
+            subtype: r.subtype.as_deref().map_or(0, |s| ids.id(s)),
+            at_least: r.at_least,
             ..Default::default()
         });
     }
+    Ok(())
 }
 
 /// `Program::mode_pick` of spell routine `routine` (a row's routine is its

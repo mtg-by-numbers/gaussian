@@ -25,6 +25,8 @@ use gx_prog::format::{FORMATS, FormatId};
 
 /// The four deck list stems (numbers in the gitignored deck cache, never names).
 const LISTS: [&str; 4] = ["001", "002", "004", "005"];
+/// The five M1+ precon list stems (the Foundations Commander decks), read from `GX_M1PLUS_DIR`.
+const PLUS_LISTS: [&str; 5] = ["001", "002", "003", "004", "005"];
 /// The four substituted deck list stems written by `tools/decks/subs.py`.
 const SUB_LISTS: [&str; 4] = ["001-sub", "002-sub", "004-sub", "005-sub"];
 const SEEDS: [u64; 8] = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -296,6 +298,22 @@ fn m1_progress() {
     for (stem, list) in LISTS.iter().zip(&lists) {
         let (cards, compiled, blocked) = list_progress(&pool, list, &mut cache);
         println!("m1_progress: {stem} cards={cards} compiled={compiled} blocked={blocked}");
+    }
+    // The five M1+ precon lists, when `GX_M1PLUS_DIR` holds them (they are not committed): the same
+    // line per list under `plus-<stem>`, read by tools/ci/m1_floors.py.
+    if let Some(dir) = std::env::var_os("GX_M1PLUS_DIR").filter(|s| !s.is_empty()) {
+        let dir = PathBuf::from(dir);
+        if has_all_lists(&dir, &PLUS_LISTS) {
+            let plus = load_lists_in(&dir, &PLUS_LISTS).unwrap_or_else(|e| panic!("{e}"));
+            for (stem, list) in PLUS_LISTS.iter().zip(&plus) {
+                let (cards, compiled, blocked) = list_progress(&pool, list, &mut cache);
+                println!(
+                    "m1_progress: plus-{stem} cards={cards} compiled={compiled} blocked={blocked}"
+                );
+            }
+        } else {
+            println!("m1_progress: SKIP plus: GX_M1PLUS_DIR lacks a list");
+        }
     }
     match link::link(&pool, &lists) {
         Ok(linked) => println!("m1_progress: link ok cards={}", linked.book.len()),
