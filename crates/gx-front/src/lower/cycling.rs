@@ -230,15 +230,16 @@ fn scoped(x: &Value) -> Result<Ability, Refusal> {
 /// ability that searches draws a card instead, as plain cycling does.
 fn typecycling_draws(cycling: bool, mut a: Ability) -> Ability {
     use gx_ir::filter::{PlayerRef, PlayerSet};
-    if cycling && crate::toggle::on("typecycling-draws") {
-        if let Ability::Activated { body, .. } = &mut a {
-            if body.effects.iter().any(|e| matches!(e, Effect::Library(_))) {
-                body.effects = vec![Effect::Draw(
-                    PlayerSet::One(PlayerRef::You),
-                    gx_ir::value::Value::Fixed(1),
-                )];
-            }
-        }
+    if !cycling || !crate::toggle::on("typecycling-draws") {
+        return a;
+    }
+    if let Ability::Activated { body, .. } = &mut a
+        && body.effects.iter().any(|e| matches!(e, Effect::Library(_)))
+    {
+        body.effects = vec![Effect::Draw(
+            PlayerSet::One(PlayerRef::You),
+            gx_ir::value::Value::Fixed(1),
+        )];
     }
     a
 }

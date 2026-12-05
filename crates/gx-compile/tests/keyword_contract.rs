@@ -107,6 +107,12 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::Changeling => None,      // 702.73a
         K::Dethrone => None,        // 702.105a
         K::Myriad => None,          // 702.116a
+        // Rules chunk r12: the partner abilities arrive as a `DeckRule` node,
+        // not a `Keyword::<name>` kind (`gx-front::lower::cmdr::deck_rule`).
+        K::Partner => None,          // 702.124h
+        K::PartnerText(_) => None,   // 702.124i: the text's id
+        K::ChooseBackground => None, // 702.124k
+        K::DoctorsCompanion => None, // 702.124m
     }
 }
 
