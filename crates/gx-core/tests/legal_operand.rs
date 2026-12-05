@@ -173,3 +173,29 @@ fn object_base_is_the_frames_convention() {
     assert_eq!(object_base(Topic::Library, FrameKind::Choose, 0, 0), None);
     assert_eq!(armed.disarm(), 0);
 }
+
+/// CR 601.2h: a cast's cost stage (`cast::costs`: an alternative cost's tap,
+/// a kick's sacrifice) picks permanents the caster controls by `slot + 16`, so
+/// it is the permanent topic with the object base, as an activation's is;
+/// the cast's other stages keep theirs.
+#[test]
+fn a_casts_cost_stage_is_a_permanent_pick() {
+    let armed = gx_alloc::check::arm();
+    assert_eq!(
+        topic_of(FrameKind::Cast, cast::stage::COSTS, 0),
+        Topic::Permanent
+    );
+    assert_eq!(
+        object_base(Topic::Permanent, FrameKind::Cast, cast::stage::COSTS, 0),
+        Some(OBJECT_BASE)
+    );
+    assert_eq!(
+        topic_of(FrameKind::Cast, cast::stage::COMMIT, 0),
+        Topic::Plain
+    );
+    assert_eq!(
+        object_base(Topic::Permanent, FrameKind::Cast, cast::stage::PAY, 0),
+        None
+    );
+    assert_eq!(armed.disarm(), 0);
+}

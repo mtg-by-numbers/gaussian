@@ -34,6 +34,9 @@ group! {
     /// "A fights B" compiles as A fighting itself: B is dealt no damage and
     /// A is dealt twice its power (wrong, CR 701.14a).
     FightFirstFightsItself,
+    /// A real card's "sacrifice this" leaves the source on the battlefield
+    /// (wrong, CR 701.21a).
+    SacrificeThisSkipped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -83,6 +86,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.14a"],
         &["a-real-fight-each-deals-damage-equal-to-its-power"],
     ),
+    (
+        M::SacrificeThisSkipped,
+        &["701.21a"],
+        &["a-real-card-sacrifices-itself-at-the-end-step"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -98,6 +106,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CanBeCommanderDropped, "gx-compile::layout::identity"),
     (M::AdditionalCombatDropped, "gx-compile::routine::m1p_combat"),
     (M::FightFirstFightsItself, "gx-compile::routine::m1p_fight"),
+    (M::SacrificeThisSkipped, "gx-compile::routine::sacrifice"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -112,5 +121,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::CanBeCommanderDropped => "can-be-commander-dropped",
         M::AdditionalCombatDropped => "additional-combat-dropped",
         M::FightFirstFightsItself => "fight-first-fights-itself",
+        M::SacrificeThisSkipped => "sacrifice-this-skipped",
     }
 }
