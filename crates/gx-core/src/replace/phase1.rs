@@ -8,7 +8,7 @@
 //! fresh-mask test when nothing moved.
 
 use super::{
-    Chosen, DECLINE, Phase1, PullCx, Reads, ReplError, Rows, advance, apply_entry, decider, narrow,
+    Chosen, DECLINE, Phase1, PullCx, Reads, ReplError, Rows, advance, apply_entry, narrow,
     owner_of, probe, protection, result, rider, shield_answer_ok,
 };
 use gx_state::event::{EmitStore, EventKind as K};
@@ -108,7 +108,7 @@ where
             && repl_index::commander::owner_decides(&idx.entry(first)))
         .then(|| owner_of(g, ev.a))
         .flatten();
-        let decider = owner.unwrap_or_else(|| decider(g, &ch, &ev));
+        let decider = owner.unwrap_or_else(|| super::decider_in(g, &ch, &ev, rows.rows()));
         return Ok(Phase1::Choose {
             cursor,
             cand: sub,
