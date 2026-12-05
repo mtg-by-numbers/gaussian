@@ -36,6 +36,10 @@ group! {
     /// A static "prevent `n` of that damage" drops its source clause, so
     /// damage from every source is prevented (wrong, CR 609.7, 615.10).
     PreventAmountSourceDropped,
+    /// "Unless its controller pays" asks the ability's controller instead
+    /// of the named player, so the other player never pays (wrong, CR
+    /// 118.12a).
+    PayOtherPlayerIsYou,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -95,6 +99,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         "a-real-prevention-from-opponents-sources-spares-your-own",
         "a-real-prevention-from-creatures-or-artifacts-reads-the-source-type",
     ],
+),
+(
+    M::PayOtherPlayerIsYou,
+    &["118.12a"],
+    &[
+        "a-real-counterspell-asks-the-target-spells-controller-to-pay",
+        "a-real-cast-trigger-asks-the-caster-to-pay",
+    ],
 )];
 
 /// The module each wrong compile breaks.
@@ -107,6 +119,7 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     (M::RegenerateSelfDropped, "gx-compile::routine::m1p_zonerepl"),
     (M::PreventAmountDropped, "gx-compile::routine::m1p_dmgrepl"),
     (M::PreventAmountSourceDropped, "gx-compile::routine::m1p_dmgrepl"),
+    (M::PayOtherPlayerIsYou, "gx-front::lower::pay"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -122,5 +135,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::RegenerateSelfDropped => "regenerate-self-dropped",
         M::PreventAmountDropped => "prevent-amount-dropped",
         M::PreventAmountSourceDropped => "prevent-amount-source-dropped",
+        M::PayOtherPlayerIsYou => "pay-other-player-is-you",
     }
 }

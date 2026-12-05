@@ -1,7 +1,8 @@
 //! The pay family's lowering (`gx_front::lower::pay`): a `PayCost` the
 //! controller makes lowers to `Effect::Pay` when it is optional and to
 //! `Effect::PayMust` when it is not, with the activation cost's parts (CR
-//! 118.12, 608.2c), and `PaymentChosen` to `Cond::Paid`; another payer and a
+//! 118.12, 608.2c), and `PaymentChosen` to `Cond::Paid`; a payment by
+//! another named player lowers to `Effect::PayBy`; a set of payers and a
 //! payment that says nothing about `optional` refuse by name. The pay family
 //! edits this file alone.
 
@@ -11,6 +12,7 @@ use gx_front::json::{Value, parse};
 use gx_front::lower::{ability, families, flow, pay};
 use gx_ir::cost::{CostPart, ManaCost};
 use gx_ir::effect::Effect;
+use gx_ir::filter::{ObjRef, PlayerRef};
 use gx_ir::flow::Cond;
 
 fn json(s: &str) -> Value {
@@ -31,12 +33,12 @@ fn pay_registers_its_kinds() {
     for k in ["Operation::PayCost", "Condition::PaymentChosen"] {
         assert!(pay::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(pay::VERSION, "pay/2");
+    assert_eq!(pay::VERSION, "pay/3");
     let f = families::ALL
         .iter()
         .find(|f| f.name == "pay")
         .expect("the family is registered");
-    assert_eq!(f.version, "pay/2");
+    assert_eq!(f.version, "pay/3");
     assert!(f.kinds.contains(&"Operation::PayCost"));
 }
 
@@ -80,8 +82,30 @@ fn a_mandatory_payment_by_the_controller_lowers() {
     assert_eq!(p.cost.parts, vec![CostPart::Mana(want)]);
 }
 
-/// Another player's payment and one that says nothing about `optional` are
-/// refused by name, so each is counted.
+/// CR 118.12a: "counter target spell unless its controller pays {2}": the
+/// target's controller pays, optional; a target player's payment that is
+/// not optional keeps `must`.
+#[test]
+fn another_named_payer_lowers_to_pay_by() {
+    let ctl = r#"{"kind":"ControllerOf","args":{"kind":"Target","args":{"slot":0,"index":0}}}"#;
+    let e = ability::effect(&op(ctl, true, TWO)).expect("lowers");
+    let Effect::PayBy(p) = e else { panic!("{e:?}") };
+    assert_eq!(p.payer, PlayerRef::ControllerOf(ObjRef::Target(0)));
+    assert!(!p.must);
+    let want = ManaCost {
+        generic: 2,
+        ..ManaCost::default()
+    };
+    assert_eq!(p.pay.cost.parts, vec![CostPart::Mana(want)]);
+    let tp = r#"{"kind":"Target","args":{"slot":1,"index":0}}"#;
+    let e = ability::effect(&op(tp, false, TWO)).expect("lowers");
+    let Effect::PayBy(p) = e else { panic!("{e:?}") };
+    assert_eq!(p.payer, PlayerRef::Target(1));
+    assert!(p.must);
+}
+
+/// A set of payers ("any player may pay") and a payment that says nothing
+/// about `optional` are refused by name, so each is counted.
 #[test]
 fn another_payer_and_a_missing_optional_refuse() {
     let other = r#"{"args":{"kind":"All"},"kind":"FirstWilling"}"#;

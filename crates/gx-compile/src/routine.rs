@@ -507,6 +507,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::ModalPick(x) => modal::line(&x.modal, c, t)?,
         Effect::Pay(x) => pay::line(x, c, t)?,
         Effect::PayMust(x) => pay::line_must(x, c, t)?,
+        Effect::PayBy(x) => pay::line_by(x, c, t)?,
         Effect::ForEachPlayer(x) => players::line(x, c, t)?,
         Effect::AddManaMore(x) => mana::line(x, c, t)?,
         Effect::AddManaCounted {

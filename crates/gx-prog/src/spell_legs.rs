@@ -33,3 +33,11 @@ pub const UNTAP_SELF: u8 = 31;
 /// graveyard has no controller); the ability's own source is no candidate when
 /// the cost also takes it away.
 pub const EXILE_FROM_GRAVEYARD: u8 = 30;
+/// A `-X` loyalty cost (CR 606.4, 107.3a): remove `n` times the announced X
+/// loyalty counters from the source (`n` is 1 for a printed `-X`). X is
+/// announced as the activation begins (CR 602.2b, 601.2b), so that the
+/// removal is at most the source's loyalty counters (CR 606.6), and the
+/// effect reads the same X; the leg carries
+/// [`crate::spell::leg::LOYALTY_REMOVE`]'s timing and once-per-turn limit
+/// (CR 606.3).
+pub const LOYALTY_REMOVE_X: u8 = 32;

@@ -197,3 +197,60 @@ fn only_the_negated_payment_is_marked() {
     ]);
     assert_eq!(asks(&b), vec![0, 65]);
 }
+
+/// CR 118.12a: "counter target spell unless its controller pays {2}": the
+/// target's controller goes into a register first, and both ops carry the
+/// payer bit with that register's number in the index's high byte.
+#[test]
+fn another_players_payment_names_its_payer_register() {
+    use gx_compile::routine::pay::{PAY_PAYER, PAY_PHASE, PAYER_SHIFT};
+    use gx_ir::filter::ObjRef;
+    use gx_ir::pay::PayBy;
+    let by = Effect::PayBy(Box::new(PayBy {
+        payer: PlayerRef::Target(0),
+        pay: Pay {
+            cost: Cost { parts: vec![two()] },
+        },
+        must: false,
+    }));
+    let b = body(vec![by, if_paid(0, vec![draw(2)])]);
+    let c = compile(&b, &Subtypes::default()).expect("compiles");
+    let o = ops(&c);
+    let pays: Vec<&Instr> = o.iter().filter(|i| i.op == Opcode::PayCost).collect();
+    assert_eq!(pays.len(), 2);
+    let want = PAY_PAYER;
+    let (Arg::Imm(ask), Arg::Imm(go)) = (pays[0].args[1], pays[1].args[1]) else {
+        panic!("{pays:?}")
+    };
+    assert_eq!(ask & 0xff, want, "payment 0, asking, another payer");
+    assert_eq!(
+        go & 0xff,
+        want | PAY_PHASE,
+        "payment 0, paying, another payer"
+    );
+    assert_eq!(ask >> PAYER_SHIFT, 0, "target player 0's register");
+    assert_eq!(go >> PAYER_SHIFT, 0);
+    // The controller of a target spell is read into a fresh register.
+    let by = Effect::PayBy(Box::new(PayBy {
+        payer: PlayerRef::ControllerOf(ObjRef::Target(0)),
+        pay: Pay {
+            cost: Cost { parts: vec![two()] },
+        },
+        must: true,
+    }));
+    let c = compile(&body(vec![by]), &Subtypes::default()).expect("compiles");
+    let o = ops(&c);
+    let get = o
+        .iter()
+        .position(|i| i.op == Opcode::Get)
+        .expect("reads the controller");
+    let Arg::Reg(r) = o[get].args[0] else {
+        panic!("{:?}", o[get])
+    };
+    let ask = o.iter().find(|i| i.op == Opcode::PayCost).expect("asks");
+    let Arg::Imm(ix) = ask.args[1] else {
+        panic!("{ask:?}")
+    };
+    assert_eq!(ix >> PAYER_SHIFT, u16::from(r));
+    assert_ne!(ix & 32, 0, "a must payment");
+}

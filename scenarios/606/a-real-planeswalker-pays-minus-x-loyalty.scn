@@ -1,0 +1,65 @@
+# Four seats. A real planeswalker (Oracle id 4aeafdf3-7828-4114-8c74-3bd46357caec) has a loyalty ability with a
+# [-X] cost (CR 606.2): "-X: Search your library for an artifact card with mana value X or less, put it onto
+# the battlefield, then shuffle." Two real artifacts wait in the library (Oracle ids
+# c97361b5-af16-4a7b-af85-a429dbaf4ad2, mana value 2; bd9e416a-89b3-4912-be9b-49fce6a93dc9, mana value 3).
+# X is announced as the ability is activated (CR 107.3a), and the cost removes that many loyalty counters
+# (CR 606.4). With 4 counters the announcement offers 0 to 4 and not 5 (CR 606.6: the permanent needs at
+# least that many). X = 2 takes 4 to 2 before the ability resolves, and the search reads the same X: the
+# mana value 2 artifact is offered, the mana value 3 one is not.
+scenario a-real-planeswalker-pays-minus-x-loyalty
+cites 606.2 606.4 606.6
+source cr-rule 606.4
+seats 4
+format commander
+tag activate loyalty x oracle
+def "Relic Seeker" oracle 4aeafdf3-7828-4114-8c74-3bd46357caec
+def "Two Idol" oracle c97361b5-af16-4a7b-af85-a429dbaf4ad2
+def "Three Idol" oracle bd9e416a-89b3-4912-be9b-49fce6a93dc9
+
+[setup]
+tape shuffle p1 4 3 2 1
+card p1 battlefield "Relic Seeker" as @seeker counter loyalty 4
+card p1 library "Two Idol" as @two
+card p1 library "Three Idol" as @three
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @seeker ability 1
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 4
+not-offered mode 5
+
+[actions]
+p1 choose 2
+
+[expect]
+counter @seeker loyalty 2
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @two
+not-offered choose @three
+
+[actions]
+p1 choose @two
+
+[expect]
+zone @two battlefield
+zone @three library
+counter @seeker loyalty 2
+events Shuffle 1

@@ -13,6 +13,10 @@
 //! still reads the register, so "if you do" says whether the cost was paid
 //! (CR 118.12).
 //!
+//! A payment by another player (`Effect::PayBy`) adds [`PAY_PAYER`] (bit 7)
+//! and the payer's register number in the high byte to both ops' index:
+//! the payer's seat is put in that register first (CR 118.12).
+//!
 //! `j` (0 or 1) numbers the payment among the routine's, in order, and `#F`
 //! is the offset of the payment's **cost entry** in the routine's constant
 //! pool: its words are written by [`entry`] and read back by the program
@@ -37,7 +41,7 @@ use super::{Compiled, Text};
 use crate::filter::{self, Refusal, Site, Subtypes};
 use gx_ir::cost::{CostPart, ManaCost};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
-use gx_ir::pay::Pay;
+use gx_ir::pay::{Pay, PayBy};
 use gx_prog::spell::{self, GENERIC, Pips};
 
 /// Payments a routine may make: the entry key's one spare bit (`j`).
@@ -50,6 +54,12 @@ pub const PAY_MUST: u16 = 32;
 /// The ask op's unless bit: the routine takes its consequence when the
 /// payment was not made, `Cond::Not(Paid(n))` ("unless you pay", CR 118.12).
 pub const PAY_UNLESS: u16 = 64;
+/// Both ops' payer bit: the payer is the seat in the register numbered by
+/// the `index` operand's high byte ([`PAYER_SHIFT`]), not the ability's
+/// controller (`Effect::PayBy`, CR 118.12).
+pub const PAY_PAYER: u16 = 128;
+/// Where the payer's register number sits in the `index` operand.
+pub const PAYER_SHIFT: u16 = 8;
 
 /// The pips of a mana cost as the engine's eight bytes.
 fn pips(m: &ManaCost) -> Pips {
@@ -222,8 +232,26 @@ pub(super) fn line_must(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     pair(x, c, t, PAY_MUST)
 }
 
+/// Compiles a payment by another player `x` into `t` (CR 118.12): the
+/// payer's seat goes into a register first, and both ops carry
+/// [`PAY_PAYER`] with that register's number above [`PAYER_SHIFT`].
+pub(super) fn line_by(x: &PayBy, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let who = super::player(&x.payer, t)?;
+    let r = match who.strip_prefix('r').and_then(|n| n.parse::<u16>().ok()) {
+        Some(r) => r,
+        None => {
+            let r = t.reg()?;
+            t.lines.push(format!("MAX r{r}, {who}, {who}"));
+            u16::from(r)
+        }
+    };
+    let must = if x.must { PAY_MUST } else { 0 };
+    pair(&x.pay, c, t, must | PAY_PAYER | r << PAYER_SHIFT)
+}
+
 /// The pair of ops one payment is: the ask op whose `index` carries `bit`
-/// (0, or [`PAY_MUST`]), then the pay op.
+/// (0, or [`PAY_MUST`], with [`PAY_PAYER`] and its register for another
+/// payer), then the pay op (which repeats the payer bits).
 fn pair(x: &Pay, c: &mut Compiled, t: &mut Text<'_>, bit: u16) -> Result<(), Refusal> {
     let j = ops(t).iter().filter(|o| !o.1).count();
     if j >= MAX_PER_ROUTINE {
@@ -237,9 +265,10 @@ fn pair(x: &Pay, c: &mut Compiled, t: &mut Text<'_>, bit: u16) -> Result<(), Ref
         "PAY_COST r{k}, #{}, #@F{off}",
         usize::from(bit) + j
     ));
+    let payer = bit & (PAY_PAYER | 0xff00);
     t.lines.push(format!(
         "PAY_COST r{k}, #{}, #@F{off}",
-        usize::from(PAY_PHASE) + j
+        usize::from(PAY_PHASE | payer) + j
     ));
     Ok(())
 }
