@@ -45,8 +45,8 @@ const _: () = assert!(
 /// buffer's head where it was: they skip the head read and the truncate.
 /// `SetDecision` journals nothing (the control header is never journalled).
 ///
-/// A `FrameSet` (over half of all rows) with no mark or savepoint open is
-/// folded here, inlined at the call: [`frame_set_bare`]. Every other row,
+/// A `FrameSet` (over half of all rows) that journals nothing is folded
+/// here, inlined at the call: [`frame_set_bare`]. Every other row,
 /// and a `FrameSet` it declines, goes to the out-of-line body.
 #[inline(always)]
 pub fn emit_control<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
@@ -70,17 +70,23 @@ pub fn emit_control<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
 // `emit_control`'s inlined `FrameSet` appends its row without staging.
 const _: () = assert!(super::super::staged::STAGED_KINDS & K::FrameSet.mask() == 0);
 
-/// `fold_frame_set` with no mark or savepoint open, when its operands are
-/// good: `save_frames` then saves nothing, so the fold is the bounds test
-/// and the byte write. Returns whether it wrote; `false` writes nothing and
-/// leaves the row to [`emit_control_body`] (an open mark, a bad operand).
+/// `fold_frame_set` when its operands are good and `save_frames` saves
+/// nothing (no mark or savepoint open, or a write at or above the newest
+/// one's line): the fold is then the bounds test and the byte write.
+/// Returns whether it wrote; `false` writes nothing and leaves the row to
+/// [`emit_control_body`] (a write to save first, a bad operand).
 #[inline(always)]
 fn frame_set_bare<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
     let r = g.regions();
     let c = ev.c();
     let off = (c & 0xffff) as usize;
     let w = 1usize << ((c >> 16) & 3);
-    if r.mb.is_open() || off + w > r.control.used as usize || c >> 18 != 0 {
+    if off + w > r.control.used as usize || c >> 18 != 0 {
+        return false;
+    }
+    // Under a mark or savepoint, a write at or above the newest one's line
+    // saves nothing either (`save_frames` saves only below it).
+    if r.mb.is_open() && off < r.mark_used() {
         return false;
     }
     let v = (ev.b as u64 | (ev.a as u64) << 32).to_le_bytes();
