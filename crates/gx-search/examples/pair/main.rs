@@ -50,6 +50,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use game::{N, Played};
+use gx_policy::Policies;
 use json::{Decks, Report, SeatRow};
 use stats::Estimate;
 
@@ -246,13 +247,20 @@ struct Row {
 }
 
 /// Every game of the schedule.
-fn schedule(a: &Args, t: &game::Tables) -> Result<Vec<Row>, String> {
+fn schedule(policies: &Policies, a: &Args, t: &game::Tables) -> Result<Vec<Row>, String> {
     let mut rows = Vec::with_capacity(((a.seeds.1 - a.seeds.0 + 1) as usize) * ROTATIONS);
     for seed in a.seeds.0..=a.seeds.1 {
         for rotation in 0..ROTATIONS {
             let mut arms = match &a.self_check {
-                Some(name) => arm::table(name, name, rotation, &t.book, &t.facts)?,
-                None => arm::table(&a.candidate, &a.field, rotation, &t.book, &t.facts)?,
+                Some(name) => arm::table(policies, name, name, rotation, &t.book, &t.facts)?,
+                None => arm::table(
+                    policies,
+                    &a.candidate,
+                    &a.field,
+                    rotation,
+                    &t.book,
+                    &t.facts,
+                )?,
             };
             match game::play(t, seed, &mut arms, a.cap) {
                 Ok(played) => {
@@ -334,13 +342,17 @@ fn table(a: &Args) -> Result<game::Tables, String> {
 }
 
 /// `pair`'s run: the schedule, the statistics, the document and the summary.
-fn run(a: &Args, argv: &[String]) -> Result<(), String> {
+fn run(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String> {
     // The arm's own name is the label a result is compared by, so a registry
     // alias cannot make two runs of one arm look like two arms.
     let t = table(a)?;
-    let candidate = arm::arm(&a.candidate, &t.book, &t.facts)?.name().to_owned();
-    let field = arm::arm(&a.field, &t.book, &t.facts)?.name().to_owned();
-    let rows = schedule(a, &t)?;
+    let candidate = arm::arm(policies, &a.candidate, &t.book, &t.facts)?
+        .name()
+        .to_owned();
+    let field = arm::arm(policies, &a.field, &t.book, &t.facts)?
+        .name()
+        .to_owned();
+    let rows = schedule(policies, a, &t)?;
     let win_blocks = blocks(&rows, a, |r| r.share);
     let place_blocks = blocks(&rows, a, |r| r.place);
     let win_share = stats::estimate(&win_blocks, 0.25);
@@ -549,7 +561,7 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    match run(&args, &argv) {
+    match run(&Policies::builtin(), &args, &argv) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("pair: {e}");
