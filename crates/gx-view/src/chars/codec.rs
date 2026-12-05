@@ -55,48 +55,58 @@ pub(crate) fn grants_at(b: &[u8], slot: usize) -> (u16, u8) {
 
 pub(crate) fn entry_at(b: &[u8], slot: usize) -> ChEntry {
     let at = ChEntry::SIZE * slot;
-    let Some(x) = b.get(at..at + ChEntry::SIZE) else {
-        return ChEntry::ZERO;
-    };
-    let byte = |i: usize| x.get(i).copied().unwrap_or(0);
-    let u16_at = |i: usize| u16::from_le_bytes([byte(i), byte(i + 1)]);
-    let u32_at = |i: usize| u32::from_le_bytes([byte(i), byte(i + 1), byte(i + 2), byte(i + 3)]);
-    let mut e = ChEntry::ZERO;
-    for (k, d) in e.signature.iter_mut().enumerate() {
-        *d = byte(k);
+    match b
+        .get(at..)
+        .and_then(|x| x.first_chunk::<{ ChEntry::SIZE }>())
+    {
+        Some(x) => decode(x),
+        None => ChEntry::ZERO,
     }
-    let mut at = 16;
-    let mut next = |n: usize| {
-        let a = at;
-        at += n;
-        a
-    };
-    e.copy = u32_at(next(4));
-    e.name = u32_at(next(4));
-    e.power = u16_at(next(2)) as i16;
-    e.toughness = u16_at(next(2)) as i16;
-    e.r#gen = u16_at(next(2));
-    e.changed = u16_at(next(2));
-    for s in &mut e.subtypes {
-        *s = u16_at(next(2));
-    }
-    e.spill = u16_at(next(2));
-    let i = next(6);
-    e.mana_value = byte(i);
-    e.bits_controller = byte(i + 1);
-    e.flags = byte(i + 2);
-    e.text_map = byte(i + 3);
-    e.granted = byte(i + 4);
-    e.protection = byte(i + 5);
-    e
 }
 
-pub(super) fn put_entry(b: &mut [u8], slot: usize, e: &ChEntry) {
-    let at = ChEntry::SIZE * slot;
-    let Some(x) = b.get_mut(at..at + ChEntry::SIZE) else {
-        return;
+/// The entry the 48 bytes `x` hold, at the generated offsets (06-ch-entry).
+/// Every byte is one field's, so `decode` and [`encode`] are inverse:
+/// two entries are equal exactly when their encodings are.
+pub(super) fn decode(x: &[u8; ChEntry::SIZE]) -> ChEntry {
+    let at = |i: usize| x.get(i..).unwrap_or(&[]);
+    let u16_at = |i: usize| {
+        at(i)
+            .first_chunk::<2>()
+            .map_or(0, |b| u16::from_le_bytes(*b))
     };
-    let mut w = Vec48 { b: x, at: 0 };
+    let u32_at = |i: usize| {
+        at(i)
+            .first_chunk::<4>()
+            .map_or(0, |b| u32::from_le_bytes(*b))
+    };
+    let byte = |i: usize| x.get(i).copied().unwrap_or(0);
+    let mut signature = [0u8; 16];
+    if let Some(sig) = x.first_chunk::<16>() {
+        signature = *sig;
+    }
+    ChEntry {
+        signature,
+        copy: u32_at(16),
+        name: u32_at(20),
+        power: u16_at(24) as i16,
+        toughness: u16_at(26) as i16,
+        r#gen: u16_at(28),
+        changed: u16_at(30),
+        subtypes: [u16_at(32), u16_at(34), u16_at(36), u16_at(38)],
+        spill: u16_at(40),
+        mana_value: byte(42),
+        bits_controller: byte(43),
+        flags: byte(44),
+        text_map: byte(45),
+        granted: byte(46),
+        protection: byte(47),
+    }
+}
+
+/// The 48 bytes of entry `e` at the generated offsets (06-ch-entry).
+pub(super) fn encode(e: &ChEntry) -> [u8; ChEntry::SIZE] {
+    let mut x = [0u8; ChEntry::SIZE];
+    let mut w = Vec48 { b: &mut x, at: 0 };
     w.put(&e.signature);
     w.put(&e.copy.to_le_bytes());
     w.put(&e.name.to_le_bytes());
@@ -116,6 +126,17 @@ pub(super) fn put_entry(b: &mut [u8], slot: usize, e: &ChEntry) {
         e.granted,
         e.protection,
     ]);
+    x
+}
+
+pub(super) fn put_entry(b: &mut [u8], slot: usize, e: &ChEntry) {
+    let at = ChEntry::SIZE * slot;
+    if let Some(x) = b
+        .get_mut(at..)
+        .and_then(|x| x.first_chunk_mut::<{ ChEntry::SIZE }>())
+    {
+        *x = encode(e);
+    }
 }
 
 struct Vec48<'a> {

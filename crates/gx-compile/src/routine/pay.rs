@@ -45,6 +45,9 @@ pub const PAY_PHASE: u16 = 16;
 /// The ask op's must bit in its `index` operand: set for a payment that is
 /// not optional, which pays at once (CR 118.12).
 pub const PAY_MUST: u16 = 32;
+/// The ask op's unless bit: the routine takes its consequence when the
+/// payment was not made, `Cond::Not(Paid(n))` ("unless you pay", CR 118.12).
+pub const PAY_UNLESS: u16 = 64;
 
 /// The pips of a mana cost as the engine's eight bytes.
 fn pips(m: &ManaCost) -> Pips {
@@ -196,6 +199,33 @@ fn pair(x: &Pay, c: &mut Compiled, t: &mut Text<'_>, bit: u16) -> Result<(), Ref
         usize::from(PAY_PHASE) + j
     ));
     Ok(())
+}
+
+/// Marks payment `n`'s ask with [`PAY_UNLESS`] when `x` is its `Cond::Paid`
+/// (the caller compiles a `Not` around it); a must payment poses no ask.
+pub(super) fn unless(x: &gx_ir::flow::Cond, t: &mut Text<'_>) {
+    let gx_ir::flow::Cond::Paid(n) = x else {
+        return;
+    };
+    let Some(line) = t
+        .lines
+        .iter_mut()
+        .filter(|l| ops_ix(l).is_some_and(|ix| ix & PAY_PHASE == 0))
+        .nth(usize::from(*n))
+    else {
+        return;
+    };
+    let Some(ix) = ops_ix(line).filter(|ix| ix & PAY_MUST == 0) else {
+        return;
+    };
+    let from = format!(", #{ix}, ");
+    *line = line.replacen(&from, &format!(", #{}, ", ix | PAY_UNLESS), 1);
+}
+
+/// The `index` immediate of a pay-family line.
+fn ops_ix(l: &str) -> Option<u16> {
+    let rest = l.strip_prefix("PAY_COST r")?;
+    rest.split(", ").nth(1)?.strip_prefix('#')?.parse().ok()
 }
 
 /// The register that holds 1 when payment `n` was made, 0 otherwise (CR

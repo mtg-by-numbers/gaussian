@@ -413,6 +413,108 @@ pub fn default_amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     open(cx, f).ok().flatten().map(|a| a.default)
 }
 
+/// Most live blockers a [`Division`] lists.
+pub const DIVISION_MAX: usize = 16;
+
+/// Where a blocked attacker's damage may go past its blockers.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Over {
+    /// Nowhere: no trample, or trample with nothing to receive it
+    /// (CR 702.19f).
+    None,
+    /// The seat or the planeswalker or battle (an object reference) the
+    /// attacker attacks (CR 702.19b, 702.19d).
+    Recipient(u32),
+    /// A live planeswalker attacked by a trampler with trample over
+    /// planeswalkers (CR 702.19c): the walker takes up to its loyalty, the
+    /// engine sends the rest to its controller.
+    Walker(u32),
+    /// The controller seat of an attacked planeswalker that left combat
+    /// (CR 702.19e).
+    Controller(u32),
+}
+
+/// The pending combat damage amount of an attacker, read-only: whom the
+/// attacker divides its damage among and what each blocker needs (CR 510.1c,
+/// 702.19b, 702.2c).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Division {
+    /// The attacking object.
+    pub attacker: u32,
+    /// Its damage to divide.
+    pub total: u32,
+    /// How many live blockers, in block-pair order.
+    pub n: usize,
+    /// Each live blocker's object, in block-pair order.
+    pub blockers: [u32; DIVISION_MAX],
+    /// Each live blocker's lethal: toughness less damage marked, 1 from a
+    /// deathtouch source (CR 702.2c).
+    pub lethal: [u32; DIVISION_MAX],
+    /// The amount already chosen per blocker (`None` while unchosen or settled
+    /// without a decision).
+    pub chosen: [Option<u32>; DIVISION_MAX],
+    /// The blocker index the open ask is for.
+    pub current: usize,
+    /// The open ask's bounds.
+    pub lo: u32,
+    pub hi: u32,
+    /// What the trample excess goes to.
+    pub over: Over,
+}
+
+/// The pending combat damage ask `f` as a [`Division`]: `None` when `f` poses
+/// no amount, or the attacker has more than [`DIVISION_MAX`] live blockers.
+/// Read-only and out of line: the bounds are the walk's own.
+#[inline(never)]
+pub fn division<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<Division> {
+    let a = open(cx, f).ok().flatten()?;
+    let dest = cx.read(usize::from(f.at) + DEST, 2) as u16;
+    let i = super::pair(cx.g, a.pair)?.attacker as usize;
+    let c = super::row(cx.g, i)?;
+    let u = damage::unit_of(cx, c.obj)?;
+    let over = match trample_recipient(cx, &c, &u) {
+        None => Over::None,
+        Some(to) if (to as usize) < cx.seats() && damage::recipient(cx, c.target) != Some(to) => {
+            Over::Controller(to)
+        }
+        Some(to) if (to as usize) >= cx.seats() && trample_over_pw(cx, &u) => Over::Walker(to),
+        Some(to) => Over::Recipient(to),
+    };
+    let deathtouch = u.any(kw::DEATHTOUCH);
+    let mut dv = Division {
+        attacker: c.obj,
+        total: u.power.max(0) as u32,
+        n: 0,
+        blockers: [0; DIVISION_MAX],
+        lethal: [0; DIVISION_MAX],
+        chosen: [None; DIVISION_MAX],
+        current: 0,
+        lo: a.lo,
+        hi: a.hi,
+        over,
+    };
+    for p in 0..super::n_pairs(cx.g) {
+        let Some((b, obj)) = damage::pair_blocker(cx, p, i) else {
+            continue;
+        };
+        let k = dv.n;
+        let rest = (b.toughness.max(0) as u32).saturating_sub(u32::from(b.damage));
+        let pick = chosen(cx, dest, p);
+        // Past `DIVISION_MAX` live blockers there is no slot: no division.
+        *dv.blockers.get_mut(k)? = obj;
+        *dv.lethal.get_mut(k)? = if deathtouch { rest.min(1) } else { rest };
+        *dv.chosen.get_mut(k)? = pick;
+        if p == a.pair {
+            dv.current = k;
+        }
+        dv.n += 1;
+    }
+    Some(dv)
+}
+
 /// The legal list of the damage `Choose` frame `f`: `CHOOSE | n` for `n`
 /// from `lo` to `hi`.
 pub(crate) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
