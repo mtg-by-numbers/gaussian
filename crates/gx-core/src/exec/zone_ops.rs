@@ -21,14 +21,21 @@ use gx_view::derive::{Buffer, Source};
 use super::{Exec, ExecError, live};
 
 impl Exec<'_> {
-    /// Runs `COUNTER` of the object `v` names.
-    pub(super) fn counter_op<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+    /// Runs `COUNTER` of the object `v` names (CR 701.6a, 113.7, 702.34a): a
+    /// countered spell goes to its owner's graveyard (or exile if cast with
+    /// flashback); a countered ability leaves the stack and ceases to exist.
+    pub(super) fn counter_op<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: EmitStore + Source,
+        C: gx_state::rng::ChanceSource,
+    >(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
         log: &mut L,
-        v: u32,
-        a: gx_prog::op::Arg,
+        chance: &mut C,
+        (v, a): (u32, gx_prog::op::Arg),
         pc: u16,
     ) -> Result<(), ExecError>
     where
@@ -79,7 +86,7 @@ impl Exec<'_> {
                 Event::zone_move(0, obj.to_u32(), pack_dest(dest, Pos::Top), Cause::Counter),
                 pc,
             )?;
-            self.moved::<J, L, G>(g, d, log, a, obj, pc)?;
+            self.moved_via::<J, L, G, C>(g, d, log, (a, obj), (pc, chance))?;
         }
         Ok(())
     }

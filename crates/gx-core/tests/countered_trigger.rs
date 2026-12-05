@@ -35,11 +35,15 @@ const WATCH: u16 = 310;
 const ACTIVATOR: u16 = 311;
 const COUNTER_SPELL: u16 = 312;
 const GAIN_SPELL: u16 = 313;
+/// A stand-in with "when this spell is countered, gain 5 life".
+const SELF_SPELL: u16 = 314;
 
 const COUNTER_R: u16 = 41;
 const GAIN_SPELL_R: u16 = 42;
 const WATCH_R: u16 = 43;
 const ACT_R: u16 = 44;
+const SELF_R: u16 = 45;
+const NOOP_R: u16 = 46;
 
 use gx_compile::layout::types::{CREATURE, ENCHANTMENT, INSTANT};
 
@@ -48,6 +52,7 @@ const STACK_TARGET: [Target; 1] = [Target::plain(1 << zone_code::STACK, 0, false
 struct Book {
     counter: [Instr; 2],
     gain: [Instr; 2],
+    noop: [Instr; 1],
 }
 
 impl Book {
@@ -74,6 +79,28 @@ impl Book {
         }
     }
 
+    fn noop_effect(&self) -> Spell<'_> {
+        Spell {
+            cost: [0; 8],
+            timing: Timing::Instant,
+            ops: &self.noop,
+            regs: 1,
+            routine: NOOP_R,
+            ..Spell::EMPTY
+        }
+    }
+
+    /// "When this spell is countered": a row about its own source (CR 603.10e).
+    fn own(&self) -> Trigger<'_> {
+        Trigger {
+            on: On::Countered,
+            seat: seat::ANY,
+            this: this::SOURCE,
+            filter: Filter::ANY,
+            effect: self.gain_effect(SELF_R),
+        }
+    }
+
     fn watcher(&self) -> Trigger<'_> {
         Trigger {
             on: On::Countered,
@@ -89,7 +116,7 @@ impl Program for Book {
     fn face(&self, card: u16, _face: u8) -> Face {
         let types = match card {
             WATCH | ACTIVATOR => ENCHANTMENT,
-            COUNTER_SPELL | GAIN_SPELL => INSTANT,
+            COUNTER_SPELL | GAIN_SPELL | SELF_SPELL => INSTANT,
             _ => CREATURE,
         };
         Face {
@@ -110,6 +137,7 @@ impl Program for Book {
         match card {
             COUNTER_SPELL => Some(self.counter_effect()),
             GAIN_SPELL => Some(self.gain_effect(GAIN_SPELL_R)),
+            SELF_SPELL => Some(self.noop_effect()),
             _ => None,
         }
     }
@@ -117,6 +145,7 @@ impl Program for Book {
         match r {
             COUNTER_R => Some(self.counter_effect()),
             GAIN_SPELL_R => Some(self.gain_effect(GAIN_SPELL_R)),
+            NOOP_R => Some(self.noop_effect()),
             _ => None,
         }
     }
@@ -140,10 +169,18 @@ impl Program for Book {
         true
     }
     fn trigger(&self, card: u16, _: u8, i: u8) -> Option<Trigger<'_>> {
-        (card == WATCH && i == 0).then(|| self.watcher())
+        match (card, i) {
+            (WATCH, 0) => Some(self.watcher()),
+            (SELF_SPELL, 0) => Some(self.own()),
+            _ => None,
+        }
     }
     fn trigger_by_routine(&self, r: u16) -> Option<Trigger<'_>> {
-        (r == WATCH_R).then(|| self.watcher())
+        match r {
+            WATCH_R => Some(self.watcher()),
+            SELF_R => Some(self.own()),
+            _ => None,
+        }
     }
 }
 
@@ -152,7 +189,13 @@ static BOOK: LazyLock<Book> = LazyLock::new(|| {
     assemble("COUNTER r0\nRET", &mut counter).unwrap();
     let mut gain = [Instr::ZERO; 2];
     assemble("GAIN_LIFE ctx.controller, #5\nRET", &mut gain).unwrap();
-    Book { counter, gain }
+    let mut noop = [Instr::ZERO; 1];
+    assemble("RET", &mut noop).unwrap();
+    Book {
+        counter,
+        gain,
+        noop,
+    }
 });
 
 struct Log {
@@ -425,4 +468,56 @@ fn a_countered_ability_triggers_nothing() {
         w.g.seats[0].life, 40,
         "the ability did not resolve and nothing triggered"
     );
+}
+
+/// Seat 0 casts `SELF_SPELL`; seat 1 counters it when `counter_it`, else every
+/// seat passes and it resolves. Returns seat 0's life and graveyard size.
+fn play_self_spell(seed: u64, counter_it: bool) -> (i32, usize) {
+    let mut w = W::new(seed);
+    let _g = gx_alloc::check::arm();
+
+    let own = w.put_in(SELF_SPELL, 0, zone::hand(0));
+    let counter = w.put_in(COUNTER_SPELL, 1, zone::hand(1));
+
+    let o = w.step();
+    let cur = decision(o);
+    let o = w.apply(&cur, 0);
+    let d0 = decision(w.until(o, |_, d| d.kind == DecisionKind::Priority && d.seat == 0));
+    let cast_i = w.find_cast(&d0, own.slot);
+    let o = w.apply(&d0, cast_i);
+    let d1 = decision(w.until(o, |w, d| {
+        d.kind == DecisionKind::Priority && d.seat == 1 && w.zone_len(zone::stack(n4::N)) == 1
+    }));
+    if counter_it {
+        let sp = w.stack_top();
+        w.cast_counter_and_resolve(d1, counter.slot, sp);
+    } else {
+        let o = w.apply(&d1, 0);
+        let end = w.until(o, |w, d| {
+            d.kind == DecisionKind::Priority && w.zone_len(zone::stack(n4::N)) == 0
+        });
+        decision(end);
+    }
+    (w.g.seats[0].life, w.zone_len(zone::graveyard(0)))
+}
+
+/// CR 603.10e, 701.6a: "when this spell is countered" is a row of the spell
+/// itself, on the stack when it is countered: it triggers once for its
+/// controller.
+#[test]
+fn a_spell_with_its_own_countered_trigger_triggers_when_countered() {
+    let (life, yard) = play_self_spell(24, true);
+    assert_eq!(
+        yard, 1,
+        "the spell was countered into its owner's graveyard"
+    );
+    assert_eq!(life, 45, "its own trigger resolved once");
+}
+
+/// A spell that resolves was never countered: its own row stays quiet.
+#[test]
+fn a_spell_with_its_own_countered_trigger_that_resolves_triggers_nothing() {
+    let (life, yard) = play_self_spell(25, false);
+    assert_eq!(yard, 1, "the resolved spell went to the graveyard");
+    assert_eq!(life, 40, "no trigger: it was not countered");
 }

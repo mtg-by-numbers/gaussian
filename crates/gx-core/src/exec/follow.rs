@@ -45,6 +45,43 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
+        self.flush_by::<J, L, G>(g, d, log, pc, None)
+    }
+
+    /// [`Exec::flush`] drawing a library-joining replacement's shuffle from `chance`.
+    pub(super) fn flush_via<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: EmitStore + Source,
+        C: gx_state::rng::ChanceSource,
+    >(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        chance: &mut C,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let via = crate::act::shuffle::Via::new(chance);
+        self.flush_by::<J, L, G>(g, d, log, pc, Some(&via))
+    }
+
+    /// [`Exec::flush`] with the chance source a library-joining replacement
+    /// draws its shuffle from (`act::shuffle`).
+    pub(super) fn flush_by<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        pc: u16,
+        shuf: Option<&dyn crate::act::shuffle::ShuffleSource>,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
         self.create_floor = 0;
         if self.staged == 0 {
             return Ok(());
@@ -61,7 +98,20 @@ impl Exec<'_> {
         // generator is the one to draw from next (F2).
         self.rng = None;
         let rows = self.work.staged.get(..n).unwrap_or(&[]);
-        match crate::act::act::<J, L, G>(g, d, log, &mut self.work.derive, rows, &[], payload) {
+        let p = crate::act::Proposal {
+            events: rows,
+            own: &[],
+            payload,
+        };
+        let pcx = &mut self.work.derive;
+        match crate::act::act_shuffled::<J, L, G, _>(
+            g,
+            d,
+            log,
+            pcx,
+            (p, shuf),
+            &mut crate::act::observe::NoObserve,
+        ) {
             Ok(crate::act::Acted::Done { .. }) => {}
             Ok(crate::act::Acted::Suspended { frame, .. }) => {
                 return Err(ExecError::Suspended { pc, frame });
@@ -166,13 +216,48 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
+        self.moved_by::<J, L, G>(g, d, log, (a, obj), (pc, None))
+    }
+
+    /// [`Exec::moved`] drawing a library-joining replacement's shuffle from `chance`.
+    pub(super) fn moved_via<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: EmitStore + Source,
+        C: ChanceSource,
+    >(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        (a, obj): (Arg, ObjRef),
+        (pc, chance): (u16, &mut C),
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let via = crate::act::shuffle::Via::new(chance);
+        self.moved_by::<J, L, G>(g, d, log, (a, obj), (pc, Some(&via)))
+    }
+
+    fn moved_by<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        (a, obj): (Arg, ObjRef),
+        (pc, shuf): (u16, Option<&dyn crate::act::shuffle::ShuffleSource>),
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
         let Arg::Reg(_) = a else {
             return Ok(());
         };
         let now = if self.open {
             zone::next_incarnation(obj.incarnation)
         } else {
-            self.flush::<J, L, G>(g, d, log, pc)?;
+            self.flush_by::<J, L, G>(g, d, log, pc, shuf)?;
             let slot = obj.slot as usize;
             g.regions()
                 .slots

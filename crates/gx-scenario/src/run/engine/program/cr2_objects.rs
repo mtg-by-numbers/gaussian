@@ -23,6 +23,12 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
             (on, seat::ANY)
         },
     },
+    // "Whenever a card is put into a graveyard from anywhere" (CR 603.10a):
+    // a row about any object, tested as it was before the move.
+    TriggerWord {
+        name: "to-graveyard",
+        on: |_| (On::ToGraveyard, seat::ANY),
+    },
     // "Whenever a spell you cast is countered" (CR 701.6a, 603.10e).
     TriggerWord {
         name: "countered",
