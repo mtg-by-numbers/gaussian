@@ -58,6 +58,8 @@ def m1_parse(stdout, commit):
     lists, blocked = {}, None
     for line in stdout.splitlines():
         m = LIST_LINE.match(line.strip())
+        if m and m.group(1).startswith("plus-"):
+            continue  # an M1+ list (tools/ci/m1_floors.py reads those), not one of the four M1 lists
         if m:
             lists[m.group(1)] = {"cards": int(m.group(2)), "compiled": int(m.group(3)), "blocked": int(m.group(4))}
         elif LINK_OK.match(line.strip()):

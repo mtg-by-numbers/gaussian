@@ -381,7 +381,7 @@ fn printed_testable<
     if !memo.has_pot() {
         memo.fill_pot(cx, seat)?;
     }
-    let red = listed_reduction(cx, seat, card, face)?;
+    let red = listed_reduction(cx, seat, slot, (card, face))?;
     if FLEX
         && printed_cost
         && let Some(ok) = super::flex::listing_pays(
@@ -419,19 +419,19 @@ pub(super) fn self_reduction(prog: &dyn gx_view::derive::Program, card: u16, fac
 }
 
 /// The spell's own reduction (CR 601.2f, 118.7, 702.41a): [`self_reduction`]
-/// plus [`super::affinity::reduction`]. Zero with one program read when the
-/// program has no casting record.
+/// plus [`super::affinity::reduction`], for the card in `slot`. Zero with one
+/// program read when the program has no casting record.
 #[inline]
 pub(super) fn own_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    card: u16,
-    face: u8,
+    slot: u16,
+    (card, face): (u16, u8),
 ) -> Result<Pips, StepError> {
     if !cx.env.has_casting {
         return Ok([0; 8]);
     }
-    own_reduction_slow(cx, seat, card, face)
+    own_reduction_slow(cx, seat, slot, (card, face))
 }
 
 /// [`own_reduction`] for a card a listing tests where it could be cast from:
@@ -440,28 +440,28 @@ pub(super) fn own_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
 pub(super) fn listed_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    card: u16,
-    face: u8,
+    slot: u16,
+    (card, face): (u16, u8),
 ) -> Result<Pips, StepError> {
     if gx_state::mutant::on("own-reduction-not-in-hand") {
         return Ok([0; 8]);
     }
-    own_reduction(cx, seat, card, face)
+    own_reduction(cx, seat, slot, (card, face))
 }
 
 #[inline(never)]
 fn own_reduction_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    card: u16,
-    face: u8,
+    slot: u16,
+    (card, face): (u16, u8),
 ) -> Result<Pips, StepError> {
     let prog = cx.env.derive.prog;
     if prog.casting(card, face).is_empty() {
         return Ok([0; 8]);
     }
     let mut red = self_reduction(prog, card, face);
-    let aff = super::affinity::reduction(cx, seat, card, face)?;
+    let aff = super::affinity::reduction(cx, seat, slot, (card, face))?;
     for (r, p) in red.iter_mut().zip(aff) {
         *r = r.saturating_add(p);
     }

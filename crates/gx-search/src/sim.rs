@@ -128,12 +128,13 @@ pub struct SearchCtx {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Settle {
     /// Score the leaf where the walk stopped, whatever is on the stack (the
-    /// default, bit for bit today).
+    /// behaviour before SRCH-FLIP2; `-nosettle` on a pair arm).
     #[default]
     None,
     /// Answer the base policy until a decision is posed with an empty stack
     /// (CR 117.3c: a cast's caster gets priority again, so a walk stops with
-    /// the spell unresolved), the game ends or the cap is spent.
+    /// the spell unresolved), the game ends or the cap is spent. The default
+    /// of [`Config::DEFAULT`] since SRCH-FLIP2.
     Stack,
     /// Answer the same way until the turn number changes.
     Turn,
@@ -172,8 +173,8 @@ pub struct Config {
     /// off too when no table was reserved (`Searcher::tt_reserve`).
     pub tt: bool,
     /// Where a leaf's stack has to be before the leaf is scored: the walk's
-    /// searched point ([`Settle::None`], today), an empty stack, or a new
-    /// turn.
+    /// searched point ([`Settle::None`]), an empty stack ([`Settle::Stack`],
+    /// the default since SRCH-FLIP2), or a new turn.
     pub leaf_settle: Settle,
     /// Progressive widening in candidate order (gorge's `PriorTopK`, without
     /// a learned prior): a node starts with its first `prior_top_k`
@@ -222,7 +223,7 @@ impl Config {
     /// The defaults: 100 simulations, a fresh world each, a 256-decision
     /// walk, six candidates, an exploration constant of 1.25, the exact gap
     /// stop and diverged siblings on, no transposition table, a leaf scored
-    /// where the walk stopped, no widening (every candidate offered at
+    /// once its stack is empty, no widening (every candidate offered at
     /// once), the public-state digest in the edge keys, and mana payment left
     /// to the base policy (one plan), opponents' points as nodes capped at six
     /// candidates, no skipped passes, and the played leaf (docs/hld/00-decisions.md, D25).
@@ -235,7 +236,7 @@ impl Config {
         stop_early: true,
         diverge_siblings: true,
         tt: false,
-        leaf_settle: Settle::None,
+        leaf_settle: Settle::Stack,
         prior_top_k: 0,
         widen_visits: 8,
         edge_state: true,

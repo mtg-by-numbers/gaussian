@@ -233,6 +233,18 @@ pub(super) fn is_mana(w: &str) -> bool {
     true
 }
 
+/// Whether `play`'s arguments have a shape it takes: `play @h`, `play @h face
+/// N`, `play @h up` or `play @h up mana` (CR 116.2a, 116.2b, 701.58c).
+fn play_shape_ok(args: &[Arg]) -> bool {
+    match args {
+        [Arg::Handle(_)] => true,
+        [Arg::Handle(_), Arg::Word(w), Arg::Int(_)] => w == "face",
+        [Arg::Handle(_), Arg::Word(w)] => w == "up",
+        [Arg::Handle(_), Arg::Word(w), Arg::Word(m)] => w == "up" && m == "mana",
+        _ => false,
+    }
+}
+
 pub(super) fn action(c: &mut Cur<'_>) -> Result<Action, Problem> {
     let line = c.line;
     let seat = c.seat()?;
@@ -247,12 +259,7 @@ pub(super) fn action(c: &mut Cur<'_>) -> Result<Action, Problem> {
     }
     let shape_ok = match verb {
         Verb::Pass | Verb::Keep | Verb::Mulligan | Verb::Concede => args.is_empty(),
-        Verb::Play => match args.as_slice() {
-            [Arg::Handle(_)] => true,
-            [Arg::Handle(_), Arg::Word(w), Arg::Int(_)] if w == "face" => true,
-            [Arg::Handle(_), Arg::Word(w)] if w == "up" => true,
-            _ => false,
-        },
+        Verb::Play => play_shape_ok(&args),
         Verb::Cast | Verb::Activate => matches!(args.first(), Some(Arg::Handle(_))),
         Verb::Choose | Verb::Order | Verb::Unbuilt => !args.is_empty(),
         Verb::Attack => {
@@ -355,14 +362,21 @@ fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
             _ => (Verb::Attack, Arg::Seat(c.seat()?)),
         },
         "block" => (Verb::Block, Arg::Handle(c.handle()?)),
-        // `cast @h [as face-down]`: the cast listed, in a cast-as mode (CR 708.4).
+        // `cast @h [as face-down|as prototype|as flashback]`: the cast listed,
+        // in a cast-as mode (CR 708.4, 702.34a), or of face 1 prototyped
+        // (CR 719.3; face in the second byte).
         "cast" if c.done() => (Verb::Cast, Arg::Int(0)),
-        "cast" => {
-            if c.word("as")? != "as" || c.word("face-down")? != "face-down" {
-                return err(line, "offered cast @h: nothing, or as face-down");
+        "cast" => match (c.word("as")?, c.word("face-down, prototype or flashback")?) {
+            ("as", "face-down") => (Verb::Cast, Arg::Int(6)),
+            ("as", "prototype") => (Verb::Cast, Arg::Int(1 << 8 | 4)),
+            ("as", "flashback") => (Verb::Cast, Arg::Int(8)),
+            _ => {
+                return err(
+                    line,
+                    "offered cast @h: nothing, as face-down, as prototype or as flashback",
+                );
             }
-            (Verb::Cast, Arg::Int(6))
-        }
+        },
         "activate" if c.done() => (Verb::Activate, Arg::Int(0)),
         "activate" => (Verb::Activate, Arg::Int(c.int("an ability index")?)),
         // The pending target decision's candidates (CR 115.1, 115.5).

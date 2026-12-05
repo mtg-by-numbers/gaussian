@@ -358,7 +358,7 @@ pub(super) fn at_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
                 .filter(|s| s.status & status::FACE_DOWN == 0)
                 .map(|s| (s.controller(), s.card, s.face))
     {
-        let own = super::origin::own_reduction(cx, seat, card, face)?;
+        let own = super::origin::own_reduction(cx, seat, o.slot, (card, face))?;
         for (r, p) in red.iter_mut().zip(own) {
             *r = r.saturating_add(p);
         }
@@ -464,7 +464,7 @@ pub(super) fn pays<
     let own = if opt.face_down.is_some() {
         [0; 8]
     } else {
-        super::origin::listed_reduction(cx, seat, card, face)?
+        super::origin::listed_reduction(cx, seat, slot, (card, face))?
     };
     let (inc, red) = match memo.active.as_ref().filter(|a| !a.is_empty()) {
         Some(active) => {

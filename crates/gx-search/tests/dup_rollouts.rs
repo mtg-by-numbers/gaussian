@@ -62,7 +62,7 @@ pub use gx_search::{determinise, sim as libsim, tree as libtree};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
-use sim::{Config, Never, SEATS, SearchCtx};
+use sim::{Config, Never, SEATS, SearchCtx, Settle};
 
 /// Simulations per search: [`Config::DEFAULT`]'s budget.
 const SIMS: u32 = 100;
@@ -388,6 +388,8 @@ fn duplicate_rollouts() {
             sims: SIMS,
             worlds,
             walk_cap: cap,
+            // The recorders mirror the unsettled walk (SRCH-FLIP2 moved the default).
+            leaf_settle: Settle::None,
             ..Config::DEFAULT
         };
         let run = measure(&fx, &cfg);

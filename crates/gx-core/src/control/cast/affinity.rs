@@ -8,7 +8,9 @@
 //! 0): `+1` per matching permanent for `per_type()` and `+power` (layer-7
 //! power, which may be negative, and 0 for a noncreature, CR 208.3) for
 //! `per_power()`. Clamps each record's total to `0..=255` and sums
-//! `pips * total` (saturating) across active records.
+//! `pips * total` (saturating) across active records; a conditional record
+//! (`flag::AT_LEAST`, "costs {1} less if you control a Wizard", CR 601.2f)
+//! takes `pips` once when its total reaches `at_least`, else none.
 //!
 //! Cost: zero reads past one flag test when the face has no `counted()` record;
 //! otherwise one `Chars` pull and one battlefield walk.
@@ -26,27 +28,29 @@ use gx_view::derive::{Buffer, ViewId};
 use crate::control::{Ctx, GameStore, StepError};
 
 /// The total cost reduction from every active `counted()` casting record on
-/// `(card, face)` for `seat` (CR 601.2f, 118.7a, 702.41a, 702.41b).
+/// `(card, face)` for `seat` (CR 601.2f, 118.7a, 702.41a, 702.41b), the card
+/// in `slot` being the one cast: a graveyard count never counts it (CR
+/// 601.2a: it is on the stack once cast, even when listed from there).
 #[inline]
 pub(super) fn reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    card: u16,
-    face: u8,
+    slot: u16,
+    (card, face): (u16, u8),
 ) -> Result<Pips, StepError> {
     let prog = cx.env.derive.prog;
     if !prog.has_casting() || !chars::casting_active(prog, card, face).any(|c| c.counted()) {
         return Ok([0; 8]);
     }
-    count_reduction(cx, seat, card, face)
+    count_reduction(cx, seat, slot, (card, face))
 }
 
 #[inline(never)]
 fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    card: u16,
-    face: u8,
+    slot: u16,
+    (card, face): (u16, u8),
 ) -> Result<Pips, StepError> {
     let prog = cx.env.derive.prog;
     let mut records = [Casting::NONE; MAX_PER_FACE];
@@ -97,7 +101,8 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         }
     }
     // CR 601.2f, 118.7a: "for each card of a type in your graveyard"; the card
-    // being cast is on the stack by then (CR 601.2a), so it is not counted.
+    // being cast is on the stack by then (CR 601.2a), so it is not counted,
+    // even when the listing tests it where it lies in that graveyard.
     if records.iter().take(n).any(|r| r.from_yard()) {
         let ys = zone::segment(
             r.order,
@@ -105,8 +110,10 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             r.index,
             zone::graveyard(usize::from(seat)),
         );
+        let counts_self = gx_state::mutant::on("yard-count-counts-itself");
         let yard = ys
             .iter()
+            .filter(|&&si| si != slot || counts_self)
             .filter_map(|&si| chars::get(&v, usize::from(si)).map(|e| chars::types(&e)));
         // Records past `n` are `Casting::NONE` with a zero total: they add nothing.
         add_yard(yard, &records, &mut totals);
@@ -125,11 +132,17 @@ fn add_yard(yard: impl Iterator<Item = u16>, records: &[Casting], totals: &mut [
     }
 }
 
-/// The reduction each record gives for its counted total (CR 118.7a).
+/// The reduction each record gives for its counted total (CR 118.7a); a
+/// conditional record's applies once when its total reaches the least count
+/// (CR 601.2f: "if you control a Wizard").
 fn pips_of(records: &[Casting], totals: &[i32]) -> Pips {
     let mut red: Pips = [0; 8];
     for (rec, &total) in records.iter().zip(totals.iter()) {
-        let count = u8::try_from(total.clamp(0, 255)).unwrap_or(0);
+        let mut count = u8::try_from(total.clamp(0, 255)).unwrap_or(0);
+        if rec.at_least() {
+            let holds = count >= rec.at_least || gx_state::mutant::on("cost-condition-ignored");
+            count = u8::from(holds);
+        }
         if count == 0 {
             continue;
         }

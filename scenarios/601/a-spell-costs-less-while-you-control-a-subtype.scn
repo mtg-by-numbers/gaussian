@@ -1,0 +1,81 @@
+# A spell that costs {1} less to cast if its caster controls a permanent of a
+# subtype reads that condition as its total cost is determined (CR 601.2f):
+# a permanent of that subtype an opponent controls does not count, the
+# reduction applies once however many of them the caster controls, and it
+# takes off generic mana only, never the coloured pip (CR 118.7, 601.2f).
+scenario a-spell-costs-less-while-you-control-a-subtype
+cites 601.2f 118.7
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost reduce
+def "Sage Insight" sorcery cost {2}{U} reduce-if-count yours "Wizard" 1 "{1}"
+def "Sage Spark" sorcery cost {U} reduce-if-count yours "Wizard" 1 "{1}"
+def "Pupil" creature 1/1 cost {0} subtype Wizard
+def "Blue Lagoon" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {U}
+
+[setup]
+card p1 hand "Sage Insight" as @insight
+card p1 hand "Sage Spark" as @spark
+card p1 hand "Pupil" as @pupil1
+card p1 hand "Pupil" as @pupil2
+card p2 battlefield "Pupil"
+card p1 battlefield "Blue Lagoon" as @land1
+card p1 battlefield "Blue Lagoon" as @land2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# No Wizard of p1's (p2's does not count): {2}{U} is not payable from two
+# lands.
+[expect]
+not-castable @insight
+castable @spark
+
+# A Wizard of p1's: {2}{U} costs {1}{U}, which two lands pay.
+[actions]
+p1 cast @pupil1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @pupil1 battlefield
+castable @insight
+
+# A second Wizard takes off nothing more: with one land left {1}{U} is not
+# payable, and {U} is not reduced below its pip.
+[actions]
+p1 cast @pupil2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op TAP @land1
+
+[expect]
+zone @pupil2 battlefield
+not-castable @insight
+castable @spark
+
+[actions]
+p1 op TAP @land2
+
+[expect]
+not-castable @spark
+
+# Cast it for {1}{U}: the locked total.
+[actions]
+p1 op UNTAP @land1
+p1 op UNTAP @land2
+p1 activate @land1
+p1 activate @land2
+p1 cast @insight
+
+[expect]
+zone @insight stack
+pool p1 0

@@ -55,6 +55,11 @@ pub mod flag {
     /// not permanents (CR 601.2f, 118.7a: "for each instant and sorcery card in
     /// your graveyard"); the card cast is on the stack by then (CR 601.2a).
     pub const FROM_YARD: u16 = 2048;
+    /// With [`PER_TYPE`]: a condition, not a count (CR 601.2f, 118.7): the
+    /// reduction [`super::Casting::pips`] applies once while the count is at
+    /// least [`super::Casting::at_least`] ("costs {1} less if you control a
+    /// Wizard").
+    pub const AT_LEAST: u16 = 4096;
 }
 
 /// Bit layout of a spell's kick flags in `CostPlan.addl` and `Slot.cast_flags`
@@ -112,6 +117,9 @@ pub struct Casting {
     /// Cast only from the caster's `min_turns`-th turn on (CR 601.3, 117.1a),
     /// reading the seat's turns-begun count; 0 when there is no turn bound.
     pub min_turns: u8,
+    /// With [`flag::AT_LEAST`], the least count for which the reduction
+    /// applies (1 to 255); 0 otherwise.
+    pub at_least: u8,
 }
 
 impl Default for Casting {
@@ -134,6 +142,7 @@ impl Casting {
             filter: crate::filter::Filter::ANY,
         },
         min_turns: 0,
+        at_least: 0,
     };
 
     /// Whether this record is a flashback permission (CR 702.34a).
@@ -178,6 +187,12 @@ impl Casting {
     /// or [`flag::PER_POWER`]).
     pub const fn counted(&self) -> bool {
         self.flags & (flag::PER_TYPE | flag::PER_POWER) != 0
+    }
+
+    /// Whether a [`flag::PER_TYPE`] record is a condition on its count
+    /// ([`flag::AT_LEAST`]).
+    pub const fn at_least(&self) -> bool {
+        self.flags & flag::AT_LEAST != 0
     }
 
     /// Whether this record is a single optional kicker cost (CR 702.33a, 702.33b).
