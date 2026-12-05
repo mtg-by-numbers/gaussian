@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use play::{Fail, Opts, RunFile, execute};
 
 const POLICY_SMOKE: &str = include_str!("../../../runs/policy-smoke.toml");
+const PAIRS_SMOKE: &str = include_str!("../../../runs/pairs-smoke.toml");
 const IDS: [(&str, &str); 4] = [
     ("001", include_str!("m1/001.ids.tsv")),
     ("002", include_str!("m1/002.ids.tsv")),
@@ -182,4 +183,96 @@ fn a_rows_label_is_the_registry_name_and_resume_refuses_another_label() {
         o.rows[0].hash, d.rows[0].hash,
         "the named policy did not answer"
     );
+}
+
+/// `pairs-smoke` with `out`, its two policy specs and `extra` `[run]` lines.
+fn pairs(out: &Path, a: &str, b: &str, extra: &str) -> String {
+    PAIRS_SMOKE
+        .lines()
+        .map(|l| match l.split('=').next().map(str::trim) {
+            Some("out") => format!("out = \"{}\"\n{extra}", out.display()),
+            Some("a") => format!("a = \"{a}\""),
+            Some("b") => format!("b = \"{b}\""),
+            _ => l.to_owned(),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn seat_swap_replays_the_deal_with_the_policies_swapped() {
+    // Both policies are the same: the swapped game is the same game exactly
+    // when it keeps the deal (the decks at their seats and the seed). The
+    // old swap moved the decks instead, so its second game was another deal.
+    let out = scratch("swap-same.jsonl");
+    let rf = parse(&pairs(&out, "random", "random", "")).expect("valid");
+    let Some(d) = run(&rf, &opts(1, false)) else {
+        return;
+    };
+    let d = d.expect("played");
+    assert_eq!(d.failures, Vec::<String>::new(), "{}", d.summary);
+    assert_eq!(d.rows.len(), 4, "two pairs, two games each");
+    let (plain, swapped) = d.rows.split_at(2);
+    for (p, s) in plain.iter().zip(swapped) {
+        assert_eq!((p.order.as_str(), s.order.as_str()), ("0123", "0123s"));
+        assert_eq!(p.seed, s.seed);
+        assert_eq!(
+            (p.hash, p.decisions, p.turns, &p.winners),
+            (s.hash, s.decisions, s.turns, &s.winners),
+            "the two games of seed {} are not one deal",
+            p.seed
+        );
+    }
+}
+
+#[test]
+fn seat_swap_labels_say_which_policy_sat_where_and_resume_checks_them() {
+    let out = scratch("swap-labels.jsonl");
+    let _ = std::fs::remove_file(&out);
+    let text = pairs(&out, "random", "pimc:sims=2:depth=8:closedlist", "");
+    let rf = parse(&text).expect("valid");
+    let Some(d) = run(&rf, &opts(1, false)) else {
+        return;
+    };
+    let d = d.expect("played");
+    let pimc = "search[strategy=flat;sims=2;max_steps=8]";
+    for r in &d.rows {
+        let want = if r.order == "0123" {
+            format!("uniform,{pimc},{pimc},{pimc}")
+        } else {
+            format!("{pimc},uniform,{pimc},{pimc}")
+        };
+        assert_eq!(r.seats, want, "{}", r.order);
+    }
+    // The shares follow the policy: the pimc seat's wins are counted at
+    // seat 1 in the plain games and at seat 0 in the swapped ones.
+    assert!(d.summary.contains("\"policy\":\"search\""), "{}", d.summary);
+    // Every row is its own run's: a resume reads them all and plays nothing.
+    let again = run(&rf, &opts(1, true))
+        .expect("card data")
+        .expect("resumed");
+    assert_eq!(again.rows, d.rows);
+}
+
+#[test]
+fn max_turns_ends_a_game_at_its_turn() {
+    let out = scratch("max-turns.jsonl");
+    let rf = parse(&pairs(&out, "random", "random", "max_turns = 5")).expect("valid");
+    assert_eq!(rf.run.max_turns, 5);
+    let Some(d) = run(&rf, &opts(1, false)) else {
+        return;
+    };
+    let d = d.expect("played");
+    for r in &d.rows {
+        assert_eq!(r.outcome, "turncap", "{r:?}");
+        assert_eq!(r.turns, 6, "the cap is passed at the turn after it");
+    }
+    // Without the key the cap is the old one: the same run goes past turn 6.
+    let out = scratch("max-turns-default.jsonl");
+    let rf = parse(&pairs(&out, "random", "random", "")).expect("valid");
+    assert_eq!(rf.run.max_turns, 240);
+    let d = run(&rf, &opts(1, false))
+        .expect("card data")
+        .expect("played");
+    assert!(d.rows.iter().any(|r| r.turns > 6), "{:?}", d.rows[0]);
 }

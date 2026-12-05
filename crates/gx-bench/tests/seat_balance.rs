@@ -78,6 +78,7 @@ fn tally(seeds: u64) -> Option<Tally> {
         policies: play::policies(),
         commit: "",
         seats: "",
+        swap: None,
         stop: None,
         fault: None,
     };
