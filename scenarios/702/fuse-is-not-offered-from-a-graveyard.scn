@@ -2,7 +2,7 @@
 # graveyard, with mana for both halves and a permission to cast it there, the
 # fused cast is not offered.
 scenario fuse-is-not-offered-from-a-graveyard
-cites 702.102a
+cites 702.102 702.102a
 source cr-rule 702.102a
 seats 2
 format duel

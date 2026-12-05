@@ -3,7 +3,7 @@
 # first, so a kicked cast chooses the second creature as well and destroys both,
 # and a creature neither target named stays.
 scenario a-kicked-only-target-is-chosen-only-when-kicked
-cites 702.33g 601.2c
+cites 702.33 702.33g 601.2c
 source cr-rule 702.33g
 seats 2
 format duel

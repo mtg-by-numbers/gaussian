@@ -238,7 +238,7 @@ impl Exec<'_> {
         }
         // CR 406.3a: turned face up just before it is played; CR 118.9:
         // cast it without paying its mana cost.
-        if face_down(g, o) {
+        if face_down(g, o) && !gx_state::mutant::on("played-exile-card-stays-face-down") {
             self.stage(Event::new(K::TurnFaceUp, 0).with_a(o), pc)?;
             self.flush::<J, L, G>(g, d, log, pc)?;
         }

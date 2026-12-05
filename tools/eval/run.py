@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Play the current stage (tools/eval/stage.toml) and write its panel run document.
+
+  python3 tools/eval/run.py --bin DIR --commit SHA --out RUN.json [--deadline SECONDS]
+
+DIR holds the release `pair` and `leaf_screen` examples. The three processes (the screen, the arm against
+three hbot seats, the arm against three champion seats) run side by side at nice 19; a process still
+running at the deadline is stopped and its part of the document is left empty, so the job ends with a
+message and never at the runner's kill. Rows and logs stay under target/eval/ on the runner.
+"""
+import os, subprocess, sys, time, tomllib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import panel  # noqa: E402
+
+
+def arg(argv, name, default=None):
+    return argv[argv.index(name) + 1] if name in argv else default
+
+
+def main(argv):
+    st = tomllib.load(open(os.path.join(HERE, "stage.toml"), "rb"))
+    bindir, commit, out = arg(argv, "--bin"), arg(argv, "--commit"), arg(argv, "--out")
+    deadline = time.monotonic() + float(arg(argv, "--deadline", "420"))
+    work = os.path.join("target", "eval")
+    os.makedirs(work, exist_ok=True)
+    common = ["--commit", commit, "--cap", str(st["cap"]), "--lists", st["lists"],
+              "--standins", "true" if st.get("standins") else "false"]
+    a, b = st["pair_seeds"]
+    sa, sb = st["screen_seeds"]
+    jobs = {
+        "screen": [os.path.join(bindir, "leaf_screen"), "--seeds", f"{sa}..{sb}", "--arms", st["screen_arm"],
+                   "--policy", "hbot", "--every", str(st["every"]), "--sib-every", str(st["sib_every"]),
+                   "--sib-max", str(st["sib_max"]), "--playouts", str(st["playouts"]),
+                   "--playout-cap", str(st.get("playout_cap", 6000))] + common
+                  + ["--out", os.path.join(work, "screen.jsonl")],
+        "hbot": [os.path.join(bindir, "pair"), "--candidate", st["arm"], "--field", "hbot", "--seeds", f"{a}..{b}"]
+                + common + ["--out", os.path.join(work, "hbot.json")],
+        "champion": [os.path.join(bindir, "pair"), "--candidate", st["arm"], "--field", st["champion"],
+                     "--seeds", f"{a}..{b}"] + common + ["--out", os.path.join(work, "champion.json")],
+    }
+    procs = {}
+    for name, cmd in jobs.items():
+        log = open(os.path.join(work, name + ".log"), "w")
+        procs[name] = subprocess.Popen(["nice", "-n", "19"] + cmd, stdout=log, stderr=subprocess.STDOUT)
+    for name, p in procs.items():
+        try:
+            p.wait(timeout=max(1.0, deadline - time.monotonic()))
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait()
+            print(f"eval: {name} stopped at the deadline; its part of the panel is empty")
+    done = {n: p.returncode == 0 for n, p in procs.items()}
+    path = lambda n, ext: os.path.join(work, n + ext) if done[n] else None  # noqa: E731
+    doc = panel.make_doc(st["stage"], st["arm"], st["champion"], commit,
+                         [p for p in [path("screen", ".jsonl")] if p], path("hbot", ".json"),
+                         path("champion", ".json"), os.path.join(work, "hbot.log") if done["hbot"] else None)
+    import json
+    json.dump(doc, open(out, "w", encoding="utf-8"), indent=1)
+    print(f"eval: {st['stage']} at {commit}: " + ", ".join(f"{n} {'ok' if ok else 'missing'}" for n, ok in done.items()))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,32 @@
+# Four seats: an emblem is controlled by the player who put it into the
+# command zone (CR 109.4c, 114.2), here p3, whose spell created it.
+scenario an-emblem-is-controlled-by-the-player-who-makes-it
+cites 109.4c
+source cr-rule 109.4c
+seats 4
+format duel
+tag token zone
+def "Sworn Vow" sorcery cost {W} emblem "Vow Mark"
+def "Vow Mark" emblem-face
+
+[setup]
+card p3 hand "Sworn Vow" as @vow
+mana p3 {W}
+await @mark "Vow Mark"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p3 main1
+priority p3
+
+[actions]
+p3 cast @vow
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+emblem p3 1
+controller @mark p3

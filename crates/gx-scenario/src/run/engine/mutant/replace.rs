@@ -88,7 +88,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::AppliedSetsDropped, &["614.5", "616.1f"]),
     (M::RestartSkipsOp, &["608.2c"]),
     (M::ModifyIgnored, &["614.1"]),
-    (M::InsteadIgnored, &["614.1a"]),
+    (M::InsteadIgnored, &["614.1a", "121.6", "121.7", "400.6"]),
     (M::SkipIgnored, &["614.10", "614.10b"]),
     (M::CantIgnored, &["614.17c"]),
     (M::PreventionIgnored, &["615.1"]),
