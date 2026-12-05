@@ -37,6 +37,9 @@ group! {
     /// "If you're the monarch" as an intervening "if" is tested only when the
     /// event occurs, never again as the ability resolves (wrong, CR 608.2a).
     MonarchResolveCheckSkipped,
+    /// A split card's combined face has only its left half's card types (wrong,
+    /// CR 709.4c).
+    SplitTypesLeftOnly,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -95,6 +98,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2a"],
         &["losing-the-monarchy-before-resolution-does-nothing"],
     ),
+    (
+        M::SplitTypesLeftOnly,
+        &["709.4c"],
+        &["a-split-card-has-the-types-of-both-halves"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -108,6 +116,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::IfTokenFacesThenFirst, "gx-compile::walk"),
     (M::BoundCountClobbered, "gx-compile::routine::flow"),
     (M::MonarchResolveCheckSkipped, "gx-compile::routine::flow"),
+    (M::SplitTypesLeftOnly, "gx-front::lower::split"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -123,5 +132,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::IfTokenFacesThenFirst => "if-token-faces-then-first",
         M::BoundCountClobbered => "bound-count-clobbered",
         M::MonarchResolveCheckSkipped => "monarch-resolve-check-skipped",
+        M::SplitTypesLeftOnly => "split-types-left-only",
     }
 }
