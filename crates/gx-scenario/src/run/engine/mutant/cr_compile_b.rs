@@ -46,6 +46,10 @@ group! {
     /// A granted "protection from a colour" grants the keyword with no
     /// colour, so it protects from nothing (wrong, CR 702.16a, 613.1f).
     GrantedProtectionColourless,
+    /// An ability that works from its owner's graveyard is compiled as a hand
+    /// ability, so it is offered from the hand and not from the graveyard
+    /// (wrong, CR 113.6b).
+    YardAbilityFromHand,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -123,6 +127,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::GrantedProtectionColourless,
     &["601.2c"],
     &["a-real-spell-grants-protection-from-the-colour-chosen-as-it-resolves"],
+),
+(
+    M::YardAbilityFromHand,
+    &["113.6b"],
+    &["a-real-graveyard-ability-works-only-from-its-owners-graveyard"],
 )];
 
 /// The module each wrong compile breaks.
@@ -138,6 +147,7 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     (M::PayOtherPlayerIsYou, "gx-front::lower::pay"),
     (M::ChosenColourIsWhite, "gx-compile::routine::choose_among"),
     (M::GrantedProtectionColourless, "gx-compile::layout::keyword"),
+    (M::YardAbilityFromHand, "gx-compile::cycling"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -156,5 +166,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::PayOtherPlayerIsYou => "pay-other-player-is-you",
         M::ChosenColourIsWhite => "chosen-colour-is-white",
         M::GrantedProtectionColourless => "granted-protection-colourless",
+        M::YardAbilityFromHand => "yard-ability-from-hand",
     }
 }

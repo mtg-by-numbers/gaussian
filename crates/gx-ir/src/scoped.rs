@@ -1,10 +1,11 @@
 //! `gx-ir::scoped`: the typed IR: an ability that works from another zone than the battlefield, such as cycling (CR 702.29).
 //!
 //! A [`Scoped`] wraps one activated ability and names the zone it is
-//! activated from. Only a hand is lowered (CR 113.6b: an ability of a card
-//! in a hand works only when it says so; cycling does, 702.29a); any other
-//! zone is refused by name in the front end, so no card reaches the IR with
-//! one.
+//! activated from: a hand (CR 113.6b: an ability of a card in a hand works
+//! only when it says so; cycling does, 702.29a) or its owner's graveyard
+//! ("{1}{B}: Return this card from your graveyard to the battlefield", CR
+//! 113.6b, 602.2). Any other zone is refused by name in the front end, so no
+//! card reaches the IR with one.
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -15,6 +16,9 @@ use crate::ability::Ability;
 pub enum ScopeZone {
     /// The hand of the card's owner (CR 113.6b, 702.29a).
     Hand,
+    /// The graveyard of the card's owner (CR 113.6b, 404.1): an activated
+    /// ability that says it works there. Appended (D-LABEL).
+    Graveyard,
 }
 
 /// An ability that works from a zone other than the battlefield.
