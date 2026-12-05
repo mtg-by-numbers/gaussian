@@ -1,9 +1,11 @@
+# CR 205.3c, 205.3d: each subtype is correlated to its card type (Elf is a
+# creature type, so a land has no place for it).
 # CR 205.3d: an object cannot gain a subtype that doesn't correspond to one
 # of its card types. A land with a creature-type grant ignores it; a creature
 # with the same grant gains it, and a land made a creature first (timestamp
 # order, CR 613.7) gains it too.
 scenario a-land-cannot-gain-a-creature-type
-cites 205.3d
+cites 205.3c 205.3d
 source cr-rule 205.3d
 seats 2
 format duel

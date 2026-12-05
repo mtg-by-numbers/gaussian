@@ -1,6 +1,6 @@
 //! `leaf_screen`: score a leaf formula against what happened, offline (LEAF-2).
 //!
-//! The paired harness (`examples/pair`) says whether a search seat wins more;
+//! The paired harness (`gx_run::pair`) says whether a search seat wins more;
 //! it needs hundreds of games per arm. This screen asks the two questions a
 //! leaf can be asked directly, on thousands of positions in minutes:
 //!
@@ -54,19 +54,7 @@
 
 gx_alloc::install!();
 
-#[allow(dead_code)]
-#[path = "../pair/arm.rs"]
-mod arm;
-#[allow(dead_code)]
-#[path = "../pair/game.rs"]
-mod game;
 mod metrics;
-#[allow(dead_code)]
-#[path = "../pair/search_arm.rs"]
-mod search_arm;
-#[allow(dead_code)]
-#[path = "../pair/stats.rs"]
-mod stats;
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -76,6 +64,7 @@ use game::{Live, N, Tables};
 use gx_core::control::DecisionKind;
 use gx_core::legal::{class, class_of};
 use gx_policy::seed;
+use gx_run::pair::{arm, game, search_arm, stats};
 use gx_search::determinise::Redeal;
 use gx_search::sim::leaf::{Leaf, POT, signals, value_with};
 use gx_search::sim::walk::searched;
@@ -239,7 +228,8 @@ fn out_path(a: &Args) -> Result<PathBuf, String> {
 
 /// Four fresh arms of the screen's policy, reset for `seed`.
 fn policies<'p>(a: &Args, t: &'p Tables, seed: u64) -> Result<[Box<dyn arm::Arm + 'p>; N], String> {
-    let mut arms = arm::table(&a.policy, &a.policy, 0, &t.book, &t.facts)?;
+    let policies = gx_policy::Policies::builtin();
+    let mut arms = arm::table(&policies, &a.policy, &a.policy, 0, &t.book, &t.facts)?;
     for (s, p) in arms.iter_mut().enumerate() {
         p.reset(seed, s as u8);
     }
@@ -600,6 +590,15 @@ mod tests {
         assert_eq!(
             arm_spec("w1.2.1.1.2").unwrap().leaf.weights(),
             Weights::PLAIN
+        );
+        // A sixth entry is the stack weight (LEAF-3); a seventh is refused.
+        let six = arm_spec("w1.2.1.1.2.4").unwrap().leaf.weights();
+        assert_eq!(
+            six,
+            Weights {
+                stack: 4,
+                ..Weights::PLAIN
+            }
         );
         assert_eq!(
             arm_spec("w1.2.3.1.2.2").unwrap().leaf.weights(),

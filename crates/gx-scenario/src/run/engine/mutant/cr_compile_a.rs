@@ -73,7 +73,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::TokenFilterReadsSpell,
-        &["108.2"],
+        &["108.2", "108.2b"],
         &["a-token-is-not-a-card-for-card-text"],
     ),
     (
