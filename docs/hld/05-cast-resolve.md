@@ -70,7 +70,7 @@ flowchart LR
 `legal`'s priority listing reads a seat's casts and activations from its
 `cast_cand` memo while the memo's key holds, and lists them from nothing (and
 stores them) otherwise. The listing and the `Cast` frame ask one feasibility
-function (`afford::pays` over `mana::pays`), so they cannot disagree. The frame
+function (`afford::pays` over `mana::pays`), so they cannot disagree. On the plain path (no cost modifiers, flexible pips, command-zone commander or {X}) the listing tests the pay before the target search, once the seat's potential is filled; the answer is the same conjunction in the other order. The frame
 opens the undo mark at 601.2a and closes it at `CastCommitted`.
 
 ### Flow
