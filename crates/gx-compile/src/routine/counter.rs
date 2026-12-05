@@ -25,6 +25,24 @@ pub const LORE: u8 = 10;
 pub const LEVEL: u8 = 11;
 /// Charge (CR 122.1, 722.2).
 pub const CHARGE: u8 = 12;
+/// Gold (CR 122.1).
+pub const GOLD: u8 = 13;
+/// Soul (CR 122.1).
+pub const SOUL: u8 = 14;
+/// Incubation (CR 122.1).
+pub const INCUBATION: u8 = 15;
+/// Fellowship (CR 122.1).
+pub const FELLOWSHIP: u8 = 16;
+/// Divinity (CR 122.1).
+pub const DIVINITY: u8 = 17;
+/// Revival (CR 122.1).
+pub const REVIVAL: u8 = 18;
+/// Wish (CR 122.1).
+pub const WISH: u8 = 19;
+/// Bait (CR 122.1).
+pub const BAIT: u8 = 20;
+/// Stash (CR 122.1).
+pub const STASH: u8 = 21;
 /// The refusal of the named counter kinds M1P-0b appended (CR 122.1): the
 /// counters lane builds their ids.
 pub const NOT_BUILT: &str = "engine:m1p counters not built";
@@ -40,16 +58,16 @@ pub fn of(k: gx_ir::effect::Counter) -> Result<u8, crate::filter::Refusal> {
         Counter::Lore => LORE,
         Counter::Level => LEVEL,
         Counter::Charge => CHARGE,
-        Counter::Gold
-        | Counter::Soul
-        | Counter::Incubation
-        | Counter::Fellowship
-        | Counter::Divinity
-        | Counter::Revival
-        | Counter::Wish
-        | Counter::Bait
-        | Counter::Stash
-        | Counter::Loyalty => return Err(NOT_BUILT.into()),
+        Counter::Gold => GOLD,
+        Counter::Soul => SOUL,
+        Counter::Incubation => INCUBATION,
+        Counter::Fellowship => FELLOWSHIP,
+        Counter::Divinity => DIVINITY,
+        Counter::Revival => REVIVAL,
+        Counter::Wish => WISH,
+        Counter::Bait => BAIT,
+        Counter::Stash => STASH,
+        Counter::Loyalty => return Err(NOT_BUILT.into()),
     })
 }
 

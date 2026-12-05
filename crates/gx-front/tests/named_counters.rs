@@ -143,3 +143,69 @@ fn an_unknown_named_counter_refuses_by_name() {
         "CounterName::ExperienceCounter"
     );
 }
+
+/// CR 122.1: each named counter with no rules meaning of its own lowers to its
+/// own kind, as an effect on the source and as a cost removal.
+#[test]
+fn the_m1p_named_counters_lower_to_their_kinds() {
+    for (name, want) in [
+        ("GoldCounter", Counter::Gold),
+        ("SoulCounter", Counter::Soul),
+        ("IncubationCounter", Counter::Incubation),
+        ("FellowshipCounter", Counter::Fellowship),
+        ("DivinityCounter", Counter::Divinity),
+        ("RevivalCounter", Counter::Revival),
+        ("WishCounter", Counter::Wish),
+        ("BaitCounter", Counter::Bait),
+        ("StashCounter", Counter::Stash),
+    ] {
+        let kind = format!(r#"{{"Named":"{name}"}}"#);
+        let Ability::Activated { body, .. } = activated(&activation(&[], &put_effect(&kind, 1)))
+        else {
+            unreachable!()
+        };
+        let [Effect::AddCounters { counter, .. }] = body.effects.as_slice() else {
+            panic!("{name}: one add counters: {:?}", body.effects);
+        };
+        assert_eq!(*counter, want, "{name} put");
+        let a = activated(&activation(
+            &[format!(
+                r#"{{"RemoveCounters":{{"removals":[{}]}}}}"#,
+                removal(&kind, 1)
+            )],
+            BODY,
+        ));
+        assert_eq!(
+            cost_of(&a).parts,
+            vec![CostPart::RemoveCounters {
+                from: ObjRef::Source,
+                counter: Some(want),
+                count: Num::Fixed(1),
+            }],
+            "{name} remove"
+        );
+    }
+}
+
+/// CR 122.1: a gold counter removed as a cost by the ability's controller (the
+/// real card's `player`, `Exactly` count) keeps the kind and the count.
+#[test]
+fn a_gold_cost_removal_by_the_controller_lowers() {
+    let removal = format!(
+        r#"{{"amount":{{"Count":{{"Exactly":{{"args":1,"kind":"Constant"}}}}}},"kind":{{"Named":"GoldCounter"}},"player":{{"kind":"AbilityController"}},"recipients":{SOURCE},"selection":null}}"#
+    );
+    let a = activated(&activation(
+        &[format!(
+            r#"{{"RemoveCounters":{{"removals":[{removal}]}}}}"#
+        )],
+        BODY,
+    ));
+    assert_eq!(
+        cost_of(&a).parts,
+        vec![CostPart::RemoveCounters {
+            from: ObjRef::Source,
+            counter: Some(Counter::Gold),
+            count: Num::Fixed(1),
+        }]
+    );
+}

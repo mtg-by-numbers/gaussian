@@ -41,6 +41,15 @@ impl<G: Layout> Game<G> {
             ("finality", finality),
             ("hone", obj::HONE),
             ("lore", obj::LORE),
+            ("gold", obj::GOLD),
+            ("soul", obj::SOUL),
+            ("incubation", obj::INCUBATION),
+            ("fellowship", obj::FELLOWSHIP),
+            ("divinity", obj::DIVINITY),
+            ("revival", obj::REVIVAL),
+            ("wish", obj::WISH),
+            ("bait", obj::BAIT),
+            ("stash", obj::STASH),
         ];
         Game {
             g: G::fresh(),

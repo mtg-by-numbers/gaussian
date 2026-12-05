@@ -34,6 +34,15 @@ pub const KINDS: &[&str] = &[
     "CounterKind::Named",
     "CounterName::StunCounter",
     "CounterName::PageCounter",
+    "CounterName::GoldCounter",
+    "CounterName::SoulCounter",
+    "CounterName::IncubationCounter",
+    "CounterName::FellowshipCounter",
+    "CounterName::DivinityCounter",
+    "CounterName::RevivalCounter",
+    "CounterName::WishCounter",
+    "CounterName::BaitCounter",
+    "CounterName::StashCounter",
     "CostPart::PutCounters",
     "CostPart::RemoveCounters",
     "CounterAmount::Count",
@@ -63,7 +72,19 @@ fn effect(op: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
     // `±1/±1` keeps the shared arm.
     kind_v.get("Named")?;
     let counter = match counter_kind(kind_v) {
-        Ok(c @ (Counter::Stun | Counter::Page)) => c,
+        Ok(
+            c @ (Counter::Stun
+            | Counter::Page
+            | Counter::Gold
+            | Counter::Soul
+            | Counter::Incubation
+            | Counter::Fellowship
+            | Counter::Divinity
+            | Counter::Revival
+            | Counter::Wish
+            | Counter::Bait
+            | Counter::Stash),
+        ) => c,
         Ok(_) => return None,
         Err(e) => return Some(Err(e)),
     };

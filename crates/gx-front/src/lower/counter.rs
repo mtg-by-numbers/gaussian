@@ -76,6 +76,15 @@ pub fn kind(k: &Value) -> Result<Counter, Refusal> {
         "StunCounter" => Ok(Counter::Stun),
         "PageCounter" => Ok(Counter::Page),
         "LoreCounter" => Ok(Counter::Lore),
+        "GoldCounter" => Ok(Counter::Gold),
+        "SoulCounter" => Ok(Counter::Soul),
+        "IncubationCounter" => Ok(Counter::Incubation),
+        "FellowshipCounter" => Ok(Counter::Fellowship),
+        "DivinityCounter" => Ok(Counter::Divinity),
+        "RevivalCounter" => Ok(Counter::Revival),
+        "WishCounter" => Ok(Counter::Wish),
+        "BaitCounter" => Ok(Counter::Bait),
+        "StashCounter" => Ok(Counter::Stash),
         _ => Err(format!("CounterName::{name}")),
     }
 }
