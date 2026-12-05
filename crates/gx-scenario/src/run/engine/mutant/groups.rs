@@ -173,4 +173,7 @@ groups! {
     eng_keyword::EngKeyword + HOMES + SCOPED + POINTS,
     eng_act_b::EngActB + HOMES + SCOPED + POINTS,
     eng_control::EngControl + HOMES + SCOPED + POINTS,
+    r6_low::R6Low + HOMES + SCOPED + POINTS,
+    r6_spec::R6Spec + HOMES + SCOPED + POINTS,
+    r6_mid::R6Mid + HOMES + SCOPED + PLAN,
 }
