@@ -266,9 +266,8 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if afford::ruled_out_cached(cx.env.restricted_mana, ab, af) {
         return Ok(false);
     }
-    // The zone and `{T}` tests come before the target search: all three only
-    // read (the search pulls `chars`, fresh in a listing) and answer a bool,
-    // so their order changes no answer and no counter.
+    // Zone and `{T}` tests precede the target search: all only read (the search
+    // pulls `chars`, fresh in a listing), so the order moves no answer or counter.
     let r = cx.g.regions();
     let Some(s) = r.slots.get(slot as usize) else {
         return Ok(false);
