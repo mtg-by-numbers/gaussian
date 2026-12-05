@@ -126,7 +126,7 @@ fn made(f: &TokenFace, tapped: bool, st: &Subtypes) -> Result<Face, Refusal> {
 /// The faces one body's token-making effects create, in effect order,
 /// nested ones included ([`crate::walk::all`]; a count of 0 makes none and
 /// has no placeholder).
-fn body(b: &Body, st: &Subtypes) -> Result<Vec<Face>, Refusal> {
+pub(crate) fn body(b: &Body, st: &Subtypes) -> Result<Vec<Face>, Refusal> {
     let mut out = Vec::new();
     for e in crate::walk::all(&b.effects) {
         let (Effect::CreateTokens(k)
