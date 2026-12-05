@@ -15,6 +15,7 @@ rust_library(
 # One rust_test per tests/*.rs (tools/build/tests.bzl).
 gx_tests(
     lib = ":gx_view",
+    heavy = ["rollback_oracle"],
     # tests/program_forward.rs reads the trait (part.rs) and `forward_program!`.
     compile_data = ["src/lib.rs", "src/ce/part.rs", "src/ce/part/forward.rs"],
     # tests/incremental_oracle/keyword_dep.rs shares the layer-6 board.
