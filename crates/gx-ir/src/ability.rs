@@ -29,6 +29,9 @@ pub enum Step {
     PostcombatMain,
     /// The end step (CR 513).
     End,
+    // M1Z-8 (seam M1-combat)
+    /// The declare attackers step (CR 508).
+    DeclareAttackers,
 }
 
 /// The event a triggered ability waits for (CR 603.1, 603.2). Object

@@ -579,6 +579,11 @@ pub mod cond {
     /// number of creatures blocking the attacker), tested when the event occurs;
     /// at resolution the count rides in `ctx.event_n`.
     pub const EVENT_N: u8 = 19;
+    /// The current step is `value` (a `gx-core::control::step::id`, CR
+    /// 500.1), tested when the event occurs and never at resolution (CR
+    /// 603.4): "when this enters during the declare attackers step". Unused
+    /// until M1Z-8; the trigger path reads it as false until then.
+    pub const STEP: u8 = 20;
 }
 
 /// One triggered ability of a card face as the trigger path reads it (CR

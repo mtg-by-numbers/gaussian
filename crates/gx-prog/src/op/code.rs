@@ -506,6 +506,8 @@ ops! {
     DrawGame = 0x99 "DRAW_GAME" Turn [None None None] reads [SEAT_STATUS] chars [] emits [GameOver];
     Restart = 0x9A "RESTART" Turn [None None None] reads [GAME] chars [] emits [Restart];
     EnterBlocking = 0x9B "ENTER_BLOCKING" Turn [Obj Obj None] reads [COMBAT ZONE] chars [] emits [DeclareBlocker];
+    Reselect = 0x9C "RESELECT" Turn [Obj None None] reads [COMBAT ZONE CONTROL SEAT_STATUS] chars []
+        emits [ReselectAttack ChoiceMade];
 
     InSet = 0xA0 "IN_SET" Overflow [Dst Set Obj] reads [] chars [] emits [];
     TargetShare = 0xA1 "TARGET_SHARE" Overflow [Dst Index None] reads [STACK] chars [] emits [];

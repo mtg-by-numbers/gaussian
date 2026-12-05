@@ -351,6 +351,8 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::HighestAmong(_, f) => filter(f, seen),
         Cond::SubjectHadCounters => {}
         Cond::EventSubjectIs(f) => filter(f, seen),
+        // Seam M1-combat (M1Z-8).
+        Cond::DuringStep(_) => {}
     }
 }
 
