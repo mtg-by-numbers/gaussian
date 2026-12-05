@@ -198,8 +198,9 @@ impl<G: Layout> Game<G> {
                 Setup::Tape(_) => Ok(()),
                 Setup::Mana(s, m) => self.add_mana(s.0, m),
                 // A sideboard card is outside the game (CR 100.4): only the
-                // deck check reads it (`deck::sideboard`).
-                Setup::Ext(f) if f.word == deck::SIDEBOARD => Ok(()),
+                // deck check reads it (`deck::sideboard`), as it reads the
+                // deck-construction abilities (CR 113.6n, 903.5e).
+                Setup::Ext(f) if deck::deck_only(f.word) => Ok(()),
                 Setup::Ext(f) => self.ext_setup(f),
             };
             r.map_err(at(st.line))?;

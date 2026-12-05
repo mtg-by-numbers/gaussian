@@ -271,6 +271,39 @@ def problems(data):
     return out
 
 
+def row_milestones(r):
+    """A row's milestone numbers: `milestone` is one GitHub milestone number or a list of them."""
+    m = r.get("milestone")
+    return [m] if isinstance(m, int) and not isinstance(m, bool) else list(m) if isinstance(m, list) else []
+
+
+def milestone_problems(data, milestones=None):
+    """The roadmap and GitHub milestones must align (owner 12-05). Offline: every row names a milestone (a
+    number or a list). With `milestones` (GitHub's {number: {"state", "title"}}, read when the site builds):
+    every named milestone exists, and every open milestone is named by a row or listed in `no_row`
+    ({"<number>": "reason"}), the explicit "this milestone has no roadmap row, because ..." declaration."""
+    out, named = [], set()
+    for s in data["sections"]:
+        for r in s["rows"]:
+            ms = row_milestones(r)
+            if not ms or not all(isinstance(x, int) and x > 0 for x in ms):
+                out.append(f"row {r.get('id')}: `milestone` must be a GitHub milestone number or a list of them")
+            named.update(ms)
+    no_row = data.get("no_row") or {}
+    for n, why in no_row.items():
+        if not str(why).strip():
+            out.append(f"no_row {n}: a milestone with no roadmap row needs a reason")
+    if milestones is not None:
+        for n in sorted(named):
+            if str(n) not in milestones:
+                out.append(f"a row names milestone {n}, which GitHub does not have")
+        for n, m in sorted(milestones.items(), key=lambda kv: int(kv[0])):
+            if m["state"] == "open" and int(n) not in named and n not in no_row:
+                out.append(f"milestone {n} ({m['title']}) is open and no roadmap row names it; add a row's "
+                           "`milestone`, or list it in `no_row` with a reason")
+    return out
+
+
 def main():
     manifest.begin()
     data = measures(json.load(open(DATA)))
@@ -286,7 +319,7 @@ def main():
         st = manifest.stale(entries)
         for x in st:
             print(f"roadmap: {x}")
-        bad = problems(json.load(open(DATA)))
+        bad = problems(json.load(open(DATA))) + milestone_problems(json.load(open(DATA)))
         for x in bad:
             print(f"roadmap: docs/roadmap.json: {x}")
         return 1 if stale or st or bad else 0

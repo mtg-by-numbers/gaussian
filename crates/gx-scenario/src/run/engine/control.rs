@@ -115,7 +115,7 @@ impl<G: Layout> Game<G> {
                 }
                 // A sideboard card is outside the game (CR 100.4, `deck`).
                 Setup::Tape(_) => {}
-                Setup::Ext(f) if f.word == super::deck::SIDEBOARD => {}
+                Setup::Ext(f) if super::deck::deck_only(f.word) => {}
                 other => {
                     return Err(at(st.line)(not_impl(format!(
                         "start game with {other:?}: only library cards, commanders and tape"
