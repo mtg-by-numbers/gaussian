@@ -3,21 +3,23 @@
 A tree search is only as good as the number it gives a position it stops at. On main that
 number comes from four terms and fixed weights, and [page 17](17-search-knobs.md) ends with
 the leaf as the first suspect for why no search arm beats the base policy yet. This page
-designs what replaces it for four-seat Commander: which signals go in, what a belief about
-hidden cards adds, what comes out, and how the parts are mixed and measured one at a time.
-For how the search works, read the [primer](13-search-primer.md) first.
+does three things in order: it shows what today's leaf gets wrong, it lays out a ladder of
+small stages with a way to tell at each one whether the search is getting better or worse,
+and only then it designs what goes into a richer evaluation for four-seat Commander. For how
+the search works, read the [primer](13-search-primer.md) first.
 
 ![A value is built in stages: what the seat knows feeds a belief and a set of signals, and a mixer turns the signals into a share per seat and a share per option.](img/25-pipeline.svg)
 
 Solid boxes exist on main in some form. Dashed boxes are designs that are not on main.
 
-<div class="stats"><a class="stat" href="#2-todays-leaf-is-four-signals"><span class="stat-q">Terms in today's leaf</span><span class="stat-v">4</span><span class="stat-u">life, hand, permanents, commander damage</span><span class="stat-c">read in code at cc049824d</span></a><a class="stat" href="#1-what-comes-out"><span class="stat-q">Spread between a node's edges</span><span class="stat-v">1%</span><span class="stat-u">of the pot, before rescaling</span><span class="stat-c">measured at 85481eb33a, page 17</span></a><a class="stat" href="#2-todays-leaf-is-four-signals"><span class="stat-q">Leaves scored mid-stack</span><span class="stat-v">27%</span><span class="stat-u">1,076 of 4,000 at 400 simulations</span><span class="stat-c">measured at acaf4d4fa, page 17</span></a><a class="stat" href="#2-todays-leaf-is-four-signals"><span class="stat-q">Win share, one weight changed</span><span class="stat-v">0.296</span><span class="stat-u">from 0.025, hand weight 2 to 0, forty games</span><span class="stat-c">measured at 85481eb33a, not committed</span></a></div>
+<div class="stats"><a class="stat" href="#2-todays-leaf-and-what-it-gets-wrong"><span class="stat-q">A land drop, to its own seat</span><span class="stat-v">-1</span><span class="stat-u">score points under today's leaf; a spell that leaves no permanent is -2</span><span class="stat-c">read in code at c9beecfc2</span></a><a class="stat" href="#2-todays-leaf-and-what-it-gets-wrong"><span class="stat-q">Land drops the tree passed on</span><span class="stat-v">3,880</span><span class="stat-u">of 50,061 searches: the base policy played a land and the tree passed</span><span class="stat-c">measured at 6934a32a+filter, A/B report</span></a><a class="stat" href="#2-todays-leaf-and-what-it-gets-wrong"><span class="stat-q">Leaves scored mid-stack</span><span class="stat-v">27%</span><span class="stat-u">1,076 of 4,000 at 400 simulations</span><span class="stat-c">measured at acaf4d4fa, page 17</span></a><a class="stat" href="#4-measuring-a-screen-then-a-gate"><span class="stat-q">Win share needed at 50 seeds</span><span class="stat-v">0.29</span><span class="stat-u">to 0.32, for an even chance of clearing 0.25</span><span class="stat-c">from two reported intervals, section 4</span></a></div>
 
 Read from gaussian commit
-[`cc049824d`](https://github.com/mtg-by-numbers/gaussian/tree/cc049824d) (2026-12-05), with
-gorge's public tree at `28d54c578e` and mtg-kernel at `15f551ce0a` read for section 7.
-Nothing was measured for this page: a number tagged with a commit is page 17's. Sections 3
-to 6 are a design, and section 8 says which parts are on main.
+[`c9beecfc2`](https://github.com/mtg-by-numbers/gaussian/tree/c9beecfc2) (2026-12-05), with
+gorge's public tree at `28d54c578e` and mtg-kernel at `15f551ce0a` read for section 10.
+No game was played for this page: a number tagged with a commit is page 17's or the
+[A/B report](../reports/policy-ab.md)'s, and section 4's arithmetic says which intervals it
+starts from. Sections 6 to 9 are a design; section 11 says which parts are on main.
 
 ## 1. What comes out
 
@@ -27,9 +29,11 @@ Everything else is designed backwards from what the search and a policy can use.
   it backs the whole vector up, and each node reads the entry of the seat that acts there.
   So an entry has to be that seat's own prospects, as far as the searching seat can tell.
 - **A prior per option.** One share per candidate, adding to a fixed total. A search
-  orders its six candidates by it, widens a node by it (`prior_top_k`) and weighs it in
-  the edge rule; today the order is the base policy's answer, then the edge keys. A policy
-  that does not search plays the top option.
+  orders its six candidates by it and weighs it in the edge rule. It also drives widening
+  (`prior_top_k`: a node starts with its first k candidates and admits the rest as its
+  visits grow; [page 17](17-search-knobs.md#progressive-widening-built-off)). Today the
+  order is the base policy's answer, then the edge keys. A policy that does not search
+  plays the top option.
 - **A confidence, optional.** One number per evaluation. The decision record already has
   room for an evaluation's top two option scores and its values; nothing in the search
   reads a confidence, and nothing should until a measurement says it helps.
@@ -42,32 +46,160 @@ seats' features and never with a seat number, and it is a function of what the s
 **A value only matters where it differs.** Every edge of a node shares the same past, and
 the tree rescales a node's values to their span before it compares them. A signal that
 reads the same on every edge changes no choice. Today the spread between a node's edges is
-about 1% of the pot, because life totals and hand sizes barely move inside one walk. A
-useful signal responds to what one decision changes within the next few dozen decisions:
-a card leaving a hand, mana spent or kept, a permanent arriving, an attack declared, who
-was hit.
+about 1% of the pot (measured at `85481eb33a`, page 17), because life totals and hand sizes
+barely move inside one walk. A useful signal responds to what one decision changes within
+the next few dozen decisions: a card leaving a hand, mana spent or kept, a permanent
+arriving, an attack declared, who was hit.
 
-## 2. Today's leaf is four signals
+## 2. Today's leaf, and what it gets wrong
 
-![Today's leaf is already four signals, fixed weights and one normaliser; the first step writes it that way and changes no bit.](img/25-leaf-as-signals.svg)
+![Today's leaf is already four signals, fixed weights and one normaliser.](img/25-leaf-as-signals.svg)
 
 The leaf scores each seat by its life, twice its cards in hand, each of its permanents at
 1 plus power plus toughness, less twice the largest commander damage it has taken. An
-integer softmax at temperature 16 turns the four scores into shares. Three things are
-known about it, all from page 17:
+integer softmax at temperature 16 turns the four scores into shares.
 
-- **A card in hand outscores the same card in play.** A land in hand was worth 2 and on
-  the battlefield 1, so a land drop scored as a loss. Setting the hand weight to 0 moved a
-  tree-100 seat from 0.025 to 0.296 win share on forty games. The `played` leaf, built
-  and off, counts a permanent at 3.
-- **27% of leaves were scored with a spell still on the stack:** a card gone from hand and
-  nothing gained yet. `leaf_settle` answers on until the stack is empty; built and off.
-- **No committed search arm reaches the 0.25 a pairing with no edge gives.**
+![Under today's leaf, playing a land or casting a spell that leaves no permanent lowers the seat's own score; the built variant fixes the land and not the spell.](img/25-card-count.svg)
 
-None of the four terms knows what a card does, what an opponent could be holding, or who
-is about to die. That is the gap this design fills.
+**The leaf charges a seat for playing its cards.** A card in hand is worth 2. A land on the
+battlefield is worth 1, so a land drop costs its seat a point. A spell that leaves no
+permanent costs 2, and its effect has to pay that back inside the walk: removal by lowering
+an opponent's score, a draw spell by the cards drawn. A 2/2 gains 3. The search acts on
+exactly this:
 
-## 3. What goes in: signals
+- **It passes instead of playing a land.** In 3,880 of 50,061 searches the base policy
+  played a land and the tree passed; in another 1,029 it cast a spell and the tree passed
+  (measured at `6934a32a+filter`, [A/B report](../reports/policy-ab.md)).
+- **It wins far less than an equal seat would.** The tree at 100 simulations won 0.019 of
+  160 games (page 17), against 0.25 for a seat no better or worse than the field. The seat
+  is the base policy plus the search's overrides, so a share that far below 0.25 means the
+  overrides hurt: the leaf is steering the search the wrong way, not merely failing to help.
+- **One weight moves it a long way.** With the hand weight at 0, the same seat won 0.296
+  of forty games, interval 0.133 to 0.458 (measured at `85481eb33a`, not committed). Forty
+  games do not settle it; they say where to look.
+- **27% of leaves are scored with a spell still on the stack** (1,076 of 4,000, measured
+  at `acaf4d4fa`): the card is gone from hand and nothing has been gained yet.
+  `leaf_settle` lets the base policy answer on until the stack is empty, or until the turn
+  ends, before the leaf is read. It is built and off.
+
+Two fixes exist as switches and neither has been run past forty games: the `played` leaf,
+which counts a permanent at 3 so a land drop gains a point, and `leaf_settle`. Neither
+touches the spell that leaves no permanent. These are cheaper than any new signal, so
+they come first.
+
+## 3. The plan: a ladder, one rung at a time
+
+![Eight stages in order; each is screened offline, confirmed in paired games, then flipped by the rule or rolled back.](img/25-ladder.svg)
+
+Each stage is small, has one switch, and ends with a measurement that either moves the
+default or takes the stage out again.
+
+<details>
+<summary>Full numbers: the ladder, 8 stages</summary>
+
+| Stage | Built | Data in or out | Tuned by | Exit | Rolled back by |
+|---|---|---|---|---|---|
+| a. Same leaf as signals | five named signals, a weight row, the same normaliser | none | nothing | every leaf equal bit for bit; cost per leaf within noise | not merging it |
+| b. Offline screen | a tool that scores a leaf against who won | out: positions and outcomes, replayed from seeds | nothing | the screen runs in minutes and repeats byte for byte | none needed: report only |
+| c. Card counting | a stack term; weight rows as arms | in: the screen's positions | the screen picks two rows of five | a row that beats the default head to head by the rule | the default row stays |
+| d. Settled leaves | nothing new: `leaf_settle` | in: the screen's positions | nothing | mid-stack leaves at zero, and the rule met | the key back to `none` |
+| e. Statistics | the paired harness states what it can detect and can stop early | none | nothing | the same run reported both ways | none needed |
+| f. Signals, one at a time | clocks, own position, even belief, threat | in: the screen's positions | a weight search on the screen | better on the screen, then the rule met | its weight back to 0 |
+| g. Learned mixer | a small fitted combiner over the signals | in: a labelled set built by the screen, split by seed | a fit; held-out seeds never used to choose | held-out loss falls with the training loss; the rule met | the fixed mixer |
+| h. A net | a model as one signal | in: the same set, larger | training | as g, after the hold on net work lifts | the mix without it |
+
+</details>
+
+- **Data.** A game is a pure function of its decks, seed and policies, so a position is
+  rebuilt by playing its game again; no position log is kept. Position sets, playouts and
+  trained weights are written under `target/` or outside the tree, never committed. The
+  repository holds the tools and the generated panel of section 5.
+- **Rollout.** Every stage sits behind a run-file key or an arm name first. A default
+  moves in its own one-line change, only by the measured rule of section 4.
+- **Rollback.** Every stage is a value of a key, so taking it out is setting the key back.
+  A stage that fails its exit stays in the tree as an arm, off.
+
+## 4. Measuring: a screen, then a gate
+
+![At the 50 seeds the rule asks for, a candidate needs to win about 0.29 to 0.32 of its games for an even chance of clearing 0.25; a smaller gain needs more seeds or a test that stops when it is sure.](img/25-stats.svg)
+
+Paired games are the only measure of a leaf today, and they are expensive and blunt. Two
+layers replace one.
+
+**The screen is offline and takes minutes.** Replay games from their seeds, stop at sampled
+positions, and score each candidate leaf against what happened.
+
+| Measure | What it asks | How |
+|---|---|---|
+| Calibration | are the shares right about who wins | Brier score and log loss of the share vector against the winner; equal shares score 0.75 and ln 4 |
+| Discrimination | are sibling edges ranked the way their outcomes are | for each candidate at a searched point, the leaf's value against the mean result of games played out from that edge: top-1 agreement, regret, rank correlation |
+
+Calibration says whether a share means anything. Discrimination is what the tree needs: a
+leaf can be well calibrated on average and still rank a land drop below a pass. The set of
+positions with outcomes is also what a learned part will be fitted and tested on.
+
+**The gate is paired games, and it should say what it can detect.** The harness already
+groups games by seed: a block is one seed, the mean of the candidate's four games on the
+same deal, and the interval is the mean plus or minus 1.96 standard errors over the blocks.
+Two reported runs give the spread of a block: 0.26 for the hand-weight run (0.2958, interval
+0.1333 to 0.4583, ten seeds, `85481eb33a`) and 0.14 for a ten-seed run of two policies
+(0.2250, interval 0.1370 to 0.3130, `7d3dc69f2`). From those:
+
+- **At 50 seeds, a candidate must win 0.29 to 0.32** for an even chance that its lower
+  bound clears 0.25, and about 0.31 to 0.35 to clear it four times in five.
+- **A gain of 0.05 needs roughly 60 to 220 seeds** to be found four times in five,
+  depending on the spread.
+- **With ten blocks, 1.96 is too small.** The factor for ten blocks is 2.26; the interval
+  on a forty-game run is wider than it prints.
+
+Four changes are proposed, and none of them is in force:
+
+- **State the minimum effect.** A run names the smallest gain it is built to find; 0.05 of
+  win share is the proposal.
+- **Stop when sure.** After each seed, compare "no gain" with "the minimum gain" by a
+  sequential likelihood ratio, and stop at 5% error either way, as engine testing in chess
+  does. A clear gain or a clear loss ends early; a marginal one runs to a cap.
+- **Count the arms.** Fifteen signals, four mixers and their settings are many comparisons,
+  and some will pass by luck. The screen cuts a stage to at most three arms; the bound
+  tightens with the number tried; and a flip is confirmed on seeds never used to choose.
+- **Use the right factor** for the number of blocks.
+
+The rule a default moves by today is the owner's: at least 50 seeds, the lower bound above
+0.25 head to head with the default, and no worse against the default bot. It stands until it
+is changed, and every stage reports against it as written.
+
+## 5. Converging or diverging
+
+![The panel a stage is read from: five measures, one point per stage, each with its good direction. It is generated from runs and holds no number until one is made.](img/25-panel.svg)
+
+The same five measures are taken at every stage and drawn as a trend, so a reader sees at a
+glance whether a, then b, then c is going anywhere.
+
+| Measure | Converging | Diverging |
+|---|---|---|
+| Calibration: loss against the winner | falls by more than its noise band | rises |
+| Discrimination: sibling ranking | agreement up, regret down | the leaf's best edge is the worse one more often |
+| Win share and place, against the default bot and against the last champion | head to head above the band | head to head below the band |
+| Edge spread, as a share of the pot | widens: the leaf tells siblings apart | narrows towards 1% |
+| Mid-stack leaves | falls to zero at stage d and stays | returns |
+
+A learned stage adds its training loss and its loss on held-out seeds. Converging is both
+falling together; the gap between them widening while the held-out loss stops falling is
+overfitting.
+
+- **A stage converges** when its screen measures move the right way beyond their band and
+  its head to head against the previous champion is positive. It becomes the champion.
+- **A stage is flat** when nothing leaves the band. It stays as an arm, off, and the next
+  stage starts from the same champion.
+- **A stage diverges** when calibration worsens, or the held-out gap widens, or the head to
+  head falls below the band. Stop, set its key back, and split the stage in two to find
+  which half did it. Nothing is built on top of a diverging stage.
+
+The panel is a generated page: a report job plays the current stage, a tool turns its
+output into tiles and trends when the site is built, and a page with no run says so. No
+number on it is typed by hand. The tool, the job and the page are not built.
+
+## 6. What goes in: signals
 
 A **signal** is one named measurement with one of three shapes.
 
@@ -104,7 +236,7 @@ their derived numbers, `belief` reads the belief's tables, `model` runs a net.
 
 </details>
 
-The ones that carry the design:
+The ones that carry the design, each defined once:
 
 - **Own position.** A seat judged by itself: mana it will have next turn, what its board
   does, how fast it sees cards, and its outs, the cards still in its own library that would
@@ -117,6 +249,10 @@ The ones that carry the design:
 - **Clocks.** Turns until a seat is dead by each route: combat damage against life, 21
   from one commander (CR 903.10a), ten poison (CR 104.3d), an empty library (CR 104.3c).
   Clocks respond to a single attack, which life totals alone do not.
+- **Tempo** is mana used out of mana available over the last turns, and land drops made.
+  **Card advantage** is cards seen less cards spent. **Win proximity** is how many pieces
+  of a known game-winning set a seat has in play or within reach; it needs a table of such
+  sets per archetype, which does not exist.
 - **Interaction held.** How many answers a seat could cast with the mana it has open. The
   printed card facts on main already say whether a card counters, removes or pumps; what
   is missing is the chance that the seat holds one, which is the belief.
@@ -125,9 +261,17 @@ The ones that carry the design:
   over the other signals and the attack history.
 - **Four-way standing is optional.** Today's softmax scores each seat against the best
   seat. Judging one position against three others is hard to get right, so the comparison
-  is its own switch, measured on and off (section 5).
+  is its own switch, measured on and off (section 8).
 
-## 4. Belief: what an opponent could hold and could draw
+## 7. Belief: what an opponent could hold and could draw
+
+<figure class="strip"><ol>
+<li><b>Card encoding</b><span>what a card is</span></li>
+<li class="off"><b>Archetype</b><span>what each deck is doing</span></li>
+<li class="off"><b>Belief</b><span>could hold, could draw</span></li>
+<li class="off"><b>Marginal</b><span>a chance per card; signals read it</span></li>
+<li class="off"><b>Sampled</b><span>one whole deal; search worlds read it</span></li>
+</ol><figcaption>A belief turns what has been shown into chances for what has not; printed card facts are on main (solid), the rest is designed (dashed).</figcaption></figure>
 
 On main a seat knows exactly what the rules let it know: each hidden card carries a known
 mask, and the seat view lists a card it does not know as a count and nothing more. A search
@@ -147,17 +291,19 @@ A belief is the stage that makes it change something. It has three layers.
   turn, its colour identity, the cards seen and the plays made. It conditions the belief.
   Planned.
 - **The belief itself.** For each opponent, what it could hold now and what it could draw
-  into. Planned, in two forms.
+  into. Planned, in two forms: a marginal chance per card, and a sampled whole deal.
 
-| Form | What it is | Who reads it |
-|---|---|---|
-| Marginal | a chance per opponent and card: in hand now, drawn within the next few draws | signals |
-| Sampled | one whole deal of the hidden cards, drawn by those chances | search worlds |
+**The even case needs no model, and its chances are not independent.** A seat holding h
+cards out of N hidden ones holds a given single unseen card with chance h over N. But the
+hand holds exactly h cards, so the chances for two cards are tied together. The chance of
+holding at least one of k named cards is one minus the chance that all h cards come from
+the other N minus k, and never a product of single-card chances. Signals that ask about a
+set, as "interaction held" does, use that count.
 
-The even case needs no model. A seat holding h cards out of N hidden ones holds a given
-single unseen card with chance h over N. Evidence then moves the weights: mana held up
-raises instants that mana could cast, a turn with no land drop lowers lands in hand, an
-archetype raises the cards its plan needs.
+**Evidence is a separate arm.** Raising instants because mana was held up, or lowering lands
+after a turn with no land drop, is a model of how an opponent plays. It can be wrong and it
+can be bluffed. The even belief is one arm and each kind of evidence is another, measured
+against it like any other stage.
 
 **A sampled belief reorders a deal; it never refuses one.** gorge's sampler rejected deals
 that did not fit the evidence and starved late in games (page 17). Here a deal is drawn
@@ -174,10 +320,14 @@ still a pure function of its root, seed and settings. Its arithmetic is integer.
 that already guards an encoder applies unchanged: shuffle the cards a seat cannot see, and
 the belief's output must not move.
 
-## 5. Mixing
+## 8. Mixing
 
-Three stages, in order: the signals; a **mixer**, which gives one score per seat and one
-per option; a **normaliser**, which turns scores into shares.
+<figure class="strip"><ol>
+<li><b>Signals</b><span>per seat, seat on seat, per option</span></li>
+<li class="hi"><b>Mixer</b><span>one score per seat and per option</span></li>
+<li class="hi"><b>Normaliser</b><span>scores to shares</span></li>
+<li><b>Value and prior</b><span>what the tree backs up</span></li>
+</ol><figcaption>Mixing is two small stages after the signals: a mixer that weighs them, and a normaliser that decides whether a seat is judged against the others or by itself.</figcaption></figure>
 
 | Mixer | Weights come from | Use |
 |---|---|---|
@@ -194,22 +344,33 @@ per option; a **normaliser**, which turns scores into shares.
   through one fixed curve by itself, so an entry says how that seat stands and nothing
   about the others; the four need not add to the pot. Max-n works with either, because a
   node reads only its own seat's entry and the tree rescales each node's values.
+- **`shares` makes the game zero-sum, and Commander is not played that way.** When the
+  four must add to the pot, whatever hurts the leader helps every other seat equally, so a
+  seat that cannot win is indifferent about who does. `own` lets a seat prefer its own
+  survival to another's loss. That bears on kingmaking and on the politics signal, which
+  is why both normalisers are arms and neither is assumed.
 - **Option scores become a prior** by largest-remainder apportionment to the fixed total.
 - **One small net is one component.** A learned value is a signal; a learned combiner is a
   mixer; a learned belief is a belief. None of them is the whole evaluator, and each can
   be swapped while the others stay.
 
+A single network trained end to end could learn all of these at once, a belief included.
+This page is the hand-built version of that, part by part, so that each part can be read,
+tested and blamed. The learned mixer is the bridge between the two: the same signals, with
+the weights fitted.
+
 Inside a search every stage keeps the rules of [page 24](24-one-interface-for-nets.md#4-the-rules-a-model-keeps-inside-a-search):
 integer outputs, no allocation, the same bits alone or in a batch. Float components are for
 labelled research rows only.
 
-## 6. Declaring a mix, and measuring one signal
+## 9. Declaring a mix
 
 A run file would name the parts, so a mix changes without a rebuild:
 
 ```toml
 [seat.search]
 leaf = "mix"
+leaf_settle = "stack"
 
 [seat.eval]
 belief = "even"                     # even | weighted:<name>
@@ -219,24 +380,20 @@ weights = [1, 2, 1, -2]
 normalise = "shares"                # shares | own
 ```
 
-These keys are proposed. The run-file reader refuses them today, as it refuses every key
-it does not build ([run files](../../runs/README.md)). A row's seat label would carry each
-component's name and hash, so a resumed run never mixes rows of two mixes.
+`leaf_settle` is built. The `[seat.eval]` keys and `leaf = "mix"` are proposed: the run-file
+reader refuses them today, as it refuses every key it does not build
+([run files](../../runs/README.md)). A row's seat label would carry each component's name
+and hash, so a resumed run never mixes rows of two mixes.
 
-Measuring one signal is the paired harness that already exists: the candidate is a search
-seat with the signal on, the field the same seat with it off, and all four rotations of a
-seed share the deal. The harness compares two leaf formulas this way today:
+The paired harness compares two leaf formulas today, with the candidate in each seat in
+turn on the same deal:
 
 ```sh
 cargo run --release -p gx-search --example pair -- \
   --candidate search-tree-100-leaf1 --field search-tree-100 --seeds 1..50 --commit SHA
 ```
 
-A default moves only on a paired-game result (page 17). The bar proposed for a signal:
-head to head over at least 50 seeds, the interval's lower bound above the 0.25 null, and
-no worse against the default bot than the mix it replaces.
-
-## 7. Two other designs
+## 10. Two other designs
 
 | | mtg-kernel | gorge | this design |
 |---|---|---|---|
@@ -251,26 +408,26 @@ where one number and its opposite say everything. At four seats with a commander
 from the first turn, the judgement has parts that can be right or wrong separately, so
 this design keeps them separate and measures each.
 
-## 8. What is on main and what is planned
+## 11. What is on main and what is planned
 
 | Part | State |
 |---|---|
-| The leaf's four terms, softmax and pot; the `played` and settled variants | on main |
-| Printed card facts; known masks; the even redeal; the hidden-card test | on main |
-| Paired harness with leaf variants as arms | on main |
+| The leaf's four terms, softmax and pot; the `played` variant; `leaf_settle` | on main; the last two off |
+| Printed card facts, known masks, the even redeal, the hidden-card test; the paired harness with leaf variants as arms | on main |
+| Stages a to e of the ladder; the panel | briefed, not built |
 | Evaluator interface | an empty module; a [roadmap](../roadmap.md) row |
-| Signals as named parts, mixers, normalisers, belief, archetype, run-file keys | designed here |
+| Signals as named parts, mixers, normalisers, belief, archetype, `[seat.eval]` keys | designed here |
 
-**The first step proves the seam and nothing else.** Write today's leaf as four signals, a
-fixed mixer with weights 1, 2, 1 and -2, and the `shares` normaliser, behind the evaluator
-interface. The proof is bit equality: every leaf of the fixture searches scores as it does
-now, and the cost per leaf is counted before and after. Only then does a new signal go in,
-one at a time, each as its own paired run. The order proposed after that: clocks, own
-position, the even marginal belief with interaction held, threat, then weighted belief and
-learned parts. Net work stays held until four real decks play whole games.
+The order is the ladder's: the same leaf as signals, the screen, card counting, settled
+leaves, the statistics, and only then a new signal, one at a time: clocks, own position,
+the even belief with interaction held, threat. Learned parts follow. Net work stays held
+until four real decks play whole games.
 
 ## Open questions
 
+- **The rule a default moves by.** Whether to add a minimum effect, a sequential test and a
+  confirmation run to the 50-seed rule (section 4). It is the owner's rule and is not
+  changed here.
 - **Where archetype labels come from.** Clusters of deck lists by shared cards need no
   naming and no upkeep; named archetypes read better and go stale. Proposed: clusters
   first, names as labels on top where they help a reader.
@@ -279,18 +436,21 @@ learned parts. Net work stays held until four real decks play whole games.
   that were really held.
 - **`shares` or `own`.** Not decided here: both are built as arms and the paired harness
   says.
-- **How a seat's own outs are counted** without counting cards it cannot cast.
+- **What a spell that leaves no permanent is worth** before its effect shows. The stack
+  term of stage c is the first answer; the screen says whether it is enough.
 
 <details>
 <summary>Where it lives</summary>
 
 - The leaf, its weights, softmax and pot: `crates/gx-search/src/sim/leaf.rs`; where the
-  tree asks for it: `crates/gx-search/src/tree/select/leaf.rs`.
-- Candidate order and widening: `crates/gx-search/src/sim.rs` (`prior_top_k`).
+  tree asks for it and settles first: `crates/gx-search/src/tree/select/leaf.rs`.
+- Candidate order, widening and `leaf_settle`: `crates/gx-search/src/sim.rs`.
 - The redeal and its seeds: `crates/gx-search/src/determinise.rs`.
 - Printed card facts: `crates/gx-encode/src/facts.rs`; the seat view: `crates/gx-encode/src/view.rs`.
 - The default bot's attack and block arithmetic: `crates/gx-policy/src/hbot/attack.rs`, `hbot/block.rs`.
-- The evaluation record: `crates/gx-policy/src/obs/records.rs`; the empty evaluator: `crates/gx-infer/src/evaluator.rs`.
-- The paired harness and its arm names: `crates/gx-search/examples/pair/`.
+- Decision and evaluation records (summaries, not positions): `crates/gx-policy/src/obs/records.rs`;
+  the empty evaluator: `crates/gx-infer/src/evaluator.rs`.
+- The paired harness, its arm names and its intervals: `crates/gx-search/examples/pair/`
+  (`search_arm.rs`, `stats.rs`); results so far: `docs/reports/policy-ab.md`.
 
 </details>

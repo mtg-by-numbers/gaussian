@@ -5,6 +5,7 @@
 """
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -17,8 +18,8 @@ import roadmap_live as rl  # noqa: E402
 import waves  # noqa: E402
 
 
-def row(rid, state="planned", links=None, measure="typed"):
-    r = {"id": rid, "name": rid, "start": "2026-12-01", "end": "2026-12-10", "state": state, "measure": measure}
+def row(rid, state="planned", links=None, measure="typed", end="2026-12-10"):
+    r = {"id": rid, "name": rid, "start": "2026-12-01", "end": end, "state": state, "measure": measure}
     if links is not None:
         r["links"] = links
     return r
@@ -132,6 +133,101 @@ class Derive(unittest.TestCase):
         self.assertIn("As written in `roadmap.json`", roadmap.table(out))
 
 
+def merged(n, at, *said, state="closed"):
+    return {"number": n, "state": state, "merged": True, "branch": "", "title": "", "merged_at": at,
+            "roadmap": [list(x) for x in said]}
+
+
+class Moves(unittest.TestCase):
+    """Merged pull requests that name a row move it: no edit to docs/roadmap.json."""
+
+    def test_body_lines_and_labels_are_read(self):
+        body = "Fixes #3.\n\nRoadmap: m1-tail done\n- Roadmap: X-PAY in work: the probe reads every source\nroadmap: no state here\n"
+        self.assertEqual(rl.directives(body, ["bug", "roadmap:S2", "roadmap:B1:done"]),
+                         [["S2", None, None], ["B1", "done", None], ["M1-TAIL", "done", None],
+                          ["X-PAY", "active", "the probe reads every source"]])
+        self.assertEqual(rl.directives(None, []), [])
+
+    def test_a_label_starts_a_planned_row_and_a_line_sets_its_state_and_text(self):
+        facts = {"issues": {}, "pulls": [merged(20, "2026-12-05T10:00:00Z", ("A", None, None)),
+                                          merged(21, "2026-12-05T11:00:00Z", ("B", "done", "all in"))]}
+        out = rl.derive(data(row("A"), row("B", "active")), facts)
+        a, b = out["sections"][0]["rows"]
+        self.assertEqual((a["state"], a["measure"], a["_moved_by"]), ("active", "typed", [20]))
+        self.assertEqual((b["state"], b["measure"]), ("done", "all in (#21)"))
+        self.assertIn("Rows moved by merged pull requests that name them: #20, #21.", roadmap.table(out))
+
+    def test_a_label_never_moves_a_done_row_back(self):
+        facts = {"issues": {}, "pulls": [merged(20, "2026-12-05T10:00:00Z", ("A", None, None))]}
+        self.assertEqual(one(row("A", "done"), facts)["state"], "done")
+
+    def test_merge_order_wins_and_the_last_text_stays(self):
+        facts = {"issues": {}, "pulls": [merged(31, "2026-12-05T12:00:00Z", ("A", "done", "second")),
+                                          merged(30, "2026-12-05T11:00:00Z", ("A", "active", "first"))]}
+        r = one(row("A"), facts)
+        self.assertEqual((r["state"], r["measure"], r["_moved_by"]), ("done", "second (#31)", [30, 31]))
+
+    def test_only_merges_after_the_rows_last_edit_count(self):
+        facts = {"issues": {}, "pulls": [merged(20, "2026-12-05T10:00:00+00:00", ("A", "done", None)),
+                                          merged(21, "2026-12-05T12:00:00Z", ("B", "done", None))]}
+        edits = {"A": "2026-12-05T11:00:00", "B": "2026-12-05T11:00:00"}
+        a, b = rl.derive(data(row("A"), row("B")), facts, edits=edits)["sections"][0]["rows"]
+        self.assertEqual((a["state"], b["state"]), ("planned", "done"))
+
+    def test_open_or_unmerged_pull_requests_and_unknown_rows_move_nothing(self):
+        p = merged(20, "2026-12-05T10:00:00Z", ("A", "done", None), ("NOPE", "done", None))
+        q = dict(merged(22, "2026-12-05T10:00:00Z", ("A", "done", None)), merged=False)
+        with mock.patch("sys.stderr") as err:
+            r = one(row("A"), {"issues": {}, "pulls": [dict(p, merged_at=None), q, p]})
+        self.assertEqual(r["_moved_by"], [20])
+        self.assertIn("NOPE", "".join(str(c) for c in err.write.call_args_list))
+
+    def test_links_still_apply_after_a_move(self):
+        facts = dict(FACTS, pulls=FACTS["pulls"] + [merged(40, "2026-12-05T10:00:00Z", ("A", "done", "said done"))])
+        r = one(row("A", "planned", {"issues": [3]}), facts)
+        self.assertEqual((r["state"], r["measure"]), ("active", "0 of 1 closed; said done (#40)"))
+
+
+class Edits(unittest.TestCase):
+    """row_edits: each row's last change from the git history of docs/roadmap.json."""
+
+    def git(self, d, *args, when=None):
+        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid", GIT_COMMITTER_NAME="t",
+                   GIT_COMMITTER_EMAIL="t@example.invalid", GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+        if when:
+            env.update(GIT_AUTHOR_DATE=when, GIT_COMMITTER_DATE=when)
+        subprocess.run(["git", "-C", d, *args], check=True, capture_output=True, env=env)
+
+    def commit(self, d, rows, when):
+        os.makedirs(os.path.join(d, "docs"), exist_ok=True)
+        with open(os.path.join(d, "docs", "roadmap.json"), "w") as f:
+            json.dump({"sections": [{"name": "S", "rows": rows}]}, f, ensure_ascii=False)
+        self.git(d, "add", "docs/roadmap.json")
+        self.git(d, "commit", "-q", "-m", "c", when=when)
+
+    def test_each_rows_last_change(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.git(d, "init", "-q")
+            self.commit(d, [row("A"), row("B")], "2026-12-01T00:00:00+00:00")
+            self.commit(d, [row("A", "active"), row("B", end="2026-12-20")], "2026-12-02T00:00:00+00:00")
+            self.commit(d, [row("A", "active"), row("B", end="2026-12-20"), row("C", measure="« new »")],
+                        "2026-12-03T01:00:00+01:00")
+            self.assertEqual(rl.row_edits(d), {"A": "2026-12-02T00:00:00", "B": "2026-12-01T00:00:00",
+                                               "C": "2026-12-03T00:00:00"})
+
+    def test_no_history_reads_as_none(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(rl.row_edits(d))
+
+    def test_the_committed_history_names_every_row(self):
+        edits = rl.row_edits()
+        if edits is None:
+            self.skipTest("shallow or no git history")
+        with open(roadmap.DATA) as f:
+            ids = {r["id"] for s in json.load(f)["sections"] for r in s["rows"]}
+        self.assertLessEqual(ids, set(edits) | {None})
+
+
 class Rendering(unittest.TestCase):
     def test_table_marks_unlinked_rows_and_names_the_source(self):
         out = rl.derive(data(row("A"), row("B", "planned", {"issues": [1, 2]})), FACTS)
@@ -150,15 +246,21 @@ class Fetch(unittest.TestCase):
     def test_fetch_reads_issues_and_pulls(self):
         raw_issues = [{"number": 1, "state": "closed", "labels": [{"name": "bug"}], "milestone": {"number": 4}},
                       {"number": 2, "state": "open", "labels": [], "milestone": None, "pull_request": {}}]
-        raw_pulls = [{"number": 2, "state": "open", "merged_at": None, "head": {"ref": "agy-x"}, "title": "T"},
-                     {"number": 3, "state": "closed", "merged_at": "2026-12-01T00:00:00Z", "head": {"ref": "b"}, "title": "U"}]
+        raw_pulls = [{"number": 2, "state": "open", "merged_at": None, "head": {"ref": "agy-x"}, "title": "T",
+                      "body": "Roadmap: S2 done", "labels": [{"name": "roadmap:S2"}]},
+                     {"number": 3, "state": "closed", "merged_at": "2026-12-01T00:00:00Z", "head": {"ref": "b"}, "title": "U"},
+                     {"number": 4, "state": "closed", "merged_at": "2026-12-02T00:00:00Z", "head": {"ref": "c"}, "title": "V",
+                      "body": "x\nRoadmap: S2 done: tree in\n", "labels": [{"name": "roadmap:B1"}]}]
 
         def fake_pages(path, tok, params, max_pages=20):
             return raw_pulls if path.endswith("/pulls") else raw_issues
         with mock.patch.object(waves, "pages", fake_pages), mock.patch.dict(waves._ITEMS, clear=True):
             f = rl.fetch("tok")
         self.assertEqual(f["issues"], {"1": {"state": "closed", "labels": ["bug"], "milestone": 4}})
-        self.assertEqual(f["pulls"], [pull(2, "open", False, "agy-x", "T"), pull(3, "closed", True, "b", "U")])
+        self.assertEqual(f["pulls"], [pull(2, "open", False, "agy-x", "T"), pull(3, "closed", True, "b", "U"),
+                                      dict(pull(4, "closed", True, "c", "V"), merged_at="2026-12-02T00:00:00Z",
+                                           roadmap=[["B1", None, None], ["S2", "done", "tree in"]])],
+                         "an open pull request's lines are not kept: it moves nothing until it merges")
 
     def test_waves_writes_the_facts_beside_its_output(self):
         with tempfile.TemporaryDirectory() as d:

@@ -30,8 +30,8 @@ rows; tools/ci/shard.py bench). The gate compares `Ir` only, so Callgrind runs w
   python3 tools/bench/regress.py --refresh [--fallback PERF.json] [--from RUN.json] [--force]   # owner-approved
 
 A refresh refuses (exit 3, nothing written) when a gated row of the fresh run is over its tolerance against the
-old baseline, missing or failed; the pins workflow (.github/workflows/pins.yml) never passes --force, so the bot
-cannot write a regression into the baseline. A refusal is also written to the job summary.
+old baseline, missing or failed; the pins workflow (.github/workflows/pins.yml) passes --force since 12-05 (owner: "just publish the numbers"),
+so the bot always writes the measured numbers and only flags a regressed row. A refusal is also written to the job summary.
 
 Without valgrind it prints a loud skip and exits 0, except under CI=true, where it fails.
 

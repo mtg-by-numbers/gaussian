@@ -27,6 +27,19 @@ Keys combine. A row's state:
 
 The measure gains the counts in front of the written text: `3 of 5 closed`, `4 merged`,
 `3 of 4 merged`. `as_of` (the "we are here" line) is the newest commit's time, from git.
+
+A merged pull request moves a row by naming it, so nobody edits docs/roadmap.json to say what a
+merge did (the label and the body line are read from GitHub; nothing goes into a commit message):
+
+  label `roadmap:M1-TAIL`              the row is in work (a planned row starts; a done row stays done)
+  label `roadmap:M1-TAIL:done`         the row is done (also `:active`, `:planned`)
+  a body line `Roadmap: M1-TAIL done`  the same, with a state: done, active (or "in work"), planned
+  `Roadmap: M1-TAIL active: <text>`    and the row's judgement text becomes <text> (the counts in
+                                       front of it still come from its `from` and `links`)
+
+Only pull requests merged after the row last changed in docs/roadmap.json count (git history of
+the file: an edit there supersedes what earlier merges said), applied in merge order, and before
+the links: a row's links still move it as above. A name that is no row is listed on stderr.
 A row with no `links` keeps its written state and, unless it is done, shows "not linked", so a
 row nothing proves is visible as such.
 
@@ -54,6 +67,23 @@ MAX_PAGES = 60
 
 # ---------------------------------------------------------------- reading GitHub
 
+DIRECTIVE = re.compile(r"(?im)^[ \t>*-]*roadmap:[ \t]+([A-Za-z][A-Za-z0-9-]*)[ \t]+(done|active|in work|planned)\b"
+                       r"[ \t]*(?::[ \t]*(.*?))?[ \t]*$")
+LABEL = re.compile(r"(?i)^roadmap:([A-Za-z][A-Za-z0-9-]*)(?::(done|active|planned))?$")
+
+
+def directives(body, labels):
+    """[[row id, state or None, text or None], ...] a pull request names: labels first, then body lines."""
+    out = []
+    for name in labels:
+        m = LABEL.match(name.strip())
+        if m:
+            out.append([m.group(1).upper(), (m.group(2) or "").lower() or None, None])
+    for m in DIRECTIVE.finditer(body or ""):
+        state = m.group(2).lower()
+        out.append([m.group(1).upper(), "active" if state == "in work" else state, m.group(3) or None])
+    return out
+
 def fetch(tok, repo=waves.REPO, issue_items=None):
     """{"issues": {num: {...}}, "pulls": [{...}]}: the facts a row's links are read against.
     `issue_items` is the issues endpoint's list when the caller has it already. Raises on any failure."""
@@ -65,8 +95,12 @@ def fetch(tok, repo=waves.REPO, issue_items=None):
                                     "milestone": (i.get("milestone") or {}).get("number")}
     pulls = []
     for p in waves.pages(f"/repos/{repo}/pulls", tok, {"state": "all"}, MAX_PAGES):
-        pulls.append({"number": p["number"], "state": p["state"], "merged": bool(p.get("merged_at")),
-                      "branch": (p.get("head") or {}).get("ref") or "", "title": p.get("title") or ""})
+        pull = {"number": p["number"], "state": p["state"], "merged": bool(p.get("merged_at")),
+                "branch": (p.get("head") or {}).get("ref") or "", "title": p.get("title") or ""}
+        named = directives(p.get("body"), [lb["name"] for lb in p.get("labels") or []]) if p.get("merged_at") else []
+        if named:
+            pull.update(merged_at=p["merged_at"], roadmap=named)
+        pulls.append(pull)
     return {"issues": issues, "pulls": pulls}
 
 
@@ -80,6 +114,70 @@ def head_time(root=ROOT):
     if out.returncode != 0 or not text:
         return None
     return dt.datetime.fromisoformat(text).astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M")
+
+
+def head_commit(root=ROOT):
+    """The newest commit's id, or None outside a git tree."""
+    try:
+        out = subprocess.run(["git", "-C", root, "rev-parse", "HEAD"], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.stdout.strip() or None if out.returncode == 0 else None
+
+
+def utc(text):
+    """An ISO time (any zone, or `Z`) as `YYYY-MM-DDTHH:MM:SS` in UTC, so times compare as text."""
+    t = dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
+    if t.tzinfo is not None:
+        t = t.astimezone(dt.timezone.utc).replace(tzinfo=None)
+    return t.strftime("%Y-%m-%dT%H:%M:%S")
+
+
+TRACKED = ("state", "measure", "from", "measure_source")
+DATA_REL = "docs/roadmap.json"
+
+
+def row_edits(root=ROOT, rel=DATA_REL):
+    """{row id: UTC time of the newest main commit that changed the row's state or text}, from git history.
+    A row unchanged since the file began has the first commit's time. None when the history cannot be read
+    or is shallow: then every pull request that names a row counts."""
+    def git(*args, data=None):
+        return subprocess.run(["git", "-C", root, *args], input=data, capture_output=True, timeout=60)
+    try:
+        if git("rev-parse", "--is-shallow-repository").stdout.strip() != b"false":
+            return None
+        log = git("log", "--first-parent", "--format=%H %cI", "--", rel)
+        if log.returncode:
+            return None
+        commits = [ln.split(" ", 1) for ln in log.stdout.decode().split("\n") if ln.strip()]
+        raw = git("cat-file", "--batch", data="".join(f"{c}:{rel}\n" for c, _ in commits).encode()).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    versions, i = [], 0
+    for _, when_ in commits:
+        nl = raw.index(b"\n", i)
+        head = raw[i:nl].split()
+        if len(head) < 3:
+            versions.append((when_, {}))
+            i = nl + 1
+            continue
+        size = int(head[2])
+        body = raw[nl + 1:nl + 1 + size]
+        i = nl + 1 + size + 1
+        try:
+            doc = json.loads(body)
+            rows = {r.get("id"): json.dumps([r.get(k) for k in TRACKED], sort_keys=True)
+                    for s in doc.get("sections", []) for r in s.get("rows", [])}
+        except (ValueError, AttributeError):
+            rows = {}
+        versions.append((when_, rows))
+    out = {}
+    for n, (when_, rows) in enumerate(versions):
+        older = versions[n + 1][1] if n + 1 < len(versions) else {}
+        for rid, fields in rows.items():
+            if rid not in out and (n + 1 == len(versions) or older.get(rid) != fields):
+                out[rid] = utc(when_)
+    return out
 
 
 # ---------------------------------------------------------------- the model
@@ -133,9 +231,41 @@ def derive_row(row, facts):
     return ("active" if state == "done" else state), ", ".join(parts)
 
 
-def derive(data, facts, head=None):
-    """A copy of the roadmap data with each linked row's state and measure read from `facts`, the unlinked
-    rows marked, and `as_of` set to `head` (the newest commit) when there is one: never typed.
+def moves(data, facts, edits):
+    """{row id: [(merged_at, number, state or None, text or None), ...]} in merge order: what the merged pull
+    requests that name a row say, merged after the row's last edit (`edits`, None: every one)."""
+    ids = {r["id"] for s in data["sections"] for r in s["rows"]}
+    out, unknown = {}, set()
+    for p in (facts or {}).get("pulls", []):
+        if not (p.get("merged") and p.get("merged_at")):
+            continue
+        at = utc(p["merged_at"])
+        for rid, state, text in p.get("roadmap") or []:
+            if rid not in ids:
+                unknown.add((rid, p["number"]))
+            elif edits is None or at > edits.get(rid, ""):
+                out.setdefault(rid, []).append((at, p["number"], state, text))
+    for rid, n in sorted(unknown):
+        sys.stderr.write(f"roadmap_live: #{n} names roadmap row {rid}, which docs/roadmap.json lacks\n")
+    return {k: sorted(v) for k, v in out.items()}
+
+
+def apply_moves(r, said):
+    """A row's written state and text after the pull requests that name it, in merge order."""
+    for _, number, state, text in said:
+        if state:
+            r["state"] = state
+        elif r["state"] == "planned":
+            r["state"] = "active"
+        if text:
+            r["measure"] = f"{text} (#{number})"
+        r.setdefault("_moved_by", []).append(number)
+
+
+def derive(data, facts, head=None, edits=None):
+    """A copy of the roadmap data with each row moved by the merged pull requests that name it (merged after
+    `edits[row id]`, the row's last change in git; None: all), each linked row's state and measure read
+    from `facts`, the unlinked rows marked, and `as_of` set to `head` (the newest commit) when there is one.
     `facts` None (GitHub could not be read) keeps every row as written and marks none."""
     out = copy.deepcopy(data)
     if head:
@@ -143,8 +273,10 @@ def derive(data, facts, head=None):
     if facts is None:
         return out
     out["_live"] = True
+    said = moves(out, facts, edits)
     for s in out["sections"]:
         for r in s["rows"]:
+            apply_moves(r, said.get(r["id"], []))
             if r.get("links"):
                 r["state"], counts = derive_row(r, facts)
                 if counts:
@@ -176,8 +308,8 @@ def facts_for_build(offline):
 
 def build(offline=False, data_path=None):
     """The live roadmap for a site build: the JSON's `from` counts filled from every source (the M1 file the
-    pages workflow wrote, GX_M1_FILE, and the GitHub facts), linked rows derived, `as_of` the newest
-    commit. Offline: the analytics counts only, nothing read from GitHub."""
+    pages workflow wrote, GX_M1_FILE, and the GitHub facts), moved and linked rows derived, `as_of` the
+    newest commit. Offline: the analytics counts only, nothing read from GitHub."""
     import roadmap
     import roadmap_sources
     facts = facts_for_build(offline)
@@ -185,23 +317,15 @@ def build(offline=False, data_path=None):
         data = json.load(f)
     live = None if offline else {"m1": os.environ.get(roadmap_sources.M1_ENV), "facts": facts}
     data = roadmap.measures(data, live)
-    return derive(data, facts, None if offline else head_time())
-
-
-def head_commit(root=ROOT):
-    """The newest commit's id, or None outside a git tree."""
-    try:
-        out = subprocess.run(["git", "-C", root, "rev-parse", "HEAD"], capture_output=True, text=True, timeout=10)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return (out.stdout.strip() or None) if out.returncode == 0 else None
+    return derive(data, facts, None if offline else head_time(), None if facts is None else row_edits())
 
 
 def published(live, commit=None):
     """The live roadmap as the site publishes it beside the page (roadmap-live.json): what a staleness check
     reads instead of the committed JSON."""
     return {"commit": commit or head_commit(), "as_of": live["as_of"], "live": bool(live.get("_live")),
-            "rows": [{"id": r["id"], "section": s["name"], "state": r["state"], "measure": r["measure"]}
+            "rows": [{"id": r["id"], "section": s["name"], "state": r["state"], "measure": r["measure"],
+                      **({"moved_by": r["_moved_by"]} if r.get("_moved_by") else {})}
                      for s in live["sections"] for r in s["rows"]]}
 
 

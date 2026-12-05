@@ -1,13 +1,156 @@
-//! `gx-front::lower::lanes::m1p_zonerepl`: the M1P-8b lane's lowering. Seam stub
-//! (M1P-0a): the lane fills [`KINDS`] and [`HOOKS`] here and keeps its
-//! lowering in this one file (a new `src` file needs a row in the shared
-//! `cache::LOWER_SOURCES`); no shared lowering file changes.
+//! `gx-front::lower::lanes::m1p_zonerepl`: the M1P-8b lane's lowering (CR 614.1a,
+//! 614.1c, 614.12, 113.6, 401.3). Three static `Replacement` abilities:
+//!
+//! - active `Battlefield`, event `Enter` of exactly `AllOf[Creature,
+//!   ControlledBy(OpponentsOf You)]`, body one `ModifyEvent` `SetTapped true`:
+//!   "creatures your opponents control enter tapped" is
+//!   [`Repl::EntersTapped`];
+//! - active `Battlefield`, event `ZoneChange` from nowhere in particular to
+//!   `Graveyard` of exactly `AllOf[AnyOf[Instant, Sorcery], OwnedBy(All),
+//!   Not(Token)]`, body one `ModifyEvent` `SetDestination Exile`: "an instant
+//!   or sorcery card, not a token, that would be put into a graveyard from
+//!   anywhere is exiled instead" is [`Repl::ToGraveyardInstead`];
+//! - active `Everywhere`, event `ZoneChange` from nowhere in particular to
+//!   `Graveyard` of `SameObject(Source)`, body `Reveal One(Source)` then
+//!   `ModifyEvent` `SetDestination OwnersLibraryShuffled`: "if this would be
+//!   put into a graveyard from anywhere, reveal it and shuffle it into its
+//!   owner's library instead" is [`Repl::SelfToLibraryShuffled`].
+//!
+//! Every other shape (another object filter, a `from`, a destination, a body
+//! of another length, a field this reading does not carry) answers `None` and
+//! keeps today's refusal by the ability's kinds.
+//!
+//! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::Hooks;
+use super::{Answer, Hooks};
+use crate::json::Value;
+use crate::lower::{args, filter, kind};
+use gx_ir::ability::{Ability, Repl};
+use gx_ir::effect::Destination;
+use gx_ir::filter::{CardType, Filter, ObjRef, Relation};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
-pub const HOOKS: Hooks = Hooks::NONE;
+pub const HOOKS: Hooks = Hooks {
+    ability: Some(ability),
+    exempt: Some(exempt),
+    ..Hooks::NONE
+};
+
+fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
+    v.get(k).unwrap_or(&Value::Null)
+}
+
+/// The arguments of a `Replacement` ability (through any presentation
+/// wrapper), if `a` is one.
+fn replacement(mut a: &Value) -> Option<&Value> {
+    while kind(a) == Some("WithPresentation") {
+        a = a.get("args")?.get("ability")?;
+    }
+    (kind(a) == Some("Replacement")).then(|| args(a))
+}
+
+/// The `EventChange` of one `Effect` `ModifyEvent` instruction.
+fn change(i: &Value) -> Option<&Value> {
+    if kind(i) != Some("Effect") {
+        return None;
+    }
+    let op = field(args(i), "operation");
+    (kind(op) == Some("ModifyEvent")).then(|| field(args(op), "change"))
+}
+
+/// Whether `i` is an `Effect` `Reveal` of exactly the source and nothing else.
+fn reveals_source(i: &Value) -> bool {
+    if kind(i) != Some("Effect") {
+        return false;
+    }
+    let op = field(args(i), "operation");
+    let a = args(op);
+    let objects = field(a, "objects");
+    kind(op) == Some("Reveal")
+        && a.obj().is_some_and(|f| f.len() == 1)
+        && kind(objects) == Some("One")
+        && kind(args(objects)) == Some("Source")
+}
+
+/// One `Replacement` ability of the three shapes above.
+fn lower(x: &Value) -> Option<Repl> {
+    let ins = field(field(x, "body"), "instructions").arr()?;
+    let event = field(x, "event");
+    if x.obj()?.len() != 3 {
+        return None;
+    }
+    if let Some(e) = event.get("Enter") {
+        return enters_tapped(x, e, ins);
+    }
+    zone_change(x, event.get("ZoneChange")?, ins)
+}
+
+/// "Creatures your opponents control enter tapped" (CR 614.1c, 614.12).
+fn enters_tapped(x: &Value, e: &Value, ins: &[Value]) -> Option<Repl> {
+    if field(x, "active").str() != Some("Battlefield") || e.obj()?.len() != 1 {
+        return None;
+    }
+    let objects = filter::filter(field(e, "objects")).ok()?;
+    let want = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::Opponent),
+    ]);
+    let [one] = ins else { return None };
+    let tapped = change(one)?.get("SetTapped")?;
+    (objects == want && matches!(tapped, Value::Bool(true))).then_some(Repl::EntersTapped(objects))
+}
+
+/// The two moves to a graveyard from anywhere (CR 614.1a, 113.6, 401.3).
+fn zone_change(x: &Value, z: &Value, ins: &[Value]) -> Option<Repl> {
+    if !field(z, "from").is_null()
+        || field(z, "to").str() != Some("Graveyard")
+        || z.obj()?.len() != 3
+    {
+        return None;
+    }
+    let objects = filter::filter(field(z, "objects")).ok()?;
+    match (field(x, "active").str()?, ins) {
+        ("Battlefield", [one]) => {
+            let want = Filter::AllOf(vec![
+                Filter::AnyOf(vec![
+                    Filter::Type(CardType::Instant),
+                    Filter::Type(CardType::Sorcery),
+                ]),
+                Filter::Any,
+                Filter::Not(Box::new(Filter::Token)),
+            ]);
+            (objects == want && change(one)?.get("SetDestination")?.str() == Some("Exile"))
+                .then_some(Repl::ToGraveyardInstead {
+                    objects,
+                    to: Destination::Exile,
+                })
+        }
+        ("Everywhere", [reveal, shuffle]) => (objects == Filter::SameObject(ObjRef::Source)
+            && reveals_source(reveal)
+            && change(shuffle)?.get("SetDestination")?.str() == Some("OwnersLibraryShuffled"))
+        .then_some(Repl::SelfToLibraryShuffled { reveal: true }),
+        _ => None,
+    }
+}
+
+/// One ability, before `WithPresentation` is unwrapped: the three shapes,
+/// else `None`.
+fn ability(a: &Value) -> Answer<Ability> {
+    lower(replacement(a)?).map(|r| Ok(Ability::Replacement(r)))
+}
+
+/// Whether this lane lowers ability `a` although the kinds it names (its
+/// active zone, the shuffled destination, the reveal) are lowered nowhere else.
+fn exempt(a: &Value, k: &str) -> bool {
+    matches!(
+        k,
+        "ReplacementActive::Battlefield"
+            | "ReplacementActive::Everywhere"
+            | "Destination::OwnersLibraryShuffled"
+            | "Operation::Reveal"
+    ) && replacement(a).and_then(lower).is_some()
+}

@@ -81,7 +81,7 @@ pub(super) fn add_counter(out: &mut Counters, kind: u8, amount: u16) -> Result<(
 /// The characteristics an object enters with, as entry grants test them
 /// (CR 614.12: as it would exist on the battlefield).
 #[derive(Clone, Copy)]
-pub(super) struct Entering {
+pub(crate) struct Entering {
     /// Card types.
     types: u16,
     /// Subtype ids (empty cells 0).
@@ -93,6 +93,16 @@ pub(super) struct Entering {
 }
 
 impl Entering {
+    /// Whether it is a creature as it would enter (CR 205.2, 614.12).
+    pub(crate) const fn is_creature(&self) -> bool {
+        self.types & crate::control::combat::ty::CREATURE != 0
+    }
+
+    /// The seat that will control it.
+    pub(crate) const fn controller(&self) -> u8 {
+        self.ctl
+    }
+
     /// Face-down profile `profile` under `ctl` (CR 708.2a, 701.58a): a 2/2
     /// creature with no subtypes and no abilities, changeling included.
     fn face_down(prog: &dyn Program, profile: u8, ctl: u8) -> Self {
@@ -134,7 +144,7 @@ fn matches_entering(e: &Entering, prog: &dyn Program, gr: &Grant, subtype: u16) 
 /// profile of the `TurnFaceDown` paired with the move (CR 701.40a,
 /// 701.58a), or when a token copies a face-down permanent's profile
 /// (`copy_val::PROFILE`, CR 707.2); else its printed face.
-pub(super) fn entering_info<G: EmitStore + ?Sized>(
+pub(crate) fn entering_info<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     si: usize,
