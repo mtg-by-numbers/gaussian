@@ -337,3 +337,88 @@ fn the_leaf_as_signals_is_the_leaf_before() {
     );
     println!("LEAF-1: {seen} positions compared, equal under both leaves");
 }
+
+/// (t) LEAF-3: a spell cast from hand is on the stack with its card gone from
+/// hand. Under the played leaf that costs its seat `HAND_W` until the spell
+/// resolves; under the counted row (`Weights::COUNTED`) the spell on the stack
+/// counts as the card in hand it was, so the cast costs nothing.
+#[test]
+fn a_cast_spell_is_not_a_loss_while_on_the_stack() {
+    use gx_core::legal::{class, class_of};
+    use gx_search::sim::leaf::mix;
+    let _g = super::GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = roots::build() else {
+        return;
+    };
+    let Some(start) = fx.roots.first() else {
+        return;
+    };
+    let read = |g: &St, d: &Dv| {
+        let (g, mut d) = (Box::new(*g), Box::new(*d));
+        let mut x = Box::new(Scratch::ZERO);
+        signals(&g, &mut d, fx.program(), &mut x)
+    };
+    let (mut g, mut d) = (Box::new(*start.g), Box::new(*start.d));
+    let mut x = Box::new(Scratch::ZERO);
+    let mut buf = [0u32; 1024];
+    let mut pols = [Heuristic::new(); roots::N];
+    let mut ords = [0u32; roots::N];
+    let mut dec = start.dec;
+    let mut casts = 0u32;
+    for n_dec in 0..MAX_DECISIONS {
+        if casts >= 8 || EmitStore::regions(&mut *g).turn_plan.turn_no > 40 {
+            break;
+        }
+        let n = roots::list_codes(&mut x, &mut g, &mut d, fx.program(), &dec, &mut buf);
+        let s = usize::from(dec.answerer);
+        let pcx = PolCtx {
+            seed: SEED,
+            seat: dec.answerer,
+            ordinal: ords[s],
+            turn: EmitStore::regions(&mut *g).turn_plan.turn_no,
+        };
+        ords[s] = ords[s].saturating_add(1);
+        let chars = gx_view::chars::pull(&*g, &mut *d, &fx.cmdr.book, &mut *x)
+            .ok()
+            .map(|_| gx_view::derive::Buffer::view(&*d));
+        let names = fx.cmdr.book.choosable_names();
+        let ans = answer_with_names(&mut pols[s], &mut *g, chars, &dec, &buf[..n], &pcx, names);
+        let is_cast = dec.kind == DecisionKind::Priority
+            && buf[..n]
+                .get(usize::from(ans))
+                .is_some_and(|&c| class_of(c) == class::CAST);
+        let before = read(&g, &d);
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, fx.program(), &mut *x);
+        match apply::<NoJournal, (), St, StoreRng>(&mut g, &mut d, &mut (), &mut env, dec.tag, ans)
+        {
+            Ok(Step::Decision(nd)) => dec = nd,
+            _ => break,
+        }
+        let after = read(&g, &d);
+        // A cast from hand that is now a spell on the stack: one card fewer in
+        // hand, one spell more on the stack (a cast from the command zone, or
+        // one whose payment is still being chosen, is not this case).
+        if !is_cast || after.hand[s] != before.hand[s] - 1 || after.stack[s] != before.stack[s] + 1
+        {
+            continue;
+        }
+        casts += 1;
+        let at = format!("cast@{n_dec}, seat {s}");
+        let (b, a) = (
+            mix(&before, Weights::PLAYED)[s],
+            mix(&after, Weights::PLAYED)[s],
+        );
+        assert_eq!(a, b - HAND_W, "{at}: the played leaf charges the card");
+        let (b, a) = (
+            mix(&before, Weights::COUNTED)[s],
+            mix(&after, Weights::COUNTED)[s],
+        );
+        assert!(a >= b, "{at}: the counted row fell: {b} -> {a}");
+    }
+    assert!(
+        casts > 0,
+        "no spell was cast from hand in the fixture's game"
+    );
+    println!("LEAF-3: {casts} casts from hand compared");
+}
