@@ -9,7 +9,7 @@ use gx_bench::transition::n4::{Policy, RealWorld, Seating};
 use gx_blob::StoreCodec;
 use gx_core::control::{Outcome, game::Options};
 use gx_prog::card::DeckFacts;
-use gx_state::journal::Full;
+use gx_state::journal::{Full, NoJournal};
 use gx_state::store::n4::Store;
 
 use super::metrics::Metrics;
@@ -222,7 +222,14 @@ fn drive(
             }
             None => {
                 let armed = gx_alloc::check::arm();
-                let r = w.play_j::<Full>(&d).map_err(|e| format!("{e:?}"));
+                // An unrecorded game keeps no journal (`NoJournal`): the
+                // illegal-action undo works without one (04 "Illegal actions").
+                let r = if w.reach.is_some() {
+                    w.play_j::<Full>(&d)
+                } else {
+                    w.play_j::<NoJournal>(&d)
+                }
+                .map_err(|e| format!("{e:?}"));
                 st.allocs = st.allocs.saturating_add(armed.disarm());
                 r
             }
