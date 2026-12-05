@@ -272,13 +272,13 @@ toolstep() {
 }
 
 # sitestep NAME CMD...: a step that checks the docs site (tools/site/build.py). A pull request run
-# runs it when the diff since BASE touches docs/, tools/site/ or tools/spike/site.py (or when the
-# diff cannot be read); the merge group always runs it.
+# runs it when the diff since BASE touches docs/, tools/site/, tools/spike/site.py or the bench page
+# modules tools/site/build.py loads (or when the diff cannot be read); the merge group always runs it.
 sitestep() {
 	if [ "$GATE_MODE" = pr ]; then
 		local files
 		if files=$(git diff --name-only --no-renames "$BASE" HEAD 2>/dev/null) &&
-			! grep -qE '^(docs/|tools/site/|tools/spike/site\.py$)' <<<"$files"; then
+			! grep -qE '^(docs/|tools/site/|tools/spike/site\.py$|tools/bench/(page|charts|manifest|notes|scaling_page|speed_sections)\.py$)' <<<"$files"; then
 			echo "== $1: skipped (pull request, no docs/ or tools/site/ change)"
 			return 0
 		fi

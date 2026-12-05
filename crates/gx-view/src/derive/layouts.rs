@@ -111,6 +111,8 @@ macro_rules! layout {
                     rng: &self.header.rng,
                     next_ts: self.header.next_ts,
                     lki: &self.lki,
+                    combat: &self.combat,
+                    combatants: &self.combatants,
                 }
             }
         }

@@ -216,6 +216,7 @@ An option is its stable `id` plus a structured description: what it does
 | `target` | `{"seat":s}` or an object, for an attack and for a target of a spell or ability being cast or activated (115.1) |
 | `ability`, `attacker_row` | an activation's ability index; a block's attacker row |
 | `n`, `own` | a `choose` option's operand, and the owner of slot `n - 16` when `n` is at least 16 (targets, hand, permanent and legend choices; `operand::OBJECT_BASE`) |
+| `src` on `choose` | the object a hand, permanent, legend or library choice picks (additive, #2424): `o`, `card` only where the seat may know it (CR 101.4a, 400.2), `own`, `ctl`; a client shows the card, never `n` |
 | `src` on `order` | the pending trigger's source object (CR 603.3b) |
 
 </details>

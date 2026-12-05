@@ -93,6 +93,19 @@ class WorkflowRegressionTests(unittest.TestCase):
         self.assertIn("vars.GX_PINS_BENCH_SHARDS", census)
         self.assertIn("shard.py bench-matrix", census)
 
+    def test_pins_bench_no_move_path_regenerates_pages_and_charts(self):
+        """#2361: the `merge.py --same` early exit must still run page.py and article_charts.py, then diff."""
+        text = PINS_YML.read_text(encoding="utf-8")
+        job = job_block(text, "bench-merge")
+        head, sep, _ = job.partition("          fi\n          # Always writes")
+        self.assertTrue(sep, "the no-move branch moved")
+        i = head.index("merge.py --same")
+        branch = head[i:]
+        for needle in ("tools/bench/page.py", "tools/bench/article_charts.py", "git add -N -- docs",
+                       "pins.py --only-ours", "git diff --binary > bench.patch", 'changed=1'):
+            self.assertIn(needle, branch)
+        self.assertLess(branch.index("tools/bench/page.py"), branch.index("exit 0"))
+
     def test_pins_coverage_skip_is_decided_by_coverage_skip_py(self):
         # #1575: the decision (push vs schedule backstop) lives in tools/ci/coverage_skip.py, tested there.
         text = PINS_YML.read_text(encoding="utf-8")

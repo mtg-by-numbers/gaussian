@@ -60,6 +60,10 @@ pub mod action {
     /// Turn a face-down creature card face up by paying its mana cost
     /// (CR 116.2b, 701.40b, 701.58b, 708.7).
     pub const TURN_FACE_UP: u32 = 2;
+    /// Turn a cloaked card with morph or disguise face up by paying its mana
+    /// cost, the cloak's way, rather than its morph or disguise cost (CR
+    /// 701.58c, 701.58d).
+    pub const TURN_FACE_UP_BY_MANA: u32 = 3;
 }
 
 /// The land card type bit (02-signature order).
