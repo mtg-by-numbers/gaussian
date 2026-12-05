@@ -61,15 +61,27 @@ fn later_blocker_dropped<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> bool {
     gx_state::mutant::on("block-trigger-first-blocker-only") && already_blocked(g, obj)
 }
 
-/// The object a trigger filter reads: the event's subject. Engine point (CR
+/// Whether row `t` is a "becomes blocked by a creature" row (CR 509.3d): a
+/// `Blocks` row whose object is the attacker.
+fn blocked_by(t: &gx_prog::spell::Trigger<'_>) -> bool {
+    t.on == gx_prog::spell::On::Blocks && t.seat & seat::ATTACKER_SIDE != 0
+}
+
+/// The object row `t`'s relation and filter read: the event's subject, or the
+/// attacker a block names for a "becomes blocked by" row (CR 509.3d).
+fn row_object(t: &gx_prog::spell::Trigger<'_>, at: &Seen<'_>) -> u32 {
+    if blocked_by(t) { at.ev.b } else { at.subject }
+}
+
+/// The object a trigger filter reads: [`row_object`]. Engine point (CR
 /// 509.3f): a block trigger's filter reads the attacker instead.
-fn filter_subject(at: &Seen<'_>) -> u32 {
+fn filter_subject(t: &gx_prog::spell::Trigger<'_>, at: &Seen<'_>) -> u32 {
     if at.ev.event_kind() == Some(K::DeclareBlocker)
         && gx_state::mutant::on("block-filter-reads-the-attacker")
     {
         at.ev.b
     } else {
-        at.subject
+        row_object(t, at)
     }
 }
 
@@ -210,8 +222,24 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                 return false;
             }
         }
-        Some(K::DeclareBlocker) if ev.flags() & ENTERED_BLOCKER != 0 => return false,
+        // CR 509.3d: a creature put onto the battlefield blocking, or made to
+        // block, blocks the attacker of a "becomes blocked by" row too.
+        Some(K::DeclareBlocker)
+            if ev.flags() & ENTERED_BLOCKER != 0
+                && (!blocked_by(t) || gx_state::mutant::on("blocked-by-skips-entered")) =>
+        {
+            return false;
+        }
         Some(K::DeclareBlocker) if later_blocker_dropped(g, ev.b) => return false,
+        // Engine point (CR 509.3d): "becomes blocked by" fires for the first
+        // blocker only.
+        Some(K::DeclareBlocker)
+            if blocked_by(t)
+                && gx_state::mutant::on("blocked-by-first-blocker-only")
+                && already_blocked(g, ev.b) =>
+        {
+            return false;
+        }
         // CR 717.2a, 603.2: a Class level change fires only the row of the
         // level just reached, on the Class itself.
         Some(K::SetFace) if ev.cause == face_change::CLASS_LEVEL => {
@@ -250,7 +278,7 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     if !pre_object_ok(g, d, t, at, ctl) {
         return false;
     }
-    let same = at.subject == e.source;
+    let same = row_object(t, at) == e.source;
     let rel = t.this & this::RELATION_MASK;
     if (rel == this::SOURCE && !same) || (rel == this::OTHER && same) {
         return false;
@@ -272,7 +300,7 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         return true;
     }
     let v = d.view();
-    let si = slot_of(g, filter_subject(at));
+    let si = slot_of(g, filter_subject(t, at));
     let Some(ch) = si.and_then(|si| chars::get(&v, si)) else {
         return false;
     };
@@ -293,7 +321,7 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         let c = chars::candidate(
             prog,
             &ch,
-            at.subject,
+            row_object(t, at),
             &t.filter,
             si.and_then(|si| g.regions().slots.get(si)),
         );
