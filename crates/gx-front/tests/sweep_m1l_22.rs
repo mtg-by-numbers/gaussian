@@ -13,6 +13,8 @@ use gx_front::lower;
 use gx_front::ogram::{self, FaceRec};
 use gx_ir::ability::Ability;
 use gx_ir::change::Change;
+use gx_ir::effect::Effect;
+use gx_ir::flow::Cond;
 use gx_ir::keyword::Keyword;
 
 /// 78cb1f05: each creature you control with power 4 or greater can't be
@@ -21,6 +23,10 @@ const BIG: &str = r#"{"abilities":[{"args":{"affected":{"Objects":{"args":{"filt
 
 /// 84275aab: Clues you control have exalted.
 const CLUES: &str = r#"{"abilities":[{"args":{"kind":"Flying"},"kind":"Keyword"},{"args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"args":{"operation":{"args":{"action":{"Investigate":{"times":null}},"actor":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"Keyword"},"result":4294967295},"kind":"Effect"}]},"event":{"ZoneChange":{"from":"Battlefield","objects":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"},{"args":{"kind":"Token"},"kind":"Not"}],"kind":"AllOf"},"to":"Graveyard"}},"intervening_if":null,"limits":{"per_turn":null,"total":null}},"kind":"Triggered"},{"args":{"ability":{"args":{"affected":{"Objects":{"args":{"filter":{"args":[{"args":"Clue","kind":"Subtype"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}},"changes":[{"args":{"args":{"amount":null,"cost":null,"filter":null,"mechanic":"Exalted"},"kind":"Mechanic"},"kind":"GrantAbility"}],"kind":"Ordinary"},"kind":"Static"},"label":null,"reminder":true},"kind":"WithPresentation"}],"characteristics":{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":2},{"Color":"White"},{"Color":"White"}],"power_toughness":[2,5],"subtypes":["Angel","Detective"],"supertypes":[]}}"#;
+
+/// 2579e9e0: whenever another permanent you control leaves the battlefield,
+/// if it had counters on it, investigate.
+const COUNTERS: &str = r#"{"abilities":[{"args":{"kind":"Flying"},"kind":"Keyword"},{"args":{"ability":{"args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"args":{"operation":{"args":{"action":{"Investigate":{"times":null}},"actor":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"Keyword"},"result":4294967295},"kind":"Effect"}]},"event":{"Object":{"event":"LeavesBattlefield","objects":{"args":[{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"},{"args":{"args":{"kind":"Source"},"kind":"SameObject"},"kind":"Not"}],"kind":"AllOf"}}},"intervening_if":{"args":{"filter":{"args":{"comparison":"Greater","kind":null,"value":{"args":0,"kind":"Constant"}},"kind":"Counters"},"object":{"kind":"EventSubject"}},"kind":"ObjectMatches"},"limits":{"per_turn":null,"total":null}},"kind":"Triggered"},"label":null,"reminder":true},"kind":"WithPresentation"}],"characteristics":{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":2},{"Color":"White"}],"power_toughness":[2,3],"subtypes":["Angel","Advisor"],"supertypes":[]}}"#;
 
 fn face_rec(card: &str) -> FaceRec {
     FaceRec {
@@ -133,5 +139,31 @@ fn a_granted_mechanic_with_an_amount_refuses() {
         r#""amount":{"args":2,"kind":"Constant"}"#,
     );
     let Some(r) = judge(&with) else { return };
+    assert!(r.is_err());
+}
+
+/// CR 603.10a, 603.4: the intervening if on a leaves-the-battlefield trigger
+/// reads the subject's last-known counters.
+#[test]
+fn had_counters_lowers_to_the_subjects_last_known_counters() {
+    let Some(r) = judge(COUNTERS) else { return };
+    let l = r.expect("the face lowers through the census");
+    let found = l.card.abilities.iter().any(|a| match a {
+        Ability::Triggered { body, .. } => body
+            .effects
+            .contains(&Effect::Intervening(Cond::SubjectHadCounters)),
+        _ => false,
+    });
+    assert!(found, "{:?}", l.card.abilities);
+}
+
+/// CR 603.4: "at least two counters" is not the any-counter test.
+#[test]
+fn a_counter_count_other_than_any_refuses() {
+    let two = COUNTERS.replace(
+        r#""value":{"args":0,"kind":"Constant"}"#,
+        r#""value":{"args":1,"kind":"Constant"}"#,
+    );
+    let Some(r) = judge(&two) else { return };
     assert!(r.is_err());
 }

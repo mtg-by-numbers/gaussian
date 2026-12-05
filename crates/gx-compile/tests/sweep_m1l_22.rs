@@ -13,6 +13,7 @@ use gx_front::ogram::FaceRec;
 use gx_prog::combat::{Kind, Scope};
 use gx_prog::filter::{atom, cmp};
 use gx_prog::op::d02_ir_program_filters::signature_keywords as kw;
+use gx_prog::spell::cond;
 
 /// 78cb1f05: each creature you control with power 4 or greater can't be
 /// blocked by more than one creature.
@@ -20,6 +21,10 @@ const BIG: &str = r#"{"abilities":[{"args":{"affected":{"Objects":{"args":{"filt
 
 /// 84275aab: Clues you control have exalted.
 const CLUES: &str = r#"{"abilities":[{"args":{"kind":"Flying"},"kind":"Keyword"},{"args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"args":{"operation":{"args":{"action":{"Investigate":{"times":null}},"actor":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"Keyword"},"result":4294967295},"kind":"Effect"}]},"event":{"ZoneChange":{"from":"Battlefield","objects":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"},{"args":{"kind":"Token"},"kind":"Not"}],"kind":"AllOf"},"to":"Graveyard"}},"intervening_if":null,"limits":{"per_turn":null,"total":null}},"kind":"Triggered"},{"args":{"ability":{"args":{"affected":{"Objects":{"args":{"filter":{"args":[{"args":"Clue","kind":"Subtype"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}},"changes":[{"args":{"args":{"amount":null,"cost":null,"filter":null,"mechanic":"Exalted"},"kind":"Mechanic"},"kind":"GrantAbility"}],"kind":"Ordinary"},"kind":"Static"},"label":null,"reminder":true},"kind":"WithPresentation"}],"characteristics":{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":2},{"Color":"White"},{"Color":"White"}],"power_toughness":[2,5],"subtypes":["Angel","Detective"],"supertypes":[]}}"#;
+
+/// 2579e9e0: whenever another permanent you control leaves the battlefield,
+/// if it had counters on it, investigate.
+const SLEUTH: &str = r#"{"abilities":[{"args":{"kind":"Flying"},"kind":"Keyword"},{"args":{"ability":{"args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"args":{"operation":{"args":{"action":{"Investigate":{"times":null}},"actor":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"Keyword"},"result":4294967295},"kind":"Effect"}]},"event":{"Object":{"event":"LeavesBattlefield","objects":{"args":[{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"},{"args":{"args":{"kind":"Source"},"kind":"SameObject"},"kind":"Not"}],"kind":"AllOf"}}},"intervening_if":{"args":{"filter":{"args":{"comparison":"Greater","kind":null,"value":{"args":0,"kind":"Constant"}},"kind":"Counters"},"object":{"kind":"EventSubject"}},"kind":"ObjectMatches"},"limits":{"per_turn":null,"total":null}},"kind":"Triggered"},"label":null,"reminder":true},"kind":"WithPresentation"}],"characteristics":{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":2},{"Color":"White"}],"power_toughness":[2,3],"subtypes":["Angel","Advisor"],"supertypes":[]}}"#;
 
 fn face_rec(card_json: &str) -> FaceRec {
     let v = gx_front::json::parse(card_json.as_bytes()).expect("valid json");
@@ -90,4 +95,28 @@ fn granted_exalted_compiles_to_an_add_keywords_part() {
     assert_eq!(parts.len(), 1);
     assert_eq!(parts[0].op, Op::AddKeywords(kw::EXALTED));
     assert_eq!(row.keywords & kw::EXALTED, 0, "the source itself has none");
+}
+
+/// CR 603.10a, 603.4: "if it had counters on it" is the trigger row's
+/// condition, tested when the leaving event occurs (the subject's counters
+/// as it last existed never change, so the resolution recheck has nothing to
+/// test again).
+#[test]
+fn had_counters_compiles_to_the_row_condition() {
+    let row = compile(SLEUTH).expect("the whole face compiles");
+    assert_eq!(row.triggers.len(), 1);
+    assert_eq!(row.triggers[0].cond.kind, cond::SUBJECT_HAD_COUNTERS);
+}
+
+/// CR 603.10a: on an event that does not move its subject off the
+/// battlefield there is no last-known state to read, so it refuses.
+#[test]
+fn had_counters_on_another_event_refuses() {
+    let enters = SLEUTH.replace(
+        r#""event":{"Object":{"event":"LeavesBattlefield","objects""#,
+        r#""event":{"Object":{"event":"EntersBattlefield","objects""#,
+    );
+    assert_ne!(enters, SLEUTH);
+    let r = compile(&enters);
+    assert!(r.is_err(), "{:?}", r.map(|_| ()));
 }

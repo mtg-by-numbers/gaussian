@@ -51,6 +51,22 @@ fn gift_promised<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> bool {
     gx_state::facts::get(crate::facts::of(g, None, source), gx_state::facts::GIFT) != 0
 }
 
+/// Whether the object `ev` moves had a counter as it last existed (CR 603.10a,
+/// 122.1): a look-back event is matched before its batch is written, so the
+/// slot still holds the cells (an inline one or the spill chain).
+fn had_counters<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
+    if ev.event_kind() != Some(K::ZoneMove) {
+        return false;
+    }
+    let r = g.regions();
+    gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a))
+        .and_then(|si| r.slots.get(usize::from(si)))
+        .is_some_and(|s| {
+            s.stack_source == 0
+                && (s.counters_0 | s.counters_1 | s.counters_2 != 0 || s.spill != zone::END)
+        })
+}
+
 /// Whether the source is the Ring-bearer: a live battlefield permanent with
 /// the designation (CR 701.54e).
 fn ring_bearer<G: EmitStore + ?Sized>(
@@ -298,6 +314,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             ev.is_some_and(|e| compare(e.c().min(i32::MAX as u32) as i32, c.cmp, c.value))
         }
         cond::GIFT_PROMISED => gift_promised(g, source),
+        cond::SUBJECT_HAD_COUNTERS => ev.is_some_and(|e| had_counters(g, e)),
         cond::KICKED => kicked(g, source, c.value),
         cond::ECHO => crate::act::echo::due(g, source, ctl),
         cond::OPPONENTS => compare(opponents(g, ctl), c.cmp, c.value),

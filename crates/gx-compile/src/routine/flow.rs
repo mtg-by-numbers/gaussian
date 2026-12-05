@@ -241,6 +241,9 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         }
         // CR 603.2: a trigger event's condition is the row's alone.
         Effect::Intervening(C::OnEvent(_)) if t.pc() == t.prologue => {}
+        // CR 603.10a, 603.4: the subject as it last existed never changes, so
+        // the row's test when it left holds again as the ability resolves.
+        Effect::Intervening(C::SubjectHadCounters) if t.trigger && t.pc() == t.prologue => {}
         // CR 603.4: false on resolution, the ability does nothing. The target
         // copies precede it but are not effects (CR 608.2h).
         Effect::Intervening(k) if t.pc() == t.prologue => {
@@ -498,6 +501,8 @@ enum Fold {
     /// or the controller controls the object with the greatest property
     /// among the filter's objects, ties included (CR 202.3).
     Versus(C),
+    /// The event's subject had a counter as it last existed (CR 603.10a).
+    HadCounters,
 }
 
 /// A number the trigger row can read when its event occurs, compared with a
@@ -585,6 +590,7 @@ fn fold(k: &C) -> Result<Fold, Refusal> {
         }
         C::GiftPromised => Fold::Gift,
         C::OpponentHasMore(_) | C::HighestAmong(..) => Fold::Versus(k.clone()),
+        C::SubjectHadCounters => Fold::HadCounters,
         C::Not(x) => match fold(x).or_else(|_| refuse(k))? {
             Fold::Count(s, op, n) => Fold::Count(s, negate(op), n),
             Fold::Opponents(op, n) => Fold::Opponents(negate(op), n),
@@ -593,7 +599,7 @@ fn fold(k: &C) -> Result<Fold, Refusal> {
             Fold::Life(e, op, n) => Fold::Life(e, negate(op), n),
             Fold::Power(s, op, n) => Fold::Power(s, negate(op), n),
             Fold::Kicked(_) => return refuse(k),
-            Fold::Gift | Fold::Versus(_) => return refuse(k),
+            Fold::Gift | Fold::Versus(_) | Fold::HadCounters => return refuse(k),
         },
         C::All(v) | C::Any(v) => {
             if let [one] = v.as_slice() {
@@ -604,7 +610,8 @@ fn fold(k: &C) -> Result<Fold, Refusal> {
                         | Fold::Life(..)
                         | Fold::Power(..)
                         | Fold::Opponents(..)
-                        | Fold::Versus(_),
+                        | Fold::Versus(_)
+                        | Fold::HadCounters,
                     )
                     | Err(_) => refuse(k),
                     ok => ok,
@@ -728,6 +735,12 @@ pub(super) fn cond(b: &Body, on: Option<On>, st: &Subtypes) -> Result<Cond, Refu
             }
         }
         Fold::Versus(k) => super::players::row(&k, st)?,
+        // CR 603.10a: the subject as it left, tested when the event occurs.
+        Fold::HadCounters if on.is_some_and(On::moves_subject) => Cond {
+            kind: cond::SUBJECT_HAD_COUNTERS,
+            ..Cond::NONE
+        },
+        Fold::HadCounters => return Err("engine:intervening if SubjectHadCounters".into()),
         // CR 702.174k: the word is kept for a departed object (ARCH1-a2),
         // so a leaves trigger may carry it.
         Fold::Gift => Cond {

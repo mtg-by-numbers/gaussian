@@ -291,6 +291,10 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
         Some("ObjectMatches") => {
             let o = field(a, "object");
             let f = field(a, "filter");
+            // CR 603.10a: "if it had counters on it", the subject as it left.
+            if super::lanes::m1_l22::had_counters(a) {
+                return Ok(Cond::SubjectHadCounters);
+            }
             if kind(o) == Some("Source") {
                 if kind(f) == Some("State") && args(f).str() == Some("Kicked") {
                     return Ok(Cond::Kicked);

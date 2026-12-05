@@ -61,6 +61,10 @@ pub struct Cr2CombatWords {
     pub unblockable: bool,
     /// Block requirements and attack/block costs compiled into `Program::combat_checks`.
     pub checks: Vec<CombatCheckWord>,
+    /// `if-had-counters`: gates the def's triggered abilities on the object
+    /// their leaving event names having had a counter as it last existed,
+    /// tested when the event occurs (CR 603.10a, 603.4).
+    pub had_counters: bool,
 }
 
 /// A rules effect's scope word.
@@ -361,6 +365,12 @@ fn max_blockers(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+/// `if-had-counters`: see [`Cr2CombatWords::had_counters`].
+fn if_had_counters(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_combat.had_counters = true;
+    Ok(())
+}
+
 /// The `combat` lane's card-table words.
 pub const WORDS: &[Word] = &[
     Word {
@@ -402,6 +412,11 @@ pub const WORDS: &[Word] = &[
         name: "max-blockers",
         parse: max_blockers,
         help: "max-blockers N [SCOPE] [who \"FILTER\"]: creatures in scope can't be blocked by more than N creatures (CR 509.1b); self by default, your-creatures or all with who for a static over others",
+    },
+    Word {
+        name: "if-had-counters",
+        parse: if_had_counters,
+        help: "if-had-counters: gates the def's triggered abilities on the object their leaving event names having had a counter on it as it last existed, tested when the event occurs (CR 603.10a, 603.4)",
     },
     Word {
         name: "goad",
@@ -457,6 +472,9 @@ pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
     }
     if d.cr2_combat.checks.len() > gx_prog::combat::MAX_PER_FACE {
         return err(line, "a def has at most 4 combat checks");
+    }
+    if d.cr2_combat.had_counters && d.triggered.is_empty() {
+        return err(line, "if-had-counters needs a triggered ability (CR 603.4)");
     }
     Ok(())
 }

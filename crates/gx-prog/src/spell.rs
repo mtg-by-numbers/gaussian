@@ -401,6 +401,11 @@ impl On {
                 | Self::Unattached
         )
     }
+
+    /// A look-back whose event is a zone move of its subject (CR 603.10a).
+    pub const fn moves_subject(self) -> bool {
+        self.looks_back() && !matches!(self, Self::Unattached)
+    }
 }
 
 pub mod seat;
@@ -557,7 +562,8 @@ pub mod cond {
     /// with [`tally_nth`].
     pub const TALLY_NTH: u8 = 12;
     /// The object the event names had at least one counter as it last existed
-    /// (CR 603.10a, 603.4). Unused until M1L-22.
+    /// (CR 603.10a, 603.4): tested when the event occurs, on a
+    /// look-back event ([`On::moves_subject`]).
     pub const SUBJECT_HAD_COUNTERS: u8 = 13;
     /// The controller's life total compares by `cmp` with `value` (CR 119.1, 603.4).
     pub const LIFE: u8 = 14;

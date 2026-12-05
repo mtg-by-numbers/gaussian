@@ -10,6 +10,9 @@ group! {
     /// "Can't be blocked by more than N creatures" is dropped from the card
     /// table, so any number of creatures may block (CR 509.1b).
     MaxBlockersIgnored,
+    /// "If it had counters on it" is no test: the trigger fires for any
+    /// permanent that leaves, counters or not (CR 603.10a, 603.4).
+    HadCountersAlwaysTrue,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -24,6 +27,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::MaxBlockersIgnored,
     &["509.1b"],
     &["cant-be-blocked-by-more-than-one"],
+), (
+    // The other scenarios citing 603.10a read a departed object's other
+    // facts, which a dropped counters test leaves alone.
+    M::HadCountersAlwaysTrue,
+    &["603.10a", "603.4"],
+    &["if-the-creature-that-left-had-counters"],
 )];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -67,6 +76,16 @@ mod tests {
         assert_eq!(
             killed("MaxBlockersIgnored", "509/cant-be-blocked-by-more-than-one.scn").0,
             51
+        );
+    }
+
+    /// CR 603.10a, 603.4: with no test the first creature to die, which had
+    /// no counters, triggers the ability (the first line to expect none).
+    #[test]
+    fn a_dropped_test_triggers_for_a_creature_without_counters() {
+        assert_eq!(
+            killed("HadCountersAlwaysTrue", "603/if-the-creature-that-left-had-counters.scn").0,
+            37
         );
     }
 }
