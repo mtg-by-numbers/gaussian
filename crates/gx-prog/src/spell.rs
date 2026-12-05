@@ -735,7 +735,7 @@ pub mod leg {
     pub const MOVE_EXILE: u8 = 19;
     /// Never paid: activate only if the activator controls at least `n`
     /// permanents that pass the filter and share one name (CR 602.5b,
-    /// 201.2). Unused until M1R-7.
+    /// 201.2).
     pub const REQUIRES_SAME_NAME: u8 = 20;
     /// One hybrid or Phyrexian symbol of the mana cost (CR 107.4e, 107.4f),
     /// `n` its [`super::FlexPip::pack`]: the activator announces how it pays

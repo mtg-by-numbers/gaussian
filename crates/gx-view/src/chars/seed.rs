@@ -211,8 +211,10 @@ fn controller_moved(r: &Refresh<'_, '_, '_>, src: usize) -> bool {
     old.controller() != base_controller(slot) || old.flags & super::ch_flag::LOST_ALL != 0
 }
 
-/// Slots of the status-only patch a seed can hold.
-const PATCHES: usize = 8;
+/// Slots of the status-only patch a seed can hold. A status-only slot past
+/// it is walked instead, which writes the same entry at the cost of a layer
+/// walk: an untap step over a full board overflowed eight.
+const PATCHES: usize = 24;
 
 /// What [`seed`] found besides R's set: the slots that need only a status
 /// patch (they are not in R), and R's members when there are few.

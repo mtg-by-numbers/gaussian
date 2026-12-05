@@ -236,6 +236,12 @@ impl Program for RealBook {
     fn has_faces(&self) -> bool {
         self.dfc.any()
     }
+    fn split_flags(&self, card: u16) -> u8 {
+        self.dfc.split_flags(card)
+    }
+    fn has_aftermath(&self) -> bool {
+        self.dfc.has_aftermath()
+    }
     fn siege_subtype(&self) -> u16 {
         self.dfc.siege
     }
@@ -534,7 +540,7 @@ impl RealBook {
         // Token faces become rows past the cards (card id = index + 1).
         let linked = tokens::link(&mut compiled, &mut backs)?;
         let (token_names, riders) = (linked.names, linked.riders);
-        let mut dfc = faces::Faces::of(cards, compiled.len());
+        let mut dfc = faces::Faces::of(cards, &compiled, compiled.len());
         compiled.extend(backs);
         dfc.siege = faces::siege(&compiled, &st)?;
         // A row's id is its spell routine (the card id): every row must stay

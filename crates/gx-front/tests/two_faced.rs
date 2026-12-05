@@ -21,8 +21,8 @@ const TWO_COLOURS: &str = "a9855326-8958-4b03-b81b-1f9e4d1335b1";
 /// A transforming card that still refuses on day and night (CR 702.145), not
 /// on its layout.
 const DAYBOUND: &str = "10be1b27-bc9f-4c6e-ac85-f1fa8b2a34d6";
-/// A split card (CR 709): still one layout refusal.
-const SPLIT: &str = "03d3fee8-f7de-4152-8c18-6d279cc6c125";
+/// A flip card (CR 710): still one layout refusal.
+const FLIP: &str = "1373fa8d-0a39-4451-a482-ce2071438dc8";
 
 const RED: u8 = 1 << 3;
 
@@ -95,10 +95,10 @@ fn a_transform_card_refuses_on_its_kinds_not_its_layout() {
 }
 
 #[test]
-fn a_split_card_still_refuses_its_layout() {
+fn a_flip_card_still_refuses_its_layout() {
     let Some(rel) = release() else { return };
     let v = lower::verdicts(&rel).expect("verdicts");
-    assert_eq!(v[SPLIT], vec!["Layout::split".to_owned()]);
+    assert_eq!(v[FLIP], vec!["Layout::flip".to_owned()]);
 }
 
 #[test]
@@ -112,7 +112,10 @@ fn two_faced_cards_lower_over_the_release() {
         n(Layout::Modal)
     );
     assert!(n(Layout::Transforming) > 0 && n(Layout::Modal) > 0);
-    assert!(cards.iter().all(
-        |c| (c.layout == Layout::Transforming || c.layout == Layout::Modal) == !c.faces.is_empty()
-    ));
+    // Adventure and split cards carry faces too (CR 716.1, 709).
+    assert!(cards.iter().all(|c| !c.faces.is_empty()
+        == matches!(
+            c.layout,
+            Layout::Transforming | Layout::Modal | Layout::Adventure | Layout::Split
+        )));
 }

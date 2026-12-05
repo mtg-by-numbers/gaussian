@@ -3,6 +3,7 @@
 //! they stand, without a refresh.
 
 use gx_state::event::Event;
+use gx_state::event::emit::kind_of;
 use gx_view::derive::{Buffer, Source, ViewId};
 
 /// Whether no replacement entry can hear `rows`, known without a refresh:
@@ -22,7 +23,7 @@ pub(super) fn unlistened<G: Source + ?Sized, D: Buffer + ?Sized>(
     }
     gx_view::repl_index::may_hear(g, d, prog).is_some_and(|k| {
         rows.iter()
-            .all(|e| e.event_kind().is_none_or(|e| k & e.mask() == 0))
+            .all(|e| kind_of(e.kind).is_none_or(|e| k & e.mask() == 0))
     })
 }
 
@@ -56,5 +57,5 @@ pub(super) fn unheard<G: Source + ?Sized, D: Buffer + ?Sized>(
         return false;
     };
     rows.iter()
-        .all(|e| e.event_kind().is_some_and(|k| kinds & k.mask() == 0))
+        .all(|e| kind_of(e.kind).is_some_and(|k| kinds & k.mask() == 0))
 }

@@ -109,12 +109,14 @@ pub(super) struct Release {
 }
 
 impl<B: MarkOps> Regions<'_, B> {
+    #[inline]
     fn pool_cell(&self, s: usize, i: usize) -> u32 {
         self.seats
             .get(s)
             .map_or(0, |seat| mana::cell(&seat.mana_pool, i))
     }
 
+    #[inline]
     fn set_pool_cell(&mut self, s: usize, i: usize, v: u32, ev: u16) -> Result<(), EmitError> {
         self.save_seat(s, seat_at::MANA_POOL + 4 * i, 4, ev)?;
         if let Some(b) = self
@@ -127,6 +129,7 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok(())
     }
 
+    #[inline]
     fn touched_seat(s: usize) -> (ObjRef, Touched) {
         (
             ObjRef::NONE,
@@ -140,6 +143,7 @@ impl<B: MarkOps> Regions<'_, B> {
     /// `AddMana` (CR 106.4): `n` units of the word's key join the pool, in
     /// the cell of that key or the first empty cell. Mana of no type adds
     /// nothing (106.5). A 13th distinct unit is a capacity stall (05).
+    #[inline]
     pub(super) fn fold_add_mana(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let s = self.seat(ev, K::AddMana)?;
         let key = mana::key_of(ev.c());
@@ -175,6 +179,7 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// `SpendMana` (CR 601.2h): `n` units of exactly the word's key leave
     /// the pool. Fewer in the pool is a bad operand: the payer checks first.
+    #[inline]
     pub(super) fn fold_spend_mana(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::SpendMana;
         let s = self.seat(ev, k)?;

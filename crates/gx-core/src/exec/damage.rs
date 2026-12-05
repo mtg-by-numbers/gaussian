@@ -141,3 +141,32 @@ impl Exec<'_> {
         Ok(())
     }
 }
+
+impl Exec<'_> {
+    /// `DEAL_DAMAGE` of `n` (after CR 120.8) from `src` to `to`: one
+    /// `DamageDealt` row (CR 120.4), staged in the op's batch or the open
+    /// one (CR 120.9: damage dealt at once is one batch). `act` prevents or
+    /// replaces it, drops it where it cannot be dealt (CR 120.1a, 400.7), and
+    /// stages its results after it (CR 120.3; 07 "Damage"), so the row that
+    /// is emitted reports what was really dealt. A stale object is nothing.
+    pub(super) fn deal_damage<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        [src, to, n]: [u32; 3],
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        // CR 120.1, 120.2: only an object can be the source of damage, never a player.
+        if src < SEAT_LIMIT {
+            return Err(ExecError::Operand {
+                pc,
+                op: Opcode::DealDamage,
+            });
+        }
+        if to < SEAT_LIMIT {
+            Self::seat(g, to, pc, Opcode::DealDamage)?;
+        } else if live(g, to).is_none() {
+            return Ok(());
+        }
+        self.stage(super::damage(src, to, n, false), pc)
+    }
+}

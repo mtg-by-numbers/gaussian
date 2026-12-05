@@ -12,7 +12,7 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::layout;
 use gx_compile::routine::compile;
-use gx_ir::ability::{Ability, ActCond, Limits, TriggerEvent};
+use gx_ir::ability::{Ability, Limits, TriggerEvent};
 use gx_ir::arith::Expr;
 use gx_ir::card::Card;
 use gx_ir::cost::{Cost, CostPart, ManaCost};
@@ -164,25 +164,6 @@ fn cost_parts_refuse() {
     )];
     for (part, want) in cases {
         stub(face(activated(part, Limits::default())), want);
-    }
-}
-
-/// `ActCond::Controls` is built (tests/activate_only_if.rs).
-#[test]
-fn activation_conditions_refuse() {
-    let cases = [(
-        ActCond::SharedName {
-            n: 3,
-            filter: Filter::Type(CardType::Land),
-        },
-        "engine:activation shared name not built",
-    )];
-    for (cond, want) in cases {
-        let limits = Limits {
-            cond: Some(cond),
-            ..Limits::default()
-        };
-        stub(face(activated(CostPart::Tap, limits)), want);
     }
 }
 

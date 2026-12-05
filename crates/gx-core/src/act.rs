@@ -19,6 +19,7 @@
 //! written before phase 3 except that frame (D2, D7). `emit` stays
 //! probe-free (D4).
 
+use gx_state::event::emit::kind_of;
 use gx_state::event::{
     EmitError, EmitStore, Event, EventKind as K, commit_guard, guard, next_batch, undo_guard,
 };
@@ -163,7 +164,7 @@ where
             // "Damage"). A `ZoneMove` whose class no entry hears is clear too
             // (the probe's own class test), so the 903.9b entries cost a batch
             // only its moves to a hand or a library.
-            p.events.iter().all(|e| match e.event_kind() {
+            p.events.iter().all(|e| match kind_of(e.kind) {
                 None => true,
                 Some(K::DamageDealt) => false,
                 Some(K::ZoneMove) if kinds & K::ZoneMove.mask() != 0 => {
@@ -333,13 +334,13 @@ where
 fn resolved<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], i: usize, batch: u16) -> Event {
     let ev = rows.get(i).copied().unwrap_or(Event::ZERO);
     let mut row = Event { batch, ..ev };
-    if ev.event_kind() == Some(K::Draw) {
+    if kind_of(ev.kind) == Some(K::Draw) {
         let seat = ev.seat();
         let k = rows
             .get(..i)
             .unwrap_or(&[])
             .iter()
-            .filter(|e| e.event_kind() == Some(K::Draw) && e.seat() == seat)
+            .filter(|e| kind_of(e.kind) == Some(K::Draw) && e.seat() == seat)
             .count();
         row.a = draw_nth(g, seat, k);
     }

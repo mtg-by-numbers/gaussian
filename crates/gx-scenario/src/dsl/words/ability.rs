@@ -127,6 +127,8 @@ pub enum LegWord {
     /// controller controls at least N permanents that pass the filter (CR
     /// 602.1b, 602.5); a restriction, never paid.
     RequiresControl(u16, FilterWords),
+    /// `requires-same-name "FILTER" N` (CR 602.5b, 201.2): never paid.
+    RequiresSameName(u16, FilterWords),
     /// `reduce-each "FILTER" N`: this ability's mana cost costs N generic less
     /// for each permanent its controller controls that passes the filter
     /// (CR 601.2f, 118.7); a reduction of the total, never paid.
@@ -657,7 +659,8 @@ pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
             | LegWord::TapPower(_, f)
             | LegWord::MoveToHand(_, f)
             | LegWord::MoveToExile(_, f)
-            | LegWord::RequiresControl(_, f) => Some(f),
+            | LegWord::RequiresControl(_, f)
+            | LegWord::RequiresSameName(_, f) => Some(f),
             _ => None,
         });
     let aims = d

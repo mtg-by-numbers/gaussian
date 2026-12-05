@@ -123,7 +123,12 @@ impl<B: MarkOps> Regions<'_, B> {
         };
         let old = flags(seat);
         let new = if returns_from(to, self.n) {
-            old | return_bit(k)
+            // Engine point: the return is never recorded as offered.
+            if crate::mutant::on("commander-return-not-recorded") {
+                old
+            } else {
+                old | return_bit(k)
+            }
         } else {
             old & !return_bit(k)
         };

@@ -66,6 +66,19 @@ pub(super) fn half<'p>(prog: &'p dyn Program, card: u16, fl: u8, whole: Spell<'p
         .unwrap_or(whole)
 }
 
+/// The routine id of the half [`half`] runs (CR 702.102d): its effect parts
+/// and shields are that half's (`Exec::half_routine`).
+#[cold]
+#[inline(never)]
+pub(super) fn routine(prog: &dyn Program, card: u16, fl: u8, whole: Spell<'_>) -> u16 {
+    let fl = if gx_state::mutant::on("fused-half-parts-of-left-half") {
+        0
+    } else {
+        fl
+    };
+    half(prog, card, fl, whole).routine
+}
+
 /// The routine a `Resolve` frame with flags `fl` runs now for stack object
 /// `s`, for a reader that finds the suspended op by its pc (`exec::choice`):
 /// the current half of a fused spell, else [`super::effect_of`].

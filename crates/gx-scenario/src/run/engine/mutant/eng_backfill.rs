@@ -27,6 +27,13 @@ group! {
     PropOfDropsLki,
     /// A target filter reads its count operand as 0 (CR 608.2b).
     CountOperandReadsZero,
+    /// A commander's return option is never recorded as offered when the card
+    /// goes to the graveyard or exile, so a destroyed commander offers nothing
+    /// (CR 903.9a).
+    CommanderReturnNotRecorded,
+    /// The hone effect reads its counter count as 1 whatever the permanent
+    /// carries (CR 122.1j).
+    HoneCountForcedToOne,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -37,6 +44,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::FillFrameSkipsRegisters, "fill-frame-skips-registers"),
     (M::PropOfDropsLki, "prop-of-drops-lki"),
     (M::CountOperandReadsZero, "count-operand-reads-zero"),
+    (M::CommanderReturnNotRecorded, "commander-return-not-recorded"),
+    (M::HoneCountForcedToOne, "hone-count-forced-to-one"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -75,6 +84,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2b"],
         &["a-target-filter-reads-a-count-now"],
     ),
+    (
+        M::CommanderReturnNotRecorded,
+        &["903.9a"],
+        &[
+            "an-op-that-destroys-a-commander-offers-the-return-at-once",
+            "commander-redeclined-return-is-offered-again",
+        ],
+    ),
+    (
+        M::HoneCountForcedToOne,
+        &["122.1j"],
+        &["hone-counters-pump-the-equipped-creature"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -85,4 +107,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FillFrameSkipsRegisters, "gx-core::filter_cx::regs"),
     (M::PropOfDropsLki, "gx-core::filter_cx::read"),
     (M::CountOperandReadsZero, "gx-core::filter_cx::read"),
+    (M::CommanderReturnNotRecorded, "gx-state::event::emit::commander"),
+    (M::HoneCountForcedToOne, "gx-view::chars"),
 ];

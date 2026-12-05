@@ -643,11 +643,8 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
                 n: 1,
                 filter: Filter::ANY,
             }),
-            LegWord::RequiresControl(n, fw) => Ok(Leg {
-                kind: leg::REQUIRES_CONTROL,
-                n: *n,
-                filter: words_filter(fw, 0, ids, m)?,
-            }),
+            LegWord::RequiresControl(n, fw) => super::cr2_costs::requires(false, *n, fw, ids, m),
+            LegWord::RequiresSameName(n, fw) => super::cr2_costs::requires(true, *n, fw, ids, m),
             LegWord::ReduceEach(per, fw) => super::cr2_costs::reduce_each(*per, fw, ids, m),
         })
         .collect::<Result<Vec<_>, String>>()?;

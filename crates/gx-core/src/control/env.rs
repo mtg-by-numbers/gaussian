@@ -203,11 +203,18 @@ pub fn push_frame<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     Ok(g.regions().control.top)
 }
 
+/// Packs `body` into `w` little-endian, two bytes a word; a word past the
+/// body is zero and an odd last byte is its word's low byte.
 fn pack(w: &mut [u16], body: &[u8]) {
-    for (i, x) in w.iter_mut().enumerate() {
-        let lo = body.get(2 * i).copied().unwrap_or(0);
-        let hi = body.get(2 * i + 1).copied().unwrap_or(0);
-        *x = u16::from_le_bytes([lo, hi]);
+    let (pairs, odd) = body.as_chunks::<2>();
+    let k = pairs.len().min(w.len());
+    let (head, tail) = w.split_at_mut(k);
+    for (x, p) in head.iter_mut().zip(pairs) {
+        *x = u16::from_le_bytes(*p);
+    }
+    tail.fill(0);
+    if let (Some(x), [lo]) = (tail.first_mut(), odd) {
+        *x = u16::from(*lo);
     }
 }
 
@@ -231,4 +238,30 @@ fn push_big<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     pack(w, body);
     emit::<J, L, G>(g, d, log, ev, w)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pack;
+
+    /// `pack` writes what the byte-at-a-time packing wrote, for every body
+    /// and word count up to a few words past each other.
+    #[test]
+    fn pack_matches_bytewise() {
+        let body: [u8; 9] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+        for blen in 0..=body.len() {
+            for wlen in 0..7 {
+                let b = &body[..blen];
+                let mut want = [0xAAAAu16; 7];
+                for (i, x) in want[..wlen].iter_mut().enumerate() {
+                    let lo = b.get(2 * i).copied().unwrap_or(0);
+                    let hi = b.get(2 * i + 1).copied().unwrap_or(0);
+                    *x = u16::from_le_bytes([lo, hi]);
+                }
+                let mut got = [0xAAAAu16; 7];
+                pack(&mut got[..wlen], b);
+                assert_eq!(got, want, "body {blen} words {wlen}");
+            }
+        }
+    }
 }

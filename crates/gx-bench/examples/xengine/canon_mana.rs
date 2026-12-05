@@ -12,9 +12,10 @@
 //! effect is constant `ADD_MANA` ops (the engine's mechanical test) or it
 //! guarantees one unit of one type through a single forward `if / else`, the
 //! shape `gx-compile::routine::flow` emits for a conditional amount (CR 605.3a).
-//! The branch's own predicate is not read here: both arms must add the same
-//! type, so the smaller arm is what the plan may rely on, exactly as the
-//! engine's potential counts it (`branch_unit_of`). A source whose ability also
+//! A source whose offered abilities each prove one yield on this board and one
+//! proves two units or more is read at the proved amounts (`canon_mana_multi.rs`,
+//! CR 605.3a); any other branched source counts the unit both arms guarantee
+//! (`branch_unit_of`). A source whose ability also
 //! sacrifices itself is a candidate only in a second pass, tried when the first
 //! finds no set (CR 605.1a, 601.2g).
 
@@ -38,6 +39,7 @@ use gx_view::chars;
 use gx_view::derive::Buffer;
 
 use super::CanonSession;
+use multi::{Multi, SlotYield, best_over, fixed_cand_of};
 
 /// The identity of one priority decision: its seat, the hash of its canonical
 /// options and the store's projection hash at the pose. A rolled-back answer
@@ -84,7 +86,7 @@ impl ManaPlan {
 }
 
 /// Decodes a constant or immediate `ADD_MANA` op's mana word.
-fn yield_of(op: Op, consts: &[u32]) -> Option<u32> {
+pub(super) fn yield_of(op: Op, consts: &[u32]) -> Option<u32> {
     if op.opcode != Opcode::AddMana as u8 {
         return None;
     }
@@ -293,19 +295,6 @@ pub(super) fn may_add(ab: &Ability<'_>) -> u8 {
     types
 }
 
-/// Builds a fixed-yield `PlanCand` from a mechanical ability's constant ops.
-fn fixed_cand_of(key: u32, creature: bool, ab: &Ability<'_>, abil: u8) -> Option<PlanCand> {
-    let mut words = [0u32; 16];
-    let mut n = 0usize;
-    for &op in ab.effect.ops {
-        if let Some(w) = yield_of(op, ab.effect.consts) {
-            *words.get_mut(n)? = w;
-            n += 1;
-        }
-    }
-    PlanCand::fixed(key, creature, &words[..n], abil)
-}
-
 /// Per-slot accumulator for mechanical abilities offered in the mana window.
 struct SlotMech {
     slot: u16,
@@ -449,12 +438,17 @@ impl<P: Program> CanonSession<'_, P> {
     fn push_slot_cand(
         &mut self,
         m: &SlotMech,
+        y: &SlotYield,
         out: &mut [PlanCand; MAX_CANDS],
         n: &mut usize,
+        multi: &mut Multi,
     ) -> Option<()> {
         let Some(first) = m.first else {
             return Some(());
         };
+        if y.proved() {
+            return self.push_proved(m.slot, y, out, n, multi);
+        }
         let obj_ref = self.refs.ref_of(self.g, m.slot)?;
         let (card, face, creature) = self.slot_ability_face(m.slot)?;
         let cand = if m.units && m.mask.count_ones() >= 2 {
@@ -491,13 +485,16 @@ impl<P: Program> CanonSession<'_, P> {
 
     fn collect_window_cands(
         &mut self,
+        seat: u8,
         codes: &[u32],
         out: &mut [PlanCand; MAX_CANDS],
+        multi: &mut Multi,
         sacrifice: bool,
     ) -> Option<usize> {
         chars::pull(&*self.g, &mut *self.d, self.book, &mut *self.x).ok()?;
         let mut n = 0usize;
         let mut cur: Option<SlotMech> = None;
+        let mut cy = SlotYield::new();
         for &c in codes {
             let Action::Mana { slot, ability } = decode(c) else {
                 continue;
@@ -515,19 +512,23 @@ impl<P: Program> CanonSession<'_, P> {
             {
                 continue;
             }
+            let y = self.proved(seat, slot, &ab);
             if let Some(cm) = cur.as_mut() {
                 if cm.slot == slot {
                     cm.note(ability, &ab);
+                    cy.note(ability, y);
                     continue;
                 }
-                self.push_slot_cand(cm, out, &mut n)?;
+                self.push_slot_cand(cm, &cy, out, &mut n, multi)?;
             }
             let mut next = SlotMech::new(slot);
             next.note(ability, &ab);
             cur = Some(next);
+            cy = SlotYield::new();
+            cy.note(ability, y);
         }
         if let Some(cm) = cur.as_ref() {
-            self.push_slot_cand(cm, out, &mut n)?;
+            self.push_slot_cand(cm, &cy, out, &mut n, multi)?;
         }
         Some(n)
     }
@@ -546,11 +547,15 @@ impl<P: Program> CanonSession<'_, P> {
         let mut found = None;
         let mut n = 0;
         for sacrifice in [false, true] {
+            let mut multi = Multi::new();
             n = self
-                .collect_window_cands(codes, &mut cands, sacrifice)
+                .collect_window_cands(d.seat, codes, &mut cands, &mut multi, sacrifice)
                 .ok_or("cands")?;
+            if multi.over {
+                return Err("multi");
+            }
             chosen = [false; MAX_CANDS];
-            found = plan::best(&pool, &pips, &cands[..n], &mut chosen[..n]);
+            found = best_over(&pool, &pips, &mut cands[..n], &mut chosen[..n], &multi);
             if found.is_some() {
                 break;
             }
@@ -697,6 +702,9 @@ impl<P: Program> CanonSession<'_, P> {
         })
     }
 }
+
+#[path = "canon_mana_multi.rs"]
+mod multi;
 
 #[cfg(test)]
 #[path = "canon_mana_tests.rs"]

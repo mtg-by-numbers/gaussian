@@ -155,3 +155,45 @@ fn a_missing_payment_refuses() {
         Some("compile:payment number")
     );
 }
+
+fn not_paid(n: u8, then: Vec<Effect>) -> Effect {
+    Effect::If {
+        cond: Cond::Not(Box::new(Cond::Paid(n))),
+        then,
+        otherwise: Vec::new(),
+    }
+}
+
+fn asks(b: &Body) -> Vec<u16> {
+    let c = compile(b, &Subtypes::default()).expect("compiles");
+    ops(&c)
+        .iter()
+        .filter(|i| i.op == Opcode::PayCost)
+        .filter_map(|i| match i.args[1] {
+            Arg::Imm(ix) if ix & 16 == 0 => Some(ix),
+            _ => None,
+        })
+        .collect()
+}
+
+/// CR 118.12: "pay {2}, if you don't ..." takes its consequence when the cost
+/// was not paid, so its ask carries `PAY_UNLESS` (64); "if you do" does not.
+#[test]
+fn an_unless_payment_marks_its_ask() {
+    let unless = body(vec![pay(vec![two()]), not_paid(0, vec![draw(1)])]);
+    assert_eq!(asks(&unless), vec![64]);
+    let ordinary = body(vec![pay(vec![two()]), if_paid(0, vec![draw(2)])]);
+    assert_eq!(asks(&ordinary), vec![0]);
+}
+
+/// The mark belongs to the payment the `Not` names, not to the other one.
+#[test]
+fn only_the_negated_payment_is_marked() {
+    let b = body(vec![
+        pay(vec![two()]),
+        pay(vec![two()]),
+        not_paid(1, vec![draw(1)]),
+        if_paid(0, vec![draw(2)]),
+    ]);
+    assert_eq!(asks(&b), vec![0, 65]);
+}
