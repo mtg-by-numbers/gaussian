@@ -24,6 +24,9 @@ group! {
     /// A chosen discard leg is not counted with a random one against the hand:
     /// each leg is tested alone (CR 601.2h, 118.3, 602.2b broken).
     DiscardLegsSeparate,
+    /// A counted sacrifice by one named player reads its count as one: the
+    /// chosen player sacrifices one permanent, not `n` (CR 701.21a broken).
+    SingleSeatCountOne,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -52,6 +55,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::DiscardLegsSeparate,
     &["602.2b"],
     &["a-chosen-and-random-discard-legs-need-the-sum-in-hand"],
+), (
+    M::SingleSeatCountOne,
+    &["701.21a"],
+    &["a-target-player-sacrifices-two-creatures"],
 )];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -63,7 +70,13 @@ pub(super) const fn plan(_m: M) -> super::HookPlan {
     super::HookPlan::NONE
 }
 
-impl Hooks for M {}
+impl Hooks for M {
+    /// Under [`M::SingleSeatCountOne`] the packed seat operand `ADD rK, seat,
+    /// #512` loses its count byte, so the chosen player picks one.
+    fn text(self, t: &str) -> Option<String> {
+        (self == M::SingleSeatCountOne).then(|| t.replace("#512", "#0"))
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -118,5 +131,23 @@ mod tests {
             panic!("expected Fail, got {:?}", bad.outcome);
         };
         assert_eq!(ps[0].line, 34, "{ps:?}");
+    }
+
+    /// CR 701.21a: a counted sacrifice that reads its count as one leaves the
+    /// second creature on the battlefield, so the second `choose` is refused.
+    #[test]
+    fn a_single_seat_count_of_one_fails_the_second_pick() {
+        let root = ledger::root().expect("repo root");
+        let pin = ledger::inputs(&root).expect("ledger inputs").pin;
+        let path = root.join("scenarios/701/a-target-player-sacrifices-two-creatures.scn");
+        let good = run::run_file(&root, &path, &pin, &mut run::CoreEngine::new());
+        assert_eq!(good.outcome, run::Outcome::Pass, "{good:?}");
+        let bad = run::run_file(
+            &root,
+            &path,
+            &pin,
+            &mut run::CoreEngine::mutant(Mutation::SingleSeatCountOne),
+        );
+        assert_ne!(bad.outcome, run::Outcome::Pass, "{bad:?}");
     }
 }
