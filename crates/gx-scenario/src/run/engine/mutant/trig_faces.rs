@@ -30,8 +30,8 @@ group! {
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
-    (M::FaceDownShown, &["708.2", "708.2a"]),
-    (M::FacesIgnored, &["709.3", "709.3b", "712.6d", "716.3", "716.3d"]),
+    (M::FaceDownShown, &["708.2", "708.2a", "712.12"]),
+    (M::FacesIgnored, &["709.3", "709.3b", "712.6", "712.6d", "716.3", "716.3d"]),
     (M::FacesIgnored, &["702.160a", "719.3b"]),
     (M::CastTriggerIgnored, &["601.2i"]),
     (M::AdventureCopyUsesCreature, &["716.3c"]),
