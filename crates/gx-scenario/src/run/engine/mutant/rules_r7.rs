@@ -1,8 +1,8 @@
 //! `gx-scenario::run::engine::mutant::rules_r7`: engine points for the
-//! multiplayer and zones rules chunks (CR 303.4e, 303.4g, 800.1, 800.4c,
-//! 802.3a): who controls an Aura when its host changes control, an Aura put
-//! onto the battlefield with nothing to enchant, what makes a game
-//! multiplayer, the exile of an object whose control would revert to a
+//! multiplayer and zones rules chunks (CR 303.4e, 303.4g, 701.19b, 800.1,
+//! 800.4c, 802.3a): who controls an Aura when its host changes control, an
+//! Aura put onto the battlefield with nothing to enchant, a static ability
+//! that regenerates, what makes a game multiplayer, the exile of an object whose control would revert to a
 //! departed seat, and a requirement that names no player in a game of
 //! several defending players. A variant is a one-line wrong branch behind
 //! `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on
@@ -29,6 +29,9 @@ group! {
     /// An Aura card put onto the battlefield, not cast, enters even when
     /// nothing is a legal object for it to enchant (CR 303.4g).
     AuraEntersWithNothingToEnchant,
+    /// Only a shield regenerates: a static ability that regenerates its
+    /// permanent replaces no destruction (CR 701.19b).
+    StaticRegenerationIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -47,6 +50,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::AuraEntersWithNothingToEnchant,
         "aura-enters-with-nothing-to-enchant",
     ),
+    (M::StaticRegenerationIgnored, "static-regeneration-ignored"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -83,6 +87,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["303.4g"],
         &["an-aura-put-onto-the-battlefield-with-nothing-to-enchant-stays-where-it-is"],
     ),
+    (
+        M::StaticRegenerationIgnored,
+        &["701.19b"],
+        &["a-static-regeneration-replaces-every-destruction"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -101,4 +110,5 @@ pub const HOMES: &[(M, &str)] = &[
         M::AuraEntersWithNothingToEnchant,
         "gx-core::act::entering::aura",
     ),
+    (M::StaticRegenerationIgnored, "gx-core::replace::regen"),
 ];
