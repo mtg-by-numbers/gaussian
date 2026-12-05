@@ -1,5 +1,5 @@
 //! `gx-scenario::run::engine::mutant::eng_r8`: engine points for the rules
-//! chunk r8's engine fixes (CR 701.24c, 509.3d). A variant is a one-line
+//! chunk r8's engine fixes (CR 701.24c, 509.3d, 701.58c). A variant is a one-line
 //! wrong branch behind `gx_state::mutant::on("name")`; `CoreEngine` turns the
 //! `POINTS` name on for each engine call (docs/hld/16-scenarios.md, "Engine
 //! points"). Compiled in a debug build only.
@@ -15,6 +15,9 @@ group! {
     /// "Becomes blocked by a creature" ignores a creature an effect puts onto
     /// the block (CR 509.3d).
     BlockedBySkipsEntered,
+    /// A cloaked card with morph turns up by its morph cost only, never the
+    /// cloak's way by its mana cost (CR 701.58c).
+    CloakedMorphManaWayUnoffered,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -25,6 +28,10 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::BlockedByFirstBlockerOnly, "blocked-by-first-blocker-only"),
     (M::BlockedBySkipsEntered, "blocked-by-skips-entered"),
+    (
+        M::CloakedMorphManaWayUnoffered,
+        "cloaked-morph-mana-way-unoffered",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -48,6 +55,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["509.3d"],
         &["a-creature-put-onto-the-block-triggers-becomes-blocked-by"],
     ),
+    (
+        M::CloakedMorphManaWayUnoffered,
+        &["701.58c"],
+        &["a-cloaked-card-with-morph-turns-up-either-way"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -55,4 +67,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ShuffleSkippedWhenRedirected, "gx-core::exec::zone_move"),
     (M::BlockedByFirstBlockerOnly, "gx-core::trigger::program"),
     (M::BlockedBySkipsEntered, "gx-core::trigger::program"),
+    (M::CloakedMorphManaWayUnoffered, "gx-core::control::special"),
 ];

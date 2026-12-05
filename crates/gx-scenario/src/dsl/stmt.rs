@@ -251,6 +251,7 @@ pub(super) fn action(c: &mut Cur<'_>) -> Result<Action, Problem> {
             [Arg::Handle(_)] => true,
             [Arg::Handle(_), Arg::Word(w), Arg::Int(_)] if w == "face" => true,
             [Arg::Handle(_), Arg::Word(w)] if w == "up" => true,
+            [Arg::Handle(_), Arg::Word(w), Arg::Word(m)] if w == "up" && m == "mana" => true,
             _ => false,
         },
         Verb::Cast | Verb::Activate => matches!(args.first(), Some(Arg::Handle(_))),

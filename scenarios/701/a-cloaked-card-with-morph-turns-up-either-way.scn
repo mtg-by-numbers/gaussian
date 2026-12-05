@@ -1,0 +1,44 @@
+# A cloaked card with morph may be turned face up either the morph way, for
+# its morph cost, or the cloak's way, for its mana cost (CR 701.58c): with two
+# mana left, a cloaked creature card whose morph cost is six cannot be turned
+# up for that cost, but can for its mana cost of two, and it turns up.
+scenario a-cloaked-card-with-morph-turns-up-either-way
+cites 701.58c
+source cr-rule 701.58c
+seats 4
+format commander
+tag token faces special
+def "Shadow Veil" sorcery cost {U} does "MANIFEST r0, ctx.controller, #1; RET"
+def "Hidden Colossus" creature cost {1}{G} 5/6 morph {5}{G}
+
+[setup]
+card p1 hand "Shadow Veil" as @veil
+mana p1 {U}{1}{G}
+card p1 library "Hidden Colossus" as @colossus
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @veil
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-down @colossus
+pool p1 2
+not-playable @colossus up
+playable @colossus up mana
+
+[actions]
+p1 play @colossus up mana
+
+[expect]
+face-up @colossus
+stats @colossus 5 6
+pool p1 0
