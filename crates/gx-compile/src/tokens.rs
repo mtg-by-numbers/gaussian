@@ -126,7 +126,7 @@ fn made(f: &TokenFace, tapped: bool, st: &Subtypes) -> Result<Face, Refusal> {
 /// The faces one body's token-making effects create, in effect order,
 /// nested ones included ([`crate::walk::all`]; a count of 0 makes none and
 /// has no placeholder).
-fn body(b: &Body, st: &Subtypes) -> Result<Vec<Face>, Refusal> {
+pub(crate) fn body(b: &Body, st: &Subtypes) -> Result<Vec<Face>, Refusal> {
     let mut out = Vec::new();
     for e in crate::walk::all(&b.effects) {
         let (Effect::CreateTokens(k)
@@ -171,7 +171,15 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
             // trigger it wraps, in the row `layout::compile` numbers it by; an
             // anchored ability of another kind carries no table and is
             // refused by `crate::anchor` where the face is compiled.
-            | Ability::Replacement(Repl::PreventCombatDamageToSelf | Repl::GainLifePlus(_)) => {}
+            | Ability::Replacement(
+                Repl::PreventCombatDamageToSelf
+                | Repl::GainLifePlus(_)
+                | Repl::DamageMultiply { .. }
+                | Repl::PreventDamage { .. }
+                | Repl::EntersTapped(_)
+                | Repl::ToGraveyardInstead { .. }
+                | Repl::SelfToLibraryShuffled { .. },
+            ) => {}
             Ability::Anchored { ability, .. } => {
                 if let Ability::Triggered { body: b, .. } = &**ability {
                     r.triggers.push(body(b, st)?);

@@ -220,6 +220,13 @@ source, so that object's controller controls the trigger (CR 603.3a). More
 grants than the `Scratch` table holds, or more chain entries than the pool
 holds, is a counted capacity stall.
 
+The granted list is the card's own: a static's `GrantTrigger` part and an
+effect's both name a routine of the card whose routine made them, so a spell
+that gives a creature a triggered ability until end of turn (CR 611.2a) lists
+it past the card's printed triggers, numbered before the card's static grants.
+The effect record holds the part until cleanup (CR 514.2), after which the
+walk no longer records the grant.
+
 ![LKI spill pool header, 8 bytes](img/06-lki-spill-pool.svg)
 
 ![LkiSpill, 16 bytes](img/06-lki-spill.svg)

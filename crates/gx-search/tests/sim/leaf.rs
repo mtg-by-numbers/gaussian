@@ -205,9 +205,10 @@ fn plain_is_value() {
     }
 }
 
-/// The default config keeps the plain leaf.
+/// The default config scores the played leaf (SRCH-FLIP1); `Leaf::default()` stays the plain formula.
 #[test]
-fn default_leaf_is_plain() {
-    assert_eq!(Config::DEFAULT.leaf, Leaf::Plain);
+fn default_leaf_is_played() {
+    assert_eq!(Config::DEFAULT.leaf, Leaf::Played);
+    assert_eq!(Config::default().leaf, Leaf::Played);
     assert_eq!(Leaf::default(), Leaf::Plain);
 }

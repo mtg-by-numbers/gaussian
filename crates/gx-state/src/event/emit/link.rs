@@ -1,7 +1,8 @@
 //! `LinkSet` and `LinkClear` (CR 607.1, 607.2a): the linked-ability pool
 //! (05). `LinkSet` writes the record of (`a` the owner, `b` low half the link
 //! id, `b` high half the value): an existing record of the same owner and
-//! link takes the new value, else the lowest free row is allocated.
+//! link takes the new value, else the lowest free row is allocated; with no
+//! free row, the lowest dead row no reader can reach is reclaimed (#1994).
 //! `LinkClear` frees row `c` and zeroes it, so no dead record reaches the
 //! blob. The prior record and free word are journalled before any write.
 
@@ -13,10 +14,15 @@ const SIZE: usize = 8;
 /// Lowest link id reserved for engine marks (`gx_core::marks::link`'s
 /// `ENGINE` range: chosen type/colour, unearth, echo, exert, ring level, and
 /// the once-each-turn key at `>= 0x8000`). A per-turn mark (`PER_TURN`, below
-/// this floor) is freed by the turn sweep, never here. CR 607 card-ability
-/// links live below this (`0x0000..=0x00FF`) and may outlive their owner, so
-/// reclamation never touches them.
+/// this floor) is freed by the turn sweep, never here.
 const ENGINE_MARK_MIN: u16 = 0x7F00;
+
+/// Highest CR 607 card-ability link id (`gx_core::marks::link::CARD`). Such a
+/// link may outlive its owner: a hideaway source's record (owner the source,
+/// value the exiled card's tag) is read by an ability of that source still on
+/// the stack after it left (CR 607.2a, 610.3). So a card link is reclaimed
+/// only once its owner is dead and its tag names no card in exile either.
+const CARD_LINK_MAX: u16 = 0x00FF;
 
 fn to_bytes(r: &Rec) -> [u8; SIZE] {
     let mut b = [0u8; SIZE];
@@ -61,17 +67,31 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// Cold fallback when `links_free` has no free row: reclaims the lowest
-    /// row holding a dead engine-mark record (`link >= ENGINE_MARK_MIN`) whose
-    /// owner `ObjRef` no longer resolves (CR 400.7), preserving CR 607
-    /// card-ability links (`0x0000..=0x00FF`).
+    /// row whose owner `ObjRef` no longer resolves (CR 400.7) and that no
+    /// reader can reach again: an engine mark (`link >= ENGINE_MARK_MIN`), or
+    /// a CR 607 card-ability link (`link <= CARD_LINK_MAX`) whose tag names no
+    /// card in exile ([`CARD_LINK_MAX`]). Reached only when the pool is full,
+    /// so a game that never fills it plays the same.
     #[cold]
     #[inline(never)]
     fn reclaim_dead_mark(&self) -> Option<usize> {
         (0..self.links.len()).find(|&i| {
-            self.links
-                .get(i)
-                .is_some_and(|r| r.link >= ENGINE_MARK_MIN && self.live(r.owner).is_err())
+            self.links.get(i).is_some_and(|r| {
+                self.live(r.owner).is_err()
+                    && (r.link >= ENGINE_MARK_MIN
+                        || (r.link <= CARD_LINK_MAX && !self.tag_in_exile(r.value)))
+            })
         })
+    }
+
+    /// Whether link tag `value` (the slot in bits 0 to 11, the low four
+    /// incarnation bits above; `gx_core::trigger::link::tag`) names an object
+    /// in exile now, as the readers match it (CR 400.7).
+    fn tag_in_exile(&self, value: u16) -> bool {
+        let exile = crate::zone::exile(self.n);
+        self.slots
+            .get(usize::from(value & 0x0FFF))
+            .is_some_and(|s| s.zone == exile && s.incarnation & 0x000F == value >> 12)
     }
 
     /// `LinkSet`: the owner must be live (CR 400.7).

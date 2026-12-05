@@ -136,6 +136,9 @@ fn change(c: &Value) -> Result<Change, Refusal> {
             let k = Keyword::of(n).ok_or_else(|| format!("Keyword::{n}"))?;
             super::statics::grantable(k).map(Change::GrantKeyword)
         }
+        Some("GrantAbility") => {
+            super::lanes::m1_l22::granted_exalted(a).unwrap_or_else(|| super::grant::change(a))
+        }
         Some("SetController") => match kind(a) {
             Some("AbilityController") => Ok(Change::Control),
             other => Err(format!("PlayerRef::{}", other.unwrap_or("?"))),

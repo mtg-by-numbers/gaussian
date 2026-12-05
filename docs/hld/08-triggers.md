@@ -243,7 +243,10 @@ served by `Program::trigger_by_routine`, never by the granting card's own
 object's controller controls the trigger (CR 603.3a) and a subject reading
 `SELF` means that object. The quiet test counts a slot with a granted chain as
 a source, so a slot that gained or lost a list is always rebuilt. Cost: one
-header word per rebuild, and nothing per slot in a game with no grant.
+header word per rebuild, and nothing per slot in a game with no grant. A
+granted "dies" or "leaves the battlefield" trigger looks back (CR 603.10a)
+through the pre-batch index like a printed one, and pends under the
+creature's controller; `gx-core/tests/granted_leaves_trigger.rs` proves it.
 
 **Built-in keyword triggered abilities.** Exalted (CR 702.83a), flanking
 (CR 702.25a) and ward (CR 702.21a) are served by the engine rather than

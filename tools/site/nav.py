@@ -35,6 +35,7 @@ TITLES = {
     "analytics.md": "Measures over time",
     "coverage.md": "Line coverage",
     "policies.md": "Bots and policies",
+    "bot-authors.md": "Writing a bot",
     "seeding.md": "Seeding",
     "state-encoding.md": "State encoding",
     "agents/README.md": "Agent skills",
@@ -96,6 +97,7 @@ TITLES = {
     "blog/22-history.md": "Turn history",
     "blog/23-cheaper-decisions.md": "Cheaper decisions",
     "blog/24-one-interface-for-nets.md": "One interface for nets",
+    "blog/25-belief-signals-mixing.md": "Belief, signals, mixing",
     "bench/README.md": "How fast is gaussian",
     "bench/methods.md": "Methods and data",
     "policy-cost.md": "Policy cost",
@@ -118,6 +120,7 @@ CLOSED = {"Contributing", "Dev agent feedback"}
 ARTICLE_GROUPS = [
     ("Why this design", ["01-gorge-lessons", "04-effects-are-routines", "13-search-primer", "09-search-copy-undo-playout",
                          "14-search-lessons-and-direction", "15-search-memory-and-payment", "17-search-knobs",
+                         "25-belief-signals-mixing",
                          "19-engine-interface-differences", "24-one-interface-for-nets",
                          "10-wire-protocol-and-clients", "12-from-reference-server-to-service"]),
     ("How it is built", ["08-building-with-agents", "23-cheaper-decisions"]),
@@ -278,7 +281,7 @@ def plan(exists, titles, reports):
 
     roadmap = [Group(None, [item(r) for r in take([
         "roadmap.md", "analytics.md", "coverage.md",
-        "policies.md", "seeding.md", "state-encoding.md", "policy-cost.md",
+        "policies.md", "seeding.md", "state-encoding.md", "policy-cost.md", "bot-authors.md",
     ])])]
 
     blog = [r for r in pages if r.startswith("blog/")]

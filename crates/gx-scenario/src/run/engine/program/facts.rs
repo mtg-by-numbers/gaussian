@@ -16,6 +16,8 @@ pub(super) struct Has {
     pub(super) unless_rules: bool,
     pub(super) combat_checks: bool,
     pub(super) player_rules: bool,
+    /// Any def's play permission (`Program::has_play_permits`, CR 601.3).
+    pub(super) play_permits: bool,
     pub(super) cost_mods: bool,
     pub(super) casting: bool,
     pub(super) entries: bool,
@@ -46,6 +48,11 @@ impl ScenarioProgram {
             rules: rule_part || any(|r| r.rules),
             combat_checks: any(|r| !r.combat_checks.is_empty()),
             player_rules: any(|r| !r.player_rules.is_empty()),
+            play_permits: any(|r| {
+                r.player_rules
+                    .iter()
+                    .any(|p| gx_prog::player_rule::kind::is_permit(p.kind))
+            }),
             cost_mods: any(|r| !r.cost_mods.is_empty()),
             casting: any(|r| !r.casting.is_empty()),
             entries: any(|r| r.entry != Entry::NONE || r.saga.read_ahead),

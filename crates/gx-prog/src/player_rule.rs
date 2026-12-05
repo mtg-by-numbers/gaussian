@@ -31,6 +31,31 @@ pub mod kind {
     /// The seat has hexproof: an opponent's spell or ability can't target it
     /// (CR 702.11c).
     pub const HEXPROOF: u8 = 4;
+    /// The seat may cast, from the top of its library, the spells
+    /// [`PlayerRule::filter`] passes (CR 601.3, 401.5); [`permit`] bits in
+    /// `n` say whether it may also look at that card any time and spend mana
+    /// of any type on the spells the filter passes.
+    pub const PLAY_FROM_TOP: u8 = 5;
+    /// The seat may cast, from its hand, the spells [`PlayerRule::filter`]
+    /// passes without paying their mana costs (CR 118.9, 601.3).
+    pub const CAST_FROM_HAND_FREE: u8 = 6;
+    /// Each turn the seat may play a land and cast one permanent spell of each
+    /// permanent type from its graveyard (CR 305.2, 601.3, 205.2a).
+    pub const PLAY_FROM_GRAVE_PER_TYPE: u8 = 7;
+
+    /// Whether `k` is one of the three play permissions (CR 601.3).
+    pub const fn is_permit(k: u8) -> bool {
+        k >= PLAY_FROM_TOP && k <= PLAY_FROM_GRAVE_PER_TYPE
+    }
+}
+
+/// The bits of a [`kind::PLAY_FROM_TOP`] rule's `n`.
+pub mod permit {
+    /// The seat may look at the top card of its library any time (CR 401.5).
+    pub const LOOK: u8 = 1;
+    /// The seat may spend mana of any type to cast the spells the filter
+    /// passes (CR 609.4b).
+    pub const ANY_MANA: u8 = 2;
 }
 
 /// One player rule of a face (CR 402.2, 305.2, 601.3e, 702.11c).
