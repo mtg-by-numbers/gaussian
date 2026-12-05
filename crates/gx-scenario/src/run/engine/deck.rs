@@ -9,10 +9,14 @@
 //! A seat's sideboard (CR 100.4) is every setup fact a lane's `sideboard`
 //! word makes ([`SIDEBOARD`]: `SEAT "Name" [N]`, cr2-seams2); the game
 //! skips those lines, so only this check reads them.
+//!
+//! A card's own copy limit ([`COPY_LIMIT`], CR 100.2a, 113.6n) and a
+//! commander's deck-construction ability ([`COMMANDER_COPY_LIMIT`], CR 903.5e)
+//! are setup facts of the same lane, also read by this check alone.
 
 use super::Mutation;
 use crate::dsl::{Arg, ExtFact, Scenario, Setup};
-use gx_prog::card::{CardId, DeckFacts, Identity, Kinds, LandTypes};
+use gx_prog::card::{CardId, CommanderBuild, CopyLimit, DeckFacts, Identity, Kinds, LandTypes};
 use gx_prog::format::{Deck, DeckError, Entry, Legality, check};
 use gx_prog::table::NameId;
 
@@ -39,6 +43,67 @@ fn land_types(subtypes: &[String]) -> LandTypes {
 
 /// The word of a setup fact that puts cards in a seat's sideboard.
 pub(super) const SIDEBOARD: &str = "sideboard";
+
+/// The word of a setup fact that sets a card's own copy limit (113.6n).
+pub(super) const COPY_LIMIT: &str = "copy-limit";
+
+/// The word of a setup fact that gives a card a deck-construction ability as
+/// a deck's commander (903.5e).
+pub(super) const COMMANDER_COPY_LIMIT: &str = "commander-copy-limit";
+
+/// Whether a setup fact's word is read by the deck check alone, so the game
+/// skips it.
+pub(super) fn deck_only(word: &str) -> bool {
+    [SIDEBOARD, COPY_LIMIT, COMMANDER_COPY_LIMIT].contains(&word)
+}
+
+/// A copy limit argument: `any` or a count.
+fn limit_of(a: &Arg) -> Option<CopyLimit> {
+    match a {
+        Arg::Word(w) if w == "any" => Some(CopyLimit::Any),
+        Arg::Int(n) => u8::try_from(*n).ok().map(CopyLimit::UpTo),
+        _ => None,
+    }
+}
+
+/// The kind bits a `commander-copy-limit` kind word names.
+fn kind_of(a: &Arg) -> Kinds {
+    match a {
+        Arg::Word(w) if w == "creature" => Kinds::CREATURE,
+        Arg::Word(w) if w == "planeswalker" => Kinds::PLANESWALKER,
+        Arg::Word(w) if w == "legendary" => Kinds::LEGENDARY,
+        Arg::Word(w) if w == "basic" => Kinds::BASIC,
+        _ => Kinds(0),
+    }
+}
+
+/// Writes each `copy-limit` and `commander-copy-limit` fact into the facts of
+/// the card it names (CR 113.6n, 903.5e), as the mutation reads them.
+fn deck_rules(sc: &Scenario, mutation: Mutation, names: &[&str], pool: &mut [DeckFacts]) {
+    for st in &sc.setup {
+        let Setup::Ext(f) = &st.item else { continue };
+        let Some((Arg::Name(n), rest)) = f.args.split_first() else {
+            continue;
+        };
+        let Some(facts) = names
+            .iter()
+            .position(|m| m == n)
+            .and_then(|i| pool.get_mut(i))
+        else {
+            continue;
+        };
+        let Some(limit) = rest.last().and_then(limit_of) else {
+            continue;
+        };
+        if f.word == COPY_LIMIT {
+            facts.copy_limit = limit;
+        } else if f.word == COMMANDER_COPY_LIMIT {
+            let kinds = rest.iter().fold(Kinds(0), |k, a| k.or(kind_of(a)));
+            facts.as_commander = CommanderBuild::Copies { kinds, limit };
+        }
+        super::mutant::cr_8_903::deck_rule(mutation, facts);
+    }
+}
 
 /// A sideboard fact's owner, card name and copies (`SEAT "Name" [N]`).
 fn sideboard(f: &ExtFact) -> Option<(u8, &str, u32)> {
@@ -175,6 +240,7 @@ pub(super) fn verdicts(
     for (slot, f) in pool.iter_mut().zip(real.unwrap_or_default()) {
         *slot = *f;
     }
+    deck_rules(sc, mutation, &names, &mut pool);
     decks
         .iter()
         .enumerate()
@@ -187,7 +253,7 @@ pub(super) fn verdicts(
                 main,
                 sideboard: side,
             };
-            let own = super::mutant::cr_8_903::deck_pool(mutation, &pool, cmdrs);
+            let own = super::mutant::cr_8_903::deck_pool(mutation, &pool, cmdrs, main);
             match check(&format, own.as_deref().unwrap_or(&pool), &deck) {
                 Ok(()) => "legal".to_string(),
                 Err(DeckError::Size(_)) => "size".to_string(),

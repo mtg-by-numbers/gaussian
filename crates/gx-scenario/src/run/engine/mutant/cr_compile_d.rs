@@ -28,6 +28,12 @@ group! {
     /// "[This card] can be your commander" is read as no ability: the deck
     /// check refuses a planeswalker commander that has it (wrong, CR 903.3a).
     CanBeCommanderDropped,
+    /// "After this phase, there is an additional combat phase" compiles to
+    /// nothing: the turn goes on to its main phase (wrong, CR 500.8).
+    AdditionalCombatDropped,
+    /// "A fights B" compiles as A fighting itself: B is dealt no damage and
+    /// A is dealt twice its power (wrong, CR 701.14a).
+    FightFirstFightsItself,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -67,6 +73,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["903.3a"],
         &["a-real-planeswalker-that-can-be-your-commander-leads-a-deck"],
     ),
+    (
+        M::AdditionalCombatDropped,
+        &["500.8"],
+        &["a-real-attack-trigger-adds-a-combat-phase-after-this-one"],
+    ),
+    (
+        M::FightFirstFightsItself,
+        &["701.14a"],
+        &["a-real-fight-each-deals-damage-equal-to-its-power"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -80,6 +96,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LoyaltyMinusAdds, "gx-compile::routine::m1p_loyalty"),
     (M::PrintedLoyaltyIsOne, "gx-front::lower::lanes::m1p_loyalty"),
     (M::CanBeCommanderDropped, "gx-compile::layout::identity"),
+    (M::AdditionalCombatDropped, "gx-compile::routine::m1p_combat"),
+    (M::FightFirstFightsItself, "gx-compile::routine::m1p_fight"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -92,5 +110,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::LoyaltyMinusAdds => "loyalty-minus-adds",
         M::PrintedLoyaltyIsOne => "printed-loyalty-is-one",
         M::CanBeCommanderDropped => "can-be-commander-dropped",
+        M::AdditionalCombatDropped => "additional-combat-dropped",
+        M::FightFirstFightsItself => "fight-first-fights-itself",
     }
 }

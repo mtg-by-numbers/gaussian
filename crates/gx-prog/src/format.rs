@@ -286,11 +286,10 @@ pub const BUILT: &[&str] = &[
     "119.1c", "119.1d", "702.124a", "702.124b", "702.124c", "702.124f", "702.124g", "702.124h",
     "702.124i", "702.124j", "702.124k", "702.124m", "800.2", "800.6", "800.7", "806.1", "806.2",
     "806.2a", "806.2b", "806.2c", "903.1", "903.2", "903.3", "903.3a", "903.4b", "903.5", "903.5a",
-    "903.5b", "903.5c", "903.5d", "903.5f", "903.7", "903.11", "903.12a", "903.12c", "903.12d",
-    "903.12e", "903.12f", "903.12g", "903.12h",
+    "903.5b", "903.5c", "903.5d", "903.5e", "903.5f", "903.7", "903.11", "903.12a", "903.12c",
+    "903.12d", "903.12e", "903.12f", "903.12g", "903.12h",
 ];
 
 /// Cells homed here and not built yet: companion needs the outside-the-game
-/// zone and a companion condition filter (702-b); a commander's own
-/// deck-construction abilities (903.5e) need the deck check to read them.
-pub const NOT_BUILT: &[&str] = &["702.139a", "702.139b", "903.5e"];
+/// zone and a companion condition filter (702-b).
+pub const NOT_BUILT: &[&str] = &["702.139a", "702.139b"];

@@ -227,21 +227,21 @@ fn active_player_is_refuses() {
 
 // --- lanes combat, fight, loyalty, created, delayed: the effects.
 
-/// `Effect::AddCombatAfterThis` (CR 500.8, 506.1).
+/// `Effect::AddCombatAfterThis` (CR 500.8, 506.1): built by the combat lane
+/// (`ADD_COMBAT`).
 #[test]
-fn add_combat_after_this_refuses() {
-    let got = refusal(Effect::AddCombatAfterThis);
-    assert_eq!(got, want("engine:m1p combat not built"));
+fn add_combat_after_this_compiles() {
+    assert_eq!(refusal(Effect::AddCombatAfterThis), None);
 }
 
-/// `Effect::Fight` (CR 701.14a).
+/// `Effect::Fight` (CR 701.14a): built by the fight lane (`FIGHT_EACH`).
 #[test]
-fn fight_refuses() {
+fn fight_compiles() {
     let got = refusal(Effect::Fight {
         a: ObjRef::Source,
         b: ObjRef::Target(0),
     });
-    assert_eq!(got, want("engine:m1p fight not built"));
+    assert_eq!(got, None);
 }
 
 /// `Effect::CreateEmblem` (CR 114.1).

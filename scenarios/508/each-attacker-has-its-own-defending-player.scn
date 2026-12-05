@@ -3,9 +3,10 @@
 # another the third, and each one's "whenever this attacks, the defending
 # player loses life" ability takes life from the seat that creature attacks,
 # not from every defending player. The fourth seat is not attacked and loses
-# nothing.
+# nothing. An ability of an attacking creature that refers to the defending
+# player means the player that creature is attacking (CR 508.5).
 scenario each-attacker-has-its-own-defending-player
-cites 508.5a
+cites 508.5 508.5a
 source cr-rule 508.5a
 seats 4
 format commander
