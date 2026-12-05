@@ -1,10 +1,9 @@
 //! A layer-7c static pump whose amount is the greatest mana value among its
-//! controller's commanders in the command zone or on the battlefield
-//! (`Op::ModPtCount` with `COUNT_CMDR_MV`; CR 202.3, 613.4c, 903.3). One
-//! commander reads in either zone, partner commanders take the maximum and
-//! not the sum (CR 903.3c), a commander leaving those zones takes its value
-//! away, and every incremental pull equals a rebuild from zero. Nothing
-//! allocates on the armed walk.
+//! controller's commanders, wherever they are
+//! (`Op::ModPtCount` with `COUNT_CMDR_MV`; CR 202.3, 613.4c, 903.3, 903.3e).
+//! One commander reads in every zone, the stack included, partner commanders
+//! take the maximum and not the sum (CR 903.3c), and every incremental pull
+//! equals a rebuild from zero. Nothing allocates on the armed walk.
 
 gx_alloc::install!();
 
@@ -188,10 +187,12 @@ fn board() -> World {
     w
 }
 
-/// CR 202.3, 613.4c, 903.3: one commander counts in the command zone or on
-/// the battlefield, and a zone change takes the value with it.
+/// CR 202.3, 613.4c, 903.3, 903.3e: a commander counts in every zone. The
+/// stack matters most: a commander being cast is there when its cost is fixed
+/// (CR 601.2a, 601.2f), and a pump that dropped for the length of the cast
+/// would move a cost that reads the pumped creature.
 #[test]
-fn one_commander_counts_in_the_command_zone_and_on_the_battlefield() {
+fn one_commander_counts_in_every_zone() {
     let mut w = board();
     w.create_in(0, 2, CMDR_A, zone::command(N));
     w.designate(2, 0);
@@ -205,15 +206,24 @@ fn one_commander_counts_in_the_command_zone_and_on_the_battlefield() {
     assert_eq!(w.pt(1), (4, 4), "still on the battlefield");
     w.assert_oracle("battlefield");
 
-    w.move_to(2, zone::exile(N));
-    w.pull();
-    assert_eq!(w.pt(1), (2, 2), "not in either zone: no mana value");
-    w.assert_oracle("exile");
-
-    w.move_to(2, zone::command(N));
-    w.pull();
-    assert_eq!(w.pt(1), (4, 4), "back in the command zone");
-    w.assert_oracle("command zone again");
+    for (z, what) in [
+        (zone::exile(N), "exile"),
+        (zone::command(N), "command zone again"),
+        (zone::stack(N), "stack"),
+        (zone::graveyard(0), "graveyard"),
+        (zone::hand(0), "hand"),
+        (zone::library(0), "library"),
+        (zone::battlefield(N), "battlefield again"),
+    ] {
+        w.move_to(2, z);
+        w.pull();
+        assert_eq!(
+            w.pt(1),
+            (4, 4),
+            "{what}: the commander's mana value still counts"
+        );
+        w.assert_oracle(what);
+    }
 }
 
 /// CR 903.3c: partner commanders are separate objects, so the amount is the
@@ -235,10 +245,15 @@ fn partner_commanders_take_the_maximum_not_the_sum() {
     assert_eq!(w.pt(1), (7, 7), "the partner on the battlefield is read");
     w.assert_oracle("a partner on the battlefield");
 
-    w.move_to(2, zone::graveyard(N));
+    w.move_to(2, zone::graveyard(0));
     w.pull();
-    assert_eq!(w.pt(1), (7, 7), "only the battlefield partner remains");
-    w.assert_oracle("one commander left");
+    assert_eq!(w.pt(1), (7, 7), "the greatest is still the partner's 5");
+    w.assert_oracle("the lesser commander in a graveyard");
+
+    w.move_to(3, zone::stack(N));
+    w.pull();
+    assert_eq!(w.pt(1), (7, 7), "the greater commander counts on the stack");
+    w.assert_oracle("the greater commander on the stack");
 }
 
 /// A permanent that is not a commander adds nothing, and the pump's source

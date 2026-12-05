@@ -52,7 +52,7 @@ pub enum Op {
     /// Layer 7c: P/T change by `p*n, t*n` for the objects matching `arg` (see
     /// [`Op::SetPtCount`] for its bits; CR 613.4c). Under [`COUNT_CMDR_MV`],
     /// `n` is the greatest mana value among the effect controller's commanders
-    /// in the command zone or on the battlefield (CR 202.3, 903.3).
+    /// in whatever zone they are (CR 202.3, 903.3, 903.3e).
     ModPtCount,
     /// Layer 7a, a characteristic-defining ability (CR 604.3, 613.4a): power
     /// and toughness become `p*n` and `t*n`, where `n` is counted as `arg`
@@ -102,9 +102,9 @@ pub const COUNT_YARD: u64 = 1 << 19;
 pub const COUNT_PLUS_YARD: u64 = 1 << 20;
 
 /// Bit 21 of a count `arg` ([`Op::ModPtCount`]): the amount is the greatest
-/// mana value among the effect controller's commanders in the command zone
-/// and on the battlefield (CR 202.3, 613.4c, 903.3). The walk reads the seat's
-/// `cmd_card` ids and each commander's zone, never the battlefield's slots.
+/// mana value among the effect controller's commanders in whatever zone they
+/// are (CR 202.3, 613.4c, 903.3, 903.3e). The walk reads the seat's `cmd_card`
+/// ids and each commander's card, never its zone or the battlefield's slots.
 pub const COUNT_CMDR_MV: u64 = 1 << 21;
 
 /// Bit 22 of a count `arg`: under [`COUNT_CMDR_MV`], add the commanders'

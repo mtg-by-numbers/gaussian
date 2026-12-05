@@ -1,5 +1,5 @@
-# The greatest mana value among a seat's commanders in the command zone or on
-# the battlefield is a layer-7c pump amount (CR 613.4c, 202.3, 903.3). With
+# The greatest mana value among a seat's commanders, wherever they are, is a
+# layer-7c pump amount (CR 613.4c, 202.3, 903.3, 903.3e). With
 # partner commanders of different mana values the amount is the maximum, never
 # the sum (CR 903.3c: the two are separate objects).
 scenario a-pump-reads-the-greatest-mana-value-among-commanders

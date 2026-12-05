@@ -135,8 +135,8 @@ pub enum Op {
     SetPtCount(u64),
     /// Layer 7c: power and toughness each change by `n`, the count `arg`
     /// names (read as [`Op::SetPtCount`]'s; CR 613.4c, 107.1a), or by the
-    /// greatest mana value among its controller's commanders in the command
-    /// zone or on the battlefield (`COUNT_CMDR_MV`; CR 202.3, 903.3).
+    /// greatest mana value among its controller's commanders in whatever
+    /// zone they are (`COUNT_CMDR_MV`; CR 202.3, 903.3, 903.3e).
     ModPtCount(u64),
     /// Layer 7c: power and toughness each double the value the walk holds
     /// (CR 613.4c, 613.8b).

@@ -1,5 +1,5 @@
 //! A static pump of the greatest mana value among the controller's commanders
-//! in the command zone and on the battlefield compiles to the layer-7c counted
+//! (the release's command-zone and battlefield union) compiles to the layer-7c counted
 //! part with [`COUNT_CMDR_MV`] (CR 202.3, 613.4c, 903.3); any other maximum
 //! keeps `engine:static amount`. Hand-built IR.
 

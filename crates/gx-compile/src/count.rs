@@ -11,7 +11,7 @@
 //! | 18 | `COUNT_HAND`: the cards in the ability controller's hand (CR 402.1) |
 //! | 19 | `COUNT_YARD`: cards in graveyards, not battlefield permanents (CR 404.1) |
 //! | 20 | `COUNT_PLUS_YARD`: battlefield permanents and graveyard cards (CR 107.1a) |
-//! | 21 | `COUNT_CMDR_MV`: the greatest mana value among the controller's commanders in the command zone or on the battlefield (CR 202.3, 903.3) |
+//! | 21 | `COUNT_CMDR_MV`: the greatest mana value among the controller's commanders in whatever zone they are (CR 202.3, 903.3, 903.3e) |
 //! | 23 | `COUNT_UNTAPPED`: the counted objects are untapped (CR 110.5) |
 //! | 24 | `COUNT_OTHER_SOURCE`: the count excludes the effect's source (CR 611.3a) |
 //! | 25 | `COUNT_OTHER_ATTACHED`: the count excludes the object the source is attached to (CR 301.5f, 303.4m) |
@@ -47,8 +47,8 @@ pub const COUNT_YARD: u64 = 1 << 19;
 pub const COUNT_PLUS_YARD: u64 = 1 << 20;
 
 /// Bit 21: the greatest mana value among the effect controller's commanders
-/// in the command zone and on the battlefield (`gx_view::ce::part::COUNT_CMDR_MV`, CR 202.3,
-/// 903.3), read as a layer-7c pump.
+/// in whatever zone they are (`gx_view::ce::part::COUNT_CMDR_MV`, CR 202.3, 903.3, 903.3e),
+/// read as a layer-7c pump.
 pub const COUNT_CMDR_MV: u64 = 1 << 21;
 
 /// Bits 16..18: the counted objects are the effect controller's (CR 109.5).
@@ -189,10 +189,17 @@ pub fn pump(power: &Value, toughness: &Value, st: &Subtypes) -> Option<u64> {
 }
 
 /// The `arg` of the greatest mana value among the effect controller's
-/// commanders in the command zone and on the battlefield (CR 202.3, 903.3),
+/// commanders in whatever zone they are (CR 202.3, 903.3, 903.3e),
 /// when `v` is exactly `Expr::Most(ManaValue, Union[command, battlefield])`
 /// and each arm is "a commander you own". Any other set, property or
 /// aggregation is `None`.
+///
+/// The union is how the parser release reads "the greatest mana value among
+/// your commanders", a text that names no zone; the count therefore reads the
+/// commander wherever it is (CR 903.3e). No static pump in the release names
+/// the two zones in its text (CR 903.3d would then hold it to them); when the
+/// release tells the two texts apart, this takes the unzoned set and the
+/// zoned one gets its own bit.
 fn commander_mv(v: &Value) -> Option<u64> {
     let Value::Expr(e) = v else {
         return None;
