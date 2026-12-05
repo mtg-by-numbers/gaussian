@@ -463,6 +463,8 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         C::EventSubjectIs(f) => super::m1z_13::event_subject_is(f, c, t)?,
         // CR 500.1, 603.4 (seam M1-combat): built by M1Z-8.
         C::DuringStep(_) => return Err("engine:condition not built".into()),
+        // CR 102.1 (seam M1P): built by the history lane.
+        C::ActivePlayerIs(_) => return super::m1p::history::not_built(),
     })
 }
 

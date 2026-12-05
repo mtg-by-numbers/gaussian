@@ -130,6 +130,27 @@ pub enum Counter {
     /// Charge (CR 122.1: a counter with no rules meaning of its own; a
     /// Spacecraft's station counters are charge counters, 722.2).
     Charge,
+    // M1P-0b (seam M1P)
+    /// Gold (CR 122.1: no rules meaning of its own).
+    Gold,
+    /// Soul (CR 122.1: no rules meaning of its own).
+    Soul,
+    /// Incubation (CR 122.1: no rules meaning of its own).
+    Incubation,
+    /// Fellowship (CR 122.1: no rules meaning of its own).
+    Fellowship,
+    /// Divinity (CR 122.1: no rules meaning of its own).
+    Divinity,
+    /// Revival (CR 122.1: no rules meaning of its own).
+    Revival,
+    /// Wish (CR 122.1: no rules meaning of its own).
+    Wish,
+    /// Bait (CR 122.1: no rules meaning of its own).
+    Bait,
+    /// Stash (CR 122.1: no rules meaning of its own).
+    Stash,
+    /// Loyalty (CR 122.1, 306.5b).
+    Loyalty,
 }
 
 /// What damage is dealt to (CR 120.1).
@@ -442,6 +463,39 @@ pub enum Effect {
     /// Destroy, and the permanents can't be regenerated: no regeneration
     /// shield applies to this destruction (CR 701.8, 701.19c).
     DestroyNoRegen(ObjSet),
+    // M1P-0b (seam M1P)
+    /// After this phase, an additional combat phase happens (CR 500.8, 506.1).
+    AddCombatAfterThis,
+    /// `a` and `b` fight: each deals damage equal to its power to the other
+    /// (CR 701.14a).
+    Fight {
+        /// The first fighter.
+        a: ObjRef,
+        /// The second fighter.
+        b: ObjRef,
+    },
+    /// The controller gets an emblem with the ability (CR 114.1).
+    CreateEmblem(Box<crate::ability::Ability>),
+    /// Put the creatures passing `from` onto the battlefield attacking
+    /// (CR 508.4).
+    PutAttacking {
+        /// What is put onto the battlefield attacking.
+        from: Filter,
+    },
+    /// If an object of the set would die this turn, exile it instead
+    /// (CR 614.1a).
+    DieExileThisTurn(ObjSet),
+    /// Return the objects of `set` at the beginning of the next end step,
+    /// under their owner's control when `under_owner` (CR 603.7, 610.3).
+    ReturnAtNextEndStep {
+        /// The objects returned.
+        set: ObjSet,
+        /// They return under their owner's control.
+        under_owner: bool,
+    },
+    /// Damage to the objects of `set` is prevented this turn, only combat
+    /// damage when `combat_only` (CR 615.1a).
+    PreventToObject(Box<crate::shield::PreventToObject>),
 }
 
 /// An ability's announced targets and its effects in order.

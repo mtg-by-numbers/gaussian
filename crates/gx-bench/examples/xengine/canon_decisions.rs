@@ -25,6 +25,7 @@ use gx_state::store::d09_sba::SbaFrame;
 use gx_state::store::{ObjRef, resolve};
 use gx_state::zone;
 use gx_view::ce::part::Program;
+use gx_view::derive::Buffer;
 use gx_view::repl_index;
 use gx_view::sba_cand::obj as sba_obj;
 
@@ -140,7 +141,7 @@ impl<P: Program> CanonSession<'_, P> {
             }
             let last_unasked = unasked_groups == 1;
             if self
-                .blocker_cands(cr_ref, slot, &rows[i..j], has_done)
+                .blocker_cands(cr_ref, slot, (&rows[i..j], &rows[j..], asked), has_done)
                 .is_none()
             {
                 return Ok(Outcome::Decision(d));
@@ -180,7 +181,7 @@ impl<P: Program> CanonSession<'_, P> {
         &mut self,
         cr_ref: u16,
         slot: u16,
-        rows: &[BlockerRow],
+        (rows, later, asked): (&[BlockerRow], &[BlockerRow], &[u16]),
         allow_none: bool,
     ) -> Option<()> {
         let flags = owner_flag(self.owner_of(slot));
@@ -194,11 +195,27 @@ impl<P: Program> CanonSession<'_, P> {
                 self.stop_with(ExceptionClass::Unencodable, "attacker has no ref");
                 return None;
             };
+            // A NO_BLOCK pick is final, so a block on a menace attacker with
+            // no blocker yet is offered only while a creature not yet asked
+            // can be its second blocker (CR 509.1b, 702.111b).
+            let partner = later.iter().any(|l| l.4 == arow && !asked.contains(&l.0));
+            if !partner && self.menace_unblocked(atk_slot, atk_ref) {
+                continue;
+            }
             self.cands.push(Cand {
                 code: pack(act::BLOCK, cr_ref, atk_ref, 0, flags),
                 native_idx: ni,
                 native_code: nc,
             });
+        }
+        if self.cands.is_empty() && !allow_none {
+            // The engine withholds DONE for a duty only this block could meet
+            // (a menace attacker's second blocker): no re-ask can serve it.
+            self.stop_with(
+                ExceptionClass::Unencodable,
+                "menace second blocker unreachable with DONE withheld",
+            );
+            return None;
         }
         if allow_none {
             self.cands.push(Cand {
@@ -208,6 +225,20 @@ impl<P: Program> CanonSession<'_, P> {
             });
         }
         Some(())
+    }
+
+    /// Whether the attacker in `atk_slot` has menace (702.111b) and no
+    /// blocker declared yet in this walk.
+    fn menace_unblocked(&mut self, atk_slot: u16, atk_ref: u16) -> bool {
+        if self.views.declared.iter().any(|p| p.other == atk_ref) {
+            return false;
+        }
+        if gx_view::chars::pull(&*self.g, &mut *self.d, self.book, &mut *self.x).is_err() {
+            return false;
+        }
+        let v = self.d.view();
+        gx_view::chars::get(&v, usize::from(atk_slot))
+            .is_some_and(|e| gx_view::chars::keywords(&e) & gx_view::chars::kw::MENACE != 0)
     }
 
     pub(super) fn handle_trigger_order(&mut self, d: Decision) -> Result<Outcome, StepError> {
