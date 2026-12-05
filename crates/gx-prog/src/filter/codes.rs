@@ -28,6 +28,9 @@ pub mod prop {
     /// The mana symbols of the colours in the mask the operand's high byte
     /// holds, among the object's mana cost (CR 700.5, devotion).
     pub const PIPS: u8 = 13;
+    /// The seat or planeswalker the object attacks now, nothing for a battle
+    /// or a non-attacker (CR 120.3, 506.3, 508.1b, 608.2b).
+    pub const ATTACKED: u8 = 14;
 }
 
 /// `FOR_EACH_SEAT`'s `filter` codes: which seats the loop visits, in turn

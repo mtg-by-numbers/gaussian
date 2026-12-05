@@ -5,7 +5,9 @@
 //! (`dsl::words::cr2_combat::TRIGGERS`).
 
 use super::ability::{ABILITIES, ABILITY_ROUTINES};
-use super::{Ids, Row, STATIC_ROUTINES, ScenarioProgram, TriggerWord, pips, routine, words};
+use super::{
+    Ids, Row, STATIC_ROUTINES, ScenarioProgram, TRIGGER_ROUTINES, TriggerWord, pips, routine, words,
+};
 use crate::dsl::{Def, LayerScope, Restriction, Scope};
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_combat::M;
@@ -14,7 +16,7 @@ use crate::run::engine::mutant::pb3a::M as Pb3aM;
 use gx_core::control::combat::require::GOAD;
 use gx_prog::combat::{Check as CombatCheck, Kind as CheckKind, Scope as CheckScope};
 use gx_prog::filter::Filter as ProgFilter;
-use gx_prog::spell::{On, seat, this};
+use gx_prog::spell::{Cond, On, cond, seat, this};
 use gx_view::ce::part::{Filter, Op, Part, Rel, Static, layer, static_cond, zone_bit};
 use gx_view::chars::ch_flag;
 
@@ -261,12 +263,22 @@ pub(super) fn row(
             CheckKind::BlockCost => mutation == Mutation::Cr2Combat(M::BlockCostDropped),
             // `BlockedByIgnored`: the check never reaches the declaration.
             CheckKind::CantBeBlockedBy => mutation == Mutation::Cr2Combat(M::BlockedByIgnored),
+            // `MaxBlockersIgnored`: the limit never reaches the declaration.
+            CheckKind::MaxBlockers => {
+                mutation
+                    == Mutation::M1L22(crate::run::engine::mutant::m1_l22::M::MaxBlockersIgnored)
+            }
             CheckKind::None => true,
         };
         if drop {
             continue;
         }
         let cost = match &c.pips {
+            // A blocker limit's count is a plain number, in the first pip byte.
+            Some(s) if c.kind == CheckKind::MaxBlockers => {
+                let n = s.parse::<u8>().map_err(|_| format!("max-blockers {s}"))?;
+                [n, 0, 0, 0, 0, 0, 0, 0]
+            }
             Some(s) => pips(s, false)?,
             None => [0; 8],
         };
@@ -484,6 +496,40 @@ fn link_cant(
     Ok(())
 }
 
+/// The trigger-time test of `if-had-counters` (CR 603.10a, 603.4), as
+/// `gx-compile` writes it, on every triggered ability of the def:
+/// `SUBJECT_HAD_COUNTERS`. `HadCountersAlwaysTrue` writes none, so the
+/// trigger fires for any creature that leaves, and so does
+/// `InterveningOnResolveOnly` (the test is the row's alone, never run again
+/// as the ability resolves).
+fn link_had_counters(
+    p: &mut ScenarioProgram,
+    defs: &[&Def],
+    mutation: Mutation,
+) -> Result<(), (usize, String)> {
+    let always = Mutation::M1L22(crate::run::engine::mutant::m1_l22::M::HadCountersAlwaysTrue);
+    if mutation == always || mutation == Mutation::InterveningOnResolveOnly {
+        return Ok(());
+    }
+    for (i, d) in defs
+        .iter()
+        .enumerate()
+        .filter(|(_, d)| d.cr2_combat.had_counters)
+    {
+        for k in 0..d.triggered.len() {
+            let rid = TRIGGER_ROUTINES + (i * ABILITIES + k) as u16;
+            let c = Cond {
+                kind: cond::SUBJECT_HAD_COUNTERS,
+                ..Cond::NONE
+            };
+            if p.conds.insert(rid, c).is_some() {
+                return Err((i, "the trigger already has a condition".into()));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The `combat` lane's links between rows, after every row is built.
 pub(super) fn link(
     p: &mut ScenarioProgram,
@@ -492,6 +538,7 @@ pub(super) fn link(
     mutation: Mutation,
 ) -> Result<(), (usize, String)> {
     link_cant(p, defs, mutation)?;
+    link_had_counters(p, defs, mutation)?;
     for (i, d) in defs.iter().enumerate() {
         // The goad and unblockable parts follow the spell's other effect
         // parts (CR 701.15b).

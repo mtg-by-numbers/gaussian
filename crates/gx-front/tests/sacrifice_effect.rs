@@ -30,13 +30,13 @@ fn sac_op(players: &str, objects: &str, choose: &str) -> Value {
 fn sacrifice_registers_its_kinds() {
     assert!(sacrifice::KINDS.contains(&"Operation::Sacrifice"));
     assert!(sacrifice::KINDS.contains(&"Count::AsManyAsCan"));
-    assert_eq!(sacrifice::VERSION, "sacrifice/1");
+    assert_eq!(sacrifice::VERSION, "sacrifice/2");
     let f = families::ALL
         .iter()
         .find(|f| f.name == "sacrifice")
         .expect("the sacrifice family is registered");
     assert_eq!(f.kinds, sacrifice::KINDS);
-    assert_eq!(f.version, "sacrifice/1");
+    assert_eq!(f.version, "sacrifice/2");
 }
 
 /// CR 701.21a, 101.4: `choose: null` and `AsManyAsCan(1)` lower to `Effect::Sacrifice`.
@@ -96,9 +96,29 @@ fn sacrifice_count_past_one_and_non_battlefield_set_refuse() {
         r#"{"AsManyAsCan":{"kind":"Constant","args":2}}"#,
     );
     assert_eq!(
-        ability::effect(&two).err().as_deref(),
-        Some("shape:sacrifice count")
+        ability::effect(&two),
+        Ok(Effect::SacrificeN {
+            players: PlayerSet::All,
+            set: ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter: Filter::AllOf(vec![Filter::Permanent, Filter::Type(CardType::Creature)]),
+            },
+            count: 2,
+        })
     );
+
+    for n in [0, 128] {
+        let out = sac_op(
+            r#"{"kind":"All"}"#,
+            BF_CREATURES,
+            &format!(r#"{{"AsManyAsCan":{{"kind":"Constant","args":{n}}}}}"#),
+        );
+        assert_eq!(
+            ability::effect(&out).err().as_deref(),
+            Some("shape:sacrifice count")
+        );
+    }
 
     let x_count = sac_op(
         r#"{"kind":"All"}"#,
@@ -142,6 +162,7 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
         // `ChooseObjects` + `Move` lowers to `ChooseMove`, whose count is the
         // same "a"; a put from a hand takes exactly one card (`upto: 1`).
         Effect::Sacrifice { one: true, .. }
+        | Effect::SacrificeN { .. }
         | Effect::ChooseMove { .. }
         | Effect::PutFromHand { upto: 1, .. } => true,
         Effect::If {

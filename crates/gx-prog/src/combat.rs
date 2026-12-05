@@ -38,6 +38,10 @@ pub enum Kind {
     /// Attackers in scope can't be blocked by blockers that pass [`Check::by`]
     /// (CR 509.1b), when they also pass [`Check::who`].
     CantBeBlockedBy = 6,
+    /// Attackers in scope that pass [`Check::who`] can't be blocked by more
+    /// than `n` creatures (CR 509.1b): `n` is the check's first pip byte
+    /// ([`Check::pips`]`[0]`, at least 1).
+    MaxBlockers = 7,
 }
 
 /// Which creatures or pairs a combat check applies to, relative to its source

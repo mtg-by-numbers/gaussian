@@ -9,7 +9,8 @@
 //! more X") on their `chars` entries, phased-out permanents excepted (CR
 //! 702.26b), and compares the count with the row's value. A
 //! [`cond::SOURCE`] tests the source's own entry, a [`cond::OPPONENTS`]
-//! counts the controller's opponents still in the game, and a
+//! counts the controller's opponents still in the game, the three of
+//! [`compare`] set the controller against the other seats, and a
 //! [`cond::CHOSEN_WORD`] reads the source's word mark (CR 607.2m, 614.12b).
 //! The filter reads the
 //! context's controller and source (`FilterCx`), so "you control" and
@@ -19,6 +20,8 @@
 //! count reads every slot once and tests the filter on those in use; a
 //! source test one entry. `chars` must be pulled by the caller, as the
 //! observe step does before it tests a subject.
+
+mod compare;
 
 use gx_prog::filter::{self as pf, FilterCx, cmp};
 use gx_prog::spell::{Cond, cond, tally};
@@ -46,6 +49,22 @@ fn compare(n: i32, c: u8, value: i16) -> bool {
 /// of the source, live or kept when it departed (D-ARCH1).
 fn gift_promised<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> bool {
     gx_state::facts::get(crate::facts::of(g, None, source), gx_state::facts::GIFT) != 0
+}
+
+/// Whether the object `ev` moves had a counter as it last existed (CR 603.10a,
+/// 122.1): a look-back event is matched before its batch is written, so the
+/// slot still holds the cells (an inline one or the spill chain).
+fn had_counters<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
+    if ev.event_kind() != Some(K::ZoneMove) {
+        return false;
+    }
+    let r = g.regions();
+    gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a))
+        .and_then(|si| r.slots.get(usize::from(si)))
+        .is_some_and(|s| {
+            s.stack_source == 0
+                && (s.counters_0 | s.counters_1 | s.counters_2 != 0 || s.spill != zone::END)
+        })
 }
 
 /// Whether the source is the Ring-bearer: a live battlefield permanent with
@@ -295,9 +314,14 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             ev.is_some_and(|e| compare(e.c().min(i32::MAX as u32) as i32, c.cmp, c.value))
         }
         cond::GIFT_PROMISED => gift_promised(g, source),
+        cond::SUBJECT_HAD_COUNTERS => ev.is_some_and(|e| had_counters(g, e)),
         cond::KICKED => kicked(g, source, c.value),
         cond::ECHO => crate::act::echo::due(g, source, ctl),
         cond::OPPONENTS => compare(opponents(g, ctl), c.cmp, c.value),
+        // CR 603.4: the controller against the other seats.
+        cond::OPP_MORE_LIFE | cond::OPP_MORE_COUNT | cond::HIGHEST_OF => {
+            compare::holds(g, &v, prog, c, &cx, ctl)
+        }
         // CR 603.2: "the Nth time this turn", counted after the event's own
         // fold. A draw is one card (121.2), so the tally is the count; life
         // gained is the event's points (119.9), so a first gain (n = 1) holds

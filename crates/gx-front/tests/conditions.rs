@@ -1,0 +1,227 @@
+//! The conditions the M1 cards test (CR 603.4, 602.5b, 903.7, 202.3), through
+//! `lower::judge` (the census path). Each JSON shape is the release's own
+//! for the Oracle id named beside it: "if an opponent has more life than you"
+//! and "if an opponent controls more creatures than you" (64f5689d), "if you
+//! control the artifact with the highest mana value or tied" (0c7ba712), a
+//! count of the opponents with more cards in hand (ab41243d) and "activate
+//! only if your life total is at least 7 greater than your starting life
+//! total" (e4bacf1b). The monarch test (f63c2438) is not lowered: no routine
+//! op reads a seat's designation.
+
+gx_alloc::install!();
+
+use gx_front::census::Schema;
+use gx_front::json;
+use gx_front::lower;
+use gx_front::ogram::{self, FaceRec};
+use gx_ir::ability::{Ability, ActCond};
+use gx_ir::arith::Expr;
+use gx_ir::effect::Effect;
+use gx_ir::filter::{Filter, Prop, Zone};
+use gx_ir::flow::{Cond, Measure};
+use gx_ir::value::Value as Num;
+
+const ENTERS: &str = r#"{"ZoneChange":{"from":null,"objects":{"args":{"kind":"Source"},"kind":"SameObject"},"to":"Battlefield"}}"#;
+const UPKEEP: &str = r#"{"Turn":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"point":"UpkeepBegins"}}"#;
+
+/// "You gain 5 life": the effect every trigger below runs.
+fn gain(amount: &str) -> String {
+    format!(
+        r#"{{"args":{{"operation":{{"args":{{"amount":{amount},"players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}}}},"kind":"GainLife"}},"result":4294967295}},"kind":"Effect"}}"#
+    )
+}
+
+const FIVE: &str = r#"{"args":5,"kind":"Constant"}"#;
+
+/// 64f5689d: an opponent has more life than you.
+const MORE_LIFE: &str = r#"{"args":{"binding":0,"condition":{"args":{"left":{"args":{"number":"Life","player":{"args":0,"kind":"Bound"}},"kind":"PlayerNumber"},"test":{"args":{"comparison":"Greater","value":{"args":{"number":"Life","player":{"kind":"AbilityController"}},"kind":"PlayerNumber"}},"kind":"Compare"}},"kind":"Compare"},"players":{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}},"kind":"ExistsPlayer"}"#;
+
+/// 64f5689d: an opponent controls more creatures than you.
+const MORE_CREATURES: &str = r#"{"args":{"binding":0,"condition":{"args":{"left":{"args":{"args":{"filter":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"args":{"args":0,"kind":"Bound"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"},"kind":"CountObjects"},"test":{"args":{"comparison":"Greater","value":{"args":{"args":{"filter":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"},"kind":"CountObjects"}},"kind":"Compare"}},"kind":"Compare"},"players":{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}},"kind":"ExistsPlayer"}"#;
+
+/// 0c7ba712: you control the artifact with the highest mana value, or tied.
+const HIGHEST: &str = r#"{"args":{"filter":{"args":{"among":{"args":{"filter":{"args":"Artifact","kind":"CardType"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"},"highest":true,"property":"ManaValue"},"kind":"Extreme"},"minimum":1,"player":{"kind":"AbilityController"}},"kind":"Controls"}"#;
+
+/// ab41243d: the number of opponents with more cards in hand than you.
+const HAND_COUNT: &str = r#"{"args":{"args":[{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"},{"args":{"binding":0,"condition":{"args":{"left":{"args":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"args":0,"kind":"Bound"},"kind":"One"},"zone":"Hand"}}},"kind":"Zone"},"kind":"CountObjects"},"test":{"args":{"comparison":"Greater","value":{"args":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Hand"}}},"kind":"Zone"},"kind":"CountObjects"}},"kind":"Compare"}},"kind":"Compare"}},"kind":"Matching"}],"kind":"Intersection"},"kind":"CountPlayers"}"#;
+
+/// e4bacf1b: the activation condition, "life at least 7 over the start".
+fn start_cond(cmp: &str) -> String {
+    format!(
+        r#"{{"args":{{"left":{{"args":{{"number":"Life","player":{{"kind":"AbilityController"}}}},"kind":"PlayerNumber"}},"test":{{"args":{{"comparison":"{cmp}","value":{{"args":[{{"args":{{"kind":"AbilityController"}},"kind":"StartingLife"}},{{"args":7,"kind":"Constant"}}],"kind":"Add"}}}},"kind":"Compare"}}}},"kind":"Compare"}}"#
+    )
+}
+
+fn trigger(event: &str, intervening: &str, effect: &str) -> String {
+    format!(
+        r#"{{"args":{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{effect}]}},"event":{event},"intervening_if":{intervening},"limits":{{"per_turn":null,"total":null}}}},"kind":"Triggered"}}"#
+    )
+}
+
+fn activated(condition: &str) -> String {
+    format!(
+        r#"{{"args":{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{}]}},"cost":{{"parts":["TapSymbol"]}},"limits":{{"activators":null,"condition":{condition},"keyword":null,"modifiers":[],"once":false,"once_each_turn":false,"sorcery":true}},"origin":"Ordinary"}},"kind":"Activated"}}"#,
+        gain(FIVE)
+    )
+}
+
+fn creature(ability: &str) -> String {
+    format!(
+        r#"{{"abilities":[{ability}],"characteristics":{{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{{"Generic":5}}],"power_toughness":[4,4],"subtypes":["Angel"],"supertypes":[]}}}}"#
+    )
+}
+
+fn face_rec(card: &str) -> FaceRec {
+    FaceRec {
+        oracle_id: "00000000-0000-0000-0000-000000000000".into(),
+        name: "Stub Condition Angel".into(),
+        pool: true,
+        layout: "normal".into(),
+        status: "unique".into(),
+        readings: 1,
+        face_index: 0,
+        printed_pt: "Known".into(),
+        card: json::parse(card.as_bytes()).expect("sample JSON parses"),
+    }
+}
+
+/// The census verdict of the face, or `None` with no release.
+fn judge(card: &str) -> Option<Result<lower::Lowered, Vec<String>>> {
+    let Some(dir) = ogram::default_dir() else {
+        println!("conditions: SKIP: {}", ogram::ABSENT);
+        return None;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema");
+    Some(lower::judge(&schema, &face_rec(card)))
+}
+
+/// The leading effect of the one triggered ability a creature lowers to.
+fn leading(card: &str) -> Option<Effect> {
+    let l = judge(card)?.expect("the face lowers through the census");
+    let Ability::Triggered { body, .. } = &l.card.abilities[0] else {
+        panic!("not a triggered ability: {:?}", l.card.abilities[0]);
+    };
+    Some(body.effects[0].clone())
+}
+
+/// CR 603.4, 119.1: "if an opponent has more life than you".
+#[test]
+fn an_opponent_with_more_life_lowers_to_a_measure_of_life() {
+    let card = creature(&trigger(ENTERS, MORE_LIFE, &gain(FIVE)));
+    let Some(e) = leading(&card) else { return };
+    assert_eq!(e, Effect::Intervening(Cond::OpponentHasMore(Measure::Life)));
+}
+
+/// CR 603.4: "if an opponent controls more creatures than you": the counted
+/// set's zone, what it holds and "you control", read for each seat.
+#[test]
+fn an_opponent_with_more_creatures_lowers_to_a_measure_of_a_count() {
+    let card = creature(&trigger(ENTERS, MORE_CREATURES, &gain(FIVE)));
+    let Some(Effect::Intervening(Cond::OpponentHasMore(Measure::Count(Filter::AllOf(v))))) =
+        leading(&card)
+    else {
+        panic!("not a count measure");
+    };
+    assert_eq!(v[0], Filter::Zone(Zone::Battlefield));
+    assert!(format!("{v:?}").contains("Controller(You)"), "{v:?}");
+}
+
+/// CR 603.4: the two sides must be one measure of two players. A bound side
+/// that is another measure, a comparison other than `Greater` and a
+/// condition on the controller alone refuse by shape.
+#[test]
+fn an_opponent_condition_of_another_shape_refuses() {
+    let less = MORE_LIFE.replace(r#""comparison":"Greater""#, r#""comparison":"Less""#);
+    let mixed = MORE_CREATURES.replace(
+        r#""args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"},"kind":"Permanent""#,
+        r#""args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"},{"args":"Artifact","kind":"CardType"}],"kind":"AllOf"},"kind":"Permanent""#,
+    );
+    let unbound = MORE_LIFE.replace(
+        r#"{"args":0,"kind":"Bound"}"#,
+        r#"{"kind":"AbilityController"}"#,
+    );
+    for (what, c) in [("less", less), ("mixed", mixed), ("unbound", unbound)] {
+        let Some(r) = judge(&creature(&trigger(ENTERS, &c, &gain(FIVE)))) else {
+            return;
+        };
+        assert!(r.is_err(), "{what} lowered");
+    }
+}
+
+/// CR 603.4, 202.3: "if you control the artifact with the highest mana value
+/// or tied".
+#[test]
+fn the_highest_of_a_set_lowers_with_its_property_and_set() {
+    let card = creature(&trigger(UPKEEP, HIGHEST, &gain(FIVE)));
+    let Some(Effect::Intervening(Cond::HighestAmong(p, Filter::AllOf(v)))) = leading(&card) else {
+        panic!("not a highest-among condition");
+    };
+    assert_eq!(p, Prop::ManaValue);
+    assert_eq!(v[0], Filter::Zone(Zone::Battlefield));
+}
+
+/// CR 202.3: the lowest, and a count other than one, stay refused.
+#[test]
+fn the_lowest_and_other_counts_refuse() {
+    let lowest = HIGHEST.replace(r#""highest":true"#, r#""highest":false"#);
+    let two = HIGHEST.replace(r#""minimum":1"#, r#""minimum":2"#);
+    for c in [lowest, two] {
+        let Some(r) = judge(&creature(&trigger(UPKEEP, &c, &gain(FIVE)))) else {
+            return;
+        };
+        assert!(r.is_err());
+    }
+}
+
+/// CR 603.4: the number of opponents with more cards in hand than you, read
+/// as an amount (the hand is "owned by").
+#[test]
+fn a_count_of_opponents_with_more_lowers_to_an_expression() {
+    let card = creature(&trigger(UPKEEP, "null", &gain(HAND_COUNT)));
+    let Some(Effect::GainLife(_, Num::Expr(e))) = leading(&card) else {
+        panic!("not an expression amount");
+    };
+    let Expr::OpponentsWithMore(Measure::Count(Filter::AllOf(v))) = *e else {
+        panic!("not a count of opponents");
+    };
+    assert_eq!(v[0], Filter::Zone(Zone::Hand));
+    assert!(format!("{v:?}").contains("Owner(You)"), "{v:?}");
+}
+
+/// CR 602.5b, 903.7: "activate only if your life total is at least 7 greater
+/// than your starting life total".
+#[test]
+fn the_activation_condition_over_the_starting_life_lowers() {
+    let Some(r) = judge(&creature(&activated(&start_cond("GreaterOrEqual")))) else {
+        return;
+    };
+    let l = r.expect("the face lowers through the census");
+    let Ability::Activated { limits, .. } = &l.card.abilities[0] else {
+        panic!("not an activated ability");
+    };
+    assert_eq!(limits.cond, Some(ActCond::LifeAtLeastAboveStart(7)));
+    assert!(limits.sorcery);
+}
+
+/// CR 602.5b: another comparison (more than 7, not at least) is a different
+/// restriction, and stays refused.
+#[test]
+fn another_comparison_against_the_starting_life_refuses() {
+    let Some(r) = judge(&creature(&activated(&start_cond("Greater")))) else {
+        return;
+    };
+    assert!(r.is_err());
+}
+
+/// CR 726: the monarch test keeps its refusal by kind (item 4 is not built).
+#[test]
+fn the_monarch_test_still_refuses() {
+    let monarch = r#"{"args":{"condition":{"args":{"player":{"kind":"AbilityController"},"state":"Monarch"},"kind":"PlayerState"},"otherwise":{"instructions":[]},"then":{"instructions":[]}},"kind":"If"}"#;
+    let ab = trigger(UPKEEP, "null", monarch);
+    let Some(r) = judge(&creature(&ab)) else {
+        return;
+    };
+    let Err(e) = r else { panic!("lowered") };
+    assert!(e.iter().any(|k| k == "Condition::PlayerState"), "{e:?}");
+}

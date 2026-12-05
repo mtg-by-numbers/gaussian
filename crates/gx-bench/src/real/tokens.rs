@@ -3,7 +3,7 @@
 //!
 //! [`link`] gives every distinct token face the cards' routines create one
 //! card id of its own past the cards (deduplicated per program by its
-//! recipe), appends its row, and writes that id over each `CREATE_TOKEN`
+//! recipe and whether it enters tapped), appends its row, and writes that id over each `CREATE_TOKEN`
 //! placeholder (`#J`, the routine's J-th token-making effect). Names: a
 //! card's name id is its card id; a token's is the card id of the first
 //! token face with the same name (CR 111.4: two recipes with the same
@@ -45,7 +45,7 @@ fn patch(ops: &mut [Op], ids: &[u16]) -> Result<(), String> {
 /// The program's token faces under construction.
 #[derive(Default)]
 struct Table {
-    ids: BTreeMap<TokenFace, u16>,
+    ids: BTreeMap<(TokenFace, bool), u16>,
     names: BTreeMap<String, u32>,
     rows: Vec<Row>,
     row_names: Vec<u32>,
@@ -53,11 +53,13 @@ struct Table {
 
 impl Table {
     fn id(&mut self, f: &Face, first: usize) -> Result<u16, String> {
-        if let Some(&id) = self.ids.get(&f.key) {
+        // A tapped and an untapped token of one recipe are two faces (CR 614.1d).
+        let key = (f.key.clone(), f.tapped);
+        if let Some(&id) = self.ids.get(&key) {
             return Ok(id);
         }
         let id = u16::try_from(first + self.rows.len() + 1).map_err(|e| e.to_string())?;
-        self.ids.insert(f.key.clone(), id);
+        self.ids.insert(key, id);
         let name = *self.names.entry(f.name.clone()).or_insert(u32::from(id));
         self.rows.push((*f.row).clone());
         self.row_names.push(name);

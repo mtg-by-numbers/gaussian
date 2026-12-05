@@ -140,6 +140,8 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             0
         },
         protector: crate::chosen::protector_cx(cx.g, f, source),
+        // CR 510.2: the source's damage seats, read only for the history atom.
+        mark: crate::target::mark_of(cx.g, f, source),
         // CR 107.3a: the X the resolving spell or ability announced.
         x,
         ..FilterCx::default()

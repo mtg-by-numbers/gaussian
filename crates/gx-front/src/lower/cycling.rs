@@ -39,10 +39,13 @@ pub const KINDS: &[&str] = &[
     "Ability::Scoped",
     "ActivationOrigin::Cycling",
     "DiscardKind::Cycling",
+    // "This spell can't be countered": the `Prohibit` of the stack scope
+    // (CR 101.2), whose action is the schema's `ObjectAction::Counter`.
+    "ObjectAction::Counter",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cycling/1";
+pub const VERSION: &str = "cycling/2";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -62,6 +65,66 @@ fn zone(x: &Value) -> Result<ScopeZone, Refusal> {
             None => Err(shape("scoped zone")),
         },
         _ => Err(shape("scoped zones")),
+    }
+}
+
+/// Whether the scope's zone is the stack alone (CR 113.6e).
+fn stack_scope(x: &Value) -> bool {
+    matches!(field(x, "zones").arr().unwrap_or(&[]), [z] if z.str() == Some("Stack"))
+}
+
+/// Whether `c` is a `Prohibit` of the counter action (CR 101.2).
+fn prohibits_counter(c: &Value) -> bool {
+    if kind(c) != Some("Rule") {
+        return false;
+    }
+    matches!(args(c).obj(), Some([(k, v)]) if k == "Prohibit" && v.str() == Some("Counter"))
+}
+
+/// Whether `v` is the ability's own source as a spell on the stack:
+/// `Objects(Zone { kind: Spell, scope: Shared(Stack), filter:
+/// SameObject(Source) })`.
+fn self_spell_on_stack(v: &Value) -> bool {
+    let Some([(k, z)]) = v.obj() else {
+        return false;
+    };
+    if k != "Objects" || kind(z) != Some("Zone") {
+        return false;
+    }
+    let a = args(z);
+    if kind(a) != Some("Spell")
+        || a.get("scope")
+            .and_then(|s| s.get("Shared"))
+            .and_then(Value::str)
+            != Some("Stack")
+    {
+        return false;
+    }
+    // `SameObject` of the source, written `"Source"` or `{"kind":"Source"}`.
+    let f = field(a, "filter");
+    let src = args(f);
+    kind(f) == Some("SameObject") && (src.str() == Some("Source") || kind(src) == Some("Source"))
+}
+
+/// "This spell can't be countered" (CR 101.2): a `Scoped` static of the stack
+/// that prohibits a counter of its own source spell. Any other static or
+/// scope shape refuses `shape:cant be countered`.
+fn cant_be_countered(x: &Value) -> Result<Ability, Refusal> {
+    let refuse = || shape("cant be countered");
+    if !null(x.get("condition")) {
+        return Err(refuse());
+    }
+    let inner = field(x, "ability");
+    if kind(inner) != Some("Static") {
+        return Err(refuse());
+    }
+    let a = args(inner);
+    if kind(a) != Some("Ordinary") || !self_spell_on_stack(field(a, "affected")) {
+        return Err(refuse());
+    }
+    match field(a, "changes").arr().unwrap_or(&[]) {
+        [one] if prohibits_counter(one) => Ok(Ability::CantBeCountered),
+        _ => Err(refuse()),
     }
 }
 
@@ -108,6 +171,11 @@ fn discards_itself(parts: &[CostPart]) -> bool {
 }
 
 fn scoped(x: &Value) -> Result<Ability, Refusal> {
+    // "This spell can't be countered" is a static of the card on the stack
+    // (CR 101.2, 113.6e): a face fact, not a scoped activated ability.
+    if stack_scope(x) {
+        return cant_be_countered(x);
+    }
     let zone = zone(x)?;
     if !null(x.get("condition")) {
         return Err(shape("scoped condition"));

@@ -70,6 +70,8 @@ pub(super) struct Row {
     pub(super) combat_checks: Vec<CombatCheck>,
     /// Its rules whose subject is a seat (`Program::player_rules`).
     pub(super) player_rules: Vec<gx_prog::player_rule::PlayerRule>,
+    /// The spell can't be countered (`Program::cant_be_countered`, CR 101.2).
+    pub(super) cant_be_countered: bool,
     /// Printed ward mana cost (CR 702.21a).
     pub(super) ward: Pips,
     /// Printed "ward - pay N life" (CR 702.21a, 119.4), 0 for none.

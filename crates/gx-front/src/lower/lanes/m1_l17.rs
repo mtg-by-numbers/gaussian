@@ -1,13 +1,224 @@
-//! `gx-front::lower::lanes::m1_l17`: the M1L-17 lane's lowering. Seam stub
-//! (SEAM-M1): the lane fills [`KINDS`] and [`HOOKS`] here and keeps its
-//! lowering in this one file (a new `src` file needs a row in the shared
-//! `cache::LOWER_SOURCES`); no shared lowering file changes.
+//! `gx-front::lower::lanes::m1_l17`: the M1L-17 lane's lowering, the
+//! conditions the M1 cards test (CR 603.4, 602.5b, 903.7):
+//!
+//! - "if an opponent has more life than you" and "if an opponent controls
+//!   more creatures than you": an `ExistsPlayer` over the controller's
+//!   opponents whose condition compares a bound player's measure with the
+//!   controller's, `Greater`, lowers to [`Cond::OpponentHasMore`]. The
+//!   release writes the bound side as the same expression as the
+//!   controller's with the loop's player in place of the controller, so the
+//!   two sides must lower to one number once the bound player is read as the
+//!   controller (a life total, or the count of a set).
+//! - "for each opponent who has more cards in hand than you": the
+//!   `CountPlayers` of the opponents intersected with the same match lowers to
+//!   [`Expr::OpponentsWithMore`].
+//! - "if you control the artifact with the highest mana value or tied": a
+//!   `Controls` of at least one `Extreme` of a set lowers to
+//!   [`Cond::HighestAmong`] (the highest only, never the lowest).
+//! - "activate only if your life total is at least N greater than your
+//!   starting life total": the activation condition lowers to
+//!   [`ActCond::LifeAtLeastAboveStart`] through the `limits` hook.
+//!
+//! The monarch test (`PlayerState` `Monarch`) is not lowered here: no
+//! routine op reads a seat's designation, so a lowered condition could not
+//! compile.
 
-use super::Hooks;
+use super::super::filter::{comparison, number, set};
+use super::{Answer, Hooks};
+use crate::json::Value;
+use crate::lower::{Refusal, args, empty, is_false, kind, null, shape};
+use gx_ir::ability::{ActCond, Limits};
+use gx_ir::arith::Expr;
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
+use gx_ir::flow::{Cond, Measure};
+use gx_ir::value::{Cmp, Value as Num};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[];
+pub const KINDS: &[&str] = &[
+    "Condition::ExistsPlayer",
+    "PlayerSet::Matching",
+    "ObjectFilter::Extreme",
+    "Expr::StartingLife",
+];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
-pub const HOOKS: Hooks = Hooks::NONE;
+pub const HOOKS: Hooks = Hooks {
+    limits: Some(limits),
+    number: Some(opponents_with_more),
+    ..Hooks::NONE
+};
+
+fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
+    v.get(k).unwrap_or(&Value::Null)
+}
+
+/// `v` with every player bound by loop `b` read as the ability's controller.
+fn unbound(v: &Value, b: i64) -> Value {
+    if kind(v) == Some("Bound") && args(v).int() == Some(b) {
+        return Value::Obj(vec![(
+            "kind".to_owned(),
+            Value::Str("AbilityController".to_owned()),
+        )]);
+    }
+    match v {
+        Value::Arr(a) => Value::Arr(a.iter().map(|x| unbound(x, b)).collect()),
+        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), unbound(x, b))).collect()),
+        other => other.clone(),
+    }
+}
+
+/// The filter a counted set `s` is tested by for one seat: its zone, what it
+/// holds, and for a hand or other hidden zone "owned by that seat" (the
+/// engine reads each seat as the filter's "you", CR 603.4).
+fn counted(s: &ObjSet) -> Result<Filter, Refusal> {
+    let ObjSet::Zone {
+        zone,
+        players,
+        filter,
+    } = s
+    else {
+        return Err(shape("measure set"));
+    };
+    let mut all = vec![Filter::Zone(*zone), filter.clone()];
+    match players {
+        None => {}
+        Some(PlayerSet::One(PlayerRef::You)) => all.push(Filter::Owner(Relation::You)),
+        Some(_) => return Err(shape("measure players")),
+    }
+    Ok(Filter::AllOf(all))
+}
+
+/// What a player has more of: a `Compare` of `Greater` whose left side is the
+/// bound player `binding`'s measure and whose right side is the controller's
+/// (CR 603.4).
+fn measure(binding: &Value, cond: &Value) -> Result<Measure, Refusal> {
+    let b = binding
+        .int()
+        .ok_or_else(|| shape("exists player binding"))?;
+    let a = args(cond);
+    let t = field(a, "test");
+    if kind(cond) != Some("Compare") || kind(t) != Some("Compare") {
+        return Err(shape("exists player condition"));
+    }
+    let ta = args(t);
+    if comparison(field(ta, "comparison"))? != Cmp::Gt {
+        return Err(shape("exists player comparison"));
+    }
+    let (left, right) = (field(a, "left"), field(ta, "value"));
+    if unbound(left, b) == *left {
+        return Err(shape("exists player binding unused"));
+    }
+    let (yours, theirs) = (number(right)?, number(&unbound(left, b))?);
+    if yours != theirs {
+        return Err(shape("exists player sides differ"));
+    }
+    match yours {
+        Num::Expr(e) if *e == Expr::Life(PlayerRef::You) => Ok(Measure::Life),
+        Num::Count(s) => counted(&s).map(Measure::Count),
+        _ => Err(shape("exists player measure")),
+    }
+}
+
+/// `a` is the controller's opponents.
+fn opponents(p: &Value) -> bool {
+    kind(p) == Some("OpponentsOf") && kind(args(p)) == Some("AbilityController")
+}
+
+/// A condition `c` of kind `ExistsPlayer`, or `None` for another kind
+/// (`lower::flow::condition`'s last arm).
+pub fn condition(c: &Value) -> Option<Result<Cond, Refusal>> {
+    (kind(c) == Some("ExistsPlayer")).then(|| {
+        let a = args(c);
+        if !opponents(field(a, "players")) {
+            return Err(shape("exists player players"));
+        }
+        measure(field(a, "binding"), field(a, "condition")).map(Cond::OpponentHasMore)
+    })
+}
+
+/// A `Controls` `a` of an `Extreme` filter (CR 603.4, 202.3), or `None` for
+/// any other filter (`lower::flow::condition`'s `Controls` arm).
+pub fn controls_extreme(a: &Value) -> Option<Result<Cond, Refusal>> {
+    let f = field(a, "filter");
+    (kind(f) == Some("Extreme")).then(|| {
+        let x = args(f);
+        let one = field(a, "minimum").int() == Some(1);
+        if !one || kind(field(a, "player")) != Some("AbilityController") {
+            return Err(shape("controls extreme"));
+        }
+        if !matches!(field(x, "highest"), Value::Bool(true)) {
+            return Err(shape("extreme lowest"));
+        }
+        let p = match field(x, "property").str() {
+            Some("Power") => Prop::Power,
+            Some("Toughness") => Prop::Toughness,
+            Some("ManaValue") => Prop::ManaValue,
+            _ => return Err(shape("extreme property")),
+        };
+        let among = set(field(x, "among"))?;
+        counted(&among).map(|f| Cond::HighestAmong(p, f))
+    })
+}
+
+/// A `CountPlayers` of the controller's opponents intersected with a
+/// `Matching` of "has more than you" (CR 603.4), else `None`.
+fn opponents_with_more(v: &Value) -> Answer<Num> {
+    let ps = args(v);
+    let (true, Some([o, m])) = (
+        kind(v) == Some("CountPlayers") && kind(ps) == Some("Intersection"),
+        args(ps).arr(),
+    ) else {
+        return None;
+    };
+    if !opponents(o) || kind(m) != Some("Matching") {
+        return None;
+    }
+    let a = args(m);
+    Some(
+        measure(field(a, "binding"), field(a, "condition"))
+            .map(|m| Num::Expr(Box::new(Expr::OpponentsWithMore(m)))),
+    )
+}
+
+/// An activated ability's limits when the condition is "your life total is at
+/// least N greater than your starting life total" (CR 602.5b, 903.7); every
+/// other limits node is the next lane's.
+fn limits(l: &Value) -> Answer<Limits> {
+    let c = field(l, "condition");
+    let a = args(c);
+    let t = args(field(a, "test"));
+    let sum = field(t, "value");
+    let you = |p: &Value| kind(p) == Some("AbilityController");
+    let life = kind(field(a, "left")) == Some("PlayerNumber")
+        && field(args(field(a, "left")), "number").str() == Some("Life")
+        && you(field(args(field(a, "left")), "player"));
+    let [start, n] = args(sum).arr()? else {
+        return None;
+    };
+    if !(life
+        && kind(c) == Some("Compare")
+        && kind(sum) == Some("Add")
+        && kind(start) == Some("StartingLife")
+        && you(args(start))
+        && field(t, "comparison").str() == Some("GreaterOrEqual"))
+    {
+        return None;
+    }
+    let n = (kind(n) == Some("Constant"))
+        .then(|| args(n).int())
+        .flatten()
+        .and_then(|n| u8::try_from(n).ok());
+    let plain = null(l.get("activators"))
+        && null(l.get("keyword"))
+        && is_false(l.get("once"))
+        && empty(l.get("modifiers"));
+    Some(match n {
+        Some(n) if n >= 1 && plain => Ok(Limits {
+            sorcery: matches!(l.get("sorcery"), Some(Value::Bool(true))),
+            once_each_turn: matches!(l.get("once_each_turn"), Some(Value::Bool(true))),
+            cond: Some(ActCond::LifeAtLeastAboveStart(n)),
+        }),
+        _ => Err(shape("activation limits")),
+    })
+}

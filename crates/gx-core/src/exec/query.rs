@@ -217,6 +217,8 @@ impl Exec<'_> {
                 0
             },
             protector: crate::chosen::protector_cx(g, f, source),
+            // CR 510.2: the source's damage seats, read only for the history atom.
+            mark: crate::target::mark_of(g, f, source),
             // CR 107.3a: the X the spell or ability announced.
             x: self.ctx.slots.get(Ctx::X as usize).copied().unwrap_or(0) as i16,
             ..FilterCx::default()

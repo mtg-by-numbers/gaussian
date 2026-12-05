@@ -101,6 +101,8 @@ pub(super) struct Active {
     /// Some collected row is a [`Kind::CantBeBlockedBy`] (CR 509.1b): with
     /// none, a block pair pays one bool test and reads no `chars` entry.
     block_filters: bool,
+    /// Some collected row is a [`Kind::MaxBlockers`] (CR 509.1b).
+    max_blockers: bool,
 }
 
 impl Active {
@@ -121,6 +123,7 @@ impl Active {
         block_costs: false,
         block_reqs: false,
         block_filters: false,
+        max_blockers: false,
     };
 
     /// Collects active combat checks from the battlefield (`chars` already pulled).
@@ -225,6 +228,7 @@ impl Active {
                     self.block_reqs = true;
                 }
                 Kind::CantBeBlockedBy => self.block_filters = true,
+                Kind::MaxBlockers => self.max_blockers = true,
                 _ => {}
             }
         }
@@ -253,6 +257,47 @@ impl Active {
     #[inline]
     pub(super) const fn has_block_filters(&self) -> bool {
         self.block_filters
+    }
+
+    /// Whether any active check limits the blockers of an attacker (CR 509.1b).
+    #[inline]
+    pub(super) const fn has_max_blockers(&self) -> bool {
+        self.max_blockers
+    }
+
+    /// Whether attacker `a`, the combat row `row`, may take another declared blocker
+    /// (CR 509.1b): the least [`Kind::MaxBlockers`] limit whose scope covers
+    /// `a` and whose `who` it passes must exceed the blockers already declared, and a menace
+    /// attacker with no blocker yet needs room for two, so both together make
+    /// it unblockable (CR 702.111b).
+    pub(super) fn room<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        a: &Unit,
+        row: usize,
+    ) -> bool {
+        let have = super::block::blocker_counts(cx, row).1;
+        let mut max = usize::MAX;
+        for r in self.rows.iter().take(self.n) {
+            if r.check.kind != Kind::MaxBlockers
+                || !matches_creature(r.check.scope, r.slot, r.attached, r.ctl, a)
+            {
+                continue;
+            }
+            let prog = cx.env.derive.prog;
+            let Some(c) = prog
+                .combat_checks(r.card, r.face)
+                .get(usize::from(r.chk))
+                .copied()
+            else {
+                continue;
+            };
+            if passes(cx, &c.who, a, (r.ctl, r.slot)) {
+                max = max.min(usize::from(r.check.pips[0]));
+            }
+        }
+        let need = if a.any(kw::MENACE) && have == 0 { 2 } else { 1 };
+        max >= have + need
     }
 
     /// Total mana cost for creature `u` to attack `d` (CR 508.1g-508.1h).

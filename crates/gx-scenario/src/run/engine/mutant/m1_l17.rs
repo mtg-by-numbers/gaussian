@@ -7,6 +7,21 @@ use super::hooks::Hooks;
 
 group! {
     M1L17;
+    /// "If an opponent has more ...", "if you control the object with the
+    /// highest ..." never holds when the event occurs: the trigger never
+    /// goes on the stack (CR 603.4).
+    VersusNeverHolds,
+    /// "If an opponent controls more creatures than you" reads the
+    /// controller's own count alone, so any creature of theirs beats nothing
+    /// and none of their own beats nothing (CR 603.4).
+    OppCountReadsController,
+    /// "The highest mana value" is taken among the controller's own objects
+    /// only, so controlling any one of them is controlling the highest
+    /// (CR 603.4, 202.3).
+    HighestOnlyYours,
+    /// "Activate only if your life total is at least N greater than your
+    /// starting life total" is no restriction (CR 602.5, 119.1).
+    LifeGateIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -15,7 +30,31 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::VersusNeverHolds,
+        &["603.4"],
+        &[
+            "if-an-opponent-has-more-life",
+            "if-you-control-the-highest-mana-value-artifact",
+        ],
+    ),
+    (
+        M::OppCountReadsController,
+        &["603.4"],
+        &["if-an-opponent-has-more-life"],
+    ),
+    (
+        M::HighestOnlyYours,
+        &["603.4"],
+        &["if-you-control-the-highest-mana-value-artifact"],
+    ),
+    (
+        M::LifeGateIgnored,
+        &["602.5"],
+        &["life-seven-above-starting"],
+    ),
+];
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[];
@@ -28,3 +67,67 @@ pub(super) const fn plan(_m: M) -> super::HookPlan {
 }
 
 impl Hooks for M {}
+
+#[cfg(test)]
+mod tests {
+    use crate::run::engine::Mutation;
+    use crate::{ledger, run};
+
+    /// The scenario a wrong engine must kill, and the `[expect]` line it dies
+    /// on with its message.
+    fn killed(name: &str, file: &str) -> (u32, String) {
+        let root = ledger::root().expect("repo root");
+        let pin = ledger::inputs(&root).expect("ledger inputs").pin;
+        let path = root.join("scenarios").join(file);
+        let good = run::run_file(&root, &path, &pin, &mut run::CoreEngine::new());
+        assert_eq!(good.outcome, run::Outcome::Pass, "{file}: {good:?}");
+        let m = Mutation::by_name(name).unwrap_or_else(|| panic!("{name} not registered"));
+        let (bad, why) = run::run_file_traced(&root, &path, &pin, &mut run::CoreEngine::mutant(m));
+        assert_eq!(why, Some(run::Failure::Expectation), "{name}: {bad:?}");
+        let run::Outcome::Fail(ps) = &bad.outcome else {
+            panic!("{name}: expected Fail, got {:?}", bad.outcome);
+        };
+        (ps[0].line, ps[0].msg.clone())
+    }
+
+    const LIFE: &str = "603/if-an-opponent-has-more-life.scn";
+    const HIGHEST: &str = "603/if-you-control-the-highest-mana-value-artifact.scn";
+    const START: &str = "602/life-seven-above-starting.scn";
+
+    /// CR 603.4: with no test when the event occurs every creature triggers,
+    /// level life and a tied count included (the first lines to expect none).
+    #[test]
+    fn a_condition_dropped_when_the_event_occurs_triggers_a_level_game() {
+        let lines = [LIFE, HIGHEST].map(|f| killed("InterveningOnResolveOnly", f).0);
+        assert_eq!(lines, [41, 57]);
+    }
+
+    /// CR 603.4: a condition that never holds leaves the first real trigger
+    /// off the stack.
+    #[test]
+    fn a_condition_that_never_holds_never_triggers() {
+        let lines = [LIFE, HIGHEST].map(|f| killed("VersusNeverHolds", f).0);
+        assert_eq!(lines, [50, 36]);
+    }
+
+    /// CR 603.4: reading only the controller's own count, a tied game still
+    /// triggers.
+    #[test]
+    fn the_controllers_own_count_triggers_a_tie() {
+        assert_eq!(killed("OppCountReadsController", LIFE).0, 107);
+    }
+
+    /// CR 603.4, 202.3: the highest among the controller's own objects is
+    /// always the controller's.
+    #[test]
+    fn the_highest_among_ones_own_triggers_while_another_seat_has_more() {
+        assert_eq!(killed("HighestOnlyYours", HIGHEST).0, 57);
+    }
+
+    /// CR 602.5: with no restriction the ability is offered at six over the
+    /// start.
+    #[test]
+    fn an_unrestricted_activation_is_offered_below_the_margin() {
+        assert_eq!(killed("LifeGateIgnored", START).0, 34);
+    }
+}

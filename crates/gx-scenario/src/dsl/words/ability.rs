@@ -216,6 +216,7 @@ fn activation_cost(line: u32, w: &str) -> Result<(String, bool), Problem> {
 pub(in crate::dsl) fn target_kind(line: u32, w: &str) -> Result<TargetKind, Problem> {
     Ok(match w {
         "player" => TargetKind::Player,
+        "opponent" => TargetKind::Opponent,
         "creature" => TargetKind::Creature,
         "permanent" => TargetKind::Permanent,
         "any" => TargetKind::Any,
@@ -226,7 +227,7 @@ pub(in crate::dsl) fn target_kind(line: u32, w: &str) -> Result<TargetKind, Prob
             return err(
                 line,
                 format!(
-                    "target {t:?}: player, creature, permanent, any, player-or-planeswalker, graveyard-card or spell"
+                    "target {t:?}: player, opponent, creature, permanent, any, player-or-planeswalker, graveyard-card or spell"
                 ),
             );
         }
@@ -272,6 +273,7 @@ fn where_of(
         ("chosen-type", _) => Where::ChosenType,
         ("chosen-colour", _) => Where::ChosenColour,
         ("not-source-card", _) => Where::NotSourceCard,
+        ("source-card", _) => Where::SourceCard,
         ("attacking-you", _) => Where::AttackingYou,
         ("attacked-you", _) => Where::AttackedYou,
         ("attacking", _) => Where::Attacking,
