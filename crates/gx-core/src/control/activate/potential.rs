@@ -623,18 +623,45 @@ pub(crate) fn try_potential_into_without<
         // `try_ready` refuses a slot `seat` does not control on the
         // battlefield, so only the mana sources are asked for their
         // abilities, in slot order.
+        let mut memo = super::plain::Memo::new();
         each(cx, seat, true, |cx, slot| {
             if skip.skipped(slot) {
                 return Ok(true);
             }
             let prog = cx.env.derive.prog;
             let mut want = mana_mask(cx, slot)?;
+            if want == 0 {
+                return Ok(true);
+            }
+            // `ability_of` is `face_of` then `prog.ability`; the face is read once.
+            let Some((card, face)) = super::plain::face_of(cx.g, &*cx.d, prog, slot) else {
+                return Ok(true);
+            };
             while want != 0 {
                 let i = want.trailing_zeros() as u8;
                 want &= want - 1;
-                let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
+                let key = super::plain::key(card, face, i);
+                // A plain ability decoded before (`cells::plain_word`): `free`,
+                // barred only by the `{T}` half of `lost`, ready is `{T}`.
+                if let Some(w) = memo.get(key) {
+                    if lost.is_some_and(|l| super::bar::lost_bit(l, 1, slot))
+                        || !super::pay::can_tap(cx, slot)
+                    {
+                        continue;
+                    }
+                    if want == 0 || !has_legged_free(cx, slot, want) {
+                        mana::merge(&mut s.cells, w);
+                    } else {
+                        source(cx, seat, slot, lost, s)?;
+                    }
+                    break;
+                }
+                let Some(ab) = prog.ability(card, face, i) else {
                     break;
                 };
+                if let Some(w) = cells::plain_word(prog, &ab) {
+                    memo.note(key, w);
+                }
                 if !free(&ab) || lost_ab(lost, slot, &ab) || !try_ready(cx, seat, slot, &ab, true)?
                 {
                     continue;

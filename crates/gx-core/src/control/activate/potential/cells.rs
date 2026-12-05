@@ -51,7 +51,7 @@ pub(crate) fn potential_cells_only<
 /// chosen type. For such an ability [`merge_all`] is `mana::merge` of that
 /// word for every `chosen`: `classify_op` reads it as `Add(w)` (`resolved`
 /// keeps a word not of the chosen type) and every other op as `Other`.
-fn plain_word(prog: &dyn Program, ab: &Ability<'_>) -> Option<u32> {
+pub(super) fn plain_word(prog: &dyn Program, ab: &Ability<'_>) -> Option<u32> {
     if !plain::is_plain(prog, ab) || ab.effect.ops.iter().any(|op| is_flow_op(op.opcode)) {
         return None;
     }
