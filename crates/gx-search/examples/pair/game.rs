@@ -15,7 +15,8 @@ use std::path::{Path, PathBuf};
 use gx_bench::real::Missing;
 use gx_bench::real::RealBook;
 use gx_bench::real_cmdr::link::{self, List, Pool};
-use gx_bench::real_cmdr::names::{self, Section};
+use gx_bench::real_cmdr::names::{self, Line, Resolved, Section};
+use gx_bench::real_cmdr::standins::{Stock, stand_in};
 use gx_bench::real_cmdr::{self};
 use gx_core::control::game::{Options, Setup};
 use gx_core::control::{Ctx, Decision, Env, Outcome, StoreRng, apply, commander, step};
@@ -117,7 +118,12 @@ pub fn fixed() -> Result<Tables, String> {
 
 /// The four `.ids.tsv` deck lists under `dir`, sorted by file name and linked
 /// into one program the way `gx-bench`'s M1 verdict links them.
-pub fn lists(dir: &Path) -> Result<Tables, String> {
+///
+/// With `standins`, a card that does not compile is replaced by a stand-in
+/// from the pool before the link, as the `play` runner's `standins = true`
+/// does (`gx_bench::real_cmdr::standins`); a card with no stand-in is still a
+/// refusal. Without it the lists link as written or not at all.
+pub fn lists(dir: &Path, standins: bool) -> Result<Tables, String> {
     let mut found: Vec<(String, PathBuf)> = Vec::new();
     let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     for entry in entries {
@@ -138,12 +144,29 @@ pub fn lists(dir: &Path) -> Result<Tables, String> {
             found.len()
         ));
     }
-    let mut deck_lists = Vec::with_capacity(N);
-    for (_, path) in &found {
-        let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        deck_lists.push(list_from_tsv(&text));
-    }
     let pool = Pool::load().map_err(|m| missing(&m))?;
+    let stock = if standins {
+        Some(Stock::load(&pool).map_err(|m| missing(&m))?)
+    } else {
+        None
+    };
+    let mut deck_lists = Vec::with_capacity(N);
+    for (stem, path) in &found {
+        let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        deck_lists.push(match &stock {
+            None => list_from_tsv(&text),
+            Some(stock) => {
+                let stood = stand_in(&resolved(&text), &pool, stock);
+                if !stood.complete() {
+                    return Err(format!(
+                        "deck {stem}: {} card(s) have no stand-in",
+                        stood.failures.len()
+                    ));
+                }
+                names::list_of(&stood.lines)
+            }
+        });
+    }
     let linked = link::link(&pool, &deck_lists).map_err(|r| refused(&r))?;
     if linked.decks.len() != N {
         return Err(format!("{} decks linked, {N} needed", linked.decks.len()));
@@ -170,6 +193,27 @@ pub fn lists(dir: &Path) -> Result<Tables, String> {
         commanders,
         source: Source::Lists(found.into_iter().map(|(stem, _)| stem).collect()),
     })
+}
+
+/// A `.ids.tsv` file's lines as resolved lines, the form a stand-in pass
+/// reads: every line already carries its Oracle id.
+fn resolved(text: &str) -> Vec<Resolved> {
+    names::ids_tsv(text)
+        .into_iter()
+        .enumerate()
+        .map(|(row, (count, id, section))| Resolved {
+            line: Line {
+                count,
+                name: String::new(),
+                section,
+                at: row as u32 + 1,
+            },
+            oracle: Some(id),
+            by_name: false,
+            disagree: false,
+            nearest: Vec::new(),
+        })
+        .collect()
 }
 
 /// A deck list from a `.ids.tsv` file: `count`, Oracle id, `commander` or not.
