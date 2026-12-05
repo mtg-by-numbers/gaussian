@@ -1,0 +1,41 @@
+# Four seats. "Partner—[text]" pairs two commanders only when both have the
+# same text (CR 702.124i), and different partner abilities never combine
+# (CR 702.124f). p1's two commanders both have "partner—Character select"
+# (Oracle ids 4900c157-8d9f-4f92-aaca-5246b6e2832e, blue, and
+# fdcb016e-36e7-46b3-9dff-20b9b9cc421d, black): legal. p2 pairs Character
+# select with plain partner (4daa7b7d-e410-4bcf-b3e2-2751774bef47) and p3
+# pairs it with "partner—Survivors" (64611260-c9f7-4375-b67a-f88fee6d3bff):
+# both refused.
+scenario only-the-same-partner-text-pairs-two-real-commanders
+cites 702.124i 702.124f
+source cr-rule 702.124i
+seats 4
+format commander
+tag commander deck oracle
+def "Scene Reporter" oracle 4900c157-8d9f-4f92-aaca-5246b6e2832e
+def "Sewer Mentor" oracle fdcb016e-36e7-46b3-9dff-20b9b9cc421d
+def "Steel Partner" oracle 4daa7b7d-e410-4bcf-b3e2-2751774bef47
+def "Last Survivor" oracle 64611260-c9f7-4375-b67a-f88fee6d3bff
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Grey Waste" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+
+[setup]
+commander p1 "Scene Reporter"
+commander p1 "Sewer Mentor"
+card p1 library "Blue Shore" x 49
+card p1 library "Black Mire" x 49
+commander p2 "Scene Reporter"
+commander p2 "Steel Partner"
+card p2 library "Grey Waste" x 98
+commander p3 "Scene Reporter"
+commander p3 "Last Survivor"
+card p3 library "Grey Waste" x 98
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+deck p1 legal
+deck p2 pairing
+deck p3 pairing

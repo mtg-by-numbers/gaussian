@@ -1,0 +1,38 @@
+# Four seats. "Gift a tapped Fish" means the chosen player creates a tapped
+# 1/1 blue Fish creature token (CR 702.174f). A real sorcery with that gift
+# (Oracle id 03e356ae-f1e8-4730-8d2b-b9e2f32db915): p1 promises the gift to
+# p2, so p2 creates one tapped 1/1 creature token; the caster creates none.
+scenario a-real-gift-of-a-tapped-fish-gives-the-chosen-player-a-tapped-fish
+cites 702.174f
+source cr-rule 702.174f
+seats 4
+format commander
+tag cast gift token oracle
+def "Spiral Gift" oracle 03e356ae-f1e8-4730-8d2b-b9e2f32db915
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Spiral Gift" as @gift
+card p3 battlefield "Plain Bear" as @bear
+mana p1 {4}{U}
+await @fish "1/1"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gift gift p2 target p1 target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @gift graveyard
+tokens p2 1 creature
+tokens p1 0
+tapped @fish
+count p1 hand 3
