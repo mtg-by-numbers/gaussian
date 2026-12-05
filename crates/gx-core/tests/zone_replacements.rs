@@ -13,6 +13,7 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::{self, types};
 use gx_compile::replace as c;
+use gx_core::act::shuffle::{ShuffleSource, Via};
 use gx_core::act::{self, Acted, Proposal, observe::NoObserve};
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
@@ -21,9 +22,9 @@ use gx_ir::card::Card;
 use gx_ir::effect::Destination;
 use gx_ir::filter::{CardType, Filter, Relation};
 use gx_state::event::emit::CREATE_TOKEN;
-use gx_state::event::{Event, EventKind as K, emit};
+use gx_state::event::{EmitStore, Event, EventKind as K, SourceFlag, designation, emit};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
-use gx_state::rng::Xoshiro256;
+use gx_state::rng::{Recorder, Tape, Xoshiro256};
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
@@ -550,4 +551,167 @@ fn the_entry_numbering_holds_in_every_zone() {
             "the exile entry and the four seats' shuffle entries (every copy, wherever it is), zone {from}"
         );
     }
+}
+
+impl W {
+    /// The slots in `seat`'s library, top first.
+    fn library(&mut self, seat: usize) -> Vec<u16> {
+        let r = self.g.regions();
+        zone::segment(r.order, r.zones, r.index, zone::library(seat)).to_vec()
+    }
+
+    /// [`W::act`] drawing the shuffle's order from `shuf`.
+    fn act_from(&mut self, ev: Event, shuf: &dyn ShuffleSource) -> Vec<Event> {
+        let first = self.log.n;
+        let rows = [ev];
+        let p = Proposal {
+            events: &rows,
+            own: &[],
+            payload: &[],
+        };
+        let mut pcx = PullCx::new(&self.prog, &mut *self.x);
+        let out = act::act_shuffled::<Full, Log, St, _>(
+            &mut self.g,
+            &mut self.d,
+            &mut *self.log,
+            &mut pcx,
+            (p, Some(shuf)),
+            &mut NoObserve,
+        )
+        .expect("act");
+        assert!(matches!(out, Acted::Done { .. }));
+        self.log.ev[first..self.log.n].to_vec()
+    }
+}
+
+/// CR 401.3, 701.24a: a store with no generator of its own (a tape-driven
+/// game, the scenario runner) shuffles the library the card joined through the
+/// chance source the caller holds: the row carries that source's flag and the
+/// recorded order, and the order is applied.
+#[test]
+fn a_tape_driven_store_shuffles_the_library_through_its_source() {
+    let mut w = W::new(15, true);
+    w.g.header.rng = [0; 32];
+    let o = w.put(SHUFFLER, 1, zone::hand(1));
+    let len = w.library(1).len() + 1;
+    // order[k] = the old position now at k: the whole library reversed.
+    let order: Vec<u16> = (0..len as u16).rev().collect();
+    let mut buf = vec![0u32; len + 4];
+    let mut rec = Recorder::new(&mut buf);
+    rec.shuffle(&order).unwrap();
+    let words = rec.words().to_vec();
+    let mut tape = Tape::new(&words);
+    let rows = w.act_from(to_graveyard(o, 1, Cause::Discard), &Via::new(&mut tape));
+    let sh: Vec<&Event> = rows
+        .iter()
+        .filter(|e| e.event_kind() == Some(K::Shuffle))
+        .collect();
+    assert_eq!(sh.len(), 1, "one shuffle row: {rows:?}");
+    assert_eq!(sh[0].seat(), 1);
+    assert_eq!(sh[0].flags(), SourceFlag::Tape as u8, "{rows:?}");
+    assert!(tape.is_done(), "the tape's order was drawn");
+    // The card went in on top (position 0); the reversal puts it last.
+    let (lib, now) = (w.library(1), w.find(SHUFFLER, 1));
+    assert_eq!(lib.len(), len);
+    assert_eq!(
+        lib.last().copied(),
+        Some(now.slot),
+        "the moved card is last"
+    );
+}
+
+/// The 903.9b redirect after the shuffle entry: the commander goes to the
+/// command zone instead of the library the reveal-and-shuffle sent it to, so no
+/// shuffle of a library it did not join is left in the batch (CR 401.3, 616.1).
+/// Every order the entries can be answered in ends with exactly the rows its
+/// zone calls for, and some order sends it to the command zone after the reveal.
+#[test]
+fn a_later_commander_redirect_leaves_no_shuffle_row() {
+    /// Plays the answers in `path`; `Err(count)` when another choice of
+    /// `count` answers is open (or `path` names a missing one).
+    fn play(path: &[u16]) -> Result<(u8, Vec<Event>), u16> {
+        let mut w = W::new(16, true);
+        let o = w.put(SHUFFLER, 1, zone::battlefield(n4::N));
+        w.em(Event::new(K::Designate, 0)
+            .with_a(o.to_u32())
+            .with_c(u32::from(designation::COMMANDER) | 1 << 8));
+        let first = w.log.n;
+        let rows = [to_graveyard(o, 1, Cause::Destroy)];
+        let p = Proposal {
+            events: &rows,
+            own: &[],
+            payload: &[],
+        };
+        let mut pcx = PullCx::new(&w.prog, &mut *w.x);
+        let out = act::act_observed::<Full, Log, St, _>(
+            &mut w.g,
+            &mut w.d,
+            &mut *w.log,
+            &mut pcx,
+            p,
+            &mut NoObserve,
+        )
+        .expect("act");
+        if matches!(out, Acted::Suspended { .. }) {
+            let mut o = w.step();
+            // The game stands at a priority decision, still open: pass it.
+            if let Outcome::Decision(d) = o
+                && d.kind == DecisionKind::Priority
+            {
+                o = w.apply(&d, 0);
+            }
+            for &i in path {
+                let Outcome::Decision(d) = o else { break };
+                if d.kind != DecisionKind::Choose {
+                    break;
+                }
+                if i >= d.count {
+                    return Err(d.count);
+                }
+                o = w.apply(&d, i);
+            }
+            if let Outcome::Decision(d) = o
+                && d.kind == DecisionKind::Choose
+            {
+                return Err(d.count);
+            }
+        }
+        Ok((w.zone(SHUFFLER, 1), w.log.ev[first..w.log.n].to_vec()))
+    }
+
+    let mut redirected_after_reveal = false;
+    let mut leaves = 0;
+    let mut stack: Vec<Vec<u16>> = vec![vec![]];
+    while let Some(path) = stack.pop() {
+        match play(&path) {
+            Err(count) => {
+                for i in 0..count {
+                    let mut next = path.clone();
+                    next.push(i);
+                    assert!(next.len() <= 4, "a choice that never ends: {next:?}");
+                    stack.push(next);
+                }
+            }
+            Ok((z, rows)) => {
+                leaves += 1;
+                let shuffles = rows
+                    .iter()
+                    .filter(|e| e.event_kind() == Some(K::Shuffle))
+                    .count();
+                let revealed = rows.iter().any(|e| e.event_kind() == Some(K::Reveal));
+                let in_library = z == zone::library(1);
+                assert_eq!(
+                    shuffles,
+                    usize::from(in_library && revealed),
+                    "path {path:?}: zone {z}, rows {rows:?}"
+                );
+                redirected_after_reveal |= revealed && z == zone::command(n4::N);
+            }
+        }
+    }
+    assert!(leaves > 0);
+    assert!(
+        redirected_after_reveal,
+        "some answer order applies the shuffle entry, then the 903.9b redirect"
+    );
 }

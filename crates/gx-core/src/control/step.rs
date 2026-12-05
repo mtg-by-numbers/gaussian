@@ -370,7 +370,13 @@ pub fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let env = &mut *cx.env;
     let rows = env.staged.get(..n).ok_or_else(|| full(n))?;
-    match act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, rows, &[], &[]) {
+    match act::shuffle::act_via::<J, L, G, C>(
+        cx.g,
+        cx.d,
+        cx.log,
+        &mut env.derive,
+        (rows, &mut *env.chance),
+    ) {
         Ok(Acted::Done { emitted, .. }) => Ok(Proposed::Done(emitted)),
         Ok(Acted::Suspended { .. }) => Ok(Proposed::Suspended),
         Err(e) => Err(act_error(e, at)),

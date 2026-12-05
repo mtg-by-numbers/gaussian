@@ -89,6 +89,14 @@ pub trait ChanceSource {
     /// random result; [`permute`] applies it.
     fn shuffle(&mut self, order: &mut [u16]) -> Result<(), ChanceError>;
 
+    /// [`ChanceSource::shuffle`] of `seat`'s library, for a source that checks whose
+    /// library it is asked to shuffle (the scenario tape). A shuffle a replacement
+    /// owes (`gx-core::act::shuffle`) comes through here.
+    fn shuffle_for(&mut self, seat: u8, order: &mut [u16]) -> Result<(), ChanceError> {
+        let _ = seat;
+        self.shuffle(order)
+    }
+
     /// The live generator this source draws from, if it has one: `Rng`'s
     /// state, or the inner source's for a wrapper. `gx-core::exec` sets it
     /// to the store header's generator before a draw and reads it back
@@ -621,6 +629,11 @@ impl<S: ChanceSource> ChanceSource for Recording<'_, S> {
 
     fn shuffle(&mut self, order: &mut [u16]) -> Result<(), ChanceError> {
         self.inner.shuffle(order)?;
+        self.rec.shuffle(order)
+    }
+
+    fn shuffle_for(&mut self, seat: u8, order: &mut [u16]) -> Result<(), ChanceError> {
+        self.inner.shuffle_for(seat, order)?;
         self.rec.shuffle(order)
     }
 
