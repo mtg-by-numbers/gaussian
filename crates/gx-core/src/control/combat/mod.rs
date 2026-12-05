@@ -282,10 +282,21 @@ fn u16_at(b: &[u8], at: usize) -> u16 {
     }
 }
 
-/// Whether row `c` is a live creature of `role`.
+/// Whether row `c` is a live creature of `role`. An `ATTACKED` row of a
+/// blocking creature is also a `BLOCKER` (CR 506.4d: one row per object, the
+/// `BLOCKING` status says the second role).
 pub fn is<G: EmitStore + ?Sized>(g: &mut G, c: &Combatant, role: u8) -> bool {
-    c.flags & combat_role::MASK == role
-        && gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(c.obj)).is_some()
+    let Some(s) = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(c.obj)) else {
+        return false;
+    };
+    let mine = c.flags & combat_role::MASK;
+    mine == role
+        || (role == combat_role::BLOCKER
+            && mine == combat_role::ATTACKED
+            && g.regions()
+                .slots
+                .get(s as usize)
+                .is_some_and(|x| x.status & status::BLOCKING != 0))
 }
 
 /// Whether any creature was declared as an attacker this combat (CR
@@ -381,16 +392,22 @@ fn phased_out<G: EmitStore>(g: &mut G, o: ObjRef) -> bool {
 /// 506.4d, 506.4e): not a creature, a controller change, or an attacked
 /// permanent no longer a planeswalker or battle.
 fn leaves(u: &Unit, flags: u8, active: u8, def: u8) -> bool {
-    leaves_as(u.types, u.controller, flags, active, def)
+    leaves_as(u.types, u.controller, flags, active, def, u.status)
 }
 
-/// [`leaves`] from a combatant's types and controller.
-fn leaves_as(types: u16, controller: u8, flags: u8, active: u8, def: u8) -> bool {
+/// [`leaves`] from a combatant's types, controller and slot `status`. An
+/// attacked row of an object that is also a blocking creature (`BLOCKING`)
+/// leaves only when it is neither (CR 506.4d).
+fn leaves_as(types: u16, controller: u8, flags: u8, active: u8, def: u8, status: u16) -> bool {
     let creature = types & ty::CREATURE != 0;
     match flags & combat_role::MASK {
         combat_role::ATTACKER => !creature || controller != active,
         combat_role::BLOCKER => !creature || def & (1u8 << (controller & 7)) == 0,
-        combat_role::ATTACKED => types & (ty::PLANESWALKER | ty::BATTLE) == 0,
+        combat_role::ATTACKED => {
+            let blocks =
+                creature && status & status::BLOCKING != 0 && def & (1u8 << (controller & 7)) != 0;
+            types & (ty::PLANESWALKER | ty::BATTLE) == 0 && !blocks
+        }
         _ => false,
     }
 }
@@ -465,7 +482,7 @@ pub fn removals<G: EmitStore>(
         let gone = s.status & status::PHASED_OUT != 0
             || chars::get(v, usize::from(o.slot)).is_some_and(|e| {
                 let ctl = e.controller();
-                leaves_as(chars::types(&e), ctl, c.flags, active, def)
+                leaves_as(chars::types(&e), ctl, c.flags, active, def, s.status)
                     || (c.flags & combat_role::MASK == combat_role::BLOCKER
                         && defended(g, v, i, &mut first).is_some_and(|d| d != ctl))
             });

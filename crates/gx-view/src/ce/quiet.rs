@@ -3,8 +3,8 @@
 //! keeps them.
 
 use super::{
-    CeEntry, NO_RECORD, SLOT_INPUTS, cond, count_raw, entry_from_bytes, head, part, records,
-    special, zone_bit_of,
+    BUILTIN_HONE_ROUTINE, CeEntry, NO_RECORD, SLOT_INPUTS, cond, count_raw, entry_from_bytes, head,
+    part, records, special, zone_bit_of,
 };
 use crate::derive::{self, Facts, Program, Refresh};
 use gx_state::event::emit::ce_scope;
@@ -116,7 +116,7 @@ fn dynamic_dirty(r: &Refresh<'_, '_, '_>) -> bool {
         return true;
     }
     let dr = &r.parts.dr;
-    let slot_f = SLOT_INPUTS
+    let slot_f = (SLOT_INPUTS & !facet::COUNTERS)
         | if codes & dyn_code::SOURCE_UNTAPPED != 0 {
             facet::TAPPED
         } else {
@@ -142,7 +142,10 @@ fn dynamic_dirty(r: &Refresh<'_, '_, '_>) -> bool {
 /// slot is dirty in the non-attach inputs (a zone move takes the moved slot
 /// out of every locked set, CR 400.7, which the header's checksum reads). The
 /// dirty bits `ce` reads stay set while it is stale ([`derive::takeable`]),
-/// so every slot changed since the build is in the summary.
+/// so every slot changed since the build is in the summary. A counter event
+/// ([`facet::COUNTERS`], with the `TIMESTAMP` every `AddCounters` writes) is
+/// loud only for a hone entry's source or a slot with a hone counter now
+/// (CR 122.1j), not for a static's source or under a locked set.
 pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
     let dr = &r.parts.dr;
     if r.full || dr.view_generation(derive::CE_SEEN) != records(dr) {
@@ -159,12 +162,26 @@ pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
     let entry = sp & head::special::CONTROL_ENTRY != 0;
     let remove_all = sp & head::special::REMOVE_ALL != 0;
     let reached = sp & (head::special::CONTROL_REACHED | head::special::ABILITY_REACHED) != 0;
-    let base = SLOT_INPUTS & !facet::ATTACH;
+    // `COUNTERS` is no general input: only a hone counter (CR 122.1j) is read
+    // from one, decided apart below.
+    let inputs = SLOT_INPUTS & !facet::COUNTERS;
+    let base = inputs & !facet::ATTACH;
     let mut locked = false;
     for i in 0..count_raw(r.parts.ce_orders) {
         let e = entry_from_bytes(r.parts.ce_entries.get(CeEntry::SIZE * i..).unwrap_or(&[]));
-        let dirty = dr.dirty_slot(e.src as u16 as usize);
-        if (e.record == NO_RECORD && dirty & base != 0)
+        let si = e.src as u16 as usize;
+        let mut dirty = dr.dirty_slot(si);
+        // `AddCounters` writes `TIMESTAMP` for every kind (a keyword counter
+        // restamps, CR 613.7c): a source whose own timestamp is the one its
+        // entry holds has had no timestamp change (they only grow).
+        if dirty & facet::COUNTERS != 0
+            && r.facts.slots.get(si).is_some_and(|s| s.timestamp == e.ts)
+        {
+            dirty &= !facet::TIMESTAMP;
+        }
+        // The last build's hone entry comes and goes with its source's counters.
+        if (e.routine == BUILTIN_HONE_ROUTINE && dirty & facet::COUNTERS != 0)
+            || (e.record == NO_RECORD && dirty & base != 0)
             || ((entry && e.layer == part::layer::L2 || remove_all && e.layer == part::layer::L6)
                 && dirty & facet::ATTACH != 0)
         {
@@ -172,17 +189,31 @@ pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
         }
         locked |= ce_scope::set(e.scope).is_some();
     }
-    let watch = if reached { SLOT_INPUTS } else { base };
+    let watch = if reached { inputs } else { base };
     // A program with no static ability has no slot that is a source: one
     // flag test, not one `statics` lookup per dirty slot
     // (`Program::has_statics`).
     let statics_on = r.prog.has_statics();
-    !derive::any_dirty(dr, watch, |si| {
-        (reached && dr.dirty_slot(si) & facet::ATTACH != 0)
-            || locked
-            || (statics_on && functions(r.facts, r.prog, si))
-            || hone_slot(r.facts, si)
-            || ctl_base_moves(r, si, ctl, entry)
+    // One pass over the dirty summary: a slot dirty in `COUNTERS` is loud
+    // when it carries a hone counter now (one that carried it at the last
+    // build was caught above); otherwise a counter event's `TIMESTAMP` is no
+    // input of a slot with no entry (a source was decided above), so it
+    // alone does not stale `ce`.
+    !derive::any_dirty(dr, watch | facet::COUNTERS, |si| {
+        let d = dr.dirty_slot(si);
+        if d & facet::COUNTERS != 0 && hone_slot(r.facts, si) {
+            return true;
+        }
+        let d = if d & facet::COUNTERS != 0 {
+            d & !facet::TIMESTAMP
+        } else {
+            d
+        };
+        d & watch != 0
+            && ((reached && d & facet::ATTACH != 0)
+                || locked
+                || (statics_on && functions(r.facts, r.prog, si))
+                || ctl_base_moves(r, si, ctl, entry))
     })
 }
 

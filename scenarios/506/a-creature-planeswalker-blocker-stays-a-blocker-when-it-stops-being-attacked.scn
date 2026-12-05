@@ -1,0 +1,48 @@
+# A permanent that is both a blocking creature and a planeswalker that is
+# being attacked (CR 506.4d) is removed from combat only if it stops being
+# both. Losing the planeswalker type while still a creature leaves it a
+# blocking creature: it still blocks and the two creatures trade damage.
+scenario a-creature-planeswalker-blocker-stays-a-blocker-when-it-stops-being-attacked
+cites 506.4d
+source cr-rule 506.4d
+seats 2
+format duel
+tag combat type layer
+def "Field Hound" creature 2/2
+def "Brush Bear" creature 2/2
+def "Stone Seer" planeswalker creature 2/2
+def "Beast Rune" instant cost {0} target permanent set-type creature target eot
+
+[setup]
+card p1 battlefield "Field Hound" as @atk
+card p1 battlefield "Brush Bear" as @second
+card p2 battlefield "Stone Seer" as @seer counter loyalty 5
+card p1 hand "Beast Rune" as @beast
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @atk @seer
+p1 attack @second p2
+p1 pass
+p2 pass
+p2 block @seer @second
+p1 cast @beast target @seer
+p1 pass
+p2 pass
+
+[expect]
+blocking @seer
+events RemoveFromCombat 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @seer graveyard
+zone @second graveyard
+decision p1 priority damage
