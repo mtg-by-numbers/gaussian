@@ -193,10 +193,17 @@ pub(super) fn provides(w: &Walk<'_, '_>, y: &Entry, x: &Entry) -> Result<bool, D
         && x.ce.reserve as u8 == static_cond::CONTROLS_AT_LEAST
     {
         let mut copies = [trial::Copy::ZERO; MAX];
-        // The single-effect form of `trial::applies_group`.
-        let n = trial::applies(w, y, &mut copies)?;
-        let over = copies.get(..n).unwrap_or(&[]);
-        if w.cond_holds(&x.ce) != w.cond_holds_over(&x.ce, over) {
+        // The single-effect form of `trial::applies_group`; past `MAX`
+        // members, window by window (#1994).
+        let holds = match trial::applies(w, y, &mut copies) {
+            Ok(n) => w.cond_holds_over(&x.ce, copies.get(..n).unwrap_or(&[])),
+            Err(DeriveError::Capacity(_)) => {
+                let fill = |win, out: &mut [trial::Copy; MAX]| trial::applies_in(w, y, win, out);
+                trial::holds_over_windowed(w, fill, &x.ce)?
+            }
+            Err(e) => return Err(e),
+        };
+        if w.cond_holds(&x.ce) != holds {
             return Ok(true);
         }
     }
