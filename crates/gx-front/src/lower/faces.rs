@@ -1,0 +1,81 @@
+//! `gx-front::lower::faces`: two-faced cards judged as whole cards, and the
+//! colour indicator.
+//!
+//! CR 712.1: a double-faced card has a face on each side. CR 712.6 and 712.8:
+//! the back face is its own set of characteristics, so each face lowers as a
+//! normal face and the card carries the back face in [`Lowered::faces`].
+//! Only the `transform` and `modal_dfc` layouts with exactly two faces lower;
+//! every other multi-face layout keeps its one `Layout::<layout>` refusal.
+//! CR 204.2: a colour indicator sets its face's colour; it lowers to
+//! [`Ability::ColourIndicator`] as a WUBRG bit set.
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
+
+use super::{Lowered, Refusal, judge_as, shape};
+use crate::census::Schema;
+use crate::json::Value;
+use crate::ogram::FaceRec;
+use gx_ir::card::Layout;
+use std::collections::BTreeSet;
+
+/// The kinds that refuse one card, else its lowering. `faces` are the card's
+/// face records in ascending `face_index` order.
+pub fn judge_card(schema: &Schema, faces: &[&FaceRec]) -> Result<Lowered, Vec<Refusal>> {
+    let [front, rest @ ..] = faces else {
+        return Err(vec!["Layout::missing".into()]);
+    };
+    if rest.is_empty() {
+        return judge_as(schema, front, false);
+    }
+    let layout = match (front.layout.as_str(), rest.len()) {
+        ("transform", 1) => Layout::Transforming,
+        ("modal_dfc", 1) => Layout::Modal,
+        _ => return Err(vec![format!("Layout::{}", front.layout)]),
+    };
+    // CR 712.1: judge both faces, report the union of their refusals.
+    let judged: Vec<_> = faces.iter().map(|f| judge_as(schema, f, true)).collect();
+    let mut refusals = BTreeSet::new();
+    for j in &judged {
+        if let Err(ks) = j {
+            refusals.extend(ks.iter().cloned());
+        }
+    }
+    if !refusals.is_empty() {
+        return Err(refusals.into_iter().collect());
+    }
+    let mut judged = judged.into_iter().flatten();
+    let mut out = judged.next().expect("a front face");
+    for back in judged {
+        out.kinds.extend(back.kinds);
+        out.faces.push(back.card);
+    }
+    out.layout = layout;
+    Ok(out)
+}
+
+/// CR 204.2: the WUBRG bit set of a face's colour indicator, `None` when it
+/// has none. The release writes colour names or letters.
+pub(super) fn indicator_bits(card: &Value) -> Result<Option<u8>, Refusal> {
+    let ind = card
+        .get("characteristics")
+        .and_then(|c| c.get("color_indicator"));
+    let Some(arr) = ind.and_then(Value::arr).filter(|a| !a.is_empty()) else {
+        return match ind {
+            None => Ok(None),
+            Some(v) if v.is_null() || v.arr().is_some_and(<[_]>::is_empty) => Ok(None),
+            Some(_) => Err(shape("colour indicator")),
+        };
+    };
+    let mut bits = 0u8;
+    for c in arr {
+        bits |= match c.str() {
+            Some("White" | "W") => 1,
+            Some("Blue" | "U") => 1 << 1,
+            Some("Black" | "B") => 1 << 2,
+            Some("Red" | "R") => 1 << 3,
+            Some("Green" | "G") => 1 << 4,
+            _ => return Err(shape("colour indicator")),
+        };
+    }
+    Ok(Some(bits))
+}

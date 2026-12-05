@@ -442,7 +442,10 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             _ => return refuse("ObjectFilter", v),
         },
         // The cmdr family, else today's refusal (`ObjectFilter::State`).
-        Some("State") => super::cmdr::state(v).unwrap_or_else(|| refuse("ObjectFilter", v))?,
+        Some("State") => match super::transform::state(v) {
+            Some(f) => f,
+            None => super::cmdr::state(v).unwrap_or_else(|| refuse("ObjectFilter", v))?,
+        },
         Some("InZone") => {
             let (z, who) = scope(a)?;
             match who {

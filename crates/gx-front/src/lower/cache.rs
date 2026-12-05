@@ -5,8 +5,8 @@
 //! Design: module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::{
-    LOWERED, LOWERED_PREFIX, Lowered, Refusal, SOURCE, Verdicts, census_out, effects, families,
-    judge, mech, statics, tokens,
+    LOWERED, LOWERED_PREFIX, Lowered, Refusal, SOURCE, Verdicts, census_out, effects,
+    faces::judge_card, families, mech, statics, tokens,
 };
 use crate::census::Schema;
 use crate::ogram::{FaceRec, Release};
@@ -17,7 +17,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 const HEADER_MAGIC: &str = "gx-cache";
-const HEADER_VERSION: &str = "1";
+const HEADER_VERSION: &str = "2";
+/// What every sealed cache file's header line starts with.
+pub(super) const HEADER_PREFIX: &str = "gx-cache 2 ";
 const MAX_TMP_ATTEMPTS: usize = 16;
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -57,6 +59,7 @@ pub const LOWER_SOURCES: &[(&str, &str)] = &[
     ("case.rs", include_str!("case.rs")),
     ("class.rs", include_str!("class.rs")),
     ("cmdr.rs", include_str!("cmdr.rs")),
+    ("transform.rs", include_str!("transform.rs")),
     ("costred.rs", include_str!("costred.rs")),
     ("counter.rs", include_str!("counter.rs")),
     ("cycling.rs", include_str!("cycling.rs")),
@@ -65,6 +68,7 @@ pub const LOWER_SOURCES: &[(&str, &str)] = &[
     ("dmgtrig.rs", include_str!("dmgtrig.rs")),
     ("effects.rs", include_str!("effects.rs")),
     ("evict.rs", include_str!("evict.rs")),
+    ("faces.rs", include_str!("faces.rs")),
     ("enter.rs", include_str!("enter.rs")),
     ("families.rs", include_str!("families.rs")),
     ("filter.rs", include_str!("filter.rs")),
@@ -311,7 +315,7 @@ fn cache_key(inputs: &KeyInputs<'_>) -> String {
     )
 }
 
-/// Prepends a `gx-cache 1 <lines> <sha256-hex>\n` header to `body`, where
+/// Prepends a `gx-cache 2 <lines> <sha256-hex>\n` header to `body`, where
 /// `<lines>` is the count of `\n`-terminated lines in `body` and the digest is
 /// the SHA-256 of `body`.
 pub fn seal(body: &[u8]) -> Vec<u8> {
@@ -429,14 +433,21 @@ pub(super) fn read_lowered_cache(
     };
     let schema = Schema::new(&rel.schema).ok_or(crate::ogram::Error::Pin("schema types"))?;
     let mut out = Vec::new();
+    // A card's face lines are consecutive, in face order (CR 712.1).
+    let mut card: Vec<FaceRec> = Vec::new();
     for line in body.split(|&c| c == b'\n').filter(|l| !l.is_empty()) {
         let Ok(v) = crate::json::parse(line) else {
             return Ok(None);
         };
         let f = FaceRec::of(v);
-        if let Ok(l) = judge(&schema, &f) {
-            out.push(l);
+        if card.first().is_some_and(|p| p.oracle_id != f.oracle_id) {
+            out.extend(judge_card(&schema, &card.iter().collect::<Vec<_>>()).ok());
+            card.clear();
         }
+        card.push(f);
+    }
+    if !card.is_empty() {
+        out.extend(judge_card(&schema, &card.iter().collect::<Vec<_>>()).ok());
     }
     Ok((!out.is_empty()).then_some(out))
 }
@@ -498,7 +509,7 @@ mod key_tests {
         assert_ne!(base, cache_key(&schema));
 
         let mut header = live_inputs(&k);
-        header.header_version = "2";
+        header.header_version = "3";
         assert_ne!(base, cache_key(&header));
     }
 

@@ -1,0 +1,61 @@
+//! `gx-front::lower::transform`: "transform this", "convert this", "whenever
+//! this transforms" and "transformed".
+//!
+//! CR 701.27a: to transform a permanent is to turn it over to its other face.
+//! CR 701.28a: to convert a permanent is likewise to turn it over to its
+//! other face. CR 712.6: the two faces are separate sets of characteristics.
+//! The instruction's object lowers when it is the source, a target or the
+//! trigger's event subject; any other object (`Result`, `Damage`) keeps its
+//! `ObjectRef::` refusal by name (M1L-19). A field of the node besides
+//! `object`, or an actor other than the ability's controller, refuses by shape.
+//! "Transformed" lowers to [`Filter::Transformed`] (the permanent's back face is up, CR 701.27a); "enters
+//! transformed" (`BattlefieldState`) and `TransformsInto` stay refused.
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
+
+use super::filter::{obj_ref, player_set};
+use super::{Refusal, args, kind, shape};
+use crate::json::Value;
+use gx_ir::effect::Effect;
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet};
+
+fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
+    v.get(k).unwrap_or(&Value::Null)
+}
+
+/// The effect a `KeywordAction` `act` of `Transform` or `Convert` lowers to,
+/// or `None` for any other action. `a` is the `Operation::Keyword` args.
+pub fn action(a: &Value) -> Option<Result<Effect, Refusal>> {
+    let act = field(a, "action");
+    let (node, make): (&Value, fn(ObjSet) -> Effect) =
+        match (act.get("Transform"), act.get("Convert")) {
+            (Some(n), _) => (n, Effect::Transform),
+            (_, Some(n)) => (n, Effect::Convert),
+            _ => return None,
+        };
+    Some(lower(a, node, make))
+}
+
+fn lower(a: &Value, node: &Value, make: fn(ObjSet) -> Effect) -> Result<Effect, Refusal> {
+    if node
+        .obj()
+        .is_none_or(|m| m.iter().any(|(k, _)| k != "object"))
+    {
+        return Err(shape("transform fields"));
+    }
+    if player_set(field(a, "actor"))? != PlayerSet::One(PlayerRef::You) {
+        return Err(shape("transform actor"));
+    }
+    let object = field(node, "object");
+    // CR 603.2: the object a trigger fired for, as a one-member event group.
+    if kind(object) == Some("EventSubject") {
+        return Ok(make(ObjSet::EventGroup));
+    }
+    Ok(make(ObjSet::One(obj_ref(object)?)))
+}
+
+/// The filter an `ObjectFilter::State` atom `v` lowers to, or `None` for any
+/// other state (a permanent whose back face is up, CR 701.27a).
+pub fn state(v: &Value) -> Option<Filter> {
+    (args(v).str() == Some("Transformed")).then_some(Filter::Transformed)
+}

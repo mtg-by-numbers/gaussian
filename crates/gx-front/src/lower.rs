@@ -21,6 +21,7 @@ pub mod class;
 pub mod dedup;
 pub mod effects;
 pub mod evict;
+pub mod faces;
 pub mod families;
 pub mod filter;
 pub mod index;
@@ -30,6 +31,7 @@ pub mod proto;
 pub mod saga;
 pub mod statics;
 pub mod tokens;
+pub mod transform;
 
 // The lowering families (`families`): each owns its kinds, version and
 // hooks; with every hook `None` the lowering is today's.
@@ -73,6 +75,7 @@ use census::{MEMO_INIT, MEMO_LOWERED, MEMO_VERDICTS, census_beside, memo_get, me
 pub use census_out::census_into;
 pub use class::ClassLevel;
 pub(crate) use dedup::{keyword_redundant, push_ability};
+pub use faces::judge_card;
 use gx_ir::ability::{Ability, Limits};
 use gx_ir::card::{Card, Layout};
 use gx_ir::cost::{Cost, CostPart};
@@ -120,6 +123,11 @@ pub const LOWERED: &[&str] = &[
     "ObjectEvent::Blocks",
     "ObjectEvent::BecomesTapped",
     "ObjectEvent::LeavesBattlefield",
+    // Transform and convert (CR 701.27a, 701.28a, 712.6), `lower::transform`.
+    "ObjectEvent::Transforms",
+    "ObjectState::Transformed",
+    "KeywordAction::Transform",
+    "KeywordAction::Convert",
     "PlayerEvent::GainsLife",
     "PlayerEvent::LosesLife",
     "PlayerEvent::Draws",
@@ -352,9 +360,8 @@ fn characteristics(c: &Value, printed_pt: &str, cda_size: bool) -> Result<Card, 
     for s in ch.get("subtypes").and_then(Value::arr).unwrap_or(&[]) {
         card.subtypes.push(s.str().unwrap_or("?").to_owned());
     }
-    if !empty(ch.get("color_indicator")) {
-        return Err("ColorIndicator".into());
-    }
+    // CR 204.2: a colour indicator lowers in `lower_face_in`; refuse a bad one here.
+    faces::indicator_bits(c)?;
     card.cost = match ch.get("mana_cost") {
         None | Some(Value::Null) => None,
         Some(m) => Some(ability::mana_cost(m)?),
@@ -468,6 +475,9 @@ fn lower_face_in(f: &FaceRec) -> Result<Face, Refusal> {
     if card.is(CardType::Land) && card.cost.is_some() {
         return Err(shape("land with a cost"));
     }
+    if let Some(bits) = faces::indicator_bits(&f.card)? {
+        card.abilities.push(Ability::ColourIndicator(bits));
+    }
     intrinsic(&mut card);
     Ok((card, layout, levels, case))
 }
@@ -488,8 +498,12 @@ pub struct Lowered {
     pub kinds: BTreeSet<String>,
     /// The card.
     pub card: Card,
-    /// Card-frame layout (`Layout::Normal` unless Class, Case or Prototype, CR 717.1, 719.1).
+    /// Card-frame layout (`Layout::Normal` unless Class, Case, Prototype or a
+    /// double-faced layout, CR 717.1, 719.1, 712.1).
     pub layout: Layout,
+    /// The faces after `card` (face 0), in face order: a transforming or
+    /// modal double-faced card's back face (CR 712.1, 712.6); empty otherwise.
+    pub faces: Vec<Card>,
     /// Class levels beyond level 1 (`levels[0]` is level 2, CR 717.2a).
     pub levels: Vec<ClassLevel>,
     /// Where a Case's to-solve trigger and solved abilities sit in
@@ -606,10 +620,22 @@ pub fn cached_with_verdicts(
 /// The kinds that refuse one face, else its lowering (`Lowered`, with its
 /// layout, Class level ranges and kinds).
 pub fn judge(schema: &Schema, f: &FaceRec) -> Result<Lowered, Vec<Refusal>> {
+    judge_as(schema, f, false)
+}
+
+/// [`judge`], with `dfc_face` set when the face is one side of a transforming
+/// or modal double-faced card judged as a whole (`faces::judge_card`), which
+/// lifts the layout gate (CR 712.1).
+pub(crate) fn judge_as(
+    schema: &Schema,
+    f: &FaceRec,
+    dfc_face: bool,
+) -> Result<Lowered, Vec<Refusal>> {
     if f.status != "unique" || f.readings != 1 {
         return Err(vec![format!("Status::{}", f.status)]);
     }
-    if !(f.layout == "normal"
+    if !(dfc_face
+        || f.layout == "normal"
         || (f.layout == "class" && class::is_class_face(&f.card))
         || (f.layout == "case" && case::is_case_face(&f.card))
         || (f.layout == "prototype" && proto::is_prototype_face(&f.card))
@@ -669,6 +695,7 @@ pub fn judge(schema: &Schema, f: &FaceRec) -> Result<Lowered, Vec<Refusal>> {
             kinds,
             card,
             layout,
+            faces: Vec::new(),
             levels,
             case,
         })

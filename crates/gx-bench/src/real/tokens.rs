@@ -81,29 +81,46 @@ pub struct Linked {
     pub riders: Vec<Vec<u16>>,
 }
 
-/// Appends the token faces of `rows` and links their placeholders.
-pub fn link(rows: &mut Vec<Row>) -> Result<Linked, String> {
+/// Links one row's token placeholders, `first` rows being before the tokens;
+/// the token card id of each of its replacement riders.
+fn link_row(r: &mut Row, t: &mut Table, first: usize) -> Result<Vec<u16>, String> {
+    if r.tokens.is_empty() {
+        return Ok(Vec::new());
+    }
+    let tokens = core::mem::take(&mut r.tokens);
+    let ids = t.ids(&tokens.spell, first)?;
+    patch(&mut r.ops, &ids)?;
+    for (a, faces) in r.abilities.iter_mut().zip(&tokens.abilities) {
+        let ids = t.ids(faces, first)?;
+        patch(&mut a.ops, &ids)?;
+    }
+    for (tr, faces) in r.triggers.iter_mut().zip(&tokens.triggers) {
+        let ids = t.ids(faces, first)?;
+        patch(&mut tr.ops, &ids)?;
+    }
+    let riders = t.ids(&tokens.repl, first)?;
+    r.tokens = tokens;
+    Ok(riders)
+}
+
+/// Appends the token faces of `rows` and of `backs` (the back faces, which
+/// the caller appends after the tokens) and links their placeholders. The
+/// riders come back in final row order: the cards, the tokens (none), the
+/// back faces.
+pub fn link(rows: &mut Vec<Row>, backs: &mut [Row]) -> Result<Linked, String> {
     let first = rows.len();
     let mut t = Table::default();
-    let mut riders = Vec::with_capacity(first);
+    let mut riders = Vec::with_capacity(first + backs.len());
     for r in rows.iter_mut() {
-        if r.tokens.is_empty() {
-            riders.push(Vec::new());
-            continue;
-        }
-        let tokens = core::mem::take(&mut r.tokens);
-        let ids = t.ids(&tokens.spell, first)?;
-        patch(&mut r.ops, &ids)?;
-        for (a, faces) in r.abilities.iter_mut().zip(&tokens.abilities) {
-            let ids = t.ids(faces, first)?;
-            patch(&mut a.ops, &ids)?;
-        }
-        for (tr, faces) in r.triggers.iter_mut().zip(&tokens.triggers) {
-            let ids = t.ids(faces, first)?;
-            patch(&mut tr.ops, &ids)?;
-        }
-        riders.push(t.ids(&tokens.repl, first)?);
-        r.tokens = tokens;
+        riders.push(link_row(r, &mut t, first)?);
+    }
+    let mut back_riders = Vec::with_capacity(backs.len());
+    for r in backs.iter_mut() {
+        back_riders.push(link_row(r, &mut t, first)?);
+    }
+    if back_riders.iter().any(|v| !v.is_empty()) {
+        riders.resize(first + t.rows.len(), Vec::new());
+        riders.extend(back_riders);
     }
     rows.extend(t.rows);
     Ok(Linked {

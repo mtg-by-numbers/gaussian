@@ -256,6 +256,9 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
             _ => Err(super::shape("proliferate actor")),
         };
     }
+    if let Some(r) = super::transform::action(a) {
+        return r.map(|e| vec![e]);
+    }
     let Some(inv) = act.get("Investigate") else {
         let name = act
             .str()

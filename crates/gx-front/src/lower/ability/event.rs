@@ -104,6 +104,7 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
         ("Object", Some("Attacks")) => TriggerEvent::Attacks(objects()?),
         ("Object", Some("Blocks")) => TriggerEvent::Blocks(objects()?),
         ("Object", Some("BecomesTapped")) => TriggerEvent::BecomesTapped(objects()?),
+        ("Object", Some("Transforms")) => TriggerEvent::Transforms(objects()?),
         ("Object", Some("LeavesBattlefield")) => TriggerEvent::Leaves(objects()?),
         ("Spell", Some("Cast")) => TriggerEvent::Cast {
             players: players()?,

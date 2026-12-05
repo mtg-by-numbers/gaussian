@@ -15,7 +15,7 @@
 use super::{
     Lowered, cache,
     census::{self, MEMO_INIT, MEMO_LOWERED, memo_get, memo_put},
-    judge,
+    faces::judge_card,
 };
 mod scan;
 use crate::census::Schema;
@@ -29,7 +29,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-/// Maximum header line length in a sealed cache file (`gx-cache 1 <n> <sha>`).
+/// Maximum header line length in a sealed cache file (`gx-cache 2 <n> <sha>`).
 const MAX_HEADER_LEN: usize = 256;
 
 #[derive(Clone, Debug)]
@@ -222,9 +222,14 @@ impl Index {
         buf.resize(entry.len, 0);
         file.read_exact(buf)
             .map_err(|e| Error::Io(self.path.clone(), e))?;
-        let v = crate::json::parse(buf).map_err(|e| Error::Json("lowered cache", e))?;
-        let f = FaceRec::of(v);
-        judge(schema, &f).map_err(|_| Error::Pin("lowered cache entry refused by judge"))
+        // One entry spans all of a card's consecutive face lines (CR 712.1).
+        let mut recs = Vec::new();
+        for line in buf.split(|&b| b == b'\n') {
+            let v = crate::json::parse(line).map_err(|e| Error::Json("lowered cache", e))?;
+            recs.push(FaceRec::of(v));
+        }
+        judge_card(schema, &recs.iter().collect::<Vec<_>>())
+            .map_err(|_| Error::Pin("lowered cache entry refused by judge"))
     }
 }
 
@@ -264,18 +269,24 @@ pub(super) fn write_sidecar(idx_path: &Path, sealed_jsonl: &[u8], cards: &[Lower
     let mut entries = Vec::with_capacity(cards.len());
     let mut pos = 0usize;
     for card in cards {
-        let rest = &body[pos..];
-        let line_len = rest.iter().position(|&b| b == b'\n').unwrap_or(rest.len());
-        if line_len == 0 {
-            return;
+        // The card's face lines are consecutive: one entry spans them all.
+        let start = pos;
+        let mut end = pos;
+        for _ in 0..=card.faces.len() {
+            let rest = &body[pos..];
+            let line_len = rest.iter().position(|&b| b == b'\n').unwrap_or(rest.len());
+            if line_len == 0 {
+                return;
+            }
+            end = pos + line_len;
+            pos = end + usize::from(line_len < rest.len());
         }
         entries.push(Entry {
             oracle_id: card.oracle_id.clone(),
             name: card.name.clone(),
-            offset: (body_offset + pos) as u64,
-            len: line_len,
+            offset: (body_offset + start) as u64,
+            len: end - start,
         });
-        pos += line_len + usize::from(line_len < rest.len());
     }
     if pos == body.len() {
         let raw = format_sidecar(sealed_jsonl.len() as u64, header, &entries);
@@ -308,7 +319,7 @@ fn read_jsonl_stamp(jsonl_path: &Path) -> Option<(u64, String)> {
     let nl = head[..n].iter().position(|&b| b == b'\n')?;
     let header = std::str::from_utf8(&head[..nl]).ok()?;
     header
-        .starts_with("gx-cache 1 ")
+        .starts_with(cache::HEADER_PREFIX)
         .then(|| (file_len, header.to_owned()))
 }
 
@@ -371,7 +382,7 @@ fn parse_sidecar_line(line: &str, jsonl_len: u64) -> Option<Entry> {
 fn from_sealed_jsonl(path: &Path, bytes: &[u8], schema: &Value) -> Option<Index> {
     let body = cache::unseal(bytes)?;
     let body_offset = bytes.len().checked_sub(body.len())?;
-    let mut entries = Vec::new();
+    let mut entries = Vec::<Entry>::new();
     let mut pos = 0usize;
     while pos < body.len() {
         let rest = &body[pos..];
@@ -379,12 +390,18 @@ fn from_sealed_jsonl(path: &Path, bytes: &[u8], schema: &Value) -> Option<Index>
         let line = &rest[..line_len];
         if !line.is_empty() {
             let (oracle_id, name) = scan_line(line)?;
-            entries.push(Entry {
-                oracle_id,
-                name,
-                offset: (body_offset + pos) as u64,
-                len: line_len,
-            });
+            // A card's further face lines extend its entry (CR 712.1).
+            match entries.last_mut() {
+                Some(e) if e.oracle_id == oracle_id => {
+                    e.len = body_offset + pos + line_len - e.offset as usize;
+                }
+                _ => entries.push(Entry {
+                    oracle_id,
+                    name,
+                    offset: (body_offset + pos) as u64,
+                    len: line_len,
+                }),
+            }
         }
         pos += line_len + usize::from(line_len < rest.len());
     }
@@ -517,7 +534,7 @@ mod tests {
         assert_eq!(from_idx.name_of("id-c"), Some("Unique\\One"));
 
         assert!(load(jlen + 1, header, &sealed_idx).is_none());
-        assert!(load(jlen, "gx-cache 1 3 0000", &sealed_idx).is_none());
+        assert!(load(jlen, "gx-cache 2 3 0000", &sealed_idx).is_none());
         let mut tampered = sealed_idx;
         let last = tampered.len() - 2;
         tampered[last] ^= 1;
