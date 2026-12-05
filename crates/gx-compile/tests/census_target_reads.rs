@@ -477,6 +477,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
             }
         }
         Effect::Pay(p) | Effect::PayMust(p) => cost(&p.cost, seen),
+        Effect::PayBy(p) => {
+            player_ref(p.payer, seen);
+            cost(&p.pay.cost, seen);
+        }
         Effect::ForEachPlayer(x) => effects(&x.body, seen),
         Effect::Discard(d) => match &**d {
             Discard::Cards { players, count, .. } => {

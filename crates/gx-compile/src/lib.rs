@@ -244,6 +244,10 @@ pub const COMPILE_SOURCES: &[(&str, &str)] = &[
         "routine/targets/seam.rs",
         include_str!("routine/targets/seam.rs"),
     ),
+    (
+        "routine/targets/paid_by.rs",
+        include_str!("routine/targets/paid_by.rs"),
+    ),
     ("routine/tokens.rs", include_str!("routine/tokens.rs")),
     ("rule.rs", include_str!("rule.rs")),
     ("statics.rs", include_str!("statics.rs")),

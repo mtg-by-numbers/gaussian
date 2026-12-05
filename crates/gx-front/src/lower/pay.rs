@@ -10,8 +10,13 @@
 //! order of appearance in an ability, which is the order `gx-compile` lays
 //! its payments out in.
 //!
-//! Refused by name, so each is counted: another player pays
-//! (`shape:pay other player`), a payment that does not say whether it is
+//! A payer other than the controller (the controller of a target, a target
+//! player, the triggering event's player, a bound player) lowers to
+//! [`Effect::PayBy`] (CR 118.12): "counter target spell unless its
+//! controller pays {2}".
+//!
+//! Refused by name, so each is counted: a payer the player lowering does
+//! not take (`shape:pay other player`), a payment that does not say whether it is
 //! optional (`shape:pay mandatory`: nothing is optional unless the release
 //! says so). A cost part the activation cost lowering does not take refuses
 //! by its `CostPart::` kind as an activation's does.
@@ -21,14 +26,15 @@
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::effect::Effect;
+use gx_ir::filter::PlayerRef;
 use gx_ir::flow::Cond;
-use gx_ir::pay::Pay;
+use gx_ir::pay::{Pay, PayBy};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &["Operation::PayCost", "Condition::PaymentChosen"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "pay/2";
+pub const VERSION: &str = "pay/3";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -52,11 +58,20 @@ pub fn effect(kind: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
     Some(pay(a))
 }
 
-/// One `PayCost` (CR 118.12): the controller's payment, optional or not.
+/// One `PayCost` (CR 118.12): the payer's payment, optional or not. A
+/// payer other than the ability's controller ("unless its controller
+/// pays") lowers to [`Effect::PayBy`]; a payer the player lowering does not
+/// take, or a set of players ("any player may pay"), keeps
+/// `shape:pay other player`.
 fn pay(a: &Value) -> Result<Effect, Refusal> {
-    if super::kind(field(a, "player")) != Some("AbilityController") {
-        return Err(shape("pay other player"));
-    }
+    let payer = match super::kind(field(a, "player")) {
+        Some("AbilityController") => None,
+        _ => match super::filter::player_ref(field(a, "player")) {
+            Ok(PlayerRef::You) => None,
+            Ok(p) => Some(p),
+            Err(_) => return Err(shape("pay other player")),
+        },
+    };
     // A payment that does not say it is optional is not optional (CR 118.12).
     let optional = match a.get("optional") {
         Some(Value::Bool(optional)) => *optional,
@@ -65,6 +80,22 @@ fn pay(a: &Value) -> Result<Effect, Refusal> {
     let cost = super::ability::cost(field(a, "cost"))?;
     if cost.parts.is_empty() {
         return Err(shape("pay empty cost"));
+    }
+    if let Some(payer) = payer {
+        // Wrong lowering (scenario mutant): the controller pays instead.
+        if crate::toggle::on("pay-other-player-is-you") {
+            let pay = Box::new(Pay { cost });
+            return Ok(if optional {
+                Effect::Pay(pay)
+            } else {
+                Effect::PayMust(pay)
+            });
+        }
+        return Ok(Effect::PayBy(Box::new(PayBy {
+            payer,
+            pay: Pay { cost },
+            must: !optional,
+        })));
     }
     let pay = Box::new(Pay { cost });
     Ok(if optional {
