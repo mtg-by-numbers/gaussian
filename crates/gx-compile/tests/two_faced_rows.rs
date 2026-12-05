@@ -69,7 +69,7 @@ fn single_face_equals_compile() {
 #[test]
 fn a_refusing_back_face_refuses_the_card() {
     let st = Subtypes::default();
-    let (f, b) = (front(), back(vec![Ability::CantBeCountered]));
+    let (f, b) = (front(), back(vec![Ability::EntersPrepared]));
     let want = compile(&b, &st).err();
     assert!(want.is_some());
     assert_eq!(compile_card(&[&f, &b], Layout::Modal, &st).err(), want);
