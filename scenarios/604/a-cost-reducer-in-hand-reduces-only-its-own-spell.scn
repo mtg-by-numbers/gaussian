@@ -2,9 +2,10 @@
 # lowers only that spell's own cost: "this spell costs {1} less to cast"
 # makes a {2}{R} spell payable with {1}{R}, while a second {2}{R} spell with
 # no such ability stays out of reach of the same pool and a third spell
-# (cost {4}{R}, reduced by {1}) is still short.
+# (cost {4}{R}, reduced by {1}) is still short. The reduction works in the
+# hand the card is cast from (CR 113.6e), so the reduced spell is castable.
 scenario a-cost-reducer-in-hand-reduces-only-its-own-spell
-cites 604.5
+cites 604.5 113.6e
 source cr-rule 604.5
 seats 2
 format duel

@@ -116,6 +116,11 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         self.copy_lki_put(&lki);
         self.facts_copy_put(si, facts);
+        // CR 112.2: the copy is controlled by the player who put it on the stack.
+        let ctl = match crate::mutant::on("copy-keeps-original-controller") {
+            true => self.slots.get(src).map_or(s as u8, |o| o.controller()),
+            false => s as u8,
+        };
         let sl = self.slots.get_mut(si).ok_or(EmitError::BadOperand(k))?;
         sl.card = o.card;
         sl.face = match crate::mutant::on("copy-spell-face-dropped") {
@@ -134,7 +139,7 @@ impl<B: MarkOps> Regions<'_, B> {
         sl.base = o.base;
         sl.status |= status::COPY;
         sl.set_owner(s as u8);
-        sl.set_controller(s as u8);
+        sl.set_controller(ctl);
         Ok((
             r,
             Touched {

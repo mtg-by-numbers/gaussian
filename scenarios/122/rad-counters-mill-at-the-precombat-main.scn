@@ -1,9 +1,9 @@
 # A seat with rad counters mills one card for each rad counter at the
 # beginning of its precombat main phase, then loses 1 life and removes a rad
-# counter for each nonland card milled that way (CR 122.1i). Another seat's rad
-# counters do nothing on this seat's turn.
+# counter for each nonland card milled that way (CR 122.1i, 729.1). Another
+# seat's rad counters do nothing on this seat's turn.
 scenario rad-counters-mill-at-the-precombat-main
-cites 122.1i
+cites 122.1i 729.1
 source cr-rule 122.1i
 seats 4
 format duel

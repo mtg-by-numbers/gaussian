@@ -60,7 +60,9 @@ pub fn face_of(prog: &dyn Program, v: u32) -> Face {
 /// face up.
 pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, v: u32) {
     let mut s = sig_of(x);
-    if field(s, sig::STATUS, 16) as u16 & status::FACE_DOWN != 0 {
+    if field(s, sig::STATUS, 16) as u16 & status::FACE_DOWN != 0
+        && !gx_state::mutant::on("face-down-copy-shows-copied-values")
+    {
         return;
     }
     let f = face_of(prog, v);

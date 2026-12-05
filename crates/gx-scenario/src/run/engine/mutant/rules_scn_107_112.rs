@@ -36,7 +36,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PendingTriggerOwnerControls,
-        &["109.4b"],
+        &["109.4b", "113.8"],
         &["a-pending-trigger-belongs-to-its-sources-controller"],
     ),
     (

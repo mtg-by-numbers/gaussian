@@ -38,7 +38,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::FlankingOneInstance,
-        &["702.25b"],
+        &["702.25b", "113.2c"],
         &["printed-and-granted-flanking-each-trigger"],
     ),
     (

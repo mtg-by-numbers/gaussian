@@ -24,3 +24,19 @@ pub(crate) fn identity_ok<G: EmitStore>(g: &mut G, seat: u8, bit: u8) -> bool {
             .get(usize::from(seat))
             .is_some_and(|s| commander::identity(s) & bit != 0)
 }
+
+/// The controller of an activated ability `seat` puts on the stack from
+/// source `src`: the player who activated it (CR 113.8).
+pub(super) fn stack_controller<G: EmitStore>(
+    g: &mut G,
+    seat: u8,
+    src: gx_state::store::ObjRef,
+) -> u8 {
+    if gx_state::mutant::on("activated-ability-owner-controls") {
+        let r = g.regions();
+        if let Some(s) = r.slots.get(usize::from(src.slot)) {
+            return s.owner();
+        }
+    }
+    seat
+}

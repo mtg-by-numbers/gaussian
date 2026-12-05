@@ -397,7 +397,7 @@ fn castable_card<
     if !memo.has_pot() {
         memo.fill_pot(cx, seat)?;
     }
-    let red = origin::own_reduction(cx, seat, card, face)?;
+    let red = origin::listed_reduction(cx, seat, card, face)?;
     if FLEX
         && let Some(ok) =
             flex::listing_plain(cx, memo, seat, (slot, card, face), &spell, &red, command)
