@@ -1,5 +1,5 @@
 //! `gx-scenario::run::engine::mutant::eng_keyword`: engine points for keyword
-//! rules whose behaviour sits in `gx-core` (CR 702.33g, 701.19c). A variant is
+//! rules whose behaviour sits in `gx-core` (CR 702.33g, 701.19c, 702.100a). A variant is
 //! a one-line wrong branch behind `gx_state::mutant::on("name")`; `CoreEngine`
 //! turns the `POINTS` name on for each engine call (docs/hld/16-scenarios.md,
 //! "Engine points"). Compiled in a debug build only. To add one: a variant, a
@@ -18,6 +18,10 @@ group! {
     NoRegenShieldApplies,
     /// A reselected attacker may be pointed at its own controller (CR 508.7c).
     ReselectOffersAttackingSeat,
+    /// A trigger's subject test reads no characteristic of its source, so
+    /// "greater than this creature's power" compares with 0 (CR 702.100a,
+    /// 603.2).
+    TriggerOperandUnread,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -26,6 +30,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::KickDeadEndUnchecked, "kick-dead-end-unchecked"),
     (M::NoRegenShieldApplies, "no-regen-shield-applies"),
     (M::ReselectOffersAttackingSeat, "reselect-offers-attacking-seat"),
+    (M::TriggerOperandUnread, "trigger-operand-unread"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -57,6 +62,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["508.7c"],
         &["a-reselect-cannot-name-the-controller-or-a-defender-out-of-range", "a-reselected-attacker-attacks-the-new-defender-but-did-not-attack-again"],
     ),
+    (
+        M::TriggerOperandUnread,
+        &["702.100a"],
+        &["a-real-evolve-creature-grows-on-greater-power-or-toughness"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -65,4 +75,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::KickDeadEndUnchecked, "gx-core::control::cast::announce"),
     (M::NoRegenShieldApplies, "gx-core::replace::regen"),
     (M::ReselectOffersAttackingSeat, "gx-core::control::combat::reselect"),
+    (M::TriggerOperandUnread, "gx-core::trigger::operand"),
 ];

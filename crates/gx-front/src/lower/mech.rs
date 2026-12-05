@@ -89,7 +89,7 @@ pub fn missing(kinds: &std::collections::BTreeSet<String>) -> impl Iterator<Item
     kinds
         .iter()
         .filter_map(|k| k.strip_prefix("Mechanic::"))
-        .filter(|m| !MECHANICS.contains(m) && !kw3::MECHANICS.contains(m))
+        .filter(|m| !MECHANICS.contains(m) && !kw3::lowers(m))
         .map(|m| format!("engine:mechanic {m}"))
 }
 

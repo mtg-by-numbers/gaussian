@@ -14,6 +14,8 @@ use gx_ir::flow::Cond;
 use gx_ir::tokens::{CreateTokens, TokenFace};
 use gx_ir::value::{Cmp, Value as Num};
 
+pub mod kw4;
+
 /// The `Ability::Mechanic` names this module lowers.
 pub const MECHANICS: [&str; 4] = ["ForMirrodin", "JobSelect", "Fabricate", "Mentor"];
 
@@ -43,8 +45,13 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         "Fabricate" if plain => amount(x).map(fabricate).ok_or_else(refused),
         "Mentor" if unit => Ok(mentor()),
         "ForMirrodin" | "JobSelect" | "Fabricate" | "Mentor" => Err(refused()),
-        _ => return None,
+        _ => return kw4::mechanic(name, x),
     })
+}
+
+/// Whether this module or its child lowers mechanic `m`.
+pub fn lowers(m: &str) -> bool {
+    MECHANICS.contains(&m) || kw4::MECHANICS.contains(&m)
 }
 
 /// A positive constant `amount`.
