@@ -457,14 +457,35 @@ fn commit(r: &mut Refresh<'_, '_, '_>, si: usize, work: &ChEntry) -> bool {
     let old = if r.full {
         ChEntry::ZERO
     } else {
-        entry_at(r.parts.chars, si)
+        // The committed bytes, compared before they are decoded: the codec
+        // is a bijection on the 48 bytes (every byte is one field's), so
+        // equal encodings are equal entries, and an unchanged entry (most
+        // of a wide walk's members) decodes nothing.
+        let at = ChEntry::SIZE * si;
+        let old_b = r
+            .parts
+            .chars
+            .get(at..)
+            .and_then(|b| b.first_chunk::<{ ChEntry::SIZE }>())
+            .copied()
+            .unwrap_or([0; ChEntry::SIZE]);
+        let mut same = *work;
+        let u16_of = |i: usize| {
+            old_b
+                .get(i..)
+                .and_then(|b| b.first_chunk::<2>())
+                .map_or(0, |b| u16::from_le_bytes(*b))
+        };
+        same.r#gen = u16_of(core::mem::offset_of!(ChEntry, r#gen));
+        same.changed = u16_of(core::mem::offset_of!(ChEntry, changed));
+        if codec::encode(&same) == old_b {
+            return false;
+        }
+        codec::decode(&old_b)
     };
     let mut new = *work;
     new.r#gen = old.r#gen;
     new.changed = old.changed;
-    if new == old && !r.full {
-        return false;
-    }
     let changed = diff(&old, &new);
     let moved = changed != 0;
     let (g, wrapped) = old.r#gen.overflowing_add(1);
