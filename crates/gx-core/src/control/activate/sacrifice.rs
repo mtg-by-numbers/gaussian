@@ -1,22 +1,34 @@
-//! `gx-core::control::activate::sacrifice`: the mana abilities that sacrifice
-//! their own source, offered and chosen only while the total stays payable
-//! (CR 601.2g, 601.2h, 605.3a, 602.2b).
+//! `gx-core::control::activate::sacrifice`: the mana abilities that give
+//! their own source up (by sacrificing it, or by tapping a source that has
+//! another `{T}` mana ability), offered and chosen only while the total stays
+//! payable (CR 601.2g, 601.2h, 605.3a, 602.2b).
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Mana potential".
 //!
 //! The potential counts such a source as one unit, so a listing may say a
 //! cast is payable only through it. Activating it is irreversible inside the
-//! payment (the source is gone), so the window lists an ability of it, and
-//! automatic payment picks one, only when the pool, what the ability adds
-//! and the potential of every other source still pay the locked total. A
-//! flexible source (one ability per colour) therefore offers the colours
-//! that pay and no other, and a payment never ends in a dead window.
+//! payment (the source is gone, or tapped), so the window lists an ability of
+//! it, and automatic payment picks a sacrificing one, only when the pool, what
+//! the ability adds and the potential of every other source still pay the
+//! locked total. A flexible source (one ability per colour) therefore offers
+//! the colours that pay and no other, a source that adds one mana or, under a
+//! condition, two offers the two when the total needs both, and a payment the
+//! potential says can be made never ends in a dead window.
+//!
+//! The two kinds differ in one way. A sacrificing ability that does not keep
+//! the total payable is never listed. A `{T}` ability is tested only against
+//! its source's other `{T}` and sacrificing mana abilities, and when none of
+//! them keeps the total payable they are all listed, as they were before the
+//! test existed: that is the window of a cost nothing can pay (it lists
+//! `ABANDON` too), or a source whose mana the potential undercounts (a
+//! "tapped for mana" trigger, CR 106.12a), and in neither does the test know
+//! better than the seat.
 
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::{
-    Afford, Bar, Ctx, GameStore, StepError, ability_of, operand, pay, plain,
+    Afford, Bar, Ctx, GameStore, StepError, ability_of, mana_mask, operand, pay, plain,
     potential::{SlotPot, chosen_ty, free, merge_all},
     try_potential_into_without, try_ready, try_ready_in, walk,
 };
@@ -81,6 +93,8 @@ impl SacCache {
         Ok(sup)
     }
 
+    /// Whether the pool, what `ab` adds and the potential of every source
+    /// but `slot` pay `total`: the test of an ability that gives `slot` up.
     fn keeps_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -90,9 +104,6 @@ impl SacCache {
         ab: &gx_prog::spell::Ability<'_>,
         total: &[u8; 8],
     ) -> Result<bool, StepError> {
-        if !super::costs::sacrifices_self(ab) {
-            return Ok(true);
-        }
         let mut s = self.without(cx, seat, slot, bar)?;
         let chosen = chosen_ty(cx, slot);
         merge_all(cx, &mut s.cells, ab, seat, chosen);
@@ -117,9 +128,139 @@ impl SacCache {
     }
 }
 
-/// [`super::list_paying_bar`] for a window whose locked total is
-/// `total`: a sacrificing mana ability is listed only when it
-/// keeps `total` payable (or the pool already pays).
+/// One window listing's state: the pool test, the readiness cache, the
+/// "supply without this source" cache and the plain-ability memo.
+struct Lister<'a> {
+    bar: &'a Bar,
+    total: &'a [u8; 8],
+    /// The pool pays `total` now: nothing is a dead end, nothing is tested.
+    pooled: bool,
+    af: Afford,
+    cache: SacCache,
+    memo: plain::Memo,
+}
+
+impl<'a> Lister<'a> {
+    fn new<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        bar: &'a Bar,
+        total: &'a [u8; 8],
+        (admit, tap_pay): (u128, Option<(u16, u8)>),
+    ) -> Self {
+        Self {
+            bar,
+            total,
+            pooled: mana::plan(&mana::pool(cx.g, seat), total, admit).is_some(),
+            af: Afford::new(),
+            cache: SacCache::new(admit, tap_pay),
+            memo: plain::Memo::new(),
+        }
+    }
+
+    /// The mana abilities of the permanent in `slot` the window lists, as a
+    /// mask over `want` (the walk's mask of the abilities worth decoding).
+    ///
+    /// Every ready, unbarred mana ability is listed but the ones that give
+    /// the source up and leave `total` unpayable (see the module docs): a
+    /// sacrificing one always, a cost-free `{T}` one when the source has
+    /// another that keeps `total` payable. A source with one mana ability
+    /// costs what it did before: no test.
+    fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        slot: u16,
+        want: u8,
+    ) -> Result<u8, StepError> {
+        let prog = cx.env.derive.prog;
+        // `ability_of` is `face_of` then `prog.ability`; the face is read once.
+        let Some((card, face)) = plain::face_of(cx.g, &*cx.d, prog, slot) else {
+            return Ok(0);
+        };
+        // `listed`: ready and unbarred, less the sacrificing ones that fail
+        // the test. `shared`: the listed cost-free `{T}` ones, which give up
+        // each other. `sacs`: the listed ones that tap and sacrifice.
+        let (mut listed, mut shared, mut sacs) = (0u8, 0u8, 0u8);
+        let mut left = want;
+        while left != 0 {
+            let i = left.trailing_zeros() as u8;
+            let bit = 1u8 << i;
+            left &= left - 1;
+            let key = plain::key(card, face, i);
+            // A plain ability (see `plain`), decoded now or before: ready is
+            // `{T}`, `bars` is `bars_plain`, and it has no leg.
+            if self.memo.get(key).is_none() {
+                let Some(ab) = prog.ability(card, face, i) else {
+                    break;
+                };
+                if !plain::is_plain(prog, &ab) {
+                    if !ab.mana
+                        || self.bar.bars(slot, &ab)
+                        || !try_ready_in(cx, seat, slot, &ab, true, &mut self.af)?
+                    {
+                        continue;
+                    }
+                    if !super::costs::sacrifices_self(&ab) {
+                        listed |= bit;
+                        if ab.tap && free(&ab) {
+                            shared |= bit;
+                        }
+                    } else if self.pooled || self.keeps(cx, seat, slot, &ab)? {
+                        listed |= bit;
+                        if ab.tap {
+                            sacs |= bit;
+                        }
+                    }
+                    continue;
+                }
+                self.memo.note(key, 0);
+            }
+            if !self.bar.bars_plain(slot) && pay::can_tap(cx, slot) {
+                listed |= bit;
+                shared |= bit;
+            }
+        }
+        if self.pooled || shared == 0 || (shared | sacs).count_ones() < 2 {
+            return Ok(listed);
+        }
+        // Two or more abilities on one `{T}`: tapping for one gives the
+        // others up, so each is tested as a sacrificing one is.
+        let (mut keep, mut left) = (0u8, shared);
+        while left != 0 {
+            let i = left.trailing_zeros() as u8;
+            let bit = 1u8 << i;
+            left &= left - 1;
+            let Some(ab) = prog.ability(card, face, i) else {
+                break;
+            };
+            if self.keeps(cx, seat, slot, &ab)? {
+                keep |= bit;
+            }
+        }
+        // None keeps `total` payable, and no sacrificing one does: all are
+        // listed, as for a source the test does not reach.
+        if keep != 0 || sacs != 0 {
+            listed &= !(shared & !keep);
+        }
+        Ok(listed)
+    }
+
+    fn keeps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        slot: u16,
+        ab: &gx_prog::spell::Ability<'_>,
+    ) -> Result<bool, StepError> {
+        self.cache
+            .keeps_payable(cx, seat, slot, self.bar, ab, self.total)
+    }
+}
+
+/// [`super::list_paying_bar`] for a window whose locked total is `total`: a
+/// mana ability that gives its source up is listed only when it keeps `total`
+/// payable or the pool already pays (see the module docs).
 pub fn list_paying_for<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -150,7 +291,7 @@ pub(crate) fn try_list_paying_for<
 }
 
 /// Like [`try_list_paying_for`], accounting for tap-pay (convoke/improvise)
-/// permanents other than the sacrificed source when `tap_pay` names a
+/// permanents other than the given-up source when `tap_pay` names a
 /// `TAP_PAY` face (CR 702.51a, 702.126a).
 pub(crate) fn try_list_paying_for_tap_pay<
     J: Journal,
@@ -162,55 +303,54 @@ pub(crate) fn try_list_paying_for_tap_pay<
     seat: u8,
     bar: Bar,
     total: &[u8; 8],
-    (admit, tap_pay): (u128, Option<(u16, u8)>),
+    how: (u128, Option<(u16, u8)>),
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    let pooled = mana::plan(&mana::pool(cx.g, seat), total, admit).is_some();
-    let mut af = Afford::new();
-    let mut cache = SacCache::new(admit, tap_pay);
-    let mut memo = plain::Memo::new();
-    walk(cx, seat, true, true, |cx, slot, mut want| {
+    let mut l = Lister::new(cx, seat, &bar, total, how);
+    walk(cx, seat, true, true, |cx, slot, want| {
         if bar.reserved() == Some(slot) {
             return Ok(true);
         }
-        let prog = cx.env.derive.prog;
-        // `ability_of` is `face_of` then `prog.ability`; the face is read once.
-        let Some((card, face)) = plain::face_of(cx.g, &*cx.d, prog, slot) else {
-            return Ok(true);
-        };
-        while want != 0 {
-            let i = want.trailing_zeros() as u8;
-            want &= want - 1;
-            let key = plain::key(card, face, i);
-            // A plain ability (see `plain`), decoded now or before: ready is
-            // `{T}`, `bars` is `bars_plain`, and with no leg it sacrifices
-            // nothing, so `keeps_payable` is true.
-            if memo.get(key).is_none() {
-                let Some(ab) = prog.ability(card, face, i) else {
-                    break;
-                };
-                if !plain::is_plain(prog, &ab) {
-                    if ab.mana
-                        && !bar.bars(slot, &ab)
-                        && try_ready_in(cx, seat, slot, &ab, true, &mut af)?
-                        && (pooled || cache.keeps_payable(cx, seat, slot, &bar, &ab, total)?)
-                        && !sink.push(code(class::MANA, operand(slot, i)))
-                    {
-                        return Ok(false);
-                    }
-                    continue;
-                }
-                memo.note(key, 0);
-            }
-            if !bar.bars_plain(slot)
-                && pay::can_tap(cx, slot)
-                && !sink.push(code(class::MANA, operand(slot, i)))
-            {
+        let mut listed = l.source(cx, seat, slot, want)?;
+        while listed != 0 {
+            let i = listed.trailing_zeros() as u8;
+            listed &= listed - 1;
+            if !sink.push(code(class::MANA, operand(slot, i))) {
                 return Ok(false);
             }
         }
         Ok(true)
     })
+}
+
+/// Whether the window whose locked total is `total` lists ability `i` of the
+/// permanent in `slot` ([`try_list_paying_for_tap_pay`]'s test for one
+/// ability): what an answer naming it must pass besides being activatable,
+/// so the window accepts exactly what it lists (CR 601.2g, 605.3a).
+pub(crate) fn try_lists<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    bar: Bar,
+    total: &[u8; 8],
+    how: (u128, Option<(u16, u8)>),
+    (slot, i): (u16, u8),
+) -> Result<bool, StepError> {
+    let want = mana_mask(cx, slot)?;
+    let bit = 1u8.checked_shl(i.into()).unwrap_or(0);
+    if want & bit == 0 || bar.reserved() == Some(slot) {
+        return Ok(false);
+    }
+    // The only mana ability of its source, and it keeps the source: listed
+    // whenever it is activatable, which the caller has checked.
+    let prog = cx.env.derive.prog;
+    if want == bit
+        && ability_of(cx.g, &*cx.d, prog, slot, i)
+            .is_some_and(|ab| !super::costs::sacrifices_self(&ab))
+    {
+        return Ok(true);
+    }
+    let mut l = Lister::new(cx, seat, &bar, total, how);
+    Ok(l.source(cx, seat, slot, want)? & bit != 0)
 }
 
 /// Automatic payment's last resort, once the mechanical sources cannot pay
