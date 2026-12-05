@@ -151,3 +151,46 @@ impl Vec48<'_> {
         self.at += x.len();
     }
 }
+
+/// Slot `slot`'s 48 entry bytes in `b`, zero past the end (as [`entry_at`]).
+pub(super) fn bytes_at(b: &[u8], slot: usize) -> [u8; ChEntry::SIZE] {
+    b.get(ChEntry::SIZE * slot..)
+        .and_then(|x| x.first_chunk::<{ ChEntry::SIZE }>())
+        .copied()
+        .unwrap_or([0; ChEntry::SIZE])
+}
+
+/// The `gen` and `changed` bytes: the entry's history, which one buffer's
+/// past writes and a row moved from another buffer keeps (`adopt_row`).
+const HISTORY: core::ops::Range<usize> =
+    core::mem::offset_of!(ChEntry, r#gen)..core::mem::offset_of!(ChEntry, changed) + 2;
+
+/// Copies `from`'s `gen` and `changed` bytes into `to`.
+pub(super) fn copy_history(from: &[u8; ChEntry::SIZE], to: &mut [u8; ChEntry::SIZE]) {
+    if let (Some(t), Some(f)) = (to.get_mut(HISTORY), from.get(HISTORY)) {
+        t.copy_from_slice(f);
+    }
+}
+
+/// Writes `gen` and `changed` into `x` at their offsets, as [`encode`] does.
+pub(super) fn set_history(x: &mut [u8; ChEntry::SIZE], r#gen: u16, changed: u16) {
+    let g = core::mem::offset_of!(ChEntry, r#gen);
+    let c = core::mem::offset_of!(ChEntry, changed);
+    if let Some(b) = x.get_mut(g..g + 2) {
+        b.copy_from_slice(&r#gen.to_le_bytes());
+    }
+    if let Some(b) = x.get_mut(c..c + 2) {
+        b.copy_from_slice(&changed.to_le_bytes());
+    }
+}
+
+/// Writes the 48 bytes `x` as slot `slot`'s entry; nothing past the end (as
+/// [`put_entry`]).
+pub(super) fn put_bytes(b: &mut [u8], slot: usize, x: &[u8; ChEntry::SIZE]) {
+    if let Some(d) = b
+        .get_mut(ChEntry::SIZE * slot..)
+        .and_then(|d| d.first_chunk_mut::<{ ChEntry::SIZE }>())
+    {
+        *d = *x;
+    }
+}
