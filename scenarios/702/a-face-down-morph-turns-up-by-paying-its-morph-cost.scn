@@ -1,0 +1,38 @@
+# A face-down permanent with morph is turned face up as a special action by
+# paying its morph cost (CR 702.37e), not its mana cost. Seat one has exactly
+# the morph cost and turns up; seat two is one mana short of it and cannot.
+scenario a-face-down-morph-turns-up-by-paying-its-morph-cost
+cites 702.37e
+source cr-rule 702.37e
+seats 4
+format commander
+tag faces special multiplayer
+def "Hollow Brute" creature 6/6 cost {4}{G}{G} morph {1}{G}
+
+[setup]
+card p1 battlefield "Hollow Brute" as @a face-down
+card p2 battlefield "Hollow Brute" as @b face-down
+mana p1 {G}{G}
+mana p2 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+playable @a up
+not-playable @b up
+face-down @a
+face-down @b
+
+[actions]
+p1 play @a up
+
+[expect]
+face-up @a
+stats @a 6 6
+pool p1 0
+events TurnFaceUp 1
+face-down @b

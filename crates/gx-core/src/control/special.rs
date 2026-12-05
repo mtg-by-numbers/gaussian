@@ -102,8 +102,21 @@ pub(super) fn cost_ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     let src = ObjRef::from_u32(cx.read(f.at as usize + offset_of!(CastFrame, obj), 4) as u32);
     let si = gx_state::store::resolve(cx.g.regions().slots, src)? as usize;
     let card = cx.g.regions().slots.get(si)?.card;
-    let cost = cx.env.derive.prog.spell(card, 0)?.cost;
+    let prog = cx.env.derive.prog;
+    let cost = match morph_cost(prog, card) {
+        Some(c) => c,
+        None => prog.spell(card, 0)?.cost,
+    };
     Some(ability_for(cost))
+}
+
+/// The morph or disguise cost a face-down `card` turns up for (CR 702.37e,
+/// 702.168a), if it has one.
+fn morph_cost(prog: &dyn gx_view::ce::part::Program, card: u16) -> Option<Pips> {
+    if gx_state::mutant::on("morph-turns-up-for-mana-cost") {
+        return None;
+    }
+    prog.morph_cost(card)
 }
 
 /// Whether any permanent on the battlefield is currently face down.
@@ -115,9 +128,10 @@ pub(super) fn any_face_down<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     cx.pull(ViewId::SbaCand).is_ok() && act_sets::face_down(&cx.d.view()).mask() != 0
 }
 
-/// Printed mana cost of turning `slot` face up for `seat`, or `None` if
+/// Cost of turning `slot` face up for `seat`, or `None` if
 /// `slot` is not a face-down non-token creature card controlled by `seat`
-/// on the battlefield with a payable mana cost (CR 701.40b, 701.58b, 708.7, 118.6).
+/// on the battlefield with a payable cost: its morph cost, else its mana cost
+/// (CR 702.37e, 701.40b, 701.58b, 708.7, 118.6).
 /// Assumes `Chars` is current.
 fn turn_up_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -148,7 +162,17 @@ fn turn_up_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let prog = cx.env.derive.prog;
     let face = prog.face(s.card, 0);
-    if face.types & super::combat::ty::CREATURE == 0 || face.no_cost {
+    if face.types & super::combat::ty::CREATURE == 0 {
+        return None;
+    }
+    // CR 702.37e: a morph card turns up for its morph cost, even with no mana
+    // cost; any other face-down creature card (manifest, cloak) needs a mana
+    // cost to pay (CR 701.40b, 701.58b).
+    let morph = morph_cost(prog, s.card);
+    if morph.is_some() {
+        return morph;
+    }
+    if face.no_cost {
         return None;
     }
     prog.spell(s.card, 0).map(|sp| sp.cost)

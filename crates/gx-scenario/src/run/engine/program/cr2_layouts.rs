@@ -116,6 +116,11 @@ pub(super) fn row(
     // gives every card one.
     row.face_down_cast =
         d.cr2_layouts.morph.is_some() || mutation == Mutation::Cr2Layouts(M::FaceDownFromAnyCard);
+    // CR 702.37e: the turn-up cost is the morph cost.
+    row.morph_cost = match &d.cr2_layouts.morph {
+        Some(m) => Some(super::pips(m, false)?),
+        None => None,
+    };
     // CR 201.4, 709.4a: `choose-name` poses `CHOOSE_VALUE r0, #0, ctx.controller`
     // and gains life equal to the chosen name id so scenarios observe the pick.
     if d.cr2_layouts.choose_name {
