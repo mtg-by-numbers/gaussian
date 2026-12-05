@@ -41,7 +41,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::KickDeadEndUnchecked,
-        &["702.33g"],
+        &["702.33", "702.33g"],
         &["a-kick-with-no-legal-kicked-only-target-is-not-offered"],
     ),
     (

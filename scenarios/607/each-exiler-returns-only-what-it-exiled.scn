@@ -4,7 +4,7 @@
 # they stay in exile. Two wardens each exile a different creature; one dies,
 # and only the card its own ability exiled comes back.
 scenario each-exiler-returns-only-what-it-exiled
-cites 607.1 607.2a
+cites 607.1 607.2a 406.6
 source cr-rule 607.2a
 seats 2
 format duel

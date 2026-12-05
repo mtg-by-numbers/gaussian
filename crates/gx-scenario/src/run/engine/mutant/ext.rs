@@ -240,6 +240,7 @@ ext_groups! {
     rules_scn_609_616::RulesScn609,
     rules_scn_700_903::RulesScn700,
     rules_scn_701_708::RulesScn701,
+    r6_mid::R6Mid,
 }
 
 #[cfg(test)]
