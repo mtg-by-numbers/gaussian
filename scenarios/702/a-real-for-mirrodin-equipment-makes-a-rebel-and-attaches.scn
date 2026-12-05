@@ -1,0 +1,46 @@
+# CR 702.163a: "For Mirrodin!" means "When this Equipment enters, create a
+# 2/2 red Rebel creature token, then attach this Equipment to it." The real
+# Equipment (Oracle id 4c35f41a-55e4-49ca-b211-f57d7b1b90f6) gives the
+# equipped creature +0/+1, so the Rebel is 2/3 only while it is attached.
+scenario a-real-for-mirrodin-equipment-makes-a-rebel-and-attaches
+cites 702.163 702.163a
+source cr-rule 702.163a
+seats 4
+format commander
+tag keyword trigger token attach oracle
+def "Rebel Helm" oracle 4c35f41a-55e4-49ca-b211-f57d7b1b90f6
+
+[setup]
+card p1 hand "Rebel Helm" as @helm
+mana p1 {2}{W}
+await @rebel "2/2"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @helm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @helm battlefield
+events TriggerPend 1
+tokens p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+zone @rebel battlefield
+attached @helm @rebel
+stats @rebel 2 3
