@@ -183,26 +183,7 @@ fn parts(
                         from_regs: true,
                     }
                 }
-                Change::GrantKeyword(k) => {
-                    match k {
-                        Keyword::Devoid => return Err("engine:granted devoid".to_owned()),
-                        Keyword::Toxic(_) => return Err("engine:granted toxic".to_owned()),
-                        // A layer-6 part carries a colours mask, not a filter: a
-                        // granted non-colour protection quality has no home yet.
-                        Keyword::ProtectionFrom(_) => {
-                            return Err("engine:granted protection quality".to_owned());
-                        }
-                        _ => {}
-                    }
-                    let m = keyword_bit(k);
-                    if m == 0 {
-                        return Err("engine:keyword bit".to_owned());
-                    }
-                    EffectPart {
-                        op: Op::AddKeywords(m),
-                        from_regs: false,
-                    }
-                }
+                Change::GrantKeyword(k) => granted_keyword(k)?,
                 Change::Control => EffectPart {
                     op: Op::Control,
                     from_regs: false,
@@ -277,6 +258,29 @@ fn parts(
             })
         })
         .collect()
+}
+
+/// The layer-6 part of an effect's keyword grant (CR 613.1f): a keyword
+/// with no signature bit, or one the part cannot carry, refuses by name.
+fn granted_keyword(k: Keyword) -> Result<EffectPart, Refusal> {
+    match k {
+        Keyword::Devoid => return Err("engine:granted devoid".to_owned()),
+        Keyword::Toxic(_) => return Err("engine:granted toxic".to_owned()),
+        // A layer-6 part carries a colours mask, not a filter: a granted
+        // non-colour protection quality has no home yet.
+        Keyword::ProtectionFrom(_) => {
+            return Err("engine:granted protection quality".to_owned());
+        }
+        _ => {}
+    }
+    let m = keyword_bit(k);
+    if m == 0 {
+        return Err("engine:keyword bit".to_owned());
+    }
+    Ok(EffectPart {
+        op: Op::AddKeywords(m),
+        from_regs: false,
+    })
 }
 
 #[derive(PartialEq, Eq)]
