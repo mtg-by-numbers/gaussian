@@ -271,6 +271,10 @@ fn additional_cost(
     rows: &Rows,
 ) -> Result<prog::Casting, Refusal> {
     let bad = || "engine:additional cost part".to_owned();
+    // CR 118.8: "sacrifice a creature or pay {3}{B}" (M1P-13a).
+    if let [CostPart::OneOf(opts)] = &c.parts[..] {
+        return crate::routine::m1p::addcost::choice(opts, st, &rows.records);
+    }
     if rows
         .records
         .iter()
@@ -347,6 +351,10 @@ fn kick_cost(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::Casting, Refu
 /// The record of a kicker or multikicker `x` (CR 702.33a-c) beside the face's
 /// earlier `rows`.
 fn kick(x: &Casting, st: &Subtypes, rows: &Rows) -> Result<prog::Casting, Refusal> {
+    // A cost choice's answer shares the kick flags' word (M1P-13a).
+    if rows.records.iter().any(prog::Casting::choice) {
+        return Err("engine:additional cost count".into());
+    }
     Ok(match x {
         Casting::Kicker(m) => {
             // CR 702.33: at most two kicker costs, never beside a multikicker.
