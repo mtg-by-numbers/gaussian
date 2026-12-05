@@ -65,8 +65,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 118.7b | Reduction by a type the cost lacks | `gx-core::cost` reduction stage | `op` | follows |
 | 118.7c | Coloured reduction beyond the coloured part | `gx-core::cost` reduction stage, fed by `costmods` | `op` | follows |
 | 118.7d | Colourless reduction beyond the colourless part | `gx-core::cost` reduction stage | `op` | follows |
-| 118.7e | Hybrid reduction: the payer picks a half | `gx-core::control::choose` at stage 5 | `decision` | follows |
-| 118.7f | Phyrexian reduction reduces its colour | `gx-core::cost` reduction stage | `op` | follows |
+| 118.7e | Hybrid reduction: the payer picks a half | `gx-core::control::choose` at stage 5; scenario `a-reduction-applies-to-the-chosen-half-of-a-hybrid-symbol`, mutant `FlexReductionSkipped` | `decision` | follows; gx follows: `gx-compile::mech` (`flex_pips`) to `gx-core::control::cast::flex` |
+| 118.7f | Phyrexian reduction reduces its colour | `gx-core::cost` reduction stage; scenario `a-reduction-applies-to-the-chosen-colour-of-a-phyrexian-symbol`, mutant `FlexReductionSkipped` | `op` | follows; gx follows: `gx-compile::mech` (`flex_pips`) to `gx-core::control::cast::flex` |
 | 118.7g | Snow reduction reduces generic | `gx-core::cost` reduction stage | `op` | follows |
 | 118.8 | Additional costs defined | `gx-ir::cost` additional list | `front` | follows |
 | 118.8a | Any number of additional costs may apply | `gx-core::cost` cost plan bits | `op` | follows |
@@ -84,7 +84,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 118.12a | "Unless a player pays" | `gx-front::lower::ability::ward` to `gx-compile::mech` (`ward`); `gx-core::control::choose` payer decision, then `PAY_COST` | `decision` | follows; gx follows: `gx-front::lower::ability::ward` to `gx-compile::mech`; scenarios a-payer-may-pay-or-the-effect-happens-unless |
 | 118.12b | Search, then act on the found cards, as a cost-like choice | `gx-core::exec` search op with optional follow-up | `op` | unknown: not reached; gx not-impl: no "may search; if you do" lowering checks the choice to search (`gx-front::lower::library` lowers the search alone) |
 | 118.13 | Pips payable in several ways (hybrid, Phyrexian) | `gx-front::lower::ability` (`FlexPip`) to `gx-compile::mech` (`flex_pips`); `gx-core::cost` pip split | `op` | follows; gx follows: `gx-front::lower::ability` to `gx-compile::mech`; scenarios a-hybrid-or-phyrexian-symbol-can-be-paid-in-more-than-one-way |
-| 118.13a | Split chosen while casting or activating | `gx-core::control::cast` stage 1 (601.2b) | `decision` | follows |
+| 118.13a | Split chosen while casting or activating | `gx-core::control::cast` stage 1 (601.2b); scenario `a-hybrid-symbol-is-split-while-casting`, mutant `FlexChoiceIgnored` | `decision` | follows; gx follows: `gx-compile::mech` (`flex_pips`) to `gx-core::control::cast::flex` |
 | 118.13b | Split chosen at payment for resolution costs | `PAY_COST` in `Resolve` | `decision` | follows |
 | 118.13c | Split chosen for special-action costs | `gx-core::legal` special action frame | `decision` | follows |
 | 118.14 | "Mana of any type can be spent" | `gx-core::mana` accept mask widened to all six | `check` | unknown: not reached; gx not-impl: no "mana of any type can be spent" permission (`gx-core::control::admit` reads restriction classes only) |

@@ -162,6 +162,20 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     cx.set(at + IDX_AT, 1, (idx + 1) as u64)
 }
 
+/// The one `flex-reduction-skipped` engine point site.
+fn reductions_off() -> bool {
+    gx_state::mutant::on("flex-reduction-skipped")
+}
+
+/// Engine point: the reductions skip a spell with hybrid or Phyrexian symbols
+/// (CR 118.7e, 118.7f broken).
+pub(super) fn reductions_skipped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+) -> bool {
+    reductions_off() && !slice(cx.g, cx.env.derive.prog, o.slot).is_empty()
+}
+
 /// Expands the chosen flex pips into `base` and locks `LIFE_AT` at stage
 /// `TOTAL` (CR 601.2f, 118.7e, 118.7f) before increases and reductions apply.
 pub(super) fn apply_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -183,6 +197,12 @@ pub(super) fn apply_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     let mut life = 0u16;
     for (i, &pip) in flex.iter().take(MAX_FLEX).enumerate() {
         let opt = ((choices >> (2 * i)) & 3) as u8;
+        // Engine point: every symbol is paid the first way (CR 118.13a broken).
+        let opt = if gx_state::mutant::on("flex-choice-ignored") {
+            0
+        } else {
+            opt
+        };
         pip.apply(opt, base, &mut life);
     }
     cx.set(at + LIFE_AT, 2, u64::from(life))
@@ -227,7 +247,8 @@ impl PayCx<'_> {
     /// 107.4f, 118.7e, 118.7f). Zero allocations; callers cap at [`MAX_FLEX`].
     fn search(&self, base: &Pips, rest: &[FlexPip], life: i32) -> bool {
         let Some((&pip, tail)) = rest.split_first() else {
-            let mut t = cost::total(base, &[*self.additional], self.inc, self.red);
+            let red = if reductions_off() { &[0; 8] } else { self.red };
+            let mut t = cost::total(base, &[*self.additional], self.inc, red);
             if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
                 *g = g.saturating_sub(self.gen_only);
             }

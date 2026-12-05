@@ -1,0 +1,50 @@
+# While casting a spell, its controller chooses how each hybrid or Phyrexian
+# symbol is paid, as part of announcing it (CR 118.13a). A {W/U}{B/P} spell
+# offers each symbol's ways; paying blue for the hybrid symbol and 2 life for the
+# Phyrexian symbol takes the blue mana and 2 life and leaves the white and the
+# black mana in the pool.
+scenario a-hybrid-symbol-is-split-while-casting
+cites 118.13a
+source cr-rule 118.13a
+seats 4
+format commander
+tag cast cost multiplayer
+def "Twin Spark Charm" instant cost {W/U}{B/P} does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+life p1 40
+card p1 hand "Twin Spark Charm" as @charm
+mana p1 {W}{U}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @charm
+
+[actions]
+p1 cast @charm
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @charm stack
+life p1 38
+pool p1 2
