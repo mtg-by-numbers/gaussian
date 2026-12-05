@@ -160,6 +160,10 @@ pub mod routine {
     pub const SIEGE_DEFEAT: u16 = 0x7F40;
     /// Synthetic cost-ability key of a turn-face-up special action (CR 708.7).
     pub const COST_KEY: u16 = 0x7F60;
+    /// Synthetic cost-ability key of turning a cloaked card with morph or
+    /// disguise face up by its mana cost, the cloak's way (CR 701.58c,
+    /// 701.58d).
+    pub const COST_KEY_MANA: u16 = 0x7F61;
     /// Mask of a routine operand: a routine id is 15 bits (below
     /// `trig_index::ABILITY_RECORD`).
     pub const ROUTINE: u16 = 0x7FFF;
@@ -181,6 +185,7 @@ pub mod routine {
         (RAD_MILL, RAD_MILL, "RAD_MILL"),
         (SIEGE_DEFEAT, SIEGE_DEFEAT, "SIEGE_DEFEAT"),
         (COST_KEY, COST_KEY, "COST_KEY"),
+        (COST_KEY_MANA, COST_KEY_MANA, "COST_KEY_MANA"),
         (ROUTINE, ROUTINE, "ROUTINE"),
     ];
 

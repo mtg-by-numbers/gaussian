@@ -97,6 +97,9 @@ pub mod operand {
     /// - `(Hand | Permanent, FrameKind::Choose)`: `Some(OBJECT_BASE)`.
     /// - `(Permanent, FrameKind::Activate)` at `activate::stage::COSTS`:
     ///   `Some(OBJECT_BASE)`.
+    /// - `(Permanent, FrameKind::Cast)` at `cast::stage::COSTS` (an
+    ///   alternative cost's tap or a kick's sacrifice, CR 601.2h):
+    ///   `Some(OBJECT_BASE)`.
     /// - `(StateBased, FrameKind::Sba)` when `sba_choice == obj::LEGEND as u8`:
     ///   `Some(OBJECT_BASE)`.
     pub const fn object_base(
@@ -105,12 +108,13 @@ pub mod operand {
         pc: u16,
         sba_choice: u8,
     ) -> Option<u32> {
-        use crate::control::{FrameKind, Topic, activate};
+        use crate::control::{FrameKind, Topic, activate, cast};
         match (topic, kind) {
             (Topic::Hand | Topic::Permanent, FrameKind::Choose) => Some(OBJECT_BASE),
             (Topic::Permanent, FrameKind::Activate) if pc == activate::stage::COSTS => {
                 Some(OBJECT_BASE)
             }
+            (Topic::Permanent, FrameKind::Cast) if pc == cast::stage::COSTS => Some(OBJECT_BASE),
             (Topic::StateBased, FrameKind::Sba)
                 if sba_choice == gx_view::sba_cand::obj::LEGEND as u8 =>
             {
