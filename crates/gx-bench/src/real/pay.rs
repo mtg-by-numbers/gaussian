@@ -15,6 +15,7 @@
 //! Cost: built once with the program; a read is one binary search.
 
 use gx_compile::layout::Row;
+use gx_compile::routine::pay::PAY_UNLESS;
 use gx_prog::op::{Arg, Instr, Opcode, d02_ir_program_filters::Op};
 use gx_prog::spell::{Ability, Leg, Pips, Spell, Timing};
 
@@ -33,9 +34,6 @@ pub struct CostAbilities {
 
 /// The bit of an entry key that holds the payment's number.
 const J: u16 = 1 << 15;
-/// The ask op's "unless you pay" mark in its `index` (`gx-compile`
-/// `routine::pay::PAY_UNLESS`, CR 118.12): not part of the payment's number.
-const PAY_UNLESS: u16 = 64;
 
 /// Reads the entry at `at` in `words`: legs, pips and legs' filters
 /// (`gx-compile` `routine::pay`'s layout).
