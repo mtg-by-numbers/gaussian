@@ -404,14 +404,10 @@ pub(crate) fn table_with(
 /// A card's effect tables (`layout::compile` order: the spell, each
 /// activated ability, each triggered ability).
 pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
-    let mut scratch = Vec::new();
-    let r = rows_with(c, st, &mut scratch)?;
-    // A grant names an index into the card's list: a scratch list has none.
-    if scratch.is_empty() {
-        Ok(r)
-    } else {
-        Err("engine:granted trigger from an effect".into())
-    }
+    // A grant part here names its index in the card's granted list, before
+    // `layout::compile` rebases it past the printed triggers: read these
+    // tables for their shape; the compiled row's are the ones served.
+    rows_with(c, st, &mut Vec::new())
 }
 
 /// [`rows`] with the card's granted list, which an effect's grant appends to
