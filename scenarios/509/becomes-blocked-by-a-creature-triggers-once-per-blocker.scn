@@ -1,0 +1,54 @@
+# "Whenever this creature becomes blocked by a creature" triggers once for
+# each creature that blocks it, when the creature is declared as a blocker
+# for it (CR 509.3d): an attacker blocked by two creatures triggers twice, and
+# its controller gains life twice. Four seats.
+scenario becomes-blocked-by-a-creature-triggers-once-per-blocker
+cites 509.3d
+source cr-rule 509.3d
+seats 4
+format commander
+tag combat trigger multiplayer
+def "Grim Brute" creature 3/3 triggered blocked-by this "GAIN_LIFE ctx.controller, #1; RET"
+def "Watch Ox" creature 2/2
+
+[setup]
+card p1 battlefield "Grim Brute" as @brute
+card p2 battlefield "Watch Ox" as @ox1
+card p2 battlefield "Watch Ox" as @ox2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @brute p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @ox1 @brute
+p2 block @ox2 @brute
+
+[expect]
+blocked @brute
+events TriggerPend 2
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42
