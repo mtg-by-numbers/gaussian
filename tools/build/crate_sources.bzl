@@ -27,6 +27,7 @@ CRATE_TEST_SOURCES = [
     "//crates/gx-oracle:test_sources",
     "//crates/gx-policy:test_sources",
     "//crates/gx-prog:test_sources",
+    "//crates/gx-run:test_sources",
     "//crates/gx-scenario:test_sources",
     "//crates/gx-search:test_sources",
     "//crates/gx-server:test_sources",

@@ -1,0 +1,35 @@
+# An object's ability that lets its caster pay an alternative cost rather than
+# its mana cost functions on the stack (CR 113.6d, 118.9): a nine-mana creature
+# in hand, cast with ten mana in the pool, asks for its alternative cost as it
+# is cast; taking it spends exactly one mana of each colour and the other five
+# stay in the pool.
+scenario an-alternative-cost-works-as-the-spell-is-cast
+cites 113.6d
+source cr-rule 113.6d
+seats 4
+format commander
+tag cast cost alternative oracle
+def "Five Hued Hulk" oracle 2ac11645-1290-4026-af19-e47e59c277b2
+
+[setup]
+card p1 hand "Five Hued Hulk" as @hulk
+mana p1 {W}{U}{B}{R}{R}{G}{C}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hulk
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @hulk stack
+pool p1 5

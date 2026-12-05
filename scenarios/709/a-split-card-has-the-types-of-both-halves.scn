@@ -1,0 +1,22 @@
+# "A split card has each card type specified on either of its halves" (CR
+# 709.4c): a card with an instant half and a sorcery half is both an instant
+# and a sorcery in hand, so each type test sees it.
+scenario a-split-card-has-the-types-of-both-halves
+cites 709.4c
+source cr-rule 709.4c
+seats 2
+format duel
+tag faces oracle
+def "Twin Rite" oracle 03d3fee8-f7de-4152-8c18-6d279cc6c125
+
+[setup]
+card p1 hand "Twin Rite" as @c
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+has-type @c instant
+has-type @c sorcery
+not-type @c creature

@@ -75,6 +75,9 @@ pub fn identity(c: &Card) -> u8 {
 
 /// A card's colour identity over its faces (CR 903.4d): their union.
 pub fn identity_of(faces: &[&Card]) -> u8 {
+    if crate::toggle::on("identity-first-face-only") {
+        return faces.first().map_or(0, |c| identity(c));
+    }
     faces.iter().fold(0, |m, c| m | identity(c))
 }
 
