@@ -189,6 +189,7 @@ impl RawSearch {
                 opponent_nodes: self.opponent_nodes.unwrap_or(d.opponent_nodes),
                 opponent_limit,
                 skip_pass: self.skip_pass.unwrap_or(d.skip_pass),
+                leaf: d.leaf,
             },
         })
     }

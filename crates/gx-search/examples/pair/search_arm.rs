@@ -19,8 +19,9 @@
 //! most once: `-tt` ([`Config::tt`]: the searcher reserves [`TT_ENTRIES`]
 //! positions once when it is built, before any search, experiment X1),
 //! `-skip` (`skip_pass`), `-opp<N>` (`opponent_limit` N in 1..=6; `-opp0` is
-//! `opponent_nodes` off) and `-pay<N>` (`payment_plans` N in 1..=3), as in
-//! `search-tree-100-skip-opp2-pay3`. `search-tree-tt-<sims>` is an alias of
+//! `opponent_nodes` off), `-pay<N>` (`payment_plans` N in 1..=3), `-leaf1`
+//! (`leaf: Leaf::Played`) and `-settle` (`leaf_settle: Settle::Stack`), as in
+//! `search-tree-100-skip-opp2-pay3-leaf1-settle`. `search-tree-tt-<sims>` is an alias of
 //! `search-tree-<sims>-tt`. The flat strategy takes no suffix.
 //!
 //! Every tree search adds to process-wide counters that [`report`] prints at
@@ -34,7 +35,7 @@ use gx_core::legal::class_of;
 use gx_policy::Ctx as PolCtx;
 use gx_search::sim::flat;
 use gx_search::sim::walk::searched;
-use gx_search::sim::{Config, Never, Root, SearchCtx};
+use gx_search::sim::{Config, Leaf, Never, Root, SearchCtx, Settle};
 use gx_search::tree;
 use gx_search::tree::macros::{NO_STEP, Variant, declaration, macro_step};
 use gx_view::ce::part::Program;
@@ -50,7 +51,7 @@ const TT_ENTRIES: u32 = 4096;
 /// The accepted forms, for an error text.
 pub const FORMS: &str = "search-flat, search-flat-<sims>, search-tree, search-tree-<sims>, \
      and on the tree after the simulations the suffixes -tt, -skip, -opp<N> (0..=6), -pay<N> \
-     (1..=3), in that order, each once; search-tree-tt[-<sims>] is an alias of \
+     (1..=3), -leaf1, -settle, in that order, each once; search-tree-tt[-<sims>] is an alias of \
      search-tree[-<sims>]-tt";
 
 /// Which search an arm runs.
@@ -127,7 +128,7 @@ fn digits(s: &str) -> Option<u32> {
 }
 
 /// The settings behind `rest`, what follows `flat` or `tree`: `-<sims>`, then
-/// on the tree `-tt`, `-skip`, `-opp<N>`, `-pay<N>`, each at most once and in
+/// on the tree `-tt`, `-skip`, `-opp<N>`, `-pay<N>`, `-leaf1`, `-settle`, each at most once and in
 /// that order. `-tt` before `-<sims>` is the one alias.
 fn parse(kind: Kind, rest: &str) -> Option<(Kind, Config)> {
     let mut cfg = Config::DEFAULT;
@@ -165,6 +166,14 @@ fn parse(kind: Kind, rest: &str) -> Option<(Kind, Config)> {
                 }
                 cfg.payment_plans = n;
                 4
+            }
+            "leaf1" if kind == Kind::Tree => {
+                cfg.leaf = Leaf::Played;
+                5
+            }
+            "settle" if kind == Kind::Tree => {
+                cfg.leaf_settle = Settle::Stack;
+                6
             }
             _ => {
                 // The simulations: first, or right after an aliased `-tt`.
@@ -464,6 +473,19 @@ mod tests {
                 ..Config::DEFAULT
             }
         );
+        let (_, c) = config("search-tree-100-leaf1-settle").unwrap().unwrap();
+        assert_eq!(
+            c,
+            Config {
+                sims: 100,
+                walk_cap: 48,
+                leaf: Leaf::Played,
+                leaf_settle: Settle::Stack,
+                ..Config::DEFAULT
+            }
+        );
+        let (_, c) = config("search-tree-100-pay2-settle").unwrap().unwrap();
+        assert!(c.payment_plans == 2 && c.leaf_settle == Settle::Stack && c.leaf == Leaf::Plain);
         let (_, c) = config("search-tree-100-tt-skip-opp6-pay1")
             .unwrap()
             .unwrap();
@@ -478,6 +500,12 @@ mod tests {
             "search-tree-100-pay4",
             "search-tree-100-pay2-opp2",
             "search-tree-100-skip-skip",
+            "search-tree-100-settle-leaf1",
+            "search-tree-100-leaf1-leaf1",
+            "search-tree-100-settle-settle",
+            "search-tree-100-leaf2",
+            "search-flat-100-leaf1",
+            "search-flat-100-settle",
             "search-flat-100-skip",
             "search-flat-100-opp2",
             "search-flat-100-pay2",

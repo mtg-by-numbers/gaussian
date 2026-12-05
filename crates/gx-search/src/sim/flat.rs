@@ -306,7 +306,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             if !walk::stack_empty(&self.world) {
                 out.leaf_stack += 1;
             }
-            self.score(c, &mut out);
+            self.score(c, cfg, &mut out);
         }
         // No score, or a stop before the budget: the base answer, and the
         // partial statistics are dropped (D4 (a)).
@@ -376,12 +376,13 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
 
     /// Scores the leaf at candidate `c`: its value added to the candidate's
     /// sum, and its count moved on.
-    fn score(&mut self, c: usize, out: &mut Outcome) {
-        let v = leaf::value(
+    fn score(&mut self, c: usize, cfg: &Config, out: &mut Outcome) {
+        let v = leaf::value_with(
             &self.world.g,
             &mut self.world.d,
             self.program,
             &mut self.world.x,
+            cfg.leaf,
         );
         for (sum, x) in out.value[c].iter_mut().zip(v) {
             *sum += x;
