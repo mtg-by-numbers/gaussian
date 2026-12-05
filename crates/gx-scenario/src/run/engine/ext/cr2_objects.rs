@@ -147,7 +147,8 @@ pub(in crate::run::engine) fn answers<G: Layout>(
 /// `play @h up`: the special action that turns the face-down card up (CR 116.2b,
 /// 708.7), or a refusal when the pending decision does not list it.
 fn turn_up<G: Layout>(g: &mut Game<G>, h: &str) -> Result<Vec<Answer>, Refusal> {
-    let slot = g.live_slot(h).ok_or_else(|| refused(format!("@{h} is gone")))?;
+    // A handle follows its card onto the battlefield (a cloaked card included).
+    let slot = g.slot_of(h)?;
     let want = code(
         class::SPECIAL,
         land::operand(slot as u16, land::action::TURN_FACE_UP as u8),
