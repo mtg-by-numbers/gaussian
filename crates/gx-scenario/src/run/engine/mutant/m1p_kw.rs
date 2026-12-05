@@ -11,10 +11,16 @@ group! {
     /// the hand, graveyard or other zones (CR 702.73a, 604.3). Engine point
     /// `changeling-battlefield-only` in `gx-view::chars::base`.
     ChangelingBattlefieldOnly,
+    /// "Hexproof from" blocks the targeting spells of the permanent's own
+    /// controller too, not only an opponent's (CR 702.11d). Engine point
+    /// `hexproof-from-ignores-controller` in `gx-core::target`.
+    HexproofFromIgnoresController,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
-pub const POINTS: &[(M, &str)] = &[(
+pub const POINTS: &[(M, &str)] = &[
+    (M::HexproofFromIgnoresController, "hexproof-from-ignores-controller"),
+    (
     M::ChangelingBattlefieldOnly,
     "changeling-battlefield-only",
 )];
@@ -25,14 +31,24 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::ChangelingBattlefieldOnly,
-    &["702.73a"],
-    &["changeling-has-every-creature-type-in-all-zones"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::ChangelingBattlefieldOnly,
+        &["702.73a"],
+        &["changeling-has-every-creature-type-in-all-zones"],
+    ),
+    (
+        M::HexproofFromIgnoresController,
+        &["702.11d"],
+        &["hexproof-from-blocks-matching-opponent-spells"],
+    ),
+];
 
 /// The module (or mechanism) each wrong engine breaks.
-pub const HOMES: &[(M, &str)] = &[(M::ChangelingBattlefieldOnly, "gx-view::chars::base")];
+pub const HOMES: &[(M, &str)] = &[
+    (M::ChangelingBattlefieldOnly, "gx-view::chars::base"),
+    (M::HexproofFromIgnoresController, "gx-core::target"),
+];
 
 /// The snapshot and hook plan of one of this group's wrong engines
 /// (`HookPlan::of`): every snapshot and both `ext` hooks until the lane
