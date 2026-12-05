@@ -48,7 +48,7 @@ pub(crate) fn fill_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     f: &Filter,
     dest: u16,
 ) {
-    if f.needs & needs::OPERANDS == 0 {
+    if f.needs & needs::OPERANDS == 0 || gx_state::mutant::on("fill-frame-skips-registers") {
         return;
     }
     // Only a routine poses these choices; with no frame to read, every

@@ -460,6 +460,14 @@ the declaration's target (`gx-core::trigger::attack`). In its body "its
 controller" lowers to `PlayerRef::ActivePlayer` (CR 102.1, 508.1a), the
 `ctx.active` seat; elsewhere it keeps its refusal.
 
+**A player's attack declaration** (seam M1Z-14; CR 508.1, 508.3a, 603.2c).
+`TriggerEvent::AttacksWith { players, attackers, min }` is "whenever you
+attack with two or more creatures" and "whenever another player attacks":
+one declaration by a player of `players` with at least `min` attacking
+creatures passing `attackers` triggers it once, and the attacking player is
+the event subject. `trigger_row` refuses it by name (`engine:attacks with
+trigger`) until M1Z-14's behaviour lane builds its row.
+
 **An Nth occurrence in a turn** (`gx-front::lower::ability::event`,
 M1L-14; CR 603.2, 119.9, 121.2). "Whenever you draw your second card each
 turn" and "whenever you gain life for the first time each turn" are

@@ -387,60 +387,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     let counters = counters::marks(ev, batch, nth)?;
     // CR 106.12a, 605.1b: a "tapped for mana" row is a triggered mana ability.
     let for_mana = manatrig::marks(ev, batch, nth)?;
-    let any = Filter::Any;
-    let me = Filter::SameObject(gx_ir::filter::ObjRef::Source);
-    let (on, seat, objects) = match ev {
-        T::ZoneChange { from, to, objects } => (zone_change(*from, *to)?, seat::ANY, objects),
-        T::Leaves(f) => (On::Leave, seat::ANY, f),
-        T::Step { step, players } => (On::Step(step_id(*step)), step_seat_of(players)?, &any),
-        T::Attacks(f) => (On::Attacks, seat::ANY, f),
-        // CR 508.3a: the row's defender bits say whom the creature must
-        // attack; `gx-core::trigger::attack` tests them against the event's
-        // target.
-        T::AttacksDefender { attackers, walkers } => (
-            On::Attacks,
-            seat::DEFENDER | if *walkers { seat::WALKERS } else { 0 },
-            attackers,
-        ),
-        T::Blocks(f) => (On::Blocks, seat::ANY, f),
-        T::BecomesTapped(f) => (On::Tapped, seat::ANY, f),
-        T::Cast { players, spells } => (On::Cast, seat_of(players)?, spells),
-        T::Draws(p) => (On::Draw, seat_of(p)?, &any),
-        T::GainsLife(p) => (On::GainLife, seat_of(p)?, &any),
-        T::LosesLife(p) => (On::LoseLife, seat_of(p)?, &any),
-        T::Damage(x) => crate::dmgtrig::row(x)?,
-        T::Discards(x) => crate::discard::row(x)?,
-        // CR 603.2, 122.1a: an inert `On::Enter` row carried by the
-        // `counters` marker bits; `gx-view::trig_index` reads them as the
-        // `K::AddCounters` event and the counter id.
-        T::CountersPut { objects, by, .. } => (
-            On::Enter,
-            match by {
-                Some(p) => seat_of(p)?,
-                None => seat::ANY,
-            },
-            objects,
-        ),
-        // CR 717.2a: the level itself is the row's `trigger_min` (see
-        // `class::compile_class`, which checks it).
-        T::ClassLevel { objects, .. } => (On::ClassLevel, seat::ANY, objects),
-        // Seam M1-IR2 (CHUNK-m1state): built by that lane.
-        T::State(_) => return Err("engine:trigger event not built".into()),
-        // CR 106.12a, 605.1b: an `On::Tapped` carrier read as a mana
-        // ability's tap by `this::FOR_MANA`; the seat is who must tap it.
-        T::TappedForMana { by, objects, .. } => (On::Tapped, seat_of(by)?, objects),
-        T::Batch(_) => return Err("engine:nested batch trigger".into()),
-        T::NthEachTurn(..) => return Err("engine:nested nth each turn".into()),
-        // CR 715.2b: a chapter ability is about its own Saga.
-        T::Chapter(_) => (On::Chapter, seat::ANY, &me),
-        // CR 701.27f: "whenever this transforms" is about the transformed object.
-        T::Transforms(f) => (On::Transforms, seat::ANY, f),
-        // Seam 12-04 (SEAM-LAY-1): built by the layout lanes.
-        T::UnlocksThisDoor | T::FullyUnlocks(_) | T::Mutates(_) => {
-            return Err(pending::trigger(ev));
-        }
-        T::OnceEachTurn(..) => return Err("engine:nested once each turn".into()),
-    };
+    let (on, seat, objects) = event_parts(ev)?;
     if body.targets.len() > MAX_TARGETS {
         return Err("compile:targets".into());
     }
@@ -488,6 +435,70 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         batch,
         modes,
         mode_targets,
+    })
+}
+
+/// "Any object", the filter of a row about no object.
+static ANY: Filter = Filter::Any;
+/// "This object" (CR 109.2), the filter of a row about its own source.
+static ME: Filter = Filter::SameObject(gx_ir::filter::ObjRef::Source);
+
+/// The row's event, seat relation and object filter for one trigger event
+/// (CR 603.2), batch and per-turn wrappers already taken off.
+fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
+    use TriggerEvent as T;
+    Ok(match ev {
+        T::ZoneChange { from, to, objects } => (zone_change(*from, *to)?, seat::ANY, objects),
+        T::Leaves(f) => (On::Leave, seat::ANY, f),
+        T::Step { step, players } => (On::Step(step_id(*step)), step_seat_of(players)?, &ANY),
+        T::Attacks(f) => (On::Attacks, seat::ANY, f),
+        // CR 508.3a: the row's defender bits say whom the creature must
+        // attack; `gx-core::trigger::attack` tests them against the event's
+        // target.
+        T::AttacksDefender { attackers, walkers } => (
+            On::Attacks,
+            seat::DEFENDER | if *walkers { seat::WALKERS } else { 0 },
+            attackers,
+        ),
+        T::Blocks(f) => (On::Blocks, seat::ANY, f),
+        T::BecomesTapped(f) => (On::Tapped, seat::ANY, f),
+        T::Cast { players, spells } => (On::Cast, seat_of(players)?, spells),
+        T::Draws(p) => (On::Draw, seat_of(p)?, &ANY),
+        T::GainsLife(p) => (On::GainLife, seat_of(p)?, &ANY),
+        T::LosesLife(p) => (On::LoseLife, seat_of(p)?, &ANY),
+        T::Damage(x) => crate::dmgtrig::row(x)?,
+        T::Discards(x) => crate::discard::row(x)?,
+        // CR 603.2, 122.1a: an inert `On::Enter` row carried by the
+        // `counters` marker bits; `gx-view::trig_index` reads them as the
+        // `K::AddCounters` event and the counter id.
+        T::CountersPut { objects, by, .. } => (
+            On::Enter,
+            match by {
+                Some(p) => seat_of(p)?,
+                None => seat::ANY,
+            },
+            objects,
+        ),
+        // CR 717.2a: the level itself is the row's `trigger_min` (see
+        // `class::compile_class`, which checks it).
+        T::ClassLevel { objects, .. } => (On::ClassLevel, seat::ANY, objects),
+        // Seam M1-IR2 (CHUNK-m1state): built by that lane.
+        T::State(_) => return Err("engine:trigger event not built".into()),
+        // CR 106.12a, 605.1b: an `On::Tapped` carrier read as a mana
+        // ability's tap by `this::FOR_MANA`; the seat is who must tap it.
+        T::TappedForMana { by, objects, .. } => (On::Tapped, seat_of(by)?, objects),
+        T::Batch(_) => return Err("engine:nested batch trigger".into()),
+        T::NthEachTurn(..) => return Err("engine:nested nth each turn".into()),
+        // CR 715.2b: a chapter ability is about its own Saga.
+        T::Chapter(_) => (On::Chapter, seat::ANY, &ME),
+        // CR 701.27f: "whenever this transforms" is about the transformed object.
+        T::Transforms(f) => (On::Transforms, seat::ANY, f),
+        // Seam 12-04 (SEAM-LAY-1): built by the layout lanes; seam M1Z-14
+        // (`AttacksWith`): built by M1Z-14's behaviour lane.
+        T::UnlocksThisDoor | T::FullyUnlocks(_) | T::Mutates(_) | T::AttacksWith { .. } => {
+            return Err(pending::trigger(ev));
+        }
+        T::OnceEachTurn(..) => return Err("engine:nested once each turn".into()),
     })
 }
 

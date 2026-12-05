@@ -6,11 +6,13 @@ use gx_ir::ability::{Ability, TriggerEvent};
 
 use crate::filter::Refusal;
 /// The refusal of a trigger event no row builds yet: a Room's door triggers (LAY-R4),
-/// a mutate trigger (LAY-X15). Every other event is built by `trigger_row`.
+/// a mutate trigger (LAY-X15), an attack declaration by a player (M1Z-14).
+/// Every other event is built by `trigger_row`.
 pub(crate) fn trigger(ev: &TriggerEvent) -> Refusal {
     match ev {
         TriggerEvent::UnlocksThisDoor | TriggerEvent::FullyUnlocks(_) => "engine:room trigger",
         TriggerEvent::Mutates(_) => "engine:mutates trigger",
+        TriggerEvent::AttacksWith { .. } => "engine:attacks with trigger",
         _ => "engine:trigger event not built",
     }
     .into()
