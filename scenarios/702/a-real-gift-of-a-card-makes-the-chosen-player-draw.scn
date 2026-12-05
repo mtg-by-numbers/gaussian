@@ -2,8 +2,10 @@
 # (CR 702.174e). A real sorcery with gift a card (Oracle id
 # 04fd8c1f-80e5-4b3d-b63e-7af6ccafbbaa): p1 promises the gift to p3, so p3
 # draws one card before the spell's other effects; the caster draws none.
+# p1 declared the intention to pay the gift cost, so the gift was promised
+# (CR 702.174k) and the real card's promised branch runs.
 scenario a-real-gift-of-a-card-makes-the-chosen-player-draw
-cites 702.174e
+cites 702.174e 702.174k
 source cr-rule 702.174e
 seats 4
 format commander

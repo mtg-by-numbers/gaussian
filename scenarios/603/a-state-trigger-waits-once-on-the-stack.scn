@@ -1,8 +1,10 @@
 # "When you control no creatures, draw a card" triggers as soon as the game
 # state matches, goes on the stack at the next opportunity and, while it is
-# there, does not trigger again however many seats pass (603.8).
+# there, does not trigger again however many seats pass (603.8). An ability
+# that watches for a game state is a triggered ability, not a state-based
+# action (704.1a): the card is drawn only once the trigger resolves.
 scenario a-state-trigger-waits-once-on-the-stack
-cites 603.8
+cites 603.8 704.1a
 source cr-rule 603.8
 seats 4
 format duel
