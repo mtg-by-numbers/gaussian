@@ -8,13 +8,17 @@
 //!   per-key minimum of both arms said 1 + 1.
 //! - `a_false_condition_keeps_one_unit`: with a 1/1 instead it is 1 + 1 = 2.
 //!
+//! - `proved_yield_reads_the_proved_arm_at_its_amount`: the read the engine
+//!   takes of one ability, as `proved_yield` offers it: two with the creature,
+//!   one without it, and one for the plain any-colour ability.
+//!
 //! Every engine run is armed: zero allocations.
 
 gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::{self, Row};
-use gx_core::control::activate::potential;
+use gx_core::control::activate::{potential, proved_yield};
 use gx_core::control::game::{self, Options, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_core::mana::Supply;
@@ -368,4 +372,32 @@ fn a_false_condition_keeps_one_unit() {
         w.potential()
     };
     assert_eq!(units(&sup), 2, "1 + the else arm of 1");
+}
+
+/// The green ability's `(key, amount)` at `slot` after the game is live.
+fn green_yield(w: &mut World, slot: u16) -> Option<(u16, u8)> {
+    w.potential();
+    let seat = w.seat;
+    w.with(|cx| {
+        let book = Book::new();
+        let ab = book.ability_of(w_card(slot), 4)?;
+        proved_yield(cx, seat, slot, &ab)
+    })
+}
+
+/// The card the test board put in `slot` (300, 301, 302 in order).
+fn w_card(slot: u16) -> u16 {
+    [SOURCE_G, HUGE, COND_G][usize::from(slot - 300)]
+}
+
+/// CR 605.3a, 601.2g: the proved arm is read at its amount, two units with a
+/// power-4 creature, one without; a constant one-unit ability is one.
+#[test]
+fn proved_yield_reads_the_proved_arm_at_its_amount() {
+    let green = unit::key(0, 4, unit::GENERIC);
+    let mut w = World::new(1, &[SOURCE_G, HUGE, COND_G]);
+    assert_eq!(green_yield(&mut w, 302), Some((green, 2)), "proved arm");
+    assert_eq!(green_yield(&mut w, 300), Some((green, 1)), "constant");
+    let mut w = World::new(1, &[SOURCE_G, TINY, COND_G]);
+    assert_eq!(green_yield(&mut w, 302), Some((green, 1)), "else arm");
 }
