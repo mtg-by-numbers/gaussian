@@ -31,7 +31,7 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::store::n4;
 
-use crate::arm::{Arm, Pos};
+use crate::pair::arm::{Arm, Pos};
 
 /// The store the four-seat layout is built for.
 pub type St = n4::Store;

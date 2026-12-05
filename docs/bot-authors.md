@@ -181,7 +181,7 @@ Then fetch the card data once and play paired games against the default bot:
 
 ```sh
 bash tools/cards/fetch.sh
-cargo run --release -p gx-search --example pair -- \
+cargo run --release -p gx-run --example pair -- \
   --candidate berserk --field hbot --seeds 1..10 \
   --commit $(git rev-parse --short HEAD)
 ```
@@ -308,7 +308,7 @@ date.
   falls back to: `heuristic.rs`. A wrapper already in the tree: `with_facts.rs`.
 - What a bot reads: `crates/gx-encode/src/view.rs` (`SeatView`, `Pending`),
   `crates/gx-encode/src/facts.rs` (printed card facts), `crates/gx-core/src/legal.rs` (action classes).
-- The paired harness: `crates/gx-search/examples/pair/`; a whole driver loop in one file:
+- The paired harness: `crates/gx-run/src/pair/`; a whole driver loop in one file:
   `crates/gx-bench/examples/policy_cost.rs`.
 - Encoders and the kit: `crates/gx-encode/src/encoder.rs`, `registry.rs`, `kit.rs`,
   `tests/conformance.rs`; the net header: `crates/gx-infer/src/net.rs`, `tests/net_header.rs`.

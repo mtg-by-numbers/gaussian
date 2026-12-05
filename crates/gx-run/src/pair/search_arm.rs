@@ -58,7 +58,7 @@ use gx_search::tree::follow::{Follow, Live};
 use gx_search::tree::macros::{NO_STEP, Variant, declaration, macro_step};
 use gx_view::ce::part::Program;
 
-use crate::arm::{Arm, Bot, Pos};
+use crate::pair::arm::{Arm, Bot, Pos};
 
 /// The walk depth of a `search-flat-<sims>` or `search-tree-<sims>` arm.
 const WALK_CAP: u32 = 48;
@@ -201,6 +201,56 @@ fn weights(s: &str) -> Option<Weights> {
     it.next().is_none().then_some(w)
 }
 
+/// One tree option token: its rank in the grammar, `Some(None)` when `t` is
+/// not a tree option (it is the simulations), `None` when it is malformed.
+fn tree_option(t: &str, cfg: &mut Config, walk: &mut Walk) -> Option<Option<u8>> {
+    let r = match t {
+        "tt" => {
+            cfg.tt = true;
+            1
+        }
+        "skip" => {
+            cfg.skip_pass = true;
+            2
+        }
+        _ if t.starts_with("opp") => {
+            let n = u8::try_from(digits(&t[3..])?).ok()?;
+            match n {
+                0 => cfg.opponent_nodes = false,
+                1..=6 => cfg.opponent_limit = n,
+                _ => return None,
+            }
+            3
+        }
+        _ if t.starts_with("pay") => {
+            let n = u8::try_from(digits(&t[3..])?).ok()?;
+            if !(1..=3).contains(&n) {
+                return None;
+            }
+            cfg.payment_plans = n;
+            4
+        }
+        "leaf1" => {
+            cfg.leaf = Leaf::Played;
+            5
+        }
+        _ if t.starts_with('w') => {
+            cfg.leaf = Leaf::Weighted(weights(&t[1..])?);
+            5
+        }
+        "settle" => {
+            cfg.leaf_settle = Settle::Stack;
+            6
+        }
+        "hbot" => {
+            *walk = Walk::Hbot;
+            7
+        }
+        _ => return Some(None),
+    };
+    Some(Some(r))
+}
+
 /// The settings behind `rest`, what follows `flat` or `tree`: `-<sims>`, then
 /// on the tree `-tt`, `-skip`, `-opp<N>`, `-pay<N>`, `-leaf1` or `-w<row>`, `-settle`, `-hbot`, each at
 /// most once and in that order. `-tt` before `-<sims>` is the one alias.
@@ -216,49 +266,13 @@ fn parse(kind: Kind, rest: &str) -> Option<(Kind, Config, Walk)> {
     let mut rank = 0u8;
     let mut sims = false;
     for t in toks {
-        let r = match t {
-            "tt" if kind == Kind::Tree => {
-                cfg.tt = true;
-                1
-            }
-            "skip" if kind == Kind::Tree => {
-                cfg.skip_pass = true;
-                2
-            }
-            _ if kind == Kind::Tree && t.starts_with("opp") => {
-                let n = u8::try_from(digits(&t[3..])?).ok()?;
-                match n {
-                    0 => cfg.opponent_nodes = false,
-                    1..=6 => cfg.opponent_limit = n,
-                    _ => return None,
-                }
-                3
-            }
-            _ if kind == Kind::Tree && t.starts_with("pay") => {
-                let n = u8::try_from(digits(&t[3..])?).ok()?;
-                if !(1..=3).contains(&n) {
-                    return None;
-                }
-                cfg.payment_plans = n;
-                4
-            }
-            "leaf1" if kind == Kind::Tree => {
-                cfg.leaf = Leaf::Played;
-                5
-            }
-            _ if kind == Kind::Tree && t.starts_with('w') => {
-                cfg.leaf = Leaf::Weighted(weights(&t[1..])?);
-                5
-            }
-            "settle" if kind == Kind::Tree => {
-                cfg.leaf_settle = Settle::Stack;
-                6
-            }
-            "hbot" if kind == Kind::Tree => {
-                walk = Walk::Hbot;
-                7
-            }
-            _ => {
+        let r = match if kind == Kind::Tree {
+            tree_option(t, &mut cfg, &mut walk)?
+        } else {
+            None
+        } {
+            Some(r) => r,
+            None => {
                 // The simulations: first, or right after an aliased `-tt`.
                 let n = digits(t).filter(|&n| n > 0)?;
                 if sims || rank > 1 {

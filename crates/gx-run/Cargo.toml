@@ -19,6 +19,10 @@ gx-state = { path = "../gx-state" }
 # The checking allocator the kit arms around every answer.
 gx-alloc = { path = "../gx-alloc" }
 gx-front = { path = "../gx-front" }
+# The search arms the harness builds, the seat view and the program they read.
+gx-search = { path = "../gx-search" }
+gx-view = { path = "../gx-view" }
+gx-prog = { path = "../gx-prog" }
 
 [lints]
 workspace = true

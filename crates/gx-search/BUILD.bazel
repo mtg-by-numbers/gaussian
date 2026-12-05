@@ -20,12 +20,14 @@ rust_library(
     deps = DEPS,
     # D-SEARCH8 (b): a bench may reach the crate (`//crates/gx-bench:__pkg__`),
     # so `gx-bench` can measure the tree, the flat strategy and the redeal; the
-    # service seats a hosted search seat (`//crates/gx-server:__pkg__`, SVC-3).
+    # service seats a hosted search seat (`//crates/gx-server:__pkg__`, SVC-3); the paired harness
+    # (`//crates/gx-run:__pkg__`) builds the search arms.
     # Any other crate that names it directly still fails to build.
     visibility = [
         "//crates/gx-search:__pkg__",
         "//crates/gx-bench:__pkg__",
         "//crates/gx-server:__pkg__",
+        "//crates/gx-run:__pkg__",
     ],
 )
 
