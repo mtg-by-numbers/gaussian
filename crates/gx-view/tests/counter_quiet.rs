@@ -288,3 +288,31 @@ fn hone_counters_rebuild_ce_and_count() {
     pull_all(&g, &mut d, &mut x, &p);
     assert_eq!(power(&d), Some(2), "the last hone counters removed");
 }
+
+/// `may_hear` (no refresh) never answers without a finality counter's
+/// `ZoneMove` entry (CR 122.1h) when the counter was put on a creature after
+/// the last build, whether `chars` has taken the counter bit yet or not.
+#[test]
+fn may_hear_sees_a_new_rule_counter() {
+    let fin = u32::from(gx_view::sba_cand::counter::FINALITY);
+    for chars_first in [false, true] {
+        let (mut g, mut d, mut x, p) = board();
+        pull_all(&g, &mut d, &mut x, &p);
+        let zm = EventKind::ZoneMove.mask();
+        let before = gx_view::repl_index::may_hear(&*g, &mut *d, &p);
+        assert_eq!(before.map(|k| k & zm), Some(0), "no ZoneMove entry yet");
+        add_counters(&mut g, &mut d, 5, fin);
+        if chars_first {
+            pull(&*g, &mut *d, &p, &mut *x, ViewId::Chars).expect("pull");
+        }
+        let kinds = gx_view::repl_index::may_hear(&*g, &mut *d, &p);
+        assert!(
+            kinds.is_none_or(|k| k & zm != 0),
+            "chars first {chars_first}: may_hear left out the finality entry"
+        );
+        // The refresh lists it.
+        pull(&*g, &mut *d, &p, &mut *x, ViewId::ReplIndex).expect("pull");
+        let idx = gx_view::repl_index::read(&*d).expect("built");
+        assert!(idx.kinds() & zm != 0, "the finality entry is listed");
+    }
+}
