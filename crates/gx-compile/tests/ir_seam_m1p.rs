@@ -289,32 +289,31 @@ fn prevent_to_object_compiles() {
 
 // --- lane counters: the named counter kinds.
 
-/// Loyalty counters wait on the loyalty lane (CR 306.5b); the nine named kinds
-/// compile since the named-counters change (`tests/named_counters.rs`).
+/// Loyalty counters compile since the loyalty lane (CR 306.5b, 122.1); the
+/// nine named kinds since the named-counters change (`tests/named_counters.rs`).
 #[test]
-fn named_counters_refuse() {
+fn loyalty_counters_compile() {
     let got = refusal(Effect::AddCounters {
         on: this(),
         counter: Counter::Loyalty,
         count: Value::Fixed(1),
     });
-    assert_eq!(got, want("engine:m1p counters not built"));
+    assert_eq!(got, None);
 }
 
 // --- lanes loyalty, addcost: the cost parts.
 
-/// `CostPart::Loyalty` (CR 606.4).
+/// `CostPart::Loyalty` (CR 606.4): the loyalty legs (`tests/loyalty_costs.rs`).
 #[test]
-fn loyalty_cost_refuses() {
-    let got = face(paid_with(CostPart::Loyalty(-2)));
-    assert_eq!(got, want("engine:m1p loyalty not built"));
+fn loyalty_cost_compiles() {
+    assert_eq!(face(paid_with(CostPart::Loyalty(-2))), None);
 }
 
 /// `CostPart::LoyaltyX` (CR 606.4).
 #[test]
 fn loyalty_x_cost_refuses() {
     let got = face(paid_with(CostPart::LoyaltyX));
-    assert_eq!(got, want("engine:m1p loyalty not built"));
+    assert_eq!(got, want("engine:loyalty X cost"));
 }
 
 /// `CostPart::OneOf` (CR 118.8).
