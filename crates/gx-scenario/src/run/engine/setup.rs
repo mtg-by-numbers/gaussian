@@ -5,7 +5,8 @@
 use super::*;
 
 impl<G: Layout> Game<G> {
-    pub(super) fn new(sc: &Scenario, mutation: Mutation, prog: ScenarioProgram) -> Self {
+    pub(super) fn new(sc: &Scenario, mutation: Mutation, prog: impl Into<Prog>) -> Self {
+        let prog = prog.into();
         // Object counter kinds the checks read (gx-view sba_cand::counter);
         // `CountersKept` files -1/-1 under a kind they do not read, and
         // `PlusCountersUnread` files +1/+1 under another (0x40 and 0x41: no
@@ -75,17 +76,24 @@ impl<G: Layout> Game<G> {
     /// Builds the game; a refusal carries the line of the setup statement
     /// that caused it, 0 for the header (16 "The run loop"; REVIEW-228 F5).
     pub(super) fn setup(sc: &Scenario, mutation: Mutation) -> Result<Self, Lined<Refusal>> {
-        let defs: Vec<&dsl::Def> = sc.defs.iter().map(|d| &d.item).collect();
-        let mut prog = ScenarioProgram::new(&defs, mutation).map_err(|(i, e)| {
-            let line = sc.defs.get(i).map_or(0, |d| d.line);
-            let r = match e.strip_prefix("not-impl: ") {
-                Some(m) => not_impl(m),
-                None => refused(e),
-            };
-            at(line)(r)
-        })?;
+        let mut prog = if sc.defs.iter().any(|d| d.item.oracle.is_some()) {
+            Prog::Real(Box::new(oracle::build(&sc.defs, mutation)?))
+        } else {
+            let defs: Vec<&dsl::Def> = sc.defs.iter().map(|d| &d.item).collect();
+            let p = ScenarioProgram::new(&defs, mutation).map_err(|(i, e)| {
+                let line = sc.defs.get(i).map_or(0, |d| d.line);
+                let r = match e.strip_prefix("not-impl: ") {
+                    Some(m) => not_impl(m),
+                    None => refused(e),
+                };
+                at(line)(r)
+            })?;
+            Prog::from(p)
+        };
         prog.collect_choosable_names(&sc.setup);
+        let first = prog.first_free();
         let mut gm = Self::new(sc, mutation, prog);
+        gm.cards = first;
         gm.tape.skip_shuffles = mutation == Mutation::ShuffleSkipped;
         for st in &sc.setup {
             if let Setup::Tape(t) = &st.item {

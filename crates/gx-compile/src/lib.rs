@@ -31,6 +31,7 @@ pub mod replace;
 pub mod routine;
 pub mod rule;
 pub mod statics;
+pub mod toggle;
 pub mod tokens;
 pub mod walk;
 
@@ -145,6 +146,7 @@ pub const COMPILE_SOURCES: &[(&str, &str)] = &[
     ("routine/tokens.rs", include_str!("routine/tokens.rs")),
     ("rule.rs", include_str!("rule.rs")),
     ("statics.rs", include_str!("statics.rs")),
+    ("toggle.rs", include_str!("toggle.rs")),
     ("tokens.rs", include_str!("tokens.rs")),
     ("walk.rs", include_str!("walk.rs")),
 ];

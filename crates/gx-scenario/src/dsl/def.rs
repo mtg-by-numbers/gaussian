@@ -128,6 +128,10 @@ pub enum Where {
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Def {
     pub name: String,
+    /// `oracle ID`: the card is the real card of that Oracle id, lowered and
+    /// compiled by the real producer (`run::engine::oracle`); no other word
+    /// follows it.
+    pub oracle: Option<String>,
     /// Card type bits (02-signature order).
     pub types: u16,
     /// Supertype bits (02-signature order).
@@ -231,6 +235,20 @@ pub(super) fn def(c: &mut Cur<'_>) -> Result<Def, Problem> {
         name: c.string("a card name")?,
         ..Def::default()
     };
+    if c.peek_word() == Some("oracle") {
+        c.i += 1;
+        d.oracle = Some(c.word("an Oracle id")?.to_string());
+        if !c.done() {
+            return err(
+                line,
+                format!(
+                    "def {:?} oracle takes no other word: the card brings them",
+                    d.name
+                ),
+            );
+        }
+        return Ok(d);
+    }
     while !c.done() {
         let w = c.word("a def word")?;
         if let Some(i) = TYPES.iter().position(|t| *t == w) {

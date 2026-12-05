@@ -32,6 +32,7 @@ mod may;
 mod mutant;
 mod observe;
 mod ops;
+mod oracle;
 mod program;
 #[cfg(test)]
 mod seams;
@@ -43,6 +44,7 @@ mod views;
 
 pub use counts::Counts;
 pub use mutant::Mutation;
+pub use oracle::Prog;
 pub use program::ScenarioProgram;
 pub use tape::ScenarioTape;
 
@@ -145,7 +147,7 @@ pub struct Game<G: Layout> {
     /// and mulligans, and a shuffle may be any seat's (F23).
     dealing: bool,
     /// The scenario's card table.
-    prog: ScenarioProgram,
+    prog: Prog,
     /// The stub ability each table row names, if any.
     abilities: Vec<Option<String>>,
     /// Each seat's deck-check verdict (`deck`, CR 903.5).
@@ -361,7 +363,9 @@ impl<G: Layout> Game<G> {
         let ability = row
             .and_then(|r| self.abilities.get(r).cloned().flatten())
             .unwrap_or_else(|| name.to_string());
-        let card = match self.stub_id(&ability) {
+        // A real card's id is its row's: every copy shares it, as in a deck.
+        let fixed = row.and_then(|r| self.prog.fixed_card(r));
+        let card = match fixed.or_else(|| self.stub_id(&ability)) {
             Some(id) => id,
             None => self.next_card()?,
         };
@@ -633,8 +637,8 @@ impl CoreEngine {
     /// The current game's card table; `None` before a setup.
     pub fn program(&self) -> Option<&ScenarioProgram> {
         match &self.game {
-            Some(Either::N4(g)) => Some(&g.prog),
-            Some(Either::N8(g)) => Some(&g.prog),
+            Some(Either::N4(g)) => g.prog.scenario(),
+            Some(Either::N8(g)) => g.prog.scenario(),
             None => None,
         }
     }
