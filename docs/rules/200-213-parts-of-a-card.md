@@ -110,7 +110,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 205.3 | Subtypes heading | none | `definition` | n/a |
 | 205.3a | A card can have subtypes | `gx-prog::card` face subtype span; a filter's one-of-these-types list is one `gx-prog::filter::atom::SUBTYPE_IN` run (changeling reads it in `gx-view::chars::subtype`, CR 702.73a) | `table` | follows |
 | 205.3b | Each word after the dash is a subtype (except creature and plane) | `gx-front::ogram` type line reader | `front` | follows |
-| 205.3c | Subtypes correlate to their card types | `gx-prog::table` subtype to subtype-set table | `table` | follows |
+| 205.3c | Subtypes correlate to their card types | `gx-prog::table` subtype to subtype-set table; gx follows: scenario `a-land-cannot-gain-a-creature-type` against engine point `SubtypeKindsUnread` | `table` | follows |
 | 205.3d | An object cannot gain a subtype that does not match its types | `gx-view::chars::subtype::apply` (grants and per-kind `SetSubtypes`) and `retain_fitting` (type changes) | `view` | not-impl |
 | 205.3e | Choosing a subtype: one existing subtype of the right kind | `gx-core::control::choose` over the subtype table | `decision` | partial: "Time Lord" handling |
 | 205.3f | Obsolete and retroactive subtypes: use Oracle | `gx-front::ogram` reads Oracle type lines only | `front` | follows |
