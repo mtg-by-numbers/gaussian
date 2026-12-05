@@ -337,7 +337,8 @@ fn castable_card<
     let (card, in_hand) = at;
     // 903.8: a commander its owner may cast from the command zone.
     let command = !in_hand && super::commander::from_command(cx.g, seat, slot);
-    let Some(spell) = prog.spell(card, face).filter(|_| in_hand || command) else {
+    let read = prog.spell(card, face); // read in place; the pricing path copies it
+    let Some(spell) = read.as_ref().filter(|_| in_hand || command) else {
         return Ok(false);
     };
     // The printed checks and locked total depend only on (card, face) and the
@@ -347,7 +348,7 @@ fn castable_card<
         && let Some((c, f, ok)) = memo.paid
         && (c, f) == (card, face)
     {
-        return Ok(ok && candidates::feasible_again(cx, &spell, slot, seat)?);
+        return Ok(ok && candidates::feasible_again(cx, spell, slot, seat)?);
     }
     // CR 601.3, 117.1a: a face's turn bound refuses the cast until the seat's
     // own turns begun reach it. The `has_casting` flag pays for the record read.
@@ -374,11 +375,11 @@ fn castable_card<
         return Ok(false);
     }
     if !MODS && !FLEX && !command && list_help::cells_first(cx, memo, seat, spell.x) {
-        return list_help::pay_first(cx, memo, seat, (slot, card, face), &spell);
+        return list_help::pay_first(cx, memo, seat, (slot, card, face), spell);
     }
     // CR 700.2a: a modal spell whose every target is not to be had may still
     // have a mode whose targets are.
-    let mut spell = spell;
+    let mut spell = *spell;
     if !candidates::feasible_priced(cx, &mut spell, slot, seat)? {
         return Ok(false);
     }
