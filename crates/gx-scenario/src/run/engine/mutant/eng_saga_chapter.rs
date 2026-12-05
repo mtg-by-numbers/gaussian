@@ -49,7 +49,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::CreatureSagaNoChapters,
-        &["715.1", "715.1a"],
+        &["715.1a"],
         &["a-creature-saga-attacks-then-is-sacrificed-after-its-final-chapter"],
     ),
 ];
