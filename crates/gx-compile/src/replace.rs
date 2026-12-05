@@ -331,12 +331,15 @@ pub fn game_end(s: &StaticAbility, out: &mut Vec<ReplDef>) -> Result<bool, Refus
 pub fn row(r: &Repl, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
     let def = match r {
         // M1P-0d: each lane builds its own rows; refused by name until it does.
-        Repl::DamageMultiply { .. } | Repl::PreventDamage { .. } => {
+        Repl::DamageMultiply { .. }
+        | Repl::PreventDamage { .. }
+        | Repl::PreventDamageAmount { .. } => {
             return crate::routine::m1p::dmgrepl::row(r, out);
         }
         Repl::EntersTapped(_)
         | Repl::ToGraveyardInstead { .. }
-        | Repl::SelfToLibraryShuffled { .. } => {
+        | Repl::SelfToLibraryShuffled { .. }
+        | Repl::RegenerateSelf => {
             return crate::routine::m1p::zonerepl::row(r, out);
         }
         Repl::DiesExileInstead { objects, .. } => {

@@ -1,0 +1,37 @@
+# Four seats. A real artifact (Oracle id e5fa232a-c8f2-4532-88bf-60d1223181b0):
+# "if a source would deal damage to you, prevent 1 of that damage". A static
+# prevention of a specific amount prevents only that amount of each damage
+# event, separately for each event (CR 615.10): two 3-damage events to p1 each
+# lose 1, and p2, whom it does not name, takes the full 3.
+scenario a-real-static-prevention-of-one-applies-to-each-damage-event
+cites 615.10
+source cr-rule 615.10
+seats 4
+format commander
+tag replace damage oracle
+def "Dull Ward" oracle e5fa232a-c8f2-4532-88bf-60d1223181b0
+def "Rune Brace" oracle 00573e77-8ff6-4acb-8683-8827d965288f
+
+[setup]
+card p1 battlefield "Dull Ward" as @ward
+card p3 battlefield "Rune Brace" as @urn
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p3 op DEAL_DAMAGE @urn p1 3
+
+[expect]
+life p1 38
+
+[actions]
+p3 op DEAL_DAMAGE @urn p1 3
+p3 op DEAL_DAMAGE @urn p2 3
+
+[expect]
+life p1 36
+life p2 37

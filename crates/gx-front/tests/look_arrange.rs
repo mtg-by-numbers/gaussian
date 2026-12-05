@@ -358,8 +358,8 @@ fn top_to_battlefield(actor: &str) -> String {
 }
 
 /// CR 701.20a: the reveal of a library's top card and the mandatory move by
-/// that library's player lowers; a move by another player, or a shuffle into a
-/// library with no such reveal after it, keeps its refusal.
+/// that library's player lowers; a move by another player keeps its refusal,
+/// and a shuffle into a library with no such reveal after it is a plain move.
 #[test]
 fn reveal_top_chain_of_another_shape_refuses() {
     let ok = ability::ability(&spell(&format!(
@@ -386,6 +386,14 @@ fn reveal_top_chain_of_another_shape_refuses() {
     let shuffle_in = r#"{"kind":"Effect","args":{"result":4294967295,"operation":{"kind":"Move","args":{
         "destination":{"Library":{"arrival":{"counters":[],"states":[]},"order":"DestinationDefault","position":"Shuffled"}},
         "objects":{"kind":"One","args":{"kind":"Source"}},"qualifiers":[]}}}}"#;
+    // A shuffle into a library with no reveal after it is a plain move to the
+    // shuffled library (CR 701.24a), not this chain.
     let alone = ability::ability(&spell(shuffle_in));
-    assert!(alone.is_err(), "{alone:?}");
+    let Ok(Ability::Spell(b)) = &alone else {
+        panic!("{alone:?}");
+    };
+    assert_eq!(
+        format!("{:?}", b.effects),
+        "[Move(One(Source), LibraryShuffled)]"
+    );
 }

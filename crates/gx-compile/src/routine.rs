@@ -26,7 +26,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use gx_ir::effect::{Body, Effect, Mana, Target};
+use gx_ir::effect::{Body, Destination, Effect, Mana, Target};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Zone};
 use gx_ir::value::Value;
 use gx_prog::filter::prop;
@@ -472,6 +472,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         {
             return Err("compile:target read after return".into());
         }
+        Effect::Move(s, Destination::LibraryShuffled) => dest::shuffled(s, alone, t, c)?,
         Effect::Move(s, d) => {
             let op = dest::move_op(*d, c)?;
             each_obj(s, alone, true, t, c, |o| op.replace("{o}", o))?;

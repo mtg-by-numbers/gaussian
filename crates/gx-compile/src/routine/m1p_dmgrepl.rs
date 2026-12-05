@@ -14,6 +14,9 @@
 //!   `COMBAT` rows, one affected `SELF`, one sourced `SELF`. All damage to
 //!   this (kind `Any`) is one `SELF` row, its source `ANY` or, "by
 //!   creatures", [`filter::CREATURE`].
+//! - [`Repl::PreventDamageAmount`]: "prevent `n` of that damage" to you, from
+//!   any source: one `YOU` row, routine `PREVENT` with `n`
+//!   (CR 615.10).
 //!
 //! Any other shape refuses by a precise `engine:` name.
 
@@ -48,6 +51,22 @@ pub(crate) fn row(r: &Repl, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
             players,
             kind: dk,
         } => prevent(sources, objects, players.as_ref(), *dk, out),
+        Repl::PreventDamageAmount {
+            sources,
+            objects,
+            players,
+            kind: dk,
+            amount,
+        } => {
+            out.push(prevent_amount(
+                sources,
+                objects.as_ref(),
+                players.as_ref(),
+                *dk,
+                *amount,
+            )?);
+            Ok(())
+        }
         _ => Err("engine:m1p dmgrepl not built".into()),
     }
 }
@@ -145,4 +164,43 @@ fn to_self(sources: &Filter, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
     let all = routine::code(routine::PREVENT, routine::ALL);
     out.push(def(qual::ANY, flags::PREVENTION, all, filter::SELF, source));
     Ok(())
+}
+
+/// "If a source would deal damage to you, prevent `amount` of that damage"
+/// (CR 615.10): one prevention row affected `YOU`, routine `PREVENT` with the
+/// amount, from any source; the engine prevents that much of each damage
+/// event on its own. Any other recipient, source or kind refuses by name.
+fn prevent_amount(
+    sources: &Filter,
+    objects: Option<&Filter>,
+    players: Option<&PlayerSet>,
+    dk: DamageClass,
+    amount: u8,
+) -> Result<ReplDef, Refusal> {
+    if objects.is_some() || players != Some(&PlayerSet::One(PlayerRef::You)) {
+        return Err("engine:damage prevention amount recipients".into());
+    }
+    if dk != DamageClass::Any {
+        return Err("engine:damage prevention amount kind".into());
+    }
+    if *sources != Filter::Any {
+        return Err("engine:damage prevention amount sources".into());
+    }
+    if amount == 0 {
+        return Err("engine:damage prevention amount 0".into());
+    }
+    // Wrong compile (scenario mutant `PreventAmountDropped`): the amount is
+    // dropped, so all of each event is prevented.
+    let n = if crate::toggle::on("prevent-amount-dropped") {
+        routine::ALL
+    } else {
+        u16::from(amount)
+    };
+    Ok(def(
+        qual::ANY,
+        flags::PREVENTION,
+        routine::code(routine::PREVENT, n),
+        filter::YOU,
+        filter::ANY,
+    ))
 }

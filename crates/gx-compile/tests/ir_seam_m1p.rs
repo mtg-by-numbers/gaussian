@@ -526,3 +526,55 @@ fn self_to_library_shuffled_compiles() {
         );
     }
 }
+
+/// "If a source would deal damage to you, prevent `n` of that damage" is one
+/// `YOU` prevention row whose `PREVENT` routine carries `n` (CR 615.10); an
+/// amount of 0, another recipient, source or kind refuses by name.
+#[test]
+fn prevent_an_amount_to_you_compiles() {
+    let you = Some(PlayerSet::One(PlayerRef::You));
+    let some = |sources, objects, players, kind, amount| Repl::PreventDamageAmount {
+        sources,
+        objects,
+        players,
+        kind,
+        amount,
+    };
+    let got = rows(some(Filter::Any, None, you, DamageClass::Any, 2));
+    let got: Vec<_> = got
+        .iter()
+        .map(|d| (d.qualifier, d.affected, d.source, d.flags, d.routine))
+        .collect();
+    assert_eq!(got, [(0, 2, 0, 2, 2 << 12 | 2)]);
+    let refuse = [
+        (
+            some(Filter::Any, None, you, DamageClass::Any, 0),
+            "engine:damage prevention amount 0",
+        ),
+        (
+            some(Filter::Any, None, Some(PlayerSet::All), DamageClass::Any, 1),
+            "engine:damage prevention amount recipients",
+        ),
+        (
+            some(Filter::Any, Some(Filter::Any), you, DamageClass::Any, 1),
+            "engine:damage prevention amount recipients",
+        ),
+        (
+            some(Filter::Any, None, you, DamageClass::Combat, 1),
+            "engine:damage prevention amount kind",
+        ),
+        (
+            some(
+                Filter::Type(CardType::Creature),
+                None,
+                you,
+                DamageClass::Any,
+                1,
+            ),
+            "engine:damage prevention amount sources",
+        ),
+    ];
+    for (r, why) in refuse {
+        assert_eq!(repl(r), want(why));
+    }
+}
