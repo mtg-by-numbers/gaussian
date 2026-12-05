@@ -2,12 +2,31 @@
 //! M1T-4 lane. Seam stub (SEAM-M1): the lane adds its variants, `ALL` and
 //! `SCOPED` rows, `HOMES` rows and [`Hooks`] methods here, and its
 //! snapshot needs in [`plan`]; no other file under `mutant/` changes.
+//!
+//! Its wrong engines are engine points: a one-line wrong branch in `gx-core`
+//! behind `gx_state::mutant::on("name")`, turned on by `CoreEngine` for each
+//! engine call (docs/hld/16-scenarios.md, "Engine points"). Debug builds only.
 
 use super::hooks::Hooks;
 
 group! {
     M1T4;
+    /// A later target of an "up to N target" word may repeat an object an
+    /// earlier target of the word chose (CR 601.2c): the word's taken
+    /// targets are not read. Engine point `up-to-target-may-repeat` in
+    /// `gx-core::control::cast::candidates::upto::taken`.
+    UpToTargetMayRepeat,
+    /// An "up to" target never lists `DONE`: every pick must be made (CR
+    /// 601.2c). Engine point `up-to-done-not-offered` in
+    /// `gx-core::control::cast::candidates::upto::offer_done`.
+    UpToDoneNotOffered,
 }
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::UpToTargetMayRepeat, "up-to-target-may-repeat"),
+    (M::UpToDoneNotOffered, "up-to-done-not-offered"),
+];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
@@ -15,10 +34,33 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::UpToTargetMayRepeat,
+        &["601.2c"],
+        &["a-real-up-to-two-targets-word-chooses-each-object-once"],
+    ),
+    (
+        M::UpToDoneNotOffered,
+        &["601.2c"],
+        &[
+            "a-real-up-to-two-targets-word-chooses-each-object-once",
+            "a-real-up-to-two-targets-word-may-choose-none",
+        ],
+    ),
+];
 
 /// The module (or mechanism) each wrong engine breaks.
-pub const HOMES: &[(M, &str)] = &[];
+pub const HOMES: &[(M, &str)] = &[
+    (
+        M::UpToTargetMayRepeat,
+        "gx-core::control::cast::candidates::upto",
+    ),
+    (
+        M::UpToDoneNotOffered,
+        "gx-core::control::cast::candidates::upto",
+    ),
+];
 
 /// The snapshot and hook plan of one of this group's wrong engines
 /// (`HookPlan::of`): every snapshot and both `ext` hooks until the lane
