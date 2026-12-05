@@ -12,6 +12,11 @@
 //! legal step (`NO_STEP`). The heuristic is asked at every declaration
 //! decision, so its block memory sees the whole declaration.
 //!
+//! A plan edge is played too: when the tree chose a payment plan
+//! (`Outcome.plan`), the arm holds a [`Follow`] and answers the plan's sources
+//! one by one and then the cast, at each decision, instead of the plain cast
+//! (`o.choice`) that automatic payment would pay with its own plan.
+//!
 //! Names: `search-flat` and `search-tree` are [`Config::DEFAULT`];
 //! `search-flat-<sims>` and `search-tree-<sims>` set the simulations and a
 //! 48-decision walk (the depth of the report-only search-sim rows).
@@ -37,6 +42,7 @@ use gx_search::sim::flat;
 use gx_search::sim::walk::searched;
 use gx_search::sim::{Config, Leaf, Never, Root, SearchCtx, Settle};
 use gx_search::tree;
+use gx_search::tree::follow::{Follow, Live};
 use gx_search::tree::macros::{NO_STEP, Variant, declaration, macro_step};
 use gx_view::ce::part::Program;
 
@@ -78,6 +84,8 @@ pub struct SearchArm<'p> {
     /// The macro variant of the declaration in progress, if the tree chose
     /// one at its first decision.
     decl: Option<Variant>,
+    /// The payment plan being played, if the tree chose one.
+    follow: Follow,
     base: Bot,
 }
 
@@ -100,6 +108,17 @@ static SKIPPED: AtomicU64 = AtomicU64::new(0);
 static PLAN_MERGED: AtomicU64 = AtomicU64::new(0);
 static PLAN_SHORT: AtomicU64 = AtomicU64::new(0);
 static PLAN_FLOAT: AtomicU64 = AtomicU64::new(0);
+static PLAN_EXACT: AtomicU64 = AtomicU64::new(0);
+/// What the seat itself did with plans: searches whose root listed a plan,
+/// searches that chose one, plans played to the cast, plans dropped, and the
+/// live pool at the cast (exact, short, floating).
+static ROOT_PLANS: AtomicU64 = AtomicU64::new(0);
+static CHOSE_PLAN: AtomicU64 = AtomicU64::new(0);
+static PLAYED_PLAN: AtomicU64 = AtomicU64::new(0);
+static DROPPED_PLAN: AtomicU64 = AtomicU64::new(0);
+static LIVE_EXACT: AtomicU64 = AtomicU64::new(0);
+static LIVE_SHORT: AtomicU64 = AtomicU64::new(0);
+static LIVE_FLOAT: AtomicU64 = AtomicU64::new(0);
 /// Searches whose choice is not the heuristic's, by the high nibble of the
 /// base code's class and of the chosen code's class (`legal::class`).
 static CHANGED: [[AtomicU64; 16]; 16] = [const { [const { AtomicU64::new(0) }; 16] }; 16];
@@ -217,6 +236,7 @@ pub fn of<'p>(name: &str, program: &'p dyn Program) -> Option<Result<Box<dyn Arm
             cfg,
             prev: None,
             decl: None,
+            follow: Follow::NONE,
             base,
         }) as Box<dyn Arm + 'p>
     }))
@@ -234,7 +254,9 @@ pub fn report() -> Option<String> {
             "pair: tree cost: {n} searches; per search {:.1} nodes, {:.1} decisions walked, \
          {:.1} replayed, {:.2} diverged, {:.1} deep; {} declaration steps played by macro; \
          transposition: {} probes, {} hits ({:.1}%); knobs per search: {:.2} skipped, \
-         {:.2} plans merged, {:.2} plans short, {:.2} plans floating",
+         {:.2} plans merged, {:.2} plans short, {:.2} plans floating, {:.2} plans exact; \
+         plans played by the seat: {} searches listed a plan, {} chose one, {} played to the \
+         cast, {} dropped; live pool at the cast: {} exact, {} short, {} floating",
             per(&NODES),
             per(&WALKED),
             per(&REPLAYED),
@@ -248,6 +270,14 @@ pub fn report() -> Option<String> {
             per(&PLAN_MERGED),
             per(&PLAN_SHORT),
             per(&PLAN_FLOAT),
+            per(&PLAN_EXACT),
+            ROOT_PLANS.load(Ordering::Relaxed),
+            CHOSE_PLAN.load(Ordering::Relaxed),
+            PLAYED_PLAN.load(Ordering::Relaxed),
+            DROPPED_PLAN.load(Ordering::Relaxed),
+            LIVE_EXACT.load(Ordering::Relaxed),
+            LIVE_SHORT.load(Ordering::Relaxed),
+            LIVE_FLOAT.load(Ordering::Relaxed),
         ) + &changed(),
     )
 }
@@ -294,6 +324,26 @@ fn count(o: &tree::Outcome) {
     PLAN_MERGED.fetch_add(u64::from(o.plan_merged), Ordering::Relaxed);
     PLAN_SHORT.fetch_add(u64::from(o.plan_short), Ordering::Relaxed);
     PLAN_FLOAT.fetch_add(u64::from(o.plan_float), Ordering::Relaxed);
+    PLAN_EXACT.fetch_add(u64::from(o.plan_exact), Ordering::Relaxed);
+    ROOT_PLANS.fetch_add(u64::from(o.root_plans > 0), Ordering::Relaxed);
+    CHOSE_PLAN.fetch_add(u64::from(o.plan.is_some()), Ordering::Relaxed);
+}
+
+/// Counts what a followed plan step reported: the cast played with the pool
+/// it found, or the plan dropped.
+fn count_live(live: Option<Live>) {
+    let (played, counter) = match live {
+        Some(Live::Exact) => (1, &LIVE_EXACT),
+        Some(Live::Short) => (1, &LIVE_SHORT),
+        Some(Live::Float) => (1, &LIVE_FLOAT),
+        Some(Live::Dropped) => {
+            DROPPED_PLAN.fetch_add(1, Ordering::Relaxed);
+            return;
+        }
+        None => return,
+    };
+    PLAYED_PLAN.fetch_add(played, Ordering::Relaxed);
+    counter.fetch_add(1, Ordering::Relaxed);
 }
 
 /// Whether `dec` continues the declaration `prev` was part of.
@@ -332,6 +382,13 @@ impl SearchArm<'_> {
             };
         }
         self.decl = None;
+        if self.follow.holds() {
+            let (step, live) = self.follow.next(&mut *pos.g, dec, codes);
+            count_live(live);
+            if let Some(step) = step {
+                return step;
+            }
+        }
         let prev = self.prev.map(|p| (p.kind, p.answerer, p.frame));
         if !searched(dec, prev) {
             return base.unwrap_or_else(|| self.base.answer(pos, dec, codes, cx));
@@ -347,6 +404,14 @@ impl SearchArm<'_> {
         if decl && o.searched {
             self.decl = o.variant;
         }
+        self.follow = Follow::start(&o, dec);
+        if self.follow.holds() {
+            let (step, live) = self.follow.next(&mut *pos.g, dec, codes);
+            count_live(live);
+            if let Some(step) = step {
+                return step;
+            }
+        }
         o.choice
     }
 }
@@ -360,6 +425,7 @@ impl Arm for SearchArm<'_> {
         self.base.reset(seed, seat);
         self.prev = None;
         self.decl = None;
+        self.follow = Follow::NONE;
     }
 
     fn answer(&mut self, pos: &mut Pos<'_, '_>, dec: &Decision, codes: &[u32], cx: &PolCtx) -> u16 {
