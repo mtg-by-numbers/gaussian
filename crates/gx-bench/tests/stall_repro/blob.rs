@@ -14,7 +14,8 @@
 //! |---|---|
 //! | 4 | `GXSR` |
 //! | 2 | [`FORMAT`] |
-//! | 4 | `gx_ir::IR_VERSION` at recording |
+//! | 4 | `gx_ir::IR_VERSION` at recording: information only (the program is
+//! |   | rebuilt from the Oracle ids by this build's compiler) |
 //! | 2 | the store blob's schema (`StoreCodec::SCHEMA`) |
 //! | 1 | the decision's seat |
 //! | 1 | its kind (`DecisionKind` byte) |
@@ -53,6 +54,9 @@ pub struct Repro {
     pub index: u16,
     /// Each card's Oracle id, card id 1 first.
     pub ids: Vec<String>,
+    /// `IR_VERSION` at recording: information only, named when an
+    /// outcome moves. Writing always stamps this build's.
+    pub ir: u32,
     /// The store blob, unpacked.
     pub blob: Vec<u8>,
 }
@@ -96,12 +100,6 @@ pub fn read(file: &[u8]) -> Result<Repro, String> {
         return Err(format!("file format {format}, this build reads {FORMAT}"));
     }
     let ir = u32_(take(4)?);
-    if ir != gx_front::ir::IR_VERSION {
-        return Err(format!(
-            "recorded at IR_VERSION {ir}, this build is {}",
-            gx_front::ir::IR_VERSION
-        ));
-    }
     let schema = u16_(take(2)?);
     if schema != <St as StoreCodec>::SCHEMA {
         return Err(format!(
@@ -121,6 +119,7 @@ pub fn read(file: &[u8]) -> Result<Repro, String> {
     let len = u32_(take(4)?) as usize;
     let blob = unpack(&file[at..], len)?;
     Ok(Repro {
+        ir,
         decision,
         index,
         ids,

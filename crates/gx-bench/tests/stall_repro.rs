@@ -23,7 +23,7 @@
 //!   exactly; [`POOL`] fingerprints the four decks' linked cards and is
 //!   information only (`stall_repro: POOL CHANGED` names both).
 //!
-//! Re-record (after a store layout or `IR_VERSION` change, a lowering change
+//! Re-record (after a store layout change, a lowering change
 //! to a card a stall uses, or a moved seed game):
 //! `STALL_RECORD=1 cargo test --release -p gx-bench --test stall_repro --
 //! --ignored --nocapture`. It rewrites every stall case's repro file, and
@@ -520,6 +520,13 @@ fn the_stalls_replay_from_state_blobs() {
                 continue;
             }
         };
+        // IR_VERSION is information only: named when an outcome moves.
+        let now = gx_front::ir::IR_VERSION;
+        let ir = if r.ir == now {
+            String::new()
+        } else {
+            format!(" (IR {} -> {now} since recording)", r.ir)
+        };
         // The file is binary and names no card.
         if let Some(n) = l
             .names
@@ -537,7 +544,7 @@ fn the_stalls_replay_from_state_blobs() {
                     let high = vec![0; pools(&g).len()];
                     runs.push(report_of(&g, &l.names, (turns, 0), end, Some(stall), high));
                 }
-                Ok((_, Err(other))) => bad.push(format!("{name}: {other}, no stall")),
+                Ok((_, Err(other))) => bad.push(format!("{name}: {other}, no stall{ir}")),
                 Err(why) => bad.push(format!("{name}: {why}")),
             }
         }
@@ -548,7 +555,7 @@ fn the_stalls_replay_from_state_blobs() {
             bad.push(format!("{name}: two replays of its blob differ"));
         }
         if got != want(expect) {
-            bad.push(format!("{name}: {got}, wanted {}", want(expect)));
+            bad.push(format!("{name}: {got}, wanted {}{ir}", want(expect)));
         }
     }
     if !bad.is_empty() {
@@ -561,8 +568,9 @@ fn the_stalls_replay_from_state_blobs() {
 }
 
 /// A repro file this build cannot read is an error that says why, never a
-/// pass: another `IR_VERSION`, another store layout, a truncation, a
-/// changed byte in the store blob.
+/// pass: another file format, another store layout, a truncation, a changed
+/// byte in the store blob. Another `IR_VERSION` still reads: it is
+/// information only.
 #[test]
 fn a_repro_this_build_cannot_read_is_an_error() {
     use gx_blob::StoreCodec;
@@ -576,7 +584,14 @@ fn a_repro_this_build_cannot_read_is_an_error() {
     };
     bumped(0, "not a stall repro");
     bumped(4, "file format");
-    bumped(6, "IR_VERSION");
+    let mut f = file.to_vec();
+    f[6] ^= 0xff;
+    let other = blob::read(&f).expect("another IR_VERSION reads");
+    assert_eq!(
+        other.ir,
+        r.ir ^ 0xff,
+        "the IR_VERSION is kept as information"
+    );
     bumped(10, "store blob schema");
     let short = blob::read(&file[..file.len() - 1])
         .err()
@@ -651,6 +666,7 @@ fn the_sweeps_seeds_replay() {
             if let Some(k) = kept {
                 let ids = blob::card_ids(&prep.pool, &four);
                 let file = blob::write(&blob::Repro {
+                    ir: gx_front::ir::IR_VERSION,
                     decision: k.decision,
                     index: k.index,
                     ids,
