@@ -106,6 +106,7 @@ None of the three cites CR 123; all three treat stickers as absent.
 | Each hone counter on an Equipment gives the creature it equips +1/+0 | 122.1j |
 | Stunned creature stays tapped during untap and loses the counter | 122.1d |
 | "{T}, remove a page counter: draw" is offered only with the counter, and paying removes it | 602.2b |
+| "{T}, remove a gold counter: draw" is offered only after a gold counter is put on the source, and paying removes it | 602.2b |
 | A creature with five counter kinds keeps all five (spill pool) | 122.1 |
 | A creature with +1/+1 counters bounced and recast has none | 122.2 |
 | Creature enters with counters: "whenever counters are put on" triggers | 122.6a |

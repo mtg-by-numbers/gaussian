@@ -17,6 +17,7 @@ fn kind(name: &str) -> Option<u8> {
         "defense" => c::DEFENSE,
         "stun" => c::STUN,
         "page" => c::PAGE,
+        "gold" => c::GOLD,
         _ => return None,
     })
 }
@@ -30,7 +31,7 @@ fn counter_cost(c: &mut Cur<'_>) -> Result<(u8, u8), Problem> {
     let Some(kind) = kind(w) else {
         return err(
             line,
-            format!("cost counter kind {w:?}: +1/+1, -1/-1, loyalty, defense, stun or page"),
+            format!("cost counter kind {w:?}: +1/+1, -1/-1, loyalty, defense, stun, page or gold"),
         );
     };
     let n = u8::try_from(c.uint("a counter count")?)

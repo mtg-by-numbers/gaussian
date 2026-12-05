@@ -15,6 +15,7 @@
 use gx_prog::filter::{Filter, FilterCx, needs};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_view::derive::Buffer;
 
 use crate::control::{Ctx, GameStore, StepError};
 
@@ -52,6 +53,13 @@ pub(crate) fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
             0
         },
         protector: crate::chosen::protector_cx(cx.g, f, source),
+        // CR 506.2: the source attacker's defending player, read only for the
+        // defending-player atom.
+        defending: if f.reads_defending() {
+            crate::control::combat::defended::defending_of_source(cx.g, &cx.d.view(), source)
+        } else {
+            gx_prog::filter::NO_DEFENDING
+        },
         // CR 510.2: the source's damage seats, read only for the history atom.
         mark: crate::target::mark_of(cx.g, f, source),
         ..FilterCx::default()

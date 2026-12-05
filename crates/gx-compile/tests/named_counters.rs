@@ -139,3 +139,27 @@ fn a_stun_counter_effect_writes_its_id() {
         .collect();
     assert!(ops.contains(&Opcode::AddCounters), "ops {ops:?}");
 }
+
+/// CR 122.1: the named counters with no rules meaning of their own have ids
+/// the checks can read, distinct from every earlier id.
+#[test]
+fn the_m1p_named_counter_ids_are_distinct() {
+    use gx_ir::effect::Counter;
+    let all = [
+        (Counter::Gold, ids::GOLD),
+        (Counter::Soul, ids::SOUL),
+        (Counter::Incubation, ids::INCUBATION),
+        (Counter::Fellowship, ids::FELLOWSHIP),
+        (Counter::Divinity, ids::DIVINITY),
+        (Counter::Revival, ids::REVIVAL),
+        (Counter::Wish, ids::WISH),
+        (Counter::Bait, ids::BAIT),
+        (Counter::Stash, ids::STASH),
+    ];
+    let mut seen: Vec<u8> = (1..=12).collect();
+    for (k, id) in all {
+        assert_eq!(ids::of(k), Ok(id), "{k:?}");
+        assert!(!seen.contains(&id), "{k:?} reuses id {id}");
+        seen.push(id);
+    }
+}

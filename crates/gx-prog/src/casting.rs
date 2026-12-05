@@ -48,6 +48,13 @@ pub mod flag {
     /// caster may pay instead of the printed one, with [`super::Casting::alt`]
     /// the rest (CR 601.2b, 118.9).
     pub const ALTERNATIVE: u16 = 512;
+    /// With [`PER_TYPE`]: count the matching permanents of every controller, not
+    /// only the caster's (CR 601.2f, 118.7a: "for each creature on the battlefield").
+    pub const ANY_CONTROLLER: u16 = 1024;
+    /// With [`PER_TYPE`]: count the matching cards in the caster's own graveyard,
+    /// not permanents (CR 601.2f, 118.7a: "for each instant and sorcery card in
+    /// your graveyard"); the card cast is on the stack by then (CR 601.2a).
+    pub const FROM_YARD: u16 = 2048;
 }
 
 /// Bit layout of a spell's kick flags in `CostPlan.addl` and `Slot.cast_flags`
@@ -149,6 +156,16 @@ impl Casting {
     /// Whether this record reduces cost per matching permanent its caster controls (CR 702.41a).
     pub const fn per_type(&self) -> bool {
         self.flags & flag::PER_TYPE != 0
+    }
+
+    /// Whether a [`flag::PER_TYPE`] record counts every controller's permanents.
+    pub const fn any_controller(&self) -> bool {
+        self.flags & flag::ANY_CONTROLLER != 0
+    }
+
+    /// Whether a [`flag::PER_TYPE`] record counts cards in the caster's graveyard.
+    pub const fn from_yard(&self) -> bool {
+        self.flags & flag::FROM_YARD != 0
     }
 
     /// Whether this record reduces cost per point of total power of matching

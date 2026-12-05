@@ -37,6 +37,19 @@ group! {
     /// "If you're the monarch" as an intervening "if" is tested only when the
     /// event occurs, never again as the ability resolves (wrong, CR 608.2a).
     MonarchResolveCheckSkipped,
+    /// "That player" for the controller of the creature that died is the
+    /// trigger's own controller (wrong, CR 608.2h).
+    EventSubjectControllerIsYou,
+    /// "Target creature deals damage to each other creature and each
+    /// opponent": the spell itself is the source, so the creature's lifelink
+    /// never applies (wrong, CR 120.2, 120.3f).
+    UnionDamageSourceIsSpell,
+    /// "An opponent was dealt 7 or more damage this turn" tests more than 7:
+    /// the comparison is strict (wrong, CR 120.3a).
+    OpponentHistoryStrict,
+    /// "An opponent was dealt N damage this turn" needs every opponent to
+    /// pass, not one (wrong, CR 102.2).
+    OpponentHistoryEvery,
     /// A split card's combined face has only its left half's card types (wrong,
     /// CR 709.4c).
     SplitTypesLeftOnly,
@@ -102,6 +115,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["losing-the-monarchy-before-resolution-does-nothing"],
     ),
     (
+        M::EventSubjectControllerIsYou,
+        &["608.2h"],
+        &["a-dies-trigger-names-the-dying-creatures-controller-by-card"],
+    ),
+    (
+        M::UnionDamageSourceIsSpell,
+        &["608.2h"],
+        &["a-target-creature-deals-damage-to-each-other-creature-and-opponent"],
+    ),
+    (
+        M::OpponentHistoryStrict,
+        &["120.3a"],
+        &["an-opponent-dealt-seven-damage-in-two-events-enables-the-play"],
+    ),
+    (
+        M::OpponentHistoryEvery,
+        &["120.3a"],
+        &["an-opponent-dealt-seven-damage-in-two-events-enables-the-play"],
+    ),
+    (
         M::SplitTypesLeftOnly,
         &["709.4c"],
         &["a-split-card-has-the-types-of-both-halves"],
@@ -127,6 +160,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::IfTokenFacesThenFirst, "gx-compile::walk"),
     (M::BoundCountClobbered, "gx-compile::routine::flow"),
     (M::MonarchResolveCheckSkipped, "gx-compile::routine::flow"),
+    (M::EventSubjectControllerIsYou, "gx-front::lower::filter"),
+    (M::UnionDamageSourceIsSpell, "gx-front::lower::ability::unions"),
+    (M::OpponentHistoryStrict, "gx-compile::routine::m1p_history"),
+    (M::OpponentHistoryEvery, "gx-compile::routine::m1p_history"),
     (M::SplitTypesLeftOnly, "gx-front::lower::split"),
     (M::IdentityFirstFaceOnly, "gx-compile::layout"),
 ];
@@ -144,6 +181,10 @@ pub const fn toggle(m: M) -> &'static str {
         M::IfTokenFacesThenFirst => "if-token-faces-then-first",
         M::BoundCountClobbered => "bound-count-clobbered",
         M::MonarchResolveCheckSkipped => "monarch-resolve-check-skipped",
+        M::EventSubjectControllerIsYou => "event-subject-controller-is-you",
+        M::UnionDamageSourceIsSpell => "damage-union-source-is-spell",
+        M::OpponentHistoryStrict => "opponent-history-strict",
+        M::OpponentHistoryEvery => "opponent-history-every",
         M::SplitTypesLeftOnly => "split-types-left-only",
         M::IdentityFirstFaceOnly => "identity-first-face-only",
     }

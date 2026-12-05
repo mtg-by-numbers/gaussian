@@ -369,7 +369,12 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
     let players = || player_set(field(a, "players"));
     Ok(match kind(op) {
         Some("DealDamage" | "DealDamageWith") => {
-            let source = obj_ref(field(a, "source"))?;
+            let source = match field(a, "source") {
+                s if kind(s) == Some("EventSubject") && super::evsubj::in_body() => {
+                    ObjRef::EventSubject
+                }
+                s => obj_ref(s)?,
+            };
             if is_false(a.get("preventable")) {
                 return Err(shape("damage source"));
             }
@@ -381,7 +386,9 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
             match source {
                 ObjRef::Source => Effect::Damage { to, amount },
                 // CR 120.2, 120.3: the object itself deals the damage.
-                source @ ObjRef::Target(_) => Effect::DamageFrom { source, to, amount },
+                source @ (ObjRef::Target(_) | ObjRef::EventSubject) => {
+                    Effect::DamageFrom { source, to, amount }
+                }
                 // Neither is an object a damage instruction can name.
                 ObjRef::AttachedToSource
                 | ObjRef::AttachedToSourceLki
@@ -390,9 +397,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
                 // M1L-19 (seam M1-IR2): built by that lane.
                 | ObjRef::TargetBecame(_)
                 | ObjRef::SourceBecame
-                | ObjRef::EventDestination
-                // SK-E1 (seam 12-04): built by that lane.
-                | ObjRef::EventSubject => {
+                | ObjRef::EventDestination => {
                     return Err(shape("damage source"));
                 }
             }
@@ -587,11 +592,13 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
     // refused.
     let mut b = super::atkdef::body(&event, || {
         super::dmgtrig::body(&event, || {
-            if !null(field(x, "announcement").get("modes")) {
-                super::modal::trigger(x).unwrap_or_else(|| Err("ModeSelection".into()))
-            } else {
-                body(x.get("body"), ann?)
-            }
+            super::evsubj::body(&event, || {
+                if !null(field(x, "announcement").get("modes")) {
+                    super::modal::trigger(x).unwrap_or_else(|| Err("ModeSelection".into()))
+                } else {
+                    body(x.get("body"), ann?)
+                }
+            })
         })
     })?;
     if let Some(e) = lead {

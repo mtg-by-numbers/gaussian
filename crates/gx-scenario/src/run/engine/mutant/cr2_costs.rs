@@ -68,6 +68,12 @@ group! {
     AffinityFirstOnly,
     /// A spell's own total-power cost reduction reduces the cost by nothing (CR 601.2f).
     PowerReductionCountsNothing,
+    /// A spell's own count reduction for each permanent on the battlefield
+    /// counts only its caster's permanents (CR 601.2f, 118.7a broken).
+    CountReductionOwnOnly,
+    /// A spell's own count reduction for each card in its caster's graveyard
+    /// counts cards of every type (CR 601.2f, 118.7a broken).
+    YardCountIgnoresType,
     /// An "if it was kicked" intervening trigger condition is ignored (CR 702.33d, 603.4).
     KickedCondIgnored,
     /// "Activate only if you control ..." is dropped from an activated
@@ -207,6 +213,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::PowerReductionCountsNothing,
         &["601.2f"],
         &["reduce-by-total-power-of-your-creatures"],
+    ),
+    (
+        M::CountReductionOwnOnly,
+        &["601.2f"],
+        &["costs-one-less-for-each-object-counted"],
+    ),
+    (
+        M::YardCountIgnoresType,
+        &["601.2f"],
+        &["costs-one-less-for-each-object-counted"],
     ),
     (
         M::KickedCondIgnored,

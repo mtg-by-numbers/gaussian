@@ -11,6 +11,7 @@
 
 pub mod ability;
 pub mod attach;
+pub mod count_reduce;
 pub mod cr2_choose;
 pub mod cr2_combat;
 pub mod cr2_costs;

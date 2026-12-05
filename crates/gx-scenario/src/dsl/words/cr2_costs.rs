@@ -52,6 +52,18 @@ pub struct KickSacWord {
     pub mana: String,
 }
 
+/// One `additional-discard` or `additional-sacrifice` word: a required
+/// additional cost of a discard or a sacrifice (CR 601.2b, 601.2h, 118.8).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AddlLegWord {
+    /// The permanents sacrificed; `None` for a discard of any card.
+    pub filter: Option<FilterWords>,
+    /// How many.
+    pub n: u16,
+    /// The mana part of the cost, or empty for none.
+    pub mana: String,
+}
+
 /// One `cost-reduce`, `cost-increase`, or `reduce-per-counter` word.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CostModWord {
@@ -91,6 +103,9 @@ pub struct Cr2CostsWords {
     /// `kicker-sacrifice "FILTER" N ["{1}"]`: one more kicker, after the
     /// mana ones, whose cost sacrifices `N` permanents (CR 702.33a, 118.3).
     pub kicker_sac: Option<KickSacWord>,
+    /// `additional-discard N ["{1}"]` or `additional-sacrifice "FILTER" N
+    /// ["{1}"]`: a required additional cost paid while casting (CR 601.2b, 118.8).
+    pub addl_leg: Option<AddlLegWord>,
     /// `multikicker "{1}"`: optional multikicker cost (CR 702.33c).
     pub multikicker: Option<String>,
     /// `gift`: the spell has gift (CR 702.174a).
@@ -108,6 +123,9 @@ pub struct Cr2CostsWords {
     /// `reduce-by-power "TYPE"`: card-type bit masks per total-power reduction
     /// instance (CR 601.2f, 118.7a).
     pub reduce_by_power: Vec<u16>,
+    /// `reduce-by-count ZONE "TYPES"`: type mask and zone flag per counted
+    /// reduction (CR 601.2f, 118.7a).
+    pub reduce_by_count: Vec<(u16, u16)>,
     /// `if-kicked`: gates the def's triggered abilities on the source's spell
     /// having been kicked (CR 702.33d, 603.4).
     pub if_kicked: bool,
@@ -191,6 +209,45 @@ fn kicker_sacrifice(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         mana,
     });
     Ok(())
+}
+
+/// `N ["{1}"]` after `additional-discard`, `"FILTER" N ["{1}"]` after `additional-sacrifice`.
+fn addl_leg(c: &mut Cur<'_>, d: &mut Def, discard: bool) -> Result<(), Problem> {
+    let line = c.line;
+    if d.cr2_costs.addl_leg.is_some() {
+        return err(
+            line,
+            "a def has at most one additional discard or sacrifice",
+        );
+    }
+    let filter = if discard {
+        None
+    } else {
+        Some(super::ability::filter_words(line, &c.string("a filter")?)?)
+    };
+    let n = c.uint("a count")?;
+    if n == 0 {
+        return err(line, "additional cost: a count of at least 1");
+    }
+    let mana = if matches!(c.toks.get(c.i), Some(Tok::Str(_))) {
+        mana(c, "an additional mana cost")?
+    } else {
+        String::new()
+    };
+    d.cr2_costs.addl_leg = Some(AddlLegWord {
+        filter,
+        n: n.try_into().unwrap_or(u16::MAX),
+        mana,
+    });
+    Ok(())
+}
+
+fn additional_discard(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    addl_leg(c, d, true)
+}
+
+fn additional_sacrifice(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    addl_leg(c, d, false)
 }
 
 fn multikicker(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
@@ -491,6 +548,16 @@ pub const WORDS: &[Word] = &[
         help: "additional \"{1}\": an additional mana cost of the spell (CR 118.8)",
     },
     Word {
+        name: "additional-discard",
+        parse: additional_discard,
+        help: "additional-discard N [\"{1}\"]: a required additional cost of discarding N cards (and the mana), so the spell is cast only with that many other cards in hand (CR 601.2b, 601.2h, 118.8)",
+    },
+    Word {
+        name: "additional-sacrifice",
+        parse: additional_sacrifice,
+        help: "additional-sacrifice \"FILTER\" N [\"{1}\"]: a required additional cost of sacrificing N permanents you control (and the mana), cast only while payable (CR 601.2b, 601.2h, 118.8)",
+    },
+    Word {
         name: "cost-reduce",
         parse: cost_reduce,
         help: "cost-reduce \"{1}\" you|opponents|all [\"TYPES\"]: spells cost less (CR 118.7)",
@@ -554,6 +621,11 @@ pub const WORDS: &[Word] = &[
         name: "reduce-by-power",
         parse: reduce_by_power,
         help: "reduce-by-power \"TYPE\": this spell costs {1} less per point of total power of TYPE permanents you control (CR 601.2f, 118.7a)",
+    },
+    Word {
+        name: "reduce-by-count",
+        parse: super::count_reduce::reduce_by_count,
+        help: "reduce-by-count battlefield|graveyard \"TYPES\": {1} less per such permanent of any controller, or card in your graveyard (CR 601.2f)",
     },
     Word {
         name: "activate-only-if-controls",
@@ -635,10 +707,12 @@ pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
         + usize::from(w.yard_cast_while.is_some())
         + w.kickers.len()
         + usize::from(w.kicker_sac.is_some())
+        + usize::from(w.addl_leg.is_some())
         + usize::from(w.multikicker.is_some())
         + w.affinity.len()
         + w.affinity_subtype.len()
         + w.reduce_by_power.len()
+        + w.reduce_by_count.len()
         + usize::from(w.convoke)
         + usize::from(w.improvise);
     if records > gx_prog::casting::MAX_PER_FACE {

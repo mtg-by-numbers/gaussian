@@ -1,0 +1,37 @@
+# A real card (by Oracle id; the name here is invented): "whenever a creature an
+# opponent controls dies, that player loses 2 life". The creature that died was
+# controlled by p2, so p2 loses the life, read as the controller it had when it
+# left the battlefield (CR 608.2h), and the watcher's controller loses none.
+scenario a-dies-trigger-names-the-dying-creatures-controller-by-card
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag trigger zone oracle
+def "Toll Wurm" oracle 93cf50cf-0ecc-4d3e-abea-778c1ebacec4
+def "Lifelink Stand-in" oracle 5e95618c-4f58-4ae9-9e5e-deffd5e210a4
+
+[setup]
+card p1 battlefield "Toll Wurm"
+card p2 battlefield "Lifelink Stand-in" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @theirs
+
+[expect]
+zone @theirs graveyard
+events TriggerPend 1
+life p2 20
+life p1 20
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 18
+life p1 20

@@ -25,6 +25,8 @@
 use crate::op::spec::chars_field::{self as cf, FieldMask};
 use crate::op::spec::facet::{self as f, FacetSet};
 
+use eval::holds;
+
 /// Clauses a filter holds, at most (02-filter `clause_count`).
 pub const MAX_CLAUSES: usize = 4;
 /// Residual atoms a filter holds, at most.
@@ -128,6 +130,7 @@ pub struct Clause {
 pub mod atom;
 mod codec;
 mod codes;
+mod eval;
 pub mod needs;
 pub mod operand;
 mod subs;
@@ -148,6 +151,10 @@ pub const NO_CHOSEN_COLOUR: u8 = u8::MAX;
 /// [`FilterCx::protector`] of a source with no protector, or with no
 /// protector designation of its own (a seat is 0 to 7, CR 310.9).
 pub const NO_PROTECTOR: u8 = u8::MAX;
+
+/// [`FilterCx::defending`] of a source that is not attacking a player's side
+/// (a seat is 0 to 7, CR 102.1).
+pub const NO_DEFENDING: u8 = u8::MAX;
 
 /// Subtype id cells a face carries (CR 205.3): no card of the pinned release
 /// prints more than four; 0 is an empty cell (02 "Subtypes in faces and
@@ -329,6 +336,12 @@ impl Filter {
         self.needs & needs::PROTECTOR != 0
     }
 
+    /// Whether an atom tests the source's defending player (CR 506.2), so
+    /// [`FilterCx::defending`] must be filled: one bit test.
+    pub const fn reads_defending(&self) -> bool {
+        self.needs & needs::DEFENDING != 0
+    }
+
     /// Whether an atom tests the object the source is attached to now, so
     /// [`FilterCx::attached`] must be filled (CR 301.5, 303.4): one bit test.
     pub const fn reads_attached(&self) -> bool {
@@ -459,6 +472,12 @@ impl Filter {
                     chars |= cf::CHARS_CONTROLLER;
                     ctx |= f::LINK;
                 }
+                // CR 506.2: the candidate's controller against the seat the
+                // source's combat-table row attacks.
+                atom::DEFENDING_PLAYER => {
+                    chars |= cf::CHARS_CONTROLLER;
+                    ctx |= f::COMBAT;
+                }
                 atom::EVENT_GROUP => ctx |= f::STACK,
                 // CR 115.3: compares the candidate's reference with the context's.
                 atom::TARGET_REF => {}
@@ -550,6 +569,10 @@ pub struct FilterCx {
     /// Seats the source dealt combat damage this turn (CR 510.2), filled only
     /// for a filter that [reads it](Filter::reads_mark).
     pub mark: u16,
+    /// The defending player of the ability's source (CR 506.2), a seat, or
+    /// [`NO_DEFENDING`]: filled only for a filter that
+    /// [reads it](Filter::reads_defending).
+    pub defending: u8,
 }
 
 impl FilterCx {
@@ -567,6 +590,7 @@ impl FilterCx {
         x1: 0,
         targets: [0; MAX_TARGET_REFS],
         mark: 0,
+        defending: NO_DEFENDING,
     };
 }
 
@@ -600,118 +624,6 @@ pub const fn patched(c: &Clause, cx: &FilterCx) -> (u128, u128) {
         }
     }
     (m, w)
-}
-
-fn holds(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
-    let Some((v, k)) = lhs(f, a, c, cx) else {
-        return false;
-    };
-    let Some((c, k)) = x::side(a.cmp, k, cx) else {
-        return true;
-    };
-    compare(c, v, k)
-}
-
-/// The compare `v code k` for a plain comparison `code`.
-fn compare(code: u8, v: i16, k: i16) -> bool {
-    match code {
-        cmp::EQ => v == k,
-        cmp::NE => v != k,
-        cmp::LT => v < k,
-        cmp::LE => v <= k,
-        cmp::GT => v > k,
-        cmp::GE => v >= k,
-        _ => false,
-    }
-}
-
-/// An atom's left value and its constant right side, `None` for a kind that
-/// matches nothing.
-#[inline]
-fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
-    // A membership atom compares "is a member" (1) with 1.
-    Some(match a.kind {
-        atom::POWER => (c.power, a.value),
-        atom::TOUGHNESS => (c.toughness, a.value),
-        atom::MANA_VALUE => (c.mana_value as i16, a.value),
-        // An id is never 0, the empty cell.
-        atom::SUBTYPE => (
-            i16::from(a.value != 0 && c.subtypes.contains(&(a.value as u16))),
-            1,
-        ),
-        // CR 205.3: any id of the run.
-        atom::SUBTYPE_IN => (i16::from(f.subs_hit(a.value, &c.subtypes)), 1),
-        atom::SOURCE => (i16::from(cx.source != 0 && c.obj == cx.source), 1),
-        // CR 400.7, 400.7e, 704.5d: the new object the source became in its
-        // public destination zone, compared by full ObjRef (incarnation
-        // included), never by slot alone.
-        atom::SOURCE_CARD => (i16::from(cx.source_card != 0 && c.obj == cx.source_card), 1),
-        atom::ATTACHED => (i16::from(cx.attached != 0 && c.obj == cx.attached), 1),
-        atom::TYPE_ANY => (
-            i16::from(((c.sig >> sig::TYPES) as u16 & (a.value as u16)) != 0),
-            1,
-        ),
-        atom::COMMANDER => (i16::from(c.commander), 1),
-        // CR 607.2: the source's choice, read through `cx`; no choice matches
-        // nothing (`EQ` false, `NE` true).
-        atom::CHOSEN_TYPE => (
-            i16::from(cx.chosen_type != 0 && c.subtypes.contains(&cx.chosen_type)),
-            1,
-        ),
-        // A colour index is 0 to 4, W U B R G (CR 105.1), the signature's own
-        // order; `NO_CHOSEN_COLOUR` is past all five.
-        atom::CHOSEN_COLOUR => (
-            i16::from(
-                cx.chosen_colour < 5
-                    && (c.sig >> sig::COLOURS) as u8 & (1u8 << cx.chosen_colour) != 0,
-            ),
-            1,
-        ),
-        // Event-group membership is checked by iterating the group run itself;
-        // once a member is yielded, this atom trivially passes.
-        atom::EVENT_GROUP => (1, 1),
-        // CR 310.9e: "the player who protects it" is the battle's protector,
-        // never its controller; a candidate with no controller matches no
-        // protector.
-        atom::PROTECTOR => (
-            i16::from(
-                cx.protector != NO_PROTECTOR
-                    && ((c.sig >> sig::CTL) as u8).trailing_zeros() == u32::from(cx.protector)
-                    && (c.sig >> sig::CTL) as u8 != 0,
-            ),
-            1,
-        ),
-        // CR 510.2: one shift and one mask test of the controller's one-hot seat.
-        atom::DEALT_TO_CONTROLLER => (
-            i16::from((c.sig >> sig::CTL) as u8 as u16 & cx.mark != 0),
-            1,
-        ),
-        // CR 508.1b: the seat the candidate's attacker attacks, 0 when it is
-        // not attacking.
-        atom::ATTACKING_SEAT => (i16::from(c.defender & 0x0f), a.value),
-        // CR 508.7a: "attacked you this combat as declared": the declared
-        // seat plus 1 is the controller's seat plus 1.
-        atom::ATTACKED_CONTROLLER_THIS_COMBAT => (
-            i16::from(
-                defender::declared(c.defender) != 0
-                    && defender::declared(c.defender) == cx.controller.wrapping_add(1),
-            ),
-            1,
-        ),
-        // CR 115.3: the candidate is (or is not) the earlier target `value`;
-        // a target not chosen yet (0) matches nothing.
-        atom::TARGET_REF => (
-            i16::from(
-                c.obj != 0
-                    && cx
-                        .targets
-                        .get(a.value as u16 as usize)
-                        .is_some_and(|&t| t == c.obj),
-            ),
-            1,
-        ),
-        _ => return None,
-    })
 }
 
 /// Whether candidate `c` passes filter `f` in context `cx` (02 "filter

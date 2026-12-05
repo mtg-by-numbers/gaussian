@@ -99,10 +99,18 @@ impl Exec<'_> {
         if each::left(g, s) {
             return Ok(());
         }
-        // No count adds nothing (CR 106.5).
-        if (w >> 16) & 0xff == 0 {
+        // No count adds nothing (CR 106.5). Engine points (`gx-scenario`
+        // `mutant::eng_mana`): a computed word adds one unit, or one even
+        // when it names none.
+        let units = (w >> 16) & 0xff;
+        if units == 0 && !gx_state::mutant::on("counted-mana-adds-at-least-one") {
             return Ok(());
         }
+        let w = if units == 0 || gx_state::mutant::on("counted-mana-adds-one") {
+            (w & !(0xff << 16)) | (1 << 16)
+        } else {
+            w
+        };
         // CR 607.2, 106.1: "one mana of the chosen colour" is the colour the
         // source chose as it entered; a source with no choice adds nothing
         // (CR 106.5).

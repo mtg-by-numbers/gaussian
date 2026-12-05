@@ -60,7 +60,9 @@ fn cost_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let prog = cx.env.derive.prog;
     if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT == 0 {
         let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
-        return super::kick_cost::leg(cx.g, prog, o.slot, addl);
+        // CR 601.2b, 601.2h, 118.8: else the required additional cost's part.
+        return super::kick_cost::leg(cx.g, prog, o.slot, addl)
+            .or_else(|| super::required_cost::of_slot(cx.g, prog, o.slot));
     }
     let (card, face) =
         cx.g.regions()
@@ -90,7 +92,16 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         (s.zone, s.status, s.incarnation, r.n)
     };
     let taps = l.kind == leg::TAP_UNTAPPED;
-    if z != zone::battlefield(n)
+    // CR 701.9a, 118.3: a discard's candidates are the caster's hand, never the
+    // spell itself (it has left the hand for the stack as it is cast).
+    let discard = l.kind == leg::DISCARD;
+    let from = if discard {
+        zone::hand(usize::from(seat))
+    } else {
+        zone::battlefield(n)
+    };
+    if z != from
+        || (discard && si == usize::from(o.slot))
         || st & status::PHASED_OUT != 0
         || (taps && st & status::TAPPED != 0)
     {
@@ -105,7 +116,8 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let v = cx.d.view();
     let e = chars::get(&v, si)?;
-    if e.controller() != seat {
+    // A card in a hand has its owner's seat, not a controller.
+    if !discard && e.controller() != seat {
         return None;
     }
     let prog = cx.env.derive.prog;
@@ -122,7 +134,7 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Calls `f` with each candidate slot for leg `l`, ascending, until it
 /// returns false. Pulls `Chars` once and `ReplIndex` once.
-fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
     seat: u8,
@@ -131,14 +143,17 @@ fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     cx.pull(ViewId::Chars)?;
     let check_tap = l.kind == leg::TAP_UNTAPPED && super::convoke::pull_tap_repl(cx)?;
-    let mut walk = super::SlotWalk::empty();
-    {
+    let mut walk = if l.kind == leg::DISCARD {
+        super::SlotWalk::hand(cx.g, seat)
+    } else {
+        let mut w = super::SlotWalk::empty();
         let r = cx.g.regions();
         let bf = zone::battlefield(r.n);
         for &si in zone::segment(r.order, r.zones, r.index, bf) {
-            walk.insert(si);
+            w.insert(si);
         }
-    }
+        w
+    };
     while let Some(si) = walk.pop() {
         if let Some(obj) = fits(cx, o, seat, l, usize::from(si), check_tap)
             && !f(obj)
@@ -226,16 +241,23 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     cx.pull(ViewId::Chars)?;
     let check_tap = l.kind == leg::TAP_UNTAPPED && super::convoke::pull_tap_repl(cx)?;
     let obj = fits(cx, o, seat, &l, usize::from(si), check_tap).ok_or(StepError::OutOfRange)?;
+    let (si, obj) = super::required_cost::first_instead(cx, o, seat, &l, (si, obj))?;
     cx.set(f.at as usize + PENDING, 1, u64::from(si) + 1)?;
     // CR 701.21a: a sacrifice moves the permanent to its owner's graveyard.
-    let ev = if l.kind == leg::SACRIFICE {
+    // CR 701.9a: a discard moves the card from the hand to its owner's graveyard.
+    let ev = if matches!(l.kind, leg::SACRIFICE | leg::DISCARD) {
         let owner =
             cx.g.regions()
                 .slots
                 .get(si as usize)
                 .map_or(0, |s| s.owner());
         let to = pack_dest(zone::graveyard(usize::from(owner)), Pos::Top);
-        [Event::zone_move(0, obj.to_u32(), to, Cause::Sacrifice)]
+        let cause = if l.kind == leg::DISCARD {
+            Cause::Discard
+        } else {
+            Cause::Sacrifice
+        };
+        [Event::zone_move(0, obj.to_u32(), to, cause)]
     } else {
         [Event::tap(0, obj.to_u32())]
     };

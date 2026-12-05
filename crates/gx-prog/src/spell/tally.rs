@@ -11,3 +11,6 @@
 pub const LIFE_GAINED: u16 = 0;
 /// Cards drawn this turn (CR 121.2), one tally per card.
 pub const DRAWS: u16 = 2;
+/// Damage dealt to the seat as a player this turn, the amount summed
+/// (CR 120.3a); every source, combat or not.
+pub const DAMAGE_TAKEN: u16 = 6;

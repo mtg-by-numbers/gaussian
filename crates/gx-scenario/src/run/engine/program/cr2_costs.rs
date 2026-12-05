@@ -101,6 +101,7 @@ fn push_casting(d: &Def, ids: &mut Ids, mutation: Mutation, row: &mut Row) -> Re
             ..Default::default()
         });
     }
+    push_addl_leg(d, ids, mutation, row)?;
     if let Some(m) = &w.multikicker {
         row.casting.push(Casting {
             flags: casting::flag::MULTI,
@@ -108,6 +109,38 @@ fn push_casting(d: &Def, ids: &mut Ids, mutation: Mutation, row: &mut Row) -> Re
             ..Default::default()
         });
     }
+    push_counted(d, ids, row);
+    if w.convoke {
+        let per_types = crate::dsl::TYPES
+            .iter()
+            .position(|&t| t == "creature")
+            .map_or(0, |i| 1u16 << i);
+        row.casting.push(Casting {
+            flags: casting::flag::TAP_PAY,
+            pips: [1, 1, 1, 1, 1, 0, 0, 1],
+            per_types,
+            ..Default::default()
+        });
+    }
+    if w.improvise {
+        let per_types = crate::dsl::TYPES
+            .iter()
+            .position(|&t| t == "artifact")
+            .map_or(0, |i| 1u16 << i);
+        row.casting.push(Casting {
+            flags: casting::flag::TAP_PAY,
+            pips: [0, 0, 0, 0, 0, 0, 0, 1],
+            per_types,
+            ..Default::default()
+        });
+    }
+    Ok(())
+}
+
+/// The counted reductions (CR 601.2f, 118.7a): affinity for a type or a
+/// subtype, by total power, and by a count of objects.
+fn push_counted(d: &Def, ids: &mut Ids, row: &mut Row) {
+    let w = &d.cr2_costs;
     let mut one = [0u8; 8];
     one[GENERIC] = 1;
     for &per_types in &w.affinity {
@@ -134,31 +167,14 @@ fn push_casting(d: &Def, ids: &mut Ids, mutation: Mutation, row: &mut Row) -> Re
             ..Default::default()
         });
     }
-    if w.convoke {
-        let per_types = crate::dsl::TYPES
-            .iter()
-            .position(|&t| t == "creature")
-            .map_or(0, |i| 1u16 << i);
+    for &(per_types, extra) in &w.reduce_by_count {
         row.casting.push(Casting {
-            flags: casting::flag::TAP_PAY,
-            pips: [1, 1, 1, 1, 1, 0, 0, 1],
+            flags: casting::flag::REDUCE | casting::flag::PER_TYPE | extra,
+            pips: one,
             per_types,
             ..Default::default()
         });
     }
-    if w.improvise {
-        let per_types = crate::dsl::TYPES
-            .iter()
-            .position(|&t| t == "artifact")
-            .map_or(0, |i| 1u16 << i);
-        row.casting.push(Casting {
-            flags: casting::flag::TAP_PAY,
-            pips: [0, 0, 0, 0, 0, 0, 0, 1],
-            per_types,
-            ..Default::default()
-        });
-    }
-    Ok(())
 }
 
 /// `Program::mode_pick` of spell routine `routine` (a row's routine is its
@@ -326,6 +342,18 @@ fn reduction_mutants(m: M, row: &mut Row) {
         // CR 601.2f, 607.2 broken: a modifier that reads its source's chosen
         // type is built with the choice unread, so it applies to nothing.
         M::ChosenCostModUnfilled => row.cost_mods.retain(|c| !c.filter.reads_chosen()),
+        // CR 601.2f, 118.7a broken: a counted reduction reads only the caster's permanents.
+        M::CountReductionOwnOnly => {
+            for c in row.casting.iter_mut() {
+                c.flags &= !casting::flag::ANY_CONTROLLER;
+            }
+        }
+        // CR 601.2f, 118.7a broken: a graveyard count takes cards of every type.
+        M::YardCountIgnoresType => {
+            for c in row.casting.iter_mut().filter(|c| c.from_yard()) {
+                c.per_types = u16::MAX;
+            }
+        }
         // CR 601.2f broken: a total-power self reduction reduces the cost by nothing.
         M::PowerReductionCountsNothing => {
             row.casting.retain(|c| !c.per_power());
@@ -392,7 +420,9 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
             row.cost_mods.clear();
             row.casting.retain(|c| !c.reduces());
         }
-        M::AffinityCountsNothing
+        M::CountReductionOwnOnly
+        | M::YardCountIgnoresType
+        | M::AffinityCountsNothing
         | M::AffinityFirstOnly
         | M::AffinitySubtypeCountsAll
         | M::PerCounterOnce
@@ -576,4 +606,32 @@ pub(super) fn yard_leg(
         n,
         filter: words::words_filter(fw, 0, ids, m)?,
     })
+}
+
+/// CR 601.2b, 601.2h, 118.8: the required discard or sacrifice, as the front
+/// lowers it: the mana part in `pips` (and in the row's additional cost, as
+/// the book sums its records), the part as the record's leg.
+fn push_addl_leg(d: &Def, ids: &mut Ids, mutation: Mutation, row: &mut Row) -> Result<(), String> {
+    let Some(a) = &d.cr2_costs.addl_leg else {
+        return Ok(());
+    };
+    let mana = pips(&a.mana, false)?;
+    for (t, m) in row.additional.iter_mut().zip(mana) {
+        *t = t.saturating_add(m);
+    }
+    let (kind, filter) = match &a.filter {
+        Some(fw) => (leg::SACRIFICE, words::words_filter(fw, 0, ids, mutation)?),
+        None => (leg::DISCARD, gx_prog::filter::Filter::ANY),
+    };
+    row.casting.push(Casting {
+        flags: casting::flag::ADDITIONAL,
+        pips: mana,
+        alt: Leg {
+            kind,
+            n: a.n,
+            filter,
+        },
+        ..Default::default()
+    });
+    Ok(())
 }

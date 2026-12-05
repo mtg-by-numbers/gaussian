@@ -18,6 +18,8 @@ use gx_prog::spell_legs;
 use gx_view::ce::part::zone_bit;
 use std::collections::BTreeMap;
 mod read;
+mod routine_text;
+pub(super) use routine_text::text;
 
 pub(super) const CREATURE: u16 = 1 << 3;
 const BATTLE: u16 = 1 << 1;
@@ -254,6 +256,16 @@ fn apply_where(
         // CR 903.3: the object's commander marker, read from the slot.
         Where::Commander => push_atom(f, atom::COMMANDER, cmp::EQ, 1)?,
         Where::ProtectorControls => protector_where(f, c, m)?,
+        // CR 506.2: the controller is the source attacker's defending player
+        // (the mutant reads "an opponent" instead).
+        Where::DefendingControls
+            if m == Mutation::M1pCombat(
+                crate::run::engine::mutant::m1p_combat::M::DefendingIsAnyOpponent,
+            ) =>
+        {
+            c.patch = patch::CTRL_NE;
+        }
+        Where::DefendingControls => push_atom(f, atom::DEFENDING_PLAYER, cmp::EQ, 1)?,
         // CR 400.7: the source's card in any zone (`SourceCardComparesIncarnation`: whole ref).
         Where::NotSourceCard if m == Mutation::SourceCardComparesIncarnation => {
             push_atom(f, atom::SOURCE, cmp::NE, 1)?;
@@ -658,52 +670,6 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
         });
     }
     Ok(out)
-}
-
-/// A routine's text as the mutation reads it: under `OpponentsAreEveryone`
-/// a `FOR_EACH_SEAT` over the opponents (`seats` 1) walks every seat (0);
-/// under `AttachedFilterIgnored` a `GET` of `prop::ATTACHED` (`#10`) loads
-/// `ctx.self` instead.
-pub(super) fn text(t: &str, m: Mutation) -> String {
-    if let Some(s) = m.ext_text(t) {
-        return s;
-    }
-    if let Some(s) = m.life_text(t) {
-        return s;
-    }
-    if let Some(s) = m.regenerate_text(t) {
-        return s;
-    }
-    if m == Mutation::AttachedFilterIgnored {
-        let needle = format!(", ctx.self, #{}", gx_prog::filter::prop::ATTACHED);
-        return t
-            .split(';')
-            .map(|s| {
-                let trimmed = s.trim_start();
-                if let Some(rest) = trimmed.strip_prefix("GET ")
-                    && let Some(dst) = rest.trim_end().strip_suffix(&needle)
-                {
-                    format!("LOAD {dst}, ctx.self")
-                } else {
-                    s.to_string()
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(";");
-    }
-    if m != Mutation::OpponentsAreEveryone {
-        return m.cr61_text(t);
-    }
-    t.split(';')
-        .map(|s| {
-            if s.trim_start().starts_with("FOR_EACH_SEAT") {
-                s.replacen(", #1,", ", #0,", 1)
-            } else {
-                s.to_string()
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(";")
 }
 
 /// Target `i`'s spec with its `where` words compiled into its filter (02

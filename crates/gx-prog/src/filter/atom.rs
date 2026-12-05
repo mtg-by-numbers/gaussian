@@ -74,3 +74,8 @@ pub const TARGET_REF: u8 = 18;
 /// ([`defender::declared`]): kept until the combat ends, so a reselect or a
 /// removal from combat does not change it.
 pub const ATTACKED_CONTROLLER_THIS_COMBAT: u8 = 19;
+/// Its controller is the defending player of the ability's source (CR 506.2,
+/// 506.3d): `EQ` is, `NE` is not. Read against
+/// [`FilterCx::defending`](super::FilterCx::defending); a source that is not
+/// attacking has none and matches nothing (`EQ` false, `NE` true).
+pub const DEFENDING_PLAYER: u8 = 20;

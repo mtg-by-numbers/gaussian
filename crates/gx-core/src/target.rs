@@ -327,8 +327,10 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
             if k & chars::kw::SHROUD != 0 || (k & chars::kw::HEXPROOF != 0 && by != lc) {
                 return Ok(0);
             }
+            // CR 702.11d: only objects an opponent controls (engine point
+            // `hexproof-from-ignores-controller` blocks the controller's own).
             if k & chars::kw::HEXPROOF_FROM != 0
-                && by != lc
+                && (by != lc || gx_state::mutant::on("hexproof-from-ignores-controller"))
                 && let Some(entry) = e
                 && hexproof_from_blocks(cx, &entry, q, colours)?
             {

@@ -6,7 +6,7 @@
 //! (`Once`), is the existing `AddMana` or `AddManaChoice` with the product
 //! as its amount (CR 106.1, 106.4). A choice made for each unit
 //! (`EachUnit`) needs one choice per unit and is refused `shape:mana each unit`;
-//! a count that is not a constant is refused `shape:mana repeat amount`.
+//! a count of objects is `AddManaCounted` (read on resolution, CR 106.4); any other count that is not a constant (X) is refused `shape:mana repeat amount`.
 //!
 //! [`restriction`] lowers a fixed production of mana that may be spent only
 //! to cast spells of a card type, to cast spells of one creature subtype, or
@@ -44,7 +44,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "mana/4";
+pub const VERSION: &str = "mana/5";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -54,6 +54,8 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
 enum Prod {
     Fixed(Vec<(Mana, u8)>),
     Choice(Vec<Mana>, u8),
+    /// One type, `per` units for each of a counted number (CR 106.4).
+    Counted(Mana, u8, Num),
 }
 
 /// One `Amount` of a mana type: its type and its constant count.
@@ -131,9 +133,32 @@ fn prod(m: &Value, times: u8) -> Result<Prod, Refusal> {
     Err(shape("mana production"))
 }
 
+/// A `Repeat` whose count is `c`, a number of objects (CR 106.4): its one
+/// fixed production, each unit repeated for each of the count. A choice of a
+/// type, or of the colour its source chose, is one choice per ability
+/// (`shape:mana counted choice`).
+fn counted(r: &Value, c: Num, times: u8) -> Result<Prod, Refusal> {
+    let Prod::Fixed(v) = prod(field(r, "production"), 1)? else {
+        return Err(shape("mana counted choice"));
+    };
+    match v.as_slice() {
+        [(m, n)] if *m != Mana::Chosen && *n > 0 => {
+            let per = n.checked_mul(times).ok_or_else(|| shape("mana amount"))?;
+            Ok(Prod::Counted(*m, per, c))
+        }
+        [(Mana::Chosen, _)] => Err(shape("mana counted choice")),
+        _ => Err(shape("mana repeat amount")),
+    }
+}
+
 /// A `Repeat` (CR 106.1): its production made `count` times, the choice of a
 /// type, if any, made once.
 fn repeat(r: &Value, times: u8) -> Result<Prod, Refusal> {
+    // A count of objects ("for each Elf you control") is read when the
+    // ability resolves (CR 106.4, 605.3b): one type, so no choice to make.
+    if let Ok(c @ Num::Count(_)) = number(field(r, "amount")) {
+        return counted(r, c, times);
+    }
     let n = count(r)?;
     let once = match r.get("choice").and_then(Value::str) {
         Some("Once") => true,
@@ -160,6 +185,7 @@ pub fn production(m: &Value) -> Option<Result<Effect, Refusal>> {
             amount,
             identity: false,
         },
+        Prod::Counted(mana, per, count) => Effect::AddManaCounted { mana, per, count },
     }))
 }
 
@@ -345,6 +371,7 @@ pub(super) fn add_mana(a: &Value) -> Result<Effect, Refusal> {
 fn mana_of(m: &Value, subtype: bool) -> Result<Vec<(Mana, u8)>, Refusal> {
     match prod(m, 1)? {
         Prod::Choice(..) => Err(shape("mana restricted choice")),
+        Prod::Counted(..) => Err(shape("mana counted restriction")),
         Prod::Fixed(v) if v.iter().any(|(c, _)| *c == Mana::Chosen) => {
             Err(shape("mana restricted colour"))
         }

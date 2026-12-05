@@ -72,11 +72,12 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         let Some(e) = chars::get(&v, usize::from(si)) else {
             continue;
         };
-        if e.controller() != seat {
-            continue;
-        }
         let types = chars::types(&e);
         for (rec, total) in records.iter().zip(totals.iter_mut()).take(n) {
+            // A graveyard count reads the caster's graveyard below (CR 601.2f).
+            if rec.from_yard() || (e.controller() != seat && !rec.any_controller()) {
+                continue;
+            }
             let matches = if rec.per_types != 0 {
                 types & rec.per_types != 0
             } else if rec.subtype != 0 {
@@ -95,8 +96,39 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             }
         }
     }
+    // CR 601.2f, 118.7a: "for each card of a type in your graveyard"; the card
+    // being cast is on the stack by then (CR 601.2a), so it is not counted.
+    if records.iter().take(n).any(|r| r.from_yard()) {
+        let ys = zone::segment(
+            r.order,
+            r.zones,
+            r.index,
+            zone::graveyard(usize::from(seat)),
+        );
+        let yard = ys
+            .iter()
+            .filter_map(|&si| chars::get(&v, usize::from(si)).map(|e| chars::types(&e)));
+        // Records past `n` are `Casting::NONE` with a zero total: they add nothing.
+        add_yard(yard, &records, &mut totals);
+    }
+    Ok(pips_of(&records, &totals))
+}
+
+/// Adds one to each graveyard-counting record's total per card of its types.
+fn add_yard(yard: impl Iterator<Item = u16>, records: &[Casting], totals: &mut [i32]) {
+    for types in yard {
+        for (rec, total) in records.iter().zip(totals.iter_mut()) {
+            if rec.from_yard() && types & rec.per_types != 0 {
+                *total = total.saturating_add(1);
+            }
+        }
+    }
+}
+
+/// The reduction each record gives for its counted total (CR 118.7a).
+fn pips_of(records: &[Casting], totals: &[i32]) -> Pips {
     let mut red: Pips = [0; 8];
-    for (rec, &total) in records.iter().zip(totals.iter()).take(n) {
+    for (rec, &total) in records.iter().zip(totals.iter()) {
         let count = u8::try_from(total.clamp(0, 255)).unwrap_or(0);
         if count == 0 {
             continue;
@@ -105,5 +137,5 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             *dst = dst.saturating_add(p.saturating_mul(count));
         }
     }
-    Ok(red)
+    red
 }

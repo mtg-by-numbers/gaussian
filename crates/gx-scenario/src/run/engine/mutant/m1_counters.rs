@@ -36,7 +36,7 @@ pub const ALL: &[(M, &[&str])] = &[(M::StunNeverReplaces, &["122.1d"])];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::RemoveCounterFree,
     &["602.2b"],
-    &["remove-a-counter-as-a-cost"],
+    &["remove-a-counter-as-a-cost", "a-named-counter-is-put-and-removed-as-a-cost"],
 )];
 
 /// The module (or mechanism) each wrong engine breaks.
