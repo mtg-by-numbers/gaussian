@@ -80,7 +80,7 @@ Schema versioning is stamped by `Schema::hash()` ([`schema.rs:146-174`](../crate
 | `objects` | `known` | `bool` | `Bits` | `seat_view::sees(&slot, viewer, n)` (`1` or `0`) |
 | `objects` | `owner` | `u8` | `Id` | `Slot.owner()`, relative to viewer |
 | `objects` | `controller` | `u8` | `Id` | `Slot.controller()`, relative to viewer |
-| `objects` | `status` | `u16` | `Bits` | `Slot.status & seat_view::PUBLIC_STATUS` |
+| `objects` | `status` | `u16` | `Bits` | `Slot.status & seat_view::PUBLIC_STATUS`, plus `seat_view::PICKED_ROUND` (bit 15) on an object the open APNAP round has picked so far (CR 101.4b): read from the top `Choose` frame's pick set, only for an object the seat lists, so a pick from a hidden zone names nothing (CR 101.4a) |
 | `objects` | `damage` | `u16` | `Num` | `Slot.damage` |
 | `objects` | `types` | `u16` | `Bits` | `chars::types` when `known` and `chars` pulled, else `0` |
 | `objects` | `power` | `i16` | `Num` | `chars` power when `known`, on battlefield, and `chars` pulled, else `0` |
