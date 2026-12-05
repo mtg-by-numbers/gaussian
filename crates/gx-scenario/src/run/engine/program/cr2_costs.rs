@@ -47,7 +47,7 @@ pub(super) fn row(
         });
     }
     row.gift = w.gift;
-    push_casting(d, ids, row)?;
+    push_casting(d, ids, mutation, row)?;
     if let Some((min, max)) = w.modes_pick {
         row.mode_pick = ModePick {
             min,
@@ -63,7 +63,7 @@ pub(super) fn row(
 
 /// Appends the `costs` lane's casting records (self-reduction, flashback,
 /// kicker, affinity, total-power reduction, convoke, improvise) to `row`.
-fn push_casting(d: &Def, ids: &mut Ids, row: &mut Row) -> Result<(), String> {
+fn push_casting(d: &Def, ids: &mut Ids, mutation: Mutation, row: &mut Row) -> Result<(), String> {
     let w = &d.cr2_costs;
     if let Some(m) = &w.self_reduce {
         row.casting.push(Casting {
@@ -83,6 +83,21 @@ fn push_casting(d: &Def, ids: &mut Ids, row: &mut Row) -> Result<(), String> {
         row.casting.push(Casting {
             flags: casting::flag::KICK,
             pips: pips(m, false)?,
+            ..Default::default()
+        });
+    }
+    // CR 702.33a, 118.3: the kicker whose cost sacrifices permanents, after
+    // the mana ones, as the front lowers it: the mana part in `pips`, the
+    // sacrifice as the record's leg.
+    if let Some(k) = &w.kicker_sac {
+        row.casting.push(Casting {
+            flags: casting::flag::KICK,
+            pips: pips(&k.mana, false)?,
+            alt: Leg {
+                kind: leg::SACRIFICE,
+                n: k.n,
+                filter: words::words_filter(&k.filter, 0, ids, mutation)?,
+            },
             ..Default::default()
         });
     }
@@ -503,6 +518,26 @@ pub(super) fn reduce_each(
         } else {
             u16::from(per)
         },
+        filter: words::words_filter(fw, 0, ids, m)?,
+    })
+}
+
+/// One "activate only if you control ..." leg (CR 602.1b, 602.5): `same_name`
+/// asks for `n` permanents that share one name (CR 602.5b, 201.2).
+pub(super) fn requires(
+    same_name: bool,
+    n: u16,
+    fw: &FilterWords,
+    ids: &mut Ids,
+    m: Mutation,
+) -> Result<Leg, String> {
+    Ok(Leg {
+        kind: if same_name {
+            leg::REQUIRES_SAME_NAME
+        } else {
+            leg::REQUIRES_CONTROL
+        },
+        n,
         filter: words::words_filter(fw, 0, ids, m)?,
     })
 }

@@ -141,13 +141,14 @@ impl Exec<'_> {
         mut mask: u8,
         opts: Cast,
     ) -> Option<(u8, u8)> {
-        if opts.transformed {
+        if opts.transformed || gx_state::mutant::on("face-pick-always-face-zero") {
             return Some((0, 0));
         }
         let mut pick = 0;
         if self.aux & cast_flag::FACE_ASKED != 0 {
             mask = (self.aux & 7) as u8;
             pick = self.regs.r.get(7).copied().unwrap_or(0);
+            pick *= u32::from(!gx_state::mutant::on("face-pick-ignores-choice"));
             self.aux = 0;
         } else if mask.count_ones() >= 2 {
             return Some((cast_flag::ASK_FACE, mask));
@@ -322,7 +323,12 @@ impl Exec<'_> {
         let mv: u32 = if opts.transformed {
             u32::from(prog.face(card, 0).mana_value)
         } else {
-            sp.cost.iter().map(|&p| u32::from(p)).sum()
+            let capped = if gx_state::mutant::on("face-cap-on-face-zero") {
+                prog.spell(card, 0).unwrap_or(sp)
+            } else {
+                sp
+            };
+            capped.cost.iter().map(|&p| u32::from(p)).sum()
         };
         if opts.cap != 0xFFFF && mv > opts.cap {
             return Ok(false);

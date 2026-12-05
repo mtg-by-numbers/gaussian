@@ -1,0 +1,255 @@
+//! "The object a move made" through the census (`lower::judge`, the path the
+//! probe and the bench take; CR 400.7, 400.7e, 603.10a, 608.2c).
+//!
+//! The release names the card a move left by `Result { phase: After, result: r }`
+//! (`r` the `result` id of the moving instruction, `index` 0 its one object) and
+//! the Aura a host's leaving left by `AuraAfterEnchantedLeft`. The first lowers
+//! to `ObjRef::TargetBecame(i)`, `i` the target the move named; the second to
+//! `ObjRef::SourceBecame`. A reference with no such mover, a move to a hidden
+//! zone, a move of anything but one target, and an Aura read for another host
+//! each refuse by name.
+//!
+//! The four cards below are the release's own JSON, without their names.
+
+gx_alloc::install!();
+
+use gx_front::census::Schema;
+use gx_front::json;
+use gx_front::lower;
+use gx_front::ogram::{self, FaceRec};
+
+/// "{G}: exile target card from a graveyard. If it was a creature card, put a
+/// +1/+1 counter on this and gain 1 life."
+const EXILE_THEN_READ: &str = r#"{"abilities":[{"args":{"announcement":{"modes":null,"targets":[{"chooser":null,"constraints":[],"count":{"Exactly":{"args":1,"kind":"Constant"}},"distribute":null,"filter":{"kind":"Any"},"kind":{"Object":{"kind":"Card","zones":["Graveyard"]}},"players":null,"slot":0}]},"body":{"instructions":[{"args":{"operation":{"args":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"objects":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"},"qualifiers":[]},"kind":"Move"},"result":0},"kind":"Effect"},{"args":{"condition":{"args":{"filter":{"args":"Creature","kind":"CardType"},"object":{"args":{"index":0,"phase":"After","result":0},"kind":"Result"}},"kind":"ObjectMatches"},"otherwise":{"instructions":[]},"then":{"instructions":[{"args":{"operation":{"args":{"placements":[{"amount":{"args":1,"kind":"Constant"},"kind":{"PowerToughness":[1,1]},"recipients":{"args":{"args":{"kind":"Source"},"kind":"One"},"kind":"Objects"},"selection":null}]},"kind":"PutCounters"},"result":4294967295},"kind":"Effect"},{"args":{"operation":{"args":{"amount":{"args":1,"kind":"Constant"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"GainLife"},"result":4294967294},"kind":"Effect"}]}},"kind":"If"}]},"cost":{"parts":[{"Mana":[{"Color":"Green"}]}]},"limits":{"activators":null,"condition":null,"keyword":null,"modifiers":[],"once":false,"once_each_turn":false,"sorcery":false},"origin":"Ordinary"},"kind":"Activated"}],"characteristics":{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":1},{"Color":"Green"}],"power_toughness":[2,2],"subtypes":["Ooze"],"supertypes":[]}}"#;
+
+/// "Return target creature card from your graveyard to the battlefield. If it's
+/// an Angel, put two +1/+1 counters on it."
+const RETURN_THEN_COUNT: &str = r#"{"abilities":[{"args":{"announcement":{"modes":null,"targets":[{"chooser":null,"constraints":[],"count":{"Exactly":{"args":1,"kind":"Constant"}},"distribute":null,"filter":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Graveyard"}},"kind":"InZone"}],"kind":"AllOf"},"kind":{"Object":{"kind":"Card","zones":["Graveyard"]}},"players":null,"slot":0}]},"body":{"instructions":[{"args":{"operation":{"args":{"destination":{"Battlefield":{"arrival":{"controller":null,"counters":[],"states":[],"tapped":false},"controller":{"Player":{"kind":"AbilityController"}}}},"objects":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"},"qualifiers":[]},"kind":"Move"},"result":0},"kind":"Effect"},{"args":{"condition":{"args":{"filter":{"args":"Angel","kind":"Subtype"},"object":{"args":{"index":0,"phase":"After","result":0},"kind":"Result"}},"kind":"ObjectMatches"},"otherwise":{"instructions":[]},"then":{"instructions":[{"args":{"operation":{"args":{"placements":[{"amount":{"args":2,"kind":"Constant"},"kind":{"PowerToughness":[1,1]},"recipients":{"args":{"args":{"args":{"index":0,"phase":"After","result":0},"kind":"Result"},"kind":"One"},"kind":"Objects"},"selection":null}]},"kind":"PutCounters"},"result":4294967295},"kind":"Effect"}]}},"kind":"If"}]}},"kind":"Spell"}],"characteristics":{"card_types":["Sorcery"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":3},{"Color":"White"},{"Color":"White"}],"power_toughness":null,"subtypes":[],"supertypes":[]}}"#;
+
+/// "Enchant creature ... When enchanted creature dies, return this to its
+/// owner's hand."
+const AURA: &str = r#"{"abilities":[{"args":{"hosts":{"Permanents":{"args":"Creature","kind":"CardType"}}},"kind":"Enchant"},{"args":{"affected":{"Objects":{"args":{"args":{"kind":"Source"},"kind":"AttachedTo"},"kind":"One"}},"changes":[{"args":{"power":{"args":4,"kind":"Constant"},"toughness":{"args":4,"kind":"Constant"}},"kind":"Pump"},{"args":{"kind":"Flying"},"kind":"GrantKeyword"},{"args":{"kind":"FirstStrike"},"kind":"GrantKeyword"},{"args":{"mode":"Add","types":{"Listed":["Angel"]}},"kind":"CreatureTypes"}],"kind":"Ordinary"},"kind":"Static"},{"args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"args":{"operation":{"args":{"destination":{"OwnersHand":{"counters":[],"states":[]}},"objects":{"args":{"args":{"aura":{"kind":"Source"},"host":{"kind":"EventSubject"}},"kind":"AuraAfterEnchantedLeft"},"kind":"One"},"qualifiers":[]},"kind":"Move"},"result":4294967295},"kind":"Effect"}]},"event":{"ZoneChange":{"from":"Battlefield","objects":{"args":{"args":{"kind":"Source"},"kind":"AttachedTo"},"kind":"SameObject"},"to":"Graveyard"}},"intervening_if":null,"limits":{"per_turn":null,"total":null}},"kind":"Triggered"}],"characteristics":{"card_types":["Enchantment"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":2},{"Color":"White"},{"Color":"White"}],"power_toughness":null,"subtypes":["Aura"],"supertypes":[]}}"#;
+
+/// 183891b0: menace; when this enters, sacrifice any number of other
+/// permanents, then draw that many; "when this dies or is put into exile from
+/// the battlefield, you may put it into its owner's library third from the
+/// top".
+const LEAVES_TO_LIBRARY: &str = r#"{"abilities":[{"args":{"kind":"Menace"},"kind":"Keyword"},{"args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"args":{"operation":{"args":{"choose":"AnyNumber","objects":{"args":{"filter":{"args":{"args":{"kind":"Source"},"kind":"SameObject"},"kind":"Not"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"Sacrifice"},"result":0},"kind":"Effect"},{"args":{"operation":{"args":{"amount":{"args":{"args":{"phase":"Before","result":0},"kind":"Transition"},"kind":"CountObjects"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"Draw"},"result":4294967295},"kind":"Effect"}]},"event":{"ZoneChange":{"from":null,"objects":{"args":{"kind":"Source"},"kind":"SameObject"},"to":"Battlefield"}},"intervening_if":null,"limits":{"per_turn":null,"total":null}},"kind":"Triggered"},{"args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"args":{"body":{"instructions":[{"args":{"operation":{"args":{"destination":{"Library":{"arrival":{"counters":[],"states":[]},"order":"DestinationDefault","position":{"FromTop":{"args":3,"kind":"Constant"}}}},"objects":{"args":{"kind":"EventDestination"},"kind":"One"},"qualifiers":[]},"kind":"Move"},"result":4294967295},"kind":"Effect"}]},"decider":{"kind":"AbilityController"}},"kind":"Optional"}]},"event":{"AnyOf":[{"ZoneChange":{"from":"Battlefield","objects":{"args":{"kind":"Source"},"kind":"SameObject"},"to":"Exile"}},{"ZoneChange":{"from":"Battlefield","objects":{"args":{"kind":"Source"},"kind":"SameObject"},"to":"Graveyard"}}]},"intervening_if":null,"limits":{"per_turn":null,"total":null}},"kind":"Triggered"}],"characteristics":{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":3},{"Color":"Black"},{"Color":"Black"}],"power_toughness":[5,6],"subtypes":["Zombie","God"],"supertypes":["Legendary"]}}"#;
+
+fn face_rec(card: &str) -> FaceRec {
+    FaceRec {
+        oracle_id: "00000000-0000-0000-0000-000000000000".into(),
+        name: "Stub".into(),
+        pool: true,
+        layout: "normal".into(),
+        status: "unique".into(),
+        readings: 1,
+        face_index: 0,
+        printed_pt: "Known".into(),
+        card: json::parse(card.as_bytes()).expect("sample JSON parses"),
+    }
+}
+
+/// The census verdict of the card `json`, `None` with no release.
+fn judge(json: &str) -> Option<Result<lower::Lowered, Vec<String>>> {
+    let Some(dir) = ogram::default_dir() else {
+        println!("after_move: SKIP: {}", ogram::ABSENT);
+        return None;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema");
+    Some(lower::judge(&schema, &face_rec(json)))
+}
+
+/// The lowered abilities, as text.
+fn shown(l: &lower::Lowered) -> String {
+    format!("{:?}", l.card.abilities)
+}
+
+/// `card` with its one `from` text replaced by `to`.
+fn edited(card: &str, from: &str, to: &str) -> String {
+    assert_eq!(card.matches(from).count(), 1, "{from} is in the card once");
+    card.replace(from, to)
+}
+
+/// The refusals of `card`, `None` with no release.
+fn refused(card: &str) -> Option<Vec<String>> {
+    judge(card).map(|r| r.expect_err("the card refuses"))
+}
+
+/// CR 400.7, 608.2h: "if it was a creature card" reads the exiled card, the
+/// object the exile made; the counter and the life gain stay on the source.
+#[test]
+fn an_exiled_card_is_read_after_the_move() {
+    let Some(r) = judge(EXILE_THEN_READ) else {
+        return;
+    };
+    let l = r.expect("the exile and its read lower through the census");
+    let s = shown(&l);
+    assert!(s.contains("Is(TargetBecame(0), Type(Creature))"), "{s}");
+    assert!(s.contains("AddCounters { on: One(Source)"), "{s}");
+}
+
+/// CR 400.7, 603.6: "if it's an Angel, put two counters on it" reads and acts on
+/// the permanent the return made.
+#[test]
+fn a_returned_permanent_is_read_and_given_counters() {
+    let Some(r) = judge(RETURN_THEN_COUNT) else {
+        return;
+    };
+    let l = r.expect("the return and its read lower through the census");
+    let s = shown(&l);
+    assert!(s.contains("Is(TargetBecame(0), Subtype(\"Angel\"))"), "{s}");
+    assert!(s.contains("AddCounters { on: One(TargetBecame(0))"), "{s}");
+}
+
+/// CR 400.7, 603.10a, 704.5m: "return this to its owner's hand" after the
+/// enchanted creature died moves the card the Aura became.
+#[test]
+fn an_aura_after_its_host_left_is_the_source_became() {
+    let Some(r) = judge(AURA) else {
+        return;
+    };
+    let l = r.expect("the Aura's trigger lowers through the census");
+    let s = shown(&l);
+    assert!(s.contains("Move(One(SourceBecame), Hand)"), "{s}");
+}
+
+/// "When this dies, exile it": the release names the card the source became by
+/// the query for the one object its event made in a graveyard; `to` is the
+/// zone the event moves the source to and `zone` the zone the query reads.
+fn dies_and_exiles(to: &str, zone: &str) -> String {
+    format!(
+        r#"{{"abilities":[{{"args":{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{{"args":{{"operation":{{"args":{{"destination":{{"Exile":{{"arrival":{{"counters":[],"states":[]}},"visibility":"FaceUp"}}}},"objects":{{"args":{{"args":{{"index":0,"objects":{{"args":{{"objects":{{"args":{{"kind":"EventDestination"}},"kind":"One"}},"zone":"{zone}"}},"kind":"InZone"}}}},"kind":"Query"}},"kind":"One"}},"qualifiers":[]}},"kind":"Move"}},"result":0}},"kind":"Effect"}}]}},"event":{{"ZoneChange":{{"from":"Battlefield","objects":{{"args":{{"kind":"Source"}},"kind":"SameObject"}},"to":"{to}"}}}},"intervening_if":null,"limits":{{"per_turn":null,"total":null}}}},"kind":"Triggered"}}],
+"characteristics":{{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":null,"power_toughness":[1,1],"subtypes":[],"supertypes":[]}}}}"#
+    )
+}
+
+/// CR 400.7e, 603.6: in a trigger of the source's own death, "the card this
+/// became in the graveyard" is the card the source became.
+#[test]
+fn the_card_a_dying_source_became_is_the_source_became() {
+    let Some(r) = judge(&dies_and_exiles("Graveyard", "Graveyard")) else {
+        return;
+    };
+    let l = r.expect("the dying trigger's exile lowers through the census");
+    let s = shown(&l);
+    assert!(s.contains("Move(One(SourceBecame), Exile)"), "{s}");
+}
+
+/// Another zone, or another event, keeps the query's refusal: what another
+/// event's subject became needs an op no executor runs.
+#[test]
+fn an_event_destination_elsewhere_stays_refused() {
+    for (to, zone) in [("Exile", "Graveyard"), ("Graveyard", "Exile")] {
+        let Some(why) = refused(&dies_and_exiles(to, zone)) else {
+            return;
+        };
+        assert!(
+            why.iter().any(|w| w == "ObjectRef::Query"),
+            "{to} {zone}: {why:?}"
+        );
+    }
+}
+
+/// A result no earlier instruction made refuses.
+#[test]
+fn a_result_no_instruction_made_refuses() {
+    let card = edited(
+        EXILE_THEN_READ,
+        r#""index":0,"phase":"After","result":0"#,
+        r#""index":0,"phase":"After","result":9"#,
+    );
+    let Some(why) = refused(&card) else { return };
+    assert!(why.iter().any(|w| w == "shape:result after"), "{why:?}");
+}
+
+/// Only the move's first object is a result a later instruction can read.
+#[test]
+fn a_later_object_of_the_result_refuses() {
+    let card = edited(
+        EXILE_THEN_READ,
+        r#""index":0,"phase":"After","result":0"#,
+        r#""index":1,"phase":"After","result":0"#,
+    );
+    let Some(why) = refused(&card) else { return };
+    assert!(why.iter().any(|w| w == "shape:result after"), "{why:?}");
+}
+
+/// A card moved into a hidden zone is no object a later read can find.
+#[test]
+fn a_move_to_a_hidden_zone_refuses() {
+    let hand = r#"{"OwnersHand":{"counters":[],"states":[]}}"#;
+    let exile = r#"{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}}"#;
+    let card = edited(EXILE_THEN_READ, exile, hand);
+    let Some(why) = refused(&card) else { return };
+    assert!(why.iter().any(|w| w == "shape:result after"), "{why:?}");
+}
+
+/// A move of a set of objects, not of one target, has no one object to read.
+#[test]
+fn a_move_of_a_set_refuses() {
+    let one = r#""objects":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"}"#;
+    let all = r#""objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Shared":"Graveyard"}},"kind":"Zone"}"#;
+    let card = edited(EXILE_THEN_READ, one, all);
+    let Some(why) = refused(&card) else { return };
+    assert!(why.iter().any(|w| w == "shape:result after"), "{why:?}");
+}
+
+/// An Aura read for a host other than the trigger's event subject refuses.
+#[test]
+fn an_aura_read_for_another_host_refuses() {
+    let card = edited(
+        AURA,
+        r#""host":{"kind":"EventSubject"}"#,
+        r#""host":{"kind":"Source"}"#,
+    );
+    let Some(why) = refused(&card) else { return };
+    assert!(why.iter().any(|w| w == "shape:aura after"), "{why:?}");
+}
+
+/// "Third from the top" (183891b0's own text).
+const THIRD: &str = r#""position":{"FromTop":{"args":3,"kind":"Constant"}}"#;
+
+/// CR 400.7e, 603.2c, 603.6, 603.10a: "when this dies or is put into exile"
+/// is two triggers, one per zone the source leaves to; each half's "her" is
+/// the card the source became there. With "on top" for "third from the top",
+/// the face lowers.
+#[test]
+fn the_card_a_source_dying_or_exiled_became_is_the_source_became() {
+    let card = edited(LEAVES_TO_LIBRARY, THIRD, r#""position":"Top""#);
+    let Some(r) = judge(&card) else {
+        return;
+    };
+    let l = r.expect("the face lowers through the census");
+    let s = shown(&l);
+    let moves = s.matches("Move(One(SourceBecame), LibraryTop)").count();
+    assert_eq!(moves, 2, "{s}");
+    for zone in ["Exile", "Graveyard"] {
+        let ev = format!("to: {zone}, objects: SameObject(Source)");
+        assert!(s.contains(&ev), "{zone}: {s}");
+    }
+}
+
+/// The real face's one refusal left is its library position: "third from the
+/// top" has no IR destination yet (`Destination` holds only the top and the
+/// bottom), so the face stays blocked by that name alone.
+#[test]
+fn the_real_face_refuses_only_its_library_position() {
+    let Some(why) = refused(LEAVES_TO_LIBRARY) else {
+        return;
+    };
+    assert_eq!(why, ["shape:library position"]);
+}
+
+/// CR 400.7: a source moved to its owner's hand leaves no object the trigger
+/// can find, so that half keeps its refusal.
+#[test]
+fn the_card_a_source_returned_to_hand_became_stays_refused() {
+    let card = edited(LEAVES_TO_LIBRARY, r#""to":"Exile""#, r#""to":"Hand""#);
+    let Some(why) = refused(&card) else { return };
+    assert!(
+        why.iter().any(|w| w == "ObjectRef::EventDestination"),
+        "{why:?}"
+    );
+}

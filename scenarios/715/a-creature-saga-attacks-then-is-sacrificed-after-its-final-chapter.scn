@@ -1,0 +1,52 @@
+# A creature Saga follows the ordinary creature rules (CR 715.1a): its
+# chapter abilities are independent of its being a creature, and it attacks as
+# any creature does. It attacks for 2 on turn one, after chapter II, and on
+# its next precombat main phase chapter III resolves and it is sacrificed
+# (CR 704.5s).
+scenario a-creature-saga-attacks-then-is-sacrificed-after-its-final-chapter
+cites 715.1a 704.5s
+source cr-rule 715.1a
+seats 2
+format duel
+tag layouts saga
+def "Hunting Chronicle" enchantment creature subtype Saga 2/2 cost {2}{G} chapter 1 "GAIN_LIFE ctx.controller, #1; RET" chapter 2 "GAIN_LIFE ctx.controller, #2; RET" chapter 3 "GAIN_LIFE ctx.controller, #4; RET"
+
+[setup]
+card p1 battlefield "Hunting Chronicle" as @saga counter lore 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass-to p1 main1
+p1 pass
+p2 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @saga p2
+p1 pass-to p1 main2
+
+[expect]
+life p1 22
+life p2 18
+counter @saga lore 2
+zone @saga battlefield
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p1 main1
+
+[expect]
+counter @saga lore 3
+count p1 stack 1
+zone @saga battlefield
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 26
+zone @saga graveyard

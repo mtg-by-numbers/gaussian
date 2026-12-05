@@ -180,6 +180,7 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok(())
     }
 
+    #[inline]
     fn save_plan(&mut self, ev: u16) -> Result<(), EmitError> {
         if !self.mb.is_open() {
             return Ok(());
@@ -234,10 +235,10 @@ impl<B: MarkOps> Regions<'_, B> {
         f[frame::PC..frame::PC + 2].copy_from_slice(&(ev.b as u16).to_le_bytes());
         f[frame::BELOW..frame::BELOW + 2].copy_from_slice(&below.to_le_bytes());
         match body {
+            // `w` is exactly the body's `words` words: one 2-byte chunk each.
             Some(w) => {
-                for (i, x) in w.iter().enumerate() {
-                    let p = frame::HEADER + 2 * i;
-                    f[p..p + 2].copy_from_slice(&x.to_le_bytes());
+                for (b, x) in f[frame::HEADER..].as_chunks_mut::<2>().0.iter_mut().zip(w) {
+                    *b = x.to_le_bytes();
                 }
             }
             None => f[frame::HEADER..].fill(0),
@@ -332,6 +333,7 @@ impl<B: MarkOps> Regions<'_, B> {
     /// Header byte of the priority holder.
     const PRIORITY: usize = 3;
 
+    #[inline(always)]
     pub(super) fn fold_priority_to(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let s = self.seat(ev, K::PriorityTo)?;
         let old = self.header.seat_fields[Self::PRIORITY] as u16;
@@ -540,6 +542,7 @@ impl<B: MarkOps> Regions<'_, B> {
     /// `StepBegin` moves the plan's cursor to step `c` (CR 500.1); `StepEnd`
     /// writes no store bytes (the step lives in the `Step` frame) and exists
     /// for listeners and the `TURN` generation (500.2).
+    #[inline]
     pub(super) fn fold_step(
         &mut self,
         ev: &Event,

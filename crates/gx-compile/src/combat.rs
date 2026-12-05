@@ -8,6 +8,10 @@
 //! which attackers or blockers it covers (the taxed seat and, when the card
 //! says so, its planeswalkers, CR 508.1h; every blocker, CR 509.1d).
 //!
+//! A `Change::MaxBlockers(n)` ("can't be blocked by more than `n` creatures",
+//! CR 509.1b) is a [`Kind::MaxBlockers`] check over the same four scopes, with
+//! `n` in its first pip byte and no `by`.
+//!
 //! A `Change::BlockedBy` is the same kind of check ("the objects can't be
 //! blocked by objects that pass the filter", CR 509.1b): its `by` is the
 //! printed filter and its `who` narrows the scope's attackers. Four scopes
@@ -122,6 +126,8 @@ fn you_control_set(f: &IrFilter) -> bool {
             IrFilter::Controller(Relation::You) if !control => control = true,
             IrFilter::Type(_) if types == 0 => types += 1,
             IrFilter::Subtype(_) if subtypes == 0 => subtypes += 1,
+            // "With power 4 or greater": read on the attacker's characteristics.
+            IrFilter::Compare(_, _, gx_ir::value::Value::Fixed(_)) => {}
             // The set is already the battlefield's (`ObjSet::Zone`).
             IrFilter::Any | IrFilter::Permanent | IrFilter::Zone(Zone::Battlefield) => {}
             _ => return false,
@@ -161,11 +167,11 @@ fn self_read(f: &IrFilter) -> bool {
     }
 }
 
-/// The check a `Change::BlockedBy` `by` over the static scope `sc` compiles
-/// to (CR 509.1b): the source itself, the object it is attached to, or a
+/// The scope and `who` a blocker rule over the static scope `sc` serves
+/// (CR 509.1b): the source itself, the object it is attached to, or a
 /// battlefield set, which the check's `who` names.
-pub fn blocked_by(by: &IrFilter, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
-    let (scope, who) = match sc {
+fn group(sc: &IrScope, st: &Subtypes) -> Result<(CheckScope, Filter), Refusal> {
+    Ok(match sc {
         IrScope::This | IrScope::Objects(ObjSet::One(ObjRef::Source)) => {
             (CheckScope::SelfOnly, Filter::ANY)
         }
@@ -187,13 +193,35 @@ pub fn blocked_by(by: &IrFilter, sc: &IrScope, st: &Subtypes) -> Result<Check, R
             crate::filter::compile(filter, Site::Other, st)?,
         ),
         _ => return Err("engine:blocked by scope".to_owned()),
-    };
+    })
+}
+
+/// The check a `Change::BlockedBy` `by` over the static scope `sc` compiles
+/// to (CR 509.1b).
+pub fn blocked_by(by: &IrFilter, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
+    let (scope, who) = group(sc, st)?;
     Ok(Check {
         kind: Kind::CantBeBlockedBy,
         scope,
         flags: 0,
         pips: [0; 8],
         who,
-        by: crate::filter::compile(by, Site::Other, st)?,
+        by: crate::filter::compile_with(by, Site::Combat, st, crate::filter::fills::COMBAT)?,
+    })
+}
+
+/// The check a `Change::MaxBlockers(n)` over the static scope `sc` compiles
+/// to (CR 509.1b): the limit rides in the first pip byte.
+pub fn max_blockers(n: u8, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
+    let (scope, who) = group(sc, st)?;
+    let mut pips = [0; 8];
+    pips[0] = n;
+    Ok(Check {
+        kind: Kind::MaxBlockers,
+        scope,
+        flags: 0,
+        pips,
+        who,
+        by: Filter::ANY,
     })
 }

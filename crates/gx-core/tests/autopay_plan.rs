@@ -403,7 +403,8 @@ fn dual_source_pays_either_colour() {
 
 /// Rule test (d): chosen subset never contains a source twice, never exceeds
 /// the candidate slice length, and respects the 24-candidate cap and 4096-node
-/// budget (returning `None` on either limit).
+/// budget (returning `None` on either limit; interchangeable sources walk as
+/// classes, so only a board of distinct sources reaches the budget).
 #[test]
 fn structural_invariants_and_declared_limits() {
     let empty_pool = [0u32; mana::CELLS];
@@ -431,12 +432,11 @@ fn structural_invariants_and_declared_limits() {
         None
     );
 
-    // 24 flex candidates with a Hall bottleneck that hits the 4096-node budget
-    // -> None (caller falls back to greedy).
-    // 0..5: {B|R}, 5..19: {W|U}, 19..24: {B|R}; cost {W}{U}{B}^5{R}^5 (payable
-    // by {0..5, 5..7, 19..24}, 12 sources). After picking 0..5 and 5..7, all
-    // per-type upper bounds pass for every 5-subset of 7..24 (C(17,5) = 6188
-    // leaves), tripping MAX_NODES (4096) before reaching the last subset.
+    // 24 flex candidates in two interchangeable classes with a Hall bottleneck:
+    // 0..5 and 19..24: {B|R}, 5..19: {W|U}; cost {W}{U}{B}^5{R}^5. The full
+    // walk spends its 4096 nodes on 5-subsets of 7..24; the class walk takes a
+    // count per class and finds the canonical set: every {B|R} source and the
+    // two lowest {W|U} sources (CR 601.2g-h, 118.3).
     let rest = mana::key(0, 0, mana::GENERIC) & 0xf0ff;
     let abil = [0, 1, 2, 3, 4, 5];
     let mut hard = [Cand::EMPTY; MAX_CANDS];
@@ -450,7 +450,31 @@ fn structural_invariants_and_declared_limits() {
     }
     let cost_hard = [1, 1, 5, 5, 0, 0, 0, 0];
     let mut out24 = [false; MAX_CANDS];
-    assert_eq!(plan::best(&empty_pool, &cost_hard, &hard, &mut out24), None);
+    assert_eq!(
+        plan::best(&empty_pool, &cost_hard, &hard, &mut out24),
+        Some(12)
+    );
+    for (i, &b) in out24.iter().enumerate() {
+        assert_eq!(b, !(7..19).contains(&i), "source {i}");
+    }
+
+    // 16 sources no two of which are interchangeable (one-unit flex sources of
+    // distinct masks, then a two-colourless rock last by key) and cost {13}:
+    // the only paying sets take the rock, targets of 7 to 11 sources pass
+    // the per-source bound, and the walk hits the 4096-node budget -> None
+    // (caller falls back to greedy).
+    let mut distinct = [Cand::EMPTY; 16];
+    for (i, c) in distinct.iter_mut().enumerate().take(15) {
+        *c = Cand::flex(i as u32 + 1, false, rest, i as u8 + 1, abil);
+    }
+    distinct[15] = Cand::fixed(100, false, &KCC, 0).unwrap();
+    let mut cost_13 = [0u8; 8];
+    cost_13[7] = 13;
+    let mut out16 = [false; 16];
+    assert_eq!(
+        plan::best(&empty_pool, &cost_13, &distinct, &mut out16),
+        None
+    );
 
     let allocs = armed.disarm();
     assert_eq!(allocs, 0);

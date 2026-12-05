@@ -19,7 +19,8 @@ use gx_ir::filter::{CardType, Colour, Filter, ObjRef, Prop, Relation, Supertype,
 use gx_ir::keyword::Keyword;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::{
-    self as pf, Atom, Clause, MAX_ATOMS, MAX_CLAUSES, atom, cmp, defender, patch, sig, status,
+    self as pf, Atom, Clause, MAX_ATOMS, MAX_CLAUSES, Operand, atom, cmp, defender, needs, patch,
+    sig, status,
 };
 
 use crate::layout::keyword_bit;
@@ -29,6 +30,7 @@ mod operand_read;
 mod operand_reg;
 mod operand_x;
 mod relation;
+pub(crate) use relation::forward_ref;
 mod subtypes;
 pub use subtypes::Subtypes;
 
@@ -70,9 +72,38 @@ pub(crate) enum Lit {
 
 type Dnf = Vec<Vec<Lit>>;
 
-/// The subtype sets one filter's [`atom::SUBTYPE_IN`] literals name, by index
-/// until placement turns each into a run of the filter (CR 205.3).
-type Sets = std::cell::RefCell<Vec<Vec<u16>>>;
+/// What one filter's literals collect while the DNF is built: the subtype
+/// sets its [`atom::SUBTYPE_IN`] literals name, by index until placement turns
+/// each into a run of the filter (CR 205.3); the value operands its compares
+/// read ([`operand`]); and the values a routine computed into registers
+/// before its op, which a routine site's compares read (CR 608.2h).
+#[derive(Default)]
+pub(crate) struct Scratch<'a> {
+    sets: std::cell::RefCell<Vec<Vec<u16>>>,
+    ops: std::cell::RefCell<Vec<Operand>>,
+    /// Whether an atom reads the announced X (an unstored operand 0).
+    x: std::cell::Cell<bool>,
+    /// `(value, register)` pairs a routine computed before the op.
+    pub(crate) regs: &'a [(Value, u8)],
+}
+
+/// The `needs` bits ([`needs::X`], [`needs::OPERANDS`], [`needs::TARGETS`])
+/// the engine fills at each kind of site, so a filter compiled there may read
+/// them. A filter that reads one its site does not fill refuses: `compile`
+/// fills none. Each operand lane owns its own constant in its own file.
+pub mod fills {
+    use super::{needs, operand_read, operand_reg, operand_x, relation};
+
+    /// A spell's or an ability's target spec, at choice, at castability and on
+    /// resolution (CR 601.2c, 602.2b, 603.3d, 608.2b).
+    pub const TARGET: u16 = operand_x::AT_TARGET | operand_read::AT_TARGET | relation::AT_TARGET;
+    /// A cost leg's object filter, at payment (CR 601.2h).
+    pub const COST: u16 = operand_x::AT_COST;
+    /// A blocking restriction, as blockers are declared (CR 509.1b).
+    pub const COMBAT: u16 = operand_read::AT_COMBAT;
+    /// A routine op's filter operand, once as the effect applies (CR 608.2h).
+    pub const ROUTINE: u16 = needs::X | operand_reg::AT_ROUTINE | relation::AT_ROUTINE;
+}
 
 /// A residual atom before placement: kind, comparison, constant.
 type RawAtom = (u8, u8, i16);
@@ -155,7 +186,13 @@ fn keyword_at(k: Keyword) -> Result<u32, Refusal> {
     Ok(sig::KEYWORDS + m.trailing_zeros())
 }
 
-fn literal(f: &Filter, neg: bool, site: Site, table: &Subtypes) -> Result<Lit, Refusal> {
+fn literal(
+    f: &Filter,
+    neg: bool,
+    site: Site,
+    table: &Subtypes,
+    sx: &Scratch<'_>,
+) -> Result<Lit, Refusal> {
     let st = |b: u32| sig_lit(sig::STATUS + b, neg);
     Ok(match f {
         Filter::Type(t) => sig_lit(sig::TYPES + type_bit(*t), neg),
@@ -185,19 +222,19 @@ fn literal(f: &Filter, neg: bool, site: Site, table: &Subtypes) -> Result<Lit, R
                 i16::from(code),
             )
         }
-        // Seam M1-IR2 (M1L-25, M1S-7): built by those lanes.
+        // Seam M1-IR2 (M1L-25): built by that lane.
         Filter::Counters { .. } => return Err("engine:counter filter not built".into()),
-        Filter::DealtDamageToControllerBySource => {
-            return Err("engine:damage history filter not built".into());
-        }
+        Filter::DealtDamageToControllerBySource => Lit::Atom(
+            atom::DEALT_TO_CONTROLLER,
+            [cmp::EQ, cmp::NE][usize::from(neg)],
+            1,
+        ),
         // CR 607.2a: built by CORE-2 (`routine::linked::exiled_with`).
         Filter::ExiledWith { link } => crate::routine::linked::exiled_with(*link)?,
-        // CR 508.7a, 506.4 (seam M1Z-3): built by M1Z-11.
-        Filter::AttackedControllerThisCombat => {
-            return Err("engine:attacked controller this combat not built".into());
-        }
-        // SEAM-LAY-1 (LAY-T1, seam 12-04): built by LAY-T4.
-        Filter::Transformed => return Err("engine:transformed filter".into()),
+        // CR 508.7a, 506.4: the creature was declared against the controller.
+        Filter::AttackedControllerThisCombat => relation::attacked_you(neg),
+        // CR 712.6, 701.27: the slot's TRANSFORMED bit.
+        Filter::Transformed => st(status::TRANSFORMED),
         Filter::Card => st(status::CARD),
         Filter::Permanent => st(status::PERMANENT),
         Filter::Spell => st(status::SPELL),
@@ -228,8 +265,8 @@ fn literal(f: &Filter, neg: bool, site: Site, table: &Subtypes) -> Result<Lit, R
         // through the filter context ([`cmp::OPND0`], CR 107.3a, 601.2b).
         Filter::Compare(p, c, v) => {
             let c = if neg { invert(*c) } else { *c };
-            let code = operand::compile(v, site)?;
-            Lit::Atom(prop_atom(*p), cmp_code(c) | code, 0)
+            let (flag, k) = operand::place(v, site, table, sx)?;
+            Lit::Atom(prop_atom(*p), cmp_code(c) | flag, k)
         }
         // CR 205.3: a residual atom on the subtype's program id.
         Filter::Subtype(s) => {
@@ -369,7 +406,12 @@ fn product(a: Dnf, b: Dnf) -> Result<Dnf, Refusal> {
 }
 
 /// The literal for a set of `Subtype` arms: `EQ` any of them, `NE` none.
-fn subtype_set(subs: &[Filter], neg: bool, st: &Subtypes, sets: &Sets) -> Result<Lit, Refusal> {
+fn subtype_set(
+    subs: &[Filter],
+    neg: bool,
+    st: &Subtypes,
+    sx: &Scratch<'_>,
+) -> Result<Lit, Refusal> {
     let mut ids = Vec::new();
     for x in subs {
         if let Filter::Subtype(n) = x {
@@ -381,7 +423,7 @@ fn subtype_set(subs: &[Filter], neg: bool, st: &Subtypes, sets: &Sets) -> Result
     if ids.len() > pf::MAX_SUBS {
         return Err("compile:filter subtypes".into());
     }
-    let mut all = sets.borrow_mut();
+    let mut all = sx.sets.borrow_mut();
     let at = all.iter().position(|s| *s == ids).unwrap_or_else(|| {
         all.push(ids);
         all.len() - 1
@@ -393,11 +435,11 @@ fn subtype_set(subs: &[Filter], neg: bool, st: &Subtypes, sets: &Sets) -> Result
     ))
 }
 
-fn dnf(f: &Filter, neg: bool, site: Site, st: &Subtypes, sets: &Sets) -> Result<Dnf, Refusal> {
+fn dnf(f: &Filter, neg: bool, site: Site, st: &Subtypes, sx: &Scratch<'_>) -> Result<Dnf, Refusal> {
     let conj = |v: &[Filter]| -> Result<Dnf, Refusal> {
         let mut acc: Dnf = vec![Vec::new()];
         for x in v {
-            acc = product(acc, dnf(x, neg, site, st, sets)?)?;
+            acc = product(acc, dnf(x, neg, site, st, sx)?)?;
         }
         Ok(acc)
     };
@@ -412,21 +454,21 @@ fn dnf(f: &Filter, neg: bool, site: Site, st: &Subtypes, sets: &Sets) -> Result<
             }
             if let Some(folded) = work {
                 for x in &folded {
-                    acc.extend(dnf(x, false, site, st, sets)?);
+                    acc.extend(dnf(x, false, site, st, sx)?);
                 }
                 return Ok(acc);
             }
         }
         let mut acc: Dnf = Vec::new();
         for x in v {
-            acc.extend(dnf(x, neg, site, st, sets)?);
+            acc.extend(dnf(x, neg, site, st, sx)?);
         }
         Ok(acc)
     };
     Ok(match f {
         Filter::Any if neg => Vec::new(),
         Filter::Any => vec![Vec::new()],
-        Filter::Not(x) => dnf(x, !neg, site, st, sets)?,
+        Filter::Not(x) => dnf(x, !neg, site, st, sx)?,
         Filter::AllOf(v) if neg => disj(v)?,
         Filter::AllOf(v) => conj(v)?,
         // CR 205.3: two or more subtypes fold to one set atom; the rest stay arms.
@@ -435,7 +477,7 @@ fn dnf(f: &Filter, neg: bool, site: Site, st: &Subtypes, sets: &Sets) -> Result<
                 .iter()
                 .cloned()
                 .partition(|x| matches!(x, Filter::Subtype(_)));
-            let lit = vec![subtype_set(&subs, neg, st, sets)?];
+            let lit = vec![subtype_set(&subs, neg, st, sx)?];
             if neg {
                 product(vec![lit], conj(&rest)?)?
             } else {
@@ -446,7 +488,7 @@ fn dnf(f: &Filter, neg: bool, site: Site, st: &Subtypes, sets: &Sets) -> Result<
         }
         Filter::AnyOf(v) if neg => conj(v)?,
         Filter::AnyOf(v) => disj(v)?,
-        other => vec![vec![literal(other, neg, site, st)?]],
+        other => vec![vec![literal(other, neg, site, st, sx)?]],
     })
 }
 
@@ -570,26 +612,69 @@ fn clause(lits: &[Lit]) -> Result<Option<Conj>, Refusal> {
     )))
 }
 
-/// Compiles one filter for `site`, numbering subtypes in `st`. A compare
-/// against X refuses (`engine:filter number`): only a routine has an
-/// announced X to read ([`compile_x`]).
+/// Compiles one filter for `site`, numbering subtypes in `st`, at a site
+/// whose engine fills nothing beyond the object: a compare against a value
+/// that is not a constant refuses (`engine:filter number`), and so does a
+/// relation to an earlier target (`engine:filter same object`).
 pub fn compile(f: &Filter, site: Site, st: &Subtypes) -> Result<pf::Filter, Refusal> {
-    let pf = compile_x(f, site, st)?;
-    if pf.reads_x() {
-        return Err("engine:filter number".into());
+    compile_with(f, site, st, 0)
+}
+
+/// [`compile`] for a routine's filter operand, which reads `ctx.x` (a search,
+/// a choice, a test; CR 107.3a, 601.2b) and what else [`fills::ROUTINE`] names.
+pub fn compile_x(f: &Filter, site: Site, st: &Subtypes) -> Result<pf::Filter, Refusal> {
+    compile_with(f, site, st, fills::ROUTINE)
+}
+
+/// [`compile`] at a site whose engine fills the [`needs`] bits `fills` (one
+/// of the [`fills`] constants): a filter that reads anything else refuses.
+pub fn compile_with(
+    f: &Filter,
+    site: Site,
+    st: &Subtypes,
+    fills: u16,
+) -> Result<pf::Filter, Refusal> {
+    compile_in(f, site, st, fills, &Scratch::default())
+}
+
+/// [`compile_with`] with `sx` holding what the caller computed beforehand
+/// (a routine's registers, CR 608.2h).
+pub(crate) fn compile_in(
+    f: &Filter,
+    site: Site,
+    st: &Subtypes,
+    fills: u16,
+    sx: &Scratch<'_>,
+) -> Result<pf::Filter, Refusal> {
+    let pf = build(f, site, st, sx)?;
+    let missing = pf.needs & (needs::X | needs::OPERANDS | needs::TARGETS) & !fills;
+    if missing & needs::TARGETS != 0 {
+        return Err("engine:filter same object".into());
+    }
+    if missing != 0 {
+        return Err(operand::NUMBER.into());
     }
     Ok(pf)
 }
 
-/// [`compile`] for a filter whose engine site fills [`pf::FilterCx::x`] with
-/// the announced X (CR 107.3a, 601.2b): a routine's filter operand, which
-/// reads `ctx.x` (a search, a choice, a test). A target spec still refuses:
-/// castability cannot yet tell whether some payable X leaves a target, so an
-/// X with none would pose an empty target choice.
-pub fn compile_x(f: &Filter, site: Site, st: &Subtypes) -> Result<pf::Filter, Refusal> {
+/// [`compile_x`] at a routine site whose values `regs` (`(value, register)`
+/// pairs) the routine computed before its op (CR 608.2h): a compare against
+/// one reads its register.
+pub fn compile_regs(
+    f: &Filter,
+    st: &Subtypes,
+    regs: &[(Value, u8)],
+) -> Result<pf::Filter, Refusal> {
+    let sx = Scratch {
+        regs,
+        ..Scratch::default()
+    };
+    compile_in(f, Site::Routine, st, fills::ROUTINE, &sx)
+}
+
+fn build(f: &Filter, site: Site, st: &Subtypes, sx: &Scratch<'_>) -> Result<pf::Filter, Refusal> {
     let mut raw = Vec::new();
-    let sets = Sets::default();
-    for lits in dnf(f, false, site, st, &sets)? {
+    for lits in dnf(f, false, site, st, sx)? {
         if let Some(conj) = clause(&lits)? {
             if conj.0.mask == 0 && conj.0.patch == patch::NONE && conj.1.is_empty() {
                 return Ok(pf::Filter::ANY);
@@ -612,7 +697,8 @@ pub fn compile_x(f: &Filter, site: Site, st: &Subtypes) -> Result<pf::Filter, Re
         *slot = c;
         for (kind, cmp, mut value) in a {
             if kind == atom::SUBTYPE_IN {
-                let ids = sets
+                let ids = sx
+                    .sets
                     .borrow()
                     .get(value as usize)
                     .cloned()
@@ -646,6 +732,16 @@ pub fn compile_x(f: &Filter, site: Site, st: &Subtypes) -> Result<pf::Filter, Re
     for (slot, a) in out.atoms.iter_mut().zip(&atoms) {
         *slot = *a;
     }
+    // Operand 0 unstored is the announced X: a filter reads X or computed
+    // values, never both (no card compares the two).
+    let ops = sx.ops.borrow();
+    if sx.x.get() && !ops.is_empty() {
+        return Err(operand::NUMBER.into());
+    }
+    for (slot, o) in out.ops.iter_mut().zip(ops.iter()) {
+        *slot = *o;
+    }
+    out.ops_n = ops.len() as u8;
     out.n = n as u8;
     out.atoms_n = atoms.len() as u8;
     Ok(out.with_reads())

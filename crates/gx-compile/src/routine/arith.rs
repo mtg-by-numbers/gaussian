@@ -12,6 +12,7 @@
 //! | `Most(p, s)`, `Sum(p, s)` | `LOAD acc, #0`, `FOR_EACH_OBJ o, #f, #end`, `GET v, o, #p`, `MAX` or `ADD acc, acc, v`, `NEXT` (no member: 0) | 208.1, 202.3 |
 //! | `Players(p)` | `LOAD acc, #0`, `FOR_EACH_SEAT s, #all or #opponents, #end`, `ADD acc, acc, #1`, `NEXT` | 102.1 |
 //! | `Life(p)` | `GET v, seat, #LIFE` | 119.1 |
+//! | `OpponentsWithMore(m)` | the opponents' loop of `routine::players::opponent_more`, adding 1 for each with more of `m` than the controller | 603.4 |
 //! | `Of(p, o)` | `GET v, o, #p`, through the target's copy register when the body reads its information (CR 608.2h) | 608.2h, 208.1, 202.3 |
 //! | `Devotion(mask)` | `LOAD acc, #0`, `FOR_EACH_OBJ o, #f, #end` over the permanents you control, `GET v, o, #PIPS`, `ADD acc, acc, v`, `NEXT` (`GET`'s operand carries the colour mask above [`PIPS`]) | 700.5 |
 //! | `Performed(i)`, effect `i` a life loss or gain or a draw | the effect's own ops between a read of every seat's life total (a draw: the cards in every hand) before and after; the reader is the difference, never below 0 | 608.2c, 119.3, 121.1 |
@@ -60,9 +61,14 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         // the activation leg pays (`layout::parts::leg`), never as a routine's
         // amount.
         Expr::IdentityColours(_) => Err("compile:identity colours".into()),
-        // Seam M1-IR2 (M1L-17, CHUNK-m1thisway's M1L-12): built by those lanes.
+        // CR 603.4: how many opponents have more than the controller.
+        Expr::OpponentsWithMore(m) => super::players::opponent_more(m, true, c, t),
+        // Seam M1-IR2 (M1L-17): no routine op reads a starting life total
+        // (a prop code in `gx-prog` and `gx-core::exec::each` would); the
+        // activation condition reads it in the engine instead.
         Expr::StartingLife(_) => Err("engine:starting life not built".into()),
-        Expr::OpponentsWithMore(_) => Err("engine:opponents with more not built".into()),
+        // CR 500.4 (seam M1P): built by the raid lane.
+        Expr::TurnHistory(..) => super::m1p::raid::not_built(),
         Expr::Performed(i) => performed(*i, t),
         Expr::Devotion(mask) => devotion(*mask, c, t),
         // SEAM-LAY-1 (LAY-X1, seam 12-04): built by LAY-X15.

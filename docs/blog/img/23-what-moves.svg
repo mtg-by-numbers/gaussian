@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="d23c" viewBox="0 0 720 326" width="720" height="326" role="img" aria-label="Six kinds of exact change against four things a change could alter. None alters store bytes, log rows or view contents; one skip and the lazy pull leave different bookkeeping in derived; all do less work."><title>What each kind of change may alter</title><style>.d23c text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.d23c .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.d23c .b{font-weight:600}.d23c .hd{font-size:11.5px;font-weight:600}.d23c .lock{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 8%,var(--svg-bg,#ffffff))}.d23c .br{stroke:var(--svg-accent,#0b6e69);stroke-width:1.5;fill:none}.d23c .bra{stroke:#b07d00;stroke-width:1.5;fill:none}.d23c .brt{fill:var(--svg-accent,#0b6e69);font-weight:600}.d23c .brta{fill:#8a6200;font-weight:600}.d23c .same{fill:var(--svg-accent,#0b6e69)}.d23c .pill{fill:color-mix(in srgb,#b07d00 16%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.d23c .less{fill:var(--svg-fg,#1c2128);font-weight:600}.d23c .rl{stroke:var(--svg-rule,#dedbd4);stroke-width:1}@media (prefers-color-scheme: dark){.d23c text{fill:#dde2e7}.d23c .mu{fill:#9aa3ad}.d23c .lock{fill:#13272a}.d23c .same{fill:#5ec4bc}.d23c .br{stroke:#5ec4bc}.d23c .brt{fill:#5ec4bc}.d23c .brta{fill:#d9a640}.d23c .pill{fill:#33280f}.d23c .less{fill:#dde2e7}.d23c .rl{stroke:#2a3036}}</style>
+<rect class="lock" x="312" y="30" width="196" height="262" rx="6"/>
+<path class="br" d="M316 24V19H504V24"/><text class="brt" x="410" y="13" text-anchor="middle">never differs</text>
+<path class="bra" d="M526 24V19H618V24"/><text class="brta" x="572" y="13" text-anchor="middle">differs with sign-off</text>
+<text class="hd" x="360" y="46" text-anchor="middle">store bytes</text><text class="hd" x="360" y="61" text-anchor="middle">and log rows</text>
+<text class="hd" x="460" y="46" text-anchor="middle">view</text><text class="hd" x="460" y="61" text-anchor="middle">contents</text>
+<text class="hd" x="572" y="46" text-anchor="middle">derived</text><text class="hd" x="572" y="61" text-anchor="middle">bookkeeping</text>
+<text class="hd" x="672" y="46" text-anchor="middle">work</text><text class="hd" x="672" y="61" text-anchor="middle">done</text>
+<line class="rl" x1="0" y1="76" x2="720" y2="76"/>
+<text class="b" x="0" y="91.0">Skip work whose inputs did not move</text><text class="mu" x="0" y="106.0">hoisted walk test, early cells-only walk</text>
+<circle class="same" cx="360" cy="94.0" r="6.5"/>
+<circle class="same" cx="460" cy="94.0" r="6.5"/>
+<rect class="pill" x="532.0" y="84.0" width="80.0" height="20" rx="10"/><text x="572" y="98.0" text-anchor="middle" font-size="11.5">dirty bits</text>
+<text class="less" x="672" y="98.0" text-anchor="middle">less</text>
+<line class="rl" x1="0" y1="112" x2="720" y2="112"/>
+<text class="b" x="0" y="127.0">Reorder side-effect-free tests</text><text class="mu" x="0" y="142.0">pay before targets</text>
+<circle class="same" cx="360" cy="130.0" r="6.5"/>
+<circle class="same" cx="460" cy="130.0" r="6.5"/>
+<circle class="same" cx="572" cy="130.0" r="6.5"/>
+<text class="less" x="672" y="134.0" text-anchor="middle">less</text>
+<line class="rl" x1="0" y1="148" x2="720" y2="148"/>
+<text class="b" x="0" y="163.0">Compare encoded bytes first</text><text class="mu" x="0" y="178.0">chars commit, kind table</text>
+<circle class="same" cx="360" cy="166.0" r="6.5"/>
+<circle class="same" cx="460" cy="166.0" r="6.5"/>
+<circle class="same" cx="572" cy="166.0" r="6.5"/>
+<text class="less" x="672" y="170.0" text-anchor="middle">less</text>
+<line class="rl" x1="0" y1="184" x2="720" y2="184"/>
+<text class="b" x="0" y="199.0">Raise a capacity</text><text class="mu" x="0" y="214.0">status patch list, 8 to 24</text>
+<circle class="same" cx="360" cy="202.0" r="6.5"/>
+<circle class="same" cx="460" cy="202.0" r="6.5"/>
+<circle class="same" cx="572" cy="202.0" r="6.5"/>
+<text class="less" x="672" y="206.0" text-anchor="middle">less</text>
+<line class="rl" x1="0" y1="220" x2="720" y2="220"/>
+<text class="b" x="0" y="235.0">Inline, or change a layout</text><text class="mu" x="0" y="250.0">control-event folds, frame copy</text>
+<circle class="same" cx="360" cy="238.0" r="6.5"/>
+<circle class="same" cx="460" cy="238.0" r="6.5"/>
+<circle class="same" cx="572" cy="238.0" r="6.5"/>
+<text class="less" x="672" y="242.0" text-anchor="middle">less</text>
+<line class="rl" x1="0" y1="256" x2="720" y2="256"/>
+<text class="b" x="0" y="271.0">Relax counters, not contents</text><text class="mu" x="0" y="286.0">lazy trigger pull, approved</text>
+<circle class="same" cx="360" cy="274.0" r="6.5"/>
+<circle class="same" cx="460" cy="274.0" r="6.5"/>
+<rect class="pill" x="528.8" y="264.0" width="86.4" height="20" rx="10"/><text x="572" y="278.0" text-anchor="middle" font-size="11.5">generations</text>
+<text class="less" x="672" y="278.0" text-anchor="middle">less</text>
+<line class="rl" x1="0" y1="292" x2="720" y2="292"/>
+<circle class="same" cx="7" cy="310" r="6.5"/><text class="mu" x="20" y="314">the same bytes at every event and every pull</text>
+<rect class="pill" x="300" y="300" width="30" height="18" rx="9"/><text class="mu" x="338" y="314">may differ; the commit or the decision says where</text>
+</svg>

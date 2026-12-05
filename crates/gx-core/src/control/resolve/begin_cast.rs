@@ -110,7 +110,8 @@ fn ask_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 continue;
             };
             if (free || !prog.face(s.card, face).no_cost)
-                && cast::candidates::targets_feasible(cx, &spell, card.slot, ctl)?
+                && (gx_state::mutant::on("ask-face-skips-target-test")
+                    || cast::candidates::targets_feasible(cx, &spell, card.slot, ctl)?)
             {
                 left |= 1 << i;
             }

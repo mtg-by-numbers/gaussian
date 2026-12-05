@@ -237,6 +237,8 @@ const SAMPLE_STATICS: [Static; 1] = [Static {
 
 const SAMPLE_MANA_SUBTYPES: [u16; 2] = [5, 6];
 
+const SAMPLE_MUTATE: gx_prog::filter::Filter = gx_prog::filter::Filter::ANY;
+
 const SAMPLE_CHECKS: [gx_prog::combat::Check; 1] = [gx_prog::combat::Check {
     kind: gx_prog::combat::Kind::BlockRequire,
     scope: gx_prog::combat::Scope::SelfOnly,
@@ -463,6 +465,48 @@ impl Program for NonDefault {
     fn ward_life(&self, _: u16, _: u8) -> u8 {
         2
     }
+    fn has_sagas(&self) -> bool {
+        true
+    }
+    fn saga_subtype(&self) -> u16 {
+        44
+    }
+    fn final_chapter(&self, _: u16, _: u8) -> u8 {
+        3
+    }
+    fn trigger_chapter(&self, _: u16, _: u8, _: u8) -> u8 {
+        2
+    }
+    fn read_ahead(&self, _: u16, _: u8) -> bool {
+        true
+    }
+    fn has_rooms(&self) -> bool {
+        true
+    }
+    fn trigger_door(&self, _: u16, _: u8, _: u8) -> u8 {
+        2
+    }
+    fn has_bands(&self) -> bool {
+        true
+    }
+    fn trigger_band(&self, _: u16, _: u8, _: u8) -> u32 {
+        0x04_030B
+    }
+    fn ability_band(&self, _: u16) -> u32 {
+        0xFF_010B
+    }
+    fn has_prepare(&self) -> bool {
+        true
+    }
+    fn enters_prepared(&self, _: u16, _: u8) -> bool {
+        true
+    }
+    fn has_mutate(&self) -> bool {
+        true
+    }
+    fn mutate_target(&self, _: u16) -> Option<&gx_prog::filter::Filter> {
+        Some(&SAMPLE_MUTATE)
+    }
 }
 
 struct Wrap(NonDefault);
@@ -530,6 +574,20 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.choosable_names(), &[3, 7]);
     assert_eq!(p.name_count(), 11);
     assert_eq!(p.ward_life(1, 0), 2);
+    assert!(p.has_sagas());
+    assert_eq!(p.saga_subtype(), 44);
+    assert_eq!(p.final_chapter(1, 0), 3);
+    assert_eq!(p.trigger_chapter(1, 0, 0), 2);
+    assert!(p.read_ahead(1, 0));
+    assert!(p.has_rooms());
+    assert_eq!(p.trigger_door(1, 0, 0), 2);
+    assert!(p.has_bands());
+    assert_eq!(p.trigger_band(1, 0, 0), 0x04_030B);
+    assert_eq!(p.ability_band(1), 0xFF_010B);
+    assert!(p.has_prepare());
+    assert!(p.enters_prepared(1, 0));
+    assert!(p.has_mutate());
+    assert_eq!(p.mutate_target(1), Some(&SAMPLE_MUTATE));
 }
 
 #[test]

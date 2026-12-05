@@ -1,0 +1,41 @@
+# A creature with trample over planeswalkers attacking a planeswalker unblocked
+# has its controller choose the split: once the planeswalker has been assigned
+# lethal damage, any remaining damage may be assigned as its controller
+# chooses among those blocking creatures, that planeswalker, and that
+# planeswalker's controller (CR 702.19c). 5 power into 2 loyalty offers 2 to
+# 5 on the planeswalker; 4 on it leaves 1 for its controller.
+scenario trample-over-planeswalkers-seat-divides-the-excess-with-the-controller
+cites 702.19 702.19c
+source cr-rule 702.19c
+seats 2
+format duel
+tag combat keyword
+def "Moor Stomper" creature 5/5 trample-over-planeswalkers
+def "Ash Seer" planeswalker
+
+[setup]
+card p1 battlefield "Moor Stomper" as @stomper
+card p2 battlefield "Ash Seer" as @seer counter loyalty 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @stomper @seer
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose damage
+
+[actions]
+p1 choose 4
+p1 pass-to p1 main2
+
+[expect]
+zone @seer graveyard
+life p2 19

@@ -39,14 +39,11 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
 /// it yet, refused by name.
 pub(super) fn unbuilt(e: &Effect) -> crate::filter::Refusal {
     match e {
-        // SEAM-LAY-1 (seam 12-04): built by LAY-T4, LAY-R5 and LAY-X9.
-        Effect::Transform(_) | Effect::Convert(_) => "engine:transform",
+        // SEAM-LAY-1 (seam 12-04): built by LAY-R5 and LAY-X9.
         Effect::UnlockDoor(_) | Effect::LockOrUnlockDoor(_) => "engine:door effect",
         Effect::Prepare(_) | Effect::Unprepare(_) => "engine:prepare",
         // CR 701.21a (seam M1L-21b): built by M1L-21b.
         Effect::SacrificeN { .. } => "engine:sacrifice n not built",
-        // CR 701.19c (seam NOREGEN, #2146): built by the NOREGEN lane.
-        Effect::DestroyNoRegen(_) => "engine:destroy no regen not built",
         _ => "compile:unbuilt",
     }
     .into()

@@ -57,10 +57,36 @@ pub mod m1_thisway;
 pub mod m1_z10;
 pub mod m1_z12;
 pub mod m1_z13;
+pub mod m1_z14;
 pub mod m1_z4;
 pub mod m1_z6;
 pub mod m1_z8;
 pub mod m1_z9;
+pub mod m1p_addcost;
+pub mod m1p_choose;
+pub mod m1p_combat;
+pub mod m1p_copytok;
+pub mod m1p_costred;
+pub mod m1p_count;
+pub mod m1p_counters;
+pub mod m1p_created;
+pub mod m1p_delayed;
+pub mod m1p_dmgrepl;
+pub mod m1p_fight;
+pub mod m1p_history;
+pub mod m1p_impulse;
+pub mod m1p_kw;
+pub mod m1p_look;
+pub mod m1p_loyalty;
+pub mod m1p_mana;
+pub mod m1p_permit;
+pub mod m1p_raid;
+pub mod m1p_reveal;
+pub mod m1p_small;
+pub mod m1p_subject;
+pub mod m1p_targets;
+pub mod m1p_yard;
+pub mod m1p_zonerepl;
 
 /// A lane's answer at one hook point: `None` keeps today's lowering.
 pub type Answer<T> = Option<Result<T, Refusal>>;
@@ -129,7 +155,7 @@ pub struct Lane {
 }
 
 /// Every M1 lane, one row each, in the order their hooks are asked.
-pub const ALL: [Lane; 39] = [
+pub const ALL: [Lane; 65] = [
     Lane {
         name: "m1_l17",
         kinds: m1_l17::KINDS,
@@ -301,6 +327,11 @@ pub const ALL: [Lane; 39] = [
         hooks: &m1_z13::HOOKS,
     },
     Lane {
+        name: "m1_z14",
+        kinds: m1_z14::KINDS,
+        hooks: &m1_z14::HOOKS,
+    },
+    Lane {
         name: "core_link",
         kinds: core_link::KINDS,
         hooks: &core_link::HOOKS,
@@ -324,6 +355,131 @@ pub const ALL: [Lane; 39] = [
         name: "core_value",
         kinds: core_value::KINDS,
         hooks: &core_value::HOOKS,
+    },
+    Lane {
+        name: "m1p_impulse",
+        kinds: m1p_impulse::KINDS,
+        hooks: &m1p_impulse::HOOKS,
+    },
+    Lane {
+        name: "m1p_look",
+        kinds: m1p_look::KINDS,
+        hooks: &m1p_look::HOOKS,
+    },
+    Lane {
+        name: "m1p_reveal",
+        kinds: m1p_reveal::KINDS,
+        hooks: &m1p_reveal::HOOKS,
+    },
+    Lane {
+        name: "m1p_permit",
+        kinds: m1p_permit::KINDS,
+        hooks: &m1p_permit::HOOKS,
+    },
+    Lane {
+        name: "m1p_raid",
+        kinds: m1p_raid::KINDS,
+        hooks: &m1p_raid::HOOKS,
+    },
+    Lane {
+        name: "m1p_history",
+        kinds: m1p_history::KINDS,
+        hooks: &m1p_history::HOOKS,
+    },
+    Lane {
+        name: "m1p_copytok",
+        kinds: m1p_copytok::KINDS,
+        hooks: &m1p_copytok::HOOKS,
+    },
+    Lane {
+        name: "m1p_created",
+        kinds: m1p_created::KINDS,
+        hooks: &m1p_created::HOOKS,
+    },
+    Lane {
+        name: "m1p_dmgrepl",
+        kinds: m1p_dmgrepl::KINDS,
+        hooks: &m1p_dmgrepl::HOOKS,
+    },
+    Lane {
+        name: "m1p_zonerepl",
+        kinds: m1p_zonerepl::KINDS,
+        hooks: &m1p_zonerepl::HOOKS,
+    },
+    Lane {
+        name: "m1p_loyalty",
+        kinds: m1p_loyalty::KINDS,
+        hooks: &m1p_loyalty::HOOKS,
+    },
+    Lane {
+        name: "m1p_combat",
+        kinds: m1p_combat::KINDS,
+        hooks: &m1p_combat::HOOKS,
+    },
+    Lane {
+        name: "m1p_counters",
+        kinds: m1p_counters::KINDS,
+        hooks: &m1p_counters::HOOKS,
+    },
+    Lane {
+        name: "m1p_kw",
+        kinds: m1p_kw::KINDS,
+        hooks: &m1p_kw::HOOKS,
+    },
+    Lane {
+        name: "m1p_fight",
+        kinds: m1p_fight::KINDS,
+        hooks: &m1p_fight::HOOKS,
+    },
+    Lane {
+        name: "m1p_addcost",
+        kinds: m1p_addcost::KINDS,
+        hooks: &m1p_addcost::HOOKS,
+    },
+    Lane {
+        name: "m1p_costred",
+        kinds: m1p_costred::KINDS,
+        hooks: &m1p_costred::HOOKS,
+    },
+    Lane {
+        name: "m1p_mana",
+        kinds: m1p_mana::KINDS,
+        hooks: &m1p_mana::HOOKS,
+    },
+    Lane {
+        name: "m1p_subject",
+        kinds: m1p_subject::KINDS,
+        hooks: &m1p_subject::HOOKS,
+    },
+    Lane {
+        name: "m1p_targets",
+        kinds: m1p_targets::KINDS,
+        hooks: &m1p_targets::HOOKS,
+    },
+    Lane {
+        name: "m1p_delayed",
+        kinds: m1p_delayed::KINDS,
+        hooks: &m1p_delayed::HOOKS,
+    },
+    Lane {
+        name: "m1p_small",
+        kinds: m1p_small::KINDS,
+        hooks: &m1p_small::HOOKS,
+    },
+    Lane {
+        name: "m1p_count",
+        kinds: m1p_count::KINDS,
+        hooks: &m1p_count::HOOKS,
+    },
+    Lane {
+        name: "m1p_choose",
+        kinds: m1p_choose::KINDS,
+        hooks: &m1p_choose::HOOKS,
+    },
+    Lane {
+        name: "m1p_yard",
+        kinds: m1p_yard::KINDS,
+        hooks: &m1p_yard::HOOKS,
     },
 ];
 

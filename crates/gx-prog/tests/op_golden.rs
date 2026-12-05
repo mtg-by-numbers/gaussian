@@ -138,10 +138,20 @@ const GOLDEN: &str = "\
 0x99 DRAW_GAME
 0x9A RESTART
 0x9B ENTER_BLOCKING
+0x9C RESELECT
 0xA0 IN_SET
 0xA1 TARGET_SHARE
 0xA3 COPY_VALUE
 0xA4 REGENERATE
+0xA5 DESTROY_NO_REGEN
+0xA6 IMPULSE_EXILE
+0xA7 LOOK_ARRANGE
+0xA8 REVEAL_UNTIL_REST
+0xA9 ADD_COMBAT
+0xAA FIGHT
+0xAB DIE_EXILE
+0xAC RETURN_END_STEP
+0xAD CHOOSE_FROM_HAND
 ";
 
 #[test]
@@ -183,7 +193,7 @@ fn every_byte_is_an_op_free_or_reserved() {
         assert_eq!(*start, 0xC0 + 8 * i as u8);
         assert!(Opcode::from_u8(*start).is_none());
     }
-    assert_eq!(FREE, (0xA5, 0xBF));
+    assert_eq!(FREE, (0xAE, 0xBF));
     assert!((FREE.0..=0xFF).all(|v| Opcode::from_u8(v).is_none()));
 }
 

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="d23d" viewBox="0 0 720 270" width="720" height="270" role="img" aria-label="Four checks stacked: the row hash over every bench game, the rules corpus, the debug oracles and fast-path equality tests, each with what it cannot see. The dropped hand-off passed the row hash with the same games and failed the 601 scenario in the rules corpus."><title>Four checks, and where the dropped change was caught</title><style>.d23d text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.d23d .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.d23d .b{font-weight:600;font-size:12.5px}.d23d .hd{fill:var(--svg-muted,#5d6570);font-weight:600;font-size:11.5px}.d23d .band{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 5%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.1}.d23d .div{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.d23d .bad{stroke:#c9432c;stroke-width:2;fill:none}.d23d .badt{fill:#b3361f;font-weight:600}.d23d .badf{fill:#c9432c}.d23d .ok{fill:var(--svg-accent,#0b6e69)}.d23d .okt{fill:var(--svg-accent,#0b6e69);font-weight:600}.d23d .tick{stroke:var(--svg-bg,#ffffff);stroke-width:1.8;fill:none}@media (prefers-color-scheme: dark){.d23d text{fill:#dde2e7}.d23d .mu,.d23d .hd{fill:#9aa3ad}.d23d .band{fill:#1c2126;stroke:#353c43}.d23d .div{stroke:#353c43}.d23d .ok{fill:#5ec4bc}.d23d .okt{fill:#5ec4bc}.d23d .badt{fill:#f08a72}.d23d .tick{stroke:#161a1e}}</style>
+<text class="badt" x="0" y="18">the dropped hand-off</text>
+<text class="hd" x="164" y="18">Check, and what it covers</text><text class="hd" x="462" y="18">What it cannot see</text>
+<rect class="band" x="150" y="34" width="570" height="50" rx="7"/>
+<line class="div" x1="450" y1="44" x2="450" y2="74"/>
+<text class="b" x="164" y="55">Row hash over every game</text><text class="mu" x="164" y="72">800 games per deck pair, every decision folded</text>
+<text x="462" y="64">rules the two bench decks never reach</text>
+<rect class="band" x="150" y="92" width="570" height="50" rx="7"/>
+<line class="div" x1="450" y1="102" x2="450" y2="132"/>
+<text class="b" x="164" y="113">Rules corpus</text><text class="mu" x="164" y="130">1,299 scenario files, each red-first when it landed</text>
+<text x="462" y="122">a case no scenario sets up</text>
+<rect class="band" x="150" y="150" width="570" height="50" rx="7"/>
+<line class="div" x1="450" y1="160" x2="450" y2="190"/>
+<text class="b" x="164" y="171">Debug oracles</text><text class="mu" x="164" y="188">verify, incremental_oracle, rollback_oracle</text>
+<text x="462" y="180">a mistake the full rebuild shares</text>
+<rect class="band" x="150" y="208" width="570" height="50" rx="7"/>
+<line class="div" x1="450" y1="218" x2="450" y2="248"/>
+<text class="b" x="164" y="229">Fast-path equality tests</text><text class="mu" x="164" y="246">emit_control_equals_emit and its kin</text>
+<text x="462" y="238">inputs the test does not generate</text>
+<path class="bad" d="M14 26V108.0"/>
+<circle class="ok" cx="14" cy="59.0" r="8"/><path class="tick" d="M10 59.0l3 3 5-6"/><text class="okt" x="30" y="57.0">same games,</text><text class="okt" x="30" y="71.0">every hash</text>
+<circle class="badf" cx="14" cy="117.0" r="8"/><path class="tick" d="M10.5 113.5l7 7M17.5 113.5l-7 7"/><text class="badt" x="30" y="115.0">fails one</text><text class="badt" x="30" y="129.0">601 scenario</text>
+</svg>

@@ -33,7 +33,7 @@
 use crate::filter::{Refusal, Subtypes};
 use crate::layout::keyword_bit;
 use crate::routine::{
-    Compiled, Text, amount as routine_amount, emit_skips, event_group_filter_ref, filter_ref,
+    Compiled, Text, amount as routine_amount, emit_skips, event_group_filter_ref, filter_ref_regs,
     patch_skips, set_filter,
 };
 use crate::statics::Op;
@@ -256,6 +256,14 @@ fn parts(
                     op: crate::layout::copy::copy_of(o)?,
                     from_regs: true,
                 },
+                // M1P-0b (seam M1P): the permit, mana and small lanes build these.
+                Change::PlayFromTop { .. }
+                | Change::CastFromHandFree(_)
+                | Change::PlayFromGraveyardPerType => {
+                    return crate::routine::m1p::permit::not_built();
+                }
+                Change::RetainMana(_) => return crate::routine::m1p::mana::not_built(),
+                Change::NoLifeGain => return crate::routine::m1p::small::not_built(),
                 Change::Cda(ref x) => EffectPart {
                     op: crate::cda::effect_op(x, st)?.ok_or("engine:effect change")?,
                     from_regs: false,
@@ -518,7 +526,7 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
                 (event_group_filter_ref(c), Vec::new())
             } else {
                 let (fl, ex) = set_filter(s)?;
-                (filter_ref(c, &fl, t.st)?, ex)
+                (filter_ref_regs(c, &fl, t)?, ex)
             };
             let r = t.reg()?;
             if doubles {
@@ -575,7 +583,7 @@ pub(crate) fn play_cards(
         return Err("engine:play cards set".into());
     }
     let (fl, excluded) = set_filter(&x.set).map_err(|_| "engine:play cards set".to_owned())?;
-    let f = filter_ref(c, &fl, t.st)?;
+    let f = filter_ref_regs(c, &fl, t)?;
     let r = t.reg()?;
     t.lines.push("SET_OP s0, s0, #0".into());
     let head = t.lines.len();

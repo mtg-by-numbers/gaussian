@@ -1,0 +1,48 @@
+# Read ahead: "As this Saga enters, choose a number between one and this Saga's
+# final chapter number" (CR 702.155b). A three-chapter Saga offers exactly 1, 2
+# and 3, never 0 and never 4: the answers are chapters 1 to 3. Choosing 1 gives
+# one lore counter, so chapter I triggers.
+scenario read-ahead-the-choice-offers-1-to-the-final-chapter-number
+cites 702.155b
+source cr-rule 702.155b
+seats 2
+format duel
+tag layouts saga
+def "Foretold Verses" enchantment subtype Saga cost {1}{U} read-ahead chapter 1 "GAIN_LIFE ctx.controller, #1; RET" chapter 2 "GAIN_LIFE ctx.controller, #2; RET" chapter 3 "GAIN_LIFE ctx.controller, #4; RET"
+
+[setup]
+card p1 hand "Foretold Verses" as @saga
+mana p1 {1}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @saga
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose 0
+offered choose 1
+offered choose 2
+not-offered choose 3
+not-offered choose done
+
+[actions]
+p1 choose 0
+
+[expect]
+zone @saga battlefield
+now-counter @saga lore 1
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 21
+count p1 stack 0

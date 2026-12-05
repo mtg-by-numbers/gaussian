@@ -351,14 +351,24 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
             row.gift = true;
             return Ok(());
         }
-        // Seam 12-04 (SEAM-LAY-1, SEAM-LOW-1, D-FILT-1): built by their lanes.
-        Keyword::ReadAhead => return Err("engine:read ahead".into()),
+        // Seam 12-04 (SEAM-LOW-1, D-FILT-1): built by their lanes.
+        // CR 702.155a: the engine asks for the chapter as the Saga enters.
+        Keyword::ReadAhead => {
+            row.read_ahead = true;
+            return Ok(());
+        }
         Keyword::Fuse => return Err("engine:fuse".into()),
         Keyword::Aftermath => return Err("engine:aftermath".into()),
         Keyword::Daybound | Keyword::Nightbound => return Err("engine:daybound".into()),
         Keyword::Mutate(_) => return Err("engine:mutate".into()),
         Keyword::Unearth(_) => return Err("engine:unearth".into()),
         Keyword::EnchantWhere(_) => return Err("engine:enchant filter".into()),
+        // M1P-0b (seam M1P): the keywords lane builds the first three (no compile
+        // stub of its own); myriad belongs to the combat lane.
+        Keyword::HexproofFrom(_) | Keyword::Changeling | Keyword::Dethrone => {
+            return Err("engine:m1p kw not built".into());
+        }
+        Keyword::Myriad => return crate::routine::m1p::combat::not_built(),
         _ => return Ok(()),
     };
     if row.abilities.len() == MAX_ABILITIES {

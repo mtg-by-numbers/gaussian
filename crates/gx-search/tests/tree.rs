@@ -40,7 +40,12 @@
 //! - (s) behind `Config::payment_plans`, a lead cast gets up to two more
 //!   payment plans as macro edges keyed by their leftover signature, playing
 //!   one pre-taps its sources and casts, two identical sources are one plan,
-//!   and the default is main (`tree/pay.rs`).
+//!   and the default is main (`tree/pay.rs`);
+//! - (t) the tree walks with `hbot` and its card facts: same `Outcome` twice,
+//!   allocation-free once sized, no failed simulation (`tree/walk_policy.rs`).
+//!
+//! Opponent narrowing and `skip_pass` are in their own target,
+//! `tests/tree_opts.rs`, so neither target passes the test-time gate.
 //!
 //! Every test that runs a tree takes [`GATE`] for reading; the allocation
 //! tests take it for writing, because the scope counters they read are
@@ -52,6 +57,8 @@ gx_alloc::install!();
 mod cost;
 #[path = "tree/fair.rs"]
 mod fair;
+#[path = "tree/follow.rs"]
+mod follow;
 #[path = "tree/gap.rs"]
 mod gap;
 #[path = "tree/hand.rs"]
@@ -60,6 +67,8 @@ mod hand;
 mod held;
 #[path = "tree/key_state.rs"]
 mod key_state;
+#[path = "tree/leaf_played.rs"]
+mod leaf_played;
 #[path = "tree/macro_root.rs"]
 mod macro_root;
 #[path = "tree/mana.rs"]
@@ -76,6 +85,8 @@ mod settle;
 mod sibling;
 #[path = "tree/tt.rs"]
 mod tt;
+#[path = "tree/walk_policy.rs"]
+mod walk_policy;
 #[path = "tree/widen.rs"]
 mod widen;
 

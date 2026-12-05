@@ -2,9 +2,12 @@
 //! `DIVISION` sequence (CR 601.2d): one `ASSIGN` decision per point above the
 //! one-each floor, recipient in `b`, purpose the cast's own.
 //!
-//! Not covered here, and why: an "unless you pay" election (CR 118.12) and a
-//! combat damage division (CR 510.1c) have no engine hook that tells them from
-//! the ordinary yes/no or amount asks (see the PR body, `### XE-A2`).
+//! `XE-A3`: an "unless you pay" election (CR 118.12) is the contract's `UNLESS`
+//! (PAY / DECLINE), told from an ordinary yes/no by the engine's `PAY_UNLESS`
+//! frame bit (`gx_core::control::choose::is_unless`).
+//!
+//! Not covered here, and why: a combat damage division (CR 510.1c) has no engine
+//! hook that tells it from the ordinary amount ask (see the PR body, `### XE-A2`).
 
 use gx_bench::transition::n4::{Dv, St};
 use gx_core::control::{Decision, DecisionKind, Outcome, Topic};
@@ -30,12 +33,23 @@ struct DivBook {
     ops: Vec<Op>,
     targets: Vec<Target>,
     divide: u16,
+    /// Card 4 is "pay {0} unless ..." (an ask marked `PAY_UNLESS`), not a divided spell.
+    unless: bool,
 }
 
 impl DivBook {
     fn new(divide: u16) -> Self {
+        Self::build(divide, false)
+    }
+
+    fn build(divide: u16, unless: bool) -> Self {
         let mut ops = vec![Op::ZERO; 4];
-        let n = gx_prog::op::assemble("RET", &mut ops).expect("assemble");
+        let text = if unless {
+            "PAY_COST r0, #64, #0\nPAY_COST r0, #16, #0\nRET"
+        } else {
+            "RET"
+        };
+        let n = gx_prog::op::assemble(text, &mut ops).expect("assemble");
         ops.truncate(n);
         let player = Target {
             zones: 0,
@@ -48,8 +62,9 @@ impl DivBook {
         Self {
             base: StandInBook::new(),
             ops,
-            targets: vec![player, player],
+            targets: if unless { vec![] } else { vec![player, player] },
             divide,
+            unless,
         }
     }
 }
@@ -89,6 +104,25 @@ impl Program for DivBook {
 
     fn identity(&self, card: u16) -> u8 {
         self.base.identity(card)
+    }
+
+    /// The unless payment's cost: nothing, so the ask is always posed.
+    fn cost_ability(&self, key: u16) -> Option<gx_prog::spell::Ability<'_>> {
+        (self.unless && key == 4).then(|| gx_prog::spell::Ability {
+            cost: [0; 8],
+            tap: false,
+            mana: false,
+            effect: Spell {
+                ops: &self.ops[2..],
+                timing: Timing::Instant,
+                regs: 1,
+                routine: key,
+                ..Spell::EMPTY
+            },
+            costs: &[],
+            identity: 0,
+            zone: 0,
+        })
     }
 }
 
@@ -151,9 +185,7 @@ fn with_session<R>(
 const MAX_SHARE_ROUNDS: usize = 20;
 
 /// Plays on until the cast's first share ask, answers every share ask of that
-/// cast through the driver, and returns the trace. The fixed policy would pick
-/// the same player for both target slots (two equal `ASSIGN` codes), so the
-/// second target ask of the cast takes the engine's second option.
+/// cast through the driver, and returns the trace.
 fn divided_cast_trace(divide: u16) -> String {
     let book = DivBook::new(divide);
     with_session(&book, |sess, o| {
@@ -161,23 +193,12 @@ fn divided_cast_trace(divide: u16) -> String {
             d.kind == DecisionKind::Choose && d.topic == Topic::Announce && s.is_divide_ask(d)
         };
         let mut o = o;
-        let mut targets_seen = 0;
         let mut dec = loop {
             let d = advance_to(sess, o, |s, d| d.topic == Topic::Target || is_share(s, d));
             if is_share(sess, &d) {
                 break d;
             }
-            targets_seen += 1;
-            o = if targets_seen == 2 {
-                let mut buf = [0u32; 1024];
-                assert!(
-                    sess.list_codes(&d, &mut buf) >= 2,
-                    "a second target to pick"
-                );
-                sess.apply_native(&d, 1).expect("second target")
-            } else {
-                sess.handle_decision(d).expect("first target")
-            };
+            o = sess.handle_decision(d).expect("target");
         };
         // Every share ask of this cast, the last one (a single option) included.
         for _ in 0..MAX_SHARE_ROUNDS {
@@ -244,4 +265,41 @@ fn the_floor_alone_poses_nothing() {
 fn four_over_two_targets_poses_two_assigns() {
     let trace = divided_cast_trace(4);
     assert_eq!(divisions(&trace).len(), 2, "{trace}");
+}
+
+/// Plays on until the unless card's payment ask is posed, answers it through
+/// the driver and returns the trace.
+fn unless_trace() -> String {
+    let book = DivBook::build(0, true);
+    with_session(&book, |sess, o| {
+        let d = advance_to(sess, o, |s, d| {
+            d.topic == Topic::YesNo && s.is_unless_ask(d)
+        });
+        sess.handle_decision(d).expect("unless ask");
+        assert!(!sess.stopped, "stopped: {}", sess.out.trace);
+        sess.out.trace.clone()
+    })
+}
+
+/// CR 118.12: an "unless you pay" ask is posed as `UNLESS`, not `CHOOSE`:
+/// options `PAY` then `DECLINE`, ascending, purpose 0.
+#[test]
+fn an_unless_ask_is_posed_as_unless_with_pay_and_decline() {
+    let trace = unless_trace();
+    let ds: Vec<_> = trace
+        .lines()
+        .filter_map(|l| match parse_line(l) {
+            Ok(Record::Decision(r)) if r.kind == kind::UNLESS => Some(r),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ds.len(), 1, "one UNLESS decision: {trace}");
+    assert_eq!(ds[0].purpose, 0);
+    let opts = options_of(&trace, ds[0].k);
+    assert_eq!(
+        opts,
+        vec![0xc500_0000_0000_0000, 0xc600_0000_0000_0000],
+        "PAY then DECLINE: {opts:016x?}"
+    );
+    assert_eq!(unpack(opts[0]).act, act::PAY);
 }

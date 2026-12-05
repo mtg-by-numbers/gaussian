@@ -167,7 +167,7 @@ const WARD_OPS: [Op; 5] = [
         opcode: Opcode::PayCost as u8,
         modes: (Mode::Reg as u8) | ((Mode::Imm as u8) << 2) | ((Mode::Imm as u8) << 4),
         a: 0,
-        b: 0,
+        b: 64, // PAY_UNLESS (CR 118.12)
         c: 1,
     },
     Op {

@@ -99,6 +99,23 @@ pub fn lists(facts: &Facts<'_>, slot: &Slot) -> bool {
     here(facts, slot) && kinds_of(facts, slot) != 0
 }
 
+/// The counter rules definitions of `slot`, in the order [`add`] writes them.
+pub(super) fn defs_of(facts: &Facts<'_>, slot: &Slot) -> impl Iterator<Item = ReplDef> {
+    let kinds = if here(facts, slot) {
+        kinds_of(facts, slot)
+    } else {
+        0
+    };
+    [
+        (counter::SHIELD, shield_damage_def()),
+        (counter::SHIELD, shield_destroy_def()),
+        (counter::FINALITY, finality_def()),
+    ]
+    .into_iter()
+    .filter(move |(kind, _)| kinds & (1u16 << kind) != 0)
+    .map(|(_, def)| def)
+}
+
 /// Adds slot `si`'s counter rules entries, in the order
 /// [`slot_step`](super) checks: the shield damage entry, the shield
 /// destruction entry, then the finality entry.

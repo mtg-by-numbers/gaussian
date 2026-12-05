@@ -12,7 +12,7 @@ use gx_state::event::{
 
 /// Every ordinal and name, written out from 03's catalogue. Renumbering,
 /// renaming or inserting a kind fails here (03 "Kind numbering").
-const GOLDEN: [(u8, &str); 90] = [
+const GOLDEN: [(u8, &str); 91] = [
     (0, "ZoneMove"),
     (1, "Draw"),
     (2, "Shuffle"),
@@ -95,6 +95,7 @@ const GOLDEN: [(u8, &str); 90] = [
     (91, "LibraryRandomBottom"),
     (92, "GroupLki"),
     (93, "SourceLki"),
+    (94, "ReselectAttack"),
     (96, "StickerPut"),
     (97, "StickerRemove"),
     (98, "OwnerChange"),
@@ -131,8 +132,8 @@ fn ordinary_kinds_in_use_each_with_a_write_set() {
         .iter()
         .filter(|k| k.ordinal() < EventKind::RESERVED_FROM)
         .count();
-    assert_eq!(below, 82);
-    assert_eq!((USED & ((1u128 << 96) - 1)).count_ones(), 82);
+    assert_eq!(below, 83);
+    assert_eq!((USED & ((1u128 << 96) - 1)).count_ones(), 83);
     for k in EventKind::ALL {
         assert_ne!(k.writes(), 0, "{} has no write-set", k.name());
         assert_eq!(
@@ -267,7 +268,7 @@ fn reserved_kinds_match_everything_in() {
             (66, 69, false),
             (71, 75, false),
             (77, 79, false),
-            (94, 95, false),
+            (95, 95, false),
             (104, 127, true)
         ]
     );
@@ -310,7 +311,7 @@ fn zone_implies_incarnation() {
 fn kind_masks_hold_their_members() {
     let armed = gx_alloc::check::arm();
     assert_eq!(K_LIFE.count_ones(), 2);
-    assert_eq!(K_COMBAT.count_ones(), 4);
+    assert_eq!(K_COMBAT.count_ones(), 5);
     assert_eq!(K_TURN.count_ones(), 3);
     assert_eq!(
         K_CAST,

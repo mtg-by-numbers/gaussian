@@ -7,7 +7,7 @@ use gx_bench::real_cmdr::link::{self, List, Pool};
 use gx_bench::real_cmdr::{Reach, SPELLS};
 use gx_bench::transition::n4::{Policy, RealWorld, Seating};
 use gx_blob::StoreCodec;
-use gx_core::control::{Outcome, game::Options};
+use gx_core::control::{DecisionKind, Outcome, Topic, game::Options};
 use gx_prog::card::DeckFacts;
 use gx_state::journal::{Full, NoJournal};
 use gx_state::store::n4::Store;
@@ -207,6 +207,9 @@ fn drive(
         st.h = st.h.wrapping_mul(0x0100_0000_01b3);
         if let Some(t) = x.trace.as_deref_mut() {
             t.push(w.stats.decisions, w.stats.turns, &d, key, st.h);
+            if d.kind == DecisionKind::Choose && d.topic == Topic::Target {
+                t.listed(w.listed_seats(&d));
+            }
         }
         if x.panic_at == Some(w.stats.decisions) {
             panic!("fault: forced panic at decision {}", w.stats.decisions);

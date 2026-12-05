@@ -1,0 +1,62 @@
+# "Target creature and another target creature with power 1 or less": with
+# the 1/1 as the only candidate for the second target, choosing the 1/1 first
+# would leave nothing to choose for the second (CR 115.3, 601.2c), so the
+# first list does not offer it, and after the 2/2 the second list is the 1/1.
+scenario a-first-target-is-not-offered-if-it-strands-the-second
+cites 115.3 601.2c
+source cr-rule 601.2c
+seats 2
+format duel
+tag target stack
+def "Twin Strike" instant cost {R} target creature target creature where power<=1 where another-target-0 does "DESTROY r0; DESTROY r1; RET"
+def "Grove Elf" creature 1/1
+def "Field Hound" creature 2/2
+def "Idle Bystander" creature 3/3
+def "Twin Drain" instant cost {0} target creature target creature does "DESTROY r0; DESTROY r1; RET"
+
+[setup]
+card p1 hand "Twin Drain" as @drain
+card p2 battlefield "Idle Bystander" as @bystander
+card p1 hand "Twin Strike" as @strike
+card p2 battlefield "Grove Elf" as @elf
+card p2 battlefield "Field Hound" as @hound
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @strike
+
+[expect]
+decision p1 choose
+not-offered target @elf
+offered target @hound
+
+[actions]
+p1 choose target @hound
+
+[expect]
+decision p1 choose
+offered target @elf
+not-offered target @hound
+
+[actions]
+p1 choose target @elf
+p1 pass
+p2 pass
+
+[expect]
+zone @elf graveyard
+zone @hound graveyard
+
+# The same object can be chosen once for each instance of the word "target"
+# (CR 115.3): both of the spell's targets are the one creature.
+[actions]
+p1 cast @drain target @bystander target @bystander
+p1 pass
+p2 pass
+
+[expect]
+zone @bystander graveyard

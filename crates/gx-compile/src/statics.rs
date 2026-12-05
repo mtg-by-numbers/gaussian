@@ -202,6 +202,12 @@ pub mod cond {
     /// Applies only while its controller is the active player (CR 102.1,
     /// 500.1, 611.3a).
     pub const DURING_YOUR_TURN: u8 = 11;
+    /// Applies only while the controller of the static's host (the object its
+    /// source is attached to) is the monarch (CR 726.2, 611.3a).
+    pub const HOST_CONTROLLER_MONARCH: u8 = 12;
+    /// Applies only while the controller of the static's host is not the
+    /// monarch, or nobody is (CR 726.2, 611.3a).
+    pub const HOST_CONTROLLER_NOT_MONARCH: u8 = 13;
 }
 
 /// One static ability: its parts, in printed order, and its condition code.
@@ -215,7 +221,8 @@ pub struct StaticRow {
     /// its controller owns (CR 903.3), `7` a life total (CR 119.1), `8` an
     /// "unless" (CR 508.1c, 509.1b), `9` life over the starting total
     /// (CR 611.3a, 119.1, 103.4), `10` the source attacking (CR 506.4) and
-    /// `11` the controller's own turn (CR 102.1, 500.1).
+    /// `11` the controller's own turn (CR 102.1, 500.1), `12` the host's
+    /// controller is the monarch and `13` it is not (CR 726.2).
     pub cond: u8,
     /// The condition's argument: a card-type mask in `Face::types`' bit order
     /// ([`crate::filter::type_bit`]) and `n` (CR 611.3a, 119.1, 508.1c,
@@ -227,6 +234,9 @@ pub struct StaticRow {
 
 /// A face's static abilities, in printed order (`layout::Row::statics`).
 pub type Rows = Vec<StaticRow>;
+
+/// The refusal of the damage-history filter in a static's scope (CR 510.2).
+const HISTORY_IN_STATIC: &str = "engine:history filter in a static";
 
 fn atom(why: &str) -> Refusal {
     format!("engine:static filter {why}")
@@ -291,10 +301,12 @@ fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         // The program filter reads the source's choice (CR 607.2).
         Filter::ChosenType | Filter::ChosenColour => return Err(atom("chosen")),
         Filter::AttackingPlayer(_) => return Err("engine:attacking player not built".into()),
-        // Seam M1-IR2 (M1L-25, M1S-7): built by those lanes.
+        // Seam M1-IR2 (M1L-25): built by that lane.
         Filter::Counters { .. } => return Err("engine:counter filter not built".into()),
+        // CR 510.2 (M1S-7): the damage record is read where an ability runs, with
+        // the source's seat mask; a static's affected set is read with none.
         Filter::DealtDamageToControllerBySource => {
-            return Err("engine:damage history filter not built".into());
+            return Err(HISTORY_IN_STATIC.into());
         }
         // CORE-1 (seam CORE): CORE-2 builds the linked-exile atom.
         Filter::AttackedControllerThisCombat => {
@@ -303,8 +315,8 @@ fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         Filter::ExiledWith { link } => {
             crate::routine::linked::exiled_with(*link)?;
         }
-        // SEAM-LAY-1 (LAY-T1, seam 12-04): built by LAY-T4.
-        Filter::Transformed => return Err("engine:transformed filter".into()),
+        // CR 712.6: the walk tests no status atom; refused by name.
+        Filter::Transformed => return Err(atom("transformed")),
     }
     Ok(())
 }
@@ -312,12 +324,10 @@ fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
 /// The refusal of a change that makes no layer part here: a flash grant (a
 /// seat's rule, CR 601.3e), the player prohibition of a game end (its
 /// subject is a seat, `crate::replace::game_end`; CR 101.2, 104.3a, 104.2b)
-/// and the blocker limit seam M1-IR2 appended, which its lane (M1L-22)
-/// builds.
+/// and the layer parts seam M1-IR2 appended.
 fn no_part(c: &Change) -> Refusal {
     match c {
         Change::ProhibitGameEnd { .. } => "engine:prohibit game end scope",
-        Change::MaxBlockers(_) => "engine:max blockers not built",
         Change::CopyOf(_) => "engine:copy of not built",
         Change::GrantAbility(_) => "engine:granted ability",
         Change::SetPtFromLinked(_) => "engine:set pt from linked not built",
@@ -343,6 +353,10 @@ fn no_part(c: &Change) -> Refusal {
 /// `rules_only` is [`all_rules`] of the static's changes, decided by [`row`].
 fn program_scope(filter: &Filter, st: &Subtypes, rules_only: bool) -> Result<Scope, Refusal> {
     let pf = crate::filter::compile(filter, Site::Other, st)?;
+    // CR 510.2: a scope is read with no seat mask, so a history atom would never hold.
+    if pf.reads_mark() {
+        return Err(HISTORY_IN_STATIC.into());
+    }
     if pf.chars_reads & cf::CHARS_PT != 0 && !rules_only {
         return Err(atom("compare"));
     }
@@ -354,12 +368,16 @@ fn program_scope(filter: &Filter, st: &Subtypes, rules_only: bool) -> Result<Sco
 
 /// Whether every change of the static is one rules-layer part (`Op::Rule`,
 /// CR 613.11). A static with no change is no rules-layer part, and a combat
-/// tax is a check read at a declaration, not a layer part (CR 508.1c).
+/// tax is a check read at a declaration, not a layer part (CR 508.1c). A
+/// blocker rule (`BlockedBy`, `MaxBlockers`, CR 509.1b) is a check too, whose
+/// own `who` reads the attacker at the declaration: its scope may compare
+/// power or toughness like a rules part's.
 fn all_rules(s: &StaticAbility) -> bool {
     !s.changes.is_empty()
         && s.changes.iter().all(|c| {
-            matches!(c, Change::Rule(x)
-                if !crate::player_rule::is_seat_rule(x) && !crate::combat::is_tax(x))
+            matches!(c, Change::BlockedBy(_) | Change::MaxBlockers(_))
+                || matches!(c, Change::Rule(x)
+                    if !crate::player_rule::is_seat_rule(x) && !crate::combat::is_tax(x))
         })
 }
 
@@ -452,13 +470,10 @@ fn cond_arg(
         Some(&StaticCond::LifeOverStart(n)) => (cond::LIFE_OVER_START, (0, n)),
         Some(&StaticCond::NoOtherPower(n)) => (cond::UNLESS_OTHER_POWER, (0, n)),
         Some(StaticCond::DuringYourTurn) => (cond::DURING_YOUR_TURN, (0, 0)),
-        // CR 726, 607.2a, 611.3a (seam M1Z-3): built by M1Z-4 and M1Z-5.
-        Some(StaticCond::HostControllerIsMonarch) => {
-            return Err("engine:host controller is monarch not built".into());
-        }
-        Some(StaticCond::HostControllerNotMonarch) => {
-            return Err("engine:host controller not monarch not built".into());
-        }
+        // CR 726.2, 611.3a: read by the view from the host's controller.
+        Some(StaticCond::HostControllerIsMonarch) => (cond::HOST_CONTROLLER_MONARCH, (0, 0)),
+        Some(StaticCond::HostControllerNotMonarch) => (cond::HOST_CONTROLLER_NOT_MONARCH, (0, 0)),
+        // CR 607.2a, 611.3a (seam M1Z-3): built by M1Z-5.
         Some(StaticCond::LinkedCreatureCard(_)) => {
             return Err("engine:linked creature card not built".into());
         }
@@ -534,7 +549,6 @@ pub fn row(
             // copy a resolving effect makes.
             Change::FlashFor(_)
             | Change::ProhibitGameEnd { .. }
-            | Change::MaxBlockers(_)
             | Change::CopyOf(_)
             | Change::GrantAbility(_)
             | Change::SetPtFromLinked(_)
@@ -556,6 +570,21 @@ pub fn row(
                 combat.push(crate::combat::blocked_by(f, &s.scope, st)?);
                 continue;
             }
+            // "Can't be blocked by more than `n` creatures" (CR 509.1b): the
+            // same kind of combat check, with the limit in its pips.
+            Change::MaxBlockers(n) => {
+                if s.cond.is_some() {
+                    return Err("engine:blocked by condition".to_owned());
+                }
+                combat.push(crate::combat::max_blockers(n, &s.scope, st)?);
+                continue;
+            }
+            // M1P-0b (seam M1P): the permit, mana and small lanes build these.
+            Change::PlayFromTop { .. }
+            | Change::CastFromHandFree(_)
+            | Change::PlayFromGraveyardPerType
+            | Change::RetainMana(_)
+            | Change::NoLifeGain => crate::routine::m1p::change(c)?,
             Change::Rule(ref x) => {
                 parts.push(crate::rule::part(x, &sc)?);
                 continue;

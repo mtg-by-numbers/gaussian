@@ -10,6 +10,9 @@ use super::{MAX_TARGETS, Row, types};
 use crate::filter::{self, Refusal, Site, Subtypes, zone_code};
 use crate::routine;
 
+mod xtarget;
+pub(super) use xtarget::{ability_targets, modal_check, trigger_targets};
+
 pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::Target, Refusal> {
     use types::{BATTLE, CREATURE, PLANESWALKER};
     let battlefield = 1u8 << zone_code(Zone::Battlefield);
@@ -36,14 +39,14 @@ pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::T
         // "Target player or planeswalker" and the like: a player, or an
         // any-target object that also passes the filter (CR 115.4, 115.1).
         TargetKind::Any => spell::Target {
-            filter: filter::compile(&t.filter, site, st)?,
+            filter: filter::compile_with(&t.filter, site, st, filter::fills::TARGET)?,
             ..spell::Target::plain(battlefield, CREATURE | PLANESWALKER | BATTLE | opp, true)
         },
         TargetKind::Player => return Err("compile:player target filter".into()),
         TargetKind::Object(z) => {
             let (types, rem) = filter::peel_types(&t.filter);
             spell::Target {
-                filter: filter::compile(&rem, site, st)?,
+                filter: filter::compile_with(&rem, site, st, filter::fills::TARGET)?,
                 ..spell::Target::plain(1 << zone_code(z), types, false)
             }
         }
@@ -73,7 +76,11 @@ pub(super) fn targets(
 ) -> Result<Vec<spell::Target>, Refusal> {
     let mut out = Vec::with_capacity(ts.len());
     let (mut gift, mut kicked) = (false, false);
-    for t in ts {
+    for (k, t) in ts.iter().enumerate() {
+        // CR 601.2c: "another target" names an earlier one.
+        if filter::forward_ref(&t.filter, k) {
+            return Err("engine:filter same object".into());
+        }
         let x = target(t, site, st)?;
         if x.kicked_only && site != Site::SpellTarget {
             return Err("compile:kicked target outside a spell".into());
@@ -230,7 +237,7 @@ fn sacrifice_leg(set: &ObjSet, count: u16, st: &Subtypes) -> Result<spell::Leg, 
     Ok(spell::Leg {
         kind,
         n: count,
-        filter: filter::compile(&rest, Site::Other, st)?,
+        filter: filter::compile_with(&rest, Site::Cost, st, filter::fills::COST)?,
     })
 }
 
@@ -254,7 +261,7 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
         } => spell::Leg {
             kind: leg::DISCARD,
             n: u16::from(*count),
-            filter: filter::compile(f, Site::Other, st)?,
+            filter: filter::compile_with(f, Site::Cost, st, filter::fills::COST)?,
         },
         CostPart::Discard {
             count, filter: f, ..
@@ -309,7 +316,7 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
         // bits 8 to 15.
         CostPart::PutCountersOnSource { kind, count } => spell::Leg {
             kind: leg::ADD_COUNTERS_SELF,
-            n: u16::from(*count) | u16::from(counter_id(*kind)) << 8,
+            n: u16::from(*count) | u16::from(counter_id(*kind)?) << 8,
             filter: gx_prog::filter::Filter::ANY,
         },
         CostPart::RemoveCounters {
@@ -323,11 +330,14 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
                 .ok_or_else(|| "compile:counter count".to_owned())?;
             spell::Leg {
                 kind: leg::REMOVE_COUNTERS_SELF,
-                n: u16::from(count) | u16::from(counter_id(*kind)) << 8,
+                n: u16::from(count) | u16::from(counter_id(*kind)?) << 8,
                 filter: gx_prog::filter::Filter::ANY,
             }
         }
         CostPart::RemoveCounters { .. } => return Err("engine:cost remove counters".into()),
+        // M1P-0b (seam M1P): the loyalty and additional-cost lanes build these.
+        CostPart::Loyalty(_) | CostPart::LoyaltyX => return routine::m1p::loyalty::not_built(),
+        CostPart::OneOf(_) | CostPart::Behold(_) => return routine::m1p::addcost::not_built(),
         _ => return Err("engine:cost part".into()),
     })
 }
@@ -345,26 +355,24 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
             n: u16::from(*n),
             filter: filter::compile(f, Site::Other, st)?,
         }),
-        ActCond::SharedName { .. } => Err("engine:activation shared name not built".into()),
-        ActCond::LifeAtLeastAboveStart(_) => {
-            Err("engine:activation life above start not built".into())
-        }
+        // CR 602.5b, 201.2: `n` permanents that share one name.
+        ActCond::SharedName { n, filter: f } => Ok(spell::Leg {
+            kind: spell::leg::REQUIRES_SAME_NAME,
+            n: u16::from(*n),
+            filter: filter::compile(f, Site::Other, st)?,
+        }),
+        ActCond::LifeAtLeastAboveStart(n) => Ok(spell::Leg {
+            kind: spell::leg::REQUIRES_CONTROL,
+            n: spell::leg::LIFE_ABOVE_START | u16::from(*n),
+            filter: gx_prog::filter::Filter::ANY,
+        }),
     }
 }
 
 /// The counter id a [`gx_ir::effect::Counter`] names (CR 122.1), as an
 /// activation cost's counter word reads it.
-fn counter_id(c: gx_ir::effect::Counter) -> u8 {
-    use gx_ir::effect::Counter;
-    match c {
-        Counter::PlusOne => routine::counter::PLUS_ONE,
-        Counter::MinusOne => routine::counter::MINUS_ONE,
-        Counter::Stun => routine::counter::STUN,
-        Counter::Page => routine::counter::PAGE,
-        Counter::Lore => routine::counter::LORE,
-        Counter::Level => routine::counter::LEVEL,
-        Counter::Charge => routine::counter::CHARGE,
-    }
+fn counter_id(c: gx_ir::effect::Counter) -> Result<u8, Refusal> {
+    routine::counter::of(c)
 }
 
 /// Whether `effects` (or any nested effect) holds an [`gx_ir::effect::Effect::ModalPick`].
@@ -445,7 +453,7 @@ pub(super) fn trigger_modes(
 }
 
 /// The step id of a step (16's `STEP` words; `gx-core::control::step::id`).
-pub(super) const fn step_id(s: Step) -> u8 {
+pub(crate) const fn step_id(s: Step) -> u8 {
     match s {
         Step::Upkeep => 1,
         Step::Draw => 2,
@@ -453,6 +461,7 @@ pub(super) const fn step_id(s: Step) -> u8 {
         Step::BeginCombat => 4,
         Step::PostcombatMain => 9,
         Step::End => 10,
+        Step::DeclareAttackers => 5,
     }
 }
 
@@ -610,6 +619,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     row.words = r.words;
     row.regs = r.regs.max(row.targets.len() as u8).max(1);
     spell_modes(row, b)?;
+    modal_check(row.modes, &row.targets)?;
     crate::replace::created_body(b, st, &mut row.created)?;
     Ok(())
 }

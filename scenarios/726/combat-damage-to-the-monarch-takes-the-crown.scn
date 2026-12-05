@@ -45,5 +45,6 @@ p4 pass
 [expect]
 monarch p1
 not-designated p3 monarch
-events Designate 1
+# Two: the crown, and the attacker's declared player (CR 508.7a).
+events Designate 2
 events Undesignate 1

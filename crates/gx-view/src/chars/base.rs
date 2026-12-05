@@ -14,8 +14,9 @@ use gx_state::zone;
 /// owner, zone and status (06 "Layers and sublayers"). The controller is
 /// the slot's base (`ctl_base`, CR 110.2) while the store controller follows
 /// a control effect away from it: one byte test per walked slot, 0 in a game
-/// with no control change.
-pub(super) fn base(f: &Facts<'_>, prog: &dyn Program, si: usize) -> ChEntry {
+/// with no control change. `sizes` is [`sizes_live`] of `f` and `prog`,
+/// asked once per walk rather than once per slot.
+pub(super) fn base(f: &Facts<'_>, prog: &dyn Program, si: usize, sizes: bool) -> ChEntry {
     let mut e = ChEntry::ZERO;
     let Some(slot) = f.slots.get(si) else {
         return e;
@@ -70,13 +71,20 @@ pub(super) fn base(f: &Facts<'_>, prog: &dyn Program, si: usize) -> ChEntry {
     // base power and toughness (layer 7b), so an effect that reads the size
     // after it enters reads the chosen one. The mark is read only for an
     // entry that lists sizes.
-    if let Some(size) = chosen_size(f, prog, si) {
+    if let Some(size) = sizes.then(|| chosen_size(f, prog, si)).flatten() {
         (e.power, e.toughness) = size;
     }
     e.mana_value = stack_mana_value(face.mana_value, slot, zb);
     e.copy = copy;
     e.set_controller(ctl);
     e
+}
+
+/// Whether any object can carry a chosen size now (CR 208.2b, 614.12a): a
+/// live link row and a program with entries. Without both, [`chosen_size`]
+/// is `None` for every slot; neither changes during one walk.
+pub(super) fn sizes_live(f: &Facts<'_>, prog: &dyn Program) -> bool {
+    chosen::any_live(f) && prog.has_entries()
 }
 
 /// The size the object in `si` chose as it entered (CR 208.2b, 614.12a), if
@@ -92,7 +100,7 @@ fn chosen_size(f: &Facts<'_>, prog: &dyn Program, si: usize) -> Option<(i16, i16
         incarnation: slot.incarnation,
     }
     .to_u32();
-    if !chosen::any_live(f) || !prog.has_entries() {
+    if !sizes_live(f, prog) {
         return None;
     }
     let face = super::printed_face(prog, slot.card, slot.face);

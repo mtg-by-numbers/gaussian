@@ -124,7 +124,7 @@ fn designation_ids_are_unique_and_appended() {
     assert_eq!(sorted.len(), ids.len(), "duplicate designation id");
     assert!(!ids.contains(&14), "id 14 is reserved for suspected");
     assert_eq!(sorted.first(), Some(&12));
-    assert_eq!(sorted.last(), Some(&44));
+    assert_eq!(sorted.last(), Some(&45));
     for id in &ids {
         assert!(facts::object_entry(*id).is_some() != facts::seat_entry(*id).is_some());
     }
@@ -292,4 +292,53 @@ fn designate_sets_and_clears_prepared_and_phase_in_after_leaver_and_undoes() {
         rollback::<NoJournal, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
         assert!(*g == snap, "rollback is byte-equal");
     }
+}
+
+/// CR 508.7a, 506.4: the declared defending player (bits 49 to 52, id 45) is
+/// a battlefield value in the reserve, beside `MARK_SRC`, never carried;
+/// `Designate` writes `seat + 1`, `Undesignate` clears it, and a rollback
+/// restores the word.
+#[test]
+fn attacked_seat_is_an_uncarried_battlefield_value_in_the_reserve() {
+    let f = facts::ATTACKED_SEAT;
+    assert_eq!((f.shift, f.width, f.carry), (49, 4, false));
+    assert_eq!(mask(f) & mask(facts::RESERVE), mask(f));
+    assert_eq!(mask(f) & mask(facts::MARK_SRC), 0);
+    assert_eq!(mask(f) & CARRY_MASK, 0);
+    let e = facts::object_entry(des::ATTACKED_SEAT).expect("registered");
+    assert!(e.value && e.at == At::Battlefield && e.field == f);
+    assert!(facts::seat_entry(des::ATTACKED_SEAT).is_none());
+    type St = n4::Store;
+    type Dv = n4::Derived;
+    let mut g = Box::new(St::EMPTY);
+    g.set_rng(&Xoshiro256::from_seed(5));
+    let mut d = Box::new(Dv::ZERO);
+    let mv = Event::zone_move(
+        0,
+        0,
+        pack_dest(zone::battlefield(4), Pos::Bottom),
+        Cause::Create,
+    )
+    .with_b(100);
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mv, &[]).unwrap();
+    let o = g.obj(0).unwrap().to_u32();
+    let snap = *g;
+    let m = open_mark::<NoJournal, (), St>(&mut g, &()).unwrap();
+    let ev = |k| {
+        Event::new(k, 1)
+            .with_a(o)
+            .with_c(u32::from(des::ATTACKED_SEAT) | 3 << 8)
+    };
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev(K::Designate), &[]).unwrap();
+    assert_eq!(facts::get(g.facts[0], f), 3);
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev(K::Undesignate), &[]).unwrap();
+    assert_eq!(g.facts[0], 0);
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev(K::Designate), &[]).unwrap();
+    rollback::<NoJournal, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+    assert!(*g == snap, "rollback is byte-equal");
+    // A seat value past the seat count is refused (four seats: 1 to 4).
+    let five = Event::new(K::Designate, 1)
+        .with_a(o)
+        .with_c(u32::from(des::ATTACKED_SEAT) | 5 << 8);
+    assert!(emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &five, &[]).is_err());
 }

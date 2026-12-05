@@ -26,8 +26,8 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use gx_ir::effect::{Body, Counter, Destination, Effect, Mana, Target};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef};
+use gx_ir::effect::{Body, Destination, Effect, Mana, Target};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Zone};
 use gx_ir::value::Value;
 use gx_prog::filter::prop;
 use gx_prog::op::REGS;
@@ -39,6 +39,7 @@ use crate::filter::{self, Refusal, Site, Subtypes};
 
 mod guards;
 mod mana_choices;
+mod operand;
 mod seats;
 mod tokens;
 // The lowering families' routine shapes (`gx-front::lower::families`):
@@ -50,9 +51,12 @@ mod damage;
 mod discard;
 mod fight;
 mod flow;
+mod follow;
+pub use follow::became_in;
 mod hidden;
 mod library;
 pub(crate) mod linked;
+pub(crate) mod m1p;
 mod mana;
 mod members;
 use members::one_obj;
@@ -61,7 +65,7 @@ mod m1z_13;
 mod m1z_8;
 mod m1z_9;
 mod modal;
-mod pay;
+pub mod pay;
 mod players;
 mod proliferate;
 mod put_from_hand;
@@ -71,12 +75,14 @@ mod sacrifice_any;
 mod seam;
 mod shield;
 pub(crate) mod targets;
+mod transform;
 
 pub(crate) use guards::{
     emit_guards, emit_skips, eval_guards, owner_needs_live_guard, patch_guards, patch_skips,
     resolve_obj, set_filter, set_filter_owner, skip_hole,
 };
 pub use mana_choices::mana_choices;
+pub(crate) use operand::filter_ref_regs;
 use seats::each_seat;
 
 pub mod counter;
@@ -126,6 +132,8 @@ pub(crate) struct Text<'s> {
     /// The body is a triggered ability's (CR 603.1): its "that player" reads
     /// the trigger event's subject seat from `ctx.event_a` (D-M5, 603.2).
     trigger: bool,
+    /// The zone `ObjRef::SourceBecame` is found in ([`became_in`]).
+    became: Zone,
     /// It read `PlayerRef::EventSubject` ([`Compiled::reads_event_subject`]).
     reads_event_subject: bool,
     /// True while emitting the arms of a simultaneous union batch (CR 608.2f):
@@ -201,12 +209,17 @@ pub(crate) fn event_group_filter_ref(c: &mut Compiled) -> String {
 /// immediate is fixed once the mana words are counted.
 pub(crate) fn filter_ref(c: &mut Compiled, f: &Filter, st: &Subtypes) -> Result<String, Refusal> {
     let pf = filter::compile_x(f, Site::Routine, st)?;
+    Ok(place_filter(c, &pf))
+}
+
+/// [`filter_ref`] for a filter already compiled.
+pub(crate) fn place_filter(c: &mut Compiled, pf: &gx_prog::filter::Filter) -> String {
     let off = c.words.len();
     c.words.resize(off + pf.words(), 0);
     if let Some(w) = c.words.get_mut(off..) {
         pf.encode(w);
     }
-    Ok(format!("#@F{off}"))
+    format!("#@F{off}")
 }
 
 pub(super) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal> {
@@ -355,6 +368,9 @@ fn each_obj(
     op: impl Fn(&str) -> String,
 ) -> Result<(), Refusal> {
     match s {
+        ObjSet::One(ObjRef::SourceBecame) => {
+            each_obj(&follow::source_became(t.became)?, alone, moves, t, c, op)?
+        }
         ObjSet::One(oref) => one_obj(*oref, alone, moves, t, op)?,
         ObjSet::Created(_) => created::each(alone, t, op)?,
         set => {
@@ -453,27 +469,6 @@ const fn returns_to_battlefield(d: Destination) -> bool {
     }
 }
 
-/// The op for one object's regeneration shield, for the turn (CR 701.19a, 514.2).
-fn regenerate(o: &str) -> String {
-    format!("REGENERATE {o}, #0")
-}
-
-/// Counters of kind `k` onto each object of `on` (CR 122.1).
-fn add_counters(
-    on: &ObjSet,
-    k: Counter,
-    count: &Value,
-    alone: bool,
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
-    let id = counter::of(k);
-    let n = amount(count, c, t)?;
-    each_obj(on, alone, false, t, c, |o| {
-        format!("ADD_COUNTERS {o}, #{id}, {n}")
-    })
-}
-
 fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     // CR 608.2f: a set of named objects is the union batch of those objects.
     if let Some(b) = members::as_batch(e) {
@@ -486,17 +481,18 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         }
         Effect::Destroy(s) if t.this_way.read() => sacrifice::destroy_this_way(s, c, t)?,
         Effect::Destroy(s) => each_obj(s, alone, true, t, c, |o| format!("DESTROY {o}"))?,
+        Effect::DestroyNoRegen(s) => each_obj(s, alone, true, t, c, sacrifice::destroy_no_regen)?,
+        Effect::Tap(ObjSet::One(ObjRef::AttachedToSourceLki)) => guards::tap_host_lki(t)?,
         Effect::Tap(s) => each_obj(s, alone, false, t, c, |o| format!("TAP {o}"))?,
         Effect::Untap(s) => each_obj(s, alone, false, t, c, |o| format!("UNTAP {o}"))?,
-        Effect::Regenerate(s) => each_obj(s, alone, false, t, c, regenerate)?,
-        Effect::Transform(_)
-        | Effect::Convert(_)
-        | Effect::UnlockDoor(_)
+        Effect::Regenerate(s) => each_obj(s, alone, false, t, c, sacrifice::regenerate)?,
+        Effect::SacrificeN { .. } => sacrifice::line(e, c, t)?,
+        Effect::Transform(s) => transform::line(s, false, alone, t, c)?,
+        Effect::Convert(s) => transform::line(s, true, alone, t, c)?,
+        Effect::UnlockDoor(_)
         | Effect::LockOrUnlockDoor(_)
         | Effect::Prepare(_)
-        | Effect::Unprepare(_)
-        | Effect::SacrificeN { .. }
-        | Effect::DestroyNoRegen(_) => return Err(seam::unbuilt(e)),
+        | Effect::Unprepare(_) => return Err(seam::unbuilt(e)),
         // CR 608.2h: a read after the target returns to the battlefield must
         // follow it, so the copy cannot serve; no destination does that today
         // ([`returns_to_battlefield`]).
@@ -513,25 +509,9 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             on,
             counter: k,
             count,
-        } => add_counters(on, *k, count, alone, c, t)?,
-        Effect::Draw(p, n) | Effect::Mill(p, n) => {
-            c.library = true;
-            let name = if matches!(e, Effect::Draw(..)) {
-                "DRAW"
-            } else {
-                "MILL"
-            };
-            let n = amount(n, c, t)?;
-            each_seat(p, true, t, |s| format!("{name} {s}, {n}"))?;
-        }
-        Effect::GainLife(p, n) | Effect::LoseLife(p, n) => {
-            let name = if matches!(e, Effect::GainLife(..)) {
-                "GAIN_LIFE"
-            } else {
-                "LOSE_LIFE"
-            };
-            let n = amount(n, c, t)?;
-            each_seat(p, alone, t, |s| format!("{name} {s}, {n}"))?;
+        } => counter::add_counters(on, *k, count, alone, c, t)?,
+        Effect::Draw(..) | Effect::Mill(..) | Effect::GainLife(..) | Effect::LoseLife(..) => {
+            seat_line(e, alone, c, t)?
         }
         // A mana ability splits into one ability per type first
         // ([`mana_choices`]); anywhere else the type is chosen on resolution.
@@ -576,8 +556,31 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::ReselectAttack(_)
         | Effect::TapAnyNumber { .. }
         | Effect::ReturnAfter { .. } => seam::line(e, c, t)?,
+        // M1P-0b (seam M1P): each lane builds its own; refused by name until it does.
+        Effect::AddCombatAfterThis | Effect::PutAttacking { .. } => m1p::combat::not_built()?,
+        Effect::Fight { .. } => m1p::fight::not_built()?,
+        Effect::CreateEmblem(_) => m1p::loyalty::not_built()?,
+        Effect::DieExileThisTurn(_) | Effect::PreventToObject(_) => m1p::created::not_built()?,
+        Effect::ReturnAtNextEndStep { .. } => m1p::delayed::not_built()?,
     }
     Ok(())
+}
+
+/// `DRAW`, `MILL`, `GAIN_LIFE` or `LOSE_LIFE` of `n` for each seat of `p`
+/// (CR 121.1, 701.17a, 119.1); draws and mills always run batched.
+fn seat_line(e: &Effect, alone: bool, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let (name, p, n, alone) = match e {
+        Effect::Draw(p, n) => ("DRAW", p, n, true),
+        Effect::Mill(p, n) => ("MILL", p, n, true),
+        Effect::GainLife(p, n) => ("GAIN_LIFE", p, n, alone),
+        Effect::LoseLife(p, n) => ("LOSE_LIFE", p, n, alone),
+        _ => return Err("compile:not a seat line".into()),
+    };
+    if matches!(e, Effect::Draw(..) | Effect::Mill(..)) {
+        c.library = true;
+    }
+    let n = amount(n, c, t)?;
+    each_seat(p, alone, t, |s| format!("{name} {s}, {n}"))
 }
 
 /// The intervening "if" a triggered ability's body tests when its event
@@ -619,6 +622,7 @@ pub fn carries_group(on: &On) -> bool {
         | On::Discard
         | On::Transforms
         | On::TurnedFaceUp
+        | On::Countered
         | On::Unattached => true,
         On::Step(_)
         | On::Draw
@@ -629,7 +633,8 @@ pub fn carries_group(on: &On) -> bool {
         | On::RingTempts
         | On::Unblocked
         | On::BlockersDeclared
-        | On::ClassLevel => false,
+        | On::ClassLevel
+        | On::Chapter => false,
     }
 }
 
@@ -645,17 +650,18 @@ pub fn assemble_text(text: &str) -> Result<Vec<Op>, Refusal> {
 /// Compiles a body's effects (its targets are the caller's); registers past
 /// the body's targets hold loop members and computed values.
 pub fn compile(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
-    compile_at(b, st, false)
+    compile_at(b, st, false, Zone::Graveyard)
 }
 
 /// Compiles a triggered ability's body: "that player" names the player the
-/// trigger event does, `ctx.event_a` (D-M5; CR 603.2, 603.7c).
-pub fn compile_trigger(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
-    compile_at(b, st, true)
+/// trigger event does, `ctx.event_a` (D-M5; CR 603.2, 603.7c), and the card
+/// the source became is found in `became` ([`became_in`]).
+pub fn compile_trigger(b: &Body, st: &Subtypes, became: Zone) -> Result<Compiled, Refusal> {
+    compile_at(b, st, true, became)
 }
 
 /// Compiles `b` into a routine: `trigger` marks a triggered ability's body.
-fn compile_at(b: &Body, st: &Subtypes, trigger: bool) -> Result<Compiled, Refusal> {
+fn compile_at(b: &Body, st: &Subtypes, trigger: bool, became: Zone) -> Result<Compiled, Refusal> {
     let mut c = Compiled {
         targets: targets::used(b),
         ..Compiled::default()
@@ -668,6 +674,7 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool) -> Result<Compiled, Refusa
         bound_values: Vec::new(),
         targets: &b.targets,
         trigger,
+        became,
         reads_event_subject: false,
         batched: false,
         batch_ones: Vec::new(),
@@ -685,6 +692,7 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool) -> Result<Compiled, Refusa
     // `Resolve` frame's target LKI) instead of the followed register. A target
     // the body never moves keeps its followed register and needs no copy, so a
     // body without a moving effect gains no register.
+    follow::check_late(b)?;
     let info = targets::info_mask(b) & targets::moved_mask(b);
     if info & targets::info_after_return_mask(b) != 0 {
         return Err("compile:target read after return".into());

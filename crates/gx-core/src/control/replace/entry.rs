@@ -20,6 +20,7 @@ use super::{
     Ctx, Flow, FrameRef, GameStore, Off, StepError, act, choose, load, step_error, suspend_entry,
     under_mark,
 };
+use crate::act::entering::chapter::READ_AHEAD_LINK;
 use crate::replace::{self as repl, Rows};
 
 /// Reads staged event row `i` from `Replace` frame `f`.
@@ -36,17 +37,20 @@ fn frame_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The staged mark row of `f` still waiting for its controller's answer: its
-/// row index and the link it names (CR 614.1c, 614.12).
+/// row index and the link it names (CR 614.1c, 614.12). A frame at the
+/// `AHEAD` stage (phase 1 not yet run) asks only the read-ahead mark.
 pub(super) fn pending_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Option<(usize, u16)> {
     let o = Off::at(cx.g.regions().slots.len());
     let k = cx.read(f.at as usize + o.count(), 2) as usize;
+    let ahead = cx.read(f.at as usize + o.step(), 1) as u16 == super::AHEAD;
     for i in 0..k {
         let ev = frame_row(cx, f, &o, i);
         if let Some(link) = crate::act::entering::chosen::link_of(&ev)
             && crate::act::entering::chosen::pending(&ev)
+            && (!ahead || link == READ_AHEAD_LINK)
         {
             return Some((i, link));
         }
@@ -75,11 +79,43 @@ fn mark_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     crate::act::entering::chosen::chooser_in(cx.g, &[], 0, me)
 }
 
+/// The number of chapters the read-ahead choice staged in `f` offers: the
+/// final chapter number of the entering Saga's face (CR 702.155b), `None`
+/// when the first mark still waiting is no read-ahead choice. The staged mark
+/// row names the object the move makes, and the move before it names the card
+/// and face.
+pub(in crate::control) fn ahead_chapters<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<u8> {
+    let (row, link) = pending_mark(cx, f)?;
+    if link != READ_AHEAD_LINK {
+        return None;
+    }
+    let o = Off::at(cx.g.regions().slots.len());
+    let slot = gx_state::store::ObjRef::from_u32(frame_row(cx, f, &o, row).a).slot;
+    let prog = cx.env.derive.prog;
+    let mv = (0..row).rev().map(|i| frame_row(cx, f, &o, i)).find(|m| {
+        m.event_kind() == Some(gx_state::event::EventKind::ZoneMove)
+            && gx_state::store::ObjRef::from_u32(m.a).slot == slot
+    })?;
+    let (card, face) = crate::act::entering::chapter::move_face(cx.g, prog, &mv)?;
+    Some(prog.final_chapter(card, face))
+}
+
 /// The `Choose` kind a mark link asks for.
 const fn mark_kind(link: u16) -> u8 {
     if link == crate::chosen::CHOSEN_TYPE_LINK {
         choose::kind::TYPE
-    } else if link == crate::chosen::CHOSEN_WORD_LINK || link == crate::chosen::CHOSEN_SIZE_LINK {
+    } else if link == crate::chosen::CHOSEN_WORD_LINK
+        || link == crate::chosen::CHOSEN_SIZE_LINK
+        || link == READ_AHEAD_LINK
+    {
         // CR 208.2b, 614.12a: a size choice is one of two listed sizes, the
         // same shape as a word choice, `CHOOSE | 0..1`.
         choose::kind::WORD
@@ -127,9 +163,15 @@ fn entry_commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
 ) -> Result<Flow, StepError> {
     let buried = super::buried::before(cx, f)?;
+    let o = Off::at(cx.g.regions().slots.len());
+    let ahead = cx.read(f.at as usize + o.step(), 1) as u16 == super::AHEAD;
     let mut rows = repl::take_rows(&mut cx.env.derive.work)
         .map_err(|e| step_error(crate::act::ActError::Replace(e), f))?;
-    let out = entry_finish(cx, f, &mut rows);
+    let out = if ahead {
+        ahead_finish(cx, f, &mut rows)
+    } else {
+        entry_finish(cx, f, &mut rows)
+    };
     cx.env.derive.work.put_repl(rows.into_buf());
     match out {
         Ok(acted) => {
@@ -141,6 +183,20 @@ fn entry_commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         Err(e) => Err(e),
     }
+}
+
+/// Runs phase 1 on the batch of a read-ahead-stage frame whose Saga choices are
+/// all answered, then goes on as any phase 1 does: the next replacement
+/// choice, the entry stage for the marks left, or phases 2 to 4.
+fn ahead_finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    rows: &mut Rows<'_>,
+) -> Result<act::Acted, StepError> {
+    let (batch, _cursor) = load(cx, f, rows)?;
+    let next = repl::phase1(&mut *cx.g, &mut *cx.d, &mut cx.env.derive, rows, 0, None)
+        .map_err(|e| step_error(act::ActError::Replace(e), f))?;
+    super::carry_on(cx, rows, batch, next).map_err(|e| step_error(e, f))
 }
 
 /// Pops the entry-stage frame and commits its final batch directly (phases 2 to 4).
@@ -192,10 +248,16 @@ fn entry_drop_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 ) -> Result<(), StepError> {
     let (batch, _cursor) = load(cx, f, rows)?;
     rows.remove(row);
+    let o = Off::at(cx.g.regions().slots.len());
+    let ahead = cx.read(f.at as usize + o.step(), 1) as u16 == super::AHEAD;
     under_mark(cx, |cx| {
         cx.pop().map_err(act::ActError::Frame)?;
-        suspend_entry::<J, L, G>(cx.g, cx.d, cx.log, rows, batch, cx.env.staging)
-            .map_err(act::ActError::Frame)?;
+        if ahead {
+            super::suspend_ahead::<J, L, G>(cx.g, cx.d, cx.log, rows, batch, cx.env.staging)
+        } else {
+            suspend_entry::<J, L, G>(cx.g, cx.d, cx.log, rows, batch, cx.env.staging)
+        }
+        .map_err(act::ActError::Frame)?;
         Ok(())
     })
     .map_err(|e| step_error(e, f))
@@ -219,5 +281,80 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     };
     let o = Off::at(cx.g.regions().slots.len());
     let at = f.at as usize + o.rows() + 16 * row + 8;
-    cx.set(at, 4, u64::from(link) | u64::from(value) << 16)
+    if link != READ_AHEAD_LINK {
+        return cx.set(at, 4, u64::from(link) | u64::from(value) << 16);
+    }
+    // CR 702.155b: the answer's index i is chapter i + 1 (never 0), and the
+    // Saga enters with that many lore counters.
+    let n = value.saturating_add(1);
+    cx.set(at, 4, u64::from(link) | u64::from(n) << 16)?;
+    raise_lore(cx, f, row, n)
+}
+
+/// Raises the lore `AddCounters` row after staged mark `row` of `f` (the
+/// amount-1 row `act::entering::chapter` staged for the same object, merged
+/// with any granted lore counters) to `n` lore counters (CR 702.155b, 715.3b):
+/// its amount grows by `n - 1`.
+fn raise_lore<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    row: usize,
+    n: u16,
+) -> Result<(), StepError> {
+    let o = Off::at(cx.g.regions().slots.len());
+    let k = cx.read(f.at as usize + o.count(), 2) as usize;
+    let me = frame_row(cx, f, &o, row).a;
+    let lore = u32::from(gx_view::sba_cand::counter::LORE);
+    for i in row + 1..k {
+        let ev = frame_row(cx, f, &o, i);
+        if ev.event_kind() == Some(gx_state::event::EventKind::AddCounters)
+            && ev.a == me
+            && ev.c() & 0xff == lore
+        {
+            let amount = (ev.c() >> 8)
+                .saturating_add(u32::from(n).saturating_sub(1))
+                .min(0xFFFF);
+            // Bytes 12 to 15 of the row: its `c` and its flag and seat byte.
+            let b = ev.with_c(lore | amount << 8).to_bytes();
+            let word = u32::from_le_bytes([b[12], b[13], b[14], b[15]]);
+            let at = f.at as usize + o.rows() + 16 * i + 12;
+            return cx.set(at, 4, u64::from(word));
+        }
+    }
+    Ok(())
+}
+
+/// Finishes rebuilding a `Replace(AHEAD)` frame after a departure (CR 800.4a,
+/// 702.155b): phase 1 has not run on the batch, so re-suspend in `AHEAD` while
+/// a read-ahead mark remains, else run phase 1 on the surviving rows.
+pub(super) fn rebuilt_ahead<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    rows: &mut Rows<'_>,
+    batch: u16,
+) -> Result<crate::act::Acted, StepError> {
+    let pending = rows
+        .rows()
+        .iter()
+        .any(crate::act::entering::chosen::ahead_pending);
+    let next = if pending {
+        None
+    } else {
+        let env = &mut *cx.env;
+        Some(
+            repl::phase1(&mut *cx.g, &mut *cx.d, &mut env.derive, rows, 0, None)
+                .map_err(|e| step_error(e.into(), f))?,
+        )
+    };
+    match next {
+        Some(next) => super::carry_on(cx, rows, batch, next).map_err(|e| step_error(e, f)),
+        None => under_mark(cx, |cx| {
+            cx.pop().map_err(crate::act::ActError::Frame)?;
+            let frame =
+                super::suspend_ahead::<J, L, G>(cx.g, cx.d, cx.log, rows, batch, cx.env.staging)
+                    .map_err(crate::act::ActError::Frame)?;
+            Ok(crate::act::Acted::Suspended { frame, batch })
+        })
+        .map_err(|e| step_error(e, f)),
+    }
 }

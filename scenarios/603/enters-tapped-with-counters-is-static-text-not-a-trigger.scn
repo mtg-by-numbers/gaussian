@@ -1,0 +1,35 @@
+# "[This permanent] enters with ..." and "enters tapped" are static abilities,
+# not triggered abilities: their effect occurs as part of the event that puts
+# the permanent onto the battlefield (CR 603.6d). The permanent is already
+# tapped and already holds its counter the moment it is on the battlefield, no
+# ability ever waits on the stack for either, and its power counts the counter.
+scenario enters-tapped-with-counters-is-static-text-not-a-trigger
+cites 603.6d
+source cr-rule 603.6d
+seats 2
+format duel
+tag cast entry trigger
+def "Lazy Ox" creature 2/2 cost {1} enters-tapped enters-with +1/+1 1
+
+[setup]
+card p1 hand "Lazy Ox" as @ox
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ox
+p1 pass
+p2 pass
+
+[expect]
+zone @ox battlefield
+new-object @ox
+tapped @ox
+counter @ox +1/+1 1
+power @ox 3
+events TriggerPend 0
+events Tap 0
+decision p1 priority main1

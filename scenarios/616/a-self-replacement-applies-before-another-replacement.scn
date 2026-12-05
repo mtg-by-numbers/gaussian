@@ -1,0 +1,42 @@
+# "If any of the replacement and/or prevention effects are self-replacement
+# effects (see rule 614.15), one of them must be chosen" (CR 616.1a). An
+# upkeep ability that gains 2 life, or 4 life instead when its controller
+# controls a black and a red permanent, meets a second effect that makes each
+# life gain one larger. The self-replacement ("4 instead") is the one chosen
+# first, so the 4 is what the other effect raises to 5; the 2 it replaced never
+# becomes an event, so the gain is not 3.
+scenario a-self-replacement-applies-before-another-replacement
+cites 616.1a
+source cr-rule 616.1a
+seats 2
+format duel
+tag replace trigger
+def "Stand-in Ward" oracle 75c626fb-9dfc-4a94-b59f-f0e45c7b2f56
+def "Stand-in Bonus" oracle 635fe908-6f58-4c9e-ac55-0775a7c6f278
+def "Stand-in Black" oracle bca13a12-6723-4a5e-8f1b-21646a8b3e7e
+def "Stand-in Red" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+
+[setup]
+life p1 20
+card p1 battlefield "Stand-in Ward" as @ward
+card p1 battlefield "Stand-in Bonus" as @bonus
+card p1 battlefield "Stand-in Black" as @black
+card p1 battlefield "Stand-in Red" as @red
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p2 end
+priority p2
+
+[actions]
+p2 pass-to p1 upkeep
+
+[expect]
+events TriggerPend 1
+decision p1 priority upkeep
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 25

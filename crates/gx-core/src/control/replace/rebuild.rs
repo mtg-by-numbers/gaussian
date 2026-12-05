@@ -144,9 +144,9 @@ pub(in crate::control) fn entry_replace_frame<
         return Some(f);
     }
     if f.kind == FrameKind::Choose && super::choose::is_entry_choice(cx, f) {
-        return cx
-            .frame(f.below)
-            .filter(|g| g.kind == FrameKind::Replace && g.pc == super::ENTRY);
+        return cx.frame(f.below).filter(|g| {
+            g.kind == FrameKind::Replace && matches!(g.pc, super::ENTRY | super::AHEAD)
+        });
     }
     None
 }
@@ -496,6 +496,9 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if f.pc == super::ENTRY {
         return rebuilt_entry(cx, f, rows, batch);
+    }
+    if f.pc == super::AHEAD {
+        return super::entry::rebuilt_ahead(cx, f, rows, batch);
     }
     translate(cx, rows, &keys.entries, &keys.applied_union)?;
     let env = &mut *cx.env;

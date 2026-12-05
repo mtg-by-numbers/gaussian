@@ -1,0 +1,45 @@
+# "Whenever another player attacks with two or more creatures, they draw a card
+# if none of those creatures attacked you" (CR 508.3d): the third seat
+# declares two creatures, one at the watcher's controller. The real card's
+# trigger hears the declaration once, and the attacking player draws nothing:
+# one of the attackers attacked the watcher's controller as declared.
+scenario another-player-attacking-you-with-one-of-two-draws-nothing
+cites 508.3d
+source cr-rule 508.3d
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Ember Lookout" oracle ac675899-25bb-4f06-9c8c-bf188024495f
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Ember Lookout"
+card p3 battlefield "Ash Bear" as @c
+card p3 battlefield "Ash Bear" as @d
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p3 begin-combat
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack @c p1
+p3 attack @d p4
+
+[expect]
+events TriggerPend 1
+count p3 hand 0
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+count p3 hand 0
+count p1 hand 0

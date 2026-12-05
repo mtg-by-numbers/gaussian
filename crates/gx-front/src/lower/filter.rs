@@ -61,6 +61,7 @@ pub fn card_type(n: &str) -> Result<CardType, Refusal> {
         "Land" => T::Land,
         "Phenomenon" => T::Phenomenon,
         "Plane" => T::Plane,
+        "Planeswalker" if crate::toggle::on("permanent-card-planeswalker-as-sorcery") => T::Sorcery,
         "Planeswalker" => T::Planeswalker,
         "Scheme" => T::Scheme,
         "Sorcery" => T::Sorcery,
@@ -428,6 +429,7 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
                 Filter::Compare(prop(p)?, c, n)
             }
         }
+        Some("Token") if crate::toggle::on("token-filter-reads-spell") => Filter::Spell,
         Some("Token") => Filter::Token,
         Some("Tapped") => Filter::Tapped,
         Some("Attacking") => Filter::Attacking,
@@ -440,7 +442,10 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             _ => return refuse("ObjectFilter", v),
         },
         // The cmdr family, else today's refusal (`ObjectFilter::State`).
-        Some("State") => super::cmdr::state(v).unwrap_or_else(|| refuse("ObjectFilter", v))?,
+        Some("State") => match super::transform::state(v) {
+            Some(f) => f,
+            None => super::cmdr::state(v).unwrap_or_else(|| refuse("ObjectFilter", v))?,
+        },
         Some("InZone") => {
             let (z, who) = scope(a)?;
             match who {

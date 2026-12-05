@@ -24,6 +24,7 @@ use gx_prog::spell::{self, Cond, cond};
 
 use crate::filter::{Refusal, Subtypes};
 use crate::layout::{Row, trigger_row};
+use crate::toggle;
 
 /// The name a refusal prints for the ability `a` (its `gx_ir` variant).
 fn kind_of(a: &Ability) -> &'static str {
@@ -76,7 +77,12 @@ pub fn row(word: u8, ability: &Ability, st: &Subtypes, row: &mut Row) -> Result<
     if r.cond.kind != cond::NONE {
         return Err("shape:anchor word with a trigger condition".into());
     }
-    r.cond = anchored_cond(word);
+    // Wrong compile: the trigger tests the other word (CR 614.12c).
+    r.cond = anchored_cond(if toggle::on("anchor-tests-other-word") {
+        1 - word
+    } else {
+        word
+    });
     row.triggers.push(r);
     Ok(())
 }

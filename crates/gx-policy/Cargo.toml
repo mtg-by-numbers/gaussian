@@ -21,6 +21,8 @@ gx-alloc = { path = "../gx-alloc" }
 gx-compile = { path = "../gx-compile" }
 
 [dev-dependencies]
+# The compiled spell and filter records an invented program serves (`x_target_no_abandon_loop`).
+gx-prog = { path = "../gx-prog" }
 # The four real Commander decks and their program the game tests play.
 gx-bench = { path = "../gx-bench" }
 gx-front = { path = "../gx-front" }

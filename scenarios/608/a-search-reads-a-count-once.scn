@@ -1,0 +1,50 @@
+# "Search your library for a creature card with power less than or equal to the
+# number of creatures on the battlefield": the number is information from the
+# game, and its answer is determined only once, when the effect is applied
+# (CR 608.2h). The routine counts the two creatures into a register, then
+# sweeps them away before it searches; the search still reads two, so the 1/1
+# and the 2/2 are offered and the 3/3 is not. A count read when the search runs
+# would be 0 and offer nothing.
+scenario a-search-reads-a-count-once
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag decision filter
+def "Counted Fetch" sorcery cost {G} filter "creature" filter "creature in-library power<=r1" does "COUNT r1, #0; BATCH_OPEN; FOR_EACH_OBJ r2, #0, #5; DESTROY r2; NEXT #2; BATCH_CLOSE; LOAD r0, #1; SEARCH r0, #63, ctx.controller; MOVE_SET s0, #1, #0; RET"
+def "Elk" creature 2/2
+def "Mite" creature 1/1
+def "Pup" creature 2/2
+def "Ox" creature 3/3
+
+[setup]
+card p1 hand "Counted Fetch" as @rite
+card p1 battlefield "Elk" x 2
+card p1 library "Ox" as @ox
+card p1 library "Pup" as @pup
+card p1 library "Mite" as @mite
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 5
+mana p1 {G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @mite
+offered choose @pup
+not-offered choose @ox
+
+[actions]
+p1 choose @pup
+
+[expect]
+decision p1 priority main1
+zone @pup hand
+zone @ox library
+count p1 battlefield 0

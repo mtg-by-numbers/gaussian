@@ -25,6 +25,8 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         | Cond::HighestAmong(..)
         | Cond::SubjectHadCounters
         | Cond::EventSubjectIs(_) => false,
+        // Seam M1-combat (M1Z-8), M1P-0b: the turn's step and its active player.
+        Cond::DuringStep(_) | Cond::ActivePlayerIs(_) => false,
     }
 }
 

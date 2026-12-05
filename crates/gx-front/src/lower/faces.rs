@@ -1,0 +1,128 @@
+//! `gx-front::lower::faces`: two-faced cards judged as whole cards, and the
+//! colour indicator.
+//!
+//! CR 712.1: a double-faced card has a face on each side. CR 712.6 and 712.8:
+//! the back face is its own set of characteristics, so each face lowers as a
+//! normal face and the card carries the back face in [`Lowered::faces`].
+//! The `transform`, `modal_dfc`, `adventure` (CR 716.1) and `split` (CR 709,
+//! [`super::split`]) layouts with exactly two faces lower; an Omen (CR 721.1),
+//! a Room (CR 709.5) and every other multi-face layout keep their one
+//! `Layout::<layout>` refusal.
+//! CR 204.2: a colour indicator sets its face's colour; it lowers to
+//! [`Ability::ColourIndicator`] as a WUBRG bit set.
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
+
+use super::{Lowered, Refusal, judge_as, shape, split};
+use crate::census::Schema;
+use crate::json::Value;
+use crate::ogram::FaceRec;
+use gx_ir::card::Layout;
+use std::collections::BTreeSet;
+
+/// The kinds that refuse one card, else its lowering. `faces` are the card's
+/// face records in ascending `face_index` order.
+pub fn judge_card(schema: &Schema, faces: &[&FaceRec]) -> Result<Lowered, Vec<Refusal>> {
+    let [front, rest @ ..] = faces else {
+        return Err(vec!["Layout::missing".into()]);
+    };
+    if rest.is_empty() {
+        return judge_as(schema, front, false);
+    }
+    let layout = match (front.layout.as_str(), rest.len()) {
+        ("transform", 1) => Layout::Transforming,
+        ("modal_dfc", 1) => Layout::Modal,
+        ("adventure", 1) => {
+            // CR 721.1: an Omen's inset carries the Omen subtype; it keeps its refusal.
+            let inset = subtypes(&rest[0].card);
+            if inset.contains(&"Omen") {
+                return Err(vec!["Layout::omen".into()]);
+            }
+            // CR 716.1: an Adventurer's inset is an Adventure.
+            if !inset.contains(&"Adventure") {
+                return Err(vec![shape("adventure inset")]);
+            }
+            Layout::Adventure
+        }
+        ("adventure", _) => return Err(vec![shape("adventure faces")]),
+        ("split", 1) => Layout::Split,
+        ("split", _) => return Err(vec![shape("split faces")]),
+        _ => return Err(vec![format!("Layout::{}", front.layout)]),
+    };
+    // CR 709.5: a Room's halves are permanents; it keeps its layout refusal.
+    if layout == Layout::Split && faces.iter().any(|f| split::has_permanent_type(&f.card)) {
+        return Err(vec!["Layout::room".into()]);
+    }
+    // CR 712.1: judge both faces, report the union of their refusals.
+    let judged: Vec<_> = faces.iter().map(|f| judge_as(schema, f, true)).collect();
+    let mut refusals = BTreeSet::new();
+    for j in &judged {
+        if let Err(ks) = j {
+            refusals.extend(ks.iter().cloned());
+        }
+    }
+    if !refusals.is_empty() {
+        return Err(refusals.into_iter().collect());
+    }
+    let mut judged = judged.into_iter().flatten();
+    let mut out = judged.next().expect("a front face");
+    let mut back_name = String::new();
+    for back in judged {
+        back_name = back.name;
+        out.kinds.extend(back.kinds);
+        out.faces.push(back.card);
+    }
+    out.layout = layout;
+    if layout == Layout::Split {
+        return split::combine_card(out, &back_name);
+    }
+    Ok(out)
+}
+
+/// How many release face records `l` lowered from: a split card's face 0 is
+/// built from its halves (CR 709.4) and has none of its own.
+pub fn records(l: &Lowered) -> usize {
+    if l.layout == Layout::Split {
+        l.faces.len()
+    } else {
+        l.faces.len() + 1
+    }
+}
+
+/// The subtype names of a face's reading.
+fn subtypes(card: &Value) -> Vec<&str> {
+    card.get("characteristics")
+        .and_then(|c| c.get("subtypes"))
+        .and_then(Value::arr)
+        .unwrap_or(&[])
+        .iter()
+        .filter_map(Value::str)
+        .collect()
+}
+
+/// CR 204.2: the WUBRG bit set of a face's colour indicator, `None` when it
+/// has none. The release writes colour names or letters.
+pub(super) fn indicator_bits(card: &Value) -> Result<Option<u8>, Refusal> {
+    let ind = card
+        .get("characteristics")
+        .and_then(|c| c.get("color_indicator"));
+    let Some(arr) = ind.and_then(Value::arr).filter(|a| !a.is_empty()) else {
+        return match ind {
+            None => Ok(None),
+            Some(v) if v.is_null() || v.arr().is_some_and(<[_]>::is_empty) => Ok(None),
+            Some(_) => Err(shape("colour indicator")),
+        };
+    };
+    let mut bits = 0u8;
+    for c in arr {
+        bits |= match c.str() {
+            Some("White" | "W") => 1,
+            Some("Blue" | "U") => 1 << 1,
+            Some("Black" | "B") => 1 << 2,
+            Some("Red" | "R") => 1 << 3,
+            Some("Green" | "G") => 1 << 4,
+            _ => return Err(shape("colour indicator")),
+        };
+    }
+    Ok(Some(bits))
+}

@@ -50,7 +50,17 @@ fn census_into_writes_the_four_files_the_census_returns() {
         .map(|l| ogram::FaceRec::of(json::parse(l).expect("a lowered face")).oracle_id)
         .collect();
     let (_, cards) = lower::census(&rel).expect("the faces decode");
-    assert_eq!(ids.len(), cards.len(), "one face per lowered card");
+    // A multi-face card keeps all its face lines, consecutively (CR 712.1); a
+    // split card's combined face 0 has no line of its own (CR 709.4).
+    let faces: usize = cards.iter().map(lower::faces::records).sum();
+    assert_eq!(ids.len(), faces, "one line per face of each lowered card");
+    let mut grouped = ids.clone();
+    grouped.dedup();
+    assert_eq!(
+        grouped.len(),
+        cards.len(),
+        "a card's face lines are consecutive"
+    );
     assert_eq!(ids.first(), Some(&cards[0].oracle_id));
     assert_eq!(
         ids.last(),

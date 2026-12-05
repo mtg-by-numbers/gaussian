@@ -11,6 +11,7 @@
 pub use super::words::ability::{Activated, Owner, Triggered};
 pub use super::words::faces::LAYOUTS;
 pub use super::words::player_rule::RuleWord;
+use super::words::saga::SagaWords;
 use super::words::{self, ability::FilterWords};
 use super::words::{attach::AttachWords, effects::EffectWords, face::FaceWords};
 use super::words::{
@@ -50,6 +51,8 @@ pub const SUPERTYPES: [&str; 5] = ["basic", "legendary", "ongoing", "snow", "wor
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TargetKind {
     Player,
+    /// "Target opponent" (CR 102.2, 115.1c).
+    Opponent,
     Creature,
     Permanent,
     /// A spell or ability on the stack (CR 115.1a).
@@ -62,6 +65,18 @@ pub enum TargetKind {
     /// type and owner words narrow it, as "target artifact card in your
     /// graveyard" does.
     GraveyardCard,
+}
+
+/// The value a `power<=` word reads from the game (CR 107.1a, 113.7a).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Read {
+    /// The number of lands its controller controls (`power<=lands`).
+    Lands,
+    /// The source's power, now or as it last existed (`power<=source`).
+    SourcePower,
+    /// The number the routine computed into register `r`, before its op
+    /// (`power<=r1`, CR 608.2h).
+    Reg(u8),
 }
 
 /// One word of a target's `where` filter (02 "Filter form"): a context
@@ -86,6 +101,9 @@ pub enum Where {
     NotSubtype(String),
     /// The object the source is attached to now (CR 301.5f, 303.4m): the `ATTACHED` atom, `EQ`.
     Attached,
+    /// Not the object chosen for the earlier target N (CR 115.3, 601.2c): the
+    /// `TARGET_REF` atom, `NE`, read from the stack object's chosen targets.
+    AnotherTarget(u8),
     /// Not the object the source is attached to now: the `ATTACHED` atom, `NE`.
     NotAttached,
     /// Is a commander (CR 903.3d, 903.3a): the `COMMANDER` atom, `EQ`.
@@ -99,10 +117,17 @@ pub enum Where {
     /// Is not the source's card in whatever zone it is now (CR 400.7): the
     /// `SOURCE_CARD` atom, `NE`, which compares slots and not incarnations.
     NotSourceCard,
+    /// Is the source's card in the zone it is in now (CR 400.7, 603.10a): the
+    /// `SOURCE_CARD` atom, `EQ`.
+    SourceCard,
     /// Is attacking the ability's controller (CR 508.1b): the `ATTACKING_SEAT`
     /// atom, `EQ`, read from the combat table. A creature attacking a
     /// planeswalker that player controls is not attacking the player.
     AttackingYou,
+    /// Attacked the ability's controller this combat, as declared (CR 508.7a,
+    /// 506.4): the `ATTACKED_CONTROLLER_THIS_COMBAT` atom, `EQ`, read from the
+    /// attacker's declared-defender field, not from its current target.
+    AttackedYou,
     /// Is an attacking creature (CR 506.4, 611.3a): the signature's
     /// attacking status bit.
     Attacking,
@@ -116,6 +141,10 @@ pub enum Where {
     /// Has mana value equal to the announced X (CR 107.3a, 202.3): the
     /// `MANA_VALUE` atom, `EQ`, flagged `cmp::X`.
     ManaValueIsX,
+    /// Has power compared (a [`cmp`](gx_prog::filter::cmp) code) with a value
+    /// read from the game when the filter is tested (CR 601.2c, 608.2b,
+    /// 509.1b): a `POWER` atom flagged for a stored operand.
+    PowerRead(u8, Read),
     /// Has that keyword ability (CR 702.1d): signature keyword bitmask.
     HasKeyword(u64),
     /// Is controlled by the player who protects the filter's source
@@ -219,6 +248,8 @@ pub struct Def {
     pub cr2_keywords: Cr2KeywordsWords,
     /// The `layouts` lane's words (`words::cr2_layouts`).
     pub cr2_layouts: Cr2LayoutsWords,
+    /// `chapter` (CR 715.2): a Saga's chapter abilities (`words::saga`).
+    pub saga: SagaWords,
     /// `replacement` (CR 614.1, 615.1): its replacement definitions.
     pub repl: ReplWords,
 }

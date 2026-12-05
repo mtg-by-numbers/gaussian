@@ -104,6 +104,7 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
         ("Object", Some("Attacks")) => TriggerEvent::Attacks(objects()?),
         ("Object", Some("Blocks")) => TriggerEvent::Blocks(objects()?),
         ("Object", Some("BecomesTapped")) => TriggerEvent::BecomesTapped(objects()?),
+        ("Object", Some("Transforms")) => TriggerEvent::Transforms(objects()?),
         ("Object", Some("LeavesBattlefield")) => TriggerEvent::Leaves(objects()?),
         ("Spell", Some("Cast")) => TriggerEvent::Cast {
             players: players()?,
@@ -132,6 +133,8 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
         // CR 717.2a: "When this Class becomes level N"; the level is a
         // constant 2 or 3 and the object is the Class itself.
         ("ClassLevel", _) => class_level(a)?,
+        // CR 715.2a: a chapter ability's chapter number.
+        ("SagaChapter", _) => crate::lower::saga::event(a)?,
         // CR 603.2c: "one or more" batch trigger (whole-batch, uncounted).
         ("Batch", _) => {
             let per = field(a, "per").str();

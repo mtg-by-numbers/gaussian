@@ -1,0 +1,24 @@
+# Each Phyrexian mana symbol in a card's mana cost contributes 1 to its mana
+# value (CR 202.3g), read from real cards: {2}{U/P} is 3 and {4}{B/P} is 5.
+scenario each-phyrexian-symbol-contributes-one
+cites 202.3g
+source cr-rule 202.3g
+seats 4
+format commander
+tag cost mana-value oracle
+def "Grafted Wing" oracle 45f2af87-0235-49f8-a63d-370faff3a097
+def "Grafted Horror" oracle 62d293a6-4fad-4aaa-af87-62d705e243ca
+
+[setup]
+card p1 battlefield "Grafted Wing" as @wing
+card p1 battlefield "Grafted Horror" as @horror
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+mana-value @wing 3
+mana-value @horror 5

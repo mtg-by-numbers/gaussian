@@ -20,6 +20,7 @@
 //!   intervening "if" is checked again (CR 603.4), then the effect runs.
 
 use gx_state::event::emit::act_kind;
+use gx_state::event::emit::kind_of;
 use gx_state::event::emit::{NO_LKI, TRIG_RECORD_WORDS, bytes_to_words, pending_to_bytes, pflag};
 use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, bucket, emit, next_batch};
 use gx_state::journal::{FullLog, Journal};
@@ -45,7 +46,7 @@ pub use link::{delay, reflexive};
 pub mod keyword;
 pub(crate) mod layer6;
 pub(crate) mod player;
-mod program;
+pub(crate) mod program;
 mod resolving;
 pub mod siege;
 pub use resolving::{Resolved, resolve, still_holds};
@@ -101,46 +102,8 @@ pub struct Match {
     pub subject: u32,
 }
 
-/// A fixed list of matches (D2: working memory; never crosses a decision).
-pub struct Matches {
-    n: usize,
-    /// Whether any `ZoneMove` row in phase 2 had nonzero kick bits (avoids a
-    /// linear scan of `rows` inside `lki_image` on the common unkicked path).
-    any_kicks: bool,
-    /// Whether any `ZoneMove` row in phase 2 had a nonzero facts word (the same
-    /// scan, for the word `lki_image` keeps; D-ARCH1).
-    any_facts: bool,
-    m: [Match; MAX_MATCHES],
-    /// Each batch row's pre-batch zone, owner byte and kick bits.
-    before: [crate::act::lki::BeforeRow; MAX_MATCHES],
-}
-
-impl Matches {
-    /// No matches.
-    pub const EMPTY: Self = Self {
-        n: 0,
-        any_kicks: false,
-        any_facts: false,
-        m: [Match {
-            entry: 0,
-            row: 0,
-            from: 0,
-            ctl: 0,
-            subject: 0,
-        }; MAX_MATCHES],
-        before: [crate::act::lki::BeforeRow::NONE; MAX_MATCHES],
-    };
-    /// The matches so far.
-    pub fn as_slice(&self) -> &[Match] {
-        self.m.get(..self.n).unwrap_or(&[])
-    }
-    fn push(&mut self, x: Match) -> Result<(), TrigError> {
-        let slot = self.m.get_mut(self.n).ok_or(TrigError::Full)?;
-        *slot = x;
-        self.n += 1;
-        Ok(())
-    }
-}
+mod matches;
+pub use matches::Matches;
 
 fn bits(b: &Bits) -> impl Iterator<Item = usize> + '_ {
     // Ascending, one step per set bit (not 64 tests per word).
@@ -196,7 +159,7 @@ fn candidates<G: EmitStore + ?Sized>(
     ev: &Event,
     from: u8,
 ) -> Option<Bits> {
-    let kind = ev.event_kind()?;
+    let kind = kind_of(ev.kind)?;
     if idx.kinds() & kind.mask() == 0 {
         return None;
     }
@@ -277,7 +240,7 @@ fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     if f & (filter::CREATURE | filter::YOURS | filter::OTHER | filter::SELF) == 0 {
         return true;
     }
-    if ev.event_kind() != Some(K::ZoneMove) {
+    if kind_of(ev.kind) != Some(K::ZoneMove) {
         return false;
     }
     let same = at.subject == e.source;
@@ -344,7 +307,7 @@ fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
 ) -> Result<(), TrigError> {
     let idx = trig_index::read(d).map_err(TrigError::Derive)?;
     for (ri, ev) in rows.iter().enumerate() {
-        let from = out.before.get(ri).map_or(zone::NONE, |b| b.zone());
+        let from = out.before().get(ri).map_or(zone::NONE, |b| b.zone());
         let Some(c) = candidates(g, &idx, ev, from) else {
             continue;
         };
@@ -395,7 +358,7 @@ fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     m: &Matches,
 ) -> EntryMatch {
     let ev = at.ev;
-    if ev.event_kind() == Some(K::StepBegin)
+    if kind_of(ev.kind) == Some(K::StepBegin)
         && e.qualifier != 0
         && ev.c() + 1 != u32::from(e.qualifier)
     {
@@ -403,7 +366,7 @@ fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     }
     // CR 122.1a: a counters row's qualifier is the counter kind it hears
     // (`gx-view::trig_index::program_entry`), never a step id.
-    if ev.event_kind() == Some(K::AddCounters)
+    if kind_of(ev.kind) == Some(K::AddCounters)
         && e.qualifier != 0
         && ev.c() & 0xff != u32::from(e.qualifier)
     {
@@ -462,7 +425,7 @@ where
     let mut any_kicks = false;
     let mut any_facts = false;
     let mut any_attached = false;
-    for (b, ev) in out.before.iter_mut().zip(rows) {
+    for (b, ev) in out.before_for(rows.len()).iter_mut().zip(rows) {
         let (row, att) = crate::act::lki::BeforeRow::capture(g, ev);
         *b = row;
         any_kicks |= row.kicks() != 0;
@@ -473,6 +436,7 @@ where
     out.any_facts = any_facts;
     pcx.pull(&*g, &mut *d, ViewId::TrigIndex)
         .map_err(TrigError::Derive)?;
+    out.fresh = gx_view::derive::fresh_by_mask(&*d, ViewId::TrigIndex);
     collect(g, &*d, pcx.prog, rows, batch, true, out)?;
     Ok(any_attached)
 }
@@ -525,7 +489,7 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
     // 03 catalogue: life in `b`, damage in `c`, a count in `c`'s bits 8 up
     // (REVIEW-main F14).
     // A count past the row's two bytes saturates, never wraps (F28).
-    let amount = match ev.event_kind() {
+    let amount = match kind_of(ev.kind) {
         Some(K::GainLife | K::LoseLife) => ev.b,
         Some(K::DamageDealt) => ev.c(),
         Some(K::AddCounters) => ev.c() >> 8,
@@ -555,7 +519,7 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
 /// battlefield: an `Unattach` or host-change `Attach` (CR 603.10c), whose
 /// pending row holds the object's LKI with its pre-batch host (608.2h).
 fn live_unattach(e: &TrigEntry, ev: &Event) -> bool {
-    e.flags & flags::LOOK_BACK != 0 && matches!(ev.event_kind(), Some(K::Unattach | K::Attach))
+    e.flags & flags::LOOK_BACK != 0 && matches!(kind_of(ev.kind), Some(K::Unattach | K::Attach))
 }
 
 /// Phase 3's tail (and phase 4's emit): one `TriggerPend` per match, in
@@ -667,7 +631,7 @@ where
     if gate.is_some_and(|f| state_seen::unchanged(&*d, f)) {
         return Ok(0);
     }
-    let mut m = Matches::EMPTY;
+    let mut m = Matches::new();
     {
         for i in bits(&idx.live()) {
             let e = idx.entry(i);

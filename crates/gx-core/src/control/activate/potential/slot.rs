@@ -102,10 +102,12 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         let plain = ab.effect.targets.is_empty()
             && ab.effect.timing == gx_prog::spell::Timing::Instant
             && ab.identity == 0
-            && !ab
-                .costs
-                .iter()
-                .any(|l| l.kind == gx_prog::spell::leg::REQUIRES_CONTROL);
+            && !ab.costs.iter().any(|l| {
+                matches!(
+                    l.kind,
+                    gx_prog::spell::leg::REQUIRES_CONTROL | gx_prog::spell::leg::REQUIRES_SAME_NAME
+                )
+            });
         let r = match ok.get(k).copied().flatten().filter(|_| plain) {
             Some(r) => r,
             None => {
@@ -192,6 +194,13 @@ pub(super) fn source_tracked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
                     });
                 }
                 if s.multi.push(keys, amts) {
+                    return Ok(SourceKind::Multi);
+                }
+            } else if let Some((k, mask, a)) = alt.one_type() {
+                // CR 106.1, 605.3a: `a` units of any one type among `mask`.
+                if s.multi
+                    .push_with(&[k], &[a], &[mask | mana::multi::ONE_TYPE])
+                {
                     return Ok(SourceKind::Multi);
                 }
             } else if nb > 1
@@ -321,6 +330,14 @@ pub(crate) fn slot_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
                     amts: am,
                     n: keys.len() as u8,
                 }));
+            }
+            // A one-type source is not a fixed shape tap-pay can take out.
+            if let Some((key, _, _)) = alt.one_type() {
+                return Ok(if mana::admits(admit, key) {
+                    SlotMana::Multi(MultiShape::Other)
+                } else {
+                    SlotMana::None
+                });
             }
             if nb > 1 {
                 return Ok(SlotMana::Multi(MultiShape::Other));

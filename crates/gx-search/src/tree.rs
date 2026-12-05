@@ -32,7 +32,8 @@
 //! `payment_plans > 1`, when the lead cast also gets plan edges (owner 12-04,
 //! [`pay`]): a plan's mana abilities are activated as the macro's steps, not
 //! as candidates, and the point still holds only that cast's plans beside its
-//! own base answer. A point holding only a pass and mana abilities has one
+//! own base answer. A chosen plan is in [`Outcome::plan`]; a driver plays it,
+//! source by source and then the cast, through [`follow`]. A point holding only a pass and mana abilities has one
 //! candidate: it is applied, never searched. A missing child is created there
 //! and the leaf scored once; a child whose `(acting seat, kind)` is not the point this
 //! world reached either ends the simulation with a leaf (`diverged`, with
@@ -73,9 +74,11 @@
 //! held-world ring grows inside `alloc_scope!(search.fork)`
 //! ([`World::hold`](crate::sim::world::World::hold)). Not built here, by the
 //! brief: tree reuse across decisions, a learned prior, paranoid backup,
-//! opponent narrowing (`Config::opponent_nodes` and `opponent_limit` are the
-//! SRCH-N2 brief, which this lane did not reach).
+//! the choice by paired games. Opponent narrowing is `Config::opponent_nodes`
+//! (the base policy answers the opponents) and `opponent_limit` (an opponent's
+//! point keeps that many candidates; one is no node at all).
 
+pub mod follow;
 pub mod key;
 pub mod macros;
 pub mod node;
@@ -93,8 +96,11 @@ use macros::Variant;
 /// What one tree search decided, and what it saw on the way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Outcome {
-    /// The chosen index into the root's legal list (for a macro, its first
-    /// step).
+    /// The chosen index into the root's legal list: the code of the cast or
+    /// declaration the chosen edge stands for. For a declaration macro a
+    /// driver plays its later steps through [`macros::macro_step`]; for a plan
+    /// edge `choice` is the cast itself, and a driver plays [`Outcome::plan`]
+    /// through [`follow`] (one that does not plays the plain cast).
     pub choice: u16,
     /// The base policy's answer at the root.
     pub base: u16,
@@ -104,6 +110,12 @@ pub struct Outcome {
     pub searched: bool,
     /// The macro variant chosen at a declaration root.
     pub variant: Option<Variant>,
+    /// The payment plan the chosen root edge stands for, when it is a plan
+    /// edge ([`Variant::Plan`]); `None` otherwise, after a stop, or with
+    /// nothing scored.
+    pub plan: Option<pay::Plan>,
+    /// Plan edges among the root's candidates.
+    pub root_plans: u8,
     /// Simulations attempted, refusals and stalls included.
     pub sims: u32,
     /// Simulations whose leaf was backed up.
@@ -132,8 +144,14 @@ pub struct Outcome {
     /// Plan edges that left mana in the pool when the cast was reached: it
     /// floated until the step ended (CR 500.4).
     pub plan_float: u32,
+    /// Plan edges whose pre-tap left exactly the plan's total in the pool when
+    /// the cast was reached: the plans played with nothing short or floating.
+    pub plan_exact: u32,
     /// Two plans of one cast with one 16-bit signature: the first was kept.
     pub plan_merged: u32,
+    /// Priority points `Config::skip_pass` played the base pass at instead of
+    /// searching (two or more candidates, no node made).
+    pub skipped: u32,
     /// Codes keyed by their raw operand.
     pub raw_keyed: u32,
     /// Nodes in the tree.
@@ -187,6 +205,8 @@ impl Default for Outcome {
             base: 0,
             searched: false,
             variant: None,
+            plan: None,
+            root_plans: 0,
             sims: 0,
             scored: 0,
             refused_mark: 0,
@@ -199,7 +219,9 @@ impl Default for Outcome {
             macro_failed: 0,
             plan_short: 0,
             plan_float: 0,
+            plan_exact: 0,
             plan_merged: 0,
+            skipped: 0,
             raw_keyed: 0,
             nodes: 0,
             max_depth: 0,

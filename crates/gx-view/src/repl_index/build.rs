@@ -18,8 +18,8 @@
 
 use super::{
     Build, Layout, NIL, ReplDef, SLOT_INPUTS, class, commander, commander_here, counters, defs,
-    entry_from, entry_of, filter, flags, put_u16, qual, regen_def, routine, shield_def, u16_at,
-    unearth,
+    entry_from, entry_of, filter, flags, put_u16, qual, regen_def, routine, same, shield_def,
+    u16_at, unearth,
 };
 use crate::ce::part::Program;
 use crate::derive::{self, DeriveError, Facts, Refresh};
@@ -283,15 +283,18 @@ fn slots_moved(r: &Refresh<'_, '_, '_>, lay: &Layout) -> bool {
     let copies = crate::chars::copies(r.parts.ce_orders);
     let live_links = unearth::has_live_links(f.links_free, f.links.len());
     derive::any_owed(&r.parts.dr, SLOT_INPUTS, OWED, |si| {
-        u16_at(buf, lay.by_object() + 2 * si) != NIL
-            || lists(r.prog, f, (ch, copies), live_links, si)
+        match u16_at(buf, lay.by_object() + 2 * si) {
+            NIL => lists(r.prog, f, (ch, copies), live_links, si),
+            // A source stays quiet when a rebuild would write its entries again.
+            head => !same::entries_kept(r.prog, f, (buf, lay), (ch, copies), si, head),
+        }
     })
 }
 
 /// The replacement definitions of slot `si`, resolved through
 /// [`crate::chars::ability_face`] (handles copies, prototypes, and `PROFILE`).
 #[inline]
-fn slot_defs<'p>(
+pub(super) fn slot_defs<'p>(
     prog: &'p dyn Program,
     copies: bool,
     slot: &Slot,
@@ -306,7 +309,13 @@ fn slot_defs<'p>(
 /// battlefield, or an emblem in the command zone; CR 114.4), not phased out
 /// or face down, not stripped of its abilities in layer 6 (CR 613.1f, 614.4;
 /// REVIEW-main F8).
-fn visible(prog: &dyn Program, facts: &Facts<'_>, ch: &[u8], si: usize, slot: &Slot) -> bool {
+pub(super) fn visible(
+    prog: &dyn Program,
+    facts: &Facts<'_>,
+    ch: &[u8],
+    si: usize,
+    slot: &Slot,
+) -> bool {
     crate::emblem::functions(slot, prog, facts.n)
         && slot.status & (status::PHASED_OUT | status::FACE_DOWN) == 0
         && crate::chars::flags_at(ch, si) & crate::chars::ch_flag::LOST_ALL == 0
@@ -624,7 +633,8 @@ fn has_copy_static(prog: &dyn Program, card: u16, face: u8) -> bool {
 /// built, no shield row or `CeRecord` moved since, no unconsumed `ce` change
 /// or stale `RemoveAll`/`Copy` CE is pending, and no slot the dirty summary or
 /// the owed set names is now a source (a commander outside the command zone,
-/// an unearthed battlefield permanent, or a battlefield card / command-zone
+/// an unearthed battlefield permanent, a battlefield permanent with a shield
+/// or a finality counter, or a battlefield card / command-zone
 /// emblem with a replacement definition or static `Op::Copy`). The last
 /// build's kind mask then holds every entry a refresh would write. Costs a
 /// walk over the dirty summary, nothing on a fresh index, and pulls nothing.
@@ -662,6 +672,10 @@ where
             }
             let on_bf = s.zone == bf;
             if on_bf {
+                // A shield or finality counter lists a rules entry (122.1c, 122.1h).
+                if counters::lists(f, s) {
+                    return true;
+                }
                 let has_links = *live_links
                     .get_or_insert_with(|| unearth::has_live_links(f.links_free, f.links.len()));
                 if has_links && unearth::unearth_here_live(f, s, si) {

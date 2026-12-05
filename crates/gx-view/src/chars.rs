@@ -84,13 +84,16 @@ pub mod ch_flag;
 /// Signature field bit positions, in 02-signature.toml's field order.
 pub mod sig;
 
+pub mod adopt;
 mod base;
 mod cda;
 pub mod chosen;
 mod cmdr;
 mod codec;
 mod colour;
+mod commit;
 mod copy;
+pub mod count;
 mod dep;
 pub use copy::{ability_face, copies, face_of, printed_face};
 #[cfg(debug_assertions)]
@@ -121,12 +124,14 @@ mod scope;
 mod seed;
 mod subtype;
 mod trace;
+
 use base::base;
 pub use cmdr::{commander_of, is_commander};
 pub use codec::controller_at;
 use codec::put_entry;
 pub(crate) use codec::{entry_at, flags_at, grants_at};
 pub use colour::colour_byte;
+use commit::commit;
 use keyword::keyword_counters_pass;
 pub use keyword::{
     PROTECTION_ARG, PROTECTION_CHOSEN, PROTECTION_EVERYTHING, PROTECTION_FILTERED, TOXIC_ARG,
@@ -322,7 +327,15 @@ impl Walk<'_, '_> {
             return Ok(());
         }
         let regs = if hone {
-            Some([e.value, 0, 0])
+            Some([
+                if gx_state::mutant::on("hone-count-forced-to-one") {
+                    1
+                } else {
+                    e.value
+                },
+                0,
+                0,
+            ])
         } else {
             (e.record != ce::NO_RECORD)
                 .then(|| self.f.ce.get(e.record as usize).map(|r| r.regs))
@@ -446,47 +459,6 @@ fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Option<[i16; 3]
         _ => {}
     }
     x.signature = s.to_le_bytes();
-}
-
-/// Writes `work` as slot `si`'s entry when it differs; bumps `gen` and the
-/// epoch on a wrap (06 "Data", D11). Returns whether a chars field changed
-/// (a status-only change, a tap, returns false).
-fn commit(r: &mut Refresh<'_, '_, '_>, si: usize, work: &ChEntry) -> bool {
-    // A full refresh rebuilds from zero: no prior bytes carry over (F13, D11).
-    let old = if r.full {
-        ChEntry::ZERO
-    } else {
-        entry_at(r.parts.chars, si)
-    };
-    let mut new = *work;
-    new.r#gen = old.r#gen;
-    new.changed = old.changed;
-    if new == old && !r.full {
-        return false;
-    }
-    let changed = diff(&old, &new);
-    let moved = changed != 0;
-    let (g, wrapped) = old.r#gen.overflowing_add(1);
-    new.r#gen = if wrapped { 0 } else { g };
-    new.changed = changed;
-    if wrapped {
-        r.parts.dr.bump_view(derive::CHARS_EPOCH);
-    }
-    put_entry(r.parts.chars, si, &new);
-    // A chars field moved: `sba_cand` re-tests the slot (09); a status-only
-    // change (a tap) moves none.
-    if moved && !r.full {
-        r.parts.dr.set_chars_moved(si);
-    }
-    // The indexes read `LOST_ALL` and the copy value (which face's
-    // abilities, `ability_face`): a slot whose either moved is owed to both
-    // (06 "Incremental behaviour"). A refresh from zero owes every slot.
-    if (old.flags ^ new.flags) & ch_flag::LOST_ALL != 0 || old.copy != new.copy {
-        for which in 0..gx_state::event::emit::OWED_VIEWS {
-            r.parts.dr.set_owed(which, si);
-        }
-    }
-    moved
 }
 
 /// Refreshes `chars` over R (06 "The walk over R"). Returns |R|.

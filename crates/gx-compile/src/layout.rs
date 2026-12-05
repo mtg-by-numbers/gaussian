@@ -33,8 +33,16 @@ use crate::filter::{self, Refusal, Site, Subtypes};
 use crate::routine;
 use gx_prog::spell::{On, seat, this};
 
+mod chapter;
 mod colours;
+mod faces;
+pub mod fused;
 use colours::ability_colours;
+pub use faces::compile_card;
+mod identity;
+use identity::cost_colours;
+pub use identity::{deck_facts, identity, identity_of};
+mod atkwith;
 pub(crate) mod copy;
 mod keyword;
 mod kicked;
@@ -241,6 +249,20 @@ pub struct Row {
     /// Its rules whose subject is a player (CR 402.2, 305.2, 601.3e, 702.11c;
     /// [`crate::player_rule`], `Program::player_rules`).
     pub player_rules: Vec<gx_prog::player_rule::PlayerRule>,
+    /// The spell can't be countered (CR 101.2; `Program::cant_be_countered`).
+    pub cant_be_countered: bool,
+    /// Chapter number of each trigger, 0 for a trigger that is not a chapter
+    /// ability (CR 715.2b); empty for a face with none.
+    pub chapters: Vec<u8>,
+    /// The final chapter number (CR 715.2d); 0 for a face with no chapter.
+    pub final_chapter: u8,
+    /// Whether this face has read ahead (CR 702.155a, 715.3b): it enters with
+    /// the lore count its controller chose, not one.
+    pub read_ahead: bool,
+    /// A split card's face 0 only: `fused::FUSE` (1) when it has fuse and
+    /// `fused::AFTERMATH` (2) when its right half has aftermath (CR 702.102a,
+    /// 702.127a); `gx_view::ce::part::split::{FUSE, AFTERMATH}`.
+    pub split: u8,
 }
 
 pub(crate) fn pips(m: &gx_ir::cost::ManaCost) -> Pips {
@@ -294,7 +316,7 @@ fn ability_row(
     if parts::has_modal_pick(&body.effects) {
         return Err("engine:modes pick".into());
     }
-    let targets = parts::targets(&body.targets, Site::Other, st)?;
+    let targets = parts::ability_targets(&body.targets, &legs, st)?;
     let c = routine::compile(body, st)?;
     if usize::from(c.targets) > targets.len() {
         return Err("compile:target register".into());
@@ -366,11 +388,70 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     let counters = counters::marks(ev, batch, nth)?;
     // CR 106.12a, 605.1b: a "tapped for mana" row is a triggered mana ability.
     let for_mana = manatrig::marks(ev, batch, nth)?;
-    let any = Filter::Any;
-    let (on, seat, objects) = match ev {
+    let (on, seat, objects) = event_parts(ev)?;
+    if body.targets.len() > MAX_TARGETS {
+        return Err("compile:targets".into());
+    }
+    if parts::has_modal_pick(&body.effects) {
+        return Err("engine:modes pick".into());
+    }
+    let targets = parts::trigger_targets(&body.targets, st)?;
+    let (mut this, rest) = this_of(objects);
+    let filter = filter::compile(&rest, Site::Other, st)?;
+    let (modes, mode_targets) = parts::trigger_modes(body, targets.len())?;
+    let c = routine::compile_trigger(body, st, routine::became_in(ev))?;
+    if usize::from(c.targets) > targets.len() {
+        return Err("compile:target register".into());
+    }
+    manatrig::row_shape(&c, targets.len(), for_mana)?;
+    if c.reads_group && !routine::carries_group(&on) {
+        return Err("engine:event group without a batch of objects".into());
+    }
+    // Every event kind a trigger row listens for names a player (its seat, or
+    // the controller of the object it is about, CR 603.2, 603.10a); a batch
+    // row does not: one row fires once for the whole batch (CR 603.2c).
+    if c.reads_event_subject && batch {
+        return Err("engine:event subject on a batch trigger".into());
+    }
+    this |= (u8::from(batch) * this::BATCH) | (u8::from(c.reads_group) * this::GROUP);
+    if let T::Damage(x) = ev {
+        this |= crate::dmgtrig::this_bits(x);
+    }
+    if let T::CountersPut { counter, .. } = ev {
+        this |= counters::this_bits(*counter, nth);
+    }
+    let (cond, once) = atkwith::cond(ev, nth::cond(on, nth, once, counters, body, st)?, this, st)?;
+    let this = manatrig::finish(this | once, cond, for_mana)?;
+    Ok(TriggerRow {
+        on,
+        seat,
+        this,
+        filter,
+        ops: c.ops,
+        adds: c.adds,
+        words: c.words,
+        regs: c.regs.max(targets.len() as u8).max(1),
+        targets,
+        cond,
+        batch,
+        modes,
+        mode_targets,
+    })
+}
+
+/// "Any object", the filter of a row about no object.
+static ANY: Filter = Filter::Any;
+/// "This object" (CR 109.2), the filter of a row about its own source.
+static ME: Filter = Filter::SameObject(gx_ir::filter::ObjRef::Source);
+
+/// The row's event, seat relation and object filter for one trigger event
+/// (CR 603.2), batch and per-turn wrappers already taken off.
+fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
+    use TriggerEvent as T;
+    Ok(match ev {
         T::ZoneChange { from, to, objects } => (zone_change(*from, *to)?, seat::ANY, objects),
         T::Leaves(f) => (On::Leave, seat::ANY, f),
-        T::Step { step, players } => (On::Step(step_id(*step)), step_seat_of(players)?, &any),
+        T::Step { step, players } => (On::Step(step_id(*step)), step_seat_of(players)?, &ANY),
         T::Attacks(f) => (On::Attacks, seat::ANY, f),
         // CR 508.3a: the row's defender bits say whom the creature must
         // attack; `gx-core::trigger::attack` tests them against the event's
@@ -383,9 +464,11 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         T::Blocks(f) => (On::Blocks, seat::ANY, f),
         T::BecomesTapped(f) => (On::Tapped, seat::ANY, f),
         T::Cast { players, spells } => (On::Cast, seat_of(players)?, spells),
-        T::Draws(p) => (On::Draw, seat_of(p)?, &any),
-        T::GainsLife(p) => (On::GainLife, seat_of(p)?, &any),
-        T::LosesLife(p) => (On::LoseLife, seat_of(p)?, &any),
+        // CR 701.6a, 603.10e: the spell's caster, tested as it was on the stack.
+        T::Countered { players, spells } => (On::Countered, seat_of(players)?, spells),
+        T::Draws(p) => (On::Draw, seat_of(p)?, &ANY),
+        T::GainsLife(p) => (On::GainLife, seat_of(p)?, &ANY),
+        T::LosesLife(p) => (On::LoseLife, seat_of(p)?, &ANY),
         T::Damage(x) => crate::dmgtrig::row(x)?,
         T::Discards(x) => crate::discard::row(x)?,
         // CR 603.2, 122.1a: an inert `On::Enter` row carried by the
@@ -409,63 +492,28 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         T::TappedForMana { by, objects, .. } => (On::Tapped, seat_of(by)?, objects),
         T::Batch(_) => return Err("engine:nested batch trigger".into()),
         T::NthEachTurn(..) => return Err("engine:nested nth each turn".into()),
+        // CR 715.2b: a chapter ability is about its own Saga.
+        T::Chapter(_) => (On::Chapter, seat::ANY, &ME),
+        // CR 701.27f: "whenever this transforms" is about the transformed object.
+        T::Transforms(f) => (On::Transforms, seat::ANY, f),
         // Seam 12-04 (SEAM-LAY-1): built by the layout lanes.
-        T::Chapter(_)
-        | T::Transforms(_)
-        | T::UnlocksThisDoor
-        | T::FullyUnlocks(_)
-        | T::Mutates(_) => {
+        T::UnlocksThisDoor | T::FullyUnlocks(_) | T::Mutates(_) => {
             return Err(pending::trigger(ev));
         }
         T::OnceEachTurn(..) => return Err("engine:nested once each turn".into()),
-    };
-    if body.targets.len() > MAX_TARGETS {
-        return Err("compile:targets".into());
-    }
-    if parts::has_modal_pick(&body.effects) {
-        return Err("engine:modes pick".into());
-    }
-    let targets = parts::targets(&body.targets, Site::Other, st)?;
-    let (mut this, rest) = this_of(objects);
-    let filter = filter::compile(&rest, Site::Other, st)?;
-    let (modes, mode_targets) = parts::trigger_modes(body, targets.len())?;
-    let c = routine::compile_trigger(body, st)?;
-    if usize::from(c.targets) > targets.len() {
-        return Err("compile:target register".into());
-    }
-    manatrig::row_shape(&c, targets.len(), for_mana)?;
-    if c.reads_group && !routine::carries_group(&on) {
-        return Err("engine:event group without a batch of objects".into());
-    }
-    // Every event kind a trigger row listens for names a player (its seat, or
-    // the controller of the object it is about, CR 603.2, 603.10a); a batch
-    // row does not: one row fires once for the whole batch (CR 603.2c).
-    if c.reads_event_subject && batch {
-        return Err("engine:event subject on a batch trigger".into());
-    }
-    this |= (u8::from(batch) * this::BATCH) | (u8::from(c.reads_group) * this::GROUP);
-    if let T::Damage(x) = ev {
-        this |= crate::dmgtrig::this_bits(x);
-    }
-    if let T::CountersPut { counter, .. } = ev {
-        this |= counters::this_bits(*counter, nth);
-    }
-    let (cond, once) = nth::cond(on, nth, once, counters, body, st)?;
-    let this = manatrig::finish(this | once, cond, for_mana)?;
-    Ok(TriggerRow {
-        on,
-        seat,
-        this,
-        filter,
-        ops: c.ops,
-        adds: c.adds,
-        words: c.words,
-        regs: c.regs.max(targets.len() as u8).max(1),
-        targets,
-        cond,
-        batch,
-        modes,
-        mode_targets,
+        // CR 508.1a, 508.3a: the attacker's controller is the attacking
+        // player; `atkwith::cond` counts the declaration.
+        T::AttacksWith {
+            players, attackers, ..
+        } => (
+            On::Attacks,
+            if crate::toggle::on("attacks-with-ignores-player") {
+                seat::ANY
+            } else {
+                seat_of(players)?
+            },
+            attackers,
+        ),
     })
 }
 
@@ -528,6 +576,7 @@ fn abilities<'a>(
                     return Err("engine:triggers per face".into());
                 }
                 row.triggers.push(trigger_row(event, body, st)?);
+                chapter::note(event, row);
             }
             Ability::Static(s) if matches!(s.scope, gx_ir::statics::Scope::Players(_)) => {
                 crate::player_rule::seat_static(s, st, row)?;
@@ -551,14 +600,11 @@ fn abilities<'a>(
                 ta.push(t);
                 ea.push(e);
             }
-            Ability::Prototype { .. } => {}
+            // CR 204.2: read for the face's colours above; no row of its own.
+            Ability::Prototype { .. } | Ability::ColourIndicator(_) => {}
             Ability::Replacement(r) => crate::replace::row(r, &mut row.repl)?,
-            // "Can't be countered" (CR 101.2) is lowered by no family yet: its
-            // `COUNTER` reader lands with M1L-16d, so the ability refuses.
-            Ability::CantBeCountered => return Err("engine:cant be countered".into()),
-            a @ (Ability::ColourIndicator(_)
-            | Ability::CounterBand(_)
-            | Ability::EntersPrepared) => {
+            Ability::CantBeCountered => row.cant_be_countered = true, // CR 101.2
+            a @ (Ability::CounterBand(_) | Ability::EntersPrepared) => {
                 return Err(pending::ability(a));
             }
         }
@@ -608,7 +654,13 @@ pub(crate) fn compile_with(
         .cost
         .as_ref()
         .map_or_else(Vec::new, crate::mech::flex_pips);
-    let mut colours = c.cost.as_ref().map_or(0, cost_colours);
+    // CR 204.2, 202.2: a colour indicator's colours are the face's colours;
+    // without one they are its cost's.
+    let indicator = c.abilities.iter().find_map(|a| match a {
+        Ability::ColourIndicator(b) => Some(*b & 0x1F),
+        _ => None,
+    });
+    let mut colours = indicator.unwrap_or_else(|| c.cost.as_ref().map_or(0, cost_colours));
     if colours.count_ones() > 1 {
         colours |= 1 << 6;
     }
@@ -618,7 +670,7 @@ pub(crate) fn compile_with(
         colours,
         power: c.pt.map_or(0, |p| p.0),
         toughness: c.pt.map_or(0, |p| p.1),
-        mana_value: c.cost.map_or(0, |m| m.value()),
+        mana_value: c.cost.map_or(0, colours::mana_value),
         subtypes,
         cost,
         no_cost: c.cost.is_none(),
@@ -643,6 +695,7 @@ pub(crate) fn compile_with(
         return Err("engine:combat checks".into());
     }
     crate::pay::row(c, st, &mut row.cost_rows)?;
+    chapter::finish(c, &mut row)?;
     if let Some(b) = spell_body {
         spell_routine(&mut row, b, st)?;
     } else if t & types::LAND == 0 {
@@ -651,100 +704,4 @@ pub(crate) fn compile_with(
         row.ops = routine::assemble_text("RET")?;
     }
     Ok(row)
-}
-
-/// Basic land types among a face's subtypes, WUBRG bits (CR 205.3i, 305.6).
-fn land_types(c: &Card) -> u8 {
-    ["Plains", "Island", "Swamp", "Mountain", "Forest"]
-        .iter()
-        .enumerate()
-        .filter(|(_, t)| c.subtypes.iter().any(|s| s == *t))
-        .fold(0, |m, (i, _)| m | 1 << i)
-}
-
-/// The WUBRG bits of a mana cost's coloured symbols (fixed pips + side-list).
-fn cost_colours(m: &gx_ir::cost::ManaCost) -> u8 {
-    m.colour_mask()
-}
-
-/// Whether ability `a` is the intrinsic mana ability of one of the basic
-/// land types in `lands` (CR 305.6): `{T}` for one mana of that type's
-/// colour, which is reminder text and gives no identity (CR 903.4c).
-fn intrinsic(a: &Ability, lands: u8) -> bool {
-    use gx_ir::effect::Effect;
-    let Ability::Activated { cost, body, .. } = a else {
-        return false;
-    };
-    match body.effects.as_slice() {
-        [Effect::AddMana(v)] if cost.parts == [CostPart::Tap] => match v.as_slice() {
-            [(m, 1)] => (*m as u8) < 5 && lands & 1 << (*m as u8) != 0,
-            _ => false,
-        },
-        _ => false,
-    }
-}
-
-/// The mana colours a face's abilities and spell effect could add, WUBRG bits, past its
-/// basic land types' intrinsic abilities (the deck check's `produces`, CR
-/// 903.5d). `choices` also counts a choice of every colour ("one mana of
-/// any color"), which prints no symbol (CR 903.4), so identity leaves it
-/// out; a choice among fewer colours ("{W} or {U}") prints its symbols and
-/// always counts.
-fn produced(c: &Card, choices: bool) -> u8 {
-    use gx_ir::effect::{Effect, Mana};
-    let lands = land_types(c);
-    let mut out = 0u8;
-    for a in c.abilities.iter().filter(|a| !intrinsic(a, lands)) {
-        if let Ability::Activated { body, .. }
-        | Ability::Triggered { body, .. }
-        | Ability::Spell(body) = a
-        {
-            for e in crate::walk::all(&body.effects) {
-                let types: Vec<Mana> = match e {
-                    Effect::AddMana(v) => v.iter().map(|(m, _)| *m).collect(),
-                    Effect::AddManaChoice { colours, .. } if choices || colours.len() < 5 => {
-                        colours.clone()
-                    }
-                    // A restricted production still prints its symbol (CR
-                    // 106.6, 903.4): "{T}: add {W}, spend only on Angel
-                    // spells" puts W in its commander's identity.
-                    Effect::AddManaMore(x) => x.mana.iter().map(|(m, _)| *m).collect(),
-                    _ => continue,
-                };
-                out |= types
-                    .iter()
-                    .filter(|m| (**m as u8) < 5)
-                    .fold(0, |b, m| b | 1 << (*m as u8));
-            }
-        }
-    }
-    out
-}
-
-/// One face's colour identity, WUBRG bits (CR 903.4): its mana cost and
-/// printed mana symbols in rules text, never a basic land's intrinsic ability
-/// (903.4c). Faces with colour indicators are refused at lowering.
-pub fn identity(c: &Card) -> u8 {
-    let mut id = c.cost.as_ref().map_or(0, cost_colours);
-    for a in &c.abilities {
-        id |= ability_colours(a);
-    }
-    id | produced(c, false)
-}
-
-/// A card's colour identity over its faces (CR 903.4d): their union.
-pub fn identity_of(faces: &[&Card]) -> u8 {
-    faces.iter().fold(0, |m, c| m | identity(c))
-}
-
-/// The deck check's facts of a card from its faces (CR 903.4, 903.5d):
-/// identity, the colours it could produce and its basic land types; the
-/// rest is left as [`gx_prog::card::DeckFacts::new`] sets it.
-pub fn deck_facts(name: gx_prog::table::NameId, faces: &[&Card]) -> gx_prog::card::DeckFacts {
-    use gx_prog::card::{DeckFacts, Identity, LandTypes};
-    let mut f = DeckFacts::new(name);
-    f.identity = Identity::from_bits(identity_of(faces));
-    f.produces = Identity::from_bits(faces.iter().fold(0, |m, c| m | produced(c, true)));
-    f.land_types = LandTypes::from_bits(faces.iter().fold(0, |m, c| m | land_types(c)));
-    f
 }

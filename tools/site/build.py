@@ -16,8 +16,10 @@ tools/spike/site.py's renderer; Mermaid renders in the browser from one pinned C
 adding a report is a file drop: see docs/reports/README.md), the bench page's core-scaling section
 (from docs/reports/scaling-32.md, CORE_SCALING), and the compliance page's tiles,
 chart and roadmap dates (from docs/hld/spec/analytics.json and docs/roadmap.json), and the
-roadmap page's chart and table with each linked row's state read from GitHub and the newest
-commit as "we are here" (tools/site/roadmap_live.py); --check draws them as committed.
+roadmap page's chart and table with each row's counts filled from its sources (the M1 lists and
+GitHub issues besides the committed analytics row), its state read from its links, and the newest
+commit as "we are here" (tools/site/roadmap_live.py, roadmap_sources.py), also published as
+roadmap-live.json with the commit it was built at; --check draws them as committed.
 
 The build fails on a broken link or anchor, a table cell too wide for its box, a nav title
 over nav.NAV_MAX characters, a `<details>` and `<summary>` written on one line, and a `## `
@@ -348,16 +350,13 @@ ROADMAP_SVG_MARK = "ROADMAPLIVESVG"
 
 
 def live_roadmap(offline=False):
-    """The roadmap with each linked row's state and counts read from GitHub, and `as_of` the newest
-    commit (tools/site/roadmap_live.py). None offline: the page then shows the committed chart and
+    """The live roadmap (tools/site/roadmap_live.py build): counts from every source, linked rows' states
+    from GitHub, `as_of` the newest commit. None offline: the page then shows the committed chart and
     table as they are. Never committed."""
     if offline:
         return None
-    import roadmap
     import roadmap_live
-    with open(ROADMAP, encoding="utf-8") as f:
-        data = roadmap.measures(json.load(f))
-    return roadmap_live.derive(data, roadmap_live.facts_for_build(offline), roadmap_live.head_time())
+    return roadmap_live.build()
 
 
 def with_live_roadmap(text, live):
@@ -840,6 +839,10 @@ class Site:
 <script>var h=location.hash.slice(1),m={json.dumps(frag)};location.replace((m[h]||"{target}")+"#"+(h||"{section}"));</script>
 </head><body><p>This page moved to <a href="{target}#{section}">{target}</a>.</p></body></html>
 """)
+        if self.live_roadmap():
+            import roadmap_live
+            with open(os.path.join(self.out, "roadmap-live.json"), "w", encoding="utf-8") as f:
+                json.dump(roadmap_live.published(self.live_roadmap()), f, indent=1, sort_keys=True)
         open(os.path.join(self.out, ".nojekyll"), "w").close()
         print(f"site: wrote {len(self.pages) + 1} pages to {self.out} ({len(self.metas)} reports)")
 

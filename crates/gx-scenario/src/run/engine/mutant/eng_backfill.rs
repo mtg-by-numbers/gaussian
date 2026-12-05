@@ -1,0 +1,152 @@
+//! `gx-scenario::run::engine::mutant::eng_backfill`: engine points for the
+//! hand-checked breaks of #2188 (CR 506.4d) and #2194 (CR 601.2b, 601.2c,
+//! 608.2b, 608.2h): the combat-role rows of a blocking planeswalker or
+//! battle, the X list of a spell with a target, and the computed reads of a
+//! target filter, and the one-type mana alternative of a source that adds two
+//! mana of any one colour (CR 605.3a). A variant is a one-line wrong branch in `gx-core` behind
+//! `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on
+//! for each engine call (docs/hld/16-scenarios.md, "Engine points"). Compiled
+//! in a debug build only. To add one: a variant, a `POINTS` row, a `SCOPED`
+//! row, a `HOMES` row and the `on(..)` call site.
+
+group! {
+    EngBackfill;
+    /// `leaves_as` drops an attacked row whose object also blocks, though it
+    /// is still a blocking creature (CR 506.4d).
+    AttackedBlockerLeavesCombat,
+    /// `is` takes the attacked row of a blocking object for no blocker row
+    /// (CR 506.4d).
+    BlockerRoleRejectsAttackedRow,
+    /// `announce_list` lists every X the seat can pay, not only the X that
+    /// leaves each target spec a legal candidate (CR 601.2b, 601.2c).
+    AnnounceXUnfiltered,
+    /// `fill_frame` leaves the filter's register operands unread at a
+    /// `Choose` frame, so every register is dead (CR 608.2h).
+    FillFrameSkipsRegisters,
+    /// `source_prop` reads the source's characteristic without last known
+    /// information once the source has left (CR 608.2b).
+    PropOfDropsLki,
+    /// A target filter reads its count operand as 0 (CR 608.2b).
+    CountOperandReadsZero,
+    /// A commander's return option is never recorded as offered when the card
+    /// goes to the graveyard or exile, so a destroyed commander offers nothing
+    /// (CR 903.9a).
+    CommanderReturnNotRecorded,
+    /// The hone effect reads its counter count as 1 whatever the permanent
+    /// carries (CR 122.1j).
+    HoneCountForcedToOne,
+    /// The planeswalker's share of a trample-over-planeswalkers attacker's
+    /// damage past its blockers is always its loyalty, whatever the seat
+    /// chose (CR 702.19c).
+    TrampleWalkerShareIgnoresChoice,
+    /// A read-ahead Saga's number is asked after the replacements of its
+    /// entering counters ran, so a doubler modifies a placeholder of one and
+    /// the answer adds the rest: 2 + 2, not twice 3 (CR 702.155b, 614.12).
+    ReadAheadAskedAfterReplacements,
+    /// A source with more than four alternatives of two units of one type
+    /// each counts its first ability's yield alone, not two units of any one
+    /// of those types (CR 605.3a, 601.2g).
+    OneTypeArmUnread,
+}
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::AttackedBlockerLeavesCombat, "attacked-blocker-leaves-combat"),
+    (M::BlockerRoleRejectsAttackedRow, "blocker-role-rejects-attacked-row"),
+    (M::AnnounceXUnfiltered, "announce-x-unfiltered"),
+    (M::FillFrameSkipsRegisters, "fill-frame-skips-registers"),
+    (M::PropOfDropsLki, "prop-of-drops-lki"),
+    (M::CountOperandReadsZero, "count-operand-reads-zero"),
+    (M::CommanderReturnNotRecorded, "commander-return-not-recorded"),
+    (M::HoneCountForcedToOne, "hone-count-forced-to-one"),
+    (M::TrampleWalkerShareIgnoresChoice, "trample-walker-share-ignores-choice"),
+    (M::ReadAheadAskedAfterReplacements, "read-ahead-asked-after-replacements"),
+    (M::OneTypeArmUnread, "one-type-arm-unread"),
+];
+
+/// No engine point is rule-wide: each is claim-scoped to its scenario.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped engine points: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::AttackedBlockerLeavesCombat,
+        &["506.4d"],
+        &["a-creature-planeswalker-blocker-stays-a-blocker-when-it-stops-being-attacked"],
+    ),
+    (
+        M::BlockerRoleRejectsAttackedRow,
+        &["506.4d"],
+        &["a-creature-planeswalker-blocker-stays-a-blocker-when-it-stops-being-attacked"],
+    ),
+    (
+        M::AnnounceXUnfiltered,
+        &["601.2b", "601.2c"],
+        &["an-x-target-spell-offers-only-x-with-a-target"],
+    ),
+    (
+        M::FillFrameSkipsRegisters,
+        &["608.2h"],
+        &["a-search-reads-a-count-once"],
+    ),
+    (
+        M::PropOfDropsLki,
+        &["608.2b"],
+        &["a-target-filter-reads-the-departed-source"],
+    ),
+    (
+        M::CountOperandReadsZero,
+        &["608.2b"],
+        &["a-target-filter-reads-a-count-now"],
+    ),
+    (
+        M::CommanderReturnNotRecorded,
+        &["903.9a"],
+        &[
+            "an-op-that-destroys-a-commander-offers-the-return-at-once",
+            "commander-redeclined-return-is-offered-again",
+        ],
+    ),
+    (
+        M::HoneCountForcedToOne,
+        &["122.1j"],
+        &["hone-counters-pump-the-equipped-creature"],
+    ),
+    (
+        M::TrampleWalkerShareIgnoresChoice,
+        &["702.19c"],
+        &[
+            "trample-over-planeswalkers-seat-divides-the-excess-with-the-controller",
+            "trample-over-planeswalkers-seat-divides-what-the-blocker-leaves",
+        ],
+    ),
+    (
+        M::ReadAheadAskedAfterReplacements,
+        &["702.155b", "614.12"],
+        &["read-ahead-a-counter-doubler-doubles-the-chosen-number"],
+    ),
+    (
+        M::OneTypeArmUnread,
+        &["605.3a", "601.2g"],
+        &[
+            "a-proved-two-of-one-colour-arm-pays-any-one-colour",
+            "two-sources-of-two-of-one-colour-each-pick-their-own-colour",
+        ],
+    ),
+];
+
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::AttackedBlockerLeavesCombat, "gx-core::control::combat"),
+    (M::BlockerRoleRejectsAttackedRow, "gx-core::control::combat"),
+    (M::AnnounceXUnfiltered, "gx-core::control::cast::announce"),
+    (M::FillFrameSkipsRegisters, "gx-core::filter_cx::regs"),
+    (M::PropOfDropsLki, "gx-core::filter_cx::read"),
+    (M::CountOperandReadsZero, "gx-core::filter_cx::read"),
+    (M::CommanderReturnNotRecorded, "gx-state::event::emit::commander"),
+    (M::HoneCountForcedToOne, "gx-view::chars"),
+    (M::TrampleWalkerShareIgnoresChoice, "gx-core::control::combat"),
+    (M::ReadAheadAskedAfterReplacements, "gx-core::act"),
+    (M::OneTypeArmUnread, "gx-core::control::activate::potential"),
+];

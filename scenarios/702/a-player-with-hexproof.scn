@@ -1,0 +1,69 @@
+# "You have hexproof" (CR 702.11c): an opponent's spell or ability can't
+# target that seat. The life-total spell is cast at p1 before the Aegis is on
+# the battlefield and cannot be cast at p1 after it, while p1's own spell may
+# still target p1: hexproof stops only opponents.
+scenario a-player-with-hexproof
+cites 702.11c
+source cr-rule 702.11c
+seats 2
+format duel
+tag target hexproof
+def "Gilded Aegis" enchantment cost {W} player-rule hexproof
+def "Ember Siphon" instant cost {R} target opponent does "LOSE_LIFE r0, #2; RET"
+def "Chill Draught" instant cost {U} target player does "GAIN_LIFE r0, #2; RET"
+
+[setup]
+card p1 hand "Gilded Aegis" as @aegis
+card p1 hand "Chill Draught" as @chill
+card p2 hand "Ember Siphon" as @ember
+card p2 hand "Ember Siphon" as @ember2
+mana p1 {W}{U}
+mana p2 {R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+# No hexproof yet: the opponent's spell names p1 and resolves.
+[expect]
+castable @ember
+
+[actions]
+p2 cast @ember target p1
+p2 pass
+p1 pass
+
+[expect]
+zone @ember graveyard
+life p1 18
+
+# The Aegis enters under p1's control. p1's own spell may still target it,
+# and it resolves.
+[actions]
+p1 cast @aegis
+p1 pass
+p2 pass
+
+[expect]
+zone @aegis battlefield
+
+[actions]
+p1 cast @chill target p1
+p1 pass
+p2 pass
+
+[expect]
+zone @chill graveyard
+life p1 20
+
+# The same spell the opponent cast before is no longer castable at all: p1,
+# its only opponent, can't be targeted.
+[actions]
+p1 pass
+
+[expect]
+not-castable @ember2
+count p2 hand 1

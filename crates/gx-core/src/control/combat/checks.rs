@@ -10,7 +10,7 @@
 //! test reads this small stack table instead of scanning slots repeatedly.
 
 use gx_prog::combat::{Check, Kind, Scope, flags};
-use gx_prog::filter::{self as pf, Filter, FilterCx};
+use gx_prog::filter::{self as pf, Filter, FilterCx, needs};
 use gx_prog::spell::Pips;
 use gx_state::event::emit::{combat_flag, combat_role};
 use gx_state::journal::{FullLog, Journal};
@@ -101,6 +101,8 @@ pub(super) struct Active {
     /// Some collected row is a [`Kind::CantBeBlockedBy`] (CR 509.1b): with
     /// none, a block pair pays one bool test and reads no `chars` entry.
     block_filters: bool,
+    /// Some collected row is a [`Kind::MaxBlockers`] (CR 509.1b).
+    max_blockers: bool,
 }
 
 impl Active {
@@ -121,6 +123,7 @@ impl Active {
         block_costs: false,
         block_reqs: false,
         block_filters: false,
+        max_blockers: false,
     };
 
     /// Collects active combat checks from the battlefield (`chars` already pulled).
@@ -225,6 +228,7 @@ impl Active {
                     self.block_reqs = true;
                 }
                 Kind::CantBeBlockedBy => self.block_filters = true,
+                Kind::MaxBlockers => self.max_blockers = true,
                 _ => {}
             }
         }
@@ -253,6 +257,47 @@ impl Active {
     #[inline]
     pub(super) const fn has_block_filters(&self) -> bool {
         self.block_filters
+    }
+
+    /// Whether any active check limits the blockers of an attacker (CR 509.1b).
+    #[inline]
+    pub(super) const fn has_max_blockers(&self) -> bool {
+        self.max_blockers
+    }
+
+    /// Whether attacker `a`, the combat row `row`, may take another declared blocker
+    /// (CR 509.1b): the least [`Kind::MaxBlockers`] limit whose scope covers
+    /// `a` and whose `who` it passes must exceed the blockers already declared, and a menace
+    /// attacker with no blocker yet needs room for two, so both together make
+    /// it unblockable (CR 702.111b).
+    pub(super) fn room<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        a: &Unit,
+        row: usize,
+    ) -> bool {
+        let have = super::block::blocker_counts(cx, row).1;
+        let mut max = usize::MAX;
+        for r in self.rows.iter().take(self.n) {
+            if r.check.kind != Kind::MaxBlockers
+                || !matches_creature(r.check.scope, r.slot, r.attached, r.ctl, a)
+            {
+                continue;
+            }
+            let prog = cx.env.derive.prog;
+            let Some(c) = prog
+                .combat_checks(r.card, r.face)
+                .get(usize::from(r.chk))
+                .copied()
+            else {
+                continue;
+            };
+            if passes(cx, &c.who, a, (r.ctl, r.slot)) {
+                max = max.min(usize::from(r.check.pips[0]));
+            }
+        }
+        let need = if a.any(kw::MENACE) && have == 0 { 2 } else { 1 };
+        max >= have + need
     }
 
     /// Total mana cost for creature `u` to attack `d` (CR 508.1g-508.1h).
@@ -352,10 +397,10 @@ impl Active {
             else {
                 continue;
             };
-            if !passes(cx, &c.who, a, row.ctl) {
+            if !passes(cx, &c.who, a, (row.ctl, 0)) {
                 continue;
             }
-            if passes(cx, &c.by, b, row.ctl) {
+            if passes(cx, &c.by, b, (row.ctl, row.slot)) {
                 return true;
             }
         }
@@ -380,16 +425,38 @@ impl Active {
 
 /// Whether creature `u` passes filter `f` with `ctl` as "you" (CR 109.5),
 /// read from its current characteristics (CR 613.4c): `true` for
-/// [`Filter::ANY`] without reading anything.
+/// [`Filter::ANY`] without reading anything. `(ctl, src)` is the check's
+/// controller and the slot of the permanent that has it: a filter that
+/// compares with a value read from the game (the source's power, CR 509.1b)
+/// reads it through the prepared context, once per call.
 fn passes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: &Filter,
     u: &Unit,
-    ctl: u8,
+    (ctl, src): (u8, u16),
 ) -> bool {
     if f.is_any() {
         return true;
     }
+    let fcx = if f.needs & needs::OPERANDS != 0 {
+        let obj = cx.g.regions().slots.get(usize::from(src)).map_or(0, |s| {
+            ObjRef {
+                slot: src,
+                incarnation: s.incarnation,
+            }
+            .to_u32()
+        });
+        // The declaration pulled `chars` already, so this read cannot fail.
+        match crate::filter_cx::prepare(cx, f, ctl, obj, obj) {
+            Ok(fcx) => fcx,
+            Err(_) => return false,
+        }
+    } else {
+        FilterCx {
+            controller: ctl,
+            ..FilterCx::EMPTY
+        }
+    };
     let prog = cx.env.derive.prog;
     let v = cx.d.view();
     let Some(e) = chars::get(&v, usize::from(u.obj.slot)) else {
@@ -397,10 +464,6 @@ fn passes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let slot = cx.g.regions().slots.get(usize::from(u.obj.slot));
     let c = chars::candidate(prog, &e, u.obj.to_u32(), f, slot);
-    let fcx = FilterCx {
-        controller: ctl,
-        ..FilterCx::EMPTY
-    };
     pf::test(f, &c, &fcx)
 }
 

@@ -22,6 +22,7 @@ pub mod costred;
 pub mod cycling;
 pub mod effects;
 pub mod enter;
+pub mod faces;
 pub mod legality;
 pub use legality::{legalities, legality_of};
 pub mod mana;
@@ -31,13 +32,18 @@ pub mod pay;
 mod poc;
 pub mod protection;
 pub mod replace;
+pub mod rows;
 pub mod rule;
+pub mod saga;
 pub mod statics;
 pub mod tokens;
 mod trig;
 
-use gx_compile::filter::{Refusal, Subtypes};
-use gx_compile::layout::{Row, compile, types};
+pub use rows::compile_row;
+pub(crate) use rows::{colour_of, deck_facts};
+
+use gx_compile::filter::Subtypes;
+use gx_compile::layout::{Row, types};
 use gx_core::trigger::keyword;
 use gx_front::{lower, ogram};
 use gx_prog::spell::{Ability, Spell, Timing, Trigger};
@@ -87,10 +93,14 @@ pub struct RealBook {
     /// `Program::static_min_level`, `Program::trigger_min_level`,
     /// `Program::ability_level_req`).
     class: class::Levels,
+    /// The Saga chapter facts (`Program::has_sagas` and its readers).
+    sagas: saga::Sagas,
     /// The Case gates (`Program::has_cases` and the solved gates).
     cases: case::Cases,
     /// Token faces: rows past the cards ([`tokens`]).
     tokens: usize,
+    /// Two-faced cards: their back-face rows, after the tokens ([`faces`]).
+    dfc: faces::Faces,
     /// Each row's layer-0 face, built once (a card's name id is its card
     /// id, a token's by its name, [`tokens`]): `Program::face` is one copy.
     faces: Vec<Face>,
@@ -125,7 +135,8 @@ pub struct RealBook {
     rules: rule::Rules,
     /// Combat checks (`Program::has_combat_checks`, `Program::combat_checks`).
     combat: rule::Combat,
-    /// Player rules (`Program::has_player_rules`, `Program::player_rules`).
+    /// Player rules and can't be countered (`Program::has_player_rules`,
+    /// `Program::player_rules`, `Program::cant_be_countered`).
     players: rule::Players,
     /// Replacement and prevention definitions (`Program::has_repl_defs`,
     /// `Program::repl_defs`).
@@ -207,15 +218,32 @@ impl RealBook {
 }
 
 impl Program for RealBook {
-    fn subtypes(&self, card: u16, _: u8) -> gx_prog::filter::Subtypes {
+    fn subtypes(&self, card: u16, f: u8) -> gx_prog::filter::Subtypes {
+        let card = self.dfc.row_of(card, f);
         self.row(card).map_or([0; 4], |r| r.subtypes)
     }
-    fn face(&self, card: u16, _: u8) -> Face {
+    fn face(&self, card: u16, f: u8) -> Face {
+        let card = self.dfc.row_of(card, f);
         usize::from(card)
             .checked_sub(1)
             .and_then(|i| self.faces.get(i))
             .copied()
             .unwrap_or_default()
+    }
+    fn layout(&self, card: u16) -> u8 {
+        self.dfc.layout(card)
+    }
+    fn has_faces(&self) -> bool {
+        self.dfc.any()
+    }
+    fn split_flags(&self, card: u16) -> u8 {
+        self.dfc.split_flags(card)
+    }
+    fn has_aftermath(&self) -> bool {
+        self.dfc.has_aftermath()
+    }
+    fn siege_subtype(&self) -> u16 {
+        self.dfc.siege
     }
     fn subtype_types(&self, id: u16) -> u16 {
         self.mech.subtype_types(id)
@@ -223,7 +251,8 @@ impl Program for RealBook {
     fn subtype_id_end(&self) -> u16 {
         self.mech.subtype_id_end()
     }
-    fn statics(&self, card: u16, _: u8) -> &[Static] {
+    fn statics(&self, card: u16, f: u8) -> &[Static] {
+        let card = self.dfc.row_of(card, f);
         self.statics.of_card(card)
     }
     fn has_statics(&self) -> bool {
@@ -234,7 +263,8 @@ impl Program for RealBook {
             .part(routine, part)
             .or_else(|| effects::part(&self.rows, routine, part))
     }
-    fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
+    fn spell(&self, card: u16, f: u8) -> Option<Spell<'_>> {
+        let card = self.dfc.row_of(card, f);
         self.spell_row(card)
     }
     fn spell_by_routine(&self, routine: u16) -> Option<Spell<'_>> {
@@ -242,7 +272,8 @@ impl Program for RealBook {
             .then(|| self.spell_row(routine))
             .flatten()
     }
-    fn ability(&self, card: u16, _: u8, i: u8) -> Option<Ability<'_>> {
+    fn ability(&self, card: u16, f: u8, i: u8) -> Option<Ability<'_>> {
+        let card = self.dfc.row_of(card, f);
         self.ability_row(card, i)
     }
     fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
@@ -266,10 +297,12 @@ impl Program for RealBook {
     fn has_class_levels(&self) -> bool {
         self.class.any()
     }
-    fn static_min_level(&self, card: u16, _: u8, i: u8) -> u8 {
+    fn static_min_level(&self, card: u16, f: u8, i: u8) -> u8 {
+        let card = self.dfc.row_of(card, f);
         self.class.static_min(card, i)
     }
-    fn trigger_min_level(&self, card: u16, _: u8, i: u8) -> u8 {
+    fn trigger_min_level(&self, card: u16, f: u8, i: u8) -> u8 {
+        let card = self.dfc.row_of(card, f);
         self.class.trigger_min(card, i)
     }
     fn ability_level_req(&self, routine: u16) -> (u8, u8) {
@@ -281,13 +314,29 @@ impl Program for RealBook {
         };
         self.class.ability_req(k / 8, (k % 8) as u8)
     }
+    fn has_sagas(&self) -> bool {
+        self.sagas.any()
+    }
+    fn saga_subtype(&self) -> u16 {
+        self.sagas.subtype()
+    }
+    fn final_chapter(&self, card: u16, f: u8) -> u8 {
+        let card = self.dfc.row_of(card, f);
+        self.sagas.final_chapter(card)
+    }
+    fn trigger_chapter(&self, card: u16, f: u8, i: u8) -> u8 {
+        let card = self.dfc.row_of(card, f);
+        self.sagas.trigger_chapter(card, i)
+    }
     fn has_cases(&self) -> bool {
         self.cases.any()
     }
-    fn static_requires_solved(&self, card: u16, _: u8, i: u8) -> bool {
+    fn static_requires_solved(&self, card: u16, f: u8, i: u8) -> bool {
+        let card = self.dfc.row_of(card, f);
         self.cases.static_solved(card, i)
     }
-    fn trigger_case_gate(&self, card: u16, _: u8, i: u8) -> u8 {
+    fn trigger_case_gate(&self, card: u16, f: u8, i: u8) -> u8 {
+        let card = self.dfc.row_of(card, f);
         self.cases.trigger_gate(card, i)
     }
     fn ability_requires_solved(&self, routine: u16) -> bool {
@@ -311,19 +360,24 @@ impl Program for RealBook {
     fn ward_costs(&self) -> &[gx_prog::spell::Pips] {
         self.mech.ward_costs()
     }
-    fn ward_cost(&self, card: u16, _: u8) -> gx_prog::spell::Pips {
+    fn ward_cost(&self, card: u16, f: u8) -> gx_prog::spell::Pips {
+        let card = self.dfc.row_of(card, f);
         mech::ward_cost(&self.rows, card)
     }
-    fn ward_life(&self, card: u16, _: u8) -> u8 {
+    fn ward_life(&self, card: u16, f: u8) -> u8 {
+        let card = self.dfc.row_of(card, f);
         mech::ward_life(&self.rows, card)
     }
-    fn enchant_controller(&self, card: u16, _: u8) -> u8 {
+    fn enchant_controller(&self, card: u16, f: u8) -> u8 {
+        let card = self.dfc.row_of(card, f);
         mech::enchant_controller(&self.rows, card)
     }
-    fn protection_filters(&self, card: u16, _: u8) -> &[gx_prog::filter::Filter] {
+    fn protection_filters(&self, card: u16, f: u8) -> &[gx_prog::filter::Filter] {
+        let card = self.dfc.row_of(card, f);
         protection::filters(&self.rows, card)
     }
-    fn trigger(&self, card: u16, _: u8, i: u8) -> Option<Trigger<'_>> {
+    fn trigger(&self, card: u16, f: u8, i: u8) -> Option<Trigger<'_>> {
+        let card = self.dfc.row_of(card, f);
         self.trigger_row(card, i)
     }
     fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>> {
@@ -331,15 +385,21 @@ impl Program for RealBook {
         self.trigger_row(k / 8, (k % 8) as u8)
     }
     fn has_entries(&self) -> bool {
-        self.enter.any()
+        self.enter.any() || self.sagas.any_read_ahead()
     }
-    fn entry(&self, card: u16, _: u8) -> gx_prog::enter::Entry {
+    fn read_ahead(&self, card: u16, f: u8) -> bool {
+        let card = self.dfc.row_of(card, f);
+        self.sagas.read_ahead(card)
+    }
+    fn entry(&self, card: u16, f: u8) -> gx_prog::enter::Entry {
+        let card = self.dfc.row_of(card, f);
         self.enter.of_card(card)
     }
     fn has_entry_grants(&self) -> bool {
         self.enter.any_grants()
     }
-    fn entry_grants(&self, card: u16, _: u8) -> &[gx_prog::enter::Grant] {
+    fn entry_grants(&self, card: u16, f: u8) -> &[gx_prog::enter::Grant] {
+        let card = self.dfc.row_of(card, f);
         self.enter.grants_of_card(card)
     }
     fn identity(&self, card: u16) -> u8 {
@@ -348,7 +408,8 @@ impl Program for RealBook {
     fn has_cost_mods(&self) -> bool {
         self.cost_mods.any()
     }
-    fn cost_mods(&self, card: u16, _: u8) -> &[gx_prog::costmod::CostMod] {
+    fn cost_mods(&self, card: u16, f: u8) -> &[gx_prog::costmod::CostMod] {
+        let card = self.dfc.row_of(card, f);
         self.cost_mods.of_card(card)
     }
     fn has_part_filters(&self) -> bool {
@@ -357,10 +418,12 @@ impl Program for RealBook {
     fn has_static_conds(&self) -> bool {
         self.statics.any_conds()
     }
-    fn static_cond(&self, card: u16, _: u8, i: u8) -> u8 {
+    fn static_cond(&self, card: u16, f: u8, i: u8) -> u8 {
+        let card = self.dfc.row_of(card, f);
         self.statics.cond_of(card, i)
     }
-    fn static_cond_arg(&self, card: u16, _: u8, i: u8) -> (u16, u8) {
+    fn static_cond_arg(&self, card: u16, f: u8, i: u8) -> (u16, u8) {
+        let card = self.dfc.row_of(card, f);
         self.statics.cond_arg_of(card, i)
     }
     fn has_dynamic_static_conds(&self) -> bool {
@@ -387,13 +450,15 @@ impl Program for RealBook {
     fn has_hand_abilities(&self) -> bool {
         self.hand.any()
     }
-    fn hand_abilities(&self, card: u16, _: u8) -> u8 {
+    fn hand_abilities(&self, card: u16, f: u8) -> u8 {
+        let card = self.dfc.row_of(card, f);
         self.hand.of_card(card)
     }
     fn has_cda(&self) -> bool {
         self.cda.any()
     }
-    fn cda(&self, card: u16, _: u8) -> &[gx_prog::cda::Cda] {
+    fn cda(&self, card: u16, f: u8) -> &[gx_prog::cda::Cda] {
+        let card = self.dfc.row_of(card, f);
         self.cda.of_card(card)
     }
     fn cost_ability(&self, routine: u16) -> Option<Ability<'_>> {
@@ -402,7 +467,8 @@ impl Program for RealBook {
     fn has_casting(&self) -> bool {
         self.casting.any()
     }
-    fn casting(&self, card: u16, _: u8) -> &[gx_prog::casting::Casting] {
+    fn casting(&self, card: u16, f: u8) -> &[gx_prog::casting::Casting] {
+        let card = self.dfc.row_of(card, f);
         self.casting.of_card(card)
     }
     fn has_restricted_mana(&self) -> bool {
@@ -423,7 +489,8 @@ impl Program for RealBook {
     fn repl_token(&self, card: u16, rider: u16) -> u16 {
         self.replace.token(card, rider)
     }
-    fn repl_defs(&self, card: u16, _: u8) -> &[gx_view::repl_index::ReplDef] {
+    fn repl_defs(&self, card: u16, f: u8) -> &[gx_view::repl_index::ReplDef] {
+        let card = self.dfc.row_of(card, f);
         self.replace.of_card(card)
     }
     fn has_repl_routines(&self) -> bool {
@@ -432,14 +499,20 @@ impl Program for RealBook {
     fn repl_routine(&self, routine: u16) -> Option<gx_view::repl_index::ReplDef> {
         self.replace.created(routine)
     }
-    fn combat_checks(&self, card: u16, _: u8) -> &[gx_prog::combat::Check] {
+    fn combat_checks(&self, card: u16, f: u8) -> &[gx_prog::combat::Check] {
+        let card = self.dfc.row_of(card, f);
         self.row(card).map_or(&[], |r| &r.combat)
     }
     fn has_player_rules(&self) -> bool {
         self.players.any()
     }
-    fn player_rules(&self, card: u16, _: u8) -> &[gx_prog::player_rule::PlayerRule] {
+    fn player_rules(&self, card: u16, f: u8) -> &[gx_prog::player_rule::PlayerRule] {
+        let card = self.dfc.row_of(card, f);
         self.row(card).map_or(&[], |r| &r.player_rules)
+    }
+    fn cant_be_countered(&self, card: u16, f: u8) -> bool {
+        let card = self.dfc.row_of(card, f);
+        self.row(card).is_some_and(|r| r.cant_be_countered)
     }
     fn name_count(&self) -> u32 {
         self.len() as u32
@@ -455,61 +528,21 @@ pub enum Missing {
     Broken(String),
 }
 
-/// The colour a nonland card's cost needs (WUBRG index), `Some(None)` for
-/// colourless, `None` for two or more colours.
-pub(crate) fn colour_of(r: &Row) -> Option<Option<u8>> {
-    let mut c = None;
-    for (i, &p) in r.cost.iter().take(5).enumerate() {
-        if p > 0 {
-            if c.is_some() {
-                return None;
-            }
-            c = Some(i as u8);
-        }
-    }
-    Some(c)
-}
-
-/// The row of one lowered card: a face carrying Class level bars through
-/// [`gx_compile::class::compile_class`] (CR 717.2a), every other card through
-/// [`compile`]. The bars are the levels the lowering recorded beside the card
-/// ([`lower::Lowered::levels`]).
-pub fn compile_row(l: &lower::Lowered, st: &Subtypes) -> Result<Row, Refusal> {
-    if l.case.is_some() {
-        return case::compile_with_gates(l, st).map(|(row, _)| row);
-    }
-    if l.levels.is_empty() {
-        return compile(&l.card, st);
-    }
-    let bars: Vec<gx_compile::class::ClassBar> = l
-        .levels
-        .iter()
-        .map(|lv| gx_compile::class::ClassBar {
-            cost: lv.cost,
-            first: lv.first,
-        })
-        .collect();
-    gx_compile::class::compile_class(&l.card, &bars, st)
-}
-
 impl RealBook {
     /// The program of these lowered cards, card id = index + 1; a card that
     /// does not compile is an error.
     pub fn of(cards: &[&lower::Lowered]) -> Result<Self, String> {
-        let mut rows = Vec::new();
-        let mut words = Vec::new();
-        let mut trigger_words = Vec::new();
-        let mut spell_words = Vec::new();
-        let word = |&(t, n): &(u8, u8)| {
-            use gx_state::event::mana as m;
-            m::word(m::key(0, t, m::GENERIC), n)
-        };
         // One subtype table for the program: faces and filters agree.
         let st = Subtypes::default();
         let (mut compiled, cases) = case::compile_all(cards, &st)?;
+        // The back faces of two-faced cards (CR 712.1) are rows after the tokens.
+        let mut backs = faces::compile(cards, &mut compiled, &st)?;
         // Token faces become rows past the cards (card id = index + 1).
-        let linked = tokens::link(&mut compiled)?;
+        let linked = tokens::link(&mut compiled, &mut backs)?;
         let (token_names, riders) = (linked.names, linked.riders);
+        let mut dfc = faces::Faces::of(cards, &compiled, compiled.len());
+        compiled.extend(backs);
+        dfc.siege = faces::siege(&compiled, &st)?;
         // A row's id is its spell routine (the card id): every row must stay
         // below the statics' window, which is where a routine id stops being a
         // spell (D-1459-29).
@@ -520,23 +553,12 @@ impl RealBook {
                 statics::BASE
             ));
         }
-        for r in compiled {
-            let pool = |adds: &[(u8, u8)], raw: &[u32]| -> Vec<u32> {
-                adds.iter().map(word).chain(raw.iter().copied()).collect()
-            };
-            words.push(
-                r.abilities
-                    .iter()
-                    .map(|a| pool(&a.adds, &a.words))
-                    .collect(),
-            );
-            trigger_words.push(r.triggers.iter().map(|t| pool(&t.adds, &t.words)).collect());
-            spell_words.push(pool(&r.adds, &r.words));
-            rows.push(r);
-        }
+        let rows = compiled;
+        let (words, trigger_words, spell_words) = rows::words(&rows);
         let triggers = rows.iter().any(|r| !r.triggers.is_empty());
         let statics = statics::Statics::of(&rows)?;
         let class = class::Levels::of(&rows);
+        let sagas = saga::Sagas::of(&rows, &st)?;
         let enter = enter::Entries::of(&rows);
         let cmdr = cmdr::Identities::of(&rows);
         let cost_mods = costred::CostMods::of(&rows);
@@ -550,7 +572,7 @@ impl RealBook {
         let combat = rule::Combat::of(&rows);
         let players = rule::Players::of(&rows);
         let replace = replace::Replaces::of(&rows, riders)?;
-        let faces = mech::faces(&rows, &token_names);
+        let faces = mech::faces(&rows, &token_names, cards.len());
         let mech = mech::Facts::of(&rows, &st)?;
         let flex = rows.iter().any(|r| {
             r.abilities
@@ -573,8 +595,10 @@ impl RealBook {
         Ok(Self {
             statics,
             class,
+            sagas,
             cases,
             tokens: token_names.len(),
+            dfc,
             faces,
             rows,
             words,
@@ -600,47 +624,15 @@ impl RealBook {
         })
     }
 
-    /// Cards in the program (token faces are rows past them, not cards).
+    /// Cards in the program (token faces and back faces are rows past them, not cards).
     pub fn len(&self) -> usize {
-        self.rows.len() - self.tokens
+        self.rows.len() - self.tokens - self.dfc.backs()
     }
 
     /// Whether the program has no card.
     pub fn is_empty(&self) -> bool {
         self.rows.is_empty()
     }
-}
-
-/// The deck check's facts per card id (see [`Real::facts`]); a name's
-/// first id is its name id, so copies of one name count together; the
-/// legality word from `legal` by Oracle id ([`legality_of`]).
-pub(crate) fn deck_facts(
-    cards: &[&lower::Lowered],
-    rows: &[Row],
-    legal: &std::collections::BTreeMap<String, [u8; 7]>,
-) -> Vec<gx_prog::card::DeckFacts> {
-    use gx_prog::card::{DeckFacts, Kinds};
-    use gx_prog::table::NameId;
-    let mut first = std::collections::BTreeMap::new();
-    let mut v = vec![DeckFacts::new(NameId(0))];
-    for (i, (l, r)) in cards.iter().zip(rows).enumerate() {
-        let name = *first.entry(l.name.as_str()).or_insert(i as u32 + 1);
-        let mut f = gx_compile::layout::deck_facts(NameId(name), &[&l.card]);
-        f.legality = legality_of(legal.get(&l.oracle_id));
-        let mut k = 0;
-        if r.supertypes & 2 != 0 {
-            k |= Kinds::LEGENDARY.0;
-        }
-        if r.supertypes & 1 != 0 {
-            k |= Kinds::BASIC.0;
-        }
-        if r.types & types::CREATURE != 0 {
-            k |= Kinds::CREATURE.0;
-        }
-        f.kinds = Kinds(k);
-        v.push(f);
-    }
-    v
 }
 
 /// Loads, lowers and compiles the release, then builds the four decks.

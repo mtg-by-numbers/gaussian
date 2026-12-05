@@ -92,7 +92,8 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::WardLife(_) => None,   // 702.21a: the N of ward - pay N life
         K::Toxic(_) => None,      // 702.164a: the N of toxic N
         // Seam 12-04: each arrives as a `Mechanic` node, not a
-        // `Keyword::<name>` kind; compile refuses each by name until its lane.
+        // `Keyword::<name>` kind; compile refuses each by name until its lane
+        // (read ahead, 702.155a, is built: it lowers from its `Mechanic`).
         K::ReadAhead => None,       // 702.155a
         K::Fuse => None,            // 702.102a
         K::Aftermath => None,       // 702.127a
@@ -101,6 +102,11 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::Mutate(_) => None,       // 702.140a: the mutate mana cost
         K::Unearth(_) => None,      // 702.84a: the unearth mana cost
         K::EnchantWhere(_) => None, // 702.5a: the filter the Aura may enchant
+        // M1P-0b (seam M1P): the keywords lane builds these.
+        K::HexproofFrom(_) => None, // 702.11d: the objects a quality matches
+        K::Changeling => None,      // 702.73a
+        K::Dethrone => None,        // 702.105a
+        K::Myriad => None,          // 702.116a
     }
 }
 

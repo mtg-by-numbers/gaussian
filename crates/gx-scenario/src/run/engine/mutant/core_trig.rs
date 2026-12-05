@@ -7,7 +7,23 @@ use super::hooks::Hooks;
 
 group! {
     CoreTrig;
+    /// One more keyword counter of a kind already on the object keeps the
+    /// cell's old timestamp instead of restamping every counter of that kind
+    /// (CR 613.7c). Engine point `keyword-counter-keeps-stamp` in
+    /// `gx-state::event::emit::counters`.
+    KeywordCounterKeepsStamp,
+    /// A countered spell's trigger hears only a spell that went to the
+    /// graveyard, not one a counter sent to exile, hand or library (CR 701.6a,
+    /// 603.10e). Engine point `countered-graveyard-only` in
+    /// `gx-view::trig_index::zone_classes`.
+    CounteredGraveyardOnly,
 }
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::KeywordCounterKeepsStamp, "keyword-counter-keeps-stamp"),
+    (M::CounteredGraveyardOnly, "countered-graveyard-only"),
+];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
@@ -15,10 +31,27 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::KeywordCounterKeepsStamp,
+        &["613.7c"],
+        &["a-new-keyword-counter-restamps-the-old-ones"],
+    ),
+    (
+        M::CounteredGraveyardOnly,
+        &["603.10e", "701.6a"],
+        &["a-countered-spell-triggers-wherever-it-goes"],
+    ),
+];
 
 /// The module (or mechanism) each wrong engine breaks.
-pub const HOMES: &[(M, &str)] = &[];
+pub const HOMES: &[(M, &str)] = &[
+    (
+        M::KeywordCounterKeepsStamp,
+        "gx-state::event::emit::counters",
+    ),
+    (M::CounteredGraveyardOnly, "gx-view::trig_index"),
+];
 
 /// The snapshot and hook plan of one of this group's wrong engines
 /// (`HookPlan::of`): every snapshot and both `ext` hooks until the lane

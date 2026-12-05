@@ -23,18 +23,22 @@
 //!   planeswalker or battle it attacks. With no live blocker, all of it goes
 //!   there (702.19d).
 //! - **Trample over planeswalkers** (702.19c, 702.19e): printed ability only
-//!   (`Face::trample_over_planeswalkers`, read after `kw::TRAMPLE`). When
-//!   attacking a live planeswalker, stages `min(amount, loyalty)` to it and
-//!   the excess to its controller; when the attacked planeswalker has left
-//!   combat, assigns excess (or all, if unblocked) to that planeswalker's
-//!   controller.
+//!   (`Face::trample_over_planeswalkers`, read after `kw::TRAMPLE`). Once
+//!   every blocker's amount is settled, the damage left (all of it, if
+//!   unblocked) past a live planeswalker of loyalty L, whose controller is
+//!   live, is one more amount, the planeswalker's: from L (lethal first) to
+//!   what is left, the rest to its controller, default L. With nothing above
+//!   L, or no live controller, the planeswalker takes it all with no
+//!   decision. When the attacked planeswalker has left combat, assigns
+//!   excess (or all, if unblocked) to that planeswalker's controller.
 //! - **Plain trample whose recipient is gone** (506.4c, 702.19f): as no trample.
 //!
 //! Every chosen amount waits in the `CombatDamage` frame, one `u16` per
-//! block pair after its record (`amount + 1`, 0 while unchosen), so the
-//! step's assignments are still one batch (510.2) after any number of
+//! block pair, then one per combat row (the planeswalker's amount of that
+//! row's attacker), after its record (`amount + 1`, 0 while unchosen), so
+//! the step's assignments are still one batch (510.2) after any number of
 //! decisions. The frame is that long only when the step began with block
-//! pairs. The default amount ([`default_amount`], what a seat that never
+//! pairs or combat rows. The default amount ([`default_amount`], what a seat that never
 //! answers differently gets) is the division before the choice existed:
 //! lethal to each blocker in block order, the rest to the last, a
 //! trampler's excess to what it attacks. One blocker blocks one attacker
@@ -64,18 +68,23 @@ const PICKED: usize = offset_of!(FrameChoose, picked);
 /// Where a `Choose` frame keeps the chosen amount: its pick set.
 const SET: usize = FrameChoose::SIZE;
 
-/// Bytes of a `CombatDamage` frame begun with `pairs` block pairs: the
-/// record, then one `u16` per pair padded to 8 bytes (D7). With no pair it
-/// is the record alone.
-pub const fn frame_size(pairs: usize) -> usize {
-    FrameDamage::SIZE + (2 * pairs).next_multiple_of(8)
+/// Bytes of a `CombatDamage` frame begun with `pairs` block pairs and `rows`
+/// combat rows: the record, then one `u16` per pair and one per row padded
+/// to 8 bytes (D7). With neither it is the record alone.
+pub const fn frame_size(pairs: usize, rows: usize) -> usize {
+    FrameDamage::SIZE + (2 * (pairs + rows)).next_multiple_of(8)
 }
 
 /// One open amount decision.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Ask {
-    /// The block pair whose blocker the amount goes to.
-    pub pair: usize,
+    /// The frame slot the amount fills: a block pair (its blocker's amount),
+    /// or past the pairs, the planeswalker's amount of attacker row `row`.
+    pub slot: usize,
+    /// The attacker's combat row.
+    pub row: usize,
+    /// Whether the amount is the planeswalker's (CR 702.19c).
+    pub walker: bool,
     /// Fewest damage it may take.
     pub lo: u32,
     /// Most damage it may take.
@@ -107,7 +116,7 @@ const fn bounds(left: u32, lethal: u32, last: bool, open: bool) -> (u32, u32, u3
     }
 }
 
-/// The amount chosen for pair `p` in the damage frame at `at`, if any.
+/// The amount chosen for slot `p` in the damage frame at `at`, if any.
 fn chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
@@ -145,44 +154,80 @@ fn trample_over_pw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         .is_some_and(|(card, face)| prog.face(card, face).trample_over_planeswalkers)
 }
 
-/// CR 702.19c: stages `amount` from `src` onto attacked object `to` when
-/// `src` has trample over planeswalkers. If `to` is a planeswalker, stages
-/// `min(amount, loyalty)` to it and any excess to its live controller seat;
-/// otherwise (e.g. a battle) stages all `amount` to `to`.
+/// An attacked planeswalker: its loyalty and its controller seat when live.
+type Pw = (u32, Option<u8>);
+
+/// CR 702.19c: the loyalty and live controller of attacked object `to`;
+/// `None` for anything but a planeswalker (a battle takes all of it).
+#[inline(never)]
+fn pw_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    to: u32,
+) -> Option<Pw> {
+    let pw = damage::unit_of(cx, to)?;
+    if pw.types & super::ty::PLANESWALKER == 0 {
+        return None;
+    }
+    let r = cx.g.regions();
+    let si = usize::from(pw.obj.slot);
+    let loyalty = r.slots.get(si).map_or(0, |s| {
+        gx_view::sba_cand::counters_in(r.counter_spill, s, gx_view::sba_cand::counter::LOYALTY)
+    });
+    let ctrl = (cx.live_mask() & (1 << pw.controller) != 0).then_some(pw.controller);
+    Some((loyalty, ctrl))
+}
+
+/// CR 702.19c: the planeswalker's share of `left` damage past the blockers
+/// (all of it, unless the attacker's controller divides it with the
+/// planeswalker's live controller): `Ok(n)`, or the open amount. Lethal (the
+/// loyalty) first; default that, the split before the choice existed.
+#[inline(never)]
+fn walker_share<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (at, i, seat): (u16, usize, u8),
+    to: u32,
+    left: u32,
+) -> Result<Result<u32, Ask>, StepError> {
+    let Some((loyalty, Some(_))) = pw_of(cx, to) else {
+        return Ok(Ok(left));
+    };
+    let lo = loyalty.min(left);
+    if lo == left {
+        return Ok(Ok(left));
+    }
+    let slot = super::n_pairs(cx.g) + i;
+    Ok(match chosen(cx, at, slot) {
+        Some(_) if gx_state::mutant::on("trample-walker-share-ignores-choice") => Ok(lo),
+        Some(v) => Ok(v.clamp(lo, left)),
+        None => Err(Ask {
+            slot,
+            row: i,
+            walker: true,
+            lo,
+            hi: left,
+            default: lo,
+            seat,
+        }),
+    })
+}
+
+/// CR 702.19c: stages `left` damage from `src` onto attacked object `to`
+/// when `src` has trample over planeswalkers: `share` onto a planeswalker
+/// and the rest onto its live controller seat; all onto a battle.
 #[inline(never)]
 fn stage_over_pw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    src: u32,
-    to: u32,
-    amount: u32,
+    (src, to): (u32, u32),
+    (left, share): (u32, u32),
     mut k: usize,
 ) -> Result<usize, StepError> {
-    let Some(pw) = damage::unit_of(cx, to) else {
-        return Ok(k);
-    };
-    if pw.types & super::ty::PLANESWALKER == 0 {
-        stage(cx, k, exec::damage(src, to, amount, true))?;
-        return Ok(k + 1);
-    }
-    let loyalty = {
-        let r = cx.g.regions();
-        let si = usize::from(pw.obj.slot);
-        r.slots.get(si).map_or(0, |s| {
-            gx_view::sba_cand::counters_in(r.counter_spill, s, gx_view::sba_cand::counter::LOYALTY)
-        })
-    };
-    let to_pw = amount.min(loyalty);
-    if to_pw > 0 {
-        stage(cx, k, exec::damage(src, to, to_pw, true))?;
+    let ctrl = pw_of(cx, to).and_then(|p| p.1);
+    if share > 0 {
+        stage(cx, k, exec::damage(src, to, share, true))?;
         k += 1;
     }
-    let excess = amount - to_pw;
-    if excess > 0 && cx.live_mask() & (1 << pw.controller) != 0 {
-        stage(
-            cx,
-            k,
-            exec::damage(src, u32::from(pw.controller), excess, true),
-        )?;
+    if let (Some(c), true) = (ctrl, left > share) {
+        stage(cx, k, exec::damage(src, u32::from(c), left - share, true))?;
         k += 1;
     }
     Ok(k)
@@ -244,9 +289,6 @@ fn stage_unblocked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     k: usize,
 ) -> Result<usize, StepError> {
     if let Some(to) = damage::recipient(cx, c.target) {
-        if u.any(kw::TRAMPLE) && (to as usize) >= cx.seats() && trample_over_pw(cx, u) {
-            return stage_over_pw(cx, c.obj, to, power, k);
-        }
         stage(cx, k, exec::damage(c.obj, to, power, true))?;
         return Ok(k + 1);
     }
@@ -259,6 +301,36 @@ fn stage_unblocked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return Ok(k + 1);
     }
     Ok(k)
+}
+
+/// An unblocked attacker with trample at an object: with trample over
+/// planeswalkers and a live planeswalker, the planeswalker's amount is open
+/// or settled and staged (CR 702.19c); otherwise the plain assignment.
+#[inline(never)]
+fn unblocked_trample<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    (i, c): (usize, &Combatant),
+    (u, power): (&super::Unit, u32),
+    (k, put): (usize, bool),
+) -> Result<Walk, StepError> {
+    if let Some(to) = damage::recipient(cx, c.target)
+        && (to as usize) >= cx.seats()
+        && trample_over_pw(cx, u)
+    {
+        let share = match walker_share(cx, (at, i, u.controller), to, power)? {
+            Ok(n) => n,
+            Err(a) => return Ok(Walk::Ask(a)),
+        };
+        if put {
+            return stage_over_pw(cx, (c.obj, to), (power, share), k).map(Walk::Done);
+        }
+        return Ok(Walk::Done(k));
+    }
+    if put {
+        return stage_unblocked(cx, c, u, power, k).map(Walk::Done);
+    }
+    Ok(Walk::Done(k))
 }
 
 /// The trample overflow recipient for a blocked attacker (CR 702.19b, 702.19e).
@@ -298,6 +370,9 @@ pub(super) fn attacker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         return Ok(Walk::Done(k));
     }
     if c.flags & combat_flag::BLOCKED == 0 {
+        if u.any(kw::TRAMPLE) && (c.target as usize) >= cx.seats() {
+            return unblocked_trample(cx, at, (i, c), (&u, power), (k, put));
+        }
         if put {
             k = stage_unblocked(cx, c, &u, power, k)?;
         }
@@ -320,7 +395,9 @@ pub(super) fn attacker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
             None if lo == hi => lo,
             None => {
                 return Ok(Walk::Ask(Ask {
-                    pair: p,
+                    slot: p,
+                    row: i,
+                    walker: false,
                     lo,
                     hi,
                     default,
@@ -335,13 +412,17 @@ pub(super) fn attacker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         }
         left -= n;
     }
-    if put
-        && left > 0
+    if left > 0
         && let Some(to) = over
     {
         if (to as usize) >= cx.seats() && trample_over_pw(cx, &u) {
-            k = stage_over_pw(cx, c.obj, to, left, k)?;
-        } else {
+            // CR 702.19c: the planeswalker's amount past the blockers.
+            match walker_share(cx, (at, i, u.controller), to, left)? {
+                Ok(share) if put => k = stage_over_pw(cx, (c.obj, to), (left, share), k)?,
+                Ok(_) => {}
+                Err(a) => return Ok(Walk::Ask(a)),
+            }
+        } else if put {
             stage(cx, k, exec::damage(c.obj, to, left, true))?;
             k += 1;
         }
@@ -361,7 +442,7 @@ fn pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(c) = super::row(cx.g, i) else {
             continue;
         };
-        if c.flags & combat_flag::BLOCKED == 0 || !super::is(cx.g, &c, combat_role::ATTACKER) {
+        if !super::is(cx.g, &c, combat_role::ATTACKER) {
             continue;
         }
         if let Walk::Ask(a) = attacker(cx, at, (i, &c), 0, step, false)? {
@@ -411,6 +492,143 @@ pub fn default_amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     f: FrameRef,
 ) -> Option<u32> {
     open(cx, f).ok().flatten().map(|a| a.default)
+}
+
+/// Most live blockers a [`Division`] lists.
+pub const DIVISION_MAX: usize = 16;
+
+/// Where a blocked attacker's damage may go past its blockers.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Over {
+    /// Nowhere: no trample, or trample with nothing to receive it
+    /// (CR 702.19f).
+    None,
+    /// The seat or the planeswalker or battle (an object reference) the
+    /// attacker attacks (CR 702.19b, 702.19d).
+    Recipient(u32),
+    /// A live planeswalker attacked by a trampler with trample over
+    /// planeswalkers (CR 702.19c): the walker takes its loyalty first, then
+    /// the seat divides the rest between it and its controller (see
+    /// [`Division::walker`]).
+    Walker(u32),
+    /// The controller seat of an attacked planeswalker that left combat
+    /// (CR 702.19e).
+    Controller(u32),
+}
+
+/// The pending combat damage amount of an attacker, read-only: whom the
+/// attacker divides its damage among and what each blocker needs (CR 510.1c,
+/// 702.19b, 702.2c).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Division {
+    /// The attacking object.
+    pub attacker: u32,
+    /// Its damage to divide.
+    pub total: u32,
+    /// How many live blockers, in block-pair order.
+    pub n: usize,
+    /// Each live blocker's object, in block-pair order.
+    pub blockers: [u32; DIVISION_MAX],
+    /// Each live blocker's lethal: toughness less damage marked, 1 from a
+    /// deathtouch source (CR 702.2c).
+    pub lethal: [u32; DIVISION_MAX],
+    /// The amount already chosen per blocker (`None` while unchosen or settled
+    /// without a decision).
+    pub chosen: [Option<u32>; DIVISION_MAX],
+    /// The blocker index the open ask is for.
+    pub current: usize,
+    /// The open ask's bounds.
+    pub lo: u32,
+    pub hi: u32,
+    /// What the trample excess goes to.
+    pub over: Over,
+    /// The planeswalker's split of [`Over::Walker`], when its controller is
+    /// live and so may receive damage (CR 702.19c); `None` otherwise.
+    pub walker: Option<WalkerSplit>,
+}
+
+/// The split of the damage past the blockers between an attacked
+/// planeswalker and its controller (CR 702.19c).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct WalkerSplit {
+    /// The planeswalker's controller seat, a further recipient.
+    pub controller: u32,
+    /// The planeswalker's lethal: its loyalty. The controller may receive
+    /// damage only once the planeswalker has this much.
+    pub lethal: u32,
+    /// The amount already chosen for the planeswalker, if any. The open ask
+    /// is for it when [`Division::current`] is [`Division::n`].
+    pub chosen: Option<u32>,
+}
+
+/// The pending combat damage ask `f` as a [`Division`]: `None` when `f` poses
+/// no amount, or the attacker has more than [`DIVISION_MAX`] live blockers.
+/// An attacker's planeswalker amount (CR 702.19c) is the ask at
+/// `current == n`.
+/// Read-only and out of line: the bounds are the walk's own.
+#[inline(never)]
+pub fn division<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<Division> {
+    let a = open(cx, f).ok().flatten()?;
+    let dest = cx.read(usize::from(f.at) + DEST, 2) as u16;
+    let i = a.row;
+    let c = super::row(cx.g, i)?;
+    let u = damage::unit_of(cx, c.obj)?;
+    let over = match trample_recipient(cx, &c, &u) {
+        None => Over::None,
+        Some(to) if (to as usize) < cx.seats() && damage::recipient(cx, c.target) != Some(to) => {
+            Over::Controller(to)
+        }
+        Some(to) if (to as usize) >= cx.seats() && trample_over_pw(cx, &u) => Over::Walker(to),
+        Some(to) => Over::Recipient(to),
+    };
+    let deathtouch = u.any(kw::DEATHTOUCH);
+    let mut dv = Division {
+        attacker: c.obj,
+        total: u.power.max(0) as u32,
+        n: 0,
+        blockers: [0; DIVISION_MAX],
+        lethal: [0; DIVISION_MAX],
+        chosen: [None; DIVISION_MAX],
+        current: 0,
+        lo: a.lo,
+        hi: a.hi,
+        over,
+        walker: None,
+    };
+    for p in 0..super::n_pairs(cx.g) {
+        let Some((b, obj)) = damage::pair_blocker(cx, p, i) else {
+            continue;
+        };
+        let k = dv.n;
+        let rest = (b.toughness.max(0) as u32).saturating_sub(u32::from(b.damage));
+        let pick = chosen(cx, dest, p);
+        // Past `DIVISION_MAX` live blockers there is no slot: no division.
+        *dv.blockers.get_mut(k)? = obj;
+        *dv.lethal.get_mut(k)? = if deathtouch { rest.min(1) } else { rest };
+        *dv.chosen.get_mut(k)? = pick;
+        if !a.walker && p == a.slot {
+            dv.current = k;
+        }
+        dv.n += 1;
+    }
+    if a.walker {
+        dv.current = dv.n;
+    }
+    if let Over::Walker(to) = over
+        && let Some((lethal, Some(ctrl))) = pw_of(cx, to)
+    {
+        let slot = super::n_pairs(cx.g) + i;
+        let chosen = chosen(cx, dest, slot);
+        dv.walker = Some(WalkerSplit {
+            controller: u32::from(ctrl),
+            lethal,
+            chosen,
+        });
+    }
+    Some(dv)
 }
 
 /// The legal list of the damage `Choose` frame `f`: `CHOOSE | n` for `n`
@@ -465,7 +683,7 @@ pub(crate) fn deliver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     };
     let dest = cx.read(at + DEST, 2) as u16;
     let size = cx.frame(dest).map_or(0, |d| usize::from(d.size));
-    let off = AMOUNTS + 2 * a.pair;
+    let off = AMOUNTS + 2 * a.slot;
     if off + 2 > size {
         return Err(StepError::BadFrame(dest));
     }

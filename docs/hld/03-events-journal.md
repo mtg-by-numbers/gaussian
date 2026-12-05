@@ -216,7 +216,7 @@ effect, type loss (the combat check), phasing and regeneration.
 
 | # | Event group | Kind | Payload (a, b, c, cause, flags) | Write-set | CR actions and names used elsewhere |
 |---:|---|---|---|---|---|
-| 0 | zone | `ZoneMove` | a obj (with cause `Create`: slot in the low 16 bits, `base` card in the high 16), b with cause `Create`: card (bits 0 to 15), face (16 to 23), owner (24 to 31); any other move onto the battlefield: the face it enters with (low 4 bits), bit 8 transformed (712.9, 712.11a) and bit 9 tapped (614.1d), c to zone and position, cause, flags with cause `Create`: token 1, copy 2 (D20); with cause `Discard`: cycled 4 (702.29c) | MOVE, `PENDING` | destroy (701.8), sacrifice (701.21), exile (701.13), discard (701.9), mill (701.17), counter (701.6), return, put onto the battlefield; `Destroy`, `Discard`, `Sacrifice`, `CeaseToExist`; frees the trigger records naming the departing object (08) |
+| 0 | zone | `ZoneMove` | a obj (with cause `Create`: slot in the low 16 bits, `base` card in the high 16), b with cause `Create`: card (bits 0 to 15), face (16 to 23), owner (24 to 31); any other move onto the battlefield: the face it enters with (low 4 bits), bit 8 transformed (712.9, 712.11a) and bit 9 tapped (614.1d), c to zone and position, cause, flags with cause `Create`: token 1, copy 2 (D20); with cause `Discard`: cycled 4 (702.29c); with cause `Destroy`: can't be regenerated 4 (701.19c) | MOVE, `PENDING` | destroy (701.8), sacrifice (701.21), exile (701.13), discard (701.9), mill (701.17), counter (701.6), return, put onto the battlefield; `Destroy`, `Discard`, `Sacrifice`, `CeaseToExist`; frees the trigger records naming the departing object (08) |
 | 1 | zone | `Draw` | seat, a obj (none when the library is empty) | MOVE, `DRAW_TALLY`, `SEAT_STATUS` | draw (121); from an empty library it moves nothing and sets the seat's drew-from-empty flag (704.5b) |
 | 2 | zone | `Shuffle` | seat, c payload offset of the new order, flags source | `ORDER`, `KNOWN`, `CHARS_BASE`, `DESIGNATION`, `INCARNATION`, `RNG`, `CONTROL` | shuffle (701.24); `Shuffled` |
 | 3 | zone | `LibraryOrder` | seat, c payload offset of the chosen order | `ORDER`, `KNOWN` | scry (701.22), surveil (701.25) order part |
@@ -277,7 +277,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 58 | game | `SeatLeaves` | b seat mask, cause reason | `SEAT_STATUS` | concede (104.3a), 800.4a; `PlayerLeft` |
 | 59 | game | `GameOver` | b seat mask of winners | `SEAT_STATUS`, `GAME` | 104.2 |
 | 60 | game | `Restart` | none | `GAME` | restart (728) |
-| 61 | history | `Tally` | seat, c counter id and n | `TALLY` | "this turn" counts |
+| 61 | history | `Tally` | seat, c counter id and n | `TALLY` | "this turn" counts; ids 5 to 7 (creatures died, damage taken, nonland permanents entered) are zeroed at `TurnBegin` and never written by a `Tally` event; `DamageDealt` adds the amount dealt to a seat into damage taken (per #2249; the writers for ids 5 and 7 are a queued follow-up) |
 | 62 | history | `Act` | cause action id, a obj, b second obj | `HISTORY` | notifications with no state of their own: `Cycled`, `Crewed`, `Saddled`, `Exploited`, `Evolved`, `Mentored`, `Trained`, `Firebent`, `Plotted`, `PhenomenonEncountered` (312.5), `Planeswalk`, `RollToVisit`, `DieStored`, `BlockersDeclared` (509.1h: closes a `DeclareBlockers` batch, frenzy listens) |
 | 63 | game | `GameSetup` | seat starting seat, c seat count, format row and the automatic payment option (bit 16), b starting life (0 leaves life unchanged) | `TURN`, `CONTROL`, `GAME`, `LIFE` | start of game (103.1, 103.2, 103.4): the header's seat count, starting seat and format, and each seat's starting life, which is not a life gain (119.1) |
 | 64 | stack | `StackWord` | a stack object, b value, c index, count, release and pool | `STACK` | a stack object's targets and choice pools: 601.2b, 601.2c, 601.2d, 115.7, 707.10c |
@@ -301,7 +301,8 @@ effect, type loss (the combat check), phasing and regeneration.
 | 91 | zone | `LibraryRandomBottom` | seat, c payload offset of `[count: u16, slot_0..slot_{count-1}]` (`1 <= count <= MAX_SHUFFLE`) | `ORDER`, `KNOWN`, `INCARNATION`, `CONTROL` | put cards on the bottom of a library in a random order (401.4; 701.20d, 701.20e for the cleared reveal and new incarnation): rotates listed cards to the bottom, clears `known` and `status::REVEALED`, and advances `incarnation`; the listed cards leave every set register of the set tail (400.7) |
 | 92 | effect | `GroupLki` | a payload offset of the staged 32-word `Lki` image, b stack triggered ability `ObjRef` (when cause bit 0 is 1), c pending record (when cause bit 0 is 0), cause bit 0 pending or stack and bit 1 when the member's facts word (4 u16 words, D-ARCH1) follows the image | `PENDING`, `STACK`, `LKI` | 608.2h: snapshots a departing live member of a pending or stack triggered ability's event group into an `Lki` row and swaps its `targets`-pool slot to `(lki_row, 0)` |
 | 93 | effect | `SourceLki` | a payload offset of the staged 32-word `Lki` image (`old` is the departing source's live `ObjRef`), b the stack ability `ObjRef`, cause bit 0 when the source's facts word (4 u16 words, D-ARCH1) follows the image | `STACK`, `LKI` | 113.7a, 608.2h: a stack ability whose source leaves its zone takes a reference on the source's `Lki` row (shared by equal image, D17) and stores row + 1 in `cast_flags` bits 0 to 12; activated and triggered alike |
-| 94 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
+| 94 | combat | `ReselectAttack` | a attacker, b new target (a seat index, or a planeswalker's or battle's `ObjRef`), c a permanent target's layer-2 controller + 1 (0: the store's) | `COMBAT` | 508.7a: rewrites one attacker row's `target`; `declared_target`, the header's `attacked_seats` and every history tally stay (the creature did not attack again); `defending` gains the new defender (506.2, 802.2) and an attacked planeswalker or battle gets its `ATTACKED` row |
+| 95 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
 | 96 | deferred | `StickerPut` | a obj, c sticker record | `STICKERS` | reserved for Stickers (123.3, 123.3d), [15](15-everything-in.md) |
 | 97 | deferred | `StickerRemove` | c sticker record | `STICKERS` | reserved for Stickers (123.5) |
 | 98 | deferred | `OwnerChange` | a obj, seat | `OWNER`, `CHARS_BASE` | reserved for Ante (407.4, 800.4n) |
@@ -421,7 +422,7 @@ masks:
 | `K_DAMAGE` | `MarkDamage`, `DamageDealt`, `LoseLife` with a source |
 | `K_LIFE` | `GainLife`, `LoseLife` |
 | `K_COUNTERS` | `AddCounters`, `RemoveCounters` |
-| `K_COMBAT` | `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat`, `CombatSnap` |
+| `K_COMBAT` | `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat`, `CombatSnap`, `ReselectAttack` |
 | `K_TURN` | `TurnBegin`, `StepBegin`, `StepEnd` |
 | `K_CAST` | `CastCommitted`, `PushAbility` |
 | `K_FACE` | `TurnFaceUp`, `TurnFaceDown`, `SetFace` |
@@ -519,7 +520,7 @@ per batch (603.2c), and 120.9 and 120.10 read damage totals by batch.
 The id is the store header's `batch_next`, a u16 that wraps; only ids inside
 one transition's pending area are compared, so a wrap is harmless.
 
-<a id="no-listener"></a>**No listener.** A batch that no replacement or trigger entry can hear skips phases 2 and 4: `repl_index` holds none of its kinds (phase 1's existing test), `trig_index` is fresh and its kind mask holds none of them, and no row writes a facet in `trig_index`'s closure (`ce`, `chars`, the index), so the index is still fresh after phase 3 and matches nothing. Observers are still called for every row. With no mark open a one-row batch emits its row and then takes the id, which journals nothing and cannot fail, so it needs no guard; otherwise phase 3 runs under the guard as before, and rows, ids, journal and log bytes are unchanged.
+<a id="no-listener"></a>**No listener.** A batch that no replacement or trigger entry can hear skips phases 2 and 4: `repl_index` holds none of its kinds (phase 1's existing test), `trig_index` is fresh and its kind mask holds none of them, and no row writes a facet in `trig_index`'s closure (`ce`, `chars`, the index), so the index is still fresh after phase 3 and matches nothing. Phase 4 is also skipped, with no pull, when phase 2's pull left the index fresh by the mask (no live dynamic static condition), only the rows were written since (no LKI snapshot, no phase-2 match, no ascend grant), no row writes a facet of the index's closure outside the status-only ones (`TAPPED`, `COMBAT`, `CONTROL_SINCE`, `STACK`), `ce` has no status-scoped static, and the index's kind mask holds none of the rows' kinds: a refresh then patches the written `chars` slots' status alone, owes the index no slot and is quiet, so the match is the same (CR 603.2, 603.10); the skipped refresh is paid by the next view reader that pulls (owner decision 12-05). Observers are still called for every row. With no mark open a one-row batch emits its row and then takes the id, which journals nothing and cannot fail, so it needs no guard; otherwise phase 3 runs under the guard as before, and rows, ids, journal and log bytes are unchanged.
 
 ### Algorithms
 
@@ -539,7 +540,7 @@ the fold.
 
 <a id="library-folds"></a>**`LibraryOrder` and `LookAt`** (CR 701.22a, 701.25a, 701.23a). A `LibraryOrder` row names a seat and, at its `c`, a staged payload: one header word (the number of cards in its low byte, bit 8 set when they go to the bottom) and that many slot ids of the seat's library, none twice. The fold moves the listed cards to the top (the first listed on top) or the bottom (the last listed last) and keeps every other card's order; it makes no object, changes no incarnation, writes no `KNOWN`, and is neither a `Shuffle` nor a `ZoneMove`, so no "shuffle" or zone-change trigger hears it. It is journalled as one `ORDER` record per listed card, which rollback inverts in reverse, byte for byte; the staged log keeps the header and the ids. A `LookAt` row adds the seats of its mask `b` to the `KNOWN` mask of the live object `a` (looking at a zone is not built); the seat view shows a known card to those seats only, and a zone move resets the mask for the card's new zone.
 
-<a id="control-only-emit"></a>**Control-only emit.** The six control bookkeeping kinds (`FrameSet`, `SetDecision`, `ChoiceMade`, `PriorityTo`, `FramePush`, `FramePop`, D7) take `emit_control`: their own fold, then the same bumps of `WRITES[kind]`, the same seat dirty bits and the same `Full` row. It skips the fold dispatch, the set-tail sweep test and the slot, controlled and library bookkeeping, which these kinds never touch. Its bytes equal `emit`'s for every outcome, held by a test; any change to `emit`'s bookkeeping is made in both. Under `verify`, `emit` also snapshots every facet outside `w` and
+<a id="control-only-emit"></a>**Control-only emit.** The six control bookkeeping kinds (`FrameSet`, `SetDecision`, `ChoiceMade`, `PriorityTo`, `FramePush`, `FramePop`, D7) take `emit_control`: their own fold, then the same bumps of `WRITES[kind]`, the same seat dirty bits and the same `Full` row. It skips the fold dispatch, the set-tail sweep test and the slot, controlled and library bookkeeping, which these kinds never touch. The five frame and decision folds and the helpers they call (`save_frames`, `mark_used`, `frames_full`) are `#[inline(always)]` and nothing else sees the `Regions` view, so the compiler builds only the slices a fold reads instead of the whole view of about forty, which cuts the instructions of every decision. It lives in the child module `control/emit_fast.rs`. Its bytes equal `emit`'s for every outcome, held by a test; any change to `emit`'s bookkeeping is made in both. Under `verify`, `emit` also snapshots every facet outside `w` and
 fails if the fold touched one.
 
 ```mermaid
@@ -715,6 +716,12 @@ every other built view that reads the facet and has no owed set (`ce`, `chars`)
 is fresh, and records the slot in the owed set of each one that has
 ([06](06-layers.md#incremental-behaviour); "The owed sets" below).
 
+<a id="pull-schedule"></a>View contents are exact at every reader that pulls; the counters in
+`derived` (view generations, the seen words, `ChEntry.gen`, `CHARS_OUT`) may
+depend on when pulls happen, not only on the state: a refresh skipped where no
+reader needs it (phase 4 under "No listener") is paid at the next pull, where
+two changes to one slot may count once (owner decision 12-05).
+
 #### The fresh mask
 
 One u32 in `derived` (view-generation word 15, so no
@@ -750,7 +757,11 @@ Beside the masks, `derived` keeps one bit per slot
 (S/8 bytes, the first half of the 01 ledger's "slot summaries" row), set by
 the same marking function that ORs a slot's mask
 (`DerivedRegions::set_dirty_slot`, used by `emit`, rollback and the scenario
-engine alike): one more OR per marking, with no test.
+engine alike). A marking drops the facets views read only on seats
+(`SEAT_ONLY_READS`, such as a draw's `SEAT_STATUS` on every library card) from
+the slot's mask, and sets the summary bit only when a facet some view reads
+(`ANY_READ`) is left: one test per marking, so a draw does not put the whole
+library in the summary.
 
 A view takes its bits through `take_slot` or `take_slots`, which clear a slot's
 summary bit once its mask holds no facet any view reads (`ANY_READ`), so a
@@ -790,7 +801,10 @@ summed to at its last build. A stale view whose seen word equals that sum now,
 and none of whose sources is in the dirty summary (or, for the indexes, its
 owed set) with a dirty input, keeps its bytes. The dirty bits a stale view reads stay set until it refreshes,
 because no other view may take them while it is stale, so the summary holds
-every slot that changed since its last build. Word 14 is free. No store byte
+every slot that changed since its last build. Word 14 holds `derived`'s
+[slot high-water mark](01-store-identity-zones.md#slot-high-water-mark)
+(`SLOT_HIGH`, `crates/gx-state/src/event/emit/derived.rs:45`) and word 15 the
+fresh mask: no view-generation word is free. No store byte
 is added; a zeroed `derived` restarts the count and seen words at 0 with the
 view generations, so every view rebuilds.
 

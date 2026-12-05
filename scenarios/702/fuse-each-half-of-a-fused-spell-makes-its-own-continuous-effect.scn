@@ -1,0 +1,33 @@
+# A fused split spell resolves its left half's instructions, then its right
+# half's (CR 702.102d). Each half's continuous effect is that half's own: the
+# left half gives the target +2/+0 and the right half +0/+3, so the creature
+# ends 4/5, which needs each half's effect read from its own instructions.
+scenario fuse-each-half-of-a-fused-spell-makes-its-own-continuous-effect
+cites 702.102d
+source cr-rule 702.102d
+seats 2
+format duel
+tag faces cast fuse
+def "Vanguard Bear" creature 2/2
+def "Brawn and Bulk" instant cost {R}{G} half "Brawn Half" half "Bulk Half" layout split fuse
+def "Brawn Half" instant cost {R} target creature effect pump +2/+0 target eot does "ADD_EFFECT #0, r0, #6; RET"
+def "Bulk Half" instant cost {G} target creature effect pump +0/+3 target eot does "ADD_EFFECT #0, r0, #6; RET"
+
+[setup]
+card p1 battlefield "Vanguard Bear" as @bear
+card p1 hand "Brawn and Bulk" as @bb
+mana p1 {R}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bb face 0 as fused target @bear target @bear
+p1 pass
+p2 pass
+
+[expect]
+power @bear 4
+toughness @bear 5
+zone @bb graveyard

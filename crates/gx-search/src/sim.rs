@@ -39,6 +39,8 @@ use gx_view::ce::part::Program;
 
 use crate::determinise::{Dv, St};
 
+pub use leaf::Leaf;
+
 /// Seats of this layout: the loop is over the four-seat store only.
 pub const SEATS: usize = lay::N;
 /// Candidate actions one root is scored on. A [`Config`] asks for at most
@@ -194,6 +196,25 @@ pub struct Config {
     /// node's base answer makes. Clamped to `1..=3`. The flat strategy
     /// ignores it.
     pub payment_plans: u8,
+    /// Whether an opponent's searched points are nodes of the tree (max-n,
+    /// D-SEARCH2 (c)). `false` lets the base policy answer the opponents'
+    /// points, as gorge does with `OpponentNodes` off, so every expansion is
+    /// the searching seat's. The flat strategy ignores it.
+    pub opponent_nodes: bool,
+    /// Candidates an opponent's node keeps, clamped to `1..=candidates`: `1`
+    /// is the base answer only, a point the walk plays without a node (so the
+    /// tree's shape is that of `opponent_nodes: false`). Gaussian-only. The
+    /// flat strategy ignores it.
+    pub opponent_limit: u8,
+    /// A priority point outside a main phase with an empty stack where the
+    /// base policy passes is not searched: the walk plays the pass, as gorge's
+    /// `SkipPass` does ([`walk::skippable`]). The root is never skipped. Off
+    /// by default.
+    pub skip_pass: bool,
+    /// The leaf formula: [`Leaf::Plain`] (today) or [`Leaf::Played`], which
+    /// counts a permanent at `HAND_W + 1` so a played card never lowers its
+    /// seat's score. Both strategies honour it.
+    pub leaf: Leaf,
 }
 
 impl Config {
@@ -202,7 +223,8 @@ impl Config {
     /// stop and diverged siblings on, no transposition table, a leaf scored
     /// where the walk stopped, no widening (every candidate offered at
     /// once), the public-state digest in the edge keys, and mana payment left
-    /// to the base policy (one plan).
+    /// to the base policy (one plan), opponents' points as nodes capped at six
+    /// candidates, no skipped passes, and the plain leaf.
     pub const DEFAULT: Config = Config {
         sims: 100,
         worlds: 0,
@@ -217,6 +239,10 @@ impl Config {
         widen_visits: 8,
         edge_state: true,
         payment_plans: 1,
+        opponent_nodes: true,
+        opponent_limit: MAX_CANDIDATES as u8,
+        skip_pass: false,
+        leaf: Leaf::Plain,
     };
 }
 

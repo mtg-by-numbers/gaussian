@@ -273,9 +273,21 @@ fn no_deck_card_is_off_its_commanders_release_identity() {
     let dir = gx_front::ogram::default_dir().expect(gx_front::ogram::ABSENT);
     let rel = gx_front::ogram::Release::open(&dir).expect("the pinned release checks");
     let mut release: BTreeMap<String, u8> = BTreeMap::new();
+    // A two-faced card's face records carry no colour identity: its card's
+    // is the release's by Oracle id (CR 903.4), named by its front face.
+    let by_id = rel.color_identities().expect("the source decodes");
     rel.faces(|f, line| {
         if f.pool && f.face_index == 0 {
-            release.extend(release_identity(line));
+            match release_identity(line) {
+                Some((name, bits)) => {
+                    release.insert(name, bits);
+                }
+                None => {
+                    if let Some(&bits) = by_id.get(&f.oracle_id) {
+                        release.insert(f.name.clone(), bits);
+                    }
+                }
+            }
         }
     })
     .expect("the faces decode");

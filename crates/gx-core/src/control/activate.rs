@@ -69,6 +69,7 @@ mod identity;
 mod listing;
 mod mana_trigger;
 mod pay;
+mod plain;
 mod potential;
 mod sacrifice;
 mod targets;
@@ -82,6 +83,7 @@ pub use consts::{flag, stage};
 pub use costs::{ECHO_LINK, OBJECT_MARKS, UNEARTHED_LINK, clear_turn_marks};
 pub use listing::{any_mana, any_mana_bar, list, list_paying, list_paying_bar};
 pub(crate) use listing::{try_any_mana_bar, try_list};
+pub use potential::proved::proved_yield;
 pub(crate) use potential::{
     SlotMana, buckets, one_unit, potential_cells_only, slot_mana, try_potential,
     try_potential_into, try_potential_into_bar, try_potential_into_without, unmerge_unit, yield_of,
@@ -143,12 +145,7 @@ pub(crate) fn ability_of<'p, G: EmitStore, D: Buffer + ?Sized>(
     slot: u16,
     i: u8,
 ) -> Option<Ability<'p>> {
-    let s = g.regions().slots.get(slot as usize).copied()?;
-    let v = d.view();
-    // A card in a hand has no copy value: its own card and face (113.6b).
-    let hand = hand::in_hand(s.zone, zone::battlefield(g.regions().n));
-    let copies = chars::copies(v.ce_orders) && !hand;
-    let (card, face) = chars::ability_face(prog, copies, &s, v.chars, slot.into())?;
+    let (card, face) = plain::face_of(g, d, prog, slot)?;
     prog.ability(card, face, i)
 }
 
@@ -269,12 +266,8 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if afford::ruled_out_cached(cx.env.restricted_mana, ab, af) {
         return Ok(false);
     }
-    // CR 602.5d, 702.6a: timing; 601.2c/602.2b: a candidate per target.
-    if (ab.effect.timing != gx_prog::spell::Timing::Instant || !ab.effect.targets.is_empty())
-        && !targets::ready(cx, seat, slot, ab)
-    {
-        return Ok(false);
-    }
+    // Zone and `{T}` tests precede the target search: all only read (the search
+    // pulls `chars`, fresh in a listing), so the order moves no answer or counter.
     let r = cx.g.regions();
     let Some(s) = r.slots.get(slot as usize) else {
         return Ok(false);
@@ -284,6 +277,12 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     if ab.tap && !pay::can_tap(cx, slot) {
+        return Ok(false);
+    }
+    // CR 602.5d, 702.6a: timing; 601.2c/602.2b: a candidate per target.
+    if (ab.effect.timing != gx_prog::spell::Timing::Instant || !ab.effect.targets.is_empty())
+        && (afford::ruled_out_first(cx, seat, ab, af) || !targets::ready(cx, seat, slot, ab))
+    {
         return Ok(false);
     }
     // CR 602.2b, 118.3: every other cost part can be paid.
@@ -651,8 +650,10 @@ fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Err(StepError::Exec(0));
     }
     // CR 106.12a: the pool before the routine runs is what its mana is
-    // measured against, for the "tapped for mana" triggers below.
-    let pool = crate::mana::pool(cx.g, seat);
+    // measured against, for the "tapped for mana" triggers below; with none
+    // in the program `tap_for_mana` does nothing, so neither is read.
+    let heard = ab.tap && cx.env.derive.prog.has_mana_trigger();
+    let pool = heard.then(|| crate::mana::pool(cx.g, seat));
     // `ctx.active` is the active seat (CR 102.1), not the priority holder.
     let active = super::step::active(cx.g);
     let mut ctx = Context::seats(seat, active);
@@ -704,7 +705,7 @@ fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // activated, so the controller's triggered mana abilities that hear the
     // mana it produced run now, before the payment this activation serves
     // continues.
-    if ab.tap {
+    if let Some(pool) = pool {
         let produced = mana_trigger::produced(cx.g, seat, &pool);
         mana_trigger::tap_for_mana(cx, seat, src, produced)?;
     }

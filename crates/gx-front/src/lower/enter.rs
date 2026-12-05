@@ -5,7 +5,8 @@
 //! only `ModifyEvent` effects that set it tapped or add counters lowers to
 //! `Ability::Enter` ([`gx_ir::enter::Entry`]): the permanent's own entry
 //! modifiers, a self-replacement (CR 614.12). A counter amount is a
-//! constant or the X its spell was cast with (CR 107.3m).
+//! constant, the X its spell was cast with (CR 107.3m), or a count of the cards
+//! of a graveyard its controller owns (CR 122.6).
 //!
 //! A body that is one `If` whose `then` only sets it tapped and that has no
 //! `otherwise` ("enters tapped unless you control ...", CR 614.1c, 608.2c)
@@ -41,6 +42,7 @@ use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::effect::Counter;
 use gx_ir::enter::{Choose, Entry, Grant};
+use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::value::Value as Num;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
@@ -366,8 +368,25 @@ fn counter(k: &Value) -> Result<Counter, Refusal> {
     super::counter::kind(k)
 }
 
-/// A counter amount: a constant from 1 to 255, or the X of the spell the
-/// permanent was (`CastX` of the source, CR 107.3m).
+/// Whether `n` counts the cards of the entering permanent's controller's own
+/// graveyard.
+fn counts_own_yard(n: &Num) -> bool {
+    matches!(
+        n,
+        Num::Count(s) if matches!(
+            &**s,
+            ObjSet::Zone {
+                zone: Zone::Graveyard,
+                players: Some(PlayerSet::One(PlayerRef::You)),
+                ..
+            }
+        )
+    )
+}
+
+/// A counter amount: a constant from 1 to 255, the X of the spell the
+/// permanent was (`CastX` of the source, CR 107.3m), or a count of the cards
+/// of a graveyard its controller owns (CR 122.6).
 fn amount(v: &Value) -> Result<Num, Refusal> {
     match kind(v) {
         Some("Constant") => args(v)
@@ -377,6 +396,13 @@ fn amount(v: &Value) -> Result<Num, Refusal> {
             .map(Num::Fixed)
             .ok_or_else(|| shape("enter counter amount")),
         Some("CastX") if kind(args(v)) == Some("Source") => Ok(Num::X),
+        // CR 122.6, 614.1c: "for each Zombie card in your graveyard", the
+        // objects of a graveyard its controller owns, counted as it enters
+        // (CR 614.12). Any other count or zone keeps its refusal.
+        Some("CountObjects") => match filter::number(v) {
+            Ok(n @ Num::Count(_)) if counts_own_yard(&n) => Ok(n),
+            _ => Err(shape("enter counter amount")),
+        },
         _ => Err(shape("enter counter amount")),
     }
 }

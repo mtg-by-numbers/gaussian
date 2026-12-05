@@ -31,6 +31,7 @@ use gx_state::store::ObjRef;
 use gx_view::derive::{Program, View};
 
 use super::{DEST, MAX, PICKED, SEAT, SET, byte, has, kind};
+use crate::act::entering::chapter::READ_AHEAD_LINK;
 use crate::chosen::{
     CHOSEN_COLOUR_LINK, CHOSEN_SIZE_LINK, CHOSEN_TYPE_LINK, CHOSEN_WORD_LINK, WORD_COUNT, colour,
 };
@@ -89,6 +90,11 @@ pub(super) fn any_candidate(prog: &dyn Program, link: u16) -> bool {
     if link == CHOSEN_WORD_LINK || link == CHOSEN_SIZE_LINK {
         return WORD_COUNT > 0;
     }
+    // CR 702.155b: a Saga with read ahead has a final chapter number of 1 or
+    // more (staging checks it), so 1 to that number is never empty.
+    if link == READ_AHEAD_LINK {
+        return true;
+    }
     (1..type_end(prog)).any(|id| is_type(prog, id))
 }
 
@@ -118,6 +124,15 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let at = f.at as usize;
     let prog = cx.env.derive.prog;
     let k = byte(cx.g, at + super::CKIND) & 0x0f;
+    // CR 702.155b: read ahead offers chapter 1 up to the final chapter number.
+    if let Some(n) = ahead_n(cx, at) {
+        for i in 0..u32::from(n) {
+            if !sink.push(code(class::CHOOSE, i)) {
+                return;
+            }
+        }
+        return;
+    }
     if k == kind::COLOUR {
         for i in 0..u32::from(colour::COUNT) {
             if !sink.push(code(class::CHOOSE, i)) {
@@ -141,6 +156,21 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
 }
 
+/// The number of chapters the entry choice in the frame at `at` offers when it
+/// is a read-ahead choice (CR 702.155b), read from the `Replace` frame it
+/// answers; `None` for any other entry choice.
+fn ahead_n<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> Option<u8> {
+    if byte(cx.g, at + super::CKIND) & 0x0f != kind::WORD {
+        return None;
+    }
+    let dest = cx.read(at + DEST, 2) as u16;
+    let g = cx.frame(dest)?;
+    super::super::replace::ahead_chapters(cx, g)
+}
+
 /// Answers frame `f` with `action`: `CHOOSE | id` for a legal subtype id or
 /// colour index records `id` in the pick set and counts the pick; anything
 /// else (including `DONE`) is out of range.
@@ -150,6 +180,13 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     action: u32,
 ) -> Result<(), StepError> {
     let at = usize::from(f.at);
+    if let Some(n) = ahead_n(cx, at) {
+        if class_of(action) != class::CHOOSE || arg_of(action) >= u32::from(n) {
+            return Err(StepError::OutOfRange);
+        }
+        cx.set(at + SET, 4, u64::from(arg_of(action)))?;
+        return cx.set(at + PICKED, 1, 1);
+    }
     let link = mark_link(byte(cx.g, at + super::CKIND) & 0x0f);
     if class_of(action) != class::CHOOSE || !legal(cx.env.derive.prog, link, arg_of(action)) {
         return Err(StepError::OutOfRange);

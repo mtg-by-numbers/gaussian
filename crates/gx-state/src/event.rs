@@ -50,12 +50,13 @@ pub mod kinds {
     pub const K_LIFE: u128 = K::GainLife.mask() | K::LoseLife.mask();
     /// `AddCounters`, `RemoveCounters`.
     pub const K_COUNTERS: u128 = K::AddCounters.mask() | K::RemoveCounters.mask();
-    /// `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat`, `CombatSnap`
-    /// (03 "Event groups"; F27).
+    /// `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat`, `CombatSnap`,
+    /// `ReselectAttack` (03 "Event groups"; F27).
     pub const K_COMBAT: u128 = K::DeclareAttacker.mask()
         | K::DeclareBlocker.mask()
         | K::RemoveFromCombat.mask()
-        | K::CombatSnap.mask();
+        | K::CombatSnap.mask()
+        | K::ReselectAttack.mask();
     /// `TurnBegin`, `StepBegin`, `StepEnd`.
     pub const K_TURN: u128 = K::TurnBegin.mask() | K::StepBegin.mask() | K::StepEnd.mask();
     /// `CastCommitted`, `PushAbility`.
@@ -82,8 +83,18 @@ pub mod tally {
     pub const CASTS: usize = 3;
     /// Commander casts (CR 903.8).
     pub const COMMANDER_CASTS: usize = 4;
+    /// Creatures this seat owned that died this turn: put into a graveyard
+    /// from the battlefield (CR 700.4); a token counts (CR 111.7, 704.5d).
+    /// No writer yet: the fold cannot see types; brief M1P-0c2 adds one.
+    pub const CREATURES_DIED: usize = 5;
+    /// Damage dealt to this seat as a player this turn, the amount summed and
+    /// saturating (CR 120.3a).
+    pub const DAMAGE_TAKEN: usize = 6;
+    /// Nonland permanents that entered the battlefield under this seat's
+    /// control this turn, one each. No writer yet (brief M1P-0c2).
+    pub const NONLAND_ENTERED: usize = 7;
     /// The first id the `Tally` kind may write.
-    pub const FIRST: usize = 5;
+    pub const FIRST: usize = 8;
     /// The first `HISTORY` id (combat and `Act` history).
     pub const HISTORY_FROM: usize = 48;
     /// Ids per seat.
@@ -95,7 +106,7 @@ pub mod tally {
             LIFE_GAINED | LIFE_LOST => facet::LIFE_TALLY,
             DRAWS => facet::DRAW_TALLY,
             CASTS | COMMANDER_CASTS => facet::CAST_TALLY,
-            FIRST..HISTORY_FROM => facet::TALLY,
+            CREATURES_DIED..=NONLAND_ENTERED | FIRST..HISTORY_FROM => facet::TALLY,
             HISTORY_FROM..COUNT => facet::HISTORY,
             _ => facet::ALL,
         }
@@ -168,7 +179,7 @@ pub mod designation {
     /// `ZoneMove` (CR 400.7).
     pub const PROTECTOR: u8 = 11;
 
-    // Ids 12 to 44 belong to the facts registry (`crate::facts::id`): the
+    // Ids 12 to 45 belong to the facts registry (`crate::facts::id`): the
     // object designations of the facts word and the seat facts (D-ARCH1).
     pub use crate::facts::id::*;
 }

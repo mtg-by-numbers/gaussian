@@ -23,7 +23,7 @@ use crate::sim::{Config, MAX_CANDIDATES, Root, SEATS, SearchCtx, Stop, world_ind
 
 use super::Outcome;
 use super::key::Cands;
-use super::macros::{declaration, macro_candidates};
+use super::macros::{Variant, declaration, macro_candidates};
 use super::node::{NONE, Tree};
 use super::pay::{self, Ask, Buf, Plans};
 use super::tt::Tt;
@@ -92,6 +92,18 @@ struct Sim {
     ord: u32,
     /// Decisions the walks answered.
     spent: u32,
+}
+
+impl Sim {
+    /// The candidate cap at a point `seat` answers: the searching seat's own
+    /// cap, an opponent's `opponent_limit` clamped to `1..=cap`.
+    fn cap_for(&self, seat: u8) -> usize {
+        if seat == self.searching {
+            self.cap
+        } else {
+            usize::from(self.cfg.opponent_limit).clamp(1, self.cap)
+        }
+    }
 }
 
 /// The root's candidates and the payment plans their lead cast's edges stand
@@ -244,7 +256,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 out.stalled += 1;
             }
         }
-        self.choose(r0, &rp.cands, &mut out);
+        self.choose(r0, &rp.cands, &rp.plans, &mut out);
         out.plan_merged += u32::from(rp.plans.merged);
         out
     }
@@ -333,12 +345,16 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             *k = c.key;
         }
         out.variant = rc.c[0].variant;
+        out.root_plans = rc
+            .as_slice()
+            .iter()
+            .fold(0, |n, c| n + u8::from(c.variant == Some(Variant::Plan)));
         (rc.n >= 2).then_some(RootPoint { cands: rc, plans })
     }
 
     /// The root edge with the most visits, ties to candidate order; the base
     /// answer after a stop or with nothing scored.
-    fn choose(&self, r0: u32, rc: &Cands, out: &mut Outcome) {
+    fn choose(&self, r0: u32, rc: &Cands, plans: &Plans, out: &mut Outcome) {
         out.nodes = self.tree.len();
         out.root_value = self.tree.sum(r0);
         let mut best: Option<(u32, usize)> = None;
@@ -357,6 +373,9 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             Some((n, i)) if n > 0 && !out.stopped && out.scored > 0 => {
                 out.choice = rc.c[i].code;
                 out.variant = rc.c[i].variant;
+                if out.variant == Some(Variant::Plan) {
+                    out.plan = plans.get(rc.c[i].key.state()).copied();
+                }
             }
             _ => {
                 out.choice = out.base;

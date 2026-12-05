@@ -169,6 +169,9 @@ fn class(e: &TriggerEvent) -> Class {
         // The same engine event as a plain attack, so an alternative pair of
         // the two is never provably disjoint (CR 508.3a, 603.2c).
         T::AttacksDefender { .. } => Class::Other(0),
+        // Seam M1Z-14: a player's declaration of attackers is the same
+        // declaration (CR 508.1).
+        T::AttacksWith { .. } => Class::Other(0),
         T::Blocks(_) => Class::Other(1),
         T::BecomesTapped(_) => Class::Other(2),
         // CR 106.12a: a tap for mana is a `Tap` too (605.1b), so it is the
@@ -194,6 +197,8 @@ fn class(e: &TriggerEvent) -> Class {
         T::Transforms(_) => Class::Other(14),
         T::UnlocksThisDoor | T::FullyUnlocks(_) => Class::Other(15),
         T::Mutates(_) => Class::Other(16),
+        // CR 701.6a: a countered spell is its own occurrence (CORE-5).
+        T::Countered { .. } => Class::Other(17),
         // CR 603.2: "the Nth time each turn" hears its inner event, so it is
         // never provably disjoint from another alternative on that event.
         T::NthEachTurn(inner, _) | T::OnceEachTurn(inner) => class(inner),

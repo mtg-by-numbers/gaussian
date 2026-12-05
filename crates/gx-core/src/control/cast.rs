@@ -17,7 +17,7 @@
 //! | 6 | mana window: mana abilities, then pay | 601.2g, 605.3a |
 //! | 7 | pay: the pool pays the plan, else rollback | 601.2h |
 //! | 8 | become cast: `CastCommitted`, close the mark, priority to the caster | 601.2i, 117.3c |
-//! | 9 | costs: the alternative cost's tap part (run after 5, before 6) | 601.2b, 601.2h |
+//! | 9 | costs: the alternative cost's tap part, a paid kicker's sacrifice (run after 5, before 6) | 601.2b, 601.2h, 702.33a |
 //!
 //! Stage 6 is the mana window (601.2g): when the caster has a mana ability
 //! (the compile-time bit, 605.1a) it may activate, a `Choose`-class decision
@@ -58,6 +58,7 @@ mod flash;
 mod flex;
 mod gift;
 mod kick;
+mod kick_cost;
 pub(crate) mod legend;
 mod list_help;
 pub(crate) mod modes;
@@ -76,7 +77,7 @@ pub use targets::targets_of;
 mod begin;
 mod resolving;
 pub use begin::{Ready, begin, open, prepare, push_spell};
-use candidates::{candidates, targets_feasible};
+use candidates::listed;
 pub use resolving::{
     begin_new_targets, begin_resolving, begin_resolving_as, begin_resolving_transformed, flag,
 };
@@ -209,6 +210,8 @@ struct Listing<const MODS: bool, const FLEX: bool> {
     paid: Option<(u16, u8, bool)>,
     /// The battlefield's cost modifiers for the seat, once a card needs them.
     active: Option<costmods::Active>,
+    /// The cells-only walk was tried before any target search, to pay first (`list_help`).
+    tried: bool,
 }
 
 impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
@@ -220,6 +223,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             full: None,
             paid: None,
             active: None,
+            tried: false,
         }
     }
 
@@ -335,12 +339,12 @@ fn castable_card<
     };
     // The printed checks and locked total depend only on (card, face) and the
     // board (fixed within a listing), so a second copy in hand reuses the
-    // previous answer and only re-checks target feasibility when payable.
+    // previous answer and re-checks only targets its own slot can change.
     if !command
         && let Some((c, f, ok)) = memo.paid
         && (c, f) == (card, face)
     {
-        return Ok(ok && targets_feasible(cx, &spell, slot, seat)?);
+        return Ok(ok && candidates::feasible_again(cx, &spell, slot, seat)?);
     }
     // CR 601.3, 117.1a: a face's turn bound refuses the cast until the seat's
     // own turns begun reach it. The `has_casting` flag pays for the record read.
@@ -369,9 +373,13 @@ fn castable_card<
     {
         return Ok(false);
     }
+    if !MODS && !FLEX && !command && list_help::cells_first(cx, memo, seat, spell.x) {
+        return list_help::pay_first(cx, memo, seat, (slot, card, face), &spell);
+    }
     // CR 700.2a: a modal spell whose every target is not to be had may still
     // have a mode whose targets are.
-    if !targets_feasible(cx, &spell, slot, seat)? {
+    let mut spell = spell;
+    if !candidates::feasible_priced(cx, &mut spell, slot, seat)? {
         return Ok(false);
     }
     // 601.2f, 118.7: with cost modifiers the total is the battlefield's.
@@ -401,22 +409,16 @@ fn castable_card<
     {
         return Ok(ok);
     }
-    // Single flag-gated admission mask read (returns 0 when no restricted mana
-    // is in the program) so the listing avoids splitting `mana::pays` (#791).
-    let admit = super::admit::listing_spell(cx, (card, face), None);
     // 903.8: a commander cast from the command zone pays its tax, so its
     // answer is its own and is never shared with a copy in hand.
     if command {
+        // One flag-gated admission mask read (0 with no restricted mana, #791).
+        let admit = super::admit::listing_spell(cx, (card, face), None);
         let tax = super::commander::tax(cx.g, slot);
         let t = total::with_generic(locked_total(&spell, &red), tax);
         return convoke::pays(cx, seat, (card, face), memo.supply(), &t, admit);
     }
-    let t = locked_total(&spell, &red);
-    let ok = memo.pays(&t, admit)
-        || (cx.env.has_casting
-            && convoke::pays_slow(cx, seat, (card, face), memo.supply(), &t, admit)?);
-    memo.paid = Some((card, face, ok));
-    Ok(ok)
+    list_help::pays_plain(cx, memo, seat, (card, face), &spell, &red)
 }
 
 fn obj<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -656,10 +658,10 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let Some(spell) = spell_of(cx.g, prog, o.slot) else {
         return Ok(());
     };
-    if let Some(spec) = spell.targets.get(i) {
-        let by = controller(cx.g, o);
+    if i < spell.targets.len() {
+        let (by, ts) = (controller(cx.g, o), (spell.targets, i));
         // A view-pool stall reaches `step` counted, never a 0-option list (D5).
-        candidates(cx, spec, o.slot, (by, 0), |c| {
+        listed(cx, ts, (o.slot, spell.modes == 0), (by, 0), |c| {
             sink.push(code(class::CHOOSE, c));
             true
         })?;

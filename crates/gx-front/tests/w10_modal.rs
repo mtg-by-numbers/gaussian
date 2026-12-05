@@ -156,7 +156,7 @@ fn targets_are_concatenated_and_renumbered() {
     ));
     assert!(matches!(
         m.modes[2].1.as_slice(),
-        [Effect::Destroy(ObjSet::One(ObjRef::Target(2)))]
+        [Effect::DestroyNoRegen(ObjSet::One(ObjRef::Target(2)))]
     ));
 }
 

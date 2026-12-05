@@ -157,7 +157,7 @@ TKIND     := player | creature | permanent | spell | any
            | player-or-planeswalker | graveyard-card
 WHERE     := you-control | opponent-controls | you-own | another
            | "power<="N | "power>="N | "subtype" NAME | "not-subtype" NAME
-           | commander | not-source-card
+           | commander | not-source-card | source-card
 SUBOP     := add-subtype | remove-subtype | set-subtype
 SCOPE     := this | attached | yours | others-yours | opponents | all
            | self | creatures | your-creatures | other-creatures
@@ -427,7 +427,8 @@ count, so every occurrence fires the trigger.
 its owner's graveyard, so a `where` word names whose. `where you-own` is the
 owner patch (108.3), `where another` the source atom (`NE`: not the ability's
 source), `where not-source-card` the source-card atom (`NE`: not the card the
-source became, in whatever zone it is now; 400.7e, 603.6c), `where subtype NAME`
+source became, in whatever zone it is now; 400.7e, 603.6c), `where source-card` its
+`EQ` (the card itself, a filter word of a loop over a zone; 400.7, 603.10a), `where subtype NAME`
 and `not-subtype NAME` the subtype atom, `where commander` the commander atom
 (CR 903.3: the seat's designated card, never a token or a copy of one, 903.3a).
 `target spell` is a spell or ability on the stack, never the one targeting
@@ -507,12 +508,60 @@ abilities, keyword shorthands, linked abilities): a hand-written def never runs
   (`toggle::with`), so a run is deterministic and tests do not see each other's.
   Each mutant of the `cr_compile*` groups names its toggle
   (`Mutation::compile_toggle`).
+- **Engine points.** `gx_state::mutant::on("name")` guards a one-line wrong
+  branch in `gx-state`, `gx-view` or `gx-core`. A group file with the `+ POINTS`
+  mark declares a `POINTS` table naming the point each variant turns on
+  (`Mutation::engine_point`; `None` for the real engine and for other groups), and
+  `CoreEngine` runs each `Engine` call (`setup`, `tape`, `apply`, `observe`,
+  `open_decision`) and `views_off_rebuild` inside `gx_state::mutant::with`, so a
+  point is on for that call only, on that thread. Points are live only with debug
+  assertions; in a release build `on` is the constant `false` and `with` just runs
+  its closure, so bench rows do not move. The scoped check panics ("engine points
+  are compiled out") rather than pass when it runs in a release build. The groups
+  so far: `eng_faces` (the face question of a cast made by a resolving effect) and `eng_backfill` (the commander return that is not recorded, CR 903.9a, and the hone count forced to one, CR 122.1j). A static check (`tools/static/mutant_points.py`, in the gate's static group) requires every `on(..)` site to have its `POINTS` row and a literal name, and a release-binary scan after the bench regression step requires that no point name survives in the measured `gx-bench` binary; `gx-ledger` refuses a point that is compiled out.
 
 Template for a compile-time rule: one scenario on a real card by Oracle id, and
 one compile toggle (a one-line wrong branch in `gx-front` or `gx-compile` behind
 `toggle::on("name")`) as a `SCOPED` mutant row of a `cr_compile*` group (variant,
 `toggle` arm, row, `HOMES`). The ledger proof rule is unchanged: the mutant must
 fail the scenario at an `[expect]` fact.
+
+Template for a rule proven by an engine point: one scenario, and one point (a
+one-line wrong branch behind `gx_state::mutant::on("name")` at the rule's site in
+`gx-core`, one name and one site) as a variant of a `+ HOMES + SCOPED + POINTS`
+group: the variant, its `POINTS` row, its `SCOPED` row (CR ids the scenario cites,
+the stems that must fail) and its `HOMES` row. `CoreEngine` scopes the point with
+`with` for each engine call, and the `LIVE` guard in `corpus/scoped.rs` keeps a
+release build from passing the row. The proof rule is unchanged: the mutant must
+fail the scenario at an `[expect]` fact.
+
+#### Stall repros from saved state
+
+A capacity stall is a property of a game, so a scenario cannot hold it. The
+`stall_repro` test of `gx-bench` (`crates/gx-bench/tests/stall_repro.rs`)
+keeps each stall the four-deck soak found as a file: the state blob
+([12](12-state-blob.md)) of the store at the decision just before the stall,
+that decision (seat, kind, legal-list length) with the answer the game gave,
+and the Oracle ids of the program's cards in card-id order
+(`stall_repro/blob.rs`, magic `GXSR`). The file holds no card name, and its
+name carries the fingerprint of the card pool it was recorded on.
+
+- **The gate** (`the_stalls_replay_from_state_blobs`) decodes the store, links
+  a program of those Oracle ids alone, checks that the decoded store poses the
+  recorded decision, applies the recorded answer and expects the recorded
+  outcome, twice, for determinism. It reads no deck list, no stand-ins and no
+  seed, so a card change elsewhere in the four decks cannot move it.
+- **A file this build cannot read** (another store schema or file format, a
+  truncated file, a blob that does not decode, cards that no longer link or
+  take the recorded ids) fails the gate with the command that records again,
+  never a silent pass. The file keeps the `IR_VERSION` it was recorded at as
+  information only: the program is rebuilt from the Oracle ids by this build's
+  compiler, and a moved outcome names the version change.
+- **The recorder** (`the_sweeps_seeds_replay`, ignored) plays every case from
+  its seed over the live card pool and must match each recorded outcome. The
+  pool fingerprint it prints is information: a pool change moves the seed
+  games (a stall that is gone becomes `Ends`) and leaves the blob gate as it
+  was. `STALL_RECORD=1` rewrites the repro files.
 
 #### Decisions
 

@@ -194,6 +194,19 @@ impl RealWorld {
 }
 
 impl RealWorld {
+    /// The seats `d`'s legal list names as `Choose` operands (bit `s` for
+    /// seat `s`), for a trace: a player target names only the seats it lists
+    /// (CR 115.1, 702.11d: a player with hexproof is not listed for an
+    /// opponent's spell).
+    pub fn listed_seats(&mut self, d: &Decision) -> u16 {
+        let mut codes = [0u32; 512];
+        let n = self.list(d, &mut codes);
+        codes[..n]
+            .iter()
+            .filter(|&&x| class_of(x) == class::CHOOSE && arg_of(x) < 16)
+            .fold(0, |m, &x| m | 1 << arg_of(x))
+    }
+
     /// A `Choose` that is not a mana window: the first listed option, except
     /// a target (CR 601.2c, 115.1): an opponent seat if one is listed, else an
     /// object an opponent owns, else any listed option, one of them drawn by

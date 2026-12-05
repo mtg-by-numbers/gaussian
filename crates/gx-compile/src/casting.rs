@@ -18,6 +18,7 @@ use crate::filter::{Refusal, Subtypes};
 use gx_ir::casting::{Casting, FlashCost};
 use gx_ir::cost::CostPart;
 use gx_ir::effect::Mana;
+use gx_ir::filter::ObjSet;
 use gx_prog::casting::{self as prog, flag};
 use gx_prog::spell::{GENERIC, Pips};
 
@@ -148,30 +149,7 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         },
         Casting::Affinity(t) => counted(flag::PER_TYPE, 1u16 << crate::filter::type_bit(*t), 0),
         Casting::AffinitySubtype(s) => counted(flag::PER_TYPE, 0, st.id(s)?),
-        Casting::Kicker(m) => {
-            // CR 702.33: at most two kicker costs, never beside a multikicker.
-            if rows.records.iter().filter(|r| r.kicker()).count() >= 2
-                || rows.records.iter().any(prog::Casting::multikicker)
-            {
-                return Err("engine:kicker count".into());
-            }
-            prog::Casting {
-                flags: flag::KICK,
-                pips: pips_of(m)?,
-                ..Default::default()
-            }
-        }
-        // CR 702.33c: one multikicker record a face, never beside a kicker.
-        Casting::Multikicker(m) => {
-            if rows.records.iter().any(prog::Casting::is_kick) {
-                return Err("engine:kicker count".into());
-            }
-            prog::Casting {
-                flags: flag::MULTI,
-                pips: pips_of(m)?,
-                ..Default::default()
-            }
-        }
+        Casting::Kicker(_) | Casting::Multikicker(_) | Casting::KickerCost(_) => kick(x, st, rows)?,
         Casting::ReduceByPower(t) => {
             counted(flag::PER_POWER, 1u16 << crate::filter::type_bit(*t), 0)
         }
@@ -202,7 +180,12 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         }
         // CR 601.2b, 118.9: one card offers one alternative cost.
         Casting::AlternativeCost(c) => {
-            if rows.records.iter().any(prog::Casting::alternative) {
+            // A kicker's sacrifice leg is paid by the same stage, one leg a cast.
+            if rows
+                .records
+                .iter()
+                .any(|r| r.alternative() || r.alt.kind != 0)
+            {
                 return Err("engine:alternative cost".into());
             }
             alternative(c, st)?
@@ -223,4 +206,87 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     }
     rows.records.push(r);
     Ok(())
+}
+
+/// The record of a kicker cost with a sacrifice (CR 702.33a, 118.3): its one
+/// optional mana part becomes `pips`, its one sacrifice of permanents the
+/// caster controls becomes `alt`, and any other part refuses the face.
+fn kick_cost(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::Casting, Refusal> {
+    let mut pips: Pips = [0; 8];
+    let mut alt = None;
+    for part in &c.parts {
+        match part {
+            CostPart::Mana(m)
+                if alt.is_none() && pips == [0; 8] && m.x == 0 && m.flex.is_empty() =>
+            {
+                pips = crate::layout::pips(m);
+            }
+            CostPart::Sacrifice {
+                set: ObjSet::Zone { .. },
+                count,
+            } if alt.is_none() && *count > 0 => {
+                let l = crate::layout::parts::leg(part, st)?;
+                // "Another" would leave the source out; a spell has none.
+                if l.kind != gx_prog::spell::leg::SACRIFICE {
+                    return Err("engine:kicker non-mana cost".into());
+                }
+                alt = Some(l);
+            }
+            _ => return Err("engine:kicker non-mana cost".into()),
+        }
+    }
+    let alt = alt.ok_or_else(|| "engine:kicker non-mana cost".to_owned())?;
+    Ok(prog::Casting {
+        flags: flag::KICK,
+        pips,
+        alt,
+        ..Default::default()
+    })
+}
+
+/// The record of a kicker or multikicker `x` (CR 702.33a-c) beside the face's
+/// earlier `rows`.
+fn kick(x: &Casting, st: &Subtypes, rows: &Rows) -> Result<prog::Casting, Refusal> {
+    Ok(match x {
+        Casting::Kicker(m) => {
+            // CR 702.33: at most two kicker costs, never beside a multikicker.
+            if rows.records.iter().filter(|r| r.kicker()).count() >= 2
+                || rows.records.iter().any(prog::Casting::multikicker)
+            {
+                return Err("engine:kicker count".into());
+            }
+            prog::Casting {
+                flags: flag::KICK,
+                pips: pips_of(m)?,
+                ..Default::default()
+            }
+        }
+        // CR 702.33c: one multikicker record a face, never beside a kicker.
+        Casting::Multikicker(m) => {
+            if rows.records.iter().any(prog::Casting::is_kick) {
+                return Err("engine:kicker count".into());
+            }
+            prog::Casting {
+                flags: flag::MULTI,
+                pips: pips_of(m)?,
+                ..Default::default()
+            }
+        }
+        // CR 702.33a, 118.3, 601.2h: a kicker whose cost sacrifices permanents,
+        // with the mana part (if any) in `pips` and the sacrifice as the
+        // record's `alt` leg, which stage `COSTS` pays when the kick is paid.
+        Casting::KickerCost(c) => {
+            // At most two kickers, never beside a multikicker; one sacrifice
+            // a face (the stage pays one leg), never beside an alternative
+            // cost's own leg.
+            if rows.records.iter().filter(|r| r.kicker()).count() >= 2
+                || rows.records.iter().any(prog::Casting::multikicker)
+                || rows.records.iter().any(|r| r.alt.kind != 0)
+            {
+                return Err("engine:kicker count".into());
+            }
+            kick_cost(c, st)?
+        }
+        _ => return Err("engine:kicker".into()),
+    })
 }

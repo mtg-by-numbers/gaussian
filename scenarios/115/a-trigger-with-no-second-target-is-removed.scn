@@ -1,0 +1,38 @@
+# A triggered ability with "target creature and another target creature"
+# whose second target has no candidate other than the first is removed from
+# the stack as it would be put there (CR 603.3d, 115.3): the only creature is
+# the one that entered, so nothing is asked.
+scenario a-trigger-with-no-second-target-is-removed
+cites 115.3 603.3d
+source cr-rule 603.3d
+seats 2
+format duel
+tag trigger target
+def "Twin Herald" creature 1/1 triggered enters this "DEAL_DAMAGE ctx.self, r0, #2; DEAL_DAMAGE ctx.self, r1, #2; RET" target creature target creature where another-target-0
+def "Twin Drain" instant cost {0} target creature target creature does "DESTROY r0; DESTROY r1; RET"
+
+[setup]
+card p1 hand "Twin Drain" as @drain
+card p1 hand "Twin Herald" as @herald
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @herald battlefield
+
+[expect]
+decision p1 priority main1
+zone @herald battlefield
+count p1 stack 0
+
+# The same object can be chosen once for each instance of the word "target"
+# (CR 115.3): both of the spell's targets are the one creature.
+[actions]
+p1 cast @drain target @herald target @herald
+p1 pass
+p2 pass
+
+[expect]
+zone @herald graveyard

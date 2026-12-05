@@ -5,8 +5,8 @@
 //! Design: module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::{
-    LOWERED, LOWERED_PREFIX, Lowered, Refusal, SOURCE, Verdicts, census_out, effects, families,
-    judge, mech, statics, tokens,
+    LOWERED, LOWERED_PREFIX, Lowered, Refusal, SOURCE, Verdicts, census_out, effects,
+    faces::judge_card, families, mech, statics, tokens,
 };
 use crate::census::Schema;
 use crate::ogram::{FaceRec, Release};
@@ -17,7 +17,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 const HEADER_MAGIC: &str = "gx-cache";
-const HEADER_VERSION: &str = "1";
+const HEADER_VERSION: &str = "2";
+/// What every sealed cache file's header line starts with.
+pub(super) const HEADER_PREFIX: &str = "gx-cache 2 ";
 const MAX_TMP_ATTEMPTS: usize = 16;
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -57,6 +59,7 @@ pub const LOWER_SOURCES: &[(&str, &str)] = &[
     ("case.rs", include_str!("case.rs")),
     ("class.rs", include_str!("class.rs")),
     ("cmdr.rs", include_str!("cmdr.rs")),
+    ("transform.rs", include_str!("transform.rs")),
     ("costred.rs", include_str!("costred.rs")),
     ("counter.rs", include_str!("counter.rs")),
     ("cycling.rs", include_str!("cycling.rs")),
@@ -65,6 +68,7 @@ pub const LOWER_SOURCES: &[(&str, &str)] = &[
     ("dmgtrig.rs", include_str!("dmgtrig.rs")),
     ("effects.rs", include_str!("effects.rs")),
     ("evict.rs", include_str!("evict.rs")),
+    ("faces.rs", include_str!("faces.rs")),
     ("enter.rs", include_str!("enter.rs")),
     ("families.rs", include_str!("families.rs")),
     ("filter.rs", include_str!("filter.rs")),
@@ -109,11 +113,43 @@ pub const LOWER_SOURCES: &[(&str, &str)] = &[
     ("lanes/m1_z10.rs", include_str!("lanes/m1_z10.rs")),
     ("lanes/m1_z12.rs", include_str!("lanes/m1_z12.rs")),
     ("lanes/m1_z13.rs", include_str!("lanes/m1_z13.rs")),
+    ("lanes/m1_z14.rs", include_str!("lanes/m1_z14.rs")),
     ("lanes/core_link.rs", include_str!("lanes/core_link.rs")),
     ("lanes/core_word.rs", include_str!("lanes/core_word.rs")),
     ("lanes/core_copy.rs", include_str!("lanes/core_copy.rs")),
     ("lanes/core_trig.rs", include_str!("lanes/core_trig.rs")),
     ("lanes/core_value.rs", include_str!("lanes/core_value.rs")),
+    ("lanes/m1p_impulse.rs", include_str!("lanes/m1p_impulse.rs")),
+    ("lanes/m1p_look.rs", include_str!("lanes/m1p_look.rs")),
+    ("lanes/m1p_reveal.rs", include_str!("lanes/m1p_reveal.rs")),
+    ("lanes/m1p_permit.rs", include_str!("lanes/m1p_permit.rs")),
+    ("lanes/m1p_raid.rs", include_str!("lanes/m1p_raid.rs")),
+    ("lanes/m1p_history.rs", include_str!("lanes/m1p_history.rs")),
+    ("lanes/m1p_copytok.rs", include_str!("lanes/m1p_copytok.rs")),
+    ("lanes/m1p_created.rs", include_str!("lanes/m1p_created.rs")),
+    ("lanes/m1p_dmgrepl.rs", include_str!("lanes/m1p_dmgrepl.rs")),
+    (
+        "lanes/m1p_zonerepl.rs",
+        include_str!("lanes/m1p_zonerepl.rs"),
+    ),
+    ("lanes/m1p_loyalty.rs", include_str!("lanes/m1p_loyalty.rs")),
+    ("lanes/m1p_combat.rs", include_str!("lanes/m1p_combat.rs")),
+    (
+        "lanes/m1p_counters.rs",
+        include_str!("lanes/m1p_counters.rs"),
+    ),
+    ("lanes/m1p_kw.rs", include_str!("lanes/m1p_kw.rs")),
+    ("lanes/m1p_fight.rs", include_str!("lanes/m1p_fight.rs")),
+    ("lanes/m1p_addcost.rs", include_str!("lanes/m1p_addcost.rs")),
+    ("lanes/m1p_costred.rs", include_str!("lanes/m1p_costred.rs")),
+    ("lanes/m1p_mana.rs", include_str!("lanes/m1p_mana.rs")),
+    ("lanes/m1p_subject.rs", include_str!("lanes/m1p_subject.rs")),
+    ("lanes/m1p_targets.rs", include_str!("lanes/m1p_targets.rs")),
+    ("lanes/m1p_delayed.rs", include_str!("lanes/m1p_delayed.rs")),
+    ("lanes/m1p_small.rs", include_str!("lanes/m1p_small.rs")),
+    ("lanes/m1p_count.rs", include_str!("lanes/m1p_count.rs")),
+    ("lanes/m1p_choose.rs", include_str!("lanes/m1p_choose.rs")),
+    ("lanes/m1p_yard.rs", include_str!("lanes/m1p_yard.rs")),
     ("library.rs", include_str!("library.rs")),
     ("library/look.rs", include_str!("library/look.rs")),
     ("mana.rs", include_str!("mana.rs")),
@@ -127,6 +163,8 @@ pub const LOWER_SOURCES: &[(&str, &str)] = &[
     ("replace.rs", include_str!("replace.rs")),
     ("rule.rs", include_str!("rule.rs")),
     ("sacrifice.rs", include_str!("sacrifice.rs")),
+    ("saga.rs", include_str!("saga.rs")),
+    ("split.rs", include_str!("split.rs")),
     ("statics.rs", include_str!("statics.rs")),
     ("tokens.rs", include_str!("tokens.rs")),
     ("yard_cast.rs", include_str!("yard_cast.rs")),
@@ -310,7 +348,7 @@ fn cache_key(inputs: &KeyInputs<'_>) -> String {
     )
 }
 
-/// Prepends a `gx-cache 1 <lines> <sha256-hex>\n` header to `body`, where
+/// Prepends a `gx-cache 2 <lines> <sha256-hex>\n` header to `body`, where
 /// `<lines>` is the count of `\n`-terminated lines in `body` and the digest is
 /// the SHA-256 of `body`.
 pub fn seal(body: &[u8]) -> Vec<u8> {
@@ -428,14 +466,21 @@ pub(super) fn read_lowered_cache(
     };
     let schema = Schema::new(&rel.schema).ok_or(crate::ogram::Error::Pin("schema types"))?;
     let mut out = Vec::new();
+    // A card's face lines are consecutive, in face order (CR 712.1).
+    let mut card: Vec<FaceRec> = Vec::new();
     for line in body.split(|&c| c == b'\n').filter(|l| !l.is_empty()) {
         let Ok(v) = crate::json::parse(line) else {
             return Ok(None);
         };
         let f = FaceRec::of(v);
-        if let Ok(l) = judge(&schema, &f) {
-            out.push(l);
+        if card.first().is_some_and(|p| p.oracle_id != f.oracle_id) {
+            out.extend(judge_card(&schema, &card.iter().collect::<Vec<_>>()).ok());
+            card.clear();
         }
+        card.push(f);
+    }
+    if !card.is_empty() {
+        out.extend(judge_card(&schema, &card.iter().collect::<Vec<_>>()).ok());
     }
     Ok((!out.is_empty()).then_some(out))
 }
@@ -497,7 +542,7 @@ mod key_tests {
         assert_ne!(base, cache_key(&schema));
 
         let mut header = live_inputs(&k);
-        header.header_version = "2";
+        header.header_version = "3";
         assert_ne!(base, cache_key(&header));
     }
 

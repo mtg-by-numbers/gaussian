@@ -103,7 +103,9 @@
 //!    with. Surplus mana a multi-mana source adds stays in the pool. A source
 //!    whose mana ability costs `{T}` and sacrificing itself (CR 605.1a, 701.21a)
 //!    is a candidate only when no set without one pays, and a set uses each
-//!    such source once (CR 601.2g-h).
+//!    such source once (CR 601.2g-h). "Untapped sources" includes a permanent
+//!    that the same cost will sacrifice: its mana ability may be activated
+//!    before costs are paid (CR 601.2g before 601.2h; 602.2b).
 //!
 //! 2a. In a followed run the follower does not apply this rule. It pays exactly the leader's `M`
 //! steps, in order, through its own offered options, and stops with `X follow` when it cannot. The
@@ -112,6 +114,10 @@
 //! 3. A decision with one option is elided (glossary: decision elision) and
 //!    counted.
 //! 4. Attackers and blockers are asked one creature at a time in ascending ref.
+//!    A BLOCK or ATTACK option is offered only if a legal declaration can
+//!    follow from it given the picks already made, a NO pick being final
+//!    (a menace attacker with no blocker yet is offered BLOCK only while an
+//!    unasked creature can be its second blocker, CR 509.1b, 702.111b).
 //! 5. Cast choices follow CR 601.2 order: modes, X, targets in order, division.
 //! 6. Trigger order is one placement per decision.
 //! 7. Within one attack or block declaration, every bot view is the state

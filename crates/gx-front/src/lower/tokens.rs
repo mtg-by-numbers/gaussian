@@ -7,9 +7,10 @@
 //! abilities that lower as a card's do ([`super::ability::ability`]: no
 //! second lowering), a count the engine reads (a constant, X or a count of
 //! objects, [`super::filter::number`]), created by one player and put onto
-//! the battlefield untapped with nothing else. Everything else refuses
+//! the battlefield, tapped (`Effect::CreateTokensTapped`, CR 111.1, 614.1d)
+//! or untapped, with nothing else. Everything else refuses
 //! with a named kind, `engine:token <feature>`, so the census counts it:
-//! `controller` (a set of players), `tapped`, `entry` (attacking,
+//! `controller` (a set of players), `entry` (attacking,
 //! attached, counters or another controller), `several` (two recipes in
 //! one instruction), `pt` (power or toughness not a constant), `abilities
 //! of` and `chosen` (characteristics read from another object or a
@@ -44,15 +45,13 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
-/// The entry: untapped, no state, no counters, its creator's control.
-fn entry(e: &Value) -> Result<(), Refusal> {
+/// The entry: no state, no counters, its creator's control; whether the
+/// tokens enter tapped (CR 614.1d: a replacement as they enter, no `Tap`).
+fn entry(e: &Value) -> Result<bool, Refusal> {
     if !(null(e.get("controller")) && empty(e.get("counters")) && empty(e.get("states"))) {
         return Err("engine:token entry".into());
     }
-    if matches!(e.get("tapped"), Some(Value::Bool(true))) {
-        return Err("engine:token tapped".into());
-    }
-    Ok(())
+    Ok(matches!(e.get("tapped"), Some(Value::Bool(true))))
 }
 
 fn pt(v: &Value) -> Result<Option<(i16, i16)>, Refusal> {
@@ -135,7 +134,7 @@ const SYNTHETIC_BINDING: u8 = u8::MAX;
 /// and multi-player sets (`All`, `Opponents(You)`) wrap them in a
 /// `ForEachPlayer` loop (CR 101.4, 111.2, 608.2c).
 pub fn effects(a: &Value) -> Result<Vec<Effect>, Refusal> {
-    entry(field(a, "entry"))?;
+    let tapped = entry(field(a, "entry"))?;
     let (who, seats) = match player_set(field(a, "players"))? {
         PlayerSet::One(p) => (p, None),
         PlayerSet::All => (PlayerRef::Bound(SYNTHETIC_BINDING), Some(Seats::All)),
@@ -144,6 +143,11 @@ pub fn effects(a: &Value) -> Result<Vec<Effect>, Refusal> {
         }
         _ => return Err("engine:token controller".into()),
     };
+    // CR 101.4: a tapped creation for several players would need the batch the
+    // for-each-player body opens (`routine::players`); refused until built.
+    if tapped && seats.is_some() {
+        return Err("engine:token tapped controller".into());
+    }
     let list = field(a, "tokens").arr().unwrap_or(&[]);
     if list.is_empty() {
         return Err("engine:token several".into());
@@ -157,11 +161,16 @@ pub fn effects(a: &Value) -> Result<Vec<Effect>, Refusal> {
                 .map_or("?", |(k, _)| k.as_str());
             return Err(format!("TokenRecipe::{k}"));
         };
-        out.push(Effect::CreateTokens(Box::new(CreateTokens {
+        let made = Box::new(CreateTokens {
             count: number(field(t, "amount"))?,
             who,
             face: face(d)?,
-        })));
+        });
+        out.push(if tapped {
+            Effect::CreateTokensTapped(made)
+        } else {
+            Effect::CreateTokens(made)
+        });
     }
     if let Some(seats) = seats {
         Ok(vec![Effect::ForEachPlayer(Box::new(ForEach {
@@ -247,6 +256,9 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
             _ => Err(super::shape("proliferate actor")),
         };
     }
+    if let Some(r) = super::transform::action(a) {
+        return r.map(|e| vec![e]);
+    }
     let Some(inv) = act.get("Investigate") else {
         let name = act
             .str()
@@ -266,6 +278,11 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
         }
         _ => return Err("engine:token controller".into()),
     };
+    if let (Num::Expr(e), None) = (&count, seats)
+        && matches!(**e, gx_ir::arith::Expr::OpponentsWithMore(_))
+    {
+        return Ok(investigate_counted(count, who));
+    }
     let n = match count {
         Num::Fixed(0) => return Ok(Vec::new()),
         Num::Fixed(n) if (1..=MAX_INVESTIGATE_TIMES).contains(&n) => n,
@@ -295,6 +312,47 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
             .collect(),
         None => makes,
     })
+}
+
+/// The binding of the count an "investigate N times" computes once.
+const INVESTIGATE_COUNT: u8 = u8::MAX - 1;
+
+/// Most opponents a seat has (`SEAT_LIMIT` less the seat itself): the longest
+/// run a count of opponents can reach.
+const MAX_OPPONENTS: i32 = 7;
+
+/// "Investigate once for each opponent who ..." (CR 701.16a, 608.2h): the
+/// count `n` is computed once as the ability resolves, then the `k`th
+/// separate Clue creation happens when it is at least `k`; a count of 0
+/// creates nothing. Each creation is its own action, not one batch.
+fn investigate_counted(n: Num, who: PlayerRef) -> Vec<Effect> {
+    let mut v = vec![Effect::BindValue(INVESTIGATE_COUNT, n)];
+    let most = if crate::toggle::on("investigate-counted-once") {
+        1
+    } else {
+        MAX_OPPONENTS
+    };
+    for k in 1..=most {
+        let at = if k == 1 && crate::toggle::on("investigate-counted-at-least-once") {
+            0
+        } else {
+            k
+        };
+        v.push(Effect::If {
+            cond: gx_ir::flow::Cond::Compare(
+                Num::Bound(INVESTIGATE_COUNT),
+                gx_ir::value::Cmp::Ge,
+                Num::Fixed(at),
+            ),
+            then: vec![Effect::CreateTokens(Box::new(CreateTokens {
+                count: Num::Fixed(1),
+                who,
+                face: clue_face(),
+            }))],
+            otherwise: Vec::new(),
+        });
+    }
+    v
 }
 
 /// One single-effect `Operation::Keyword`.
@@ -329,8 +387,8 @@ fn ops<'a>(v: &'a Value, out: &mut Vec<&'a Value>) {
 fn profile(a: &Value) -> String {
     let e = field(a, "entry");
     let entry = match entry(e) {
-        Ok(()) => "plain",
-        Err(r) if r.ends_with("tapped") => "tapped",
+        Ok(false) => "plain",
+        Ok(true) => "tapped",
         Err(_) => "entry other",
     };
     let p = field(a, "players");

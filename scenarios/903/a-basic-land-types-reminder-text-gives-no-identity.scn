@@ -1,0 +1,29 @@
+# Reminder text is ignored when determining a card's color identity (CR
+# 903.4c): a basic Forest's "({T}: Add {G}.)" is reminder text, so the card
+# has no colour identity of its own. Under a red commander it is barred by its
+# land type (CR 903.5d, "land-identity"), not by an identity outside the
+# commander's (CR 903.5c, "identity"); a basic Mountain is legal.
+scenario a-basic-land-types-reminder-text-gives-no-identity
+cites 903.4c
+source cr-rule 903.4c
+seats 4
+format commander
+tag commander deck
+def "Ember Chief" oracle 557ce9d4-8fe3-4ffc-8e56-b9b73d58d41b
+def "Red Field" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Green Field" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+commander p1 "Ember Chief"
+card p1 library "Red Field" x 98
+card p1 library "Green Field"
+commander p2 "Ember Chief"
+card p2 library "Red Field" x 99
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+deck p1 land-identity
+deck p2 legal

@@ -15,7 +15,7 @@ use gx_compile::routine::counter as ids;
 use gx_compile::routine::{assemble_text, compile};
 use gx_ir::ability::{Ability, CounterBand, TriggerEvent};
 use gx_ir::arith::Expr;
-use gx_ir::card::Card;
+use gx_ir::card::{Card, Layout};
 use gx_ir::cost::ManaCost;
 use gx_ir::effect::{Body, Counter, Effect, Recipient, Target, TargetBase, TargetKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
@@ -86,12 +86,10 @@ fn counter_compiles(k: Counter, id: u8) {
 // --- Saga (LAY-S1): CR 715.2a-c, 702.155a, 122.1.
 
 #[test]
-fn saga_variants_refuse_by_name() {
-    assert_eq!(
-        face(on(TriggerEvent::Chapter(1))),
-        want("engine:chapter ability")
-    );
-    assert_eq!(kw(Keyword::ReadAhead), want("engine:read ahead"));
+fn saga_variants_compile() {
+    // The chapter row is built since LAY-S4 and read ahead since LAY-S5: both compile.
+    assert_eq!(face(on(TriggerEvent::Chapter(1))), None);
+    assert_eq!(kw(Keyword::ReadAhead), None);
 }
 
 #[test]
@@ -110,28 +108,55 @@ fn split_keywords_refuse_by_name() {
     assert_eq!(kw(Keyword::Aftermath), want("engine:aftermath"));
 }
 
+#[test]
+fn split_keywords_compile_on_a_split_card() {
+    use gx_compile::layout::compile_card;
+    let st = Subtypes::default();
+    let with = |k| Card {
+        types: vec![CardType::Instant],
+        abilities: vec![Ability::Keyword(k)],
+        ..Card::default()
+    };
+    let (c, l, r) = (
+        with(Keyword::Fuse),
+        with(Keyword::Fuse),
+        with(Keyword::Fuse),
+    );
+    assert!(compile_card(&[&c, &l, &r], Layout::Split, &st).is_ok());
+    let (c, l, r) = (
+        with(Keyword::Aftermath),
+        Card::default(),
+        with(Keyword::Aftermath),
+    );
+    let l = Card {
+        types: vec![CardType::Instant],
+        ..l
+    };
+    assert!(compile_card(&[&c, &l, &r], Layout::Split, &st).is_ok());
+}
+
 // --- Double-faced (LAY-T1): CR 204.2, 701.27, 701.28, 702.145a.
 
 #[test]
 fn double_faced_variants_refuse_by_name() {
-    assert_eq!(
-        face(Ability::ColourIndicator(0b1)),
-        want("engine:colour indicator")
-    );
-    assert_eq!(refusal(Effect::Transform(this())), want("engine:transform"));
-    assert_eq!(refusal(Effect::Convert(this())), want("engine:transform"));
+    // LAY-T2: a colour indicator compiles; its colours are the face's (CR 204.2).
+    assert_eq!(face(Ability::ColourIndicator(0b1)), None);
+    // Transform, convert, the transforms trigger and the transformed filter
+    // are built since LAY-T4 (`tests/transform_rows.rs`).
+    assert_eq!(refusal(Effect::Transform(this())), None);
+    assert_eq!(refusal(Effect::Convert(this())), None);
     assert_eq!(
         face(on(TriggerEvent::Transforms(Filter::SameObject(
             ObjRef::Source
         )))),
-        want("engine:transforms trigger")
+        None
     );
     let dies = Effect::Destroy(ObjSet::Zone {
         zone: gx_ir::filter::Zone::Battlefield,
         players: None,
         filter: Filter::Transformed,
     });
-    assert_eq!(refusal(dies), want("engine:transformed filter"));
+    assert_eq!(refusal(dies), None);
     assert_eq!(kw(Keyword::Daybound), want("engine:daybound"));
     assert_eq!(kw(Keyword::Nightbound), want("engine:daybound"));
 }

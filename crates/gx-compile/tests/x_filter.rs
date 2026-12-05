@@ -6,8 +6,13 @@
 
 gx_alloc::install!();
 
-use gx_compile::filter::{Site, Subtypes, compile_x as compile};
-use gx_ir::filter::{CardType, Filter, Prop};
+use gx_compile::filter::{Site, Subtypes, compile_with, compile_x as compile, fills};
+use gx_compile::layout;
+use gx_ir::ability::{Ability, Limits, Step, TriggerEvent};
+use gx_ir::card::Card;
+use gx_ir::cost::{Cost, CostPart, ManaCost};
+use gx_ir::effect::{Body, Effect, Players, Target, TargetKind};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::{Candidate, FilterCx, X_UNANNOUNCED, atom, cmp, test};
 
@@ -75,4 +80,153 @@ fn a_compare_against_x_elsewhere_refuses() {
     )
     .expect_err("refused");
     assert_eq!(e, "engine:filter number");
+}
+
+const NUMBER: &str = "engine:filter number";
+
+/// CR 601.2b, 601.2c: a target site fills X, so the filter compiles there;
+/// a site that fills nothing still refuses.
+#[test]
+fn a_target_site_accepts_x_and_a_bare_site_refuses() {
+    let f = creature_with(Prop::ManaValue, Cmp::Le);
+    for site in [Site::SpellTarget, Site::Other] {
+        let ok = compile_with(&f, site, &Subtypes::default(), fills::TARGET).expect("compiles");
+        assert!(ok.reads_x());
+        assert_eq!(
+            compile_with(&f, site, &Subtypes::default(), 0).unwrap_err(),
+            NUMBER
+        );
+    }
+}
+
+/// A cost leg, a static scope, a trigger subject and a combat filter have no
+/// announcement of X: each refuses, whatever else the site fills.
+#[test]
+fn the_other_sites_still_refuse_x() {
+    let f = creature_with(Prop::ManaValue, Cmp::Le);
+    let all = fills::TARGET | fills::COST | fills::COMBAT | fills::ROUTINE;
+    for site in [Site::Cost, Site::Static, Site::TriggerSubject, Site::Combat] {
+        assert_eq!(
+            compile_with(&f, site, &Subtypes::default(), all).unwrap_err(),
+            NUMBER,
+            "{site:?}"
+        );
+    }
+}
+
+fn target_mv_x_or_less() -> Target {
+    Target {
+        kind: TargetKind::Object(Zone::Battlefield),
+        filter: creature_with(Prop::ManaValue, Cmp::Le),
+        players: Players::All,
+    }
+}
+
+fn destroy_target() -> Vec<Effect> {
+    vec![Effect::Destroy(ObjSet::One(ObjRef::Target(0)))]
+}
+
+fn x_cost() -> ManaCost {
+    ManaCost {
+        x: 1,
+        ..ManaCost::default()
+    }
+}
+
+/// CR 601.2b: "{X}: destroy target creature with mana value X or less" is a
+/// spell whose target reads X.
+#[test]
+fn a_spell_target_reading_x_compiles() {
+    let card = Card {
+        types: vec![CardType::Instant],
+        cost: Some(x_cost()),
+        abilities: vec![Ability::Spell(Body {
+            targets: vec![target_mv_x_or_less()],
+            effects: destroy_target(),
+        })],
+        ..Card::default()
+    };
+    let row = layout::compile(&card, &Subtypes::default()).expect("compiles");
+    assert!(row.x && row.targets[0].filter.reads_x());
+}
+
+fn activated(cost: Vec<CostPart>) -> Card {
+    Card {
+        types: vec![CardType::Artifact],
+        abilities: vec![Ability::Activated {
+            cost: Cost { parts: cost },
+            limits: Limits::default(),
+            body: Body {
+                targets: vec![target_mv_x_or_less()],
+                effects: destroy_target(),
+            },
+        }],
+        ..Card::default()
+    }
+}
+
+/// CR 602.2b: an activated ability announces X first, so its target may read
+/// the `{X}` of its cost; with no `{X}` there is no X to read.
+#[test]
+fn an_activated_target_reads_x_only_with_an_x_cost() {
+    let with = activated(vec![CostPart::Mana(x_cost()), CostPart::Tap]);
+    layout::compile(&with, &Subtypes::default()).expect("compiles");
+    let without = activated(vec![CostPart::Tap]);
+    assert_eq!(
+        layout::compile(&without, &Subtypes::default()).unwrap_err(),
+        NUMBER
+    );
+}
+
+/// CR 603.3d: a triggered ability announces no X, so its target refuses.
+#[test]
+fn a_trigger_target_reading_x_refuses() {
+    let card = Card {
+        types: vec![CardType::Enchantment],
+        abilities: vec![Ability::Triggered {
+            event: TriggerEvent::Step {
+                step: Step::Upkeep,
+                players: PlayerSet::One(PlayerRef::You),
+            },
+            body: Body {
+                targets: vec![target_mv_x_or_less()],
+                effects: destroy_target(),
+            },
+        }],
+        ..Card::default()
+    };
+    assert_eq!(
+        layout::compile(&card, &Subtypes::default()).unwrap_err(),
+        NUMBER
+    );
+}
+
+/// CR 700.2a: a modal spell is judged mode by mode, which does not mask X, so
+/// a target that reads X refuses.
+#[test]
+fn a_modal_spell_target_reading_x_refuses() {
+    let card = Card {
+        types: vec![CardType::Instant],
+        cost: Some(x_cost()),
+        abilities: vec![Ability::Spell(Body {
+            targets: vec![target_mv_x_or_less()],
+            effects: vec![Effect::Modal(Box::new(gx_ir::modal::Modal {
+                modes: vec![
+                    (0, destroy_target()),
+                    (
+                        1,
+                        vec![Effect::GainLife(
+                            PlayerSet::One(PlayerRef::You),
+                            Value::Fixed(1),
+                        )],
+                    ),
+                ],
+            }))],
+        })],
+        ..Card::default()
+    };
+    assert_eq!(
+        layout::compile(&card, &Subtypes::default()).unwrap_err(),
+        NUMBER
+    );
 }

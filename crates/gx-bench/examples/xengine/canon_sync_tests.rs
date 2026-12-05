@@ -702,3 +702,9 @@ mod ls_tests;
 
 #[path = "canon_unless_tests.rs"]
 mod unless_tests;
+
+#[path = "canon_combat_division_tests.rs"]
+mod combat_division_tests;
+
+#[path = "canon_menace_tests.rs"]
+mod menace_tests;

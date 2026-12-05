@@ -23,7 +23,9 @@ no_std() {
 		for c in "${CORE[@]}"; do args+=(-p "$c"); done
 		args+=(--target-dir target/static)
 	fi
-	cargo build --quiet --lib --target "$NOSTD_TARGET" "${args[@]}" || return 1
+	# Debug assertions off: the engine break switch (gx-state mutant.rs) names std only
+	# under cfg(debug_assertions), so this proves production core code needs no std.
+	CARGO_PROFILE_DEV_DEBUG_ASSERTIONS=false cargo build --quiet --lib --target "$NOSTD_TARGET" "${args[@]}" || return 1
 	echo "no-std: ${*:-${CORE[*]}} build for $NOSTD_TARGET [tier: hard]"
 }
 

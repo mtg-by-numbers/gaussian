@@ -1,0 +1,26 @@
+# "They are dealt with before a player would receive priority" (CR 405.6f,
+# 117.5): the creature with lethal damage is already in its owner's graveyard
+# when the next seat is first asked for priority, so that seat never sees it on
+# the battlefield.
+scenario state-based-actions-are-done-before-a-player-receives-priority
+cites 405.6f
+source cr-rule 405.6f
+seats 2
+format duel
+tag sba priority
+def "Marsh Vole" creature 2/2
+
+[setup]
+card p2 battlefield "Marsh Vole" as @v damage 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority main1
+zone @v graveyard
+count p2 graveyard 1

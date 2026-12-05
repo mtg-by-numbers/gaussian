@@ -3,8 +3,9 @@
 //! ([`Cr2StatusWords`]) holds what they fill; the engine reads it in
 //! `run::engine::program::cr2_status`.
 
+use super::ability::{FilterWords, Owner, filter_words};
 use super::{Def, Problem, Word};
-use crate::dsl::Cur;
+use crate::dsl::{Cur, err};
 
 /// What the `status` lane's words fill in a `def`.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -49,6 +50,10 @@ pub struct Cr2StatusWords {
     /// controller having at least `n` more life than their starting life total
     /// (CR 611.3a, 119.1, 103.4).
     pub start_life_statics: Vec<(usize, u8)>,
+    /// `while-host-controller-monarch` / `while-host-controller-not-monarch`:
+    /// `(static index, is_monarch)` of statics gated on the controller of
+    /// their host being (or not being) the monarch (CR 726.2, 611.3a).
+    pub host_monarch_statics: Vec<(usize, bool)>,
     /// `ascend`: permanent static ability granting the city's blessing at ten
     /// or more permanents (CR 702.131b).
     pub ascend: bool,
@@ -65,6 +70,21 @@ pub struct Cr2StatusWords {
     /// is anchored to word `N`, so it functions only while its source chose
     /// that word (CR 607.2m, 614.12b). `(trigger index, word)`.
     pub anchors: Vec<(usize, u8)>,
+    /// `if-opponent-more-life`: gates the def's triggered abilities on some
+    /// opponent having more life than the controller, tested when the event
+    /// occurs (CR 603.4).
+    pub opp_more_life: bool,
+    /// `if-opponent-more "FILTER"`: the same on some opponent having more
+    /// objects passing the filter than the controller.
+    pub opp_more: Option<FilterWords>,
+    /// `if-highest-mana-value "FILTER"`: the same on the controller
+    /// controlling the object with the greatest mana value among those
+    /// passing the filter, or one tied for it (CR 202.3).
+    pub highest: Option<FilterWords>,
+    /// `activate-only-if-life-over-start N`: `(activated ability index, n)`
+    /// of abilities that may be activated only while their controller's life
+    /// total is at least `n` over their starting total (CR 602.5, 119.1).
+    pub life_legs: Vec<(usize, u8)>,
 }
 
 fn enters_choose_type(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
@@ -207,6 +227,59 @@ fn while_life_over_start(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn while_host_monarch(c: &mut Cur<'_>, d: &mut Def, is: bool) -> Result<(), Problem> {
+    let Some(idx) = d.statics.list.len().checked_sub(1) else {
+        return crate::dsl::err(c.line, "while-host-controller-* must follow a static word");
+    };
+    d.cr2_status.host_monarch_statics.push((idx, is));
+    Ok(())
+}
+
+fn while_host_controller_monarch(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    while_host_monarch(c, d, true)
+}
+
+fn while_host_controller_not_monarch(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    while_host_monarch(c, d, false)
+}
+
+fn if_opponent_more_life(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_status.opp_more_life = true;
+    Ok(())
+}
+
+fn if_opponent_more(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let f = filter_words(c.line, &c.string("a filter")?)?;
+    d.cr2_status.opp_more = Some(f);
+    Ok(())
+}
+
+fn if_highest_mana_value(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let f = filter_words(c.line, &c.string("a filter")?)?;
+    d.cr2_status.highest = Some(f);
+    Ok(())
+}
+
+/// `activate-only-if-life-over-start N` after an activated ability.
+fn activate_only_if_life_over_start(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let n = u8::try_from(c.uint("a life margin")?)
+        .ok()
+        .filter(|&n| n >= 1)
+        .ok_or_else(|| Problem {
+            line,
+            msg: "activate-only-if-life-over-start: a margin of 1 to 255".into(),
+        })?;
+    let Owner::Activated(i) = d.last else {
+        return err(
+            line,
+            "activate-only-if-life-over-start follows an activated ability",
+        );
+    };
+    d.cr2_status.life_legs.push((i, n));
+    Ok(())
+}
+
 fn ascend(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.cr2_status.ascend = true;
     Ok(())
@@ -300,6 +373,36 @@ pub const WORDS: &[Word] = &[
         help: "while-life-over-start N: gates the preceding static ability on its controller having N more life than their starting life total (CR 611.3a, 119.1, 103.4)",
     },
     Word {
+        name: "while-host-controller-monarch",
+        parse: while_host_controller_monarch,
+        help: "while-host-controller-monarch: gates the preceding static ability on the controller of its host being the monarch (CR 726.2, 611.3a)",
+    },
+    Word {
+        name: "while-host-controller-not-monarch",
+        parse: while_host_controller_not_monarch,
+        help: "while-host-controller-not-monarch: gates the preceding static ability on the controller of its host not being the monarch (CR 726.2, 611.3a)",
+    },
+    Word {
+        name: "if-opponent-more-life",
+        parse: if_opponent_more_life,
+        help: "if-opponent-more-life: gates the def's triggered abilities on some opponent having more life than you, when the event occurs (CR 603.4)",
+    },
+    Word {
+        name: "if-opponent-more",
+        parse: if_opponent_more,
+        help: "if-opponent-more \"FILTER\": gates the def's triggered abilities on some opponent having more objects passing the filter than you (CR 603.4)",
+    },
+    Word {
+        name: "if-highest-mana-value",
+        parse: if_highest_mana_value,
+        help: "if-highest-mana-value \"FILTER\": gates the def's triggered abilities on you controlling an object with the greatest mana value among those passing the filter, ties included (CR 603.4, 202.3)",
+    },
+    Word {
+        name: "activate-only-if-life-over-start",
+        parse: activate_only_if_life_over_start,
+        help: "activate-only-if-life-over-start N: the last activated ability may be activated only while your life total is at least N over your starting life total (CR 602.5, 119.1)",
+    },
+    Word {
         name: "ascend",
         parse: ascend,
         help: "ascend: permanent static ability granting the city's blessing at ten permanents (CR 702.131b)",
@@ -311,6 +414,22 @@ pub const WORDS: &[Word] = &[
 pub const TRIGGERS: &[&str] = &["ring-tempts", "taps"];
 
 /// The `status` lane's check after the whole `def` line.
-pub(crate) fn check(_line: u32, _d: &Def) -> Result<(), Problem> {
+pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
+    let w = &d.cr2_status;
+    let words = usize::from(w.opp_more_life)
+        + usize::from(w.opp_more.is_some())
+        + usize::from(w.highest.is_some());
+    if words > 1 {
+        return err(
+            line,
+            "one of if-opponent-more-life, if-opponent-more, if-highest-mana-value",
+        );
+    }
+    if words == 1 && d.triggered.is_empty() {
+        return err(
+            line,
+            "an `if-` condition on opponents needs a triggered ability (CR 603.4)",
+        );
+    }
     Ok(())
 }

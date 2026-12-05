@@ -80,7 +80,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 118.9d | Additional costs, increases and reductions apply on top of an alternative | `gx-core::cost` total order | `op` | follows |
 | 118.10 | One payment pays one cost | `gx-core::cost` each part consumes its own units and objects | `check` | unknown: not reached; gx follows (code read): each cost is paid in its own cast or activate frame (`gx-core::control::cast::costs`, `control::activate::costs`); a resolution pays no other cost |
 | 118.11 | A modified payment still counts as paid | `gx-core::cost` records the part as paid after replacement; `gx-core::control::cast::convoke` lowers the locked `PLAN` pip when a tap replacement drops or skips the convoke tap, inline (`answer`) or after a CR 616.1 choice (`resumed`) | `index` | unknown: not reached; gx follows: a payment changed by a replacement still pays (`gx-core::control::cast::convoke`); crate test `convoke_replaced_tap` |
-| 118.12 | "If you do" and "unless" costs at resolution; a payment that is not optional | `gx-front::lower::pay` (`Effect::Pay`, `Effect::PayMust`); `gx-compile::routine::pay` (`line`, `line_must`: `PAY_COST` ask, then pay, `PAY_MUST` on a must ask); `gx-core::exec::pay` (inside `Resolve`: `max` 0 asks, 1 pays, 2 pays without asking); `gx-core::control::choose::pay`; the cost-only `Activate` frame | `op` | unknown: not reached (scenarios owed: an unpayable cost is not asked, mutant `AskUnpayable`); gx follows: resolution-time payments (`gx-core::exec::pay`, `control::choose::pay`); scenarios `ward-pay-life-counters-unless-paid`, `ward-counters-unpaid-opponent-spell`; test `w11_pay` `an_unpayable_cost_is_not_asked` |
+| 118.12 | "If you do" and "unless" costs at resolution; a payment that is not optional | `gx-front::lower::pay` (`Effect::Pay`, `Effect::PayMust`); `gx-compile::routine::pay` (`line`, `line_must`: `PAY_COST` ask, then pay, `PAY_MUST` on a must ask); `gx-core::exec::pay` (inside `Resolve`: `max` 0 asks, 1 pays, 2 pays without asking); `gx-core::control::choose::pay`; the cost-only `Activate` frame; "you may tap any number of untapped [permanents] you control" as a trigger resolves, with the count bound for the rest of the body, is `Effect::TapAnyNumber` (`gx-front::lower::lanes::m1_z9`: the optional `PayCost` of "any number" taps, its `If PaymentChosen` and its `BindValue` of the count read as one effect, sound because a count of zero changes nothing the lane admits; `gx-compile::routine::m1z_9`: `FOR_EACH_OBJ`, `CHOOSE_MAY`, `TAP`, `ADD` into the bound register, so a tapped permanent is never offered and a summoning-sick one is, 302.6 applying only to a {T} cost) | `op` | unknown: not reached (scenarios owed: an unpayable cost is not asked, mutant `AskUnpayable`); gx follows: resolution-time payments (`gx-core::exec::pay`, `control::choose::pay`); scenarios `ward-pay-life-counters-unless-paid`, `ward-counters-unpaid-opponent-spell`; test `w11_pay` `an_unpayable_cost_is_not_asked` |
 | 118.12a | "Unless a player pays" | `gx-front::lower::ability::ward` to `gx-compile::mech` (`ward`); `gx-core::control::choose` payer decision, then `PAY_COST` | `decision` | follows; gx follows: `gx-front::lower::ability::ward` to `gx-compile::mech`; scenarios a-payer-may-pay-or-the-effect-happens-unless |
 | 118.12b | Search, then act on the found cards, as a cost-like choice | `gx-core::exec` search op with optional follow-up | `op` | unknown: not reached; gx not-impl: no "may search; if you do" lowering checks the choice to search (`gx-front::lower::library` lowers the search alone) |
 | 118.13 | Pips payable in several ways (hybrid, Phyrexian) | `gx-front::lower::ability` (`FlexPip`) to `gx-compile::mech` (`flex_pips`); `gx-core::cost` pip split | `op` | follows; gx follows: `gx-front::lower::ability` to `gx-compile::mech`; scenarios a-hybrid-or-phyrexian-symbol-can-be-paid-in-more-than-one-way |
@@ -100,6 +100,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## Scenarios
 
+<details>
+<summary>Scenarios that prove these rules</summary>
+
 | Scenario | Proves |
 |---|---|
 | Reduce `{R}` on a spell costing `{1}{U}`: the generic is reduced | 118.7b, 118.7c |
@@ -107,3 +110,6 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | One creature cannot pay two "sacrifice a creature" costs | 118.10 |
 | "Unless its controller pays `{2}`": the payer may tap lands | 118.12a, 118.2 |
 | Mana of any type pays a `{G}` pip with a blue unit | 118.14 |
+| "You may tap any number of untapped Pups" as a trigger resolves taps the ones the controller says yes to, counts them, never offers a tapped one and offers a summoning-sick one (`scenarios/701/tap-any-number-then-gain-by-the-number-tapped.scn`); tapping none binds zero (`scenarios/701/tapping-none-of-them-binds-zero.scn`) | 118.12, 701.26a, 608.2c |
+
+</details>

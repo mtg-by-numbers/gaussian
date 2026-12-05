@@ -472,7 +472,7 @@ Facts word, v1 (bit numbers within the 64-bit word):
 | 24-27 | `ref_seat` | yes | seat + 1 |
 | 28-31 | `echo_seat` | no | echo due for seat + 1 |
 | 32-47 | `desig` | no | 32 monstrous, 33 renowned, 34 suspected (reserved: nothing writes it), 35 unearthed, 36 echo asked, 37 exhausted 0, 38 exhausted 1, 39 tribute paid, 40 door 0, 41 door 1, 42 phased indirectly with its host (CR 702.26g), 43 prepared (CR 723.3a), 44 phases in after a departed controller's turn would have begun (CR 702.26n); 45 to 47 reserve |
-| 48-63 | `reserve` | no | free, carved field by field by later briefs; bit 48 `MARK_SRC`: a trigger record names this slot as its source (hint, 08; not a designation) |
+| 48-63 | `reserve` | no | free, carved field by field by later briefs; bit 48 `MARK_SRC`: a trigger record names this slot as its source (hint, 08; not a designation); bits 49-52 `attacked_seat`: the player this creature was declared to attack in the current combat, seat + 1 (id 45; set with the declaration, kept through a reselect and a removal from combat, cleared as the next combat begins; CR 508.7a, 506.4, [10](10-combat.md)) |
 
 </details>
 
@@ -534,7 +534,7 @@ attacking, blocking, revealed on top (CR 401.5), face-down in a pile
 |---|---|
 | seat counter (`AddCounters`, `RemoveCounters` with `seat` set; `SEAT_COUNTERS`) | poison 1 (CR 122.1f), rad 2 (CR 122.1i), energy 3 (CR 122.1g); 0 is an empty cell |
 | seat designation (`Designate`, `Undesignate`; `DESIGNATION`) | `designations` bits: monarch 0 (CR 726), initiative 1 (CR 727), city's blessing 2 (CR 702.131), 3 to 7 free; speed 8 writes the `speed` byte (CR 702.179); `CMDR_RETURN` 9 (CR 903.9a); object designations (`seat = SEAT_NONE`): `COMMANDER` 10 (CR 903.3, `cmdr` bits 0-1), `PROTECTOR` 11 (CR 310.9, `cmdr` bits 2-5, value `seat + 1`), `MONSTROUS` 12 (facts word `desig` bit 32, CR 701.37b; cleared by any zone move) |
-| tally (`history`, 64 per seat) | life gained 0, life lost 1 (`LIFE_TALLY`); cards drawn 2 (`DRAW_TALLY`); spells cast 3, commander casts 4 (`CAST_TALLY`, CR 903.8); 5 to 47 `TALLY`, the only ids the `Tally` kind writes; 48 to 63 `HISTORY` |
+| tally (`history`, 64 per seat) | life gained 0, life lost 1 (`LIFE_TALLY`); cards drawn 2 (`DRAW_TALLY`); spells cast 3, commander casts 4 (`CAST_TALLY`, CR 903.8); creatures that died 5 (a seat's owned creatures put into a graveyard from the battlefield, CR 700.4, 111.7), damage taken 6 (damage dealt to the seat as a player, summed, CR 120.3a) and nonland permanents entered 7 (under the seat's control), all `TALLY`; the damage fold writes 6, and 5 and 7 have no writer yet (the move fold cannot see types; brief M1P-0c2); 8 to 47 `TALLY`, the only ids the `Tally` kind writes; 48 to 63 `HISTORY` |
 
 ### Algorithms
 

@@ -289,6 +289,48 @@ macro_rules! forward_program {
         fn repl_routine(&$s, routine: u16) -> Option<$crate::repl_index::ReplDef> {
             $inner.repl_routine(routine)
         }
+        fn has_sagas(&$s) -> bool {
+            $inner.has_sagas()
+        }
+        fn saga_subtype(&$s) -> u16 {
+            $inner.saga_subtype()
+        }
+        fn final_chapter(&$s, card: u16, face: u8) -> u8 {
+            $inner.final_chapter(card, face)
+        }
+        fn trigger_chapter(&$s, card: u16, face: u8, i: u8) -> u8 {
+            $inner.trigger_chapter(card, face, i)
+        }
+        fn read_ahead(&$s, card: u16, face: u8) -> bool {
+            $inner.read_ahead(card, face)
+        }
+        fn has_rooms(&$s) -> bool {
+            $inner.has_rooms()
+        }
+        fn trigger_door(&$s, card: u16, face: u8, i: u8) -> u8 {
+            $inner.trigger_door(card, face, i)
+        }
+        fn has_bands(&$s) -> bool {
+            $inner.has_bands()
+        }
+        fn trigger_band(&$s, card: u16, face: u8, i: u8) -> u32 {
+            $inner.trigger_band(card, face, i)
+        }
+        fn ability_band(&$s, routine: u16) -> u32 {
+            $inner.ability_band(routine)
+        }
+        fn has_prepare(&$s) -> bool {
+            $inner.has_prepare()
+        }
+        fn enters_prepared(&$s, card: u16, face: u8) -> bool {
+            $inner.enters_prepared(card, face)
+        }
+        fn has_mutate(&$s) -> bool {
+            $inner.has_mutate()
+        }
+        fn mutate_target(&$s, card: u16) -> Option<&gx_prog::filter::Filter> {
+            $inner.mutate_target(card)
+        }
     };
 }
 

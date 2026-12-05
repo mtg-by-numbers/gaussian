@@ -136,7 +136,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 307.2 | A sorcery resolves, then goes to the graveyard | `gx-core::control::resolve` | `frame` | follows |
 | 307.3 | Spell types | `gx-prog::table` | `table` | follows |
 | 307.4 | Sorceries cannot enter the battlefield | `gx-core::act::entering` drops a face-up move of a sorcery card onto the battlefield (CR 400.4a); `gx-core::exec::faces` `create_token` refuses token copies of a sorcery | `op` | follows |
-| 307.5 | "Only as a sorcery" timing | `gx-view::cast_cand` and `control::activate` timing | `check` | follows |
+| 307.5 | "Only as a sorcery" timing | `gx-front::lower::ability` limits (`sorcery`) lowers the restriction, `gx-compile::layout` carries it; `gx-view::cast_cand` and `control::activate` timing | `check` | follows |
 | 307.5a | "Any time a sorcery couldn't have been cast" checks timing only | residual op `WAS_SORCERY_TIMING` reading the cast record | `filter` | follows |
 | 308 | Group title | none | `definition` | none |
 | 308.1 | Kindred cards cast and resolve as their other type | `gx-prog::table` kindred row | `table` | follows |

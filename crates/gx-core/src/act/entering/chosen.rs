@@ -60,7 +60,11 @@ pub(crate) fn link_of(ev: &Event) -> Option<u16> {
     }
     matches!(
         ev.b as u16,
-        CHOSEN_TYPE_LINK | CHOSEN_COLOUR_LINK | CHOSEN_WORD_LINK | CHOSEN_SIZE_LINK
+        CHOSEN_TYPE_LINK
+            | CHOSEN_COLOUR_LINK
+            | CHOSEN_WORD_LINK
+            | CHOSEN_SIZE_LINK
+            | super::chapter::READ_AHEAD_LINK
     )
     .then_some(ev.b as u16)
 }
@@ -68,6 +72,12 @@ pub(crate) fn link_of(ev: &Event) -> Option<u16> {
 /// Whether `ev` is a mark row still waiting for its controller's answer.
 pub(crate) fn pending(ev: &Event) -> bool {
     link_of(ev).is_some() && (ev.b >> 16) as u16 == MARK_PENDING
+}
+
+/// Whether `ev` is a read-ahead mark row still waiting for its answer, the
+/// only mark asked before phase 1 runs (CR 702.155b, 614.12).
+pub(crate) fn ahead_pending(ev: &Event) -> bool {
+    pending(ev) && link_of(ev) == Some(super::chapter::READ_AHEAD_LINK)
 }
 
 /// Whether `ev` is a mark row of ours, answered or not (CR 614.1c).

@@ -1,0 +1,66 @@
+//! `gx-compile::routine::operand`: a routine filter's computed right sides
+//! (CR 608.2h: "the answer is determined only once, when the effect is
+//! applied"). Each compare against a value that is not a constant is
+//! computed into a register before the op, with the routine's own `amount`,
+//! and the filter's operand names that register
+//! ([`crate::filter::compile_regs`]); the engine copies the registers into
+//! the filter context when the op runs.
+
+use gx_ir::filter::Filter;
+use gx_ir::value::Value;
+use gx_prog::filter::MAX_OPERANDS;
+
+use super::{Compiled, Text, amount};
+use crate::filter::{self, Refusal};
+
+const NUMBER: &str = "engine:filter number";
+
+/// The distinct values `f` compares against that are neither constants nor
+/// the announced X, in first-seen order.
+fn dynamic(f: &Filter, out: &mut Vec<Value>) {
+    match f {
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().for_each(|x| dynamic(x, out)),
+        Filter::Not(x) => dynamic(x, out),
+        Filter::Compare(_, _, v)
+            if !matches!(v, Value::Fixed(_) | Value::X) && !out.contains(v) =>
+        {
+            out.push(v.clone());
+        }
+        _ => {}
+    }
+}
+
+/// The register an [`amount`] result names. Only a number a routine register
+/// holds can be copied into the filter context: `ctx.x` here is a paid
+/// object's number (CR 400.7j; the carrier is not built), anything else
+/// that is not a register (`ctx.event_n`, a constant) is refused by name.
+fn register(a: &str) -> Result<u8, Refusal> {
+    if a == "ctx.x" {
+        return Err("compile:paid object".into());
+    }
+    a.strip_prefix('r')
+        .and_then(|n| n.parse().ok())
+        .ok_or_else(|| NUMBER.into())
+}
+
+/// A placeholder for `f`'s filter words in [`Compiled::words`], after the ops
+/// that compute its right sides into registers (at most two distinct ones; a
+/// third keeps `engine:filter number`).
+pub(crate) fn filter_ref_regs(
+    c: &mut Compiled,
+    f: &Filter,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    let mut values = Vec::new();
+    dynamic(f, &mut values);
+    if values.len() > MAX_OPERANDS {
+        return Err(NUMBER.into());
+    }
+    let mut regs = Vec::with_capacity(values.len());
+    for v in values {
+        let r = register(&amount(&v, c, t)?)?;
+        regs.push((v, r));
+    }
+    let pf = filter::compile_regs(f, t.st, &regs)?;
+    Ok(super::place_filter(c, &pf))
+}

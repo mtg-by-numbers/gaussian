@@ -57,6 +57,7 @@ rust_binary(
     deps = [
         ":gx_scenario",
         "//crates/gx-alloc:gx_alloc",
+        "//crates/gx-state:gx_state",
     ],
 )
 
@@ -75,6 +76,7 @@ rust_test(
     deps = [
         ":gx_scenario",
         "//crates/gx-alloc:gx_alloc",
+        "//crates/gx-state:gx_state",
     ],
 )
 
@@ -150,11 +152,14 @@ gx_tests(
         "fuse_mutants": LEDGER_DATA,
         "ledger": LEDGER_DATA,
         "m1_t8_mutants": LEDGER_DATA,
+        "m1_z11_mutants": LEDGER_DATA,
+        "m1_z8_mutants": LEDGER_DATA,
         "modes_mutants": LEDGER_DATA,
         "mutant_moves_dirty": LEDGER_DATA,
         "owed_moves_dirty": LEDGER_DATA,
         "proliferate_mutants": LEDGER_DATA,
         "revfix_b1_mutants": LEDGER_DATA,
+        "sagas_mutants": LEDGER_DATA,
     },
     deps = [
         "//crates/gx-blob:gx_blob",

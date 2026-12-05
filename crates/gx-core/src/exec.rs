@@ -40,7 +40,7 @@ mod codes;
 mod counters;
 mod damage;
 mod discard;
-pub(crate) mod each;
+pub mod each;
 mod effect;
 mod error;
 pub(crate) mod faces;
@@ -53,6 +53,7 @@ mod route;
 mod seat_ops;
 mod sets;
 mod zone_move;
+mod zone_ops;
 use codes::zone_of;
 pub use codes::{position, zone_code};
 use counters::counters_on;
@@ -191,6 +192,10 @@ pub struct Exec<'w> {
     pub group: Option<u16>,
     /// The resolving stack object, 0 for none: `Opcode::Mode` reads its mode.
     pub(crate) stack_obj: u32,
+    /// The running routine's id when it is not the stack object's own: the
+    /// half a fused split spell is resolving (CR 702.102d), whose effect
+    /// parts and shields are that half's.
+    pub(crate) half_routine: Option<u16>,
     work: Work<'w>,
     staged: usize,
     payload: usize,
@@ -231,6 +236,7 @@ impl<'w> Exec<'w> {
             since: None,
             group: None,
             stack_obj: 0,
+            half_routine: None,
             work,
             staged: 0,
             payload: 0,
@@ -689,44 +695,7 @@ impl<'w> Exec<'w> {
             // CR 701.6a, 113.7, 702.34a: a countered spell goes to its owner's
             // graveyard (or exile if cast with flashback); a countered ability
             // leaves the stack and ceases to exist.
-            Opcode::Counter => {
-                let Some(si) = live(g, get!(a)) else {
-                    return Ok(None);
-                };
-                let n = g.regions().n;
-                let Some((inc, zn, dest, ability)) = g.regions().slots.get(si).map(|s| {
-                    let to = crate::control::cast::origin::leave_to_slot(s, n)
-                        .unwrap_or_else(|| zone::graveyard(s.owner() as usize));
-                    (s.incarnation, s.zone, to, s.stack_source != 0)
-                }) else {
-                    return Ok(None);
-                };
-                if zn == zone::stack(n) {
-                    let obj = ObjRef {
-                        slot: si as u16,
-                        incarnation: inc,
-                    };
-                    if ability {
-                        self.stage(
-                            Event::new(K::PopStack, 0)
-                                .with_a(obj.to_u32())
-                                .with_cause(Cause::Counter as u8),
-                            pc,
-                        )?;
-                    } else {
-                        self.stage(
-                            Event::zone_move(
-                                0,
-                                obj.to_u32(),
-                                pack_dest(dest, Pos::Top),
-                                Cause::Counter,
-                            ),
-                            pc,
-                        )?;
-                        self.moved::<J, L, G>(g, d, log, a, obj, pc)?;
-                    }
-                }
-            }
+            Opcode::Counter => self.counter_op::<J, L, G>(g, d, log, get!(a), a, pc)?,
             Opcode::Mill => {
                 // CR 701.17a: the top N cards, one batch; fewer when the library is short (701.17b).
                 let s = Self::seat(g, get!(a), pc, op)?;
@@ -852,35 +821,6 @@ impl<'w> Exec<'w> {
             }
         }
         Ok(None)
-    }
-
-    // ------------------------------------------------ op helpers
-
-    /// `DEAL_DAMAGE` of `n` (after CR 120.8) from `src` to `to`: one
-    /// `DamageDealt` row (CR 120.4), staged in the op's batch or the open
-    /// one (CR 120.9: damage dealt at once is one batch). `act` prevents or
-    /// replaces it, drops it where it cannot be dealt (CR 120.1a, 400.7), and
-    /// stages its results after it (CR 120.3; 07 "Damage"), so the row that
-    /// is emitted reports what was really dealt. A stale object is nothing.
-    fn deal_damage<G: EmitStore + ?Sized>(
-        &mut self,
-        g: &mut G,
-        [src, to, n]: [u32; 3],
-        pc: u16,
-    ) -> Result<(), ExecError> {
-        // CR 120.1, 120.2: only an object can be the source of damage, never a player.
-        if src < SEAT_LIMIT {
-            return Err(ExecError::Operand {
-                pc,
-                op: Opcode::DealDamage,
-            });
-        }
-        if to < SEAT_LIMIT {
-            Self::seat(g, to, pc, Opcode::DealDamage)?;
-        } else if live(g, to).is_none() {
-            return Ok(());
-        }
-        self.stage(damage(src, to, n, false), pc)
     }
 }
 

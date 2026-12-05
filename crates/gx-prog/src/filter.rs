@@ -60,6 +60,8 @@ pub mod status {
     pub const TAPPED: u32 = 0;
     /// A token (CR 111.1).
     pub const TOKEN: u32 = 4;
+    /// Transformed (CR 712.6, 701.27): the slot's TRANSFORMED bit, signature status bit 6.
+    pub const TRANSFORMED: u32 = 6;
     /// Attacking (CR 506.4).
     pub const ATTACKING: u32 = 7;
     /// Blocking (CR 506.4).
@@ -137,7 +139,7 @@ pub use subs::MAX_SUBS;
 /// The "attacking a seat" codes and the flag that reads them (CR 508.1b).
 pub mod defender;
 mod x;
-pub use x::X_UNANNOUNCED;
+pub use x::{X_DEAD, X_UNANNOUNCED, x_mask, x_mask_from};
 
 /// [`FilterCx::chosen_colour`] of a source with no chosen colour: a colour
 /// index of its own, since 0 is white (CR 105.1).
@@ -380,6 +382,12 @@ impl Filter {
         n
     }
 
+    /// Whether an atom tests the source's per-turn damage seats (CR 510.2),
+    /// so [`FilterCx::mark`] must be filled: one bit test.
+    pub const fn reads_mark(&self) -> bool {
+        self.needs & needs::MARK != 0
+    }
+
     /// The read-sets of the bits in `mask` and of the atoms, as 02
     /// "Read-sets and write-sets" lists them: the compiler calls it once.
     pub fn with_reads(mut self) -> Self {
@@ -436,11 +444,19 @@ impl Filter {
                 // The combat defence is store state the tester reads from the
                 // combat table, never a `chars` field here.
                 atom::ATTACKING_SEAT => {}
+                // CR 508.7a: the declared defender is the facts word's field.
+                atom::ATTACKED_CONTROLLER_THIS_COMBAT => ctx |= f::DESIGNATION,
                 // CR 310.9e: the candidate's controller, and the protector
                 // designation on the source's own slot.
                 atom::PROTECTOR => {
                     chars |= cf::CHARS_CONTROLLER;
                     ctx |= f::DESIGNATION;
+                }
+                // CR 510.2: the candidate's controller against the source's
+                // link-pool damage record.
+                atom::DEALT_TO_CONTROLLER => {
+                    chars |= cf::CHARS_CONTROLLER;
+                    ctx |= f::LINK;
                 }
                 atom::EVENT_GROUP => ctx |= f::STACK,
                 // CR 115.3: compares the candidate's reference with the context's.
@@ -486,8 +502,10 @@ pub struct Candidate {
     /// set and it is neither a token nor a copy (CR 903.3a, 707.2). Filled
     /// only for a filter that [reads it](Filter::reads_commander).
     pub commander: bool,
-    /// The seat it attacks, as a [`defender`] code (CR 508.1b), filled only
-    /// for a filter that [reads it](Filter::reads_defender).
+    /// The seat it attacks, as a [`defender`] code (CR 508.1b) in the low
+    /// nibble, and the seat it was declared against plus 1 (CR 508.7a) in the
+    /// high one ([`defender::declared`]); filled only for a filter that
+    /// [reads it](Filter::reads_defender).
     pub defender: u8,
 }
 
@@ -528,6 +546,9 @@ pub struct FilterCx {
     /// The object references of the earlier targets (`ObjRef::to_u32`, CR 115.3),
     /// 0 for none, for [`atom::TARGET_REF`]; a filter with no such atom never reads them.
     pub targets: [u32; MAX_TARGET_REFS],
+    /// Seats the source dealt combat damage this turn (CR 510.2), filled only
+    /// for a filter that [reads it](Filter::reads_mark).
+    pub mark: u16,
 }
 
 impl FilterCx {
@@ -544,6 +565,7 @@ impl FilterCx {
         x: 0,
         x1: 0,
         targets: [0; MAX_TARGET_REFS],
+        mark: 0,
     };
 }
 
@@ -580,8 +602,34 @@ pub const fn patched(c: &Clause, cx: &FilterCx) -> (u128, u128) {
 }
 
 fn holds(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
+    let Some((v, k)) = lhs(f, a, c, cx) else {
+        return false;
+    };
+    let Some((c, k)) = x::side(a.cmp, k, cx) else {
+        return true;
+    };
+    compare(c, v, k)
+}
+
+/// The compare `v code k` for a plain comparison `code`.
+fn compare(code: u8, v: i16, k: i16) -> bool {
+    match code {
+        cmp::EQ => v == k,
+        cmp::NE => v != k,
+        cmp::LT => v < k,
+        cmp::LE => v <= k,
+        cmp::GT => v > k,
+        cmp::GE => v >= k,
+        _ => false,
+    }
+}
+
+/// An atom's left value and its constant right side, `None` for a kind that
+/// matches nothing.
+#[inline]
+fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
     // A membership atom compares "is a member" (1) with 1.
-    let (v, k) = match a.kind {
+    Some(match a.kind {
         atom::POWER => (c.power, a.value),
         atom::TOUGHNESS => (c.toughness, a.value),
         atom::MANA_VALUE => (c.mana_value as i16, a.value),
@@ -632,9 +680,23 @@ fn holds(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
             ),
             1,
         ),
+        // CR 510.2: one shift and one mask test of the controller's one-hot seat.
+        atom::DEALT_TO_CONTROLLER => (
+            i16::from((c.sig >> sig::CTL) as u8 as u16 & cx.mark != 0),
+            1,
+        ),
         // CR 508.1b: the seat the candidate's attacker attacks, 0 when it is
         // not attacking.
-        atom::ATTACKING_SEAT => (i16::from(c.defender), a.value),
+        atom::ATTACKING_SEAT => (i16::from(c.defender & 0x0f), a.value),
+        // CR 508.7a: "attacked you this combat as declared": the declared
+        // seat plus 1 is the controller's seat plus 1.
+        atom::ATTACKED_CONTROLLER_THIS_COMBAT => (
+            i16::from(
+                defender::declared(c.defender) != 0
+                    && defender::declared(c.defender) == cx.controller.wrapping_add(1),
+            ),
+            1,
+        ),
         // CR 115.3: the candidate is (or is not) the earlier target `value`;
         // a target not chosen yet (0) matches nothing.
         atom::TARGET_REF => (
@@ -647,20 +709,8 @@ fn holds(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
             ),
             1,
         ),
-        _ => return false,
-    };
-    let Some((c, k)) = x::side(a.cmp, k, cx) else {
-        return true;
-    };
-    match c {
-        cmp::EQ => v == k,
-        cmp::NE => v != k,
-        cmp::LT => v < k,
-        cmp::LE => v <= k,
-        cmp::GT => v > k,
-        cmp::GE => v >= k,
-        _ => false,
-    }
+        _ => return None,
+    })
 }
 
 /// Whether candidate `c` passes filter `f` in context `cx` (02 "filter

@@ -3,6 +3,7 @@
 
 use gx_state::event::EmitStore;
 use gx_state::event::emit::act_kind;
+use gx_state::event::emit::kind_of;
 use gx_state::event::{Event, EventKind as K};
 use gx_state::store::ObjRef;
 
@@ -33,7 +34,7 @@ pub(super) fn subject_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, back: boo
 /// attached/unattached; `DamageDealt`'s recipient when it is an object, not a
 /// player (CR 120.3). `0` for an event that names a player or no player.
 pub(super) fn event_object(ev: &Event) -> u32 {
-    match ev.event_kind() {
+    match kind_of(ev.kind) {
         Some(K::DamageDealt) if ev.b >= crate::exec::SEAT_LIMIT => ev.b,
         _ if names_object(ev) => ev.a,
         _ => 0,
@@ -45,16 +46,16 @@ pub(super) fn event_object(ev: &Event) -> u32 {
 fn names_object(ev: &Event) -> bool {
     // CR 122.1a: counters on an object name it in `a`; counters on a seat
     // name the seat, not an object.
-    if ev.event_kind() == Some(K::AddCounters) {
+    if kind_of(ev.kind) == Some(K::AddCounters) {
         return ev.a != 0;
     }
     // CR 508.3f, 509.3g: the declaration of blockers names the attacker it
     // counts `a`; the other `Act` actions are seat-only (CR 701.54d, 701.62b).
-    if ev.event_kind() == Some(K::Act) {
+    if kind_of(ev.kind) == Some(K::Act) {
         return ev.cause == act_kind::BLOCKERS_DECLARED && ev.a != 0;
     }
     matches!(
-        ev.event_kind(),
+        kind_of(ev.kind),
         Some(
             K::ZoneMove
                 | K::Tap

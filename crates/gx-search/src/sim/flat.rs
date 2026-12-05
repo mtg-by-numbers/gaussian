@@ -120,6 +120,8 @@ pub struct Outcome {
     pub settled: u64,
     /// Leaves scored with a non-empty stack.
     pub leaf_stack: u32,
+    /// Searched points `Config::skip_pass` played the base pass at.
+    pub skipped: u32,
     /// Settles that stalled (an apply error or a halt); the leaf is scored
     /// where the settle stopped.
     pub settle_stalled: u32,
@@ -143,6 +145,7 @@ impl Default for Outcome {
             turns: 0,
             settled: 0,
             leaf_stack: 0,
+            skipped: 0,
             settle_stalled: 0,
         }
     }
@@ -268,15 +271,29 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 out.stalled += 1;
                 continue;
             };
-            let r = walk::walk(
-                &mut self.world,
-                &mut self.pols,
-                self.program,
-                cx,
-                j,
-                o,
-                &walk_cfg,
-            );
+            let r = if cfg.skip_pass {
+                let (r, n) = walk::walk_skipping(
+                    &mut self.world,
+                    &mut self.pols,
+                    self.program,
+                    cx,
+                    j,
+                    o,
+                    &walk_cfg,
+                );
+                out.skipped += n;
+                r
+            } else {
+                walk::walk(
+                    &mut self.world,
+                    &mut self.pols,
+                    self.program,
+                    cx,
+                    j,
+                    o,
+                    &walk_cfg,
+                )
+            };
             spend(&mut out, r.tallies);
             if !r.at.scored() {
                 out.stalled += 1;
@@ -289,7 +306,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             if !walk::stack_empty(&self.world) {
                 out.leaf_stack += 1;
             }
-            self.score(c, &mut out);
+            self.score(c, cfg, &mut out);
         }
         // No score, or a stop before the budget: the base answer, and the
         // partial statistics are dropped (D4 (a)).
@@ -359,12 +376,13 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
 
     /// Scores the leaf at candidate `c`: its value added to the candidate's
     /// sum, and its count moved on.
-    fn score(&mut self, c: usize, out: &mut Outcome) {
-        let v = leaf::value(
+    fn score(&mut self, c: usize, cfg: &Config, out: &mut Outcome) {
+        let v = leaf::value_with(
             &self.world.g,
             &mut self.world.d,
             self.program,
             &mut self.world.x,
+            cfg.leaf,
         );
         for (sum, x) in out.value[c].iter_mut().zip(v) {
             *sum += x;

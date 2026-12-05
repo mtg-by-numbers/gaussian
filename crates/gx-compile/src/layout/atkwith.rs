@@ -1,0 +1,74 @@
+//! `gx-compile::layout::atkwith`: a player's counted declaration of attackers
+//! (`TriggerEvent::AttacksWith`; CR 508.1, 508.3a, 508.3d): "whenever you
+//! attack with two or more creatures".
+//!
+//! The row is the plain attack row (`On::Attacks`) with the attacking
+//! player's relation (the attacker's controller, CR 508.1a) and the
+//! attackers' filter, and a trigger-time [`cond::COUNT`] of the attacking
+//! creatures passing that filter equal to `min`. Every declared attacker is
+//! its own event batch, read after its fold (`gx-core::trigger`, phase 4), so
+//! the count reaches `min` on exactly one declaration: the row fires once for
+//! the whole declaration (CR 508.3a), never once per creature, and not at
+//! all when fewer attack. The condition is tested when the event occurs only;
+//! the routine holds no copy of it, so resolution does not test it again.
+//!
+//! Refused: an intervening "if" or a turn limit beside it (the row has one
+//! condition), a batch around it, "this" or "another" among the attackers,
+//! and a routine that reads the event group (the row carries one attacker,
+//! not the declaration's).
+
+use gx_ir::ability::TriggerEvent;
+use gx_ir::filter::{Filter, Zone};
+use gx_prog::filter::cmp;
+use gx_prog::spell::{Cond, cond, this};
+
+use crate::filter::{self, Refusal, Site, Subtypes};
+
+/// The row's condition and extra `this` bits: for an `AttacksWith` event the
+/// count of its attackers (`got`, from `nth::cond`, must be empty), else
+/// `got` unchanged. `bits` is the row's `this` byte so far.
+pub(super) fn cond(
+    ev: &TriggerEvent,
+    got: (Cond, u8),
+    bits: u8,
+    st: &Subtypes,
+) -> Result<(Cond, u8), Refusal> {
+    let TriggerEvent::AttacksWith { attackers, min, .. } = ev else {
+        return Ok(got);
+    };
+    if got.0.kind != cond::NONE || got.1 != 0 {
+        return Err("engine:attacks with an intervening if".into());
+    }
+    if bits & this::BATCH != 0 {
+        return Err("engine:nested batch trigger".into());
+    }
+    if bits & this::GROUP != 0 {
+        return Err("engine:event group on attacks with".into());
+    }
+    if bits & this::RELATION_MASK != this::ANY {
+        return Err("engine:attacks with this".into());
+    }
+    let counted = Filter::AllOf(vec![
+        Filter::Zone(Zone::Battlefield),
+        Filter::Attacking,
+        attackers.clone(),
+    ]);
+    let value = if crate::toggle::on("attacks-with-ignores-count") {
+        1
+    } else {
+        i16::from(*min)
+    };
+    Ok((
+        Cond {
+            kind: cond::COUNT,
+            filter: filter::compile(&counted, Site::Other, st)?,
+            cmp: if crate::toggle::on("attacks-with-counts-every-attacker") {
+                cmp::GE
+            } else {
+                cmp::EQ
+            },
+            value,
+        },
+        0,
+    ))
+}

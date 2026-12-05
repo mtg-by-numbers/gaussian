@@ -397,7 +397,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
                 }
             }
         }
-        Some("Destroy") => Effect::Destroy(set(field(a, "objects"))?),
+        Some("Destroy") => destroy(a)?(set(field(a, "objects"))?),
         // CR 701.19a: "regenerate" makes a regeneration shield for the turn.
         Some("CreateRegenerationShields") => Effect::Regenerate(set(field(a, "objects"))?),
         Some("SetTapped") => {
@@ -627,7 +627,8 @@ pub(super) fn limits(l: Option<&Value>) -> Result<Limits, Refusal> {
         return Err(shape("activation limits"));
     }
     Ok(Limits {
-        sorcery: matches!(l.get("sorcery"), Some(Value::Bool(true))),
+        sorcery: matches!(l.get("sorcery"), Some(Value::Bool(true)))
+            && !crate::toggle::on("sorcery-restriction-dropped"),
         once_each_turn: matches!(l.get("once_each_turn"), Some(Value::Bool(true))),
         cond: None,
     })
@@ -710,5 +711,16 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         }
         Some("Prototype") => super::proto::ability(x),
         other => Err(format!("Ability::{}", other.unwrap_or("?"))),
+    }
+}
+
+/// The destroy effect `Destroy`'s `regeneration` asks for (CR 701.8): `true`
+/// is a plain destroy, `false` ("It can't be regenerated") one no
+/// regeneration shield replaces (CR 701.19c, #2146).
+pub(super) fn destroy(a: &Value) -> Result<fn(ObjSet) -> Effect, Refusal> {
+    match a.get("regeneration") {
+        None | Some(Value::Bool(true)) => Ok(Effect::Destroy),
+        Some(Value::Bool(false)) => Ok(Effect::DestroyNoRegen),
+        Some(_) => Err(shape("destroy regeneration")),
     }
 }

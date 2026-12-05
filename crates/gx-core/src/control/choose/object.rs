@@ -140,6 +140,8 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             0
         },
         protector: crate::chosen::protector_cx(cx.g, f, source),
+        // CR 510.2: the source's damage seats, read only for the history atom.
+        mark: crate::target::mark_of(cx.g, f, source),
         // CR 107.3a: the X the resolving spell or ability announced.
         x,
         ..FilterCx::default()
@@ -149,6 +151,9 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if f.reads_chosen() {
         crate::chosen::fill_cx(cx.g, &mut fcx);
     }
+    // CR 608.2h: the values the routine computed before the choice.
+    let dest = cx.read(at as usize + DEST, 2) as u16;
+    crate::filter_cx::regs::fill_frame(cx, &mut fcx, f, dest);
     let mut word = 0u64;
     for i in 0..s {
         // CR 508.1b: whom the creature attacks, read once per slot before

@@ -44,14 +44,14 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 115 | Group title | none | `definition` | none |
-| 115.1 | Some spells and abilities need targets, chosen as they are put on the stack | `gx-compile::routine` target slots (a spell target: status bit 11); `gx-core::control::cast` | `frame` | partial: depth-2 and deeper chain targets are asked at resolution |
+| 115.1 | Some spells and abilities need targets, chosen as they are put on the stack | `gx-compile::routine` target slots (a spell target: status bit 11); `gx-core::control::cast`; a target filter comparing with a computed value is an operand read when the candidates are listed, at castability and at the recheck (`gx_compile::filter::operand_read`, `gx-core::filter_cx::read`) | `frame` | partial: depth-2 and deeper chain targets are asked at resolution; a trigger target filter reading its event group's total is refused |
 | 115.1a | Targeted instants and sorceries | `gx-front::ogram` target phrase to `gx-ir::filter` target | `front` | follows |
 | 115.1b | Auras target through enchant | `gx-compile::keyword` enchant row: a target slot on the Aura spell | `compile` | follows |
 | 115.1c | Targeted activated abilities | `gx-compile::routine` target slots on the ability | `compile` | follows |
 | 115.1d | Targeted triggered abilities | `gx-core::control::trigger` chooses targets as it puts the trigger on the stack | `frame` | follows |
 | 115.1e | Keywords that are targeted abilities or targeted casts | `gx-compile::keyword` contract rows (equip, modular, mutate) | `compile` | follows |
 | 115.2 | Only permanents are legal targets unless stated | `gx-compile::filter` default zone atom = battlefield | `filter` | follows |
-| 115.3 | No repeated target for one instance of the word; several words may share | `gx-core::target` uniqueness group per slot | `check` | follows: no duplicate per "target" word |
+| 115.3 | No repeated target for one instance of the word; several words may share. "Another target" excludes an earlier one | `gx-core::target` uniqueness group per slot; a divided spell's targets are one instance, so `control::cast::candidates::feasible::joint::listed` leaves an earlier target out of a later list; `gx-compile::filter::relation` emits `TARGET_REF` for `Not(SameObject(Target(i)))` in a later target's filter (an earlier target of the first four only), read from the stack object by `gx-core::filter_cx::targets`, judged in castability by `control::cast::candidates::feasible::joint` | `check` | partial: spell, ability and trigger targets follow (a real producer: the lowering of "another target" in a later target's filter compiles for those cards); a routine's filter that names a target still refuses `engine:filter same object` (one card; no registers are read back into the filter yet), and a modal spell's castability is the plain scan (follow-up FILT-8b) |
 | 115.4 | "Any target" and similar | `gx-ir::filter` any-target union (creature, player, planeswalker, battle) | `front` | follows |
 | 115.5 | A spell or ability is not its own target | `gx-core::target` self check | `check` | partial: no mutant reaches the engine's self check |
 | 115.6 | Zero targets allowed still means the spell targets | `gx-compile::routine` slot min 0; the targets-required flag stays | `compile` | follows |
@@ -91,12 +91,17 @@ xychart-beta
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 7 rows</summary>
+<summary>Full numbers: scenarios, 12 rows</summary>
 
 | Scenario | Proves |
 |---|---|
 | "Two target creatures" with one creature: cannot choose it twice | 115.3 |
 | "Target creature, then target creature" may pick the same creature for both | 115.3 |
+| "Another target creature": the second choice never lists the creature chosen first, and both resolve | 115.3, 601.2c |
+| "Another target creature" with one creature on the battlefield: the spell is not offered | 115.3, 601.2c |
+| A first target that would leave the second with no candidate is not offered | 115.3, 601.2c |
+| An activated ability's "another target": the second list omits the first choice; with one creature it is not offered | 115.3, 602.2b |
+| A trigger whose second target has no candidate but the first is removed, nothing asked | 115.3, 603.3d |
 | A spell that copies itself cannot target itself; its copy can target the original | 115.5 |
 | Choose new targets for a spell with two targets; swap them where only the final pair is legal | 115.7d, 115.7e |
 | Divided damage keeps its division after "change the target" | 115.7f |

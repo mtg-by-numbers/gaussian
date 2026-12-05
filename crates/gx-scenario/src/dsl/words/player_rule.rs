@@ -1,6 +1,7 @@
-//! `gx-scenario::dsl::words::player_rule`: the `player-rule` card-table word:
-//! a rule whose subject is a seat (CR 402.2, 305.2, 601.3e, 702.11c). The
-//! engine reads it in `run::engine::program::player_rule`.
+//! `gx-scenario::dsl::words::player_rule`: the `player-rule` and
+//! `cant-be-countered` card-table words: a rule whose subject is a seat
+//! (CR 402.2, 305.2, 601.3e, 702.11c) and a spell that can't be countered
+//! (CR 101.2). The engine reads them in `run::engine::program::player_rule`.
 
 use super::ability::filter_words;
 use super::{Def, Problem, Word};
@@ -26,6 +27,8 @@ pub enum RuleWord {
 pub struct PlayerRuleWords {
     /// `player-rule ...`: its rules whose subject is its controller.
     pub rules: Vec<RuleWord>,
+    /// `cant-be-countered`: the spell can't be countered (CR 101.2).
+    pub cant_be_countered: bool,
 }
 
 /// `player-rule no-max-hand|extra-lands N|flash-for "FILTER"|hexproof`
@@ -50,6 +53,12 @@ fn player_rule(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+/// `cant-be-countered`: the spell can't be countered (CR 101.2).
+fn cant_be_countered(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.player_rule.cant_be_countered = true;
+    Ok(())
+}
+
 /// At most four player rules (the engine's `gx_prog::player_rule::MAX_PER_FACE`).
 pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
     if d.player_rule.rules.len() > gx_prog::player_rule::MAX_PER_FACE {
@@ -59,8 +68,15 @@ pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
 }
 
 /// The player-rule words.
-pub const WORDS: &[Word] = &[Word {
-    name: "player-rule",
-    parse: player_rule,
-    help: "player-rule no-max-hand|extra-lands N|flash-for \"FILTER\"|hexproof: a rule of its controller (CR 402.2, 305.2, 601.3e, 702.11c)",
-}];
+pub const WORDS: &[Word] = &[
+    Word {
+        name: "player-rule",
+        parse: player_rule,
+        help: "player-rule no-max-hand|extra-lands N|flash-for \"FILTER\"|hexproof: a rule of its controller (CR 402.2, 305.2, 601.3e, 702.11c)",
+    },
+    Word {
+        name: "cant-be-countered",
+        parse: cant_be_countered,
+        help: "cant-be-countered: the spell can't be countered (CR 101.2)",
+    },
+];

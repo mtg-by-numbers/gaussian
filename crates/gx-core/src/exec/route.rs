@@ -20,6 +20,8 @@ use super::{Exec, ExecError, Routine};
 mod copy_value;
 #[path = "delay.rs"]
 mod delay;
+#[path = "destroy_no_regen.rs"]
+mod destroy_no_regen;
 #[path = "enter_blocking.rs"]
 mod enter_blocking;
 #[path = "exchange.rs"]
@@ -30,10 +32,28 @@ mod game_end;
 mod hideaway;
 #[path = "linked.rs"]
 mod linked;
+#[path = "m1p_choose.rs"]
+mod m1p_choose;
+#[path = "m1p_combat.rs"]
+mod m1p_combat;
+#[path = "m1p_created.rs"]
+mod m1p_created;
+#[path = "m1p_delayed.rs"]
+mod m1p_delayed;
+#[path = "m1p_fight.rs"]
+mod m1p_fight;
+#[path = "m1p_impulse.rs"]
+mod m1p_impulse;
+#[path = "m1p_look.rs"]
+mod m1p_look;
+#[path = "m1p_reveal.rs"]
+mod m1p_reveal;
 #[path = "may_cast.rs"]
 mod may_cast;
 #[path = "query.rs"]
 mod query;
+#[path = "reselect.rs"]
+mod reselect;
 #[path = "status.rs"]
 mod status;
 #[path = "token_ops.rs"]
@@ -92,6 +112,8 @@ impl Exec<'_> {
                 return self.turns_step::<J, L, G, C>(g, d, log, chance, at);
             }
             Opcode::EnterBlocking => self.enter_blocking_step(g, d, at)?,
+            // CR 508.7: choose again what an attacking creature attacks.
+            Opcode::Reselect => self.reselect_step(g, d, at)?,
             Opcode::PhaseOut
             | Opcode::PhaseIn
             | Opcode::PhaseAll
@@ -122,6 +144,24 @@ impl Exec<'_> {
             Opcode::Unearth => self.unearth_step::<J, L, G>(g, d, log, at)?,
             // CR 701.19a: a regeneration shield (`effect`).
             Opcode::Regenerate => self.effect_step(g, routine, ins, pc)?,
+            // CR 701.19c: a destroy no regeneration shield replaces.
+            Opcode::DestroyNoRegen => self.destroy_no_regen_step::<J, L, G>(g, d, log, at)?,
+            // CR 601.2, 305.1: exile the top cards, playable for a time (M1P impulse lane).
+            Opcode::ImpulseExile => self.m1p_impulse_step(at, Opcode::ImpulseExile)?,
+            // CR 701.20, 401.4: look at the top cards and take some (M1P look lane).
+            Opcode::LookArrange => self.m1p_look_step(at, Opcode::LookArrange)?,
+            // CR 701.20a, 701.57a: reveal until a card passes (M1P reveal lane).
+            Opcode::RevealUntilRest => self.m1p_reveal_step(at, Opcode::RevealUntilRest)?,
+            // CR 500.8, 506.1: an additional combat phase (M1P combat lane).
+            Opcode::AddCombat => self.m1p_combat_step(at, Opcode::AddCombat)?,
+            // CR 701.14a: two objects fight (M1P fight lane).
+            Opcode::Fight => self.m1p_fight_step(at, Opcode::Fight)?,
+            // CR 614.1a: exile instead of dying this turn (M1P created lane).
+            Opcode::DieExile => self.m1p_created_step(at, Opcode::DieExile)?,
+            // CR 603.7, 610.3: return at the next end step (M1P delayed lane).
+            Opcode::ReturnEndStep => self.m1p_delayed_step(at, Opcode::ReturnEndStep)?,
+            // CR 701.4, 118.8: choose a card from a hand (M1P choose lane).
+            Opcode::ChooseFromHand => self.m1p_choose_step(at, Opcode::ChooseFromHand)?,
             Opcode::HasSubtype
             | Opcode::NameShares
             | Opcode::NameDiffers
@@ -163,6 +203,6 @@ impl Exec<'_> {
 pub(super) fn resumes_itself(op: Opcode) -> bool {
     matches!(
         op,
-        Opcode::Draw | Opcode::Manifest | Opcode::EndTurn | Opcode::EndCombat
+        Opcode::Draw | Opcode::Manifest | Opcode::EndTurn | Opcode::EndCombat | Opcode::Reselect
     )
 }

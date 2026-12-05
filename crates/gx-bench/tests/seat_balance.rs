@@ -45,6 +45,11 @@ struct Tally {
     attacks: [[u32; 4]; 4],
     /// `players[c][t]`: player targets seat `c` chose naming seat `t`.
     players: [[u32; 4]; 4],
+    /// Player targets seat `c` chose naming itself while an opponent was
+    /// listed.
+    own_beside_opponent: [u32; 4],
+    /// Player targets whose trace line recorded the seats listed.
+    listed: u32,
 }
 
 fn tally(seeds: u64) -> Option<Tally> {
@@ -117,7 +122,12 @@ fn tally(seeds: u64) -> Option<Tally> {
                     && class_of(l.chosen) == class::CHOOSE
                     && arg_of(l.chosen) < 4
                 {
-                    t.players[a][arg_of(l.chosen) as usize] += 1;
+                    let n = arg_of(l.chosen) as usize;
+                    t.players[a][n] += 1;
+                    t.listed += u32::from(l.seats != 0);
+                    if n == a && l.seats & !(1 << a) & 0xf != 0 {
+                        t.own_beside_opponent[a] += 1;
+                    }
                 }
             }
         }
@@ -167,14 +177,26 @@ fn attacks_spread_over_every_opponent() {
 /// CR 601.2c, 115.1: a target names any legal player. Before the fix the
 /// policy took the first listed, seat 0, whoever chose (seat 0 named itself 31
 /// times in 400 games). Bound: no seat names itself while an opponent is
-/// listed (every player target in this batch lists one), and seat 0 takes no
-/// more than half of the player targets the other seats choose.
+/// listed, and seat 0 takes no more than half of the player targets the other
+/// seats choose. A list may hold the chooser alone: an opponent with
+/// hexproof is not listed (CR 702.11d; Metropolis Reformer's "You have
+/// hexproof" leaves a Sign in Blood only its caster once the other seats
+/// are out), and naming itself is then the one legal answer.
 #[test]
 fn player_targets_name_an_opponent() {
     let Some(t) = batch() else { return };
     println!("player targets: {:?}", t.players);
-    for (c, row) in t.players.iter().enumerate() {
-        assert_eq!(row[c], 0, "seat {c} targeted itself: {:?}", t.players);
+    let all: u32 = t.players.iter().flatten().sum();
+    assert_eq!(
+        t.listed, all,
+        "every player target records the seats it listed"
+    );
+    for (c, &n) in t.own_beside_opponent.iter().enumerate() {
+        assert_eq!(
+            n, 0,
+            "seat {c} targeted itself beside a listed opponent: {:?}",
+            t.players
+        );
     }
     let others: u32 = t.players[1..].iter().flatten().sum();
     let zero: u32 = t.players[1..].iter().map(|r| r[0]).sum();

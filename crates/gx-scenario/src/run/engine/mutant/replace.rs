@@ -95,7 +95,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ShieldChoiceIgnored, &["615.7"]),
     (M::ShieldNeverOnce, &["615.8"]),
     (M::AskedFromWrongSeat, &["101.4"]),
-    (M::RegenIgnored, &["701.19", "701.19a"]),
+    (M::RegenIgnored, &["701.19", "701.19a", "614.8"]),
 ];
 
 /// Claim-scoped wrong engines of this group: `ShieldAmountIgnored` targets

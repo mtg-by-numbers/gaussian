@@ -16,6 +16,7 @@
 //! into or out of a library before a draw makes that order stale.
 
 use gx_state::event::EmitStore;
+use gx_state::event::emit::kind_of;
 use gx_state::event::{Event, EventKind as K};
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, ZoneKind};
@@ -74,7 +75,7 @@ pub(super) fn cannot_touch_combat<G: EmitStore>(
     // out of that seat's library, so the library order is stale.
     let mut lib_dirty = 0u8;
     for ev in rows {
-        match ev.event_kind() {
+        match kind_of(ev.kind) {
             Some(K::ZoneMove) => {
                 let Some(si) =
                     store::resolve(g.regions().slots, ObjRef::from_u32(ev.a)).map(usize::from)

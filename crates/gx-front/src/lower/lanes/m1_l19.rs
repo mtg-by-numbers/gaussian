@@ -1,13 +1,346 @@
-//! `gx-front::lower::lanes::m1_l19`: the M1L-19 lane's lowering. Seam stub
-//! (SEAM-M1): the lane fills [`KINDS`] and [`HOOKS`] here and keeps its
-//! lowering in this one file (a new `src` file needs a row in the shared
-//! `cache::LOWER_SOURCES`); no shared lowering file changes.
+//! `gx-front::lower::lanes::m1_l19`: the M1L-19 lane's lowering: the object a
+//! move made, read by a later instruction (CR 400.7, 400.7e, 603.10a, 608.2c).
+//!
+//! | Parser kind | IR | CR |
+//! |---|---|---|
+//! | `Result { phase: After, result: r, index: 0 }` of an earlier `Move` of one target `i` to exile, a graveyard or the battlefield | `ObjRef::TargetBecame(i)` | 400.7, 608.2c |
+//! | `AuraAfterEnchantedLeft { aura: Source, host: EventSubject }` | `ObjRef::SourceBecame` | 400.7, 603.10a, 704.5m |
+//! | `EventDestination`, or `Query { index: 0, InZone(One(EventDestination), z) }`, in a trigger of the source's own move to a graveyard or exile `z` | `ObjRef::SourceBecame` | 400.7e, 603.6, 603.10a |
+//!
+//! The release names the moving instruction by its `result` id; the IR names
+//! the target the move named. The `ability` hook resolves every id of a spell,
+//! a trigger or an activated ability's own body before the shared lowering
+//! runs, as the "this way" lane does (`m1_thisway`): it walks the body's
+//! instructions in order (into the bodies of an `If`), notes each `Move` of one
+//! target, and hands the shared lowering a copy of the ability whose `Result`
+//! nodes carry that target in a `became` member. The `obj_ref` hook reads the
+//! member; a `Result` without one (no such instruction, a later object of the
+//! result, a move to a hidden zone, a move of anything but one target) refuses
+//! `shape:result after`, a `Result` before the move `shape:result before`, and
+//! an Aura read for any other host `shape:aura after`.
+//!
+//! A trigger of the source's own leaving to a graveyard (it dies) or to exile
+//! names the object its event made as the card the source became: both zones
+//! are public, so the trigger can find the new object (CR 400.7e). The
+//! `ability` hook marks those nodes (`became` set to the source) when the
+//! ability's event is such a move. "When this dies or is put into exile" is
+//! split by `anyof` before the `ability` hook runs (`dedup::push_ability`), so
+//! each half reaches the `triggered` hook alone, as a plain self-move, and is
+//! marked there. In any other ability they keep their refusal, since the
+//! object another event's subject became needs `FOLLOW` (no executor runs it
+//! yet).
+//!
+//! A move to a hand or a library leaves no object a later instruction can
+//! find (CR 400.2, 400.7): those refuse rather than read a stale reference.
+//!
+//! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::Hooks;
+use super::m1_thisway::{Swap, body_map, with};
+use super::{Answer, Hooks};
+use crate::json::Value;
+use crate::lower::ability::ability as lower_ability;
+use crate::lower::{args, kind, shape};
+use gx_ir::ability::Ability;
+use gx_ir::filter::ObjRef;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[];
+pub const KINDS: &[&str] = &[
+    "ObjectRef::Result",
+    "ObjectPhase::After",
+    "ObjectRef::AuraAfterEnchantedLeft",
+];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
-pub const HOOKS: Hooks = Hooks::NONE;
+pub const HOOKS: Hooks = Hooks {
+    ability: Some(ability),
+    triggered: Some(triggered),
+    obj_ref: Some(obj_ref),
+    ..Hooks::NONE
+};
+
+/// The member a resolved `Result` carries: the target its move named.
+const BECAME: &str = "became";
+
+/// The member an event-destination node of a self-dying trigger carries.
+const OF_SOURCE: &str = "became_source";
+
+/// An ability whose body reads what an earlier move made: lowered from a copy
+/// whose `Result` nodes carry the target; `None` for any other.
+fn ability(a: &Value) -> Answer<Ability> {
+    let to = self_leaves(a);
+    if !refers(a, to) {
+        return None;
+    }
+    match body_map(a, rewrite_for(to)) {
+        Ok(Some(copy)) => Some(lower_ability(&copy)),
+        Ok(None) => None,
+        Err(e) => Some(Err(e)),
+    }
+}
+
+/// One alternative `ev` of a split "dies or is put into exile" trigger (CR
+/// 603.2c): its body lowered from a copy whose event destinations are marked
+/// when `ev` is the source's own move to a graveyard or exile.
+fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
+    let to = self_moved_to(ev)?;
+    let a = Value::Obj(vec![
+        ("args".into(), with(x, "event", ev.clone())),
+        ("kind".into(), Value::Str("Triggered".into())),
+    ]);
+    if !refers(&a, Some(to)) {
+        return None;
+    }
+    match body_map(&a, rewrite_for(Some(to))) {
+        Ok(Some(copy)) => Some(lower_ability(&copy)),
+        Ok(None) => None,
+        Err(e) => Some(Err(e)),
+    }
+}
+
+/// An `ObjectRef` that names the object a move made.
+fn obj_ref(v: &Value) -> Answer<ObjRef> {
+    match kind(v) {
+        Some("Result") => Some(result(v)),
+        Some("Query" | "EventDestination") if v.get(OF_SOURCE).is_some() => {
+            Some(Ok(ObjRef::SourceBecame))
+        }
+        Some("AuraAfterEnchantedLeft") => Some(aura(args(v))),
+        _ => None,
+    }
+}
+
+/// The object a resolved `Result` node names.
+fn result(v: &Value) -> Result<ObjRef, crate::lower::Refusal> {
+    if args(v).get("phase").and_then(Value::str) != Some("After") {
+        return Err(shape("result before"));
+    }
+    v.get(BECAME)
+        .and_then(Value::int)
+        .and_then(|i| u8::try_from(i).ok())
+        .map(ObjRef::TargetBecame)
+        .ok_or_else(|| shape("result after"))
+}
+
+/// CR 400.7, 603.10a: the Aura's own card after the host it enchanted left,
+/// read by the trigger of that host's leaving (the event subject).
+fn aura(a: &Value) -> Result<ObjRef, crate::lower::Refusal> {
+    let of = |k: &str| a.get(k).and_then(|x| x.get("kind")).and_then(Value::str);
+    if of("aura") == Some("Source") && of("host") == Some("EventSubject") {
+        Ok(ObjRef::SourceBecame)
+    } else {
+        Err(shape("aura after"))
+    }
+}
+
+/// Whether `v` holds a `Result` after a move that no `became` member resolves,
+/// or (`to`, the zone the source left to) an event destination no mark names.
+fn refers(v: &Value, to: Leaves) -> bool {
+    match v {
+        Value::Obj(m) => {
+            (kind(v) == Some("Result")
+                && args(v).get("phase").and_then(Value::str) == Some("After")
+                && v.get(BECAME).is_none())
+                || to.is_some_and(|z| of_source(v, z).is_some_and(|x| x.get(OF_SOURCE).is_none()))
+                || m.iter().any(|(_, x)| refers(x, to))
+        }
+        Value::Arr(xs) => xs.iter().any(|x| refers(x, to)),
+        _ => false,
+    }
+}
+
+/// The zone a trigger's source left the battlefield to, for a trigger of its
+/// own move to a graveyard or exile; `None` for any other ability.
+type Leaves = Option<&'static str>;
+
+/// `v` itself when it is an object reference to the object the triggering
+/// event made: a bare `EventDestination`, or the query for the one object it
+/// became in `zone`, the zone the event moved the source to.
+fn of_source<'v>(v: &'v Value, zone: &str) -> Option<&'v Value> {
+    let a = args(v);
+    let query = kind(v) == Some("Query")
+        && a.get("index").and_then(Value::int) == Some(0)
+        && a.get("objects").is_some_and(|o| {
+            let one = args(o).get("objects").unwrap_or(&Value::Null);
+            kind(o) == Some("InZone")
+                && args(o).get("zone").and_then(Value::str) == Some(zone)
+                && kind(one) == Some("One")
+                && kind(args(one)) == Some("EventDestination")
+        });
+    (query || kind(v) == Some("EventDestination")).then_some(v)
+}
+
+/// The zone of the ability's event when that event is its source's own move
+/// to a graveyard (it dies, CR 700.4) or to exile, through a presentation
+/// wrapper.
+fn self_leaves(a: &Value) -> Leaves {
+    let x = args(a);
+    match kind(a) {
+        Some("WithPresentation") => self_leaves(x.get("ability").unwrap_or(&Value::Null)),
+        Some("Triggered") => self_moved_to(x.get("event")?),
+        _ => None,
+    }
+}
+
+/// `Graveyard` or `Exile` when the event `ev` is the source's own move to that
+/// zone, the public zones a trigger finds the new object in (CR 400.7e); a
+/// move to a hand or a library leaves none (CR 400.7).
+fn self_moved_to(ev: &Value) -> Leaves {
+    let z = ev.get("ZoneChange")?;
+    let who = z.get("objects").unwrap_or(&Value::Null);
+    if kind(who) != Some("SameObject") || kind(args(who)) != Some("Source") {
+        return None;
+    }
+    match z.get("to").and_then(Value::str)? {
+        "Graveyard" => Some("Graveyard"),
+        "Exile" => Some("Exile"),
+        _ => None,
+    }
+}
+
+/// A move seen so far: the `result` id of its instruction and the target it
+/// moved.
+type Seen = Vec<(i64, u8)>;
+
+/// The rewrite for an ability whose source left to `to`.
+fn rewrite_for(to: Leaves) -> fn(&[Value]) -> Swap<Vec<Value>> {
+    match to {
+        Some("Graveyard") => rewrite_dies,
+        Some(_) => rewrite_exiled,
+        None => rewrite,
+    }
+}
+
+/// The body's instructions with every resolvable `Result` marked.
+fn rewrite(ins: &[Value]) -> Swap<Vec<Value>> {
+    walk(ins, &mut Seen::new(), None)
+}
+
+/// [`rewrite`] for a trigger of the source's own death: its event destinations
+/// are marked as the card the source became too.
+fn rewrite_dies(ins: &[Value]) -> Swap<Vec<Value>> {
+    walk(ins, &mut Seen::new(), Some("Graveyard"))
+}
+
+/// [`rewrite_dies`] for a trigger of the source's own move to exile.
+fn rewrite_exiled(ins: &[Value]) -> Swap<Vec<Value>> {
+    walk(ins, &mut Seen::new(), Some("Exile"))
+}
+
+/// `ins` with each instruction's `Result` nodes marked against the moves
+/// before it; an instruction's own move is noted after its references.
+fn walk(ins: &[Value], seen: &mut Seen, to: Leaves) -> Swap<Vec<Value>> {
+    let mut out = ins.to_vec();
+    let mut changed = false;
+    for (j, inst) in ins.iter().enumerate() {
+        if let Some(new) = mark(inst, seen, to)? {
+            out[j] = new;
+            changed = true;
+        }
+        if let Some(m) = moved_target(inst) {
+            seen.push(m);
+        }
+    }
+    Ok(changed.then_some(out))
+}
+
+/// `v` with each `Result` node marked, into nested bodies (which see the moves
+/// before them, and their own). `None` when nothing was marked.
+fn mark(v: &Value, seen: &Seen, to: Leaves) -> Swap<Value> {
+    if let Some(new) = resolve(v, seen).or_else(|| to.and_then(|z| source_of(v, z))) {
+        return Ok(Some(new));
+    }
+    match v {
+        Value::Obj(m) => {
+            let mut out = m.clone();
+            let mut changed = false;
+            for (k, x) in &mut out {
+                let new = match (k.as_str(), &*x) {
+                    ("instructions", Value::Arr(xs)) => {
+                        walk(xs, &mut seen.clone(), to)?.map(Value::Arr)
+                    }
+                    _ => mark(x, seen, to)?,
+                };
+                if let Some(new) = new {
+                    *x = new;
+                    changed = true;
+                }
+            }
+            Ok(changed.then_some(Value::Obj(out)))
+        }
+        Value::Arr(xs) => {
+            let mut out = xs.clone();
+            let mut changed = false;
+            for x in &mut out {
+                if let Some(new) = mark(x, seen, to)? {
+                    *x = new;
+                    changed = true;
+                }
+            }
+            Ok(changed.then_some(Value::Arr(out)))
+        }
+        _ => Ok(None),
+    }
+}
+
+/// The marked copy of a `Result` node `v` that reads the first object of an
+/// earlier move, else `None`.
+fn resolve(v: &Value, seen: &Seen) -> Option<Value> {
+    let a = args(v);
+    if kind(v) != Some("Result")
+        || v.get(BECAME).is_some()
+        || a.get("phase").and_then(Value::str) != Some("After")
+        || a.get("index").and_then(Value::int) != Some(0)
+    {
+        return None;
+    }
+    let r = a.get("result").and_then(Value::int)?;
+    let &(_, target) = seen.iter().rev().find(|(id, _)| *id == r)?;
+    Some(with(v, BECAME, Value::Int(i64::from(target))))
+}
+
+/// The marked copy of an event-destination reference `v` in a trigger of the
+/// source's move to `zone`, else `None`.
+fn source_of(v: &Value, zone: &str) -> Option<Value> {
+    of_source(v, zone)
+        .filter(|x| x.get(OF_SOURCE).is_none())
+        .map(|x| with(x, OF_SOURCE, Value::Bool(true)))
+}
+
+/// The `result` id and target of an instruction that moves one target to a
+/// public zone: exile (face up), a graveyard or the battlefield (CR 400.2).
+fn moved_target(inst: &Value) -> Option<(i64, u8)> {
+    if kind(inst) != Some("Effect") {
+        return None;
+    }
+    let a = args(inst);
+    let op = a.get("operation")?;
+    let m = args(op);
+    let public = match m.get("destination")?.obj()? {
+        [(k, d)] => match k.as_str() {
+            "OwnersGraveyard" | "Battlefield" => true,
+            "Exile" => d.get("visibility").and_then(Value::str) == Some("FaceUp"),
+            _ => false,
+        },
+        _ => false,
+    };
+    let one = m.get("objects")?;
+    let target = args(one);
+    if kind(op) != Some("Move")
+        || !public
+        || kind(one) != Some("One")
+        || kind(target) != Some("Target")
+        || target_index(args(target)).is_none()
+    {
+        return None;
+    }
+    Some((a.get("result")?.int()?, target_index(args(target))?))
+}
+
+/// The target slot of a `Target { index: 0, slot }` reference.
+fn target_index(t: &Value) -> Option<u8> {
+    match (t.get("index")?.int()?, t.get("slot")?.int()?) {
+        (0, s) => u8::try_from(s).ok(),
+        _ => None,
+    }
+}

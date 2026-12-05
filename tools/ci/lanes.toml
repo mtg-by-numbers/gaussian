@@ -15,7 +15,9 @@ override = "lane-override"
 name = "cr"
 # agy-*: the agent lanes the orchestrator dispatches on rule and engine issues (12-01: three of their
 # pull requests failed this check for a missing label in one afternoon).
-branches = ["cr-*", "cr[0-9]*-*", "agy-*", "w[0-9]*-*"]
+# chunk/*, xe/*, bug/*, docs/sync-*: the orchestrator's Claude chunk, cross-engine and bug seats (12-05: five of their pull
+# requests failed this check for a missing label in one night).
+branches = ["cr-*", "cr[0-9]*-*", "agy-*", "w[0-9]*-*", "chunk/*", "xe/*", "bug/*", "docs/sync-*"]
 paths = [
   "crates/gx-scenario/**",
   "scenarios/**",

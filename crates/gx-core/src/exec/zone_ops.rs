@@ -1,0 +1,82 @@
+//! `gx-core::exec` countering a spell or an ability (CR 701.6a, 101.2):
+//! `COUNTER obj`.
+//!
+//! A countered spell goes to its owner's graveyard (or to exile when it was
+//! cast with flashback, CR 701.6a, 702.34a); a countered ability leaves the
+//! stack and ceases to exist. Only an object on the stack is countered, so
+//! anything else does nothing.
+//!
+//! CR 101.2: a spell whose face says it can't be countered is not countered
+//! at all — "can't" wins over "counter target spell" — so the counterspell
+//! resolves and leaves it on the stack (`Program::cant_be_countered`).
+//!
+//! Cost: none when absent; present, one slot read.
+
+use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::store::ObjRef;
+use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::derive::{Buffer, Source};
+
+use super::{Exec, ExecError, live};
+
+impl Exec<'_> {
+    /// Runs `COUNTER` of the object `v` names.
+    pub(super) fn counter_op<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        v: u32,
+        a: gx_prog::op::Arg,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let Some(si) = live(g, v) else {
+            return Ok(());
+        };
+        let n = g.regions().n;
+        let Some((inc, zn, dest, ability, card, face)) = g.regions().slots.get(si).map(|s| {
+            let to = crate::control::cast::origin::leave_to_slot(s, n)
+                .unwrap_or_else(|| zone::graveyard(s.owner() as usize));
+            (
+                s.incarnation,
+                s.zone,
+                to,
+                s.stack_source != 0,
+                s.card,
+                s.face,
+            )
+        }) else {
+            return Ok(());
+        };
+        // CR 101.2: "can't" wins over "counter target spell".
+        if !ability && self.work.derive.prog.cant_be_countered(card, face) {
+            return Ok(());
+        }
+        if zn != zone::stack(n) {
+            return Ok(());
+        }
+        let obj = ObjRef {
+            slot: si as u16,
+            incarnation: inc,
+        };
+        if ability {
+            self.stage(
+                Event::new(K::PopStack, 0)
+                    .with_a(obj.to_u32())
+                    .with_cause(Cause::Counter as u8),
+                pc,
+            )?;
+        } else {
+            self.stage(
+                Event::zone_move(0, obj.to_u32(), pack_dest(dest, Pos::Top), Cause::Counter),
+                pc,
+            )?;
+            self.moved::<J, L, G>(g, d, log, a, obj, pc)?;
+        }
+        Ok(())
+    }
+}

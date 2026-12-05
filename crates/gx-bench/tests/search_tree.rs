@@ -17,12 +17,14 @@ use gx_bench::transition::n4::{
 static GATE: std::sync::RwLock<()> = std::sync::RwLock::new(());
 
 /// The report-only rows, at four seats.
-const ROWS: [&str; 5] = [
+const ROWS: [&str; 7] = [
     "search_tree_cmdr_s64",
     "search_tree_cmdr_s100",
     "search_tree_cmdr_s100_held8",
     "search_tree_cmdr_s400",
     "search_redeal_cmdr",
+    "search_tree_cmdr_s100_skip",
+    "search_tree_cmdr_s100_opp0",
 ];
 
 /// Whether the card release is absent (every row then skips).

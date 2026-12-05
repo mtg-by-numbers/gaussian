@@ -1,0 +1,67 @@
+# An Aura whose static says "enchanted creature doesn't untap during its
+# controller's untap step unless that player is the monarch" (CR 502.3, 611.3a)
+# reads the monarch designation of the controller of its host (CR 726.2), not
+# whether some player is the monarch (CR 726.5) and not its own controller. The
+# host is p2's tapped creature; p1 controls the Aura. With no monarch the host
+# stays tapped through p2's untap step; once p2 is the monarch it untaps; when
+# the crown passes to a third seat it stays tapped again; and p1, the Aura's
+# controller, being the monarch changes nothing.
+scenario an-aura-stops-untapping-unless-its-hosts-controller-is-the-monarch
+cites 726.2 611.3a
+source cr-rule 726.2
+seats 3
+format duel
+tag status layers attach
+def "Stone Binding" enchantment aura cost {0} target creature static cant-untap attached while-host-controller-not-monarch
+def "Field Hound" creature 2/2
+
+[setup]
+card p2 battlefield "Field Hound" as @hound tapped
+card p1 battlefield "Stone Binding" attached @hound as @binding
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+turn p1 end
+priority p1
+
+# No monarch: the Aura's host does not untap on its controller's untap step.
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+tapped @hound
+not-designated p1 monarch
+not-designated p2 monarch
+not-designated p3 monarch
+
+# The host's controller (p2) is the monarch: it untaps on their next untap step.
+[actions]
+p1 op DESIGNATE p2 monarch 1
+p1 op TAP @hound
+p2 pass-to p1 end
+p1 pass-to p2 main1
+
+[expect]
+monarch p2
+untapped @hound
+
+# The crown passes to a third seat: the host stays tapped again.
+[actions]
+p1 op TAP @hound
+p1 op DESIGNATE p3 monarch 1
+p2 pass-to p1 end
+p1 pass-to p2 main1
+
+[expect]
+monarch p3
+tapped @hound
+
+# The Aura's own controller being the monarch changes nothing.
+[actions]
+p1 op DESIGNATE p1 monarch 1
+p2 pass-to p1 end
+p1 pass-to p2 main1
+
+[expect]
+monarch p1
+tapped @hound

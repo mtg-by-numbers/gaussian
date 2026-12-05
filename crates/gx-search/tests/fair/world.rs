@@ -53,13 +53,17 @@ pub fn world(
     } else {
         0
     };
-    if s.derived {
-        re.mark_derived(d);
-    }
+    let (rows_moved, rows_marked) = if s.derived {
+        re.mark_derived(root, d)
+    } else {
+        (0, 0)
+    };
     Ok(Dealt {
         hidden,
         moved,
         links_blanked,
+        rows_moved,
+        rows_marked,
     })
 }
 
@@ -92,6 +96,8 @@ fn steady(e: ChEntry) -> ChEntry {
 pub struct Snapshot {
     chars: Vec<ChEntry>,
     parts: [Vec<u8>; 5],
+    /// `mana_potential` and `chars_spill`; empty unless [`Snapshot::full`].
+    extra: [Vec<u8>; 2],
 }
 
 const NAMES: [&str; 5] = [
@@ -115,7 +121,15 @@ impl Snapshot {
                 v.repl_index.to_vec(),
                 v.sba_cand.to_vec(),
             ],
+            extra: [Vec::new(), Vec::new()],
         }
+    }
+
+    /// [`Snapshot::of`] with `mana_potential` and `chars_spill` too.
+    pub fn full(v: &View<'_>) -> Snapshot {
+        let mut s = Snapshot::of(v);
+        s.extra = [v.mana_potential.to_vec(), v.chars_spill.to_vec()];
+        s
     }
 
     /// The views where `self` and `other` differ.
@@ -129,6 +143,11 @@ impl Snapshot {
                 out.push(*name);
             }
         }
+        for (i, name) in ["mana_potential", "chars_spill"].iter().enumerate() {
+            if self.extra[i] != other.extra[i] {
+                out.push(*name);
+            }
+        }
         out
     }
 }
@@ -137,6 +156,12 @@ impl Snapshot {
 pub fn snapshot<P: Program>(g: &St, d: &mut Dv, book: &P, x: &mut Scratch) -> Snapshot {
     pull_all(g, d, book, x);
     Snapshot::of(&d.view())
+}
+
+/// [`snapshot`] with `mana_potential` and `chars_spill` too.
+pub fn snapshot_full<P: Program>(g: &St, d: &mut Dv, book: &P, x: &mut Scratch) -> Snapshot {
+    pull_all(g, d, book, x);
+    Snapshot::full(&d.view())
 }
 
 /// The views a pull left that a rebuild from a zeroed `derived` disagrees with.

@@ -284,6 +284,8 @@ fn u16_at(b: &[u8], at: usize) -> Option<u16> {
 
 /// Reads the frame at `at` from `frames` (bounds, alignment and kind
 /// checked; D7: frames are 8-byte multiples). Never panics (Neon-218 F1).
+/// Inlined: `step`'s loop reads the top frame at every dispatch.
+#[inline]
 pub fn frame_at(frames: &[u8], used: u16, at: u16) -> Option<FrameRef> {
     let a = at as usize;
     let used = used as usize;
@@ -359,9 +361,9 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     }
 
     /// Emits `ev` with an explicit payload.
+    #[inline(always)]
     pub fn emit_with(&mut self, ev: &Event, payload: &[u16]) -> Result<ObjRef, StepError> {
-        // The six control kinds take `emit`'s control-only path (03
-        // "Control-only emit"); every other kind goes to `emit`.
+        // Control kinds take the control-only path (03 "Control-only emit").
         Ok(gx_state::event::emit_control::<J, L, G>(
             self.g, self.d, self.log, ev, payload,
         )?)
@@ -545,9 +547,11 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
                 .copied()
                 .unwrap_or(0)
         };
+        // At most one live seat: clearing the lowest set bit leaves none
+        // (`count_ones() <= 1`, without the bit count at every dispatch).
+        let live = self.live_mask();
         flags & GAME_OVER_FLAG != 0
-            || (self.live_mask().count_ones() <= 1
-                && flags & gx_state::event::verify::TAIL_OWED == 0)
+            || (live & live.wrapping_sub(1) == 0 && flags & gx_state::event::verify::TAIL_OWED == 0)
     }
 
     /// Pulls view `v` through the env's program and walk (gx-view derive).

@@ -217,6 +217,8 @@ impl Exec<'_> {
                 0
             },
             protector: crate::chosen::protector_cx(g, f, source),
+            // CR 510.2: the source's damage seats, read only for the history atom.
+            mark: crate::target::mark_of(g, f, source),
             // CR 107.3a: the X the spell or ability announced.
             x: self.ctx.slots.get(Ctx::X as usize).copied().unwrap_or(0) as i16,
             ..FilterCx::default()
@@ -226,6 +228,8 @@ impl Exec<'_> {
         if f.reads_chosen() {
             crate::chosen::fill_cx(g, &mut cx);
         }
+        // CR 608.2h: the values the routine computed before this op.
+        crate::filter_cx::regs::fill(&mut cx, f, &self.regs.r, self.regs.dead);
         let mut c =
             gx_view::chars::candidate(self.work.derive.prog, &e, t, f, g.regions().slots.get(si));
         // CR 508.1b: whom the creature attacks, from the combat table.

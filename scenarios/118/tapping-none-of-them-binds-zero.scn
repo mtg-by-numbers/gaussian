@@ -1,0 +1,65 @@
+# Tapping none of the Pups ("any number" includes zero, CR 701.26a, 118.12)
+# taps nothing and counts nothing: the number bound is 0, so the life gain
+# that reads it is 0 and every Pup stays untapped.
+scenario tapping-none-of-them-binds-zero
+cites 118.12
+source cr-rule 118.12
+seats 4
+format duel
+tag trigger cost
+def "Gear Marshal" creature 2/2 triggered attacks this "LOAD r0, #0; FOR_EACH_OBJ r1, #0, #7; CHOOSE_MAY r2, ctx.controller; JUMP_IF_NOT r2, #6; TAP r1; ADD r0, r0, #1; NEXT #1; GAIN_LIFE ctx.controller, r0; RET" filter "creature subtype Pup you-control untapped"
+def "Gear Pup" creature 1/1 subtype Pup
+
+[setup]
+card p1 battlefield "Gear Marshal" as @marshal
+card p1 battlefield "Gear Pup" as @pup1
+card p1 battlefield "Gear Pup" as @pup2
+card p1 battlefield "Gear Pup" sick as @sick
+card p1 battlefield "Gear Pup" tapped as @spent
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @marshal p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+decision p1 priority attackers
+life p1 20
+untapped @pup1
+untapped @pup2
+untapped @sick

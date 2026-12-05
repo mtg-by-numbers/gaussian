@@ -43,6 +43,7 @@ mod stage;
 pub(super) use buried::translate_buried;
 use decode::Frame;
 pub use decode::load;
+pub(super) use entry::ahead_chapters;
 pub(super) use entry::answer as entry_answer;
 use entry::entry_run;
 use legal::check_entry;
@@ -57,6 +58,12 @@ pub const CHOOSE: u16 = 1;
 /// choose ..." choices (CR 614.1c, 614.12), after phase 1 has finished and
 /// before phases 2 to 4 commit the batch.
 pub const ENTRY: u16 = 2;
+
+/// The frame's stage: waiting on a read-ahead Saga's chosen number of lore
+/// counters before phase 1 runs on the batch (CR 702.155b, 614.12), so the
+/// replacements of the entering counters modify the chosen number, not a
+/// placeholder. After the last such answer phase 1 runs on the batch.
+pub const AHEAD: u16 = 3;
 
 /// What [`suspend`] writes into a new frame besides the rows.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -245,6 +252,25 @@ pub fn suspend_entry<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     suspend_step::<J, L, G>(ENTRY, g, d, log, rows, &open, payload)
 }
 
+/// Moves the staged batch `rows` into a new `Replace` frame at its read-ahead
+/// stage (CR 702.155b, 614.12): phase 1 has not run on the batch yet.
+pub fn suspend_ahead<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    rows: &Rows<'_>,
+    batch: u16,
+    payload: &[u16],
+) -> Result<u16, StepError> {
+    let open = Open {
+        batch,
+        cursor: 0,
+        cand: repl_index::EMPTY,
+        decider: 0,
+    };
+    suspend_step::<J, L, G>(AHEAD, g, d, log, rows, &open, payload)
+}
+
 /// [`suspend`] at stage `step`.
 fn suspend_step<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     step: u16,
@@ -260,7 +286,7 @@ fn suspend_step<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     // for it, not for the widest frame there can be (W6-8).
     let s = g.regions().slots.len();
     let mut runs = [(0u16, 0u16); MAX_RUNS];
-    let m = if step == ENTRY {
+    let m = if step != CHOOSE {
         0
     } else {
         runs_of(rows, open.cursor, &mut runs)?
@@ -310,7 +336,7 @@ fn suspend_in<const B: usize, const W: usize, J: Journal, L: FullLog + ?Sized, G
     let p = put_rows(g, &mut body, rows, payload, (o.rows() - 8, o.run(k, m) - 8))?;
     let size = replace_size(s, k, m, p);
     let mut set = [0u8; repl_index::SET_BYTES];
-    let applied = if step == ENTRY {
+    let applied = if step != CHOOSE {
         repl_index::EMPTY
     } else {
         rows.applied_of(open.cursor)
@@ -352,7 +378,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
 ) -> Result<Flow, StepError> {
     let o = Off::at(cx.g.regions().slots.len());
-    if cx.read(f.at as usize + o.step(), 1) as u16 == ENTRY {
+    if matches!(cx.read(f.at as usize + o.step(), 1) as u16, ENTRY | AHEAD) {
         return entry_run(cx, f);
     }
     let seat = cx.read(f.at as usize + o.decider(), 1) as u8;

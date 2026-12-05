@@ -119,15 +119,18 @@ fn census_ratchet() {
     let mut ids = BTreeSet::new();
     let mut compile_refused = BTreeSet::new();
     let mut families = std::collections::BTreeMap::<&str, usize>::new();
+    let mut layouts = std::collections::BTreeMap::<gx_ir::card::Layout, usize>::new();
     let st = gx_compile::filter::Subtypes::default();
     for l in &cards {
-        match gx_compile::layout::compile(&l.card, &st) {
-            Ok(r) => {
+        let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
+        match gx_compile::layout::compile_card(&faces, l.layout, &st) {
+            Ok(rows) => {
                 compiled += 1;
                 ids.insert(l.oracle_id.as_str());
                 *families
-                    .entry(gx_compile::family::family(&l.card, &l.kinds, &r))
+                    .entry(gx_compile::family::family(&l.card, &l.kinds, &rows[0]))
                     .or_default() += 1;
+                *layouts.entry(l.layout).or_default() += 1;
             }
             Err(k) => {
                 compile_refused.insert(l.oracle_id.as_str());
@@ -138,6 +141,9 @@ fn census_ratchet() {
     tokens(&run.verdicts, &compile_refused, &run.token_faces);
     for (f, n) in &families {
         println!("census: family {f}\t{n}");
+    }
+    for (layout, n) in &layouts {
+        println!("census: layout {layout:?}\t{n}");
     }
     let now = render([front.cards, front.lowerable, compiled]);
     print!("census:\n{now}");

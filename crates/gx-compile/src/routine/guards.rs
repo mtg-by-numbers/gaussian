@@ -17,6 +17,24 @@ use gx_prog::op::REGS;
 use super::{Compiled, Text, amount};
 use crate::filter::Refusal;
 
+/// `Tap(One(AttachedToSourceLki))`: taps the object the source is attached to
+/// or, once the source left the battlefield, the object it was last attached
+/// to (CR 608.2h, 303.4). `GET .., #ATTACHED` reads the source's live link, else
+/// the host its held last-known information names (`exec::each`), and leaves
+/// the register dead when that host is gone or phased out, so the `TAP` then
+/// does nothing (CR 608.2b). Only this tap reads it: every other use of the
+/// reference keeps its refusal by name (`engine:attached to source lki not built`).
+pub(crate) fn tap_host_lki(t: &mut Text<'_>) -> Result<(), Refusal> {
+    if t.batched {
+        return Err("engine:attached to source lki in a batch".into());
+    }
+    let r = t.reg()?;
+    t.lines
+        .push(format!("GET r{r}, ctx.self, #{}", prop::ATTACHED));
+    t.lines.push(format!("TAP r{r}"));
+    Ok(())
+}
+
 pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     match o {
         ObjRef::Source => Ok("ctx.self".into()),
@@ -34,8 +52,12 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
         // never as an operand of its own.
         ObjRef::Paid(_) => Err("compile:paid object".into()),
         ObjRef::AttachedToSourceLki => Err("engine:attached to source lki not built".into()),
-        // M1L-19 (seam M1-IR2): built by that lane.
-        ObjRef::TargetBecame(_) | ObjRef::SourceBecame | ObjRef::EventDestination => {
+        // CR 400.7: the register the move of target `i` left holds the object
+        // it made (`exec::moved`), so the read takes it as it is.
+        ObjRef::TargetBecame(i) => Ok(format!("r{i}")),
+        // The source's card after it left is found by a loop (`routine::follow`),
+        // never held as an operand; the event subject's new object needs `FOLLOW`.
+        ObjRef::SourceBecame | ObjRef::EventDestination => {
             Err("engine:object after a move not built".into())
         }
         // SK-E1 (seam 12-04): built by that lane.
@@ -79,7 +101,7 @@ pub(crate) fn emit_skips(
     for &ex in excluded {
         let ex_op = match ex {
             ObjRef::Source => "ctx.self".to_owned(),
-            ObjRef::Target(i) => format!("r{i}"),
+            ObjRef::Target(i) | ObjRef::TargetBecame(i) => format!("r{i}"),
             ObjRef::AttachedToSource => {
                 let tmp = *next;
                 if u16::from(tmp) >= REGS {
@@ -95,8 +117,7 @@ pub(crate) fn emit_skips(
             ObjRef::AttachedToSourceLki => {
                 return Err("engine:attached to source lki not built".into());
             }
-            // M1L-19 (seam M1-IR2): built by that lane.
-            ObjRef::TargetBecame(_) | ObjRef::SourceBecame | ObjRef::EventDestination => {
+            ObjRef::SourceBecame | ObjRef::EventDestination => {
                 return Err("engine:object after a move not built".into());
             }
             ObjRef::EventSubject => return Err("engine:event subject".into()),
@@ -280,8 +301,11 @@ pub(crate) fn set_filter_owner(s: &ObjSet) -> Result<ZoneSet, Refusal> {
 }
 
 /// A set's object filter: its zone, whose, and what, with negated object
-/// identity (`Not(SameObject(_))`) split off as skips (CR 109.2). Refuses
-/// dynamic owner, dynamic numeric guards, or an event group.
+/// identity (`Not(SameObject(_))`) split off as skips (CR 109.2). Its dynamic
+/// numeric compares stay in the filter, for the routine to compute into
+/// registers first (`routine::operand`, CR 608.2h); a site that carries no
+/// registers refuses them (`engine:filter number`). Refuses dynamic owner or
+/// an event group.
 pub(crate) fn set_filter(s: &ObjSet) -> Result<(Filter, Vec<ObjRef>), Refusal> {
     let zs = set_filter_owner(s)?;
     if zs.event_group {
@@ -290,10 +314,13 @@ pub(crate) fn set_filter(s: &ObjSet) -> Result<(Filter, Vec<ObjRef>), Refusal> {
     if zs.owner.is_some() {
         return Err("engine:set of another player's zone".into());
     }
-    if !zs.guards.is_empty() {
-        return Err("engine:filter number".into());
-    }
-    Ok((zs.filter, zs.excluded))
+    let mut keep = vec![zs.filter];
+    keep.extend(
+        zs.guards
+            .into_iter()
+            .map(|g| Filter::Compare(g.prop, g.cmp, g.rhs)),
+    );
+    Ok((Filter::AllOf(keep), zs.excluded))
 }
 
 /// Evaluates every dynamic comparison's right-hand side before the loop.

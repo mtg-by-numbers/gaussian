@@ -19,123 +19,9 @@ pub const SNOW: usize = 6;
 /// Index of the generic pip in [`Pips`].
 pub const GENERIC: usize = 7;
 
-/// Kind of a hybrid or Phyrexian mana symbol in a spell's optional side-list
-/// (CR 107.4e, 107.4f, 118.13).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum FlexKind {
-    /// Two-colour hybrid `{a/b}`: option 0 = colour `a`, option 1 = colour `b`.
-    Hybrid,
-    /// Monocoloured hybrid `{2/a}`: option 0 = colour `a`, option 1 = `{2}` generic.
-    TwoGeneric,
-    /// Single-colour Phyrexian `{a/P}`: option 0 = colour `a`, option 1 = 2 life.
-    Phyrexian,
-    /// Hybrid Phyrexian `{a/b/P}`: option 0 = `a`, option 1 = `b`, option 2 = 2 life.
-    HybridPhyrexian,
-}
+mod flex;
 
-/// One hybrid or Phyrexian mana symbol in a spell's optional side-list
-/// (CR 107.4e, 107.4f, 202.3f, 202.3g).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct FlexPip {
-    /// Which symbol shape.
-    pub kind: FlexKind,
-    /// First colour index (0..5 = W U B R G).
-    pub a: u8,
-    /// Second colour index (0..5 = W U B R G; 0 when unused).
-    pub b: u8,
-}
-
-impl FlexPip {
-    /// Two-colour hybrid `{a/b}` (CR 107.4e).
-    pub const fn hybrid(a: u8, b: u8) -> Self {
-        Self {
-            kind: FlexKind::Hybrid,
-            a,
-            b,
-        }
-    }
-
-    /// Monocoloured two-generic hybrid `{2/a}` (CR 107.4e, 202.3f).
-    pub const fn two_generic(a: u8) -> Self {
-        Self {
-            kind: FlexKind::TwoGeneric,
-            a,
-            b: 0,
-        }
-    }
-
-    /// Single-colour Phyrexian `{a/P}` (CR 107.4f, 202.3g).
-    pub const fn phyrexian(a: u8) -> Self {
-        Self {
-            kind: FlexKind::Phyrexian,
-            a,
-            b: 0,
-        }
-    }
-
-    /// Hybrid Phyrexian `{a/b/P}` (CR 107.4f, 202.3g).
-    pub const fn hybrid_phyrexian(a: u8, b: u8) -> Self {
-        Self {
-            kind: FlexKind::HybridPhyrexian,
-            a,
-            b,
-        }
-    }
-
-    /// Number of payment choices (CR 118.13).
-    pub const fn options(self) -> u8 {
-        match self.kind {
-            FlexKind::HybridPhyrexian => 3,
-            FlexKind::Hybrid | FlexKind::TwoGeneric | FlexKind::Phyrexian => 2,
-        }
-    }
-
-    /// Whether choice `opt` pays 2 life instead of mana (CR 107.4f, 118.3).
-    pub const fn is_life(self, opt: u8) -> bool {
-        match self.kind {
-            FlexKind::Phyrexian => opt == 1,
-            FlexKind::HybridPhyrexian => opt == 2,
-            FlexKind::Hybrid | FlexKind::TwoGeneric => false,
-        }
-    }
-
-    /// Mana value contribution (CR 202.3f, 202.3g).
-    pub const fn mana_value(self) -> u8 {
-        match self.kind {
-            FlexKind::TwoGeneric => 2,
-            FlexKind::Hybrid | FlexKind::Phyrexian | FlexKind::HybridPhyrexian => 1,
-        }
-    }
-
-    /// WUBRG colour bits this symbol contributes (CR 202.2).
-    pub const fn colour_mask(self) -> u8 {
-        let m = 1u8 << (self.a & 7);
-        match self.kind {
-            FlexKind::Hybrid | FlexKind::HybridPhyrexian => m | (1u8 << (self.b & 7)),
-            FlexKind::TwoGeneric | FlexKind::Phyrexian => m,
-        }
-    }
-
-    /// Expands choice `opt` into the fixed `pips` vector and `life` payment.
-    pub fn apply(self, opt: u8, pips: &mut Pips, life: &mut u16) {
-        let add_lane = |pips: &mut Pips, lane: u8, n: u8| {
-            if let Some(p) = pips.get_mut(usize::from(lane)) {
-                *p = p.saturating_add(n);
-            }
-        };
-        match (self.kind, opt) {
-            (FlexKind::Hybrid, 0)
-            | (FlexKind::TwoGeneric, 0)
-            | (FlexKind::Phyrexian, 0)
-            | (FlexKind::HybridPhyrexian, 0) => add_lane(pips, self.a, 1),
-            (FlexKind::Hybrid, _) | (FlexKind::HybridPhyrexian, 1) => add_lane(pips, self.b, 1),
-            (FlexKind::TwoGeneric, _) => add_lane(pips, GENERIC as u8, 2),
-            (FlexKind::Phyrexian, _) | (FlexKind::HybridPhyrexian, _) => {
-                *life = life.saturating_add(2);
-            }
-        }
-    }
-}
+pub use flex::{FlexKind, FlexPip};
 
 /// A target specification (CR 115.1): what one target may be.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -361,14 +247,11 @@ pub enum On {
     /// A permanent transforms or converts (CR 701.27f, 701.28a): a
     /// `SetFace` of change `TRANSFORM` or `CONVERT`. Appended.
     Transforms,
-    /// A permanent is turned face up (CR 701.40g, 701.58g, 708.8): a
-    /// `TurnFaceUp` event. Appended.
+    /// A permanent is turned face up (CR 701.40g, 701.58g, 708.8): `TurnFaceUp`. Appended.
     TurnedFaceUp,
-    /// A player manifests dread (CR 701.62b): an `Act` event of action
-    /// `MANIFEST_DREAD`. Appended.
+    /// A player manifests dread (CR 701.62b): an `Act` of action `MANIFEST_DREAD`. Appended.
     ManifestDread,
-    /// The Ring tempts a player (CR 701.54d): an `Act` event of action
-    /// `RING_TEMPTS`. Appended.
+    /// The Ring tempts a player (CR 701.54d): an `Act` of action `RING_TEMPTS`. Appended.
     RingTempts,
     /// An attached permanent becomes unattached (CR 603.10c; covers the
     /// attached object leaving the battlefield). Appended.
@@ -384,6 +267,12 @@ pub enum On {
     /// `Act` event of action `BLOCKERS_DECLARED`, the count in its `c` (see
     /// [`cond::EVENT_N`]). Appended.
     BlockersDeclared,
+    /// Chapter N of this Saga (CR 715.2b): lore counters on the source (`Program::trigger_chapter`). Appended.
+    Chapter,
+    /// A spell is countered (CR 701.6a): a `ZoneMove` with `Cause::Counter`
+    /// of a spell off the stack, whatever zone it goes to; it looks back
+    /// (CR 603.10e). Appended.
+    Countered,
 }
 
 impl On {
@@ -399,7 +288,13 @@ impl On {
                 | Self::LeaveToHand
                 | Self::ToGraveyard
                 | Self::Unattached
+                | Self::Countered
         )
+    }
+
+    /// A look-back whose event is a zone move of its subject (CR 603.10a).
+    pub const fn moves_subject(self) -> bool {
+        self.looks_back() && !matches!(self, Self::Unattached)
     }
 }
 
@@ -537,16 +432,16 @@ pub mod cond {
     pub const KICKED: u8 = 6;
     /// The source's spell had its gift promised (CR 702.174b, 603.4).
     pub const GIFT_PROMISED: u8 = 7;
-    /// Some opponent of the controller has more life than the controller (CR
-    /// 603.4, 119.1). Unused until M1L-17.
+    /// Some opponent of the controller still in the game has more life than
+    /// the controller (CR 603.4, 119.1).
     pub const OPP_MORE_LIFE: u8 = 8;
-    /// Some opponent of the controller controls more battlefield objects
-    /// passing the filter than the controller does (CR 603.4). Unused until
-    /// M1L-17.
+    /// Some opponent still in the game has more objects passing the filter
+    /// than the controller, each count read with that seat as the filter's
+    /// "you" (CR 603.4).
     pub const OPP_MORE_COUNT: u8 = 9;
-    /// The controller controls an object passing the filter whose mana value is
-    /// the greatest among all battlefield objects passing it, ties included
-    /// (CR 603.4, 202.3). Unused until M1L-17.
+    /// The controller controls an object passing the filter whose property
+    /// (`value`, a `filter::prop` code: power, toughness or mana value) is the
+    /// greatest among all objects passing it, ties included (CR 603.4, 202.3).
     pub const HIGHEST_OF: u8 = 10;
     /// The total power of the battlefield objects passing the filter compares
     /// by `cmp` with `value` (CR 603.4, 208.1): "creatures you control have
@@ -557,7 +452,8 @@ pub mod cond {
     /// with [`tally_nth`].
     pub const TALLY_NTH: u8 = 12;
     /// The object the event names had at least one counter as it last existed
-    /// (CR 603.10a, 603.4). Unused until M1L-22.
+    /// (CR 603.10a, 603.4): tested when the event occurs, on a
+    /// look-back event ([`On::moves_subject`]).
     pub const SUBJECT_HAD_COUNTERS: u8 = 13;
     /// The controller's life total compares by `cmp` with `value` (CR 119.1, 603.4).
     pub const LIFE: u8 = 14;
@@ -579,6 +475,11 @@ pub mod cond {
     /// number of creatures blocking the attacker), tested when the event occurs;
     /// at resolution the count rides in `ctx.event_n`.
     pub const EVENT_N: u8 = 19;
+    /// The current step is `value` (a `gx-core::control::step::id`, CR
+    /// 500.1), tested when the event occurs and never at resolution (CR
+    /// 603.4): "when this enters during the declare attackers step". Unused
+    /// until M1Z-8; the trigger path reads it as false until then.
+    pub const STEP: u8 = 20;
 }
 
 /// One triggered ability of a card face as the trigger path reads it (CR
@@ -679,6 +580,11 @@ pub mod leg {
     /// checked when the ability is offered; the cost stage passes it by,
     /// as the restriction applies to beginning the activation only.
     pub const REQUIRES_CONTROL: u8 = 10;
+    /// Set in the `n` of a [`REQUIRES_CONTROL`] leg that tests the activator's
+    /// life instead of their permanents: activate only if their life total is
+    /// at least `n & 0x7FFF` greater than their starting life total (CR
+    /// 602.5b, 903.7, 119.1). The filter is unused.
+    pub const LIFE_ABOVE_START: u16 = 0x8000;
     /// Pay life equal to the number of colours in the activator's commanders'
     /// colour identity (CR 903.4, 119.4); unpayable when the activator has no
     /// commander (CR 903.4f). `n` unused.
@@ -720,7 +626,7 @@ pub mod leg {
     pub const MOVE_EXILE: u8 = 19;
     /// Never paid: activate only if the activator controls at least `n`
     /// permanents that pass the filter and share one name (CR 602.5b,
-    /// 201.2). Unused until M1R-7.
+    /// 201.2).
     pub const REQUIRES_SAME_NAME: u8 = 20;
     /// One hybrid or Phyrexian symbol of the mana cost (CR 107.4e, 107.4f),
     /// `n` its [`super::FlexPip::pack`]: the activator announces how it pays

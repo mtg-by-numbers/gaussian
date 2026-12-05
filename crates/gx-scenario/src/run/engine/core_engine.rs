@@ -1,0 +1,81 @@
+//! `CoreEngine`'s `Engine` impl. Each call runs inside
+//! `gx_state::mutant::with`, so a registered engine point (`Mutation::engine_point`,
+//! docs/hld/16-scenarios.md, "Engine points") is on for that call only.
+
+use super::*;
+
+impl Engine for CoreEngine {
+    fn setup(&mut self, sc: &Scenario) -> Result<(), Lined<Refusal>> {
+        gx_state::mutant::with(self.mutation.engine_point(), || {
+            self.game = None;
+            self.game = Some(if sc.seats as usize <= n4::N {
+                Either::N4(Game::setup(sc, self.mutation)?)
+            } else {
+                Either::N8(Game::setup(sc, self.mutation)?)
+            });
+            Ok(())
+        })
+    }
+    fn tape(&mut self, entry: &TapeEntry) -> Result<(), Refusal> {
+        gx_state::mutant::with(
+            self.mutation.engine_point(),
+            || each!(self, g => g.tape(entry), Err(refused("no game"))),
+        )
+    }
+    fn apply(&mut self, action: &Action) -> Result<u32, Refusal> {
+        gx_state::mutant::with(self.mutation.engine_point(), || {
+            each!(self, g => g.rebind_commanders(), ());
+            let r = if action.verb != Verb::Op {
+                each!(self, g => g.decide(action), Err(refused("no game")))
+            } else {
+                each!(self, g => g.op(action), Err(refused("no game")))
+            };
+            // A mutant writes records and slots outside `emit`: its live-duration
+            // and damaged counts are recounted, so it stays wrong only in the
+            // way it means to be (D-P3).
+            if self.mutation != Mutation::None {
+                each!(self, g => { g.g.recount_ce(); g.g.recount_damaged(); }, ());
+            }
+            let n = r?;
+            // A concession that waited for a cast to close is asked again.
+            each!(self, g => g.leave_deferred(), Ok(()))?;
+            if n > 0 && self.mutation == Mutation::None {
+                each!(self, g => seatview::check(g).map_err(refused), Ok(()))?;
+            }
+            // Every transition of the real engine keeps both counts equal to a
+            // recount (06 "Durations", D-P3).
+            if self.mutation == Mutation::None {
+                if let Some(Err(c)) = each!(self, g => Some(g.g.ce_counts()), None) {
+                    panic!("ce_clock and ce_watch disagree with the records: recount {c:?}");
+                }
+                if let Some(Err(c)) = each!(self, g => Some(g.g.damaged()), None) {
+                    panic!("damaged disagrees with the slots: recount {c}");
+                }
+            }
+            Ok(n)
+        })
+    }
+    fn observe(&mut self, expect: &Expect) -> Observed {
+        gx_state::mutant::with(self.mutation.engine_point(), || {
+            each!(self, g => g.rebind_commanders(), ());
+            each!(self, g => g.observe(expect), Observed::Unknown)
+        })
+    }
+    fn open_decision(&mut self) -> Option<String> {
+        gx_state::mutant::with(self.mutation.engine_point(), || {
+            // An optional `op` held at its choice is open (`may`).
+            if let Some(m) = each!(self, g => g.may, None) {
+                return Some(format!("p{} choose", m.seat + 1));
+            }
+            // With no frame on the stack (a written position no decision verb
+            // entered), nothing is open, and nothing is stepped.
+            let depth = each!(self, g => g.g.regions().control.depth, 0);
+            if depth == 0 {
+                return None;
+            }
+            let d = each!(self, g => g.pending().ok().flatten(), None)?;
+            (d.kind != gx_core::control::DecisionKind::Priority)
+                .then(|| format!("p{} {}", d.answerer + 1, observe::kind_name(d.kind)))
+        })
+    }
+}

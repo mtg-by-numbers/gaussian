@@ -52,6 +52,7 @@ use super::{
 use crate::act::{self, ActError, Acted};
 
 mod ends;
+mod lore;
 mod untap;
 
 pub use ends::{ce_can_end, end_durations, end_turn_start, none_used};
@@ -298,6 +299,10 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     step: u8,
 ) -> Result<Flow, StepError> {
     cx.set_pc(f.at, pc::ACTIONS)?;
+    if step == id::BEGIN_COMBAT {
+        // CR 511.3, 508.7a: the last combat's declared defenders end.
+        super::combat::declared::clear(cx, f.at)?;
+    }
     let a = active(cx.g);
     let ev = Event::new(K::StepBegin, 0).with_seat(a).with_c(step as u32);
     match propose_one(cx, f.at, ev)? {
@@ -464,6 +469,8 @@ fn actions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         id::MAIN1 if here => {
             crate::trigger::inherent::rad_precombat_main::<J, L, G>(cx.g, cx.d, cx.log, a as u8)
                 .map_err(crate::trigger::step_error)?;
+            // CR 715.3c, 703.4f: the Saga lore counters.
+            lore::put(cx, f.at, a)?;
         }
         // CR 508.1, 509.1, 510.1: the combat frames (10).
         id::ATTACKERS if here => {

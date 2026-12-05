@@ -37,6 +37,7 @@ mod control;
 mod counters;
 mod faces;
 mod facts;
+mod fold_hot;
 pub use faces::{cast_as, class_level, face_change, is_solved, with_class_level, with_solved};
 mod copies;
 mod derived;
@@ -83,7 +84,7 @@ pub use marks::{
     Guard, close_mark, close_mark_logged, commit_guard, guard, keep, mark_state, open_mark,
     open_mark_logged, rollback, undo_guard,
 };
-pub use moves::{CREATE_COPY, CREATE_TOKEN, CYCLED, SOURCELESS, enter_face};
+pub use moves::{CREATE_COPY, CREATE_TOKEN, CYCLED, NO_REGEN, SOURCELESS, enter_face};
 pub use objects::DEALT_COMBAT;
 pub use sets::{
     CHOOSE_KIND, COLLECT_NONE, LkiTail, MAX_SETS, RESOLVE_KIND, RESOLVE_OBJ, choose_pick,
@@ -114,6 +115,25 @@ pub mod act_kind {
     /// when the row is marked blocked (CR 509.1h), so 508.3f's "isn't
     /// blocked" reads `c` 0 with that bit clear.
     pub const BLOCKERS_DECLARED: u8 = 3;
+}
+
+/// [`EventKind::from_u8`] for each byte, built from it at compile time.
+const KIND_OF: [Option<K>; 256] = {
+    let mut t = [None; 256];
+    let (mut rest, mut b): (&mut [Option<K>], u8) = (&mut t, 0);
+    while let [o, tail @ ..] = rest {
+        *o = K::from_u8(b);
+        b = b.wrapping_add(1);
+        rest = tail;
+    }
+    t
+};
+
+/// The kind of kind byte `b`: [`Event::event_kind`]'s answer as one table
+/// read, inlined, where that call goes out of line (P5).
+#[inline(always)]
+pub fn kind_of(b: u8) -> Option<K> {
+    KIND_OF.get(usize::from(b)).copied().flatten()
 }
 
 // ---------------------------------------------------------------- errors
@@ -356,12 +376,14 @@ impl<'a, B: MarkOps> Regions<'a, B> {
 
     // ------------------------------------------------ resolve
 
+    #[inline]
     fn live(&self, a: u32) -> Result<usize, EmitError> {
         crate::store::resolve(self.slots, ObjRef::from_u32(a))
             .map(|s| s as usize)
             .ok_or(EmitError::Stale(a))
     }
 
+    #[inline]
     fn seat(&self, ev: &Event, k: K) -> Result<usize, EmitError> {
         let s = ev.seat() as usize;
         (s < self.n && s < self.seats.len())
@@ -455,6 +477,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::DeclareBlocker => self.fold_declare_blocker(ev),
             K::RemoveFromCombat => self.fold_remove_from_combat(ev),
             K::CombatSnap => self.fold_combat_snap(ev),
+            K::ReselectAttack => self.fold_reselect_attack(ev),
             K::Attach => self.fold_attach(ev),
             K::Unattach => self.fold_unattach(ev),
             K::ControlChange => self.fold_control_change(ev),
@@ -549,6 +572,7 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
     | K::DeclareBlocker.mask()
     | K::RemoveFromCombat.mask()
     | K::CombatSnap.mask()
+    | K::ReselectAttack.mask()
     | K::Attach.mask()
     | K::Unattach.mask()
     | K::ControlChange.mask();
@@ -577,16 +601,18 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     ev: &Event,
     payload: &[u16],
 ) -> Result<ObjRef, EmitError> {
-    let kind = ev.event_kind().ok_or(EmitError::Undefined(ev.kind))?;
+    let kind = kind_of(ev.kind).ok_or(EmitError::Undefined(ev.kind))?;
     let w = WRITES[kind as usize];
-    let mut r = g.regions();
-    let head = r.mb.head();
+    // Each read below takes its own `Regions`, so none is built whole on
+    // the stack for a fold that reads a few fields (`fold_hot`).
+    let head = g.regions().mb.head();
     // A host that ceases to exist unlinks its attachments (attach.rs), so
     // the chain is walked here, before the fold clears it: each member's
     // `ATTACH` goes dirty and `sba_cand` re-tests it (CR 704.5m to 704.5p,
     // W5-1). One compare per row; the walk is the host's attachments.
     if kind == K::ZoneMove && zone::unpack_dest(ev.c()).0 == zone::NONE {
         let host = ObjRef::from_u32(ev.a).slot as usize;
+        let r = g.regions();
         let mut dr = d.regions();
         for x in attach::chain_of(r.slots, host) {
             dr.set_dirty_slot(x, facet::ATTACH);
@@ -595,11 +621,11 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     // Under a log that takes staged payloads only, for a `Shuffle` (staged.rs;
     // the mode is a constant, the kind one compare).
     let staging = J::RECORDS_EVENTS && kind == K::Shuffle && log.staged().is_some();
-    let rng = staging.then(|| staged::rng_before(&r, kind, ev));
-    let (obj, t) = match r.fold(kind, ev, payload) {
+    let rng = staging.then(|| staged::rng_before(&g.regions(), kind, ev));
+    let (obj, t) = match fold_hot::fold(g, kind, ev, payload) {
         Ok(x) => x,
         Err(e) => {
-            r.mb.truncate_to(head);
+            g.regions().mb.truncate_to(head);
             return Err(e);
         }
     };
@@ -627,6 +653,7 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         seats &= seats - 1;
     }
     if let Some(c) = t.controlled {
+        let r = g.regions();
         let bf = zone::battlefield(r.n);
         for &slot in zone::segment(r.order, r.zones, r.index, bf) {
             if r.slots
@@ -638,6 +665,7 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         }
     }
     if let Some(s) = t.library {
+        let r = g.regions();
         for &slot in zone::segment(r.order, r.zones, r.index, zone::library(s as usize)) {
             dr.set_dirty_slot(slot as usize, w);
         }
@@ -647,7 +675,7 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         if staged::stages(kind, ev)
             && let Some(s) = log.staged()
         {
-            staged::stage(s, &r, kind, ev, payload, rng.flatten());
+            staged::stage(s, &g.regions(), kind, ev, payload, rng.flatten());
         }
         log.append(ev);
     }

@@ -305,12 +305,26 @@ fn owner_of<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<u8> {
 /// battlefield), or the active player for an event that affects nothing.
 /// `ch` is a current `chars` view (the layer-2 controller, D12).
 pub fn decider<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, ev: &Event) -> u8 {
+    decider_in(g, ch, ev, &[])
+}
+
+/// [`decider`] for a row of the batch `staged`: an object the batch's own move
+/// makes (an entering permanent's counters) is decided by the controller it
+/// will have (CR 614.1c, 616.1).
+pub fn decider_in<G: EmitStore + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    ev: &Event,
+    staged: &[Event],
+) -> u8 {
     match affected(ev) {
         Affected::Seat(s) | Affected::Created(s) => s,
-        Affected::Obj(v) => match controller_of(g, ch, v) {
-            Some(c) => c,
-            None => g.regions().turn_plan.active,
-        },
+        Affected::Obj(v) => {
+            match controller_of(g, ch, v).or_else(|| entering::made_seat(g, staged, v)) {
+                Some(c) => c,
+                None => g.regions().turn_plan.active,
+            }
+        }
         Affected::Nothing => g.regions().turn_plan.active,
     }
 }
@@ -341,7 +355,12 @@ fn relation_ok(f: u16, itself: bool, seat: Option<u8>, you: Option<u8>) -> bool 
 /// source object, or for a shield row its recipient, an object or a seat
 /// (CR 615.7). A "would win" entry ([`qual::WON`]) names seats too: the
 /// event's winner mask must intersect them (CR 104.2b, 101.2).
-fn affected_ok<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry, ev: &Event) -> bool {
+fn affected_ok<G: EmitStore + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    e: &ReplEntry,
+    (ev, staged): (&Event, &[Event]),
+) -> bool {
     if e.qualifier == gx_view::repl_index::qual::WON {
         return qual::win_ok(g, ch, e, ev);
     }
@@ -351,7 +370,12 @@ fn affected_ok<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry, e
     }
     let (itself, seat) = match affected(ev) {
         Affected::Seat(s) => (e.source == u32::from(s), Some(s)),
-        Affected::Obj(v) => (v == e.source, controller_of(g, ch, v)),
+        // An entering permanent's own counters name the object its move
+        // makes: it is "a permanent you control" as it enters (CR 614.1c).
+        Affected::Obj(v) => (
+            v == e.source,
+            controller_of(g, ch, v).or_else(|| entering::made_seat(g, staged, v)),
+        ),
         Affected::Created(s) => (false, Some(s)),
         Affected::Nothing => (false, None),
     };
@@ -480,7 +504,7 @@ pub fn probe<G: EmitStore + Source + ?Sized>(
         let shield_ok = shield_serves(g, &e, staged, ev);
         if shield_ok
             && qual_ok(g, &e, ev)
-            && affected_ok(g, ch, &e, ev)
+            && affected_ok(g, ch, &e, (ev, staged))
             && source_ok(g, prog, ch, &e, ev)
         {
             repl_index::insert(&mut out, i);

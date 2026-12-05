@@ -1,0 +1,47 @@
+# "Some effects instruct a player to do something to a zone ... That action is
+# performed on all cards in that zone. The zone itself is not affected" (CR
+# 400.12). "Exile your graveyard" reaches every card in it, whatever its type,
+# and the graveyard stays a zone: a card put there afterwards lands in it.
+scenario an-action-on-a-zone-acts-on-every-card-in-it
+cites 400.12
+source cr-rule 400.12
+seats 2
+format duel
+tag zone exile
+def "Tomb Sweep" sorcery cost {1} does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #8; EXILE r0; NEXT #1; BATCH_CLOSE; RET" filter "in-graveyard you-own"
+def "Field Hound" creature 2/2
+def "Brass Idol" artifact
+def "Moss Plot" land
+
+[setup]
+card p1 hand "Tomb Sweep" as @sweep
+card p1 graveyard "Field Hound" as @a
+card p1 graveyard "Brass Idol" as @b
+card p1 graveyard "Moss Plot" as @c
+card p2 graveyard "Field Hound" as @other
+card p1 battlefield "Field Hound" as @live
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sweep
+p1 pass
+p2 pass
+
+[expect]
+zone @a exile
+zone @b exile
+zone @c exile
+zone @other graveyard
+zone @live battlefield
+count p1 graveyard 1
+
+[actions]
+p1 op MOVE @live graveyard
+
+[expect]
+stale @live
+count p1 graveyard 2

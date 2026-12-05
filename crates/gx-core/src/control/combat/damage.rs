@@ -68,8 +68,8 @@ pub fn push<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if let Some(b) = body.get_mut(STEP - H) {
         *b = REGULAR;
     }
-    // The amount array: one slot per block pair (`assign`), none without one.
-    let size = super::assign::frame_size(super::n_pairs(cx.g));
+    // The amount array: one slot per block pair, then one per row (`assign`).
+    let size = super::assign::frame_size(super::n_pairs(cx.g), super::n_rows(cx.g));
     cx.push_sized(FrameKind::CombatDamage, size, pc::ASSIGN, 0, &body)
 }
 

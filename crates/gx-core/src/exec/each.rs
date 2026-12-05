@@ -29,6 +29,10 @@ use super::{Exec, ExecError, LEFT_AT, Routine, SEAT_LIMIT, derive_err, live, sea
 
 use prop::PIPS;
 
+/// The `GET` of `prop::ATTACKED` (M1Z-10, CR 120.3, 506.3).
+#[path = "attacked_by.rs"]
+pub mod attacked_by;
+
 /// Whether seat `s` has left the game (CR 800.4a, 800.4i; `13-seat-header.toml`).
 #[inline]
 pub(crate) fn left<G: EmitStore + ?Sized>(g: &mut G, s: u8) -> bool {
@@ -111,6 +115,8 @@ impl Exec<'_> {
             // CR 107.3a: the X the spell or ability announced.
             x: self.ctx_of(Ctx::X) as i16,
             protector: crate::chosen::protector_cx(g, f, source),
+            // CR 510.2: the source's damage seats, read only for the history atom.
+            mark: crate::target::mark_of(g, f, source),
             ..FilterCx::default()
         };
         // CR 607.2: the ability's source's own choice, read only for an atom
@@ -118,6 +124,8 @@ impl Exec<'_> {
         if f.reads_chosen() {
             crate::chosen::fill_cx(g, &mut cx);
         }
+        // CR 608.2h: the values the routine computed before this op.
+        crate::filter_cx::regs::fill(&mut cx, f, &self.regs.r, self.regs.dead);
         let prog = self.work.derive.prog;
         let v = d.view();
         let r = g.regions();
@@ -219,6 +227,8 @@ impl Exec<'_> {
             // CR 107.3a: the X the spell or ability announced.
             x: self.ctx_of(Ctx::X) as i16,
             protector: crate::chosen::protector_cx(g, f, source),
+            // CR 510.2: the source's damage seats, read only for the history atom.
+            mark: crate::target::mark_of(g, f, source),
             ..FilterCx::default()
         };
         // CR 607.2: the ability's source's own choice, read only for an atom
@@ -226,6 +236,8 @@ impl Exec<'_> {
         if f.reads_chosen() {
             crate::chosen::fill_cx(g, &mut cx);
         }
+        // CR 608.2h: the values the routine computed before this op.
+        crate::filter_cx::regs::fill(&mut cx, f, &self.regs.r, self.regs.dead);
         let prog = self.work.derive.prog;
         if let Some(si) = si {
             let v = d.view();
@@ -457,6 +469,26 @@ impl Exec<'_> {
         g.regions().seats.get(s).map(|x| x.life as u32)
     }
 
+    /// `GET` of `MONARCH` (CR 726.2, 726.3): 1 when seat `v` holds the monarch
+    /// designation, 0 when it does not or nobody does; no value for a non-seat.
+    fn monarch_of<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<u32> {
+        let s = usize::try_from(v).ok().filter(|&s| s < seats(g))?;
+        let bit = 1u8 << gx_state::event::designation::MONARCH;
+        let rows = g.regions().seats;
+        // Engine points: the read sees the crown on any seat; never sees it;
+        // takes "no monarch" for the crown (CR 726.3).
+        let held = if gx_state::mutant::on("monarch-read-any-seat") {
+            rows.iter().any(|x| x.designations & bit != 0)
+        } else {
+            rows.get(s).is_some_and(|x| x.designations & bit != 0)
+        };
+        let none = gx_state::mutant::on("monarch-read-true-with-none")
+            && !rows.iter().any(|x| x.designations & bit != 0);
+        Some(u32::from(
+            (held || none) && !gx_state::mutant::on("monarch-read-zero"),
+        ))
+    }
+
     /// Decodes a `KICKS`, `KICK_0` or `KICK_1` property from masked kick bits
     /// `f` (`cast_flags & kick::MASK`, CR 702.33d-f).
     #[inline]
@@ -534,6 +566,9 @@ impl Exec<'_> {
         if p == prop::LIFE {
             return Ok(Self::life_of(g, v));
         }
+        if p == prop::MONARCH {
+            return Ok(Self::monarch_of(g, v));
+        }
         if p == PIPS {
             return self.pips_of(g, d, v, arg, pc);
         }
@@ -605,6 +640,8 @@ impl Exec<'_> {
             prop::POWER => e.map(|e| e.power as i32 as u32),
             prop::TOUGHNESS => e.map(|e| e.toughness as i32 as u32),
             prop::MANA_VALUE => e.map(|e| u32::from(e.mana_value)),
+            // CR 120.3, 506.3, 508.1b: whom the attacker attacks now.
+            prop::ATTACKED => attacked_by::of(g, &d.view(), si),
             _ => None,
         })
     }

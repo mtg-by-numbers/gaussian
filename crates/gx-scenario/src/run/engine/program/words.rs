@@ -17,6 +17,7 @@ use gx_prog::spell::{Leg, Target, leg};
 use gx_prog::spell_legs;
 use gx_view::ce::part::zone_bit;
 use std::collections::BTreeMap;
+mod read;
 
 pub(super) const CREATURE: u16 = 1 << 3;
 const BATTLE: u16 = 1 << 1;
@@ -197,6 +198,8 @@ fn apply_where(
                 _ => patch::OWNER_EQ,
             };
         }
+        // CR 510.2: `filter-hurt-by-source` is `HasKeyword(MAX)`.
+        Where::HasKeyword(u64::MAX) => push_atom(f, atom::DEALT_TO_CONTROLLER, cmp::EQ, 1)?,
         Where::HasKeyword(kw) if m != Mutation::FilterKeywordIgnored => {
             let bits = u128::from(*kw) << sig::KEYWORDS;
             c.mask |= bits;
@@ -247,20 +250,17 @@ fn apply_where(
             c.want |= bit;
         }
         Where::PowerAtMostX | Where::ManaValueIsX => x_where(w, f, m)?,
-        // CR 903.3: the object's commander marker, which the tester reads from
-        // the slot.
+        Where::PowerRead(..) | Where::AnotherTarget(_) | Where::AttackedYou => read::word(w, f, m)?,
+        // CR 903.3: the object's commander marker, read from the slot.
         Where::Commander => push_atom(f, atom::COMMANDER, cmp::EQ, 1)?,
         Where::ProtectorControls => protector_where(f, c, m)?,
-        // CR 400.7: the source's card, in whatever zone it is now, compared by
-        // slot (`SourceCardComparesIncarnation` compares the whole reference).
+        // CR 400.7: the source's card in any zone (`SourceCardComparesIncarnation`: whole ref).
         Where::NotSourceCard if m == Mutation::SourceCardComparesIncarnation => {
             push_atom(f, atom::SOURCE, cmp::NE, 1)?;
         }
         Where::NotSourceCard => push_atom(f, atom::SOURCE_CARD, cmp::NE, 1)?,
-        // CR 607.2: the creature type or colour the source chose as it
-        // entered, which the tester reads from the source's mark
-        // (`ChosenAtomIgnoresMark` drops the atom instead, so it matches every
-        // object).
+        Where::SourceCard => push_atom(f, atom::SOURCE_CARD, cmp::EQ, 1)?,
+        // CR 607.2: the source's chosen type or colour (`ChosenAtomIgnoresMark`: all match).
         Where::ChosenType if m == Mutation::ChosenAtomIgnoresMark => {}
         Where::ChosenType => push_atom(f, atom::CHOSEN_TYPE, cmp::EQ, 1)?,
         Where::ChosenColour if m == Mutation::ChosenAtomIgnoresMark => {}
@@ -387,6 +387,8 @@ pub(super) fn target(k: TargetKind, m: Mutation) -> Target {
     let bf = zone_bit::BATTLEFIELD | wide;
     let (zones, types, players) = match k {
         TargetKind::Player => (0, 0, true),
+        // CR 102.2, 115.1c: the seat flag rides in the unused bit of `types`.
+        TargetKind::Opponent => (0, Target::OPPONENTS, true),
         TargetKind::Creature => (bf, CREATURE, false),
         TargetKind::Permanent => (bf, 0, false),
         TargetKind::Any => (bf, CREATURE | PLANESWALKER | BATTLE, true),
@@ -641,11 +643,8 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
                 n: 1,
                 filter: Filter::ANY,
             }),
-            LegWord::RequiresControl(n, fw) => Ok(Leg {
-                kind: leg::REQUIRES_CONTROL,
-                n: *n,
-                filter: words_filter(fw, 0, ids, m)?,
-            }),
+            LegWord::RequiresControl(n, fw) => super::cr2_costs::requires(false, *n, fw, ids, m),
+            LegWord::RequiresSameName(n, fw) => super::cr2_costs::requires(true, *n, fw, ids, m),
             LegWord::ReduceEach(per, fw) => super::cr2_costs::reduce_each(*per, fw, ids, m),
         })
         .collect::<Result<Vec<_>, String>>()?;

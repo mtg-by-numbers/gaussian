@@ -19,6 +19,7 @@
 //! written before phase 3 except that frame (D2, D7). `emit` stays
 //! probe-free (D4).
 
+use gx_state::event::emit::kind_of;
 use gx_state::event::{
     EmitError, EmitStore, Event, EventKind as K, commit_guard, guard, next_batch, undo_guard,
 };
@@ -163,7 +164,7 @@ where
             // "Damage"). A `ZoneMove` whose class no entry hears is clear too
             // (the probe's own class test), so the 903.9b entries cost a batch
             // only its moves to a hand or a library.
-            p.events.iter().all(|e| match e.event_kind() {
+            p.events.iter().all(|e| match kind_of(e.kind) {
                 None => true,
                 Some(K::DamageDealt) => false,
                 Some(K::ZoneMove) if kinds & K::ZoneMove.mask() != 0 => {
@@ -288,6 +289,18 @@ where
     G::Derived: Buffer,
     O: observe::Observe + ?Sized,
 {
+    // CR 702.155b, 614.12: a read-ahead Saga's chosen number is made before
+    // the replacements of the counters it enters with modify it, so the
+    // question comes before phase 1 runs on the batch.
+    if choosing
+        && !gx_state::mutant::on("read-ahead-asked-after-replacements")
+        && rows.rows().iter().any(entering::chosen::ahead_pending)
+    {
+        take_batch(g, batch)?;
+        let frame = control::replace::suspend_ahead::<J, L, G>(g, d, log, rows, batch, run.payload)
+            .map_err(ActError::Frame)?;
+        return Ok(Acted::Suspended { frame, batch });
+    }
     match replace::phase1(g, d, pcx, rows, 0, None)? {
         Phase1::Choose {
             cursor,
@@ -333,13 +346,13 @@ where
 fn resolved<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], i: usize, batch: u16) -> Event {
     let ev = rows.get(i).copied().unwrap_or(Event::ZERO);
     let mut row = Event { batch, ..ev };
-    if ev.event_kind() == Some(K::Draw) {
+    if kind_of(ev.kind) == Some(K::Draw) {
         let seat = ev.seat();
         let k = rows
             .get(..i)
             .unwrap_or(&[])
             .iter()
-            .filter(|e| e.event_kind() == Some(K::Draw) && e.seat() == seat)
+            .filter(|e| kind_of(e.kind) == Some(K::Draw) && e.seat() == seat)
             .count();
         row.a = draw_nth(g, seat, k);
     }
@@ -485,6 +498,10 @@ where
     let inherent_dmg = (run.phase1 || crate::trigger::inherent::ring_active(g))
         && crate::trigger::inherent::has_combat_damage(g, rows);
     let siege_rem = crate::trigger::siege::has_defense_removal(pcx.prog, rows);
+    // CR 715.2b: a Saga's lore rows are one per object per batch.
+    if pcx.prog.has_sagas() {
+        crate::trigger::program::chapter::one_lore_row_each(rows).map_err(ActError::Trigger)?;
+    }
     if !combat
         && !inherent_dmg
         && !siege_rem
@@ -502,7 +519,7 @@ where
     } else {
         None
     };
-    let mut matches = crate::trigger::Matches::EMPTY;
+    let mut matches = crate::trigger::Matches::new();
     let any_attached = crate::trigger::look_back(g, d, pcx, rows, batch, &mut matches)
         .map_err(ActError::Trigger)?;
     let flags = (combat, inherent_dmg, siege_watch.as_ref());
@@ -552,7 +569,23 @@ where
         emit_rows::<J, L, G>(g, d, log, rows, batch, payload)?;
         let tri = (|| -> Result<(), crate::trigger::TrigError> {
             crate::trigger::pend::<J, L, G>(g, d, log, (rows, hosts), batch, matches)?;
-            crate::trigger::after_write::<J, L, G>(g, d, log, pcx, (rows, hosts), batch, matches)?;
+            // Phase 4 with no pull when only the rows were written since
+            // phase 2's pull and no refresh could hear them (`after_unheard`).
+            let unheard = snaps.is_empty()
+                && matches.as_slice().is_empty()
+                && !pcx.prog.has_ascend()
+                && listen::after_unheard(&*d, rows, matches.fresh());
+            if !unheard {
+                crate::trigger::after_write::<J, L, G>(
+                    g,
+                    d,
+                    log,
+                    pcx,
+                    (rows, hosts),
+                    batch,
+                    matches,
+                )?;
+            }
             if inherent_dmg {
                 crate::trigger::inherent::combat_damage::<J, L, G>(
                     g, d, log, pcx.prog, rows, batch,

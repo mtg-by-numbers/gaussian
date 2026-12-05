@@ -1,19 +1,124 @@
-//! Computed operands (reads of game state a filter compares against). A stub
-//! until the operand lane lands: those kinds still refuse at compile.
+//! Computed operands (reads of game state a filter compares against), filled
+//! once per scan (CR 601.2c, 602.2b, 603.3d, 608.2b, 509.1b): the value does
+//! not depend on the candidate, so the context carries it. A target spec
+//! reads it as targets are chosen, again as legality is rechecked on
+//! resolution (the game now), and a blocking restriction reads it as
+//! blockers are declared.
 
-use gx_prog::filter::{Filter, FilterCx};
+use gx_prog::filter::operand::kind;
+use gx_prog::filter::{Filter, FilterCx, Operand};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::{self, ObjRef};
+use gx_view::chars::count::{self, Whose};
+use gx_view::derive::{Buffer, ViewId};
 
 use crate::control::{Ctx, GameStore, StepError};
+use crate::exec::SEAT_LIMIT;
 
-/// Fills the operand values `f` reads into `fx`. Unreachable today.
+/// Fills the operand values `f` reads into `fx`: operand slot 0 into
+/// [`FilterCx::x`], slot 1 into [`FilterCx::x1`]. A routine register is
+/// filled by its routine, and the announced X by [`super::prepare`]; neither
+/// is read here. A value is never left [`gx_prog::filter::X_UNANNOUNCED`],
+/// which would make its atom hold: it is clamped inside `i16`.
 pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    _cx: &mut Ctx<'_, '_, J, L, G, C>,
-    _f: &Filter,
-    _fx: &mut FilterCx,
-    _q: u32,
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: &Filter,
+    fx: &mut FilterCx,
+    q: u32,
 ) -> Result<(), StepError> {
-    debug_assert!(false, "operand filters still refuse at compile");
+    for (i, o) in f.ops.iter().take(usize::from(f.ops_n)).enumerate() {
+        if matches!(o.kind, kind::NONE | kind::X | kind::REG) {
+            continue;
+        }
+        let v = read(cx, fx, o, q)?;
+        let v = v.clamp(i32::from(gx_prog::filter::X_DEAD) + 1, i32::from(i16::MAX)) as i16;
+        if i == 0 {
+            fx.x = v;
+        } else {
+            fx.x1 = v;
+        }
+    }
     Ok(())
+}
+
+/// The value of computed operand `o` for the scan whose source is
+/// `fx.source`, controlled by `fx.controller`, and whose stack object is `q`.
+fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    fx: &FilterCx,
+    o: &Operand,
+    q: u32,
+) -> Result<i32, StepError> {
+    cx.pull(ViewId::Chars)?;
+    Ok(match o.kind {
+        // CR 107.1a, 604.3: the number of objects, now.
+        kind::COUNT => {
+            if gx_state::mutant::on("count-operand-reads-zero") {
+                return Ok(0);
+            }
+            let who = whose(cx, fx);
+            let (prog, facts, view) = (cx.env.derive.prog, cx.g.facts(), cx.d.view());
+            count::count(prog, &facts, &view, o.arg, who)
+        }
+        // CR 608.2f: the greatest value over the battlefield permanents.
+        kind::MOST => {
+            let who = whose(cx, fx);
+            let (prog, facts, view) = (cx.env.derive.prog, cx.g.facts(), cx.d.view());
+            count::most(prog, &facts, &view, o.arg, o.prop, who)
+        }
+        // CR 119.1: the controller's life total.
+        kind::LIFE => {
+            cx.g.regions()
+                .seats
+                .get(usize::from(fx.controller))
+                .map_or(0, |s| s.life)
+        }
+        kind::PROP_OF => source_prop(cx, fx.source, q, o.prop),
+        // `SUM_GROUP` and the kinds filled elsewhere: compile never stores them
+        // here, and 0 is a value, never "not yet announced".
+        _ => 0,
+    })
+}
+
+/// Whom a count is for: the scan's controller, its source and the object the
+/// source is attached to, as slots.
+fn whose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    fx: &FilterCx,
+) -> Whose {
+    let slots = cx.g.regions().slots;
+    let slot = |o: u32| (o >= SEAT_LIMIT).then(|| store::resolve(slots, ObjRef::from_u32(o)));
+    let source = slot(fx.source).flatten().map(usize::from);
+    let attached = slot(crate::trigger::attached_of(slots, fx.source))
+        .flatten()
+        .map(usize::from);
+    Whose {
+        ctl: fx.controller,
+        source,
+        attached,
+    }
+}
+
+/// Characteristic `prop` of the ability's source `src` (CR 113.7a, 608.2h):
+/// its current characteristics while it is the object it was, else the last
+/// known information the stack object `q` holds. An object that is neither
+/// has no value (CR 208.5): 0.
+fn source_prop<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    src: u32,
+    q: u32,
+    prop: u8,
+) -> i32 {
+    if src < SEAT_LIMIT {
+        return 0;
+    }
+    let live = store::resolve(cx.g.regions().slots, ObjRef::from_u32(src));
+    let entry = match live {
+        Some(si) => gx_view::chars::get(&cx.d.view(), usize::from(si)),
+        None if gx_state::mutant::on("prop-of-drops-lki") => None,
+        None => store::resolve(cx.g.regions().slots, ObjRef::from_u32(q))
+            .and_then(|si| crate::act::ability_source_lki(cx.g, usize::from(si), src)),
+    };
+    entry.map_or(0, |e| count::prop_of(&e, prop))
 }

@@ -233,6 +233,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::TimesMutated => {}
             Expr::StartingLife(p) => player_ref(*p, seen),
             Expr::OpponentsWithMore(m) => measure(m, seen),
+            Expr::TurnHistory(p, _) => player_set(p, seen),
             Expr::Of(_, o) => {
                 obj_ref(*o, seen);
                 if let ObjRef::Target(i) = *o {
@@ -265,6 +266,8 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::HighestAmong(_, f) => filter(f, seen),
         Cond::SubjectHadCounters => {}
         Cond::EventSubjectIs(f) => filter(f, seen),
+        Cond::DuringStep(_) => {}
+        Cond::ActivePlayerIs(p) => player_ref(*p, seen),
     }
 }
 
@@ -294,6 +297,13 @@ fn cost(c: &Cost, seen: &mut Seen) {
                 opponent_controls: (_, f),
                 ..
             } => filter(f, seen),
+            CostPart::Loyalty(_) | CostPart::LoyaltyX => {}
+            CostPart::OneOf(v) => {
+                for x in v {
+                    cost(x, seen);
+                }
+            }
+            CostPart::Behold(f) => filter(f, seen),
         }
     }
 }
@@ -337,6 +347,30 @@ fn library(l: &Library, seen: &mut Seen) {
             filter(f, seen);
         }
         Library::RevealFound(_) | Library::Hideaway { .. } => {}
+        Library::ExilePlayable { player, n, .. } => {
+            player_ref(*player, seen);
+            value(n, seen);
+        }
+        Library::LookArrange {
+            player, n, pick, ..
+        } => {
+            player_ref(*player, seen);
+            value(n, seen);
+            filter(pick, seen);
+        }
+        Library::RevealUntilRest {
+            player,
+            filter: f,
+            cast_free,
+            ..
+        } => {
+            player_ref(*player, seen);
+            filter(f, seen);
+            if let Some(v) = cast_free {
+                value(v, seen);
+            }
+        }
+        Library::PutFoundOnTop(_) => {}
     }
 }
 
@@ -465,6 +499,16 @@ fn effect(e: &Effect, seen: &mut Seen) {
         // CR 701.34a: proliferate reads no target; its player is the
         // ability's controller.
         Effect::Proliferate(_) => {}
+        Effect::AddCombatAfterThis | Effect::CreateEmblem(_) => {}
+        Effect::Fight { a, b } => {
+            obj_ref(*a, seen);
+            obj_ref(*b, seen);
+        }
+        Effect::PutAttacking { from } => filter(from, seen),
+        Effect::DieExileThisTurn(s) | Effect::ReturnAtNextEndStep { set: s, .. } => {
+            obj_set(s, seen)
+        }
+        Effect::PreventToObject(x) => obj_set(&x.set, seen),
         Effect::ChooseMove { player, set, .. } => {
             player_ref(*player, seen);
             obj_set(set, seen);
@@ -478,13 +522,13 @@ fn effect(e: &Effect, seen: &mut Seen) {
 fn bodies(card: &gx_ir::card::Card, st: &Subtypes, out: &mut Vec<Body>) {
     for a in &card.abilities {
         let (b, trigger) = match a {
-            Ability::Spell(b) => (b, false),
-            Ability::Activated { body: b, .. } => (b, false),
-            Ability::Triggered { body: b, .. } => (b, true),
+            Ability::Spell(b) => (b, None),
+            Ability::Activated { body: b, .. } => (b, None),
+            Ability::Triggered { body: b, event, .. } => (b, Some(event)),
             _ => continue,
         };
-        let ok = if trigger {
-            routine::compile_trigger(b, st)
+        let ok = if let Some(ev) = trigger {
+            routine::compile_trigger(b, st, routine::became_in(ev))
         } else {
             routine::compile(b, st)
         };

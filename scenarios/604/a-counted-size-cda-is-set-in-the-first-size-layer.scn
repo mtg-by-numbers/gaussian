@@ -1,0 +1,32 @@
+# A static ability is a characteristic-defining ability if "(1) It defines an
+# object's colors, subtypes, power, or toughness; (2) it is printed on the card
+# it affects ...; (3) it does not directly affect the characteristics of any
+# other objects; (4) it is not an ability that an object grants to itself; and
+# (5) it does not set the values of such characteristics only if certain
+# conditions are met" (CR 604.3a). A card whose power and toughness are each
+# equal to the number of creatures its controller controls is such a CDA, so it
+# works in layer 7a (CR 613.4a) and a base-size effect of layer 7b overrides it:
+# beside an effect that gives other creatures base 2/2 it is 2/2, though it
+# counts three creatures. Read as a modifier it would add its count and be 5/5.
+scenario a-counted-size-cda-is-set-in-the-first-size-layer
+cites 604.3a
+source cr-rule 604.3a
+seats 2
+format duel
+tag static layers
+def "Stand-in Counter" oracle 8aaa2217-012e-4e34-ba44-4986d7ee9ece
+def "Stand-in Banner" oracle 070d22cf-2eed-4d04-b932-4b8339ea9b7a
+def "Stand-in Rat" oracle bca13a12-6723-4a5e-8f1b-21646a8b3e7e
+
+[setup]
+card p1 battlefield "Stand-in Banner"
+card p1 battlefield "Stand-in Rat"
+card p1 battlefield "Stand-in Counter" as @cda
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @cda 2
+toughness @cda 2

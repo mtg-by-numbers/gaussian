@@ -10,9 +10,10 @@ use super::Word;
 mod counters;
 mod once;
 mod tapped;
-use crate::dsl::def::{SUPERTYPES, TYPES, TargetKind, Where};
+use crate::dsl::def::{Read, SUPERTYPES, TYPES, TargetKind, Where};
 use crate::dsl::{Cur, Def, Problem, err, is_mana};
 use counters::counters_put_trigger;
+use gx_prog::filter::cmp;
 use tapped::tapped_for_mana_trigger;
 mod cost_counters;
 mod legs;
@@ -126,6 +127,8 @@ pub enum LegWord {
     /// controller controls at least N permanents that pass the filter (CR
     /// 602.1b, 602.5); a restriction, never paid.
     RequiresControl(u16, FilterWords),
+    /// `requires-same-name "FILTER" N` (CR 602.5b, 201.2): never paid.
+    RequiresSameName(u16, FilterWords),
     /// `reduce-each "FILTER" N`: this ability's mana cost costs N generic less
     /// for each permanent its controller controls that passes the filter
     /// (CR 601.2f, 118.7); a reduction of the total, never paid.
@@ -215,6 +218,7 @@ fn activation_cost(line: u32, w: &str) -> Result<(String, bool), Problem> {
 pub(in crate::dsl) fn target_kind(line: u32, w: &str) -> Result<TargetKind, Problem> {
     Ok(match w {
         "player" => TargetKind::Player,
+        "opponent" => TargetKind::Opponent,
         "creature" => TargetKind::Creature,
         "permanent" => TargetKind::Permanent,
         "any" => TargetKind::Any,
@@ -225,7 +229,7 @@ pub(in crate::dsl) fn target_kind(line: u32, w: &str) -> Result<TargetKind, Prob
             return err(
                 line,
                 format!(
-                    "target {t:?}: player, creature, permanent, any, player-or-planeswalker, graveyard-card or spell"
+                    "target {t:?}: player, opponent, creature, permanent, any, player-or-planeswalker, graveyard-card or spell"
                 ),
             );
         }
@@ -253,6 +257,11 @@ fn where_of(
             w.strip_prefix("power>=")
                 .and_then(|n| n.parse().ok())
                 .map(Where::PowerAtLeast)
+        })
+        .or_else(|| {
+            w.strip_prefix("another-target-")
+                .and_then(|n| n.parse().ok())
+                .map(Where::AnotherTarget)
         });
     Ok(match (w, at) {
         ("you-control", _) => Where::YouControl,
@@ -266,13 +275,19 @@ fn where_of(
         ("chosen-type", _) => Where::ChosenType,
         ("chosen-colour", _) => Where::ChosenColour,
         ("not-source-card", _) => Where::NotSourceCard,
+        ("source-card", _) => Where::SourceCard,
         ("attacking-you", _) => Where::AttackingYou,
+        ("attacked-you", _) => Where::AttackedYou,
         ("attacking", _) => Where::Attacking,
         // CR 110.5: the status literal, which only a static scope's `where`
         // words reach (a quoted filter's own `tapped` word is read earlier).
         ("tapped", _) => Where::Tapped,
         ("untapped", _) => Where::Untapped,
         ("power<=x", _) => Where::PowerAtMostX,
+        ("power<=lands", _) => Where::PowerRead(cmp::LE, Read::Lands),
+        ("power<=source", _) => Where::PowerRead(cmp::LE, Read::SourcePower),
+        ("power<=r1", _) => Where::PowerRead(cmp::LE, Read::Reg(1)),
+        ("power>source", _) => Where::PowerRead(cmp::GT, Read::SourcePower),
         ("mv=x", _) => Where::ManaValueIsX,
         ("subtype", _) => Where::Subtype(next("a subtype name")?),
         ("not-subtype", _) => Where::NotSubtype(next("a subtype name")?),
@@ -644,7 +659,8 @@ pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
             | LegWord::TapPower(_, f)
             | LegWord::MoveToHand(_, f)
             | LegWord::MoveToExile(_, f)
-            | LegWord::RequiresControl(_, f) => Some(f),
+            | LegWord::RequiresControl(_, f)
+            | LegWord::RequiresSameName(_, f) => Some(f),
             _ => None,
         });
     let aims = d

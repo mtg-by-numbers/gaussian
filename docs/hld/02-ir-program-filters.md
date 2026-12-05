@@ -460,6 +460,39 @@ the declaration's target (`gx-core::trigger::attack`). In its body "its
 controller" lowers to `PlayerRef::ActivePlayer` (CR 102.1, 508.1a), the
 `ctx.active` seat; elsewhere it keeps its refusal.
 
+**A player's attack declaration** (M1Z-14; CR 508.1, 508.3a, 508.3d).
+`TriggerEvent::AttacksWith { players, attackers, min }` is "whenever you
+attack with two or more creatures" and "whenever another player attacks
+with two or more creatures": one declaration by a player of `players` with
+at least `min` attacking creatures passing `attackers` triggers it once,
+and the attacking player is the event subject. `gx-front::lower::lanes::
+m1_z14` lowers the release's `Batch { count, event: Attack { by, defenders:
+Any } }` with `by` set (a null count is "one or more"); any other count,
+defender, `per` or `including` refuses by shape. `gx-compile::layout::
+atkwith` compiles the plain attack row (`On::Attacks`, the attacking
+player's relation, the attackers' filter) with a trigger-time `cond::COUNT`
+of the attacking creatures passing the filter, equal to `min`: each declared
+attacker is its own batch, matched after its fold, so the count reaches
+`min` on one declaration only. An intervening "if", a turn limit, a batch
+around it, "this" among the attackers and an event-group read refuse by
+name.
+
+**A countered spell** (CORE-5; CR 603.10e, 701.6a).
+`TriggerEvent::Countered { players, spells }` (IR 43) is "whenever a spell you
+cast is countered": it triggers whatever zone the counter sends the spell to,
+and looks back at the spell as it was on the stack (`On::Countered`, indexed
+by `gx-view::trig_index`). `gx-front::lower::lanes::core_trig` lowers the
+`Cast`-by-a-player shape; "this spell is countered", a set `from` and any other
+object refuse by name.
+
+**The M1+ seam** (IR 44; per #2249). One append-only IR bump gives the M1+ lanes
+their shapes: new `Expr::TurnHistory`, `Cond::ActivePlayerIs`, effects such as
+`AddCombatAfterThis`, `PutAttacking`, `Fight` and `CreateEmblem`, further
+counter kinds, and eight opcodes in the overflow group (0xA6 to 0xAD). Every
+appended variant is refused by its lane's name (`engine:m1p <lane> not built`)
+until that lane lands, so no card behaves differently. Each lane has its own
+stub files in the front, compile and mutant trees.
+
 **An Nth occurrence in a turn** (`gx-front::lower::ability::event`,
 M1L-14; CR 603.2, 119.9, 121.2). "Whenever you draw your second card each
 turn" and "whenever you gain life for the first time each turn" are
@@ -1322,10 +1355,20 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `DRAW_GAME` | 0x99 | - | - | - | `SEAT_STATUS` | `GameOver` | [104](../rules/100-105-general.md) | [104](../rules/100-105-general.md) |
 | `RESTART` | 0x9A | - | - | - | `GAME` | `Restart` | [728](../rules/724-730-control-designations-subgames.md) | new |
 | `ENTER_BLOCKING` | 0x9B | `obj` | `obj` attacker | - | `COMBAT`, `ZONE` | `DeclareBlocker` | [509](../rules/509-declare-blockers.md) | [509](../rules/509-declare-blockers.md) |
+| `RESELECT` | 0x9C | `obj` attacker | - | - | `COMBAT`, `ZONE`, `CONTROL`, `SEAT_STATUS` | `ReselectAttack`, `ChoiceMade` | [508](../rules/507-508-declare-attackers.md) | new |
 | `IN_SET` | 0xA0 | `dst` | `set` | `obj` | none | none | [02](#set-registers) | new |
 | `TARGET_SHARE` | 0xA1 | `dst` | `index` target | - | `STACK` | none | [05](05-cast-resolve.md) | new |
 | `COPY_VALUE` | 0xA3 | `dst` | `obj` | - | `LKI`, `CHARS_BASE`, `CHARS_COPY` | none | [707](../rules/707-copying.md) | new |
 | `REGENERATE` | 0xA4 | `obj` | `index` shield duration code (0 = this turn) | - | `SHIELDS`, `INCARNATION` | `ShieldAdd` | [701](../rules/701-moving-cards.md) | new |
+| `DESTROY_NO_REGEN` | 0xA5 | `obj` | - | - | `ZONE`, `CHARS_ABILITIES` | `ZoneMove` | [701](../rules/701-moving-cards.md) | new |
+| `IMPULSE_EXILE` | 0xA6 | `obj` seat | `val` count | `index` mode | `ZONE`, `LINK` | `ZoneMove`, `LinkSet` | [601](../rules/600-601-casting.md) | new |
+| `LOOK_ARRANGE` | 0xA7 | `set` looked at | `index` mode | - | `ZONE` | `ZoneMove` | [701](../rules/701-moving-cards.md) | new |
+| `REVEAL_UNTIL_REST` | 0xA8 | `dst` | `obj` seat | `index` mode | `ZONE` | `ZoneMove` | [701](../rules/701-moving-cards.md) | new |
+| `ADD_COMBAT` | 0xA9 | `step` | `obj` seat | - | `TURN`, `TURN_PLAN` | `AddStep` | [500](../rules/500-505-turn-beginning-main.md) | new |
+| `FIGHT` | 0xAA | `obj` | `obj` | - | `ZONE`, `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER` | `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse` | [701](../rules/701-moving-cards.md) | new |
+| `DIE_EXILE` | 0xAB | `set` | - | - | `ZONE` | `DelayedAdd` | [614](../rules/614-616-replacement-prevention.md) | new |
+| `RETURN_END_STEP` | 0xAC | `set` | `index` mode | - | `ZONE`, `DELAYED` | `DelayedAdd` | [603](../rules/603-triggered-abilities.md) | new |
+| `CHOOSE_FROM_HAND` | 0xAD | `dst` | `obj` seat | - | `ZONE` | `ChoiceMade` | [701](../rules/701-moving-cards.md) | new |
 
 </details>
 
@@ -1334,10 +1377,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 24
-  bar [13, 16, 15, 10, 24, 12, 13, 16, 12, 4]
+  bar [13, 16, 15, 10, 24, 12, 13, 16, 13, 13]
 ```
 
-135 ops, against the 120 target of the vocabulary chart below. Every op that
+145 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 
@@ -1795,7 +1838,7 @@ or adds nothing, a defaulted `Program` method, and an engine hook that is false,
 | `cycling` | `cycling::ability`, at the `Scoped` arm | `Ability::Scoped` | `cycling::row`; `AbilityRow.zone` | `Ability.zone`, `has_hand_abilities`, `hand_abilities`; `activate/hand.rs` |
 | `cda` | `cda::change`, before a change refuses | `Change::Cda` | `cda::part` | `has_cda`, `cda`; `chars/cda.rs` at layers 4, 5, 7a |
 | `pay` | `pay::takes`, `effect`, `cond` | `Effect::Pay`, `Cond::Paid` | `routine/pay.rs`; `Row.cost_rows` | `cost_ability`; `exec/pay.rs`, Choose kind `PAY`, `COST_ONLY` |
-| `casting` | `casting::ability`, at `Casting`, `CostBranch` | `Ability::Casting` (its `Casting` variants since appended: `Kicker`, `ReduceByPower`, `Multikicker`, `FromGraveyardWhileControl`, `Convoke`, `Improvise`; `Kicker`, `Multikicker`, `Convoke` and `Improvise` lowered by `mech.rs`) | `casting::row`; `Row.casting` | `has_casting`, `casting`; `cast/origin.rs`, `cast/convoke.rs` |
+| `casting` | `casting::ability`, at `Casting`, `CostBranch` | `Ability::Casting` (its `Casting` variants since appended: `Kicker`, `KickerCost` (IR 42: an additional kicker cost with a part that is not mana, CR 702.33a, 118.3, every part paid while casting, CR 601.2h; no lowering yet, so such kickers still refuse `engine:mechanic Kicker`), `ReduceByPower`, `Multikicker`, `FromGraveyardWhileControl`, `Convoke`, `Improvise`; `Kicker`, `Multikicker`, `Convoke` and `Improvise` lowered by `mech.rs`) | `casting::row`; `Row.casting` | `has_casting`, `casting`; `cast/origin.rs`, `cast/convoke.rs` |
 | `players` | `players::instruction`, `player` | `Effect::ForEachPlayer`, `PlayerRef::Bound` | `routine/players.rs` | none |
 | `mana` | `mana::production`, `restriction` | `Effect::AddManaMore` | `routine/mana.rs` | `has_restricted_mana`; `exec/mana.rs`, `control/admit.rs` |
 | `dmgtrig` | `dmgtrig::event` | `TriggerEvent::Damage` | `dmgtrig::row`; `On::Damage` | `trigger/dmgtrig.rs` |

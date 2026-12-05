@@ -5,6 +5,7 @@
 //! | `Sacrifice { players: All, set, one: true }` | `LOAD rK, #255`; `CHOOSE_OBJ r0, #f, rK`; `MOVE_SET s0, #3, #2` | 701.21a, 101.4 |
 //! | `Sacrifice { players: Opponents(You), set, one: true }` | `LOAD rK, #255`; `CHOOSE_OBJ r0, #f', rK`; `MOVE_SET s0, #3, #2` (`f' = f` and opponent controls) | 701.21a, 101.4, 102.3 |
 //! | `Sacrifice { players: One(p), set, one: true }` | `CHOOSE_OBJ r0, #f, seat`; `MOVE_SET s0, #3, #2` | 701.21a |
+//! | `SacrificeN { players: All, set, count: n }` | `LOAD rK, #(255 \| n << 8)`; `CHOOSE_OBJ r0, #f, rK`; `MOVE_SET s0, #3, #2` (each chooser picks `n`, or all it has) | 701.21a, 101.4 |
 //! | `Sacrifice { players: All, set, one: false }` | `BATCH_OPEN`; `FOR_EACH_OBJ r, #f, #end`; `MOVE r, #3, #2`; `NEXT`; `BATCH_CLOSE` | 701.21a, 101.4 |
 //!
 //! | `Count(Moved(i))` after effect `i`'s choice sacrifice | `COUNT_SET rD, sN, #0` over the register the sacrifice's `MOVE_SET` filled | 608.2c, 400.7j |
@@ -31,7 +32,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Compiled, Text, each_obj, filter_ref, player, targets};
+use super::{Compiled, Text, each_obj, filter_ref_regs, player, targets};
 use crate::filter::Refusal;
 use gx_ir::effect::{Body, Destination, Effect};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
@@ -78,9 +79,20 @@ const MAX_SET: u8 = 6;
 
 /// Compiles an `Effect::Sacrifice` instruction `e` into `t`.
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let Effect::Sacrifice { players, set, one } = e else {
-        return Ok(());
+    let (players, set, one, count) = match e {
+        Effect::Sacrifice { players, set, one } => (players, set, one, 1),
+        // CR 701.21a: each chooser picks `count` (the op packs it in the
+        // seat operand's high byte, `gx-core::exec::choice`).
+        Effect::SacrificeN {
+            players,
+            set,
+            count,
+        } => (players, set, &true, *count),
+        _ => return Ok(()),
     };
+    if count > 127 || (count > 1 && !matches!(players, PlayerSet::All | PlayerSet::Opponents(_))) {
+        return Err("engine:sacrifice players".into());
+    }
     if !c.adds.is_empty() {
         return Err("engine:sacrifice in a mana ability".into());
     }
@@ -125,11 +137,17 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     } else {
         filter
     };
-    let f = filter_ref(c, chosen_filter, t.st)?;
+    let f = filter_ref_regs(c, chosen_filter, t)?;
     let seat = match players {
         PlayerSet::All | PlayerSet::Opponents(PlayerRef::You) => {
             let k = t.reg()?;
-            t.lines.push(format!("LOAD r{k}, #255"));
+            // One pick stays the bare `255`: programs that sacrifice one are unchanged.
+            let seats = if count > 1 {
+                255 | u32::from(count) << 8
+            } else {
+                255
+            };
+            t.lines.push(format!("LOAD r{k}, #{seats}"));
             format!("r{k}")
         }
         PlayerSet::One(p) => player(p, t)?,
@@ -168,7 +186,7 @@ pub(super) fn choose_move(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Res
         return Err("engine:choose move set".into());
     };
     let set_reg = free_set(t, "choose move")?;
-    let f = filter_ref(c, filter, t.st)?;
+    let f = filter_ref_regs(c, filter, t)?;
     let seat = super::player(player, t)?;
     t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, {seat}"));
     t.lines.push(format!("MOVE_SET s{set_reg}, #1, #0"));
@@ -264,4 +282,15 @@ pub(super) fn count_this_way(k: u8, t: &mut Text<'_>) -> Result<String, Refusal>
     let d = t.reg()?;
     t.lines.push(format!("COUNT_SET r{d}, s{reg}, #0"));
     Ok(format!("r{d}"))
+}
+
+/// The op for one object's regeneration shield, for the turn (CR 701.19a, 514.2).
+pub(super) fn regenerate(o: &str) -> String {
+    format!("REGENERATE {o}, #0")
+}
+
+/// The op for one object's destruction that can't be regenerated: no
+/// regeneration shield replaces it (CR 701.8, 701.19c).
+pub(super) fn destroy_no_regen(o: &str) -> String {
+    format!("DESTROY_NO_REGEN {o}")
 }

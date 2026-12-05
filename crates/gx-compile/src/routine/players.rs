@@ -4,6 +4,8 @@
 //! |---|---|---|
 //! | `ForEach { binding, seats, body }` | `FOR_EACH_SEAT s, #all or #opponents, #end`, the body, `NEXT` | 608.2c, 101.4 |
 //! | the same, body creates or moves objects | `BATCH_OPEN`, `FOR_EACH_SEAT ...`, the body, `NEXT`, `BATCH_CLOSE` | 101.4 |
+//! | `Cond::OpponentHasMore(m)`, `Expr::OpponentsWithMore(m)` ([`opponent_more`]) | the controller's measure (`GET ... #LIFE`, or `COUNT`), `FOR_EACH_SEAT` over the opponents reading each one's (a count: an inner `FOR_EACH_OBJ` adding 1 where `GET ... #CONTROLLER` or `#OWNER` is the seat), `LT`, then `MAX` (some) or `ADD` (how many) | 603.4, 119.1 |
+//! | `Cond::HighestAmong(p, f)` ([`highest`]) | `FOR_EACH_OBJ` over `f` taking the `MAX` of `GET ... #p`, a second loop over it testing the controller and the equal value | 603.4, 202.3 |
 //!
 //! The loop's register `s` holds the seat the body is at: the engine walks
 //! seats in turn order from the active player (101.4) and skips one that has
@@ -24,15 +26,16 @@
 //! An inner loop in an already open batch opens no second one (batches do not
 //! nest).
 
-use super::{Compiled, Text, line as effect};
-use crate::filter::Refusal;
+use super::{Compiled, Text, filter_ref, line as effect};
+use crate::filter::{self, Refusal, Site, Subtypes};
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Effect, Recipient};
-use gx_ir::filter::{PlayerRef, PlayerSet};
-use gx_ir::flow::Cond;
+use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Prop, Relation};
+use gx_ir::flow::{Cond, Measure};
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::Value;
-use gx_prog::filter::seats;
+use gx_prog::filter::{prop, seats};
+use gx_prog::spell::cond;
 
 /// Compiles a for-each-player instruction `x` into `t` (CR 608.2c, 101.4).
 pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -191,4 +194,157 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
         Effect::BecomeMonarch(p) => Effect::BecomeMonarch(player(p, k, r)),
         other => other.clone(),
     }
+}
+
+/// The `GET` code of a property.
+fn code(p: Prop) -> u8 {
+    match p {
+        Prop::Power => prop::POWER,
+        Prop::Toughness => prop::TOUGHNESS,
+        Prop::ManaValue => prop::MANA_VALUE,
+    }
+}
+
+/// `f` without its "you control" or "you own" leaves, and which of the two it
+/// held: the count of one seat's objects reads that seat, not "you".
+fn strip(f: &Filter, by: &mut Option<u8>) -> Option<Filter> {
+    match f {
+        Filter::Controller(Relation::You) => {
+            *by = Some(prop::CONTROLLER);
+            None
+        }
+        Filter::Owner(Relation::You) => {
+            *by = Some(prop::OWNER);
+            None
+        }
+        Filter::AllOf(v) => Some(Filter::AllOf(
+            v.iter().filter_map(|x| strip(x, by)).collect(),
+        )),
+        other => Some(other.clone()),
+    }
+}
+
+/// Opens a `FOR_EACH_*` head to fill once its end is known; its index.
+fn open(t: &mut Text<'_>) -> usize {
+    let at = t.pc();
+    t.lines.push(String::new());
+    at
+}
+
+/// Closes the loop opened at `head` (`NEXT`), writing its head line `line`
+/// with the pc after the `NEXT` as its end.
+fn close(head: usize, line: impl FnOnce(usize) -> String, t: &mut Text<'_>) {
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = line(end);
+    }
+}
+
+/// The register holding how many opponents of the controller still in the
+/// game have more of the measure `m` than the controller (CR 603.4, 119.1),
+/// summed when `sum`, else 1 when some does and 0 when none does.
+pub(super) fn opponent_more(
+    m: &Measure,
+    sum: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    // Only the result stays taken (a routine has eight registers).
+    let acc = t.reg()?;
+    let mark = t.next;
+    let (mine, s, k) = (t.reg()?, t.reg()?, t.reg()?);
+    t.lines.push(format!("LOAD r{acc}, #0"));
+    let fold = if sum { "ADD" } else { "MAX" };
+    let head = match m {
+        Measure::Life => {
+            t.lines
+                .push(format!("GET r{mine}, ctx.controller, #{}", prop::LIFE));
+            let head = open(t);
+            t.lines.push(format!("GET r{k}, r{s}, #{}", prop::LIFE));
+            t.lines.push(format!("LT r{k}, r{mine}, r{k}"));
+            head
+        }
+        Measure::Count(f) => {
+            let mut by = None;
+            let theirs = strip(f, &mut by).unwrap_or(Filter::Any);
+            let by = by.ok_or_else(|| Refusal::from("compile:measure count of whom"))?;
+            let yours = filter_ref(c, f, t.st)?;
+            t.lines.push(format!("COUNT r{mine}, {yours}"));
+            let (n, o) = (t.reg()?, t.reg()?);
+            let theirs = filter_ref(c, &theirs, t.st)?;
+            let head = open(t);
+            t.lines.push(format!("LOAD r{n}, #0"));
+            let inner = open(t);
+            t.lines.push(format!("GET r{k}, r{o}, #{by}"));
+            t.lines.push(format!("EQ r{k}, r{k}, r{s}"));
+            t.lines.push(format!("ADD r{n}, r{n}, r{k}"));
+            close(inner, |e| format!("FOR_EACH_OBJ r{o}, {theirs}, #{e}"), t);
+            t.lines.push(format!("LT r{k}, r{mine}, r{n}"));
+            head
+        }
+    };
+    t.lines.push(format!("{fold} r{acc}, r{acc}, r{k}"));
+    close(
+        head,
+        |e| format!("FOR_EACH_SEAT r{s}, #{}, #{e}", seats::OPPONENTS),
+        t,
+    );
+    t.next = mark;
+    Ok(format!("r{acc}"))
+}
+
+/// The register holding 1 when the controller controls an object passing `f`
+/// whose property `p` is the greatest among all objects passing it, ties
+/// included (CR 603.4, 202.3), else 0.
+pub(super) fn highest(
+    p: Prop,
+    f: &Filter,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    let f = filter_ref(c, f, t.st)?;
+    let acc = t.reg()?;
+    let mark = t.next;
+    let (best, o, v, k) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
+    let g = code(p);
+    t.lines.push(format!("LOAD r{best}, #0"));
+    let head = open(t);
+    t.lines.push(format!("GET r{v}, r{o}, #{g}"));
+    t.lines.push(format!("MAX r{best}, r{best}, r{v}"));
+    close(head, |e| format!("FOR_EACH_OBJ r{o}, {f}, #{e}"), t);
+    t.lines.push(format!("LOAD r{acc}, #0"));
+    let head = open(t);
+    t.lines
+        .push(format!("GET r{k}, r{o}, #{}", prop::CONTROLLER));
+    t.lines.push(format!("EQ r{k}, r{k}, ctx.controller"));
+    t.lines.push(format!("GET r{v}, r{o}, #{g}"));
+    t.lines.push(format!("EQ r{v}, r{v}, r{best}"));
+    t.lines.push(format!("MIN r{k}, r{k}, r{v}"));
+    t.lines.push(format!("MAX r{acc}, r{acc}, r{k}"));
+    close(head, |e| format!("FOR_EACH_OBJ r{o}, {f}, #{e}"), t);
+    t.next = mark;
+    Ok(format!("r{acc}"))
+}
+
+/// The trigger row's condition for `k` (CR 603.4), tested when the event
+/// occurs: [`cond::OPP_MORE_LIFE`], [`cond::OPP_MORE_COUNT`] or
+/// [`cond::HIGHEST_OF`] (its `value` the property's `GET` code).
+pub(super) fn row(k: &Cond, st: &Subtypes) -> Result<gx_prog::spell::Cond, Refusal> {
+    let (kind, f, value) = match k {
+        Cond::OpponentHasMore(Measure::Life) => (cond::OPP_MORE_LIFE, None, 0),
+        Cond::OpponentHasMore(Measure::Count(f)) => (cond::OPP_MORE_COUNT, Some(f), 0),
+        Cond::HighestAmong(p, f) => (cond::HIGHEST_OF, Some(f), i16::from(code(*p))),
+        _ => return Err("engine:intervening if".into()),
+    };
+    let filter = match f {
+        Some(f) => filter::compile(f, Site::Other, st)?,
+        None => gx_prog::filter::Filter::ANY,
+    };
+    Ok(gx_prog::spell::Cond {
+        kind,
+        filter,
+        cmp: 0,
+        value,
+    })
 }

@@ -8,6 +8,7 @@ impl<B: MarkOps> Regions<'_, B> {
     /// Journals `prior` as the bytes of data region `REG`. `REG` is a
     /// constant at every call site, so its refusal test (`region::is_data`)
     /// folds away here and `push_data` is then a length test and a copy.
+    #[inline]
     pub(super) fn save<const REG: u8>(
         &mut self,
         target: u16,
@@ -44,6 +45,7 @@ impl<B: MarkOps> Regions<'_, B> {
         self.save::<{ region::SLOT }>(si as u16, off, &b[off..off + len], ev)
     }
 
+    #[inline]
     pub(super) fn save_seat(
         &mut self,
         s: usize,
@@ -68,6 +70,15 @@ impl<B: MarkOps> Regions<'_, B> {
         {
             let b = w.to_le_bytes();
             return self.save::<{ region::HEADER }>(0, off, &b, ev);
+        }
+        // The seat fields are the image's first eight bytes: a range inside
+        // them is read alone too.
+        let seat_fields = self.header.seat_fields;
+        if let Some(b) = off
+            .checked_add(len)
+            .and_then(|end| seat_fields.get(off..end))
+        {
+            return self.save::<{ region::HEADER }>(0, off, b, ev);
         }
         if (off, len) == (header_at::NEXT_TS, 4) {
             let b = self.header.next_ts.to_le_bytes();

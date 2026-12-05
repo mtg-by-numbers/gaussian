@@ -64,7 +64,6 @@ const NEVER_LOGGED: &[&str] = &[
     "Attach",
     "Unattach",
     "ControlChange",
-    "Undesignate",
     "AddCounters",
     "RemoveCounters",
     "MarkDamage",
@@ -96,6 +95,7 @@ const NEVER_LOGGED: &[&str] = &[
     "LibraryRandomBottom",
     "GroupLki",
     "SourceLki",
+    "ReselectAttack",
 ];
 
 static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());

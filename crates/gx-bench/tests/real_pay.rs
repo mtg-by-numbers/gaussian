@@ -30,6 +30,7 @@ use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef as Ref, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::Program;
 
 type St = n4::Store;
 type Dv = n4::Derived;
@@ -306,12 +307,15 @@ enum Paid {
 
 /// "When this enters, you may pay <cost>; if you do, <step>": the cost and
 /// the step's change, for a permanent one of whose abilities that is.
-fn enters_pay(l: &Lowered) -> Option<(Paid, (i32, i32, i32, i32))> {
-    l.card.abilities.iter().find_map(|a| enters_pay_one(l, a))
+fn enters_pay(l: &Lowered, must: bool) -> Option<(Paid, (i32, i32, i32, i32))> {
+    l.card
+        .abilities
+        .iter()
+        .find_map(|a| enters_pay_one(l, a, must))
 }
 
-/// [`enters_pay`] for one ability.
-fn enters_pay_one(l: &Lowered, a: &Ability) -> Option<(Paid, (i32, i32, i32, i32))> {
+/// [`enters_pay`] for one ability (`must`: the payment is not optional).
+fn enters_pay_one(l: &Lowered, a: &Ability, must: bool) -> Option<(Paid, (i32, i32, i32, i32))> {
     let Ability::Triggered {
         event: TriggerEvent::ZoneChange { to, objects, .. },
         body,
@@ -323,7 +327,7 @@ fn enters_pay_one(l: &Lowered, a: &Ability) -> Option<(Paid, (i32, i32, i32, i32
     leaves(objects, &mut fs);
     let this = fs.contains(&Filter::SameObject(ObjRef::Source));
     let [
-        Effect::Pay(p),
+        pay,
         Effect::If {
             cond: Cond::Paid(0),
             then,
@@ -332,6 +336,10 @@ fn enters_pay_one(l: &Lowered, a: &Ability) -> Option<(Paid, (i32, i32, i32, i32
     ] = body.effects.as_slice()
     else {
         return None;
+    };
+    let p = match (pay, must) {
+        (Effect::Pay(p), false) | (Effect::PayMust(p), true) => p,
+        _ => return None,
     };
     let paid = match p.cost.parts.as_slice() {
         [CostPart::Mana(m)] if m.x == 0 && m.pips == [0; 6] => Paid::Mana(m.generic),
@@ -408,7 +416,7 @@ fn an_enters_trigger_asks_for_its_payment() {
             .iter()
             .find(|l| l.oracle_id == id)
             .unwrap_or_else(|| panic!("pinned card {id} lowers"));
-        let (paid, d) = enters_pay(card).expect("pinned enters-pay card compiles");
+        let (paid, d) = enters_pay(card, false).expect("pinned enters-pay card compiles");
         assert!(
             matches!(
                 (paid, want),
@@ -433,4 +441,152 @@ fn an_enters_trigger_asks_for_its_payment() {
         assert_eq!(tapped, 0, "no: nothing is paid");
         println!("real_pay: enters pay proved, {paid:?}, step {d:?}");
     }
+}
+
+/// Whether `l` is "when this enters, you may discard a creature card; if you
+/// don't, exile this" (the "unless you pay" shape, CR 118.12): a payment read
+/// as `Cond::Not(Cond::Paid(0))`, in a creature that compiles.
+fn enters_unless_discard(l: &Lowered) -> bool {
+    l.card.abilities.iter().any(|a| {
+        let Ability::Triggered {
+            event: TriggerEvent::ZoneChange { to, objects, .. },
+            body,
+        } = a
+        else {
+            return false;
+        };
+        let mut fs = Vec::new();
+        leaves(objects, &mut fs);
+        let [
+            Effect::Pay(p),
+            Effect::If {
+                cond: Cond::Not(n),
+                then,
+                otherwise,
+            },
+        ] = body.effects.as_slice()
+        else {
+            return false;
+        };
+        matches!(
+            p.cost.parts.as_slice(),
+            [CostPart::Discard {
+                count: 1,
+                filter: Filter::Type(CardType::Creature),
+                random: false
+            }]
+        ) && **n == Cond::Paid(0)
+            && matches!(then.as_slice(), [Effect::Move(..)])
+            && otherwise.is_empty()
+            && *to == Zone::Battlefield
+            && fs.contains(&Filter::SameObject(ObjRef::Source))
+            && body.targets.is_empty()
+            && l.card.is(CardType::Creature)
+            && compiles(l)
+    })
+}
+
+/// What `card` does when it enters with a second copy in hand to discard and
+/// its controller answers the payment's question with `yes`: the (life, hand,
+/// library, permanents) change across the question and the questions posed.
+fn play_unless(pool: &[Lowered], card: &Lowered, yes: bool) -> ((i32, i32, i32, i32), u32) {
+    let mut w = World::new(RealBook::of(&with_lands(pool, &[card])).unwrap());
+    let d = w.first_priority();
+    for s in 0..4u8 {
+        w.lands(s, 2, 10);
+        w.put(s, 1, zone::hand(usize::from(s)));
+        w.put(s, 1, zone::hand(usize::from(s)));
+    }
+    let (d, at) = w.until_cast(d);
+    let me = d.seat;
+    let o = w.apply(&d, at);
+    let (mut asked, mut at_ask) = (0u32, (0, 0, 0, 0));
+    w.settle(o, |w, q| {
+        asked += 1;
+        assert_eq!(q.seat, me, "the controller decides (CR 118.12)");
+        at_ask = w.measure(me);
+        u16::from(yes)
+    });
+    let now = w.measure(me);
+    let end = (
+        now.0 - at_ask.0,
+        now.1 - at_ask.1,
+        now.2 - at_ask.2,
+        now.3 - at_ask.3,
+    );
+    (end, asked)
+}
+
+/// CR 118.12, 608.2c: an "unless you pay" payment (the ask carries
+/// `PAY_UNLESS`) still has its cost entry (`RealBook::cost_ability`), so it is
+/// asked as the trigger resolves. Yes discards the other copy and keeps the
+/// permanent; no exiles it. A card chosen by shape.
+#[test]
+fn an_unless_payment_is_asked_and_has_its_cost_entry() {
+    let Some(pool) = pool() else {
+        println!("real_pay: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let card = pool
+        .iter()
+        .find(|l| enters_unless_discard(l))
+        .expect("an enters-unless-discard creature compiles");
+    let (yes, asked) = play_unless(&pool, card, true);
+    assert_eq!(asked, 1, "the unless payment is asked");
+    assert_eq!((yes.1, yes.3), (-1, 0), "yes: a card is discarded");
+    let (no, asked) = play_unless(&pool, card, false);
+    assert_eq!(asked, 1);
+    assert_eq!((no.1, no.3), (0, -1), "no: the permanent is exiled");
+    println!("real_pay: unless payment proved, {}", card.oracle_id);
+}
+
+/// Whether `l` has a triggered ability whose body is a must payment then a
+/// step on `Cond::Paid(0)` (CR 118.12), and no other payment: a card that
+/// compiles, chosen by shape.
+fn must_pay_trigger(l: &Lowered) -> bool {
+    let pays = |a: &Ability| format!("{a:?}").matches("Pay").count();
+    l.card.abilities.iter().map(pays).sum::<usize>() == 2
+        && l.card.abilities.iter().any(|a| {
+            let Ability::Triggered { body, .. } = a else {
+                return false;
+            };
+            matches!(
+                body.effects.as_slice(),
+                [
+                    Effect::PayMust(_),
+                    Effect::If {
+                        cond: Cond::Paid(0),
+                        ..
+                    }
+                ]
+            )
+        })
+        && compiles(l)
+}
+
+/// CR 118.12, 118.1: a payment that is not optional (`Effect::PayMust`) has
+/// its cost entry too, so the engine finds the cost it pays and `Cond::Paid`
+/// can say it was paid. `RealBook::cost_ability` answers the key of the
+/// resolving trigger (`TRIGGERS + card * 8 + i`, payment 0); a card chosen by
+/// shape.
+#[test]
+fn a_must_payment_has_its_cost_entry() {
+    let Some(pool) = pool() else {
+        println!("real_pay: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let card = pool
+        .iter()
+        .find(|l| must_pay_trigger(l))
+        .expect("a must-pay trigger card compiles");
+    let book = RealBook::of(&with_lands(&pool, &[card])).unwrap();
+    let n = book.row(1).expect("the card's row").triggers.len();
+    let entries = (0..n as u16)
+        .filter(|i| {
+            book.cost_ability(gx_bench::real::TRIGGERS + 8 + i)
+                .is_some()
+        })
+        .count();
+    assert_eq!(entries, 1, "the must payment has one cost entry");
+    println!("real_pay: must payment entry proved, {}", card.oracle_id);
 }

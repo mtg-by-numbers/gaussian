@@ -30,13 +30,13 @@ fn sac_op(players: &str, objects: &str, choose: &str) -> Value {
 fn sacrifice_registers_its_kinds() {
     assert!(sacrifice::KINDS.contains(&"Operation::Sacrifice"));
     assert!(sacrifice::KINDS.contains(&"Count::AsManyAsCan"));
-    assert_eq!(sacrifice::VERSION, "sacrifice/1");
+    assert_eq!(sacrifice::VERSION, "sacrifice/3");
     let f = families::ALL
         .iter()
         .find(|f| f.name == "sacrifice")
         .expect("the sacrifice family is registered");
     assert_eq!(f.kinds, sacrifice::KINDS);
-    assert_eq!(f.version, "sacrifice/1");
+    assert_eq!(f.version, "sacrifice/3");
 }
 
 /// CR 701.21a, 101.4: `choose: null` and `AsManyAsCan(1)` lower to `Effect::Sacrifice`.
@@ -96,9 +96,29 @@ fn sacrifice_count_past_one_and_non_battlefield_set_refuse() {
         r#"{"AsManyAsCan":{"kind":"Constant","args":2}}"#,
     );
     assert_eq!(
-        ability::effect(&two).err().as_deref(),
-        Some("shape:sacrifice count")
+        ability::effect(&two),
+        Ok(Effect::SacrificeN {
+            players: PlayerSet::All,
+            set: ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter: Filter::AllOf(vec![Filter::Permanent, Filter::Type(CardType::Creature)]),
+            },
+            count: 2,
+        })
     );
+
+    for n in [0, 128] {
+        let out = sac_op(
+            r#"{"kind":"All"}"#,
+            BF_CREATURES,
+            &format!(r#"{{"AsManyAsCan":{{"kind":"Constant","args":{n}}}}}"#),
+        );
+        assert_eq!(
+            ability::effect(&out).err().as_deref(),
+            Some("shape:sacrifice count")
+        );
+    }
 
     let x_count = sac_op(
         r#"{"kind":"All"}"#,
@@ -110,10 +130,12 @@ fn sacrifice_count_past_one_and_non_battlefield_set_refuse() {
         Some("shape:sacrifice count")
     );
 
+    // "Any number" is the controller's own choice (M1T-15, CR 701.21a): for
+    // every player it refuses by its players, not by its count.
     let any_number = sac_op(r#"{"kind":"All"}"#, BF_CREATURES, r#""AnyNumber""#);
     assert_eq!(
         ability::effect(&any_number).err().as_deref(),
-        Some("shape:sacrifice count")
+        Some("shape:sacrifice any players")
     );
 
     let one_obj = sac_op(
@@ -142,6 +164,7 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
         // `ChooseObjects` + `Move` lowers to `ChooseMove`, whose count is the
         // same "a"; a put from a hand takes exactly one card (`upto: 1`).
         Effect::Sacrifice { one: true, .. }
+        | Effect::SacrificeN { .. }
         | Effect::ChooseMove { .. }
         | Effect::PutFromHand { upto: 1, .. } => true,
         Effect::If {
@@ -207,7 +230,11 @@ fn as_many_as_can_only_lowers_under_sacrifice_one() {
     for l in &cards {
         if l.kinds.iter().any(|k| k == "Count::AsManyAsCan") {
             checked += 1;
-            if !card_has_sacrifice_one(&l.card) {
+            // A two-faced card's kinds are both faces' (CR 712.1).
+            if !std::iter::once(&l.card)
+                .chain(&l.faces)
+                .any(card_has_sacrifice_one)
+            {
                 bad.push(l.oracle_id.as_str());
             }
         }

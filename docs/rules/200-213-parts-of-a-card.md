@@ -69,10 +69,10 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 201.4e | The melded back face may be named | `gx-prog::table` name entry for the melded card | `table` | follows |
 | 201.4f | Alternative names of adventurer, omen and preparation cards may be named (omen and preparation added at the 2026-11-06 pin) | `gx-prog::table` name entry per face | `table` | follows |
 | 201.4g | Choosing an interchangeable name names its whole class | `gx-core::control::choose` returns the alias class id | `decision` | not-impl |
-| 201.5 | Self-reference by name means this object | `gx-front::ogram` binds the name to the IR self reference | `front` | follows: self-reference by name = this object |
-| 201.5a | A granted ability naming its granter's source names that source | `gx-front::ogram` binds to the granting source; `gx-compile::keyword` template parameter | `front` | unknown: not settled; gx n/a: naming rule; the front end binds a granted ability's own-name reference to its source at lowering |
-| 201.5b | An ability gained by another object: the name means the new object | `gx-compile::routine` self reference is the ability's holder at run time | `compile` | unknown: not settled; gx n/a: naming rule; own-name references are bound to the object at lowering, no runtime name lookup |
-| 201.5c | A shortened name is the full name | `gx-front::ogram` binding | `front` | unknown: not settled; gx n/a: shortened-name normalisation is a card-text parsing concern in `gx-front` |
+| 201.5 | Self-reference by name means this object | release-side: the oracle-grammar release resolves a card's own-name references before gaussian reads the card; `gx-front::ogram` reads the resolved self reference as the IR self reference | `front` | follows: self-reference by name = this object |
+| 201.5a | A granted ability naming its granter's source names that source | release-side: the oracle-grammar release resolves a card's own-name references before gaussian reads the card; `gx-front::ogram` takes the granting source from the resolved reference, `gx-compile::keyword` template parameter | `front` | unknown: not settled; gx n/a: naming rule; the release binds a granted ability's own-name reference to its source and the front end reads it at lowering |
+| 201.5b | An ability gained by another object: the name means the new object | release-side: the oracle-grammar release resolves a card's own-name references before gaussian reads the card; `gx-compile::routine` self reference is the ability's holder at run time | `compile` | unknown: not settled; gx n/a: naming rule; own-name references reach lowering already bound to the object, no runtime name lookup |
+| 201.5c | A shortened name is the full name | release-side: the oracle-grammar release resolves a card's own-name references before gaussian reads the card, shortened names included; `gx-front::ogram` sees only the resolved reference | `front` | unknown: not settled; gx n/a: shortened-name normalisation is done by the release, not by `gx-front` |
 | 201.6 | A secondary title bar has no game effect | none: printed-card detail, no game effect | `definition` | follows: flavour name has no game effect |
 | 202 | Group title | none | `definition` | none |
 | 202.1 | Where the mana cost is printed | `gx-prog::card` face mana cost | `definition` | n/a |
@@ -82,7 +82,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 202.2a | The five colours and their symbols | `gx-compile::layout` face colours from the cost (`layout.rs:621`, WUBRG bits); scenario harness mirrors it in `program/face.rs` | `table` | follows |
 | 202.2b | No coloured symbol: colourless | `gx-compile::layout` face colours from the cost (`layout.rs:621`, zero bits -> colourless); scenario harness mirrors it in `program/face.rs` | `compile` | follows |
 | 202.2c | Several colours: multicoloured | `gx-compile::layout` face colours from the cost (`layout.rs:621`, bit 6) and `gx-view::chars` multicoloured signature bit; scenario harness mirrors it in `program/face.rs` | `view` | follows |
-| 202.2d | Hybrid and Phyrexian symbols give all their colours | `gx-compile::layout` | `compile` | follows |
+| 202.2d | Hybrid and Phyrexian symbols give all their colours | `gx-front::lower::ability::mana_cost` lowers the symbols to the cost's flex side-list; `gx-compile::layout::colours::cost_mask` reads them | `compile` | follows |
 | 202.2e | Colour indicator | `gx-compile::layout` face colours include the indicator | `compile` | follows |
 | 202.2f | Effects change colour | `gx-view::ce` layer 5 | `view` | follows |
 | 202.3 | Mana value | `gx-view::chars` mana value | `view` | partial: subrule gaps |
@@ -91,14 +91,14 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 202.3c | A melded permanent: the sum of its two front faces | `gx-view::chars` reads both pieces' card definitions | `view` | follows |
 | 202.3d | A split card off the stack or fused: combined costs | `gx-view::chars::copy` `layer0` (`copy.rs:34`) reads the face per layout and zone | `view` | follows |
 | 202.3e | X is 0 off the stack, the announced value on it | `gx-view::chars::base` `stack_mana_value` (`base.rs:79`) adds `cast_x` for spells on the stack | `view` | follows |
-| 202.3f | Hybrid: the largest component | `gx-compile::layout` precomputed face mana value | `compile` | follows |
-| 202.3g | Phyrexian symbols count 1 | `gx-compile::layout` precomputed face mana value | `compile` | follows |
+| 202.3f | Hybrid: the largest component | `gx-front::lower::ability::mana_cost` lowers `{2/c}` to a two-generic pip; `gx-compile::layout::colours::mana_value` precomputes the face mana value | `compile` | follows |
+| 202.3g | Phyrexian symbols count 1 | `gx-front::lower::ability::mana_cost` lowers the symbol; `gx-compile::layout::colours::mana_value` precomputes the face mana value | `compile` | follows |
 | 202.4 | Additional costs are not part of the mana cost | `gx-core::cost` keeps additional costs apart from the face's mana cost; `gx-view::chars::base` reads `face.mana_value` without them | `op` | follows |
 | 203 | Group title | none | `definition` | none |
 | 203.1 | The illustration has no game effect | none: printed-card detail, no game effect | `definition` | n/a |
 | 204 | Group title | none | `definition` | none |
 | 204.1 | What the colour indicator looks like | none: printed-card detail, no game effect | `definition` | n/a |
-| 204.2 | The colour indicator gives its colours | `gx-compile::layout` face colours | `compile` | follows |
+| 204.2 | The colour indicator gives its colours | `gx-front::lower` lowers a real face's colour indicator to `Ability::ColourIndicator`; `gx-compile::layout` face colours | `compile` | follows |
 | 205 | Group title | none | `definition` | none |
 | 205.1 | The type line holds card types, subtypes and supertypes | `gx-prog::card` face type fields | `definition` | n/a |
 | 205.1a | Setting a card type replaces the old; correlated subtypes go with a removed type | `gx-view::chars` layer 4, `gx-view::chars::subtype::apply` (per-kind replacement on `SetSubtypes`) and `retain_fitting` | `view` | partial: a removed type takes its correlated subtypes |
