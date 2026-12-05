@@ -59,6 +59,7 @@ gx_tests(
         "census_out",
         "conditions",
         "copy_of",
+        "created_replacements",
         "event_subject_cond",
         "history_filter",
         "ir_version",
