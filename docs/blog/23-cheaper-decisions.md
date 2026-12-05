@@ -326,30 +326,57 @@ instructions a decision. They are not measurements.
 
 | Lever | What it would skip | Estimated share | Decision |
 |---|---|---|---|
-| [Listing reuse across decisions](#listing-reuse-across-decisions) | a seat's priority listing when nothing it reads moved | 11.5 to 15% | a design doc first, being written |
+| [An incremental listing](#an-incremental-listing) | re-listing entries no change could affect | to be measured: above the cache version's 9 to 14% | design under owner review in #2234 |
 | [Lazy trigger-view pull](#relax-counters-not-contents) | trigger- and replacement-index refreshes after an event batch nothing can hear | 5 to 8% | approved, being built |
 | [Narrower `ce` record walks](#narrower-ce-record-walks) | re-walking every slot when one effect record changes | 2 to 3% | TODO: explained, not scheduled |
 | [A pass without its savepoint](#a-pass-without-its-savepoint) | journalling a priority pass that cannot fail | 1 to 2% | TODO: explained, not scheduled |
 
-All four together are estimated at 20 to 28%, which would take the R/G mirror to about 12,200
-to 13,500. The target needs round 2's local cuts on top.
+With the cache version's estimate for the listing, all four together came to 20 to 28%, which
+would take the R/G mirror to about 12,200 to 13,500. The incremental listing should do better
+than that version. The target needs round 2's local cuts on top.
 
-### Listing reuse across decisions
+### An incremental listing
 
-The priority listing (casts and activations) is about a quarter of a decision. The design
-notes count about 82% of listings that repeat the seat's previous list (not re-measured here).
-The listing memo designed in [cast and resolve](../hld/05-cast-resolve.md) would reuse a list
-while its key is unchanged. But that key sums generations over the whole game, so any draw, tap,
-land play or cast anywhere moves it, and in these games it would almost never hit.
+The priority listing (casts and activations) is about a quarter of a decision. The first plan
+was a cache: reuse a seat's whole list only while nothing it reads had changed. The owner turned
+it down. Something almost always changes between two of a seat's decisions, and most changes
+touch only a few entries. So each seat's priority list is kept, and each change updates only the
+entries it can affect. Drawing a land adds "play this land"; playing it may then add more
+actions, but not before.
 
-The leading option keeps one counter per seat plus one for the board. `emit` bumps a seat's
-counter only on a write the listing reads about that seat's own things. A sum of counters that
-only go up moves whenever any of them moves, the same argument the existing key makes.
+Which change touches which entry is not written by hand. Both halves already exist:
 
-The risk is the worst a rules engine has: a read the key misses gives a stale list, so a wrong
-legal action. Hence the decision: a design doc first, with a full audit of what three listings
-read. The design notes land the debug oracle, which lists again with the memo off on every hit,
-before the memo itself.
+- **Write sets.** Every event kind declares which facets it writes, on which object or seat
+  (`WRITES`, `docs/hld/spec/events.toml`).
+- **Read sets.** Every list entry reads three things. Its pay test reads the caster's mana
+  sources: the tapped bit of their lands, and the pool. Its timing reads the step, phase, stack,
+  active seat and land drops. Its target specs read what their filters declare
+  (`Filter::with_reads`).
+
+A change marks an entry only when its writes meet the entry's reads, on an object or seat that
+entry cares about. That is the same per-slot, per-facet marking the views already use.
+
+![Each change touches only the entries its writes can affect: a land drop re-tests pay, an opponent's tap touches nothing, and only rare global changes rebuild the list.](img/23-delta.svg)
+
+- **A land drawn and played.** Drawing it adds one entry. Playing it removes that entry, and
+  only the pay tests run again, because mana moved; a spell that just became affordable appears.
+- **An opponent's tap.** It meets nothing in your Shock entry: the pay test reads only your
+  sources, and the target filter does not read the tapped bit.
+- **A creature entering.** Targets are re-checked only for entries whose specs can name a creature.
+- **A step change.** Sorcery-speed entries turn on or off as a group.
+- **Rare global changes.** A cost modifier, a "can't cast" static or a control change rebuilds
+  the whole list.
+
+This is "skip work whose inputs did not move" at the grain of one entry, and its trap is the
+same: an input nobody listed. So in tests and debug builds every updated list is compared with a
+full rebuild, the way the views are. A missing read is caught there instead of quietly changing
+games. One is already known: the `COMMANDER` and `ATTACKING_SEAT` filter atoms report no reads
+([#2235](https://github.com/mtg-by-numbers/gaussian/issues/2235)). That is why read sets must be
+complete before the list relies on them.
+
+The gain is to be measured. It should be larger than the cache version's 9 to 14%, because it
+also helps when something changed. The design is under owner review in
+[#2234](https://github.com/mtg-by-numbers/gaussian/pull/2234).
 
 ### Narrower `ce` record walks
 

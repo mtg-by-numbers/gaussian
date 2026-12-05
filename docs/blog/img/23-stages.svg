@@ -31,7 +31,7 @@
 <text class="b" x="596" y="28">List</text><text class="mu" x="596" y="46">the next legal list</text>
 <rect class="ok" x="584" y="72" width="136" height="24" rx="5"/><text class="c" x="593" y="88">pay before targets</text>
 <rect class="ok" x="584" y="102" width="136" height="24" rx="5"/><text class="c" x="593" y="118">cells-only walk early</text>
-<rect class="lv" x="584" y="236" width="136" height="42" rx="6"/><text class="c" x="593" y="253">listing reuse</text><text class="mu" x="593" y="269">design doc first</text>
+<rect class="lv" x="584" y="236" width="136" height="42" rx="6"/><text class="c" x="593" y="253">incremental listing</text><text class="mu" x="593" y="269">in owner review</text>
 <line class="sep" x1="0" y1="226" x2="720" y2="226"/>
 <rect class="ok" x="0" y="300" width="22" height="14" rx="3"/><text class="mu" x="30" y="311">landed in round 1, exact</text>
 <rect class="lv" x="200" y="300" width="22" height="14" rx="3"/><text class="mu" x="230" y="311">open lever and its status</text>
