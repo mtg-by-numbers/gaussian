@@ -93,13 +93,13 @@ fn mana_registers_its_kinds() {
             "ManaUse::Either",
         ]
     );
-    assert_eq!(mana::VERSION, "mana/5");
+    assert_eq!(mana::VERSION, "mana/6");
     let f = families::ALL
         .iter()
         .find(|f| f.name == "mana")
         .expect("the family is registered");
     assert_eq!(f.kinds, mana::KINDS);
-    assert_eq!(f.version, "mana/5");
+    assert_eq!(f.version, "mana/6");
     assert!(families::lowered("ManaUse::Either"));
     assert!(!families::lowered("ManaProduction::CouldProduce"));
     // M1P-4 lowers a spend-as only beside a play permission of the top of the
@@ -244,15 +244,68 @@ fn a_restriction_outside_the_set_refuses_by_name() {
         lower(&two, r#"{"Persists":"EndOfTurn"}"#),
         Err("shape:mana persists".into())
     );
-    // A colour is a printed symbol the colour identity reads; a choice has
-    // no ability per type to carry the class.
+    // A colour is a printed symbol the colour identity reads; a choice of
+    // other than the five colours has no ability per type to carry the class.
     assert_eq!(
         lower(&amount("Red", 2), &cast(CREATURE)),
         Err("shape:mana restricted colour".into())
     );
+    let two_colours = format!(
+        r#"{{"ChooseOne":[{},{}]}}"#,
+        amount("White", 1),
+        amount("Blue", 1)
+    );
+    assert_eq!(
+        lower(&two_colours, &cast(CREATURE)),
+        Err("shape:mana restricted choice".into())
+    );
+}
+
+/// "Add one mana of any color. Spend this mana only to cast a Dragon
+/// creature spell" (CR 106.1, 106.6, 205.3): one mana of any colour
+/// (`Mana::Any`, split into one ability per colour by the compile) for a
+/// creature spell of the subtype, both conditions.
+#[test]
+fn any_colour_for_a_creature_spell_of_one_subtype_lowers() {
+    let dragon = r#"{"kind":"Subtype","args":"Dragon"}"#;
+    let creature_dragon = format!(r#"{{"kind":"AllOf","args":[{CREATURE},{dragon}]}}"#);
+    let want = Effect::AddManaMore(Box::new(ManaMore {
+        mana: vec![(Mana::Any, 1)],
+        spell: Use::Creature,
+        ability: Use::None,
+        spell_subtype: Some("Dragon".to_owned()),
+    }));
+    assert_eq!(lower(&any_colour(), &cast(&creature_dragon)), Ok(want));
+    // The order of the two conditions is not read.
+    let reversed = format!(r#"{{"kind":"AllOf","args":[{dragon},{CREATURE}]}}"#);
+    assert!(lower(&any_colour(), &cast(&reversed)).is_ok());
+    // A fixed colour keeps its symbol beside the two conditions.
+    let red = lower(&amount("Red", 1), &cast(&creature_dragon));
+    assert!(matches!(red, Ok(Effect::AddManaMore(x)) if x.mana == [(Mana::R, 1)]));
+    // Any colour for a card-type restriction prints no symbol either.
     assert_eq!(
         lower(&any_colour(), &cast(CREATURE)),
-        Err("shape:mana restricted choice".into())
+        Ok(more(&[(Mana::Any, 1)], Use::Creature, Use::None))
+    );
+}
+
+/// The creature type its source chose (CR 607.2a) and a rider on spending
+/// (CR 106.6a) refuse by their own names.
+#[test]
+fn a_chosen_type_and_a_spend_rider_refuse_by_name() {
+    let chosen = format!(
+        r#"{{"kind":"AllOf","args":[{CREATURE},{}]}}"#,
+        r#"{"kind":"Chosen","args":"CreatureType"}"#
+    );
+    assert_eq!(
+        lower(&any_colour(), &cast(&chosen)),
+        Err("shape:mana restriction chosen type".into())
+    );
+    let rider = r#"{"SpentOn":{"changes":[{"kind":"GrantKeyword","args":{"kind":"Haste"}}],
+        "spells":{"kind":"Any"},"until":"EndOfTurn"}}"#;
+    assert_eq!(
+        lower(&amount("Red", 1), rider),
+        Err("shape:mana when spent".into())
     );
 }
 

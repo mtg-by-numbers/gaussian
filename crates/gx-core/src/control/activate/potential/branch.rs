@@ -138,6 +138,32 @@ fn sum_linear(
     Some(out)
 }
 
+/// Merges into `cells` each `ADD_MANA` of `ab` whose amount is counted from
+/// the board ([`cond::counted_word`]): the units the ability adds if it
+/// resolves now (CR 106.4, 605.3b), a count of none adding none (CR 106.5).
+/// Only an unbranched ability reaches it ([`super::merge_all`]).
+#[cold]
+#[inline(never)]
+pub(super) fn merge_counted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    cells: &mut [u32; unit::CELLS],
+    ab: &Ability<'_>,
+    seat: u8,
+) {
+    let ops = ab.effect.ops;
+    for pc in 0..ops.len() {
+        let Some(mut w) = cond::counted_word(cx, ops, ab.effect.consts, seat, pc) else {
+            continue;
+        };
+        if gx_state::mutant::on("potential-counted-adds-one") && (w >> 16) & 0xff > 1 {
+            w = w & 0xffff | 1 << 16;
+        }
+        if usize::from(unit::ty(unit::key_of(w))) < unit::TYPES {
+            mana::merge(cells, w);
+        }
+    }
+}
+
 /// Locates the `then` and `else` arms of the forward `if / else` whose
 /// conditional jump at `jump_pc` targets `then_pc`: the `else` arm is
 /// `[jump_pc + 1, then_pc - 1)`, whose last op is the `JUMP #end` over it, and

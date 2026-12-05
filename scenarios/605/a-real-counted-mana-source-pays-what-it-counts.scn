@@ -1,0 +1,47 @@
+# Two seats. A real creature: "{T}: Add {G} for each Elf you control"
+# (Oracle id 6e2c2423-d854-4478-99e6-64f29851f026). What it could add is
+# counted as the ability would count it if it resolved now (CR 605.3b,
+# 106.4): with itself and two other Elves it adds three green, so a {G}{G}{G}
+# creature is castable from it alone; once one Elf has left, it adds two, and
+# the same creature is not. Activated then, it adds the two at once, with no
+# stack between.
+scenario a-real-counted-mana-source-pays-what-it-counts
+cites 605.3b
+source cr-rule 605.3b
+seats 2
+format duel
+tag cast mana oracle
+def "Grove Keeper" oracle 6e2c2423-d854-4478-99e6-64f29851f026
+def "Grove Guard" oracle da587161-da7e-48ae-8af6-7f02ee71afd8
+def "Thick Hide" oracle 0ee14128-3bec-4b65-8ee4-619337d4ed45
+
+[setup]
+card p1 battlefield "Grove Keeper" as @keeper
+card p1 battlefield "Grove Guard" as @guard
+card p1 battlefield "Grove Guard"
+card p1 hand "Thick Hide" as @hide
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Three Elves: three green from the one source.
+[expect]
+castable @hide
+
+# Two Elves: two green, short of the cost.
+[actions]
+p1 op MOVE @guard graveyard
+
+[expect]
+zone @guard graveyard
+not-castable @hide
+
+# Activated, it adds what it counts at once, with no stack between (CR 605.3b).
+[actions]
+p1 activate @keeper
+
+[expect]
+tapped @keeper
+pool p1 2
+count p1 stack 0

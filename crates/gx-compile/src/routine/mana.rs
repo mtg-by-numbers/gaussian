@@ -5,7 +5,8 @@
 //! byte, `gx_state::event::mana::key`). A card-type restriction codes itself
 //! (`class`, 1 to 63); a lone spell subtype (`ManaMore::spell_subtype`) is
 //! numbered by the program's subtype table (`Subtypes::mana_class`), class
-//! `64 + k` for its place in the program's `mana_subtypes` list. The
+//! `64 + k` for its place in the program's `mana_subtypes` list (a creature
+//! spell of the subtype, `spell` `Use::Creature`, is its own place). The
 //! routine's constants are the `adds` pairs (type and amount, always class
 //! 0, as `gx-bench` `real.rs` words them) and then the raw `words`, whose
 //! first index is the final count of `adds`, known only when
@@ -34,18 +35,26 @@ pub(super) fn line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     // a spell subtype beside an ability or card-type spell restriction cannot
     // express both (CR 106.6a), so refuse instead of silently dropping either;
     // `None`/`None` with no subtype cannot compile to unrestricted class 0.
+    use gx_ir::mana::Use;
     if x.spell_subtype.is_some() {
-        if x.ability != gx_ir::mana::Use::None {
+        if x.ability != Use::None {
             return Err("compile:mana subtype with ability".into());
         }
-        if x.spell != gx_ir::mana::Use::Any {
+        // Any spell of the subtype, or a creature spell of it (CR 205.3).
+        if !matches!(x.spell, Use::Any | Use::Creature) {
             return Err("compile:mana subtype with spell type".into());
         }
-    } else if x.spell == gx_ir::mana::Use::None && x.ability == gx_ir::mana::Use::None {
+    } else if x.spell == Use::None && x.ability == Use::None {
         return Err("compile:mana no use".into());
     }
+    // One mana of any colour is split into one ability per colour first
+    // (`routine::mana_choices`, CR 605.1a): left here, it is no mana ability.
+    if x.mana.iter().any(|(m, _)| *m == Mana::Any) {
+        return Err("compile:mana any colour outside a mana ability".into());
+    }
     let class = match &x.spell_subtype {
-        Some(name) => t.st.mana_class(name)?,
+        _ if crate::toggle::on("mana-restriction-ignored") => 0,
+        Some(name) => t.st.mana_class(name, x.spell == Use::Creature)?,
         None => x.class(),
     };
     for &(m, n) in &x.mana {

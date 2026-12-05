@@ -65,7 +65,10 @@ pub struct ManaMore {
     pub ability: Use,
     /// The one creature subtype whose spells it may pay for (CR 205.3,
     /// 106.6): "spend this mana only to cast an Angel spell". A unit it
-    /// restricts is any spell of that subtype, `spell` being [`Use::Any`].
+    /// restricts is any spell of that subtype, `spell` being [`Use::Any`];
+    /// with `spell` [`Use::Creature`] (IR 105) it is a creature spell of that
+    /// subtype, both conditions ("a Dragon creature spell": a Kindred Dragon
+    /// spell is not a creature spell, CR 106.6, 205.3).
     /// Its class is not the coded pair: the compile numbers the subtype
     /// `64 + k` in the program's `Program::mana_subtypes` list, as
     /// `gx-compile` `routine::mana` writes it.

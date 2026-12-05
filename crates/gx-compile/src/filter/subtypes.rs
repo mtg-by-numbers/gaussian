@@ -15,25 +15,26 @@ use super::Refusal;
 #[derive(Debug, Default)]
 pub struct Subtypes {
     ids: std::cell::RefCell<std::collections::BTreeMap<String, u16>>,
-    mana: std::cell::RefCell<Vec<String>>,
+    mana: std::cell::RefCell<Vec<(String, bool)>>,
 }
 
 impl Subtypes {
-    /// The restriction class of a spell subtype `name` (CR 106.6, 205.3):
-    /// `64 + k` for `k` its place in the program's restricted-mana subtypes,
-    /// one new place per distinct name in compile order. More than 64 distinct
-    /// subtypes refuse `compile:mana subtypes` (the class byte holds 0 to 255
-    /// and the payment mask `u128` holds classes 0 to 127).
-    pub fn mana_class(&self, name: &str) -> Result<u8, Refusal> {
+    /// The restriction class of a spell subtype `name` (CR 106.6, 205.3),
+    /// of a creature spell of it when `creature`: `64 + k` for `k` its place
+    /// in the program's restricted-mana subtypes, one new place per distinct
+    /// pair in compile order. More than 64 distinct pairs refuse
+    /// `compile:mana subtypes` (the class byte holds 0 to 255 and the payment
+    /// mask `u128` holds classes 0 to 127).
+    pub fn mana_class(&self, name: &str, creature: bool) -> Result<u8, Refusal> {
         let mut list = self.mana.borrow_mut();
-        let k = match list.iter().position(|n| n == name) {
+        let k = match list.iter().position(|(n, c)| n == name && *c == creature) {
             Some(k) => k,
             None => {
                 let k = list.len();
                 if k >= 64 {
                     return Err("compile:mana subtypes".to_owned());
                 }
-                list.push(name.to_owned());
+                list.push((name.to_owned(), creature));
                 k
             }
         };
@@ -42,12 +43,21 @@ impl Subtypes {
 
     /// The program's restricted-mana subtype ids in class order (class
     /// `64 + k` is `mana_subtypes()[k]`), the ids the same table numbers for
-    /// faces (`Program::mana_subtypes`).
+    /// faces (`Program::mana_subtypes`), each with
+    /// `gx_prog::spell::MANA_SUB_CREATURE` when its class pays only a
+    /// creature spell of the subtype.
     pub fn mana_subtypes(&self) -> Result<Vec<u16>, Refusal> {
         let names = self.mana.borrow().clone();
         names
             .iter()
-            .map(|n| self.id(n))
+            .map(|(n, c)| {
+                let flag = if *c {
+                    gx_prog::spell::MANA_SUB_CREATURE
+                } else {
+                    0
+                };
+                self.id(n).map(|i| i | flag)
+            })
             .collect::<Result<Vec<_>, _>>()
     }
 

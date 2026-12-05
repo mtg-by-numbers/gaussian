@@ -54,7 +54,7 @@ pub(super) fn ability_row(
     if c.reads_group {
         return Err("engine:event group outside batch trigger".into());
     }
-    let library = c.library;
+    let library = c.library || crate::toggle::on("mana-ability-on-stack");
     let mana = spell::mana_bit(!targets.is_empty(), !c.adds.is_empty(), false, library);
     // A mana ability resolves in its activation, where no choice is posed
     // (`exec::choice::flow_activate`); anything else is not one (CR 605.1a).

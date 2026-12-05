@@ -45,6 +45,15 @@ impl super::Mutation {
             Self::Lo8Trig(m) => super::lo8_trig::toggle(m),
             Self::M1pCombat(m) => super::m1p_combat::toggle(m),
             Self::M1pFight(m) => Some(super::m1p_fight::toggle(m)),
+            Self::M1pMana(m) => super::m1p_mana::toggle(m),
+            // The rule-wide "restricted mana carries no restriction" (CR
+            // 106.6) breaks a real card's restricted unit the same way.
+            Self::Cr2Tokens(super::cr2_tokens::M::RestrictionIgnored) => {
+                Some("mana-restriction-ignored")
+            }
+            // A real mana ability that uses the stack (CR 605.3b): the 605.1a
+            // bit compiled clear, as for an ability that reads the library.
+            Self::Cr60(super::cr_60::M::ManaAbilityOnStack) => Some("mana-ability-on-stack"),
             // The rule-wide intervening "if" mutants (`flow`, CR 603.4,
             // 608.2a) break a real card's compile the way they break a
             // card-table word: the row test dropped, or the resolution test.

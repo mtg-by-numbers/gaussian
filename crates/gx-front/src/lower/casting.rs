@@ -339,7 +339,7 @@ fn mana_part(syms: &Value) -> Result<ManaCost, Refusal> {
             Some(Mana::R) => m.pips[3] = m.pips[3].saturating_add(n),
             Some(Mana::G) => m.pips[4] = m.pips[4].saturating_add(n),
             Some(Mana::C) => m.pips[5] = m.pips[5].saturating_add(n),
-            Some(Mana::Chosen) => return Err(shape("alternative cost parts")),
+            Some(Mana::Chosen | Mana::Any) => return Err(shape("alternative cost parts")),
         }
     }
     Ok(m)

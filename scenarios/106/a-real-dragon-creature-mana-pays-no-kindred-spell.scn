@@ -1,0 +1,40 @@
+# Two seats. A real land: "{T}: Add one mana of any color. Spend this mana
+# only to cast a Dragon creature spell" (Oracle id
+# acc9c16a-5e72-43bd-87e1-56a16aa892f5). Its mana is of any one colour, the
+# colour the player picks by picking one of its mana abilities (CR 106.1), and
+# it pays only a spell that is both a creature spell and a Dragon (CR 106.6):
+# with four Plains and one Mountain, a {4}{R}{R} Dragon creature is castable
+# (the land adds the second red), while a {1}{B} Kindred instant with
+# changeling, every creature type but no creature spell, and a {B} creature
+# that is no Dragon are not (only the land could add black; the instant has
+# a creature to target).
+scenario a-real-dragon-creature-mana-pays-no-kindred-spell
+cites 106.6
+source cr-rule 106.6
+seats 2
+format duel
+tag cast mana oracle
+def "Wyrm Haven" oracle acc9c16a-5e72-43bd-87e1-56a16aa892f5
+def "Ember Wyrm" oracle 711eea87-0fa3-46e0-a42b-fa5a86455f04
+def "Shapeless Rite" oracle d6911456-42cb-4b23-a560-dc98784530f5
+def "Bog Rat" oracle d6ee6cc1-902d-4f56-afa5-6fa4813bfbbc
+def "Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Wyrm Haven" as @haven
+card p1 battlefield "Field" x 4
+card p1 battlefield "Peak"
+card p1 hand "Ember Wyrm" as @wyrm
+card p1 hand "Shapeless Rite" as @rite
+card p1 hand "Bog Rat" as @rat
+card p2 battlefield "Bog Rat"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @wyrm
+not-castable @rite
+not-castable @rat

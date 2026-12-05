@@ -15,7 +15,9 @@
 //! to 127 are one spell subtype each, `64 + k` for the subtype id at index
 //! `k` of the program's `Program::mana_subtypes` list (CR 205.3): the mask
 //! holds such a class for a spell whose printed face has that subtype, and
-//! never for an ability. With `Program::has_restricted_mana` false the answer
+//! never for an ability; an entry flagged `gx_prog::spell::MANA_SUB_CREATURE`
+//! also needs the spell to be a creature spell (CR 106.6, 205.3: a Kindred
+//! spell of the subtype is not one). With `Program::has_restricted_mana` false the answer
 //! is 0 after that one flag: all units admitted, as before this file existed.
 //!
 //! Cost: absent, one program flag per payment frame or listing test.
@@ -118,15 +120,30 @@ fn mask_with(
     }
     // A subtype restriction never admits an ability (CR 602.2b): only a
     // spell whose face has the subtype (or every creature type via changeling).
-    if spell.is_some() {
-        for (k, &id) in list.iter().take(64).enumerate() {
+    if let Some(types) = spell {
+        for (k, &e) in list.iter().take(64).enumerate() {
+            let id = entry_id(e);
             let creature_all = all_creature && prog.is_some_and(|p| p.is_creature_subtype(id));
-            if id != 0 && (subs.contains(&id) || creature_all) {
+            if id != 0 && (subs.contains(&id) || creature_all) && entry_admits(e, types) {
                 out |= 1u128 << (64 + k as u32);
             }
         }
     }
     out
+}
+
+/// The subtype id of a `Program::mana_subtypes` entry, its flag cleared.
+pub const fn entry_id(e: u16) -> u16 {
+    e & !gx_prog::spell::MANA_SUB_CREATURE
+}
+
+/// Whether a spell of card types `types` meets the card-type half of a
+/// `Program::mana_subtypes` entry: a creature spell for one flagged
+/// `MANA_SUB_CREATURE` (CR 106.6, 205.3), any spell else.
+pub fn entry_admits(e: u16, types: u16) -> bool {
+    e & gx_prog::spell::MANA_SUB_CREATURE == 0
+        || types & ty::CREATURE != 0
+        || gx_state::mutant::on("mana-subtype-creature-ignored")
 }
 
 /// The card types of the permanent in `slot` now (layer 4). Propagates a
@@ -322,6 +339,20 @@ mod tests {
             mask(None, Some(ty::CREATURE), &subs, &list) & 1u128 << 65,
             0
         );
+    }
+
+    /// CR 106.6, 205.3: a flagged entry is a creature spell of the subtype,
+    /// so a Kindred spell of it does not admit the class; an unflagged one does.
+    #[test]
+    fn a_flagged_subtype_class_needs_a_creature_spell() {
+        let list = [9u16 | gx_prog::spell::MANA_SUB_CREATURE, 9];
+        let subs = [9u16];
+        let creature = mask(Some(ty::CREATURE), None, &subs, &list);
+        assert_ne!(creature & 1u128 << 64, 0);
+        assert_ne!(creature & 1u128 << 65, 0);
+        let kindred = mask(Some(ty::INSTANT), None, &subs, &list);
+        assert_eq!(kindred & 1u128 << 64, 0, "not a creature spell");
+        assert_ne!(kindred & 1u128 << 65, 0, "still a spell of the subtype");
     }
 
     /// The eight codes of `gx_ir::mana::Use`, in its order.
