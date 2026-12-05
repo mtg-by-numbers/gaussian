@@ -1,6 +1,7 @@
 //! #1456 item 6 (bare savepoint undo records preserved across an inner mark
-//! close) and #1458 item 25 (`LinkSet` dead engine-mark reclamation past pool
-//! capacity while preserving CR 607 card-ability links).
+//! close), #1458 item 25 (`LinkSet` dead engine-mark reclamation past pool
+//! capacity) and #1994 (dead CR 607 card-ability links are reclaimed too,
+//! while one that still names a card in exile is kept).
 
 gx_alloc::install!();
 
@@ -118,20 +119,75 @@ fn link_set_reclaims_dead_engine_marks_past_pool_capacity() {
     assert_eq!(armed.disarm(), 0);
 }
 
-/// #1458 item 25: CR 607 card-ability links (`link < 0x0100`) may outlive
-/// their owner and must never be reclaimed when the `links` pool is full.
+/// The 16-bit tag a link record's `value` holds for `o`: its slot and the
+/// low four bits of its incarnation (`gx_core::trigger::link::tag`).
+fn tag(o: ObjRef) -> u32 {
+    u32::from((o.slot & 0x0FFF) | ((o.incarnation & 0x000F) << 12))
+}
+
+/// #1994 (CR 400.7, 607.2a): a CR 607 card-ability link (`link < 0x0100`)
+/// whose owner no longer resolves, and whose tag names no card in exile, can
+/// never be read again: no source finds a card through it. A full `links`
+/// pool of them is reclaimed like dead engine marks, and rollback across the
+/// reclaiming `LinkSet` restores the dead row byte-equally.
 #[test]
-fn link_set_never_reclaims_cr607_card_links() {
+fn link_set_reclaims_dead_cr607_card_links_past_pool_capacity() {
     let mut g = Box::new(St::EMPTY);
     let mut d = Box::new(Dv::ZERO);
     let mut obj = create_on_bf(&mut g, &mut d);
     let pool_len = g.links.len();
 
     let armed = gx_alloc::check::arm();
-    for i in 0..pool_len as u32 {
+    for i in 0..400u32 {
         let ev = Event::new(K::LinkSet, 1)
             .with_a(obj.to_u32())
             .with_b(CR607_CARD_LINK | ((i + 1) << 16));
+        if i == pool_len as u32 {
+            let snap = *g;
+            let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
+            emit::<Undo, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap_or_else(|e| {
+                panic!("LinkSet at iteration {i} should reclaim a dead card link: {e:?}")
+            });
+            rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+            assert!(
+                *g == snap,
+                "rollback across reclaimed LinkSet is byte-equal"
+            );
+        }
+        emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[])
+            .unwrap_or_else(|e| panic!("LinkSet at iteration {i} should succeed: {e:?}"));
+        let exiled = move_to(&mut g, &mut d, obj, zone::exile(n4::N));
+        obj = move_to(&mut g, &mut d, exiled, zone::battlefield(n4::N));
+    }
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// #1994 (CR 607.2a, 610.3): a card link whose owner (a hideaway source) has
+/// left but whose tag still names the card it exiled is kept: an ability of
+/// that departed source still on the stack reads it. A full pool of them
+/// still fails with `Capacity::Record`.
+#[test]
+fn link_set_keeps_dead_owner_card_links_whose_card_is_still_exiled() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut obj = create_on_bf(&mut g, &mut d);
+    let to = pack_dest(zone::battlefield(n4::N), Pos::Bottom);
+    let card = emit::<NoJournal, (), St>(
+        &mut g,
+        &mut d,
+        &mut (),
+        &Event::zone_move(0, 2, to, Cause::Create).with_b(11),
+        &[],
+    )
+    .unwrap();
+    let hidden = move_to(&mut g, &mut d, card, zone::exile(n4::N));
+    let pool_len = g.links.len();
+
+    let armed = gx_alloc::check::arm();
+    for _ in 0..pool_len {
+        let ev = Event::new(K::LinkSet, 1)
+            .with_a(obj.to_u32())
+            .with_b(CR607_CARD_LINK | (tag(hidden) << 16));
         emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
         let exiled = move_to(&mut g, &mut d, obj, zone::exile(n4::N));
         obj = move_to(&mut g, &mut d, exiled, zone::battlefield(n4::N));
@@ -149,6 +205,6 @@ fn link_set_never_reclaims_cr607_card_links() {
             need: 1,
             free: 0,
         })),
-        "full pool of CR 607 card links must still fail with Capacity::Record"
+        "a full pool of card links that still name an exiled card fails with Capacity::Record"
     );
 }
