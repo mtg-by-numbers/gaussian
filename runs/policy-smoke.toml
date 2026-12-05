@@ -1,0 +1,32 @@
+# One registered bot (`hbot`) against three `heuristic` seats: a run file names a
+# policy of the registry (`gx_policy::Policies`) per seat. Two seeds, cyclic orders.
+[run]
+name = "policy-smoke"
+decks = ["001", "002", "004", "005"]
+lists = "ids"
+standins = true
+orders = "cyclic"
+seeds = [1, 2]
+cap = 20000
+out = "out/policy-smoke.jsonl"
+
+[game]
+autopay = true
+
+[[seat]]
+policy = "hbot"
+
+[[seat]]
+policy = "heuristic"
+
+[[seat]]
+policy = "heuristic"
+
+[[seat]]
+policy = "heuristic"
+
+[expect]
+loops = 0
+panics = 0
+errors = 0
+same_at_workers = [1, 2]

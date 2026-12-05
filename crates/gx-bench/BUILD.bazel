@@ -18,6 +18,7 @@ DEPS = [
 
 # The run-file reader of the `play` example and its test (GP1, owner 12-04).
 DEV_DEPS = [
+    "//crates/gx-encode:gx_encode",
     "@crates//:serde",
     "@crates//:toml",
 ]
@@ -70,6 +71,7 @@ gx_tests(
         "m1_standins",
         "name_universe",
         "play_evidence",
+        "play_policy_seats",
         "play_suites",
         "playable",
         "policy_cost",
@@ -138,6 +140,7 @@ gx_tests(
         "m1_standins",
         "name_universe",
         "play_evidence",
+        "play_policy_seats",
         "play_suites",
         "playable",
         "policy_cost",
@@ -197,6 +200,7 @@ gx_tests(
     ],
     extra_srcs = {
         "play_evidence": glob(["examples/play/*.rs"]),
+        "play_policy_seats": glob(["examples/play/*.rs"]),
         "play_suites": glob(["examples/play/*.rs"]),
         "real_adventure": ["tests/real_faces_support/mod.rs"],
         "real_faces": ["tests/real_faces_support/mod.rs"],
@@ -224,7 +228,6 @@ rust_test(
     crate_root = "examples/xengine.rs",
     deps = DEPS + DEV_DEPS + [
         ":gx_bench",
-        "//crates/gx-encode:gx_encode",
         "//crates/gx-oracle:gx_oracle",
     ],
     # `self_check`'s golden rows, which it reads at run time beside the source tree

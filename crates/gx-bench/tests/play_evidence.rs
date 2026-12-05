@@ -45,7 +45,7 @@ fn run_file(batch: u64, cap: u64, orders: &str, extra: &str) -> RunFile {
          cap = {cap}\n{extra}\n[[table]]\nname = \"t1\"\ndecks = [\"001\", \"002\", \"004\", \"005\"]\n\
          standins = true\norders = {orders}\n"
     );
-    RunFile::parse(Path::new("runs/test.toml"), &text, play::POLICIES).expect("a valid run file")
+    RunFile::parse(Path::new("runs/test.toml"), &text, play::policies()).expect("a valid run file")
 }
 
 fn opts(dir: &Path) -> Opts {
@@ -101,13 +101,13 @@ fn index_lines(dir: &Path) -> Vec<String> {
 
 /// Plays the repro file of `bundle` and returns its row.
 fn replay(bundle: &Path, fault: Option<u64>) -> Row {
-    let rf = RunFile::read(&bundle.join("repro.toml"), play::POLICIES).expect("repro parses");
+    let rf = RunFile::read(&bundle.join("repro.toml"), play::policies()).expect("repro parses");
     let mut o = Opts {
         workers: 1,
         ..Opts::default()
     };
     o.fault_panic_at = fault;
-    let done = match execute(&rf, &o, &ids) {
+    let done = match execute(&rf, &o, &ids, play::policies()) {
         Ok(d) => d,
         Err(f) => panic!("{f:?}"),
     };
@@ -273,7 +273,7 @@ fn continuous_mode_refuses_to_start_without_a_soak_dir() {
 fn replaying_every_ended_game_finds_no_difference() {
     let dir = scratch("replay");
     let text = include_str!("../../../runs/continuous.toml");
-    let mut rf = RunFile::parse(Path::new("runs/continuous.toml"), text, play::POLICIES)
+    let mut rf = RunFile::parse(Path::new("runs/continuous.toml"), text, play::policies())
         .expect("the committed soak file parses");
     assert_eq!(rf.soak.as_ref().map(|s| s.tables.len()), Some(3));
     let cfg = rf.soak.as_mut().unwrap();

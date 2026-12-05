@@ -23,7 +23,7 @@ run at commit `d2a0409e3` (track B's B1 and B4 at `596cdf8f7`), and each step sa
 | a name the paired harness seats | yes, by the registry lines | yes: register it into a `Policies` value ([B4](#b4-register-it-check-it-play-it)) |
 | the bot conformance checks | yes, the series test of A3 | yes: `gx_run::botkit::check` ([B4](#b4-register-it-check-it-play-it)) |
 | a seat at a served table | yes, as `native-<name>` | no |
-| a name in a run file | no: `play` refuses it | no |
+| a name in a run file | yes: `[[seat]] policy = "<name>"`, once the name is in the registry ([A6](#a6-where-else-the-name-works)) | yes: build a `Policies` and pass it to the runner's `RunFile::read` and `execute` |
 | your own encoder, held to the kit | yes | yes: the encoder registry is a value you build |
 | a net | a bot that holds its weights; no model trait or net file yet | the same |
 
@@ -172,11 +172,23 @@ JSON file under `target/`, which is never committed.
 - **A served table.** `gx-server` accepts the seat kind `native-berserk` as soon as the name
   is in the registry, and answers for the seat in process from its own view
   (`crates/gx-server/src/table.rs`, `kind_ok`; `bot.rs`, `Policy::Native`).
-- **A run file: not yet.** The `play` runner has its own short list of names
-  ([run files](../runs/README.md)), and a run file that names the bot is refused:
+- **A run file.** `play` seats any name of the registry, one per seat
+  ([run files](../runs/README.md)):
+
+```toml
+[game]
+autopay = true          # a bot whose Info::needs_autopay is set needs it
+
+[[seat]]
+policy = "berserk"
+# three more [[seat]] entries, any registered names
+```
+
+  `runs/policy-smoke.toml` is the suite that plays one bot against three others. A name the
+  registry does not hold is refused with the list of names:
 
 ```text
-berserk.toml:12: unknown policy `berserk`; valid: commander, uniform, search
+berserk.toml:12: unknown policy `berserk`; valid: commander, uniform, search, first, random, ...
 ```
 
 ### A7. What a reviewer checks
@@ -371,7 +383,6 @@ Nothing below is on main, and nothing here has a date.
 
 | Seam | What it removes |
 |---|---|
-| `[[seat]] policy = "<name>"` for any registered bot, one policy per seat | the "no" in the run-file row for both tracks |
 | the model trait, the net file and the evaluator ([page 24](blog/24-one-interface-for-nets.md), [page 25](blog/25-belief-signals-mixing.md), [roadmap](roadmap.md)) | B6's hand-held weights |
 | an adapter for a bot written against another engine's own decision interface | porting such a bot to `Policy` by hand |
 

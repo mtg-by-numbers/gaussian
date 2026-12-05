@@ -218,8 +218,6 @@ mod tests {
     use super::super::runfile::RunFile;
     use super::super::search::Strategy;
 
-    const POLICIES: &[&str] = &["commander", "uniform", "search"];
-
     fn file(run: &str, tail: &str) -> String {
         let seat = if run.contains("a = ") || tail.contains("[[seat]]") {
             ""
@@ -232,7 +230,7 @@ mod tests {
     }
 
     fn parse(text: &str) -> Result<RunFile, String> {
-        RunFile::parse(Path::new("f.toml"), text, POLICIES)
+        RunFile::parse(Path::new("f.toml"), text, super::super::policies())
     }
 
     fn err(text: &str) -> String {

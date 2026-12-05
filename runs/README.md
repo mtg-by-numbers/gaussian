@@ -52,13 +52,29 @@ Every table is strict: an unknown key, a duplicate key or a wrong type is refuse
 `lists = "ids"` reads `crates/gx-bench/tests/m1/<stem>.ids.tsv` (or `GX_DECKS_DIR`);
 `"names"` reads `GX_DECKS_DIR/precons/<stem>.txt`.
 
-Policies are looked up by name in one table (`POLICIES` in `crates/gx-bench/examples/play/mod.rs`).
-Today it holds `commander`, the policy `gx-bench --decks --play` plays, and `uniform`, uniform
-over the posed list (each answer drawn from the decision seed, so a game is a function of its
-seed). The four seats name one policy; mixed seats are refused (exit 2). Others register by
-name and are refused until they do. `search` is a seat that runs `gx-search` (below, "Search
-settings"); the seats that do not search still name one policy, and continuous mode plays no
-search seat yet.
+A `[[seat]]` names its policy, one per seat. Four seats may name four different policies.
+
+- `commander` is the policy `gx-bench --decks --play` plays, and `uniform` is uniform over the
+  posed list (each answer drawn from the decision seed, so a game is a function of its seed).
+  The bench world plays one of the two, so the seats that name them agree (`commander` and
+  `uniform` together are refused, exit 2).
+- Any name of the registry (`gx_policy::Policies`; `gx_policy::names()` lists the baselines:
+  `first`, `random`, `fixed`, `fixed-commander`, `heuristic`, `hbot`) seats that bot
+  (`crates/gx-bench/examples/play/policy_seat.rs`). The seat answers through
+  `gx_policy::answer_with_facts`, as the paired harness does, with `Ctx::seed =
+  decision_seed(game seed, seat, ordinal)`, and runs under the allocation check: a policy that
+  allocates in `choose` fails its game (`error`). The seat answers from a copy of the position
+  (the bench world lends its store shared), so a bot seat costs a copy of the store and
+  `derived` per decision. A bot whose `Info::needs_autopay` is set (most baselines) needs
+  `[game] autopay = true`, or the file is refused with the line of its `[[seat]]`.
+- An unknown name is refused with `file:line` and the list of valid names. A row's seat label
+  is the registry name, so `--resume` refuses the rows of a run that seated another name.
+- `search` is a seat that runs `gx-search` (below, "Search settings"); its unsearched decisions
+  are the bench world's policy.
+
+Continuous mode plays `commander` and `uniform` only: a `[[table]]` that names a registry bot or
+a search seat is refused. A runner of your own passes its own `Policies` to `RunFile::read` and
+`execute`; the `play` command seats `Policies::builtin()`.
 
 ## Match keys
 
@@ -179,6 +195,7 @@ file is bad, 3 the card data is missing (never a silent pass).
 | `smoke.toml` | id lists, cyclic orders, seeds 1..16 | no loops, no panics, same at 1 and 4 workers | played by `tests/play_suites.rs` |
 | `search-smoke.toml` | one tree search seat at 8 simulations against three `commander` seats, two orders, seeds 1..2 | no loops, panics or errors, same at 1 and 2 workers | one game played by `tests/play_suites.rs` |
 | `pairs-smoke.toml` | a flat search seat (`pimc`) against `random`, two decks in both seat positions, `pairs = 2` | no loops, panics or errors, same at 1 and 2 workers | played by `tests/play_suites.rs` |
+| `policy-smoke.toml` | one `hbot` seat against three `heuristic` seats, `autopay`, cyclic orders, seeds 1..2 | no loops, panics or errors, same at 1 and 2 workers | played by `tests/play_policy_seats.rs` |
 | `continuous.toml` | three tables, 2000 seeds per table, order and cycle, forever | no loops, panics, errors or replay mismatches | a local service (see "Continuous soak" in `docs/bench/methods.md`) |
 | `m1-soak.toml` | id lists, cyclic orders, seeds 1..2000 | no loops, panics or errors | by hand |
 | `m1-soak-names.toml` | name lists, all 24 orders, seeds 1..300 | the same | by hand |

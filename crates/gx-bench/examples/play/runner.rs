@@ -11,9 +11,11 @@ use std::sync::mpsc;
 
 use gx_bench::real::RealBook;
 use gx_bench::real_cmdr::link::List;
+use gx_policy::Policies;
 
 use super::decks::Prepared;
 use super::game::{Extras, Played, Setup, Table, link_table};
+use super::policy_seat::PolicySeat;
 use super::rows::Row;
 use super::trace::Trace;
 
@@ -34,6 +36,8 @@ pub struct Shared<'a> {
     pub cap: u64,
     /// The run file's `[game]` (and, for search seats, `[seat.search]`).
     pub setup: Setup,
+    /// The registry a policy seat's bot is made from.
+    pub policies: &'a Policies,
     pub commit: &'a str,
     pub seats: &'a str,
     /// Set to stop taking games: each worker finishes the one it plays.
@@ -57,7 +61,12 @@ fn link_order(sh: &Shared, order: usize) -> Result<Linked, String> {
         .iter()
         .map(|&k| sh.prep.lists[usize::from(k)].clone())
         .collect();
-    let (table, book) = link_table(&sh.prep.pool, &four, sh.setup.policy)?;
+    let (table, book) = link_table(
+        &sh.prep.pool,
+        &four,
+        sh.setup.policy,
+        sh.setup.bots.iter().any(Option::is_some),
+    )?;
     Ok(Linked {
         order,
         table,
@@ -79,6 +88,7 @@ pub fn one_game(sh: &Shared, cache: &mut Cache, it: &Item, trace: Option<&mut Tr
         panic_at: sh.fault,
         trace,
         metrics: None,
+        bots: Default::default(),
     };
     one_game_x(sh, cache, it, &mut x)
 }
@@ -103,6 +113,9 @@ pub fn one_game_x(sh: &Shared, cache: &mut Cache, it: &Item, x: &mut Extras) -> 
     let Some(book) = l.book.take() else {
         return Played::error("no program".into());
     };
+    for (k, name) in sh.setup.bots.iter().enumerate() {
+        x.bots[k] = name.and_then(|n| PolicySeat::new(sh.policies, n));
+    }
     match catch_unwind(AssertUnwindSafe(|| {
         l.table.play_ex(book, it.seed, sh.cap, &sh.setup, x)
     })) {
