@@ -584,3 +584,65 @@ fn search_smoke_plays_a_search_seat() {
         "the search seat played the Commander policy's game"
     );
 }
+
+#[test]
+fn game_seats_two_plays_a_two_seat_limited_game() {
+    let text = SMOKE.replace("[[seat]]", "[game]\nseats = 2\n\n[[seat]]");
+    let rf = with(
+        &text,
+        &scratch("seats2.jsonl"),
+        "[1, 4]",
+        "[\"0123\", \"1032\"]",
+    );
+    assert_eq!(rf.run.game.seats, 2);
+    let Some(done) = run(&rf, &opts(2, false)) else {
+        return;
+    };
+    assert_eq!(done.rows.len(), 8);
+    for r in &done.rows {
+        assert!(r.outcome != "panic" && r.outcome != "error", "{r:?}");
+        assert!(
+            r.winners.iter().all(|&w| w < 2),
+            "a seat past two won: {r:?}"
+        );
+    }
+    let four = run(
+        &with(
+            SMOKE,
+            &scratch("seats4.jsonl"),
+            "[1, 4]",
+            "[\"0123\", \"1032\"]",
+        ),
+        &opts(2, false),
+    )
+    .expect("card data");
+    assert!(
+        done.rows
+            .iter()
+            .zip(&four.rows)
+            .any(|(a, b)| a.hash != b.hash),
+        "two seats played the four-seat games"
+    );
+    let bad = SMOKE.replace("[[seat]]", "[game]\nseats = 3\n\n[[seat]]");
+    let e =
+        RunFile::parse(Path::new("f.toml"), &bad, play::POLICIES).expect_err("seats = 3 accepted");
+    assert!(e.contains("`[game] seats` is 2 or 4"), "{e}");
+}
+
+#[test]
+fn record_off_plays_the_same_rows() {
+    let rf = with(SMOKE, &scratch("rec-on.jsonl"), "[1, 4]", "[\"0123\"]");
+    assert!(rf.run.record);
+    let Some(on) = run(&rf, &opts(2, false)) else {
+        return;
+    };
+    let text = SMOKE.replace("[[seat]]", "[game]\n\n[[seat]]").replacen(
+        "cap = ",
+        "record = false\ncap = ",
+        1,
+    );
+    let off_rf = with(&text, &scratch("rec-off.jsonl"), "[1, 4]", "[\"0123\"]");
+    assert!(!off_rf.run.record);
+    let off = run(&off_rf, &opts(2, false)).expect("card data");
+    assert_eq!(on.rows, off.rows, "recording changed a game");
+}

@@ -103,7 +103,9 @@ pub fn prepare(run: &Run, ids: IdsSource<'_>) -> Result<Prepared, PrepError> {
                 "deck {stem}: a card has no stand-in"
             )));
         }
-        if let Some(why) = unfit(&report, false) {
+        // The deck check is Commander's; a two-seat Limited run skips it
+        // (the link still refuses a card that does not compile).
+        if let Some(why) = unfit(&report, run.game.seats != 4) {
             return Err(PrepError::Bad(format!("deck {stem}: {why}")));
         }
         lists.push(names::list_of(&lines));
