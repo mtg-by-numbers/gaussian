@@ -6,8 +6,8 @@
 mod alts;
 mod branch;
 mod manatrig;
+pub mod proved;
 mod slot;
-
 pub(crate) use alts::buckets;
 pub(crate) use slot::{SlotMana, slot_mana, unmerge_unit};
 use slot::{SourceKind, flex_unit_of, lost_ab, source, source_tracked};

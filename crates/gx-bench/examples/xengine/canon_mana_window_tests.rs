@@ -57,7 +57,8 @@ fn a_branched_source_pays_a_wider_locked_cost_without_a_fallback() {
     // land's abilities settles its amount in a branch, so the plan must take
     // the unit both arms guarantee (CR 605.3a) or it cannot see the fourth
     // unit at all, falls back to the greedy payment and taps the creature the
-    // canonical set leaves alone (CR 601.2g: fewest creature sources).
+    // canonical set leaves alone (CR 601.2g: fewest creature sources). The
+    // land proves two units on this board, so it pays two of the four.
     let res = run_edge(
         CARD_BIG,
         &[
@@ -77,10 +78,16 @@ fn a_branched_source_pays_a_wider_locked_cost_without_a_fallback() {
         "the canonical set prefers non-creature sources, so the creature stays untapped: {:?}",
         res.tapped
     );
+    // The conditional land proves two green units (CR 605.3a), so three
+    // sources pay the four units, and of the three `{G}` lands the canonical
+    // set takes the two of lowest ref (CR 601.2g: fewest sources, then refs).
+    let mut lands = [1usize, 2, 3];
+    lands.sort_by_key(|&i| res.refs[i]);
     assert!(
-        res.tapped[1] && res.tapped[2] && res.tapped[3] && res.tapped[4],
-        "expected the three {{G}} lands and the conditional land tapped, got {:?}",
-        res.tapped
+        res.tapped[4] && res.tapped[lands[0]] && res.tapped[lands[1]] && !res.tapped[lands[2]],
+        "expected the conditional land and the two lowest-ref lands tapped, got {:?} refs {:?}",
+        res.tapped,
+        res.refs
     );
     assert!(
         !res.trace.contains("mana plan fallback"),
@@ -204,4 +211,43 @@ fn a_window_a_tap_only_set_pays_never_takes_the_sacrifice_source() {
         "the plan pays this window:\n{}",
         res.trace
     );
+}
+
+#[test]
+fn a_two_unit_proved_arm_alone_pays_the_locked_cost_without_a_fallback() {
+    // `{G}{G}` with a `{G}` creature and the five-ability conditional land. The
+    // land's green ability proves two units on this board (CR 605.3a), so it
+    // pays alone, and the canonical set has one source and no creature (CR
+    // 601.2g). The per-key minimum of its two arms is one unit, with which no
+    // set of fewer than both sources pays and the plan used to find none.
+    let res = run_edge(
+        CARD_GG,
+        &[(300, CARD_DORK), (301, CARD_COND)],
+        false,
+        true,
+        false,
+    );
+    assert!(!res.stopped, "the payment must not stop:\n{}", res.trace);
+    assert!(
+        !res.trace.contains("mana plan fallback"),
+        "the plan pays this window, so it notes no fallback:\n{}",
+        res.trace
+    );
+    assert!(
+        !res.tapped[0] && res.tapped[1],
+        "expected the conditional land alone tapped, got {:?}",
+        res.tapped
+    );
+}
+
+#[test]
+fn the_only_source_with_a_two_unit_arm_pays_a_two_unit_cost() {
+    let res = run_edge(CARD_GG, &[(300, CARD_COND)], false, true, false);
+    assert!(!res.stopped, "the payment must not stop:\n{}", res.trace);
+    assert!(
+        !res.trace.contains("mana plan fallback"),
+        "the plan pays this window, so it notes no fallback:\n{}",
+        res.trace
+    );
+    assert!(res.tapped[0], "expected the conditional land tapped");
 }
