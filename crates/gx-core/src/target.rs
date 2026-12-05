@@ -178,59 +178,99 @@ pub(crate) fn legal_pulled_prepared<
     legal_chars(cx, spec, (v, si, z, ctl, n), (by, colours, q), fx)
 }
 
-/// Whether [`legal_pulled_prepared`] is surely false for object `v` in slot
-/// `si`, on what a scan reads first: a phased-out object (CR 702.26b), or one
-/// whose `chars` signature fails the spec's type test (CR 115.1), its "you
-/// control" test (CR 702.6a) or every clause of its filter (CR 115.1, 109.2).
-/// `fx` is the scan's prepared context, as [`legal_pulled_prepared`] takes.
-///
-/// Exact: it reads only what [`legal_bits`] reads for those tests (the slot's
-/// status and controller, the `chars` entry's signature and controller, under
-/// the same fresh-`chars` precondition), and [`legal_bits`]'s answer is a
-/// conjunction of pure tests (its protection and hexproof reads emit nothing,
-/// and their `Chars` pull returns at once on the fresh view). The filter test
-/// passes only through a clause whose patched mask and want
-/// ([`filter::patched`]) match the candidate's signature, which
-/// [`chars::candidate`] copies from the entry; a filter with no clause is not
-/// judged here. A true answer is a false [`legal_pulled_prepared`]; a false
-/// one decides nothing. A value below [`SEAT_LIMIT`] is a seat to
-/// [`legal_pulled_prepared`], and a slot `chars` holds no entry for reads an
-/// empty candidate, so neither is judged here.
-#[inline(always)]
-pub(crate) fn plainly_illegal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    spec: &Target,
-    v: u32,
-    (si, by): (usize, u8),
-    fx: &FilterCx,
-) -> bool {
-    if v < SEAT_LIMIT {
-        return false;
+/// What a candidate scan reads first, prepared once per scan for one spec,
+/// controller `by` and prepared context: [`Quick::rejects`] answers whether
+/// [`legal_pulled_prepared`] is surely false for a candidate before it runs.
+pub(crate) struct Quick {
+    types: u16,
+    yours: bool,
+    by: u8,
+    /// Each used filter clause's mask and want, patched for the context
+    /// ([`filter::patched`], what [`filter::test`] compares); `n` of them.
+    clauses: [(u128, u128); filter::MAX_CLAUSES],
+    n: usize,
+}
+
+impl Quick {
+    /// The scan's tests for `spec`, controller `by` and context `fx` (the one
+    /// the scan passes to [`legal_pulled_prepared`]).
+    #[inline]
+    pub(crate) fn new(spec: &Target, by: u8, fx: &FilterCx) -> Self {
+        let f = &spec.filter;
+        let mut clauses = [(0, 0); filter::MAX_CLAUSES];
+        let mut n = 0;
+        for (to, cl) in clauses
+            .iter_mut()
+            .zip(f.clauses.iter().take(usize::from(f.n)))
+        {
+            *to = filter::patched(cl, fx);
+            n += 1;
+        }
+        Self {
+            types: spec.types,
+            yours: spec.zones & Target::YOURS != 0,
+            by,
+            clauses,
+            n,
+        }
     }
-    let phased =
-        cx.g.regions()
-            .slots
-            .get(si)
-            .map(|s| s.status & zone::status::PHASED_OUT != 0);
-    if phased != Some(false) {
-        return phased == Some(true);
+
+    /// Whether [`legal_pulled_prepared`] is surely false for object `v` in
+    /// slot `si`: a phased-out object (CR 702.26b), or one whose `chars`
+    /// signature fails the spec's type test (CR 115.1), its "you control"
+    /// test (CR 702.6a) or every clause of its filter (CR 115.1, 109.2).
+    ///
+    /// Exact: it reads only what [`legal_bits`] reads for those tests (the
+    /// slot's status, the `chars` entry's signature and controller, under the
+    /// same fresh-`chars` precondition), and [`legal_bits`]'s answer is a
+    /// conjunction of pure tests (its protection and hexproof reads emit
+    /// nothing, and their `Chars` pull returns at once on the fresh view). The
+    /// filter test passes only through a clause whose patched mask and want
+    /// match the candidate's signature, which [`chars::candidate`] copies from
+    /// the entry; a filter with no clause is not judged here. A true answer is
+    /// a false [`legal_pulled_prepared`]; a false one decides nothing. A value
+    /// below [`SEAT_LIMIT`] is a seat to [`legal_pulled_prepared`], and a slot
+    /// `chars` holds no entry for reads an empty candidate, so neither is
+    /// judged here.
+    #[inline(always)]
+    pub(crate) fn rejects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        v: u32,
+        si: usize,
+    ) -> bool {
+        if v < SEAT_LIMIT {
+            return false;
+        }
+        let phased =
+            cx.g.regions()
+                .slots
+                .get(si)
+                .map(|s| s.status & zone::status::PHASED_OUT != 0);
+        if phased != Some(false) {
+            return phased == Some(true);
+        }
+        let Some(e) = chars::get(&cx.d.view(), si) else {
+            return false;
+        };
+        if self.types != 0 && chars::types(&e) & self.types == 0 {
+            return true;
+        }
+        if self.yours && e.controller() != self.by {
+            return true;
+        }
+        let sig = u128::from_le_bytes(e.signature);
+        let mut k = 0;
+        while k < self.n {
+            if let Some(&(m, w)) = self.clauses.get(k)
+                && sig & m == w
+            {
+                return false;
+            }
+            k += 1;
+        }
+        self.n != 0
     }
-    let Some(e) = chars::get(&cx.d.view(), si) else {
-        return false;
-    };
-    if spec.types != 0 && chars::types(&e) & spec.types == 0 {
-        return true;
-    }
-    if spec.zones & Target::YOURS != 0 && e.controller() != by {
-        return true;
-    }
-    let f = &spec.filter;
-    let sig = u128::from_le_bytes(e.signature);
-    f.n != 0
-        && f.clauses.iter().take(usize::from(f.n)).all(|cl| {
-            let (m, w) = filter::patched(cl, fx);
-            sig & m != w
-        })
 }
 
 /// Post-pull target legality over current `chars`: protection, shroud,
