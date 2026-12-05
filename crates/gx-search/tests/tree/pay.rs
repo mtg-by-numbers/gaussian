@@ -45,7 +45,7 @@ const MAX_DECISIONS: u64 = 4000;
 
 /// `r`'s world 0 (the world `Searcher::run` reads its root candidates in), or
 /// a plain copy of the root when the redeal refuses it.
-fn world0(r: &roots::Root) -> (Box<St>, Box<Dv>) {
+pub(super) fn world0(r: &roots::Root) -> (Box<St>, Box<Dv>) {
     // Boxed: a world is too big for a debug-build test thread's stack.
     let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
     let mut redeal = Redeal::new();
@@ -63,7 +63,7 @@ fn world0(r: &roots::Root) -> (Box<St>, Box<Dv>) {
 }
 
 /// The plans at `r`'s lead cast in world 0, for the base answer `base`.
-fn plans_at(r: &roots::Root, fx: &roots::Fixture, base: u16, max: u8) -> pay::Plans {
+pub(super) fn plans_at(r: &roots::Root, fx: &roots::Fixture, base: u16, max: u8) -> pay::Plans {
     let (mut g, mut d) = world0(r);
     let mut x = Box::new(Scratch::ZERO);
     let mut buf = Buf {
@@ -82,7 +82,7 @@ fn plans_at(r: &roots::Root, fx: &roots::Fixture, base: u16, max: u8) -> pay::Pl
 }
 
 /// Applies code index `idx` of `dec` in the world.
-fn answer(
+pub(super) fn answer(
     g: &mut St,
     d: &mut Dv,
     x: &mut Scratch,
@@ -99,7 +99,7 @@ fn answer(
 /// edge is the lead cast's key with its signature in bits 8-23, so it has the
 /// lead's class, object and aux byte and a non-zero state (another candidate's
 /// state is a public-state digest, and its class is not `CAST`).
-fn plan_edges(o: &gx_search::tree::Outcome) -> Vec<(usize, u16)> {
+pub(super) fn plan_edges(o: &gx_search::tree::Outcome) -> Vec<(usize, u16)> {
     let lead = o.root_keys[0];
     (1..usize::from(o.root_n))
         .filter_map(|k| {
@@ -114,7 +114,7 @@ fn plan_edges(o: &gx_search::tree::Outcome) -> Vec<(usize, u16)> {
 }
 
 /// The slots `p` taps, ascending.
-fn source_set(p: &Plan) -> Vec<u16> {
+pub(super) fn source_set(p: &Plan) -> Vec<u16> {
     let mut v: Vec<u16> = p.src[..usize::from(p.n)].iter().map(|s| s.slot).collect();
     v.sort_unstable();
     v
@@ -122,7 +122,7 @@ fn source_set(p: &Plan) -> Vec<u16> {
 
 /// Plays on from the first fixture root with the base policy until a priority
 /// decision whose answer is a cast with two distinct-signature plans.
-fn played_on(fx: &roots::Fixture) -> Option<roots::Root> {
+pub(super) fn played_on(fx: &roots::Fixture) -> Option<roots::Root> {
     let start = fx.roots.first()?;
     // Boxed: these are too big for a debug-build test thread's stack.
     let (mut g, mut d) = (Box::new(*start.g), Box::new(*start.d));

@@ -55,6 +55,8 @@ gx_alloc::install!();
 mod cost;
 #[path = "tree/fair.rs"]
 mod fair;
+#[path = "tree/follow.rs"]
+mod follow;
 #[path = "tree/gap.rs"]
 mod gap;
 #[path = "tree/hand.rs"]
