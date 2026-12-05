@@ -32,6 +32,7 @@ use gx_view::derive::{Buffer, DeriveError, Program, PullCx, Source, ViewId};
 use gx_view::trig_index::state_seen;
 use gx_view::trig_index::{self, ABILITY_RECORD, Bits, TrigIndex, condition, filter, flags};
 mod attack;
+mod carry;
 mod subject;
 use subject::{event_object, subject_of};
 pub(crate) mod cond;
@@ -102,6 +103,10 @@ pub struct Match {
     pub ctl: u8,
     /// The event's object: before the batch in phase 2, the new object in phase 4.
     pub subject: u32,
+    /// A count the match carries to the pending row's amount: the +1/+1
+    /// counters a program trigger's source had as it left (`carry`, CR
+    /// 603.10a); 0 otherwise.
+    pub amount: u16,
 }
 
 mod matches;
@@ -350,6 +355,7 @@ fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                         from,
                         ctl: if cont { ctl | group::BATCH_CONT } else { ctl },
                         subject: at.subject,
+                        amount: if back { carry::amount(g, &e, &at) } else { 0 },
                     })?
                 }
                 EntryMatch::GroupMember(ctl) => {
@@ -522,6 +528,8 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
         // attacker's blockers in `c`, the amount the trigger tests at
         // resolution (`ctx.event_n`).
         Some(K::Act) if ev.cause == act_kind::BLOCKERS_DECLARED => ev.c(),
+        // CR 603.10a: what the look-back match kept (`carry`).
+        Some(K::ZoneMove) => u32::from(x.amount),
         _ => 0,
     };
     let amount = u16::try_from(amount).unwrap_or(u16::MAX);
@@ -671,6 +679,7 @@ where
                     from: zone::NONE,
                     ctl,
                     subject: 0,
+                    amount: 0,
                 })?;
             }
         }

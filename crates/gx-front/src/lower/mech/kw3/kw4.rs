@@ -17,7 +17,7 @@ use gx_ir::value::{Cmp, Value as Num};
 pub mod returns;
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 3] = ["Evolve", "Undying", "Persist"];
+pub const MECHANICS: [&str; 4] = ["Evolve", "Undying", "Persist", "Modular"];
 
 /// The lowering of mechanic `name` (`x` is the node's `args`), or `None`
 /// when this module does not lower it.
@@ -107,3 +107,5 @@ fn evolve() -> Ability {
         },
     }
 }
+
+pub mod modular;

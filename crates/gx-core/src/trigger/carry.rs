@@ -1,0 +1,44 @@
+//! The count a look-back match carries to resolution (08 "Observe"; CR
+//! 603.10a, 702.43a).
+//!
+//! A compiled trigger of the source's own leaving the battlefield ("when
+//! this dies, ... for each +1/+1 counter on this") reads the counters the
+//! source had as it last existed. Phase 2 matches the event before its batch
+//! is written, so the moving slot still holds its cells; the move clears
+//! them (CR 400.7, 122.2). The count is taken here, kept in the match, and
+//! written into the pending row's amount, which resolution hands the routine
+//! as `ctx.event_n` (`control::resolve`). `gx-compile` reads it only on such a
+//! row (`routine::counters_lki`), so the amount every other `ZoneMove` match
+//! carries is never read.
+//!
+//! Cost: one kind compare and one source compare per phase-2 match; a slot
+//! lookup and a walk of its counter cells only for a program trigger of its
+//! own source's move.
+
+use gx_state::event::emit::kind_of;
+use gx_state::event::{EmitStore, EventKind as K};
+use gx_state::store::ObjRef;
+use gx_state::store::d08_triggers::TrigEntry;
+use gx_view::sba_cand::counter::PLUS_ONE;
+use gx_view::sba_cand::counters_in;
+use gx_view::trig_index::filter;
+
+use super::Seen;
+
+/// The +1/+1 counters the source of program entry `e` had as its own move
+/// `at` occurs (CR 603.10a), saturated to the pending row's two bytes; 0 for
+/// any other match. Engine point: the count reads as 0.
+pub(super) fn amount<G: EmitStore + ?Sized>(g: &mut G, e: &TrigEntry, at: &Seen<'_>) -> u16 {
+    if kind_of(at.ev.kind) != Some(K::ZoneMove)
+        || e.subject_filter & filter::PROGRAM == 0
+        || at.subject != e.source
+        || gx_state::mutant::on("dies-counters-read-zero")
+    {
+        return 0;
+    }
+    let r = g.regions();
+    let n = gx_state::store::resolve(r.slots, ObjRef::from_u32(at.subject))
+        .and_then(|si| r.slots.get(usize::from(si)))
+        .map_or(0, |s| counters_in(r.counter_spill, s, PLUS_ONE));
+    u16::try_from(n).unwrap_or(u16::MAX)
+}

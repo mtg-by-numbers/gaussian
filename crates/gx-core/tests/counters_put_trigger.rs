@@ -38,6 +38,7 @@ fn matched() -> Match {
         from: 0,
         ctl: 0,
         subject: 0x0001_0001,
+        amount: 0,
     }
 }
 

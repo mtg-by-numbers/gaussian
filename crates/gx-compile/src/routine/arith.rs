@@ -17,6 +17,7 @@
 //! | `Devotion(mask)` | `LOAD acc, #0`, `FOR_EACH_OBJ o, #f, #end` over the permanents you control, `GET v, o, #PIPS`, `ADD acc, acc, v`, `NEXT` (`GET`'s operand carries the colour mask above [`PIPS`]) | 700.5 |
 //! | `Performed(i)`, effect `i` a life loss or gain or a draw | the effect's own ops between a read of every seat's life total (a draw: the cards in every hand) before and after; the reader is the difference, never below 0 | 608.2c, 119.3, 121.1 |
 //! | `EventAmount` | `ctx.event_n`, the triggering event's amount (a damage group's sum) | 603.2, 120.3 |
+//! | `SubjectCountersLki(PlusOne)` | `ctx.event_n`, the +1/+1 counters the source had as its own leaves-the-battlefield event occurred (the pending row's amount) | 603.10a, 702.43a |
 //!
 //! A set that skips the source ("other") adds `EQ k, o, ctx.self` and
 //! `JUMP_IF k, #next` ahead of the `GET`. A routine past its register
@@ -77,6 +78,15 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::Devotion(mask) => devotion(*mask, c, t),
         // SEAM-LAY-1 (LAY-X1, seam 12-04): built by LAY-X15.
         Expr::TimesMutated => Err("engine:times mutated".into()),
+        // CR 603.10a, 702.43a: the +1/+1 counters the dying source had, read
+        // as its event occurs and carried in the pending trigger's amount
+        // (`ctx.event_n`); `layout::trigger_row` accepts it only on the
+        // source's own leaves-the-battlefield row ([`super::counters_lki`]).
+        Expr::SubjectCountersLki(gx_ir::effect::Counter::PlusOne) if t.trigger => {
+            c.reads_counters_lki = true;
+            Ok("ctx.event_n".into())
+        }
+        Expr::SubjectCountersLki(k) => Err(format!("engine:counters as it last existed {k:?}")),
     }
 }
 

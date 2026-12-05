@@ -43,6 +43,7 @@ const NO_MATCH: Match = Match {
     from: 0,
     ctl: 0,
     subject: 0,
+    amount: 0,
 };
 
 impl Matches {
