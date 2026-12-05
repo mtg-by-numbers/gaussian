@@ -3,7 +3,7 @@
 # attack" therefore reaches it, though it was no creature before the layers
 # ran. The plain creature beside it is stopped too, and the opponent's is not.
 scenario a-rules-effect-reads-what-the-layers-made
-cites 613.11
+cites 613.11 613.9
 source cr-rule 613.11
 seats 2
 format duel

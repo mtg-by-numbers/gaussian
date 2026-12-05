@@ -549,6 +549,14 @@ where
 {
     let need = closure(v);
     let mask = d.fresh_mask();
+    // CR 613.5: the layers are applied continually, so a built `chars` is
+    // never read stale.
+    if need & ViewId::Chars.bit() != 0
+        && view_generation(&*d, ViewId::Chars) != 0
+        && gx_state::mutant::on("layers-not-reapplied")
+    {
+        return Ok(Pull::Fresh);
+    }
     let dyn_ce = dynamic::is_active(need, mask);
     if !dyn_ce && need & !BUILT == 0 && mask & u32::from(need) == u32::from(need) {
         return Ok(Pull::Fresh);

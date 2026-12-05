@@ -3,7 +3,7 @@
 # a permanent that chose blue adds {U} (CR 106.1) and that one unit pays a {U}
 # spell.
 scenario mana-of-the-chosen-colour
-cites 607.2 106.1
+cites 607.2 607.2d 106.1
 source cr-rule 106.1
 seats 2
 format duel

@@ -317,12 +317,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     // claimed by the scenario written for it (SS3).
     (
         M::ChosenAtomIgnoresMark,
-        &["607.2", "613.1d"],
+        &["607.2", "607.2d", "613.1d"],
         &["a-lord-pumps-only-the-chosen-type"],
     ),
     (
         M::ChosenManaColourless,
-        &["607.2", "106.1"],
+        &["607.2", "607.2d", "106.1"],
         &["mana-of-the-chosen-colour"],
     ),
     // Entry choices: a `614.1c` `ALL` row would claim the enters-tapped and

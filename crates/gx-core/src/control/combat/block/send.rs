@@ -50,8 +50,16 @@ pub(super) fn declared<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
             .with_seat(seat)
             .with_cause(act_kind::BLOCKERS_DECLARED)
             .with_flags(u8::from(blocked));
-        stage(cx, k, ev)?;
-        k += 1;
+        // Engine point (CR 509.3c): "becomes blocked" once per blocker.
+        let reps = if gx_state::mutant::on("blocked-fires-per-blocker") {
+            n.max(1)
+        } else {
+            1
+        };
+        for _ in 0..reps {
+            stage(cx, k, ev)?;
+            k += 1;
+        }
     }
     propose(cx, f.at, k)?;
     Ok(())
