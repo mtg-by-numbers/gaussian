@@ -52,6 +52,7 @@ use super::{
 use crate::act::{self, ActError, Acted};
 
 mod ends;
+mod lore;
 mod untap;
 
 pub use ends::{ce_can_end, end_durations, end_turn_start, none_used};
@@ -464,6 +465,8 @@ fn actions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         id::MAIN1 if here => {
             crate::trigger::inherent::rad_precombat_main::<J, L, G>(cx.g, cx.d, cx.log, a as u8)
                 .map_err(crate::trigger::step_error)?;
+            // CR 715.3c, 703.4f: the Saga lore counters.
+            lore::put(cx, f.at, a)?;
         }
         // CR 508.1, 509.1, 510.1: the combat frames (10).
         id::ATTACKERS if here => {

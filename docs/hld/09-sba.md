@@ -141,10 +141,17 @@ clears any Siege that is currently the source of a pending triggered ability
 or a triggered ability on the stack (not an activated ability), so `sba_cand`
 stays free of `PENDING` and `STACK` dirtying in non-Siege games.
 
+A Saga whose lore count has reached its final chapter number (704.5s, 715.4;
+`SAGA_FINAL`, index 13) is marked only when `Program::has_sagas`, and only for an
+enchantment. The gather clears one that is the source of a pending or stacked
+*chapter* ability (a trigger row with `Program::trigger_chapter` above 0), the
+same walk as the Siege's; another triggered ability does not hold it. The action
+is a sacrifice (701.21a): the owner's graveyard with `Cause::Sacrifice`.
+
 Object SBA checks: 704.5d (token off battlefield), 704.5e (copy off its zone),
 704.5f, 704.5g, 704.5h, 704.5i, 704.5j (via legend groups), 704.5k, 704.5m,
-704.5n, 704.5p, 704.5q, 704.5r, 704.5s, 704.5t, 704.5u, 704.5v (`SIEGE_DEFENSE`,
-index 16), 704.5w (`DEFENSE`, index 12), 704.5x (`PROTECTOR_NONE`, index 18),
+704.5n, 704.5p, 704.5q, 704.5r, 704.5s (`SAGA_FINAL`, index 13), 704.5t, 704.5u,
+704.5v (`SIEGE_DEFENSE`, index 16), 704.5w (`DEFENSE`, index 12), 704.5x (`PROTECTOR_NONE`, index 18),
 704.5y (`PROTECTOR_ILLEGAL`, index 19), 704.5z (`ROLE`, index 20), 704.6d
 (commander in graveyard or exile, index 21), 704.6e and
 704.6f (scheme and phenomenon), and the deathtouch seen mark of 704.5h at

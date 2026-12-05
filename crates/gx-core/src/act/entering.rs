@@ -92,6 +92,7 @@ use gx_view::derive::{Buffer, Program, PullCx, Source, ViewId};
 use super::echo;
 use crate::replace::{ReplError, Rows};
 
+pub(crate) mod chapter;
 pub(crate) mod chosen;
 mod gate;
 mod grant;

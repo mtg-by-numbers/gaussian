@@ -1,0 +1,39 @@
+# As a player's precombat main phase begins, that player puts one lore counter
+# on each Saga they control that has at least one chapter ability (CR 715.3c,
+# 703.4f): "as a player's precombat main phase begins, that player puts one
+# lore counter on each Saga they control that has at least one chapter
+# ability. No stack". At the first priority of p1's main phase the counter is
+# already there and chapter II waits on the stack; nobody had priority between.
+scenario its-controllers-precombat-main-phase-adds-a-lore-counter-and-chapter-ii-triggers
+cites 715.3c 703.4f
+source cr-rule 715.3c
+seats 2
+format duel
+tag layouts saga
+def "Tide Chronicle" enchantment subtype Saga cost {1}{U} chapter 1 "GAIN_LIFE ctx.controller, #1; RET" chapter 2 "GAIN_LIFE ctx.controller, #2; RET" chapter 3 "GAIN_LIFE ctx.controller, #4; RET"
+
+[setup]
+card p1 battlefield "Tide Chronicle" as @saga counter lore 1
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+decision p1 priority main1
+counter @saga lore 2
+count p1 stack 1
+life p1 20
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 22
+count p1 stack 0
+zone @saga battlefield

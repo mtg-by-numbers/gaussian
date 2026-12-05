@@ -1,0 +1,41 @@
+//! The Saga final-chapter check (CR 715.4, 704.5s) and the Saga facts the
+//! turn-based lore action shares (CR 715.3c, 703.4f).
+//!
+//! Every path here sits behind `Program::has_sagas`, tested once by the
+//! caller, so a game with no Saga pays one flag test per enchantment.
+
+use super::{Facts, Program, View, counter, counters_of, obj};
+use crate::chars;
+use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::d06_layers::ChEntry;
+
+/// The final chapter number (CR 715.2d) of the permanent in slot `si`
+/// (`s`, `e` its slot and `chars` entry): 0 unless it is a Saga that still
+/// has its abilities (CR 613.1f) and a chapter ability. A copy has the
+/// copied face's chapters (CR 707.2).
+#[cold]
+#[inline(never)]
+pub fn final_of(prog: &dyn Program, v: &View<'_>, s: &Slot, si: usize, e: &ChEntry) -> u8 {
+    if e.flags & chars::ch_flag::LOST_ALL != 0 || !chars::has_subtype(prog, e, prog.saga_subtype())
+    {
+        return 0;
+    }
+    chars::ability_face(prog, chars::copies(v.ce_orders), s, v.chars, si)
+        .map_or(0, |(card, face)| prog.final_chapter(card, face))
+}
+
+/// CR 704.5s: the [`obj::SAGA_FINAL`] bit of a Saga permanent whose lore
+/// count has reached its final chapter number.
+#[cold]
+#[inline(never)]
+pub(super) fn bit(
+    f: &Facts<'_>,
+    v: &View<'_>,
+    prog: &dyn Program,
+    s: &Slot,
+    si: usize,
+    e: &ChEntry,
+) -> u32 {
+    let n = u32::from(final_of(prog, v, s, si, e));
+    u32::from(n > 0 && counters_of(f, s, counter::LORE) >= n) << obj::SAGA_FINAL
+}

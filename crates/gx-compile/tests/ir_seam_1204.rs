@@ -86,12 +86,10 @@ fn counter_compiles(k: Counter, id: u8) {
 // --- Saga (LAY-S1): CR 715.2a-c, 702.155a, 122.1.
 
 #[test]
-fn saga_variants_refuse_by_name() {
-    assert_eq!(
-        face(on(TriggerEvent::Chapter(1))),
-        want("engine:chapter ability")
-    );
-    assert_eq!(kw(Keyword::ReadAhead), want("engine:read ahead"));
+fn saga_variants_compile() {
+    // The chapter row is built since LAY-S4 and read ahead since LAY-S5: both compile.
+    assert_eq!(face(on(TriggerEvent::Chapter(1))), None);
+    assert_eq!(kw(Keyword::ReadAhead), None);
 }
 
 #[test]

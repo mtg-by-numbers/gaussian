@@ -42,3 +42,7 @@ pub const ROLE: usize = 20;
 /// CR 704.6d, 903.9a: a commander put into a graveyard or exile since
 /// the last check (its owner's pending-return bit is set).
 pub const COMMANDER_RETURN: usize = 21;
+/// CR 704.5s, 715.4: a Saga with a chapter ability whose lore count has reached
+/// its final chapter number (the `Sba` frame filters out any Saga that is the
+/// source of a pending or stacked chapter ability).
+pub const SAGA_FINAL: usize = 13;
