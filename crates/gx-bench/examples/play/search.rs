@@ -339,3 +339,26 @@ pub fn label(policy: &str, s: &Search) -> String {
         format!("{policy}[{}]", parts.join(";"))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(table: &str) -> Result<Search, Refusal> {
+        toml::from_str::<RawSearch>(table).expect("parses").check()
+    }
+
+    /// D26 (SRCH-FLIP-runfile-seat-walk, #2426): a seat that leaves `walk` out
+    /// walks with hbot like the pair arm; "heuristic" opts out and is labelled.
+    #[test]
+    fn search_seat_walks_with_hbot_by_default() {
+        let d = read("").unwrap();
+        assert_eq!(d.walk, Walk::Hbot);
+        assert_eq!(label("search", &d), "search");
+        assert_eq!(read("walk = \"hbot\"").unwrap(), d);
+        let h = read("walk = \"heuristic\"").unwrap();
+        assert_eq!(h.walk, Walk::Heuristic);
+        assert_eq!(label("search", &h), "search[walk=heuristic]");
+        assert!(toml::from_str::<RawSearch>("walk = \"random\"").is_err());
+    }
+}

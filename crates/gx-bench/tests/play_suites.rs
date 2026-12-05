@@ -408,25 +408,6 @@ fn search_leaf_settle_is_labelled() {
 }
 
 #[test]
-fn search_seat_walks_with_hbot_by_default() {
-    use play::search::Walk;
-    // SRCH-FLIP-runfile-seat-walk (D26): a seat that leaves `walk` out walks
-    // with hbot, like the pair arm; "heuristic" opts out and is labelled.
-    let rf = RunFile::parse(Path::new("f.toml"), &search_file(""), play::policies()).unwrap();
-    assert_eq!(rf.seats[0].search.unwrap().walk, Walk::Hbot);
-    assert_eq!(rf.seats[0].label(), "search");
-    let t = "\n[seat.search]\nwalk = \"hbot\"\n";
-    let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), play::policies()).unwrap();
-    assert_eq!(rf.seats[0].search.unwrap().walk, Walk::Hbot);
-    let t = "\n[seat.search]\nwalk = \"heuristic\"\n";
-    let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), play::policies()).unwrap();
-    assert_eq!(rf.seats[0].search.unwrap().walk, Walk::Heuristic);
-    assert_eq!(rf.seats[0].label(), "search[walk=heuristic]");
-    let bad = search_file("\n[seat.search]\nwalk = \"random\"\n");
-    assert!(RunFile::parse(Path::new("f.toml"), &bad, play::policies()).is_err());
-}
-
-#[test]
 fn search_prior_widening_is_labelled() {
     use gx_search::sim::Config;
     use play::search::{Search, Strategy, Walk};
