@@ -25,6 +25,9 @@ pub struct DecLine {
     pub key: u64,
     /// The running game hash after this decision was mixed in.
     pub hash: u64,
+    /// The seats a target choice listed (bit `s` for seat `s`); 0 for
+    /// every other decision.
+    pub seats: u16,
 }
 
 /// A caught panic.
@@ -66,7 +69,15 @@ impl Trace {
             chosen: u32::MAX,
             key,
             hash,
+            seats: 0,
         });
+    }
+
+    /// Records the seats the last pushed target choice listed.
+    pub fn listed(&mut self, seats: u16) {
+        if let Some(l) = self.lines.last_mut() {
+            l.seats = seats;
+        }
     }
 
     /// Records the code the last pushed decision was answered with.
