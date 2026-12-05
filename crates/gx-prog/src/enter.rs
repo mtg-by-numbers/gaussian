@@ -13,8 +13,17 @@
 //! (CR 614.1c, 614.12), written as a mark on the object the move makes
 //! (`gx_core::chosen`); [`flags::CHOOSE_WORD`] chooses between two words with
 //! no rules meaning (CR 614.12b, 607.2f) and marks the index it chose.
+//!
+//! A counted entry ([`Entry::counted`]; "enters with a +1/+1 counter for each
+//! Zombie card in your graveyard", CR 122.6, 614.1c) has counter pair 0's
+//! amount counted as it enters: the number of objects passing
+//! `conds[1].filter` (a [`cond::COUNT`] test whose filter names its zone),
+//! read before the batch is written (CR 614.12). Every flag bit is taken, so
+//! the mark is `conds[1]` itself: it is a count test only while
+//! [`flags::TAPPED_IF`] is clear (when that flag is set `conds` are its two
+//! tests), and an entry that is both refuses at compile time.
 
-use crate::spell::Cond;
+use crate::spell::{Cond, cond};
 
 /// The bits of [`Entry::flags`].
 pub mod flags {
@@ -83,7 +92,19 @@ impl Entry {
     /// Whether anything changes as it enters.
     pub const fn any(&self) -> bool {
         let [(_, a), (_, b)] = self.counters;
-        self.flags != 0 || a != 0 || b != 0 || self.sizes[0].is_some()
+        self.flags != 0 || a != 0 || b != 0 || self.sizes[0].is_some() || self.counted().is_some()
+    }
+
+    /// The test counter pair 0's amount counts (CR 122.6, 614.1c): the
+    /// objects passing its filter, counted as the permanent enters; `None`
+    /// for a pair with a fixed or X amount. See the module doc for why this
+    /// is `conds[1]` while [`flags::TAPPED_IF`] is clear.
+    pub const fn counted(&self) -> Option<&Cond> {
+        if self.flags & flags::TAPPED_IF == 0 && self.conds[1].kind == cond::COUNT {
+            Some(&self.conds[1])
+        } else {
+            None
+        }
     }
 
     /// Whether it offers a choice of power and toughness (CR 208.2b,
@@ -93,9 +114,14 @@ impl Entry {
     }
 
     /// Counter pair `i`'s id and amount, `x` standing for the X flag's
-    /// amount; `None` for an empty pair or `i` past 1.
+    /// amount; `None` for an empty pair, a counted pair 0 ([`Self::counted`])
+    /// or `i` past 1.
     pub fn counter(&self, i: usize, x: u8) -> Option<(u8, u8)> {
         let (id, n) = *self.counters.get(i)?;
+        // A counted pair 0 has no fixed amount: the engine counts it.
+        if i == 0 && self.counted().is_some() {
+            return None;
+        }
         let bit = if i == 0 { flags::X0 } else { flags::X1 };
         let n = if self.flags & bit != 0 { x } else { n };
         (n != 0).then_some((id, n))

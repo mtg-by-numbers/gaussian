@@ -1,5 +1,5 @@
 //! A rule whose subject is a player compiles to the face's `player_rules`
-//! (CR 402.2) and no layer part. The rules whose reader is not built yet, a
+//! (CR 402.2) and no layer part. Every player rule has its reader now; a
 //! player rule under an object scope, another seat's rule and a fifth rule on
 //! one face refuse by their own reason.
 
@@ -81,14 +81,19 @@ fn an_unlimited_hand_size_compiles_to_one_rule() {
     );
 }
 
-/// The rule whose reader is not built yet refuses by its own name, never
-/// serve a row nothing reads (M1L-16e).
+/// CR 702.11c: the seat's hexproof is one rule, with no filter.
 #[test]
-fn a_rule_without_its_reader_refuses_by_name() {
-    let refused = |rule: &str| compile(&card(YOU, &[&player_rule(rule)])).expect_err("refused");
+fn player_hexproof_compiles_to_one_rule() {
+    let r = rules(&card(
+        YOU,
+        &[&player_rule(r#"{"GrantKeyword":"Hexproof"}"#)],
+    ));
     assert_eq!(
-        refused(r#"{"GrantKeyword":"Hexproof"}"#),
-        "engine:player hexproof"
+        r,
+        vec![PlayerRule {
+            kind: kind::HEXPROOF,
+            ..PlayerRule::NONE
+        }]
     );
 }
 
@@ -145,6 +150,47 @@ fn a_player_rule_is_no_layer_part() {
     assert!(row.statics.is_empty());
     assert_eq!(row.player_rules.len(), 1);
 }
+
+/// CR 101.2: the stack-scoped prohibition of a counter is a face fact, not a
+/// static row. The face is a creature, so no spell ability is needed.
+#[test]
+fn cant_be_countered_is_a_face_fact() {
+    let json = format!(
+        r#"{{
+            "characteristics": {{
+                "card_types": ["Creature"],
+                "supertypes": [],
+                "subtypes": ["Bear"],
+                "mana_cost": [{{"Generic": 0}}],
+                "power_toughness": [2, 2]
+            }},
+            "abilities": [{{
+                "kind": "Keyword",
+                "args": {{"kind": "Flash"}}
+            }}, {{
+                "kind": "Scoped",
+                "args": {{
+                    "zones": ["Stack"],
+                    "condition": null,
+                    "ability": {{
+                        "kind": "Static",
+                        "args": {{
+                            "kind": "Ordinary",
+                            "affected": {AFFECTED},
+                            "changes": [{{"kind": "Rule", "args": {{"Prohibit": "Counter"}}}}]
+                        }}
+                    }}
+                }}
+            }}]
+        }}"#
+    );
+    let row = compile(&json).expect("compiles");
+    assert!(row.cant_be_countered);
+    assert!(row.statics.is_empty());
+}
+
+/// The source spell on the stack, as the release writes it.
+const AFFECTED: &str = r#"{"Objects":{"kind":"Zone","args":{"kind":"Spell","scope":{"Shared":"Stack"},"filter":{"kind":"SameObject","args":{"kind":"Source"}}}}}"#;
 
 /// A fifth rule on one face refuses: routine ids leave room for four.
 #[test]

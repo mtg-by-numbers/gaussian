@@ -348,6 +348,11 @@ fn extra(k: K, g: &mut St, d: &mut Dv, objs: &[u32; 8], w: &mut [u16; 64]) -> Op
         K::PopStack => Event::new(K::PopStack, 1)
             .with_a(objs[5])
             .with_cause(Cause::Resolve as u8),
+        // CR 508.7a: the attacker of seat 1 now attacks seat 2.
+        K::ReselectAttack => {
+            pre(g, d, attack, &[]);
+            Event::new(k, 1).with_a(objs[0]).with_b(2)
+        }
         K::DeclareBlocker | K::RemoveFromCombat => {
             pre(g, d, attack, &[]);
             if k == K::RemoveFromCombat {

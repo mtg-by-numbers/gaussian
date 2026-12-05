@@ -353,9 +353,11 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
             filter: filter::compile(f, Site::Other, st)?,
         }),
         ActCond::SharedName { .. } => Err("engine:activation shared name not built".into()),
-        ActCond::LifeAtLeastAboveStart(_) => {
-            Err("engine:activation life above start not built".into())
-        }
+        ActCond::LifeAtLeastAboveStart(n) => Ok(spell::Leg {
+            kind: spell::leg::REQUIRES_CONTROL,
+            n: spell::leg::LIFE_ABOVE_START | u16::from(*n),
+            filter: gx_prog::filter::Filter::ANY,
+        }),
     }
 }
 
@@ -460,6 +462,7 @@ pub(super) const fn step_id(s: Step) -> u8 {
         Step::BeginCombat => 4,
         Step::PostcombatMain => 9,
         Step::End => 10,
+        Step::DeclareAttackers => 5,
     }
 }
 

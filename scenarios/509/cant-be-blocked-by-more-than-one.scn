@@ -1,0 +1,68 @@
+# "Each creature you control with power 4 or greater can't be blocked by more
+# than one creature" (CR 509.1b): a combat check over the controller's
+# creatures that pass `who`, not a `chars` rule bit. The seat's 4-power
+# attacker takes one blocker and is not offered a second; its 3-power attacker
+# is outside the set and takes two. Restrictions combine (CR 509.1b): a
+# 4-power menace attacker needs two blockers and may have only one, so it is
+# offered none. Four seats.
+scenario cant-be-blocked-by-more-than-one
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format duel
+tag combat
+def "Lance Warden" creature 1/1 max-blockers 1 your-creatures who "creature power>=4"
+def "Heavy Ram" creature 4/4
+def "Light Ram" creature 3/3
+def "Heavy Charger" creature 4/4 keywords menace
+def "Plain Bear" creature 2/2
+
+[setup]
+card p2 battlefield "Lance Warden" as @warden
+card p2 battlefield "Heavy Ram" as @heavy
+card p2 battlefield "Light Ram" as @light
+card p2 battlefield "Heavy Charger" as @charger
+card p1 battlefield "Plain Bear" as @b1
+card p1 battlefield "Plain Bear" as @b2
+card p1 battlefield "Plain Bear" as @b3
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p2 begin-combat
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @heavy p1
+p2 attack @light p1
+p2 attack @charger p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 blockers blockers
+offered block @b1 @heavy
+offered block @b1 @light
+not-offered block @b1 @charger
+
+[actions]
+p1 block @b1 @heavy
+
+[expect]
+not-offered block @b2 @heavy
+offered block @b2 @light
+
+[actions]
+p1 block @b2 @light
+
+[expect]
+offered block @b3 @light
+not-offered block @b3 @heavy
+
+[actions]
+p1 block @b3 @light

@@ -82,7 +82,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "rule/6";
+pub const VERSION: &str = "rule/7";
 
 /// Whether `v` is the unrestricted filter: `"Any"` or `{"kind": "Any"}`.
 fn any(v: &Value) -> bool {
@@ -251,6 +251,38 @@ fn untap_step(v: &Value) -> Result<Rule, Refusal> {
     Ok(Rule::CantUntap)
 }
 
+/// The keys a `CombatGroup` reads; any other non-inert key refuses.
+const GROUP_KEYS: [&str; 4] = ["amount", "comparison", "participants", "role"];
+
+/// The change a `CombatGroup` body `v` lowers to (CR 509.1b): "can't be
+/// blocked by more than one creature" is a blocked attacker with at most `n`
+/// blockers, [`Change::MaxBlockers`] (`n` at least 1: "at most 0" is "can't
+/// be blocked", a different rule). Every other role, comparison, amount or
+/// participant set refuses by shape (`shape:combat group`), as does an unread
+/// key.
+fn combat_group(v: &Value) -> Result<Change, Refusal> {
+    let Some(pairs) = v.obj() else {
+        return Err(shape("combat group"));
+    };
+    for (k, x) in pairs {
+        if !GROUP_KEYS.contains(&k.as_str()) && !super::statics::is_inert(x) {
+            return Err(shape("combat group"));
+        }
+    }
+    let field = |k| v.get(k).unwrap_or(&Value::Null);
+    let amount = field("amount");
+    let exact = field("role").str() == Some("BlockedAttacker")
+        && field("comparison").str() == Some("LessOrEqual")
+        && kind(field("participants")) == Some("Any")
+        && kind(amount) == Some("Constant");
+    match args(amount).int() {
+        Some(n) if exact && n >= 1 => u8::try_from(n)
+            .map(Change::MaxBlockers)
+            .map_err(|_| shape("combat group")),
+        _ => Err(shape("combat group")),
+    }
+}
+
 /// The change a static's `Change` `c` of kind `Rule` lowers to, or `None` for any other kind (`super::statics`, `super::effects`).
 pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
     if kind(c) != Some("Rule") {
@@ -264,6 +296,7 @@ pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
         Some([(k, v)]) if k.as_str() == "RequireCombat" => {
             require_combat(v).map(|r| Change::Rule(Box::new(r)))
         }
+        Some([(k, v)]) if k.as_str() == "CombatGroup" => combat_group(v),
         Some([(k, v)]) if k.as_str() == "UntapStep" => {
             untap_step(v).map(|r| Change::Rule(Box::new(r)))
         }

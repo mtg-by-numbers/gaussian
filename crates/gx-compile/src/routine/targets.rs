@@ -29,6 +29,11 @@ struct Seen {
     /// Bit mask of effect indexes `i` read as `Expr::Performed(i)`.
     performed: u8,
     returned: u8,
+    /// Bit mask of targets an instruction walked so far moved, in any branch
+    /// (unlike `returned`, which a branch resets).
+    moved_any: u8,
+    /// Bit mask of targets read as `TargetBecame` before any move of them.
+    became_early: u8,
     info_after_return: u8,
     /// Bit mask of cost part indexes `0..8` read as `Expr::Of(p, Paid(k))`
     /// (CR 400.7j).
@@ -150,12 +155,21 @@ pub(crate) fn paid_other(b: &Body) -> bool {
     seen.paid_other
 }
 
+/// Bit mask of target indexes `i` the body reads as `TargetBecame(i)` before
+/// any earlier instruction moves target `i`: no object a move made (CR 400.7).
+pub(super) fn became_early(b: &Body) -> u8 {
+    let mut seen = Seen::default();
+    effects(&b.effects, &mut seen);
+    seen.became_early
+}
+
 /// Sets bit `i` of the moved mask.
 fn note_moved(s: &ObjSet, seen: &mut Seen) {
     if let ObjSet::One(ObjRef::Target(i)) = *s
         && i < 8
     {
         seen.moved |= 1 << i;
+        seen.moved_any |= 1 << i;
     }
 }
 
@@ -175,8 +189,14 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
         ObjRef::Paid(_) => seen.paid_other = true,
         ObjRef::Source | ObjRef::AttachedToSource | ObjRef::SourceCard => {}
         ObjRef::AttachedToSourceLki => {}
-        // M1L-19 (seam M1-IR2): what target `i` became reads target `i`.
-        ObjRef::TargetBecame(i) => note(i, seen),
+        // CR 400.7 (M1L-19): what target `i` became reads target `i`'s register,
+        // which a move of it must have left holding the new object.
+        ObjRef::TargetBecame(i) => {
+            note(i, seen);
+            if i < 8 && seen.moved_any & (1 << i) == 0 {
+                seen.became_early |= 1 << i;
+            }
+        }
         ObjRef::SourceBecame | ObjRef::EventDestination | ObjRef::EventSubject => {}
     }
 }
@@ -351,6 +371,8 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::HighestAmong(_, f) => filter(f, seen),
         Cond::SubjectHadCounters => {}
         Cond::EventSubjectIs(f) => filter(f, seen),
+        // Seam M1-combat (M1Z-8).
+        Cond::DuringStep(_) => {}
     }
 }
 
@@ -411,11 +433,13 @@ fn library(l: &Library, seen: &mut Seen) {
                 obj_set(s, seen);
             }
             player_ref(*controller, seen);
-            if *to == Dest::Battlefield
-                && let Chosen::Set(ObjSet::One(ObjRef::Target(i))) = from
+            if let Chosen::Set(ObjSet::One(ObjRef::Target(i))) = from
                 && *i < 8
             {
-                seen.returned |= 1 << *i;
+                seen.moved_any |= 1 << *i;
+                if *to == Dest::Battlefield {
+                    seen.returned |= 1 << *i;
+                }
             }
         }
         Library::Scry(p, n) | Library::Surveil(p, n) => {

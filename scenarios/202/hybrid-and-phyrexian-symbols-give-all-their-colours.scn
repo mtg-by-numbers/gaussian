@@ -1,0 +1,26 @@
+# An object with hybrid or Phyrexian mana symbols in its mana cost is all of
+# the colours of those symbols, in addition to any other colours it might be
+# (CR 202.2d), read from real cards: {1}{G/W} is green and white, {2}{U/P} is
+# blue.
+scenario hybrid-and-phyrexian-symbols-give-all-their-colours
+cites 202.2d
+source cr-rule 202.2d
+seats 4
+format commander
+tag colour cost oracle
+def "Dual Soldier" oracle 03e04034-48b5-4f1f-9859-2b46dedf4d8b
+def "Grafted Wing" oracle 45f2af87-0235-49f8-a63d-370faff3a097
+
+[setup]
+card p1 battlefield "Dual Soldier" as @hybrid
+card p1 battlefield "Grafted Wing" as @phyrexian
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+colour @hybrid G W
+colour @phyrexian U

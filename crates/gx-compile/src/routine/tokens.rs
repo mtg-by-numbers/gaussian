@@ -17,7 +17,8 @@
 //! | 2 to [`UNROLL`] | `BATCH_OPEN`, that many `CREATE_TOKEN`, `BATCH_CLOSE` |
 //! | more, X, count or expr | evaluate count, then `BATCH_OPEN`, countdown loop on `rN` (`LE` against 0, CR 107.1b), `BATCH_CLOSE` |
 //!
-//! The two batched rows omit the pair when a batch is already open.
+//! The two batched rows omit the pair when a batch is already open. A tapped
+//! creation ([`line_tapped`]) compiles the same ops.
 
 use super::{Compiled, Text, amount, player};
 use crate::filter::Refusal;
@@ -104,14 +105,16 @@ pub(super) fn line(k: &CreateTokens, c: &mut Compiled, t: &mut Text<'_>) -> Resu
     Ok(())
 }
 
-/// Seam M1-IR2 (M1L-21): "create tokens tapped" (CR 111.1, 614.1d), built by
-/// that lane.
+/// "Create N tokens tapped" (CR 111.1, 614.1d): the same `CREATE_TOKEN` ops
+/// as [`line`]. The token face the placeholder names carries the entry
+/// (`crate::tokens::body` marks its row tapped), so the token is put onto the
+/// battlefield tapped by a replacement as it enters, with no `Tap` event.
 pub(super) fn line_tapped(
-    _k: &CreateTokens,
-    _c: &mut Compiled,
-    _t: &mut Text<'_>,
+    k: &CreateTokens,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    Err("engine:create tokens tapped not built".into())
+    line(k, c, t)
 }
 
 /// Compiles creating one token and attaching the source to it (CR 702.92a).

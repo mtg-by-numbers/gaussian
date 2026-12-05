@@ -241,6 +241,8 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         }
         // CR 603.2: a trigger event's condition is the row's alone.
         Effect::Intervening(C::OnEvent(_)) if t.pc() == t.prologue => {}
+        // CR 603.10a, 603.4: the subject as it last existed never changes; the row's test holds.
+        Effect::Intervening(C::SubjectHadCounters) if t.trigger && t.pc() == t.prologue => {}
         // CR 603.4: false on resolution, the ability does nothing. The target
         // copies precede it but are not effects (CR 608.2h).
         Effect::Intervening(k) if t.pc() == t.prologue => {
@@ -449,12 +451,16 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
             t.lines.push(format!("NE r{d}, r{d}, #0"));
             format!("r{d}")
         }
-        // Seam M1-IR2 (M1L-17, M1L-22): built by those lanes.
-        C::OpponentHasMore(_) | C::Monarch(_) | C::HighestAmong(..) | C::SubjectHadCounters => {
-            return Err("engine:condition not built".into());
-        }
+        // CR 603.4: the controller against the other seats.
+        C::OpponentHasMore(m) => super::players::opponent_more(m, false, c, t)?,
+        C::HighestAmong(p, f) => super::players::highest(*p, f, c, t)?,
+        // Seam M1-IR2 (M1L-17 item 4, M1L-22): no routine op reads the
+        // monarch designation or the subject's counters yet.
+        C::Monarch(_) | C::SubjectHadCounters => return Err("engine:condition not built".into()),
         // CR 603.2, 608.2h (seam M1Z-3): built by M1Z-13.
         C::EventSubjectIs(f) => super::m1z_13::event_subject_is(f, c, t)?,
+        // CR 500.1, 603.4 (seam M1-combat): built by M1Z-8.
+        C::DuringStep(_) => return Err("engine:condition not built".into()),
     })
 }
 
@@ -492,6 +498,12 @@ enum Fold {
     /// The number of the controller's opponents still in the game, compared
     /// with a number (CR 102.2, 102.3).
     Opponents(Cmp, i32),
+    /// Some opponent has more of the measure than the controller (CR 603.4),
+    /// or the controller controls the object with the greatest property
+    /// among the filter's objects, ties included (CR 202.3).
+    Versus(C),
+    /// The event's subject had a counter as it last existed (CR 603.10a).
+    HadCounters,
 }
 
 /// A number the trigger row can read when its event occurs, compared with a
@@ -550,6 +562,7 @@ fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::HighestAmong(..) => "HighestAmong",
         C::SubjectHadCounters => "SubjectHadCounters",
         C::EventSubjectIs(_) => "EventSubjectIs",
+        C::DuringStep(_) => "DuringStep",
     };
     Err(format!("engine:intervening if {name}"))
 }
@@ -578,6 +591,8 @@ fn fold(k: &C) -> Result<Fold, Refusal> {
             Fold::Kicked(gx_prog::casting::kick::bit(usize::from(*n)) as i16)
         }
         C::GiftPromised => Fold::Gift,
+        C::OpponentHasMore(_) | C::HighestAmong(..) => Fold::Versus(k.clone()),
+        C::SubjectHadCounters => Fold::HadCounters,
         C::Not(x) => match fold(x).or_else(|_| refuse(k))? {
             Fold::Count(s, op, n) => Fold::Count(s, negate(op), n),
             Fold::Opponents(op, n) => Fold::Opponents(negate(op), n),
@@ -586,7 +601,7 @@ fn fold(k: &C) -> Result<Fold, Refusal> {
             Fold::Life(e, op, n) => Fold::Life(e, negate(op), n),
             Fold::Power(s, op, n) => Fold::Power(s, negate(op), n),
             Fold::Kicked(_) => return refuse(k),
-            Fold::Gift => return refuse(k),
+            Fold::Gift | Fold::Versus(_) | Fold::HadCounters => return refuse(k),
         },
         C::All(v) | C::Any(v) => {
             if let [one] = v.as_slice() {
@@ -596,7 +611,9 @@ fn fold(k: &C) -> Result<Fold, Refusal> {
                         | Fold::Gift
                         | Fold::Life(..)
                         | Fold::Power(..)
-                        | Fold::Opponents(..),
+                        | Fold::Opponents(..)
+                        | Fold::Versus(_)
+                        | Fold::HadCounters,
                     )
                     | Err(_) => refuse(k),
                     ok => ok,
@@ -719,6 +736,13 @@ pub(super) fn cond(b: &Body, on: Option<On>, st: &Subtypes) -> Result<Cond, Refu
                 value: i16::try_from(n).map_err(|_| "compile:intervening if count")?,
             }
         }
+        Fold::Versus(k) => super::players::row(&k, st)?,
+        // CR 603.10a: the subject as it left, tested when the event occurs.
+        Fold::HadCounters if on.is_some_and(On::moves_subject) => Cond {
+            kind: cond::SUBJECT_HAD_COUNTERS,
+            ..Cond::NONE
+        },
+        Fold::HadCounters => return Err("engine:intervening if SubjectHadCounters".into()),
         // CR 702.174k: the word is kept for a departed object (ARCH1-a2),
         // so a leaves trigger may carry it.
         Fold::Gift => Cond {

@@ -468,6 +468,9 @@ fn can_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !pair_may_block(cx, &a, u, mine, active) {
         return false;
     }
+    if active.has_max_blockers() && !active.room(cx, &a, row) {
+        return false;
+    }
     if !a.any(kw::MENACE) || blockers_of(cx, row) > 0 {
         return true;
     }
@@ -575,7 +578,7 @@ pub fn evasion_allows(a: &Unit, b: &Unit) -> bool {
 }
 
 /// Live blockers of attacker row `row`: `(total, declared)`.
-fn blocker_counts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn blocker_counts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     row: usize,
 ) -> (usize, usize) {

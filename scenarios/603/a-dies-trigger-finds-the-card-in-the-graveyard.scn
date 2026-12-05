@@ -1,0 +1,50 @@
+# "When enchanted creature dies, return this to its owner's hand": by the time the
+# trigger resolves the Aura has left the battlefield (it fell off with its host,
+# CR 704.5m), so the card to return is the one it became in the graveyard, found
+# by the card and not by the reference it had (CR 603.6e, 400.7). An Aura card
+# that was exiled before the trigger resolved is no longer in the graveyard and
+# stays where it is.
+scenario a-dies-trigger-finds-the-card-in-the-graveyard
+cites 603.6e 400.7
+source cr-rule 603.6e
+seats 2
+format duel
+tag trigger attach zone
+def "Field Hound" creature cost {0} 2/2
+def "Homing Mantle" enchantment aura cost {0} target creature triggered dies from "attached" "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; MOVE r0, #1, #0; NEXT #1; BATCH_CLOSE; RET" filter "in-graveyard source-card"
+
+[setup]
+card p1 battlefield "Field Hound" as @host
+card p1 battlefield "Field Hound" as @host2
+card p1 battlefield "Homing Mantle" attached @host as @mantle
+card p1 battlefield "Homing Mantle" attached @host2 as @mantle2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Case 1: the host dies, the Aura falls off into the graveyard, and the trigger
+# returns that card to its owner's hand.
+[actions]
+p1 op DESTROY @host
+p1 pass
+p2 pass
+
+[expect]
+stale @host
+zone @host graveyard
+zone @mantle hand
+count p1 hand 1
+
+# Case 2: the second Aura is exiled while its trigger waits on the stack, so the
+# card it became in the graveyard is gone and the trigger returns nothing.
+[actions]
+p1 op DESTROY @host2
+p1 op EXILE @mantle2
+p1 pass
+p2 pass
+
+[expect]
+zone @host2 graveyard
+zone @mantle2 exile
+count p1 hand 1

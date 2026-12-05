@@ -6,7 +6,7 @@
 //! token's abilities compile exactly as a card's, or the card refuses), and
 //! lists them per routine in effect order, the order of the `CREATE_TOKEN`
 //! placeholders `crate::routine` writes (the immediate `#J`, J the index here). The program numbers each distinct
-//! face once (deduplicated per program by [`TokenFace`]) and puts its card
+//! face once (deduplicated per program by [`TokenFace`] and its tapped bit) and puts its card
 //! id in place of the placeholder. A face's colours are the recipe's (CR
 //! 105.2, 202.2: a token has no mana cost, CR 111.3), its mana value 0 and
 //! its name its subtypes plus "Token" (CR 111.4, [`TokenFace::name`]).
@@ -31,8 +31,12 @@ use crate::layout::{self, Row};
 /// its compiled row.
 #[derive(Clone, Debug)]
 pub struct Face {
-    /// The recipe, the program's deduplication key.
+    /// The recipe, with [`Self::tapped`] the program's deduplication key.
     pub key: TokenFace,
+    /// The token enters tapped (CR 111.1, 614.1d): its row's entry carries
+    /// the tapped bit, so a tapped and an untapped token of one recipe are
+    /// two faces.
+    pub tapped: bool,
     /// Its name (CR 111.4).
     pub name: String,
     /// Its row, as a card's.
@@ -71,13 +75,23 @@ fn colours(f: &TokenFace) -> u8 {
 }
 
 fn makes_tokens(b: &Body) -> bool {
-    crate::walk::all(&b.effects)
-        .iter()
-        .any(|e| matches!(e, Effect::CreateTokens(_) | Effect::CreateTokenAndAttach(_)))
+    crate::walk::all(&b.effects).iter().any(|e| {
+        matches!(
+            e,
+            Effect::CreateTokens(_)
+                | Effect::CreateTokensTapped(_)
+                | Effect::CreateTokenAndAttach(_)
+        )
+    })
 }
 
 /// One face as a card row.
 pub fn face(f: &TokenFace, st: &Subtypes) -> Result<Face, Refusal> {
+    made(f, false, st)
+}
+
+/// One face as a card row, entering tapped when `tapped` (CR 614.1d).
+fn made(f: &TokenFace, tapped: bool, st: &Subtypes) -> Result<Face, Refusal> {
     let nested = f.abilities.iter().any(|a| match a {
         Ability::Spell(b)
         | Ability::Activated { body: b, .. }
@@ -100,8 +114,10 @@ pub fn face(f: &TokenFace, st: &Subtypes) -> Result<Face, Refusal> {
     if !f.abilities.contains(&Ability::Keyword(Keyword::Devoid)) {
         row.colours = colours(f);
     }
+    row.enter.tapped |= tapped;
     Ok(Face {
         key: f.clone(),
+        tapped,
         name: f.name(),
         row: Box::new(row),
     })
@@ -113,10 +129,18 @@ pub fn face(f: &TokenFace, st: &Subtypes) -> Result<Face, Refusal> {
 fn body(b: &Body, st: &Subtypes) -> Result<Vec<Face>, Refusal> {
     let mut out = Vec::new();
     for e in crate::walk::all(&b.effects) {
-        if let Effect::CreateTokens(k) | Effect::CreateTokenAndAttach(k) = e
-            && k.count != Value::Fixed(0)
-        {
-            out.push(face(&k.face, st)?);
+        let (Effect::CreateTokens(k)
+        | Effect::CreateTokensTapped(k)
+        | Effect::CreateTokenAndAttach(k)) = e
+        else {
+            continue;
+        };
+        if k.count != Value::Fixed(0) {
+            out.push(made(
+                &k.face,
+                matches!(e, Effect::CreateTokensTapped(_)),
+                st,
+            )?);
         }
     }
     Ok(out)

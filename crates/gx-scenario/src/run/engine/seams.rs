@@ -154,7 +154,7 @@ const DECKS: &str = "scenario t\ncites 100.4a\nsource cr-rule 100.4a\nseats 4\nf
 fn a_sideboard_fact_is_the_deck_checks_sideboard() {
     let mut sc = dsl::parse(DECKS).expect("parses");
     let row = format_row(&sc.format).expect("a row");
-    assert_eq!(deck::verdicts(&sc, row, Mutation::None)[0], "legal");
+    assert_eq!(deck::verdicts(&sc, row, Mutation::None, None)[0], "legal");
     let side = Setup::Ext(dsl::ExtFact {
         group: "game",
         word: deck::SIDEBOARD,
@@ -168,7 +168,7 @@ fn a_sideboard_fact_is_the_deck_checks_sideboard() {
         },
     );
     // CR 903.5f: a Commander deck has no sideboard.
-    assert_ne!(deck::verdicts(&sc, row, Mutation::None)[0], "legal");
+    assert_ne!(deck::verdicts(&sc, row, Mutation::None, None)[0], "legal");
     // The game skips the line: the setup still builds.
     assert!(Game::<n4::Store>::setup(&sc, Mutation::None).is_ok());
 }

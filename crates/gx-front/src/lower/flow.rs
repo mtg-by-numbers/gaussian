@@ -15,6 +15,7 @@
 use super::filter::{and, comparison, filter, number, obj_ref};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
+use crate::toggle;
 use gx_ir::ability::TriggerEvent;
 use gx_ir::casting::Pips;
 use gx_ir::effect::Effect;
@@ -158,7 +159,15 @@ fn choose_one(a: &Value) -> Result<Effect, Refusal> {
 fn if_effect(a: &Value) -> Result<Effect, Refusal> {
     Ok(Effect::If {
         cond: condition(field(a, "condition"))?,
-        then: effects(field(a, "then"))?,
+        // Wrong compile: the "instead" branch is dropped for the base effect (CR 616.1a).
+        then: effects(field(
+            a,
+            if toggle::on("instead-branch-dropped") {
+                "otherwise"
+            } else {
+                "then"
+            },
+        ))?,
         otherwise: effects(field(a, "otherwise"))?,
     })
 }
@@ -219,6 +228,8 @@ fn tests_source(e: &Effect) -> bool {
             | Cond::HighestAmong(..)
             | Cond::SubjectHadCounters
             | Cond::EventSubjectIs(_) => false,
+            // Seam M1-combat (M1Z-8): the turn's step, not the source.
+            Cond::DuringStep(_) => false,
             Cond::Not(x) => cond(x),
             Cond::All(v) | Cond::Any(v) => v.iter().any(cond),
         }
@@ -266,6 +277,10 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
         // "You control N or more X" (CR 109.5): the count of permanents
         // you control passing the filter, at least `minimum`.
         Some("Controls") => {
+            // CR 603.4, 202.3: the highest of a set, ties included.
+            if let Some(r) = super::lanes::m1_l17::controls_extreme(a) {
+                return r;
+            }
             if kind(field(a, "player")) != Some("AbilityController") {
                 return Err(shape("controls player"));
             }
@@ -287,6 +302,10 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
         Some("ObjectMatches") => {
             let o = field(a, "object");
             let f = field(a, "filter");
+            // CR 603.10a: "if it had counters on it", the subject as it left.
+            if super::lanes::m1_l22::had_counters(a) {
+                return Ok(Cond::SubjectHadCounters);
+            }
             if kind(o) == Some("Source") {
                 if kind(f) == Some("State") && args(f).str() == Some("Kicked") {
                     return Ok(Cond::Kicked);
@@ -316,6 +335,11 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
             Value::Bool(false) => Cond::Not(Box::new(Cond::GiftPromised)),
             _ => return Err(shape("gift promised")),
         },
+        // CR 603.4: an opponent has more life, or controls more, than you.
+        Some("ExistsPlayer") => {
+            return super::lanes::m1_l17::condition(c)
+                .unwrap_or_else(|| Err("Condition::ExistsPlayer".to_owned()));
+        }
         // A payment or what a player did: the pay family, else today's refusal.
         other => {
             return super::pay::cond(c)

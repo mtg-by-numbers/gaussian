@@ -1,0 +1,46 @@
+# A permanent's ability destroys every permanent whose controller its source
+# dealt combat damage this turn. The source (a creature) hits the second
+# seat in combat; afterwards its activated ability destroys that seat's
+# permanent and spares the permanent of a seat it did not hurt (CR 120.4,
+# 510.2). The record is read when the ability resolves, after the damage step.
+scenario combat-damage-this-turn-filters-a-set
+cites 120.4
+source cr-rule 120.4
+seats 2
+format duel
+tag damage filter
+def "Grudge Ledger" artifact creature 2/2 activated {0} "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; DESTROY r0; NEXT #1; BATCH_CLOSE; RET" filter-hurt-by-source
+def "Idle Cog" artifact
+
+[setup]
+card p1 battlefield "Grudge Ledger" as @attacker
+card p1 battlefield "Idle Cog" as @mine
+card p2 battlefield "Idle Cog" as @victim
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @attacker p2
+
+[expect]
+attacking @attacker
+
+[actions]
+p1 pass-to p1 damage
+
+[expect]
+life p2 18
+zone @attacker battlefield
+zone @victim battlefield
+
+[actions]
+p1 activate @attacker
+p1 pass
+p2 pass
+
+[expect]
+zone @victim graveyard
+zone @mine battlefield

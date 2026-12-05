@@ -78,12 +78,16 @@
 //! battlefield, CR 400.4a); [`stage`] skips its per-row drop check when [`any`]
 //! saw none, and [`apply`] runs only when [`any`] found an entry.
 
+use gx_prog::filter::{self as pf, FilterCx};
+use gx_prog::spell::Cond;
 use gx_state::event::emit::enter_face;
 use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::{self, ObjRef};
+use gx_state::zone::status;
 use gx_state::zone::{self, Cause};
-use gx_view::derive::{Buffer, Program, PullCx, Source};
+use gx_view::chars;
+use gx_view::derive::{Buffer, Program, PullCx, Source, ViewId};
 
 use super::echo;
 use crate::replace::{ReplError, Rows};
@@ -420,6 +424,58 @@ where
     Ok(false)
 }
 
+/// The amount of a counted entry (CR 122.6, 614.1c, 614.12): the objects
+/// passing `c`'s filter (a graveyard its controller owns), counted before the
+/// batch is written, so the entering object itself is never one of them. The
+/// controller is the one the object enters under: the resolving spell's from
+/// the stack, the creator of a `Cause::Create` token. Saturates at `u16::MAX`.
+#[cold]
+#[inline(never)]
+fn counted_amount<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    c: &Cond,
+    (si, ev): (usize, &Event),
+) -> Result<u16, ReplError>
+where
+    G::Derived: Buffer,
+{
+    pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+    let controller = if ev.cause == Cause::Create as u8 {
+        (ev.b >> 24) as u8
+    } else {
+        g.regions().slots.get(si).map_or(0, |s| s.controller())
+    };
+    let cx = FilterCx {
+        controller,
+        ..FilterCx::EMPTY
+    };
+    let v = d.view();
+    let mut n = 0u32;
+    for (i, s) in g.regions().slots.iter().enumerate() {
+        if s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
+            continue;
+        }
+        let Some(e) = chars::get(&v, i) else {
+            continue;
+        };
+        let o = ObjRef {
+            slot: i as u16,
+            incarnation: s.incarnation,
+        }
+        .to_u32();
+        if pf::test(
+            &c.filter,
+            &chars::candidate(pcx.prog, &e, o, &c.filter, Some(s)),
+            &cx,
+        ) {
+            n += 1;
+        }
+    }
+    Ok(u16::try_from(n).unwrap_or(u16::MAX))
+}
+
 /// Inserts one `AddCounters` row for object `me` at `at`, naming the seat
 /// that puts the counters (CR 122.6, 122.6a): the row lands in the entering
 /// batch, so a trigger on the counters being put hears that player.
@@ -518,6 +574,10 @@ where
             let chose;
             (at, chose) = own::apply_own(g, d, pcx, rows, &mut acc, (i, at, si, me, &ev, &e))?;
             choosing |= chose;
+            if let Some(c) = e.counted() {
+                let n = counted_amount(g, d, pcx, c, (si, &ev))?;
+                grant::add_counter(&mut acc, e.counters[0].0, n)?;
+            }
         }
         if let Some(gs) = granters.as_mut()
             && let Some(ent) = grant::entering_info(g, pcx.prog, si, &ev, down)

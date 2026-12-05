@@ -1,0 +1,29 @@
+# Characteristic-defining abilities function everywhere, even outside the
+# game and before the game begins (CR 113.6a, 604.3): a real creature whose
+# power and toughness are each the number of lands its controller controls
+# has that size in its owner's graveyard and in its owner's hand.
+scenario a-characteristic-defining-size-works-in-the-graveyard
+cites 113.6a
+source cr-rule 113.6a
+seats 4
+format commander
+tag cda zones oracle
+def "Grove Colossus" oracle 04dce348-be42-443a-a88d-c47436ba2ec4
+def "Pale Flat" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 graveyard "Grove Colossus" as @dead
+card p1 hand "Grove Colossus" as @held
+card p1 battlefield "Pale Flat" x 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @dead 3
+toughness @dead 3
+power @held 3
+toughness @held 3

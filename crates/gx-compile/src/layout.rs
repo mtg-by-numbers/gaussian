@@ -241,6 +241,8 @@ pub struct Row {
     /// Its rules whose subject is a player (CR 402.2, 305.2, 601.3e, 702.11c;
     /// [`crate::player_rule`], `Program::player_rules`).
     pub player_rules: Vec<gx_prog::player_rule::PlayerRule>,
+    /// The spell can't be countered (CR 101.2; `Program::cant_be_countered`).
+    pub cant_be_countered: bool,
 }
 
 pub(crate) fn pips(m: &gx_ir::cost::ManaCost) -> Pips {
@@ -553,9 +555,7 @@ fn abilities<'a>(
             }
             Ability::Prototype { .. } => {}
             Ability::Replacement(r) => crate::replace::row(r, &mut row.repl)?,
-            // "Can't be countered" (CR 101.2) is lowered by no family yet: its
-            // `COUNTER` reader lands with M1L-16d, so the ability refuses.
-            Ability::CantBeCountered => return Err("engine:cant be countered".into()),
+            Ability::CantBeCountered => row.cant_be_countered = true, // CR 101.2
             a @ (Ability::ColourIndicator(_)
             | Ability::CounterBand(_)
             | Ability::EntersPrepared) => {
@@ -618,7 +618,7 @@ pub(crate) fn compile_with(
         colours,
         power: c.pt.map_or(0, |p| p.0),
         toughness: c.pt.map_or(0, |p| p.1),
-        mana_value: c.cost.map_or(0, |m| m.value()),
+        mana_value: c.cost.map_or(0, colours::mana_value),
         subtypes,
         cost,
         no_cost: c.cost.is_none(),
@@ -664,24 +664,7 @@ fn land_types(c: &Card) -> u8 {
 
 /// The WUBRG bits of a mana cost's coloured symbols (fixed pips + side-list).
 fn cost_colours(m: &gx_ir::cost::ManaCost) -> u8 {
-    m.colour_mask()
-}
-
-/// Whether ability `a` is the intrinsic mana ability of one of the basic
-/// land types in `lands` (CR 305.6): `{T}` for one mana of that type's
-/// colour, which is reminder text and gives no identity (CR 903.4c).
-fn intrinsic(a: &Ability, lands: u8) -> bool {
-    use gx_ir::effect::Effect;
-    let Ability::Activated { cost, body, .. } = a else {
-        return false;
-    };
-    match body.effects.as_slice() {
-        [Effect::AddMana(v)] if cost.parts == [CostPart::Tap] => match v.as_slice() {
-            [(m, 1)] => (*m as u8) < 5 && lands & 1 << (*m as u8) != 0,
-            _ => false,
-        },
-        _ => false,
-    }
+    colours::cost_mask(m)
 }
 
 /// The mana colours a face's abilities and spell effect could add, WUBRG bits, past its
@@ -694,7 +677,7 @@ fn produced(c: &Card, choices: bool) -> u8 {
     use gx_ir::effect::{Effect, Mana};
     let lands = land_types(c);
     let mut out = 0u8;
-    for a in c.abilities.iter().filter(|a| !intrinsic(a, lands)) {
+    for a in c.abilities.iter().filter(|a| !colours::intrinsic(a, lands)) {
         if let Ability::Activated { body, .. }
         | Ability::Triggered { body, .. }
         | Ability::Spell(body) = a

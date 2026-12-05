@@ -7,6 +7,10 @@ use super::hooks::Hooks;
 
 group! {
     M1Z4;
+    /// "Unless the host's controller is the monarch" reads "unless some
+    /// player is the monarch" (CR 726.2, 726.5): the static applies only
+    /// while a monarch exists, whoever it is.
+    HostMonarchReadsAnyMonarch,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -15,10 +19,14 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::HostMonarchReadsAnyMonarch,
+    &["726.2", "611.3a"],
+    &["an-aura-stops-untapping-unless-its-hosts-controller-is-the-monarch"],
+)];
 
 /// The module (or mechanism) each wrong engine breaks.
-pub const HOMES: &[(M, &str)] = &[];
+pub const HOMES: &[(M, &str)] = &[(M::HostMonarchReadsAnyMonarch, "gx-view::ce::cond")];
 
 /// The snapshot and hook plan of one of this group's wrong engines
 /// (`HookPlan::of`): every snapshot and both `ext` hooks until the lane

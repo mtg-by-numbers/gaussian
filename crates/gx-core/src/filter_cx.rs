@@ -52,6 +52,8 @@ pub(crate) fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
             0
         },
         protector: crate::chosen::protector_cx(cx.g, f, source),
+        // CR 510.2: the source's damage seats, read only for the history atom.
+        mark: crate::target::mark_of(cx.g, f, source),
         ..FilterCx::default()
     };
     // CR 607.2: the ability's source's own choice, read only for an atom that

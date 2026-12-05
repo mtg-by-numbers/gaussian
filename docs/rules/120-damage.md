@@ -102,7 +102,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 120.2 | Any object can deal damage | `gx-core::exec` `DEAL_DAMAGE`; a target object as the source is `gx_ir::effect::Effect::DamageFrom`, lowered by `gx-front::lower::ability` and compiled by `gx-compile::routine` into that object's target register | `op` | follows |
 | 120.2a | Combat damage equals power, in the combat damage step | `gx-core::control::combat::damage` (one `exec::damage` row per assignment) | `frame` | follows |
 | 120.2b | A spell or ability names the source of its damage | `gx-compile::routine` source operand: `ctx.self` for the ability itself, the target's register for `gx_ir::effect::Effect::DamageFrom` | `compile` | follows |
-| 120.3 | Results depend on recipient and on source and recipient characteristics | `gx-core::exec` `DEAL_DAMAGE` results stage; `gx_ir::effect::Effect::DamageFrom` names the object whose characteristics apply; a damage trigger tests the source and the recipient, and reads the amount it was dealt as `ctx.event_n` (`trigger::dmgtrig`) | `op` | follows |
+| 120.3 | Results depend on recipient and on source and recipient characteristics | `gx-core::exec` `DEAL_DAMAGE` results stage; `gx_ir::effect::Effect::DamageFrom` names the object whose characteristics apply; a damage trigger tests the source and the recipient, and reads the amount it was dealt as `ctx.event_n` (`trigger::dmgtrig`); damage to "the player or planeswalker it's attacking" is `Recipient::AttackedBy` (`gx-front::lower::lanes::m1_z10`, `gx-compile::routine::m1z_10`: a `GET` of `prop::ATTACKED`, `gx-core::exec::attacked_by`, the attacker's attack target when the ability resolves, then `DEAL_DAMAGE` with the attacker as the source), reading nothing for an attacker removed from combat, a battle or a departed planeswalker | `op` | follows |
 | 120.3a | Player, no infect: loses life | results stage, `LoseLife` | `event` | follows |
 | 120.3b | Player, infect: poison counters | results stage, `AddCounters` poison | `event` | follows |
 | 120.3c | Planeswalker: loyalty counters removed | results stage, `RemoveCounters` loyalty | `event` | follows |
@@ -150,6 +150,9 @@ case fall out of the structure without a special case.
 
 ## Scenarios
 
+<details>
+<summary>Scenarios that prove these rules</summary>
+
 | Scenario | Proves |
 |---|---|
 | Lifelink and infect source hits a player: poison, no life loss, controller gains life | 120.3b, 120.3f |
@@ -157,3 +160,6 @@ case fall out of the structure without a special case.
 | Prevent all damage from a source with lifelink: no life gained, no damage trigger | 120.4b, 120.8 |
 | Two attackers deal combat damage to one creature; "excess damage" trigger counts the event batch total | 120.9, 120.10 |
 | Damage to a noncreature artifact from an effect that names it: nothing marked | 120.1a |
+| An attacker deals damage to what it attacks when its ability resolves: a player loses life, a planeswalker loses loyalty, an attacker removed from combat first and an attacker of a battle deal none (CR 608.2b: the recipient the words describe does not exist) (`scenarios/120/an-attacker-deals-damage-to-what-it-is-attacking.scn`) | 120.3, 506.3, 508.1b |
+
+</details>

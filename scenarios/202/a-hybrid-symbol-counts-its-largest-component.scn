@@ -1,0 +1,26 @@
+# When calculating the mana value of an object with a hybrid mana symbol in
+# its mana cost, the largest component of each hybrid symbol is used
+# (CR 202.3f), read from real cards: five {2/c} symbols are 2 each, so 10,
+# and three {a/b} symbols are 1 each, so 3.
+scenario a-hybrid-symbol-counts-its-largest-component
+cites 202.3f
+source cr-rule 202.3f
+seats 4
+format commander
+tag cost mana-value oracle
+def "Five Hued Scarecrow" oracle 70034860-5198-421f-871d-7c1676337b6e
+def "Twin Hue Faerie" oracle 12a9a9a4-6b8c-48a1-833f-457a7ece8e7e
+
+[setup]
+card p1 battlefield "Five Hued Scarecrow" as @two
+card p1 battlefield "Twin Hue Faerie" as @pair
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+mana-value @two 10
+mana-value @pair 3

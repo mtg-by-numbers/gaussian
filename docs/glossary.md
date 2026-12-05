@@ -620,7 +620,7 @@ The catalogue in [03](hld/03-events-journal.md), by event group: 82 kinds below 
 | choice | `ChoiceMade`, `SetDecision` |
 | control | `FramePush`, `FramePop`, `FrameSet`, `SbaChecked`, `EmptyBatch`, `MarkOpen`, `MarkClose`, `SaveLine` |
 | turn | `TurnBegin`, `StepBegin`, `StepEnd`, `PriorityTo`, `AddTurn`, `AddStep`, `SkipNext`, `DropTurn` |
-| combat | `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat`, `CombatSnap` |
+| combat | `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat`, `CombatSnap`, `ReselectAttack` |
 | effect | `CeAdd`, `CeEnd`, `ShieldUse`, `DelayedAdd`, `DelayedEnd`, `TriggerPend`, `TriggerPut`, `LinkSet`, `LinkClear`, `ShieldEnd`, `PendingLki`, `ShieldAdd`, `TargetLki`, `GroupLki`, `SourceLki` |
 | random | `Chance` |
 | game | `SeatLeaves`, `GameOver`, `Restart`, `GameSetup`, `TailOwed` |

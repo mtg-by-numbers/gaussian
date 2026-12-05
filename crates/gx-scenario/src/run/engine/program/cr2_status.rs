@@ -5,15 +5,15 @@
 //! words (`dsl::words::cr2_status::TRIGGERS`).
 
 use super::{ABILITIES, Ids, Row, ScenarioProgram, TRIGGER_ROUTINES, TriggerWord, routine, words};
-use crate::dsl::{Def, LayerScope};
+use crate::dsl::{Def, LayerScope, Where};
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::core_word::M as W;
 use crate::run::engine::mutant::cr2_status::M;
 use gx_core::control::combat::require::{
     OBJ_SUSPECT, RING_BEARER, RING_TEMPT_ACT, RING_TEMPT_STEP, SUSPECT,
 };
-use gx_prog::filter::MAX_WORDS;
-use gx_prog::spell::{Cond, On, cond, seat};
+use gx_prog::filter::{MAX_WORDS, cmp, prop};
+use gx_prog::spell::{Cond, Leg, On, cond, leg, seat};
 use gx_view::ce::part::{Filter, Op, Part, Static, layer, static_cond, zone_bit};
 use gx_view::chars::{ch_flag, kw};
 use gx_view::sba_cand::ty;
@@ -90,6 +90,7 @@ pub(super) fn row(
         }
     }
     dynamic_conds(d, mutation, row);
+    life_legs(d, mutation, row);
     if d.cr2_status.suspect && d.effects.list.is_empty() && d.does.is_none() {
         // Duration code 3 (`WHILE_ON_BATTLEFIELD`, CR 701.60a); mutant ends at cleanup (1).
         let until = if mutation == Mutation::Cr2Status(M::SuspectEndsAtEot) {
@@ -133,6 +134,28 @@ pub(super) fn row(
     Ok(())
 }
 
+/// `activate-only-if-life-over-start N`: the ability's `REQUIRES_CONTROL` leg
+/// with the life flag, as `gx-compile` writes `ActCond::LifeAtLeastAboveStart`
+/// (CR 602.5, 119.1); `LifeGateIgnored` writes none, and neither does the
+/// engine that drops every "activate only if" restriction (`RestrictionDropped`).
+fn life_legs(d: &Def, mutation: Mutation, row: &mut Row) {
+    if matches!(
+        mutation,
+        Mutation::LifeGateIgnored | Mutation::RestrictionDropped
+    ) {
+        return;
+    }
+    for &(i, n) in &d.cr2_status.life_legs {
+        if let Some(a) = row.abilities.get_mut(i) {
+            a.legs.push(Leg {
+                kind: leg::REQUIRES_CONTROL,
+                n: leg::LIFE_ABOVE_START | u16::from(n),
+                filter: gx_prog::filter::Filter::ANY,
+            });
+        }
+    }
+}
+
 /// The dynamic static conditions of def `d` (CR 611.3a): `while-untapped`
 /// (`SOURCE_UNTAPPED`), `while-attacking` (`SOURCE_ATTACKING`),
 /// `while-your-turn` (`DURING_YOUR_TURN`, CR 102.1),
@@ -151,7 +174,8 @@ fn has_dynamic(d: &Def) -> bool {
         && w.controls_statics.is_empty()
         && w.commander_statics.is_empty()
         && w.life_statics.is_empty()
-        && w.start_life_statics.is_empty())
+        && w.start_life_statics.is_empty()
+        && w.host_monarch_statics.is_empty())
 }
 
 fn dynamic_conds(d: &Def, mutation: Mutation, row: &mut Row) {
@@ -228,7 +252,17 @@ fn dynamic_conds(d: &Def, mutation: Mutation, row: &mut Row) {
         .start_life_statics
         .iter()
         .map(|&(idx, n)| (idx, (over_start, (0, n))));
-    for (idx, (code, a)) in all.chain(lives).chain(starts) {
+    // The mutant reads the old "some player is the monarch" test (CR 726.5)
+    // for the host's controller.
+    let hosts = w.host_monarch_statics.iter().map(|&(idx, is)| {
+        let code = match (is, mutation == Mutation::HostMonarchReadsAnyMonarch) {
+            (_, true) => static_cond::MONARCH,
+            (true, false) => static_cond::HOST_CONTROLLER_MONARCH,
+            (false, false) => static_cond::HOST_CONTROLLER_NOT_MONARCH,
+        };
+        (idx, (code, (0, 0)))
+    });
+    for (idx, (code, a)) in all.chain(lives).chain(starts).chain(hosts) {
         if let (Some(cell), Some(arg)) = (
             row.static_conds.get_mut(off + idx),
             row.static_args.get_mut(off + idx),
@@ -316,15 +350,85 @@ fn link_anchors(
     Ok(())
 }
 
+/// The trigger-time test of `if-opponent-more-life`, `if-opponent-more` and
+/// `if-highest-mana-value` (CR 603.4), as `gx-compile` writes it, on every
+/// triggered ability of the def: `OPP_MORE_LIFE`, `OPP_MORE_COUNT` (the filter
+/// read with each seat as "you") or `HIGHEST_OF` (the greatest mana value).
+/// `InterveningOnResolveOnly` writes none; the lane's wrong engines swap the
+/// kind for one that never holds (`VersusNeverHolds`), for the controller's
+/// own count (`OppCountReadsController`), or the set a controller's own
+/// objects only (`HighestOnlyYours`).
+fn link_versus(
+    p: &mut ScenarioProgram,
+    defs: &[&Def],
+    ids: &mut Ids,
+    mutation: Mutation,
+) -> Result<(), (usize, String)> {
+    if mutation == Mutation::InterveningOnResolveOnly {
+        return Ok(());
+    }
+    for (i, d) in defs.iter().enumerate() {
+        let w = &d.cr2_status;
+        let (kind, fw, value) = if w.opp_more_life {
+            (cond::OPP_MORE_LIFE, None, 0)
+        } else if let Some(f) = &w.opp_more {
+            (cond::OPP_MORE_COUNT, Some(f), 0)
+        } else if let Some(f) = &w.highest {
+            (cond::HIGHEST_OF, Some(f), i16::from(prop::MANA_VALUE))
+        } else {
+            continue;
+        };
+        let filter = match fw {
+            Some(f) => {
+                let mut ws: Vec<&Where> = f.wheres.iter().collect();
+                if mutation == Mutation::HighestOnlyYours {
+                    ws.push(&Where::YouControl);
+                }
+                words::filter(f.types, &ws, zone_bit::BATTLEFIELD, ids, mutation)
+                    .map_err(|e| (i, e))?
+            }
+            None => gx_prog::filter::Filter::ANY,
+        };
+        let c = match (mutation, kind) {
+            (Mutation::VersusNeverHolds, _) => Cond {
+                kind: cond::LIFE,
+                cmp: cmp::LT,
+                value: i16::MIN,
+                ..Cond::NONE
+            },
+            (Mutation::OppCountReadsController, cond::OPP_MORE_COUNT) => Cond {
+                kind: cond::COUNT,
+                filter,
+                cmp: cmp::GT,
+                value: 0,
+            },
+            _ => Cond {
+                kind,
+                filter,
+                cmp: 0,
+                value,
+            },
+        };
+        for k in 0..d.triggered.len() {
+            let rid = TRIGGER_ROUTINES + (i * ABILITIES + k) as u16;
+            if p.conds.insert(rid, c).is_some() {
+                return Err((i, "the trigger already has a condition".into()));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The `status` lane's links between rows, after every row is built.
 pub(super) fn link(
     p: &mut ScenarioProgram,
     defs: &[&Def],
-    _ids: &mut Ids,
+    ids: &mut Ids,
     mutation: Mutation,
 ) -> Result<(), (usize, String)> {
     link_ascend(p, defs, mutation);
     link_anchors(p, defs, mutation)?;
+    link_versus(p, defs, ids, mutation)?;
     let any_filter = Filter::default();
     for (i, d) in defs.iter().enumerate() {
         let rid = u16::try_from(i + 1).unwrap_or(u16::MAX);

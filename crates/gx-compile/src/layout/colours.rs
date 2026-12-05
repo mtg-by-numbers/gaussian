@@ -1,13 +1,44 @@
 //! The colours of the mana symbols in a card's abilities (CR 903.4), for
-//! [`super::identity`].
+//! [`super::identity`], and a printed mana cost's colours and mana value
+//! (CR 202.2d, 202.3f, 202.3g).
 
 use gx_ir::ability::Ability;
 use gx_ir::casting::{Casting, FlashCost};
-use gx_ir::cost::CostPart;
+use gx_ir::cost::{CostPart, FlexList, FlexPip, ManaCost};
 use gx_ir::effect::Body;
 use gx_ir::keyword::Keyword;
 
 use super::cost_colours;
+
+/// The WUBRG bits of a mana cost: its coloured pips and every colour of its
+/// hybrid and Phyrexian symbols (CR 202.2d).
+pub(super) fn cost_mask(m: &ManaCost) -> u8 {
+    if crate::toggle::on("hybrid-symbols-give-no-colour") {
+        return ManaCost {
+            flex: FlexList::EMPTY,
+            ..*m
+        }
+        .colour_mask();
+    }
+    m.colour_mask()
+}
+
+/// A printed mana cost's mana value, X as 0: each hybrid symbol is its
+/// largest component (CR 202.3f) and each Phyrexian symbol is 1 (CR 202.3g).
+pub(super) fn mana_value(m: ManaCost) -> u8 {
+    let of = |f: fn(&FlexPip) -> bool| u8::try_from(m.flex.iter().filter(f).count()).unwrap_or(0);
+    if crate::toggle::on("hybrid-mana-value-smallest") {
+        return m
+            .value()
+            .saturating_sub(of(|p| matches!(p, FlexPip::TwoGeneric(_))));
+    }
+    if crate::toggle::on("phyrexian-mana-value-zero") {
+        return m.value().saturating_sub(of(|p| {
+            !matches!(p, FlexPip::Hybrid(..) | FlexPip::TwoGeneric(_))
+        }));
+    }
+    m.value()
+}
 
 pub(super) fn parts_colours(parts: &[CostPart]) -> u8 {
     parts
@@ -69,5 +100,25 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
         // CR 204.2, 903.4: a colour indicator's colours count.
         Ability::ColourIndicator(bits) => *bits & 0x1F,
         _ => 0,
+    }
+}
+
+/// Whether ability `a` is the intrinsic mana ability of one of the basic
+/// land types in `lands` (CR 305.6): `{T}` for one mana of that type's
+/// colour, which is reminder text and gives no identity (CR 903.4c).
+pub(super) fn intrinsic(a: &Ability, lands: u8) -> bool {
+    if crate::toggle::on("reminder-mana-ability-counts") {
+        return false;
+    }
+    use gx_ir::effect::Effect;
+    let Ability::Activated { cost, body, .. } = a else {
+        return false;
+    };
+    match body.effects.as_slice() {
+        [Effect::AddMana(v)] if cost.parts == [CostPart::Tap] => match v.as_slice() {
+            [(m, 1)] => (*m as u8) < 5 && lands & 1 << (*m as u8) != 0,
+            _ => false,
+        },
+        _ => false,
     }
 }

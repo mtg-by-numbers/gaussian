@@ -82,7 +82,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 202.2a | The five colours and their symbols | `gx-compile::layout` face colours from the cost (`layout.rs:621`, WUBRG bits); scenario harness mirrors it in `program/face.rs` | `table` | follows |
 | 202.2b | No coloured symbol: colourless | `gx-compile::layout` face colours from the cost (`layout.rs:621`, zero bits -> colourless); scenario harness mirrors it in `program/face.rs` | `compile` | follows |
 | 202.2c | Several colours: multicoloured | `gx-compile::layout` face colours from the cost (`layout.rs:621`, bit 6) and `gx-view::chars` multicoloured signature bit; scenario harness mirrors it in `program/face.rs` | `view` | follows |
-| 202.2d | Hybrid and Phyrexian symbols give all their colours | `gx-compile::layout` | `compile` | follows |
+| 202.2d | Hybrid and Phyrexian symbols give all their colours | `gx-front::lower::ability::mana_cost` lowers the symbols to the cost's flex side-list; `gx-compile::layout::colours::cost_mask` reads them | `compile` | follows |
 | 202.2e | Colour indicator | `gx-compile::layout` face colours include the indicator | `compile` | follows |
 | 202.2f | Effects change colour | `gx-view::ce` layer 5 | `view` | follows |
 | 202.3 | Mana value | `gx-view::chars` mana value | `view` | partial: subrule gaps |
@@ -91,8 +91,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 202.3c | A melded permanent: the sum of its two front faces | `gx-view::chars` reads both pieces' card definitions | `view` | follows |
 | 202.3d | A split card off the stack or fused: combined costs | `gx-view::chars::copy` `layer0` (`copy.rs:34`) reads the face per layout and zone | `view` | follows |
 | 202.3e | X is 0 off the stack, the announced value on it | `gx-view::chars::base` `stack_mana_value` (`base.rs:79`) adds `cast_x` for spells on the stack | `view` | follows |
-| 202.3f | Hybrid: the largest component | `gx-compile::layout` precomputed face mana value | `compile` | follows |
-| 202.3g | Phyrexian symbols count 1 | `gx-compile::layout` precomputed face mana value | `compile` | follows |
+| 202.3f | Hybrid: the largest component | `gx-front::lower::ability::mana_cost` lowers `{2/c}` to a two-generic pip; `gx-compile::layout::colours::mana_value` precomputes the face mana value | `compile` | follows |
+| 202.3g | Phyrexian symbols count 1 | `gx-front::lower::ability::mana_cost` lowers the symbol; `gx-compile::layout::colours::mana_value` precomputes the face mana value | `compile` | follows |
 | 202.4 | Additional costs are not part of the mana cost | `gx-core::cost` keeps additional costs apart from the face's mana cost; `gx-view::chars::base` reads `face.mana_value` without them | `op` | follows |
 | 203 | Group title | none | `definition` | none |
 | 203.1 | The illustration has no game effect | none: printed-card detail, no game effect | `definition` | n/a |

@@ -11,6 +11,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+use crate::ability::Step;
 use crate::filter::{Filter, ObjRef, PlayerRef, Prop};
 use crate::value::{Cmp, Value};
 
@@ -63,6 +64,11 @@ pub enum Cond {
     /// The object the trigger's event is about passes the filter, read as it
     /// was when the event occurred (CR 603.2, 608.2h).
     EventSubjectIs(Filter),
+    // M1Z-8 (seam M1-combat)
+    /// The game is in this step (CR 500.1): "when this enters during the
+    /// declare attackers step", wrapped in [`Cond::OnEvent`] so it is tested
+    /// when the event occurs (CR 603.2, 603.4).
+    DuringStep(Step),
 }
 
 /// What a player has more of than another (CR 603.4): their life total, or

@@ -135,6 +135,15 @@ pub mod static_cond {
     /// `chars::Walk::cond_holds` against the walk's layer-2 controller and the
     /// header's active seat.
     pub const DURING_YOUR_TURN: u8 = 11;
+    /// Applies only while the controller of the static's host (the object its
+    /// source is attached to) is the monarch (CR 726.2, 611.3a): read off the
+    /// host's controller and the monarch designation in each `ce` build, as
+    /// [`SOURCE_UNTAPPED`] reads its facet; with no host it never holds.
+    pub const HOST_CONTROLLER_MONARCH: u8 = 12;
+    /// Applies only while the controller of the static's host is not the
+    /// monarch (CR 726.2, 726.3, 611.3a): true while nobody is; with no host
+    /// it never holds.
+    pub const HOST_CONTROLLER_NOT_MONARCH: u8 = 13;
     /// The first dynamic code: codes at or above it read board state
     /// (`Program::has_dynamic_static_conds`). [`UNLESS_OTHER_POWER`] is above
     /// it but is not dynamic: its result never changes during a layer build.

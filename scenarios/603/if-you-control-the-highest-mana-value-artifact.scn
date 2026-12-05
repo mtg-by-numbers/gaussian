@@ -1,0 +1,58 @@
+# "At the beginning of your end step, if you control the artifact with the
+# highest mana value or tied, draw a card": the greatest mana value among all
+# artifacts on the battlefield is found, and the controller must control one
+# with it (603.4, as the end step begins). With the controller's mana value 3
+# tied by p2's, the ability triggers: ties count. When p2 then brings an
+# artifact of mana value 5, the controller's 3 is no longer the highest, so the
+# next end step does not trigger it.
+scenario if-you-control-the-highest-mana-value-artifact
+cites 603.4
+source cr-rule 603.4
+seats 4
+format duel
+tag trigger flow multiplayer
+def "Tally Engine" artifact cost {2} triggered end "DRAW ctx.controller, #1; RET" if-highest-mana-value "artifact"
+def "Gear Drone" artifact cost {3}
+def "Rust Hulk" artifact cost {3}
+def "Grand Idol" artifact cost {5}
+
+[setup]
+card p1 battlefield "Tally Engine"
+card p1 battlefield "Gear Drone"
+card p2 battlefield "Rust Hulk"
+card p2 hand "Grand Idol" as @idol
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+# Mana value 3 for p1's Drone, tied with p2's Hulk: the highest, tied.
+[actions]
+p1 pass-to p1 end
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+
+# p2 brings the artifact of mana value 5 in its upkeep; p1 has drawn for its
+# own turn (hand 2) and the next end step does not trigger.
+[actions]
+p1 pass-to p2 upkeep
+p2 op MOVE @idol battlefield
+p1 pass-to p1 end
+
+[expect]
+decision p1 priority end
+count p2 library 8
+events TriggerPend 1
+count p1 hand 2

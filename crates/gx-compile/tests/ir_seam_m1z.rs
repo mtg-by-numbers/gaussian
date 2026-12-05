@@ -15,10 +15,9 @@ use gx_compile::routine::compile;
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::change::{Amount, Change};
-use gx_ir::effect::{Body, Effect, Recipient};
+use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerSet, Zone};
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
-use gx_ir::value::Value;
 
 /// Asserts a seam refusal: `got` is exactly the variant's own `want`. A
 /// variant that compiles (`None`), even to nothing, or refuses for any other
@@ -69,20 +68,10 @@ fn pump() -> Change {
 /// The static conditions of M1Z-4 and M1Z-5 (CR 726, 607.2a, 611.3a).
 #[test]
 fn static_conditions_refuse() {
-    let cases = [
-        (
-            StaticCond::HostControllerIsMonarch,
-            "engine:host controller is monarch not built",
-        ),
-        (
-            StaticCond::HostControllerNotMonarch,
-            "engine:host controller not monarch not built",
-        ),
-        (
-            StaticCond::LinkedCreatureCard(0),
-            "engine:linked creature card not built",
-        ),
-    ];
+    let cases = [(
+        StaticCond::LinkedCreatureCard(0),
+        "engine:linked creature card not built",
+    )];
     for (c, want) in cases {
         stub(face(static_of(Some(c), pump())), want);
     }
@@ -101,32 +90,12 @@ fn linked_changes_refuse() {
     );
 }
 
-/// `Effect::ReselectAttack` (M1Z-7, CR 508.7) and `Effect::TapAnyNumber`
-/// (M1Z-9, CR 118.12, 701.26a).
+/// `Effect::ReselectAttack` (M1Z-7, CR 508.7).
 #[test]
 fn effects_refuse() {
     stub(
         refusal(Effect::ReselectAttack(ObjRef::Source)),
         "engine:reselect attack not built",
-    );
-    stub(
-        refusal(Effect::TapAnyNumber {
-            set: ObjSet::One(ObjRef::Source),
-            bind: 0,
-        }),
-        "engine:tap any number not built",
-    );
-}
-
-/// `Recipient::AttackedBy` (M1Z-10, CR 120.3, 506.3).
-#[test]
-fn attacked_by_recipient_refuses() {
-    stub(
-        refusal(Effect::Damage {
-            to: Recipient::AttackedBy(ObjRef::Source),
-            amount: Value::Fixed(1),
-        }),
-        "engine:attacked by recipient not built",
     );
 }
 
@@ -144,9 +113,9 @@ fn attacked_controller_filter_refuses() {
 }
 
 /// `Effect::SacrificeN` (M1L-21b, CR 701.21a): "each player sacrifices two
-/// creatures" refuses by name until its lane builds it.
+/// creatures" compiles (M1L-21b built it).
 #[test]
-fn sacrifice_n_refuses() {
+fn sacrifice_n_compiles() {
     let got = refusal(Effect::SacrificeN {
         players: PlayerSet::All,
         set: ObjSet::Zone {
@@ -156,6 +125,5 @@ fn sacrifice_n_refuses() {
         },
         count: 2,
     });
-    assert!(got.is_some(), "a sacrifice of N compiles before its lane");
-    stub(got, "engine:sacrifice n not built");
+    assert_eq!(got, None, "a sacrifice of N compiles");
 }

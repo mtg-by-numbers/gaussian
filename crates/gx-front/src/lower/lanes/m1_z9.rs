@@ -1,13 +1,284 @@
-//! `gx-front::lower::lanes::m1_z9`: the M1Z-9 lane's lowering. Seam stub
-//! (SEAM-M1): the lane fills [`KINDS`] and [`HOOKS`] here and keeps its
-//! lowering in this one file (a new `src` file needs a row in the shared
-//! `cache::LOWER_SOURCES`); no shared lowering file changes.
+//! `gx-front::lower::lanes::m1_z9`: the M1Z-9 lane's lowering. "You may tap
+//! any number of untapped [permanents] you control" as an effect resolves,
+//! the number tapped then used by the rest of the body (CR 118.12, 701.26a,
+//! 608.2c).
+//!
+//! The release spells it as an optional `PayCost` whose one cost part taps
+//! "any number" of a set, then `If PaymentChosen` over the rest of the
+//! body, which opens with `BindValue(b, CountObjects(CostObjects{Resolution,
+//! Performed}))` and reads `BoundValue(b)`. The lane works at the
+//! `triggered` hook: it reads the exact shape, lets the shared lowering lower
+//! a body with the payment read as a plain `SetTapped` of that set and the
+//! `If` and the `BindValue` dropped, then turns that one `Tap` into
+//! [`Effect::TapAnyNumber`], whose number is bound to register `b`.
+//!
+//! Dropping `If PaymentChosen` is sound only because a payment of none (the
+//! controller taps zero) leaves every instruction under it unobservable: the
+//! lane takes only a pump whose power and toughness are `BoundValue(b)` or 0
+//! (+0/+0 changes nothing) and damage of `BoundValue(b)` (CR 120.8: an object
+//! dealt 0 damage was not dealt damage, so there is no event). Any other
+//! instruction under the `If` keeps the shared refusal.
+//!
+//! The census kinds of the shape (`Count::AnyNumber`, `PaymentRef::Resolution`,
+//! `CostObjectView::Performed`) are exempted only inside an ability this lane
+//! lowers ([`exempt`]); a `CostObjects` read anywhere else keeps its refusal.
 
-use super::Hooks;
+use super::super::{args, kind, shape};
+use super::{Answer, Hooks};
+use crate::json::Value;
+use crate::lower::ability::triggered as shared_triggered;
+use gx_ir::ability::Ability;
+use gx_ir::effect::Effect;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &[];
 
-/// This lane's hooks: each set hook is asked before the shared lowering,
-/// and its `None` leaves today's lowering and refusal.
-pub const HOOKS: Hooks = Hooks::NONE;
+/// This lane's hooks: a triggered ability that taps any number as it
+/// resolves, and the census exemption for that one shape.
+pub const HOOKS: Hooks = Hooks {
+    triggered: Some(triggered),
+    exempt: Some(exempt),
+    ..Hooks::NONE
+};
+
+/// What the lane read: where the `PayCost` and its `If` are, the tapped set,
+/// the payment's result id and the register bound to the number tapped.
+struct Plan<'a> {
+    at: usize,
+    set: &'a Value,
+    result: &'a Value,
+    bind: u8,
+    rest: &'a [Value],
+}
+
+fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
+    v.get(k).unwrap_or(&Value::Null)
+}
+
+fn instructions(b: &Value) -> &[Value] {
+    field(b, "instructions").arr().unwrap_or(&[])
+}
+
+/// The set of the one "tap any number" cost part of a `PayCost` `a`.
+fn tapped_set(a: &Value) -> Option<&Value> {
+    if kind(field(a, "player")) != Some("AbilityController")
+        || !matches!(a.get("optional"), Some(Value::Bool(true)))
+    {
+        return None;
+    }
+    let [part] = field(field(a, "cost"), "parts").arr()? else {
+        return None;
+    };
+    let tap = part.get("ChangeTapState")?;
+    if !matches!(tap.get("tapped"), Some(Value::Bool(true)))
+        || !matches!(tap.get("symbol"), Some(Value::Bool(false)))
+    {
+        return None;
+    }
+    let [sel] = field(tap, "selections").arr()? else {
+        return None;
+    };
+    (field(sel, "choose").str() == Some("AnyNumber") && kind(field(sel, "objects")) == Some("Zone"))
+        .then(|| field(sel, "objects"))
+}
+
+/// `BoundValue(b)` as a number.
+fn bound(v: &Value, b: u8) -> bool {
+    kind(v) == Some("BoundValue") && args(v).int() == Some(i64::from(b))
+}
+
+/// A number that is `BoundValue(b)` or the constant 0.
+fn bound_or_zero(v: &Value, b: u8) -> bool {
+    bound(v, b) || (kind(v) == Some("Constant") && args(v).int() == Some(0))
+}
+
+/// Whether instruction `i` is unobservable with a count of zero: a pump of
+/// `BoundValue(b)` (or 0) only, or damage of `BoundValue(b)` (CR 120.8).
+fn zero_safe(i: &Value, b: u8) -> bool {
+    if kind(i) != Some("Effect") {
+        return false;
+    }
+    let op = field(args(i), "operation");
+    let a = args(op);
+    match kind(op) {
+        Some("CreateContinuousEffect") => {
+            let changes = field(a, "changes").arr().unwrap_or(&[]);
+            !changes.is_empty()
+                && changes.iter().all(|c| {
+                    kind(c) == Some("Pump")
+                        && bound_or_zero(field(args(c), "power"), b)
+                        && bound_or_zero(field(args(c), "toughness"), b)
+                })
+        }
+        Some("DealDamage") => bound(field(a, "amount"), b),
+        _ => false,
+    }
+}
+
+/// The `BindValue` of the count of the permanents the payment tapped.
+fn bound_count(i: &Value, result: &Value) -> Option<u8> {
+    if kind(i) != Some("Effect") {
+        return None;
+    }
+    let op = field(args(i), "operation");
+    if kind(op) != Some("BindValue") {
+        return None;
+    }
+    let count = field(args(op), "value");
+    let set = args(count);
+    let c = args(set);
+    let ok = kind(count) == Some("CountObjects")
+        && kind(set) == Some("CostObjects")
+        && field(c, "component")
+            .arr()
+            .is_some_and(|v| v.len() == 1 && v[0].int() == Some(0))
+        && field(field(c, "payment"), "Resolution") == result
+        && field(c, "phase").str() == Some("Before")
+        && field(c, "view").str() == Some("Performed");
+    ok.then(|| field(args(i), "result").int())
+        .flatten()
+        .and_then(|n| u8::try_from(n).ok())
+}
+
+/// The shape in the body `b` of a triggered ability, if it is exactly one.
+fn plan(b: &Value) -> Option<Plan<'_>> {
+    let ins = instructions(b);
+    let at = ins.iter().position(|i| {
+        kind(i) == Some("Effect")
+            && kind(field(args(i), "operation")) == Some("PayCost")
+            && tapped_set(args(field(args(i), "operation"))).is_some()
+    })?;
+    let pay = &ins[at];
+    let set = tapped_set(args(field(args(pay), "operation")))?;
+    let result = field(args(pay), "result");
+    let iff = ins.get(at + 1)?;
+    if kind(iff) != Some("If") {
+        return None;
+    }
+    let a = args(iff);
+    let cond = field(a, "condition");
+    if kind(cond) != Some("PaymentChosen")
+        || args(cond) != result
+        || !instructions(field(a, "otherwise")).is_empty()
+    {
+        return None;
+    }
+    let then = instructions(field(a, "then"));
+    let (first, rest) = then.split_first()?;
+    let bind = bound_count(first, result)?;
+    rest.iter().all(|i| zero_safe(i, bind)).then_some(Plan {
+        at,
+        set,
+        result,
+        bind,
+        rest,
+    })
+}
+
+/// The arguments of triggered ability `a` (a presentation wrapper aside).
+fn trigger_args(a: &Value) -> Option<&Value> {
+    match kind(a) {
+        Some("WithPresentation") => trigger_args(field(args(a), "ability")),
+        Some("Triggered") => Some(args(a)),
+        _ => None,
+    }
+}
+
+/// Exempt the shape's own kinds inside the one ability that carries it.
+fn exempt(a: &Value, k: &str) -> bool {
+    matches!(
+        k,
+        "Count::AnyNumber" | "PaymentRef::Resolution" | "CostObjectView::Performed"
+    ) && trigger_args(a).is_some_and(|x| plan(field(x, "body")).is_some())
+}
+
+/// The ability `x` with the shape's instructions read as a plain tap of the
+/// set, the `If` and the `BindValue` gone and the rest of the body in place.
+fn rewrite(x: &Value, p: &Plan<'_>) -> Value {
+    let body = field(x, "body");
+    let ins = instructions(body);
+    let tap = Value::Obj(vec![
+        ("kind".into(), Value::Str("Effect".into())),
+        (
+            "args".into(),
+            Value::Obj(vec![
+                (
+                    "operation".into(),
+                    Value::Obj(vec![
+                        ("kind".into(), Value::Str("SetTapped".into())),
+                        (
+                            "args".into(),
+                            Value::Obj(vec![
+                                ("objects".into(), p.set.clone()),
+                                ("tapped".into(), Value::Bool(true)),
+                            ]),
+                        ),
+                    ]),
+                ),
+                ("result".into(), p.result.clone()),
+            ]),
+        ),
+    ]);
+    let mut out: Vec<Value> = ins.get(..p.at).unwrap_or(&[]).to_vec();
+    out.push(tap);
+    out.extend(p.rest.iter().cloned());
+    out.extend(ins.get(p.at + 2..).unwrap_or(&[]).iter().cloned());
+    let new_body = Value::Obj(vec![("instructions".into(), Value::Arr(out))]);
+    Value::Obj(
+        x.obj()
+            .unwrap_or(&[])
+            .iter()
+            .map(|(k, v)| {
+                if k == "body" {
+                    (k.clone(), new_body.clone())
+                } else {
+                    (k.clone(), v.clone())
+                }
+            })
+            .collect(),
+    )
+}
+
+/// The number of `SetTapped` operations anywhere in `v`.
+fn taps(v: &Value) -> usize {
+    match v {
+        Value::Arr(xs) => xs.iter().map(taps).sum(),
+        Value::Obj(m) => {
+            usize::from(kind(v) == Some("SetTapped"))
+                + m.iter().map(|(_, x)| taps(x)).sum::<usize>()
+        }
+        _ => 0,
+    }
+}
+
+/// A triggered ability that taps any number as it resolves: the shared
+/// lowering of the rewritten ability, its one `Tap` turned into
+/// [`Effect::TapAnyNumber`].
+fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
+    let p = plan(field(x, "body"))?;
+    if taps(field(x, "body")) != 0 {
+        return Some(Err(shape("tap any number beside another tap")));
+    }
+    let bind = p.bind;
+    let x2 = rewrite(x, &p);
+    Some(shared_triggered(&x2, ev).and_then(|a| match a {
+        Ability::Triggered { event, mut body } => {
+            let mut turned = 0;
+            for e in &mut body.effects {
+                if let Effect::Tap(set) = e {
+                    *e = Effect::TapAnyNumber {
+                        set: set.clone(),
+                        bind,
+                    };
+                    turned += 1;
+                }
+            }
+            if turned == 1 {
+                Ok(Ability::Triggered { event, body })
+            } else {
+                Err(shape("tap any number"))
+            }
+        }
+        _ => Err(shape("tap any number outside a trigger")),
+    }))
+}

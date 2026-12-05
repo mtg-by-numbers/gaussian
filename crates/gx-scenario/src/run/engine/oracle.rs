@@ -13,8 +13,11 @@ use super::{Mutation, ScenarioProgram, not_impl, refused};
 use crate::dsl::{Lined, Setup};
 use crate::run::Refusal;
 use gx_bench::real::RealBook;
+use gx_front::ir::filter::{CardType, Supertype};
 use gx_front::lower::{Lowered, index::Index};
 use gx_front::ogram::{self, Release};
+use gx_prog::card::{DeckFacts, Kinds};
+use gx_prog::table::NameId;
 use gx_view::ce::part::Program;
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -40,6 +43,9 @@ pub struct OracleBook {
     names: BTreeMap<String, usize>,
     /// Rows in the book, token faces included: filler cards take ids above.
     rows: u16,
+    /// The deck check's facts of each def, from the compiled card (CR 903.4),
+    /// computed while the wrong compile (if any) is on.
+    facts: Vec<DeckFacts>,
 }
 
 impl Program for Prog {
@@ -120,6 +126,14 @@ impl Prog {
         match self {
             Prog::Scen(_) => 0,
             Prog::Real(b) => b.rows,
+        }
+    }
+
+    /// The deck check's facts of the oracle defs, row by row (none for a scenario table).
+    pub(super) fn deck_facts(&self) -> Option<&[DeckFacts]> {
+        match self {
+            Prog::Scen(_) => None,
+            Prog::Real(b) => Some(&b.facts),
         }
     }
 
@@ -208,12 +222,41 @@ pub(super) fn build(
             .enumerate()
             .map(|(i, d)| (d.item.name.clone(), i))
             .collect();
+        let facts = cards
+            .iter()
+            .enumerate()
+            .map(|(i, l)| facts_of(i, l))
+            .collect();
         Ok(OracleBook {
+            facts,
             book,
             names,
             rows: rows as u16,
         })
     })
+}
+
+/// The deck check's facts of def `i`: identity, produced colours and land
+/// types from the compiler (CR 903.4), kinds from the card's types.
+fn facts_of(i: usize, l: &Lowered) -> DeckFacts {
+    let mut f = gx_compile::layout::deck_facts(NameId(i as u32), &[&l.card]);
+    f.legality = gx_prog::format::Legality::ALL_LEGAL;
+    let has = |s: Supertype| l.card.supertypes.contains(&s);
+    let mut k = 0;
+    if has(Supertype::Legendary) {
+        k |= Kinds::LEGENDARY.0;
+    }
+    if has(Supertype::Basic) {
+        k |= Kinds::BASIC.0;
+    }
+    if l.card.types.contains(&CardType::Creature) {
+        k |= Kinds::CREATURE.0;
+    }
+    if l.card.types.contains(&CardType::Planeswalker) {
+        k |= Kinds::PLANESWALKER.0;
+    }
+    f.kinds = Kinds(k);
+    f
 }
 
 #[cfg(test)]

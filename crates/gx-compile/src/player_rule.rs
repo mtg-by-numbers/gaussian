@@ -11,7 +11,7 @@
 //! | `Rule::NoMaxHandSize` | [`kind::NO_MAX_HAND`] | 402.2 | built |
 //! | `Rule::ExtraLands(n)` | [`kind::EXTRA_LANDS`], `n` more | 305.2 | built (zero refuses `engine:extra lands`) |
 //! | `Change::FlashFor(f)` | [`kind::FLASH_FOR`], filter `f` | 601.3e, 702.8a | built; the filter's own `engine:filter ...` reason passes through |
-//! | `Rule::Hexproof` | [`kind::HEXPROOF`] | 702.11c | refuses `engine:player hexproof` (M1L-16e) |
+//! | `Rule::Hexproof` | [`kind::HEXPROOF`] | 702.11c | built |
 //!
 //! The subject must be the source's controller ("you"): the reader walks the
 //! permanents a seat controls, so a rule for another seat or for every seat
@@ -49,7 +49,11 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
     Ok(match c {
         Change::Rule(x) => match **x {
             Rule::NoMaxHandSize => PlayerRule {
-                kind: kind::NO_MAX_HAND,
+                kind: if crate::toggle::on("no-max-hand-grants-nothing") {
+                    kind::NONE
+                } else {
+                    kind::NO_MAX_HAND
+                },
                 ..PlayerRule::NONE
             },
             Rule::ExtraLands(n) if n > 0 => PlayerRule {
@@ -60,10 +64,10 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
             // Zero more lands is no rule: the compile refuses rather than
             // serve a row the reader would count.
             Rule::ExtraLands(_) => return Err("engine:extra lands".to_owned()),
-            // The reader of this one lands with its own follow-up brief (the
-            // table above): until then the rule refuses by name rather than
-            // serve a row no reader consults.
-            Rule::Hexproof => return Err("engine:player hexproof".to_owned()),
+            Rule::Hexproof => PlayerRule {
+                kind: kind::HEXPROOF,
+                ..PlayerRule::NONE
+            },
             _ => return Err("engine:player rule scope".to_owned()),
         },
         Change::FlashFor(f) => PlayerRule {
