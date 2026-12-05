@@ -383,7 +383,7 @@ fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     if !subject_ok(g, d, prog, e, at, ctl) {
         return EntryMatch::None;
     }
-    let is_batch = e.flags & flags::BATCH != 0;
+    let is_batch = e.flags & flags::BATCH != 0 && !gx_state::mutant::on("batch-trigger-per-event");
     let is_once = e.flags & flags::ONCE != 0;
     if is_batch || is_once || e.flags & flags::ONCE_EACH_TURN != 0 {
         if batch_in_pending(g, e, batch) {

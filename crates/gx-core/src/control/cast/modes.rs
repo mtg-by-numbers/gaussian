@@ -73,6 +73,9 @@ fn modal_range<G: EmitStore + ?Sized>(
     spell: &Spell<'_>,
     o: ObjRef,
 ) -> Picked {
+    if gx_state::mutant::on("modal-range-takes-every-target") {
+        return Picked::all(spell.targets.len());
+    }
     Picked::of(pick::Ranges::new(
         prog.mode_targets(spell.routine),
         spell.targets.len().min(8),
@@ -131,7 +134,9 @@ pub(super) fn feasible_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         if (gift_only && t.gift_only) || t.kicked_only {
             continue;
         }
-        if first_candidate(cx, t, slot, (seat, 0))?.is_none() {
+        if first_candidate(cx, t, slot, (seat, 0))?.is_none()
+            && !gx_state::mutant::on("mode-ignores-own-targets")
+        {
             return Ok(false);
         }
     }

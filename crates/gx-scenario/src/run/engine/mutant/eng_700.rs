@@ -1,0 +1,30 @@
+//! `gx-scenario::run::engine::mutant::eng_700`: engine points for the CR 700
+//! event words (700.1). A variant is a one-line wrong branch behind
+//! `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on for
+//! each engine call (docs/hld/16-scenarios.md, "Engine points"). Compiled in a
+//! debug build only.
+
+group! {
+    Eng700;
+    /// A batch trigger is matched once per event instead of once per event
+    /// batch: three creatures entering together pend three triggers (CR 700.1,
+    /// 603.2c).
+    BatchTriggerPerEvent,
+}
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[(M::BatchTriggerPerEvent, "batch-trigger-per-event")];
+
+/// No engine point is rule-wide: each is claim-scoped to its scenario.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped engine points: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::BatchTriggerPerEvent,
+    &["700.1"],
+    &["several-events-at-once-are-one-event-batch"],
+)];
+
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[(M::BatchTriggerPerEvent, "gx-core::trigger::test_entry")];
