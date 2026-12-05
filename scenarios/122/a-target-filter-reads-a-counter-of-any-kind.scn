@@ -1,0 +1,61 @@
+# "A creature with a counter on it" counts counters of every kind (CR 122.1a):
+# a real creature's activated ability (Oracle id 38a2ded4-77c5-4d2b-b411-7dca8108aa02)
+# returning such a creature to its owner's hand is not offered while no
+# creature has a counter, and is offered once one has a -1/-1 counter; only
+# that creature is returned.
+scenario a-target-filter-reads-a-counter-of-any-kind
+cites 122.1a
+source cr-rule 122.1a
+seats 2
+format duel
+tag counters target oracle
+def "Tide Wisp" oracle 38a2ded4-77c5-4d2b-b411-7dca8108aa02
+def "Plain Ox" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Marked Ox" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p1 battlefield "Tide Wisp" as @wisp
+card p2 battlefield "Plain Ox" as @plain
+card p2 battlefield "Marked Ox" as @marked
+mana p1 {1}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @wisp
+
+# A +1/+1 counter is a counter: it grows the ox (CR 122.1a) and makes it a
+# legal target.
+[actions]
+p1 op ADD_COUNTERS @marked +1/+1 1
+
+[expect]
+power @marked 8
+offered activate @wisp
+
+# With the counter gone it is no target again.
+[actions]
+p1 op REMOVE_COUNTERS @marked +1/+1 1
+
+[expect]
+not-offered activate @wisp
+
+# A -1/-1 counter is a counter too, though not a +1/+1 one: it shrinks the ox
+# (CR 122.1a) and makes it a legal target.
+[actions]
+p1 op ADD_COUNTERS @marked -1/-1 1
+
+[expect]
+power @marked 6
+offered activate @wisp
+
+[actions]
+p1 activate @wisp target @marked
+p1 pass
+p2 pass
+
+[expect]
+zone @marked hand
+zone @plain battlefield

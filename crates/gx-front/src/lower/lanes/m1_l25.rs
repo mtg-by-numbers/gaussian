@@ -1,13 +1,20 @@
-//! `gx-front::lower::lanes::m1_l25`: the M1L-25 lane's lowering. An object
-//! filter that counts counters of a named kind, `Counters { kind: Named,
-//! comparison, value }` (CR 122.1), lowers to [`Filter::Counters`] under
-//! `Equal`, `LessOrEqual` and `GreaterOrEqual`, the kind through
-//! `counter::kind` and the value through the shared number lowering. Every
-//! other shape (a +1/+1 or -1/-1 pair, no kind, a strict comparison) is the
-//! shared lowering's refusal, `ObjectFilter::Counters`: FILT-13 lowers them.
+//! `gx-front::lower::lanes::m1_l25`: the M1L-25 and FILT-13 lane's lowering.
+//! An object filter that counts counters, `Counters { kind, comparison,
+//! value }` (CR 122.1), lowers to [`Filter::Counters`]:
+//!
+//! - `kind` is a counter the engine has an id for (`counter::kind`: a +1/+1 or
+//!   -1/-1 counter, or a named kind), or `null`, a counter of any kind, which
+//!   counts every counter on the object (CR 122.1; loyalty and defense
+//!   counters are counters, CR 306.5b, 310.4b).
+//! - `comparison` is `Equal`, `Less`, `LessOrEqual`, `Greater` or
+//!   `GreaterOrEqual`; any other (an even/odd match) refuses by shape.
+//! - `value` is any number the shared lowering reads; the compile step takes
+//!   a constant from 0 to 127 and refuses the rest by name.
+//!
+//! Every other filter is the shared lowering's.
 
 use super::super::filter::number;
-use super::super::{args, counter, kind};
+use super::super::{args, counter, kind, shape};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use gx_ir::effect::Counter;
@@ -22,6 +29,9 @@ pub const HOOKS: Hooks = Hooks {
     filter: Some(counters),
     ..Hooks::NONE
 };
+
+/// The kind byte of a counters atom that counts every kind (`gx_prog::filter::atom::ANY_COUNTER`).
+const ANY: u8 = 0xff;
 
 /// The counter-pool id of a counter kind (CR 122.1), as the compiler's
 /// `routine::counter::of` names it; `gx-compile` tests the two agree.
@@ -52,29 +62,35 @@ fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
-/// The comparison of a counter count (CR 122.1) this lane lowers.
-fn comparison(name: Option<&str>) -> Option<Cmp> {
-    Some(match name {
+/// The comparison of a counter count (CR 122.1); an even/odd match is a
+/// shape no atom holds.
+fn comparison(name: Option<&str>) -> Result<Cmp, String> {
+    Ok(match name {
         Some("Equal") => Cmp::Eq,
+        Some("Less") => Cmp::Lt,
         Some("LessOrEqual") => Cmp::Le,
+        Some("Greater") => Cmp::Gt,
         Some("GreaterOrEqual") => Cmp::Ge,
-        _ => return None,
+        _ => return Err(shape("counter comparison")),
     })
 }
 
-/// `Counters { kind: Named, comparison, value }`.
+/// `Counters { kind, comparison, value }`.
 fn counters(v: &Value) -> Answer<Filter> {
     if kind(v) != Some("Counters") {
         return None;
     }
     let a = args(v);
-    let k = at(a, "kind");
-    let cmp = comparison(at(a, "comparison").str())?;
-    k.get("Named")?;
     Some((|| {
+        let k = at(a, "kind");
+        let id = if matches!(k, Value::Null) {
+            ANY
+        } else {
+            counter_id(counter::kind(k)?)
+        };
         Ok(Filter::Counters {
-            kind: counter_id(counter::kind(k)?),
-            cmp,
+            kind: id,
+            cmp: comparison(at(a, "comparison").str())?,
             value: number(at(a, "value"))?,
         })
     })())

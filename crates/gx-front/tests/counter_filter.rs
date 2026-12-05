@@ -1,8 +1,7 @@
-//! `ObjectFilter::Counters` of a named kind lowers to `Filter::Counters`
-//! (CR 122.1) under `Equal`, `LessOrEqual` and `GreaterOrEqual`. Every other
-//! shape (a +1/+1 or -1/-1 pair, no kind, a strict comparison, a name the
-//! engine has no id for) is the shared lowering's refusal, `ObjectFilter::Counters`
-//! or the kind's own name.
+//! `ObjectFilter::Counters` lowers to `Filter::Counters` (CR 122.1): a named
+//! kind, a +1/+1 or -1/-1 counter, or no kind at all (a counter of any kind),
+//! against each comparison a card uses; an even/odd match, a kind the engine
+//! has no id for and a keyword-style power pair refuse by name.
 //!
 //! The samples are written by hand in the parser's shape: no card text.
 
@@ -22,55 +21,97 @@ fn lower(kind: &str, comparison: &str, value: &str) -> Result<Filter, String> {
 }
 
 const FOUR: &str = r#"{"kind":"Constant","args":4}"#;
+const ZERO: &str = r#"{"kind":"Constant","args":0}"#;
 
-fn counters(kind: u8, cmp: Cmp, value: Num) -> Filter {
-    Filter::Counters { kind, cmp, value }
+fn counters(kind: u8, cmp: Cmp, n: i32) -> Filter {
+    Filter::Counters {
+        kind,
+        cmp,
+        value: Num::Fixed(n),
+    }
 }
 
-/// CR 122.1: a named kind lowers to its counter-pool id, a comparison to its `Cmp`.
+/// CR 122.1: a named kind lowers to its counter-pool id.
 #[test]
 fn a_named_kind_lowers_to_its_id() {
-    let page = r#"{"Named":"PageCounter"}"#;
-    let stun = r#"{"Named":"StunCounter"}"#;
-    let cases = [
-        (page, "GreaterOrEqual", 6, Cmp::Ge),
-        (stun, "Equal", 5, Cmp::Eq),
-        (stun, "LessOrEqual", 5, Cmp::Le),
-    ];
-    for (k, name, id, cmp) in cases {
-        assert_eq!(
-            lower(k, name, FOUR),
-            Ok(counters(id, cmp, Num::Fixed(4))),
-            "{k} {name}"
-        );
-    }
-}
-
-/// A strict comparison, a +1/+1 pair and no kind at all are not this lane's:
-/// the shared lowering refuses the filter by its kind.
-#[test]
-fn what_the_lane_does_not_lower_refuses_by_kind() {
-    let page = r#"{"Named":"PageCounter"}"#;
-    for (k, name) in [
-        (page, "Greater"),
-        (page, "Less"),
-        (page, "NotEqual"),
-        (r#"{"PowerToughness":[1,1]}"#, "GreaterOrEqual"),
-        ("null", "GreaterOrEqual"),
-    ] {
-        assert_eq!(
-            lower(k, name, FOUR),
-            Err("ObjectFilter::Counters".into()),
-            "{k} {name}"
-        );
-    }
-}
-
-/// A named counter the engine has no id for refuses by its own name.
-#[test]
-fn an_unnamed_counter_refuses_by_name() {
     assert_eq!(
-        lower(r#"{"Named":"QuestCounter"}"#, "GreaterOrEqual", FOUR),
+        lower(r#"{"Named":"PageCounter"}"#, "GreaterOrEqual", FOUR),
+        Ok(counters(6, Cmp::Ge, 4))
+    );
+    assert_eq!(
+        lower(r#"{"Named":"StunCounter"}"#, "Equal", FOUR),
+        Ok(counters(5, Cmp::Eq, 4))
+    );
+}
+
+/// CR 122.1a: a +1/+1 and a -1/-1 counter are kinds of their own.
+#[test]
+fn a_power_toughness_pair_lowers_to_its_id() {
+    assert_eq!(
+        lower(r#"{"PowerToughness":[1,1]}"#, "Greater", ZERO),
+        Ok(counters(1, Cmp::Gt, 0))
+    );
+    assert_eq!(
+        lower(r#"{"PowerToughness":[-1,-1]}"#, "GreaterOrEqual", FOUR),
+        Ok(counters(2, Cmp::Ge, 4))
+    );
+}
+
+/// CR 122.1: no kind counts counters of every kind (the byte `0xff`).
+#[test]
+fn no_kind_counts_every_kind() {
+    assert_eq!(
+        lower("null", "Greater", ZERO),
+        Ok(counters(0xff, Cmp::Gt, 0))
+    );
+    assert_eq!(lower("null", "Equal", ZERO), Ok(counters(0xff, Cmp::Eq, 0)));
+}
+
+/// Every comparison a card uses maps to its own `Cmp`.
+#[test]
+fn each_comparison_maps() {
+    let k = r#"{"PowerToughness":[1,1]}"#;
+    for (name, cmp) in [
+        ("Equal", Cmp::Eq),
+        ("Less", Cmp::Lt),
+        ("LessOrEqual", Cmp::Le),
+        ("Greater", Cmp::Gt),
+        ("GreaterOrEqual", Cmp::Ge),
+    ] {
+        assert_eq!(lower(k, name, FOUR), Ok(counters(1, cmp, 4)), "{name}");
+    }
+}
+
+/// An even/odd match, a kind with no id and a power pair that is not a
+/// counter kind refuse, each by its own name.
+#[test]
+fn what_has_no_atom_refuses() {
+    let k = r#"{"PowerToughness":[1,1]}"#;
+    let same = lower(k, "SameParity", ZERO).expect_err("an even/odd count has no atom");
+    assert!(same.contains("counter comparison"), "{same}");
+    assert_eq!(
+        lower(r#"{"Named":"QuestCounter"}"#, "Greater", ZERO),
         Err("CounterName::QuestCounter".into())
+    );
+    assert_eq!(
+        lower(r#"{"PowerToughness":[1,0]}"#, "Greater", ZERO),
+        Err("CounterKind::PowerToughness".into())
+    );
+}
+
+/// A threshold that is not a constant lowers (the compiler refuses it by name).
+#[test]
+fn the_announced_x_lowers_as_a_value() {
+    assert_eq!(
+        lower(
+            r#"{"PowerToughness":[1,1]}"#,
+            "Less",
+            r#"{"kind":"AnnouncedX"}"#
+        ),
+        Ok(Filter::Counters {
+            kind: 1,
+            cmp: Cmp::Lt,
+            value: Num::X
+        })
     );
 }
