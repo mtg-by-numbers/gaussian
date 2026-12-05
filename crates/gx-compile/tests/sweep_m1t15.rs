@@ -160,18 +160,18 @@ fn tap_of_the_last_known_host_reads_it_then_taps() {
     assert!(index(&o, Opcode::Get) < index(&o, Opcode::Tap), "{o:?}");
 }
 
-/// Every other use of the reference keeps its refusal by name.
+/// Every other use of the reference reads the host first too (CR 608.2h,
+/// 303.4): an untap, a destroy, a regeneration shield.
 #[test]
-fn every_other_use_of_the_last_known_host_still_refuses() {
+fn every_other_use_of_the_last_known_host_reads_it_first() {
     let host = ObjSet::One(ObjRef::AttachedToSourceLki);
     for e in [
         Effect::Untap(host.clone()),
         Effect::Destroy(host.clone()),
         Effect::Regenerate(host),
     ] {
-        assert_eq!(
-            compile(vec![e]).expect_err("refuses"),
-            "engine:attached to source lki not built"
-        );
+        let c = compile(vec![e.clone()]).unwrap_or_else(|w| panic!("{e:?}: {w}"));
+        let o = ops(&c);
+        assert_eq!(index(&o, Opcode::Get), 0, "{e:?}: {o:?}");
     }
 }

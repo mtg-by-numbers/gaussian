@@ -1,0 +1,41 @@
+# "Sacrifice this Aura: Enchanted creature gets +3/+3 until end of turn" on a
+# real card (Oracle id 9d437391-...): the Aura is gone when the ability
+# resolves, so "enchanted creature" is the creature it was attached to as it
+# last existed (CR 608.2h, 303.4, 113.7a). The creature loses the Aura's own
+# +1/+1 and gets +3/+3; a second creature is untouched.
+scenario an-aura-sacrificed-to-its-own-ability-pumps-the-creature-it-was-on
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag attach lki oracle multiplayer
+def "Thorn Mantle" oracle 9d437391-d476-4976-8714-6a1d3185ab52
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Ash Bear" as @host
+card p1 battlefield "Ash Bear" as @bystander
+card p1 battlefield "Thorn Mantle" attached @host as @aura
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @host 3
+
+[actions]
+p1 activate @aura
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stale @aura
+count p1 graveyard 1
+power @host 5
+toughness @host 5
+power @bystander 2

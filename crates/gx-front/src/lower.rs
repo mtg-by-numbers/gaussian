@@ -206,6 +206,9 @@ pub const LOWERED: &[&str] = &[
     "ObjectRef::Source",
     "ObjectRef::Target",
     "ObjectRef::AttachedTo",
+    // "Enchanted creature" read when the ability resolves: the source's host,
+    // or, once the source left, the host it last had (CR 608.2h, 303.4).
+    "ObjectRef::AttachedToCurrentOrLastKnown",
     // Lowered only as a set (`ObjectSet::One(EventSubject)` is the one-member
     // event group); `obj_ref` still refuses the bare reference (CR 603.2).
     "ObjectRef::EventSubject",

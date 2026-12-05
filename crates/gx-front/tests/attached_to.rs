@@ -226,7 +226,7 @@ fn statics_kinds_does_not_claim_lki_attached_reading() {
 }
 
 #[test]
-fn obj_ref_lowers_current_attached_to_source_and_refuses_lki() {
+fn obj_ref_lowers_current_attached_to_source_and_its_lki() {
     let cur = json::parse(br#"{"kind":"AttachedTo","args":{"kind":"Source"}}"#).expect("json");
     let nested = json::parse(
         br#"{"kind":"AttachedTo","args":{"kind":"Target","args":{"slot":0,"index":0}}}"#,
@@ -242,9 +242,18 @@ fn obj_ref_lowers_current_attached_to_source_and_refuses_lki() {
         filter::obj_ref(&nested),
         Err("shape:attached to another object".into())
     );
+    // CR 608.2h, 303.4: the host now, or the one the source last had.
     assert_eq!(
         filter::obj_ref(&lki),
-        Err("ObjectRef::AttachedToCurrentOrLastKnown".into())
+        Ok(gx_front::ir::filter::ObjRef::AttachedToSourceLki)
+    );
+    let lki_nested = json::parse(
+        br#"{"kind":"AttachedToCurrentOrLastKnown","args":{"kind":"Target","args":{"slot":0,"index":0}}}"#,
+    )
+    .expect("json");
+    assert_eq!(
+        filter::obj_ref(&lki_nested),
+        Err("shape:attached to another object".into())
     );
 }
 
@@ -476,13 +485,16 @@ fn judge_still_refuses_lki_in_static_changes_while_allowing_live_attached_to() {
             }]
         }"#,
     );
-    let missing = lower::judge(&schema, &in_change).unwrap_err();
-    assert!(!missing.contains(&"ObjectRef::AttachedTo".to_owned()));
-    assert!(missing.contains(&"ObjectRef::AttachedToCurrentOrLastKnown".to_owned()));
+    // Both kinds are lowered now; what a static does with the last-known
+    // host is the compile's to refuse.
+    if let Err(missing) = lower::judge(&schema, &in_change) {
+        assert!(!missing.contains(&"ObjectRef::AttachedTo".to_owned()));
+        assert!(!missing.contains(&"ObjectRef::AttachedToCurrentOrLastKnown".to_owned()));
+    }
 }
 
 #[test]
-fn judge_refuses_attached_to_lki_in_activated_body() {
+fn judge_lowers_attached_to_lki_in_activated_body() {
     let raw = mini_schema();
     let schema = Schema::new(&raw).expect("schema");
 
@@ -511,8 +523,9 @@ fn judge_refuses_attached_to_lki_in_activated_body() {
             }]
         }"#,
     );
-    assert_eq!(
-        lower::judge(&schema, &act).unwrap_err(),
-        vec!["ObjectRef::AttachedToCurrentOrLastKnown".to_owned()]
-    );
+    // CR 608.2h, 303.4: the last-known host lowers in an activated body.
+    let card = lower::judge(&schema, &act)
+        .expect("the last-known host lowers")
+        .card;
+    assert_eq!(card.abilities.len(), 1);
 }

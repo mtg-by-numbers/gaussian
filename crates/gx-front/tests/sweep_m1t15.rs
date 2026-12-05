@@ -108,17 +108,20 @@ fn tap_enchanted_creature_reads_current_or_last_known() {
     };
 }
 
-/// An untap (or any other effect) of the last-known host is not the tap the
-/// compile builds: it keeps the refusal.
+/// An untap (or any other effect) of the last-known host lowers too: the
+/// reference is the general one now (CR 608.2h, 303.4).
 #[test]
-fn an_untap_of_the_last_known_host_keeps_the_refusal() {
+fn an_untap_of_the_last_known_host_lowers() {
     let untap = AURA.replacen(r#""tapped":true"#, r#""tapped":false"#, 1);
     assert_ne!(untap, AURA);
-    let Some(r) = judge(&untap) else { return };
-    let Err(why) = r else { panic!("lowered") };
-    assert!(
-        why.iter()
-            .any(|k| k == "ObjectRef::AttachedToCurrentOrLastKnown"),
-        "{why:?}"
-    );
+    let Some(e) = first_trigger(&untap) else {
+        return;
+    };
+    let [
+        Effect::Untap(ObjSet::One(ObjRef::AttachedToSourceLki)),
+        Effect::BecomeMonarch(_),
+    ] = e.as_slice()
+    else {
+        panic!("an untap of the last-known host then the monarch, got {e:?}");
+    };
 }

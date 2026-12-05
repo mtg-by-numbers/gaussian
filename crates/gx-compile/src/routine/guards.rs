@@ -35,6 +35,25 @@ pub(crate) fn tap_host_lki(t: &mut Text<'_>) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// The register holding the object the source is attached to or, once the
+/// source left the battlefield, the object it was last attached to (CR
+/// 608.2h, 303.4): the `GET .., #ATTACHED` [`tap_host_lki`] reads, dead when
+/// that host is gone, so an op on it does nothing (CR 608.2b). Refused in a
+/// batch, as the tap is. Test-only wrong compile: the source itself, not its
+/// host.
+pub(crate) fn host_lki(t: &mut Text<'_>) -> Result<String, Refusal> {
+    if t.batched {
+        return Err("engine:attached to source lki in a batch".into());
+    }
+    if crate::toggle::on("attached-lki-names-source") {
+        return Ok("ctx.self".into());
+    }
+    let r = t.reg()?;
+    t.lines
+        .push(format!("GET r{r}, ctx.self, #{}", prop::ATTACHED));
+    Ok(format!("r{r}"))
+}
+
 pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     match o {
         ObjRef::Source => Ok("ctx.self".into()),
@@ -51,7 +70,8 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
         // CR 400.7j: a paid object is read as the power the leg wrote to X,
         // never as an operand of its own.
         ObjRef::Paid(_) => Err("compile:paid object".into()),
-        ObjRef::AttachedToSourceLki => Err("engine:attached to source lki not built".into()),
+        // CR 608.2h, 303.4: the same read, outside a batch (`host_lki`).
+        ObjRef::AttachedToSourceLki => host_lki(t),
         // CR 400.7: the register the move of target `i` left holds the object
         // it made (`exec::moved`), so the read takes it as it is.
         ObjRef::TargetBecame(i) => Ok(format!("r{i}")),
