@@ -66,7 +66,7 @@ groups! {
     sagas::Sagas + SCOPED,
     // M1 lane stubs (SEAM-M1): one group per queued M1 brief, filled by
     // that lane in its own file.
-    m1_l17::M1L17 + HOMES + SCOPED + PLAN,
+    m1_l17::M1L17 + HOMES + SCOPED + PLAN + POINTS,
     m1_l19::M1L19 + HOMES + SCOPED + PLAN,
     m1_l21::M1L21 + HOMES + SCOPED + PLAN,
     m1_l22::M1L22 + HOMES + SCOPED + PLAN,

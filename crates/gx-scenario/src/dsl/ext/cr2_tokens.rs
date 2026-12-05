@@ -115,7 +115,7 @@ pub(super) const SETUPS: &[ExtWord] = &[
     ExtWord {
         name: "await",
         parse: await_token,
-        help: "await @h \"NAME\": bind @h to the token of def NAME once it is created",
+        help: "await @h \"NAME\": bind @h to the token of def NAME once it is created; in an all-oracle scenario NAME is the token's size, \"P/T\"",
     },
     ExtWord {
         name: "await-copy",

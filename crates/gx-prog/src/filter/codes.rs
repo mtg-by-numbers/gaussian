@@ -31,6 +31,9 @@ pub mod prop {
     /// The seat or planeswalker the object attacks now, nothing for a battle
     /// or a non-attacker (CR 120.3, 506.3, 508.1b, 608.2b).
     pub const ATTACKED: u8 = 14;
+    /// 1 if the seat the operand names holds the monarch designation, else 0
+    /// (CR 726.2, 726.3): no monarch at all reads 0 for every seat.
+    pub const MONARCH: u8 = 15;
 }
 
 /// `FOR_EACH_SEAT`'s `filter` codes: which seats the loop visits, in turn
