@@ -1,0 +1,61 @@
+# "Whenever this creature becomes blocked" triggers once per combat (CR
+# 509.3c): the Grim Brute blocked by two Watch Oxen triggers once, not once
+# for each blocker, and the Filler Scout nothing blocks does not trigger at
+# all. The word is the declaration of blockers with at least one blocker
+# counted. Four seats.
+scenario a-blocked-trigger-fires-once-however-many-blockers
+cites 509.3c
+source cr-rule 509.3c
+seats 4
+format commander
+tag combat trigger multiplayer
+def "Grim Brute" creature 3/3 triggered blockers-declared this "GAIN_LIFE ctx.controller, #1; RET" intervening event-n ge 1
+def "Filler Scout" creature 2/2 triggered blockers-declared this "GAIN_LIFE ctx.controller, #5; RET" intervening event-n ge 1
+def "Watch Ox" creature 2/2
+
+[setup]
+card p1 battlefield "Grim Brute" as @brute
+card p1 battlefield "Filler Scout" as @scout
+card p2 battlefield "Watch Ox" as @ox1
+card p2 battlefield "Watch Ox" as @ox2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @brute p2
+p1 attack @scout p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+life p1 40
+
+[actions]
+p2 block @ox1 @brute
+p2 block @ox2 @brute
+
+[expect]
+blocked @brute
+life p1 40
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41
+events TriggerPend 1
