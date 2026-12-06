@@ -4,7 +4,7 @@
 use super::super::super::{Game, Layout};
 use super::super::Before;
 use crate::run::Refusal;
-use gx_core::control::combat::require::{RING_LEVEL_LINK, is_ring_bearer, is_suspect};
+use gx_core::control::combat::require::{is_ring_bearer, is_suspect};
 use gx_state::event::emit::{RECORD_WORDS, record_to_words};
 use gx_state::event::{Event, EventKind, designation};
 use gx_state::store::ObjRef;
@@ -180,26 +180,22 @@ pub(super) fn restore_old_ring_bearers<G: Layout>(
     Ok(())
 }
 
-/// Clamps every Ring emblem's tempt count link to 1 (CR 701.54c broken).
+/// Clamps every seat's `ring_level` fact to 1 (CR 701.54c broken).
 pub(super) fn clamp_ring_level<G: Layout>(g: &mut Game<G>) -> Result<(), Refusal> {
-    let mut clamp = Vec::new();
-    {
-        let r = g.g.regions();
-        for (i, rec) in r.links.iter().enumerate() {
-            let free = r
-                .links_free
-                .get(i / 32)
-                .is_some_and(|w| w & (1 << (i % 32)) != 0);
-            if !free && rec.link == RING_LEVEL_LINK && rec.value > 1 {
-                clamp.push(rec.owner);
-            }
-        }
-    }
-    for owner in clamp {
+    let over: Vec<u8> = g
+        .g
+        .regions()
+        .seat_facts
+        .iter()
+        .enumerate()
+        .filter(|(_, f)| f.ring_level > 1)
+        .map(|(i, _)| i as u8)
+        .collect();
+    for seat in over {
         g.emit(
-            Event::new(EventKind::LinkSet, 0)
-                .with_a(owner)
-                .with_b(u32::from(RING_LEVEL_LINK) | 1u32 << 16),
+            Event::new(EventKind::Designate, 0)
+                .with_seat(seat)
+                .with_c(u32::from(gx_state::facts::id::RING_LEVEL) | 1u32 << 8),
         )?;
     }
     Ok(())

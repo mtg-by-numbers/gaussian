@@ -1,15 +1,14 @@
 //! Ring quiet-path invariant (docs/hld/03-events-journal.md "No listener";
 //! CR 701.54c for the Ring combat triggers).
 //!
-//! `ring_active` is an O(1) pre-gate that only checks whether both the `ce`
-//! and `links` pools have any live record. `has_combat_damage` must still
-//! require a live Ring emblem (a command-zone object with a `RING_LEVEL_LINK`
-//! record) before leaving the quiet path for combat events when no seat holds
+//! `ring_active` is an O(1) pre-gate that only checks whether the `ce` pool
+//! has any live record. `has_combat_damage` must still
+//! require a Ring emblem (a seat whose `ring_level` fact, D-ARCH1, is above 0)
+//! before leaving the quiet path for combat events when no seat holds
 //! monarch or initiative. Every engine call runs armed with zero allocations.
 
 gx_alloc::install!();
 
-use gx_core::control::combat::require::RING_LEVEL_LINK;
 use gx_core::trigger::inherent::{has_combat_damage, ring_active};
 use gx_state::event::emit::{RECORD_WORDS, dur, record_to_words};
 use gx_state::event::{Event, EventKind as K, emit};
@@ -106,10 +105,13 @@ fn non_ring_ce_and_link_stay_on_quiet_path_until_ring_emblem_exists() {
     );
     assert_eq!(armed.disarm(), 0);
 
-    // Control: a Ring emblem (command-zone object + RING_LEVEL_LINK) makes
-    // has_combat_damage return true for combat rows (CR 701.54c).
-    let emblem = create_obj(&mut g, &mut d, 2, zone::command(4), 0);
-    add_link(&mut g, &mut d, emblem, RING_LEVEL_LINK, 1);
+    // Control: a seat's `ring_level` fact makes has_combat_damage return true
+    // for combat rows (CR 701.54c).
+    let ev = Event::new(K::Designate, 0)
+        .with_seat(0)
+        .with_c(u32::from(gx_state::facts::id::RING_LEVEL) | 1 << 8);
+    let mut log = ();
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut log, &ev, &[]).unwrap();
 
     let armed = gx_alloc::check::arm();
     assert!(
@@ -132,36 +134,6 @@ fn non_ring_ce_and_link_stay_on_quiet_path_until_ring_emblem_exists() {
     assert!(
         !has_combat_damage(&mut *g, &[tap]),
         "non-combat batch stays false even with a live Ring emblem"
-    );
-    assert_eq!(armed.disarm(), 0);
-}
-
-/// A `RING_LEVEL_LINK` record owned by a non-command-zone object is not a Ring
-/// emblem and must not trigger the Ring combat check (CR 701.54c).
-#[test]
-fn ring_level_link_outside_command_zone_stays_on_quiet_path() {
-    let mut g = Box::new(St::EMPTY);
-    let mut d = Box::new(Dv::ZERO);
-
-    let permanent = create_obj(&mut g, &mut d, 0, zone::battlefield(4), 0);
-    add_ce(&mut g, &mut d, 0);
-    add_link(&mut g, &mut d, permanent, RING_LEVEL_LINK, 2);
-
-    let attack = Event::new(K::DeclareAttacker, 0)
-        .with_seat(0)
-        .with_a(permanent)
-        .with_b(1);
-    let damage = Event::new(K::DamageDealt, 0)
-        .with_a(permanent)
-        .with_b(1)
-        .with_c(2)
-        .with_flags(COMBAT_FLAG);
-
-    let armed = gx_alloc::check::arm();
-    assert!(ring_active(&mut *g));
-    assert!(
-        !has_combat_damage(&mut *g, &[attack, damage]),
-        "RING_LEVEL_LINK on a non-command-zone object is not a Ring emblem"
     );
     assert_eq!(armed.disarm(), 0);
 }

@@ -546,9 +546,9 @@ object event the controller the object had at the event, read from `chars` as
 the batch found it (the pre-batch view in phases 2 and 3, the live one in
 phase 4 — CR 603.10a look-back, 608.2h). When `TriggerPut` places the ability
 on the stack with `subject_lki == NO_LKI` and byte 0 non-zero, it writes
-`cast_x = (reserve & 0xFF) - 1` and sets `cast_flags` bit 13 (`SUBJECT_SEAT`);
-`ability_lki` treats `cast_x` as `NO_LKI` whenever `SUBJECT_SEAT` is set so
-`PopStack` releases no LKI row and `CopyStack` preserves both fields without
+`reserve & 0xFF` (seat + 1) to the stack object's facts word `REF_SEAT`
+(D-ARCH1), leaving `cast_x` 0 (no LKI row), so `PopStack` releases no LKI row
+and `CopyStack` carries the seat with the facts word (`COPY_MASK`) without
 taking an LKI reference. A subject that departed holds its LKI row in `cast_x`
 instead, and that row carries the controller it had then, so `resolve_ctx`
 reads the seat from it. Either way `resolve_ctx` places the seat in
@@ -556,7 +556,7 @@ reads the seat from it. Either way `resolve_ctx` places the seat in
 batch row names no player — it fires once for the whole batch (CR 603.2c) — so
 it writes 0, and a compiled body that reads `PlayerRef::EventSubject` on a
 batch trigger is refused (`engine:event subject on a batch trigger`). Cost:
-one kind match per match, one bit test at put and one at resolve, with none on
+one kind match per match, one facts load at put and one at resolve, with none on
 a spell or activated ability.
 
 <details>
