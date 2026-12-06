@@ -1,0 +1,54 @@
+# "When this creature dies, return another target non-Bear creature card with
+# mana value less than or equal to this creature's power from your graveyard to
+# the battlefield": the creature that died is a card in the graveyard when the
+# trigger is put on the stack and its targets are chosen, so its power is the
+# last known information of the creature as it last existed on the battlefield
+# (CR 603.10a, 608.2h, 115.1). A 3-power creature that dies finds the mana
+# value 3 card as its one legal target; a Bear and a mana value 4 card are not
+# offered. The chosen card is returned to the battlefield.
+scenario a-dies-trigger-compares-mana-value-with-the-departed-creatures-power
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format duel
+tag trigger leave
+
+def "Pale Husk" oracle b5d64271-4478-4c55-8c71-ba8f02b47fac
+def "Dusk Knight" oracle e8c7566d-7cc0-48af-a986-83223ec7e06c
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Cave Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Pale Husk" as @husk
+card p1 graveyard "Dusk Knight" as @knight
+card p1 graveyard "Plain Cub" as @cub
+card p1 graveyard "Cave Giant" as @giant
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @husk
+
+[expect]
+zone @husk graveyard
+events TriggerPend 1
+decision p1 choose
+offered choose @knight
+not-offered choose @cub
+not-offered choose @giant
+
+[actions]
+p1 choose target @knight
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @knight battlefield
+zone @cub graveyard
+zone @giant graveyard

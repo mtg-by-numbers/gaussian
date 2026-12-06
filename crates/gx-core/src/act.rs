@@ -98,7 +98,9 @@ use quiet::{blockers_fell, emit_rows, empty_batch, leave_combat, quiet};
 use shuffle::{Pay, ShuffleSource};
 pub mod observe;
 
-pub(crate) use lki::{ability_source_lki, held_lki, held_lki_owner, lki_card_slot};
+pub(crate) use lki::{
+    ability_source_lki, held_lki, held_lki_owner, lki_card_slot, pending_source_lki,
+};
 
 /// One proposed batch: its events, the proposing effect's self-replacements
 /// (CR 614.15), and the Scratch staging that `Shuffle` rows index (phase 3).

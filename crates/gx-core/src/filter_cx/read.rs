@@ -117,8 +117,16 @@ fn source_prop<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let entry = match live {
         Some(si) => gx_view::chars::get(&cx.d.view(), usize::from(si)),
         None if gx_state::mutant::on("prop-of-drops-lki") => None,
+        // CR 603.3d, 603.10a: the ability the scan serves may not be on the
+        // stack yet (a pending trigger's targets are checked before it is
+        // put), so its source's last known information is the pending row's.
         None => store::resolve(cx.g.regions().slots, ObjRef::from_u32(q))
-            .and_then(|si| crate::act::ability_source_lki(cx.g, usize::from(si), src)),
+            .and_then(|si| crate::act::ability_source_lki(cx.g, usize::from(si), src))
+            .or_else(|| {
+                (!gx_state::mutant::on("pending-target-test-drops-source-lki"))
+                    .then(|| crate::act::pending_source_lki(cx.g, src))
+                    .flatten()
+            }),
     };
     entry.map_or(0, |e| count::prop_of(&e, prop))
 }
