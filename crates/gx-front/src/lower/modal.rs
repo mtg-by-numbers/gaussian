@@ -25,12 +25,14 @@
 //! `min != 1`), another shape (`shape:modes rules`, `shape:modes budget`,
 //! `shape:modes outer`, `shape:mode requires`), more than [`MAX_MODES`] modes
 //! (`engine:modes`) and more than [`MAX_TARGETS`] targets in all
-//! (`engine:mode targets`). An activated modal ability keeps today's
+//! (`engine:mode targets`). A mode's "up to N target" words (`1 <= N <= 4`)
+//! spread as in [`lanes::m1_t4`] (CR 601.2c). An activated modal ability keeps today's
 //! `ModeSelection`.
 //!
 //! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md) "Modes and their targets"; module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::ability::{announcement, body, mana_cost};
+use super::lanes;
 use super::{Refusal, args, empty, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
@@ -50,7 +52,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "modal/3";
+pub const VERSION: &str = "modal/4";
 
 /// The ability a `Spell` ability's arguments `x` whose announcement has
 /// modes lower to, or `None` for today's `ModeSelection` refusal
@@ -163,12 +165,23 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
         if !null(o.get("requires")) || o.get("weight").and_then(Value::int) != Some(1) {
             return Err(shape("mode requires"));
         }
-        let own = super::dmgtrig::outside(|| announcement(o.get("announcement")))?;
+        let spread = o
+            .get("announcement")
+            .zip(o.get("body"))
+            .and_then(|(a, b)| lanes::m1_t4::spread_mode(a, b));
+        let (ann, mode_body, places) = match &spread {
+            Some((a, b, p)) => (Some(a), Some(b), Some(p)),
+            None => (o.get("announcement"), o.get("body"), None),
+        };
+        let mut own = super::dmgtrig::outside(|| announcement(ann))?;
+        if let Some(p) = places {
+            lanes::m1_t4::mark(&mut own, p)?;
+        }
         let first = u8::try_from(targets.len()).map_err(|_| "engine:mode targets".to_owned())?;
         if targets.len() + own.len() > MAX_TARGETS {
             return Err("engine:mode targets".into());
         }
-        let shifted = o.get("body").map(|b| shift(b, i64::from(first)));
+        let shifted = mode_body.map(|b| shift(b, i64::from(first)));
         let effects = body(shifted.as_ref(), Vec::new())?.effects;
         targets.extend(own);
         list.push((first, effects));

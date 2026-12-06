@@ -41,6 +41,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-up-to-two-targets-word-chooses-each-object-once",
             "a-real-up-to-two-other-targets-word-never-repeats-the-first",
+            "a-real-modal-up-to-two-targets-word-takes-zero-one-or-two",
         ],
     ),
     (
@@ -50,6 +51,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-up-to-two-targets-word-chooses-each-object-once",
             "a-real-up-to-two-targets-word-may-choose-none",
             "a-real-up-to-two-other-targets-word-may-choose-none",
+            "a-real-modal-up-to-two-targets-word-takes-zero-one-or-two",
         ],
     ),
 ];

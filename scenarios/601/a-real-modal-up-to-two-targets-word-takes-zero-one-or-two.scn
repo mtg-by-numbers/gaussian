@@ -1,0 +1,101 @@
+# Four seats. A real "choose one" sorcery whose second mode returns up to two
+# target permanent cards from its controller's graveyard to hand (CR 601.2c,
+# 700.2c): the mode announces zero to two targets. "Done" at the first pick
+# announces none and the spell resolves moving nothing; a second cast takes
+# one target and stops; a third takes two, and the second pick no longer
+# offers the first card.
+scenario a-real-modal-up-to-two-targets-word-takes-zero-one-or-two
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag modes target oracle
+def "Tide Return" oracle 0d007479-c5e8-4aa1-b53e-fa962783deee
+def "Relic Stone" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+
+[setup]
+card p1 hand "Tide Return" as @none
+card p1 hand "Tide Return" as @one
+card p1 hand "Tide Return" as @two
+card p1 graveyard "Relic Stone" as @a
+card p1 graveyard "Relic Stone" as @b
+card p1 graveyard "Relic Stone" as @c
+mana p1 {3}{G}{G}{3}{G}{G}{3}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @none
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered target @a
+offered target @b
+offered target @c
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+zone @a graveyard
+zone @b graveyard
+zone @c graveyard
+
+[actions]
+p1 cast @one
+p1 choose 1
+p1 choose target @a
+
+[expect]
+decision p1 choose
+offered choose done
+
+[actions]
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a hand
+zone @b graveyard
+zone @c graveyard
+
+[actions]
+p1 cast @two
+p1 choose 1
+p1 choose target @b
+
+[expect]
+decision p1 choose
+not-offered target @b
+offered target @c
+
+[actions]
+p1 choose target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b hand
+zone @c hand
+count p1 stack 0
