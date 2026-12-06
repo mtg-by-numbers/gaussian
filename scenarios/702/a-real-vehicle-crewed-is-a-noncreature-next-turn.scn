@@ -1,0 +1,66 @@
+# Four seats. A real mana Vehicle (Oracle id
+# c1eb530c-dd36-40ae-8617-6bb6969565e1): "{T}: Add one mana of any color.
+# Crew 3". Crewing it makes it an artifact creature until end of turn (CR
+# 702.122a, 611.2a); when that turn is over it is a noncreature artifact again
+# (CR 301.7b, 514.2) and stays on the battlefield, not dying to a 0-toughness
+# state-based action. Its crew is its sixth ability: the mana ability is
+# listed once per colour, then crew.
+scenario a-real-vehicle-crewed-is-a-noncreature-next-turn
+cites 702.122
+source cr-rule 702.122
+seats 4
+format duel
+tag activate cost oracle
+def "Stand-in Wagon" oracle c1eb530c-dd36-40ae-8617-6bb6969565e1
+def "Stand-in Ox" oracle 711eea87-0fa3-46e0-a42b-fa5a86455f04
+
+[setup]
+card p1 battlefield "Stand-in Wagon" as @wagon
+card p1 battlefield "Stand-in Ox" as @ox
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 end
+priority p1
+
+[expect]
+not-type @wagon creature
+offered activate @wagon 5
+
+[actions]
+p1 activate @wagon ability 5
+
+[expect]
+decision p1 choose
+offered choose @ox
+
+[actions]
+p1 choose @ox
+
+[expect]
+tapped @ox
+
+# The crew ability resolves: a 5/5 artifact creature until end of turn.
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @wagon creature
+power @wagon 5
+zone @wagon battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# Cleanup ends the effect (CR 514.2): the Vehicle is a noncreature artifact
+# again and stays, rather than dying as a 0/0 creature (CR 704.5f).
+[expect]
+zone @wagon battlefield
+not-type @wagon creature
