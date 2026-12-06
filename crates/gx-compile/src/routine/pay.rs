@@ -123,6 +123,18 @@ fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
             n: u16::from(*count),
             filter: filter::compile(f, Site::Other, st)?,
         },
+        // CR 701.9b, 118.3: any cards, picked at random by the engine as an
+        // activation's cost does (`gx-core` `activate::costs::random`); a
+        // random discard of only some cards is not built.
+        CostPart::Discard {
+            count,
+            filter: Filter::Any,
+            random: true,
+        } => spell::Leg {
+            kind: leg::DISCARD_RANDOM,
+            n: u16::from(*count),
+            filter: gx_prog::filter::Filter::ANY,
+        },
         CostPart::Discard { .. } => return Err("engine:cost discard at random".into()),
         CostPart::PayLife(gx_ir::value::Value::Fixed(n)) => spell::Leg {
             kind: leg::LIFE,
