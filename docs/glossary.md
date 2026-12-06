@@ -262,7 +262,7 @@ flowchart LR
 | **mana unit** | One mana in a pool or one a source can make: type, restriction class, rider. | | [05](hld/05-cast-resolve.md) |
 | **restriction class** | A program-wide id for a CR 106.6 spending restriction. | | [05](hld/05-cast-resolve.md) |
 | **rider** | An effect attached to a mana unit that applies when it is spent (CR 106.6). | | [106](rules/106-mana.md) |
-| **coupled source** | A mana source whose units are not independent (one colour for several, a side cost); paid by exact bounded search. | | [05](hld/05-cast-resolve.md) |
+| **coupled source** | A mana ability with a mana cost, life, or a chosen sacrifice or discard; it is left out of the potential (no exact layer, retired 12-02), so a cast that needs one may go unlisted, never paid wrongly, and `env.mana_approx` counts the omission. | | [05](hld/05-cast-resolve.md) |
 | **Hall's condition** | Pips can be paid from units iff, for every subset of the six mana types, the pips needing only those types are at most the units of those types. The first payability design; mana payment now uses one exact matching (`mana::pays`), and object cost legs still use the condition over leg subsets. | a payment simulation | [05](hld/05-cast-resolve.md) |
 | **zeta transform** | Subset sums over the 64 type subsets, the table the first payability design read; its `Scratch` tables are unused. | | [05](hld/05-cast-resolve.md) |
 | **applied set** | The bit set of replacement entries already applied to an event and its replacements (CR 614.5). | | [07](hld/07-replacement.md) |
@@ -276,7 +276,7 @@ flowchart LR
 | **immediate pass** | A non-CR-704 check run at the `Sba` frame's points (daybound and nightbound). | | [702-b](rules/702-b-state.md) |
 
 | **mana attribute** | A per-pip limit carried by a mana unit: `snow` (pays `{S}`, CR 107.4h) and `generic` (may pay generic pips); six bits are reserved. | | [05](hld/05-cast-resolve.md) |
-| **dual use** | An object that is both a mana source and a convoke or improvise candidate; counted once when its mana unit dominates, coupled otherwise. | | [05](hld/05-cast-resolve.md) |
+| **dual use** | An object that is both a mana source and a convoke or improvise candidate; one `Multi` bucket of exclusive alternatives, so it pays one tap. | | [05](hld/05-cast-resolve.md) |
 | **automatic payment** | The game option under which the engine pays a cast's mana by one documented rule from mechanical sources instead of posing the mana window. | | [05](hld/05-cast-resolve.md) |
 | **mechanical source** | A permanent with a mana ability whose only cost is `{T}`, with no target and an effect of constant `ADD_MANA` ops only; the only sources automatic payment chooses. | | [05](hld/05-cast-resolve.md) |
 | **band spread** | The event batch that, after blockers are declared, copies each block declared on a band member to every bandmate (CR 702.22h). | | [10](hld/10-combat.md) |
