@@ -1274,8 +1274,11 @@ codes, with a count per segment, and is read in their place:
   payability answer. It reuses the target answer too when every target of the spell
   is a player chosen by a filter that reads neither X nor another target (CR
   601.2c): no candidate then depends on the slot cast from
-  (`candidates::feasible_again`). Any spell with an object target, a mode or a
-  division scans again, because an object candidate can be the slot itself.
+  (`candidates::seats_only`). Any spell with an object target, a mode or a
+  division scans again, because an object candidate can be the slot itself. The
+  copy answers before the program read: a refused card at once, and a card the
+  listing has found to target players only (`Listing::seats_only`) with no read
+  at all (`list_help::copy_again`).
 
 ```mermaid
 stateDiagram-v2

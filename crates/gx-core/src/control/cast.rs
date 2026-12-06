@@ -210,6 +210,7 @@ struct Listing<const MODS: bool, const FLEX: bool> {
     /// Full potential when flexible/multi sources or `supply()` need it.
     full: Option<mana::Supply>,
     paid: Option<(u16, u8, bool)>,
+    seats_only: Option<(u16, u8)>, // a card and face whose targets are players only
     /// The battlefield's cost modifiers for the seat, once a card needs them.
     active: Option<costmods::Active>,
     /// The cells-only walk was tried before any target search, to pay first (`list_help`).
@@ -226,6 +227,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             cells: None,
             full: None,
             paid: None,
+            seats_only: None,
             active: None,
             tried: false,
             window: None,
@@ -326,21 +328,21 @@ fn castable_card<
     let (card, in_hand) = at;
     // 903.8: a commander its owner may cast from the command zone.
     let command = !in_hand && super::commander::from_command(cx.g, seat, slot);
+    // The printed checks and locked total depend only on (card, face) and the
+    // board (fixed within a listing), so a second copy in hand reuses the previous
+    // answer, before the program read, and re-checks only what its slot can change.
+    if !command
+        && let Some((c, f, ok)) = memo.paid
+        && (c, f) == (card, face)
+    {
+        return list_help::copy_again(cx, memo, seat, (slot, card, face), ok && in_hand);
+    }
     let read = prog.spell(card, face); // read in place; the pricing path copies it
     let Some(spell) = read.as_ref().filter(|_| in_hand || command) else {
         return Ok(false);
     };
     let swapped = fused_cost::listing(prog, card, face, spell);
     let spell = swapped.as_ref().unwrap_or(spell);
-    // The printed checks and locked total depend only on (card, face) and the
-    // board (fixed within a listing), so a second copy in hand reuses the
-    // previous answer and re-checks only targets its own slot can change.
-    if !command
-        && let Some((c, f, ok)) = memo.paid
-        && (c, f) == (card, face)
-    {
-        return Ok(ok && candidates::feasible_again(cx, spell, slot, seat)?);
-    }
     // CR 601.3, 117.1a: a face's turn bound refuses the cast until the seat's
     // own turns begun reach it. The `has_casting` flag pays for the record read,
     // after the timing test when that is exact (`turn_bound::late`).
