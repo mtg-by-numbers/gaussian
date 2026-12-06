@@ -78,7 +78,12 @@ pub enum ExecError {
     /// `CAST` at `pc` casts `card` during the resolution (CR 608.2g): the
     /// `Resolve` frame keeps its registers and pc and pushes a `Cast` frame
     /// above itself with `flags` (`exec::cast_flag`). The op runs again when
-    /// that frame pops; the card has already left its candidate set.
+    /// that frame pops, and at once when the cast cannot begin and no frame
+    /// is pushed (CR 601.2c), so the op that raises this must not raise it
+    /// for the same card on that re-run: `CAST`'s card has already left its
+    /// candidate set; `COPY_STACK_OBJECT` asks after its copy's batch and
+    /// `HIDDEN` counts the request as a batch (`Exec::iter`), so they
+    /// restart as done.
     Cast {
         /// Op index.
         pc: u16,

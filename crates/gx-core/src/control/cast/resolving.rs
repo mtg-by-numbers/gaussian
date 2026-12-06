@@ -140,7 +140,9 @@ fn begin_resolving_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         return Ok(());
     }
     // 601.2c, 601.2d: a spell whose targets cannot be chosen is not cast;
-    // the routine's `CAST` goes on to its next candidate (F24).
+    // the routine's `CAST` goes on to its next candidate (F24), and its
+    // `HIDDEN` ends with the card left in exile. No frame is pushed, so the
+    // op runs again at once: it must not ask for this cast a second time.
     let prog = cx.env.derive.prog;
     let Some(spell) = super::faces::spell_at(cx.g, prog, card.slot, face) else {
         return Ok(());
