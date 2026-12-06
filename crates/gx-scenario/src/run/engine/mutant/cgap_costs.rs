@@ -34,7 +34,13 @@ group! {
     /// A cost that exiles cards from your graveyard takes them from the
     /// battlefield instead (CR 406.2, 602.2b broken).
     YardExileFromBattlefield,
+    /// A cost that pays half your life rounded up rounds down instead (CR
+    /// 119.4 broken). Engine point `half-life-rounds-down`.
+    HalfLifeRoundsDown,
 }
+
+/// The `gx_state::mutant::on` name each engine-point variant turns on.
+pub const POINTS: &[(M, &str)] = &[(M::HalfLifeRoundsDown, "half-life-rounds-down")];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
@@ -74,10 +80,17 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::YardExileFromBattlefield,
     &["406.2"],
     &["an-exile-from-graveyard-cost-takes-cards-from-your-graveyard"],
+), (
+    M::HalfLifeRoundsDown,
+    &["119.4"],
+    &["paying-half-your-life-rounds-up"],
 )];
 
 /// The module (or mechanism) each wrong engine breaks.
-pub const HOMES: &[(M, &str)] = &[];
+pub const HOMES: &[(M, &str)] = &[(
+    M::HalfLifeRoundsDown,
+    "gx-core::control::activate::costs::identity_life",
+)];
 
 /// The snapshot and hook plan of this group's wrong engines: each changes a
 /// compiled ability row, so no engine snapshot is read.

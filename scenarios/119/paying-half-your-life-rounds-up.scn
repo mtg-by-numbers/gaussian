@@ -1,0 +1,39 @@
+# A cost that pays life equal to half the activator's life, rounded up (CR
+# 119.4): 25 life pays 13 and leaves 12, and 1 life pays 1.
+scenario paying-half-your-life-rounds-up
+cites 119.4
+source cr-rule 119.4
+seats 2
+format duel
+tag activate cost life
+def "Tithe Lantern" artifact activated {T} "RET" cost pay life half
+
+[setup]
+life p1 25
+life p2 1
+card p1 battlefield "Tithe Lantern" as @l1
+card p2 battlefield "Tithe Lantern" as @l2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @l1
+
+[expect]
+tapped @l1
+life p1 12
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+decision p2 priority main1
+
+[actions]
+p2 activate @l2
+
+[expect]
+tapped @l2
+life p2 0

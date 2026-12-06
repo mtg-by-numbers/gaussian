@@ -49,8 +49,8 @@ mod identity_life;
 mod life;
 
 /// The life a `LIFE_IDENTITY` leg pays (CR 903.4), for the Phyrexian search.
-pub(super) fn identity_amount<G: GameStore>(g: &mut G, seat: u8) -> Option<u32> {
-    identity_life::amount(g, seat)
+pub(super) fn identity_amount<G: GameStore>(g: &mut G, seat: u8, kind: u8) -> Option<u32> {
+    identity_life::of(g, seat, kind)
 }
 mod lost;
 mod loyalty;
@@ -357,10 +357,12 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     for l in ab.costs {
         match l.kind {
             leg::LIFE => life += i64::from(l.n),
-            leg::LIFE_IDENTITY => match identity_life::amount(cx.g, seat) {
-                Some(k) => life += i64::from(k),
-                None => return false,
-            },
+            leg::LIFE_IDENTITY | spell_legs::LIFE_HALF => {
+                match identity_life::of(cx.g, seat, l.kind) {
+                    Some(k) => life += i64::from(k),
+                    None => return false,
+                }
+            }
             leg::SACRIFICE_SELF | spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE => {}
             // CR 606.4, 107.3a: `-X` may announce 0, so it needs no counter yet.
             leg::LOYALTY_ADD | spell_legs::LOYALTY_REMOVE_X => has_loyalty = true,
@@ -479,10 +481,10 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let next = |_: u8| u64::from(nx);
     match l.kind {
         leg::LIFE => return pay_life(cx, f, src, seat, l.n, nx),
-        // CR 903.4, 903.4f: the amount is undefined without a commander, so
-        // the activation cannot be paid at all.
-        leg::LIFE_IDENTITY => match identity_life::amount(cx.g, seat) {
-            Some(n) => return pay_life(cx, f, src, seat, u16::try_from(n).unwrap_or(u16::MAX), nx),
+        leg::LIFE_IDENTITY | spell_legs::LIFE_HALF => match identity_life::of(cx.g, seat, l.kind) {
+            Some(n) => {
+                return pay_life(cx, f, src, seat, u16::try_from(n).unwrap_or(u16::MAX), nx);
+            }
             None => return Ok(Paid::Fail),
         },
         leg::SACRIFICE_SELF | spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE => {

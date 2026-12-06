@@ -563,7 +563,7 @@ fn move_leg(
 /// only if you control ..." restriction, each named by its own mutation.
 fn dropped(l: &LegWord, m: Mutation) -> bool {
     match l {
-        LegWord::Life(_) | LegWord::LifeIdentity => {
+        LegWord::Life(_) | LegWord::LifeIdentity | LegWord::LifeHalf => {
             matches!(m, Mutation::LifeFree | Mutation::LifePaymentSkipped)
         }
         LegWord::LoyaltyAdd(_) | LegWord::LoyaltyRemove(_) => matches!(
@@ -638,6 +638,11 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
             }),
             LegWord::LifeIdentity => Ok(Leg {
                 kind: leg::LIFE_IDENTITY,
+                n: 0,
+                filter: Filter::ANY,
+            }),
+            LegWord::LifeHalf => Ok(Leg {
+                kind: gx_prog::spell_legs::LIFE_HALF,
                 n: 0,
                 filter: Filter::ANY,
             }),

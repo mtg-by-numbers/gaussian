@@ -46,3 +46,7 @@ pub const LOYALTY_REMOVE_X: u8 = 32;
 /// their hand; a chosen card in hand is revealed to every player, and
 /// nothing moves. The same object is never chosen twice for one leg.
 pub const BEHOLD: u8 = 33;
+/// Pay life equal to half the activator's life, rounded up (CR 119.4, 107.1a):
+/// read as the cost is paid, so a life total of 0 or less pays 0 (CR 119.4b).
+/// `n` unused.
+pub const LIFE_HALF: u8 = 34;
