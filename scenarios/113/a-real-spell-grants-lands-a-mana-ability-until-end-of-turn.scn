@@ -1,0 +1,52 @@
+# A granted ability keeps its activation instructions (CR 113.10a), and one
+# an effect grants as it resolves is a mana ability like a printed one. A real
+# instant: "Until end of turn, lands you control gain '{T}: Add one mana of
+# any color.'" (Oracle id 0123b162-0413-4022-acc0-e5bd061d3fb4). p1's two lands
+# print "{T}: Add {G}" only: a {U} instant is not castable. One land pays for
+# the grant; once it resolves, the other land also taps for blue and the {U}
+# instant is castable from it alone.
+scenario a-real-spell-grants-lands-a-mana-ability-until-end-of-turn
+cites 113.10a
+source cr-rule 113.10a
+seats 4
+format commander
+tag mana cast grant oracle multiplayer
+def "Spread Roots" oracle 0123b162-0413-4022-acc0-e5bd061d3fb4
+def "Green Field" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Quick Glance" oracle 713332c1-5bd8-400f-bfff-c1ca0697a043
+
+[setup]
+card p1 battlefield "Green Field" as @one
+card p1 battlefield "Green Field" as @two
+card p1 hand "Spread Roots" as @roots
+card p1 hand "Quick Glance" as @glance
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @roots
+not-castable @glance
+
+[actions]
+p1 cast @roots pay @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @roots graveyard
+tapped @one
+castable @glance
+
+[actions]
+p1 cast @glance pay @two 2
+
+[expect]
+tapped @two
+pool p1 0
+zone @glance stack

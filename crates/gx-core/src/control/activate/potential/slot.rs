@@ -15,7 +15,7 @@ use super::alts::Alts;
 use super::branch::unmerge_units;
 use super::{Ctx, GameStore, MAX_ABILITIES, StepError, chosen_ty, free, mana_mask, merge_all};
 use crate::control::activate::bar::{self, Lost};
-use crate::control::activate::{costs, try_ready};
+use crate::control::activate::{costs, plain, try_ready};
 use crate::mana::{self, ALTS, Supply};
 
 /// The card and face whose abilities the permanent in `slot` has (as
@@ -72,9 +72,8 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     lost: Option<&Lost>,
 ) -> Result<Option<(Ability<'e>, u8, u8, Alts)>, StepError> {
     let prog = cx.env.derive.prog;
-    let Some((card, face)) = face_of(cx.g, &*cx.d, prog, slot) else {
-        return Ok(None);
-    };
+    // A face-down permanent has no face, only granted abilities (CR 708.2a).
+    let at = face_of(cx.g, &*cx.d, prog, slot);
     let (mut first, mut first_idx, mut n) = (None, 0u8, 0u8);
     // CR 607.2, 106.1: the colour the source chose, which a `CHOSEN` mana
     // word resolves to; `NO_TYPE` (no choice) makes such a word add nothing.
@@ -87,7 +86,8 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         if want & (1 << i) == 0 {
             continue;
         }
-        let Some(ab) = prog.ability(card, face, i) else {
+        // CR 605.1a: a granted mana ability is one too, past the printed.
+        let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, slot, i) else {
             break;
         };
         if !free(&ab) || !ab.mana || lost_ab(lost, slot, &ab) {
