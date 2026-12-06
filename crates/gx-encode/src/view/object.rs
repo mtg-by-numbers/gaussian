@@ -115,7 +115,7 @@ impl SeatView<'_> {
                 },
             damage: s.damage,
             counters,
-            more_counters: s.spill != 0,
+            more_counters: s.spill != gx_state::zone::END,
             attached,
             commander: known && s.cmdr & 3 != 0,
             types: ch.map_or(0, |e| chars::types(&e)),
