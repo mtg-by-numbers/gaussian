@@ -87,22 +87,23 @@ struct Rows<'o> {
     out: &'o mut [Event],
     n: usize,
     count_only: bool,
+    /// Rows past the buffer are counted, not an error: the caller reads
+    /// `n` against the buffer's length and truncates back when too many.
+    soft: bool,
 }
 
 impl Rows<'_> {
     fn push(&mut self, ev: Event) -> Result<(), StepError> {
         let n = self.n;
         if !self.count_only {
-            let row = self.out.get_mut(n).ok_or(StepError::Stall(full(n)))?;
-            *row = ev;
+            match self.out.get_mut(n) {
+                Some(row) => *row = ev,
+                None if self.soft => {}
+                None => return Err(StepError::Stall(full(n))),
+            }
         }
         self.n += 1;
         Ok(())
-    }
-
-    /// Rows left before the buffer is full.
-    fn room(&self) -> usize {
-        self.out.len().saturating_sub(self.n)
     }
 }
 
@@ -164,6 +165,7 @@ pub fn stage_whole<G: GameStore>(
         out,
         n: 0,
         count_only: false,
+        soft: false,
     };
     push_leaves(&mut rows, mask, leave_cause::CONCEDE)?;
     stage_steps(g, d, pcx, Leavers { mask, skip: &[] }, &mut rows, false)?;
@@ -205,49 +207,65 @@ fn stage_steps<G: GameStore>(
     let before = rows.n;
     lv.owned(g, rows, Place::Shared, usize::MAX)?;
     let shared = rows.n - before;
-    let mut count = Rows {
-        out: &mut [],
-        n: 0,
-        count_only: true,
-    };
-    lv.owned(g, &mut count, Place::Own, usize::MAX)?;
-    let own = count.n;
-    lv.control_ends(g, pcx.prog, &mut count)?;
-    let ends = count.n - own;
-    // The control ends are counted once, above (#466).
-    lv.tail(g, d, pcx.prog, &mut count, false)?;
-    let tail = count.n - own;
+    // One pass over the `ce` records: the control ends counted and the
+    // scopes they end set (#466).
+    let ends = lv.ending(g, pcx.prog);
+    let at = rows.n;
+    // The own-zone rows go straight into `rows`; one past its end are
+    // counted, and the fitting case keeps what was written.
+    rows.soft = true;
+    let staged = lv.owned(g, rows, Place::Own, usize::MAX);
+    rows.soft = false;
+    staged?;
+    let own = rows.n - at;
     // 800.4a's "then": when this batch ends a leaver's control effects or
     // ceases its objects (an Aura's static among them) while a leaver
     // controls another's permanent, what it still controls is read after
     // they ended, in the next batch (B-F1, #499).
-    let split = (own > 0 || next) && (ends > 0 || shared > 0) && lv.holds(g, d);
+    let split = (own > 0 || next) && (ends.n > 0 || shared > 0) && lv.holds(g, d);
     // The tail-owed bit, and the left mask: a seat outside `lv` that left
     // may owe a tail this batch does not end.
     let (owed, left) = tail_state(g);
     let last = owed && left & !lv.mask == 0;
     // One row stays free for the caller's `GameOver` (104.2a).
-    let room = rows.room().saturating_sub(1);
-    if !split && own + tail + usize::from(last) <= room {
-        lv.owned(g, rows, Place::Own, usize::MAX)?;
-        lv.tail(g, d, pcx.prog, rows, true)?;
-        if last {
-            rows.push(tail_owed(false))?;
+    let cap = rows.out.len().saturating_sub(1);
+    let tail = if split {
+        // The rows the tail would hold before the control ends: counted.
+        let mut count = Rows {
+            out: &mut [],
+            n: 0,
+            count_only: true,
+            soft: false,
+        };
+        lv.tail(g, d, pcx.prog, &mut count, &ends, false)?;
+        count.n + ends.n
+    } else {
+        rows.soft = true;
+        let staged = lv.tail(g, d, pcx.prog, rows, &ends, true);
+        rows.soft = false;
+        staged?;
+        if rows.n + usize::from(last) <= cap {
+            if last {
+                rows.push(tail_owed(false))?;
+            }
+            return Ok(!owed || last);
         }
-        return Ok(!owed || last);
-    }
+        rows.n - at - own
+    };
+    rows.n = at;
     // The rest is found from the bit, so nothing is held back (#584). A
     // tail that never fits one batch beside its `TailOwed` and `GameOver`,
     // or a first batch with no room for its control ends and its bit, is a
     // counted capacity stall, never a dropped step.
-    let ends = if split { ends } else { 0 };
+    let room = cap.saturating_sub(rows.n);
+    let ends_n = if split { ends.n } else { 0 };
     let mark = usize::from(!owed);
-    if tail + 2 > rows.out.len() || ends + mark > room {
+    if tail + 2 > rows.out.len() || ends_n + mark > room {
         return Err(StepError::Stall(full(rows.n + own + tail)));
     }
-    lv.owned(g, rows, Place::Own, (room - ends - mark).min(own))?;
+    lv.owned(g, rows, Place::Own, (room - ends_n - mark).min(own))?;
     if split {
-        lv.control_ends(g, pcx.prog, rows)?;
+        lv.control_ends(g, pcx.prog, rows, &ends)?;
     }
     if !owed {
         rows.push(tail_owed(true))?;
@@ -288,9 +306,29 @@ fn word_used(free: &[u32], i: usize) -> bool {
     free.get(i / 32).is_some_and(|w| w & (1 << (i % 32)) == 0)
 }
 
+/// The slot bytes of an [`Ending`] bit set: eight seats' slots, one bit each.
+const SCOPE_BYTES: usize = 160;
+/// The record bytes of an [`Ending`] bit set (a quarter as many records as
+/// slots).
+const WHICH_BYTES: usize = 40;
+
+/// The `ce` records giving a leaver control, found by one pass over the
+/// records ([`Leavers::ending`], #466): how many, which, and the slots
+/// they are scoped to, so [`Leavers::returns`] is one bit test and
+/// [`Leavers::control_ends`] reads no part.
+struct Ending {
+    n: usize,
+    /// Slot `i` is the scope of an ending record: bit `i % 8` of byte `i / 8`.
+    scopes: [u8; SCOPE_BYTES],
+    /// Record `k` ends: bit `k % 8` of byte `k / 8`.
+    which: [u8; WHICH_BYTES],
+    /// A record past `which`: `control_ends` walks the records again.
+    over: bool,
+}
+
 impl Leavers<'_> {
-    /// The steps after the owned objects: control ends (when `ends`; the
-    /// sizing pass counts them once, apart), controlled objects leave,
+    /// The steps after the owned objects: control ends (when `write`; the
+    /// sizing counts them from `ending`), controlled objects leave,
     /// pending triggers drop (shields ended in the first batch).
     fn tail<G: GameStore>(
         &self,
@@ -298,13 +336,45 @@ impl Leavers<'_> {
         d: &G::Derived,
         prog: &dyn gx_view::ce::part::Program,
         rows: &mut Rows<'_>,
-        ends: bool,
+        ending: &Ending,
+        write: bool,
     ) -> Result<(), StepError> {
-        if ends {
-            self.control_ends(g, prog, rows)?;
+        if write {
+            self.control_ends(g, prog, rows, ending)?;
         }
-        self.controlled(g, d, prog, rows)?;
+        self.controlled(g, d, prog, rows, ending)?;
         self.pending(g, rows)
+    }
+
+    /// 800.4a, second step, found: the one pass over the `ce` records that
+    /// give a leaver control.
+    fn ending<G: GameStore>(&self, g: &G, prog: &dyn gx_view::ce::part::Program) -> Ending {
+        let f = g.facts();
+        let mut e = Ending {
+            n: 0,
+            scopes: [0; SCOPE_BYTES],
+            which: [0; WHICH_BYTES],
+            over: false,
+        };
+        for (k, rec) in f.ce.iter().enumerate() {
+            if !word_used(f.ce_free, k)
+                || grantees(prog, rec.routine, rec.part, rec.controller(), rec.regs) & self.mask
+                    == 0
+            {
+                continue;
+            }
+            e.n += 1;
+            match e.which.get_mut(k / 8) {
+                Some(b) => *b |= 1 << (k % 8),
+                None => e.over = true,
+            }
+            // A scope past the slots is no object a leaver controls.
+            let slot = usize::from(ObjRef::from_u32(rec.scope).slot);
+            if let Some(b) = e.scopes.get_mut(slot / 8) {
+                *b |= 1 << (slot % 8);
+            }
+        }
+        e
     }
 
     /// 800.4a, second step: every `ce` record giving a leaver control ends.
@@ -313,13 +383,22 @@ impl Leavers<'_> {
         g: &G,
         prog: &dyn gx_view::ce::part::Program,
         rows: &mut Rows<'_>,
+        ending: &Ending,
     ) -> Result<(), StepError> {
         let f = g.facts();
-        for (k, rec) in f.ce.iter().enumerate() {
-            if word_used(f.ce_free, k)
-                && grantees(prog, rec.routine, rec.part, rec.controller(), rec.regs) & self.mask
-                    != 0
-            {
+        if ending.over {
+            for (k, rec) in f.ce.iter().enumerate() {
+                if word_used(f.ce_free, k)
+                    && grantees(prog, rec.routine, rec.part, rec.controller(), rec.regs) & self.mask
+                        != 0
+                {
+                    rows.push(Event::new(EventKind::CeEnd, 0).with_c(k as u32))?;
+                }
+            }
+            return Ok(());
+        }
+        for k in 0..f.ce.len().min(WHICH_BYTES * 8) {
+            if in_set(&ending.which, k) {
                 rows.push(Event::new(EventKind::CeEnd, 0).with_c(k as u32))?;
             }
         }
@@ -332,14 +411,18 @@ impl Leavers<'_> {
     /// [`stage_whole`] for a leaver with no own-zone card keeps them in one
     /// batch (the known approximation: a static such as an Aura's is not
     /// walked); otherwise those records ended in the batch before, and this
-    /// finds none. One pass over the records, for an object a leaver
-    /// controls.
+    /// finds none. One bit test of `ending`'s scopes; a record scoped to the
+    /// slot is checked against the object itself.
     fn returns<G: GameStore>(
         &self,
         g: &G,
         prog: &dyn gx_view::ce::part::Program,
         obj: u32,
+        ending: &Ending,
     ) -> bool {
+        if !in_set(&ending.scopes, usize::from(ObjRef::from_u32(obj).slot)) {
+            return false;
+        }
         let f = g.facts();
         f.ce.iter().enumerate().any(|(k, rec)| {
             word_used(f.ce_free, k)
