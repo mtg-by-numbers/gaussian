@@ -74,7 +74,7 @@ fn another_target_refuses_as_before() {
     let other = Filter::Not(Box::new(same.clone()));
     for site in [Site::SpellTarget, Site::Other, Site::Routine, Site::Combat] {
         for f in [&same, &other] {
-            assert_eq!(refusal(f, site), "engine:filter same object");
+            assert_eq!(refusal(f, site), "engine:filter same object site");
         }
     }
 }

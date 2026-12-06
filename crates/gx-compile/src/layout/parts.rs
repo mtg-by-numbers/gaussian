@@ -81,10 +81,12 @@ pub(super) fn targets(
 ) -> Result<Vec<spell::Target>, Refusal> {
     let mut out = Vec::with_capacity(ts.len());
     let (mut gift, mut kicked) = (false, false);
+    let moved = filter::move_forward_exclusions(ts);
+    let ts = moved.as_deref().unwrap_or(ts);
     for (k, t) in ts.iter().enumerate() {
         // CR 601.2c: "another target" names an earlier one.
         if filter::forward_ref(&t.filter, k) {
-            return Err("engine:filter same object".into());
+            return Err("engine:filter same object forward target".into());
         }
         let x = target(t, site, st)?;
         if x.kicked_only && site != Site::SpellTarget {
