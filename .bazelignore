@@ -2,5 +2,6 @@
 .spike
 .worktrees
 .cr
+.cards
 target
 tools/static/fixtures
