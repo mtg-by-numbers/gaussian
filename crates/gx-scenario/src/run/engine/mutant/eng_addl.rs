@@ -65,7 +65,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AltTapOnePickAtATime,
         &["601.2g"],
-        &["two-tapped-costs-leave-the-mana-payable"],
+        &[
+            "two-tapped-costs-leave-the-mana-payable",
+            "three-tapped-costs-leave-the-mana-payable",
+        ],
     ),
 ];
 
