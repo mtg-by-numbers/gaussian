@@ -62,3 +62,12 @@ func TestAltAddPayTotal(t *testing.T) {
 		}
 	}
 }
+
+// A ward election with no engine or no ability to price is never "unpayable":
+// the follower poses it as before (CR 702.21a).
+func TestWardUnpayableNeedsEngineAndAbility(t *testing.T) {
+	c := &canonGame{}
+	if c.wardUnpayable(&decision.Decision{}) {
+		t.Fatal("no engine: not unpayable")
+	}
+}
