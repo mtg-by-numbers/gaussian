@@ -1,0 +1,35 @@
+# A creature with annihilator 1 attacking makes the defending player sacrifice
+# a permanent (CR 702.86, 702.86a). The stand-in spells the keyword out as its
+# triggered ability.
+scenario an-annihilator-creature-makes-the-defender-sacrifice
+cites 702.86 702.86a
+source cr-rule 702.86a
+seats 2
+format duel
+tag combat keyword trigger
+def "Ruin Titan" creature 2/2 triggered attacks this "LOAD r1, #255; CHOOSE_OBJ r0, #0, r1; MOVE_SET s0, #3, #2; RET" filter "artifact opponent-controls"
+def "Old Relic" artifact
+
+[setup]
+card p1 battlefield "Ruin Titan" as @titan
+card p2 battlefield "Old Relic" as @relic
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @titan p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @relic
+
+[expect]
+zone @relic graveyard
+zone @titan battlefield

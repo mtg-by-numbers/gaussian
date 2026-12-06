@@ -1,0 +1,37 @@
+# A creature with two instances of ingest has two triggers on combat damage to
+# a player; each resolves on its own, so the player exiles two cards from the
+# top of their library (CR 702.115b).
+scenario two-ingest-instances-each-trigger-separately
+cites 702.115b
+source cr-rule 702.115b
+seats 2
+format duel
+tag combat keyword trigger
+def "Mind Drinker" creature 2/2 triggered combat-damage this "TAKE_TOP s0, ctx.event_a, #1; FOR_EACH_IN r1, s0, #4; EXILE r1; NEXT #1; RET" triggered combat-damage this "TAKE_TOP s0, ctx.event_a, #1; FOR_EACH_IN r1, s0, #4; EXILE r1; NEXT #1; RET"
+
+[setup]
+card p1 battlefield "Mind Drinker" as @drinker
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @drinker p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass-to p1 main2
+
+[expect]
+life p2 18
+count p2 library 3
+count p2 exile 2

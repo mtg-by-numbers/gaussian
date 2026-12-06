@@ -1,0 +1,42 @@
+# A permanent with two instances of afterlife has two triggers when it is put
+# into a graveyard from the battlefield; each makes its own Spirit token, so
+# its controller gets two tokens (CR 702.135, 702.135b). The stand-in spells
+# each instance out as a dies trigger.
+scenario two-afterlife-instances-each-trigger-separately
+cites 702.135 702.135b
+source cr-rule 702.135b
+seats 2
+format duel
+tag keyword trigger token
+def "Parting Sprite" creature 2/2 token 1 "Spirit Mote" triggered dies this "CREATE_TOKEN r0, #61439, ctx.controller; RET" triggered dies this "CREATE_TOKEN r0, #61439, ctx.controller; RET"
+def "Spirit Mote" creature 1/1 keywords flying
+
+[setup]
+card p1 battlefield "Parting Sprite" as @sprite
+await @mote "Spirit Mote"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @sprite
+
+[expect]
+zone @sprite graveyard
+events TriggerPend 2
+tokens p1 0
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+count p1 battlefield 2
