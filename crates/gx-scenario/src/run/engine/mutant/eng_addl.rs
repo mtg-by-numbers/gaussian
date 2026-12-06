@@ -21,6 +21,10 @@ group! {
     /// that leaves the total unpayable among them, so the cast is abandoned
     /// when it is picked (CR 601.2g, 601.2h).
     AltTapIgnoresMana,
+    /// The tap part narrows one pick at a time: a pick that leaves the total
+    /// payable alone is listed though no second pick completes it (CR 601.2g,
+    /// 601.2h).
+    AltTapOnePickAtATime,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -29,6 +33,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AdditionalCostUnchecked, "additional-cost-unchecked"),
     (M::CostLegSkippedAfterMana, "cost-leg-skipped-after-mana"),
     (M::AltTapIgnoresMana, "alt-tap-ignores-mana"),
+    (M::AltTapOnePickAtATime, "alt-tap-one-pick-at-a-time"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -57,6 +62,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2g"],
         &["a-tapped-cost-leaves-the-mana-payable"],
     ),
+    (
+        M::AltTapOnePickAtATime,
+        &["601.2g"],
+        &["two-tapped-costs-leave-the-mana-payable"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -65,4 +75,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AdditionalCostUnchecked, "gx-core::control::cast::required_cost"),
     (M::CostLegSkippedAfterMana, "gx-core::control::cast::costs"),
     (M::AltTapIgnoresMana, "gx-core::control::cast::costs"),
+    (M::AltTapOnePickAtATime, "gx-core::control::cast::costs"),
 ];
