@@ -27,8 +27,11 @@
 
 #![forbid(unsafe_code)]
 
+mod gemm;
 mod level;
+mod scalar;
 
+pub use gemm::{dot, gemm, pack, packed_len};
 pub use level::{EnvError, Level, Tier};
 
 /// The largest activation: the front end clamps to `0..=127`, so a pair of
