@@ -3,7 +3,7 @@ name = "03-event"
 title = "Event: one row, 16 bytes"
 size = 16
 fields = [
-  { name = "kind", bytes = 1, type = "u8", kind = "identity", note = "ordinal in the catalogue, 0 to 127; at most 112 ordinary used, in 0 to 95 and 104 to 119; 96 to 103 and 120 to 127 reserved for deferred kinds (D24); with the qualifier, the bucket key" },
+  { name = "kind", bytes = 1, type = "u8", kind = "identity", note = "ordinal in the catalogue, 0 to 255; 128 up internal (D5), no mask bit; at most 112 ordinary used, in 0 to 95 and 104 to 119; 96 to 103 and 120 to 127 reserved for deferred kinds (D24); with the qualifier, the bucket key" },
   { name = "cause", bytes = 1, type = "u8", kind = "identity", note = "ZoneMove cause (with the zones, its zone-move class), SetFace face-change code, Chance purpose, Act action id or TriggerPut outcome" },
   { name = "batch", bytes = 2, type = "u16", kind = "control", note = "event-batch id; every event of one simultaneous batch carries the same value" },
   { name = "a", bytes = 4, type = "ObjRef", kind = "link", note = "subject: the object moved, tapped or damaged, or a record id" },

@@ -233,8 +233,8 @@ pub mod bucket {
         | K::ShieldEnd.mask()
         | K::SbaChecked.mask();
 
-    const fn build() -> ([u8; 128], usize) {
-        let mut t = [NONE; 128];
+    const fn build() -> ([u8; 256], usize) {
+        let mut t = [NONE; 256];
         let mut next = 0usize;
         let mut i = 0;
         while i < 128 {
@@ -252,8 +252,9 @@ pub mod bucket {
         (t, next)
     }
 
-    /// The first bucket of each kind (`ZoneMove` owns one per class), or [`NONE`].
-    pub const BASE: [u8; 128] = build().0;
+    /// The first bucket of each kind (`ZoneMove` owns one per class), or [`NONE`]; an internal
+    /// kind (128 up, D5) never has one.
+    pub const BASE: [u8; 256] = build().0;
     /// Buckets in use.
     pub const COUNT: usize = build().1;
     const _: () = assert!(COUNT <= MAX);
@@ -293,12 +294,14 @@ pub enum CatalogueError {
 /// Checks a kind catalogue against 03's "Invariants and verify": at most 112
 /// ordinary kinds (a 113th fails), only reserved-for-deferred kinds at 96 to
 /// 127 outside the ordinary high range 104 to 119 and none elsewhere, a non-empty known write-set for every defined kind and none elsewhere,
-/// and `ZONE` implies `INCARNATION` (CR 400.7). The generated catalogue passes
+/// and `ZONE` implies `INCARNATION` (CR 400.7); an internal kind (128 up, `internal` bit
+/// `ordinal - 128`) is held to the same write-set rules. The generated catalogue passes
 /// at compile time; tests feed broken ones.
 pub const fn check_catalogue(
     used: u128,
     deferred: u128,
-    writes: &[facet::FacetSet; 128],
+    internal: u128,
+    writes: &[facet::FacetSet; 256],
 ) -> Result<(), CatalogueError> {
     let ordinary = (used & !deferred).count_ones();
     if ordinary > MAX_USED {
@@ -331,10 +334,29 @@ pub const fn check_catalogue(
         }
         i += 1;
     }
+    // An internal kind (D5, ordinals 128 up, `internal` bit `i - 128`): a non-empty known
+    // write-set; none at a free internal ordinal.
+    while i < 256 {
+        let used = internal & (1u128 << (i - 128)) != 0;
+        let w = writes[i];
+        if used && w == 0 {
+            return Err(CatalogueError::EmptyWriteSet(i as u8));
+        }
+        if !used && w != 0 {
+            return Err(CatalogueError::WritesAtFree(i as u8));
+        }
+        if w & !facet::ALL != 0 {
+            return Err(CatalogueError::UnknownFacet(i as u8));
+        }
+        if w & facet::ZONE != 0 && w & facet::INCARNATION == 0 {
+            return Err(CatalogueError::ZoneWithoutIncarnation(i as u8));
+        }
+        i += 1;
+    }
     Ok(())
 }
 
-const _: () = assert!(check_catalogue(USED, DEFERRED, &WRITES).is_ok());
+const _: () = assert!(check_catalogue(USED, DEFERRED, INTERNAL_USED, &WRITES).is_ok());
 
 /// Who supplied a random result: the `flags` nibble of `Chance` and `Shuffle` (03).
 #[repr(u8)]
@@ -411,7 +433,7 @@ impl Event {
 
     /// The static write-set of this row's kind (0 for an undefined byte).
     pub const fn write_set(&self) -> facet::FacetSet {
-        WRITES[(self.kind & 0x7f) as usize]
+        WRITES[self.kind as usize]
     }
 
     /// The facets this row can write that a listener, a source or a

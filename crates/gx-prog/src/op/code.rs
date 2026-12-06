@@ -327,6 +327,11 @@ macro_rules! ops {
 
         /// The op table, in opcode order.
         pub static TABLE: [OpInfo; COUNT] = ROWS;
+
+        // D5: no op's `emits` names an internal kind (its mask is empty, so it would be lost).
+        const _: () = {
+            $($(assert!(!K::$e.is_internal(), "an op emits an internal kind (D5)");)*)*
+        };
     };
 }
 

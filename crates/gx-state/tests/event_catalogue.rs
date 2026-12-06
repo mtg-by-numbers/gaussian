@@ -6,8 +6,8 @@ gx_alloc::install!();
 
 use gx_state::event::kinds::{K_CAST, K_COMBAT, K_FACE, K_LIFE, K_TURN, K_ZONE};
 use gx_state::event::{
-    CatalogueError, DEFERRED, Event, EventKind, FREE, Purpose, SEAT_NONE, SourceFlag, USED, WRITES,
-    check_catalogue, facet, write_set,
+    CatalogueError, DEFERRED, Event, EventKind, FREE, INTERNAL_USED, Purpose, SEAT_NONE,
+    SourceFlag, USED, WRITES, check_catalogue, facet, write_set,
 };
 
 /// Every ordinal and name, written out from 03's catalogue. Renumbering,
@@ -143,7 +143,7 @@ fn ordinary_kinds_in_use_each_with_a_write_set() {
             k.name()
         );
     }
-    for (o, w) in WRITES.iter().enumerate() {
+    for (o, w) in WRITES.iter().enumerate().take(128) {
         assert_eq!(*w != 0, USED & (1u128 << o) != 0, "ordinal {o}");
     }
     // The move group and the trigger records its fold frees (08 "Lifetimes", F24).
@@ -151,7 +151,7 @@ fn ordinary_kinds_in_use_each_with_a_write_set() {
         WRITES[EventKind::ZoneMove as usize],
         write_set::MOVE | facet::PENDING
     );
-    assert_eq!(check_catalogue(USED, DEFERRED, &WRITES), Ok(()));
+    assert_eq!(check(USED, DEFERRED, &WRITES), Ok(()));
     assert_eq!(armed.disarm(), 0);
 }
 
@@ -161,41 +161,35 @@ fn ordinary_kinds_in_use_each_with_a_write_set() {
 fn more_than_one_hundred_twelve_kinds_fails() {
     let armed = gx_alloc::check::arm();
     let full_below = (1u128 << 96) - 1;
-    assert_eq!(
-        check_catalogue(full_below, 0, &writes_for(full_below)),
-        Ok(())
-    );
+    assert_eq!(check(full_below, 0, &writes_for(full_below)), Ok(()));
     // 96 ordinary kinds plus today's eight reserved ones still pass.
     let with_deferred = full_below | DEFERRED;
     assert_eq!(
-        check_catalogue(with_deferred, DEFERRED, &writes_for(with_deferred)),
+        check(with_deferred, DEFERRED, &writes_for(with_deferred)),
         Ok(())
     );
     // 96 below plus the whole high range 104 to 119 is 112 ordinary kinds: still passes.
     let high = ((1u128 << 16) - 1) << 104;
     let full = with_deferred | high;
-    assert_eq!(check_catalogue(full, DEFERRED, &writes_for(full)), Ok(()));
+    assert_eq!(check(full, DEFERRED, &writes_for(full)), Ok(()));
     // A 113th ordinary kind, at the first reserved ordinal past the range.
     let too_many = full | (1u128 << 120);
     assert_eq!(
-        check_catalogue(too_many, DEFERRED, &writes_for(too_many)),
+        check(too_many, DEFERRED, &writes_for(too_many)),
         Err(CatalogueError::TooManyKinds(113))
     );
     // Today's catalogue plus one ordinary kind at 104 passes; at 120 it is unplanned.
     let at_104 = USED | (1u128 << 104);
-    assert_eq!(
-        check_catalogue(at_104, DEFERRED, &writes_for(at_104)),
-        Ok(())
-    );
+    assert_eq!(check(at_104, DEFERRED, &writes_for(at_104)), Ok(()));
     let unplanned = USED | (1u128 << 120);
     assert_eq!(
-        check_catalogue(unplanned, DEFERRED, &writes_for(unplanned)),
+        check(unplanned, DEFERRED, &writes_for(unplanned)),
         Err(CatalogueError::UnplannedReserved(120))
     );
     // A reserved-for-deferred kind in the ordinary high range.
     let deferred_high = USED | (1u128 << 110);
     assert_eq!(
-        check_catalogue(
+        check(
             deferred_high,
             DEFERRED | (1u128 << 110),
             &writes_for(deferred_high)
@@ -205,15 +199,20 @@ fn more_than_one_hundred_twelve_kinds_fails() {
     // A reserved-for-deferred kind below 96.
     let low = USED | (1u128 << 71);
     assert_eq!(
-        check_catalogue(low, DEFERRED | (1u128 << 71), &writes_for(low)),
+        check(low, DEFERRED | (1u128 << 71), &writes_for(low)),
         Err(CatalogueError::DeferredBelowRange(71))
     );
     assert_eq!(armed.disarm(), 0);
 }
 
-fn writes_for(used: u128) -> [u64; 128] {
-    let mut w = [0u64; 128];
-    for (i, x) in w.iter_mut().enumerate() {
+/// [`check_catalogue`] over the live internal kinds.
+fn check(used: u128, deferred: u128, w: &[u64; 256]) -> Result<(), CatalogueError> {
+    check_catalogue(used, deferred, INTERNAL_USED, w)
+}
+
+fn writes_for(used: u128) -> [u64; 256] {
+    let mut w = [0u64; 256];
+    for (i, x) in w.iter_mut().enumerate().take(128) {
         if used & (1u128 << i) != 0 {
             *x = facet::TALLY;
         }
@@ -229,21 +228,60 @@ fn broken_catalogues_are_named() {
     let mut w = WRITES;
     w[7] = 0;
     assert_eq!(
-        check_catalogue(USED, DEFERRED, &w),
+        check(USED, DEFERRED, &w),
         Err(CatalogueError::EmptyWriteSet(7))
     );
     let mut w = WRITES;
     w[71] = facet::TAPPED;
     assert_eq!(
-        check_catalogue(USED, DEFERRED, &w),
+        check(USED, DEFERRED, &w),
         Err(CatalogueError::WritesAtFree(71))
     );
     let mut w = WRITES;
     w[EventKind::Tap as usize] = facet::ZONE;
     assert_eq!(
-        check_catalogue(USED, DEFERRED, &w),
+        check(USED, DEFERRED, &w),
         Err(CatalogueError::ZoneWithoutIncarnation(7))
     );
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// An internal kind (128 to 255, D5) is held to the write-set rules, has no kind mask bit and
+/// takes no part in the ordinary count.
+#[test]
+fn internal_kinds_follow_the_write_set_rules() {
+    let armed = gx_alloc::check::arm();
+    let mut w = WRITES;
+    w[200] = facet::TALLY;
+    assert_eq!(check_catalogue(USED, DEFERRED, 1u128 << 72, &w), Ok(()));
+    assert_eq!(
+        check_catalogue(USED, DEFERRED, 0, &w),
+        Err(CatalogueError::WritesAtFree(200))
+    );
+    assert_eq!(
+        check_catalogue(USED, DEFERRED, 1u128 << 72, &WRITES),
+        Err(CatalogueError::EmptyWriteSet(200))
+    );
+    w[200] = facet::ZONE;
+    assert_eq!(
+        check_catalogue(USED, DEFERRED, 1u128 << 72, &w),
+        Err(CatalogueError::ZoneWithoutIncarnation(200))
+    );
+    // No kind mask names an ordinal at or above 128: a shift of 130 never becomes 2.
+    assert_eq!(EventKind::INTERNAL_FROM, 128);
+    assert_eq!(
+        EventKind::INTERNAL_COUNT,
+        INTERNAL_USED.count_ones() as usize
+    );
+    for k in EventKind::ALL {
+        assert_eq!(k.is_internal(), k.ordinal() >= 128, "{}", k.name());
+        assert_eq!(k.mask() == 0, k.is_internal(), "{}", k.name());
+    }
+    // A row whose kind byte is internal and undefined has an empty write-set and no kind.
+    let mut e = Event::new(EventKind::Tap, 0);
+    e.kind = 130;
+    assert_eq!(e.write_set(), 0);
+    assert_eq!(e.event_kind(), None);
     assert_eq!(armed.disarm(), 0);
 }
 

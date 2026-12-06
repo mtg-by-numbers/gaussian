@@ -105,8 +105,8 @@ pub const fn stale_of(f: FacetSet) -> u32 {
 
 /// [`stale_of`] of each kind's write-set, by kind ordinal: what `emit` clears
 /// from the fresh mask (one load per event).
-pub const STALES: [u32; 128] = {
-    let mut t = [0u32; 128];
+pub const STALES: [u32; 256] = {
+    let mut t = [0u32; 256];
     let mut out: &mut [u32] = &mut t;
     let mut src: &[FacetSet] = &WRITES;
     while let ([o, out_tail @ ..], [w, src_tail @ ..]) = (out, src) {

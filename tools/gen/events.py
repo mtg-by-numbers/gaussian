@@ -11,8 +11,9 @@ the glossary by tools/spike/spec_check.py) and writes, for `gx-state::event`:
 - `facet`: one `u64` bit per store facet (D12), `facet::bit` numbers, `facet::NAMES`;
 - `chars_field`: one `u16` bit per chars field, `chars_field::bit`, `chars_field::NAMES`;
 - `EventGroup` and `EventKind` (`#[repr(u8)]`, the catalogue's ordinals, D5, D24);
-- `WRITES: [u64; 128]`, each kind's static write-set as a facet mask (0 at a free ordinal);
-- kind masks (`u128`): `USED`, `DEFERRED`, and const asserts for 03's invariants
+- `WRITES: [u64; 256]`, each kind's static write-set as a facet mask (0 at a free ordinal);
+- kind masks (`u128`): `USED`, `DEFERRED` (ordinals below 128 only), `INTERNAL_USED` (bit `ordinal - 128`; an
+  internal kind, ordinal 128 up, has an empty `mask()` and no bit in any other mask, D5), and const asserts for 03's invariants
   (ZONE implies INCARNATION, at most 112 ordinary kinds, each below 96 or in 104 to 119, every write a known facet).
 
 Deterministic (spec order, no timestamps), `no_std` (core only), meant for `include!`.
@@ -56,9 +57,21 @@ def mask_expr(names, mod):
 
 
 def check_kinds(kinds, row):
-    """03 and D24: at most `max_used` ordinary (not deferred) kinds, each below
+    """03 and D24: at most `max_used` ordinary (not deferred, not internal) kinds, each below
     `reserved_from` or in `ordinary_from` to `ordinary_to`; every other ordinal from
-    `reserved_from` up is for deferred kinds only."""
+    `reserved_from` up to 127 is for deferred kinds only. D5: an internal kind sits at
+    `internal_from` to 255 and is never deferred; no other kind does."""
+    lo_int = row.get("internal_from", 128)
+    for k in kinds:
+        o = k["ordinal"]
+        if k.get("internal"):
+            if not lo_int <= o <= 255:
+                raise SystemExit(f"events.py: internal kind {k['name']} at {o}, outside {lo_int} to 255 (D5)")
+            if k.get("deferred"):
+                raise SystemExit(f"events.py: internal kind {k['name']} is also deferred (D5)")
+        elif o >= lo_int:
+            raise SystemExit(f"events.py: kind {k['name']} at {o} is not internal, at or above {lo_int} (D5)")
+    kinds = [k for k in kinds if not k.get("internal")]
     ordinary = [k for k in kinds if not k.get("deferred")]
     if len(ordinary) > row["max_used"]:
         raise SystemExit(f"events.py: {len(ordinary)} ordinary kinds, at most {row['max_used']} (D24)")
@@ -141,20 +154,29 @@ def generate(spec_dir):
 
     # kinds
     row = ev["row"]
+    internal = [k for k in kinds if k.get("internal")]
+    kinds_lo = [k for k in kinds if not k.get("internal")]
+    ifrom = row.get("internal_from", 128)
     o += doc(["An event kind: the `kind` byte of the 16-byte event row (docs/hld/layouts/03-event.toml).",
               f"Ordinals are frozen and append-only; at most {row['max_used']} ordinary, below {row['reserved_from']} or in "
-              f"{row['ordinary_from']} to {row['ordinary_to']}; the rest of {row['reserved_from']} to 127 is reserved for deferred mechanics (D24)."])
+              f"{row['ordinary_from']} to {row['ordinary_to']}; the rest of {row['reserved_from']} to 127 is reserved for deferred mechanics (D24).",
+              f"An internal kind (ordinal {ifrom} to 255, D5) is a journal row no trigger, replacement, bucket key,",
+              "`emits` set or routine `events` mask can name: its `mask()` is empty."])
     o += ["#[repr(u8)]", "#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]", "pub enum EventKind {"]
     for k in kinds:
         pl = "; ".join(f"{p['operand']} ({p['width']} bits)" + (f" {p['means']}" if p["means"] else "") for p in k["payload"]) or "none"
         lines = [f"`{k['ordinal']}`, group {k['group']}. Payload: {pl}.", f"Writes: {', '.join(k['writes'])}."]
+        if k.get("internal"):
+            lines.append("Internal (D5): no kind mask holds it.")
         if k.get("deferred"):
             lines.append(f"Reserved for {k['deferred']} (CR {k['deferred_cr']}); emitted only once its group lands (15).")
         o += doc(lines, "    ")
         o.append(f"    {k['name']} = {k['ordinal']},")
     o += ["}", ""]
     o += ["#[allow(dead_code)]", "impl EventKind {", "    /// Kinds defined, reserved-for-deferred ones included.",
-          f"    pub const COUNT: usize = {len(kinds)};", "    /// First reserved ordinal.",
+          f"    pub const COUNT: usize = {len(kinds)};", "    /// Internal kinds defined (D5).",
+          f"    pub const INTERNAL_COUNT: usize = {len(internal)};", "    /// First internal ordinal (D5).",
+          f"    pub const INTERNAL_FROM: u8 = {ifrom};", "    /// First reserved ordinal.",
           f"    pub const RESERVED_FROM: u8 = {row['reserved_from']};",
           "    /// First and last ordinal at or above `RESERVED_FROM` that ordinary kinds may use (D24).",
           f"    pub const ORDINARY_HIGH: (u8, u8) = ({row['ordinary_from']}, {row['ordinary_to']});", "    /// Every kind in ordinal order.",
@@ -164,7 +186,15 @@ def generate(spec_dir):
     o += [f"            {k['ordinal']} => Some(EventKind::{k['name']})," for k in kinds]
     o += ["            _ => None,", "        }", "    }", "",
           "    /// The ordinal.", "    pub const fn ordinal(self) -> u8 { self as u8 }",
-          "    /// This kind's bit in a kind mask.", "    pub const fn mask(self) -> u128 { 1u128 << (self as u8) }",
+          "    /// This kind's bit in a kind mask; empty for an internal kind (D5), never an aliased bit.",
+          "    #[inline]", "    pub const fn mask(self) -> u128 {",
+          "        match 1u128.checked_shl(self as u32) {", "            Some(m) => m,", "            None => 0,", "        }", "    }",
+          "    /// An internal kind (D5): a journal row no kind mask, trigger, replacement or bucket names.",
+          "    pub const fn is_internal(self) -> bool { self as u8 >= Self::INTERNAL_FROM }",
+          "    /// The `kind` byte of a trigger or replacement entry; an internal kind has none (D5), so it asserts.",
+          "    pub const fn entry_byte(self) -> u8 {",
+          "        assert!(!self.is_internal(), \"an internal event kind cannot key an entry (D5)\");",
+          "        self as u8", "    }",
           "    /// The static write-set.", "    pub const fn writes(self) -> facet::FacetSet { WRITES[self as usize] }",
           "    /// Reserved for a deferred group: named now, emitted only once the group lands (15).",
           "    pub const fn is_deferred(self) -> bool { DEFERRED & self.mask() != 0 }",
@@ -177,14 +207,15 @@ def generate(spec_dir):
     # WRITES
     by = {k["ordinal"]: k for k in kinds}
     o += doc(["Each kind's static write-set, indexed by ordinal; 0 at a free ordinal (03, D12)."])
-    o += ["pub const WRITES: [facet::FacetSet; 128] = {", "    let mut w = [0; 128];"]
+    o += ["pub const WRITES: [facet::FacetSet; 256] = {", "    let mut w = [0; 256];"]
     for k in kinds:
         o.append(f"    w[{k['ordinal']}] = {_writes_expr(k['writes'], sets)}; // {k['name']}")
     o += ["    w", "};", ""]
 
-    used = [k["ordinal"] for k in kinds]
-    deferred = [k["ordinal"] for k in kinds if k.get("deferred")]
-    o += doc(["Every defined kind as a kind mask."]) + [f"pub const USED: u128 = {_bits128(used)};"]
+    used = [k["ordinal"] for k in kinds_lo]
+    deferred = [k["ordinal"] for k in kinds_lo if k.get("deferred")]
+    o += doc(["Every defined kind below 128 as a kind mask (an internal kind has no bit, D5)."]) + [f"pub const USED: u128 = {_bits128(used)};"]
+    o += doc([f"Every internal kind (D5): bit `ordinal - {ifrom}`."]) + [f"pub const INTERNAL_USED: u128 = {_bits128([k['ordinal'] - ifrom for k in internal])};"]
     o += doc(["The reserved-for-deferred kinds (96 to 103 today)."]) + [f"pub const DEFERRED: u128 = {_bits128(deferred)};"]
     o += doc(["The free ordinal ranges (start, end, reserved for a deferred group)."])
     o.append(f"pub const FREE: [(u8, u8, bool); {len(ev.get('free', []))}] = ["
@@ -199,17 +230,25 @@ def generate(spec_dir):
     o += [f"    pub const {n.upper()}: u8 = {w};" for n, w in sorted(widths.items())]
     o += ["}", ""]
     o += ["// 03's invariants, checked at compile time.",
-          "const _: () = {", "    let mut i = 0;", "    while i < 128 {",
+          "#[allow(clippy::bad_bit_mask)]", "const _: () = {", "    let mut i = 0;", "    while i < 256 {",
           "        let w = WRITES[i];",
+          "        assert!(i < 128 || w == 0 || INTERNAL_USED & (1u128 << (i - 128)) != 0, \"a write-set at a free internal ordinal\");",
           "        assert!(w & !facet::ALL == 0, \"a write-set names an unknown facet\");",
           "        assert!(w & facet::ZONE == 0 || w & facet::INCARNATION != 0, \"ZONE without INCARNATION (CR 400.7)\");",
+          "        if i >= 128 { i += 1; continue; }",
           "        assert!(w == 0 || USED & (1u128 << i) != 0, \"a write-set at a free ordinal\");",
           f"        if i >= EventKind::RESERVED_FROM as usize && !(i >= {ev['row']['ordinary_from']} && i <= {ev['row']['ordinary_to']}) {{ assert!(USED & (1u128 << i) == DEFERRED & (1u128 << i)); }}",
           f"        if i >= {ev['row']['ordinary_from']} && i <= {ev['row']['ordinary_to']} {{ assert!(DEFERRED & (1u128 << i) == 0, \"a deferred kind in the ordinary range (D24)\"); }}",
           "        i += 1;", "    }",
           f"    assert!((USED & !DEFERRED).count_ones() <= {ev['row']['max_used']}, \"more than {ev['row']['max_used']} ordinary kinds (D24)\");",
           f"    assert!(((USED & !DEFERRED) >> {ev['row']['reserved_from']}) & !({(1 << (ev['row']['ordinary_to'] - ev['row']['ordinary_from'] + 1)) - 1:#x}u128 << {ev['row']['ordinary_from'] - ev['row']['reserved_from']}) == 0, \"an ordinary kind in the reserved range (D24)\");",
-          "    assert!(EventKind::COUNT == USED.count_ones() as usize);",
+          "    assert!(EventKind::COUNT == USED.count_ones() as usize + INTERNAL_USED.count_ones() as usize);",
+          "    assert!(EventKind::INTERNAL_COUNT == INTERNAL_USED.count_ones() as usize);",
+          "    let mut k = 0;", "    while k < EventKind::COUNT {",
+          "        let kind = EventKind::ALL[k];",
+          "        assert!((kind.mask() == 0) == kind.is_internal(), \"an internal kind's mask must be empty, no other\");",
+          "        assert!(!kind.is_internal() || WRITES[kind as usize] != 0, \"an internal kind with an empty write-set\");",
+          "        k += 1;", "    }",
           "    assert!(core::mem::size_of::<EventKind>() == 1);", "};", ""]
     return {OUT: "\n".join(o)}
 

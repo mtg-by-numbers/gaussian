@@ -125,7 +125,7 @@ class Events(unittest.TestCase):
     def test_ordinals_and_limits(self):
         ords = [k["ordinal"] for k in self.ev["kind"]]
         self.assertEqual(len(ords), len(set(ords)))
-        self.assertTrue(all(0 <= o < 128 for o in ords))
+        self.assertTrue(all(0 <= o < 256 for o in ords))
         ordinary = [k["ordinal"] for k in self.ev["kind"] if not k.get("deferred")]
         self.assertLessEqual(len(ordinary), self.ev["row"]["max_used"])
         row = self.ev["row"]
@@ -152,6 +152,40 @@ class Events(unittest.TestCase):
         text = events.generate(SPEC)[events.OUT]
         self.assertIn("assert!((USED & !DEFERRED).count_ones() <= 112", text)
         self.assertIn("assert!(((USED & !DEFERRED) >> 96) & !(0xffffu128 << 8) == 0", text)
+
+    def test_internal_kinds_have_no_mask_and_no_ordinary_slot(self):
+        # D5: an internal kind is 128 to 255, never counted as ordinary, never deferred; any other kind
+        # at 128 up, or an internal kind below it, fails.
+        row = self.ev["row"]
+        kinds = self.ev["kind"]
+        one = dict(name="Mark", ordinal=130, internal=True, group="control", writes=["TALLY"], payload=[])
+        events.check_kinds(kinds + [one], row)
+        for bad in (dict(one, ordinal=127), dict(one, ordinal=256), dict(one, deferred="X"), dict(one, internal=False)):
+            with self.assertRaises(SystemExit, msg=str(bad)):
+                events.check_kinds(kinds + [bad], row)
+        # Many internal kinds do not eat the ordinary budget.
+        many = [dict(one, name=f"M{i}", ordinal=128 + i) for i in range(128)]
+        events.check_kinds(kinds + many, row)
+
+    def test_generated_internal_kind_has_an_empty_mask(self):
+        spec = tempfile.mkdtemp(dir=spike())
+        try:
+            for n in ("events", "facets", "chars_fields"):
+                shutil.copy(os.path.join(SPEC, n + ".toml"), spec)
+            with open(os.path.join(spec, "events.toml"), "a") as fh:
+                fh.write('\n[[kind]]\nordinal = 130\nname = "TestMark"\ngroup = "control"\nwrites = ["TALLY"]\n'
+                         'payload = []\nnames = "test"\ninternal = true\n')
+            text = events.generate(spec)[events.OUT]
+        finally:
+            shutil.rmtree(spec)
+        self.assertIn("pub const WRITES: [facet::FacetSet; 256]", text)
+        self.assertIn("w[130] = facet::TALLY; // TestMark", text)
+        self.assertIn("pub const INTERNAL_USED: u128 = 0x4;", text)
+        self.assertIn("None => 0,", text)
+        self.assertIn("checked_shl(self as u32)", text)
+        self.assertIn("TestMark = 130,", text)
+        used = [l for l in text.splitlines() if l.startswith("pub const USED:")][0]
+        self.assertEqual(int(used.split("=")[1].strip(" ;"), 16) >> 128, 0)
 
     def test_payload_widths_match_the_event_row(self):
         row = layouts.load_toml(os.path.join(SPECS, "03-event.toml"))["record"]
