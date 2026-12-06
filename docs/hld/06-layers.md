@@ -1031,6 +1031,15 @@ within one store.
   loop; `chars/copy.rs`; `ce::part::layer::built` lists `L1A`). Sublayer 1b
   is not a part entry: face-down profiles are the store's own (11). Layer 3 and the
   player layer are not built (`ce::part::layer`).
+- **Power and toughness are `i16` (layer 7, CR 613.4, 122.1).** `chars` holds
+  both as `i16` (`ch-entry` layout), and the counter step clamps the sum to
+  `i16::MIN..=i16::MAX` (`gx-view/src/chars/members.rs`, `counter_pt`); the
+  counters themselves count on to `0xFF_FFFF`. A game that reaches the bound
+  (a creature near 32767 after repeated "put X +1/+1 counters on it, where X is
+  its power" activations) is past any real result, so the engine keeps the
+  type and the follower comparison excludes such a game as `i16-bound`
+  (`tools/xengine/parity/parity.py`, #3015) instead of counting it as a
+  difference.
 - **Same-layer static filter dependencies refused (CR 613.8, 613.8a).** Static
   filters that depend on same-layer writes — layer-7 P/T compares (see
   [Static scopes](#static-scopes)) — remain refused at compile time until the
