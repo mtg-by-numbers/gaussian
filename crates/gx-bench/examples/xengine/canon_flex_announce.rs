@@ -96,7 +96,7 @@ impl<P: Program> CanonSession<'_, P> {
     }
 
     /// The card, face and printed cost of the cast frame `f` (CR 601.2a).
-    fn cast_face(&mut self, f: FrameRef) -> Option<(u16, u8, [u8; 8])> {
+    pub(super) fn cast_face(&mut self, f: FrameRef) -> Option<(u16, u8, [u8; 8])> {
         let r = EmitStore::regions(self.g);
         let at = usize::from(f.at);
         let off = at + offset_of!(CastFrame, obj);
