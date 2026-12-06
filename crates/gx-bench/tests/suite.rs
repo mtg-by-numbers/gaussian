@@ -96,6 +96,8 @@ fn each_bench_does_its_work() {
         assert_eq!(work("search_fork", seats, 9), 9);
         assert!(work("legal", seats, 1) > 1, "casts are listed");
     }
+    assert_eq!(work("leave", 4, 3), 3, "one concession per iteration");
+    assert!(suite::find("leave", 8).is_none(), "four seats only");
     let fork = suite::find("fork", 4).unwrap();
     assert_eq!(
         (fork.run)(1).unwrap().bytes,

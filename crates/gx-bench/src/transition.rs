@@ -19,6 +19,7 @@ pub mod n4 {
     include!("search_tree.rs");
     include!("scale.rs");
     include!("statics_dirty.rs");
+    include!("leave.rs");
 }
 
 /// The eight-seat layout (S = 1,280).
