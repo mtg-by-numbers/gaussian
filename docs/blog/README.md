@@ -1,10 +1,11 @@
 # Articles
 
 Thirty-five articles for readers outside the project, in five sections. The first argues
-for the design against the alternatives; the second is how the bots are built: search, what
-a position is worth, and nets; the third is how the code gets built; the fourth explains
-parts of the engine, and each of those will move into its design doc; the fifth is a series
-in three parts on talking to, using and extending the engine.
+for the design against the alternatives; the second is *Building a bot*, a series in fourteen
+parts on how the bots are built: search, its cost, what a position is worth, and nets; the
+third is how the code gets built; the fourth explains parts of the engine, and each of those
+will move into its design doc; the fifth is a series in three parts on talking to, using and
+extending the engine.
 
 ## Why this design
 
@@ -16,26 +17,27 @@ in three parts on talking to, using and extending the engine.
 
 ## Bot development
 
-How a bot looks ahead, what a position is worth, and how a net plugs in.
+*Building a bot*, a series in fourteen parts: how a bot looks ahead, what that costs, what a
+position is worth, and how a net plugs in.
 
-6. [How a search looks ahead](13-search-primer.md): a primer on tree search for a four-seat pod, hidden cards, budgets and depth, read from gorge.
-7. [Copy, undo or play it out](09-search-copy-undo-playout.md): what a search step costs each way, measured, and what that means for self-play.
-8. [What gorge's search taught us](14-search-lessons-and-direction.md): the primer's open questions answered, four-seat depth and cost measured, and where gx-search goes.
-9. [What a search remembers, and how it pays](15-search-memory-and-payment.md): a position cache tested before it is built, payment plans as search edges, and edge keys for look-alike objects.
-10. [What makes the search fast](17-search-knobs.md): every knob of gx-search, its value on main, the measurement that set it, and what was rejected.
-11. [What a position is worth](25-belief-signals-mixing.md): what today's leaf gets wrong, a ladder of small stages with a panel that shows whether the search is converging, and the signals, belief and mixing that follow.
-12. [One interface for many nets](24-one-interface-for-nets.md): three learned players read side by side, what can be carried over, and the encoder, model and evaluator contract a private net plugs into.
-13. [One turn ahead](26-one-turn-ahead.md): how far a simulation gets at three budgets, what the search assumes about hidden cards, what scoring a leaf one to four turns out is worth, and the loops and the hang that measuring it found.
-14. [Held worlds](28-held-worlds.md): three search keys that hold a few hidden-card worlds and let a simulation resume where its world left off, which of them change play, why resume is exact, what it saves, and whether the seat plays as well.
-15. [Where the search loses](29-where-the-search-loses.md): whether the leaf tells moves apart, whether the search improves on it, what seeing hidden cards and a matched opponent model are worth, the one change that helped (not searching opponents' choices) and what it costs, and a screen finding that failed in real games.
-16. [Cheaper decisions, same games, part 3](30-cheaper-decisions-3.md): the four exact cuts since part 2, two on the search seat and two on a decision, what each skips, why the games stay the same, its number and base, and the cut left out.
-17. [Nets that plug in](34-nets-plug-in.md): the interface from the engine's state to the search and the crate that owns each step, every signal the leaf reads, rows/2 and the training record with one real observation, and how signals are mixed and normalised, with one real leaf worked by hand.
+6. [How a search looks ahead](13-search-primer.md): a bot plays many futures in its head and keeps the best; here is how, in a four-player game.
+7. [Copy, undo or play it out](09-search-copy-undo-playout.md): every imagined move has to come back, and how it comes back sets the price of thinking.
+8. [What gorge's search taught us](14-search-lessons-and-direction.md): what our older engine's search learned the hard way, and what we built from it.
+9. [What a search remembers, and how it pays](15-search-memory-and-payment.md): three places where a search's learning leaks, measured before we fixed any of them.
+10. [What makes the search fast](17-search-knobs.md): a dozen settings decide how much one decision costs; none of them has made the bot win more yet.
+11. [What a position is worth](25-belief-signals-mixing.md): our bot's judgement said playing a land made things worse, and the search believed it.
+12. [One interface for many nets](24-one-interface-for-nets.md): three learned players from other engines share one shape, and one contract can hold them all.
+13. [One turn ahead](26-one-turn-ahead.md): the search sees about one turn ahead, and more thinking does not change that.
+14. [Held worlds](28-held-worlds.md): the search spends half its time redoing work; letting a simulation resume cuts that without changing a game.
+15. [Where the search loses](29-where-the-search-loses.md): not the hidden cards, but its opponents' choices.
+16. [Cheaper decisions, same games](23-cheaper-decisions.md): a decision cut from about 20,500 instructions to 14,900, and every game played exactly as before.
+17. [Cheaper decisions, same games, part 2](27-cheaper-decisions-2.md): nine more exact cuts, and the biggest waste was asking a bot to choose when it had one choice.
+18. [Cheaper decisions, same games, part 3](30-cheaper-decisions-3.md): four more exact cuts, two on the search seat and two on a plain decision.
+19. [Nets that plug in](34-nets-plug-in.md): one position followed from the engine to the number the search uses, worked by hand.
 
 ## How it is built
 
-18. [Building with agents](08-building-with-agents.md): the loop of briefs, gates, reviews and fix-forward, and what broke.
-19. [Cheaper decisions, same games](23-cheaper-decisions.md): what was changed to make a decision cost fewer instructions, why each change leaves every game exactly as it was, and the options still open.
-20. [Cheaper decisions, same games, part 2](27-cheaper-decisions-2.md): every pass since part 1, what it cut, its measure and the conditions behind its number, the search seat's own measure, and the loop.
+20. [Building with agents](08-building-with-agents.md): the loop of briefs, gates, reviews and fix-forward, and what broke.
 
 ## How it works
 
