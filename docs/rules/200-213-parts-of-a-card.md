@@ -76,7 +76,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 201.6 | A secondary title bar has no game effect | none: printed-card detail, no game effect | `definition` | follows: flavour name has no game effect |
 | 202 | Group title | none | `definition` | none |
 | 202.1 | Where the mana cost is printed | `gx-prog::card` face mana cost | `definition` | n/a |
-| 202.1a | The mana cost is what is spent to cast it | `gx-core::cost` (CR 601.2f) | `op` | follows |
+| 202.1a | The mana cost is what is spent to cast it | `gx-core::mana` `pays_cells` (CR 601.2f); scenarios `a-coloured-pip-needs-mana-of-its-colour`, `a-coloured-pip-is-met-by-its-colour-and-generic-by-any`, engine point `TypedPipPaidByAnyMana` | `op` | follows |
 | 202.1b | Objects with no mana cost | `gx-compile::layout` sets `Face::no_cost` (`layout.rs:634`), distinct from `{0}`, and `gx-core::control::cast` gates casting on it (`cast.rs:265`) | `table` | follows: no mana cost |
 | 202.2 | Colour comes from the mana cost's symbols | `gx-compile::layout` face colours from the cost (`layout.rs:621`); scenario harness mirrors it in `program/face.rs` | `compile` | follows |
 | 202.2a | The five colours and their symbols | `gx-compile::layout` face colours from the cost (`layout.rs:621`, WUBRG bits); scenario harness mirrors it in `program/face.rs` | `table` | follows |
@@ -112,7 +112,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 205.3b | Each word after the dash is a subtype (except creature and plane) | `gx-front::ogram` type line reader | `front` | follows |
 | 205.3c | Subtypes correlate to their card types | `gx-prog::table` subtype to subtype-set table; gx follows: scenario `a-land-cannot-gain-a-creature-type` against engine point `SubtypeKindsUnread` | `table` | follows |
 | 205.3d | An object cannot gain a subtype that does not match its types | `gx-view::chars::subtype::apply` (grants and per-kind `SetSubtypes`) and `retain_fitting` (type changes) | `view` | not-impl |
-| 205.3e | Choosing a subtype: one existing subtype of the right kind | `gx-core::control::choose` over the subtype table | `decision` | partial: "Time Lord" handling |
+| 205.3e | Choosing a subtype: one existing subtype of the right kind | `gx-core::control::choose::chosen` over the subtype table; scenario `a-subtype-choice-offers-only-subtypes-of-the-right-kind`, engine point `TypeChoiceOffersAnySubtype` | `decision` | follows for a creature-type choice; partial: "Time Lord" handling |
 | 205.3f | Obsolete and retroactive subtypes: use Oracle | `gx-front::ogram` reads Oracle type lines only | `front` | follows |
 | 205.3g-205.3r | The subtype lists per card type (artifact, enchantment, land, planeswalker, spell, creature, planar, dungeon, battle; none for the rest) | `gx-prog::table` subtype table, one set per card type | `table` | follows for 205.3g to 205.3k; partial for 205.3m; n/a for 205.3n to 205.3r |
 | 205.4 | Supertypes heading | none | `definition` | n/a |

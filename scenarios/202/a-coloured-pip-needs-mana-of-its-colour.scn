@@ -1,0 +1,21 @@
+# The mana cost is what must be spent to cast the card: a coloured symbol is
+# matched by mana of that colour, and the generic part by any mana (CR 202.1a).
+# A {1}{R} spell is not castable with two green, and is with red and green.
+scenario a-coloured-pip-needs-mana-of-its-colour
+cites 202.1a
+source cr-rule 202.1a
+seats 2
+format duel
+tag cast cost
+def "Spark Jab" instant cost {1}{R} target player does "LOSE_LIFE r0, #3; RET"
+
+[setup]
+card p1 hand "Spark Jab" as @jab
+mana p1 {G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @jab

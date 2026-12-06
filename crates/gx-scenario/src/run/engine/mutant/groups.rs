@@ -204,6 +204,7 @@ groups! {
     lo8_trig::Lo8Trig + HOMES + SCOPED + POINTS,
     lo7_parts::Lo7Parts + HOMES + SCOPED + POINTS,
     lo7_costs::Lo7Costs + HOMES + SCOPED + POINTS,
+    rules_scn_118_307b::RulesScn118b + HOMES + SCOPED + POINTS,
     lo7_more::Lo7More + HOMES + SCOPED + POINTS,
     rules_r5::RulesR5 + HOMES + SCOPED + POINTS,
     rules_r7::RulesR7 + HOMES + SCOPED + POINTS,
