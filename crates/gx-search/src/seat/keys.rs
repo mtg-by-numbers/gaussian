@@ -185,6 +185,8 @@ pub const KEYS: &[Key] = &[
     Key { name: "tt", section: Search, state: Built, default: "false", set: |s, k, v| { s.config.tt = boolean(k, v)?; Ok(()) }, label: |s| flag("tt", s.config.tt, D.tt) },
     Key { name: "edge_state", section: Search, state: Built, default: "true", set: |s, k, v| { s.config.edge_state = boolean(k, v)?; Ok(()) }, label: |s| flag("edge_state", s.config.edge_state, D.edge_state) },
     Key { name: "skip_pass", section: Search, state: Built, default: "false", set: |s, k, v| { s.config.skip_pass = boolean(k, v)?; Ok(()) }, label: |s| flag("skip_pass", s.config.skip_pass, D.skip_pass) },
+    // landmiss (gx-b41e): a land the base plays is played, not searched.
+    Key { name: "land_first", section: Search, state: Built, default: "false", set: |s, k, v| { s.config.land_first = boolean(k, v)?; Ok(()) }, label: |s| flag("land_first", s.config.land_first, D.land_first) },
     Key { name: "opponent_nodes", section: Search, state: Built, default: "true", set: |s, k, v| { s.config.opponent_nodes = boolean(k, v)?; Ok(()) }, label: |s| flag("opponent_nodes", s.config.opponent_nodes, D.opponent_nodes) },
     Key { name: "leaf_settle", section: Search, state: Built, default: "\"stack\"", set: |s, k, v| { s.config.leaf_settle = settle(k, v)?; Ok(()) }, label: settle_label },
     // C07, the turn horizon: decisions a `turns:N` settle answers a boundary.

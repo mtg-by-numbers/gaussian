@@ -385,6 +385,11 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             &pcx,
         );
         out.choice = out.base;
+        if cfg.land_first && walk::land_first(&root.dec, root.codes, out.base) {
+            // The base plays a land: played, not searched (`land_first`).
+            out.lands_first += 1;
+            return None;
+        }
         // A declaration's later decision is played by the macro a driver
         // chose at its first one, never searched again.
         if declaration(&root.dec) && !walk::searched(&root.dec, root.prev) {
