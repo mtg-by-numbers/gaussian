@@ -1246,6 +1246,10 @@ def check():
         return "docs/bench/history.json lacks the baseline's commit: run tools/bench/page.py"
     if have != history_text(doc):
         return "docs/bench/history.json disagrees with the bench JSON: run tools/bench/page.py"
+    import pins  # noqa: E402 (bench-row pins in prose)
+    err = pins.check()
+    if err:
+        return err
     entries = {}
     want = build(doc, entries)
     for path, text in want.items():
@@ -1317,6 +1321,8 @@ def main():
     hist_text = history_text(doc)
     with open(HISTORY, "w", encoding="utf-8") as f:
         f.write(hist_text)
+    import pins  # noqa: E402 (`now` pins follow the baseline just appended)
+    pins.scan(write=True)
     entries = {}
     want = build(doc, entries)
     prune_images(want)
