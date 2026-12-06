@@ -253,6 +253,10 @@ pub mod filter {
     /// The object the entry's source is attached to, as the affected object
     /// (CR 301.5, 303.4): "equipped creature", "enchanted creature".
     pub const HOST: u16 = 20;
+    /// A creature a player other than the entry's source's controller
+    /// controls, token or not (CR 614.1a, 700.4): "if a creature an opponent
+    /// controls would die" (sb-run16, `gx-core::replace::zone_redirect`).
+    pub const OPPONENT_CREATURE: u16 = 21;
 
     /// The WUBRG bit a colour source filter names, if `f` is one.
     pub const fn colour_bit(f: u16) -> Option<u8> {

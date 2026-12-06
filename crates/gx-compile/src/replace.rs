@@ -103,6 +103,8 @@ pub mod filter {
     pub const ARTIFACT: u16 = 19;
     /// The object the source is attached to, as the affected object (CR 301.5, 303.4).
     pub const HOST: u16 = 20;
+    /// A creature an opponent controls, token or not, as the affected object.
+    pub const OPPONENT_CREATURE: u16 = 21;
 }
 
 /// The entry routines (`gx_view::repl_index::routine`).
@@ -365,6 +367,7 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
         }
         Repl::EntersTapped(_)
         | Repl::ToGraveyardInstead { .. }
+        | Repl::DiesInstead { .. }
         | Repl::SelfToLibraryShuffled { .. }
         | Repl::RegenerateSelf => {
             return crate::routine::m1p::zonerepl::row(r, out);
@@ -402,6 +405,17 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
             flags: flags::PREVENTION,
             routine: routine::code(routine::PREVENT, routine::ALL),
             affected: filter::SELF,
+            source: filter::ANY,
+        },
+        // sb-run16: "you gain twice that much life instead" (CR 614.1a).
+        Repl::GainLifeTimes(n) => ReplDef {
+            kind: kind::GAIN_LIFE,
+            zq: 0,
+            qualifier: qual::ANY,
+            class: class::OTHER,
+            flags: 0,
+            routine: routine::code(routine::MULTIPLY, u16::from(*n)),
+            affected: filter::YOU,
             source: filter::ANY,
         },
         Repl::GainLifePlus(n) => ReplDef {

@@ -14,6 +14,12 @@
 //!   whatever zone it is ([`filter::SELF_ANYWHERE`], CR 113.6), by
 //!   [`routine::ZONE_REPL`] argument [`SHUFFLED`] or [`REVEALED_SHUFFLED`].
 //!
+//! - [`Repl::ToGraveyardInstead`] of `Any` (sb-run16): every move to a
+//!   graveyard, by `REDIRECT` to exile, affected [`filter::ANY`];
+//! - [`Repl::DiesInstead`] (sb-run16): each move from the battlefield to a
+//!   graveyard of the source, any permanent or a creature an opponent
+//!   controls, by `REDIRECT` to exile.
+//!
 //! - [`Repl::RegenerateSelf`]: each destruction of the source itself, by
 //!   the `REGENERATE` routine with no shield row (CR 701.19b, 614.8).
 //!
@@ -23,7 +29,7 @@ use crate::filter::Refusal;
 use crate::replace::{ReplDef, class, filter, kind, qual, routine};
 use gx_ir::ability::Repl;
 use gx_ir::effect::Destination;
-use gx_ir::filter::{CardType, Filter, Relation};
+use gx_ir::filter::{CardType, Filter, ObjRef, Relation};
 
 /// The zone-move class bit of any zone to the battlefield (`ZoneClass::Enter`).
 pub const ENTER: u16 = 1 << 0;
@@ -68,6 +74,32 @@ fn spell_card(f: &Filter) -> bool {
     ])
 }
 
+/// [`Repl::DiesInstead`] (sb-run16; CR 614.1a, 700.4): each move of the
+/// affected object from the battlefield to a graveyard (`ZoneClass::Die`)
+/// goes to exile by `REDIRECT`: the source itself (`SELF`), any permanent
+/// (`ANY`), or a creature an opponent controls ([`filter::OPPONENT_CREATURE`]).
+fn dies_instead(objects: &Filter, to: &Destination) -> Result<(u16, u16, u16), Refusal> {
+    if *to != Destination::Exile {
+        return Err("engine:zonerepl dies destination".into());
+    }
+    let affected = match objects {
+        Filter::SameObject(ObjRef::Source) => filter::SELF,
+        Filter::Any => filter::ANY,
+        f if opponent_creature(f) => filter::OPPONENT_CREATURE,
+        _ => return Err("engine:zonerepl dies objects".into()),
+    };
+    let affected = if crate::toggle::on("dies-instead-any-object") {
+        filter::ANY
+    } else {
+        affected
+    };
+    Ok((
+        crate::replace::DIE,
+        routine::code(routine::REDIRECT, EXILE),
+        affected,
+    ))
+}
+
 /// The row of `r`: one `ZoneMove` definition.
 fn def(r: &Repl) -> Result<ReplDef, Refusal> {
     let (zq, routine, affected) = match r {
@@ -78,18 +110,18 @@ fn def(r: &Repl) -> Result<ReplDef, Refusal> {
         ),
         Repl::EntersTapped(_) => return Err("engine:zonerepl entering objects".into()),
         Repl::ToGraveyardInstead { objects, to } => {
-            if !spell_card(objects) {
-                return Err("engine:zonerepl graveyard objects".into());
-            }
+            // sb-run16: every card or token (CR 614.1a).
+            let affected = match objects {
+                Filter::Any => filter::ANY,
+                f if spell_card(f) => filter::SPELL_CARD,
+                _ => return Err("engine:zonerepl graveyard objects".into()),
+            };
             if *to != Destination::Exile {
                 return Err("engine:zonerepl graveyard destination".into());
             }
-            (
-                GRAVEYARD,
-                routine::code(routine::REDIRECT, EXILE),
-                filter::SPELL_CARD,
-            )
+            (GRAVEYARD, routine::code(routine::REDIRECT, EXILE), affected)
         }
+        Repl::DiesInstead { objects, to } => dies_instead(objects, to)?,
         Repl::SelfToLibraryShuffled { reveal } => (
             GRAVEYARD,
             routine::code(
