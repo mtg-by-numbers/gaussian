@@ -1,4 +1,5 @@
-//! `gx-encode::rows`: the reference encoder `rows/1`.
+//! `gx-encode::rows`: the reference encoders `rows/1` and, in `rows::v2`,
+//! `rows/2` (`rows/1`'s columns, then keywords, colours and relations).
 //!
 //! Design: [22-encoders.md](../../../docs/hld/22-encoders.md) ("The
 //! reference encoder"); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
@@ -35,7 +36,10 @@
 
 use crate::encoder::{EncodeError, Out, SeatEncoder, check_options};
 use crate::schema::{Block, Col, Elem, Rows, Schema};
-use crate::view::{Named, Pending, SeatView};
+use crate::view::{Act, Named, Object, Pending, SeatFacts, SeatView};
+
+mod v2;
+pub use v2::{MAX_TARGETS, OBJECT2_W, OPTION2_W, ROWS_2, Rows2, SEAT2_W, TARGET_W};
 
 const GAME_COLS: [Col; 7] = [
     Col::new("turn", Elem::Num),
@@ -185,6 +189,92 @@ fn put(row: &mut [i32], vals: &[i32]) {
     }
 }
 
+/// `game`'s row: turn, step, active, priority, seats, stack, objects.
+fn game_row(v: &SeatView<'_>, seats: usize, objects: usize) -> [i32; GAME_W as usize] {
+    [
+        v.turn() as i32,
+        i32::from(v.step()),
+        i32::from(v.active()),
+        i32::from(v.priority()),
+        seats as i32,
+        v.stack_len() as i32,
+        objects as i32,
+    ]
+}
+
+/// `rows/1`'s `seats` row of one seat.
+fn seat_row(f: &SeatFacts) -> [i32; SEAT_W as usize] {
+    let m = f.mana.map(i32::from);
+    [
+        i32::from(f.rel),
+        i32::from(f.left),
+        f.life,
+        i32::from(f.poison),
+        i32::from(f.rad),
+        i32::from(f.energy),
+        i32::from(f.designations),
+        i32::from(f.lands_played),
+        i32::from(f.hand),
+        i32::from(f.library),
+        i32::from(f.graveyard),
+        m[0],
+        m[1],
+        m[2],
+        m[3],
+        m[4],
+        m[5],
+        i32::from(f.mana_other),
+        i32::from(f.commander_damage),
+    ]
+}
+
+/// `rows/1`'s `objects` row of one listed object.
+fn object_row(o: &Object) -> [i32; OBJECT_W as usize] {
+    let c = o.counters;
+    [
+        o.place as i32,
+        o.zone_seat.map_or(-1, i32::from),
+        i32::from(o.card),
+        i32::from(o.known),
+        i32::from(o.owner),
+        i32::from(o.controller),
+        i32::from(o.status),
+        i32::from(o.damage),
+        i32::from(o.types),
+        i32::from(o.power),
+        i32::from(o.toughness),
+        i32::from(o.mana_value),
+        i32::from(o.commander),
+        i32::from(c[0].0),
+        c[0].1 as i32,
+        i32::from(c[1].0),
+        c[1].1 as i32,
+        i32::from(c[2].0),
+        c[2].1 as i32,
+        i32::from(o.more_counters),
+        o.attached.map_or(-1, i32::from),
+    ]
+}
+
+/// `rows/1`'s option row of one action of `p`.
+fn option_row(a: &Act, p: &Pending<'_>) -> [i32; OPTION_W as usize] {
+    let (sk, sv) = named(a.subject);
+    let (tk, tv) = named(a.target);
+    [
+        i32::from(a.class),
+        sk,
+        sv,
+        tk,
+        tv,
+        i32::from(a.ability),
+        i32::from(a.face),
+        i32::from(a.mode),
+        a.value,
+        p.topic as i32,
+        p.kind as i32,
+    ]
+}
+
 impl SeatEncoder for Rows1 {
     fn schema(&self) -> &Schema {
         &ROWS_1
@@ -200,81 +290,19 @@ impl SeatEncoder for Rows1 {
         let seats = v.seats().min(crate::view::MAX_SEATS);
         let (game, rest) = out.cells.split_at_mut(s.offset(1));
         let (seat_cells, obj_cells) = rest.split_at_mut(BLOCKS[1].cells());
-        put(
-            game,
-            &[
-                v.turn() as i32,
-                i32::from(v.step()),
-                i32::from(v.active()),
-                i32::from(v.priority()),
-                seats as i32,
-                v.stack_len() as i32,
-                objects as i32,
-            ],
-        );
+        put(game, &game_row(v, seats, objects));
         for (r, row) in seat_cells
             .chunks_exact_mut(usize::from(SEAT_W))
             .take(seats)
             .enumerate()
         {
-            let f = v.seat_facts(r as u8);
-            let m = f.mana.map(i32::from);
-            put(
-                row,
-                &[
-                    i32::from(f.rel),
-                    i32::from(f.left),
-                    f.life,
-                    i32::from(f.poison),
-                    i32::from(f.rad),
-                    i32::from(f.energy),
-                    i32::from(f.designations),
-                    i32::from(f.lands_played),
-                    i32::from(f.hand),
-                    i32::from(f.library),
-                    i32::from(f.graveyard),
-                    m[0],
-                    m[1],
-                    m[2],
-                    m[3],
-                    m[4],
-                    m[5],
-                    i32::from(f.mana_other),
-                    i32::from(f.commander_damage),
-                ],
-            );
+            put(row, &seat_row(&v.seat_facts(r as u8)));
         }
         for (o, row) in v
             .objects()
             .zip(obj_cells.chunks_exact_mut(usize::from(OBJECT_W)))
         {
-            let c = o.counters;
-            put(
-                row,
-                &[
-                    o.place as i32,
-                    o.zone_seat.map_or(-1, i32::from),
-                    i32::from(o.card),
-                    i32::from(o.known),
-                    i32::from(o.owner),
-                    i32::from(o.controller),
-                    i32::from(o.status),
-                    i32::from(o.damage),
-                    i32::from(o.types),
-                    i32::from(o.power),
-                    i32::from(o.toughness),
-                    i32::from(o.mana_value),
-                    i32::from(o.commander),
-                    i32::from(c[0].0),
-                    c[0].1 as i32,
-                    i32::from(c[1].0),
-                    c[1].1 as i32,
-                    i32::from(c[2].0),
-                    c[2].1 as i32,
-                    i32::from(o.more_counters),
-                    o.attached.map_or(-1, i32::from),
-                ],
-            );
+            put(row, &object_row(&o));
         }
         out.set_rows(s, 0, 1)?;
         out.set_rows(s, 1, seats)?;
@@ -297,24 +325,7 @@ impl SeatEncoder for Rows1 {
         }
         check_options(&ROWS_1, n, out)?;
         for (a, row) in o.iter().zip(out.chunks_exact_mut(usize::from(OPTION_W))) {
-            let (sk, sv) = named(a.subject);
-            let (tk, tv) = named(a.target);
-            put(
-                row,
-                &[
-                    i32::from(a.class),
-                    sk,
-                    sv,
-                    tk,
-                    tv,
-                    i32::from(a.ability),
-                    i32::from(a.face),
-                    i32::from(a.mode),
-                    a.value,
-                    p.topic as i32,
-                    p.kind as i32,
-                ],
-            );
+            put(row, &option_row(&a, p));
         }
         Ok(n)
     }
