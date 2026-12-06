@@ -27,16 +27,7 @@ METHOD = r'''## How to read these numbers
 
 ## How a number is taken
 
-```mermaid
-flowchart LR
-  B["gx-bench binary<br/>setup, then n units"] --> S["run at n_small"]
-  B --> L["run at n_large"]
-  S --> C[("Callgrind Ir<br/>D1, LL misses")]
-  L --> C
-  C --> D["difference<br/>per unit"]
-  D --> J[("bench.json")]
-  J --> P["page.py<br/>results, comparison"]
-```
+![How a bench number is taken: the gx-bench binary runs at n_small and n_large, Callgrind counts both, the difference per unit goes to bench.json, and page.py lays out the results](img/flow-how-a-number-is-taken.svg)
 
 Each bench is a plain function in `crates/gx-bench`: it builds its setup, then runs its measured
 body n times under the armed checking allocator. `tools/bench/run.py` runs it at two counts and

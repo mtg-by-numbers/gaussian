@@ -5,6 +5,7 @@ and the JSON cannot drift (page.py --check).
 """
 
 import charts
+import figures
 
 GORGE_TREE = "https://github.com/adams-shaun/gorge/tree/"
 GX_TREE = "https://github.com/mtg-by-numbers/gaussian/tree/"
@@ -244,9 +245,8 @@ def render(doc, image):
                 "|---|---:|---:|"]
         for name, v in pod["entries"]:
             out.append(f"| `{name}` | {num(v)} | {100 * v / tot:.1f}% |")
-        svg = charts.grouped_bars("dirac Commander pod, per transition", "instructions",
-                                  [(n, {"dirac": v}) for n, v in sorted(pod["groups"], key=lambda kv: -kv[1])],
-                                  ["dirac"])
+        svg = figures.shares("dirac Commander pod, per transition", "instructions",
+                             sorted(pod["groups"], key=lambda kv: -kv[1]))
         out += [""] + image("dirac Commander pod by group", svg,
                             "dirac Commander pod by group: " + "; ".join(f"{n} {num(v)}" for n, v in pod["groups"]))
         out += ["", "dirac recomputes characteristics on demand: its state-based board scan and its option list "

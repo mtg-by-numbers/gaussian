@@ -13,6 +13,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import charts  # noqa: E402
+import figures  # noqa: E402
 import manifest  # noqa: E402
 import notes  # noqa: E402
 
@@ -125,13 +126,8 @@ def dirac_sim(sim, depth):
     return None
 
 
-FLOW = ["```mermaid", "flowchart LR",
-        '  R{"root"} --> M["mark, or fork"]',
-        '  M --> A["apply the action"]',
-        '  A --> P["roll out D decisions"]',
-        '  P --> L["read the leaf"]',
-        '  L --> B["roll back, or discard"]',
-        '  B -->|"next sim"| R', "```"]
+FLOW_IMAGE = ("![One search sim: from the root decision make a child (mark, or fork), apply the action, roll out D "
+              "decisions, read the leaf, roll back or discard, then the next sim](img/flow-search-sim.svg)")
 
 
 def search_section(rows, sim, image, ratio_words, num):
@@ -151,7 +147,7 @@ def search_section(rows, sim, image, ratio_words, num):
         out += [f"**gaussian's depth-8 mark sim costs {num(plain8)} instructions on plain roots"
                 + (f": {vs}." if vs else ".") + "**", ""]
     out += ["A search explores moves without playing them. One search sim makes a child of the root, applies one action, "
-            "plays D decisions on, reads the leaf and throws the child away.", ""] + FLOW + [""]
+            "plays D decisions on, reads the leaf and throws the child away.", ""] + [FLOW_IMAGE, ""]
     # Chart C: one sim by rollout depth
     series = {"gaussian mark": [_sim_row(rows, d, "mark") for d in DEPTHS],
               "gaussian fork": [_sim_row(rows, d, "fork") for d in DEPTHS],
@@ -304,7 +300,9 @@ def symbols_section(doc, image):
         short = short_symbols([s[0] for s in syms])
         title = f"Where {name} spends its instructions, {seats} seats"
         bars = list(zip(short, shares))[:SHOWN]
-        out += image(title, charts.engine_bars(title, "percent of the row", bars, ratios=False),
+        rest = max(0.0, 100.0 - sum(p for _, p in bars))
+        out += image(title, figures.shares(title, "percent of the row", bars,
+                                           other=("the other symbols", rest) if rest >= 0.05 else None),
                      f"{title}: " + "; ".join(f"{s} {p:.1f}%" for s, p in bars)) + [""]
         verdict.append(f"`{short[0]}` is the largest symbol of one `{name}@{seats}`, at {shares[0]:.1f}% of the row")
         listed.append((name, seats, [(s[0], s[1], p) for s, p in zip(syms, shares)]))

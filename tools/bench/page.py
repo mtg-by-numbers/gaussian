@@ -29,6 +29,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import charts  # noqa: E402
+import figures  # noqa: E402
 import manifest  # noqa: E402
 import notes  # noqa: E402
 import scaling_page  # noqa: E402
@@ -102,28 +103,14 @@ DESC = {
              "one encode plus one decode", "replication: saving, sending and replaying a game"),
 }
 # The measured loop, where a picture helps (labels at most four words).
-LOOPS = {
-    PLAYING: ["flowchart LR",
-              '  D{"decision posed"} -->|"apply entry 0"| E["events emitted"]',
-              '  E --> S["step: state-based actions"]',
-              '  S -->|"next decision"| D'],
-    SEARCHING: ["flowchart LR",
-                '  R{"priority root"} --> M["open mark"]',
-                '  M --> A["apply one action"]',
-                '  A --> B["roll back"]',
-                '  B -->|"search_mark"| R',
-                '  R --> F[("fork: copy")]',
-                '  F --> A2["apply one action"]',
-                '  A2 -->|"search_fork: drop"| R'],
-    BOOKKEEPING: ["flowchart LR",
-                  '  M["open mark"] --> E["emit k events"]',
-                  '  E --> B["roll back"]',
-                  '  B -->|"per event"| M',
-                  '  T["tap one"] --> P["pull chars"]',
-                  '  P -->|"derive_dirty1"| T'],
-    IMPORT: ["flowchart LR",
-             '  S[("store")] -->|"encode"| X[("blob bytes")]',
-             '  X -->|"decode"| C[("second store")]'],
+LOOPS = {  # heading -> (static figure under docs/bench/img/, its alt text); drawn by a script outside the repo
+    PLAYING: ("flow-playing-loop", "Playing: a decision is posed, entry 0 is applied, events are emitted, state-based "
+              "actions step, and the next decision is posed"),
+    SEARCHING: ("flow-searching-loop", "Searching: from a priority root, open a mark, apply one action and roll back "
+                "(search_mark), or fork a copy, apply one action and drop the copy (search_fork)"),
+    BOOKKEEPING: ("flow-bookkeeping-loop", "Bookkeeping: open a mark, emit k events and roll back, per event; tap one "
+                  "permanent and pull its characteristics, per derive_dirty1"),
+    IMPORT: ("flow-import", "Import: encode a store to blob bytes, decode them into a second store"),
 }
 
 
@@ -167,6 +154,13 @@ def chart(title, labels, values, axis="instructions"):
     return image(title, svg, alt_of(title, labels, values))
 
 
+def dumbbell(title, rows, series, axis="instructions", ratio=None, note=None):
+    """A dumbbell figure (tools/bench/figures.py): a row per category, a dot per series."""
+    alt = f"{title}: " + "; ".join(f"{c} " + ", ".join(f"{s} {num(v[s])}" for s in series if v.get(s) is not None)
+                                   for c, v in rows)
+    return image(title, figures.dumbbells(title, axis, rows, series, ratio=ratio, note=note), alt)
+
+
 def groups(doc):
     """The benches under the four headings, each with its plain description."""
     rows = by_key(doc)
@@ -178,7 +172,7 @@ def groups(doc):
         out += [f"## {head}", "", blurb, "",
                 ]
         if head in LOOPS:
-            out += ["```mermaid"] + LOOPS[head] + ["```", ""]
+            out += [f"![{LOOPS[head][1]}](img/{LOOPS[head][0]}.svg)", ""]
         out += [f"FOLD: Full numbers: the {len(names)} benches of {head.lower()}, what each stands for, 4 and 8 seats",
                 "| Bench | What a player would see | One unit, and what it stands for | 4 seats | 8 seats |",
                 "|---|---|---|---:|---:|"]
@@ -302,11 +296,9 @@ def results_sections(doc):
                     f"Cheaper probe at four seats: {cheaper(val('search_mark', 4), val('search_fork', 4))} under Callgrind, "
                     f"{cheaper(fbv[('search_mark', 4)], fbv[('search_fork', 4)])} under the hardware counter. "
                     "Neither backend is wall time.", ""]
-            labels, vals = [], []
-            for k in trio:
-                labels += [f"{k[0]} Ir", f"{k[0]} perf"]
-                vals += [val(*k), fbv[k]]
-            out += chart("Four seats: Callgrind Ir and perf instructions:u", labels, vals)
+            out += dumbbell("Four seats: Callgrind Ir and perf instructions:u",
+                            [(k[0], {"perf instructions:u": fbv[k], "Callgrind Ir": val(*k)}) for k in trio],
+                            ["perf instructions:u", "Callgrind Ir"], ratio="last/first")
     sz = doc.get("sizes", {})
     if sz:
         out += ["", "## What a fork copies", "",
@@ -324,15 +316,20 @@ def results_sections(doc):
                 "One action tried at a main-phase priority decision: open an undo mark, `apply` to the next "
                 "decision, roll back and re-pose; against copying the game to a second buffer, `apply` there, "
                 "and dropping it.", ""]
-        out += chart("Instructions per action tried", [p[0] for p in pairs], [p[1] for p in pairs])
+        out += dumbbell("Instructions per action tried",
+                        [(f"{s} seats", {"mark": val("search_mark", s), "fork": val("search_fork", s)}) for s in (4, 8)],
+                        ["mark", "fork"], ratio="last/first")
     undo = [(f"k = {k}", val(f"undo_{k}", 4)) for k in (1, 16, 256)]
     if all(v is not None for _, v in undo):
         out += ["", "## Undo per event", "", "Open a mark, emit k events, roll back; per event, four seats.", ""]
-        out += chart("Instructions per event under one mark", [u[0] for u in undo], [u[1] for u in undo])
+        out += dumbbell("Instructions per event under one mark",
+                        [(lab, {"per event": v}) for lab, v in undo], ["per event"])
     seats = [(f"{n} {s} seats", val(n, s)) for n in ("transition", "legal") for s in (4, 8)]
     if all(v is not None for _, v in seats):
         out += ["", "## Four seats against eight", ""]
-        out += chart("Instructions per unit by seat count", [x[0] for x in seats], [x[1] for x in seats])
+        out += dumbbell("Instructions per unit by seat count",
+                        [(n, {"4 seats": val(n, 4), "8 seats": val(n, 8)}) for n in ("transition", "legal")],
+                        ["4 seats", "8 seats"], ratio="last/first")
 
     for key, syms in sorted(doc.get("top", {}).items()):
         if not syms:
@@ -658,19 +655,22 @@ def cell(r):
             f"{r['counter']}" + (f", {el}; not reproducible from this repository" if r["engine"] == "dirac" else ""))
 
 
-def mermaid_path(engine, stages):
-    """One engine's path through a search sim, stages as nodes (labels at most four words)."""
-    ids = []
-    lines = ["```mermaid", "flowchart LR"]
-    for i, st in enumerate(stages):
-        if st["instructions"] <= 0:
-            continue
-        ids.append(f"S{i}")
-        lines.append(f'  S{i}["{st["label"]}"]')
-    for a, b in zip(ids, ids[1:]):
-        lines.append(f"  {a} --> {b}")
-    lines.append("```")
-    return lines
+def stage_path(engine, stages):
+    """One engine's path through a search sim, a box per stage (tools/bench/figures.py): its share of the sim
+    in the box and the colour (red from 25%, amber from 10%), two rows of four."""
+    live = [st for st in stages if st["instructions"] > 0]
+    nodes, edges = [], []
+    for i, st in enumerate(live):
+        kind = "hot" if st["share"] >= 25 else "warm" if st["share"] >= 10 else "step"
+        words = st["label"].split()
+        cut = max(1, round(len(words) / 2)) if len(st["label"]) > 14 else len(words)
+        label = " ".join(words[:cut]) + ("<br/>" + " ".join(words[cut:]) if words[cut:] else "")
+        nodes.append((f"S{i}", f"{label}<br/>{st['share']:.1f}%", i % 4, i // 4, kind))
+        if i:
+            edges.append((f"S{i - 1}", f"S{i}", "", "wrap") if i % 4 == 0 else (f"S{i - 1}", f"S{i}", ""))
+    title = f"The path of {engine}, stage by stage, D = 8"
+    alt = f"{title}: " + ", ".join(f"{st['label']} {st['share']:.1f}%" for st in live)
+    return image(title, figures.flow(title, nodes, edges, gap=34), alt)
 
 
 def search_sim_sections(sim):
@@ -685,13 +685,7 @@ def search_sim_sections(sim):
            "## What one search sim is", "",
            "A search explores moves without playing them. One **search sim** is the unit of that work, the same on "
            "every engine:", ""]
-    out += ["```mermaid", "flowchart LR",
-            '  R{"root decision"} --> C[("make child")]',
-            '  C --> A["apply root action"]',
-            '  A --> P["roll out D"]',
-            '  P --> L["read leaf"]',
-            '  L --> X["drop child"]',
-            '  X -->|"next sim"| R', "```", ""]
+    out += [speed_sections.FLOW_IMAGE, ""]
     out += ["| Part | Definition | Why |", "|---|---|---|",
             f"| Roots | the first decision with two or more common actions at or after every {d['every']}th common "
             f"decision of the fixed game below, plus the first declare-attackers decision with two or more actions from "
@@ -812,7 +806,7 @@ def search_sim_sections(sim):
                        ("dirac", "dirac, child by fork, every decision posed")):
         t = st[key]
         out += [f"### {label}", ""]
-        out += mermaid_path(key, t["stages"])
+        out += stage_path(key, t["stages"])
         out += ["", "| Stage | Instructions per sim | Share | Top functions (instructions) |", "|---|---:|---:|---|"]
         for x in t["stages"]:
             tops = "; ".join(f"`{f}` {v:,}" for f, v in x["top"][:3]) or "none"
@@ -1281,7 +1275,11 @@ def check():
 
 
 # Charts in IMG that another tool writes: page.py neither writes nor prunes them.
-FOREIGN_IMAGES = ("commander-games.svg",)
+FOREIGN_IMAGES = ("commander-games.svg",
+                  # flows with no moving number, drawn once by a script outside the repo (tools/bench/figures.py)
+                  "flow-search-sim.svg", "flow-how-a-number-is-taken.svg", "flow-playing-loop.svg",
+                  "flow-searching-loop.svg", "flow-bookkeeping-loop.svg", "flow-import.svg",
+                  "flow-profiling-chooser.svg")
 
 
 def prune_images(want=None):

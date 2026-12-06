@@ -113,7 +113,7 @@ class SearchSection(unittest.TestCase):
         out = self.section(False)
         self.assertEqual(out[0], "## What does a search cost on four seats?")
         self.assertIn(ss.CMDR_WAIT, out)
-        self.assertIn("```mermaid", out)
+        self.assertIn(ss.FLOW_IMAGE, out)
         self.assertNotIn("Commander", IMGS[0][1])
         self.assertNotIn("gaussian, Commander", IMGS[1][1])
 
@@ -222,11 +222,11 @@ class SymbolsSection(unittest.TestCase):
         self.assertEqual(len(charts), 2)
         self.assertTrue(all("](" in ln and ln.endswith(".svg)") for ln in charts), charts)
 
-    def test_ten_bars_and_the_fold_lists_all_twelve(self):
+    def test_ten_segments_and_the_fold_lists_all_twelve(self):
         out = self.section()
         for _, svg, _ in IMGS:
-            self.assertEqual(svg.count('class="gxn"'), 10)     # ten bars, each labelled
-            self.assertEqual(svg.count('class="gxv"'), 10)     # each with its value
+            # one stacked bar: a coloured, titled segment for each of the ten symbols
+            self.assertIn(svg.count("<title>"), (10, 11))  # ten symbols, and the rest when any
         text = "\n".join(out)
         self.assertEqual(text.count("| `transition@4` |"), 12)
         self.assertEqual(text.count("| `search_mark@4` |"), 12)

@@ -27,15 +27,7 @@ Four seats play a Commander game of real cards from a fixed Commander deck list,
 
 A search explores moves without playing them. One search sim makes a child of the root, applies one action, plays D decisions on, reads the leaf and throws the child away.
 
-```mermaid
-flowchart LR
-  R{"root"} --> M["mark, or fork"]
-  M --> A["apply the action"]
-  A --> P["roll out D decisions"]
-  P --> L["read the leaf"]
-  L --> B["roll back, or discard"]
-  B -->|"next sim"| R
-```
+![One search sim: from the root decision make a child (mark, or fork), apply the action, roll out D decisions, read the leaf, roll back or discard, then the next sim](img/flow-search-sim.svg)
 
 ![One search sim by rollout depth: gaussian mark at D = 32 552,389; gaussian fork at D = 32 455,478; gaussian mark, Commander at D = 32 1,069,474; gaussian fork, Commander at D = 32 915,313; dirac fork at D = 32 403,154](img/one-search-sim-by-rollout-depth.svg)
 
