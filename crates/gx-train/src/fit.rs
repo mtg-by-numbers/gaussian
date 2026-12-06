@@ -9,7 +9,8 @@
 //! **One digest.** Every choice here is a function of the corpus and
 //! [`Settings`] alone: the split hashes each game's seed and rotation, the
 //! shuffle is a splitmix64 stream from the seed and the epoch, the weights
-//! start at `Params::init(seed)`, and every step is `batch::step`, the same
+//! start at `Params::init(seed)` (or, warm, at the init [`fit_from`] is
+//! given: a float checkpoint or a net file, `crate::init`), and every step is `batch::step`, the same
 //! bits at any thread count and level. Neither the threads nor the level is
 //! a setting that can change a weight.
 //!
@@ -295,10 +296,24 @@ pub fn fit(
     d: &Data,
     each: &mut dyn FnMut(&Epoch),
 ) -> Result<Params, Error> {
+    fit_from(lv, s, d, Params::init(s.seed), each)
+}
+
+/// [`fit`] from the weights `p` (a warm start, `crate::init::load`) in
+/// place of `Params::init(s.seed)`; the seed still draws the shuffle, and
+/// Adam starts fresh. One corpus, settings and init give one digest at any
+/// thread count and level.
+pub fn fit_from(
+    lv: Level,
+    s: &Settings,
+    d: &Data,
+    mut p: Params,
+    each: &mut dyn FnMut(&Epoch),
+) -> Result<Params, Error> {
     if d.train.is_empty() {
         return Err(Error::Input("no training samples (every game held out?)"));
     }
-    let mut p = Params::init(s.seed);
+    finite("init", &p.data)?;
     let mut opt = Adam::new(s.lr);
     let mut order = d.train.clone();
     for e in 0..s.epochs {

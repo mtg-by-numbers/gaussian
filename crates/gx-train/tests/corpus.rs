@@ -5,7 +5,11 @@
 //! cold or cached, at threads 1, 3 and 8 and at every level (`GX_SIMD=scalar`
 //! is `Level::SCALAR`); its export loads and passes the kit; the held-out
 //! split goes by game, the shuffle by seed and epoch, and each target is its
-//! record's.
+//! record's. A warm start (`gx_train::init`): the float checkpoint round
+//! trips to the bit, a net file reads back as the trainer's own dequantised
+//! weights, a fit from either gives one digest at every thread count and
+//! level, an init of another architecture, seats or shifts is refused by
+//! name, and a corpus of several run directories is their files in order.
 
 gx_alloc::install!();
 
@@ -19,6 +23,10 @@ use gx_simd::Level;
 use gx_train::corpus::{self, Corpus, Why};
 use gx_train::export;
 use gx_train::fit::{self, Data, Epoch, Settings, Value};
+use gx_train::init::{self, InitError};
+use gx_train::net::Config;
+use gx_train::param::Params;
+use gx_train::quant::Quant;
 use std::path::PathBuf;
 
 const POT: u64 = 65_536;
@@ -352,4 +360,129 @@ fn the_split_shuffle_and_targets_are_fixed_by_the_records() {
     assert_eq!(Value::parse("mix:0.25"), Some(Value::Mix(0.25)));
     assert_eq!(Value::parse("mix:2"), None);
     assert_eq!(Value::parse("outcome"), Some(Value::Outcome));
+}
+
+/// The weights' digest of `small()` from `p0` over `d` at `lv` on `threads`.
+fn warm(lv: Level, d: &Data, p0: &Params, threads: usize) -> u64 {
+    let s = Settings { threads, ..small() };
+    let p = fit::fit_from(lv, &s, d, p0.clone(), &mut |_| {}).expect("a warm fit");
+    p.digest()
+}
+
+#[test]
+fn a_checkpoint_round_trips_and_a_warm_fit_gives_one_digest() {
+    let dir = scratch("warm");
+    let (paths, _) = corpus_files(&dir);
+    let c = corpus::load(&paths, None).expect("a corpus");
+    let s = small();
+    let d = Data::new(&c, &s).expect("inputs");
+    let p = fit::fit(Level::SCALAR, &s, &d, &mut |_| {}).expect("a fit");
+    let cfg = Config::default();
+
+    // The checkpoint: the weights to the bit, its seats and shifts; the
+    // same bytes written twice.
+    let b = init::write(&p, &cfg, c.seats);
+    assert_eq!(init::write(&p, &cfg, c.seats), b);
+    let ck = init::read(&b).expect("reads");
+    assert_eq!(ck.params, p);
+    assert_eq!((ck.seats, ck.shifts), (4, (cfg.pool, cfg.ctx)));
+    assert_eq!(init::load(&b, 4, &cfg).expect("an init"), p);
+
+    // The net file reads back as the trainer's dequantised weights.
+    let r = fit::report(Level::SCALAR, &s, &c, &d, &p, "warm").expect("a report");
+    let q = Quant::new(&p).expect("rounds");
+    let from_net = init::load(&r.file, 4, &cfg).expect("a net init");
+    assert_eq!(from_net, q.deq, "dequantised as the trainer does");
+
+    // A warm fit: one digest at threads 1, 3 and 8 and every level, and not
+    // the cold fit's.
+    for p0 in [&p, &from_net] {
+        let want = warm(Level::SCALAR, &d, p0, 1);
+        assert_ne!(want, p.digest());
+        assert_ne!(want, FIT);
+        for threads in [3, 8] {
+            assert_eq!(
+                warm(Level::SCALAR, &d, p0, threads),
+                want,
+                "threads {threads}"
+            );
+        }
+        for lv in Level::detect().available() {
+            assert_eq!(warm(lv, &d, p0, 3), want, "{}", lv.name());
+        }
+        println!("warm from {:#018x}: {want:#018x}", p0.digest());
+    }
+}
+
+#[test]
+fn an_init_of_another_arch_seats_or_shifts_is_refused_by_name() {
+    let p = Params::init(5);
+    let cfg = Config::default();
+    let b = init::write(&p, &cfg, 4);
+    // Other seats, other shifts.
+    let e = init::load(&b, 2, &cfg).unwrap_err();
+    assert_eq!(e, InitError::Seats { file: 4, corpus: 2 });
+    assert!(e.to_string().contains("4 seats for a corpus of 2"), "{e}");
+    let other = Config { pool: 4, ..cfg };
+    assert!(matches!(
+        init::load(&b, 4, &other),
+        Err(InitError::Shifts { .. })
+    ));
+    // Another architecture: a renamed arch, and a uniform net file.
+    let mut x = b.clone();
+    x[12..15].copy_from_slice(b"rnn");
+    let e = init::load(&x, 4, &cfg).unwrap_err();
+    assert!(
+        matches!(&e, InitError::Arch { name, .. } if name == "rnn"),
+        "{e}"
+    );
+    assert!(e.to_string().contains("another architecture: rnn/1"), "{e}");
+    let u = gx_infer::Uniform::file(4, &ROWS_2);
+    let e = init::load(&u, 4, &cfg).unwrap_err();
+    assert!(
+        matches!(&e, InitError::Arch { name, .. } if name == "uniform"),
+        "{e}"
+    );
+    // A corrupt byte, a torn file, a lying digest, and no init at all.
+    let mut x = b.clone();
+    let mid = x.len() / 2;
+    x[mid] ^= 1;
+    assert_eq!(init::read(&x).unwrap_err(), InitError::Trailer);
+    assert_eq!(init::read(&b[..b.len() - 3]).unwrap_err(), InitError::Torn);
+    let mut x = b.clone();
+    let at = b.len() - 8 - 4 * p.data.len() - 8;
+    x[at] ^= 1;
+    let n = x.len() - 8;
+    let t = gx_infer::file::fnv(&x[..n]);
+    x[n..].copy_from_slice(&t.to_le_bytes());
+    assert!(matches!(init::read(&x), Err(InitError::Digest { .. })));
+    assert_eq!(
+        init::load(b"not an init", 4, &cfg).unwrap_err(),
+        InitError::Format
+    );
+}
+
+#[test]
+fn a_corpus_window_is_its_runs_files_in_order() {
+    let dir = scratch("window");
+    let h = header(ENCODER, ROWS_2.hash(), 4);
+    let mut want = Vec::new();
+    for (i, first) in [1u64, 20, 40].into_iter().enumerate() {
+        let run = dir.join(format!("iter{i}"));
+        std::fs::create_dir_all(&run).expect("a run directory");
+        for (j, f) in [first, first + 5].into_iter().enumerate() {
+            let p = run.join(format!("pair{j}.gxtrain"));
+            std::fs::write(&p, file(&h, f, 2).0).expect("a corpus file");
+            want.push(p);
+        }
+        std::fs::write(run.join("notes.txt"), b"not a corpus").expect("a note");
+    }
+    let mut got = Vec::new();
+    for i in 1..3 {
+        got.extend(corpus::files_in(&dir.join(format!("iter{i}"))).expect("listed"));
+    }
+    assert_eq!(got, want[2..]);
+    let c = corpus::load(&got, None).expect("the window");
+    assert_eq!(c.records.len(), 4 * 2 * 5);
+    assert!(corpus::files_in(&dir).is_err(), "a directory of no corpus");
 }

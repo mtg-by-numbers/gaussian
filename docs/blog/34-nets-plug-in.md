@@ -260,7 +260,7 @@ C21's Callgrind run (#2725).
 All on `side/nets`; every chunk kept to one pull request's size, every default byte-identical.
 
 <details>
-<summary>Full list: the chunks on the branch and what each proved, 11 rows</summary>
+<summary>Full list: the chunks on the branch and what each proved, 12 rows</summary>
 
 | Chunk | What | Measured |
 |---|---|---|
@@ -275,6 +275,7 @@ All on `side/nets`; every chunk kept to one pull request's size, every default b
 | TR3 | the corpus with its cache; `gx-train fit`: a split by game, a seeded shuffle, float then quantised epochs, export and a held-out report | the same weights cold and cached, at 1, 3 and 16 threads and every level |
 | N1 | `net = PATH` and `"net:value"`: four net slots after the registered signals, weight 0 unless written | at weight 0 the default search's outcome; about 108 k instructions a leaf at AVX2 with the test net |
 | N2 | `prior = "net"`: the policy head over the deciding seat's options as PUCT's prior, read where a node is created; value and prior from one `eval` where the searching seat decides | the default byte-identical; the same outcomes at every level; no allocation per node; about 134 k instructions an expanded node at AVX2 and 787 k scalar with the test net |
+| W1 | `gx-train fit --init` (a float checkpoint `gxtw/1` written beside each export, or a `gxnet/2` file dequantised) and `--corpus DIR` repeated | the checkpoint round trips to the bit; a warm fit gives one digest at 1, 3 and 8 threads and every level |
 
 </details>
 
@@ -289,7 +290,8 @@ not how strong a net is (measured at `e0488575b`).
 
 Next: the first strength measurement, a trained value as a signal against today's leaf in paired
 games, on a corpus of 2,000 search games (seeds 2001 to 2500) being recorded now. The net as the
-tree's prior (N2) is built; a net seat and a plug-in library come after.
+tree's prior (N2) and the trainer's warm start (W1) are built; a net seat and a plug-in library
+come after.
 
 ## 7. Open questions
 

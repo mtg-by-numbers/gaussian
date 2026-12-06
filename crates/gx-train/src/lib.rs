@@ -26,6 +26,7 @@ pub mod batch;
 pub mod corpus;
 pub mod export;
 pub mod fit;
+pub mod init;
 pub mod input;
 pub mod layer;
 pub mod net;

@@ -30,6 +30,24 @@ use gx_log::game::fnv64;
 use gx_log::train::{self, Refused, Sample};
 use std::path::{Path, PathBuf};
 
+/// Every `*.gxtrain` file in `dir`, sorted by name: one run's records, so a
+/// replay window over the last N iterations is their directories in order.
+/// A directory with none is an error, never an empty corpus.
+pub fn files_in(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "gxtrain"))
+        .collect();
+    v.sort();
+    if v.is_empty() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "no .gxtrain file",
+        ));
+    }
+    Ok(v)
+}
+
 /// The cache format's version: a change of [`Record`] or its layout.
 pub const CACHE_VERSION: u16 = 1;
 

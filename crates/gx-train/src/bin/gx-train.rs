@@ -1,5 +1,9 @@
 //! `gx-train fit [settings] --out NET FILE...`: fits `mlp/1` to the
-//! `gxtrain/1` files given, exports it as a `gxnet/2` file and prints the
+//! `gxtrain/1` files given (and those under each `--corpus DIR`, by name),
+//! from `Params::init(seed)` or a warm start (`--init`: a `gxtw/1` float
+//! checkpoint or a `gxnet/2` file, `gx_train::init`), exports it as a
+//! `gxnet/2` file with its float checkpoint `<stem>.gxtw` beside it, and
+//! prints the
 //! run header (the corpus, its key and digests, the settings, the level and
 //! threads), each epoch's training and held-out losses, the weight digest
 //! and the file's FNV-1a 64, and the held-out agreement report
@@ -16,13 +20,17 @@ use gx_infer::mlp::MlpArch;
 use gx_simd::Level;
 use gx_train::corpus;
 use gx_train::fit::{self, Data, Settings, Value};
-use std::path::PathBuf;
+use gx_train::init;
+use gx_train::param::Params;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const USAGE: &str = "\
-usage: gx-train fit --out NET [settings] FILE.gxtrain...
+usage: gx-train fit --out NET [settings] [--corpus DIR]... [FILE.gxtrain...]
        gx-train gxnet inspect|kit NET   (the gxnet command, mlp/1 registered)
-  --out NET          the gxnet/2 file written
+  --out NET          the gxnet/2 file written, and its float checkpoint NET's stem .gxtw
+  --corpus DIR       every *.gxtrain in DIR, by name; repeat for a window of runs
+  --init FILE        start from a gxtw/1 checkpoint or a gxnet/2 file (fresh weights)
   --name NAME        the net's name (the file's stem)
   --cache DIR        the dense corpus cache (target/gx-train/cache)
   --no-cache         read cold, write no cache
@@ -43,6 +51,7 @@ struct Args {
     name: Option<String>,
     cache: Option<PathBuf>,
     files: Vec<PathBuf>,
+    init: Option<PathBuf>,
 }
 
 fn num<T: core::str::FromStr>(flag: &str, v: &str) -> Result<T, String> {
@@ -60,6 +69,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
         name: None,
         cache: Some(PathBuf::from("target/gx-train/cache")),
         files: Vec::new(),
+        init: None,
     };
     let mut it = args.iter();
     while let Some(f) = it.next() {
@@ -77,6 +87,10 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--out" => a.out = PathBuf::from(v),
             "--name" => a.name = Some(v.clone()),
             "--cache" => a.cache = Some(PathBuf::from(v)),
+            "--corpus" => a
+                .files
+                .extend(corpus::files_in(Path::new(v)).map_err(|e| format!("--corpus {v}: {e}"))?),
+            "--init" => a.init = Some(PathBuf::from(v)),
             "--seed" => s.seed = num(f, v)?,
             "--epochs" => s.epochs = num(f, v)?,
             "--float-epochs" => s.float_epochs = num(f, v)?,
@@ -125,8 +139,23 @@ fn run(a: &Args) -> Result<(), String> {
         s.agree,
         lv.name(),
         s.threads,
-        gx_train::param::Params::init(s.seed).digest()
+        Params::init(s.seed).digest()
     );
+    let p0 = match &a.init {
+        None => Params::init(s.seed),
+        Some(path) => {
+            let b = std::fs::read(path).map_err(|e| format!("--init {}: {e}", path.display()))?;
+            let p = init::load(&b, c.seats, &s.net)
+                .map_err(|e| format!("--init {}: {e}", path.display()))?;
+            println!(
+                "  warm start {} {:#018x}: weights {:#018x}",
+                path.display(),
+                gx_infer::file::fnv(&b),
+                p.digest()
+            );
+            p
+        }
+    };
     let mut each = |e: &fit::Epoch| {
         println!(
             "epoch {:>3} {}: train value {:.4} policy {:.4} | held out value {:.4} policy {:.4}",
@@ -138,19 +167,24 @@ fn run(a: &Args) -> Result<(), String> {
             e.held.policy
         );
     };
-    let p = fit::fit(lv, s, &d, &mut each).map_err(|e| e.to_string())?;
+    let p = fit::fit_from(lv, s, &d, p0, &mut each).map_err(|e| e.to_string())?;
     let name = a.name.clone().unwrap_or_else(|| {
         let stem = a.out.file_stem().map(|s| s.to_string_lossy());
         stem.map_or_else(|| "net".to_owned(), |s| s.into_owned())
     });
     let r = fit::report(lv, s, &c, &d, &p, &name).map_err(|e| e.to_string())?;
     std::fs::write(&a.out, &r.file).map_err(|e| format!("{}: {e}", a.out.display()))?;
+    let ck = a.out.with_extension("gxtw");
+    let w = init::write(&p, &s.net, c.seats);
+    std::fs::write(&ck, &w).map_err(|e| format!("{}: {e}", ck.display()))?;
     println!(
-        "weights {:#018x}, file {} {:#018x} ({} bytes)",
+        "weights {:#018x}, file {} {:#018x} ({} bytes), checkpoint {} {:#018x}",
         p.digest(),
         a.out.display(),
         gx_infer::file::fnv(&r.file),
-        r.file.len()
+        r.file.len(),
+        ck.display(),
+        gx_infer::file::fnv(&w)
     );
     println!("held out, integer pass: {}", r.integer);
     println!("held out, float pass:   {}", r.float);
