@@ -45,7 +45,7 @@ EVENTS_BASE = """\
 size = 16
 kind_bits = 8
 mask_bits = 128
-max_used = 96
+max_used = 112
 reserved_from = 96
 
 [[free]]

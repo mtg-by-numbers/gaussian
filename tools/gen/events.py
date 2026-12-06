@@ -13,7 +13,7 @@ the glossary by tools/spike/spec_check.py) and writes, for `gx-state::event`:
 - `EventGroup` and `EventKind` (`#[repr(u8)]`, the catalogue's ordinals, D5, D24);
 - `WRITES: [u64; 128]`, each kind's static write-set as a facet mask (0 at a free ordinal);
 - kind masks (`u128`): `USED`, `DEFERRED`, and const asserts for 03's invariants
-  (ZONE implies INCARNATION, at most 96 ordinary kinds, all below 96, every write a known facet).
+  (ZONE implies INCARNATION, at most 112 ordinary kinds, each below 96 or in 104 to 119, every write a known facet).
 
 Deterministic (spec order, no timestamps), `no_std` (core only), meant for `include!`.
 """
@@ -56,14 +56,18 @@ def mask_expr(names, mod):
 
 
 def check_kinds(kinds, row):
-    """03 and D24: at most `max_used` ordinary (not deferred) kinds, every one below
-    `reserved_from`; ordinals from `reserved_from` up are deferred kinds only."""
+    """03 and D24: at most `max_used` ordinary (not deferred) kinds, each below
+    `reserved_from` or in `ordinary_from` to `ordinary_to`; every other ordinal from
+    `reserved_from` up is for deferred kinds only."""
     ordinary = [k for k in kinds if not k.get("deferred")]
     if len(ordinary) > row["max_used"]:
         raise SystemExit(f"events.py: {len(ordinary)} ordinary kinds, at most {row['max_used']} (D24)")
     for k in ordinary:
-        if k["ordinal"] >= row["reserved_from"]:
+        if k["ordinal"] >= row["reserved_from"] and not row["ordinary_from"] <= k["ordinal"] <= row["ordinary_to"]:
             raise SystemExit(f"events.py: ordinary kind {k['name']} at {k['ordinal']}, in the reserved range (D24)")
+    for k in kinds:
+        if k.get("deferred") and row["ordinary_from"] <= k["ordinal"] <= row["ordinary_to"]:
+            raise SystemExit(f"events.py: deferred kind {k['name']} at {k['ordinal']}, in the ordinary range (D24)")
 
 
 def generate(spec_dir):
@@ -138,8 +142,8 @@ def generate(spec_dir):
     # kinds
     row = ev["row"]
     o += doc(["An event kind: the `kind` byte of the 16-byte event row (docs/hld/layouts/03-event.toml).",
-              f"Ordinals are frozen and append-only; at most {row['max_used']} below {row['reserved_from']}, and "
-              f"{row['reserved_from']} to 127 reserved for deferred mechanics (D24)."])
+              f"Ordinals are frozen and append-only; at most {row['max_used']} ordinary, below {row['reserved_from']} or in "
+              f"{row['ordinary_from']} to {row['ordinary_to']}; the rest of {row['reserved_from']} to 127 is reserved for deferred mechanics (D24)."])
     o += ["#[repr(u8)]", "#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]", "pub enum EventKind {"]
     for k in kinds:
         pl = "; ".join(f"{p['operand']} ({p['width']} bits)" + (f" {p['means']}" if p["means"] else "") for p in k["payload"]) or "none"
@@ -151,7 +155,9 @@ def generate(spec_dir):
     o += ["}", ""]
     o += ["#[allow(dead_code)]", "impl EventKind {", "    /// Kinds defined, reserved-for-deferred ones included.",
           f"    pub const COUNT: usize = {len(kinds)};", "    /// First reserved ordinal.",
-          f"    pub const RESERVED_FROM: u8 = {row['reserved_from']};", "    /// Every kind in ordinal order.",
+          f"    pub const RESERVED_FROM: u8 = {row['reserved_from']};",
+          "    /// First and last ordinal at or above `RESERVED_FROM` that ordinary kinds may use (D24).",
+          f"    pub const ORDINARY_HIGH: (u8, u8) = ({row['ordinary_from']}, {row['ordinary_to']});", "    /// Every kind in ordinal order.",
           f"    pub const ALL: [EventKind; Self::COUNT] = [{', '.join('EventKind::' + k['name'] for k in kinds)}];",
           "", "    /// The kind with this ordinal, if one is defined.", "    #[inline]", "    pub const fn from_u8(v: u8) -> Option<Self> {",
           "        match v {"]
@@ -198,10 +204,11 @@ def generate(spec_dir):
           "        assert!(w & !facet::ALL == 0, \"a write-set names an unknown facet\");",
           "        assert!(w & facet::ZONE == 0 || w & facet::INCARNATION != 0, \"ZONE without INCARNATION (CR 400.7)\");",
           "        assert!(w == 0 || USED & (1u128 << i) != 0, \"a write-set at a free ordinal\");",
-          "        if i >= EventKind::RESERVED_FROM as usize { assert!(USED & (1u128 << i) == DEFERRED & (1u128 << i)); }",
+          f"        if i >= EventKind::RESERVED_FROM as usize && !(i >= {ev['row']['ordinary_from']} && i <= {ev['row']['ordinary_to']}) {{ assert!(USED & (1u128 << i) == DEFERRED & (1u128 << i)); }}",
+          f"        if i >= {ev['row']['ordinary_from']} && i <= {ev['row']['ordinary_to']} {{ assert!(DEFERRED & (1u128 << i) == 0, \"a deferred kind in the ordinary range (D24)\"); }}",
           "        i += 1;", "    }",
           f"    assert!((USED & !DEFERRED).count_ones() <= {ev['row']['max_used']}, \"more than {ev['row']['max_used']} ordinary kinds (D24)\");",
-          f"    assert!((USED & !DEFERRED) >> {ev['row']['reserved_from']} == 0, \"an ordinary kind in the reserved range (D24)\");",
+          f"    assert!(((USED & !DEFERRED) >> {ev['row']['reserved_from']}) & !({(1 << (ev['row']['ordinary_to'] - ev['row']['ordinary_from'] + 1)) - 1:#x}u128 << {ev['row']['ordinary_from'] - ev['row']['reserved_from']}) == 0, \"an ordinary kind in the reserved range (D24)\");",
           "    assert!(EventKind::COUNT == USED.count_ones() as usize);",
           "    assert!(core::mem::size_of::<EventKind>() == 1);", "};", ""]
     return {OUT: "\n".join(o)}
