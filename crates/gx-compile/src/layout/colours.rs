@@ -58,6 +58,7 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
             .fold(0, |id, e| match e {
                 gx_ir::effect::Effect::Pay(p) => id | parts_colours(&p.cost.parts),
                 gx_ir::effect::Effect::PayMust(p) => id | parts_colours(&p.cost.parts),
+                gx_ir::effect::Effect::PayPerCounter(p, _) => id | parts_colours(&p.cost.parts),
                 gx_ir::effect::Effect::PayBy(p) => id | parts_colours(&p.pay.cost.parts),
                 gx_ir::effect::Effect::ModalPick(p) => id | cost_colours(&p.surcharge),
                 gx_ir::effect::Effect::Continuous(x) => id | granted_colours(&x.changes),

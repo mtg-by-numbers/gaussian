@@ -221,3 +221,19 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         *g = u8::try_from(u16::from(*g) + add).unwrap_or(u8::MAX);
     }
 }
+
+/// The synthetic cost ability of the cost-only frame `f`, its mana cost paid
+/// as many times as the scale its payment wrote says (CR 702.24a,
+/// `exec::pay::SCALE_AT`); a cost-only frame has no `{X}` of its own.
+pub(super) fn cost_only<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, 'p, J, L, G, C>,
+    f: FrameRef,
+) -> Option<Ability<'p>> {
+    use crate::exec::pay::{SCALE_AT, SCALE_ON, scaled};
+    let ab = super::cost_only::ability(cx, f)?;
+    let s = cx.read(f.at as usize + SCALE_AT, 2) as u16;
+    if s & SCALE_ON == 0 {
+        return Some(ab);
+    }
+    scaled(ab, u32::from(s & !SCALE_ON))
+}

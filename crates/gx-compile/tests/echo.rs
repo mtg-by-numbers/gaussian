@@ -6,6 +6,11 @@
 //! echo compiles its echo trigger. Prints `echo: compiled <n> refused <m>`
 //! and the whole-card refusals (another ability's).
 //!
+//! Cumulative upkeep (CR 702.24a), the other upkeep payment: every lowered
+//! card whose cumulative upkeep lowers compiles that trigger alone, with the
+//! age count read into a register both pay ops scale by; prints
+//! `cumulative upkeep: lowered <n> refused <m>`.
+//!
 //! The hand-written samples are in the parser's shape: no card text.
 
 gx_alloc::install!();
@@ -195,4 +200,69 @@ fn real_echo_triggers_compile() {
         .unwrap_or_else(|| panic!("{ECHO_CARD} lowers"));
     let faces: Vec<&Card> = std::iter::once(&l.card).chain(&l.faces).collect();
     compile_card(&faces, l.layout, &st).unwrap_or_else(|e| panic!("{ECHO_CARD} compiles: {e}"));
+}
+
+/// The cumulative upkeep scenario card by Oracle id (a 5/4 with cumulative
+/// upkeep {G}).
+const CUMULATIVE_CARD: &str = "2fd9a37f-151a-4501-9d8e-bc67cc902592";
+
+/// Whether `a` is a lowered cumulative upkeep trigger (CR 702.24a).
+fn cumulative(a: &Ability) -> bool {
+    matches!(a, Ability::Triggered { body, .. }
+        if body.effects.iter().any(|e| matches!(e, Effect::PayPerCounter(..))))
+}
+
+/// Every lowered card whose cumulative upkeep lowers compiles that trigger
+/// alone: `COUNT_COUNTERS` of the source into the register both pay ops name
+/// with the scale bit (CR 702.24a); the scenario card compiles whole.
+#[test]
+fn real_cumulative_upkeep_triggers_compile() {
+    let Some(dir) = ogram::default_dir() else {
+        panic!("{}", ogram::ABSENT);
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let cards = lower::cached(&rel).expect("the faces decode");
+    let st = Subtypes::default();
+    let (mut lowered, mut refused) = (0, 0);
+    let scale = gx_compile::routine::pay::PAY_SCALE;
+    for l in cards
+        .iter()
+        .filter(|l| l.kinds.contains("Mechanic::CumulativeUpkeep"))
+    {
+        let mut only = l.card.clone();
+        only.abilities.retain(cumulative);
+        if only.abilities.is_empty() {
+            refused += 1;
+            continue;
+        }
+        lowered += 1;
+        let row = compile_card(&[&only], l.layout, &st)
+            .unwrap_or_else(|e| panic!("{} cumulative upkeep compiles: {e}", l.oracle_id));
+        let mut text = String::new();
+        disassemble(&row[0].triggers[0].ops, &mut text).expect("disassemble routine");
+        assert!(text.contains("COUNT_COUNTERS"), "{text}");
+        let scaled = text
+            .lines()
+            .filter(|l| l.contains("PAY_COST"))
+            .filter_map(|l| {
+                l.split(", #")
+                    .nth(1)?
+                    .split(',')
+                    .next()?
+                    .parse::<u16>()
+                    .ok()
+            })
+            .filter(|ix| ix & scale != 0)
+            .count();
+        assert_eq!(scaled, 2, "both pay ops scale:\n{text}");
+    }
+    println!("cumulative upkeep: lowered {lowered} refused {refused}");
+    assert!(lowered > 0, "a cumulative upkeep lowers");
+    let l = cards
+        .iter()
+        .find(|l| l.oracle_id == CUMULATIVE_CARD)
+        .unwrap_or_else(|| panic!("{CUMULATIVE_CARD} lowers"));
+    let faces: Vec<&Card> = std::iter::once(&l.card).chain(&l.faces).collect();
+    compile_card(&faces, l.layout, &st)
+        .unwrap_or_else(|e| panic!("{CUMULATIVE_CARD} compiles: {e}"));
 }

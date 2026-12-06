@@ -692,7 +692,9 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             Effect::Library(l) => library(l, seen),
             Effect::Modal(m) => exclusive_modes(&m.modes, seen),
             Effect::ModalPick(p) => modal_pick(p, seen),
-            Effect::Pay(p) | Effect::PayMust(p) => cost(&p.cost, seen),
+            Effect::Pay(p) | Effect::PayMust(p) | Effect::PayPerCounter(p, _) => {
+                cost(&p.cost, seen)
+            }
             Effect::PayBy(p) => paid_by::reads(p, seen),
             Effect::ForEachPlayer(x) => for_each_player(&x.body, seen),
             Effect::Discard(d) => discard(d, seen),

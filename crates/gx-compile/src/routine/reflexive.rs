@@ -97,7 +97,7 @@ fn checked(list: &[Effect]) -> Result<usize, Refusal> {
 /// Refuses instruction `e` when its performance is not one this module reads.
 fn performed(e: &Effect) -> Result<(), Refusal> {
     match e {
-        Effect::Pay(_) | Effect::PayMust(_) => Ok(()),
+        Effect::Pay(_) | Effect::PayMust(_) | Effect::PayPerCounter(..) => Ok(()),
         Effect::Sacrifice {
             players: PlayerSet::One(PlayerRef::You),
             set: ObjSet::Zone { .. },
