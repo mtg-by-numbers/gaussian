@@ -378,7 +378,11 @@ pub(super) fn words_filter(
         w if w != 0 && m != Mutation::FilterZoneWordIgnored => w,
         _ => zone,
     };
-    filter_in((types, supertypes, fw.colour), &ws, z, tapped, ids, m)
+    let f = filter_in((types, supertypes, fw.colour), &ws, z, tapped, ids, m)?;
+    match &fw.alt {
+        Some(alt) => super::either::union(f, words_filter(alt, zone, ids, m)?),
+        None => Ok(f),
+    }
 }
 
 /// A target kind's spec before its `where` words, as the mutation reads it.

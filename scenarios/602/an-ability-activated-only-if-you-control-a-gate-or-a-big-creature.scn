@@ -1,0 +1,61 @@
+# "Activate only if you control a Gate or a creature with power 4 or greater":
+# the ability is offered while its activator controls either one, and not
+# otherwise. A 3-power creature of its own, a phased-out Gate or Brute and an
+# opponent's Gate do not count.
+scenario an-ability-activated-only-if-you-control-a-gate-or-a-big-creature
+cites 602.1b 602.5
+source cr-rule 602.1b
+seats 4
+format commander
+tag activate restriction
+def "Sounding Well" artifact activated {T} "DRAW ctx.controller, #1; RET" activate-only-if-controls-either 1 "you-control subtype Gate" "creature you-control power>=4"
+def "Rampart Arch" land subtype Gate
+def "Field Hound" creature 3/3
+def "Tall Brute" creature 4/4
+def "Phase Bolt" instant cost {0} target permanent does "PHASE_OUT r0; RET"
+
+[setup]
+card p1 battlefield "Sounding Well" as @well
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Rampart Arch" as @arch
+card p1 battlefield "Tall Brute" as @brute
+card p2 battlefield "Rampart Arch" as @theirs
+card p1 hand "Phase Bolt" as @phase1
+card p1 hand "Phase Bolt" as @phase2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Both arms hold: offered.
+[expect]
+offered activate @well
+
+# The Gate phases out: the big creature is enough.
+[actions]
+p1 cast @phase1 target @arch
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @arch
+offered activate @well
+
+# The big creature phases out too: only a 3-power creature and an opponent's
+# Gate remain, so neither arm holds.
+[actions]
+p1 cast @phase2 target @brute
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @brute
+zone @hound battlefield
+zone @theirs battlefield
+not-offered activate @well

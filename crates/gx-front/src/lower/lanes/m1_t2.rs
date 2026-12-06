@@ -24,7 +24,8 @@
 //! shared-battlefield zone of permanents. The counted filter must name the
 //! ability controller (the engine leg adds exactly that controller), and after
 //! dropping that leaf it may hold only a card type, a subtype or a fixed power
-//! test. The per-object amount is 1: the `Multiply` shape never appears in a
+//! test (an `AnyOf` union of them, with colours, is allowed in a count
+//! condition too). The per-object amount is 1: the `Multiply` shape never appears in a
 //! release reduction, so it refuses. A conditional reduction, two reductions,
 //! a coloured reduction or any other modifier refuses by name.
 //!
@@ -278,6 +279,16 @@ fn only_testable(f: &Filter) -> Result<(), Refusal> {
         Filter::AllOf(v) if !v.is_empty() => {
             for x in v {
                 if !leaf(x) {
+                    only_testable(x)?;
+                }
+            }
+            Ok(())
+        }
+        // "a Forest or an Island": a union of leaves (CR 109.5), which may
+        // also name a colour (CR 105.2).
+        Filter::AnyOf(v) if !v.is_empty() => {
+            for x in v {
+                if !matches!(x, Filter::Colour(_)) && !leaf(x) {
                     only_testable(x)?;
                 }
             }
