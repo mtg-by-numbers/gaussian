@@ -39,6 +39,7 @@ flowchart LR
     scen[gx-scenario] --> oracle
     bench[gx-bench]
     infer[gx-infer] --> search[gx-search]
+    simd[gx-simd] --> infer
     server[gx-server] --> client[gx-client]
     server --> web[gx-web]
     scen --> web
@@ -67,7 +68,7 @@ not listed here does not exist.
 
 <!-- main-table -->
 <details>
-<summary>Full numbers: module map, 107 rows</summary>
+<summary>Full numbers: module map, 108 rows</summary>
 
 | Crate | Module | Owns | Mechanisms |
 |---|---|---|---|
@@ -165,6 +166,7 @@ not listed here does not exist.
 | `gx-infer` | `evaluator`, `net` | the `Evaluator` trait search calls; a net header's encoder resolve ([22](22-encoders.md)) | `decision`, `check` |
 | | `eval` | the hand-built leaf evaluator a search seat names in its `eval` role: named measurements over the searching seat's view of a world, a model of the hidden cards, the combiner and normaliser to a value per seat, the option prior ([blog 25](../blog/25-belief-signals-mixing.md)); built so far: the played leaf's six signals read through the view, the fixed mixer and shares (`leaf = "mix"`); the rest proposed | `decision` |
 | `gx-infer` | `model`, `file`, `net`, `kit`, `tool` | the `Model` trait a net implements (one seat's encoder rows in, the named heads asked for out; `Uniform`, the model with no weights); the `gxnet/2` net file, the architecture registry `Archs` and the one loader `load`, each check refused by name; a net header's encoder resolve; the model kit, which any model passes; `tool`: the `gxnet` command (`inspect`, `kit`, `uniform`) ([22](22-encoders.md), [blog 24](../blog/24-one-interface-for-nets.md)). The search's composition stays `gx_search::eval::Evaluator` | `decision`, `check` |
+| `gx-simd` | `level`, `gemm`, `elem`, `scalar` | exact integer kernels for nets (`u8` activations at most 127 by packed `i8` weights to `i32`: `gemm`, `dot`, `pack`, `requant`, `narrow`, `pool_sum`, `pool_max`, `argmax`), the scalar reference every level equals bit for bit, and the dispatch `Level` (`detect`, `cap`, `from_env`, `GX_SIMD`) chosen once per process ([blog 24](../blog/24-one-interface-for-nets.md)) | `check` |
 | `gx-oracle` | `gorge`, `forge`, `xmage`, `phase`, `differ` | exporters to the state blob, cross-engine runs | `check` |
 | | `canon`, `trace` | the canonical decision vocabulary and the parity trace ([26](26-policies.md)) | `check` |
 | | `harness` | the process protocol the four harnesses share | `check` |

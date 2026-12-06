@@ -231,6 +231,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "gx-simd"
+version = "0.0.0"
+dependencies = [
+ "gx-alloc",
+]
+
+[[package]]
 name = "gx-state"
 version = "0.0.0"
 dependencies = [

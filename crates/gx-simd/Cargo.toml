@@ -1,0 +1,16 @@
+[package]
+name = "gx-simd"
+description = "gaussian: exact integer kernels for nets, a scalar reference and runtime dispatch levels"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+# No dependencies: std::arch and std's feature detection are all it needs.
+
+[dev-dependencies]
+gx-alloc = { path = "../gx-alloc" }
+
+[lints]
+workspace = true

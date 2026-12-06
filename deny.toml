@@ -53,6 +53,7 @@ allow = [
     { crate = "gx-scenario", reason = "workspace" },
     { crate = "gx-search", reason = "workspace" },
     { crate = "gx-infer", reason = "workspace" },
+    { crate = "gx-simd", reason = "workspace" },
     { crate = "gx-server", reason = "workspace" },
     { crate = "gx-client", reason = "workspace" },
     { crate = "gx-web", reason = "workspace" },
