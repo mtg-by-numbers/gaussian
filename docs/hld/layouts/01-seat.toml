@@ -12,7 +12,7 @@ fields = [
   { name = "energy", bytes = 2, type = "u16", kind = "counters", note = "SEAT_COUNTERS" },
   { name = "speed", bytes = 1, type = "u8", kind = "counters", note = "CR 702.179 (SPEED)" },
   { name = "designations", short = "desig", bytes = 1, type = "u8 bits", kind = "status", note = "monarch, initiative, city's blessing (DESIGNATION)" },
-  { name = "flags", bytes = 1, type = "u8 bits", kind = "status", note = "drew from an empty library (CR 704.5b, SEAT_STATUS, written by Draw)" },
+  { name = "flags", bytes = 1, type = "u8 bits", kind = "status", note = "drew from an empty library (CR 704.5b, SEAT_MARKS, written by Draw)" },
   { name = "team", bytes = 1, type = "seat", kind = "seats", note = "15's carve: the team's lowest seat, defaults to the seat itself (CR 805, 808, 810)" },
   { name = "range", bytes = 1, type = "u8", kind = "seats", note = "15's carve: range of influence, 0xFF unlimited (CR 801.1)" },
   { name = "hand_mod", short = "hand", bytes = 1, type = "i8", kind = "counters", note = "15's carve: vanguard hand modifier (CR 902.3)" },
