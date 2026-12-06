@@ -306,7 +306,8 @@ fn resolving<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if gx_state::mutant::on("resolution-type-unkept") {
         return Ok(());
     }
-    let obj = super::super::resolve::stack_object(cx, at);
+    // The resolving spell or ability (CR 608.2): where the choice is kept.
+    let obj = cx.read(usize::from(at) + super::super::resolve::OBJ, 4) as u32;
     let b = cx.batch()?;
     let ev = Event::new(gx_state::event::EventKind::LinkSet, b)
         .with_a(obj)

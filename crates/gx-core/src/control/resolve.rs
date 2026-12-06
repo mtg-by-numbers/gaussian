@@ -60,7 +60,7 @@ use levels::{apply_case_solve, apply_class_level};
 pub use tail::has_tail;
 use tail::init_tail;
 
-const OBJ: usize = offset_of!(FrameResolve, obj);
+pub(super) const OBJ: usize = offset_of!(FrameResolve, obj);
 const CTL: usize = offset_of!(FrameResolve, ctl);
 const FLAGS: usize = offset_of!(FrameResolve, flags);
 const REGS: usize = offset_of!(FrameResolve, regs);
@@ -509,15 +509,6 @@ pub(crate) fn suspend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         cx.set_pc(f.at, pc)?;
     }
     Ok(Flow::Continue)
-}
-
-/// The resolving spell or ability of the `Resolve` frame at `at`, as an
-/// `ObjRef::to_u32` (CR 608.2): where a choice made as it resolves is kept.
-pub(super) fn stack_object<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    at: u16,
-) -> u32 {
-    cx.read(usize::from(at) + OBJ, 4) as u32
 }
 
 /// Writes `v` into register `reg` of the `Resolve` frame at `at` (a
