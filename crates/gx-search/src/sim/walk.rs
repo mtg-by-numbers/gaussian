@@ -302,6 +302,18 @@ pub fn skippable(g: &mut St, dec: &Decision, codes: &[u32], base: u16) -> bool {
             .is_some_and(|&c| decode(c) == Action::Pass)
 }
 
+/// Whether a searched point is one `land_first` does not search: a priority
+/// decision whose base answer `base` (an index into `codes`) plays a land
+/// (CR 305.1). The engine lists a land play only where one may be made (a
+/// main phase of the seat's own turn with an empty stack and a land play
+/// left, CR 305.2, 505.6b), so the answer alone says it.
+pub fn land_first(dec: &Decision, codes: &[u32], base: u16) -> bool {
+    dec.kind == DecisionKind::Priority
+        && codes
+            .get(usize::from(base))
+            .is_some_and(|&c| matches!(decode(c), Action::PlayLand { .. }))
+}
+
 /// [`walk`] that plays the base answer at every [`skippable`] searched point
 /// instead of stopping there (`Config::skip_pass`), and walks on. The decision
 /// cap and the tallies span the whole run; the second value counts the points

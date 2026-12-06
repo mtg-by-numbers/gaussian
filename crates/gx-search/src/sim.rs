@@ -226,6 +226,13 @@ pub struct Config {
     /// `SkipPass` does ([`walk::skippable`]). The root is never skipped. Off
     /// by default.
     pub skip_pass: bool,
+    /// A priority point where the base policy plays a land (CR 305.1, a
+    /// special action that keeps priority, CR 116.2a) is not searched: the
+    /// land is played, at the root and below it ([`walk::land_first`]). The
+    /// tree's mean backup otherwise scores a land by the seat's next decision
+    /// with the land's mana, whose spending the leaf counts as lost material
+    /// (landmiss, gx-b41e). Off by default. The flat strategy ignores it.
+    pub land_first: bool,
     /// The leaf formula: [`Leaf::Played`] (the default since SRCH-FLIP1), which
     /// counts a permanent at `HAND_W + 1` so a played card never lowers its
     /// seat's score, and a mana source at `MANA_W` (since the leaf-mana flip,
@@ -258,7 +265,7 @@ impl Config {
     /// once its stack is empty, no widening (every candidate offered at
     /// once), the public-state digest in the edge keys, and mana payment left
     /// to the base policy (one plan), opponents' points as nodes capped at six
-    /// candidates, no skipped passes, the played leaf (docs/hld/00-decisions.md, D25),
+    /// candidates, no skipped passes, lands searched, the played leaf (docs/hld/00-decisions.md, D25),
     /// per-simulation seeds, no snapshots, and 160 settle decisions a turn
     /// boundary (read only by the turn horizon).
     pub const DEFAULT: Config = Config {
@@ -279,6 +286,7 @@ impl Config {
         opponent_nodes: true,
         opponent_limit: MAX_CANDIDATES as u8,
         skip_pass: false,
+        land_first: false,
         leaf: Leaf::Played,
         world_seeds: false,
         node_cache: 0,
