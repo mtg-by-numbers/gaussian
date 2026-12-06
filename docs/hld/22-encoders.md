@@ -22,7 +22,7 @@ flowchart LR
 | schema | `gx-encode::schema` | name, version, output blocks, hidden flag; `hash()` |
 | contract | `gx-encode::encoder`, `view` | `SeatEncoder` over a `SeatView`; `HiddenEncoder` over the whole `Board` |
 | registry | `gx-encode::registry` | a value the edge builds; `register`, `lookup`, `list`, `resolve` |
-| reference | `gx-encode::rows` | `rows/1`, a plain baseline |
+| reference | `gx-encode::rows` | `rows/1`, a plain baseline; `rows/2`, `rows/1` then keywords, colours and relations |
 | checks | `gx-encode::kit`, `gx-infer::net`, `gx-infer::file`, `gx-infer::kit` | the conformance kit; the net header and its resolve; `gx_infer::load`, the one net loader; the model kit |
 
 ## Rules designed here
@@ -67,6 +67,14 @@ old one (an unknown count, past the bound, reads as the bound), so the cost is t
 shrink alone. An option encode writes exactly the rows it returns; a reader reads that
 many.
 
+**No hashed inputs.** A seat encoder writes facts the view gives, each as a number, a bit
+set, an id or a row reference: never a hash or digest of the state, of an action or of any
+part of either. A hash is an input no reader can take apart, a net leans on it the most
+because it separates positions best, and it can carry what the seat may not know (a digest
+over a hidden card's identity distinguishes cards the redaction made equal). The kit's
+permutation catches a hash over hidden cards only when the permuted cards change it; the
+rule bans the whole kind.
+
 **A seat encodes only its own decision.** `SeatView::options(pending)` refuses a
 decision another seat answers (`NotAnswerer`, no row written): its legal list is that
 seat's, and says how many of its hidden cards are castable. It is the only way an
@@ -90,16 +98,17 @@ A slot number is a store address. A hidden card's address can say which card it 
 so objects are named only by their position in the seat's list. Seats are relative:
 0 is the viewer, then turn order.
 
-A block option also names the attacker it blocks, as a list position in the view's `Act::attacker` field only; the encoded option rows do not carry it.
-
 A seat view also reads, through `attacks`, `blocks`, `stack_targets` and `stack_index`, each
 attacker and what it attacks (a seat, a planeswalker or battle, or nothing once that left
 combat, CR 506.4c, 508.1b), each block (509.1a), each stack object's targets in order
-(601.2c) and an object's stack index (0 the top, 405.2). These relations are public (declared
-or announced to every seat) and read the store through the view's naming only; `tests/relations.rs` checks them against the store on real games and under
-the kit's permutation. One store fact they cannot split: the targets pool holds a target of
-seat 0 and an optional target left unchosen as the same word (`ObjRef::NONE`), so both read as
-seat 0.
+(601.2c) and an object's stack index (0 the top, 405.2).
+
+A block option also names the attacker it blocks, as a list position in `Act::attacker`;
+`rows/1`'s option row does not carry it, `rows/2`'s does (`attacker`). The relations are public
+(declared or announced to every seat) and read the store through the view's naming only;
+`tests/relations.rs` checks them against the store on real games and under the kit's
+permutation. One store fact they cannot split: the targets pool holds a target of seat 0 and
+an optional target left unchosen as the same word (`ObjRef::NONE`), so both read as seat 0.
 
 A `CHOOSE` operand means what the frame that posed the decision lists, so the view reads
 that frame's kind once per decision (`Pending::frame`) and decodes every action by it.
@@ -160,7 +169,8 @@ length then UTF-8:
 
 Test vector (`tests/schema.rs`): name `t`, version 1, one block `a` (columns `x` Num,
 `y` Bits; fixed 1), options `o` (column `c` Id; max 4), not hidden:
-`0x4bfc49487f05cb54`. `rows/1` at version 4 is `0x8f2595e0fb2ef216`. There is no
+`0x4bfc49487f05cb54`. `rows/1` at version 4 is `0x8f2595e0fb2ef216`; `rows/2` at version 1 is
+`0x583ee65cf6c69437`. There is no
 pinned-hash escape: a changed layout, column name, column kind, row reference or column
 order is a new version and a new hash. The one move without a version: `gxenc/3`
 added the row reference (under `gxenc/2`, `rows/1` was `0x36c6c0e08873293c` and the
@@ -187,7 +197,7 @@ flowchart LR
 A `Registry` is a value, never a global: the edge that owns it (a server, a search
 driver, a test) builds it and hands it on. `register_seat` and `register_hidden` refuse
 an empty name, a duplicate, a malformed schema or a hidden flag that disagrees with the
-trait, each as an error. `list` is sorted by name. `Registry::builtin()` holds `rows/1`.
+trait, each as an error. `list` is sorted by name. `Registry::builtin()` holds `rows/1` and `rows/2`.
 A downstream crate implements a trait and registers into the registry it is handed;
 `tests/conformance.rs` does exactly that with `plugin/counts`. [Writing a bot](../bot-authors.md)
 walks an outside author through it.
@@ -222,6 +232,42 @@ cell set), so no sentinel reaches these columns.
 
 </details>
 
+`rows/2` (`rows::v2`, version 1, `0x583ee65cf6c69437`) is `rows/1`'s columns, each block's in its
+order and with its bound, then what `rows/1` leaves out: an object's colours and keywords,
+which decide combat, and the public relations, each written both ways. As a row reference, so
+a graph or attention model can follow it; and as a count on the row it points at, so a pooled
+model, which sums rows and cannot follow a reference, still sees it. `rows/1` stays registered,
+unchanged. Keywords are two `Bits` columns over the 02-signature keyword list (48 bits, bit
+order of `gx_view::chars::kw::NAMES`); `tests/rows2.rs` pins a digest of those names, so a
+changed list fails there and becomes a new version. Stack targets are an edge block, not a
+fixed number of target columns: a stack object has any number of targets (a run holds up to
+32), and a seat is as often a target as an object, so one row per (object, target) with a
+`By` reference holds every case and costs nothing when the stack is empty; its bound is the
+widest layout's whole targets pool (640), so it never overflows. Left out on purpose: "can
+block this attacker" counts (evasion is a rules question, not a view read), turn-local
+history, and card identity beyond `card`.
+
+<details>
+<summary>Full numbers: what rows/2 adds, 5 rows</summary>
+
+| Block | Rows | Width | Added columns |
+|---|---|---|---|
+| `seats` | max 8 | 21 | `attackers` (creatures attacking this seat itself), `targeted` (stack-target entries naming it) |
+| `objects` | max 512 | 30 | `colours` (bits W U B R G, colourless, multicoloured), `keywords` and `keywords_hi` (keyword bits 0 to 31 and 32 to 47), `attack_kind` (0 not attacking, 1 a seat, 2 a listed permanent, 3 what it attacked left combat) and `attacks` (`By` it), `blocking` (`To(objects)`: the first attacker it blocks in block order, -1 none), `blockers` (creatures blocking it), `stack_index` (0 the top, -1 off the stack), `targeted` (stack-target entries naming it) |
+| `targets` (new) | max 640 | 4 | `source` (`To(objects)`: the stack object), `index` (its target order), `kind` and `target` (`By` kind: 1 a seat, 2 a listed object, 3 an object that left or that the seat does not list) |
+| `options` | max 1,024 | 12 | `attacker` (`To(objects)`: the creature a block option blocks; -1 for every other action) |
+
+</details>
+
+The option audit, for options that name more than their row carries: a block names its
+blocker and its attacker (now both); an attack its attacker and target; a convoke or improvise
+payment its permanent and pip; an order its trigger's source. Two decisions carry their second
+object in the decision, not in any one option, and neither row writes it: a combat damage
+amount (the blocker the amount goes to, in the `CombatDamage` frame) and a target choice (the
+spell or ability choosing, on the stack). Both are a future column of the decision, not of an
+option. A choice of several objects is posed one pick at a time (a `Choose` frame's `picked`);
+the picks so far reach a row only in an open APNAP round (`status` bit 15).
+
 ### Conformance kit
 
 ```mermaid
@@ -255,13 +301,14 @@ shows too. A seat encoder's state and option bytes must not change. A hidden enc
 the negative control: the same permutations must change its output.
 
 `tests/conformance.rs` runs the kit at 24 sampled decisions per four-seat Commander
-game of real cards (`gx-bench::real_cmdr`'s decks), every seat, over `rows/1`, the
+game of real cards (`gx-bench::real_cmdr`'s decks), every seat, over `rows/1`, `rows/2`, the
 plug-in and the test hidden encoder. It plays seeds from 11, in order, until every
 required kind of position has been seen (the four topics `Plain`, `Target`, `Announce`
 and `StateBased`, a stack, an activation, a non-priority decision, a board of eight
 permanents), and fails naming every kind still unseen if sixteen games do not show them.
 A second test plays one game past its first departure (seed 54 loses a seat on turn 45)
-and runs the kit over `rows/1` at eight positions after it.
+and runs the kit over `rows/1` at eight positions after it; `tests/rows2.rs` does the same for
+`rows/2` and checks every cell `rows/2` adds against the view on real games.
 
 <details>
 <summary>Full numbers: one conformance run of one game, 3 rows</summary>
@@ -344,7 +391,7 @@ games by end, decisions, turn hashes, bytes a game and a torn tail (`Format`, `M
 |---|---|
 | read-set | slots, zone order and headers, seat records, the seat header, turn plan, commander damage; `chars` when pulled |
 | write-set | the caller's buffers only; nothing in the store |
-| cost, `rows/1` state and options | 11,292 instructions per unit, 33 objects, turn 16 (one-off, Callgrind, release; 11,619 before the zone offset table) |
+| cost, state and options | `rows/1`: 11,292 instructions per unit, 33 objects, turn 16 (one-off, Callgrind, release; 11,619 before the zone offset table). `rows/2`: 21,922 per unit at 40 objects and 5 options, turn 16 of seed 11, the view built each unit (one-off, Callgrind, release, 200 units less none), where `rows/1` is 18,901 (+16%) |
 | cost, the proposed `encode_rows` row | 13,402 before these fixes; re-measured when the row lands |
 | allocations | none: armed in the kit and the bench |
 
@@ -387,7 +434,8 @@ byte order and test vector), `tests/registry.rs` (refusals, order, resolve),
 `tests/view_fixes.rs` (a reused buffer, another seat's decision, operands by frame, on
 hand-built stores), `tests/choose_name.rs` (`Choose` kind `NAME`, one option row per
 name with its name id as `value`), `tests/conformance.rs` (the kit on real games, the plug-in path,
-a hidden object in a listed zone) and `gx-infer`
+a hidden object in a listed zone), `tests/relations.rs` (the view's relations against the
+store and under the permutation), `tests/rows2.rs` (`rows/2`'s pins and cells) and `gx-infer`
 `tests/net_header.rs` (each header refusal).
 
 ## References
