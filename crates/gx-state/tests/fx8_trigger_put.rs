@@ -1,6 +1,6 @@
 //! `TriggerPut` (CR 603.3) names only a triggered ability's stack object:
 //! an activated ability's slot is refused with the store unchanged, and a
-//! good put reports the slot it wrote as touched (REVIEW-main B-F25; D17).
+//! good put reports the slot it wrote as touched (D17).
 //! Every emit runs armed with zero allocations.
 
 gx_alloc::install!();
@@ -224,7 +224,7 @@ fn a_good_put_touches_the_stack_objects_slot() {
     );
 }
 
-/// B-F54: the mark lookup reads the used rows only. Rows 0 and 79 (the last of 80) are
+/// The mark lookup reads the used rows only. Rows 0 and 79 (the last of 80) are
 /// used and the middle is free; dropping a state trigger whose record is
 /// the last row finds it there and frees it (CR 603.8).
 #[test]

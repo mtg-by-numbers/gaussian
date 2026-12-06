@@ -1,6 +1,5 @@
-//! The undo record and its rollback (03 "Undo marks", D6; P10, REVIEW-main
-//! F32 and F38): rollback restores the records newest first in one linear
-//! pass at every fill of the buffer, byte-equal, and sets dirty exactly the
+//! The undo record and its rollback (03 "Undo marks", D6): rollback restores the records newest first in one
+//! linear pass at every fill of the buffer, byte-equal, and sets dirty exactly the
 //! facets of the bits it restored. Every engine call runs armed: zero
 //! allocations.
 
@@ -28,7 +27,7 @@ fn creature_on_battlefield() -> (Box<St>, ObjRef) {
     (g, o)
 }
 
-/// F32 (D6, D11): a rolled-back tap sets dirty `TAPPED` on the land and
+/// (D6, D11): a rolled-back tap sets dirty `TAPPED` on the land and
 /// bumps its generation, and sets dirty none of the other facets that share
 /// the status word (`CHARS_BASE` among them), so `ce` and `chars` stay
 /// fresh. The old rollback set every status facet dirty on any status byte.
@@ -64,7 +63,7 @@ fn write_of(k: usize) -> (usize, usize) {
     ((k * 131) % (REGION - len), len)
 }
 
-/// F38 (D6): at every fill of the buffer, from one record to full, rolling
+/// (D6): at every fill of the buffer, from one record to full, rolling
 /// back to the mark restores the region byte-equal and leaves the buffer
 /// byte-equal to the one at the mark. The writes overlap, so only a
 /// newest-first restore gives the region back; past 64 and past 128

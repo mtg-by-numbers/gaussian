@@ -98,8 +98,8 @@ const SWEEP_FREE_CONTROL: u128 = EventKind::ZoneMove.mask()
 /// The kinds whose `COMBAT` write is conditional: `StepBegin` writes it only
 /// when the beginning of combat step clears an earlier combat's header
 /// (CR 507.1). Without that clear `emit` drops `COMBAT` from the bump, so the
-/// views keyed on it stay fresh across the other steps (REVIEW-main-c078104
-/// F8: bumping it on every step cost 16.6% of a transition).
+/// views keyed on it stay fresh across the other steps (bumping it on
+/// every step made them recompute on every transition).
 const COND_COMBAT: u128 = EventKind::StepBegin.mask();
 
 /// `TriggerPend` writes `STACK` only when it allocates an event-group run in

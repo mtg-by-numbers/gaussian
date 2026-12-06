@@ -1,5 +1,5 @@
 //! The trigger-record sweeps of `ZoneMove`, `PushSpell` and `TurnBegin` (08
-//! "Lifetimes", REVIEW-main F24), and the `MARK_SRC` hint that lets a move of
+//! "Lifetimes"), and the `MARK_SRC` hint that lets a move of
 //! an object no record names skip its sweep.
 
 use super::*;

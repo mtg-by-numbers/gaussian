@@ -1,5 +1,5 @@
 //! Nested undo marks and keep records (D6; CR 734.1; 03 "Undo marks", "Keep
-//! records"; REVIEW-main F5): a keep record belongs to the mark that was
+//! records"): a keep record belongs to the mark that was
 //! newest when it was pushed. Closing that mark commits it, so an enclosing
 //! mark rolls back to exactly its own start and re-emits none of it; rolling
 //! back the owning mark (or an older one while it is still open) re-emits
@@ -76,7 +76,7 @@ fn attempt(buf: &mut MarkBuffer<LEN>, reg: &mut [u8]) -> bool {
     ok
 }
 
-/// F5: at every fill of the buffer, a closed inner mark's keep records do
+/// At every fill of the buffer, a closed inner mark's keep records do
 /// not come back when the outer mark rolls back; the region and the buffer
 /// are byte-equal to their state at the outer mark.
 #[test]

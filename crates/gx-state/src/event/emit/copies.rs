@@ -9,7 +9,7 @@
 //! A copy of a triggered ability names the same LKI rows as its original
 //! (`cast_x` and the `cast_flags` low bits, D17) and holds its own
 //! reference to each, so either leaving the stack keeps the rows for the
-//! other (REVIEW-main B-F2).
+//! other.
 //!
 //! Every check and every save comes before the first write (all or
 //! nothing, as `StackWord`).

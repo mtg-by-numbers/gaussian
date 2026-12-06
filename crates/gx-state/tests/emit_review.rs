@@ -1,5 +1,6 @@
-//! Fixes from the review of main (F2, F3, F7, F8, F9, F10, F17, F18) and the
-//! `DamageDealt`, `SeatLeaves` and `GameSetup` folds
+//! Review fixes in the `SkipNext`, `Shuffle`, keep, `PopStack`, `PushSpell`,
+//! `ClearDamage` and counter folds, and the `DamageDealt`, `SeatLeaves` and
+//! `GameSetup` folds
 //! (docs/hld/03-events-journal.md; CR 120.9, 400.3, 500.11, 601.2a, 613.7c,
 //! 704.5b, 733.1, 903.10a).
 
@@ -53,7 +54,7 @@ fn checked(g: &mut St, d: &mut Dv, ev: Event) -> Result<ObjRef, EmitError> {
     r
 }
 
-/// CR 500.11: a skip is the skipping player's own (F2).
+/// CR 500.11: a skip is the skipping player's own.
 #[test]
 fn skip_next_is_per_seat() {
     let (mut g, mut d) = game();
@@ -170,7 +171,7 @@ fn skip_next_stacks_two_occurrences_and_decrements_one_at_a_time() {
 }
 
 /// A kept shuffle for a seat past N is refused; an empty library's kept
-/// shuffle re-emits after rollback whatever its payload offset (F3).
+/// shuffle re-emits after rollback whatever its payload offset.
 #[test]
 fn keep_checks_the_seat_and_an_empty_library() {
     let (mut g, mut d) = game();
@@ -188,7 +189,7 @@ fn keep_checks_the_seat_and_an_empty_library() {
     assert_eq!(n, 1);
 }
 
-/// A keep record that fails to re-emit leaves none of the keeps folded (F7).
+/// A keep record that fails to re-emit leaves none of the keeps folded.
 #[test]
 fn a_failed_keep_re_emit_folds_no_keep() {
     let (mut g, mut d) = game();
@@ -209,8 +210,8 @@ fn a_failed_keep_re_emit_folds_no_keep() {
     rollback::<Undo, (), St>(&mut g, &mut d, &mut (), outer, &mut [], &[]).unwrap();
 }
 
-/// `PopStack` takes only an ability; a spell is refused (F8). `PushSpell`
-/// records its routine and a non-owner caster as controller (F9).
+/// `PopStack` takes only an ability; a spell is refused. `PushSpell`
+/// records its routine and a non-owner caster as controller.
 #[test]
 fn push_spell_and_pop_stack() {
     let (mut g, mut d) = game();
@@ -238,7 +239,7 @@ fn push_spell_and_pop_stack() {
     );
 }
 
-/// A keyword counter goes to the spill pool with the next timestamp (F10, CR 613.7c).
+/// A keyword counter goes to the spill pool with the next timestamp (CR 613.7c).
 #[test]
 fn keyword_counters_take_a_timestamp() {
     let (mut g, mut d) = game();
@@ -259,7 +260,7 @@ fn keyword_counters_take_a_timestamp() {
 }
 
 /// A shuffle writes neither owner nor controller, and refuses a library
-/// holding another player's card (F17, CR 400.3).
+/// holding another player's card (CR 400.3).
 #[test]
 fn shuffle_keeps_owner_and_controller() {
     let (mut g, mut d) = game();
@@ -275,7 +276,7 @@ fn shuffle_keeps_owner_and_controller() {
     );
 }
 
-/// `ClearDamage` b removes that much; 0 removes all (F18).
+/// `ClearDamage` b removes that much; 0 removes all.
 #[test]
 fn clear_damage_takes_an_amount() {
     let (mut g, mut d) = game();
@@ -334,7 +335,7 @@ fn damage_dealt_counts_commander_damage() {
 
 /// A third commander index (`cmdr` 3) is refused: each owner has two cells
 /// (CR 903.10a), and index 3 would write the next seat's first cell
-/// (REVIEW-main-1b83484 F21).
+/// (CR 903.10a).
 #[test]
 fn damage_dealt_refuses_a_third_commander_index() {
     let (mut g, mut d) = game();

@@ -30,7 +30,7 @@ pub mod shield_flag {
     /// The split was asked this batch (CR 615.7).
     pub const SPLIT_ASKED: u8 = 2;
     /// "The next time": the first use ends the shield, an "all" shield
-    /// included (CR 615.8; REVIEW-main-c078104 F22).
+    /// included (CR 615.8).
     pub const ONCE: u8 = 4;
     /// A replacement a resolution created: `rider` names its routine, the
     /// program serves its definition (D-M1S-3; CR 614.1).
@@ -172,7 +172,7 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// Frees shield row `k`: the free word and the whole row are journalled
     /// (`SHIELD_FREE`, `SHIELD_ROW`), then the row is zeroed, so the blob and
-    /// its hash never carry a dead shield's fields (F22).
+    /// its hash never carry a dead shield's fields.
     fn free_shield(&mut self, k: usize, batch: u16) -> Result<(ObjRef, Touched), EmitError> {
         self.save_word(pool::SHIELD_FREE, k / 32, batch)?;
         if self.mb.is_open()

@@ -1,7 +1,7 @@
 //! A copied triggered ability holds its own references to the LKI rows its
-//! original holds (CR 707.10, D17; REVIEW-main B-F2), and casting an
-//! Adventure's creature from exile ends its adventure (CR 716.3d, 400.7;
-//! B-F24 rest). Every emit runs armed with zero allocations.
+//! original holds (CR 707.10, D17), and casting an Adventure's creature from
+//! exile ends its adventure (CR 716.3d, 400.7). Every emit runs armed with
+//! zero allocations.
 
 gx_alloc::install!();
 
@@ -92,7 +92,7 @@ fn pop(obj: ObjRef) -> Event {
         .with_cause(Cause::Resolve as u8)
 }
 
-/// CR 707.10, D17 (B-F2): a copy of a dies trigger names the same subject
+/// CR 707.10, D17: a copy of a dies trigger names the same subject
 /// LKI row as its original and holds its own reference: the copy leaving
 /// the stack keeps the row for the original, which frees it as it leaves.
 /// Before the fix the copy took no reference, so its `PopStack` freed a row
@@ -131,7 +131,7 @@ fn a_copys_reference_rolls_back() {
     assert!(*g == before, "byte-equal after the rollback");
 }
 
-/// CR 716.3d, 400.7 (B-F24 rest): a card on an adventure in exile, cast as
+/// CR 716.3d, 400.7: a card on an adventure in exile, cast as
 /// its creature from there, leaves its adventure: its owner's `adventures`
 /// count goes back to 0. Before the fix `PushSpell` skipped the face carry,
 /// so the count stayed raised.

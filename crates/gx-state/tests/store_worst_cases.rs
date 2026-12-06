@@ -113,7 +113,7 @@ fn ledger_states_the_measured_wipe() {
     }
 }
 
-/// REVIEW-main-c078104 F36: the wipe measured from emitted events, with the
+/// The wipe measured from emitted events, with the
 /// hold that only raises `refs` at one byte (#391). A `TriggerPend` row
 /// journals 64 B with one image and 80 B with two (the record, its free word
 /// and one `refs` byte for each image row it takes a reference on); the first
