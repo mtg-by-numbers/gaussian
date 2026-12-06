@@ -134,7 +134,10 @@ Three things in it are the pattern, not this bot:
 
 - **Ask the inner bot at every decision, even the ones you override.** The default bot
   keeps memory across a turn (its block plan, what it has activated). It does the same
-  with the older heuristic it falls back to. A bot that is skipped goes stale.
+  with the older heuristic it falls back to. A bot that is skipped goes stale. The trait's
+  `forced` hook, which a search walk offers a decision with one legal action, defaults
+  to `false`, so such a decision is asked too; override it only to forward to the inner
+  bot when your own memory needs nothing there.
 - **Copy the inner bot's needs into your `Info`.** The default bot needs automatic payment
   and the derived numbers; so does anything that wraps it.
 - **Read the decision, not the engine.** `p.kind` and `p.topic` say what is being asked;
