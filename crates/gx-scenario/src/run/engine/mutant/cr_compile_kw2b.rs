@@ -62,6 +62,7 @@ group! {
     /// Cascade stops at a nonland card of mana value equal to the spell's,
     /// not only less (wrong, CR 702.85a).
     CascadeAtMost,
+    CascadeInstancesMerged,
     /// Evoke's enters trigger sacrifices the permanent whether or not its
     /// evoke cost was paid (wrong, CR 702.74a).
     EvokeIfDropped,
@@ -197,6 +198,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::CascadeInstancesMerged,
+        &["702.85c"],
+        &["a-real-two-cascade-instances-trigger-separately"],
+    ),
+    (
         M::EvokeIfDropped,
         &["702.74a"],
         &["a-real-evoke-creature-cast-for-its-mana-cost-stays"],
@@ -237,6 +243,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ModularNotOptional, "gx-front::lower::mech::kw3::kw4::modular"),
     (M::CascadeUncastToHand, "gx-front::lower::mech::kw3::cascade"),
     (M::CascadeAtMost, "gx-front::lower::mech::kw3::cascade"),
+    (M::CascadeInstancesMerged, "gx-front::lower::dedup"),
     (M::EvokeIfDropped, "gx-front::lower::mech::kw2::evoke"),
     (M::EvokeTriggerDropped, "gx-front::lower::mech::kw2::evoke"),
     (M::EvokeSacrificerIsYou, "gx-front::lower::mech::kw2::evoke"),
@@ -268,6 +275,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::ModularNotOptional => "modular-not-optional",
         M::CascadeUncastToHand => "cascade-uncast-to-hand",
         M::CascadeAtMost => "cascade-at-most",
+        M::CascadeInstancesMerged => "cascade-instances-merged",
         M::EvokeIfDropped => "evoke-if-dropped",
         M::EvokeTriggerDropped => "evoke-trigger-dropped",
         M::EvokeSacrificerIsYou => "evoke-sacrificer-is-you",

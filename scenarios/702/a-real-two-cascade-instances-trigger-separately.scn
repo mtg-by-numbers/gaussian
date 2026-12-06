@@ -1,0 +1,96 @@
+# CR 702.85c: "If a spell has multiple instances of cascade, each triggers
+# separately." The real legendary creature printed with two instances of
+# cascade (Oracle id ad9b7fbc-61c8-43ee-a65c-99206fd1e4df, mana value 8) is
+# cast: two cascade triggers go on the stack above it. The first finds the
+# vanilla mana value 3 creature (Oracle id 03ce2235-50d9-4f67-b588-166b9b37c664)
+# and the second the vanilla mana value 2 creature (Oracle id
+# 008290c2-499d-425b-9a6c-c4aeb47c33ff), each cast free above the spell. Four
+# seats.
+scenario a-real-two-cascade-instances-trigger-separately
+cites 702.85c
+source cr-rule 702.85c
+seats 4
+format commander
+tag keyword trigger zone decision oracle multiplayer
+def "Twin Cascader" oracle ad9b7fbc-61c8-43ee-a65c-99206fd1e4df
+def "Tall Elk" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+def "Quick Fox" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 hand "Twin Cascader" as @wanderer
+mana p1 {5}{G}{U}{R}
+card p1 library "Tall Elk" as @elk
+card p1 library "Quick Fox" as @fox
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape pick 2 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @wanderer
+
+[expect]
+zone @wanderer stack
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+count p1 stack 3
+zone @fox library
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+count p1 stack 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @elk battlefield
+count p1 stack 2
+zone @fox library
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @fox stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @fox battlefield
+zone @elk battlefield
+zone @wanderer stack

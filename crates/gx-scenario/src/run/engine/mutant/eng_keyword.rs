@@ -119,12 +119,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::SubjectCountersReadNone,
-        &["702.93a", "702.79a"],
+        &["702.93", "702.93a", "702.79", "702.79a"],
         &["a-real-undying-creature-returns-once-with-a-counter", "a-real-persist-creature-returns-once-with-a-counter"],
     ),
     (
         M::PutCounterDropped,
-        &["702.93a", "702.79a"],
+        &["702.93", "702.93a", "702.79", "702.79a"],
         &["a-real-undying-creature-returns-once-with-a-counter", "a-real-persist-creature-returns-once-with-a-counter"],
     ),
     (

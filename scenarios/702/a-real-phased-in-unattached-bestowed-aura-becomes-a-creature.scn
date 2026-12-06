@@ -1,0 +1,68 @@
+# Bestow (CR 702.103g): a bestowed Aura that phases in unattached stops being
+# bestowed, the same exception to 704.5m as when it becomes unattached. The
+# real bestow card (face 1) enchants p1's creature; the Aura phases out by
+# itself (a direct phase-out, CR 702.26g), p2 makes p1 sacrifice the
+# creature, and when the Aura phases in it is unattached, so it stays on the
+# battlefield as the creature it is printed as instead of going to the
+# graveyard.
+scenario a-real-phased-in-unattached-bestowed-aura-becomes-a-creature
+cites 702.103g
+source cr-rule 702.103g
+seats 4
+format commander
+tag faces sba oracle
+def "Grove Sprite" oracle 01914751-af8e-4aea-a254-6fa4f9fd3457
+def "Sting Crawler" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "Doom Edict" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Grove Sprite" as @s
+card p1 battlefield "Sting Crawler" as @c
+card p2 hand "Doom Edict" as @e
+mana p1 {3}{G}
+mana p2 {1}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s face 1 target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @s @c
+
+[actions]
+p1 op PHASE_OUT @s
+
+[expect]
+zone @s battlefield
+phased-in @c
+
+[actions]
+p1 pass
+p2 cast @e target @c
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @c graveyard
+zone @s battlefield
+
+[actions]
+p1 op PHASE_IN @s
+p1 pass
+
+[expect]
+zone @s battlefield
+unattached @s
+has-type @s creature
+stats @s 2 2
