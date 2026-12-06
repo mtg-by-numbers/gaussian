@@ -1,0 +1,37 @@
+# "This creature gets +1/+1 for each basic land you control" counts the
+# controller's lands that have the basic supertype (CR 205.4c, 613.4c): a
+# legendary land of the same controller and a basic land of an opponent do not
+# count, and a second basic land adds a point.
+scenario a-counted-pump-counts-basic-lands-only
+cites 613.4c
+source cr-rule 613.4c
+seats 2
+format duel
+tag layers count supertype
+def "Plain Sprinter" creature 2/2 static pump-per land yours supertype basic self
+def "Fields" basic land
+def "Hidden Vale" legendary land
+
+[setup]
+card p1 battlefield "Plain Sprinter" as @runner counter +1/+1 1
+card p1 battlefield "Fields" as @first
+card p1 battlefield "Hidden Vale" as @vale
+card p2 battlefield "Fields" as @theirs
+card p1 hand "Fields" as @spare
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# One basic land counts; the legendary land and the opponent's basic do not.
+[expect]
+power @runner 4
+toughness @runner 4
+
+[actions]
+p1 play @spare
+
+# A second basic land under the same control adds a point.
+[expect]
+power @runner 5
+toughness @runner 5

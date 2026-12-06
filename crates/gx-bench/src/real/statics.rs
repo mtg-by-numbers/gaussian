@@ -138,7 +138,7 @@ fn part_of(r: &PartRow, card: u16) -> Part {
     };
     let s = r.scope;
     Part {
-        ext: 0,
+        ext: r.ext,
         layer,
         op,
         arg,

@@ -19,6 +19,10 @@
 //! | 32..48 | a subtype id (0 none, CR 205.3) |
 //! | 48..64 | card types the counted object must have none of (0 none, "noncreature") |
 //!
+//! A second word `ext` (`Part.ext`, `Operand.ext`; [`packed`] returns it beside
+//! the `arg`) holds bits 0..8, the supertypes the counted object must have
+//! (CR 205.4, "each basic land"; the signature's supertype byte as a mask).
+//!
 //! The relation is the counted object's controller's relation to the effect's
 //! controller on the battlefield (CR 109.5), and its owner's when the count
 //! reads graveyards (CR 604.3). A count of any other shape is `None`, and each
@@ -30,6 +34,7 @@
 
 use crate::filter::{Refusal, Subtypes, type_bit};
 use crate::layout::keyword_bit;
+use crate::statics::{Op, PartRow, Scope};
 use gx_ir::arith::Expr;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::value::Value;
@@ -54,6 +59,8 @@ struct ZoneCount {
     types: u16,
     not_types: u16,
     keyword: u8,
+    /// The signature's supertype bits the counted object must have (`ext`).
+    supers: u8,
     untapped: bool,
     /// 0 none, 1 the source, 2 the object the source is attached to.
     other: u8,
@@ -66,6 +73,12 @@ struct ZoneCount {
 /// count of the same quality (CR 107.1a). `None` for a count of any other
 /// shape.
 pub fn arg(v: &Value, st: &Subtypes) -> Option<u64> {
+    packed(v, st).and_then(|(a, ext)| (ext == 0).then_some(a))
+}
+
+/// [`arg`] and the count's second word `ext` (`gx_prog::count::EXT_SUPERTYPES`,
+/// CR 205.4: "basic", "snow"); `ext` is 0 for a count with no supertype.
+pub fn packed(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
     match v {
         Value::Count(set) => single(set, st),
         // CR 107.1a: two counts add. A sum of one battlefield count and one
@@ -137,11 +150,28 @@ fn reads(f: &Filter, is: &dyn Fn(&Filter) -> bool) -> bool {
 /// mana value among the controller's commanders is the other amount this
 /// reads (CR 202.3, 903.3). `None` for unequal sides, or an amount that is
 /// neither a count nor that maximum.
-pub fn pump(power: &Value, toughness: &Value, st: &Subtypes) -> Option<u64> {
+pub fn pump(power: &Value, toughness: &Value, st: &Subtypes) -> Option<(u64, u16)> {
     if power != toughness {
         return None;
     }
-    arg(power, st).or_else(|| commander_mv(power))
+    packed(power, st).or_else(|| commander_mv(power).map(|a| (a, 0)))
+}
+
+/// The layer-7c part of a static pump `power`/`toughness` over one count
+/// ([`pump`]), carrying the count's `ext`; `engine:static amount` for any
+/// other amount.
+pub fn pump_part(
+    power: &Value,
+    toughness: &Value,
+    st: &Subtypes,
+    scope: Scope,
+) -> Result<PartRow, Refusal> {
+    let (arg, ext) = pump(power, toughness, st).ok_or("engine:static amount")?;
+    Ok(PartRow {
+        op: Op::ModPtCount(arg),
+        scope,
+        ext,
+    })
 }
 
 /// The `arg` of the greatest mana value among the effect controller's
@@ -217,12 +247,12 @@ fn commander_filter(f: &Filter, has: &mut (bool, bool)) -> bool {
 /// [`arg`], a count of graveyards alone included ("the number of creature
 /// cards in all graveyards"), which the layer walk reads in every zone the
 /// creature is in (CR 604.3).
-pub fn size_arg(v: &Value, st: &Subtypes) -> Option<u64> {
-    arg(v, st)
+pub fn size_arg(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
+    packed(v, st)
 }
 
 /// One count of one zone.
-fn single(set: &ObjSet, st: &Subtypes) -> Option<u64> {
+fn single(set: &ObjSet, st: &Subtypes) -> Option<(u64, u16)> {
     let ObjSet::Zone {
         zone,
         players,
@@ -242,9 +272,9 @@ fn single(set: &ObjSet, st: &Subtypes) -> Option<u64> {
             }
             _ => return None,
         };
-        return (matches!(filter, Filter::Any | Filter::Card)).then_some(COUNT_HAND | whose);
+        return (matches!(filter, Filter::Any | Filter::Card)).then_some((COUNT_HAND | whose, 0));
     }
-    zone_of(set, st).map(pack)
+    zone_of(set, st).map(|c| (pack(c), u16::from(c.supers)))
 }
 
 /// The zone, types, relation and subtype of one counted set.
@@ -278,7 +308,7 @@ fn zone_of(set: &ObjSet, st: &Subtypes) -> Option<ZoneCount> {
 }
 
 /// The one quality of [`sum`]'s two arms, as a `COUNT_PLUS_YARD` count.
-fn sum(a: ZoneCount, b: ZoneCount) -> Option<u64> {
+fn sum(a: ZoneCount, b: ZoneCount) -> Option<(u64, u16)> {
     let (field, yard) = match (a.zone, b.zone) {
         (Some(Zone::Battlefield), Some(Zone::Graveyard)) => (a, b),
         (Some(Zone::Graveyard), Some(Zone::Battlefield)) => (b, a),
@@ -292,9 +322,10 @@ fn sum(a: ZoneCount, b: ZoneCount) -> Option<u64> {
         && field.rel == yard.rel
         && field.not_types == yard.not_types
         && field.keyword == yard.keyword
+        && field.supers == yard.supers
         && field.untapped == yard.untapped
         && field.other == yard.other;
-    same.then(|| pack(field) | COUNT_PLUS_YARD)
+    same.then(|| (pack(field) | COUNT_PLUS_YARD, u16::from(field.supers)))
 }
 
 /// The relation bits of a graveyard set's players clause (CR 102.3, 404.1).
@@ -347,6 +378,12 @@ fn walk(f: &Filter, c: &mut ZoneCount, st: &Subtypes) -> Result<(), Refusal> {
                 return Err(ATOM.into());
             }
             c.types = bit;
+            Ok(())
+        }
+        // CR 205.4: "basic", "snow": the signature's supertype bits, which the
+        // count's `ext` word carries (one bit each, so two supertypes AND).
+        Filter::Supertype(s) => {
+            c.supers |= 1u8 << (*s as u8);
             Ok(())
         }
         Filter::Subtype(name) => {

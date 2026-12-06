@@ -98,6 +98,7 @@ fn a_pump_per_creature_card_in_the_opponents_graveyards_compiles() {
     assert_eq!(
         part(IrScope::This, counted_pump(set)),
         Ok(PartRow {
+            ext: 0,
             op: Op::ModPtCount(u64::from(CREATURE) | REL_OPPONENT | COUNT_YARD),
             scope: self_scope(),
         })
@@ -147,6 +148,7 @@ fn a_size_of_battlefield_and_graveyard_zombies_is_a_plus_yard_count() {
     assert_eq!(
         part(IrScope::This, counted_size(size)),
         Ok(PartRow {
+            ext: 0,
             op: Op::SetPtCount((u64::from(z) << 32) | COUNT_PLUS_YARD),
             scope: self_scope(),
         })
@@ -163,6 +165,7 @@ fn a_hand_count_still_packs_the_hand_bit() {
     assert_eq!(
         part(IrScope::This, counted_size(Value::Count(Box::new(set)))),
         Ok(PartRow {
+            ext: 0,
             op: Op::SetPtCount(COUNT_HAND),
             scope: self_scope(),
         })
@@ -208,6 +211,7 @@ fn a_fixed_pump_is_still_a_fixed_part() {
     assert_eq!(
         part(IrScope::This, c),
         Ok(PartRow {
+            ext: 0,
             op: Op::ModPt { p: 2, t: 1 },
             scope: self_scope(),
         })

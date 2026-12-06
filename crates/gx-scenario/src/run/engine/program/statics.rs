@@ -93,7 +93,7 @@ fn part_shape(
         SubOp::Pump(p, t) => (layer::L7C, Op::ModPt, 0, p, t),
         // CR 613.4c, 107.1a: a counted pump; `CountSkipsYards` reads the
         // battlefield alone, so a count of graveyard cards is 0.
-        SubOp::PumpPer(p, t, arg) => (
+        SubOp::PumpPer(p, t, arg, _) => (
             layer::L7C,
             Op::ModPtCount,
             match m {
@@ -246,6 +246,10 @@ pub(super) fn statics(
             .and_then(|r| STATIC_ROUTINES.checked_add(r))
             .ok_or_else(|| format!("at most 8 static abilities, not {}", k + 1))?;
         let (layer, op, arg, p, t) = part_shape(s, row, (own, granted), ids, m)?;
+        let ext = match s.op {
+            SubOp::PumpPer(.., ext) => ext,
+            _ => 0,
+        };
         st.push(Static {
             routine,
             parts: 1,
@@ -254,7 +258,7 @@ pub(super) fn statics(
         parts.push((
             routine,
             Part {
-                ext: 0,
+                ext,
                 layer,
                 op,
                 arg,

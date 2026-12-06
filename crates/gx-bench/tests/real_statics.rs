@@ -577,6 +577,7 @@ fn a_keyword_grant_changes_who_can_block() {
 /// A synthetic row holding `n` statics of one pump part each.
 fn row_with(n: usize, p: i16) -> Row {
     let part = gx_compile::statics::PartRow {
+        ext: 0,
         op: Op::ModPt { p, t: p },
         scope: Scope::default(),
     };

@@ -58,6 +58,10 @@ fn split(v: &Value) -> Result<(i16, &Value), Refusal> {
     Ok((k, x))
 }
 
+fn with_ext(o: Operand, ext: u16) -> Operand {
+    Operand { ext, ..o }
+}
+
 fn operand(x: &Value, st: &Subtypes) -> Result<Operand, Refusal> {
     let read = |kind, prop, reg, arg| Operand {
         ext: 0,
@@ -69,13 +73,13 @@ fn operand(x: &Value, st: &Subtypes) -> Result<Operand, Refusal> {
     match x {
         // CR 107.1a: the number of objects, counted as the walk of a counted
         // part counts them (`crate::count`).
-        Value::Count(_) => crate::count::arg(x, st)
-            .map(|a| read(kind::COUNT, 0, 0, a))
+        Value::Count(_) => crate::count::packed(x, st)
+            .map(|(a, e)| with_ext(read(kind::COUNT, 0, 0, a), e))
             .ok_or_else(|| NUMBER.into()),
         Value::Expr(e) => match &**e {
             // Two counts of one quality in the battlefield and graveyards.
-            Expr::Add(Value::Count(_), Value::Count(_)) => crate::count::arg(x, st)
-                .map(|a| read(kind::COUNT, 0, 0, a))
+            Expr::Add(Value::Count(_), Value::Count(_)) => crate::count::packed(x, st)
+                .map(|(a, e)| with_ext(read(kind::COUNT, 0, 0, a), e))
                 .ok_or_else(|| NUMBER.into()),
             // CR 113.7a, 608.2h: a characteristic of the source, as it is
             // now or as it last existed.
@@ -93,12 +97,13 @@ fn operand(x: &Value, st: &Subtypes) -> Result<Operand, Refusal> {
 /// The greatest `p` over a set of battlefield permanents, packed as a count's
 /// set; a graveyard or hand set is another operand and refuses.
 fn most(p: Prop, set: &ObjSet, st: &Subtypes) -> Result<Operand, Refusal> {
-    let arg = crate::count::arg(&Value::Count(Box::new(set.clone())), st).ok_or(NUMBER)?;
+    let (arg, ext) =
+        crate::count::packed(&Value::Count(Box::new(set.clone())), st).ok_or(NUMBER)?;
     if arg & (COUNT_HAND | COUNT_YARD | COUNT_PLUS_YARD) != 0 {
         return Err(NUMBER.into());
     }
     Ok(Operand {
-        ext: 0,
+        ext,
         kind: kind::MOST,
         prop: prop_atom(p)?,
         reg: 0,

@@ -113,6 +113,7 @@ pub fn part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
     }
     if !x.cda {
         return Ok(PartRow {
+            ext: 0,
             op: op_of(x, st)?,
             scope: *sc,
         });
@@ -130,6 +131,7 @@ pub fn part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
         // 4 like any type-adding static (CR 607.2, 613.1d): the same part.
         CdaChange::AddChosenType => {
             return Ok(PartRow {
+                ext: 0,
                 op: Op::AddChosenType,
                 scope: *sc,
             });
@@ -149,7 +151,8 @@ fn count_part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
     };
     match count_arg(v, st) {
         // CR 604.3, 208.2a: a `*/N` card's CDA defines its power alone.
-        Some(arg) if x.cda && sc.self_only && power_only => Ok(PartRow {
+        Some((arg, ext)) if x.cda && sc.self_only && power_only => Ok(PartRow {
+            ext,
             op: if toggle::on("cda-power-count-sets-toughness") {
                 Op::SetPtCount(arg)
             } else {
@@ -157,7 +160,8 @@ fn count_part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
             },
             scope: *sc,
         }),
-        Some(arg) if x.cda && sc.self_only => Ok(PartRow {
+        Some((arg, ext)) if x.cda && sc.self_only => Ok(PartRow {
+            ext,
             op: if toggle::on("cda-size-as-modifier") {
                 Op::ModPtCount(arg)
             } else {
@@ -178,6 +182,6 @@ fn count_part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
 /// [`COUNT_PLUS_YARD`] for a battlefield count plus a graveyard count of one
 /// quality (CR 107.1a), or [`COUNT_YARD`] for a graveyard count alone. `None`
 /// for a count of any other shape (`engine:cda count`).
-fn count_arg(v: &Value, st: &Subtypes) -> Option<u64> {
+fn count_arg(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
     crate::count::size_arg(v, st)
 }

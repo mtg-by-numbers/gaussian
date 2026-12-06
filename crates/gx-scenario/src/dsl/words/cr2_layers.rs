@@ -180,7 +180,11 @@ fn cda_set_pt(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     )
 }
 fn cda_pt_count(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
-    let arg = super::statics::count_arg(c, false)?;
+    let line = c.line;
+    let (arg, ext) = super::statics::count_arg(c, false)?;
+    if ext != 0 {
+        return err(line, "a counted size cannot name a supertype");
+    }
     push(
         d,
         LayerOp::SetPtCount(arg),
