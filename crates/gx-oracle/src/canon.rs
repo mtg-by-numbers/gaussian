@@ -48,6 +48,13 @@
 //! a decision are sorted ascending; the **choice index** is the position in
 //! that sorted list.
 //!
+//! `flags` bit `4` ([`FLAG_KICKED`]) marks a `CAST` that pays its one kicker
+//! (CR 601.2b, 702.33a): the kicked cast is its own option beside the plain
+//! cast of the same card, with the same `a` and `x`, and choosing it answers
+//! the engine's own kicker question (gaussian asks YES / NO after the spell is
+//! chosen; gorge lists the kicked cast as a cast option). A kicked option is
+//! listed only where the kicker can be paid.
+//!
 //! ## Arrange, division and unless
 //!
 //! Three decision kinds are a sequence of small decisions, never one large
@@ -369,6 +376,9 @@ pub const fn unpack(code: u64) -> Action {
         flags: (code & 0xFF) as u8,
     }
 }
+
+/// `flags` bit 4 of a `CAST`: the cast pays its kicker (see the module docs).
+pub const FLAG_KICKED: u8 = 0x10;
 
 /// Encodes an owner seat into `flags` bits `0..=3` (`seat + 1`, or `0` for none).
 pub const fn owner_flag(owner_seat: Option<u8>) -> u8 {

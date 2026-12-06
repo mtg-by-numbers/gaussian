@@ -825,6 +825,20 @@ func (c *canonGame) abilityOrdinal(o *decision.Option) (uint16, bool) {
 	return uint16(n), true
 }
 
+// kickedMode reports whether a cast's Mode is the one-kicker cast, which the
+// contract lists as its own option (xcanon.FlagKicked, CR 601.2b, 702.33a);
+// the per-part kickers of an and/or kicker are not (they stay the plain code).
+func kickedMode(mode string) bool { return mode == "kicked" }
+
+// castCode is the canonical code of a cast: the plain code, plus FlagKicked
+// for the kicked cast gorge lists as a second cast option.
+func castCode(ref, x uint16, kicked bool, owner uint8) uint64 {
+	if kicked {
+		owner |= xcanon.FlagKicked
+	}
+	return xcanon.Pack(xcanon.ActCast, ref, 0, x, owner)
+}
+
 // priority poses the priority decision: pass, play a land, cast through an
 // auto-pay plan (or directly for uncovered casts such as {0}-cost spells), or
 // activate a non-mana ability.
@@ -832,8 +846,9 @@ func (c *canonGame) priority(d *decision.Decision) {
 	c.ctxAct, c.ctxSrc = 0, 0
 	c.e.EnsurePaymentActions()
 	type castKey struct {
-		obj state.ObjID
-		x   uint16
+		obj    state.ObjID
+		x      uint16
+		kicked bool
 	}
 	var coveredOpt map[int]bool
 	var coveredCast map[castKey]bool
@@ -846,6 +861,7 @@ func (c *canonGame) priority(d *decision.Decision) {
 				x = uint16(d.Options[b].AltCostIndex)
 			}
 		}
+		kicked := kickedMode(pa.Cast.Mode)
 		// Record the coverage of every PaymentAction first: an action with no
 		// plan pays nothing, so the option it covers is not offered directly
 		// either (XP-1314 #23).
@@ -858,11 +874,11 @@ func (c *canonGame) priority(d *decision.Decision) {
 		if coveredCast == nil {
 			coveredCast = map[castKey]bool{}
 		}
-		coveredCast[castKey{obj: pa.Cast.Object, x: x}] = true
+		coveredCast[castKey{obj: pa.Cast.Object, x: x, kicked: kicked}] = true
 		if len(pa.Plans) == 0 {
 			continue
 		}
-		cands = append(cands, cand{code: xcanon.Pack(xcanon.ActCast, c.ref(pa.Cast.Object), 0, x, c.ownerFlags(pa.Cast.Object)), idx: -1, aux: i})
+		cands = append(cands, cand{code: castCode(c.ref(pa.Cast.Object), x, kicked, c.ownerFlags(pa.Cast.Object)), idx: -1, aux: i})
 	}
 	for i := range d.Options {
 		o := &d.Options[i]
@@ -880,10 +896,11 @@ func (c *canonGame) priority(d *decision.Decision) {
 			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActActivate, c.ref(o.Obj), 0, x, c.ownerFlags(o.Obj)), idx: i})
 		case "cast":
 			x := uint16(o.AltCostIndex)
-			if coveredOpt[i] || coveredCast[castKey{obj: o.Obj, x: x}] {
+			kicked := kickedMode(o.Mode)
+			if coveredOpt[i] || coveredCast[castKey{obj: o.Obj, x: x, kicked: kicked}] {
 				continue
 			}
-			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActCast, c.ref(o.Obj), 0, x, c.ownerFlags(o.Obj)), idx: i, aux: -1})
+			cands = append(cands, cand{code: castCode(c.ref(o.Obj), x, kicked, c.ownerFlags(o.Obj)), idx: i, aux: -1})
 		case "activate", "concede":
 			// A mana ability is never an option; conceding is no play.
 		default:
