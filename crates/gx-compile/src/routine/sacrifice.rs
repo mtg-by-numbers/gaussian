@@ -335,6 +335,8 @@ pub(super) struct ThisWay {
     props: Vec<(usize, Prop)>,
     /// Each captured read: (effect index, property, the register holding it).
     captured: Vec<(usize, Prop, u8)>,
+    /// Bit `k` set: effect `k` is a mill of the ability's controller.
+    yours: u8,
 }
 
 impl ThisWay {
@@ -351,6 +353,18 @@ impl ThisWay {
     /// Whether a later return reads the exile of the effect being compiled.
     pub(super) fn returns(&self) -> bool {
         self.at < 8 && self.returns & (1 << self.at) != 0
+    }
+
+    /// Notes that the effect being compiled milled the controller's library.
+    pub(super) fn note_yours(&mut self) {
+        if self.at < 8 {
+            self.yours |= 1 << self.at;
+        }
+    }
+
+    /// Whether effect `k` milled the controller's library.
+    pub(super) fn yours(&self, k: u8) -> bool {
+        k < 8 && self.yours & (1 << k) != 0
     }
 
     /// Whether a later instruction reads the move of the effect being compiled.

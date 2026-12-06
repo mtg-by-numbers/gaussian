@@ -20,7 +20,7 @@
 //! hands the shared lowering a copy of the ability whose nodes carry that
 //! index in an `effect` member. The `set` hook then reads the member; a node
 //! without one (no such instruction, a mover that is not a sacrifice or a
-//! destroy, a reference inside a nested body, or the "after" phase of any
+//! destroy, a reference inside a nested body other than an `Optional`'s, or the "after" phase of any
 //! move but an exile a `ReturnAfter` reads) refuses
 //! `shape:this way source`. A `Matching` the mover's filter does not imply
 //! refuses `shape:matching this way`. A devotion count over any other objects
@@ -234,17 +234,55 @@ fn rewrite(ins: &[Value]) -> Swap<Vec<Value>> {
             }
             continue;
         }
-        if kind(inst) != Some("Effect") {
+        if kind(inst) == Some("Optional") {
+            if let Some(new) = optional(ins, j, inst)? {
+                out[j] = new;
+                changed = true;
+            }
             continue;
         }
-        let op = a.get("operation").unwrap_or(&Value::Null);
-        let mut at = |n: &Value| resolve(ins, j, n);
-        if let Some(new) = map_node(op, &mut at)? {
-            out[j] = with(inst, "args", with(a, "operation", new));
+        if let Some(new) = effect_at(ins, j, inst)? {
+            out[j] = new;
             changed = true;
         }
     }
     Ok(changed.then_some(out))
+}
+
+/// Effect instruction `inst`, read at position `j` of `ins`, with its
+/// operation's references marked.
+fn effect_at(ins: &[Value], j: usize, inst: &Value) -> Swap<Value> {
+    if kind(inst) != Some("Effect") {
+        return Ok(None);
+    }
+    let a = args(inst);
+    let op = a.get("operation").unwrap_or(&Value::Null);
+    let new = map_node(op, &mut |n| resolve(ins, j, n))?;
+    Ok(new.map(|new| with(inst, "args", with(a, "operation", new))))
+}
+
+/// An `Optional` ("you may ...") at position `j` of `ins`, its body's
+/// effects' references marked: the body reads what the instructions before
+/// the `Optional` did (CR 608.2c). The reference's effect index is the
+/// mover's own, so the nested body needs no id map of its own.
+fn optional(ins: &[Value], j: usize, inst: &Value) -> Swap<Value> {
+    let a = args(inst);
+    let body = a.get("body").unwrap_or(&Value::Null);
+    let Some(nested) = body.get("instructions").and_then(Value::arr) else {
+        return Ok(None);
+    };
+    let mut out = nested.to_vec();
+    let mut changed = false;
+    for x in &mut out {
+        if let Some(new) = effect_at(ins, j, x)? {
+            *x = new;
+            changed = true;
+        }
+    }
+    Ok(changed.then(|| {
+        let body = with(body, "instructions", Value::Arr(out));
+        with(inst, "args", with(a, "body", body))
+    }))
 }
 
 /// `v` with `f`'s replacement of each node it answers for (the first node on a

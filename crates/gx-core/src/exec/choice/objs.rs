@@ -176,7 +176,16 @@ pub(super) fn object_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         reg,
     };
     let frame = crate::control::choose::push(cx, &spec)?;
-    crate::control::resolve::put_set(cx, f.at, reg, None)?;
+    let among = zone == kind::SET_ZONE;
+    // CR 608.2c: a choice among the cards a set register holds reads it
+    // before the picks replace it.
+    if !among {
+        crate::control::resolve::put_set(cx, f.at, reg, None)?;
+    }
     crate::control::choose::object::begin(cx, frame, seat, &filter, (source, x), ctl, zone)?;
+    if among {
+        crate::control::choose::object::within_set(cx, frame, f.at, reg)?;
+        crate::control::resolve::put_set(cx, f.at, reg, None)?;
+    }
     Ok(Flow::Continue)
 }

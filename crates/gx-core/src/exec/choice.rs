@@ -144,7 +144,9 @@ impl Exec<'_> {
                 (n, true) => (0, n),
                 (n, false) => (n, n),
             };
-            let zone = if word & 0x40 != 0 {
+            let zone = if word & 0x80 != 0 {
+                kind::SET_ZONE
+            } else if word & 0x40 != 0 {
                 kind::GRAVE_ZONE
             } else {
                 kind::HAND_ZONE

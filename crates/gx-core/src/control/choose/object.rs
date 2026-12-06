@@ -201,6 +201,29 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     Ok(())
 }
 
+/// Keeps only the candidates of the frame at `at` that set register `reg` of
+/// the `Resolve` frame at `dest` holds (CR 608.2c: "from among the cards
+/// milled this way").
+pub(crate) fn within_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    dest: u16,
+    reg: u8,
+) -> Result<(), StepError> {
+    use gx_state::event::emit::set_tail;
+    use gx_state::store::d04_control_stack::FrameResolve;
+    let s = cx.g.regions().slots.len();
+    let base = usize::from(at) + SET + set_bytes(s);
+    let held = usize::from(dest) + FrameResolve::SIZE + set_tail::SETS + usize::from(reg) * (s / 8);
+    for w in (0..s / 8).step_by(8) {
+        let (cand, has) = (cx.read(base + w, 8), cx.read(held + w, 8));
+        if cand & !has != 0 {
+            cx.set(base + w, 8, cand & has)?;
+        }
+    }
+    Ok(())
+}
+
 /// Delivers every seat's picks at once into set register `reg` of the
 /// destination `Resolve` frame; any other destination is `Unbuilt`. A pick
 /// of a seat that left since (CR 800.4a) was never a permanent of a live

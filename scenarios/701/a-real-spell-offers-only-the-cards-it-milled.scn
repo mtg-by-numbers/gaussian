@@ -1,0 +1,53 @@
+# A real instant: "Mill five cards. You may put a permanent card from among the
+# cards milled this way into your hand." p1's top five cards hold a creature
+# card and a land card; a permanent card already in p1's graveyard was not
+# milled this way (CR 608.2c), so only the two milled ones are offered. The
+# chosen creature card goes to p1's hand; the land card stays milled.
+scenario a-real-spell-offers-only-the-cards-it-milled
+cites 701.17a
+source cr-rule 701.17a
+seats 2
+format duel
+tag spell choose graveyard oracle
+def "Stub Harvest" oracle d44627c0-1617-4706-bbeb-0169745364c7
+def "Stub Scout" oracle ec3911c0-686f-4c78-838d-a683eed6c01c
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Stub Harvest" as @harvest
+card p1 graveyard "Stub Scout" as @old
+card p1 library "Stub Scout" as @c1
+card p1 library "Plain Forest" as @l1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+mana p1 {2}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @harvest
+p1 pass
+p2 pass
+
+[expect]
+zone @c1 graveyard
+zone @l1 graveyard
+count p1 library 5
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered choose @c1
+offered choose @l1
+not-offered choose @old
+
+[actions]
+p1 choose @c1
+
+[expect]
+zone @c1 hand
+zone @l1 graveyard
+zone @old graveyard
