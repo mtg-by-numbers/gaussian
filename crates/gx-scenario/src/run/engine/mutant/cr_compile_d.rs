@@ -51,6 +51,8 @@ group! {
     /// "The number of +1/+1 counters on that creature" counts its -1/-1
     /// counters instead (wrong, CR 122.1).
     CountersOnReadsOtherKind,
+    /// "Remove a counter" puts the counter on instead (wrong, CR 122.1).
+    RemoveCountersAdds,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -131,6 +133,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2c"],
         &["a-real-spell-reads-the-counters-on-its-target"],
     ),
+    (
+        M::RemoveCountersAdds,
+        &["601.2c"],
+        &["a-real-ability-removes-a-counter-from-its-target"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -151,6 +158,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttachInstrToSource, "gx-compile::routine::attach"),
     (M::CountersDoubledByOne, "gx-compile::routine::counters_on"),
     (M::CountersOnReadsOtherKind, "gx-compile::routine::counters_on"),
+    (M::RemoveCountersAdds, "gx-compile::routine::counter"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -170,5 +178,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::AttachInstrToSource => "attach-to-source",
         M::CountersDoubledByOne => "counters-doubled-by-one",
         M::CountersOnReadsOtherKind => "counters-on-reads-other-kind",
+        M::RemoveCountersAdds => "remove-counters-adds",
     }
 }

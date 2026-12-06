@@ -485,11 +485,9 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         }
         Effect::Move(s, Destination::LibraryShuffled) => dest::shuffled(s, alone, t, c)?,
         Effect::Move(s, d) => dest::line(s, *d, alone, c, t)?,
-        Effect::AddCounters {
-            on,
-            counter: k,
-            count,
-        } => counters_on::add_counters(on, *k, count, alone, c, t)?,
+        Effect::AddCounters { .. } | Effect::RemoveCounters(..) => {
+            counters_on::line(e, alone, c, t)?
+        }
         Effect::Draw(..) | Effect::Mill(..) | Effect::GainLife(..) | Effect::LoseLife(..) => {
             seat_line(e, alone, c, t)?
         }
