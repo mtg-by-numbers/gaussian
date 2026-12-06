@@ -1,6 +1,7 @@
 # Where the search loses: not hidden cards, but its opponents' choices
 
-*Building a bot, part 10 of 14. Previously: [Held worlds](28-held-worlds.md). Next: [Cheaper decisions](30-cheaper-decisions-3.md).*
+*Building a bot · part 10 of 14*
+
 
 Our tree search wins about a third of its games at a four-player table against three default
 bots, and four times the thinking buys it little. So we went looking for where it loses, one
@@ -17,6 +18,8 @@ was to stop the search from planning against its opponents' every reply.
 > - Not searching the opponents' choices lifts its win share from 0.330 to 0.383 on fresh seeds,
 >   at 2.4 times the CPU a game.
 > - A cheap per-decision test pointed at a fix that lost in real games. Only whole games decide.
+
+*Previously in this series: [Held worlds](28-held-worlds.md), a simulation that starts where its world left off.*
 
 ![The investigation in five rows: the leaf picks what the default bot picks; the search is no better than its leaf; seeing every hidden card and a matched opponent model gain nothing; not searching the opponents' choices gains 0.05 win share at 2.4 times the CPU.](img/29-questions.svg)
 
@@ -386,8 +389,8 @@ opponents who do not play their best. That points to four next steps:
 No default changed: `opponent_limit` is 6 on main, and every arm here is opt-in. Moving it is the
 owner's decision, not this page's.
 
-*Next in the series: [Cheaper decisions](30-cheaper-decisions-3.md), where the same games get
-cheaper to play.*
+*Next in this series: [Cheaper decisions, same games](23-cheaper-decisions.md), the first of three
+parts on making a decision cost less without changing a single game.*
 
 <details>
 <summary>Engineering notes: where it lives</summary>

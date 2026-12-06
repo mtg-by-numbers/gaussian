@@ -1,6 +1,6 @@
-*Building a bot*
-
 # One interface for many nets
+
+*Building a bot · part 7 of 14*
 
 Could a neural net trained somewhere else, or one nobody has published, play on gaussian
 without the engine learning anything about it? We read three learned players from two other
@@ -15,8 +15,8 @@ the nets can, and that shape is simple enough for one interface to hold all of t
 > - So gaussian defines the meeting point, rows of integers, and a net file that names the encoder it was trained under. Loading refuses anything else.
 > - A private model plugs in as a file or as a separate crate, never as a binary library or a remote call inside the search.
 
-*Previously in this series:* [What a position is worth](25-belief-signals-mixing.md), which
-designs the evaluation a net becomes one part of. *Next:* [One turn ahead](26-one-turn-ahead.md).
+*Previously in this series: [What a position is worth](25-belief-signals-mixing.md), which
+designs the evaluation a net becomes one part of.*
 
 ![An encoder and a model meet at rows of integers. A net file loads only when its header names the encoder and the vocabulary it was trained under.](img/24-contract.svg)
 
@@ -218,7 +218,7 @@ same bytes in Rust and in Go.
   at all: it is today's hand-written leaf score behind the same interface, so a search can be
   shown to play exactly as before with the seam in place. A net is then one part of it, a
   learned value beside a belief about hidden cards and a mixer that combines them;
-  [page 25](25-belief-signals-mixing.md) designs those.
+  [part 6](25-belief-signals-mixing.md) designs those.
 
 <details>
 <summary>Engineering notes: the model and evaluator, in prose</summary>
@@ -407,8 +407,10 @@ Nothing trained elsewhere can be dropped into gaussian, and nothing needs to be.
 three nets have in common is the form of their inputs, rows for the game, seats, cards and
 options, and that is what gaussian makes its contract: a hashed schema on one side, any model
 that keeps the search's rules on the other, and a net file that says which encoder it belongs
-to. The next page goes back to the search itself and asks what it sees one turn ahead:
-[One turn ahead](26-one-turn-ahead.md).
+to.
+
+*Next in this series: [One turn ahead](26-one-turn-ahead.md), back to the search itself: what it
+sees one turn ahead.*
 
 <details>
 <summary>Engineering notes: where it lives</summary>

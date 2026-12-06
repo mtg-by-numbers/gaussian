@@ -1,6 +1,6 @@
-*Building a bot, part 9 of 14*
-
 # Held worlds: a simulation that starts where its world left off
+
+*Building a bot · part 9 of 14*
 
 Our tree search spends more than half its time doing work it has already done. Every simulation
 guesses the hidden cards afresh and then replays its whole path from the top of the tree, so the
@@ -16,20 +16,20 @@ that is safe: does it change how the bot plays?
 > - Resume cuts the seat's instructions by up to 47% (measured at `3fc761daa`).
 > - A seat with four held worlds played as well as the default on fresh seeds, but no default has changed: that call is the owner's.
 
+*Previously in this series: [One turn ahead](26-one-turn-ahead.md) measured what the search
+seat sees and what a game costs.*
+
 ![Measured at 81a3d865b, replaying known paths is 58% of a search seat's instructions. Today a simulation deals a fresh world and replays about 3.5 known edges before it plays a new one; in a held world with resume it restores the deepest point its world reached and plays on.](img/28-replay.svg)
 
 <div class="stats"><a class="stat" href="#4-what-it-costs"><span class="stat-q">The search seat, 100 simulations, 4 held worlds</span><span class="stat-v">&minus;46.8%</span><span class="stat-u">174.6 M to 92.9 M instructions a searched decision, resume off to on</span><span class="stat-c">Callgrind, the same 16 games, measured at 3fc761daa</span></a><a class="stat" href="#why-it-is-exact"><span class="stat-q">Games resume changed</span><span class="stat-v">0</span><span class="stat-u">of 32 at each of 4, 8 and 16 held worlds, and of 1,200 at 8</span><span class="stat-c">every decision hash equal, resume on and off</span></a><a class="stat" href="#5-does-a-seat-with-held-worlds-play-as-well"><span class="stat-q">One seat, 4 held worlds, 100 simulations</span><span class="stat-v">0.258</span><span class="stat-u">win share (0.240 to 0.276) against three default seats, fresh seeds</span><span class="stat-c">1,198 games, bar set before the run: lower end above 0.23</span></a><a class="stat" href="#6-what-is-open"><span class="stat-q">Defaults changed</span><span class="stat-v">None</span><span class="stat-u">all three keys are off; the seats here opt in</span><span class="stat-c">a held-world default is the owner&rsquo;s decision</span></a></div>
-
-Previously in this series: [One turn ahead](26-one-turn-ahead.md) measured what the search
-seat sees and what a game costs. Next: [Where the search loses](29-where-the-search-loses.md).
 
 <details>
 <summary>Engineering notes: what this page was read from</summary>
 
 Read from gaussian commit
 [`6bc552d7e`](https://github.com/mtg-by-numbers/gaussian/tree/6bc552d7e89728965c2dabcf5b8faf7a15730a5e)
-(2026-12-06). The keys are #2624 (`world_seeds`) and #2645 (`node_cache`); `worlds` was built in
-#2046. Every number is from the pair harness (`gx-run`'s `pair` example) on the four m1 lists
+(2026-12-06). The keys are #2624 (`world_seeds`) and #2645 (`node_cache`); `worlds` was built in #2046.
+Every number is from the pair harness (`gx-run`'s `pair` example) on the four m1 lists
 with stand-ins, built from the prototype branch at `3fc761daa` (base `3de9266f9`) with a local
 hash probe that is not on main; the default arm was also built from `3de9266f9` itself.
 
@@ -254,7 +254,7 @@ The figure's shares are each row's millions over its default's (196.5 M at 100 s
 </details>
 
 <details>
-<summary>Millions of search-seat instructions a searched decision, resume off and on: 7 rows</summary>
+<summary>Full numbers: millions of search-seat instructions a searched decision, resume off and on, 7 rows</summary>
 
 | Simulations | Held worlds | Without resume (millions) | With resume | Cut | Searched decisions |
 |---|---|--:|--:|--:|--:|
@@ -308,13 +308,13 @@ game (section 3), so they are the arms of held worlds and world seeds.
 
 At 100 simulations the arm set before the run was K = 16, the best lower bound at 25. K = 4 was
 added after the 25-simulation run, so it was run again on fresh seeds 3101 to 3400, set before
-that run. Two games of one seed stalled for want of capacity in the played game, the stalls of
-#1994, and were left out: hence 1,198 games.
+that run. Two games of one seed stalled for want of capacity in the played game, the stalls of #1994,
+and were left out: hence 1,198 games.
 
 </details>
 
 <details>
-<summary>Win share and place of every arm: 7 rows</summary>
+<summary>Full numbers: win share and place of every arm, 7 rows</summary>
 
 | Arm, one seat against three default seats | Win share (95%) | Place (95%) | Clears 0.23 |
 |---|--:|--:|---|
@@ -382,9 +382,9 @@ play (fewer guesses at the hidden cards) is separated from the change that saves
 (resume), and the second is proved not to touch a single game. Whether held worlds become the
 default is now a question of strength alone, and the evidence so far says "no loss shown".
 
-Next in the series, [Where the search loses](29-where-the-search-loses.md) asks where the
+*Next in this series: [Where the search loses](29-where-the-search-loses.md) asks where the
 search's remaining mistakes come from: not the hidden cards, it turns out, but its opponents'
-choices.
+choices.*
 
 ## References
 

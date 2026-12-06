@@ -1,6 +1,6 @@
-<p class="kicker"><small>Building a bot, part 1: the primer</small></p>
-
 # How a search looks ahead: a primer
+
+*Building a bot · part 1 of 14*
 
 A good player thinks a few moves ahead: "if I cast this, what can they do about it?"
 A search bot does the same thing by brute force. It plays out many possible futures in
@@ -725,7 +725,7 @@ The leak lesson in code: the evaluator reads only a view masked to what the seat
 - **Four players with one number:** a single value turns the opponents into one team.
 - **Weak leaf scores:** with a formula leaf, agreement with strong players stayed flat
   from 100 to 10,000 simulations; with a trained leaf it grew. gaussian's design for the
-  leaf, as signals over a belief, is [page 25](25-belief-signals-mixing.md).
+  leaf, as signals over a belief, is [part 6](25-belief-signals-mixing.md).
 - **Noise:** 400 simulations over five options is about 80 each if spread evenly, and
   PUCT does not spread them evenly.
 - **A search against a bot:** with the base policy playing opponents, the search finds a
@@ -803,9 +803,7 @@ score at the leaf matters as much as the budget.
 
 ---
 
-**Previously in this series:** nothing; this is where *Building a bot* starts.
-
-**Next:** [Copy, undo or play it out](09-search-copy-undo-playout.md), what one step of a
+*Next in this series: [Copy, undo or play it out](09-search-copy-undo-playout.md), what one step of a
 search costs each way in gaussian: copying the state, undoing a line, or replaying it.
 After that, [What gorge's search taught us, and where gx-search goes](14-search-lessons-and-direction.md)
-answers this page's open questions.
+answers this page's open questions.*

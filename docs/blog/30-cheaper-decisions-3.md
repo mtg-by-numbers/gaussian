@@ -1,6 +1,6 @@
-*Building a bot · Cheaper decisions, same games, part 3 of 3*
-
 # Cheaper decisions, same games, part 3
+
+*Building a bot · part 13 of 14 · Cheaper decisions, same games, part 3 of 3*
 
 A bot that searches plays the same game thousands of times in its head before it moves, so
 every instruction the engine spends on a decision is paid again and again. This series is
@@ -196,7 +196,7 @@ refresh, not only when the effect came or went.
 
 ![A schematic of the refresh while an effect that removes all abilities is live: before #2620 every slot in every zone is walked; with #2620 only the battlefield, each effect's source, attached objects and locked or named objects are.](img/30-reach.svg)
 
-#2620 gives the refresh a precise reach. It walks the battlefield, plus every object an active
+Pull request #2620 gives the refresh a precise reach. It walks the battlefield, plus every object an active
 effect actually touches: each effect's source wherever it is, what that source is attached to,
 and the objects a resolved effect locked in or named. Everything else is skipped.
 
@@ -300,7 +300,7 @@ rare, about one in twenty, but they do about nine tenths of the walking. And wha
 wide on this mirror is mundane: a continuous effect that starts or stops, like a creature
 pumped "until end of turn" and the pump wearing off at cleanup.
 
-#2643 is that lever. When an effect record is added or removed, the refresh now visits only
+Pull request #2643 is that lever. When an effect record is added or removed, the refresh now visits only
 the objects that record could reach: the members of a locked set, the one object it names, or
 whatever its static ability covers. Anything riskier still goes wide: a removed record with a
 locked set, or one that changes control, removes abilities, copies an object or counts things.
@@ -385,7 +385,7 @@ Each cut's two counts share one base and one set of games. Between bases, other 
 change play, and did: the per-game hashes of seed 331 at `81a3d865b` are not the ones at
 `064db006a`. So part 2's cuts and these are not multiplied into one figure.
 
-#2592 and #2620 can be read in sequence on seeds 331 and 332. The 16 games of seeds 331 to 334
+Pull request #2592 and #2620 can be read in sequence on seeds 331 and 332. The 16 games of seeds 331 to 334
 hash the same on `064db006a` and on `fd337ac47`, so the merges between those commits changed no
 game there. On those two seeds the search seat went from 89.130 G instructions before #2592,
 measured at `064db006a`, to 68.161 G with #2620, measured at `fd337ac47`: &minus;23.5%. The

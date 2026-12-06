@@ -1,6 +1,7 @@
 # Copy, undo or play it out
 
-*Building a bot, part 2 of 14. Previously: [How a search looks ahead](13-search-primer.md). Next: [What gorge's search taught us](14-search-lessons-and-direction.md).*
+*Building a bot · part 2 of 14*
+
 
 A search bot thinks by trying lines of play in its head, thousands of them for every move it
 makes. Each try leaves the real position, plays a short line, scores where it ends and comes
@@ -14,6 +15,8 @@ point) sets the price of every try, and so how fast a bot can learn by playing i
 > - In gaussian, undo is cheaper for short lines and copying wins for long ones, crossing at about eleven decisions of rollout under one counter; on the processor's own counter copying wins everywhere. The two counters disagree because a copy is one big block move.
 > - For self-play, the search is nearly the whole cost of a game, so the price of one try decides how many games a core plays per hour. gaussian manages between half and two-thirds of the rate of dirac, a lean reference engine.
 > - Undo has a hard limit: a fixed-size buffer. Short searches fit easily; playing a game to its end does not.
+
+*Previously in this series: [How a search looks ahead](13-search-primer.md), a primer on tree search for a four-seat pod.*
 
 <div class="stats cols3"><a class="stat" href="#6-what-gaussian-chose-what-it-costs-what-is-open"><span class="stat-q">Trying one move by undo</span><span class="stat-v">16,637</span><span class="stat-u">instructions, against 804,365 for dirac (every decision posed) and 1,849,108 for gorge to copy, apply and drop</span><span class="stat-c">measured at 8a6fad5b92</span></a><a class="stat" href="#which-wins"><span class="stat-q">Where undo stops winning</span><span class="stat-v">D = 11</span><span class="stat-u">rollout decisions, under Callgrind; fork wins at every depth on the hardware counter</span><span class="stat-c">measured at 8a6fad5b92</span></a><a class="stat" href="#5-why-this-decides-learning-speed"><span class="stat-q">The search's share of a self-play game</span><span class="stat-v">99.5%</span><span class="stat-u">100 sims per move at depth 8; the game itself is the rest</span><span class="stat-c">estimate, measured at 8a6fad5b92</span></a></div>
 
@@ -567,7 +570,7 @@ takes the search primer's open questions and answers them with measurements from
 | gaussian's count of one-option decisions in the measured game | a count in `real_game` |
 | self-play games per core-hour, measured end to end | a search driver |
 
-*Next in Building a bot: [What gorge's search taught us, and where gx-search goes](14-search-lessons-and-direction.md).*
+*Next in this series: [What gorge's search taught us, and where gx-search goes](14-search-lessons-and-direction.md).*
 
 ## References
 
@@ -592,7 +595,7 @@ takes the search primer's open questions and answers them with measurements from
   [14](../hld/14-speed-alloc.md) (live-bytes fork, allocation).
 - Where the instructions go: the [search sim](../bench/methods.md#the-path-each-engine-takes-d--8) stage tables;
   the dated [performance review at 1b83484](../history/reports/audit-performance-1b83484.md).
-- Earlier in this series: [One door](05-one-door.md) for the store and undo marks,
+- Earlier articles: [One door](05-one-door.md) for the store and undo marks,
   [Frames, not call stacks](06-frames.md) for decisions, [What gorge and dirac taught us](01-gorge-lessons.md).
 
 </details>

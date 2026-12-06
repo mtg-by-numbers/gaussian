@@ -1,9 +1,6 @@
-*Building a bot* · Cheaper decisions, same games · part 2 of 3
-
 # Cheaper decisions, same games, part 2
 
-Previously in this series: [part 1](23-cheaper-decisions.md) took a decision on the two-seat
-R/G mirror from about 20,500 instructions to about 14,900 without changing a single game.
+*Building a bot · part 12 of 14 · Cheaper decisions, same games, part 2 of 3*
 
 A bot that searches plays thousands of imagined games for every real one, so every instruction
 the engine spends on a decision is paid many times over. This part follows nine more cuts, each
@@ -23,6 +20,9 @@ what to do when it had only one thing it could do.
 >   refresh cut it by 5.7%, each on its own base; local prototypes reach 14% together.
 > - Exact changes look able to make the search seat about 1.7 to 2 times cheaper. Going further
 >   means fewer simulations, and a 1,200-game test could not show that plays as well.
+
+*Previously in this series: [part 1](23-cheaper-decisions.md) took a decision on the two-seat
+R/G mirror from about 20,500 instructions to about 14,900 without changing a single game.*
 
 ![Each pass since part 1 on its own measure: six bench rows fell 2.2% to 31.4%, 160 search games 19.3%, the search seat 5.7% with the narrow diff and 7.0% more with #2571.](img/27-passes.svg)
 
@@ -103,8 +103,8 @@ only on a quiet, pinned core, where layout is the point, as for the profile-guid
 ## 2. Pass by pass
 
 Seven passes landed on the engine's bench rows and whole search games, in merge order below.
-Three of them paid back a cost that another change had added. The other two passes, #2555 and
-#2571, are measured on the search seat, in [section 4](#4-passes-on-the-search-seat). Each one belongs to one of part
+Three of them paid back a cost that another change had added. The other two passes, #2555 and #2571,
+are measured on the search seat, in [section 4](#4-passes-on-the-search-seat). Each one belongs to one of part
 1's "kinds" of exact change; most are the commonest kind, *skip work whose inputs did not move*.
 
 ### Row moves in a redeal (#2309)
@@ -542,7 +542,7 @@ asked `hbot`, which built a seat view and decoded every object.
 - **Same games.** Per-game hashes equal for every arm: 16 of 16 games on seeds 331 to 334 and
   16 of 16 on 301 to 304.
 
-[Page 17](17-search-knobs.md) turned down a skip like this at 1.8%, when the walk policy was the
+[Part 5](17-search-knobs.md) turned down a skip like this at 1.8%, when the walk policy was the
 heuristic. With `hbot` walking, the asks cost nearly four times as much.
 
 **Tried and not kept: one decode shared with the fallback.** `hbot` asks the heuristic first,
@@ -651,13 +651,13 @@ changes have roughly two times left in them; anything past that is a question of
 playing strength the owner will trade for speed, and the paired test says the trade is not yet
 shown to be free.
 
-Next in this series: [part 3](30-cheaper-decisions-3.md), four more exact cuts on the search
-seat and on two-seat decisions.
+*Next in this series: [part 3](30-cheaper-decisions-3.md), four more exact cuts on the search
+seat and on two-seat decisions.*
 
 ## Engineering notes
 
 <details>
-<summary>Where it lives</summary>
+<summary>Engineering notes: where it lives</summary>
 
 Paths at `19732712d`, under `crates/` unless said.
 

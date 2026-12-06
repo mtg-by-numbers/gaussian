@@ -1,6 +1,7 @@
 # What a position is worth: belief, signals and mixing
 
-*Building a bot, part 6. Previously in this series: [What makes the search fast](17-search-knobs.md). Next: [One interface for many nets](24-one-interface-for-nets.md).*
+*Building a bot · part 6 of 14*
+
 
 A search that looks ahead has to stop somewhere and ask one question: how good is this
 position, for each player? Our bot's answer was quietly telling the search that playing a land
@@ -23,13 +24,15 @@ for four-player Commander, built from parts that can each be tested and blamed.
 >   **signals**, a **mixer** that weighs them, and a **normaliser** that turns scores into a
 >   value per player.
 
+*Previously in this series: [What makes the search fast](17-search-knobs.md), every knob of the search and the measurement that set it.*
+
 ![A value is built in stages: what the seat knows feeds a belief and a set of signals, and a mixer turns the signals into a share per seat and a share per option.](img/25-pipeline.svg)
 
 The whole design on one page. Solid boxes exist on main in some form; dashed boxes are designs
 that are not on main yet. For how the search itself works, read the [primer](13-search-primer.md)
 first.
 
-<div class="stats"><a class="stat" href="#2-todays-leaf-and-what-it-gets-wrong"><span class="stat-q">A land drop, plain leaf</span><span class="stat-v">-1</span><span class="stat-u">to its own seat; +1 under the played leaf, the default since 4dfa2de72</span><span class="stat-c">read in code at 822e0b664</span></a><a class="stat" href="#2-todays-leaf-and-what-it-gets-wrong"><span class="stat-q">Land drops the tree passed on</span><span class="stat-v">3,880</span><span class="stat-u">of 50,061 searches: the base policy played a land and the tree passed</span><span class="stat-c">measured at 6934a32a+filter, A/B report</span></a><a class="stat" href="#2-todays-leaf-and-what-it-gets-wrong"><span class="stat-q">Leaves scored mid-stack</span><span class="stat-v">27%</span><span class="stat-u">1,076 of 4,000 at 400 simulations</span><span class="stat-c">measured at acaf4d4fa, page 17</span></a><a class="stat" href="#4-measuring-a-screen-then-a-gate"><span class="stat-q">Win share needed at 50 seeds</span><span class="stat-v">0.29</span><span class="stat-u">to 0.32, for an even chance of clearing 0.25</span><span class="stat-c">from two reported intervals, section 4</span></a></div>
+<div class="stats"><a class="stat" href="#2-todays-leaf-and-what-it-gets-wrong"><span class="stat-q">A land drop, plain leaf</span><span class="stat-v">-1</span><span class="stat-u">to its own seat; +1 under the played leaf, the default since 4dfa2de72</span><span class="stat-c">read in code at 822e0b664</span></a><a class="stat" href="#2-todays-leaf-and-what-it-gets-wrong"><span class="stat-q">Land drops the tree passed on</span><span class="stat-v">3,880</span><span class="stat-u">of 50,061 searches: the base policy played a land and the tree passed</span><span class="stat-c">measured at 6934a32a+filter, A/B report</span></a><a class="stat" href="#2-todays-leaf-and-what-it-gets-wrong"><span class="stat-q">Leaves scored mid-stack</span><span class="stat-v">27%</span><span class="stat-u">1,076 of 4,000 at 400 simulations</span><span class="stat-c">measured at acaf4d4fa, part 5</span></a><a class="stat" href="#4-measuring-a-screen-then-a-gate"><span class="stat-q">Win share needed at 50 seeds</span><span class="stat-v">0.29</span><span class="stat-u">to 0.32, for an even chance of clearing 0.25</span><span class="stat-c">from two reported intervals, section 4</span></a></div>
 
 <details>
 <summary>Engineering notes: what this page was read from</summary>
@@ -37,10 +40,10 @@ first.
 Read from gaussian commit
 [`822e0b664`](https://github.com/mtg-by-numbers/gaussian/tree/822e0b664) (2026-12-05), with
 gorge's public tree at `28d54c578e` and mtg-kernel at `15f551ce0a` read for section 10.
-No game was played for this page: a number tagged with a commit is page 17's, the
+No game was played for this page: a number tagged with a commit is part 5's, the
 [A/B report](../reports/policy-ab.md)'s or decision [D25](../hld/00-decisions.md)'s, and section 4's arithmetic says which intervals it
 starts from. Sections 6 to 9 are a design; section 11 says which parts are on main.
-[Page 17](17-search-knobs.md) ends with the leaf as the first suspect for why no search arm
+[Part 5](17-search-knobs.md) ends with the leaf as the first suspect for why no search arm
 beats the base policy yet; on main the leaf is four terms and fixed weights.
 
 </details>
@@ -70,7 +73,7 @@ seat may know.
 **A value only matters where it differs.** All the branches below one decision share the same
 past, and the tree compares them only relative to each other. A signal that reads the same on
 every branch changes no choice. Today the spread between sibling branches is about 1% of the
-pot (measured at `85481eb33a`, page 17), because life totals and hand sizes barely move inside
+pot (measured at `85481eb33a`, part 5), because life totals and hand sizes barely move inside
 one short look-ahead. A useful signal is one that responds to what a single decision changes in
 the next few dozen decisions: a card leaving a hand, mana spent or kept, a permanent arriving,
 an attack declared, who was hit.
@@ -83,7 +86,7 @@ an attack declared, who was hit.
 - The prior is one share per candidate, adding to a fixed total. A search orders its six
   candidates by it and weighs it in the edge rule. It also drives widening (`prior_top_k`: a
   node starts with its first k candidates and admits the rest as its visits grow;
-  [page 17](17-search-knobs.md#progressive-widening-built-off)). Today the order is the base
+  [part 5](17-search-knobs.md#progressive-widening-built-off)). Today the order is the base
   policy's answer, then the edge keys.
 - The decision record already has room for an evaluation's top two option scores and its
   values; nothing in the search reads a confidence.
@@ -103,7 +106,7 @@ plus points for each of its permanents (a base value plus the creature's power a
 toughness), minus two points per point of the largest commander damage it has taken. A
 softmax across the four seats then turns the scores into shares of the pot. Until
 2026-12-05 the base value of a permanent was 1; that version is the **plain** leaf, and every
-number on page 17 was measured with it.
+number on part 5 was measured with it.
 
 ![Under the plain leaf, playing a land or casting a spell that leaves no permanent lowered the seat's own score; the played leaf, now the default, fixes the land and not the spell.](img/25-card-count.svg)
 
@@ -117,7 +120,7 @@ search took the leaf at its word:
   every decision the search does not own. In about 3,900 of 50,000 searches it played a land and the tree passed; in another thousand it cast a spell and the tree passed
   (measured at `6934a32a+filter`, [A/B report](../reports/policy-ab.md)).
 - **It won far less than an even player.** The tree won about 2% of its games against three
-  default bots (measured at `4a4f0f51b`, page 17), where a player no better or worse than the
+  default bots (measured at `4a4f0f51b`, part 5), where a player no better or worse than the
   field wins 25%. Since the seat is the base policy plus the search's overrides, a share that
   low means the overrides hurt: the leaf was steering the search the wrong way, not merely
   failing to help.
@@ -154,7 +157,7 @@ Both are cheaper to fix than any new signal, so they come first.
   `4dfa2de72` (read in code at `822e0b664`).
 - Land drops passed on: 3,880 of 50,061 searches; spells passed on: 1,029 (measured at
   `6934a32a+filter`, [A/B report](../reports/policy-ab.md)).
-- The tree at 100 simulations won 0.019 of 160 games (page 17, measured at `4a4f0f51b`),
+- The tree at 100 simulations won 0.019 of 160 games (part 5, measured at `4a4f0f51b`),
   against 0.25 for an equal seat.
 - Hand weight 0: 0.296 of forty games, interval 0.133 to 0.458 (measured at `85481eb33a`, not
   committed).
@@ -452,13 +455,13 @@ decides how the world plays out.
   know as a count and nothing more. A search world redeals each opponent's hidden cards evenly
   from that opponent's own cards.
 - Printed facts on main: mana value and coloured pips, types, and whether the effect counters,
-  removes or pumps. Planned: the table keyed by the card vocabulary of page 24.
+  removes or pumps. Planned: the table keyed by the card vocabulary of part 7.
 - The archetype is a small vector, and it conditions the belief.
 - The even case: a seat holding h cards out of N hidden ones holds a given single unseen card
   with chance h over N. The chance of holding at least one of k named cards is one minus the
   chance that all h cards come from the other N minus k. The 7, 60 and three in the prose are
   an illustration.
-- The starving sampler was gorge's: it rejected deals that did not fit the evidence (page 17).
+- The starving sampler was gorge's: it rejected deals that did not fit the evidence (part 5).
   Here a deal is drawn card by card without replacement, by weight.
 - The rules a belief keeps. It is a function of the seat's view and the public history, never
   of a hidden card. It is seeded from the same chain as the worlds, so a search is still a
@@ -523,7 +526,7 @@ tested and blamed; the learned mixer is the bridge between the two.
   reads only its own seat's entry and the tree rescales each node's values.
 - Option scores become a prior by largest-remainder apportionment to the fixed total.
 - Inside a search every stage keeps the rules of
-  [page 24](24-one-interface-for-nets.md#4-the-rules-a-model-keeps-inside-a-search): integer
+  [part 7](24-one-interface-for-nets.md#4-the-rules-a-model-keeps-inside-a-search): integer
   outputs, no allocation, the same bits alone or in a batch. Float components are for labelled
   research rows only.
 - The normaliser figure is an illustration, computed here: four scores 60, 48, 44 and 40, then
@@ -574,7 +577,7 @@ cargo run --release -p gx-run --bin pair -- \
 
 ## 10. Two other designs
 
-We read two other engines' evaluators, and ported neither ([page 24](24-one-interface-for-nets.md)
+We read two other engines' evaluators, and ported neither ([part 7](24-one-interface-for-nets.md)
 has the detail and the licences). Both judge a position with one formula or one net. That fits
 two players, where one number and its opposite say everything. At four players, with each
 commander in view from the first turn, the judgement has parts that can be right or wrong

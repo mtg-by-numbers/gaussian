@@ -1,6 +1,6 @@
-<small>Building a bot · Cheaper decisions, same games, part 1 of 3</small>
-
 # Cheaper decisions, same games
+
+*Building a bot · part 11 of 14 · Cheaper decisions, same games, part 1 of 3*
 
 A bot that learns by playing itself is only as fast as the engine under it, and the engine's
 unit of work is the decision: every time a seat must choose, the engine works out the legal
@@ -21,8 +21,8 @@ game must play out exactly as it did before, byte for byte.**
 >   compiler trick (profile-guided builds) that measured 19% fewer instructions with no code change
 >   (measured at `1958b659f`).
 
-*Previously in this series: [Where the search loses](29-where-the-search-loses.md). Next:
-[Cheaper decisions, part 2](27-cheaper-decisions-2.md).*
+*Previously in this series: [Where the search loses](29-where-the-search-loses.md), where the
+search's mistakes come from.*
 
 ![Rounds 1 and 2, measured at a0b96366d, took a decision on the R/G mirror from 20,473 to 14,884 instructions; the open options are estimated at 11,500 to 12,600, and the target is about 10,600.](img/23-progress.svg)
 
@@ -116,7 +116,7 @@ change says exactly which.
 ![No kind of change may alter a store byte, a log row or a view's contents; two may leave different bookkeeping in derived; all do less work.](img/23-what-moves.svg)
 
 <details>
-<summary>The six kinds at a glance, 6 rows</summary>
+<summary>Full numbers: the six kinds at a glance, 6 rows</summary>
 
 <!-- main-table -->
 | Kind | Exact when | Check in the code | The trap |
@@ -985,11 +985,10 @@ All paths at `f44d59f4d`, under `crates/`.
   [layers](../hld/06-layers.md) (`ce` and `chars` refreshes), [speed](../hld/14-speed-alloc.md)
   (the fresh mask, `verify`).
 - [Invariants](../hld/00-invariants.md) 3, 8, 9 and 12, and [how a rule is proven](../proving.md).
-- Earlier in this series: [One door](05-one-door.md), [Frames, not call stacks](06-frames.md),
+- Earlier articles: [One door](05-one-door.md), [Frames, not call stacks](06-frames.md),
   [Proving the rules](07-proving-the-rules.md), and [Copy, undo or play it out](09-search-copy-undo-playout.md)
   for why a decision's cost sets the speed of self-play.
 - The target: issue [#2184](https://github.com/mtg-by-numbers/gaussian/issues/2184).
 
-*Previously: [Where the search loses](29-where-the-search-loses.md). Next:
-[part 2](27-cheaper-decisions-2.md), every pass since `a0b96366d`, with its measure and the
+*Next in this series: [part 2](27-cheaper-decisions-2.md), every pass since `a0b96366d`, with its measure and the
 conditions behind its number.*

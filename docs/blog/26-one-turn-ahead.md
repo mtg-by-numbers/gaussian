@@ -1,6 +1,7 @@
 # One turn ahead: what the search seat sees, and what measuring it fixed
 
-*Building a bot* · previously: [One interface for many nets](24-one-interface-for-nets.md) · next: [Held worlds](28-held-worlds.md)
+*Building a bot · part 8 of 14*
+
 
 How far ahead does our tree search actually look? We spent a day measuring it: how far a
 simulation gets, what it assumes about hidden cards, what a game costs, and whether
@@ -20,8 +21,10 @@ simulations does not change that. Moving the point where a position is scored do
 > - **Measuring it found six engine defects:** three that cost time, two loops and one hang.
 >   All six are fixed.
 
+*Previously in this series: [One interface for many nets](24-one-interface-for-nets.md), the contract a learned net plugs into.*
+
 For how the search works, read the [primer](13-search-primer.md) first; for its settings,
-[page 17](17-search-knobs.md).
+[part 5](17-search-knobs.md).
 
 <div class="stats cols3"><a class="stat" href="#1-a-search-sees-about-one-turn-ahead"><span class="stat-q">Simulations ended by the next seat's turn</span><span class="stat-v">92%</span><span class="stat-u">at 100 simulations; 76% at 1,600</span><span class="stat-c">measured at a65b8f751</span></a><a class="stat" href="#3-scoring-a-leaf-further-out"><span class="stat-q">Scoring a leaf two turns out</span><span class="stat-v">+0.048</span><span class="stat-u">win share over the control, at 3.1 times the cost</span><span class="stat-c">measured at c50287226</span></a><a class="stat" href="#3-scoring-a-leaf-further-out"><span class="stat-q">Four times the simulations</span><span class="stat-v">-0.005</span><span class="stat-u">win share over the control, at 5.0 times the cost</span><span class="stat-c">measured at c50287226</span></a><a class="stat" href="#4-what-a-game-costs-and-where-the-time-goes"><span class="stat-q">Forced passes</span><span class="stat-v">93%</span><span class="stat-u">of the decisions a simulation's walk answers</span><span class="stat-c">measured at a65b8f751</span></a><a class="stat" href="#4-what-a-game-costs-and-where-the-time-goes"><span class="stat-q">The search's share of a game</span><span class="stat-v">99%</span><span class="stat-u">0.83 core-seconds against 0.008 for the base policy alone</span><span class="stat-c">measured at c50287226 and a65b8f751</span></a><a class="stat" href="#5-what-the-measuring-fixed"><span class="stat-q">Engine defects fixed</span><span class="stat-v">6</span><span class="stat-u">three that cost time, two loops and one hang</span><span class="stat-c">#2492 to #2519, all merged</span></a></div>
 
@@ -116,7 +119,7 @@ shuffled together and dealt again, evenly, from that opponent's own hidden cards
 - **The hand is a blind guess.** Nothing an opponent does narrows it. Passing with mana open,
   missing a land drop, or showing a card and shuffling it away does not move the deal.
 - **The honest version** would estimate the hand: which cards an opponent likely holds given
-  what it has done. [Page 25](25-belief-signals-mixing.md) designs that; it is not built yet.
+  what it has done. [Part 6](25-belief-signals-mixing.md) designs that; it is not built yet.
 
 <details>
 <summary>Engineering notes: the redeal</summary>
@@ -379,8 +382,8 @@ Several things are still open:
 - **Two structural items** are what the measurements point at: a belief over opponents'
   hands (section 2) and cheaper forced passes (section 4).
 
-Next in the series, [Held worlds](28-held-worlds.md) picks up the cost side: a simulation
-that starts where its world left off instead of replaying its path from the root.
+*Next in this series: [Held worlds](28-held-worlds.md) picks up the cost side: a simulation
+that starts where its world left off instead of replaying its path from the root.*
 
 <details>
 <summary>Engineering notes: where it lives</summary>
