@@ -164,51 +164,33 @@ pub fn ward_pips(prog: &dyn Program, ability: u16) -> Pips {
 /// 4: RET
 /// ```
 const WARD_OPS: [Op; 5] = [
-    Op {
-        opcode: Opcode::PayCost as u8,
-        modes: (Mode::Reg as u8) | ((Mode::Imm as u8) << 2) | ((Mode::Imm as u8) << 4),
-        a: 0,
-        b: PAY_WARD | PAY_UNLESS, // CR 702.21a, 118.12
-        c: 0,
-    },
-    Op {
-        opcode: Opcode::PayCost as u8,
-        modes: (Mode::Reg as u8) | ((Mode::Imm as u8) << 2) | ((Mode::Imm as u8) << 4),
-        a: 0,
-        b: PAY_WARD | 16,
-        c: 0,
-    },
-    Op {
-        opcode: Opcode::JumpIf as u8,
-        modes: (Mode::Reg as u8) | ((Mode::Imm as u8) << 2),
-        a: 0,
-        b: 4,
-        c: 0,
-    },
-    Op {
-        opcode: Opcode::Counter as u8,
-        modes: Mode::Ctx as u8,
-        a: OpCtx::Source as u16,
-        b: 0,
-        c: 0,
-    },
-    Op {
-        opcode: Opcode::Ret as u8,
-        modes: 0,
-        a: 0,
-        b: 0,
-        c: 0,
-    },
+    Op::new(
+        Opcode::PayCost,
+        (Mode::Reg as u8) | ((Mode::Imm as u8) << 2) | ((Mode::Imm as u8) << 4),
+        0,
+        PAY_WARD | PAY_UNLESS, // CR 702.21a, 118.12
+        0,
+    ),
+    Op::new(
+        Opcode::PayCost,
+        (Mode::Reg as u8) | ((Mode::Imm as u8) << 2) | ((Mode::Imm as u8) << 4),
+        0,
+        PAY_WARD | 16,
+        0,
+    ),
+    Op::new(
+        Opcode::JumpIf,
+        (Mode::Reg as u8) | ((Mode::Imm as u8) << 2),
+        0,
+        4,
+        0,
+    ),
+    Op::new(Opcode::Counter, Mode::Ctx as u8, OpCtx::Source as u16, 0, 0),
+    Op::new(Opcode::Ret, 0, 0, 0, 0),
 ];
 
 /// Empty routine for a synthetic ward cost-only ability.
-const WARD_COST_OPS: [Op; 1] = [Op {
-    opcode: Opcode::Ret as u8,
-    modes: 0,
-    a: 0,
-    b: 0,
-    c: 0,
-}];
+const WARD_COST_OPS: [Op; 1] = [Op::new(Opcode::Ret, 0, 0, 0, 0)];
 
 /// The `Spell` view for a resolving Ward trigger (CR 702.21a).
 pub fn ward_spell(ability: u16) -> Spell<'static> {

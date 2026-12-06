@@ -31,30 +31,28 @@ use super::yield_chosen;
 use crate::control::activate::{Ctx, GameStore};
 use crate::mana;
 
-/// Whether `opcode` is a control-flow jump (`JUMP`, `JUMP_IF`, `JUMP_IF_NOT`).
+/// Whether `op` is a control-flow jump (`JUMP`, `JUMP_IF`, `JUMP_IF_NOT`).
 #[inline]
-const fn is_branch_op(opcode: u8) -> bool {
-    opcode == Opcode::Jump as u8
-        || opcode == Opcode::JumpIf as u8
-        || opcode == Opcode::JumpIfNot as u8
+const fn is_branch_op(op: &Op) -> bool {
+    op.is(Opcode::Jump) || op.is(Opcode::JumpIf) || op.is(Opcode::JumpIfNot)
 }
 
-/// Whether `opcode` is control flow for the potential scan: a jump or a loop
+/// Whether `op` is control flow for the potential scan: a jump or a loop
 /// op (`FOR_EACH_OBJ`, `FOR_EACH_SEAT`, `FOR_EACH_IN`, `NEXT`). A loop may run
 /// zero times, so its `ADD_MANA` is not guaranteed (CR 605.3a).
 #[inline]
-pub(super) const fn is_flow_op(opcode: u8) -> bool {
-    is_branch_op(opcode)
-        || opcode == Opcode::ForEachObj as u8
-        || opcode == Opcode::ForEachSeat as u8
-        || opcode == Opcode::ForEachIn as u8
-        || opcode == Opcode::Next as u8
+pub(super) const fn is_flow_op(op: &Op) -> bool {
+    is_branch_op(op)
+        || op.is(Opcode::ForEachObj)
+        || op.is(Opcode::ForEachSeat)
+        || op.is(Opcode::ForEachIn)
+        || op.is(Opcode::Next)
 }
 
 /// Whether `ops` contains any control flow ([`is_flow_op`]).
 #[inline]
 pub(super) fn has_branch(ops: &[Op]) -> bool {
-    ops.iter().any(|op| is_flow_op(op.opcode))
+    ops.iter().any(is_flow_op)
 }
 
 /// Adds `n` units of `key` to `cells` (same cell rule as [`mana::merge`], for
@@ -116,19 +114,19 @@ fn sum_linear(
         pc += 1;
         // A pure fold loop (`Expr::Most`/`Expr::Sum` feeding a predicate)
         // adds no mana and runs to its end whatever the board holds.
-        if op.opcode == Opcode::ForEachObj as u8
+        if op.is(Opcode::ForEachObj)
             && let Some(end) = cond::fold_end(ops, pc - 1)
         {
             pc = end;
             continue;
         }
-        if op.opcode == Opcode::Ret as u8 || op.opcode == Opcode::Return as u8 {
+        if op.is(Opcode::Ret) || op.is(Opcode::Return) {
             if allow_ret {
                 break;
             }
             return None;
         }
-        if is_flow_op(op.opcode) {
+        if is_flow_op(&op) {
             return None;
         }
         if let Some(w) = yield_chosen(op, consts, chosen) {
@@ -173,7 +171,7 @@ fn branch_join(ops: &[Op], jump_pc: usize, then_pc: usize) -> Option<(usize, usi
         return None;
     }
     let last = *ops.get(then_pc - 1)?;
-    if last.opcode != Opcode::Jump as u8 {
+    if !last.is(Opcode::Jump) {
         return None;
     }
     let ins = Instr::decode(last).ok()?;
@@ -274,7 +272,7 @@ pub(super) fn branched_guaranteed<
     seat: u8,
     chosen: u8,
 ) -> ([u32; unit::CELLS], bool) {
-    let Some(jump_pc) = ab.effect.ops.iter().position(|op| is_branch_op(op.opcode)) else {
+    let Some(jump_pc) = ab.effect.ops.iter().position(is_branch_op) else {
         return ([0; unit::CELLS], false);
     };
     (
@@ -294,7 +292,7 @@ fn branched_min<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     chosen: u8,
 ) -> [u32; unit::CELLS] {
-    let Some(jump_pc) = ab.effect.ops.iter().position(|op| is_branch_op(op.opcode)) else {
+    let Some(jump_pc) = ab.effect.ops.iter().position(is_branch_op) else {
         return [0; unit::CELLS];
     };
     analyze_if_else(cx, ab, seat, chosen, jump_pc, false).unwrap_or([0; unit::CELLS])

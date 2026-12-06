@@ -1,7 +1,7 @@
 # Policy A/B
 
 Report-only: no gate, no pinned number. Produced by the paired harness
-(`cargo run --release -p gx-run --example pair`); each number below is
+(`cargo run --release -p gx-run --bin pair`); each number below is
 tagged by the commit it was measured at. Intervals are `mean +- 1.96 * sd /
 sqrt(n)` over the seed blocks, beside the null a pairing with no edge gives.
 
@@ -36,7 +36,7 @@ abilities is one candidate, which the walk applies instead of searching.
 Numbers are tagged `6934a32a+filter`: measured on 6934a32a0 with the
 candidate filter this section describes and nothing else (a lane commits
 nothing; the landing commit is that tree). Reproduce with
-`cargo run --release -p gx-run --example pair`.
+`cargo run --release -p gx-run --bin pair`.
 
 | Arm, seeds | Games | Win share (null 0.25) | Mean place (null 2.5) |
 | --- | --- | --- | --- |

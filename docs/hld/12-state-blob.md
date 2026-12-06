@@ -332,7 +332,7 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   the counter's value ([03 "Invariants and verify"](03-events-journal.md#invariants-and-verify)), so it never
   depends on the counter starting at zero.
 
-  Built (REVIEW-main-c078104 F33): while an undo mark is open the store
+  Built: while an undo mark is open the store
   encodes as L1 and a **mark section** follows the regions (tag one past
   the last region's, version from the mark record's shape): the buffer's
   cursor, its records up to `head`, and the four marks; nothing past

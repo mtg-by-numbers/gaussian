@@ -46,6 +46,30 @@ struct Cursor {
 }
 
 impl Cursor {
+    /// A new commit starts the rebase and the blocks over.
+    fn restart_on(&mut self, commit: &str) {
+        if self.commit != commit {
+            self.commit = commit.to_string();
+            self.rebase_done = 0;
+            self.block_done = 0;
+            self.table = 0;
+            self.order = 0;
+        }
+    }
+
+    /// An order's block is done: the next order, or the next table's turn; true when
+    /// that wraps every order of table `t` (a cycle).
+    fn finish_order(&mut self, t: usize, orders: usize, (tables, batch): (usize, u64)) -> bool {
+        self.order += 1;
+        if self.order < orders {
+            return false;
+        }
+        self.order = 0;
+        self.next[t] += batch;
+        self.table = (t + 1) % tables;
+        true
+    }
+
     fn fresh(tables: usize) -> Self {
         Cursor {
             commit: String::new(),
@@ -305,22 +329,14 @@ fn io_fail(p: &Path, e: &std::io::Error) -> Fail {
     }
 }
 
-/// Plays the soak: forever, or until a stop request or `stop_after_cycles`.
-#[allow(clippy::disallowed_methods)]
-pub fn soak(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<SoakDone, Fail> {
-    let started = std::time::Instant::now();
-    let Some(cfg) = rf.soak.as_ref() else {
-        return fail(2, "not a continuous run file");
-    };
-    let Some(dir) = opts.soak_dir.as_deref() else {
-        return fail(
-            2,
-            "continuous mode needs GX_SOAK_DIR (it never writes into the repository)",
-        );
-    };
-    let out = resolve(dir, &rf.run.out);
-    let cursor_path = resolve(dir, &cfg.cursor);
-    let mut ctxs: Vec<Ctx> = Vec::new();
+/// One context per table: its decks lowered once, its orders and seat list.
+fn contexts<'a>(
+    rf: &RunFile,
+    cfg: &'a Soak,
+    out: &Path,
+    ids: IdsSource<'_>,
+) -> Result<Vec<Ctx<'a>>, Fail> {
+    let mut ctxs: Vec<Ctx<'a>> = Vec::new();
     for t in &cfg.tables {
         let run = Run {
             name: t.name.clone(),
@@ -335,7 +351,7 @@ pub fn soak(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<SoakDone, F
             swap: false,
             record: rf.run.record,
             game: rf.run.game,
-            out: out.clone(),
+            out: out.to_path_buf(),
         };
         let prep = match decks::prepare(&run, ids) {
             Ok(p) => p,
@@ -358,22 +374,24 @@ pub fn soak(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<SoakDone, F
                 .join(","),
         });
     }
-    let commit = commit_of(rf.path.parent().unwrap_or(Path::new(".")));
-    let tc = toolchain();
-    for p in [&out, &cursor_path] {
-        if let Some(d) = p.parent() {
-            std::fs::create_dir_all(d).map_err(|e| io_fail(d, &e))?;
-        }
-    }
-    let mut cur = match std::fs::read_to_string(&cursor_path) {
-        Ok(t) => Cursor::parse(&t, ctxs.len()).map_err(|m| Fail {
+    Ok(ctxs)
+}
+
+/// Reads the cursor and opens the rows file, cut back to the cursor's length.
+fn open_state(
+    cursor_path: &Path,
+    out: &Path,
+    tables: usize,
+) -> Result<(Cursor, std::fs::File), Fail> {
+    let cur = match std::fs::read_to_string(cursor_path) {
+        Ok(t) => Cursor::parse(&t, tables).map_err(|m| Fail {
             code: 2,
             msg: format!("{}: {m}", cursor_path.display()),
         })?,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Cursor::fresh(ctxs.len()),
-        Err(e) => return Err(io_fail(&cursor_path, &e)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Cursor::fresh(tables),
+        Err(e) => return Err(io_fail(cursor_path, &e)),
     };
-    let len = std::fs::metadata(&out).map_or(0, |m| m.len());
+    let len = std::fs::metadata(out).map_or(0, |m| m.len());
     let no_cursor = !cursor_path.exists();
     if len < cur.rows_len || (no_cursor && len > 0) {
         return fail(
@@ -387,28 +405,174 @@ pub fn soak(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<SoakDone, F
     let file = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(&out)
-        .map_err(|e| io_fail(&out, &e))?;
-    file.set_len(cur.rows_len).map_err(|e| io_fail(&out, &e))?;
-    let mut out_file = file;
+        .open(out)
+        .map_err(|e| io_fail(out, &e))?;
+    file.set_len(cur.rows_len).map_err(|e| io_fail(out, &e))?;
+    Ok((cur, file))
+}
+
+/// What `account` reads besides the rows: the run file, the commit, the toolchain, the soak dir.
+struct Env<'a> {
+    rf: &'a RunFile,
+    commit: &'a str,
+    tc: &'a str,
+    dir: &'a Path,
+}
+
+/// Counts a block's rows, checks them, and records every bad game.
+fn account(
+    env: &Env<'_>,
+    (ev, tot, cache): (&mut Evidence, &mut Totals, &mut Cache),
+    sh: &Shared<'_>,
+    rows: &[Row],
+    (c, o, block_done): (&Ctx<'_>, usize, u64),
+) -> Result<(), Fail> {
+    let Env {
+        rf,
+        commit,
+        tc,
+        dir,
+    } = *env;
+    let order = c.names[o].as_str();
+    let Some(cfg) = rf.soak.as_ref() else {
+        return Ok(());
+    };
+    for (i, r) in rows.iter().enumerate() {
+        let nth = block_done + i as u64 + 1;
+        match r.outcome.as_str() {
+            "deccap" => tot.loops += 1,
+            "panic" => tot.panics += 1,
+            "error" => tot.errors += 1,
+            _ => {}
+        }
+        tot.allocs += u64::from(r.allocs > 0);
+        if let Some(f) = check(sh, cache, r, o, nth, cfg.replay_every) {
+            tot.bad += 1;
+            tot.replays += u64::from(f.note == "replay");
+            let expect = match r.outcome.as_str() {
+                "deccap" => "loops = 1\n",
+                "panic" => "panics = 1\n",
+                "error" => "errors = 1\n",
+                _ => "",
+            };
+            ev.record(&Bad {
+                sig: f.sig.clone(),
+                commit,
+                table: &c.table.name,
+                order,
+                seed: r.seed,
+                meta: meta(rf, commit, tc, c.table, order, r, &f),
+                repro: repro(rf, c.table, order, r.seed, expect),
+                trace: &f.trace,
+                whole_trace: r.outcome == "deccap",
+            })
+            .map_err(|e| io_fail(dir, &e))?;
+        }
+    }
+    Ok(())
+}
+
+/// The (table, order) pairs the rebase plays first; none when `rebase_seeds` is 0.
+fn rebase_plan(ctxs: &[Ctx<'_>], cfg: &Soak) -> Vec<(usize, usize)> {
+    if cfg.rebase_seeds == 0 {
+        return Vec::new();
+    }
+    ctxs.iter()
+        .enumerate()
+        .flat_map(|(t, c)| (0..c.orders.len()).map(move |o| (t, o)))
+        .collect()
+}
+
+/// The shared play setup of one table's block.
+fn shared<'a>(
+    c: &'a Ctx<'_>,
+    cap: u64,
+    commit: &'a str,
+    (stop, fault): (&'a AtomicBool, Option<u64>),
+) -> Result<Shared<'a>, Fail> {
+    Ok(Shared {
+        prep: &c.prep,
+        orders: &c.orders,
+        order_names: &c.names,
+        cap,
+        policies: super::policies(),
+        setup: Setup {
+            policy: policy_of(&c.seats).map_err(|m| Fail { code: 2, msg: m })?,
+            ..Setup::default()
+        },
+        commit,
+        seats: &c.seats,
+        swap: None,
+        stop: Some(stop),
+        fault,
+    })
+}
+
+/// Appends a block's rows to the rows file and syncs it; the bytes written.
+fn append_rows(file: &mut std::fs::File, out: &Path, rows: &[Row]) -> Result<u64, Fail> {
+    let text: String = rows.iter().map(|r| r.to_json() + "\n").collect();
+    file.write_all(text.as_bytes())
+        .map_err(|e| io_fail(out, &e))?;
+    file.sync_data().map_err(|e| io_fail(out, &e))?;
+    Ok(text.len() as u64)
+}
+
+/// The `BLOCK` line a finished block prints.
+fn print_block(
+    commit: &str,
+    (table, order): (&str, &str),
+    (rebasing, games, bad): (bool, usize, u64),
+) {
+    println!(
+        "BLOCK {{\"commit\":{},\"table\":{},\"order\":{},\"rebase\":{rebasing},\"games\":{games},\"bad\":{bad}}}",
+        quote(commit),
+        quote(table),
+        quote(order),
+    );
+}
+
+/// The block's games not yet played: seeds `seeds.0..=seeds.1` of order `o`, after `done`.
+fn block_items(seeds: (u64, u64), done: u64, o: usize) -> Vec<Item> {
+    (seeds.0..=seeds.1)
+        .enumerate()
+        .skip(done as usize)
+        .map(|(i, seed)| Item {
+            idx: i,
+            order: o,
+            seed,
+        })
+        .collect()
+}
+
+/// Plays the soak: forever, or until a stop request or `stop_after_cycles`.
+#[allow(clippy::disallowed_methods)]
+pub fn soak(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<SoakDone, Fail> {
+    let started = std::time::Instant::now();
+    let Some(cfg) = rf.soak.as_ref() else {
+        return fail(2, "not a continuous run file");
+    };
+    let Some(dir) = opts.soak_dir.as_deref() else {
+        return fail(
+            2,
+            "continuous mode needs GX_SOAK_DIR (it never writes into the repository)",
+        );
+    };
+    let out = resolve(dir, &rf.run.out);
+    let cursor_path = resolve(dir, &cfg.cursor);
+    let ctxs = contexts(rf, cfg, &out, ids)?;
+    let commit = commit_of(rf.path.parent().unwrap_or(Path::new(".")));
+    let tc = toolchain();
+    for p in [&out, &cursor_path] {
+        if let Some(d) = p.parent() {
+            std::fs::create_dir_all(d).map_err(|e| io_fail(d, &e))?;
+        }
+    }
+    let (mut cur, mut out_file) = open_state(&cursor_path, &out, ctxs.len())?;
     let mut ev = Evidence::open(&resolve(dir, &cfg.evidence), cfg.evidence_max_mb)
         .map_err(|e| io_fail(dir, &e))?;
     install_hook();
-    if cur.commit != commit {
-        cur.commit.clone_from(&commit);
-        cur.rebase_done = 0;
-        cur.block_done = 0;
-        cur.table = 0;
-        cur.order = 0;
-    }
-    let plan: Vec<(usize, usize)> = if cfg.rebase_seeds == 0 {
-        Vec::new()
-    } else {
-        ctxs.iter()
-            .enumerate()
-            .flat_map(|(t, c)| (0..c.orders.len()).map(move |o| (t, o)))
-            .collect()
-    };
+    cur.restart_on(&commit);
+    let plan = rebase_plan(&ctxs, cfg);
     let stop = AtomicBool::new(false);
     let mut caches: Vec<Cache> = ctxs.iter().map(|_| None).collect();
     let mut tot = Totals::default();
@@ -423,31 +587,8 @@ pub fn soak(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<SoakDone, F
             (t, cur.order, (cur.next[t], cur.next[t] + cfg.batch - 1))
         };
         let c = &ctxs[t];
-        let sh = Shared {
-            prep: &c.prep,
-            orders: &c.orders,
-            order_names: &c.names,
-            cap: rf.run.cap,
-            policies: super::policies(),
-            setup: Setup {
-                policy: policy_of(&c.seats).map_err(|m| Fail { code: 2, msg: m })?,
-                ..Setup::default()
-            },
-            commit: &commit,
-            seats: &c.seats,
-            swap: None,
-            stop: Some(&stop),
-            fault: opts.fault_panic_at,
-        };
-        let items: Vec<Item> = (seeds.0..=seeds.1)
-            .enumerate()
-            .skip(cur.block_done as usize)
-            .map(|(i, seed)| Item {
-                idx: i,
-                order: o,
-                seed,
-            })
-            .collect();
+        let sh = shared(c, rf.run.cap, &commit, (&stop, opts.fault_panic_at))?;
+        let items = block_items(seeds, cur.block_done, o);
         let mut seen = 0u64;
         let rows = play_items(&sh, &items, opts.workers.max(1), &mut |_| {
             seen += 1;
@@ -459,71 +600,37 @@ pub fn soak(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<SoakDone, F
             }
         });
         let order = c.names[o].as_str();
-        for (i, r) in rows.iter().enumerate() {
-            let nth = cur.block_done + i as u64 + 1;
-            match r.outcome.as_str() {
-                "deccap" => tot.loops += 1,
-                "panic" => tot.panics += 1,
-                "error" => tot.errors += 1,
-                _ => {}
-            }
-            tot.allocs += u64::from(r.allocs > 0);
-            if let Some(f) = check(&sh, &mut caches[t], r, o, nth, cfg.replay_every) {
-                tot.bad += 1;
-                tot.replays += u64::from(f.note == "replay");
-                let expect = match r.outcome.as_str() {
-                    "deccap" => "loops = 1\n",
-                    "panic" => "panics = 1\n",
-                    "error" => "errors = 1\n",
-                    _ => "",
-                };
-                ev.record(&Bad {
-                    sig: f.sig.clone(),
-                    commit: &commit,
-                    table: &c.table.name,
-                    order,
-                    seed: r.seed,
-                    meta: meta(rf, &commit, &tc, c.table, order, r, &f),
-                    repro: repro(rf, c.table, order, r.seed, expect),
-                    trace: &f.trace,
-                    whole_trace: r.outcome == "deccap",
-                })
-                .map_err(|e| io_fail(dir, &e))?;
-            }
-        }
-        let text: String = rows.iter().map(|r| r.to_json() + "\n").collect();
-        out_file
-            .write_all(text.as_bytes())
-            .map_err(|e| io_fail(&out, &e))?;
-        out_file.sync_data().map_err(|e| io_fail(&out, &e))?;
-        cur.rows_len += text.len() as u64;
+        let env = Env {
+            rf,
+            commit: &commit,
+            tc: &tc,
+            dir,
+        };
+        account(
+            &env,
+            (&mut ev, &mut tot, &mut caches[t]),
+            &sh,
+            &rows,
+            (c, o, cur.block_done),
+        )?;
+        cur.rows_len += append_rows(&mut out_file, &out, &rows)?;
         let complete = rows.len() == items.len();
         if complete {
             cur.block_done = 0;
             if rebasing {
                 cur.rebase_done += 1;
-            } else {
-                cur.order += 1;
-                if cur.order == c.orders.len() {
-                    cur.order = 0;
-                    cur.next[t] += cfg.batch;
-                    cur.table = (t + 1) % ctxs.len();
-                    tot.cycles += 1;
-                }
+            } else if cur.finish_order(t, c.orders.len(), (ctxs.len(), cfg.batch)) {
+                tot.cycles += 1;
             }
         } else {
             cur.block_done += rows.len() as u64;
         }
         cur.save(&cursor_path)
             .map_err(|e| io_fail(&cursor_path, &e))?;
-        println!(
-            "BLOCK {{\"commit\":{},\"table\":{},\"order\":{},\"rebase\":{},\"games\":{},\"bad\":{}}}",
-            quote(&commit),
-            quote(&c.table.name),
-            quote(order),
-            rebasing,
-            rows.len(),
-            tot.bad
+        print_block(
+            &commit,
+            (&c.table.name, order),
+            (rebasing, rows.len(), tot.bad),
         );
         stopped = stop.load(Ordering::Relaxed)
             || cfg

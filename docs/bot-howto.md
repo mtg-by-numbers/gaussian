@@ -135,9 +135,9 @@ in a crate of its own.
 ### A5. Play paired games
 
 ```sh
-cargo run --release -p gx-run --example pair -- \
+cargo run --release -p gx-run --bin pair -- \
   --self-check berserk --seeds 1..3 --commit $(git rev-parse --short HEAD)
-cargo run --release -p gx-run --example pair -- \
+cargo run --release -p gx-run --bin pair -- \
   --candidate berserk --field hbot --seeds 1..10 --commit $(git rev-parse --short HEAD)
 ```
 
@@ -170,7 +170,7 @@ JSON file under `target/`, which is never committed.
 To put four different arms at one table, name them in seat order:
 
 ```sh
-cargo run --release -p gx-run --example pair -- \
+cargo run --release -p gx-run --bin pair -- \
   --seats hbot,heuristic,search-tree-25,search-tree-100 --seeds 1..10 --commit $(git rev-parse --short HEAD)
 ```
 

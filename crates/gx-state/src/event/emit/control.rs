@@ -378,7 +378,7 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         let old = self.header.seat_fields[Self::ACTIVE] as usize;
         // Every save comes before the first store write, so a refused save
-        // leaves the store as it was (D4; REVIEW-main-c078104 F8).
+        // leaves the store as it was (D4).
         self.save_header(Self::ACTIVE, 2, ev.batch)?;
         self.save_plan(ev.batch)?;
         self.clear_sick_save(s, ev.batch)?;
@@ -387,10 +387,9 @@ impl<B: MarkOps> Regions<'_, B> {
         if lands != 0 {
             self.save_seat(s, seat_at::LANDS_PLAYED, 1, ev.batch)?;
         }
-        // CR 603.2h: a once-each-turn row off the stack is spent (08 "Lifetimes", F24).
+        // CR 603.2h: a once-each-turn row off the stack is spent (08 "Lifetimes").
         let swept = self.marks_sweep_save(Some(super::triggers::Sweep::Spent), ev.batch)?;
-        // This-turn tallies and the seats attacked this turn start again
-        // (REVIEW-main-c078104 F19).
+        // This-turn tallies and the seats attacked this turn start again.
         let fresh = self.this_turn_save(ev.batch)?;
         self.header.seat_fields[Self::ACTIVE] = s as u8;
         self.header.seat_fields[Self::PRIORITY] = s as u8;
@@ -572,7 +571,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if begin {
             self.save_plan(ev.batch)?;
             // The combat header's save may refuse: it runs before the plan's
-            // write (D4; REVIEW-main-c078104 F8). `COMBAT` is bumped only
+            // write (D4). `COMBAT` is bumped only
             // when the header was cleared (`emit`'s `COND_COMBAT`).
             if step == super::combat::BEGIN_COMBAT {
                 t.combat = self.combat_begins(ev)?;

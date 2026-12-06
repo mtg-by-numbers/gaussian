@@ -43,6 +43,18 @@ tools/toolchain.sh fetch         # pinned Python, Node and bazelisk, linked from
 
 ## 3. Test
 
+**To test the crate you changed, run `cargo test -p <crate>`.** Link the card data first
+(`bash tools/cards/fetch.sh`, section 1) and set `GX_ORACLE_REQUIRE=1` so a missing release fails
+instead of skipping: `GX_ORACLE_REQUIRE=1 cargo test -p gx-front`. The other commands answer other questions:
+
+| Command | Use it for |
+|---|---|
+| `cargo test -p <crate>` | one crate while iterating (the default) |
+| `tools/gate.sh --group test --pr` | what CI runs on a pull request: Bazel over the crates your diff touches |
+| `.bin/bazelisk test //crates/<crate>/...` | Bazel-only checks, such as a `BUILD.bazel` `srcs` or `data` entry Cargo cannot see |
+| `tools/repro/flake.sh <crate> <test> [N]` | does one test fail under load (N runs, `--load K`) |
+| `tools/repro/build.sh` | every test binary built once, listed in a manifest, to run without Cargo |
+
 ```sh
 cargo test -p gx-state                       # one crate (the usual loop)
 cargo test -p gx-state --test <file>         # one integration test file

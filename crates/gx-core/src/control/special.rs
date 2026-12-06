@@ -56,20 +56,14 @@ pub(super) use crate::marks::routine::{COST_KEY, COST_KEY_MANA};
 /// Built-in 2-op routine for turning a face-down permanent face up (CR 708.7):
 /// `TURN_FACE_UP ctx.source; RET`.
 const TURN_UP_OPS: [Op; 2] = [
-    Op {
-        opcode: Opcode::TurnFaceUp as u8,
-        modes: Mode::Ctx as u8,
-        a: OpCtx::Source as u16,
-        b: 0,
-        c: 0,
-    },
-    Op {
-        opcode: Opcode::Ret as u8,
-        modes: 0,
-        a: 0,
-        b: 0,
-        c: 0,
-    },
+    Op::new(
+        Opcode::TurnFaceUp,
+        Mode::Ctx as u8,
+        OpCtx::Source as u16,
+        0,
+        0,
+    ),
+    Op::new(Opcode::Ret, 0, 0, 0, 0),
 ];
 
 /// Synthetic cost-only `Ability` paying `cost` and turning `ctx.source` face up.

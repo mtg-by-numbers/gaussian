@@ -32,7 +32,7 @@ use crate::mana::{self, Supply};
 /// immediate (a register amount is not known before the ability runs).
 pub(crate) fn yield_of(op: gx_prog::op::d02_ir_program_filters::Op, consts: &[u32]) -> Option<u32> {
     use gx_prog::op::{Arg, Instr, Opcode};
-    if op.opcode != Opcode::AddMana as u8 {
+    if !op.is(Opcode::AddMana) {
         return None;
     }
     let ins = Instr::decode(op).ok()?;
@@ -78,7 +78,7 @@ enum ManaOp {
 fn classify_op(op: gx_prog::op::d02_ir_program_filters::Op, consts: &[u32], chosen: u8) -> ManaOp {
     if let Some(w) = yield_chosen(op, consts, chosen) {
         ManaOp::Add(w)
-    } else if is_flow_op(op.opcode) {
+    } else if is_flow_op(&op) {
         ManaOp::Branch
     } else {
         ManaOp::Other
@@ -119,7 +119,7 @@ pub(super) fn single_add(ab: &Ability<'_>, chosen: u8) -> SingleAdd {
             }
             ManaOp::Branch => return SingleAdd::Branched,
             ManaOp::Other => {
-                if op.opcode == Opcode::AddMana as u8 {
+                if op.is(Opcode::AddMana) {
                     return SingleAdd::Other;
                 }
             }
@@ -174,7 +174,7 @@ pub(super) fn merge_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
                 merge_branched(cx, cells, ab, seat, chosen);
                 return;
             }
-            ManaOp::Other => counted |= op.opcode == gx_prog::op::Opcode::AddMana as u8,
+            ManaOp::Other => counted |= op.is(gx_prog::op::Opcode::AddMana),
         }
     }
     if let Some(w) = first {

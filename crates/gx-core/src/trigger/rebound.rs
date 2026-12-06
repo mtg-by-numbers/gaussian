@@ -26,13 +26,7 @@ use gx_state::store::d08_triggers::Delayed;
 pub use crate::marks::routine::REBOUND;
 
 const fn op(opcode: Opcode, modes: u8, a: u16, b: u16, c: u16) -> Op {
-    Op {
-        opcode: opcode as u8,
-        modes,
-        a,
-        b,
-        c,
-    }
+    Op::new(opcode, modes, a, b, c)
 }
 
 const REG: u8 = Mode::Reg as u8;

@@ -401,7 +401,7 @@ The paired harness compares two search settings today, here a settled leaf again
 default, with the candidate in each seat in turn on the same deal:
 
 ```sh
-cargo run --release -p gx-search --example pair -- \
+cargo run --release -p gx-run --bin pair -- \
   --candidate search-tree-100-settle --field search-tree-100 --seeds 1..50 --commit SHA
 ```
 
