@@ -1,0 +1,69 @@
+# Four seats. "When this permanent enters, if its evoke cost was paid, its
+# controller sacrifices it" (CR 702.74a). p1 evokes; p2 takes control in
+# response to the triggers; p2, the controller, sacrifices it.
+scenario an-evoked-creature-another-player-controls-is-sacrificed-by-that-player
+cites 702.74a 701.21a
+source cr-rule 702.74a
+seats 4
+format commander
+tag keyword oracle multiplayer
+def "Cloud Seer" oracle 24d0f5e7-0d9e-4b76-900e-a7274e80312d
+def "Sudden Seizure" oracle 634d6357-af76-4e25-8c63-81522bc726f5
+
+[setup]
+card p1 hand "Cloud Seer" as @seer
+card p2 hand "Sudden Seizure" as @grab
+mana p1 {2}{U}
+mana p2 {R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @seer
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 cast @grab target @seer
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @seer p2
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+count p1 hand 2
+count p2 battlefield 0
+zone @seer graveyard

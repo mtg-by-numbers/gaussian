@@ -166,7 +166,7 @@ pub(crate) fn haste_lost<G: gx_state::event::EmitStore + ?Sized>(
     prog: &dyn gx_view::derive::Program,
     (obj, batch): (u32, u16),
 ) -> Option<Event> {
-    if !prog.has_suspend() {
+    if !prog.has_suspend() || gx_state::mutant::on("suspend-haste-kept") {
         return None;
     }
     let link = crate::marks::link::SUSPEND_HASTE;
