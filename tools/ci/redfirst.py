@@ -30,6 +30,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(ROOT, "tools", "lib"))
+from jobs import job_budget  # noqa: E402
 
 SCRATCH_REL = os.path.join("target", "redfirst", "tree")
 SCENARIO_GLOB = "scenarios/*.scn"
@@ -153,7 +155,7 @@ def run_build(tree_dir, target_dir):
     """Build `gx-ledger` in `tree_dir`, sharing `target_dir` for incremental builds."""
     env = os.environ.copy()
     env["CARGO_TARGET_DIR"] = target_dir
-    env["CARGO_BUILD_JOBS"] = env.get("CARGO_BUILD_JOBS") or env.get("GX_JOBS") or "8"
+    env["CARGO_BUILD_JOBS"] = job_budget()
     env["CARGO_TERM_COLOR"] = "never"
     cmd = ["nice", "-n", "19", "cargo", "build", "-p", "gx-scenario", "--bin", "gx-ledger"]
     return subprocess.run(cmd, cwd=tree_dir, env=env, capture_output=True, text=True)

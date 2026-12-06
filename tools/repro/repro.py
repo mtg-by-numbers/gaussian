@@ -20,6 +20,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
+from jobs import job_budget  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, ".spike", "repro")
 CACHE = os.path.expanduser("~/.cache/gaussian/repro")
@@ -41,11 +44,6 @@ def head_sha():
 
 def default_dir(sha=None, profile="fast"):
     return os.path.join(CACHE, f"{sha or head_sha()}-{profile}")
-
-
-def job_budget():
-    lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "jobs.sh")
-    return sh(["bash", "-c", '. "$1" && gx_jobs', "_", lib], capture_output=True).stdout.strip()
 
 
 def cargo(args, **kw):
