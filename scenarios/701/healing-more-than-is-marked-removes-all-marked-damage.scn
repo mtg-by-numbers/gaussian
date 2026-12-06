@@ -1,0 +1,37 @@
+# Heal (CR 701.69a): a permanent whose damage "is healed" has all its marked
+# damage removed. Healing more than is marked leaves the permanent undamaged,
+# and healing a permanent with no marked damage does nothing.
+scenario healing-more-than-is-marked-removes-all-marked-damage
+cites 701.69 701.69a
+source cr-rule 701.69a
+seats 2
+format duel
+tag counters damage
+def "Stand-in Bear" creature 4/4
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 2
+card p2 library "Filler Card" x 2
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @bear @bear 3
+
+[expect]
+damage @bear 3
+
+[actions]
+p1 op REMOVE_DAMAGE @bear 9
+
+[expect]
+damage @bear 0
+events ClearDamage 1
+
+[actions]
+p1 op REMOVE_DAMAGE @bear 9
+
+[expect]
+damage @bear 0
+events ClearDamage 1

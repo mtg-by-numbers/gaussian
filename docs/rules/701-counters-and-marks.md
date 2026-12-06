@@ -79,7 +79,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 701.66-701.66b | Earthbend: land becomes a 0/0 creature with counters and a return trigger | `gx-compile::keyword` routine: `CeAdd`, `AddCounters`, `DelayedAdd` | `compile` | deviates: returns under owner, not the earthbender; gx unbuilt |
 | 701.67-701.67c | Waterbend: pay a cost, tapping artifacts or creatures for generic | `gx-core::cost` object leg that pays generic pips, coupled in `mana_potential` | `op` | follows; gx unbuilt |
 | 701.68-701.68d | Blight: -1/-1 counters on a creature you control | `gx-compile::keyword` routine with `AddCounters` | `compile` | follows 2, unknown 1; gx unbuilt |
-| 701.69-701.69a | Heal: remove marked damage | `gx-state::event` `ClearDamage` with an amount | `event` | follows; gx unproven |
+| 701.69-701.69a | Heal: remove marked damage | `gx-core::exec::obj_ops` `REMOVE_DAMAGE` stages `ClearDamage` with the amount removed, 0 for all marked damage: scenarios `healing-some-damage-removes-only-that-much-marked-damage`, `healing-more-than-is-marked-removes-all-marked-damage`, engine points `HealRemovesAllDamage`, `HealAllLeavesOneDamage` (`rules_scn_unproven`) | `event` | follows; gx follows on the raw op: no lowered card heals yet |
 
 ## How the reference engines do it
 

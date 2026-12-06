@@ -213,5 +213,6 @@ groups! {
     eng_yard::EngYard + HOMES + SCOPED + POINTS,
     eng_repl_you::EngReplYou + HOMES + SCOPED + POINTS,
     eng_shuffle::EngShuffle + HOMES + SCOPED + POINTS,
+    rules_scn_unproven::RulesScnUnproven + HOMES + SCOPED + POINTS,
     eng_pending_lki::EngPendingLki + HOMES + SCOPED + POINTS,
 }
