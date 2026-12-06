@@ -78,6 +78,18 @@ class Readers(unittest.TestCase):
         self.assertIsNone(e.parity(None))
         self.assertIsNone(e.parity({"all": {}}))
 
+    def test_parity_summary_states_its_date(self):
+        doc = {"schema": 1, "date": "2026-12-05T09:00:00Z", "commit": "c" * 40,
+               "all": {"games_compared": 10, "identical": 7, "games_excluded": 3}}
+        got = e.parity(doc)
+        self.assertEqual(got, {"compared": 10, "first_difference": 3, "excluded": 3, "as_of": "2026-12-05"})
+        self.assertEqual(e.cell("parity", {"parity": got}), "10 compared, 3 differ; 3 excluded (run of 2026-12-05)")
+
+    def test_parity_without_a_date_prints_no_date(self):
+        got = e.parity({"all": {"games_compared": 10, "identical": 7}})
+        self.assertNotIn("as_of", got)
+        self.assertNotIn("run of", e.cell("parity", {"parity": got}))
+
     def test_census_reads_the_floors(self):
         self.assertEqual(e.census("cards\t300\ncompiled\t150\ntop\tX\t3\n"), {"cards": 300, "compiled": 150})
         self.assertIsNone(e.census(""))
@@ -193,6 +205,31 @@ class Verbs(unittest.TestCase):
                 e.main(["row", "--nostall", path, "--commit", "c" * 40, "--date", "2026-12-06T10:00:00Z"],
                        root=self.root)
             self.assertEqual(json.loads(out.getvalue())["four_seat"], want)
+
+    def parity_of(self, *args):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            e.main(["row", *args, "--commit", "c" * 40, "--date", "2026-12-09T10:00:00Z"], root=self.root)
+        return json.loads(out.getvalue())["parity"]
+
+    def test_parity_latest_is_read_by_default_and_an_absent_file_is_unmeasured(self):
+        self.assertIsNone(self.parity_of())
+        path = os.path.join(self.root, e.PARITY_REL)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            json.dump({"schema": 1, "date": "2026-12-01T00:00:00Z",
+                       "all": {"games_compared": 8, "identical": 8, "games_excluded": 1}}, f)
+        # an old run still counts: its date is stated, no number is dropped for age
+        self.assertEqual(self.parity_of(), {"compared": 8, "first_difference": 0, "excluded": 1, "as_of": "2026-12-01"})
+
+    def test_parity_flag_wins_over_the_committed_file(self):
+        path = os.path.join(self.root, e.PARITY_REL)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            json.dump({"all": {"games_compared": 8, "identical": 8}}, f)
+        mine = os.path.join(self.root, "mine.json")
+        with open(mine, "w") as f:
+            json.dump({"all": {"games_compared": 5, "identical": 4}}, f)
+        self.assertEqual(self.parity_of("--parity", mine)["compared"], 5)
 
     def test_stale_page_fails_the_check(self):
         with contextlib.redirect_stdout(io.StringIO()):

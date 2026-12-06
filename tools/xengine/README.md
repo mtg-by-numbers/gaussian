@@ -148,3 +148,7 @@ PY
 A file of this tree that is older than the pin's breaks that build (`c.notePayMinFallback
 undefined` was the symptom when `paymin.go`, `decks.go` and `main.go` lagged it); refresh such a
 file from the pin rather than dropping it.
+
+## The parity summary
+
+`parity/summary.py` turns `parity.py compare` JSON into the counts-only `docs/hld/spec/parity-latest.json` (date, commit, engines, per-policy counts); the standing run (#2909) writes it through the pins patch path, and the evidence report reads it and states its date. Absent, the row says "not yet measured".

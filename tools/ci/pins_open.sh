@@ -92,8 +92,9 @@ main() {
 			'docs/analytics/*.md' docs/hld/img/16-ledger.svg docs/roadmap.md docs/img/roadmap.svg \
 			README.md docs/hld/16-scenarios.md docs/hld/19-analytics.md
 		carry evidence.patch "the evidence row" docs/hld/spec/evidence.json docs/compliance.md
+		carry parity.patch "the parity summary" docs/hld/spec/parity-latest.json
 	fi
-	for f in pins.patch bench.patch coverage.patch analytics.patch evidence.patch; do
+	for f in pins.patch bench.patch coverage.patch analytics.patch evidence.patch parity.patch; do
 		[ -f "$f" ] || continue
 		# A patch that does not apply is undone and skipped: it must not drop the patches after it (12-06: a
 		# conflicting coverage.patch dropped a fresh bench re-pin). The tree is snapshotted before each apply

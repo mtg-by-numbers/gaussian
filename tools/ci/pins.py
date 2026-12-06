@@ -48,6 +48,8 @@ PINNED = CENSUS + (
     "docs/hld/spec/strength.json",
     "docs/hld/spec/coverage.json",
     "docs/hld/spec/evidence.json",
+    # the standing lockstep run's counts-only summary (tools/xengine/parity/summary.py), read by evidence.py
+    "docs/hld/spec/parity-latest.json",
 )
 # Files regenerated from the pinned ones, which the workflow's pull request also carries.
 GENERATED = (

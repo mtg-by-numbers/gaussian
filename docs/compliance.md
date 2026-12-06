@@ -61,7 +61,7 @@ that already reports it (`tools/analytics/evidence.py`); a number with no cheap 
 |---|---|---|
 | Ledger coverage | Cross-engine proof and ledger | `gx-ledger` (CR ids that follow: a passing scenario and a mutant that breaks it) |
 | Mutant kill rate | Cross-engine proof and ledger | `tools/static/report.sh mutants` (`mutants-summary.txt`) |
-| Parity | Cross-engine proof and ledger | `tools/xengine/parity/parity.py` over a farm run |
+| Parity | Cross-engine proof and ledger | `docs/hld/spec/parity-latest.json`, the standing lockstep run's summary (`tools/xengine/parity/summary.py`) |
 | Census | Lowering: next families | the census floors (`crates/gx-compile/tests/census.counts`) |
 | Bench drift | Speed passes | `docs/hld/spec/bench-baseline.json`, gated rows |
 | Four-seat no-stall | M1: four-seat Commander games | `runs/evidence-nostall.toml` over the play runner (its summary line) |
