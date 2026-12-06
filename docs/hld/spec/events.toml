@@ -228,7 +228,7 @@ ordinal = 19
 name = "AddCounters"
 group = "counter"
 writes = ["COUNTERS", "SEAT_COUNTERS", "TIMESTAMP"]
-payload = [{ operand = "a", width = 32, means = "obj or seat" }, { operand = "c", width = 24, means = "counter id and n" }]
+payload = [{ operand = "a", width = 32, means = "obj or seat" }, { operand = "b", width = 32, means = "the source object that puts them, 0 if none (122.6)" }, { operand = "c", width = 24, means = "counter id and n" }]
 names = "proliferate (701.34), the counter part of many"
 
 [[kind]]
