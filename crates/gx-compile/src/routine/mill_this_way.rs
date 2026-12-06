@@ -32,6 +32,17 @@ pub(super) fn line(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    emit(p, n, c, t).map(|_| ())
+}
+
+/// [`line`], returning the set register that holds the cards that reached the
+/// graveyard (a reflexive trigger counts it, `routine::reflexive`).
+pub(super) fn emit(
+    p: &PlayerSet,
+    n: &Value,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<u8, Refusal> {
     let PlayerSet::One(who) = p else {
         return Err(sacrifice::THIS_WAY.into());
     };
@@ -46,7 +57,7 @@ pub(super) fn line(
     t.lines
         .push(format!("MOVE_SET s{reg}, #{GRAVEYARD_IN_ORDER}, #{MILL}"));
     sacrifice::record_this_way(t);
-    Ok(())
+    Ok(reg)
 }
 
 /// `Count(MovedWhere(k, f))`: how many of the cards effect `k` milled pass `f`.
