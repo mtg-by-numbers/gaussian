@@ -83,7 +83,8 @@ const STEPS: [&str; 12] = [
 const CURVE: u32 = 6;
 const ACTIVE: usize = core::mem::offset_of!(SeatHeader, active);
 
-fn step_name(s: u8) -> &'static str {
+/// A step's name in the census keys (CR 500.1), `other` past the table.
+pub fn step_name(s: u8) -> &'static str {
     STEPS.get(usize::from(s)).copied().unwrap_or("other")
 }
 

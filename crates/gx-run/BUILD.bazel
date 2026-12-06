@@ -60,8 +60,8 @@ gx_census(
 
 gx_tests(
     lib = ":gx_run",
-    card_data = ["botkit", "census_replay", "game_record", "outside_bot", "seat_fair"],
-    census_data = ["botkit", "census_replay", "game_record", "outside_bot", "seat_fair"],
+    card_data = ["botkit", "census_replay", "game_record", "outside_bot", "regret_walk", "seat_fair"],
+    census_data = ["botkit", "census_replay", "game_record", "outside_bot", "regret_walk", "seat_fair"],
     oracle = ORACLE,
     deps = DEPS,
 )
