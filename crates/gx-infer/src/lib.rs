@@ -1,5 +1,5 @@
 //! `gx-infer`: the `Model` trait a net implements, the `gxnet/2` net file
-//! and its one loader, and the net header check.
+//! and its one loader, the net header check, and the model kit.
 //!
 //! Design: [blog 24](../../../docs/blog/24-one-interface-for-nets.md),
 //! [22-encoders.md](../../../docs/hld/22-encoders.md); crate graph and
@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 pub mod file;
+pub mod kit;
 pub mod model;
 pub mod net;
 

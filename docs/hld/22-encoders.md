@@ -23,7 +23,7 @@ flowchart LR
 | contract | `gx-encode::encoder`, `view` | `SeatEncoder` over a `SeatView`; `HiddenEncoder` over the whole `Board` |
 | registry | `gx-encode::registry` | a value the edge builds; `register`, `lookup`, `list`, `resolve` |
 | reference | `gx-encode::rows` | `rows/1`, a plain baseline |
-| checks | `gx-encode::kit`, `gx-infer::net`, `gx-infer::file` | the conformance kit; the net header and its resolve; `gx_infer::load`, the one net loader |
+| checks | `gx-encode::kit`, `gx-infer::net`, `gx-infer::file`, `gx-infer::kit` | the conformance kit; the net header and its resolve; `gx_infer::load`, the one net loader; the model kit |
 
 ## Rules designed here
 
@@ -248,6 +248,40 @@ types only. `resolve(&registry, for_seat)` refuses another header format and the
 registry refusals; `resolve_seat` returns the `SeatEncoder` a seated net encodes with. `NET_FORMAT` is 2: the
 `gxnet/2` file (`gx-infer::file`) carries the header in its `ENC ` section, and
 `gx_infer::load(bytes, &registry, &archs)` resolves it for a seat; the hash is never optional.
+
+### Model kit
+
+`gx_infer::kit::check(&model, &schema, &more)` is to a model what the conformance kit is
+to an encoder: public test support a downstream crate runs over its own model or net
+file. It evaluates the kit's two fixed observations (`kit::fixed`) and the caller's
+(real games' rows), asking for every head, and fails with a named `kit::Check`.
+
+<details>
+<summary>The kit's checks: 7 rows</summary>
+
+| Check | What the kit does | Fails as |
+|---|---|---|
+| schema | the model's encoder name and hash equal the schema's; each observation passes `Obs::check` (one count per block, within its bound or equal to a fixed one; state cells every block at its maximum; `n` within the option bound; whole option rows, at least `n`) | `Schema`, `Obs` |
+| no allocation, clock or panic | the checking allocator is installed; every `eval` and `eval_batch` runs armed with unwinding caught; a valid observation is never refused; a clock shows as two calls that differ | `Allocator`, `Alloc`, `Panic`, `Refused` |
+| nothing past a row count | each observation again with every cell past a block's count, every option row past `n`, the output and the scratch holding garbage (two patterns): the heads' own cells (a per-seat or fixed head's all, an option head's first `n`) unchanged | `PastRows` |
+| shares sum to the pot | each `Shares` head's own cells sum to 65,536 | `Pot` |
+| seats rotate | cell `r` of a per-seat head belongs to row `r` of the `seats` block (`rows/1`: relative seat `r`, the viewer first, then turn order); for each `k` in `1..m` (`m` the block's count, at most the head's length) row `r` takes row `(r + k) mod m` whole, the `seat` column included and no other block changed, and cell `r` must equal the original's cell `(r + k) mod m`, within 1 for a `Shares` head (its remainder goes by row) | `Rotation` |
+| batch invariance | `eval_batch` of the garbage observations, in order and reversed: each row equals its observation alone | `Batch` |
+| golden digests | a net whose `GOLD` section is present: the fixed observations' outputs (every head's own cells, FNV-1a 64 over their little-endian bytes) have its two digests; `Report::gold` says whether one was checked | `Gold` |
+
+</details>
+
+The fixed observations are a format, so another language reproduces them: a fixed block
+holds its count, a bounded one `bound.div_ceil(2)` rows for observation 0 and
+`bound.div_ceil(4)` for 1 (options likewise); cells, block by block then the option rows,
+come from the LCG `x = x * 6364136223846793005 + 1442695040888963407` (wrapping, seeded
+`0x9E3779B97F4A7C15 * (k + 1)`, stepped before each cell) as `((x >> 33) % 17) - 1`, and
+cells past a count are 0. `GOLD` is an optional `gxnet/2` section (count `u16` 2, then two
+`u64`), read into `ModelInfo::gold` and checked by the kit, never at load; a file without
+it still loads, and `kit::gold(&model, &schema)` computes the digests a writer stores. The
+kit passes `Uniform` and a model registered from a test crate (`tests/kit.rs`), and fails
+planted faults by name: a read past the row counts, a batch row unlike its observation
+alone, shares one short of the pot, and a share moved to the viewer's row.
 
 ## LLD
 
