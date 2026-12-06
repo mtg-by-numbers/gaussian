@@ -13,22 +13,7 @@ commander facets: [state blob](../hld/12-state-blob.md). Terms: [glossary](../gl
 
 ## Mechanism
 
-```mermaid
-flowchart TB
-  subgraph build[game build]
-    D[deck list] --> F["format checks 903.5"]
-    F --> S["command zone, life 903.6"]
-  end
-  subgraph play[play]
-    C[cast from command zone] --> T["tax from CAST_TALLY 903.8"]
-    T --> K[CastCommitted]
-    M[commander combat damage] --> X[(CMDR_DAMAGE)]
-    X --> Y{"cell at threshold?"}
-    Y -- yes --> L["SeatLeaves 704.6c"]
-    G[commander to graveyard or exile] --> O["Sba owner choice 903.9a"]
-    H[commander to hand or library] --> R["Replace owner choice 903.9b"]
-  end
-```
+![Flow for CR 903 from deck list to Replace owner choice 903.9b: 14 boxes, coloured steps, decisions and stores.](img/903-commander-1.svg)
 
 The deck checks are 100 cards, singleton, colour identity and no sideboard;
 the game start puts each commander in the command zone and sets life from the
@@ -98,17 +83,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "CR 903: rule ids (of 50) each engine's source names"
-  x-axis ["gorge rows", "phase.rs cites", "XMage cites", "Forge cites"]
-  y-axis "rule ids" 0 --> 50
-  bar [49, 34, 4, 3]
-```
+![CR 903: rule ids (of 50) each engine's source names: gorge rows 49, phase.rs cites 34, XMage cites 4, Forge cites 3.](img/903-commander-2.svg)
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | [`replacement_cmdzone.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/replacement_cmdzone.go), [`sba.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/sba.go), [`mana.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/mana.go), [`deck.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/deck/deck.go) | follows 24, partial 6, not-impl 18, unknown 1 | Core play rules follow; 903.9b is always applied first among replacements; Brawl and Commander Draft are not offered. |
+| gorge | [`replacement_cmdzone.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/replacement_cmdzone.go), [`sba.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/sba.go), [`mana.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/mana.go), [`deck.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/deck/deck.go) | follows 27 of 49, partial 4, not-impl 17, unknown 1 | Core play rules follow; 903.9b is always applied first among replacements; Brawl and Commander Draft are not offered. |
 | Forge | [`Player` commander damage](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/player/Player.java#L679), [loss check](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/player/Player.java#L2046) | 903.10a correct; 903.12h correct | Combat damage from a commander adds to a per-commander map keyed by the real card behind a merged permanent; Brawl, Oathbreaker and Tiny Leaders skip it; the loss test is 21 or more. |
 | XMage | [`CommanderInfoWatcher.watch`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/watchers/common/CommanderInfoWatcher.java#L39), [`GameCommanderImpl`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameCommanderImpl.java#L259) | 903.10a correct | One watcher per commander counts combat damage to each player, including from a mutated permanent containing it; a player with more than 20 from one commander loses. |
 | phase.rs | [`commander_tax`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/commander.rs#L11), [`commander_lethal_headroom`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/commander.rs#L102) | 903.8 partial; 903.10a correct | Tax is 2 times a cast count keyed by object id; whether the id survives zone changes was not read. Commander damage is per defender and commander, against a threshold the format sets (none for formats without it). |

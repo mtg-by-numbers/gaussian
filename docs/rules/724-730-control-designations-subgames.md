@@ -12,23 +12,9 @@ Terms: [glossary](../glossary.md).
 
 ## Mechanism
 
-```mermaid
-flowchart TB
-  d[decision for seat S] --> a{player-control effect<br/>active on S?}
-  a -- no --> s[answering seat = S]
-  a -- yes, newest wins 724.1a --> c[answering seat = controller C<br/>legal still lists S's actions with S's resources 724.5a]
-  c --> v[seat_view of C includes what S may see, 724.4]
-  c --> r[restrictions from the effect filter legal, 724.7]
-  s --> concede[concede: only from the seat's own connection, 724.6]
-  c --> concede
-```
+![Flow for CR 724 from decision for seat S to concede: only from the seat's own connection, 724.6: 7 boxes, coloured steps, decisions and stores.](img/724-730-control-designations-subgames-1.svg)
 
-```mermaid
-flowchart LR
-  ev[Designate monarch or initiative<br/>seat X] --> one[Undesignate the previous holder first, 726.3, 727.3]
-  one --> trg[inherent triggers from gx-prog table:<br/>end step draw; combat damage steal;<br/>initiative upkeep venture]
-  lv[SeatLeaves holder] --> ap[active seat takes it; if the active seat left, next in turn order, 726.4, 727.4]
-```
+![Flow for CR 724 from Designate monarch or initiative seat X to active seat takes it; if the active seat left, next in turn order, 726.4, 727.4: 5 boxes, coloured steps, decisions and stores.](img/724-730-control-designations-subgames-2.svg)
 
 | Facet | Read | Written |
 |---|---|---|
@@ -106,17 +92,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "CR 724 to 730: gorge statuses (of 72 ids)"
-  x-axis ["follows", "partial", "deviates", "not-impl", "n/a", "no row (titles)"]
-  y-axis "ids" 0 --> 72
-  bar [37, 8, 1, 18, 1, 7]
-```
+![CR 724 to 730: gorge statuses (of 72 ids): follows 35, partial 11, deviates 1, not-impl 17, n/a 1, no row (titles) 7.](img/724-730-control-designations-subgames-3.svg)
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | [`Engine.emit` EndTurn](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/emit.go#L44) | follows 37 of 65 rows, partial 8, deviates 1, not-impl 18, n/a 1 | 725.1a and 725.2a drop waiting triggers inside `emit` before the stack is exiled. Coverage rows: control of oneself (724.9) deviates; subgames are absent; monarch-conditioned statics fail closed. |
+| gorge | [`Engine.emit` EndTurn](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/emit.go#L44) | follows 35 of 65 rows, partial 11, deviates 1, not-impl 17, n/a 1 | 725.1a and 725.2a drop waiting triggers inside `emit` before the stack is exiled. Coverage rows: control of oneself (724.9) deviates; subgames are absent; monarch-conditioned statics fail closed. |
 | Forge | [`endTurnByEffect`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/phase/PhaseHandler.java#L1238), [`endCombatPhaseByEffect`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/phase/PhaseHandler.java#L1231) | 725.2d partial; others not established | Ending combat removes from combat, checks state-based actions and jumps to end of combat, then advances; whether "at end of combat" triggers are skipped was not traced. |
 | XMage | [`Turn.endTurn`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/turn/Turn.java#L321) | 725.1b and 725.1d correct; others not established | Exiles every spell on the stack (removes abilities), then removes attackers and blockers from combat, in that order. |
 | phase.rs | 36 cites across these groups | not established | No behaviour read for this doc. |

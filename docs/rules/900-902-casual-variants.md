@@ -22,13 +22,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "CR 900 to 902: rule ids each engine's source names"
-  x-axis ["gorge follows or partial", "phase.rs cites", "XMage cites", "Forge cites"]
-  y-axis "rule ids" 0 --> 25
-  bar [6, 18, 4, 3]
-```
+![CR 900 to 902: rule ids each engine's source names: gorge follows or partial 6, phase.rs cites 18, XMage cites 4, Forge cites 3.](img/900-902-casual-variants-1.svg)
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|

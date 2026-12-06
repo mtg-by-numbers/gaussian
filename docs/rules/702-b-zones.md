@@ -12,34 +12,9 @@ the copy patch of [copies and faces](../hld/11-copy-faces.md). Design:
 
 ## Mechanism
 
-```mermaid
-flowchart TB
-  KW[keyword in IR] --> CO["gx-compile::keyword"]
-  CO --> ZP["zone permission rows<br/>(zone, timing, cost, earliest turn)"]
-  CO --> SA["special actions<br/>foretell, plot"]
-  CO --> AA["graveyard activated abilities<br/>embalm, eternalize, encore"]
-  CO --> RX["stack-exit exile replacement<br/>aftermath, jump-start, harmonize, disturb"]
-  CO --> DT["delayed triggers<br/>warp, paradigm, cipher copy"]
-  SA --> DS[("DESIGNATION + turn<br/>foretold, plotted, warped")]
-  DS --> ZP
-  ZP --> CC[cast_cand]
-  AA --> CC
-  CC --> CAST[Cast or Activate frame]
-  RX --> RI[repl_index]
-```
+![Flow for CR 702 from keyword in IR to repl_index: 11 boxes, coloured steps, decisions and stores.](img/702-b-zones-1.svg)
 
-```mermaid
-stateDiagram-v2
-  [*] --> Hand
-  Hand --> ExileFaceDown: foretell special action (pay 2, your turn)
-  ExileFaceDown --> Stack: cast for the foretell cost, turn > foretold turn
-  Hand --> ExilePlotted: plot special action (sorcery timing)
-  ExilePlotted --> Stack: cast free, sorcery timing, turn > plotted turn
-  Hand --> Stack: warp cost
-  Stack --> Battlefield: resolves
-  Battlefield --> ExileWarped: delayed trigger, next end step
-  ExileWarped --> Stack: cast later from exile
-```
+![Flow for CR 702 from Hand to ExileWarped: 6 boxes, coloured steps, decisions and stores.](img/702-b-zones-2.svg)
 
 | Facet | Read | Written |
 |---|---|---|
@@ -131,13 +106,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "Zones group: keywords (of 14) each engine names"
-  x-axis ["gorge all ids follow", "Forge Keyword", "XMage class", "phase.rs Keyword"]
-  y-axis "keywords" 0 --> 14
-  bar [14, 14, 13, 14]
-```
+![Zones group: keywords (of 14) each engine names: gorge all ids follow 14, Forge Keyword 14, XMage class 13, phase.rs Keyword 14.](img/702-b-zones-3.svg)
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|

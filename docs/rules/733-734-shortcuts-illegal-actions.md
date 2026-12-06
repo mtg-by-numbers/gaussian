@@ -17,38 +17,14 @@ journal](../hld/03-events-journal.md). Terms: [glossary](../glossary.md).
 
 ## Mechanism
 
-```mermaid
-sequenceDiagram
-  participant P as proposing seat
-  participant Sv as gx-server
-  participant O as other seats
-  participant C as gx-core
-  P->>Sv: shortcut, n loops
-  loop each other seat
-    Sv->>O: accept or cut
-    O-->>Sv: answer
-  end
-  Sv->>C: apply_run to shortest cut
-  C-->>Sv: stopped at cut
-  Sv-->>O: cutting seat acts
-```
+![Sequence of calls for CR 733 between proposing seat, gx-server, other seats, gx-core.](img/733-734-shortcuts-illegal-actions-1.svg)
 
 The seat with priority proposes a sequence of actions and a loop count
 (733.2a). Each other seat, in turn order after the proposer, accepts or cuts the
 shortcut short (733.2b). `gx-core` checks each action against the legal list
 when it is reached, and the seat that cut it acts at its cut (733.2c).
 
-```mermaid
-flowchart TB
-  push[Cast or Activate pushed] --> m[(undo mark M)]
-  m --> st["stages 601.2a to 601.2i"]
-  st --> ok{each stage legal?}
-  ok -- yes --> done[CastCommitted closes M]
-  ok -- "no, or cancel" --> rb[roll back to M]
-  rb --> pr["Priority, same holder 734.2"]
-  st --> ma{library touched?}
-  ma -- yes --> mv["M moves past it 734.1"]
-```
+![Flow for CR 733 from Cast or Activate pushed to M moves past it 734.1: 9 boxes, coloured steps, decisions and stores.](img/733-734-shortcuts-illegal-actions-2.svg)
 
 A rollback returns the spell to its zone, undoes the payments and clears the
 pending triggers of undone events. A mana ability that moved, shuffled or

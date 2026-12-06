@@ -10,17 +10,7 @@ team turns are `deferred` (D23) and land additively through [15](../hld/15-every
 
 ## Mechanism
 
-```mermaid
-flowchart TB
-  A[DeclareAttackers frame] --> B[choose attack target]
-  B --> C{"names no player?"}
-  C -- yes --> D["group check 802.3a"]
-  C -- no --> E[per-target check]
-  D & E --> F["DeclareBlockers, APNAP 802.4"]
-  F --> G["per-defender legality 802.4b"]
-  G --> H["damage in APNAP 802.5"]
-  CB[(COMBAT)] -.-> G
-```
+![Flow for CR 801 from DeclareAttackers frame to COMBAT: 9 boxes, coloured steps, decisions and stores.](img/801-805-multiplayer-options-1.svg)
 
 Each attacker picks a player, planeswalker or battle of a defending player,
 one attacker per action (D16). Restrictions and requirements that name no
@@ -60,13 +50,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "CR 801 to 805: rule ids each engine's source names"
-  x-axis ["gorge follows", "phase.rs cites", "XMage cites", "Forge cites"]
-  y-axis "rule ids" 0 --> 25
-  bar [9, 21, 6, 1]
-```
+![CR 801 to 805: rule ids each engine's source names: gorge follows 9, phase.rs cites 21, XMage cites 6, Forge cites 1.](img/801-805-multiplayer-options-2.svg)
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
