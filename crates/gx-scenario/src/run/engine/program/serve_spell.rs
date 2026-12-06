@@ -43,6 +43,7 @@ impl ScenarioProgram {
             },
             costs: &a.legs,
             zone: a.zone,
+            any_player: a.any_player,
             ..Ability::default()
         })
     }

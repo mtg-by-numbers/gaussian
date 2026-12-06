@@ -695,6 +695,9 @@ impl Program for ScenarioProgram {
     fn has_ascend(&self) -> bool {
         self.has.ascend
     }
+    fn has_any_player_abilities(&self) -> bool {
+        self.has.any_player
+    }
     fn has_hand_abilities(&self) -> bool {
         self.has.hand_abilities
     }

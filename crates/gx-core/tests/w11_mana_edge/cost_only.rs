@@ -10,6 +10,7 @@ use gx_state::store::ObjRef;
 /// The gate's activated ability: `{0}` and the `PAY_COST` ask (CR 118.12).
 pub(crate) fn gate(toll: &[Op; 8]) -> Ability<'_> {
     Ability {
+        any_player: false,
         cost: [0; 8],
         tap: false,
         mana: false,
@@ -29,6 +30,7 @@ pub(crate) fn gate(toll: &[Op; 8]) -> Ability<'_> {
 /// The `PAY_COST` entry: `{1}` and nothing else.
 pub(crate) fn toll_cost(ret: &[Op; 1]) -> Ability<'_> {
     Ability {
+        any_player: false,
         cost: pips(|p| p[GENERIC] = 1),
         tap: false,
         mana: false,

@@ -170,6 +170,7 @@ fn crew_is_a_power_tap_cost() {
             assert_eq!(
                 limits,
                 Limits {
+                    any_player: false,
                     sorcery: false,
                     once_each_turn: false,
                     cond: None,

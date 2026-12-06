@@ -56,6 +56,7 @@ const CONSTS: [u32; 1] = [RED];
 
 fn ab(mana: bool, tap: bool, red: u8) -> Ability<'static> {
     Ability {
+        any_player: false,
         cost: [0, 0, 0, red, 0, 0, 0, 0],
         tap,
         mana,

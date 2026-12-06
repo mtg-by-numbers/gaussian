@@ -120,6 +120,7 @@ impl Program for Book {
 impl Book {
     fn zap(&self) -> Ability<'_> {
         Ability {
+            any_player: false,
             cost: [0; 8],
             tap: true,
             mana: false,

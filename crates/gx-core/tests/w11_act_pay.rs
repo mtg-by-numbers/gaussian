@@ -97,6 +97,7 @@ impl Book {
     /// A mana ability: `{T}`, add the one mana of `consts`.
     fn mana(&self, card: u16, i: u8, consts: &'static [u32]) -> Ability<'_> {
         Ability {
+            any_player: false,
             cost: [0; 8],
             tap: true,
             mana: mana_bit(false, true, false, false),
@@ -114,6 +115,7 @@ impl Book {
     /// A stack ability: `cost`, `{T}` when `tap`, then `costs`; it draws.
     fn draw(&self, card: u16, cost: Pips, tap: bool, costs: &'static [Leg]) -> Ability<'_> {
         Ability {
+            any_player: false,
             cost,
             tap,
             mana: false,

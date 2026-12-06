@@ -26,6 +26,7 @@ fn token_with_targeted_ability() -> TokenFace {
                 parts: vec![CostPart::Tap],
             },
             limits: Limits {
+                any_player: false,
                 sorcery: true,
                 once_each_turn: false,
                 cond: None,

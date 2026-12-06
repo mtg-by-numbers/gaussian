@@ -266,6 +266,10 @@ pub struct Limits {
     pub once_each_turn: bool,
     /// Only while the condition holds (CR 602.5b; M1T-2, D-M4).
     pub cond: Option<ActCond>,
+    /// Any player may activate it, not only its controller; the activator
+    /// pays the cost and controls the ability on the stack (CR 602.2, 602.2a,
+    /// 113.8).
+    pub any_player: bool,
 }
 
 /// A replacement or prevention effect on the battlefield that is not how a

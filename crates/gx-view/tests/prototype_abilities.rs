@@ -69,6 +69,7 @@ impl Program for Prog {
     }
     fn ability(&self, card: u16, face: u8, i: u8) -> Option<Ability<'_>> {
         (card == PROTO && face == 0 && i == 0).then_some(Ability {
+            any_player: false,
             cost: [0; 8],
             tap: true,
             mana: true,

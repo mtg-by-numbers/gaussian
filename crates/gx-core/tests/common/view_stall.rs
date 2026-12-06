@@ -67,6 +67,7 @@ const SAC_LEGS: [Leg; 1] = [Leg {
 
 fn tap_ability() -> Ability<'static> {
     Ability {
+        any_player: false,
         cost: [0; 8],
         tap: true,
         mana: true,
@@ -85,6 +86,7 @@ fn tap_ability() -> Ability<'static> {
 /// An instant activated ability with one target (602.2b, 601.2c).
 fn target_ability() -> Ability<'static> {
     Ability {
+        any_player: false,
         cost: [0; 8],
         tap: false,
         mana: false,
@@ -104,6 +106,7 @@ fn target_ability() -> Ability<'static> {
 /// A mana ability paying "sacrifice a permanent" (605.3a, 118.3).
 fn sac_ability() -> Ability<'static> {
     Ability {
+        any_player: false,
         cost: [0; 8],
         tap: false,
         mana: true,

@@ -160,6 +160,9 @@ macro_rules! forward_program {
         fn has_hand_abilities(&$s) -> bool {
             $inner.has_hand_abilities()
         }
+        fn has_any_player_abilities(&$s) -> bool {
+            $inner.has_any_player_abilities()
+        }
         fn hand_abilities(&$s, card: u16, face: u8) -> u8 {
             $inner.hand_abilities(card, face)
         }

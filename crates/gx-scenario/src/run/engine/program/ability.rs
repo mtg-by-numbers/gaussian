@@ -267,6 +267,8 @@ pub(super) struct AbilityRow {
     pub(super) legs: Vec<Leg>,
     /// Zone the ability works from: 0 battlefield, `1 | 0x80` cycling in hand (CR 702.29a).
     pub(super) zone: u8,
+    /// Any player may activate it (`any-player`, CR 602.2).
+    pub(super) any_player: bool,
 }
 
 /// Routine ids of activated abilities: `ABILITY_ROUTINES + row * 8 + i`,
@@ -387,6 +389,10 @@ fn ability_row(a: &Activated, ids: &mut Ids, mutation: Mutation) -> Result<Abili
             }),
     );
     legs.extend(words::legs(a, ids, mutation)?);
+    let mana = mana_ability_of(&ops, !targets.is_empty(), loyalty_bit, mutation);
+    if mana && a.any_player {
+        return Err("any-player: a mana ability stays its controller's (CR 605.3)".into());
+    }
     Ok(AbilityRow {
         cost: pips(
             if mutation == Mutation::ActivationCostDropped {
@@ -397,12 +403,13 @@ fn ability_row(a: &Activated, ids: &mut Ids, mutation: Mutation) -> Result<Abili
             false,
         )?,
         tap: a.tap && mutation != Mutation::TapSymbolDropped,
-        mana: mana_ability_of(&ops, !targets.is_empty(), loyalty_bit, mutation),
+        mana,
         consts: words::pool(adds, &a.aim.filters, ids, mutation)?,
         regs: regs_of(Some(&a.does)),
         ops,
         legs,
         zone: 0,
+        any_player: a.any_player,
         targets,
         timing: if (a.sorcery
             && !loyalty_drop_timing

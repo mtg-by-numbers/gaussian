@@ -174,6 +174,7 @@ fn the_activation_over_the_starting_life_is_a_flagged_requires_leg() {
                 parts: vec![CostPart::Tap],
             },
             limits: Limits {
+                any_player: false,
                 sorcery: true,
                 once_each_turn: false,
                 cond: Some(ActCond::LifeAtLeastAboveStart(7)),

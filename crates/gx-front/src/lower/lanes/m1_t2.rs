@@ -29,7 +29,7 @@
 //! release reduction, so it refuses. A conditional reduction, two reductions,
 //! a coloured reduction or any other modifier refuses by name.
 //!
-//! Every other limit (`activators`, `keyword`, `once`) keeps the shared
+//! Every other limit (`keyword`, `once`; `activators` is `lower::activators`) keeps the shared
 //! lowering's refusal: this lane answers only a limits node that carries a
 //! condition or a modifier.
 
@@ -117,7 +117,8 @@ fn limits(l: &Value) -> Answer<Limits> {
 /// lane does not lower.
 fn limits_node(l: Option<&Value>) -> Result<Limits, Refusal> {
     let l = l.unwrap_or(&Value::Null);
-    if !(null(l.get("activators")) && null(l.get("keyword")) && is_false(l.get("once"))) {
+    let any_player = crate::lower::activators::any_player(l)?;
+    if !(null(l.get("keyword")) && is_false(l.get("once"))) {
         return Err(shape("activation limits"));
     }
     let cond = match l.get("condition") {
@@ -135,6 +136,7 @@ fn limits_node(l: Option<&Value>) -> Result<Limits, Refusal> {
         sorcery: matches!(l.get("sorcery"), Some(Value::Bool(true))),
         once_each_turn: matches!(l.get("once_each_turn"), Some(Value::Bool(true))),
         cond,
+        any_player,
     })
 }
 

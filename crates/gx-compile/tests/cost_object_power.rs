@@ -85,6 +85,7 @@ fn activated(cost: Cost, body: Body) -> Card {
         abilities: vec![Ability::Activated {
             cost,
             limits: Limits {
+                any_player: false,
                 sorcery: false,
                 once_each_turn: false,
                 cond: None,
