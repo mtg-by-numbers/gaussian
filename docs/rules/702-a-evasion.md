@@ -11,17 +11,7 @@ Design: [combat](../hld/10-combat.md#algorithms),
 
 ## Mechanism
 
-```mermaid
-flowchart LR
-  KW[keyword in IR] --> CO["gx-compile::keyword"]
-  CO --> AF["AttackForbid: defender"]
-  CO --> BF["BlockForbid: flying, intimidate, landwalk,<br/>shadow, horsemanship, fear"]
-  CO --> PB["permission or flag:<br/>haste, reach, vigilance"]
-  AF & BF --> G[solver pair graph: arc removed]
-  PB --> F["candidate filter, flying mask, tap step"]
-  G --> D[DeclareAttackers / DeclareBlockers options]
-  F --> D
-```
+![Flow for CR 702 from keyword in IR to DeclareAttackers / DeclareBlockers options: 8 boxes, coloured steps, decisions and stores.](img/702-a-evasion-1.svg)
 
 | Facet | Read | Written |
 |---|---|---|

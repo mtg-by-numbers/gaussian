@@ -12,17 +12,7 @@ Saga). Terms: [glossary](../glossary.md).
 
 ## Mechanism
 
-```mermaid
-flowchart LR
-  subgraph store[store]
-    PD[("seat DESIGNATION")]
-    OD[("object DESIGNATION")]
-  end
-  CK[Sba seat checks] -->|"Designate, SetFace"| store
-  store --> G1[gated ce entries]
-  store --> G2[gated trig_index entries]
-  store --> G3[legal restriction]
-```
+![Flow for CR 702 from seat DESIGNATION to legal restriction: 7 boxes, coloured steps, decisions and stores.](img/702-b-state-1.svg)
 
 Seat designations: the city's blessing, enduring story, speed (0 to 4) and
 day or night. Object designations: sector, solved, harnessed. The seat checks
@@ -30,15 +20,7 @@ are ascend, storied, start your engines!, space sculptor and the day and night
 immediate pass; gated entries cover max speed, the solved static and
 trigger, infinity and the solved activated restriction.
 
-```mermaid
-flowchart LR
-  SB[Sba seat check] --> Q{"ten permanents, no blessing?"}
-  Q -- yes --> A["act: Designate"]
-  A --> D[(DESIGNATION)]
-  D -.->|set dirty| CE[ce entry]
-  CE -->|"refresh on read"| CH[chars]
-  A --> TR[after-write triggers]
-```
+![Flow for CR 702 from Sba seat check to after-write triggers: 7 boxes, coloured steps, decisions and stores.](img/702-b-state-2.svg)
 
 The `Designate` goes through `act`'s four phases. `emit` only sets the
 dirty bit; the `ce` entries gated on the blessing (702.131d) refresh when
@@ -128,13 +110,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "State group: keywords (of 10) each engine names"
-  x-axis ["gorge all ids follow", "Forge Keyword", "XMage class", "phase.rs Keyword"]
-  y-axis "keywords" 0 --> 10
-  bar [8, 5, 5, 5]
-```
+![State group: keywords (of 10) each engine names: gorge all ids follow 8, Forge Keyword 5, XMage class 5, phase.rs Keyword 5.](img/702-b-state-3.svg)
 
 The low counts are not gaps: day and night, solved, max speed and infinity
 are often held as game or card state rather than as keywords.

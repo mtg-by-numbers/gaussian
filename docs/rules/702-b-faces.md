@@ -12,26 +12,9 @@ none adds a run-time mechanism of its own. Design: also
 
 ## Mechanism
 
-```mermaid
-flowchart LR
-  KW[keyword in IR] --> CO["gx-compile::keyword"]
-  CO --> CA["cast_as value<br/>fused, prototype, transformed, face-down"]
-  CO --> AL["alternative cost<br/>bestow, mutate, MTMtE"]
-  CA --> FT[("face table row<br/>gx-compile::layout")]
-  AL --> BB["bestowed face:<br/>face 1 row, SetFace back"]
-  AL --> PL[(pile record:<br/>Merge event)]
-  CO --> FD["face-down profile: disguise<br/>2/2, ward 2"]
-  FT & BB & PL & FD --> CH[chars view]
-```
+![Flow for CR 702 from keyword in IR to chars view: 9 boxes, coloured steps, decisions and stores.](img/702-b-faces-1.svg)
 
-```mermaid
-stateDiagram-v2
-  [*] --> BestowedSpell: cast bestowed
-  BestowedSpell --> BestowedAura: resolves, target legal
-  BestowedSpell --> Creature: target illegal (702.103e)
-  BestowedAura --> Creature: unattached or illegally attached (702.103f), not the graveyard
-  BestowedAura --> Creature: phases in unattached (702.103g)
-```
+![Flow for CR 702 from BestowedSpell to Creature: 3 boxes, coloured steps, decisions and stores.](img/702-b-faces-2.svg)
 
 | Facet | Read | Written |
 |---|---|---|
@@ -98,17 +81,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "Faces group: keywords (of 6) each engine names"
-  x-axis ["gorge all ids follow", "Forge Keyword", "XMage class", "phase.rs Keyword"]
-  y-axis "keywords" 0 --> 6
-  bar [5, 6, 5, 6]
-```
+![Faces group: keywords (of 6) each engine names: gorge all ids follow 5, Forge Keyword 6, XMage class 5, phase.rs Keyword 6.](img/702-b-faces-3.svg)
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | [`mutatePlaceAsk`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/mutate.go), [`resolveMutate`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/mutate.go), [`bestowCost`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/bestow.go) | follows 24 of 31 ids, deviates 1, partial 3 | Mutate: the over-or-under placement deviates (702.140c); the merged permanent takes the top card and all abilities but only some trigger kinds of the cards under it (702.140d-f). Bestow and disguise follow. |
+| gorge | [`mutatePlaceAsk`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/mutate.go), [`resolveMutate`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/mutate.go), [`bestowCost`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/bestow.go) | follows 21 of 31 ids, partial 6, deviates 1 | Mutate: the over-or-under placement deviates (702.140c); the merged permanent takes the top card and all abilities but only some trigger kinds of the cards under it (702.140d-f). Bestow and disguise follow. |
 | Forge | [merged-card transform](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/card/Card.java#L679) | mutate partial; merge model correct | A mutated permanent keeps its merged cards as a list on the host card; transforming the permanent flips every transformable component with one new timestamp, as 731 and 712 ask. How triggers of the under cards are kept was not read. |
 | XMage | [`PermanentImpl.mutate`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/permanent/PermanentImpl.java#L749), [`applyMutate`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/permanent/PermanentImpl.java#L776) | mutate partial | The mutating card is moved to the outside-the-game zone and its abilities are copied onto the existing permanent; when placed over, the top card's name, cost, colour and types are copied over the permanent's own fields. The pile exists only as id lists, so the cards under it are not on the battlefield as CR 731 describes. |
 | phase.rs | [`AlternativeCastKeyword::Mutate`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/game_state.rs#L12413) | not established | Mutate, bestow, prototype and More Than Meets the Eye are alternative-cast variants in one enum; the merge path was not read. |

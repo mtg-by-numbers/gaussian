@@ -11,16 +11,7 @@ Terms: [glossary](../glossary.md).
 
 ## Mechanism
 
-```mermaid
-flowchart LR
-  IR["keyword N in IR<br/>(one per instance)"] --> CO["gx-compile::keyword"]
-  CO --> TE["trig_index entry:<br/>event kind + subject filter + condition"]
-  CO -. some .-> ER["enters replacement:<br/>counters (fading, modular, graft, vanishing)"]
-  CO -. some .-> LK["linked-ability record:<br/>haunt, champion, hideaway, soulbond"]
-  EV["events: StepBegin, DeclareAttackers,<br/>DeclareBlockers, Cast, ZoneMove, DamageDealt"] --> TE
-  TE --> TO["TriggerOrder frame, then the stack"]
-  TO --> RS["Resolve: the keyword's routine,<br/>N read from its operand"]
-```
+![Flow for CR 702 from keyword N in IR (one per instance) to Resolve: the keyword's routine, N read from its operand: 8 boxes, coloured steps, decisions and stores.](img/702-a-triggered-1.svg)
 
 | Facet | Read | Written |
 |---|---|---|

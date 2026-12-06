@@ -13,17 +13,7 @@ Terms: [glossary](../glossary.md).
 
 ## Mechanism
 
-```mermaid
-flowchart TB
-  subgraph pre[Before the game]
-    DL[deck list + sideboard] --> FC{"gx-prog::format<br/>pairing kinds match?<br/>identity union subset?"}
-    DL --> CP{"companion condition<br/>filter over starting deck"}
-  end
-  FC -->|yes| CZ["control::game setup:<br/>two commander indexes"]
-  CP -->|holds| OG[("outside-the-game slot<br/>revealed companion")]
-  OG --> SA["special action at Priority:<br/>pay 3, sorcery timing"]
-  SA --> HAND["hand: now a game object"]
-```
+![Flow for CR 702 from deck list + sideboard to hand: now a game object: 7 boxes, coloured steps, decisions and stores.](img/702-b-multiplayer-1.svg)
 
 | Facet | Read | Written |
 |---|---|---|
@@ -71,13 +61,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "Multiplayer group: keywords (of 3) each engine names"
-  x-axis ["gorge all ids follow", "Forge Keyword", "XMage class", "phase.rs Keyword"]
-  y-axis "keywords" 0 --> 3
-  bar [0, 3, 2, 2]
-```
+![Multiplayer group: keywords (of 3) each engine names: gorge all ids follow 0, Forge Keyword 3, XMage class 2, phase.rs Keyword 2.](img/702-b-multiplayer-2.svg)
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|

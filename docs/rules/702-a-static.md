@@ -12,22 +12,7 @@ targeting. Design: [IR, program and filters](../hld/02-ir-program-filters.md),
 
 ## Mechanism
 
-```mermaid
-flowchart LR
-  IR[keyword in IR] --> CO["gx-compile::keyword"]
-  CO --> TF["TargetForbid check<br/>hexproof, shroud, protection"]
-  CO --> AT["attach filter<br/>enchant, protection"]
-  CO --> RP["prevention replacement<br/>protection"]
-  CO --> BF["BlockForbid<br/>protection"]
-  CO --> TR["trigger<br/>ward"]
-  CO --> LG["legal check<br/>split second"]
-  CO --> CDA["layer 4 CDA<br/>changeling"]
-  CO --> ST["status + untap TBA<br/>phasing"]
-  TF --> TG[gx-core::target]
-  AT --> SB[control::sba 704.5m, n]
-  RP --> RI[repl_index]
-  TR --> TI[trig_index]
-```
+![Flow for CR 702 from keyword in IR to trig_index: 14 boxes, coloured steps, decisions and stores.](img/702-a-static-1.svg)
 
 | Facet | Read | Written |
 |---|---|---|
