@@ -20,7 +20,7 @@ func (c *canonGame) unencodable(format string, args ...any) {
 
 // handle poses and answers one gorge decision that is not internal.
 func (c *canonGame) handle(d *decision.Decision) {
-	if c.shapePick(d) {
+	if c.trigAnswer(d) || c.shapePick(d) {
 		return
 	}
 	switch d.Kind {
@@ -573,6 +573,7 @@ func (c *canonGame) triggerOrder(d *decision.Decision) {
 		remaining[i] = i
 	}
 	var order []int
+	plan := c.trigPlanBegin()
 	for len(remaining) > 0 && !c.stopped {
 		cands := make([]cand, 0, len(remaining))
 		occ := make(map[uint16]uint16, len(remaining))
@@ -596,6 +597,7 @@ func (c *canonGame) triggerOrder(d *decision.Decision) {
 				break
 			}
 		}
+		c.planPlacement(d, plan, order, remaining)
 	}
 	if !c.stopped {
 		c.choose(d, order...)

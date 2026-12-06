@@ -408,6 +408,13 @@ func (c *canonGame) isCastChoose(d *decision.Decision) bool {
 // is in progress; Pack(ORDER, triggerSourceRef, 0, 0, ownerFlag) for target
 // and mode choices while a triggered ability is put on the stack; 0 otherwise.
 func (c *canonGame) purpose(d *decision.Decision) uint64 {
+	if p := c.trigPosing(); p != nil { // gap G7: posed as placed (canon_trigplan.go)
+		c.ctxAct, c.ctxSrc, c.ctxStackTop = 0, 0, 0
+		if p.src == 0 {
+			return 0
+		}
+		return xcanon.Pack(xcanon.ActOrder, c.ref(p.src), 0, 0, c.ownerFlags(p.src))
+	}
 	if c.e != nil && (rules.TapePosed(c.e) || c.e.Suspended()) {
 		c.ctxAct, c.ctxSrc, c.ctxStackTop = 0, 0, 0
 		return 0
@@ -569,6 +576,10 @@ func (c *canonGame) submit(d *decision.Decision, in decision.Intent) bool {
 
 // choose answers d with the given option indices.
 func (c *canonGame) choose(d *decision.Decision, idx ...int) bool {
+	if p := c.trigPosing(); p != nil { // a clone's ask: record (canon_trigplan.go)
+		p.rec, p.recOK = append([]int(nil), idx...), true
+		return true
+	}
 	return c.submit(d, decision.Intent{Seq: d.Seq, Player: d.Player, Choices: idx})
 }
 
