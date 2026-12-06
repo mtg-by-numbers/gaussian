@@ -514,6 +514,7 @@ where
     if !combat
         && !inherent_dmg
         && !siege_rem
+        && !crate::trigger::madness::any(pcx.prog, rows)
         && snaps.is_empty()
         && listen::unheard(&*g, &mut *d, pcx.prog, rows)
     {
@@ -610,6 +611,7 @@ where
             if let Some(watch) = siege_watch.filter(|w| w.any()) {
                 crate::trigger::siege::pend_defeated::<J, L, G>(g, d, log, watch, batch)?;
             }
+            crate::trigger::madness::pend_exiled::<J, L, G>(g, d, log, pcx.prog, (rows, batch))?;
             Ok(())
         })();
         tri.map_err(ActError::Trigger)?;

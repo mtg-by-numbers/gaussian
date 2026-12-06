@@ -1,0 +1,56 @@
+# Four seats. "After resolving, a madness spell goes to the zone it would
+# normally go to" (CR 702.35c): a spell cast for its madness cost is not
+# exiled when it leaves the stack, unlike a flashback spell. A real creature
+# card with "Discard a card: this gets +1/+1 until end of turn" (Oracle id
+# 64aa732c-d939-48c7-b1d6-c73fa1eedb40) is the discard outlet. A real instant
+# with "deals 3 damage to any target" and madness {R} (Oracle id
+# f07bd49d-8e71-4d56-be2a-638514011318) is discarded, exiled and cast for {R}
+# at p2 (CR 702.35a, 702.35b); it resolves and goes to p1's graveyard.
+scenario a-real-madness-spell-resolves-into-the-graveyard
+cites 702.35c
+source cr-rule 702.35c
+seats 4
+format commander
+tag keyword madness oracle
+def "Pit Hound" oracle 64aa732c-d939-48c7-b1d6-c73fa1eedb40
+def "Hot Temper" oracle f07bd49d-8e71-4d56-be2a-638514011318
+
+[setup]
+card p1 battlefield "Pit Hound" as @hound
+card p1 hand "Hot Temper" as @temper
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @hound discard @temper
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+p1 choose target p2
+
+[expect]
+new-object @temper
+zone @temper stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+zone @temper graveyard

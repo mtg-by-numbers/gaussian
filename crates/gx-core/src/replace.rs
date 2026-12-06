@@ -593,7 +593,7 @@ pub fn rewrite<G: EmitStore + ?Sized>(
             }
             result::MODIFIED
         }
-        routine::EXILE_RIDER => {
+        routine::EXILE_RIDER | routine::MADNESS => {
             if let Some(to) = redirect_zone(g, &ev, u16::from(crate::exec::zone_code::EXILE)) {
                 set(rows, ev.with_c(pack_dest(to, Pos::Top)));
             }

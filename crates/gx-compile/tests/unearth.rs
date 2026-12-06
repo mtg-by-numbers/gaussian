@@ -89,3 +89,47 @@ fn unearth_with_x_refuses() {
         Some("engine:unearth cost")
     );
 }
+
+/// A creature card with madness `m` and nothing else.
+fn mad(m: ManaCost) -> Card {
+    Card {
+        types: vec![CardType::Creature],
+        abilities: vec![Ability::Keyword(Keyword::Madness(m))],
+        ..Card::default()
+    }
+}
+
+/// CR 702.35a, 702.35b: madness is the discard replacement of the card
+/// itself wherever it is, and the cost its trigger casts for; no ability row.
+#[test]
+fn madness_is_a_discard_replacement_and_a_cost() {
+    use gx_compile::cycling::madness;
+    use gx_compile::replace::{filter, kind};
+    let row = layout::compile(&mad(one_black()), &Subtypes::default()).expect("compiles");
+    assert!(row.abilities.is_empty());
+    let m = row.madness.expect("the madness cost");
+    assert_eq!(m[2], 1);
+    assert_eq!(m[gx_prog::spell::GENERIC], 1);
+    let [d] = row.repl.as_slice() else {
+        panic!("one replacement definition");
+    };
+    assert_eq!(d.kind, kind::ZONE_MOVE);
+    assert_eq!(d.zq, madness::TO_GRAVEYARD);
+    assert_eq!(d.qualifier, madness::DISCARDED);
+    assert_eq!(d.affected, filter::SELF_ANYWHERE);
+    assert_eq!(d.routine >> 12, u16::from(madness::MADNESS));
+}
+
+#[test]
+fn madness_with_x_refuses() {
+    let m = ManaCost {
+        x: 1,
+        ..one_black()
+    };
+    assert_eq!(
+        layout::compile(&mad(m), &Subtypes::default())
+            .err()
+            .as_deref(),
+        Some("engine:madness cost")
+    );
+}

@@ -28,7 +28,7 @@ use gx_view::sba_cand::{self, counter};
 pub use crate::marks::routine::SIEGE_DEFEAT;
 
 /// Encoded 1-clause filter matching an object in the exile zone (`zone == EXILE`).
-const EXILE_FILTER: [u32; 10] = {
+pub(super) const EXILE_FILTER: [u32; 10] = {
     let mask = 0xFFu128 << sig::ZONE;
     let want = (zone_bit::EXILE as u128) << sig::ZONE;
     [

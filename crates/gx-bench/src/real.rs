@@ -485,6 +485,12 @@ impl Program for RealBook {
         let card = self.dfc.row_of(card, f);
         self.casting.of_card(card)
     }
+    fn has_madness(&self) -> bool {
+        self.casting.any_madness()
+    }
+    fn madness_cost(&self, card: u16, f: u8) -> Option<gx_prog::spell::Pips> {
+        self.casting.madness(self.dfc.row_of(card, f))
+    }
     fn has_restricted_mana(&self) -> bool {
         self.mana.any()
     }

@@ -139,13 +139,18 @@ pub(crate) fn object_operand(o: &ObjRef, t: &mut Text<'_>) -> Result<String, Ref
 }
 
 /// The first part of the routine's next table entry: one entry per
-/// `ADD_EFFECT` and per `DELAY` (a delayed trigger's row, `routine::delayed_trigger`)
-/// emitted so far, in [`crate::walk::all`] order.
+/// `ADD_EFFECT`, per `DELAY` (a delayed trigger's row, `routine::delayed_trigger`)
+/// and per `REFLEX` (a reflexive trigger's row, `routine::reflexive`) emitted
+/// so far, in [`crate::walk::all`] order.
 pub(crate) fn next_part(t: &Text<'_>) -> Result<usize, Refusal> {
     let k = t
         .lines
         .iter()
-        .filter(|l| l.starts_with("ADD_EFFECT") || l.starts_with("DELAY"))
+        .filter(|l| {
+            ["ADD_EFFECT", "DELAY", "REFLEX"]
+                .iter()
+                .any(|p| l.starts_with(p))
+        })
         .count();
     if k >= MAX_EFFECTS {
         return Err("engine:effect count".into());
@@ -400,7 +405,11 @@ pub(crate) fn table_with(
 ) -> Result<Table, Refusal> {
     let mut t = Table::new();
     for e in crate::walk::all(&b.effects) {
-        if t.len() == MAX_EFFECTS && matches!(e, Effect::Continuous(_) | Effect::DelayedTrigger(_))
+        if t.len() == MAX_EFFECTS
+            && matches!(
+                e,
+                Effect::Continuous(_) | Effect::DelayedTrigger(_) | Effect::Reflexive { .. }
+            )
         {
             return Err("engine:effect count".into());
         }
@@ -420,6 +429,14 @@ pub(crate) fn table_with(
                 body: d.body.clone(),
             };
             let k = crate::layout::granted::compile(&a, st, granted)?;
+            t.push(vec![EffectPart {
+                op: Op::GrantTrigger(k),
+                from_regs: false,
+            }]);
+        }
+        // CR 603.12: a reflexive trigger's row, put by `REFLEX` alone.
+        if let Effect::Reflexive { body, .. } = e {
+            let k = crate::routine::reflexive::row(body, st, granted)?;
             t.push(vec![EffectPart {
                 op: Op::GrantTrigger(k),
                 from_regs: false,

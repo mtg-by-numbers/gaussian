@@ -32,6 +32,7 @@ use gx_ir::filter::{ObjRef, ObjSet, PlayerRef};
 use gx_ir::library::{Chosen, Library};
 use gx_ir::scoped::{ScopeZone, Scoped};
 
+pub mod madness;
 pub mod unearth;
 
 /// `AbilityRow.zone` of an ability a hand works (CR 113.6b); 0 is the battlefield.

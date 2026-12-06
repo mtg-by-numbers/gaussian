@@ -61,6 +61,10 @@ pub mod cast_flag {
     /// they are. "You may cast" is [`MAY`](Self::MAY)'s job, not this bit's
     /// (`MAY | ONE` is not built).
     pub const ONE: u16 = 64;
+    /// Cast by paying its madness cost rather than its mana cost (CR
+    /// 702.35a, 702.35b): the madness trigger's cast of the card it exiled
+    /// (`trigger::madness`), cast-as mode `control::cast::origin::MADNESS`.
+    pub const MADNESS: u16 = 128;
     /// `ExecError::Cast`'s `face` when the card has two or more castable
     /// faces (CR 709.3, 716.3, 712.8b): `mode` is then the mask of them over
     /// `control::resolve::begin_cast::options_of`, which the `Resolve` frame

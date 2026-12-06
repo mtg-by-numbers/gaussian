@@ -85,14 +85,50 @@ fn play_hidden_compiles() {
 }
 
 #[test]
-fn reflexive_refuses() {
+fn reflexive_refuses_with_no_instruction_before_it() {
+    // A reflexive trigger names the instruction right before it (CR 603.12).
     assert_eq!(
         refusal(Effect::Reflexive {
             after: 0,
             body: Box::new(Body::default()),
         }),
-        "engine:reflexive not built"
+        "compile:reflexive index"
     );
+}
+
+#[test]
+fn reflexive_after_a_payment_compiles_to_a_guarded_reflex() {
+    // Cards chunk 12: "you may pay 2 life. When you do, ..." puts the trigger
+    // only when the payment's register says it was paid (CR 603.12, 118.12).
+    let pay = gx_ir::pay::Pay {
+        cost: gx_ir::cost::Cost {
+            parts: vec![gx_ir::cost::CostPart::PayLife(gx_ir::value::Value::Fixed(
+                2,
+            ))],
+        },
+    };
+    let body = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::May(vec![
+            Effect::PayMust(Box::new(pay)),
+            Effect::Reflexive {
+                after: 0,
+                body: Box::new(Body::default()),
+            },
+        ])],
+    };
+    let c = compile(&body, &Subtypes::default()).expect("the reflexive trigger compiles");
+    let ops: Vec<Opcode> = c
+        .ops
+        .iter()
+        .filter_map(|&w| Instr::decode(w).ok().map(|i| i.op))
+        .collect();
+    let at = ops
+        .iter()
+        .position(|&o| o == Opcode::Reflex)
+        .expect("REFLEX");
+    assert_eq!(ops.get(at - 2), Some(&Opcode::JumpIf), "{ops:?}");
+    assert_eq!(ops.get(at - 1), Some(&Opcode::Jump), "{ops:?}");
 }
 
 #[test]
