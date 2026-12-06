@@ -9,7 +9,9 @@
 #![forbid(unsafe_code)]
 
 pub mod file;
+pub mod fixed;
 pub mod kit;
+pub mod mlp;
 pub mod model;
 pub mod net;
 pub mod tool;
