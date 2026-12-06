@@ -15,6 +15,7 @@
 7. Every CR id a comment or test under crates/ cites ("CR 601.2a", "CR 104.2a; 104.4a") is
    an id at the pin. Ids in 713 to 733, the groups the 2026-11-06 pin renumbered, are
    printed for review and never fail, unless CR_REVIEWED_IDS lists them as checked.
+   The same holds for a "CR <id>" cite on a page under docs/hld/ or docs/rules/ (#2723); it fails.
 8. Walls of text and long open tables (rule 2, prose_check.py): report only, the
    count per page, worst first. `--prose` lists every finding.
 9. No open table over five rows outside a closed fold, but the page's main table
@@ -130,6 +131,27 @@ def cr_cites():
     return fails, old
 
 
+def doc_cite_problems(texts):
+    """Failures for "CR <id>" cites in docs pages ({rel: text}) whose id is not at the pin."""
+    fails = []
+    for rel, text in sorted(texts.items()):
+        for n, line in enumerate(text.splitlines(), 1):
+            for m in CR_CITE.finditer(line):
+                for rid in re.findall(CID, m.group(1)):
+                    if rid not in POS:
+                        fails.append(f"{rel}:{n}: CR {rid} is not an id at the pin")
+    return fails
+
+
+def doc_cites():
+    """doc_cite_problems over docs/hld/**/*.md and docs/rules/**/*.md."""
+    texts = {}
+    for sub in ("hld", "rules"):
+        for path in glob.glob(os.path.join(ROOT, "docs", sub, "**", "*.md"), recursive=True):
+            texts[os.path.relpath(path, ROOT)] = open(path, encoding="utf-8").read()
+    return doc_cite_problems(texts)
+
+
 def main():
     only = [a for a in sys.argv[1:] if not a.startswith("--")]
     fails, warns = [], []
@@ -201,6 +223,8 @@ def main():
     # 7. CR ids cited under crates/ exist at the pin (W4-19).
     cr_fails, cr_old = cr_cites()
     fails += cr_fails
+    # 7b. CR ids cited in docs/hld and docs/rules exist at the pin (#2723).
+    fails += doc_cites()
     nlab = sum(1 for w in warns if "diagram label" in w)
     nhome = len(warns) - nlab
     print(f"homed {len(seen)}/{total} CR ids; {len(fails)} problems; {nlab} long diagram labels; {nhome} homes not in the module map")
