@@ -1,7 +1,8 @@
 //! (c) Fairness, end to end: what the searching seat cannot see cannot change
 //! what the search does, in every world it builds.
 //!
-//! For every root, three decision seeds and three permutations of the
+//! For every arm of `arms` (a `Config` each; every arm chunk adds its row),
+//! every root, its seeds and three permutations of the
 //! identities hidden from the searching seat — each owner's hidden slots
 //! permuted among themselves, the header generator overwritten and the hidden
 //! links rewritten (SR3B's `P(R)`) — the `Outcome` is identical. The negative
@@ -13,7 +14,8 @@
 //! is never read through the unedited position's cache.
 
 use gx_search::sim::flat::{Outcome, Searcher};
-use gx_search::sim::{Config, Never, Root, SearchCtx};
+use gx_search::sim::leaf::{Leaf, Weights};
+use gx_search::sim::{Config, Never, Root, SearchCtx, Settle};
 
 use super::perm;
 use super::roots;
@@ -24,11 +26,43 @@ const PERMS: u64 = 3;
 /// simulation plays, not how many it plays.
 const SIMS: u32 = 32;
 
-fn cfg() -> Config {
-    Config {
+/// The arms the property is checked under (evalmix plan 3.4): a name, a
+/// `Config` and its seeds. The first row is the default: every seed, and the
+/// negative control. The others run one seed.
+fn arms() -> [(&'static str, Config, &'static [u64]); 3] {
+    let base = Config {
         sims: SIMS,
         ..Config::DEFAULT
-    }
+    };
+    [
+        ("default", base, &SEEDS),
+        (
+            "held worlds, skip",
+            Config {
+                worlds: 4,
+                skip_pass: true,
+                ..base
+            },
+            &SEEDS[..1],
+        ),
+        (
+            "counted leaf, turn settle",
+            Config {
+                leaf: Leaf::Weighted(Weights::COUNTED),
+                leaf_settle: Settle::Turns(1),
+                ..base
+            },
+            &SEEDS[..1],
+        ),
+    ]
+}
+
+/// Every (arm index, arm, config, seed) run, arm by arm.
+fn runs() -> impl Iterator<Item = (usize, &'static str, Config, u64)> {
+    arms()
+        .into_iter()
+        .enumerate()
+        .flat_map(|(a, (arm, cfg, seeds))| seeds.iter().map(move |&seed| (a, arm, cfg, seed)))
 }
 
 #[test]
@@ -36,17 +70,16 @@ fn what_the_searching_seat_cannot_see_cannot_change_the_outcome() {
     let Some(fx) = roots::build() else {
         return;
     };
-    let cfg = cfg();
     let mut s = Searcher::new(fx.program());
     let mut known_moved = 0;
     let mut hidden_cases = 0;
     for (i, r) in fx.roots.iter().enumerate() {
         let seat = r.dec.answerer;
         let d = perm::fresh();
-        for &seed in &SEEDS {
+        for (a, arm, cfg, seed) in runs() {
             let root = Root::new(&r.g, &d, fx.program(), r.dec, &r.codes);
             let straight = s.run(&root, &SearchCtx { seed }, &cfg, &mut Never);
-            assert!(straight.sims > 0, "root {i}: no simulations");
+            assert!(straight.sims > 0, "{arm}: root {i}: no simulations");
             for k in 0..PERMS {
                 let p = perm::perturb(&r.g, seat, k);
                 let root = Root::new(&p, &d, fx.program(), r.dec, &r.codes);
@@ -54,10 +87,13 @@ fn what_the_searching_seat_cannot_see_cannot_change_the_outcome() {
                 hidden_cases += 1;
                 assert_eq!(
                     straight, hidden,
-                    "root {i} ({}), seat {seat}, seed {seed:#x}, permutation {k}: \
+                    "{arm}: root {i} ({}), seat {seat}, seed {seed:#x}, permutation {k}: \
                      the outcome moved with what the seat cannot see",
                     r.label
                 );
+            }
+            if a > 0 {
+                continue;
             }
             let known = perm::perturb_known(&r.g, seat);
             let root = Root::new(&known, &d, fx.program(), r.dec, &r.codes);
@@ -68,10 +104,10 @@ fn what_the_searching_seat_cannot_see_cannot_change_the_outcome() {
         }
     }
     eprintln!(
-        "sim: (c) {} roots x {} seeds x {PERMS} hidden permutations = {hidden_cases} cases, 0 differences; \
-         the known permutation moved {known_moved} of {} outcomes",
+        "sim: (c) {} roots x {} arm seeds x {PERMS} hidden permutations = {hidden_cases} cases, 0 differences; \
+         the known permutation moved {known_moved} of {} default outcomes",
         fx.roots.len(),
-        SEEDS.len(),
+        runs().count(),
         fx.roots.len() * SEEDS.len(),
     );
     assert!(
