@@ -218,6 +218,9 @@ pub struct Row {
     /// How many of `triggers` the face prints: those from this index on were
     /// granted by its statics (CR 113.10) and are served by routine only.
     pub own_triggers: u8,
+    /// How many of `abilities`, at its end, its statics and effects grant
+    /// (CR 113.10, 113.10a): served by routine only, never as the face's own.
+    pub granted_abilities: u8,
     /// Static abilities, in order (CR 604; [`crate::statics`]).
     pub statics: crate::statics::Rows,
     /// Token faces its routines create (CR 111.3; [`crate::tokens`]).

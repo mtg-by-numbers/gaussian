@@ -1,0 +1,50 @@
+# An added activated ability keeps its activation instructions (CR 113.10a),
+# and only the controller of the object that has it may activate it (CR
+# 602.2). A real Aura: enchanted creature has "{B}: This creature gets +1/+1
+# until end of turn" (Oracle id f3f2db4b-4a07-453c-ae18-aeec0adc8d3d). p1's
+# Aura enchants p2's 2/2: p1 is not offered the ability, p2 is, and p2's
+# activation pumps the creature.
+scenario a-real-aura-grants-an-ability-its-creatures-controller-activates
+cites 113.10a
+source cr-rule 113.10a
+seats 4
+format commander
+tag activate layers grant oracle multiplayer
+def "Night Pact" oracle f3f2db4b-4a07-453c-ae18-aeec0adc8d3d
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Ash Bear" as @host
+card p1 battlefield "Ash Bear" as @mine
+card p1 battlefield "Night Pact" attached @host as @pact
+mana p1 {B}{B}
+mana p2 {B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @host
+not-offered activate @mine
+not-offered activate @pact
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority main1
+offered activate @host
+
+[actions]
+p2 activate @host
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stats @host 3 3
+stats @mine 2 2

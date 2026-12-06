@@ -13,6 +13,8 @@ use super::bar::Bar;
 use super::{hand, operand, pay, plain, try_ready_in, walk};
 use crate::control::{Ctx, GameStore, StepError};
 use crate::legal::{Sink, code};
+use gx_view::act_sets;
+use gx_view::derive::Buffer;
 
 /// Appends `seat`'s activations of class `cls` (`class::MANA` for mana
 /// abilities, `class::ACTIVATE` for the rest; `paying` lists mana abilities
@@ -109,21 +111,25 @@ fn list_except_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
             return Ok(true);
         }
         let prog = cx.env.derive.prog;
-        // `ability_of` is `face_of` then `prog.ability`; the face is read once.
-        let Some((card, face)) = plain::face_of(cx.g, &*cx.d, prog, slot) else {
-            return Ok(true);
-        };
+        // `ability_of` is `face_of` then `ability_at`; the face is read once.
+        // A face-down permanent has none of its own, only granted ones.
+        let at = plain::face_of(cx.g, &*cx.d, prog, slot);
+        let (card, face) = at.unwrap_or((0, u8::MAX));
         while want != 0 {
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
             let key = plain::key(card, face, i);
             // A plain mana ability (see `plain`), decoded now or before: ready
-            // is `{T}`, and `bars` is `bars_plain`.
+            // is `{T}`, and `bars` is `bars_plain`. Only a printed one is
+            // memoised: a granted one's index names no face's ability.
             if !(mana_class && memo.get(key).is_some()) {
-                let Some(ab) = prog.ability(card, face, i) else {
+                let printed = at.and_then(|(c, f)| prog.ability(c, f, i));
+                let own = printed.is_some();
+                let granted = || act_sets::ability_at(prog, &cx.d.view(), at, slot.into(), i);
+                let Some(ab) = printed.or_else(granted) else {
                     break;
                 };
-                if !(mana_class && plain::is_plain(prog, &ab)) {
+                if !(mana_class && own && plain::is_plain(prog, &ab)) {
                     if ab.mana == mana_class
                         && !bar.bars(slot, &ab)
                         && try_ready_in(cx, seat, slot, &ab, paying, &mut af)?

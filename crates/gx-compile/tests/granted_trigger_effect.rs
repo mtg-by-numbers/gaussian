@@ -133,18 +133,3 @@ fn a_granted_dies_trigger_compiles() {
     assert_eq!(r.triggers.len(), 1);
     assert_eq!(r.triggers[0].on, On::Die);
 }
-
-#[test]
-fn a_granted_activated_ability_still_refuses() {
-    let a = Ability::Activated {
-        cost: gx_ir::cost::Cost::default(),
-        limits: gx_ir::ability::Limits::default(),
-        body: Body::default(),
-    };
-    let e = compile(
-        &card(CardType::Instant, vec![gains(a)]),
-        &Subtypes::default(),
-    )
-    .expect_err("refused");
-    assert_eq!(e, "engine:granted ability kind");
-}

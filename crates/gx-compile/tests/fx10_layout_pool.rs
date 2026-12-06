@@ -131,12 +131,21 @@ fn every_row_carries_its_own_ability_tables() {
                     off_before += usize::from(now | choice_bits(&l.card) != want);
                 }
                 let want = expected(&l.card, &st);
+                let own_ab = row.abilities.len() - usize::from(row.granted_abilities);
                 let got: Vec<(String, String)> = row
                     .tokens
                     .abilities
                     .iter()
                     .zip(&row.effects.abilities)
-                    .map(|(t, e)| (format!("{t:?}"), format!("{e:?}")))
+                    // The granted rows after the card's own carry their own
+                    // tables (CR 113.10a; `granted_ability.rs`).
+                    .take(own_ab)
+                    .map(|(t, e)| {
+                        (
+                            format!("{t:?}"),
+                            format!("{:?}", unrebased(e, &row, own_ab)),
+                        )
+                    })
                     .collect();
                 let aligned = row.tokens.abilities.len() == row.abilities.len()
                     && row.effects.abilities.len() == row.abilities.len()
@@ -157,6 +166,25 @@ fn every_row_carries_its_own_ability_tables() {
     // face by face above; the count grows as more lands compile.
     assert!(faces > 0, "no face compiled");
     assert_eq!(bad, 0, "faces whose row tables are not their ability's");
+}
+
+/// An effect table as `effects::rows` numbers its grant parts: before
+/// `layout::compile` rebases them past the card's own triggers and abilities.
+fn unrebased(
+    t: &gx_compile::effects::Table,
+    row: &gx_compile::layout::Row,
+    own_ab: usize,
+) -> gx_compile::effects::Table {
+    use gx_compile::statics::Op;
+    let mut t = t.clone();
+    for p in t.iter_mut().flatten() {
+        match &mut p.op {
+            Op::GrantTrigger(k) => *k -= row.own_triggers,
+            Op::GrantActivated(k) => *k -= own_ab as u8,
+            _ => {}
+        }
+    }
+    t
 }
 
 /// The WUBRG bits of the basic land types in `subtypes` (CR 305.6): the

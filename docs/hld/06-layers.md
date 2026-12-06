@@ -227,6 +227,18 @@ it past the card's printed triggers, numbered before the card's static grants.
 The effect record holds the part until cleanup (CR 514.2), after which the
 walk no longer records the grant.
 
+A granted activated ability (CR 113.10a) rides the same chain: a layer-6
+`GrantActivated` part records its routine exactly as `GrantTrigger` does, and
+the two are told apart by the program window that serves the routine
+(`trigger_by_routine` or `ability_by_routine`), so `trig_index` skips it and
+`act_sets` reads it. An object's activated abilities are one index space: the
+face's printed ones `0..own`, then its granted ones `own + j` in chain order;
+under `LOST_ALL` only the printed bits clear, because the walk already dropped
+the grants applied before the removal. A ninth index is a counted
+`sba_cand` capacity stall. The card's own row holds a granted ability's row
+after its printed ones (`Row::granted_abilities`); `Program::ability` serves
+only the printed ones, `ability_by_routine` all of them.
+
 ![LKI spill pool header, 8 bytes](img/06-lki-spill-pool.svg)
 
 ![LkiSpill, 16 bytes](img/06-lki-spill.svg)

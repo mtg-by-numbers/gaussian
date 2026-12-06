@@ -1,46 +1,96 @@
-//! `Change::GrantAbility` (CR 613.1f, 113.10) of an activated ability has no
-//! routine to serve yet: a static refuses by name, `engine:granted ability
-//! kind`, and an effect that grants one refuses the same.
+//! `Change::GrantAbility` (CR 613.1f, 113.10, 113.10a) of an activated
+//! ability: a static or an effect that grants one compiles its row after the
+//! card's own abilities, named by a layer-6 `GrantActivated` part; the row is
+//! served by routine only (`Row::granted_abilities`). A static with no card
+//! list to hold the row, a granted mana ability (CR 605.1a, not built) and a
+//! ninth ability refuse by name.
+//!
+//! The cards are invented IR: no card text.
 
 gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::compile;
-use gx_compile::statics::row;
+use gx_compile::statics::{Op, row};
 use gx_ir::ability::{Ability, Limits};
 use gx_ir::card::Card;
 use gx_ir::change::Change;
 use gx_ir::continuous::Continuous;
-use gx_ir::cost::Cost;
-use gx_ir::effect::{Body, Effect, Players, Recipient, Target, TargetKind};
-use gx_ir::filter::{CardType, Filter, ObjSet, Zone};
+use gx_ir::cost::{Cost, CostPart};
+use gx_ir::effect::{Body, Effect, Mana, Players, Recipient, Target, TargetKind};
+use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::statics::{Scope, StaticAbility};
+use gx_ir::value::Value;
 
-fn grant() -> Change {
-    Change::GrantAbility(Box::new(Ability::Activated {
-        cost: Cost::default(),
+/// "{T}: you gain 1 life", or with `mana` "{T}: add {G}".
+fn tap_ability(mana: bool) -> Ability {
+    let effect = if mana {
+        Effect::AddMana(vec![(Mana::G, 1)])
+    } else {
+        Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(1))
+    };
+    Ability::Activated {
+        cost: Cost {
+            parts: vec![CostPart::Tap],
+        },
         limits: Limits::default(),
-        body: Body::default(),
-    }))
+        body: Body {
+            targets: Vec::new(),
+            effects: vec![effect],
+        },
+    }
 }
 
-#[test]
-fn a_static_grant_refuses_by_name() {
-    let s = StaticAbility {
+fn grant(a: Ability) -> Change {
+    Change::GrantAbility(Box::new(a))
+}
+
+fn creatures_have(a: Ability) -> StaticAbility {
+    StaticAbility {
         scope: Scope::Objects(ObjSet::Zone {
             zone: Zone::Battlefield,
             players: None,
             filter: Filter::Type(CardType::Creature),
         }),
-        changes: vec![grant()],
+        changes: vec![grant(a)],
         cond: None,
-    };
+    }
+}
+
+fn creature(abilities: Vec<Ability>) -> Card {
+    Card {
+        types: vec![CardType::Creature],
+        abilities,
+        ..Card::default()
+    }
+}
+
+#[test]
+fn a_static_grant_with_no_card_list_refuses_by_name() {
+    let s = creatures_have(tap_ability(false));
     let e = row(&s, &Subtypes::default(), &mut Vec::new()).expect_err("refused");
     assert_eq!(e, "engine:granted ability kind");
 }
 
 #[test]
-fn an_effect_grant_refuses_by_name() {
+fn a_static_grant_compiles_after_the_cards_own_abilities() {
+    let own = tap_ability(false);
+    let card = creature(vec![
+        own,
+        Ability::Static(creatures_have(tap_ability(false))),
+    ]);
+    let r = compile(&card, &Subtypes::default()).expect("compiles");
+    assert_eq!(r.abilities.len(), 2);
+    assert_eq!(r.granted_abilities, 1);
+    assert_eq!(r.statics[0].parts[0].op, Op::GrantActivated(1));
+    assert!(r.abilities[1].tap && !r.abilities[1].mana);
+    // Every per-ability table lines up with the ability list.
+    assert_eq!(r.effects.abilities.len(), 2);
+    assert_eq!(r.tokens.abilities.len(), 2);
+}
+
+#[test]
+fn an_effect_grant_compiles_onto_the_ability_list() {
     let card = Card {
         types: vec![CardType::Instant],
         abilities: vec![Ability::Spell(Body {
@@ -51,12 +101,30 @@ fn an_effect_grant_refuses_by_name() {
             }],
             effects: vec![Effect::Continuous(Continuous {
                 duration: gx_ir::continuous::Duration::EndOfTurn,
-                changes: vec![grant()],
+                changes: vec![grant(tap_ability(false))],
                 on: Recipient::Target(0),
             })],
         })],
         ..Card::default()
     };
+    let r = compile(&card, &Subtypes::default()).expect("compiles");
+    assert_eq!(r.abilities.len(), 1);
+    assert_eq!(r.granted_abilities, 1);
+    let ops: Vec<Op> = r.effects.spell.iter().flatten().map(|p| p.op).collect();
+    assert_eq!(ops, vec![Op::GrantActivated(0)]);
+}
+
+#[test]
+fn a_granted_mana_ability_refuses_by_name() {
+    let card = creature(vec![Ability::Static(creatures_have(tap_ability(true)))]);
     let e = compile(&card, &Subtypes::default()).expect_err("refused");
-    assert_eq!(e, "engine:granted ability kind");
+    assert_eq!(e, "engine:granted mana ability");
+}
+
+#[test]
+fn own_and_granted_abilities_past_eight_refuse_by_name() {
+    let mut abilities: Vec<Ability> = (0..8).map(|_| tap_ability(false)).collect();
+    abilities.push(Ability::Static(creatures_have(tap_ability(false))));
+    let e = compile(&creature(abilities), &Subtypes::default()).expect_err("refused");
+    assert_eq!(e, "engine:granted abilities");
 }

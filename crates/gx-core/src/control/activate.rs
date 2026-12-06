@@ -133,11 +133,8 @@ pub const fn split(arg: u32) -> (u16, u8) {
     ((arg >> 8) as u16, arg as u8)
 }
 
-/// Ability `i` of the permanent in `slot`, read from the face
-/// [`chars::ability_face`] names: none face down (CR 708.2a), a copy's
-/// copiable values (707.2, 613.2a), a transformed permanent's back
-/// (712.6d). The caller has pulled `chars` (`each`, [`may_activate`]); with
-/// no copy effect in the game only the store's slot is read.
+/// Ability `i` of the permanent in `slot` (`act_sets::ability_at`): the face's, or past
+/// them a granted one (CR 708.2a, 707.2, 712.6d, 113.10a). The caller has pulled `chars`.
 pub(crate) fn ability_of<'p, G: EmitStore, D: Buffer + ?Sized>(
     g: &mut G,
     d: &D,
@@ -145,8 +142,8 @@ pub(crate) fn ability_of<'p, G: EmitStore, D: Buffer + ?Sized>(
     slot: u16,
     i: u8,
 ) -> Option<Ability<'p>> {
-    let (card, face) = plain::face_of(g, d, prog, slot)?;
-    prog.ability(card, face, i)
+    let face = plain::face_of(g, d, prog, slot);
+    act_sets::ability_at(prog, &d.view(), face, slot.into(), i)
 }
 
 /// Words in a slot bitset at the largest layout.
@@ -174,8 +171,9 @@ fn try_may_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     Ok(r.slots
         .get(slot as usize)
         .is_some_and(|s| s.zone == bf && s.status & status::PHASED_OUT == 0)
-        && chars::get(&v, slot as usize)
-            .is_some_and(|e| e.controller() == seat && e.flags & ch_flag::LOST_ALL == 0))
+        && chars::get(&v, slot as usize).is_some_and(|e| {
+            e.controller() == seat && (e.flags & ch_flag::LOST_ALL == 0 || e.granted != 0)
+        }))
 }
 
 /// The set bits of `set`, ascending.

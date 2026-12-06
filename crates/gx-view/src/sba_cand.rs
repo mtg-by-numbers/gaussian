@@ -385,13 +385,17 @@ const OWED: usize = 2;
 struct ActPut<'a, 'p> {
     sets: Option<ActSets<'a>>,
     prog: &'p dyn Program,
+    /// A slot passed the activated-ability index space (a capacity stall).
+    stall: bool,
 }
 
 impl ActPut<'_, '_> {
     /// Rewrites slot `si`'s membership.
     fn put(&mut self, f: &Facts<'_>, v: &View<'_>, si: usize) {
         if let Some(a) = self.sets.as_mut() {
-            a.put(si, act_sets::classify(f, v, self.prog, si));
+            let c = act_sets::try_classify(f, v, self.prog, si);
+            self.stall |= c.is_err();
+            a.put(si, c.ok().flatten());
             a.put_face_down(si, act_sets::is_face_down(f, si));
         }
     }
@@ -401,7 +405,9 @@ impl ActPut<'_, '_> {
         if let Some(a) = self.sets.as_mut() {
             a.clear();
             for si in 0..s {
-                a.add(si, act_sets::classify(f, v, self.prog, si));
+                let c = act_sets::try_classify(f, v, self.prog, si);
+                self.stall |= c.is_err();
+                a.add(si, c.ok().flatten());
                 a.add_face_down(si, act_sets::is_face_down(f, si));
             }
         }
@@ -418,7 +424,7 @@ fn retest_changed(
     dr: &mut gx_state::event::DerivedRegions<'_>,
     take: FacetSet,
     v: &View<'_>,
-    (lay, prog, mut act, live): (Layout, &dyn Program, ActPut<'_, '_>, &mut u32),
+    (lay, prog, act, live): (Layout, &dyn Program, &mut ActPut<'_, '_>, &mut u32),
 ) -> (u32, bool) {
     let (mut tested, mut legend) = (0u32, false);
     // A slot can only have been in a group while the LEGEND summary bit says
@@ -495,16 +501,18 @@ fn refresh_objects(
         repl_index: &[],
         mana_potential: &[],
         chars: &*r.parts.chars,
-        chars_spill: &[],
+        // `act_sets::try_classify` reads the granted abilities (CR 113.10a).
+        chars_spill: &*r.parts.chars_spill,
         ce_entries: &[],
         trig_index: &[],
-        // `act_sets::classify` reads a copy's face (CR 707.2).
+        // `act_sets::try_classify` reads a copy's face (CR 707.2).
         ce_orders: &*r.parts.ce_orders,
     };
     let legend_at = lay.seat(SEAT_CHECKS);
     let mut act = ActPut {
         sets: ActSets::new(&mut *r.parts.mana_potential, r.parts.n, s),
         prog: r.prog,
+        stall: false,
     };
     let mut live = if r.full {
         0
@@ -540,7 +548,7 @@ fn refresh_objects(
             &mut r.parts.dr,
             take,
             &v,
-            (lay, r.prog, act, &mut live),
+            (lay, r.prog, &mut act, &mut live),
         );
         if seat_left_dirty {
             tested +=
@@ -548,6 +556,9 @@ fn refresh_objects(
         }
         (tested, now || seat_left_dirty)
     };
+    if act.stall {
+        return Err(DeriveError::Capacity(crate::derive::ViewId::SbaCand));
+    }
     let sc = &mut *r.parts.sba_cand;
     let ret = lay.obj(obj::COMMANDER_RETURN);
     let held = live & (1 << obj::COMMANDER_RETURN) != 0;

@@ -249,7 +249,7 @@ fn parts(
                 // A granted triggered ability (CR 113.10, 611.2a): it compiles onto the
                 // card's granted list and the part names it (rebased by `granted::finish`).
                 Change::GrantAbility(a) => EffectPart {
-                    op: Op::GrantTrigger(crate::layout::granted::compile(&a, st, granted)?),
+                    op: crate::layout::granted::grant(&a, st, granted)?,
                     from_regs: false,
                 },
                 // Layers 4 and 7b from a linked card (seam M1Z-3): built by M1Z-5.

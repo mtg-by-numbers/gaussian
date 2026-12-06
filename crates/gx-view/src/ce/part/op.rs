@@ -85,6 +85,14 @@ pub enum Op {
     /// fires it (CR 603.3a); [`crate::chars`] records it in the walk and
     /// [`crate::trig_index`] lists it with the member as source.
     GrantTrigger,
+    /// Layer 6: the member is granted the activated ability whose effect
+    /// routine is `arg` (CR 113.10, 113.10a, 613.1f). The routine is served by
+    /// [`super::Program::ability_by_routine`] and never by the granting card's
+    /// own [`ability`](super::Program::ability), so only the member's
+    /// controller activates it (CR 602.2); [`crate::chars`] records it in the
+    /// same chain as a granted trigger, and [`crate::act_sets`] indexes it
+    /// after the member's printed abilities.
+    GrantActivated,
 }
 
 /// Bit 18 of a count `arg` ([`Op::SetPtCount`], [`Op::ModPtCount`]): count
@@ -171,7 +179,7 @@ impl Op {
     /// walk records it, so `chars` rewrites the spill pool only when the
     /// header bit or the pool says it must.
     pub const fn is_grant_op(self) -> bool {
-        matches!(self, Self::GrantTrigger)
+        matches!(self, Self::GrantTrigger | Self::GrantActivated)
     }
 
     /// Whether this op writes power or toughness in layer 7 (CR 613.4).
