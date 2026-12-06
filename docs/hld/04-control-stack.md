@@ -595,6 +595,39 @@ and new holders, and no `chars`, `ce` or index entry moves.
 
 </details>
 
+## Worked example: a cast across a decision
+
+A rules engine spends most of its life waiting for a player. When it asks
+"which target?" halfway through a cast, something must remember where the cast
+was. Forge and XMage keep that on the host call stack, which cannot be forked,
+saved or shipped to another process; gorge keeps it in `Engine` fields outside
+the saved state. A frame is bytes: a fork is a `memcpy`, a blob carries it, and
+undo truncates it.
+
+![A decision pushes Cast and Choose frames, hands the seat a legal list, then pops Choose and resumes Cast at its pc.](img/04-decision.svg)
+
+The seat applies; `control` pushes `Cast`, then `Choose`, builds the legal list
+in `Scratch` and answers with a decision. On the next `apply` the chosen index
+reads the list, `Choose` pops and `Cast` resumes at its pc.
+
+<details>
+<summary>Full numbers: what must survive a decision, 6 rows</summary>
+
+| What must survive a decision | Where it lives |
+|---|---|
+| which procedure, and where in it | frame kind and pc |
+| a routine's registers | the `Resolve` frame, 8 registers |
+| a staged event batch waiting on a replacement choice | the `Replace` frame, 16 B per event |
+| an SBA action list waiting on the legend rule | the `Sba` frame's bitsets |
+| the open undo mark | the store's mark buffer |
+| the legal list | nowhere: `Scratch` is rebuilt, the tag detects a miss |
+
+</details>
+
+Nothing in `Scratch` survives a decision ([D2](00-decisions.md)); everything
+that must is store bytes, so the control stack's capacity is fixed at build (see
+[Data](#data)).
+
 ## How the reference engines do it
 
 gorge's statuses for this topic's turn and priority groups (`refs.py --stats`):

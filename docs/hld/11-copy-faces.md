@@ -375,6 +375,61 @@ patch's `refs` equals the count of its holders (LKI records included) found by a
 
 </details>
 
+## Worked example: a card with more than one face
+
+A transform card has two faces, an Adventure card is a creature with a spell cut into it, a split card
+is two spells on one card. The engine stores each as rows: a layout code (`gx-ir` `Layout`), then one
+characteristics row per face. A card in play is a slot with a **face byte** (which row is up) and a few
+status bits. Nothing is copied: a transform is one `SetFace` event that flips the face and gives the same
+object a new timestamp (CR 712.15, 613.7g).
+
+| Layout | Rows | CR |
+|---|---|---|
+| Split | face 0 both halves combined, 1 and 2 the halves | 709.3, 709.4 |
+| Modal double-faced | front, back; either may be cast or played | 712.8b, 712.9 |
+| Transforming | front, back; back only on the battlefield | 712.2, 712.6 |
+| Adventure | face 0 the creature, face 1 the inset spell | 716.1 |
+| Prototype | face 0 normal, face 1 the prototype values | 719.1 |
+
+The same card must be one thing in a hand and another on the stack. Layer 0 of the `chars` walk reads
+the slot's face byte (the table under "Algorithms"), and a cast writes that byte from the cast operand
+(slot, cast mode, face). A card with several castable faces lists one cast action per face, through
+`options(layout)` in `gx-core/src/control/cast/faces.rs`, which returns up to three (face, mode) pairs
+for Adventure, split and the other multi-face layouts, so a bot sees "cast the creature" and "cast the Adventure" as two options. A
+transformed permanent shows its back face but keeps its front face's mana value (712.6d); a face-down one
+shows a profile instead of any face (708.2). Casting transformed (712.8a) and entering transformed
+(712.11a) ride the zone move; every other move resets the face.
+
+**What a copy copies, in plain words.** A copy effect (CR 707.2, 613.2a) makes an object's copiable values
+those of another object as that effect began; later changes to the original do not reach it. The values are
+the source's after layer 1: name, cost, types, colours, keywords, power, toughness and which face's abilities
+it has. Not copied: the zone, controller, counters, status or anything layers 2 to 7 added. A copy of a copy
+copies what the first copy copied (707.3), a source that has left is read from its last-known information, and a
+copy of a transformed permanent copies the face that is up. Two copy effects apply in timestamp order, so the
+later wins. Copying a spell is not a layer: the stack gets a new object whose base value is the original's, with
+the original's choices and targets duplicated, and it is not cast (707.10). The same chain for abilities an
+effect grants (CR 113.10) is in [06](06-layers.md#granted-abilities).
+
+![An Adventure card is cast as its inset, waits in exile, then is cast from exile as the creature.](img/11-adventure.svg)
+
+The Adventure card in the figure follows "An Adventure resolves into exile" above: cast as the inset
+(716.3b), resolved into exile "on an adventure" with the seat's `adventures` count raised (716.3d), then
+cast from exile as the creature (716.4), after which any later move clears the mark.
+
+<details>
+<summary>Which layouts lower from real cards</summary>
+
+The front end's gate is `judge_as` and `judge_card` in `gx-front/src/lower.rs` and `lower/faces.rs`
+(read at `0d7724f32`). It lets a face through when the layout is normal, Class, Case, Prototype or Saga,
+or when the face is one side of a double-faced card judged as a whole, and `faces.rs` lowers the Adventure
+and split shapes; any other layout is refused with `Layout::<name>`. The count of real cards each family frees is the card ledger's to keep, not this page's.
+
+- Layout codes: `crates/gx-ir/src/card.rs`, `crates/gx-view/src/ce/part/codes.rs`.
+- Face byte and layer 0: `crates/gx-view/src/chars/copy.rs`; `SetFace`, cast modes and move carries: `crates/gx-state/src/event/emit/faces.rs`.
+- Cast listing by face: `crates/gx-core/src/control/cast/faces.rs`; land play: `crates/gx-core/src/control/land.rs`; Adventure into exile: `crates/gx-core/src/control/resolve.rs`.
+
+</details>
+
 ## How the reference engines do it
 
 ![gorge rows by copy, face and merge rule group, coloured by status.](img/11-gorge-copy-groups.svg)

@@ -157,7 +157,7 @@ How each number is kept:
 | Kind | Kept by | Check |
 |---|---|---|
 | bench pages ([how fast](README.md), [methods and data](methods.md)) | `tools/bench/page.py` from the four JSON files | `page.py --check` |
-| [article 09](../blog/09-search-copy-undo-playout.md), [article 11](../blog/11-anatomy-of-a-reference-server.md) | `tools/bench/article_charts.py`, into `<!-- gen:... -->` blocks and `docs/blog/img/` | `article_charts.py --check`, run by `page.py --check`; it also fails when a design page no longer states a constant the article quotes |
+| [article 09](../blog/09-search-copy-undo-playout.md), [17: worked example](../hld/17-wire-protocol.md#worked-example-the-life-of-one-answer) | `tools/bench/article_charts.py`, into `<!-- gen:... -->` blocks and `docs/blog/img/` and `docs/hld/img/` | `article_charts.py --check`, run by `page.py --check`; it also fails when a design page no longer states a constant the article quotes |
 | [policy cost](../policy-cost.md) | `tools/bench/policy_cost_page.py` from [`bench-policy-cost.json`](../hld/spec/bench-policy-cost.json) (a `policy_cost.py` run, adopted with `--publish`), into `<!-- gen:... -->` blocks and `docs/img/policy-cost.svg` | `policy_cost_page.py --check`, run by `page.py --check` |
 | a baseline row quoted in prose or an article | a `pin` comment pair around the value (syntax in the docstring of `tools/bench/prose_pins.py`), checked against [`history.json`](history.json); `now` pins are rewritten by `page.py` | `prose_pins.py --check`, run by `page.py --check` |
 | [analytics](../analytics.md), [roadmap](../roadmap.md) | `tools/analytics/analytics.py`, `tools/site/roadmap.py` (the speed measure through a `from` rule) | their own `--check` |

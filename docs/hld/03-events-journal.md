@@ -812,6 +812,120 @@ such a change is detected with high probability, not with certainty.
 
 </details>
 
+## Worked example: one door, one cast
+
+This traces a cast through the door in plain words; the spec is above. `emit` is the only function
+that takes `&mut` to a store facet (D4); `act` does the probing around it, and `emit` itself never
+probes, derives or suspends.
+
+<figure class="strip"><ol>
+<li><b>op</b><span>proposes events</span></li>
+<li><b>act</b><span>probes repl_index for replacements</span></li>
+<li class="hi"><b>emit, per event</b><span>journal, fold, set dirty, bump generations</span></li>
+<li><b>act</b><span>observes trig_index for triggers</span></li>
+</ol><figcaption>Only emit writes the store; act does the probing and the observing around it.</figcaption></figure>
+
+Events that happen at once share an event-batch id (D5), and a batch runs four phases: replace the
+whole batch (a choice copies it into a `Replace` frame, since nothing in `Scratch` survives a
+decision), probe the look-back triggers on the state before, emit every member, probe the
+after-write triggers on the state after ([Event batches](#event-batches)).
+
+<figure class="strip"><ol>
+<li><b>Cast opens a mark</b><span>CR 601.2a</span></li>
+<li class="hi"><b>Each emit saves prior bytes</b><span>into the store's mark buffer; full is a capacity stall</span></li>
+<li><b>Legal at 601.2i?</b><span>yes: CastCommitted closes the mark; no: roll back</span></li>
+</ol><figcaption>A cast can be undone until it is legal: its mark keeps every byte the cast overwrote.</figcaption></figure>
+
+The cast costs the bytes it wrote, typically 5 to 40 events. The mark buffer is a store region, so a
+fork mid-cast carries the open mark. Rollback may not undo what CR 733.1 says stays: `keep` records
+are re-emitted in order after the restore, and random results replay as `Tape` rows. Overflow is
+`CapacityExceeded{undo}`, counted, with no fork fallback.
+
+The journal mode is a type parameter `J: Journal`, so search and benches pay only for the open mark
+and the same code serves undo and replay:
+
+| Journal mode | Keeps beyond the open mark | Cost with no mark open |
+|---|---|---|
+| `NoJournal` | nothing | one branch per event |
+| `Undo` | marks the caller opens (search undoes a transition in place) | one branch per event |
+| `Full` | every event in the `Full` ring | 16 bytes and a hash step per event |
+
+The `Full` ring ([`log.rs`](https://github.com/mtg-by-numbers/gaussian/blob/0d7724f32/crates/gx-log/src/log.rs),
+`RING_ROWS`) is 32,768 rows, 512 KiB, allocated once when the log is built (measured at `0d7724f32`),
+so appending, marking and rollback allocate nothing. N is at least the 2,792 events one open mark can
+hold plus four busy four-seat rounds, and the chain hash keeps folding across wraps. Against gorge, which hashes with SHA-256 per event, replays
+random results from the seed and undoes with a compensating event, gaussian folds about 12 integer
+operations per row, records `Chance` and `Shuffle` results (`Tape` replays them) and undoes with the mark.
+
+## Worked example: what happened this turn
+
+Many cards ask a question about the turn so far: "if you gained life this turn", "the first time you
+draw each turn", "if this creature dealt damage this turn". There is no single history table. The
+placement rule (D-ARCH1) sends each fact to a home by its shape.
+
+![Each this-turn fact lives where its shape fits, from one byte per seat to a 128-byte history row.](img/03-placement.svg)
+
+| Fact shape | Home | Cleared | Why |
+|---|---|---|---|
+| a count per seat, this turn | the seat's history row: 64 `u16` tallies, 128 B (512 B at four seats) | `TurnBegin` zeroes ids 0 to 47, keeping the commander-cast count (CR 903.8) | hot and dense, one sweep clears it |
+| a mask per attacker | the combat header: one byte per seat (4 B at four seats) | `TurnBegin` | already open during combat |
+| one object, this turn, any width | a links-pool row under a per-turn id (8 B a row, S/2 rows, 2,560 B at four seats) | `clear_turn_marks` frees every live per-turn row | no per-object field |
+| one object, the life of the object, 8 bits | the facts word (8 B a slot, 5,120 B at four seats) | a zone move keeps only the fields marked carried | read without a scan |
+
+The byte counts are the ledger's ([01](01-store-identity-zones.md#byte-ledger)), and each tally id's writer is in
+[01](01-store-identity-zones.md#records). Every tally write is a saturating add inside `emit`'s fold, so it is
+journalled and undone with the rest of the turn. The sweep reads each seat's 48 tallies as 12 words and skips a zero word.
+
+**Combat.** Declaring an attack ORs the defender's bit into the attacker's byte of the combat header;
+"if you attacked this turn" tests that the controller's byte is non-zero (`attacked_this_turn`,
+`trigger/cond.rs`). History ids 48 to 63 are reserved for such facts and nothing writes them.
+
+**Per-object marks.** The per-turn class is the id range `0x7E00-0x7EFF` of one registry (`gx-core/src/marks.rs`).
+Id `0x7E02` on a source holds the seat mask it dealt combat damage to; each combat damage row's settlement
+rewrites the row, so a second recipient adds a bit. Id `0x7E03` on a card holds the seat that may cast it until the turn
+ends. A once-each-turn key sets bit 15 on the routine id and stores the turn number; the sweep frees a key whose turn is not
+the current one. When the pool is empty the sweep tests one bitmap word and emits nothing, so a quiet game pays nothing.
+The cost of the links choice is a linear scan of used rows on read, which is why a hot read belongs in a counter or the facts word.
+
+<details>
+<summary>Worked example: "the first time you draw each turn", from card text to a counter</summary>
+
+<figure class="strip"><ol>
+<li><b>Card text</b><span>"the first time you draw each turn"</span></li>
+<li><b>Compile</b><span>layout/nth.rs picks DRAWS = id 2</span></li>
+<li><b>Program row</b><span>Cond TALLY_NTH, id in the filter slot</span></li>
+<li class="hi"><b>Match</b><span>trigger/cond.rs: history[seat][id] equals the value</span></li>
+<li><b>Store</b><span>the seat's history row, u16 x 64; the draw's move event adds 1</span></li>
+</ol><figcaption>"The first time you draw this turn" compiles to a read of one counter in the seat's history row.</figcaption></figure>
+
+Three condition kinds read history. `TALLY_NTH` is "the nth time this turn"; `TURN_HISTORY` compares a
+tally with a number ("if a creature died this turn"); `ATTACKED_THIS_TURN` is raid, "at least one" or "none"
+only. For `TALLY_NTH` the compiler maps a draw to tally id 2 and a first life gain to id 0, and refuses every other "each turn" count
+by name (`engine:nth each turn`, `engine:nth life gain`); "during each of your turns" rides on the id as a flag. At match time the
+trigger code reads `history[controller][id]` after the event's own fold, so a first draw sees a count of 1. A compiled
+program reads any id with the `GET_TALLY` opcode, which bounds-checks it against 64.
+
+The front end reaches the same row through `Expr::TurnHistory` (one seat's tally, or the sum over every seat) and
+`Cond::OpponentHistory` (some opponent still in the game passes a comparison); the measures are the `History` enum in
+`gx-ir/src/arith.rs`, and a shape with no home refuses by name, for example `engine:turn history over opponents`.
+Per-object marks have their own readers: `damage_seats` scans the used link rows for the source, and the cast listing asks
+`any_mark` for the cast-this-turn id.
+
+</details>
+
+<details>
+<summary>Where it lives</summary>
+
+- `crates/gx-state/src/event.rs` (tally ids), `event/emit/seats.rs` (`fold_tally`), `event/emit/control.rs` (turn clear), `event/emit/combat.rs` (attacked mask)
+- `crates/gx-core/src/act/tally.rs` (the move tallies), `marks.rs` (link id registry, `damage_seats`), `control/activate/costs/loyalty.rs` (`clear_turn_marks`)
+- `crates/gx-state/src/facts.rs` (facts word fields), `docs/hld/layouts/01-slot-facts.toml`
+- `crates/gx-core/src/trigger/cond.rs` (`tally_nth`), `crates/gx-compile/src/layout/nth.rs`
+
+</details>
+
+Not built: per-object this-turn marks for saddled, crewed, blocked and became-a-target (the registry holds
+damage, cast-this-turn, read-ahead, play-permit and mode marks), and a history measure for "spells cast this turn" and for attackers.
+
 ## How the reference engines do it
 
 ![Event kinds declared per engine, gaussian highlighted.](img/03-event-kinds.svg)

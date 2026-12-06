@@ -1,5 +1,5 @@
 // The gorge adapter against gaussian's canonical decision conformance fixtures
-// (tools/xengine/parity/golden/decisions.tsv, design docs/hld/27-canon-contract.md):
+// (tools/xengine/parity/golden/decisions.tsv, design docs/hld/26-policies.md#canonical-decisions):
 // each row with a gorge decision is posed through canonGame.handle, and the first
 // canonical decision written must have the row's kind and options. The fixture
 // is read through GX_GOLDEN_DIR like internal/xcanon's golden tests.

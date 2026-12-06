@@ -140,7 +140,7 @@ A bot is seated by its name in `gx_policy::registry`, and the name works in thre
 | a paired comparison | `--candidate <name> --field hbot` on the `pair` driver (part 2) |
 
 `hbot` is the default bot. The usual way to write a new one is to wrap `hbot` and own only
-the decisions you care about. [Writing a bot](../bot-authors.md) walks through that, and
+the decisions you care about. [Writing a bot](../bot-howto.md) walks through that, and
 [Registering a bot](../bot-howto.md) has every step, in the tree or in a crate of your own.
 
 ## 6. Nets and other engines
@@ -157,7 +157,7 @@ position is worth; the evaluator may run a net over those rows.
 objects are named by their deal position, and a hash of the visible state is taken at each
 sync point. Both engines answer with one shared policy, and a comparer names the first
 line where the two traces differ. The contract is
-[Canonical decisions](../hld/27-canon-contract.md); article 19 has the harness.
+[Canonical decisions](../hld/26-policies.md#canonical-decisions); article 19 has the harness.
 
 ## 7. What does not cross, on purpose
 

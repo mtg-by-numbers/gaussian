@@ -12,11 +12,10 @@ No parity run yet: parity figures arrive at publish time from `parity.json` and 
 
 This page is the consolidated entry point for bots, seeding, state encoding, policy cost and cross-engine parity:
 
-- **[Writing a bot](bot-authors.md):** a how-to for an outside author: a heuristic bot that inherits from the default bot, registered and played, and the evaluation interface a net or a signal plugs into.
-- **[Registering a bot and a net](bot-howto.md):** the step-by-step checklist, in the tree and from a crate of your own: the registry lines and tests, the paired harness, an encoder held to the kit, and what is still planned.
+- **[Writing a bot and registering it](bot-howto.md):** the how-to for an author, in the tree and from a crate of your own: a bot that inherits from the default bot, the registry lines and tests, the paired harness, an encoder held to the kit, the evaluation interface and what is still planned.
 - **[Policies design](hld/26-policies.md):** the `gx-policy` contract, policy-versus-driver boundary, canonical decisions and how gaussian compares with gorge.
 - **[Seeding](seeding.md):** the stateless SplitMix64 decision-seed primitive, domain-separation tags, golden vectors and instruction cost per draw.
-- **[State encoding](state-encoding.md):** exact `SeatView`, `FullView`, `rows/1` encoder blocks, option decoding and bit-level canonical decision layouts.
+- **[Encoders](hld/22-encoders.md#built-today-the-rows1-layout):** exact `SeatView`, `FullView`, `rows/1` encoder blocks and option decoding; the canonical-decision contract is in [Policies design](hld/26-policies.md#canonical-decisions).
 - **[Policy cost](policy-cost.md):** measured Callgrind instructions per decision and whole-game `Replay` differencing for each baseline.
 - **[Parity runbook](../tools/xengine/runbook.md):** commands to build all four engines and run the parity and timing suite on a quiet box.
 - **[Benchmarks](bench/README.md)** and **[methods](bench/methods.md):** whole-engine instruction counts and cross-engine speed comparisons.
@@ -58,7 +57,7 @@ The engine always holds full state and has no clairvoyant flag; the view switch 
 - **Runtime selection, never a Cargo feature:** drivers stamp `view=masked` or `view=clairvoyant` into every trace header and report.
 - **Strict isolation:** parity runs are masked-only, `gx-server` refuses clairvoyant seats at live tables, and masked and clairvoyant results are never compared as equal (clairvoyant runs are only an upper bound, a training teacher or a rules diagnostic).
 
-See [State encoding](state-encoding.md#masked-versus-clairvoyant-views) for the exact `SeatView` and `FullView` zone layouts, compile-time checks and hidden-card permutation tests.
+See [Encoders](hld/22-encoders.md#masked-versus-clairvoyant-views) for the exact `SeatView` and `FullView` zone layouts, compile-time checks and hidden-card permutation tests.
 
 ## Baselines
 
@@ -74,11 +73,11 @@ See [State encoding](state-encoding.md#masked-versus-clairvoyant-views) for the 
 | `fixed` | Keep; land precombat main; spell postcombat main; attack all; never block; 16-entry payment memory. | no | 84 | low (`SeatView` + linear option scan) |
 | `fixed-commander` | `fixed` plus cast commanders in main and up to 4 non-mana activations in postcombat main. | no | 84 | low (`SeatView` + linear option scan) |
 | `heuristic` | Mulligan to 2 to 5 lands; curve out by mana value; combat and target scoring; `tag::TIEBREAK`. | yes | 24 | moderate (pulls `chars`, scans board) |
-| `hbot` | The default bot, an `Experimental` tier port of gorge's heuristic bot stage by stage (land play, casts, attacks, a block plan), falling back to `heuristic`; [Writing a bot](bot-authors.md#2-a-bot-that-inherits-from-the-default-bot) wraps it. | yes | 432 (measured at `1f5d0c29c`) | not measured on [Policy cost](policy-cost.md) (pulls `chars`, plans blocks) |
+| `hbot` | The default bot, an `Experimental` tier port of gorge's heuristic bot stage by stage (land play, casts, attacks, a block plan), falling back to `heuristic`; [the how-to](bot-howto.md#the-example-berserk) wraps it. | yes | 432 (measured at `1f5d0c29c`) | not measured on [Policy cost](policy-cost.md) (pulls `chars`, plans blocks) |
 
 ## Write your own
 
-Implement `gx_policy::Policy` and hand your policy to any driver through `gx_policy::answer` (or `gx_policy::answer_with` when attaching an observability sink). Policies outside this repository implement the same trait against a pinned gaussian commit.
+Implement `gx_policy::Policy` and hand your policy to any driver through `gx_policy::answer` (or `gx_policy::answer_with` when attaching an observability sink). Policies outside this repository implement the same trait against a pinned gaussian commit; [the how-to](bot-howto.md#track-b-a-bot-in-your-own-crate) shows how.
 
 ```rust
 use gx_core::legal::{class, class_of};
@@ -108,11 +107,7 @@ impl Policy for LandFirst {
 // let idx = answer(&mut policy, &mut store, chars, &decision, codes, &cx);
 ```
 
-Every policy keeps three determinism rules:
-
-- **No carried RNG or ambient randomness:** draw only through `gx_policy::draw(cx, salt, bound)` using distinct salts.
-- **No allocation, clock or panic in `choose`:** drivers test policies under `gx_alloc::check::arm()`; return `0` when in doubt.
-- **Fixed-size `Clone` memory:** declare its size in `Info::memory_bytes` and clear every field in `reset(seed, seat)`.
+The determinism rules (no carried generator, no allocation, clock or panic in `choose`, fixed-size `Clone` memory) are the rows of the table above; [the how-to](bot-howto.md) seats a bot and holds it to them.
 
 ## Policy versus driver
 
@@ -141,7 +136,7 @@ No parity run yet. Once a parity run is published, this section renders four cha
 <details>
 <summary>Full numbers: canonical decision, 7 rows</summary>
 
-| Part | Summary (full 39-row bit table on [State encoding](state-encoding.md#the-canonical-decision-encoding)) |
+| Part | Summary (the code space and every question shape are in [Policies design](hld/26-policies.md#the-code-space)) |
 |---|---|
 | object ref (`u16`) | `0..=7` seats; `16 + seat*128 + pos` dealt cards; `0x4000 + n` created objects; `0xFFFF` none |
 | action (`u64`) | `act:8 \| a:16 \| b:16 \| x:16 \| flags:8`, sorted ascending; choice index is the sorted position |

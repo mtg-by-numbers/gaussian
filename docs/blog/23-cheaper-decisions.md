@@ -70,8 +70,8 @@ Code is read at `f44d59f4d` (2026-12-05). Terms are the [glossary](../glossary.m
 buffers. The **store** is the rules state itself: every card, zone, counter and life total. The
 **views**, kept in a second buffer called `derived`, are answers worked out from the store (what
 each object currently is after all effects, which triggers are listening) and refreshed only
-when someone asks. Only one function writes the store, and every write is an **event** ([One
-door](05-one-door.md)). A **decision**'s legal options are read from the store and the views.
+when someone asks. Only one function writes the store, and every write is an **event** ([the events
+and journal design](../hld/03-events-journal.md#worked-example-one-door-one-cast)). A **decision**'s legal options are read from the store and the views.
 
 So "the same game" can be stated as a claim about bytes:
 
@@ -93,7 +93,7 @@ writes. A proof only has to cover one stage's inputs and outputs, never the whol
 <details>
 <summary>Engineering notes: why the proofs stay local</summary>
 
-Only `emit` writes the store, and every write is an event ([One door](05-one-door.md)). The
+Only `emit` writes the store, and every write is an event ([events and journal](../hld/03-events-journal.md#worked-example-one-door-one-cast)). The
 views in `derived` are computed from the store and refreshed when pulled. Each must equal a
 rebuild from zero ([invariant 8](../hld/00-invariants.md)). A decision's legal list is read
 from the store and the views.
@@ -985,7 +985,7 @@ All paths at `f44d59f4d`, under `crates/`.
   [layers](../hld/06-layers.md) (`ce` and `chars` refreshes), [speed](../hld/14-speed-alloc.md)
   (the fresh mask, `verify`).
 - [Invariants](../hld/00-invariants.md) 3, 8, 9 and 12, and [how a rule is proven](../proving.md).
-- Earlier articles: [One door](05-one-door.md), [Frames, not call stacks](06-frames.md),
+- Earlier articles: [the store's one door](../hld/03-events-journal.md#worked-example-one-door-one-cast), [Worked example: a cast across a decision](../hld/04-control-stack.md#worked-example-a-cast-across-a-decision),
   [Proving the rules](07-proving-the-rules.md), and [Copy, undo or play it out](09-search-copy-undo-playout.md)
   for why a decision's cost sets the speed of self-play.
 - The target: issue [#2184](https://github.com/mtg-by-numbers/gaussian/issues/2184).

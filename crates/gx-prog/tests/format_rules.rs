@@ -280,12 +280,8 @@ const RULE_DOCS: &[(&str, &str)] = &[
         include_str!("../../../docs/rules/800-multiplayer.md"),
     ),
     (
-        "801-805-multiplayer-options.md",
-        include_str!("../../../docs/rules/801-805-multiplayer-options.md"),
-    ),
-    (
-        "806-811-multiplayer-variants.md",
-        include_str!("../../../docs/rules/806-811-multiplayer-variants.md"),
+        "800-905-not-implemented.md",
+        include_str!("../../../docs/rules/800-905-not-implemented.md"),
     ),
     (
         "900-902-casual-variants.md",
@@ -294,10 +290,6 @@ const RULE_DOCS: &[(&str, &str)] = &[
     (
         "903-commander.md",
         include_str!("../../../docs/rules/903-commander.md"),
-    ),
-    (
-        "904-905-archenemy-conspiracy.md",
-        include_str!("../../../docs/rules/904-905-archenemy-conspiracy.md"),
     ),
 ];
 

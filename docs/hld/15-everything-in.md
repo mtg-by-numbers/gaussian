@@ -19,14 +19,14 @@ or number, and a freeze test proves it. Terms: [glossary](../glossary.md).
 | Group | CR ids | Count | Rules docs that point here |
 |---|---|---:|---|
 | Planechase | 901 to 901.15c, 116.2i, 706.7, 704.6f, 800.4p | 40 | [900-902](../rules/900-902-casual-variants.md), [116-117](../rules/116-117-special-actions-priority.md), [705-706](../rules/705-706-coins-and-dice.md), [703-704](../rules/703-704-turn-and-state-based-actions.md), [800](../rules/800-multiplayer.md) |
-| Range of influence and attack direction | 801 to 801.18, 803 to 803.1b, 804 to 804.2 | 36 | [801-805](../rules/801-805-multiplayer-options.md) |
-| Two-Headed Giant | 810 to 810.11, 119.1a, 119.4a, 704.6a, 704.6b | 32 | [806-811](../rules/806-811-multiplayer-variants.md), [119](../rules/119-life.md), [703-704](../rules/703-704-turn-and-state-based-actions.md) |
-| Team variants (Team vs. Team, Emperor, Alternating Teams) | 808 to 808.5, 809 to 809.7, 811 to 811.5 | 32 | [806-811](../rules/806-811-multiplayer-variants.md) |
+| Range of influence and attack direction | 801 to 801.18, 803 to 803.1b, 804 to 804.2 | 36 | [800-905](../rules/800-905-not-implemented.md) |
+| Two-Headed Giant | 810 to 810.11, 119.1a, 119.4a, 704.6a, 704.6b | 32 | [800-905](../rules/800-905-not-implemented.md), [119](../rules/119-life.md), [703-704](../rules/703-704-turn-and-state-based-actions.md) |
+| Team variants (Team vs. Team, Emperor, Alternating Teams) | 808 to 808.5, 809 to 809.7, 811 to 811.5 | 32 | [800-905](../rules/800-905-not-implemented.md) |
 | Stickers and tickets | 123 to 123.9, 400.7m, 103.2d, 107.17, 107.17a | 31 | [122-123](../rules/122-123-counters-stickers.md), [400-408](../rules/400-408-zones.md), [100-105](../rules/100-105-general.md), [107-108](../rules/107-108-numbers-cards.md) |
-| Shared team turns | 805 to 805.10f, 117.6, 502.2a, 121.2d | 29 | [801-805](../rules/801-805-multiplayer-options.md), [116-117](../rules/116-117-special-actions-priority.md), [500-505](../rules/500-505-turn-beginning-main.md), [121](../rules/121-drawing.md) |
-| Archenemy | 904 to 904.13d, 703.4e, 704.6e, 505.3, 119.1e | 27 | [904-905](../rules/904-905-archenemy-conspiracy.md), [703-704](../rules/703-704-turn-and-state-based-actions.md), [500-505](../rules/500-505-turn-beginning-main.md), [119](../rules/119-life.md) |
-| Conspiracy and hidden agenda | 905 to 905.6, 116.2j, 103.2e, 702.106 to 702.106f | 24 | [904-905](../rules/904-905-archenemy-conspiracy.md), [116-117](../rules/116-117-special-actions-priority.md), [100-105](../rules/100-105-general.md), [702-b](../rules/702-b-multiplayer.md) |
-| Grand Melee | 807 to 807.5b | 21 | [806-811](../rules/806-811-multiplayer-variants.md) |
+| Shared team turns | 805 to 805.10f, 117.6, 502.2a, 121.2d | 29 | [800-905](../rules/800-905-not-implemented.md), [116-117](../rules/116-117-special-actions-priority.md), [500-505](../rules/500-505-turn-beginning-main.md), [121](../rules/121-drawing.md) |
+| Archenemy | 904 to 904.13d, 703.4e, 704.6e, 505.3, 119.1e | 27 | [800-905](../rules/800-905-not-implemented.md), [703-704](../rules/703-704-turn-and-state-based-actions.md), [500-505](../rules/500-505-turn-beginning-main.md), [119](../rules/119-life.md) |
+| Conspiracy and hidden agenda | 905 to 905.6, 116.2j, 103.2e, 702.106 to 702.106f | 24 | [800-905](../rules/800-905-not-implemented.md), [116-117](../rules/116-117-special-actions-priority.md), [100-105](../rules/100-105-general.md), [702-b](../rules/702-b-multiplayer.md) |
+| Grand Melee | 807 to 807.5b | 21 | [800-905](../rules/800-905-not-implemented.md) |
 | Subgames and their restarts | 730.1 to 730.6, 728.6, 728.7 | 18 | [724-730](../rules/724-730-control-designations-subgames.md) |
 | Formats and limited | 100.5, 100.7, 206.4, 315.1, 903.12b, 903.13 to 903.13g | 13 | [100-105](../rules/100-105-general.md), [200-213](../rules/200-213-parts-of-a-card.md), [311-315](../rules/311-315-nontraditional-card-types.md), [903](../rules/903-commander.md) |
 | Vanguard | 902 to 902.7, 119.1b | 11 | [900-902](../rules/900-902-casual-variants.md), [119](../rules/119-life.md) |

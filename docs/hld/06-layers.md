@@ -639,6 +639,32 @@ with `n` over the starting life total the seat facts record (`START_LIFE`,
 `gx_state::facts`, CR 611.3a, 119.1, 103.4), so both carry `FULL_WALK` and both re-walk
 `chars` when the seat's `LIFE` facet moves.
 
+### Worked example: six effects on one creature
+
+An invented 1/1 flyer, worked by hand from CR 613 and 113.10 (not measured); the grant-then-loss half is
+exercised by `scenarios/113/a-real-granted-ability-and-a-later-loss-of-all-abilities.scn`. The walk runs
+layer by layer across the objects being refreshed, in the order of "Layers and sublayers" above.
+
+<details>
+<summary>Full table: the example, layer by layer, 8 rows</summary>
+
+| Layer | What applies | The object after it |
+|---|---|---|
+| 0 | the printed face | 1/1, flying |
+| 1a | copy effect (ts 1) | 3/3, vigilance, a trigger (flying is replaced) |
+| 6 | grant (ts 2): a trigger | 3/3, vigilance, own trigger, granted trigger |
+| 6 | loses all abilities (ts 3) | 3/3, no abilities (grant dropped, 113.10b) |
+| 6 | gains haste (ts 4) | 3/3, haste only (later than the loss, 113.10c) |
+| 7b | set base P/T 0/1 (ts 5) | 0/1, haste |
+| 7c | other creatures +1/+1 (ts 0) | 1/2, haste |
+| 7c | one +1/+1 counter | 2/3, haste |
+
+</details>
+
+The copy replaces the printed values, so the flying is gone. "Loses all abilities" removes everything before it,
+including the granted trigger; the haste granted later stays. A set-base effect in 7b runs before a bonus in 7c
+even though the bonus is older.
+
 ### Read-sets and write-sets
 
 <details>
