@@ -461,7 +461,7 @@ until four real decks play whole games.
 - Printed card facts: `crates/gx-encode/src/facts.rs`; the seat view: `crates/gx-encode/src/view.rs`.
 - The default bot's attack and block arithmetic: `crates/gx-policy/src/hbot/attack.rs`, `hbot/block.rs`.
 - Decision and evaluation records (summaries, not positions): `crates/gx-policy/src/obs/records.rs`;
-  the empty evaluator: `crates/gx-infer/src/evaluator.rs`.
+  the net model trait (since renamed `Model`): `crates/gx-infer/src/model.rs`.
 - The paired harness, its arm names and its intervals: `crates/gx-search/examples/pair/`
   (`search_arm.rs`, `stats.rs`); results so far: `docs/reports/policy-ab.md`.
 

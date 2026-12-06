@@ -189,8 +189,8 @@ hidden cards, a set of named signals, and a mixer
 |---|---|---|
 | `SeatEncoder`, `Schema`, `Registry`, the conformance kit, the reference encoder `rows/1` | on main | [Encoders](hld/22-encoders.md) |
 | `NetHeader`: a net names its encoder and schema hash, checked at load | on main, types only | `crates/gx-infer/src/net.rs` |
-| Evaluator interface | an empty module; a [roadmap](roadmap.md) row | `crates/gx-infer/src/evaluator.rs` |
-| Signals, mixers, belief, the model trait, the net file format | designed | pages [24](blog/24-one-interface-for-nets.md) and [25](blog/25-belief-signals-mixing.md) |
+| `Model` trait, `Uniform`, the `gxnet/2` file and its writer | on main, no trained net; the loader is next | `crates/gx-infer/src/model.rs`, `file.rs` |
+| Signals, mixers, belief | designed | pages [24](blog/24-one-interface-for-nets.md) and [25](blog/25-belief-signals-mixing.md) |
 | Net as a search leaf and prior; `[seat.net]` and `[seat.eval]` keys | planned; roadmap rows | [roadmap](roadmap.md) |
 
 **What works today: your own encoder.** Implement `SeatEncoder`, describe its output in a
