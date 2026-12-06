@@ -1,0 +1,41 @@
+# A real creature: "When this creature enters, mill four cards. You gain 1
+# life for each creature card milled this way." p1's top four cards are four
+# real basic lands, so the four milled cards
+# hold no creature card: p1 gains nothing (CR 608.2c; the milled cards are
+# the ones in the set, CR 400.7j), and all four reach the graveyard (CR 701.17a).
+scenario a-real-mill-that-took-no-creature-card-gains-nothing
+cites 701.17a
+source cr-rule 701.17a
+seats 2
+format duel
+tag trigger zone oracle
+def "Stub Gorger" oracle 67330f45-d08c-4fe2-8ae3-8d18939c512a
+def "Stub Scout" oracle ec3911c0-686f-4c78-838d-a683eed6c01c
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Stub Gorger" as @gorger
+card p1 library "Plain Forest" as @c1
+card p1 library "Plain Forest" as @l1
+card p1 library "Plain Forest" as @c2
+card p1 library "Plain Forest" as @l2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {2}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gorger
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @c1 graveyard
+zone @l1 graveyard
+zone @c2 graveyard
+zone @l2 graveyard
+count p1 library 5
+life p1 20

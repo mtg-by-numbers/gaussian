@@ -204,6 +204,38 @@ impl Exec<'_> {
             .is_some_and(|b| b & (1 << (si % 8)) != 0)
     }
 
+    /// The next member of set register `reg` in library order (seat 0's top
+    /// card first), after the `*k` library cards already visited; `*k` moves
+    /// past the one returned.
+    fn library_member<G: EmitStore + ?Sized>(g: &mut G, reg: usize, k: &mut usize) -> Option<u32> {
+        let n = g.regions().n;
+        let mut seen = 0usize;
+        for s in 0..n {
+            let mut j = 0;
+            loop {
+                let (si, incarnation) = {
+                    let r = g.regions();
+                    let lib = zone::segment(r.order, r.zones, r.index, zone::library(s));
+                    let Some(&si) = lib.get(j) else { break };
+                    (si, r.slots.get(usize::from(si))?.incarnation)
+                };
+                j += 1;
+                seen += 1;
+                if seen > *k && Self::has(g, reg, usize::from(si)) {
+                    *k = seen;
+                    return Some(
+                        ObjRef {
+                            slot: si,
+                            incarnation,
+                        }
+                        .to_u32(),
+                    );
+                }
+            }
+        }
+        None
+    }
+
     /// The first member at or after slot `from`, as its current ObjRef.
     pub(super) fn member_from<G: EmitStore + ?Sized>(
         g: &mut G,
@@ -432,7 +464,8 @@ impl Exec<'_> {
         if matches!(cause, Cause::Create | Cause::Cease | Cause::Meld) || Self::imm(c) > 0xff {
             return Err(bad);
         }
-        let pos = match (zop >> 8) as u8 {
+        let by_library = (zop >> 8) as u8 == position::IN_LIBRARY_ORDER;
+        let pos = match (zop >> 8) as u8 & !position::IN_LIBRARY_ORDER {
             position::TOP => Pos::Top,
             position::BOTTOM => Pos::Bottom,
             // Positions 2 and 3 (shuffled in, owner orders) are not built;
@@ -442,9 +475,15 @@ impl Exec<'_> {
         let n = g.regions().n;
         let destroy = cause == Cause::Destroy;
         let mut si = 0;
-        while let Some(o) = Self::member_from(g, t, reg, si) {
+        while let Some(o) = if by_library {
+            Self::library_member(g, reg, &mut si)
+        } else {
+            Self::member_from(g, t, reg, si)
+        } {
             let r = ObjRef::from_u32(o);
-            si = r.slot as usize + 1;
+            if !by_library {
+                si = r.slot as usize + 1;
+            }
             let (zn, owner, st, exit) =
                 g.regions()
                     .slots

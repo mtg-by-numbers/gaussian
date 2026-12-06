@@ -337,6 +337,10 @@ pub enum ObjSet {
     /// player chooses as the instruction runs (CR 608.2d, 609.3): "untap up to
     /// four lands".
     ChosenUpTo(Box<ChosenUpTo>),
+    // Mill this-way slice (D-LABEL append)
+    /// The objects the body's effect at index `.0` moved that pass `.1`, as they
+    /// are now ("a land card was milled this way"; CR 400.7j, 608.2c).
+    MovedWhere(u8, Box<Filter>),
 }
 
 /// The payload of [`ObjSet::ChosenUpTo`].

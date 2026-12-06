@@ -70,6 +70,9 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
             if let ObjSet::Moved(k) = **s {
                 return sacrifice::count_this_way(k, t);
             }
+            if let ObjSet::MovedWhere(k, f) = &**s {
+                return super::mill_this_way::count(*k, f, c, t);
+            }
             let zs = set_filter_owner(s)?;
             if zs.owner.is_none() && zs.excluded.is_empty() && zs.guards.is_empty() {
                 let f = if zs.event_group {

@@ -32,6 +32,10 @@ pub mod position {
     /// At the bottom in a random order (CR 401.4; `MOVE_SET` only, of
     /// cards already in their owner's library).
     pub const RANDOM: u8 = 4;
+    /// Bit 4, with [`TOP`]: the members move in library order, each seat's
+    /// top card first, not in slot order (`MOVE_SET` only, of cards in a
+    /// library: a mill's order is the library's, CR 701.17a).
+    pub const IN_LIBRARY_ORDER: u8 = 0x10;
     /// "Nth from the top" (`MOVE` only): `FROM_TOP | k`, `k` from 1 to
     /// 0x7F the number of cards above it; a library of `k` cards or fewer
     /// takes it on the bottom (CR 401.7).
