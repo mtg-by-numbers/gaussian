@@ -740,6 +740,6 @@ where
         rows.remove(cursor);
         return Ok(cursor);
     }
-    lifelink::stage_results(rows, cursor, &out[..n])?;
+    lifelink::stage_results(rows, cursor, out.get(..n).ok_or(ReplError::Staging)?)?;
     Ok(cursor + 1)
 }
