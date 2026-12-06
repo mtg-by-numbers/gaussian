@@ -66,6 +66,22 @@ fn change(a: &Value) -> Result<Change, Refusal> {
     }
 }
 
+/// "This creature is on the battlefield": only the 702.165d wrong lowering
+/// reads it.
+fn on_battlefield() -> gx_ir::flow::Cond {
+    use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
+    use gx_ir::value::{Cmp, Value as Num};
+    gx_ir::flow::Cond::Compare(
+        Num::Count(Box::new(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::SameObject(ObjRef::Source),
+        })),
+        Cmp::Ge,
+        Num::Fixed(1),
+    )
+}
+
 /// The `Backup` node's ability (`x` is its `args`).
 pub(super) fn ability(x: &Value) -> Result<Ability, Refusal> {
     let n = field(x, "amount").uint().ok_or("Backup::amount")?;
@@ -81,11 +97,25 @@ pub(super) fn ability(x: &Value) -> Result<Ability, Refusal> {
     };
     match body.effects.as_mut_slice() {
         [_, Effect::If { then, .. }] => {
-            *then = vec![Effect::Continuous(Continuous {
+            let grant = Effect::Continuous(Continuous {
                 duration: Duration::EndOfTurn,
                 changes,
                 on: Recipient::Target(0),
-            })];
+            });
+            *then = vec![grant];
+            // Scoped wrong lowering (CR 702.165a): no grant is made.
+            if crate::toggle::on("backup-grant-dropped") {
+                then.clear();
+            }
+            // Scoped wrong lowering (CR 702.165d): the grant is decided on
+            // resolution and needs the backup creature still there.
+            if crate::toggle::on("backup-grant-needs-source") {
+                *then = vec![Effect::If {
+                    cond: on_battlefield(),
+                    then: std::mem::take(then),
+                    otherwise: Vec::new(),
+                }];
+            }
         }
         _ => return Err("Backup::template".into()),
     }

@@ -1,0 +1,44 @@
+# A spell puts a creature card onto the battlefield and sets its power and
+# toughness. The creature's own static, which sets the power and toughness of
+# its controller's creatures, and the spell's effect would be stamped at once:
+# the static's effect is the older one (CR 613.7n), so the spell's 1/1 wins in
+# layer 7b (CR 611.2e, 613.4b). Four seats.
+scenario a-put-creatures-own-set-is-older-than-the-putting-effect
+cites 613.7n
+source cr-rule 613.7n
+seats 4
+format duel
+tag layer timestamp
+def "Stand-in Statue" creature 2/2 set-pt 4/4 your-creatures
+def "Stand-in Recall" sorcery cost {0} target graveyard-card set-pt 1/1 target eot does "PUT_ONTO_BATTLEFIELD r0, ctx.controller, #0; ADD_EFFECT #0, r0, #1; RET"
+
+[setup]
+card p1 graveyard "Stand-in Statue" as @statue
+card p1 hand "Stand-in Recall" as @recall
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @recall target @statue
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @statue battlefield
+power @statue 1
+toughness @statue 1
+
+# The spell's effect ends in the cleanup step; the creature's own static
+# applies to it again.
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+power @statue 4
+toughness @statue 4

@@ -306,6 +306,11 @@ impl<B: MarkOps> Regions<'_, B> {
         if !keep {
             rec.ts = self.header.next_ts;
             self.header.next_ts = self.header.next_ts.wrapping_add(1);
+            // Engine point (CR 613.7n): the effect is stamped before an
+            // object this resolution already put onto the battlefield.
+            if crate::mutant::on("put-effect-stamped-first") {
+                rec.ts = rec.ts.wrapping_sub(2);
+            }
         }
         let src = rec.src;
         if let Some(row) = self.ce.get_mut(k) {

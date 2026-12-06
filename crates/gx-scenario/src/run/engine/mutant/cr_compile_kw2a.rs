@@ -1,6 +1,6 @@
 //! `gx-scenario::run::engine::mutant::cr_compile_kw2a`: keyword wrong
 //! compiles (prowess, reinforce, For Mirrodin!, job select, fabricate,
-//! mentor, evolve, undying, persist, suspend, cumulative upkeep), the wrong engines that break the producer itself
+//! mentor, evolve, undying, persist, suspend, cumulative upkeep, backup), the wrong engines that break the producer itself
 //! (docs/hld/16-scenarios.md, "Oracle faces"). A variant is a one-line wrong
 //! branch in `gx-front` behind `toggle::on("name")`, turned on while the
 //! scenario's `oracle` card table is built ([`toggle`] names it). To add one:
@@ -52,6 +52,11 @@ group! {
     /// Cumulative upkeep keeps the permanent when the cost is not paid
     /// (wrong, CR 702.24a).
     CumulativeUpkeepKeepsUnpaid,
+    /// Backup puts its counters but grants nothing (wrong, CR 702.165a).
+    BackupGrantDropped,
+    /// Backup grants only while the backup creature is still on the
+    /// battlefield as the ability resolves (wrong, CR 702.165d).
+    BackupGrantNeedsSource,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -137,6 +142,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-cumulative-upkeep-creature-is-sacrificed-when-its-controller-declines",
         ],
     ),
+    (
+        M::BackupGrantDropped,
+        &["702.165a"],
+        &["a-real-backup-creature-grows-and-arms-another-creature"],
+    ),
+    (
+        M::BackupGrantNeedsSource,
+        &["702.165d"],
+        &["a-real-backup-grant-stays-when-the-backup-creature-leaves"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -156,6 +171,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CumulativeUpkeepPaysOnce, "gx-front::lower::mech::kw3::cumulative"),
     (M::CumulativeUpkeepNoAge, "gx-front::lower::mech::kw3::cumulative"),
     (M::CumulativeUpkeepKeepsUnpaid, "gx-front::lower::mech::kw3::cumulative"),
+    (M::BackupGrantDropped, "gx-front::lower::backup"),
+    (M::BackupGrantNeedsSource, "gx-front::lower::backup"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle`.
@@ -176,5 +193,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::CumulativeUpkeepPaysOnce => "cumulative-upkeep-pays-once",
         M::CumulativeUpkeepNoAge => "cumulative-upkeep-no-age",
         M::CumulativeUpkeepKeepsUnpaid => "cumulative-upkeep-keeps-unpaid",
+        M::BackupGrantDropped => "backup-grant-dropped",
+        M::BackupGrantNeedsSource => "backup-grant-needs-source",
     }
 }

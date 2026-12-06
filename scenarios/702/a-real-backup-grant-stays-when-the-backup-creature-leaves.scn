@@ -1,0 +1,59 @@
+# Four seats. The abilities a backup ability grants are fixed as it is put on
+# the stack, and do not change when the backup creature loses its abilities
+# before the ability resolves (CR 702.165d). A real creature with Backup 1 and
+# deathtouch below it (Oracle id 66a131ae-dbb2-4e7b-b6ce-7695f47c8f87) enters
+# and targets a real vanilla 2/2 (Oracle id
+# 14c8f55d-d177-4c25-a931-ebeb9e6062a0). With the trigger on the stack, an
+# opponent destroys the backup creature with a real "destroy target creature"
+# instant (Oracle id 938b4e2c-88d9-4637-bc00-e228920c9a78), so it has no
+# abilities left; the 2/2 still gets the counter and deathtouch.
+scenario a-real-backup-grant-stays-when-the-backup-creature-leaves
+cites 702.165d
+source cr-rule 702.165d
+seats 4
+format commander
+tag keyword counter grant oracle
+def "Backup Scout" oracle 66a131ae-dbb2-4e7b-b6ce-7695f47c8f87
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Doom Word" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Plain Bear" as @bear
+card p1 hand "Backup Scout" as @scout
+card p2 hand "Doom Word" as @doom
+mana p1 {G}{G}{G}
+mana p2 {1}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @scout
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @bear
+p1 pass
+p2 cast @doom target @scout
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @scout graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @bear 3 3
+has-keyword @bear deathtouch
