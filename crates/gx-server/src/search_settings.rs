@@ -4,7 +4,8 @@
 //! A table seats a search seat by kind: `search` for the defaults, or
 //! `search[k=v;k=v]` with the run file's `[seat.search]` keys and ranges
 //! (`crates/gx-bench/examples/play/search.rs`, "Search settings" in
-//! `runs/README.md`): `strategy` (`tree` or `flat`), `sims`, `worlds`,
+//! `runs/README.md`): `strategy` (`tree` or `flat`), `walk` (`hbot` or
+//! `heuristic`, [`Walk`]), `sims`, `worlds`,
 //! `max_steps`, `limit`, `cpuct`, `tt`, `edge_state`, `opponent_nodes`,
 //! `opponent_limit`, `skip_pass`. `cpuct` is read as a decimal and converted
 //! to the Q16 `u32` the tree reads, as that file does with
@@ -34,11 +35,27 @@ pub enum Strategy {
     Flat,
 }
 
+/// The policy a tree walks its simulations with, as the run file's `walk`
+/// key names it. The flat strategy always walks with the heuristic.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Walk {
+    /// `hbot` with the program's card facts attached, and the seat's base
+    /// answers with them too: the tree's default since SRCH-FLIP2 (D26),
+    /// as the pair arm and the run file's seat walk.
+    #[default]
+    Hbot,
+    /// `gx_policy::Heuristic`, the hosted walk before D26 reached the
+    /// server (`walk = "heuristic"`); the base answers without card facts.
+    Heuristic,
+}
+
 /// A checked search seat's settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SearchSettings {
     /// The searcher.
     pub strategy: Strategy,
+    /// The tree's walk policy ([`Walk`]); the flat strategy ignores it.
+    pub walk: Walk,
     /// Simulations per searched decision.
     pub sims: u32,
     /// Worlds per search; `0` is one world per simulation.
@@ -66,6 +83,7 @@ impl SearchSettings {
     /// The defaults: [`Config::DEFAULT`]'s values and the tree strategy.
     pub const DEFAULT: Self = Self {
         strategy: Strategy::Tree,
+        walk: Walk::Hbot,
         sims: Config::DEFAULT.sims,
         worlds: Config::DEFAULT.worlds,
         max_steps: Config::DEFAULT.walk_cap,
@@ -77,6 +95,12 @@ impl SearchSettings {
         opponent_limit: Config::DEFAULT.opponent_limit,
         skip_pass: Config::DEFAULT.skip_pass,
     };
+
+    /// Whether the seat walks, and answers its base, with `hbot` and the
+    /// program's card facts: the tree with [`Walk::Hbot`].
+    pub fn hbot(&self) -> bool {
+        self.strategy == Strategy::Tree && self.walk == Walk::Hbot
+    }
 
     /// The settings as a [`Config`] a searcher reads. A `Config` field these
     /// settings do not name keeps its default ([`Config::DEFAULT`]).
@@ -171,10 +195,17 @@ fn boolean(key: &str, got: &str) -> Result<bool, String> {
 /// `text` (`search` or `search[k=v;k=v]`) as checked settings, or why not:
 /// an unknown key, a value outside its range, or a value above `caps`.
 /// The tree's on/off and narrowing knobs (`tt`, `edge_state`,
-/// `opponent_nodes`, `opponent_limit`, `skip_pass`): `true` when `key` is one
-/// and its value was taken, `false` for any other key.
+/// `opponent_nodes`, `opponent_limit`, `skip_pass`) and its walk (`walk`):
+/// `true` when `key` is one and its value was taken, `false` for any other key.
 fn knob(s: &mut SearchSettings, key: &str, got: &str) -> Result<bool, String> {
     match key {
+        "walk" => {
+            s.walk = match got {
+                "hbot" => Walk::Hbot,
+                "heuristic" => Walk::Heuristic,
+                _ => return Err(format!("`walk` = {got:?} is hbot or heuristic")),
+            };
+        }
         "tt" => s.tt = boolean(key, got)?,
         "edge_state" => s.edge_state = boolean(key, got)?,
         "skip_pass" => s.skip_pass = boolean(key, got)?,
@@ -313,5 +344,21 @@ mod tests {
         assert!(parse("search[opponent_limit=0]", &caps).is_err());
         assert!(parse("search[opponent_limit=7]", &caps).is_err());
         assert!(parse("search[opponent_nodes=maybe]", &caps).is_err());
+    }
+
+    /// D26 on the hosted seat: the tree walks with `hbot` unless told
+    /// otherwise, `walk = "heuristic"` names the earlier walk, and the key
+    /// changes no `Config` field.
+    #[test]
+    fn the_tree_walks_with_hbot_unless_told_otherwise() {
+        let caps = SearchCaps::DEFAULT;
+        let d = parse("search", &caps).unwrap();
+        assert_eq!((d.walk, d.hbot()), (Walk::Hbot, true));
+        assert_eq!(parse("search[walk=hbot]", &caps).unwrap(), d);
+        let h = parse("search[walk=heuristic]", &caps).unwrap();
+        assert_eq!((h.walk, h.hbot()), (Walk::Heuristic, false));
+        assert_eq!(h.config(), d.config());
+        assert!(!parse("search[strategy=flat]", &caps).unwrap().hbot());
+        assert!(parse("search[walk=random]", &caps).is_err());
     }
 }

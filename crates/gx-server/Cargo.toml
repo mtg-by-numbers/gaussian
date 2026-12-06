@@ -29,9 +29,8 @@ gx-policy = { path = "../gx-policy" }
 # A hosted search seat roots the search at the session's live position
 # (SVC-3).
 gx-search = { path = "../gx-search" }
-
-[dev-dependencies]
-# The seat view checked against the wire option writer in agreement tests.
+# The printed card facts a hosted search seat's `hbot` walk reads (D26). Also
+# the seat view the agreement tests check the wire option writer against.
 gx-encode = { path = "../gx-encode" }
 
 [lints]

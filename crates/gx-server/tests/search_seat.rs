@@ -1,28 +1,34 @@
 //! A hosted search seat (`search[k=v]`): seat 0 roots `gx-search` at the
 //! decision posed to it and plays the search's choice, and every decision it
 //! does not search is its base policy's (`native-hbot`), answered as a native
-//! seat is. The seat plays a real-card game to its end; a value above a cap is
-//! refused by name; the game's simulations are spent and the seat answers with
-//! its base from then on; two runs of one seed answer alike; and a
-//! [`gx_server::session::SearchJob`] answers as `search_choose` does. Skips,
-//! saying so, when the card release is absent.
+//! seat is with the program's card facts attached (the tree walks with `hbot`
+//! and the facts, D26), or without them under `walk = "heuristic"`, the seat
+//! before D26. The seat plays a real-card game to its end; a value above a cap
+//! is refused by name; the game's simulations are spent and the seat answers
+//! with its base from then on; two runs of one seed answer alike; the two walks
+//! play different games; and a [`gx_server::session::SearchJob`] answers as
+//! `search_choose` does. Skips, saying so, when the card release is absent.
 
 gx_alloc::install!();
 
 use gx_bench::real::RealBook;
+use gx_encode::facts::CardFacts;
 use gx_policy::Policy as _;
 use gx_policy::registry::{self, Baseline};
 use gx_server::bot::{Policy, SearchSeat};
 use gx_server::record::Entry;
-use gx_server::search_settings::{self, SearchCaps, Strategy};
+use gx_server::search_settings::{self, SearchCaps, Strategy, Walk};
 use gx_server::session::{Answer, N, Session, State};
 
 /// Decisions a game may pose before a test gives up: a seat that stops
 /// answering fails the test instead of hanging.
 const LIMIT: u64 = 3_000;
 /// Seat 0's settings: small enough that a full game finishes quickly, and a
-/// tree search, so the macro-variant path is the one exercised.
+/// tree search, so the macro-variant path is the one exercised. The walk is
+/// the default, `hbot` with the card facts.
 const SETTINGS: &str = "search[sims=8;max_steps=32;limit=4]";
+/// The same with the walk before D26 reached the server.
+const HEURISTIC: &str = "search[sims=8;max_steps=32;limit=4;walk=heuristic]";
 /// The same with the flat strategy, which has no tree and no macro edges.
 const FLAT: &str = "search[strategy=flat;sims=4;max_steps=16;limit=4]";
 
@@ -180,18 +186,34 @@ fn edge_state_and_tt_are_real_keys_and_reserved_keys_follow_the_default() {
 
 /// The game budget: with 16 simulations and 8 per searched decision, the seat
 /// searches twice and answers with its base from then on, and each of those
-/// answers is the base policy's for the same position.
+/// answers is the base policy's for the same position: with the card facts
+/// attached under the `hbot` walk, without them under `walk = "heuristic"`
+/// (a native seat's answer, as before D26).
 #[test]
 fn the_game_budget_falls_back_to_the_base() {
-    let Some((mut s, _book, _names)) = game(5) else {
-        return skip("the game budget falls back to the base");
+    for (text, with_facts) in [(SETTINGS, true), (HEURISTIC, false)] {
+        if !budget(text, with_facts) {
+            return skip("the game budget falls back to the base");
+        }
+    }
+}
+
+/// [`the_game_budget_falls_back_to_the_base`] for one setting; `false` when
+/// the card release is absent.
+fn budget(text: &str, with_facts: bool) -> bool {
+    let Some((mut s, book, names)) = game(5) else {
+        return false;
     };
     let seed = s.setup().seed;
     let caps = SearchCaps {
         game_sims: 16,
         ..SearchCaps::DEFAULT
     };
-    let (mut search, mut bases) = seats(seed, SETTINGS, &caps);
+    let (mut search, mut bases) = seats(seed, text, &caps);
+    assert_eq!(search.settings.hbot(), with_facts, "{text}");
+    let cards = u16::try_from(names.len()).expect("a u16 card count");
+    let table = CardFacts::build(book, cards);
+    let facts = with_facts.then_some(&table);
     // The base policy, answering the same decisions the seat's base answers,
     // from the same seed and seat: its answers are the ones to compare.
     let mut compare = bases[0];
@@ -204,10 +226,12 @@ fn the_game_budget_falls_back_to_the_base() {
             let spent = search.used >= search.caps.game_sims;
             let a = s.search_choose(0, &mut search).expect("seat 0 answers");
             if spent {
-                let b = s.native_choose(0, &mut compare).expect("a native answer");
+                let b = s
+                    .native_choose_with(0, &mut compare, facts)
+                    .expect("a native answer");
                 assert_eq!(
                     a.ids, b.ids,
-                    "decision {n}, after {} simulations: the base's answer",
+                    "{text}: decision {n}, after {} simulations: the base's answer",
                     search.used
                 );
                 fell_back += 1;
@@ -223,18 +247,19 @@ fn the_game_budget_falls_back_to_the_base() {
     }
     assert!(
         search.used >= caps.game_sims,
-        "the budget was spent: {} of {} simulations",
+        "{text}: the budget was spent: {} of {} simulations",
         search.used,
         caps.game_sims
     );
     assert!(
         fell_back > 0,
-        "an answer after the budget was compared with the base"
+        "{text}: an answer after the budget was compared with the base"
     );
     println!(
-        "search_seat: seed {seed}: {} simulations, {fell_back} answers after the budget, {n} decisions",
+        "search_seat: {text}: seed {seed}: {} simulations, {fell_back} answers after the budget, {n} decisions",
         search.used
     );
+    true
 }
 
 /// Two runs of one seed and one setting give the same answers: the search
@@ -254,6 +279,35 @@ fn a_search_seat_is_deterministic() {
     assert!(!a.is_empty(), "the game was played");
     assert_eq!(a, b, "two runs of seed 5");
     println!("search_seat: seed 5: {} identical entries", a.len());
+}
+
+/// The default walk is `hbot` (D26), and `walk = "heuristic"` keeps the
+/// earlier seat: the two play seed 5 differently, and each is deterministic.
+/// That the heuristic walk answers exactly as the seat before D26 did is
+/// checked against main's binary when the default changes (the pull request
+/// that made it), since a pinned game would move with every rules change.
+#[test]
+fn the_walk_key_names_the_earlier_seat() {
+    let played = |text: &str| -> Option<(Walk, Vec<Entry>)> {
+        let (mut s, _book, _names) = game(5)?;
+        let bot_seed = s.setup().seed;
+        let (mut search, mut bases) = seats(bot_seed, text, &SearchCaps::DEFAULT);
+        play(&mut s, &mut search, &mut bases);
+        Some((search.settings.walk, s.entries()))
+    };
+    let (Some(hbot), Some(heur), Some(again)) =
+        (played(SETTINGS), played(HEURISTIC), played(HEURISTIC))
+    else {
+        return skip("the walk key names the earlier seat");
+    };
+    assert_eq!((hbot.0, heur.0), (Walk::Hbot, Walk::Heuristic));
+    assert_eq!(heur.1, again.1, "two runs of the heuristic walk");
+    assert_ne!(hbot.1, heur.1, "the hbot walk plays a different game");
+    println!(
+        "search_seat: seed 5: hbot walk {} entries, heuristic walk {} entries",
+        hbot.1.len(),
+        heur.1.len()
+    );
 }
 
 /// A [`gx_server::session::SearchJob`] answers as `search_choose` does: the two
