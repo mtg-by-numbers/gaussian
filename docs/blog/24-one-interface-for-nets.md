@@ -287,7 +287,7 @@ private encoder, model or policy goes in a separate crate that depends on gaussi
 other way around. It registers itself into a registry that is handed to it as a value, not a
 global, so nothing in the public tree names what registers. The encoder half of this works
 today: the conformance test registers an encoder the built-in registry has never heard of.
-[Writing a bot](../bot-authors.md) is the how-to.
+[Writing a bot](../bot-howto.md) is the how-to.
 
 A binary library loaded at run time is out: it needs unsafe code and a stable binary
 interface. An inference server is a call per leaf outside the engine's checks, so it is for

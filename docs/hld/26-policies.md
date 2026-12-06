@@ -263,7 +263,7 @@ gorge defines a seat contract, a shared `botpolicy` package, a registry, and dir
 ## References
 
 - [Bots and policies](../policies.md): the public reader hub, quick-start code and parity status.
-- [Writing a bot](../bot-authors.md): the how-to for an outside author, with a worked bot that wraps the default one.
+- [Writing a bot](../bot-howto.md): the how-to for an outside author, with a worked bot that wraps the default one.
 - [Seeding](../seeding.md): SplitMix64 decision-seed derivation, domain-separation tags and golden vectors.
 - [State encoding](../state-encoding.md): `SeatView`, `FullView`, `rows/1` blocks and canonical decision bit layouts.
 - [Policy cost](../policy-cost.md): measured Callgrind `Ir` per decision and `Replay` differencing.

@@ -130,7 +130,7 @@ driver, a test) builds it and hands it on. `register_seat` and `register_hidden`
 an empty name, a duplicate, a malformed schema or a hidden flag that disagrees with the
 trait, each as an error. `list` is sorted by name. `Registry::builtin()` holds `rows/1`.
 A downstream crate implements a trait and registers into the registry it is handed;
-`tests/conformance.rs` does exactly that with `plugin/counts`. [Writing a bot](../bot-authors.md)
+`tests/conformance.rs` does exactly that with `plugin/counts`. [Writing a bot](../bot-howto.md)
 walks an outside author through it.
 
 ### The reference encoder

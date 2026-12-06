@@ -76,22 +76,23 @@ class NavTitles(unittest.TestCase):
         proof = next(g for g in design.groups if g.heading == "Proof and speed")
         self.assertIn("hld/25-coverage.md", proof.rels())
 
-    def test_policies_hub_and_companion_pages_placed_in_roadmap_and_design(self):
+    def test_bots_and_policies_group_in_design(self):
         _, sections = repo()
         roadmap = next(s for s in sections if s.key == "roadmap")
         rels = [i.rel for i in roadmap.items()]
-        items = {i.rel: i.label() for i in roadmap.items()}
-        hub = rels.index("policies.md")
-        self.assertEqual(rels[hub:hub + 4], ["policies.md", "seeding.md", "state-encoding.md", "policy-cost.md"])
-        self.assertEqual(items["policies.md"], "Bots and policies")
-        self.assertEqual(items["seeding.md"], "Seeding")
-        self.assertEqual(items["state-encoding.md"], "State encoding")
-        self.assertEqual(items["policy-cost.md"], "Policy cost")
+        for r in ["policies.md", "seeding.md", "state-encoding.md", "policy-cost.md", "bot-howto.md"]:
+            self.assertNotIn(r, rels)
         design = next(s for s in sections if s.key == "design")
+        bots = next(g for g in design.groups if g.heading == "Bots and policies")
+        self.assertEqual(bots.rels(), ["hld/26-policies.md", "hld/27-canon-contract.md", "policies.md",
+                                       "bot-howto.md", "policy-cost.md", "seeding.md"])
+        items = {i.rel: i.label() for i in bots.items}
+        self.assertEqual(items["bot-howto.md"], "Writing a bot")
+        self.assertEqual(items["seeding.md"], "Seeding")
+        self.assertEqual(items["policy-cost.md"], "Policy cost")
         serving = next(g for g in design.groups if g.heading == "Serving")
-        self.assertIn("hld/26-policies.md", serving.rels())
-        serving_items = {i.rel: i.label() for i in serving.items}
-        self.assertEqual(serving_items["hld/26-policies.md"], "Policies")
+        rs = serving.rels()
+        self.assertEqual(rs.index("state-encoding.md"), rs.index("hld/22-encoders.md") + 1)
 
     def test_rule_numbers_and_report_titles(self):
         self.assertEqual(nav.rule_num("rules/614-616-replacement-prevention.md"), "614–616")

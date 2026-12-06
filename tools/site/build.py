@@ -66,9 +66,19 @@ MOVED = {
     "blog/20-layers-copy-grants.html": ("hld/06-layers.html", "worked-example-six-effects-on-one-creature"),
     "blog/21-lowering-a-filter.html": ("hld/02-ir-program-filters.html", "worked-example-lowering-a-filter"),
     "blog/22-history.html": ("hld/03-events-journal.html", "worked-example-what-happened-this-turn"),
+    # Writing a bot and Registering a bot became one page (owner, 12-06)
+    "bot-authors.html": ("bot-howto.html", "the-example-berserk"),
 }
 # Old fragments that moved: "page.html" keeps the fragment's name there, "page.html#anchor" renames it.
 MOVED_FRAGMENTS = {
+    "bot-authors.html": {
+        "1-what-a-bot-is": "policies.html#what-a-bot-is",
+        "2-a-bot-that-inherits-from-the-default-bot": "bot-howto.html#the-example-berserk",
+        "3-register-it-and-play-it": "bot-howto.html#track-a-a-bot-in-the-gaussian-tree",
+        "4-the-same-bot-as-your-own-crate": "bot-howto.html#track-b-a-bot-in-your-own-crate",
+        "5-plugging-into-the-evaluation-interface": "bot-howto.html#plugging-into-the-evaluation-interface",
+        "6-checks-before-you-trust-a-result": "bot-howto.html#a7-what-a-reviewer-checks",
+    },
     "bench/compare.html": {
         "not-like-for-like": "bench/index.html",
     },

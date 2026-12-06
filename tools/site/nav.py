@@ -35,9 +35,8 @@ TITLES = {
     "analytics.md": "Measures over time",
     "coverage.md": "Line coverage",
     "evidence.md": "Evidence report",
-    "policies.md": "Bots and policies",
-    "bot-authors.md": "Writing a bot",
-    "bot-howto.md": "Registering a bot",
+    "policies.md": "Bots overview",
+    "bot-howto.md": "Writing a bot",
     "seeding.md": "Seeding",
     "state-encoding.md": "State encoding",
     "agents/README.md": "Agent skills",
@@ -113,8 +112,9 @@ HLD_GROUPS = [
     ("Start", ["00-invariants", "00-decisions", "00-overview"]),
     ("Engine core", ["01", "02", "03", "04", "05"]),
     ("Rules machinery", ["06", "07", "08", "09", "10", "11", "13", "15"]),
-    ("Proof and speed", ["12", "14", "16", "19", "25", "27"]),
-    ("Serving", ["17", "18", "20", "21", "22", "26"]),
+    ("Proof and speed", ["12", "14", "16", "19", "25"]),
+    ("Serving", ["17", "18", "20", "21", "22", "state-encoding"]),
+    ("Bots and policies", ["26", "27", "policies", "bot-howto", "policy-cost", "seeding"]),
     ("Landing", ["23", "24"]),
 ]
 # Groups that start closed unless they hold the page being read.
@@ -272,6 +272,7 @@ def plan(exists, titles, reports):
     for heading, keys in HLD_GROUPS:
         rels = [r for k in keys for r in hld if os.path.basename(r)[:-3] == k or
                 (len(k) == 2 and os.path.basename(r).startswith(k + "-") and not os.path.basename(r).startswith("00-"))]
+        rels += [r for k in keys for r in pages if "/" not in r and r[:-3] == k]  # top-level pages named in the group
         design.append(Group(heading, [item(r) for r in take(rels)]))
     design[0].items += [item(r) for r in take(["glossary.md"])]
     contributing = take(["README.md", "agents/README.md", "agents/do-not.md", "agents/repo-map.md"] + [r for r in pages if r.startswith("templates/")])
@@ -289,8 +290,6 @@ def plan(exists, titles, reports):
 
     roadmap = [Group(None, [item(r) for r in take([
         "roadmap.md", "analytics.md", "coverage.md", "evidence.md",
-        "policies.md", "seeding.md", "state-encoding.md", "policy-cost.md", "bot-authors.md",
-        "bot-howto.md",
     ])])]
 
     blog = [r for r in pages if r.startswith("blog/")]

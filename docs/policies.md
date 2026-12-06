@@ -12,8 +12,7 @@ No parity run yet: parity figures arrive at publish time from `parity.json` and 
 
 This page is the consolidated entry point for bots, seeding, state encoding, policy cost and cross-engine parity:
 
-- **[Writing a bot](bot-authors.md):** a how-to for an outside author: a heuristic bot that inherits from the default bot, registered and played, and the evaluation interface a net or a signal plugs into.
-- **[Registering a bot and a net](bot-howto.md):** the step-by-step checklist, in the tree and from a crate of your own: the registry lines and tests, the paired harness, an encoder held to the kit, and what is still planned.
+- **[Writing a bot and registering it](bot-howto.md):** the how-to for an author, in the tree and from a crate of your own: a bot that inherits from the default bot, the registry lines and tests, the paired harness, an encoder held to the kit, the evaluation interface and what is still planned.
 - **[Policies design](hld/26-policies.md):** the `gx-policy` contract, policy-versus-driver boundary, canonical decisions and how gaussian compares with gorge.
 - **[Seeding](seeding.md):** the stateless SplitMix64 decision-seed primitive, domain-separation tags, golden vectors and instruction cost per draw.
 - **[State encoding](state-encoding.md):** exact `SeatView`, `FullView`, `rows/1` encoder blocks, option decoding and bit-level canonical decision layouts.
@@ -74,11 +73,11 @@ See [State encoding](state-encoding.md#masked-versus-clairvoyant-views) for the 
 | `fixed` | Keep; land precombat main; spell postcombat main; attack all; never block; 16-entry payment memory. | no | 84 | low (`SeatView` + linear option scan) |
 | `fixed-commander` | `fixed` plus cast commanders in main and up to 4 non-mana activations in postcombat main. | no | 84 | low (`SeatView` + linear option scan) |
 | `heuristic` | Mulligan to 2 to 5 lands; curve out by mana value; combat and target scoring; `tag::TIEBREAK`. | yes | 24 | moderate (pulls `chars`, scans board) |
-| `hbot` | The default bot, an `Experimental` tier port of gorge's heuristic bot stage by stage (land play, casts, attacks, a block plan), falling back to `heuristic`; [Writing a bot](bot-authors.md#2-a-bot-that-inherits-from-the-default-bot) wraps it. | yes | 432 (measured at `1f5d0c29c`) | not measured on [Policy cost](policy-cost.md) (pulls `chars`, plans blocks) |
+| `hbot` | The default bot, an `Experimental` tier port of gorge's heuristic bot stage by stage (land play, casts, attacks, a block plan), falling back to `heuristic`; [the how-to](bot-howto.md#the-example-berserk) wraps it. | yes | 432 (measured at `1f5d0c29c`) | not measured on [Policy cost](policy-cost.md) (pulls `chars`, plans blocks) |
 
 ## Write your own
 
-Implement `gx_policy::Policy` and hand your policy to any driver through `gx_policy::answer` (or `gx_policy::answer_with` when attaching an observability sink). Policies outside this repository implement the same trait against a pinned gaussian commit.
+Implement `gx_policy::Policy` and hand your policy to any driver through `gx_policy::answer` (or `gx_policy::answer_with` when attaching an observability sink). Policies outside this repository implement the same trait against a pinned gaussian commit; [the how-to](bot-howto.md#track-b-a-bot-in-your-own-crate) shows how.
 
 ```rust
 use gx_core::legal::{class, class_of};
@@ -108,11 +107,7 @@ impl Policy for LandFirst {
 // let idx = answer(&mut policy, &mut store, chars, &decision, codes, &cx);
 ```
 
-Every policy keeps three determinism rules:
-
-- **No carried RNG or ambient randomness:** draw only through `gx_policy::draw(cx, salt, bound)` using distinct salts.
-- **No allocation, clock or panic in `choose`:** drivers test policies under `gx_alloc::check::arm()`; return `0` when in doubt.
-- **Fixed-size `Clone` memory:** declare its size in `Info::memory_bytes` and clear every field in `reset(seed, seat)`.
+The determinism rules (no carried generator, no allocation, clock or panic in `choose`, fixed-size `Clone` memory) are the rows of the table above; [the how-to](bot-howto.md) seats a bot and holds it to them.
 
 ## Policy versus driver
 
