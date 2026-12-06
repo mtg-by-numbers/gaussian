@@ -597,13 +597,11 @@ fn living_weapon(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Re
         return Err(refused());
     }
     let face = TokenFace {
-        name: None,
         types: vec![CardType::Creature],
-        supertypes: Vec::new(),
         subtypes: vec!["Phyrexian".to_owned(), "Germ".to_owned()],
         colours: vec![Colour::B],
         pt: Some((0, 0)),
-        abilities: Vec::new(),
+        ..TokenFace::default()
     };
     Ok(Ability::Triggered {
         event: TriggerEvent::ZoneChange {
@@ -635,13 +633,12 @@ fn afterlife(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusa
         .filter(|&v| v > 0)
         .ok_or_else(refused)?;
     let face = TokenFace {
-        name: None,
         types: vec![CardType::Creature],
-        supertypes: Vec::new(),
         subtypes: vec!["Spirit".to_owned()],
         colours: vec![Colour::W, Colour::B],
         pt: Some((1, 1)),
         abilities: kw2::afterlife_token_abilities(),
+        ..TokenFace::default()
     };
     Ok(Ability::Triggered {
         event: TriggerEvent::ZoneChange {
