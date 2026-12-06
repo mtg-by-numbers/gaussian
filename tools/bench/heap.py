@@ -7,8 +7,8 @@ under `python3 -I`.
   python3 -I tools/bench/heap.py --decks DIR [--seats 2] [--games 50] [--json OUT]
 
 Measurements:
-  1. Builds `cargo build --release -p gx-bench --example xengine` with
-     `CARGO_PROFILE_RELEASE_DEBUG=line-tables-only` (`nice -n 19`,
+  1. Builds `cargo build --profile fast -p gx-bench --example xengine` with
+     `CARGO_PROFILE_FAST_DEBUG=line-tables-only` (`nice -n 19`,
      `CARGO_BUILD_JOBS=8`, foreground) and pins the binary into the scratch
      directory keyed by SHA-256.
   2. `valgrind --tool=dhat` of `--games 0` and `--games 50`: total bytes and
@@ -252,24 +252,27 @@ def read_commit(root=ROOT):
     return "unknown"
 
 
-def read_release_profile(root=ROOT, debug=None):
-    """Describe the release profile from Cargo.toml, plus any debug override."""
+def read_release_profile(root=ROOT, debug=None, name="release"):
+    """Describe a Cargo profile (default release) from Cargo.toml, plus any debug override.
+    `fast` inherits release's keys and overrides lto and codegen-units."""
     try:
         with open(os.path.join(root, "Cargo.toml"), encoding="utf-8") as f:
             text = f.read()
     except OSError:
         text = ""
-    m = re.search(r"^\[profile\.release\]\n(.*?)(?:^\[|\Z)", text, re.S | re.M)
-    keys = dict(re.findall(r'^([\w-]+)\s*=\s*"?([^"\n]+)"?', m.group(1), re.M)) if m else {}
+    keys = {}
+    for sect in ("release", name):
+        m = re.search(rf"^\[profile\.{sect}\]\n(.*?)(?:^\[|\Z)", text, re.S | re.M)
+        keys.update(dict(re.findall(r'^([\w-]+)\s*=\s*"?([^"\n]+)"?', m.group(1), re.M)) if m else {})
     parts = []
     if keys.get("lto"):
-        parts.append(f"{keys['lto']} LTO" if keys["lto"] != "true" else "LTO")
+        parts.append("no LTO" if keys["lto"] in ("false", "off") else f"{keys['lto']} LTO" if keys["lto"] != "true" else "LTO")
     if keys.get("codegen-units"):
         cu = keys["codegen-units"]
         parts.append(f"{cu} codegen unit" + ("" if cu == "1" else "s"))
     if debug:
-        parts.append(f"CARGO_PROFILE_RELEASE_DEBUG={debug}")
-    return "release" + (f" ({', '.join(parts)})" if parts else "")
+        parts.append(f"CARGO_PROFILE_{name.upper()}_DEBUG={debug}")
+    return name + (f" ({', '.join(parts)})" if parts else "")
 
 
 def first_line(cmd):
@@ -1097,22 +1100,22 @@ def measure_type_sizes(scratch):
 # ---------------------------------------------------------------------------
 
 def build_xengine(scratch, skip_build=False):
-    """Build xengine release with line-tables-only and pin the binary in scratch."""
-    src = os.path.join(ROOT, "target", "release", "examples", "xengine")
+    """Build xengine in the fast profile with line-tables-only and pin the binary in scratch."""
+    src = os.path.join(ROOT, "target", "fast", "examples", "xengine")
     if not skip_build:
         cargo = tool_path("cargo")
         if not cargo:
             raise RuntimeError("cargo not found on PATH or in ~/.cargo/bin")
         print(
-            "heap: building xengine (release + CARGO_PROFILE_RELEASE_DEBUG=line-tables-only, nice -n 19)...",
+            "heap: building xengine (fast profile + CARGO_PROFILE_FAST_DEBUG=line-tables-only, nice -n 19)...",
             file=sys.stderr,
             flush=True,
         )
-        cmd = ["nice", "-n", "19", cargo, "build", "--release", "-p", "gx-bench", "--example", "xengine"]
+        cmd = ["nice", "-n", "19", cargo, "build", "--profile", "fast", "-p", "gx-bench", "--example", "xengine"]
         p = subprocess.run(
             cmd,
             cwd=ROOT,
-            env=cargo_env({"CARGO_PROFILE_RELEASE_DEBUG": "line-tables-only"}),
+            env=cargo_env({"CARGO_PROFILE_FAST_DEBUG": "line-tables-only"}),
             capture_output=True,
             text=True,
         )
@@ -1122,8 +1125,8 @@ def build_xengine(scratch, skip_build=False):
         raise RuntimeError(f"xengine binary not found at {src}")
     pinned, digest = pin_binary(src, scratch, "xengine-heap")
     return {
-        "name": "release+line-tables-only",
-        "profile": read_release_profile(ROOT, debug="line-tables-only"),
+        "name": "fast+line-tables-only",
+        "profile": read_release_profile(ROOT, debug="line-tables-only", name="fast"),
         "path": pinned,
         "sha256": digest,
         "size_bytes": os.path.getsize(pinned),
@@ -1620,7 +1623,7 @@ def parse_args(argv):
     ap.add_argument("--json", dest="json_out", help="write full JSON report to this path")
     ap.add_argument("--scratch", help="scratch directory under the workspace (never /tmp)")
     ap.add_argument("--oracle-dir", help="override GX_ORACLE_DIR")
-    ap.add_argument("--no-build", action="store_true", help="reuse existing target/release/examples/xengine")
+    ap.add_argument("--no-build", action="store_true", help="reuse existing target/fast/examples/xengine")
     ap.add_argument("--repeats", type=int, default=DEFAULT_REPEATS, help="RSS runs at --games 0 (default 5)")
     ap.add_argument("--core", type=int, default=None, help="CPU core for taskset pinning (default nproc - 1)")
     ap.add_argument("--lock", default=DEFAULT_LOCK, help="flock lockfile for timed RSS runs")

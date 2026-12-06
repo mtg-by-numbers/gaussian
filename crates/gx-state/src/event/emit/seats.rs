@@ -75,7 +75,11 @@ impl<B: MarkOps> Regions<'_, B> {
         match id {
             0..8 => {
                 self.save_seat(s, seat_at::DESIGNATIONS, 1, ev.batch)?;
-                let d = &mut self.seats[s].designations;
+                let d = &mut self
+                    .seats
+                    .get_mut(s)
+                    .ok_or(EmitError::BadOperand(k))?
+                    .designations;
                 if on {
                     *d |= 1 << id;
                 } else {
@@ -87,7 +91,8 @@ impl<B: MarkOps> Regions<'_, B> {
             }
             designation::SPEED => {
                 self.save_seat(s, seat_at::SPEED, 1, ev.batch)?;
-                self.seats[s].speed = if on { value } else { 0 };
+                self.seats.get_mut(s).ok_or(EmitError::BadOperand(k))?.speed =
+                    if on { value } else { 0 };
             }
             _ => return Err(EmitError::BadOperand(k)),
         }
@@ -238,7 +243,9 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         let n = (ev.c() >> 8) as u16;
         self.save_tally(s, id, ev.batch)?;
-        self.history[s][id] = self.history[s][id].saturating_add(n);
+        if let Some(t) = self.history.get_mut(s).and_then(|h| h.get_mut(id)) {
+            *t = t.saturating_add(n);
+        }
         Ok((
             ObjRef::NONE,
             Touched {

@@ -571,6 +571,10 @@ static_checks() {
 	# (docs/hld/16-scenarios.md "Engine points").
 	step mutant-points python3 tools/static/mutant_points.py
 	step mutant-points-tests python3 -m unittest tools/static/test_mutant_points.py
+	# Every other tools/ and ops/ test_*.py that no step above names runs here, so a new test file
+	# needs no edit to this script (#2681; tools/static/pytests.py). Its own tests:
+	step pytests-tests python3 -m unittest tools/static/test_pytests.py
+	step pytests python3 tools/static/pytests.py
 	step deny tools/static/check.sh deny
 	# A test that reads the shared lowered table says so in its crate's BUILD (`census_data`),
 	# or the Bazel data test has no table to hand it. //tools/build:census_data_test runs only

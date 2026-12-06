@@ -90,7 +90,8 @@ pub fn keep<G: EmitStore + ?Sized>(
         let lib = zone::library(seat);
         let len = zone::header_of(r.index, lib)
             .filter(|_| seat < r.n)
-            .map(|h| r.zones[h].len as usize);
+            .and_then(|h| r.zones.get(h))
+            .map(|z| z.len as usize);
         let at = e.c() as usize;
         let Some(order) = len.and_then(|n| payload.get(at..at + n)) else {
             r.mb.truncate_to(head);
@@ -179,23 +180,79 @@ impl<B: MarkOps> Restore<'_, '_, '_, B> {
         ok
     }
 
-    fn order(&mut self, slot: u16, p: &[u8]) -> bool {
-        if p.len() != 8 {
+    /// A slot record restore: the bytes back at `off`, and what they dirty.
+    fn slot(&mut self, t: usize, off: usize, p: &[u8]) -> bool {
+        let Some(old) = self.r.slots.get(t) else {
+            return false;
+        };
+        if off + p.len() > SLOT_BYTES {
             return false;
         }
-        let (flags, hf, pf, ht, pt) = (
-            p[0],
-            p[1] as usize,
-            u16::from_le_bytes([p[2], p[3]]) as usize,
-            p[4] as usize,
-            u16::from_le_bytes([p[6], p[7]]) as usize,
+        let (was, linked) = (old.status, old.attached);
+        let mut b = bytes::slot_to_bytes(old);
+        let Some(dst) = b.get_mut(off..off + p.len()) else {
+            return false;
+        };
+        dst.copy_from_slice(p);
+        let new = bytes::slot_from_bytes(&b);
+        if let Some(d) = self.r.slots.get_mut(t) {
+            *d = new;
+        }
+        let f = slot_restore_facets(off, p.len(), was, new.status);
+        self.d.set_dirty_slot(t, f);
+        self.facets |= f;
+        // A restored `attached` link moves the slot between hosts:
+        // they go dirty as `emit` set them (`hosts_moved`, W6-1).
+        if off < slot_at::ATTACHED + 4 && off + p.len() > slot_at::ATTACHED {
+            let now = new.attached;
+            for h in super::attach::hosts_moved(linked, now)
+                .into_iter()
+                .flatten()
+            {
+                self.d.set_dirty_slot(usize::from(h), facet::ATTACH);
+            }
+        }
+        true
+    }
+
+    /// A seat record restore.
+    fn seat(&mut self, t: usize, off: usize, p: &[u8]) -> bool {
+        let Some(old) = self.r.seats.get(t) else {
+            return false;
+        };
+        if off + p.len() > bytes::SEAT_BYTES {
+            return false;
+        }
+        let mut b = bytes::seat_to_bytes(old);
+        let Some(dst) = b.get_mut(off..off + p.len()) else {
+            return false;
+        };
+        dst.copy_from_slice(p);
+        if let Some(d) = self.r.seats.get_mut(t) {
+            *d = bytes::seat_from_bytes(&b);
+        }
+        let f = verify::seat_range_facets(off, p.len());
+        self.d.set_dirty_seat(t, f);
+        self.facets |= f;
+        true
+    }
+
+    fn order(&mut self, slot: u16, p: &[u8]) -> bool {
+        let &[flags, hf, pf0, pf1, ht, _, pt0, pt1] = p else {
+            return false;
+        };
+        let (hf, pf, ht, pt) = (
+            hf as usize,
+            u16::from_le_bytes([pf0, pf1]) as usize,
+            ht as usize,
+            u16::from_le_bytes([pt0, pt1]) as usize,
         );
         let r = &mut *self.r;
         if flags & ORDER_INSERTED != 0 {
-            if ht >= r.zones.len() || pt >= r.zones[ht].len as usize {
+            let Some(zh) = r.zones.get(ht) else {
                 return false;
-            }
-            if r.order[r.zones[ht].start as usize + pt] != slot {
+            };
+            if pt >= zh.len as usize || r.order.get(zh.start as usize + pt) != Some(&slot) {
                 return false;
             }
             zone::remove(r.order, r.zones, ht, pt);
@@ -215,10 +272,13 @@ impl<B: MarkOps> Restore<'_, '_, '_, B> {
         if let pool::LINKS | pool::LINKS_FREE = pool_id {
             return super::link::restore(self.r, self.d, &mut self.facets, pool_id, off, p);
         }
-        if p.len() != 4 || !off.is_multiple_of(4) {
+        let &[b0, b1, b2, b3] = p else {
+            return false;
+        };
+        if !off.is_multiple_of(4) {
             return false;
         }
-        let v = u32::from_le_bytes([p[0], p[1], p[2], p[3]]);
+        let v = u32::from_le_bytes([b0, b1, b2, b3]);
         let per_set = self.r.locked.len() / ce_scope::SETS as usize;
         let (words, f) = match pool_id {
             pool::FREE => (&mut *self.r.free, facet::ZONE),
@@ -269,58 +329,24 @@ impl<B: MarkOps> UndoTarget for Restore<'_, '_, '_, B> {
     fn restore(&mut self, rec: &UndoRec, p: &[u8]) -> bool {
         let (t, off) = (rec.target as usize, rec.offset as usize);
         match rec.region {
-            region::SLOT => {
-                if t >= self.r.slots.len() || off + p.len() > SLOT_BYTES {
-                    return false;
-                }
-                let (was, linked) = (self.r.slots[t].status, self.r.slots[t].attached);
-                let mut b = bytes::slot_to_bytes(&self.r.slots[t]);
-                b[off..off + p.len()].copy_from_slice(p);
-                self.r.slots[t] = bytes::slot_from_bytes(&b);
-                let f = slot_restore_facets(off, p.len(), was, self.r.slots[t].status);
-                self.d.set_dirty_slot(t, f);
-                self.facets |= f;
-                // A restored `attached` link moves the slot between hosts:
-                // they go dirty as `emit` set them (`hosts_moved`, W6-1).
-                if off < slot_at::ATTACHED + 4 && off + p.len() > slot_at::ATTACHED {
-                    let now = self.r.slots[t].attached;
-                    for h in super::attach::hosts_moved(linked, now)
-                        .into_iter()
-                        .flatten()
-                    {
-                        self.d.set_dirty_slot(usize::from(h), facet::ATTACH);
-                    }
-                }
-                true
-            }
-            region::SEAT => {
-                if t >= self.r.seats.len() || off + p.len() > bytes::SEAT_BYTES {
-                    return false;
-                }
-                let mut b = bytes::seat_to_bytes(&self.r.seats[t]);
-                b[off..off + p.len()].copy_from_slice(p);
-                self.r.seats[t] = bytes::seat_from_bytes(&b);
-                let f = verify::seat_range_facets(off, p.len());
-                self.d.set_dirty_seat(t, f);
-                self.facets |= f;
-                true
-            }
+            region::SLOT => self.slot(t, off, p),
+            region::SEAT => self.seat(t, off, p),
             region::HEADER => self.header(off, p),
             region::ORDER => self.order(rec.target, p),
             region::POOLS => match rec.target {
                 pool::COUNTER_CELLS => {
                     let c = off / CELL_BYTES;
-                    if !off.is_multiple_of(CELL_BYTES)
-                        || p.len() != CELL_BYTES
-                        || c >= self.r.counter_spill.len()
-                    {
+                    if !off.is_multiple_of(CELL_BYTES) || p.len() != CELL_BYTES {
                         return false;
                     }
+                    let Some(at) = self.r.counter_spill.get_mut(c) else {
+                        return false;
+                    };
                     let mut b = [0u8; CELL_BYTES];
                     b.copy_from_slice(p);
                     let cell = bytes::cell_from_bytes(&b);
-                    let owner = self.r.counter_spill[c].slot;
-                    self.r.counter_spill[c] = cell;
+                    let owner = at.slot;
+                    *at = cell;
                     self.d.set_dirty_slot(owner as usize, facet::COUNTERS);
                     self.d.set_dirty_slot(cell.slot as usize, facet::COUNTERS);
                     self.facets |= facet::COUNTERS;
@@ -341,10 +367,16 @@ impl<B: MarkOps> UndoTarget for Restore<'_, '_, '_, B> {
             },
             region::HISTORY => {
                 let id = off / 2;
-                if t >= self.r.history.len() || p.len() != 2 || !off.is_multiple_of(2) || id >= 64 {
+                let &[lo, hi] = p else {
+                    return false;
+                };
+                if !off.is_multiple_of(2) {
                     return false;
                 }
-                self.r.history[t][id] = u16::from_le_bytes([p[0], p[1]]);
+                let Some(cell) = self.r.history.get_mut(t).and_then(|h| h.get_mut(id)) else {
+                    return false;
+                };
+                *cell = u16::from_le_bytes([lo, hi]);
                 let f = tally::facet_of(id);
                 self.d.set_dirty_seat(t, f);
                 self.facets |= f;
@@ -445,7 +477,10 @@ impl<B: MarkOps> Restore<'_, '_, '_, B> {
             .any(|&i| byte(old, i) != byte(new, i))
             || (byte(old, header_at::FLAGS) ^ byte(new, header_at::FLAGS)) & verify::AUTOPAY != 0;
         if game {
-            let f = WRITES[K::GameSetup as usize];
+            let f = WRITES
+                .get(K::GameSetup as usize)
+                .copied()
+                .unwrap_or_default();
             let (a, b) = (byte(old, header_at::N_SEATS), byte(new, header_at::N_SEATS));
             let mut m = super::seats::setup_seats(a, n) | super::seats::setup_seats(b, n);
             while m != 0 {
@@ -453,15 +488,17 @@ impl<B: MarkOps> Restore<'_, '_, '_, B> {
                 m &= m - 1;
             }
         }
-        let mut left = (old[header_at::LEFT] ^ new[header_at::LEFT]) as u32 & ((1 << n) - 1);
+        let mut left =
+            (byte(old, header_at::LEFT) ^ byte(new, header_at::LEFT)) as u32 & ((1 << n) - 1);
         while left != 0 {
             self.d
                 .set_dirty_seat(left.trailing_zeros() as usize, facet::SEAT_STATUS);
             left &= left - 1;
         }
         for i in [2, 3] {
-            if old[i] != new[i] {
-                for s in [old[i], new[i]] {
+            let (was, now) = (byte(old, i), byte(new, i));
+            if was != now {
+                for s in [was, now] {
                     if (s as usize) < n {
                         self.d
                             .set_dirty_seat(s as usize, facet::TURN | facet::CONTROL);
@@ -479,7 +516,10 @@ impl<B: MarkOps> Restore<'_, '_, '_, B> {
                     return false;
                 }
                 let mut b = plan_to_bytes(self.r.turn_plan);
-                b[off..off + p.len()].copy_from_slice(p);
+                let Some(dst) = b.get_mut(off..off + p.len()) else {
+                    return false;
+                };
+                dst.copy_from_slice(p);
                 *self.r.turn_plan = plan_from_bytes(&b);
                 self.facets |= facet::TURN_PLAN;
                 true

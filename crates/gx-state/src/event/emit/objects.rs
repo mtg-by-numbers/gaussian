@@ -37,7 +37,7 @@ impl<B: MarkOps> Regions<'_, B> {
     ) -> Result<(ObjRef, Touched), EmitError> {
         let si = self.live(ev.a)?;
         self.save_slot(si, slot_at::STATUS, 2, ev.batch)?;
-        let st = &mut self.slots[si].status;
+        let st = &mut self.slots.get_mut(si).ok_or(EmitError::Stale(ev.a))?.status;
         if tap {
             *st |= status::TAPPED;
         } else {
@@ -58,7 +58,7 @@ impl<B: MarkOps> Regions<'_, B> {
         mark: bool,
     ) -> Result<(ObjRef, Touched), EmitError> {
         let si = self.live(ev.a)?;
-        let old = self.slots[si];
+        let old = *self.slots.get(si).ok_or(EmitError::Stale(ev.a))?;
         let mut s = old;
         if mark {
             let n = ev.c().min(u16::MAX as u32) as u16;
@@ -80,8 +80,9 @@ impl<B: MarkOps> Regions<'_, B> {
         let (was, now) = (is_damaged(&old, self.n), is_damaged(&s, self.n));
         let n = self.damaged_after(was, now, k, ev.batch)?;
         self.save_slot(si, slot_at::STATUS, 4, ev.batch)?;
-        let x = &mut self.slots[si];
-        (x.damage, x.status) = (s.damage, s.status);
+        if let Some(x) = self.slots.get_mut(si) {
+            (x.damage, x.status) = (s.damage, s.status);
+        }
         self.header.damaged = n;
         Ok((
             ObjRef::NONE,
@@ -135,14 +136,15 @@ impl<B: MarkOps> Regions<'_, B> {
         };
         self.save_seat(s, seat_at::LIFE, 4, ev.batch)?;
         self.save_tally(s, id, ev.batch)?;
-        let life = &mut self.seats[s].life;
+        let life = &mut self.seats.get_mut(s).ok_or(EmitError::BadOperand(k))?.life;
         *life = if gain {
             life.saturating_add(n)
         } else {
             life.saturating_sub(n)
         };
-        let t = &mut self.history[s][id];
-        *t = t.saturating_add(ev.b.min(u16::MAX as u32) as u16);
+        if let Some(t) = self.history.get_mut(s).and_then(|h| h.get_mut(id)) {
+            *t = t.saturating_add(ev.b.min(u16::MAX as u32) as u16);
+        }
         Ok((
             ObjRef::NONE,
             Touched {

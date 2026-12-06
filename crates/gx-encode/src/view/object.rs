@@ -87,7 +87,13 @@ impl SeatView<'_> {
         }
         let attached =
             resolve(self.b.slots, ObjRef::from_u32(s.attached)).and_then(|h| self.position(h));
-        let ch = if known { self.b.chars(si) } else { None };
+        // A face-down permanent or spell shows its face-down characteristics
+        // to every seat (CR 708.2, 708.4); only its identity is hidden (708.5).
+        let ch = if known || seat_view::public_chars(&s, n) {
+            self.b.chars(si)
+        } else {
+            None
+        };
         let on_bf = place == Place::Battlefield;
         Object {
             at,

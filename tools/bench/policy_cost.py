@@ -50,10 +50,11 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import profiles as P  # noqa: E402
 import run as R  # noqa: E402
 
 ROOT = R.ROOT
-BIN = os.path.join(ROOT, "target", "release", "examples", "policy_cost")
+BIN = os.path.join(ROOT, "target", "fast", "examples", "policy_cost")
 DEFAULT_OUT = os.path.join(ROOT, "target", "policy-cost", "policy-cost.json")
 SCRATCH_ROOT = os.path.join(ROOT, "target", "policy-cost", "scratch")
 SCHEMA = 1
@@ -398,13 +399,13 @@ def scratch_dir():
 
 
 def build_binary():
-    """Build `policy_cost` in release mode under `nice -n 19`."""
+    """Build `policy_cost` in the fast profile under `nice -n 19`."""
     env = dict(os.environ)
     cargo_bin = os.path.join(os.path.expanduser("~"), ".cargo", "bin")
     if os.path.isdir(cargo_bin):
         env["PATH"] = cargo_bin + os.pathsep + env.get("PATH", "")
     env.setdefault("CARGO_BUILD_JOBS", "8")
-    cmd = ["nice", "-n", "19", "cargo", "build", "--release", "-q", "-p", "gx-bench", "--example", "policy_cost"]
+    cmd = ["nice", "-n", "19", "cargo", "build", "--profile", "fast", "-q", "-p", "gx-bench", "--example", "policy_cost"]
     p = subprocess.run(cmd, cwd=ROOT, env=env)
     if p.returncode != 0:
         raise RuntimeError(f"build failed with exit code {p.returncode}")
@@ -673,7 +674,7 @@ def env_metadata(commit_override=None):
     rustc = shutil.which("rustc") or os.path.join(os.path.expanduser("~"), ".cargo", "bin", "rustc")
     return {
         "commit": commit_override or R.commit(),
-        "build": R.build_profile(),
+        "build": P.describe("fast"),
         "compiler": R.first_line([rustc, "--version"]),
         "valgrind": R.first_line(["valgrind", "--version"]),
         "perf": R.first_line(["perf", "--version"]),

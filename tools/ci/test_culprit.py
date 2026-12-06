@@ -164,7 +164,8 @@ class Report(unittest.TestCase):
         self.assertIn("culprit: `test timeout`: issue #1000 (new)", run(gh))
 
     def test_not_a_failed_merge_group_run(self):
-        for change in ({"event": "pull_request"}, {"conclusion": "cancelled"}, {"head_branch": "main"}):
+        for change in ({"event": "pull_request"}, {"conclusion": "cancelled"}, {"head_branch": "main"},
+                       {"event": "schedule", "head_branch": "main"}, {"event": "workflow_dispatch", "head_branch": "main"}):
             gh = Gh(run=change)
             self.assertIn("nothing to do", run(gh)[0])
             self.assertEqual(gh.sent, [])

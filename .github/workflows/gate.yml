@@ -3,7 +3,8 @@
 #
 #   plan     decides the mode and the runner pools from repository variables, and whether anything runs
 #   static, lint, test (shards), bench (shards, full mode only)
-#   verdict  tools/ci/verdict.py posts the commit status: `pr` and `gate` in pr mode, `gate` in full mode
+#   verdict  tools/ci/verdict.py posts the commit status: `pr` and `gate` in pr mode, `gate` in full mode,
+#            none on a scheduled or hand run (its conclusion is the result)
 #
 # Full mode is the merge queue (merge_group) and a pull request from a queue branch
 # (mergify/merge-queue/*): all four groups. Pr mode is a non-draft pull request to main or queue-lab
@@ -11,15 +12,29 @@
 # pull request and a fork run nothing. Every job has timeout-minutes 10 and runs its group under an
 # inner deadline of 9 minutes that prints a verdict (tools/gate.sh); a job that times out or loses its
 # runner is re-run once by retry.yml, and the status stays pending meanwhile. A push to main is not
-# gated again: its tree is the batch's tree. Pools and shard counts are repository variables
-# (docs/hld/23-merge-queue.md, Settings): GX_BATCH_RUNS_ON, GX_PR_RUNS_ON, GX_TEST_SHARDS, GX_PR_TEST_SHARDS,
-# GX_BENCH_SHARDS, QUEUE_ENGINE, GX_SOLO_WAIT.
+# gated again: its tree is the batch's tree.
+#
+# A scheduled run (every 2 hours, at minute 41) and a hand run (workflow_dispatch, from main only) run
+# full mode on main's head, on the batch pool, with an empty base: every crate's tests and every
+# gated bench row (bench-regress and the release mutant-point scan), whatever changed. They post no
+# commit status; the run's own conclusion is the result (`gh run list --workflow gate --event
+# schedule --branch main --limit 1`), and a red one is the orchestrator's first priority. One such run
+# at a time (concurrency group gate-schedule, never cancelled); retry.yml re-runs one that timed out
+# once, and culprit.yml leaves it alone (merge groups only).
+#
+# Pools and shard counts are repository variables (docs/hld/23-merge-queue.md, Settings):
+# GX_BATCH_RUNS_ON, GX_PR_RUNS_ON, GX_TEST_SHARDS, GX_PR_TEST_SHARDS, GX_BENCH_SHARDS, QUEUE_ENGINE,
+# GX_SOLO_WAIT.
 name: gate
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
+  # Full mode on main every 2 hours (minute 41: clear of report.yml's 17 */3), and by hand.
+  schedule:
+    - cron: "41 */2 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -32,14 +47,21 @@ concurrency:
   # several groups at once and the first green one merges (HEADGREEN). One shared group with cancel-in-progress made
   # every new group cancel the one ahead of it, and 26 of 30 group runs were cancelled on 12-01. GitHub discards a
   # group the queue no longer needs on its own.
-  group: ${{ format('gate-{0}', github.ref) }}
+  # Scheduled and hand runs on main share gate-schedule, apart from every pull request and merge group: one
+  # at a time, and a running one is never cancelled (a cancelled run is neither red nor green to the
+  # orchestrator; each job's 10-minute cap already ends a stuck one). GitHub keeps one pending run.
+  group: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'gate-schedule' || format('gate-{0}', github.ref) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'mergify/merge-queue/') }}
 
 jobs:
   plan:
     # Never run a fork's code on the self-hosted runners; a draft or a stacked pull request runs nothing.
+    # A scheduled run only in this repository (not a fork's copy), a hand run only from main.
     if: >-
       github.event_name == 'merge_group' ||
+      (github.repository == 'mtg-by-numbers/gaussian' && (
+        github.event_name == 'schedule' ||
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))) ||
       (github.event.pull_request.head.repo.full_name == github.repository && (
         startsWith(github.head_ref, 'mergify/merge-queue/') ||
         (github.event.pull_request.draft == false && (github.base_ref == 'main' || github.base_ref == 'queue-lab'))))
@@ -91,6 +113,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           HEAD_REF: ${{ github.head_ref }}
+          MAIN_SHA: ${{ github.sha }}
           MG_BASE: ${{ steps.gbase.outputs.sha || github.event.merge_group.base_sha }}
           MG_HEAD: ${{ github.event.merge_group.head_sha }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
@@ -104,7 +127,10 @@ jobs:
           python3 - <<'PY'
           import json, os
           e = os.environ
-          full = e["EVENT"] == "merge_group" or e["HEAD_REF"].startswith("mergify/merge-queue/")
+          # schedule and workflow_dispatch: full mode on main's head with an empty base, so the test group
+          # runs every crate and the bench group every gated row (no --changed-since skip).
+          main = e["EVENT"] in ("schedule", "workflow_dispatch")
+          full = main or e["EVENT"] == "merge_group" or e["HEAD_REF"].startswith("mergify/merge-queue/")
 
           def shards(name):
               try:
@@ -118,8 +144,8 @@ jobs:
           pool = (e.get("BATCH_RUNS_ON") if full else e.get("PR_RUNS_ON")) or '["self-hosted","gaussian"]'
           out = {
               "mode": "full" if full else "pr",
-              "base": (e["MG_BASE"] if merge else e["PR_BASE"]),
-              "sha": (e["MG_HEAD"] if merge else e["PR_HEAD"]),
+              "base": "" if main else (e["MG_BASE"] if merge else e["PR_BASE"]),
+              "sha": e["MAIN_SHA"] if main else (e["MG_HEAD"] if merge else e["PR_HEAD"]),
               "runs_on": pool,
               # A PR run takes fewer queue slots than a group: every slot it holds is one a group waits for.
               "test": shards("TEST_SHARDS" if full else "PR_TEST_SHARDS"),
@@ -166,7 +192,7 @@ jobs:
       - name: base commit
         env:
           BASE: ${{ needs.plan.outputs.base }}
-        run: git fetch -q --depth=1 origin "$BASE"
+        run: '[ -z "$BASE" ] || git fetch -q --depth=1 origin "$BASE"'
       - name: static
         id: g
         env:
@@ -262,7 +288,7 @@ jobs:
       - name: base commit
         env:
           BASE: ${{ needs.plan.outputs.base }}
-        run: git fetch -q --depth=1 origin "$BASE"
+        run: '[ -z "$BASE" ] || git fetch -q --depth=1 origin "$BASE"'
       - name: test
         id: g
         env:
@@ -323,7 +349,7 @@ jobs:
       - name: base commit
         env:
           BASE: ${{ needs.plan.outputs.base }}
-        run: git fetch -q --depth=1 origin "$BASE"
+        run: '[ -z "$BASE" ] || git fetch -q --depth=1 origin "$BASE"'
       - name: bench
         id: g
         env:
@@ -332,7 +358,8 @@ jobs:
         run: timeout --signal=TERM --kill-after=20 540 tools/gate.sh --group bench --shard "$SHARD" --base "$BASE"
 
   # One status from every job. No job is named `gate`: the required check `gate` is the commit
-  # status this job posts (`pr` too in pr mode). A job that timed out is re-run once by retry.yml.
+  # status this job posts (`pr` too in pr mode); a scheduled or hand run posts none, and its
+  # conclusion (this job fails on a failure) is the result. A job that timed out is re-run once by retry.yml.
   verdict:
     needs: [plan, static, lint, test, bench]
     if: always() && needs.plan.result == 'success'

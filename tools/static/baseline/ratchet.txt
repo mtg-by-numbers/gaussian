@@ -29,33 +29,6 @@ panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/control.rs	Region
 panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/control.rs	plan_from_bytes
 panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/control.rs	plan_to_bytes
 panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/control.rs	u16_at
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/counters.rs	Regions::fold_counters
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/marks.rs	<Restore as UndoTarget>::restore
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/marks.rs	Restore::control
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/marks.rs	Restore::header_seats
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/marks.rs	Restore::order
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/marks.rs	Restore::word
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/marks.rs	keep
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/mod.rs	emit
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/moves.rs	Regions::fold_draw
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/moves.rs	Regions::fold_pop_stack
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/moves.rs	Regions::fold_push_ability
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/moves.rs	Regions::fold_push_spell
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/moves.rs	Regions::fold_zone_move
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/moves.rs	Regions::journal_move
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/moves.rs	Regions::plan_move
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/objects.rs	Regions::fold_damage
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/objects.rs	Regions::fold_life
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/objects.rs	Regions::fold_tap
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/random.rs	Regions::fold_shuffle
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/save.rs	Regions::save_cell
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/save.rs	Regions::save_header
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/save.rs	Regions::save_seat
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/save.rs	Regions::save_slot
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/save.rs	Regions::save_tally
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/save.rs	Regions::save_word
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/seats.rs	Regions::fold_designate
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/seats.rs	Regions::fold_tally
 panic:indexing_slicing	gx-state	crates/gx-state/src/event/verify.rs	<Store as StoreFacets>::touched
 panic:indexing_slicing	gx-state	crates/gx-state/src/event/verify.rs	seat_facets
 panic:indexing_slicing	gx-state	crates/gx-state/src/event/verify.rs	status_facets

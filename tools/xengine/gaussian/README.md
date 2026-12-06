@@ -11,9 +11,13 @@ and writes the parity trace or perf-mode rolling hash.
 ## Build
 
 ```sh
-nice -n 19 env CARGO_BUILD_JOBS=8 cargo build -p gx-bench --examples --release
-# binary: target/release/examples/xengine
+nice -n 19 env CARGO_BUILD_JOBS="$(. tools/lib/jobs.sh; gx_jobs)" cargo build -p gx-bench --examples --profile fast
+# binary: target/fast/examples/xengine
 ```
+
+The `fast` profile (no LTO, `Cargo.toml`) is for correctness and parity runs, which only need a
+binary that runs. A perf comparison builds `--release` (fat LTO), which
+`../gorge-side/files/scripts/perf-compare-build.sh` does.
 
 `../gorge-side/files/scripts/perf-compare-build.sh --gaussian DIR` does this on the box
 and records the commit, toolchain, profile and sha256 in `bin/manifest.json`.
@@ -63,7 +67,7 @@ and neither does `M`.
 ## Example
 
 ```sh
-target/release/examples/xengine \
+target/fast/examples/xengine \
   --seats 4 --decks /path/to/decks --games 20 --seed-list /path/to/seeds.txt \
   --policy canon-heuristic \
   --start-out /path/to/out/start.jsonl \

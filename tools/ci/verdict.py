@@ -20,7 +20,8 @@ Decision, in this order:
 --post writes the commit statuses with `gh api` (EVENT is the workflow's event name): in pr mode `pr`,
 and also `gate` unless QUEUE_ENGINE is `batch` (under the batch queue only a batch commit carries
 `gate`); in full mode on a pull_request event (a queue batch branch) both `gate` and `pr`; in full
-mode on a merge_group event `gate` only.
+mode on a merge_group event `gate` only; on a schedule or workflow_dispatch event (full mode on main)
+none: the run's own conclusion is the result, and main's commit carries no status a pull request reads.
 Exit status 0 on success and pending, 1 on failure. Standard library only.
 """
 import json
@@ -31,6 +32,7 @@ import sys
 GROUPS = ("static", "lint", "test", "bench")
 MATRIX = ("test", "bench")
 MAX_SHARDS = 8
+MAIN_EVENTS = ("schedule", "workflow_dispatch")  # full mode on main: no status, the run is the result
 
 
 def kind(verdict):
@@ -124,7 +126,10 @@ def post(contexts, state, description, sha, repo, url):
 
 def contexts(mode, engine, event=""):
     """The status contexts to post. A queue batch branch (full mode on a pull_request event) carries
-    both: the queue app also requires the pull request status on the batch commit."""
+    both: the queue app also requires the pull request status on the batch commit. A scheduled or hand
+    run on main posts none."""
+    if event in MAIN_EVENTS:
+        return []
     if mode == "full":
         return ["gate"] if event == "merge_group" else ["gate", "pr"]
     return ["pr"] if engine == "batch" else ["pr", "gate"]

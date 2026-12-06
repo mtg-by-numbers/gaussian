@@ -278,8 +278,9 @@ pub fn write_view_with(o: &mut Out, f: &mut For<'_>, ch: Option<&DView<'_>>) {
 /// `"ctr":[kind,n,...]` (inline cells, then the spill chain; public, CR
 /// 122), the host it is attached to `"att":slot` (CR 701.3, public), its
 /// targets `"tg":[..]` while on the stack (CR 601.2c, announced), and,
-/// only when the seat knows the object and it is on the battlefield, the
-/// derived power, toughness and keyword bits after layer 7 (`"pt"`,
+/// only when the seat knows the object, or it is face down (CR 708.2:
+/// its face-down characteristics are public), and it is on the battlefield,
+/// the derived power, toughness and keyword bits after layer 7 (`"pt"`,
 /// `"kw"`; CR 613.4). Nothing is computed here: counts and links are
 /// store fields, numbers are `chars` entries. Cost: a read of the slot,
 /// its spill chain and one `chars` entry, per object listed in a view.
@@ -338,7 +339,7 @@ fn board_facts(o: &mut Out, f: &mut For<'_>, slot: usize, ch: Option<&DView<'_>>
         o.end_arr();
     }
     if let Some(e) = ch
-        .filter(|_| vis && s.zone == bf)
+        .filter(|_| (vis || seat_view::public_chars(&s, N)) && s.zone == bf)
         .and_then(|v| chars::get(v, slot))
     {
         o.ints("pt", [i64::from(e.power), i64::from(e.toughness)]);

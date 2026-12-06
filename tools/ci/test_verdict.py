@@ -113,6 +113,11 @@ class Cli(unittest.TestCase):
         self.assertEqual(self.run_cli("pr", "native", needs("pr"))[:2], (0, ["pr", "gate"]))
         self.assertEqual(self.run_cli("pr", "batch", needs("pr"))[:2], (0, ["pr"]))
         self.assertEqual(self.run_cli("pr", "", needs("pr"))[:2], (0, ["pr", "gate"]))
+        # A scheduled or hand run on main posts no status; its exit status is the result.
+        for event in ("schedule", "workflow_dispatch"):
+            self.assertEqual(self.run_cli("full", "native", needs("full"), event=event)[:2], (0, []))
+            bad = needs("full", lint={"result": "failure", "outputs": {"verdict": "FAIL fmt"}})
+            self.assertEqual(self.run_cli("full", "native", bad, event=event)[:2], (1, []))
 
     def test_exit_status(self):
         bad = needs("pr", lint={"result": "failure", "outputs": {"verdict": "FAIL fmt"}})

@@ -604,7 +604,7 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     payload: &[u16],
 ) -> Result<ObjRef, EmitError> {
     let kind = kind_of(ev.kind).ok_or(EmitError::Undefined(ev.kind))?;
-    let w = WRITES[kind as usize];
+    let w = WRITES.get(kind as usize).copied().unwrap_or_default();
     // Each read below takes its own `Regions`, so none is built whole on
     // the stack for a fold that reads a few fields (`fold_hot`).
     let head = g.regions().mb.head();

@@ -17,12 +17,12 @@
 #   bazel-data  tools/static/bazel_test_data.py
 #   census-data tools/build/tests/census_data_test.py
 #   fmt         cargo fmt --all --check
-#   ratchet     tools/static/ratchet.py (nice -n 19, CARGO_BUILD_JOBS=8)
+#   ratchet     tools/static/ratchet.py (nice -n 19, job budget)
 #   docs        tools/spike/check.py
 #   protected   .github/CODEOWNERS paths (+ docs/hld/spec/events.toml); FAIL unless GX_PROTECTED_OK=<reason>
 #
 # Optional checks:
-#   --compile  cargo check --workspace --all-targets (nice -n 19, CARGO_BUILD_JOBS=8)
+#   --compile  cargo check --workspace --all-targets (nice -n 19, job budget)
 #   --bench    tools/bench/regress.py --report --changed-since BASE; FAIL rows over +0.25%
 #   --capped   print every crates/**/*.rs over 710 lines on BASE (`path lines`) and exit
 #   --base REF base ref to compare against (default $ORCH_BASE, origin/main)
@@ -38,7 +38,9 @@ export PATH="$HOME/.cargo/bin:$PATH"
 SOFT_CAP=${GX_SOFT_CAP:-750}
 WARN_CAP=$((SOFT_CAP - 40))
 BENCH_BUDGET=0.25
-JOBS=${CARGO_BUILD_JOBS:-8}
+# shellcheck source=tools/lib/jobs.sh
+. "$HERE/../lib/jobs.sh"
+JOBS=$(gx_jobs)
 
 capped=0 compile=0 bench=0 no_fetch=0 base=""
 usage() {

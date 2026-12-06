@@ -1,12 +1,14 @@
 """Repro kit: one entry point behind build.sh, flake.sh, seed.sh and cost.sh.
 
-    repro.py build [--out DIR]
+    repro.py build [--out DIR] [--profile fast|release]
     repro.py flake CRATE TEST [N] [--load K]
     repro.py seed SEED [--seats 4] [--turns N] [--timeout S]
     repro.py cost ROW@SEATS [--top 25]
 
 Every verb ends with one verdict line. Output goes under .spike/repro/ in the
-worktree (gitignored); built binaries live in ~/.cache/gaussian/repro/<short sha>.
+worktree (gitignored); built binaries live in ~/.cache/gaussian/repro/<short sha>-<profile>.
+`fast` (no LTO, Cargo.toml [profile.fast]) serves build, seed and flake; `cost` counts instructions, so it
+builds and reads `release`, the gate's profile. The two never share a directory.
 """
 import argparse
 import concurrent.futures as cf
@@ -22,6 +24,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 OUT = os.path.join(ROOT, ".spike", "repro")
 CACHE = os.path.expanduser("~/.cache/gaussian/repro")
 HEAD_WALL = 570  # every verb stays under ten minutes
+PROFILES = ("fast", "release")
 
 
 class Usage(Exception):
@@ -36,13 +39,18 @@ def head_sha():
     return sh(["git", "rev-parse", "--short=10", "HEAD"], capture_output=True).stdout.strip()
 
 
-def default_dir(sha=None):
-    return os.path.join(CACHE, sha or head_sha())
+def default_dir(sha=None, profile="fast"):
+    return os.path.join(CACHE, f"{sha or head_sha()}-{profile}")
+
+
+def job_budget():
+    lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "jobs.sh")
+    return sh(["bash", "-c", '. "$1" && gx_jobs', "_", lib], capture_output=True).stdout.strip()
 
 
 def cargo(args, **kw):
     cb = os.path.expanduser("~/.cargo/bin")
-    env = dict(os.environ, PATH=os.environ["PATH"] + os.pathsep + cb, CARGO_BUILD_JOBS=os.environ.get("CARGO_BUILD_JOBS", "4"))
+    env = dict(os.environ, PATH=os.environ["PATH"] + os.pathsep + cb, CARGO_BUILD_JOBS=job_budget())
     return sh(["nice", "-n", "19", "cargo"] + args, env=env, **kw)
 
 
@@ -75,13 +83,13 @@ def find(rows, crate, test):
     return hits[0]
 
 
-def ensure_manifest():
-    d = default_dir()
+def ensure_manifest(profile="fast"):
+    d = default_dir(profile=profile)
     mf = os.path.join(d, "manifest.tsv")
     if os.path.exists(mf):
         return mf
     print(f"no manifest for {head_sha()}; building", file=sys.stderr)
-    return build(d)
+    return build(d, profile=profile)
 
 
 def package_name(pid, fallback):
@@ -93,9 +101,11 @@ def package_name(pid, fallback):
     return m.group(2) if m.lastindex and m.lastindex >= 2 and m.group(2) else m.group(1)
 
 
-def build(out=None, full=False):
+def build(out=None, full=False, profile="fast"):
+    if profile not in PROFILES:
+        raise Usage(f"--profile is one of {', '.join(PROFILES)}")
     sha = head_sha()
-    out = os.path.abspath(out or default_dir(sha))
+    out = os.path.abspath(out or default_dir(sha, profile))
     shutil.rmtree(os.path.join(out, "bin"), ignore_errors=True)
     os.makedirs(os.path.join(out, "bin"))
     sh(["bash", "tools/cards/fetch.sh"], stdout=subprocess.DEVNULL)
@@ -108,33 +118,34 @@ def build(out=None, full=False):
             subprocess.run(["strip", "--strip-debug", dst], check=False)  # 120 MB to 20 MB; names stay
         rows.append(manifest_line(crate, name, dst, sha))
 
-    # Release profile: the games and the bench binary.
-    rel = cargo(["build", "--release", "-p", "gx-bench", "--bin", "gx-bench", "--example", "play"])
+    # The games and the bench binary, in the profile asked for (cargo puts them under target/<profile>/).
+    rel = cargo(["build", "--profile", profile, "-p", "gx-bench", "--bin", "gx-bench", "--example", "play"])
     if rel.returncode:
-        raise RuntimeError("release build failed")
-    keep("gx-bench", "bin:gx-bench", os.path.join(ROOT, "target", "release", "gx-bench"))
-    keep("gx-bench", "example:play", os.path.join(ROOT, "target", "release", "examples", "play"))
-    # Test profile: every test binary.
-    p = cargo(["test", "--workspace", "--no-run", "--message-format=json"],
-              stdout=subprocess.PIPE)
-    if p.returncode:
-        raise RuntimeError("test build failed")
-    for line in p.stdout.splitlines():
-        try:
-            m = json.loads(line)
-        except ValueError:
-            continue
-        if m.get("reason") != "compiler-artifact" or not m.get("executable"):
-            continue
-        if not m.get("profile", {}).get("test"):
-            continue
-        crate = package_name(m["package_id"], m["target"]["name"])
-        keep(crate, m["target"]["name"], m["executable"])
+        raise RuntimeError(f"{profile} build failed")
+    keep("gx-bench", "bin:gx-bench", os.path.join(ROOT, "target", profile, "gx-bench"))
+    keep("gx-bench", "example:play", os.path.join(ROOT, "target", profile, "examples", "play"))
+    # Test profile: every test binary. The release dir is for cost.sh alone and holds the two bench binaries.
+    if profile == "fast":
+        p = cargo(["test", "--workspace", "--no-run", "--message-format=json"],
+                  stdout=subprocess.PIPE)
+        if p.returncode:
+            raise RuntimeError("test build failed")
+        for line in p.stdout.splitlines():
+            try:
+                m = json.loads(line)
+            except ValueError:
+                continue
+            if m.get("reason") != "compiler-artifact" or not m.get("executable"):
+                continue
+            if not m.get("profile", {}).get("test"):
+                continue
+            crate = package_name(m["package_id"], m["target"]["name"])
+            keep(crate, m["target"]["name"], m["executable"])
     with open(os.path.join(out, "manifest.tsv"), "w") as f:
         f.write("\n".join(sorted(rows)) + "\n")
-    if out.startswith(CACHE + os.sep):  # keep this sha and the newest other one
+    if out.startswith(CACHE + os.sep):  # keep this sha's dirs (every profile) and the newest other one
         old = sorted((os.path.getmtime(os.path.join(CACHE, x)), x) for x in os.listdir(CACHE)
-                     if os.path.join(CACHE, x) != out)
+                     if not x.startswith(sha + "-"))
         for _, x in old[:-1]:
             shutil.rmtree(os.path.join(CACHE, x), ignore_errors=True)
     print(f"build: {len(rows)} binaries at {sha}, manifest {out}/manifest.tsv")
@@ -290,7 +301,7 @@ def cost(row, top=25, manifest=None, count=None):
     rows = sorted(set(bench.COUNTS) | set(bench._SUITE) | set(bench._REPORT_ONLY_4))
     if name not in rows:
         raise Usage(f"unknown row {name}; rows: {', '.join(rows)}")
-    mf = manifest or ensure_manifest()
+    mf = manifest or ensure_manifest("release")
     _, _, binary, _ = find(read_manifest(mf), "gx-bench", "bin:gx-bench")
     os.environ.setdefault(bench.SCRATCH_ENV, os.path.join(OUT, "cost-scratch"))
     bench.PINNED["path"] = binary
@@ -327,6 +338,8 @@ def main(argv):
     sub = ap.add_subparsers(dest="verb", required=True)
     b = sub.add_parser("build")
     b.add_argument("--out")
+    b.add_argument("--profile", choices=PROFILES, default="fast",
+                   help="cargo profile of the bench binary and play (default fast; release is what cost.sh reads)")
     b.add_argument("--full", action="store_true", help="keep test debug info (line numbers in backtraces)")
     f = sub.add_parser("flake")
     f.add_argument("crate")
@@ -348,7 +361,7 @@ def main(argv):
     a = ap.parse_args(argv)
     try:
         if a.verb == "build":
-            build(a.out, a.full)
+            build(a.out, a.full, a.profile)
             return 0
         if a.verb == "flake":
             if a.n < 1 or (a.load is not None and a.load < 1):

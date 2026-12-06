@@ -391,6 +391,10 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   summoning sick, attacking, blocking; flipped and transformed name a face,
   so they go); its card becomes the unknown card (id 0), and its face,
   copiable values (`base`), commander marker and subgame origin are cleared.
+  A face-down permanent or spell keeps its face-down bit and profile byte
+  (`down`), so the `chars` a seat derives from its blob or seat root are its
+  face-down characteristics, which are public (CR 708.2, 708.4); the seat view
+  shows them (`seat_view::public_chars`), never the hidden face's.
   The control stack is redacted by one rule (CR 400.2): object picks and
   candidates of a `Choose` frame and a `Resolve` frame's set registers lose
   hidden slots' bits; every other frame byte is public (`gx-view::seat_view::redact_frames`

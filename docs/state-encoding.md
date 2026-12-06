@@ -25,8 +25,8 @@ Per-seat visibility follows one rule (`gx_view::seat_view::sees`, [`crates/gx-vi
 
 - **Own hand and public zones:** `ZoneMove` sets `known` to all seats in public zones and to the owner in hand; `Reveal` and `LookAt` set the viewing seats' bits.
 - **Opponents' hands and every library:** Never listed in `SeatView::objects()`. Each appears only as a card count in `SeatFacts` (`hand`, `library`). During a `Topic::Library` choice (search, scry, surveil), [`view/library.rs`](../crates/gx-encode/src/view/library.rs) exposes a card only if `seat_view::sees` is true for that slot, encoded as `Named::Card { card, nth }` (program card id plus `0`-based index among known copies of that card in the library), never a slot; unknown library slots become `Named::Unlisted`.
-- **Keywords and colours:** `Object.keywords` is `chars::keywords` after layer 6 and `Object.colours` is `chars::colours` after layer 5 (CR 613.1e, 613.1f), each when the seat knows the object and `chars` is current; `SeatFacts.commander_casts` is the most casts from the command zone of one of the seat's commanders (CR 903.8). `rows/1` reads none of the three: they are the seat view's, for a policy.
-- **Face-down and hidden objects in listed zones:** `TurnFaceDown` narrows `known` to the controller. When `known` is false ([`view/object.rs:25-63`](../crates/gx-encode/src/view/object.rs#L25-L63)), `card` is `seat_view::UNKNOWN_CARD` (`0`), `commander` is `false`, `chars` fields (`types`, `keywords`, `colours`, `power`, `toughness`, `mana_value`) are `0`, and `status` is masked with `seat_view::PUBLIC_STATUS` (`tapped`, `face_down`, `phased_out`, `token`, `copy`, `sick`, `attacking`, `blocking` — `flipped` and `transformed` are hidden).
+- **Keywords and colours:** `Object.keywords` is `chars::keywords` after layer 6 and `Object.colours` is `chars::colours` after layer 5 (CR 613.1e, 613.1f), each when the seat knows the object (or it is face down on the battlefield or the stack, below) and `chars` is current; `SeatFacts.commander_casts` is the most casts from the command zone of one of the seat's commanders (CR 903.8). `rows/1` reads none of the three: they are the seat view's, for a policy.
+- **Face-down and hidden objects in listed zones:** `TurnFaceDown` narrows `known` to the controller. When `known` is false ([`view/object.rs:25-63`](../crates/gx-encode/src/view/object.rs#L25-L63)), `card` is `seat_view::UNKNOWN_CARD` (`0`), `commander` is `false`, `chars` fields (`types`, `keywords`, `colours`, `power`, `toughness`, `mana_value`) are `0` except on a face-down permanent or spell (`seat_view::public_chars`, CR 708.2, 708.4), whose face-down characteristics as effects modify them (a plain face-down creature reads a 2/2 creature with no colour, keyword or mana value) are public, and `status` is masked with `seat_view::PUBLIC_STATUS` (`tapped`, `face_down`, `phased_out`, `token`, `copy`, `sick`, `attacking`, `blocking` — `flipped` and `transformed` are hidden).
 
 ### Sizes and versioning
 
@@ -82,10 +82,10 @@ Schema versioning is stamped by `Schema::hash()` ([`schema.rs:146-174`](../crate
 | `objects` | `controller` | `u8` | `Id` | `Slot.controller()`, relative to viewer |
 | `objects` | `status` | `u16` | `Bits` | `Slot.status & seat_view::PUBLIC_STATUS`, plus `seat_view::PICKED_ROUND` (bit 15) on an object the open APNAP round has picked so far (CR 101.4b): read from the top `Choose` frame's pick set, only for an object the seat lists, so a pick from a hidden zone names nothing (CR 101.4a) |
 | `objects` | `damage` | `u16` | `Num` | `Slot.damage` |
-| `objects` | `types` | `u16` | `Bits` | `chars::types` when `known` and `chars` pulled, else `0` |
-| `objects` | `power` | `i16` | `Num` | `chars` power when `known`, on battlefield, and `chars` pulled, else `0` |
-| `objects` | `toughness` | `i16` | `Num` | `chars` toughness when `known`, on battlefield, and `chars` pulled, else `0` |
-| `objects` | `mana_value` | `u8` | `Num` | `chars` mana value when `known` and `chars` pulled, else `0` |
+| `objects` | `types` | `u16` | `Bits` | `chars::types` when `known` or `public_chars`, and `chars` pulled, else `0` |
+| `objects` | `power` | `i16` | `Num` | `chars` power when `known` or `public_chars`, on battlefield, and `chars` pulled, else `0` |
+| `objects` | `toughness` | `i16` | `Num` | `chars` toughness when `known` or `public_chars`, on battlefield, and `chars` pulled, else `0` |
+| `objects` | `mana_value` | `u8` | `Num` | `chars` mana value when `known` or `public_chars`, and `chars` pulled, else `0` |
 | `objects` | `commander` | `bool` | `Bits` | `known && (Slot.cmdr & 3 != 0)` (CR 903.3) |
 | `objects` | `counter0_kind` | `u8` | `Id` | `Slot.counters_0 & 0xff` when count non-zero, else `0` |
 | `objects` | `counter0_count` | `u32` | `Num` | `Slot.counters_0 >> 8` |
@@ -144,7 +144,7 @@ The engine store always holds full game state and has no clairvoyant flag. Hidde
 |---|---|---|
 | Crate & type | `gx_encode::SeatView` ([`view.rs:359`](../crates/gx-encode/src/view.rs#L359)) | `gx_encode::FullView` ([`view/full.rs:35`](../crates/gx-encode/src/view/full.rs#L35)) |
 | Listed zones | `LISTED = 13` max: 4 shared, own & opponents' graveyards, own hand | Same prefix at identical `at` positions, plus `EXTRA = 2 * MAX_SEATS - 1` (`15`): other hands (`1..seats`) and all libraries (`0..seats`, top first) |
-| Unknown objects in listed zones | `known = false`, `card = 0`, `commander = false`, `chars = 0`, `PUBLIC_STATUS` only | `known = true` (`reveal = true`), real `card`, `commander` and pulled `chars` filled in |
+| Unknown objects in listed zones | `known = false`, `card = 0`, `commander = false`, `chars = 0` (a face-down permanent's or spell's are public), `PUBLIC_STATUS` only | `known = true` (`reveal = true`), real `card`, `commander` and pulled `chars` filled in |
 | Public numbers & options | `turn`, `step`, `active`, `priority`, `seat_facts`, `options(&p)` | Identical (delegates directly to its inner `SeatView`; still refuses non-answerer decisions) |
 | Policy trait & driver call | `Policy::choose(&mut self, &SeatView, &Pending, &Ctx)` via `gx_policy::answer` | `ClairvoyantPolicy::choose(&mut self, &FullView, &Pending, &Ctx)` via `gx_policy::answer_clairvoyant` |
 

@@ -1,0 +1,30 @@
+# Do not
+
+The mistakes that keep coming back, each with the evidence that it happened and the rule that prevents it. Read it before a first change; add an entry when a new mistake costs a red main or a lost day. Every entry names a pull request or a date.
+
+## Tests and main
+
+1. **Do not restate a `VERSION` const in a test.** On 2026-12-06 seats bumped a lowering `VERSION` (`cda/6` to `cda/7`, then `arith/9`) without the tests that compare against the literal, and main went red. Compare against the const; after a bump, grep the tests for the old string.
+2. **Do not merge on changed-crates tests and assume main is green.** #2619 merged and gx-front's lib tests went red on main, fixed by #2651. The same shape: #1845 (red since #1836), #1863 (red since #1857), #2024, and #2179 (#2144 and #2176 were each green alone and red together). Before queuing, run the tests of every crate that depends on what you changed, not only the crates the diff touches.
+3. **Do not add a test that reads the shared lowered table without listing it in `census_data`.** #1845, #1863 and #2024 were each a main-red fix for this miss. List the test in its crate's `gx_tests(census_data = [...])`; the `census-data` static check exists because of these three.
+4. **Do not land a change that nearly doubles a test's time.** #1693 reverted #1647 because the gx-policy game test nearly doubled and merge groups timed out. Time the slowest test before and after; a slowdown is reverted, not split.
+5. **Do not fix a timeout by raising it.** A job's limit is ten minutes (decided 2026-11-30, enforced by `tools/static/workflows.py`). Split the group or the test.
+
+## Landing
+
+6. **Do not squash onto a moving ref.** Fetch once, name the SHA (`S=$(git rev-parse origin/main)`), rebase onto `$S`, and squash against that SHA. A squash against a ref that main advanced under you carries other pull requests' commits or drops yours (seat rule recorded 2026-12-06).
+7. **Do not grow a file past 800 lines or a pull request past the size cap.** The ratchet hard-fails a file over 800 lines. #2056 was a 1,811-line pull request that passed every per-file check and was too large to review. Split by file ownership before opening it.
+
+## Measuring
+
+8. **Do not write mutants that only stub decks reach.** A mutant that no real card can reach proves nothing about the cards. #1706 made an empty sweep read as unknown instead of "no survivors", and #2215 added the registry check and release scan. Judge a mutant against real cards (`gx-scenario --test real`).
+9. **Do not use a fat-LTO release build when you only need a binary that runs.** The build costs minutes and the number you want is a pass or fail. Use a fast profile for anything not published, and `--release` only for measured numbers (the lesson of the 2026-12-06 build-time audit).
+
+## Hosts and scratch
+
+10. **Do not let CI fill its disk.** On 2026-12-05 at 23:01Z the runners' output bases and the disk cache filled the root disk and seven pull requests went red; a Bazel server then cached the failure until `bazel shutdown`. On 2026-12-06 at 00:45Z and 09:20Z a relaunched box without the disk guard filled in half an hour. The guard belongs in the box image, not installed by hand.
+11. **Do not write anything under `/tmp`.** cargo-mutants copies the tree into its temp directory, which is memory on CI hosts. `tools/static/report.sh` keeps its scratch under `target/`, and ad-hoc runs keep theirs under `.spike/`.
+
+## Experiments
+
+12. **Do not keep an experiment half-supported.** The batch merge queue was declined on 2026-12-04 and still has configuration, a runbook, a lab, scripts and gate steps, and three pages that disagree on how a pull request lands. Give an experiment one home and an end date, and remove it on that date.

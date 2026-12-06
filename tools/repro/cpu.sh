@@ -17,6 +17,8 @@
 # use cost.sh (Callgrind). A busy box only stretches the run; samples are on-CPU time of the pinned process.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+# shellcheck source=tools/lib/jobs.sh
+. "$ROOT/tools/lib/jobs.sh"
 secs=60 core="" hz=999 bin="" build=1 serve=1 port=0 pair=m1 policy=commander
 while [ $# -gt 0 ]; do
   case $1 in
@@ -53,7 +55,7 @@ if [ -z "$bin" ]; then
     echo "cpu: building play (profiling profile, frame pointers) for $sha" >&2
     tgt=$ROOT/target/cpu-prof
     PATH=$HOME/.cargo/bin:$PATH CARGO_TARGET_DIR=$tgt RUSTFLAGS="-C force-frame-pointers=yes" \
-      CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4} nice -n 19 cargo build -q --profile profiling -p gx-bench --example play
+      CARGO_BUILD_JOBS=$(gx_jobs) nice -n 19 cargo build -q --profile profiling -p gx-bench --example play
     mkdir -p "$base/$sha" && cp "$tgt/profiling/examples/play" "$bin"
   fi
 fi

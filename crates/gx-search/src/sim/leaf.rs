@@ -23,8 +23,9 @@
 //! on the stack, which both named leaves weigh 0) and a row of
 //! [`Weights`] ([`mix`]), so a formula is a weight row: [`Weights::PLAIN`] and
 //! [`Weights::PLAYED`] are the two above, and [`Leaf::Weighted`] is any other
-//! row, for an experiment arm (LEAF-1). [`crate::eval`] reads the same
-//! signals through the searching seat's view of the world.
+//! row, for an experiment arm (LEAF-1). [`Leaf::Mix`] is the searcher's
+//! evaluator ([`crate::eval`]): the same signals read through the searching
+//! seat's view of the world.
 //!
 //! The scores become shares of [`POT`] with an integer softmax in base 2 at
 //! temperature [`TEMP`]: `w = TABLE[r] >> k` for a score `k * TEMP + r` below
@@ -134,6 +135,11 @@ pub enum Leaf {
     Played,
     /// Any other row: an experiment arm.
     Weighted(Weights),
+    /// The searcher's evaluator (`gx_search::eval`, `leaf = "mix"`): its
+    /// signals read through the searching seat's view of the world. The
+    /// default evaluator is [`Leaf::Played`] bit for bit, and a read with no
+    /// evaluator ([`value_with`]) scores it so.
+    Mix,
 }
 
 impl Leaf {
@@ -141,7 +147,7 @@ impl Leaf {
     pub const fn weights(self) -> Weights {
         match self {
             Leaf::Plain => Weights::PLAIN,
-            Leaf::Played => Weights::PLAYED,
+            Leaf::Played | Leaf::Mix => Weights::PLAYED,
             Leaf::Weighted(w) => w,
         }
     }

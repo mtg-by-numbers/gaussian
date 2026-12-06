@@ -15,10 +15,10 @@ impl<B: MarkOps> Regions<'_, B> {
         pos: Pos,
     ) -> Result<MovePlan, EmitError> {
         let si = slot as usize;
-        if si >= self.slots.len() {
+        let Some(cur) = self.slots.get(si) else {
             return Err(MoveError::BadSlot.into());
-        }
-        if self.slots[si].zone != from {
+        };
+        if cur.zone != from {
             return Err(MoveError::NotInZone.into());
         }
         let hf = zone::header_of(self.index, from);
@@ -29,7 +29,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if from == zone::NONE && !zone::bit(self.free, si) {
             return Err(MoveError::NotFree.into());
         }
-        if self.slots[si].incarnation == u16::MAX {
+        if cur.incarnation == u16::MAX {
             return Err(incarnation_wrap());
         }
         let mut plan = MovePlan {
@@ -49,7 +49,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 plan.hf = Some(h);
             }
             if let Some(h) = ht {
-                let len = self.zones[h].len as usize - same as usize;
+                let len = self.zones.get(h).ok_or(MoveError::BadZone)?.len as usize - same as usize;
                 plan.pt = match pos {
                     Pos::Top => 0,
                     Pos::Bottom => len,
@@ -94,22 +94,26 @@ impl<B: MarkOps> Regions<'_, B> {
         if p.from == zone::NONE && p.to != zone::NONE && p.slot >= self.header.slot_high {
             self.save_header(header_at::SLOT_HIGH, 2, ev)?;
         }
-        let mut cell = self.slots[si].spill;
+        let mut cell = self.slots.get(si).ok_or(MoveError::BadSlot)?.spill;
         let mut steps = 0;
-        while cell != END
-            && (cell as usize) < self.counter_spill.len()
-            && steps < self.counter_spill.len()
-        {
+        while cell != END && steps < self.counter_spill.len() {
+            let Some(next) = self.counter_spill.get(cell as usize).map(|c| c.next) else {
+                break;
+            };
             self.save_cell(cell as usize, ev)?;
             self.save_word(pool::COUNTER_FREE, cell as usize / 32, ev)?;
-            cell = self.counter_spill[cell as usize].next;
+            cell = next;
             steps += 1;
         }
         let sets = ce_scope::SETS as usize;
         let words = self.locked.len() / sets;
         for set in 0..sets {
             let w = set * words + si / 32;
-            if self.locked[w] & (1 << (si % 32)) != 0 {
+            if self
+                .locked
+                .get(w)
+                .is_some_and(|&x| x & (1 << (si % 32)) != 0)
+            {
                 self.save_word(pool::LOCKED, w, ev)?;
             }
         }
@@ -160,14 +164,10 @@ impl<B: MarkOps> Regions<'_, B> {
         } else {
             self.live(ev.a)?
         };
-        if si >= self.slots.len() {
+        let Some(cur) = self.slots.get(si) else {
             return Err(MoveError::BadSlot.into());
-        }
-        let from = if create {
-            zone::NONE
-        } else {
-            self.slots[si].zone
         };
+        let from = if create { zone::NONE } else { cur.zone };
         if (from == zone::NONE) != create || (to == zone::NONE) != (cause == Cause::Cease) {
             return Err(MoveError::BadCause.into());
         }
@@ -218,10 +218,10 @@ impl<B: MarkOps> Regions<'_, B> {
         let swept = self.marks_sweep_save(stale, ev.batch)?;
         // Write physical fields only after every fallible journal save has
         // succeeded so an error leaves `slots[si]` untouched (all or nothing).
-        if create {
-            self.slots[si].card = card;
-            self.slots[si].face = face;
-            self.slots[si].set_owner(owner);
+        if create && let Some(sl) = self.slots.get_mut(si) {
+            sl.card = card;
+            sl.face = face;
+            sl.set_owner(owner);
         }
         let r = self.parts().zone_move(si as u16, from, to, pos, cause)?;
         self.enter_under(ev, (si, from, to), cause);
@@ -229,8 +229,10 @@ impl<B: MarkOps> Regions<'_, B> {
         let rekeyed = ce_moves && self.ce_carry_put(ev.a, r);
         self.marks_sweep_put(swept);
         self.links_put(links);
-        if let Some(s) = played {
-            self.seats[s].lands_played = self.seats[s].lands_played.saturating_add(1);
+        if let Some(s) = played
+            && let Some(sd) = self.seats.get_mut(s)
+        {
+            sd.lands_played = sd.lands_played.saturating_add(1);
         }
         self.release_put(si, release);
         self.combat_leave_put(combat);
@@ -239,8 +241,11 @@ impl<B: MarkOps> Regions<'_, B> {
         // control since that seat's most recent turn began. Before the first
         // `TurnBegin` no turn has begun, and each seat's first one clears it,
         // so the bit is set only once a turn is under way (10 "Summoning sickness").
-        if to == zone::battlefield(self.n) && self.turn_plan.turn_no != 0 {
-            self.slots[si].status |= status::SICK;
+        if to == zone::battlefield(self.n)
+            && self.turn_plan.turn_no != 0
+            && let Some(sl) = self.slots.get_mut(si)
+        {
+            sl.status |= status::SICK;
         }
         self.face_carry_put(si, carry);
         self.facts_move_put(si, facts);
@@ -359,7 +364,11 @@ impl<B: MarkOps> Regions<'_, B> {
             Some(slot) => {
                 let want = ObjRef {
                     slot,
-                    incarnation: self.slots[slot as usize].incarnation,
+                    incarnation: self
+                        .slots
+                        .get(slot as usize)
+                        .ok_or(EmitError::Stale(ev.a))?
+                        .incarnation,
                 };
                 if ev.a != want.to_u32() {
                     return Err(EmitError::Stale(ev.a));
@@ -368,7 +377,13 @@ impl<B: MarkOps> Regions<'_, B> {
                 self.journal_move(&plan, ev.batch)?;
                 self.save_tally(s, tally::DRAWS, ev.batch)?;
                 let r = self.parts().draw(s)?.unwrap_or(ObjRef::NONE);
-                self.history[s][tally::DRAWS] = self.history[s][tally::DRAWS].saturating_add(1);
+                if let Some(t) = self
+                    .history
+                    .get_mut(s)
+                    .and_then(|h| h.get_mut(tally::DRAWS))
+                {
+                    *t = t.saturating_add(1);
+                }
                 Ok((
                     r,
                     Touched {
@@ -400,7 +415,7 @@ impl<B: MarkOps> Regions<'_, B> {
             SEAT_NONE => None,
             _ => Some(self.seat(ev, k)? as u8),
         };
-        let from = self.slots[si].zone;
+        let from = self.slots.get(si).ok_or(EmitError::Stale(ev.a))?.zone;
         let stack = zone::stack(self.n);
         let plan = self.plan_move(si as u16, from, stack, Pos::Top)?;
         self.journal_move(&plan, ev.batch)?;
@@ -416,7 +431,7 @@ impl<B: MarkOps> Regions<'_, B> {
         self.marks_sweep_put(swept);
         self.face_carry_put(si, carry);
         self.facts_move_put(si, facts);
-        let sl = &mut self.slots[si];
+        let sl = self.slots.get_mut(si).ok_or(EmitError::Stale(ev.a))?;
         sl.stack_ability = routine;
         // CR 601.2a, 709.3, 712.8a, 716.3: the face cast and its cast-as mode.
         sl.face = ev.c() as u8;
@@ -456,7 +471,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let r = self
             .parts()
             .move_slot(si as u16, zone::NONE, stack, Pos::Top)?;
-        let sl = &mut self.slots[si];
+        let sl = self.slots.get_mut(si).ok_or(MoveError::BadSlot)?;
         sl.set_controller(s as u8);
         // CR 602.2 vs 603.3: the stack object says which kind of ability it is.
         if ev.flags() & crate::event::push_ability::ACTIVATED_FLAG != 0 {
@@ -489,13 +504,13 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         let si = self.live(ev.a)?;
         let stack = zone::stack(self.n);
-        if self.slots[si].zone != stack {
+        let sl = self.slots.get(si).ok_or(MoveError::BadSlot)?;
+        if sl.zone != stack {
             return Err(MoveError::NotInZone.into());
         }
         // Only an ability (PushAbility gave it a source; a spell has none) with
         // no counter spill, so its move stays inside WRITES[PopStack]. A spell
         // leaves by ZoneMove.
-        let sl = &self.slots[si];
         if sl.stack_source == 0 || sl.spill != zone::END {
             return Err(EmitError::BadOperand(k));
         }

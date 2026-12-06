@@ -48,7 +48,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 _ => return Err(EmitError::BadOperand(k)),
             };
             self.save_seat(s, off, 2, ev.batch)?;
-            let seat = &mut self.seats[s];
+            let seat = self.seats.get_mut(s).ok_or(EmitError::BadOperand(k))?;
             let v = match id {
                 counter::POISON => &mut seat.poison,
                 counter::RAD => &mut seat.rad,
@@ -72,8 +72,11 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(EmitError::BadOperand(k));
         }
         let si = self.live(ev.a)?;
+        let Some(sl) = self.slots.get(si) else {
+            return Err(EmitError::BadOperand(k));
+        };
         // CR 122.1: an ability cannot have counters (`counters_1` carries event amount).
-        if self.slots[si].stack_source != 0 {
+        if sl.stack_source != 0 {
             return Err(EmitError::BadOperand(k));
         }
         let t = Touched {
@@ -84,21 +87,20 @@ impl<B: MarkOps> Regions<'_, B> {
             return Ok((ObjRef::NONE, t));
         }
         // Find the kind: inline cells, then the spill chain.
-        let inline = [
-            self.slots[si].counters_0,
-            self.slots[si].counters_1,
-            self.slots[si].counters_2,
-        ];
-        let hit_inline = inline.iter().position(|&c| c & 0xff == id as u32 && c != 0);
-        let (mut prev, mut cell, mut hit_spill, mut last) = (END, self.slots[si].spill, None, END);
+        let inline = [sl.counters_0, sl.counters_1, sl.counters_2];
+        let hit_inline = inline
+            .iter()
+            .enumerate()
+            .find(|&(_, &c)| c & 0xff == id as u32 && c != 0)
+            .map(|(i, &c)| (i, c));
+        let (mut prev, mut cell, mut hit_spill, mut last) = (END, sl.spill, None, END);
         let mut steps = 0;
-        while cell != END
-            && (cell as usize) < self.counter_spill.len()
-            && steps < self.counter_spill.len()
-        {
-            let c = self.counter_spill[cell as usize];
+        while cell != END && steps < self.counter_spill.len() {
+            let Some(&c) = self.counter_spill.get(cell as usize) else {
+                break;
+            };
             if hit_spill.is_none() && c.cell & 0xff == id as u32 && c.cell != 0 {
-                hit_spill = Some((prev, cell));
+                hit_spill = Some((prev, cell, c));
             }
             last = cell;
             prev = cell;
@@ -114,20 +116,15 @@ impl<B: MarkOps> Regions<'_, B> {
             };
             if now == 0 { 0 } else { id as u32 | now << 8 }
         };
-        if let Some(i) = hit_inline {
+        if let Some((i, old)) = hit_inline {
             self.save_slot(si, slot_at::COUNTERS_0 + 4 * i, 4, ev.batch)?;
-            let v = bump(inline[i]);
-            let s = &mut self.slots[si];
-            match i {
-                0 => s.counters_0 = v,
-                1 => s.counters_1 = v,
-                _ => s.counters_2 = v,
-            }
+            let v = bump(old);
+            self.set_inline(si, i, v);
             return Ok((ObjRef::NONE, t));
         }
-        if let Some((before, c)) = hit_spill {
+        if let Some((before, c, cur)) = hit_spill {
             let ci = c as usize;
-            let v = bump(self.counter_spill[ci].cell);
+            let v = bump(cur.cell);
             self.save_cell(ci, ev.batch)?;
             if v != 0 {
                 // One more keyword counter of a kind already there takes
@@ -140,19 +137,17 @@ impl<B: MarkOps> Regions<'_, B> {
                 return Ok((ObjRef::NONE, t));
             }
             // Unlink and free the emptied cell.
-            let next = self.counter_spill[ci].next;
+            let next = cur.next;
             if before == END {
                 self.save_slot(si, slot_at::SPILL, 2, ev.batch)?;
             } else {
                 self.save_cell(before as usize, ev.batch)?;
             }
             self.save_word(pool::COUNTER_FREE, ci / 32, ev.batch)?;
-            if before == END {
-                self.slots[si].spill = next;
-            } else {
-                self.counter_spill[before as usize].next = next;
+            self.relink(si, before, next);
+            if let Some(d) = self.counter_spill.get_mut(ci) {
+                *d = zone::FREE_CELL;
             }
-            self.counter_spill[ci] = zone::FREE_CELL;
             zone::set_bit(self.counter_free, ci, true);
             return Ok((ObjRef::NONE, t));
         }
@@ -163,12 +158,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let keyword = id >= counter::KEYWORD_FROM;
         if let Some(i) = inline.iter().position(|&c| c == 0).filter(|_| !keyword) {
             self.save_slot(si, slot_at::COUNTERS_0 + 4 * i, 4, ev.batch)?;
-            let s = &mut self.slots[si];
-            match i {
-                0 => s.counters_0 = v,
-                1 => s.counters_1 = v,
-                _ => s.counters_2 = v,
-            }
+            self.set_inline(si, i, v);
             return Ok((ObjRef::NONE, t));
         }
         let cells = self.counter_spill.len();
@@ -200,18 +190,39 @@ impl<B: MarkOps> Regions<'_, B> {
         } else {
             0
         };
-        self.counter_spill[ci] = CounterCell {
-            cell: v,
-            stamp,
-            next: END,
-            slot: si as u16,
-        };
-        zone::set_bit(self.counter_free, ci, false);
-        if last == END {
-            self.slots[si].spill = ci as u16;
-        } else {
-            self.counter_spill[last as usize].next = ci as u16;
+        if let Some(d) = self.counter_spill.get_mut(ci) {
+            *d = CounterCell {
+                cell: v,
+                stamp,
+                next: END,
+                slot: si as u16,
+            };
         }
+        zone::set_bit(self.counter_free, ci, false);
+        self.relink(si, last, ci as u16);
         Ok((ObjRef::NONE, t))
+    }
+
+    /// Writes inline counter word `i` of slot `si`.
+    fn set_inline(&mut self, si: usize, i: usize, v: u32) {
+        if let Some(s) = self.slots.get_mut(si) {
+            match i {
+                0 => s.counters_0 = v,
+                1 => s.counters_1 = v,
+                _ => s.counters_2 = v,
+            }
+        }
+    }
+
+    /// Points the spill link after cell `prev` (slot `si`'s head when `prev`
+    /// is `END`) at `to`.
+    fn relink(&mut self, si: usize, prev: u16, to: u16) {
+        if prev == END {
+            if let Some(s) = self.slots.get_mut(si) {
+                s.spill = to;
+            }
+        } else if let Some(c) = self.counter_spill.get_mut(prev as usize) {
+            c.next = to;
+        }
     }
 }

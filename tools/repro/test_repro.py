@@ -52,6 +52,18 @@ class Manifest(unittest.TestCase):
         self.assertIn("flake: 3/3 passed", out)
 
 
+class CacheKey(unittest.TestCase):
+    def test_dir_is_keyed_by_profile(self):
+        fast = repro.default_dir("abc1234567")
+        rel = repro.default_dir("abc1234567", "release")
+        self.assertNotEqual(fast, rel)
+        self.assertTrue(fast.endswith("abc1234567-fast") and rel.endswith("abc1234567-release"))
+
+    def test_build_refuses_an_unknown_profile(self):
+        with self.assertRaises(repro.Usage):
+            repro.build(profile="dev")
+
+
 class Pkg(unittest.TestCase):
     def test_package_name(self):
         self.assertEqual(repro.package_name("path+file:///w/crates/gx-server#0.0.0", "x"), "gx-server")

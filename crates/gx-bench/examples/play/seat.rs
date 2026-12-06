@@ -136,7 +136,9 @@ fn choose(
     let root = Root::new(g, dv, program, *d, codes);
     match s.strategy {
         Strategy::Flat => {
-            let o = flat::Searcher::new(program).run(&root, &cx, &s.config, &mut Never);
+            let o = flat::Searcher::new(program)
+                .with_eval(s.eval.resolve())
+                .run(&root, &cx, &s.config, &mut Never);
             Some(o.choice)
         }
         Strategy::Tree => {
@@ -145,10 +147,14 @@ fn choose(
                 (Walk::Hbot, Some(f)) => {
                     // Boxed: it carries five copies of the walk policy.
                     let pol = WithFacts::new(Hbot::new(), f);
-                    let mut t = Box::new(tree::Searcher::with_policy(program, pol));
+                    let mut t = Box::new(
+                        tree::Searcher::with_policy(program, pol).with_eval(s.eval.resolve()),
+                    );
                     t.run(&root, &cx, &s.config, &mut Never)
                 }
-                _ => tree::Searcher::new(program).run(&root, &cx, &s.config, &mut Never),
+                _ => tree::Searcher::new(program)
+                    .with_eval(s.eval.resolve())
+                    .run(&root, &cx, &s.config, &mut Never),
             };
             if declaration(d) && o.searched {
                 m.decl = o.variant;
