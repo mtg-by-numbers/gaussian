@@ -256,16 +256,14 @@ pub trait Program {
         false
     }
     /// The program filter of part `part` of static routine `routine`, beside
-    /// the five tests of `Part::filter` (06 "Static scopes"; CR 611.3a; the
-    /// w7-filters brief fills it).
+    /// the five tests of `Part::filter` (06 "Static scopes"; CR 611.3a).
     fn part_filter(&self, routine: u16, part: u8) -> Option<&gx_prog::filter::Filter> {
         let _ = (routine, part);
         None
     }
     /// Whether any counted P/T part counts untapped objects
-    /// ([`COUNT_UNTAPPED`](crate::ce::part::COUNT_UNTAPPED); computed when the
-    /// program is built). False keeps a tap-only refresh on the status patch,
-    /// since no count can follow it (CR 110.5, 604.3).
+    /// ([`COUNT_UNTAPPED`](crate::ce::part::COUNT_UNTAPPED)); false keeps a
+    /// tap-only refresh on the status patch (CR 110.5, 604.3).
     fn has_count_status(&self) -> bool {
         false
     }
@@ -289,9 +287,8 @@ pub trait Program {
         let _ = routine;
         gx_prog::spell::ModePick::ONE
     }
-    /// How long modal trigger `routine` remembers the modes chosen for its
-    /// source (`gx_prog::spell::mode_history`; CR 700.2b, 603.3c).
-    /// [`gx_prog::spell::mode_history::NONE`] by default.
+    /// How long modal trigger `routine` remembers its source's chosen modes
+    /// (`gx_prog::spell::mode_history`, `NONE` by default; CR 700.2b, 603.3c).
     fn mode_history(&self, routine: u16) -> u8 {
         let _ = routine;
         gx_prog::spell::mode_history::NONE
@@ -302,17 +299,20 @@ pub trait Program {
         let _ = routine;
         gx_prog::spell::Cond::NONE
     }
+    /// The two members of `routine`'s compound `trigger_cond`
+    /// (`cond::ANY_OF`, `ALL_OF`; CR 603.4); `Cond::NONE` twice by default.
+    fn trigger_cond_members(&self, _routine: u16) -> [gx_prog::spell::Cond; 2] {
+        [gx_prog::spell::Cond::NONE; 2]
+    }
     /// Whether some face has an ability activated from a hand or a graveyard
-    /// ([`hand_abilities`](Self::hand_abilities)): a fact of the program, so
-    /// the hand is not walked when false (the w11-cycling brief fills it; CR
-    /// 702.29). False by default.
+    /// ([`hand_abilities`](Self::hand_abilities)), so the hand is not walked
+    /// when false (CR 702.29). False by default.
     fn has_hand_abilities(&self) -> bool {
         false
     }
-    /// The activated abilities of face `face` of card `card` that work from a
-    /// zone other than the battlefield, as a bit per ability index: a hand
-    /// (row `zone` 1, CR 702.29) or its owner's graveyard (row `zone` 2, CR
-    /// 702.84a). 0 by default.
+    /// The abilities of face `face` of card `card` that work from a zone other
+    /// than the battlefield, a bit per ability index: a hand (row `zone` 1, CR
+    /// 702.29) or its owner's graveyard (row `zone` 2, CR 702.84a). 0 by default.
     fn hand_abilities(&self, card: u16, face: u8) -> u8 {
         let _ = (card, face);
         0

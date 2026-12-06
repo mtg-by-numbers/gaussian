@@ -1,8 +1,9 @@
 //! Intervening "if it was kicked" trigger condition (CR 702.33d, 603.4; #914):
 //! `Effect::Intervening(Cond::Kicked)` on an enters trigger compiles to a
 //! trigger row with `cond::KICKED` (and retains the resolution-time
-//! `GET ctx.self, #KICKS` guard). `Not(Kicked)`, `All`/`Any` containing
-//! `Kicked`, and `Kicked` on a leave trigger refuse.
+//! `GET ctx.self, #KICKS` guard). `Not(Kicked)` is the same row negated, a pair
+//! holding `Kicked` is a compound row; a one-member `All`/`Any` and `Kicked` on a leave
+//! trigger refuse.
 
 gx_alloc::install!();
 
@@ -70,30 +71,12 @@ fn enters_trigger_intervening_kicked_compiles_with_kicked_cond() {
 }
 
 #[test]
-fn negated_and_compound_kicked_intervening_if_still_refuse() {
+fn one_member_and_unlowered_kicked_compounds_still_refuse() {
     let st = Subtypes::default();
-
-    let not_kicked = creature_with_trigger(self_enters(), Cond::Not(Box::new(Cond::Kicked)));
-    assert_eq!(
-        layout::compile(&not_kicked, &st).unwrap_err(),
-        "engine:intervening if Not"
-    );
 
     let all_single = creature_with_trigger(self_enters(), Cond::All(vec![Cond::Kicked]));
     assert_eq!(
         layout::compile(&all_single, &st).unwrap_err(),
-        "engine:intervening if All"
-    );
-
-    let all_pair = creature_with_trigger(
-        self_enters(),
-        Cond::All(vec![
-            Cond::Kicked,
-            Cond::Is(ObjRef::Source, Filter::Type(CardType::Creature)),
-        ]),
-    );
-    assert_eq!(
-        layout::compile(&all_pair, &st).unwrap_err(),
         "engine:intervening if All"
     );
 
@@ -102,6 +85,29 @@ fn negated_and_compound_kicked_intervening_if_still_refuse() {
         layout::compile(&any_single, &st).unwrap_err(),
         "engine:intervening if Any"
     );
+}
+
+/// CR 603.4: "if it wasn't kicked" is the kick test negated (`cmp` 1), and
+/// "if it was kicked and it is a creature" is a two-member `ALL_OF` row.
+#[test]
+fn not_kicked_and_a_kicked_pair_compile() {
+    let st = Subtypes::default();
+    let trig = |c: Cond| {
+        let row = layout::compile(&creature_with_trigger(self_enters(), c), &st).unwrap();
+        row.triggers[0].clone()
+    };
+    let not_kicked = trig(Cond::Not(Box::new(Cond::Kicked)));
+    assert_eq!(
+        (not_kicked.cond.kind, not_kicked.cond.cmp),
+        (cond::KICKED, 1)
+    );
+    let pair = trig(Cond::All(vec![
+        Cond::Kicked,
+        Cond::Is(ObjRef::Source, Filter::Type(CardType::Creature)),
+    ]));
+    assert_eq!(pair.cond.kind, cond::ALL_OF);
+    assert_eq!(pair.members[0].kind, cond::KICKED);
+    assert_eq!(pair.members[1].kind, cond::SOURCE);
 }
 
 #[test]

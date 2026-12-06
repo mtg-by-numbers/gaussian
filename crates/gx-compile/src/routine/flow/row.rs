@@ -13,6 +13,7 @@ use gx_ir::value::{Cmp, Value};
 use gx_prog::spell::{Cond, On, cond};
 
 pub(in crate::routine) mod alt;
+mod compound;
 pub(in crate::routine) mod echo;
 
 /// A condition the trigger row tests when the event occurs, folded to one
@@ -28,6 +29,8 @@ pub(super) enum Fold {
     /// the mask is not 0, with a kicker cost whose kick bit is in it (CR
     /// 702.33f).
     Kicked(i16),
+    /// The same test negated: "if it wasn't kicked" (CR 603.4).
+    NotKicked(i16),
     /// The source's spell (or the permanent it became) had its gift promised
     /// (CR 702.174k).
     Gift,
@@ -107,7 +110,8 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
             Fold::Attached(f) => Fold::Attached(Filter::Not(Box::new(f))),
             Fold::Life(e, op, n) => Fold::Life(e, negate(op), n),
             Fold::Power(s, op, n) => Fold::Power(s, negate(op), n),
-            Fold::Kicked(_) | Fold::Step(_) => return refuse(k),
+            Fold::Kicked(m) => Fold::NotKicked(m),
+            Fold::NotKicked(_) | Fold::Step(_) => return refuse(k),
             Fold::Gift | Fold::Versus(_) | Fold::HadCounters => return refuse(k),
         },
         C::All(v) | C::Any(v) => {
@@ -115,6 +119,7 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
                 return match fold(one) {
                     Ok(
                         Fold::Kicked(_)
+                        | Fold::NotKicked(_)
                         | Fold::Gift
                         | Fold::Life(..)
                         | Fold::Power(..)
@@ -177,7 +182,31 @@ pub(in crate::routine) fn cond(b: &Body, on: Option<On>, st: &Subtypes) -> Resul
     if let Some(row) = early(k, on)? {
         return Ok(row);
     }
-    Ok(match fold(k)? {
+    match fold(k) {
+        Ok(f) => fold_row(f, on, st),
+        Err(r) => compound::pair(k, on, st, r).map(|(c, _)| c),
+    }
+}
+
+/// The two members of the compound intervening "if" of body `b` (CR 603.4)
+/// for its trigger row, [`Cond::NONE`] twice for any other body.
+pub(in crate::routine) fn members(
+    b: &Body,
+    on: Option<On>,
+    st: &Subtypes,
+) -> Result<[Cond; 2], Refusal> {
+    let Some(Effect::Intervening(k)) = b.effects.first() else {
+        return Ok([Cond::NONE; 2]);
+    };
+    match fold(k) {
+        Ok(_) => Ok([Cond::NONE; 2]),
+        Err(r) => compound::pair(k, on, st, r).map(|(_, m)| m),
+    }
+}
+
+/// The row `Cond` of the folded condition `f`.
+fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
+    Ok(match f {
         Fold::Count(s, op, n) => {
             let (f, excluded, kind) = count_set(&s, on)?;
             // Re-attach peeled identity exclusions (`Source` compiles to
@@ -209,16 +238,8 @@ pub(in crate::routine) fn cond(b: &Body, on: Option<On>, st: &Subtypes) -> Resul
             cmp: 0,
             value: 0,
         },
-        Fold::Kicked(mask) => {
-            if on.is_some_and(On::looks_back) {
-                return Err("engine:intervening if Kicked on leave".into());
-            }
-            Cond {
-                kind: cond::KICKED,
-                value: mask,
-                ..Cond::NONE
-            }
-        }
+        Fold::Kicked(mask) => kicked_row(mask, false, on)?,
+        Fold::NotKicked(mask) => kicked_row(mask, true, on)?,
         Fold::Life(event, op, n) => Cond {
             kind: if event { cond::EVENT_LIFE } else { cond::LIFE },
             filter: gx_prog::filter::Filter::ANY,
@@ -263,5 +284,19 @@ pub(in crate::routine) fn cond(b: &Body, on: Option<On>, st: &Subtypes) -> Resul
             value: i16::from(id),
             ..Cond::NONE
         },
+    })
+}
+
+/// The kick test of kick mask `mask` (0 for any kick), negated when `not`;
+/// a leaves trigger reads no live source (CR 603.4).
+fn kicked_row(mask: i16, not: bool, on: Option<On>) -> Result<Cond, Refusal> {
+    if on.is_some_and(On::looks_back) {
+        return Err("engine:intervening if Kicked on leave".into());
+    }
+    Ok(Cond {
+        kind: cond::KICKED,
+        cmp: u8::from(not),
+        value: mask,
+        ..Cond::NONE
     })
 }

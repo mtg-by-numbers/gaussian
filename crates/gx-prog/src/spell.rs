@@ -461,6 +461,8 @@ pub mod cond {
     /// The source is a live object whose spell was kicked at least once (CR
     /// 702.33d); with a non-zero [`super::Cond::value`], kicked with a kicker
     /// cost whose kick bit (`casting::kick::bit`) is in that mask (CR 702.33f).
+    /// A non-zero [`super::Cond::cmp`] negates the test ("if it wasn't
+    /// kicked", CR 603.4).
     pub const KICKED: u8 = 6;
     /// The source's spell had its gift promised (CR 702.174b, 603.4).
     pub const GIFT_PROMISED: u8 = 7;
@@ -547,6 +549,14 @@ pub mod cond {
     /// alternative cost: the `facts` word's `ALT` is not 0 (CR 118.9,
     /// 702.74a, 603.4).
     pub const ALT_PAID: u8 = 27;
+    /// Some one of the two member conditions of the row holds (CR 603.4):
+    /// "if A or B". The members sit beside the row
+    /// (`gx_view::ce::part::Program::trigger_cond_members`); a member of kind
+    /// [`NONE`] is no member and never holds.
+    pub const ANY_OF: u8 = 28;
+    /// Both member conditions of the row hold (CR 603.4): "if A and B"; a
+    /// member of kind [`NONE`] is no member and holds.
+    pub const ALL_OF: u8 = 29;
 }
 
 /// One triggered ability of a card face as the trigger path reads it (CR

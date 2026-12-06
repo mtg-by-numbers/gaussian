@@ -74,4 +74,13 @@ impl RealBook {
             .and_then(|k| self.row(k / 8)?.triggers.get(usize::from(k % 8)))
             .map_or(gx_prog::spell::Cond::NONE, |t| t.cond)
     }
+
+    /// The members of that row's compound `cond`
+    /// (`Program::trigger_cond_members`; CR 603.4).
+    pub(super) fn trigger_members_of(&self, routine: u16) -> [gx_prog::spell::Cond; 2] {
+        routine
+            .checked_sub(TRIGGERS)
+            .and_then(|k| self.row(k / 8)?.triggers.get(usize::from(k % 8)))
+            .map_or([gx_prog::spell::Cond::NONE; 2], |t| t.members)
+    }
 }

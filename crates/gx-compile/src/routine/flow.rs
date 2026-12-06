@@ -21,7 +21,8 @@
 //! `BATCH_CLOSE`. An intervening "if" is also tested when the trigger's
 //! event occurs: [`cond`] gives the trigger row's `Cond` (a count of
 //! battlefield objects passing a filter compared with a number, or a
-//! filter on the source), and an intervening "if" of another shape
+//! filter on the source; `Any` or `All` of two such tests is a compound row,
+//! `row::compound`), and an intervening "if" of another shape
 //! refuses `engine:intervening if <kind>`. A trigger event's own condition
 //! (`Cond::OnEvent`, CR 603.2) gives only the row's `Cond` and no op.
 //!
@@ -39,7 +40,7 @@ use gx_ir::filter::{Filter, ObjRef};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::prop;
-pub(super) use row::cond;
+pub(super) use row::{cond, members};
 use union::{batch_ones_of, draw_or_mill_union, is_batch, union_draw_or_mill};
 
 /// Compiles an `If`, `May` or `Intervening` effect `e` into `t`.

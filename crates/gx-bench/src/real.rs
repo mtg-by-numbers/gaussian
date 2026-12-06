@@ -419,6 +419,9 @@ impl Program for RealBook {
     fn trigger_cond(&self, routine: u16) -> gx_prog::spell::Cond {
         self.trigger_cond_of(routine)
     }
+    fn trigger_cond_members(&self, routine: u16) -> [gx_prog::spell::Cond; 2] {
+        self.trigger_members_of(routine)
+    }
     fn has_hand_abilities(&self) -> bool {
         self.hand.any()
     }

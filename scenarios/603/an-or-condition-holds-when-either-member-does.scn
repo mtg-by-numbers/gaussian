@@ -1,0 +1,56 @@
+# An intervening "if" is checked when the trigger event happens (CR 603.4).
+# A real creature (Oracle id 525d1562-4fb6-4df3-ab6d-ab6a94c866e0): "When this
+# creature dies, if there's a Desert card in your graveyard or you control a
+# Desert, target opponent discards a card." Neither Desert: no trigger. A
+# Desert card in the graveyard alone: it triggers. A Desert on the battlefield
+# alone: it triggers (the land's own enters trigger counts once, too).
+scenario an-or-condition-holds-when-either-member-does
+cites 603.4
+source cr-rule 603.4
+seats 2
+format duel
+tag trigger flow oracle
+def "Dry Drover" oracle 525d1562-4fb6-4df3-ab6d-ab6a94c866e0
+def "Dune Edge" oracle 256b8c23-589e-429d-9e6e-433d55079eb4
+
+[setup]
+card p1 battlefield "Dry Drover" as @first
+card p1 battlefield "Dry Drover" as @second
+card p1 battlefield "Dry Drover" as @third
+card p1 hand "Dune Edge" as @grave
+card p1 hand "Dune Edge" as @field
+card p1 library "Filler Card" x 5
+card p2 hand "Filler Card" x 3
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @first
+
+# No Desert anywhere: the condition is false, nothing triggers.
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 op MOVE @grave graveyard
+p1 op DESTROY @second
+
+# A Desert card in the graveyard decides alone: the first trigger.
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 op MOVE @grave exile
+p1 op MOVE @field battlefield
+
+# The Desert's own enters trigger is the second (the count is the game's total).
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 op DESTROY @third
+
+# A Desert on the battlefield decides alone: a third trigger.
+[expect]
+events TriggerPend 3
