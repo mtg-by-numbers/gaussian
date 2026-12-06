@@ -196,7 +196,7 @@ impl Program for RealBook {
         self.dfc.layout(card)
     }
     fn has_faces(&self) -> bool {
-        self.dfc.any()
+        self.dfc.any() || self.casting.any_morph()
     }
     fn split_flags(&self, card: u16) -> u8 {
         self.dfc.split_flags(card)
@@ -451,8 +451,7 @@ impl Program for RealBook {
         self.cda.any()
     }
     fn cda(&self, card: u16, f: u8) -> &[gx_prog::cda::Cda] {
-        let card = self.dfc.row_of(card, f);
-        self.cda.of_card(card)
+        self.cda.of_card(self.dfc.row_of(card, f))
     }
     fn cost_ability(&self, routine: u16) -> Option<Ability<'_>> {
         self.pay.of_routine(routine)
@@ -469,6 +468,12 @@ impl Program for RealBook {
     fn foretell_cost(&self, card: u16) -> Option<gx_prog::spell::Pips> {
         self.casting.foretell(self.dfc.row_of(card, 0))
     }
+    fn has_face_down_cast(&self, card: u16) -> bool {
+        self.morph_cost(card).is_some()
+    }
+    fn morph_cost(&self, card: u16) -> Option<gx_prog::spell::Pips> {
+        self.casting.morph(self.dfc.row_of(card, 0))
+    }
     fn has_plot(&self) -> bool {
         self.casting.any_plot()
     }
@@ -479,8 +484,7 @@ impl Program for RealBook {
         self.casting.any()
     }
     fn casting(&self, card: u16, f: u8) -> &[gx_prog::casting::Casting] {
-        let card = self.dfc.row_of(card, f);
-        self.casting.of_card(card)
+        self.casting.of_card(self.dfc.row_of(card, f))
     }
     fn has_madness(&self) -> bool {
         self.casting.any_madness()
