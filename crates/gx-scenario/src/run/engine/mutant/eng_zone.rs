@@ -34,6 +34,10 @@ group! {
     /// `GET` of a departed object's controller reads nothing, so a gone
     /// permanent's explore reveals no card (wrong, CR 701.44c).
     LkiControllerUnread,
+    /// A permanent that leaves the battlefield is not tallied for the seat
+    /// that controlled it, so revolt never holds (wrong, CR 701.8a: the
+    /// destroyed permanent left).
+    LeftBattlefieldUntallied,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -44,6 +48,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ReboundAnyUpkeep, "rebound-any-upkeep"),
     (M::ReboundNotOnce, "rebound-not-once"),
     (M::ReboundCastPaysManaCost, "rebound-cast-pays-mana-cost"),
+    (M::LeftBattlefieldUntallied, "left-battlefield-untallied"),
     (M::PayScaleIgnored, "pay-scale-ignored"),
     (M::LkiControllerUnread, "lki-controller-unread"),
 ];
@@ -100,6 +105,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.44c"],
         &["a-real-explore-by-a-gone-permanent-still-reveals"],
     ),
+    (M::LeftBattlefieldUntallied, &["701.8a"], &["a-real-revolt-spell-destroys-a-bigger-creature-after-your-permanent-left"]),
 ];
 
 /// The module each engine point breaks.
@@ -112,4 +118,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ReboundCastPaysManaCost, "gx-core::trigger::rebound"),
     (M::PayScaleIgnored, "gx-core::exec::pay"),
     (M::LkiControllerUnread, "gx-core::exec::each"),
+    (M::LeftBattlefieldUntallied, "gx-core::act::tally"),
 ];

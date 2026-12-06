@@ -1,0 +1,37 @@
+# A real instant (Oracle id 16437a83-be52-44cd-a768-a767c9347eb2): "Destroy
+# target creature if it has mana value 2 or less. Revolt - Destroy that
+# creature if it has mana value 4 or less instead if a permanent you
+# controlled left the battlefield this turn." Only the opponent's creature was
+# destroyed this turn (CR 701.8a), not one its controller controlled, so the
+# target with mana value 3 survives.
+scenario a-real-revolt-spell-ignores-an-opponents-permanent-leaving
+cites 701.8a
+source cr-rule 701.8a
+seats 2
+format duel
+tag history oracle
+def "Final Shove" oracle 16437a83-be52-44cd-a768-a767c9347eb2
+def "Den Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Ridge Brute" oracle 83c8a3a6-2e1a-4e26-8847-6d066f42d906
+
+[setup]
+card p1 hand "Final Shove" as @shove
+mana p1 {B}
+card p2 battlefield "Den Cub" as @cub
+card p2 battlefield "Ridge Brute" as @brute
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @cub
+p1 cast @shove
+p1 choose target @brute
+p1 pass
+p2 pass
+
+[expect]
+zone @cub graveyard
+zone @brute battlefield
+zone @shove graveyard

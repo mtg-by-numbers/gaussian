@@ -37,6 +37,7 @@ fn id(h: History) -> Result<u16, Refusal> {
         History::DamageTaken => Ok(tally::DAMAGE_TAKEN),
         History::NonlandEntered => Ok(tally::NONLAND_ENTERED),
         History::Draws => Ok(tally::DRAWS),
+        History::LeftBattlefield => Ok(tally::LEFT_BATTLEFIELD),
         History::Attacked => super::raid::not_built(),
     }
 }

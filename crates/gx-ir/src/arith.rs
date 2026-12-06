@@ -37,6 +37,11 @@ pub enum History {
     // sb-run16 (IR_VERSION 207)
     /// Cards the player drew this turn, one per card (CR 121.2).
     Draws,
+    // sb-run17
+    /// Permanents the player controlled that left the battlefield this turn,
+    /// one each (CR 400.7: revolt's "a permanent you controlled left the
+    /// battlefield this turn").
+    LeftBattlefield,
 }
 
 /// A number computed from other numbers (CR 107.1).

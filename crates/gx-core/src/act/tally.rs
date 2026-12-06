@@ -12,6 +12,10 @@
 //!   110.1, 205.2a) counts once for the seat that controls it. The test
 //!   reads the post-batch `chars`, the types it entered with, copy and
 //!   face-down entries included (CR 707.2, 708.2a).
+//! - [`LEFT_BATTLEFIELD`] (8, the row's first open id): a permanent moved
+//!   from the battlefield to any other zone (CR 400.7) counts once for the
+//!   seat that controlled it there, read from the pre-batch `chars` (CR
+//!   608.2h); revolt reads it.
 //!
 //! Cost: a batch with no `ZoneMove` pays one kind test per row; a batch whose
 //! moves neither die nor enter pays a slot lookup per move. `chars` is pulled
@@ -29,6 +33,11 @@ use gx_view::derive::{Buffer, PullCx, Source, ViewId};
 use super::ActError;
 use crate::replace::{MAX_ROWS, ReplError};
 
+/// Permanents a seat controlled that left the battlefield this turn: the
+/// row's first open id (`gx_prog::spell::tally::LEFT_BATTLEFIELD`).
+pub(crate) const LEFT_BATTLEFIELD: usize = tally::FIRST;
+const _: () = assert!(LEFT_BATTLEFIELD == gx_prog::spell::tally::LEFT_BATTLEFIELD as usize);
+
 /// Seats a tally row can name (the largest store layout's).
 const SEATS: usize = 8;
 /// Words of the entering-row bit set, one bit per batch row.
@@ -40,6 +49,7 @@ const WORDS: usize = MAX_ROWS.div_ceil(64);
 #[derive(Clone, Copy)]
 pub(super) struct Pre {
     died: [u16; SEATS],
+    left: [u16; SEATS],
     enter: [u64; WORDS],
     any: bool,
 }
@@ -48,6 +58,7 @@ impl Pre {
     /// No tally to write.
     pub(super) const NONE: Self = Self {
         died: [0; SEATS],
+        left: [0; SEATS],
         enter: [0; WORDS],
         any: false,
     };
@@ -84,7 +95,26 @@ where
         let (from, owner) = si
             .and_then(|si| g.regions().slots.get(usize::from(si)))
             .map_or((zone::NONE, 0), |s| (s.zone, s.owner()));
-        match zone::zone_class(ev.cause, from, unpack_dest(ev.c()).0, n) {
+        let to = unpack_dest(ev.c()).0;
+        // CR 400.7: a permanent leaves the battlefield for any other zone; its
+        // controller there is the pre-batch `chars`'s (CR 608.2h).
+        // Engine point: a departure is not tallied (revolt never holds).
+        if from == bf
+            && to != bf
+            && !gx_state::mutant::on("left-battlefield-untallied")
+            && let Some(si) = si
+        {
+            if !pulled {
+                pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+                pulled = true;
+            }
+            let ctl = chars::get(&d.view(), usize::from(si)).map(|e| e.controller());
+            if let Some(c) = ctl.and_then(|c| pre.left.get_mut(usize::from(c))) {
+                *c = c.saturating_add(1);
+                pre.any = true;
+            }
+        }
+        match zone::zone_class(ev.cause, from, to, n) {
             // A played land enters as a land (CR 305.1, 712.9: its played
             // face), so a land play keeps the quiet one-row path.
             ZoneClass::Enter if from != bf && ev.cause != zone::Cause::Play as u8 => {
@@ -152,10 +182,11 @@ where
         }
     }
     let mut k = rows.len();
-    for (s, (&died, &came)) in pre.died.iter().zip(&entered).enumerate() {
+    for (s, ((&died, &came), &left)) in pre.died.iter().zip(&entered).zip(&pre.left).enumerate() {
         for (id, n) in [
             (tally::CREATURES_DIED, died),
             (tally::NONLAND_ENTERED, came),
+            (LEFT_BATTLEFIELD, left),
         ] {
             if n == 0 {
                 continue;

@@ -534,8 +534,10 @@ fn batch_open_and_close() {
         )
         .unwrap();
     assert_eq!(done.batches, 1);
-    assert_eq!(t.log.rows, 3);
-    assert!(t.log.batches[..3].iter().all(|&b| b == t.log.batches[0]));
+    // Two moves and a loss, then one left-the-battlefield tally row per seat
+    // whose permanent left (CR 400.7), in the same batch.
+    assert_eq!(t.log.rows, 5);
+    assert!(t.log.batches[..5].iter().all(|&b| b == t.log.batches[0]));
     assert_eq!(
         t.run("BATCH_OPEN\nBATCH_OPEN\nRET", &[]),
         Err(ExecError::BatchNested(1))
