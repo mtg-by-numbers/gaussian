@@ -62,7 +62,7 @@
 //!
 //! Every tree search adds to process-wide counters that [`report`] prints at
 //! the end of a run (the cost row: searches, nodes, decisions walked and
-//! replayed). No clock is read.
+//! replayed; per arm, the leaves' depth and turn reach of `depth`). No clock is read.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -147,6 +147,7 @@ struct Seat {
     /// The payment plan being played, if the tree chose one.
     follow: Follow,
     base: Bot,
+    depth: depth::Tally, // this seat's leaves, added to the run's on drop
 }
 
 /// Tree searches, and their summed counters, over the whole run.
@@ -482,6 +483,7 @@ pub fn of<'p>(
                 decl: None,
                 follow: Follow::NONE,
                 base,
+                depth: depth::Tally::ZERO,
             },
         }) as Box<dyn Arm + 'p>
     }))
@@ -504,6 +506,7 @@ pub(crate) fn clair<'p>(
             decl: None,
             follow: Follow::NONE,
             base,
+            depth: depth::Tally::ZERO,
         },
     })
 }
@@ -562,7 +565,7 @@ fn leaves() -> String {
         "; leaves: {n} scored, {:.1}% on a stack, {:.2} decisions settled per leaf",
         100.0 * per(&LEAF_STACK),
         per(&SETTLED)
-    )
+    ) + &depth::row()
 }
 
 /// The searches whose choice left the heuristic's, as `base class -> chosen
@@ -683,6 +686,7 @@ impl Seat {
         let root = Root::new(&*pos.g, &*pos.d, pos.program, *dec, codes).after(self.prev.as_ref());
         let o = s.run(&root, &SearchCtx { seed: cx.seed }, &self.cfg, &mut Never);
         count(&o);
+        self.depth.add(&o);
         if o.choice != o.base {
             let class =
                 |i: u16| usize::from(codes.get(usize::from(i)).map_or(0, |&c| class_of(c)) >> 4);
@@ -741,5 +745,6 @@ impl Arm for SearchArm<'_> {
     }
 }
 
+mod depth;
 #[cfg(test)]
 mod tests;

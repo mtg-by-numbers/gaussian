@@ -113,6 +113,17 @@ fn a_hundred_simulations_of_every_root_fit_the_budget() {
         );
         assert_eq!(o.scored + o.failures(), o.sims, "root {i}: {o:?}");
         assert_eq!(o.failures(), 0, "root {i} ({}): {o:?}", r.label);
+        // Every scored leaf is binned once by depth and once by decisions
+        // (evalmix C08), and each played at least one root edge.
+        let binned = |h: &[u32]| h.iter().sum::<u32>();
+        assert_eq!(binned(&o.leaf_points), o.scored, "root {i}: {o:?}");
+        assert_eq!(binned(&o.leaf_decisions), o.scored, "root {i}: {o:?}");
+        assert_eq!(o.leaf_points[0], 0, "root {i}: a leaf at the root: {o:?}");
+        assert_eq!(
+            o.leaf_decisions[0], 0,
+            "root {i}: a leaf with no decision: {o:?}"
+        );
+        assert!(o.next_turn <= o.scored, "root {i}: {o:?}");
         sims += u64::from(o.sims);
         depth += u64::from(o.max_depth);
         decisions += o.decisions;

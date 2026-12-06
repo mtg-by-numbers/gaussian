@@ -106,6 +106,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             let Some(e) = self.tree.select(node, &avail[..a]) else {
                 return false;
             };
+            sim.points += 1;
             let key = self.tree.edge(e).key;
             let Some(&cand) = pt.cands.find(key) else {
                 return false;

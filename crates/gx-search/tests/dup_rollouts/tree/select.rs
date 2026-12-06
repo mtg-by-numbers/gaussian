@@ -52,6 +52,8 @@ struct Sim {
     ord: u32,
     /// Decisions the walks answered.
     spent: u32,
+    /// Tree edges played from the root (the crate's `select/depth.rs`).
+    points: u32,
 }
 
 /// A searched point reached in the world: its legal list and candidates.
@@ -152,6 +154,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 seed: sim_seed,
                 ord: 1,
                 spent: 0,
+                points: 0,
             };
             if self.simulate(root.codes, r0, dec, &rc, &mut sim, &mut out) {
                 out.scored += 1;
@@ -313,6 +316,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             let Some(e) = self.tree.select(node, &avail[..a]) else {
                 return false;
             };
+            sim.points += 1;
             let Some(&cand) = pt.cands.find(self.tree.edge(e).key) else {
                 return false;
             };
@@ -641,6 +645,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         let Some(rc) = self.root_point(root, cx, cfg, &mut out) else {
             return out;
         };
+        let start = mark(&mut *self.world.g);
         out.searched = true;
         let Some(r0) = self.tree.add(seat, root.dec.kind as u8, NONE, NONE) else {
             return out;
@@ -674,6 +679,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 seed: sim_seed,
                 ord: 1,
                 spent: 0,
+                points: 0,
             };
             let mut before = [None; MAX_CANDIDATES];
             let mut nb = 0;
@@ -684,6 +690,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             }
             if self.simulate(root.codes, r0, dec, &rc, &mut sim, &mut out) {
                 out.scored += 1;
+                count_leaf(start, mark(&mut *self.world.g), &sim, &mut out);
                 let mut key = 0u64;
                 for e in self.tree.edges_of(r0) {
                     let (k, n) = (self.tree.edge(e).key, self.tree.edge(e).n);
@@ -706,4 +713,23 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         self.choose(r0, &rc, &mut out);
         out
     }
+}
+
+/// The crate's `select/depth.rs`, restated: where the world stands in the
+/// game (turn, active seat, seat count).
+fn mark<G: EmitStore + ?Sized>(g: &mut G) -> (u32, u8, u32) {
+    let r = EmitStore::regions(g);
+    let n = usize::from(r.header.seat_fields[0]);
+    let seats = if (1..=r.n).contains(&n) { n } else { r.n };
+    (r.turn_plan.turn_no, r.turn_plan.active, seats as u32)
+}
+
+/// Bins a scored leaf as the crate's `Searcher::count_leaf` does.
+fn count_leaf(start: (u32, u8, u32), leaf: (u32, u8, u32), sim: &Sim, out: &mut Outcome) {
+    let p = out.leaf_points.len() - 1;
+    out.leaf_points[(sim.points as usize).min(p)] += 1;
+    let d = out.leaf_decisions.len() - 1;
+    out.leaf_decisions[((sim.ord - 1 + sim.spent) as usize).min(d)] += 1;
+    let on = leaf.0.saturating_sub(start.0);
+    out.next_turn += u32::from(on > 0 && (leaf.1 == sim.searching || on >= start.2));
 }

@@ -1,0 +1,9 @@
+# The eval tools' Python tests (stdlib only, `python3 -I`).
+
+load("//tools/build:py_test.bzl", "gx_py_test")
+
+gx_py_test(
+    name = "core_seconds_test",
+    src = "test_core_seconds.py",
+    data = ["core_seconds.py"],
+)
