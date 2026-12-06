@@ -161,6 +161,10 @@ pub enum Counter {
     /// A counter with no rules meaning of its own (CR 122.1), named by its
     /// index in [`PLAIN_COUNTERS`].
     Plain(u8),
+    // SB-KWCOUNTER (single-blocker run 12)
+    /// A keyword counter (CR 122.1b): its object has the keyword while it
+    /// has the counter, named by its index in [`KEYWORD_COUNTERS`].
+    Keyword(u8),
 }
 
 /// The counter names, without the `Counter` suffix the parser writes, that
@@ -254,6 +258,27 @@ pub const fn plain_counter_id(i: u8) -> Option<u8> {
         None
     }
 }
+
+/// The keyword counters (CR 122.1b), named as the parser writes them without
+/// the `Counter` suffix. Append only: a [`Counter::Keyword`] is an index into
+/// this list.
+pub const KEYWORD_COUNTERS: &[&str] = &[
+    "Flying",
+    "FirstStrike",
+    "DoubleStrike",
+    "Deathtouch",
+    "Decayed",
+    "Exalted",
+    "Haste",
+    "Hexproof",
+    "Indestructible",
+    "Lifelink",
+    "Menace",
+    "Reach",
+    "Shadow",
+    "Trample",
+    "Vigilance",
+];
 
 /// What damage is dealt to (CR 120.1).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

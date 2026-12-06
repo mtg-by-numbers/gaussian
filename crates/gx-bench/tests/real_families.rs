@@ -577,6 +577,7 @@ fn counter_ids_agree() {
         (c::SEAT_POISON, c::SEAT_RAD, c::SEAT_ENERGY),
         (s::POISON, s::RAD, s::ENERGY)
     );
+    assert_eq!(c::KEYWORD_FROM, s::KEYWORD_FROM);
 }
 
 /// A pinned creature whose one ability is a triggered ability on its own move

@@ -61,12 +61,16 @@ pub const HOOKS: Hooks = Hooks {
 };
 
 /// Whether kind `k` is the name of a counter with no rules meaning of its
-/// own (CR 122.1; `gx_ir::effect::PLAIN_COUNTERS`), which
-/// [`crate::lower::counter::kind`] lowers to `Counter::Plain` wherever a
-/// counter kind is read.
+/// own (CR 122.1; `gx_ir::effect::PLAIN_COUNTERS`) or a keyword counter (CR
+/// 122.1b; `gx_ir::effect::KEYWORD_COUNTERS`), which
+/// [`crate::lower::counter::kind`] lowers to `Counter::Plain` or
+/// `Counter::Keyword` wherever a counter kind is read.
 fn plain_name(_: &Value, k: &str) -> bool {
-    k.strip_prefix("CounterName::")
-        .is_some_and(|n| crate::lower::counter::plain(n).is_some())
+    k.strip_prefix("CounterName::").is_some_and(|n| {
+        crate::lower::counter::plain(n)
+            .or_else(|| crate::lower::counter::keyword(n))
+            .is_some()
+    })
 }
 
 /// A `PutCounters` operation whose one placement names a counter this lane
@@ -98,7 +102,8 @@ fn effect(op: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
             | Counter::Stash
             | Counter::Charge
             | Counter::Loyalty
-            | Counter::Plain(_)),
+            | Counter::Plain(_)
+            | Counter::Keyword(_)),
         ) => c,
         Ok(_) => return None,
         Err(e) => return Some(Err(e)),

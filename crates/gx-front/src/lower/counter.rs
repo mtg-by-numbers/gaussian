@@ -90,8 +90,11 @@ pub fn kind(k: &Value) -> Result<Counter, Refusal> {
         "ChargeCounter" => Ok(Counter::Charge),
         // CR 306.5b, 122.1: the loyalty lane (`lanes::m1p_loyalty`) owns the kind.
         "LoyaltyCounter" => Ok(Counter::Loyalty),
-        // CR 122.1: a kind with no rules meaning of its own, by its index.
-        _ => plain(name).ok_or_else(|| format!("CounterName::{name}")),
+        // CR 122.1: a kind with no rules meaning of its own, by its index;
+        // CR 122.1b: a keyword counter, by its index.
+        _ => plain(name)
+            .or_else(|| keyword(name))
+            .ok_or_else(|| format!("CounterName::{name}")),
     }
 }
 
@@ -104,4 +107,14 @@ pub(crate) fn plain(name: &str) -> Option<Counter> {
         .position(|n| *n == base)?;
     let i = u8::try_from(i).ok()?;
     gx_ir::effect::plain_counter_id(i).map(|_| Counter::Plain(i))
+}
+
+/// The [`Counter::Keyword`] the parser's counter name `name` is, if it is a
+/// keyword counter (CR 122.1b; `gx_ir::effect::KEYWORD_COUNTERS`).
+pub(crate) fn keyword(name: &str) -> Option<Counter> {
+    let base = name.strip_suffix("Counter")?;
+    let i = gx_ir::effect::KEYWORD_COUNTERS
+        .iter()
+        .position(|n| *n == base)?;
+    u8::try_from(i).ok().map(Counter::Keyword)
 }

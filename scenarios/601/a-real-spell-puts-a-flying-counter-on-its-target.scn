@@ -1,0 +1,40 @@
+# Four seats. A real instant (Oracle id 04da8c46-9703-47f2-974b-c144464ec380):
+# "Target creature gets +2/+2 until end of turn. Put a flying counter on it."
+# Its target is the creature chosen as it was cast (CR 601.2c); the counter
+# goes on that creature, and a keyword counter gives its object that keyword
+# (CR 122.1b, 613.1f): the target has flying, the other creature does not,
+# and the counter stays after the pump ends.
+scenario a-real-spell-puts-a-flying-counter-on-its-target
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag keyword counters target oracle multiplayer
+def "Stand-in Flight" oracle 04da8c46-9703-47f2-974b-c144464ec380
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Plain Cub" as @cub
+card p2 battlefield "Plain Cub" as @other
+card p1 hand "Stand-in Flight" as @flight
+mana p1 {W}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @flight target @cub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+zone @flight graveyard
+counter @cub flying 1
+has-keyword @cub flying
+not-keyword @other flying

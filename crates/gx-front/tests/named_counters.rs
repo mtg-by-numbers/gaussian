@@ -252,3 +252,24 @@ fn a_gold_cost_removal_by_the_controller_lowers() {
         }]
     );
 }
+
+/// CR 122.1b: a keyword counter's name lowers to its index in the keyword
+/// counters' list, as an effect.
+#[test]
+fn the_keyword_counters_lower_to_their_index() {
+    for (name, want) in [
+        ("FlyingCounter", Counter::Keyword(0)),
+        ("IndestructibleCounter", Counter::Keyword(8)),
+        ("TrampleCounter", Counter::Keyword(13)),
+    ] {
+        let kind = format!(r#"{{"Named":"{name}"}}"#);
+        let Ability::Activated { body, .. } = activated(&activation(&[], &put_effect(&kind, 1)))
+        else {
+            unreachable!()
+        };
+        let [Effect::AddCounters { counter, .. }] = body.effects.as_slice() else {
+            panic!("{name}: one add counters: {:?}", body.effects);
+        };
+        assert_eq!(*counter, want, "{name} put");
+    }
+}
