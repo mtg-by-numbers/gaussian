@@ -1,36 +1,50 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="t29b" viewBox="0 0 720 294" width="720" height="294" role="img" aria-label="Regret per decision less the default bot's own answer, with 95% seed-bootstrap intervals, at 298 and 339 sampled points. Under default-bot playouts the leaf one move ahead and the search at 25 and 100 simulations all hold zero. Under heuristic playouts all three are better than the bot's answer, and the search is no better than its leaf."><title>The search against its leaf</title><style>.t29b text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.t29b .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.t29b .b{font-weight:600;font-size:13px}.t29b .s{font-weight:600}.t29b .v{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px}.t29b .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.t29b .grid{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.t29b .c1{fill:#2f6fd6}.t29b .c2{fill:#1f8a4c}.t29b .c4{fill:#c9432c}.t29b .c5{fill:var(--svg-muted,#5d6570)}.t29b .k1{stroke:#2f6fd6;stroke-width:2.4;fill:none}.t29b .k2{stroke:#1f8a4c;stroke-width:2.4;fill:none}.t29b .k4{stroke:#c9432c;stroke-width:2.4;fill:none}.t29b .k5{stroke:var(--svg-muted,#5d6570);stroke-width:2.4;fill:none}@media (prefers-color-scheme: dark){.t29b text{fill:#dde2e7}.t29b .mu{fill:#9aa3ad}.t29b .null{stroke:#9aa3ad}.t29b .grid{stroke:#2a3036}.t29b .c5{fill:#9aa3ad}.t29b .k5{stroke:#9aa3ad}}</style>
-<text class="b" x="0" y="18">Win share lost against the best move, less the default bot's answer (negative is better)</text>
-<line class="grid" x1="250.0" y1="34" x2="250.0" y2="252"/>
-<text class="mu" x="250.0" y="266" text-anchor="middle">&#8722;0.02</text>
-<line class="grid" x1="342.0" y1="34" x2="342.0" y2="252"/>
-<text class="mu" x="342.0" y="266" text-anchor="middle">&#8722;0.01</text>
-<line class="null" x1="434.0" y1="34" x2="434.0" y2="252"/>
-<text class="mu" x="434.0" y="266" text-anchor="middle">0, the bot's answer</text>
-<text class="s" x="0" y="48">Playouts by the default bot (298 points)</text>
-<text x="238" y="76" text-anchor="end">leaf, one move ahead</text>
-<path class="k5" d="M408.2 72 H453.3"/>
-<circle class="c5" cx="431.2" cy="72" r="5"/>
-<text class="v" x="494" y="76">&#8722;0.0003 (&#8722;0.0028 to +0.0021)</text>
-<text x="238" y="102" text-anchor="end">search, 25 simulations</text>
-<path class="k5" d="M377.9 98 H443.2"/>
-<circle class="c5" cx="411.9" cy="98" r="5"/>
-<text class="v" x="494" y="102">&#8722;0.0024 (&#8722;0.0061 to +0.0010)</text>
-<text x="238" y="128" text-anchor="end">search, 100 simulations</text>
-<path class="k5" d="M376.0 124 H443.2"/>
-<circle class="c5" cx="411.0" cy="124" r="5"/>
-<text class="v" x="494" y="128">&#8722;0.0025 (&#8722;0.0063 to +0.0010)</text>
-<text class="s" x="0" y="158">Playouts by the heuristic bot (339 points)</text>
-<text x="238" y="186" text-anchor="end">leaf, one move ahead</text>
-<path class="k2" d="M291.4 182 H428.5"/>
-<circle class="c2" cx="359.5" cy="182" r="5"/>
-<text class="v" x="494" y="186">&#8722;0.0081 (&#8722;0.0155 to &#8722;0.0006)</text>
-<text x="238" y="212" text-anchor="end">search, 25 simulations</text>
-<path class="k2" d="M282.2 208 H417.4"/>
-<circle class="c2" cx="350.3" cy="208" r="5"/>
-<text class="v" x="494" y="212">&#8722;0.0091 (&#8722;0.0165 to &#8722;0.0018)</text>
-<text x="238" y="238" text-anchor="end">search, 100 simulations</text>
-<path class="k2" d="M267.5 234 H404.6"/>
-<circle class="c2" cx="335.6" cy="234" r="5"/>
-<text class="v" x="494" y="238">&#8722;0.0107 (&#8722;0.0181 to &#8722;0.0032)</text>
-<text class="mu" x="0" y="286">Seeds 2701 to 2740, 64 playouts a candidate in the same re-dealt worlds, measured at a43dbb436 with #2601's screen.</text>
+<svg xmlns="http://www.w3.org/2000/svg" class="a29s" viewBox="0 0 720 342" width="720" height="342" role="img" aria-label="Regret per decision less the default bot's own answer, with 95% seed-bootstrap intervals. Under default-bot playouts (298 points) the leaf one move ahead, minus 0.0003, and the search at 25 and 100 simulations, minus 0.0024 and minus 0.0025, all hold zero. Under heuristic playouts (339 points) all three are better than the bot's answer, minus 0.0081, minus 0.0091 and minus 0.0107, and the search is no better than its leaf."><title>The search against its own leaf</title><style>.a29s text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.a29s .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.a29s .b{font-weight:600;font-size:13px}.a29s .s{font-weight:600}.a29s .wt{fill:#fff;font-size:12px;font-weight:700}.a29s .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.a29s .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.a29s .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.a29s .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.a29s .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.a29s .ah{fill:var(--svg-muted,#5d6570)}.a29s .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.a29s .ar{fill:#c9432c}.a29s .tr{fill:#c9432c;font-size:11px}.a29s .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.a29s .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a29s .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.a29s .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.a29s .c1{fill:#2f6fd6}.a29s .c2{fill:#1f8a4c}.a29s .c3{fill:#b07d00}.a29s .c4{fill:#c9432c}.a29s .c5{fill:var(--svg-fg,#1c2128)}.a29s .g{fill:var(--svg-muted,#5d6570)}.a29s .a{fill:var(--svg-accent,#0b6e69)}.a29s .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.a29s .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.a29s .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a29s .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.a29s .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.a29s .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.a29s .k3{stroke:#b07d00;stroke-width:2;fill:none}.a29s .k4{stroke:#c9432c;stroke-width:2;fill:none}.a29s .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.a29s .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.a29s .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.a29s .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.a29s .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.a29s .h1{stroke:#2f6fd6}.a29s .h2{stroke:#1f8a4c}.a29s .h3{stroke:#b07d00}.a29s .h4{stroke:#c9432c}.a29s .sm{font-size:10px}.a29s .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.a29s text{fill:#dde2e7}.a29s .mu{fill:#9aa3ad}.a29s .st{fill:#1c2126;stroke:#353c43}.a29s .ok{fill:#15302e;stroke:#5ec4bc}.a29s .lv{fill:#33280f}.a29s .q{fill:#33280f}.a29s .ln{stroke:#9aa3ad}.a29s .ah{fill:#9aa3ad}.a29s .axis{stroke:#353c43}.a29s .sep{stroke:#353c43}.a29s .null{stroke:#9aa3ad}.a29s .ci{stroke:#dde2e7}.a29s .c5{fill:#dde2e7}.a29s .g{fill:#9aa3ad}.a29s .a{fill:#5ec4bc}.a29s .gl{fill:#3a424a}.a29s .wt{fill:#fff}.a29s .pl{stroke:#9aa3ad}.a29s .ch{fill:#14181c;stroke:#353c43}.a29s .dl{stroke:#5ec4bc}.a29s .hol{fill:#14181c}.a29s .t1{fill:#1a2a45}.a29s .t2{fill:#16301f}.a29s .t3{fill:#33280f}.a29s .t4{fill:#3a1d17}.a29s .cl{fill:#9aa3ad}}</style><style>.a29s .k5{stroke:var(--svg-muted,#5d6570);stroke-width:2;fill:none}.a29s .band{fill:color-mix(in srgb,#1f8a4c 7%,var(--svg-bg,#ffffff))}.a29s .nd{stroke-width:1.6}.a29s .bl{fill:color-mix(in srgb,#2f6fd6 14%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-width:1.6}.a29s .rd{fill:color-mix(in srgb,#c9432c 14%,var(--svg-bg,#ffffff));stroke:#c9432c;stroke-width:1.6}.a29s .lb{stroke:#2f6fd6;stroke-width:1.4;fill:none}.a29s .lrd{stroke:#c9432c;stroke-width:1.4;fill:none}.a29s .ld{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none;stroke-dasharray:4 3}.a29s .lf{fill:#b07d00}@media (prefers-color-scheme: dark){.a29s .k5{stroke:#9aa3ad}.a29s .band{fill:#14261b}.a29s .bl{fill:#1a2a45}.a29s .rd{fill:#3a1d17}.a29s .ld{stroke:#9aa3ad}}</style>
+<defs><marker id="a29s-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="a29s-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="0" y="16">Win share lost a decision against the best move, less the default bot's own answer</text>
+<rect class="band" x="230.0" y="32" width="192.0" height="210"/>
+<path class="sep" d="M230.0 32V242"/>
+<text class="mu" x="230" y="257" text-anchor="middle">−0.020</text>
+<path class="sep" d="M326.0 32V242"/>
+<text class="mu" x="326" y="257" text-anchor="middle">−0.010</text>
+<path class="null" d="M422.0 32V242"/>
+<text class="mu" x="422" y="257" text-anchor="middle">0 = the bot's answer</text>
+<text class="s" x="0" y="44">Playouts played by the default bot (298 points)</text>
+<text class="s" x="0" y="151">Playouts played by the heuristic bot (339 points)</text>
+<text x="218" y="70" text-anchor="end">leaf, one move ahead</text>
+<path class="k5" d="M395.1 66H442.2"/>
+<path class="k5" d="M395.1 61V71M442.2 61V71"/>
+<circle class="g" cx="419.1" cy="66.0" r="5"/>
+<text class="mu" x="484" y="70">−0.0003  (−0.0028 to +0.0021)</text>
+<text x="218" y="95" text-anchor="end">search, 25 simulations</text>
+<path class="k5" d="M363.4 91H431.6"/>
+<path class="k5" d="M363.4 86V96M431.6 86V96"/>
+<circle class="g" cx="399.0" cy="91.0" r="5"/>
+<text class="mu" x="484" y="95">−0.0024  (−0.0061 to +0.0010)</text>
+<text x="218" y="120" text-anchor="end">search, 100 simulations</text>
+<path class="k5" d="M361.5 116H431.6"/>
+<path class="k5" d="M361.5 111V121M431.6 111V121"/>
+<circle class="g" cx="398.0" cy="116.0" r="5"/>
+<text class="mu" x="484" y="120">−0.0025  (−0.0063 to +0.0010)</text>
+<text x="218" y="177" text-anchor="end">leaf, one move ahead</text>
+<path class="k2" d="M273.2 173H416.2"/>
+<path class="k2" d="M273.2 168V178M416.2 168V178"/>
+<circle class="c2" cx="344.2" cy="173.0" r="5"/>
+<text class="mu" x="484" y="177">−0.0081  (−0.0155 to −0.0006)</text>
+<text x="218" y="202" text-anchor="end">search, 25 simulations</text>
+<path class="k2" d="M263.6 198H404.7"/>
+<path class="k2" d="M263.6 193V203M404.7 193V203"/>
+<circle class="c2" cx="334.6" cy="198.0" r="5"/>
+<text class="mu" x="484" y="202">−0.0091  (−0.0165 to −0.0018)</text>
+<text x="218" y="227" text-anchor="end">search, 100 simulations</text>
+<path class="k2" d="M248.2 223H391.3"/>
+<path class="k2" d="M248.2 218V228M391.3 218V228"/>
+<circle class="c2" cx="319.3" cy="223.0" r="5"/>
+<text class="mu" x="484" y="227">−0.0107  (−0.0181 to −0.0032)</text>
+<circle class="c2" cx="6.0" cy="278.0" r="5"/>
+<text class="mu" x="20" y="282">better, interval clear of zero</text>
+<circle class="g" cx="220.0" cy="278.0" r="5"/>
+<text class="mu" x="234" y="282">not separated from zero</text>
+<text class="mu" x="0" y="304">Left of zero is better than the bot's answer (shaded). Within each panel the search sits where its leaf sits.</text>
+<text class="mu" x="0" y="319">Seeds 2701 to 2740, 64 playouts a candidate in the same re-dealt worlds, 95% seed-bootstrap intervals;</text>
+<text class="mu" x="0" y="334">measured at a43dbb436 with #2601's screen.</text>
 </svg>

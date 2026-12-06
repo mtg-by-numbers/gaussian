@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="a29c" viewBox="0 0 720 302" width="720" height="302" role="img" aria-label="Per-game cost of not searching the opponents' choices, as a ratio to the plain search on a log scale. CPU seconds 2.40 times (1.14 to 2.72), decisions walked inside searches 2.17 times, leaves scored 1.27 times, game decisions 1.02 times, searches by the search seat 0.91 times."><title>Where the extra CPU goes</title><style>.a29c text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.a29c .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.a29c .b{font-weight:600;font-size:13px}.a29c .s{font-weight:600}.a29c .wt{fill:#fff;font-size:12px;font-weight:700}.a29c .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.a29c .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.a29c .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.a29c .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.a29c .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.a29c .ah{fill:var(--svg-muted,#5d6570)}.a29c .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.a29c .ar{fill:#c9432c}.a29c .tr{fill:#c9432c;font-size:11px}.a29c .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.a29c .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a29c .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.a29c .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.a29c .c1{fill:#2f6fd6}.a29c .c2{fill:#1f8a4c}.a29c .c3{fill:#b07d00}.a29c .c4{fill:#c9432c}.a29c .c5{fill:var(--svg-fg,#1c2128)}.a29c .g{fill:var(--svg-muted,#5d6570)}.a29c .a{fill:var(--svg-accent,#0b6e69)}.a29c .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.a29c .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.a29c .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a29c .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.a29c .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.a29c .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.a29c .k3{stroke:#b07d00;stroke-width:2;fill:none}.a29c .k4{stroke:#c9432c;stroke-width:2;fill:none}.a29c .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.a29c .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.a29c .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.a29c .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.a29c .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.a29c .h1{stroke:#2f6fd6}.a29c .h2{stroke:#1f8a4c}.a29c .h3{stroke:#b07d00}.a29c .h4{stroke:#c9432c}.a29c .sm{font-size:10px}.a29c .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.a29c text{fill:#dde2e7}.a29c .mu{fill:#9aa3ad}.a29c .st{fill:#1c2126;stroke:#353c43}.a29c .ok{fill:#15302e;stroke:#5ec4bc}.a29c .lv{fill:#33280f}.a29c .q{fill:#33280f}.a29c .ln{stroke:#9aa3ad}.a29c .ah{fill:#9aa3ad}.a29c .axis{stroke:#353c43}.a29c .sep{stroke:#353c43}.a29c .null{stroke:#9aa3ad}.a29c .ci{stroke:#dde2e7}.a29c .c5{fill:#dde2e7}.a29c .g{fill:#9aa3ad}.a29c .a{fill:#5ec4bc}.a29c .gl{fill:#3a424a}.a29c .wt{fill:#fff}.a29c .pl{stroke:#9aa3ad}.a29c .ch{fill:#14181c;stroke:#353c43}.a29c .dl{stroke:#5ec4bc}.a29c .hol{fill:#14181c}.a29c .t1{fill:#1a2a45}.a29c .t2{fill:#16301f}.a29c .t3{fill:#33280f}.a29c .t4{fill:#3a1d17}.a29c .cl{fill:#9aa3ad}}</style><style>.a29c .k5{stroke:var(--svg-muted,#5d6570);stroke-width:2;fill:none}.a29c .band{fill:color-mix(in srgb,#1f8a4c 7%,var(--svg-bg,#ffffff))}.a29c .nd{stroke-width:1.6}.a29c .bl{fill:color-mix(in srgb,#2f6fd6 14%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-width:1.6}.a29c .rd{fill:color-mix(in srgb,#c9432c 14%,var(--svg-bg,#ffffff));stroke:#c9432c;stroke-width:1.6}.a29c .lb{stroke:#2f6fd6;stroke-width:1.4;fill:none}.a29c .lrd{stroke:#c9432c;stroke-width:1.4;fill:none}.a29c .ld{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none;stroke-dasharray:4 3}.a29c .lf{fill:#b07d00}@media (prefers-color-scheme: dark){.a29c .k5{stroke:#9aa3ad}.a29c .band{fill:#14261b}.a29c .bl{fill:#1a2a45}.a29c .rd{fill:#3a1d17}.a29c .ld{stroke:#9aa3ad}}</style>
+<defs><marker id="a29c-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="a29c-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="0" y="16">Per game, opponents not searched against the plain search (ratio, log scale)</text>
+<text x="236" y="50" text-anchor="end">CPU seconds</text>
+<circle class="hol h1" cx="302.3" cy="46.0" r="5"/>
+<path class="ln" d="M308.3 46H499.3" marker-end="url(#a29c-a)"/>
+<circle class="c4" cx="507.3" cy="46.0" r="5.5"/>
+<text class="s" x="574" y="50">2.40×</text>
+<text class="mu" x="622" y="50">1.14 s → 2.72 s</text>
+<text x="236" y="84" text-anchor="end">Decisions walked inside searches</text>
+<circle class="hol h1" cx="302.3" cy="80.0" r="5"/>
+<path class="ln" d="M308.3 80H476.0" marker-end="url(#a29c-a)"/>
+<circle class="c4" cx="484.0" cy="80.0" r="5.5"/>
+<text class="s" x="574" y="84">2.17×</text>
+<text class="mu" x="622" y="84">61,846 → 134,179</text>
+<text x="236" y="118" text-anchor="end">Leaves scored</text>
+<circle class="hol h1" cx="302.3" cy="114.0" r="5"/>
+<path class="ln" d="M308.3 114H350.5" marker-end="url(#a29c-a)"/>
+<circle class="c3" cx="358.5" cy="114.0" r="5.5"/>
+<text class="s" x="574" y="118">1.27×</text>
+<text class="mu" x="622" y="118">4,276 → 5,434</text>
+<text x="236" y="152" text-anchor="end">Game decisions</text>
+<circle class="hol h1" cx="302.3" cy="148.0" r="5"/>
+<circle class="g" cx="306.9" cy="148.0" r="5.5"/>
+<text class="s" x="574" y="152">1.02×</text>
+<text class="mu" x="622" y="152">1,621 → 1,653</text>
+<text x="236" y="186" text-anchor="end">Searches by the search seat</text>
+<circle class="hol h1" cx="302.3" cy="182.0" r="5"/>
+<path class="ln" d="M308.3 182H273.2" marker-end="url(#a29c-a)"/>
+<circle class="g" cx="281.2" cy="182.0" r="5.5"/>
+<text class="s" x="574" y="186">0.91×</text>
+<text class="mu" x="622" y="186">212.1 → 193.8</text>
+<path class="sep" d="M250.0 30V198"/>
+<text class="mu" x="250" y="213" text-anchor="middle">0.8×</text>
+<path class="null" d="M302.3 30V198"/>
+<text class="mu" x="302.335" y="213" text-anchor="middle">1×</text>
+<path class="sep" d="M397.4 30V198"/>
+<text class="mu" x="397.432" y="213" text-anchor="middle">1.5×</text>
+<path class="sep" d="M464.9 30V198"/>
+<text class="mu" x="464.904" y="213" text-anchor="middle">2×</text>
+<path class="sep" d="M560.0 30V198"/>
+<text class="mu" x="560" y="213" text-anchor="middle">3×</text>
+<circle class="hol h1" cx="6.0" cy="236.0" r="4.5"/>
+<text class="mu" x="20" y="240">plain search = 1</text>
+<circle class="c4" cx="141.6" cy="236.0" r="5"/>
+<text class="mu" x="155.6" y="240">doubles or more</text>
+<circle class="c3" cx="271.6" cy="236.0" r="5"/>
+<text class="mu" x="285.6" y="240">up a quarter</text>
+<circle class="g" cx="384.8" cy="236.0" r="5"/>
+<text class="mu" x="398.8" y="240">about the same</text>
+<text class="mu" x="0" y="264">Games are no longer and the seat searches no more often: the cost is in the walks, 24.7 decisions</text>
+<text class="mu" x="0" y="279">walked a leaf against 14.5. Means over 1,600 games an arm, CPU at nice 19 on a loaded machine,</text>
+<text class="mu" x="0" y="294">measured at 1db8b10aa.</text>
+</svg>
