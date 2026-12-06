@@ -14,11 +14,11 @@ use gx_encode::view::{Named, Object, Place};
 
 use super::object;
 
-/// The objects a snapshot covers. The battlefield is listed first (before the
-/// stack, exile, command, the graveyards and the hand), so a board of up to
-/// [`CAP`] permanents is covered whole; a larger battlefield is read from the
-/// view by [`Rows::get`], but the blocker scan and the declared-power sum see
-/// only the first [`CAP`] rows.
+/// The objects a snapshot caches inline. The battlefield is listed first
+/// (before the stack, exile, command, the graveyards and the hand), so a board
+/// of up to [`CAP`] permanents is served wholly from the array; a larger
+/// battlefield falls back to the view in [`Rows::get`] and [`Rows::iter`] so
+/// neither the blocker scan nor the declared-power sum drops a permanent.
 pub(super) const CAP: usize = 64;
 
 /// The facts a combat rule reads, copied out of one [`Object`].
@@ -56,22 +56,27 @@ impl Row {
 }
 
 /// The first [`CAP`] listed objects, filled by one pass of
-/// [`SeatView::objects`].
+/// [`SeatView::objects`], plus an overflow flag when any battlefield permanent
+/// sits at `at >= CAP`.
 pub(super) struct Rows<'v, 'a> {
     v: &'v SeatView<'a>,
     rows: [Option<Row>; CAP],
+    overflow: bool,
 }
 
 impl<'v, 'a> Rows<'v, 'a> {
     /// One pass over the seat's objects.
     pub(super) fn new(v: &'v SeatView<'a>) -> Self {
         let mut rows = [None; CAP];
+        let mut overflow = false;
         for o in v.objects() {
             if let Some(cell) = rows.get_mut(usize::from(o.at)) {
                 *cell = Some(Row::of(&o));
+            } else if o.place == Place::Battlefield {
+                overflow = true;
             }
         }
-        Rows { v, rows }
+        Rows { v, rows, overflow }
     }
 
     /// The row at list position `at`: from the snapshot, else read from the
@@ -84,8 +89,19 @@ impl<'v, 'a> Rows<'v, 'a> {
             .or_else(|| object(self.v, Named::Object(at)).map(|o| Row::of(&o)))
     }
 
-    /// The rows the snapshot holds, in list order.
+    /// The rows the snapshot holds, followed by any overflow battlefield rows
+    /// at `at >= CAP`, in list order.
     pub(super) fn iter(&self) -> impl Iterator<Item = Row> + '_ {
-        self.rows.iter().flatten().copied()
+        let tail = self.overflow.then(|| {
+            self.v
+                .objects()
+                .filter(|o| o.place == Place::Battlefield && usize::from(o.at) >= CAP)
+                .map(|o| Row::of(&o))
+        });
+        self.rows
+            .iter()
+            .flatten()
+            .copied()
+            .chain(tail.into_iter().flatten())
     }
 }
