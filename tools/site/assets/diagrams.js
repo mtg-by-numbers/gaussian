@@ -43,7 +43,9 @@
       fontFamily: css('--f-text'), fontSize: 14,
       flowchart: { htmlLabels: true, curve: 'basis', nodeSpacing: 34, rankSpacing: 46, padding: 14,
         diagramPadding: 10, useMaxWidth: true, wrappingWidth: 260 },
-      sequence: { actorMargin: 56, boxMargin: 8, messageMargin: 34, mirrorActors: false, noteMargin: 10, useMaxWidth: true },
+      // Sequence diagrams keep their own size (the figure scrolls sideways on a phone, see site.css) and 15 px type.
+      sequence: { actorMargin: 56, boxMargin: 8, messageMargin: 34, mirrorActors: false, noteMargin: 10, useMaxWidth: false,
+        actorFontSize: 15, messageFontSize: 15, noteFontSize: 15 },
       stateDiagram: { useMaxWidth: true },
       themeVariables: {
         background: panel, fontSize: '14px',
@@ -75,7 +77,9 @@
         '.edgeLabel rect { fill: ' + panel + '; opacity: 1; }',
         '.cluster rect { rx: 10px; ry: 10px; stroke-width: 1px; }',
         '.cluster-label, .cluster-label span, .cluster-label p { color: ' + muted + ' !important; font-size: 12.5px; font-weight: 600; }',
-        '.messageText { font-size: 13px !important; }',
+        '.messageText { font-size: 15px !important; }',
+        '.noteText, .noteText > tspan { font-size: 15px !important; }',
+        'text.actor, text.actor > tspan { font-size: 15px !important; }',
         '.actor { stroke-width: 1.25px; }',
         'text.actor > tspan { font-weight: 600; }'
       ].join('\n')
