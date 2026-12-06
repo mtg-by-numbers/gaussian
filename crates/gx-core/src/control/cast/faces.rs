@@ -28,7 +28,7 @@ use gx_state::zone;
 use gx_view::ce::part::{layout, split};
 
 use super::super::{Ctx, GameStore};
-use super::origin::alt_cast::listed;
+use super::castable_card as listed;
 use super::{Listing, SlotWalk};
 use crate::legal::{Sink, class, code};
 
@@ -130,6 +130,7 @@ pub(super) fn list_card<
     C: ChanceSource,
     const MODS: bool,
     const FLEX: bool,
+    const CASTING: bool,
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -140,8 +141,10 @@ pub(super) fn list_card<
     let (card, ok, away) = read_card(cx.g, seat, slot);
     let lay = cx.env.derive.prog.layout(card);
     if lay == layout::NORMAL || away {
-        let printed = !listed(cx, seat, slot, (card, ok), 0, memo).unwrap_or(false)
-            || sink.push(code(class::CAST, arg(slot, 0, 0)));
+        let printed =
+            !listed::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, slot, (card, ok), 0, memo)
+                .unwrap_or(false)
+                || sink.push(code(class::CAST, arg(slot, 0, 0)));
         if !printed || away || !cx.env.derive.prog.has_face_down_cast(card) {
             return printed;
         }
@@ -159,7 +162,8 @@ pub(super) fn list_card<
         if mode == cast_as::FUSED && !ok {
             continue;
         }
-        if listed(cx, seat, slot, (card, ok), face, memo).unwrap_or(false)
+        if listed::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, slot, (card, ok), face, memo)
+            .unwrap_or(false)
             && !sink.push(code(class::CAST, arg(slot, face, mode)))
         {
             return false;

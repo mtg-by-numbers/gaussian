@@ -2,8 +2,8 @@
 //! only by its alternative cost (CR 601.2b, 118.9), and an alternative cost
 //! under a battlefield-count condition (CR 118.9, 601.2f).
 //!
-//! **The listing** ([`listed`]): the printed cast's test
-//! (`cast::castable_card`), and when it fails on a face with a
+//! **The listing** ([`alt_castable`]): after the printed cast's test
+//! (`cast::castable::castable_card`) fails on a face with a
 //! [`gx_prog::casting::flag::ALTERNATIVE`] record, the same test with the
 //! record's cost in place of the mana cost ([`super::printed_testable`]):
 //! timing, targets and the total under the battlefield's cost modifiers, the
@@ -21,9 +21,9 @@
 //! offered only while its count holds ("if there are thirteen or more
 //! creatures on the battlefield").
 //!
-//! Cost: a program with no casting record pays one flag test per card the
-//! printed listing refuses; a face with no alternative record one record
-//! scan. The tap-leg guard computes the potential once per candidate, only
+//! Cost: a program with no casting record pays nothing (its listing never
+//! reaches this test, `cast::castable`); a face with no alternative record
+//! one record scan. The tap-leg guard computes the potential once per candidate, only
 //! for a card whose mana cost cannot be paid.
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md).
@@ -34,46 +34,19 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
 use super::super::{
-    FLAGS, Listing, SEAT, SlotWalk, UNCASTABLE, affinity, ask, castable_card, costmods, costs,
-    flag, kick, required_cost, total, turn_bound,
+    FLAGS, Listing, SEAT, SlotWalk, UNCASTABLE, affinity, ask, costmods, costs, flag, kick,
+    required_cost, total, turn_bound,
 };
 use super::{alt_record, face_of, printed_testable};
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, commander};
 
-/// Whether `seat` may cast face `face` of the card in `slot` now, at its mana
-/// cost or, failing that, at its alternative cost (CR 601.2b, 118.9). `at` is
-/// the card id and whether the seat may cast it from where it lies.
-#[inline(always)]
-pub(in crate::control::cast) fn listed<
-    J: Journal,
-    L: FullLog + ?Sized,
-    G: GameStore,
-    C: ChanceSource,
-    const MODS: bool,
-    const FLEX: bool,
->(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    slot: u16,
-    at: (u16, bool),
-    face: u8,
-    memo: &mut Listing<MODS, FLEX>,
-) -> Result<bool, StepError> {
-    if castable_card(cx, seat, slot, at, face, memo)? {
-        return Ok(true);
-    }
-    // The wrong engine (scoped point `AltCostNotListed`) lists the printed cost only.
-    if !cx.env.has_casting || gx_state::mutant::on("alt-cost-not-listed") {
-        return Ok(false);
-    }
-    alt_castable(cx, seat, slot, at, face, memo)
-}
-
-/// [`listed`]'s alternative-cost test, out of line: the face's
+/// The listing's alternative-cost test, out of line, asked by
+/// `cast::castable` for a program with casting records once the printed
+/// cast fails: the face's
 /// `ALTERNATIVE` record, its condition, and the printed cast's other tests
 /// with the record's cost (plus a commander's tax, CR 903.8) as the mana cost.
 #[inline(never)]
-fn alt_castable<
+pub(in crate::control::cast) fn alt_castable<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,
