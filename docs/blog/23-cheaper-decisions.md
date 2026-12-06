@@ -985,7 +985,7 @@ All paths at `f44d59f4d`, under `crates/`.
   [layers](../hld/06-layers.md) (`ce` and `chars` refreshes), [speed](../hld/14-speed-alloc.md)
   (the fresh mask, `verify`).
 - [Invariants](../hld/00-invariants.md) 3, 8, 9 and 12, and [how a rule is proven](../proving.md).
-- Earlier articles: [One door](05-one-door.md), [Frames, not call stacks](06-frames.md),
+- Earlier articles: [One door](05-one-door.md), [Worked example: a cast across a decision](../hld/04-control-stack.md#worked-example-a-cast-across-a-decision),
   [Proving the rules](07-proving-the-rules.md), and [Copy, undo or play it out](09-search-copy-undo-playout.md)
   for why a decision's cost sets the speed of self-play.
 - The target: issue [#2184](https://github.com/mtg-by-numbers/gaussian/issues/2184).

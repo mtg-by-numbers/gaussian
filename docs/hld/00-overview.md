@@ -24,6 +24,26 @@ no cycle ([D3](00-decisions.md)): `gx-state` holds the layouts, event kinds and
 Bazel builds everything; `Cargo.toml` lists dependencies for `crate_universe`
 and rust-analyzer.
 
+## Build time and run time
+
+Crates fall in three tiers: build time makes the program, a core that never
+allocates runs it, and edge crates use the core. Each tier uses only the tiers
+before it.
+
+<details>
+<summary>Full numbers: build time and run time, 6 rows</summary>
+
+| | Build time | Run time |
+|---|---|---|
+| Crates | `gx-front`, `gx-ir`, `gx-compile` | `gx-state`, `gx-view`, `gx-core` |
+| Input | Oracle text, through oracle-grammar | a linked program and a seat's action |
+| Output | a program: bytes | events, a decision and its legal list |
+| Allocation | signed-off scopes (`front.parse`, `compile.card`, ...) | none: `no_std`, no `alloc` |
+| Runs | once per Oracle update, once per card, once per game (link) | once per transition |
+| Changes when | a card's text or the IR changes | never: the program is read-only |
+
+</details>
+
 ## Module map
 
 A rule's **home** is one row of this table plus a **mechanism**. A module

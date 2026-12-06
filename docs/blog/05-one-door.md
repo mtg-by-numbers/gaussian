@@ -42,7 +42,7 @@ order, at its ledger size (D8).
 | LKI | 6,928 | last known information, freed by reference count (D17), plus 1,288 B of spill pool |
 | pending | 3,864 | triggered abilities waiting for the stack: a board wipe with several death triggers each |
 | ce records | 4,504 | continuous effects from resolutions (611.2) |
-| control | 3,912 | the control header, the 56-byte turn plan and the frame byte stack ([Frames, not call stacks](06-frames.md)) |
+| control | 3,912 | the control header, the 56-byte turn plan and the frame byte stack ([Worked example: a cast across a decision](../hld/04-control-stack.md#worked-example-a-cast-across-a-decision)) |
 
 </details>
 

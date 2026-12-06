@@ -123,6 +123,6 @@ copied. [From Oracle text to bytes](02-oracle-text-to-bytes.md) follows that pat
 | gorge habit | Why not | gaussian instead |
 |---|---|---|
 | a second engine for speed | two implementations, one lockstep tax | one engine built for speed from the first commit |
-| pending decision on `Engine` | a saved state cannot resume mid-cast | frames in the store ([Frames, not call stacks](06-frames.md)) |
+| pending decision on `Engine` | a saved state cannot resume mid-cast | frames in the store ([Worked example: a cast across a decision](../hld/04-control-stack.md#worked-example-a-cast-across-a-decision)) |
 | filters as strings (inherited from Forge scripts) | read-sets cannot be stated | compiled clauses plus a residual ([What it lowers to](03-what-it-lowers-to.md)) |
 | an exclusion list | each exclusion becomes a special case when it lands | reserved capacity, additive landings (D23, D24) |

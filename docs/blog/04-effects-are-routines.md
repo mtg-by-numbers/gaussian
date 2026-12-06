@@ -99,7 +99,7 @@ If an opponent lost life this way, you may draw a card."
 An illustration, not compiler output: a real lowering reads the life lost from the
 `LoseLife` events rather than a flag (a replacement could make an amount 0). Ten ops
 are 80 bytes. The suspension at pc 6 costs no heap: the pc and the three registers sit
-in the `Resolve` frame in the store ([Frames, not call stacks](06-frames.md)).
+in the `Resolve` frame in the store ([Worked example: a cast across a decision](../hld/04-control-stack.md#worked-example-a-cast-across-a-decision)).
 
 ![A routine suspends at a choice, keeps pc 6 and its registers in the Resolve frame, and restarts at pc 6 when the seat answers.](img/04-suspend.svg)
 

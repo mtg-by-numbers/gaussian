@@ -596,7 +596,7 @@ takes the search primer's open questions and answers them with measurements from
 - Where the instructions go: the [search sim](../bench/methods.md#the-path-each-engine-takes-d--8) stage tables;
   the dated [performance review at 1b83484](../history/reports/audit-performance-1b83484.md).
 - Earlier articles: [One door](05-one-door.md) for the store and undo marks,
-  [Frames, not call stacks](06-frames.md) for decisions, [What gorge and dirac taught us](01-gorge-lessons.md).
+  [Worked example: a cast across a decision](../hld/04-control-stack.md#worked-example-a-cast-across-a-decision) for decisions, [What gorge and dirac taught us](01-gorge-lessons.md).
 
 </details>
 
