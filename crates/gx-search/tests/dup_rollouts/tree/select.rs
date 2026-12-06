@@ -9,9 +9,8 @@
 //! [`Searcher::run_rec`], appended at the foot of the file, is `run`'s loop
 //! with a recorder at every scored simulation. The measurement compares its
 //! `Outcome` with the library searcher's on every root and walk cap
-//! (`crate::assert_tree_faithful`), so this copy cannot drift from the crate
-//! unseen: a loop that walked, selected or scored differently would not
-//! produce the same counts, sums and choice.
+//! (`crate::assert_tree_faithful`), so this copy cannot drift unseen: a loop
+//! that walked, selected or scored differently would not match.
 
 use gx_core::control::{Decision, Outcome as Step};
 use gx_policy::seed::{self, tag};
