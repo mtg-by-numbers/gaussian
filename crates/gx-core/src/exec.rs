@@ -24,14 +24,13 @@
 //! incarnation << 16`) or a seat: since incarnation 0 never resolves, every
 //! value below [`SEAT_LIMIT`] is free to mean a seat (01, "Decisions").
 
-use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::op::{Arg, Ctx, Instr, Opcode, REGS};
-use gx_state::event::{EmitStore, Event, EventKind as K, Purpose, SourceFlag, counter};
+use gx_prog::op::{Arg, Ctx, Instr, Opcode};
+use gx_state::event::{EmitStore, Event, EventKind as K, counter};
 use gx_state::journal::{FullLog, Journal};
-use gx_state::rng::{ChanceError, ChanceSource, Rng, Xoshiro256};
+use gx_state::rng::{ChanceSource, Xoshiro256};
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::derive::{Buffer, PullCx, Source};
+use gx_view::derive::{Buffer, Source};
 
 mod arith;
 mod attach;
@@ -49,10 +48,12 @@ mod library;
 mod mana;
 mod obj_ops;
 pub(crate) mod pay;
+mod rand;
 mod route;
 mod seat_ops;
 mod sets;
 pub(crate) mod tally;
+mod types;
 mod zone_move;
 mod zone_ops;
 use codes::zone_of;
@@ -62,6 +63,7 @@ pub use error::ExecError;
 use error::derive_err;
 use obj_ops::live_existing;
 pub use sets::{cast_flag, set_op};
+pub use types::{Context, Done, Regs, Routine, Work};
 
 /// Values below this in an `obj` operand are seats, not ObjRefs.
 pub const SEAT_LIMIT: u32 = 0x1_0000;
@@ -70,102 +72,6 @@ pub const SEAT_LIMIT: u32 = 0x1_0000;
 const LEFT_AT: usize = 4;
 /// Header byte of `flags` (13-seat-header.toml; bit 1 `game_over`).
 const FLAGS_AT: usize = 7;
-
-/// The register file: the `Resolve` frame's eight u32 registers (04,
-/// 04-frame-resolve) and their dead bits (CR 608.2b: an op that reads a dead
-/// register skips). It lives in this struct until frames hold it; then the
-/// frame bytes are the register file and writes go through `FrameSet`.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct Regs {
-    /// Register values.
-    pub r: [u32; REGS as usize],
-    /// Bit `i` set: register `i` is dead.
-    pub dead: u8,
-}
-
-impl Regs {
-    /// Every register zero and live.
-    pub const ZERO: Self = Self {
-        r: [0; REGS as usize],
-        dead: 0,
-    };
-}
-
-/// The eight context slots of a routine (02, "Op catalogue": `ctx.self` to `ctx.x`).
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct Context {
-    /// Slot values by [`Ctx`] number.
-    pub slots: [u32; 8],
-}
-
-impl Context {
-    /// A context with `controller` and `active` set and every other slot zero.
-    pub const fn seats(controller: u8, active: u8) -> Self {
-        const _: () = assert!(
-            Ctx::Controller as usize == 1 && Ctx::Owner as usize == 2 && Ctx::Active as usize == 3
-        );
-        Self {
-            slots: [
-                0,
-                controller as u32,
-                controller as u32,
-                active as u32,
-                0,
-                0,
-                0,
-                0,
-            ],
-        }
-    }
-}
-
-/// A routine: its ops and its constant pool (02-routine: `op_first`, `const_first`).
-#[derive(Clone, Copy, Debug)]
-pub struct Routine<'a> {
-    /// The ops, pc 0 first.
-    pub ops: &'a [Op],
-    /// The constant pool a `k` operand indexes.
-    pub consts: &'a [u32],
-}
-
-/// Caller-owned working memory for one run (D2): `Scratch.staged`,
-/// `Scratch.staging`, and the program and `Scratch` walk regions `act`
-/// pulls `repl_index` with (F6). Nothing in it outlives the run.
-pub struct Work<'a> {
-    /// Staged event rows of the open batch.
-    pub staged: &'a mut [Event],
-    /// Payload words: shuffle orders, at the offset a `Shuffle` row's `c` names.
-    pub payload: &'a mut [u16],
-    /// The program and walk regions for derive pulls.
-    pub derive: PullCx<'a>,
-}
-
-impl<'w> Work<'w> {
-    /// The working memory of an [`Env`](crate::control::Env): its staged
-    /// rows, payload staging and derive walk (exec works in
-    /// the caller's `Scratch`, the same regions every control frame uses).
-    pub fn from_env<C>(env: &'w mut crate::control::Env<'_, C>) -> Self {
-        Self {
-            staged: &mut *env.staged,
-            payload: &mut *env.staging,
-            derive: PullCx {
-                prog: env.derive.prog,
-                work: gx_view::derive::Work::work(&mut env.derive.work),
-            },
-        }
-    }
-}
-
-/// How a run ended.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Done {
-    /// The routine's result: 0 from `RET`, the operand of `RETURN`.
-    pub result: u32,
-    /// Ops executed.
-    pub steps: u32,
-    /// Event batches emitted.
-    pub batches: u32,
-}
 
 /// One interpreter run: registers, context, pc and the open batch.
 pub struct Exec<'w> {
@@ -391,102 +297,6 @@ impl<'w> Exec<'w> {
     }
 
     // Staging and flushing (`stage`, `flush`, `need_flush`) live in `follow.rs`.
-
-    // ------------------------------------------------ randomness
-
-    /// Draws a result in `0..bound` from `src`. With an `Rng`-flagged
-    /// source, `src`'s generator is first set to the run's (the header's,
-    /// or the one the open batch has advanced), so wrappers such as
-    /// `Recording<Rng>` see the draw (F1). Returns the value and the
-    /// generator after it; the caller commits that only once the row is
-    /// staged (F2). A value outside `0..bound` is refused (F24).
-    fn chance<G: EmitStore + ?Sized, C: ChanceSource>(
-        &mut self,
-        g: &mut G,
-        src: &mut C,
-        purpose: Purpose,
-        bound: u32,
-        pc: u16,
-    ) -> Result<(u32, Option<Xoshiro256>), ExecError> {
-        let (v, next) = if let Some(mut store) = self.store_draw(g, src, pc)? {
-            let v = store
-                .chance(purpose, bound)
-                .map_err(|err| ExecError::Chance { pc, err })?;
-            (v, Some(store.state))
-        } else {
-            self.sync(g, src, pc)?;
-            let v = src
-                .chance(purpose, bound)
-                .map_err(|err| ExecError::Chance { pc, err })?;
-            (v, Self::after(src))
-        };
-        if v >= bound {
-            let err = ChanceError::BadResult { draw: 0 };
-            return Err(ExecError::Chance { pc, err });
-        }
-        Ok((v, next))
-    }
-
-    /// For an `Rng`-flagged source that holds no generator of its own
-    /// (`StoreRng`), a live [`Rng`] over the run's generator (the header's,
-    /// or the one the open batch has advanced): the draw is made from the
-    /// store's own state, and the caller commits the state after it.
-    fn store_draw<G: EmitStore + ?Sized, C: ChanceSource>(
-        &mut self,
-        g: &mut G,
-        src: &mut C,
-        pc: u16,
-    ) -> Result<Option<Rng>, ExecError> {
-        if C::FLAG == SourceFlag::Rng && src.generator().is_none() {
-            Ok(Some(Rng::new(self.generator(g, pc)?)))
-        } else {
-            Ok(None)
-        }
-    }
-
-    /// Sets an `Rng`-flagged source's generator to the run's.
-    fn sync<G: EmitStore + ?Sized, C: ChanceSource>(
-        &mut self,
-        g: &mut G,
-        src: &mut C,
-        pc: u16,
-    ) -> Result<(), ExecError> {
-        if C::FLAG == SourceFlag::Rng {
-            let start = self.generator(g, pc)?;
-            if let Some(st) = src.generator() {
-                *st = start;
-            }
-        }
-        Ok(())
-    }
-
-    /// An `Rng`-flagged source's generator after a draw.
-    fn after<C: ChanceSource>(src: &mut C) -> Option<Xoshiro256> {
-        if C::FLAG == SourceFlag::Rng {
-            src.generator().map(|s| *s)
-        } else {
-            None
-        }
-    }
-
-    /// Commits a staged draw: the payload words it used and the generator.
-    fn commit(&mut self, words: usize, next: Option<Xoshiro256>) {
-        self.payload += words;
-        if next.is_some() {
-            self.rng = next;
-        }
-    }
-
-    fn generator<G: EmitStore + ?Sized>(
-        &mut self,
-        g: &mut G,
-        pc: u16,
-    ) -> Result<Xoshiro256, ExecError> {
-        match self.rng {
-            Some(s) => Ok(s),
-            None => Xoshiro256::from_bytes(&g.regions().header.rng).ok_or(ExecError::Unseeded(pc)),
-        }
-    }
 
     // ------------------------------------------------ ops
 
