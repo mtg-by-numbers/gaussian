@@ -10,8 +10,10 @@
 //! `remaining` is [`SHIELD_ALL`]. CR 615.3: it prevents the damage dealt after
 //! it resolves, and the cleanup ends it at end of turn (CR 514.2).
 
+use super::guards::resolve_obj;
 use super::{Compiled, Text};
 use crate::filter::Refusal;
+use gx_ir::filter::{Filter, ObjRef};
 use gx_ir::shield::CreatedShield;
 
 /// `remaining` of a shield that prevents all of an amount (07-shield.toml).
@@ -22,8 +24,13 @@ pub const SHIELD_ALL: u16 = 0xFFFF;
 /// `x`'s source clause and combat qualifier live there, not in the routine.
 pub(super) fn line(x: &CreatedShield, _c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     // A shield's recipient is its definition's affected filter's (`0`), and
-    // its amount is all of the event's.
-    let _ = x;
-    t.lines.push(format!("SHIELD #0, #{SHIELD_ALL}"));
+    // its amount is all of the event's. A shield from one target's damage
+    // records that target as the row's object (CR 611.2c): the op makes no
+    // row when it no longer resolves (CR 608.2b).
+    let recipient = match &x.sources {
+        Filter::SameObject(o @ ObjRef::Target(_)) => resolve_obj(*o, t)?,
+        _ => "#0".to_owned(),
+    };
+    t.lines.push(format!("SHIELD {recipient}, #{SHIELD_ALL}"));
     Ok(())
 }

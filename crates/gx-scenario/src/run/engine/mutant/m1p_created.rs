@@ -10,10 +10,17 @@ group! {
     /// The cleanup does not end a body shield row a spell created: the
     /// replacement it made outlives the turn (CR 514.2).
     CreatedRowOutlivesTurn,
+    /// A created shield that names the object it recorded (damage "target
+    /// creature would deal") prevents the damage of every source (CR 615.1,
+    /// 611.2c).
+    CreatedShieldAnySource,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
-pub const POINTS: &[(M, &str)] = &[(M::CreatedRowOutlivesTurn, "created-row-outlives-turn")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::CreatedRowOutlivesTurn, "created-row-outlives-turn"),
+    (M::CreatedShieldAnySource, "created-shield-any-source"),
+];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
@@ -21,17 +28,27 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::CreatedRowOutlivesTurn,
-    &["514.2"],
-    &["would-die-this-turn-exile-instead"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::CreatedRowOutlivesTurn,
+        &["514.2"],
+        &["would-die-this-turn-exile-instead"],
+    ),
+    (
+        M::CreatedShieldAnySource,
+        &["615.1"],
+        &["a-shield-prevents-the-damage-of-its-target"],
+    ),
+];
 
 /// The module (or mechanism) each wrong engine breaks.
-pub const HOMES: &[(M, &str)] = &[(
-    M::CreatedRowOutlivesTurn,
-    "gx-core::control::leave::shields::shield_ends",
-)];
+pub const HOMES: &[(M, &str)] = &[
+    (
+        M::CreatedRowOutlivesTurn,
+        "gx-core::control::leave::shields::shield_ends",
+    ),
+    (M::CreatedShieldAnySource, "gx-core::replace::source_ok"),
+];
 
 /// The snapshot and hook plan of one of this group's wrong engines
 /// (`HookPlan::of`): every snapshot and both `ext` hooks until the lane
