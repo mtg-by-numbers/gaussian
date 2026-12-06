@@ -387,7 +387,7 @@ fn cast_or_pass(v: &SeatView<'_>, p: &Pending<'_>, b: &Board) -> Option<usize> {
 /// The object `n` names, if the seat lists it.
 fn object(v: &SeatView<'_>, n: Named) -> Option<Object> {
     match n {
-        Named::Object(at) => v.objects().nth(usize::from(at)),
+        Named::Object(at) => v.object_at(at),
         _ => None,
     }
 }
@@ -416,6 +416,21 @@ impl Policy for Hbot {
 
     fn reset(&mut self, _seed: u64, _seat: u8) {
         self.m = Memory::NEW;
+    }
+
+    /// A priority decision with one legal action, the pass (CR 117.3d).
+    /// `choose` there writes memory three ways: the fallback's (kept in step
+    /// by its own hook) and the per-decision `overflow` and `spill`, which it
+    /// clears. `priority` reaches no stage that writes: with no activation
+    /// listed, `ability` never counts one in the turn's table. No board is
+    /// filled here, so no table overflows. Every other kind asks.
+    fn forced(&mut self, kind: DecisionKind) -> bool {
+        if kind != DecisionKind::Priority || !self.fallback.forced(kind) {
+            return false;
+        }
+        self.m.overflow = false;
+        self.m.acts.spill = false;
+        true
     }
 
     fn choose(&mut self, v: &SeatView<'_>, p: &Pending<'_>, cx: &Ctx) -> u16 {

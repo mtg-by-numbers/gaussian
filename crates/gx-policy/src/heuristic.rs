@@ -232,4 +232,19 @@ impl Policy for Heuristic {
         };
         i.and_then(|i| u16::try_from(i).ok()).unwrap_or(0)
     }
+
+    /// A priority decision with one legal action (the pass, CR 117.3d) is
+    /// answered without a `choose`: there `choose` changes only the block
+    /// rows, which it empties at any decision but a declare-blockers one
+    /// (CR 500.8); `priority` writes nothing. Every other kind asks.
+    fn forced(&mut self, kind: DecisionKind) -> bool {
+        if kind != DecisionKind::Priority {
+            return false;
+        }
+        if combat::row_resets(false) {
+            self.m.blocked = 0;
+            self.m.blocked_atk = 0;
+        }
+        true
+    }
 }

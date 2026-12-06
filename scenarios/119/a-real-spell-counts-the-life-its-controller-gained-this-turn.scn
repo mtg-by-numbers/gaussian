@@ -1,0 +1,37 @@
+# A life gain adjusts that player's life total (CR 119.3), and "the amount of
+# life you gained this turn" sums the controller's own gains. A real instant
+# (Oracle id a34c78c6-ffbc-4461-a66d-1253a7aa963b): "You gain 2 life. Target
+# creature gets +X/+X until end of turn, where X is the amount of life you
+# gained this turn." Its controller gained 3 earlier and gains 2 as it
+# resolves; the opponent's gain of 4 does not count: X is 5.
+scenario a-real-spell-counts-the-life-its-controller-gained-this-turn
+cites 119.3
+source cr-rule 119.3
+seats 2
+format duel
+tag history life oracle
+def "Green Tonic" oracle a34c78c6-ffbc-4461-a66d-1253a7aa963b
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Green Tonic" as @tonic
+mana p1 {G}
+card p1 battlefield "Plain Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op GAIN_LIFE p1 3
+p1 op GAIN_LIFE p2 4
+p1 cast @tonic
+p1 choose target @bear
+p1 pass
+p2 pass
+
+[expect]
+life p1 25
+life p2 24
+power @bear 7
+toughness @bear 7

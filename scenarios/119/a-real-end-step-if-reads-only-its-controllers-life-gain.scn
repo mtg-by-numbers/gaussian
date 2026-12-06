@@ -1,0 +1,56 @@
+# A life gain adjusts that player's life total (CR 119.3), and "if you gained
+# life this turn" asks about the controller's own gains only. A real creature
+# (Oracle id ce9d3382-23ca-4d35-ad30-5e2b75517012): "At the beginning of each
+# end step, if you gained life this turn, create a 1/1 black Bat creature
+# token with flying." In its controller's turn only the opponent gains life:
+# no trigger. In the opponent's turn its controller gains life: the ability
+# triggers at that end step and makes the token.
+scenario a-real-end-step-if-reads-only-its-controllers-life-gain
+cites 119.3
+source cr-rule 119.3
+seats 2
+format duel
+tag trigger history life oracle
+def "Night Patron" oracle ce9d3382-23ca-4d35-ad30-5e2b75517012
+
+[setup]
+card p1 battlefield "Night Patron" as @patron
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op GAIN_LIFE p2 3
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+
+# Only the opponent gained life: no trigger.
+[expect]
+life p2 23
+events TriggerPend 0
+count p1 battlefield 1
+
+[actions]
+p1 pass-to p2 main1
+p2 op GAIN_LIFE p1 2
+p2 pass-to p2 main2
+p2 pass
+p1 pass
+
+# Its controller gained life this turn: the ability triggers.
+[expect]
+life p1 22
+events TriggerPend 1
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+count p1 battlefield 2

@@ -15,6 +15,7 @@ use gx_encode::facts::{self, produce};
 use gx_encode::view::{Named, Place};
 use gx_encode::{Pending, SeatView};
 use gx_policy::{Baseline, Hbot, Policy, Tier, baseline, info, names};
+use gx_view::derive::Buffer as _;
 use harness::{N, Table, link_fixture, play};
 
 /// The four fixed land-census decks beside the test: a white/black spell mix
@@ -254,4 +255,90 @@ fn the_registry_names_it() {
     assert!(matches!(b, Baseline::Hbot(_)));
     assert!(std::ptr::eq(b.info(), i));
     println!("hbot memory: {} bytes", i.memory_bytes);
+}
+
+/// The memory `p` holds, as text, with `hbot`'s per-decision overflow flag
+/// read as clear: the one bit [`Policy::forced`] may leave unlike `choose`,
+/// which a full board fill sets and the next `choose` clears before any stage
+/// reads it (only `note` reports it).
+fn memory<P: core::fmt::Debug>(p: &P) -> String {
+    format!("{p:?}").replace("overflow: true, combat", "overflow: false, combat")
+}
+
+/// Plays `seed` with policy `a` asked at every decision and a twin `b`
+/// offered [`Policy::forced`] at every decision with one legal action (asked
+/// otherwise), as the search walk does. After every decision both hold the
+/// same memory and gave the same answer. Returns the decisions `b` took
+/// through the hook.
+fn forced_twins<P: Policy + Clone + core::fmt::Debug>(
+    c: &impl Table,
+    seed: u64,
+    fresh: impl Fn() -> P,
+) -> u32 {
+    let mut a: [P; N] = core::array::from_fn(|_| fresh());
+    for (s, p) in a.iter_mut().enumerate() {
+        p.reset(seed, s as u8);
+    }
+    let mut b = a.clone();
+    let (mut w, mut d) = harness::Game::start(c, seed, true);
+    let facts = harness::facts(c);
+    let attach = gx_policy::Attach {
+        names: &[],
+        facts: Some(&facts),
+    };
+    let mut ordinal = [0u32; N];
+    let mut forced = 0u32;
+    for _ in 0..harness::MAX_DECISIONS {
+        if w.turn() > harness::TURN_CAP {
+            break;
+        }
+        let codes = w.codes(&d);
+        let seat = usize::from(d.answerer);
+        let cx = gx_policy::Ctx {
+            seed,
+            seat: d.answerer,
+            ordinal: ordinal[seat],
+            turn: w.turn(),
+        };
+        gx_view::chars::pull(&*w.g, &mut *w.d, c.book(), &mut *w.x).expect("chars");
+        let ask = |p: &mut P, g: &mut harness::St, dv: &harness::Dv| {
+            gx_policy::answer_with_facts(p, g, Some(dv.view()), &d, &codes, &cx, attach)
+        };
+        let i = ask(&mut a[seat], &mut w.g, &w.d);
+        let j = if d.count == 1 && b[seat].forced(d.kind) {
+            forced += 1;
+            0
+        } else {
+            ask(&mut b[seat], &mut w.g, &w.d)
+        };
+        assert_eq!(i, j, "seed {seed} seat {seat}: answers at {:?}", d.kind);
+        assert_eq!(
+            memory(&a[seat]),
+            memory(&b[seat]),
+            "seed {seed} seat {seat}: memory after {:?} with {} codes",
+            d.kind,
+            codes.len()
+        );
+        ordinal[seat] += 1;
+        match w.apply(&d, i) {
+            gx_core::control::Outcome::Decision(next) => d = next,
+            _ => break,
+        }
+    }
+    forced
+}
+
+/// `forced` leaves `hbot`'s memory (its fallback's included) and
+/// `heuristic`'s exactly as `choose` would, through whole games: the search
+/// walk's skip of a lone pass changes no later answer.
+#[test]
+fn the_forced_hook_keeps_memory_as_choose_does() {
+    let c = link_fixture(FIXED_DECKS);
+    let mut n = 0;
+    for seed in 1..=2 {
+        n += forced_twins(&c, seed, Hbot::new);
+        n += forced_twins(&c, seed, gx_policy::Heuristic::new);
+    }
+    assert!(n > 0, "no decision had a lone pass");
+    println!("forced decisions taken: {n}");
 }

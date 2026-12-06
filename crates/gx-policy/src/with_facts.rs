@@ -11,6 +11,7 @@
 //! seat does not know, so a table of the whole program leaks nothing about a
 //! hidden card.
 
+use gx_core::control::DecisionKind;
 use gx_encode::facts::CardFacts;
 use gx_encode::{Pending, SeatView};
 
@@ -18,7 +19,7 @@ use crate::{Ctx, Info, Policy, obs};
 
 /// `inner`, with `facts` attached to the [`Pending`] of every `choose`.
 ///
-/// Everything else (`info`, `reset`, `note`) forwards. Allocates nothing and
+/// Everything else (`info`, `reset`, `note`, `forced`) forwards. Allocates nothing and
 /// reads no clock.
 #[derive(Clone, Copy, Debug)]
 pub struct WithFacts<'f, P> {
@@ -53,5 +54,9 @@ impl<P: Policy> Policy for WithFacts<'_, P> {
 
     fn note(&self) -> obs::Note {
         self.inner.note()
+    }
+
+    fn forced(&mut self, kind: DecisionKind) -> bool {
+        self.inner.forced(kind)
     }
 }

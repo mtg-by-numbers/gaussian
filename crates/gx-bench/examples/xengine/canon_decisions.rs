@@ -6,6 +6,8 @@
 mod canon_attackers;
 #[path = "canon_flex_announce.rs"]
 mod flex_announce;
+#[path = "canon_may.rs"]
+mod may;
 
 use std::mem::offset_of;
 
@@ -395,6 +397,9 @@ impl<P: Program> CanonSession<'_, P> {
                 }
             };
         }
+        if let Some(i) = self.kick_declined(&d, &buf[..n]) {
+            return self.apply_native(&d, i);
+        }
         if self.encode_choose_options(&d, &buf[..n]).is_none() {
             return Ok(Outcome::Decision(d));
         }
@@ -409,6 +414,7 @@ impl<P: Program> CanonSession<'_, P> {
     fn encode_choose_options(&mut self, d: &Decision, codes: &[u32]) -> Option<()> {
         match d.topic {
             Topic::Target => self.encode_targets(codes),
+            Topic::YesNo if self.is_spell_pay_ask(d) => self.encode_spell_pay(codes),
             Topic::YesNo => self.encode_yes_no(codes),
             Topic::Announce => self.encode_announce(d, codes),
             Topic::Hand | Topic::Permanent | Topic::Library => {

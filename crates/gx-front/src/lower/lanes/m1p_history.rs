@@ -9,6 +9,13 @@
 //! measure, window, grouping, kind, source, binding or number refuses by
 //! shape.
 //!
+//! The points of life the controller gained or lost this turn (CR 119.3)
+//! lower to the controller's `LifeGained` / `LifeLost` tally, and "if you
+//! gained (lost) life this turn", a count of those events of at least one, to
+//! that tally of at least 1 point ([`occurred`]): no gain or loss is of 0
+//! life (CR 119.10). Another player's tally, another measure or window, or
+//! another comparison refuses by shape.
+//!
 //! A count of this turn's occurrences of a zone change (CR 500.4) lowers to
 //! [`Expr::TurnHistory`], the tally the engine keeps: "a creature died this
 //! turn" (morbid; from the battlefield to a graveyard, any creature, CR
@@ -24,7 +31,7 @@ use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::arith::{Expr, History};
 use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
-use gx_ir::value::Value as Num;
+use gx_ir::value::{Cmp, Value as Num};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &["HistoryMeasure::TotalAmount", "Condition::PlayerIsActive"];
@@ -123,14 +130,71 @@ fn lost_life(h: &Value, t: &Value, b: i64) -> Result<Cond, Refusal> {
     }
 }
 
-/// An `EventHistory` of a zone change, or `None` for any other number.
+/// An `EventHistory` of a zone change, or the points of life its controller
+/// gained or lost this turn; `None` for any other number.
 fn history(v: &Value) -> Answer<Num> {
     if kind(v) != Some("EventHistory") {
         return None;
     }
     let h = args(v);
+    if let Some(p) = at(h, "event").get("Player") {
+        let life = own_life(p)?;
+        let total = is(h, "measure", "TotalAmount", "history measure")
+            .and_then(|()| is(h, "window", "ThisTurn", "history window"));
+        return Some(total.map(|()| turn_life(life)));
+    }
     let z = at(h, "event").get("ZoneChange")?;
     Some(zone_change(h, z).map(|e| Num::Expr(Box::new(e))))
+}
+
+/// The tally of a `Player` history event `p` the controller's own life
+/// changes keep: "you gained life" (CR 119.9) or "you lost life" (CR 119.3),
+/// with no object filter; `None` for any other event or player.
+fn own_life(p: &Value) -> Option<History> {
+    let you = kind(at(p, "players")) == Some("One")
+        && kind(args(at(p, "players"))) == Some("AbilityController")
+        && at(p, "objects").is_null();
+    match at(p, "event").str() {
+        Some("GainsLife") if you => Some(History::LifeGained),
+        Some("LosesLife") if you => Some(History::LifeLost),
+        _ => None,
+    }
+}
+
+/// The controller's this-turn tally `h` as a number (CR 500.4).
+fn turn_life(h: History) -> Num {
+    let you = if crate::toggle::on("own-life-history-every-seat") {
+        PlayerSet::All
+    } else {
+        PlayerSet::One(PlayerRef::You)
+    };
+    Num::Expr(Box::new(Expr::TurnHistory(you, h)))
+}
+
+/// "If you gained life this turn" / "if you lost life this turn": a count of
+/// the controller's own gain or loss events this turn, at least one, compared
+/// by `t` (CR 119.3, 119.9, 119.10). No gain or loss is of 0 life, so at least
+/// one event is a this-turn tally of at least 1 point. `None` when `left` is
+/// no such count; any other window or comparison refuses by shape.
+pub fn occurred(left: &Value, t: &Value) -> Answer<Cond> {
+    if kind(left) != Some("EventHistory") {
+        return None;
+    }
+    let h = args(left);
+    if at(h, "measure").str() != Some("Occurrences") {
+        return None;
+    }
+    let life = own_life(at(h, "event").get("Player")?)?;
+    let cond = is(h, "window", "ThisTurn", "history window").and_then(|()| {
+        let op = comparison(at(args(t), "comparison"))?;
+        match (op, number(at(args(t), "value"))?) {
+            (Cmp::Ge, Num::Fixed(1)) | (Cmp::Gt, Num::Fixed(0)) => {
+                Ok(Cond::Compare(turn_life(life), Cmp::Ge, Num::Fixed(1)))
+            }
+            _ => Err(shape("history count")),
+        }
+    });
+    Some(cond)
 }
 
 /// `v` is `CardType` of `t`.

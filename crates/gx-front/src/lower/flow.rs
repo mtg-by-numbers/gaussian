@@ -272,6 +272,10 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
                 return Err(format!("NumberTest::{}", kind(t).unwrap_or("?")));
             }
             let ta = args(t);
+            // CR 119.9, 119.3: "if you gained (lost) life this turn".
+            if let Some(r) = super::lanes::m1p_history::occurred(field(a, "left"), t) {
+                return r;
+            }
             Cond::Compare(
                 number(field(a, "left"))?,
                 comparison(field(ta, "comparison"))?,

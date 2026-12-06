@@ -2,7 +2,7 @@
 //! and enters keywords (Afterlife, Soulshift, Living weapon), and (rules chunk
 //! r12) of the partner abilities, the gift kinds and typecycling, and (rules
 //! chunk r21) of bushido and "becomes blocked", and (rules chunk r23) of
-//! unearth, (rules chunk r27) of madness, (rules chunk r30) of cascade, and (rules chunk r32) of evoke. A variant is a one-line wrong branch in `gx-front` or
+//! unearth, (rules chunk r27) of madness, (rules chunk r30) of cascade, (rules chunk r32) of evoke, and (rules chunk r33) of dash and blitz. A variant is a one-line wrong branch in `gx-front` or
 //! `gx-compile` behind `toggle::on("name")`, turned on
 //! while the scenario's `oracle` card table is built ([`toggle`] names it).
 
@@ -68,6 +68,15 @@ group! {
     /// Evoke lowers the alternative cost only: an evoked permanent is never
     /// sacrificed (wrong, CR 702.74a).
     EvokeTriggerDropped,
+    /// Dash lowers the alternative cost only: a dashed creature has no haste
+    /// and stays (wrong, CR 702.109a).
+    DashRiderDropped,
+    /// Blitz lowers without its rider: a blitzed creature has no haste and
+    /// is never sacrificed (wrong, CR 702.152a).
+    BlitzRiderDropped,
+    /// Blitz lowers without "When this creature dies, draw a card" (wrong,
+    /// CR 702.152a).
+    BlitzDrawDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenario that
@@ -191,6 +200,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.74", "702.74a"],
         &["a-real-evoked-creature-is-sacrificed-after-its-enters-trigger"],
     ),
+    (M::DashRiderDropped, &["702.109", "702.109a"], &["a-real-dashed-creature-has-haste-and-returns-to-hand-at-the-next-end-step"]),
+    (M::BlitzRiderDropped, &["702.152", "702.152a"], &["a-real-blitzed-creature-is-sacrificed-at-the-next-end-step-and-draws-a-card"]),
+    (M::BlitzDrawDropped, &["702.152a"], &["a-real-blitzed-creature-is-sacrificed-at-the-next-end-step-and-draws-a-card"]),
 ];
 
 /// The module each wrong compile breaks.
@@ -215,6 +227,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CascadeAtMost, "gx-front::lower::mech::kw3::cascade"),
     (M::EvokeIfDropped, "gx-front::lower::mech::kw2::evoke"),
     (M::EvokeTriggerDropped, "gx-front::lower::mech::kw2::evoke"),
+    (M::DashRiderDropped, "gx-front::lower::mech::kw2::dash"),
+    (M::BlitzRiderDropped, "gx-front::lower::mech::kw2::dash"),
+    (M::BlitzDrawDropped, "gx-front::lower::mech::kw2::dash"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -241,5 +256,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::CascadeAtMost => "cascade-at-most",
         M::EvokeIfDropped => "evoke-if-dropped",
         M::EvokeTriggerDropped => "evoke-trigger-dropped",
+        M::DashRiderDropped => "dash-rider-dropped",
+        M::BlitzRiderDropped => "blitz-rider-dropped",
+        M::BlitzDrawDropped => "blitz-draw-dropped",
     }
 }
