@@ -1,0 +1,48 @@
+# Four seats. An activated ability whose cost can't be paid while its object
+# is on the battlefield works from the zone where the cost can be paid
+# (CR 113.6j). A real artifact card with "{1}{U}, Sacrifice
+# this artifact: Draw two cards" and "{U}, Discard this card: Draw a card"
+# (Oracle id 53bfffae-b99e-44bd-8954-6cf236f93f26): from p1's hand only the
+# discard ability is offered; on the battlefield only the sacrifice ability.
+# Activating it from the hand discards the card as its cost, and it draws.
+scenario a-real-discard-this-card-ability-works-only-from-a-hand
+cites 113.6j
+source cr-rule 113.6j
+seats 4
+format commander
+tag zone oracle activated
+def "Tide Relic" oracle 53bfffae-b99e-44bd-8954-6cf236f93f26
+
+[setup]
+card p1 hand "Tide Relic" as @held
+card p1 battlefield "Tide Relic" as @live
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {U}{U}{U}
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @held 1
+not-offered activate @held 0
+offered activate @live 0
+not-offered activate @live 1
+
+[actions]
+p1 activate @held ability 1 discard @held
+
+[expect]
+zone @held graveyard
+count p1 hand 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+zone @live battlefield

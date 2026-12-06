@@ -9,7 +9,7 @@
 # ea6ee33f-0cba-4e96-817f-dc89c9064ead): not offered while an ability is on
 # the stack; its cost exiles it as it is activated, and it makes two tokens.
 scenario a-real-graveyard-ability-works-only-from-its-owners-graveyard
-cites 113.6b
+cites 113.6b 113.6m
 source cr-rule 113.6b
 seats 4
 format commander

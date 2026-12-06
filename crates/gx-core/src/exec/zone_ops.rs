@@ -60,7 +60,10 @@ impl Exec<'_> {
             return Ok(());
         };
         // CR 101.2: "can't" wins over "counter target spell".
-        if !ability && self.work.derive.prog.cant_be_countered(card, face) {
+        if !ability
+            && self.work.derive.prog.cant_be_countered(card, face)
+            && !gx_state::mutant::on("cant-be-countered-ignored")
+        {
             return Ok(());
         }
         if zn != zone::stack(n) {

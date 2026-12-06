@@ -1,5 +1,5 @@
 //! `gx-scenario::run::engine::mutant::eng_act_b`: engine points for keyword
-//! actions (CR 701.27b), abilities worked from a graveyard (CR 113.6b) and
+//! actions (CR 701.27b), abilities worked from a graveyard or a hand (CR 113.6b, 113.6j) and
 //! granted activated abilities, mana abilities among them (CR 113.10a, 602.2,
 //! 605.1a). A variant is a one-line wrong branch in the engine
 //! behind `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name
@@ -22,6 +22,10 @@ group! {
     /// granted mana ability adds nothing to what its controller could pay
     /// (CR 113.10a, 605.1a).
     GrantedManaAbilityIgnored,
+    /// An ability whose cost discards its card is read as a battlefield
+    /// ability, so it is not offered from the hand where that cost can be
+    /// paid (wrong, CR 113.6j).
+    HandAbilityBattlefieldOnly,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -30,6 +34,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::GraveyardAbilityAnywhere, "graveyard-ability-anywhere"),
     (M::GrantedAbilityIgnored, "granted-ability-ignored"),
     (M::GrantedManaAbilityIgnored, "granted-mana-ability-ignored"),
+    (M::HandAbilityBattlefieldOnly, "hand-ability-battlefield-only"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -70,6 +75,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-aura-makes-a-land-with-only-its-granted-mana-ability",
         ],
     ),
+    (
+        M::GraveyardAbilityAnywhere,
+        &["113.6m"],
+        &["a-real-graveyard-ability-works-only-from-its-owners-graveyard"],
+    ),
+    (
+        M::HandAbilityBattlefieldOnly,
+        &["113.6j"],
+        &["a-real-discard-this-card-ability-works-only-from-a-hand"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -84,4 +99,5 @@ pub const HOMES: &[(M, &str)] = &[
         M::GrantedManaAbilityIgnored,
         "gx-core::control::activate::plain",
     ),
+    (M::HandAbilityBattlefieldOnly, "gx-core::control::activate::hand"),
 ];

@@ -5,7 +5,9 @@
 //! target filter, and the one-type mana alternative of a source that adds two
 //! mana of any one colour (CR 605.3a), and riot's choice and haste (CR
 //! 702.136a), and the stamp of a resolution's effect on a permanent it put
-//! onto the battlefield (CR 613.7n). A variant is a one-line wrong branch in `gx-core` behind
+//! onto the battlefield (CR 613.7n), and the commander mana value a pump reads
+//! in a hidden zone (CR 903.3e), and a spell's "can't be countered" on the stack
+//! (CR 113.6g). A variant is a one-line wrong branch in `gx-core` behind
 //! `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on
 //! for each engine call (docs/hld/16-scenarios.md, "Engine points"). Compiled
 //! in a debug build only. To add one: a variant, a `POINTS` row, a `SCOPED`
@@ -63,6 +65,13 @@ group! {
     /// that entered just before it in the same resolution, so the object's
     /// own static is applied after it (CR 613.7n).
     PutEffectStampedFirst,
+    /// The greatest mana value among a seat's commanders skips a commander in
+    /// its owner's hand or library, though "your commander" is found in every
+    /// zone (CR 903.3e).
+    CommanderMvHiddenZonesUnread,
+    /// A spell's "can't be countered" ability is not read on the stack, so
+    /// a counter effect counters it (CR 113.6g, 101.2).
+    CantBeCounteredIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -82,6 +91,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::RiotHasteKeepsCounter, "riot-haste-keeps-counter"),
     (M::RiotAskedAfterReplacements, "riot-asked-after-replacements"),
     (M::PutEffectStampedFirst, "put-effect-stamped-first"),
+    (M::CommanderMvHiddenZonesUnread, "commander-mv-hidden-zones-unread"),
+    (M::CantBeCounteredIgnored, "cant-be-countered-ignored"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -174,6 +185,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["613.7n"],
         &["a-put-creatures-own-set-is-older-than-the-putting-effect"],
     ),
+    (
+        M::CommanderMvHiddenZonesUnread,
+        &["903.3e"],
+        &["a-real-commander-mv-pump-reads-the-commander-in-hand-and-library"],
+    ),
+    (
+        M::CantBeCounteredIgnored,
+        &["113.6g", "101.2"],
+        &["a-real-cant-be-countered-ability-works-on-the-stack"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -193,4 +214,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RiotHasteKeepsCounter, "gx-core::control::replace"),
     (M::RiotAskedAfterReplacements, "gx-core::act::entering"),
     (M::PutEffectStampedFirst, "gx-state::event::emit::ce"),
+    (M::CommanderMvHiddenZonesUnread, "gx-view::chars"),
+    (M::CantBeCounteredIgnored, "gx-core::exec::zone_ops"),
 ];

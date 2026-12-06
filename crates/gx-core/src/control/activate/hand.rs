@@ -50,6 +50,10 @@ pub(super) const CYCLING: u8 = 1 << 7;
 /// (`gx_compile::cycling::GRAVEYARD`, CR 702.84a).
 const GRAVEYARD: u8 = 2;
 
+/// `Ability.zone` of an ability a hand works (`gx_compile::cycling::HAND`,
+/// CR 113.6j: its cost can be paid only there).
+const HAND: u8 = 1;
+
 /// The `Ability.zone` an ability of a card in `zone` must have to work
 /// there: 1 in a hand, 2 in a graveyard (index 2 mod 3 below the
 /// battlefield's), else 0, the battlefield's (CR 113.6, 113.6b).
@@ -65,6 +69,9 @@ pub(super) fn zone_of(zone: u8, bf: u8) -> u8 {
 /// `zone` (CR 113.6b: an ability that says where it works works only there).
 pub(super) fn zone_ok(ab_zone: u8, zone: u8, bf: u8) -> bool {
     let want = ab_zone & !CYCLING;
+    if want == HAND && gx_state::mutant::on("hand-ability-battlefield-only") {
+        return zone_of(zone, bf) == 0;
+    }
     want == zone_of(zone, bf)
         || (want == GRAVEYARD && gx_state::mutant::on("graveyard-ability-anywhere"))
 }
