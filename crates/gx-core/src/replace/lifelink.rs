@@ -81,19 +81,42 @@ fn damage_of_same_source(rows: &Rows<'_>, i: usize, src: u32) -> bool {
     (0..i)
         .rev()
         .filter_map(|j| rows.ev.get(j))
-        .take_while(|e| {
-            matches!(
-                e.event_kind(),
-                Some(
-                    K::DamageDealt
-                        | K::GainLife
-                        | K::MarkDamage
-                        | K::LoseLife
-                        | K::AddCounters
-                        | K::RemoveCounters
-                        | K::LinkSet
-                )
-            )
-        })
+        .take_while(|e| is_damage_result(e))
         .any(|e| e.event_kind() == Some(K::DamageDealt) && e.a == src)
+}
+
+/// Takes the lifelink share of the dropped damage row `d` off the gain staged
+/// for its source in the damage results from row `from` on, dropping the gain
+/// when nothing is left (CR 702.15b: damage not dealt gains no life).
+pub(crate) fn unstage_share(rows: &mut Rows<'_>, from: usize, d: &Event) {
+    let found = (from..rows.n).find(|&i| {
+        let e = rows.ev.get(i).copied().unwrap_or(Event::ZERO);
+        e.event_kind() == Some(K::GainLife)
+            && e.a == d.a
+            && rows.applied_of(i) == EMPTY
+            && (from..i).all(|j| rows.ev.get(j).is_some_and(is_damage_result))
+    });
+    let Some(i) = found else { return };
+    let left = rows.ev.get(i).map_or(0, |e| e.b.saturating_sub(d.c()));
+    if left == 0 {
+        rows.remove(i);
+    } else if let Some(e) = rows.ev.get_mut(i) {
+        e.b = left;
+    }
+}
+
+/// Whether `e` is a damage row or a row staged from one (CR 120.3).
+fn is_damage_result(e: &Event) -> bool {
+    matches!(
+        e.event_kind(),
+        Some(
+            K::DamageDealt
+                | K::GainLife
+                | K::MarkDamage
+                | K::LoseLife
+                | K::AddCounters
+                | K::RemoveCounters
+                | K::LinkSet
+        )
+    )
 }
