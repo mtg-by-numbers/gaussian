@@ -6,7 +6,7 @@ long as three things do: agents work on disjoint files, a gate decides every mer
 an independent review reads every change after it lands.
 
 Sources: the merged pull requests, their bodies and handoffs, and the
-[dev agent feedback](../reports/README.md).
+[dev agent feedback](../history/README.md).
 
 ## The loop
 

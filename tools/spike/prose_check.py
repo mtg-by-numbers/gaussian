@@ -26,7 +26,7 @@ import glob, os, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 WALL, RUN, ROWS, OPENING = 120, 300, 5, 40
 MAIN = "<!-- main-table -->"
-SKIP = ("docs/reports/",)  # dated records keep their form
+SKIP = ("docs/reports/", "docs/history/")  # dated records keep their form
 
 
 def blocks(text):

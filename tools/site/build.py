@@ -3,17 +3,17 @@
 
   python3 tools/site/build.py OUT_DIR        # build the site; exit 1 on any failed check below
   python3 tools/site/build.py --check        # run every check without writing files (offline waves unless WAVES_FILE is set)
-  python3 tools/site/build.py --write-index  # refresh docs/reports/README.md's generated table and chart
+  python3 tools/site/build.py --write-index  # refresh docs/history/README.md's generated table and chart
 
-Five sections, in the top bar's order (tools/site/nav.py holds them, their groups and every
+Six sections, in the top bar's order (tools/site/nav.py holds them, their groups and every
 page's short nav title): Design (docs/hld, the glossary, the contributor pages and the dev
-agent feedback of docs/reports/), Compliance (docs/compliance.md and the rule groups of
+measurements of docs/reports/), Compliance (docs/compliance.md and the rule groups of
 docs/rules/), Roadmap, Articles (docs/blog/) and Benchmarks (docs/bench/: two generated pages
 that must match the bench JSON, tools/bench/page.py --check; the retired bench pages are
-redirects, MOVED). Markdown, Mermaid fences and byte-layout SVGs go through
+redirects, MOVED) and History (docs/history/: the wave audits and reviews). Markdown, Mermaid fences and byte-layout SVGs go through
 tools/spike/site.py's renderer; Mermaid renders in the browser from one pinned CDN build
 (MERMAID_URL, MERMAID_SRI). Generated on every build: the reports index (table and chart, so
-adding a report is a file drop: see docs/reports/README.md), the bench page's core-scaling section
+adding a report is a file drop: see docs/history/README.md), the bench page's core-scaling section
 (from docs/reports/scaling-32.md, CORE_SCALING), and the compliance page's tiles,
 chart and roadmap dates (from docs/hld/spec/analytics.json and docs/roadmap.json), and the
 roadmap page's chart and table with each row's counts filled from its sources (the M1 lists and
@@ -158,7 +158,7 @@ def report_label(meta):
 
 
 def reports():
-    rels = [os.path.relpath(p, DOCS) for p in glob.glob(os.path.join(DOCS, "reports/*.md"))]
+    rels = [os.path.relpath(p, DOCS) for p in glob.glob(os.path.join(DOCS, "history/reports/*.md"))]
     metas = [report_meta(r) for r in rels if not r.endswith("README.md")]
     return sorted(metas, key=lambda m: (m["filed"], m["rel"]), reverse=True)
 
@@ -206,11 +206,11 @@ def chart_svg(metas, standalone):
 
 
 def index_markdown(metas, chart):
-    """The generated part of docs/reports/README.md: the chart, then the table in a closed fold."""
+    """The generated part of docs/history/README.md: the chart, then the table in a closed fold."""
     rows = ["| Filed | Report | Verdict | Blockers | Findings | Target |", "|---|---|---|---|---|---|"]
     for m in metas:
         total = sum(m["counts"].values())
-        rows.append(f"| {m['filed']} | [{m['title']}]({os.path.basename(m['rel'])}) | {m['verdict']} "
+        rows.append(f"| {m['filed']} | [{m['title']}](reports/{os.path.basename(m['rel'])}) | {m['verdict']} "
                     f"| {m['counts'].get('blocker', 0)} | {total} | {m.get('target', '')} |")
     fold = ["<details>", f"<summary>Full numbers: every report, {len(metas)} rows</summary>", ""] + rows + ["", "</details>"]
     return f"Findings by severity per report, newest first:\n\n{chart}\n\n" + "\n".join(fold) + "\n"
@@ -219,18 +219,18 @@ def index_markdown(metas, chart):
 def with_index(text, metas, chart):
     a, b = text.find(INDEX_BEGIN), text.find(INDEX_END)
     if a < 0 or b < a:
-        raise SystemExit("docs/reports/README.md: generated-index markers missing")
+        raise SystemExit("docs/history/README.md: generated-index markers missing")
     return text[:a + len(INDEX_BEGIN)] + "\n" + index_markdown(metas, chart) + text[b:]
 
 
 def write_index():
     metas = reports()
-    os.makedirs(os.path.join(DOCS, "reports/img"), exist_ok=True)
-    open(os.path.join(DOCS, "reports/img/findings-by-severity.svg"), "w").write(chart_svg(metas, True) + "\n")
-    path = os.path.join(DOCS, "reports/README.md")
+    os.makedirs(os.path.join(DOCS, "history/img"), exist_ok=True)
+    open(os.path.join(DOCS, "history/img/findings-by-severity.svg"), "w").write(chart_svg(metas, True) + "\n")
+    path = os.path.join(DOCS, "history/README.md")
     text = with_index(open(path).read(), metas, "![Findings by severity per report](img/findings-by-severity.svg)")
     open(path, "w").write(text)
-    print(f"wrote docs/reports/README.md and its chart: {len(metas)} reports")
+    print(f"wrote docs/history/README.md and its chart: {len(metas)} reports")
 
 
 # ---------------------------------------------------------------- pages
@@ -242,7 +242,7 @@ def all_titles():
 
 
 def plan(titles, metas):
-    """The five sections of nav.py, over the pages that exist."""
+    """The sections of nav.py, over the pages that exist."""
     return nav.plan(lambda r: r in titles, titles, [m["rel"] for m in metas])
 
 
@@ -577,12 +577,12 @@ class Site:
 
     def render(self, rel):
         text = read(rel)
-        if rel.startswith("reports/"):  # the page title is the first H1; a report body repeats it as a second
+        if rel.startswith("history/reports/"):  # the page title is the first H1; a report body repeats it as a second
             h1 = [i for i, ln in enumerate(text.split("\n")) if ln.startswith("# ")]
             lines = text.split("\n")
             text = "\n".join(ln for i, ln in enumerate(lines) if i not in h1[1:])
         chart = None
-        if rel == "reports/README.md":
+        if rel == "history/README.md":
             text = with_index(text, self.metas, CHART_MARK)
             chart = chart_svg(self.metas, False)
         if rel == "compliance.md":
@@ -616,7 +616,7 @@ class Site:
         for run in unbreakable(body):
             self.errors.append(f"docs/{rel}: a table cell holds a run of over {CELL_RUN} characters with no break "
                                f"point, which widens its column past the box: {run}")
-        if rel.startswith("reports/"):
+        if rel.startswith("history/reports/"):
             sev = "|".join(SEVERITIES)
             body = re.sub(rf"<td>(?:<strong>)?({sev})(?:</strong>)?</td>", r'<td><span class="sev sev-\1">\1</span></td>', body)
         self.anchors[rel] = set(re.findall(r'\bid="([^"]+)"', body))
@@ -661,7 +661,7 @@ class Site:
         raise KeyError(rel)
 
     def nav(self, rel):
-        """The left menu: the five sections as a switcher (shown on phones, where the top bar has no
+        """The left menu: the sections as a switcher (shown on phones, where the top bar has no
         room for them), then the current section's groups. A group is a fold; it starts open unless
         it is long and secondary (nav.CLOSED, the rule sections) and does not hold this page."""
         here = os.path.dirname(out_path(rel))
@@ -751,7 +751,7 @@ class Site:
 """
 
     def landing(self):
-        """The home page: what gaussian is, the invariants it keeps, and the five sections."""
+        """The home page: what gaussian is, the invariants it keeps, and the sections."""
         def n(key):
             return sum(len(sec.items()) for sec in self.sections if sec.key == key)
         inv = invariants()
@@ -774,6 +774,8 @@ class Site:
             ("bench", "Benchmarks", "How fast gaussian is against the reference engines, counted in instructions, and every "
              "method and number behind it.",
              [("bench/README.md", "How fast is gaussian"), ("bench/methods.md", "Methods and data")]),
+            ("history", "History", "Finished wave audits and reviews, kept as filed. Not the spec.",
+             [("history/README.md", "All history")]),
         ]
         secs = []
         for key, name, blurb, links in rows:

@@ -549,7 +549,7 @@ def violations(doc=None, root=DOCS):
                 continue
             path = os.path.join(dp, f)
             r = rel(path)
-            if r.startswith("docs/reports/"):
+            if r.startswith(("docs/reports/", "docs/history/")):
                 continue
             entry_ = pages.get(r)
             mine = {vkey(x[1]) for x in (entry_ or {}).get("rows", [])}
