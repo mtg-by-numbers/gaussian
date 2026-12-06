@@ -40,6 +40,10 @@ pub const POLICY_SHIFT: u8 = 16;
 /// The largest size of a quantised weight: `-127..=127`.
 const WMAX: f64 = 127.0;
 
+/// The largest policy weight the fixed Q16 scale holds unclipped: `127 s`,
+/// about 0.171.
+pub const POLICY_MAX: f64 = WMAX * WMAX * LN_2 / 65_536.0;
+
 /// A requant multiplier stays under this.
 const MULT_LIMIT: f64 = 32_768.0;
 

@@ -23,7 +23,7 @@ use gx_train::quant::{POLICY_SHIFT, Quant};
 /// A seeded run's weights (seed 9, 71 samples, 4 Adam steps under
 /// [`Config::quant`]): a change is a change of the trainer's arithmetic, its
 /// rounding or the integer net, and says so.
-const DIGEST: u64 = 0x02c7_d4a1_b3bf_ea33;
+const DIGEST: u64 = 0xa7a3_194a_948d_28cd;
 
 const ALL: [Layer; 6] = [
     Layer::Obj,
@@ -236,7 +236,7 @@ fn a_handful_of_samples_is_fit_through_the_integer_net() {
 
 /// The seeded run's exported file (net `tr2-seeded`, four seats): FNV-1a
 /// 64 of its bytes, `GOLD` included.
-const FILE: u64 = 0xb123_cb62_9139_dcac;
+const FILE: u64 = 0x84cb_f791_470d_6fe3;
 
 fn quant() -> Config {
     Config {

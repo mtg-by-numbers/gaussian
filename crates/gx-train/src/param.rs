@@ -9,6 +9,7 @@
 //! `gx_simd::f32::gemm`), then `n` biases. One vector makes an optimiser's
 //! step, a shard's reduction and the digest one pass each.
 
+use crate::quant::POLICY_MAX;
 use gx_infer::mlp::model::{HID, OPT_IN, TRUNK_IN};
 use gx_infer::mlp::{EMB, OBJ, SEAT_IN};
 
@@ -49,6 +50,11 @@ const fn start(i: usize) -> usize {
     at
 }
 
+/// The policy layer's widest initial weight: three quarters of
+/// [`POLICY_MAX`], where Glorot's 0.30 for its 64 inputs would clip four
+/// in ten weights at the start.
+pub const POLICY_INIT: f64 = 0.75 * POLICY_MAX;
+
 /// Parameters in all.
 pub const LEN: usize = start(LAYERS.len());
 
@@ -82,13 +88,19 @@ impl Params {
     }
 
     /// Seeded weights: layer by layer, each weight uniform in `[-a, a)`, `a =
-    /// sqrt(6 / (k + n))` (Glorot), then each bias uniform in `[0, 0.1)` so a
-    /// clamped unit starts open; one splitmix64 stream from `seed`.
+    /// sqrt(6 / (k + n))` (Glorot; for the policy layer at most
+    /// [`POLICY_INIT`], so no initial weight clips at its fixed scale), then
+    /// each bias uniform in `[0, 0.1)` so a clamped unit starts open; one
+    /// splitmix64 stream from `seed`.
     pub fn init(seed: u64) -> Params {
         let mut x = seed;
         let mut p = Params::zeros();
         for (i, &(k, n)) in LAYERS.iter().enumerate() {
-            let a = (6.0 / (k + n) as f64).sqrt() as f32;
+            let mut a = (6.0 / (k + n) as f64).sqrt();
+            if i == Layer::Policy as usize {
+                a = a.min(POLICY_INIT);
+            }
+            let a = a as f32;
             let (w, b) = p.data[start(i)..start(i + 1)].split_at_mut(n * k);
             w.iter_mut()
                 .for_each(|v| *v = (unit(&mut x) * 2.0 - 1.0) * a);

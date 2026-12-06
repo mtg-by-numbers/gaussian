@@ -10,6 +10,7 @@ rust_library(
     deps = [
         "//crates/gx-encode:gx_encode",
         "//crates/gx-infer:gx_infer",
+        "//crates/gx-log:gx_log",
         "//crates/gx-simd:gx_simd",
     ],
     visibility = ["//visibility:public"],
@@ -21,6 +22,7 @@ gx_tests(
     deps = [
         "//crates/gx-encode:gx_encode",
         "//crates/gx-infer:gx_infer",
+        "//crates/gx-log:gx_log",
         "//crates/gx-simd:gx_simd",
     ],
 )
