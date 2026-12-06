@@ -61,6 +61,6 @@ pub(super) fn later(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     match e {
         Effect::DelayedTrigger(d) => super::delayed_trigger::line(d, c, t),
         Effect::Attach { what, to } => line(*what, *to, c, t),
-        _ => Ok(()),
+        _ => Err("compile:effect routed to attach::later".into()),
     }
 }
