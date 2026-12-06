@@ -33,6 +33,13 @@ class Problems(unittest.TestCase):
         self.assertEqual(pins.problems([floors]), [])
         self.assertFalse(pins.census_moved([floors]))
 
+    def test_the_parity_summary_is_a_pin_the_patch_may_carry(self):
+        latest = "docs/hld/spec/parity-latest.json"
+        self.assertEqual(pins.problems(["crates/gx-core/src/lib.rs", latest]), [latest])
+        self.assertEqual(pins.problems([latest]), [])
+        self.assertEqual(pins.strays([latest]), [])
+        self.assertFalse(pins.census_moved([latest]))
+
     def test_empty_change_passes(self):
         self.assertEqual(pins.problems([]), [])
 

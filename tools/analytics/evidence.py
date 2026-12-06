@@ -9,8 +9,10 @@ no cheap source stays "not yet measured", never a zero. Each number names the mi
                       `follows` (a passing scenario and a mutant that breaks it) / all
   mutant kill rate    report.sh mutants' sidecar (`--mutants`, default                   Cross-engine proof and ledger
                       target/static-report/mutants-summary.txt): (tried - survived) / tried
-  parity              tools/xengine/parity/parity.py's JSON (`--parity`): games fully   Cross-engine proof and ledger
-                      compared, games with a first difference, games excluded (A22)
+  parity              tools/xengine/parity/parity.py's JSON (`--parity`, default the     Cross-engine proof and ledger
+                      standing run's summary docs/hld/spec/parity-latest.json, whose
+                      date the cell states): games fully compared, games with a first
+                      difference, games excluded (A22)
   census              the census floors, crates/gx-compile/tests/census.counts           Lowering: next families
                       (the pins workflow raises them to the live counts)
   bench drift         each gated row of docs/hld/spec/bench-baseline.json against the    Speed passes
@@ -54,7 +56,8 @@ LEDGER_REL = os.path.join(".spike", "ledger.tsv")
 MUTANTS_REL = os.path.join("target", "static-report", "mutants-summary.txt")
 CENSUS_REL = os.path.join("crates", "gx-compile", "tests", "census.counts")
 BASELINE_REL = os.path.join("docs", "hld", "spec", "bench-baseline.json")
-GATE_ROWS_REL = os.path.join("tools", "bench", "gate-rows.json")
+PARITY_REL = os.path.join("docs", "hld", "spec", "parity-latest.json")
+GATE_ROWS_REL =os.path.join("tools", "bench", "gate-rows.json")
 SCHEMA = 1
 UNMEASURED = "not yet measured"
 MILESTONES = {
@@ -68,7 +71,7 @@ MILESTONES = {
 SOURCES = {
     "ledger": "`gx-ledger` (CR ids that follow: a passing scenario and a mutant that breaks it)",
     "mutants": "`tools/static/report.sh mutants` (`mutants-summary.txt`)",
-    "parity": "`tools/xengine/parity/parity.py` over a farm run",
+    "parity": "`docs/hld/spec/parity-latest.json`, the standing lockstep run's summary (`tools/xengine/parity/summary.py`)",
     "census": "the census floors (`crates/gx-compile/tests/census.counts`)",
     "bench": "`docs/hld/spec/bench-baseline.json`, gated rows",
     "four_seat": "`runs/evidence-nostall.toml` over the play runner (its summary line)",
@@ -126,12 +129,17 @@ def mutants(text):
 
 
 def parity(doc):
-    """{"compared", "first_difference", "excluded"} from parity.py's JSON (its all-engines tally), or None."""
+    """{"compared", "first_difference", "excluded"} from parity.py's JSON (its all-engines tally) or the
+    committed summary (parity-latest.json), or None. A summary's `date` becomes "as_of" (its day)."""
     a = (doc or {}).get("all")
     if not isinstance(a, dict) or "games_compared" not in a:
         return None
     n = a["games_compared"]
-    return {"compared": n, "first_difference": n - a.get("identical", 0), "excluded": a.get("games_excluded", 0)}
+    got = {"compared": n, "first_difference": n - a.get("identical", 0), "excluded": a.get("games_excluded", 0)}
+    day = str(doc.get("date") or "")[:10]
+    if day:
+        got["as_of"] = day
+    return got
 
 
 def nostall(doc):
@@ -191,7 +199,7 @@ def row(root=ROOT, commit=None, date=None, ledger_tsv=None, mutants_txt=None, pa
         "date": date or git("log", "-1", "--format=%cI", root=root),
         "ledger": ledger(read(ledger_tsv or j(LEDGER_REL))),
         "mutants": mutants(read(mutants_txt or j(MUTANTS_REL))),
-        "parity": parity(read_json(parity_json)),
+        "parity": parity(read_json(parity_json or j(PARITY_REL))),
         "census": census(read(j(CENSUS_REL))),
         "bench": bench(read_json(j(BASELINE_REL)), gate_rows, read_json(bench_json)),
         "four_seat": nostall(read_json(nostall_json)),
@@ -260,7 +268,8 @@ def cell(name, r):
     if name == "mutants":
         return f"{v['killed']:,} of {v['tried']:,} ({pct(v['killed'], v['tried'])})"
     if name == "parity":
-        return f"{v['compared']:,} compared, {v['first_difference']:,} differ; {v['excluded']:,} excluded"
+        when = f" (run of {v['as_of']})" if v.get("as_of") else ""
+        return f"{v['compared']:,} compared, {v['first_difference']:,} differ; {v['excluded']:,} excluded{when}"
     if name == "census":
         return f"{v['compiled']:,} compiled"
     if name == "four_seat":
@@ -366,7 +375,7 @@ def main(argv=None, root=ROOT):
     ap.add_argument("verb", choices=("row", "append", "page"))
     ap.add_argument("--ledger", help="gx-ledger's TSV (default .spike/ledger.tsv)")
     ap.add_argument("--mutants", help="report.sh's mutants-summary.txt (default under target/static-report)")
-    ap.add_argument("--parity", help="parity.py's JSON over a farm run")
+    ap.add_argument("--parity", help="parity.py's JSON over a farm run (default docs/hld/spec/parity-latest.json)")
     ap.add_argument("--bench", help="regress.py --json over a fresh run")
     ap.add_argument("--nostall", help="the play runner's summary line over runs/evidence-nostall.toml")
     ap.add_argument("--commit")
