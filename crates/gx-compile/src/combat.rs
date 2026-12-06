@@ -30,6 +30,10 @@
 //! [`flags`](gx_prog::combat::flags), read at the declaration: a check carries
 //! no layer condition, so a tax that would need one has it here or not at all.
 //!
+//! A `Change::CantBlock` ("can't block ...", "can block only ...") is the
+//! same check read from the other side (CR 509.1b): [`cant_block`] makes the
+//! static's subject the `by` and the printed filter the attacker side.
+//!
 //! Refusals, one kind each: any other static scope (`engine:combat tax
 //! scope`), a cost the served [`Pips`] cannot hold, `{X}` or a hybrid or
 //! Phyrexian symbol (`engine:combat tax cost`), and a tax on a static with any
@@ -207,6 +211,50 @@ pub fn blocked_by(by: &IrFilter, sc: &IrScope, st: &Subtypes) -> Result<Check, R
         pips: [0; 8],
         who,
         by: crate::filter::compile_with(by, Site::Combat, st, crate::filter::fills::COMBAT)?,
+    })
+}
+
+/// The check a `Change::CantBlock` `what` over the static scope `sc` (the
+/// blockers) compiles to (CR 509.1b): "`sc` can't block `what`" is "`what`
+/// can't be blocked by `sc`", so the attacker side is `what` and the blocker
+/// side, the `by`, is the static's own subject: the source, the object it is
+/// attached to, or a battlefield set's filter (tested as blockers are
+/// declared, so it may read the source's power, CR 509.1b). An attacker side
+/// of the source or its attached object is that check's own scope; any other
+/// must read only the attacker itself ([`self_read`]), as a `who` does.
+pub fn cant_block(what: &IrFilter, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
+    let by = match sc {
+        IrScope::This | IrScope::Objects(ObjSet::One(ObjRef::Source)) => {
+            IrFilter::SameObject(ObjRef::Source)
+        }
+        IrScope::Attached => IrFilter::SameObject(ObjRef::AttachedToSource),
+        IrScope::Objects(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter,
+        }) => filter.clone(),
+        _ => return Err("engine:cant block scope".to_owned()),
+    };
+    let (scope, who) = match what {
+        IrFilter::SameObject(ObjRef::Source) => (CheckScope::SelfOnly, Filter::ANY),
+        IrFilter::SameObject(ObjRef::AttachedToSource) => (CheckScope::Attached, Filter::ANY),
+        f if self_read(f) => (
+            CheckScope::AllCreatures,
+            crate::filter::compile(f, Site::Other, st)?,
+        ),
+        _ => return Err("engine:cant block who".to_owned()),
+    };
+    Ok(Check {
+        kind: Kind::CantBeBlockedBy,
+        scope,
+        flags: 0,
+        pips: [0; 8],
+        who,
+        by: if crate::toggle::on("cant-block-every-blocker") {
+            Filter::ANY
+        } else {
+            crate::filter::compile_with(&by, Site::Combat, st, crate::filter::fills::COMBAT)?
+        },
     })
 }
 
