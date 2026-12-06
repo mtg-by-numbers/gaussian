@@ -447,7 +447,7 @@ impl<P: Program> CanonSession<'_, P> {
     /// accounts for (CR 701.24a: a shuffle's order is shared, the rest is not).
     fn check_chance(&mut self) {
         // A shuffle staged under an open mark may still roll back.
-        if EmitStore::regions(self.g).mb.open_marks() == 0 {
+        if self.out.chance.share && EmitStore::regions(self.g).mb.open_marks() == 0 {
             for rec in self.out.chance.take_shuffles() {
                 let line = r_line(self.out.game_idx, self.k, &rec);
                 self.out.pay_line(&line);
@@ -457,7 +457,10 @@ impl<P: Program> CanonSession<'_, P> {
             return;
         }
         let cur_rng = EmitStore::regions(self.g).header.rng;
-        let why = if self.out.chance.chances() > 0 {
+        let why = if !self.out.chance.share {
+            // Shuffles are not shared: any random result excludes the game.
+            (self.rng.draws > 0 || cur_rng != self.rng_after_deal).then_some("shuffles not shared")
+        } else if self.out.chance.chances() > 0 {
             Some("non-shuffle random result")
         } else if self.rng.draws > self.out.chance.shuffles() {
             Some("random draw not explained by a shuffle")

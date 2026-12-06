@@ -8,6 +8,13 @@
 //! the old position of the card now at `k`, CR 701.24a); every other random
 //! result (`Chance` rows) still excludes the game.
 //!
+//! Known gap: the leader's canonical refs are per slot (`RefTable::dealt`) and
+//! the `Shuffle` fold moves card contents between slots, so after a shuffle the
+//! leader's ref for a library card names the slot, not the card, while the
+//! follower's follows the card. A shared shuffle therefore only compares once
+//! the ref table follows the cards; until then sharing is opt-in
+//! (`XENGINE_SHARE_SHUFFLES`).
+//!
 //! Rows staged inside a mark that is later rolled back are dropped with it:
 //! `mark` is the log's length and `restore` truncates to it.
 
@@ -30,8 +37,12 @@ enum Row {
 
 /// The log: random rows since the last flush, plus a staged order waiting for
 /// its `Shuffle` row.
-#[derive(Default)]
 pub struct ChanceLog {
+    /// Whether shuffles are shared as `R` records (`XENGINE_SHARE_SHUFFLES`
+    /// set). Off, a shuffle excludes the game as any random result does: the
+    /// leader's library refs follow slots, not cards, through a shuffle (see
+    /// the module notes), so a shared shuffle is only comparable once they follow.
+    pub share: bool,
     rows: Vec<Row>,
     /// Rows taken out by [`Self::take_shuffles`] (the mark positions count them).
     base: u64,
@@ -40,6 +51,19 @@ pub struct ChanceLog {
     shuffles: u64,
     /// Non-shuffle `Chance` rows ever seen and not rolled back.
     chances: u64,
+}
+
+impl Default for ChanceLog {
+    fn default() -> Self {
+        Self {
+            share: std::env::var_os("XENGINE_SHARE_SHUFFLES").is_some(),
+            rows: Vec::new(),
+            base: 0,
+            staged: None,
+            shuffles: 0,
+            chances: 0,
+        }
+    }
 }
 
 impl ChanceLog {
