@@ -94,14 +94,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "gorge: follows of traced rows, CR 715 to 723"
-  x-axis ["715", "716", "717", "718", "719", "720", "721", "722", "723"]
-  y-axis "rows" 0 --> 13
-  bar [13, 12, 8, 9, 10, 6, 12, 7, 12]
-  bar [12, 12, 7, 0, 10, 4, 11, 4, 9]
-```
+![gorge: follows of traced rows, CR 715 to 723: 715 13 and 12; 716 12 and 12; 717 8 and 7; 718 9 and 0; 719 10 and 10; 720 6 and 4; 721 12 and 12; 722 7 and 4; 723 12 and 10 (traced rows, gorge follows).](img/715-723-card-frames-1.svg)
 
 Taller bar: rows; shorter: follows.
 

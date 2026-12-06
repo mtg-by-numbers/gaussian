@@ -7,9 +7,9 @@ This article walks that path and follows one invented card through every stage.
 
 Status: the path is designed in
 [02-ir-program-filters.md](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/02-ir-program-filters.md)
-(cited below as **02**). The `gx-prog` op table and encoding are built (#211);
-the front-end crates exist as stubs, and the front end is planned for wave 6
-([Building with agents](08-building-with-agents.md)).
+(cited below as **02**). It is built: `gx-front` (`ogram`, `readings`, `lower`),
+`gx-compile` and the `gx-prog` op table all exist on main (checked at 1f5d0c29c). The article's
+card, stages and sizes are as of its pin, 2eb1c23.
 
 ## The pipeline
 
@@ -51,19 +51,13 @@ own `gx-ir` rather than reading it directly.
 | Keeps | receipts, spellings, `Named` forms ([`cards.rs`](https://github.com/vishvananda/oracle-grammar/blob/b2bad48c9095c4fd8bf4003fc9b8f884885c946b/crates/oracle-ir/src/ir/cards.rs#L40)) | only what changes the game |
 | Schema churn | version 239, with 60 frozen versions since 180 ([`ir.rs`](https://github.com/vishvananda/oracle-grammar/blob/b2bad48c9095c4fd8bf4003fc9b8f884885c946b/crates/oracle-ir/src/ir.rs#L9)) | one version constant; enums are protected paths |
 | Who absorbs a schema change | every reader | one module, `gx-front::ogram` |
-| One-shot effect kinds | 162 `Operation` variants | lowered to 109 ops ([What it lowers to](03-what-it-lowers-to.md)) |
+| One-shot effect kinds | 162 `Operation` variants | lowered to 147 ops, 109 at the pin ([What it lowers to](03-what-it-lowers-to.md)) |
 
-<figure class="bars">
-<div class="bar"><span>gorge APICode</span><span class="t"><i style="--v:0.351"></i><b>84</b></span></div>
-<div class="bar"><span>oracle-ir</span><span class="t"><i style="--v:0.678"></i><b>162</b></span></div>
-<div class="bar"><span>Forge ApiType</span><span class="t"><i style="--v:0.854"></i><b>204</b></span></div>
-<div class="bar"><span>phase.rs Effect</span><span class="t"><i style="--v:1.000"></i><b>239</b></span></div>
-<div class="bar hi"><span>gaussian ops</span><span class="t"><i style="--v:0.456"></i><b>109</b></span></div>
-<figcaption>gaussian lowers every one-shot effect to 109 ops, a smaller vocabulary than any front end it reads except gorge's.</figcaption></figure>
+![Of the vocabularies gaussian reads, only gorge's is smaller than its 147 ops (109 at the article's pin; the target was 120).](img/02-vocab.svg)
 
 Counts are enum variants at the pins listed in 02's
 [reference section](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/02-ir-program-filters.md#how-the-reference-engines-do-it);
-gaussian's bar is the built catalogue, against a target of 120. A smaller
+gaussian's mark is the built catalogue: 147 ops at 1f5d0c29c (`TABLE` in `op/code.rs`, held by `op_catalogue.rs`), past the target of 120 it had at the pin. A smaller
 vocabulary is the point: scenarios and `verify` must be able to cover every op.
 
 ## Pinned face releases

@@ -16,22 +16,7 @@ Mechanisms: [events, journal and determinism](../hld/03-events-journal.md),
 
 ## Mechanism
 
-```mermaid
-flowchart TB
-  K[keyword action op] --> C{kind}
-  C -- counters --> AC[AddCounters or RemoveCounters<br/>through repl_index]
-  C -- status --> M[Designate with expiry]
-  M --> U[Undesignate at expiry]
-  C -- tap --> T[Tap or Untap]
-  C -- attach --> A{legal attach?}
-  A -- yes --> AT[Attach]
-  C -- exchange --> X{both halves legal?}
-  X -- yes --> XP[ControlChange or life pair]
-  C -- fight --> F[two DEAL_DAMAGE]
-  AC --> DS[(DESIGNATION, COUNTERS)]
-  M --> DS
-  DS --> SIG[signature refresh on read]
-```
+![Flow for CR 701 from keyword action op to signature refresh on read: 13 boxes, coloured steps, decisions and stores.](img/701-counters-and-marks-1.svg)
 
 Every branch goes through `act`: replacements first, then the final events
 (an exchange is both halves or neither, 701.12a; a fight is one event batch),

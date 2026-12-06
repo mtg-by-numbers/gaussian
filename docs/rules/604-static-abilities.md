@@ -27,7 +27,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | [`cda.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/chars/cda.go) | follows 6 of 9, unknown 2 | Zone admission helpers gate each static by its zone; CDA P/T is read in every zone (tests for CDA power in the library). 604.3a and 604.7 not traced. |
+| gorge | [`cda.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/chars/cda.go) | follows 6 of 9, partial 1, unknown 1 | Zone admission helpers gate each static by its zone; CDA P/T is read in every zone (tests for CDA power in the library). 604.3a and 604.7 not traced. |
 | Forge | [`checkStaticAbilities`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/GameAction.java#L1076) | 604.2, 604.3 correct; others not established | Every card in the game is scanned and each continuous static joins only if its zone check passes; CDAs sort first. |
 | XMage | [`ContinuousEffects.apply`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/effects/ContinuousEffects.java#L973) | 604.3 partial | CDA P/T is a separate 7a pass gated on the ability still being on its source; layers 2 to 6 have no CDA-first ordering in `applyLayer`. |
 | phase.rs | [`order_with_dependencies`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/layers.rs#L10058) | 604.3 correct; others not established | CDA entries sort before all others in every layer; a CDA is never dependent on a non-CDA. |

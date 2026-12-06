@@ -13,17 +13,7 @@ while the card is in a given zone. Design:
 
 ## Mechanism
 
-```mermaid
-flowchart TB
-  IR[keyword in IR] --> CO["gx-compile::keyword"]
-  CO --> AA["activated ability with a zone mask<br/>hand: cycling, transmute, forecast, ninjutsu, reinforce<br/>graveyard: unearth, scavenge<br/>battlefield: equip, fortify, level up, aura swap, transfigure"]
-  CO --> CP["cast permission with a zone mask<br/>graveyard: flashback, retrace; exile: madness, suspend, rebound<br/>timing: flash"]
-  CO --> RP["replacement<br/>flashback exile, madness discard, dredge draw, rebound"]
-  CO --> TR["trigger<br/>recover, miracle, suspend, rebound"]
-  AA & CP --> CC["cast_cand: per zone, refreshed when ZONE is dirty"]
-  RP --> RI[repl_index]
-  TR --> TI[trig_index]
-```
+![Flow for CR 702 from keyword in IR to trig_index: 9 boxes, coloured steps, decisions and stores.](img/702-a-zone-permissions-1.svg)
 
 | Facet | Read | Written |
 |---|---|---|

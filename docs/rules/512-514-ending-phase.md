@@ -11,16 +11,7 @@ Terms: [glossary](../glossary.md).
 
 ## Mechanism
 
-```mermaid
-stateDiagram-v2
-  [*] --> Discard
-  Discard --> Cleanup: hand at maximum
-  Cleanup --> Check
-  Check --> Done: nothing happened
-  Check --> Priority: SBA or trigger
-  Priority --> Discard: all pass
-  Done --> [*]
-```
+![Flow for CR 512 from Discard to Priority: 5 boxes, coloured steps, decisions and stores.](img/512-514-ending-phase-1.svg)
 
 The active player discards to maximum hand size (514.1). Then, at once, marked
 damage is removed and effects lasting until end of turn end (514.2). If a

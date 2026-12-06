@@ -11,15 +11,7 @@ incarnation moved. Mechanisms:
 
 ## Mechanism
 
-```mermaid
-flowchart TB
-  IR["IR target phrase"] --> TS["target slot"]
-  TS --> CH["Choose per slot"]
-  CH --> L{"target legal?"}
-  L -- yes --> ST[("STACK targets")]
-  ST --> RS["Resolve re-tests"]
-  ST --> RT["new targets chosen"]
-```
+![Flow for CR 115 from IR target phrase to new targets chosen: 7 boxes, coloured steps, decisions and stores.](img/115-targets-1.svg)
 
 A target slot holds a filter id, min, max, group and flags, and the `Cast` or
 `Activate` frame asks one `Choose` per slot. `gx-core::target` tests the filter plus
@@ -73,17 +65,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "CR 115: gorge coverage statuses (27 ids)"
-  x-axis ["follows", "partial", "unknown", "no row"]
-  y-axis "rule ids" 0 --> 27
-  bar [12, 9, 5, 1]
-```
+![CR 115: gorge coverage statuses (27 ids): follows 15, partial 10, unknown 1, no row 1.](img/115-targets-2.svg)
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | [`target_legal.go#Engine.stackKindAdmits`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/target_legal.go), [`choose_control.go#effChangeTargets`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/effects/choose_control.go) | follows 12, partial 9, unknown 5 | 115.1 partial: targets of sub-abilities two or more deep are asked at resolution, not at casting. 115.5 partial: no mutant reaches the engine's self check. 115.7 to 115.7f partial: "a single target" counts the whole chain. 115.8 and 115.9 not reached. |
+| gorge | [`target_legal.go#Engine.stackKindAdmits`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/target_legal.go), [`choose_control.go#effChangeTargets`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/effects/choose_control.go) | follows 15 of 26, partial 10, unknown 1 | 115.1 partial: targets of sub-abilities two or more deep are asked at resolution, not at casting. 115.5 partial: no mutant reaches the engine's self check. 115.7 to 115.7f partial: "a single target" counts the whole chain. 115.8 and 115.9 not reached. |
 | Forge | [`SpellAbility.isTargeting`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/spellability/SpellAbility.java#L2125), [`SpellAbility` unique targets](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/spellability/SpellAbility.java#L1413) | 115.9b partial; 115.3 partial; others not established | "Targets X" walks the whole sub-ability chain, so all targets of a spell count, as 115.9b needs. Uniqueness across words is a script flag (`TargetUnique`), so 115.3 holds only where a script sets it. |
 | XMage | [`TargetImpl.addTarget`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/target/TargetImpl.java#L353), [`TargetImpl.isLegal`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/target/TargetImpl.java#L541) | 115.3 correct; resolution recheck correct | Each `Target` keeps a map keyed by id, so one word cannot pick the same object twice; separate `Target` objects may. At resolution a target that phased out or whose zone-change counter moved is illegal, the same idea as our incarnation check. |
 | phase.rs | [`retarget_completion.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/retarget_completion.rs#L1), [`targeting.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/targeting.rs#L21) | 115.7d and 115.7e correct by design; others not established | "Choose new targets" searches for a legal final target vector and checks distinctness within a run, which is 115.7e's "only the final set". The search itself was not stress-read. |

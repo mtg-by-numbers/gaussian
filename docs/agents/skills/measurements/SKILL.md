@@ -7,14 +7,7 @@ description: Take and read gaussian's numbers - the instruction-count bench and 
 
 Every number here is read from a file or a tool at the moment it is needed: this page holds commands, not values. A number quoted in a handoff, pull request or page names the commit and the build it came from.
 
-```mermaid
-flowchart LR
-  B["bench rows"] --> RG{"regress.py vs<br/>baseline"}:::key
-  CN["census"] --> FL[("census.counts<br/>floors")]
-  LG["gx-ledger"] --> LT[("ledger.tsv")]
-  RG & FL & LT --> AN["analytics row<br/>per commit"]
-  AN --> PG["site pages"]
-```
+![Where numbers come from: bench rows are checked by regress.py against the baseline; the census floors and the ledger join them in one analytics row per merge, which the site pages read.](../../img/skill-measurements.svg)
 
 <!-- main-table -->
 <details>
@@ -28,7 +21,7 @@ flowchart LR
 | census: cards that lower and compile | `cargo test -p gx-compile --test census -- --nocapture` | `crates/gx-compile/tests/census.counts` |
 | rule ledger: ids that follow | `cargo run -q -p gx-scenario --bin gx-ledger` | `.spike/ledger.tsv` (generated, never committed) |
 | analytics row for this commit | `python3 -I tools/analytics/analytics.py snapshot` | `docs/hld/spec/analytics.json`, written by the `pins` workflow after every merge to main; `--check` in the gate |
-| stream and store hashes | `GX_PRINT_HASHES=1 cargo test -p gx-bench --test stream_hash -- --nocapture` | the pins in `crates/gx-bench/tests/stream_hash.rs` |
+| stream and store hashes | `cargo test -p gx-bench --test stream_hash` checks the pins; an intended change to the event stream is re-pinned with `GX_STREAM_PIN=1` (it rewrites the file from this run; give the reason in the commit) | the pins in `crates/gx-bench/tests/stream_hash.pins` |
 
 </details>
 

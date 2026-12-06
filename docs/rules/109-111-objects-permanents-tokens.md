@@ -54,14 +54,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "CR 109 to 111: gorge follows per group of its ids"
-  x-axis ["109 (17 ids)", "110 (15 ids)", "111 (36 ids)"]
-  y-axis "rule ids" 0 --> 36
-  bar [17, 15, 36]
-  line [12, 10, 8]
-```
+![CR 109 to 111: gorge follows per group of its ids: 109 17 and 13; 110 15 and 10; 111 36 and 8 (ids in the group, gorge follows).](img/109-111-objects-permanents-tokens-1.svg)
 
 Bars are ids per group, the line gorge follows. 111 is mostly unknown: 27 of
 its ids are predefined tokens and copy edge cases that gorge's pools never reach.

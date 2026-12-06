@@ -1,6 +1,6 @@
 # A reference server
 
-`gx-server` is a small program that seats four players at one game and speaks
+`gx-server` is a small program that seats four players at a table, can host several tables, and speaks
 the [wire protocol](10-wire-protocol-and-clients.md) to them. It is a reference:
 it shows what the engine needs around it to be played by people, with every
 promise pinned by a test, and it says plainly what it does not do yet. This
@@ -35,7 +35,7 @@ Sources: [17](../hld/17-wire-protocol.md) (the design), the crate
 | net | [`net.rs`](../../crates/gx-server/src/net.rs) | TCP: a reader and a writer thread per connection; bot seats | parse or judge a message beyond `bye` |
 | bot | [`bot.rs`](../../crates/gx-server/src/bot.rs) | the fixed and random policies, over the `decision` message only | read the store or the session |
 | real | [`real.rs`](../../crates/gx-server/src/real.rs) | the bench's real-card game as a setup | build a program from deck lists |
-| `gx-server` binary | [`bin/gx-server.rs`](../../crates/gx-server/src/bin/gx-server.rs) | flags, tokens from the system's random source, bot seats, exit when done | host more than one game |
+| `gx-server` binary | [`bin/gx-server.rs`](../../crates/gx-server/src/bin/gx-server.rs) | flags, tokens from the system's random source, bot seats, exit when done | judge a game: `--games` and `--lobby` only set how many tables `Host` holds and whether it makes them on `create` |
 | terminal client | [`term.rs`](../../crates/gx-client/src/term.rs), [`gx-play.rs`](../../crates/gx-client/src/bin/gx-play.rs) | draw a seat's board in 100 columns, number the options, send the chosen id | validate beyond "is this a listed number" |
 
 </details>
@@ -47,25 +47,7 @@ wire changes ([17](../hld/17-wire-protocol.md#context)).
 
 ## The life of one answer
 
-```mermaid
-sequenceDiagram
-  participant R as reader thread
-  participant H as host
-  participant S as session
-  participant E as engine
-  participant W as writer threads
-  R->>H: line from seat
-  H->>H: parse, read answer
-  H->>S: answer from seat
-  S->>S: check, copy store
-  S->>E: apply index
-  E-->>S: outcome, event rows
-  S->>S: list next options
-  S->>S: filter events per seat
-  S-->>H: lines queued per seat
-  R->>W: notify all
-  W-->>W: take lines, write
-```
+![The life of one answer, from the reader thread to the writer threads.](img/11-life.svg)
 
 <details>
 <summary>Full table: the life of one answer, 14 rows</summary>
@@ -175,13 +157,13 @@ something only where the release is present.
 |---|---|---|
 | four seats only | `Session` is typed to `store::n4`; the binary makes four tokens | a session generic over the layout (`n8` exists in `gx-state`) |
 | TCP only | `net` serves lines over TCP; `deny.toml` allows no WebSocket crate | a bridge process or an allowed crate ([10](10-wire-protocol-and-clients.md#why-json-lines-first)) |
-| one fixed game, made at start | the binary builds the bench's setup; no message creates a game | linking a program from deck lists, and a create message ([18](../hld/18-production-service.md)) |
-| visibility computed in the server | `view` reads the `known` mask; `gx-view::seat_view` reports not built | the core seat view and `gx-blob::redact` ([12](../hld/12-state-blob.md)) |
-| no persistence | answers live in memory; a crash loses the game | append answers to a store; rebuild by replay ([18](../hld/18-production-service.md)) |
-| tokens are bearer secrets, no accounts | printed once at start; whoever holds one is that seat | accounts and short-lived seat tokens ([18](../hld/18-production-service.md)) |
+| games are made by a `create` message and decks, up to `--games` tables | `Host::create`, `table.rs`; the `--seats` flags still make the bench's setup | the production service's accounts and lobby ([18](../hld/18-production-service.md)) |
+| visibility computed in the server | `view` reads the `known` mask, though `gx-view::seat_view` and `gx-blob::redact` now exist | moving the server onto the core seat view ([12](../hld/12-state-blob.md)) |
+| persistence only with `--records` | `record.rs` appends each answer before any seat is told, and `resume` replays a record; without the flag a crash loses the game | a store beyond one directory of files ([18](../hld/18-production-service.md)) |
+| tokens are bearer secrets, no accounts | sent once in `created` (or printed at start); whoever holds one is that seat | accounts and short-lived seat tokens ([18](../hld/18-production-service.md)) |
 | one lock for every game | `Mutex<Host>`; every change wakes every writer | a lock or a thread per game |
-| no line length limit | `BufRead::lines` reads to the newline | a cap per line and per answer |
-| no concession or clock | there is no message for leaving the game; time is not read | a recorded leave and service-side timers ([18](../hld/18-production-service.md)) |
+| the caps are server-wide constants | `net` refuses `line too long`; `Host`'s `caps` bound a game's answers | limits that follow an account, if the service wants them ([18](../hld/18-production-service.md)) |
+| a concession, but no game clock | `concede` is recorded as a leave; time is read only for a connection's first line | service-side timers ([18](../hld/18-production-service.md)) |
 
 </details>
 

@@ -44,33 +44,7 @@ the byte and instruction budgets in [14 speed and allocation](14-speed-alloc.md)
 
 ### Context
 
-```mermaid
-flowchart LR
-  subgraph state[gx-state]
-    store[("store<br/>header, seats, slots,<br/>zones, LKI, pools")]
-    zone["zone<br/>segments, LKI"]
-    ev["emit"]
-    jr["journal<br/>mark buffer"]
-  end
-  subgraph view[gx-view]
-    dv[("derived<br/>dirty, chars, indexes")]
-    sv["seat_view"]
-  end
-  subgraph core[gx-core]
-    act["act(event)"]
-  end
-  subgraph edge[edge crates]
-    fork["gx-search fork"]
-    det["determinise"]
-    blob["gx-blob"]
-  end
-  act --> ev --> zone --> store
-  ev --> jr
-  ev -->|"set dirty"| dv
-  dv -->|"chars copy"| zone
-  store --> sv & fork & det
-  store <--> blob
-```
+![Which crate owns which part of the store path: act calls emit, emit writes zones and the journal and sets dirty bits.](img/01-store-crates.svg)
 
 `emit` folds each event into the store, journals it and sets dirty bits in
 `derived` ([D4](00-decisions.md)); the LKI copy is the departing slot's pre-batch
@@ -79,19 +53,7 @@ only; fork also copies `derived` ([D17](00-decisions.md)).
 
 ### Flow: one zone move
 
-```mermaid
-flowchart LR
-  OP["MOVE op"] --> R{"ObjRef<br/>resolves?"}
-  R -->|no| NO["nothing happens"]
-  R -->|yes| P["act: probe<br/>repl_index"]
-  P --> RF["Replace frame"] --> E
-  P -->|"no entry"| E["emit ZoneMove"]
-  E --> L[("LKI record")]
-  E --> SEG["move segment,<br/>bump incarnation"]
-  SEG --> D[("derived:<br/>set dirty")]
-  E --> OB["observe:<br/>look-back triggers"]
-  L --> OB
-```
+![The MOVE op: resolve the reference, probe replacements, emit ZoneMove, write the LKI record, move the segment and set dirty.](img/01-move-op.svg)
 
 A stale incarnation makes the move do nothing (CR 400.7). `act` decides the
 final event first: replacements, then owner redirection (CR 400.6, 400.3);
@@ -651,15 +613,7 @@ freed slot before it raises the mark.
 
 ### Incremental behaviour
 
-```mermaid
-stateDiagram-v2
-  [*] --> Free
-  Free --> Live: ZoneMove cause Create (token, emblem), or deck load at game start
-  Live --> Live: ZoneMove (incarnation + 1, LKI written)
-  Live --> Departed: token leaves the battlefield
-  Departed --> Free: ZoneMove cause Cease at the next SBA check (111.7)
-  Live --> Free: game end or the owner leaves (800.4a)
-```
+![Slot life states Free, Live and Departed for tokens and emblems.](img/01-token-life.svg)
 
 A ZoneMove dirties `WRITES[ZoneMove]` of one slot ([03](03-events-journal.md)'s
 write-set, which holds the reset fields), so `chars`, its signature and every
@@ -708,25 +662,13 @@ their read-set includes `ZONE` counts (for example "for each card in your gravey
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "Bytes copied by one fork, four seats, 240 cards in libraries (KB)"
-  x-axis ["gaussian store", "gaussian store + derived", "dirac State", "gorge Object headers only"]
-  y-axis "KB" 0 --> 400
-  bar [62, 134, 42, 375]
-```
+![Bytes one fork copies: gaussian store and store with derived, dirac State, gorge object headers.](img/01-fork-bytes.svg)
 
 gorge `Object` is 1,600 bytes and `dirac.State` 42,576 bytes (`unsafe.Sizeof` at the
 pin); gorge's clone also copies each object's slices. Forge, XMage and phase.rs have no
 fixed-size state to count.
 
-```mermaid
-xychart-beta
-  title "gorge statuses over CR 400 to 408 (87 ids, 78 rows)"
-  x-axis ["follows", "partial", "not-impl", "unknown", "n/a or definition"]
-  y-axis "ids" 0 --> 50
-  bar [46, 9, 4, 9, 10]
-```
+![One square per gorge row over CR 400 to 408, coloured by status.](img/01-gorge-cr400.svg)
 
 | Engine | Where | Approach | Verdict | Evidence |
 |---|---|---|---|---|

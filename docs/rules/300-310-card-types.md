@@ -11,17 +11,7 @@ Terms: [glossary](../glossary.md).
 
 ## Mechanism
 
-```mermaid
-flowchart TB
-  T[("type table row")] --> A["timing"]
-  T --> B["resolve destination"]
-  T --> C["intrinsic abilities"]
-  T --> D["type checks"]
-  T --> E["land play only"]
-  A & B --> CC["cast_cand, control::resolve"]
-  C --> P[("program ability table")]
-  D --> K["sba, combat, target"]
-```
+![Flow for CR 300 from type table row to sba, combat, target: 9 boxes, coloured steps, decisions and stores.](img/300-310-card-types-1.svg)
 
 Each card type has one row. Timing is sorcery speed or instant (301.1, 304.1), and a
 resolving spell goes to the battlefield or the graveyard (301.2, 304.2). Intrinsic
@@ -187,20 +177,13 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "CR 300 to 310: gorge follows per group"
-  x-axis ["300", "301", "302", "303", "304", "305", "306", "307", "308", "309", "310"]
-  y-axis "rule ids" 0 --> 25
-  bar [4, 10, 9, 12, 5, 11, 11, 6, 3, 15, 20]
-  line [5, 16, 11, 21, 6, 12, 14, 7, 4, 17, 25]
-```
+![CR 300 to 310: gorge follows per group: 300 4 and 5; 301 12 and 16; 302 9 and 11; 303 13 and 21; 304 5 and 6; 305 11 and 12; 306 10 and 14; 307 6 and 7; 308 3 and 4; 309 15 and 17; 310 20 and 25 (gorge follows, ids in the group).](img/300-310-card-types-2.svg)
 
 Bars: ids gorge follows; line: ids in the group.
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | [`attach.go#Engine.attachmentSBAs`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/attach.go), [`aura_entry.go#auraEntryGate`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/aura_entry.go), [`replacement_etb.go#Engine.rechooseDepartedBattleProtector`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/replacement_etb.go) | follows 106 of 138, partial 5, deviates 1, not-impl 2 | 301.5b, 303.4j: an illegal attach moves first and the SBA cleans up, where the CR says it does not move. 310.9a deviates on the non-Siege protector choice. 303.4d and 310.10 not implemented. |
+| gorge | [`attach.go#Engine.attachmentSBAs`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/attach.go), [`aura_entry.go#auraEntryGate`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/aura_entry.go), [`replacement_etb.go#Engine.rechooseDepartedBattleProtector`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/replacement_etb.go) | follows 108 of 138, partial 6, deviates 1, not-impl 1, unknown 2, n/a 9 | 301.5b, 303.4j: an illegal attach moves first and the SBA cleans up, where the CR says it does not move. 310.9a deviates on the non-Siege protector choice. 303.4d and 310.10 not implemented. |
 | Forge | [`CardFactoryUtil`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/card/CardFactoryUtil.java) | not established | Cites 301, 303, 304, 305 and 307 a handful of times; behaviour not read for this doc. |
 | XMage | [`SubType.canGain`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/constants/SubType.java#L727) | not established for these groups | Only 303 and 305 are cited (two ids each); attachment rules not read. |
 | phase.rs | [`layers.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/layers.rs#L317) | not established | Cites 310 for 19 ids and 309 for 10; behaviour not read for this doc. |

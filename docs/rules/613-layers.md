@@ -59,13 +59,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "CR 613: gorge statuses over 41 rows"
-  x-axis ["follows", "partial", "unknown", "deviates", "not-impl"]
-  y-axis "rows" 0 --> 41
-  bar [22, 13, 6, 0, 0]
-```
+![CR 613: gorge statuses over 41 rows: follows 26, partial 9, unknown 6, deviates 0, not-impl 0.](img/613-layers-1.svg)
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|

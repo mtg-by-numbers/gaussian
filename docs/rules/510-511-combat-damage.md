@@ -9,24 +9,7 @@ The end of combat clears the `COMBAT` facet with one event. Design:
 
 ## Mechanism
 
-```mermaid
-sequenceDiagram
-  participant St as Step
-  participant CD as CombatDamage frame
-  participant Ch as control::choose
-  participant Op as DEAL_DAMAGE
-  participant Sba as Sba frame
-  St->>CD: push
-  loop each attacker, then blockers
-    alt a choice exists
-      CD->>Ch: ask assignment
-      Ch-->>CD: amounts
-    end
-  end
-  CD->>Op: one event batch
-  Op-->>Sba: set dirty
-  Sba-->>St: triggers, priority
-```
+![Sequence of calls for CR 510 between Step, CombatDamage frame, control::choose, DEAL_DAMAGE, Sba frame.](img/510-511-combat-damage-1.svg)
 
 A first-strike damage step runs only when the first-strike snapshot is not empty
 (510.4). Each creature assigns damage equal to its power; zero or less assigns

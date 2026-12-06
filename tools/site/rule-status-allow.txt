@@ -1,0 +1,5 @@
+# Rules pages whose stated counts differ from their rule map, and why. The list only shrinks (tools/site/rule_status.py).
+# page<TAB>why, and what clears it
+docs/rules/109-111-objects-permanents-tokens.md	the gorge row counts gorge verdicts over 68 ids (unknown 31), the map's status column holds gaussian statuses (partial 28); clears when Reference status is split in two columns (docs/templates/rules-doc.md)
+docs/rules/122-123-counters-stickers.md	the figure covers CR 122 only (21 ids), the map holds 122 and 123 (48 ids); clears when the figure is drawn from status_counts per chapter
+docs/rules/512-514-ending-phase.md	the gorge row says follows 8 of 9 (gorge coverage rows at its pin), the map has 7 follows and 1 n/a over 8 ids; clears when the row is re-read at the pin

@@ -2,28 +2,7 @@
 
 A **policy** is one Rust trait (`gx_policy::Policy`) that answers a single decision for one seat from what that seat may know. A **driver** owns stores, stepping, seeds, forks, batching and counts; it calls the policy and never hands it a store handle. Cross-engine **parity runs** translate each engine's decisions into a shared canonical vocabulary so four engines play the same deals and report the first place they disagree.
 
-```mermaid
-flowchart LR
-  subgraph drivers["Drivers: games, seeds, forks, counts"]
-    BR["bench runner<br/>gx-bench"]
-    PD["parity driver<br/>xengine driver"]
-    SV["server session<br/>gx-server"]
-    SC["scenario runner<br/>gx-scenario"]
-  end
-  subgraph core["Engine: gx-core, gx-state"]
-    SA["step, apply"]
-    CS[("ChanceSource,<br/>journal, Scratch")]
-  end
-  subgraph pol["gx-policy"]
-    P["choose"]:::key
-  end
-  OT["out-of-tree policies"]:::engine
-  drivers -->|step, apply| SA
-  SA -.-> CS
-  drivers -->|"SeatView, Pending, Ctx"| P
-  P -->|index| drivers
-  OT -.->|impl Policy| P
-```
+![overview](img/26-overview.svg)
 
 Terms: [glossary](../glossary.md). Where this page disagrees with [D1 to D24](00-decisions.md), the decision wins. The reader guide and consolidated hub is [Bots and policies](../policies.md).
 
@@ -66,17 +45,7 @@ pub trait Policy {
 }
 ```
 
-```mermaid
-flowchart LR
-  ST[("store and derived")]:::store --> SV["SeatView<br/>masked default"]
-  ST --> FV["FullView<br/>clairvoyant only"]
-  SD[("decision seed")]:::data --> DR["draw"]
-  SV --> PO["Policy::choose"]:::key
-  DR -.-> PO
-  FV --> CL["ClairvoyantPolicy"]
-  DR -.-> CL
-  PO & CL -->|"index u16"| AN["clamp and apply"]
-```
+![What a policy is](img/26-what-a-policy-is.svg)
 
 - **Input.** `choose` receives only the answering seat's `SeatView` (CR 724.5: `Pending::answerer`), the `Pending` decision (its kind, topic, posing frame and legal action codes in canonical legal order), and the driver-filled `Ctx`. A policy that reads derived numbers (power, toughness, types, mana value) sets `Info::needs_chars`; the driver pulls `gx_view::chars` before constructing the view and charges that pull to the policy.
 - **Output.** One `u16` index into `p.codes`, clamped below `d.count` by `gx_policy::answer`. Because combat declarations are posed one creature at a time ([D16](00-decisions.md)), no multi-answer intent type is needed at the policy seam.
@@ -137,18 +106,7 @@ The baseline policies live once in `gx-policy` so server seats, drivers and cost
 
 [D22](00-decisions.md) defines engine-neutral **intents** between L0 sync points, checked by full [12](12-state-blob.md) state-blob hashes. Until every reference engine has a blob exporter and a live harness, phase-1 parity runs refine D22 in `gx-oracle::canon` and `gx-oracle::trace` (both `core`-only files so standalone adapters can compile them directly).
 
-```mermaid
-flowchart LR
-  D["gaussian deals"] --> SF[("start file")]
-  SF --> GA["gaussian"] & GO["gorge"] & DI["dirac"] & TP["third-party"]:::engine
-  GA & GO & DI & TP --> AD["adapter:<br/>canonical decision"]
-  AD --> PO["canon policy"]:::key
-  PO --> AD
-  AD --> TR[("trace per engine")]
-  TR --> CMP{"first differing<br/>line?"}
-  CMP -->|none| ID["identical game"]
-  CMP -->|k| CL["classify, triage"]
-```
+![Canonical decisions](img/26-canonical-decisions.svg)
 
 Instead of translating compound intents live, gaussian deals once into a shared JSON Lines start file (`--start-out`), every engine adapter translates each posed decision into a sorted list of `u64` **canonical actions** naming objects by **deal id**, and one pure `CanonPolicy` (`canon-fixed` or `canon-random`) picks an index. Because the policy depends only on what each `D` record captures, offline trace comparison (`tools/xengine/parity/parity.py`) stops at the exact line where a live lockstep run would stop, and the **sync-point projection hash** (`S`) stands in for 12's blob hash.
 
@@ -201,16 +159,7 @@ The plan's candidates are the offered mana abilities that cost only `{T}` and wh
 
 A canonical policy sees only `CanonCtx` and sorted `u64` options while the projection stays an opaque hash, so `canon-fixed` and `canon-random` cannot inspect cards or permanents. Gaussian's native `heuristic` reads gaussian's `SeatView` with `chars` pulled, which exists on no other engine, so neither plays sensibly everywhere. To run one sensible bot across engines, each participating adapter builds a shared **bot view** ([`canon/view.rs`](../../crates/gx-oracle/src/canon/view.rs)) at each decision and answers with the **portable heuristic** (`canon-heuristic`, [`canon/heuristic.rs`](../../crates/gx-oracle/src/canon/heuristic.rs)). Today gaussian, gorge and dirac accept `canon-heuristic`; the third-party adapter accepts `canon-fixed` and `canon-random` and is skipped for `canon-heuristic` until it has a bot view.
 
-```mermaid
-flowchart LR
-  GA["gaussian, gorge, dirac"] --> AD["engine adapter"]
-  TP["third-party engine<br/>(no bot view yet)"]:::engine -.-> AD
-  FF[("facts file")] -.-> AD
-  AD --> PR[("projection")] & HA[("hand")] & CA[("castable")] & PM[("perm")] & DC[("declared")]
-  PR & HA & CA & PM & DC --> BV["bot view"]:::key
-  BV --> CH["canon-heuristic"]
-  CH --> IX["option index"]
-```
+![The portable heuristic](img/26-the-portable-heuristic.svg)
 
 ### The bot view
 

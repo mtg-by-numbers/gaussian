@@ -4,7 +4,9 @@ Almost every card picks things: "target creature an opponent controls", "each ot
 control", "a creature card with mana value X or less from your graveyard". This page
 explains what the engine does with such a phrase, what a check costs, why 120 cards are
 refused today, and the plan that removes the cause instead of the symptoms. The first half
-is built and on main. The second half is a design; no lane of it has landed.
+is built and on main. The second half is the design at the pin (c0eb79eeb); lanes of it have landed
+since: FILT-1 and its kin (#2168), FILT-5 to FILT-8 (#2194) and FILT-13, counter filters (#2455). The record is
+320 B at 1f5d0c29c, not 240 B; the plan below is partly built and its card counts are as of 2c8ba9840.
 
 <div class="stats"><a class="stat" href="#why-120-cards-are-refused"><span class="stat-q">Cards refused by a filter</span><span class="stat-v">120</span><span class="stat-u">104 at compile, 16 at lowering</span><span class="stat-c">measured at 2c8ba9840</span></a><a class="stat" href="#why-120-cards-are-refused"><span class="stat-q">Refusal messages</span><span class="stat-v">9 into 5</span><span class="stat-u">five missing capabilities behind nine strings</span><span class="stat-c">measured at 2c8ba9840</span></a><a class="stat" href="#the-plan-three-phases"><span class="stat-q">Cards the plan frees</span><span class="stat-v">up to 114</span><span class="stat-u">38, then 56, then 20 (planned)</span><span class="stat-c">upper bound</span></a><a class="stat" href="#what-a-check-costs"><span class="stat-q">One clause test</span><span class="stat-v">~6</span><span class="stat-u">instructions, from the design budget, not a measurement</span><span class="stat-c">docs/hld/02-ir-program-filters.md</span></a></div>
 
@@ -116,7 +118,7 @@ three gated rows, counted in Callgrind instructions: `legal@8` (castability and 
 listing), `derive_dirty1@8` (the static walk) and `real_cmdr_game@4`, a whole four-seat
 game ([`gate-rows.json`](https://github.com/mtg-by-numbers/gaussian/blob/c0eb79eebee30e69beacd32b5636dddff6b931a9/tools/bench/gate-rows.json)).
 
-The record is 240 B inside a 256 B target spec; the candidate is 48 B and the context 20 B,
+At the pin the record was 240 B inside a 256 B target spec (320 B now); the candidate is 48 B and the context 20 B,
 measured with `size_of`. One cost is known and avoidable: `legal_chars` builds the context
 again for every candidate, and asks five `reads_*` helpers, each a loop over the atoms,
 what the filter needs
@@ -134,13 +136,7 @@ did not converge, because each patch touched the same three places (the record, 
 compiler, and the code that fills the context at about 25 call sites) with a different
 local fix. Grouped by what the engine lacks, nine strings are five missing capabilities.
 
-<figure class="bars">
-<div class="bar hi"><span>A. Value operands</span><span class="t"><i style="--v:1.000"></i><b>50</b></span></div>
-<div class="bar"><span>B. Record capacity</span><span class="t"><i style="--v:0.460"></i><b>23</b></span></div>
-<div class="bar"><span>C. Static scope liveness</span><span class="t"><i style="--v:0.380"></i><b>19</b></span></div>
-<div class="bar"><span>D. Enchant restriction</span><span class="t"><i style="--v:0.320"></i><b>16</b></span></div>
-<div class="bar"><span>E. Earlier target</span><span class="t"><i style="--v:0.240"></i><b>12</b></span></div>
-<figcaption>Of 120 refused cards, 50 wait on one capability: a right-hand side that is computed, not constant (cards, at 2c8ba9840).</figcaption></figure>
+![Of 120 refused cards, 50 wait on one capability: a right-hand side that is computed, not constant (cards, at 2c8ba9840).](img/16-refused.svg)
 
 | Capability | Cards | In card-text terms |
 |---|---|---|
@@ -187,7 +183,7 @@ enters without being cast, and by the state-based action that unattaches it (CR 
 | `engine:static filter commander` | 4 | C |
 | `compile:filter atoms` | 3 | B |
 
-The census is `cargo test --release -p gx-compile --test census` over 31,593 Commander-legal
+The census is `cargo test --release -p gx-compile --test census` over <!--num census.cards-->31,593<!--/num--> Commander-legal
 cards; 10,492 lower and 10,201 compile at that commit. Enchanting a player (47 cards) or a
 card in a graveyard (2) is not a filter question and is not in this plan.
 
@@ -202,7 +198,7 @@ read X.
 The design keeps the record inline and `Copy`: target legality runs with no resolution
 frame and no program table, and the clause test is the path every listing pays. It widens
 the record in four places and changes where the context is built. Everything below is
-planned; none of it is on main.
+planned as of the pin; FILT-1 (#2168) and FILT-5 to FILT-8 (#2194) are on main since, the rest is not checked here.
 
 <figure class="strip"><ol>
 <li><b>Phase 1: 38 cards</b><span>FILT-1 widens the record; FILT-2 lets static scopes read tapped, commander and final power</span></li>

@@ -72,7 +72,7 @@ nothing runs them except the census table's build. Use Cargo for every binary yo
 | a gated bench row | `python3 tools/bench/regress.py` | `release` | none |
 | where a bench row's instructions go | `bash tools/repro/cost.sh ROW@SEATS` | `release` | none |
 | the fastest `play` binary | `bash tools/repro/fast.sh` | `release` plus profile-guided optimisation | `--bin gx-bench` builds the bench binary the same way |
-| cross-engine traces | the `xengine` example, `tools/xengine/gaussian/README.md` | `fast` for correctness, `release` for a speed comparison | the gorge half moves out ([#2689](https://github.com/mtg-by-numbers/gaussian/issues/2689)) |
+| cross-engine traces | the `xengine` binary of `gx-bench`, `tools/xengine/gaussian/README.md` | `fast` for correctness, `release` for a speed comparison | the gorge half moves out ([#2689](https://github.com/mtg-by-numbers/gaussian/issues/2689)) |
 | the container image | push a `v*` tag; `image.yml` builds `deploy/docker/Dockerfile` | `release` | none |
 
 Each script prints one verdict line at the end. Long output goes to a file under `.spike/`
@@ -122,7 +122,7 @@ is registered (part 1, section 5).
 
 | Verb | Question |
 |---|---|
-| `build.sh` | build the bench binary, the `play` example and every test binary once for this commit |
+| `build.sh` | build the bench binary, the `play` binary and every test binary once for this commit |
 | `seed.sh SEED` | what does one four-seat game of this seed do? |
 | `flake.sh CRATE TEST N` | does this test fail under load? |
 | `cost.sh ROW@SEATS` | where do a bench row's instructions go? |

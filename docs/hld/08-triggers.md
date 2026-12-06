@@ -35,29 +35,7 @@ trigger records are canonical, so they live in the store
 
 ### Context
 
-```mermaid
-flowchart LR
-  subgraph state["gx-state: store"]
-    PA[("pending area")]
-    DL[("delayed records")]
-    MK[("trigger records")]
-    LK[("LKI")]
-  end
-  subgraph view["gx-view: derived"]
-    TI[("trig_index")]
-  end
-  subgraph core["gx-core"]
-    ACT["act: observe"] --> PA
-    CT["control::trigger"] --> TO["TriggerOrder frame"]
-    CT --> CS["cast stages"]
-    CS --> STK[("stack")]
-  end
-  DL --> TI
-  MK --> ACT
-  TI --> ACT
-  LK --> ACT
-  PA --> CT
-```
+![How observe fills the pending area and control::trigger orders and stacks triggers](img/08-trig-context.svg)
 
 `gx-core::trigger` owns the observe step; `gx-core::control::trigger` owns
 placement; `gx-view` derives `trig_index` from the program, the objects and
@@ -66,17 +44,7 @@ write the pending area.
 
 ### Flow
 
-```mermaid
-flowchart TB
-  P1["phase 1: replace<br/>whole batch"] --> PL["pull trig_index<br/>and chars"]
-  PL --> O1["phase 2: observe<br/>look-back, all members"]
-  O1 --> SM[("Scratch: matches,<br/>LKI copies")]
-  SM --> EM["phase 3: emit<br/>members, TriggerPend"]
-  EM --> PU["pull trig_index<br/>and chars"]
-  PU --> O2["phase 4: observe<br/>others, all members"]
-  O2 --> PA[("pending area")]
-  EM --> PA
-```
+![The four phases of a batch: replace, observe look-back, emit, observe others](img/08-trig-flow.svg)
 
 Look-back entries see the index and `chars` as they stood before the batch,
 because phase 1 writes nothing and phase 2 runs before the first emit
@@ -383,20 +351,7 @@ recipient class (player, object or either), the combat bit and which end the row
 `this` and `filter` test. The test costs one read of the row and, for a row with
 a filter, one `chars` read.
 
-```mermaid
-flowchart TB
-  A["DamageDealt row: source a, recipient b, amount c, combat bit"] --> B{"c is 0?"}
-  B -->|yes: prevented, 603.2g| X["no match"]
-  B -->|no| C{"combat only and the row is not combat?"}
-  C -->|yes| X
-  C -->|no| D{"recipient class: player, object, either"}
-  D -->|"player: seat relation to the controller"| E["this and filter on the source, or on the recipient"]
-  D -->|object| E
-  E -->|pass| P{"per recipient and a leader for this recipient?"}
-  P -->|no| M["match: one TriggerPend per row"]
-  P -->|yes| G["continuation: adds its amount to the leader's"]
-  E -->|fail| X
-```
+![Matching one DamageDealt row against a damage trigger](img/08-trig-damage-match.svg)
 
 Three object tests are expressible: the source (any `this` and filter), the
 recipient (when the source is untested: "whenever this is dealt damage") and the
@@ -419,20 +374,7 @@ names the damaged player or the damaged object needs an event subject and refuse
 
 **Placement** (`control::trigger`, runs when the `Sba` frame is idle):
 
-```mermaid
-flowchart TB
-  A[("pending area")] --> B["next seat, APNAP"]
-  B --> C{"two or more?"}
-  C -->|yes| D["TriggerOrder decision"]
-  C -->|no| E["modes and targets"]
-  D --> E
-  E --> F{"legal targets?"}
-  F -->|no| G["drop the row"]
-  F -->|yes| H["push stack object"]
-  G & H --> I{"more seats?"}
-  I -->|yes| B
-  I -->|no| J["back to Sba frame"]
-```
+![Placing pending triggers by seat in APNAP order](img/08-trig-placement.svg)
 
 Seats are taken from the active seat in turn order (CR 603.3b). Modes and
 targets are chosen as the ability goes on the stack (CR 603.3c, 603.3d); a
@@ -603,19 +545,7 @@ list) none, so a routine id never reaches another kind's table.
 
 ### Incremental behaviour
 
-```mermaid
-stateDiagram-v2
-  [*] --> Absent
-  Absent --> Live: source enters zone
-  Absent --> Live: DelayedAdd
-  Live --> Live: subject changes
-  Live --> Pending: observe matches
-  Pending --> OnStack: TriggerPut
-  Pending --> [*]: no legal target
-  OnStack --> Live: state entry leaves stack
-  Live --> Absent: source leaves
-  Live --> Absent: DelayedEnd
-```
+![Life of a trigger record: absent, live, pending, on the stack](img/08-trig-life.svg)
 
 Presence depends on the source's zone, abilities, face-down status and
 phasing, or on a delayed record. A pull refreshes the entries of a slot whose
@@ -698,13 +628,7 @@ relinks for that slot.
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "gorge status of CR 603 ids (48 ids)"
-  x-axis ["follows", "partial", "deviates", "not-impl", "unknown", "no row"]
-  y-axis "rule ids" 0 --> 30
-  bar [27, 8, 1, 1, 10, 1]
-```
+![One square per gorge rule id over CR 603, coloured by status.](img/08-gorge-cr603.svg)
 
 | Engine | Where | Approach | Verdict | Evidence |
 |---|---|---|---|---|

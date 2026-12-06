@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="g1" viewBox="0 0 720 238" width="720" height="238" role="img" aria-label="gorge ids by group for casting and resolving: 607 linked abilities is the weakest, 4 of 23 ids follow"><title>gorge status of CR 601 to 608 ids, by group (bar length is the group's size)</title><style>.g1 text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.g1 .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.g1 .b{font-weight:600;font-size:13px}.g1 .s{font-weight:600}.g1 .wt{fill:#fff;font-size:12px;font-weight:700}.g1 .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.g1 .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.g1 .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.g1 .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.g1 .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.g1 .ah{fill:var(--svg-muted,#5d6570)}.g1 .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.g1 .ar{fill:#c9432c}.g1 .tr{fill:#c9432c;font-size:11px}.g1 .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.g1 .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.g1 .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.g1 .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.g1 .c1{fill:#2f6fd6}.g1 .c2{fill:#1f8a4c}.g1 .c3{fill:#b07d00}.g1 .c4{fill:#c9432c}.g1 .c5{fill:var(--svg-fg,#1c2128)}.g1 .g{fill:var(--svg-muted,#5d6570)}.g1 .a{fill:var(--svg-accent,#0b6e69)}.g1 .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.g1 .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.g1 .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.g1 .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.g1 .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.g1 .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.g1 .k3{stroke:#b07d00;stroke-width:2;fill:none}.g1 .k4{stroke:#c9432c;stroke-width:2;fill:none}.g1 .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.g1 .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.g1 .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.g1 .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.g1 .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.g1 .h1{stroke:#2f6fd6}.g1 .h2{stroke:#1f8a4c}.g1 .h3{stroke:#b07d00}.g1 .h4{stroke:#c9432c}.g1 .sm{font-size:10px}.g1 .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.g1 text{fill:#dde2e7}.g1 .mu{fill:#9aa3ad}.g1 .st{fill:#1c2126;stroke:#353c43}.g1 .ok{fill:#15302e;stroke:#5ec4bc}.g1 .lv{fill:#33280f}.g1 .q{fill:#33280f}.g1 .ln{stroke:#9aa3ad}.g1 .ah{fill:#9aa3ad}.g1 .axis{stroke:#353c43}.g1 .sep{stroke:#353c43}.g1 .null{stroke:#9aa3ad}.g1 .ci{stroke:#dde2e7}.g1 .c5{fill:#dde2e7}.g1 .g{fill:#9aa3ad}.g1 .a{fill:#5ec4bc}.g1 .gl{fill:#3a424a}.g1 .wt{fill:#fff}.g1 .pl{stroke:#9aa3ad}.g1 .ch{fill:#14181c;stroke:#353c43}.g1 .dl{stroke:#5ec4bc}.g1 .hol{fill:#14181c}.g1 .t1{fill:#1a2a45}.g1 .t2{fill:#16301f}.g1 .t3{fill:#33280f}.g1 .t4{fill:#3a1d17}.g1 .cl{fill:#9aa3ad}}.g1 .w-f{fill:#1f8a4c}.g1 .w-p{fill:#b07d00}.g1 .w-d{fill:var(--svg-bg,#ffffff);stroke:#c9432c;stroke-width:2}.g1 .w-n{fill:#c9432c}.g1 .w-u{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 45%,var(--svg-bg,#ffffff))}.g1 .w-x{fill:var(--svg-bg,#ffffff);stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:3 2}.g1 .w-r{fill:var(--svg-bg,#ffffff);stroke:var(--svg-muted,#5d6570);stroke-width:1.5}.g1 .sl{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.g1 .hi{fill:#2f6fd6}.g1 .lo{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 55%,var(--svg-bg,#ffffff))}.g1 .gd{stroke:var(--svg-rule,#dedbd4);stroke-width:1;stroke-dasharray:2 3}.g1 .hi-t{font-weight:700}@media (prefers-color-scheme: dark){.g1 .w-d{fill:#14181c}.g1 .w-x{fill:#14181c}.g1 .w-r{fill:#14181c}.g1 .w-u{fill:#4a525a}.g1 .lo{fill:#6b747d}.g1 .gd{stroke:#353c43}.g1 .sl{stroke:#4a525a}}</style>
+<defs><marker id="g1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="g1-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="20" y="18">gorge status of CR 601 to 608 ids, by group (bar length is the group's size)</text>
+<text class="s" x="58" y="59" text-anchor="end">601</text>
+<rect class="w-f" x="70.0" y="44" width="214.0" height="20" rx="2"/>
+<text class="wt" x="177.0" y="58" text-anchor="middle">15</text>
+<rect class="w-p" x="286.0" y="44" width="70.0" height="20" rx="2"/>
+<text class="wt" x="321.0" y="58" text-anchor="middle">5</text>
+<rect class="w-u" x="358.0" y="44" width="70.0" height="20" rx="2"/>
+<text class="s" x="393.0" y="58" text-anchor="middle">5</text>
+<text class="mu" x="444" y="59">15 of 25 ids follow (60%)</text>
+<text class="s" x="58" y="87" text-anchor="end">602</text>
+<rect class="w-f" x="70.0" y="72" width="199.6" height="20" rx="2"/>
+<text class="wt" x="169.8" y="86" text-anchor="middle">14</text>
+<rect class="w-u" x="271.6" y="72" width="41.2" height="20" rx="2"/>
+<text class="s" x="292.2" y="86" text-anchor="middle">3</text>
+<text class="mu" x="444" y="87">14 of 17 ids follow (82%)</text>
+<text class="s" x="58" y="115" text-anchor="end">605</text>
+<rect class="w-f" x="70.0" y="100" width="142.0" height="20" rx="2"/>
+<text class="wt" x="141.0" y="114" text-anchor="middle">10</text>
+<rect class="w-p" x="214.0" y="100" width="26.8" height="20" rx="2"/>
+<text class="wt" x="227.4" y="114" text-anchor="middle">2</text>
+<text class="mu" x="444" y="115">10 of 12 ids follow (83%)</text>
+<text class="s" x="58" y="143" text-anchor="end">606</text>
+<rect class="w-f" x="70.0" y="128" width="41.2" height="20" rx="2"/>
+<text class="wt" x="90.6" y="142" text-anchor="middle">3</text>
+<text class="mu" x="444" y="143">3 of 3 ids follow (100%)</text>
+<text class="s" x="58" y="171" text-anchor="end">607</text>
+<rect class="w-f" x="70.0" y="156" width="55.6" height="20" rx="2"/>
+<text class="wt" x="97.8" y="170" text-anchor="middle">4</text>
+<rect class="w-p" x="127.6" y="156" width="113.2" height="20" rx="2"/>
+<text class="wt" x="184.2" y="170" text-anchor="middle">8</text>
+<rect class="w-u" x="242.8" y="156" width="156.4" height="20" rx="2"/>
+<text class="s" x="321.0" y="170" text-anchor="middle">11</text>
+<text class="mu" x="444" y="171">4 of 23 ids follow (17%)</text>
+<text class="s" x="58" y="199" text-anchor="end">608</text>
+<rect class="w-f" x="70.0" y="184" width="271.6" height="20" rx="2"/>
+<text class="wt" x="205.8" y="198" text-anchor="middle">19</text>
+<rect class="w-p" x="343.6" y="184" width="41.2" height="20" rx="2"/>
+<text class="wt" x="364.2" y="198" text-anchor="middle">3</text>
+<text class="mu" x="444" y="199">19 of 22 ids follow (86%)</text>
+<rect class="w-f" x="20" y="213" width="13" height="13" rx="2"/><text x="39" y="224">follows</text>
+<rect class="w-p" x="103.19999999999999" y="213" width="13" height="13" rx="2"/><text x="122.2" y="224">partial</text>
+<rect class="w-u" x="186.39999999999998" y="213" width="13" height="13" rx="2"/><text x="205.4" y="224">unknown</text>
+</svg>

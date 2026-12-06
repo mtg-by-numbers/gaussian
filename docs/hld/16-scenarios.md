@@ -24,29 +24,7 @@ certification of [12](12-state-blob.md)'s differ.
 
 ### Context
 
-```mermaid
-flowchart LR
-  subgraph inputs[repo inputs]
-    PIN[("cr-ids.txt")]
-    RM[("rule maps")]
-    SC[("scenarios/*.scn")]
-    MP[("multiplayer.txt")]
-  end
-  subgraph gxs[gx-scenario]
-    DSL["dsl: parse"]
-    RUN["run: drive engine"]
-    LED["ledger: derive rows"]
-  end
-  ENG{{"Engine trait"}}
-  SC --> DSL --> RUN
-  ENG --> RUN
-  PIN --> RUN
-  RUN --> LED
-  PIN & RM & MP --> LED
-  LED --> TSV[(".spike/ledger.tsv")]
-  LED --> TK["tickets"]
-  DF["gx-oracle differ"] -.->|cert column| LED
-```
+![Context](img/16-context.svg)
 
 `run` calls the rules engine only through the `Engine` trait, so gaussian,
 the dry engine and later a reference-engine harness plug in alike. The differ
@@ -60,31 +38,7 @@ fail reads `n/a`.
 
 ### Flow: a scenario's lifecycle
 
-```mermaid
-flowchart TD
-  subgraph sources[four sources]
-    EX["CR example"]
-    RU["ruling"]
-    IM["corpus importer"]
-    FZ["fuzz repro"]
-  end
-  CV["converted test"] --> W
-  EX & RU & IM & FZ --> W["write .scn file"]
-  W --> P{"parses?"}
-  P -->|no| FIX["fix at line"]
-  FIX --> W
-  P -->|yes| CK{"static checks?"}
-  CK -->|no| FIX
-  CK -->|yes| R["run on engine"]
-  R --> O{outcome}
-  O -->|pass| L[("ledger row")]
-  O -->|fail| L
-  O -->|dry| L
-  L --> ST{"follows?"}
-  ST -->|no| T["ticket from template"]
-  ST -->|yes| G["merge gate keeps it"]
-  T --> W
-```
+![Flow: a scenario's lifecycle](img/16-flow-a-scenario-s-lifecycle.svg)
 
 A fuzz repro is minimised before it is written: the smallest setup and action
 list that still differs. Imported cases keep their external case id in the
@@ -639,28 +593,7 @@ Done when:
 
 **The run loop.**
 
-```mermaid
-flowchart TD
-  A["parse file"] --> B{"static checks"}
-  B -->|problems| INV["invalid"]
-  B -->|clean| C["engine setup"]
-  C -->|cannot run yet| NI["not-impl"]
-  C --> D{"next step"}
-  D -->|tape| E["queue result"]
-  D -->|action| F["engine apply"]
-  D -->|expect| G["engine observe"]
-  D -->|none left| K{"any differs?"}
-  E --> D
-  F -->|cannot run yet| NI
-  F --> H{"over budget?"}
-  H -->|yes| FAIL["fail"]
-  H -->|no| D
-  G --> D
-  K -->|yes| FAIL
-  K -->|no| U{"any unknown?"}
-  U -->|yes| DRY["dry"]
-  U -->|no| PASS["pass"]
-```
+![Algorithms](img/16-algorithms.svg)
 
 Static checks need no engine: every cited id exists at the pin, every seat is
 below `seats`, every handle is bound once in setup before use, every card name is
@@ -677,21 +610,7 @@ proves nothing: the ledger counts it as `dry`, and `bin/ledger` lists its reason
 
 **Ledger derivation**, per id at the pin, in CR order:
 
-```mermaid
-flowchart TD
-  I["CR id"] --> P{"proven passing cites?"}
-  P -->|none| M{"mechanism"}
-  M -->|definition| NA["n/a"]
-  M -->|deferred| DF["deferred"]
-  M -->|other| NI["not-impl"]
-  P -->|some| F{"any failing?"}
-  F -->|yes| PA["partial"]
-  F -->|no| MP{"multiplayer id?"}
-  MP -->|no| FO["follows"]
-  MP -->|yes| FS{"four-seat pass?"}
-  FS -->|yes| FO
-  FS -->|no| PA
-```
+![Algorithms](img/16-algorithms-2.svg)
 
 The rule-map reader is the same as `check.py`'s: a table whose header's first
 cell is `CR`, ids, ranges (`400.7a-400.7c`, `400.7a-c`) and comma lists, the
@@ -726,14 +645,7 @@ changed `.scn` file selects itself. `gx-ledger --affected <paths>` prints them.
 
 ### Word groups
 
-```mermaid
-flowchart LR
-  W["dsl/words/GROUP.rs"]:::key --> F[("WORD_GROUPS line")]
-  W --> D["Def field, e.g. def.token"]
-  W -.-> P["program/GROUP.rs"]
-  M["mutant/GROUP.rs"]:::key --> R[("groups! pair")]
-  M -.-> H["hook in file"]
-```
+![Word groups](img/16-word-groups.svg)
 
 A **word group** is the set of card-table words one file owns, and a **mutant
 group** the set of wrong engines one file owns. Each group lives in one file,
@@ -827,19 +739,7 @@ tables differ.
   `Priority` frame asks `control/turn_end.rs::ending` (turns lane; CR 725.1,
   725.2) before its pass count; the stub answers false, at no cost.
 
-```mermaid
-flowchart LR
-  T["tests / scenarios"] --> S["dsl/stmt.rs"]
-  S -->|"unknown word"| X["dsl/ext.rs EXT_GROUPS"]
-  X --> L["dsl/ext/cr2_k.rs"]
-  S --> E["Expect::Ext / Setup::Ext"]
-  E --> N["run/engine/ext.rs ext_lanes!"]
-  N --> K["ext/cr2_k.rs"]
-  A["engine call sites"] --> H["mutant/ext.rs ext_groups!"]
-  H -->|"active group only"| G["mutant/cr2_k.rs impl Hooks"]
-  O["gx-core step"] --> R["exec/route.rs"]
-  R --> F["exec/family.rs"]
-```
+![Word groups](img/16-word-groups-2.svg)
 
 ### Cost and allocation
 
@@ -853,13 +753,13 @@ flowchart LR
 | run on gaussian | the engine's transitions, at most `budget` | inside the engine: none in core crates; `scenario.load` at start ([14](14-speed-alloc.md)) |
 | read rule maps | every rules doc once, about 3,300 rows | tooling, unscoped |
 | derive the ledger | one pass over ids, one over results | tooling, unscoped |
-| whole corpus today | 4 files, 3,311 ids | under 0.1 s in a debug build |
+| whole corpus | 1,767 `.scn` files under `scenarios/`, <!--num ledger.ids-->3,329<!--/num--> ids, measured at `b0efcfb2f` (`find scenarios -name '*.scn'`) | the 4-file corpus ran in under 0.1 s in a debug build; not re-measured at this size |
 
 </details>
 
 Parsing and the ledger are tooling, so they allocate freely and never arm the
-checking allocator. A run arms only around the engine's `apply`, once gaussian
-implements the trait; today `DryEngine` allocates nothing.
+checking allocator. A run arms only around the engine's `apply`: `DryEngine` allocates nothing, and `CoreEngine` runs the real engine, which allocates
+nothing in core crates.
 
 ### Invariants
 
@@ -948,13 +848,7 @@ implements the trait; today `DryEngine` allocates nothing.
 
 </details>
 
-```mermaid
-xychart-beta
-  title "Ledger at the pin, dry engine (3,311 ids)"
-  x-axis ["follows", "partial", "not-impl", "n/a", "deferred"]
-  y-axis "CR ids" 0 --> 2800
-  bar [0, 0, 2762, 218, 331]
-```
+![CR ledger status counts: dry engine at the old pin, and with the engine now](img/16-ledger.svg)
 
-With only the dry engine nothing follows yet. The four scenarios above already
-show as `dry` against their ids.
+With only the dry engine nothing follows (top row). With `CoreEngine` the newest analytics row shows <!--num ledger.follows-->600<!--/num--> `follows`, <!--num ledger.partial-->90<!--/num--> `partial`
+and <!--num ledger.not-impl-->2,055<!--/num--> `not-impl` of <!--num ledger.ids-->3,329<!--/num--> ids (bottom row; `docs/hld/spec/analytics.json`, commit <!--num row.commit-->56138f5e7072<!--/num-->, <!--num row.date-->2026-12-01<!--/num-->).

@@ -30,13 +30,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "CR 806 to 811: rule ids each engine's source names"
-  x-axis ["gorge follows", "phase.rs cites", "XMage cites", "Forge cites"]
-  y-axis "rule ids" 0 --> 25
-  bar [5, 21, 0, 0]
-```
+![CR 806 to 811: rule ids each engine's source names: gorge follows 5, phase.rs cites 21, XMage cites 0, Forge cites 0.](img/806-811-multiplayer-variants-1.svg)
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|

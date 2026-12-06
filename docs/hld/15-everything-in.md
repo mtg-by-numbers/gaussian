@@ -47,29 +47,7 @@ by construction, because the engine poses only rules decisions.
 
 ### Context
 
-```mermaid
-flowchart LR
-  subgraph docs[rule maps]
-    D["deferred row"]
-    DF["definition row"]
-  end
-  subgraph plan[this doc]
-    LP["landing plan"]
-    RC[("reserved capacity")]
-  end
-  subgraph build[landing change]
-    T[("program tables")]
-    IR["IR constructs"]
-    OPS["ops and frames"]
-  end
-  FZ{"freeze test"}
-  L[("CR ledger")]
-  D --> LP --> RC --> OPS
-  LP --> T & IR
-  OPS & T & IR --> FZ
-  FZ -->|"additive only"| L
-  DF --> L
-```
+![Context](img/15-context.svg)
 
 A deferred row names its group here. The landing change draws only on reserved
 capacity, adds table rows and IR variants, and passes the freeze test; then its
@@ -78,13 +56,7 @@ them to `follows` ([16](16-scenarios.md)). The ledger has no `designed` status.
 
 ### Inventory
 
-```mermaid
-xychart-beta
-  title "Deferred and definition ids by group (365 total)"
-  x-axis ["Planechase", "Range", "2HG", "Teams", "Stickers", "Shared turns", "Archenemy", "Conspiracy", "Melee", "Subgames", "Formats", "Vanguard", "Attractions", "Ante", "Host", "definition"]
-  y-axis "CR ids" 0 --> 45
-  bar [40, 36, 32, 32, 31, 29, 27, 24, 21, 18, 13, 11, 9, 6, 2, 34]
-```
+![Deferred and definition ids by group: 365 ids, the team groups hold 150](img/15-inventory.svg)
 
 Grouped by mechanic, the 72 `out-of-scope` rows across 24 rules docs hold 365 ids;
 16 groups keep 331 of them `deferred`. The team groups (Range, 2HG, Teams, Shared
@@ -92,19 +64,7 @@ turns, Melee) hold 150 ids and share one hook, the seat's team field.
 
 ### Flow
 
-```mermaid
-flowchart TD
-  G["pick next group"] --> R["claim reservations"]
-  R --> H{"hook present<br/>since G0?"}
-  H -->|no| STOP["stop: amend 15"]
-  H -->|yes| A["add rows, IR, ops"]
-  A --> S["write scenarios"]
-  S --> F{"freeze test"}
-  F -->|"layout changed"| STOP
-  F -->|pass| GR{"golden replays<br/>unchanged?"}
-  GR -->|no| STOP
-  GR -->|yes| FL["flip ids to not-impl"]
-```
+![Flow](img/15-flow.svg)
 
 A landing that needs capacity this page did not reserve stops and amends this page
 first, so the reservation is visible before any record moves. Golden replays of
@@ -563,32 +523,14 @@ Each table is one group's whole plan. "Proves" scenarios cite their CR ids.
 
 **Team lookup** (every life, poison, active-player and opponent query):
 
-```mermaid
-flowchart LR
-  Q["query for seat s"] --> T[("seat s team")]
-  T --> C{"team == s?"}
-  C -->|yes| OWN["own cell"]
-  C -->|no| TM["team cell"]
-```
+![Algorithms](img/15-algorithms.svg)
 
 One byte load and a compare. With no team variant every seat's team is itself,
 so the branch always takes "own cell" and the existing behaviour is unchanged.
 
 **Subgame nest** (CR 730): three participants exchange messages.
 
-```mermaid
-sequenceDiagram
-  participant H as caller Nest
-  participant M as main store
-  participant S as subgame store
-  M->>H: decision Subgame
-  H->>S: start from seed
-  M->>M: libraries to held zone
-  H->>S: step until GameOver
-  S->>H: winners and origins
-  H->>M: apply SubgameEnd
-  M->>M: held to library, shuffle
-```
+![Algorithms](img/15-algorithms-2.svg)
 
 The caller owns `Nest`: an array of D stores and D `derived` buffers (D = 2 by
 default, one subgame deep; a deeper Shahrazad is a capacity stall until D is
@@ -671,16 +613,7 @@ from `alloc_scope!(nest)`, listed in the sign-off file, from a buffer pool.
 
 ## Card coverage by format
 
-```mermaid
-flowchart LR
-  OD[("Oracle card data")] --> OG["gx-front::ogram"]
-  OG -->|lowered| IR[("published IR")]
-  OG -->|refused| RF[("refusals.tsv")]
-  IR --> CP["gx-compile"] --> PG[("program")]
-  LG[("legality words")] --> FM["gx-prog::format"]
-  PG & FM --> LD["CR ledger<br/>per format"]
-  RF --> LD
-```
+![Card coverage by format](img/15-card-coverage-by-format.svg)
 
 Every Oracle card, every face, enters `gx-front::ogram`. Each card either lowers
 to the published IR or is refused with a kind (02's kinds plus `deferred`), and
@@ -702,14 +635,7 @@ facts are cloned per seed and the compiled program, which a game only reads,
 is handed back by each finished world to seat the next, so a seed after the
 first costs no re-link.
 
-```mermaid
-flowchart LR
-  L[("deck list<br/>by name")] --> R["resolve<br/>names.rs"]
-  R --> C["check and report<br/>playable.rs"]
-  C -->|every card compiles| K["link<br/>link.rs"]
-  K --> P["play<br/>four seats"]
-  C -->|blocked| W[("reasons ranked<br/>work list")]:::key
-```
+![Card coverage by format](img/15-card-coverage-by-format-2.svg)
 
 **Deck lists by name** (`gx-bench --decks <list>... [--play N] [--json <path>]`):
 a list is pasted text, `<count> <name>` per line, a `Commander` header before
@@ -754,15 +680,7 @@ stand-in line follows it: `stood in: N cards (commander: yes|no); playable:
 yes|no`, then the stand-ins as Oracle id pairs (blocked, stand-in, primary
 type), never names.
 
-```mermaid
-flowchart LR
-  B["blocked card<br/>release facts"] --> F{"compiling pool cards<br/>same primary type<br/>identity inside the commander's<br/>Commander-legal, not in the list"}
-  F --> P["pick: closest mana value,<br/>then lowest Oracle id"]:::key
-  F -->|none| X["no stand-in: type, identity<br/>list not playable"]
-  C["blocked commander"] --> E{"legendary creature,<br/>identity exactly the commander's"}
-  E --> P
-  E -->|none| X
-```
+![Card coverage by format](img/15-card-coverage-by-format-3.svg)
 
 The primary type is the first of land, creature, planeswalker, battle, artifact,
 enchantment, instant, sorcery that the card has (CR 903.5b singleton, 903.5c
@@ -880,27 +798,7 @@ Commander bans and the ante and restricted cards; Modern, Pioneer, Standard and
 Pauper are then subsets that need only their legality bits. Variants follow,
 Two-Headed Giant first.
 
-```mermaid
-gantt
-  title Toward everything in
-  dateFormat YYYY-MM-DD
-  axisFormat %b %d
-  section Engine
-  G0 hooks and freeze test   :g0, 2026-11-29, 7d
-  section Cards
-  Commander pool             :cm, 2026-11-29, 32d
-  Mostly playable            :milestone, 2026-12-31, 0d
-  Legacy and Vintage pool    :lv, 2027-01-01, 45d
-  Modern to Standard, Pauper :ms, after lv, 14d
-  section Variants
-  2HG and shared turns       :th, 2027-01-04, 28d
-  Planechase, Archenemy      :pa, after th, 28d
-  Vanguard, Conspiracy       :vc, after pa, 21d
-  Stickers, Attractions      :un, after vc, 28d
-  Ante, subgames             :as, after un, 21d
-  Range, team variants       :rt, after as, 28d
-  Grand Melee 16 seats       :gm, after rt, 35d
-```
+![Toward everything in: Commander first, then the other formats, then the variants](img/15-timeline.svg)
 
 G0 (2026-11-29) lands every hook this page names: the reserved bytes as carved
 fields with identity defaults, the zone blocks, the kind ordinals, the

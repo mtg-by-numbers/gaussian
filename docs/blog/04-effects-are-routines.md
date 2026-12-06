@@ -101,20 +101,7 @@ An illustration, not compiler output: a real lowering reads the life lost from t
 are 80 bytes. The suspension at pc 6 costs no heap: the pc and the three registers sit
 in the `Resolve` frame in the store ([Frames, not call stacks](06-frames.md)).
 
-```mermaid
-sequenceDiagram
-  participant Ex as exec
-  participant Act as act
-  participant Fr as Resolve frame
-  participant Seat
-  Ex->>Act: LOSE_LIFE per opponent
-  Act-->>Ex: applied in order
-  Ex->>Fr: save pc 6, registers
-  Fr->>Seat: decision: may draw?
-  Seat->>Fr: apply(yes)
-  Fr->>Ex: restart at pc 6
-  Ex->>Act: DRAW
-```
+![A routine suspends at a choice, keeps pc 6 and its registers in the Resolve frame, and restarts at pc 6 when the seat answers.](img/04-suspend.svg)
 
 ## Routines, not trees or command buffers
 
@@ -165,7 +152,7 @@ A refused card is not in the pool. There is no partial card, and no run-time
 "unimplemented" path. Refusal rows are counted per kind and per deferred group,
 so work is ordered by the cards it unlocks (15, Decisions).
 
-### Deferred groups and reserved opcodes
+### Deferred groups
 
 No group dominates: the largest are Planechase (40 ids), Range (36), 2HG and Teams (32
 each) and Stickers (31).
@@ -197,23 +184,10 @@ Source: 15 [Inventory](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c2
 16 groups keep 331 ids `deferred` (with 34 `definition` ids, 365 in all). Nothing
 is out of scope forever (D23).
 
-<details>
-<summary>Full numbers: deferred groups and reserved opcodes, 8 rows</summary>
+The opcodes once held for these groups (0xC0 to 0xFF, eight per group) were released to ordinary
+growth; the groups now wait on a second op page ([What it lowers to](03-what-it-lowers-to.md), D27).
 
-| Opcodes | Held for |
-|---|---|
-| 0xC0 to 0xC7 | stickers and tickets |
-| 0xC8 to 0xCF | ante |
-| 0xD0 to 0xD7 | subgames |
-| 0xD8 to 0xDF | Planechase |
-| 0xE0 to 0xE7 | Archenemy |
-| 0xE8 to 0xEF | Attractions and Contraptions |
-| 0xF0 to 0xF7 | Conspiracy and hidden agenda |
-| 0xF8 to 0xFF | Grand Melee, teams, unassigned |
-
-</details>
-
-A group lands only in capacity reserved now: opcodes, event kinds 96 to 127,
+A group lands only in capacity reserved now: event kinds 96 to 103 and 120 to 127 (D24),
 zone numbers and store records. Landing changes no existing record format, and
 golden replays of games that do not use the group must keep their chain hashes
 (15, Flow).

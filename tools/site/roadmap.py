@@ -27,6 +27,7 @@ live roadmap (tools/site/build.py), never committed.
   python3 tools/site/roadmap.py            write the SVG and the table
   python3 tools/site/roadmap.py --check    exit 1 if either is stale or a count is typed
 """
+import collections
 import datetime as dt
 import html
 import json
@@ -276,7 +277,45 @@ def measures(data, live=None):
 
 
 TYPED = re.compile(r"\b\d[\d,]*(?:\s+to\s+\d[\d,]*)?\s+of\s+\d[\d,]*\b")
+BASELINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "roadmap-typed-baseline.json")
+# what is not a count: an issue or pull request (#2249), a rule number (CR 702.19c, 707.4), a commit, a day (Dec 04)
+NOT_COUNT = re.compile(r"#\d+|\bCR\s+[\d.]+\w*|\b[0-9a-f]{9,}\b|\b(?:Nov|Dec|Jan)\s+\d+|\b\d+\.\d+\w*")
+NUMBER = re.compile(r"(?<![\w.])\d[\d,]*(?![\w.]*\d)")
 ROW_ID = re.compile(r"^[A-Z][A-Z0-9-]*$")
+
+
+def typed_numbers(measure):
+    """The numbers typed into a row's judgement text (`measure`), as written: no issue, rule or commit number."""
+    return sorted(n.rstrip(",") for n in NUMBER.findall(NOT_COUNT.sub(" ", measure or "")))
+
+
+def typed_problems(data, baseline=None):
+    """A ratchet on typed numbers: a row that is not done may hold only the numbers its entry in
+    tools/site/roadmap-typed-baseline.json lists (what was typed when the check began, until a source can
+    feed it); a new typed number fails, and an entry the row no longer needs is stale. Never add a line:
+    read the count from a source with `from`, or declare `measure_source`."""
+    if baseline is None:
+        baseline = json.load(open(BASELINE)) if os.path.exists(BASELINE) else {}
+    out, rows = [], set()
+    for s in data["sections"]:
+        for r in s["rows"]:
+            rid = r.get("id", "")
+            rows.add(rid)
+            if r["state"] == "done":
+                continue
+            have = collections.Counter(typed_numbers(r.get("measure")))
+            allowed = collections.Counter(baseline.get(rid, []))
+            if r.get("measure_source"):
+                have = collections.Counter()
+            for n in sorted((have - allowed).elements()):
+                out.append(f"row {rid}: the number {n!r} is typed into `measure`; read it from a source with `from` "
+                           "(tools/site/roadmap_sources.py), or name where it was counted in `measure_source`")
+            for n in sorted((allowed - have).elements()):
+                out.append(f"row {rid}: baseline number {n!r} is no longer typed; stale, remove it from "
+                           "tools/site/roadmap-typed-baseline.json")
+    out += [f"baseline row {rid}: no such row; stale, remove it from tools/site/roadmap-typed-baseline.json"
+            for rid in sorted(set(baseline) - rows)]
+    return out
 
 
 def problems(data):
@@ -351,7 +390,8 @@ def main():
         st = manifest.stale(entries)
         for x in st:
             print(f"roadmap: {x}")
-        bad = (problems(json.load(open(DATA))) + milestone_problems(json.load(open(DATA)))
+        bad = (problems(json.load(open(DATA))) + typed_problems(json.load(open(DATA)))
+               + milestone_problems(json.load(open(DATA)))
                + link_problems(json.load(open(DATA))))
         for x in bad:
             print(f"roadmap: docs/roadmap.json: {x}")

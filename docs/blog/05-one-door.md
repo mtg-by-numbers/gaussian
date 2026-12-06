@@ -23,42 +23,26 @@ and the size test
 
 ## The budget
 
-The doc ledger in 01 totals 63,616 B at four seats. The ledger-v2 pass (#220)
-resized the pools from worst-case four-seat Commander cases, and the code's size
-test pins 108,544 B at four seats and 172,032 B at eight, 22,528 B under the
-128 KB ceiling of D17. The docs write-back of ledger v2 had not merged at this
-pin, so the two disagree until it does.
+The store is a byte ledger, one row per region, and the size test holds the total: 129,728 B at four
+seats (640 slots) and 258,560 B at eight, 1,344 B under the 128 KB ceiling of D17 at four seats
+(measured at 1f5d0c29c; the article's pin had 108,544 B, and the ledger has grown since, [01](../hld/01-store-identity-zones.md)).
 
-**Since this pin:** ledger v2 finished in #231. The store has 640 slots at four
-seats and totals 122,496 B, 8,576 B under the ceiling, and 244,032 B at eight
-seats; the table below shows the sizes at the pin. The current ledger is in
-[01](../hld/01-store-identity-zones.md).
-
-<figure class="bars">
-<div class="bar hi"><span>mark buffer</span><span class="t"><i style="--v:1.000"></i><b>44,736 B</b></span></div>
-<div class="bar hi"><span>slots</span><span class="t"><i style="--v:0.732"></i><b>32,768 B</b></span></div>
-<div class="bar"><span>LKI</span><span class="t"><i style="--v:0.138"></i><b>6,160 B</b></span></div>
-<div class="bar"><span>pending</span><span class="t"><i style="--v:0.086"></i><b>3,864 B</b></span></div>
-<div class="bar"><span>ce records</span><span class="t"><i style="--v:0.080"></i><b>3,600 B</b></span></div>
-<div class="bar"><span>control</span><span class="t"><i style="--v:0.070"></i><b>3,136 B</b></span></div>
-<div class="bar"><span>all others</span><span class="t"><i style="--v:0.319"></i><b>14,280 B</b></span></div>
-<figcaption>The undo mark buffer and the slots hold 77,504 of the store's 108,544 bytes at four seats.</figcaption></figure>
+![The undo mark buffer and the slots hold 67% of the four-seat store's 129,728 bytes (measured at 1f5d0c29c).](img/05-budget.svg)
 
 Source: `STORE_ROWS` in `layout_store.rs`; every row is a ledger row, in ledger
 order, at its ledger size (D8).
 
 <details>
-<summary>Full numbers: the budget, 7 rows</summary>
+<summary>Full numbers: the budget, 6 rows</summary>
 
 | Row | Bytes, 4 seats | Why it is this size |
 |---|---:|---|
-| slots | 32,768 | 512 slots x 64 B, one cache line per object; S scales with seats |
-| mark buffer | 44,736 | prior bytes since the newest open undo mark; a 99-card shuffle under `Undo` must fit (01 measured 3,208 B for one shuffle, 104 B per zone move) |
-| LKI | 6,160 | last known information, freed by reference count (D17) |
+| slots | 40,960 | 640 slots x 64 B, one cache line per object; S scales with seats |
+| mark buffer | 45,600 | prior bytes since the newest open undo mark; a 99-card shuffle under `Undo` must fit (01 measured 3,208 B for one shuffle, 104 B per zone move) |
+| LKI | 6,928 | last known information, freed by reference count (D17), plus 1,288 B of spill pool |
 | pending | 3,864 | triggered abilities waiting for the stack: a board wipe with several death triggers each |
-| ce records | 3,600 | continuous effects from resolutions (611.2) |
-| control | 3,136 | the control header, the 40-byte turn plan and the frame byte stack ([Frames, not call stacks](06-frames.md)) |
-| padding | 92 | hot regions start on 64-byte lines; no byte is implicit padding |
+| ce records | 4,504 | continuous effects from resolutions (611.2) |
+| control | 3,912 | the control header, the 56-byte turn plan and the frame byte stack ([Frames, not call stacks](06-frames.md)) |
 
 </details>
 

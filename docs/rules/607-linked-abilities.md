@@ -12,22 +12,7 @@ keying by the pair makes those cases separate by construction. Mechanism:
 
 ## Mechanism
 
-```mermaid
-flowchart LR
-  subgraph prog[program]
-    D[card definition]
-  end
-  subgraph store
-    LR[(linked-ability records)]
-    ES[(exile sets)]
-  end
-  D -.-> W & R
-  W[LinkSet event] --> LR
-  X[tagged ZoneMove] --> ES
-  R[reading ability] --> LR
-  LR -- exile set --> ES
-  Z[incarnation bump] -. stale key .-> LR
-```
+![Flow for CR 607 from card definition to incarnation bump: 7 boxes, coloured steps, decisions and stores.](img/607-linked-abilities-1.svg)
 
 In the card definition, ability 2 writes linked-ability id 7 and ability 3 reads
 it. A record holds the owner ObjRef, the instance and a value; a value may name an

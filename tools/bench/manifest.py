@@ -225,6 +225,7 @@ WORKLOAD = re.compile(r"^\s?-?(?:objects?|cards?|seats?|games?|turns?|permanents
 ESTIMATE = re.compile(r"\b(?:about|roughly|around|an estimate|estimated?|by design)\b|~", re.I)
 SENTENCE = re.compile(r"[.;!?](?=\s|$)")
 MEASURED_AT = re.compile(r"measured at\s*(?:`|<code>)?[0-9a-f]{7,40}\b", re.I)
+PIN = re.compile(r"<!-- pin \S+ \S+(?: \S+)? -->[^<]*<!-- /pin -->")
 SUFFIX = re.compile(r"^(?:\s?(KB|MB|GB|B)\b|(k|M|G|x|%))")
 
 
@@ -331,8 +332,9 @@ def tokens(text):
 def units(text):
     """The page as units of text: (anchor, text, bench-bearing, kind, generated). A paragraph, a list
     item, a table cell (bench-bearing by its own text, its column header or its row label), a chart
-    block, a heading. `generated` is True inside a `<!-- gen:... -->` block."""
-    lines = text.splitlines()
+    block, a heading. `generated` is True inside a `<!-- gen:... -->` block. A number inside a pin
+    comment pair (tools/bench/prose_pins.py) is read out: `pins.check()` holds it to docs/bench/history.json."""
+    lines = PIN.sub(" ", text).splitlines()
     bench = bench_re()
     anchor, out, i, gen = "", [], 0, False
 

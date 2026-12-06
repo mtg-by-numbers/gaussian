@@ -10,17 +10,7 @@ Terms: [glossary](../glossary.md).
 
 ## Mechanism
 
-```mermaid
-flowchart LR
-  K["keyword bits in chars signature:<br/>deathtouch, double strike, first strike,<br/>lifelink, trample, trample over PW,<br/>banding, wither, infect"] --> CD[CombatDamage frame]
-  K --> DD[DEAL_DAMAGE results stage]
-  CD -->|"first strike, double strike"| P[participants: snapshot, 510.4]
-  CD -->|"trample, deathtouch"| B[amount bounds: lethal first]
-  CD -->|banding| A[which seat assigns]
-  DD -->|lifelink| GL[GainLife]
-  DD -->|"wither, infect"| CT[AddCounters -1/-1 or poison]
-  DD -->|deathtouch| DT[DEATHTOUCHED flag, then 704.5h]
-```
+![Flow for CR 702 from keyword bits in chars signature: deathtouch, double strike, first strike, lifelink, trample, trample over PW, banding, wither, infect to DEATHTOUCHED flag, then 704.5h: 9 boxes, coloured steps, decisions and stores.](img/702-a-combat-damage-1.svg)
 
 | Facet | Read | Written |
 |---|---|---|

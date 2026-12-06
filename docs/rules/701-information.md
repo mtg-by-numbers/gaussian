@@ -12,17 +12,7 @@ determinisation read, so information is a facet like any other. Mechanisms:
 
 ## Mechanism
 
-```mermaid
-flowchart LR
-  OP[SCRY op] -->|act| LA[LookAt top N]
-  LA --> KN[(KNOWN)]
-  OP --> CH{Choose: top or bottom}
-  CH -->|permutation| LO[LibraryOrder]
-  LO --> KN
-  KN -.->|read| SV[seat_view]
-  SH[search ends] --> SF[Shuffle]
-  SF -->|clears| KN
-```
+![Flow for CR 701 from SCRY op to Shuffle: 8 boxes, coloured steps, decisions and stores.](img/701-information-1.svg)
 
 Each event goes through `act`: replacements first, then `emit`, then triggers.
 `LookAt` adds the looking seat to the `KNOWN` mask of the N cards; the

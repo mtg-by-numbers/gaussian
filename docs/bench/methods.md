@@ -5,16 +5,7 @@ What each bench measures, how it is counted, and every number behind [how fast i
 ## How a number is taken
 
 
-```mermaid
-flowchart LR
-  B["gx-bench binary<br/>setup, then n units"] --> S["run at n_small"]
-  B --> L["run at n_large"]
-  S --> C[("Callgrind Ir<br/>D1, LL misses")]
-  L --> C
-  C --> D["difference<br/>per unit"]
-  D --> J[("bench.json")]
-  J --> P["page.py<br/>results, comparison"]
-```
+![How a bench number is taken: the gx-bench binary runs at n_small and n_large, Callgrind counts both, the difference per unit goes to bench.json, and page.py lays out the results](img/flow-how-a-number-is-taken.svg)
 
 Each bench is a plain function in `crates/gx-bench`: it builds its setup, then runs its measured
 body n times under the armed checking allocator. `tools/bench/run.py` runs it at two counts and
@@ -81,12 +72,7 @@ Each group below shows the loop it measures; its fold holds every bench with its
 
 One move of a game and the rules work it sets off.
 
-```mermaid
-flowchart LR
-  D{"decision posed"} -->|"apply entry 0"| E["events emitted"]
-  E --> S["step: state-based actions"]
-  S -->|"next decision"| D
-```
+![Playing: a decision is posed, entry 0 is applied, events are emitted, state-based actions step, and the next decision is posed](img/flow-playing-loop.svg)
 
 <details>
 <summary>Full numbers: the 7 benches of playing a game, what each stands for, 4 and 8 seats</summary>
@@ -107,16 +93,7 @@ flowchart LR
 
 What a search pays to explore moves without playing them for real.
 
-```mermaid
-flowchart LR
-  R{"priority root"} --> M["open mark"]
-  M --> A["apply one action"]
-  A --> B["roll back"]
-  B -->|"search_mark"| R
-  R --> F[("fork: copy")]
-  F --> A2["apply one action"]
-  A2 -->|"search_fork: drop"| R
-```
+![Searching: from a priority root, open a mark, apply one action and roll back (search_mark), or fork a copy, apply one action and drop the copy (search_fork)](img/flow-searching-loop.svg)
 
 <details>
 <summary>Full numbers: the 4 benches of searching, what each stands for, 4 and 8 seats</summary>
@@ -134,14 +111,7 @@ flowchart LR
 
 The engine's own upkeep: undo records and the `derived` characteristics.
 
-```mermaid
-flowchart LR
-  M["open mark"] --> E["emit k events"]
-  E --> B["roll back"]
-  B -->|"per event"| M
-  T["tap one"] --> P["pull chars"]
-  P -->|"derive_dirty1"| T
-```
+![Bookkeeping: open a mark, emit k events and roll back, per event; tap one permanent and pull its characteristics, per derive_dirty1](img/flow-bookkeeping-loop.svg)
 
 <details>
 <summary>Full numbers: the 5 benches of bookkeeping, what each stands for, 4 and 8 seats</summary>
@@ -160,11 +130,7 @@ flowchart LR
 
 Turning a game into bytes and back.
 
-```mermaid
-flowchart LR
-  S[("store")] -->|"encode"| X[("blob bytes")]
-  X -->|"decode"| C[("second store")]
-```
+![Import: encode a store to blob bytes, decode them into a second store](img/flow-import.svg)
 
 <details>
 <summary>Full numbers: the 1 benches of import and export, what each stands for, 4 and 8 seats</summary>
@@ -331,7 +297,7 @@ Each number is `(Ir(n_large) - Ir(n_small)) / (n_large - n_small)` per unit; spr
 
 Callgrind counts every iteration of a `rep movs` or `rep stos` copy as an instruction, while the hardware counter counts the instruction about once, so copy-heavy benches (`fork`, `search_fork`, each restore copy) read far higher under Callgrind. Cheaper probe at four seats: mark and rollback under Callgrind, fork and discard under the hardware counter. Neither backend is wall time.
 
-![Four seats: Callgrind Ir and perf instructions:u: fork Ir 52,332; fork perf 7,254; search_mark Ir 16,637; search_mark perf 23,405; search_fork Ir 60,345; search_fork perf 16,900](img/four-seats-callgrind-ir-and-perf-instructions-u.svg)
+![Four seats: Callgrind Ir and perf instructions:u: fork perf instructions:u 7,254, Callgrind Ir 52,332; search_mark perf instructions:u 23,405, Callgrind Ir 16,637; search_fork perf instructions:u 16,900, Callgrind Ir 60,345](img/four-seats-callgrind-ir-and-perf-instructions-u.svg)
 
 ### What a fork copies
 
@@ -346,17 +312,17 @@ A fork copies the store and `derived` and never `Scratch` ([14](../hld/14-speed-
 
 One action tried at a main-phase priority decision: open an undo mark, `apply` to the next decision, roll back and re-pose; against copying the game to a second buffer, `apply` there, and dropping it.
 
-![Instructions per action tried: mark 4 seats 16,637; fork 4 seats 60,345; mark 8 seats 18,611; fork 8 seats 132,628](img/instructions-per-action-tried.svg)
+![Instructions per action tried: 4 seats mark 16,637, fork 60,345; 8 seats mark 18,611, fork 132,628](img/instructions-per-action-tried.svg)
 
 ### Undo per event
 
 Open a mark, emit k events, roll back; per event, four seats.
 
-![Instructions per event under one mark: k = 1 1,019; k = 16 497; k = 256 566](img/instructions-per-event-under-one-mark.svg)
+![Instructions per event under one mark: k = 1 per event 1,019; k = 16 per event 497; k = 256 per event 566](img/instructions-per-event-under-one-mark.svg)
 
 ### Four seats against eight
 
-![Instructions per unit by seat count: transition 4 seats 6,769; transition 8 seats 5,745; legal 4 seats 2,111; legal 8 seats 2,097](img/instructions-per-unit-by-seat-count.svg)
+![Instructions per unit by seat count: transition 4 seats 6,769, 8 seats 5,745; legal 4 seats 2,111, 8 seats 2,097](img/instructions-per-unit-by-seat-count.svg)
 
 ### Where `search_mark` spends its instructions (4 seats)
 
@@ -482,15 +448,7 @@ From [`bench-search-sim.json`](../hld/spec/bench-search-sim.json) (assembled by 
 
 A search explores moves without playing them. One **search sim** is the unit of that work, the same on every engine:
 
-```mermaid
-flowchart LR
-  R{"root decision"} --> C[("make child")]
-  C --> A["apply root action"]
-  A --> P["roll out D"]
-  P --> L["read leaf"]
-  L --> X["drop child"]
-  X -->|"next sim"| R
-```
+![One search sim: from the root decision make a child (mark, or fork), apply the action, roll out D decisions, read the leaf, roll back or discard, then the next sim](img/flow-search-sim.svg)
 
 <details>
 <summary>Full table: what one search sim is, 8 rows</summary>
@@ -678,24 +636,7 @@ Where one simulation at D = 8 spends its instructions, from Callgrind self cost 
 
 #### gaussian, child by mark
 
-```mermaid
-flowchart LR
-  S0["make child"]
-  S1["advance the game"]
-  S2["SBA and triggers"]
-  S3["view or cache refresh"]
-  S4["legal option generation"]
-  S5["policy read"]
-  S6["undo and savepoints"]
-  S7["read leaf"]
-  S0 --> S1
-  S1 --> S2
-  S2 --> S3
-  S3 --> S4
-  S4 --> S5
-  S5 --> S6
-  S6 --> S7
-```
+![The path of gaussian mark, stage by stage, D = 8: make child 0.0%, advance the game 35.4%, SBA and triggers 2.7%, view or cache refresh 29.4%, legal option generation 14.3%, policy read 1.6%, undo and savepoints 16.5%, read leaf 0.0%](img/the-path-of-gaussian-mark-stage-by-stage-d-8.svg)
 
 <details>
 <summary>Full numbers: gaussian, child by mark, 8 rows</summary>
@@ -715,24 +656,7 @@ flowchart LR
 
 #### gaussian, child by fork
 
-```mermaid
-flowchart LR
-  S0["make child"]
-  S1["advance the game"]
-  S2["SBA and triggers"]
-  S3["view or cache refresh"]
-  S4["legal option generation"]
-  S5["policy read"]
-  S6["undo and savepoints"]
-  S7["read leaf"]
-  S0 --> S1
-  S1 --> S2
-  S2 --> S3
-  S3 --> S4
-  S4 --> S5
-  S5 --> S6
-  S6 --> S7
-```
+![The path of gaussian fork, stage by stage, D = 8: make child 36.3%, advance the game 27.4%, SBA and triggers 2.2%, view or cache refresh 18.8%, legal option generation 12.8%, policy read 1.5%, undo and savepoints 1.1%, read leaf 0.0%](img/the-path-of-gaussian-fork-stage-by-stage-d-8.svg)
 
 <details>
 <summary>Full numbers: gaussian, child by fork, 8 rows</summary>
@@ -752,24 +676,7 @@ flowchart LR
 
 #### gaussian, child by mark, automatic payment
 
-```mermaid
-flowchart LR
-  S0["make child"]
-  S1["advance the game"]
-  S2["SBA and triggers"]
-  S3["view or cache refresh"]
-  S4["legal option generation"]
-  S5["policy read"]
-  S6["undo and savepoints"]
-  S7["read leaf"]
-  S0 --> S1
-  S1 --> S2
-  S2 --> S3
-  S3 --> S4
-  S4 --> S5
-  S5 --> S6
-  S6 --> S7
-```
+![The path of gaussian mark, automatic payment, stage by stage, D = 8: make child 0.0%, advance the game 37.3%, SBA and triggers 2.6%, view or cache refresh 29.1%, legal option generation 13.2%, policy read 1.5%, undo and savepoints 16.2%, read leaf 0.0%](img/the-path-of-gaussian-mark-automatic-payment-stage-by-stage-d.svg)
 
 <details>
 <summary>Full numbers: gaussian, child by mark, automatic payment, 8 rows</summary>
@@ -789,22 +696,7 @@ flowchart LR
 
 #### dirac, child by fork, every decision posed
 
-```mermaid
-flowchart LR
-  S0["make child"]
-  S1["advance the game"]
-  S2["SBA and triggers"]
-  S3["view or cache refresh"]
-  S4["legal option generation"]
-  S5["policy read"]
-  S7["read leaf"]
-  S0 --> S1
-  S1 --> S2
-  S2 --> S3
-  S3 --> S4
-  S4 --> S5
-  S5 --> S7
-```
+![The path of dirac, stage by stage, D = 8: make child 3.6%, advance the game 16.5%, SBA and triggers 44.7%, view or cache refresh 5.3%, legal option generation 28.6%, policy read 1.2%, read leaf 0.1%](img/the-path-of-dirac-stage-by-stage-d-8.svg)
 
 <details>
 <summary>Full numbers: dirac, child by fork, every decision posed, 8 rows</summary>
@@ -1198,13 +1090,20 @@ the command that re-makes it; each generated page ends with that provenance.
 
 How each number is kept:
 
+<details>
+<summary>Full table: number audit, 7 rows</summary>
+
 | Kind | Kept by | Check |
 |---|---|---|
 | bench pages ([how fast](methods.md#how-a-number-is-taken), [methods and data](methods.md)) | `tools/bench/page.py` from the four JSON files | `page.py --check` |
 | [article 09](../blog/09-search-copy-undo-playout.md), [article 11](../blog/11-anatomy-of-a-reference-server.md) | `tools/bench/article_charts.py`, into `<!-- gen:... -->` blocks and `docs/blog/img/` | `article_charts.py --check`, run by `page.py --check`; it also fails when a design page no longer states a constant the article quotes |
+| [policy cost](../policy-cost.md) | `tools/bench/policy_cost_page.py` from [`bench-policy-cost.json`](../hld/spec/bench-policy-cost.json) (a `policy_cost.py` run, adopted with `--publish`), into `<!-- gen:... -->` blocks and `docs/img/policy-cost.svg` | `policy_cost_page.py --check`, run by `page.py --check` |
+| a baseline row quoted in prose or an article | a `pin` comment pair around the value (syntax in the docstring of `tools/bench/prose_pins.py`), checked against [`history.json`](history.json); `now` pins are rewritten by `page.py` | `prose_pins.py --check`, run by `page.py --check` |
 | [analytics](../analytics.md), [roadmap](../roadmap.md) | `tools/analytics/analytics.py`, `tools/site/roadmap.py` (the speed measure through a `from` rule) | their own `--check` |
 | a number on any other page under `docs/` | its author | `page.py --check`: beside a bench name or the word "instructions" it must be a manifest value, or its line must say `measured at <commit>` |
 | the whole set | `python3 tools/bench/refresh.py` at one commit | every file it writes must name the same commit and build, and the binary measured must be the one it built |
+
+</details>
 
 ### Not re-measured, and why
 

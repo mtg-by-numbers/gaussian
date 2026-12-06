@@ -4,18 +4,7 @@ An encoder turns what one seat may know into fixed-layout rows of numbers for an
 evaluator. It is a plug-in: named, described by a schema whose hash a net file
 carries, and resolved by that name and hash before a net reads a single row.
 
-```mermaid
-flowchart LR
-  G[("store at a decision")]:::store --> V["seat view"]
-  V --> E["encoder"]:::key
-  R[("registry")]:::data -.->|by name| E
-  E --> B[("blocks:<br/>rows of i32")]:::data
-  B --> EV["evaluator"]
-  H[("net header:<br/>name, hash")]:::data --> C{"resolve"}
-  R -.-> C
-  C -->|ok| EV
-  C -->|refused| X["net not loaded"]
-```
+![overview](img/22-overview.svg)
 
 | Part | Where | What it is |
 |---|---|---|
@@ -35,19 +24,7 @@ the [glossary](../glossary.md).
 
 ### The contract
 
-```mermaid
-flowchart TB
-  subgraph seat[What a seat may read]
-    SV["SeatView"] --> SE["SeatEncoder"]:::key
-  end
-  subgraph all[Analysis only]
-    BD["Board"] --> HE["HiddenEncoder"]
-  end
-  BD -->|projected| SV
-  SE --> O[("Out: cells, row counts")]:::data
-  SE --> OP[("option rows")]:::data
-  HE --> O
-```
+![The contract](img/22-the-contract.svg)
 
 | Call | Writes | Refuses |
 |---|---|---|
@@ -146,16 +123,7 @@ new version and a new hash.
 
 ### Registry and resolve
 
-```mermaid
-flowchart LR
-  H[("name, hash,<br/>for a seat?")]:::data --> K{"name known?"}
-  K -->|no| U["Unknown"]
-  K -->|yes| M{"hash equal?"}
-  M -->|no| X["HashMismatch"]
-  M -->|yes| S{"hidden and<br/>for a seat?"}
-  S -->|yes| D["HiddenForSeat"]
-  S -->|no| OK["the encoder"]:::key
-```
+![Registry and resolve](img/22-registry-and-resolve.svg)
 
 A `Registry` is a value, never a global: the edge that owns it (a server, a search
 driver, a test) builds it and hands it on. `register_seat` and `register_hidden` refuse
@@ -188,16 +156,7 @@ element kind under `gxenc/2`.
 
 ### Conformance kit
 
-```mermaid
-flowchart LR
-  P[("real position")]:::store --> A["encode seat s"]
-  P --> PM["permute others'<br/>hidden cards"]
-  PM --> B["encode seat s"]
-  A --> Q{"same bytes?"}:::key
-  B --> Q
-  Q -->|no| F["fail: a leak"]
-  PM --> RS["restore store"]
-```
+![Conformance kit](img/22-conformance-kit.svg)
 
 `gx_encode::kit` is public test support. It first checks that the test binary installed
 the checking allocator (one allocation must be counted). Then, for every seat of a

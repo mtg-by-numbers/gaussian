@@ -2,16 +2,7 @@
 
 Two engines play the same deal in lockstep only if they pose every decision in the same words. This page is that wording: the codes every adapter writes, the order of options, what a parity run compares, and how a difference between two engines is classified before anyone writes code. Conformance fixtures pin it, and both adapters must pass them.
 
-```mermaid
-flowchart LR
-  D{"engines differ"} -->|"same choice, other wording"| Q["question shape"]
-  D -->|"one cannot reach it"| C["capability gap"]
-  D -->|"one is wrong"| R["rules disagreement"]
-  Q --> A["fix both adapters"]:::key
-  C --> V["fix that driver"]
-  R --> E["fix wrong engine"]
-  F[("decisions.tsv")]:::data -.->|pins| A
-```
+![overview](img/27-overview.svg)
 
 Terms: [glossary](../glossary.md). The byte-level reference is the module docs of [`gx_oracle::canon`](../../crates/gx-oracle/src/canon.rs) and [`gx_oracle::trace`](../../crates/gx-oracle/src/trace.rs); this page says what those codes mean between engines and how they change. gaussian leads a lockstep run; gorge follows it decision by decision ([26 policies](26-policies.md#canonical-decisions), [State encoding](../state-encoding.md#the-canonical-decision-encoding)).
 
@@ -148,15 +139,7 @@ Within one decision, the order therefore follows the code: act first, then `a`, 
 
 ## What a run compares
 
-```mermaid
-flowchart LR
-  L["gaussian leads"] -->|"D, S, B, E, X"| T[("leader trace")]:::data
-  L -->|"M, R side data"| T
-  T -->|"answers, payments, shuffles"| F["gorge follows"]
-  F --> U[("follower trace")]:::data
-  T --> P{"parity.py"}:::key
-  U --> P
-```
+![What a run compares](img/27-what-a-run-compares.svg)
 
 A parity run compares the **pair stream** of each game: its `D`, `S`, `B`, `E` and `X` records in file order. Everything else is **side data**: read by game and record index, never part of the stream, never in the rolling digest (`D`, `S` and `E` only). The record grammar is [`trace.rs`](../../crates/gx-oracle/src/trace.rs); the classes are [`parity.py`](../../tools/xengine/parity/parity.py)'s.
 
@@ -236,14 +219,7 @@ The rows were seeded from the golden options vectors and the cases #2560, #2566,
 
 The contract changes in one pull request that carries all of it, or not at all.
 
-```mermaid
-flowchart LR
-  S["spec row"] --> X[("decisions.tsv")]:::data
-  X --> G["gaussian adapter"]
-  X --> O["gorge adapter"]
-  G --> P["one pull request"]:::key
-  O --> P
-```
+![Versioning](img/27-versioning.svg)
 
 
 1. **This page**: the code, the question-shape row, or the gap it closes.

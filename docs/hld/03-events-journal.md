@@ -2,10 +2,10 @@
 
 Every write to the store is one 16-byte event passed to `emit`, which journals it, folds it and dirties what it wrote. This page is the single event catalogue and owns the four-phase batch contract.
 
-<div class="stats"><div class="stat"><span class="stat-q">Event kinds in use</span><span class="stat-v">81</span><span class="stat-u">each with its write-set</span></div><div class="stat"><span class="stat-q">Event size</span><span class="stat-v">16</span><span class="stat-u">bytes</span></div><div class="stat"><span class="stat-q">Ordinary kinds, at most</span><span class="stat-v">112</span><span class="stat-u">96 to 103 and 120 to 127 reserved</span></div><div class="stat"><span class="stat-q">Batch phases</span><span class="stat-v">4</span><span class="stat-u">one contract for every write</span></div></div>
+<div class="stats"><div class="stat"><span class="stat-q">Event kinds in use</span><span class="stat-v">83</span><span class="stat-u">each with its write-set</span></div><div class="stat"><span class="stat-q">Event size</span><span class="stat-v">16</span><span class="stat-u">bytes</span></div><div class="stat"><span class="stat-q">Ordinary kinds, at most</span><span class="stat-v">112</span><span class="stat-u">96 to 103 and 120 to 127 reserved</span></div><div class="stat"><span class="stat-q">Batch phases</span><span class="stat-v">4</span><span class="stat-u">one contract for every write</span></div></div>
 
 Every write to the store is one 16-byte **event** passed to `emit`. This page
-is the single event catalogue: 82 ordinary kinds in use (measured at `43dd21fb`, `event_catalogue`), each with its payload and
+is the single event catalogue: 83 ordinary kinds in use below ordinal 96 (measured at `b0efcfb2f`, the `[[kind]]` rows of `docs/hld/spec/events.toml`; 91 rows with the eight reserved-for-deferred kinds), each with its payload and
 its static **write-set**. A kind is a u8 and a kind mask a u128; at most 112
 ordinary kinds are used (ordinals 0 to 95 and 104 to 119) and 96 to 103 and 120 to 127 are reserved for deferred mechanics, each
 assigned by a landing plan in [15](15-everything-in.md) (D23, D24).
@@ -54,34 +54,7 @@ D6, D11 and D24 of [00-decisions](00-decisions.md) set this page.
 
 ### Context
 
-```mermaid
-flowchart LR
-  subgraph core["gx-core"]
-    OP["op or frame"] --> ACT["act"]
-  end
-  subgraph state["gx-state"]
-    EM["emit"]
-    RNG["rng"]
-    JR["journal J"]
-    ST[("store")]
-    DV[("derived:<br/>dirty, generations")]
-  end
-  subgraph view["gx-view"]
-    DR["derive"]
-  end
-  subgraph log["gx-log"]
-    LG[("ring and<br/>chain hash")]
-  end
-  ACT -->|final events| EM
-  RNG -->|random result| ACT
-  EM --> JR
-  EM -->|fold| ST
-  EM -->|set dirty| DV
-  JR -->|Full| LG
-  ST & DV --> DR
-  LG --> RP["replay"]
-  LG --> BL["gx-blob export"]
-```
+![Events flow from act into emit, which folds into the store, sets dirty bits and writes the journal; the journal feeds the log ring.](img/03-event-flow.svg)
 
 `emit` (in `gx-state::event`) is the only function that takes `&mut` to a
 store facet. Ops never call it directly: they call `act` in `gx-core`, which
@@ -90,21 +63,7 @@ never write.
 
 ### Flow
 
-```mermaid
-flowchart LR
-  OP["op proposes<br/>event"] --> RP{"repl_index<br/>bucket hit?"}
-  RP -->|yes| RF["Replace frame"]
-  RF -->|choice| SUS[["suspend:<br/>Decision"]]
-  RF -->|final events| LB
-  RP -->|no| LB["look-back<br/>trigger probe"]
-  LB --> EM["emit"]
-  subgraph emit["emit, per event"]
-    J1["journal before"] --> FO["fold"] --> DI["set dirty,<br/>bump generations"] --> J2["journal record"]
-  end
-  EM --> J1
-  J2 --> OB["after-write<br/>trigger probe"]
-  OB --> PE[("pending area")]
-```
+![An op's event: replacement probe, look-back probe, then emit journals, folds, sets dirty and journals the record before the after-write probe.](img/03-emit-path.svg)
 
 A single event is a batch of one, so this is the [batch contract](#event-batches)
 with one member: `act` probes `repl_index` by the event's bucket key; a
@@ -148,22 +107,7 @@ before the write, after-write probes the state after it ([08](08-triggers.md)).
 
 ![Full journal mark, 16 bytes](img/03-full-mark.svg)
 
-```mermaid
-classDiagram
-  class Journal {
-    <<trait>>
-  }
-  class Store
-  class MarkBuffer
-  class LogRing
-  Journal <|.. NoJournal
-  Journal <|.. Undo
-  Journal <|.. Full
-  Store *-- MarkBuffer
-  Full *-- LogRing
-  MarkBuffer "1" *-- "0..*" UndoRec
-  MarkBuffer "1" *-- "0..4" UndoMark
-```
+![Journal trait implemented by NoJournal, Undo and Full; the store owns a mark buffer and Full owns a log ring.](img/03-journal-types.svg)
 
 The mark buffer is a store region ([01](01-store-identity-zones.md), D6): a
 fixed byte array of `UndoRec` headers, each followed by the prior bytes it
@@ -477,21 +421,7 @@ a single event included, runs four phases in this order. [07](07-replacement.md)
 owns phase 1, [08](08-triggers.md) phases 2 and 4, and [09](09-sba.md) and
 [10](10-combat.md) open the largest batches; all of them cite this section.
 
-```mermaid
-flowchart TB
-  OP["op proposes<br/>event batch"] --> P1["phase 1: replace<br/>whole batch"]
-  P1 --> Q{"choice<br/>needed?"}
-  Q -->|yes| RF[("Replace frame:<br/>staged batch")]
-  RF --> SUS[["Decision"]]
-  SUS -->|apply| P1
-  Q -->|no| P2["phase 2: look-back<br/>probe all members"]
-  PRE[("pre-batch<br/>trig_index, chars")] --> P2
-  P2 --> LM[("Scratch: matches,<br/>LKI copies")]
-  LM --> P3["phase 3: emit<br/>every member"]
-  P3 --> ST[("store")]
-  P3 --> P4["phase 4: after-write<br/>probe all members"]
-  P4 --> PE[("pending area")]
-```
+![Four phases of an event batch: replace, look-back probe, emit, after-write probe.](img/03-batch-phases.svg)
 
 1. **Replace.** `act` probes `repl_index` for every proposed member and
    resolves replacements over the whole batch before anything is written;
@@ -556,18 +486,7 @@ the fold.
 <a id="control-only-emit"></a>**Control-only emit.** The six control bookkeeping kinds (`FrameSet`, `SetDecision`, `ChoiceMade`, `PriorityTo`, `FramePush`, `FramePop`, D7) take `emit_control`: their own fold, then the same bumps of `WRITES[kind]`, the same seat dirty bits and the same `Full` row. It skips the fold dispatch, the set-tail sweep test and the slot, controlled and library bookkeeping, which these kinds never touch. The five frame and decision folds and the helpers they call (`save_frames`, `mark_used`, `frames_full`) are `#[inline(always)]` and nothing else sees the `Regions` view, so the compiler builds only the slices a fold reads instead of the whole view of about forty, which cuts the instructions of every decision. It lives in the child module `control/emit_fast.rs`. Its bytes equal `emit`'s for every outcome, held by a test; any change to `emit`'s bookkeeping is made in both. Under `verify`, `emit` also snapshots every facet outside `w` and
 fails if the fold touched one.
 
-```mermaid
-flowchart TB
-  NEED["needs a<br/>random result"] --> SRC{"ChanceSource"}
-  SRC -->|Rng| GEN["xoshiro256**,<br/>no modulo bias"]
-  SRC -->|Tape| TAPE[("recorded<br/>results")]
-  SRC -->|Search| PICK["picker chooses"]
-  TAPE --> CHK{"kind, bound,<br/>purpose match?"}
-  CHK -->|no| DIV[["Divergence"]]
-  CHK -->|yes| EV
-  GEN --> EV["emit Chance<br/>or Shuffle"]
-  PICK --> EV
-```
+![A random result comes from Rng, a recorded Tape or a Search picker; a tape mismatch is a Divergence.](img/03-chance-source.svg)
 
 A coin, a die or a random pick is one `Chance` with its bound, value and
 purpose; a die's natural result is value + 1 (CR 706.2). `Search` takes each
@@ -581,18 +500,7 @@ engine's order works.
 
 ### Undo marks
 
-```mermaid
-flowchart LR
-  O["Cast frame<br/>601.2a"] -->|"open: offset, header"| M[("store:<br/>mark buffer")]
-  E["emit"] -->|"before()"| M
-  M --> F{"buffer<br/>full?"}
-  F -->|yes| ST[["capacity stall"]]
-  F -->|no| L{"cast legal<br/>at 601.2i?"}
-  L -->|yes| C["CastCommitted<br/>closes mark"]
-  L -->|no| R["rollback<br/>to mark"]
-  R --> TS["truncate stack<br/>to sp"]
-  R --> D[("derived:<br/>dirty, gen++")]
-```
+![Undo mark lifecycle in a cast: open, journal before each event, then commit at 601.2i or roll back.](img/03-mark-lifecycle.svg)
 
 The `Cast` and `Activate` frames open a mark at 601.2a (602.2a) and close it
 at `CastCommitted`; CR 734.1 rolls back to it. The mark records the
@@ -713,16 +621,7 @@ Undoing back to any savepoint restores every record since it newest first, inclu
 
 ### Incremental behaviour
 
-```mermaid
-stateDiagram-v2
-  [*] --> Clean
-  Clean --> Dirty: emit
-  Dirty --> Dirty: emit
-  Dirty --> Refreshed: derive reads
-  Refreshed --> Clean: bits consumed
-  Dirty --> RolledBack: rollback
-  RolledBack --> Dirty: restored facets set dirty
-```
+![Derived entry states Clean, Dirty, Refreshed and RolledBack.](img/03-dirty-states.svg)
 
 A facet's dirty bits may feed several views; a refresh consumes a bit only when
 every other built view that reads the facet and has no owed set (`ce`, `chars`)
@@ -915,13 +814,7 @@ such a change is detected with high probability, not with certainty.
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "Event kinds declared (gaussian: planned)"
-  x-axis ["gaussian", "gorge Kind", "Forge GameEvent classes", "XMage EventType", "phase.rs GameEvent"]
-  y-axis "kinds" 0 --> 220
-  bar [63, 156, 59, 210, 145]
-```
+![Event kinds declared per engine, gaussian highlighted.](img/03-event-kinds.svg)
 
 
 Counts are from the pinned sources: gorge's `Kind` constants, Forge's
@@ -936,18 +829,7 @@ itself; the other three describe mutations already made.
 | XMage | [`GameImpl.bookmarkState`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L978), [`restoreState`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L998), [`GameState.copy`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameState.java#L294), [`RandomUtil`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/util/RandomUtil.java#L14) | direct mutation; a `GameEvent` goes through `replaceEvent` before and `fireEvent` after ([3537](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L3537)); undo restores a deep copy of `GameState` | one door: absent; exact replay: wrong; undo: correct, costly | Every bookmark calls `saveState`, which deep-copies the whole `GameState`, and rollback swaps it back: correct for CR 734 at the price of a full copy per priority. `RandomUtil` holds one static `Random` for the process, so two games on one server share a stream and no game can replay its own draws. |
 | phase.rs | [`GameRng`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/game_state.rs#L127), [`apply`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/engine.rs#L862), [`CastUndoForm`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/engine_casting.rs#L199), [`reconstruct_initial_state`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/replay.rs#L73) | `apply(&mut GameState, actor, action)` mutates directly and returns `GameEvent`s; a per-game ChaCha20 split into placement and outcome draws; cast undo serialises the state to JSON | one door: absent; exact replay: partial; undo: correct, costly | Replay rebuilds from a header seed and re-applies actions. The generator is skipped by serde and rehydrated from a saved word position, and the code's own note at [game_state.rs:16822](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/game_state.rs#L16822) records a bug where a decoded state replayed used entropy. Cast undo captures the whole state as a `serde_json::Value`, which is exact but allocates the game's full size per cast. |
 
-```mermaid
-flowchart LR
-  subgraph ours[gaussian]
-    a1[op] --> a2[emit] --> a3[(store)]
-    a2 --> a4[journal]
-  end
-  subgraph theirs[Forge, XMage, phase.rs]
-    b1[effect code] --> b3[(objects)]
-    b1 --> b2[event or notification]
-    b2 --> b4[triggers, UI]
-  end
-```
+![Gaussian emits events through one path; the other engines mutate objects and then notify.](img/03-other-engines.svg)
 
 ## What we take and what we avoid
 

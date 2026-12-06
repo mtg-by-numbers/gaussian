@@ -7,14 +7,7 @@ description: Give work out so parallel workers never edit the same file - lanes 
 
 Parallel work lands only if it does not collide. A lane owns a set of files; one worker at a time works in a lane; a worktree holds exactly one change.
 
-```mermaid
-flowchart LR
-  B["ranked backlog"] --> LN["lanes: owned files"]
-  LN --> C{{"collide.py"}}
-  C -->|clear| WT["worktree per change"]:::key
-  C -->|overlap| Q["wait or redraw lanes"]
-  WT --> WK["worker"]
-```
+![From backlog to worktree: lanes own files, collide.py checks two briefs share none, and only a clear brief gets its own worktree.](../../img/skill-lanes-worktrees.svg)
 
 ## Lanes
 

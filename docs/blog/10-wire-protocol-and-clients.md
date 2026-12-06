@@ -24,21 +24,7 @@ it does, who may see it) runs on the server, against the one store.
 
 ## One decision round
 
-```mermaid
-sequenceDiagram
-  participant A as answering client
-  participant S as server
-  participant E as engine
-  participant O as other clients
-  S->>A: decision with options
-  A->>S: answer tag and id
-  S->>S: check tag, seat, id
-  S->>E: apply listed index
-  E-->>S: events, next decision
-  S-->>A: update, its events
-  S-->>O: update, their events
-  S-->>A: next decision
-```
+![One decision round: the answer is checked and applied, every seat that may see an event gets an update, and the next decision goes to its answering seat.](img/10-round.svg)
 
 The next decision goes only to its answering seat, which may be any seat. Every
 seat that may see at least one event of the transition gets an `update` with the events it may see
@@ -48,22 +34,27 @@ other seat's options.
 ## The message set
 
 <details>
-<summary>Full table: the message set, 12 rows</summary>
+<summary>Full table: the message set, 17 rows</summary>
 
 | Direction | `t` | Carries | Sent when |
 |---|---|---|---|
+| client | `create` | `v`, `format`, `seats`, `autopay`, `start_choice`, `deal` | opening a table; the server answers `created` |
 | client | `hello` | `v`, `game`, `seat`, `token` | first line of a connection |
+| client | `deck` | `v`, `main`, `commanders` | a seat at a waiting table submits its deck |
 | client | `answer` | `v`, `tag`, `ids` | the seat's decision is waiting |
+| client | `concede` | `v` | the seat leaves the game (CR 104.3a) |
 | client | `resync` | `v` | the client lost track (or was told `rollback`) |
 | client | `export` | `v` | after the game, to fetch the replay |
 | client | `bye` | `v` | leaving; the seat may join again |
+| server | `created` | `game`, `tokens` | to the creating connection only |
+| server | `table` | `game`, `format`, `seats` | after `hello` and each taken `deck`, while the table waits |
 | server | `welcome` | `game`, `seat`, `seats` | after a good `hello` |
 | server | `view` | `seq`, `view`, `defs` | after `hello` and `resync` |
 | server | `decision` | `seq`, `tag`, `seat`, `answerer`, `kind`, `multi`, `stack`, `options`, `view`, `defs` | to the answering seat only |
 | server | `update` | `seq`, `events`, `defs`, `rollback` | to each seat that may see an event of the transition |
 | server | `over` | `seq`, `winners`, `life`, `turns`, `decisions`, `halt` | to every seat when the game ends |
 | server | `refused` | `tag`, `reason` | an answer or request was not taken |
-| server | `replay` | `setup`, `answers` | the answer to `export` once the game is over |
+| server | `replay` | `v` 2, `setup`, `answers` | the answer to `export` once the game is over |
 
 </details>
 
@@ -213,7 +204,7 @@ transport carries the same lines and needs no new trust.
 | What | Versioned how | Today |
 |---|---|---|
 | a message | `v` in every message | 1; a `hello` of another version is refused ([`Host::hello`](../../crates/gx-server/src/host.rs)) |
-| an export | `v` in the `replay` line | 1; `parse_replay` refuses another ([`wire`](../../crates/gx-server/src/wire.rs)) |
+| an export | `v` in the `replay` line | 2; `parse_replay` takes 1 or 2 and refuses another ([`wire`](../../crates/gx-server/src/wire.rs)) |
 | an option id | the engine's action code layout ([04](../hld/04-control-stack.md)) | not versioned on the wire: proposal in [18](../hld/18-production-service.md) |
 | the cards | the pinned face release (IR schema 239, [`ogram`](../../crates/gx-front/src/ogram.rs)) | not named in the export: proposal in 18 |
 

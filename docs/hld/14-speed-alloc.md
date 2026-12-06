@@ -21,48 +21,11 @@ measures is in [01 store, identity and zones](01-store-identity-zones.md).
 
 ### Context
 
-```mermaid
-flowchart LR
-  subgraph core[no_std, no alloc]
-    gst[gx-state]
-    gc[gx-core]
-    gv[gx-view]
-  end
-  subgraph edge[edge crates]
-    gs[gx-search]
-    ge[gx-encode]
-    gl[gx-log]
-    gsv[gx-server]
-  end
-  subgraph ga[gx-alloc]
-    chk[check<br/>checking global allocator<br/>alloc_scope! guard]
-    pool[pool<br/>store slabs, node slabs,<br/>bump arenas, rings]
-    je[(jemalloc<br/>explicit arenas)]
-  end
-  so[[alloc/signoffs.toml<br/>protected]]
-  gb[gx-bench<br/>Callgrind]
-  mq{{merge-queue batch}}
-  gs & ge & gl & gsv --> pool --> je
-  chk --> je
-  so --> chk
-  gb --> gc & gv & gs
-  mq --> gb --> rep[(per-batch report:<br/>instructions per transition,<br/>allocations per scope)]
-```
+![The allocation crates, the signoff file and the bench report](img/14-alloc-context.svg)
 
 ### Flow: one batch measurement
 
-```mermaid
-flowchart LR
-  MQ["merge-queue batch"] --> RUN["corpus runs<br/>N_small, N_large"]
-  RUN --> CG[("Callgrind<br/>instructions, misses")]
-  RUN --> AL[("checking allocator<br/>bytes per scope")]
-  CG --> D["difference:<br/>per transition"]
-  AL --> SC{"unscoped<br/>allocation?"}
-  SC -->|yes| FAIL[["batch fails"]]
-  D --> CMP["head vs merge base<br/>vs reference"]
-  SC -->|no| CMP
-  CMP --> REP[("report")]
-```
+![One batch measurement: corpus runs, Callgrind, checking allocator, report](img/14-alloc-batch-flow.svg)
 
 Each bench runs the corpus at two transition counts and each seat count, and
 the difference `(Ir_large - Ir_small) / (N_large - N_small)` removes setup cost.
@@ -124,15 +87,7 @@ build script, and the counters are a fixed array indexed by
 
 ### Hot-region layout
 
-```mermaid
-flowchart TB
-  subgraph store["store, align 64"]
-    h["header: line 0"] --> se["seat records"] --> sl["slots: line each"] --> o["order, zone headers"] --> c["control stack"] --> r["cold pools"]
-  end
-  subgraph derived["derived, 4096-aligned"]
-    g["generations"] --> d["dirty bits"] --> sg["chars, signatures"] --> ix["ce, indexes"]
-  end
-```
+![Hot-region layout of the store and derived blocks](img/14-alloc-hot-layout.svg)
 
 Hot regions come first in each buffer, in the order exec and derive touch them;
 cold regions (LKI, `ce` records, pending, pools, history, mark buffer) follow.
@@ -153,19 +108,7 @@ Rules for hot regions:
 
 ### Scratch
 
-```mermaid
-flowchart LR
-  subgraph thread["caller thread"]
-    SC[("Scratch")]
-  end
-  subgraph game["one game"]
-    ST[("store")]
-    DV[("derived")]
-  end
-  SC -->|"lent per call"| CALL["step or apply"]
-  CALL --> ST & DV
-  FK["fork"] -->|copies| ST & DV
-```
+![Scratch lent to a call, beside the store and derived of one game](img/14-alloc-scratch.svg)
 
 `Scratch` is the one buffer of transient working memory ([D2](00-decisions.md)).
 The caller of `step()` and `apply()` owns it, one per thread, allocated once at
@@ -298,15 +241,7 @@ the [bench page](../bench/methods.md#bench-results) has the current numbers.
 
 The bench budgets below follow this rule:
 
-```mermaid
-stateDiagram-v2
-  [*] --> Week1: first batch with gx-bench
-  Week1 --> Week1: report only, every batch
-  Week1 --> Budgeted: owner sets gate.mode enforce
-  Budgeted --> Budgeted: batch within ceiling
-  Budgeted --> Red: batch above ceiling
-  Red --> Budgeted: count recovered, or owner approves a baseline
-```
+![Bench gate mode: report only, budgeted, red](img/14-alloc-gate-mode.svg)
 
 ### Cost and allocation
 
@@ -368,17 +303,7 @@ lists every published number with its source.
 
 ## Regression gate
 
-```mermaid
-flowchart TB
-  PR["pull request"] --> G{{"tools/gate.sh"}}
-  G -->|after the tests| R{"regress.py:<br/>row over tolerance?"}
-  R -->|no| OK["gate: PASS"]
-  R -->|yes| F["gate: FAIL"]:::key
-  F --> O{"owner<br/>approves?"}
-  O -->|yes| N["regress.py --refresh"]
-  N --> B[("bench-baseline.json")]:::store
-  B -.->|read| R
-```
+![The regression gate: regress.py, owner approval, baseline refresh](img/14-alloc-regress.svg)
 
 The gate's `bench` group, `bench-regress`, runs in the merge queue and not in the pull request
 set. It builds `gx-bench` on the release profile and counts every gated row under Callgrind

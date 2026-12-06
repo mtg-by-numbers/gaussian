@@ -82,7 +82,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | [`Object.FaceIdx`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/state/object.go#L820) | follows 31 of 59, deviates 5 | A face index on the object; the transform walk has no meld, face-down or instant-face gate; double-faced permanents can be turned face down; meld followers track only one card. |
+| gorge | [`Object.FaceIdx`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/state/object.go#L820) | follows 35 of 59, partial 6, deviates 5, unknown 1 | A face index on the object; the transform walk has no meld, face-down or instant-face gate; double-faced permanents can be turned face down; meld followers track only one card. |
 | Forge | [`getFaceupCardStateName`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/card/Card.java#L4313) | not established | The back side's state is chosen from the card's split type when the card is on its back side. Transform gates were not read. |
 | XMage | [`PermanentImpl.transformed`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/permanent/PermanentImpl.java#L73) | not established | A transformed flag on the permanent picks the main card or the second face. |
 | phase.rs | [`GameObject.transformed`, `back_face`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/game_object.rs#L745) | not established | Boolean plus back-face data on the object. |

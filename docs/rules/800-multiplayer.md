@@ -38,17 +38,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "CR 800: rule ids (of 22) each engine's source names"
-  x-axis ["gorge rows", "phase.rs cites", "Forge cites", "XMage cites"]
-  y-axis "rule ids" 0 --> 22
-  bar [21, 13, 7, 6]
-```
+![CR 800: rule ids (of 22) each engine's source names: gorge rows 21, phase.rs cites 13, Forge cites 7, XMage cites 6.](img/800-multiplayer-1.svg)
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | [`sba.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/sba.go), [`apply_player.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/apply_player.go), [`turn.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/turn.go) | follows 9, partial 5, deviates 3 | Coverage rows: 800.4e removes attackers from combat; 800.4g and 800.4h pick the wrong chooser after a departure. |
+| gorge | [`sba.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/sba.go), [`apply_player.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/apply_player.go), [`turn.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/turn.go) | follows 10 of 21, partial 4, deviates 3, not-impl 1, n/a 3 | Coverage rows: 800.4e removes attackers from combat; 800.4g and 800.4h pick the wrong chooser after a departure. |
 | Forge | [`Game.onPlayerLost`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/Game.java#L861) | 800.4a partial | Owned cards cease to exist, stolen permanents return, controlled cards are exiled; owned effect cards in the command zone move to the next player and keep working. |
 | XMage | [`GameImpl.leave`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L3370) | 800.4a partial | Owned permanents go outside first, then layer-2 control effects naming the leaver's permanents are discarded, stack objects the leaver controls are removed, and the leaver's remaining permanents are exiled: 800.4a's set, not its order. |
 | phase.rs | [`eliminate_players`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/elimination.rs#L199) | 800.4a correct on the path read | All simultaneous leavers depart in one event batch in the rule's step order, including announced casts and staged payments. |

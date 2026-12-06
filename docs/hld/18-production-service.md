@@ -9,28 +9,7 @@ this page.
 
 ### What the server does now
 
-```mermaid
-flowchart TB
-  subgraph setup[Table]
-    direction LR
-    C["create: format, seats"] --> T["table"]
-    T --> K{"deck check"}
-    K -- refused --> T
-  end
-  subgraph play[Game]
-    direction LR
-    S["session"]:::key -->|"answer, concede"| A["append entry"]
-    A --> PUB["publish lines"]
-    A --> R[("game record")]:::store
-  end
-  subgraph back[Resume]
-    direction LR
-    RS{"same hash?"} -- no --> H["held: alarm"]
-  end
-  K -- all four in --> S
-  R -->|"replay"| RS
-  RS -- yes --> S
-```
+![What the server does now](img/18-what-the-server-does-now.svg)
 
 | Item | What it does | Where | Test |
 |---|---|---|---|
@@ -85,11 +64,11 @@ pool, at most `--tables N` of them.
 
 | Today ([`gx-server`](../../crates/gx-server/src)) | Proposed service |
 |---|---|
-| one process, one game made at start | many tables, games created by players |
+| one process; tables made by `create` or the browser lobby, capped (`host::Caps`) | many tables, games created by players |
 | a bearer token per seat, printed once | accounts, and a short-lived token per seat taken |
-| answers in memory | setup plus answers stored as the system of record |
+| a JSON-lines record per game on local disk, replayed on resume (see "What the server does now") | setup plus answers stored as the system of record, in a service store |
 | TCP lines | the same lines over TCP and a WebSocket bridge |
-| no clock, no concession | service-side clocks; leaving recorded as part of the game |
+| no clock; a concession is a recorded leave (`concede`, export version 2) | service-side clocks; every leave recorded as part of the game |
 | visibility computed in the server | the core seat view, also for spectators |
 
 </details>
@@ -109,31 +88,7 @@ the service around them.
 
 ### Context
 
-```mermaid
-flowchart LR
-  subgraph edge[Front doors]
-    FD["connection front door"]
-    API["account and lobby API"]
-  end
-  subgraph play[Game workers]
-    GW["worker: sessions"]
-    RW["replay worker"]
-  end
-  subgraph data[Stores]
-    REL[("relational store")]
-    LOG[("answer log")]
-    OBJ[("object store")]
-  end
-  BUS{{"message bus"}}
-  FD -->|"route by game"| GW
-  API --> REL
-  GW -->|"append answer"| LOG
-  GW -->|"finished game"| OBJ
-  GW --> BUS
-  BUS --> FD
-  RW --> LOG
-  RW --> OBJ
-```
+![Context](img/18-context.svg)
 
 <details>
 <summary>Full numbers: context, 8 rows</summary>
@@ -153,20 +108,7 @@ flowchart LR
 
 ### Flow
 
-```mermaid
-sequenceDiagram
-  participant C as client
-  participant F as front door
-  participant W as game worker
-  participant L as answer log
-  C->>F: answer tag and ids
-  F->>W: answer from seat
-  W->>W: check against options
-  W->>L: append answer
-  L-->>W: durable
-  W->>F: lines per seat
-  F-->>C: update and decision
-```
+![Flow](img/18-flow.svg)
 
 The answer is appended before any seat is told about it. A worker that crashes
 after applying but before the append has told no one; replay rebuilds the game
@@ -183,7 +125,7 @@ without that answer, and the client sends it again.
 | Session token | a server-side session per sign-in, revocable | a self-contained signed token | revoking one stolen session must be immediate |
 | Seat token | minted when an account takes a seat: bound to account, game and seat, short-lived, revocable | today's static per-seat token printed at start ([`token`](../../crates/gx-server/src/bin/gx-server.rs)) | a token that leaks lets no one else sit; `hello` keeps its form and its constant-time compare ([`Host::hello`](../../crates/gx-server/src/host.rs)) |
 | Authorisation | roles: player (own seat), spectator (per table policy), table owner (start, remove before start), moderator (abort, read finished exports), operator | one admin flag | each role is one check at the door or the API |
-| Tables | a table is a setup under construction: format row, four seats, decks, spectator policy | a game made at process start, as today | a game is created only when every seat holds a checked deck |
+| Tables | a table is a setup under construction: format row, four seats, decks, spectator policy | a table made over the wire (`create`) or by the lobby, as today | a game is created only when every seat holds a checked deck |
 | Matchmaking | a queue per format and pod size; private tables by invitation first | ratings from the start | four-seat pods need four players; ratings can follow the history |
 | The seed | drawn by the server from the system's random source when the game starts; secret until it ends | chosen by a player or a client | the seed and the decks determine every library order |
 | Decks | stored per account; checked with `gx-prog::format::deck::check` when a seat is taken and again at start | checked only at start | an illegal deck should be refused at the table, not after three seats wait ([`deck.rs`](../../crates/gx-prog/src/format/deck.rs)) |
@@ -246,13 +188,7 @@ records grow about in step.
 
 ### Compute and memory per game
 
-```mermaid
-xychart-beta
-  title "One game, million instructions, measured at b8f12d7605"
-  x-axis ["engine work", "per-answer copies", "replay, engine"]
-  y-axis "million instructions" 0 --> 100
-  bar [15.7, 78.1, 15.7]
-```
+![One game: engine work and per-answer copies, against a replay](img/18-game-cost.svg)
 
 <details>
 <summary>Full numbers: compute and memory per game, 6 rows</summary>
@@ -275,19 +211,7 @@ cuts the largest bar ([article 11](../blog/11-anatomy-of-a-reference-server.md#w
 
 ### A game's life in storage
 
-```mermaid
-stateDiagram-v2
-  [*] --> Table: create table
-  Table --> Table: seat and deck
-  Table --> Live: all seats checked
-  Live --> Live: append answer
-  Live --> Resuming: worker lost
-  Resuming --> Live: replay matches
-  Live --> Finished: over sent
-  Finished --> Archived: export, event log
-  Archived --> Archived: replay verify
-  Archived --> [*]: retention ends
-```
+![A game's life in storage](img/18-a-game-s-life-in-storage.svg)
 
 On resume and on finish the replay's event hash is compared with the hash the
 live worker recorded ([`Session::chain`](../../crates/gx-server/src/session.rs));
@@ -306,23 +230,13 @@ not what the pins say, and the game is held for a person to look at.
 
 ### Clocks, disconnects and leaving
 
-```mermaid
-flowchart LR
-  P["decision posed"] --> A{"answer arrives?"}
-  A -- yes --> N["next decision"]
-  A -- no --> G{"grace over?"}
-  G -- no --> A
-  G -- yes --> CL{"clock left?"}
-  CL -- yes --> A
-  CL -- no --> LV["record leave"]
-  LV --> EL["engine leave"]
-```
+![Clocks, disconnects and leaving](img/18-clocks-disconnects-and-leaving.svg)
 
 The clock and the grace period are service state, kept beside the session; the
 only thing that reaches the record is the leave, at its place among the answers.
-The export today is setup plus answer ids only
-([`wire::replay_line`](../../crates/gx-server/src/wire.rs)), so a recorded leave
-needs a second kind of entry in the record and a new export version.
+The export today (version 2, [`wire::replay_line`](../../crates/gx-server/src/wire.rs)) is setup, answer ids and
+recorded leaves, `{"leave":seat}` ([17](17-wire-protocol.md) "Determinism"), so a leave a clock or a disconnect causes
+is the same entry and needs no new export version.
 
 ### Never trust the client: a checklist
 
@@ -365,15 +279,7 @@ viewers; players see what they would at a real table.
 
 ### Deployment and upgrades
 
-```mermaid
-flowchart TB
-  NB["new build ships"] --> NG["new games use it"]
-  NB --> OG{"live games on old?"}
-  OG -- yes --> KEEP["old workers drain"]
-  OG -- no --> RET["retire old workers"]
-  RET --> ARC["stored games keep their pins"]
-  ARC --> RF["a replay on a different build is refused"]
-```
+![Deployment and upgrades](img/18-deployment-and-upgrades.svg)
 
 A card-data release or a rules fix gives a new program hash or engine build. New
 games use it at once. A stored game keeps its pin and replays only on the build it

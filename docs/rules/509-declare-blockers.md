@@ -9,20 +9,7 @@ triggers: [triggered abilities](../hld/08-triggers.md). Terms:
 
 ## Mechanism
 
-```mermaid
-flowchart TB
-  A[defenders in APNAP order] --> B[build block graph]
-  B --> C{requirements active?}
-  C -- no --> D[M is 0]
-  C -- yes --> E[min-cost flow finds M]
-  D & E --> F[next blocker, slot order]
-  F --> G{option extendable?}
-  G -- yes --> H[offered]
-  G -- no --> I[not offered]
-  H --> J[pay block costs]
-  J --> K[commit event batch]
-  K -.-> L[(trig_index)]
-```
+![Flow for CR 509 from defenders in APNAP order to trig_index: 12 boxes, coloured steps, decisions and stores.](img/509-declare-blockers-1.svg)
 
 The graph joins each blocker to the attackers it may block, and `BlockForbid`
 removes arcs for flying, fear and landwalk. An option is offered only when the

@@ -31,27 +31,7 @@ frames, run once as a step begins or ends.
 
 ### Context
 
-```mermaid
-flowchart LR
-  subgraph core["gx-core"]
-    PR["control::priority"] --> SB["Sba frame"]
-    SB -->|choices| CH["control::choose"]
-    SB -->|"one batch"| ACT["act"]
-    SB -->|idle| CT["control::trigger"]
-    ST["control::step"] -->|"turn-based ops"| ACT
-  end
-  subgraph view["gx-view: derived"]
-    SC[("sba_cand")]
-    CHS[("chars")]
-  end
-  subgraph state["gx-state"]
-    STO[("store")]
-  end
-  ACT --> STO
-  STO --> SC
-  CHS --> SC
-  SC --> SB
-```
+![How the Sba frame sits between priority, choose, act and trigger](img/09-sba-context.svg)
 
 `control::sba` owns the `Sba` frame; `gx-view` derives `sba_cand` from the
 store and `chars`. Every action goes through `act`, so regeneration, the
@@ -61,22 +41,7 @@ can't-lose effects and finality counters apply as replacements
 
 ### Flow
 
-```mermaid
-flowchart TB
-  P["Priority would start"] --> S["push Sba frame"]
-  S --> PL["pull sba_cand"]
-  PL --> Z{"summary zero?"}
-  Z -->|yes| T["control::trigger"]
-  T --> TP{"triggers placed?"}
-  TP -->|yes| PL
-  TP -->|no| POP["pop: priority"]
-  Z -->|no| G["gather all actions"]
-  G --> C{"choices needed?"}
-  C -->|yes| CH["Choose, APNAP"]
-  C -->|no| B
-  CH --> B["act: one batch,<br/>four phases"]
-  B --> PL
-```
+![The Sba frame loop: pull sba_cand, gather, choose, one batch, triggers](img/09-sba-flow.svg)
 
 Every SBA check reads the same state before any action is applied, which is
 CR 704.3's simultaneity. One pass is one event batch: replacements resolve
@@ -328,26 +293,7 @@ game never needs it: a pass that performs an action changes the store.
 
 **Turn-based actions** (CR 703.4):
 
-```mermaid
-flowchart LR
-  subgraph U["untap step"]
-    U1["phasing"] --> U2["day or night"] --> U3["untap"]
-  end
-  subgraph D["draw step"]
-    D1["draw"]
-  end
-  subgraph M["precombat main"]
-    M1["scheme"] --> M2["lore counters"] --> M3["Attraction roll"]
-  end
-  subgraph C["combat steps"]
-    C1["choose defenders"] --> C2["declare attackers"] --> C3["declare blockers"] --> C4["assign damage"] --> C5["deal damage"]
-  end
-  subgraph K["cleanup step"]
-    K1["discard to hand size"] --> K2["remove damage"] --> K3["end effects"]
-  end
-  U --> D --> M --> C --> K
-  E["each step ends"] -.-> MP["empty mana pools"]
-```
+![Turn-based actions by step, and the mana pool emptying at each step end](img/09-sba-turn-based.svg)
 
 The untap step runs 703.4a, 703.4b and 703.4c in that order; the draw step
 703.4d; the precombat main phase 703.4e to 703.4g; combat 703.4h to 703.4m,
@@ -379,15 +325,7 @@ call, so replacements apply, and pending triggers and priority follow (703.3).
 
 ### Incremental behaviour
 
-```mermaid
-stateDiagram-v2
-  [*] --> Clear
-  Clear --> Candidate: condition true
-  Candidate --> Clear: condition false
-  Candidate --> Acted: pass acts
-  Acted --> Clear: object left
-  Acted --> Candidate: action replaced
-```
+![Life of a state-based candidate: clear, candidate, acted](img/09-sba-candidate-life.svg)
 
 Only slots whose dirty bits meet an SBA check's read-set are re-tested on
 pull. A continuous effect that changes the toughness of many creatures marks
@@ -462,13 +400,7 @@ one slot and rebuilds nothing else. An action that a replacement changed
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "gorge status of CR 703 and 704 ids (61 ids)"
-  x-axis ["follows", "partial", "not-impl", "n/a", "no row"]
-  y-axis "rule ids" 0 --> 50
-  bar [45, 5, 4, 5, 2]
-```
+![One square per gorge rule id over CR 703 and 704, coloured by status.](img/09-gorge-cr703-704.svg)
 
 | Engine | Where | Approach | Rescans every permanent each time? | Verdict | Evidence |
 |---|---|---|---|---|---|

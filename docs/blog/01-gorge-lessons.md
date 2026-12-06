@@ -22,7 +22,7 @@ gorge's discipline, drops the second engine, and reads Oracle text instead.
 | # | Seen in gorge or dirac | gaussian decision | Enforced by |
 |---|---|---|---|
 | 1 | One mutation door works: only `events.Apply` writes `state.Game` (G2) | `emit` is the only `&mut` to a store facet; ops reach it through `act` ([D4](#d)) | write-sets are a static table; `verify` snapshots every facet outside `WRITES[kind]` and fails on a touch ([03](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/03-events-journal.md)) |
-| 2 | Inserting an event kind renumbers ordinals and breaks every log and golden head (G4, G9) | `#[repr(u8)]` kinds, append-only, at most 96 used, 32 reserved ([D5](#d), [D24](#d)) | an ordinal test fails a renumbering, a 97th kind, or a reserved kind with no landing plan |
+| 2 | Inserting an event kind renumbers ordinals and breaks every log and golden head (G4, G9) | `#[repr(u8)]` kinds, append-only, at most 112 ordinary kinds, the rest reserved ([D5](#d), [D24](#d)) | an ordinal test fails a renumbering, a 113th kind, or a reserved kind with no landing plan |
 | 3 | Undo of an illegal cast is a compensating `SpellCastReversed` event every reader must skip ([03 gorge row](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/03-events-journal.md)) | one rollback mechanism, the undo mark; no compensating events ([D5](#d), [D6](#d)) | `verify` compares a rolled-back store with a fork taken at the mark: byte-identical |
 | 4 | gorge's clone allocates per call; arena regrowth was 11% of the bytes search allocated ([14 gorge row](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/14-speed-alloc.md)) | store and `derived` are pointer-free `Copy` buffers; fork is two `memcpy`s ([D1](#d)) | core crates are `no_std` without `alloc`; gate steps `no-alloc` and `no-std` ([AGENTS.md](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/AGENTS.md)) |
 | 5 | dirac holds a byte bar (`maxStateBytes`) and zero allocations per transition (G13) | every allocation outside core sits in a signed-off `alloc_scope!` | `gx_alloc::install!()` in every test binary fails an unsigned allocation; unknown scope ids fail to compile |
@@ -70,7 +70,9 @@ mid-cast carries the open mark ([D6](https://github.com/mtg-by-numbers/gaussian/
 
 ## Speed: pointer-free state and a byte budget
 
-<div class="stats cols3"><div class="stat"><span class="stat-q">dirac State</span><span class="stat-v">42,576 B</span><span class="stat-u">one game state, four seats</span></div><div class="stat"><span class="stat-q">gaussian store</span><span class="stat-v">108,544 B</span><span class="stat-u">one game state, four seats</span></div><div class="stat"><span class="stat-q">gaussian ceiling</span><span class="stat-v">131,072 B</span><span class="stat-u">the store's budget</span></div></div>
+<div class="stats cols3"><div class="stat"><span class="stat-q">dirac State</span><span class="stat-v">42,576 B</span><span class="stat-u">one game state, four seats</span></div><div class="stat"><span class="stat-q">gaussian store</span><span class="stat-v">129,728 B</span><span class="stat-u">one game state, four seats</span></div><div class="stat"><span class="stat-q">gaussian ceiling</span><span class="stat-v">131,072 B</span><span class="stat-u">the store's budget</span></div></div>
+
+The store tile is the size test's total, measured at 1f5d0c29c (it was 108,544 B at the article's pin; the layout grew since, [01 byte ledger](../hld/01-store-identity-zones.md#byte-ledger)).
 
 One object: gorge's `Object` is 1,600 B; a gaussian slot is 64 B and its layered `chars` entry 48 B.
 

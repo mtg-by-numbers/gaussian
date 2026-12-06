@@ -10,17 +10,7 @@ state-based actions see damage the same way whatever dealt it. Mechanisms:
 
 ## Mechanism
 
-```mermaid
-flowchart LR
-  op[DEAL_DAMAGE op] --> a[redirect excess]
-  a --> b[replace and prevent]
-  b --> z{amount above 0?}
-  z -- no --> n[nothing dealt]
-  z -- yes --> c[results by recipient]
-  c --> d[DamageDealt event]
-  R[(repl_index)] -.-> b & c
-  d -.-> T[(trig_index)]
-```
+![Flow for CR 120 from DEAL_DAMAGE op to trig_index: 9 boxes, coloured steps, decisions and stores.](img/120-damage-1.svg)
 
 The four parts are CR 120.4a to 120.4d. Every result is an event made through
 `act` ([D4](../hld/00-decisions.md)), so each result meets its own replacements
@@ -50,20 +40,7 @@ result (120.3c and 120.3e both apply). The source's abilities are read from
 `chars` when the damage is dealt, or from its LKI if it has left its zone
 (CR 608.2h).
 
-```mermaid
-sequenceDiagram
-  participant Ctl as CombatDamage frame
-  participant Act as act
-  participant Rep as repl_index
-  participant St as store
-  participant Tr as trig_index
-  Ctl->>Act: event batch 17
-  Act->>Rep: probe DamageDealt
-  Rep-->>Act: final amounts
-  Act->>Tr: look-back probe
-  Act->>St: emit final events
-  Act->>Tr: after-write probe
-```
+![Sequence of calls for CR 120 between CombatDamage frame, act, repl_index, store, trig_index.](img/120-damage-2.svg)
 
 Combat damage, and any effect that deals damage to several recipients at once,
 is one event batch run in D4's four phases: replacements over the whole event batch,
@@ -125,13 +102,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "CR 120: rule ids (of 25) each engine's source names"
-  x-axis ["gorge rows", "phase.rs cites", "Forge cites", "XMage cites"]
-  y-axis "rule ids" 0 --> 25
-  bar [25, 23, 6, 0]
-```
+![CR 120: rule ids (of 25) each engine's source names: gorge rows 25, phase.rs cites 23, Forge cites 6, XMage cites 0.](img/120-damage-3.svg)
 
 Naming a rule is not following it. The chart shows where to look, the verdicts
 below say what was found.
@@ -160,6 +131,6 @@ case fall out of the structure without a special case.
 | Prevent all damage from a source with lifelink: no life gained, no damage trigger | 120.4b, 120.8 |
 | Two attackers deal combat damage to one creature; "excess damage" trigger counts the event batch total | 120.9, 120.10 |
 | Damage to a noncreature artifact from an effect that names it: nothing marked | 120.1a |
-| An attacker deals damage to what it attacks when its ability resolves: a player loses life, a planeswalker loses loyalty, an attacker removed from combat first and an attacker of a battle deal none (CR 608.2b: the recipient the words describe does not exist) (`scenarios/120/an-attacker-deals-damage-to-what-it-is-attacking.scn`) | 120.3, 506.3, 508.1b |
+| An attacker deals damage to what it attacks when its ability resolves: a player loses life, a planeswalker loses loyalty, an attacker removed from combat first and an attacker of a battle deal none (CR 608.2b: the recipient the words describe does not exist) (`scenarios/506/an-attacker-deals-damage-to-what-it-is-attacking.scn`) | 120.3, 506.3, 508.1b |
 
 </details>

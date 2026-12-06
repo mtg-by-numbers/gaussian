@@ -1,0 +1,30 @@
+{
+ "schema": 1,
+ "date": "2026-12-02 09:24 UTC",
+ "binary_sha256": null,
+ "turn_cap": 300,
+ "seeds": [1, 2, 3],
+ "perf_repeats": [2, 12],
+ "perf_pin_core": 2,
+ "quiet_threshold_per_core": 0.1,
+ "env": {"commit": "725f87f79ce9bde926cb5d7c644ca111f8e03939", "build": "release profile (fat link-time optimisation, 1 codegen unit)", "compiler": null, "valgrind": "valgrind-3.26.0", "perf": "perf version 7.0.14", "cpu": "32 cores, x86_64 cpu family 26, model 68, stepping 0", "cores": 32, "kernel": "7.0.0-44-generic", "machine": "x86_64"},
+ "load1_readings": [8.6],
+ "summary": [
+  {"policy": "fixed", "seeds": [1, 2, 3], "decisions_per_game": 1734, "turns_per_game": 40, "ir_per_decision": 869.0, "ir_per_game_with_policy": 66306283, "ir_per_game_without_policy": 65993453, "delta_ir_per_game": 312830, "delta_ir_per_decision": 191.6, "policy_share_pct": 2.24, "perf_status": "busy", "cycles_per_decision": "busy", "delta_cycles_per_decision": "busy"},
+  {"policy": "random", "seeds": [1, 2, 3], "decisions_per_game": 8016, "turns_per_game": 149, "ir_per_decision": 833.0, "ir_per_game_with_policy": 253784131, "ir_per_game_without_policy": 252543571, "delta_ir_per_game": 1240560, "delta_ir_per_decision": 155.5, "policy_share_pct": 2.63, "perf_status": "busy", "cycles_per_decision": "busy", "delta_cycles_per_decision": "busy"},
+  {"policy": "heuristic", "seeds": [1, 2, 3], "decisions_per_game": 2237, "turns_per_game": 50, "ir_per_decision": 6265.0, "ir_per_game_with_policy": 120557468, "ir_per_game_without_policy": 108181434, "delta_ir_per_game": 11744003, "delta_ir_per_decision": 5587.4, "policy_share_pct": 12.65, "perf_status": "busy", "cycles_per_decision": "busy", "delta_cycles_per_decision": "busy"}
+ ],
+ "raw": [
+  {"policy": "fixed", "seed": 1, "turn_cap": 300, "turns": 40, "decisions": 1734, "replay_match": true, "policy_ir": 1487945, "ir_per_decision": 858.1, "ir_per_game_with_policy": 66306283, "ir_per_game_without_policy": 65993453, "delta_ir_per_game": 312830, "delta_ir_per_decision": 180.4, "policy_share_pct": 2.24, "perf": {"status": "busy"}, "cycles_per_decision": "busy", "delta_cycles_per_decision": "busy"},
+  {"policy": "fixed", "seed": 2, "turn_cap": 300, "turns": 53, "decisions": 2595, "replay_match": true, "policy_ir": 2478484, "ir_per_decision": 955.1, "ir_per_game_with_policy": 113157785, "ir_per_game_without_policy": 112438134, "delta_ir_per_game": 719651, "delta_ir_per_decision": 277.3, "policy_share_pct": 2.19, "perf": {"status": "busy"}, "cycles_per_decision": "busy", "delta_cycles_per_decision": "busy"},
+  {"policy": "fixed", "seed": 3, "turn_cap": 300, "turns": 37, "decisions": 1582, "replay_match": true, "policy_ir": 1374758, "ir_per_decision": 869.0, "ir_per_game_with_policy": 51708872, "ir_per_game_without_policy": 51405761, "delta_ir_per_game": 303111, "delta_ir_per_decision": 191.6, "policy_share_pct": 2.66, "perf": {"status": "busy"}, "cycles_per_decision": "busy", "delta_cycles_per_decision": "busy"},
+  {"policy": "random", "seed": 1, "turn_cap": 300, "turns": 149, "decisions": 8016, "replay_match": true, "policy_ir": 6677328, "ir_per_decision": 833.0, "ir_per_game_with_policy": 253784131, "ir_per_game_without_policy": 252543571, "delta_ir_per_game": 1240560, "delta_ir_per_decision": 154.8, "policy_share_pct": 2.63, "perf": {"status": "busy"}, "cycles_per_decision": "busy", "delta_cycles_per_decision": "busy"},
+  {"policy": "random", "seed": 2, "turn_cap": 300, "turns": 197, "decisions": 10854, "replay_match": true, "policy_ir": 9041382, "ir_per_decision": 833.0, "ir_per_game_with_policy": 386486279, "ir_per_game_without_policy": 384793685, "delta_ir_per_game": 1692594, "delta_ir_per_decision": 155.9, "policy_share_pct": 2.34, "perf": {"status": "busy"}, "cycles_per_decision": "busy", "delta_cycles_per_decision": "busy"},
+  {"policy": "random", "seed": 3, "turn_cap": 300, "turns": 106, "decisions": 5039, "replay_match": true, "policy_ir": 4197487, "ir_per_decision": 833.0, "ir_per_game_with_policy": 133555339, "ir_per_game_without_policy": 132771628, "delta_ir_per_game": 783711, "delta_ir_per_decision": 155.5, "policy_share_pct": 3.14, "perf": {"status": "busy"}, "cycles_per_decision": "busy", "delta_cycles_per_decision": "busy"},
+  {"policy": "heuristic", "seed": 1, "turn_cap": 300, "turns": 61, "decisions": 2462, "replay_match": true, "policy_ir": 15424430, "ir_per_decision": 6265.0, "ir_per_game_with_policy": 121937578, "ir_per_game_without_policy": 108181434, "delta_ir_per_game": 13756144, "delta_ir_per_decision": 5587.4, "policy_share_pct": 12.65, "perf": {"status": "busy"}, "cycles_per_decision": "busy", "delta_cycles_per_decision": "busy"},
+  {"policy": "heuristic", "seed": 2, "turn_cap": 300, "turns": 50, "decisions": 2237, "replay_match": true, "policy_ir": 13304110, "ir_per_decision": 5947.3, "ir_per_game_with_policy": 120557468, "ir_per_game_without_policy": 108813465, "delta_ir_per_game": 11744003, "delta_ir_per_decision": 5249.9, "policy_share_pct": 11.04, "perf": {"status": "busy"}, "cycles_per_decision": "busy", "delta_cycles_per_decision": "busy"},
+  {"policy": "heuristic", "seed": 3, "turn_cap": 300, "turns": 45, "decisions": 1883, "replay_match": true, "policy_ir": 11956673, "ir_per_decision": 6349.8, "ir_per_game_with_policy": 84217205, "ir_per_game_without_policy": 73536873, "delta_ir_per_game": 10680332, "delta_ir_per_decision": 5672.0, "policy_share_pct": 14.2, "perf": {"status": "busy"}, "cycles_per_decision": "busy", "delta_cycles_per_decision": "busy"}
+ ],
+ "transcribed": "Written once from the tables of docs/policy-cost.md as they stood at this commit; the policy_cost.py run's own file was never committed, so the fields the page never printed (chain hash, winner, events, binary hash, compiler) are absent. The next run of tools/bench/policy_cost.py is published with tools/bench/policy_cost_page.py --publish and replaces this file whole.",
+ "quiet_wait_s": 300.0
+}

@@ -11,15 +11,7 @@ the bench in the batch (L11) and the tools (`tools/ci/queue.sh`, `lab.sh`, `queu
 the lab branch `queue-lab`; main's queue is still the native one, described under
 [What it replaces](#what-it-replaces), until the cutover ([Migration](#migration-and-rollback)).
 
-```mermaid
-flowchart LR
-  PR["pull request"] --> C{{"pr check<br/>under 5 min"}}
-  C -->|"label queue"| B["batch<br/>of up to 8"]:::key
-  B --> G{{"gate, once:<br/>parallel jobs"}}
-  G -->|green| M[("main")]:::store
-  G -->|red| S["split,<br/>test halves"]
-  S --> G
-```
+![overview](img/23-overview.svg)
 
 ## What it replaces
 
@@ -67,16 +59,7 @@ they sit beside the lead decisions D1 to D24, which they never override.
 Two pull requests intersect when landing one can change the other's result. The grade
 says what the queue does about it.
 
-```mermaid
-flowchart TB
-  P["two queued<br/>pull requests"] --> T{"merge cleanly<br/>in order?"}
-  T -->|no| H["later one is held;<br/>rebase after the first"]
-  T -->|yes| F{"same shared<br/>file?"}
-  F -->|yes| X["fix the file's shape"]:::key
-  F -->|no| K{"affected crates<br/>overlap?"}
-  K -->|yes| B["same batch,<br/>recorded"]
-  K -->|no| I["same batch,<br/>independent"]
-```
+![Intersecting pull requests](img/23-intersecting-pull-requests.svg)
 
 | Grade | Test | What happens |
 |---|---|---|
@@ -96,21 +79,7 @@ allow.
 
 ## The gate on a batch
 
-```mermaid
-flowchart LR
-  subgraph jobs["one batch, jobs side by side"]
-    direction TB
-    S["static:<br/>tool tests, text checks"]
-    L["lint:<br/>clippy, fmt, no-std, ratchet"]
-    T["test 1..K:<br/>Bazel, by crate"]
-    N["bench 1..B:<br/>gated rows, Ir"]
-  end
-  S & L & T & N --> V{{"verdict"}}:::key
-  V -->|"every group passed"| OK["status gate:<br/>success"]
-  V -->|"a check failed"| NO["status gate:<br/>failure"]
-  V -->|"timeout, first attempt"| R["re-run that job"]
-  R --> V
-```
+![The gate on a batch](img/23-the-gate-on-a-batch.svg)
 
 `tools/gate.sh --group NAME [--shard I/K]` runs one group and ends with the same verdict
 line as today. With no argument it runs the `pr` set, which is what a contributor runs
@@ -122,7 +91,7 @@ that for any count the shards of a group are disjoint and cover it.
 | `static` | toolchain, spike and layout checks, every Python test, shell, deny, web client | about 60 s | all |
 | `lint` | clippy (two builds), fmt, install check, no-std, doctests, ratchet, fixtures | about 60 s warm | all |
 | `test` | `bazel test`, 288 tests | 138 s to 243 s | changed crates only |
-| `bench` | 17 gated rows, `Ir` only | 223 s | not run |
+| `bench` | 10 gated rows in `tools/bench/gate-rows.json` (`b0efcfb2f`), `Ir` only | 223 s, measured when the list held 17 rows | not run |
 
 `test` shards by crate, so one crate compiles in one job. With one shard each, four jobs
 finish in about four minutes on three runners. A cold runner is warmed when it is set
@@ -167,15 +136,7 @@ and takes the label off. Under the native engine it sets the repository variable
 other open non-draft pull request with auto-merge on, takes each out of the queue and
 turns its auto-merge off. The record is a file outside the repository.
 
-```mermaid
-flowchart LR
-  H["hold: why"] --> V[("GX_QUEUE_HOLD<br/>= reason")]:::key
-  H --> F["record order,<br/>dequeue, disarm"]
-  V -.->|"read"| A["auto-rebase:<br/>re-arms nothing"]
-  V -.->|"read"| P["pins: pushes,<br/>does not arm"]
-  F --> R["release: re-arm<br/>in order"]
-  R --> U["variable unset,<br/>record removed"]
-```
+![Holding the queue](img/23-holding-the-queue.svg)
 
 The variable is what keeps the queue empty while held. Two jobs put pull requests in the
 queue by themselves, and both read it: the auto-rebase job re-arms and queues nothing and
@@ -233,14 +194,7 @@ One more variable, `GX_QUEUE_HOLD`, is written only by `queue.sh hold` and `rele
 
 ## Migration and rollback
 
-```mermaid
-flowchart LR
-  A["1 split gate,<br/>native queue"] --> B["2 lab branch:<br/>batches, synthetic"]
-  B --> C{"go or no-go,<br/>with numbers"}:::key
-  C -->|go| D["3 cutover:<br/>variable, ruleset"]
-  D --> E["4 first waves,<br/>watched"]
-  D -.->|"rollback, minutes"| A
-```
+![Migration and rollback](img/23-migration-and-rollback.svg)
 
 1. **Split gate under the native queue.** The grouped gate, the `pr` set, runner roles
    and the ten-minute caps land first. The native queue keeps working and already gets

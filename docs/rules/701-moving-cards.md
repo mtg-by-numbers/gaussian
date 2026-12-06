@@ -17,16 +17,7 @@ ops plus a double-faced token face without `gx-compile::keyword` lowering or a
 
 ## Mechanism
 
-```mermaid
-flowchart LR
-  OP[move op] -->|act| RI{repl_index entry?}
-  RI -- regeneration --> RG[Tap, ClearDamage, RemoveFromCombat]
-  RI -- none --> LB[look-back triggers, LKI]
-  LB --> ZM["emit ZoneMove"]
-  ZM --> INC["incarnation bump 400.7"]
-  ZM --> TI[after-write triggers]
-  B[bundle keyword] -->|compile| R[routine of events]
-```
+![Flow for CR 701 from move op to routine of events: 9 boxes, coloured steps, decisions and stores.](img/701-moving-cards-1.svg)
 
 The move ops are `DESTROY`, `SACRIFICE`, `DISCARD`, `MILL`, `COUNTER` and
 `EXILE`; each calls `act` with a `ZoneMove` carrying its cause, and a

@@ -22,6 +22,8 @@
    (tools/site/walls.py; its baseline only shrinks). Fails.
 10. docs/agents/repo-map.md has a row for every top-level and tools/ directory with tracked files, and
    none for a directory without (repo_map.py, #2685). Fails.
+11. A rules page's stated gorge verdict counts, its status figures' alt text and their SVG titles equal the
+   counts over its rule map (tools/site/rule_status.py; tools/site/rule-status-allow.txt only shrinks). Fails.
 
   python3 tools/spike/check.py            # all docs
   python3 tools/spike/check.py 613 702    # only report ids of these groups
@@ -259,6 +261,11 @@ def main():
     sys.path.insert(0, os.path.join(ROOT, "tools", "spike"))
     import repo_map
     for f in repo_map.check(ROOT):
+        fails.append(f)
+        print("  " + f)
+    # 11. A rules page's stated verdict counts equal its rule map's (tools/site/rule_status.py).
+    import rule_status
+    for f in rule_status.check(ROOT):
         fails.append(f)
         print("  " + f)
     if "--labels" in sys.argv:

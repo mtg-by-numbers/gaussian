@@ -10,14 +10,7 @@ the `ACT_LOG` facet and the turn state, read by `cast_cand`. Mechanism:
 
 ## Mechanism
 
-```mermaid
-flowchart LR
-  CC[cast_cand entry] --> R{restrictions pass?}
-  R -- no --> X[not listed]
-  R -- yes --> A[PushAbility, stage 0]
-  A --> S[stages as Cast]
-  S --> L[Act event]
-```
+![Flow for CR 602 from cast_cand entry to Act event: 6 boxes, coloured steps, decisions and stores.](img/602-activating-1.svg)
 
 The restriction filters test the `ACT_LOG` count, timing and summoning sickness
 (602.5a). Stage 0 of the `Activate` frame pushes the ability object; stages 1 to 8
@@ -64,7 +57,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | coverage rows for 602 | follows 14 of 20, unknown 3 | 602.5c: granted identity is a script variable name, so two grantors may share one tally. |
+| gorge | coverage rows for 602 | follows 14 of 20, unknown 3, n/a 2 | 602.5c: granted identity is a script variable name, so two grantors may share one tally. |
 | Forge | `playAbility` serves spells and abilities | not established | Same path as casting; 0 citations. |
 | XMage | [`AbilityImpl.activate`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/AbilityImpl.java#L282) | 602.2b correct in structure | Spells and abilities share `activate`, so 602.2b's "same as casting" is the code's shape. |
 | phase.rs | `casting.rs` activation paths | not established | 13 citations. |

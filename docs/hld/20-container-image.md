@@ -6,26 +6,7 @@ and the built browser client; the card data is fetched into a volume at first st
 Terms: [glossary](../glossary.md); the server is [17](17-wire-protocol.md), "Adapter to
 the reference web client".
 
-```mermaid
-flowchart TB
-  subgraph build[Build, in three stages]
-    direction LR
-    S["server stage:<br/>cargo, release"] --> F
-    C["client stage:<br/>pinned client + overlay"] --> F
-    F["final stage:<br/>binary, client, entrypoint"]:::key
-  end
-  F --> I[("image")]:::store
-  subgraph run[First start]
-    direction LR
-    I --> E["entrypoint"] --> V{"card data<br/>in volume?"}
-    V -- no --> D["fetch.sh:<br/>download, verify"]
-    D -->|offline| M["demo table"]:::engine
-    D --> G["gx-web"]:::key
-    V -- yes --> G
-    M --> G
-  end
-  G --> P["127.0.0.1:8080<br/>on the host"]
-```
+![overview](img/20-overview.svg)
 
 | Measure | Value |
 |---|---|
@@ -84,20 +65,7 @@ the release and downloads nothing. With no network, the entrypoint logs one line
 `gx-web --demo`, the table of invented cards that needs no release; a later start with a
 network fetches the real data.
 
-```mermaid
-sequenceDiagram
-  participant H as host browser
-  participant E as entrypoint
-  participant F as fetch.sh
-  participant W as gx-web
-  E->>F: no release in volume
-  F->>F: download, verify, link
-  F-->>E: done, or failed
-  E->>W: start, with --demo if no release
-  W-->>E: join link, address 0.0.0.0
-  E-->>H: link rewritten to 127.0.0.1
-  H->>W: page, then event stream with token
-```
+![Card data](img/20-card-data.svg)
 
 The server prints the seat's join link once, with a token drawn at start. It names the
 container's own address, so the entrypoint rewrites it to the host port you published.
@@ -128,14 +96,7 @@ name to the container's arguments as `--host NAME`, one for each, or the server 
 state-changing request that arrives under it (`bad_host`); the pod's and the Service's own
 addresses are private-network addresses and need no entry.
 
-```mermaid
-flowchart LR
-  GW["your gateway<br/>(name of your own)"] --> SVC["Service gaussian<br/>ClusterIP :80"]
-  SVC --> POD["pod, uid 10001<br/>read-only root, :8080"]:::key
-  POD --- VC[("cards volume")]:::store
-  POD --- VD[("data volume")]:::store
-  POD -.- VA[("art volume,<br/>optional")]:::store
-```
+![On Kubernetes](img/20-on-kubernetes.svg)
 
 | To do | Command |
 |---|---|
@@ -158,18 +119,7 @@ the version, the short commit and `latest`. A pull request that changes the imag
 changes do not build it. Actions are pinned by commit sha and the job runs
 on a GitHub-hosted runner (the gate's own runners carry no Docker); the build cache lives in the registry under `buildcache`.
 
-```mermaid
-flowchart LR
-  PR["pull request<br/>changing image files"] --> B["build, no push"]
-  V["version tag v*"] --> R["build and push"]
-  M["image files changed on main,<br/>or a manual run"] --> P["build and push"]
-  B --> X[("cache in registry")]:::store
-  R --> RT[("tags: version, sha, latest")]:::store
-  P --> T[("tags: main, sha")]:::store
-  R --> X
-  P --> X
-  G["gate job"]:::key -.->|"never waits"| B
-```
+![Publishing](img/20-publishing.svg)
 
 A new package on `ghcr.io` is private until its owner makes it public in the package's
 settings; until then `docker compose up` cannot pull it without a login, and

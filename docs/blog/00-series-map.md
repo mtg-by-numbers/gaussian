@@ -11,11 +11,11 @@ Links to gaussian's docs are pinned to main at
 
 <figure class="strip"><ol>
 <li><b>Build time</b><span>gx-front, gx-ir, gx-compile make gx-prog, the program</span></li>
-<li class="hi"><b>Core: no_std, no alloc</b><span>gx-state store and events, gx-view views, gx-core frames and act</span></li>
-<li><b>Edge: signed-off allocation</b><span>gx-blob, gx-oracle, gx-scenario, gx-log, gx-search, gx-server, gx-bench</span></li>
+<li class="hi"><b>Core: no_std, no alloc</b><span>gx-prog program, gx-state store and events, gx-view views, gx-core frames and act</span></li>
+<li><b>Edge: signed-off allocation</b><span>gx-blob, gx-log, gx-encode, gx-policy, gx-search, gx-server, gx-bench and more (the module map)</span></li>
 </ol><figcaption>Crates fall in three tiers: build time makes the program, a core that never allocates runs it, and edge crates use the core.</figcaption></figure>
 
-Each tier uses only the tiers before it. The three core crates form no cycle
+Each tier uses only the tiers before it. The four core crates form no cycle (AGENTS.md lists `gx-state`, `gx-view`, `gx-core` and `gx-prog`)
 ([D3](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/00-decisions.md)).
 The full graph, with every module, is in
 [00-overview.md](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/00-overview.md).
@@ -38,16 +38,4 @@ The full graph, with every module, is in
 
 ## One transition
 
-```mermaid
-sequenceDiagram
-  participant Seat
-  participant Core as gx-core
-  participant State as gx-state
-  participant View as gx-view
-  Seat->>Core: apply(action)
-  Core->>View: probe indexes
-  Core->>State: emit events
-  State-->>View: dirty bits
-  Core->>View: read candidates
-  Core-->>Seat: decision, legal list
-```
+![One transition: apply, probe the indexes, emit events, read the candidates, return a decision and its legal list.](img/00-transition.svg)

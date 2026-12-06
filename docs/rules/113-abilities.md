@@ -11,18 +11,7 @@ ability works. Abilities granted or removed by effects are layer-6 records in
 
 ## Mechanism
 
-```mermaid
-flowchart TB
-  IR["gx-ir Ability"] --> K{"kind"}
-  K -- spell --> S["spell record"]
-  K -- activated --> A["activated record"]
-  K -- triggered --> T["triggered record"]
-  K -- static --> ST["static record"]
-  K -- keyword --> KW["keyword contract"]
-  S & A & T & ST & KW --> Z["set zone mask"]
-  Z --> P[("program ability table")]
-  P --> V["chars ability list"]
-```
+![Flow for CR 113 from gx-ir Ability to chars ability list: 10 boxes, coloured steps, decisions and stores.](img/113-abilities-1.svg)
 
 A spell record works on the stack; an activated record holds its cost routine and
 timing; a triggered record its event kind and filter; a static record a `ce`
@@ -92,13 +81,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "CR 113: rule ids (of 42) each engine's source names"
-  x-axis ["gorge rows", "phase.rs cites", "XMage cites", "Forge cites"]
-  y-axis "rule ids" 0 --> 42
-  bar [18, 31, 2, 1]
-```
+![CR 113: rule ids (of 42) each engine's source names: gorge rows 18, phase.rs cites 31, XMage cites 2, Forge cites 1.](img/113-abilities-2.svg)
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|

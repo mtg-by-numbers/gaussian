@@ -15,11 +15,11 @@ end of turn". Each part ends with what is designed but not on main.
 <li><b>P/T, then rules</b><span>7a to 7d, then rules effects</span></li>
 </ol><figcaption>Every object passes through the layers in order; layer 3 and player effects are not built yet.</figcaption></figure>
 
-The engine keeps one 48-byte entry per object slot and re-walks only the objects
+The engine keeps one 56-byte entry per object slot (48 B at the page's pin, 56 B since eight subtype cells, #1994; `ChEntry::SIZE` at 1f5d0c29c) and re-walks only the objects
 whose inputs changed. The walk runs the layers in order, layer by layer across all
 the objects being refreshed, not object by object.
 
-<div class="stats cols3"><a class="stat" href="#1-the-layer-walk"><span class="stat-q">Chars entry</span><span class="stat-v">48 B</span><span class="stat-u">per slot, 30,720 B at four seats (640 slots)</span><span class="stat-c">read in code</span></a><a class="stat" href="#5-floating-effects"><span class="stat-q">Effect record</span><span class="stat-v">28 B</span><span class="stat-u">per resolution effect, 160 rows at four seats</span><span class="stat-c">read in code</span></a><a class="stat" href="#2-timestamps-and-dependencies"><span class="stat-q">Dependency run</span><span class="stat-v">32</span><span class="stat-u">entries per layer before a counted stall</span><span class="stat-c">read in code</span></a><a class="stat" href="#4-granted-abilities"><span class="stat-q">Grant storage</span><span class="stat-v">6</span><span class="stat-u">routines per 16-byte spill entry; 255 per object</span><span class="stat-c">read in code</span></a><a class="stat" href="#3-copy-effects"><span class="stat-q">Copy value</span><span class="stat-v">4 B</span><span class="stat-u">card, face and patch, by reference</span><span class="stat-c">read in code</span></a><a class="stat" href="#1-the-layer-walk"><span class="stat-q">Not built</span><span class="stat-v">2</span><span class="stat-u">stages: layer 3 (text) and player effects</span><span class="stat-c">read in code</span></a></div>
+<div class="stats cols3"><a class="stat" href="#1-the-layer-walk"><span class="stat-q">Chars entry</span><span class="stat-v">56 B</span><span class="stat-u">per slot, 35,840 B at four seats (640 slots)</span><span class="stat-c">read in code</span></a><a class="stat" href="#5-floating-effects"><span class="stat-q">Effect record</span><span class="stat-v">28 B</span><span class="stat-u">per resolution effect, 160 rows at four seats</span><span class="stat-c">read in code</span></a><a class="stat" href="#2-timestamps-and-dependencies"><span class="stat-q">Dependency run</span><span class="stat-v">32</span><span class="stat-u">entries per layer before a counted stall</span><span class="stat-c">read in code</span></a><a class="stat" href="#4-granted-abilities"><span class="stat-q">Grant storage</span><span class="stat-v">6</span><span class="stat-u">routines per 16-byte spill entry; 255 per object</span><span class="stat-c">read in code</span></a><a class="stat" href="#3-copy-effects"><span class="stat-q">Copy value</span><span class="stat-v">4 B</span><span class="stat-u">card, face and patch, by reference</span><span class="stat-c">read in code</span></a><a class="stat" href="#1-the-layer-walk"><span class="stat-q">Not built</span><span class="stat-v">2</span><span class="stat-u">stages: layer 3 (text) and player effects</span><span class="stat-c">read in code</span></a></div>
 
 Read from gaussian at commit `4a4f0f51b` (2026-12-04). Sizes and behaviour are read
 from code at that commit; no timing was measured for this page. "Designed" means a
@@ -120,7 +120,7 @@ object as that effect began; later changes to the original do not reach it.
   not cast (CR 707.10).
 
 **Cost.** Layer 0 is a table read and a status bit test; layer 1a is one entry per live
-copy effect, and `chars.copy` costs four bytes of the 48-byte entry.
+copy effect, and `chars.copy` costs four bytes of the 56-byte entry.
 
 **Not on main.** Copy exceptions ("except it's an Aura") (707.9b): the patch byte and
 a store pool exist, but the walk reads card and face only. A copy effect made by a
