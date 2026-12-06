@@ -66,6 +66,10 @@ group! {
     /// "The cards you've drawn this turn" reads every seat's draws summed,
     /// not the named player's own (wrong, CR 121.2).
     DrawHistoryEverySeat,
+    /// "A permanent you controlled left the battlefield this turn" reads
+    /// every seat's departures summed, not the controller's own (wrong, CR
+    /// 701.8a: an opponent's destroyed permanent counts).
+    LeftHistoryEverySeat,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -177,6 +181,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         "a-real-spell-counts-the-cards-its-target-player-drew-this-turn",
         "a-real-end-step-if-reads-only-its-controllers-draws",
     ],
+),
+(
+    M::LeftHistoryEverySeat,
+    &["701.8a"],
+    &["a-real-revolt-spell-ignores-an-opponents-permanent-leaving"],
 )];
 
 /// The module each wrong compile breaks.
@@ -198,6 +207,7 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     (M::CreatedTokenAttachDropped, "gx-front::lower::lanes::m1_t15"),
     (M::StrictStartLifeReadsAtLeast, "gx-front::lower::statics"),
     (M::DrawHistoryEverySeat, "gx-front::lower::lanes::sb_draws"),
+    (M::LeftHistoryEverySeat, "gx-front::lower::lanes::sb_draws"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -222,5 +232,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::CreatedTokenAttachDropped => "created-token-attach-dropped",
         M::StrictStartLifeReadsAtLeast => "strict-start-life-reads-at-least",
         M::DrawHistoryEverySeat => "draw-history-every-seat",
+        M::LeftHistoryEverySeat => "left-history-every-seat",
     }
 }
