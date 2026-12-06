@@ -142,3 +142,38 @@ fn a_union_across_kinds_compiles_or_refuses_by_name() {
         }
     }
 }
+
+/// CR 602.5b, 105.2, 109.5: a colour count and a union of coloured creatures
+/// each compile to one `REQUIRES_CONTROL` leg with the expected clause count.
+#[test]
+fn a_colour_and_coloured_union_compile_to_one_leg() {
+    use gx_ir::filter::Colour;
+    let two_red = ActCond::Controls {
+        n: 2,
+        filter: Filter::Colour(Colour::R),
+    };
+    let row = compile(&card(Some(two_red)), &Subtypes::default()).expect("compiles");
+    let l = &row.abilities[0].legs[0];
+    assert_eq!(l.kind, leg::REQUIRES_CONTROL);
+    assert_eq!(l.n, 2);
+    assert_eq!(l.filter.n, 1);
+
+    let rg_creatures = ActCond::Controls {
+        n: 1,
+        filter: Filter::AnyOf(vec![
+            Filter::AllOf(vec![
+                Filter::Colour(Colour::R),
+                Filter::Type(CardType::Creature),
+            ]),
+            Filter::AllOf(vec![
+                Filter::Colour(Colour::G),
+                Filter::Type(CardType::Creature),
+            ]),
+        ]),
+    };
+    let row = compile(&card(Some(rg_creatures)), &Subtypes::default()).expect("compiles");
+    let l = &row.abilities[0].legs[0];
+    assert_eq!(l.kind, leg::REQUIRES_CONTROL);
+    assert_eq!(l.n, 1);
+    assert_eq!(l.filter.n, 2);
+}

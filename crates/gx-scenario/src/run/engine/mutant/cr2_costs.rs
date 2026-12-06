@@ -236,6 +236,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-restricted-mana-ability-pays-while-its-condition-holds",
             "an-ability-activated-only-if-you-control-a-big-creature",
             "an-ability-activated-only-if-you-control-a-gate-or-a-big-creature",
+            "an-ability-activated-only-if-you-control-a-red-or-green-creature",
             "an-ability-activated-only-if-you-control-five-gates",
         ],
     ),
