@@ -452,6 +452,15 @@ fn mana_index(m: Mana) -> u8 {
     m as u8
 }
 
+/// `ADD_MANA` of each fixed amount in `list`, the controller's (CR 106.4).
+fn add_mana(list: &[(Mana, u8)], c: &mut Compiled, t: &mut Text<'_>) {
+    for &(m, n) in list {
+        let k = c.adds.len();
+        c.adds.push((mana_index(m), n));
+        t.lines.push(format!("ADD_MANA ctx.controller, k{k}"));
+    }
+}
+
 fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     // CR 608.2f: a set of named objects is the union batch of those objects.
     if let Some(b) = members::as_batch(e) {
@@ -497,13 +506,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         // A mana ability splits into one ability per type first
         // ([`mana_choices`]); anywhere else the type is chosen on resolution.
         Effect::AddManaChoice { .. } => flow::mana_pick(e, c, t)?,
-        Effect::AddMana(list) => {
-            for &(m, n) in list {
-                let k = c.adds.len();
-                c.adds.push((mana_index(m), n));
-                t.lines.push(format!("ADD_MANA ctx.controller, k{k}"));
-            }
-        }
+        Effect::AddMana(list) => add_mana(list, c, t),
         Effect::CreateTokens(k) => tokens::line(k, c, t)?,
         Effect::CreateTokenAndAttach(k) => tokens::line_and_attach(k, t)?,
         Effect::Continuous(x) => crate::effects::line(x, c, t)?,
