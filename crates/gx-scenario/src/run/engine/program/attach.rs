@@ -89,10 +89,15 @@ pub(super) fn abilities(
     m: Mutation,
     out: &mut Vec<AbilityRow>,
 ) -> Result<(), String> {
-    if let Some(c) = &a.equip {
+    let first = |only: bool| if only { 1 } else { usize::MAX };
+    for c in a.equip.iter().take(first(m == Mutation::EquipFirstOnly)) {
         out.push(equip_row(c, m)?);
     }
-    if let Some(c) = &a.fortify {
+    for c in a
+        .fortify
+        .iter()
+        .take(first(m == Mutation::FortifyFirstOnly))
+    {
         out.push(fortify_row(c, m)?);
     }
     Ok(())
