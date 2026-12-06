@@ -1,0 +1,47 @@
+# "Return target creature to its owner's hand. When you do, draw a card": the
+# reflexive trigger is made when the move is done, but it is not run inside
+# the resolving spell (CR 603.12). After the spell resolves the trigger waits
+# on the stack with nothing drawn yet, and the draw
+# comes only when the trigger resolves after the next time a player would
+# receive priority.
+scenario a-reflexive-trigger-after-a-move-waits-for-priority
+cites 603.12
+source cr-rule 603.12
+seats 4
+format duel
+tag trigger reflexive
+def "Echo Gust" instant cost {0} target creature does "MOVE r0, #1, #0" reflexive "DRAW ctx.controller, #1; RET"
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 hand "Echo Gust" as @gust
+card p2 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gust target @hound
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hound hand
+count p1 hand 0
+count p1 stack 1
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+count p1 stack 0
