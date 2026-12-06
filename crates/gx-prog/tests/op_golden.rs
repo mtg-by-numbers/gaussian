@@ -151,6 +151,7 @@ const GOLDEN: &str = "\
 0xAB DIE_EXILE
 0xAC RETURN_END_STEP
 0xAD CHOOSE_FROM_HAND
+0xAE FORETELL
 ";
 
 #[test]
@@ -192,7 +193,7 @@ fn every_byte_is_an_op_free_or_reserved() {
         assert_eq!(*start, 0xC0 + 8 * i as u8);
         assert!(Opcode::from_u8(*start).is_none());
     }
-    assert_eq!(FREE, (0xAE, 0xBF));
+    assert_eq!(FREE, (0xAF, 0xBF));
     assert!((FREE.0..=0xFF).all(|v| Opcode::from_u8(v).is_none()));
 }
 

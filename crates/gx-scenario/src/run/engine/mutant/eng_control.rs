@@ -1,6 +1,6 @@
 //! `gx-scenario::run::engine::mutant::eng_control`: engine points for the
-//! control follow (CR 800.4c) and for suspend (CR 116.2f, 702.62a, 702.62b,
-//! 702.62d). A variant is a one-line wrong branch behind
+//! control follow (CR 800.4c), for suspend (CR 116.2f, 702.62a, 702.62b,
+//! 702.62d) and for foretell (CR 116.2h, 702.143a, 702.143b). A variant is a one-line wrong branch behind
 //! `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on for
 //! each engine call (docs/hld/16-scenarios.md, "Engine points"). Compiled in a
 //! debug build only.
@@ -29,6 +29,17 @@ group! {
     /// The suspend trigger's cast pays the card's mana cost (CR 702.62a,
     /// 702.62d: "without paying its mana cost").
     SuspendCastPaysManaCost,
+    /// Foretell's special action exiles the card face up (CR 702.143a).
+    ForetoldFaceUp,
+    /// Foretell's special action is listed on another seat's turn too (CR
+    /// 702.143a: "during their turn").
+    ForetellAnyTurn,
+    /// A foretold card is offered in the turn it was foretold in (CR
+    /// 702.143a: "on a later turn").
+    ForetoldCastSameTurn,
+    /// A foretold card's cast pays its mana cost (CR 702.143a: "for its
+    /// foretell cost rather than its mana cost").
+    ForetoldPaysManaCost,
     /// Suspend's haste survives the permanent changing controller (CR 702.62a).
     SuspendHasteKept,
 }
@@ -49,6 +60,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::SuspendLastCounterIgnored, "suspend-last-counter-ignored"),
     (M::SuspendHasteIgnored, "suspend-haste-ignored"),
     (M::SuspendCastPaysManaCost, "suspend-cast-pays-mana-cost"),
+    (M::ForetoldFaceUp, "foretold-face-up"),
+    (M::ForetellAnyTurn, "foretell-any-turn"),
+    (M::ForetoldCastSameTurn, "foretold-cast-same-turn"),
+    (M::ForetoldPaysManaCost, "foretold-pays-mana-cost"),
     (M::SuspendHasteKept, "suspend-haste-kept"),
 ];
 
@@ -60,6 +75,9 @@ const CAST: &str = "a-real-suspended-creature-is-cast-with-haste";
 
 /// The scenario whose suspended card is not cast (CR 702.62a, 702.62b).
 const DECLINED: &str = "a-real-suspended-card-not-cast-stays-in-exile";
+
+/// The scenario that casts a foretold card on a later turn (CR 702.143a).
+const FORETOLD: &str = "a-real-foretold-card-is-cast-on-a-later-turn-for-its-foretell-cost";
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
@@ -89,6 +107,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::SuspendHasteIgnored, &["702.62a"], &[CAST]),
     (M::SuspendCastPaysManaCost, &["702.62d"], &[CAST]),
     (
+        M::ForetoldFaceUp,
+        &["702.143a", "702.143b", "116.2h"],
+        &["a-real-foretell-card-is-exiled-face-down-for-two"],
+    ),
+    (
+        M::ForetellAnyTurn,
+        &["702.143a"],
+        &["a-real-foretell-card-is-not-foretold-on-another-seats-turn"],
+    ),
+    (M::ForetoldCastSameTurn, &["702.143a"], &[FORETOLD]),
+    (M::ForetoldPaysManaCost, &["702.143a"], &[FORETOLD]),
+    (
         M::SuspendHasteKept,
         &["702.62a"],
         &["a-suspended-creature-loses-haste-when-another-player-takes-it"],
@@ -108,5 +138,15 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SuspendLastCounterIgnored, "gx-core::trigger::suspend"),
     (M::SuspendHasteIgnored, "gx-view::ce::riot"),
     (M::SuspendCastPaysManaCost, "gx-core::trigger::suspend"),
+    (M::ForetoldFaceUp, "gx-core::exec::foretell"),
+    (M::ForetellAnyTurn, "gx-core::control::special::foretell"),
+    (
+        M::ForetoldCastSameTurn,
+        "gx-core::control::cast::origin::foretell",
+    ),
+    (
+        M::ForetoldPaysManaCost,
+        "gx-core::control::cast::origin::foretell",
+    ),
     (M::SuspendHasteKept, "gx-core::control::cast::suspend"),
 ];

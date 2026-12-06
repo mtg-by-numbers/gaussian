@@ -33,6 +33,9 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
         ("playable" | "not-playable", [Arg::Handle(h), Arg::Word(w)]) if w == "suspend" => {
             g.playable(h, land::action::SUSPEND as u8, f.word == "playable")
         }
+        ("playable" | "not-playable", [Arg::Handle(h), Arg::Word(w)]) if w == "foretell" => {
+            g.playable(h, land::action::FORETELL as u8, f.word == "playable")
+        }
         ("playable" | "not-playable", [Arg::Handle(h), Arg::Word(w), Arg::Word(m)])
             if w == "up" && m == "mana" =>
         {
@@ -180,6 +183,10 @@ fn play<G: Layout>(g: &mut Game<G>, a: &Action) -> Result<Vec<Answer>, Refusal> 
         // CR 116.2f, 702.62a: `play @h suspend` exiles it with its time counters.
         [Arg::Handle(h), Arg::Word(w)] if w == "suspend" => {
             return turn_up(g, h, land::action::SUSPEND);
+        }
+        // CR 116.2h, 702.143a: `play @h foretell` exiles it face down.
+        [Arg::Handle(h), Arg::Word(w)] if w == "foretell" => {
+            return turn_up(g, h, land::action::FORETELL);
         }
         [Arg::Handle(h)] => (h, land::action::PLAY_LAND as u8),
         [Arg::Handle(h), Arg::Word(w), Arg::Int(0)] if w == "face" => {

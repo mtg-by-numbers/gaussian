@@ -45,6 +45,8 @@
 //!   `engine:ward cost`, and a life amount over 15 `engine:ward life` (the
 //!   ward code's low byte holds N).
 //!
+//! - Foretell (702.143a): the cost in [`Mech::foretell`] ([`foretell`]).
+//!
 //! - Suspend (702.62a): the time counters and the cost in [`Mech::suspend`]
 //!   ([`suspend`]).
 //!
@@ -63,6 +65,7 @@ use crate::filter::{Refusal, Site, Subtypes, compile, zone_code};
 use crate::layout::{AbilityRow, MAX_ABILITIES, Row, keyword_bit, types};
 use crate::routine;
 
+mod foretell;
 mod suspend;
 
 /// [`Mech::attach`] codes, equal to `gx_view::ce::part::attach`.
@@ -129,6 +132,9 @@ pub struct Mech {
     /// Suspend's time counters and cost (CR 702.62a; [`suspend`]), served by
     /// `Program::suspend`.
     pub suspend: Option<(u8, Pips)>,
+    /// Foretell's cost (CR 702.143a; [`foretell`]), served by
+    /// `Program::foretell_cost`.
+    pub foretell: Option<Pips>,
     /// Printed "ward - pay N life" (CR 702.21a, 119.4), 0 for none, served by
     /// `Program::ward_life`; the ward code carries N in its low byte.
     pub ward_life: u8,
@@ -332,6 +338,40 @@ fn protection_from(f: &gx_ir::filter::Filter, row: &mut Row, st: &Subtypes) -> R
     Ok(())
 }
 
+/// `Keyword::Enchant(h)` (CR 702.5a, 303.4a): the Aura's attachment, what it
+/// may enchant and its spell's one target. Moved out of [`keyword`]
+/// unchanged (clippy's `too_many_lines`).
+fn enchant(
+    h: &gx_ir::keyword::Hosts,
+    c: &Card,
+    row: &mut Row,
+    st: &Subtypes,
+) -> Result<(), Refusal> {
+    if !subtype(c, "Aura") || !row.targets.is_empty() {
+        return Err("engine:enchant filter".into());
+    }
+    row.mech.attach = attach::AURA;
+    row.mech.enchant = h.types;
+    let battlefield = 1u8 << zone_code(Zone::Battlefield);
+    let mut t = Target::plain(battlefield, h.types, false);
+    // CR 702.5a, 303.4a: the enchant ability restricts the Aura
+    // spell's target, and what the Aura may enchant (704.5m).
+    if let Some(r) = h.controller {
+        row.mech.enchant_controller = match r {
+            Relation::You => spell::enchant::YOU,
+            Relation::Opponent => spell::enchant::OPPONENT,
+            Relation::TargetPlayer(_)
+            | Relation::DefendingPlayerOfSource
+            | Relation::EventSubject => {
+                return Err("engine:enchant filter".into());
+            }
+        };
+        t.filter = compile(&Filter::Controller(r), Site::SpellTarget, st)?;
+    }
+    row.targets = vec![t];
+    Ok(())
+}
+
 /// Applies one keyword of card `c` to its row: the bit, then what the
 /// parameterised ones expand into. `st` numbers the subtypes a filter names
 /// (CR 205.3).
@@ -361,31 +401,7 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
             row.mech.toxic = row.mech.toxic.saturating_add(*n);
             return Ok(());
         }
-        Keyword::Enchant(h) => {
-            if !subtype(c, "Aura") || !row.targets.is_empty() {
-                return Err("engine:enchant filter".into());
-            }
-            row.mech.attach = attach::AURA;
-            row.mech.enchant = h.types;
-            let battlefield = 1u8 << zone_code(Zone::Battlefield);
-            let mut t = Target::plain(battlefield, h.types, false);
-            // CR 702.5a, 303.4a: the enchant ability restricts the Aura
-            // spell's target, and what the Aura may enchant (704.5m).
-            if let Some(r) = h.controller {
-                row.mech.enchant_controller = match r {
-                    Relation::You => spell::enchant::YOU,
-                    Relation::Opponent => spell::enchant::OPPONENT,
-                    Relation::TargetPlayer(_)
-                    | Relation::DefendingPlayerOfSource
-                    | Relation::EventSubject => {
-                        return Err("engine:enchant filter".into());
-                    }
-                };
-                t.filter = compile(&Filter::Controller(r), Site::SpellTarget, st)?;
-            }
-            row.targets = vec![t];
-            return Ok(());
-        }
+        Keyword::Enchant(h) => return enchant(h, c, row, st),
         Keyword::Equip(m) if subtype(c, "Equipment") => {
             row.mech.attach = attach::EQUIPMENT;
             attach_row(m, types::CREATURE)?
@@ -422,6 +438,7 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         Keyword::Fuse => return Err("engine:fuse".into()),
         Keyword::Aftermath => return Err("engine:aftermath".into()),
         Keyword::Daybound | Keyword::Nightbound => return Err("engine:daybound".into()),
+        Keyword::Foretell(m) => return foretell::keyword(m, row),
         Keyword::Mutate(_) => return Err("engine:mutate".into()),
         Keyword::Unearth(_) => return Err("engine:unearth".into()),
         Keyword::Madness(m) => return crate::cycling::madness::keyword(m, row),

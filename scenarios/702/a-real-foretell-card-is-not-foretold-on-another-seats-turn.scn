@@ -1,0 +1,26 @@
+# Four seats. Foretell's special action is open "any time a player has
+# priority during their turn" (CR 702.143a, 116.2h). A real creature card with
+# flying and foretell {1}{U} (Oracle id ee05fc58-1356-4b2f-b9ce-bda8cc716aee)
+# is in p1's hand with {C}{C} in p1's pool: during p2's turn p1 holds priority
+# but is not offered the foretell; in p1's own turn it is.
+scenario a-real-foretell-card-is-not-foretold-on-another-seats-turn
+cites 702.143a
+source cr-rule 702.143a
+seats 4
+format commander
+tag keyword foretell oracle
+def "Omen Kite" oracle ee05fc58-1356-4b2f-b9ce-bda8cc716aee
+
+[setup]
+card p1 hand "Omen Kite" as @kite
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {C}{C}
+turn p2 main1
+priority p1
+
+[expect]
+decision p1 priority
+not-playable @kite foretell

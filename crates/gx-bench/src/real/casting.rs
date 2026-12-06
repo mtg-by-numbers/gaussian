@@ -18,6 +18,8 @@ use gx_prog::spell::Pips;
 pub struct Castings {
     /// Each card's suspend (CR 702.62a), and whether some card has one.
     suspend: (Vec<Option<(u8, Pips)>>, bool),
+    /// Each card's foretell cost (CR 702.143a), and whether some card has one.
+    foretell: (Vec<Option<Pips>>, bool),
     by_card: Vec<Vec<Casting>>,
     /// The required additional mana cost of each card (`Spell::additional`).
     additional: Vec<Pips>,
@@ -49,7 +51,9 @@ impl Castings {
             })
             .collect();
         let suspend: Vec<_> = rows.iter().map(|r| r.mech.suspend).collect();
+        let foretell: Vec<_> = rows.iter().map(|r| r.mech.foretell).collect();
         Self {
+            foretell: (foretell.clone(), foretell.iter().any(Option::is_some)),
             suspend: (suspend.clone(), suspend.iter().any(Option::is_some)),
             by_card,
             additional,
@@ -61,6 +65,20 @@ impl Castings {
                 rows.iter().any(|r| r.casting.rider != 0),
             ),
         }
+    }
+
+    /// Whether some card has foretell (`Program::has_foretell`).
+    pub fn any_foretell(&self) -> bool {
+        self.foretell.1
+    }
+
+    /// The foretell cost of card id `card` (`Program::foretell_cost`).
+    pub fn foretell(&self, card: u16) -> Option<Pips> {
+        usize::from(card)
+            .checked_sub(1)
+            .and_then(|k| self.foretell.0.get(k))
+            .copied()
+            .flatten()
     }
 
     /// Whether some card has suspend (`Program::has_suspend`).

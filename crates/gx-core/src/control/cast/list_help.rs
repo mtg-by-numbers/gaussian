@@ -37,12 +37,13 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // family's, merged into the printed ones by slot (canonical order). A
     // this-turn cast permission (CR 601.3) is a store mark, not a program
     // fact, so a live row there asks the same listing (one bitmap test when
-    // the pool is empty, the hot path of every program without one).
+    // the pool is empty, the hot path of every program without one), and so
+    // is an impulse permission or a foretold card (CR 702.143a).
     let mut other = (cx.env.has_casting
         || cx.env.derive.prog.has_aftermath()
         || cx.env.derive.prog.has_play_permits()
         || crate::marks::any_mark(cx.g, crate::marks::link::CAST_THIS_TURN)
-        || crate::marks::any_mark(cx.g, crate::marks::link::EXILE_PERMIT))
+        || origin::exile_permit::any(cx.g))
     .then(Held::new);
     let merged = other
         .as_mut()

@@ -556,6 +556,7 @@ pub const fn action_name(a: Action) -> &'static str {
         Action::PlayLand { .. } => "play_land",
         Action::TurnFaceUp { .. } => "turn_face_up",
         Action::Suspend { .. } => "suspend",
+        Action::Foretell { .. } => "foretell",
         Action::Mana { .. } => "mana",
         Action::Cast { .. } => "cast",
         Action::Activate { .. } => "activate",
@@ -581,6 +582,7 @@ pub fn write_option(o: &mut Out, f: &mut For<'_>, prog: &dyn Program, code: u32,
         Action::PlayLand { slot, .. }
         | Action::TurnFaceUp { slot }
         | Action::Suspend { slot }
+        | Action::Foretell { slot }
         | Action::Cast { slot, .. } => {
             src(o, f, slot);
             if class_of(code) == class::CAST {

@@ -71,6 +71,9 @@ fn permit_mode(w: &str) -> Option<(u8, u8)> {
     match w {
         "top" => Some((TOP, 0)),
         "free" => Some((FREE_HAND, 0)),
+        // CR 702.143a: a foretold card's cast from exile for its foretell cost.
+        // (`gx_core::control::cast::origin::foretell::FACE`, face nibble 1).
+        "foretold" => Some((IMPULSE, 1)),
         _ => {
             let t = ["artifact", "battle", "creature", "enchantment", "planeswalker"];
             let i = t.iter().position(|n| w.strip_prefix("grave-") == Some(n))?;
