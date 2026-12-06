@@ -388,6 +388,81 @@ fn nth_line(text: &str, needles: &[&str], n: usize) -> usize {
         .map_or(1, |(i, _)| i + 1)
 }
 
+/// The `[[seat]]` tables as specs, each checked against the registry.
+fn read_seats(
+    file: &str,
+    text: &str,
+    doc: &Doc,
+    policies: &Policies,
+) -> Result<Vec<SeatSpec>, String> {
+    let at = |line: usize, m: &str| format!("{file}:{line}: {m}");
+    let mut seat: Vec<SeatSpec> = Vec::new();
+    let valid = valid_names(policies);
+    for (k, s) in doc.seat.iter().enumerate() {
+        let q = format!("\"{}\"", s.policy);
+        let nth = doc.seat[..k]
+            .iter()
+            .filter(|o| o.policy == s.policy)
+            .count();
+        let here = nth_line(text, &["policy", &q], nth);
+        if !valid.contains(&s.policy.as_str()) {
+            let m = format!("unknown policy `{}`; valid: {}", s.policy, valid.join(", "));
+            return Err(at(here, &m));
+        }
+        if policies.info(&s.policy).is_some_and(|i| i.needs_autopay) && !doc.game.autopay {
+            let m = format!(
+                "policy `{}` does not pay for spells itself: it needs `[game] autopay = true`",
+                s.policy
+            );
+            return Err(at(here, &m));
+        }
+        let mut spec = SeatSpec::of(s.policy.clone());
+        let t = tables(&s.keys, &s.search, &s.eval);
+        match spec.search {
+            Some(base) => {
+                let head = nth_line(text, &["[[seat]]"], k);
+                let checked = read(base, &t).map_err(|(k, m)| at(key_line(text, &k, head), &m))?;
+                spec.search = Some(checked);
+            }
+            None => {
+                if let Some((section, t)) = t.iter().find(|(_, t)| t.is_some()) {
+                    let what = match (section, t.and_then(|t| t.keys().next())) {
+                        (Section::Seat, Some(key)) => format!("`{key}`"),
+                        _ => section.table().replace("[[", "[").replace("]]", "]"),
+                    };
+                    let m = format!("{what} is for `policy = \"{SEARCH}\"`");
+                    return Err(at(find_line(text, &["policy", &q]), &m));
+                }
+            }
+        }
+        seat.push(spec);
+    }
+    Ok(seat)
+}
+
+/// The `[expect]` table's own rules.
+fn check_expect(file: &str, text: &str, expect: &Expect) -> Result<(), String> {
+    let at = |line: usize, m: &str| format!("{file}:{line}: {m}");
+    let line = |k: &str| find_line(text, &[k, "="]);
+    for x in &expect.seat {
+        if x.seat > 3 || (x.min.is_none() && x.max.is_none()) {
+            let m = "[[expect.seat]] wants `seat` 0..3 and win_share_min or win_share_max";
+            return Err(at(line("seat"), m));
+        }
+    }
+    if expect
+        .same_at_workers
+        .as_ref()
+        .is_some_and(|v| v.is_empty() || v.contains(&0))
+    {
+        return Err(at(
+            line("same_at_workers"),
+            "worker counts, each at least 1",
+        ));
+    }
+    Ok(())
+}
+
 impl RunFile {
     /// Parses `text`, read from `path`, against the registry's policies.
     pub fn parse(path: &Path, text: &str, policies: &Policies) -> Result<RunFile, String> {
@@ -402,48 +477,7 @@ impl RunFile {
             read_defaults(&tables(&d.keys, &d.search, &d.eval))
                 .map_err(|(k, m)| at(key_line(text, &k, head), &m))?;
         }
-        let mut seat: Vec<SeatSpec> = Vec::new();
-        let valid = valid_names(policies);
-        for (k, s) in doc.seat.iter().enumerate() {
-            let q = format!("\"{}\"", s.policy);
-            let nth = doc.seat[..k]
-                .iter()
-                .filter(|o| o.policy == s.policy)
-                .count();
-            let here = nth_line(text, &["policy", &q], nth);
-            if !valid.contains(&s.policy.as_str()) {
-                let m = format!("unknown policy `{}`; valid: {}", s.policy, valid.join(", "));
-                return Err(at(here, &m));
-            }
-            if policies.info(&s.policy).is_some_and(|i| i.needs_autopay) && !doc.game.autopay {
-                let m = format!(
-                    "policy `{}` does not pay for spells itself: it needs `[game] autopay = true`",
-                    s.policy
-                );
-                return Err(at(here, &m));
-            }
-            let mut spec = SeatSpec::of(s.policy.clone());
-            let t = tables(&s.keys, &s.search, &s.eval);
-            match spec.search {
-                Some(base) => {
-                    let head = nth_line(text, &["[[seat]]"], k);
-                    let checked =
-                        read(base, &t).map_err(|(k, m)| at(key_line(text, &k, head), &m))?;
-                    spec.search = Some(checked);
-                }
-                None => {
-                    if let Some((section, t)) = t.iter().find(|(_, t)| t.is_some()) {
-                        let what = match (section, t.and_then(|t| t.keys().next())) {
-                            (Section::Seat, Some(key)) => format!("`{key}`"),
-                            _ => section.table().replace("[[", "[").replace("]]", "]"),
-                        };
-                        let m = format!("{what} is for `policy = \"{SEARCH}\"`");
-                        return Err(at(find_line(text, &["policy", &q]), &m));
-                    }
-                }
-            }
-            seat.push(spec);
-        }
+        let seat = read_seats(&file, text, &doc, policies)?;
         if doc.run.mode.as_deref() == Some("continuous") {
             if doc.game != Game::default() {
                 return Err(at(
@@ -497,23 +531,7 @@ impl RunFile {
             Some(o) => o,
             None => orders_of(r.orders.unwrap_or_default()).map_err(|m| at(line("orders"), &m))?,
         };
-        for x in &doc.expect.seat {
-            if x.seat > 3 || (x.min.is_none() && x.max.is_none()) {
-                let m = "[[expect.seat]] wants `seat` 0..3 and win_share_min or win_share_max";
-                return Err(at(line("seat"), m));
-            }
-        }
-        if doc
-            .expect
-            .same_at_workers
-            .as_ref()
-            .is_some_and(|v| v.is_empty() || v.contains(&0))
-        {
-            return Err(at(
-                line("same_at_workers"),
-                "worker counts, each at least 1",
-            ));
-        }
+        check_expect(&file, text, &doc.expect)?;
         let base = path.parent().unwrap_or(Path::new("."));
         Ok(RunFile {
             path: path.to_path_buf(),
@@ -595,44 +613,13 @@ pub struct Soak {
     pub tables: Vec<Table>,
 }
 
-fn continuous(
-    path: &Path,
+/// The `[[table]]` entries of a continuous run file, each checked.
+fn read_tables(
+    file: &str,
     text: &str,
-    r: RawRun,
     tables: Vec<RawTable>,
-    expect: Expect,
-    seat: &[SeatSpec],
     policies: &Policies,
-) -> Result<RunFile, String> {
-    let file = path.display().to_string();
-    let line = |k: &str| find_line(text, &[k, "="]);
-    let at = |k: &str, m: &str| format!("{file}:{}: {m}", line(k));
-    if r.keys().any() {
-        return Err(at(
-            "mode",
-            "continuous mode reads none of `pairs`, `first_seed`, `seat_swap`, `a`, `b`, `max_turns`, `max_decisions`",
-        ));
-    }
-    if !seat.is_empty() || !r.decks.is_empty() || r.seeds.is_some() {
-        return Err(at(
-            "mode",
-            "continuous mode takes `[[table]]` entries, not `[[seat]]`, `decks` or `seeds`",
-        ));
-    }
-    let need = |v: Option<u64>, k: &str| match v {
-        Some(n) if n >= 1 => Ok(n),
-        _ => Err(at(k, &format!("continuous mode wants `{k}`, at least 1"))),
-    };
-    let batch = need(r.batch, "batch")?;
-    let replay_every = need(r.replay_every.or(Some(50)), "replay_every")?;
-    let evidence_max_mb = need(r.evidence_max_mb.or(Some(2048)), "evidence_max_mb")?;
-    let rebase_seeds = r.rebase_seeds.unwrap_or(64);
-    let Some(cursor) = r.cursor else {
-        return Err(at("mode", "continuous mode wants `cursor`"));
-    };
-    if tables.is_empty() {
-        return Err(at("mode", "continuous mode wants at least one [[table]]"));
-    }
+) -> Result<Vec<Table>, String> {
     let mut out_tables: Vec<Table> = Vec::new();
     for t in tables {
         let tl = |m: &str| {
@@ -686,6 +673,48 @@ fn continuous(
             seats,
         });
     }
+    Ok(out_tables)
+}
+
+fn continuous(
+    path: &Path,
+    text: &str,
+    r: RawRun,
+    tables: Vec<RawTable>,
+    expect: Expect,
+    seat: &[SeatSpec],
+    policies: &Policies,
+) -> Result<RunFile, String> {
+    let file = path.display().to_string();
+    let line = |k: &str| find_line(text, &[k, "="]);
+    let at = |k: &str, m: &str| format!("{file}:{}: {m}", line(k));
+    if r.keys().any() {
+        return Err(at(
+            "mode",
+            "continuous mode reads none of `pairs`, `first_seed`, `seat_swap`, `a`, `b`, `max_turns`, `max_decisions`",
+        ));
+    }
+    if !seat.is_empty() || !r.decks.is_empty() || r.seeds.is_some() {
+        return Err(at(
+            "mode",
+            "continuous mode takes `[[table]]` entries, not `[[seat]]`, `decks` or `seeds`",
+        ));
+    }
+    let need = |v: Option<u64>, k: &str| match v {
+        Some(n) if n >= 1 => Ok(n),
+        _ => Err(at(k, &format!("continuous mode wants `{k}`, at least 1"))),
+    };
+    let batch = need(r.batch, "batch")?;
+    let replay_every = need(r.replay_every.or(Some(50)), "replay_every")?;
+    let evidence_max_mb = need(r.evidence_max_mb.or(Some(2048)), "evidence_max_mb")?;
+    let rebase_seeds = r.rebase_seeds.unwrap_or(64);
+    let Some(cursor) = r.cursor else {
+        return Err(at("mode", "continuous mode wants `cursor`"));
+    };
+    if tables.is_empty() {
+        return Err(at("mode", "continuous mode wants at least one [[table]]"));
+    }
+    let out_tables = read_tables(&file, text, tables, policies)?;
     let seats = out_tables[0].seats.clone();
     Ok(RunFile {
         path: path.to_path_buf(),
