@@ -29,8 +29,9 @@ pub use crate::store::d03_events_journal::Event;
 /// Seat value meaning "no seat" in the row's 4-bit `seat` field (03-event layout).
 pub const SEAT_NONE: u8 = 15;
 
-/// At most this many ordinary kinds, those not reserved-for-deferred (D24).
-pub const MAX_USED: u32 = 96;
+/// At most this many ordinary kinds, those not reserved-for-deferred (D24): ordinals
+/// 0 to 95 and `EventKind::ORDINARY_HIGH` (104 to 119).
+pub const MAX_USED: u32 = 112;
 
 /// Kind masks that 07 and 08 cite (03 "Bucket keys"); each is a `u128` of kind bits.
 pub mod kinds {
@@ -273,11 +274,11 @@ pub mod bucket {
 /// Why a kind catalogue breaks 03's invariants ([`check_catalogue`]).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CatalogueError {
-    /// More than 96 ordinary (not reserved-for-deferred) kinds: a 97th kind (D24).
+    /// More than 112 ordinary (not reserved-for-deferred) kinds: a 113th kind (D24).
     TooManyKinds(u32),
-    /// A reserved-for-deferred kind below the reserved range.
+    /// A reserved-for-deferred kind below the reserved range or in the ordinary high range.
     DeferredBelowRange(u8),
-    /// A kind at 96 to 127 that is not reserved-for-deferred.
+    /// A kind at 96 to 127, outside the ordinary high range, that is not reserved-for-deferred.
     UnplannedReserved(u8),
     /// A defined kind with an empty write-set.
     EmptyWriteSet(u8),
@@ -289,9 +290,9 @@ pub enum CatalogueError {
     ZoneWithoutIncarnation(u8),
 }
 
-/// Checks a kind catalogue against 03's "Invariants and verify": at most 96
-/// ordinary kinds (a 97th fails), only reserved-for-deferred kinds at 96 to
-/// 127 and none below, a non-empty known write-set for every defined kind and none elsewhere,
+/// Checks a kind catalogue against 03's "Invariants and verify": at most 112
+/// ordinary kinds (a 113th fails), only reserved-for-deferred kinds at 96 to
+/// 127 outside the ordinary high range 104 to 119 and none elsewhere, a non-empty known write-set for every defined kind and none elsewhere,
 /// and `ZONE` implies `INCARNATION` (CR 400.7). The generated catalogue passes
 /// at compile time; tests feed broken ones.
 pub const fn check_catalogue(
@@ -307,10 +308,13 @@ pub const fn check_catalogue(
     while i < 128 {
         let bit = 1u128 << i;
         let w = writes[i];
-        if i >= EventKind::RESERVED_FROM as usize && used & bit != 0 && deferred & bit == 0 {
+        let high =
+            i >= EventKind::ORDINARY_HIGH.0 as usize && i <= EventKind::ORDINARY_HIGH.1 as usize;
+        if i >= EventKind::RESERVED_FROM as usize && !high && used & bit != 0 && deferred & bit == 0
+        {
             return Err(CatalogueError::UnplannedReserved(i as u8));
         }
-        if i < EventKind::RESERVED_FROM as usize && deferred & bit != 0 {
+        if (i < EventKind::RESERVED_FROM as usize || high) && deferred & bit != 0 {
             return Err(CatalogueError::DeferredBelowRange(i as u8));
         }
         if used & bit != 0 && w == 0 {

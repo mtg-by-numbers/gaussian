@@ -12,8 +12,12 @@ spec = "docs/hld/layouts/03-event.toml"
 size = 16
 kind_bits = 8
 mask_bits = 128
-max_used = 96
+max_used = 112
 reserved_from = 96
+# Ordinary kinds may also use ordinals ordinary_from to ordinary_to (D24 amended); the
+# deferred kinds keep reserved_from up to ordinary_from - 1, and ordinary_to + 1 to 127 is slack.
+ordinary_from = 104
+ordinary_to = 119
 
 [sets]
 # The full write-set of ZoneMove, owned by 03; Draw and PushSpell share it.
@@ -45,6 +49,12 @@ note = "ordinary growth; the ordinal test fails a 97th kind"
 
 [[free]]
 start = 104
+end = 119
+reserved = false
+note = "ordinary growth (D24 amended)"
+
+[[free]]
+start = 120
 end = 127
 reserved = true
 note = "slack for a deferred group; claimed only by amending 15 (D23, D24)"
