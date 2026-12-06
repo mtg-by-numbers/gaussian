@@ -345,6 +345,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             count,
         } => mana::counted(*m, *per, count, c, t)?,
         Effect::Discard(x) => discard::line(x, c, t)?,
+        Effect::Reveal(s) => reveal_line(s, t)?,
         Effect::Counter(s) => each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}"))?,
         Effect::BindValue(id, v) => arith::bind(*id, v, c, t)?,
         // CR 726.2: `designation::MONARCH` is 0 (`gx-state::event::designation`).
@@ -392,6 +393,11 @@ fn seat_line(e: &Effect, alone: bool, c: &mut Compiled, t: &mut Text<'_>) -> Res
         Effect::LoseLife(p, n) => ("LOSE_LIFE", p, n, alone),
         _ => return Err("compile:not a seat line".into()),
     };
+    if let Effect::Draw(p, n) = e
+        && t.this_way.read()
+    {
+        return drawn_line(p, n, c, t);
+    }
     if let Effect::Mill(p, n) = e
         && t.this_way.read()
     {
@@ -402,6 +408,47 @@ fn seat_line(e: &Effect, alone: bool, c: &mut Compiled, t: &mut Text<'_>) -> Res
     }
     let n = amount(n, c, t)?;
     each_seat(p, alone, t, |s| format!("{name} {s}, {n}"))
+}
+
+/// `DRAW seat, #1; DRAWN rN` for a single-card draw whose drawn card a later
+/// instruction reads (CR 121.6c, 614.11b).
+fn drawn_line(
+    p: &gx_ir::filter::PlayerSet,
+    n: &Value,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let gx_ir::filter::PlayerSet::One(who) = p else {
+        return Err(sacrifice::THIS_WAY.into());
+    };
+    if *n != Value::Fixed(1) || t.batched {
+        return Err(sacrifice::THIS_WAY.into());
+    }
+    c.library = true;
+    let seat = player(who, t)?;
+    t.lines.push(format!("DRAW {seat}, #1"));
+    let reg = t.reg()?;
+    // Test-only wrong compile (docs/hld/16-scenarios.md, "Oracle faces"):
+    // omits `DRAWN`, so the follow-up action never sees the drawn card.
+    if crate::toggle::on("drawn-op-omitted") {
+        t.lines.push(format!("LOAD r{reg}, #0"));
+    } else {
+        t.lines.push(format!("DRAWN r{reg}"));
+    }
+    sacrifice::record_drawn(t, reg);
+    Ok(())
+}
+
+/// `REVEAL rN, #255` for a drawn card (CR 701.20a, 121.6c).
+fn reveal_line(s: &ObjSet, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let ObjSet::Moved(k) = s else {
+        return Err("compile:reveal set".into());
+    };
+    let Some(reg) = sacrifice::drawn_reg(*k, t) else {
+        return Err("compile:reveal set".into());
+    };
+    t.lines.push(format!("REVEAL r{reg}, #255"));
+    Ok(())
 }
 
 /// The intervening "if" a triggered ability's body tests when its event

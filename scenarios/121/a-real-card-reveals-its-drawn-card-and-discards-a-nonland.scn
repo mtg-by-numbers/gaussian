@@ -1,0 +1,41 @@
+# "Some effects perform additional actions on a card after it's drawn" (CR
+# 121.6c). A real creature (Oracle id 8ba2f559-f9bd-48ef-9fef-6dffe768f4ed):
+# "{T}: Draw a card and reveal it. If it isn't a land card, discard it."
+# Drawing a nonland card reveals it and discards it; drawing a land card
+# reveals it and keeps it in hand.
+scenario a-real-card-reveals-its-drawn-card-and-discards-a-nonland
+cites 121.6c
+source cr-rule 121.6c
+seats 2
+format duel
+tag draw resolve oracle
+
+def "Desert Seer" oracle 8ba2f559-f9bd-48ef-9fef-6dffe768f4ed
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Desert Seer" as @seer1
+card p1 battlefield "Desert Seer" as @seer2
+card p1 library "Plain Bear" as @bear
+card p1 library "Red Peak" as @land
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @seer1
+p1 pass
+p2 pass
+p1 activate @seer2
+p1 pass
+p2 pass
+
+[expect]
+zone @bear graveyard
+zone @land hand
+count p1 hand 1
+count p1 graveyard 1
+events Draw 2
+events Reveal 2

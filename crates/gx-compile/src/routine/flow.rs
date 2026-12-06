@@ -280,6 +280,28 @@ fn dst(v: &[&str], t: &mut Text<'_>) -> Result<String, Refusal> {
     }
 }
 
+/// CR 121.6c, 614.11b: `Not(Compare(Count(MovedWhere(k, f)), >= 1 | > 0))` on
+/// a drawn card negates in the filter (`TEST rD, #!f, rN`), so a dead register
+/// (replaced draw or empty library) still tests 0 rather than flipping 0 to 1.
+fn drawn_not_test(x: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<Option<String>, Refusal> {
+    let (C::Compare(Value::Count(s), Cmp::Ge, Value::Fixed(1))
+    | C::Compare(Value::Count(s), Cmp::Gt, Value::Fixed(0))) = x
+    else {
+        return Ok(None);
+    };
+    let gx_ir::filter::ObjSet::MovedWhere(k, f) = &**s else {
+        return Ok(None);
+    };
+    let Some(reg) = super::sacrifice::drawn_reg(*k, t) else {
+        return Ok(None);
+    };
+    let nf = Filter::Not(f.clone());
+    let f = filter_ref_regs(c, &nf, t)?;
+    let d = t.reg()?;
+    t.lines.push(format!("TEST r{d}, {f}, r{reg}"));
+    Ok(Some(format!("r{d}")))
+}
+
 /// The ops that leave 1 in a register when `k` holds, else 0; the register.
 ///
 /// `Not(Is(o, f))` pushes the negation into the filter (`Is(o, Not(f))`), as
@@ -318,6 +340,9 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         C::Not(x) => match &**x {
             C::Is(o, f) => test(&C::Is(*o, Filter::Not(Box::new(f.clone()))), c, t)?,
             _ => {
+                if let Some(r) = drawn_not_test(x, c, t)? {
+                    return Ok(r);
+                }
                 let r = test(x, c, t).inspect(|_| super::pay::unless(x, t))?;
                 t.lines.push(format!("EQ {r}, {r}, #0"));
                 r

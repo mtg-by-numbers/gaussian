@@ -59,6 +59,9 @@ group! {
     /// "You gain twice that much life instead" gains that much plus two
     /// (wrong, CR 614.1a, 119.3).
     GainLifeTimesAdds,
+    /// A real card's "draw a card, then act on it" omits `DRAWN`, so the
+    /// follow-up action never sees the drawn card (wrong, CR 121.6c, 614.11b).
+    DrawnOpOmitted,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -157,6 +160,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["119.3"],
         &["a-real-enchantment-doubles-only-its-controllers-life-gain"],
     ),
+    (
+        M::DrawnOpOmitted,
+        &["121.6c"],
+        &["a-real-card-reveals-its-drawn-card-and-discards-a-nonland"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -180,6 +188,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RemoveCountersAdds, "gx-compile::routine::counter"),
     (M::DiesInsteadAnyObject, "gx-compile::routine::m1p_zonerepl"),
     (M::GainLifeTimesAdds, "gx-front::lower::replace"),
+    (M::DrawnOpOmitted, "gx-compile::routine"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -202,5 +211,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::RemoveCountersAdds => "remove-counters-adds",
         M::DiesInsteadAnyObject => "dies-instead-any-object",
         M::GainLifeTimesAdds => "gain-life-times-adds",
+        M::DrawnOpOmitted => "drawn-op-omitted",
     }
 }

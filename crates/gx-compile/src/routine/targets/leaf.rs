@@ -186,5 +186,6 @@ pub(super) fn discard(d: &Discard, seen: &mut Seen) {
             value(count, seen);
         }
         Discard::AnyNumber => {}
+        Discard::Objects(s) => obj_set(s, seen),
     }
 }

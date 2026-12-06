@@ -61,15 +61,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     &["614.7"],
     &["a-replacement-of-an-event-that-never-happens-does-nothing"],
 ),
-(
-    M::ReplacedDrawKeepsItsCard,
-    &["121.6c", "614.11b"],
-    &[
-        "a-replaced-draw-skips-the-action-on-the-cards-drawn-instead",
-        "a-draw-replaced-by-a-non-draw-skips-the-action-on-the-top-card",
-        "a-sequence-of-replaced-draws-skips-the-action-on-every-card-drawn",
-    ],
-)];
+    (
+        M::ReplacedDrawKeepsItsCard,
+        &["121.6c", "614.11b"],
+        &[
+            "a-replaced-draw-skips-the-action-on-the-cards-drawn-instead",
+            "a-draw-replaced-by-a-non-draw-skips-the-action-on-the-top-card",
+            "a-sequence-of-replaced-draws-skips-the-action-on-every-card-drawn",
+            "a-real-card-with-a-replaced-draw-skips-its-reveal-and-discard",
+        ],
+    )];
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[(M::ShieldMadeTooLate, "gx-core::exec::effect"),

@@ -22,6 +22,10 @@ pub(super) fn each_obj(
             each_obj(&follow::source_became(t.became)?, alone, moves, t, c, op)?
         }
         ObjSet::One(oref) => one_obj(*oref, alone, moves, t, op)?,
+        ObjSet::Moved(k) if sacrifice::drawn_reg(*k, t).is_some() => {
+            let reg = sacrifice::drawn_reg(*k, t).unwrap();
+            t.lines.push(op(&format!("r{reg}")));
+        }
         ObjSet::Created(_) => created::each(alone, t, op)?,
         set => {
             let mut zs = set_filter_owner(set)?;
