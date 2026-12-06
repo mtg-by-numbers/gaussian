@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="a13c" viewBox="0 0 720 472" width="720" height="472" role="img" aria-label="What a redeal keeps: the public board and zone sizes, the seat's own hand, cards it knows, face-down objects. What it makes up in every world: each opponent's hand and library, the seat's library order, closed opponents' deck lists, and future shuffles and coin flips. Below, IS-MCTS runs every simulation in a fresh world through one shared tree; PIMC-K searches K fixed worlds, a tree each, and sums the root visits. On two seats IS-MCTS cost 2.8 to 3.6 times one-world PIMC and scored within noise of it."><title>One tree, many guessed worlds</title><style>.a13c text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.a13c .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.a13c .b{font-weight:600;font-size:13px}.a13c .s{font-weight:600}.a13c .wt{fill:#fff;font-size:12px;font-weight:700}.a13c .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.a13c .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.a13c .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.a13c .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.a13c .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.a13c .ah{fill:var(--svg-muted,#5d6570)}.a13c .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.a13c .ar{fill:#c9432c}.a13c .tr{fill:#c9432c;font-size:11px}.a13c .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.a13c .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a13c .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.a13c .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.a13c .c1{fill:#2f6fd6}.a13c .c2{fill:#1f8a4c}.a13c .c3{fill:#b07d00}.a13c .c4{fill:#c9432c}.a13c .c5{fill:var(--svg-fg,#1c2128)}.a13c .g{fill:var(--svg-muted,#5d6570)}.a13c .a{fill:var(--svg-accent,#0b6e69)}.a13c .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.a13c .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.a13c .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a13c .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.a13c .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.a13c .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.a13c .k3{stroke:#b07d00;stroke-width:2;fill:none}.a13c .k4{stroke:#c9432c;stroke-width:2;fill:none}.a13c .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.a13c .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.a13c .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.a13c .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.a13c .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.a13c .h1{stroke:#2f6fd6}.a13c .h2{stroke:#1f8a4c}.a13c .h3{stroke:#b07d00}.a13c .h4{stroke:#c9432c}.a13c .sm{font-size:10px}.a13c .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.a13c text{fill:#dde2e7}.a13c .mu{fill:#9aa3ad}.a13c .st{fill:#1c2126;stroke:#353c43}.a13c .ok{fill:#15302e;stroke:#5ec4bc}.a13c .lv{fill:#33280f}.a13c .q{fill:#33280f}.a13c .ln{stroke:#9aa3ad}.a13c .ah{fill:#9aa3ad}.a13c .axis{stroke:#353c43}.a13c .sep{stroke:#353c43}.a13c .null{stroke:#9aa3ad}.a13c .ci{stroke:#dde2e7}.a13c .c5{fill:#dde2e7}.a13c .g{fill:#9aa3ad}.a13c .a{fill:#5ec4bc}.a13c .gl{fill:#3a424a}.a13c .wt{fill:#fff}.a13c .pl{stroke:#9aa3ad}.a13c .ch{fill:#14181c;stroke:#353c43}.a13c .dl{stroke:#5ec4bc}.a13c .hol{fill:#14181c}.a13c .t1{fill:#1a2a45}.a13c .t2{fill:#16301f}.a13c .t3{fill:#33280f}.a13c .t4{fill:#3a1d17}.a13c .cl{fill:#9aa3ad}}</style>
+<defs><marker id="a13c-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="a13c-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="0" y="16">What a redeal keeps, and what it makes up</text>
+<text class="s" x="0" y="42">Kept as the seat saw it</text>
+<text class="s" x="370" y="42">Made up fresh in every world</text>
+<rect class="ok" x="0" y="52" width="350" height="34" rx="6"/>
+<text class="s" x="12" y="67">The public board and zone sizes</text>
+<text class="mu" x="12" y="80">everyone sees them</text>
+<rect class="q" x="370" y="52" width="350" height="34" rx="6"/>
+<text class="s" x="382" y="67">Each opponent's hand and library</text>
+<text class="mu" x="382" y="80">dealt from the list minus every card seen</text>
+<rect class="ok" x="0" y="92" width="350" height="34" rx="6"/>
+<text class="s" x="12" y="107">My own hand</text>
+<text class="mu" x="12" y="120">the seat sees it</text>
+<rect class="q" x="370" y="92" width="350" height="34" rx="6"/>
+<text class="s" x="382" y="107">My library's order</text>
+<text class="mu" x="382" y="120">dealt again</text>
+<rect class="ok" x="0" y="132" width="350" height="34" rx="6"/>
+<text class="s" x="12" y="147">Cards I know: seen, revealed, a top I may look at</text>
+<text class="mu" x="12" y="160">pinned where they are</text>
+<rect class="q" x="370" y="132" width="350" height="34" rx="6"/>
+<text class="s" x="382" y="147">Opponents' deck lists (closed variants)</text>
+<text class="mu" x="382" y="160">drawn from a belief</text>
+<rect class="ok" x="0" y="172" width="350" height="34" rx="6"/>
+<text class="s" x="12" y="187">Face-down objects</text>
+<text class="mu" x="12" y="200">their identity stays hidden; not redealt</text>
+<rect class="q" x="370" y="172" width="350" height="34" rx="6"/>
+<text class="s" x="382" y="187">Shuffles and coin flips still to come</text>
+<text class="mu" x="382" y="200">re-seeded</text>
+<text class="mu" x="0" y="228">A pool the list cannot explain is refused: the base policy answers, and the refusal is counted. Never the real cards.</text>
+<text class="b" x="0" y="258">Two ways to use many worlds</text>
+<rect class="ch" x="0" y="274" width="350" height="170" rx="8"/>
+<text class="s" x="14" y="296">IS-MCTS, gorge's default</text>
+<text class="mu" x="14" y="311">one shared tree, a new world every simulation</text>
+<path class="ln" d="M69 336L238 378" stroke-opacity="0.55"/>
+<circle class="q" cx="60" cy="336" r="9"/>
+<text class="cl" x="60" y="340" text-anchor="middle">w1</text>
+<path class="ln" d="M69 360L238 378" stroke-opacity="0.55"/>
+<circle class="q" cx="60" cy="360" r="9"/>
+<text class="cl" x="60" y="364" text-anchor="middle">w2</text>
+<path class="ln" d="M69 384L238 378" stroke-opacity="0.55"/>
+<circle class="q" cx="60" cy="384" r="9"/>
+<text class="cl" x="60" y="388" text-anchor="middle">w3</text>
+<path class="ln" d="M69 408L238 378" stroke-opacity="0.55"/>
+<circle class="q" cx="60" cy="408" r="9"/>
+<text class="cl" x="60" y="412" text-anchor="middle">w4</text>
+<text class="mu" x="60" y="428" text-anchor="middle">...</text>
+<path class="ok" d="M270 334L325.0 424L215.0 424Z"/>
+<text class="s" x="270" y="402" text-anchor="middle">one tree</text>
+<text class="mu" x="90" y="434">an option illegal in a world is skipped there</text>
+<rect class="ch" x="370" y="274" width="350" height="170" rx="8"/>
+<text class="s" x="384" y="296">PIMC-K</text>
+<text class="mu" x="384" y="311">K fixed worlds, a tree each, root visits summed</text>
+<circle class="q" cx="420" cy="336" r="9"/>
+<text class="cl" x="420" y="340" text-anchor="middle">w1</text>
+<path class="st" d="M420 350L448.0 400L392.0 400Z"/>
+<circle class="q" cx="498" cy="336" r="9"/>
+<text class="cl" x="498" y="340" text-anchor="middle">w2</text>
+<path class="st" d="M498 350L526.0 400L470.0 400Z"/>
+<circle class="q" cx="576" cy="336" r="9"/>
+<text class="cl" x="576" y="340" text-anchor="middle">w3</text>
+<path class="st" d="M576 350L604.0 400L548.0 400Z"/>
+<circle class="q" cx="654" cy="336" r="9"/>
+<text class="cl" x="654" y="340" text-anchor="middle">w4</text>
+<path class="st" d="M654 350L682.0 400L626.0 400Z"/>
+<path class="ln" d="M392 410H700"/>
+<text class="mu" x="546" y="424" text-anchor="middle">sum the root visits</text>
+<text class="tr" x="384" y="438">plans as if it will see the cards later</text>
+<text class="mu" x="0" y="464">Two seats: IS-MCTS cost 2.8 to 3.6 times one-world PIMC and scored within noise of it against strong human play.</text>
+</svg>
