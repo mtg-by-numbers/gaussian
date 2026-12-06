@@ -21,10 +21,12 @@ use std::cell::Cell;
 
 use gx_encode::{Pending, SeatView};
 use gx_policy::{Ctx, Heuristic, Info, Policy};
+use gx_search::seat::root::{Lists, SeatRoot};
 use gx_search::sim::walk::{self, At};
 use gx_search::sim::world::World;
 use gx_search::sim::{Config, Never, Root, SEATS, SearchCtx, Settle, flat};
 use gx_search::tree::Searcher;
+use gx_state::scratch::n4::Scratch;
 use gx_view::ce::part::Program;
 
 use super::{SEED, outcome, roots};
@@ -186,11 +188,15 @@ fn turns_settle_crosses_exactly_n_boundaries() {
         return;
     };
     let mut w = World::new();
+    let (mut sr, mut x) = (SeatRoot::new(), Box::new(Scratch::ZERO));
     let mut crossed = [0u32; 2];
     for (i, r) in fx.all().enumerate() {
-        let root = Root::new(&r.g, &r.d, fx.program(), r.dec, &r.codes);
+        // The settle plays in a copy of the root's seat root, the one copy of
+        // a root a world may be (a refused one is still whole).
+        let book = fx.program();
+        let _ = sr.of((&r.g, &r.d), r.dec.answerer, Lists::Exact, &book, &mut x);
         for n in [1u8, 2] {
-            w.copy(&root);
+            w.copy(&sr);
             let seen = Cell::new((u32::MAX, 0));
             let mut pols: [Rec<'_>; SEATS] = core::array::from_fn(|seat| {
                 let mut h = Heuristic::default();

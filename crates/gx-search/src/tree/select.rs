@@ -19,6 +19,7 @@ use gx_view::ce::part::Program;
 
 use crate::determinise::{Redeal, world_seed};
 use crate::eval::Evaluator;
+use crate::seat::root::SeatRoot;
 use crate::sim::walk::{self, At};
 use crate::sim::world::{MAX_HELD, Refuse, World};
 use crate::sim::{Config, MAX_CANDIDATES, Root, SEATS, SearchCtx, Stop, seed_index, world_index};
@@ -127,14 +128,18 @@ struct RootPoint {
     plans: Plans,
 }
 
-/// The tree searcher: the world buffers, the world maker, one policy clone
-/// per seat and a probe, the tree's slabs and the transposition table.
+/// The tree searcher: the seat root, the world buffers, the world maker, one
+/// policy clone per seat and a probe, the tree's slabs and the transposition
+/// table.
 pub struct Searcher<'a, P = Heuristic> {
     pol: P,
     pols: [P; SEATS],
     probe: P,
     world: World,
     redeal: Redeal,
+    /// The root as the searching seat may know it: every world is dealt from
+    /// it, and the base answer falls back to a copy of it.
+    seat_root: SeatRoot,
     tree: Tree,
     /// The transposition table, boxed so a searcher stays small enough to sit
     /// beside the flat one in an enumerator (`crates/gx-run/src/pair/`).
@@ -168,6 +173,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             pols,
             world: World::new(),
             redeal: Redeal::new(),
+            seat_root: SeatRoot::new(),
             tree: Tree::new(),
             tt: None,
             snaps: Box::new(Snaps::new()),
@@ -220,6 +226,11 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         if usize::from(seat) >= SEATS || root.codes.len() <= 1 {
             return out;
         }
+        // The one read of the true root: every world below is dealt from the
+        // seat root (a clairvoyant sight's is the true root, by name). A
+        // refused one refuses each world, counted where it is.
+        let sight = self.redeal.sight();
+        let _ = self.seat_root.of_root(root, sight, &mut self.world.x);
         // Each world this search plays is dealt once and copied after.
         self.world.hold(cfg.worlds);
         self.tree.set_cpuct(cfg.cpuct);
@@ -230,7 +241,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             && let Some(tt) = self.tt.as_mut()
         {
             tt.clear();
-            root_key = Some(tt.key(root.g, seat));
+            root_key = Some(tt.key(self.seat_root.store(), seat));
         }
         let Some(rp) = self.root_point(root, cx, cfg, &mut out) else {
             return out;
@@ -266,7 +277,10 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             let resumes = resume && self.world.holds(ws);
             if !resumes {
                 self.reset(sim_seed);
-                if let Err(why) = self.world.build(&mut self.redeal, root, seat, ws) {
+                let built = self
+                    .world
+                    .build(&mut self.redeal, &self.seat_root, root, seat, ws);
+                if let Err(why) = built {
                     count_refusal(&mut out, why);
                     continue;
                 }
@@ -336,8 +350,8 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     }
 
     /// The base answer and the root's candidates, read in world 0 (or a
-    /// plain copy of the root when world 0 is refused); `None` when the root
-    /// is not searched.
+    /// plain copy of the seat root when world 0 is refused); `None` when the
+    /// root is not searched.
     fn root_point(
         &mut self,
         root: &Root<'_>,
@@ -349,14 +363,15 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         let cap = usize::from(cfg.candidates.clamp(1, MAX_CANDIDATES as u8));
         let seed0 = seed::stream(cx.seed, tag::SIMULATION, 0);
         self.reset(seed0);
+        let ws0 = world_seed(cx.seed, 0);
         let dec0 = match self
             .world
-            .build(&mut self.redeal, root, seat, world_seed(cx.seed, 0))
+            .build(&mut self.redeal, &self.seat_root, root, seat, ws0)
         {
             Ok(dec) => dec,
             Err(why) => {
                 count_refusal(out, why);
-                self.world.copy(root);
+                self.world.copy(&self.seat_root);
                 root.dec
             }
         };

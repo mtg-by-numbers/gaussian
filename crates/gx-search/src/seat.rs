@@ -9,8 +9,9 @@
 //! Built so far: [`keys`], the one table of a search seat's keys (the drivers'
 //! parsers move onto it one at a time), and [`root`], the seat root, the one
 //! read of the true store a search is to make, cut down to what the searching
-//! seat may know. No search reads the root yet; the seat itself and its roles
-//! are proposed, not built.
+//! seat may know: the tree and the flat search read the true root through it
+//! only, and deal every world from it. The seat itself and its roles are
+//! proposed, not built.
 
 pub mod keys;
 pub mod root;
