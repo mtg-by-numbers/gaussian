@@ -4,7 +4,8 @@
 //! battle, the X list of a spell with a target, and the computed reads of a
 //! target filter, and the one-type mana alternative of a source that adds two
 //! mana of any one colour (CR 605.3a), and riot's choice and haste (CR
-//! 702.136a). A variant is a one-line wrong branch in `gx-core` behind
+//! 702.136a), and the stamp of a resolution's effect on a permanent it put
+//! onto the battlefield (CR 613.7n). A variant is a one-line wrong branch in `gx-core` behind
 //! `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on
 //! for each engine call (docs/hld/16-scenarios.md, "Engine points"). Compiled
 //! in a debug build only. To add one: a variant, a `POINTS` row, a `SCOPED`
@@ -58,6 +59,10 @@ group! {
     /// ran, so a doubler doubles the placeholder counter and choosing haste
     /// takes only one of the two away (CR 702.136a, 614.12).
     RiotAskedAfterReplacements,
+    /// A resolution's continuous effect takes a stamp older than the object
+    /// that entered just before it in the same resolution, so the object's
+    /// own static is applied after it (CR 613.7n).
+    PutEffectStampedFirst,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -76,6 +81,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::RiotHasteIgnored, "riot-haste-ignored"),
     (M::RiotHasteKeepsCounter, "riot-haste-keeps-counter"),
     (M::RiotAskedAfterReplacements, "riot-asked-after-replacements"),
+    (M::PutEffectStampedFirst, "put-effect-stamped-first"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -163,6 +169,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.136a"],
         &["a-real-riot-choice-comes-before-a-counter-doubler"],
     ),
+    (
+        M::PutEffectStampedFirst,
+        &["613.7n"],
+        &["a-put-creatures-own-set-is-older-than-the-putting-effect"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -181,4 +192,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RiotHasteIgnored, "gx-view::ce::riot"),
     (M::RiotHasteKeepsCounter, "gx-core::control::replace"),
     (M::RiotAskedAfterReplacements, "gx-core::act::entering"),
+    (M::PutEffectStampedFirst, "gx-state::event::emit::ce"),
 ];

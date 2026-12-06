@@ -52,7 +52,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 601.6a | Conditional flash keeps working once begun | none built: `as_flash` is named only in comments; no cast stage re-reads or keeps a conditional flash permission | `frame` | follows; gx unbuilt: no as-flash frame flag |
 | 601.7 | An opponent makes a casting choice | `gx-core::control::choose` chooser register | `decision` | follows |
 | 601.7a | The caster picks which opponent chooses | `control::choose` | `decision` | follows |
-| 601.7b | Caster and another player act at once: caster first | `control::choose` order | `decision` | unknown; gx follows (code read): the engine asks one decision at a time, caster first |
+| 601.7b | Caster and another player act at once: caster first | none built: no lowered spell asks its controller and another player to act during its casting | `decision` | unknown; gx unbuilt: no two-player instruction during a cast exists, so there is no order to follow (rules sub-orch run 38) |
 | 601.8 | Cost changes do not reach spells already on the stack | `gx-core::cost` total locked in each frame | `check` | follows |
 
 ## How the reference engines do it
