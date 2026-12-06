@@ -14,7 +14,9 @@
 //!   cost (CR 118.9) through the `Resolve` frame's `Cast` path.
 //!
 //! A missing, stale or departed link, a card that has left exile, and a
-//! land whose turn or land play is not open do nothing.
+//! land whose turn or land play is not open do nothing. `HIDDEN` asks for
+//! its cast once: a card whose cast cannot begin (CR 601.2c: a target that
+//! cannot be chosen) is not played and stays in exile.
 //!
 //! This file is declared by `route.rs` with `#[path]`, so `super` is `route`
 //! and `super::super` is `exec`.
@@ -242,6 +244,14 @@ impl Exec<'_> {
             self.stage(Event::new(K::TurnFaceUp, 0).with_a(o), pc)?;
             self.flush::<J, L, G>(g, d, log, pc)?;
         }
+        // CR 608.2g, 601.2c: the cast is asked for once. The `Resolve` frame
+        // runs this op again when the `Cast` frame pops, and at once when the
+        // cast cannot begin (no target to choose, split second, CR 205.4e)
+        // and no frame is pushed. The request counts as the op's batch, also
+        // when the card was already face up and no batch was emitted, so
+        // that re-run restarts past it (`Exec::restart`) and a card that was
+        // not cast stays in exile instead of being asked for again for ever.
+        self.iter = self.iter.max(1);
         Err(ExecError::Cast {
             pc,
             card: o,
