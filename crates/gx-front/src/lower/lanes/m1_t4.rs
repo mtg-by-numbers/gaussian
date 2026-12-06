@@ -6,6 +6,7 @@
 //! | `Targets(s)` of that word, `n > 1` | `ObjSet::Union` of its `n` targets (one batch, `routine::members`) | 608.2c, 608.2b |
 //! | `Target { slot: s, index: i }` of that word | target `start(s) + i` | 115.1 |
 //! | such a word with the one constraint `DifferentFromTarget(s - 1)` ("up to two other targets"), the spec before it one plain target | its places start at 1, so the word continues target `s - 1`'s and none of its targets may be that target again | 115.3, 601.2c |
+//! | the same word on a target of a mode of a modal spell | spread as above inside the mode ([`spread_mode`]); the modes' targets stay concatenated in mode order | 700.2c, 601.2c |
 //!
 //! The word's specs stay one per target, so every later target and every
 //! reference to it moves up by `n - 1`. The engine reads the up-to mask the
@@ -180,21 +181,11 @@ fn rewrite(v: &mut Value, m: &Map) {
     }
 }
 
-/// The ability with its "up to" words spread one target each, and each
-/// spread target's place in its word (`None` for a plain target).
-fn spread(a: &Value) -> Option<(Value, Vec<Option<u8>>)> {
-    let mut out = a.clone();
-    let x = inner(&mut out)?;
-    let k = x.get("kind").and_then(Value::str);
-    if !matches!(k, Some("Spell" | "Activated" | "Triggered")) {
-        return None;
-    }
-    let args = field_mut(x, "args")?;
-    let ann = args.get("announcement")?;
-    if !ann.get("modes").is_none_or(Value::is_null) {
-        return None;
-    }
-    let specs = ann.get("targets")?.arr()?.to_vec();
+/// The target specs `specs` with each "up to" word spread one spec per
+/// target, where each original slot's targets landed, and each spread
+/// target's place in its word (`None` for a plain target). `None`: no "up to"
+/// word, one this lane does not lower, or more than eight targets.
+fn spread_specs(specs: &[Value]) -> Option<(Vec<Value>, Map, Vec<Option<u8>>)> {
     if !specs.iter().any(|t| up_to(t).is_some()) {
         return None;
     }
@@ -211,7 +202,7 @@ fn spread(a: &Value) -> Option<(Value, Vec<Option<u8>>)> {
             return None;
         }
         let n = up_to(t).unwrap_or(1);
-        let first = first_place(&specs, s)?;
+        let first = first_place(specs, s)?;
         map.start.push(places.len() as i64);
         map.count.push(n);
         for p in 0..n {
@@ -229,9 +220,58 @@ fn spread(a: &Value) -> Option<(Value, Vec<Option<u8>>)> {
             spreads.push(c);
         }
     }
-    if places.len() > MAX_TARGETS {
+    (places.len() <= MAX_TARGETS).then_some((spreads, map, places))
+}
+
+/// One mode of a modal spell (CR 700.2c) with "up to" words: its announcement
+/// and body (each a mode option's member) with the words spread as for an
+/// ability (module table), and each spread target's place. `None`: the mode
+/// has no word this lane lowers, so the family lowers it as it is.
+pub fn spread_mode(ann: &Value, body: &Value) -> Option<(Value, Value, Vec<Option<u8>>)> {
+    let specs = ann.get("targets")?.arr()?;
+    let (spreads, map, places) = spread_specs(specs)?;
+    let (mut ann, mut body) = (ann.clone(), body.clone());
+    *field_mut(&mut ann, "targets")? = Value::Arr(spreads);
+    rewrite(&mut body, &map);
+    Some((ann, body, places))
+}
+
+/// Marks each target of `ts` with its place in its "up to" word, as the
+/// spread of [`spread_specs`] left it (`None` places stay plain).
+pub fn mark(ts: &mut [gx_ir::effect::Target], places: &[Option<u8>]) -> Result<(), String> {
+    if ts.len() != places.len() {
+        return Err(shape("up to target"));
+    }
+    for (t, p) in ts.iter_mut().zip(places) {
+        if let Some(p) = p {
+            if !matches!(
+                t.kind,
+                TargetKind::Player | TargetKind::Object(_) | TargetKind::Any
+            ) {
+                return Err(shape("up to target"));
+            }
+            t.kind = TargetKind::UpTo(super::super::gift::base(t.kind), *p);
+        }
+    }
+    Ok(())
+}
+
+/// The ability with its "up to" words spread one target each, and each
+/// spread target's place in its word (`None` for a plain target).
+fn spread(a: &Value) -> Option<(Value, Vec<Option<u8>>)> {
+    let mut out = a.clone();
+    let x = inner(&mut out)?;
+    let k = x.get("kind").and_then(Value::str);
+    if !matches!(k, Some("Spell" | "Activated" | "Triggered")) {
         return None;
     }
+    let args = field_mut(x, "args")?;
+    let ann = args.get("announcement")?;
+    if !ann.get("modes").is_none_or(Value::is_null) {
+        return None;
+    }
+    let specs = ann.get("targets")?.arr()?.to_vec();
+    let (mut spreads, map, places) = spread_specs(&specs)?;
     let Value::Obj(fields) = args else {
         return None;
     };
@@ -256,20 +296,7 @@ fn ability(a: &Value) -> Answer<Ability> {
     let lowered = super::super::ability::ability(&spread);
     Some(lowered.and_then(|mut ab| {
         let body = body_mut(&mut ab).ok_or_else(|| shape("up to target"))?;
-        if body.targets.len() != places.len() {
-            return Err(shape("up to target"));
-        }
-        for (t, p) in body.targets.iter_mut().zip(&places) {
-            if let Some(p) = p {
-                if !matches!(
-                    t.kind,
-                    TargetKind::Player | TargetKind::Object(_) | TargetKind::Any
-                ) {
-                    return Err(shape("up to target"));
-                }
-                t.kind = TargetKind::UpTo(super::super::gift::base(t.kind), *p);
-            }
-        }
+        mark(&mut body.targets, &places)?;
         Ok(ab)
     }))
 }
