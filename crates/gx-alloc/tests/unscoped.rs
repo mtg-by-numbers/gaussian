@@ -33,7 +33,7 @@ fn no_allocation_passes() {
     assert_eq!(armed.disarm(), 0);
 }
 
-/// REVIEW-neon F13: a nested guard counts its own allocations, and when it
+/// A nested guard counts its own allocations, and when it
 /// ends the outer guard is still armed and still holds every count.
 #[test]
 fn nested_arm_keeps_the_outer_guard() {

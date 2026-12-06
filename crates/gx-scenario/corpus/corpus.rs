@@ -77,11 +77,11 @@ fn clean_corpus() -> &'static (PathBuf, ledger::Inputs, Vec<run::RunResult>) {
 /// Every scenario passes on gaussian or stops at a statement it cannot run
 /// yet (not-impl), never fails; every id a passing scenario proves (a
 /// mutation naming it makes the scenario fail on an `[expect]` fact,
-/// REVIEW-228 F4, #807) follows, unless it is multiplayer and no four-seat
+/// #807) follows, unless it is multiplayer and no four-seat
 /// scenario passes it, it is unobservable (`scenarios/unobservable.txt`),
 /// or it is a bare title with a subrule that is not `follows`, `n/a` or
 /// `deferred`; and no other id follows. The expected outcomes come from
-/// the scenarios themselves (REVIEW-219 F23).
+/// the scenarios themselves.
 #[test]
 fn the_corpus_runs_on_the_core_engine() {
     let (root, inputs, raw) = clean_corpus();
@@ -209,7 +209,7 @@ fn the_corpus_runs_on_the_core_engine() {
     );
 }
 
-/// The mutation check (AUDIT-w3 W3-7, REVIEW-219 F20, REVIEW-228 F4): on
+/// The mutation check (AUDIT-w3 W3-7): on
 /// each deliberately wrong engine, every scenario that passes on gaussian and
 /// cites a rule the mutation breaks must fail, and at least one such
 /// scenario exists. One run of the whole corpus per mutation took about

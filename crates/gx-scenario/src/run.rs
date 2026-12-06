@@ -476,7 +476,7 @@ pub fn run_traced<E: Engine>(
     }
     // `[setup]` tape results are `Setup::Tape` items: the engine's setup
     // queues them before it builds the state, so a start game's shuffles and
-    // seating read them (16 "Grammar"; REVIEW-neon F4).
+    // seating read them (16 "Grammar").
     if let Err(Lined { line, item }) = engine.setup(sc) {
         return stopped(Vec::new(), None, line, "setup", item);
     }

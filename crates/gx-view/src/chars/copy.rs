@@ -8,7 +8,7 @@
 //! 1a entry (they sort first, so the walk reads one entry and stops).
 //!
 //! [`ability_face`] names the face whose activated and triggered abilities
-//! an object has (REVIEW-main-f7b03ba F4). Cost: in a game with no copy
+//! an object has. Cost: in a game with no copy
 //! effect (`ce`'s header bit, kept by its build: [`copies`]) it reads only
 //! the slot record the caller already holds; with one, one 4-byte `chars`
 //! read per asked slot.

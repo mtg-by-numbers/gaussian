@@ -79,7 +79,7 @@ fn emit_full_ring_hash_is_the_chain_of_the_emitted_rows() {
     assert_eq!(ring.hash(), chain(rows.iter()));
 }
 
-/// REVIEW-220 F6: `rollback::<Full, FullRing, _>` to a mark the ring has
+/// `rollback::<Full, FullRing, _>` to a mark the ring has
 /// wrapped past is refused before any store byte moves; a mark opened with
 /// no `FULL` record (under `Undo`) is refused under `Full` rather than
 /// leaving rolled-back rows in the log.

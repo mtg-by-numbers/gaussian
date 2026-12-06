@@ -1,4 +1,4 @@
-//! `CoreEngine` after REVIEW-main-f7b03ba F3 (05 "Resolve"; CR 107.3a,
+//! `CoreEngine` on resolve (05 "Resolve"; CR 107.3a,
 //! 603.10a, D17): a compiled triggered ability's object keeps its
 //! subject's LKI row where a spell keeps its X, so its routine must read
 //! `ctx.x` as 0, never that row.

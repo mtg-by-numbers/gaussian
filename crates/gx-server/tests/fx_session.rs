@@ -1,4 +1,4 @@
-//! Review fixes in the session (REVIEW-main-c078104 F34): the event-stream
+//! Review fixes in the session: the event-stream
 //! hash is the `Full` journal's `gxchain64` (gx-log), kept exact across an
 //! engine rollback that reaches events already published (CR 734); a
 //! decision listed again on a tag miss holds only what the frame listed.

@@ -333,7 +333,7 @@ fn main() -> ExitCode {
         return run_files(&root, &inputs.pin, &args.files, mutation);
     }
     // `--affected` reads citations only: the dry engine runs nothing, so the
-    // selection costs no engine run (16 "Affected scenarios"; REVIEW-228 F7).
+    // selection costs no engine run (16 "Affected scenarios").
     if !args.affected.is_empty() {
         let results: Vec<run::RunResult> = run::files(&root)
             .iter()
@@ -361,7 +361,7 @@ fn main() -> ExitCode {
         return status(bad);
     }
     // Only the ids a mutation proves on an expectation count toward
-    // `follows` (REVIEW-228 F4, #807).
+    // `follows` (#807).
     let proved = run::prove(&root, &inputs.pin, results.clone());
     report(
         &proved

@@ -107,6 +107,9 @@ TITLES = {
     "blog/28-held-worlds.md": "Held worlds",
     "blog/29-where-the-search-loses.md": "Where the search loses",
     "blog/30-cheaper-decisions-3.md": "Cheaper decisions 3",
+    "blog/31-talking-to-the-engine.md": "Talking to the engine",
+    "blog/32-using-the-engine.md": "Using the engine",
+    "blog/33-extending-the-engine.md": "Extending the engine",
     "bench/README.md": "How fast is gaussian",
     "bench/methods.md": "Methods and data",
     "eval/README.md": "Evaluation panel",
@@ -125,7 +128,7 @@ HLD_GROUPS = [
 # Groups that start closed unless they hold the page being read.
 CLOSED = {"Contributing", "Dev agent feedback"}
 
-# Articles: four sections, numbered in this order. The file names keep their old numbers
+# Articles: five sections, numbered in this order. The file names keep their old numbers
 # (other pages link them); the menu and the index number them by place.
 ARTICLE_GROUPS = [
     ("Why this design", ["01-gorge-lessons", "04-effects-are-routines",
@@ -140,6 +143,8 @@ ARTICLE_GROUPS = [
     ("How it works", ["00-series-map", "02-oracle-text-to-bytes", "03-what-it-lowers-to", "05-one-door",
                       "06-frames", "07-proving-the-rules", "11-anatomy-of-a-reference-server", "16-filters",
                       "21-lowering-a-filter", "18-card-layouts", "20-layers-copy-grants", "22-history"]),
+    ("Working with the engine", ["31-talking-to-the-engine", "32-using-the-engine",
+                                 "33-extending-the-engine"]),
 ]
 
 # CR sections (the first digit of a rule id).

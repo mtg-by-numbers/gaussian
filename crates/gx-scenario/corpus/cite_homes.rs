@@ -1,5 +1,4 @@
-//! Cited ids and the mechanism their killing mutation breaks (fx9-cr-ids,
-//! REVIEW-337 F1): a scenario that cites an id of [`GROUPS`] proves it
+//! Cited ids and the mechanism their killing mutation breaks (fx9-cr-ids): a scenario that cites an id of [`GROUPS`] proves it
 //! only through a mutation that lists it and makes the scenario fail
 //! (`run::prove`), so the id's rule-map row (the `Home` column of
 //! `docs/rules`) must name what that mutation breaks. A mutation does not

@@ -134,15 +134,18 @@ repository variable, never a pull request:
 
 | Variable | Holds | Unset means |
 |---|---|---|
-| `GX_BATCH_RUNS_ON` | label list for batch jobs, as JSON | `["self-hosted","gaussian"]` |
+| `GX_BATCH_RUNS_ON` | label list for full-mode jobs (merge group, scheduled and manual runs on main), as JSON | `["self-hosted","gaussian"]` |
 | `GX_PR_RUNS_ON` | label list for `pr` jobs, as JSON | `["self-hosted","gaussian"]` |
-| `GX_TEST_SHARDS` | number of `test` jobs (1 to 8) | 1 |
+| `GX_TEST_SHARDS` | number of `test` jobs in full mode (1 to 8) | 1 |
+| `GX_PR_TEST_SHARDS` | number of `test` jobs on a pull request (1 to 8) | 1 |
 | `GX_BENCH_SHARDS` | number of `bench` jobs (1 to 8) | 1 |
-| `QUEUE_ENGINE` | `native` or `batch` | `native` |
+| `GX_REPORT_RUNS_ON` | label list for the `report`, `pages`, `pins` and `eval` jobs, as JSON | `GX_PR_RUNS_ON`, else `["self-hosted","gaussian"]` |
+| `QUEUE_ENGINE` | `batch` makes `verdict.py` post `gate` only on a batch commit; read by `gate.yml`'s verdict step | native (a pull request run also posts `gate`) |
 | `GX_SOLO_WAIT` | seconds a mixed merge group waits per attempt (0 to 210) | 180 |
-| `GX_COVERAGE_RATCHET` | `report` or `fail` for `coverage.py ratchet` | `report` |
+| `GX_COVERAGE_RATCHET` | `report` or `fail` for `coverage.py ratchet` (`pins.yml`) | `report` |
 
 A runner states its core budget in `GX_JOBS`; the Bazel and Cargo steps obey it.
+GX_JOBS is the job budget for every build; scripts read it, then CARGO_BUILD_JOBS, then the default in tools/lib/jobs.sh.
 
 A pipeline change lands alone. A commit that touches `.github/**`, `tools/ci/**` or `tools/gate.sh`
 never shares a merge group with another pull request: the `plan` job of a merge-group run
