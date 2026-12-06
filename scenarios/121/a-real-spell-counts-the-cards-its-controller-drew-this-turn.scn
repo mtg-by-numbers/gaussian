@@ -1,0 +1,37 @@
+# Cards are drawn one at a time, each a draw (CR 121.2), and "for each card
+# you've drawn this turn" counts the controller's own draws. A real instant
+# (Oracle id e05abb6b-e9f4-4d9e-ad1e-7805ebc09914): "Draw a card. Until end of
+# turn, target creature gains trample and gets +1/+0 for each card you've
+# drawn this turn." Its controller drew 2 earlier and 1 as it resolves; the
+# opponent's 3 draws do not count: +3/+0.
+scenario a-real-spell-counts-the-cards-its-controller-drew-this-turn
+cites 121.2
+source cr-rule 121.2
+seats 2
+format duel
+tag history draw oracle
+def "Burning Knuckles" oracle e05abb6b-e9f4-4d9e-ad1e-7805ebc09914
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Burning Knuckles" as @fists
+mana p1 {1}{R}
+card p1 battlefield "Plain Bear" as @bear
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p1 2
+p1 op DRAW p2 3
+p1 cast @fists
+p1 choose target @bear
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 3
+count p2 hand 3
+power @bear 5
+toughness @bear 2
