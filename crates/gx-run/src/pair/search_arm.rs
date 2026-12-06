@@ -42,9 +42,11 @@
 //! harness's `--defaults` keys go first in every search arm's block
 //! ([`with_defaults`]).
 //!
-//! After `-hbot`, S2's two: `-held<K>` (`worlds` K in 1..=64: each of K
-//! deals held and copied) and `-wseed` (`world_seeds`: the walk's seed is the
-//! world's), as in `search-tree-100-held8-wseed`.
+//! After `-hbot`, S2's three: `-held<K>` (`worlds` K in 1..=64: each of K
+//! deals held and copied), `-wseed` (`world_seeds`: the walk's seed is the
+//! world's) and `-resume<N>` (`node_cache` N in 1..=256: snapshots a held
+//! world resumes from; refused without `-held` and `-wseed`), as in
+//! `search-tree-100-held8-wseed-resume256`.
 //!
 //! The last tree suffix, `-hbot` (SRCH-WALK1), is not a [`Config`] field: the
 //! tree walks with `hbot` (its card facts attached, [`WithFacts`]) instead of
@@ -87,8 +89,8 @@ const TT_ENTRIES: u32 = 4096;
 pub const FORMS: &str = "search-flat, search-flat-<sims>, search-tree, search-tree-<sims>, \
      and on the tree after the simulations the suffixes -tt, -skip, -opp<N> (0..=6), -pay<N> \
      (1..=3), -leaf1 or -w<life>.<hand>.<permanents>.<stats>.<commander> (a leaf weight row, each \
-     0..=99), -settle or -nosettle, -hbot or -heuristic, -held<K> (1..=64), -wseed, \
-     in that order, each once; search-tree-tt[-<sims>] is an alias of \
+     0..=99), -settle or -nosettle, -hbot or -heuristic, -held<K> (1..=64), -wseed, -resume<N> (1..=256, \
+     with -held and -wseed), in that order, each once; search-tree-tt[-<sims>] is an alias of \
      search-tree[-<sims>]-tt, search-fast[-<suffixes>] of search-tree-25[-<suffixes>]; any form may \
      end in a block [key=value;...] of the run file's [seat.search] keys and the seat's preset \
      and lists";
@@ -151,6 +153,11 @@ static MACRO_STEPS: AtomicU64 = AtomicU64::new(0);
 /// table, over every tree search of the run.
 static TT_PROBES: AtomicU64 = AtomicU64::new(0);
 static TT_HITS: AtomicU64 = AtomicU64::new(0);
+/// S2's resume: tree edges descended from a snapshot, snapshots saved, and
+/// simulations restored below the root.
+static RESUMED: AtomicU64 = AtomicU64::new(0);
+static SNAPSHOTS: AtomicU64 = AtomicU64::new(0);
+static RESTORES: AtomicU64 = AtomicU64::new(0);
 /// The summed depth of every search's deepest node.
 static DEPTHS: AtomicU64 = AtomicU64::new(0);
 /// The knob counters of every tree search: passes skipped (`skip_pass`), and
@@ -364,6 +371,14 @@ fn tree_option(t: &str, cfg: &mut Config, walk: &mut Walk) -> Option<Option<u8>>
             cfg.worlds = k;
             8
         }
+        _ if t.starts_with("resume") => {
+            let n = u16::try_from(digits(&t[6..])?).ok()?;
+            if !(1..=256).contains(&n) {
+                return None;
+            }
+            cfg.node_cache = n;
+            10
+        }
         _ => return Some(None),
     };
     Some(Some(r))
@@ -410,6 +425,10 @@ fn parse(kind: Kind, rest: &str) -> Option<(Kind, Config, Walk)> {
             return None;
         }
         rank = r;
+    }
+    // Resume replays nothing only under held worlds and world seeds.
+    if cfg.node_cache > 0 && (cfg.worlds == 0 || !cfg.world_seeds) {
+        return None;
     }
     Some((kind, cfg, walk))
 }
@@ -478,7 +497,8 @@ pub fn report() -> Option<String> {
          transposition: {} probes, {} hits ({:.1}%); knobs per search: {:.2} skipped, \
          {:.2} plans merged, {:.2} plans short, {:.2} plans floating, {:.2} plans exact; \
          plans played by the seat: {} searches listed a plan, {} chose one, {} played to the \
-         cast, {} dropped; live pool at the cast: {} exact, {} short, {} floating",
+         cast, {} dropped; live pool at the cast: {} exact, {} short, {} floating; resume per \
+         search: {:.1} edges resumed, {:.2} snapshots, {:.2} restores",
             per(&NODES),
             per(&WALKED),
             per(&REPLAYED),
@@ -500,6 +520,9 @@ pub fn report() -> Option<String> {
             LIVE_EXACT.load(Ordering::Relaxed),
             LIVE_SHORT.load(Ordering::Relaxed),
             LIVE_FLOAT.load(Ordering::Relaxed),
+            per(&RESUMED),
+            per(&SNAPSHOTS),
+            per(&RESTORES),
         ) + &leaves()
             + &changed(),
     )
@@ -565,6 +588,9 @@ fn count(o: &tree::Outcome) {
     SCORED.fetch_add(u64::from(o.scored), Ordering::Relaxed);
     LEAF_STACK.fetch_add(u64::from(o.leaf_stack), Ordering::Relaxed);
     SETTLED.fetch_add(o.settled, Ordering::Relaxed);
+    RESUMED.fetch_add(o.resumed, Ordering::Relaxed);
+    SNAPSHOTS.fetch_add(u64::from(o.snapshots), Ordering::Relaxed);
+    RESTORES.fetch_add(u64::from(o.restores), Ordering::Relaxed);
 }
 
 /// Counts what a followed plan step reported: the cast played with the pool

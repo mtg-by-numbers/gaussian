@@ -226,6 +226,16 @@ pub struct Config {
     /// effect at `worlds = 0`, where the world index is `j`. Off by default.
     /// The flat strategy ignores it.
     pub world_seeds: bool,
+    /// Snapshot slots of a search (`tree::select::resume`, S2 layer (c)): a
+    /// simulation in a held world resumes from the state an earlier one saved
+    /// at the deepest point of its path that world has reached, instead of
+    /// replaying the path from the root. Clamped to `min(node_cache, 64 x
+    /// worlds, tree::MAX_SNAPS)`, and 64 a world. Never changes the tree or
+    /// the choice against the same search without it (with a `Stop` that
+    /// counts simulations, as [`Never`] does); armed only with `world_seeds`
+    /// and `worlds` in `1..=64` (else `Outcome::resume_unarmed`). `0` is off
+    /// (the default). The flat strategy ignores it.
+    pub node_cache: u16,
 }
 
 impl Config {
@@ -236,7 +246,7 @@ impl Config {
     /// once), the public-state digest in the edge keys, and mana payment left
     /// to the base policy (one plan), opponents' points as nodes capped at six
     /// candidates, no skipped passes, the played leaf (docs/hld/00-decisions.md, D25),
-    /// and per-simulation seeds.
+    /// per-simulation seeds and no snapshots.
     pub const DEFAULT: Config = Config {
         sims: 100,
         worlds: 0,
@@ -256,6 +266,7 @@ impl Config {
         skip_pass: false,
         leaf: Leaf::Played,
         world_seeds: false,
+        node_cache: 0,
     };
 }
 

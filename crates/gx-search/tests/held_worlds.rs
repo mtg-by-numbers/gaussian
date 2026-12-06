@@ -1,13 +1,21 @@
-//! `held_worlds`: S2's held-world layers over the real four-seat Commander
+//! `held_worlds`: S2's world seeds and resume over the real four-seat Commander
 //! roots of `tests/tree/roots.rs` (shared with `tests/tree.rs`), in their own
 //! target so no target passes the test-time gate:
 //! - (a) `Config::world_seeds` at `worlds = 0` is main: the world index is the
-//!   simulation's, so every `Outcome` and every tree is the same with the key
-//!   on and off;
-//! - the control: at held worlds, world seeds change play under a walk whose
-//!   answers draw (`Tally`), so the key is not a no-op where it matters.
+//!   simulation's, so every `Outcome` is the same with the key on and off;
+//! - (c) resume (`Config::node_cache`) under held worlds and world seeds gives
+//!   the same tree, node by node and edge by edge, and the same `Outcome`
+//!   but for the counters of work done, as the same search without it: with
+//!   the heuristic and the `hbot` walk, a pool too small for the search and
+//!   a short walk cap; and with a control walk (`Tally`) whose answers read its memory and its seed at
+//!   every decision, where losing either would show;
+//! - the control: world seeds change play at held worlds;
+//! - resume without world seeds or held worlds is refused (`resume_unarmed`)
+//!   and plays as without it;
+//! - the pool allocates only when a search starts, inside `search.fork`.
 //!
-//! Every test takes [`GATE`] for reading, as in `tests/tree.rs`.
+//! Every test takes [`GATE`] for reading; the allocation test takes it for
+//! writing, because the scope counters it reads are process-wide.
 
 gx_alloc::install!();
 
@@ -18,19 +26,20 @@ mod roots;
 
 use std::sync::RwLock;
 
+use gx_alloc::check::{self, lookup};
+use gx_encode::facts::CardFacts;
 use gx_encode::{Pending, SeatView};
 use gx_policy::draw::draw;
 use gx_policy::seed::tag;
-use gx_policy::{Ctx, Info, Policy, Tier};
+use gx_policy::{Ctx, Hbot, Info, Policy, Tier, WithFacts};
 use gx_search::sim::{Config, Never, Root, SearchCtx};
-use gx_search::tree::Searcher;
-
-/// Read by every run; kept so later tests that read the allocation counters
-/// can take it for writing.
-static GATE: RwLock<()> = RwLock::new(());
+use gx_search::tree::{Outcome, Searcher};
 
 /// The decision seed every test searches at.
 const SEED: u64 = 0x5eed_12b2;
+
+/// Serialises the allocation test against every other run.
+static GATE: RwLock<()> = RwLock::new(());
 
 /// Simulations per search: enough for paths three and four edges deep.
 const SIMS: u32 = 48;
@@ -75,13 +84,35 @@ impl Policy for Tally {
     }
 }
 
-/// `cfg` with held worlds and world seeds.
-fn held(cfg: Config, worlds: u32) -> Config {
+/// `cfg` with held worlds, world seeds and `node_cache` slots.
+fn held(cfg: Config, worlds: u32, node_cache: u16) -> Config {
     Config {
         sims: SIMS,
         worlds,
         world_seeds: true,
+        node_cache,
         ..cfg
+    }
+}
+
+/// `o` without the counters of work done, which resume lowers by design.
+fn result(o: &Outcome) -> Outcome {
+    Outcome {
+        decisions: 0,
+        replayed: 0,
+        turns: 0,
+        cut: 0,
+        raw_keyed: 0,
+        skipped: 0,
+        macro_failed: 0,
+        plan_short: 0,
+        plan_float: 0,
+        plan_exact: 0,
+        resumed: 0,
+        snapshots: 0,
+        restores: 0,
+        resume_full: 0,
+        ..*o
     }
 }
 
@@ -98,6 +129,51 @@ fn tree_rows<P: Policy + Clone>(s: &Searcher<'_, P>) -> Vec<String> {
         }
     }
     rows
+}
+
+/// Runs `cfg` at every root with resume off (`node_cache: 0`) and on, in two
+/// searchers built by `make`, and checks the outcomes and trees agree. Returns
+/// the edges resumed over every root.
+fn same_with_resume<P: Policy + Clone>(
+    fx: &roots::Fixture,
+    make: &dyn Fn() -> Searcher<'static, P>,
+    cfg: Config,
+    what: &str,
+) -> u64 {
+    let off_cfg = Config {
+        node_cache: 0,
+        ..cfg
+    };
+    let mut off = make();
+    let mut on = make();
+    let mut resumed = 0;
+    for (i, r) in fx.all().enumerate() {
+        let root = Root::new(&r.g, &r.d, fx.program(), r.dec, &r.codes);
+        let cx = SearchCtx { seed: SEED };
+        let a = off.run(&root, &cx, &off_cfg, &mut Never);
+        let b = on.run(&root, &cx, &cfg, &mut Never);
+        assert!(!b.resume_unarmed, "{what}: root {i}: resume unarmed");
+        assert_eq!(
+            result(&a),
+            result(&b),
+            "{what}: root {i} ({}): resume changed the outcome",
+            r.label
+        );
+        assert_eq!(
+            tree_rows(&off),
+            tree_rows(&on),
+            "{what}: root {i} ({}): resume changed the tree",
+            r.label
+        );
+        assert!(
+            b.decisions <= a.decisions,
+            "{what}: root {i}: resume walked more ({} > {})",
+            b.decisions,
+            a.decisions
+        );
+        resumed += b.resumed;
+    }
+    resumed
 }
 
 /// The fixture, leaked so a searcher factory can borrow its program for the
@@ -133,6 +209,72 @@ fn world_seeds_at_zero_worlds_is_main() {
 }
 
 #[test]
+fn resume_is_exact_under_the_heuristic_walk() {
+    let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = fixture() else {
+        return;
+    };
+    let make = || Searcher::new(fx.program());
+    let mut resumed = 0;
+    for worlds in [1, 3, 8] {
+        for n in [2, 256] {
+            let cfg = held(Config::DEFAULT, worlds, n);
+            resumed += same_with_resume(fx, &make, cfg, &format!("worlds {worlds}, cache {n}"));
+        }
+    }
+    assert!(resumed > 0, "no simulation resumed");
+}
+
+#[test]
+fn resume_is_exact_under_the_hbot_walk() {
+    let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = fixture() else {
+        return;
+    };
+    let cards = u16::try_from(fx.cmdr.book.len()).expect("a program of cards");
+    let facts: &'static CardFacts = Box::leak(Box::new(CardFacts::build(&fx.cmdr.book, cards)));
+    let make = || Searcher::with_policy(fx.program(), WithFacts::new(Hbot::new(), facts));
+    let mut resumed = 0;
+    for worlds in [2, 8] {
+        let cfg = held(Config::DEFAULT, worlds, 256);
+        resumed += same_with_resume(fx, &make, cfg, &format!("hbot, worlds {worlds}"));
+    }
+    assert!(resumed > 0, "no simulation resumed");
+}
+
+#[test]
+fn resume_is_exact_under_a_walk_with_memory_and_draws() {
+    let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = fixture() else {
+        return;
+    };
+    let make = || Searcher::with_policy(fx.program(), Tally::default());
+    let mut resumed = 0;
+    for (worlds, cap) in [(1, 256), (3, 256), (8, 256), (3, 8)] {
+        for walk_cap in [256, 12] {
+            let cfg = held(
+                Config {
+                    walk_cap,
+                    ..Config::DEFAULT
+                },
+                worlds,
+                cap,
+            );
+            resumed += same_with_resume(
+                fx,
+                &make,
+                cfg,
+                &format!("tally, worlds {worlds}, cache {cap}, walk {walk_cap}"),
+            );
+        }
+    }
+    assert!(resumed > 0, "no simulation resumed");
+}
+
+/// The control for the seed: with held worlds, per-simulation seeds and world
+/// seeds play differently somewhere, so resume's need for world seeds is real
+/// (with the heuristic or `hbot` walk a root may have no tie to draw).
+#[test]
 fn world_seeds_change_play_at_held_worlds() {
     let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
     let Some(fx) = fixture() else {
@@ -140,7 +282,7 @@ fn world_seeds_change_play_at_held_worlds() {
     };
     let mut a = Searcher::with_policy(fx.program(), Tally::default());
     let mut b = Searcher::with_policy(fx.program(), Tally::default());
-    let cfg = held(Config::DEFAULT, 3);
+    let cfg = held(Config::DEFAULT, 3, 0);
     let per_sim = Config {
         world_seeds: false,
         ..cfg
@@ -154,4 +296,80 @@ fn world_seeds_change_play_at_held_worlds() {
         differ += usize::from(one != two);
     }
     assert!(differ > 0, "world seeds changed no root's search");
+}
+
+#[test]
+fn resume_without_world_seeds_or_held_worlds_is_unarmed() {
+    let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = fixture() else {
+        return;
+    };
+    let r = &fx.roots[0];
+    let root = Root::new(&r.g, &r.d, fx.program(), r.dec, &r.codes);
+    let cx = SearchCtx { seed: SEED };
+    for cfg in [
+        Config {
+            world_seeds: false,
+            ..held(Config::DEFAULT, 4, 64)
+        },
+        held(Config::DEFAULT, 0, 64),
+    ] {
+        let mut a = Searcher::new(fx.program());
+        let mut b = Searcher::new(fx.program());
+        let one = a.run(&root, &cx, &cfg, &mut Never);
+        let two = b.run(
+            &root,
+            &cx,
+            &Config {
+                node_cache: 0,
+                ..cfg
+            },
+            &mut Never,
+        );
+        assert!(one.resume_unarmed, "{cfg:?}: not flagged");
+        assert_eq!(
+            one.resumed + u64::from(one.snapshots),
+            0,
+            "{cfg:?}: resumed"
+        );
+        assert_eq!(
+            Outcome {
+                resume_unarmed: false,
+                ..one
+            },
+            two,
+            "{cfg:?}: an unarmed cache changed the search"
+        );
+    }
+}
+
+#[test]
+fn the_pool_allocates_only_when_a_search_starts() {
+    let _g = GATE.write().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = fixture() else {
+        return;
+    };
+    let fork = lookup("search.fork");
+    let cfg = held(Config::DEFAULT, 4, 64);
+    let r = &fx.roots[0];
+    let root = Root::new(&r.g, &r.d, fx.program(), r.dec, &r.codes);
+    let cx = SearchCtx { seed: SEED };
+    let mut s = Searcher::new(fx.program());
+    let fork0 = check::counters(fork);
+    let armed = check::arm();
+    let first = s.run(&root, &cx, &cfg, &mut Never);
+    let unscoped = armed.disarm();
+    let fork1 = check::counters(fork);
+    assert_eq!(unscoped, 0, "the first run allocated outside a scope");
+    assert!(fork1.0 > fork0.0, "the first run held nothing");
+    assert!(
+        first.snapshots > 0,
+        "the first run saved nothing: {first:?}"
+    );
+    let armed = check::arm();
+    let second = s.run(&root, &cx, &cfg, &mut Never);
+    let unscoped = armed.disarm();
+    assert_eq!(unscoped, 0, "the second run allocated outside a scope");
+    assert_eq!(check::counters(fork), fork1, "the second run grew the pool");
+    assert_eq!(first, second, "the reused pool changed the outcome");
 }
