@@ -107,3 +107,55 @@ func TestPlannerAppliesThePermutationToTheLeadersOrder(t *testing.T) {
 		t.Fatalf("accepted a foreign library: %v %d", d, gs.unreproduced)
 	}
 }
+
+func TestParseBottomLine(t *testing.T) {
+	_, r, err := parseShuffleLine("R\t7\t3\t0\t4\t2,1,0,3\t30,31,32,33\tb")
+	if err != nil || !r.bottom || len(r.refs) != 4 || r.perm[0] != 2 {
+		t.Fatalf("bottom: %+v %v", r, err)
+	}
+	for _, bad := range []string{
+		"R\t7\t3\t0\t4\t2,1,0,0\t30,31,32,33\tb", // not a permutation
+		"R\t7\t3\t0\t4\t2,1,0,3\t30,31,32,33\tx", // unknown trailer
+		"R\t7\t3\t0\t4\t2,1,0,3\tb",              // no refs
+	} {
+		if _, _, err = parseShuffleLine(bad); err == nil {
+			t.Fatalf("accepted %q", bad)
+		}
+	}
+}
+
+// The draws the follower answers make gorge's Fisher-Yates pass (ids[i] swapped
+// with ids[j], j <= i, i from the end) end in the leader's recorded order, and
+// a bottom order gets its own draws only after the deal.
+func TestChancePlannerReproducesABottomOrder(t *testing.T) {
+	// The effect began with refs 30..33; the leader ended 32, 31, 30, 33.
+	rec := shufRec{seat: 0, perm: []int{2, 1, 0, 3}, refs: []uint16{30, 31, 32, 33}, bottom: true}
+	gs := &gameShuffles{bottoms: []shufRec{rec}}
+	if v, _ := gs.chance(rules.ChanceContext{Bound: 4}); v != rules.ChanceUnplanned {
+		t.Fatalf("answered before the deal: %d", v)
+	}
+	gs.armed = true
+	ids := []uint16{30, 31, 32, 33}
+	for i := len(ids) - 1; i > 0; i-- {
+		j, err := gs.chance(rules.ChanceContext{Bound: i + 1})
+		if err != nil || j < 0 || j > i {
+			t.Fatalf("draw for bound %d: %d %v", i+1, j, err)
+		}
+		ids[i], ids[j] = ids[j], ids[i]
+	}
+	if want := []uint16{32, 31, 30, 33}; ids[0] != want[0] || ids[1] != want[1] || ids[2] != want[2] || ids[3] != want[3] {
+		t.Fatalf("order %v, want %v", ids, want)
+	}
+	if gs.planned != 3 || gs.unreproduced != 0 || gs.bottom != nil {
+		t.Fatalf("planned %d, unreproduced %d, run %v", gs.planned, gs.unreproduced, gs.bottom)
+	}
+	// With no record left, a draw is declined.
+	if v, _ := gs.chance(rules.ChanceContext{Bound: 6}); v != rules.ChanceUnplanned {
+		t.Fatalf("answered a draw with no record: %d", v)
+	}
+	// A record for another count is a miss, and the draw is declined.
+	gs = &gameShuffles{armed: true, bottoms: []shufRec{rec}}
+	if v, _ := gs.chance(rules.ChanceContext{Bound: 3}); v != rules.ChanceUnplanned || gs.unreproduced != 1 {
+		t.Fatalf("wrong count: %d, misses %d", v, gs.unreproduced)
+	}
+}
