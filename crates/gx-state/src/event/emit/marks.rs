@@ -117,7 +117,7 @@ const KEEP_DATA_WORDS: usize = 124;
 /// does not clear 44 KB of stack; more kept order words is `KeepOut`.
 const KEPT_WORDS: usize = 2 * crate::rng::MAX_SHUFFLE;
 
-/// The facets a slot restore of bytes `off..off + len` sets dirty (F32, P10):
+/// The facets a slot restore of bytes `off..off + len` sets dirty:
 /// each restored byte's own facet from the slot byte table, except the
 /// status word, whose bits each own a different facet: there only the
 /// facets of the bits the restore flipped (`was` to `now`). A rolled-back
@@ -154,7 +154,7 @@ struct Restore<'r, 'a, 'd, B> {
 }
 
 impl<B: MarkOps> Restore<'_, '_, '_, B> {
-    /// A shield restore: one row's `remaining`, or a whole freed row (F22).
+    /// A shield restore: one row's `remaining`, or a whole freed row.
     fn shield(&mut self, target: u16, off: usize, p: &[u8]) -> bool {
         let ok = if target == pool::SHIELD_ROW {
             let k = off / Shield::SIZE;
@@ -440,7 +440,7 @@ impl<B: MarkOps> Restore<'_, '_, '_, B> {
     /// `next_ts`, `batch_next`, `slot_high`, the `ce` counters and the damage
     /// mask) it keeps no image and no seat diff: a whole field is written
     /// alone, any other range through the image (#354). A seat field takes the
-    /// whole image and the seats it dirties (#392, F8).
+    /// whole image and the seats it dirties (#392).
     fn header(&mut self, off: usize, p: &[u8]) -> bool {
         if off + p.len() > header_at::END {
             return false;
@@ -461,7 +461,7 @@ impl<B: MarkOps> Restore<'_, '_, '_, B> {
         true
     }
 
-    /// Seat dirty bits for restored header seat fields (F8): the game
+    /// Seat dirty bits for restored header seat fields: the game
     /// fields' seats get `GameSetup`'s write-set, as its `emit` set them; the left mask's changed
     /// seats get `SEAT_STATUS`; the old and new active and priority seats get
     /// `TURN | CONTROL`.
@@ -580,9 +580,9 @@ fn rollback_words<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         let full = if J::RECORDS_EVENTS {
             // A `Full` rollback restores the log too: a mark with no `FULL`
             // record (opened under another mode, or corrupt) is refused
-            // rather than leaving rolled-back rows in the log (REVIEW-220 F6).
+            // rather than leaving rolled-back rows in the log.
             // A handle no open mark holds is `NoMark` first, as the other
-            // modes report it (REVIEW-main-c078104 F31).
+            // modes report it.
             let held =
                 r.mb.mark((h.0 & 0xff) as usize)
                     .is_some_and(|m| m.buffer_at == h.0 >> 8);
@@ -602,7 +602,7 @@ fn rollback_words<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         }
         let used_now = r.control.used as usize;
         // The mark buffer walks its records while the target writes every
-        // other region: split it out in place, no copy of it (REVIEW-220 F3).
+        // other region: split it out in place, no copy of it.
         let mut stub = MarkBuffer::<STUB_BYTES>::ZERO;
         let (state, nkeep, facets, frames_hi) = {
             let (mb, mut rest) = regions::split_marks(&mut r, &mut stub);
@@ -649,7 +649,7 @@ pub(super) const STUB_BYTES: usize = 16;
 
 /// Re-emits the keep records in order under a mark of their own (an outer
 /// mark's records, or a top-level one): an error at any of them rolls that
-/// mark back, so either every keep event is folded or none is (F7; 03 "Keep
+/// mark back, so either every keep event is folded or none is (03 "Keep
 /// records"). A kept random result is re-emitted as recorded, never redrawn
 /// from the restored generator (CR 734.1). Each kept row is a batch of one
 /// with a fresh id from `next_batch` (the rollback gave its old one back),

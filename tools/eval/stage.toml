@@ -19,3 +19,38 @@ sib_every = 12
 sib_max = 2
 playouts = 8
 playout_cap = 6000
+
+# The default-move rule's reads as `pair` settings (docs/eval/README.md, "The rule table"):
+# `pair --rule tools/eval/stage.toml --rule-read gate` reads [rule]'s keys with [rule.gate]'s
+# over them. NOT IN FORCE: commented out until the owner puts the rule in force (the rule
+# design's chunk R6); a stage moves by the owner's 50-seed rule ("The verdict") until then.
+# Cap 200 on every read (owner, O7); the accept and cut bounds are fitted to it on the
+# calibration shapes (rule design section 3.7, rule/sim/s3-calib-*.json): a change of cap,
+# alpha, beta or tried re-fits them, never a hand edit.
+# [rule]
+# delta = 0.05            # the minimum effect: win share 0.30 against 0.25
+# start = 20
+# cap = 200
+# bounds = "trunc"
+#
+# [rule.gate]             # the fast preset, one arm tried
+# alpha = 0.05
+# beta = 0.03
+# accept_at = 2.879
+# cut_at = 0.5
+#
+# [rule.gate3]            # the gate with three arms tried (alpha / 3 on the accept side)
+# tried = 3
+# alpha = 0.05
+# beta = 0.03
+# accept_at = 4.494
+# cut_at = 1.25
+#
+# [rule.confirm]          # 100 simulations, fresh seeds, one candidate
+# alpha = 0.025
+# beta = 0.07
+# accept_at = 3.671
+# cut_at = 0.75
+#
+# The guard (alpha 0.025, beta 0.10: accept_at 4.365, cut_at 0.25) reads a paired
+# difference, which `pair` does not take yet (design R2).

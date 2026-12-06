@@ -176,8 +176,6 @@ group ahead has no result). It only reads runs and writes issues: the queue remo
 
 ```sh
 .bin/bazelisk test //...                        # build and test everything (Bazel 9.3.2, rules_rust 0.75.0, Rust 1.98.0)
-.bin/bazelisk build --config=clippy //...       # clippy with clippy.toml, -D warnings
-.bin/bazelisk build --config=rustfmt //...      # rustfmt check
 cargo test --workspace                          # same tests through Cargo; data tests skip unless the Oracle release is linked (`GX_ORACLE_DIR` or `.cards/oracle-grammar/`), and fail under `GX_ORACLE_REQUIRE=1`
 cargo clippy --workspace --all-targets -- -D warnings
 python3 tools/spike/check.py                    # every CR id has one home; diagrams; pinned links

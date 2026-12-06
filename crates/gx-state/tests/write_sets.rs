@@ -1,5 +1,5 @@
 //! Every fold writes only its declared write-set (03 "Read-sets and
-//! write-sets", D5; REVIEW-main F6, AUDIT-w4b section 5): for each folded
+//! write-sets", D5): for each folded
 //! kind, events over a grid of operands are emitted on a board with a
 //! `Resolve` frame whose set registers hold every slot (so the set sweep
 //! writes too); every success may change only `WRITES[kind]`, every
@@ -639,8 +639,7 @@ fn every_fold_writes_only_its_write_set() {
 /// `StepBegin` of the beginning of combat step clears an earlier combat's
 /// header (CR 507.1): `COMBAT` is in its write-set and its generation moves
 /// then; a `StepBegin` that clears nothing leaves `COMBAT`'s generation where
-/// it was, so views keyed on it do not recompute every step (D4, D5;
-/// REVIEW-main-c078104 F8).
+/// it was, so views keyed on it do not recompute every step (D4, D5).
 #[test]
 fn step_begin_writes_combat_only_when_it_clears_the_header() {
     use gx_state::event::EmitDerived;

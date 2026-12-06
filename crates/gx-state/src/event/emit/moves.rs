@@ -213,7 +213,7 @@ impl<B: MarkOps> Regions<'_, B> {
             self.links_save(si, to, ev.batch)?
         };
         // CR 400.7: the trigger records naming the departing object are
-        // freed with it (08 "Lifetimes", F24).
+        // freed with it (08 "Lifetimes").
         let stale = (!create).then_some(super::triggers::Sweep::Stale(ev.a));
         let swept = self.marks_sweep_save(stale, ev.batch)?;
         // Write physical fields only after every fallible journal save has
@@ -322,7 +322,7 @@ impl<B: MarkOps> Regions<'_, B> {
     /// Saves the attach-chain edits of moving slot `si` to `to` (CR 701.3,
     /// 400.7): an attached object leaves its host's chain (attach.rs); a
     /// host that ceases to exist frees its slot, so what was attached to it
-    /// is unlinked and the free slot keeps no chain (W5-1).
+    /// is unlinked and the free slot keeps no chain.
     fn links_save(&mut self, si: usize, to: u8, batch: u16) -> Result<Links, EmitError> {
         let unchain = self.unchain_save(si, batch)?;
         let orphans = if to == zone::NONE {
@@ -403,7 +403,7 @@ impl<B: MarkOps> Regions<'_, B> {
     /// As every zone move (CR 400.7), the move carries the card's faces (a
     /// card cast from its adventure in exile leaves it, 716.3d: its owner's
     /// `adventures` count drops), frees the trigger records naming the
-    /// card (B-F24) and drops the header's damaged-permanent count when the
+    /// card and drops the header's damaged-permanent count when the
     /// card leaves the battlefield damaged. The face carry returns at once
     /// off the stack, the battlefield and exile; the sweep and the count are
     /// the ones a `ZoneMove` pays.
@@ -494,7 +494,7 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// `PopStack` (CR 608.2n, 701.6, 800.4a): ability object `a` leaves the
     /// stack and ceases to exist; `cause` is `Resolve`, `Counter` or `Cease`
-    /// (its controller left the game, B-F13), each releasing what the
+    /// (its controller left the game), each releasing what the
     /// object holds. A spell leaves by `ZoneMove`.
     pub(super) fn fold_pop_stack(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::PopStack;
@@ -516,8 +516,8 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         let (src, ability) = (sl.stack_source, sl.stack_ability);
         // An activated ability's `stack_ability` is a routine id, never a
-        // trigger row's ability: it holds no state-trigger mark (CR 603.8;
-        // REVIEW-main-c078104 F19). A copy of a triggered ability (CR 707.10)
+        // trigger row's ability: it holds no state-trigger mark (CR 603.8).
+        // A copy of a triggered ability (CR 707.10)
         // carries the original's source and ability but not its mark, so
         // popping the copy leaves the state-trigger mark alone while the
         // original is still on the stack.
@@ -578,7 +578,7 @@ struct Links {
 
 /// The `stack_source` of a sourceless ability on the stack (`PushAbility`
 /// with `b` 0): slot 0xFFFF at incarnation 0, which is never live, so it
-/// names no object yet is not 0, the mark of a spell (REVIEW-main F22).
+/// names no object yet is not 0, the mark of a spell.
 pub const SOURCELESS: u32 = 0xFFFF;
 
 /// `ZoneMove` cause `Create`, `flags` bit 0: the new object is a token (CR

@@ -10,7 +10,7 @@
 //! its blockers leave (CR 509.1h). When the last live row goes, the table is
 //! cleared: both counts and `defending` return to 0. `flags` stays until the
 //! combat phase ends, since 508.8 and 510.4 ask what was declared, not what
-//! is still in combat (REVIEW-main-1b83484 F6): the next combat's
+//! is still in combat: the next combat's
 //! `StepBegin` of the beginning of combat step clears it ([`BEGIN_COMBAT`]).
 //!
 //! Every fold validates, journals the prior bytes of every header byte, row

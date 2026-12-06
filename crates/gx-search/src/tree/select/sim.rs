@@ -191,7 +191,13 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             self.reset(sim.seed);
             return self
                 .world
-                .build(&mut self.redeal, root, sim.searching, sim.world.1)
+                .build(
+                    &mut self.redeal,
+                    &self.seat_root,
+                    root,
+                    sim.searching,
+                    sim.world.1,
+                )
                 .is_ok();
         }
         self.snaps.restore(cur, &mut self.world, &mut self.pols);

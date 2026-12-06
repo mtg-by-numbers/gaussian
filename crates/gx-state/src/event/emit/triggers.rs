@@ -263,7 +263,7 @@ fn is_free(words: &[u32], i: usize) -> bool {
 }
 
 /// The used rows below `rows`, ascending: one step per used row, read from
-/// the free words a word at a time (B-F54), as `derive::members` reads a set.
+/// the free words a word at a time, as `derive::members` reads a set.
 fn used_rows(words: &[u32], rows: usize) -> impl Iterator<Item = usize> + '_ {
     words
         .iter()
@@ -450,7 +450,7 @@ impl<B: MarkOps> Regions<'_, B> {
 
     // Every fold here journals all it will write before its first write,
     // so a stall on the undo mark leaves the store as it was (all or
-    // nothing, REVIEW-main F4): each helper comes as a `*_save` that only
+    // nothing): each helper comes as a `*_save` that only
     // journals and a `*_put` that only writes.
 
     /// The row LKI image `img` goes to, and whether it is a free row: a
@@ -487,7 +487,7 @@ impl<B: MarkOps> Regions<'_, B> {
     /// [`Self::mark_put`]: the row it writes, and whether it flips the row's
     /// free bit: it takes a free row to set `on_stack`, and frees the row
     /// when clearing `on_stack` leaves it holding nothing (no `last_turn`;
-    /// 08 "Lifetimes", REVIEW-main F20). `None` writes nothing.
+    /// 08 "Lifetimes"). `None` writes nothing.
     pub(super) fn mark_save(
         &mut self,
         source: u32,
@@ -657,7 +657,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let row = lowest_free(self.delayed_free, self.delayed.len()).ok_or(full(1))?;
         let prior = self.delayed.get(row).map(delayed_to_bytes).ok_or(full(1))?;
         // The record holds one reference to the LKI row it names, which
-        // `DelayedEnd` releases (D17, REVIEW-main F4): a live row with room.
+        // `DelayedEnd` releases (D17): a live row with room.
         let named = match rec.named_lki {
             NO_LKI => None,
             r => {

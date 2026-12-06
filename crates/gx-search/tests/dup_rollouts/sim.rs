@@ -34,6 +34,7 @@ use gx_view::ce::part::Program;
 
 use crate::Sample;
 use crate::determinise::{Dv, Redeal, St, world_seed};
+use crate::seat::root::{Lists, SeatRoot};
 
 #[path = "../../src/sim/walk.rs"]
 #[allow(dead_code)]
@@ -106,6 +107,7 @@ pub struct Flat {
     pols: [Heuristic; SEATS],
     world: World,
     redeal: Redeal,
+    seat_root: SeatRoot,
 }
 
 impl Default for Flat {
@@ -121,6 +123,7 @@ impl Flat {
             pols: core::array::from_fn(|_| Heuristic::new()),
             world: World::new(),
             redeal: Redeal::new(),
+            seat_root: SeatRoot::new(),
         }
     }
 
@@ -141,16 +144,25 @@ impl Flat {
         if usize::from(seat) >= SEATS || root.codes.len() <= 1 {
             return out;
         }
+        let sr = &mut self.seat_root;
+        let _ = sr.of(
+            (root.g, root.d),
+            seat,
+            Lists::Exact,
+            &program,
+            &mut self.world.x,
+        );
         let seed0 = seed::stream(cx.seed, tag::SIMULATION, 0);
         self.reset(seed0);
+        let ws0 = world_seed(cx.seed, 0);
         match self
             .world
-            .build(&mut self.redeal, root, seat, world_seed(cx.seed, 0))
+            .build(&mut self.redeal, &self.seat_root, root, seat, ws0)
         {
             Ok(dec) => out.base = self.answer(root, program, &dec, seat, seed0),
             Err(why) => {
                 self.count(&mut out, why);
-                self.world.copy(root);
+                self.world.copy(&self.seat_root);
                 out.base = self.answer(root, program, &root.dec, seat, seed0);
             }
         }
@@ -182,7 +194,10 @@ impl Flat {
                 gx_search::sim::flat::world_for(j, n_cand as u32, cfg.worlds),
             );
             self.reset(seed::stream(cx.seed, tag::SIMULATION, j as u64));
-            let dec = match self.world.build(&mut self.redeal, root, seat, ws) {
+            let dec = match self
+                .world
+                .build(&mut self.redeal, &self.seat_root, root, seat, ws)
+            {
                 Ok(dec) => dec,
                 Err(why) => {
                     self.count(&mut out, why);

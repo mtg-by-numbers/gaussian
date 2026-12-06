@@ -43,7 +43,9 @@ pub const fn status_facets(a: u16, b: u16) -> FacetSet {
     let mut d = a ^ b;
     let mut f = 0;
     while d != 0 {
-        f |= STATUS_FACETS[d.trailing_zeros() as usize];
+        if let Some((_, [fs, ..])) = STATUS_FACETS.split_at_checked(d.trailing_zeros() as usize) {
+            f |= *fs;
+        }
         d &= d - 1;
     }
     f
@@ -264,7 +266,7 @@ pub fn seat_facets(a: &Seat, b: &Seat) -> FacetSet {
     );
     let mut f = 0;
     for (s, e, fs) in SEAT_RANGES {
-        if x[s..e] != y[s..e] {
+        if x.get(s..e) != y.get(s..e) {
             f |= if fs == 0 { facet::ALL } else { fs };
         }
     }
@@ -396,8 +398,8 @@ macro_rules! touched {
                     f |= slot_facets(x, y);
                 }
                 for (x, y) in a.history.iter().zip(b.history.iter()) {
-                    for id in 0..64 {
-                        if x[id] != y[id] {
+                    for (id, (p, q)) in x.iter().zip(y.iter()).enumerate() {
+                        if p != q {
                             f |= tally_facet(id);
                         }
                     }

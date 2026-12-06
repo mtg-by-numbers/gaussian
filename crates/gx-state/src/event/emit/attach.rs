@@ -99,7 +99,7 @@ pub(super) enum Link {
     After(usize),
     /// No chain member names it: its host slot was freed (a host that
     /// ceased to exist unlinks its members, [`Regions::cease_chain_save`]),
-    /// so the edit writes nothing but the slot's own link (REVIEW F9, W5-2).
+    /// so the edit writes nothing but the slot's own link.
     Absent,
 }
 
@@ -158,7 +158,7 @@ impl<B: MarkOps> Regions<'_, B> {
     /// returns the chain's head word, before slot `si` is freed (a host that
     /// ceases to exist, CR 400.7): [`Regions::cease_chain_put`] then clears
     /// each member's link, so no member stays linked to a free slot and a
-    /// free slot is `FREE_SLOT` (W5-1, W5-2). Each member keeps its stale
+    /// free slot is `FREE_SLOT`. Each member keeps its stale
     /// `attached`, which resolves to nothing, for 704.5m to 704.5p. The walk
     /// is the host's attachments; a host with none pays one load.
     pub(super) fn cease_chain_save(&mut self, si: usize, ev: u16) -> Result<u16, EmitError> {

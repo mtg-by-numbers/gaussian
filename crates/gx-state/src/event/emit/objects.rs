@@ -190,7 +190,7 @@ impl<B: MarkOps> Regions<'_, B> {
         };
         // Only combat damage counts toward 903.10a (`flags` bit 0, combat).
         // Any other occurrence reads nothing of its source, which may have
-        // left (CR 608.2h, 120.3; F4): its row is all triggers need.
+        // left (CR 608.2h, 120.3): its row is all triggers need.
         if ev.c() == 0 || ev.flags() & DEALT_COMBAT == 0 {
             self.tally_damage(victim, ev)?;
             return Ok((ObjRef::NONE, seen));
@@ -203,7 +203,7 @@ impl<B: MarkOps> Regions<'_, B> {
             return Ok((ObjRef::NONE, seen));
         }
         // Two commander cells per owner (CR 903.10a; 13 "Data"): a third
-        // index would write the next seat's cell (F21).
+        // index would write the next seat's cell.
         if owner >= n || cmdr > 2 {
             return Err(EmitError::BadOperand(k));
         }

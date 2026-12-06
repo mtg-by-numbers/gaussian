@@ -136,6 +136,7 @@ fn of(p: Prop, o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
         Prop::Power => prop::POWER,
         Prop::Toughness => prop::TOUGHNESS,
         Prop::ManaValue => prop::MANA_VALUE,
+        Prop::ColorCount => prop::COLOR_COUNT,
     };
     let d = t.reg()?;
     t.lines.push(format!("GET r{d}, {src}, #{code}"));
@@ -212,6 +213,7 @@ fn fold(
         Prop::Power => prop::POWER,
         Prop::Toughness => prop::TOUGHNESS,
         Prop::ManaValue => prop::MANA_VALUE,
+        Prop::ColorCount => prop::COLOR_COUNT,
     };
     let (acc, o, v) = (t.reg()?, t.reg()?, t.reg()?);
     t.lines.push(format!("LOAD r{acc}, #0"));

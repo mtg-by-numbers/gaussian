@@ -174,6 +174,7 @@ pub(super) fn execute(
     let report = SeatsReport {
         commit: &a.commit,
         command: argv,
+        rule: a.rule.as_ref(),
         seats: N,
         decks: match &t.source {
             game::Source::Fixed => Decks::Fixed,

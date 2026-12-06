@@ -153,7 +153,7 @@ impl<B: MarkOps> Regions<'_, B> {
         // A seat that has left no longer draws: its drew-from-empty flag
         // (704.5b) is cleared with it, so the Sba pass does not see it again.
         // Every seat is saved before any is written: a stall part way
-        // leaves the store as it was (REVIEW-main F4).
+        // leaves the store as it was.
         let mut m = ev.b;
         while m != 0 {
             let s = m.trailing_zeros() as usize;
@@ -310,7 +310,7 @@ impl<B: MarkOps> Regions<'_, B> {
             *fl = *fl & !verify::AUTOPAY | autopay;
         }
         // Every seat in the game is dirty: the format (`GAME`) is a seat
-        // input of 704.6c even when no life is set (09; REVIEW-main F15), and
+        // input of 704.6c even when no life is set (09), and
         // so is every seat the prior count covered, which this setup drops
         // (`setup_seats` reads 0 as all N, CR 103.1).
         let touched = Touched {

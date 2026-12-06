@@ -182,6 +182,7 @@ fn eval(f: &Filter, o: &Obj, you: u8) -> bool {
                 Prop::Power => i32::from(o.power),
                 Prop::Toughness => i32::from(o.toughness),
                 Prop::ManaValue => i32::from(o.mana_value),
+                Prop::ColorCount => o.colours.count_ones() as i32,
             };
             eval_cmp(lhs, *cmp, *n)
         }

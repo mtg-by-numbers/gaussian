@@ -544,6 +544,12 @@ fn compile_rows(
         _ => None,
     });
     let mut colours = indicator.unwrap_or_else(|| c.cost.as_ref().map_or(0, cost_colours));
+    // Wrong compiles for the rule-wide colour mutants (CR 105.2, 105.2c, 202.2).
+    if crate::toggle::on("face-colours-dropped") {
+        colours = 0;
+    } else if colours == 0 && crate::toggle::on("colourless-is-white") {
+        colours = 1;
+    }
     if colours.count_ones() > 1 {
         colours |= 1 << 6;
     }

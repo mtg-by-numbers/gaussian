@@ -276,3 +276,30 @@ fn a_four_arm_run_repeats_byte_for_byte() {
         .sum();
     assert!((blocks - 1.0).abs() < 1e-12, "{one}");
 }
+
+/// R1b: a `[rule]` table and the flags that say the same give the same
+/// document, but for the command and the `rule` field naming the table.
+#[test]
+fn a_rule_table_writes_its_flags_document() {
+    let run = "--candidate heuristic --field random --seeds 1..3 --cap 4000";
+    let flags = "--seq 0.05 --seq-alpha 0.04 --seq-beta 0.03 --seq-start 2 --seq-cap 3";
+    let table = "[rule]\ndelta = 0.05\nalpha = 0.04\nbeta = 0.03\nstart = 2\ncap = 3\n";
+    let p = crate::pair::seq::rule::tests::file("pair.toml", table);
+    let rule = format!("{run} --rule {}", p.display());
+    let by_flags: Vec<&str> = format!("{run} {flags}").leak().split(' ').collect();
+    let by_table: Vec<&str> = rule.split(' ').collect();
+    let one = run_to(&by_flags, "target/pair-tests/rule-flags.json");
+    let two = run_to(&by_table, "target/pair-tests/rule-table.json");
+    let body = |doc: &str| -> Vec<String> {
+        let keep = |l: &&str| !l.starts_with("  \"command\"") && !l.starts_with("  \"rule\"");
+        doc.lines().filter(keep).map(str::to_owned).collect()
+    };
+    assert_eq!(body(&one), body(&two));
+    assert!(!one.contains("\"rule\""), "{one}");
+    assert!(one.contains("\"alpha\": 0.04"), "{one}");
+    let rule = format!(
+        "  \"rule\": {{\"path\": \"{}\", \"read\": null",
+        p.display()
+    );
+    assert!(two.contains(&rule), "{two}");
+}

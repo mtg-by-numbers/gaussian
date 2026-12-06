@@ -10,6 +10,7 @@
 //! | `PlayerNumber` `CommanderColorIdentity` of the ability's controller | `Expr::IdentityColours` | 903.4, 903.4f |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `Source`, `Target` or `Paid` (the object a cost sacrificed, CR 400.7j) | `Expr::Of` | 608.2h, 208.1, 202.3, 400.7j |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `EventSubject` | `Expr::Sum` over the one-member event group | 603.2, 608.2h, 208.1, 202.3 |
+//! | `ObjectProperty` `CurrentOrLastKnown` of `ColorCount` of `EventSubject` ("the number of that spell's colors"; no other object) | `Expr::Sum(Prop::ColorCount, EventGroup)` | 603.2, 105.2, 202.2 |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `Query { index: 0, Transition }` an earlier sacrifice moved ("that creature's toughness") | `Expr::Sum` over `ObjSet::Moved(i)` (the compile reads it before the move) | 608.2c, 608.2h, 208.1, 202.3 |
 //! | `TimesKicked` of `Source` | `Value::Kicks` | 702.33d |
 //!
@@ -62,7 +63,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/9";
+pub const VERSION: &str = "arith/10";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
@@ -192,7 +193,8 @@ fn aggregate(a: &Value) -> Option<Result<Expr, Refusal>> {
     }))
 }
 
-/// `ObjectProperty`: one object's power, toughness or mana value, current or
+/// `ObjectProperty`: one object's power, toughness, mana value or number of
+/// colours (CR 105.2), current or
 /// last known (CR 608.2h, 208.1, 202.3); any other information, property or
 /// object reference gives `None`. The object a trigger fired for is read as
 /// the total over its one-member event group (CR 603.2).
@@ -204,12 +206,19 @@ fn object_property(a: &Value) -> Option<Expr> {
         "Power" => Prop::Power,
         "Toughness" => Prop::Toughness,
         "ManaValue" => Prop::ManaValue,
+        // CR 105.2, 202.2: "the number of that spell's colors".
+        "ColorCount" => Prop::ColorCount,
         _ => return None,
     };
     // CR 603.2, 608.2h: a single-event trigger's group has one member, and a
     // member that has left is read from its held image (`gx-core::exec::each`).
     if kind(a.get("object").unwrap_or(&Value::Null)) == Some("EventSubject") {
         return Some(Expr::Sum(p, ObjSet::EventGroup));
+    }
+    // A colour count is read by `GET` of the event's object alone: neither a
+    // moved object's capture nor a paid object's leg carries one.
+    if p == Prop::ColorCount {
+        return None;
     }
     // CR 608.2c, 608.2h: "that creature", the one an earlier instruction of
     // the body moved (`m1_thisway` marks the `Transition`), as it last existed.

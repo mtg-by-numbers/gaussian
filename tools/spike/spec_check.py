@@ -172,11 +172,19 @@ def problems(root=ROOT):
         fails.append(f"{where}: duplicate ordinals")
     if any(not isinstance(o, int) or not 0 <= o < 128 for o in ords):
         fails.append(f"{where}: an ordinal outside 0 to 127")
-    if sum(1 for o in ords if isinstance(o, int) and o < 96) > 96:
-        fails.append(f"{where}: more than 96 kinds below the reserved range (D24)")
+    row = ev.get("row", {})
+    lo, hi = row.get("ordinary_from", 128), row.get("ordinary_to", 127)
+    ordinary = [k for k in ev.get("kind", []) if not k.get("deferred")]
+    if len(ordinary) > row.get("max_used", 96):
+        fails.append(f"{where}: more than {row.get('max_used', 96)} ordinary kinds (D24)")
     for k in ev.get("kind", []):
-        if isinstance(k.get("ordinal"), int) and k["ordinal"] >= 96 and not k.get("deferred"):
-            fails.append(f"{where}: {k['name']} sits in 96 to 127 with no deferred group")
+        o = k.get("ordinal")
+        if not isinstance(o, int):
+            continue
+        if o >= 96 and not k.get("deferred") and not lo <= o <= hi:
+            fails.append(f"{where}: {k['name']} sits in 96 to 127 outside {lo} to {hi} with no deferred group")
+        if k.get("deferred") and lo <= o <= hi:
+            fails.append(f"{where}: deferred {k['name']} sits in the ordinary range {lo} to {hi}")
     sr = [(r["start"], r["end"], bool(r.get("reserved"))) for r in ev.get("free", [])]
     dr = [(r["start"], r["end"], r["reserved"]) for r in doc["ranges"]]
     if sr != dr:

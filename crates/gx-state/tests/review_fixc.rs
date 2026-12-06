@@ -1,4 +1,4 @@
-//! REVIEW-main F4, F19, F27, F30: non-combat damage from a departed source
+//! Review fixes: non-combat damage from a departed source
 //! (CR 608.2h, 120.3), a choice run over the run limit, the zone-move
 //! destination's packing, and a stacked keyword counter's timestamp
 //! (CR 613.7c).
@@ -35,7 +35,7 @@ fn game() -> (Box<St>, Box<Dv>) {
     (g, d)
 }
 
-/// F4 (CR 608.2h, 120.3): a spell's damage to a player from a source that
+/// (CR 608.2h, 120.3): a spell's damage to a player from a source that
 /// has left the battlefield is still dealt; the occurrence row folds.
 #[test]
 fn non_combat_damage_from_a_departed_source_folds() {
@@ -57,7 +57,7 @@ fn non_combat_damage_from_a_departed_source_folds() {
     assert_eq!(armed.disarm(), 0);
 }
 
-/// F19: a choice run longer than [`stack_word::MAX_RUN`] is a capacity
+/// A choice run longer than [`stack_word::MAX_RUN`] is a capacity
 /// stall, as a target run is, and writes nothing.
 #[test]
 fn a_choice_run_over_the_limit_stalls() {
@@ -77,7 +77,7 @@ fn a_choice_run_over_the_limit_stalls() {
     assert!(*g == before);
 }
 
-/// F27: the destination packs the zone in bits 0 to 7 and the position in
+/// The destination packs the zone in bits 0 to 7 and the position in
 /// bits 8 to 23 of the 24-bit `c` (03's `ZoneMove` row).
 #[test]
 fn a_destination_packs_zone_low_and_position_above() {
@@ -89,7 +89,7 @@ fn a_destination_packs_zone_low_and_position_above() {
     assert_eq!(unpack_dest(c), (to, Pos::FromTop(300)));
 }
 
-/// F30 (CR 613.7c): adding a keyword counter of a kind the object already
+/// (CR 613.7c): adding a keyword counter of a kind the object already
 /// has refreshes its timestamp; removing one does not.
 #[test]
 fn a_stacked_keyword_counter_takes_a_new_timestamp() {

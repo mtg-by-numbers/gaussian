@@ -16,6 +16,7 @@
 //! (40 B) before each write under a mark.
 
 use super::*;
+use crate::zone::{pick, put};
 
 mod emit_fast;
 pub use emit_fast::{CONTROL_KINDS, emit_control};
@@ -103,15 +104,15 @@ pub(super) const fn plan_to_bytes(p: &TurnPlan) -> [u8; TurnPlan::SIZE] {
     b[7] = p.step_no;
     let mut i = 0;
     while i < 8 {
-        let s = p.skips[i].to_le_bytes();
-        b[8 + 2 * i] = s[0];
-        b[9 + 2 * i] = s[1];
+        let s = pick(&p.skips, i, 0).to_le_bytes();
+        put(&mut b, 8 + 2 * i, s[0]);
+        put(&mut b, 9 + 2 * i, s[1]);
         i += 1;
     }
     i = 0;
     while i < 16 {
-        b[24 + i] = p.inserted[i];
-        b[40 + i] = p.extra_turns[i];
+        put(&mut b, 24 + i, pick(&p.inserted, i, 0));
+        put(&mut b, 40 + i, pick(&p.extra_turns, i, 0));
         i += 1;
     }
     b
@@ -126,20 +127,24 @@ pub(super) const fn plan_from_bytes(b: &[u8; TurnPlan::SIZE]) -> TurnPlan {
     p.step_no = b[7];
     let mut i = 0;
     while i < 8 {
-        p.skips[i] = u16::from_le_bytes([b[8 + 2 * i], b[9 + 2 * i]]);
+        let s = u16::from_le_bytes([pick(b, 8 + 2 * i, 0), pick(b, 9 + 2 * i, 0)]);
+        put(&mut p.skips, i, s);
         i += 1;
     }
     i = 0;
     while i < 16 {
-        p.inserted[i] = b[24 + i];
-        p.extra_turns[i] = b[40 + i];
+        put(&mut p.inserted, i, pick(b, 24 + i, 0));
+        put(&mut p.extra_turns, i, pick(b, 40 + i, 0));
         i += 1;
     }
     p
 }
 
 fn u16_at(b: &[u8], at: usize) -> u16 {
-    u16::from_le_bytes([b[at], b[at + 1]])
+    match b.get(at..at + 2) {
+        Some(&[lo, hi]) => u16::from_le_bytes([lo, hi]),
+        _ => 0,
+    }
 }
 
 impl<B: MarkOps> Regions<'_, B> {
@@ -228,20 +233,24 @@ impl<B: MarkOps> Regions<'_, B> {
         } else {
             self.control.top
         };
-        let f = &mut self.frames[at..at + size];
-        f[frame::KIND] = (c & 0xff) as u8;
-        f[frame::FLAGS] = ((c >> 20) & 0xf) as u8;
-        f[frame::SIZE..frame::SIZE + 2].copy_from_slice(&(size as u16).to_le_bytes());
-        f[frame::PC..frame::PC + 2].copy_from_slice(&(ev.b as u16).to_le_bytes());
-        f[frame::BELOW..frame::BELOW + 2].copy_from_slice(&below.to_le_bytes());
+        let (hd, rest) = self
+            .frames
+            .get_mut(at..at + size)
+            .and_then(|f| f.split_first_chunk_mut::<{ frame::HEADER }>())
+            .ok_or(EmitError::BadOperand(k))?;
+        hd[frame::KIND] = (c & 0xff) as u8;
+        hd[frame::FLAGS] = ((c >> 20) & 0xf) as u8;
+        hd[frame::SIZE..frame::SIZE + 2].copy_from_slice(&(size as u16).to_le_bytes());
+        hd[frame::PC..frame::PC + 2].copy_from_slice(&(ev.b as u16).to_le_bytes());
+        hd[frame::BELOW..frame::BELOW + 2].copy_from_slice(&below.to_le_bytes());
         match body {
             // `w` is exactly the body's `words` words: one 2-byte chunk each.
             Some(w) => {
-                for (b, x) in f[frame::HEADER..].as_chunks_mut::<2>().0.iter_mut().zip(w) {
+                for (b, x) in rest.as_chunks_mut::<2>().0.iter_mut().zip(w) {
                     *b = x.to_le_bytes();
                 }
             }
-            None => f[frame::HEADER..].fill(0),
+            None => rest.fill(0),
         }
         self.control.top = at as u16;
         self.control.used = (at + size) as u16;
@@ -265,7 +274,9 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         let below = u16_at(self.frames, top + frame::BELOW);
         self.save_frames(top, size, ev.batch)?;
-        self.frames[top..used].fill(0);
+        if let Some(f) = self.frames.get_mut(top..used) {
+            f.fill(0);
+        }
         self.control.used = top as u16;
         self.control.top = if below == frame::NONE_BELOW { 0 } else { below };
         self.control.depth -= 1;
@@ -283,7 +294,9 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         self.save_frames(off, w, ev.batch)?;
         let v = (ev.b as u64 | (ev.a as u64) << 32).to_le_bytes();
-        self.frames[off..off + w].copy_from_slice(&v[..w]);
+        if let (Some(d), Some(src)) = (self.frames.get_mut(off..off + w), v.get(..w)) {
+            d.copy_from_slice(src);
+        }
         Ok((ObjRef::NONE, Touched::default()))
     }
 
@@ -323,7 +336,9 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(EmitError::BadOperand(K::ChoiceMade));
         }
         self.save_frames(off, 4, ev.batch)?;
-        self.frames[off..off + 4].copy_from_slice(&ev.b.to_le_bytes());
+        if let Some(d) = self.frames.get_mut(off..off + 4) {
+            d.copy_from_slice(&ev.b.to_le_bytes());
+        }
         self.control.flags &= !DECISION_PENDING;
         Ok((ObjRef::NONE, Touched::default()))
     }
@@ -598,8 +613,10 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         self.save_plan(ev.batch)?;
         let p = &mut *self.turn_plan;
-        p.inserted[2 * n as usize] = c as u8;
-        p.inserted[2 * n as usize + 1] = (c >> 8) as u8;
+        if let Some([lo, hi]) = p.inserted.get_mut(2 * n as usize..2 * n as usize + 2) {
+            *lo = c as u8;
+            *hi = (c >> 8) as u8;
+        }
         p.set_n_ins(n + 1);
         Ok((ObjRef::NONE, Touched::default()))
     }

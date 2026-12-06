@@ -2,7 +2,7 @@
 //! pending or stack triggered ability's event group into an `Lki` row and swaps
 //! its `targets`-pool slot to `ObjRef { slot: lki_row, incarnation: 0 }`.
 //!
-//! All validation and journal saves happen before the first store write (F4).
+//! All validation and journal saves happen before the first store write.
 
 use super::*;
 
@@ -108,7 +108,7 @@ impl<B: MarkOps> Regions<'_, B> {
         }
     }
 
-    /// Journals every store byte [`Self::group_lki_write`] modifies (F4).
+    /// Journals every store byte [`Self::group_lki_write`] modifies.
     fn group_lki_save(
         &mut self,
         hold: &mut Hold,

@@ -154,6 +154,21 @@ pub const fn header_count(n: usize) -> usize {
     9 * n + 9
 }
 
+/// `a[i] = v` in a const body (an index past the end is left alone).
+pub(crate) const fn put<T: Copy>(a: &mut [T], i: usize, v: T) {
+    if let Some((_, [c, ..])) = a.split_at_mut_checked(i) {
+        *c = v;
+    }
+}
+
+/// `a[i]` in a const body, or `d` past the end.
+pub(crate) const fn pick<T: Copy>(a: &[T], i: usize, d: T) -> T {
+    match a.split_at_checked(i) {
+        Some((_, [x, ..])) => *x,
+        _ => d,
+    }
+}
+
 /// `ZONE_HEADER_IDX` for `n` seats (01, "Records"): zone number to dense
 /// header index, `NONE` for an unused number. Numbers 0 to 3N+3 map to
 /// themselves, 64 to 68 to 3N+4 to 3N+8, and seat `s` of per-seat block `b`
@@ -162,19 +177,19 @@ pub const fn header_index(n: usize) -> [u8; 256] {
     let mut t = [NONE; 256];
     let mut z = 0;
     while z < 3 * n + 4 {
-        t[z] = z as u8;
+        put(&mut t, z, z as u8);
         z += 1;
     }
     let mut r = 0;
     while r < 5 {
-        t[64 + r] = (3 * n + 4 + r) as u8;
+        put(&mut t, 64 + r, (3 * n + 4 + r) as u8);
         r += 1;
     }
     let mut b = 0;
     while b < 6 {
         let mut s = 0;
         while s < n {
-            t[80 + 16 * b + s] = (3 * n + 9 + b * n + s) as u8;
+            put(&mut t, 80 + 16 * b + s, (3 * n + 9 + b * n + s) as u8);
             s += 1;
         }
         b += 1;
@@ -324,16 +339,21 @@ pub struct Parts<'a> {
 
 /// Is bit `i` of a bitmap set.
 pub const fn bit(words: &[u32], i: usize) -> bool {
-    words[i / 32] & (1 << (i % 32)) != 0
+    match words.split_at_checked(i / 32) {
+        Some((_, [w, ..])) => *w & (1 << (i % 32)) != 0,
+        _ => false,
+    }
 }
 
 /// Sets or clears bit `i` of a bitmap.
 pub fn set_bit(words: &mut [u32], i: usize, on: bool) {
     let m = 1u32 << (i % 32);
-    if on {
-        words[i / 32] |= m;
-    } else {
-        words[i / 32] &= !m;
+    if let Some(w) = words.get_mut(i / 32) {
+        if on {
+            *w |= m;
+        } else {
+            *w &= !m;
+        }
     }
 }
 
@@ -346,22 +366,19 @@ pub fn used(zones: &[ZoneHeader]) -> usize {
 
 /// The header index of zone `z`, if it has one.
 pub fn header_of(index: &[u8; 256], z: u8) -> Option<usize> {
-    match index[z as usize] {
-        NONE => None,
-        h => Some(h as usize),
+    match index.get(z as usize) {
+        Some(&h) if h != NONE => Some(h as usize),
+        _ => None,
     }
 }
 
 /// Zone `z`'s slots, top first (01, "Decisions": iteration is a slice).
 #[inline]
 pub fn segment<'o>(order: &'o [u16], zones: &[ZoneHeader], index: &[u8; 256], z: u8) -> &'o [u16] {
-    match header_of(index, z) {
-        Some(h) => {
-            let s = zones[h].start as usize;
-            &order[s..s + zones[h].len as usize]
-        }
-        None => &[],
-    }
+    let seg = header_of(index, z)
+        .and_then(|h| zones.get(h))
+        .and_then(|zh| order.get(zh.start as usize..zh.start as usize + zh.len as usize));
+    seg.unwrap_or(&[])
 }
 
 /// Inserts `slot` into segment `h` at index `p` (clamped to its length),
@@ -369,26 +386,45 @@ pub fn segment<'o>(order: &'o [u16], zones: &[ZoneHeader], index: &[u8; 256], z:
 /// each later segment's start moves by one (01, "Algorithms": link).
 pub fn insert(order: &mut [u16], zones: &mut [ZoneHeader], h: usize, p: usize, slot: u16) {
     let end = used(zones);
-    let p = p.min(zones[h].len as usize);
-    let at = zones[h].start as usize + p;
+    let Some((head, tail)) = zones.split_at_mut_checked(h + 1) else {
+        return;
+    };
+    let Some(hd) = head.last_mut() else {
+        return;
+    };
+    let p = p.min(hd.len as usize);
+    let at = hd.start as usize + p;
     order.copy_within(at..end, at + 1);
-    order[at] = slot;
-    zones[h].len += 1;
-    for z in &mut zones[h + 1..] {
+    if let Some(o) = order.get_mut(at) {
+        *o = slot;
+    }
+    hd.len += 1;
+    for z in tail {
         z.start += 1;
     }
 }
 
 /// Removes the entry at index `p` of segment `h`, keeping every other entry's
-/// order (01, "Algorithms": unlink). Returns the slot it held.
+/// order (01, "Algorithms": unlink). Returns the slot it held (`END` for a
+/// segment or index that is not there, and then nothing moves).
 pub fn remove(order: &mut [u16], zones: &mut [ZoneHeader], h: usize, p: usize) -> u16 {
     let end = used(zones);
-    let at = zones[h].start as usize + p;
-    let slot = order[at];
+    let Some((head, tail)) = zones.split_at_mut_checked(h + 1) else {
+        return END;
+    };
+    let Some(hd) = head.last_mut() else {
+        return END;
+    };
+    let at = hd.start as usize + p;
+    let Some(&slot) = order.get(at) else {
+        return END;
+    };
     order.copy_within(at + 1..end, at);
-    order[end - 1] = END;
-    zones[h].len -= 1;
-    for z in &mut zones[h + 1..] {
+    if let Some(last) = order.get_mut(end - 1) {
+        *last = END;
+    }
+    hd.len -= 1;
+    for z in tail {
         z.start -= 1;
     }
     slot
@@ -396,8 +432,10 @@ pub fn remove(order: &mut [u16], zones: &mut [ZoneHeader], h: usize, p: usize) -
 
 /// The index of `slot` within segment `h`.
 pub fn position(order: &[u16], zones: &[ZoneHeader], h: usize, slot: u16) -> Option<usize> {
-    let s = zones[h].start as usize;
-    order[s..s + zones[h].len as usize]
+    let zh = zones.get(h)?;
+    let s = zh.start as usize;
+    order
+        .get(s..s + zh.len as usize)?
         .iter()
         .position(|&x| x == slot)
 }
@@ -542,10 +580,10 @@ impl Parts<'_> {
         pos: Pos,
     ) -> Result<ObjRef, MoveError> {
         let si = slot as usize;
-        if si >= self.slots.len() {
+        let Some(cur) = self.slots.get(si) else {
             return Err(MoveError::BadSlot);
-        }
-        if self.slots[si].zone != from {
+        };
+        if cur.zone != from {
             return Err(MoveError::NotInZone);
         }
         let hf = header_of(self.index, from);
@@ -565,7 +603,7 @@ impl Parts<'_> {
                 remove(self.order, self.zones, h, p);
             }
             if let Some(h) = ht {
-                let len = self.zones[h].len as usize;
+                let len = self.zones.get(h).map_or(0, |z| z.len as usize);
                 let p = match pos {
                     Pos::Top => 0,
                     Pos::Bottom => len,
@@ -574,11 +612,19 @@ impl Parts<'_> {
                 insert(self.order, self.zones, h, p, slot);
             }
         }
-        let old = self.slots[si];
+        let Some(&old) = self.slots.get(si) else {
+            return Err(MoveError::BadSlot);
+        };
         self.free_counter_spill(old.spill);
         let words = self.locked.len() / ce_scope::SETS as usize;
-        for set in 0..ce_scope::SETS as usize {
-            set_bit(&mut self.locked[set * words..(set + 1) * words], si, false);
+        if words > 0 {
+            for set in self
+                .locked
+                .chunks_exact_mut(words)
+                .take(ce_scope::SETS as usize)
+            {
+                set_bit(set, si, false);
+            }
         }
         let (fk, tk) = (kind(from, self.n), kind(to, self.n));
         let mut s = if to == NONE {
@@ -593,7 +639,9 @@ impl Parts<'_> {
             *self.next_ts = self.next_ts.wrapping_add(1);
             s.known = known_after(tk, s.owner(), self.n);
         }
-        self.slots[si] = s;
+        if let Some(d) = self.slots.get_mut(si) {
+            *d = s;
+        }
         set_bit(self.free, si, to == NONE);
         // The allocation fold keeps the high-water mark (01 "Slot
         // high-water mark"): a slot leaving `NONE` at or past it raises it.
@@ -609,12 +657,12 @@ impl Parts<'_> {
     /// Frees a chain of counter spill cells starting at `cell` (CR 122.2).
     fn free_counter_spill(&mut self, mut cell: u16) {
         let mut steps = 0;
-        while cell != END
-            && (cell as usize) < self.counter_spill.len()
-            && steps < self.counter_spill.len()
-        {
-            let next = self.counter_spill[cell as usize].next;
-            self.counter_spill[cell as usize] = FREE_CELL;
+        while cell != END && steps < self.counter_spill.len() {
+            let Some(c) = self.counter_spill.get_mut(cell as usize) else {
+                break;
+            };
+            let next = c.next;
+            *c = FREE_CELL;
             set_bit(self.counter_free, cell as usize, true);
             cell = next;
             steps += 1;
@@ -635,7 +683,9 @@ impl Parts<'_> {
             .copied();
         match top {
             None => {
-                self.seats[seat].flags |= DREW_EMPTY;
+                if let Some(s) = self.seats.get_mut(seat) {
+                    s.flags |= DREW_EMPTY;
+                }
                 Ok(None)
             }
             Some(slot) => self.move_slot(slot, lib, hand(seat), Pos::Bottom).map(Some),
@@ -688,160 +738,5 @@ pub const fn unpack_dest(c: u32) -> (u8, Pos) {
     (to, pos)
 }
 
-// ---------------------------------------------------------------- zone-move classes
-
-/// A `ZoneMove` event's qualifier (03 "Bucket keys", D5): which class of move
-/// it is, so dies, enters, exile and draw listeners never share one bucket.
-#[repr(u8)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum ZoneClass {
-    /// Any zone to the battlefield, `Create` included.
-    Enter = 0,
-    /// Battlefield to graveyard (CR 700.4).
-    Die = 1,
-    /// Battlefield to exile.
-    LeaveExile = 2,
-    /// Battlefield to hand.
-    LeaveHand = 3,
-    /// Battlefield to library.
-    LeaveLibrary = 4,
-    /// Battlefield to the stack or the command zone (not in 03's table).
-    LeaveOther = 5,
-    /// Cause `Cease`, to zone `NONE` (CR 111.7).
-    Cease = 6,
-    /// Any other zone to a graveyard: discard, mill, countered.
-    ToGraveyard = 7,
-    /// Any other zone to exile.
-    ToExile = 8,
-    /// Any other zone to a hand.
-    ToHand = 9,
-    /// Any other zone to a library.
-    ToLibrary = 10,
-    /// To the stack.
-    ToStack = 11,
-    /// To the command zone (CR 903.9).
-    ToCommand = 12,
-    /// To or from a reserved zone (15's landings).
-    Other = 13,
-}
-
-impl ZoneClass {
-    /// Classes defined.
-    pub const COUNT: usize = 14;
-    /// The class with this code, if defined.
-    pub const fn from_u8(v: u8) -> Option<Self> {
-        Some(match v {
-            0 => Self::Enter,
-            1 => Self::Die,
-            2 => Self::LeaveExile,
-            3 => Self::LeaveHand,
-            4 => Self::LeaveLibrary,
-            5 => Self::LeaveOther,
-            6 => Self::Cease,
-            7 => Self::ToGraveyard,
-            8 => Self::ToExile,
-            9 => Self::ToHand,
-            10 => Self::ToLibrary,
-            11 => Self::ToStack,
-            12 => Self::ToCommand,
-            13 => Self::Other,
-            _ => return None,
-        })
-    }
-    /// The class's bit in an index's `zq: u16` mask (03 "Bucket keys").
-    pub const fn bit(self) -> u16 {
-        1 << self as u8
-    }
-}
-
-/// Zone kinds `ZQ` is indexed by ([`ZoneKind`] as usize).
-pub const ZONE_KINDS: usize = 16;
-/// Causes `ZQ` is indexed by (a cause set is one u32, 03).
-pub const CAUSES: usize = 32;
-
-const fn kind_at(i: usize) -> ZoneKind {
-    match i {
-        0 => ZoneKind::Library,
-        1 => ZoneKind::Hand,
-        2 => ZoneKind::Graveyard,
-        3 => ZoneKind::Battlefield,
-        4 => ZoneKind::Stack,
-        5 => ZoneKind::Exile,
-        6 => ZoneKind::Command,
-        7 => ZoneKind::Ante,
-        8 => ZoneKind::SubgameHeld,
-        9 => ZoneKind::AttractionDeck,
-        10 => ZoneKind::Junkyard,
-        11 => ZoneKind::SchemeDeck,
-        12 => ZoneKind::PlanarDeck,
-        13 => ZoneKind::ContraptionDeck,
-        14 => ZoneKind::Scrapheap,
-        _ => ZoneKind::None,
-    }
-}
-
-const fn is_reserved(k: ZoneKind) -> bool {
-    !matches!(
-        k,
-        ZoneKind::Library
-            | ZoneKind::Hand
-            | ZoneKind::Graveyard
-            | ZoneKind::Battlefield
-            | ZoneKind::Stack
-            | ZoneKind::Exile
-            | ZoneKind::Command
-            | ZoneKind::None
-    )
-}
-
-/// The class of a move by `cause` from a `from` zone to a `to` zone (03 "Bucket keys").
-pub const fn classify(cause: u8, from: ZoneKind, to: ZoneKind) -> ZoneClass {
-    use ZoneKind as K;
-    if cause == Cause::Cease as u8 {
-        return ZoneClass::Cease;
-    }
-    if is_reserved(from) || is_reserved(to) {
-        return ZoneClass::Other;
-    }
-    match (from, to) {
-        (_, K::Battlefield) => ZoneClass::Enter,
-        (K::Battlefield, K::Graveyard) => ZoneClass::Die,
-        (K::Battlefield, K::Exile) => ZoneClass::LeaveExile,
-        (K::Battlefield, K::Hand) => ZoneClass::LeaveHand,
-        (K::Battlefield, K::Library) => ZoneClass::LeaveLibrary,
-        (K::Battlefield, _) => ZoneClass::LeaveOther,
-        (_, K::Graveyard) => ZoneClass::ToGraveyard,
-        (_, K::Exile) => ZoneClass::ToExile,
-        (_, K::Hand) => ZoneClass::ToHand,
-        (_, K::Library) => ZoneClass::ToLibrary,
-        (_, K::Stack) => ZoneClass::ToStack,
-        (_, K::Command) => ZoneClass::ToCommand,
-        _ => ZoneClass::Other,
-    }
-}
-
-/// `ZQ[cause][from][to]`: the zone-move class of every (cause, from-kind,
-/// to-kind), as a `ZoneClass` code (03 "Bucket keys"). One load per probe.
-pub static ZQ: [[[u8; ZONE_KINDS]; ZONE_KINDS]; CAUSES] = {
-    let mut t = [[[0u8; ZONE_KINDS]; ZONE_KINDS]; CAUSES];
-    let mut c = 0;
-    while c < CAUSES {
-        let mut f = 0;
-        while f < ZONE_KINDS {
-            let mut z = 0;
-            while z < ZONE_KINDS {
-                t[c][f][z] = classify(c as u8, kind_at(f), kind_at(z)) as u8;
-                z += 1;
-            }
-            f += 1;
-        }
-        c += 1;
-    }
-    t
-};
-
-/// The zone-move class of a move by `cause` from zone number `from` to `to` at `n` seats.
-pub fn zone_class(cause: u8, from: u8, to: u8, n: usize) -> ZoneClass {
-    let q = ZQ[cause as usize % CAUSES][kind(from, n) as usize][kind(to, n) as usize];
-    ZoneClass::from_u8(q).unwrap_or(ZoneClass::Other)
-}
+mod class;
+pub use class::{CAUSES, ZONE_KINDS, ZQ, ZoneClass, classify, zone_class};

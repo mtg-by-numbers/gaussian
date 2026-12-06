@@ -45,9 +45,9 @@ pub(crate) use shield::{shield_answer_ok, shield_choice, shield_contested};
 use shield::{shield_serves, use_shield};
 use values::{amount, redirect_zone, with_amount};
 
-/// Staged rows a batch may hold in phase 1: the largest `Replace` frame
-/// beside the `Sba` frame at eight seats (07 "Failure modes": 184).
-pub const MAX_ROWS: usize = 184;
+/// Staged rows a batch may hold in phase 1 (07 "Failure modes"). A four-seat
+/// combat staged 225 (#1994); the control stack bounds a batch at a choice.
+pub const MAX_ROWS: usize = 384;
 
 const _: () = assert!(MAX_ROWS == gx_state::scratch::REPL_ROWS);
 const _: () = assert!(

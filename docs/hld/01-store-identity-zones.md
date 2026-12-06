@@ -249,8 +249,8 @@ Inside `mana_potential`, the activation sets take 2,976 of the region's 8,832 by
 | LKI copies | batch phase 2: pre-batch `ChEntry` of each departing member | [03](03-events-journal.md), [08](08-triggers.md) | 56 B x S/8 | 4,480 | 8,960 | worst case: 20 a seat, the wipe's 10 departures twice over (CR 603.10a) |
 | look-back matches | batch phase 2: entry, member and LKI index per match | [08](08-triggers.md) | 8 B x S/4 | 1,280 | 2,560 | worst case: one per pending row, 40 a seat |
 | zeta tables | Hall test over 64 subsets: four attribute bins and the demand table | [05](05-cast-resolve.md) | 5 x 64 x 2 B | 640 | 640 | 6 cost attributes, 64 subsets |
-| replacement batch rows | the staged rows and applied sets of one replacement batch | [07](07-replacement.md) | 16 B x 184 + 40 B x 184 | 10,304 | 10,304 | `MAX_ROWS` |
-| **total** | | | | **155,224** | **293,344** | |
+| replacement batch rows | the staged rows and applied sets of one replacement batch | [07](07-replacement.md) | 16 B x 384 + 40 B x 384 | 21,504 | 21,504 | `MAX_ROWS` (#1994: a combat staged 225 rows) |
+| **total** | | | | **166,424** | **304,544** | |
 
 </details>
 
@@ -259,7 +259,7 @@ Inside `mana_potential`, the activation sets take 2,976 of the region's 8,832 by
 | store | 129,728 | 258,560 | 131,072 at four seats (99.0%, 1,344 B left); eight seats measured ([D17](00-decisions.md)) |
 | `derived` | 105,016 | 209,656 | no target; copied by every fork |
 | fork (store + `derived`) | 234,744 | 468,216 | one store-slab block ([14](14-speed-alloc.md)) |
-| `Scratch` | 155,224 | 293,344 | one per thread, never forked |
+| `Scratch` | 166,424 | 304,544 | one per thread, never forked |
 
 <a id="bookkeeping-worst-cases"></a>**Bookkeeping worst cases.** The design case is a
 Commander table: each seat has a 99-card deck and a commander, 39 cards in the

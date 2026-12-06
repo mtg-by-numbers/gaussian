@@ -4,7 +4,7 @@ use super::*;
 
 impl<B: MarkOps> Regions<'_, B> {
     /// Writes spill cell `ci`'s value `v` (its cell already saved); with
-    /// `restamp`, also the next CR 613.7c timestamp (F30), saved first.
+    /// `restamp`, also the next CR 613.7c timestamp, saved first.
     fn put_spill(&mut self, ci: usize, v: u32, restamp: bool, ev: u16) -> Result<(), EmitError> {
         if restamp {
             self.save_header(header_at::NEXT_TS, 4, ev)?;
@@ -128,7 +128,7 @@ impl<B: MarkOps> Regions<'_, B> {
             self.save_cell(ci, ev.batch)?;
             if v != 0 {
                 // One more keyword counter of a kind already there takes
-                // the next timestamp (CR 613.7c; F30); removal keeps it.
+                // the next timestamp (CR 613.7c); removal keeps it.
                 // Engine point: the old stamp is kept.
                 let restamp = add
                     && id >= counter::KEYWORD_FROM
@@ -171,7 +171,7 @@ impl<B: MarkOps> Regions<'_, B> {
             .into());
         };
         // Every save comes before the first write, so a stall on the undo
-        // mark leaves the store as it was (all or nothing, REVIEW-main F4).
+        // mark leaves the store as it was (all or nothing).
         self.save_cell(ci, ev.batch)?;
         self.save_word(pool::COUNTER_FREE, ci / 32, ev.batch)?;
         if last == END {
