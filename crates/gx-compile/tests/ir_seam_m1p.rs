@@ -374,20 +374,52 @@ fn rows(r: Repl) -> Vec<gx_compile::replace::ReplDef> {
 /// `DAMAGE_DEALT` row, routine `MULTIPLY` by the factor.
 #[test]
 fn damage_multiply_compiles() {
-    let got = rows(Repl::DamageMultiply {
-        sources: Filter::Controller(Relation::You),
-        objects: Filter::Controller(Relation::Opponent),
-        players: PlayerSet::Opponents(PlayerRef::You),
-        factor: 2,
-    });
-    let [d] = got.as_slice() else {
-        panic!("one row")
-    };
-    assert_eq!((d.kind, d.routine >> 12, d.routine & 0xFFF), (25, 3, 2));
-    assert_eq!((d.affected, d.source), (3, 2));
-    // A shape with no codes refuses by its own name.
+    let cases = [
+        (
+            Filter::Controller(Relation::You),
+            Filter::Controller(Relation::Opponent),
+            PlayerSet::Opponents(PlayerRef::You),
+            2,
+            (3, 2),
+        ),
+        (
+            Filter::Controller(Relation::You),
+            Filter::Any,
+            PlayerSet::All,
+            2,
+            (0, 2),
+        ),
+        (
+            Filter::Controller(Relation::You),
+            Filter::Any,
+            PlayerSet::All,
+            3,
+            (0, 2),
+        ),
+        (Filter::Any, Filter::Any, PlayerSet::All, 2, (0, 0)),
+    ];
+    for (sources, objects, players, factor, (affected, source)) in cases {
+        let got = rows(Repl::DamageMultiply {
+            sources,
+            objects,
+            players,
+            factor,
+        });
+        let [d] = got.as_slice() else {
+            panic!("one row")
+        };
+        assert_eq!(
+            (d.kind, d.routine >> 12, d.routine & 0xFFF),
+            (25, 3, u16::from(factor))
+        );
+        assert_eq!((d.affected, d.source), (affected, source));
+    }
+    // A subtype source filter has no code and keeps its refusal by name.
     let got = repl(Repl::DamageMultiply {
-        sources: Filter::Any,
+        sources: Filter::AllOf(vec![
+            Filter::Subtype("Giant".into()),
+            Filter::Controller(Relation::You),
+        ]),
         objects: Filter::Any,
         players: PlayerSet::All,
         factor: 2,

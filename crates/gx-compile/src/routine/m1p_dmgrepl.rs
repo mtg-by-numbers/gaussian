@@ -3,9 +3,11 @@
 //! rows:
 //!
 //! - [`Repl::DamageMultiply`] by `n`: routine `MULTIPLY` with argument `n`,
-//!   a modified event of the other class (CR 616.1e). Two shapes have codes:
+//!   a modified event of the other class (CR 616.1e). Four shapes have codes:
 //!   sources you control onto an opponent or their permanents (`YOU` source,
-//!   `OPPONENT` affected), and creatures you control onto anything
+//!   `OPPONENT` affected), sources you control onto any permanent or player
+//!   (`YOU` source, `ANY` affected), any source onto any permanent or player
+//!   (`ANY` source, `ANY` affected), and creatures you control onto anything
 //!   (`CREATURE_YOU` source, `ANY` affected).
 //! - [`Repl::PreventDamage`]: a prevention row (routine `PREVENT` all).
 //!   Noncombat damage to other creatures you control is `OTHER_CREATURE_YOU`
@@ -94,12 +96,27 @@ fn multiply(
 ) -> Result<(u16, u16), Refusal> {
     let you = Filter::Controller(Relation::You);
     let creature_you = [Filter::Type(CardType::Creature), you.clone()];
+    // Wrong compile (scenario mutant `DamageMultiplyRecipientsRestricted`):
+    // narrows "any permanent or player" to opponents and "any source" to yours.
+    let restricted = crate::toggle::on("damage-multiply-recipients-restricted");
     match (sources, objects, players) {
         (s, Filter::Controller(Relation::Opponent), PlayerSet::Opponents(PlayerRef::You))
             if *s == you =>
         {
             Ok((filter::YOU, filter::OPPONENT))
         }
+        (s, Filter::Any, PlayerSet::All) if *s == you => Ok((
+            filter::YOU,
+            if restricted {
+                filter::OPPONENT
+            } else {
+                filter::ANY
+            },
+        )),
+        (Filter::Any, Filter::Any, PlayerSet::All) => Ok((
+            if restricted { filter::YOU } else { filter::ANY },
+            filter::ANY,
+        )),
         (Filter::AllOf(s), Filter::Any, PlayerSet::All) if s.as_slice() == creature_you => {
             Ok((filter::CREATURE_YOU, filter::ANY))
         }
