@@ -9,7 +9,7 @@ under `python3 -I`.
 Measurements:
   1. Builds `cargo build --profile fast -p gx-bench --bin xengine` with
      `CARGO_PROFILE_FAST_DEBUG=line-tables-only` (`nice -n 19`,
-     `CARGO_BUILD_JOBS=8`, foreground) and pins the binary into the scratch
+     the job budget (`tools/lib/jobs.sh`), foreground) and pins the binary into the scratch
      directory keyed by SHA-256.
   2. `valgrind --tool=dhat` of `--games 0` and `--games 50`: total bytes and
      blocks, bytes and blocks live at the global peak (`t-gmax`) and at exit
@@ -49,9 +49,11 @@ import sys
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, "tools", "lib"))
+from jobs import job_budget  # noqa: E402
+
 DEFAULT_SCRATCH = os.path.join(ROOT, "target", "bench-scratch", "heap")
 DEFAULT_LOCK = os.path.join(os.path.expanduser("~"), ".cache", "gx-perf-quiet.lock")
-DEFAULT_BUILD_JOBS = "8"
 DEFAULT_REPEATS = 5
 DEFAULT_GAMES = 50
 DEFAULT_SEATS = 2
@@ -177,7 +179,7 @@ def cargo_env(extra=None):
     cargo_bin = os.path.join(os.path.expanduser("~"), ".cargo", "bin")
     if os.path.isdir(cargo_bin) and cargo_bin not in env.get("PATH", "").split(os.pathsep):
         env["PATH"] = cargo_bin + os.pathsep + env.get("PATH", "")
-    env.setdefault("CARGO_BUILD_JOBS", DEFAULT_BUILD_JOBS)
+    env["CARGO_BUILD_JOBS"] = job_budget(env)
     if extra:
         env.update(extra)
     return env

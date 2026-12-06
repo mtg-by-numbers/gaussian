@@ -50,9 +50,11 @@ import sys
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, "tools", "lib"))
+from jobs import job_budget  # noqa: E402
+
 DEFAULT_SCRATCH = os.path.join(ROOT, "target", "bench-scratch", "startup")
 DEFAULT_LOCK = os.path.join(os.path.expanduser("~"), ".cache", "gx-perf-quiet.lock")
-DEFAULT_BUILD_JOBS = "8"
 DEFAULT_REPEATS = 5
 DEFAULT_CALLGRIND_TIMEOUT = 1200.0
 DEFAULT_LOAD_TIMEOUT = 600.0
@@ -97,7 +99,7 @@ def cargo_env(extra=None):
     cargo_bin = os.path.join(os.path.expanduser("~"), ".cargo", "bin")
     if os.path.isdir(cargo_bin) and cargo_bin not in env.get("PATH", "").split(os.pathsep):
         env["PATH"] = cargo_bin + os.pathsep + env.get("PATH", "")
-    env.setdefault("CARGO_BUILD_JOBS", DEFAULT_BUILD_JOBS)
+    env["CARGO_BUILD_JOBS"] = job_budget(env)
     if extra:
         env.update(extra)
     return env
