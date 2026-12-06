@@ -1,9 +1,28 @@
+*Building a bot* · Cheaper decisions, same games · part 2 of 3
+
 # Cheaper decisions, same games, part 2
 
-[Part 1](23-cheaper-decisions.md) took a decision on the two-seat R/G mirror from 20,473 to
-14,884 instructions, measured at `a0b96366d`. Nine more passes have merged since, and each
-leaves every game as it was. This page gives each pass, what it cut, its kind of exact change,
-its number, and the conditions that number was taken under.
+Previously in this series: [part 1](23-cheaper-decisions.md) took a decision on the two-seat
+R/G mirror from about 20,500 instructions to about 14,900 without changing a single game.
+
+A bot that searches plays thousands of imagined games for every real one, so every instruction
+the engine spends on a decision is paid many times over. This part follows nine more cuts, each
+one exact: every game plays out move for move as it did before. Along the way the search seat
+itself became the thing to measure, and the biggest single waste turned out to be asking a bot
+what to do when it had only one thing it could do.
+
+> **The short version**
+>
+> - Nine more exact passes merged after part 1. The largest cut a real game's decision by 31%,
+>   and one cut whole search games by 19%.
+> - Three different measures were needed, and their numbers are never added together: one
+>   change cut a bench row by 14.5% and moved a real game by 0.1%, the wrong way.
+> - The search seat spends most of its time replaying paths it has already explored, and 88% of
+>   the decisions it walks through have exactly one legal action.
+> - Skipping the bot's ask at those forced decisions cut the search seat by 7%, and a narrower
+>   refresh cut it by 5.7%, each on its own base; local prototypes reach 14% together.
+> - Exact changes look able to make the search seat about 1.7 to 2 times cheaper. Going further
+>   means fewer simulations, and a 1,200-game test could not show that plays as well.
 
 ![Each pass since part 1 on its own measure: six bench rows fell 2.2% to 31.4%, 160 search games 19.3%, the search seat 5.7% with the narrow diff and 7.0% more with #2571.](img/27-passes.svg)
 
@@ -12,7 +31,13 @@ groups count different work, so their numbers are never added together.
 
 <div class="stats cols3"><a class="stat" href="#2-pass-by-pass"><span class="stat-q">Passes merged since part 1</span><span class="stat-v">9</span><span class="stat-u">#2309 to #2571, each exact; plus a build script</span><span class="stat-c">main a0b96366d to 251c86906</span></a><a class="stat" href="#two-program-flags-decided-once-2492"><span class="stat-q">A real game's decision</span><span class="stat-v">&minus;31.4%</span><span class="stat-u">17,454 to 11,971 instructions, real_game@4</span><span class="stat-c">#2492, Callgrind, measured at 111955bda</span></a><a class="stat" href="#a-dynamic-static-condition-rebuilds-ce-only-when-its-reads-moved-2493"><span class="stat-q">Search games</span><span class="stat-v">&minus;19.3%</span><span class="stat-u">4,341 G to 3,501 G instructions, 160 games</span><span class="stat-c">#2493, perf stat, measured at 111955bda</span></a><a class="stat" href="#a-second-copy-answers-early-and-a-listing-per-casting-flag-2535-2547-2554"><span class="stat-q">One legal listing, eight seats</span><span class="stat-v">2,007</span><span class="stat-u">instructions, from 2,447 at its worst and 2,300 before the regression</span><span class="stat-c">#2535 and #2547, measured at 76a07587e and 44ac20cc8</span></a><a class="stat" href="#the-narrow-diff-2555"><span class="stat-q">The search seat, #2555</span><span class="stat-v">&minus;5.68%</span><span class="stat-u">instructions, the narrow diff, #2555</span><span class="stat-c">Callgrind, measured at 81a3d865b, 16 games</span></a><a class="stat" href="#the-forced-ask-skip-and-a-one-object-read-2571"><span class="stat-q">The search seat, #2571</span><span class="stat-v">&minus;6.97%</span><span class="stat-u">instructions, the forced-ask skip and a one-object read</span><span class="stat-c">measured at 06ddde5af; 32 of 32 games the same</span></a></div>
 
-### How the numbers were taken
+<details>
+<summary>Engineering notes: where the numbers come from</summary>
+
+Part 1 took a decision on the two-seat R/G mirror from 20,473 to 14,884 instructions, measured
+at `a0b96366d`. Nine more passes have merged since, and each leaves every game as it was. This
+page gives each pass, what it cut, its kind of exact change, its number, and the conditions that
+number was taken under.
 
 Every gain is an instruction count, taken from a pull request body, a commit or the notes of the
 search-seat work, with its measure, workload and base commit. Nothing was measured again for
@@ -20,10 +45,36 @@ this page. "The same game", the six kinds of exact change and the four checks ar
 ([sections 1 to 3](23-cheaper-decisions.md#1-what-the-same-game-means)). Main is read at
 `19732712d`.
 
+The two new figures on this page (the forced-ask skip and the paired test) use only numbers from
+the sections they illustrate. One number in them is computed: 134,038 walked decisions with more
+than one legal action is 1,086,570 walked decisions minus the 952,532 forced ones, measured at
+`81a3d865b`.
+
+</details>
+
 ## 1. Three measures, not one
 
-Part 1 used one measure throughout. The passes since aimed at different work, so they were
-measured three ways.
+"Cheaper" needs a ruler, and part 1 used one ruler throughout: instructions a decision, counted
+over many two-seat games. The passes since aimed at different work, so they were measured three
+ways:
+
+- **A bench row** is one fixed unit of work, such as one legal listing (the list of everything a
+  player may do right now), one fork of the game state, or one decision of a fixed game. It is
+  precise and cheap to run, and the merge queue watches it.
+- **A whole search game** counts everything a game costs. A change saves only where a game
+  happens to reach it.
+- **The search seat** counts only the instructions spent inside the searching player's answers,
+  which is where nearly all the time goes.
+
+The same change can read very differently on two rulers. One pass cut a bench listing by 14.5%,
+because the bench hand holds several copies of one card; on a real game, whose hands hold none,
+it moved 0.12%, the wrong way. So numbers from two measures are never added together.
+
+All three count instructions, not seconds. Instruction counts hold steady on a busy, shared
+machine, and time does not.
+
+<details>
+<summary>Engineering notes: the measures, their workloads and their traps</summary>
 
 | Measure | It counts | Workload | Used by | Watch for |
 |---|---|---|---|---|
@@ -47,13 +98,25 @@ Instruction counts hold on a loaded machine and time does not. They can still mi
 Callgrind counts a `rep movsb` copy a byte at a time (the #2318 fold below). Wall time is used
 only on a quiet, pinned core, where layout is the point, as for the profile-guided build.
 
+</details>
+
 ## 2. Pass by pass
 
-Seven passes on the bench rows and whole search games merged between part 1 and `251c86906`,
-in merge order below; three paid back a cost another change had added. The other two, #2555 and
-#2571, are measured on the search seat, in [section 4](#4-passes-on-the-search-seat).
+Seven passes landed on the engine's bench rows and whole search games, in merge order below.
+Three of them paid back a cost that another change had added. The other two passes, #2555 and
+#2571, are measured on the search seat, in [section 4](#4-passes-on-the-search-seat). Each one belongs to one of part
+1's "kinds" of exact change; most are the commonest kind, *skip work whose inputs did not move*.
 
 ### Row moves in a redeal (#2309)
+
+Before each simulation, the search builds a *world*: a guess at every hidden card, made by
+dealing the opponents' unseen cards again. An earlier change let a dealt card carry its
+precomputed characteristics row (its `chars` entry: its types, power and so on) with it. This
+pass made that move cheaper: an unchanged row is skipped before anything is decoded, and a new
+row is copied from the root and patched. A world got 8% cheaper.
+
+<details>
+<summary>Engineering notes: #2309</summary>
 
 A search builds a world for each simulation: it deals every opponent's hidden cards again.
 [#2243](https://github.com/mtg-by-numbers/gaussian/pull/2243), merged the night of part 1's last
@@ -71,7 +134,21 @@ round, lets a dealt card's `chars` row move with the card; the first pull in a w
   `adopt_rows` tests pass unchanged; a mutant that skips the write fails
   `a_row_moves_within_a_library`.
 
+</details>
+
 ### The fork copies live index rows only (#2318)
+
+Making room for a fifth creature subtype had widened every characteristics entry, and copying
+the game state (a *fork*, which every simulation needs) got 5% dearer. The owner accepted the
+cost on condition that it be paid back. This pass is the payback: a fork now copies the trigger
+and replacement indexes only up to their last live row, since every row past it is zero in both
+copies. A fork fell 18%, ending below its cost before the widening.
+
+One thing tried here was not kept: copying in small pieces cut the counted instructions by 70%
+yet made real forks 14% slower, because the counter scores a fast block copy a byte at a time (measured at `328a399a4`).
+
+<details>
+<summary>Engineering notes: #2318</summary>
 
 [#2278](https://github.com/mtg-by-numbers/gaussian/pull/2278) widened the `chars` entry from 48
 to 56 bytes, so a fifth subtype fits ([#1994](https://github.com/mtg-by-numbers/gaussian/issues/1994)).
@@ -90,7 +167,17 @@ The owner accepted its cost, `fork@4` +5.26% and `trigger_wipe@4` +1.61% (measur
 - **Same games.** `fork_extent` asserts no entry above the live set is ever non-zero, and that a
   fork equals a whole copy.
 
+</details>
+
 ### Two program flags decided once (#2492)
+
+The bench rows took a sudden step up on 12-04. The cause was two yes/no questions about the
+deck, "does any card have an aftermath half?" and "is there a read-ahead saga?", that scanned
+every card of the program each time they were asked. The answers never change during a game,
+so they are now computed once. A real game's decision fell 31%, the largest cut on this page.
+
+<details>
+<summary>Engineering notes: #2492</summary>
 
 The gated rows took a step on 12-04. Two flag methods, "has an aftermath card" (#2225, +5,065
 instructions a decision of `real_game@4`) and "has a read-ahead saga" (#2190, +448), scanned
@@ -104,7 +191,21 @@ every card of the program on each call (as #2492 counts them, measured at `11195
 - **Same games.** Byte-identical result files and summary lines before and after: 160 search
   games (seeds 301 to 340) and 400 two-policy games (seeds 1 to 100).
 
+</details>
+
 ### A dynamic static condition rebuilds `ce` only when its reads moved (#2493)
+
+`ce` is the engine's table of continuous effects, rebuilt when something it depends on changes.
+Counters added while measuring search games showed it was rebuilt far too often: one condition,
+"if this permanent's controller is the monarch", had no declared inputs, so the engine rebuilt
+the table at every look, about 1.2 million times in 16 games, when only about 93,000 rebuilds
+changed anything. Giving such conditions named inputs cut whole search games by 19%.
+
+No bench row plays a card with such a condition, so the bench barely noticed; this is the pass
+the whole-game measure was needed for.
+
+<details>
+<summary>Engineering notes: #2493</summary>
 
 Counters in the derived-state pull found this while [One turn ahead](26-one-turn-ahead.md#5-what-the-measuring-fixed)
 measured search games. In 16 games there were 21.3 million pulls and 1.47 million rebuilds of
@@ -127,15 +228,38 @@ measured search games. In 16 games there were 21.3 million pulls and 1.47 millio
   walk of 6 seeds by 600 steps, some under a rolled-back mark, each step compared with a rebuild
   from a zeroed `derived`.
 
+</details>
+
 ### A second copy answers early, and a listing per casting flag (#2535, #2547, #2554)
+
+This one began as a regression. The merge queue's bench baseline showed one legal listing at
+eight seats creeping up by 6% over four merges (measured at `ea42fb18f`) that added casting rules (alternative costs,
+surcharges and the like). The bench deck uses none of those rules, so it was paying for code it
+never ran: a few instructions of setup for every card in hand, on every listing.
+
+![legal@8, measured at 448e20c08 and at each merge after it, rose from 2,300 to 2,447 over four rule merges; then #2535 took it to 2,091 and #2547 to 2,007.](img/27-legal8.svg)
+
+Three passes took it back and further:
+
+- **A second copy answers early (#2535).** For a second copy of the same card in hand, the
+  listing now asks its memo first instead of redoing the work. The listing fell 14.5%, below
+  where it started.
+- **A listing per casting flag (#2547).** A program with no special casting rules now takes a
+  lean path, with those checks compiled out. Another 4%.
+- **The casting path per card (#2554).** Every real deck has *some* card with special casting
+  rules, so the choice is now made card by card. A real Commander game's decision fell 2%.
+
+The bench row went from 2,447 at its worst to 2,007, well under the 2,300 it read before the
+regression.
+
+<details>
+<summary>Engineering notes: #2535, #2547 and #2554</summary>
 
 Issue [#2523](https://github.com/mtg-by-numbers/gaussian/issues/2523) came from the gate's
 baseline: `legal@8` +6.4% and `transition@8` +2.8% between `448e20c08` and `ea42fb18f` (measured at `ea42fb18f`). A bisect
 found four casting-rule merges: #2462 +59, #2469 +60, #2431 +2 and #2481 +26 on `legal@8`.
 None runs new work on the bench program, which has no casting records; the cost was code in the
 cast listing's per-card prologue, about 8 instructions for each card in hand per merge.
-
-![legal@8, measured at 448e20c08 and at each merge after it, rose from 2,300 to 2,447 over four rule merges; then #2535 took it to 2,091 and #2547 to 2,007.](img/27-legal8.svg)
 
 - **#2535, what it cut.** A second copy of a card read the spell, copied it and checked its
   fused cost before it asked the listing's memo. Now it asks first. A refused card answers at
@@ -161,8 +285,17 @@ cast listing's per-card prologue, about 8 instructions for each card in hand per
 - **Same games.** By tests for all three: gx-core, the scenario corpus, the encoding conformance
   test and the bench's stand-in, memo and listing tests. No pair run was made.
 
+</details>
 
 ### The profile-guided build, as a script (#2291)
+
+Part 1 left profile-guided builds (a compiler mode that lays code out by how a training run used
+it) as an option. It is now an opt-in script that refuses to finish unless both builds play 120
+check games identically. It changes no step the engine takes, only where the code sits, so it is none of
+the six kinds; part 1's 23% to 32% more games a core-second still stands.
+
+<details>
+<summary>Engineering notes: #2291</summary>
 
 Part 1 left [profile-guided builds](23-cheaper-decisions.md#profile-guided-builds) as an option.
 [#2291](https://github.com/mtg-by-numbers/gaussian/pull/2291) made it an opt-in script,
@@ -170,6 +303,8 @@ Part 1 left [profile-guided builds](23-cheaper-decisions.md#profile-guided-build
 four-seat games with both builds and fails unless the rows are byte-identical. Only the code's
 layout moves, so it is none of the six kinds. Part 1's numbers stand (23% to 32% more games a
 core-second, at `1958b659f`); the gate measures the plain release build.
+
+</details>
 
 <details>
 <summary>Full numbers: every pass, every row, 20 rows</summary>
@@ -217,6 +352,9 @@ the machine; Callgrind and `perf stat` instruction counts do not depend on its l
 
 ### Part 1's options, where they stand
 
+Part 1 ended with five ideas it had not built. One is now a script, one sits on a local branch
+with a regression to fix first, and three wait on design decisions or were not needed.
+
 | Option in part 1 | Where it stands |
 |---|---|
 | [An incremental listing](23-cheaper-decisions.md#an-incremental-listing) | On a local branch, not on main. Its notes, measured at `fd59f698a`: &minus;14.6% instructions a decision in four-seat Commander, +15.8% on the two-seat R/G mirror, to be fixed before two-seat games use it. |
@@ -227,11 +365,33 @@ the machine; Callgrind and `perf stat` instruction counts do not depend on its l
 
 ## 3. The search seat
 
+[One turn ahead](26-one-turn-ahead.md#4-what-a-game-costs-and-where-the-time-goes) found that
+the search is 99% of a search game: a game with one searching seat costs about a hundred times
+one where a simple rule-based bot, `hbot`, sits in every seat. So the work moved from bench rows to the
+search seat itself: 16 games of one searching seat against three `hbot`s, counting only the
+work done inside the searcher's answers.
+
+![Measured at 81a3d865b: by phase, replaying known tree paths is 58% of a search seat's instructions; by kind, legal listings are 39.6% and hbot's asks 17.4%.](img/27-search-seat.svg)
+
+Four things stood out:
+
+- **Most searches are trivial.** In about three searches of four the bot had only one sensible
+  move, and those cost under 1% in all. The rest ran about 64 simulations each.
+- **Every simulation starts from scratch.** It builds a new world and replays its path down the
+  tree from the root, so replaying known paths is the biggest single phase, almost 58%.
+- **Most walked decisions are forced.** 88% of the decisions a simulation walks through are a
+  priority pass with exactly one legal action. Each still paid for a listing and for asking
+  `hbot` what to do.
+- **Asking `hbot` is not cheap.** Each ask decodes about 47 game objects into `hbot`'s view;
+  decoding alone is a tenth of the seat. The tree's own bookkeeping is a rounding error.
+
+<details>
+<summary>Engineering notes: the search-seat measure and its numbers</summary>
+
 [One turn ahead](26-one-turn-ahead.md#4-what-a-game-costs-and-where-the-time-goes) found that the
 search is 99% of a search game: 0.83 core-seconds a game at 100 simulations, against 0.008 for
-`hbot` at every seat. So the loop now measures the search seat itself.
-
-### The measure
+`hbot` at every seat. So the loop now measures the search seat itself. "About a hundred times" in the body is
+0.83 divided by 0.008, rounded.
 
 - **The run.** The pair harness (`gx-run`'s `pair` example): the default tree arm,
   `search-tree-100-settle-hbot`, against three `hbot` seats, on the four m1 lists with stand-ins.
@@ -248,9 +408,7 @@ search is 99% of a search game: 0.83 core-seconds a game at 100 simulations, aga
 - **The base.** Main at `81a3d865b`: 220.70 G instructions over the 16 games. #2571 was
   measured on `06ddde5af` (220.995 G); each comparison uses one base.
 
-### Where the instructions go
-
-![Measured at 81a3d865b: by phase, replaying known tree paths is 58% of a search seat's instructions; by kind, legal listings are 39.6% and hbot's asks 17.4%.](img/27-search-seat.svg)
+Where the instructions go, measured at `81a3d865b`:
 
 - **Most searches are trivial.** At 2,759 of 3,753 the root had one candidate; together they
   cost under 1%. The rest run 63.5 simulations each, 63,161 in all, and the gap stop ended 977
@@ -266,6 +424,8 @@ search is 99% of a search game: 0.83 core-seconds a game at 100 simulations, aga
 The phase split comes from a local probe build's markers (0.05% of the count). Plays on tree
 edges are split between replayed and new edges by count, so those two shares are estimates. The
 shares predate #2555, which took world builds from 17.9% to 13.4%.
+
+</details>
 
 <details>
 <summary>Full numbers: the search seat at 81a3d865b, 12 rows</summary>
@@ -294,9 +454,21 @@ overlap.
 
 ## 4. Passes on the search seat
 
+Two passes went after what the profile found.
+
 ![The narrow diff took the search seat 5.68% lower and #2571 6.97%; local prototypes reach 14.23% together; 50 and 25 simulations cost 0.525 and 0.209 of 100.](img/27-exact.svg)
 
 ### The narrow diff (#2555)
+
+Some cards define their own power or toughness by counting something, such as "equal to the
+number of cards in your hand". When such an ability went away, the engine treated it as a
+change that could touch anything and recomputed every object's characteristics. A world build
+does this every time it moves such a hidden card, and nine of ten object walks during world
+builds came from this kind of widened refresh. The rules say such an ability applies only to its
+own object, so its removal now touches one object. The search seat fell 5.7%.
+
+<details>
+<summary>Engineering notes: #2555</summary>
 
 When a static that defines its own object's characteristics from a count went away, `ce` called
 the change wide and `chars` walked every slot; a redeal does this whenever it moves such a
@@ -316,9 +488,6 @@ hidden card. At world builds, nine slot walks in ten came from a refresh widened
   53,959,912 slots, none different. A random walk at four and eight seats checks every event
   against a rebuild from a zeroed `derived`.
 
-<details>
-<summary>Full numbers: the narrow diff, 4 rows</summary>
-
 | Run | Before | After | Change |
 |---|--:|--:|--:|
 | Search seat, seeds 331 to 334 and 301 to 304, base `b9bfe3d46` | 404.08 G | 381.66 G | &minus;5.55% |
@@ -329,6 +498,26 @@ hidden card. At world builds, nine slot walks in ten came from a refresh widened
 </details>
 
 ### The forced-ask skip and a one-object read (#2571)
+
+Here is the moment that cost the most. Deep in a simulation, a player has priority and nothing
+to do but pass. The engine lists the one legal action, then asks `hbot` what it wants to do;
+`hbot` builds its view of the board, decodes every object, thinks, and answers. Then the walk
+takes action 0 anyway, because there was only one.
+
+![Of 1,086,570 walked decisions, 952,532 (87.7%) were forced passes. Before #2571 each asked hbot, decoding 46.7 objects; after, the policy's forced hook updates its memory and the walk answers 0. hbot asks fell from 2,047,797 to 1,095,265.](img/27-forced.svg)
+
+The fix gives every bot policy a new question, "this decision is forced; is that all right?".
+By default the answer is no and nothing changes. `hbot` says yes at a priority decision and
+updates its memory exactly as if it had been asked, so the only side effect of the ask is kept.
+A test plays whole games both ways and compares the bot's memory after every decision. In the
+same change, `hbot` reads the one object it needs instead of decoding every object before it.
+
+The asks removed were exactly the forced decisions, and the search seat fell 7%, with every game
+the same. [An earlier article](17-search-knobs.md) had turned this skip down at under 2%, when the
+simpler heuristic bot did the walking; with `hbot` walking, an ask costs nearly four times as much.
+
+<details>
+<summary>Engineering notes: #2571</summary>
 
 [#2571](https://github.com/mtg-by-numbers/gaussian/pull/2571) merged as `251c86906` with both changes.
 87.7% of the decisions a walk answers are a priority pass with one legal action, and each still
@@ -361,7 +550,37 @@ and both decode objects. Sharing one decode saved 0.39% of the search seat, with
 decodes, measured at `06ddde5af` with every hash equal: `hbot`'s board fill already holds 92.7%
 of the decodes in one pass. That is under the 1% bar, so it was dropped.
 
+</details>
+
 ## 5. How far exact changes go
+
+The goal on the table was a search seat five times cheaper. How far can exact changes alone
+take it? Local prototypes, not yet merged, give a first answer:
+
+- **Play permits by reference** (a deck rule that lets cards be played from unusual places used
+  to be copied into every listing; now it is read in place): about 4%.
+- **Skipping another ask whose answer is fixed,** at decisions with only one choice worth
+  searching: about 5%.
+- **Both, with the narrow diff:** 14% in all, with every game the same.
+- **A profile-guided build** on top: another 11% or so.
+
+Put together with what profiles suggest, exact changes look able to reach about 1.7 to 2 times
+cheaper. Five times needs the bot to play differently, and the obvious lever is fewer
+simulations: 50 cost about half of 100, and 25 about a fifth.
+
+So the obvious question is whether a bot with fewer simulations plays as well. A paired test put
+one seat at 50, 35 or 25 simulations against three seats at 100, 1,200 games an arm, with a
+pass bar set before the run.
+
+![One seat at 50, 35 or 25 simulations against three at 100: each wins 0.233 of games against an even 0.25, and no lower bound clears the 0.23 bar.](img/27-fewer-sims.svg)
+
+None passed. Each arm wins about 23% of its games where an equal bot would win 25%, and with
+1,200 games the test cannot even tell 50 from 25. Accepting that small loss, or running more
+games, is the owner's call, and this page does not make it. Until then, exact changes stay at
+about 1.7 to 2 times cheaper, and the rest of five times waits on that decision.
+
+<details>
+<summary>Engineering notes: the prototypes and the paired test</summary>
 
 A plan for a search seat five times cheaper measured what exact changes can reach here. Its
 prototypes are local, each measured at `81a3d865b` with the per-game hash on the same 16 games.
@@ -394,24 +613,48 @@ before the run: the lower 95% bound of the win share (a mean over 300 seed block
 
 No game was capped or stalled. No arm clears the bar, so fewer simulations are not shown to play
 as well as 100: each sits about 0.017 under even, and with intervals of about ±0.017 the test
-cannot tell 50 from 25. Accepting that loss or running more games is the owner's call, and this
-page does not make it. Until then, exact changes stay at about 1.7 to 2 times cheaper, and the
-rest of five times waits on that decision.
+cannot tell 50 from 25.
+
+</details>
 
 ## 6. The loop
 
-Every pass here went round one loop, on a measure from [section 1](#1-three-measures-not-one).
+Every pass on this page went round the same loop, and most of the work is in its fourth step.
 
 ![Measure, find the cost, change one thing and name its kind, check the games, measure again; keep it only if it is exact and fewer.](img/27-loop.svg)
 
 1. **Measure on a fixed workload,** naming the base commit, the command and the seeds.
-2. **Find the cost** with Callgrind's inclusive counts, a sampling profile, counters in a local
-   build, or a bisect over the merges when a gated row moved.
-3. **Change one thing, and name its kind** in the commit, citing the code that makes it exact.
-4. **Show that the games are the same:** byte-identical result files, per-game hashes, the
-   oracles, or a rebuild from zero after every step. A change with no proof is not kept.
-5. **Measure again** with the same command, base and machine. Keep the change only if the count
-   fell; otherwise drop it and write down why.
+2. **Find the cost** with a profiler, counters added to a local build, or a bisect over the
+   merges when a bench row moved.
+3. **Change one thing, and name its kind** of exact change, citing what makes it exact.
+4. **Show that the games are the same:** identical result files, per-game hashes, or a rebuild
+   from zero after every step. A change with no proof is not kept.
+5. **Measure again** the same way. Keep the change only if the count fell; otherwise drop it and
+   write down why.
+
+<details>
+<summary>Engineering notes: the loop's tools</summary>
+
+Each pass used a measure from [section 1](#1-three-measures-not-one). Step 2 uses Callgrind's
+inclusive counts, a sampling profile, counters in a local build, or a bisect over the merges
+when a gated row moved. Step 3 names the kind in the commit, citing the code that makes it
+exact. Step 4's proofs are byte-identical result files, per-game hashes, the oracles, or a
+rebuild from zero after every step. Step 5 uses the same command, base and machine.
+
+</details>
+
+## What it means, and what's next
+
+Nine passes, and not one game changed. The engine side is now lean enough that the search
+seat's cost is mostly the search's own shape: rebuilding worlds and replaying paths. Exact
+changes have roughly two times left in them; anything past that is a question of how much
+playing strength the owner will trade for speed, and the paired test says the trade is not yet
+shown to be free.
+
+Next in this series: [part 3](30-cheaper-decisions-3.md), four more exact cuts on the search
+seat and on two-seat decisions.
+
+## Engineering notes
 
 <details>
 <summary>Where it lives</summary>
