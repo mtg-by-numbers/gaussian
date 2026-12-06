@@ -26,6 +26,10 @@ group! {
     /// Engine point `to-graveyard-misses-mill` in
     /// `gx-view::trig_index::zone_classes`.
     ToGraveyardMissesMill,
+    /// "That player controls" in a trigger's target reads the ability's
+    /// controller instead of the player the event names (CR 603.2). Engine
+    /// point `event-player-is-controller` in `gx-core::trigger::player`.
+    EventPlayerIsController,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -34,6 +38,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CounteredGraveyardOnly, "countered-graveyard-only"),
     (M::CounteredStackRowUnlisted, "countered-stack-row-unlisted"),
     (M::ToGraveyardMissesMill, "to-graveyard-misses-mill"),
+    (M::EventPlayerIsController, "event-player-is-controller"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -63,6 +68,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.1"],
         &["a-milled-card-triggers-a-library-to-graveyard-watcher"],
     ),
+    (
+        M::EventPlayerIsController,
+        &["510.1a"],
+        &["a-real-combat-damage-trigger-targets-what-the-damaged-player-controls"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -74,6 +84,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CounteredGraveyardOnly, "gx-view::trig_index"),
     (M::CounteredStackRowUnlisted, "gx-view::trig_index"),
     (M::ToGraveyardMissesMill, "gx-view::trig_index"),
+    (M::EventPlayerIsController, "gx-core::trigger::player"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

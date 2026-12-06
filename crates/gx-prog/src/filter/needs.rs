@@ -37,6 +37,9 @@ pub const DEFENDING: u16 = 1 << 12;
 /// An [`atom::COUNTERS`](super::atom::COUNTERS) atom: the candidate carries the
 /// count of the counter kind the atom names (CR 122.1).
 pub const COUNTERS: u16 = 1 << 13;
+/// An [`atom::EVENT_PLAYER`](super::atom::EVENT_PLAYER) atom: the context
+/// carries the seat the triggering event names (CR 603.2).
+pub const EVENT_PLAYER: u16 = 1 << 14;
 
 /// The needs of one atom kind; the operands an atom's comparison code
 /// selects are added by the filter ([`Filter::with_reads`](super::Filter::with_reads)).
@@ -56,6 +59,7 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
         atom::DEALT_TO_CONTROLLER => MARK,
         atom::DEFENDING_PLAYER => DEFENDING,
         atom::COUNTERS => COUNTERS,
+        atom::EVENT_PLAYER => EVENT_PLAYER,
         _ => 0,
     }
 }

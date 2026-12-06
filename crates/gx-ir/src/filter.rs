@@ -183,6 +183,11 @@ pub enum Relation {
     /// planeswalker or protector of the battle it attacks (CR 506.2,
     /// 508.1b). Read only while the source is attacking.
     DefendingPlayerOfSource,
+    /// Controlled by the player the triggering event names ("that player",
+    /// CR 603.2): for "deals combat damage to a player", the player
+    /// dealt the damage (CR 510.2). Read only by a triggered ability's
+    /// target, from the subject seat its stack object holds.
+    EventSubject,
 }
 
 /// A numeric characteristic a filter compares (CR 208.1, 202.3).

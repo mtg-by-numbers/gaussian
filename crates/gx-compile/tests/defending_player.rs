@@ -1,6 +1,8 @@
 //! Compiling "controlled by the defending player of the source" (CR 506.2):
 //! `Relation::DefendingPlayerOfSource` is the `DEFENDING_PLAYER` atom, read
 //! only where the engine fills the source's defending player (a target spec).
+//! `Relation::EventSubject` ("that player controls", CR 603.2) is the
+//! `EVENT_PLAYER` atom, read only by a triggered ability's target.
 
 gx_alloc::install!();
 
@@ -64,4 +66,72 @@ fn the_negation_is_the_ne_comparison() {
             .take(usize::from(f.atoms_n))
             .any(|a| a.kind == atom::DEFENDING_PLAYER && a.cmp == cmp::NE)
     );
+}
+
+/// "An artifact that player controls": the triggering event's player (CR 603.2).
+fn event_players() -> Filter {
+    Filter::AllOf(vec![
+        Filter::Type(CardType::Artifact),
+        Filter::Controller(Relation::EventSubject),
+    ])
+}
+
+/// A target spec reads the event's player through the `EVENT_PLAYER` atom; its
+/// negation is the atom's `NE`.
+#[test]
+fn a_target_filter_compiles_to_the_event_player_atom() {
+    let st = Subtypes::default();
+    let has = |f: &Filter, c: u8| {
+        let f = filter::compile_with(f, Site::Other, &st, fills::TARGET).expect("compiles");
+        f.reads_event_player()
+            && f.atoms
+                .iter()
+                .take(usize::from(f.atoms_n))
+                .any(|a| a.kind == atom::EVENT_PLAYER && a.cmp == c)
+    };
+    assert!(has(&event_players(), cmp::EQ));
+    let not = Filter::Not(Box::new(Filter::Controller(Relation::EventSubject)));
+    assert!(has(&not, cmp::NE));
+}
+
+/// A site whose engine does not fill the event's player refuses by name, and so
+/// does "that player owns".
+#[test]
+fn the_event_player_elsewhere_refuses() {
+    let site = "engine:event player site";
+    for s in [
+        Site::Routine,
+        Site::Cost,
+        Site::Static,
+        Site::TriggerSubject,
+    ] {
+        let e = filter::compile_with(&event_players(), s, &Subtypes::default(), 0);
+        assert_eq!(e.expect_err("refused"), site, "{s:?}");
+    }
+    let owned = Filter::Owner(Relation::EventSubject);
+    let e = filter::compile_with(&owned, Site::Other, &Subtypes::default(), fills::TARGET);
+    assert_eq!(e.expect_err("refused"), site);
+}
+
+/// A spell's target has no triggering event: it refuses (CR 603.2).
+#[test]
+fn a_spell_target_refuses_the_event_player() {
+    use gx_ir::ability::Ability;
+    use gx_ir::card::Card;
+    use gx_ir::effect::{Body, Effect, Players, Target, TargetKind};
+    use gx_ir::filter::{ObjRef, ObjSet, Zone};
+    let card = Card {
+        types: vec![CardType::Sorcery],
+        abilities: vec![Ability::Spell(Body {
+            targets: vec![Target {
+                kind: TargetKind::Object(Zone::Battlefield),
+                filter: event_players(),
+                players: Players::All,
+            }],
+            effects: vec![Effect::Destroy(ObjSet::One(ObjRef::Target(0)))],
+        })],
+        ..Card::default()
+    };
+    let e = gx_compile::layout::compile(&card, &Subtypes::default());
+    assert_eq!(e.err().as_deref(), Some("engine:event player site"));
 }

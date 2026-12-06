@@ -62,6 +62,13 @@ pub(crate) fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         },
         // CR 510.2: the source's damage seats, read only for the history atom.
         mark: crate::target::mark_of(cx.g, f, source),
+        // CR 603.2: the triggering event's player, read only for the
+        // event-player atom.
+        event_player: if f.reads_event_player() {
+            crate::trigger::player::event_seat(cx.g, q)
+        } else {
+            gx_prog::filter::NO_EVENT_PLAYER
+        },
         ..FilterCx::default()
     };
     // CR 607.2: the ability's source's own choice, read only for an atom that

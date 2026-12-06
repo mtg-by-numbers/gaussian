@@ -156,6 +156,10 @@ pub const NO_PROTECTOR: u8 = u8::MAX;
 /// (a seat is 0 to 7, CR 102.1).
 pub const NO_DEFENDING: u8 = u8::MAX;
 
+/// [`FilterCx::event_player`] of an ability whose event names no player (a
+/// seat is 0 to 7, CR 102.1).
+pub const NO_EVENT_PLAYER: u8 = u8::MAX;
+
 /// Subtype id cells a face carries (CR 205.3): no card of the pinned release
 /// prints more than four; 0 is an empty cell (02 "Subtypes in faces and
 /// filters"). An object's cells are [`OBJECT_SUBTYPE_CELLS`].
@@ -342,6 +346,12 @@ impl Filter {
         self.needs & needs::DEFENDING != 0
     }
 
+    /// Whether an atom tests the triggering event's player (CR 603.2), so
+    /// [`FilterCx::event_player`] must be filled: one bit test.
+    pub const fn reads_event_player(&self) -> bool {
+        self.needs & needs::EVENT_PLAYER != 0
+    }
+
     /// Whether an atom tests a count of counters, so [`Candidate::counters`]
     /// must be filled (CR 122.1): one bit test.
     pub const fn reads_counters(&self) -> bool {
@@ -507,6 +517,12 @@ impl Filter {
                     chars |= cf::CHARS_CONTROLLER;
                     ctx |= f::COMBAT;
                 }
+                // CR 603.2: the candidate's controller against the subject
+                // seat the trigger's stack object holds.
+                atom::EVENT_PLAYER => {
+                    chars |= cf::CHARS_CONTROLLER;
+                    ctx |= f::STACK;
+                }
                 // CR 122.1: the slot's counter cells.
                 atom::COUNTERS => own |= f::COUNTERS,
                 atom::EVENT_GROUP => ctx |= f::STACK,
@@ -608,6 +624,10 @@ pub struct FilterCx {
     /// [`NO_DEFENDING`]: filled only for a filter that
     /// [reads it](Filter::reads_defending).
     pub defending: u8,
+    /// The player the triggering event names (CR 603.2), a seat, or
+    /// [`NO_EVENT_PLAYER`]: filled only for a filter that
+    /// [reads it](Filter::reads_event_player).
+    pub event_player: u8,
 }
 
 impl FilterCx {
@@ -626,6 +646,7 @@ impl FilterCx {
         targets: [0; MAX_TARGET_REFS],
         mark: 0,
         defending: NO_DEFENDING,
+        event_player: NO_EVENT_PLAYER,
     };
 }
 

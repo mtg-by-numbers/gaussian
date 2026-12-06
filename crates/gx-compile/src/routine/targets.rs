@@ -222,6 +222,7 @@ fn relation(r: Relation, seen: &mut Seen) {
     match r {
         Relation::You | Relation::Opponent | Relation::DefendingPlayerOfSource => {}
         Relation::TargetPlayer(i) => note(i, seen),
+        Relation::EventSubject => seen.outer = true,
     }
 }
 

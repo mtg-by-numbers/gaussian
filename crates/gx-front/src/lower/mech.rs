@@ -274,9 +274,9 @@ fn hosts(f: &Filter) -> Option<Hosts> {
         controller: Some(match r {
             Relation::You => Relation::You,
             Relation::Opponent => Relation::Opponent,
-            // CR 115.1: an enchant restricted to a chosen player's permanents
-            // is not a host set this path can name.
-            Relation::TargetPlayer(_) | Relation::DefendingPlayerOfSource => return None,
+            // CR 115.1: an enchant restricted to any other player's
+            // permanents is not a host set this path can name.
+            _ => return None,
         }),
     })
 }

@@ -1,0 +1,68 @@
+# "That player controls" in a combat-damage trigger's target is the player the
+# source dealt combat damage to (CR 510.1a, 603.2, 603.3d). A real creature
+# (Oracle id c744b5f4-fbcf-48b8-9d60-5e9c6ac297e0: "whenever this deals combat
+# damage to a player, you may destroy target artifact or enchantment that
+# player controls") hits p2 in a four-seat game: only p2's artifacts may be
+# targeted, never another opponent's nor its controller's own.
+scenario a-real-combat-damage-trigger-targets-what-the-damaged-player-controls
+cites 510.1a
+source cr-rule 510.1a
+seats 4
+format commander
+tag combat trigger target oracle multiplayer
+def "Reef Glider" oracle c744b5f4-fbcf-48b8-9d60-5e9c6ac297e0
+def "Plain Stone" oracle c97361b5-af16-4a7b-af85-a429dbaf4ad2
+
+[setup]
+card p1 battlefield "Reef Glider" as @glider
+card p1 battlefield "Plain Stone" as @own
+card p2 battlefield "Plain Stone" as @two
+card p2 battlefield "Plain Stone" as @twob
+card p3 battlefield "Plain Stone" as @three
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @glider p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+decision p1 choose
+offered target @two
+offered target @twob
+not-offered target @three
+not-offered target @own
+
+[actions]
+p1 choose target @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @two graveyard
+zone @twob battlefield
+zone @three battlefield
+zone @own battlefield
