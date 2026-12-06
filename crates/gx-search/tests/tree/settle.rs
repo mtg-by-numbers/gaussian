@@ -12,9 +12,18 @@
 //!
 //! Nothing settles with the mode off: `settled` stays zero and the run is
 //! repeatable. `Config::DEFAULT` settles (SRCH-FLIP2).
+//!
+//! `Settle::Turns(N)`, the turn horizon (evalmix C07), answers until N turn
+//! boundaries are crossed, under `Config::settle_cap` decisions a boundary;
+//! `settle_cap` moves no other mode.
 
-use gx_search::sim::flat;
-use gx_search::sim::{Config, Never, Root, SearchCtx, Settle};
+use std::cell::Cell;
+
+use gx_encode::{Pending, SeatView};
+use gx_policy::{Ctx, Heuristic, Info, Policy};
+use gx_search::sim::walk::{self, At};
+use gx_search::sim::world::World;
+use gx_search::sim::{Config, Never, Root, SEATS, SearchCtx, Settle, flat};
 use gx_search::tree::Searcher;
 use gx_view::ce::part::Program;
 
@@ -142,6 +151,131 @@ fn settle_none_settles_nothing() {
         let fb = flat_outcome(&mut fl, r, fx.program(), SEED, &today);
         assert_eq!(fa, fb, "root {i} ({}): flat: the mode off moved", r.label);
         assert_eq!(fa.settled, 0, "root {i} ({}): flat: a settle ran", r.label);
+    }
+}
+
+/// The heuristic, recording the lowest and highest turn it answers at.
+struct Rec<'a> {
+    h: Heuristic,
+    turns: &'a Cell<(u32, u32)>,
+}
+
+impl Policy for Rec<'_> {
+    fn info(&self) -> &'static Info {
+        self.h.info()
+    }
+
+    fn reset(&mut self, seed: u64, seat: u8) {
+        self.h.reset(seed, seat);
+    }
+
+    fn choose(&mut self, v: &SeatView<'_>, p: &Pending<'_>, cx: &Ctx) -> u16 {
+        let (lo, hi) = self.turns.get();
+        self.turns.set((lo.min(cx.turn), hi.max(cx.turn)));
+        self.h.choose(v, p, cx)
+    }
+}
+
+/// C07: a `Turns(N)` settle from a root answers every decision of the root's
+/// turn and the N - 1 after it, and stops at the first decision posed once N
+/// boundaries are crossed (or at the game's end or its cap).
+#[test]
+fn turns_settle_crosses_exactly_n_boundaries() {
+    let _g = super::GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = roots::build() else {
+        return;
+    };
+    let mut w = World::new();
+    let mut crossed = [0u32; 2];
+    for (i, r) in fx.all().enumerate() {
+        let root = Root::new(&r.g, &r.d, fx.program(), r.dec, &r.codes);
+        for n in [1u8, 2] {
+            w.copy(&root);
+            let seen = Cell::new((u32::MAX, 0));
+            let mut pols: [Rec<'_>; SEATS] = core::array::from_fn(|seat| {
+                let mut h = Heuristic::default();
+                h.reset(SEED, seat as u8);
+                Rec { h, turns: &seen }
+            });
+            let mode = Settle::Turns(n);
+            let cap = cfg(1, mode).settle_budget(0);
+            assert_eq!(cap, 160 * u32::from(n));
+            let s = walk::settle(&mut w, &mut pols, fx.program(), SEED, r.dec, mode, cap);
+            let (lo, hi) = seen.get();
+            let at = format!("root {i} ({}), turns:{n}: {:?}", r.label, s.tallies);
+            match s.at {
+                At::Searched(_) => {
+                    assert_eq!(s.tallies.turns, u32::from(n), "{at}");
+                    assert_eq!(hi - lo, u32::from(n) - 1, "{at}: answered {lo}..={hi}");
+                    crossed[usize::from(n) - 1] += 1;
+                }
+                At::Capped => assert_eq!(s.tallies.decisions, cap, "{at}"),
+                At::Over | At::Stalled => assert!(s.tallies.turns <= u32::from(n), "{at}"),
+            }
+        }
+    }
+    eprintln!("settle: turns:1 and turns:2 settled at {crossed:?} of the roots");
+    assert!(
+        crossed[0] > 0 && crossed[1] > 0,
+        "no root settled one and two turns out ({crossed:?}): the test proves nothing"
+    );
+}
+
+/// C07: a `Turns(N)` settle answers at most `N * settle_cap` decisions, tree
+/// and flat, and a small cap stops some.
+#[test]
+fn turns_settle_honours_settle_cap() {
+    let _g = super::GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = roots::build() else {
+        return;
+    };
+    let c = Config {
+        settle_cap: 2,
+        ..cfg(16, Settle::Turns(8))
+    };
+    let mut tree = Searcher::new(fx.program());
+    let mut fl = flat::Searcher::new(fx.program());
+    let mut capped = 0u32;
+    for (i, r) in fx.all().enumerate() {
+        let o = outcome(&mut tree, r, fx.program(), SEED, &c);
+        assert!(o.settled <= 16 * u64::from(o.sims), "root {i}: {o:?}");
+        let f = flat_outcome(&mut fl, r, fx.program(), SEED, &c);
+        assert!(f.settled <= 16 * u64::from(f.sims), "root {i}: flat: {f:?}");
+        capped += o.capped + f.capped;
+    }
+    assert!(
+        capped > 0,
+        "no settle reached the cap: the test proves nothing"
+    );
+}
+
+/// C07: `settle_cap` moves no other mode: `none`, `stack` and `turn` give the
+/// same outcome at any cap, tree and flat.
+#[test]
+fn settle_cap_moves_no_other_mode() {
+    let _g = super::GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = roots::build() else {
+        return;
+    };
+    let mut tree = Searcher::new(fx.program());
+    let mut fl = flat::Searcher::new(fx.program());
+    for mode in [Settle::None, Settle::Stack, Settle::Turn] {
+        let a = cfg(16, mode);
+        let b = Config { settle_cap: 1, ..a };
+        for (i, r) in fx.all().enumerate() {
+            let p = fx.program();
+            let at = format!("root {i} ({}), {mode:?}", r.label);
+            assert_eq!(
+                outcome(&mut tree, r, p, SEED, &a),
+                outcome(&mut tree, r, p, SEED, &b),
+                "{at}"
+            );
+            assert_eq!(
+                flat_outcome(&mut fl, r, p, SEED, &a),
+                flat_outcome(&mut fl, r, p, SEED, &b),
+                "{at}"
+            );
+        }
     }
 }
 

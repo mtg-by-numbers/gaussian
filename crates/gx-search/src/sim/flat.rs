@@ -335,10 +335,10 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     }
 
     /// Answers the stack or the turn out at `at` when `cfg.leaf_settle` asks
-    /// for it (audit F9), spending the `spent` decisions the walk already used,
-    /// so the leaf is read after the settle instead of at the walk's point. A
-    /// settle that stalls is scored where it stalled; one the cap stopped
-    /// counts a capped leaf.
+    /// for it (audit F9), within [`Config::settle_budget`] after the `spent`
+    /// decisions the walk already used, so the leaf is read after the settle
+    /// instead of at the walk's point. A settle that stalls is scored where it
+    /// stalled; one the cap stopped counts a capped leaf.
     fn settle_at(
         &mut self,
         at: At,
@@ -355,7 +355,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             return;
         }
         let seed = seed::stream(cx.seed, tag::SIMULATION, j as u64);
-        let cap = cfg.walk_cap.saturating_sub(spent);
+        let cap = cfg.settle_budget(spent);
         let s = walk::settle(
             &mut self.world,
             &mut self.pols,

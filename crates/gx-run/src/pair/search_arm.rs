@@ -55,6 +55,10 @@
 //! settles its leaves and walks with `hbot` unless told otherwise: `-nosettle`
 //! (`leaf_settle: Settle::None`) and `-heuristic` (the `heuristic` walk) name
 //! the earlier arms, and `-settle` and `-hbot` stay accepted as the defaults.
+//! In `-settle`'s place, `-turns<N>` (N in 1..=8) is the turn horizon
+//! (`leaf_settle: Settle::Turns(N)`, evalmix C07): a leaf is scored once N
+//! turn boundaries are crossed, under `Config::settle_cap`, as in
+//! `search-tree-25-turns1`.
 //!
 //! Every tree search adds to process-wide counters that [`report`] prints at
 //! the end of a run (the cost row: searches, nodes, decisions walked and
@@ -90,8 +94,8 @@ pub(crate) const TT_ENTRIES: u32 = 4096;
 pub const FORMS: &str = "search-flat, search-flat-<sims>, search-tree, search-tree-<sims>, \
      and on the tree after the simulations the suffixes -tt, -skip, -opp<N> (0..=6), -pay<N> \
      (1..=3), -leaf1 or -w<life>.<hand>.<permanents>.<stats>.<commander> (a leaf weight row, each \
-     0..=99), -settle or -nosettle, -hbot or -heuristic, -held<K> (1..=64), -wseed, -resume<N> (1..=256, \
-     with -held and -wseed), in that order, each once; search-tree-tt[-<sims>] is an alias of \
+     0..=99), -settle, -nosettle or -turns<N> (1..=8), -hbot or -heuristic, -held<K> (1..=64), -wseed, \
+     -resume<N> (1..=256, with -held and -wseed), in that order, each once; search-tree-tt[-<sims>] is an alias of \
      search-tree[-<sims>]-tt, search-fast[-<suffixes>] of search-tree-25[-<suffixes>]; any form may \
      end in a block [key=value;...] of the run file's [seat.search] keys and the seat's preset \
      and lists";
@@ -282,6 +286,11 @@ fn digits(s: &str) -> Option<u32> {
         .flatten()
 }
 
+/// The number `s` spells when it lies in `lo..=hi`.
+fn within(s: &str, lo: u32, hi: u32) -> Option<u32> {
+    digits(s).filter(|n| (lo..=hi).contains(n))
+}
+
 /// A leaf weight row, `<life>.<hand>.<permanents>.<stats>.<commander>` (LEAF-1)
 /// and optionally `.<stack>` (LEAF-3; 0 when left out): counts of digits, each
 /// at most 99. The commander weight is written unsigned and applied negative,
@@ -331,11 +340,7 @@ fn tree_option(t: &str, cfg: &mut Config, walk: &mut Walk) -> Option<Option<u8>>
             3
         }
         _ if t.starts_with("pay") => {
-            let n = u8::try_from(digits(&t[3..])?).ok()?;
-            if !(1..=3).contains(&n) {
-                return None;
-            }
-            cfg.payment_plans = n;
+            cfg.payment_plans = u8::try_from(within(&t[3..], 1, 3)?).ok()?;
             4
         }
         "leaf1" => {
@@ -358,6 +363,10 @@ fn tree_option(t: &str, cfg: &mut Config, walk: &mut Walk) -> Option<Option<u8>>
             };
             6
         }
+        _ if t.starts_with("turns") => {
+            cfg.leaf_settle = Settle::Turns(u8::try_from(within(&t[5..], 1, 8)?).ok()?);
+            6
+        }
         "hbot" | "heuristic" => {
             *walk = if t == "hbot" {
                 Walk::Hbot
@@ -367,19 +376,11 @@ fn tree_option(t: &str, cfg: &mut Config, walk: &mut Walk) -> Option<Option<u8>>
             7
         }
         _ if t.starts_with("held") => {
-            let k = digits(&t[4..])?;
-            if !(1..=64).contains(&k) {
-                return None;
-            }
-            cfg.worlds = k;
+            cfg.worlds = within(&t[4..], 1, 64)?;
             8
         }
         _ if t.starts_with("resume") => {
-            let n = u16::try_from(digits(&t[6..])?).ok()?;
-            if !(1..=256).contains(&n) {
-                return None;
-            }
-            cfg.node_cache = n;
+            cfg.node_cache = u16::try_from(within(&t[6..], 1, 256)?).ok()?;
             10
         }
         _ => return Some(None),

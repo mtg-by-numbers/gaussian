@@ -22,7 +22,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         if let At::Searched(dec) = at
             && sim.cfg.leaf_settle != Settle::None
         {
-            let cap = sim.cfg.walk_cap.saturating_sub(sim.spent);
+            let cap = sim.cfg.settle_budget(sim.spent);
             let r = walk::settle(
                 &mut self.world,
                 &mut self.pols,
