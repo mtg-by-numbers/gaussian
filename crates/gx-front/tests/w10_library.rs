@@ -127,6 +127,36 @@ fn a_card_is_an_exact_search() {
     assert_eq!((max, exact), (1, true));
 }
 
+/// CR 701.23a, 701.23b: "any number of" is an unbounded, inexact search
+/// (SEARCH's count 255), so the searcher may find none.
+#[test]
+fn a_search_for_any_number_lowers_unbounded_and_inexact() {
+    let Library::Search { max, exact, .. } = lowered(&search(r#""AnyNumber""#)) else {
+        panic!("a search");
+    };
+    assert_eq!((max, exact), (255, false));
+}
+
+/// "Any number of" is exempt from the kind gate only when every use in the
+/// ability is a search's count: any other (a target's count, the target
+/// half) keeps the count's refusal.
+#[test]
+fn any_number_outside_a_search_is_not_exempt() {
+    let whole = |body: &str| {
+        json(&format!(
+            r#"{{"kind":"Spell","args":{{"body":{{"instructions":[{body}]}}}}}}"#
+        ))
+    };
+    let target = r#"{"kind":"Targets","args":{"count":"AnyNumber"}}"#;
+    let any = search_text(r#""AnyNumber""#);
+    assert!(library::search_any_number(&whole(&any)));
+    assert!(!library::search_any_number(&whole(&format!(
+        "{any},{target}"
+    ))));
+    assert!(!library::search_any_number(&whole(target)));
+    assert!(!library::search_any_number(&whole(&search_text(&up_to(1)))));
+}
+
 /// CR 701.24a: a shuffle of your library.
 #[test]
 fn a_shuffle_lowers() {

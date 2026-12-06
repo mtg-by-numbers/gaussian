@@ -1,0 +1,69 @@
+# "Search your library for any number of creature cards, put them into your
+# graveyard": the count word 255 is "any number" (the front end lowers a
+# search for any number of cards to it). The searcher may find up to every
+# matching card and need not find all of them even though they are present
+# (CR 701.23b): p1 takes two of three creature cards, then ends the
+# search with the third still in the library.
+scenario a-search-for-any-number-takes-some-or-none
+cites 701.23b
+source cr-rule 701.23b
+seats 2
+format duel
+tag decision
+def "Grave Call" sorcery cost {B} does "LOAD r0, #255; SEARCH r0, #0, ctx.controller; MOVE_SET s0, #3, #0; RET" filter "creature in-library"
+def "Moor Hound" creature 2/2
+def "Stone Idol" artifact
+
+[setup]
+card p1 hand "Grave Call" as @call
+card p1 library "Moor Hound" as @a
+card p1 library "Moor Hound" as @b
+card p1 library "Moor Hound" as @c
+card p1 library "Stone Idol" as @idol
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 5
+mana p1 {B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @call
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+offered choose @c
+not-offered choose @idol
+offered choose done
+
+[actions]
+p1 choose @a
+
+[expect]
+decision p1 choose
+not-offered choose @a
+offered choose @b
+offered choose done
+
+[actions]
+p1 choose @b
+
+[expect]
+decision p1 choose
+offered choose @c
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 priority main1
+zone @a graveyard
+zone @b graveyard
+zone @c library
+zone @idol library
+zone @call graveyard
+count p1 library 5
