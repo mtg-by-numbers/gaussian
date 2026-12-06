@@ -33,7 +33,11 @@ pub use words::effects::{EffectScope, EffectWords, SubEffect};
 pub use words::flow::{CountWords, FlowWords, RoutineFlow};
 pub use words::statics::{Scope, StaticWords, SubOp, SubStatic};
 pub use words::tokens::TokenWords;
-pub use words::{WORD_GROUPS, Word, WordGroup, attach::AttachWords, face::FaceWords};
+pub use words::{
+    WORD_GROUPS, Word, WordGroup,
+    attach::{AttachWords, EquipQuality},
+    face::FaceWords,
+};
 pub use words::{faces::FaceNames, mana::ManaWords};
 
 /// A parse or check problem at a line of a scenario file (line 0: the whole file).
