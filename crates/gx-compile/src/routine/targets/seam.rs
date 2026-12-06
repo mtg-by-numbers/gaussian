@@ -2,7 +2,7 @@
 //! effects (seams M1T-IR, SK-CHOOSE, M1-IR2, M1P): what each names, though a
 //! lane may still refuse it in compile. Moved out of `targets.rs` whole.
 
-use super::{Seen, effects, filter, obj_ref, obj_set, player_ref, player_set, value};
+use super::{Seen, filter, obj_ref, obj_set, player_ref, player_set, value};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjRef, ObjSet};
 
@@ -38,8 +38,6 @@ pub(super) fn planned(e: &Effect, seen: &mut Seen) {
         Effect::MayCastThisTurn(o) => obj_ref(*o, seen),
         // CR 615.1: the sources whose damage the shield prevents.
         Effect::CreateShield(x) => filter(&x.sources, seen),
-        // CR 603.12: the reflexive trigger's body is the controller's own.
-        Effect::Reflexive { body, .. } => effects(&body.effects, seen),
         // CR 610.3a (M1S-11, seam M1-IR2).
         Effect::ReturnAfter { objects, until } => return_after(objects, *until, seen),
         Effect::BecomeMonarch(p) => player_ref(*p, seen),
@@ -52,6 +50,7 @@ pub(super) fn planned(e: &Effect, seen: &mut Seen) {
             obj_set(set, seen);
         }
         // CR 118.9: the linked card is not a target of this instruction; CR
+        // 603.12: a reflexive trigger's body is its own routine's; CR
         // 701.34a, 104.3e, 700.2b: these read no target.
         _ => {}
     }

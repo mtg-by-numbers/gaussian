@@ -74,7 +74,7 @@ pub(in crate::routine) mod players;
 mod proliferate;
 mod put_counter;
 mod put_from_hand;
-mod reflexive;
+pub(crate) mod reflexive;
 mod sacrifice;
 mod sacrifice_any;
 mod seam;
@@ -681,6 +681,7 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool, became: Zone) -> Result<Co
     // the body never moves keeps its followed register and needs no copy, so a
     // body without a moving effect gains no register.
     follow::check_late(b)?;
+    reflexive::check(&b.effects)?;
     let info = targets::info_mask(b) & targets::moved_mask(b);
     if info & targets::info_after_return_mask(b) != 0 {
         return Err("compile:target read after return".into());

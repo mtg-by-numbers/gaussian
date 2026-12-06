@@ -282,6 +282,9 @@ pub struct Row {
     /// `fused::AFTERMATH` (2) when its right half has aftermath (CR 702.102a,
     /// 702.127a); `gx_view::ce::part::split::{FUSE, AFTERMATH}`.
     pub split: u8,
+    /// Its madness cost (CR 702.35a; [`crate::cycling::madness`],
+    /// `Program::madness_cost`); `None` without madness.
+    pub madness: Option<Pips>,
 }
 
 pub(crate) fn pips(m: &gx_ir::cost::ManaCost) -> Pips {

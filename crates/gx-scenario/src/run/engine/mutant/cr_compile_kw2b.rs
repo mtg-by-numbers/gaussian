@@ -2,7 +2,7 @@
 //! and enters keywords (Afterlife, Soulshift, Living weapon), and (rules chunk
 //! r12) of the partner abilities, the gift kinds and typecycling, and (rules
 //! chunk r21) of bushido and "becomes blocked", and (rules chunk r23) of
-//! unearth. A variant is a one-line wrong branch in `gx-front` or
+//! unearth, and (rules chunk r27) of madness. A variant is a one-line wrong branch in `gx-front` or
 //! `gx-compile` behind `toggle::on("name")`, turned on
 //! while the scenario's `oracle` card table is built ([`toggle`] names it).
 
@@ -50,6 +50,9 @@ group! {
     UnearthAnyTime,
     /// The unearthed card does not gain haste (wrong, CR 702.84a).
     UnearthNoHaste,
+    /// Madness compiles no discard replacement, so a discarded madness card
+    /// goes to the graveyard (wrong, CR 702.35a).
+    MadnessNotReplaced,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenario that
@@ -137,6 +140,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.84a"],
         &["a-real-unearth-card-returns-from-the-graveyard-for-one-turn"],
     ),
+    (
+        M::MadnessNotReplaced,
+        &["702.35", "702.35a"],
+        &[
+            "a-real-madness-card-is-cast-for-its-madness-cost",
+            "a-real-madness-card-not-cast-goes-to-the-graveyard",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -155,6 +166,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::UnearthNotMarked, "gx-compile::cycling::unearth"),
     (M::UnearthAnyTime, "gx-compile::cycling::unearth"),
     (M::UnearthNoHaste, "gx-compile::cycling::unearth"),
+    (M::MadnessNotReplaced, "gx-compile::cycling::madness"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -175,5 +187,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::UnearthNotMarked => "unearth-not-marked",
         M::UnearthAnyTime => "unearth-any-time",
         M::UnearthNoHaste => "unearth-no-haste",
+        M::MadnessNotReplaced => "madness-not-replaced",
     }
 }

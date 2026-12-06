@@ -105,6 +105,11 @@ pub mod link {
     /// haste (CR 702.136a). An object-lifetime mark: the haste it carries
     /// (`gx_view::ce::riot`) lasts as long as the permanent (CR 400.7).
     pub const RIOT: u16 = 0x7F5C;
+    /// Id on a card a discard exiled by its own madness (CR 702.35a): the
+    /// batch's `LinkSet` of it pends the madness trigger
+    /// (`trigger::madness`). An object-lifetime mark, so CR 400.7 ends it
+    /// when the card leaves exile. Rules sub-orch run 27's.
+    pub const MADNESS: u16 = 0x7F5E;
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
@@ -124,6 +129,7 @@ pub mod link {
         (MODES_GAME, "MODES_GAME"),
         (MODES_TURN, "MODES_TURN"),
         (RIOT, "RIOT"),
+        (MADNESS, "MADNESS"),
         (LOYALTY, "LOYALTY"),
     ];
 
@@ -177,6 +183,9 @@ pub mod routine {
     pub const UNTIL_RETURN: u16 = 0x7F3C;
     /// The Siege defeat trigger (CR 310.12b).
     pub const SIEGE_DEFEAT: u16 = 0x7F40;
+    /// The madness trigger (CR 702.35a): its owner may cast the exiled card
+    /// for its madness cost, else puts it into their graveyard.
+    pub const MADNESS: u16 = 0x7F41;
     /// Synthetic cost-ability key of a turn-face-up special action (CR 708.7).
     pub const COST_KEY: u16 = 0x7F60;
     /// Synthetic cost-ability key of turning a cloaked card with morph or
@@ -204,6 +213,7 @@ pub mod routine {
         (RAD_MILL, RAD_MILL, "RAD_MILL"),
         (UNTIL_RETURN, UNTIL_RETURN, "UNTIL_RETURN"),
         (SIEGE_DEFEAT, SIEGE_DEFEAT, "SIEGE_DEFEAT"),
+        (MADNESS, MADNESS, "MADNESS"),
         (COST_KEY, COST_KEY, "COST_KEY"),
         (COST_KEY_MANA, COST_KEY_MANA, "COST_KEY_MANA"),
         (ROUTINE, ROUTINE, "ROUTINE"),
