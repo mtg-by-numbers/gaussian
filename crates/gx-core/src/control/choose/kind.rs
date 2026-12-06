@@ -16,6 +16,13 @@ pub const HAND: u8 = 0;
 /// size, delivery and redaction stay the `OBJECT` kind's.
 pub const HAND_ZONE: u8 = 0x40;
 
+/// A `ckind` bit above the low nibble: an `OBJECT` choice whose candidates are
+/// the chooser's own graveyard (CR 608.2d, 400.3). `CHOOSE_HAND` with the
+/// graveyard bit of its count word sets it; like [`HAND_ZONE`] it keeps the
+/// `OBJECT` kind's routing, size and delivery. (The same bit is `UNLESS` on a
+/// `PAY` ask, a kind this one never shares a frame with.)
+pub const GRAVE_ZONE: u8 = 0x10;
+
 /// Permanents the chooser controls (CR 701.21).
 pub const PERMANENT: u8 = 1;
 /// Yes or no (an optional action, "you may").

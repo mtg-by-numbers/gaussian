@@ -716,7 +716,8 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             | Effect::ModesUnchosen { .. }
             | Effect::FightEach { .. }
             | Effect::Sacrifice { .. }
-            | Effect::SacrificeN { .. } => planned(e, seen),
+            | Effect::SacrificeN { .. }
+            | Effect::ChooseCards(_) => planned(e, seen),
         }
     }
 }

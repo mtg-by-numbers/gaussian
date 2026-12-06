@@ -185,18 +185,23 @@ fn sacrifice_count_past_one_and_non_battlefield_set_refuse() {
 
 fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
     effects.iter().any(|e| match e {
-        // `ChooseObjects` + `Move` lowers to `ChooseMove`, whose count is the
-        // same "a"; a put from a hand takes exactly one card (`upto: 1`).
+        // `ChooseObjects` + `Move` lowers to `ChooseMove` or `ChooseCards`,
+        // whose count is the same "a"; a put from a hand takes exactly one
+        // card (`upto: 1`).
         Effect::Sacrifice { one: true, .. }
         | Effect::SacrificeN { .. }
         | Effect::ChooseMove { .. }
+        | Effect::ChooseCards(_)
         | Effect::PutFromHand { upto: 1, .. } => true,
+        // "Create a token, then attach this to it": the one token created.
+        Effect::CreateTokenAndAttach(_) => true,
         // "Search your library for a card": an exact search (CR 701.23d).
         Effect::Library(l) => matches!(**l, Library::Search { exact: true, .. }),
         Effect::If {
             then, otherwise, ..
         } => effects_have_sacrifice_one(then) || effects_have_sacrifice_one(otherwise),
         Effect::May(v) => effects_have_sacrifice_one(v),
+        Effect::ChooseOne(arms) => arms.iter().any(|v| effects_have_sacrifice_one(v)),
         Effect::ForEachPlayer(x) => effects_have_sacrifice_one(&x.body),
         Effect::Modal(m) => m.modes.iter().any(|(_, v)| effects_have_sacrifice_one(v)),
         Effect::ModalPick(p) => p
@@ -204,9 +209,7 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
             .modes
             .iter()
             .any(|(_, v)| effects_have_sacrifice_one(v)),
-        Effect::CreateTokens(k) | Effect::CreateTokenAndAttach(k) => {
-            k.face.abilities.iter().any(ability_has_sacrifice_one)
-        }
+        Effect::CreateTokens(k) => k.face.abilities.iter().any(ability_has_sacrifice_one),
         _ => false,
     })
 }
@@ -241,8 +244,8 @@ fn card_has_sacrifice_one(card: &Card) -> bool {
 
 /// Guard for `Count::AsManyAsCan`: every lowered pool card whose kinds contain
 /// `Count::AsManyAsCan` must hold an `Effect::Sacrifice { one: true, .. }` (or
-/// `Effect::ChooseMove`, `Effect::PutFromHand { upto: 1, .. }`, or an exact
-/// `Library::Search`) in its IR,
+/// `Effect::ChooseMove`, `Effect::ChooseCards`, `Effect::CreateTokenAndAttach`,
+/// `Effect::PutFromHand { upto: 1, .. }`, or an exact `Library::Search`) in its IR,
 /// so the kind is never silently accepted under another parent.
 #[test]
 fn as_many_as_can_only_lowers_under_sacrifice_one() {

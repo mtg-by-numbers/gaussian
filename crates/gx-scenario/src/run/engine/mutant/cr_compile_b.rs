@@ -50,6 +50,15 @@ group! {
     /// ability, so it is offered from the hand and not from the graveyard
     /// (wrong, CR 113.6b).
     YardAbilityFromHand,
+    /// Cards a player chooses from their own graveyard are chosen from their
+    /// hand instead (wrong, CR 608.2d, 400.3).
+    ChosenCardsFromHand,
+    /// A choice of `n` cards from a hand or graveyard takes one card,
+    /// whatever `n` (wrong, CR 608.2d).
+    ChosenCardsCountOne,
+    /// "Create a token, then attach this Equipment to it" creates the token
+    /// and attaches nothing (wrong, CR 701.3).
+    CreatedTokenAttachDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -132,6 +141,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::YardAbilityFromHand,
     &["113.6b"],
     &["a-real-graveyard-ability-works-only-from-its-owners-graveyard"],
+),
+(
+    M::ChosenCardsFromHand,
+    &["601.2c"],
+    &["a-real-target-player-exiles-a-card-of-their-own-graveyard"],
+),
+(
+    M::ChosenCardsCountOne,
+    &["601.2c"],
+    &["a-real-target-opponent-exiles-two-cards-of-their-hand"],
+),
+(
+    M::CreatedTokenAttachDropped,
+    &["701.3"],
+    &["a-real-equipment-attaches-to-the-token-it-creates"],
 )];
 
 /// The module each wrong compile breaks.
@@ -148,6 +172,9 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     (M::ChosenColourIsWhite, "gx-compile::routine::choose_among"),
     (M::GrantedProtectionColourless, "gx-compile::layout::keyword"),
     (M::YardAbilityFromHand, "gx-compile::cycling"),
+    (M::ChosenCardsFromHand, "gx-compile::routine::put_from_hand"),
+    (M::ChosenCardsCountOne, "gx-compile::routine::put_from_hand"),
+    (M::CreatedTokenAttachDropped, "gx-front::lower::lanes::m1_t15"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -167,5 +194,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::ChosenColourIsWhite => "chosen-colour-is-white",
         M::GrantedProtectionColourless => "granted-protection-colourless",
         M::YardAbilityFromHand => "yard-ability-from-hand",
+        M::ChosenCardsFromHand => "chosen-cards-from-hand",
+        M::ChosenCardsCountOne => "chosen-cards-count-one",
+        M::CreatedTokenAttachDropped => "created-token-attach-dropped",
     }
 }

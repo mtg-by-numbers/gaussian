@@ -1,0 +1,39 @@
+# Two seats. A real Equipment (Oracle id 28b22709-3e69-4eb7-8a3d-b75b6e65f30e) has "When this Equipment
+# enters, create a 1/1 colorless Thopter artifact creature token with flying, then attach this Equipment
+# to it. Equipped creature gets +1/+0." The trigger creates the one token and attaches the Equipment to
+# that token (CR 701.3): the token is the equipped creature, so it is 2/1.
+scenario a-real-equipment-attaches-to-the-token-it-creates
+cites 701.3
+source cr-rule 701.3
+seats 2
+format duel
+tag trigger token attach oracle
+def "Spur Rig" oracle 28b22709-3e69-4eb7-8a3d-b75b6e65f30e
+
+[setup]
+card p1 hand "Spur Rig" as @rig
+mana p1 {1}{W}
+await @thopter "1/1"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rig
+p1 pass
+p2 pass
+
+[expect]
+zone @rig battlefield
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 creature
+attached @rig @thopter
+zone @thopter battlefield
+stats @thopter 2 1

@@ -1,0 +1,58 @@
+# Four seats. A real enchantment (Oracle id 795a9f45-e4ee-457c-b260-17b9f09c3ba6) has "{1}{B}, Sacrifice
+# this enchantment: Target opponent exiles two cards from their hand. Activate only as a sorcery." The
+# targeted opponent chooses as the ability resolves (CR 608.2d): two cards of their own hand, one pick
+# after the other, and both are exiled together; the third card stays in hand.
+# The opponent is the ability's target, chosen as it is activated (CR 601.2c via 602.2b): only that
+# player chooses.
+scenario a-real-target-opponent-exiles-two-cards-of-their-hand
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag activate choose hand oracle
+def "Malign Urn" oracle 795a9f45-e4ee-457c-b260-17b9f09c3ba6
+
+[setup]
+card p1 battlefield "Malign Urn" as @urn
+mana p1 {1}{B}
+card p2 hand "Filler Card" as @first
+card p2 hand "Filler Card" as @second
+card p2 hand "Filler Card" as @kept
+card p1 hand "Filler Card" as @mine
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @urn target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @urn graveyard
+decision p2 choose
+offered choose @first
+offered choose @kept
+not-offered choose @mine
+
+[actions]
+p2 choose @first
+
+[expect]
+decision p2 choose
+offered choose @second
+not-offered choose @first
+
+[actions]
+p2 choose @second
+
+[expect]
+zone @first exile
+zone @second exile
+zone @kept hand
+zone @mine hand

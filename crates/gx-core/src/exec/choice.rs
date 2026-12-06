@@ -130,16 +130,31 @@ impl Exec<'_> {
             self.clear_set::<J, L, G>(g, d, log, reg, pc)?;
             return Ok(());
         };
-        // A hand choice is one seat's own cards, never an APNAP round, and
-        // "you may" may choose none (CR 608.2d).
+        // A hand choice is one seat's own cards, never an APNAP round. The
+        // seat operand's count word (gx-compile `put_from_hand`): `n` in bits
+        // 8-12, "up to" in bit 13, the graveyard in bit 14; a word of 0 is
+        // one card "you may" choose or not (CR 608.2d). A chooser with fewer
+        // candidates than `n` picks them all (CR 609.3).
         if from_hand {
-            let seat = Self::seat(g, s, pc, op)?;
+            let word = s >> 8;
+            let seat = Self::seat(g, s & 0xFF, pc, op)?;
+            let n = (word & 0x1F) as u8;
+            let (min, max) = match (n, word & 0x20 != 0) {
+                (0, _) => (0, 1),
+                (n, true) => (0, n),
+                (n, false) => (n, n),
+            };
+            let zone = if word & 0x40 != 0 {
+                kind::GRAVE_ZONE
+            } else {
+                kind::HAND_ZONE
+            };
             return Err(ExecError::Choose {
                 pc: pc.wrapping_add(1),
-                kind: kind::OBJECT | kind::HAND_ZONE,
+                kind: kind::OBJECT | zone,
                 seat,
-                min: 0,
-                max: 1,
+                min,
+                max,
                 reg,
             });
         }
