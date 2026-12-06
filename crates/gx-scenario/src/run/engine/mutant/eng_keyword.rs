@@ -1,5 +1,5 @@
 //! `gx-scenario::run::engine::mutant::eng_keyword`: engine points for keyword
-//! rules whose behaviour sits in `gx-core` (CR 702.33g, 701.19c, 702.100a, 702.93a, 702.79a). A variant is
+//! rules whose behaviour sits in `gx-core` (CR 702.33g, 701.19c, 702.100a, 702.93a, 702.79a, 702.85a). A variant is
 //! a one-line wrong branch behind `gx_state::mutant::on("name")`; `CoreEngine`
 //! turns the `POINTS` name on for each engine call (docs/hld/16-scenarios.md,
 //! "Engine points"). Compiled in a debug build only. To add one: a variant, a
@@ -29,6 +29,12 @@ group! {
     /// A card put onto the battlefield "with a counter on it" enters with
     /// none (CR 122.6, 702.93a, 702.79a).
     PutCounterDropped,
+    /// A spell on the stack lists no "when you cast this spell" row, so
+    /// cascade never triggers (CR 702.85a, 113.6k).
+    OwnCastStackRowUnlisted,
+    /// A newly cast spell is not a new trigger source for the no-listener
+    /// test, so its cast row is missed by a stale index (CR 702.85a).
+    CastSpellNotANewSource,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -40,6 +46,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TriggerOperandUnread, "trigger-operand-unread"),
     (M::SubjectCountersReadNone, "subject-counters-read-none"),
     (M::PutCounterDropped, "put-counter-dropped"),
+    (M::OwnCastStackRowUnlisted, "own-cast-stack-row-unlisted"),
+    (M::CastSpellNotANewSource, "cast-spell-not-a-new-source"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -86,6 +94,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.93a", "702.79a"],
         &["a-real-undying-creature-returns-once-with-a-counter", "a-real-persist-creature-returns-once-with-a-counter"],
     ),
+    (
+        M::OwnCastStackRowUnlisted,
+        &["702.85", "702.85a"],
+        &[
+            "a-real-cascade-spell-casts-the-first-cheaper-card",
+            "a-real-cascade-card-not-cast-goes-to-the-bottom",
+            "a-real-countered-cascade-spell-still-cascades-by-its-last-mana-value",
+        ],
+    ),
+    (
+        M::CastSpellNotANewSource,
+        &["702.85a"],
+        &[
+            "a-real-cascade-spell-casts-the-first-cheaper-card",
+            "a-real-cascade-card-not-cast-goes-to-the-bottom",
+            "a-real-countered-cascade-spell-still-cascades-by-its-last-mana-value",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -97,4 +123,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TriggerOperandUnread, "gx-core::trigger::operand"),
     (M::SubjectCountersReadNone, "gx-core::trigger::cond"),
     (M::PutCounterDropped, "gx-core::exec::library"),
+    (M::OwnCastStackRowUnlisted, "gx-view::trig_index::stack_rows"),
+    (M::CastSpellNotANewSource, "gx-view::trig_index::hear"),
 ];

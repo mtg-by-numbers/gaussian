@@ -9,7 +9,8 @@ use gx_state::zone;
 /// The kinds a read of the index could show without a refresh (a superset;
 /// 03 "No listener"), or `None` when only a refresh can tell: built, no
 /// delayed record moved since, and no slot the dirty summary or the owed
-/// set names is now a battlefield card with a triggered ability (the
+/// set names is now a battlefield card with a triggered ability, or a spell
+/// with a row of its own ([`super::stack_rows`]: cast, countered) (the
 /// `chars` tests only remove sources, so they are skipped). The last
 /// build's kind mask then holds every entry a refresh would write. Costs a
 /// walk over the dirty summary, nothing on a fresh index; pulls nothing.
@@ -32,13 +33,29 @@ where
     let mut facts = None;
     let new = derive::owed_within(&dr, SLOT_INPUTS, OWED, |si| {
         let f = facts.get_or_insert_with(|| g.facts());
-        let bf = zone::battlefield(f.n);
-        f.slots
-            .get(si)
-            .is_some_and(|s| s.zone == bf && (copies || has_defs(prog, (s.card, s.face))))
+        let (bf, st) = (zone::battlefield(f.n), zone::stack(f.n));
+        f.slots.get(si).is_some_and(|s| {
+            (s.zone == bf && (copies || has_defs(prog, (s.card, s.face))))
+                || (s.zone == st && stack_source(prog, s))
+        })
     });
     // Defer `read` (layout validation) until the index is actually usable.
     (new == Some(false))
         .then(|| read(&*d).ok().map(|r| r.kinds()))
         .flatten()
+}
+
+/// Whether stack slot `s` may list a row of its own (CR 113.6c, 603.10e): a
+/// spell, not an ability, whose printed face has an own-cast or
+/// own-countered row. Engine point (CR 113.6c): a newly cast spell is never
+/// a new source, so a stale index misses its cast row.
+#[cold]
+#[inline(never)]
+fn stack_source(prog: &dyn Program, s: &gx_state::store::d01_store_identity_zones::Slot) -> bool {
+    !gx_state::mutant::on("cast-spell-not-a-new-source")
+        && s.stack_source == 0
+        && prog.has_triggers()
+        && super::stack_rows::rows(prog, (s.card, s.face))
+            .next()
+            .is_some()
 }

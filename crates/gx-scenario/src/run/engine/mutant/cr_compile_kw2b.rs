@@ -2,7 +2,7 @@
 //! and enters keywords (Afterlife, Soulshift, Living weapon), and (rules chunk
 //! r12) of the partner abilities, the gift kinds and typecycling, and (rules
 //! chunk r21) of bushido and "becomes blocked", and (rules chunk r23) of
-//! unearth, and (rules chunk r27) of madness. A variant is a one-line wrong branch in `gx-front` or
+//! unearth, (rules chunk r27) of madness, and (rules chunk r30) of cascade. A variant is a one-line wrong branch in `gx-front` or
 //! `gx-compile` behind `toggle::on("name")`, turned on
 //! while the scenario's `oracle` card table is built ([`toggle`] names it).
 
@@ -56,6 +56,12 @@ group! {
     /// Modular's dies trigger puts its counters without asking, so its
     /// controller cannot decline (wrong, CR 702.43a).
     ModularNotOptional,
+    /// Cascade puts a found card that is not cast into its controller's hand,
+    /// as discover does (wrong, CR 702.85a).
+    CascadeUncastToHand,
+    /// Cascade stops at a nonland card of mana value equal to the spell's,
+    /// not only less (wrong, CR 702.85a).
+    CascadeAtMost,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenario that
@@ -156,6 +162,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.43a"],
         &["a-real-modular-creature-may-decline-to-move-its-counters"],
     ),
+    (
+        M::CascadeUncastToHand,
+        &["702.85a"],
+        &["a-real-cascade-card-not-cast-goes-to-the-bottom"],
+    ),
+    (
+        M::CascadeAtMost,
+        &["702.85", "702.85a"],
+        &[
+            "a-real-cascade-spell-casts-the-first-cheaper-card",
+            "a-real-countered-cascade-spell-still-cascades-by-its-last-mana-value",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -176,6 +195,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::UnearthNoHaste, "gx-compile::cycling::unearth"),
     (M::MadnessNotReplaced, "gx-compile::cycling::madness"),
     (M::ModularNotOptional, "gx-front::lower::mech::kw3::kw4::modular"),
+    (M::CascadeUncastToHand, "gx-front::lower::mech::kw3::cascade"),
+    (M::CascadeAtMost, "gx-front::lower::mech::kw3::cascade"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -198,5 +219,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::UnearthNoHaste => "unearth-no-haste",
         M::MadnessNotReplaced => "madness-not-replaced",
         M::ModularNotOptional => "modular-not-optional",
+        M::CascadeUncastToHand => "cascade-uncast-to-hand",
+        M::CascadeAtMost => "cascade-at-most",
     }
 }

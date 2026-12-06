@@ -8,6 +8,7 @@
 //! | `RevealUntilRest { player, filter, to, rest, None, 0 }` | [`look::until`](super::super::library::look)'s loop over `TAKE_TOP s0, <player>, rI`, with `SET_OP s1, s1, #0` first; the found card leaves `s1` and goes to `to` (`MOVE r, #1, #0` hand, `#3` graveyard, `PUT_ONTO_BATTLEFIELD` for you); the rest: `MOVE_SET s1, #1024, #0` (bottom, random) or `MOVE_SET s1, #3, #0` (graveyard) | 701.20a, 401.4 |
 //! | `RevealUntilRest { to: graveyard, rest: Graveyard, .. }` | the found card stays in `s1`: the whole set, found card included, goes in one `MOVE_SET s1, #3, #0` | 701.20a |
 //! | `RevealUntilRest { to: hand, cast_free: Some(v), .. }` (discover) | the loop takes the top card each time, and each card goes to exile as it is taken: `TEST rT, #filter, r`; `MOVE r, #5, #0`; `SET_ADD s1, r, #0` (the move left the old object, CR 400.7: `r` follows it to the new one); the found card: `SET_ADD s1, r, #1`; `GET rT, r, #MANA_VALUE`; `SET_ADD s0, r, #0`; `CHOOSE_MAY rI, ctx.controller` (the spent counter); `JUMP_IF_NOT rI, #after`; `CAST s0, #CAST_FREE, #v` (its mana value at most `v`); after: `MOVE_SET s0, #1, #0` (the card not cast goes to the hand); the rest from exile: `MOVE_SET s1, #1024, #0` | 701.57a, 118.9, 601.2, 401.4 |
+//! | `RevealUntilRest { to: LibraryBottom, rest: Bottom, cast_free: Some(Expr), .. }` (cascade) | the discover loop, the cap computed into a register before it (`SUB d, rMV, #1`, `MAX d, d, #0` from `GET rMV, ctx.self, #MANA_VALUE`) and named by `CAST s0, #CAST_FREE, r{cap}`; the found card stays in `s1`, so a card not cast goes to the bottom with the rest (a cast one has left every set) | 702.85a, 608.2h, 401.4 |
 //! | `rest: Exile` with a cast leg | the same loop; the rest stay in exile (no last move) | 701.20a, 406.3 |
 //! | `ObjSet::Found(0)` as a mana value (`Sum` or `Most`) | `rT`, the test's register: `LOAD rT, #0` at the head (a failed test leaves 0), the `GET` when found | 608.2h, 701.57a |
 //!
@@ -26,16 +27,17 @@
 //! only for you (`engine:reveal until another battlefield`). The cast is
 //! asked of the ability's controller. Refusals: `into` other than 0
 //! (`engine:reveal until into`), `rest` top (`engine:reveal until rest top`),
-//! a cast limit that is not a constant of 0 to 65535 (`engine:reveal until
-//! cast limit`), a cast with `to` other than the hand (`engine:reveal until
-//! cast destination`), and `look::guard`'s (a mana ability, a second library
+//! a cast limit that is neither a constant of 0 to 65535 nor a computed
+//! number (`engine:reveal until cast limit`), a cast with `to` other than the
+//! hand or the bottom, or the bottom without a cast or with another `rest`
+//! (`engine:reveal until cast destination`), and `look::guard`'s (a mana ability, a second library
 //! set); a found-card read with no discover before it (`compile:found card
 //! without discover`).
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::super::library::look::{ALL, ONE_ROOT, guard, random_bottom};
-use super::super::{Compiled, Text, filter_ref_regs, player};
+use super::super::{Compiled, Text, amount, filter_ref_regs, player};
 use crate::effects::CAST_FREE;
 use crate::filter::Refusal;
 use gx_ir::effect::Destination;
@@ -73,12 +75,13 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
     if *rest == Rest::Top {
         return Err("engine:reveal until rest top".into());
     }
-    let cap = match cast_free {
-        None => None,
-        Some(Value::Fixed(v)) if (0..=0xffff).contains(v) => Some(*v),
-        Some(_) => return Err("engine:reveal until cast limit".into()),
-    };
-    if cap.is_some() && *to != Dest::Zone(Destination::Hand) {
+    // CR 702.85a: a cascade's found card not cast goes to the bottom with
+    // the rest, so both go there in one random order.
+    let bottom = *to == Dest::Zone(Destination::LibraryBottom);
+    if cast_free.is_some() && !bottom && *to != Dest::Zone(Destination::Hand) {
+        return Err("engine:reveal until cast destination".into());
+    }
+    if bottom && (cast_free.is_none() || *rest != Rest::Bottom) {
         return Err("engine:reveal until cast destination".into());
     }
     if *to == Dest::Battlefield && *who != PlayerRef::You {
@@ -88,11 +91,14 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
         Dest::Battlefield => "PUT_ONTO_BATTLEFIELD {o}, ctx.controller, #0".to_owned(),
         Dest::Zone(Destination::Hand) => format!("MOVE {{o}}, #{HAND}, #0"),
         Dest::Zone(Destination::Graveyard) => format!("MOVE {{o}}, #{GRAVEYARD}, #0"),
+        // A cascade's card not cast goes with the rest (checked above).
+        Dest::Zone(Destination::LibraryBottom) => String::new(),
         Dest::Zone(_) => return Err("engine:put zone".into()),
     };
     // The checks every look makes; the library's owner is read below.
     guard(&PlayerRef::You, c, t)?;
     let seat = player(who, t)?;
+    let cap = cast_cap(cast_free.as_ref(), c, t)?;
     // CR 401.4: the random bottom leaves `s1`'s bits as they were, so a second
     // run of this routine in the same frame starts from an empty set here.
     t.lines.push("SET_OP s1, s1, #0".into());
@@ -136,7 +142,7 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
     t.lines.push(format!("JUMP_IF_NOT r{yes}, #{again}"));
     // The found card goes with the rest when both go to the graveyard.
     let whole = *to == Dest::Zone(Destination::Graveyard) && *rest == Rest::Graveyard;
-    if !whole {
+    if !whole && !bottom {
         t.lines.push(format!("SET_ADD s1, r{o}, #1"));
     }
     if cap.is_some() {
@@ -147,7 +153,7 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
         None if whole => {}
         None => t.lines.push(put.replace("{o}", &format!("r{o}"))),
         // The loop's counter is spent: it takes the answer.
-        Some(v) => cast_leg(o, i, v, t),
+        Some(v) => cast_leg(o, i, &v, !bottom, t),
     }
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(head) {
@@ -163,19 +169,38 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
     Ok(())
 }
 
-/// CR 701.57a: the found card `r{o}`, in exile, cast free when its mana value
-/// is at most `v` and `r{d}` says yes; not cast, it goes to the hand.
-fn cast_leg(o: u8, d: u8, v: i32, t: &mut Text<'_>) {
+/// The cast leg's mana value cap operand: a constant of 0 to 65535, or a
+/// number computed once before the loop (CR 702.85a: one less than the
+/// spell's own mana value, CR 608.2h).
+fn cast_cap(
+    v: Option<&Value>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Option<String>, Refusal> {
+    match v {
+        None => Ok(None),
+        Some(Value::Fixed(v)) if (0..=0xffff).contains(v) => Ok(Some(format!("#{v}"))),
+        Some(v @ Value::Expr(_)) => amount(v, c, t).map(Some),
+        Some(_) => Err("engine:reveal until cast limit".into()),
+    }
+}
+
+/// CR 701.57a, 702.85a: the found card `r{o}`, in exile, cast free when its
+/// mana value is at most `v` and `r{d}` says yes; not cast, it goes to the
+/// hand (`hand`, discover) or stays in `s1` for the bottom (cascade).
+fn cast_leg(o: u8, d: u8, v: &str, hand: bool, t: &mut Text<'_>) {
     t.lines.push(format!("SET_ADD s0, r{o}, #0"));
     t.lines.push(format!("CHOOSE_MAY r{d}, ctx.controller"));
     let skip = t.pc();
     t.lines.push(String::new());
-    t.lines.push(format!("CAST s0, #{CAST_FREE}, #{v}"));
+    t.lines.push(format!("CAST s0, #{CAST_FREE}, {v}"));
     let after = t.pc();
     if let Some(l) = t.lines.get_mut(skip) {
         *l = format!("JUMP_IF_NOT r{d}, #{after}");
     }
-    t.lines.push(format!("MOVE_SET s0, #{HAND}, #0"));
+    if hand {
+        t.lines.push(format!("MOVE_SET s0, #{HAND}, #0"));
+    }
 }
 
 /// The register a discover earlier in the routine keeps its found card's mana
