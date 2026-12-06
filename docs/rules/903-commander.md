@@ -19,6 +19,7 @@ The deck checks are 100 cards, singleton, colour identity and no sideboard;
 the game start puts each commander in the command zone and sets life from the
 format row. The tax is 2 for each earlier cast from the command zone; the
 `CMDR_DAMAGE` cell is per victim and commander, written by `DamageDealt`.
+
 | Facet | Read | Written |
 |---|---|---|
 | commander marker (seat record `cmd_card`, matched by owner and card, survives zone changes) | yes | at start only |
