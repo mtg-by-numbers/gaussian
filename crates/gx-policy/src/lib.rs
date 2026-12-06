@@ -60,7 +60,7 @@ pub mod replay;
 pub mod seed;
 pub mod with_facts;
 
-use gx_core::control::Decision;
+use gx_core::control::{Decision, DecisionKind};
 use gx_encode::facts::CardFacts;
 use gx_encode::{Board, Pending, SeatView};
 use gx_state::event::EmitStore;
@@ -142,6 +142,17 @@ pub trait Policy {
     /// Non-generic so [`Policy`] stays object safe (`dyn Policy`).
     fn note(&self) -> obs::Note {
         obs::Note::NONE
+    }
+    /// A decision of `kind` with exactly one legal action, offered without a
+    /// view: `true` means the policy has updated its memory exactly as
+    /// [`Self::choose`] would have at that decision, and the driver answers
+    /// it 0 (the only index [`answer`] can return there) without calling
+    /// `choose`. `false`, the default, asks for a `choose` as usual. A
+    /// driver may skip only this call, never the derived pull it makes for
+    /// [`Info::needs_chars`]; [`Self::note`] after `true` reports nothing
+    /// for the skipped decision. Allocates nothing.
+    fn forced(&mut self, _kind: DecisionKind) -> bool {
+        false
     }
 }
 

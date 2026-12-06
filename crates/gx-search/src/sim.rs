@@ -18,7 +18,9 @@
 //!    decision kept and its legal list checked against the root's.
 //! 2. [`walk::walk`] answers every decision with the base policy (D-SR4:
 //!    [`Heuristic`]) until a searched point, the game's end, `Halt`, or the
-//!    decision cap. Mana windows belong to the base policy (D1 (b)).
+//!    decision cap. Mana windows belong to the base policy (D1 (b)). A
+//!    decision with one legal action is answered through the policy's
+//!    [`Policy::forced`](gx_policy::Policy::forced) hook when it takes it.
 //! 3. [`leaf::value`] scores the position once, per absolute seat.
 //! 4. [`flat::Searcher`] is the loop's first user: the flat strategy, whose
 //!    candidates are the base answer and the list's first codes.

@@ -60,6 +60,9 @@ pub trait Policy {
     fn note(&self) -> obs::Note {
         obs::Note::NONE
     }
+    fn forced(&mut self, kind: DecisionKind) -> bool {
+        false
+    }
 }
 ```
 
@@ -78,6 +81,7 @@ flowchart LR
 - **Input.** `choose` receives only the answering seat's `SeatView` (CR 724.5: `Pending::answerer`), the `Pending` decision (its kind, topic, posing frame and legal action codes in canonical legal order), and the driver-filled `Ctx`. A policy that reads derived numbers (power, toughness, types, mana value) sets `Info::needs_chars`; the driver pulls `gx_view::chars` before constructing the view and charges that pull to the policy.
 - **Output.** One `u16` index into `p.codes`, clamped below `d.count` by `gx_policy::answer`. Because combat declarations are posed one creature at a time ([D16](00-decisions.md)), no multi-answer intent type is needed at the policy seam.
 - **Randomness as `draw`.** Game randomness belongs to the driver's `ChanceSource` ([03](03-events-journal.md)). Policy randomness comes only from `gx_policy::draw(cx, salt, bound)`, a pure function of `(game seed, seat, decision ordinal, domain-separation tag)` with zero carried state; see [Seeding](../seeding.md) for the SplitMix64 contract, tag table and golden vectors.
+- **Forced decisions.** `forced(kind)` is offered a decision with exactly one legal action, without a view. `true` means the policy has updated its memory exactly as `choose` would have there, and the driver answers 0 (the only index the clamp can return) without building a view or calling `choose`; the default `false` asks as usual. The driver still makes the `chars` pull `Info::needs_chars` asks for. `heuristic` and `hbot` take a priority decision whose only action is the pass (CR 117.3d); the search walk and settle use it, which removes most of their asks ([policies](../policies.md)).
 - **Per-game memory.** A policy may keep fixed-size memory cleared by `reset(seed, seat)` and declared in `Info::memory_bytes`. `Policy` stays object safe (`dyn Policy`), while every in-tree baseline derives `Clone` so forking drivers bound `P: Policy + Clone`.
 - **Hidden information by type.** `SeatView` keeps its `Board` private, never exposes a slot number, and refuses another seat's decision (`NotAnswerer`). A **clairvoyant policy** that inspects every hidden zone must implement the separate trait `ClairvoyantPolicy` over `gx_encode::FullView` (`gx_policy::answer_clairvoyant`). Drivers pick the **view mode** at run time (`ViewMode`: `--view=masked` default, or `--view=clairvoyant`), never via a Cargo feature; parity runs are masked-only, and `gx-server` refuses clairvoyant seats at live tables. See [State encoding](../state-encoding.md#masked-versus-clairvoyant-views) for the exact layouts and compile-time and permutation proofs.
 - **Observability and registry.** `gx_policy::answer_with` reports each decision and optional `obs::Note` to a generic `obs::Sink` whose `NoSink` (`ON = false`) compiles out completely. `gx_policy::registry` exposes every registered baseline as the value enum `Baseline` (no `Box<dyn Policy>` allocation) through `names()`, `baseline(name)` and `info(name)`; `gx_policy::Policies` is the same names as a value (`builtin()`, `register(make)`, `make(name)`) so a bot defined outside the tree registers by name without an edit to the crate.
