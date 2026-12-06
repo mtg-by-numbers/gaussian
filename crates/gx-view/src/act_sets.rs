@@ -149,9 +149,14 @@ pub fn try_classify(
 /// Sets ability `i`'s bits in masks `m` (`[non-mana, mana, {T}]`).
 fn put_bits(m: &mut [u8; 3], i: u8, ab: &Ability<'_>) {
     let bit = 1u8 << i;
-    m[usize::from(ab.mana)] |= bit;
+    let [nonmana, mana, tap] = m;
+    if ab.mana {
+        *mana |= bit;
+    } else {
+        *nonmana |= bit;
+    }
     if ab.tap {
-        m[2] |= bit;
+        *tap |= bit;
     }
 }
 
