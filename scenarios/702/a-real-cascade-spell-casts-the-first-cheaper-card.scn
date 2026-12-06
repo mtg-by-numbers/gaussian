@@ -1,0 +1,76 @@
+# CR 702.85a: cascade is "When you cast this spell, exile cards from the top
+# of your library until you exile a nonland card whose mana value is less
+# than this spell's mana value. You may cast that card without paying its
+# mana cost if the resulting spell's mana value is less than this spell's
+# mana value. Then put all cards exiled this way that weren't cast on the
+# bottom of your library in a random order." The real 2/2 artifact creature
+# (Oracle id 2afbaa9a-c171-4a8b-90f3-5250d8498356, mana value 3, cascade) is
+# cast: the basic land (Oracle id b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6) and the
+# vanilla mana value 3 creature (Oracle id 03ce2235-50d9-4f67-b588-166b9b37c664) on top are exiled and passed
+# over, the vanilla mana value 2
+# creature (Oracle id 008290c2-499d-425b-9a6c-c4aeb47c33ff) under them is found and cast free above the
+# cascade spell, and the two passed-over cards go to the bottom. Four seats.
+scenario a-real-cascade-spell-casts-the-first-cheaper-card
+cites 702.85 702.85a
+source cr-rule 702.85a
+seats 4
+format commander
+tag keyword trigger zone decision oracle multiplayer
+def "Cascade Beast" oracle 2afbaa9a-c171-4a8b-90f3-5250d8498356
+def "Moss Plot" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Tall Elk" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+def "Quick Fox" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 hand "Cascade Beast" as @beast
+mana p1 {1}{G}{U}
+card p1 library "Moss Plot" as @land
+card p1 library "Tall Elk" as @elk
+card p1 library "Quick Fox" as @fox
+card p1 library "Moss Plot" as @rest
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape pick 2 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @beast
+
+[expect]
+count p1 stack 2
+zone @fox library
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+zone @land exile
+zone @elk exile
+zone @fox exile
+library p1 @rest
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @fox stack
+zone @beast stack
+count p1 exile 0
+library p1 @rest @land @elk
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @fox battlefield
+zone @beast stack
+tape-empty

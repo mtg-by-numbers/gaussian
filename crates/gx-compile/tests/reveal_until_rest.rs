@@ -61,6 +61,7 @@ fn want(text: &str) -> String {
 
 const GRAVE: Dest = Dest::Zone(Destination::Graveyard);
 const HAND: Dest = Dest::Zone(Destination::Hand);
+const BOTTOM: Dest = Dest::Zone(Destination::LibraryBottom);
 
 /// CR 701.20a: each opponent reveals until a land, every revealed card (the
 /// land too) to its owner's graveyard in one batch: the found card stays in
@@ -109,6 +110,52 @@ fn discover_exiles_every_card_casts_free_else_hand_and_bottoms_the_rest() {
     )]);
     let text = format!("{DISCOVER}; MOVE_SET s1, #1024, #0; RET");
     assert_eq!(ops_of(&b), want(&text));
+}
+
+/// CR 702.85a, 608.2h: cascade's cap is one less than the spell's own mana
+/// value, computed once before the loop and named by `CAST`; the found card
+/// stays in `s1`, so a card not cast goes to the bottom with the rest.
+#[test]
+fn cascade_casts_under_a_computed_cap_else_bottoms_the_found_card_too() {
+    let spell = || {
+        Value::Expr(Box::new(Expr::Of(
+            Prop::ManaValue,
+            gx_ir::filter::ObjRef::Source,
+        )))
+    };
+    let cap = Value::Expr(Box::new(Expr::Sub(spell(), Value::Fixed(1))));
+    let b = body(vec![reveal(
+        PlayerRef::You,
+        BOTTOM,
+        Rest::Bottom,
+        Some(cap),
+    )]);
+    let text = "GET r0, ctx.self, #3; SUB r1, r0, #1; MAX r1, r1, #0; SET_OP s1, s1, #0; \
+        LOAD r4, #0; LOAD r2, #256; MUL r2, r2, #256; ADD r2, r2, #1; \
+        TAKE_TOP s0, ctx.controller, r2; FOR_EACH_IN r3, s0, #19; TEST r4, #0, r3; \
+        MOVE r3, #5, #0; SET_ADD s1, r3, #0; JUMP_IF_NOT r4, #8; GET r4, r3, #3; \
+        SET_ADD s0, r3, #0; CHOOSE_MAY r2, ctx.controller; JUMP_IF_NOT r2, #19; \
+        CAST s0, #1, r1; MOVE_SET s1, #1024, #0; RET";
+    assert_eq!(ops_of(&b), want(text));
+}
+
+/// CR 702.85a: the bottom takes a found card only beside a cast and with the
+/// rest on the bottom too.
+#[test]
+fn a_bottom_destination_needs_a_cast_and_the_rest_on_the_bottom() {
+    assert_eq!(
+        refusal(reveal(PlayerRef::You, BOTTOM, Rest::Bottom, None)),
+        "engine:reveal until cast destination"
+    );
+    assert_eq!(
+        refusal(reveal(
+            PlayerRef::You,
+            BOTTOM,
+            Rest::Exile,
+            Some(Value::Fixed(3))
+        )),
+        "engine:reveal until cast destination"
+    );
 }
 
 /// CR 701.20a, 118.9: the rest stay in exile: no last move.

@@ -1,0 +1,67 @@
+# CR 702.85a with 608.2h: cascade's trigger reads "this spell's mana value"
+# as it resolves; once the spell has left the stack, the trigger uses the
+# spell as it last existed. The real 2/2 artifact creature (Oracle id
+# 2afbaa9a-c171-4a8b-90f3-5250d8498356, mana value 3, cascade) is cast and a
+# second seat counters it with a real "counter target spell" instant (Oracle
+# id cc187110-1148-4090-bbb8-e205694a39f5) above the cascade trigger. The
+# trigger still exiles down to the vanilla mana value 2 creature (Oracle id
+# 008290c2-499d-425b-9a6c-c4aeb47c33ff) and casts it; the vanilla mana value 3
+# creature (Oracle id 03ce2235-50d9-4f67-b588-166b9b37c664) on top is passed
+# over and goes to the bottom. Four seats.
+scenario a-real-countered-cascade-spell-still-cascades-by-its-last-mana-value
+cites 702.85a
+source cr-rule 702.85a
+seats 4
+format commander
+tag keyword trigger zone decision oracle multiplayer
+def "Cascade Beast" oracle 2afbaa9a-c171-4a8b-90f3-5250d8498356
+def "Plain Denial" oracle cc187110-1148-4090-bbb8-e205694a39f5
+def "Tall Elk" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+def "Quick Fox" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 hand "Cascade Beast" as @beast
+mana p1 {1}{G}{U}
+card p2 hand "Plain Denial" as @deny
+mana p2 {U}{U}
+card p1 library "Tall Elk" as @elk
+card p1 library "Quick Fox" as @fox
+card p1 library "Tall Elk" as @rest
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @beast
+p1 pass
+p2 cast @deny target @beast
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @beast graveyard
+zone @deny graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+zone @elk exile
+zone @fox exile
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @fox stack
+count p1 exile 0
+library p1 @rest @elk

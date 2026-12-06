@@ -1,6 +1,7 @@
 //! Keyword mechanics that expand into a triggered ability the compiler
 //! already takes (02 "Keyword expansion"): For Mirrodin! (CR 702.163a), job
-//! select (702.182a), fabricate (702.123a) and mentor (702.134a). Each wrong-compile branch sits behind `gx_front::toggle` for
+//! select (702.182a), fabricate (702.123a), mentor (702.134a) and, in
+//! [`cascade`], cascade (702.85a). Each wrong-compile branch sits behind `gx_front::toggle` for
 //! the scenario mutants (`cr_compile_kw3`).
 
 use super::{Refusal, args, kind, null};
@@ -14,17 +15,19 @@ use gx_ir::flow::Cond;
 use gx_ir::tokens::{CreateTokens, TokenFace};
 use gx_ir::value::{Cmp, Value as Num};
 
+pub mod cascade;
 pub mod kw4;
 pub mod unearth;
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 6] = [
+pub const MECHANICS: [&str; 7] = [
     "ForMirrodin",
     "JobSelect",
     "Fabricate",
     "Mentor",
     "Bushido",
     "Riot",
+    "Cascade",
 ];
 
 /// The lowering of mechanic `name` (`x` is the node's `args`), or `None`
@@ -57,7 +60,9 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         "Riot" => return riot::mechanic(name, x),
         "Fabricate" if plain => amount(x).map(fabricate).ok_or_else(refused),
         "Mentor" if unit => Ok(mentor()),
-        "ForMirrodin" | "JobSelect" | "Fabricate" | "Mentor" => Err(refused()),
+        // CR 702.85a: the spell's own cast trigger.
+        "Cascade" if unit => Ok(cascade::cascade()),
+        "ForMirrodin" | "JobSelect" | "Fabricate" | "Mentor" | "Cascade" => Err(refused()),
         _ => return kw4::mechanic(name, x).or_else(|| unearth::mechanic(name, x)),
     })
 }
