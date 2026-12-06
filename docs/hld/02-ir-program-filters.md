@@ -83,16 +83,7 @@ residual routine and its read-sets.
 
 ### Data
 
-```mermaid
-classDiagram
-  CardDefinition "1" *-- "1..8" Face
-  Face "1" *-- "*" AbilityRec
-  AbilityRec --> Routine
-  AbilityRec --> FilterRec
-  FilterRec "1" *-- "1..4" Clause
-  FilterRec --> Routine : residual
-  Routine "1" *-- "*" Op
-```
+![Record containment: a card definition holds faces, a face holds ability records, a filter record holds clauses and a routine holds ops.](img/02-card-def-records.svg)
 
 The class diagram shows relationships only; every record's bytes are below.
 This doc is the single owner of the signature layout and of `Face` (D9);
@@ -186,20 +177,7 @@ number for an appended variant; they name the pull request or the lane.
 
 **Filter compile** (`gx-compile::filter`), once per filter:
 
-```mermaid
-flowchart TB
-  A[("IR filter tree")] --> B["negation normal form"]
-  B --> C{"at most 4 clauses?"}
-  C -- no --> R1["shared atoms only"]
-  C -- yes --> D["classify each literal"]
-  D --> E["signature atom"]
-  D --> F["residual atom"]
-  E --> G["mask, want, patch"]
-  F --> H["residual routine"]
-  G & H --> I["read-sets"]
-  R1 --> I
-  I --> O[("FilterRec, Clauses")]
-```
+![Filter compile: negation normal form, at most four clauses, signature and residual atoms, read-sets.](img/02-filter-compile.svg)
 
 A signature atom is a bit, a polarity and an optional context patch; a
 contradictory clause is dropped. Residual atoms become one routine that reads
@@ -334,17 +312,7 @@ compare. Three readings of the design above:
 
 **Subtypes in faces and filters** (CR 205.3, 613.1d). Three places, one id space:
 
-```mermaid
-flowchart LR
-  T[("compiler table<br/>name to id, from 1")]:::key --> F["face cells<br/>Program::subtypes, 4 x u16"]
-  T --> A["filter atom SUBTYPE<br/>EQ has, NE lacks"]
-  F --> C{"chars entry flag<br/>SUBTYPES set?"}
-  L["layer-4 part<br/>AddSubtypes, RemoveSubtypes, SetSubtypes"] --> E["entry's 4 cells<br/>+ flag"]
-  E --> C
-  C -- yes --> K["entry cells"]
-  C -- no --> FC["face cells via the copy value"]
-  K & FC --> A
-```
+![Subtype test: face cells or the chars entry cells, chosen by the SUBTYPES flag, feed the filter atom.](img/02-subtype-cells.svg)
 
 - **Ids.** `gx_compile::filter::Subtypes` numbers the card data's own subtype
   words from 1 in the order the program's cards first name them; one table per
@@ -588,17 +556,7 @@ fixed op pattern. Cost is linear in IR nodes; no op runs at compile time.
 A condition, a "you may" and an intervening "if" lower to `gx-ir::flow::Cond`
 and three effects, and compile inline: no condition routine, no `CALL`.
 
-```mermaid
-flowchart LR
-  C["If's Cond"] --> T["test into rD"]:::key
-  M["May"] --> Q["CHOOSE_MAY into rD"]
-  T --> J{"rD is 1?"}
-  Q --> J
-  J -->|yes| S["then, or the steps"]
-  J -->|no| O["otherwise, or skip"]
-  V["Intervening"] --> T
-  V --> R[("trigger row Cond")]
-```
+![If, May and Intervening tests all land in register rD, which selects the then or otherwise branch.](img/02-if-may-test.svg)
 
 <details>
 <summary>Full numbers: flow shapes, 8 rows</summary>
@@ -695,14 +653,7 @@ knows the keyword exists.
 census prints `census: mechanic <name> <refused> <only gap>`
 (`gx-compile/tests/census_mech.rs`).
 
-```mermaid
-flowchart LR
-  N["mechanic node"] --> A{"engine reads a face byte or bit?"}
-  A -- yes --> K["(a) parameterised Keyword: protection, landwalk, enchant, equip, fortify, devoid"]
-  A -- no --> B{"an ability the compiler takes?"}
-  B -- yes --> X["(b) expanded in the front end: outlast"]
-  B -- no --> C["(c) refused: engine:mechanic NAME"]
-```
+![Triage of a mechanic node: a parameterised keyword, expanded in the front end, or refused.](img/02-mechanic-triage.svg)
 
 - **(a)** `Keyword` carries the parameter; `gx-compile::mech` sets the bit and
   the face bytes of `Row::mech` (`attach`, `enchant`, `protection`,
@@ -891,18 +842,7 @@ table holds every face the CR treats as a set of characteristics.
 
 **Mana-ability bit** (`gx-compile::routine`), once per activated ability:
 
-```mermaid
-flowchart LR
-  A[("ability IR")] --> T{"target slot?"}
-  T -- no --> M{"ADD_MANA op?"}
-  M -- yes --> L{"loyalty cost part?"}
-  L -- no --> Z{"library move in<br/>cost or ops?"}
-  Z -- no --> S["bit set"]
-  T -- yes --> C["bit clear"]
-  M -- no --> C
-  L -- yes --> C
-  Z -- yes --> C
-```
+![Decision chain that sets or clears the ability's bit: target slot, ADD_MANA, loyalty cost, library move.](img/02-target-bit.svg)
 
 The library test is a scan of the cost parts and the routine's ops, including
 the branches of its own self-replacement steps, for a move whose source or
@@ -949,16 +889,7 @@ refuses `engine:set in a mana ability`. Every fold that bumps a slot's
 incarnation clears that slot's bit in every set register (CR 400.7), except the
 **collect register** of the op now running, where it sets the bit (400.7j).
 
-```mermaid
-flowchart LR
-  OP["set-producing op"] --> CL["clear dst,<br/>collect = dst"]
-  CL --> ACT["act: batch b"]
-  ACT --> FO["fold bumps<br/>slot s"]
-  FO --> Q{"collect register,<br/>batch b?"}
-  Q -->|yes| ST["set bit s"]
-  Q -->|no| CR["clear bit s"]
-  ST & CR --> UR[("UndoRec if<br/>under a mark")]
-```
+![A set-producing op clears the destination, the fold bumps a slot and sets or clears its bit; an UndoRec is kept under a mark.](img/02-set-bit-fold.svg)
 
 **Measured demand.** Over the 57,463 abilities of the 31,597-card Commander
 pool (face release `faces-oracle-20261126100203-s229-g0.8.0-r1`), 3,959
@@ -1074,13 +1005,7 @@ engine walks the seats in turn order from the active player (101.4), skips a sea
 that has left the game (800.4a), and a body that suspends on a question resumes
 at the next seat after the answer (the register is frame state).
 
-```mermaid
-flowchart LR
-  F["FOR_EACH_SEAT s, set"] --> B["body: Bound(k) reads s"]
-  B --> N["NEXT: the next seat<br/>after s, from the active player"]
-  N -->|seat left| B
-  N -->|none| E["after the loop"]
-```
+![FOR_EACH_SEAT loops its body over seats using NEXT until no seat is left.](img/02-for-each-seat.svg)
 
 | Player set of the card | Seat set of the loop |
 |---|---|
@@ -1103,20 +1028,7 @@ parses this table and fails when the two differ in a name, an opcode, an
 operand slot, a read facet or an emitted kind. Opcodes are frozen and
 append-only, like 03's event kinds (D5, D24).
 
-```mermaid
-flowchart LR
-  OP[("op, 8 B")] --> OC["opcode u8"]
-  OC --> ROW[("op table row")]
-  OP --> MD["modes: 2 bits<br/>per operand"]
-  MD --> R["register<br/>frame value"]
-  MD --> I["immediate<br/>u16"]
-  MD --> K["constant<br/>pool entry"]
-  MD --> X["context slot"]
-  ROW --> SL{"slot accepts<br/>mode?"}
-  R & I & K & X --> SL
-  SL -->|yes| EX["exec runs op"]
-  SL -->|no| BAD[["load check fails"]]
-```
+![An 8-byte op has an opcode and 2-bit operand modes; the op table row decides whether a slot accepts the mode.](img/02-operand-modes.svg)
 
 The opcode picks the row; the row names each operand's **operand slot**; the
 two mode bits per operand say where the value comes from. `modes` bits 0 to 1
@@ -1177,18 +1089,7 @@ reads `INCARNATION`, because the register is resolved first ([01](01-store-ident
 A `dst` operand also emits `FrameSet`, because registers live in the frame
 ([03](03-events-journal.md), journalled by `Full` only, D17).
 
-```mermaid
-flowchart LR
-  subgraph used["used: 0x00 to 0x9F"]
-    G0["control 0x00"] --> G1["register 0x10"] --> G2["query 0x20"]
-    G2 --> G3["choice 0x30"] --> G4["zone 0x40"] --> G5["status 0x60"]
-    G5 --> G6["amount 0x70"] --> G7["effect 0x80"] --> G8["turn 0x90"]
-  end
-  subgraph free["free: 0xA0 to 0xFF"]
-    F0["ordinary growth"]
-  end
-  used --> free
-```
+![Op group ranges: nine used groups from 0x00 to 0x9F, free space from 0xA0 to 0xFF.](img/02-opcode-groups.svg)
 
 Each **op group** owns a range; a free opcode inside a range goes to that op
 group first, then 0xA0 to 0xFF. The blocks once held at 0xC0 to 0xFF for the
@@ -1518,23 +1419,7 @@ last-known fallback. Nothing is added to the store, the frames or the event kind
 
 <div class="stats"><div class="stat"><span class="stat-q">Event references</span><span class="stat-v">1,028</span><span class="stat-u">cards in all 117 lists, the last blocker of 46</span></div><div class="stat"><span class="stat-q">Object properties</span><span class="stat-v">556</span><span class="stat-u">cards in all 117 lists, the last blocker of 31</span></div><div class="stat"><span class="stat-q">New bytes</span><span class="stat-v">0</span><span class="stat-u">store, frame or event; no allocation (D2)</span></div></div>
 
-```mermaid
-flowchart TB
-  subgraph T["trigger batch"]
-    EV[("event row")] --> PR[("pending row")]
-  end
-  subgraph S["waiting on the stack"]
-    AO[("ability object<br/>event words")]
-  end
-  subgraph R["resolution"]
-    CX["ctx.event_a, b, n"]:::key
-    OP["earlier moving op"] --> RG[("receipt register<br/>or set")]
-    CX & RG --> G{"GET: object live?"}
-    G -->|yes| CH[("chars")]
-    G -->|no| LK[("held LKI row")]
-  end
-  PR -->|"TriggerPut"| AO --> CX
-```
+![Event data flows from the trigger batch to the stack object to ctx at resolution, where GET reads chars or a held LKI row.](img/02-event-receipts.svg)
 
 The event words travel with the ability object from its pending row (CR 603.2,
 603.3a). Receipts are what the op catalogue already writes: a zone op's new ObjRef
@@ -1582,31 +1467,7 @@ subject into `counters[0]` and `amount | (seat + 1) << 16` into `counters[1]`;
 `counters[2]` stays 0, kept for a second event object. The `Resolve` handler fills
 the context slots from them at every entry, as it fills `ctx.x` from `cast_x`.
 
-```mermaid
-flowchart LR
-  subgraph P["pending row, 24 B"]
-    SU[("subject")]
-    AM[("amount")]
-    SE[("seat, reserve byte")]:::key
-    PL[("two LKI rows")]
-  end
-  subgraph O["ability object slot"]
-    C0[("counters[0]")]
-    C1[("counters[1]")]
-    CF[("cast_x, cast_flags")]
-  end
-  subgraph F["Resolve entry"]
-    EA["ctx.event_a"]
-    EB["ctx.event_b"]
-    EN["ctx.event_n"]
-    HL["held LKI rows"]
-  end
-  SU --> C0 --> EA
-  AM --> C1 --> EN
-  SE --> C1
-  C1 --> EB
-  PL --> CF --> HL
-```
+![Pending row fields carried through the ability object slot into the Resolve entry.](img/02-pending-row-fields.svg)
 
 A spell or an activated ability gets `ctx.event_a` 0 (no object resolves), `ctx.event_b`
 0xFF (past every seat, so seat ops skip) and `ctx.event_n` 0. A look-back trigger's
@@ -1635,23 +1496,7 @@ the `AddCounters` fold refuses one.
 (CR 603.10, 608.2h, 113.7a). After is the object a move made; Before is the object as
 it was. Last-known information covers the object that is gone when the routine reads it.
 
-```mermaid
-flowchart TB
-  subgraph B["trigger batch, phase 2"]
-    PB[("pre-batch chars")] --> LC["LKI copy"]
-  end
-  subgraph W["waiting on the stack"]
-    LV{"source or subject<br/>leaves?"} -->|yes| HC["holder capture"]
-  end
-  subgraph R["resolution, in op order"]
-    RA["read-ahead: Before"] --> MV["moving op"]
-    MV --> AF[("collect: After")]
-    Q{"object live?"} -->|yes| CH[("current chars")]
-    Q -->|no| LK[("held LKI row")]:::key
-  end
-  LC --> LK
-  HC --> LK
-```
+![How a held LKI row is made: trigger batch copy or holder capture, then read at resolution when the object is not live.](img/02-lki-hold.svg)
 
 - **After** (316): a zone op writes the new ObjRef back into its register, `CREATE_TOKEN`
   writes `dst`, a set op collects ([Set registers](#set-registers)); the rest of the
@@ -1897,16 +1742,7 @@ The rule map rows stay in the 701 rules docs; this table only names the ops.
 
 ### Incremental behaviour
 
-```mermaid
-stateDiagram-v2
-  [*] --> Clean
-  Clean --> Stale: self facet written
-  Clean --> Stale: chars field changed
-  Clean --> Stale: context generation moved
-  Stale --> Clean: derive re-tests
-  Clean --> Gone: incarnation changes
-  Gone --> [*]
-```
+![Memo entry states Clean, Stale and Gone and the events that move between them.](img/02-entry-clean-stale.svg)
 
 An entry goes stale when `emit` writes a facet in its `self_reads` for that
 object, when `derive` reports a change to a field in its `chars_reads`, or when
@@ -2053,22 +1889,7 @@ and
 gaussian's 120 is a target, not a count. A larger vocabulary is not better: the
 op set must be small enough that `verify` and the scenarios cover every op.
 
-```mermaid
-flowchart LR
-  subgraph gorge
-    g1[("Forge script lines")] --> g2["cards.SA records"] --> g3["handlers by APICode"]
-  end
-  subgraph Forge
-    f1[("card script")] --> f2["AbilityFactory"] --> f3["SpellAbility, ApiType"]
-    f2 --> f4[("Valid strings")]
-  end
-  subgraph XMage
-    x1[("Java class per card")] --> x2["CardImpl constructor"] --> x3["Effects, Filters, Predicates"]
-  end
-  subgraph phase.rs
-    p1[("Oracle text")] --> p2["phase-parser"] --> p3[("phase-ast enums")] --> p4["run-time tree walk"]
-  end
-```
+![How four engines get from card text to behaviour: gorge, Forge, XMage and phase.rs.](img/02-other-engines.svg)
 
 gorge's `cards.SA` record is an API name plus a parameter map. Forge's `Valid`
 strings are read by `CardProperty` on every test. XMage's constructor adds
