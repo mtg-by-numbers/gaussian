@@ -462,13 +462,7 @@ one slot and rebuilds nothing else. An action that a replacement changed
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "gorge status of CR 703 and 704 ids (61 ids)"
-  x-axis ["follows", "partial", "not-impl", "n/a", "no row"]
-  y-axis "rule ids" 0 --> 50
-  bar [45, 5, 4, 5, 2]
-```
+![One square per gorge rule id over CR 703 and 704, coloured by status.](img/09-gorge-cr703-704.svg)
 
 | Engine | Where | Approach | Rescans every permanent each time? | Verdict | Evidence |
 |---|---|---|---|---|---|

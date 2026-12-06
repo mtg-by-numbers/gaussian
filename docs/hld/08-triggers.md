@@ -698,13 +698,7 @@ relinks for that slot.
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "gorge status of CR 603 ids (48 ids)"
-  x-axis ["follows", "partial", "deviates", "not-impl", "unknown", "no row"]
-  y-axis "rule ids" 0 --> 30
-  bar [27, 8, 1, 1, 10, 1]
-```
+![One square per gorge rule id over CR 603, coloured by status.](img/08-gorge-cr603.svg)
 
 | Engine | Where | Approach | Verdict | Evidence |
 |---|---|---|---|---|

@@ -739,13 +739,7 @@ tested commanders). **Slots** costs O(sources + S/64) and never O(S);
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "gorge status of CR 614, 615, 616 ids (64 ids)"
-  x-axis ["follows", "partial", "not-impl", "unknown", "no row"]
-  y-axis "rule ids" 0 --> 40
-  bar [38, 6, 2, 15, 3]
-```
+![One square per gorge rule id over CR 614 to 616, coloured by status.](img/07-gorge-cr614.svg)
 
 | Engine | Where | Approach | Verdict | Evidence |
 |---|---|---|---|---|

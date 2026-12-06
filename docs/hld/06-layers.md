@@ -1133,13 +1133,7 @@ within one store.
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "Layers ordered by dependency, of 10"
-  x-axis ["gaussian", "phase.rs", "Forge", "XMage", "gorge"]
-  y-axis "layers" 0 --> 10
-  bar [10, 8, 7, 4, 2]
-```
+![Layers ordered by dependency in each engine, gaussian highlighted.](img/06-layers-ordered.svg)
 
 Layers and sublayers counted: 1a, 2, 3, 4, 5, 6, 7a, 7b, 7c, 7d (the ten that
 can hold two effects). phase.rs omits colour and switch
@@ -1148,13 +1142,7 @@ Forge omits colour, modify and switch
 ([`CONTINUOUS_LAYERS_WITH_DEPENDENCY`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/staticability/StaticAbilityLayer.java#L47));
 XMage orders layers 3 to 6; gorge orders layers 4 and 6.
 
-```mermaid
-xychart-beta
-  title "gorge coverage: rows that follow, percent"
-  x-axis ["604", "611", "612", "613"]
-  y-axis "percent" 0 --> 100
-  bar [75, 69, 45, 54]
-```
+![gorge rows by layer rule group, coloured by status.](img/06-gorge-layer-groups.svg)
 
 | Group | Rows | Follow |
 |---|---:|---:|

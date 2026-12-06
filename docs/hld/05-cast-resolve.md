@@ -1419,7 +1419,7 @@ equals a listing from nothing.
 - In debug builds every hit is checked: the three listings run again with the
   memo off into a local buffer and the codes must be equal; every cached `Supply`
   read is compared with a fresh walk.
-- `crates/gx-bench/tests/listing_memo_oracle.rs` plays the two four-seat
+- `crates/gx-bench/tests/listing_memo_oracle.rs` (planned, IL11: not in the tree at b0efcfb2f) plays the two four-seat
   Commander games of `policy_cost::verify` (a heuristic and a random one) and
   the Commander search sims, which fork and roll back, with the all-seat switch on:
   at every priority pose, every seat whose entries the key calls valid is listed
@@ -1759,7 +1759,7 @@ The order is the code order a fresh listing uses. What no record covers is in
 
 - **Every listing, in debug builds and tests**: the seat is listed again from
   nothing with the entries off, into a local buffer, and the two lists must be
-  equal code for code. `listing_memo_oracle` (IL11) runs this at every priority
+  equal code for code. `listing_memo_oracle` (IL11, planned) runs this at every priority
   pose of the two Commander games and the search sims, which fork and roll back.
 - **Registered mutants**, one per record kind, each caught by that check: no
   card record on `Draw`; no mana record on `Tap`; no source record on a
@@ -1939,13 +1939,7 @@ gorge coverage statuses for CR 601, 602, 605 to 608 (`refs.py --stats 6`):
 
 </details>
 
-```mermaid
-xychart-beta
-  title "gorge ids followed, share of group (percent)"
-  x-axis ["601", "602", "605", "606", "607", "608"]
-  y-axis "percent" 0 --> 100
-  bar [60, 82, 83, 100, 17, 86]
-```
+![gorge status by CR group for casting and resolving; linked abilities are the weakest group.](img/05-gorge-ids-followed.svg)
 
 Linked abilities (607) are gorge's weakest group: 4 of 23 ids follow.
 

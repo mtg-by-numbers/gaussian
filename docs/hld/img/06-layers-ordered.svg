@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="g2" viewBox="0 0 720 232" width="720" height="232" role="img" aria-label="Layers ordered by dependency, of ten: gaussian 10, phase.rs 8, Forge 7, XMage 4, gorge 2"><title>Layers ordered by dependency, of the 10 that can hold two effects</title><style>.g2 text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.g2 .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.g2 .b{font-weight:600;font-size:13px}.g2 .s{font-weight:600}.g2 .wt{fill:#fff;font-size:12px;font-weight:700}.g2 .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.g2 .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.g2 .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.g2 .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.g2 .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.g2 .ah{fill:var(--svg-muted,#5d6570)}.g2 .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.g2 .ar{fill:#c9432c}.g2 .tr{fill:#c9432c;font-size:11px}.g2 .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.g2 .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.g2 .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.g2 .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.g2 .c1{fill:#2f6fd6}.g2 .c2{fill:#1f8a4c}.g2 .c3{fill:#b07d00}.g2 .c4{fill:#c9432c}.g2 .c5{fill:var(--svg-fg,#1c2128)}.g2 .g{fill:var(--svg-muted,#5d6570)}.g2 .a{fill:var(--svg-accent,#0b6e69)}.g2 .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.g2 .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.g2 .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.g2 .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.g2 .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.g2 .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.g2 .k3{stroke:#b07d00;stroke-width:2;fill:none}.g2 .k4{stroke:#c9432c;stroke-width:2;fill:none}.g2 .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.g2 .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.g2 .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.g2 .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.g2 .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.g2 .h1{stroke:#2f6fd6}.g2 .h2{stroke:#1f8a4c}.g2 .h3{stroke:#b07d00}.g2 .h4{stroke:#c9432c}.g2 .sm{font-size:10px}.g2 .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.g2 text{fill:#dde2e7}.g2 .mu{fill:#9aa3ad}.g2 .st{fill:#1c2126;stroke:#353c43}.g2 .ok{fill:#15302e;stroke:#5ec4bc}.g2 .lv{fill:#33280f}.g2 .q{fill:#33280f}.g2 .ln{stroke:#9aa3ad}.g2 .ah{fill:#9aa3ad}.g2 .axis{stroke:#353c43}.g2 .sep{stroke:#353c43}.g2 .null{stroke:#9aa3ad}.g2 .ci{stroke:#dde2e7}.g2 .c5{fill:#dde2e7}.g2 .g{fill:#9aa3ad}.g2 .a{fill:#5ec4bc}.g2 .gl{fill:#3a424a}.g2 .wt{fill:#fff}.g2 .pl{stroke:#9aa3ad}.g2 .ch{fill:#14181c;stroke:#353c43}.g2 .dl{stroke:#5ec4bc}.g2 .hol{fill:#14181c}.g2 .t1{fill:#1a2a45}.g2 .t2{fill:#16301f}.g2 .t3{fill:#33280f}.g2 .t4{fill:#3a1d17}.g2 .cl{fill:#9aa3ad}}.g2 .w-f{fill:#1f8a4c}.g2 .w-p{fill:#b07d00}.g2 .w-d{fill:var(--svg-bg,#ffffff);stroke:#c9432c;stroke-width:2}.g2 .w-n{fill:#c9432c}.g2 .w-u{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 45%,var(--svg-bg,#ffffff))}.g2 .w-x{fill:var(--svg-bg,#ffffff);stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:3 2}.g2 .w-r{fill:var(--svg-bg,#ffffff);stroke:var(--svg-muted,#5d6570);stroke-width:1.5}.g2 .sl{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.g2 .hi{fill:#2f6fd6}.g2 .lo{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 55%,var(--svg-bg,#ffffff))}.g2 .gd{stroke:var(--svg-rule,#dedbd4);stroke-width:1;stroke-dasharray:2 3}.g2 .hi-t{font-weight:700}@media (prefers-color-scheme: dark){.g2 .w-d{fill:#14181c}.g2 .w-x{fill:#14181c}.g2 .w-r{fill:#14181c}.g2 .w-u{fill:#4a525a}.g2 .lo{fill:#6b747d}.g2 .gd{stroke:#353c43}.g2 .sl{stroke:#4a525a}}</style>
+<defs><marker id="g2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="g2-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="20" y="18">Layers ordered by dependency, of the 10 that can hold two effects</text>
+<line class="gd" x1="110.0" y1="32" x2="110.0" y2="182"/>
+<text class="mu" x="110" y="196" text-anchor="middle">0</text>
+<line class="gd" x1="198.0" y1="32" x2="198.0" y2="182"/>
+<text class="mu" x="198" y="196" text-anchor="middle">2</text>
+<line class="gd" x1="286.0" y1="32" x2="286.0" y2="182"/>
+<text class="mu" x="286" y="196" text-anchor="middle">4</text>
+<line class="gd" x1="374.0" y1="32" x2="374.0" y2="182"/>
+<text class="mu" x="374" y="196" text-anchor="middle">6</text>
+<line class="gd" x1="462.0" y1="32" x2="462.0" y2="182"/>
+<text class="mu" x="462" y="196" text-anchor="middle">8</text>
+<line class="gd" x1="550.0" y1="32" x2="550.0" y2="182"/>
+<text class="mu" x="550" y="196" text-anchor="middle">10</text>
+<text class="mu" x="550" y="18" text-anchor="end">layers</text>
+<text class="s" x="98" y="56" text-anchor="end">gaussian</text>
+<line class="sl" x1="110" y1="52" x2="550.0" y2="52"/>
+<circle class="hi" cx="550.0" cy="52" r="7"/>
+<text class="mu" x="562" y="56">10</text>
+<text x="98" y="86" text-anchor="end">phase.rs</text>
+<line class="sl" x1="110" y1="82" x2="462.0" y2="82"/>
+<circle class="lo" cx="462.0" cy="82" r="7"/>
+<text class="mu" x="474" y="86">8</text>
+<text x="98" y="116" text-anchor="end">Forge</text>
+<line class="sl" x1="110" y1="112" x2="418.0" y2="112"/>
+<circle class="lo" cx="418.0" cy="112" r="7"/>
+<text class="mu" x="430" y="116">7</text>
+<text x="98" y="146" text-anchor="end">XMage</text>
+<line class="sl" x1="110" y1="142" x2="286.0" y2="142"/>
+<circle class="lo" cx="286.0" cy="142" r="7"/>
+<text class="mu" x="298" y="146">4</text>
+<text x="98" y="176" text-anchor="end">gorge</text>
+<line class="sl" x1="110" y1="172" x2="198.0" y2="172"/>
+<circle class="lo" cx="198.0" cy="172" r="7"/>
+<text class="mu" x="210" y="176">2</text>
+<text class="mu" x="20" y="222">blue: gaussian; grey: reference engines</text>
+</svg>
