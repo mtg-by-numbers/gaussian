@@ -714,7 +714,7 @@ def run_cmdr_callgrind_section(bin_path, lo, hi, timeout_s):
             ]
             # Preserve GX_ORACLE_DIR / HOME so card data resolves.
             env = dict(R.MEASURE_ENV)
-            for k in ("HOME", "GX_ORACLE_DIR", "GX_CARD_DATA"):
+            for k in ("HOME", "GX_ORACLE_DIR"):
                 if k in os.environ:
                     env[k] = os.environ[k]
             p = subprocess.run(cmd, capture_output=True, text=True, cwd=tmp, env=env, timeout=timeout_s)

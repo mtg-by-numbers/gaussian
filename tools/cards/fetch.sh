@@ -3,7 +3,7 @@
 # .cards/oracle-grammar (gitignored; the front end, `real_game` and the search-sim bench rows read it).
 #
 #   tools/cards/fetch.sh            # fetch if missing, verify, link
-#   GX_CARD_DATA=/dir tools/cards/fetch.sh   # the cache directory (default ~/.cache/gaussian/oracle-grammar/<tag>)
+#   GX_ORACLE_DIR=/dir tools/cards/fetch.sh  # the cache directory (default ~/.cache/gaussian/oracle-grammar/<tag>)
 #
 # One pin, in crates/gx-front/src/ogram.rs (TAG, SCHEMA_SHA256; the schema's commit is
 # [oracle_grammar] in tools/spike/pins.toml). The release's files are downloaded to a temp
@@ -23,7 +23,11 @@ PIN=$(sed -n '/^\[oracle_grammar\]/,/^\[/{s/^sha = "\(.*\)"/\1/p}' "$ROOT/tools/
 [ -n "$TAG" ] && [ -n "$SCHEMA_VERSION" ] && [ -n "$SCHEMA_SHA" ] && [ -n "$SCHEMA_FILE" ] && [ -n "$PIN" ] || { echo "card data: cannot read the pin from $OGRAM or pins.toml" >&2; exit 1; }
 REPO=https://github.com/vishvananda/oracle-grammar
 ASSETS="SHA256SUMS manifest.json faces.jsonl.gz oracle-source.jsonl.gz"
-DEST=${GX_CARD_DATA:-$HOME/.cache/gaussian/oracle-grammar/$TAG}
+if [ -n "${GX_CARD_DATA:-}" ]; then
+  echo "card data: GX_CARD_DATA is deprecated; use GX_ORACLE_DIR (mapped for this release)" >&2
+  : "${GX_ORACLE_DIR:=$GX_CARD_DATA}"
+fi
+DEST=${GX_ORACLE_DIR:-$HOME/.cache/gaussian/oracle-grammar/$TAG}
 
 have() { for f in $ASSETS "$SCHEMA_FILE"; do [ -s "$1/$f" ] || return 1; done; }
 
