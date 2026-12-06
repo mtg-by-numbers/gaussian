@@ -43,10 +43,13 @@ pub const EMB: usize = 32;
 pub const OBJ: usize = OBJECT.len();
 /// A seat row's input to the seat layer.
 pub const SEAT_IN: usize = 224;
-/// Where a seat row's input holds its own pools, the game, the board pools.
-const OWN: usize = 24;
-const GAME_AT: usize = OWN + PLACES * EMB;
-const BOARD: usize = GAME_AT + front::GAME.len();
+/// Where a seat row's input holds its own pools (after its features and 4
+/// zeros), the game's features, and the board pools (to the end).
+pub const OWN: usize = 24;
+/// Where a seat row's input holds the game's features.
+pub const GAME_AT: usize = OWN + PLACES * EMB;
+/// Where a seat row's input holds the board pools.
+pub const BOARD: usize = GAME_AT + front::GAME.len();
 
 /// One dense layer: `k` inputs to `n` outputs, packed weights, `i32`
 /// biases, and the `requant` that brings its sums back to `u7`.
