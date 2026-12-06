@@ -145,5 +145,6 @@ pub(crate) fn found_on_top(n: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     }
     c.library = true;
     t.lines.push(format!("MOVE_SET s0, #{LIBRARY_TOP}, #0"));
+    t.found_live = false;
     Ok(())
 }
