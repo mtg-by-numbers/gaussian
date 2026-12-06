@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Bench-row pins: a number in prose that is a baseline row, kept to the history file.
 
-  python3 tools/bench/pins.py           # rewrite every `now` pin to the current baseline's value
-  python3 tools/bench/pins.py --check   # exit 1 if a pin disagrees with docs/bench/history.json
+  python3 tools/bench/prose_pins.py           # rewrite every `now` pin to the current baseline's value
+  python3 tools/bench/prose_pins.py --check   # exit 1 if a pin disagrees with docs/bench/history.json
 
 A page (any markdown under docs/ but the dated records in docs/reports/ and docs/history/) writes a
 number that is one row of one baseline as

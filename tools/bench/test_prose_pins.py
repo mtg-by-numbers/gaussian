@@ -1,6 +1,6 @@
-"""Bench-row pins in prose follow docs/bench/history.json (tools/bench/pins.py).
+"""Bench-row pins in prose follow docs/bench/history.json (tools/bench/prose_pins.py).
 
-  python3 -m unittest tools/bench/test_pins.py
+  python3 -m unittest tools/bench/test_prose_pins.py
 """
 import os
 import sys
@@ -10,7 +10,7 @@ import unittest.mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import manifest  # noqa: E402
-import pins  # noqa: E402
+import prose_pins as pins  # noqa: E402
 
 BL = [{"commit": "aaaaaaa1111", "rows": {"legal@8": 2300.0, "transition@4": 6768.7, "tree@4": 45088989.1}},
       {"commit": "bbbbbbb2222", "rows": {"legal@8": 2447.0, "transition@4": 6768.7, "tree@4": 45088989.1}}]

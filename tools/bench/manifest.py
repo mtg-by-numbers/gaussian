@@ -333,7 +333,7 @@ def units(text):
     """The page as units of text: (anchor, text, bench-bearing, kind, generated). A paragraph, a list
     item, a table cell (bench-bearing by its own text, its column header or its row label), a chart
     block, a heading. `generated` is True inside a `<!-- gen:... -->` block. A number inside a pin
-    comment pair (tools/bench/pins.py) is read out: `pins.check()` holds it to docs/bench/history.json."""
+    comment pair (tools/bench/prose_pins.py) is read out: `pins.check()` holds it to docs/bench/history.json."""
     lines = PIN.sub(" ", text).splitlines()
     bench = bench_re()
     anchor, out, i, gen = "", [], 0, False

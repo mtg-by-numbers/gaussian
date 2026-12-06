@@ -22,7 +22,6 @@ exist only when the site builds (roadmap_sources.py), and a page that needs one 
 site builds".
 """
 import glob
-import json
 import os
 import re
 import sys
