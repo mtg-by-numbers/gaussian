@@ -1,0 +1,65 @@
+# "Effects that read '[This permanent] enters with . . .' ... are replacement
+# effects" (CR 614.1c). A real creature reads "Raid - this creature enters
+# with a +1/+1 counter on it if you attacked this turn". Cast before its
+# controller attacks it enters with no counter; cast in the second main phase
+# after an attack, it enters with one.
+scenario raid-a-real-creature-enters-with-a-counter-after-an-attack
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag cast combat entry counters oracle
+def "Stand-in Boarder" oracle 4c64feae-95d7-426d-9e42-d3b0841d2054
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Ash Bear" as @bear
+card p1 hand "Stand-in Boarder" as @early
+card p1 hand "Stand-in Boarder" as @late
+mana p1 {R}{2}
+card p1 battlefield "Red Peak" as @m1
+card p1 battlefield "Red Peak" as @m2
+card p1 battlefield "Red Peak" as @m3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1 number 3
+priority p1
+
+# No attack yet this turn: no counter.
+[actions]
+p1 cast @early
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @early battlefield
+new-object @early
+counter @early +1/+1 0
+
+# After an attack this turn: one counter.
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+p1 pass-to p1 main2
+p1 activate @m1
+p1 activate @m2
+p1 activate @m3
+p1 cast @late
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @late battlefield
+new-object @late
+counter @late +1/+1 1

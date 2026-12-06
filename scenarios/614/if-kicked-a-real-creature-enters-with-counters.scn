@@ -1,0 +1,50 @@
+# "Effects that read '[This permanent] enters with . . .' ... are replacement
+# effects" (CR 614.1c). A real creature with kicker reads "if this creature was
+# kicked, it enters with two +1/+1 counters on it"; "if a spell's controller
+# declares the intention to pay any of that spell's kicker costs, that spell
+# has been 'kicked'" (CR 702.33d). Cast without the kicker it enters with no
+# counters; cast with it, it enters with two.
+scenario if-kicked-a-real-creature-enters-with-counters
+cites 614.1c 702.33d
+source cr-rule 614.1c
+seats 4
+format commander
+tag cast kicker entry counters oracle
+def "Stand-in Herd" oracle e5481431-c952-4ad9-94fe-355076ef632b
+
+[setup]
+card p1 hand "Stand-in Herd" as @plain
+card p1 hand "Stand-in Herd" as @kicked
+mana p1 {G}{G}{G}{4}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Not kicked: the condition fails as it enters, so no counters.
+[actions]
+p1 cast @plain kick 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @plain battlefield
+new-object @plain
+counter @plain +1/+1 0
+
+# Kicked: it enters with two +1/+1 counters.
+[actions]
+p1 cast @kicked kick 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @kicked battlefield
+new-object @kicked
+counter @kicked +1/+1 2

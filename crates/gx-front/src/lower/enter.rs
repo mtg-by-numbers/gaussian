@@ -10,8 +10,11 @@
 //!
 //! A body that is one `If` whose `then` only sets it tapped and that has no
 //! `otherwise` ("enters tapped unless you control ...", CR 614.1c, 608.2c)
-//! lowers its condition with `flow::condition` into `Entry::tapped_if`; any
-//! other `If` refuses `shape:enter condition`.
+//! lowers its condition with `flow::condition` into `Entry::tapped_if`. One
+//! whose `then` only adds counters ("if it was kicked, it enters with two
+//! +1/+1 counters", CR 702.33d; "raid: if you attacked this turn", CR 508.1)
+//! lowers each amount to [`Num::When`] of the condition. Any other `If`
+//! refuses `shape:enter condition`.
 //!
 //! A `Replacement` whose `active` is `Battlefield`, whose event is `Enter` of
 //! objects other than `SameObject(Source)`, and whose body is one `Effect`
@@ -67,7 +70,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "enter/4";
+pub const VERSION: &str = "enter/5";
 
 /// The ability a `Replacement` ability's arguments `x` lower to, or `None`
 /// for today's `Ability::Replacement` refusal (`super::ability::ability`).
@@ -261,18 +264,55 @@ fn conditional(a: &Value) -> Result<Entry, Refusal> {
     }
     let mut then = Entry::default();
     body(list("then"), &mut then)?;
-    if !then.tapped
-        || !then.counters.is_empty()
-        || then.tapped_if.is_some()
-        || then.choose.is_some()
-    {
+    if then.tapped_if.is_some() || then.choose.is_some() || !then.grants.is_empty() {
         return Err(shape("enter condition"));
     }
     let c = a.get("condition").ok_or_else(|| shape("enter condition"))?;
-    Ok(Entry {
-        tapped_if: Some(flow::condition(c)?),
-        ..Entry::default()
-    })
+    match (then.tapped, then.counters.is_empty()) {
+        (true, true) => Ok(Entry {
+            tapped_if: Some(flow::condition(c)?),
+            ..Entry::default()
+        }),
+        // CR 614.1c, 608.2c: "if it was kicked, it enters with two +1/+1
+        // counters": each amount is the number when the condition holds as
+        // it enters, else 0 (CR 614.12).
+        (false, false) => {
+            let cond = flow::condition(&subject_is_you(c))?;
+            let counters = then
+                .counters
+                .into_iter()
+                .map(|(k, n)| (k, Num::When(Box::new(cond.clone()), Box::new(n))))
+                .collect();
+            Ok(Entry {
+                counters,
+                ..Entry::default()
+            })
+        }
+        _ => Err(shape("enter condition")),
+    }
+}
+
+/// `v` with every `ControllerOf(EventSubject)` read as `AbilityController`:
+/// in a permanent's own entry the event's subject is the permanent itself,
+/// and the controller it enters under is the entry's "you" (CR 614.12:
+/// "if you attacked this turn" is spelled as the entering object's
+/// controller's attack history).
+fn subject_is_you(v: &Value) -> Value {
+    if kind(v) == Some("ControllerOf") && kind(args(v)) == Some("EventSubject") {
+        return Value::Obj(vec![(
+            "kind".into(),
+            Value::Str("AbilityController".into()),
+        )]);
+    }
+    match v {
+        Value::Obj(m) => Value::Obj(
+            m.iter()
+                .map(|(k, x)| (k.clone(), subject_is_you(x)))
+                .collect(),
+        ),
+        Value::Arr(a) => Value::Arr(a.iter().map(subject_is_you).collect()),
+        other => other.clone(),
+    }
 }
 
 /// The unconditional instructions `ins` into `e`.

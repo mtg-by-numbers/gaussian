@@ -156,6 +156,7 @@ groups! {
     eng_faces::EngFaces + HOMES + SCOPED + POINTS,
     eng_backfill::EngBackfill + HOMES + SCOPED + POINTS,
     eng_kick::EngKick + HOMES + SCOPED + POINTS,
+    eng_enter_if::EngEnterIf + HOMES + SCOPED + POINTS,
     eng_addl::EngAddl + HOMES + SCOPED + POINTS,
     eng_saga_lore::EngSagaLore + HOMES + SCOPED + POINTS,
     eng_saga_chapter::EngSagaChapter + HOMES + SCOPED + POINTS,

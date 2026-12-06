@@ -1,0 +1,114 @@
+//! A conditional entry counter amount (`Value::When`: "if it was kicked, it
+//! enters with two +1/+1 counters", CR 614.1c, 702.33d, 608.2c) compiles to
+//! counter pair 1 with its test in `Entry::pair1_if`, folded as an
+//! intervening "if" is: "kicked" to `cond::KICKED`, "if you attacked this
+//! turn" to `cond::ATTACKED_THIS_TURN`. An unconditional amount stays in pair
+//! 0 and never merges into the conditional pair; what the pair cannot hold
+//! refuses by name.
+
+gx_alloc::install!();
+
+use gx_compile::enter::{Rows, row};
+use gx_compile::filter::Subtypes;
+use gx_ir::arith::{Expr, History};
+use gx_ir::effect::Counter;
+use gx_ir::enter::Entry;
+use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::flow::Cond as C;
+use gx_ir::value::{Cmp, Value};
+use gx_prog::spell::{Cond, cond};
+
+fn when(c: C, n: Value) -> Value {
+    Value::When(Box::new(c), Box::new(n))
+}
+
+fn raid() -> C {
+    C::Compare(
+        Value::Expr(Box::new(Expr::TurnHistory(
+            PlayerSet::One(PlayerRef::You),
+            History::Attacked,
+        ))),
+        Cmp::Ge,
+        Value::Fixed(1),
+    )
+}
+
+fn rows(counters: Vec<(Counter, Value)>) -> Result<Rows, String> {
+    let mut r = Rows::default();
+    let e = Entry {
+        counters,
+        ..Entry::default()
+    };
+    row(&e, &Subtypes::default(), &mut r)?;
+    Ok(r)
+}
+
+/// CR 702.33d: "if it was kicked" is pair 1 under `cond::KICKED`; pair 0 is
+/// empty, so an unkicked creature enters with nothing.
+#[test]
+fn kicked_is_pair_one_under_its_test() {
+    let r = rows(vec![(Counter::PlusOne, when(C::Kicked, Value::Fixed(2)))]).unwrap();
+    let e = r.entry();
+    assert_eq!(e.counters[0], (0, 0));
+    assert_eq!(e.counters[1].1, 2);
+    assert_eq!(e.pair1_if.kind, cond::KICKED);
+    assert_eq!(e.flags, 0, "no X, no tapped test");
+    assert!(e.any());
+}
+
+/// CR 508.1: "if you attacked this turn" folds to the controller's attack test.
+#[test]
+fn raid_is_the_controllers_attack_test() {
+    let r = rows(vec![(Counter::PlusOne, when(raid(), Value::Fixed(1)))]).unwrap();
+    let e = r.entry();
+    assert_eq!(e.counters[1].1, 1);
+    assert_eq!(e.pair1_if.kind, cond::ATTACKED_THIS_TURN);
+    assert_ne!(e.pair1_if.value, 0, "attacked, not didn't");
+}
+
+/// An unconditional amount of the same kind goes to pair 0, before or after
+/// the conditional one, and never adds into it; a second conditional amount
+/// under the same test adds up.
+#[test]
+fn unconditional_amounts_stay_out_of_the_conditional_pair() {
+    for order in [false, true] {
+        let mut v = vec![
+            (Counter::PlusOne, when(C::Kicked, Value::Fixed(2))),
+            (Counter::PlusOne, Value::Fixed(1)),
+        ];
+        if order {
+            v.reverse();
+        }
+        let e = rows(v).unwrap().entry();
+        assert_eq!(e.counters[0].1, 1);
+        assert_eq!(e.counters[1].1, 2);
+        assert_eq!(e.pair1_if.kind, cond::KICKED);
+    }
+    let two = vec![
+        (Counter::PlusOne, when(C::Kicked, Value::Fixed(1))),
+        (Counter::PlusOne, when(C::Kicked, Value::Fixed(1))),
+    ];
+    assert_eq!(rows(two).unwrap().entry().counters[1].1, 2);
+    let plain = rows(vec![(Counter::PlusOne, Value::Fixed(3))]).unwrap();
+    assert_eq!(plain.entry().pair1_if, Cond::NONE);
+}
+
+/// What one conditional pair cannot hold refuses by name: two different
+/// tests, a pair 1 already taken by an unconditional kind, an amount that is
+/// not a constant.
+#[test]
+fn what_the_pair_cannot_hold_refuses() {
+    let two_tests = vec![
+        (Counter::PlusOne, when(C::Kicked, Value::Fixed(1))),
+        (Counter::PlusOne, when(raid(), Value::Fixed(1))),
+    ];
+    assert_eq!(rows(two_tests).unwrap_err(), "engine:enter counters");
+    let taken = vec![
+        (Counter::PlusOne, Value::Fixed(1)),
+        (Counter::MinusOne, Value::Fixed(1)),
+        (Counter::PlusOne, when(C::Kicked, Value::Fixed(1))),
+    ];
+    assert_eq!(rows(taken).unwrap_err(), "engine:enter counters");
+    let x = vec![(Counter::PlusOne, when(C::Kicked, Value::X))];
+    assert_eq!(rows(x).unwrap_err(), "engine:enter counter amount");
+}
