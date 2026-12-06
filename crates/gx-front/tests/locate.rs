@@ -70,12 +70,22 @@ fn a_set_variable_is_never_masked_by_the_workspace() {
     let d = ws.join(".cards/oracle-grammar");
     std::fs::create_dir_all(&d).expect("dir");
     std::fs::write(d.join("manifest.json"), b"{}").expect("manifest");
-    let msg = absent_message(|| locate(env_basic(Some(Path::new(NOWHERE)), false, &ws)));
-    assert!(msg.contains(NOWHERE), "{msg}");
+    assert_eq!(
+        locate(env_basic(Some(Path::new(NOWHERE)), false, &ws)),
+        None
+    );
 }
 
 #[test]
 fn absent_skips_when_not_required() {
+    assert_eq!(
+        locate(env_basic(
+            Some(Path::new(NOWHERE)),
+            false,
+            Path::new(NOWHERE)
+        )),
+        None
+    );
     assert_eq!(locate(env_basic(None, false, Path::new(NOWHERE))), None);
 }
 
@@ -190,16 +200,16 @@ fn dir_env_wins_over_runfile_and_workspace() {
     );
 
     // A missing GX_ORACLE_DIR is never masked by a present runfile either.
-    let msg = absent_message(|| {
+    assert_eq!(
         locate(Env {
             dir: Some(Path::new(NOWHERE)),
             runfile: Some(rf),
             runfiles_dir: Some(&root),
             require: false,
             workspace: Path::new(NOWHERE),
-        })
-    });
-    assert!(msg.contains(NOWHERE), "{msg}");
+        }),
+        None
+    );
 }
 
 #[test]
@@ -228,6 +238,12 @@ fn a_linked_release_that_cannot_be_read_fails_naming_the_path() {
         let msg = absent_message(|| locate(env_basic(None, false, &ws)));
         assert!(msg.contains(&link.display().to_string()), "{msg}");
     }
+
+    // GX_ORACLE_DIR naming nothing at all is the explicit opt-out.
+    assert_eq!(
+        locate(env_basic(Some(Path::new(NOWHERE)), false, &ws)),
+        None
+    );
 
     // No variable and no link: today's skip.
     assert_eq!(locate(env_basic(None, false, Path::new(NOWHERE))), None);

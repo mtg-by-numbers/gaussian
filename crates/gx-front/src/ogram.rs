@@ -194,11 +194,12 @@ pub fn locate(env: Env<'_>) -> Option<PathBuf> {
 }
 
 /// Whether `d` (found without a `manifest.json`) is a release the developer
-/// pointed at, so its absence is an error and not an opt-out: `GX_ORACLE_DIR`
-/// is set, or the workspace link exists (a dangling link counts) with no
-/// runfile in play. No link and no variable stays a skip.
+/// pointed at, so its absence is an error and not an opt-out: something sits
+/// at `d` (a directory, a file or a dangling link) and it came from
+/// `GX_ORACLE_DIR` or the workspace link, not a runfile. A `GX_ORACLE_DIR`
+/// naming nothing at all, and no link, stay a skip.
 pub fn linked_but_unreadable(env: &Env<'_>, d: &Path) -> bool {
-    env.dir.is_some() || (env.runfile.is_none() && d.symlink_metadata().is_ok())
+    (env.dir.is_some() || env.runfile.is_none()) && d.symlink_metadata().is_ok()
 }
 
 /// Directory for derived caches (`lowered-*.jsonl`, `lowered-*.idx`,
