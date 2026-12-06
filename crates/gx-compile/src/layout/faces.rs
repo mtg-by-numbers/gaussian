@@ -3,6 +3,8 @@
 use gx_ir::card::{Card, Layout};
 
 use super::{Row, compile, fused, identity_of, types};
+use crate::case::CaseBar;
+use crate::class::ClassBar;
 use crate::filter::{Refusal, Subtypes};
 
 /// Compiles every face of one card with [`compile`], in face order; a face
@@ -56,4 +58,27 @@ pub fn compile_card(faces: &[&Card], layout: Layout, st: &Subtypes) -> Result<Ve
         rows[0].split = byte;
     }
     Ok(rows)
+}
+
+/// Compiles a lowered card's faces with its Class level bars or Case marks
+/// (CR 717.2a, 720.3a, 720.3c).
+///
+/// Mirrors `gx-bench/src/real/rows.rs::compile_row` for single-face Case and
+/// Class cards, falling back to [`compile_card`] otherwise.
+pub fn compile_lowered(
+    faces: &[&Card],
+    layout: Layout,
+    levels: &[ClassBar],
+    case: Option<CaseBar>,
+    st: &Subtypes,
+) -> Result<Vec<Row>, Refusal> {
+    if let [face] = faces {
+        if let Some(m) = case {
+            return crate::case::compile_case(face, m, st).map(|(row, _)| vec![row]);
+        }
+        if !levels.is_empty() {
+            return crate::class::compile_class(face, levels, st).map(|row| vec![row]);
+        }
+    }
+    compile_card(faces, layout, st)
 }

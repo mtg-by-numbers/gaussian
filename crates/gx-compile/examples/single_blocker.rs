@@ -103,7 +103,19 @@ fn main() {
     let (mut compiled, mut deck_compiled) = (0, 0);
     for l in &run.cards {
         let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
-        match gx_compile::layout::compile_card(&faces, l.layout, &st) {
+        let levels: Vec<gx_compile::class::ClassBar> = l
+            .levels
+            .iter()
+            .map(|lv| gx_compile::class::ClassBar {
+                cost: lv.cost,
+                first: lv.first,
+            })
+            .collect();
+        let case = l.case.map(|m| gx_compile::case::CaseBar {
+            to_solve: m.to_solve,
+            solved_first: m.solved_first,
+        });
+        match gx_compile::layout::compile_lowered(&faces, l.layout, &levels, case, &st) {
             Ok(_) => {
                 compiled += 1;
                 deck_compiled += usize::from(deck.contains(&l.oracle_id));
