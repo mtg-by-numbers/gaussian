@@ -234,4 +234,6 @@ rust_test(
     # `self_check`'s golden rows, which it reads at run time beside the source tree
     # under Cargo and in this test's runfiles under Bazel.
     data = ["//:parity_golden"],
+    # `canon_conformance_tests.rs` reads `decisions.tsv` with include_str!.
+    compile_data = ["//:parity_golden"],
 )
