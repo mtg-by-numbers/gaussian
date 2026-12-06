@@ -29,6 +29,8 @@ group! {
     /// The suspend trigger's cast pays the card's mana cost (CR 702.62a,
     /// 702.62d: "without paying its mana cost").
     SuspendCastPaysManaCost,
+    /// Suspend's haste survives the permanent changing controller (CR 702.62a).
+    SuspendHasteKept,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -47,6 +49,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::SuspendLastCounterIgnored, "suspend-last-counter-ignored"),
     (M::SuspendHasteIgnored, "suspend-haste-ignored"),
     (M::SuspendCastPaysManaCost, "suspend-cast-pays-mana-cost"),
+    (M::SuspendHasteKept, "suspend-haste-kept"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -85,6 +88,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::SuspendLastCounterIgnored, &["702.62a"], &[CAST, DECLINED]),
     (M::SuspendHasteIgnored, &["702.62a"], &[CAST]),
     (M::SuspendCastPaysManaCost, &["702.62d"], &[CAST]),
+    (
+        M::SuspendHasteKept,
+        &["702.62a"],
+        &["a-suspended-creature-loses-haste-when-another-player-takes-it"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -100,4 +108,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SuspendLastCounterIgnored, "gx-core::trigger::suspend"),
     (M::SuspendHasteIgnored, "gx-view::ce::riot"),
     (M::SuspendCastPaysManaCost, "gx-core::trigger::suspend"),
+    (M::SuspendHasteKept, "gx-core::control::cast::suspend"),
 ];

@@ -51,6 +51,9 @@ group! {
     /// Dash's end-step trigger sacrifices the permanent instead of returning
     /// it to its owner's hand (CR 702.109a).
     DashReturnSacrifices,
+    /// Blitz's end-step trigger sacrifices the permanent although another
+    /// seat controls it (CR 701.21a, 702.152a).
+    BlitzSacksStolen,
     /// A spell cast without its buyback cost goes to its owner's hand as it
     /// resolves (CR 702.27a).
     BuybackIgnoresPayment,
@@ -75,6 +78,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AltRiderIgnoresPayment, "alt-rider-ignores-payment"),
     (M::AltHasteIgnored, "alt-haste-ignored"),
     (M::DashReturnSacrifices, "dash-return-sacrifices"),
+    (M::BlitzSacksStolen, "blitz-sacks-stolen"),
     (M::BuybackIgnoresPayment, "buyback-ignores-payment"),
     (M::BuybackIgnoresResolution, "buyback-ignores-resolution"),
 ];
@@ -152,6 +156,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-blitzed-creature-is-sacrificed-at-the-next-end-step-and-draws-a-card",
         ],
     ),
+    (M::BlitzSacksStolen, &["702.152a"], &["a-blitzed-creature-another-player-controls-is-not-sacrificed"]),
     (M::DashReturnSacrifices, &["702.109a"], &["a-real-dashed-creature-has-haste-and-returns-to-hand-at-the-next-end-step"]),
     (M::BuybackIgnoresPayment, &["702.27a"], &["a-real-buyback-spell-cast-without-its-buyback-cost-goes-to-the-graveyard"]),
     (M::BuybackIgnoresResolution, &["702.27a"], &["a-real-bought-back-spell-that-does-not-resolve-goes-to-the-graveyard"]),
@@ -187,6 +192,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AltRiderIgnoresPayment, "gx-core::control::cast::origin::rider"),
     (M::AltHasteIgnored, "gx-view::ce::riot"),
     (M::DashReturnSacrifices, "gx-core::trigger::inherent"),
+    (M::BlitzSacksStolen, "gx-core::trigger::inherent"),
     (M::BuybackIgnoresPayment, "gx-core::control::cast::origin::rider"),
     (M::BuybackIgnoresResolution, "gx-core::control::cast::origin::rider"),
 ];

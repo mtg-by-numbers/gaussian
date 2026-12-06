@@ -475,7 +475,7 @@ pub(super) fn resolve_effect(
         return k;
     }
     if ability == DASH_RETURN || ability == BLITZ_SAC {
-        if let Some(e) = rider_move(slots, seats.len(), source, ability) {
+        if let Some(e) = rider_move(slots, seats.len(), (source, ability), ctl) {
             put(e);
         }
         return k;
@@ -535,13 +535,21 @@ pub(super) fn resolve_effect(
 fn rider_move(
     slots: &[gx_state::store::d01_store_identity_zones::Slot],
     n: usize,
-    source: u32,
-    ability: u16,
+    (source, ability): (u32, u16),
+    ctl: u8,
 ) -> Option<Event> {
     let si = gx_state::store::resolve(slots, ObjRef::from_u32(source))?;
     let s = slots
         .get(usize::from(si))
         .filter(|s| s.zone == zone::battlefield(n) && s.status & zone::status::PHASED_OUT == 0)?;
+    // CR 701.21a, 702.152a: a seat sacrifices only a permanent it controls, so
+    // blitz's trigger does nothing once another seat controls the permanent
+    // (the scoped point `BlitzSacksStolen` skips the test). Dash's return to
+    // its owner's hand needs no control (CR 702.109a).
+    if ability == BLITZ_SAC && s.controller() != ctl && !gx_state::mutant::on("blitz-sacks-stolen")
+    {
+        return None;
+    }
     let owner = usize::from(s.owner());
     // The wrong engine (scoped point `DashReturnSacrifices`) sacrifices a
     // dashed permanent instead of returning it.
