@@ -29,22 +29,7 @@ or cast options, under one contract that every CR 702 doc fills in. Terms: [glos
 
 ### Context
 
-```mermaid
-flowchart TB
-  OT[("Oracle text")] --> OG["oracle-grammar"]
-  OG -->|readings| FR["gx-front::ogram"]
-  OG -->|refusal| RF[("refusals.tsv")]
-  FR --> IR[("gx-ir")]
-  IR --> CF["gx-compile::filter"]
-  IR --> CR["gx-compile::routine"]
-  IR --> CK["gx-compile::keyword"]
-  IR --> CL["gx-compile::layout"]
-  CK --> CF & CR
-  CF & CR & CL --> PG[("gx-prog program")]:::key
-  PG --> EX["gx-core::exec"]
-  PG --> CH["gx-view::chars"]
-  CH --> EX
-```
+![Oracle text through oracle-grammar, gx-front, gx-ir and the gx-compile passes to the gx-prog program, then read by exec and chars.](img/02-compile-pipeline.svg)
 
 `gx-front::ogram` lowers, dedupes and selects readings; a refused card is a
 row in `refusals.tsv`, not a pool member. The program holds cards, faces,
@@ -58,31 +43,7 @@ never allocate.
 
 ### Flow
 
-```mermaid
-flowchart TB
-  subgraph F["front end: once per Oracle update"]
-    OT[("Oracle text")] --> OG["oracle-grammar"]
-    OG -->|readings| LO["lower,<br/>canonicalise"]
-    LO --> ONE{"one reading?"}
-    ONE -->|no| SEL{"selection<br/>file?"}
-  end
-  OG -->|refusal| RF[["refused:<br/>unsupported"]]
-  SEL -->|no| RF
-  ONE -->|yes| IR[("published IR<br/>cards/ID.gxir")]
-  SEL -->|yes| IR
-  subgraph C["compile: once per card"]
-    KW["expand<br/>keywords"] --> FI["filters to<br/>clauses"] --> RO["effects to<br/>routines"]
-  end
-  IR --> KW
-  RO --> CD[("card<br/>definition")]
-  subgraph L["link: once per game"]
-    LK["link"]
-  end
-  CD --> LK
-  KT[("keyword<br/>templates")] --> LK
-  NT[("name table")] --> LK
-  LK --> PG[("program")]:::key
-```
+![Front end once per Oracle update, compile once per card, link once per game.](img/02-lifecycle-stages.svg)
 
 Data is drawn as cylinders and steps as boxes. A refusal is a result: the card
 reports unsupported. Several readings that survive dedupe need a selection file
