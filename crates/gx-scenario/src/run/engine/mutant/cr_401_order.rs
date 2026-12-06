@@ -11,6 +11,16 @@ group! {
     RandomBottomInOrder,
 }
 
-/// This group's wrong engines, each with the CR ids whose scenarios must
-/// fail on it.
-pub const ALL: &[(M, &[&str])] = &[(M::RandomBottomInOrder, &["401.4"])];
+/// No mutation here is rule-wide: `RandomBottomInOrder` applies only to
+/// scenarios that put cards on the bottom in a random order.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::RandomBottomInOrder,
+    &["401.4"],
+    &[
+        "look-take-one-rest-on-the-bottom-randomly",
+        "reveal-until-a-land-puts-it-onto-the-battlefield",
+    ],
+)];

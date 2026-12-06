@@ -50,7 +50,7 @@ groups! {
     cr_701_scry::Cr701Scry,
     cr_701_surveil::Cr701Surveil,
     cr_701_search::Cr701Search,
-    cr_401_order::Cr401Order,
+    cr_401_order::Cr401Order + SCOPED,
     cr_402_players::Cr402Players + SCOPED,
     cr2_game::Cr2Game + SCOPED,
     cr2_turns::Cr2Turns + SCOPED,
