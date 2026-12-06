@@ -14,9 +14,12 @@
 //! - `objects` (one row per listed object, [`SeatView::objects`] order):
 //!   place, zone seat, card id (0 unknown), owner and controller
 //!   (relative), public status, damage, types, power, toughness, mana
-//!   value, commander marker, three counter cells, attached-to row.
+//!   value, commander marker, three counter cells, attached-to row (a row
+//!   reference into `objects`).
 //! - options (one row per legal action): class, subject and target (kind
-//!   and value), ability, face, mode, value, topic, decision kind.
+//!   and value), ability, face, mode, value, topic, decision kind. A
+//!   subject or target value is a row reference into `seats` when its kind is
+//!   [`SEAT`] and into `objects` when it is [`OBJECT`] ([`crate::schema::RowRef::By`]).
 //!
 //! No card names or text; a card is its program card id. Cost: one pass
 //! over the listed objects for the state, one pass over the legal list for
@@ -81,15 +84,24 @@ const OBJECT_COLS: [Col; 21] = [
     Col::new("counter2_kind", Elem::Id),
     Col::new("counter2_count", Elem::Num),
     Col::new("more_counters", Elem::Num),
-    Col::new("attached", Elem::Row),
+    Col::row("attached", "objects"),
 ];
+
+/// The `subject_kind` (or `target_kind`) cell value for a seat: the value is
+/// a `seats` row (the seat relative to the viewer).
+pub const SEAT: i32 = 1;
+/// The kind cell value for a listed object: the value is an `objects` row.
+pub const OBJECT: i32 = 2;
+
+/// Where a subject or target value points, by its kind cell.
+const NAMED_ARMS: [(i32, &str); 2] = [(SEAT, "seats"), (OBJECT, "objects")];
 
 const OPTION_COLS: [Col; 11] = [
     Col::new("class", Elem::Id),
     Col::new("subject_kind", Elem::Id),
-    Col::new("subject", Elem::Row),
+    Col::row_by("subject", "subject_kind", &NAMED_ARMS),
     Col::new("target_kind", Elem::Id),
-    Col::new("target", Elem::Row),
+    Col::row_by("target", "target_kind", &NAMED_ARMS),
     Col::new("ability", Elem::Id),
     Col::new("face", Elem::Id),
     Col::new("mode", Elem::Id),
@@ -152,8 +164,8 @@ pub const NAME_RANGE: i32 = 5;
 fn named(n: Named) -> (i32, i32) {
     match n {
         Named::None => (0, -1),
-        Named::Seat(s) => (1, i32::from(s)),
-        Named::Object(i) => (2, i32::from(i)),
+        Named::Seat(s) => (SEAT, i32::from(s)),
+        Named::Object(i) => (OBJECT, i32::from(i)),
         Named::Unlisted => (3, -1),
         Named::Card { card, nth } => (4, i32::from(card) | i32::from(nth) << 16),
         Named::NameRange { first, .. } => (NAME_RANGE, first as i32),

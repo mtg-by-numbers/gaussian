@@ -123,3 +123,40 @@ fn the_loader_refuses_a_hidden_encoder_for_a_seat() {
         Some(LoadError::Encoder(ResolveError::HiddenForSeat))
     );
 }
+
+/// `rows/1`'s hash under `gxenc/2`, before a row column named its block.
+const ROWS_1_GXENC2: u64 = 0x36c6_c0e0_8873_293c;
+
+/// A net written against today's `rows/1` hash loads; one written under the
+/// old hash format is refused by name, never read with the new links.
+#[test]
+fn a_net_for_the_old_hash_format_is_refused() {
+    use gx_infer::file::{Archs, LoadError, Spec, load, write};
+    use gx_infer::model::{Model, Uniform};
+    let r = registry();
+    let file = |hash| {
+        let mut info = Uniform::new(4, &ROWS_1).info().clone();
+        info.encoder_hash = hash;
+        write(&Spec {
+            info: &info,
+            layers: &[],
+            extra: &[],
+        })
+    };
+    let m = load(&file(ROWS_1.hash()), &r, &Archs::builtin()).expect("loads");
+    assert_eq!(m.info().encoder_hash, ROWS_1.hash());
+    let stale = ResolveError::HashMismatch {
+        want: ROWS_1_GXENC2,
+        have: ROWS_1.hash(),
+    };
+    assert_eq!(
+        load(&file(ROWS_1_GXENC2), &r, &Archs::builtin()).err(),
+        Some(LoadError::Encoder(stale.clone()))
+    );
+    assert_eq!(
+        NetHeader::new("rows/1", ROWS_1_GXENC2)
+            .resolve_seat(&r)
+            .err(),
+        Some(HeaderError::Encoder(stale))
+    );
+}

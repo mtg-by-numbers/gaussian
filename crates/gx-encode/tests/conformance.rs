@@ -50,7 +50,7 @@ const COUNTS_BOARD: [Col; 3] = [
     Col::new("status", Elem::Bits),
 ];
 
-const COUNTS_OPTS: [Col; 2] = [Col::new("class", Elem::Id), Col::new("subject", Elem::Row)];
+const COUNTS_OPTS: [Col; 2] = [Col::new("class", Elem::Id), Col::row("subject", "board")];
 
 const COUNTS_BLOCKS: [Block; 2] = [
     Block {

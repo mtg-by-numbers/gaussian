@@ -117,15 +117,25 @@ resolved through `gx_core::legal::operand::object_base`, shared with `gx-server`
 A schema is a name, a version, a list of blocks and one option block. A block is a
 name, a list of columns (each a name and an element kind: `Num`, `Bits`, `Id` or
 `Row`; the column count is the row width) and a row bound (`Fixed(n)` or `Max(n)`),
-so an encoder of any layout is describable. `hash()` is FNV-1a 64 over these bytes,
-integers little-endian, strings as a `u32` length then UTF-8:
+so an encoder of any layout is describable. A `Row` column carries a row reference
+(`RowRef`) naming the state block its cells index, so blocks are node types and row
+references their edges:
+
+| Row reference | A cell is | `check()` refuses |
+|---|---|---|
+| `To(block)` | -1 or a counted row of `block` | a block that is not a state block |
+| `By { by, arms }` | when the `Id` column `by` of the same row holds an arm's value, -1 or a counted row of that arm's block; any other value of `by`, no row | a `by` that is not an `Id` column of the block; no arms; a value twice |
+| `None` | not a row (every kind but `Row`) | a `Row` column with `None`; a reference on any other kind |
+
+`hash()` is FNV-1a 64 over these bytes, integers little-endian, strings as a `u32`
+length then UTF-8:
 
 <details>
-<summary>Full numbers: hashed bytes in order, 10 rows</summary>
+<summary>Full numbers: hashed bytes in order, 11 rows</summary>
 
 | # | Field | Bytes |
 |---|---|---|
-| 1 | format tag `gxenc/2\0` | 8 |
+| 1 | format tag `gxenc/3\0` | 8 |
 | 2 | `name` | 4 + len |
 | 3 | `version` | u32 |
 | 4 | `hidden` | u8, 0 or 1 |
@@ -133,16 +143,22 @@ integers little-endian, strings as a `u32` length then UTF-8:
 | 6 | per block: `name` | 4 + len |
 | 7 | per block: column count | u16 |
 | 8 | per column: `name`, `elem` | 4 + len, u8 (Num 0, Bits 1, Id 2, Row 3) |
-| 9 | per block: row mode, rows | u8 (0 fixed, 1 max), u16 |
-| 10 | the option block, as 6 to 9 | |
+| 9 | per column: row reference | u8 tag; 0 none; 1 `To`: block name; 2 `By`: `by` name, u16 arm count, per arm i32 value and block name |
+| 10 | per block: row mode, rows | u8 (0 fixed, 1 max), u16 |
+| 11 | the option block, as 6 to 10 | |
 
 </details>
 
 Test vector (`tests/schema.rs`): name `t`, version 1, one block `a` (columns `x` Num,
 `y` Bits; fixed 1), options `o` (column `c` Id; max 4), not hidden:
-`0xe34c75f96729b585`. `rows/1` at version 3 is `0x36c6c0e08873293c`. There is no
-pinned-hash escape: a changed layout, column name, column kind or column order is a
-new version and a new hash.
+`0x4bfc49487f05cb54`. `rows/1` at version 3 is `0x9567b81ca9dcaef7`. There is no
+pinned-hash escape: a changed layout, column name, column kind, row reference or column
+order is a new version and a new hash. The one move without a version: `gxenc/3`
+added the row reference (under `gxenc/2`, `rows/1` was `0x36c6c0e08873293c` and the
+vector `0xe34c75f96729b585`), so every encoder hash moved once, before any net was
+trained, with no output cell changed; a net written against a `gxenc/2` hash is
+refused (`HashMismatch`). `tests/row_refs.rs` hand-writes the bytes of both reference
+forms.
 
 ### Registry and resolve
 
@@ -172,7 +188,11 @@ per fact. No card names or text; a card is its program card id. Version 2 adds t
 `face` and `mode` columns to each option row (a land's or spell's face, a cast's
 cast-as mode; 0 when the action has none), so two actions that differ only in face or
 mode are two different rows. Version 3 names every column and assigns each its own
-element kind under `gxenc/2`.
+element kind under `gxenc/2`. Under `gxenc/3` its three `Row` columns name their
+blocks: `attached` is `To(objects)`; the option `subject` and `target` are `By` their
+kind column, `seats` for kind 1 (a relative seat) and `objects` for kind 2 (a listed
+object); kinds 4 (a library card and its copy number) and 5 (a name range) are no
+row.
 
 <details>
 <summary>Full numbers: rows/1 blocks, 4 rows</summary>
@@ -203,7 +223,8 @@ flowchart LR
 the checking allocator (one allocation must be counted). Then, for every seat of a
 position: one whole buffer whatever it held (a fresh encode, two into garbage, one into
 a buffer carried from the previous seat), bounds (counts within each block's bound,
-every cell past a count 0, nothing past the schema), the too-small errors, the refusal
+every cell past a count 0, nothing past the schema, row references in their blocks),
+the too-small errors, the refusal
 for every seat that does not answer, one option row per legal action, the decode (each
 object an action names resolves back, through the kit's own walk of the listed zones,
 to the slot its code names; an object choice names a listed object), no allocation

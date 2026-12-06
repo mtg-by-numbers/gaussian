@@ -413,7 +413,7 @@ Terms of the [search primer](blog/13-search-primer.md) and its [follow-on](blog/
 Terms of the scenario, wire protocol, service, analytics and encoder docs.
 
 <details>
-<summary>Scenario, service, analytics and encoder terms: 30 rows</summary>
+<summary>Scenario, service, analytics and encoder terms: 31 rows</summary>
 
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
@@ -443,6 +443,7 @@ Terms of the scenario, wire protocol, service, analytics and encoder docs.
 | **ever covered** | Engine source lines executed on at least one measured commit in corpus line coverage. | | [25](hld/25-coverage.md) |
 | **lost coverage** | Engine source lines that were previously covered and still exist in the tree, but were not executed on the current commit. | | [25](hld/25-coverage.md) |
 | **schema hash** | An encoder schema's FNV-1a 64 digest; a net header carries it. | | [22](hld/22-encoders.md) |
+| **row reference** | What a `Row` column of an encoder schema names: the state block its cells index (-1 none), fixed or chosen by a kind column of the same row; hashed with the schema. | a link | [22](hld/22-encoders.md) |
 | **seat encoder** | An encoder over one seat's view; may be seated. | | [22](hld/22-encoders.md) |
 | **hidden encoder** | An encoder over the whole store; never resolved for a seat. | | [22](hld/22-encoders.md) |
 | **option row** | One legal action, encoded against a seat view. | | [22](hld/22-encoders.md) |
