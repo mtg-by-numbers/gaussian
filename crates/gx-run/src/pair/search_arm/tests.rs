@@ -220,3 +220,69 @@ fn knob_suffixes() {
         assert!(e.contains(FORMS), "{bad}: {e}");
     }
 }
+
+/// C03: a block of keys reads through the one key table to what the suffixes
+/// name; `search-fast` is `search-tree-25`; `--defaults` go first in a block.
+#[test]
+fn key_blocks_and_defaults() {
+    let same = |a: &str, b: &str| assert_eq!(spec(a), spec(b), "{a} against {b}");
+    for n in [
+        "search-flat",
+        "search-flat-16",
+        "search-tree",
+        "search-tree-400",
+        "search-tree-tt-80",
+        "search-tree-100-skip-opp2-pay3",
+        "search-tree-100-opp0",
+        "search-tree-100-leaf1-settle-hbot",
+        "search-tree-100-nosettle-heuristic",
+        "search-tree-100-w1.0.3.1.2-settle",
+        "search-tree-100-w1.2.3.1.2.2",
+    ] {
+        same(n, &format!("{n}[]"));
+        same(n, &with_defaults(n, Some("lists=exact;base=engine")));
+    }
+    same(
+        "search-tree-100[skip_pass=true;opponent_limit=2;payment_plans=3]",
+        "search-tree-100-skip-opp2-pay3",
+    );
+    same(
+        "search-tree-100[opponent_nodes=false]",
+        "search-tree-100-opp0",
+    );
+    same("search-tree-100[tt=true]", "search-tree-100-tt");
+    same(
+        "search-tree-100[leaf_weights=1.2.1.1.-2]",
+        "search-tree-100-w1.2.1.1.2",
+    );
+    same(
+        "search-tree-100[walk=heuristic;leaf_settle=none]",
+        "search-tree-100-nosettle-heuristic",
+    );
+    same("search-fast", "search-tree-25");
+    same("search-fast-tt-skip", "search-tree-25-tt-skip");
+    let (_, c, _) = spec("search-tree[preset=fast]").unwrap().unwrap();
+    assert_eq!((c.sims, c.walk_cap), (25, Config::DEFAULT.walk_cap));
+    let d = with_defaults("search-tree-25[sims=40]", Some("sims=30;tt=true"));
+    assert_eq!(d, "search-tree-25[sims=30;tt=true;sims=40]");
+    let (_, c, _) = spec(&d).unwrap().unwrap();
+    assert!(
+        c.sims == 40 && c.tt,
+        "the arm's own block overrides the defaults"
+    );
+    assert_eq!(with_defaults("hbot", Some("sims=30")), "hbot");
+    for bad in [
+        "search-tree[strategy=flat]",
+        "search-flat[walk=hbot]",
+        "search-tree[simz=1]",
+        "search-tree[sims=0]",
+        "search-tree[lists=inferred]",
+        "search-tree[fpu=0.1]",
+        "search-tree[sims=8",
+        "search-fast-25",
+    ] {
+        assert!(spec(bad).unwrap().is_err(), "{bad}");
+    }
+    let e = spec("search-tree[lists=inferred]").unwrap().unwrap_err();
+    assert!(e.contains("not built yet"), "{e}");
+}

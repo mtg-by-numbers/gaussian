@@ -178,7 +178,7 @@ never mixes rows of different settings.
 
 **Read, mostly not built.** Every key below is a row of one table,
 `gx_search::seat::keys`, which the run file's parser reads `[[seat]]`, `[seat.search]`,
-`[seat.eval]` and `[seat_defaults]` through. The roles, the evaluator and the layers above the
+`[seat.eval]` and `[seat_defaults]` through, as the pair grammar and the hosted seat read theirs. The roles, the evaluator and the layers above the
 seat are reserved (the default accepted, anything else refused with `file:line` and "not built
 yet"); `preset` and `lists = "exact"` are built. The rest is built one change at a time, each
 key with today's behaviour as its default, so no row moves when a key lands.
@@ -231,9 +231,11 @@ opponent   walk.rel1 to walk.rel3 (default walk.opponents, whose default is walk
   give one label. A file that writes none of these keys resolves to today's settings and label.
 - `preset = "fast"` resolves to `sims = 25` for screening and paired measurement (the play
   default stays 100); the label records `sims=25`, never the preset's name.
-- The pair harness reads the same keys: `--defaults "k=v;..."` for every search arm, and a block
-  `search-...[k=v;...]` on one arm (`search-fast` is `search-tree-25`). A hosted seat reads its
-  table's default string, then its own.
+- The pair harness reads the same keys (the `[seat.search]` keys and the seat's `preset` and
+  `lists`): a block `search-...[k=v;...]` on one arm, after `--defaults "k=v;..."`, which go
+  first in every search arm's block; `search-fast` is `search-tree-25`. A hosted seat reads its
+  `search[k=v;...]` through the table too (its subset of keys, and `lists`); a table's default
+  string under it is not built yet.
 
 ## Rows, summary and exit codes
 

@@ -32,7 +32,15 @@
 //! a sixth entry weighs a spell on the stack, `-w1.2.3.1.2.2`, LEAF-3),
 //! and `-settle` (`leaf_settle: Settle::Stack`), as in
 //! `search-tree-100-skip-opp2-pay3-leaf1-settle`. `search-tree-tt-<sims>` is an alias of
-//! `search-tree-<sims>-tt`. The flat strategy takes no suffix.
+//! `search-tree-<sims>-tt`, and `search-fast` (the fast-evaluation preset) of
+//! `search-tree-25`, suffixes included. The flat strategy takes no suffix.
+//!
+//! Any name may end in a block of keys, `search-tree-25[skip_pass=true;lists=exact]`,
+//! read through the one key table (`gx_search::seat::keys`): the run file's
+//! `[seat.search]` keys and the seat's `preset` and `lists`, written over what
+//! the name set; the name alone says the strategy, and a flat arm's walk. The
+//! harness's `--defaults` keys go first in every search arm's block
+//! ([`with_defaults`]).
 //!
 //! After `-hbot`, S2's two: `-held<K>` (`worlds` K in 1..=64: each of K
 //! deals held and copied) and `-wseed` (`world_seeds`: the walk's seed is the
@@ -57,6 +65,7 @@ use gx_core::legal::class_of;
 use gx_encode::facts::CardFacts;
 use gx_policy::Ctx as PolCtx;
 use gx_policy::{Hbot, Policies, Policy, WithFacts};
+use gx_search::seat::keys::{self, Section, Settings, Value};
 use gx_search::sim::flat;
 use gx_search::sim::leaf::Weights;
 use gx_search::sim::walk::searched;
@@ -80,7 +89,9 @@ pub const FORMS: &str = "search-flat, search-flat-<sims>, search-tree, search-tr
      (1..=3), -leaf1 or -w<life>.<hand>.<permanents>.<stats>.<commander> (a leaf weight row, each \
      0..=99), -settle or -nosettle, -hbot or -heuristic, -held<K> (1..=64), -wseed, \
      in that order, each once; search-tree-tt[-<sims>] is an alias of \
-     search-tree[-<sims>]-tt";
+     search-tree[-<sims>]-tt, search-fast[-<suffixes>] of search-tree-25[-<suffixes>]; any form may \
+     end in a block [key=value;...] of the run file's [seat.search] keys and the seat's preset \
+     and lists";
 
 /// Which search an arm runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -179,14 +190,78 @@ pub fn config(name: &str) -> Option<Result<(Kind, Config), String>> {
 pub fn spec(name: &str) -> Option<Result<(Kind, Config, Walk), String>> {
     let rest = name.strip_prefix("search-")?;
     let bad = || format!("no search arm called {name:?}; the accepted forms are {FORMS}");
+    let (rest, block) = match rest.split_once('[') {
+        Some((r, b)) => match b.strip_suffix(']') {
+            Some(b) => (r, Some(b)),
+            None => return Some(Err(bad())),
+        },
+        None => (rest, None),
+    };
     let (kind, n) = if let Some(n) = rest.strip_prefix("flat") {
-        (Kind::Flat, n)
+        (Kind::Flat, n.to_owned())
     } else if let Some(n) = rest.strip_prefix("tree") {
-        (Kind::Tree, n)
+        (Kind::Tree, n.to_owned())
+    } else if let Some(n) = rest.strip_prefix("fast") {
+        (Kind::Tree, format!("-25{n}"))
     } else {
         return Some(Err(bad()));
     };
-    Some(parse(kind, n).ok_or_else(bad))
+    let arm = parse(kind, &n).ok_or_else(bad);
+    Some(arm.and_then(|a| match block {
+        Some(b) => keyed(a, b).map_err(|m| format!("{name:?}: {m}")),
+        None => Ok(a),
+    }))
+}
+
+/// The keys of `block` written over an arm's settings through the key table.
+fn keyed(
+    (kind, cfg, walk): (Kind, Config, Walk),
+    block: &str,
+) -> Result<(Kind, Config, Walk), String> {
+    let hbot = |w| {
+        if w == Walk::Hbot {
+            keys::Walk::Hbot
+        } else {
+            keys::Walk::Heuristic
+        }
+    };
+    let mut s = Settings {
+        walk: hbot(walk),
+        config: cfg,
+        ..Settings::DEFAULT
+    };
+    for part in block.split(';').filter(|p| !p.is_empty()) {
+        let (k, v) = part
+            .split_once('=')
+            .ok_or_else(|| format!("`{part}` is a key=value"))?;
+        if k == "strategy" || (k == "walk" && kind == Kind::Flat) {
+            return Err(format!("`{k}` is the arm's name's, not its block's"));
+        }
+        let section = match (keys::key(Section::Search, k), keys::key(Section::Seat, k)) {
+            (Some(_), _) => Section::Search,
+            (None, Some(_)) => Section::Seat,
+            (None, None) => return Err(format!("`{k}` is not a search key")),
+        };
+        keys::set(&mut s, section, k, &Value::of_text(v))?;
+    }
+    let walk = if s.walk == keys::Walk::Hbot {
+        Walk::Hbot
+    } else {
+        Walk::Heuristic
+    };
+    Ok((kind, s.config, walk))
+}
+
+/// `name` with the harness's `--defaults` keys first in its block, for a
+/// `search-` arm; any other arm as it is.
+pub fn with_defaults(name: &str, defaults: Option<&str>) -> String {
+    match defaults.filter(|_| name.starts_with("search-")) {
+        Some(d) => match name.split_once('[') {
+            Some((head, own)) => format!("{head}[{d};{own}"),
+            None => format!("{name}[{d}]"),
+        },
+        None => name.to_owned(),
+    }
 }
 
 /// A count of digits only (`u32::from_str` also takes a `+`).
