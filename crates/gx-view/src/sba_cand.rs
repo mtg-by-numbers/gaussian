@@ -10,7 +10,7 @@
 //! Built: the seat SBA checks (CR 704.5a, 704.5b, 704.5c, 704.6c, whose threshold is the
 //! format row's) and the object SBA checks of [`obj`] that [`OBJ_BUILT`] lists (704.5d,
 //! 704.5f, 704.5g, 704.5h, 704.5i, 704.5j with its legend groups, 704.5m, 704.5n, 704.5p,
-//! 704.5q), read over `chars` and the store. Seats are re-tested per dirty seat; the object
+//! 704.5q, 704.5k with its world rebuild), read over `chars` and the store. Seats are re-tested per dirty seat; the object
 //! checks re-test only the slots the dirty summary or the `chars` moves name (09
 //! "Incremental behaviour"). Not built: 704.6a, 704.6b (no team formats), other objects'.
 
@@ -242,6 +242,7 @@ pub const OBJ_BUILT: u32 = 1 << obj::TOKEN_GONE
     | 1 << obj::DEFENSE
     | 1 << obj::SIEGE_DEFENSE
     | 1 << obj::LEGEND
+    | 1 << obj::WORLD
     | 1 << obj::AURA
     | 1 << obj::EQUIPMENT
     | 1 << obj::UNATTACHABLE
@@ -348,6 +349,7 @@ use commander::return_set;
 mod legend;
 pub use legend::legend_key;
 use legend::*;
+mod world;
 
 fn put_bit(set: &mut [u8], i: usize, on: bool) {
     if let Some(b) = set.get_mut(i / 8) {
@@ -360,7 +362,8 @@ fn put_bit(set: &mut [u8], i: usize, on: bool) {
 }
 
 /// The checks [`obj_bits`] decides, each a slot set a changed slot rewrites.
-const PER_SLOT: u32 = OBJ_BUILT & !(1 << obj::LEGEND | 1 << obj::COMMANDER_RETURN);
+const PER_SLOT: u32 =
+    OBJ_BUILT & !(1 << obj::LEGEND | 1 << obj::WORLD | 1 << obj::COMMANDER_RETURN);
 
 /// Writes slot `si`'s bits of the [`PER_SLOT`] sets that are non-empty in
 /// `live` or turned on in `bits`, skipping all-zero sets.
@@ -417,7 +420,8 @@ impl ActPut<'_, '_> {
 /// Re-tests the slots that changed since the last refresh (09 "Incremental
 /// behaviour"): those the dirty summary names whose masks meet
 /// [`SLOT_INPUTS`], and the `chars` moves. Takes their dirty bits and
-/// returns how many it re-tested and whether one is legendary now.
+/// returns how many it re-tested, whether one is legendary now and whether
+/// the 704.5k set owes a rebuild.
 fn retest_changed(
     f: &Facts<'_>,
     sc: &mut [u8],
@@ -425,8 +429,11 @@ fn retest_changed(
     take: FacetSet,
     v: &View<'_>,
     (lay, prog, act, live): (Layout, &dyn Program, &mut ActPut<'_, '_>, &mut u32),
-) -> (u32, bool) {
-    let (mut tested, mut legend) = (0u32, false);
+) -> (u32, bool, bool) {
+    let (mut tested, mut legend, mut world) = (0u32, false, false);
+    // While the 704.5k set holds a bit, any re-test may free it (the newest
+    // world permanent can be the slot that left), so it owes a rebuild.
+    let world_live = *live & (1 << obj::WORLD) != 0;
     // A slot can only have been in a group while the LEGEND summary bit says
     // the set is non-empty, so a game with no group pays nothing for (b):
     // one load of the word the caller already read.
@@ -460,7 +467,9 @@ fn retest_changed(
             // leave one (its bit was set): either changes who is a member,
             // and only a rebuild can move the set (09 "Refresh"). A slot
             // that was alone and is no legend now changes nobody's.
-            legend |= legend_key(f, v, si).is_some() | (grouped && was_in_group(sc, lay, si));
+            let (key, is_world) = group_probe(f, v, si);
+            legend |= key.is_some() | (grouped && was_in_group(sc, lay, si));
+            world |= world_live | is_world;
             put_slot(sc, lay, si, b, *live);
             *live |= b;
             if a & (1 << bit) != 0 {
@@ -481,7 +490,7 @@ fn retest_changed(
             tested += 1;
         }
     }
-    (tested, legend)
+    (tested, legend, world)
 }
 
 /// Brings the object sets and the legend groups current (09 "Refresh"): a
@@ -519,7 +528,7 @@ fn refresh_objects(
     } else {
         read_summary(r.parts.sba_cand) & OBJ_BUILT
     };
-    let (tested, legend) = if r.full {
+    let (tested, legend, mut world) = if r.full {
         let sc = &mut *r.parts.sba_cand;
         // The sets are zero (`refresh` zeroed the whole region, 328-F18):
         // only the checks a slot meets are written.
@@ -539,10 +548,10 @@ fn refresh_objects(
             r.parts.dr.take_chars_moved(k);
         }
         r.parts.dr.take_slots(r.take_slot & SLOT_INPUTS);
-        (s as u32, true)
+        (s as u32, true, false)
     } else {
         let take = r.take_slot & SLOT_INPUTS;
-        let (mut tested, now) = retest_changed(
+        let (mut tested, now, world) = retest_changed(
             r.facts,
             r.parts.sba_cand,
             &mut r.parts.dr,
@@ -554,7 +563,9 @@ fn refresh_objects(
             tested +=
                 battle::retest_departed(r.facts, r.parts.sba_cand, &v, lay, r.prog, &mut live);
         }
-        (tested, now || seat_left_dirty)
+        // A seat that left owes the 704.5k set a rebuild only if it holds a bit.
+        let owed = seat_left_dirty && live & (1 << obj::WORLD) != 0;
+        (tested, now || seat_left_dirty, world || owed)
     };
     if act.stall {
         return Err(DeriveError::Capacity(crate::derive::ViewId::SbaCand));
@@ -582,14 +593,17 @@ fn refresh_objects(
         if !r.full {
             set.fill(0);
         }
-        if let Err(e) = legend_groups(r.facts, &v, groups, set) {
+        let seen = legend_groups(r.facts, &v, groups, set).inspect_err(|_| {
             let keep = read_summary(sc) | (live & OBJ_BUILT) | (1 << obj::LEGEND);
             if let Some(b) = sc.get_mut(0..4) {
                 b.copy_from_slice(&keep.to_le_bytes());
             }
-            return Err(e);
-        }
+        })?;
+        world |= r.full && seen;
         live |= 1 << obj::LEGEND;
+    }
+    if world {
+        live = world::refresh(r.facts, &v, sc, (lay, live))?;
     }
     let summary = (u32::from(cmdr_ret) << obj::COMMANDER_RETURN) | obj_summary(sc, lay, live);
     Ok((summary, tested))
