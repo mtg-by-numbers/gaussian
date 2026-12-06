@@ -1,16 +1,55 @@
 # Cheaper decisions, same games
 
-When this series of changes began, a decision in a two-seat game cost about 20,500
-instructions. Issue [#2184](https://github.com/mtg-by-numbers/gaussian/issues/2184) asks for
-about half. This page explains each change made so far and, above all, why the engine still
-plays every game exactly as before. It ends with the options still open and what was decided
-for each.
+*Building a bot · part 11 of 13 · Cheaper decisions, same games, part 1 of 3*
+
+A bot that learns by playing itself is only as fast as the engine under it, and the engine's
+unit of work is the decision: every time a seat must choose, the engine works out the legal
+options and then applies the answer. When this work began, one decision in a two-seat game cost
+about 20,500 instructions. We set out to halve that, with one rule we would not bend: **every
+game must play out exactly as it did before, byte for byte.**
+
+> **The short version**
+>
+> - Two rounds of work cut a decision on the two-seat test deck from 20,473 to 14,884
+>   instructions (27% fewer, measured at `a0b96366d`); the target is about 10,600.
+> - Not one game changed. Every kept change comes with a short proof that the engine still
+>   writes the same bytes, and four separate checks back the proof up.
+> - Every change was one of six kinds of "exact" change, and each kind has its own trap.
+> - One change passed every benchmark game and still failed a rules scenario. It was dropped,
+>   not patched: the proof had been wrong.
+> - The biggest options left are a list that updates itself instead of being rebuilt, and a
+>   compiler trick (profile-guided builds) that measured 19% fewer instructions with no code change
+>   (measured at `1958b659f`).
+
+*Previously in this series: [Where the search loses](29-where-the-search-loses.md), where the
+search's mistakes come from.*
 
 ![Rounds 1 and 2, measured at a0b96366d, took a decision on the R/G mirror from 20,473 to 14,884 instructions; the open options are estimated at 11,500 to 12,600, and the target is about 10,600.](img/23-progress.svg)
 
 <div class="stats cols3"><a class="stat" href="#how-the-numbers-were-taken"><span class="stat-q">Start of the series</span><span class="stat-v">20,473</span><span class="stat-u">instructions per decision, R/G mirror</span><span class="stat-c">main 2cb590aaa, perf stat</span></a><a class="stat" href="#5-round-2-change-by-change"><span class="stat-q">After rounds 1 and 2</span><span class="stat-v">14,884</span><span class="stat-u">27% fewer; FDN pair A 21,689 to 17,179</span><span class="stat-c">measured at a0b96366d, perf stat</span></a><a class="stat" href="#6-the-options-still-open"><span class="stat-q">Target</span><span class="stat-v">10,600</span><span class="stat-u">about half the start</span><span class="stat-c">issue #2184</span></a><a class="stat" href="#3-how-safety-is-checked"><span class="stat-q">Games changed</span><span class="stat-v">0</span><span class="stat-u">row hashes equal, 1,600 games a run</span><span class="stat-c">every kept change</span></a><a class="stat" href="#4-round-1-change-by-change"><span class="stat-q">Changes kept</span><span class="stat-v">39</span><span class="stat-u">measured, in seven pull requests</span><span class="stat-c">each commit states its proof</span></a><a class="stat" href="#why-the-bench-decks-are-not-enough"><span class="stat-q">Changes dropped</span><span class="stat-v">1</span><span class="stat-u">same bench games, one rules scenario failed</span><span class="stat-c">scenarios/601</span></a></div>
 
+## Why a decision's cost matters
+
+A search bot plays thousands of imagined games for every real move, and a self-play trainer
+plays millions of real ones ([Copy, undo or play it out](09-search-copy-undo-playout.md) works
+through the arithmetic). Each of those games is a long run of decisions. Shave a decision and
+everything above it gets faster at once: the search looks further in the same time, and
+training gets more games per hour.
+
+The goal comes from issue [#2184](https://github.com/mtg-by-numbers/gaussian/issues/2184): about
+half the starting cost. The interesting part is not the speed, though. It is how you make an
+engine faster without letting it play even one game differently.
+
 ### How the numbers were taken
+
+Every number here is a count of machine instructions, not a stopwatch time. Instruction counts
+repeat almost exactly from run to run, so a change of a fraction of a percent is real. Each
+before and after pair plays the same 1,600 games: two test deck pairs (a 40-card red-green
+mirror, called the R/G mirror, and a second pair called FDN pair A), with seats that choose at
+random from a seeded generator.
+
+<details>
+<summary>Engineering notes: the measuring setup</summary>
 
 Every count is `perf stat` user-mode instructions on the two-seat `play` runner of
 [#2160](https://github.com/mtg-by-numbers/gaussian/pull/2160): 200 seeds times 4 seat
@@ -23,35 +62,61 @@ load, while instruction counts held to a few instructions.
 
 Code is read at `f44d59f4d` (2026-12-05). Terms are the [glossary](../glossary.md)'s.
 
+</details>
+
 ## 1. What "the same game" means
+
+"The same game" is a strong claim, so it is worth being precise. The engine keeps a game in two
+buffers. The **store** is the rules state itself: every card, zone, counter and life total. The
+**views**, kept in a second buffer called `derived`, are answers worked out from the store (what
+each object currently is after all effects, which triggers are listening) and refreshed only
+when someone asks. Only one function writes the store, and every write is an **event** ([One
+door](05-one-door.md)). A **decision**'s legal options are read from the store and the views.
+
+So "the same game" can be stated as a claim about bytes:
+
+- the store holds the same bytes after every event, and the log the same rows when one is kept;
+- every view holds the same contents whenever it is read;
+- so every decision offers the same legal options, and a seat that reads them answers the same.
+
+A change that alters only the *work done* to get there, and none of those bytes, is
+**exact**. Every change in this series had to come with a written reason why it is exact,
+citing the code that makes it true. A change without that proof was not kept, however small the
+difference looked.
+
+![Each change sits at one stage of a transition, so its proof only has to cover what that stage reads and writes.](img/23-stages.svg)
+
+The engine's design keeps those proofs short. A decision's work runs through five stages, from
+applying the answer to listing the next options, and each stage declares what it reads and
+writes. A proof only has to cover one stage's inputs and outputs, never the whole engine.
+
+<details>
+<summary>Engineering notes: why the proofs stay local</summary>
 
 Only `emit` writes the store, and every write is an event ([One door](05-one-door.md)). The
 views in `derived` are computed from the store and refreshed when pulled. Each must equal a
 rebuild from zero ([invariant 8](../hld/00-invariants.md)). A decision's legal list is read
-from the store and the views. So "the same game" is a claim about bytes:
+from the store and the views.
 
-- the store holds the same bytes after every event, and the log the same rows when a journal is kept;
-- every view holds the same contents at every pull;
-- so every decision has the same legal list, and a seat that reads it answers the same.
-
-A change that alters only the work done to get there is **exact**. Every commit in this series
-says why its change is exact and cites the code that makes it true. A change without that proof
-is not kept, however small the difference looks.
-
-![Each change sits at one stage of a transition, so its proof only has to cover what that stage reads and writes.](img/23-stages.svg)
-
-The engine's structure keeps such proofs short. A fold writes only its event kind's write-set
+A fold writes only its event kind's write-set
 ([invariant 3](../hld/00-invariants.md)). A view's refresh reads only the facets in its read-set, and the
 fresh mask records which views are already current. So a proof covers one stage's inputs and
 outputs, not the whole engine.
 
+</details>
+
 ## 2. Six kinds of exact change
 
-Every change so far is one of six kinds, and each kind has its own proof. No kind may change a
-store byte, a log row or a view's contents. Two kinds may leave different bookkeeping in
-`derived`, and the commit or the owner's decision says exactly which.
+Looking back over every kept change, each one turned out to be one of six kinds. Each kind has
+its own short argument for why it is exact, and its own way to go wrong. None of them may change
+a store byte, a log row or what a view says. Two of them are allowed to leave different
+*bookkeeping* behind (counters the engine keeps for itself and never shows anyone), and the
+change says exactly which.
 
 ![No kind of change may alter a store byte, a log row or a view's contents; two may leave different bookkeeping in derived; all do less work.](img/23-what-moves.svg)
+
+<details>
+<summary>Full numbers: the six kinds at a glance, 6 rows</summary>
 
 <!-- main-table -->
 | Kind | Exact when | Check in the code | The trap |
@@ -63,11 +128,24 @@ store byte, a log row or a view's contents. Two kinds may leave different bookke
 | Inline, or change a layout | the same fold runs, or a fast path equals the slow path under a stated condition | the condition, and that every other case takes the slow path | a fast path that skips the journal while a mark is open |
 | Relax counters, not contents | only counters in `derived` differ, no reader uses one as a value, and the owner signs off | every reader of the counter | a reader that compares a counter's value, not whether it moved |
 
+</details>
+
 ### Skip work whose inputs did not move
 
-A computation is a function of its inputs. Name every input, show that nothing between two
-computations writes one, and the second returns the first's answer. The fresh mask is this idea
-built into the engine: a pull whose read-set has not been written does no work.
+If you can name every input to a computation, and show that nothing writes any of them between
+two runs, the second run must give the first one's answer, so you can skip it. The engine is
+built around this idea already: a view that nothing relevant has touched is not refreshed.
+
+Several changes found repeated work of this kind: a question asked once per card that could be
+asked once per walk, or a scan of a seat's mana sources that could move earlier because nothing
+in between can change it.
+
+**The trap is an input nobody listed.** The mana-scan change met two of them: a diagnostic
+counter that only the full scan moves had to keep moving at the same points, and a capacity
+limit had to be hit at the same card as before, or a game that stalled would now play on.
+
+<details>
+<summary>Engineering notes: the skip changes</summary>
 
 - **A test hoisted out of a loop.** `seed_walk` asked "can any chosen size be live, and does the
   program have entries?" for every slot. Both read only the links free mask and the program,
@@ -88,7 +166,25 @@ The trap is an input nobody listed. The potential walk shows two. A counter that
 walk moves had to stay put. And the first full fill of the potential had to stay at the same
 card, so a capacity stall during the fill is met at the same card as before.
 
+</details>
+
 ### Reorder side-effect-free tests
+
+"Can I find a target, and can I pay?" gives the same answer as "can I pay, and can I find a
+target?", as long as neither question changes anything and neither depends on the other. Only
+the cost changes, because the cheap question can now rule a card out before the expensive one
+runs.
+
+That is exactly what happened in the list of spells a seat can cast. Finding targets means
+walking a whole zone for each target; checking payment is cheap. So payment now goes first, and
+a spell the seat cannot afford never starts its target search.
+
+**The trap is a hidden dependency.** For a spell with X in its cost, the price depends on the
+targets chosen, so the payment question *does* depend on the target question. Those spells keep
+the old order, as do a few other unusual costs.
+
+<details>
+<summary>Engineering notes: the pay-first reorder</summary>
 
 `A && B` and `B && A` give the same answer when neither test writes anything, neither reads
 what the other computes, and an error from either one has the same result. The reorder changes
@@ -105,7 +201,16 @@ The trap is a hidden dependency. An `{X}` spell's cost is priced inside its targ
 keeps the old order. So do cost modifiers, flexible mana and a commander cast from the command
 zone: the plain path leaves them out.
 
+</details>
+
 ### Compare encoded bytes first
+
+If every value has exactly one encoding, then two values are equal exactly when their encoded
+bytes are. So "did this change?" can be answered by comparing bytes, without first unpacking
+them. Most of the time nothing changed, and the unpacking was the expensive part.
+
+<details>
+<summary>Engineering notes: the byte-compare changes</summary>
 
 Suppose an encoding gives each value exactly one byte string, so no two values share one.
 Then comparing the encoded candidate with the stored bytes answers "did it change?" without
@@ -121,7 +226,19 @@ decoding. The proof is about the codec, not the caller.
   constant undoes itself, so reads return what was written. The empty list is then all zero
   bytes: a memset instead of copying a 7.7 KB constant at every observed event batch.
 
+</details>
+
 ### Raise a capacity
+
+Some lists have a fast path for the first few items and a slower path for the rest. If both
+paths write the same bytes, the size of the fast list is just a performance knob. One such list
+held 8 objects; an untap step over a full board overflowed it every turn, so it now holds 24.
+
+**The trap:** if running out of room is a rule-visible stall rather than a slow path, the
+capacity is part of the game's behaviour, and raising it changes games.
+
+<details>
+<summary>Engineering notes: the status patch list</summary>
 
 A list with an overflow path changes only cost when it grows, if the overflow path writes the
 same bytes. `chars` patches the status bits of up to eight slots without a layer walk, and walks
@@ -132,7 +249,22 @@ The trap: if overflow is a counted capacity stall
 ([invariant 12](../hld/00-invariants.md)), the capacity is behaviour. A game that stalled before
 would now play on.
 
+</details>
+
 ### Inline, or change a layout
+
+Moving code or data around changes the machine code, not the answer, as long as the same logic
+runs on the same bytes. The care goes into the *shortcuts* these changes add: a shortcut is exact
+only under a stated condition, and every case outside that condition must take the old road.
+
+The biggest example: an event used to build a view of about forty regions of the store before
+doing a write that touched only a few of them. Now the compiler keeps only the fields each write
+needs. Another lets a common write skip the undo bookkeeping, but only when no undo point is
+open, since then there is nothing to save. A test runs every such shortcut side by side with the
+general path and requires identical bytes.
+
+<details>
+<summary>Engineering notes: the inline and layout changes</summary>
 
 Inlining and moving data change the machine code, not the answer, when the same fold runs on
 the same bytes. The care goes into the fast paths these changes add. A fast path is exact only
@@ -153,13 +285,42 @@ under a stated condition, and every case outside it must take the slow path.
 accepted and refused, with no mark, under an undo mark and under the `Full` journal. It requires
 the store, `derived` and the log to be byte-equal to the general `emit`.
 
+</details>
+
 ### Relax counters, not contents
+
+The sixth kind is new, and it needed the owner's approval. It is the one change in this series
+that leaves the engine's private bookkeeping different, so it deserves a closer look.
+
+After every **event batch** (the group of events one action produces), the engine refreshes its
+trigger index and checks whether any triggered ability heard the events. That step alone was
+13.4% of all instructions (measured at `977914509`). Most of the time the answer was "nothing": in round 1, about 496,000
+of 529,000 of these refreshes matched no trigger at all. Tapping a land, the most common event,
+forced a refresh every time.
+
+The **lazy trigger pull** first asks a cheap question of the stale index: "could any trigger
+possibly hear these kinds of event?" If not, no trigger can match, so the refresh is skipped and
+the next reader of the index pays for it instead.
+
+![An event batch no trigger can hear skips the pull; the next reader sees the same view, and only its generation count is lower.](img/23-lazy.svg)
+
+Every reader still sees the same view. What differs is the counters behind it: a view refreshed
+once instead of twice shows a version number one lower. No reader uses that number as a value,
+only to ask "has this changed since I last looked?", and that answer is unchanged. And nothing
+outside the engine ever sees those counters. So the owner signed off.
+
+What stays forbidden is **delaying the match itself**. The rules check triggers against the
+state right after the event, so matching later would match against the wrong state. The skip is
+allowed only when no match is possible at all.
+
+<details>
+<summary>Engineering notes: the lazy trigger pull</summary>
 
 This kind is new: the owner approved it for the lazy trigger pull, which landed in
 [#2253](https://github.com/mtg-by-numbers/gaussian/pull/2253) ([section 5](#5-round-2-change-by-change)).
 
 After every event batch the engine pulls `trig_index` to find the triggers the event batch
-matched (CR 603.2). This step was 13.4% of all instructions at `977914509`. The existing
+matched (CR 603.2). This step was 13.4% of all instructions, measured at `977914509`. The existing
 no-listener test skips the pull when no row writes a facet the index's refresh reads. But
 `chars` reads the tapped bit, so every tap fails that test. Single-row taps were about half of all such calls. In round 1 (measured at `2cb590aaa`), 495,772
 of 528,660 calls refreshed views and matched nothing.
@@ -170,8 +331,6 @@ row's kind is in that superset, no trigger can match, so the pull and the match 
 The next reader of the index pays the refresh. The approval also covered the replacement index
 at the start of each event batch. That half was built and proven exact, then measured slower,
 so it was not kept ([section 6](#a-lazy-replacement-index-pull)).
-
-![An event batch no trigger can hear skips the pull; the next reader sees the same view, and only its generation count is lower.](img/23-lazy.svg)
 
 The matches are the same, because the skip happens only when no match is possible. Every view
 holds the same contents at every pull. What differs is bookkeeping in `derived`:
@@ -190,12 +349,29 @@ a later state, and CR 603.2 checks triggers against the state right after the ev
 build pulled whenever the test skipped and asserted that nothing matched, over every test that
 plays games. Keeping that check in the `verify` build is a TODO.
 
+</details>
+
 ## 3. How safety is checked
 
-No single check is enough, so a change passes four. Each one sees ground the one before it
-cannot reach.
+A proof written by hand can be wrong. So every change also had to pass four independent checks,
+each able to see something the others cannot.
 
 ![The dropped change kept every bench game the same and failed one rules scenario; each check sees what the one above it cannot.](img/23-checks.svg)
+
+1. **Every benchmark game, hashed.** At every decision, the runner folds what was asked and how
+   many options there were into a running fingerprint, plus the winner and life totals at the
+   end. A different legal list changes what a random seat plays from then on, so the
+   fingerprint of all 1,600 games would change. The measuring script stops if it does.
+2. **The rules corpus.** About 1,300 hand-written rules scenarios, each setting up a position,
+   playing actions and checking the result against the rule it cites. A speed change claims no
+   rule change, so every one of them must still pass.
+3. **The debug oracles.** A debug build that recomputes every view from scratch after every
+   step and fails on any difference, catching a stale view before it can change a decision.
+4. **Shortcut equality tests.** Each new fast path is pinned, byte for byte, to the slow path it
+   stands in for.
+
+<details>
+<summary>Engineering notes: the four checks in detail</summary>
 
 - **The row hash over every game.** At every decision the runner folds the seat, the decision
   kind, its topic, the number of legal options and the frame into a running hash. At the end it
@@ -219,11 +395,29 @@ cannot reach.
   runner's branch `record_off_plays_the_same_rows`. Each pins a new fast path to the slow path
   it stands in for, byte for byte.
 
+</details>
+
 ### Why the bench decks are not enough
 
+The benchmark games are two 40-card decks played by random seats. Most decisions are passes
+(64% on the R/G run), a seat casts about a dozen spells a game, and games usually end with a
+player running out of cards. Whole areas of the rules never come up.
+
+Round 1 ran straight into this. One change let the cast list reuse a mana scan that the mana
+list had just done, saving 0.6%. Every benchmark game stayed identical. But one rules scenario
+failed: a spell whose cost shrinks for each +1/+1 counter on the card that grants the
+discount. Neither benchmark deck has a card like that, so no benchmark game ever reached the
+case.
+
+**The change was dropped, not patched.** A proof that a scenario disproves was a wrong proof;
+the scenario only showed where. Patching the one case would have left us trusting a method that
+had already failed once.
+
+<details>
+<summary>Engineering notes: the dropped hand-off</summary>
+
 The bench games are two 40-card decks played by random seats. Most decisions are passes (64%
-on the R/G run), a seat casts about 12 spells a game, and games end by decking. Whole areas of
-the rules never come up.
+on the R/G run), a seat casts about 12 spells a game, and games end by decking.
 
 Round 1 met this. The listing lane handed the cast listing the cells-only potential that the
 mana listing had just walked, saving 0.6%. Every bench game stayed the same. But
@@ -232,10 +426,27 @@ cost reduction that grows with +1/+1 counters on its source (CR 601.2f, 118.7). 
 counter kinds, phased-out and departed sources, and an opponent's source. No card in either
 bench deck does that, so no bench game reached the case.
 
-The change was dropped, not patched. A proof of exactness that a scenario disproves was a wrong
-proof, and the scenario only showed where.
+</details>
 
 ## 4. Round 1, change by change
+
+The work ran in rounds. In each round, three agents worked in parallel lanes, each owning one
+part of the engine and forbidden to edit outside it. Every change was one commit carrying its
+proof and its before and after counts.
+
+Round 1 attacked three areas: the events and their writes, the view refreshes, and the list of
+spells a seat can cast. Each lane cut about 5 to 8% on its own. Stacked together on main, the events
+and views lanes took the R/G mirror from 19,764 to 16,937 instructions per decision (14%
+fewer, measured at `977914509`).
+
+![Each round-1 and round-2 pull request as a before and after pair on its own base: round 1's stack cut the R/G mirror 14%, and each round-2 lane 4 to 5%.](img/23-rounds.svg)
+
+The runner used to measure all this mattered too. A game nobody was recording used to keep a
+full undo journal anyway, and the bookkeeping for control events alone was 12.7% of its time.
+It now runs with no journal, and a test checks the games come out byte-identical either way.
+
+<details>
+<summary>Engineering notes: round 1 by pull request, 5 rows</summary>
 
 Round 1 ran three lanes at once on one base, `2cb590aaa` (R/G 20,473, FDN pair A 21,689). Each
 lane owned one part of the engine and could not edit outside it. Each change was one commit
@@ -260,6 +471,11 @@ The runner itself ([#2160](https://github.com/mtg-by-numbers/gaussian/pull/2160)
 measurement possible. An unrecorded game used to run under the `Full` journal anyway, and the
 control events alone were 12.7% of its self time. It now runs under `NoJournal`.
 `record_off_plays_the_same_rows` checks that the rows are byte-identical either way.
+
+The percentages on the figure are computed here as (before minus after) over before for each
+row of this table and the round-2 table; the 14% in the text is the stack row's.
+
+</details>
 
 <details>
 <summary>Full numbers: round 1, every measured commit, 15 rows</summary>
@@ -307,6 +523,30 @@ cells-only walk returns at once there, and the check costs 23 instructions a dec
 </details>
 
 ## 5. Round 2, change by change
+
+Round 2 started from round 1's result and kept its rules, with the one approved exception (the
+lazy trigger pull above). Its three lanes each took about 4 to 5% off the R/G mirror. Main ended
+at **14,884** instructions per decision on the R/G mirror and 17,179 on FDN pair A (measured at
+`a0b96366d`), about 12% below round 1's result.
+
+**Mana abilities, decoded once.** Every land on the battlefield has the same simple mana
+ability, and the engine used to unpack that ability from the card's program once per land, at
+every listing. Now a *plain* mana ability (tap for mana, no target, no conditions) is unpacked
+once per listing and shared; each extra copy only checks its own "can it tap right now?". The
+card program never changes during a game, so nothing else about the ability can differ between
+copies.
+
+**A cheap first test for targets.** Before running the full check of whether an object can be
+a target, the engine now runs a quick check on a compact summary of the object. The quick check
+can only say "no" where the full one would too. Facts that a listing used to read many times
+(is it sorcery time? what may be cast this turn?) are read once.
+
+**The commit path.** A watcher that ends "until end of turn" effects looped over every possible
+effect record, though most slots were empty; it now visits only the used ones, in the same
+order. The lazy trigger pull landed here too.
+
+<details>
+<summary>Engineering notes: round 2 by pull request, 4 rows</summary>
 
 Round 2 ran three lanes on `977914509` (R/G 16,937, FDN pair A 19,548). They kept round 1's
 rules, with one exception the owner approved: the lazy trigger pull, which relaxes counters
@@ -367,6 +607,8 @@ The check is not kept in the tree (see [the options still open](#6-the-options-s
 Phase-4 matches fell from 0.48 to 0.16 a decision. The gain is smaller than that suggests:
 `sba::check` pulls the same views each decision, so most skipped refreshes are paid there.
 
+</details>
+
 <details>
 <summary>Full numbers: round 2, every measured commit, 24 rows</summary>
 
@@ -421,6 +663,19 @@ never runs there, and the 6 is code placement.
 
 ## 6. The options still open
 
+Two rounds got us from about 20,500 to about 14,900 instructions. The last stretch, to about
+10,600, needs bigger ideas. Here is what is left, and what each is likely worth.
+
+![Each open option's share of a decision: an incremental listing 12 to 17% (estimate), profile-guided builds 11 to 20% measured, the rest a few percent each; the lazy trigger pull landed at about 0.5% and the lazy replacement pull measured 3% slower.](img/23-options.svg)
+
+Built together, the incremental listing, the narrower record walks and the savepoint-free pass
+should take the R/G mirror to roughly 11,500 to 12,600. A profile-guided build on top of that
+would land around 9,400 to 10,300, below the target. Both figures are estimates, not
+measurements.
+
+<details>
+<summary>Engineering notes: the options table and the estimate</summary>
+
 Main now stands at 14,884 on the R/G mirror, measured at `a0b96366d`. The target is about 10,600. The levers below
 are what is left. Their shares were read from profiles, not measured, except where the table
 says measured. On today's main, 1% of a decision is about 150 instructions.
@@ -442,7 +697,36 @@ The first, third and fourth together would take the R/G mirror to about 11,500 t
 estimate. A profile-guided build of that engine would reach about 9,400 to 10,300, below the
 target; that estimate assumes the build's measured 19% holds on a leaner engine.
 
+The figure's profile-guided range, 11 to 20%, spans the four runs measured below: 19% and 20%
+on the two-seat runs, 11% and 12% on the four-seat runs.
+
+</details>
+
 ### An incremental listing
+
+The list of spells and abilities a seat could use (its **priority list**) is about a quarter of
+a decision's cost, and today it is rebuilt from scratch every time. The first idea was a cache:
+reuse a seat's whole list while nothing it depends on has changed. The owner turned it down,
+because *something* almost always changes between two of a seat's decisions.
+
+The better idea: keep each seat's list, and let each change update only the entries it can
+affect. Drawing a land adds "play this land". Playing it removes that entry and re-checks only
+what you can afford, since mana moved; a spell that just became affordable appears. An opponent
+tapping a land touches nothing on your list at all.
+
+![Each change touches only the entries its writes can affect: a land drop re-tests pay, an opponent's tap touches nothing, and only rare global changes rebuild the list.](img/23-delta.svg)
+
+Nobody has to write down by hand which change touches which entry. Every event already declares
+what it writes, and every entry's tests can declare what they read; an entry is re-checked only
+when the two meet. That is the same bookkeeping the views already use.
+
+The danger is the familiar one, an input nobody listed, so debug builds will compare every
+updated list against a full rebuild. That danger is real: while designing this, we found two
+filter terms that under-reported what they read (now fixed), and chasing them turned up an
+unrelated rules gap. The design is merged; the build has not started.
+
+<details>
+<summary>Engineering notes: the incremental listing</summary>
 
 The priority listing (casts and activations) is about a quarter of a decision. The first plan
 was a cache: reuse a seat's whole list only while nothing it reads had changed. The owner turned
@@ -463,12 +747,10 @@ Which change touches which entry is not written by hand. Both halves already exi
 A change marks an entry only when its writes meet the entry's reads, on an object or seat that
 entry cares about. That is the same per-slot, per-facet marking the views already use.
 
-![Each change touches only the entries its writes can affect: a land drop re-tests pay, an opponent's tap touches nothing, and only rare global changes rebuild the list.](img/23-delta.svg)
-
 - **A land drawn and played.** Drawing it adds one entry. Playing it removes that entry, and
   only the pay tests run again, because mana moved; a spell that just became affordable appears.
-- **An opponent's tap.** It meets nothing in your Shock entry: the pay test reads only your
-  sources, and the target filter does not read the tapped bit.
+- **An opponent's tap.** It meets nothing in your burn spell's entry: the pay test reads only
+  your sources, and the target filter does not read the tapped bit.
 - **A creature entering.** Targets are re-checked only for entries whose specs can name a creature.
 - **A step change.** Sorcery-speed entries turn on or off as a group.
 - **Rare global changes.** A cost modifier, a "can't cast" static or a control change rebuilds
@@ -491,7 +773,18 @@ decision. The build is TODO, in the design's order: the records and a census of 
 re-test, with the listing still fresh, to turn that estimate into a number; then the entries;
 then the check at every listing and the mutants it must catch.
 
+</details>
+
 ### Narrower `ce` record walks
+
+When a continuous effect starts or ends, the engine today re-works every object on the
+battlefield (about 74 in these games), in case the effect touched it. But many effects name
+exactly which objects they touch: "this creature", "the creatures it was cast on". For those,
+only the named objects need re-working. Effects that can reach further, such as one that grants
+an ability, must keep the wide path. Worth an estimated 2 to 3%; explained, not scheduled.
+
+<details>
+<summary>Engineering notes: narrower ce walks</summary>
 
 When an effect record is added or ended, `ce` marks the change wide, and `chars` re-walks
 every used slot, about 74 in these games. That was 78% of `seed_walk`'s per-slot work in round 1.
@@ -503,7 +796,19 @@ It would retire a decision in the [layers design](../hld/06-layers.md) that ever
 is wide. A record that reaches beyond its named objects, such as one that grants a static
 ability, must stay wide. Left as a TODO: explained here, not scheduled.
 
+</details>
+
 ### A pass without its savepoint
+
+Every answer a seat gives runs inside a safety net: the engine saves what it is about to
+overwrite, so a bad answer can be refused without harming the game. Casting a spell already
+skips the net, because all its checks run before anything is written. Passing priority, which
+is 64% of all decisions, cannot fail once it starts, so on the success path the net only costs.
+Skipping it is exact when it succeeds; the open question is only what a failure would leave
+behind. Worth 1 to 2%; explained, not scheduled.
+
+<details>
+<summary>Engineering notes: the answer guard</summary>
 
 An answer runs inside a guard: a savepoint around the choice and the posing frame's resume
 ([control stack](../hld/04-control-stack.md)). If the resume fails, the decision stays pending
@@ -516,7 +821,23 @@ valid. Passes are 64% of decisions. On the success path the bytes are the same w
 the guard, so the skip is exact there. The question is only failure atomicity. Left as a TODO:
 explained here, not scheduled.
 
+</details>
+
 ### Profile-guided builds
+
+This one changes no code at all. A profile-guided build compiles the engine twice: the first
+build watches which branches and calls real games take, and the second lays the machine code
+out for those paths. The source is unchanged, so the games are too, and we checked that every
+game played the same under each build.
+
+It measured about 19% fewer instructions per decision on two-seat games, and 23 to 32% more
+games per second (measured at `1958b659f`). Training the profile is cheap, seconds of play, but it must include every
+kind of game it will run: a profile trained only on two-seat games made four-seat games 3%
+slower. What remains is an opt-in build script; the profile itself is never committed, since it
+goes stale with every change.
+
+<details>
+<summary>Engineering notes: the profile-guided measurement</summary>
 
 A profile-guided build is compiled twice. The first build counts which branches and calls the
 games take, and the second lays the code out for those paths. The engine's source does not
@@ -542,6 +863,13 @@ two-seat gain, and the four-seat gain needed about 100 games a policy. That is s
 The cost is the second release build. A profile trained on two-seat games alone made four-seat
 games 3% slower, so the profile must include every kind of game it will run.
 
+The TODO: an opt-in build script that trains on a fixed set of seeds at build time. The
+profile is never committed, because it goes stale with every change. Built with
+`-C target-cpu=native` as well, the profile-guided build ran about 3% fewer instructions and
+no fewer cycles.
+
+</details>
+
 <details>
 <summary>Full numbers: training size against games a core-second, 4 rows</summary>
 
@@ -557,12 +885,17 @@ do not.
 
 </details>
 
-The TODO: an opt-in build script that trains on a fixed set of seeds at build time. The
-profile is never committed, because it goes stale with every change. Built with
-`-C target-cpu=native` as well, the profile-guided build ran about 3% fewer instructions and
-no fewer cycles.
-
 ### A lazy replacement-index pull
+
+The owner's approval for the lazy trigger pull covered its twin, the index of replacement
+effects, too. It was built and proven exact, and then it made games *slower*, by about 3%.
+The reason is a nice lesson in measuring: most of the skipped work was refreshing views that
+the trigger index needed a moment later anyway, so skipping it only moved the cost elsewhere,
+and the skip test itself grew as unrefreshed objects piled up. A real gain needs the replacement
+index to stop sharing that refresh, which is a design decision. Not kept.
+
+<details>
+<summary>Engineering notes: the lazy replacement-index pull</summary>
 
 The owner's approval of the lazy trigger pull covered the replacement index too: phase 1 of
 every event batch pulls `repl_index` unless the batch writes nothing. A round-3 lane built that
@@ -583,7 +916,16 @@ slots grew as they piled up between refreshes. A gain needs `repl_index` to stop
 refresh: its own narrow input stamp, so a pull never refreshes `chars` for a tap. That changes
 when views refresh, a design decision. TODO.
 
+</details>
+
 ### Smaller items
+
+The lanes also left a handful of smaller repeats, each worth 1 to 2% and each blocked by
+something specific: a protected part of the code, a fact the card program does not yet record,
+or real work such as a smaller store layout.
+
+<details>
+<summary>Engineering notes: the smaller items</summary>
 
 Each of these was left by a lane, with its reason. Shares are from profiles.
 
@@ -605,8 +947,21 @@ Each of these was left by a lane, with its reason. Shares are from profiles.
 - **A smaller store.** Copying and zeroing state are about 4% of a decision. A half-size
   four-seat layout did not run as it stood (a frame error), so this is real work.
 
+</details>
+
+## What it means
+
+A 27% cut sounds like a speed story, but the more useful result is the method. Every change
+fits one of six patterns with a known argument and a known trap; every proof is checked four
+ways; and the one time a proof was wrong, a rules scenario caught it, not a player. That is what
+lets the bot's builders take speed changes without wondering whether the bot is now learning a
+slightly different game.
+
+The next part picks up from main at `a0b96366d` and follows every later pass, including the
+first attempt at the incremental listing and the profile-guided build script.
+
 <details>
-<summary>Where it lives</summary>
+<summary>Engineering notes: where it lives</summary>
 
 All paths at `f44d59f4d`, under `crates/`.
 
@@ -630,10 +985,10 @@ All paths at `f44d59f4d`, under `crates/`.
   [layers](../hld/06-layers.md) (`ce` and `chars` refreshes), [speed](../hld/14-speed-alloc.md)
   (the fresh mask, `verify`).
 - [Invariants](../hld/00-invariants.md) 3, 8, 9 and 12, and [how a rule is proven](../proving.md).
-- Earlier in this series: [One door](05-one-door.md), [Frames, not call stacks](06-frames.md),
+- Earlier articles: [One door](05-one-door.md), [Frames, not call stacks](06-frames.md),
   [Proving the rules](07-proving-the-rules.md), and [Copy, undo or play it out](09-search-copy-undo-playout.md)
   for why a decision's cost sets the speed of self-play.
 - The target: issue [#2184](https://github.com/mtg-by-numbers/gaussian/issues/2184).
 
-Continued in [part 2](27-cheaper-decisions-2.md): every pass since `a0b96366d`, with its measure and
-the conditions behind its number.
+*Next in this series: [part 2](27-cheaper-decisions-2.md), every pass since `a0b96366d`, with its measure and the
+conditions behind its number.*
