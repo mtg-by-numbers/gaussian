@@ -741,3 +741,6 @@ fn push_byte(out: &mut [u8], n: &mut usize, b: u8) {
         *n += 1;
     }
 }
+#[cfg(test)]
+#[path = "canon_conformance_tests.rs"]
+mod conformance_tests;
