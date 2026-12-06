@@ -5,6 +5,7 @@ import (
 
 	"github.com/adams-shaun/gorge/engine/cards"
 	"github.com/adams-shaun/gorge/engine/decision"
+	"github.com/adams-shaun/gorge/engine/state"
 )
 
 // A ward trigger's election names no source and no object; an ordinary
@@ -60,5 +61,22 @@ func TestAltAddPayTotal(t *testing.T) {
 		if n != tc.n || pay != tc.pay {
 			t.Errorf("altAddPayTotal(%q) = %d, %v; want %d, %v", tc.label, n, pay, tc.n, tc.pay)
 		}
+	}
+}
+
+// A ward election with no engine or no ability to price is never "unpayable":
+// the follower poses it as before (CR 702.21a).
+func TestWardUnpayableNeedsEngineAndAbility(t *testing.T) {
+	c := &canonGame{}
+	if c.wardUnpayable(&decision.Decision{}) {
+		t.Fatal("no engine: not unpayable")
+	}
+}
+
+// An ask with no placed trigger behind it has no placement index.
+func TestPlacedAskWithoutStackIsNone(t *testing.T) {
+	d := &decision.Decision{Kind: decision.KModes, ResumeKind: "modes", Source: 5}
+	if at, _ := placedAsk(&state.Game{}, 0, d); at != -1 {
+		t.Fatalf("placed index %d, want -1", at)
 	}
 }

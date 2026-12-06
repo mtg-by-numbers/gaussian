@@ -101,6 +101,27 @@ func placedIndex(g *state.Game, base int, id state.ObjID) int {
 	return -1
 }
 
+// placedAsk is placedIndex for an ask d: a modes ask names its trigger's
+// source card, not the stack object, with the trigger already on top of the
+// stack (CR 603.3c: the mode is announced as the ability is put on the stack).
+// It returns that trigger's placement index and its stack object (0 for
+// the ask whose Source is the stack object itself).
+func placedAsk(g *state.Game, base int, d *decision.Decision) (int, state.ObjID) {
+	if at := placedIndex(g, base, d.Source); at >= 0 {
+		if o := g.Obj(d.Source); o != nil {
+			return at, o.ID
+		}
+		return at, 0
+	}
+	if d.Kind == decision.KModes && d.ResumeKind == "modes" && len(g.Stack) > base {
+		top := g.Obj(g.Stack[len(g.Stack)-1])
+		if top != nil && state.StackKindOf(g, top) == state.StackKindTriggered && (d.Source == 0 || d.Source == top.Source) {
+			return len(g.Stack) - 1 - base, top.ID
+		}
+	}
+	return -1, 0
+}
+
 // optsPrint fingerprints d's options, so a recorded answer is replayed only on
 // the ask it was made for.
 func optsPrint(d *decision.Decision) uint64 {
@@ -140,7 +161,7 @@ func (c *canonGame) planPlacement(d *decision.Decision, p *trigPlan, order, rema
 		if pd == nil || pd.Player != d.Player || !trigPlanKind(pd) {
 			return
 		}
-		at := placedIndex(ce.G, p.base, pd.Source)
+		at, stackObj := placedAsk(ce.G, p.base, pd)
 		if at < 0 || at > j {
 			return
 		}
@@ -153,7 +174,7 @@ func (c *canonGame) planPlacement(d *decision.Decision, p *trigPlan, order, rema
 			used[at]++
 		} else {
 			src := state.ObjID(0)
-			if o := ce.G.Obj(pd.Source); o != nil {
+			if o := ce.G.Obj(stackObj); o != nil {
 				src = o.Source
 			}
 			p.posing, p.src, p.rec, p.recOK = true, src, nil, false
@@ -189,7 +210,7 @@ func (c *canonGame) trigAnswer(d *decision.Decision) bool {
 		return false
 	}
 	for _, p := range v.(*trigPlanSet).plans {
-		at := placedIndex(c.e.G, p.base, d.Source)
+		at, _ := placedAsk(c.e.G, p.base, d)
 		if at < 0 || at >= len(p.answers) || p.next[at] >= len(p.answers[at]) {
 			continue
 		}
