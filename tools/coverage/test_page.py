@@ -144,7 +144,7 @@ class RowHistoryTests(unittest.TestCase):
 
 
 class EmptyStatePageTests(unittest.TestCase):
-    def test_empty_state_has_notice_mermaid_and_no_charts(self):
+    def test_empty_state_has_notice_flow_and_no_charts(self):
         with WorkspaceTempDir("empty-page") as tmp:
             data_path = tmp / "coverage.json"
             page_path = tmp / "coverage.md"
@@ -160,15 +160,14 @@ class EmptyStatePageTests(unittest.TestCase):
             self.assertNotIn("<div class=\"stats\">", text)
             self.assertNotIn("coverage-by-crate.svg", text)
             self.assertNotIn("coverage-trend.svg", text)
-            self.assertIn("```mermaid", text)
-            self.assertIn(":::key", text)
+            self.assertIn("img/coverage-how-it-is-measured.svg", text)
             self.assertNotIn("classDef", text)
             self.assertFalse((img_dir / cov_page.BY_CRATE_SVG).exists())
             self.assertFalse((img_dir / cov_page.TREND_SVG).exists())
 
 
 class MultiRowPageTests(unittest.TestCase):
-    def test_two_row_fixture_tiles_fold_skipped_input_and_mermaid(self):
+    def test_two_row_fixture_tiles_fold_skipped_input_and_flow(self):
         with WorkspaceTempDir("two-row") as tmp:
             data_path = tmp / "coverage.json"
             page_path = tmp / "coverage.md"
@@ -229,8 +228,7 @@ class MultiRowPageTests(unittest.TestCase):
 
             # Pipeline Mermaid block with one :::key node and no classDef
             self.assertIn("## How it is measured", text)
-            self.assertIn("```mermaid", text)
-            self.assertEqual(text.count(":::key"), 1)
+            self.assertIn("img/coverage-how-it-is-measured.svg", text)
             self.assertNotIn("classDef", text)
 
             # Deterministic on second generation

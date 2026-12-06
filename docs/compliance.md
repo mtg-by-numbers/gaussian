@@ -8,16 +8,7 @@ measures row on every site build.
 
 ## How a rule is proved
 
-```mermaid
-flowchart LR
-  CR[("CR id")] --> HOME["one home,<br/>one module"]
-  HOME --> SC["a scenario<br/>cites it"]
-  SC --> P{"passes?"}
-  P -->|yes| M{"its mutant<br/>fails it?"}
-  M -->|yes| F["follows"]:::key
-  P -->|no| PA["partial"]
-  M -->|no| NI["not proven"]
-```
+![How a rule is proved: a CR id has one home, a scenario cites it, the scenario passes, and its mutant fails it; the rule then follows. A scenario that fails is partial, and a mutant that does not fail it leaves the rule not proven](img/compliance-how-a-rule-is-proved.svg)
 
 1. **One home.** Every CR id at the pin has exactly one row in one rules doc's rule map,
    naming the module that implements it. The rule groups are in the menu, by CR section;
@@ -58,20 +49,13 @@ engines tests the reading: every engine plays the same game from the same **stat
 and the first place they disagree names the rule to look at
 ([State blob](hld/12-state-blob.md)).
 
-```mermaid
-flowchart LR
-  B0[("blob 0")] --> E["every engine:<br/>same actions,<br/>same random results"]
-  E --> H{"blob hashes<br/>agree?"}
-  H -->|yes| E
-  H -->|no| D["diff by facet:<br/>first difference"]:::key
-  D --> R["re-run from<br/>the blob before"]
-```
+![Comparing engines in lockstep: every engine plays the same actions with the same random results from blob 0; while the blob hashes agree it goes on, and on the first disagreement it diffs by facet and re-runs from the blob before](img/compliance-lockstep.svg)
 
 | Part | State |
 |---|---|
 | state blob: canonical order, codec, diff by facet, redaction to a seat (`gx-blob`) | built |
 | replay of a game from its start and its log, with a chain hash (`gx-log`) | built |
-| exporters for Forge, XMage, phase.rs and gorge, and the differ that runs them in lockstep (`gx-oracle`) | planned |
+| exporters for Forge, XMage, phase.rs and gorge, the differ and the lockstep harness (`gx-oracle`: `forge`, `xmage`, `phase`, `gorge`, `differ`, `harness`) | built |
 | certification: a result counts as A when two engines outside gaussian's lineage agree with it | planned |
 
 Cross-engine state comparison on the [roadmap](roadmap.md)<!-- roadmap:Cross-engine state comparison -->.
