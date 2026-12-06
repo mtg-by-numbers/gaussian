@@ -37,10 +37,10 @@ fn a_set_doubling_reads_each_objects_size_inside_the_loop() {
         filter: Filter::Type(CardType::Creature),
     });
     let row = compile(&spell(on), &Subtypes::default()).expect("compiles");
-    let ops: Vec<u8> = row.ops.iter().map(|o| o.opcode).collect();
+    let ops: Vec<u16> = row.ops.iter().map(|o| o.code()).collect();
     let at = |code: Opcode| {
         ops.iter()
-            .position(|&o| o == code as u8)
+            .position(|&o| o == code as u16)
             .expect("op present")
     };
     let (each, add, next) = (
@@ -51,11 +51,11 @@ fn a_set_doubling_reads_each_objects_size_inside_the_loop() {
     assert!(each < add && add < next, "ADD_EFFECT runs once per object");
     let gets = ops[each..add]
         .iter()
-        .filter(|&&o| o == Opcode::Get as u8)
+        .filter(|&&o| o == Opcode::Get as u16)
         .count();
     assert_eq!(gets, 2, "power and toughness read before each effect");
     assert!(
-        !ops.contains(&(Opcode::SetAdd as u8)),
+        !ops.contains(&(Opcode::SetAdd as u16)),
         "no shared locked set"
     );
 }

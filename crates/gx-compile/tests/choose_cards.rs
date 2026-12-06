@@ -73,7 +73,8 @@ fn a_target_exiles_two_cards_of_their_hand() {
         )],
     };
     let got = routine::compile(&b, &Subtypes::default()).expect("compiles");
-    let ops: Vec<(u8, u16, u16, u16)> = got.ops.iter().map(|o| (o.opcode, o.a, o.b, o.c)).collect();
+    let ops: Vec<(u16, u16, u16, u16)> =
+        got.ops.iter().map(|o| (o.code(), o.a, o.b, o.c)).collect();
     // ADD rK, the target's seat, #512; CHOOSE_HAND (0x3B) r0, #0, rK;
     // MOVE_SET (0x56) s0, #5, #3.
     assert_eq!(ops[0].3, 512, "{ops:?}");

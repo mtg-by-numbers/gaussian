@@ -78,7 +78,7 @@ fn an_activated_transform_compiles() {
     assert_eq!(r.abilities.len(), 1);
     let op = &r.abilities[0].ops[0];
     // `SET_FACE` is opcode 0x65; operand b is the face-change code (transform 0).
-    assert_eq!((op.opcode, op.b, op.c), (0x65, 0, 0));
+    assert_eq!((op.code(), op.b, op.c), (0x65, 0, 0));
 }
 
 /// CR 701.27f: "whenever this permanent transforms" is an `On::Transforms` row.

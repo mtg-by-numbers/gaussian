@@ -51,8 +51,8 @@ fn text(c: &Compiled) -> String {
 }
 
 /// The opcodes of `c`, in order.
-fn codes(c: &Compiled) -> Vec<u8> {
-    c.ops.iter().map(|o| o.opcode).collect()
+fn codes(c: &Compiled) -> Vec<u16> {
+    c.ops.iter().map(|o| o.code()).collect()
 }
 
 fn one(o: ObjRef) -> ObjSet {
@@ -114,7 +114,7 @@ fn a_returned_permanent_is_read_and_given_counters() {
     };
     let c = compile(vec![put, read]).expect("the return and its read compile");
     let k = codes(&c);
-    let at = |op: Opcode| k.iter().position(|&x| x == op as u8);
+    let at = |op: Opcode| k.iter().position(|&x| x == op as u16);
     let (put, test, add) = (
         at(Opcode::PutOntoBattlefield),
         at(Opcode::Test),
@@ -143,10 +143,10 @@ fn the_source_became_is_found_in_the_graveyard() {
     assert_eq!(
         &k[..4],
         &[
-            Opcode::BatchOpen as u8,
-            Opcode::ForEachObj as u8,
-            Opcode::Move as u8,
-            Opcode::Next as u8
+            Opcode::BatchOpen as u16,
+            Opcode::ForEachObj as u16,
+            Opcode::Move as u16,
+            Opcode::Next as u16
         ],
         "{}",
         text(&c)
@@ -217,7 +217,7 @@ fn the_source_became_is_found_in_the_zone_its_event_names() {
     let died = self_left_to(Zone::Graveyard).expect("the dying half compiles");
     let (in_exile, in_yard) = (source_card_in(Zone::Exile), source_card_in(Zone::Graveyard));
     assert!(
-        codes(&exiled).contains(&(Opcode::ForEachObj as u8)),
+        codes(&exiled).contains(&(Opcode::ForEachObj as u16)),
         "{}",
         text(&exiled)
     );
@@ -265,7 +265,7 @@ fn third_from_the_top_moves_with_two_cards_above() {
     let c = from_top(3).expect("third from the top compiles");
     let top = source_card_in(Zone::Graveyard);
     assert!(c.library, "the routine moves a card to a library");
-    let mv = Opcode::Move as u8;
+    let mv = Opcode::Move as u16;
     let at = codes(&c).iter().position(|&x| x == mv);
     let k = at.expect("a MOVE op");
     assert_eq!(c.ops[k].b, 0x82 << 8, "{}", text(&c));
@@ -298,7 +298,7 @@ fn a_target_shuffled_into_its_library_moves_then_shuffles_the_owner() {
     .expect("a shuffle into a library compiles");
     assert!(c.library, "the routine moves a card to a library");
     let k = codes(&c);
-    let at = |op: Opcode| k.iter().position(|&x| x == op as u8);
+    let at = |op: Opcode| k.iter().position(|&x| x == op as u16);
     let (get, mv, sh) = (at(Opcode::Get), at(Opcode::Move), at(Opcode::Shuffle));
     assert!(get < mv && mv < sh && get.is_some(), "{}", text(&c));
     let m = mv.and_then(|i| c.ops.get(i)).expect("a MOVE op");
@@ -318,10 +318,10 @@ fn a_set_shuffled_into_a_library_shuffles_it_once_after_the_loop() {
     let c = compile(vec![Effect::Move(yard, Destination::LibraryShuffled)])
         .expect("a graveyard shuffled into its library compiles");
     let k = codes(&c);
-    let shuffles = k.iter().filter(|&&x| x == Opcode::Shuffle as u8).count();
+    let shuffles = k.iter().filter(|&&x| x == Opcode::Shuffle as u16).count();
     assert_eq!(shuffles, 1, "{}", text(&c));
-    let last_move = k.iter().rposition(|&x| x == Opcode::Move as u8);
-    let shuffle = k.iter().position(|&x| x == Opcode::Shuffle as u8);
+    let last_move = k.iter().rposition(|&x| x == Opcode::Move as u16);
+    let shuffle = k.iter().position(|&x| x == Opcode::Shuffle as u16);
     assert!(last_move < shuffle, "{}", text(&c));
     let permanents = ObjSet::Zone {
         zone: Zone::Battlefield,

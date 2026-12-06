@@ -303,8 +303,7 @@ fn spell_classes(s: &Spell<'_>, out: &mut FaceFacts) {
     let creature = s.targets.iter().any(|t| t.types & ty::CREATURE != 0);
     let player = s.targets.iter().any(|t| t.players);
     for &op in s.ops {
-        let c = op.opcode;
-        if c == Opcode::Counter as u8 {
+        if op.is(Opcode::Counter) {
             out.kind |= kind::COUNTER;
         }
         let removal = [
@@ -313,18 +312,18 @@ fn spell_classes(s: &Spell<'_>, out: &mut FaceFacts) {
             Opcode::Exile,
             Opcode::DealDamage,
         ];
-        if removal.iter().any(|&r| c == r as u8) {
+        if removal.iter().any(|&r| op.is(r)) {
             out.kind |= kind::REMOVAL;
         }
         // The damage operand (CR 120.3) is the op's third: a constant, else
         // the routine computes it and the face reads 0.
-        if c == Opcode::DealDamage as u8
+        if op.is(Opcode::DealDamage)
             && player
             && let Some(n) = constant(op, s.consts)
         {
             out.face_damage = out.face_damage.max(n);
         }
-        if c == Opcode::AddEffect as u8 && s.timing == Timing::Instant && creature {
+        if op.is(Opcode::AddEffect) && s.timing == Timing::Instant && creature {
             out.kind |= kind::TRICK;
         }
     }
@@ -374,10 +373,10 @@ fn one_ability(ab: &Ability<'_>) -> AbilityFacts {
         }
     }
     for &op in ab.effect.ops {
-        if op.opcode == Opcode::AttachTo as u8 {
+        if op.is(Opcode::AttachTo) {
             out.attach = true;
         }
-        if op.opcode == Opcode::AddEffect as u8 {
+        if op.is(Opcode::AddEffect) {
             out.grant = true;
         }
     }
@@ -390,7 +389,7 @@ fn one_ability(ab: &Ability<'_>) -> AbilityFacts {
 /// (CR 106.5).
 fn mana_words(ab: &Ability<'_>, out: &mut FaceFacts) {
     for &op in ab.effect.ops {
-        if op.opcode != Opcode::AddMana as u8 {
+        if !op.is(Opcode::AddMana) {
             continue;
         }
         let Some(w) = word(op, ab.effect.consts) else {

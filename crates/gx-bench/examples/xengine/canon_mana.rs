@@ -87,7 +87,7 @@ impl ManaPlan {
 
 /// Decodes a constant or immediate `ADD_MANA` op's mana word.
 pub(super) fn yield_of(op: Op, consts: &[u32]) -> Option<u32> {
-    if op.opcode != Opcode::AddMana as u8 {
+    if !op.is(Opcode::AddMana) {
         return None;
     }
     let ins = Instr::decode(op).ok()?;
@@ -142,14 +142,13 @@ fn tap_only(ab: &Ability<'_>, sacrifice: bool) -> bool {
 
 /// Whether `op` is control flow: a jump, or a loop (which may run zero times).
 fn is_flow(op: Op) -> bool {
-    let c = op.opcode;
-    c == Opcode::Jump as u8
-        || c == Opcode::JumpIf as u8
-        || c == Opcode::JumpIfNot as u8
-        || c == Opcode::ForEachObj as u8
-        || c == Opcode::ForEachSeat as u8
-        || c == Opcode::ForEachIn as u8
-        || c == Opcode::Next as u8
+    op.is(Opcode::Jump)
+        || op.is(Opcode::JumpIf)
+        || op.is(Opcode::JumpIfNot)
+        || op.is(Opcode::ForEachObj)
+        || op.is(Opcode::ForEachSeat)
+        || op.is(Opcode::ForEachIn)
+        || op.is(Opcode::Next)
 }
 
 /// Adds `n` units of `key` to `cells`, merging with a cell that holds the same
@@ -176,7 +175,7 @@ fn merge_units(cells: &mut [u32; unit::CELLS], key: u16, n: u16) {
 fn sum_linear(ops: &[Op], consts: &[u32], allow_ret: bool) -> Option<[u32; unit::CELLS]> {
     let mut out = [0u32; unit::CELLS];
     for &op in ops {
-        if op.opcode == Opcode::Ret as u8 || op.opcode == Opcode::Return as u8 {
+        if op.is(Opcode::Ret) || op.is(Opcode::Return) {
             if allow_ret {
                 break;
             }
@@ -215,7 +214,7 @@ fn branch_unit_of(ab: &Ability<'_>) -> Option<u16> {
     }
     // The `then` arm ends at the jump to the join sitting just before `else_pc`.
     let (then_end, end_pc) = if else_pc > jump_pc + 1 {
-        if ops.get(else_pc - 1)?.opcode != Opcode::Jump as u8 {
+        if !ops.get(else_pc - 1)?.is(Opcode::Jump) {
             return None;
         }
         let join = Instr::decode(*ops.get(else_pc - 1)?).ok()?;

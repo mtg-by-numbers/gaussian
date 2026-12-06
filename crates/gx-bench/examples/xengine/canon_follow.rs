@@ -275,22 +275,21 @@ pub(super) fn left_window(out: &Outcome, frame: u16) -> bool {
 /// (CR 605.3a). Mirrors the engine's potential scan
 /// (`gx_core::control::activate::potential`'s `is_flow_op`), which a parity
 /// driver cannot reach.
-fn is_flow(opcode: u8) -> bool {
+fn is_flow(op: gx_prog::op::d02_ir_program_filters::Op) -> bool {
     use gx_prog::op::Opcode;
-    let x = opcode;
-    x == Opcode::Jump as u8
-        || x == Opcode::JumpIf as u8
-        || x == Opcode::JumpIfNot as u8
-        || x == Opcode::ForEachObj as u8
-        || x == Opcode::ForEachSeat as u8
-        || x == Opcode::ForEachIn as u8
-        || x == Opcode::Next as u8
+    op.is(Opcode::Jump)
+        || op.is(Opcode::JumpIf)
+        || op.is(Opcode::JumpIfNot)
+        || op.is(Opcode::ForEachObj)
+        || op.is(Opcode::ForEachSeat)
+        || op.is(Opcode::ForEachIn)
+        || op.is(Opcode::Next)
 }
 
 /// One `ADD_MANA` op's mana word, read the way the ability's own ops read it.
 fn mana_word(op: gx_prog::op::d02_ir_program_filters::Op, consts: &[u32]) -> Option<u32> {
     use gx_prog::op::{Arg, Instr, Opcode};
-    if op.opcode != Opcode::AddMana as u8 {
+    if !op.is(Opcode::AddMana) {
         return None;
     }
     let ins = Instr::decode(op).ok()?;
@@ -317,13 +316,13 @@ pub(super) fn ability_yield<P: Program>(
         .get(usize::from(slot))
         .map(|s| (s.card, s.face))?;
     let ab = book.ability(card, face, ability)?;
-    if ab.effect.ops.iter().any(|op| is_flow(op.opcode)) {
+    if ab.effect.ops.iter().any(|&op| is_flow(op)) {
         return None;
     }
     let chosen = gx_core::chosen::chosen_colour(g, usize::from(slot));
     let mut out = [0u8; TYPES];
     for &op in ab.effect.ops {
-        if op.opcode != gx_prog::op::Opcode::AddMana as u8 {
+        if !op.is(gx_prog::op::Opcode::AddMana) {
             continue;
         }
         let w = mana_word(op, ab.effect.consts)?;

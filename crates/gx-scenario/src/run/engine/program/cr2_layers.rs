@@ -279,9 +279,7 @@ fn wrong_rows(p: &mut ScenarioProgram, defs: &[&Def], mutation: Mutation) {
             }
             Mutation::ReturnsEvenIfSourceGone if !d.cr2_delayed.until.is_empty() => {
                 let guarded = |ops: &[gx_prog::op::d02_ir_program_filters::Op]| {
-                    ops.len() > 4
-                        && ops[0].opcode == Opcode::BasePt as u8
-                        && ops[3].opcode == Opcode::Ret as u8
+                    ops.len() > 4 && ops[0].is(Opcode::BasePt) && ops[3].is(Opcode::Ret)
                 };
                 let routines = std::iter::once(&mut row.ops)
                     .chain(row.abilities.iter_mut().map(|a| &mut a.ops))

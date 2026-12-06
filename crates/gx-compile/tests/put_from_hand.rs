@@ -66,7 +66,7 @@ fn a_second_put_uses_the_next_set_register() {
     let picks = |reg: u8| {
         got.ops
             .iter()
-            .filter(|o| o.opcode == 0x3B && o.a == u16::from(reg))
+            .filter(|o| o.code() == 0x3B && o.a == u16::from(reg))
             .count()
     };
     assert_eq!((picks(0), picks(1)), (1, 1), "one pick per set register");

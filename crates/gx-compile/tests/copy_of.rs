@@ -48,11 +48,11 @@ fn copy_of_target() -> Change {
 fn a_copy_change_compiles_to_copy_value_and_a_part() {
     let row = compile(&spell(vec![copy_of_target()]), &Subtypes::default())
         .expect("a copy effect compiles");
-    let ops: Vec<u8> = row.ops.iter().map(|o| o.opcode).collect();
-    assert!(ops.contains(&(Opcode::CopyValue as u8)), "{ops:?}");
-    assert!(ops.contains(&(Opcode::AddEffect as u8)), "{ops:?}");
-    let copy = ops.iter().position(|&o| o == Opcode::CopyValue as u8);
-    let add = ops.iter().position(|&o| o == Opcode::AddEffect as u8);
+    let ops: Vec<u16> = row.ops.iter().map(|o| o.code()).collect();
+    assert!(ops.contains(&(Opcode::CopyValue as u16)), "{ops:?}");
+    assert!(ops.contains(&(Opcode::AddEffect as u16)), "{ops:?}");
+    let copy = ops.iter().position(|&o| o == Opcode::CopyValue as u16);
+    let add = ops.iter().position(|&o| o == Opcode::AddEffect as u16);
     assert!(copy < add, "COPY_VALUE comes before ADD_EFFECT: {ops:?}");
     assert_eq!(
         row.effects.spell.first().and_then(|t| t.first()).copied(),
