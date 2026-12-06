@@ -24,6 +24,7 @@
 //! of its legs.
 
 use gx_prog::spell::{Ability, FlexPip, Pips, leg};
+use gx_prog::spell_legs;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -80,8 +81,10 @@ fn life_legs<G: GameStore>(g: &mut G, seat: u8, ab: &Ability<'_>) -> i32 {
         .iter()
         .map(|l| match l.kind {
             leg::LIFE => i32::from(l.n),
-            leg::LIFE_IDENTITY => super::costs::identity_amount(g, seat)
-                .map_or(0, |n| i32::try_from(n).unwrap_or(i32::MAX)),
+            leg::LIFE_IDENTITY | spell_legs::LIFE_HALF => {
+                super::costs::identity_amount(g, seat, l.kind)
+                    .map_or(0, |n| i32::try_from(n).unwrap_or(i32::MAX))
+            }
             _ => 0,
         })
         .sum()

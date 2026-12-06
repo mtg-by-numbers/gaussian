@@ -101,6 +101,10 @@ pub(super) fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
                 c.i += 1;
                 return Ok(LegWord::LifeIdentity);
             }
+            if c.peek_word() == Some("half") {
+                c.i += 1;
+                return Ok(LegWord::LifeHalf);
+            }
             let n = u16::try_from(c.uint("life to pay")?).map_err(|_| Problem {
                 line,
                 msg: "cost pay life: 0 to 65535".into(),

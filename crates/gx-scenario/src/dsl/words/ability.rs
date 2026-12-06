@@ -122,6 +122,8 @@ pub enum LegWord {
     /// commanders' colour identity (CR 903.4, 119.4); unpayable without a
     /// commander (CR 903.4f).
     LifeIdentity,
+    /// `cost pay life half`: half the activator's life, rounded up (CR 119.4).
+    LifeHalf,
     /// `loyalty-ability +N|0`: put `N` loyalty counters on the source (CR 606.2, 606.4).
     LoyaltyAdd(u16),
     /// `loyalty-ability -N`: remove `N` loyalty counters from the source (CR 606.2, 606.4, 606.6).

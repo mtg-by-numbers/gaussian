@@ -179,25 +179,7 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
         CostPart::Discard {
             count, filter: f, ..
         } => random_discard(*count, f)?,
-        CostPart::PayLife(gx_ir::value::Value::Fixed(n)) => spell::Leg {
-            kind: leg::LIFE,
-            n: u16::try_from(*n).map_err(|_| "compile:life".to_owned())?,
-            filter: gx_prog::filter::Filter::ANY,
-        },
-        // CR 903.4, 903.4f: life equal to the colours in the activator's
-        // commanders' colour identity is one leg the engine pays from the
-        // seat's identity, none of the leg's own number
-        // (`gx-core::control::activate::costs::identity_life`).
-        CostPart::PayLife(gx_ir::value::Value::Expr(e))
-            if **e == gx_ir::arith::Expr::IdentityColours(PlayerRef::You) =>
-        {
-            spell::Leg {
-                kind: leg::LIFE_IDENTITY,
-                n: 0,
-                filter: gx_prog::filter::Filter::ANY,
-            }
-        }
-        CostPart::PayLife(_) => return Err("engine:cost life".into()),
+        CostPart::PayLife(v) => life_leg(v)?,
         // CR 602.2b: a tap of other permanents the activator controls, and
         // CR 702.122a: crew's any-number tap whose power sums to `n`.
         CostPart::TapUntapped { count, set } => spell::Leg {
@@ -253,6 +235,43 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
         CostPart::OneOf(_) | CostPart::Behold(_) => return routine::m1p::addcost::not_built(),
         _ => return Err("engine:cost part".into()),
     })
+}
+
+/// A life cost as a leg (CR 119.4): a fixed number; CR 903.4, 903.4f the
+/// colours in the activator's commanders' colour identity, which the engine
+/// pays from the seat's identity (`gx-core::control::activate::costs::
+/// identity_life`); or half the activator's life rounded up (CR 107.1a), read
+/// as the cost is paid. Any other amount is refused.
+fn life_leg(v: &gx_ir::value::Value) -> Result<spell::Leg, Refusal> {
+    use gx_ir::{arith::Expr, value::Value};
+    let any = |kind, n| spell::Leg {
+        kind,
+        n,
+        filter: gx_prog::filter::Filter::ANY,
+    };
+    match v {
+        Value::Fixed(n) => Ok(any(
+            spell::leg::LIFE,
+            u16::try_from(*n).map_err(|_| "compile:life".to_owned())?,
+        )),
+        Value::Expr(e) if **e == Expr::IdentityColours(PlayerRef::You) => {
+            Ok(any(spell::leg::LIFE_IDENTITY, 0))
+        }
+        v if is_half_life(v) => Ok(any(gx_prog::spell_legs::LIFE_HALF, 0)),
+        _ => Err("engine:cost life".into()),
+    }
+}
+
+/// Whether `v` is "half your life, rounded up" (CR 107.1a, 119.4): the one
+/// life amount besides a fixed number and the identity count a cost pays.
+pub(crate) fn is_half_life(v: &gx_ir::value::Value) -> bool {
+    use gx_ir::{arith::Expr, arith::Round, value::Value};
+    let Value::Expr(e) = v else { return false };
+    matches!(
+        &**e,
+        Expr::Div(Value::Expr(l), Value::Fixed(2), Round::Up)
+            if **l == Expr::Life(PlayerRef::You)
+    )
 }
 
 /// The counter id a [`gx_ir::effect::Counter`] names (CR 122.1), as an
