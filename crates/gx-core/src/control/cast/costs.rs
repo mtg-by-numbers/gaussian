@@ -212,7 +212,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 }
 
 /// Candidates a tap pick lists past which the mana guard is not applied.
-const GUARD_MAX: usize = 32;
+pub(super) const GUARD_MAX: usize = 32;
 
 /// Whether the mana that remains without the permanents in `skip` pays the
 /// locked total (CR 601.2g, 601.2h): a permanent tapped as a cost cannot also
@@ -221,13 +221,73 @@ fn keeps_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     seat: u8,
-    skip: [Option<u16>; 2],
+    skip: [Option<u16>; 4],
 ) -> Result<bool, StepError> {
     let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
     let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
     super::super::activate::try_potential_into_without(cx, seat, (skip, None), &mut s)?;
     let admit = super::super::admit::admit(cx, f)?;
     Ok(mana::pays(&s, &t, admit))
+}
+
+/// Most permanents an alternative cost taps that the mana test follows; a leg
+/// that taps more is tested one pick at a time.
+pub(super) const TAP_SET_MAX: usize = 4;
+
+/// Whether some set of `k` of `slots`, besides `fixed` when given (itself left
+/// out of the choice), makes `pays` hold for the whole set (CR 601.2g, 601.2h):
+/// the permanents a cost taps are tapped together, so each test is of the set,
+/// not of one tap. The first set that pays ends the search. `k` plus the
+/// `fixed` slot is at most [`TAP_SET_MAX`].
+pub(super) fn some_set<E>(
+    slots: &[u16],
+    fixed: Option<u16>,
+    k: usize,
+    pays: &mut impl FnMut([Option<u16>; TAP_SET_MAX]) -> Result<bool, E>,
+) -> Result<bool, E> {
+    let mut rest = [0u16; GUARD_MAX];
+    let mut m = 0usize;
+    for &s in slots.iter().filter(|&&s| Some(s) != fixed) {
+        if let Some(x) = rest.get_mut(m) {
+            *x = s;
+            m += 1;
+        }
+    }
+    if k > m || k + usize::from(fixed.is_some()) > TAP_SET_MAX {
+        return Ok(false);
+    }
+    // `idx` holds the chosen positions of `rest`, ascending: each combination
+    // of `k` of the `m` is tried once, in order.
+    let mut idx = [0usize; TAP_SET_MAX];
+    for (t, x) in idx.iter_mut().enumerate() {
+        *x = t;
+    }
+    loop {
+        let mut skip = [None; TAP_SET_MAX];
+        let from = usize::from(fixed.is_some());
+        for (t, out) in skip.iter_mut().enumerate() {
+            *out = if t < from {
+                fixed
+            } else if t - from < k {
+                idx.get(t - from).and_then(|&i| rest.get(i)).copied()
+            } else {
+                None
+            };
+        }
+        if pays(skip)? {
+            return Ok(true);
+        }
+        let Some(t) = (0..k)
+            .rev()
+            .find(|&t| idx.get(t).is_some_and(|&x| x + k < m + t))
+        else {
+            return Ok(false);
+        };
+        let from = idx.get(t).copied().unwrap_or(0) + 1;
+        for (x, v) in idx.iter_mut().skip(t).take(k - t).zip(from..) {
+            *x = v;
+        }
+    }
 }
 
 /// Whether the pick list of leg `l` is narrowed to the permanents that leave
@@ -253,12 +313,10 @@ fn guards_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// never led into a payment the mana window cannot make, abandoned and
 /// offered again unchanged (CR 601.2g: mana abilities are activated before
 /// costs are paid, in any order the player chooses). With one pick still owed
-/// a candidate is offered when the mana without it pays; with two owed, also
-/// only when some other candidate completes the pair with the mana still
-/// payable (`keeps_pair`). With more than two owed only the first test is
-/// applied: the list may then hold a pick no completion keeps payable, and
-/// the cast is abandoned as an unpayable total is (no pinned card taps that
-/// many; widen `keeps_pair` when one does).
+/// a candidate is offered when the mana without it pays; with more owed, only
+/// when some set of the other candidates that completes the picks leaves the
+/// mana payable beside it ([`some_set`]; up to [`TAP_SET_MAX`] taps in all, a
+/// leg that taps more is tested one pick at a time).
 pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -289,19 +347,20 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             cx.pull(ViewId::SbaCand)?;
             let mut keep = [false; GUARD_MAX];
             let mut any = false;
-            let pairs = l.n - picked == 2 && !gx_state::mutant::on("alt-tap-one-pick-at-a-time");
-            for (i, &si) in slots.iter().take(n).enumerate() {
-                let mut k = keeps_mana(cx, f, seat, [Some(si), None])?;
-                // Two picks owed: the other one must leave the mana payable too.
-                if k && pairs {
-                    k = false;
-                    for (j, &sj) in slots.iter().take(n).enumerate() {
-                        if i != j && keeps_mana(cx, f, seat, [Some(si), Some(sj)])? {
-                            k = true;
-                            break;
-                        }
-                    }
-                }
+            let owed = usize::from(l.n - picked);
+            // The wrong engine (scoped point `AltTapOnePickAtATime`) tests one
+            // pick; so does a leg that owes more taps than the search follows.
+            let owed = if owed > TAP_SET_MAX || gx_state::mutant::on("alt-tap-one-pick-at-a-time") {
+                1
+            } else {
+                owed
+            };
+            let all = slots.get(..n).unwrap_or(&[]);
+            for (i, &si) in all.iter().enumerate() {
+                // The other picks owed must leave the mana payable beside this one.
+                let k = some_set(all, Some(si), owed - 1, &mut |skip| {
+                    keeps_mana(cx, f, seat, skip)
+                })?;
                 if let Some(x) = keep.get_mut(i) {
                     *x = k;
                 }

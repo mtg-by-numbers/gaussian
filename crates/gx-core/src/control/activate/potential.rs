@@ -601,6 +601,15 @@ impl SkipSlots for [Option<u16>; 2] {
     }
 }
 
+/// Up to four slots: the permanents an alternative cost taps together (CR
+/// 601.2h) leave the supply the mana window is paid from.
+impl SkipSlots for [Option<u16>; 4] {
+    #[inline]
+    fn skipped(&self, slot: u16) -> bool {
+        self.contains(&Some(slot))
+    }
+}
+
 impl SkipSlots for [u32; super::SLOT_WORDS] {
     #[inline]
     fn skipped(&self, slot: u16) -> bool {

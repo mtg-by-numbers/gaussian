@@ -121,7 +121,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AltListingTapIgnoresMana,
         &["601.2f"],
-        &["a-spell-payable-only-by-its-alternative-cost-is-listed"],
+        &[
+            "a-spell-payable-only-by-its-alternative-cost-is-listed",
+            "a-cost-tapping-three-lands-needs-a-set-that-leaves-the-mana",
+        ],
     ),
     (
         M::FlashForSurchargeUnpaid,
