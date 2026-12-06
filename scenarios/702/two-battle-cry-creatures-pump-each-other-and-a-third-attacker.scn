@@ -1,0 +1,43 @@
+# CR 702.91a: each battle cry trigger pumps every other attacking creature.
+# Two battle cry creatures and a vanilla one attack: the vanilla creature gets
+# +1/+0 from each trigger, and each battle cry creature gets +1/+0 from the
+# other's trigger only.
+scenario two-battle-cry-creatures-pump-each-other-and-a-third-attacker
+cites 702.91a
+source cr-rule 702.91a
+seats 2
+format duel
+tag keyword trigger combat oracle
+def "Rally Goblin" oracle 10849bbb-50ca-4194-a7cb-fa872272b29b
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Rally Goblin" as @goblin1
+card p1 battlefield "Rally Goblin" as @goblin2
+card p1 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @goblin1 p2
+p1 attack @goblin2 p2
+p1 attack @hound p2
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+events TriggerPend 2
+stats @goblin1 3 2
+stats @goblin2 3 2
+stats @hound 4 2

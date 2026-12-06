@@ -1,0 +1,33 @@
+# CR 702.91a: the +1/+0 lasts until end of turn: it is gone in the next turn.
+scenario a-battle-cry-pump-ends-at-cleanup
+cites 702.91a
+source cr-rule 702.91a
+seats 2
+format duel
+tag keyword trigger combat oracle
+def "Rally Goblin" oracle 10849bbb-50ca-4194-a7cb-fa872272b29b
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Rally Goblin" as @goblin
+card p1 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @goblin p2
+p1 attack @hound p2
+p1 pass
+p2 pass
+
+[expect]
+stats @hound 3 2
+
+[actions]
+p1 pass-to p2 begin-combat
+
+[expect]
+stats @hound 2 2
