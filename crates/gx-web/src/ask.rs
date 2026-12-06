@@ -159,7 +159,8 @@ fn kind(k: &str, ask: &str, opts: &[Value]) -> &'static str {
 }
 
 /// What a `choose` asks beyond its kind: the session's `ask` (`x`, `mode`,
-/// `share`), `pay` for the mana window (CR 601.2g), else `""`.
+/// `share`), `pay` for the mana window (CR 601.2g), `yes_no` for the
+/// `yes_no` topic, else `""`.
 fn ask_of(d: &Value, turn: i64) -> &str {
     if d.get("pay").is_some() {
         return "pay";
@@ -186,6 +187,11 @@ fn ask_of(d: &Value, turn: i64) -> &str {
     {
         return "kick_multi";
     }
+    // A "you may" or a payment's yes or no (CR 608.2d, 118.12): operand
+    // 0 is no and 1 is yes (`gx_core::control::choose`).
+    if d.get("topic").and_then(Value::str) == Some("yes_no") {
+        return "yes_no";
+    }
     d.get("ask").and_then(Value::str).unwrap_or("")
 }
 
@@ -200,6 +206,7 @@ fn prompt(kind: &str, ask: &str, turn: i64) -> String {
         (_, "kick_multi") => "pay multikicker?",
         (_, "x") => "announce X",
         (_, "share") => "divide",
+        (_, "yes_no") => "yes or no?",
         _ => prompt_of(kind),
     };
     format!("turn {turn} \u{2014} {what}")
@@ -413,6 +420,8 @@ fn label_of(
         "choose" if ask == "share" => ("choose", format!("{}", int(o, "n"))),
         "choose" if ask == "start" => ("player", cx.seat(int(o, "n"))),
         "choose" if matches!(ask, "cmdr_sba" | "cmdr_repl") => yes_no(ask, int(o, "n")),
+        "choose" if ask == "yes_no" && int(o, "n") == 1 => ("yes", "Yes".to_owned()),
+        "choose" if ask == "yes_no" => ("no", "No".to_owned()),
         "choose" if ask == "pay" => (
             "convoke",
             format!(
