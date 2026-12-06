@@ -1,6 +1,6 @@
 # What gorge's search taught us, and where gx-search goes
 
-*Building a bot · part 3 of 13*
+*Building a bot · part 3 of 14*
 
 Before we wrote a line of `gx-search`, we wanted to know what our older engine's search
 had already learned the hard way. The [search primer](13-search-primer.md) ended with
