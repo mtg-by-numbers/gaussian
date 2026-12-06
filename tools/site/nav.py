@@ -99,6 +99,7 @@ TITLES = {
     "blog/23-cheaper-decisions.md": "Cheaper decisions",
     "blog/24-one-interface-for-nets.md": "One interface for nets",
     "blog/25-belief-signals-mixing.md": "Belief, signals, mixing",
+    "blog/26-one-turn-ahead.md": "One turn ahead",
     "bench/README.md": "How fast is gaussian",
     "bench/methods.md": "Methods and data",
     "eval/README.md": "Evaluation panel",
@@ -117,14 +118,16 @@ HLD_GROUPS = [
 # Groups that start closed unless they hold the page being read.
 CLOSED = {"Contributing", "Dev agent feedback"}
 
-# Articles: three sections, numbered in this order. The file names keep their old numbers
+# Articles: four sections, numbered in this order. The file names keep their old numbers
 # (other pages link them); the menu and the index number them by place.
 ARTICLE_GROUPS = [
-    ("Why this design", ["01-gorge-lessons", "04-effects-are-routines", "13-search-primer", "09-search-copy-undo-playout",
-                         "14-search-lessons-and-direction", "15-search-memory-and-payment", "17-search-knobs",
-                         "25-belief-signals-mixing",
-                         "19-engine-interface-differences", "24-one-interface-for-nets",
+    ("Why this design", ["01-gorge-lessons", "04-effects-are-routines",
+                         "19-engine-interface-differences",
                          "10-wire-protocol-and-clients", "12-from-reference-server-to-service"]),
+    ("Bot development", ["13-search-primer", "09-search-copy-undo-playout",
+                         "14-search-lessons-and-direction", "15-search-memory-and-payment", "17-search-knobs",
+                         "25-belief-signals-mixing", "24-one-interface-for-nets",
+                         "26-one-turn-ahead"]),
     ("How it is built", ["08-building-with-agents", "23-cheaper-decisions"]),
     ("How it works", ["00-series-map", "02-oracle-text-to-bytes", "03-what-it-lowers-to", "05-one-door",
                       "06-frames", "07-proving-the-rules", "11-anatomy-of-a-reference-server", "16-filters",
