@@ -366,6 +366,7 @@ pub(crate) fn eval_guards(
                     Prop::Power => prop::POWER,
                     Prop::Toughness => prop::TOUGHNESS,
                     Prop::ManaValue => prop::MANA_VALUE,
+                    Prop::ColorCount => prop::COLOR_COUNT,
                 },
                 cmp: *cmp,
                 rhs: amount(rhs, c, t)?,

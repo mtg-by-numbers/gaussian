@@ -1,0 +1,65 @@
+# A real artifact creature (Oracle id 3ed41d2d-211b-4013-8562-8c64d54cc43a)
+# has "whenever you cast a spell, put a +1/+1 counter on this creature for each
+# of that spell's colors". A spell with green and white mana symbols is
+# multicolored, two of the five colours (CR 105.2, 105.2b): two counters. A
+# spell with only generic mana in its cost is colorless (CR 105.2c): none.
+# Each opponent passes with the trigger on the stack. Once on the
+# battlefield the two-colour creature sets other creatures' base size, so only
+# the counters are read after it resolves.
+scenario a-real-cast-trigger-counts-the-spells-colours
+cites 105.2b 105.2c
+source cr-rule 105.2b
+seats 4
+format commander
+tag multiplayer cast trigger oracle colour
+def "Dragon Engine" oracle 3ed41d2d-211b-4013-8562-8c64d54cc43a
+def "Two-Tone Captain" oracle 070d22cf-2eed-4d04-b932-4b8339ea9b7a
+def "Brass Shell" oracle 7af75024-6c9b-4844-aeb6-81de25464822
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+commander p1 "Hound Captain" as @c1
+commander p2 "Feline Regent" as @c2
+commander p3 "Goblin Foreman" as @c3
+commander p4 "Sphinx Archivist" as @c4
+card p1 battlefield "Dragon Engine" as @engine
+card p1 hand "Two-Tone Captain" as @gw
+card p1 hand "Brass Shell" as @shell
+card p1 library "Chalk Flat" x 10
+card p2 library "Chalk Flat" x 10
+card p3 library "Ember Crag" x 10
+card p4 library "Tide Shoal" x 10
+mana p1 {G}{W}
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @gw
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @engine +1/+1 2
+power @engine 6
+zone @gw stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @shell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @gw battlefield
+zone @shell stack
+counter @engine +1/+1 2

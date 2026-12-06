@@ -417,6 +417,7 @@ fn prop_code(p: Prop) -> u8 {
         Prop::Power => prop::POWER,
         Prop::Toughness => prop::TOUGHNESS,
         Prop::ManaValue => prop::MANA_VALUE,
+        Prop::ColorCount => prop::COLOR_COUNT,
     }
 }
 

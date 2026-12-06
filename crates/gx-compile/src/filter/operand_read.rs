@@ -78,7 +78,7 @@ fn operand(x: &Value, st: &Subtypes) -> Result<Operand, Refusal> {
                 .ok_or_else(|| NUMBER.into()),
             // CR 113.7a, 608.2h: a characteristic of the source, as it is
             // now or as it last existed.
-            Expr::Of(p, ObjRef::Source) => Ok(read(kind::PROP_OF, prop_atom(*p), 0, 0)),
+            Expr::Of(p, ObjRef::Source) => Ok(read(kind::PROP_OF, prop_atom(*p)?, 0, 0)),
             // CR 608.2f: the greatest value over battlefield permanents.
             Expr::Most(p, set) => most(*p, set, st),
             // CR 119.1: the controller's life total.
@@ -98,7 +98,7 @@ fn most(p: Prop, set: &ObjSet, st: &Subtypes) -> Result<Operand, Refusal> {
     }
     Ok(Operand {
         kind: kind::MOST,
-        prop: prop_atom(p),
+        prop: prop_atom(p)?,
         reg: 0,
         arg,
     })
