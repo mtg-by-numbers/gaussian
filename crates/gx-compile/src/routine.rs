@@ -56,7 +56,7 @@ mod discard;
 mod fight;
 mod flow;
 mod follow;
-pub use follow::became_in;
+pub use follow::{became_in, counters_lki};
 mod hidden;
 mod library;
 pub(crate) mod linked;
@@ -119,6 +119,9 @@ pub struct Compiled {
     /// It reads the triggering event's player (`PlayerRef::EventSubject`,
     /// CR 603.2, 603.7c): `ctx.event_a`.
     pub reads_event_subject: bool,
+    /// It reads the counters the source had as it left the battlefield
+    /// (`Expr::SubjectCountersLki`, CR 603.10a): `ctx.event_n`.
+    pub reads_counters_lki: bool,
 }
 
 /// Routine text under construction: lines (one op each, so a line's index

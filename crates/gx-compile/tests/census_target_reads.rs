@@ -230,7 +230,8 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::EventAmount
             | Expr::Performed(_)
             | Expr::Devotion(_)
-            | Expr::TimesMutated => {}
+            | Expr::TimesMutated
+            | Expr::SubjectCountersLki(_) => {}
             Expr::StartingLife(p) => player_ref(*p, seen),
             Expr::OpponentsWithMore(m) => measure(m, seen),
             Expr::TurnHistory(p, _) => player_set(p, seen),

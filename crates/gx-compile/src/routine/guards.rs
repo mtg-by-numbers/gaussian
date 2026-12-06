@@ -1,6 +1,7 @@
 //! `gx-compile::routine::guards`: runtime loop guards split out of an
-//! `ObjSet::Zone` filter (`Not(SameObject(_))`, dynamic owner, and dynamic
-//! `Filter::Compare`; CR 107.1, 107.3, 109.2).
+//! `ObjSet::Zone` filter (`Not(SameObject(_))`, dynamic owner, dynamic
+//! `Filter::Compare`, and "a target player controls"; CR 107.1, 107.3, 109.2,
+//! 115.1).
 //!
 //! Every guard is a skip: an object the filter excludes, or whose owner or
 //! number does not match, does not take the loop body. Each one compiles to
@@ -173,18 +174,20 @@ pub(crate) fn skip_hole(lines: &mut Vec<String>, k: u8, on_true: bool) -> usize 
     at + 1
 }
 
-/// A dynamic `Filter::Compare` split out of a routine set filter when its
-/// right-hand side is not a fixed constant (CR 107.1, 107.3).
-pub(crate) struct DynCompare {
-    prop: Prop,
-    cmp: Cmp,
-    rhs: Value,
+/// A dynamic clause split out of a routine set filter: a `Filter::Compare`
+/// whose right-hand side is not a fixed constant (CR 107.1, 107.3), or "a
+/// target player controls", whose seat a register holds (CR 115.1, 109.5).
+pub(crate) enum DynCompare {
+    /// The object's `prop` compared with `rhs`.
+    Compare { prop: Prop, cmp: Cmp, rhs: Value },
+    /// The object's controller is the player chosen as target slot `k`.
+    Controller(u8),
 }
 
 /// A [`DynCompare`] whose right-hand side has already been evaluated into an
-/// operand before entering a `FOR_EACH_OBJ` loop.
+/// operand before entering a `FOR_EACH_OBJ` loop: the `GET` code it reads.
 pub(crate) struct EvalCompare {
-    prop: Prop,
+    code: u8,
     cmp: Cmp,
     rhs: String,
 }
@@ -250,7 +253,7 @@ fn split_clauses(
                 }
             }
             Filter::Compare(p, c, v) if !matches!(v, Value::Fixed(_)) => {
-                guards.push(DynCompare {
+                guards.push(DynCompare::Compare {
                     prop: *p,
                     cmp: invert_cmp(*c),
                     rhs: v.clone(),
@@ -259,12 +262,19 @@ fn split_clauses(
             _ => keep.push(f.clone()),
         },
         Filter::Compare(p, c, v) if !matches!(v, Value::Fixed(_)) => {
-            guards.push(DynCompare {
+            guards.push(DynCompare::Compare {
                 prop: *p,
                 cmp: *c,
                 rhs: v.clone(),
             });
         }
+        // CR 115.1, 109.5: the target player's seat is a register the loop
+        // compares each object's controller with.
+        // Test-only wrong compile: the relation is dropped, every
+        // controller's objects pass.
+        Filter::Controller(Relation::TargetPlayer(_))
+            if crate::toggle::on("target-player-relation-dropped") => {}
+        Filter::Controller(Relation::TargetPlayer(k)) => guards.push(DynCompare::Controller(*k)),
         _ => keep.push(f.clone()),
     }
 }
@@ -335,11 +345,10 @@ pub(crate) fn set_filter(s: &ObjSet) -> Result<(Filter, Vec<ObjRef>), Refusal> {
         return Err("engine:set of another player's zone".into());
     }
     let mut keep = vec![zs.filter];
-    keep.extend(
-        zs.guards
-            .into_iter()
-            .map(|g| Filter::Compare(g.prop, g.cmp, g.rhs)),
-    );
+    keep.extend(zs.guards.into_iter().map(|g| match g {
+        DynCompare::Compare { prop, cmp, rhs } => Filter::Compare(prop, cmp, rhs),
+        DynCompare::Controller(k) => Filter::Controller(Relation::TargetPlayer(k)),
+    }));
     Ok((Filter::AllOf(keep), zs.excluded))
 }
 
@@ -351,11 +360,21 @@ pub(crate) fn eval_guards(
 ) -> Result<Vec<EvalCompare>, Refusal> {
     let mut out = Vec::with_capacity(guards.len());
     for g in guards {
-        let rhs = amount(&g.rhs, c, t)?;
-        out.push(EvalCompare {
-            prop: g.prop,
-            cmp: g.cmp,
-            rhs,
+        out.push(match g {
+            DynCompare::Compare { prop: p, cmp, rhs } => EvalCompare {
+                code: match p {
+                    Prop::Power => prop::POWER,
+                    Prop::Toughness => prop::TOUGHNESS,
+                    Prop::ManaValue => prop::MANA_VALUE,
+                },
+                cmp: *cmp,
+                rhs: amount(rhs, c, t)?,
+            },
+            DynCompare::Controller(k) => EvalCompare {
+                code: prop::CONTROLLER,
+                cmp: Cmp::Eq,
+                rhs: super::player(&PlayerRef::Target(*k), t)?,
+            },
         });
     }
     Ok(out)
@@ -407,12 +426,7 @@ pub(crate) fn emit_guards(
             None => t.reg()?,
         };
         for g in guards {
-            let code = match g.prop {
-                Prop::Power => prop::POWER,
-                Prop::Toughness => prop::TOUGHNESS,
-                Prop::ManaValue => prop::MANA_VALUE,
-            };
-            t.lines.push(format!("GET r{v}, r{o}, #{code}"));
+            t.lines.push(format!("GET r{v}, r{o}, #{}", g.code));
             let cmp_line = match g.cmp {
                 Cmp::Eq => format!("EQ r{k}, r{v}, {}", g.rhs),
                 Cmp::Ne => format!("NE r{k}, r{v}, {}", g.rhs),

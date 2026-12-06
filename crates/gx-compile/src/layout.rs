@@ -342,6 +342,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         return Err("compile:target register".into());
     }
     manatrig::row_shape(&c, targets.len(), for_mana)?;
+    routine::counters_lki(ev, batch || nth.is_some(), &c)?;
     if c.reads_group && !routine::carries_group(&on) {
         return Err("engine:event group without a batch of objects".into());
     }
