@@ -183,6 +183,15 @@ pub fn face(r: &Row, base: Face) -> Face {
     }
 }
 
+/// Whether row `r`'s spell (`Program::spell` reads one for a nonland row) is
+/// cast with sorcery timing and its face has no printed flash (CR 307.5,
+/// 117.1a, 702.8a): the cast listing's timing test, answered once per row.
+fn sorcery_timed(r: &Row) -> bool {
+    r.types & gx_compile::layout::types::LAND == 0
+        && r.timing == gx_prog::spell::Timing::Sorcery
+        && r.keywords & gx_view::chars::kw::FLASH == 0
+}
+
 /// Each row's layer-0 face, with its keyword mechanics' bytes
 /// ([`face`]); the rows past the cards are token faces named by
 /// `tokens` (in order) after the `cards` first rows; a card's name id is its
@@ -207,6 +216,7 @@ pub(super) fn faces(rows: &[Row], tokens: &[u32], cards: usize) -> Vec<Face> {
                         .unwrap_or(i as u32 + 1),
                     mana_value: r.mana_value,
                     no_cost: r.no_cost,
+                    sorcery_timed: sorcery_timed(r),
                     ..Face::default()
                 },
             )

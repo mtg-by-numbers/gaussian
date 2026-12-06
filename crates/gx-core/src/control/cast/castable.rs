@@ -112,6 +112,19 @@ fn printed<
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
     let (card, in_hand) = at;
+    // 307.5, 117.1a, 702.8a: a sorcery-timed face without printed flash in a
+    // shut window is refused below whatever else holds, unless it is a
+    // legendary instant or sorcery (205.4e's test comes first and may stall).
+    // Without casting records nothing else can open the window, so the
+    // listing refuses it here, before the spell read.
+    let printed = prog.face(card, face);
+    if !CASTING
+        && printed.sorcery_timed
+        && !legend::is_legendary_spell(printed.types, printed.supertypes)
+        && memo.sorcery_shut(cx, seat)
+    {
+        return Ok(false);
+    }
     let read = prog.spell(card, face); // read in place; the pricing path copies it
     let Some(spell) = read.as_ref().filter(|_| in_hand || command) else {
         return Ok(false);
@@ -127,7 +140,6 @@ fn printed<
     }
     // 307.5, 117.1a, 702.8a: sorcery timing unless flash on printed face.
     // 305.9, 311.2..315.3, 118.6, 205.4e: no-cost, uncastable, or legendary spell without a legend.
-    let printed = prog.face(card, face);
     if printed.no_cost {
         return Ok(false);
     }

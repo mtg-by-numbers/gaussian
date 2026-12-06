@@ -162,6 +162,30 @@ fn the_program_serves_the_faces() {
     assert_eq!(book.len(), 8, "back-face rows are not cards");
 }
 
+/// `Face::sorcery_timed` is the cast listing's timing test, face by face
+/// (CR 307.5, 117.1a, 702.8a): a spell of sorcery timing whose face has no
+/// printed flash, never a land face. A listing whose window is shut refuses
+/// such a face before it reads the spell, so the two must agree.
+#[test]
+fn sorcery_timed_is_the_listing_timing_test() {
+    let Some(p) = pool() else { return };
+    let refs: Vec<&Lowered> = p.iter().collect();
+    let book = RealBook::of(&refs).expect("the cards enter the real program");
+    let mut timed = 0;
+    for card in 1..=book.len() as u16 {
+        for face in 0..2 {
+            let f = book.face(card, face);
+            let want = book
+                .spell(card, face)
+                .is_some_and(|s| s.timing == gx_prog::spell::Timing::Sorcery)
+                && f.keywords & chars::kw::FLASH == 0;
+            assert_eq!(f.sorcery_timed, want, "card {card} face {face}");
+            timed += usize::from(want);
+        }
+    }
+    assert!(timed > 0, "some face is sorcery-timed");
+}
+
 /// The Siege's surface: transforming layout, a red back creature face by its
 /// colour indicator (CR 204.2, 712.6), the front's mana value for the cast
 /// transformed permanent (CR 712.6d, 310.12b), and the commander identity

@@ -161,7 +161,31 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         seat: u8,
         card_face: (u16, u8),
     ) -> Result<bool, StepError> {
-        let (open, rules) = match self.window {
+        let (open, rules) = self.window(cx, seat);
+        Ok(open || (rules && flash::ok(cx, seat, card_face)?))
+    }
+
+    /// Whether [`sorcery_ok`](Self::sorcery_ok) refuses every sorcery-timed
+    /// face of this listing: the window is shut and the program has no player
+    /// rules, so [`flash::ok`] is never asked (it answers false without them).
+    #[inline]
+    pub(super) fn sorcery_shut<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+    ) -> bool {
+        self.window(cx, seat) == (false, false)
+    }
+
+    /// The window (active seat, stack, step) and `has_player_rules`, read
+    /// on the listing's first ask and kept: nothing in a listing writes them.
+    #[inline]
+    fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+    ) -> (bool, bool) {
+        match self.window {
             Some(w) => w,
             None => *self.window.insert((
                 header_byte(cx.g, offset_of!(SeatHeader, active)) == seat
@@ -169,8 +193,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
                     && main_phase(cx.g),
                 cx.env.derive.prog.has_player_rules(),
             )),
-        };
-        Ok(open || (rules && flash::ok(cx, seat, card_face)?))
+        }
     }
 
     #[cold]

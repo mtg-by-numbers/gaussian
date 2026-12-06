@@ -71,6 +71,7 @@ impl RealWorld {
             acts_turn: (u32::MAX, 0),
             seed: 0,
             ordinals: [0; N],
+            codes: Some(Box::new([0; 512])),
         }
     }
 
