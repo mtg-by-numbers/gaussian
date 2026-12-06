@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="hpc1" viewBox="-2 -2 724 262" width="724" height="262" role="img" aria-label="Cost of one policy decision in Callgrind instructions, by seed, and the share of a whole game it makes: random 833 (2.63% of a game), fixed 869 (2.24%), heuristic 6,265 (12.65%), measured at 725f87f79c."><title>What a policy decision costs</title><style>.hpc1 text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.hpc1 .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.hpc1 .b{font-weight:600;font-size:13px}.hpc1 .s{font-weight:600}.hpc1 .wt{fill:#fff;font-size:12px;font-weight:700}.hpc1 .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.hpc1 .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.hpc1 .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.hpc1 .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.hpc1 .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.hpc1 .ah{fill:var(--svg-muted,#5d6570)}.hpc1 .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.hpc1 .ar{fill:#c9432c}.hpc1 .tr{fill:#c9432c;font-size:11px}.hpc1 .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.hpc1 .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.hpc1 .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.hpc1 .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.hpc1 .c1{fill:#2f6fd6}.hpc1 .c2{fill:#1f8a4c}.hpc1 .c3{fill:#b07d00}.hpc1 .c4{fill:#c9432c}.hpc1 .c5{fill:var(--svg-fg,#1c2128)}.hpc1 .g{fill:var(--svg-muted,#5d6570)}.hpc1 .a{fill:var(--svg-accent,#0b6e69)}.hpc1 .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.hpc1 .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.hpc1 .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.hpc1 .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.hpc1 .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.hpc1 .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.hpc1 .k3{stroke:#b07d00;stroke-width:2;fill:none}.hpc1 .k4{stroke:#c9432c;stroke-width:2;fill:none}.hpc1 .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.hpc1 .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.hpc1 .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.hpc1 .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.hpc1 .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.hpc1 .h1{stroke:#2f6fd6}.hpc1 .h2{stroke:#1f8a4c}.hpc1 .h3{stroke:#b07d00}.hpc1 .h4{stroke:#c9432c}.hpc1 .sm{font-size:10px}.hpc1 .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.hpc1 text{fill:#dde2e7}.hpc1 .mu{fill:#9aa3ad}.hpc1 .st{fill:#1c2126;stroke:#353c43}.hpc1 .ok{fill:#15302e;stroke:#5ec4bc}.hpc1 .lv{fill:#33280f}.hpc1 .q{fill:#33280f}.hpc1 .ln{stroke:#9aa3ad}.hpc1 .ah{fill:#9aa3ad}.hpc1 .axis{stroke:#353c43}.hpc1 .sep{stroke:#353c43}.hpc1 .null{stroke:#9aa3ad}.hpc1 .ci{stroke:#dde2e7}.hpc1 .c5{fill:#dde2e7}.hpc1 .g{fill:#9aa3ad}.hpc1 .a{fill:#5ec4bc}.hpc1 .gl{fill:#3a424a}.hpc1 .wt{fill:#fff}.hpc1 .pl{stroke:#9aa3ad}.hpc1 .ch{fill:#14181c;stroke:#353c43}.hpc1 .dl{stroke:#5ec4bc}.hpc1 .hol{fill:#14181c}.hpc1 .t1{fill:#1a2a45}.hpc1 .t2{fill:#16301f}.hpc1 .t3{fill:#33280f}.hpc1 .t4{fill:#3a1d17}.hpc1 .cl{fill:#9aa3ad}}.hpc1 .d{fill:color-mix(in srgb,#2f6fd6 13%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-width:1.4}.hpc1 .e{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.hpc1 .f{fill:color-mix(in srgb,#c9432c 11%,var(--svg-bg,#ffffff));stroke:#c9432c;stroke-width:1.4}.hpc1 .g2{fill:color-mix(in srgb,#1f8a4c 12%,var(--svg-bg,#ffffff));stroke:#1f8a4c;stroke-width:1.4}.hpc1 .kk{fill:var(--svg-accent,#0b6e69);stroke:var(--svg-accent,#0b6e69)}.hpc1 .kt{fill:#fff;font-weight:600;font-size:13px}.hpc1 .dv{fill:color-mix(in srgb,#b07d00 14%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.4}.hpc1 .dd{stroke:var(--svg-muted,#5d6570);stroke-width:1.3;fill:none;stroke-dasharray:4 3}.hpc1 .bl{fill:#2f6fd6}.hpc1 .gr{fill:#1f8a4c}.hpc1 .rd{fill:#c9432c}.hpc1 .am{fill:#b07d00}.hpc1 .tb{fill:#2f6fd6;font-size:11px;font-weight:600}.hpc1 .tg{fill:#1f8a4c;font-size:11px;font-weight:600}.hpc1 .ta{fill:#b07d00;font-size:11px;font-weight:600}.hpc1 .bar{fill:#2f6fd6}@media (prefers-color-scheme: dark){.hpc1 .d{fill:#1a2a45}.hpc1 .f{fill:#3a1d17}.hpc1 .g2{fill:#16301f}.hpc1 .e{stroke:#9aa3ad}.hpc1 .dv{fill:#33280f}.hpc1 .dd{stroke:#9aa3ad}.hpc1 .tb{fill:#7fa8ee}.hpc1 .tg{fill:#58c585}.hpc1 .ta{fill:#d9a93a}.hpc1 .kk{fill:#1d8a84;stroke:#5ec4bc}}</style>
+<defs><marker id="hpc1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="hpc1-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="0" y="14">Policy instructions per decision</text>
+<text class="b" x="500" y="14">Share of a whole game</text>
+<path class="sep" d="M90.0 34V180"/>
+<text class="mu" x="90" y="196" text-anchor="middle">0</text>
+<path class="sep" d="M137.1 34V180"/>
+<text class="mu" x="137.143" y="196" text-anchor="middle">1,000</text>
+<path class="sep" d="M184.3 34V180"/>
+<text class="mu" x="184.286" y="196" text-anchor="middle">2,000</text>
+<path class="sep" d="M231.4 34V180"/>
+<text class="mu" x="231.429" y="196" text-anchor="middle">3,000</text>
+<path class="sep" d="M278.6 34V180"/>
+<text class="mu" x="278.571" y="196" text-anchor="middle">4,000</text>
+<path class="sep" d="M325.7 34V180"/>
+<text class="mu" x="325.714" y="196" text-anchor="middle">5,000</text>
+<path class="sep" d="M372.9 34V180"/>
+<text class="mu" x="372.857" y="196" text-anchor="middle">6,000</text>
+<path class="sep" d="M420.0 34V180"/>
+<text class="mu" x="420" y="196" text-anchor="middle">7,000</text>
+<text class="b" x="0" y="62">random</text>
+<path class="k1" d="M129.3 58H129.3"/>
+<circle class="c1" cx="129.3" cy="58.0" r="4.5"/>
+<circle class="c1" cx="129.3" cy="58.0" r="4.5"/>
+<circle class="c1" cx="129.3" cy="58.0" r="4.5"/>
+<circle class="hol h1" cx="129.3" cy="58.0" r="8"/>
+<text class="bl" x="129.27" y="44" text-anchor="middle">833</text>
+<rect class="st" x="500" y="49" width="150" height="18" rx="3"/>
+<rect class="c1" x="500" y="49" width="26.3" height="18" rx="3"/>
+<text class="bl" x="660" y="62">2.63%</text>
+<text class="b" x="0" y="114">fixed</text>
+<path class="k2" d="M130.5 110H135.0"/>
+<circle class="c2" cx="130.5" cy="110.0" r="4.5"/>
+<circle class="c2" cx="135.0" cy="110.0" r="4.5"/>
+<circle class="c2" cx="131.0" cy="110.0" r="4.5"/>
+<circle class="hol h2" cx="131.0" cy="110.0" r="8"/>
+<text class="gr" x="130.967" y="96" text-anchor="middle">869</text>
+<rect class="st" x="500" y="101" width="150" height="18" rx="3"/>
+<rect class="c2" x="500" y="101" width="22.4" height="18" rx="3"/>
+<text class="gr" x="660" y="114">2.24%</text>
+<text class="b" x="0" y="166">heuristic</text>
+<path class="k3" d="M370.4 162H389.3"/>
+<circle class="c3" cx="385.4" cy="162.0" r="4.5"/>
+<circle class="c3" cx="370.4" cy="162.0" r="4.5"/>
+<circle class="c3" cx="389.3" cy="162.0" r="4.5"/>
+<circle class="hol h3" cx="385.4" cy="162.0" r="8"/>
+<text class="am" x="385.35" y="148" text-anchor="middle">6,265</text>
+<rect class="st" x="500" y="153" width="150" height="18" rx="3"/>
+<rect class="c3" x="500" y="153" width="126.5" height="18" rx="3"/>
+<text class="am" x="660" y="166">12.65%</text>
+<text class="mu" x="500" y="196">0%</text>
+<text class="mu" x="650" y="196" text-anchor="end">15%</text>
+<circle class="c1" cx="6.0" cy="220.0" r="5"/>
+<text class="mu" x="20" y="224">one seed</text>
+<circle class="hol h1" cx="94.8" cy="220.0" r="4.5"/>
+<text class="mu" x="108.8" y="224">median of seeds 1 to 3</text>
+<text class="mu" x="0" y="246">Callgrind Ir, four-seat Commander, measured at 725f87f79c. Share: the policy call over whole-game instructions on seed 1.</text>
+</svg>

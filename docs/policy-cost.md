@@ -2,13 +2,7 @@
 
 A decision through `gx_policy::answer_with_names` costs 833 instructions for `random`, 869 for `fixed` and 6,265 for `heuristic` in four-seat Commander games (medians over seeds 1 to 3, measured at `725f87f79c`). Policy work was isolated in one non-inlined seam with Callgrind `--toggle-collect` and compared against `gx_policy::Replay` of the exact recorded answers over the same seeds and event-chain hashes. The gated `gx-bench` rows are separate work that comes later once the protected bench suite is opened.
 
-```mermaid
-xychart-beta
-    title "Policy Ir per decision, measured at 725f87f79c"
-    x-axis ["random", "fixed", "heuristic"]
-    y-axis "Callgrind Ir per decision" 0 --> 7000
-    bar [833, 869, 6265]
-```
+![Policy instructions per decision by seed, and the share of a whole game, measured at 725f87f79c: random 833 (2.63%), fixed 869 (2.24%), heuristic 6,265 (12.65%).](img/policy-cost.svg)
 
 ## Summary
 
@@ -82,7 +76,7 @@ Both rows build the seat view and pending decision on every decision and execute
 
 - **Playing strength.** Different policies play different games: `random` takes 149 turns and 8,016 decisions per game while `fixed` finishes in 40 turns and 1,734 decisions (medians, measured at `725f87f79c`). Whole-game totals reflect game length as well as per-decision policy cost.
 - **Hardware cycles on an idle chip.** Because the local build machine stayed above the 0.1 per-core load gate during the measurement window, `cycles:u` was skipped as `busy`; re-running `tools/bench/policy_cost.py` when the machine is quiet populates cycles without changing the Callgrind columns.
-- **Stack-heavy or custom decks.** Measurements use the four pinned mono-colour Commander decks from `real_cmdr::fixed` with automatic payment enabled, not decks with deep trigger stacks or manual mana-window payment.
+- **Stack-heavy or custom decks.** Measurements use the four pinned mono-colour Commander decks from `gx_bench::real_cmdr::load_fixed` with automatic payment enabled, not decks with deep trigger stacks or manual mana-window payment.
 - **Gated regression budgets.** These numbers are a local baseline at `725f87f79c`; gated policy-cost rows inside protected `crates/gx-bench/src/` are separate work.
 - **Policy trait, baseline rules and parity runs.** See the consolidated hub [Bots and policies](policies.md) and its design doc [26 policies](hld/26-policies.md).
 

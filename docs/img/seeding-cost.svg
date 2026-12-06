@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="hse2" viewBox="-2 -2 724 288" width="724" height="288" role="img" aria-label="Instructions per 64-bit draw, measured at 36b7d43d: xoshiro256** 14 and PCG64 17, both carrying 32 bytes of state; fmix64 28 and SplitMix64 29, stateless; Philox-4x32-10 104, counter-based. SplitMix64 is the one chosen."><title>What one draw costs, and what state it carries</title><style>.hse2 text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.hse2 .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.hse2 .b{font-weight:600;font-size:13px}.hse2 .s{font-weight:600}.hse2 .wt{fill:#fff;font-size:12px;font-weight:700}.hse2 .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.hse2 .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.hse2 .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.hse2 .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.hse2 .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.hse2 .ah{fill:var(--svg-muted,#5d6570)}.hse2 .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.hse2 .ar{fill:#c9432c}.hse2 .tr{fill:#c9432c;font-size:11px}.hse2 .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.hse2 .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.hse2 .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.hse2 .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.hse2 .c1{fill:#2f6fd6}.hse2 .c2{fill:#1f8a4c}.hse2 .c3{fill:#b07d00}.hse2 .c4{fill:#c9432c}.hse2 .c5{fill:var(--svg-fg,#1c2128)}.hse2 .g{fill:var(--svg-muted,#5d6570)}.hse2 .a{fill:var(--svg-accent,#0b6e69)}.hse2 .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.hse2 .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.hse2 .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.hse2 .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.hse2 .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.hse2 .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.hse2 .k3{stroke:#b07d00;stroke-width:2;fill:none}.hse2 .k4{stroke:#c9432c;stroke-width:2;fill:none}.hse2 .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.hse2 .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.hse2 .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.hse2 .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.hse2 .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.hse2 .h1{stroke:#2f6fd6}.hse2 .h2{stroke:#1f8a4c}.hse2 .h3{stroke:#b07d00}.hse2 .h4{stroke:#c9432c}.hse2 .sm{font-size:10px}.hse2 .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.hse2 text{fill:#dde2e7}.hse2 .mu{fill:#9aa3ad}.hse2 .st{fill:#1c2126;stroke:#353c43}.hse2 .ok{fill:#15302e;stroke:#5ec4bc}.hse2 .lv{fill:#33280f}.hse2 .q{fill:#33280f}.hse2 .ln{stroke:#9aa3ad}.hse2 .ah{fill:#9aa3ad}.hse2 .axis{stroke:#353c43}.hse2 .sep{stroke:#353c43}.hse2 .null{stroke:#9aa3ad}.hse2 .ci{stroke:#dde2e7}.hse2 .c5{fill:#dde2e7}.hse2 .g{fill:#9aa3ad}.hse2 .a{fill:#5ec4bc}.hse2 .gl{fill:#3a424a}.hse2 .wt{fill:#fff}.hse2 .pl{stroke:#9aa3ad}.hse2 .ch{fill:#14181c;stroke:#353c43}.hse2 .dl{stroke:#5ec4bc}.hse2 .hol{fill:#14181c}.hse2 .t1{fill:#1a2a45}.hse2 .t2{fill:#16301f}.hse2 .t3{fill:#33280f}.hse2 .t4{fill:#3a1d17}.hse2 .cl{fill:#9aa3ad}}.hse2 .d{fill:color-mix(in srgb,#2f6fd6 13%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-width:1.4}.hse2 .e{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.hse2 .f{fill:color-mix(in srgb,#c9432c 11%,var(--svg-bg,#ffffff));stroke:#c9432c;stroke-width:1.4}.hse2 .g2{fill:color-mix(in srgb,#1f8a4c 12%,var(--svg-bg,#ffffff));stroke:#1f8a4c;stroke-width:1.4}.hse2 .kk{fill:var(--svg-accent,#0b6e69);stroke:var(--svg-accent,#0b6e69)}.hse2 .kt{fill:#fff;font-weight:600;font-size:13px}.hse2 .dv{fill:color-mix(in srgb,#b07d00 14%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.4}.hse2 .dd{stroke:var(--svg-muted,#5d6570);stroke-width:1.3;fill:none;stroke-dasharray:4 3}.hse2 .bl{fill:#2f6fd6}.hse2 .gr{fill:#1f8a4c}.hse2 .rd{fill:#c9432c}.hse2 .am{fill:#b07d00}.hse2 .tb{fill:#2f6fd6;font-size:11px;font-weight:600}.hse2 .tg{fill:#1f8a4c;font-size:11px;font-weight:600}.hse2 .ta{fill:#b07d00;font-size:11px;font-weight:600}.hse2 .bar{fill:#2f6fd6}@media (prefers-color-scheme: dark){.hse2 .d{fill:#1a2a45}.hse2 .f{fill:#3a1d17}.hse2 .g2{fill:#16301f}.hse2 .e{stroke:#9aa3ad}.hse2 .dv{fill:#33280f}.hse2 .dd{stroke:#9aa3ad}.hse2 .tb{fill:#7fa8ee}.hse2 .tg{fill:#58c585}.hse2 .ta{fill:#d9a93a}.hse2 .kk{fill:#1d8a84;stroke:#5ec4bc}}</style>
+<defs><marker id="hse2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="hse2-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="0" y="14">Instructions per 64-bit draw</text>
+<text class="b" x="600" y="14">State carried</text>
+<path class="sep" d="M150.0 30V214"/>
+<text class="mu" x="150" y="228" text-anchor="middle">0</text>
+<path class="sep" d="M211.7 30V214"/>
+<text class="mu" x="211.667" y="228" text-anchor="middle">20</text>
+<path class="sep" d="M273.3 30V214"/>
+<text class="mu" x="273.333" y="228" text-anchor="middle">40</text>
+<path class="sep" d="M335.0 30V214"/>
+<text class="mu" x="335" y="228" text-anchor="middle">60</text>
+<path class="sep" d="M396.7 30V214"/>
+<text class="mu" x="396.667" y="228" text-anchor="middle">80</text>
+<path class="sep" d="M458.3 30V214"/>
+<text class="mu" x="458.333" y="228" text-anchor="middle">100</text>
+<path class="sep" d="M520.0 30V214"/>
+<text class="mu" x="520" y="228" text-anchor="middle">120</text>
+<text x="0" y="52">xoshiro256**</text>
+<path class="ln" style="stroke-width:1.2" d="M150 48H193.2"/>
+<circle class="c4" cx="193.2" cy="48.0" r="6"/>
+<text class="b" x="207.167" y="52">14</text>
+<text class="tr" x="600" y="52">32 bytes</text>
+<text x="0" y="88">PCG64</text>
+<path class="ln" style="stroke-width:1.2" d="M150 84H202.4"/>
+<circle class="c4" cx="202.4" cy="84.0" r="6"/>
+<text class="b" x="216.417" y="88">17</text>
+<text class="tr" x="600" y="88">32 bytes</text>
+<text x="0" y="124">fmix64</text>
+<path class="ln" style="stroke-width:1.2" d="M150 120H236.3"/>
+<circle class="c2" cx="236.3" cy="120.0" r="6"/>
+<text class="b" x="250.333" y="124">28</text>
+<text class="tg" x="600" y="124">0 bytes</text>
+<text class="s" x="0" y="160">SplitMix64</text>
+<path class="ln" style="stroke-width:1.2" d="M150 156H239.4"/>
+<circle class="c2" cx="239.4" cy="156.0" r="6"/>
+<circle class="hol h2" cx="239.4" cy="156.0" r="10"/>
+<text class="b" x="253.417" y="160">29</text>
+<text class="tg" x="600" y="160">0 bytes</text>
+<text x="0" y="196">Philox-4x32-10</text>
+<path class="ln" style="stroke-width:1.2" d="M150 192H470.7"/>
+<circle class="c1" cx="470.7" cy="192.0" r="6"/>
+<text class="b" x="484.667" y="196">104</text>
+<text class="tg" x="600" y="196">0 bytes</text>
+<circle class="c4" cx="6.0" cy="250.0" r="5"/>
+<text class="mu" x="20" y="254">carried state: a fork must snapshot it</text>
+<circle class="c2" cx="256.8" cy="250.0" r="5"/>
+<text class="mu" x="270.8" y="254">stateless mixer</text>
+<circle class="c1" cx="378.8" cy="250.0" r="5"/>
+<text class="mu" x="392.8" y="254">counter-based</text>
+<circle class="hol h2" cx="489.6" cy="250.0" r="4.5"/>
+<text class="mu" x="503.6" y="254">chosen</text>
+<text class="mu" x="0" y="274">Median of three runs, (I(11M) - I(1M)) / 10M, measured at 36b7d43d.</text>
+</svg>
