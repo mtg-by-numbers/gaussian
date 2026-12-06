@@ -1,6 +1,7 @@
 //! `gx-scenario::run::engine::mutant::eng_zone`: engine points for zones,
 //! stack objects and nested replacements (CR 400.7f, 616.1g), and (rules
-//! sub-orch run 31) rebound's exile and upkeep cast (CR 702.88a, 702.88b). A variant is a
+//! sub-orch run 31) rebound's exile and upkeep cast (CR 702.88a, 702.88b), and
+//! (run 35) a payment scaled by a count (CR 702.24a). A variant is a
 //! one-line wrong branch behind `gx_state::mutant::on("name")`; `CoreEngine`
 //! turns the `POINTS` name on for each engine call (docs/hld/16-scenarios.md,
 //! "Engine points"). Compiled in a debug build only.
@@ -26,6 +27,9 @@ group! {
     ReboundNotOnce,
     /// Rebound's cast pays the card's mana cost (wrong, CR 702.88a, 702.88b).
     ReboundCastPaysManaCost,
+    /// A scaled payment pays its cost once, whatever the count (wrong, CR
+    /// 702.24a).
+    PayScaleIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -36,6 +40,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ReboundAnyUpkeep, "rebound-any-upkeep"),
     (M::ReboundNotOnce, "rebound-not-once"),
     (M::ReboundCastPaysManaCost, "rebound-cast-pays-mana-cost"),
+    (M::PayScaleIgnored, "pay-scale-ignored"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -77,6 +82,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.88b"],
         &["a-real-rebound-spell-is-exiled-and-cast-again-at-the-next-upkeep"],
     ),
+    (
+        M::PayScaleIgnored,
+        &["702.24", "702.24a"],
+        &[
+            "a-real-cumulative-upkeep-creature-pays-for-each-age-counter",
+            "a-real-cumulative-upkeep-creature-is-sacrificed-when-the-total-is-unpayable",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -87,4 +100,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ReboundAnyUpkeep, "gx-core::trigger::rebound"),
     (M::ReboundNotOnce, "gx-core::trigger::rebound"),
     (M::ReboundCastPaysManaCost, "gx-core::trigger::rebound"),
+    (M::PayScaleIgnored, "gx-core::exec::pay"),
 ];

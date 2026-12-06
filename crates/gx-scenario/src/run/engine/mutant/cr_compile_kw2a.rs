@@ -1,6 +1,6 @@
 //! `gx-scenario::run::engine::mutant::cr_compile_kw2a`: keyword wrong
 //! compiles (prowess, reinforce, For Mirrodin!, job select, fabricate,
-//! mentor, evolve, undying, persist, suspend), the wrong engines that break the producer itself
+//! mentor, evolve, undying, persist, suspend, cumulative upkeep), the wrong engines that break the producer itself
 //! (docs/hld/16-scenarios.md, "Oracle faces"). A variant is a one-line wrong
 //! branch in `gx-front` behind `toggle::on("name")`, turned on while the
 //! scenario's `oracle` card table is built ([`toggle`] names it). To add one:
@@ -44,6 +44,14 @@ group! {
     /// Suspend exiles the card with one time counter, whatever its N (wrong,
     /// CR 702.62a).
     SuspendOneCounter,
+    /// Cumulative upkeep pays its cost once, whatever the age counters
+    /// (wrong, CR 702.24a).
+    CumulativeUpkeepPaysOnce,
+    /// Cumulative upkeep puts no age counter (wrong, CR 702.24a).
+    CumulativeUpkeepNoAge,
+    /// Cumulative upkeep keeps the permanent when the cost is not paid
+    /// (wrong, CR 702.24a).
+    CumulativeUpkeepKeepsUnpaid,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -105,6 +113,30 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.62a"],
         &["a-real-suspend-card-is-exiled-with-its-time-counters"],
     ),
+    (
+        M::CumulativeUpkeepPaysOnce,
+        &["702.24", "702.24a"],
+        &[
+            "a-real-cumulative-upkeep-creature-pays-for-each-age-counter",
+            "a-real-cumulative-upkeep-creature-is-sacrificed-when-the-total-is-unpayable",
+        ],
+    ),
+    (
+        M::CumulativeUpkeepNoAge,
+        &["702.24a"],
+        &[
+            "a-real-cumulative-upkeep-creature-pays-for-each-age-counter",
+            "a-real-cumulative-upkeep-creature-is-sacrificed-when-its-controller-declines",
+        ],
+    ),
+    (
+        M::CumulativeUpkeepKeepsUnpaid,
+        &["702.24a"],
+        &[
+            "a-real-cumulative-upkeep-creature-is-sacrificed-when-the-total-is-unpayable",
+            "a-real-cumulative-upkeep-creature-is-sacrificed-when-its-controller-declines",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -121,6 +153,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::UndyingIgnoresCounters, "gx-front::lower::mech::kw3::kw4::returns"),
     (M::PersistIgnoresCounters, "gx-front::lower::mech::kw3::kw4::returns"),
     (M::SuspendOneCounter, "gx-compile::mech::suspend"),
+    (M::CumulativeUpkeepPaysOnce, "gx-front::lower::mech::kw3::cumulative"),
+    (M::CumulativeUpkeepNoAge, "gx-front::lower::mech::kw3::cumulative"),
+    (M::CumulativeUpkeepKeepsUnpaid, "gx-front::lower::mech::kw3::cumulative"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle`.
@@ -138,5 +173,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::UndyingIgnoresCounters => "undying-ignores-counters",
         M::PersistIgnoresCounters => "persist-ignores-counters",
         M::SuspendOneCounter => "suspend-one-counter",
+        M::CumulativeUpkeepPaysOnce => "cumulative-upkeep-pays-once",
+        M::CumulativeUpkeepNoAge => "cumulative-upkeep-no-age",
+        M::CumulativeUpkeepKeepsUnpaid => "cumulative-upkeep-keeps-unpaid",
     }
 }

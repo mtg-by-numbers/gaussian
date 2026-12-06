@@ -1,0 +1,67 @@
+# CR 702.24a: "Cumulative upkeep [cost]" means "At the beginning of your
+# upkeep, if this permanent is on the battlefield, put an age counter on
+# this permanent. Then you may pay [cost] for each age counter on it. If you
+# don't, sacrifice it." The real 5/4 with cumulative upkeep {G} (Oracle id
+# 2fd9a37f-151a-4501-9d8e-bc67cc902592) starts with one age counter. At its
+# controller's upkeep the trigger puts a second, then asks for {G} twice:
+# one basic land is not enough (the payment still waits for mana), the
+# second completes it and the creature stays. Four seats: the trigger is
+# its controller's only.
+scenario a-real-cumulative-upkeep-creature-pays-for-each-age-counter
+cites 702.24 702.24a
+source cr-rule 702.24a
+seats 4
+format commander
+tag keyword trigger cost oracle multiplayer
+def "Shaggy Tusker" oracle 2fd9a37f-151a-4501-9d8e-bc67cc902592
+def "Green Patch" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Shaggy Tusker" as @t counter age 1
+card p1 battlefield "Green Patch" as @a
+card p1 battlefield "Green Patch" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+events TriggerPend 1
+decision p1 priority upkeep
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @t age 2
+decision p1 choose
+
+[actions]
+p1 choose 1
+p1 activate @a
+
+[expect]
+# {G}{G} is owed: one land leaves the payment open.
+tapped @a
+decision p1 choose
+
+[actions]
+p1 activate @b
+
+[expect]
+tapped @b
+pool p1 0
+zone @t battlefield
+counter @t age 2
+decision p1 priority upkeep

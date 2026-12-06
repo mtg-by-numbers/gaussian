@@ -56,6 +56,7 @@ use crate::control::choose::{self, kind};
 use crate::control::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError, exec_error};
 
 use gx_prog::op::{Arg, Ctx as Slot, Instr};
+use gx_prog::spell::Ability;
 use gx_state::event::EmitStore;
 use gx_state::event::emit::open_mark_logged;
 use gx_view::derive::{Buffer, Source};
@@ -82,8 +83,36 @@ pub const PAY_PAYER: u16 = 128;
 /// offset 1 is an ordinary payment. Ward has no [`PAY_PAYER`], so the bit
 /// shares the payer register's byte.
 pub const PAY_WARD: u16 = 1 << 14;
+/// Both ops' scale bit (`gx-compile` `routine::pay::PAY_SCALE`, CR
+/// 702.24a): the cost is paid once for each unit of the count in the
+/// register the `index` operand's high byte numbers. It rides the `Choose`'s
+/// `min` as [`SCALED`] with the register number in bits 1 to 3.
+pub const PAY_SCALE: u16 = 1 << 13;
+/// The `Choose` `min` bit of a scaled payment.
+const SCALED: u8 = 0x80;
+/// The cost-only frame's scale: the cost plan's `x` field, which a cost-only
+/// frame never uses (a resolving payment has no `{X}`, `gx-compile`
+/// `routine::pay`), holding [`SCALE_ON`] with the count.
+pub(crate) const SCALE_AT: usize = offset_of!(CastFrame, plan) + 14;
+/// The flag of a written scale: 0 in [`SCALE_AT`] is "not scaled".
+pub(crate) const SCALE_ON: u16 = 0x8000;
 /// The key bit of the payment's number.
 const J: u16 = 1 << 15;
+
+/// `ab` with its mana cost paid `n` times (CR 702.24a); `None` when a pip
+/// passes what a cost can hold, a payment no one can make.
+pub(crate) fn scaled<'p>(ab: Ability<'p>, n: u32) -> Option<Ability<'p>> {
+    let n = if gx_state::mutant::on("pay-scale-ignored") {
+        1
+    } else {
+        n
+    };
+    let mut cost = ab.cost;
+    for p in &mut cost {
+        *p = u8::try_from(u32::from(*p).checked_mul(n)?).ok()?;
+    }
+    Some(Ability { cost, ..ab })
+}
 
 /// The key of payment `j` of the routine `routine`: what
 /// `Program::cost_ability` is asked for.
@@ -167,6 +196,11 @@ impl Exec<'_> {
                 .unwrap_or(0)
         };
         let seat = Self::seat(g, ctl, pc, op)?;
+        let scale = if ix & (PAY_SCALE | PAY_PAYER) == PAY_SCALE {
+            SCALED | ((ix >> 8) as u8 & 7) << 1
+        } else {
+            0
+        };
         // No answer yet is "not paid": a seat that leaves first declines.
         self.set(a, 0);
         // A must payment pays at the ask and resumes past its paired pay op
@@ -181,6 +215,7 @@ impl Exec<'_> {
             kind: kind::PAY,
             seat,
             min: (ix % PAY_PHASE) as u8
+                | scale
                 | if ix & PAY_UNLESS != 0 {
                     choose::UNLESS
                 } else {
@@ -231,7 +266,12 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     else {
         return Err(exec_error(e, last));
     };
-    let (min, unless) = (min_bits & 0x0f, min_bits & choose::UNLESS);
+    let (min, unless) = (min_bits & 0x01, min_bits & choose::UNLESS);
+    // CR 702.24a: the count the scaled cost is paid for, read once here.
+    let n = (min_bits & SCALED != 0).then(|| {
+        let at = usize::from(min_bits >> 1 & 7);
+        regs.r.get(at).copied().unwrap_or(0)
+    });
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
     let prog = cx.env.derive.prog;
     let entry = stack(cx, f).filter(|&(r, _)| r < J).and_then(|(r, src)| {
@@ -242,6 +282,9 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         live.then_some((src, r, ab))
     });
     let Some((src, r, ab)) = entry else {
+        return Ok(Flow::Continue);
+    };
+    let Some(ab) = n.map_or(Some(ab), |n| scaled(ab, n)) else {
         return Ok(Flow::Continue);
     };
     cx.pull(gx_view::derive::ViewId::Chars)?;
@@ -261,7 +304,8 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         choose::push(cx, &spec)?;
         return Ok(Flow::Continue);
     }
-    begin(cx, f, seat, src, entry_key(r, u16::from(min)), reg)?;
+    let scale = n.map_or(0, |n| SCALE_ON | n.min(u32::from(!SCALE_ON)) as u16);
+    begin(cx, f, seat, src, entry_key(r, u16::from(min)), reg, scale)?;
     Ok(Flow::Continue)
 }
 
@@ -274,6 +318,7 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     src: ObjRef,
     key: u16,
     reg: u8,
+    scale: u16,
 ) -> Result<(), StepError> {
     const H: usize = FrameHeader::SIZE;
     let mut body = [0u8; CastFrame::SIZE - H];
@@ -285,6 +330,7 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     put(offset_of!(CastFrame, obj), &src.to_u32().to_le_bytes());
     put(offset_of!(CastFrame, ability), &key.to_le_bytes());
     put(offset_of!(CastFrame, seat), &[seat]);
+    put(SCALE_AT, &scale.to_le_bytes());
     put(
         offset_of!(CastFrame, flags),
         &[flag::NO_STACK | flag::MARKED | flag::COST_ONLY],

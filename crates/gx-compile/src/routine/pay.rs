@@ -60,6 +60,10 @@ pub const PAY_UNLESS: u16 = 64;
 pub const PAY_PAYER: u16 = 128;
 /// Where the payer's register number sits in the `index` operand.
 pub const PAYER_SHIFT: u16 = 8;
+/// Both ops' scale bit: the cost is paid once for each unit of the count in
+/// the register numbered by the `index` operand's high byte, as for
+/// [`PAY_PAYER`] (`Effect::PayPerCounter`, CR 702.24a); never beside it.
+pub const PAY_SCALE: u16 = 1 << 13;
 
 /// The pips of a mana cost as the engine's eight bytes.
 fn pips(m: &ManaCost) -> Pips {
@@ -255,6 +259,27 @@ pub(super) fn line_by(x: &PayBy, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     };
     let must = if x.must { PAY_MUST } else { 0 };
     pair(&x.pay, c, t, must | PAY_PAYER | r << PAYER_SHIFT)
+}
+
+/// Compiles "you may pay `x` for each `k` counter on this" into `t` (CR
+/// 702.24a): the count goes into a register first, read as the source is
+/// now, and both ops carry [`PAY_SCALE`] with that register's number above
+/// [`PAYER_SHIFT`]. Only a mana cost scales: a leg past mana refuses
+/// `engine:pay per counter part`.
+pub(super) fn line_per(
+    x: &Pay,
+    k: gx_ir::effect::Counter,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if !x.cost.parts.iter().all(|p| matches!(p, CostPart::Mana(_))) {
+        return Err("engine:pay per counter part".into());
+    }
+    let id = super::counter::of(k)?;
+    let r = t.reg()?;
+    t.lines
+        .push(format!("COUNT_COUNTERS r{r}, ctx.self, #{id}"));
+    pair(x, c, t, PAY_SCALE | u16::from(r) << PAYER_SHIFT)
 }
 
 /// The pair of ops one payment is: the ask op whose `index` carries `bit`
