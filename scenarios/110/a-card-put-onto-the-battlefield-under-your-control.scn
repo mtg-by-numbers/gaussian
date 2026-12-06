@@ -1,0 +1,45 @@
+# A spell puts a creature card from another player's graveyard onto the
+# battlefield: CR 110.2a, the permanent is under the control of the player the
+# effect names (the caster), though the card's owner is the other player. Its
+# own enters trigger belongs to that controller from the start, so the caster
+# gains the life. CR 400.6: it is a new object in the zone it enters. When it is
+# destroyed it goes to its owner's graveyard, not the caster's (CR 400.3).
+scenario a-card-put-onto-the-battlefield-under-your-control
+cites 110.2a
+source cr-rule 110.2a
+seats 2
+format duel
+tag control zone
+def "Stand-in Keeper" creature 4/4 triggered enters this "GAIN_LIFE ctx.controller, #5; RET"
+def "Stand-in Claim" sorcery cost {0} target graveyard-card does "PUT_ONTO_BATTLEFIELD r0, ctx.controller, #0; RET"
+def "Stand-in Breaker" instant cost {0} target permanent does "DESTROY r0; RET"
+
+[setup]
+card p2 graveyard "Stand-in Keeper" as @keeper
+card p1 hand "Stand-in Claim" as @claim
+card p1 hand "Stand-in Breaker" as @unbind
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @claim target @keeper
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @keeper battlefield
+controller @keeper p1
+life p1 25
+life p2 20
+
+[actions]
+p1 cast @unbind target @keeper
+p1 pass
+p2 pass
+
+[expect]
+zone @keeper graveyard

@@ -166,6 +166,9 @@ pub(crate) fn entering_info<G: EmitStore + ?Sized>(
     // against it (CR 614.12: as it would exist on the battlefield).
     let ctl = if slot.zone == zone::stack(r.n) {
         slot.controller()
+    } else if ev.cause == Cause::Effect as u8 && usize::from(ev.seat()) < r.n {
+        // CR 110.2a, 400.6: an effect names the seat it enters under.
+        ev.seat()
     } else {
         slot.owner()
     };
