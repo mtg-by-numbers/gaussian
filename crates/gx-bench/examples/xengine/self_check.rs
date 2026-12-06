@@ -101,7 +101,7 @@ pub fn sha256_hex(data: &[u8]) -> String {
 }
 
 /// The golden rows (`tools/xengine/parity/golden/*.tsv`): beside the source tree under Cargo
-/// (`cargo test --example xengine`), and in this test's runfiles under Bazel, where the data
+/// (`cargo test --bin xengine`), and in this test's runfiles under Bazel, where the data
 /// (`//:parity_golden`) sits under the main workspace's name in `TEST_SRCDIR`.
 fn golden_dir() -> Result<PathBuf, String> {
     const REL: &str = "tools/xengine/parity/golden";

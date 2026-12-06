@@ -38,11 +38,11 @@ sha=$(git -C "$ROOT" rev-parse --short=10 HEAD)
 jobs=$(gx_jobs)
 decks=$ROOT/crates/gx-bench/tests/fdn1v1
 run() { if [ "$dry" = 1 ]; then printf '+ %s\n' "$*" >&2; else "$@"; fi; }
-# cargo_build TARGET_DIR EXTRA_RUSTFLAGS: the play example in the release profile.
+# cargo_build TARGET_DIR EXTRA_RUSTFLAGS: the play binary in the release profile.
 cargo_build() {
   run env CARGO_TARGET_DIR="$1" RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }$2" \
     CARGO_BUILD_JOBS="$jobs" nice -n 19 cargo build -q --release --manifest-path "$ROOT/Cargo.toml" \
-    -p gx-bench --example play
+    -p gx-bench --bin play
 }
 [ "$dry" = 1 ] || [ -e "$ROOT/.cards/oracle-grammar" ] || bash "$ROOT/tools/cards/fetch.sh" >/dev/null
 native=""; case $mode in *native) native="-C target-cpu=native" ;; esac
@@ -56,7 +56,7 @@ case $mode in
     cargo_build "$ROOT/target/fast-pgo-gen" "-C profile-generate=$prof/raw"
     for f in "$ROOT"/runs/pgo/train-*.toml; do
       echo "fast: training on ${f#"$ROOT"/}" >&2
-      run env GX_DECKS_DIR="$decks" "$ROOT/target/fast-pgo-gen/release/examples/play" "$f" >/dev/null
+      run env GX_DECKS_DIR="$decks" "$ROOT/target/fast-pgo-gen/release/play" "$f" >/dev/null
     done
     if [ "$dry" = 1 ]; then pd=llvm-profdata; else
       host=$(cd "$ROOT" && rustc -vV | sed -n 's/^host: //p')
@@ -71,7 +71,7 @@ case $mode in
     cargo_build "$tgt" "-C profile-use=$prof/merged.profdata${native:+ $native}" ;;
 esac
 run mkdir -p "$out"
-run cp "$tgt/release/examples/play" "$out/play"
+run cp "$tgt/release/play" "$out/play"
 verdict="fast: $out/play ($mode) at $sha"
 if [ "$check" = 1 ]; then
   echo "fast: release build for the check" >&2
@@ -80,7 +80,7 @@ if [ "$check" = 1 ]; then
   for f in "$ROOT"/runs/pgo/check-*.toml; do
     n=$(basename "$f" .toml)
     for b in release "$mode"; do
-      bin=$ROOT/target/release/examples/play; [ "$b" = release ] || bin=$out/play
+      bin=$ROOT/target/release/play; [ "$b" = release ] || bin=$out/play
       if [ "$dry" = 1 ]; then printf '+ play %s > %s\n' "${f#"$ROOT"/}" "$work/$n-$b.jsonl" >&2; continue; fi
       sed "s#^out = .*#out = \"$work/$n-$b.jsonl\"#" "$f" > "$work/$n-$b.toml"
       GX_DECKS_DIR="$decks" "$bin" "$work/$n-$b.toml" >/dev/null

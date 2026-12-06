@@ -45,7 +45,7 @@ To skip start-up and measure only one entry point, combine `--collect-atstart=no
 env -i PATH=/usr/bin:/bin valgrind --tool=callgrind --cache-sim=no --vgdb=no \
   --collect-atstart=no --toggle-collect='*Table*play*' \
   --callgrind-out-file=target/bench-scratch/cg/play.out \
-  ./target/profiling/examples/xengine --decks DIR --games 60
+  ./target/profiling/xengine --decks DIR --games 60
 ```
 
 **Per-phase pattern.** Under fat LTO and one codegen unit, helper calls inline into the main loop. To attribute inclusive `Ir` cleanly across phases (for example `phase_reset`, `phase_start`, `phase_policy`, `phase_engine` in a game driver), wrap each phase in a small `#[inline(never)]` function inside the driver binary and read its inclusive entry with `callgrind_annotate --inclusive=yes`. When parsing inclusive output, take the maximum per symbol rather than summing file-split sub-entries so inlined callers are not double-counted.
@@ -121,10 +121,10 @@ perf script --inline -i target/bench-scratch/perf/perf.data \
 mkdir -p target/bench-scratch/heap
 
 valgrind --tool=dhat --dhat-out-file=target/bench-scratch/heap/dhat.out \
-  ./target/profiling/examples/xengine --decks DIR --games 0
+  ./target/profiling/xengine --decks DIR --games 0
 
 valgrind --tool=massif --massif-out-file=target/bench-scratch/heap/massif.out \
-  ./target/profiling/examples/xengine --decks DIR --games 0
+  ./target/profiling/xengine --decks DIR --games 0
 ms_print target/bench-scratch/heap/massif.out
 ```
 

@@ -65,12 +65,12 @@ allow = [
     { crate = "cc", reason = "tikv-jemalloc-sys build script" },
     { crate = "find-msvc-tools", reason = "cc" },
     { crate = "shlex", reason = "cc" },
-    # gx-bench dev-dependencies only: the play runner's TOML run files (examples/play, runs/).
-    { crate = "serde", reason = "gx-bench dev: run files" },
+    # gx-bench: the play runner's TOML run files (examples/play, runs/).
+    { crate = "serde", reason = "gx-bench: run files" },
     { crate = "serde_core", reason = "serde" },
     { crate = "serde_derive", reason = "serde derive" },
     { crate = "serde_spanned", reason = "toml" },
-    { crate = "toml", reason = "gx-bench dev: run files; gx-run: pair's [rule] table" },
+    { crate = "toml", reason = "gx-bench: run files; gx-run: pair's [rule] table" },
     { crate = "toml_datetime", reason = "toml" },
     { crate = "toml_edit", reason = "toml" },
     { crate = "toml_write", reason = "toml" },

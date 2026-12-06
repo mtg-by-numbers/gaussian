@@ -154,6 +154,11 @@ impl ProjBuffers {
                 .get(usize::from(slot))
                 .is_some_and(|sl| left_objs & (1 << sl.owner()) != 0)
         };
+        // A card (not a token or a copy) no left seat owns.
+        let kept = |slot: &u16| {
+            r.slots[usize::from(*slot)].status & (status::TOKEN | status::COPY) == 0
+                && !left_owns(*slot)
+        };
         self.seat_meta.clear();
         self.cmd_dmg.clear();
         self.gy_slots.clear();
@@ -182,30 +187,15 @@ impl ProjBuffers {
                 },
                 commander_tax: cmdr::casts(seat, 0).saturating_add(cmdr::casts(seat, 1)),
             });
-            for &slot in zone::segment(r.order, r.zones, r.index, zone::graveyard(s)) {
-                if r.slots[usize::from(slot)].status & (status::TOKEN | status::COPY) == 0
-                    && !left_owns(slot)
-                {
-                    self.gy_slots.push(slot);
-                }
-            }
+            let gy = zone::segment(r.order, r.zones, r.index, zone::graveyard(s));
+            self.gy_slots.extend(gy.iter().copied().filter(kept));
         }
         self.ex_slots.clear();
-        for &sl in zone::segment(r.order, r.zones, r.index, zone::exile(r.n)) {
-            if r.slots[usize::from(sl)].status & (status::TOKEN | status::COPY) == 0
-                && !left_owns(sl)
-            {
-                self.ex_slots.push(sl);
-            }
-        }
+        let ex = zone::segment(r.order, r.zones, r.index, zone::exile(r.n));
+        self.ex_slots.extend(ex.iter().copied().filter(kept));
         self.cm_slots.clear();
-        for &sl in zone::segment(r.order, r.zones, r.index, zone::command(r.n)) {
-            if r.slots[usize::from(sl)].status & (status::TOKEN | status::COPY) == 0
-                && !left_owns(sl)
-            {
-                self.cm_slots.push(sl);
-            }
-        }
+        let cm = zone::segment(r.order, r.zones, r.index, zone::command(r.n));
+        self.cm_slots.extend(cm.iter().copied().filter(kept));
         self.raw_bf.clear();
         self.leaver_control = 0;
         for &slot in zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n)) {

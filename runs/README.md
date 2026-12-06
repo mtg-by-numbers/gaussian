@@ -1,6 +1,6 @@
 # Run files: batched play
 
-`cargo run --release -p gx-bench --example play -- RUNFILE.toml [--workers N] [--resume]`
+`cargo run --release -p gx-bench --bin play -- RUNFILE.toml [--workers N] [--resume]`
 
 plays every (seat order, seed) pair of a run file on `N` worker threads (default: the
 available cores minus two) and writes one JSON row per game. `play --check FILE...`

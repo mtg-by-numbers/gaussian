@@ -16,7 +16,9 @@ DEPS = [
     "//crates/gx-view:gx_view",
 ]
 
-# The run-file reader of the `play` example and its test (GP1, owner 12-04).
+# The run-file reader of the `play` binary and its tests (GP1, owner 12-04), and the canon
+# adapter of `xengine`. A Cargo binary sees no dev-dependencies, so Cargo.toml lists them as
+# regular ones (#2692).
 DEV_DEPS = [
     "//crates/gx-encode:gx_encode",
     "@crates//:serde",
@@ -40,6 +42,30 @@ rust_binary(
     deps = [
         ":gx_bench",
         "//crates/gx-alloc:gx_alloc",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+# The batched play runner (`play RUNFILE.toml`). Its sources sit under examples/ (src/ is
+# protected); `tests/play_*.rs` include `examples/play/mod.rs` by path.
+rust_binary(
+    name = "play",
+    srcs = ["examples/play.rs"] + glob(["examples/play/*.rs"]),
+    crate_root = "examples/play.rs",
+    deps = DEPS + DEV_DEPS + [":gx_bench"],
+    visibility = ["//visibility:public"],
+)
+
+# The cross-engine driver (`xengine`). `canon_conformance_tests.rs` reads `decisions.tsv` with
+# include_str!.
+rust_binary(
+    name = "xengine",
+    srcs = ["examples/xengine.rs"] + glob(["examples/xengine/*.rs"]),
+    crate_root = "examples/xengine.rs",
+    compile_data = ["//:parity_golden"],
+    deps = DEPS + DEV_DEPS + [
+        ":gx_bench",
+        "//crates/gx-oracle:gx_oracle",
     ],
     visibility = ["//visibility:public"],
 )
@@ -220,7 +246,7 @@ gx_tests(
     },
 )
 
-# The `xengine` example's own tests (`cargo test -p gx-bench --example xengine`). `gx_tests`
+# The `xengine` binary's own tests (`cargo test -p gx-bench --bin xengine`). `gx_tests`
 # declares one target per `tests/*.rs` only, so without this the tests behind `examples/xengine.rs`
 # ran nowhere in CI (#1923: three of them were red on main, unseen).
 rust_test(

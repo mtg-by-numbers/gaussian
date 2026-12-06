@@ -41,7 +41,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import profiles as P  # noqa: E402
 import run as R  # noqa: E402
 
-XENGINE_BIN = os.path.join(R.ROOT, "target", "fast", "examples", "xengine")
+XENGINE_BIN = os.path.join(R.ROOT, "target", "fast", "xengine")
 GX_BENCH_BIN = os.path.join(R.ROOT, "target", "fast", "gx-bench")
 QUIET_LOCK = os.path.join(os.path.expanduser("~"), ".cache", "gx-perf-quiet.lock")
 

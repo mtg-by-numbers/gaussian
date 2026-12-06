@@ -123,7 +123,7 @@ def build(out=None, full=False, profile="fast"):
     if rel.returncode:
         raise RuntimeError(f"{profile} build failed")
     keep("gx-bench", "bin:gx-bench", os.path.join(ROOT, "target", profile, "gx-bench"))
-    keep("gx-bench", "example:play", os.path.join(ROOT, "target", profile, "examples", "play"))
+    keep("gx-bench", "bin:play", os.path.join(ROOT, "target", profile, "play"))
     # Test profile: every test binary. The release dir is for cost.sh alone and holds the two bench binaries.
     if profile == "fast":
         p = cargo(["test", "--workspace", "--no-run", "--message-format=json"],
@@ -237,7 +237,7 @@ def seed(seed_n, seats=4, turns=None, timeout=300, manifest=None):
     if seats != 4:
         raise Usage("the play runner seats four only (--seats 4)")
     mf = manifest or ensure_manifest()
-    _, _, binary, _ = find(read_manifest(mf), "gx-bench", "example:play")
+    _, _, binary, _ = find(read_manifest(mf), "gx-bench", "bin:play")
     run, out, cap = seed_runfile(seed_n, turns)
     if os.path.exists(out):
         os.remove(out)

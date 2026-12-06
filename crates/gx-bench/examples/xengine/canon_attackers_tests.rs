@@ -318,13 +318,13 @@ fn encode_announce_handles_done_for_multi_mode_spell() {
             panic!("game ended before cast");
         };
         let n = sess.list_codes(&dec, &mut buf);
-        if dec.kind == DecisionKind::Priority && dec.seat == 0 {
-            if let Some(ci) = buf[..n]
+        if dec.kind == DecisionKind::Priority
+            && dec.seat == 0
+            && let Some(ci) = buf[..n]
                 .iter()
                 .position(|&c| matches!(decode(c), Action::Cast { .. }))
-            {
-                break (dec, ci as u16);
-            }
+        {
+            break (dec, ci as u16);
         }
         let pass = buf[..n]
             .iter()
@@ -367,10 +367,12 @@ fn encode_announce_handles_done_for_multi_mode_spell() {
     );
 }
 
+type TaxedAttack = (u8, Vec<(u32, u64)>, Vec<Vec<u64>>, bool, String);
+
 /// Helper for `#1401` item 35: runs one `DeclareAttackers` step for the active
 /// seat with `taxed_def` controlling `CARD_TOLL` ({2} tax per attacker) and
 /// `attacker_board` permanents created under the active seat in order.
-fn run_taxed_attack(attacker_board: &[u16]) -> (u8, Vec<(u32, u64)>, Vec<Vec<u64>>, bool, String) {
+fn run_taxed_attack(attacker_board: &[u16]) -> TaxedAttack {
     let (taxed_def, posed, opts, stopped, trace, ()) =
         run_taxed_attack_then(attacker_board, |_, _| ());
     (taxed_def, posed, opts, stopped, trace)

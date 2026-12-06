@@ -52,8 +52,8 @@ ROOT = R.ROOT
 LISTS = os.path.join(ROOT, "crates", "gx-bench", "tests", "m1")
 DECKS = ("001", "002", "004", "005")
 GX_BENCH = os.path.join(ROOT, "target", "release", "gx-bench")
-PLAY = os.path.join(ROOT, "target", "release", "examples", "play")
-CG_PLAY = os.path.join(ROOT, "target", "profiling", "examples", "play")
+PLAY = os.path.join(ROOT, "target", "release", "play")
+CG_PLAY = os.path.join(ROOT, "target", "profiling", "play")
 TOOL = "tools/bench/cmdr_profile.py"
 PERF_EVENTS = "task-clock,cycles:u,instructions:u"
 CAP = 20000
@@ -142,7 +142,7 @@ def perf_command(play_bin, run_file, slot):
 
 def default_play(bin_path):
     if bin_path:
-        return os.path.join(os.path.dirname(os.path.abspath(bin_path)), "examples", "play")
+        return os.path.join(os.path.dirname(os.path.abspath(bin_path)), "play")
     return PLAY
 
 
@@ -417,10 +417,10 @@ def collect(a):
     cg_bin = a.cg_bin or CG_PLAY
     if not os.path.exists(play_bin):
         raise SystemExit(f"cmdr_profile: {play_bin} is missing; build it with "
-                         f"`cargo build --release -p gx-bench --example play`")
+                         f"`cargo build --release -p gx-bench --bin play`")
     if not os.path.exists(cg_bin):
         raise SystemExit(f"cmdr_profile: {cg_bin} is missing; build it with "
-                         f"`cargo build --profile profiling -p gx-bench --example play`")
+                         f"`cargo build --profile profiling -p gx-bench --bin play`")
     scratch = scratch_dir()
     os.makedirs(scratch, exist_ok=True)
     first, lo_last, last, cg_lo_n, cg_hi_n, _ = run_files(a, scratch)
@@ -624,10 +624,10 @@ def main(argv=None):
     ap.add_argument("--seeds", default="1-64", help="the headline seed range LO-HI (default 1-64)")
     ap.add_argument("--low-seeds", type=int, default=4, help="the low run's seed count (default 4)")
     ap.add_argument("--callgrind-seeds", default="4,12", help="the two Callgrind seed counts (default 4,12)")
-    ap.add_argument("--bin", default=None, help="the release gx-bench binary (locates the play example)")
-    ap.add_argument("--play-bin", default=None, help="the release play example (default: beside --bin)")
+    ap.add_argument("--bin", default=None, help="the release gx-bench binary (locates the play binary)")
+    ap.add_argument("--play-bin", default=None, help="the release play binary (default: beside --bin)")
     ap.add_argument("--cg-bin", default=None,
-                    help="the profiling play example for Callgrind (default: target/profiling/examples/play)")
+                    help="the profiling play binary for Callgrind (default: target/profiling/play)")
     ap.add_argument("--out", default=os.path.join(ROOT, "docs", "bench", "commander-games.md"))
     ap.add_argument("--img", default=os.path.join(ROOT, "docs", "bench", "img", "commander-games.svg"))
     ap.add_argument("--timeout", type=int, default=240, help="seconds one Callgrind run may take")

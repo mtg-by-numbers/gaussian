@@ -359,6 +359,34 @@ pub fn overlay_controllers<P: Program>(
     Ok(())
 }
 
+/// The cast options whose card is not in hand, with their facts, sorted by ref.
+fn collect_castable(buf: &mut ViewBuffers, args: &ViewAtArgs<'_>) -> Result<(), ViewError> {
+    buf.castable.clear();
+    for &code in args.opts {
+        let u = unpack(code);
+        if u.act != act::CAST {
+            continue;
+        }
+        if buf.hand.binary_search_by_key(&u.a, |c| c.card).is_ok() {
+            continue;
+        }
+        if buf.castable.iter().any(|c| c.card == u.a) {
+            continue;
+        }
+        let (mana_value, types) = args
+            .facts
+            .lookup_ref(args.start, u.a)
+            .map_err(|_| ViewError::Unencodable("facts"))?;
+        buf.castable.push(CardFacts {
+            card: u.a,
+            mana_value,
+            types,
+        });
+    }
+    buf.castable.sort_unstable_by_key(|c| c.card);
+    Ok(())
+}
+
 /// Captures the store's current state into `buf` as an XB-1 [`BotView`].
 pub fn view_at<P: Program>(
     g: &mut St,
@@ -435,29 +463,7 @@ pub fn view_at<P: Program>(
     }
     buf.hand.sort_unstable_by_key(|c| c.card);
 
-    buf.castable.clear();
-    for &code in args.opts {
-        let u = unpack(code);
-        if u.act != act::CAST {
-            continue;
-        }
-        if buf.hand.binary_search_by_key(&u.a, |c| c.card).is_ok() {
-            continue;
-        }
-        if buf.castable.iter().any(|c| c.card == u.a) {
-            continue;
-        }
-        let (mana_value, types) = args
-            .facts
-            .lookup_ref(args.start, u.a)
-            .map_err(|_| ViewError::Unencodable("facts"))?;
-        buf.castable.push(CardFacts {
-            card: u.a,
-            mana_value,
-            types,
-        });
-    }
-    buf.castable.sort_unstable_by_key(|c| c.card);
+    collect_castable(buf, args)?;
 
     buf.perm.clear();
     let ch_view = d.view();

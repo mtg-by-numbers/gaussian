@@ -121,6 +121,7 @@ impl Program for ScryBook {
     }
 }
 
+#[allow(clippy::too_many_arguments)] // a test helper that wires one session by hand
 fn test_session<'a, P: Program>(
     g: &'a mut St,
     d: &'a mut Dv,

@@ -6,10 +6,26 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish = false
+# The drivers under examples/ are binaries, not examples (#2692).
+autoexamples = false
 
 [[bin]]
 name = "gx-bench"
 path = "src/bin/gx-bench.rs"
+
+# Not under src/ (protected); the modules sit beside each driver in examples/play/ and examples/xengine/.
+[[bin]]
+name = "play"
+path = "examples/play.rs"
+
+[[bin]]
+name = "xengine"
+path = "examples/xengine.rs"
+
+# A one-off probe, called by tools/bench/policy_cost.py and docs/policy-cost.md only.
+[[example]]
+name = "policy_cost"
+path = "examples/policy_cost.rs"
 
 [dependencies]
 gx-core = { path = "../gx-core" }
@@ -25,9 +41,8 @@ gx-policy = { path = "../gx-policy" }
 # D-SEARCH8 (b): a bench may reach the search tree it measures; the search's
 # own visibility fence is open to this package only.
 gx-search = { path = "../gx-search" }
-
-[dev-dependencies]
-# GP1 run files, owner 12-04: the `play` example and its test read TOML run files.
+# The `play` and `xengine` binaries: TOML run files, the seat rows and the canon adapter. A
+# binary sees no dev-dependencies, so these are regular ones (#2692).
 serde = { version = "1", features = ["derive"] }
 toml = "0.8"
 gx-encode = { path = "../gx-encode" }
