@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="a35a" viewBox="0 0 720 478" width="720" height="478" role="img" aria-label="Win share of one seat at a four-player Commander table on unseen seeds 101 to 150, with 95% intervals around the 0.25 four-player null. Uncalibrated net arms lose: pure net:value scores 0.120, top-3 widening scores 0.150, uncalibrated prior scores 0.190, blend weight 32 scores 0.190, and calibrated prior alone scores 0.230. With calibrated prior (temperature 3.0, floor 0.20) and net:value at weight 16 beside the hand-written signals, v1 scores 0.310 against the same-knobs search, v2 scores 0.295 against default search-tree-20, 0.280 against the same-knobs search, and 0.265 head-to-head against v1. Against three heuristic bots, v1 scores 0.350 and v2 scores 0.380, both clear of 0.25."><title>Trained nets on unseen seeds: traps, calibrated mix, and heuristic field</title><style>.a35a text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.a35a .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.a35a .b{font-weight:600;font-size:13px}.a35a .s{font-weight:600}.a35a .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.a35a .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a35a .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.a35a .c2{fill:#1f8a4c}.a35a .c4{fill:#c9432c}.a35a .g{fill:var(--svg-muted,#5d6570)}.a35a .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.a35a .k4{stroke:#c9432c;stroke-width:2;fill:none}.a35a .k5{stroke:var(--svg-muted,#5d6570);stroke-width:2;fill:none}.a35a .band{fill:color-mix(in srgb,#1f8a4c 7%,var(--svg-bg,#ffffff))}@media (prefers-color-scheme: dark){.a35a text{fill:#dde2e7}.a35a .mu{fill:#9aa3ad}.a35a .axis{stroke:#353c43}.a35a .sep{stroke:#353c43}.a35a .null{stroke:#9aa3ad}.a35a .g{fill:#9aa3ad}.a35a .k5{stroke:#9aa3ad}.a35a .band{fill:#14261b}}</style>
+<text class="b" x="0" y="16">Win share of one seat at a table of four, unseen seeds 101 to 150, 95% interval (null = 0.25)</text>
+<rect class="band" x="390.0" y="32" width="150.0" height="368"/>
+<path class="sep" d="M270.0 32V400"/>
+<text class="mu" x="270.0" y="415" text-anchor="middle">0.05</text>
+<path class="sep" d="M330.0 32V400"/>
+<text class="mu" x="330.0" y="415" text-anchor="middle">0.15</text>
+<path class="null" d="M390.0 32V400"/>
+<text class="mu" x="390.0" y="415" text-anchor="middle">0.25</text>
+<path class="sep" d="M450.0 32V400"/>
+<text class="mu" x="450.0" y="415" text-anchor="middle">0.35</text>
+<path class="sep" d="M510.0 32V400"/>
+<text class="mu" x="510.0" y="415" text-anchor="middle">0.45</text>
+<text class="s" x="0" y="44">Traps against default search-tree-20 (v1, 100 games)</text>
+<text x="248" y="68" text-anchor="end">pure net:value (w = 64)</text>
+<path class="k4" d="M267.0 64H357.0M267.0 59V69M357.0 59V69"/>
+<circle class="c4" cx="312.0" cy="64.0" r="5"/>
+<text class="mu" x="550" y="68">0.120  (0.045 to 0.195)</text>
+<text x="248" y="92" text-anchor="end">top-3 widening (k = 3, w = 6)</text>
+<path class="k4" d="M295.8 88H364.2M295.8 83V93M364.2 83V93"/>
+<circle class="c4" cx="330.0" cy="88.0" r="5"/>
+<text class="mu" x="550" y="92">0.150  (0.093 to 0.207)</text>
+<text x="248" y="116" text-anchor="end">uncalibrated prior (T = 1, mix = 0)</text>
+<path class="k5" d="M311.4 112H396.6M311.4 107V117M396.6 107V117"/>
+<circle class="g" cx="354.0" cy="112.0" r="5"/>
+<text class="mu" x="550" y="116">0.190  (0.119 to 0.261)</text>
+<text x="248" y="140" text-anchor="end">blend w = 32, calibrated prior</text>
+<path class="k5" d="M308.4 136H399.6M308.4 131V141M399.6 131V141"/>
+<circle class="g" cx="354.0" cy="136.0" r="5"/>
+<text class="mu" x="550" y="140">0.190  (0.114 to 0.266)</text>
+<text x="248" y="164" text-anchor="end">calibrated prior only (T = 3, mix = 0.25)</text>
+<path class="k5" d="M330.0 160H426.0M330.0 155V165M426.0 155V165"/>
+<circle class="g" cx="378.0" cy="160.0" r="5"/>
+<text class="mu" x="550" y="164">0.230  (0.150 to 0.310)</text>
+<text class="s" x="0" y="192">Calibrated mix (w = 16, T = 3.0, mix = 0.20, skip_pass, land_first)</text>
+<text x="248" y="216" text-anchor="end">v1 vs same-knobs search (100 games)</text>
+<path class="k5" d="M371.4 212H480.6M371.4 207V217M480.6 207V217"/>
+<circle class="g" cx="426.0" cy="212.0" r="5"/>
+<text class="mu" x="550" y="216">0.310  (0.219 to 0.401)</text>
+<text x="248" y="240" text-anchor="end">v2 vs default search-tree-20 (200 games)</text>
+<path class="k5" d="M381.6 236H452.4M381.6 231V241M452.4 231V241"/>
+<circle class="g" cx="417.0" cy="236.0" r="5"/>
+<text class="mu" x="550" y="240">0.295  (0.236 to 0.354)</text>
+<text x="248" y="264" text-anchor="end">v2 vs same-knobs search (200 games)</text>
+<path class="k5" d="M379.2 260H436.8M379.2 255V265M436.8 255V265"/>
+<circle class="g" cx="408.0" cy="260.0" r="5"/>
+<text class="mu" x="550" y="264">0.280  (0.232 to 0.328)</text>
+<text x="248" y="288" text-anchor="end">v2 vs v1 head-to-head (200 games)</text>
+<path class="k5" d="M364.8 284H433.2M364.8 279V289M433.2 279V289"/>
+<circle class="g" cx="399.0" cy="284.0" r="5"/>
+<text class="mu" x="550" y="288">0.265  (0.208 to 0.322)</text>
+<text class="s" x="0" y="316">Against three heuristic bots (hbot, 100 games)</text>
+<text x="248" y="340" text-anchor="end">v1 calibrated arm vs hbot</text>
+<path class="k2" d="M393.6 336H506.4M393.6 331V341M506.4 331V341"/>
+<circle class="c2" cx="450.0" cy="336.0" r="5"/>
+<text class="mu" x="550" y="340">0.350  (0.256 to 0.444)</text>
+<text x="248" y="364" text-anchor="end">v2 calibrated arm vs hbot</text>
+<path class="k2" d="M414.0 360H522.0M414.0 355V365M522.0 355V365"/>
+<circle class="c2" cx="468.0" cy="360.0" r="5"/>
+<text class="mu" x="550" y="364">0.380  (0.290 to 0.470)</text>
+<text x="248" y="388" text-anchor="end">default search-tree-20 vs hbot (ref)</text>
+<path class="k2" d="M417.6 384H530.4M417.6 379V389M530.4 379V389"/>
+<circle class="c2" cx="474.0" cy="384.0" r="5"/>
+<text class="mu" x="550" y="388">0.390  (0.296 to 0.484)</text>
+<circle class="c2" cx="6.0" cy="434.0" r="5"/>
+<text class="mu" x="20" y="438">above 0.25, interval clear of null</text>
+<circle class="g" cx="222.0" cy="434.0" r="5"/>
+<text class="mu" x="236" y="438">interval crosses 0.25</text>
+<circle class="c4" cx="378.0" cy="434.0" r="5"/>
+<text class="mu" x="392" y="438">below 0.25, clear of null</text>
+<text class="mu" x="0" y="460">Right of 0.25 is better (shaded). Zero capped or stalled games across every run. Measured at 7fd24dee3 on fixed m1 decks.</text>
+</svg>
