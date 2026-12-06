@@ -28,7 +28,7 @@
 //! | `KEEP` | `0x01` | — |
 //! | `MULLIGAN` | `0x02` | — |
 //! | `PLAY_LAND` | `0x10` | `a` = card |
-//! | `CAST` | `0x30` | `a` = card, `x` = face (for a non-front face) or alternative-cost ordinal; a cast permitted from another zone (flashback) is not an alternative cost, so its `x` is the face (`0` for a front face) |
+//! | `CAST` | `0x30` | `a` = card, `x` = face (for a non-front face) or alternative-cost ordinal; a cast permitted from another zone (flashback, a graveyard or exile permission, the library's top) is not an alternative cost, so its `x` is the face (`0` for a front face) |
 //! | `ACTIVATE` | `0x40` | `a` = source, `x` = ability ordinal in printed order (never a mana ability) |
 //! | `ORDER` | `0x60` | `a` = source, `x` = occurrence |
 //! | `ATTACK` | `0x70` | `a` = creature, `b` = defender ref |
@@ -36,7 +36,7 @@
 //! | `BLOCK` | `0x80` | `a` = blocker, `b` = attacker |
 //! | `NO_BLOCK` | `0x81` | `a` = blocker |
 //! | `TARGET` | `0x90` | `b` = target |
-//! | `MODE` | `0x91` | `x` = mode ordinal |
+//! | `MODE` | `0x91` | `x` = mode ordinal in the printed mode list, also when modes already chosen or without legal targets are not offered |
 //! | `NUMBER` | `0x92` | `x` = chosen number |
 //! | `YES` | `0xA0` | — |
 //! | `NO` | `0xA1` | — |
@@ -172,6 +172,14 @@
 //! resolvable from that store, so the run writes `X unencodable game-over
 //! leaver control` and the pair is excluded (CR 800.4a;
 //! `tools/xengine/parity/parity.py`).
+//!
+//! At a game-over sync point nobody holds priority (CR 104.2a, 104.3a), so
+//! `priority` is the active seat. Where the game's objects went after the
+//! game ended is not compared: one engine stops at the loss, another applies
+//! the leaver's departure first (CR 800.4a: a card its "until" effect exiled
+//! returns, an Aura on a permanent that left goes to the graveyard), and no
+//! player decides either. `parity.py` compares a game-over projection's
+//! turn, step, active and priority seats and seats, not its object lists.
 //!
 //! ## Bot view
 //!

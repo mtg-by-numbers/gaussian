@@ -243,7 +243,15 @@ impl ProjBuffers {
         self.turn = r.turn_plan.turn_no.min(u32::from(u16::MAX)) as u16;
         self.step = canon_step(r.turn_plan.cursor);
         self.active = r.header.seat_fields[2];
-        self.priority = priority_override.unwrap_or(r.header.seat_fields[3]);
+        // At game over nobody holds priority (CR 104.2a, 104.3a): the
+        // projection names the active seat, whatever seat the engine last
+        // handed priority to (gx-oracle `canon` contract, "Projection").
+        let game_over = flags & GAME_OVER_FLAG != 0;
+        self.priority = priority_override.unwrap_or(if game_over {
+            self.active
+        } else {
+            r.header.seat_fields[3]
+        });
     }
 
     /// Populates `seats` with `SeatProjection` slices borrowing from `self` and

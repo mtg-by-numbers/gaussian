@@ -34,3 +34,6 @@ arrange-graveyard	ARRANGE	0	TOP a=0x10 own=0; GRAVEYARD a=0x10 own=0	c0001000000
 arrange-order	ARRANGE	0	NEXT_ON_TOP a=0x10 own=0; NEXT_ON_TOP a=0x11 own=0	c300100000000001,c300110000000001	4dd325e88d95e17a	-	-	canon.rs ARRANGE phase two
 division-combat	DIVISION	0	ASSIGN b=0x90 own=1; ASSIGN b=0x91 own=1	c400000090000002,c400000091000002	694dc49b5667ec22	-	-	canon.rs DIVISION (CR 510.1c)
 division-cast	DIVISION	CAST a=0x10 own=0	ASSIGN b=1; ASSIGN b=0x90 own=1	c400000001000000,c400000090000002	d9ef5bffa3d60c98	-	-	canon.rs DIVISION (CR 601.2d)
+priority-permission-casts	PRIORITY	0	PASS; CAST a=0x10 own=0; CAST a=0x11 x=1 own=0	0000000000000000,3000100000000001,3000110000000101	72348e839240e4b5	-	-	CR 601.3, 702.34a: a cast from exile, a graveyard or the library top by permission is no alternative cost (x = face; gaussian cast_as 8 to 13); #2400
+trigger-mode-not-chosen-yet	CHOOSE	ORDER a=0x10 own=0	MODE x=1; MODE x=2; MODE x=3	9100000000000100,9100000000000200,9100000000000300	154e852e0fcdd042	modes:C1,C2,C3	-	CR 700.2: x is the printed ordinal after a chosen mode is withheld (gorge ResumeModes); #2400
+ward-unless	UNLESS	0	PAY; DECLINE	c500000000000000,c600000000000000	cc76df80533aa7ec	-	-	CR 702.21a, 118.12: a ward election (gorge unless_pay modes ask, no source); #2400
