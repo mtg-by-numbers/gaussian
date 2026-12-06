@@ -16,10 +16,10 @@
           "id": "GATE-FLOW",
           "milestone": 11,
           "name": "Flow gate: landing, overlap, issue changes in",
-          "start": "2026-12-06",
-          "end": "2026-12-06",
+          "start": "2026-12-12",
+          "end": "2026-12-12",
           "state": "planned",
-          "measure": "F1, F3, F4 merged; seams cut in; lanes at target, 8 ready",
+          "measure": "F1, F3, F4 merged; seams cut in; lanes at target, 8 ready; the sweeper merges green pull requests and main's full gate runs every 2 hours",
           "after": [
             "F1",
             "F3",
@@ -266,9 +266,9 @@
           "milestone": 12,
           "name": "Review rounds of main so far",
           "start": "2026-11-29T08:00",
-          "end": "2026-12-05T02:21",
+          "end": "2026-12-06T12:22",
           "state": "done",
-          "measure": "218 of 229 bug issues closed",
+          "measure": "247 of 257 bug issues closed",
           "after": [],
           "gate": "none",
           "done_when": "done"
@@ -380,7 +380,7 @@
           "id": "WS",
           "milestone": 6,
           "links": {"branch": "^agy-s-[abc]", "issues": [2404]},
-          "name": "Seams 3: cut the shared lines",
+          "name": "Seams 2 and second pass: cut the shared lines",
           "start": "2026-12-04",
           "end": "2026-12-05",
           "state": "active",
@@ -388,6 +388,19 @@
           "after": [],
           "gate": "signed (D-NW-2, D-NW-3); no behaviour change, proven by equal census ids and ledger",
           "done_when": "the M1 tail and every later family edit only their own files: hooks, program codes and compile registration each take one line per family, and the 14 gate rows stay within 0.25%"
+        },
+        {
+          "id": "HEADROOM",
+          "milestone": 20,
+          "name": "Engine headroom: opcode word, count flags, event kinds",
+          "start": "2026-12-06",
+          "end": "2026-12-20",
+          "state": "active",
+          "open": true,
+          "measure": "free opcodes, event kinds and count bits as the headroom report names them (#2816)",
+          "after": [],
+          "gate": "none",
+          "done_when": "the headroom report shows room in the opcode word, the count flags and the event kinds, and every issue on the milestone is closed"
         }
       ]
     },
@@ -537,17 +550,17 @@
         {
           "id": "F6",
           "milestone": 11,
-          "name": "Pins reach main once per batch",
+          "name": "Pins land when green, rebased only on conflict",
           "start": "2026-12-06",
           "end": "2026-12-09",
           "state": "planned",
-          "measure": "one merge in five is a pins pull request (32 of 164 since Dec 04 14:10)",
+          "measure": "a pins pull request merges when its checks are green and is rebased only when it conflicts; one merge in five was a pins pull request on Dec 05",
           "measure_source": "merges on Dec 05",
           "after": [
             "F4"
           ],
           "gate": "signed (D-AUD-5d)",
-          "done_when": "pins take under 5% of merges"
+          "done_when": "pins take under 5% of merges, and a pins pull request is never rebased without a conflict"
         },
         {
           "id": "F8",
@@ -563,6 +576,19 @@
           ],
           "gate": "signed (D-AUD-7): after all 400 compile",
           "done_when": "a brief is an issue with front matter; the dispatcher reads issues; the file queue is read-only history"
+        },
+        {
+          "id": "HYGIENE",
+          "milestone": 19,
+          "name": "Repo hygiene: repo map, contributing, dead config, file caps",
+          "start": "2026-12-06",
+          "end": "2026-12-20",
+          "state": "active",
+          "open": true,
+          "measure": "issues open on the milestone, counted at build",
+          "after": [],
+          "gate": "none",
+          "done_when": "the milestone has no open issue"
         },
         {
           "id": "F5",
@@ -970,7 +996,7 @@
         },
         {
           "id": "VARIANTS",
-          "milestone": 8,
+          "milestone": 14,
           "links": {"issues": [15]},
           "name": "Everything in: subgames, team variants",
           "start": "2026-12-31",
@@ -998,9 +1024,10 @@
           "state": "active",
           "open": true,
           "from": "{bench.transition_4:,.0f} instr. per decision",
+          "measure": "the bench gate runs on main's 2-hourly full gate, not on each pull request; whether it also gates pull requests is an owner call",
           "after": [],
           "gate": "none",
-          "done_when": "counted on every merge; a gated row never regresses past its tolerance"
+          "done_when": "counted on every merge to main; a gated row never regresses past its tolerance"
         },
         {
           "id": "SP-LEVERS",
