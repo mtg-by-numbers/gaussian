@@ -703,8 +703,7 @@ pub enum Effect {
     /// dies this turn, ...", "until end of turn, whenever a creature you
     /// control dies, ...".
     DelayedTrigger(Box<crate::ability::DelayedTrigger>),
-    // SB-ATTACH (IR 93)
-    // SB-ATTACH (IR 96)
+    // SB-ATTACH (IR 93, 96)
     /// Attach `what` to `to` (CR 701.3a): "attach this Equipment to target
     /// creature you control", "attach target Aura you control to target
     /// creature". Nothing happens when it cannot be attached to that object
@@ -721,6 +720,9 @@ pub enum Effect {
     /// hand on top of your library", "return a creature card from your
     /// graveyard to your hand", "target opponent exiles a card from their hand".
     ChooseCards(Box<ChooseCards>),
+    /// Remove up to `Value` counters of kind `Counter` from each of `ObjSet` (CR 122.1, D-LABEL
+    /// append): "remove a -1/-1 counter from this creature"; none there is nothing.
+    RemoveCounters(ObjSet, Counter, Value),
     // SB-CTYPE (IR 135)
     /// The controller chooses a creature type as the ability resolves (CR
     /// 608.2d, 205.3m): "choose a creature type", "of the creature type of

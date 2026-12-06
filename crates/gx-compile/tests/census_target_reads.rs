@@ -425,7 +425,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::Unprepare(s) => obj_set(s, seen),
         Effect::ReselectAttack(o) => obj_ref(*o, seen),
         Effect::TapAnyNumber { set, .. } | Effect::PutWithCounter { set, .. } => obj_set(set, seen),
-        Effect::AddCounters { on, count, .. } => {
+        Effect::AddCounters { on, count, .. } | Effect::RemoveCounters(on, _, count) => {
             obj_set(on, seen);
             value(count, seen);
         }
