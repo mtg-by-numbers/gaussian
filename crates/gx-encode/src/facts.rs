@@ -235,11 +235,11 @@ impl CardFacts {
 /// same faces `gx-core`'s cast listing offers (`control::cast::faces`).
 /// A face whose layout has more than one is read only at 0 unless the layout
 /// casts face 1 (a modal double-faced card, an Adventure's inset, a
-/// Prototype's) or splits (both halves, CR 709.4).
+/// Prototype's, a bestowed Aura) or splits (both halves, CR 709.4).
 const fn faces_of(layout: u8) -> u8 {
     match layout {
         layout::SPLIT => 3,
-        layout::MODAL | layout::ADVENTURE | layout::PROTOTYPE => 2,
+        layout::MODAL | layout::ADVENTURE | layout::PROTOTYPE | layout::BESTOW => 2,
         _ => 1,
     }
 }

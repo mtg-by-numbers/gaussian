@@ -1,9 +1,10 @@
 //! `gx-core::control::cast::castable`: one card's listing test (CR 601.2,
 //! 117.1a, 307.5): the printed checks, timing, targets and a payable total,
 //! inlined into the priority listing (`list_help::list_with`). A program
-//! with casting records lists through its own copy that also reads them and
-//! falls back to an alternative cost (`origin::alt_cast`); every other
-//! program lists with those tests compiled out.
+//! with casting records lists through its own copy that, for a face with
+//! records, also reads them and falls back to an alternative cost
+//! (`origin::alt_cast`); a face without records, and every other program,
+//! lists with those tests compiled out.
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
@@ -23,7 +24,9 @@ use super::{
 /// `CASTING` is whether the program has casting records: the listing has a
 /// copy for each (`list_help::list_other`), so a program without them runs
 /// [`printed`] with every casting-record test compiled out and a card in hand
-/// pays nothing for them (#2523).
+/// pays nothing for them. In a program with records, a face without any
+/// ([`records`]) takes that same lean path, so only a face with records pays
+/// for their tests (#2523).
 #[inline(always)]
 pub(super) fn castable_card<
     J: Journal,
@@ -47,26 +50,46 @@ pub(super) fn castable_card<
     // The printed checks and locked total depend only on (card, face) and the
     // board (fixed within a listing), so a second copy in hand reuses the previous
     // answer, before the program read, and re-checks only what its slot can change.
+    // `lean`: the casting-record tests do not apply, for a program without
+    // casting records or a face without any (one program read, #2523).
+    let mut lean = !CASTING;
     let ok = if !command
         && let Some((c, f, ok)) = memo.paid
         && (c, f) == (card, face)
     {
         list_help::copy_again(cx, memo, seat, (slot, card, face), ok && in_hand)?
+    } else if lean || !records(cx, card, face) {
+        lean = true;
+        printed::<J, L, G, C, MODS, FLEX, false>(cx, seat, slot, at, face, memo, command)?
     } else {
-        printed::<J, L, G, C, MODS, FLEX, CASTING>(cx, seat, slot, at, face, memo, command)?
+        printed::<J, L, G, C, MODS, FLEX, true>(cx, seat, slot, at, face, memo, command)?
     };
     // CR 601.2b, 118.9: failing that, the alternative cost's test. The wrong
     // engine (scoped point `AltCostNotListed`) lists the printed cost only.
-    if ok || !CASTING || gx_state::mutant::on("alt-cost-not-listed") {
+    if ok || lean || gx_state::mutant::on("alt-cost-not-listed") {
         return Ok(ok);
     }
     origin::alt_cast::alt_castable(cx, seat, slot, at, face, memo)
 }
 
+/// Whether face `face` of `card` has casting records (CR 601.2b): one
+/// program read per card, so a face without them takes the listing's lean
+/// path (#2523). The record tests the full path asks (a turn bound, a
+/// flash-for surcharge, a required cost, an alternative cost) each read only
+/// this face's records, so a face without any answers the same either way.
+#[inline(always)]
+fn records<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+    card: u16,
+    face: u8,
+) -> bool {
+    !cx.env.derive.prog.casting(card, face).is_empty()
+}
+
 /// The printed cast's test for a card no earlier copy answered (CR 601.2,
 /// 117.1a, 307.5); `command` is whether it is cast from the command zone
 /// (CR 903.8). `CASTING` is whether
-/// the program has casting records, the only case in which a turn bound,
+/// the face has casting records, the only case in which a turn bound,
 /// a flash-for surcharge or a required cost can apply; without them those
 /// tests and the spell copies they make are not compiled in.
 #[inline(always)]
@@ -96,7 +119,7 @@ fn printed<
     let swapped = fused_cost::listing(prog, card, face, spell);
     let spell = swapped.as_ref().unwrap_or(spell);
     // CR 601.3, 117.1a: a face's turn bound refuses the cast until the seat's
-    // own turns begun reach it. The `has_casting` flag pays for the record read,
+    // own turns begun reach it. Only a face with records reaches the record read,
     // after the timing test when that is exact (`turn_bound::late`).
     let late = CASTING && turn_bound::late(cx);
     if CASTING && !late && turn_bound::refuses(cx, memo, seat, (card, face))? {

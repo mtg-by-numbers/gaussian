@@ -119,6 +119,8 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::Rebound => None, // 702.88a
         // Rules chunk r28: a `Mechanic` node (`gx-front::lower::mech::kw3::kw4::suspend`).
         K::Suspend(..) => None, // 702.62a: time counters and the cost
+        // Rules chunk r29: bestow arrives as a `Mechanic` node with its cost.
+        K::Bestow(_) => None, // 702.103a: the bestow mana cost
     }
 }
 

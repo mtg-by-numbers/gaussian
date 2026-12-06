@@ -476,7 +476,7 @@ fn lower_face_in(f: &FaceRec) -> Result<Face, Refusal> {
                 for a in abs {
                     push_ability(&mut card, one_shot, a)?;
                 }
-                Ok((Layout::Normal, Vec::new(), None))
+                Ok((mech::kw3::bestow::layout(&card), Vec::new(), None))
             }
         });
     let (layout, levels, case) = lowered?;

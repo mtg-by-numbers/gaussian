@@ -292,6 +292,8 @@ pub struct Row {
     /// Its madness cost (CR 702.35a; [`crate::cycling::madness`],
     /// `Program::madness_cost`); `None` without madness.
     pub madness: Option<Pips>,
+    /// Its bestow cost (CR 702.103a; [`crate::bestow`]).
+    pub bestow: Option<crate::bestow::Bestow>,
 }
 
 pub(crate) fn pips(m: &gx_ir::cost::ManaCost) -> Pips {

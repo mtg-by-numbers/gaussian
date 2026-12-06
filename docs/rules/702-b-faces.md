@@ -18,7 +18,7 @@ flowchart LR
   CO --> CA["cast_as value<br/>fused, prototype, transformed, face-down"]
   CO --> AL["alternative cost<br/>bestow, mutate, MTMtE"]
   CA --> FT[("face table row<br/>gx-compile::layout")]
-  AL --> BB["bestowed bit:<br/>ce layer 4 and 6 entry"]
+  AL --> BB["bestowed face:<br/>face 1 row, SetFace back"]
   AL --> PL[(pile record:<br/>Merge event)]
   CO --> FD["face-down profile: disguise<br/>2/2, ward 2"]
   FT & BB & PL & FD --> CH[chars view]
@@ -36,12 +36,12 @@ stateDiagram-v2
 | Facet | Read | Written |
 |---|---|---|
 | object face state (`cast_as`, face-down profile) | yes, by `chars` layer 1 | at 601.2a and by `TurnFaceUp` |
-| bestowed bit, `ATTACH` | yes, by the layer 4 and 6 entry and by the 704.5m check | resolution, SBA |
+| bestowed face (face 1 of a `Layout::Bestow` card), `ATTACH` | yes, by `chars` and by the 704.5m check | 601.2a; `SetFace` `BESTOW_END` at resolution (702.103e) and in the SBA pass (702.103f) |
 | pile record | yes, by `chars` (731) | `SetFace` (merge) |
 
 Cost per transition: zero beyond the `chars` refresh of the object whose
-face state changed; a bestowed Aura's SBA exception is one bit test inside
-the 704.5m check. No allocation: face rows are in the program, piles are
+face state changed; a bestowed Aura's SBA exception is one layout read per
+704.5m candidate. No allocation: face rows are in the program, piles are
 fixed store records.
 
 ## Keywords
@@ -52,7 +52,7 @@ fixed store records.
 | Keyword | Expands to (`gx-compile::keyword`) | Core topic | Forge `Keyword` | XMage class |
 |---|---|---|---|---|
 | Fuse (702.102) | cast option: from the hand only, cast both halves (`cast_as = fused`); total cost = both mana costs; routine = left then right | [05 casting](../hld/05-cast-resolve.md), [11 copies and faces](../hld/11-copy-faces.md) | [`FUSE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L95) | none by name |
-| Bestow (702.103) | cast option: alternative cost `alt=Bestow` in any zone the card can be cast from; a layer 4 and 6 `ce` entry (Aura, enchant creature, not a creature) on the spell and the permanent while bestowed | [05 casting](../hld/05-cast-resolve.md), [06 layers](../hld/06-layers.md), [11 copies and faces](../hld/11-copy-faces.md) | [`BESTOW`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L28) | [`BestowAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/BestowAbility.java) |
+| Bestow (702.103) | cast option: face 1 of a `Layout::Bestow` card, the bestowed Aura row (Aura, enchant creature, not a creature, the bestow cost as its cost, the card's mana value), shown by the spell and the permanent while bestowed; ceasing to be bestowed is `SetFace` `BESTOW_END` (face 0 up) | [05 casting](../hld/05-cast-resolve.md), [06 layers](../hld/06-layers.md), [11 copies and faces](../hld/11-copy-faces.md) | [`BESTOW`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L28) | [`BestowAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/BestowAbility.java) |
 | Mutate (702.140) | cast option: alternative cost `alt=Mutate` with a target (non-Human creature, same owner); resolution merges into a pile record, over or under | [05 casting](../hld/05-cast-resolve.md), [11 copies and faces](../hld/11-copy-faces.md) | [`MUTATE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L133) | [`MutateAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/MutateAbility.java) |
 | Prototype (702.160) | cast option: `cast_as = prototype`, the prototype face row (mana cost, colour, P/T) on the stack and battlefield | [05 casting](../hld/05-cast-resolve.md), [11 copies and faces](../hld/11-copy-faces.md) | [`PROTOTYPE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L149) | [`PrototypeAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/PrototypeAbility.java) |
 | More Than Meets the Eye (702.162) | cast option: alternative cost, cast converted (back face up, `cast_as = transformed`) from any zone the card can be cast from | [05 casting](../hld/05-cast-resolve.md), [11 copies and faces](../hld/11-copy-faces.md) | [`MORE_THAN_MEETS_THE_EYE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L130) | [`MoreThanMeetsTheEyeAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/MoreThanMeetsTheEyeAbility.java) |
@@ -72,12 +72,13 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.102c | Fuse: total cost includes both mana costs | `gx-core::control::cast` total cost (601.2f) of face 0's spell, whose cost is both halves' | `op` | follows; gx follows (2 scn; engine points `fused-listing-left-cost-only` and `fused-payment-left-cost-only` of `eng_split` kill `fuse-needs-the-mana-of-both-halves` and `fuse-a-fused-spell-pays-both-costs-and-resolves-left-then-right`; producer `gx-compile::layout::fused::fuse` keeps face 0's combined cost) |
 | 702.102d | Fuse: left half's instructions, then the right's | `gx-core::control::resolve::fused`: the `Resolve` frame runs face 1's routine, then (`flag::RIGHT_HALF`, the right half's dead bits in `half_dead`) face 2's, over one targets run; each half's effect parts and shields are looked up by its own routine (`Exec::half_routine`) | `op` | follows; gx follows (6 scn) |
 | 702.103 | Bestow: group title | `gx-compile::keyword` keyword row | `compile` | none; gx n/a: group title |
-| 702.103a | Bestow: cast bestowed for the bestow cost | `gx-core::control::cast` 601.2b alternative cost choice | `decision` | follows; gx unbuilt |
-| 702.103b | Bestow: the spell becomes an Aura with enchant creature until it stops being bestowed | `gx-view::ce` layer 4 and 6 entry keyed to the bestowed bit | `view` | follows; gx unbuilt |
+| 702.103a | Bestow: cast bestowed for the bestow cost | `gx-front::lower::mech::kw3::bestow` lowers the mechanic to `Keyword::Bestow` and gives the card `Layout::Bestow`; `gx-compile::bestow::keyword` records the cost and `gx-compile::bestow::face` builds face 1, the bestowed Aura whose cost is the bestow cost (`gx-bench::real::faces` serves it); `gx-core::control::cast::faces::options` lists the card as face 0 or face 1 (a cast during a resolution is not offered bestowed: hold brief RS-702-103-followups); scenario `a-real-bestow-card-cast-bestowed-is-an-aura-spell-that-enchants-a-creature`, mutant `BestowLowersAsNormal` (`cr_compile_c`) | `decision` | follows |
+| 702.103b | Bestow: the spell becomes an Aura with enchant creature until it stops being bestowed | `gx-compile::bestow::face`: face 1 is an enchantment with the subtype Aura and no creature type, attach byte Aura, enchant creature and one target "creature"; its mana value and colours are the card's; `gx-view::chars::printed_face` reads face 0's abilities for it; scenario `a-real-bestow-card-cast-bestowed-is-an-aura-spell-that-enchants-a-creature`, mutant `BestowedFaceStaysCreature` (`cr_compile_c`) | `view` | follows |
 | 702.103c | Bestow: a copy of a bestowed spell is bestowed | bestowed bit is part of the copiable values patch ([11](../hld/11-copy-faces.md)) | `table` | follows; gx unbuilt |
 | 702.103d | Bestow: castability judged on the bestowed characteristics | `gx-view::cast_cand` reads the bestowed row | `check` | follows; gx unbuilt |
-| 702.103e | Bestow: illegal target at resolution, resolves as a creature spell | `gx-core::control::resolve` 608.3b branch clears the bit | `frame` | follows; gx unbuilt |
-| 702.103f-702.103g | Bestow: unattached, illegally attached or phased in unattached, it stops being bestowed instead of going to the graveyard | `gx-core::control::sba` 704.5m exception: clear the bit | `check` | follows; gx unbuilt |
+| 702.103e | Bestow: illegal target at resolution, resolves as a creature spell | `gx-core::control::resolve::bestow`: the 608.2b recheck of a bestowed spell (face 1) with no legal target emits `SetFace` `BESTOW_END` (face 0 up) and resolves it as a permanent spell; scenario `a-real-bestowed-spell-whose-target-is-gone-resolves-as-a-creature`, mutant `BestowIllegalTargetRemoved` (`eng_faces`) | `frame` | follows |
+| 702.103f | Bestow: unattached or illegally attached, it becomes unattached and stops being bestowed instead of going to the graveyard | `gx-core::control::sba::bestow`: the 704.5m candidate that is a bestowed Aura (face 1) stages `Unattach` when attached and `SetFace` `BESTOW_END` instead of the move; scenarios `a-real-bestowed-aura-whose-creature-dies-becomes-a-creature`, `a-real-bestowed-aura-on-an-illegal-creature-becomes-an-unattached-creature`, mutant `BestowedAuraToGraveyard` (`eng_faces`) | `check` | follows |
+| 702.103g | Bestow: phased in unattached, it stops being bestowed | `gx-core::control::sba::bestow` (the same 704.5m exception: a permanent phased in unattached is a 704.5m candidate) | `check` | follows; gx unproven: no scenario phases a bestowed Aura (hold brief RS-702-103-followups) |
 | 702.140 | Mutate: group title | `gx-compile::keyword` keyword row | `compile` | none; gx n/a: group title |
 | 702.140a | Mutate: alternative cost targeting a non-Human creature with the same owner | `gx-core::control::cast` 601.2b alternative cost with a target slot | `decision` | follows; gx unbuilt |
 | 702.140b | Mutate: illegal target, it resolves as a creature spell | `gx-core::control::resolve` 608.3b branch | `frame` | follows; gx unbuilt |

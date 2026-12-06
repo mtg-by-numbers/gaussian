@@ -53,6 +53,9 @@ pub mod layout {
     pub const PREPARE: u8 = 12;
     /// A Room split enchantment (CR 709.5).
     pub const ROOM: u8 = 13;
+    /// A card with bestow (CR 702.103): face 0 the card, face 1 the bestowed
+    /// Aura (702.103b).
+    pub const BESTOW: u8 = 14;
 }
 
 /// The `split` bits of a split card's flags (`Program::split_flags`).

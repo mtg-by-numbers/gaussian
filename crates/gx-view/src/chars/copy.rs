@@ -129,10 +129,12 @@ pub fn ability_face(
 /// The face whose abilities an object showing face `face` of `card` has: a
 /// prototyped permanent shows the prototype (face 1), but only its power,
 /// toughness, mana cost and colour are the prototype's; its abilities are
-/// the printed face's (CR 719.5, 719.3b). Every other face is its own. Cost:
+/// the printed face's (CR 719.5, 719.3b). A bestowed Aura (face 1 of a card
+/// with bestow) has the card's abilities too (CR 702.103b changes only its
+/// types and gives it enchant creature). Every other face is its own. Cost:
 /// a test of `face` for the printed face, a layout read otherwise.
 pub fn printed_face(prog: &dyn Program, card: u16, face: u8) -> u8 {
-    if face == 1 && prog.layout(card) == layout::PROTOTYPE {
+    if face == 1 && matches!(prog.layout(card), layout::PROTOTYPE | layout::BESTOW) {
         0
     } else {
         face
