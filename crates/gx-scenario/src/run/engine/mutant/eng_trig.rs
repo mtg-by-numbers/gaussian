@@ -36,6 +36,9 @@ group! {
     /// the +1/+1 counters the source had as it last existed: it reads 0
     /// (CR 603.10a, 702.43a).
     DiesCountersReadZero,
+    /// A delayed trigger made by an ability is controlled by the active
+    /// player, not by the controller of the ability that made it (CR 603.7e).
+    DelayedControllerActive,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -49,6 +52,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::MadnessPaysManaCost, "madness-pays-mana-cost"),
     (M::MadnessSpellExiled, "madness-spell-exiled"),
     (M::DiesCountersReadZero, "dies-counters-read-zero"),
+    (M::DelayedControllerActive, "delayed-controller-active"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -105,6 +109,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.43a"],
         &["a-real-modular-creature-moves-its-counters-when-it-dies"],
     ),
+    (
+        M::DelayedControllerActive,
+        &["603.7e"],
+        &["a-delayed-trigger-of-another-seats-ability-pays-that-seat"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -118,4 +127,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MadnessPaysManaCost, "gx-core::control::cast::origin::madness"),
     (M::MadnessSpellExiled, "gx-core::control::cast::origin"),
     (M::DiesCountersReadZero, "gx-core::trigger"),
+    (M::DelayedControllerActive, "gx-core::exec::delay"),
 ];

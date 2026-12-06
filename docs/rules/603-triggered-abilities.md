@@ -46,7 +46,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 603.7b | Triggers once unless it has a stated duration | `gx-view::trig_index` once flag | `index` | follows |
 | 603.7c | Still affects the object across characteristic changes | `gx-state::store` ObjRef incarnation | `table` | partial: new-object check on some bodies |
 | 603.7d | A spell's delayed trigger: source the spell, its controller | `gx-core::exec` `DELAY` copies source and controller | `op` | follows |
-| 603.7e | An ability's delayed trigger: same source and controller | `gx-core::exec` `DELAY` copies source and controller | `op` | follows |
+| 603.7e | An ability's delayed trigger: same source and controller | `gx-core::exec` `DELAY` copies source and controller; scenario `a-delayed-trigger-of-another-seats-ability-pays-that-seat`, mutant `DelayedControllerActive` | `op` | follows |
 | 603.7f | Created by a static's replacement: controller of the static | `gx-core::replace` `DELAY` inside a replacement routine | `op` | unknown: not verified; gx not-impl: DELAY is made only by resolving abilities, not by a static's replacement |
 | 603.7g | Created by a static allowing an action: that player | `gx-core::exec` `DELAY` with the acting seat | `op` | unknown: not audited; gx not-impl: no delayed trigger created by a static allowing an action |
 | 603.7h | Delayed trigger on the creating ability resolving | `gx-view::trig_index` resolve bucket with the ability's ObjRef | `index` | unknown: not traced; gx follows: `gx-core::exec::delay` DELAY; scenario `an-ability-creates-a-delayed-trigger-for-its-controller` |
