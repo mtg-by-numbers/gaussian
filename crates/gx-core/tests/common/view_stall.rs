@@ -202,6 +202,7 @@ impl Program for OverflowProgram {
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
         if routine == 1 && part < 2 {
             Some(Part {
+                ext: 0,
                 layer: layer::L4,
                 op: CeOp::AddSubtypes,
                 arg: if part == 0 {

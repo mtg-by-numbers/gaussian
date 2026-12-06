@@ -50,6 +50,7 @@ const fn st1(routine: u16, zones: u8) -> [Static; 1] {
 
 const fn part(layer: u8, op: Op, arg: u64, (p, t): (i16, i16), cda: bool, filter: Filter) -> Part {
     Part {
+        ext: 0,
         layer,
         op,
         arg,

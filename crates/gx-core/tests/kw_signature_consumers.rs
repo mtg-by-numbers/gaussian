@@ -200,6 +200,7 @@ impl Program for TestProg {
             _ => return None,
         };
         Some(Part {
+            ext: 0,
             layer: l,
             op,
             arg,

@@ -62,6 +62,7 @@ const S21: [Static; 1] = st(21);
 
 const fn part(op: Op, arg: u64, filter: Filter) -> Part {
     Part {
+        ext: 0,
         layer: layer::L5,
         op,
         arg,

@@ -77,6 +77,7 @@ const ALL_ARTIFACTS: Filter = Filter {
 
 const fn part(lay: u8, op: Op, arg: u64, filter: Filter) -> Part {
     Part {
+        ext: 0,
         layer: lay,
         op,
         arg,

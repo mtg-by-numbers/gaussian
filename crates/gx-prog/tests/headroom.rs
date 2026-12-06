@@ -9,6 +9,7 @@
 
 gx_alloc::install!();
 
+use gx_prog::count::{EXT_SUPERTYPES, FREE_EXT};
 use gx_prog::op::{DEFERRED, FREE, TABLE};
 
 /// The fewest assignable opcodes the space may hold.
@@ -68,5 +69,25 @@ fn every_code_has_one_state() {
         256,
         "{}",
         report("opcodes", free, FLOOR)
+    );
+}
+
+/// The fewest count `ext` bits that stay free.
+const EXT_FLOOR: u32 = 1;
+
+/// The count `ext` word (`gx_prog::count`) keeps a free bit, and the used and free bits
+/// do not overlap.
+#[test]
+fn count_ext_bits_stay_above_the_floor() {
+    assert_eq!(
+        FREE_EXT & EXT_SUPERTYPES,
+        0,
+        "ext: free and used bits overlap"
+    );
+    let free = FREE_EXT.count_ones();
+    assert!(
+        free >= EXT_FLOOR,
+        "{}",
+        report("count ext", free as usize, EXT_FLOOR as usize)
     );
 }

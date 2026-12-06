@@ -134,12 +134,14 @@ fn target_ref_is_the_earlier_target() {
 fn encode_round_trips_two_operands_and_a_target_atom() {
     let ops = [
         Operand {
+            ext: 0,
             kind: kind::PROP_OF,
             prop: atom::MANA_VALUE,
             reg: 9,
             arg: 0,
         },
         Operand {
+            ext: 0xA5C3,
             kind: kind::COUNT,
             prop: 0,
             reg: 0,

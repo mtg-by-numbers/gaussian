@@ -215,6 +215,7 @@ impl Program for WardProg {
         };
         Some(match routine {
             100 => Part {
+                ext: 0,
                 layer: layer::L6,
                 op: Op::AddKeywords,
                 arg: kw::WARD | (1u64 << WARD_ARG),
@@ -225,6 +226,7 @@ impl Program for WardProg {
                 filter: your_creatures,
             },
             101 => Part {
+                ext: 0,
                 layer: layer::L6,
                 op: Op::AddKeywords,
                 arg: kw::WARD | (2u64 << WARD_ARG),
@@ -235,6 +237,7 @@ impl Program for WardProg {
                 filter: your_creatures,
             },
             102 => Part {
+                ext: 0,
                 layer: layer::L6,
                 op: Op::RemoveAll,
                 arg: 0,
@@ -245,6 +248,7 @@ impl Program for WardProg {
                 filter: all_creatures,
             },
             103 => Part {
+                ext: 0,
                 layer: layer::L6,
                 op: Op::RemoveKeywords,
                 arg: kw::WARD,
@@ -255,6 +259,7 @@ impl Program for WardProg {
                 filter: all_creatures,
             },
             104 => Part {
+                ext: 0,
                 layer: layer::L6,
                 op: Op::AddKeywords,
                 arg: kw::WARD | (1u64 << WARD_ARG),
@@ -265,6 +270,7 @@ impl Program for WardProg {
                 filter: Filter::ATTACHED,
             },
             105 => Part {
+                ext: 0,
                 layer: layer::L6,
                 op: Op::RemoveAll,
                 arg: 0,
@@ -275,6 +281,7 @@ impl Program for WardProg {
                 filter: other_enchantments,
             },
             106 => Part {
+                ext: 0,
                 layer: layer::L6,
                 op: Op::AddKeywords,
                 arg: kw::WARD | (1u64 << WARD_ARG),
@@ -285,6 +292,7 @@ impl Program for WardProg {
                 filter: your_creatures,
             },
             107 => Part {
+                ext: 0,
                 layer: layer::L6,
                 op: Op::AddKeywords,
                 arg: kw::PROTECTION

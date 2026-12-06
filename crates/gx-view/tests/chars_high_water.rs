@@ -85,6 +85,7 @@ impl Program for Prog {
 
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         let base = |l: u8, op: Op, filter: Filter| Part {
+            ext: 0,
             layer: l,
             op,
             arg: 0,

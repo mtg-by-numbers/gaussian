@@ -22,6 +22,7 @@ use crate::ce::part::{
 use crate::chars::{ChEntry, Walk, field, has_subtype, keyword, sig, sig_of};
 use crate::derive;
 use crate::derive::Facts;
+use gx_prog::count::EXT_SUPERTYPES;
 use gx_prog::filter as pf;
 use gx_state::store::d06_layers::CeEntry;
 use gx_state::zone;
@@ -282,7 +283,7 @@ impl Walk<'_, '_> {
         let types_any = p.arg as u16;
         let rel = ((p.arg >> 16) & 3) as u8;
         let subtype = (p.arg >> 32) as u16;
-        let extra = Extra::of(p.arg, self.f, e);
+        let extra = Extra::of(p.arg, p.ext, self.f, e);
         let mut n = if p.arg & COUNT_YARD != 0 {
             0
         } else {
@@ -421,6 +422,8 @@ impl Walk<'_, '_> {
 struct Extra {
     /// Card types the counted object must have none of (0 none).
     not_types: u16,
+    /// The supertypes the counted object must have all of (0 none).
+    supers: u8,
     /// Whether the counted object must be untapped (CR 110.5).
     untapped: bool,
     /// A keyword bit index + 1 the counted object must have (0 none).
@@ -434,9 +437,10 @@ impl Extra {
     /// The tests `arg` names, or `None` when it names none (the count is the
     /// type mask, the relation and the subtype alone). `e` is the counted
     /// part's own entry, whose source and host the "other" bits name.
-    fn of(arg: u64, f: &Facts<'_>, e: &CeEntry) -> Option<Self> {
+    fn of(arg: u64, ext: u16, f: &Facts<'_>, e: &CeEntry) -> Option<Self> {
         let not_types = (arg >> COUNT_TYPES_NOT_SHIFT) as u16;
         let keyword = ((arg >> COUNT_KEYWORD_SHIFT) & 0x3F) as u8;
+        let supers = (ext & EXT_SUPERTYPES) as u8;
         let untapped = arg & COUNT_UNTAPPED != 0;
         // CR 611.3a, 109.2: "other" skips the source itself; on an Aura or
         // Equipment (CR 301.5f, 303.4m) it skips the object it is attached to.
@@ -449,9 +453,10 @@ impl Extra {
         } else {
             None
         };
-        let any = not_types != 0 || keyword != 0 || untapped || skip.is_some();
+        let any = not_types != 0 || supers != 0 || keyword != 0 || untapped || skip.is_some();
         any.then_some(Self {
             not_types,
+            supers,
             untapped,
             keyword,
             skip,
@@ -465,6 +470,9 @@ impl Extra {
         }
         let s = sig_of(w);
         if self.not_types != 0 && field(s, sig::TYPES, 16) as u16 & self.not_types != 0 {
+            return false;
+        }
+        if self.supers != 0 && field(s, sig::SUPER, 8) as u8 & self.supers != self.supers {
             return false;
         }
         // CR 110.5: the signature's status field, bit 0 a tapped permanent.

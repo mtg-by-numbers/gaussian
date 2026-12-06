@@ -81,6 +81,7 @@ impl Program for Book {
             return None;
         }
         let mk = |l, op, arg, self_only, types_any, ctl| Part {
+            ext: 0,
             layer: l,
             op,
             arg,

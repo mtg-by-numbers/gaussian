@@ -159,6 +159,7 @@ impl Program for Book {
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
         match (routine, part) {
             (ANTHEM_ROUTINE, 0) => Some(Part {
+                ext: 0,
                 layer: layer::L7C,
                 op: CeOp::ModPt,
                 arg: 0,
@@ -175,6 +176,7 @@ impl Program for Book {
                 },
             }),
             (ANIMATE_ROUTINE, 0) => Some(Part {
+                ext: 0,
                 layer: layer::L4,
                 op: CeOp::AddTypes,
                 arg: u64::from(CREATURE),
@@ -191,6 +193,7 @@ impl Program for Book {
                 },
             }),
             (ANIMATE_ROUTINE, 1) => Some(Part {
+                ext: 0,
                 layer: layer::L7B,
                 op: CeOp::SetPt,
                 arg: 0,

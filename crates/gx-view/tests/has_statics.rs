@@ -57,6 +57,7 @@ impl Program for Book {
             return None;
         }
         Some(Part {
+            ext: 0,
             layer: layer::L7C,
             op: Op::ModPt,
             arg: 0,

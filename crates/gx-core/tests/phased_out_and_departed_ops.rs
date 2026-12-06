@@ -147,6 +147,7 @@ impl Program for TestBook {
 
     fn part(&self, _routine: u16, i: u8) -> Option<Part> {
         let mk = |layer, op, p, t| Part {
+            ext: 0,
             layer,
             op,
             arg: 0,

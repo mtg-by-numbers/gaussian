@@ -161,11 +161,11 @@ fn filters_refuse_what_they_cannot_hold() {
 }
 
 /// Each pool filter takes `MAX_WORDS` words, so the second filter is
-/// `#63` (`MAX_WORDS`) and `FilterResidualIgnored`, which shortens the first, leaves it
+/// `#65` (`MAX_WORDS`) and `FilterResidualIgnored`, which shortens the first, leaves it
 /// where it was.
 #[test]
 fn pool_filters_keep_their_offsets() {
-    let defs = "def \"Dust Gale\" sorcery cost {1} does \"BATCH_OPEN; FOR_EACH_OBJ r0, #63, #4; DESTROY r0; NEXT #1; BATCH_CLOSE; RET\" filter \"creature power<=1\" filter \"creature opponent-controls\"\n\
+    let defs = "def \"Dust Gale\" sorcery cost {1} does \"BATCH_OPEN; FOR_EACH_OBJ r0, #65, #4; DESTROY r0; NEXT #1; BATCH_CLOSE; RET\" filter \"creature power<=1\" filter \"creature opponent-controls\"\n\
                 def \"Field Hound\" creature 2/2";
     let setup = "card p1 hand \"Dust Gale\" as @gale\ncard p1 battlefield \"Field Hound\" as @mine\n\
                  card p2 battlefield \"Field Hound\" as @a\nmana p1 {1}\n";

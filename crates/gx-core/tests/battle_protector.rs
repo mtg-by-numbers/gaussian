@@ -123,6 +123,7 @@ impl Program for Cards {
             _ => return None,
         };
         Some(Part {
+            ext: 0,
             layer,
             op,
             arg,

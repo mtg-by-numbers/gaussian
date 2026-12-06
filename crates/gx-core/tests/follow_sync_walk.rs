@@ -59,6 +59,7 @@ impl Program for Book {
 
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
         (routine == RT_STEAL && part == 0).then_some(Part {
+            ext: 0,
             layer: layer::L2,
             op: Op::Control,
             arg: Part::EFFECT_CONTROLLER,
@@ -545,6 +546,7 @@ fn sync_reaches_a_fixed_point_on_a_chained_control_change() {
                 return None;
             }
             let ctl_part = |filter: Filter| Part {
+                ext: 0,
                 layer: layer::L2,
                 op: Op::Control,
                 arg: Part::EFFECT_CONTROLLER,

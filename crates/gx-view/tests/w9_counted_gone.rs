@@ -39,6 +39,7 @@ const COUNT_LORD: [Static; 1] = [Static {
 /// A counted part over creatures you control: the type mask and relation 1.
 const fn counted(layer: u8, op: Op, cda: bool, filter: Filter) -> Part {
     Part {
+        ext: 0,
         layer,
         op,
         arg: CREATURE as u64 | 1 << 16,

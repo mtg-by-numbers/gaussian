@@ -75,6 +75,7 @@ impl Program for Prog {
     }
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
         (routine, part).eq(&(2, 0)).then_some(Part {
+            ext: 0,
             layer: layer::L6,
             op: Op::RemoveAll,
             arg: 0,

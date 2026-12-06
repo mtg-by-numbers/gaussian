@@ -195,6 +195,7 @@ impl Program for Book {
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         if routine == RT_BUFF_COMBAT && i == 0 {
             return Some(Part {
+                ext: 0,
                 layer: layer::L7C,
                 op: Op::ModPt,
                 arg: 0,

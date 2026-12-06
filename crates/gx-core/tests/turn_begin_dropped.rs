@@ -136,6 +136,7 @@ impl Program for Book {
 
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         (routine == RT_LIFT && i == 0).then_some(Part {
+            ext: 0,
             layer: layer::L7C,
             op: Op::ModPt,
             arg: 0,

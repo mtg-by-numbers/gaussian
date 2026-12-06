@@ -147,6 +147,7 @@ impl Program for Book {
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
         if routine == RT_CANT_BLOCK && part == 0 {
             Some(Part {
+                ext: 0,
                 layer: layer::L6,
                 op: Op::Rule,
                 arg: u64::from(ch_flag::CANT_BLOCK >> ch_flag::RULE_SHIFT),

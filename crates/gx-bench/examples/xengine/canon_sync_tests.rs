@@ -107,6 +107,7 @@ impl Program for CombatBook {
             layer: layer::RULES,
             op: PartOp::Rule,
             arg: u64::from(ch_flag::MUST_ATTACK >> ch_flag::RULE_SHIFT),
+            ext: 0,
             p: 0,
             t: 0,
             from_regs: false,

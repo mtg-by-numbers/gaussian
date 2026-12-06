@@ -59,6 +59,7 @@ impl Program for Cards {
     }
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         (routine == ROUTINE && i == 0).then_some(Part {
+            ext: 0,
             layer: layer::RULES,
             op: Op::Rule,
             arg: CANT_UNTAP_ARG,

@@ -70,6 +70,7 @@ impl Program for Parts {
     }
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         let base = Part {
+            ext: 0,
             layer: layer::L6,
             op: Op::RemoveAll,
             arg: 0,

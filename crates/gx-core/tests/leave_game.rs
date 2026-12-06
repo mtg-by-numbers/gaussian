@@ -49,6 +49,7 @@ impl Program for Cards {
     }
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         (routine == STEAL && i == 0).then_some(Part {
+            ext: 0,
             layer: layer::L2,
             op: Op::Control,
             arg: Part::EFFECT_CONTROLLER,

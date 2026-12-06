@@ -19,6 +19,7 @@ use crate::ce::part::{
     COUNT_TYPES_NOT_SHIFT, COUNT_UNTAPPED, COUNT_YARD, COUNT_YARDS, Program, zone_bit,
 };
 use crate::derive::{self, View};
+use gx_prog::count::EXT_SUPERTYPES;
 
 use gx_prog::filter::{atom, status};
 use gx_state::zone;
@@ -64,12 +65,19 @@ pub fn prop_if_any(e: &ChEntry, prop: u8) -> Option<i32> {
 /// The number of objects the packed set `arg` names (CR 107.1a, 604.3): the
 /// same objects the layer walk counts for a counted part, read from the
 /// committed entries.
-pub fn count(prog: &dyn Program, f: &Facts<'_>, v: &View<'_>, arg: u64, who: Whose) -> i32 {
+pub fn count(
+    prog: &dyn Program,
+    f: &Facts<'_>,
+    v: &View<'_>,
+    arg: u64,
+    ext: u16,
+    who: Whose,
+) -> i32 {
     if arg & COUNT_HAND != 0 {
         return hand(f, v, arg, who);
     }
     let mut n = 0;
-    each(prog, f, v, arg, who, |_, _| n += 1);
+    each(prog, f, v, (arg, ext), who, |_, _| n += 1);
     n
 }
 
@@ -80,12 +88,13 @@ pub fn most(
     f: &Facts<'_>,
     v: &View<'_>,
     arg: u64,
+    ext: u16,
     prop: u8,
     who: Whose,
 ) -> i32 {
     let mut best: Option<i32> = None;
     let bf = arg & !(COUNT_YARDS | COUNT_HAND);
-    each(prog, f, v, bf, who, |_, e| {
+    each(prog, f, v, (bf, ext), who, |_, e| {
         let x = prop_of(e, prop);
         best = Some(best.map_or(x, |b| b.max(x)));
     });
@@ -110,16 +119,17 @@ fn hand(f: &Facts<'_>, v: &View<'_>, arg: u64, who: Whose) -> i32 {
         .map_or(0, |z| i32::from(z.len))
 }
 
-/// Calls `visit` with each slot and committed entry the set `arg` names.
+/// Calls `visit` with each slot and committed entry the set `(arg, ext)` names.
 fn each(
     prog: &dyn Program,
     f: &Facts<'_>,
     v: &View<'_>,
-    arg: u64,
+    (arg, ext): (u64, u16),
     who: Whose,
     mut visit: impl FnMut(usize, &ChEntry),
 ) {
     let types_any = arg as u16;
+    let supers = (ext & EXT_SUPERTYPES) as u64;
     let rel = ((arg >> 16) & 3) as u8;
     let subtype = (arg >> 32) as u16;
     let not_types = (arg >> COUNT_TYPES_NOT_SHIFT) as u16;
@@ -139,6 +149,8 @@ fn each(
             && (not_types == 0 || field(s, sig::TYPES, 16) as u16 & not_types == 0)
             // CR 110.5: the signature's status field, bit 0 a tapped permanent.
             && (arg & COUNT_UNTAPPED == 0 || field(s, sig::STATUS, 16) & (1 << status::TAPPED) == 0)
+            // A count of ext 0 pays no read of the supertypes byte.
+            && (supers == 0 || field(s, sig::SUPER, 8) & supers == supers)
             && (keyword_at == 0 || keyword::has(w, 1u64 << (keyword_at - 1)))
     };
     let typed =

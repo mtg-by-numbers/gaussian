@@ -97,6 +97,7 @@ const ALL_CREATURES: Filter = Filter {
 
 const fn part(lay: u8, op: Op, arg: u64, p: i16, t: i16, filter: Filter) -> Part {
     Part {
+        ext: 0,
         layer: lay,
         op,
         arg,

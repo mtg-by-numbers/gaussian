@@ -50,6 +50,7 @@ const REMOVER: [Static; 1] = [Static {
 
 const fn part(layer: u8, op: Op, p: i16, filter: Filter) -> Part {
     Part {
+        ext: 0,
         layer,
         op,
         arg: 0,

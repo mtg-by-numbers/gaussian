@@ -334,6 +334,7 @@ impl Program for Book {
 
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
         (routine == MUST_ATK_ROUTINE && part == 0).then_some(Part {
+            ext: 0,
             layer: layer::RULES,
             op: PartOp::Rule,
             arg: u64::from(ch_flag::MUST_ATTACK >> ch_flag::RULE_SHIFT),

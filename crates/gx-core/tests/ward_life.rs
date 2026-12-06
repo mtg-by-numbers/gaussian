@@ -168,6 +168,7 @@ impl Program for Replay {
         }
         Some(match routine {
             R_STRIP_CREATURES_PART => Part {
+                ext: 0,
                 layer: layer::L6,
                 op: CeOp::RemoveAll,
                 arg: 0,
@@ -184,6 +185,7 @@ impl Program for Replay {
                 },
             },
             R_STRIP_ENCHANTMENTS_PART => Part {
+                ext: 0,
                 layer: layer::L6,
                 op: CeOp::RemoveAll,
                 arg: 0,

@@ -45,6 +45,7 @@ const S15: [Static; 1] = st(15, 1);
 
 const fn part(layer: u8, op: Op, arg: u64, p: i16, t: i16, filter: Filter) -> Part {
     Part {
+        ext: 0,
         layer,
         op,
         arg,

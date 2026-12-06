@@ -82,6 +82,7 @@ impl Program for Counting {
         };
         match (routine, i) {
             (6, 0) => Some(Part {
+                ext: 0,
                 layer: layer::L7C,
                 op: Op::ModPt,
                 arg: 0,
@@ -92,6 +93,7 @@ impl Program for Counting {
                 filter: f,
             }),
             (7, 0) => Some(Part {
+                ext: 0,
                 layer: layer::L7C,
                 op: Op::ModPt,
                 arg: 0,

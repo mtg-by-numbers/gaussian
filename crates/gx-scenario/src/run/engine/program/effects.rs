@@ -76,6 +76,7 @@ fn part(e: &SubEffect, m: Mutation) -> Part {
         ..Filter::default()
     };
     Part {
+        ext: 0,
         layer,
         op,
         arg,

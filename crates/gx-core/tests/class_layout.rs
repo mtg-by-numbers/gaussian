@@ -290,6 +290,7 @@ impl Program for Book {
             _ => return None,
         };
         Some(Part {
+            ext: 0,
             layer: layer::L7C,
             op: Op::ModPt,
             arg: 0,

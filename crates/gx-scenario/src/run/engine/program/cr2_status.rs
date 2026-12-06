@@ -419,6 +419,21 @@ fn link_versus(
     Ok(())
 }
 
+/// A layer part of the `status` lane: no `ext`, `t` 0, no regs, not a CDA.
+fn part(layer: u8, op: Op, arg: u64, p: i16, filter: Filter) -> Part {
+    Part {
+        ext: 0,
+        layer,
+        op,
+        arg,
+        p,
+        t: 0,
+        from_regs: false,
+        cda: false,
+        filter,
+    }
+}
+
 /// The `status` lane's links between rows, after every row is built.
 pub(super) fn link(
     p: &mut ScenarioProgram,
@@ -449,34 +464,22 @@ pub(super) fn link(
             // Part 0 (layer 4): Ring-bearer is legendary (CR 701.54c level 1).
             p.effects.insert(
                 (rid, 0),
-                Part {
-                    layer: layer::L4,
-                    op: Op::AddTypes,
-                    arg: if mutation == Mutation::Cr2Status(M::RingNoLegendary) {
+                part(
+                    layer::L4,
+                    Op::AddTypes,
+                    if mutation == Mutation::Cr2Status(M::RingNoLegendary) {
                         0
                     } else {
                         u64::from(ty::LEGENDARY) << 16
                     },
-                    p: RING_BEARER,
-                    t: 0,
-                    from_regs: false,
-                    cda: false,
-                    filter: any_filter,
-                },
+                    RING_BEARER,
+                    any_filter,
+                ),
             );
             // Part 1 (rules): marks the Ring-bearer for combat blockability (CR 701.54c).
             p.effects.insert(
                 (rid, 1),
-                Part {
-                    layer: layer::RULES,
-                    op: Op::Rule,
-                    arg: 0,
-                    p: RING_BEARER,
-                    t: 0,
-                    from_regs: false,
-                    cda: false,
-                    filter: any_filter,
-                },
+                part(layer::RULES, Op::Rule, 0, RING_BEARER, any_filter),
             );
         }
         if !d.cr2_status.suspect {
@@ -492,38 +495,32 @@ pub(super) fn link(
         // Part 0 (layer 6): menace (CR 701.60c).
         p.effects.insert(
             (rid, at),
-            Part {
-                layer: layer::L6,
-                op: Op::AddKeywords,
-                arg: if mutation == Mutation::Cr2Status(M::SuspectNoMenace) {
+            part(
+                layer::L6,
+                Op::AddKeywords,
+                if mutation == Mutation::Cr2Status(M::SuspectNoMenace) {
                     0
                 } else {
                     kw::MENACE
                 },
-                p: SUSPECT,
-                t: 0,
-                from_regs: false,
-                cda: false,
-                filter: any_filter,
-            },
+                SUSPECT,
+                any_filter,
+            ),
         );
         // Part 1 (rules): can't block (CR 701.60c).
         p.effects.insert(
             (rid, at + 1),
-            Part {
-                layer: layer::RULES,
-                op: Op::Rule,
-                arg: if mutation == Mutation::Cr2Status(M::SuspectCanBlock) {
+            part(
+                layer::RULES,
+                Op::Rule,
+                if mutation == Mutation::Cr2Status(M::SuspectCanBlock) {
                     0
                 } else {
                     u64::from(ch_flag::CANT_BLOCK >> ch_flag::RULE_SHIFT)
                 },
-                p: SUSPECT,
-                t: 0,
-                from_regs: false,
-                cda: false,
-                filter: any_filter,
-            },
+                SUSPECT,
+                any_filter,
+            ),
         );
     }
     Ok(())

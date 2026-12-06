@@ -353,6 +353,7 @@ pub(super) fn link(
             (1, 2)
         };
         let part = Part {
+            ext: 0,
             layer: lay,
             op,
             arg: 0,

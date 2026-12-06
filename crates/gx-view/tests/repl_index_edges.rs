@@ -108,6 +108,7 @@ impl Program for Prog {
         }
         match routine {
             R_COPY => Some(Part {
+                ext: 0,
                 layer: layer::L1A,
                 op: Op::Copy,
                 arg: 0,
@@ -118,6 +119,7 @@ impl Program for Prog {
                 filter: Filter::SELF,
             }),
             R_REMOVE_ALL => Some(Part {
+                ext: 0,
                 layer: layer::L6,
                 op: Op::RemoveAll,
                 arg: 0,
@@ -128,6 +130,7 @@ impl Program for Prog {
                 filter: ALL_CREATURES,
             }),
             R_STATIC_COPY => Some(Part {
+                ext: 0,
                 layer: layer::L1A,
                 op: Op::Copy,
                 arg: 0,

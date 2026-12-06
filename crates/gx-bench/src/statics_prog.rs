@@ -29,6 +29,7 @@ const ANTHEM_STATICS: [Static; 1] = [Static {
 }];
 
 const ANTHEM_PART: Part = Part {
+    ext: 0,
     layer: layer::L7C,
     op: Op::ModPt,
     arg: 0,
@@ -52,6 +53,7 @@ const LORD_STATICS: [Static; 1] = [Static {
 }];
 
 const LORD_PART: Part = Part {
+    ext: 0,
     layer: layer::L7C,
     op: Op::ModPt,
     arg: 0,
@@ -75,6 +77,7 @@ const PUMP_STATICS: [Static; 1] = [Static {
 }];
 
 const PUMP_PART: Part = Part {
+    ext: 0,
     layer: layer::L7C,
     op: Op::ModPt,
     arg: 0,

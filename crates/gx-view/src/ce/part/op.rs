@@ -95,62 +95,11 @@ pub enum Op {
     GrantActivated,
 }
 
-/// Bit 18 of a count `arg` ([`Op::SetPtCount`], [`Op::ModPtCount`]): count
-/// cards in the effect controller's hand instead of battlefield permanents.
-pub const COUNT_HAND: u64 = 1 << 18;
-
-/// Bit 19 of a count `arg`: count cards in graveyards instead of battlefield
-/// permanents (CR 604.3, 613.4a). The relation bits 16..18 are then the
-/// counted card's owner's relation to the effect's controller, and only the
-/// graveyard segments are walked.
-pub const COUNT_YARD: u64 = 1 << 19;
-
-/// Bit 20 of a count `arg`: count battlefield permanents and also graveyard
-/// cards passing the same card types and subtype (CR 604.3, 613.4a, 107.1a).
-pub const COUNT_PLUS_YARD: u64 = 1 << 20;
-
-/// Bit 21 of a count `arg` ([`Op::ModPtCount`]): the amount is the greatest
-/// mana value among the effect controller's commanders in whatever zone they
-/// are (CR 202.3, 613.4c, 903.3, 903.3e). The walk reads the seat's `cmd_card`
-/// ids and each commander's card, never its zone or the battlefield's slots.
-pub const COUNT_CMDR_MV: u64 = 1 << 21;
-
-/// Bit 22 of a count `arg`: under [`COUNT_CMDR_MV`], add the commanders'
-/// mana values instead of taking the greatest. No lowering makes this bit;
-/// the mutation `CommanderMvSums` sets it, so a partner scenario can show
-/// that a sum and a maximum differ (CR 903.3c).
-pub const COUNT_CMDR_MV_SUM: u64 = 1 << 22;
-
-/// Bit 23 of a count `arg`: the counted objects must be untapped (CR 110.5,
-/// "each untapped permanent your opponents control"): the walk tests the
-/// signature's tapped bit, so [`crate::ce::head::special::STATUS_SCOPE`] is set
-/// and a tap alone re-walks a board with such a count.
-pub const COUNT_UNTAPPED: u64 = 1 << 23;
-
-/// Bit 24 of a count `arg`: the count excludes the effect's source ("each
-/// other creature you control with flying"; CR 611.3a, 109.2).
-pub const COUNT_OTHER_SOURCE: u64 = 1 << 24;
-
-/// Bit 25 of a count `arg`: the count excludes the object the source is
-/// attached to (CR 301.5f, 303.4m; the "other" of an Aura's counted pump).
-pub const COUNT_OTHER_ATTACHED: u64 = 1 << 25;
-
-/// Bit 16 of a count `arg`: under [`COUNT_HAND`], whose hand is counted. Unset
-/// is the effect controller's; set, the hand of the controller of the object
-/// the source is attached to (CR 301.5f, 303.4m). The low relation bits carry
-/// no other meaning under [`COUNT_HAND`].
-pub const COUNT_HAND_HOST: u64 = 1 << 16;
-
-/// Bits 26..32 of a count `arg`: a keyword bit index + 1 the counted objects
-/// must have, 0 none (CR 702, "each creature you control with flying").
-pub const COUNT_KEYWORD_SHIFT: u32 = 26;
-
-/// Bits 48..64 of a count `arg`: card types the counted object must have none
-/// of, 0 none (CR 205.2, "each noncreature, nonland card").
-pub const COUNT_TYPES_NOT_SHIFT: u32 = 48;
-
-/// The bits of a count `arg` that send the walk to graveyards.
-pub const COUNT_YARDS: u64 = COUNT_YARD | COUNT_PLUS_YARD;
+pub use gx_prog::count::{
+    COUNT_CMDR_MV, COUNT_CMDR_MV_SUM, COUNT_HAND, COUNT_HAND_HOST, COUNT_KEYWORD_SHIFT,
+    COUNT_OTHER_ATTACHED, COUNT_OTHER_SOURCE, COUNT_PLUS_YARD, COUNT_TYPES_NOT_SHIFT,
+    COUNT_UNTAPPED, COUNT_YARD, COUNT_YARDS,
+};
 
 impl Op {
     /// Whether this op computes P/T from a dynamic count (`ModPtCount` or
@@ -254,6 +203,9 @@ pub struct Part {
     pub op: Op,
     /// Types, colours, keywords or a seat.
     pub arg: u64,
+    /// A count's second flag word ([`gx_prog::count`]'s `EXT_*`); 0 for every
+    /// other part. It sits in the struct's padding.
+    pub ext: u16,
     /// Power operand.
     pub p: i16,
     /// Toughness operand.
@@ -265,6 +217,8 @@ pub struct Part {
     /// Whom it affects.
     pub filter: Filter,
 }
+
+const _: () = assert!(core::mem::size_of::<Part>() == 24);
 
 impl Part {
     /// [`Op::Control`]'s `arg` for "the effect's controller".

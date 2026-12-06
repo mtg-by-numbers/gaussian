@@ -37,6 +37,7 @@ pub const YOURS: Filter = Filter {
 
 pub const fn part(layer: u8, op: Op, p: i16, t: i16, filter: Filter) -> Part {
     Part {
+        ext: 0,
         layer,
         op,
         arg: 0,

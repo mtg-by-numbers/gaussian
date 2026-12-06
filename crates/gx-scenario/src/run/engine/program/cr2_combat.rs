@@ -370,6 +370,7 @@ fn unblockable_part(
     p.effects.insert(
         key,
         Part {
+            ext: 0,
             layer: layer::RULES,
             op: Op::Rule,
             arg: u64::from(bit),
@@ -481,6 +482,7 @@ fn link_cant(
             p.parts.insert(
                 r,
                 Part {
+                    ext: 0,
                     // `RulesAppliedEarly` sweeps the part with the object-
                     // changing layers, before layer 4 has made its types.
                     layer: if mutation == Mutation::Cr2Combat(M::RulesAppliedEarly) {
@@ -565,6 +567,7 @@ pub(super) fn link(
         p.effects.insert(
             key,
             Part {
+                ext: 0,
                 layer: layer::RULES,
                 op: Op::Rule,
                 // `GoadRequiresNothing`: the part sets no rule bit.

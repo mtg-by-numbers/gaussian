@@ -74,6 +74,7 @@ impl Program for Prog {
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         if routine == 22 && i == 0 {
             return Some(Part {
+                ext: 0,
                 layer: layer::L2,
                 op: Op::Control,
                 arg: Part::EFFECT_CONTROLLER,
@@ -85,6 +86,7 @@ impl Program for Prog {
             });
         }
         (matches!(routine, 20 | 21) && i == 0).then_some(Part {
+            ext: 0,
             layer: layer::L7C,
             op: Op::ModPt,
             arg: 0,

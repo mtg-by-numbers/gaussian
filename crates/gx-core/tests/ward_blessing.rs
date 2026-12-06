@@ -115,6 +115,7 @@ impl Program for Book {
         };
         Some(match routine {
             R_GRANT1 => Part {
+                ext: 0,
                 layer: layer::L6,
                 op: Op::AddKeywords,
                 arg: kw::WARD | (1u64 << gx_view::chars::WARD_ARG),
@@ -125,6 +126,7 @@ impl Program for Book {
                 filter: your_creatures,
             },
             R_REMOVE_ALL => Part {
+                ext: 0,
                 layer: layer::L6,
                 op: Op::RemoveAll,
                 arg: 0,
@@ -135,6 +137,7 @@ impl Program for Book {
                 filter: all_creatures,
             },
             R_REMOVE_WARD => Part {
+                ext: 0,
                 layer: layer::L6,
                 op: Op::RemoveKeywords,
                 arg: kw::WARD,

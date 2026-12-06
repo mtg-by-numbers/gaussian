@@ -60,6 +60,7 @@ impl Program for Prog {
             _ => return None,
         };
         Some(Part {
+            ext: 0,
             layer: layer::L2,
             op: Op::Control,
             arg,

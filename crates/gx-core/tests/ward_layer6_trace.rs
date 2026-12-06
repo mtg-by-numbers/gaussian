@@ -125,6 +125,7 @@ const fn filter(types_any: u16, ctl: Rel) -> Filter {
 
 fn ward_part(n: u64, filter: Filter) -> Part {
     Part {
+        ext: 0,
         layer: layer::L6,
         op: Op::AddKeywords,
         arg: kw::WARD | (n << WARD_ARG),
@@ -206,6 +207,7 @@ impl Program for Book {
             (R_GRANT_FLYERS, 0) => ward_part(1, yours),
             (R_EMBLEM, 0) => ward_part(1, filter(CREATURE, Rel::Opponent)),
             (R_SHRINK, 0) => Part {
+                ext: 0,
                 layer: layer::L7C,
                 op: Op::ModPt,
                 arg: 0,
@@ -216,6 +218,7 @@ impl Program for Book {
                 filter: all,
             },
             (R_FLY_GRANT, 0) => Part {
+                ext: 0,
                 layer: layer::L6,
                 op: Op::AddKeywords,
                 arg: kw::FLYING,
@@ -228,6 +231,7 @@ impl Program for Book {
             // CR 613.6: the effect's member set is fixed by its first part
             // (layer 4), and its later part (layer 6) applies to that set.
             (R_MULTI, 0) => Part {
+                ext: 0,
                 layer: layer::L4,
                 op: Op::AddTypes,
                 arg: u64::from(ARTIFACT),
@@ -245,6 +249,7 @@ impl Program for Book {
                 },
             ),
             (R_UNARTIFACT, 0) => Part {
+                ext: 0,
                 layer: layer::L4,
                 op: Op::RemoveTypes,
                 arg: u64::from(ARTIFACT),
@@ -255,6 +260,7 @@ impl Program for Book {
                 filter: all,
             },
             (R_LOSE_FLYING, 0) => Part {
+                ext: 0,
                 layer: layer::L6,
                 op: Op::RemoveKeywords,
                 arg: kw::FLYING,
@@ -265,6 +271,7 @@ impl Program for Book {
                 filter: all,
             },
             (R_REM_ALL, 0) => Part {
+                ext: 0,
                 layer: layer::L6,
                 op: Op::RemoveAll,
                 arg: 0,

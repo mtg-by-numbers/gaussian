@@ -107,6 +107,7 @@ impl Program for Book {
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         match (routine, i) {
             (R_GRANT, 0) => Some(Part {
+                ext: 0,
                 layer: layer::L6,
                 op: Op::GrantTrigger,
                 arg: u64::from(RT_ATTACK),

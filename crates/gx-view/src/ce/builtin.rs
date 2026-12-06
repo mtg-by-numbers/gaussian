@@ -16,6 +16,7 @@ pub const BUILTIN_CONTROL_ROUTINE: u16 = 0xFFFE;
 pub fn part_of(prog: &dyn Program, routine: u16, part: u8) -> Option<part::Part> {
     if routine == BUILTIN_MOD_PT_ROUTINE {
         return (part == 0).then_some(part::Part {
+            ext: 0,
             layer: part::layer::L7C,
             op: part::Op::ModPt,
             arg: 0,
@@ -28,6 +29,7 @@ pub fn part_of(prog: &dyn Program, routine: u16, part: u8) -> Option<part::Part>
     }
     if routine == BUILTIN_CONTROL_ROUTINE {
         return (part == 0).then_some(part::Part {
+            ext: 0,
             layer: layer::L2,
             op: part::Op::Control,
             arg: part::Part::EFFECT_CONTROLLER,
@@ -46,6 +48,7 @@ pub fn part_of(prog: &dyn Program, routine: u16, part: u8) -> Option<part::Part>
     }
     if routine == BUILTIN_HONE_ROUTINE {
         return (part == 0).then_some(part::Part {
+            ext: 0,
             layer: part::layer::L7C,
             op: part::Op::ModPt,
             arg: 0,
@@ -58,6 +61,7 @@ pub fn part_of(prog: &dyn Program, routine: u16, part: u8) -> Option<part::Part>
     }
     if routine == BUILTIN_RIOT_HASTE_ROUTINE {
         return (part == 0).then_some(part::Part {
+            ext: 0,
             layer: layer::L6,
             op: part::Op::AddKeywords,
             arg: crate::chars::kw::HASTE,
