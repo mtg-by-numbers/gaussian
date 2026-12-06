@@ -13,6 +13,7 @@
 //! member that left is a dead reference and nothing is attached.
 
 use super::{Compiled, Refusal, Text, event_group_filter_ref, resolve_obj};
+use gx_ir::effect::Effect;
 use gx_ir::filter::ObjRef;
 
 /// Compiles `Effect::Attach { what, to }`.
@@ -52,4 +53,14 @@ pub(super) fn line(
         *l = format!("FOR_EACH_OBJ r{member}, {group}, #{end}");
     }
     Ok(())
+}
+
+/// The `Attach` and `DelayedTrigger` instructions, split out of `line` to keep
+/// it under the lint's length limit; any other effect is not routed here.
+pub(super) fn later(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    match e {
+        Effect::DelayedTrigger(d) => super::delayed_trigger::line(d, c, t),
+        Effect::Attach { what, to } => line(*what, *to, c, t),
+        _ => Ok(()),
+    }
 }
