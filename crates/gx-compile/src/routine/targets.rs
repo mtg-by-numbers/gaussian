@@ -263,6 +263,7 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
         ObjSet::Moved(k) => seen.this_way |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0),
         // CR 608.2f: every arm's references are named, in arm order.
         ObjSet::Union(v) => v.iter().for_each(|s| obj_set(s, seen)),
+        ObjSet::ChosenUpTo(x) => obj_set(&x.set, seen),
     }
 }
 

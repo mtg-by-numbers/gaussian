@@ -11,6 +11,12 @@
 //! of `1 << seat`, in `dst`. A dead chooser register (CR 608.2b) empties both
 //! and skips. Inside an open batch the op refuses (D4).
 //!
+//! The seat operand may carry a count word above the seat byte (gx-compile
+//! `routine::chosen`): `n` in bits 8-15 asks for up to `n` battlefield
+//! permanents that pass the filter, of any controller, with no counter test
+//! and no seat candidates (CR 608.2d, 609.3: "untap up to four lands"). The
+//! picks land in set register 0 as above; `dst` stays 0.
+//!
 //! Cost: one frame push and one decision per pick; nothing for a routine
 //! without the op.
 
@@ -56,13 +62,18 @@ impl Exec<'_> {
         let Some(s) = self.val(routine, c, pc, op)? else {
             return self.clear_set::<J, L, G>(g, d, log, mixed::SET_REG, pc);
         };
-        let seat = Self::seat(g, s, pc, op)?;
+        let seat = Self::seat(g, s & 0xFF, pc, op)?;
+        // A count word: up to `n` permanents, `mixed::PLAIN` (module docs).
+        let (plain, max) = match (s >> 8) as u8 {
+            0 => (0, u8::MAX),
+            n => (mixed::PLAIN, n),
+        };
         Err(ExecError::Choose {
             pc: pc.wrapping_add(1),
-            kind: kind::OBJECT | MIXED,
+            kind: kind::OBJECT | MIXED | plain,
             seat,
             min: 0,
-            max: u8::MAX,
+            max,
             reg,
         })
     }
@@ -95,8 +106,9 @@ pub(super) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         return Err(exec_error(e, last));
     };
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
+    let plain = kind & mixed::PLAIN != 0;
     let spec = Spec {
-        kind,
+        kind: kind & !mixed::PLAIN,
         seat,
         min,
         max,
@@ -106,7 +118,13 @@ pub(super) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     };
     let frame = crate::control::choose::push(cx, &spec)?;
     crate::control::resolve::put_set(cx, f.at, mixed::SET_REG, None)?;
-    mixed::begin(cx, frame, seat, &filter, (source, x), ctl)?;
+    // CR 608.2d: a plain choice offers every permanent that passes the
+    // filter, whoever controls it, and no seat.
+    if plain {
+        crate::control::choose::object::begin(cx, frame, seat, &filter, (source, x), ctl, 0)?;
+    } else {
+        mixed::begin(cx, frame, seat, &filter, (source, x), ctl)?;
+    }
     Ok(Flow::Continue)
 }
 

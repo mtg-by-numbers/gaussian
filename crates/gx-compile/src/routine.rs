@@ -50,6 +50,7 @@ mod attach;
 mod cast_permit;
 mod choose_among;
 mod choose_type;
+mod chosen;
 mod counters_on;
 pub(crate) mod created;
 mod damage;
@@ -479,6 +480,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::DestroyNoRegen(s) => each_obj(s, alone, true, t, c, sacrifice::destroy_no_regen)?,
         Effect::Tap(ObjSet::One(ObjRef::AttachedToSourceLki)) => guards::tap_host_lki(t)?,
         Effect::Tap(s) => each_obj(s, alone, false, t, c, |o| format!("TAP {o}"))?,
+        Effect::Untap(ObjSet::ChosenUpTo(x)) => chosen::untap(x, c, t)?,
         Effect::Untap(s) => each_obj(s, alone, false, t, c, |o| format!("UNTAP {o}"))?,
         Effect::Regenerate(s) => each_obj(s, alone, false, t, c, sacrifice::regenerate)?,
         Effect::SacrificeN { .. } => sacrifice::line(e, c, t)?,

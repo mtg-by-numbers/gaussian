@@ -7,6 +7,7 @@
 //! | `ChooseObjects { player: you, objects: your-hand Card set, count: AsManyAsCan 1 }` then `Move { Selected(r) -> Battlefield[tapped] (you control) }` | `Effect::PutFromHand { filter, upto: 1, tapped }` |
 //! | `CreateTokens` (one token, result `r`), `ChooseObjects { player: you, objects: Created(r), count: AsManyAsCan 1 }`, `Attach { attachments: One(Source), host: Result(choice) }` | `Effect::CreateTokenAndAttach` (CR 701.3a, 111.1) |
 //! | `ChooseObjects { player: p, objects: p's hand or graveyard Card set, count: AsManyAsCan\|Exactly\|UpTo n }` then `Move { Selected(r) -> a zone \| Battlefield[tapped] (you control, p is you) }` (any other pair over cards) | `Effect::ChooseCards { player: p, set, n, upto, to, tapped }` (CR 608.2d, 400.3, 609.3) |
+//! | `ChooseObjects { player: you, objects: battlefield Permanent set, count: UpTo n }` then `SetTapped { Selected(r), tapped: false }` | `Effect::Untap(ObjSet::ChosenUpTo { player: You, set, n })` (CR 608.2d, 609.3, 701.26b) |
 //!
 //! Two more shapes ride the same hooks, each accepted by [`exempt`] only where
 //! every use of its kind in the ability is the shape:
@@ -29,7 +30,7 @@ use crate::lower::ability::destination;
 use crate::lower::filter::{player_ref, set};
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::effect::{ChooseCards, Destination, Effect};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::filter::{ChosenUpTo, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`): none, the
 /// pair is accepted through [`exempt`] so a lone `ChooseObjects` still refuses.
@@ -299,11 +300,60 @@ fn token_and_attach(op: &Value) -> Result<Effect, Refusal> {
     }
 }
 
+/// Matches "untap up to `n` [permanents]" at `ins[at]` and `ins[at + 1]`: the
+/// ability's controller chooses up to a constant `n` of a battlefield set,
+/// then the choice untaps. Returns `n` and the set's JSON.
+fn untap_up_to(ins: &[Value], at: usize) -> Option<(u8, &Value)> {
+    let (Some(res), "ChooseObjects", ca) = effect_op(ins.get(at)?)? else {
+        return None;
+    };
+    let (_, "SetTapped", ta) = effect_op(ins.get(at + 1)?)? else {
+        return None;
+    };
+    let sel = field(ta, "objects");
+    let objects = field(ca, "objects");
+    let (n, true) = pick_count(field(ca, "count"))? else {
+        return None;
+    };
+    (kind(field(ca, "player")) == Some("AbilityController")
+        && empty(ca.get("constraints"))
+        && shared_zone(objects, "Battlefield")
+        && kind(sel) == Some("Selected")
+        && args(sel).int() == Some(res)
+        && matches!(ta.get("tapped"), Some(Value::Bool(false))))
+    .then_some((n, objects))
+}
+
+/// "Untap up to `n` lands" (CR 608.2d, 609.3, 701.26b): the controller
+/// chooses up to `n` permanents of the set, whoever controls them, as the
+/// ability resolves, and those untap.
+fn untap_chosen(n: u8, objects: &Value) -> Result<Effect, Refusal> {
+    let s = set(objects)?;
+    if !matches!(
+        s,
+        ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            ..
+        }
+    ) {
+        return Err(shape("choose objects set"));
+    }
+    Ok(Effect::Untap(ObjSet::ChosenUpTo(Box::new(ChosenUpTo {
+        player: PlayerRef::You,
+        set: s,
+        n,
+    }))))
+}
+
 /// The effect the pair at `ins[at]` lowers to and the instructions it uses,
 /// or `None` for any other instruction (CR 608.2d).
 pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Refusal>)> {
     if create_and_attach(ins, at) {
         return Some((3, token_and_attach(field(args(&ins[at]), "operation"))));
+    }
+    if let Some((n, objects)) = untap_up_to(ins, at) {
+        return Some((2, untap_chosen(n, objects)));
     }
     let p = matched(ins, at)?;
     if p.cards {
@@ -467,6 +517,7 @@ fn all_paired(v: &Value) -> bool {
         while i < xs.len() {
             if matches!(effect_op(&xs[i]), Some((_, "ChooseObjects", _))) {
                 if matched(xs, i).is_none()
+                    && untap_up_to(xs, i).is_none()
                     && !i.checked_sub(1).is_some_and(|j| create_and_attach(xs, j))
                 {
                     return false;

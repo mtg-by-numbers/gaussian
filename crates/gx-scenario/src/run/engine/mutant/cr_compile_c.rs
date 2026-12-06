@@ -81,6 +81,12 @@ group! {
     /// of a creature no longer on the battlefield, not as it last existed
     /// there (wrong, CR 608.2h).
     SacrificedReadAfterMove,
+    /// A real card's "untap up to N lands" offers only the chooser's own
+    /// lands (wrong, CR 701.26b: any land may be chosen).
+    ChosenUpToYoursOnly,
+    /// A real card's "untap up to N lands" stops after one land (wrong, CR
+    /// 701.26b).
+    ChosenUpToOne,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -212,6 +218,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2h"],
         &["a-real-spell-gains-the-sacrificed-creatures-toughness"],
     ),
+    (
+        M::ChosenUpToYoursOnly,
+        &["701.26b"],
+        &["a-real-counterspell-untaps-lands-of-any-controller-the-caster-chooses"],
+    ),
+    (
+        M::ChosenUpToOne,
+        &["701.26b"],
+        &["a-real-spell-untaps-no-more-lands-than-it-names"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -239,6 +255,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BestowLowersAsNormal, "gx-front::lower::mech::kw3::bestow"),
     (M::BestowedFaceStaysCreature, "gx-compile::bestow"),
     (M::SacrificedReadAfterMove, "gx-compile::routine::sacrifice"),
+    (M::ChosenUpToYoursOnly, "gx-compile::routine::chosen"),
+    (M::ChosenUpToOne, "gx-compile::routine::chosen"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -268,5 +286,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::BestowLowersAsNormal => "bestow-lowers-as-normal",
         M::BestowedFaceStaysCreature => "bestowed-face-stays-creature",
         M::SacrificedReadAfterMove => "sacrificed-read-after-move",
+        M::ChosenUpToYoursOnly => "chosen-up-to-yours-only",
+        M::ChosenUpToOne => "chosen-up-to-one",
     }
 }

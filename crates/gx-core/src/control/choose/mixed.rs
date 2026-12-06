@@ -37,6 +37,12 @@ pub(super) const TAIL: usize = 8;
 /// The set register a mixed choice delivers its permanents to.
 pub const SET_REG: u8 = 0;
 
+/// A bit of an `ExecError::Choose` kind only, never a frame's (it shares
+/// [`super::kind::GRAVE_ZONE`]'s value and is cleared before the push): the
+/// mixed choice is plain, its candidates the permanents that pass the filter
+/// whatever they hold and no seat (`exec::choice::objs`, CR 608.2d).
+pub const PLAIN: u8 = 0x10;
+
 /// The most seats a mask byte holds.
 const SEATS: usize = 8;
 
