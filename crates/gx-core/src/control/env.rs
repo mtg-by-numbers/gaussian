@@ -134,7 +134,9 @@ macro_rules! core_scratch {
                     stalls: 0,
                     mana_approx: 0,
                     restricted_mana: prog.has_restricted_mana(),
-                    flex_pips: prog.has_flex_pips(),
+                    // Engine point: the side-list is read as absent (CR 107.4e broken).
+                    flex_pips: prog.has_flex_pips()
+                        && !gx_state::mutant::on("real-flex-pips-unread"),
                     has_casting: prog.has_casting(),
                     has_unless_rules: prog.has_unless_rules(),
                 }

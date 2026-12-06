@@ -1,0 +1,40 @@
+# A spell's hybrid symbol is announced as the one colour of it the cast can
+# still pay (CR 107.4e, 601.2b, 601.2h): the pool holds blue and black but no
+# white, so the {W/U} symbol offers only blue and the cast is never announced
+# and then reversed at payment.
+scenario a-hybrid-option-the-pool-cannot-pay-is-not-announced-for-a-spell
+cites 107.4e
+source cr-rule 107.4e
+seats 4
+format commander
+tag cast cost multiplayer
+def "Twin Spark Charm" instant cost {W/U}{B} does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+life p1 40
+card p1 hand "Twin Spark Charm" as @charm
+mana p1 {U}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @charm
+
+[actions]
+p1 cast @charm
+
+[expect]
+decision p1 choose
+offered mode 1
+not-offered mode 0
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @charm stack
+pool p1 0

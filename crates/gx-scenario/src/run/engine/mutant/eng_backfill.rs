@@ -72,6 +72,13 @@ group! {
     /// A spell's "can't be countered" ability is not read on the stack, so
     /// a counter effect counters it (CR 113.6g, 101.2).
     CantBeCounteredIgnored,
+    /// The engine reads no hybrid or Phyrexian symbols from the card table, so a spell
+    /// costing only a hybrid symbol costs nothing and is listed with no mana
+    /// (CR 107.4e, 601.2f-h).
+    RealFlexPipsUnread,
+    /// A spell's hybrid or Phyrexian symbol is announced with every option,
+    /// payable or not (CR 107.4e, 601.2b, 601.2h).
+    CastFlexOptionUnfiltered,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -93,6 +100,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PutEffectStampedFirst, "put-effect-stamped-first"),
     (M::CommanderMvHiddenZonesUnread, "commander-mv-hidden-zones-unread"),
     (M::CantBeCounteredIgnored, "cant-be-countered-ignored"),
+    (M::RealFlexPipsUnread, "real-flex-pips-unread"),
+    (M::CastFlexOptionUnfiltered, "cast-flex-option-unfiltered"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -195,6 +204,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["113.6g", "101.2"],
         &["a-real-cant-be-countered-ability-works-on-the-stack"],
     ),
+    (
+        M::RealFlexPipsUnread,
+        &["107.4e"],
+        &["a-real-spell-costing-only-a-hybrid-symbol-needs-that-mana"],
+    ),
+    (
+        M::CastFlexOptionUnfiltered,
+        &["107.4e"],
+        &["a-hybrid-option-the-pool-cannot-pay-is-not-announced-for-a-spell"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -216,4 +235,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PutEffectStampedFirst, "gx-state::event::emit::ce"),
     (M::CommanderMvHiddenZonesUnread, "gx-view::chars"),
     (M::CantBeCounteredIgnored, "gx-core::exec::zone_ops"),
+    (M::RealFlexPipsUnread, "gx-core::control::env"),
+    (M::CastFlexOptionUnfiltered, "gx-core::control::cast::flex"),
 ];

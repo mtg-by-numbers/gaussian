@@ -109,6 +109,9 @@ pub struct RealBook {
     /// Some row has two or more cost-free mana abilities
     /// (`Program::has_flex_mana`).
     flex: bool,
+    /// Some row's cost has a hybrid or Phyrexian symbol
+    /// (`Program::has_flex_pips`, CR 107.4e, 107.4f).
+    flex_pips: bool,
     /// Some row has a "tapped for mana" trigger (`Program::has_mana_trigger`,
     /// CR 106.12a).
     mana_trigger: bool,
@@ -241,6 +244,13 @@ impl Program for RealBook {
     }
     fn has_flex_mana(&self) -> bool {
         self.flex
+    }
+    fn has_flex_pips(&self) -> bool {
+        self.flex_pips
+    }
+    fn flex_pips(&self, card: u16, f: u8) -> &[gx_prog::spell::FlexPip] {
+        let card = self.dfc.row_of(card, f);
+        self.row(card).map_or(&[], |r| &r.flex)
     }
     fn has_mana_trigger(&self) -> bool {
         self.mana_trigger
@@ -597,6 +607,7 @@ impl RealBook {
                     .get(own..)
                     .is_some_and(|g| g.iter().any(|a| free(&a)))
         });
+        let flex_pips = rows.iter().any(|r| !r.flex.is_empty());
         let mana_trigger = rows.iter().any(|r| {
             r.triggers.iter().any(|t| {
                 t.on == gx_prog::spell::On::Tapped && t.this & gx_prog::spell::this::FOR_MANA != 0
@@ -616,6 +627,7 @@ impl RealBook {
             spell_words,
             triggers,
             flex,
+            flex_pips,
             mana_trigger,
             mech,
             enter,

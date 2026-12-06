@@ -1,0 +1,23 @@
+# Four seats. A real creature (Oracle id b8ca5877-ac9e-4b15-8c23-c70f61b01895)
+# whose whole mana cost is one hybrid symbol {G/W}, paid with one mana of
+# either colour (CR 107.4e, 601.2f-h). Its controller has no mana source and an
+# empty pool, so the cast is not listed (CR 118.3).
+scenario a-real-spell-costing-only-a-hybrid-symbol-needs-that-mana
+cites 107.4e
+source cr-rule 107.4e
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Twin Bloom Scout" oracle b8ca5877-ac9e-4b15-8c23-c70f61b01895
+
+[setup]
+card p1 hand "Twin Bloom Scout" as @scout
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @scout

@@ -3,6 +3,7 @@
 # face-down status. Its characteristics therefore remain the same" (CR 708.10):
 # a face-down permanent becomes a copy of a 0/4 creature with defender and is
 # still the nameless colourless 2/2 with no abilities.
+# The copied spell costs {2}{W/U}{W/U}, four mana (CR 107.4e, 202.1).
 scenario a-face-down-permanent-that-becomes-a-copy-stays-face-down
 cites 708.10
 source cr-rule 708.10
@@ -19,14 +20,17 @@ card p1 battlefield "Hidden Cub" as @cub face-down
 card p1 battlefield "Plain Cub" as @plain
 card p2 battlefield "Stand-in Wall" as @wall
 card p1 hand "Mirror Rite" as @rite
-mana p1 {U}{1}{1}
+mana p1 {U}{U}{1}{1}
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 main1
 priority p1
 
 [actions]
-p1 cast @rite target @wall
+p1 cast @rite
+p1 choose 1
+p1 choose 1
+p1 choose target @wall
 p1 pass
 p2 pass
 
