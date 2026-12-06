@@ -13,7 +13,7 @@
 //!   `CountPlayers` of the opponents intersected with the same match lowers to
 //!   [`Expr::OpponentsWithMore`].
 //! - "if you control the artifact with the highest mana value or tied": a
-//!   `Controls` of at least one `Extreme` of a set lowers to
+//!   controls reading (`flow::controls`) of at least one `Extreme` of a set lowers to
 //!   [`Cond::HighestAmong`] (the highest only, never the lowest).
 //! - "activate only if your life total is at least N greater than your
 //!   starting life total": the activation condition lowers to
@@ -186,14 +186,16 @@ pub fn player_state(c: &Value) -> Option<Result<Cond, Refusal>> {
     })
 }
 
-/// A `Controls` `a` of an `Extreme` filter (CR 603.4, 202.3), or `None` for
-/// any other filter (`lower::flow::condition`'s `Controls` arm).
-pub fn controls_extreme(a: &Value) -> Option<Result<Cond, Refusal>> {
-    let f = field(a, "filter");
+/// A "controls" `a` of an `Extreme` filter (CR 603.4, 202.3), or `None` for
+/// any other filter (`lower::flow::condition`'s controls reading).
+pub(crate) fn controls_extreme(
+    a: &crate::lower::flow::Controls<'_>,
+) -> Option<Result<Cond, Refusal>> {
+    let f = a.filter;
     (kind(f) == Some("Extreme")).then(|| {
         let x = args(f);
-        let one = field(a, "minimum").int() == Some(1);
-        if !one || kind(field(a, "player")) != Some("AbilityController") {
+        let one = a.minimum == 1;
+        if !one || kind(a.player) != Some("AbilityController") {
             return Err(shape("controls extreme"));
         }
         if !matches!(field(x, "highest"), Value::Bool(true)) {

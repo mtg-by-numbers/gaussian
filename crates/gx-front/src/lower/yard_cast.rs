@@ -2,8 +2,8 @@
 //!
 //! Lowered, to `Casting::FromGraveyardWhileControl(<subtype>)`: one `Scoped`
 //! ability of the graveyard whose condition is "you control a permanent with
-//! this subtype" (`Controls` over a lone `Subtype` filter, a `minimum` of one,
-//! the ability's controller), wrapping an `Ordinary` static that affects the
+//! this subtype" (`flow::controls` over a lone `Subtype` filter, a minimum of
+//! one, the ability's controller), wrapping an `Ordinary` static that affects the
 //! controller and has one change, a `PlayerRule::PlayPermission` of
 //! `CastSpell` for the source card alone, `filter` `Any`, from the graveyard.
 //! The permission is at the card's own mana cost, and the card is not exiled
@@ -67,21 +67,19 @@ fn graveyard_scope(x: &Value) -> bool {
 /// at all: another static is another family's, or today's refusal.
 fn has_permission(st: &Value) -> bool {
     field(st, "changes").arr().unwrap_or(&[]).iter().any(|c| {
-        matches!(only(args(c)), Some(("PlayPermission", _))) && kind(c) == Some("PlayerRule")
+        matches!(only(args(c)), Some(("PlayPermission", p)) if super::play::bare(p))
+            && kind(c) == Some("PlayerRule")
     })
 }
 
 /// The subtype the scope's condition names, when the condition is "you
 /// control a permanent with this subtype" (CR 109.5).
 fn subtype(c: &Value) -> Option<String> {
-    let a = args(c);
-    if kind(c) != Some("Controls")
-        || kind(field(a, "player")) != Some("AbilityController")
-        || field(a, "minimum").int() != Some(1)
-    {
+    let v = super::flow::controls(c)?;
+    if kind(v.player) != Some("AbilityController") || v.minimum != 1 {
         return None;
     }
-    let f = field(a, "filter");
+    let f = v.filter;
     match (kind(f), args(f).str()) {
         (Some("Subtype"), Some(name)) => Some(name.to_owned()),
         _ => None,
@@ -117,7 +115,8 @@ fn permission(st: &Value) -> Option<&Value> {
         return None;
     };
     let cards = field(p, "cards");
-    if field(p, "action").str() != Some("CastSpell")
+    if !super::play::bare(p)
+        || field(p, "action").str() != Some("CastSpell")
         || kind(field(p, "filter")) != Some("Any")
         || kind(cards) != Some("One")
         || kind(args(cards)) != Some("Source")
@@ -150,11 +149,15 @@ fn lower(x: &Value) -> Result<Ability, Refusal> {
     // TC1-I363: a key this family does not read would lower an unconditional
     // permission, so it refuses by the key's shape instead.
     super::statics::check_keys(x, &["zones", "condition", "ability"])?;
+    // The condition's own keys are `flow::controls`'s, an exact shape; schema
+    // 235's `Controls` is checked here.
+    if kind(field(x, "condition")) == Some("Controls") {
+        super::statics::check_keys(
+            args(field(x, "condition")),
+            &["filter", "minimum", "player"],
+        )?;
+    }
     super::statics::check_keys(st, &["kind", "affected", "changes"])?;
-    super::statics::check_keys(
-        args(field(x, "condition")),
-        &["filter", "minimum", "player"],
-    )?;
     super::statics::check_keys(p, &["action", "cards", "filter", "origins"])?;
     Ok(Ability::Casting(Box::new(
         Casting::FromGraveyardWhileControl(name),

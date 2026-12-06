@@ -21,7 +21,7 @@
 //!   `sources` and `objects` are both `SameObject(Source)`, which the compile
 //!   (`gx-compile::routine::m1p_dmgrepl`) reads as the two rows. Damage dealt
 //!   by an object to itself needs no separate reading: both rows prevent it.
-//! - `PreventSomeDamage` of a constant `n`, any damage to you or (rules
+//! - `PreventDamage` `UpTo` a constant `n`, any damage to you or (rules
 //!   chunk r13) to the object the source is attached to, from any source, a
 //!   source of one colour, a source an opponent controls, a creature or an
 //!   artifact, lowered to [`Repl::PreventDamageAmount`] (CR 615.10).
@@ -34,6 +34,7 @@
 
 use super::{Answer, Hooks};
 use crate::json::Value;
+use crate::lower::replace::{prevents_all, prevents_up_to};
 use crate::lower::{args, filter, kind};
 use gx_ir::ability::{Ability, DamageClass, Repl};
 use gx_ir::filter::{CardType, Filter, ObjRef, PlayerSet, Relation};
@@ -47,6 +48,7 @@ pub const KINDS: &[&str] = &[
     "DamageRecipients::ObjectsAndPlayers",
     "EventChange::SetAmount",
     "EventChange::PreventSomeDamage",
+    "DamagePrevention::UpTo",
 ];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
@@ -163,7 +165,7 @@ fn single(d: &Value, change: &Value) -> Option<Repl> {
         return None;
     }
     let recipients = field(d, "recipients");
-    if let Some(n) = change.get("PreventSomeDamage") {
+    if let Some(n) = prevents_up_to(change) {
         return prevent_some(d, recipients, n);
     }
     let sources = sources(d)?;
@@ -182,10 +184,10 @@ fn single(d: &Value, change: &Value) -> Option<Repl> {
             factor: n,
         });
     }
-    if let Some(n) = change.get("PreventSomeDamage") {
+    if let Some(n) = prevents_up_to(change) {
         return prevent_some(d, recipients, n);
     }
-    if change.str() != Some("PreventDamage") {
+    if !prevents_all(change) {
         return None;
     }
     let kind = match field(d, "kind").str()? {
@@ -274,7 +276,7 @@ fn amount_sources(d: &Value) -> Option<Filter> {
 /// recipient (CR 615.1a, 510.2).
 fn to_and_by(either: &Value, change: &Value) -> Option<Repl> {
     let [to, by] = either.arr()? else { return None };
-    if change.str() != Some("PreventDamage") {
+    if !prevents_all(change) {
         return None;
     }
     let (to, by) = (to.get("Damage")?, by.get("Damage")?);

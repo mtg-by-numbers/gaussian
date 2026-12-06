@@ -2,10 +2,10 @@
 //!
 //! [`change`] is asked for a `Change` no other arm takes, from a static
 //! ability and from a continuous effect a resolution makes. It lowers
-//! `AddCardType`, `SetCardTypes` and `ReplaceCardTypes` (layer 4), `CreatureTypes` (layer 4,
-//! `Set` or `Add`, a listed set or all types), `Colors` (layer 5),
-//! `SetBasePowerToughness` and `SetPower` and `SetToughness` of constants
-//! (layer 7b), and `RemoveAllAbilities` (layer 6) to a [`Cda`] with `cda`
+//! `AddCardType`, `SetCardTypes` and `ReplaceCardTypes` (layer 4), creature types (layer 4:
+//! `Subtypes` adding a list or replacing the creature types with one, and
+//! `AllCreatureTypes`), `Colors` (layer 5), `SetBasePowerToughness` of
+//! constants, both sides or one (layer 7b), and `RemoveAllAbilities` (layer 6) to a [`Cda`] with `cda`
 //! false. [`size_count`] is asked for a `CharacteristicDefining` static
 //! (CR 604.3) whose size is a count: base power and toughness each become
 //! that count in layer 7a (CR 604.3a, 613.4a). `Keyword::Changeling`
@@ -14,8 +14,12 @@
 //! Refused by name: a size that is not a constant (`shape:variable cda`: it
 //! needs a value part) or is a count the front end cannot carry, a colour or
 //! card type the tables lack (`CardType::*`), a colour list of another shape
-//! (`shape:colours`) and a creature-type set of another shape
-//! (`shape:creature types`).
+//! (`shape:colours`) and a subtype edit of another shape
+//! (`shape:creature types`). A `Subtypes` edit that removes or clears, that
+//! replaces the subtypes of another card type or that adds a subtype that is
+//! not a creature type refuses by its kind in the census
+//! (`SubtypeEdit::Remove`, `SubtypeReplacement::Land`,
+//! `SubtypeEdit::Add[NonCreature]`), as its own `Change` did until schema 238.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md), [06-layers.md](../../../../docs/hld/06-layers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -35,6 +39,11 @@ pub const KINDS: &[&str] = &[
     "Change::SetCardTypes",
     "Change::ReplaceCardTypes",
     "Change::CreatureTypes",
+    "Change::Subtypes",
+    "Change::AllCreatureTypes",
+    "SubtypeEdit::Add",
+    "SubtypeEdit::Replace",
+    "SubtypeReplacement::Creature",
     "Change::Colors",
     "Change::SetPower",
     "Change::SetToughness",
@@ -77,7 +86,7 @@ fn strings(v: &Value) -> Option<Vec<&str>> {
     v.arr()?.iter().map(Value::str).collect()
 }
 
-/// The creature types of one `CreatureTypes` change.
+/// The creature types of one `CreatureTypes` change (schema 235).
 fn types(v: &Value) -> Result<Types, Refusal> {
     if v.str() == Some("All") {
         return Ok(Types::All);
@@ -86,6 +95,25 @@ fn types(v: &Value) -> Result<Types, Refusal> {
         Some(names) => Ok(Types::Listed(
             names.into_iter().map(str::to_owned).collect(),
         )),
+        None => Err(shape("creature types")),
+    }
+}
+
+/// The creature types one `Subtypes` edit `e` adds (`Add`) or sets
+/// (`Replace` of the creature types), CR 205.3m. The census refuses an added
+/// subtype that is not a creature type before this is asked
+/// (`SubtypeEdit::Add[NonCreature]`, `crate::census`).
+fn subtypes(e: &Value) -> Result<CdaChange, Refusal> {
+    let (mode, list) = match (e.get("Add"), e.get("Replace").map(|r| r.get("Creature"))) {
+        (Some(names), None) => (Mode::Add, Some(names)),
+        (None, Some(names)) => (Mode::Set, names),
+        _ => (Mode::Set, None),
+    };
+    match list.and_then(strings) {
+        Some(names) => Ok(CdaChange::CreatureTypes {
+            mode,
+            set: Types::Listed(names.into_iter().map(str::to_owned).collect()),
+        }),
         None => Err(shape("creature types")),
     }
 }
@@ -126,14 +154,25 @@ fn lower(c: &Value) -> Option<Result<CdaChange, Refusal>> {
                 set: types(get("types"))?,
             })
         }),
+        "Subtypes" => subtypes(a),
+        // "Is every creature type" (CR 205.3m, 702.73a).
+        "AllCreatureTypes" => Ok(CdaChange::CreatureTypes {
+            mode: Mode::Set,
+            set: Types::All,
+        }),
         "Colors" => mode(get("mode")).and_then(|mode| {
             Ok(CdaChange::Colors {
                 mode,
                 colours: colours(get("colors"))?,
             })
         }),
-        "SetBasePowerToughness" => constant(get("power"))
-            .and_then(|p| Ok(CdaChange::SetBasePt(p, constant(get("toughness"))?))),
+        // One side alone is "base power N" or "base toughness N" (`SetPower`
+        // and `SetToughness` until schema 238).
+        "SetBasePowerToughness" => match (get("power"), get("toughness")) {
+            (p, Value::Null) => constant(p).map(CdaChange::SetPower),
+            (Value::Null, t) => constant(t).map(CdaChange::SetToughness),
+            (p, t) => constant(p).and_then(|p| Ok(CdaChange::SetBasePt(p, constant(t)?))),
+        },
         "SetPower" => constant(a).map(CdaChange::SetPower),
         "SetToughness" => constant(a).map(CdaChange::SetToughness),
         "RemoveAllAbilities" => Ok(CdaChange::LoseAllAbilities),
@@ -260,8 +299,8 @@ pub(super) fn plain_star_sides(sides: &[Value]) -> bool {
 }
 
 /// Whether one of the face's abilities is a characteristic-defining static
-/// (CR 604.3) that sets a base size, so a printed `*` is a counted base
-/// (CR 208.2a, 604.3a): the shape [`size_count`] takes.
+/// (CR 604.3) that sets a base size, both sides, so a printed `*` is a counted
+/// base (CR 208.2a, 604.3a): the shape [`size_count`] takes.
 pub(super) fn cda_size(f: &FaceRec) -> bool {
     f.card
         .get("abilities")
@@ -276,6 +315,10 @@ pub(super) fn cda_size(f: &FaceRec) -> bool {
                     .and_then(Value::arr)
                     .unwrap_or(&[])
                     .iter()
-                    .any(|c| kind(c) == Some("SetBasePowerToughness"))
+                    .any(|c| {
+                        kind(c) == Some("SetBasePowerToughness")
+                            && !super::null(args(c).get("power"))
+                            && !super::null(args(c).get("toughness"))
+                    })
         })
 }

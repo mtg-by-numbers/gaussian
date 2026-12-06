@@ -45,6 +45,7 @@ pub const KINDS: &[&str] = &[
     "ReplacedPlayerEvent::GainLife",
     "Operation::ModifyEvent",
     "EventChange::PreventDamage",
+    "DamagePrevention::All",
     "EventChange::Cancel",
     "Operation::GainLife",
     "Expr::EventAmount",
@@ -55,6 +56,25 @@ pub const KINDS: &[&str] = &[
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
 pub const VERSION: &str = "replace/2";
+
+/// Whether the `EventChange` `change` prevents all of the damage (CR 615.1):
+/// `PreventDamage` of `All`. Schema 239 gave the change its amount; a
+/// prevention of some of it is [`prevents_up_to`], and "all but N" stays
+/// refused by its kind (`DamagePrevention::AllBut`).
+pub(crate) fn prevents_all(change: &Value) -> bool {
+    // The bare name is schema 235's spelling.
+    change.str() == Some("PreventDamage") || field(change, "PreventDamage").str() == Some("All")
+}
+
+/// The amount the `EventChange` `change` prevents, when it is "prevent the
+/// next N of that damage" (CR 615.7): `PreventDamage` of `UpTo` (until schema
+/// 238, `PreventSomeDamage`).
+pub(crate) fn prevents_up_to(change: &Value) -> Option<&Value> {
+    // `PreventSomeDamage` is schema 235's spelling.
+    change
+        .get("PreventSomeDamage")
+        .or_else(|| change.get("PreventDamage")?.get("UpTo"))
+}
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -110,7 +130,7 @@ fn prevent_combat_damage(damage: &Value, x: &Value) -> Option<Repl> {
         return None;
     }
     let change = only_change(x)?;
-    (change.str() == Some("PreventDamage")).then_some(Repl::PreventCombatDamageToSelf)
+    prevents_all(change).then_some(Repl::PreventCombatDamageToSelf)
 }
 
 /// "If you would gain life, you gain that much plus N instead" (CR 614.1a):
