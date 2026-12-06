@@ -373,7 +373,7 @@ def with_live_roadmap(text, live):
 def live_roadmap_figure(live):
     """The live chart, inlined as the committed one would be (tools/spike/site.py inline_svg)."""
     import roadmap
-    svg = re.sub(r"@media \(prefers-color-scheme: dark\)\{.*\}\s*</style>", "</style>", roadmap.svg(live), flags=re.S)
+    svg = spike.drop_dark(roadmap.svg(live))
     return f'<figure class="lay">{svg}</figure>'
 
 
