@@ -103,12 +103,16 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             {
                 t.next = n;
             }
+            let found_before = t.found_live;
             for x in otherwise {
                 super::line(x, c, t)?;
             }
+            let found_otherwise = t.found_live;
             let skip = hole(t);
             let other = t.pc();
+            t.found_live = found_before;
             super::created::lines(then, c, t)?;
+            t.found_live |= found_otherwise;
             let end = t.pc();
             fill(t, jump, format!("JUMP_IF {d}, #{other}"));
             fill(t, skip, format!("JUMP #{end}"));
@@ -126,9 +130,11 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             let d = t.reg()?;
             t.lines.push(format!("CHOOSE_MAY r{d}, ctx.controller"));
             let jump = hole(t);
+            let found_before = t.found_live;
             for i in 0..steps.len() {
                 super::reflexive::step(steps, i, c, t)?;
             }
+            t.found_live |= found_before;
             let end = t.pc();
             fill(t, jump, format!("JUMP_IF_NOT r{d}, #{end}"));
         }
@@ -170,13 +176,20 @@ fn choose_one(
         None
     };
     let second = hole(t);
+    let found_before = t.found_live;
     for x in &arms[0] {
         super::line(x, c, t)?;
     }
+    let found_first = t.found_live;
     let skip = hole(t);
     let at_second = t.pc();
+    t.found_live = found_before;
     for x in &arms[1] {
         super::line(x, c, t)?;
+    }
+    t.found_live |= found_first;
+    if neither {
+        t.found_live |= found_before;
     }
     let end = t.pc();
     if let Some((e, at)) = none {

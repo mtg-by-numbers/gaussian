@@ -95,7 +95,11 @@ impl super::Mutation {
             // bit compiled clear, as for an ability that reads the library.
             Self::Cr60(super::cr_60::M::ManaAbilityOnStack) => Some("mana-ability-on-stack"),
             // "A search for a quantity may find fewer" (CR 701.23c, 701.23d)
-            // breaks a real "search your library for a card" the same way.
+            // and the 701.23a search mutants break a real search the same way.
+            Self::Cr701Search(super::cr_701_search::M::SearchIgnored) => Some("search-ignored"),
+            Self::Cr701Search(super::cr_701_search::M::SearchFilterIgnored) => {
+                Some("search-filter-ignored")
+            }
             Self::Cr701Search(super::cr_701_search::M::SearchQuantityMayFail) => {
                 Some("search-a-card-may-fail")
             }

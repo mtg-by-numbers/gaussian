@@ -197,6 +197,9 @@ pub(crate) struct Text<'s> {
     /// performed, left for the reflexive trigger that follows it
     /// (`reflexive::step`, `reflexive::line`).
     pub(super) done: Option<u8>,
+    /// True while a `Library::Search`'s found set in `s0` has not yet been
+    /// consumed by a put (CR 701.23a).
+    pub(super) found_live: bool,
 }
 
 /// [`Text::copies`] entry for a target whose original reference is not kept.
@@ -519,6 +522,7 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool, became: Zone) -> Result<Co
         this_way: sacrifice::ThisWay::new(b),
         performed: arith::Performed::new(b),
         done: None,
+        found_live: false,
     };
     // CR 608.2h: take each read target's original reference before the first
     // effect, so a read after the target moves uses the stale reference (the
