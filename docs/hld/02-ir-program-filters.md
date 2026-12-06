@@ -1085,11 +1085,15 @@ set_op_first_entry(op, dst):                     // MOVE_SET, CREATE_TOKENS, TAK
   act(batch)                                     // may suspend; the op restarts at its pc (D4)
   FrameSet tail.collect = NONE
 
-fold(event e bumping slot s's incarnation):      // ZoneMove, Draw, Shuffle, PushSpell, PushAbility, PopStack
+fold(event e bumping slot s's incarnation):      // ZoneMove, Draw, PushSpell, PushAbility, PopStack
   t = innermost Resolve frame with a tail        // walk `below` from top, once per batch
   for i in 0 .. t.k:
       want = (i == t.collect and e.batch == t.batch)
       if bit(t.set[i], s) != want: FrameSet the word   // UndoRec when below an open mark's used
+
+fold(Shuffle of a library, new position p holding the card from order[p]):   // CR 701.24a, 701.24b, 701.24g
+  for i in 0 .. t.k:                             // no card changes zone: members stay members
+      bit(t.set[i], slot at p) = old bit(t.set[i], slot at order[p])
 ```
 
 <details>

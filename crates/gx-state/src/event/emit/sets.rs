@@ -1,7 +1,7 @@
 //! The stale-slot sweep of the set tail (02 "Set registers", 04 "Data").
 //!
 //! Every fold that gives a slot a new incarnation (`ZoneMove`, `Draw`,
-//! `Shuffle`, `LibraryRandomBottom` (the listed cards), `PushSpell`, `PushAbility`, `PopStack`) clears that slot's bit
+//! `LibraryRandomBottom` (the listed cards), `PushSpell`, `PushAbility`, `PopStack`) clears that slot's bit
 //! in every set register of the innermost `Resolve` frame's set tail (CR
 //! 400.7), next to the locked-set bit clear of `Parts::move_slot`; in the
 //! tail's **collect register**, for an event of the tail's collect batch, it
@@ -85,8 +85,6 @@ pub(super) enum Swept {
     Nothing,
     /// One slot.
     One(usize),
-    /// Every slot of a seat's library (`Shuffle`).
-    Library(usize),
     /// The `count` listed slots of the payload at `at` (`LibraryRandomBottom`:
     /// the reordered cards become new objects, CR 701.20d; the unmoved
     /// cards of the library stay the same objects).
@@ -188,9 +186,9 @@ impl<B: MarkOps> Regions<'_, B> {
                     .first()
                     .copied()
             }
-            K::Shuffle if (ev.seat() as usize) < self.n => {
-                return Swept::Library(ev.seat() as usize);
-            }
+            // A shuffle moves no card out of its zone (CR 701.24a), so a set
+            // member stays the same object: `fold_shuffle` carries the bits
+            // to the card's new position (`follow_shuffle`), not the sweep.
             K::LibraryRandomBottom => {
                 let at = ev.c() as usize;
                 let count = payload.get(at).map_or(0, |&c| usize::from(c));
@@ -226,10 +224,6 @@ impl<B: MarkOps> Regions<'_, B> {
             Swept::Nothing => 0,
             Swept::One(_) => 1,
             Swept::Words { count, .. } => count,
-            Swept::Library(s) => {
-                let lib = zone::library(s);
-                zone::segment(self.order, self.zones, self.index, lib).len()
-            }
         }
     }
 
@@ -242,13 +236,55 @@ impl<B: MarkOps> Regions<'_, B> {
                 .get(at + 1 + p)
                 .map(|&si| usize::from(si))
                 .filter(|&si| si < self.slots.len()),
-            Swept::Library(s) => {
-                let lib = zone::library(s);
-                zone::segment(self.order, self.zones, self.index, lib)
-                    .get(p)
-                    .map(|&si| si as usize)
+        }
+    }
+
+    /// Carries every set register's bits through a shuffle of the library
+    /// whose slots start at `start` (`len` of them): position `p` now holds
+    /// the card that was at `order[p]` (CR 701.24a: the cards stay in the
+    /// library, so a member is the same object; CR 400.7 clears a bit only
+    /// when the card changes zone). Returns whether a frame byte was written.
+    pub(super) fn follow_shuffle(
+        &mut self,
+        (start, len): (usize, usize),
+        order: &[u16],
+        batch: u16,
+    ) -> Result<bool, EmitError> {
+        let Some((t, k)) = self.set_tail() else {
+            return Ok(false);
+        };
+        let bytes = self.slots.len() / 8;
+        let mut wrote = false;
+        // Engine point: the shuffle drops every member instead (CR 701.24a).
+        let drop = crate::mutant::on("shuffle-drops-set-members");
+        for i in 0..k {
+            let base = t + tail::SETS + i * bytes;
+            let has = |r: &Self, si: usize| {
+                r.frames
+                    .get(base + si / 8)
+                    .is_some_and(|b| b & (1 << (si % 8)) != 0)
+            };
+            let mut old = [false; MAX_SHUFFLE];
+            for (p, o) in old.iter_mut().enumerate().take(len) {
+                *o = has(self, self.order[start + p] as usize);
+            }
+            for p in 0..len {
+                let si = self.order[start + p] as usize;
+                let want = !drop && old[order[p] as usize];
+                if want == has(self, si) {
+                    continue;
+                }
+                let at = base + si / 8;
+                if self.mb.is_open() {
+                    self.save_frames(at, 1, batch)?;
+                }
+                if let Some(b) = self.frames.get_mut(at) {
+                    *b ^= 1 << (si % 8);
+                    wrote = true;
+                }
             }
         }
+        Ok(wrote)
     }
 
     /// Register `i`'s byte for slot `si` in the tail at `t`, its bit, and

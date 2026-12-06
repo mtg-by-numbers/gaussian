@@ -128,10 +128,12 @@ impl<B: MarkOps> Regions<'_, B> {
         if let Some(st) = next {
             self.header.rng = st.to_bytes();
         }
+        let swept = self.follow_shuffle((start, len), order, ev.batch)?;
         Ok((
             ObjRef::NONE,
             Touched {
                 library: Some(s as u8),
+                swept,
                 ..Touched::default()
             },
         ))
