@@ -179,9 +179,7 @@ that depends on what you changed: the pull request check tests only the crates t
 touches.
 
 **Lint.** `cargo clippy -p <crate> --all-targets -- -D warnings` and `cargo fmt --all
---check`, which is what the gate runs. The Bazel `--config=clippy` and `--config=rustfmt`
-lines in AGENTS.md are not run by CI
-([#2693](https://github.com/mtg-by-numbers/gaussian/issues/2693)).
+--check`, which is what the gate runs; Cargo is the one lint path.
 
 **Check, then open.**
 
