@@ -396,6 +396,18 @@ pub trait Program {
         let _ = card;
         None
     }
+    /// Whether some card has foretell (CR 702.143a): a fact of the program,
+    /// so the special action's listing looks at a hand only when it is true.
+    /// False by default.
+    fn has_foretell(&self) -> bool {
+        false
+    }
+    /// Card `card`'s foretell cost, the cost its owner may cast it for once
+    /// foretold (CR 702.143a). None by default.
+    fn foretell_cost(&self, card: u16) -> Option<gx_prog::spell::Pips> {
+        let _ = card;
+        None
+    }
     /// Whether card `card` may be cast face down for {3} (CR 708.4; morph,
     /// megamorph, disguise). False by default.
     fn has_face_down_cast(&self, card: u16) -> bool {

@@ -44,6 +44,7 @@ use super::{Ctx, FrameKind, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, class, code};
 use crate::mana::{self, Supply};
 
+pub mod foretell;
 pub mod suspend;
 
 /// Synthetic cost-ability key stored in `CastFrame::ability` for a

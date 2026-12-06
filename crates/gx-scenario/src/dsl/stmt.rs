@@ -240,7 +240,7 @@ fn play_shape_ok(args: &[Arg]) -> bool {
     match args {
         [Arg::Handle(_)] => true,
         [Arg::Handle(_), Arg::Word(w), Arg::Int(_)] => w == "face",
-        [Arg::Handle(_), Arg::Word(w)] => w == "up" || w == "suspend",
+        [Arg::Handle(_), Arg::Word(w)] => w == "up" || w == "suspend" || w == "foretell",
         [Arg::Handle(_), Arg::Word(w), Arg::Word(m)] => w == "up" && m == "mana",
         _ => false,
     }

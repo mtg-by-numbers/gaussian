@@ -177,6 +177,11 @@ pub enum Keyword {
     /// an Aura spell with enchant creature (the card's layout is
     /// [`crate::card::Layout::Bestow`]).
     Bestow(ManaCost),
+    // Rules sub-orch run 34 (D-LABEL)
+    /// 702.143a: foretell, the cost its owner may cast it for from exile on a
+    /// later turn after its special action (pay {2}, exile it from hand face
+    /// down; CR 116.2h) foretold it.
+    Foretell(ManaCost),
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],

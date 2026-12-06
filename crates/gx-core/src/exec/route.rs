@@ -26,6 +26,8 @@ mod destroy_no_regen;
 mod enter_blocking;
 #[path = "exchange.rs"]
 mod exchange;
+#[path = "foretell.rs"]
+mod foretell;
 #[path = "game_end.rs"]
 mod game_end;
 #[path = "hideaway.rs"]
@@ -158,6 +160,8 @@ impl Exec<'_> {
             Opcode::ReturnEndStep => self.m1p_delayed_step(at, Opcode::ReturnEndStep)?,
             // CR 701.4, 118.8: choose a card from a hand (M1P choose lane).
             Opcode::ChooseFromHand => self.m1p_choose_step(at, Opcode::ChooseFromHand)?,
+            // CR 702.143a, 116.2h: foretell's face-down exile.
+            Opcode::Foretell => self.foretell_step(g, at)?,
             Opcode::HasSubtype
             | Opcode::NameShares
             | Opcode::NameDiffers

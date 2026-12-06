@@ -45,6 +45,8 @@
 //!   `engine:ward cost`, and a life amount over 15 `engine:ward life` (the
 //!   ward code's low byte holds N).
 //!
+//! - Foretell (702.143a): the cost in [`Mech::foretell`] ([`foretell`]).
+//!
 //! - Suspend (702.62a): the time counters and the cost in [`Mech::suspend`]
 //!   ([`suspend`]).
 //!
@@ -63,6 +65,7 @@ use crate::filter::{Refusal, Site, Subtypes, compile, zone_code};
 use crate::layout::{AbilityRow, MAX_ABILITIES, Row, keyword_bit, types};
 use crate::routine;
 
+mod foretell;
 mod suspend;
 
 /// [`Mech::attach`] codes, equal to `gx_view::ce::part::attach`.
@@ -129,6 +132,9 @@ pub struct Mech {
     /// Suspend's time counters and cost (CR 702.62a; [`suspend`]), served by
     /// `Program::suspend`.
     pub suspend: Option<(u8, Pips)>,
+    /// Foretell's cost (CR 702.143a; [`foretell`]), served by
+    /// `Program::foretell_cost`.
+    pub foretell: Option<Pips>,
     /// Printed "ward - pay N life" (CR 702.21a, 119.4), 0 for none, served by
     /// `Program::ward_life`; the ward code carries N in its low byte.
     pub ward_life: u8,
@@ -422,6 +428,7 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         Keyword::Fuse => return Err("engine:fuse".into()),
         Keyword::Aftermath => return Err("engine:aftermath".into()),
         Keyword::Daybound | Keyword::Nightbound => return Err("engine:daybound".into()),
+        Keyword::Foretell(m) => return foretell::keyword(m, row),
         Keyword::Mutate(_) => return Err("engine:mutate".into()),
         Keyword::Unearth(_) => return Err("engine:unearth".into()),
         Keyword::Madness(m) => return crate::cycling::madness::keyword(m, row),

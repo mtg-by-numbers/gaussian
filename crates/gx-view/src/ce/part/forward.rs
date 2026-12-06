@@ -187,6 +187,12 @@ macro_rules! forward_program {
         fn suspend(&$s, card: u16) -> Option<(u8, gx_prog::spell::Pips)> {
             $inner.suspend(card)
         }
+        fn has_foretell(&$s) -> bool {
+            $inner.has_foretell()
+        }
+        fn foretell_cost(&$s, card: u16) -> Option<gx_prog::spell::Pips> {
+            $inner.foretell_cost(card)
+        }
         fn has_face_down_cast(&$s, card: u16) -> bool {
             $inner.has_face_down_cast(card)
         }

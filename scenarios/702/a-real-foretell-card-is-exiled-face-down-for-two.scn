@@ -1,0 +1,42 @@
+# Four seats. "Foretell is a keyword that functions while the card with
+# foretell is in a player's hand. Any time a player has priority during their
+# turn, that player may pay {2} and exile a card with foretell from their hand
+# face down" (CR 702.143a); "Exiling a card using its foretell ability is a
+# special action, which doesn't use the stack" (CR 702.143b, 116.2h). A real
+# creature card with flying and foretell {1}{U} (Oracle id
+# ee05fc58-1356-4b2f-b9ce-bda8cc716aee): in p1's precombat main phase with
+# {C}{C} in its pool, p1 foretells it. It is exiled face down, hidden from the
+# other seats and known to p1 ("may look at that card"), the {2} is paid,
+# nothing goes on the stack and p1 keeps priority.
+scenario a-real-foretell-card-is-exiled-face-down-for-two
+cites 702.143a 702.143b 116.2h
+source cr-rule 702.143a
+seats 4
+format commander
+tag keyword foretell oracle
+def "Omen Kite" oracle ee05fc58-1356-4b2f-b9ce-bda8cc716aee
+
+[setup]
+card p1 hand "Omen Kite" as @kite
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {C}{C}
+turn p1 main1
+priority p1
+
+[expect]
+playable @kite foretell
+
+[actions]
+p1 play @kite foretell
+
+[expect]
+zone @kite exile
+face-down @kite
+hidden-from @kite p2
+known-to @kite p1
+pool p1 0
+count p1 stack 0
+decision p1 priority

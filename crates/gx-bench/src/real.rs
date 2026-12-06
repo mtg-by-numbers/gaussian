@@ -437,6 +437,12 @@ impl Program for RealBook {
     fn suspend(&self, card: u16) -> Option<(u8, gx_prog::spell::Pips)> {
         self.casting.suspend(self.dfc.row_of(card, 0))
     }
+    fn has_foretell(&self) -> bool {
+        self.casting.any_foretell()
+    }
+    fn foretell_cost(&self, card: u16) -> Option<gx_prog::spell::Pips> {
+        self.casting.foretell(self.dfc.row_of(card, 0))
+    }
     fn has_casting(&self) -> bool {
         self.casting.any()
     }

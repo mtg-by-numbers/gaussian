@@ -67,6 +67,9 @@ pub mod action {
     /// Exile a card with suspend from hand with its time counters
     /// (CR 116.2f, 702.62a; `control::special::suspend`).
     pub const SUSPEND: u32 = 4;
+    /// Pay {2} and exile a card with foretell from hand face down
+    /// (CR 116.2h, 702.143a; `control::special::foretell`).
+    pub const FORETELL: u32 = 5;
 }
 
 /// The land card type bit (02-signature order).

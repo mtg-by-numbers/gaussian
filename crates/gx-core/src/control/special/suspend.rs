@@ -165,16 +165,19 @@ fn cost_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Appends `seat`'s special actions at a `Priority` decision, on an empty
-/// stack or not, in canonical order: with no suspend card in the program the
-/// play-land and turn-face-up actions as before; otherwise those merged with
-/// the hand's suspend actions by code.
+/// stack or not, in canonical order: with no suspend or foretell card in the
+/// program the play-land and turn-face-up actions as before; otherwise those
+/// merged with the hand's suspend and foretell actions by code (a slot's
+/// suspend code, action 4, sorts before its foretell code, action 5).
 pub(in crate::control) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     stack_empty: bool,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    if !cx.env.derive.prog.has_suspend() {
+    let prog = cx.env.derive.prog;
+    let (suspend, foretell) = (prog.has_suspend(), prog.has_foretell());
+    if !suspend && !foretell {
         return plain(cx, seat, stack_empty, sink);
     }
     let mut mine = [0u32; HELD];
@@ -182,15 +185,22 @@ pub(in crate::control) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     let mut walk = crate::control::cast::SlotWalk::hand(cx.g, seat);
     let mut pot = None;
     while let Some(slot) = walk.pop() {
-        if cost_now(cx, seat, slot, &mut pot)?.is_none() {
-            continue;
+        for (on, action) in [
+            (suspend, land::action::SUSPEND),
+            (foretell, land::action::FORETELL),
+        ] {
+            let ok = on
+                && if action == land::action::SUSPEND {
+                    cost_now(cx, seat, slot, &mut pot)?.is_some()
+                } else {
+                    super::foretell::now(cx, seat, slot, &mut pot)?
+                };
+            if ok {
+                let at = mine.get_mut(n).ok_or_else(full)?;
+                *at = code(class::SPECIAL, land::operand(slot, action as u8));
+                n += 1;
+            }
         }
-        let at = mine.get_mut(n).ok_or_else(full)?;
-        *at = code(
-            class::SPECIAL,
-            land::operand(slot, land::action::SUSPEND as u8),
-        );
-        n += 1;
     }
     let mut theirs = [0u32; HELD];
     let mut other = Sink::all(&mut theirs);

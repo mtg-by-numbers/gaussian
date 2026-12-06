@@ -115,6 +115,12 @@ pub mod link {
     /// move; a control change sets it to 0 ("until you lose control of the
     /// spell or the permanent it becomes"). An object-lifetime mark.
     pub const SUSPEND_HASTE: u16 = 0x7F5F;
+    /// Id on a card its owner foretold (CR 702.143a, 702.143c): value
+    /// `seat | turn << 3`, the seat that may cast it and the low 13 bits of
+    /// the turn it was foretold in (`control::cast::origin::foretell`). Staged
+    /// with the face-down move into exile (`exec` `FORETELL`); an
+    /// object-lifetime mark, so CR 400.7 ends it when the card leaves exile.
+    pub const FORETOLD: u16 = 0x7F5B;
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
@@ -136,6 +142,7 @@ pub mod link {
         (RIOT, "RIOT"),
         (MADNESS, "MADNESS"),
         (SUSPEND_HASTE, "SUSPEND_HASTE"),
+        (FORETOLD, "FORETOLD"),
         (LOYALTY, "LOYALTY"),
     ];
 
@@ -209,6 +216,9 @@ pub mod routine {
     /// Synthetic cost-ability key of suspend's special action (CR 116.2f,
     /// 702.62a).
     pub const COST_KEY_SUSPEND: u16 = 0x7F62;
+    /// Synthetic cost-ability key of foretell's special action (CR 116.2h,
+    /// 702.143a).
+    pub const COST_KEY_FORETELL: u16 = 0x7F63;
     /// Mask of a routine operand: a routine id is 15 bits (below
     /// `trig_index::ABILITY_RECORD`).
     pub const ROUTINE: u16 = 0x7FFF;
@@ -237,6 +247,7 @@ pub mod routine {
         (COST_KEY, COST_KEY, "COST_KEY"),
         (COST_KEY_MANA, COST_KEY_MANA, "COST_KEY_MANA"),
         (COST_KEY_SUSPEND, COST_KEY_SUSPEND, "COST_KEY_SUSPEND"),
+        (COST_KEY_FORETELL, COST_KEY_FORETELL, "COST_KEY_FORETELL"),
         (ROUTINE, ROUTINE, "ROUTINE"),
     ];
 

@@ -126,6 +126,7 @@ pub const MADNESS: u8 = 16;
 mod aftermath;
 pub(super) mod alt_cast;
 pub(crate) mod exile_permit;
+pub(crate) mod foretell;
 pub(super) mod madness;
 pub(in crate::control) mod rebound;
 mod target_match;
@@ -151,7 +152,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         && !prog.has_aftermath()
         && !prog.has_play_permits()
         && !crate::marks::any_mark(cx.g, crate::marks::link::CAST_THIS_TURN)
-        && !crate::marks::any_mark(cx.g, crate::marks::link::EXILE_PERMIT)
+        && !exile_permit::any(cx.g)
     {
         return;
     }
@@ -512,6 +513,9 @@ pub(super) fn base<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if as_ == MADNESS {
         return madness::cost(prog, card, face, spell);
     }
+    if as_ == foretell::CAST_AS {
+        return foretell::cost(prog, card, spell);
+    }
     // CR 601.2b, 118.9: the alternative cost replaces the mana cost.
     if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT != 0
         && let Some((_, c)) = alt_record(prog, card, face)
@@ -583,7 +587,7 @@ fn alt_offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .map(|s| s.cast_as);
     if matches!(
         as_,
-        Some(FLASHBACK | MADNESS | gx_state::event::emit::cast_as::FACE_DOWN)
+        Some(FLASHBACK | MADNESS | foretell::CAST_AS | gx_state::event::emit::cast_as::FACE_DOWN)
     ) {
         return false;
     }
