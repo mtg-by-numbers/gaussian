@@ -1,0 +1,57 @@
+# A card that triggers whenever a player "cycles or discards" a card also hears
+# a plain discard, one trigger for each card (CR 702.29d): two cards discarded at
+# once give two triggers. A discard by an opponent is heard only by the watcher
+# that names opponents, and a card put into a graveyard by milling is no discard.
+scenario a-plain-discard-triggers-the-discard-watchers-once-for-each-card
+cites 702.29d
+source cr-rule 702.29d
+seats 2
+format duel
+tag keyword trigger
+def "Travel Notes" sorcery cost {3}{U} cycling {1}
+def "Stand-in Mirror" enchantment triggered discard "GAIN_LIFE ctx.controller, #1; RET"
+def "Stand-in Spy" enchantment triggered opponent-discards "GAIN_LIFE ctx.controller, #5; RET"
+
+[setup]
+card p1 hand "Travel Notes" x 2
+card p2 hand "Travel Notes" as @theirs
+card p1 battlefield "Stand-in Mirror"
+card p1 battlefield "Stand-in Spy"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+# Two cards discarded in one batch: the "discard" watcher triggers twice.
+[actions]
+p1 op DISCARD p1 2 0
+p1 order 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 0
+count p1 graveyard 2
+life p1 22
+
+# An opponent's discard: only the opponent-naming watcher gains 5.
+[actions]
+p2 op DISCARD p2 1 0
+p1 pass
+p2 pass
+
+[expect]
+zone @theirs graveyard
+life p1 27
+
+# Milling is no discard.
+[actions]
+p1 op MILL p1 1
+p1 pass
+p2 pass
+
+[expect]
+count p1 graveyard 3
+life p1 27

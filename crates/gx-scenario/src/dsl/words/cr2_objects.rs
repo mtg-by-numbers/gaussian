@@ -13,7 +13,14 @@ pub const WORDS: &[Word] = &[];
 
 /// Trigger event words (`triggered WORD ...`) the `objects` lane adds; the
 /// engine maps each in `run::engine::program::cr2_objects::TRIGGERS`.
-pub const TRIGGERS: &[&str] = &["unattached", "countered", "to-graveyard"];
+pub const TRIGGERS: &[&str] = &[
+    "unattached",
+    "countered",
+    "to-graveyard",
+    "discard",
+    "opponent-discards",
+    "cycle",
+];
 
 /// The `objects` lane's check after the whole `def` line.
 pub(crate) fn check(_line: u32, _d: &Def) -> Result<(), Problem> {

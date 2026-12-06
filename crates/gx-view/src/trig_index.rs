@@ -212,6 +212,9 @@ fn zone_classes(on: On) -> u16 {
                 | b(ZoneClass::ToHand)
                 | b(ZoneClass::ToLibrary)
         }
+        // CR 701.9a, 702.29c: a discard (a cycled card too) is a move to a graveyard;
+        // `gx-core`'s subject test keeps only the ones whose cause is a discard.
+        On::Discard => b(ZoneClass::ToGraveyard),
         _ => 0,
     }
 }
@@ -272,8 +275,8 @@ pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             On::Draw => (EventKind::Draw, 0),
             On::GainLife => (EventKind::GainLife, 0),
             On::LoseLife => (EventKind::LoseLife, 0),
-            // `Damage` and `Discard` are appended and unused: no bucket in `zone_classes`.
             On::Damage => (EventKind::DamageDealt, 0),
+            // CR 702.29c-d: a discard is a move to a graveyard (`zone_classes`).
             On::Discard => (EventKind::ZoneMove, 0),
             On::Transforms | On::ClassLevel => (EventKind::SetFace, 0),
             // CR 715.2b: a chapter ability waits for lore counters put on its
@@ -584,6 +587,14 @@ fn lists(
         if slot.zone == zone::stack(facts.n) {
             return stack_rows::face(prog, (chars, copies), slot, si)
                 .is_some_and(|f| stack_rows::rows(prog, f).next().is_some());
+        }
+        // CR 113.6b, 702.29c: a card newly put into its owner's graveyard is a
+        // source when one of its triggers works there. Engine point: it is not.
+        if slot.zone < zone::battlefield(facts.n)
+            && slot.zone % 3 == 2
+            && !gx_state::mutant::on("graveyard-arrival-not-a-source")
+        {
+            return hear::yard_source(prog, slot);
         }
         crate::emblem::functions(slot, prog, facts.n)
             && slot.status & status::PHASED_OUT == 0

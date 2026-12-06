@@ -166,6 +166,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-graveyard-trigger-works-only-from-its-owners-graveyard"],
     ),
     (
+        M::GraveyardTriggerUnlisted,
+        &["702.29c"],
+        &["cycling-this-card-triggers-only-when-it-is-cycled"],
+    ),
+    (
         M::CastSpellNotANewSource,
         &["702.85a"],
         &[

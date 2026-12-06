@@ -352,6 +352,12 @@ pub mod this {
     /// for a `-1/-1` counters row: every test of this bit also tests
     /// `On::Tapped`.
     pub const FOR_MANA: u8 = PER_RECIPIENT;
+    /// A discard row (`On::Discard`) that hears only a card discarded to pay
+    /// a cycling cost, "when you cycle this card" (CR 702.29c). Without it
+    /// the row is "cycles or discards", which a cycled card triggers once
+    /// (CR 702.29d). It shares a bit with a counters-put row's mark, which no
+    /// discard row is.
+    pub const CYCLE: u8 = 0x10;
     /// "One or more" batch trigger (CR 603.2c): fires once per event batch.
     pub const BATCH: u8 = 0x40;
     /// Batch trigger whose routine reads `ObjSet::EventGroup` (CR 603.2c):

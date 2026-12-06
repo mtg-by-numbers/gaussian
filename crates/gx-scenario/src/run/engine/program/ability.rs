@@ -158,6 +158,19 @@ fn trigger_on(word: &str, mutation: Mutation) -> Result<(On, u8), String> {
     })
 }
 
+/// The discard rows read no object filter (CR 701.9a): refuse one by name.
+fn discard_filter_refused(t: &Triggered) -> Result<(), String> {
+    if matches!(t.on.as_str(), "discard" | "opponent-discards" | "cycle") && t.filter.is_some() {
+        return Err(format!("not-impl: {} takes no filter (CR 701.9a)", t.on));
+    }
+    Ok(())
+}
+
+/// CR 702.29c: "when you cycle this card" hears only a cycled discard.
+fn cycle_bit(word: &str) -> u8 {
+    if word == "cycle" { this::CYCLE } else { 0 }
+}
+
 /// A `triggered` ability's row; under `TriggerSourceIgnored` its "this"
 /// test is dropped (CR 603.6a broken).
 fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<TriggerRow, String> {
@@ -171,6 +184,7 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
             _ => seat,
         };
     }
+    discard_filter_refused(t)?;
     let has_group = t.aim.filters.iter().any(|f| f.event_group);
     if has_group {
         let (raw_on, _) = trigger_on(&t.on, Mutation::None)?;
@@ -198,6 +212,7 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
     if t.on == "tapped-for-mana" && mutation != Mutation::ForManaTriggerUsesStack {
         this |= this::FOR_MANA;
     }
+    this |= cycle_bit(&t.on);
     if t.on == "counters-put" {
         this |= counters::THIS;
         if t.counter.as_deref() == Some("minus-one") {

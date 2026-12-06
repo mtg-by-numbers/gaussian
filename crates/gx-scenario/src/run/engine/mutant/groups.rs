@@ -211,6 +211,7 @@ groups! {
     eng_ctype::EngCtype + HOMES + SCOPED + POINTS,
     eng_gate::EngGate + HOMES + SCOPED + POINTS,
     eng_yard::EngYard + HOMES + SCOPED + POINTS,
+    eng_discard::EngDiscard + HOMES + SCOPED + POINTS,
     eng_repl_you::EngReplYou + HOMES + SCOPED + POINTS,
     eng_shuffle::EngShuffle + HOMES + SCOPED + POINTS,
     eng_pending_lki::EngPendingLki + HOMES + SCOPED + POINTS,

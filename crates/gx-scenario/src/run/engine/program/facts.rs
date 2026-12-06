@@ -32,6 +32,8 @@ pub(super) struct Has {
     /// Any def's "tapped for mana" trigger (`Program::has_mana_trigger`, CR
     /// 106.12a), set by `manatrig::flag` once the table is built.
     pub(super) mana_trigger: bool,
+    /// Any def's "when you cycle this card" (`Program::has_graveyard_triggers`, CR 702.29c).
+    pub(super) yard_triggers: bool,
 }
 
 impl ScenarioProgram {
@@ -74,6 +76,7 @@ impl ScenarioProgram {
             hand_abilities: any(|r| r.hand_abilities != 0),
             flex_pips: any(|r| !r.flex.is_empty()),
             mana_trigger: false,
+            yard_triggers: any(|r| r.triggers.iter().any(super::serve::from_yard)),
         };
         self.faced |= any(|r| r.face_down_cast);
         self.triggers = any(|r| !r.triggers.is_empty() || !r.granted.is_empty());

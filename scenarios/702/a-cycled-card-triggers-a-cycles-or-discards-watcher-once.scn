@@ -1,0 +1,40 @@
+# A card with "whenever a player cycles or discards a card" triggers only once
+# when a card is cycled (CR 702.29d): the discard that pays the cycling cost is
+# one event, so the watcher puts one trigger on the stack above the cycling
+# ability (not two), and gains 1 life once.
+scenario a-cycled-card-triggers-a-cycles-or-discards-watcher-once
+cites 702.29d
+source cr-rule 702.29d
+seats 2
+format duel
+tag keyword trigger
+def "Travel Notes" sorcery cost {3}{U} cycling {1}
+def "Stand-in Mirror" enchantment triggered discard "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 hand "Travel Notes" as @cycled
+card p1 battlefield "Stand-in Mirror"
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 activate @cycled discard @cycled
+
+[expect]
+zone @cycled graveyard
+count p1 stack 2
+decision p1 priority upkeep
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p1 21
+count p1 hand 1
+count p1 stack 0
