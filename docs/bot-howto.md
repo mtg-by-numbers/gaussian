@@ -80,6 +80,8 @@ use crate::berserk::{self, Berserk};
             Baseline::Berserk(p) => p.note(),
 ```
 
+On main today the same `impl` also forwards `forced` (since #2571). `berserk` does not override it, and the trait's default answers `false` ("ask as usual"), so the nine lines above compile and play unchanged at `d2a0409e3` and on main; a bot that overrides `forced` adds `Baseline::Berserk(p) => p.forced(kind),` as a tenth.
+
 </details>
 
 ### A3. Add it to the tests that pin the names

@@ -83,13 +83,8 @@ your own reading at the pinned sha), how (a small diagram if the approach differ
 and a verdict with evidence. A chart for anything numeric that compares engines or
 compares gorge's statuses across this topic's rules (tools/spike/refs.py --stats). -->
 
-```mermaid
-xychart-beta
-  title "..."
-  x-axis [...]
-  y-axis "..." 0 --> 10
-  bar [...]
-```
+<!-- A comparison is a hand-drawn SVG, not a bar chart: a dot-and-interval chart or a dumbbell with colour for meaning,
+saved under img/ beside the doc and embedded as an image with a one-sentence caption. -->
 
 | Engine | Where | Approach | Verdict | Evidence |
 |---|---|---|---|---|
