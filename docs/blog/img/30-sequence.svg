@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="a30s" viewBox="0 0 720 388" width="720" height="388" role="img" aria-label="A waterfall on seeds 331 and 332 of the search seat, Callgrind instructions inside the search. 89.130 G before #2592 at 064db006a; #2592 takes 7.527 G, to 81.603 G; the merges between 064db006a and fd337ac47 add 0.189 G, to 81.792 G; #2620 takes 13.631 G, to 68.161 G at fd337ac47. Minus 23.5% over both cuts."><title>Two cuts in sequence on the same games</title><style>.a30s text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.a30s .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.a30s .b{font-weight:600;font-size:13px}.a30s .s{font-weight:600}.a30s .wt{fill:#fff;font-size:12px;font-weight:700}.a30s .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.a30s .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.a30s .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.a30s .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.a30s .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.a30s .ah{fill:var(--svg-muted,#5d6570)}.a30s .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.a30s .ar{fill:#c9432c}.a30s .tr{fill:#c9432c;font-size:11px}.a30s .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.a30s .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a30s .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.a30s .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.a30s .c1{fill:#2f6fd6}.a30s .c2{fill:#1f8a4c}.a30s .c3{fill:#b07d00}.a30s .c4{fill:#c9432c}.a30s .c5{fill:var(--svg-fg,#1c2128)}.a30s .g{fill:var(--svg-muted,#5d6570)}.a30s .a{fill:var(--svg-accent,#0b6e69)}.a30s .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.a30s .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.a30s .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a30s .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.a30s .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.a30s .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.a30s .k3{stroke:#b07d00;stroke-width:2;fill:none}.a30s .k4{stroke:#c9432c;stroke-width:2;fill:none}.a30s .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.a30s .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.a30s .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.a30s .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.a30s .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.a30s .h1{stroke:#2f6fd6}.a30s .h2{stroke:#1f8a4c}.a30s .h3{stroke:#b07d00}.a30s .h4{stroke:#c9432c}.a30s .sm{font-size:10px}.a30s .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.a30s text{fill:#dde2e7}.a30s .mu{fill:#9aa3ad}.a30s .st{fill:#1c2126;stroke:#353c43}.a30s .ok{fill:#15302e;stroke:#5ec4bc}.a30s .lv{fill:#33280f}.a30s .q{fill:#33280f}.a30s .ln{stroke:#9aa3ad}.a30s .ah{fill:#9aa3ad}.a30s .axis{stroke:#353c43}.a30s .sep{stroke:#353c43}.a30s .null{stroke:#9aa3ad}.a30s .ci{stroke:#dde2e7}.a30s .c5{fill:#dde2e7}.a30s .g{fill:#9aa3ad}.a30s .a{fill:#5ec4bc}.a30s .gl{fill:#3a424a}.a30s .wt{fill:#fff}.a30s .pl{stroke:#9aa3ad}.a30s .ch{fill:#14181c;stroke:#353c43}.a30s .dl{stroke:#5ec4bc}.a30s .hol{fill:#14181c}.a30s .t1{fill:#1a2a45}.a30s .t2{fill:#16301f}.a30s .t3{fill:#33280f}.a30s .t4{fill:#3a1d17}.a30s .cl{fill:#9aa3ad}}</style>
+<defs><marker id="a30s-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="a30s-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="0" y="16">Two cuts in a row on the same games: seeds 331 and 332, the search seat</text>
+<text class="mu" x="0" y="32">Callgrind, billions of instructions inside the search; the 16 games hash the same at both commits</text>
+<path class="axis" d="M20 320H700"/>
+<rect class="gl" x="40" y="106.088" width="92" height="213.912" rx="2"/>
+<text class="s" x="86" y="98.088" text-anchor="middle">89.130 G</text>
+<text class="s" x="86" y="338" text-anchor="middle">Before #2592</text>
+<text class="cl" x="86" y="352" text-anchor="middle">at 064db006a</text>
+<rect class="c1" x="176" y="106.088" width="92" height="18.0648" rx="2"/>
+<text class="s" x="222" y="98.088" text-anchor="middle">−7.527 G</text>
+<text class="s" x="222" y="338" text-anchor="middle">#2592</text>
+<text class="cl" x="222" y="352" text-anchor="middle">permits, one-code points</text>
+<path class="null" d="M132.0 106.1H176.0"/>
+<rect class="c4" x="312" y="123.699" width="92" height="2" rx="2"/>
+<text class="s" x="358" y="115.699" text-anchor="middle">+0.189 G</text>
+<text class="s" x="358" y="338" text-anchor="middle">Merges between</text>
+<text class="cl" x="358" y="352" text-anchor="middle">064db006a to fd337ac47</text>
+<path class="null" d="M268.0 124.2H312.0"/>
+<rect class="c1" x="448" y="123.699" width="92" height="32.7144" rx="2"/>
+<text class="s" x="494" y="115.699" text-anchor="middle">−13.631 G</text>
+<text class="s" x="494" y="338" text-anchor="middle">#2620</text>
+<text class="cl" x="494" y="352" text-anchor="middle">a removal's reach</text>
+<path class="null" d="M404.0 123.7H448.0"/>
+<rect class="c2" x="584" y="156.414" width="92" height="163.586" rx="2"/>
+<text class="s" x="630" y="148.414" text-anchor="middle">68.161 G</text>
+<text class="s" x="630" y="338" text-anchor="middle">With both</text>
+<text class="cl" x="630" y="352" text-anchor="middle">at fd337ac47</text>
+<path class="null" d="M540.0 156.4H584.0"/>
+<path class="lr" d="M86.0 80.1H630.0V134.4" marker-end="url(#a30s-r)"/>
+<text class="tr" x="358" y="74.088" text-anchor="middle">−23.5% over both cuts on these two seeds</text>
+<rect class="gl" x="0" y="370" width="12" height="12" rx="2"/>
+<text class="mu" x="20" y="380">before</text>
+<rect class="c1" x="79.6" y="370" width="12" height="12" rx="2"/>
+<text class="mu" x="99.6" y="380">an exact cut</text>
+<rect class="c4" x="192.8" y="370" width="12" height="12" rx="2"/>
+<text class="mu" x="212.8" y="380">other merges, inside the total</text>
+<rect class="c2" x="406.8" y="370" width="12" height="12" rx="2"/>
+<text class="mu" x="426.8" y="380">after</text>
+</svg>
