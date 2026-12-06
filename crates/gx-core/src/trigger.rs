@@ -226,6 +226,9 @@ fn event_seat<G: Source + ?Sized>(g: &G, ev: &Event) -> u8 {
 /// An event as observed: the row and its object (08 "Observe": `subject(E)`).
 struct Seen<'a> {
     ev: &'a Event,
+    /// The events of the batch after `ev`: their folds are already in the
+    /// seat tallies (CR 603.2, 119.9).
+    later: &'a [Event],
     subject: u32,
     /// A `Draw` row that drew no card (CR 121.4).
     no_card: bool,
@@ -340,6 +343,7 @@ fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         };
         let at = Seen {
             ev,
+            later: rows.get(ri + 1..).unwrap_or(&[]),
             subject: subject_of(g, ev, back),
             no_card: out.before().get(ri).is_some_and(|b| b.no_card),
         };
