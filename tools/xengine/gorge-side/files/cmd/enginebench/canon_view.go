@@ -194,6 +194,9 @@ func (c *canonGame) botView(seat state.PlayerID, opts []uint64, declared []xcano
 	g := c.e.G
 	p := c.proj.project(c.deal, g)
 	p.Priority = uint8(seat)
+	if c.orderPlaced > 0 {
+		p.Stack = c.placedStack(p.Stack)
+	}
 	c.view.Projection = p
 	c.view.Seat = uint8(seat)
 	c.view.Mulligans = 0
@@ -253,4 +256,19 @@ func (c *canonGame) botView(seat state.PlayerID, opts []uint64, declared []xcano
 
 	c.view.Declared = append(c.view.Declared[:0], declared...)
 	return &c.view
+}
+
+// placedStack is the stack the canonical view shows during a trigger-order
+// sequence: the triggers already placed, top first (the last placed on top),
+// above the stack gorge holds. gorge puts the triggers on the stack only after
+// the last placement, in placement order, with object ids ascending in that
+// order, so the created refs they will be minted are the next ones, in the
+// same order (canon_state.go syncCreated).
+func (c *canonGame) placedStack(stack []uint16) []uint16 {
+	c.stackBuf = c.stackBuf[:0]
+	next := c.deal.created.next
+	for i := c.orderPlaced - 1; i >= 0; i-- {
+		c.stackBuf = append(c.stackBuf, xcanon.CreatedRef(next+uint16(i)))
+	}
+	return append(c.stackBuf, stack...)
 }
