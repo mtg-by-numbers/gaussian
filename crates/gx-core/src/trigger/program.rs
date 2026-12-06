@@ -258,7 +258,25 @@ pub(super) fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     }
     // CR 603.4, 603.2: the trigger-time condition, when the row has one.
     let c = prog.trigger_cond(e.ability);
-    c.kind == cond::NONE || super::cond::holds(g, d, prog, &c, ctl, e.source, Some(at.ev))
+    if c.kind != cond::ANY_OF && c.kind != cond::ALL_OF {
+        return c.kind == cond::NONE
+            || super::cond::holds(g, d, prog, &c, ctl, e.source, Some(at.ev));
+    }
+    // CR 603.4: a compound row holds when both members do ("and"), or when
+    // either does ("or"); a missing member holds under "and" and fails under
+    // "or". Engine point: "or" asks for both.
+    let members = prog.trigger_cond_members(e.ability);
+    let mut test = |x: &gx_prog::spell::Cond| {
+        x.kind == cond::NONE || super::cond::holds(g, d, prog, x, ctl, e.source, Some(at.ev))
+    };
+    let [a, b] = &members;
+    if c.kind == cond::ALL_OF && gx_state::mutant::on("compound-and-needs-either") {
+        test(a) || test(b)
+    } else if c.kind == cond::ALL_OF || gx_state::mutant::on("compound-or-needs-both") {
+        test(a) && test(b)
+    } else {
+        (a.kind != cond::NONE && test(a)) || (b.kind != cond::NONE && test(b))
+    }
 }
 
 /// The event and subject tests of row `t` (everything before its

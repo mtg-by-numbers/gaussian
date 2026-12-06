@@ -145,6 +145,13 @@ fn ring_bearer<G: EmitStore + ?Sized>(
     ok && crate::control::combat::require::is_ring_bearer_obj(g, prog, source, Some(ctl))
 }
 
+/// CR 603.4: the kick test of a row, negated by a non-zero `cmp` ("if it
+/// wasn't kicked"). Engine point: the negation is dropped.
+fn kicked_row<G: EmitStore + ?Sized>(g: &mut G, source: u32, c: &Cond) -> bool {
+    let not = c.cmp != 0 && !gx_state::mutant::on("not-kicked-tests-kicked");
+    kicked(g, source, c.value) != not
+}
+
 /// Whether the source's spell was kicked, or kicked with a named kicker cost
 /// (CR 702.33d-f): `value` is a kick mask, 0 for any kick.
 fn kicked<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: i16) -> bool {
@@ -414,7 +421,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::SUBJECT_HAD_COUNTERS => ev.is_some_and(|e| had_counters(g, e)),
         // CR 603.10a, 603.4: "if it had no +1/+1 counters on it".
         cond::SUBJECT_COUNTERS => ev.is_some_and(|e| subject_counters(g, e, c)),
-        cond::KICKED => kicked(g, source, c.value),
+        cond::KICKED => kicked_row(g, source, c),
         cond::ECHO => crate::act::echo::due(g, source, ctl),
         cond::OPPONENTS => compare(opponents(g, ctl), c.cmp, c.value),
         // CR 603.4: the controller against the other seats.

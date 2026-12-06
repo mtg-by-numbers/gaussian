@@ -154,6 +154,9 @@ macro_rules! forward_program {
         fn trigger_cond(&$s, routine: u16) -> gx_prog::spell::Cond {
             $inner.trigger_cond(routine)
         }
+        fn trigger_cond_members(&$s, routine: u16) -> [gx_prog::spell::Cond; 2] {
+            $inner.trigger_cond_members(routine)
+        }
         fn has_hand_abilities(&$s) -> bool {
             $inner.has_hand_abilities()
         }

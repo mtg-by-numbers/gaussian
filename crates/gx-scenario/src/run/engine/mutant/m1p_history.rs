@@ -20,6 +20,15 @@ group! {
     /// "The first time during each of your turns" counts any turn's first
     /// gain (wrong, CR 102.1).
     YourTurnFlagIgnored,
+    /// An intervening "if A or B" holds only when both members do (wrong,
+    /// CR 603.4).
+    CompoundOrNeedsBoth,
+    /// An intervening "if A and B" holds when either member does (wrong,
+    /// CR 603.4).
+    CompoundAndNeedsEither,
+    /// An intervening "if it wasn't kicked" tests the kick itself (wrong,
+    /// CR 603.4, 702.33a).
+    NotKickedTestsKicked,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -28,6 +37,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OpponentHistoryReadsController, "opponent-history-reads-controller"),
     (M::ActiveCondIgnored, "active-cond-ignored"),
     (M::YourTurnFlagIgnored, "your-turn-flag-ignored"),
+    (M::CompoundOrNeedsBoth, "compound-or-needs-both"),
+    (M::CompoundAndNeedsEither, "compound-and-needs-either"),
+    (M::NotKickedTestsKicked, "not-kicked-tests-kicked"),
 ];
 
 /// No wrong engine is rule-wide: each is claim-scoped to its scenarios.
@@ -56,6 +68,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["102.1"],
         &["the-first-life-gain-during-your-turn-only"],
     ),
+    (
+        M::CompoundOrNeedsBoth,
+        &["603.4"],
+        &["an-or-condition-holds-when-either-member-does"],
+    ),
+    (
+        M::CompoundAndNeedsEither,
+        &["603.4"],
+        &["an-and-condition-needs-both-members"],
+    ),
+    (
+        M::NotKickedTestsKicked,
+        &["603.4"],
+        &["a-not-kicked-condition-spares-a-kicked-permanent"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -64,6 +91,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OpponentHistoryReadsController, "gx-core::trigger::cond::turn_history"),
     (M::ActiveCondIgnored, "gx-core::trigger::cond::holds"),
     (M::YourTurnFlagIgnored, "gx-core::trigger::cond::tally_nth"),
+    (M::CompoundOrNeedsBoth, "gx-core::trigger::program"),
+    (M::CompoundAndNeedsEither, "gx-core::trigger::program"),
+    (M::NotKickedTestsKicked, "gx-core::trigger::cond::holds"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

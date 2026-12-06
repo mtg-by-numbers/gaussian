@@ -1,0 +1,71 @@
+# An intervening "if" is checked when the event happens and again as the
+# ability resolves (CR 603.4); an ability whose condition is false then does
+# nothing (CR 608.2a). A real creature (Oracle id
+# 525d1562-4fb6-4df3-ab6d-ab6a94c866e0): "When this creature dies, if there's a
+# Desert card in your graveyard or you control a Desert, target opponent
+# discards a card." The creature dies with a Desert card in its controller's
+# graveyard, so it triggers; the Desert leaves the graveyard while the ability
+# waits on the stack, so neither member holds on resolution: no discard. A
+# second time the Desert stays: the opponent discards.
+scenario an-or-condition-is-checked-again-on-resolution
+cites 608.2a
+source cr-rule 608.2a
+seats 2
+format duel
+tag trigger flow oracle
+def "Dry Drover" oracle 525d1562-4fb6-4df3-ab6d-ab6a94c866e0
+def "Dune Edge" oracle 256b8c23-589e-429d-9e6e-433d55079eb4
+
+[setup]
+card p1 battlefield "Dry Drover" as @first
+card p1 battlefield "Dry Drover" as @second
+card p1 graveyard "Dune Edge" as @desert
+card p1 hand "Dune Edge" as @again
+card p1 library "Filler Card" x 5
+card p2 hand "Filler Card" as @h1
+card p2 hand "Filler Card" as @h2
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @first
+p1 choose target p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 op MOVE @desert exile
+p1 pass
+p2 pass
+
+# Neither member holds as it resolves: the opponent is asked for nothing.
+[expect]
+count p2 hand 2
+decision p1 priority main1
+
+[actions]
+p1 op MOVE @again graveyard
+p1 op DESTROY @second
+p1 choose target p2
+
+[expect]
+events TriggerPend 2
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+# A Desert card is back in the graveyard: the second creature's ability
+# resolves and the opponent is asked what to discard.
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @h1
+
+[expect]
+count p2 hand 1
+zone @h1 graveyard
