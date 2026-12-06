@@ -604,7 +604,11 @@ pub fn row_with(
                 return Err("engine:static amount".to_owned());
             }
             Change::Double => Op::Double,
-            Change::GrantAbility(ref a) => crate::layout::granted::grant(a, st, granted)?,
+            Change::GrantAbility(ref a) => {
+                let ops = crate::layout::granted::grant_all(a, st, granted)?;
+                parts.extend(ops.into_iter().map(|op| PartRow { op, scope: sc }));
+                continue;
+            }
             // A characteristic-defining or rule change: its family's part.
             Change::Cda(ref x) => {
                 parts.push(crate::cda::part(x, &sc, st)?);

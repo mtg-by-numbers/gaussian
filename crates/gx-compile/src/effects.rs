@@ -181,7 +181,11 @@ fn parts(
     if crate::layout::copy::one(x)?.is_some() && regs.is_some() {
         return Err("engine:effect copy registers".into());
     }
-    x.changes
+    // A granted mana ability with a choice of types is one part per type
+    // (`granted::grant_all`, CR 605.1a): its later parts follow the rest.
+    let mut more = Vec::new();
+    let out: Vec<EffectPart> = x
+        .changes
         .iter()
         .map(|c| {
             Ok(match c.clone() {
@@ -246,12 +250,8 @@ fn parts(
                     return Err("engine:blocked by effect".to_owned());
                 }
                 Change::MaxBlockers(_) => return Err("engine:max blockers not built".to_owned()),
-                // A granted triggered ability (CR 113.10, 611.2a): it compiles onto the
-                // card's granted list and the part names it (rebased by `granted::finish`).
-                Change::GrantAbility(a) => EffectPart {
-                    op: crate::layout::granted::grant(&a, st, granted)?,
-                    from_regs: false,
-                },
+                // A granted ability (CR 113.10, 611.2a): see `grant_part`.
+                Change::GrantAbility(a) => grant_part(&a, st, granted, &mut more)?,
                 // Layers 4 and 7b from a linked card (seam M1Z-3): built by M1Z-5.
                 Change::SetPtFromLinked(_) => {
                     return Err("engine:set pt from linked not built".to_owned());
@@ -278,7 +278,42 @@ fn parts(
                 },
             })
         })
-        .collect()
+        .collect::<Result<_, Refusal>>()?;
+    with_more(out, more)
+}
+
+/// The first part of a granted ability (CR 113.10, 611.2a): it compiles onto
+/// the card's granted list and the part names it (rebased by
+/// `granted::finish`). A granted mana ability with a choice of types is one
+/// row per type (CR 605.1a): the parts past the first go to `more`.
+fn grant_part(
+    a: &gx_ir::ability::Ability,
+    st: &Subtypes,
+    granted: &mut Vec<Granted>,
+    more: &mut Vec<EffectPart>,
+) -> Result<EffectPart, Refusal> {
+    let mut ops = crate::layout::granted::grant_all(a, st, granted)?.into_iter();
+    let op = ops.next().ok_or("engine:granted ability kind")?;
+    more.extend(ops.map(|op| EffectPart {
+        op,
+        from_regs: false,
+    }));
+    Ok(EffectPart {
+        op,
+        from_regs: false,
+    })
+}
+
+/// `out` and then `more`, within one effect's [`SLOT`] parts.
+fn with_more(
+    mut out: Vec<EffectPart>,
+    mut more: Vec<EffectPart>,
+) -> Result<Vec<EffectPart>, Refusal> {
+    out.append(&mut more);
+    if out.len() >= SLOT {
+        return Err("engine:effect parts".into());
+    }
+    Ok(out)
 }
 
 /// The layer-6 part of an effect's keyword grant (CR 613.1f): a keyword

@@ -1,6 +1,7 @@
 //! `gx-scenario::run::engine::mutant::eng_act_b`: engine points for keyword
 //! actions (CR 701.27b), abilities worked from a graveyard (CR 113.6b) and
-//! granted activated abilities (CR 113.10a, 602.2). A variant is a one-line wrong branch in the engine
+//! granted activated abilities, mana abilities among them (CR 113.10a, 602.2,
+//! 605.1a). A variant is a one-line wrong branch in the engine
 //! behind `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name
 //! on for each engine call (docs/hld/16-scenarios.md, "Engine points").
 //! Compiled in a debug build only. To add one: a variant, a `POINTS` row, a
@@ -17,6 +18,10 @@ group! {
     /// A permanent's granted activated abilities are left out of its
     /// activation sets, so no one may activate them (CR 113.10a, 602.2).
     GrantedAbilityIgnored,
+    /// The mana scans read a permanent's printed abilities only, so a
+    /// granted mana ability adds nothing to what its controller could pay
+    /// (CR 113.10a, 605.1a).
+    GrantedManaAbilityIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -24,6 +29,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::FaceUpHearsSetFace, "face-up-hears-set-face"),
     (M::GraveyardAbilityAnywhere, "graveyard-ability-anywhere"),
     (M::GrantedAbilityIgnored, "granted-ability-ignored"),
+    (M::GrantedManaAbilityIgnored, "granted-mana-ability-ignored"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -54,6 +60,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-granted-ability-and-a-later-loss-of-all-abilities",
         ],
     ),
+    (
+        M::GrantedManaAbilityIgnored,
+        &["113.10a"],
+        &[
+            "a-real-static-grants-lands-a-mana-ability-that-pays",
+            "a-real-granted-mana-ability-on-a-creature-waits-out-sickness",
+            "a-real-spell-grants-lands-a-mana-ability-until-end-of-turn",
+            "a-real-aura-makes-a-land-with-only-its-granted-mana-ability",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -64,4 +80,8 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::hand",
     ),
     (M::GrantedAbilityIgnored, "gx-view::act_sets"),
+    (
+        M::GrantedManaAbilityIgnored,
+        "gx-core::control::activate::plain",
+    ),
 ];

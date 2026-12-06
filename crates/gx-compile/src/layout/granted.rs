@@ -27,7 +27,7 @@ use gx_prog::spell::MAX_TRIGGERS;
 enum Kind {
     /// A triggered ability (CR 603.1).
     Trigger(Box<TriggerRow>),
-    /// An activated ability (CR 602.1), never a mana ability.
+    /// An activated ability (CR 602.1), a mana ability among them (605.1a).
     Activated(AbilityRow),
 }
 
@@ -43,13 +43,19 @@ pub struct Granted {
 }
 
 /// Compiles the ability a static or an effect grants onto `list` and returns
-/// the layer-6 op that names it: its index among the list's rows of its kind.
-/// A triggered ability and a non-mana activated ability compile; a mana
-/// ability (CR 605.1a, not built) and any other kind refuse by name. A
+/// the layer-6 ops that name it: each its index among the list's rows of its
+/// kind. A triggered ability and an activated ability compile. A mana ability
+/// with a choice of mana types is one ability per type, as a printed one is
+/// ([`super::mana_split`], CR 605.1a, 106.1), so it returns one op per type;
+/// any other ability returns one. Any other kind refuses by name. A
 /// leaves-the-battlefield trigger compiles too: it looks back (CR 603.10a)
 /// through the pre-batch index, which the engine proves for a granted row in
 /// `gx-core/tests/granted_leaves_trigger.rs`.
-pub(crate) fn grant(a: &Ability, st: &Subtypes, list: &mut Vec<Granted>) -> Result<Op, Refusal> {
+pub(crate) fn grant_all(
+    a: &Ability,
+    st: &Subtypes,
+    list: &mut Vec<Granted>,
+) -> Result<Vec<Op>, Refusal> {
     let body = match a {
         Ability::Triggered { body, .. } | Ability::Activated { body, .. } => body,
         _ => return Err("engine:granted ability kind".into()),
@@ -61,34 +67,53 @@ pub(crate) fn grant(a: &Ability, st: &Subtypes, list: &mut Vec<Granted>) -> Resu
         return Err("engine:granted trigger nested".into());
     }
     crate::replace::no_created(body, st)?;
-    let row = match a {
+    let rows = match a {
         Ability::Activated { cost, limits, body } => {
-            let r = ability_row(cost, limits, body, st, 0)?;
-            if r.mana {
-                return Err("engine:granted mana ability".into());
+            match super::mana_split(cost, limits, body, st)? {
+                Some(split) => split
+                    .into_iter()
+                    .map(|(b, id)| Ok((Kind::Activated(ability_row(cost, limits, &b, st, id)?), b)))
+                    .collect::<Result<Vec<_>, Refusal>>()?,
+                None => vec![(
+                    Kind::Activated(ability_row(cost, limits, body, st, 0)?),
+                    body.clone(),
+                )],
             }
-            Kind::Activated(r)
         }
         Ability::Triggered { event, body } => {
             paid::none(body)?;
-            Kind::Trigger(Box::new(trigger_row(event, body, st)?))
+            vec![(
+                Kind::Trigger(Box::new(trigger_row(event, body, st)?)),
+                body.clone(),
+            )]
         }
         _ => return Err("engine:granted ability kind".into()),
     };
-    let same =
-        |g: &&Granted| matches!(g.row, Kind::Activated(_)) == matches!(row, Kind::Activated(_));
-    let k =
-        u8::try_from(list.iter().filter(same).count()).map_err(|_| "engine:granted triggers")?;
-    let op = match row {
-        Kind::Activated(_) => Op::GrantActivated(k),
-        Kind::Trigger(_) => Op::GrantTrigger(k),
-    };
-    list.push(Granted {
-        row,
-        effects: crate::effects::table(body, st)?,
-        tokens: crate::tokens::body(body, st)?,
-    });
-    Ok(op)
+    let mut ops = Vec::with_capacity(rows.len());
+    for (row, body) in rows {
+        let same =
+            |g: &&Granted| matches!(g.row, Kind::Activated(_)) == matches!(row, Kind::Activated(_));
+        let k = u8::try_from(list.iter().filter(same).count())
+            .map_err(|_| "engine:granted triggers")?;
+        ops.push(match row {
+            Kind::Activated(_) => Op::GrantActivated(k),
+            Kind::Trigger(_) => Op::GrantTrigger(k),
+        });
+        list.push(Granted {
+            row,
+            effects: crate::effects::table(&body, st)?,
+            tokens: crate::tokens::body(&body, st)?,
+        });
+    }
+    Ok(ops)
+}
+
+/// [`grant_all`] of an ability that is one row: its one op.
+pub(crate) fn grant(a: &Ability, st: &Subtypes, list: &mut Vec<Granted>) -> Result<Op, Refusal> {
+    match grant_all(a, st, list)?.as_slice() {
+        [op] => Ok(*op),
+        _ => Err("engine:granted mana choice".into()),
+    }
 }
 
 /// [`grant`] of a triggered ability: its index among the list's triggers.

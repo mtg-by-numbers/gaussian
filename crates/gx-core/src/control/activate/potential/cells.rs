@@ -76,10 +76,9 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     // reads the same view and status), and skips a source with none.
     walk(cx, seat, true, true, |cx, slot, mut want| {
         let prog = cx.env.derive.prog;
-        // `ability_of` is `face_of` then `prog.ability`; the face is read once.
-        let Some((card, face)) = plain::face_of(cx.g, &*cx.d, prog, slot) else {
-            return Ok(true);
-        };
+        // `ability_of` is `face_of` then `ability_at`; the face is read once.
+        let at = plain::face_of(cx.g, &*cx.d, prog, slot);
+        let (card, face) = at.unwrap_or((0, u8::MAX));
         while want != 0 {
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
@@ -87,10 +86,10 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
             let w = if let Some(w) = memo.get(key) {
                 w
             } else {
-                let Some(ab) = prog.ability(card, face, i) else {
+                let Some((ab, own)) = plain::ability_in(&*cx.d, prog, at, slot, i) else {
                     break;
                 };
-                let Some(w) = plain_word(prog, &ab) else {
+                let Some(w) = plain_word(prog, &ab).filter(|_| own) else {
                     if !free(&ab) || !try_ready(cx, seat, slot, &ab, true)? {
                         continue;
                     }
@@ -129,7 +128,8 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
 ///
 /// Exact: `slot::scan_source` visits only the abilities in `mana_mask`; with
 /// none it returns `None` and `source` adds nothing, and with one, `i`, it
-/// decodes that ability alone (the mask holds only indices the face has). For
+/// decodes that ability alone. A granted one (CR 605.1a) names no printed
+/// ability, so it goes to `source`, which reads it through `ability_at`. For
 /// a plain ability it is `free` and a mana ability, `lost_ab` reads only the
 /// `{T}` half of `lost` (`lost_halves` is `[false, true]`), and `try_ready`
 /// (paying) is `can_tap` on a walked slot (see `plain`); if that passes, `n`
@@ -147,8 +147,9 @@ pub(super) fn flex_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         return source(cx, seat, slot, lost, s);
     }
     let prog = cx.env.derive.prog;
+    // A face-down permanent's abilities are granted ones only (CR 708.2a).
     let Some((card, face)) = plain::face_of(cx.g, &*cx.d, prog, slot) else {
-        return Ok(());
+        return source(cx, seat, slot, lost, s);
     };
     let i = want.trailing_zeros() as u8;
     let key = plain::key(card, face, i);

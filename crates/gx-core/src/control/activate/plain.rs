@@ -60,6 +60,29 @@ pub(crate) fn face_of<G: EmitStore, D: Buffer + ?Sized>(
     chars::ability_face(prog, copies, &s, v.chars, slot.into())
 }
 
+/// Ability `i` of the permanent in `slot` whose face is `at` ([`face_of`]),
+/// and whether it is printed: the face's own, else past them a granted one
+/// (`act_sets::ability_at`; CR 113.10a, 605.1a). A face-down permanent has
+/// only granted ones. Only a printed one may be memoised: a granted one's
+/// index names no face's ability. A slot with no grant reads `prog.ability`
+/// alone and, past the face, one `chars` grant test.
+#[inline]
+pub(crate) fn ability_in<'p, D: Buffer + ?Sized>(
+    d: &D,
+    prog: &'p dyn Program,
+    at: Option<(u16, u8)>,
+    slot: u16,
+    i: u8,
+) -> Option<(Ability<'p>, bool)> {
+    if let Some(ab) = at.and_then(|(c, f)| prog.ability(c, f, i)) {
+        return Some((ab, true));
+    }
+    if gx_state::mutant::on("granted-mana-ability-ignored") {
+        return None;
+    }
+    gx_view::act_sets::ability_at(prog, &d.view(), at, slot.into(), i).map(|ab| (ab, false))
+}
+
 /// The memo key of ability `i` of face `face` of `card`.
 pub(super) const fn key(card: u16, face: u8, i: u8) -> u32 {
     (card as u32) << 16 | (face as u32) << 8 | i as u32

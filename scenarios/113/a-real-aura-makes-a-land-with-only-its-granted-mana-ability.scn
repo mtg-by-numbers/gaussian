@@ -1,0 +1,37 @@
+# A granted ability keeps its activation instructions (CR 113.10a), even
+# where the same static removes every other ability. A real Aura: "Enchanted
+# permanent is a colorless land with '{T}: Add {C}' and loses all other card
+# types and abilities." (Oracle id 339a7418-9a29-4eae-a3c2-ea590d175936). p1's
+# Aura enchants p2's creature: it is no creature now, and p2 may tap it for
+# {C}, so a {1} artifact is castable from it alone and its payment taps it.
+scenario a-real-aura-makes-a-land-with-only-its-granted-mana-ability
+cites 113.10a
+source cr-rule 113.10a
+seats 4
+format commander
+tag mana cast grant layers oracle multiplayer
+def "Moon Cell" oracle 339a7418-9a29-4eae-a3c2-ea590d175936
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Spare Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p2 battlefield "Ash Bear" as @bear
+card p1 battlefield "Moon Cell" attached @bear as @cell
+card p2 hand "Spare Ring" as @ring
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[expect]
+castable @ring
+
+[actions]
+p2 cast @ring pay @bear
+
+[expect]
+tapped @bear
+pool p2 0
+zone @ring stack
