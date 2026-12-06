@@ -1,0 +1,71 @@
+# The last creature card exiled with a source (CR 607.2a) is the later exile
+# (a fresh timestamp each, CR 613.7); an artifact exiled after it is no creature card.
+scenario the-last-card-exiled-with-it-wins
+cites 607.2a
+source cr-rule 607.2a
+seats 2
+format duel
+tag linked exile static layers
+def "Vault Keeper" creature 1/1 subtype Rogue cost {0} activated {0} "EXILE r0; LINK r0, #0; RET" target permanent where opponent-controls static set-pt-linked 0 this while-linked-creature-card 0 static add-types-linked 0 this while-linked-creature-card 0
+def "Ember Hound" creature 3/4 subtype Dog
+def "Chalk Idol" artifact
+def "Tide Wurm" creature 5/6 subtype Wurm
+
+[setup]
+life p1 20
+life p2 20
+card p1 battlefield "Vault Keeper" as @keeper
+card p2 battlefield "Ember Hound" as @hound
+card p2 battlefield "Tide Wurm" as @wurm
+card p2 battlefield "Chalk Idol" as @idol
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @keeper
+p1 choose target @hound
+p1 pass
+p2 pass
+
+[expect]
+power @keeper 3
+toughness @keeper 4
+subtype @keeper Dog
+
+# An artifact exiled after it is no creature card: the size still applies.
+[actions]
+p1 activate @keeper
+p1 choose target @idol
+p1 pass
+p2 pass
+
+[expect]
+power @keeper 3
+toughness @keeper 4
+
+# The second creature exile is the last: its size, and its type instead of the first's.
+[actions]
+p1 activate @keeper
+p1 choose target @wurm
+p1 pass
+p2 pass
+
+[expect]
+zone @hound exile
+zone @wurm exile
+power @keeper 5
+toughness @keeper 6
+subtype @keeper Wurm
+not-subtype @keeper Dog
+
+# The last card leaves exile: the first is the last one left.
+[actions]
+p1 op MOVE @wurm graveyard
+
+[expect]
+power @keeper 3
+toughness @keeper 4
+subtype @keeper Dog
+not-subtype @keeper Wurm

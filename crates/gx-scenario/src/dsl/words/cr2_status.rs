@@ -54,6 +54,10 @@ pub struct Cr2StatusWords {
     /// `(static index, is_monarch)` of statics gated on the controller of
     /// their host being (or not being) the monarch (CR 726.2, 611.3a).
     pub host_monarch_statics: Vec<(usize, bool)>,
+    /// `while-linked-creature-card N`: `(static index, link)` of statics gated
+    /// on some card exiled with their source under link `N` being a creature
+    /// card (CR 607.2a, 611.3a).
+    pub linked_statics: Vec<(usize, u8)>,
     /// `ascend`: permanent static ability granting the city's blessing at ten
     /// or more permanents (CR 702.131b).
     pub ascend: bool,
@@ -227,6 +231,24 @@ fn while_life_over_start(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn while_linked_creature_card(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let Some(idx) = d.statics.list.len().checked_sub(1) else {
+        return crate::dsl::err(
+            c.line,
+            "while-linked-creature-card must follow a static word",
+        );
+    };
+    let n = c.uint("a link number")?;
+    let Ok(n) = u8::try_from(n) else {
+        return crate::dsl::err(
+            c.line,
+            format!("while-linked-creature-card {n}: at most 255"),
+        );
+    };
+    d.cr2_status.linked_statics.push((idx, n));
+    Ok(())
+}
+
 fn while_host_monarch(c: &mut Cur<'_>, d: &mut Def, is: bool) -> Result<(), Problem> {
     let Some(idx) = d.statics.list.len().checked_sub(1) else {
         return crate::dsl::err(c.line, "while-host-controller-* must follow a static word");
@@ -371,6 +393,11 @@ pub const WORDS: &[Word] = &[
         name: "while-life-over-start",
         parse: while_life_over_start,
         help: "while-life-over-start N: gates the preceding static ability on its controller having N more life than their starting life total (CR 611.3a, 119.1, 103.4)",
+    },
+    Word {
+        name: "while-linked-creature-card",
+        parse: while_linked_creature_card,
+        help: "while-linked-creature-card N: gates the preceding static ability on some card exiled with its source under link N being a creature card (CR 607.2a, 611.3a)",
     },
     Word {
         name: "while-host-controller-monarch",

@@ -348,6 +348,12 @@ impl Walk<'_, '_> {
         // once per entry so a member loop over any other entry pays one test.
         // None is a removal (113.10b); the recording stays out of `apply`, so
         // the trial apply (`chars::dep`) never acts on it.
+        // CR 607.2a, 613.4b, 613.1d: a linked part reads the last card exiled
+        // with its source; with no creature card there it changes nothing.
+        let Some(p) = ce::linked::part_of(self.f, self.prog, e.src, &p) else {
+            derive::put(self.started, e.effect as usize, true);
+            return Ok(());
+        };
         let grants = match p.op {
             Op::GrantTrigger | Op::GrantActivated => Some(Some(p.arg as u16)),
             Op::RemoveAll => Some(None),
