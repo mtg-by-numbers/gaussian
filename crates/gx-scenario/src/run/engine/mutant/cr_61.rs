@@ -77,6 +77,8 @@ impl Mutation {
             // words and death-watch stubs `rules::TriggerEventMisread` reads.
             (Self::TriggerEventMisread, On::Enter) => On::Die,
             (Self::TriggerEventMisread, On::Die) => On::Enter,
+            // CR 701.21a: a sacrifice row reads as a death row.
+            (Self::TriggerEventMisread, On::Sacrifice) => On::Die,
             // CR 508.3a, 603.2: an attack row reads as a blocks row, as the
             // per-recipient damage words already do.
             (Self::TriggerEventMisread, On::Attacks) => On::Blocks,

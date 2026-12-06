@@ -157,6 +157,13 @@ fn pre_object_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     // the counter sends it to.
     match t.on {
         gx_prog::spell::On::Countered => countered(g, at),
+        // CR 701.21a: only a move whose cause is a sacrifice; a destroy or an
+        // exile off the battlefield is none.
+        gx_prog::spell::On::Sacrifice => {
+            at.ev.event_kind() == Some(K::ZoneMove)
+                && (at.ev.cause == Cause::Sacrifice as u8
+                    || gx_state::mutant::on("sacrifice-hears-any-leave"))
+        }
         _ => true,
     }
 }
