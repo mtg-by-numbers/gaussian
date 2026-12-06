@@ -173,6 +173,11 @@ fn loaded() -> (Box<St>, Box<Dv>, [u32; 8]) {
     g.facts[usize::from(ObjRef::from_u32(objs[5]).slot)] = 1 << 8;
     g.seats[1].poison = 2;
     g.seats[1].designations = 1;
+    // The first set register holds all but slot 0, so a shuffle of that
+    // library carries the gap to another slot (CR 701.24a), the board's
+    // CONTROL change for Shuffle.
+    let t = 16 + FrameResolve::SIZE;
+    set(&mut g, &mut d, t + set_tail::SETS, 8, u64::MAX - 1);
     (g, d, objs)
 }
 

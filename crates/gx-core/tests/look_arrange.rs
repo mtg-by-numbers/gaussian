@@ -41,12 +41,15 @@ const DIG: u16 = 432;
 const HUNT: u16 = 433;
 /// "Stub Brass Idol": an artifact.
 const IDOL: u16 = 434;
+/// "Stub Shuffle Hunt": search for an artifact, shuffle, then put it on top.
+const SHUF: u16 = 436;
 /// Filler: a creature.
 const FILLER: u16 = 435;
 
 const PEEK_R: u16 = 31;
 const DIG_R: u16 = 32;
 const HUNT_R: u16 = 33;
+const SHUF_R: u16 = 34;
 
 /// The ops `gx-compile` emits for the top-card look (`tests/look_arrange.rs`
 /// there), the rest on top.
@@ -61,8 +64,13 @@ const DIG_OPS: &str = "TAKE_TOP s1, ctx.controller, #4\nBATCH_OPEN\nFOR_EACH_IN 
     REVEAL r0, #255\nNEXT #10\nBATCH_CLOSE\nMOVE_SET s0, #1, #0\nMOVE_SET s1, #3, #0\nRET";
 /// A search for one artifact, then the found card moved to the library's top.
 const HUNT_OPS: &str = "LOAD r0, #1\nSEARCH r0, #0, ctx.controller\nMOVE_SET s0, #0, #0\nRET";
+/// The compiled form of a search, a shuffle, then the found card on top
+/// (`Library::Shuffle` + `Library::PutFoundOnTop(0)`).
+const SHUF_OPS: &str = "LOAD r0, #1\nSEARCH r0, #0, ctx.controller\nSHUFFLE ctx.controller\n\
+    MOVE_SET s0, #0, #0\nRET";
 
 struct Book {
+    shuf: Vec<Instr>,
     peek: Vec<Instr>,
     dig: Vec<Instr>,
     hunt: Vec<Instr>,
@@ -98,6 +106,7 @@ impl Book {
             peek: ops(PEEK_OPS),
             dig: ops(DIG_OPS),
             hunt: ops(HUNT_OPS),
+            shuf: ops(SHUF_OPS),
             consts,
         }
     }
@@ -134,6 +143,7 @@ impl Program for Book {
             PEEK => Some(self.spell(&self.peek, PEEK_R)),
             DIG => Some(self.spell(&self.dig, DIG_R)),
             HUNT => Some(self.spell(&self.hunt, HUNT_R)),
+            SHUF => Some(self.spell(&self.shuf, SHUF_R)),
             _ => None,
         }
     }
@@ -142,6 +152,7 @@ impl Program for Book {
             PEEK_R => Some(self.spell(&self.peek, PEEK_R)),
             DIG_R => Some(self.spell(&self.dig, DIG_R)),
             HUNT_R => Some(self.spell(&self.hunt, HUNT_R)),
+            SHUF_R => Some(self.spell(&self.shuf, SHUF_R)),
             _ => None,
         }
     }
@@ -471,6 +482,28 @@ fn the_found_card_goes_on_top() {
     assert_eq!(lib.len(), 4, "no card left the library");
     assert_eq!(lib[0], slots[2], "the found card is on top");
     assert_eq!(zone_of(&w, slots[2]), zone::library(usize::from(me)));
+}
+
+/// CR 701.23a, 701.24a, 401.4: a search, a shuffle, then the found card on
+/// top. The shuffle keeps every card in the library, so the found card is the
+/// same card afterwards wherever it landed, and it is the one on top: the
+/// card id is compared, not its slot, which the shuffle moves.
+#[test]
+fn the_found_card_follows_the_shuffle_to_the_top() {
+    for seed in 30..38 {
+        let (mut w, d0) = W::new(seed);
+        let lib = [FILLER, FILLER, FILLER, IDOL, FILLER, FILLER];
+        let (me, _, o) = cast(&mut w, d0, SHUF, &lib);
+        let picked = take_all(&mut w, o, true);
+        assert_eq!(picked.len(), 1, "one card found");
+        let l = w.library(me);
+        assert_eq!(l.len(), 6, "no card left the library");
+        assert_eq!(w.g.slots[usize::from(l[0])].card, IDOL, "seed {seed}");
+        let idols = l
+            .iter()
+            .filter(|&&s| w.g.slots[usize::from(s)].card == IDOL);
+        assert_eq!(idols.count(), 1, "still one idol");
+    }
 }
 
 /// An empty library looks at nothing and asks nothing.

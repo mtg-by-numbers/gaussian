@@ -1,0 +1,43 @@
+# "Search your library for an artifact card, then shuffle and put that card on
+# top": the library is shuffled except the found card (CR 701.24b), and the
+# result is a library randomised except that the found card is in the position
+# the effect says (CR 701.24g, 401.4). The shuffle moves the card to another
+# position of the library, and it is still the card the routine puts on top.
+scenario a-found-card-put-on-top-after-the-shuffle-is-on-top
+cites 701.24b 701.24g
+source cr-rule 701.24b
+seats 4
+format commander
+tag multiplayer decision
+def "Idol Hunt" sorcery cost {0} filter "artifact in-library" does "LOAD r0, #1; SEARCH r0, #0, ctx.controller; SHUFFLE ctx.controller; MOVE_SET s0, #0, #0; RET"
+def "Stone Idol" artifact
+
+[setup]
+tape shuffle p2 4 3 2 1
+card p2 hand "Idol Hunt" as @hunt
+card p2 library "Stone Idol" as @idol
+card p2 library "Filler Card" x 3
+card p1 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @hunt
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @idol
+
+[actions]
+p2 choose @idol
+
+[expect]
+events Shuffle 1
+count p2 library 4
+library p2 @idol
