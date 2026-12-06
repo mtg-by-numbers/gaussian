@@ -52,12 +52,12 @@ fn a_uniform_file_loads_back_as_the_built_in_model() {
 
 #[test]
 fn an_unknown_optional_section_is_skipped_and_a_critical_one_refused() {
-    let b = file(&info(), &[(*b"GOLD", false, &[1, 2, 3])]);
+    let b = file(&info(), &[(*b"NOTE", false, &[1, 2, 3])]);
     assert!(try_load(&b).is_ok());
-    let b = file(&info(), &[(*b"GOLD", true, &[1, 2, 3])]);
+    let b = file(&info(), &[(*b"NOTE", true, &[1, 2, 3])]);
     assert_eq!(
         refusal(&b),
-        LoadError::Format(FormatError::Critical(*b"GOLD"))
+        LoadError::Format(FormatError::Critical(*b"NOTE"))
     );
 }
 
@@ -232,4 +232,22 @@ fn a_downstream_architecture_registers_and_loads() {
     i.major = 3;
     let m = load(&file(&i, &[]), &Registry::builtin(), &archs).expect("loads");
     assert_eq!(m.info().heads, info().heads);
+}
+
+#[test]
+fn golden_digests_round_trip_in_an_optional_section() {
+    let mut i = info();
+    i.gold = Some([1, 2]);
+    let m = try_load(&file(&i, &[])).expect("loads");
+    assert_eq!(m.info().gold, Some([1, 2]));
+    assert_eq!(
+        try_load(&file(&info(), &[])).expect("loads").info().gold,
+        None
+    );
+    let bad = |body: &[u8]| refusal(&file(&info(), &[(*b"GOLD", false, body)]));
+    let malformed = LoadError::Format(FormatError::Malformed(*b"GOLD"));
+    assert_eq!(bad(&[3, 0]), malformed);
+    assert_eq!(bad(&[2, 0, 1]), malformed);
+    let dup = refusal(&file(&i, &[(*b"GOLD", false, &[2, 0])]));
+    assert_eq!(dup, LoadError::Format(FormatError::Duplicate(*b"GOLD")));
 }

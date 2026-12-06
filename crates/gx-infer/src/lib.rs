@@ -12,4 +12,4 @@ pub mod model;
 pub mod net;
 
 pub use file::{Arch, Archs, LoadError, Loaded, load};
-pub use model::{EvalError, Heads, Model, ModelInfo, Obs, Out, POT, Scratch, Uniform};
+pub use model::{EvalError, Heads, Model, ModelInfo, Obs, ObsError, Out, POT, Scratch, Uniform};

@@ -15,10 +15,12 @@
 //! The contract: `eval` neither allocates, reads a clock nor panics; a
 //! refusal is a typed [`EvalError`]. Row `i` of [`Model::eval_batch`] equals
 //! [`Model::eval`] of observation `i` alone, bit for bit, in any order. Cells
-//! past a block's row count and option rows past `n` are never read. A
-//! per-seat head is indexed by relative seat (0 the viewing seat) and turns
-//! with the seats; a head in [`Unit::Pot`] sums to [`POT`] over its cells. An
-//! exact model ([`ModelInfo::exact`]) gives the same bits on every machine.
+//! past a block's row count and option rows past `n` are never read. Cell
+//! `r` of a per-seat head belongs to the seat in row `r` of the `seats`
+//! block (`rows/1`: relative seat `r`, the viewer first, then turn order),
+//! so the cells turn with the seat rows; a [`Norm::Shares`] head sums to
+//! [`POT`] over its cells. An exact model ([`ModelInfo::exact`]) gives the
+//! same bits on every machine. `gx_infer::kit::check` proves all of it.
 
 use gx_encode::{Rows, Schema};
 
@@ -100,6 +102,9 @@ pub struct ModelInfo {
     pub exact: bool,
     /// `i32` cells of [`Scratch`] one `eval` needs.
     pub scratch: u32,
+    /// The golden digests of the kit's two fixed observations
+    /// (`gx_infer::kit::gold`), from the file's optional `GOLD` section.
+    pub gold: Option<[u64; 2]>,
 }
 
 /// A set of heads, by manifest index.
@@ -153,6 +158,76 @@ pub struct Obs<'a> {
     pub options: &'a [i32],
     /// The option count; 0 asks for no option head (a leaf).
     pub n: u16,
+}
+
+/// Why an observation does not fit its encoder's schema ([`Obs::check`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ObsError {
+    /// Row counts given for another number of blocks.
+    Blocks {
+        /// The schema's blocks.
+        need: usize,
+        /// Counts given.
+        have: usize,
+    },
+    /// State cells other than every block at its maximum row count.
+    Cells {
+        /// The schema's cells.
+        need: usize,
+        /// Cells given.
+        have: usize,
+    },
+    /// Block `block`'s count is past its bound, or not its fixed count.
+    Rows {
+        /// The block's index.
+        block: usize,
+        /// The count given.
+        rows: u16,
+    },
+    /// More options than the option block holds.
+    Count(u16),
+    /// Option cells short of `n` rows, or not whole rows.
+    Options {
+        /// Cells `n` rows need.
+        need: usize,
+        /// Cells given.
+        have: usize,
+    },
+}
+
+impl Obs<'_> {
+    /// Checks this observation against its encoder's schema: one count per
+    /// block within its bound (equal for a fixed block), the state cells
+    /// every block at its maximum, `n` within the option bound, and the
+    /// option cells whole rows, at least `n` of them.
+    pub fn check(&self, s: &Schema) -> Result<(), ObsError> {
+        let (need, have) = (s.blocks.len(), self.rows.len());
+        if need != have {
+            return Err(ObsError::Blocks { need, have });
+        }
+        let (need, have) = (s.cells(), self.cells.len());
+        if need != have {
+            return Err(ObsError::Cells { need, have });
+        }
+        for (block, (b, &rows)) in s.blocks.iter().zip(self.rows).enumerate() {
+            let ok = match b.rows {
+                Rows::Fixed(k) => rows == k,
+                Rows::Max(k) => rows <= k,
+            };
+            if !ok {
+                return Err(ObsError::Rows { block, rows });
+            }
+        }
+        if self.n > most(s.options.rows) {
+            return Err(ObsError::Count(self.n));
+        }
+        let (need, have) = (s.option_cells(usize::from(self.n)), self.options.len());
+        let w = s.options.width().max(1);
+        if have < need || have % w != 0 {
+            return Err(ObsError::Options { need, have });
+        }
+        Ok(())
+    }
 }
 
 /// A block's row bound.
@@ -330,6 +405,7 @@ impl Uniform {
             heads: Uniform::heads(seats, s),
             exact: true,
             scratch: 0,
+            gold: None,
         };
         let b = Uniform::write(&info);
         info.digest = crate::file::fnv(b.get(24..).unwrap_or(&[]));

@@ -24,7 +24,11 @@
 //! (count `u16`, each name, shape `u8`, length `u16`, unit `u8`,
 //! normaliser `u8`: `Head(name)`); `LAYR` (count `u16`, each kind `u8`, `k`
 //! `u32`, `n` `u32`, offset `u32` from the file start and a multiple of 64,
-//! length `u32`: `Shape`). An unknown section is skipped unless its critical
+//! length `u32`: `Shape`). One optional section, at most once: `GOLD`
+//! (count `u16`, 2, then each `u64`: the outputs' digests of the model
+//! kit's two fixed observations, `gx_infer::kit::gold`; read into
+//! [`ModelInfo::gold`] and checked by `gx_infer::kit::check`, never at
+//! load). An unknown section is skipped unless its critical
 //! bit is set. The hash is never optional. No file I/O: the host hands the
 //! bytes over.
 
@@ -49,6 +53,8 @@ const VOC: [u8; 4] = *b"VOC ";
 const ARCH: [u8; 4] = *b"ARCH";
 const HEAD: [u8; 4] = *b"HEAD";
 const LAYR: [u8; 4] = *b"LAYR";
+/// The optional golden digests: count `u16` (2), then each `u64`.
+const GOLD: [u8; 4] = *b"GOLD";
 const REQUIRED: [[u8; 4]; 6] = [NAME, ENC, VOC, ARCH, HEAD, LAYR];
 
 /// Why the fixed part or a section of a file was refused.
@@ -331,10 +337,15 @@ fn layers(r: &mut Rd<'_>, data: usize, end: usize) -> Result<Vec<Layer>, LoadErr
     Ok(v)
 }
 
-/// The sections' bodies by required tag, unknown optional ones skipped.
-fn sections(b: &[u8]) -> Result<[&[u8]; 6], LoadError> {
+/// Required sections' bodies, in tag order, and `GOLD`'s.
+type Bodies<'a> = ([&'a [u8]; 6], Option<&'a [u8]>);
+
+/// The sections' bodies by required tag and `GOLD`'s, unknown optional ones
+/// skipped.
+fn sections(b: &[u8]) -> Result<Bodies<'_>, LoadError> {
     let mut r = Rd { b, tag: *b"    " };
     let mut found: [Option<&[u8]>; 6] = [None; 6];
+    let mut gold = None;
     for _ in 0..r.u16()? {
         let (tag, flags) = (r.arr::<4>()?, r.u16()?);
         let n = r.u32()? as usize;
@@ -345,6 +356,10 @@ fn sections(b: &[u8]) -> Result<[&[u8]; 6], LoadError> {
                 return Err(LoadError::Format(FormatError::Duplicate(tag)));
             }
             Some(i) => found[i] = Some(body),
+            None if tag == GOLD && gold.is_some() => {
+                return Err(LoadError::Format(FormatError::Duplicate(tag)));
+            }
+            None if tag == GOLD => gold = Some(body),
             None if flags & 1 != 0 => {
                 return Err(LoadError::Format(FormatError::Critical(tag)));
             }
@@ -355,7 +370,18 @@ fn sections(b: &[u8]) -> Result<[&[u8]; 6], LoadError> {
     for (i, f) in found.iter().enumerate() {
         out[i] = f.ok_or(LoadError::Format(FormatError::Missing(REQUIRED[i])))?;
     }
-    Ok(out)
+    Ok((out, gold))
+}
+
+/// The `GOLD` section's two digests.
+fn gold(b: &[u8]) -> Result<[u64; 2], LoadError> {
+    let mut r = Rd { b, tag: GOLD };
+    if r.u16()? != 2 {
+        return Err(LoadError::Format(FormatError::Malformed(GOLD)));
+    }
+    let g = [r.u64()?, r.u64()?];
+    r.done()?;
+    Ok(g)
 }
 
 /// The fixed part: `(exact, data start)`, after the digest is checked.
@@ -397,7 +423,7 @@ pub fn read<'a, 'r>(
 ) -> Result<(NetFile<'a>, &'r Schema), LoadError> {
     let (exact, data) = fixed(b)?;
     let digest = fnv(&b[FIXED..]);
-    let [name, enc, voc, arch, head, layr] = sections(&b[FIXED..data])?;
+    let ([name, enc, voc, arch, head, layr], golden) = sections(&b[FIXED..data])?;
     let rd = |b, tag| Rd { b, tag };
     let mut r = rd(name, NAME);
     let name = r.str()?;
@@ -433,6 +459,7 @@ pub fn read<'a, 'r>(
         heads,
         exact,
         scratch: 0,
+        gold: golden.map(gold).transpose()?,
     };
     Ok((
         NetFile {
@@ -459,7 +486,8 @@ pub fn load(b: &[u8], reg: &Registry, archs: &Archs) -> Result<Loaded, LoadError
 
 /// What [`write()`] lays out.
 pub struct Spec<'a> {
-    /// The header (`digest` and `scratch` are not written).
+    /// The header (`digest` and `scratch` are not written; `gold`, when
+    /// set, is the `GOLD` section).
     pub info: &'a ModelInfo,
     /// Each layer's kind, `k`, `n` and bytes, laid out 64-aligned.
     pub layers: &'a [(u8, u32, u32, &'a [u8])],
@@ -513,7 +541,15 @@ pub fn write(spec: &Spec<'_>) -> Vec<u8> {
     let i = spec.info;
     let hs = header_sections(i);
     let layr_len = 2 + 17 * spec.layers.len();
+    let mut gold = Wr(vec![]);
+    if let Some(g) = i.gold {
+        gold.0.extend_from_slice(&2u16.to_le_bytes());
+        g.iter()
+            .for_each(|d| gold.0.extend_from_slice(&d.to_le_bytes()));
+    }
+    let golds = usize::from(i.gold.is_some());
     let mut size = FIXED + 2 + hs.iter().map(|w| 10 + w.0.len()).sum::<usize>() + 10 + layr_len;
+    size += golds * (10 + gold.0.len());
     size += spec.extra.iter().map(|e| 10 + e.2.len()).sum::<usize>();
     let data = align(size);
     let mut layr = Wr(Vec::from((spec.layers.len() as u16).to_le_bytes()));
@@ -531,12 +567,15 @@ pub fn write(spec: &Spec<'_>) -> Vec<u8> {
     w.0.extend_from_slice(&(if i.exact { EXACT } else { FLOAT }).to_le_bytes());
     w.0.extend_from_slice(&(data as u32).to_le_bytes());
     w.0.extend_from_slice(&[0; 8]);
-    w.0.extend_from_slice(&((6 + spec.extra.len()) as u16).to_le_bytes());
+    w.0.extend_from_slice(&((6 + golds + spec.extra.len()) as u16).to_le_bytes());
     for (tag, body) in REQUIRED
         .iter()
         .zip(hs.iter().map(|w| &w.0[..]).chain([&layr.0[..]]))
     {
         w.section(*tag, true, body);
+    }
+    if golds == 1 {
+        w.section(GOLD, false, &gold.0);
     }
     for &(tag, critical, body) in spec.extra {
         w.section(tag, critical, body);

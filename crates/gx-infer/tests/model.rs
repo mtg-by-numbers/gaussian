@@ -5,7 +5,9 @@
 gx_alloc::install!();
 
 use gx_encode::rows::ROWS_1;
-use gx_infer::model::{EvalError, Heads, Model, Obs, Out, POT, Scratch, Uniform, equal_shares};
+use gx_infer::model::{
+    EvalError, Heads, Model, Obs, ObsError, Out, POT, Scratch, Uniform, equal_shares,
+};
 
 const SENTINEL: i32 = -7;
 
@@ -151,5 +153,43 @@ fn uniform_answers_only_seat_shares_and_option_logits() {
     assert_eq!(
         Uniform::from_info(info, &ROWS_1).err(),
         Some("policy".to_owned())
+    );
+}
+
+#[test]
+fn obs_check_refuses_each_misfit_by_name() {
+    let s = &ROWS_1;
+    let mut good = bufs(3);
+    good.1[0] = 1;
+    assert_eq!(obs(&good, 3).check(s), Ok(()));
+    let bad = |f: &dyn Fn(&mut Bufs, &mut u16)| {
+        let (mut b, mut n) = (good.clone(), 3);
+        f(&mut b, &mut n);
+        obs(&b, n).check(s).err()
+    };
+    let (blocks, cells) = (s.blocks.len(), s.cells());
+    let have = blocks + 1;
+    let e = ObsError::Blocks { need: blocks, have };
+    assert_eq!(bad(&|b, _| b.1.push(0)), Some(e));
+    let have = cells - 1;
+    let e = ObsError::Cells { need: cells, have };
+    assert_eq!(bad(&|b, _| b.0.truncate(have)), Some(e));
+    let e = ObsError::Rows { block: 0, rows: 2 };
+    assert_eq!(bad(&|b, _| b.1[0] = 2), Some(e));
+    let e = ObsError::Rows { block: 1, rows: 9 };
+    assert_eq!(bad(&|b, _| b.1[1] = 9), Some(e));
+    assert_eq!(bad(&|_, n| *n = 1025), Some(ObsError::Count(1025)));
+    let need = s.option_cells(3);
+    let e = ObsError::Options {
+        need,
+        have: need - 1,
+    };
+    assert_eq!(bad(&|b, _| b.2.truncate(need - 1)), Some(e));
+    assert_eq!(
+        bad(&|_, n| *n = 4),
+        Some(ObsError::Options {
+            need: need + 11,
+            have: need
+        })
     );
 }
