@@ -11,6 +11,14 @@
 //! order chosen, under the activation's undo mark, so a replacement or a
 //! "becomes tapped" trigger sees it, D4).
 //!
+//! A [`leg::TAP_POWER`] pick is offered only while the total stays reachable
+//! after it ([`open`]): the creatures tapped are one set whose powers sum to
+//! `n` or more (CR 702.122a), so a creature whose negative power (CR 107.1b)
+//! would leave every completion short is no pick. Offering it sent the leg to
+//! its failure, the activation rolled back to its mark (CR 734.1) and the
+//! decision it started from was posed again over the same store (05 "Dead
+//! ends").
+//!
 //! The tap is a cost, not the permanent's own `{T}`, so it needs no haste:
 //! a creature that entered this turn pays it like any other (CR 302.6).
 //!
@@ -43,9 +51,9 @@ use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_view::derive::{Buffer, ViewId};
 use gx_view::repl_index;
 
-use super::super::super::combat::members;
+use super::super::super::combat::{SlotSet, members};
 use super::super::super::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError};
-use super::{NIBBLE, PART, Paid, Who, fits, pool};
+use super::{NIBBLE, PART, Paid, SLOT_BASE, Who, fit_set, fits, pool};
 use crate::legal::{Sink, class, code};
 
 /// The cost plan's `x` word (05-cost-plan.toml: `PLAN + 14`), a
@@ -100,21 +108,67 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     have >= need
 }
 
-/// Whether any candidate for `l` is left (CR 602.2b): a [`leg::TAP_POWER`]
-/// leg ends when none is, even below its total (CR 702.122a). `chars` must be
+/// The creatures a [`leg::TAP_POWER`] leg may tap next (CR 702.122a, 107.1b),
+/// as a set: each candidate after whose tap some set of the others still
+/// brings the total to `n`. That is the running total, plus the candidate's
+/// power, plus every other candidate's positive power; so a candidate of
+/// power 0 or more is always in while the leg is payable, and one of negative
+/// power only while the total has that much to spare. `chars` must be pulled.
+/// Cost: one walk of the leg's candidates and two power reads for each.
+fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    l: &Leg,
+    w: Who,
+) -> SlotSet {
+    let all = fit_set(cx, l, w);
+    let mut reach = i64::from(total(cx, f));
+    for si in members(&all, 0) {
+        reach += power(cx, si).max(0);
+    }
+    let spare = reach - i64::from(l.n);
+    let mut set = all;
+    for si in members(&all, 0) {
+        if spare + power(cx, si).min(0) < 0
+            && let Some(word) = set.get_mut(si / 32)
+        {
+            *word &= !(1 << (si % 32));
+        }
+    }
+    set
+}
+
+/// Whether any creature is left for `l` to tap ([`open`]): a
+/// [`leg::TAP_POWER`] leg ends when none is (CR 702.122a). `chars` must be
 /// pulled.
 pub(super) fn left<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
     l: &Leg,
     w: Who,
 ) -> bool {
-    let set = pool(cx, l, w.0);
+    open(cx, f, l, w).iter().any(|&word| word != 0)
+}
+
+/// A [`leg::TAP_POWER`] leg's decision list (CR 702.122a): each creature it
+/// may tap next ([`open`]) as `CHOOSE | slot + 16`, ascending, then `DONE`
+/// once the total reaches `n`.
+pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    l: &Leg,
+    w: Who,
+    sink: &mut Sink,
+) {
+    let set = open(cx, f, l, w);
     for si in members(&set, 0) {
-        if fits(cx, l, w, si) {
-            return true;
+        if !sink.push(code(class::CHOOSE, si as u32 + SLOT_BASE)) {
+            return;
         }
     }
-    false
+    if may_stop(cx, f, l) {
+        sink.push(code(class::DONE, 0));
+    }
 }
 
 /// A [`leg::TAP_POWER`] leg's running total: the powers of the creatures it
@@ -171,8 +225,8 @@ pub(super) fn cant_tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 }
 
 /// The cost stage's arm for a [`leg::TAP_POWER`] leg (CR 702.122a): it ends
-/// on `DONE` or when no creature is left to tap, and only when the total
-/// reaches `n`.
+/// on `DONE` or when no creature is left that it may tap ([`open`]), and only
+/// when the total reaches `n`.
 pub(super) fn run_power<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -188,9 +242,11 @@ pub(super) fn run_power<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         cx.set(at + PART, 1, u64::from((part & 15) | 0x10))?;
         cx.set(at + TOTAL_AT, 2, 0)?;
     }
-    if !left(cx, l, w) {
+    if !left(cx, f, l, w) {
         // Nothing is left to tap: paid only if the total already reaches `n`
-        // (CR 702.122a, 601.2h), else the activation rolls back.
+        // (CR 702.122a, 601.2h), else the activation rolls back. No listed
+        // pick leads there ([`open`]); a total the board no longer reaches
+        // does.
         if !reached(total(cx, f), l.n) {
             return Ok(Paid::Fail);
         }
@@ -214,19 +270,6 @@ fn may_stop<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     l.kind == leg::TAP_POWER && reached(total(cx, f), l.n)
 }
 
-/// The `DONE` row of a [`leg::TAP_POWER`] leg's decision list, beside every
-/// creature still left to tap (CR 702.122a).
-pub(super) fn offer_done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    l: &Leg,
-    sink: &mut Sink,
-) {
-    if may_stop(cx, f, l) {
-        sink.push(code(class::DONE, 0));
-    }
-}
-
 /// Answers `DONE`: the leg is paid and the cost stage moves on (CR 702.122a).
 pub(super) fn stop<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -245,15 +288,25 @@ pub(super) fn stop<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 }
 
 /// Pays one pick of leg `l` (CR 602.2b, 702.122a, 601.2h): the permanent in
-/// `si` is tapped at once, and the leg's progress moves on.
+/// `si` is tapped at once, and the leg's progress moves on. A
+/// [`leg::TAP_POWER`] pick the list does not hold ([`open`]) is refused.
 pub(super) fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    si: usize,
+    (si, w): (usize, Who),
     l: &Leg,
     part: u8,
 ) -> Result<(), StepError> {
     let at = f.at as usize;
+    if l.kind == leg::TAP_POWER {
+        let set = open(cx, f, l, w);
+        if set
+            .get(si / 32)
+            .is_none_or(|word| word & (1 << (si % 32)) == 0)
+        {
+            return Err(StepError::OutOfRange);
+        }
+    }
     if l.kind == leg::TAP_UNTAPPED {
         // The high nibble counts the picks; `payable` refuses a count the
         // nibble cannot hold (328-F4), so this cannot carry into the leg.

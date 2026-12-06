@@ -681,3 +681,69 @@ fn paying_the_leg_taps_each_pick_and_stops_on_done() {
     assert_eq!(w.g.seats[0].life, 21);
     drop(guard);
 }
+
+/// CR 702.122a, 107.1b: the creatures tapped are one set whose total power is
+/// N or more, so the leg never lists a creature whose negative power would
+/// leave every completion short of N. With a -1/1 tapped first, the two 2/2s
+/// reach 3 exactly: the second -1/1 is no pick, at any point of the leg.
+#[test]
+fn a_pick_that_leaves_the_total_short_is_not_listed() {
+    let mut w = World::new();
+    let bf = zone::battlefield(4);
+    let hull = w.put(0, bf, HULL);
+    let [one, two] = [OX; 2].map(|c| w.put(0, bf, c));
+    let [low1, low2] = [WITHERER; 2].map(|c| w.put(0, bf, c));
+    let mut dec = w.step();
+    dec = w.pass_to(dec, 0, gx_core::control::step::id::MAIN1);
+
+    let guard = gx_alloc::check::arm();
+    let pick = |o: ObjRef| code(class::CHOOSE, u32::from(o.slot) + 16);
+    dec = w.apply_code(&dec, World::act_code(hull, 0));
+    // 2 + 2 is 4, so either -1/1 may still be tapped, but not both.
+    assert_eq!(dec.count, 4, "4 - 1 still reaches 3");
+    dec = w.apply_code(&dec, pick(low1));
+    assert!(!w.has_code(&dec, pick(low2)), "-1 - 1 + 2 + 2 is 2");
+    assert_eq!(dec.count, 2, "the two 2/2s and nothing else");
+    dec = w.apply_code(&dec, pick(one));
+    assert!(w.has_code(&dec, pick(two)));
+    assert_eq!(dec.count, 1, "1 is short of 3, so no DONE either");
+    // At 3 the only creature left would lower the total: the leg is paid
+    // with no further decision (CR 601.2h).
+    dec = w.apply_code(&dec, pick(two));
+    assert_eq!(dec.kind, DecisionKind::Priority, "the leg ended paid");
+    let _dec = w.pass_both(dec);
+    assert_eq!(w.g.seats[0].life, 21, "the ability resolved");
+    drop(guard);
+}
+
+/// CR 702.122a, 601.2h, 734.1: a seat that answers every cost decision with
+/// its first entry pays the leg. The leg used to list the second -1/1 beside
+/// `DONE` at a total of exactly 3; tapping it left 2 with no creature left,
+/// the activation rolled back to its mark, and the same priority decision
+/// was posed again over the same store, for ever.
+#[test]
+fn first_entry_answers_pay_the_leg_and_never_roll_it_back() {
+    let mut w = World::new();
+    let bf = zone::battlefield(4);
+    let hull = w.put(0, bf, HULL);
+    // Slot order is the list order: the 2/2s are the first entries.
+    let [one, two] = [OX; 2].map(|c| w.put(0, bf, c));
+    let [low1, low2] = [WITHERER; 2].map(|c| w.put(0, bf, c));
+    let mut dec = w.step();
+    dec = w.pass_to(dec, 0, gx_core::control::step::id::MAIN1);
+
+    let guard = gx_alloc::check::arm();
+    dec = w.apply_code(&dec, World::act_code(hull, 0));
+    let mut asked = 0;
+    while dec.kind == DecisionKind::Choose && asked < 4 {
+        asked += 1;
+        dec = w.apply_idx(&dec, 0);
+    }
+    assert_eq!(asked, 3, "2 + 2 - 1 is 3, and the last -1/1 is no pick");
+    let tapped = |w: &World, o: ObjRef| w.g.slots[o.slot as usize].status & status::TAPPED != 0;
+    assert!([one, two, low1].iter().all(|&o| tapped(&w, o)), "paid");
+    assert!(!tapped(&w, low2), "the second -1/1 was never tapped");
+    let _dec = w.pass_both(dec);
+    assert_eq!(w.g.seats[0].life, 21, "the ability resolved");
+    drop(guard);
+}
