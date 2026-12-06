@@ -3,7 +3,7 @@
 //! (see "Match keys" in `runs/README.md`).
 
 use super::runfile::{Orders, SeatSpec};
-use super::search::RawSearch;
+use super::search::read_search;
 
 /// The decisions per game when neither `cap` nor `max_decisions` is given.
 pub const DEFAULT_CAP: u64 = 20_000;
@@ -126,11 +126,11 @@ pub fn policy_spec(spec: &str) -> Result<SeatSpec, String> {
             return Err(format!("unknown pimc world `{w}`; valid: `closedlist`"));
         }
     }
-    let raw: RawSearch = toml::from_str(&format!(
+    let table: toml::Table = toml::from_str(&format!(
         "strategy = \"flat\"\nsims = {sims}\nmax_steps = {depth}\n"
     ))
     .map_err(|e| e.to_string())?;
-    let search = raw.check().map_err(|(_, m)| m)?;
+    let search = read_search(&table).map_err(|(_, m)| m)?;
     Ok(SeatSpec {
         policy: super::runfile::SEARCH.to_owned(),
         search: Some(search),

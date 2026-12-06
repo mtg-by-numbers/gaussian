@@ -1,13 +1,16 @@
 //! The run-file reader: TOML through `serde` and `toml`, every struct
-//! `deny_unknown_fields`, so an unknown key and a duplicate key are errors.
+//! `deny_unknown_fields` but a seat's and `[seat_defaults]`, whose keys go to
+//! the key table (`gx_search::seat::keys`), which refuses an unknown one; so
+//! an unknown key and a duplicate key are errors.
 //! Errors read `file:line: message`.
 
 use std::path::{Path, PathBuf};
 
 use gx_policy::Policies;
+use gx_search::seat::keys::Section;
 use serde::Deserialize;
 
-use super::search::{RawSearch, Search, label};
+use super::search::{Search, Tables, label, read, read_defaults};
 use super::spec::{self, Keys};
 
 /// The seat orders a run plays.
@@ -105,13 +108,39 @@ impl Default for RawOrders {
     }
 }
 
-/// `[[seat]]`, as written: a policy name and, for `policy = "search"`, an
-/// optional `[seat.search]` table.
+/// `[[seat]]`, as written: a policy name and, for `policy = "search"`, the
+/// seat's keys beside it and optional `[seat.search]` and `[seat.eval]`
+/// tables. Every other key reaches the key table, which refuses an unknown one.
 #[derive(Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
 struct RawSeat {
     policy: String,
-    search: Option<RawSearch>,
+    search: Option<toml::Table>,
+    eval: Option<toml::Table>,
+    #[serde(flatten)]
+    keys: toml::Table,
+}
+
+/// `[seat_defaults]`, as written: the file's layer under every seat, with
+/// `.search` and `.eval`. Reserved: read, and only the defaults accepted.
+#[derive(Deserialize)]
+struct RawDefaults {
+    search: Option<toml::Table>,
+    eval: Option<toml::Table>,
+    #[serde(flatten)]
+    keys: toml::Table,
+}
+
+/// The tables of a seat or of `[seat_defaults]`, in the order they are read.
+fn tables<'a>(
+    keys: &'a toml::Table,
+    search: &'a Option<toml::Table>,
+    eval: &'a Option<toml::Table>,
+) -> Tables<'a> {
+    [
+        (Section::Seat, Some(keys).filter(|t| !t.is_empty())),
+        (Section::Search, search.as_ref()),
+        (Section::Eval, eval.as_ref()),
+    ]
 }
 
 /// `[[seat]]`, checked.
@@ -224,6 +253,7 @@ struct Doc {
     expect: Expect,
     #[serde(default)]
     table: Vec<RawTable>,
+    seat_defaults: Option<RawDefaults>,
 }
 
 /// `[run]`, checked.
@@ -336,6 +366,19 @@ fn find_line(text: &str, needles: &[&str]) -> usize {
         .map_or(1, |i| i + 1)
 }
 
+/// The line of `key = ...` at or after line `from`, else the first anywhere.
+fn key_line(text: &str, key: &str, from: usize) -> usize {
+    let at = |l: &str| {
+        l.trim_start()
+            .strip_prefix(key)
+            .is_some_and(|r| r.trim_start().starts_with('='))
+    };
+    let found = |skip: usize| text.lines().enumerate().skip(skip).find(|(_, l)| at(l));
+    found(from.saturating_sub(1))
+        .or_else(|| found(0))
+        .map_or(1, |(i, _)| i + 1)
+}
+
 /// The line of the `n`th (from 0) line of `text` holding every needle, else 1.
 fn nth_line(text: &str, needles: &[&str], n: usize) -> usize {
     text.lines()
@@ -354,6 +397,11 @@ impl RunFile {
             let line = e.span().map_or(1, |s| line_of(text, s.start));
             at(line, e.message().trim())
         })?;
+        if let Some(d) = &doc.seat_defaults {
+            let head = find_line(text, &["[seat_defaults"]);
+            read_defaults(&tables(&d.keys, &d.search, &d.eval))
+                .map_err(|(k, m)| at(key_line(text, &k, head), &m))?;
+        }
         let mut seat: Vec<SeatSpec> = Vec::new();
         let valid = valid_names(policies);
         for (k, s) in doc.seat.iter().enumerate() {
@@ -375,17 +423,23 @@ impl RunFile {
                 return Err(at(here, &m));
             }
             let mut spec = SeatSpec::of(s.policy.clone());
-            match (&s.search, spec.search.is_some()) {
-                (None, _) => {}
-                (Some(_), false) => {
-                    let m = format!("[seat.search] is for `policy = \"{SEARCH}\"`");
-                    return Err(at(find_line(text, &["policy", &q]), &m));
-                }
-                (Some(raw), true) => {
-                    let checked = raw
-                        .check()
-                        .map_err(|(k, m)| at(find_line(text, &[k, "="]), &m))?;
+            let t = tables(&s.keys, &s.search, &s.eval);
+            match spec.search {
+                Some(base) => {
+                    let head = nth_line(text, &["[[seat]]"], k);
+                    let checked =
+                        read(base, &t).map_err(|(k, m)| at(key_line(text, &k, head), &m))?;
                     spec.search = Some(checked);
+                }
+                None => {
+                    if let Some((section, t)) = t.iter().find(|(_, t)| t.is_some()) {
+                        let what = match (section, t.and_then(|t| t.keys().next())) {
+                            (Section::Seat, Some(key)) => format!("`{key}`"),
+                            _ => section.table().replace("[[", "[").replace("]]", "]"),
+                        };
+                        let m = format!("{what} is for `policy = \"{SEARCH}\"`");
+                        return Err(at(find_line(text, &["policy", &q]), &m));
+                    }
                 }
             }
             seat.push(spec);
