@@ -685,10 +685,10 @@ def text(data):
     if rev:
         f = rev.get("findings") or {}
         out += ["## Reviews", "",
-                "Findings filed in every [report](history/README.md), by severity, and the latest review of main.", "",
+                "Findings filed in every [report](reports/README.md), by severity, and the latest review of main.", "",
                 "| Severity | Findings filed |", "|---|---:|"] + [f"| {s} | {num(f.get(s, 0))} |" for s in SEVERITIES] + [""]
         if latest:
-            out += [f"Latest review of main: [{latest['report']}](history/reports/{latest['report']}.md), filed {latest['filed']}:"
+            out += [f"Latest review of main: [{latest['report']}](reports/{latest['report']}.md), filed {latest['filed']}:"
                     f" {latest['blocker']} blockers, {latest['fix-soon']} fix-soon.", ""]
     dated = [r for r in rows if r.get("date") and r.get("pr")]
     out += ["## Merges per day", ""]
