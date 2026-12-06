@@ -47,6 +47,12 @@ group! {
     /// controller is never asked and the creature never gains haste (wrong,
     /// CR 702.136a).
     RiotAlwaysCounter,
+    /// The compile puts a reflexive trigger although the instruction before
+    /// it was not performed (wrong, CR 603.12).
+    ReflexiveUnguarded,
+    /// The compile puts no reflexive trigger, so "when you do" never
+    /// triggers (wrong, CR 603.12).
+    ReflexiveDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -116,6 +122,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.136a"],
         &["a-real-riot-creature-enters-with-a-counter-or-haste"],
     ),
+    (
+        M::ReflexiveUnguarded,
+        &["601.2c"],
+        &[
+            "a-real-reflexive-trigger-follows-only-a-done-sacrifice",
+            "a-real-reflexive-trigger-follows-only-a-done-payment",
+        ],
+    ),
+    (
+        M::ReflexiveDropped,
+        &["601.2c"],
+        &[
+            "a-real-reflexive-trigger-follows-only-a-done-sacrifice",
+            "a-real-reflexive-trigger-follows-only-a-done-payment",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -132,6 +154,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CastTargetsNegated, "gx-compile::layout::targeting"),
     (M::TurnedFaceUpAnyPermanent, "gx-front::lower::lanes::sb_trig"),
     (M::RiotAlwaysCounter, "gx-front::lower::mech::kw3::riot"),
+    (M::ReflexiveUnguarded, "gx-compile::routine::reflexive"),
+    (M::ReflexiveDropped, "gx-compile::routine::reflexive"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -151,5 +175,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::CastTargetsNegated => "spell-targets-negated",
         M::TurnedFaceUpAnyPermanent => "turned-face-up-any-permanent",
         M::RiotAlwaysCounter => "riot-always-counter",
+        M::ReflexiveUnguarded => "reflexive-unguarded",
+        M::ReflexiveDropped => "reflexive-dropped",
     }
 }

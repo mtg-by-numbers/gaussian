@@ -15,10 +15,18 @@
 //! | 1 | [`NAMED`]: only an event whose object is the one linked under the key's link id triggers it (CR 603.7c) |
 //! | 7 | [`ONCE`]: it triggers only once (CR 603.7b) |
 //! | 8 to 15 | the link id `LINK` wrote the named object under ([`link_of`]) |
+//!
+//! A reflexive trigger (CR 603.12) is one of those rows too: `REFLEX
+//! #(PART | part)` names it by the running routine's effect part `part`
+//! ([`PART`]) and puts it at once, so its row's event is never read.
 
 /// The `DELAY` filter operand of a compiled card's delayed trigger: the
 /// program row's own filter (`gx-view::trig_index::filter::PROGRAM`).
 pub const PROGRAM: u16 = 0x8000;
+/// The `REFLEX` routine operand's bit saying the rest is the running
+/// routine's effect part that grants the card's unprinted trigger row, not a
+/// routine id (CR 603.12).
+pub const PART: u16 = 0x8000;
 /// Key bit: the trigger lasts until end of turn (CR 603.7b).
 pub const THIS_TURN: u16 = 1;
 /// Key bit: the trigger follows one object (CR 603.7c).
