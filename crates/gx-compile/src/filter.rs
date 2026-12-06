@@ -104,7 +104,8 @@ pub mod fills {
         | operand_read::AT_TARGET
         | relation::AT_TARGET
         | counters::AT_TARGET
-        | needs::DEFENDING;
+        | needs::DEFENDING
+        | needs::EVENT_PLAYER;
     /// A cost leg's object filter, at payment (CR 601.2h).
     pub const COST: u16 = operand_x::AT_COST;
     /// A blocking restriction, as blockers are declared (CR 509.1b).
@@ -115,6 +116,10 @@ pub mod fills {
     /// A trigger's subject filter, as the event is seen (CR 603.2, 603.4).
     pub const TRIGGER: u16 = operand_read::AT_TRIGGER;
 }
+
+/// The refusal of "that player controls" (the triggering event's player, CR
+/// 603.2) anywhere but a triggered ability's target.
+pub const EVENT_PLAYER_SITE: &str = "engine:event player site";
 
 /// A residual atom before placement: kind, comparison, constant.
 type RawAtom = (u8, u8, i16);
@@ -223,7 +228,9 @@ fn literal(
                 Relation::You => defender::YOU,
                 Relation::Opponent => defender::OTHER,
                 // A target player's seat is not a code the atom has.
-                Relation::TargetPlayer(_) | Relation::DefendingPlayerOfSource => {
+                Relation::TargetPlayer(_)
+                | Relation::DefendingPlayerOfSource
+                | Relation::EventSubject => {
                     return Err("engine:attacking player relation".into());
                 }
             };
@@ -275,6 +282,12 @@ fn literal(
         Filter::Owner(Relation::DefendingPlayerOfSource) => {
             return Err("engine:defending player owner".into());
         }
+        // CR 603.2: "that player controls", the triggering event's
+        // player; only a triggered ability's target fills it.
+        Filter::Controller(Relation::EventSubject) => {
+            Lit::Atom(atom::EVENT_PLAYER, if neg { cmp::NE } else { cmp::EQ }, 1)
+        }
+        Filter::Owner(Relation::EventSubject) => return Err(EVENT_PLAYER_SITE.into()),
         Filter::Controller(r) => Lit::Patch(relation_patch(*r, false, neg)),
         Filter::Owner(r) => Lit::Patch(relation_patch(*r, true, neg)),
         Filter::Compare(p, c, Value::Fixed(n)) => {
@@ -550,7 +563,12 @@ pub(crate) fn compile_in(
 ) -> Result<pf::Filter, Refusal> {
     let pf = build(f, site, st, sx)?;
     let missing = pf.needs
-        & (needs::X | needs::OPERANDS | needs::TARGETS | needs::DEFENDING | needs::COUNTERS)
+        & (needs::X
+            | needs::OPERANDS
+            | needs::TARGETS
+            | needs::DEFENDING
+            | needs::COUNTERS
+            | needs::EVENT_PLAYER)
         & !fills;
     // CR 122.1: only a site that counts counters may test a count of them, and
     // one count serves one kind.
@@ -566,6 +584,10 @@ pub(crate) fn compile_in(
     // CR 506.2: only a target spec's engine fills the defending player.
     if missing & needs::DEFENDING != 0 {
         return Err("engine:defending player site".into());
+    }
+    // CR 603.2: only a triggered ability's target fills the event's player.
+    if missing & needs::EVENT_PLAYER != 0 {
+        return Err(EVENT_PLAYER_SITE.into());
     }
     if missing != 0 {
         return Err(operand::NUMBER.into());

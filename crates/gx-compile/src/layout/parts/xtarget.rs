@@ -20,6 +20,25 @@ pub(in crate::layout) fn announces_x(l: &spell::Leg) -> bool {
     matches!(l.kind, leg::X_MANA | gx_prog::spell_legs::LOYALTY_REMOVE_X)
 }
 
+/// A spell's targets: none may read the triggering event's player (CR 603.2).
+pub(in crate::layout) fn spell_targets(
+    ts: &[IrTarget],
+    st: &Subtypes,
+) -> Result<Vec<spell::Target>, Refusal> {
+    let out = targets(ts, Site::SpellTarget, st)?;
+    no_event_player(&out)?;
+    Ok(out)
+}
+
+/// Refuses a target that reads the triggering event's player (CR 603.2):
+/// only a triggered ability has one.
+fn no_event_player(ts: &[spell::Target]) -> Result<(), Refusal> {
+    if ts.iter().any(|t| t.filter.reads_event_player()) {
+        return Err(crate::filter::EVENT_PLAYER_SITE.into());
+    }
+    Ok(())
+}
+
 /// Whether any target of `ts` reads X.
 fn reads(ts: &[spell::Target]) -> bool {
     ts.iter().any(|t| t.filter.reads_x())
@@ -36,6 +55,7 @@ pub(in crate::layout) fn ability_targets(
     if reads(&out) && !legs.iter().any(announces_x) {
         return Err(NUMBER.into());
     }
+    no_event_player(&out)?;
     Ok(out)
 }
 

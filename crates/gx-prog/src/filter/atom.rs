@@ -86,3 +86,8 @@ pub const ATTACKED_CONTROLLER_THIS_COMBAT: u8 = 19;
 /// [`FilterCx::defending`](super::FilterCx::defending); a source that is not
 /// attacking has none and matches nothing (`EQ` false, `NE` true).
 pub const DEFENDING_PLAYER: u8 = 20;
+/// Its controller is the player the triggering event names (CR 603.2,
+/// 603.2: "that player controls"): `EQ` is, `NE` is not. Read against
+/// [`FilterCx::event_player`](super::FilterCx::event_player); an ability with
+/// no such player matches nothing (`EQ` false, `NE` true).
+pub const EVENT_PLAYER: u8 = 21;

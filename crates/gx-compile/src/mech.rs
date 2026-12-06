@@ -349,7 +349,9 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
                 row.mech.enchant_controller = match r {
                     Relation::You => spell::enchant::YOU,
                     Relation::Opponent => spell::enchant::OPPONENT,
-                    Relation::TargetPlayer(_) | Relation::DefendingPlayerOfSource => {
+                    Relation::TargetPlayer(_)
+                    | Relation::DefendingPlayerOfSource
+                    | Relation::EventSubject => {
                         return Err("engine:enchant filter".into());
                     }
                 };

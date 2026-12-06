@@ -618,7 +618,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     if b.targets.len() > MAX_TARGETS {
         return Err("compile:targets".into());
     }
-    row.targets = targets(&b.targets, Site::SpellTarget, st)?;
+    row.targets = xtarget::spell_targets(&b.targets, st)?;
     row.up_to = super::upto::mask(&b.targets);
     super::kicked::check(b)?;
     let r = routine::compile(b, st)?;

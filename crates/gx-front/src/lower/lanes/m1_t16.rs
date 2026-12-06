@@ -4,12 +4,15 @@
 //! | Parser kind | IR | CR |
 //! |---|---|---|
 //! | `ControlledBy(One(Target { slot: k }))` | `Filter::Controller(Relation::TargetPlayer(k))` | 115.1, 109.5 |
+//! | `ControlledBy(One(EventSubject))` | `Filter::Controller(Relation::EventSubject)` | 603.2 |
 //!
 //! The relation hook answers only for a player chosen as target slot `k`;
 //! every other player set keeps the shared lowering. `OwnedBy` does not ask
 //! the hook, so "target player owns" keeps refusing. The compile reads the
 //! relation where a routine walks a set (`gx-compile::routine::guards`); a
-//! target, static or count site refuses it by name.
+//! target, static or count site refuses it by name. "That player controls"
+//! (the triggering event's player) is read by a triggered ability's target
+//! only (`gx-compile::layout::parts::xtarget`); every other site refuses it.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
@@ -29,15 +32,17 @@ pub const HOOKS: Hooks = Hooks {
     ..Hooks::NONE
 };
 
-/// `One(Target { slot: k })` as the relation to target player `k`; `None`
-/// for every other player set.
+/// `One(Target { slot: k })` as the relation to target player `k`, and
+/// `One(EventSubject)` as the relation to the triggering event's player;
+/// `None` for every other player set.
 fn relation(v: &Value) -> Answer<Relation> {
     if kind(v) != Some("One") {
         return None;
     }
     let p = args(v);
-    if kind(p) != Some("Target") {
-        return None;
+    match kind(p) {
+        Some("Target") => Some(target_index(args(p)).map(Relation::TargetPlayer)),
+        Some("EventSubject") => Some(Ok(Relation::EventSubject)),
+        _ => None,
     }
-    Some(target_index(args(p)).map(Relation::TargetPlayer))
 }

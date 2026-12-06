@@ -3,7 +3,7 @@
 //! and its comparison with the right side.
 
 use super::{Atom, Candidate, Filter, FilterCx, atom, cmp, defender, sig, x};
-use super::{NO_DEFENDING, NO_PROTECTOR};
+use super::{NO_DEFENDING, NO_EVENT_PLAYER, NO_PROTECTOR};
 
 pub(super) fn holds(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
     let Some((v, k)) = lhs(f, a, c, cx) else {
@@ -93,6 +93,15 @@ pub(super) fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<
                 cx.defending != NO_DEFENDING
                     && (c.sig >> sig::CTL) as u8 != 0
                     && ((c.sig >> sig::CTL) as u8).trailing_zeros() == u32::from(cx.defending),
+            ),
+            1,
+        ),
+        // CR 603.2: "that player controls", the event's player.
+        atom::EVENT_PLAYER => (
+            i16::from(
+                cx.event_player != NO_EVENT_PLAYER
+                    && (c.sig >> sig::CTL) as u8 != 0
+                    && ((c.sig >> sig::CTL) as u8).trailing_zeros() == u32::from(cx.event_player),
             ),
             1,
         ),

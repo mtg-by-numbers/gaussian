@@ -74,6 +74,16 @@ pub(super) fn viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let Some(t) = trigger_of(cx, ability) else {
         return Ok(true);
     };
+    // CR 603.2, 603.3d: "that player controls" reads the event's player, which
+    // the stack object holds once put: such a target is judged there, and
+    // `stage` removes the ability when it has no legal candidate.
+    if t.effect
+        .targets
+        .iter()
+        .any(|s| s.filter.reads_event_player())
+    {
+        return Ok(true);
+    }
     if t.effect.modes > 0 {
         for m in 0..u32::from(t.effect.modes) {
             if mode_viable(cx, &t, m, u16::MAX, by)? {
