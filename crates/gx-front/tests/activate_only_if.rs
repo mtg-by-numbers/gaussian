@@ -196,3 +196,50 @@ fn a_union_of_type_and_power_lowers_and_an_untested_member_refuses() {
         Some("shape:activation limits")
     );
 }
+
+/// An `ObjectMatches` condition over `object` with `filter`, as the release
+/// writes "activate only if this is a creature".
+fn matches_cond(object: &str, filter: &str) -> String {
+    format!(r#"{{"kind":"ObjectMatches","args":{{"object":{object},"filter":{filter}}}}}"#)
+}
+
+/// CR 602.5b: "activate only if this is a creature" and "only if this
+/// creature's power is 4 or greater" test the source itself.
+#[test]
+fn a_source_condition_lowers_to_its_filter() {
+    let src = r#"{"kind":"Source"}"#;
+    let creature = r#"{"kind":"CardType","args":"Creature"}"#;
+    assert_eq!(
+        limits(&matches_cond(src, creature)).cond,
+        Some(ActCond::SourceMatches(Filter::Type(CardType::Creature)))
+    );
+    let power = r#"{"kind":"Property","args":{"property":"Power","test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":4}}}}}"#;
+    assert_eq!(
+        limits(&matches_cond(src, power)).cond,
+        Some(ActCond::SourceMatches(Filter::Compare(
+            Prop::Power,
+            Cmp::Ge,
+            Value::Fixed(4)
+        )))
+    );
+}
+
+/// Another object, or a leaf the leg does not test (a state, a counter),
+/// keeps the refusal by name.
+#[test]
+fn a_source_condition_over_another_object_or_an_untested_leaf_refuses() {
+    let creature = r#"{"kind":"CardType","args":"Creature"}"#;
+    let attached = r#"{"kind":"AttachedTo","args":{"kind":"Source"}}"#;
+    let tapped = r#"{"kind":"Tapped"}"#;
+    for c in [
+        matches_cond(attached, creature),
+        matches_cond(r#"{"kind":"Source"}"#, tapped),
+        matches_cond(r#"{"kind":"Source"}"#, r#"{"kind":"Attacking"}"#),
+    ] {
+        assert_eq!(
+            lower(&c).err().as_deref(),
+            Some("shape:activation limits"),
+            "{c}"
+        );
+    }
+}

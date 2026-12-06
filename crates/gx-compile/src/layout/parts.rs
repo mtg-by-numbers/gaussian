@@ -127,6 +127,13 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
             n: u16::from(*n),
             filter: filter::compile(f, Site::Other, st)?,
         }),
+        // CR 602.5b: the engine tests the ability's own source against the
+        // filter when the ability is offered (`n` is the mode bit alone).
+        ActCond::SourceMatches(f) => Ok(spell::Leg {
+            kind: spell::leg::REQUIRES_CONTROL,
+            n: spell::leg::SOURCE_MATCHES,
+            filter: filter::compile(f, Site::Other, st)?,
+        }),
         ActCond::LifeAtLeastAboveStart(n) => Ok(spell::Leg {
             kind: spell::leg::REQUIRES_CONTROL,
             n: spell::leg::LIFE_ABOVE_START | u16::from(*n),

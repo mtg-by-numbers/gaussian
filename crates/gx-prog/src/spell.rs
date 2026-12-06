@@ -692,6 +692,10 @@ pub mod leg {
     pub const IN_HAND: u16 = 0x1000;
     /// With [`CARDS_IN`]: the count must equal `n & 0xFF`.
     pub const EXACT: u16 = 0x0800;
+    /// Set in the `n` of a [`REQUIRES_CONTROL`] leg that tests the ability's
+    /// own source instead of counting permanents: activate only if the source
+    /// passes the leg's filter (CR 602.5b), as it is offered.
+    pub const SOURCE_MATCHES: u16 = 0x0400;
     /// Pay life equal to the number of colours in the activator's commanders'
     /// colour identity (CR 903.4, 119.4); unpayable when the activator has no
     /// commander (CR 903.4f). `n` unused.

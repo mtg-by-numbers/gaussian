@@ -21,11 +21,13 @@
 //! 602.5b, 102.1): "activate only during your turn". [`leg::CARDS_IN`] counts
 //! every card in the activator's graveyard (or hand, [`leg::IN_HAND`]): at
 //! least `n & 0xFF`, or exactly that many with [`leg::EXACT`] (CR 602.5b).
+//! [`leg::SOURCE_MATCHES`] holds while the ability's own source passes the
+//! leg's filter (CR 602.5b): "activate only if this is a creature".
 
 use gx_prog::spell::{Leg, leg};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_view::derive::Buffer;
+use gx_view::derive::{Buffer, ViewId};
 
 use super::super::super::{Ctx, GameStore};
 
@@ -33,6 +35,30 @@ use super::super::super::{Ctx, GameStore};
 /// controls at least `l.n` (at least one when `n` is 0) permanents that
 /// pass `l.filter`, stopping the walk at the count.
 pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    l: &Leg,
+) -> bool {
+    if l.n & MODES != 0 {
+        return mode(cx, seat, slot, l);
+    }
+    let need = l.n.max(1);
+    let mut have = 0u16;
+    super::each(cx, l, (seat, slot, false, None, None), |_| {
+        have += 1;
+        have < need
+    });
+    have >= need
+}
+
+/// The `n` bits that make a leg a test other than the permanent count.
+const MODES: u16 = leg::LIFE_ABOVE_START | leg::YOUR_TURN | leg::CARDS_IN | leg::SOURCE_MATCHES;
+
+/// [`holds`] for a leg with a mode bit: kept out of line, so the common count
+/// stays as short as it was.
+#[inline(never)]
+fn mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
@@ -48,13 +74,12 @@ pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if l.n & leg::CARDS_IN != 0 {
         return cards_in(cx, seat, l.n);
     }
-    let need = l.n.max(1);
-    let mut have = 0u16;
-    super::each(cx, l, (seat, slot, false, None, None), |_| {
-        have += 1;
-        have < need
-    });
-    have >= need
+    // CR 602.5b: "activate only if this is a creature": the source alone is
+    // tested, as the walk tests a permanent (it is the one the seat controls,
+    // phased in, passing the filter). A wrong engine skips the test.
+    cx.pull(ViewId::Chars).is_ok()
+        && (gx_state::mutant::on("source-matches-ignored")
+            || super::fits(cx, l, (seat, slot, false, None, None), usize::from(slot)))
 }
 
 /// Whether `seat` has at least `n & 0xFF` cards (exactly that many with
