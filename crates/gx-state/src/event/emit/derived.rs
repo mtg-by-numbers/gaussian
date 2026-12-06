@@ -1,7 +1,7 @@
 //! `derived`'s dirty bits and generations, as `emit` sees them (03, D11).
 
+use crate::event::EventKind;
 use crate::event::facet::{self, FacetSet};
-use crate::event::{Event, EventKind};
 
 mod reads;
 mod take;
@@ -129,9 +129,10 @@ const MARKS_STALE: u32 = stale_of(facet::SEAT_MARKS);
 /// the decision tag, nor its dirty bits move), `StepBegin`'s `COMBAT` only
 /// when it cleared the combat header, and `TriggerPend`'s `STACK` only when
 /// it wrote an event-group run, `Designate` and `Undesignate` of a seat's
-/// pending-return bit write `SEAT_MARKS` alone (`ev`), and a move writes
-/// `SEAT_MARKS` only when its fold changed a seat's marks (`row_marks`: a
-/// commander's pending-return bit, a draw from an empty library).
+/// pending-return bit write `SEAT_MARKS` alone, and a move writes
+/// `SEAT_MARKS` only when its fold changed a seat's marks (a commander's
+/// pending-return bit, a draw from an empty library): both are `marks`, which
+/// the fold sets.
 #[inline]
 pub(super) fn narrow(
     kind: EventKind,
@@ -139,7 +140,7 @@ pub(super) fn narrow(
     swept: bool,
     combat: bool,
     group: bool,
-    (ev, row_marks): (&Event, bool),
+    marks: bool,
 ) -> (FacetSet, u32) {
     let stale = STALES.get(kind as usize).copied().unwrap_or(u32::MAX);
     if NARROWED & kind.mask() == 0 {
@@ -150,7 +151,7 @@ pub(super) fn narrow(
         // which every move's `ZONE` already stales, so the kind's `STALES`
         // row is exact for the stripped write-set too (asserted below).
         let w = if swept { w } else { w & !facet::CONTROL };
-        return (if row_marks { w } else { w & !facet::SEAT_MARKS }, stale);
+        return (if marks { w } else { w & !facet::SEAT_MARKS }, stale);
     }
     if !combat && COND_COMBAT & kind.mask() != 0 {
         return (w & !facet::COMBAT, STEP_QUIET_STALE);
@@ -158,7 +159,7 @@ pub(super) fn narrow(
     if !group && COND_STACK & kind.mask() != 0 {
         return (w & !facet::STACK, PEND_QUIET_STALE);
     }
-    if COND_MARKS & kind.mask() != 0 && ev.marks_only() {
+    if marks && COND_MARKS & kind.mask() != 0 {
         return (facet::SEAT_MARKS, MARKS_STALE);
     }
     (w, stale)
