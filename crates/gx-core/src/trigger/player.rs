@@ -20,7 +20,9 @@ use gx_view::trig_index::{filter, flags};
 /// no player: it fires once for the whole batch (CR 603.2c), so it writes `0`.
 #[inline]
 pub(super) fn subject_byte(e: &TrigEntry, ev: &Event, x: &Match, obj_ctl: u8) -> u16 {
-    if e.flags & flags::BATCH != 0 || x.ctl & group::BATCH_CONT != 0 {
+    if (e.flags & flags::BATCH != 0 && ev.kind != K::DeclareAttacker as u8)
+        || x.ctl & group::BATCH_CONT != 0
+    {
         return 0;
     }
     // The common row: a `ZoneMove` whose subject no compiled body names (the

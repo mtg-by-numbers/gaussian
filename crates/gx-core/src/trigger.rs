@@ -32,6 +32,7 @@ use gx_view::derive::{Buffer, DeriveError, Program, PullCx, Source, ViewId};
 use gx_view::trig_index::state_seen;
 use gx_view::trig_index::{self, ABILITY_RECORD, Bits, TrigIndex, condition, filter, flags};
 mod attack;
+pub use attack::observe_batch;
 mod carry;
 mod subject;
 use subject::{event_object, subject_of};

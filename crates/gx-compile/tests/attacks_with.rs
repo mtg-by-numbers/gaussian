@@ -60,8 +60,9 @@ fn the_row_counts_the_declaration() {
         assert_eq!(row.on, On::Attacks);
         assert_eq!(row.seat, want);
         assert!(!row.batch);
+        assert_ne!(row.this & gx_prog::spell::this::BATCH, 0);
         assert_eq!(row.cond.kind, cond::COUNT);
-        assert_eq!(row.cond.cmp, cmp::EQ);
+        assert_eq!(row.cond.cmp, cmp::GE);
         assert_eq!(row.cond.value, 2);
     }
     // The minimum is the condition's value, and the attackers' filter is in
