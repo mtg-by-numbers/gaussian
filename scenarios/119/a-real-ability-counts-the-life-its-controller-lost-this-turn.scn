@@ -1,0 +1,31 @@
+# A life loss adjusts that player's life total (CR 119.3), and "the life
+# you've lost this turn" sums the controller's own losses. A real creature
+# (Oracle id d44a8f89-b9c0-4e8a-9179-baa0c448a3c9): "Sacrifice this creature:
+# You gain life equal to the life you've lost this turn." Its controller lost
+# 3; the opponent's loss of 5 does not count: it gains 3.
+scenario a-real-ability-counts-the-life-its-controller-lost-this-turn
+cites 119.3
+source cr-rule 119.3
+seats 2
+format duel
+tag history life oracle
+def "Mended Child" oracle d44a8f89-b9c0-4e8a-9179-baa0c448a3c9
+
+[setup]
+card p1 battlefield "Mended Child" as @child
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_LIFE p1 3
+p1 op LOSE_LIFE p2 5
+p1 activate @child
+p1 pass
+p2 pass
+
+[expect]
+zone @child graveyard
+life p1 20
+life p2 15
