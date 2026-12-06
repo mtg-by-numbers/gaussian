@@ -84,12 +84,13 @@ main() {
 		pending=$(git rev-parse FETCH_HEAD)
 		base=$(git merge-base "$tip" "$pending" || true)
 		carry pins.patch "the census floors" crates/gx-compile/tests/census.counts crates/gx-compile/tests/census.ids \
-			docs/hld/spec/strength.json docs/proving.md 'docs/img/proving-*.svg'
+			crates/gx-bench/tests/m1/m1.floors docs/hld/spec/strength.json docs/proving.md 'docs/img/proving-*.svg'
 		carry bench.patch "the bench baseline and pages" docs/hld/spec/bench-baseline.json docs/hld/spec/bench-manifest.json \
-			docs/bench docs/blog
+			docs/bench docs/blog docs/hld/17-wire-protocol.md docs/hld/img/17-answer.svg
 		carry coverage.patch "the coverage row" docs/hld/spec/coverage.json docs/coverage.md 'docs/img/coverage-*.svg'
 		carry analytics.patch "the analytics snapshot" docs/hld/spec/analytics.json docs/analytics.md 'docs/img/analytics-*.svg' \
-			docs/roadmap.md docs/img/roadmap.svg
+			'docs/analytics/*.md' docs/hld/img/16-ledger.svg docs/roadmap.md docs/img/roadmap.svg \
+			README.md docs/hld/16-scenarios.md docs/hld/19-analytics.md
 		carry evidence.patch "the evidence row" docs/hld/spec/evidence.json docs/compliance.md
 	fi
 	for f in pins.patch bench.patch coverage.patch analytics.patch evidence.patch; do

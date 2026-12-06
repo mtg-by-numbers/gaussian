@@ -263,5 +263,39 @@ class PinsOpen(unittest.TestCase):
         self.assertEqual(self.gh_verbs(), ["pr list", "pr create", "pr list", "pr merge"])
 
 
+class CarryCoversEveryPin(unittest.TestCase):
+    """12-06 (#3106): pins.py listed the wire-protocol page and the analytics detail pages as generated, but
+    the carry lines did not name them, so a run that carried an older bench re-pin left them stale and the
+    pull request failed `bench-pages`. Every pinned or generated path must sit under some carry line."""
+
+    def carried(self):
+        import shlex
+        with open(OPEN) as f:
+            text = f.read().replace("\\\n", " ")
+        paths = []
+        for line in text.splitlines():
+            if not line.strip().startswith("carry ") or ".patch" not in line:
+                continue
+            words = shlex.split(line.strip())
+            paths += words[3:]
+        return paths
+
+    def test_every_pin_and_generated_path_is_carried(self):
+        import fnmatch
+        sys.path.insert(0, HERE)
+        import pins
+        carried = self.carried()
+        self.assertTrue(carried)
+
+        def covered(pattern):
+            for c in carried:
+                if c == pattern or fnmatch.fnmatch(pattern, c) or pattern.startswith(c.rstrip("/") + "/"):
+                    return True
+            return False
+
+        missing = [p for p in pins.PINNED + pins.GENERATED if not covered(p)]
+        self.assertEqual(missing, [], "add these to a carry line in pins_open.sh")
+
+
 if __name__ == "__main__":
     unittest.main()
