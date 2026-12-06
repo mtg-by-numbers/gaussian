@@ -82,6 +82,7 @@ mod shield;
 pub(crate) mod targets;
 mod transform;
 pub mod untap_next;
+pub mod until;
 
 pub(crate) use guards::{
     emit_guards, emit_skips, eval_guards, host_lki, owner_needs_live_guard, patch_guards,
@@ -478,10 +479,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             return Err("compile:target read after return".into());
         }
         Effect::Move(s, Destination::LibraryShuffled) => dest::shuffled(s, alone, t, c)?,
-        Effect::Move(s, d) => {
-            let op = dest::move_op(*d, c)?;
-            each_obj(s, alone, true, t, c, |o| op.replace("{o}", o))?;
-        }
+        Effect::Move(s, d) => dest::line(s, *d, alone, c, t)?,
         Effect::AddCounters {
             on,
             counter: k,

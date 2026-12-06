@@ -89,6 +89,15 @@ impl super::Mutation {
             // M1P-19: the resolution-choice lane's wrong compiles.
             Self::M1pChoose(m) => Some(super::m1p_choose::toggle(m)),
             Self::Tokens(super::tokens::M::CountIgnored) => Some("token-copy-made-once"),
+            // The rule-wide "until" mutants (CR 610.3, 610.3b) break a real
+            // card's "exile ... until this leaves the battlefield" the same
+            // way (`gx-compile::routine::until`): no return, or no guard.
+            Self::Cr2Delayed(super::cr2_delayed::M::UntilNamedMissing) => {
+                Some("until-return-dropped")
+            }
+            Self::Effects(super::effects::M::ReturnsEvenIfSourceGone) => {
+                Some("until-exile-unguarded")
+            }
             _ => None,
         }
     }
