@@ -29,7 +29,8 @@
 #           request on auto-merge. A run that started on an older main once pushed after a newer
 #           pins pull request merged and left the bot's pull request conflicting (12-04); now a
 #           patch that does not apply to the tip, or a tip that moves before the push, pushes
-#           nothing and the next run measures again. A pull request opened with the workflow's
+#           nothing and the next run measures again. Nor while the pull request's latest gate run is
+#           in progress: each force-push restarted it, and a run per merge never let one finish (12-06). A pull request opened with the workflow's
 #           own token starts no checks, so the App's token pushes. While the repository variable
 #           GX_QUEUE_HOLD is set (tools/ci/queue.sh hold) it still pushes and opens, but does not
 #           turn auto-merge on: the next run after the release does. Nor within an hour of the last

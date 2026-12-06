@@ -54,6 +54,14 @@ main() {
 			echo "pins: #$pr is in the merge queue ($queued); not pushing over it"
 			exit 0
 		fi
+		# Every force-push restarts the pull request's gate run, and a run on each push to main (about 40 an
+		# hour) cancelled every gate run before it finished, so the pins never landed (12-06). A pull request
+		# whose latest gate run is in progress is left alone: a green pull request merges on the CI it has.
+		running=$(gh run list -R "$REPO" --workflow gate.yml --branch bot/pins --limit 1 --json status --jq '.[0].status // empty')
+		if [ -n "$running" ] && [ "$running" != "completed" ]; then
+			echo "pins: #$pr's gate run is $running; not pushing over it"
+			exit 0
+		fi
 	fi
 
 	if [ -z "${PINS_REMOTE:-}" ]; then
