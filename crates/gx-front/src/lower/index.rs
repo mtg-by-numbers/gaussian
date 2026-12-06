@@ -24,8 +24,9 @@ use crate::ogram::{Error, FaceRec, Release};
 use scan::scan_line;
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::Read;
 use std::ops::Range;
+use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -49,6 +50,10 @@ struct Entry {
 #[derive(Clone, Debug)]
 pub struct Index {
     path: PathBuf,
+    /// The cache file, held open from [`Index::open`]: another process's
+    /// eviction (`evict`) may unlink `path` at any time, and an open handle
+    /// keeps reading the same bytes (`None` for an in-memory index).
+    file: Option<Arc<File>>,
     schema: Value,
     entries: Vec<Entry>,
     by_id: BTreeMap<String, usize>,
@@ -91,6 +96,7 @@ impl Index {
         }
         Self {
             path: PathBuf::new(),
+            file: None,
             schema: Value::Null,
             entries,
             by_id,
@@ -171,7 +177,7 @@ impl Index {
         if iter.peek().is_none() {
             return Ok(Vec::new());
         }
-        let mut file = File::open(&self.path).map_err(|e| Error::Io(self.path.clone(), e))?;
+        let file = self.handle()?;
         let mut buf = Vec::new();
         let mut out = Vec::new();
         for id in iter {
@@ -179,7 +185,7 @@ impl Index {
                 .by_id
                 .get(id.as_ref())
                 .ok_or(Error::Pin("oracle id not in lowered index"))?;
-            out.push(self.read_and_judge(&mut file, &mut buf, &schema, pos)?);
+            out.push(self.read_and_judge(file, &mut buf, &schema, pos)?);
         }
         Ok(out)
     }
@@ -194,10 +200,9 @@ impl Index {
             return Ok(Some(cards[pos].clone()));
         }
         let schema = Schema::new(&self.schema).ok_or(Error::Pin("schema types"))?;
-        let mut file = File::open(&self.path).map_err(|e| Error::Io(self.path.clone(), e))?;
+        let file = self.handle()?;
         let mut buf = Vec::new();
-        self.read_and_judge(&mut file, &mut buf, &schema, pos)
-            .map(Some)
+        self.read_and_judge(file, &mut buf, &schema, pos).map(Some)
     }
 
     /// Reads, parses and lowers a single card by Oracle id, returning
@@ -209,18 +214,25 @@ impl Index {
         }
     }
 
+    fn handle(&self) -> Result<&File, Error> {
+        self.file.as_deref().ok_or_else(|| {
+            Error::Io(
+                self.path.clone(),
+                std::io::Error::from(std::io::ErrorKind::NotFound),
+            )
+        })
+    }
+
     fn read_and_judge(
         &self,
-        file: &mut File,
+        file: &File,
         buf: &mut Vec<u8>,
         schema: &Schema<'_>,
         pos: usize,
     ) -> Result<Lowered, Error> {
         let entry = &self.entries[pos];
-        file.seek(SeekFrom::Start(entry.offset))
-            .map_err(|e| Error::Io(self.path.clone(), e))?;
         buf.resize(entry.len, 0);
-        file.read_exact(buf)
+        file.read_exact_at(buf, entry.offset)
             .map_err(|e| Error::Io(self.path.clone(), e))?;
         // One entry spans all of a card's consecutive face lines (CR 712.1).
         let mut recs = Vec::new();
@@ -421,8 +433,11 @@ fn build_index(path: &Path, mut entries: Vec<Entry>, schema: &Value) -> Option<I
         by_id.entry(e.oracle_id.clone()).or_insert(i);
         by_name.entry(e.name.clone()).or_insert(i);
     }
+    // Open now, once: a later eviction of the path must not fail a lookup.
+    let file = File::open(path).ok().map(Arc::new)?;
     Some(Index {
         path: path.to_path_buf(),
+        file: Some(file),
         schema: schema.clone(),
         entries,
         by_id,
@@ -556,5 +571,38 @@ mod tests {
                 crate::json::parse(&sealed[r.start as usize..r.end as usize]).expect("json");
             assert_eq!(FaceRec::of(parsed).oracle_id, id);
         }
+    }
+}
+
+#[cfg(test)]
+mod evict_tests {
+    use super::*;
+
+    /// Another process's eviction unlinks the cache file mid-run (#2459); an
+    /// opened index keeps reading its bytes instead of failing `lower_at`.
+    #[test]
+    fn an_opened_index_survives_its_file_being_unlinked() {
+        let base = std::env::var_os("TEST_TMPDIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir);
+        let dir = base.join(format!("gx-index-evict-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        let path = dir.join("lowered-k.jsonl");
+        std::fs::write(&path, b"header\nabcdef\n").expect("write");
+        let entries = vec![Entry {
+            oracle_id: "a".into(),
+            name: "A".into(),
+            offset: 7,
+            len: 6,
+        }];
+        let idx = build_index(&path, entries, &Value::Null).expect("index");
+        std::fs::remove_file(&path).expect("evict");
+        let mut buf = vec![0u8; 6];
+        idx.handle()
+            .expect("handle")
+            .read_exact_at(&mut buf, 7)
+            .expect("read after unlink");
+        assert_eq!(buf, b"abcdef");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
