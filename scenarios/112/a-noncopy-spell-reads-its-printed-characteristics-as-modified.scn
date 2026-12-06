@@ -1,0 +1,40 @@
+# A noncopy spell's characteristics are the printed ones as modified by
+# continuous effects (CR 112.3): a creature spell on the stack shows its
+# printed power, and the same spell shows the larger power while an effect
+# from another spell is pumping it.
+scenario a-noncopy-spell-reads-its-printed-characteristics-as-modified
+cites 112.3
+source cr-rule 112.3
+seats 2
+format duel
+tag cast stack effect
+def "Field Hound" creature 2/2 cost {1}
+def "Sudden Vigor" instant cost {G} target spell effect pump +2/+2 target eot
+
+[setup]
+card p1 hand "Field Hound" as @hound
+card p1 hand "Sudden Vigor" as @vigor
+mana p1 {C}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hound
+
+[expect]
+zone @hound stack
+power @hound 2
+toughness @hound 2
+
+[actions]
+p1 cast @vigor target @hound
+p1 pass
+p2 pass
+
+[expect]
+zone @vigor graveyard
+zone @hound stack
+power @hound 4
+toughness @hound 4

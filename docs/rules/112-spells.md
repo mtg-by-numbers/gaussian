@@ -20,7 +20,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 112.1b | Casting a copy of a card makes that copy a spell | none built: no effect casts a copy of a card (`gx-core::exec::sets` marks the copy cast unbuilt, CR 707.12) | `frame` | follows; gx unbuilt: no effect casts a copy of a card (queued as PB-19a) |
 | 112.2 | Spell owner and controller; a copy's owner is the player who put it on the stack | `gx-state::store` owner and `CONTROLLER`, set by the `Cast` frame or by `gx-state::event::emit::copies` `fold_copy_stack` for a copy (owner and controller the seat that put it on the stack); scenario `a-copy-of-a-spell-is-controlled-by-the-player-who-put-it-on-the-stack` (four seats), mutant `CopyKeepsOriginalController` (`rules_r6`); a copy's owner is set but no scenario observes it | `event` | follows: copy owner per OPS.md; gx partial: a cast spell's owner and controller come from real cards, but no `gx-front` lowering emits a spell copy (`COPY_STACK_OBJECT`), so the copy's controller is proven through scenario words only (queued as RS-112-2) |
 | 112.2a | A created copy a player may cast is owned by that player | none built: no effect creates a copy of a card for a player to cast (`gx-core::exec::sets` marks the copy cast unbuilt, CR 707.12) | `op` | follows; gx unbuilt: no effect creates a castable copy of a card |
-| 112.3 | A noncopy spell's characteristics are its card's, modified by continuous effects | `gx-view::chars` from the face table | `view` | follows |
+| 112.3 | A noncopy spell's characteristics are its card's, modified by continuous effects | `gx-view::chars` from the face table; scenario `a-noncopy-spell-reads-its-printed-characteristics-as-modified`, mutant `EffectsNotApplied` (`rules_scn_107_112`) | `view` | follows |
 | 112.4 | Effects that change a permanent spell keep applying to the permanent | `gx-state::event::emit` `ZoneMove` fold re-keys the effect records scoped to the spell to the permanent's `ObjRef` across the stack-to-battlefield move (CR 400.7 exception); scenario `an-effect-on-a-creature-spell-carries-to-the-permanent` | `event` | follows |
 
 ## How the reference engines do it
@@ -38,4 +38,5 @@ Reference status is the reference engine's status for the rule; this engine's ow
 |---|---|
 | Copy a spell an opponent cast: the copy's owner and controller are the copier | 112.1a, 112.2 |
 | An effect makes a creature spell blue while on the stack; the permanent stays blue | 112.4 |
+| A creature spell shows its printed power on the stack and the larger power while a pump applies | 112.3 |
 | Cast a copy of a card from exile: it is a spell and can be countered | 112.1b, 112.2a |

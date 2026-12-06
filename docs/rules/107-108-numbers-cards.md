@@ -30,11 +30,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 107.3k | X in an activation cost | `gx-core::control::activate`: the cost's `{X}` symbols are one `leg::X_MANA`, X announced at stage 10 before any hybrid symbol (0 to the largest the activator can pay), written as the ability's `cast_x` and added once per symbol to the locked total (`gx-core::control::activate::xcost`; `scenarios/107/x-in-an-activated-cost-is-announced-and-paid.scn`, `ActivatedXDropped`); a mana ability's `{X}` refuses `engine:activated X` | `frame` | follows |
 | 107.3m-107.3n | Enters and delayed triggers read the X that was paid | `gx-state::zone` carry table keeps `cast_x`; delayed trigger record copies it | `event` | follows |
 | 107.3p | Y follows X | `gx-compile::routine` | `compile` | follows |
-| 107.4-107.4d | Mana symbols, generic, colourless, zero | `gx-prog::table` cost cells | `table` | follows |
+| 107.4-107.4d | Mana symbols, generic, colourless, zero | `gx-prog::table` cost cells; the title 107.4 is cited by scenario `mana-symbols-are-paid-by-their-own-kind-of-mana`, killed by `AnyManaPaysColour`, `ColourNotGeneric` and `ColourPaysColourless` (`cr_1a`); the title stays partial while 107.4g and 107.4h have no scenario | `table` | follows |
 | 107.4e-107.4h | Hybrid, Phyrexian, {H}, snow | `gx-core::mana` payment alternatives; in a spell's cost the `Cast` frame's announcement (`gx-core::control::cast::flex`), in an activated cost one `leg::FLEX_PIP` per symbol announced at the `Activate` frame's stage 10 and added to the locked total, a life option paid in the cost stage (`gx-core::control::activate::flex`, CR 602.2b; `scenarios/107/a-hybrid-or-phyrexian-symbol-in-an-activated-cost-is-announced.scn`, `FlexSymbolDropped`); an option is offered only while some assignment of the symbols after it, with the announced X and the rest of the cost, pays (CR 601.2h; `scenarios/107/a-hybrid-option-the-rest-cannot-pay-is-not-offered.scn`, `HybridSymbolOneColour`), the `Cast` frame's own announcement offers an option only while some assignment of the symbols after it, with the announced X and the rest of the cost, pays (`scenarios/107/a-hybrid-option-the-pool-cannot-pay-is-not-announced-for-a-spell.scn`, `CastFlexOptionUnfiltered`); a real card table serves its cards' symbols (`gx-bench::real` `Program::flex_pips`), so a spell costing only a hybrid symbol is not listed without mana (`scenarios/107/a-real-spell-costing-only-a-hybrid-symbol-needs-that-mana.scn`, `RealFlexPipsUnread`); a mana ability's or a special action's symbols are refused by name (`engine:flex pip in ability cost`) | `op` | follows |
 | 107.5 | Tap symbol | `gx-core::cost` | `op` | follows |
 | 107.6 | Untap symbol: `{Q}` untaps the source as a cost | `gx-compile::layout::parts` `untap_leg` (`spell_legs::UNTAP_SELF`; refused with `{T}` or in a mana ability); `gx-core::control::activate::costs::untap` (payable only while tapped and, for a creature, not summoning sick (302.6), paid through an `Untap` event; `scenarios/107/an-untap-cost-needs-a-tapped-source.scn`, `UntapCostDropped`) | `op` | follows; gx follows (1 scn) |
-| 107.7 | Loyalty symbols | `gx-core::cost` | `op` | follows |
+| 107.7 | Loyalty symbols | `gx-core::cost`; scenario `a-loyalty-symbol-adds-removes-or-leaves-loyalty-counters`, mutant `LoyaltyCostDropped` (`cr_60`) | `op` | follows |
 | 107.8-107.8b | Level symbols | `gx-compile::keyword` level-up statics | `compile` | unknown: not in pools |
 | 107.9-107.10 | Tombstone and type icons (no rules meaning) | none | `definition` | unknown |
 | 107.11-107.12 | Planeswalker and chaos die faces | `gx-state::rng` planar die | `op` | unknown |
@@ -85,6 +85,8 @@ xychart-beta
 | A hybrid option that leaves the rest of the cost unpayable is not offered, for either symbol or beside an announced X | 107.4e, 107.4f, 107.3k |
 | A real spell costing only a hybrid symbol is not listed with no mana | 107.4e |
 | A spell's hybrid option the pool cannot pay is not announced | 107.4e |
+| Red, green and green pay {1}{R}{G} but not {R}{R} or {1}{R}{C} | 107.4 |
+| Each of the three loyalty symbols (+2, 0, -2) adds, leaves or removes loyalty counters as the ability is activated | 107.7 |
 | X in an activated cost is announced from 0 to what can be paid, paid once per {X}, and read on resolution | 107.3k |
 | A card the opponent controls on the battlefield returns to its owner's hand | 108.3, 108.4 |
 

@@ -1,0 +1,65 @@
+# The permanent types are artifact, battle, creature, enchantment, land and
+# planeswalker (CR 110.4): a spell or card of each enters the battlefield,
+# while an instant or a sorcery resolves to the graveyard instead.
+scenario six-permanent-types-enter-and-instants-and-sorceries-do-not
+cites 110.4
+source cr-rule 110.4
+seats 2
+format duel
+tag cast resolve
+def "Moss Cub" creature 2/2 cost {0}
+def "Brass Urn" artifact cost {0}
+def "Quiet Glade" enchantment cost {0}
+def "Hollow Keep" battle defense 3 cost {0}
+def "Ash Seer" planeswalker loyalty 3 cost {0}
+def "Plain Field" land
+def "Idle Whisper" instant cost {0}
+def "Slow Whisper" sorcery cost {0}
+
+[setup]
+card p1 hand "Moss Cub" as @cub
+card p1 hand "Brass Urn" as @urn
+card p1 hand "Quiet Glade" as @glade
+card p1 hand "Hollow Keep" as @keep
+card p1 hand "Ash Seer" as @seer
+card p1 hand "Plain Field" as @field
+card p1 hand "Idle Whisper" as @idle
+card p1 hand "Slow Whisper" as @slow
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @field
+p1 cast @cub
+p1 pass
+p2 pass
+p1 cast @urn
+p1 pass
+p2 pass
+p1 cast @glade
+p1 pass
+p2 pass
+p1 cast @seer
+p1 pass
+p2 pass
+p1 cast @keep
+p1 pass
+p2 pass
+p1 cast @idle
+p1 pass
+p2 pass
+p1 cast @slow
+p1 pass
+p2 pass
+
+[expect]
+zone @field battlefield
+zone @cub battlefield
+zone @urn battlefield
+zone @glade battlefield
+zone @seer battlefield
+zone @keep battlefield
+zone @idle graveyard
+zone @slow graveyard
