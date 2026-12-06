@@ -678,7 +678,7 @@ pub fn entry_of(def: &ReplDef, source: u32, shield: u16) -> ReplEntry {
         routine: def.routine,
         affected_filter: def.affected,
         source_filter: def.source,
-        kind: def.kind as u8,
+        kind: def.kind.entry_byte(),
         qualifier: def.qualifier,
         bits_class: 0,
         reserve: 0,

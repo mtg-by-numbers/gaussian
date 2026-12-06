@@ -18,6 +18,10 @@ reserved_from = 96
 # deferred kinds keep reserved_from up to ordinary_from - 1, and ordinary_to + 1 to 127 is slack.
 ordinary_from = 104
 ordinary_to = 119
+# Internal kinds (D5): journal rows no trigger, replacement, bucket key, `emits` set or routine
+# `events` mask can name; ordinals internal_from to 255, an empty kind mask. A `[[kind]]` with
+# `internal = true` lives there and nowhere else.
+internal_from = 128
 
 [sets]
 # The full write-set of ZoneMove, owned by 03; Draw and PushSpell share it.

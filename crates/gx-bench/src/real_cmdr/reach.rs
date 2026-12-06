@@ -113,7 +113,7 @@ impl FullLog for Reach {
         if let Some(r) = self.record.as_deref_mut() {
             r.record(ev);
         }
-        let k = ev.kind & 0x7f;
+        let k = ev.kind;
         if k == K::PushSpell as u8 {
             bump(&mut self.counts.cast, ev.b as u16);
         } else if k == K::PushAbility as u8 {

@@ -15,7 +15,7 @@ const RING: usize = 4096;
 /// Event counts by kind since the first action, over a ring of row kinds.
 #[derive(Clone, Debug)]
 pub struct Counts {
-    by_kind: [u32; 128],
+    by_kind: [u32; 256],
     rows: Box<[u8]>,
     tail: u64,
     /// The last row of each kind, so a test can read a field (a cause).
@@ -25,10 +25,10 @@ pub struct Counts {
 impl Default for Counts {
     fn default() -> Self {
         Counts {
-            by_kind: [0; 128],
+            by_kind: [0; 256],
             rows: vec![0u8; RING].into_boxed_slice(),
             tail: 0,
-            last: vec![None; 128].into_boxed_slice(),
+            last: vec![None; 256].into_boxed_slice(),
         }
     }
 }
@@ -36,27 +36,24 @@ impl Default for Counts {
 impl Counts {
     /// Events of kind number `kind` kept so far.
     pub fn of(&self, kind: u8) -> u32 {
-        self.by_kind
-            .get(usize::from(kind & 0x7f))
-            .copied()
-            .unwrap_or(0)
+        self.by_kind.get(usize::from(kind)).copied().unwrap_or(0)
     }
 
     /// The last row of kind number `kind` appended (rolled back or not).
     pub fn last(&self, kind: u8) -> Option<Event> {
-        self.last.get(usize::from(kind & 0x7f)).copied().flatten()
+        self.last.get(usize::from(kind)).copied().flatten()
     }
 
     /// Forgets every row: `events` counts from the first action (16).
     pub fn clear(&mut self) {
-        self.by_kind = [0; 128];
+        self.by_kind = [0; 256];
         self.tail = 0;
         self.last.iter_mut().for_each(|l| *l = None);
     }
 
     /// Clears the count of kind number `kind` (mutation fixtures only).
     pub(super) fn clear_kind(&mut self, kind: u8) {
-        if let Some(c) = self.by_kind.get_mut(usize::from(kind & 0x7f)) {
+        if let Some(c) = self.by_kind.get_mut(usize::from(kind)) {
             *c = 0;
         }
     }
@@ -68,7 +65,7 @@ impl Counts {
 
 impl FullLog for Counts {
     fn append(&mut self, ev: &Event) {
-        let k = ev.kind & 0x7f;
+        let k = ev.kind;
         if let Some(c) = self.by_kind.get_mut(usize::from(k)) {
             *c = c.saturating_add(1);
         }

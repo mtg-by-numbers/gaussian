@@ -270,7 +270,9 @@ pub const fn zone_operand(zone: u8, position: u8) -> u16 {
     zone as u16 | (position as u16) << 8
 }
 
-/// Packs a `key` operand: event kind (below 128), `once`, and qualifier row.
+/// Packs a `key` operand: event kind (below 128), `once`, and qualifier row. An internal
+/// kind (128 up, D5) has no key slot: it fails a const build and panics at run time.
 pub const fn key_operand(kind: u8, once: bool, qualifier: u8) -> u16 {
-    (kind & 0x7F) as u16 | (once as u16) << 7 | (qualifier as u16) << 8
+    assert!(kind < 128, "an internal event kind cannot be a key (D5)");
+    kind as u16 | (once as u16) << 7 | (qualifier as u16) << 8
 }

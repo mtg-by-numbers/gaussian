@@ -170,18 +170,23 @@ def problems(root=ROOT):
     ords = [k.get("ordinal") for k in ev.get("kind", [])]
     if len(set(ords)) != len(ords):
         fails.append(f"{where}: duplicate ordinals")
-    if any(not isinstance(o, int) or not 0 <= o < 128 for o in ords):
-        fails.append(f"{where}: an ordinal outside 0 to 127")
+    if any(not isinstance(o, int) or not 0 <= o < 256 for o in ords):
+        fails.append(f"{where}: an ordinal outside 0 to 255")
     row = ev.get("row", {})
+    ifrom = row.get("internal_from", 128)
+    for k in ev.get("kind", []):
+        o = k.get("ordinal")
+        if isinstance(o, int) and bool(k.get("internal")) != (o >= ifrom):
+            fails.append(f"{where}: {k.get('name')} at {o} must be internal exactly from {ifrom} (D5)")
     lo, hi = row.get("ordinary_from", 128), row.get("ordinary_to", 127)
-    ordinary = [k for k in ev.get("kind", []) if not k.get("deferred")]
+    ordinary = [k for k in ev.get("kind", []) if not k.get("deferred") and not k.get("internal")]
     if len(ordinary) > row.get("max_used", 96):
         fails.append(f"{where}: more than {row.get('max_used', 96)} ordinary kinds (D24)")
     for k in ev.get("kind", []):
         o = k.get("ordinal")
         if not isinstance(o, int):
             continue
-        if o >= 96 and not k.get("deferred") and not lo <= o <= hi:
+        if 96 <= o < ifrom and not k.get("deferred") and not lo <= o <= hi:
             fails.append(f"{where}: {k['name']} sits in 96 to 127 outside {lo} to {hi} with no deferred group")
         if k.get("deferred") and lo <= o <= hi:
             fails.append(f"{where}: deferred {k['name']} sits in the ordinary range {lo} to {hi}")
