@@ -47,6 +47,9 @@ const CHOOSE_N_MAX: u8 = 31;
 const UPTO: u32 = 1 << 13;
 /// The seat word's zone bit: the chooser's graveyard, not their hand.
 const GRAVEYARD: u32 = 1 << 14;
+/// The seat word's set bit: only the cards a set register holds (gx-core
+/// `exec::choice`), in the chooser's graveyard.
+const AMONG_SET: u32 = 1 << 15;
 
 /// `CHOOSE_HAND`'s count word for `n` cards, `upto`, from the graveyard when
 /// `grave`.
@@ -90,8 +93,14 @@ pub(super) fn cards(x: &ChooseCards, c: &mut Compiled, t: &mut Text<'_>) -> Resu
     if t.batched {
         return Err("engine:choose cards in a batch".into());
     }
-    let ObjSet::Zone { zone, filter, .. } = &x.set else {
-        return Err("engine:choose cards set".into());
+    // CR 608.2c: "a creature card from among the cards milled this way".
+    let (zone, filter, milled) = match &x.set {
+        ObjSet::Zone { zone, filter, .. } => (*zone, filter, None),
+        ObjSet::MovedWhere(k, f) if x.player == PlayerRef::You && t.this_way.yours(*k) => {
+            (Zone::Graveyard, &**f, Some(sacrifice::moved_reg(*k, t)?))
+        }
+        ObjSet::MovedWhere(..) => return Err(sacrifice::THIS_WAY.into()),
+        _ => return Err("engine:choose cards set".into()),
     };
     let grave = match zone {
         Zone::Hand => false,
@@ -108,7 +117,10 @@ pub(super) fn cards(x: &ChooseCards, c: &mut Compiled, t: &mut Text<'_>) -> Resu
         return Err("engine:each player chooses cards".into());
     }
     let to = x.to.map(|d| set_move(d, x.n, c)).transpose()?;
-    let set_reg = sacrifice::free_set(t, "choose cards")?;
+    let set_reg = match milled {
+        Some(reg) => reg,
+        None => sacrifice::free_set(t, "choose cards")?,
+    };
     let f = filter_ref_regs(c, filter, t)?;
     let seat = player(&x.player, t)?;
     let k = t.reg()?;
@@ -120,7 +132,12 @@ pub(super) fn cards(x: &ChooseCards, c: &mut Compiled, t: &mut Text<'_>) -> Resu
     } else {
         x.n
     };
-    let word = choose_word(n, x.upto, grave);
+    let word = choose_word(n, x.upto, grave)
+        | if milled.is_some() && !crate::toggle::on("milled-choice-any-card") {
+            AMONG_SET
+        } else {
+            0
+        };
     t.lines.push(format!("ADD r{k}, {seat}, #{word}"));
     t.lines.push(format!("CHOOSE_HAND r{set_reg}, {f}, r{k}"));
     match to {

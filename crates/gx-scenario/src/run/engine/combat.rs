@@ -98,7 +98,10 @@ impl<G: Layout> Game<G> {
                     Some(Topic::Library) => 0,
                     _ => OBJECT_BASE,
                 };
-                let c = code(class::CHOOSE, base + self.live_slot(h)? as u32);
+                // A milled card is a new object in the graveyard (CR 400.7j):
+                // its handle follows the card there.
+                let slot = self.live_slot(h).or_else(|| self.follow(h))?;
+                let c = code(class::CHOOSE, base + slot as u32);
                 Some([c, c])
             }
             // A seat candidate of a mixed choice (proliferate, CR 701.34a):
