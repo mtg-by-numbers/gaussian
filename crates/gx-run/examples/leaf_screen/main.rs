@@ -16,7 +16,7 @@
 //! leaf_screen --seeds 1..10 --arms plain,played,w1.0.3.1.2,played+settle --commit SHA
 //!             [--policy hbot] [--every 25] [--sib-every 12] [--sib-max 8] [--playouts 8]
 //!             [--playout-cap 6000] [--cap 20000] [--lists DIR] [--standins true] [--out PATH]
-//!             [--signals true]
+//!             [--signals true] [--playout-policy NAME] [--search ARM[,ARM...]]
 //! ```
 //!
 //! No log is read: a game is a pure function of its decks, its seed and its
@@ -39,7 +39,14 @@
 //! redeal), the candidate applied, and the policy playing to the end. The r-th
 //! world is the same for every candidate of a point, so two candidates are
 //! compared under the same hidden cards and the same draws. The playouts are
-//! labels, never a seat's input.
+//! labels, never a seat's input. `--playout-policy` names the policy that
+//! plays the playouts (by default `--policy`; the game itself and every
+//! `+settle` arm keep `--policy`).
+//!
+//! `--search ARM` (a `pair` search arm name, several by comma) runs that
+//! search at each sibling point for the answering seat and writes its choice
+//! and that choice's truth beside the leaf arms (see `search`); with neither
+//! flag the rows are what they were.
 //!
 //! An arm is `plain`, `played` or a weight row `w<life>.<hand>.<permanents>.
 //! <stats>.<commander>` (as `pair`'s suffix), optionally `+settle`: the policy
@@ -55,13 +62,14 @@
 gx_alloc::install!();
 
 mod metrics;
+mod search;
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use game::{Live, N, Tables};
-use gx_core::control::DecisionKind;
+use gx_core::control::Decision;
 use gx_core::legal::{class, class_of};
 use gx_policy::seed;
 use gx_run::pair::{arm, game, search_arm, stats};
@@ -84,13 +92,15 @@ const USAGE: &str = "\
 usage: leaf_screen --seeds A..B --arms ARM[,ARM...] --commit SHA
                    [--policy NAME] [--every N] [--sib-every N] [--sib-max N] [--playouts R]
                    [--playout-cap N] [--cap N] [--lists DIR] [--standins true] [--out PATH]
-                   [--signals true]
+                   [--signals true] [--playout-policy NAME] [--search ARM[,ARM...]]
 
   --arms      plain, played or w<life>.<hand>.<permanents>.<stats>.<commander>, each optionally +settle
   --policy    the policy at every seat and in every playout (hbot)
   --every     a calibration row every N decisions (25)
   --sib-every a sibling row every N searched points (12); --sib-max a game (8)
-  --playouts  worlds played out from each candidate (8), capped at --playout-cap decisions (6000)";
+  --playouts  worlds played out from each candidate (8), capped at --playout-cap decisions (6000)
+  --playout-policy  the policy that plays the playouts (--policy)
+  --search    pair search arms (search-tree-25, ...) asked at each sibling point (none)";
 
 /// One leaf formula to screen.
 #[derive(Clone, Debug, PartialEq)]
@@ -142,6 +152,16 @@ struct Args {
     standins: bool,
     signals: bool,
     out: Option<PathBuf>,
+    /// `--playout-policy`; `None` plays the playouts with `policy`.
+    playout_policy: Option<String>,
+    search: Vec<search::Spec>,
+}
+
+impl Args {
+    /// The policy that plays the truth playouts.
+    fn playout(&self) -> &str {
+        self.playout_policy.as_deref().unwrap_or(&self.policy)
+    }
 }
 
 fn count<T: std::str::FromStr>(flag: &str, value: &str) -> Result<T, String> {
@@ -166,6 +186,8 @@ fn parse(args: &[String]) -> Result<Args, String> {
         standins: false,
         signals: false,
         out: None,
+        playout_policy: None,
+        search: Vec::new(),
     };
     let mut seeds = None;
     let mut i = 0;
@@ -198,6 +220,13 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--standins" => a.standins = value == "true",
             "--signals" => a.signals = value == "true",
             "--out" => a.out = Some(PathBuf::from(value)),
+            "--playout-policy" => a.playout_policy = Some(value.clone()),
+            "--search" => {
+                a.search = value
+                    .split(',')
+                    .map(search::spec)
+                    .collect::<Result<_, _>>()?;
+            }
             other => return Err(format!("{other}: not an option\n{USAGE}")),
         }
         i += 2;
@@ -226,10 +255,14 @@ fn out_path(a: &Args) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// Four fresh arms of the screen's policy, reset for `seed`.
-fn policies<'p>(a: &Args, t: &'p Tables, seed: u64) -> Result<[Box<dyn arm::Arm + 'p>; N], String> {
+/// Four fresh arms of policy `name`, reset for `seed`.
+fn policies<'p>(
+    name: &str,
+    t: &'p Tables,
+    seed: u64,
+) -> Result<[Box<dyn arm::Arm + 'p>; N], String> {
     let policies = gx_policy::Policies::builtin();
-    let mut arms = arm::table(&policies, &a.policy, &a.policy, 0, &t.book, &t.facts)?;
+    let mut arms = arm::table(&policies, name, name, 0, &t.book, &t.facts)?;
     for (s, p) in arms.iter_mut().enumerate() {
         p.reset(seed, s as u8);
     }
@@ -243,7 +276,7 @@ fn copy_of(a: &Args, t: &Tables, seed: u64, live: &Live, settle: bool) -> Live {
     let mut copy = live.fork();
     if settle
         && !copy.over
-        && let Ok(mut pols) = policies(a, t, seed)
+        && let Ok(mut pols) = policies(&a.policy, t, seed)
     {
         for _ in 0..SETTLE_CAP {
             if copy.g.zone_slots(zone::stack(N)).is_empty() {
@@ -317,12 +350,12 @@ fn candidates(codes: &[u32], base: u16) -> Vec<u16> {
 /// over `--playouts` worlds. A world is the position redealt by what that seat
 /// may know (`gx_search::determinise`, the search's own worlds), so the mean is
 /// over the cards the seat cannot see; in each world every candidate is applied
-/// to a copy and the policy plays the copy to the end. The r-th world is the
+/// to a copy and `--playout-policy` plays the copy to the end. The r-th world is the
 /// same for every candidate, so two candidates are compared under the same
 /// hidden cards and the same draws. A world the redeal refuses, one whose
 /// legal list is not the position's, and a playout that stalls are left out;
-/// `None` when a candidate has no playout left.
-fn truths(a: &Args, t: &Tables, seed: u64, live: &mut Live, cands: &[u16]) -> Option<Vec<f64>> {
+/// a candidate's entry is `None` when it has no playout left.
+fn truths(a: &Args, t: &Tables, seed: u64, live: &mut Live, cands: &[u16]) -> Vec<Option<f64>> {
     let seat = usize::from(live.dec.answerer);
     let listed = live.codes(t);
     let mut redeal = Redeal::new();
@@ -343,8 +376,8 @@ fn truths(a: &Args, t: &Tables, seed: u64, live: &mut Live, cands: &[u16]) -> Op
         }
         for (c, &i) in cands.iter().enumerate() {
             let mut game = world.fork();
-            let Ok(mut pols) = policies(a, t, seed) else {
-                return None;
+            let Ok(mut pols) = policies(a.playout(), t, seed) else {
+                return vec![None; cands.len()];
             };
             let mut ok = game.apply(t, i).is_ok();
             let limit = game.decisions + a.playout_cap;
@@ -382,6 +415,10 @@ fn list(v: &[f64]) -> String {
     format!("[{}]", parts.join(","))
 }
 
+/// A search arm's pick at a sibling row: the candidates' truths, the chosen
+/// edge's truth, whether that edge is outside the candidates.
+type Pick = (Vec<f64>, Option<f64>, bool);
+
 /// One seed: its rows appended to `rows`, its sums added to `sums`. `Err` is
 /// a stalled game, with its reason; its rows are dropped.
 fn screen(
@@ -390,14 +427,16 @@ fn screen(
     seed: u64,
     rows: &mut String,
     sums: &mut [Sums],
+    arms: &mut [search::Searcher<'_>],
 ) -> Result<(), String> {
-    let mut pols = policies(a, t, seed)?;
+    let mut pols = policies(&a.policy, t, seed)?;
     let mut live = Live::begin(t, seed)?;
     let mut text = String::new();
     // Calibration rows wait for the outcome: (decision, per-arm shares).
     let mut cal: Vec<(u64, Vec<[f64; N]>)> = Vec::new();
     let mut sib: Vec<Vec<(Vec<f64>, Vec<f64>)>> = vec![Vec::new(); a.arms.len()];
-    let mut prev: Option<(DecisionKind, u8, u16)> = None;
+    let mut picks: Vec<Vec<Pick>> = vec![Vec::new(); arms.len()];
+    let mut prev: Option<Decision> = None;
     let (mut points, mut taken) = (0u64, 0u32);
     while live.decisions < a.cap {
         let codes = live.codes(t);
@@ -417,14 +456,26 @@ fn screen(
         }
         let seat = usize::from(live.dec.answerer);
         let base = live.ask(t, seed, &mut *pols[seat], &codes);
-        let is_point = searched(&live.dec, prev);
-        prev = Some((live.dec.kind, live.dec.answerer, live.dec.frame));
-        if is_point {
+        let last = prev.replace(live.dec);
+        if searched(&live.dec, last.map(|p| (p.kind, p.answerer, p.frame))) {
             points += 1;
             let cands = candidates(&codes, base);
             if points.is_multiple_of(a.sib_every) && taken < a.sib_max && cands.len() >= 2 {
                 taken += 1;
-                let truths = truths(a, t, seed, &mut live, &cands).unwrap_or_default();
+                // Each search arm's choice; one outside the candidates is
+                // played out as an extra edge after them.
+                let choices: Vec<u16> = arms
+                    .iter_mut()
+                    .map(|s| s.choose(t, seed, &live, last.as_ref(), &codes))
+                    .collect();
+                let (at, extra) = search::place(&cands, &choices);
+                let edges: Vec<u16> = cands.iter().chain(&extra).copied().collect();
+                let all = truths(a, t, seed, &mut live, &edges);
+                let truths: Vec<f64> = all[..cands.len()]
+                    .iter()
+                    .copied()
+                    .collect::<Option<_>>()
+                    .unwrap_or_default();
                 let mut preds: Vec<Vec<f64>> = vec![Vec::new(); a.arms.len()];
                 let mut stacked = 0u32;
                 for &i in &cands {
@@ -449,6 +500,16 @@ fn screen(
                     for (k, spec) in a.arms.iter().enumerate() {
                         let _ = write!(text, ",\"{}\":{}", spec.name, list(&preds[k]));
                         sib[k].push((preds[k].clone(), truths.clone()));
+                    }
+                    for (k, s) in arms.iter().enumerate() {
+                        let v = all[at[k]];
+                        let shown = v.map_or_else(|| "null".to_owned(), |x| format!("{x:.6}"));
+                        let _ = write!(
+                            text,
+                            ",\"{}\":{{\"i\":{},\"v\":{shown}}}",
+                            s.spec.name, at[k]
+                        );
+                        picks[k].push((truths.clone(), v, at[k] >= cands.len()));
                     }
                     text.push_str("}\n");
                 }
@@ -495,6 +556,11 @@ fn screen(
             sums[k].spread.add(hi - lo);
         }
     }
+    for (s, p) in arms.iter_mut().zip(&picks) {
+        for (truth, v, outside) in p {
+            s.sums.add(truth, *v, *outside);
+        }
+    }
     rows.push_str(&text);
     Ok(())
 }
@@ -511,20 +577,31 @@ fn run(a: &Args) -> Result<(), String> {
     };
     let mut rows = String::new();
     let mut sums = vec![Sums::default(); a.arms.len()];
+    if a.playout_policy.is_some() {
+        // A name the registry lacks is refused here, not as a silent row loss.
+        policies(a.playout(), &t, a.seeds.0)?;
+    }
+    let mut arms: Vec<search::Searcher<'_>> = a
+        .search
+        .iter()
+        .map(|s| search::Searcher::new(s, &t))
+        .collect();
     let mut stalled = 0u32;
     for seed in a.seeds.0..=a.seeds.1 {
-        if let Err(why) = screen(a, &t, seed, &mut rows, &mut sums) {
+        if let Err(why) = screen(a, &t, seed, &mut rows, &mut sums, &mut arms) {
             eprintln!("leaf_screen: seed {seed}: excluded, {why}");
             stalled += 1;
         }
     }
     // The last row says what was run; the measures are recomputed from the
     // rows by whatever merges several runs.
-    let _ = writeln!(
+    let _ = write!(
         rows,
-        "{{\"t\":\"summary\",\"commit\":\"{}\",\"policy\":\"{}\",\"seeds\":[{},{}],\"stalled\":{stalled}}}",
+        "{{\"t\":\"summary\",\"commit\":\"{}\",\"policy\":\"{}\",\"seeds\":[{},{}],\"stalled\":{stalled}",
         a.commit, a.policy, a.seeds.0, a.seeds.1
     );
+    rows.push_str(&search::summary(a.playout_policy.as_deref(), &a.search));
+    rows.push_str("}\n");
     for (spec, s) in a.arms.iter().zip(&sums) {
         println!(
             "leaf_screen: {}: {} positions, brier {} (equal shares 0.75), log loss {} (ln 4 = 1.3863); {} points, top-1 {}, regret {}, tau {}, spread {}",
@@ -538,6 +615,9 @@ fn run(a: &Args) -> Result<(), String> {
             show(&s.tau),
             show(&s.spread)
         );
+    }
+    for s in &arms {
+        println!("leaf_screen: {}: {}", s.spec.name, s.sums.line());
     }
     let path = out_path(a)?;
     if let Some(parent) = path.parent() {
