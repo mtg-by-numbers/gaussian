@@ -1,0 +1,70 @@
+# For a modal spell, modes are chosen before targets; when an effect lets a
+# player choose new targets for a copy of that modal spell, the mode cannot
+# be changed (CR 115.8). A modal spell (mode 0: destroy target creature;
+# mode 1: target creature's controller doesn't matter and caster gains 5 life)
+# is cast in mode 0 targeting @cub1, then copied; the copy asks immediately
+# for a new target without offering a mode choice, is retargeted to @cub2, and
+# both copy and original resolve in mode 0.
+scenario a-modal-spell-targets-only-its-chosen-mode-and-retargeting-keeps-it
+cites 115.8
+source cr-rule 115.8
+seats 2
+format duel
+tag cast modes target copy
+def "Moss Cub" creature 2/2
+def "Twin Choice" instant cost {R} modes 2 target creature does "MODE r1; EQ r2, r1, #1; JUMP_IF r2, #5; GAIN_LIFE ctx.controller, #5; RET; DESTROY r0; RET"
+def "Echo Rite" instant cost {U} target spell does "COPY_STACK_OBJECT r1, r0, ctx.controller; RET"
+
+[setup]
+card p1 hand "Twin Choice" as @choice
+card p1 hand "Echo Rite" as @echo
+card p2 battlefield "Moss Cub" as @cub1
+card p2 battlefield "Moss Cub" as @cub2
+mana p1 {R}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @choice
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+
+[actions]
+p1 choose 0
+
+[expect]
+decision p1 choose
+offered target @cub1
+offered target @cub2
+
+[actions]
+p1 choose target @cub1
+p1 cast @echo target @choice
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered target @cub1
+offered target @cub2
+not-offered mode 0
+not-offered mode 1
+
+[actions]
+p1 choose target @cub2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @cub1 graveyard
+zone @cub2 graveyard
+life p1 20
+zone @choice graveyard
+zone @echo graveyard

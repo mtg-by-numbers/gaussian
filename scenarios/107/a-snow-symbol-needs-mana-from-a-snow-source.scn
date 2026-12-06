@@ -1,0 +1,41 @@
+# The snow mana symbol {S} can be paid only with one mana produced by a snow
+# source (CR 107.4h). With one non-snow green mana in the pool, a {S} spell is
+# not castable; after adding one snow green mana (type green, attributes
+# GENERIC | SNOW = 0x3, count 1 -> 0x00013400 = 78848), the spell is castable
+# and spends that snow mana, leaving the non-snow mana behind.
+scenario a-snow-symbol-needs-mana-from-a-snow-source
+cites 107.4h
+source cr-rule 107.4h
+seats 2
+format duel
+tag mana cast
+def "Frost Spark" instant cost {S} target player does "LOSE_LIFE r0, #2; RET"
+
+[setup]
+card p1 hand "Frost Spark" as @frost
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @frost
+pool p1 1
+
+[actions]
+p1 op ADD_MANA p1 78848
+
+[expect]
+castable @frost
+pool p1 2
+
+[actions]
+p1 cast @frost target p2
+p1 pass
+p2 pass
+
+[expect]
+zone @frost graveyard
+life p2 18
+pool p1 1

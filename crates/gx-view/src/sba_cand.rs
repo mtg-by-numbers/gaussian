@@ -310,6 +310,11 @@ pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u
     };
     let types = chars::types(&e);
     let mut b = 0u32;
+    // CR 110.4c: a permanent that loses all its permanent types stays a
+    // permanent; engine point puts it into its owner's graveyard instead.
+    if gx_state::mutant::on("typeless-permanent-leaves") && types & ty::PERMANENT == 0 {
+        b |= 1 << obj::TOUGHNESS;
+    }
     // CR 702.12b: lethal and deathtouch damage destroy, which an
     // indestructible permanent ignores; 0 toughness is no destroy (704.5f).
     let indestructible = chars::has(&e, chars::kw::INDESTRUCTIBLE);

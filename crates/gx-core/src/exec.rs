@@ -407,9 +407,10 @@ impl<'w> Exec<'w> {
                     // the last-known row it holds (zero when it holds none).
                     match live(g, o) {
                         Some(si) => counters_on(g, si, id as u8),
-                        None => {
-                            crate::act::held_lki_counters(g, self.group, o, id as u8).unwrap_or(0)
-                        }
+                        None => crate::act::held_lki_counters(g, self.group, o, id as u8)
+                            .unwrap_or_else(|| {
+                                u32::from(gx_state::mutant::on("undetermined-count-is-one"))
+                            }),
                     }
                 };
                 self.set(a, n);
