@@ -143,13 +143,15 @@ class Verbs(unittest.TestCase):
             rc = e.main(["append", "--commit", "c" * 40, "--date", "2026-12-06T10:00:00Z"], root=self.root)
             self.assertEqual(rc, 0)
             self.assertEqual(e.main(["--check"], root=self.root), 0)
-        doc = json.load(open(os.path.join(self.root, e.DATA_REL)))
+        with open(os.path.join(self.root, e.DATA_REL)) as f:
+            doc = json.load(f)
         r = doc["rows"][0]
         self.assertEqual(r["ledger"], {"proven": 2, "ids": 4})
         self.assertEqual(r["census"], {"cards": 300, "compiled": 150})
         self.assertIsNone(r["mutants"])
         self.assertEqual(sorted(r["bench"]["rows"]), ["l@4", "t@4", "x@4"])
-        page = open(os.path.join(self.root, e.PAGE_REL)).read()
+        with open(os.path.join(self.root, e.PAGE_REL)) as f:
+            page = f.read()
         self.assertIn("2 of 4 (50.0%)", page)
         self.assertIn("150 compiled", page)
 
