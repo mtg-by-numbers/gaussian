@@ -172,6 +172,10 @@ pub mod routine {
     /// the library shuffled after it (`0`; `1`: the object revealed first), or
     /// the entering object tapped (`2`).
     pub const ZONE_REPL: u8 = 12;
+    /// A discard of a card with madness (CR 702.35a): the move goes to exile
+    /// instead, and gx-core `replace` marks the exiled card so its madness
+    /// trigger pends (`trigger::madness`). `arg` is unused.
+    pub const MADNESS: u8 = 13;
     /// "All" for [`PREVENT`].
     pub const ALL: u16 = 0xFFF;
 
@@ -306,6 +310,9 @@ pub mod qual {
     /// flag is clear (M1P-8a, `gx-core::replace::damage_amount`). Like
     /// [`COMBAT`] it has no cause row.
     pub const NONCOMBAT: u8 = 7;
+    /// Cause `Discard` only, any zones: "if a player would discard this card"
+    /// (CR 701.9a, 702.35a).
+    pub const DISCARDED: u8 = 8;
 
     const CREATE: u32 = 1 << Cause::Create as u32;
     /// Each row's causes; every row takes any from-zone and to-zone. A
@@ -322,7 +329,11 @@ pub mod qual {
     /// row, [`COMBAT`] or [`WON`], is no cause row: the probe reads the
     /// event).
     pub fn row(q: u8) -> Option<Row> {
-        let causes = *CAUSES.get(usize::from(q.checked_sub(1)?))?;
+        let causes = if q == DISCARDED {
+            1 << Cause::Discard as u32
+        } else {
+            *CAUSES.get(usize::from(q.checked_sub(1)?))?
+        };
         let (from, to) = (ALL, ALL);
         Some(Row { causes, from, to })
     }

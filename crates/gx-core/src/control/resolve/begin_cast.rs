@@ -80,6 +80,8 @@ pub(super) fn begin_cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         cast::begin_new_targets(cx, ctl, card)?;
     } else if flags & cast_flag::TRANSFORMED != 0 {
         cast::begin_resolving_transformed(cx, ctl, card, free)?;
+    } else if flags & cast_flag::MADNESS != 0 {
+        cast::begin_resolving_madness(cx, ctl, card, face, mode)?;
     } else {
         cast::begin_resolving_as(cx, ctl, card, free, face, mode)?;
     }

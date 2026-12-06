@@ -83,6 +83,7 @@ pub const fn is_inherent(ability: u16) -> bool {
             | RING_EOC_SAC
             | UNEARTH_EXILE
             | super::siege::SIEGE_DEFEAT
+            | super::madness::MADNESS
     ) || matches!(
         ability & STEAL_MASK,
         MONARCH_STEAL_BASE | INITIATIVE_STEAL_BASE

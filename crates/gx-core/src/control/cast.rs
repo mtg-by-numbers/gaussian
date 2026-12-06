@@ -82,7 +82,8 @@ mod resolving;
 pub use begin::{Ready, begin, open, prepare, push_spell};
 use candidates::listed;
 pub use resolving::{
-    begin_new_targets, begin_resolving, begin_resolving_as, begin_resolving_transformed, flag,
+    begin_new_targets, begin_resolving, begin_resolving_as, begin_resolving_madness,
+    begin_resolving_transformed, flag,
 };
 
 pub(super) use walk::SlotWalk;
