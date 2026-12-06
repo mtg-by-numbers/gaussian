@@ -283,6 +283,22 @@ kit passes `Uniform` and a model registered from a test crate (`tests/kit.rs`), 
 planted faults by name: a read past the row counts, a batch row unlike its observation
 alone, shares one short of the pot, and a share moved to the viewer's row.
 
+### Net tools
+
+Two commands read the net track's formats for a person or a trainer outside the tree, each
+refusal printed by its Rust name. `cargo run -p gx-infer --example gxnet --` (`gx_infer::tool`):
+`inspect FILE` prints the fixed part, the section table, the header, the heads, the layers and
+`GOLD`, then whether `load` builds it (`Format(..)`, `Digest`, `Encoder(..)`, `Arch`, `Head`,
+`Shape`); `kit FILE` runs the model kit and prints each fixed observation's row counts and the
+FNV-1a 64 digests of its state cells, option cells and outputs (a failure as `kit: failed
+<Check>`), the numbers another language's reader reproduces; `uniform SEATS FILE [ENCODER]`
+writes a `Uniform` net with its `GOLD` section. `tool::run` takes the encoder and
+architecture registries, so a crate with its own wraps the same command.
+`cargo run -p gx-log --example gxgame -- inspect FILE` (`gx_log::game::inspect`) prints a
+`gxgame/1` record's identity (commit, cards, source, cap, each seat's arm and deck digest), its
+games by end, decisions, turn hashes, bytes a game and a torn tail (`Format`, `Major`,
+`Header`, `Frame(n)`).
+
 ## LLD
 
 | Measure | Value |

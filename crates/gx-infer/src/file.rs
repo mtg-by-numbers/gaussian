@@ -415,6 +415,38 @@ fn fixed(b: &[u8]) -> Result<(bool, usize), LoadError> {
     Ok((exact, data))
 }
 
+/// One entry of a file's section table.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Section {
+    /// Its tag.
+    pub tag: [u8; 4],
+    /// Its flags (bit 0 critical).
+    pub flags: u16,
+    /// Its body's bytes.
+    pub len: u32,
+}
+
+/// The minor, the numeric class (exact or not) and the section table of
+/// `b`, once the fixed part and the digest pass: what an inspection prints
+/// before any section is read (`gx_infer::tool`).
+pub fn table(b: &[u8]) -> Result<(u16, bool, Vec<Section>), LoadError> {
+    let (exact, data) = fixed(b)?;
+    let minor = u16::from_le_bytes([b[8], b[9]]);
+    let mut r = Rd {
+        b: &b[FIXED..data],
+        tag: *b"    ",
+    };
+    let n = r.u16()?;
+    let mut v = Vec::with_capacity(usize::from(n));
+    for _ in 0..n {
+        let (tag, flags, len) = (r.arr::<4>()?, r.u16()?, r.u32()?);
+        r.tag = tag;
+        r.take(len as usize)?;
+        v.push(Section { tag, flags, len });
+    }
+    Ok((minor, exact, v))
+}
+
 /// Reads `b` up to the architecture: every check but the architecture's
 /// own, and the encoder's schema it names.
 pub fn read<'a, 'r>(

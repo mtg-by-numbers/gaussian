@@ -373,3 +373,42 @@ impl Header {
         }
     }
 }
+
+/// What the `gxgame` command prints of a file (`examples/gxgame.rs`): its
+/// identity, its games by end, decisions, turn hashes and bytes a game, and
+/// a torn tail; or the refusal, by name.
+pub fn inspect(bytes: &[u8]) -> Result<String, Refused> {
+    let r = read(bytes)?;
+    let h = &r.header;
+    let minor = bytes
+        .get(8..10)
+        .map_or(0, |m| u16::from_le_bytes([m[0], m[1]]));
+    let mut out = format!(
+        "gxgame/{MAJOR}.{minor}, commit {}, cards {}, source {}, cap {}\n",
+        h.commit, h.cards, h.source, h.cap
+    );
+    for (s, (arm, deck)) in h.arms.iter().zip(&h.decks).enumerate() {
+        out += &format!("seat {s}: arm {arm}, deck {deck:#018x}\n");
+    }
+    let ends = |e: End| r.games.iter().filter(|g| g.end == e).count();
+    let decisions: usize = r.games.iter().map(|g| g.choices.len()).sum();
+    let marks: usize = r.games.iter().map(|g| g.marks.len()).sum();
+    out += &format!(
+        "{} games (over {}, capped {}, stalled {}), {decisions} decisions, {marks} turn hashes\n",
+        r.games.len(),
+        ends(End::Over),
+        ends(End::Capped),
+        ends(End::Stalled)
+    );
+    let mut head = Vec::new();
+    header(h, &mut head);
+    let body = bytes.len() - head.len() - r.torn;
+    let each = body.checked_div(r.games.len()).unwrap_or(0);
+    out += &format!(
+        "{} bytes: header {}, games {body} ({each} a game), torn tail {}",
+        bytes.len(),
+        head.len(),
+        r.torn
+    );
+    Ok(out)
+}
