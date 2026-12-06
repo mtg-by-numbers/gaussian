@@ -232,13 +232,18 @@ func newTestCanonGame(nDealt int) (*canonGame, *bytes.Buffer) {
 		dealt[i] = xcanon.DealtRef(0, uint8(i))
 	}
 	var buf bytes.Buffer
+	// A real engine always owns a generator, and Clone (the trigger-order
+	// planner's first step) copies it, so build the shell through rules.New
+	// and then swap in the hand-set game and log.
+	e := rules.New(rules.Config{Names: []string{"p0", "p1"}, Seed: 1})
+	e.G, e.L = g, events.NewLog(1)
 	pol := []xcanon.CanonPolicy{xcanon.NewCanonFixed(), xcanon.NewCanonFixed()}
 	for s := range pol {
 		pol[s].Reset(1, uint8(s))
 	}
 	c := &canonGame{
 		deal:    &canonDeal{nDealt: nDealt, dealt: dealt},
-		e:       &rules.Engine{G: g, L: events.NewLog(1)},
+		e:       e,
 		game:    0,
 		seed:    1,
 		pol:     pol,
