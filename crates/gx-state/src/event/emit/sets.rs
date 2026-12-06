@@ -266,11 +266,17 @@ impl<B: MarkOps> Regions<'_, B> {
             };
             let mut old = [false; MAX_SHUFFLE];
             for (p, o) in old.iter_mut().enumerate().take(len) {
-                *o = has(self, self.order[start + p] as usize);
+                let Some(&si) = self.order.get(start + p) else {
+                    return Err(EmitError::BadOperand(K::Shuffle));
+                };
+                *o = has(self, si as usize);
             }
-            for p in 0..len {
-                let si = self.order[start + p] as usize;
-                let want = !drop && old[order[p] as usize];
+            for (p, &from) in order.iter().enumerate().take(len) {
+                let Some(&si) = self.order.get(start + p) else {
+                    return Err(EmitError::BadOperand(K::Shuffle));
+                };
+                let si = si as usize;
+                let want = !drop && old.get(from as usize).copied().unwrap_or(false);
                 if want == has(self, si) {
                     continue;
                 }
