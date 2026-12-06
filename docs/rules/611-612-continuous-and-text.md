@@ -9,13 +9,7 @@ Mechanism: [continuous effects and layers](../hld/06-layers.md). Terms:
 
 ## Mechanism
 
-```mermaid
-flowchart LR
-  IR[IR rules word] --> TS[compile tags slot]
-  E3[layer-3 entry] --> TM[(text map)]
-  TS --> X[exec reads slot]
-  TM --> X
-```
+![Flow for CR 611 from IR rules word to exec reads slot: 5 boxes, coloured steps, decisions and stores.](img/611-612-continuous-and-text-1.svg)
 
 A word with a rules role (a colour, a basic land type, a creature type, a name)
 compiles to a text-slot operand in its routine or filter. A layer-3 entry replaces

@@ -11,16 +11,7 @@ seat-level variant zones. Terms: [glossary](../glossary.md).
 
 ## Mechanism
 
-```mermaid
-flowchart LR
-  V[VOTE op] --> CF[Choose frame:<br/>each player in APNAP order 701.38a]
-  CF --> TALLY[ChoiceMade per vote, tally in frame registers]
-  TALLY --> BR[branch ops per result]
-  T[TRANSFORM op] --> G{guards: has a back face,<br/>not instant or sorcery face,<br/>not transformed since stacked}
-  G -- pass --> SF[SetFace event: face byte, same object]
-  G -- fail --> NO[nothing happens]
-  MF[MANIFEST op] --> FD[ZoneMove to battlefield face down:<br/>2/2 face-down chars]
-```
+![Flow for CR 701 from VOTE op to ZoneMove to battlefield face down: 2/2 face-down chars: 10 boxes, coloured steps, decisions and stores.](img/701-choices-and-faces-1.svg)
 
 | Facet | Read | Written |
 |---|---|---|

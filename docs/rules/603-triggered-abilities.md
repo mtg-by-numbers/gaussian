@@ -66,17 +66,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "CR 603: rule ids (of 48) each engine's source names"
-  x-axis ["gorge rows", "phase.rs cites", "XMage cites", "Forge cites"]
-  y-axis "rule ids" 0 --> 48
-  bar [47, 38, 20, 7]
-```
+![CR 603: rule ids (of 48) each engine's source names: gorge rows 47, phase.rs cites 38, XMage cites 20, Forge cites 7.](img/603-triggered-abilities-1.svg)
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | [`checkTriggersNow`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/trigger_match.go#L1037), [`putTriggersOnStack`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/trigger_queue.go#L101) | follows 27, partial 8, deviates 1, not-impl 1, unknown 10 | Coverage rows; look-back walks an observer over a pre-departure copy of the game. 603.10d deviates; 603.10e unimplemented. |
+| gorge | [`checkTriggersNow`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/trigger_match.go#L1037), [`putTriggersOnStack`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/trigger_queue.go#L101) | follows 29 of 47, partial 8, deviates 1, unknown 9 | Coverage rows; look-back walks an observer over a pre-departure copy of the game. 603.10d deviates; 603.10e unimplemented. |
 | Forge | [`TriggerHandler.canRunTrigger`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/trigger/TriggerHandler.java#L384), [`MagicStack.addAllTriggeredAbilitiesToStack`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/zone/MagicStack.java#L825) | 603.3b correct; 603.8 correct; others not established | Players taken in turn order from the active player each order their own triggers. An `Always` (state) trigger already on the stack does not trigger again. |
 | XMage | [`TriggeredAbilities.checkTrigger`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/TriggeredAbilities.java#L220), [`TriggeredAbilityImpl`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/TriggeredAbilityImpl.java#L260) | 603.4 correct; 603.3b correct; 603.10a partial | The intervening "if" is checked at trigger and at resolution. Leaves-the-battlefield triggers read the battlefield LKI for controller and face-down status; other look-back kinds are per-ability code. |
 | phase.rs | [`candidates_for_event`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/trigger_index.rs#L1215) | not established beyond the index | The index is sound by over-approximation; its comment records a stale-entry defect contained only on the trigger path. |

@@ -12,18 +12,7 @@ return fails if the object became a new object. Mechanisms:
 
 ## Mechanism
 
-```mermaid
-sequenceDiagram
-  participant R as Resolve frame
-  participant A as act
-  participant S as store
-  participant T as trigger
-  R->>A: EXILE_UNTIL op
-  A->>S: ZoneMove to exile
-  A->>S: DelayedAdd record
-  S->>T: source leaves
-  T->>S: ZoneMove back
-```
+![Sequence of calls for CR 609 between Resolve frame, act, store, trigger.](img/609-610-effects-1.svg)
 
 The delayed record waits for the source's `ZoneMove` off the battlefield and holds
 the exiled card's new ObjRef. If the source left before the op ran (610.3a) the

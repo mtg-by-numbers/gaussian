@@ -80,17 +80,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "CR 614 to 616: rule ids (of 64) each engine's source names"
-  x-axis ["gorge rows", "phase.rs cites", "Forge cites", "XMage cites"]
-  y-axis "rule ids" 0 --> 64
-  bar [61, 50, 8, 12]
-```
+![CR 614 to 616: rule ids (of 64) each engine's source names: gorge rows 60, phase.rs cites 50, Forge cites 8, XMage cites 12.](img/614-616-replacement-prevention-1.svg)
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | [`applyReplacements`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/replacement.go#L56), [`replacementAskPlayer`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/replacement.go#L842) | follows 38, partial 6, not-impl 2, unknown 15 | Coverage rows: the 616.1b and 616.1c classes are never read; 614.12b to 614.14 not reached. The affected player decides, and an applied set drops spent effects (616.1f). |
+| gorge | [`applyReplacements`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/replacement.go#L56), [`replacementAskPlayer`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/replacement.go#L842) | follows 39 of 60, partial 5, not-impl 2, unknown 14 | Coverage rows: the 616.1b and 616.1c classes are never read; 614.12b to 614.14 not reached. The affected player decides, and an applied set drops spent effects (616.1f). |
 | Forge | [`ReplacementHandler.run`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/replacement/ReplacementHandler.java#L187), [`ReplacementLayer`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/replacement/ReplacementLayer.java#L8) | 616.1b to 616.1d correct; 614.5 partial | Layers CantHappen, Control, Copy, Transform, Other run in that order and "can't" is never a choice (614.17c). The applied marks are one handler-wide set, cleared after each run. |
 | XMage | [`ContinuousEffects.replaceEvent`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/effects/ContinuousEffects.java#L850) | 614.5 correct; 616.1 partial | The event carries the ids of effects applied to it. The event's player id chooses, which is the affected player only if the event was built that way. |
 | phase.rs | [`pipeline_loop`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/replacement.rs#L13055), [`replace_event`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/replacement.rs#L13290) | 616.1a to 616.1e correct; 615.7 absent | Only the earliest 616.1 step present is offered; applied keys travel on the event. Its comment declares multi-source shield choice (615.7) out of scope. |
