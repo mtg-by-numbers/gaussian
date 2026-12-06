@@ -146,6 +146,7 @@ struct Seat {
     follow: Follow,
     base: Bot,
     depth: depth::Tally, // this seat's leaves, added to the run's on drop
+    qgap: qgap::Tally,   // this seat's root Q-gaps (`--report qgap`), likewise
 }
 
 /// Tree searches, and their summed counters, over the whole run.
@@ -243,6 +244,7 @@ pub fn of<'p>(
                 follow: Follow::NONE,
                 base,
                 depth: depth::Tally::ZERO,
+                qgap: qgap::Tally::ZERO,
             },
         }) as Box<dyn Arm + 'p>
     }))
@@ -266,6 +268,7 @@ pub(crate) fn clair<'p>(
             follow: Follow::NONE,
             base,
             depth: depth::Tally::ZERO,
+            qgap: qgap::Tally::ZERO,
         },
     })
 }
@@ -446,6 +449,7 @@ impl Seat {
         let o = s.run(&root, &SearchCtx { seed: cx.seed }, &self.cfg, &mut Never);
         count(&o);
         self.depth.add(&o);
+        self.qgap.add(&o);
         if o.choice != o.base {
             let class =
                 |i: u16| usize::from(codes.get(usize::from(i)).map_or(0, |&c| class_of(c)) >> 4);
@@ -505,5 +509,6 @@ impl Arm for SearchArm<'_> {
 }
 
 mod depth;
+pub mod qgap;
 #[cfg(test)]
 mod tests;
