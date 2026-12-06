@@ -29,6 +29,8 @@ import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools" / "lib"))
+from jobs import job_budget  # noqa: E402
 DEFAULT_INPUTS = ROOT / "tools" / "coverage" / "inputs.toml"
 BUILD_DIR = ROOT / "target" / "coverage" / "build"
 SCHEMA_VERSION = 1
@@ -356,8 +358,7 @@ def build_drivers(selected_inputs, root=ROOT, target_dir=BUILD_DIR):
     # Build scripts compile with RUSTFLAGS too; keep their profraw out of crates/*.
     build_prof_dir = target_dir / "build-profraw"
     env["LLVM_PROFILE_FILE"] = str(build_prof_dir / "build-%p-%m.profraw")
-    if env.get("GX_JOBS"):
-        env["CARGO_BUILD_JOBS"] = env["GX_JOBS"]
+    env["CARGO_BUILD_JOBS"] = job_budget()
     t0 = time.monotonic()
     try:
         p = subprocess.run(cmd, cwd=str(root), env=env)
