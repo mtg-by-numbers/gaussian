@@ -702,6 +702,7 @@ their read-set includes `ZONE` counts (for example "for each card in your gravey
 | Incarnation wraps at 65,536 moves of one slot | 400.7 | `verify` asserts no stored ObjRef is more than 32,768 incarnations behind; a game never reaches it in practice |
 | More than S objects | 111.1 | capacity stall `Capacity::Slots`, counted (not `Record`) |
 | A token swarm that doubles each turn under the uniform test policy | 111.1 | declared, counted limit (#1994, D-CAP-1994b): S stays 640 and the 128 KB ceiling stays, since the first step of 64 more slots alone passes that ceiling by 6,336 B; at e2cddfb21 it is 23 of 5,400 uniform games (seeds 1 to 2,700, orders 3012 and 2301, `runs/m1-soak.toml`'s decks), stopping as a slot, staging, pending, SBA-row or combatant stall; commander-policy games show none |
+| One combat of 119 combatants needing 321 trigger matches in one phase | - | declared, counted limit beside D-CAP-1994b (#1994): the record table holds 320; the measured case is commander policy, order 0123, seed 5376 (`Record`, need 321, free 320); declared, not fixed |
 
 </details>
 
