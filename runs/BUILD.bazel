@@ -1,6 +1,6 @@
-# The suites `crates/gx-bench/tests/play_suites.rs` embeds.
+# The suites `crates/gx-bench/tests/play_suites.rs` embeds, and the README whose keys it checks.
 filegroup(
     name = "suites",
-    srcs = glob(["*.toml"]),
+    srcs = glob(["*.toml"]) + ["README.md"],
     visibility = ["//crates/gx-bench:__pkg__"],
 )
