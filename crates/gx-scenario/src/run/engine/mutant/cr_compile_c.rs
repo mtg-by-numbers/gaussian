@@ -207,7 +207,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::TargetPlayerRelationDropped,
         &["601.2c"],
-        &["a-real-spell-returns-only-what-the-target-player-controls"],
+        &[
+            "a-real-spell-returns-only-what-the-target-player-controls",
+            "a-real-lasting-effect-reaches-only-what-the-target-player-controls",
+        ],
     ),
     (
         M::BestowLowersAsNormal,
