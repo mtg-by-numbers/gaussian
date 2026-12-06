@@ -174,7 +174,9 @@ func (c *canonGame) choosing(d *decision.Decision) {
 			c.unencodable("choose decision of kind %q", kind)
 		}
 	default:
-		c.unencodable("choose decision of kind %q", kind)
+		if !c.flexPip(d, kind) {
+			c.unencodable("choose decision of kind %q", kind)
+		}
 	}
 }
 

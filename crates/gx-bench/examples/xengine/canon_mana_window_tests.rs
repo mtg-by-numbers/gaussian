@@ -124,6 +124,31 @@ fn a_branched_source_counts_the_unit_both_arms_guarantee() {
 }
 
 #[test]
+fn a_spells_only_source_is_in_the_plan_for_a_spell() {
+    // `{G}{G}` from one `{G}` land and one land whose mana may be spent on
+    // spells only: the cast admits that unit (CR 106.6), so the plan taps both
+    // instead of leaving the second out and falling back to the greedy payment.
+    let res = run_edge(
+        CARD_GG,
+        &[(300, CARD_ONLY_SPELLS), (301, CARD_GLADE)],
+        false,
+        true,
+        false,
+    );
+    assert!(!res.stopped, "the payment must not stop:\n{}", res.trace);
+    assert!(
+        res.tapped[0] && res.tapped[1],
+        "expected both lands tapped, got {:?}",
+        res.tapped
+    );
+    assert!(
+        !res.trace.contains("mana plan fallback"),
+        "the plan pays this window, so it notes no fallback:\n{}",
+        res.trace
+    );
+}
+
+#[test]
 fn tap_reserve_bar_excludes_source_from_mana_plan() {
     // CARD_RELIC has lower ref than CARD_GLADE and can tap for {G}, but its own
     // `{1}, {T}` activation reserves it via `Bar`, so CARD_GLADE pays `{1}` and

@@ -62,6 +62,9 @@ const CARD_GG: u16 = 16;
 /// A land whose one `{T}` ability adds one green mana and sacrifices the source
 /// (CR 605.1a, 701.21a).
 const CARD_SAC: u16 = 17;
+/// A land that taps for one green unit "spend this mana only on spells" (class
+/// 8, spell use 1: any spell; CR 106.6).
+const CARD_ONLY_SPELLS: u16 = 18;
 const SAC_SELF: [Leg; 1] = [Leg {
     kind: leg::SACRIFICE_SELF,
     n: 1,
@@ -71,6 +74,7 @@ const SAC_SELF: [Leg; 1] = [Leg {
 const RED_1: u32 = unit::word(unit::key(0, 3, unit::GENERIC), 1);
 const GREEN_1: u32 = unit::word(unit::key(0, 4, unit::GENERIC), 1);
 const BLUE_1: u32 = unit::word(unit::key(0, 1, unit::GENERIC), 1);
+const GREEN_SPELLS: u32 = unit::word(unit::key(8, 4, unit::GENERIC), 1);
 const GREEN_2: u32 = unit::word(unit::key(0, 4, unit::GENERIC), 2);
 
 /// The conditional land's ability routines start here, one per type.
@@ -94,6 +98,7 @@ struct EdgeBook {
     cond_ops: Vec<Vec<Op>>,
     red_const: [u32; 1],
     green_const: [u32; 1],
+    spells_const: [u32; 1],
     blue_const: [u32; 1],
     pair_const: [u32; 1],
     /// Per type `t`: one unit at `2 * t`, two at `2 * t + 1`.
@@ -164,6 +169,7 @@ impl EdgeBook {
             cond_ops,
             red_const: [RED_1],
             green_const: [GREEN_1],
+            spells_const: [GREEN_SPELLS],
             blue_const: [BLUE_1],
             pair_const: [GREEN_2],
             cond_consts,
@@ -216,8 +222,8 @@ impl Program for EdgeBook {
                 mana_value: 4,
                 ..Face::default()
             },
-            CARD_GLADE | CARD_SAC | CARD_DUAL | CARD_COND | CARD_ISLE | CARD_PAIR | CARD_SPLIT
-            | CARD_BRANCH => Face {
+            CARD_GLADE | CARD_SAC | CARD_ONLY_SPELLS | CARD_DUAL | CARD_COND | CARD_ISLE
+            | CARD_PAIR | CARD_SPLIT | CARD_BRANCH => Face {
                 types: types::LAND,
                 name,
                 ..Face::default()
@@ -330,6 +336,17 @@ impl Program for EdgeBook {
                 },
                 ..Ability::default()
             }),
+            (CARD_ONLY_SPELLS, 0) => Some(Ability {
+                tap: true,
+                mana: true,
+                effect: Spell {
+                    ops: &self.add_ops,
+                    consts: &self.spells_const,
+                    routine: 0x4200 + 2 * CARD_ONLY_SPELLS,
+                    ..Spell::EMPTY
+                },
+                ..Ability::default()
+            }),
             (CARD_ISLE, 0) => Some(Ability {
                 tap: true,
                 mana: true,
@@ -416,6 +433,10 @@ impl Program for EdgeBook {
     }
 
     fn has_flex_mana(&self) -> bool {
+        true
+    }
+
+    fn has_restricted_mana(&self) -> bool {
         true
     }
 
