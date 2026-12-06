@@ -57,6 +57,7 @@ fn card(cost: Cost, a: Value, b: Option<Value>) -> Card {
                 sorcery: false,
                 once_each_turn: false,
                 cond: None,
+                ..Limits::default()
             },
             body: Body {
                 targets: Vec::new(),

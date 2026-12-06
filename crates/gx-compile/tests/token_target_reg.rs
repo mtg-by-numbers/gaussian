@@ -30,6 +30,7 @@ fn token_with_targeted_ability() -> TokenFace {
                 sorcery: true,
                 once_each_turn: false,
                 cond: None,
+                ..Limits::default()
             },
             body: Body {
                 targets: vec![Target {

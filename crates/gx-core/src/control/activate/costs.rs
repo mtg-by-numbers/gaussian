@@ -1,13 +1,11 @@
-//! `gx-core::control::activate::costs`: an activated ability's cost parts
-//! past mana and `{T}` (CR 602.2b, 601.2h, 118.3): sacrifice the source,
-//! sacrifice chosen permanents (one of them handing its power to the
-//! ability's X, [`power_x`]), move a chosen permanent or the source itself to
-//! hand or exile ([`moved`]), tap chosen permanents (one of them a creature
-//! for its power, [`tap`]), discard chosen cards, pay life, behold an object
-//! (a permanent or a card in hand, [`yard`]); and the
-//! activation restrictions carried as legs (loyalty timing, once each turn,
-//! only as an instant, only if you control ...: [`requires`]) and a
-//! reduction of the mana total (`reduce`).
+//! `gx-core::control::activate::costs`: an activated ability's cost parts past mana and `{T}`
+//! (CR 602.2b, 601.2h, 118.3): sacrifice the source, sacrifice chosen permanents (one of them
+//! handing its power to the ability's X, [`power_x`]), move a chosen permanent or the source
+//! itself to hand or exile ([`moved`]), tap chosen permanents (one of them a creature for its
+//! power, [`tap`]), discard chosen cards, pay life, behold an object (a permanent or a card in
+//! hand, [`yard`]); and the activation restrictions carried as legs (loyalty timing, once each
+//! turn, only once, only as an instant, only if you control ...: [`requires`]) and a reduction
+//! of the mana total (`reduce`).
 //!
 //! They are paid at stage [`super::stage::COSTS`], after the mana and
 //! `{T}` (so those find the source where it was, 601.2h lets the parts be
@@ -18,13 +16,12 @@
 //! candidate as slot + 16, ascending; each answer is paid at once, through
 //! `act`, so replacements and look-back triggers see it (D4).
 //!
-//! Cost: an ability with no leg never enters this module (`costs` empty is
-//! one compare in [`super::ready`]). Listing one with a single chosen leg
-//! counts that leg's candidates, walking the zone's segment, never every
-//! slot. Two or more chosen legs, or a sacrificed source and a chosen leg,
-//! are payable together (CR 602.2b, 118.3): the life legs sum, the source is
-//! no candidate for another leg, and the legs that draw from one pool meet
-//! Hall's condition (one walk per subset of at most four legs).
+//! Cost: an ability with no leg never enters this module (`costs` empty is one compare in
+//! [`super::ready`]). Listing one with a single chosen leg counts that leg's candidates, walking
+//! the zone's segment, never every slot. Two or more chosen legs, or a sacrificed source and a
+//! chosen leg, are payable together (CR 602.2b, 118.3): the life legs sum, the source is no
+//! candidate for another leg, and the legs that draw from one pool meet Hall's condition (one
+//! walk per subset of at most four legs).
 
 use core::mem::offset_of;
 
@@ -49,9 +46,7 @@ mod identity_life;
 mod life;
 
 /// The life a `LIFE_IDENTITY` leg pays (CR 903.4), for the Phyrexian search.
-pub(super) fn identity_amount<G: GameStore>(g: &mut G, seat: u8, kind: u8) -> Option<u32> {
-    identity_life::of(g, seat, kind)
-}
+pub(super) use identity_life::of as identity_amount;
 mod lost;
 mod loyalty;
 mod moved;
@@ -371,6 +366,10 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                 remove_loyalty = remove_loyalty.saturating_add(u32::from(l.n));
             }
             leg::ONCE_PER_TURN => once = true,
+            spell_legs::ONCE_EVER if loyalty::spent(cx.g, slot, ab.effect.routine) => {
+                return false;
+            }
+            spell_legs::ONCE_EVER => {}
             // CR 107.6, 602.2b, 302.6: a tapped source that may be untapped.
             spell_legs::UNTAP_SELF if !untap::payable(cx, slot) => return false,
             spell_legs::UNTAP_SELF => {}
@@ -515,6 +514,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             return loyalty::pay_loyalty(cx, f, src, false, x, nx);
         }
         leg::ONCE_PER_TURN => return loyalty::pay_once(cx, f, src, ab.effect.routine, nx),
+        spell_legs::ONCE_EVER => return loyalty::pay_once_ever(cx, f, src, ab.effect.routine, nx),
         // An activation instruction, not a cost: it was checked when the
         // ability was offered and is never paid; a permanent it counted may
         // have gone to an earlier leg since (CR 602.1b, 602.5, 601.2h). The

@@ -132,6 +132,8 @@ pub enum LegWord {
     LoyaltyRemove(u16),
     /// `once-each-turn`: activate only once each turn per permanent (CR 602.5b).
     OncePerTurn,
+    /// `once-ever`: activate only once per object (CR 602.5b, 400.7).
+    OnceEver,
     /// `activate-only-if-controls N "FILTER"`: activate only while its
     /// controller controls at least N permanents that pass the filter (CR
     /// 602.1b, 602.5); a restriction, never paid.
@@ -719,6 +721,11 @@ pub const WORDS: &[Word] = &[
         name: "once-each-turn",
         parse: once::once_each_turn,
         help: "once-each-turn: the last activated ability once per turn per permanent (CR 602.5b)",
+    },
+    Word {
+        name: "once-ever",
+        parse: once::once_ever,
+        help: "once-ever: the last activated ability only once per object (CR 602.5b, 400.7)",
     },
     Word {
         name: "any-player",

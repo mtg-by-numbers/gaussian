@@ -299,6 +299,8 @@ pub struct Limits {
     /// pays the cost and controls the ability on the stack (CR 602.2, 602.2a,
     /// 113.8).
     pub any_player: bool,
+    /// Only once, for the object's life (CR 602.5b, 400.7).
+    pub once: bool,
 }
 
 /// A replacement or prevention effect on the battlefield that is not how a

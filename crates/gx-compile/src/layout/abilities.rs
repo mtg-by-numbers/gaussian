@@ -35,6 +35,13 @@ pub(super) fn ability_row(
             filter: gx_prog::filter::Filter::ANY,
         });
     }
+    if limits.once {
+        legs.push(spell::Leg {
+            kind: gx_prog::spell_legs::ONCE_EVER,
+            n: 1,
+            filter: gx_prog::filter::Filter::ANY,
+        });
+    }
     // CR 400.7j: "the sacrificed creature's power" is the leg's own X.
     let paid = paid::mark(cost, body, &mut legs)?;
     // CR 601.2h: pay what needs the source before the leg that removes it.

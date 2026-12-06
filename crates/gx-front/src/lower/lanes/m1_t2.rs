@@ -33,7 +33,7 @@
 //! release reduction, so it refuses. A conditional reduction, two reductions,
 //! a coloured reduction or any other modifier refuses by name.
 //!
-//! Every other limit (`keyword`, `once`; `activators` is `lower::activators`) keeps the shared
+//! Every other limit (`keyword`; `once` and `activators` are `lower::activators`) keeps the shared
 //! lowering's refusal: this lane answers only a limits node that carries a
 //! condition or a modifier.
 
@@ -41,7 +41,7 @@ use super::super::ability::{announcement, body, cost};
 use super::super::filter::{comparison, filter, number, scope};
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::{Refusal, args, empty, is_false, kind, null, shape};
+use crate::lower::{Refusal, args, empty, kind, null, shape};
 use gx_ir::ability::{Ability, ActCond, Limits};
 use gx_ir::cost::CostPart;
 use gx_ir::filter::{Filter, ObjRef, Prop, Relation, Zone};
@@ -122,7 +122,8 @@ fn limits(l: &Value) -> Answer<Limits> {
 fn limits_node(l: Option<&Value>) -> Result<Limits, Refusal> {
     let l = l.unwrap_or(&Value::Null);
     let any_player = crate::lower::activators::any_player(l)?;
-    if !(null(l.get("keyword")) && is_false(l.get("once"))) {
+    let once = crate::lower::activators::once(l)?;
+    if !null(l.get("keyword")) {
         return Err(shape("activation limits"));
     }
     let cond = match l.get("condition") {
@@ -151,6 +152,7 @@ fn limits_node(l: Option<&Value>) -> Result<Limits, Refusal> {
         once_each_turn: matches!(l.get("once_each_turn"), Some(Value::Bool(true))),
         cond,
         any_player,
+        once,
     })
 }
 

@@ -1,4 +1,4 @@
-//! `gx-scenario::dsl::words::ability::once`: the `once-each-turn` (CR 602.5b),
+//! `gx-scenario::dsl::words::ability::once`: the `once-each-turn` and `once-ever` (CR 602.5b),
 //! `as-instant` (CR 602.5e) and `any-player` (CR 602.2) words after an
 //! activated ability. A triggered ability's own `once-each-turn` (CR 603.2h) is a word of `triggered`.
 
@@ -15,6 +15,20 @@ pub(super) fn once_each_turn(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem
             Ok(())
         }
         _ => err(c.line, "once-each-turn follows an activated ability"),
+    }
+}
+
+/// `once-ever`: the last activated ability only once for the object's life
+/// (CR 602.5b, 400.7).
+pub(super) fn once_ever(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    match d.last {
+        Owner::Activated(i) => {
+            if let Some(a) = d.activated.get_mut(i) {
+                a.costs.push(LegWord::OnceEver);
+            }
+            Ok(())
+        }
+        _ => err(c.line, "once-ever follows an activated ability"),
     }
 }
 
