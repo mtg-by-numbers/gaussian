@@ -14,7 +14,8 @@
 //!
 //! `ce_orders` holds this view's header: the entry count, a changed flag
 //! that `chars` consumes (the entry set differs from the one `chars` last
-//! walked), and a checksum of the live records (the entries are compared one by one). The `ReadIndex`, member sets,
+//! walked), and a checksum of what the entries' record hashes do not cover
+//! ([`sum`]; the entries are compared one by one). The `ReadIndex`, member sets,
 //! dependency candidates and clusters (613.8) are not built.
 
 mod build;
@@ -30,6 +31,7 @@ mod quiet;
 pub mod riot;
 pub mod stamp;
 mod statics;
+mod sum;
 
 use crate::derive::{
     self, Buffer, DeriveError, Facts, Program, Pull, Refresh, Source, View, ViewId, Work,
@@ -387,7 +389,7 @@ fn record_parts(rec: &CeRecord, prog: &dyn Program) -> u8 {
 }
 
 fn record_entry(
-    k: usize,
+    (k, hash): (usize, u32),
     effect: usize,
     rec: &CeRecord,
     i: u8,
@@ -417,9 +419,10 @@ fn record_entry(
         part,
         layer: p.layer,
         record: k as u16,
-        filter: 0,
+        // The record's hash ([`sum`]): bytes the entry comparison reads.
+        filter: hash as u16,
         order: 0,
-        value: 0,
+        value: (hash >> 16) as u16 as i16,
         flags,
         zones: zone_bit::ALL,
         text_map: 0,
@@ -445,8 +448,9 @@ fn add_records(
             b.special |= 1 << (head::special::NEXT_TURN_SHIFT + u32::from(rec.controller()));
         }
         let parts = record_parts(rec, prog);
+        let hash = sum::record_hash(rec);
         for i in 0..parts {
-            if let Some(e) = record_entry(k, effect, rec, i, parts > 1, prog) {
+            if let Some(e) = record_entry((k, hash), effect, rec, i, parts > 1, prog) {
                 b.mark(part_of(prog, e.routine, e.part).map(|p| p.op), e.layer);
                 b.push(e)?;
             }
@@ -507,32 +511,6 @@ fn push_static_parts(
         })?;
     }
     Ok(())
-}
-
-const FNV: u32 = 0x811c_9dc5;
-
-fn checksum(h: u32, b: &[u8]) -> u32 {
-    // FNV-1a: only "same or different" matters.
-    b.iter()
-        .fold(h, |h, &x| (h ^ x as u32).wrapping_mul(0x0100_0193))
-}
-
-/// Folds every live record's bytes (regs, controller, flags) and its locked
-/// set's words into `h`: everything `chars` reads from a record (F12).
-fn record_sum(f: &Facts<'_>, mut h: u32) -> u32 {
-    let words = f.locked.len() / ce_scope::SETS as usize;
-    for (k, rec) in f.ce.iter().enumerate() {
-        if derive::has(f.ce_free, k) {
-            continue;
-        }
-        h = checksum(h, &gx_state::event::emit::record_to_bytes(rec));
-        if let Some(set) = ce_scope::set(rec.scope) {
-            for w in f.locked.get(set * words..(set + 1) * words).unwrap_or(&[]) {
-                h = checksum(h, &w.to_le_bytes());
-            }
-        }
-    }
-    h
 }
 
 /// The record-write count now ([`derive::CE_RECORDS`]).
@@ -603,8 +581,9 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u16), De
 ///
 /// An incremental refresh builds the new list after the old one, compares
 /// them ([`diff_entries`]), and moves it down. The header tells `chars` what
-/// to do: nothing for the same entries, walk the delta set for added
-/// statics, walk every slot otherwise.
+/// to do: nothing for the same entries, walk the delta set for entries that
+/// came or went narrowly (statics, and records outside [`sum::RISKY`]
+/// states), walk every slot otherwise.
 fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     let old_n = u16_at(r.parts.ce_orders, head::COUNT) as usize;
     let old_sum = u32_at(r.parts.ce_orders, head::SUM);
@@ -637,7 +616,7 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     if let Some(rest) = ents.get_mut(CeEntry::SIZE * n..end) {
         rest.fill(0);
     }
-    let sum = record_sum(r.facts, FNV);
+    let sum = sum::record_sum(r.facts, r.prog, special & sum::RISKY != 0);
     let o = &mut *r.parts.ce_orders;
     let mut flags = if r.full {
         head::CHANGED | head::WIDE

@@ -39,6 +39,10 @@ const CARD_CTL_AURA: u16 = 5; // Aura, static layer 2: you control the enchanted
 /// takes control of the object its scope names (CR 611.2).
 const ROUTINE_CTL_REC: u16 = 101;
 
+/// The resolution routine of an "until end of turn" pump: the object its
+/// scope names gets +3/+3 (CR 611.2, 613.4c).
+const ROUTINE_PUMP_REC: u16 = 102;
+
 const fn st(routine: u16) -> [Static; 1] {
     [Static {
         routine,
@@ -132,6 +136,7 @@ impl Program for Prog {
                 Filter::ATTACHED,
             ),
             ROUTINE_CTL_REC => part(layer::L2, Op::Control, 0, 0, 0, Filter::SELF),
+            ROUTINE_PUMP_REC => part(layer::L7C, Op::ModPt, 0, 3, 3, Filter::SELF),
             _ => return None,
         })
     }
@@ -483,5 +488,71 @@ fn more_than_max_control_entries_use_the_pairwise_decode() {
         "unattached: the pairwise decode names no pair"
     );
     assert_eq!(special_word(&w.d), special_word(&full));
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// The narrow record path: a pump record scoped to one object comes and goes
+/// (a resolved "target creature gets +3/+3 until end of turn" and its end at
+/// cleanup, CR 611.2, 514.2) as a narrow diff that walks only that object, and
+/// the incremental walk equals a rebuild each time. A second record of the
+/// same routine on another object keeps its own reach.
+#[test]
+fn a_pump_record_comes_and_goes_narrowly() {
+    let mut w = World::new();
+    let x = w.create(0, CARD_PLAIN, 0);
+    let y = w.create(1, CARD_PLAIN, 1);
+    w.create(2, CARD_ANTHEM, 0);
+    w.create(3, CARD_PLAIN, 0);
+    w.refresh();
+    assert_eq!(power(&w.d, 0), 3, "the lord's bonus");
+
+    let armed = gx_alloc::check::arm();
+    add_record(&mut w.g, &mut w.d, x, x, ROUTINE_PUMP_REC, 0);
+    pull_ce(&w.g, &mut w.d, &mut w.w);
+    assert!(narrow(&w.d), "a record scoped to one object comes narrowly");
+    w.refresh();
+    assert_eq!((power(&w.d, 0), toughness(&w.d, 0)), (6, 6));
+    assert_eq!((power(&w.d, 1), toughness(&w.d, 1)), (2, 2));
+    assert!(same(&w.d, &w.full), "add: incremental chars equals rebuild");
+
+    let mut rec = CeRecord::ZERO;
+    (rec.src, rec.scope, rec.routine) = (y, y, ROUTINE_PUMP_REC);
+    rec.set_controller(1);
+    let mut words = [0u16; RECORD_WORDS];
+    record_to_words(&rec, &mut words);
+    em(
+        &mut w.g,
+        &mut w.d,
+        Event::new(K::CeAdd, 0).with_c(1),
+        &words,
+    );
+    pull_ce(&w.g, &mut w.d, &mut w.w);
+    assert!(narrow(&w.d), "a second record on another object");
+    w.refresh();
+    assert_eq!((power(&w.d, 1), toughness(&w.d, 1)), (5, 5));
+    assert!(
+        same(&w.d, &w.full),
+        "second add: incremental chars equals rebuild"
+    );
+
+    em(&mut w.g, &mut w.d, Event::new(K::CeEnd, 0).with_c(0), &[]);
+    pull_ce(&w.g, &mut w.d, &mut w.w);
+    assert!(narrow(&w.d), "its end at cleanup goes narrowly");
+    w.refresh();
+    assert_eq!((power(&w.d, 0), toughness(&w.d, 0)), (3, 3));
+    assert_eq!((power(&w.d, 1), toughness(&w.d, 1)), (5, 5));
+    assert!(same(&w.d, &w.full), "end: incremental chars equals rebuild");
+
+    // The pumped object leaves: its record stays, scoped to an object gone.
+    move_to_gy(&mut w.g, &mut w.d, y, 1);
+    w.refresh();
+    em(&mut w.g, &mut w.d, Event::new(K::CeEnd, 0).with_c(1), &[]);
+    pull_ce(&w.g, &mut w.d, &mut w.w);
+    assert!(narrow(&w.d), "a record whose object left goes narrowly");
+    w.refresh();
+    assert!(
+        same(&w.d, &w.full),
+        "gone: incremental chars equals rebuild"
+    );
     assert_eq!(armed.disarm(), 0);
 }
