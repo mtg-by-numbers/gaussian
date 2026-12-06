@@ -10,8 +10,9 @@ import version_literals  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # Sites a pending PR removes: file -> number of restated literals. The real-tree
-# test fails on a site outside this list and on an entry that no longer matches,
-# so the list only shrinks. The PR that removes a site deletes its entry.
+# test fails on a site outside this list or a count above its entry. An entry
+# with fewer sites, or none, only prints `stale, remove me` (one-sided, like the
+# ratchet), so a PR that removes sites may land first. It only shrinks.
 KNOWN = {
     # PR #2785 compares these against the const.
     "crates/gx-front/tests/alternative_cost.rs": 1,
@@ -89,13 +90,37 @@ class Forms(unittest.TestCase):
         self.assertEqual(self.hits('pub const VERSION: &str = "casting/6";'), [])
 
 
+def judge(found, known):
+    """(new, stale): files over their allowance, and entries with fewer sites."""
+    new = sorted(f for f, n in found.items() if n > known.get(f, 0))
+    stale = sorted(f for f, n in known.items() if found.get(f, 0) < n)
+    return new, stale
+
+
+class Judge(unittest.TestCase):
+    def test_new_file_fails(self):
+        self.assertEqual(judge({"a.rs": 1}, {}), (["a.rs"], []))
+
+    def test_count_above_known_fails(self):
+        self.assertEqual(judge({"a.rs": 2}, {"a.rs": 1}), (["a.rs"], []))
+
+    def test_fewer_is_stale_only(self):
+        self.assertEqual(judge({"a.rs": 1}, {"a.rs": 2}), ([], ["a.rs"]))
+
+    def test_gone_is_stale_only(self):
+        self.assertEqual(judge({}, {"a.rs": 1}), ([], ["a.rs"]))
+
+    def test_equal_is_clean(self):
+        self.assertEqual(judge({"a.rs": 1}, {"a.rs": 1}), ([], []))
+
+
 class Repo(unittest.TestCase):
-    def test_no_site_outside_known_and_no_stale_entry(self):
+    def test_no_site_beyond_known(self):
         found = collections.Counter(f for f, _ in version_literals.scan_tree(ROOT))
-        new = sorted(f for f in found if f not in KNOWN)
+        new, stale = judge(found, KNOWN)
+        for f in stale:
+            print("stale, remove me: %s" % f)
         self.assertEqual(new, [], "restated version literal: compare against the const")
-        stale = sorted(f for f, n in KNOWN.items() if found.get(f, 0) != n)
-        self.assertEqual(stale, [], "KNOWN entry no longer matches: update or delete it")
 
 
 if __name__ == "__main__":
