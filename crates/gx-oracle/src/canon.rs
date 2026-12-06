@@ -36,7 +36,7 @@
 //! | `BLOCK` | `0x80` | `a` = blocker, `b` = attacker |
 //! | `NO_BLOCK` | `0x81` | `a` = blocker |
 //! | `TARGET` | `0x90` | `b` = target |
-//! | `MODE` | `0x91` | `x` = mode ordinal in the printed mode list, also when modes already chosen or without legal targets are not offered |
+//! | `MODE` | `0x91` | `x` = mode ordinal in the printed mode list, also when modes already chosen or without legal targets are not offered; a chosen colour is 0..4 for W U B R G, a chosen creature type is its place in the contract's list of creature names in byte order (`tools/xengine/parity/golden/creature_types.tsv`) |
 //! | `NUMBER` | `0x92` | `x` = chosen number |
 //! | `YES` | `0xA0` | — |
 //! | `NO` | `0xA1` | — |

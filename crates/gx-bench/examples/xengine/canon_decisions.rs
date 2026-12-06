@@ -8,12 +8,14 @@ mod canon_attackers;
 mod flex_announce;
 #[path = "canon_may.rs"]
 mod may;
+#[path = "canon_types.rs"]
+mod types;
 
 use std::mem::offset_of;
 
 use gx_core::control::{
-    Decision, DecisionKind, FrameKind, FrameRef, Outcome, StepError, Topic, activate, cast, choose,
-    combat, frame_at, replace,
+    Decision, DecisionKind, FrameKind, FrameRef, Outcome, StepError, Topic, activate, cast, combat,
+    frame_at, replace,
 };
 use gx_core::legal::operand::{Action, OBJECT_BASE, Ref, decode, object_base, target};
 use gx_core::replace::DECLINE;
@@ -21,7 +23,6 @@ use gx_oracle::canon::{Pick, act, kind, owner_flag, pack, seat_ref, unpack};
 use gx_oracle::trace::ExceptionClass;
 use gx_state::event::EmitStore;
 use gx_state::event::emit::combat_role;
-use gx_state::store::d04_control_stack::FrameChoose;
 use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_state::store::d09_sba::SbaFrame;
 use gx_state::store::{ObjRef, resolve};
@@ -681,29 +682,6 @@ impl<P: Program> CanonSession<'_, P> {
             });
         }
         Some(())
-    }
-
-    fn encode_plain_choose(&mut self, d: &Decision, codes: &[u32]) -> Option<()> {
-        let ckind = {
-            let r = EmitStore::regions(self.g);
-            let f = frame_at(r.frames, r.control.used, d.frame)?;
-            (f.kind == FrameKind::Choose)
-                .then(|| {
-                    r.frames
-                        .get(usize::from(f.at) + offset_of!(FrameChoose, ckind))
-                        .map(|&c| c & 0x0f)
-                })
-                .flatten()
-        };
-        match ckind {
-            Some(choose::kind::DAMAGE) => self.encode_numbers(codes, act::NUMBER),
-            Some(choose::kind::OBJECT) => self.encode_picks(codes, OBJECT_BASE),
-            Some(choose::kind::COLOUR) => self.encode_numbers(codes, act::MODE),
-            _ => {
-                self.stop_with(ExceptionClass::Unencodable, "unsupported plain choose");
-                None
-            }
-        }
     }
 }
 
