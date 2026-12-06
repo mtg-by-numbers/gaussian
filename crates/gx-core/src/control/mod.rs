@@ -21,7 +21,7 @@
 //! `Scratch` region: the legal list, payload staging, exec's staged rows and
 //! the derive walk; D2, D5). Views are pulled through `Env::derive`.
 
-mod admit;
+pub mod admit;
 mod answer;
 pub mod game;
 pub mod leave;
