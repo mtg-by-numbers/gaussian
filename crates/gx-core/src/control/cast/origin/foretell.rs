@@ -57,11 +57,6 @@ fn later(v: u16, seat: u8, turn: u32) -> bool {
         && ((v >> 3) as u32 != turn & 0x1FFF || gx_state::mutant::on("foretold-cast-same-turn"))
 }
 
-/// Whether the links pool holds a `FORETOLD` row.
-pub(super) fn any<G: GameStore>(g: &mut G) -> bool {
-    crate::marks::any_mark(g, FORETOLD)
-}
-
 /// Adds to `walk` the slots of `seat`'s foretold cards in exile it may cast
 /// this turn, each a live row naming the card in its current incarnation.
 pub(super) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -69,7 +64,18 @@ pub(super) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     seat: u8,
     walk: &mut SlotWalk,
 ) {
-    if !any(cx.g) {
+    marked(cx, seat, (FORETOLD, later), walk);
+}
+
+/// Adds to `walk` the slots of the cards in exile whose live `link` row's
+/// value passes `ok(value, seat, turn)` (foretold here, plotted in `plot`).
+pub(super) fn marked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (link, ok): (u16, fn(u16, u8, u32) -> bool),
+    walk: &mut SlotWalk,
+) {
+    if !crate::marks::any_mark(cx.g, link) {
         return;
     }
     let r = cx.g.regions();
@@ -78,7 +84,7 @@ pub(super) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         let Some(rec) = r.links.get(i) else {
             continue;
         };
-        if rec.link != FORETOLD || !later(rec.value, seat, turn) {
+        if rec.link != link || !ok(rec.value, seat, turn) {
             continue;
         }
         let o = ObjRef::from_u32(rec.owner);
@@ -99,6 +105,11 @@ pub(super) fn foretold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 ) -> bool {
     let mut w = SlotWalk::empty();
     slots(cx, seat, &mut w);
+    holds(w, slot)
+}
+
+/// Whether `walk` holds `slot`.
+pub(super) fn holds(mut w: SlotWalk, slot: u16) -> bool {
     while let Some(s) = w.pop() {
         if s == slot {
             return true;

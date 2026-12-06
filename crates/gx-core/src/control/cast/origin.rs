@@ -122,6 +122,7 @@ pub(super) mod alt_cast;
 pub(crate) mod exile_permit;
 pub(crate) mod foretell;
 pub(super) mod madness;
+pub(in crate::control::cast) mod plot;
 pub(in crate::control) mod rebound;
 pub(in crate::control) mod rider;
 mod target_match;

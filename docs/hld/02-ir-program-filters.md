@@ -1432,6 +1432,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `RETURN_END_STEP` | 0xAC | `set` | `index` mode | - | `ZONE`, `DELAYED` | `DelayedAdd` | [603](../rules/603-triggered-abilities.md) | new |
 | `CHOOSE_FROM_HAND` | 0xAD | `dst` | `obj` seat | - | `ZONE` | `ChoiceMade` | [701](../rules/701-moving-cards.md) | new |
 | `FORETELL` | 0xAE | `obj` | - | - | `ZONE`, `TURN` | `ZoneMove`, `TurnFaceDown`, `LinkSet` | [702](../rules/702-b-zones.md) | new |
+| `PLOT` | 0xAF | `obj` | - | - | `ZONE`, `TURN` | `ZoneMove`, `LinkSet` | [702](../rules/702-b-zones.md) | new |
 
 </details>
 
@@ -1440,10 +1441,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 24
-  bar [13, 16, 15, 10, 24, 12, 13, 16, 13, 13]
+  bar [13, 16, 15, 10, 24, 12, 13, 16, 13, 14]
 ```
 
-145 ops, against the 120 target of the vocabulary chart below. Every op that
+146 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 

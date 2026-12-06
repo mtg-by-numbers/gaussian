@@ -496,6 +496,10 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             // CR 116.2h, 702.143b: foretelling a card without the stack.
             return super::special::foretell::act(cx, d.seat, slot);
         }
+        if u32::from(kind) == super::land::action::PLOT {
+            // CR 116.2k, 702.170b: plotting a card without the stack.
+            return super::special::plot::act(cx, d.seat, slot);
+        }
         // CR 116.2a, 305.1: a land is played without the stack.
         return super::land::play(cx, f, d.seat, arg);
     }

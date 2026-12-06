@@ -121,6 +121,11 @@ pub mod link {
     /// with the face-down move into exile (`exec` `FORETELL`); an
     /// object-lifetime mark, so CR 400.7 ends it when the card leaves exile.
     pub const FORETOLD: u16 = 0x7F5B;
+    /// Id on a card its owner plotted (CR 702.170a, 702.170d): value
+    /// `seat | turn << 3` as [`FORETOLD`]'s (`control::cast::origin::plot`).
+    /// Staged with the face-up move into exile (`exec` `PLOT`); an
+    /// object-lifetime mark, so CR 400.7 ends it when the card leaves exile.
+    pub const PLOTTED: u16 = 0x7F5A;
     /// Id on a permanent its spell, cast for a dash or blitz cost, became
     /// (CR 702.109a, 702.152a): value 1, its haste for as long as it exists.
     /// Staged with the entering move. An object-lifetime mark. Rules sub-orch
@@ -148,6 +153,7 @@ pub mod link {
         (MADNESS, "MADNESS"),
         (SUSPEND_HASTE, "SUSPEND_HASTE"),
         (FORETOLD, "FORETOLD"),
+        (PLOTTED, "PLOTTED"),
         (ALT_HASTE, "ALT_HASTE"),
         (LOYALTY, "LOYALTY"),
     ];
@@ -231,6 +237,9 @@ pub mod routine {
     /// Synthetic cost-ability key of foretell's special action (CR 116.2h,
     /// 702.143a).
     pub const COST_KEY_FORETELL: u16 = 0x7F63;
+    /// Synthetic cost-ability key of plot's special action (CR 116.2k,
+    /// 702.170a).
+    pub const COST_KEY_PLOT: u16 = 0x7F64;
     /// Mask of a routine operand: a routine id is 15 bits (below
     /// `trig_index::ABILITY_RECORD`).
     pub const ROUTINE: u16 = 0x7FFF;
@@ -262,6 +271,7 @@ pub mod routine {
         (COST_KEY_MANA, COST_KEY_MANA, "COST_KEY_MANA"),
         (COST_KEY_SUSPEND, COST_KEY_SUSPEND, "COST_KEY_SUSPEND"),
         (COST_KEY_FORETELL, COST_KEY_FORETELL, "COST_KEY_FORETELL"),
+        (COST_KEY_PLOT, COST_KEY_PLOT, "COST_KEY_PLOT"),
         (ROUTINE, ROUTINE, "ROUTINE"),
     ];
 

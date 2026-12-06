@@ -209,7 +209,7 @@ An option is its stable `id` plus a structured description: what it does
 | Member | Holds |
 |---|---|
 | `id` | the stable option id: the engine's action code |
-| `act` | `pass`, `keep`, `mulligan`, `play_land`, `turn_face_up`, `suspend` (CR 116.2f), `foretell` (CR 116.2h), `mana`, `cast`, `activate`, `choose`, `order`, `attack`, `block`, `done` or `abandon` (a mana window that can never pay gives up the cast, CR 601.2h, 734.1) |
+| `act` | `pass`, `keep`, `mulligan`, `play_land`, `turn_face_up`, `suspend` (CR 116.2f), `foretell` (CR 116.2h), `plot` (CR 116.2k), `mana`, `cast`, `activate`, `choose`, `order`, `attack`, `block`, `done` or `abandon` (a mana window that can never pay gives up the cast, CR 601.2h, 734.1) |
 | `src` | the source object: `o` (slot), `card` when visible, `own`, `ctl`, `st`, `dmg` |
 | `cost` | a spell's mana cost in pip-vector order (W, U, B, R, G, C, snow, generic); from the command zone, the commander tax is in the generic part |
 | `from`, `tax` | on a cast from the command zone: `command`, and the commander tax (CR 903.8) |
@@ -570,7 +570,7 @@ a seated page applies frames in [`match.svelte.ts`](https://github.com/adams-sha
 | object ids | stable per object | slot reused after an object leaves (CR 400.7): `id = moves of the slot * 65536 + slot + 1` | mapped |
 | `GET .../events?since&seat&token` | `EventBody[]` from `since` | the adapter's event list | mapped |
 | `GET .../pending?seat&token` | `Decision` or 409 | the posed decision of seat 0 | mapped |
-| `Decision` | `seq`, `player`, `kind`, `prompt`, `min`, `max`, `options` (`index`, `kind`, `label`, `obj`, `player`, `attacker`, `ability`) | options with stable ids (17 "An option"): `pass`, `keep`, `mulligan`, `play_land`, `turn_face_up`, `suspend`, `foretell`, `cast`, `activate` (as `ability`), `mana`, `attack` (as `attacker`, `player` = target seat), `block` (`attacker` from the combat's `attack` events in row order), `choose` (as `player` or `obj` for a target, else `choose`), `order`, `done` | mapped; kinds `priority`, `mulligan`, `attackers`, `blockers`, `target`, `choose`, `modes`, `trigger_order`, `starting_player` |
+| `Decision` | `seq`, `player`, `kind`, `prompt`, `min`, `max`, `options` (`index`, `kind`, `label`, `obj`, `player`, `attacker`, `ability`) | options with stable ids (17 "An option"): `pass`, `keep`, `mulligan`, `play_land`, `turn_face_up`, `suspend`, `foretell`, `plot`, `cast`, `activate` (as `ability`), `mana`, `attack` (as `attacker`, `player` = target seat), `block` (`attacker` from the combat's `attack` events in row order), `choose` (as `player` or `obj` for a target, else `choose`), `order`, `done` | mapped; kinds `priority`, `mulligan`, `attackers`, `blockers`, `target`, `choose`, `modes`, `trigger_order`, `starting_player` |
 | `Decision.mana_payment` | `ManaPaymentWindow`: `card`, `cost` and `owed` (`generic`, `mana`), `pool` | `pay` and the seat row's `pool` | mapped; options `mana` (by source) and `done` (`Pay`) |
 | X, modes and kicker | `choose` with options `x` (`label` `X = n`, `amount`), `kick` (`Do not pay`, `Pay kicker {cost}`, `amount` for multikicker); `modes` with options `mode` | `ask` `x`, `mode` or `kick` (`cost`, optional `multi`), options `choose` `n` | mapped |
 | Yes or no | `choose` with options `no` (`No`) and `yes` (`Yes`) | `topic` `yes_no` (a "you may" or whether to pay, CR 608.2d, 118.12), options `choose` `n` 0 (no) and 1 (yes) | mapped |

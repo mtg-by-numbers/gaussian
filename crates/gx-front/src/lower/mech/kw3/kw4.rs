@@ -3,8 +3,8 @@
 //! [`returns`] undying (CR 702.93a) and persist (CR 702.79a). Each
 //! wrong-compile branch sits behind `gx_front::toggle` for the scenario
 //! mutants (`cr_compile_kw2a`). [`suspend`] (CR 702.62a) is a parameterised
-//! keyword the engine runs, and so is
-//! [`foretell`] (CR 702.143a).
+//! keyword the engine runs, and so are
+//! [`foretell`] (CR 702.143a) and plot (CR 702.170a, `foretell::mana`).
 
 use crate::json::Value;
 use crate::lower::{Refusal, null};
@@ -21,8 +21,8 @@ pub mod returns;
 pub mod suspend;
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 6] = [
-    "Evolve", "Undying", "Persist", "Modular", "Suspend", "Foretell",
+pub const MECHANICS: [&str; 7] = [
+    "Evolve", "Undying", "Persist", "Modular", "Suspend", "Foretell", "Plot",
 ];
 
 /// The lowering of mechanic `name` (`x` is the node's `args`), or `None`
@@ -37,6 +37,10 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         "Evolve" | "Undying" | "Persist" => Err(refused()),
         "Suspend" => suspend::lower(x).ok_or_else(refused),
         "Foretell" => foretell::lower(x).ok_or_else(refused),
+        // CR 702.170a: "Plot [cost]", a mana cost (`gx-compile::mech::plot`).
+        "Plot" => foretell::mana(x)
+            .map(|m| Ability::Keyword(gx_ir::keyword::Keyword::Plot(m)))
+            .ok_or_else(refused),
         _ => return None,
     })
 }

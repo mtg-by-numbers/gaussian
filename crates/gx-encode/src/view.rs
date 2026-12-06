@@ -670,17 +670,14 @@ impl<'a> SeatView<'a> {
                 a.subject = self.named_slot(slot);
                 a.face = face;
             }
-            Action::TurnFaceUp { slot } => {
+            // The mode is the special action's kind, the operand's low byte
+            // (`land::action::TURN_FACE_UP`, `SUSPEND`, `FORETELL`, `PLOT`).
+            Action::TurnFaceUp { slot }
+            | Action::Suspend { slot }
+            | Action::Foretell { slot }
+            | Action::Plot { slot } => {
                 a.subject = self.named_slot(slot);
-                a.mode = gx_core::control::land::action::TURN_FACE_UP as u8;
-            }
-            Action::Suspend { slot } => {
-                a.subject = self.named_slot(slot);
-                a.mode = gx_core::control::land::action::SUSPEND as u8;
-            }
-            Action::Foretell { slot } => {
-                a.subject = self.named_slot(slot);
-                a.mode = gx_core::control::land::action::FORETELL as u8;
+                a.mode = gx_core::control::land::split(gx_core::legal::arg_of(code)).1;
             }
             Action::Cast { slot, face, mode } => {
                 a.subject = self.named_slot(slot);

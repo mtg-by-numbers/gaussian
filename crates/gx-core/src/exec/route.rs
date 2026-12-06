@@ -162,6 +162,8 @@ impl Exec<'_> {
             Opcode::ChooseFromHand => self.m1p_choose_step(at, Opcode::ChooseFromHand)?,
             // CR 702.143a, 116.2h: foretell's face-down exile.
             Opcode::Foretell => self.foretell_step(g, at)?,
+            // CR 702.170a, 116.2k: plot's face-up exile.
+            Opcode::Plot => self.plot_step(g, at)?,
             Opcode::HasSubtype
             | Opcode::NameShares
             | Opcode::NameDiffers

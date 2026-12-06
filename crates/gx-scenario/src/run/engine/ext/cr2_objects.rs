@@ -36,6 +36,9 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
         ("playable" | "not-playable", [Arg::Handle(h), Arg::Word(w)]) if w == "foretell" => {
             g.playable(h, land::action::FORETELL as u8, f.word == "playable")
         }
+        ("playable" | "not-playable", [Arg::Handle(h), Arg::Word(w)]) if w == "plot" => {
+            g.playable(h, land::action::PLOT as u8, f.word == "playable")
+        }
         ("playable" | "not-playable", [Arg::Handle(h), Arg::Word(w), Arg::Word(m)])
             if w == "up" && m == "mana" =>
         {
@@ -187,6 +190,10 @@ fn play<G: Layout>(g: &mut Game<G>, a: &Action) -> Result<Vec<Answer>, Refusal> 
         // CR 116.2h, 702.143a: `play @h foretell` exiles it face down.
         [Arg::Handle(h), Arg::Word(w)] if w == "foretell" => {
             return turn_up(g, h, land::action::FORETELL);
+        }
+        // CR 116.2k, 702.170a: `play @h plot` exiles it face up.
+        [Arg::Handle(h), Arg::Word(w)] if w == "plot" => {
+            return turn_up(g, h, land::action::PLOT);
         }
         [Arg::Handle(h)] => (h, land::action::PLAY_LAND as u8),
         [Arg::Handle(h), Arg::Word(w), Arg::Int(0)] if w == "face" => {

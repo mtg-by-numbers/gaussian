@@ -45,6 +45,7 @@ use crate::legal::{Sink, class, code};
 use crate::mana::{self, Supply};
 
 pub mod foretell;
+pub mod plot;
 pub mod suspend;
 
 /// Synthetic cost-ability key stored in `CastFrame::ability` for a

@@ -1,6 +1,7 @@
 //! `gx-scenario::run::engine::mutant::eng_control`: engine points for the
 //! control follow (CR 800.4c), for suspend (CR 116.2f, 702.62a, 702.62b,
-//! 702.62d) and for foretell (CR 116.2h, 702.143a, 702.143b). A variant is a one-line wrong branch behind
+//! 702.62d), for foretell (CR 116.2h, 702.143a, 702.143b) and for plot (CR
+//! 116.2k, 702.170a, 702.170b, 702.170d). A variant is a one-line wrong branch behind
 //! `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on for
 //! each engine call (docs/hld/16-scenarios.md, "Engine points"). Compiled in a
 //! debug build only.
@@ -42,6 +43,20 @@ group! {
     ForetoldPaysManaCost,
     /// Suspend's haste survives the permanent changing controller (CR 702.62a).
     SuspendHasteKept,
+    /// Plot's special action leaves the card in its owner's hand (CR 116.2k,
+    /// 702.170a: "exile this card from your hand").
+    PlotNotExiled,
+    /// Plot's special action pays nothing (CR 702.170a: "and pay [cost]").
+    PlotCostUnpaid,
+    /// Plot's special action is listed outside its owner's main phase or
+    /// with a spell on the stack (CR 702.170a, 116.2k).
+    PlotAnyTime,
+    /// A plotted card is offered in the turn it was plotted in (CR 702.170d:
+    /// "during any turn after the turn in which it became plotted").
+    PlottedCastSameTurn,
+    /// A plotted card's cast pays its mana cost (CR 702.170d: "without paying
+    /// its mana cost").
+    PlottedPaysManaCost,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -65,6 +80,11 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ForetoldCastSameTurn, "foretold-cast-same-turn"),
     (M::ForetoldPaysManaCost, "foretold-pays-mana-cost"),
     (M::SuspendHasteKept, "suspend-haste-kept"),
+    (M::PlotNotExiled, "plot-not-exiled"),
+    (M::PlotCostUnpaid, "plot-cost-unpaid"),
+    (M::PlotAnyTime, "plot-any-time"),
+    (M::PlottedCastSameTurn, "plotted-cast-same-turn"),
+    (M::PlottedPaysManaCost, "plotted-pays-mana-cost"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -78,6 +98,15 @@ const DECLINED: &str = "a-real-suspended-card-not-cast-stays-in-exile";
 
 /// The scenario that casts a foretold card on a later turn (CR 702.143a).
 const FORETOLD: &str = "a-real-foretold-card-is-cast-on-a-later-turn-for-its-foretell-cost";
+
+/// The scenario that plots a card (CR 116.2k, 702.170a, 702.170b).
+const PLOT: &str = "a-real-plot-card-is-exiled-face-up-for-its-plot-cost";
+
+/// The scenario that casts a plotted card on a later turn (CR 702.170d).
+const PLOTTED: &str = "a-real-plotted-card-is-cast-free-on-a-later-turn";
+
+/// The scenario that waits for plot's timing (CR 702.170a, 116.2k).
+const PLOT_WAITS: &str = "a-real-plot-card-waits-for-its-owners-main-phase-and-an-empty-stack";
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
@@ -123,6 +152,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.62a"],
         &["a-suspended-creature-loses-haste-when-another-player-takes-it"],
     ),
+    (
+        M::PlotNotExiled,
+        &["702.170", "702.170a", "702.170b", "116.2k"],
+        &[PLOT],
+    ),
+    (M::PlotCostUnpaid, &["702.170a"], &[PLOT]),
+    (M::PlotAnyTime, &["702.170a", "116.2k"], &[PLOT_WAITS]),
+    (M::PlottedCastSameTurn, &["702.170d"], &[PLOTTED]),
+    (M::PlottedPaysManaCost, &["702.170d"], &[PLOTTED]),
 ];
 
 /// The module each engine point breaks.
@@ -149,4 +187,9 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::cast::origin::foretell",
     ),
     (M::SuspendHasteKept, "gx-core::control::cast::suspend"),
+    (M::PlotNotExiled, "gx-core::exec::foretell"),
+    (M::PlotCostUnpaid, "gx-core::control::special::plot"),
+    (M::PlotAnyTime, "gx-core::control::special::plot"),
+    (M::PlottedCastSameTurn, "gx-core::control::cast::origin::plot"),
+    (M::PlottedPaysManaCost, "gx-core::control::cast::origin::plot"),
 ];
