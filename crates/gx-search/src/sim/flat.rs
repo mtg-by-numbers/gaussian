@@ -40,8 +40,10 @@ use gx_policy::{Ctx as PolCtx, Heuristic, Policy};
 use gx_state::event::EmitStore;
 use gx_view::ce::part::Program;
 
+use crate::clair::Sight;
 use crate::determinise::{Redeal, world_seed};
 use crate::eval::Evaluator;
+use crate::seat::root::SeatRoot;
 
 use super::leaf::{self, Leaf};
 use super::walk::{self, At, Tallies, WalkCfg};
@@ -159,8 +161,8 @@ impl Outcome {
     }
 }
 
-/// The flat strategy: the world buffers, the world maker and one policy clone
-/// per seat, all allocated in a constructor.
+/// The flat strategy: the seat root, the world buffers, the world maker and
+/// one policy clone per seat, all allocated in a constructor.
 pub struct Searcher<'a, P = Heuristic> {
     /// The policy every seat's clone is made from.
     pol: P,
@@ -172,6 +174,9 @@ pub struct Searcher<'a, P = Heuristic> {
     redeal: Redeal,
     /// The evaluator `Leaf::Mix` scores with.
     eval: Evaluator,
+    /// The root as the searching seat may know it: every world is dealt from
+    /// it, and the base answer falls back to a copy of it.
+    seat_root: SeatRoot,
     /// The program the game plays.
     program: &'a dyn Program,
 }
@@ -194,6 +199,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             world: World::new(),
             redeal: Redeal::new(),
             eval: Evaluator::default(),
+            seat_root: SeatRoot::new(),
             program,
         }
     }
@@ -234,22 +240,28 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         if usize::from(seat) >= SEATS || root.codes.len() <= 1 {
             return out;
         }
+        // The one read of the true root: every world below is dealt from the
+        // seat root. A refused one refuses each world, counted where it is.
+        let _ = self
+            .seat_root
+            .of_root(root, Sight::Masked, &mut self.world.x);
         // Each world this search plays is dealt once and copied after.
         self.world.hold(cfg.worlds);
         // The base answer: world 0's view is the searching seat's, which a
         // redeal cannot change, so it is also the answer any world gives. A
         // world the redeal refuses still leaves the answer readable from a
-        // plain copy of the root, which is what the fallback asks.
+        // plain copy of the seat root, which is what the fallback asks.
         let seed0 = seed::stream(cx.seed, tag::SIMULATION, 0);
         self.reset(seed0);
+        let ws0 = world_seed(cx.seed, 0);
         match self
             .world
-            .build(&mut self.redeal, root, seat, world_seed(cx.seed, 0))
+            .build(&mut self.redeal, &self.seat_root, root, seat, ws0)
         {
             Ok(dec) => out.base = self.root_answer(root, &dec, seat, seed0),
             Err(why) => {
                 self.count_refusal(&mut out, why);
-                self.world.copy(root);
+                self.world.copy(&self.seat_root);
                 out.base = self.root_answer(root, &root.dec, seat, seed0);
             }
         }
@@ -264,7 +276,10 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             let c = (j as usize) % n_cand;
             let ws = world_seed(cx.seed, world_for(j, n_cand as u32, cfg.worlds));
             self.reset(seed::stream(cx.seed, tag::SIMULATION, j as u64));
-            let dec = match self.world.build(&mut self.redeal, root, seat, ws) {
+            let dec = match self
+                .world
+                .build(&mut self.redeal, &self.seat_root, root, seat, ws)
+            {
                 Ok(dec) => dec,
                 Err(why) => {
                     self.count_refusal(&mut out, why);

@@ -20,6 +20,7 @@ use gx_state::event::EmitStore;
 use gx_view::ce::part::Program;
 
 use crate::determinise::{Redeal, world_seed};
+use crate::seat::root::{Lists, SeatRoot};
 use crate::sim::walk::{self, At, WalkCfg};
 use crate::sim::world::{Refuse, World};
 use crate::sim::{
@@ -71,6 +72,7 @@ pub struct Searcher<'a, P = Heuristic> {
     probe: P,
     world: World,
     redeal: Redeal,
+    seat_root: SeatRoot,
     tree: Tree,
     program: &'a dyn Program,
 }
@@ -93,6 +95,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             pols,
             world: World::new(),
             redeal: Redeal::new(),
+            seat_root: SeatRoot::new(),
             tree: Tree::new(),
             program,
         }
@@ -117,6 +120,10 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         if usize::from(seat) >= SEATS || root.codes.len() <= 1 {
             return out;
         }
+        let x = &mut self.world.x;
+        let _ = self
+            .seat_root
+            .of((root.g, root.d), seat, Lists::Exact, &self.program, x);
         self.tree.reserve(cfg.sims);
         let Some(rc) = self.root_point(root, cx, cfg, &mut out) else {
             return out;
@@ -138,7 +145,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             let sim_seed = seed::stream(cx.seed, tag::SIMULATION, u64::from(j));
             self.reset(sim_seed);
             let ws = world_seed(cx.seed, world_index(j, cfg.worlds));
-            let dec = match self.world.build(&mut self.redeal, root, seat, ws) {
+            let dec = match self.deal(root, seat, ws) {
                 Ok(dec) => dec,
                 Err(why) => {
                     count_refusal(&mut out, why);
@@ -185,6 +192,12 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         first - second > cfg.sims - j
     }
 
+    /// `World::build` from this search's seat root.
+    fn deal(&mut self, root: &Root<'_>, seat: u8, ws: u64) -> Result<Decision, Refuse> {
+        let sr = &self.seat_root;
+        self.world.build(&mut self.redeal, sr, root, seat, ws)
+    }
+
     /// The base answer and the root's candidates, read in world 0 (or a
     /// plain copy of the root when world 0 is refused); `None` when the root
     /// is not searched.
@@ -199,14 +212,11 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         let cap = usize::from(cfg.candidates.clamp(1, MAX_CANDIDATES as u8));
         let seed0 = seed::stream(cx.seed, tag::SIMULATION, 0);
         self.reset(seed0);
-        let dec0 = match self
-            .world
-            .build(&mut self.redeal, root, seat, world_seed(cx.seed, 0))
-        {
+        let dec0 = match self.deal(root, seat, world_seed(cx.seed, 0)) {
             Ok(dec) => dec,
             Err(why) => {
                 count_refusal(out, why);
-                self.world.copy(root);
+                self.world.copy(&self.seat_root);
                 root.dec
             }
         };
@@ -641,6 +651,10 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         if usize::from(seat) >= SEATS || root.codes.len() <= 1 {
             return out;
         }
+        let x = &mut self.world.x;
+        let _ = self
+            .seat_root
+            .of((root.g, root.d), seat, Lists::Exact, &self.program, x);
         self.tree.reserve(cfg.sims);
         let Some(rc) = self.root_point(root, cx, cfg, &mut out) else {
             return out;
@@ -663,7 +677,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             let sim_seed = seed::stream(cx.seed, tag::SIMULATION, u64::from(j));
             self.reset(sim_seed);
             let ws = world_seed(cx.seed, world_index(j, cfg.worlds));
-            let dec = match self.world.build(&mut self.redeal, root, seat, ws) {
+            let dec = match self.deal(root, seat, ws) {
                 Ok(dec) => dec,
                 Err(why) => {
                     count_refusal(&mut out, why);
