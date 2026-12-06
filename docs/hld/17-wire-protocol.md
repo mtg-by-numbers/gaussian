@@ -244,7 +244,11 @@ slot it is attached to, CR 701.3; public), `tg` (a stack object's targets,
 seats or objects, CR 601.2c), and, only for a battlefield object the seat
 knows or one that is face down (its face-down characteristics are public,
 CR 708.2; `seat_view::public_chars`), `pt` (power and toughness after layer
-7) and `kw` (keyword bits after layer 6), read from `chars` (CR 613.4). The session pulls `chars` before
+7) and `kw` (keyword bits after layer 6), read from `chars` (CR 613.4). A face-down object
+on the battlefield or the stack also carries `ty`, its type bits now, so a
+client that is not sent its card still writes its type line; the adapter
+writes such an object as a nameless creature with no mana cost, and gives
+its controller the card's name only as `face_down_peek` (CR 708.2a, 708.5). The session pulls `chars` before
 writing a view; when a layer it does not build is live the pull fails and
 no `pt` or `kw` is sent. Nothing is computed for the wire: counts and links
 are store fields, numbers are `chars` entries.
