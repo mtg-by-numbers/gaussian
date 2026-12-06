@@ -487,7 +487,7 @@ ops! {
     Hideaway = 0x8C "HIDEAWAY" Effect [Set Index None] reads [ZONE] chars []
         emits [ZoneMove TurnFaceDown LinkSet];
     Hidden = 0x8D "HIDDEN" Effect [Index None None] reads [LINK ZONE CONTROL SEAT_STATUS TURN] chars []
-        emits [ZoneMove TurnFaceUp];
+        emits [ZoneMove];
     MayCast = 0x8E "MAY_CAST" Effect [Obj None None] reads [LINK ZONE] chars [] emits [LinkSet];
     LinkedSet = 0x8F "LINKED_SET" Effect [Set Index None] reads [LINK ZONE INCARNATION] chars [] emits [];
 
