@@ -10,11 +10,16 @@ use gx_front::ogram::{self, Release};
 use std::ops::Range;
 use std::sync::Arc;
 
+/// `IR_VERSION` is a hash of gx-ir's sources (D-IR-HASH), never a hand-bumped
+/// number: what matters is that it is that hash (so it is the same in every
+/// build of the same sources) and that it keys the cache (`cache.rs`'s
+/// `ir_version_is_in_the_cache_key` checks a changed version changes the key).
 #[test]
 fn the_ir_version_is_part_of_the_cache_key() {
     let key = gx_front::lower::cache::key();
     assert_eq!(key.len(), 16);
-    const { assert!(gx_ir::IR_VERSION >= 1) };
+    assert_eq!(gx_ir::IR_VERSION, gx_ir::schema_hash(gx_ir::IR_SOURCES));
+    assert!(!gx_ir::IR_SOURCES.is_empty());
 }
 
 /// Checks that every indexed card lowers by id, and that the byte ranges are
