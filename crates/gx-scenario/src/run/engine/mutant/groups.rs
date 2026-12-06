@@ -209,4 +209,5 @@ groups! {
     eng_ctype::EngCtype + HOMES + SCOPED + POINTS,
     eng_gate::EngGate + HOMES + SCOPED + POINTS,
     eng_yard::EngYard + HOMES + SCOPED + POINTS,
+    eng_repl_you::EngReplYou + HOMES + SCOPED + POINTS,
 }

@@ -49,7 +49,7 @@ const STILL_TAP: [ReplDef; 1] = [ReplDef {
     class: rclass::OTHER,
     flags: 0,
     routine: routine::code(routine::DROP, 0),
-    affected: rfilter::YOU,
+    affected: rfilter::YOUR_OBJECT,
     source: rfilter::ANY,
 }];
 

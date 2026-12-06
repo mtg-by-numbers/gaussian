@@ -208,7 +208,7 @@ stubs! {
         ..def(
             super::DAMAGE_KIND,
             routine::code(routine::PREVENT, routine::ALL),
-            filter::YOU,
+            filter::YOUR_OBJECT,
         )
     }];
     /// "If a creature would be destroyed, exile it instead" (a qualifier

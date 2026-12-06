@@ -200,7 +200,9 @@ pub mod filter {
     pub const ANY: u16 = 0;
     /// The source object itself.
     pub const SELF: u16 = 1;
-    /// The source's controller, or an object that player controls.
+    /// The source's controller, the player alone (CR 615.1, 120.3); only an
+    /// entering permanent's own counters read it as an object that player
+    /// controls (CR 614.1c). See [`YOUR_OBJECT`].
     pub const YOU: u16 = 2;
     /// A player other than the source's controller, or their object.
     pub const OPPONENT: u16 = 3;
@@ -257,6 +259,9 @@ pub mod filter {
     /// controls, token or not (CR 614.1a, 700.4): "if a creature an opponent
     /// controls would die" (sb-run16, `gx-core::replace::zone_redirect`).
     pub const OPPONENT_CREATURE: u16 = 21;
+    /// An object the source's controller controls, as the affected object
+    /// (CR 615.1, 109.4): "creatures you control", never the player.
+    pub const YOUR_OBJECT: u16 = 22;
 
     /// The WUBRG bit a colour source filter names, if `f` is one.
     pub const fn colour_bit(f: u16) -> Option<u8> {
