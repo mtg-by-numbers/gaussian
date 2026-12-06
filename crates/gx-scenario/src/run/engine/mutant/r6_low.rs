@@ -47,5 +47,5 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::CreatedControlledByAnother, "gx-state::zone::reset_transient"),
-    (M::PlayedExileCardStaysDown, "gx-core::exec::hideaway"),
+    (M::PlayedExileCardStaysDown, "gx-core::control::cast::begin"),
 ];

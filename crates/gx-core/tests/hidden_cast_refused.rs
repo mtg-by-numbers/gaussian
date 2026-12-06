@@ -302,6 +302,11 @@ impl World {
         self.g.slots[usize::from(slot)].status & status::FACE_DOWN != 0
     }
 
+    /// The seats that know what the card in `slot` is (CR 406.3).
+    fn known(&self, slot: u16) -> u8 {
+        self.g.slots[usize::from(slot)].known
+    }
+
     /// The decision's legal list, as the action codes it offers.
     fn codes(&mut self, d: &Decision) -> Vec<u32> {
         let mut buf = [0u32; 64];
@@ -416,6 +421,39 @@ fn a_hidden_card_that_cannot_be_cast_stays_in_exile_and_the_game_goes_on() {
         zone::graveyard(usize::from(w.seat)),
         "CR 608.2n: the resolved sorcery is in its owner's graveyard"
     );
+}
+
+/// CR 406.3, 406.3a, 601.2c, 734.1: a cast that cannot begin is not made, so
+/// nothing it would have done stays done: the hidden card is not turned face
+/// up, and no seat learns what it is. Only a cast that begins turns it up,
+/// just before it is played, under the cast's own undo mark.
+#[test]
+fn a_hidden_card_that_cannot_be_cast_stays_face_down() {
+    let (mut w, upkeep) = World::new();
+    let (relic, card, mut d) = hidden_sorcery(&mut w, upkeep);
+    let known = w.known(card);
+
+    for attempt in 0..2 {
+        d = w.activate(&d, relic, 1);
+        assert_eq!(d.kind, DecisionKind::Priority, "attempt {attempt}");
+        assert_eq!(w.zone(card), zone::exile(4), "attempt {attempt}");
+        assert!(
+            w.face_down(card),
+            "attempt {attempt}: CR 406.3a, 734.1: a refused cast leaves the card face down"
+        );
+        assert_eq!(
+            w.known(card),
+            known,
+            "attempt {attempt}: CR 406.3: no seat learns the refused card"
+        );
+    }
+
+    // A legal target arrives: the cast begins and the card is turned up.
+    w.put(402, BEAST, zone::battlefield(4));
+    let target = w.activate(&d, relic, 1);
+    assert_eq!(target.kind, DecisionKind::Choose);
+    assert_eq!(w.zone(card), zone::stack(4));
+    assert!(!w.face_down(card), "CR 406.3a: face up to be played");
 }
 
 /// CR 406.3a, 118.9, 608.2g: a hidden card that can be cast is turned face up

@@ -1384,7 +1384,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `COLLECT_NEXT` | 0x8A | `set` | - | - | - | `FrameSet` | [701](../rules/701-moving-cards.md) | new |
 | `FIGHT_EACH` | 0x8B | `set` fighters | `set` others | - | `ZONE`, `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER` | `FrameSet`, `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse` | [701](../rules/701-moving-cards.md) | new |
 | `HIDEAWAY` | 0x8C | `set` picked cards | `index` link id | - | `ZONE` | `ZoneMove`, `TurnFaceDown`, `LinkSet` | [702](../rules/702-a-triggered.md) | new |
-| `HIDDEN` | 0x8D | `index` link id | - | - | `LINK`, `ZONE`, `CONTROL`, `SEAT_STATUS`, `TURN` | `ZoneMove`, `TurnFaceUp` | [702](../rules/702-a-triggered.md) | new |
+| `HIDDEN` | 0x8D | `index` link id | - | - | `LINK`, `ZONE`, `CONTROL`, `SEAT_STATUS`, `TURN` | `ZoneMove` | [702](../rules/702-a-triggered.md) | new |
 | `MAY_CAST` | 0x8E | `obj` card | - | - | `LINK`, `ZONE` | `LinkSet` | [601](../rules/600-601-casting.md) | new |
 | `LINKED_SET` | 0x8F | `set` | `index` link id | - | `LINK`, `ZONE`, `INCARNATION` | none | [607](../rules/607-linked-abilities.md) | new |
 | `ADD_TURN` | 0x90 | `obj` seat | - | - | `TURN_PLAN` | `AddTurn` | [500](../rules/500-505-turn-beginning-main.md) | new |

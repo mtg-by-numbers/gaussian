@@ -10,13 +10,14 @@
 //! - `HIDDEN #link`: the card linked to the resolving ability's source under
 //!   `link`, if it is still in exile. A land is played as the controller's
 //!   land play (CR 305.2, 305.3: its own turn, a land play left), any other
-//!   card is turned face up (CR 406.3a) and cast without paying its mana
-//!   cost (CR 118.9) through the `Resolve` frame's `Cast` path.
+//!   card is cast without paying its mana cost (CR 118.9) through the
+//!   `Resolve` frame's `Cast` path, which turns it face up just before it is
+//!   played, under the cast's mark (CR 406.3a, 734.1).
 //!
 //! A missing, stale or departed link, a card that has left exile, and a
 //! land whose turn or land play is not open do nothing. `HIDDEN` asks for
 //! its cast once: a card whose cast cannot begin (CR 601.2c: a target that
-//! cannot be chosen) is not played and stays in exile.
+//! cannot be chosen) is not played and stays in exile, face down.
 //!
 //! This file is declared by `route.rs` with `#[path]`, so `super` is `route`
 //! and `super::super` is `exec`.
@@ -28,10 +29,9 @@ use core::mem::offset_of;
 
 use gx_prog::op::{Ctx, Opcode};
 use gx_state::event::{EmitStore, Event, EventKind as K};
-use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::store::d13_multiplayer::SeatHeader;
-use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::{Buffer, Source};
 
 use super::super::{Exec, ExecError, cast_flag, live};
@@ -66,21 +66,12 @@ fn linked<G: EmitStore + ?Sized>(g: &mut G, link: u16, source: u32) -> Option<u3
     None
 }
 
-/// Whether the card in `o` is face down.
-fn face_down<G: EmitStore + ?Sized>(g: &mut G, o: u32) -> bool {
-    g.regions()
-        .slots
-        .get(usize::from(ObjRef::from_u32(o).slot))
-        .is_some_and(|s| s.status & status::FACE_DOWN != 0)
-}
-
 impl Exec<'_> {
     /// Runs `HIDEAWAY` or `HIDDEN`.
-    pub(super) fn hideaway_step<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+    pub(super) fn hideaway_step<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
-        log: &mut L,
         at: &At<'_, '_>,
     ) -> Result<(), ExecError>
     where
@@ -88,7 +79,7 @@ impl Exec<'_> {
     {
         match at.ins.op {
             Opcode::Hideaway => self.hideaway::<G>(g, at),
-            Opcode::Hidden => self.hidden::<J, L, G>(g, d, log, at),
+            Opcode::Hidden => self.hidden::<G>(g, d, at),
             other => Err(ExecError::Unsupported(other)),
         }
     }
@@ -158,11 +149,10 @@ impl Exec<'_> {
     }
 
     /// `HIDDEN #link` (CR 305.2, 305.3, 406.3a, 118.9).
-    fn hidden<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+    fn hidden<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
-        log: &mut L,
         at: &At<'_, '_>,
     ) -> Result<(), ExecError>
     where
@@ -238,17 +228,16 @@ impl Exec<'_> {
             .with_seat(seat);
             return self.stage(ev, pc);
         }
-        // CR 406.3a: turned face up just before it is played; CR 118.9:
-        // cast it without paying its mana cost.
-        if face_down(g, o) && !gx_state::mutant::on("played-exile-card-stays-face-down") {
-            self.stage(Event::new(K::TurnFaceUp, 0).with_a(o), pc)?;
-            self.flush::<J, L, G>(g, d, log, pc)?;
-        }
+        // CR 118.9: cast it without paying its mana cost. CR 406.3a: the
+        // cast turns it face up just before it is played, in its `PushSpell`
+        // batch under its own mark (`control::cast::begin::push_spell`), so a
+        // cast that cannot begin or is not made leaves it face down (CR
+        // 601.2e, 734.1). This op emits no batch.
+        //
         // CR 608.2g, 601.2c: the cast is asked for once. The `Resolve` frame
         // runs this op again when the `Cast` frame pops, and at once when the
         // cast cannot begin (no target to choose, split second, CR 205.4e)
-        // and no frame is pushed. The request counts as the op's batch, also
-        // when the card was already face up and no batch was emitted, so
+        // and no frame is pushed. The request counts as the op's batch, so
         // that re-run restarts past it (`Exec::restart`) and a card that was
         // not cast stays in exile instead of being asked for again for ever.
         self.iter = self.iter.max(1);

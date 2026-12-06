@@ -113,19 +113,30 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// `step::propose_one`): a commander cast from a graveyard or exile with its
 /// 903.9a return pending also gets, in the same batch, the `Undesignate`
 /// that clears it (CR 903.9a: once cast it is no longer offered the command
-/// zone). Cost: one `cmdr` byte of the cast slot; a non-commander adds
-/// nothing.
+/// zone). A card face down in exile that is not cast face down is turned
+/// face up first, in the same batch (CR 406.3a: just before it is played),
+/// under the cast's mark: a cast that is not made takes it back with the
+/// rest (CR 601.2e, 734.1), so the card stays hidden. Cost: the cast slot's
+/// `cmdr`, `status` and `zone` bytes; a face-up non-commander adds nothing.
 pub fn push_spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
     ev: gx_state::event::Event,
 ) -> Result<crate::control::step::Proposed, StepError> {
-    use gx_state::event::emit::commander as cmdr;
+    use gx_state::event::emit::{cast_as, commander as cmdr};
     use gx_state::event::{EventKind as K, designation};
-    let undo = {
+    use gx_state::zone::{self, status};
+    let (up, undo) = {
         let r = cx.g.regions();
         let o = ObjRef::from_u32(ev.a);
-        r.slots.get(usize::from(o.slot)).and_then(|s| {
+        let s = r.slots.get(usize::from(o.slot));
+        // CR 406.3a: `c`'s high byte is the cast-as mode (`PushSpell`).
+        let up = s.is_some_and(|s| {
+            s.status & status::FACE_DOWN != 0
+                && s.zone == zone::exile(r.n)
+                && (ev.c() >> 8) as u8 != cast_as::FACE_DOWN
+        }) && !gx_state::mutant::on("played-exile-card-stays-face-down");
+        let undo = s.and_then(|s| {
             let k = cmdr::index_of(s.cmdr)?;
             let owner = s.owner();
             let pending = r
@@ -137,13 +148,24 @@ pub fn push_spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
                     .with_seat(owner)
                     .with_c(u32::from(designation::CMDR_RETURN) | 1 << (8 + k))
             })
-        })
+        });
+        (up, undo)
     };
     let step = crate::control::step::stage;
-    step(cx, 0, ev)?;
-    let n = match undo {
-        Some(u) => step(cx, 1, u).map(|()| 2)?,
-        None => 1,
-    };
+    let mut n = 0;
+    if up {
+        step(
+            cx,
+            n,
+            gx_state::event::Event::new(K::TurnFaceUp, 0).with_a(ev.a),
+        )?;
+        n += 1;
+    }
+    step(cx, n, ev)?;
+    n += 1;
+    if let Some(u) = undo {
+        step(cx, n, u)?;
+        n += 1;
+    }
     crate::control::step::propose(cx, at, n)
 }

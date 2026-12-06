@@ -125,7 +125,7 @@ impl Exec<'_> {
             }
             // CR 702.75a, 607.2a, 305.2, 118.9: hideaway and the hidden card.
             Opcode::Hideaway | Opcode::Hidden => {
-                self.hideaway_step::<J, L, G>(g, d, log, at)?;
+                self.hideaway_step::<G>(g, d, at)?;
             }
             // CR 601.3: a this-turn cast permission on one card.
             Opcode::MayCast => self.may_cast_step(g, at)?,

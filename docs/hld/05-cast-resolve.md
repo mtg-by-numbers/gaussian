@@ -1074,6 +1074,15 @@ from its set before it asks, so its re-run goes on to the next candidate.
 a batch of the op (`iter`), so their re-run restarts as done: a hidden card that
 was not cast stays in exile (`crates/gx-core/tests/hidden_cast_refused.rs`).
 
+`HIDDEN` emits no batch of its own. The card it names is face down in exile, and
+the cast turns it face up (406.3a: just before it is played) as the first row of
+its `PushSpell` batch (`control::cast::begin::push_spell`), after the cast's undo
+mark opened. A cast that cannot begin opens no mark and emits nothing, so the card
+stays face down and no seat learns it; a cast that begins and is then not made
+rolls the turn-up back with the move (601.2e, 734.1). The same holds for any card
+face down in exile that is cast face up; one cast face down (`cast_as::FACE_DOWN`)
+is not turned up.
+
 `CHANGE_TARGETS` runs during resolution too: it pushes `Choose` of kind targets
 over the stack object's targets pool, checks only the final set (115.7e) with
 `gx-core::target`, and writes each change by `StackWord`; a copy that may
@@ -1852,7 +1861,7 @@ lists each seat once from nothing ([D17](00-decisions.md)).
 | Mana of an undefined type | 106.5 | `AddMana` with an empty type adds nothing |
 | Spell whose cost is unpayable | 118.6 | not listed unless an alternative cost applies |
 | Target became illegal between 601.2c and 601.2e | 601.2e | stage 4 rechecks; rollback |
-| A spell cast during resolution cannot begin or cannot complete | 608.2g, 601.2c, 734 | cannot begin: no `Cast` frame is pushed and the op does not ask again (`CAST` goes on to its next candidate, `HIDDEN` ends with the card in exile); cannot complete: rollback to its own mark; the `CAST` op clears the card from its candidates and offers the rest |
+| A spell cast during resolution cannot begin or cannot complete | 608.2g, 601.2c, 734 | cannot begin: no `Cast` frame is pushed and the op does not ask again (`CAST` goes on to its next candidate, `HIDDEN` ends with the card in exile, still face down); cannot complete: rollback to its own mark; the `CAST` op clears the card from its candidates and offers the rest |
 | A divided spec with more targets than shares can cover | 601.2d | stage 2 offers at most as many targets as the total (each needs at least 1) |
 
 </details>
