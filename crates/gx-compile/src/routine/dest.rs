@@ -91,7 +91,7 @@ pub(super) fn shuffled(
     match s {
         ObjSet::One(o) => {
             let owner = super::player(&PlayerRef::OwnerOf(*o), t)?;
-            super::one_obj(*o, alone, true, t, top)?;
+            super::each_obj(s, alone, true, t, c, top)?;
             t.lines.push(format!("SHUFFLE {owner}"));
             Ok(())
         }

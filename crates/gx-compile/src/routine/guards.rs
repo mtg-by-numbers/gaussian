@@ -78,8 +78,9 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
         ObjRef::TargetBecame(i) => Ok(format!("r{i}")),
         // The source's card after it left is found by a loop (`routine::follow`),
         // never held as an operand; the event subject's new object needs `FOLLOW`.
-        ObjRef::SourceBecame | ObjRef::EventDestination => {
-            Err("engine:object after a move not built".into())
+        ObjRef::SourceBecame => Err("engine:object after a move not built: operand source".into()),
+        ObjRef::EventDestination => {
+            Err("engine:object after a move not built: operand event".into())
         }
         // SK-E1 (seam 12-04): built by that lane.
         ObjRef::EventSubject => Err("engine:event subject".into()),
@@ -138,8 +139,11 @@ pub(crate) fn emit_skips(
             ObjRef::AttachedToSourceLki => {
                 return Err("engine:attached to source lki not built".into());
             }
-            ObjRef::SourceBecame | ObjRef::EventDestination => {
-                return Err("engine:object after a move not built".into());
+            ObjRef::SourceBecame => {
+                return Err("engine:object after a move not built: skip source".into());
+            }
+            ObjRef::EventDestination => {
+                return Err("engine:object after a move not built: skip event".into());
             }
             ObjRef::EventSubject => return Err("engine:event subject".into()),
         };

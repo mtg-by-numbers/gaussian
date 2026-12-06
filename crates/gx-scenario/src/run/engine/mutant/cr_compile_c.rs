@@ -103,6 +103,12 @@ group! {
     /// offers every permanent card in the graveyard, not only the milled ones
     /// (wrong, CR 608.2c).
     MilledChoiceAnyCard,
+    /// A continuous effect naming `TargetBecame(i)` applies to `ctx.self`
+    /// instead of the moved object's register `r{i}` (wrong, CR 400.7j).
+    TargetBecameEffectUsesSource,
+    /// `OwnerOf(SourceBecame)` returns `ctx.controller` instead of reading
+    /// `OWNER` of `ctx.self` (wrong, CR 108.3, 400.7e).
+    SourceBecameOwnerIsController,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -275,6 +281,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["604.3a"],
         &["a-counted-power-cda-keeps-the-printed-toughness"],
     ),
+    (
+        M::TargetBecameEffectUsesSource,
+        &["400.7j"],
+        &["a-returned-permanent-gains-a-keyword-from-the-same-effect"],
+    ),
+    (
+        M::SourceBecameOwnerIsController,
+        &["400.7e"],
+        &["a-granted-dies-trigger-returns-the-card-under-its-owners-control"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -309,6 +325,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CdaPowerCountSetsToughness, "gx-compile::cda"),
     (M::MilledCountIgnoresFilter, "gx-compile::routine::mill_this_way"),
     (M::MilledChoiceAnyCard, "gx-compile::routine::put_from_hand"),
+    (M::TargetBecameEffectUsesSource, "gx-compile::effects"),
+    (M::SourceBecameOwnerIsController, "gx-compile::routine::value"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -345,5 +363,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::CdaPowerCountSetsToughness => "cda-power-count-sets-toughness",
         M::MilledCountIgnoresFilter => "milled-count-ignores-filter",
         M::MilledChoiceAnyCard => "milled-choice-any-card",
+        M::TargetBecameEffectUsesSource => "target-became-effect-uses-source",
+        M::SourceBecameOwnerIsController => "source-became-owner-is-controller",
     }
 }

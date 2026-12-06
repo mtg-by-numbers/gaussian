@@ -125,9 +125,11 @@ fn of(p: Prop, o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
         // Only a paid object's power is an operand: the leg writes it to X.
         ObjRef::Paid(_) => return Err("compile:paid object".into()),
         ObjRef::AttachedToSourceLki => return Err("engine:attached to source lki not built".into()),
-        // M1L-19 (seam M1-IR2): built by that lane.
-        ObjRef::TargetBecame(_) | ObjRef::SourceBecame | ObjRef::EventDestination => {
-            return Err("engine:object after a move not built".into());
+        // CR 400.7, 400.7j: the register the move of target `i` left holds the
+        // object it made (`exec::moved`), not the pre-move copy register.
+        ObjRef::TargetBecame(i) => format!("r{i}"),
+        ObjRef::SourceBecame | ObjRef::EventDestination => {
+            return Err("engine:object after a move not built: number".into());
         }
         // SK-E1 (seam 12-04): built by that lane.
         ObjRef::EventSubject => return Err("engine:event subject".into()),

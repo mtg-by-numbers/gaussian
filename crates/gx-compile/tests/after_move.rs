@@ -19,9 +19,13 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::{self, Compiled};
 use gx_ir::ability::TriggerEvent;
-use gx_ir::effect::{Body, Counter, Destination, Effect, Players, Target, TargetKind};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::arith::Expr;
+use gx_ir::change::Change;
+use gx_ir::continuous::{Continuous, Duration};
+use gx_ir::effect::{Body, Counter, Destination, Effect, Players, Recipient, Target, TargetKind};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::flow::Cond;
+use gx_ir::keyword::Keyword;
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::value::Value;
 use gx_prog::op::Opcode;
@@ -172,7 +176,7 @@ fn the_event_destination_stays_refused() {
         Destination::Hand,
     )])
     .expect_err("no read of an event subject's new object is built");
-    assert_eq!(why, "engine:object after a move not built");
+    assert_eq!(why, "engine:object after a move not built: operand event");
 }
 
 /// "Put this card on top of its owner's library", in a trigger whose event
@@ -359,4 +363,123 @@ fn a_shuffled_move_inside_a_batch_refuses() {
         e.err().as_deref(),
         Some("engine:shuffle inside a simultaneous batch")
     );
+}
+
+/// CR 400.7, 400.7j, 611.2c: "return target creature card from your graveyard
+/// to the battlefield; it gains haste until end of turn" puts the continuous
+/// effect on the register the return left (`r0`).
+#[test]
+fn a_returned_permanent_receives_a_continuous_effect() {
+    let put = Effect::Library(Box::new(Library::Put {
+        from: Chosen::Set(one(ObjRef::Target(0))),
+        to: Dest::Battlefield,
+        tapped: false,
+        controller: PlayerRef::You,
+    }));
+    let haste = Effect::Continuous(Continuous {
+        on: Recipient::Objects(one(ObjRef::TargetBecame(0))),
+        changes: vec![Change::GrantKeyword(Keyword::Haste)],
+        duration: Duration::EndOfTurn,
+    });
+    let c = compile(vec![put, haste]).expect("continuous effect on TargetBecame compiles");
+    let k = codes(&c);
+    let at = |op: Opcode| k.iter().position(|&x| x == op as u16);
+    let (put_i, add_i) = (at(Opcode::PutOntoBattlefield), at(Opcode::AddEffect));
+    assert!(put_i < add_i && put_i.is_some(), "{}", text(&c));
+    let returned = put_i.and_then(|i| c.ops.get(i)).expect("put op");
+    let effect = add_i.and_then(|i| c.ops.get(i)).expect("add_effect op");
+    assert_eq!(
+        effect.b, returned.a,
+        "ADD_EFFECT targets the returned register"
+    );
+}
+
+/// CR 400.7, 400.7j: reading a numeric property of `TargetBecame(0)` after the
+/// move emits `GET` on `r0` (the moved object's register).
+#[test]
+fn a_returned_permanents_power_is_read_after_the_move() {
+    let put = Effect::Library(Box::new(Library::Put {
+        from: Chosen::Set(one(ObjRef::Target(0))),
+        to: Dest::Battlefield,
+        tapped: false,
+        controller: PlayerRef::You,
+    }));
+    let gain = Effect::GainLife(
+        PlayerSet::One(PlayerRef::You),
+        Value::Expr(Box::new(Expr::Of(Prop::Power, ObjRef::TargetBecame(0)))),
+    );
+    let c = compile(vec![put, gain]).expect("property read of TargetBecame compiles");
+    let k = codes(&c);
+    let at = |op: Opcode| k.iter().position(|&x| x == op as u16);
+    let (put_i, get_i) = (at(Opcode::PutOntoBattlefield), at(Opcode::Get));
+    assert!(put_i < get_i && put_i.is_some(), "{}", text(&c));
+    let returned = put_i.and_then(|i| c.ops.get(i)).expect("put op");
+    let read = get_i.and_then(|i| c.ops.get(i)).expect("get op");
+    assert_eq!(read.b, returned.a, "GET reads the returned register");
+}
+
+/// CR 400.7: a continuous effect naming `TargetBecame(0)` before target 0
+/// moved refuses by name.
+#[test]
+fn a_continuous_effect_on_target_became_before_the_move_refuses() {
+    let haste = Effect::Continuous(Continuous {
+        on: Recipient::Objects(one(ObjRef::TargetBecame(0))),
+        changes: vec![Change::GrantKeyword(Keyword::Haste)],
+        duration: Duration::EndOfTurn,
+    });
+    let why = compile(vec![haste]).expect_err("no move before continuous effect");
+    assert_eq!(why, "compile:object after a move before the move");
+}
+
+/// CR 108.3, 400.7e: an object's owner never changes when it moves zones, so
+/// `OwnerOf(SourceBecame)` compiles by reading `OWNER` of `ctx.self`;
+/// `ControllerOf(SourceBecame)` still refuses.
+#[test]
+fn owner_of_source_became_compiles_for_dies_trigger() {
+    let ret = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Library(Box::new(Library::Put {
+            from: Chosen::Set(one(ObjRef::SourceBecame)),
+            to: Dest::Battlefield,
+            tapped: false,
+            controller: PlayerRef::OwnerOf(ObjRef::SourceBecame),
+        }))],
+    };
+    let c = routine::compile_trigger(&ret, &Subtypes::default(), Zone::Graveyard)
+        .expect("return under owner's control compiles");
+    let k = codes(&c);
+    assert!(
+        k.contains(&(Opcode::Get as u16)) && k.contains(&(Opcode::PutOntoBattlefield as u16)),
+        "{}",
+        text(&c)
+    );
+
+    let shuf = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Move(
+            one(ObjRef::SourceBecame),
+            Destination::LibraryShuffled,
+        )],
+    };
+    let s = routine::compile_trigger(&shuf, &Subtypes::default(), Zone::Graveyard)
+        .expect("shuffle into owner's library compiles");
+    let sk = codes(&s);
+    assert!(
+        sk.contains(&(Opcode::Get as u16)) && sk.contains(&(Opcode::Shuffle as u16)),
+        "{}",
+        text(&s)
+    );
+
+    let ctrl = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Library(Box::new(Library::Put {
+            from: Chosen::Set(one(ObjRef::SourceBecame)),
+            to: Dest::Battlefield,
+            tapped: false,
+            controller: PlayerRef::ControllerOf(ObjRef::SourceBecame),
+        }))],
+    };
+    let why = routine::compile_trigger(&ctrl, &Subtypes::default(), Zone::Graveyard)
+        .expect_err("ControllerOf(SourceBecame) stays refused");
+    assert_eq!(why, "engine:object after a move not built: operand source");
 }
