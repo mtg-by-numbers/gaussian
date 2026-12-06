@@ -1,0 +1,40 @@
+# A static applies only while its condition holds, read as the game stands
+# (CR 611.3a): a real creature (Oracle id d432857f-cff6-421e-949b-ce2f65854e1d,
+# a 2/3 Warrior) gets +2/+0 "as long as you control another Warrior". Another
+# Warrior of its controller turns it on. Once that one is gone, nothing else
+# counts: the source itself is excluded by "another", the opponent's Warrior
+# is not one its controller controls, and a creature of another type does not
+# pass the filter.
+scenario a-real-static-gated-on-another-permanent-of-a-subtype
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag static layers oracle
+def "Gated Champion" oracle d432857f-cff6-421e-949b-ce2f65854e1d
+def "Plain Warrior" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Gated Champion" as @champ
+card p1 battlefield "Plain Warrior" as @warrior
+card p1 battlefield "Plain Bear" as @bear
+card p2 battlefield "Plain Warrior" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Another Warrior its controller controls: the bonus applies.
+[expect]
+power @champ 4
+toughness @champ 3
+
+# That Warrior is gone: no other Warrior of its controller remains.
+[actions]
+p1 op DESTROY @warrior
+
+[expect]
+power @champ 2
+toughness @champ 3
+power @theirs 3

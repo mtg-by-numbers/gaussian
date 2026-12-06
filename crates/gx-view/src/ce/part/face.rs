@@ -1,7 +1,7 @@
 //! Layer-0 face records, face-down profiles, and 4-byte `CopyVal` packing
 //! (02 `Face`, 11-copy-value.toml; CR 707.2, 708.2, 701.58a).
 
-use super::attach;
+use super::{Program, attach};
 
 /// Bit mask for the 2-bit `attach` field in byte 0 of `02-face.toml`'s reserve.
 const ATTACH_MASK: u8 = 0b11;
@@ -150,4 +150,18 @@ pub mod copy_val {
     pub const fn from_regs(r: [i16; 3]) -> u32 {
         r[0] as u16 as u32 | (r[1] as u16 as u32) << 16
     }
+}
+
+/// The amount of counter kind `kind` face `face` of card `card` enters with
+/// (CR 122.6): a planeswalker's printed loyalty (CR 306.5b) or a battle's
+/// printed defense (CR 310.4b), as its [`Program::entry`] rows hold it. 0 for
+/// a face that enters with none.
+pub fn printed_counter<P: Program + ?Sized>(p: &P, card: u16, face: u8, kind: u8) -> i16 {
+    let e = p.entry(card, face);
+    for (id, n) in e.counters {
+        if id != 0 && id == kind {
+            return i16::from(n);
+        }
+    }
+    0
 }

@@ -206,4 +206,5 @@ groups! {
     rules_r7::RulesR7 + HOMES + SCOPED + POINTS,
     eng_locked::EngLocked + HOMES + SCOPED + POINTS,
     eng_ctype::EngCtype + HOMES + SCOPED + POINTS,
+    eng_gate::EngGate + HOMES + SCOPED + POINTS,
 }

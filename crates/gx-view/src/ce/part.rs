@@ -11,7 +11,7 @@ mod codes;
 pub use codes::{attach, case_gate, layout, split, static_cond, zone_bit};
 
 mod face;
-pub use face::{Face, copy_val, face_down};
+pub use face::{Face, copy_val, face_down, printed_counter};
 mod forward;
 mod no_program;
 pub use no_program::NoProgram;
@@ -28,20 +28,6 @@ pub mod level_src;
 
 /// The program reads of `ce` and `chars` (F6): the one input besides the
 /// store, `derived` and `Scratch`.
-/// The amount of counter kind `kind` face `face` of card `card` enters with
-/// (CR 122.6): a planeswalker's printed loyalty (CR 306.5b) or a battle's
-/// printed defense (CR 310.4b), as its [`Program::entry`] rows hold it. 0 for
-/// a face that enters with none.
-pub fn printed_counter<P: Program + ?Sized>(p: &P, card: u16, face: u8, kind: u8) -> i16 {
-    let e = p.entry(card, face);
-    for (id, n) in e.counters {
-        if id != 0 && id == kind {
-            return i16::from(n);
-        }
-    }
-    0
-}
-
 pub trait Program {
     /// Face `face` of card `card`, layer 0.
     fn face(&self, card: u16, face: u8) -> Face;
@@ -629,6 +615,13 @@ pub trait Program {
     fn static_cond_arg(&self, card: u16, face: u8, i: u8) -> (u16, u8) {
         let _ = (card, face, i);
         (0, 0)
+    }
+    /// The filter a [`static_cond::CONTROLS_AT_LEAST`] count of static `i`
+    /// on `(card, face)` also tests: "as long as you control a [filter]"
+    /// (CR 611.3a, 109.4). `None` counts by the type mask alone.
+    fn static_cond_filter(&self, card: u16, face: u8, i: u8) -> Option<&gx_prog::filter::Filter> {
+        let _ = (card, face, i);
+        None
     }
     /// Whether any face carries Ascend on a permanent (CR 702.131b).
     fn has_ascend(&self) -> bool {

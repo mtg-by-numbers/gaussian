@@ -31,6 +31,8 @@ use gx_ir::keyword::Keyword;
 use gx_ir::statics::{Scope as IrScope, StaticAbility, StaticCond};
 use gx_prog::op::spec::chars_field as cf;
 
+mod gate;
+
 /// Statics a face may have: routine ids are `base + card * 8 + i`.
 pub const MAX_STATICS: usize = 8;
 
@@ -236,6 +238,9 @@ pub struct StaticRow {
     pub arg: (u16, u8),
     /// Whether this static is Ascend on a permanent (CR 702.131b).
     pub ascend: bool,
+    /// The filter a `CONTROLS_AT_LEAST` count tests past its type mask: "as
+    /// long as you control a [filter]" (CR 611.3a, 109.4; [`gate`]).
+    pub cond_filter: Option<gx_prog::filter::Filter>,
 }
 
 /// A face's static abilities, in printed order (`layout::Row::statics`).
@@ -530,10 +535,9 @@ fn cond_arg(
         Some(StaticCond::LinkedCreatureCard(_)) => {
             return Err("engine:linked creature card not built".into());
         }
-        // CR 611.3a, 109.4 (SEAM-FILT-2): a count over a filter is not built.
-        Some(StaticCond::ControlsWhere { .. }) => {
-            return Err("engine:static controls where".into());
-        }
+        // CR 611.3a, 109.4: a count over any type, its filter beside the
+        // row (`gate`).
+        Some(&StaticCond::ControlsWhere { n, .. }) => (cond::CONTROLS_AT_LEAST, (0, n)),
     })
 }
 
@@ -675,10 +679,15 @@ pub fn row_with(
     }
     let (cond, arg) = cond_arg(s.cond.as_ref(), parts.is_empty(), tax_flags)?;
     let ascend = cond == cond::TEN_PERMANENTS && parts.is_empty();
+    let cond_filter = match &s.cond {
+        Some(StaticCond::ControlsWhere { filter, .. }) => Some(gate::filter(filter, &parts, st)?),
+        _ => None,
+    };
     Ok(StaticRow {
         parts,
         cond,
         arg,
         ascend,
+        cond_filter,
     })
 }

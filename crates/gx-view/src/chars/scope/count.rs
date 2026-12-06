@@ -40,6 +40,34 @@ impl Walk<'_, '_> {
         })
     }
 
+    /// The `CONTROLS_AT_LEAST` count of entry `e`: the permanents `ctl`
+    /// controls of `types_any` that also pass the static's gate filter `gate`
+    /// when it has one ("as long as you control a [filter]", CR 611.3a,
+    /// 109.4), tested against the walk as it stands. `gx-compile` serves a
+    /// gate only on a static whose parts apply in layer 6 or later, and only
+    /// one that reads characteristics final by then (CR 613.1, 613.8).
+    pub(super) fn count_gate(
+        &self,
+        e: &CeEntry,
+        types_any: u16,
+        ctl: u8,
+        gate: Option<&pf::Filter>,
+    ) -> i32 {
+        let Some(g) = gate.filter(|_| !gx_state::mutant::on("static-gate-filter-ignored")) else {
+            return self.count(types_any, 1, ctl, 0);
+        };
+        let cx = super::Cx {
+            f: self.f,
+            prog: self.prog,
+            words: self.words,
+            stride: self.stride,
+            chosen: &self.chosen_memo,
+        };
+        self.count_if(types_any, 1, ctl, |w, si| {
+            cx.program_filter(g, e, w, ctl, si)
+        })
+    }
+
     /// [`Self::count`] with `pass` deciding each typed candidate (the tests a
     /// count makes past its type mask, [`Extra`], CR 611.3a). Every call site
     /// instantiates one closure, so a plain count pays no test for them.

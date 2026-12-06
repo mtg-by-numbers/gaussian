@@ -11,7 +11,7 @@ use gx_front::lower::{self, ability, statics};
 use gx_front::ogram::FaceRec;
 use gx_ir::ability::Ability;
 use gx_ir::change::{Amount, Change};
-use gx_ir::filter::CardType;
+use gx_ir::filter::{CardType, Filter, ObjRef, Relation};
 use gx_ir::keyword::Keyword;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 
@@ -344,10 +344,10 @@ fn another_is_ignored_when_the_source_is_not_of_the_type() {
 }
 
 /// CR 611.3a: "another artifact you control" with the source itself an
-/// artifact counts the source twice if the exclusion is dropped, so it
-/// refuses.
+/// artifact counts the source too if the exclusion is dropped, so it is no
+/// card-type count: the whole filter, exclusion included, is the gate.
 #[test]
-fn another_refuses_when_the_source_is_of_the_type() {
+fn another_keeps_its_exclusion_when_the_source_is_of_the_type() {
     let filter = fill(
         r#"{"kind":"AllOf","args":[@TYPE@,{"kind":"Not","args":{"kind":"SameObject","args":{"kind":"Source"}}}]}"#,
         "@TYPE@",
@@ -359,7 +359,21 @@ fn another_refuses_when_the_source_is_of_the_type() {
         &filter,
     );
     let got = statics::with_self_types(vec![CardType::Artifact], || lower_cond(&c));
-    assert_eq!(got, Err("Condition::Controls".to_owned()));
+    let want = Filter::AllOf(vec![
+        Filter::Permanent,
+        Filter::AllOf(vec![
+            Filter::Type(CardType::Artifact),
+            Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
+        ]),
+        Filter::Controller(Relation::You),
+    ]);
+    assert_eq!(
+        got,
+        Ok(StaticCond::ControlsWhere {
+            filter: Box::new(want),
+            n: 1
+        })
+    );
 }
 
 /// CR 611.3a: one printed sentence with two static effects under one
@@ -459,12 +473,31 @@ fn an_unlisted_condition_refuses_by_its_kind() {
     );
 }
 
-/// A `Controls` this lowering does not read (a subtype count) keeps its kind
-/// refusal; only the `Not` around it is the "unless" shape.
+/// CR 611.3a, 109.4: a `Controls` of a filter past one card type (a subtype)
+/// is the gate over that filter, among the permanents its controller controls.
 #[test]
-fn controls_of_another_filter_refuses_by_its_kind() {
-    let c = r#"{"kind":"Controls","args":{"player":{"kind":"AbilityController"},"filter":{"kind":"Subtype","args":"Aura"},"minimum":1}}"#;
-    assert_eq!(refused(c), "Condition::Controls");
+fn controls_of_another_filter_is_a_gate_over_it() {
+    let c = r#"{"kind":"Controls","args":{"player":{"kind":"AbilityController"},"filter":{"kind":"Subtype","args":"Aura"},"minimum":2}}"#;
+    let want = Filter::AllOf(vec![
+        Filter::Permanent,
+        Filter::Subtype("Aura".to_owned()),
+        Filter::Controller(Relation::You),
+    ]);
+    assert_eq!(
+        lower_cond(c),
+        Ok(StaticCond::ControlsWhere {
+            filter: Box::new(want),
+            n: 2
+        })
+    );
+}
+
+/// A gate whose filter part the shared filter lowering does not read keeps
+/// that part's refusal.
+#[test]
+fn a_gate_over_an_unread_filter_refuses_by_its_part() {
+    let c = r#"{"kind":"Controls","args":{"player":{"kind":"AbilityController"},"filter":{"kind":"NoSuchFilter","args":null},"minimum":1}}"#;
+    assert!(refused(c).contains("NoSuchFilter"), "{}", refused(c));
 }
 
 /// CR 611.3a: a counted set with no "you control" clause is not the
