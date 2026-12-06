@@ -28,7 +28,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md).
 
-use gx_prog::spell::{Leg, Spell, leg};
+use gx_prog::spell::{Leg, Spell, Timing, leg};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -193,8 +193,10 @@ pub(super) fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 }
 
 /// The announce stage's alternative-cost question for spell `o` (CR 601.2b,
-/// 118.9): asked while the printed cost can be paid; otherwise the cast takes
-/// the alternative with no question, and `None` goes on with the stage.
+/// 118.9, 601.2f): asked only while both ways can be paid. When only the
+/// printed cost can be paid the cast takes it with no question; when it cannot
+/// be paid the cast takes the alternative with no question (05 "no dead
+/// end"); `None` goes on with the stage.
 pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -202,15 +204,76 @@ pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     seat: u8,
     spell: &Spell<'_>,
 ) -> Result<Option<Flow>, StepError> {
+    let printed = kick::Pay::build(cx, f, seat, spell, o)?.is_some_and(|p| p.pays_extra([0; 8]));
     // The wrong engine (scoped point `AltPrintedOfferedUnpayable`) asks
     // whatever the printed cost's payability.
-    if gx_state::mutant::on("alt-printed-offered-unpayable")
-        || kick::Pay::build(cx, f, seat, spell, o)?.is_some_and(|p| p.pays_extra([0; 8]))
-    {
+    if gx_state::mutant::on("alt-printed-offered-unpayable") {
         return Ok(Some(ask(seat)));
     }
     let at = f.at as usize + FLAGS;
-    let fl = cx.read(at, 1) as u8 | flag::ALT_ASKED | flag::ALT;
-    cx.set(at, 1, u64::from(fl))?;
+    let fl = cx.read(at, 1) as u8;
+    if printed {
+        // The wrong engine (scoped point `AltOfferedUnpayable`) asks though
+        // the alternative cannot be paid.
+        if gx_state::mutant::on("alt-offered-unpayable")
+            || alt_payable::<_, _, _, _>(cx, f, o, seat, spell)?
+        {
+            return Ok(Some(ask(seat)));
+        }
+        cx.set(at, 1, u64::from(fl | flag::ALT_ASKED))?;
+        return Ok(None);
+    }
+    cx.set(at, 1, u64::from(fl | flag::ALT_ASKED | flag::ALT))?;
     Ok(None)
+}
+
+/// Whether the alternative cost of spell `o` can be paid (CR 601.2b, 601.2f,
+/// 118.9): its total under the cost modifiers from the caster's mana, and a tap
+/// leg with `n` candidates that each leave the total payable. The frame's `ALT`
+/// flag is set for the pricing and put back.
+fn alt_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    seat: u8,
+    spell: &Spell<'_>,
+) -> Result<bool, StepError> {
+    let at = f.at as usize + FLAGS;
+    let fl = cx.read(at, 1);
+    cx.set(at, 1, fl | u64::from(flag::ALT))?;
+    let r = alt_priced(cx, f, o, seat, spell);
+    cx.set(at, 1, fl)?;
+    r
+}
+
+fn alt_priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    seat: u8,
+    spell: &Spell<'_>,
+) -> Result<bool, StepError> {
+    if !kick::Pay::build(cx, f, seat, spell, o)?.is_some_and(|p| p.pays_extra([0; 8])) {
+        return Ok(false);
+    }
+    let prog = cx.env.derive.prog;
+    let Some((card, face)) = face_of(cx.g, o) else {
+        return Ok(true);
+    };
+    let Some(rec) = alt_record(prog, card, face).map(|(_, r)| *r) else {
+        return Ok(true);
+    };
+    if rec.alt.kind == 0 {
+        return Ok(true);
+    }
+    let Some(base) = super::base(cx, f, o, spell) else {
+        return Ok(false);
+    };
+    // The spell is on the stack already: its timing was tested at the listing.
+    let priced = Spell {
+        cost: base,
+        timing: Timing::Instant,
+        ..*spell
+    };
+    leg_payable::<_, _, _, _, true, false>(cx, seat, (o.slot, card, face), &priced, &rec.alt)
 }

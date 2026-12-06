@@ -179,7 +179,12 @@ impl World {
     }
 
     fn generic(&mut self, seat: u8, n: u8) {
-        let key = mana::key(0, 5, mana::GENERIC);
+        self.units(seat, 5, n);
+    }
+
+    /// `n` units of mana type `ty` (0 white, 5 colourless) in `seat`'s pool.
+    fn units(&mut self, seat: u8, ty: u8, n: u8) {
+        let key = mana::key(0, ty, mana::GENERIC);
         let b = self.with(|cx| cx.batch().unwrap());
         self.with(|cx| {
             cx.emit_with(
@@ -245,13 +250,27 @@ fn a_face_down_cast_is_not_asked_for_another_alternative_cost() {
 }
 
 /// Guard (passes before the fix too): a cast from hand of a face with an
-/// alternative-cost record still poses the question (CR 601.2b); answering 1
-/// paying the alternative is `alternative_cost.rs`.
+/// alternative-cost record still poses the question while both costs can be
+/// paid (CR 601.2b, 601.2f); answering 1 paying the alternative is
+/// `alternative_cost.rs`.
 #[test]
 fn a_hand_cast_is_still_asked() {
     let mut w = World::new();
     w.put(310, BEAR, 1, zone::battlefield(4));
     let slot = w.put(300, PLAIN, 1, zone::hand(1)).slot;
     w.generic(1, 2);
+    w.units(1, 0, 1);
     assert!(!w.cast_without_question(1, slot, 0));
+}
+
+/// CR 601.2b, 601.2f: the alternative ({W} and tap a creature) cannot be
+/// paid from a pool with no {W}, so only the printed {2} is a way to pay and
+/// the cast poses no question.
+#[test]
+fn a_hand_cast_with_an_unpayable_alternative_is_not_asked() {
+    let mut w = World::new();
+    w.put(310, BEAR, 1, zone::battlefield(4));
+    let slot = w.put(300, PLAIN, 1, zone::hand(1)).slot;
+    w.generic(1, 2);
+    assert!(w.cast_without_question(1, slot, 0));
 }

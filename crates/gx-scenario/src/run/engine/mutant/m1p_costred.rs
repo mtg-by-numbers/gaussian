@@ -24,6 +24,9 @@ group! {
     /// The cast asks which cost to pay when the mana cost cannot be paid
     /// (CR 601.2b). Engine point `alt-printed-offered-unpayable`.
     AltPrintedOfferedUnpayable,
+    /// The cast asks which cost to pay when only the mana cost can be paid
+    /// (CR 601.2b, 601.2f). Engine point `alt-offered-unpayable`.
+    AltOfferedUnpayable,
     /// An alternative cost under a battlefield count is offered whether the
     /// count holds or not (CR 118.9). Engine point `alt-cost-condition-ignored`.
     AltCostConditionIgnored,
@@ -44,6 +47,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CostConditionIgnored, "cost-condition-ignored"),
     (M::AltCostNotListed, "alt-cost-not-listed"),
     (M::AltPrintedOfferedUnpayable, "alt-printed-offered-unpayable"),
+    (M::AltOfferedUnpayable, "alt-offered-unpayable"),
     (M::AltCostConditionIgnored, "alt-cost-condition-ignored"),
     (M::AltListingTapIgnoresMana, "alt-listing-tap-ignores-mana"),
     (M::FlashForSurchargeUnpaid, "flash-for-surcharge-unpaid"),
@@ -84,6 +88,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::AltOfferedUnpayable,
+        &["601.2f"],
+        &["the-alternative-cost-is-not-offered-when-it-cannot-be-paid"],
+    ),
+    (
         M::AltCostConditionIgnored,
         &["601.2f"],
         &["a-conditional-alternative-cost-counts-the-battlefield"],
@@ -111,6 +120,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CostConditionIgnored, "gx-core::control::cast::affinity"),
     (M::AltCostNotListed, "gx-core::control::cast::origin"),
     (M::AltPrintedOfferedUnpayable, "gx-core::control::cast::origin"),
+    (M::AltOfferedUnpayable, "gx-core::control::cast::origin"),
     (M::AltCostConditionIgnored, "gx-core::control::cast::affinity"),
     (M::AltListingTapIgnoresMana, "gx-core::control::cast::origin"),
     (
