@@ -92,6 +92,42 @@ pub(crate) fn departed_seat<G: EmitStore + ?Sized>(g: &mut G, si: Option<usize>)
     r.lki.get(row).map(|l| u32::from(l.controller()))
 }
 
+/// The player the triggering event of stack object `q` names (CR 603.2,
+/// 603.2: "that player"), as its target filters read it before it resolves:
+/// the seat its `cast_x` holds (`SUBJECT_SEAT`, D-M5), or the controller its
+/// departed subject had ([`departed_seat`]); [`gx_prog::filter::NO_EVENT_PLAYER`]
+/// for no triggered ability or no such player.
+pub(crate) fn event_seat<G: EmitStore + ?Sized>(g: &mut G, q: u32) -> u8 {
+    use gx_state::event::emit::SUBJECT_SEAT;
+    use gx_state::event::push_ability::ACTIVATED;
+
+    const NONE: u8 = gx_prog::filter::NO_EVENT_PLAYER;
+    let slots = g.regions().slots;
+    let Some(si) = gx_state::store::resolve(slots, ObjRef::from_u32(q)).map(usize::from) else {
+        return NONE;
+    };
+    let Some(s) = slots.get(si) else {
+        return NONE;
+    };
+    if s.stack_source == 0 || s.cast_flags & ACTIVATED != 0 {
+        return NONE;
+    }
+    // Scoped wrong engine (CR 603.2): the filter reads the ability's
+    // controller instead of the event's player.
+    if gx_state::mutant::on("event-player-is-controller") {
+        return s.controller();
+    }
+    if s.cast_flags & SUBJECT_SEAT != 0 {
+        return u8::try_from(s.cast_x)
+            .ok()
+            .filter(|&p| p < 8)
+            .unwrap_or(NONE);
+    }
+    departed_seat(g, Some(si))
+        .and_then(|p| u8::try_from(p).ok())
+        .unwrap_or(NONE)
+}
+
 /// `seat + 1`, or `0` for [`SEAT_NONE`].
 #[inline]
 const fn seat_byte(seat: u8) -> u16 {

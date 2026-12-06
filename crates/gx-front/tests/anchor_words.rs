@@ -150,6 +150,7 @@ fn the_two_word_cards_of_the_pool_lower() {
     // The two whose two abilities are triggered abilities and whose bodies
     // need nothing else; the other eleven keep a kind their own shape needs.
     // The third (cc9088c4) lowers since `CostPart::Move` did (CR 602.2b); the
-    // fourth (ebb24fc7) since the impulse exile (M1P-1; CR 406.1, 601.2).
-    assert_eq!(lowered.len(), 4, "{lowered:?}");
+    // fourth (ebb24fc7) since the impulse exile (M1P-1; CR 406.1, 601.2);
+    // the fifth (40f66e21) since "that player controls" (CR 603.2).
+    assert_eq!(lowered.len(), 5, "{lowered:?}");
 }
