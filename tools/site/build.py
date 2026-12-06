@@ -54,9 +54,118 @@ MOVED = {
     "bench/search-sim.html": ("bench/methods.html", "search-sim"),
     "bench/scaling.html": ("bench/methods.html", "scaling-with-the-board"),
     "bench/audit.html": ("bench/methods.html", "number-audit"),
+    # the How it works explainers moved into their design docs as worked examples (owner, 12-06)
+    "blog/00-series-map.html": ("hld/00-overview.html", "build-time-and-run-time"),
+    "blog/02-oracle-text-to-bytes.html": ("hld/02-ir-program-filters.html", "worked-example-one-card-to-bytes"),
+    "blog/03-what-it-lowers-to.html": ("hld/02-ir-program-filters.html", "op-catalogue"),
+    "blog/05-one-door.html": ("hld/03-events-journal.html", "worked-example-one-door-one-cast"),
+    "blog/06-frames.html": ("hld/04-control-stack.html", "worked-example-a-cast-across-a-decision"),
+    "blog/11-anatomy-of-a-reference-server.html": ("hld/17-wire-protocol.html", "worked-example-the-life-of-one-answer"),
+    "blog/16-filters.html": ("hld/02-ir-program-filters.html", "filter-capacity-built-and-open"),
+    "blog/18-card-layouts.html": ("hld/11-copy-faces.html", "worked-example-a-card-with-more-than-one-face"),
+    "blog/20-layers-copy-grants.html": ("hld/06-layers.html", "worked-example-six-effects-on-one-creature"),
+    "blog/21-lowering-a-filter.html": ("hld/02-ir-program-filters.html", "worked-example-lowering-a-filter"),
+    "blog/22-history.html": ("hld/03-events-journal.html", "worked-example-what-happened-this-turn"),
 }
-# Old fragments that moved to another page than their page's.
-MOVED_FRAGMENTS = {"bench/compare.html": {"not-like-for-like": "bench/index.html"}}
+# Old fragments that moved: "page.html" keeps the fragment's name there, "page.html#anchor" renames it.
+MOVED_FRAGMENTS = {
+    "bench/compare.html": {
+        "not-like-for-like": "bench/index.html",
+    },
+    "blog/00-series-map.html": {
+        "build-time-and-run-time": "hld/00-overview.html#build-time-and-run-time",
+        "one-transition": "hld/00-overview.html#one-transition",
+        "the-crate-graph": "hld/00-overview.html#the-suite",
+    },
+    "blog/02-oracle-text-to-bytes.html": {
+        "one-invented-card-every-stage": "hld/02-ir-program-filters.html#worked-example-one-card-to-bytes",
+        "pinned-face-releases": "hld/02-ir-program-filters.html#failure-modes",
+        "readings-and-selections": "hld/02-ir-program-filters.html#failure-modes",
+        "refusals": "hld/02-ir-program-filters.html#failure-modes",
+        "the-cards-bytes": "hld/02-ir-program-filters.html#worked-example-one-card-to-bytes",
+        "the-pipeline": "hld/02-ir-program-filters.html#flow",
+        "what-the-front-end-promises-the-engine": "hld/02-ir-program-filters.html#context",
+        "why-our-own-ir": "hld/02-ir-program-filters.html#decisions",
+    },
+    "blog/03-what-it-lowers-to.html": {
+        "147-ops-in-ten-groups": "hld/02-ir-program-filters.html#op-catalogue",
+        "an-op-8-bytes-three-operands": "hld/02-ir-program-filters.html#data",
+        "filters-four-clauses-and-a-residual": "hld/02-ir-program-filters.html#algorithms",
+        "keyword-templates": "hld/02-ir-program-filters.html#keyword-actions-cr-701",
+        "the-name-table-and-program-scope": "hld/02-ir-program-filters.html#data",
+        "the-records": "hld/02-ir-program-filters.html#data",
+    },
+    "blog/05-one-door.html": {
+        "a-slot-the-object-record": "hld/01-store-identity-zones.html#records",
+        "an-event-16-bytes": "hld/03-events-journal.html#data",
+        "dirty-bits-and-generations": "hld/03-events-journal.html#the-dirty-summary",
+        "emit-the-door": "hld/03-events-journal.html#worked-example-one-door-one-cast",
+        "event-batches-four-phases": "hld/03-events-journal.html#event-batches",
+        "the-budget": "hld/01-store-identity-zones.html#byte-ledger",
+        "the-full-ring-and-the-chain-hash": "hld/03-events-journal.html#chain-hash",
+        "the-undo-mark": "hld/03-events-journal.html#undo-marks",
+        "three-buffers": "hld/01-store-identity-zones.html#byte-ledger",
+    },
+    "blog/06-frames.html": {
+        "decisions-and-the-legal-list": "hld/04-control-stack.html#decisions",
+        "step-and-apply": "hld/04-control-stack.html#flow",
+        "the-byte-stack": "hld/04-control-stack.html#data",
+        "the-frame-state-machine": "hld/04-control-stack.html#the-frame-state-machine",
+        "the-replace-frame": "hld/04-control-stack.html#data",
+        "where-a-suspended-procedure-lives": "hld/04-control-stack.html#how-the-reference-engines-do-it",
+        "why-a-resumable-decision-needs-no-heap": "hld/04-control-stack.html#worked-example-a-cast-across-a-decision",
+    },
+    "blog/11-anatomy-of-a-reference-server.html": {
+        "honest-limits-today": "hld/17-wire-protocol.html#worked-example-the-life-of-one-answer",
+        "the-life-of-one-answer": "hld/17-wire-protocol.html#worked-example-the-life-of-one-answer",
+        "the-pieces": "hld/17-wire-protocol.html#worked-example-the-life-of-one-answer",
+        "the-tests-that-pin-its-promises": "hld/17-wire-protocol.html#scenarios",
+        "threading-and-waiting": "hld/17-wire-protocol.html#worked-example-the-life-of-one-answer",
+        "where-it-allocates-and-why-the-engine-does-not": "hld/17-wire-protocol.html#worked-example-the-life-of-one-answer",
+    },
+    "blog/16-filters.html": {
+        "open-questions": "hld/02-ir-program-filters.html#filter-capacity-built-and-open",
+        "the-compiled-record": "hld/02-ir-program-filters.html#worked-example-lowering-a-filter",
+        "the-plan-three-phases": "hld/02-ir-program-filters.html#filter-capacity-built-and-open",
+        "what-a-check-costs": "hld/02-ir-program-filters.html#cost-and-allocation",
+        "what-a-filter-is": "hld/02-ir-program-filters.html#algorithms",
+        "what-each-operand-rule-changes": "hld/02-ir-program-filters.html#filter-capacity-built-and-open",
+        "what-each-phase-unblocks": "hld/02-ir-program-filters.html#filter-capacity-built-and-open",
+        "what-the-plan-costs": "hld/02-ir-program-filters.html#filter-capacity-built-and-open",
+        "where-the-engine-checks-one": "hld/02-ir-program-filters.html#where-a-filter-is-tested",
+        "why-120-cards-are-refused": "hld/02-ir-program-filters.html#filter-capacity-built-and-open",
+    },
+    "blog/18-card-layouts.html": {
+        "1-one-card-several-faces": "hld/11-copy-faces.html#worked-example-a-card-with-more-than-one-face",
+        "2-which-face-is-shown-where": "hld/11-copy-faces.html#worked-example-a-card-with-more-than-one-face",
+        "4-adventure-and-split": "hld/11-copy-faces.html#worked-example-a-card-with-more-than-one-face",
+        "6-what-is-on-main-and-what-is-not": "hld/11-copy-faces.html#worked-example-a-card-with-more-than-one-face",
+    },
+    "blog/20-layers-copy-grants.html": {
+        "1-the-layer-walk": "hld/06-layers.html#worked-example-six-effects-on-one-creature",
+        "2-timestamps-and-dependencies": "hld/06-layers.html#worked-example-six-effects-on-one-creature",
+        "3-copy-effects": "hld/11-copy-faces.html#worked-example-a-card-with-more-than-one-face",
+        "4-granted-abilities": "hld/06-layers.html#granted-abilities",
+        "5-floating-effects": "hld/06-layers.html#records-from-a-resolution",
+    },
+    "blog/21-lowering-a-filter.html": {
+        "1-what-the-parser-hands-over": "hld/02-ir-program-filters.html#worked-example-lowering-a-filter",
+        "2-lowering-names-the-meaning": "hld/02-ir-program-filters.html#worked-example-lowering-a-filter",
+        "3-compile-fits-it-to-the-record": "hld/02-ir-program-filters.html#worked-example-lowering-a-filter",
+        "4-the-compiled-record": "hld/02-ir-program-filters.html#worked-example-lowering-a-filter",
+        "5-what-is-refused-and-where": "hld/02-ir-program-filters.html#worked-example-lowering-a-filter",
+        "6-after-the-record-scopes-and-sets": "hld/02-ir-program-filters.html#where-a-filter-is-tested",
+    },
+    "blog/22-history.html": {
+        "1-per-seat-counts-the-history-row": "hld/03-events-journal.html#worked-example-what-happened-this-turn",
+        "2-combat-one-mask-per-attacker": "hld/03-events-journal.html#worked-example-what-happened-this-turn",
+        "3-per-object-marks-the-links-pool": "hld/03-events-journal.html#worked-example-what-happened-this-turn",
+        "4-object-lifetime-facts-the-facts-word": "hld/01-store-identity-zones.html#facts-word",
+        "5-how-a-condition-reads-one": "hld/03-events-journal.html#worked-example-what-happened-this-turn",
+        "6-why-these-homes": "hld/03-events-journal.html#worked-example-what-happened-this-turn",
+        "coming-next": "hld/03-events-journal.html#worked-example-what-happened-this-turn",
+    },
+}
 INDEX_BEGIN, INDEX_END = "<!-- reports-index:begin (generated by tools/site/build.py) -->", "<!-- reports-index:end -->"
 CHART_MARK = "REPORTSCHARTBLOCK"
 
@@ -806,6 +915,13 @@ class Site:
         for old in MOVED:
             if old in dsts:
                 self.errors.append(f"site: {old} is both a page and a redirect")
+        by_out = {out_path(rel): rel for rel in self.pages}
+        for old, (new, section) in MOVED.items():
+            targets = [(new, section)] + [tuple(v.split("#", 1)) for v in MOVED_FRAGMENTS.get(old, {}).values() if "#" in v]
+            for page, frag in targets:
+                rel = by_out.get(page)
+                if rel is None or frag not in self.anchors.get(rel, ()):
+                    self.errors.append(f"site: redirect {old} lands on {page}#{frag}, which does not exist")
         if self.errors:
             for e in self.errors:
                 print(e)
@@ -848,13 +964,16 @@ class Site:
                 raise SystemExit(f"site: {old} is both a page and a redirect")
             here = os.path.dirname(old)
             target = os.path.relpath(new, here)
-            frag = {k: os.path.relpath(v, here) for k, v in MOVED_FRAGMENTS.get(old, {}).items()}
+            frag = {}
+            for k, v in MOVED_FRAGMENTS.get(old, {}).items():
+                page, hash_, anchor = v.partition("#")
+                frag[k] = os.path.relpath(page, here) + hash_ + anchor
             with open(dst, "w", encoding="utf-8") as f:
                 f.write(f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Moved</title>
 <meta http-equiv="refresh" content="0; url={target}#{section}">
 <link rel="canonical" href="{SITE}{new}">
-<script>var h=location.hash.slice(1),m={json.dumps(frag)};location.replace((m[h]||"{target}")+"#"+(h||"{section}"));</script>
+<script>var h=location.hash.slice(1),m={json.dumps(frag)};var t=m[h];location.replace(t&&t.indexOf("#")>=0?t:(t||"{target}")+"#"+(h||"{section}"));</script>
 </head><body><p>This page moved to <a href="{target}#{section}">{target}</a>.</p></body></html>
 """)
         if self.live_roadmap():

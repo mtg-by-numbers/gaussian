@@ -595,7 +595,7 @@ takes the search primer's open questions and answers them with measurements from
   [14](../hld/14-speed-alloc.md) (live-bytes fork, allocation).
 - Where the instructions go: the [search sim](../bench/methods.md#the-path-each-engine-takes-d--8) stage tables;
   the dated [performance review at 1b83484](../history/reports/audit-performance-1b83484.md).
-- Earlier articles: [One door](05-one-door.md) for the store and undo marks,
+- Earlier articles: [the store's one door](../hld/03-events-journal.md#worked-example-one-door-one-cast) for the store and undo marks,
   [Worked example: a cast across a decision](../hld/04-control-stack.md#worked-example-a-cast-across-a-decision) for decisions, [What gorge and dirac taught us](01-gorge-lessons.md).
 
 </details>
