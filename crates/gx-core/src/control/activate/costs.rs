@@ -160,7 +160,7 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut fx = FilterCx {
         controller: seat,
         source: src,
-        attached: if l.filter.reads_attached() {
+        attached: if l.filter.reads_attached() && !gx_state::mutant::on("cost-attached-unread") {
             crate::trigger::attached_of(cx.g.regions().slots, src)
         } else {
             0

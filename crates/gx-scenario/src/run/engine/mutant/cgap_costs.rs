@@ -37,10 +37,17 @@ group! {
     /// A cost that pays half your life rounded up rounds down instead (CR
     /// 119.4 broken). Engine point `half-life-rounds-down`.
     HalfLifeRoundsDown,
+    /// A cost leg that tests the object the source is attached to reads no
+    /// host, so nothing passes it (CR 701.21a, 303.4 broken). Engine point
+    /// `cost-attached-unread`.
+    CostAttachedUnread,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
-pub const POINTS: &[(M, &str)] = &[(M::HalfLifeRoundsDown, "half-life-rounds-down")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::HalfLifeRoundsDown, "half-life-rounds-down"),
+    (M::CostAttachedUnread, "cost-attached-unread"),
+];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
@@ -84,13 +91,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::HalfLifeRoundsDown,
     &["119.4"],
     &["paying-half-your-life-rounds-up"],
+), (
+    M::CostAttachedUnread,
+    &["701.21a"],
+    &["a-sacrifice-cost-takes-the-object-the-source-is-attached-to"],
 )];
 
 /// The module (or mechanism) each wrong engine breaks.
-pub const HOMES: &[(M, &str)] = &[(
-    M::HalfLifeRoundsDown,
-    "gx-core::control::activate::costs::identity_life",
-)];
+pub const HOMES: &[(M, &str)] = &[
+    (
+        M::HalfLifeRoundsDown,
+        "gx-core::control::activate::costs::identity_life",
+    ),
+    (M::CostAttachedUnread, "gx-core::control::activate::costs"),
+];
 
 /// The snapshot and hook plan of this group's wrong engines: each changes a
 /// compiled ability row, so no engine snapshot is read.
