@@ -18,7 +18,8 @@
 //! Zombie card in your graveyard", CR 122.6, 614.1c) has counter pair 0's
 //! amount counted as it enters: the number of objects passing
 //! `conds[1].filter` (a [`cond::COUNT`] test whose filter names its zone),
-//! read before the batch is written (CR 614.12). Every flag bit is taken, so
+//! read before the batch is written (CR 614.12); with `conds[1].cmp` of
+//! [`counted::MAX_POWER`] the amount is the greatest power among them. Every flag bit is taken, so
 //! the mark is `conds[1]` itself: it is a count test only while
 //! [`flags::TAPPED_IF`] is clear (when that flag is set `conds` are its two
 //! tests), and an entry that is both refuses at compile time.
@@ -28,6 +29,16 @@
 //! path adds it only when its test holds as the permanent would enter.
 
 use crate::spell::{Cond, cond};
+
+/// How a counted entry's amount reads the objects passing its filter: the
+/// [`Cond::cmp`] of the counted test (unused by a count test otherwise).
+pub mod counted {
+    /// The number of objects (CR 122.6: "a counter for each ...").
+    pub const COUNT: u8 = 0;
+    /// The greatest power among them, 0 for none (CR 208.1: "counters equal
+    /// to the greatest power among other creatures you control").
+    pub const MAX_POWER: u8 = 1;
+}
 
 /// The bits of [`Entry::flags`].
 pub mod flags {

@@ -29,7 +29,7 @@ use crate::filter::{Refusal, Site, Subtypes, type_bit};
 use crate::routine::{set_filter, trigger_cond};
 use gx_ir::effect::{Body, Counter, Effect};
 use gx_ir::enter::{Choose, Entry, Grant as IrGrant};
-use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::Value;
 use gx_prog::enter::{Grant, grant_flags};
@@ -159,7 +159,14 @@ pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             continue;
         }
         if let Value::Count(set) = n {
-            counted(rows, id, set, st)?;
+            counted(rows, id, set, st, gx_prog::enter::counted::COUNT)?;
+            continue;
+        }
+        // CR 208.1, 614.12: "the greatest power among other creatures you control".
+        if let Value::Expr(x) = n
+            && let gx_ir::arith::Expr::Most(gx_ir::filter::Prop::Power, set) = &**x
+        {
+            counted(rows, id, set, st, gx_prog::enter::counted::MAX_POWER)?;
             continue;
         }
         let (n, x) = match n {
@@ -185,30 +192,42 @@ pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
 }
 
 /// Counter pair 0 of `rows` counts the cards of a graveyard its controller
-/// owns that pass the set's filter (CR 122.6, 614.1c, 614.12). Another zone,
-/// another player's graveyard, an excluded object or a filter that reads the
-/// source's own state refuses `engine:enter counted ...`.
-fn counted(rows: &mut Rows, id: u8, set: &ObjSet, st: &Subtypes) -> Result<(), Refusal> {
-    let ObjSet::Zone {
-        zone: Zone::Graveyard,
-        players: Some(PlayerSet::One(PlayerRef::You)),
-        ..
-    } = set
-    else {
-        return Err("engine:enter counted set".into());
+/// owns that pass the set's filter, or the permanents of a battlefield set
+/// (CR 122.6, 614.1c, 614.12); with `mode` [`gx_prog::enter::counted::MAX_POWER`]
+/// (battlefield only) it is the greatest power among them (CR 208.1).
+/// Another zone, another player's graveyard, an excluded object other than
+/// the source on the battlefield, or a filter that reads the source's own
+/// state refuses `engine:enter counted ...`.
+fn counted(rows: &mut Rows, id: u8, set: &ObjSet, st: &Subtypes, mode: u8) -> Result<(), Refusal> {
+    let battlefield = match set {
+        ObjSet::Zone {
+            zone: Zone::Graveyard,
+            players: Some(PlayerSet::One(PlayerRef::You)),
+            ..
+        } if mode == gx_prog::enter::counted::COUNT => false,
+        ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            ..
+        } => true,
+        _ => return Err("engine:enter counted set".into()),
     };
     if rows.counted.is_some() || rows.counters[0].0 != 0 || rows.tapped_if.is_some() {
         return Err("engine:enter counted twice".into());
     }
     let (f, excluded) = set_filter(set)?;
     let filter = crate::filter::compile(&f, Site::Other, st)?;
-    if !excluded.is_empty() || filter.reads_attached() || filter.reads_chosen() {
+    // CR 614.12: the permanent is not on the battlefield as it enters, so
+    // "other" (the source excluded) changes nothing there.
+    let source_only = excluded.iter().all(|o| *o == ObjRef::Source) && battlefield;
+    if (!excluded.is_empty() && !source_only) || filter.reads_attached() || filter.reads_chosen() {
         return Err("engine:enter counted filter".into());
     }
     rows.counters[0] = (id, 0, false);
     rows.counted = Some(Cond {
         kind: cond::COUNT,
         filter,
+        cmp: mode,
         ..Cond::NONE
     });
     Ok(())
