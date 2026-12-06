@@ -1,7 +1,8 @@
 //! `gx-compile::routine::targets::paid_by`: the reads of a payment by another
 //! player (`Effect::PayBy`, CR 118.12a): its payer, then its cost.
 
-use super::{Seen, cost, player_ref};
+use super::leaf::cost;
+use super::{Seen, player_ref};
 use gx_ir::pay::PayBy;
 
 /// Notes the payer's reads (a target player, the controller of a target)
