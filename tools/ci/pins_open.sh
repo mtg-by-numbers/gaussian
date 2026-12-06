@@ -94,9 +94,16 @@ main() {
 	fi
 	for f in pins.patch bench.patch coverage.patch analytics.patch evidence.patch; do
 		[ -f "$f" ] || continue
+		# A patch that does not apply is undone and skipped: it must not drop the patches after it (12-06: a
+		# conflicting coverage.patch dropped a fresh bench re-pin). The tree is snapshotted before each apply
+		# because a failed three-way apply leaves conflict markers and index stages behind.
+		git add -A -- crates docs
+		snap=$(git write-tree)
 		if ! git apply --3way "$f"; then
-			echo "::notice title=pins not pushed::$f does not apply to main's tip ${tip::10}; the run of a newer commit measures again"
-			exit 0
+			git read-tree --reset -u "$snap"
+			echo "::notice title=pins part skipped::$f does not apply to main's tip ${tip::10}; its part is left out and the run of a newer commit measures it again"
+			rm "$f"
+			continue
 		fi
 		rm "$f"
 		case "$f" in
