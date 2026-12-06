@@ -5,7 +5,9 @@
 //! - With the default spec it is `Leaf::Played` bit for bit, for every seat as
 //!   the searching one, on every fixture root and every position the base
 //!   policy plays through from the first one; a spec holding the plain or the
-//!   counted row is that row's leaf.
+//!   counted row is that row's leaf, and one listing `mana` (C38a) at a weight
+//!   is the played row with that `mana` weight, at positions where seats hold
+//!   mana sources.
 //! - A tree and a flat search under `Leaf::Mix` give the `Outcome` of the same
 //!   search under `Leaf::Played` (same choice, same visits, same values) at
 //!   every root and seed here, on the true root and on one with the hidden
@@ -17,7 +19,7 @@ use gx_core::control::{Env, Outcome as Step, StoreRng, apply};
 use gx_policy::{Ctx as PolCtx, Heuristic, answer_with_names};
 use gx_search::determinise::{Dv, St};
 use gx_search::eval::{Evaluator, Signal, Spec};
-use gx_search::sim::leaf::{Leaf, Weights, value_with};
+use gx_search::sim::leaf::{Leaf, Weights, signals, value_with};
 use gx_search::sim::{Config, Never, Root, SEATS, SearchCtx, flat};
 use gx_search::tree::Searcher;
 use gx_state::event::EmitStore;
@@ -30,23 +32,48 @@ use super::{perm, roots};
 const SEEDS: [u64; 2] = [super::SEED, 0x5eed_4444];
 const SIMS: u32 = 32;
 
-/// A spec over the six signals with the row `w` written out.
+/// A spec over every signal with the row `w` written out.
 fn spec(w: Weights) -> Evaluator {
     let mut s = Spec::DEFAULT;
-    let row = [w.life, w.hand, w.permanents, w.stats, w.commander, w.stack];
-    s.set_signals(&Signal::ALL).expect("six signals");
-    s.set_weights(&row).expect("six weights");
+    let row = [
+        w.life,
+        w.hand,
+        w.permanents,
+        w.stats,
+        w.commander,
+        w.stack,
+        w.mana,
+    ];
+    s.set_signals(&Signal::ALL).expect("every signal");
+    s.set_weights(&row).expect("one weight each");
     s.check().expect("one weight per signal");
     s.resolve()
 }
 
+/// The played row with mana sources weighed `3` (C38a).
+const MANA: Weights = Weights {
+    mana: 3,
+    ..Weights::PLAYED
+};
+
 /// `(leaf, evaluator)` pairs that must agree.
-fn pairs() -> [(Leaf, Evaluator); 3] {
+fn pairs() -> [(Leaf, Evaluator); 4] {
     [
         (Leaf::Played, Evaluator::default()),
         (Leaf::Plain, spec(Weights::PLAIN)),
         (Leaf::Weighted(Weights::COUNTED), spec(Weights::COUNTED)),
+        (Leaf::Weighted(MANA), spec(MANA)),
     ]
+}
+
+/// Whether some seat holds a mana source at `(g, d)`.
+fn sources_at(g: &St, d: &Dv, program: &dyn Program) -> bool {
+    let (g, mut d) = (Box::new(*g), Box::new(*d));
+    let mut x = Box::new(Scratch::ZERO);
+    signals(&g, &mut d, program, &mut x)
+        .mana
+        .iter()
+        .any(|&n| n > 0)
 }
 
 /// Compares every pair at `(g, d)` for every searching seat, on copies.
@@ -74,8 +101,10 @@ fn the_evaluator_is_the_played_leaf() {
     };
     let mut seen = 0u32;
     let mut spells = 0u32;
+    let mut sources = 0u32;
     for r in fx.all() {
         check_at(&r.g, &r.d, fx.program(), &r.label);
+        sources += u32::from(sources_at(&r.g, &r.d, fx.program()));
         seen += 1;
     }
     let Some(start) = fx.roots.first() else {
@@ -110,6 +139,7 @@ fn the_evaluator_is_the_played_leaf() {
             _ => break,
         }
         check_at(&g, &d, fx.program(), &format!("played@{n_dec}"));
+        sources += u32::from(sources_at(&g, &d, fx.program()));
         if !g.zone_slots(gx_state::zone::stack(SEATS)).is_empty() {
             spells += 1;
         }
@@ -117,7 +147,10 @@ fn the_evaluator_is_the_played_leaf() {
     }
     assert!(seen > 100, "only {seen} positions were compared");
     assert!(spells > 0, "no position had an object on the stack");
-    println!("C21: {seen} positions x {SEATS} seats compared ({spells} with a stack)");
+    assert!(sources > 0, "no position had a mana source");
+    println!(
+        "C21: {seen} positions x {SEATS} seats compared ({spells} with a stack, {sources} with a mana source)"
+    );
 }
 
 /// (u) A search under `Leaf::Mix` is the search under `Leaf::Played`, and its

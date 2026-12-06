@@ -34,15 +34,20 @@
 //! let _ = Read::View(turn);
 //! ```
 //!
-//! The six signals here are the played leaf's (`sim::leaf::Signals`), read
-//! through the view instead of the store: with their default weights the
-//! evaluator's value is `Leaf::Played`'s bit for bit (`tests/tree/leaf_mix.rs`).
+//! The first six signals here ([`PLAYED`]) are the played leaf's
+//! (`sim::leaf::Signals`), read through the view instead of the store: with
+//! their default weights the evaluator's value is `Leaf::Played`'s bit for bit
+//! (`tests/tree/leaf_mix.rs`). [`Signal::Mana`] (C38a) is the played leaf's
+//! `mana` signal read through the view, so a weight row with it equals the
+//! played leaf's row with the same `mana` weight.
 
 use gx_encode::SeatView;
 use gx_encode::view::{Object, Place, SeatFacts};
 use gx_state::zone::status;
+use gx_view::ce::part::Program;
 
 use crate::sim::SEATS;
+use crate::sim::leaf::{MANA_CAP, mana_source};
 
 /// One value per seat, by seat relative to the searching one (0 is the
 /// searching seat, then turn order, as [`SeatView::rel`]).
@@ -59,6 +64,10 @@ pub enum Read {
     Board(fn(&Object) -> i64),
     /// The whole view, written per relative seat.
     View(fn(&SeatView<'_>, &mut PerSeat)),
+    /// The whole view and the program's printed card data (the fence holds:
+    /// the view names a card only when the seat knows it), written per
+    /// relative seat. Read only when `chars` is current, as [`Read::Board`].
+    Printed(fn(&SeatView<'_>, &dyn Program, &mut PerSeat)),
 }
 
 /// A signal's id: its index in [`REGISTRY`].
@@ -78,10 +87,17 @@ pub enum Signal {
     Commander,
     /// Spell cards on the stack the seat controls (CR 601.2a).
     Stack,
+    /// Mana sources the seat controls, tapped or not, at most `MANA_CAP`
+    /// (`sim::leaf::mana_source`; C38a).
+    Mana,
 }
 
 /// Signals registered.
-pub const COUNT: usize = 6;
+pub const COUNT: usize = 7;
+
+/// The played leaf's signals: the first six ids. A spec that reads none past
+/// them hashes as it did before any later signal was registered.
+pub const PLAYED: usize = 6;
 
 /// One registered signal: its id, its name in `[seat.eval] signals`, how it
 /// reads, and its weight when a seat lists it without `weights`.
@@ -131,6 +147,12 @@ pub static REGISTRY: [Def; COUNT] = [
         read: Read::Board(spell),
         weight: 0,
     },
+    Def {
+        signal: Signal::Mana,
+        name: "mana",
+        read: Read::Printed(sources),
+        weight: 3,
+    },
 ];
 
 impl Signal {
@@ -142,6 +164,7 @@ impl Signal {
         Signal::Stats,
         Signal::Commander,
         Signal::Stack,
+        Signal::Mana,
     ];
 
     /// Its registry row.
@@ -181,11 +204,26 @@ fn spell(o: &Object) -> i64 {
     i64::from(o.place == Place::Stack && card && o.status & status::CARRIED == 0)
 }
 
+/// Each relative seat's mana sources on the battlefield, at most
+/// [`MANA_CAP`] (`sim::leaf::mana_source`).
+fn sources(v: &SeatView<'_>, program: &dyn Program, out: &mut PerSeat) {
+    let objects = v
+        .objects()
+        .take_while(|o| matches!(o.place, Place::Battlefield | Place::Stack));
+    for o in objects.filter(|o| o.place == Place::Battlefield) {
+        if let Some(x) = out.get_mut(usize::from(o.controller))
+            && mana_source(program, o.card, o.types, o.status)
+        {
+            *x = (*x + 1).min(MANA_CAP);
+        }
+    }
+}
+
 /// Every signal of `on` (a mask of [`Signal::bit`]) read from `v`, by relative
 /// seat; a signal off `on` reads 0. `current` says the view's `chars` were
-/// pulled current ([`Read::Board`]). One pass over the board, one read of each
-/// seat's public numbers.
-pub fn read(v: &SeatView<'_>, current: bool, on: u32) -> [PerSeat; COUNT] {
+/// pulled current ([`Read::Board`], [`Read::Printed`]). One pass over the
+/// board, one read of each seat's public numbers.
+pub fn read(v: &SeatView<'_>, program: &dyn Program, current: bool, on: u32) -> [PerSeat; COUNT] {
     let mut out = [[0i64; SEATS]; COUNT];
     let k = v.seats().min(SEATS);
     let mut facts = [SeatFacts::default(); SEATS];
@@ -206,6 +244,11 @@ pub fn read(v: &SeatView<'_>, current: bool, on: u32) -> [PerSeat; COUNT] {
             }
             Read::Board(_) => board = true,
             Read::View(f) => f(v, row),
+            Read::Printed(f) => {
+                if current {
+                    f(v, program, row);
+                }
+            }
         }
     }
     if board && current {

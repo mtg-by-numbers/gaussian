@@ -15,7 +15,8 @@
 //! on the tree and flat searchers); `Config::leaf = Leaf::Mix` asks for it.
 //! [`Spec::DEFAULT`] is the played leaf: its six signals and their weights
 //! `[1, 2, 3, 1, -2, 0]`, the fixed mixer and shares, so `Leaf::Mix` with the
-//! default evaluator is `Leaf::Played` bit for bit.
+//! default evaluator is `Leaf::Played` bit for bit. A signal registered after
+//! those six (`mana`, C38a) is read only when a spec lists it.
 //!
 //! A finished game is a rule, not a signal: the evaluator scores it as the
 //! played leaf does (`sim::leaf`, CR 104.2a, 104.4a, 800.4a). Integer
@@ -35,7 +36,7 @@ use crate::sim::SEATS;
 use crate::sim::leaf;
 
 pub use mix::{Mixer, Normalise};
-pub use signals::{COUNT, Signal};
+pub use signals::{COUNT, PLAYED, Signal};
 
 /// A seat's `[seat.eval]` as written: the listed signals in order, the
 /// weights as written (none when left out), the mixer and the normaliser.
@@ -51,11 +52,11 @@ pub struct Spec {
 }
 
 impl Spec {
-    /// Every registered signal at its registry weight, the fixed mixer and
-    /// shares: the played leaf.
+    /// The played leaf's six signals at their registry weights, the fixed
+    /// mixer and shares: the played leaf. A later signal is off.
     pub const DEFAULT: Spec = Spec {
         list: Signal::ALL,
-        listed: COUNT as u8,
+        listed: PLAYED as u8,
         weights: [0; COUNT],
         written: 0,
         mixer: Mixer::Fixed,
@@ -164,11 +165,14 @@ impl Evaluator {
     /// The component hash: FNV-1a over the evaluator's canonical bytes (each
     /// signal in id order with its read flag and weight, the mixer's and the
     /// normaliser's names), so a resumed run never mixes rows of two
-    /// evaluators.
+    /// evaluators. A signal past the played leaf's six ([`PLAYED`]) is folded
+    /// only when read, so every spec that reads none of them keeps the hash
+    /// it had before they were registered.
     pub fn hash(&self) -> u64 {
         let mut h: u64 = 0xcbf2_9ce4_8422_2325;
         let mut eat = |b: u8| h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
-        for s in Signal::ALL {
+        let folded = |s: &Signal| (*s as usize) < PLAYED || self.on & s.bit() != 0;
+        for s in Signal::ALL.into_iter().filter(folded) {
             eat(u8::from(self.on & s.bit() != 0));
             self.w[s as usize]
                 .to_le_bytes()
@@ -200,7 +204,7 @@ impl Evaluator {
         let current = chars::pull(&*g, d, &program, x).is_ok();
         let view = current.then(|| gx_view::derive::Buffer::view(&*d));
         let v = SeatView::new(Board::new(g, view), seat);
-        let read = signals::read(&v, current, self.on);
+        let read = signals::read(&v, program, current, self.on);
         let rel = self.mixer.score(&read, &self.w);
         let mut score = [0i64; SEATS];
         for (r, &x) in rel.iter().enumerate().take(v.seats().min(SEATS)) {
