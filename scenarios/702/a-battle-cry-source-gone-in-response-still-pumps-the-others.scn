@@ -1,0 +1,36 @@
+# CR 702.91a: the battle cry trigger is its own ability on the stack: when its
+# source is destroyed in response, it still resolves and each other attacking
+# creature gets +1/+0; the dead source is not one of them.
+scenario a-battle-cry-source-gone-in-response-still-pumps-the-others
+cites 702.91a
+source cr-rule 702.91a
+seats 2
+format duel
+tag keyword trigger combat oracle
+def "Rally Goblin" oracle 10849bbb-50ca-4194-a7cb-fa872272b29b
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Rally Goblin" as @goblin
+card p1 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @goblin p2
+p1 attack @hound p2
+p1 op DESTROY @goblin
+
+[expect]
+zone @goblin graveyard
+stats @hound 2 2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+stats @hound 3 2
