@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="t26h" viewBox="0 0 720 278" width="720" height="278" role="img" aria-label="A 10 by 10 grid: 93 squares are forced passes and 7 are real choices. 1,891,734 of 2,036,971 decisions answered by the walk were priority passes with one legal action; each still paid for a full legal listing and a policy ask."><title>Forced passes in a simulation's walk</title><style>.t26h text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.t26h .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.t26h .b{font-weight:600;font-size:13px}.t26h .s{font-weight:600}.t26h .wt{fill:#fff;font-size:12px;font-weight:700}.t26h .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.t26h .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.t26h .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.t26h .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.t26h .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.t26h .ah{fill:var(--svg-muted,#5d6570)}.t26h .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.t26h .ar{fill:#c9432c}.t26h .tr{fill:#c9432c;font-size:11px}.t26h .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.t26h .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.t26h .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.t26h .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.t26h .c1{fill:#2f6fd6}.t26h .c2{fill:#1f8a4c}.t26h .c3{fill:#b07d00}.t26h .c4{fill:#c9432c}.t26h .c5{fill:var(--svg-fg,#1c2128)}.t26h .g{fill:var(--svg-muted,#5d6570)}.t26h .a{fill:var(--svg-accent,#0b6e69)}.t26h .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.t26h .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.t26h .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.t26h .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.t26h .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.t26h .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.t26h .k3{stroke:#b07d00;stroke-width:2;fill:none}.t26h .k4{stroke:#c9432c;stroke-width:2;fill:none}.t26h .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.t26h .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.t26h .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.t26h .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.t26h .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.t26h .h1{stroke:#2f6fd6}.t26h .h2{stroke:#1f8a4c}.t26h .h3{stroke:#b07d00}.t26h .h4{stroke:#c9432c}.t26h .sm{font-size:10px}.t26h .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.t26h text{fill:#dde2e7}.t26h .mu{fill:#9aa3ad}.t26h .st{fill:#1c2126;stroke:#353c43}.t26h .ok{fill:#15302e;stroke:#5ec4bc}.t26h .lv{fill:#33280f}.t26h .q{fill:#33280f}.t26h .ln{stroke:#9aa3ad}.t26h .ah{fill:#9aa3ad}.t26h .axis{stroke:#353c43}.t26h .sep{stroke:#353c43}.t26h .null{stroke:#9aa3ad}.t26h .ci{stroke:#dde2e7}.t26h .c5{fill:#dde2e7}.t26h .g{fill:#9aa3ad}.t26h .a{fill:#5ec4bc}.t26h .gl{fill:#3a424a}.t26h .wt{fill:#fff}.t26h .pl{stroke:#9aa3ad}.t26h .ch{fill:#14181c;stroke:#353c43}.t26h .dl{stroke:#5ec4bc}.t26h .hol{fill:#14181c}.t26h .t1{fill:#1a2a45}.t26h .t2{fill:#16301f}.t26h .t3{fill:#33280f}.t26h .t4{fill:#3a1d17}.t26h .cl{fill:#9aa3ad}}</style>
+<defs><marker id="t26h-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="t26h-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="0" y="18">Of every 100 decisions a simulation's walk answers, 93 are forced passes</text>
+<rect class="gl" x="0" y="34" width="18" height="18" rx="3"/>
+<rect class="gl" x="22" y="34" width="18" height="18" rx="3"/>
+<rect class="gl" x="44" y="34" width="18" height="18" rx="3"/>
+<rect class="gl" x="66" y="34" width="18" height="18" rx="3"/>
+<rect class="gl" x="88" y="34" width="18" height="18" rx="3"/>
+<rect class="gl" x="110" y="34" width="18" height="18" rx="3"/>
+<rect class="gl" x="132" y="34" width="18" height="18" rx="3"/>
+<rect class="gl" x="154" y="34" width="18" height="18" rx="3"/>
+<rect class="gl" x="176" y="34" width="18" height="18" rx="3"/>
+<rect class="gl" x="198" y="34" width="18" height="18" rx="3"/>
+<rect class="gl" x="0" y="56" width="18" height="18" rx="3"/>
+<rect class="gl" x="22" y="56" width="18" height="18" rx="3"/>
+<rect class="gl" x="44" y="56" width="18" height="18" rx="3"/>
+<rect class="gl" x="66" y="56" width="18" height="18" rx="3"/>
+<rect class="gl" x="88" y="56" width="18" height="18" rx="3"/>
+<rect class="gl" x="110" y="56" width="18" height="18" rx="3"/>
+<rect class="gl" x="132" y="56" width="18" height="18" rx="3"/>
+<rect class="gl" x="154" y="56" width="18" height="18" rx="3"/>
+<rect class="gl" x="176" y="56" width="18" height="18" rx="3"/>
+<rect class="gl" x="198" y="56" width="18" height="18" rx="3"/>
+<rect class="gl" x="0" y="78" width="18" height="18" rx="3"/>
+<rect class="gl" x="22" y="78" width="18" height="18" rx="3"/>
+<rect class="gl" x="44" y="78" width="18" height="18" rx="3"/>
+<rect class="gl" x="66" y="78" width="18" height="18" rx="3"/>
+<rect class="gl" x="88" y="78" width="18" height="18" rx="3"/>
+<rect class="gl" x="110" y="78" width="18" height="18" rx="3"/>
+<rect class="gl" x="132" y="78" width="18" height="18" rx="3"/>
+<rect class="gl" x="154" y="78" width="18" height="18" rx="3"/>
+<rect class="gl" x="176" y="78" width="18" height="18" rx="3"/>
+<rect class="gl" x="198" y="78" width="18" height="18" rx="3"/>
+<rect class="gl" x="0" y="100" width="18" height="18" rx="3"/>
+<rect class="gl" x="22" y="100" width="18" height="18" rx="3"/>
+<rect class="gl" x="44" y="100" width="18" height="18" rx="3"/>
+<rect class="gl" x="66" y="100" width="18" height="18" rx="3"/>
+<rect class="gl" x="88" y="100" width="18" height="18" rx="3"/>
+<rect class="gl" x="110" y="100" width="18" height="18" rx="3"/>
+<rect class="gl" x="132" y="100" width="18" height="18" rx="3"/>
+<rect class="gl" x="154" y="100" width="18" height="18" rx="3"/>
+<rect class="gl" x="176" y="100" width="18" height="18" rx="3"/>
+<rect class="gl" x="198" y="100" width="18" height="18" rx="3"/>
+<rect class="gl" x="0" y="122" width="18" height="18" rx="3"/>
+<rect class="gl" x="22" y="122" width="18" height="18" rx="3"/>
+<rect class="gl" x="44" y="122" width="18" height="18" rx="3"/>
+<rect class="gl" x="66" y="122" width="18" height="18" rx="3"/>
+<rect class="gl" x="88" y="122" width="18" height="18" rx="3"/>
+<rect class="gl" x="110" y="122" width="18" height="18" rx="3"/>
+<rect class="gl" x="132" y="122" width="18" height="18" rx="3"/>
+<rect class="gl" x="154" y="122" width="18" height="18" rx="3"/>
+<rect class="gl" x="176" y="122" width="18" height="18" rx="3"/>
+<rect class="gl" x="198" y="122" width="18" height="18" rx="3"/>
+<rect class="gl" x="0" y="144" width="18" height="18" rx="3"/>
+<rect class="gl" x="22" y="144" width="18" height="18" rx="3"/>
+<rect class="gl" x="44" y="144" width="18" height="18" rx="3"/>
+<rect class="gl" x="66" y="144" width="18" height="18" rx="3"/>
+<rect class="gl" x="88" y="144" width="18" height="18" rx="3"/>
+<rect class="gl" x="110" y="144" width="18" height="18" rx="3"/>
+<rect class="gl" x="132" y="144" width="18" height="18" rx="3"/>
+<rect class="gl" x="154" y="144" width="18" height="18" rx="3"/>
+<rect class="gl" x="176" y="144" width="18" height="18" rx="3"/>
+<rect class="gl" x="198" y="144" width="18" height="18" rx="3"/>
+<rect class="gl" x="0" y="166" width="18" height="18" rx="3"/>
+<rect class="gl" x="22" y="166" width="18" height="18" rx="3"/>
+<rect class="gl" x="44" y="166" width="18" height="18" rx="3"/>
+<rect class="gl" x="66" y="166" width="18" height="18" rx="3"/>
+<rect class="gl" x="88" y="166" width="18" height="18" rx="3"/>
+<rect class="gl" x="110" y="166" width="18" height="18" rx="3"/>
+<rect class="gl" x="132" y="166" width="18" height="18" rx="3"/>
+<rect class="gl" x="154" y="166" width="18" height="18" rx="3"/>
+<rect class="gl" x="176" y="166" width="18" height="18" rx="3"/>
+<rect class="gl" x="198" y="166" width="18" height="18" rx="3"/>
+<rect class="gl" x="0" y="188" width="18" height="18" rx="3"/>
+<rect class="gl" x="22" y="188" width="18" height="18" rx="3"/>
+<rect class="gl" x="44" y="188" width="18" height="18" rx="3"/>
+<rect class="gl" x="66" y="188" width="18" height="18" rx="3"/>
+<rect class="gl" x="88" y="188" width="18" height="18" rx="3"/>
+<rect class="gl" x="110" y="188" width="18" height="18" rx="3"/>
+<rect class="gl" x="132" y="188" width="18" height="18" rx="3"/>
+<rect class="gl" x="154" y="188" width="18" height="18" rx="3"/>
+<rect class="gl" x="176" y="188" width="18" height="18" rx="3"/>
+<rect class="gl" x="198" y="188" width="18" height="18" rx="3"/>
+<rect class="gl" x="0" y="210" width="18" height="18" rx="3"/>
+<rect class="gl" x="22" y="210" width="18" height="18" rx="3"/>
+<rect class="gl" x="44" y="210" width="18" height="18" rx="3"/>
+<rect class="gl" x="66" y="210" width="18" height="18" rx="3"/>
+<rect class="gl" x="88" y="210" width="18" height="18" rx="3"/>
+<rect class="gl" x="110" y="210" width="18" height="18" rx="3"/>
+<rect class="gl" x="132" y="210" width="18" height="18" rx="3"/>
+<rect class="gl" x="154" y="210" width="18" height="18" rx="3"/>
+<rect class="gl" x="176" y="210" width="18" height="18" rx="3"/>
+<rect class="gl" x="198" y="210" width="18" height="18" rx="3"/>
+<rect class="gl" x="0" y="232" width="18" height="18" rx="3"/>
+<rect class="gl" x="22" y="232" width="18" height="18" rx="3"/>
+<rect class="gl" x="44" y="232" width="18" height="18" rx="3"/>
+<rect class="c1" x="66" y="232" width="18" height="18" rx="3"/>
+<rect class="c1" x="88" y="232" width="18" height="18" rx="3"/>
+<rect class="c1" x="110" y="232" width="18" height="18" rx="3"/>
+<rect class="c1" x="132" y="232" width="18" height="18" rx="3"/>
+<rect class="c1" x="154" y="232" width="18" height="18" rx="3"/>
+<rect class="c1" x="176" y="232" width="18" height="18" rx="3"/>
+<rect class="c1" x="198" y="232" width="18" height="18" rx="3"/>
+<text class="s" x="250" y="48">Forced pass: a priority pass with one legal action</text>
+<text class="mu" x="250" y="64">1,891,734 of 2,036,971 walk decisions, 92.9%</text>
+<text class="s" x="250" y="96">Each one still pays for</text>
+<rect class="st" x="250" y="106" width="196" height="40" rx="7"/><text class="b" x="260" y="130.5">a full legal listing</text>
+<rect class="st" x="462" y="106" width="200" height="40" rx="7"/><text class="b" x="472" y="130.5">a policy ask</text>
+<text class="s" x="250" y="168">A real choice: two or more legal actions</text>
+<text class="mu" x="250" y="184">145,237 decisions, 7.1%</text>
+<text class="mu" x="250" y="216">A cheaper forced pass is one of the next gains the profile points at.</text>
+<rect class="gl" x="0" y="260" width="12" height="12" rx="2"/>
+<text class="mu" x="20" y="270">forced pass</text>
+<rect class="c1" x="107.6" y="260" width="12" height="12" rx="2"/>
+<text class="mu" x="127.6" y="270">a real choice</text>
+</svg>
