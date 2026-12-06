@@ -13,7 +13,7 @@
 //! without overflow is associative, so any lane split, tile order or reduction
 //! tree gives the one mathematical sum: **every level returns the scalar
 //! level's bits**, and the tests hold every level the host has to it. Rounding
-//! happens only in `requant` and `narrow`, element-wise, in `i64`, the same
+//! happens only in [`requant`] and [`narrow`], element-wise, in `i64`, the same
 //! code on every level.
 //!
 //! **Levels.** A [`Level`] is built only by [`Level::detect`] (what the CPU
@@ -27,10 +27,12 @@
 
 #![forbid(unsafe_code)]
 
+mod elem;
 mod gemm;
 mod level;
 mod scalar;
 
+pub use elem::{argmax, narrow, pool_max, pool_sum, requant};
 pub use gemm::{dot, gemm, pack, packed_len};
 pub use level::{EnvError, Level, Tier};
 

@@ -44,3 +44,53 @@ fn dot4(a: &[u8], w: &[i8]) -> i32 {
 pub(crate) fn dot(a: &[u8], w: &[i8]) -> i32 {
     dot4(a, w)
 }
+
+pub(crate) fn requant(acc: &[i32], mult: i32, shift: u8, out: &mut [u8]) {
+    let half = 1i64 << (shift - 1);
+    for (o, a) in out.iter_mut().zip(acc) {
+        let v = (i64::from(*a) * i64::from(mult) + half) >> shift;
+        *o = v.clamp(0, 127) as u8;
+    }
+}
+
+pub(crate) fn narrow(x: &[i32], shift: u8, out: &mut [u8]) {
+    for (o, v) in out.iter_mut().zip(x) {
+        *o = (*v >> shift).clamp(0, 127) as u8;
+    }
+}
+
+pub(crate) fn pool_sum(x: &[u8], width: usize, group: &[u8], out: &mut [i32]) {
+    out.fill(0);
+    if width == 0 {
+        return;
+    }
+    for (row, g) in x.chunks_exact(width).zip(group) {
+        let o = &mut out[usize::from(*g) * width..][..width];
+        for (s, v) in o.iter_mut().zip(row) {
+            *s += i32::from(*v);
+        }
+    }
+}
+
+pub(crate) fn pool_max(x: &[u8], width: usize, group: &[u8], out: &mut [u8]) {
+    out.fill(0);
+    if width == 0 {
+        return;
+    }
+    for (row, g) in x.chunks_exact(width).zip(group) {
+        let o = &mut out[usize::from(*g) * width..][..width];
+        for (s, v) in o.iter_mut().zip(row) {
+            *s = (*s).max(*v);
+        }
+    }
+}
+
+pub(crate) fn argmax(x: &[i32]) -> u16 {
+    let mut best = 0;
+    for (i, v) in x.iter().enumerate() {
+        if *v > x[best] {
+            best = i;
+        }
+    }
+    best as u16
+}
