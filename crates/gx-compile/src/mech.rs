@@ -426,6 +426,7 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         Keyword::Unearth(_) => return Err("engine:unearth".into()),
         Keyword::Madness(m) => return crate::cycling::madness::keyword(m, row),
         Keyword::Suspend(n, m) => return suspend::keyword(*n, m, row),
+        Keyword::Bestow(m) => return crate::bestow::keyword(m, c, row),
         Keyword::EnchantWhere(_) => return Err("engine:enchant filter".into()),
         // M1P-0b (seam M1P): the keywords lane builds the first three (no compile
         // stub of its own); myriad belongs to the combat lane.

@@ -1,6 +1,7 @@
 //! `gx-scenario::run::engine::mutant::eng_faces`: engine points for the face
 //! question of a cast made by a resolving effect (CR 608.2g, 709.3, 712.8b,
-//! 716.3), the breaks #2165 checked by hand. A variant is a one-line wrong
+//! 716.3), the breaks #2165 checked by hand, and for a bestowed Aura ceasing
+//! to be bestowed (CR 702.103e, 702.103f). A variant is a one-line wrong
 //! branch in `gx-core` behind `gx_state::mutant::on("name")`; `CoreEngine`
 //! turns the `POINTS` name on for each engine call (docs/hld/16-scenarios.md,
 //! "Engine points"). Compiled in a debug build only. To add one: a variant,
@@ -30,6 +31,12 @@ group! {
     /// A divided spell's castability does not count distinct targets: one
     /// legal creature serves every target (CR 115.3, 601.2c).
     DividedCastabilityCountsRepeats,
+    /// A bestowed Aura spell with an illegal target is removed as any Aura
+    /// spell, not resolved as a creature spell (wrong, CR 702.103e).
+    BestowIllegalTargetRemoved,
+    /// A bestowed Aura that becomes unattached goes to its owner's graveyard
+    /// as any Aura (704.5m), not ceasing to be bestowed (wrong, CR 702.103f).
+    BestowedAuraToGraveyard,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -47,6 +54,8 @@ pub const POINTS: &[(M, &str)] = &[
         M::DividedCastabilityCountsRepeats,
         "divided-castability-counts-repeats",
     ),
+    (M::BestowIllegalTargetRemoved, "bestow-illegal-target-removed"),
+    (M::BestowedAuraToGraveyard, "bestowed-aura-to-graveyard"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to the scenarios that
@@ -103,6 +112,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2c", "115.3"],
         &["a-divided-spell-needs-as-many-distinct-targets-as-it-has"],
     ),
+    (
+        M::BestowIllegalTargetRemoved,
+        &["702.103e"],
+        &["a-real-bestowed-spell-whose-target-is-gone-resolves-as-a-creature"],
+    ),
+    (
+        M::BestowedAuraToGraveyard,
+        &["702.103f"],
+        &[
+            "a-real-bestowed-aura-whose-creature-dies-becomes-a-creature",
+            "a-real-bestowed-aura-on-an-illegal-creature-becomes-an-unattached-creature",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -123,4 +145,9 @@ pub const HOMES: &[(M, &str)] = &[
         M::DividedCastabilityCountsRepeats,
         "gx-core::control::cast::candidates::feasible::joint",
     ),
+    (
+        M::BestowIllegalTargetRemoved,
+        "gx-core::control::resolve::bestow",
+    ),
+    (M::BestowedAuraToGraveyard, "gx-core::control::sba::bestow"),
 ];
