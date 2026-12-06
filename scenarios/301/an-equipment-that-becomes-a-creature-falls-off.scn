@@ -1,7 +1,7 @@
 # CR 301.5c, 704.5p: an Equipment attached to a creature that itself becomes
 # a creature (an attached creature, 704.5p) becomes unattached and stays on the battlefield.
 scenario an-equipment-that-becomes-a-creature-falls-off
-cites 301.5c 704.5p
+cites 301.5c
 source cr-rule 301.5c
 seats 2
 format duel

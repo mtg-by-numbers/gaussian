@@ -32,7 +32,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::EquipmentCreatureEquips,
         &["301.5c"],
-        &["an-equipment-creature-cannot-equip"],
+        &[
+            "an-equipment-creature-cannot-equip",
+            "an-equipment-that-becomes-a-creature-falls-off",
+        ],
     ),
 ];
 
