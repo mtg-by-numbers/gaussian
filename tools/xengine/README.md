@@ -113,3 +113,27 @@ has `-pay-min`) to `~/.cache/gaussian/xengine/driver/<gaussian sha>-<gorge sha>/
 older than this checkout's `gorge-side/files`. `enginebench` is the single gorge binary: it has
 `-pay-min` (`paymin.go`) and the answer-script flags `-script` and `-lslog` (`lockstep.go`), so no
 split build is needed. `standing-driver-test.sh` tests the verb without building anything.
+
+### The lockstep follower pin
+
+The gaussian-led lockstep follower is pinned to gorge commit `58ba4a455a` (owner decision
+D-GORGE-PIN, 12-06; not on gorge `origin/main`). `gorge-side/files/` matches that commit: every
+`cmd/enginebench` and `internal/xcanon` file there is either the pin's own version or a newer one
+of this tree's (the canonical adapter files the later PRs changed), so the follower builds from the
+pin plus every overlay file, with nothing dropped. Build it without editing gorge, from a detached
+gorge worktree at the pin with its corpus linked:
+
+```sh
+python3 - <<'PY' > overlay.json   # every overlay file, mapped onto the gorge worktree $G
+import json, os, sys
+g, base = os.environ["G"], "tools/xengine/gorge-side/files"
+rep = {os.path.join(g, os.path.relpath(os.path.join(d, f), base)): os.path.abspath(os.path.join(d, f))
+       for top in ("cmd", "internal") for d, _, fs in os.walk(os.path.join(base, top)) for f in fs}
+json.dump({"Replace": rep}, sys.stdout, indent=1)
+PY
+(cd "$G" && go build -overlay "$OLDPWD/overlay.json" -o "$OUT/enginebench" ./cmd/enginebench)
+```
+
+A file of this tree that is older than the pin's breaks that build (`c.notePayMinFallback
+undefined` was the symptom when `paymin.go`, `decks.go` and `main.go` lagged it); refresh such a
+file from the pin rather than dropping it.
