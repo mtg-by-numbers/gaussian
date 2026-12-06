@@ -1,9 +1,10 @@
 # Articles
 
-Thirty-one articles for readers outside the project, in four sections. The first argues
+Thirty-four articles for readers outside the project, in five sections. The first argues
 for the design against the alternatives; the second is how the bots are built: search, what
 a position is worth, and nets; the third is how the code gets built; the fourth explains
-parts of the engine, and each of those will move into its design doc.
+parts of the engine, and each of those will move into its design doc; the fifth is a series
+in three parts on talking to, using and extending the engine.
 
 ## Why this design
 
@@ -51,6 +52,14 @@ These explain one part each and will move into the design doc named.
 29. [Cards with more than one face](18-card-layouts.md): transform, modal, Adventure, split, sagas, rooms and kin: which face shows in each zone, and what is on main versus designed.
 30. [Continuous effects](20-layers-copy-grants.md): the layers, copy effects and granted abilities, traced through one object ([layers](../hld/06-layers.md), [copy and faces](../hld/11-copy-faces.md)).
 31. [What happened this turn](22-history.md): where the engine keeps turn history, what it costs, when it clears and how a condition reads it.
+
+## Working with the engine
+
+One way in per job, and the build profile each one uses.
+
+32. [Talking to the engine](31-talking-to-the-engine.md): what crosses the boundary (decisions, answers, seat views), sessions and seats, the messages, bots, nets and other engines.
+33. [Using the engine](32-using-the-engine.md): setup, the four build profiles, one command per job, run files and the repro kit.
+34. [Extending the engine](33-extending-the-engine.md): a card through the front end, a rule with a scenario and a mutant, the IR, a bot, and the pull request path.
 
 Articles link gaussian's docs and gorge's source at pinned commits, so a link shows the
 text the article was written against; numbers in them are as of those commits.
