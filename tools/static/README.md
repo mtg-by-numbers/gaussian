@@ -27,6 +27,7 @@ Lanes also run the cheap ones from [`../orch/preflight.sh`](../orch/preflight.sh
 | `report.sh` | report | coverage, mutants, advisories: prints, never fails (the `report` workflow) |
 | `headroom.py` | report | lists the `.rs` files within 50 lines of the 750-line cap, and those over it (`--cap`, `--margin`, `--json`); also `report.sh headroom` |
 | `engine_headroom.py` | report | free opcodes, listened kinds, internal kinds and count bits, with additions and weeks left from the git history (`--report`, `--days`); warns at 48, 16, 32 and 4 free; the `engine-headroom` gate step |
+| `ir_match_census.py` | report | per IR enum (`Effect`, `Cond`, `Keyword`, `Prop`): the files and functions in `crates/*/src` that match it, split exhaustive and wildcard (`--per-fn`, `--json`, `--write` for `docs/hld/spec/ir-match-census.json`, the "before" of #2740; not held fresh); tested by `test_ir_match_census.py`, run by the `pytests` step |
 | `fixtures.sh` | hard | proves each check above can fail, over `fixtures/` |
 | `tools.sh` | — | fetches the pinned shellcheck, cargo-deny and cargo-machete |
 
