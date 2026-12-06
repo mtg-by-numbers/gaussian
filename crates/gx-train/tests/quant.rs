@@ -1,14 +1,19 @@
 //! Quantisation-aware training: each layer's scale holds its weights, the
 //! rounded weights sit within half a step of the float ones, the integer
 //! forward pass stays near the float one, and a seeded run through it gives
-//! one pinned weight digest at threads 1, 3 and 8 and at every level.
+//! one pinned weight digest at threads 1, 3 and 8 and at every level; its
+//! export loads, passes the kit with its goldens at every level and has a
+//! pinned file digest, and the agreement report holds the integer pass to
+//! the loaded net.
 
 gx_alloc::install!();
 
 use gx_encode::rows::{ROWS_2, SEAT2_W};
-use gx_infer::kit::fixed;
+use gx_infer::file::fnv;
+use gx_infer::kit::{self, check, fixed};
 use gx_simd::Level;
 use gx_train::batch::{self, SHARDS, Sample};
+use gx_train::export::{self, agreement, export};
 use gx_train::input::Input;
 use gx_train::net::{self, Config, Target, Work};
 use gx_train::optim::Adam;
@@ -38,6 +43,7 @@ fn draw(x: &mut u64) -> u64 {
 }
 
 struct Owned {
+    obs: kit::Owned,
     input: Input,
     value: Vec<f32>,
     policy: Vec<f32>,
@@ -68,6 +74,7 @@ fn sample(seed: u64) -> Owned {
     let value = peaked(input.seats, (draw(&mut r) as usize) % input.seats);
     let policy = peaked(input.opts, (draw(&mut r) as usize) % input.opts);
     Owned {
+        obs: x,
         input,
         value,
         policy,
@@ -165,6 +172,12 @@ fn the_integer_forward_pass_stays_near_the_float_one() {
 /// `steps` Adam steps under [`Config::quant`] from seed 9's weights: the
 /// digest and each step's loss.
 fn fit(lv: Level, xs: &[Owned], threads: usize, steps: usize) -> (u64, Vec<f32>) {
+    let (p, losses) = train(lv, xs, threads, steps);
+    (p.digest(), losses)
+}
+
+/// [`fit`]'s weights and losses.
+fn train(lv: Level, xs: &[Owned], threads: usize, steps: usize) -> (Params, Vec<f32>) {
     let c = Config {
         quant: true,
         ..Config::default()
@@ -177,7 +190,7 @@ fn fit(lv: Level, xs: &[Owned], threads: usize, steps: usize) -> (u64, Vec<f32>)
                 .total()
         })
         .collect();
-    (p.digest(), losses)
+    (p, losses)
 }
 
 #[test]
@@ -219,4 +232,79 @@ fn a_handful_of_samples_is_fit_through_the_integer_net() {
     let (_, l) = fit(Level::detect(), &xs, 4, 80);
     let (first, last) = (l[0] - floor, l[l.len() - 1] - floor);
     assert!(last < 0.3 * first, "loss {first} to {last} over {floor}");
+}
+
+/// The seeded run's exported file (net `tr2-seeded`, four seats): FNV-1a
+/// 64 of its bytes, `GOLD` included.
+const FILE: u64 = 0xb123_cb62_9139_dcac;
+
+fn quant() -> Config {
+    Config {
+        quant: true,
+        ..Config::default()
+    }
+}
+
+#[test]
+fn the_exported_net_loads_and_passes_the_kit_with_its_goldens_at_every_level() {
+    let xs: Vec<Owned> = (0..SHARDS as u64 + 7).map(|s| sample(100 + s)).collect();
+    let (p, _) = train(Level::SCALAR, &xs, 4, 4);
+    let q = Quant::new(&p).expect("rounds");
+    let b = export(&q, &quant(), "tr2-seeded", 4).expect("exports");
+    println!("file {:#018x}, {} bytes", fnv(&b), b.len());
+    assert_eq!(fnv(&b), FILE, "the pinned file digest: {:#018x}", fnv(&b));
+    let more: Vec<_> = xs[..6].iter().map(|x| x.obs.obs()).collect();
+    for lv in Level::detect().available() {
+        let m = export::load(&b, lv).expect("loads");
+        let i = m.info();
+        assert_eq!((i.arch.as_str(), i.major, i.front), ("mlp", 1, 1));
+        assert_eq!(
+            (i.encoder.as_str(), i.encoder_hash),
+            ("rows/2", ROWS_2.hash())
+        );
+        assert_eq!(
+            (i.name.as_str(), i.heads[0].len, i.exact),
+            ("tr2-seeded", 4, true)
+        );
+        assert_eq!(
+            i.gold,
+            Some(kit::gold(m.as_ref(), &ROWS_2).expect("digests"))
+        );
+        let r = check(m.as_ref(), &ROWS_2, &more).expect("passes the kit");
+        assert!(
+            r.gold && r.rotations > 0 && r.batches == 2,
+            "{}: {r:?}",
+            lv.name()
+        );
+    }
+    assert_eq!(export(&q, &quant(), "tr2-seeded", 4).expect("again"), b);
+    for seats in [0, 9] {
+        assert!(export(&q, &quant(), "x", seats).is_err(), "{seats} seats");
+    }
+}
+
+#[test]
+fn the_integer_pass_agrees_with_the_loaded_net_and_the_float_pass_is_reported() {
+    let xs: Vec<Owned> = (0..SHARDS as u64 + 7).map(|s| sample(100 + s)).collect();
+    let (p, _) = train(Level::SCALAR, &xs, 4, 4);
+    let b = export(&Quant::new(&p).expect("rounds"), &quant(), "tr2", 4).expect("exports");
+    let m = export::load(&b, Level::detect()).expect("loads");
+    let held: Vec<Owned> = (0..64).map(|s| sample(500 + s)).collect();
+    let mut obs: Vec<_> = held.iter().map(|x| x.obs.obs()).collect();
+    let fixed = [fixed(&ROWS_2, 0), fixed(&ROWS_2, 1)];
+    obs.extend(fixed.iter().map(|x| x.obs()));
+    let lv = Level::detect();
+    let qa = agreement(lv, &quant(), &p, true, m.as_ref(), &obs).expect("integer pass");
+    let fa = agreement(lv, &quant(), &p, false, m.as_ref(), &obs).expect("float pass");
+    println!("integer pass: {qa}\nfloat pass:   {fa}");
+    assert_eq!(qa.observations, 66);
+    assert_eq!(
+        qa.argmax_same, qa.decisions,
+        "the same logits order the same"
+    );
+    assert!(qa.share_max < 256.0, "only softmax_q16's table: {qa}");
+    assert!(
+        fa.share_max >= qa.share_mean && fa.argmax_same * 2 >= fa.decisions,
+        "{fa}"
+    );
 }

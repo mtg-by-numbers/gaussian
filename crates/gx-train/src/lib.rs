@@ -7,7 +7,8 @@
 //!
 //! **Floats live here only.** Inference is exact integer (`gx-infer`); this
 //! crate trains the same layers in `f32`, or through the integer net's own
-//! forward pass with the weights rounded each step (`quant`).
+//! forward pass with the weights rounded each step (`quant`), and exports
+//! the rounded net as a `gxnet/2` file with its golden digests (`export`).
 //!
 //! **One order of operations.** Every sum of more than two terms runs through
 //! `gx_simd::f32`'s kernels, whose canonical order makes them the same bits
@@ -22,6 +23,7 @@
 //! `gx_simd::f32::finite` before a step changes any weight.
 
 pub mod batch;
+pub mod export;
 pub mod input;
 pub mod layer;
 pub mod net;
