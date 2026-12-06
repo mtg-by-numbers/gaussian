@@ -170,7 +170,7 @@ groups! {
     rules_scn_400_603b::RulesScn400b + HOMES + SCOPED + PLAN + POINTS,
     rules_scn_508_607::RulesScn508 + HOMES + SCOPED + PLAN,
     rules_scn_607_615b::RulesScn607b + HOMES + SCOPED + PLAN + POINTS,
-    rules_scn_609_616::RulesScn609 + HOMES + SCOPED + PLAN,
+    rules_scn_609_616::RulesScn609 + HOMES + SCOPED + PLAN + POINTS,
     rules_scn_700_903::RulesScn700 + HOMES + SCOPED + PLAN,
     rules_scn_701_708::RulesScn701 + HOMES + SCOPED + PLAN,
     eng_act_a::EngActA + HOMES + SCOPED + POINTS,

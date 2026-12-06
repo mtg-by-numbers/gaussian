@@ -26,7 +26,15 @@ group! {
     /// A draw of no cards still proposes one draw, so a draw replacement
     /// applies to an event that never happens (CR 614.7 broken).
     EmptyDrawProposed,
+    /// A draw a replacement touched still leaves its card for the additional
+    /// action that follows the draw: `DRAWN` names the library's top card
+    /// whatever replaced the draw (CR 121.6c, 614.11b broken). An engine
+    /// point in `gx-core::exec::seat_ops`.
+    ReplacedDrawKeepsItsCard,
 }
+
+/// The `gx_state::mutant::on` name each point variant turns on.
+pub const POINTS: &[(M, &str)] = &[(M::ReplacedDrawKeepsItsCard, "replaced-draw-keeps-its-card")];
 
 /// This group declares no rule-wide row: each wrong engine is scoped.
 pub const ALL: &[(M, &[&str])] = &[];
@@ -52,6 +60,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::EmptyDrawProposed,
     &["614.7"],
     &["a-replacement-of-an-event-that-never-happens-does-nothing"],
+),
+(
+    M::ReplacedDrawKeepsItsCard,
+    &["121.6c", "614.11b"],
+    &[
+        "a-replaced-draw-skips-the-action-on-the-cards-drawn-instead",
+        "a-draw-replaced-by-a-non-draw-skips-the-action-on-the-top-card",
+        "a-sequence-of-replaced-draws-skips-the-action-on-every-card-drawn",
+    ],
 )];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -59,6 +76,7 @@ pub const HOMES: &[(M, &str)] = &[(M::ShieldMadeTooLate, "gx-core::exec::effect"
     (M::EmptyDrawNotProposed, "gx-core::exec"),
     (M::ReplacedDrawEndsSequence, "gx-core::exec"),
     (M::EmptyDrawProposed, "gx-core::exec"),
+    (M::ReplacedDrawKeepsItsCard, "gx-core::exec::seat_ops"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines
