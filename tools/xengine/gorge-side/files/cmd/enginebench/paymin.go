@@ -306,6 +306,11 @@ func (c *canonGame) payMinSearch(cands []payCand, cost decision.PaymentCost, flo
 // canonical payment then ranks the sources by ref alone, so the follower's
 // plan must too; plain cost otherwise.
 func (c *canonGame) anyTypeCost(p state.PlayerID, card state.ObjID, cost decision.PaymentCost) decision.PaymentCost {
+	// The static reaches a spell only; an ability of a creature pays its
+	// pips as printed (CR 609.4b).
+	if c.ctxAct == xcanon.ActActivate {
+		return cost
+	}
 	o := c.e.G.Obj(card)
 	if o == nil || o.Face() == nil {
 		return cost

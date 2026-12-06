@@ -13,6 +13,7 @@ import (
 	"github.com/adams-shaun/gorge/engine/cards"
 	"github.com/adams-shaun/gorge/engine/decision"
 	"github.com/adams-shaun/gorge/engine/rules"
+	"github.com/adams-shaun/gorge/internal/xcanon"
 )
 
 const (
@@ -184,5 +185,42 @@ func TestPayMinPlanSacrificeSourceLast(t *testing.T) {
 	steps, ok = c.payMinPlan(cands, two, [6]int64{})
 	if !ok || len(steps) != 2 {
 		t.Fatalf("payMinPlan for two pips = %+v (ok=%v), want both sources once none pays without the sacrifice", steps, ok)
+	}
+}
+
+const (
+	// payMinGrub is a creature spell, {1}{U}.
+	payMinGrub = "Name:Test Grub\nManaCost:1 U\nTypes:Creature Bug\nPT:1/1\nOracle:x\n"
+	// payMinConverter lets its controller spend mana as though it were mana of
+	// any type to cast creature spells (CR 609.4b), as the any-type static of
+	// a spell-scoped permission does.
+	payMinConverter = "Name:Test Converter\nManaCost:3\nTypes:Artifact\nS:Mode$ ManaConvert | ValidPlayer$ You | ValidCard$ Creature.YouCtrl | ValidSA$ Spell | ManaConversion$ AnyType->AnyType | Description$ x\nOracle:x\n"
+)
+
+// TestAnyTypeCostReachesSpellsOnly: the any-type static prices a creature
+// spell's pips as generic, and an activation of the same card pays its pips as
+// printed (CR 609.4b: "cast creature spells"). The follower relaxing an
+// ability's cost ranked sources by ref alone where the leader needs the
+// colour, so the two engines tapped different lands.
+func TestAnyTypeCostReachesSpellsOnly(t *testing.T) {
+	spell, conv := payTestCard(t, payMinGrub), payTestCard(t, payMinConverter)
+	land := payTestCard(t, payIsle)
+	deck := make([]*cards.Card, 40)
+	deck[0], deck[1], deck[2] = spell, conv, land
+	for i := 3; i < len(deck); i++ {
+		deck[i] = land
+	}
+	c, w := payMinWindowGame(t, deck, []int{0, 4, 5, 6, 7, 8, 9}, []int{1, 2, 3})
+	cost := w.ManaPayment.Cost
+	if cost.Mana[1] == 0 {
+		t.Fatalf("[expect] the grub to owe a blue pip, got %+v", cost)
+	}
+	c.ctxAct = xcanon.ActCast
+	if got := c.anyTypeCost(w.Player, w.ManaPayment.Card, cost); got.Mana != ([6]uint32{}) || got.Generic != cost.Generic+cost.Mana[1] {
+		t.Fatalf("[expect] a cast to price the pip as generic, got %+v from %+v", got, cost)
+	}
+	c.ctxAct = xcanon.ActActivate
+	if got := c.anyTypeCost(w.Player, w.ManaPayment.Card, cost); got != cost {
+		t.Fatalf("[expect] an activation to keep its printed pips, got %+v from %+v", got, cost)
 	}
 }

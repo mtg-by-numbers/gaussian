@@ -112,24 +112,37 @@ func (c *canonGame) addShapeCasts(d *decision.Decision) {
 	}
 	c.e.EnsurePaymentActions()
 	shapeActs.Delete(c)
-	if len(d.PotentialShapeCasts) == 0 {
-		return
-	}
 	acts := map[string]decision.PaymentCost{}
 	p := d.Acting()
 	for _, pp := range c.e.PotentialPaymentPlans(p) {
 		a := pp.Action
-		if a.Kind != "cast" || a.Mode != "" || pp.Plan == nil || pp.Reason != "" || len(pp.Script) != 0 {
-			continue
-		}
-		if !slices.Contains(d.PotentialShapeCasts, a.Obj) || c.castCovered(d, a.Obj) {
+		if a.Kind != "cast" || pp.Plan == nil || pp.Reason != "" || len(pp.Script) != 0 {
 			continue
 		}
 		o := c.e.G.Obj(a.Obj)
-		if o == nil || o.Zone != state.ZHand {
+		if o == nil {
 			continue
 		}
 		cast := decision.PlannedCast{Object: a.Obj, Face: int(o.FaceIdx), Origin: "hand"}
+		switch {
+		case a.Mode == "" && o.Zone == state.ZHand:
+			if !slices.Contains(d.PotentialShapeCasts, a.Obj) || c.castCovered(d, a.Obj) {
+				continue
+			}
+		case a.Mode == "mayplay" && o.Zone != state.ZHand:
+			// A may-play cast (the library's top, exile, the graveyard) of a
+			// cost the planner declines for its shape is never in the shape
+			// census (rules plannedCastKind: planCastMayPlay), so the offer
+			// builder lists no action for it and the walk is the only witness
+			// (a hybrid pip, CR 107.4e).
+			if c.castCoveredAny(d, a.Obj) || castOptionFor(d, a.Obj) {
+				continue
+			}
+			cast.Mode = "mayplay"
+			cast.Origin = mayPlayOrigin(o.Zone)
+		default:
+			continue
+		}
 		aid, err := decision.PaymentActionID(decision.PaymentPlanV1, d.Seq, d.Player, cast)
 		if err != nil {
 			continue
@@ -381,6 +394,28 @@ func (c *canonGame) shapeListed(d *decision.Decision, f *shapeFloat) bool {
 		}
 	}
 	return false
+}
+
+// castCoveredAny reports whether a payment action of d casts obj in any mode.
+func (c *canonGame) castCoveredAny(d *decision.Decision, obj state.ObjID) bool {
+	for i := range d.PaymentActions {
+		if d.PaymentActions[i].Cast.Object == obj {
+			return true
+		}
+	}
+	return false
+}
+
+// mayPlayOrigin is the PlannedCast.Origin of a may-play zone (rules
+// plannedMayPlayOrigin).
+func mayPlayOrigin(z state.Zone) string {
+	switch z {
+	case state.ZGraveyard:
+		return "graveyard"
+	case state.ZLibrary:
+		return decision.OriginLibrary
+	}
+	return "exile"
 }
 
 // castCovered reports whether a payment action of d already casts obj plainly.
