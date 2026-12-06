@@ -6,6 +6,7 @@ DEPS = [
     "//crates/gx-alloc:gx_alloc",
     "//crates/gx-bench:gx_bench",
     "//crates/gx-core:gx_core",
+    "//crates/gx-encode:gx_encode",
     "//crates/gx-front:gx_front",
     "//crates/gx-log:gx_log",
     "//crates/gx-policy:gx_policy",
@@ -95,9 +96,7 @@ gx_tests(
     ],
     oracle = ORACLE,
     compile_data = ["src/lib.rs", "src/bin/gx-server.rs", "tests/golden/wire.txt"],
-    deps = DEPS + [
-        "//crates/gx-encode:gx_encode",
-    ],
+    deps = DEPS,
     shards = {
         "record": ["a", "b", "c"],
     },

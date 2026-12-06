@@ -10,8 +10,18 @@
 //! (`gx_policy::seed::decision_seed`). Every decision it does not search —
 //! a decision the walk never scores, a declaration's later decision, and
 //! every decision once the game's simulations are spent — is its base
-//! policy's, answered exactly as a native seat answers
-//! ([`Session::native_choose`]).
+//! policy's, answered as a native seat answers
+//! ([`Session::native_choose_with`]).
+//!
+//! The tree walks with `hbot` and the program's printed card facts
+//! (`gx_policy::WithFacts`), and the base answers with the same facts
+//! attached, as the pair harness's tree arm does (`gx-run`'s
+//! `pair/search_arm.rs`; D26, SRCH-FLIP2). The facts table is built once per
+//! seat and game, at its first answer. `walk = "heuristic"`
+//! ([`crate::search_settings::Walk`]) is the seat before D26 reached the
+//! server: the tree walks with the heuristic and the base answers without
+//! facts, exactly as a native seat. The flat strategy always walks with the
+//! heuristic.
 //!
 //! A declaration is one macro edge in the tree, so the tree chooses its
 //! variant at the declaration's first decision and the seat plays the rest of
@@ -29,7 +39,9 @@
 //! in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use gx_core::control::{Decision, DecisionKind};
+use gx_encode::facts::CardFacts;
 use gx_policy::seed::decision_seed;
+use gx_policy::{Hbot, WithFacts};
 use gx_search::sim::walk::searched;
 use gx_search::sim::{Never, Root, SearchCtx, flat};
 use gx_search::tree;
@@ -37,7 +49,7 @@ use gx_search::tree::macros::{self, NO_STEP, Variant};
 use gx_view::ce::part::Program;
 
 use crate::bot::SearchSeat;
-use crate::search_settings::Strategy;
+use crate::search_settings::{SearchSettings, Strategy};
 
 use super::{Answer, Dv, N, Session, St, State};
 
@@ -52,11 +64,26 @@ fn continues(d: &Decision, prev: Option<&Decision>) -> bool {
         && prev.is_some_and(|p| (p.kind, p.answerer, p.frame) == (d.kind, d.answerer, d.frame))
 }
 
+/// The printed card facts the seat walks and answers its base with: built
+/// from `prog`'s `cards` cards into `slot` at the first call of a seat that
+/// walks with `hbot` ([`SearchSettings::hbot`]), `None` for any other seat.
+fn facts_of<'s>(
+    settings: &SearchSettings,
+    slot: &'s mut Option<Box<CardFacts>>,
+    prog: &dyn Program,
+    cards: u16,
+) -> Option<&'s CardFacts> {
+    if !settings.hbot() {
+        return None;
+    }
+    Some(&**slot.get_or_insert_with(|| Box::new(CardFacts::build(prog, cards))))
+}
+
 /// What a search reads, copied out of the session so the search runs without
 /// it: the store and its `derived` by value (as a snapshot copies them), the
 /// decision and its legal list, the decision answered before it, the seat's
-/// decision ordinal and the posed tag the answer carries
-/// ([`Session::search_job`]).
+/// decision ordinal, the posed tag the answer carries and the program's
+/// card count, for the facts table ([`Session::search_job`]).
 pub struct SearchJob {
     g: Box<St>,
     d: Box<Dv>,
@@ -66,6 +93,7 @@ pub struct SearchJob {
     ordinal: u32,
     seat: u8,
     tag: u32,
+    cards: u16,
 }
 
 impl SearchJob {
@@ -84,7 +112,15 @@ impl SearchJob {
             }
             Strategy::Tree => {
                 let root = root.after(self.prev.as_ref());
-                let o = tree::Searcher::new(prog).run(&root, &cx, &cfg, &mut Never);
+                let o = match facts_of(&s.settings, &mut s.facts, prog, self.cards) {
+                    Some(f) => {
+                        // Boxed: it carries five copies of the walk policy.
+                        let pol = WithFacts::new(Hbot::new(), f);
+                        let mut t = Box::new(tree::Searcher::with_policy(prog, pol));
+                        t.run(&root, &cx, &cfg, &mut Never)
+                    }
+                    None => tree::Searcher::new(prog).run(&root, &cx, &cfg, &mut Never),
+                };
                 if macros::declaration(&self.decision) && o.searched {
                     s.decl = o.variant;
                 }
@@ -109,7 +145,7 @@ impl<P: Program> Session<P> {
     /// The search seat `seat`'s answer to the posed decision, when it is the
     /// seat's; `None` otherwise. A decision the seat does not search, and
     /// every decision after the game's simulations are spent, is the base
-    /// policy's ([`Session::native_choose`]). Nothing changes in the session:
+    /// policy's ([`Session::native_choose_with`]). Nothing changes in the session:
     /// apply the answer with [`Session::answer`].
     pub fn search_choose(&mut self, seat: u8, s: &mut SearchSeat) -> Option<Answer> {
         let State::Posed(p) = &self.state else {
@@ -125,13 +161,13 @@ impl<P: Program> Session<P> {
         // `choose`).
         if s.settings.strategy == Strategy::Tree && continues(&d, self.prev.as_ref()) {
             let Some(v) = s.decl else {
-                return self.native_choose(seat, &mut s.base);
+                return self.base_choose(seat, s);
             };
             if v == Variant::Base {
-                return self.native_choose(seat, &mut s.base);
+                return self.base_choose(seat, s);
             }
             let Some(i) = self.macro_answer(&d, v) else {
-                return self.native_choose(seat, &mut s.base);
+                return self.base_choose(seat, s);
             };
             return Some(Answer {
                 tag: d.tag,
@@ -140,9 +176,22 @@ impl<P: Program> Session<P> {
         }
         s.decl = None;
         let Some(job) = self.search_job(seat, s) else {
-            return self.native_choose(seat, &mut s.base);
+            return self.base_choose(seat, s);
         };
         Some(job.run(&self.prog, s))
+    }
+
+    /// The seat's base answer: its base policy's, with the card facts
+    /// attached when the seat walks with `hbot`.
+    fn base_choose(&mut self, seat: u8, s: &mut SearchSeat) -> Option<Answer> {
+        let cards = self.cards();
+        let facts = facts_of(&s.settings, &mut s.facts, &self.prog, cards);
+        self.native_choose_with(seat, &mut s.base, facts)
+    }
+
+    /// Cards of the program: ids 1 to this (`names` holds id - 1).
+    fn cards(&self) -> u16 {
+        u16::try_from(self.names.len()).unwrap_or(u16::MAX)
     }
 
     /// Option id of the first legal step of macro variant `v` at `d`, or
@@ -194,6 +243,7 @@ impl<P: Program> Session<P> {
             ordinal,
             seat,
             tag: decision.tag,
+            cards: self.cards(),
         })
     }
 }
