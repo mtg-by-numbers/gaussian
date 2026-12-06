@@ -151,6 +151,105 @@ fn seq(s: Option<&Seq>) -> String {
     )
 }
 
+/// Where the decks came from, as its object.
+fn decks(d: Decks<'_>) -> String {
+    match d {
+        Decks::Fixed => "{\"source\": \"fixed\"}".to_owned(),
+        Decks::Lists(stems) => format!("{{\"source\": \"lists\", \"stems\": {}}}", strings(stems)),
+    }
+}
+
+/// The schema version of the four-arm document (`"kind": "seats"`).
+pub const SEATS_SCHEMA: u32 = 1;
+
+/// One listed arm of a four-arm run.
+#[derive(Clone, Debug)]
+pub struct ArmRow {
+    /// Its place in `--seats`, from 0.
+    pub listed: usize,
+    /// The arm's own name.
+    pub arm: String,
+    /// Its win share over the seed blocks.
+    pub win_share: Estimate,
+    /// Its place over the seed blocks.
+    pub place: Estimate,
+    /// Its mean win share at each seat, `None` where it played no game.
+    pub by_seat: [Option<f64>; 4],
+    /// Its sequential read, when `--seq` asked for one.
+    pub seq: Option<Seq>,
+    /// Its win-share block of every seed played, in seed order.
+    pub win_blocks: Vec<f64>,
+    /// Its place block of every seed played, in seed order.
+    pub place_blocks: Vec<f64>,
+}
+
+/// Everything the four-arm document says: [`Report`]'s run fields, then one
+/// [`ArmRow`] per listed arm.
+#[derive(Clone, Debug)]
+pub struct SeatsReport<'a> {
+    /// The commit the run measured.
+    pub commit: &'a str,
+    /// The argument list, as invoked.
+    pub command: &'a [String],
+    /// Decks per game.
+    pub seats: usize,
+    /// Where the decks came from.
+    pub decks: Decks<'a>,
+    /// The seed range, both ends inclusive.
+    pub seeds: (u64, u64),
+    /// Decisions a game may pose before it counts as capped.
+    pub cap: u64,
+    /// Games played, stalled ones included.
+    pub games: u64,
+    /// Games still posing decisions at the cap.
+    pub capped: u64,
+    /// Games excluded for a stall.
+    pub stalled: u64,
+    /// Decisions answered across the games that finished or capped.
+    pub decisions: u64,
+    /// The arms, in `--seats` order.
+    pub arms: &'a [ArmRow],
+}
+
+/// One arm's object, pretty-printed at the depth of the `arms` list.
+fn arm_row(a: &ArmRow) -> String {
+    let by_seat: Vec<String> = a.by_seat.iter().map(|&v| num(v)).collect();
+    format!(
+        "    {{\n      \"listed\": {},\n      \"arm\": {},\n      \"win_share\": {},\n      \
+         \"place\": {},\n      \"by_seat\": [{}],\n      \"seq\": {},\n      \
+         \"blocks\": {{\"win_share\": {}, \"place\": {}}}\n    }}",
+        a.listed,
+        quote(&a.arm),
+        estimate(&a.win_share),
+        estimate(&a.place),
+        by_seat.join(", "),
+        seq(a.seq.as_ref()),
+        numbers(&a.win_blocks),
+        numbers(&a.place_blocks)
+    )
+}
+
+/// The four-arm document, pretty-printed, in the field order this file lists.
+pub fn render_seats(r: &SeatsReport<'_>) -> String {
+    let mut o = String::with_capacity(2048);
+    o.push_str("{\n");
+    o.push_str(&format!("  \"schema\": {SEATS_SCHEMA},\n"));
+    o.push_str("  \"kind\": \"seats\",\n");
+    o.push_str(&format!("  \"commit\": {},\n", quote(r.commit)));
+    o.push_str(&format!("  \"command\": {},\n", strings(r.command)));
+    o.push_str(&format!("  \"seats\": {},\n", r.seats));
+    o.push_str(&format!("  \"decks\": {},\n", decks(r.decks)));
+    o.push_str(&format!("  \"seeds\": [{}, {}],\n", r.seeds.0, r.seeds.1));
+    o.push_str(&format!("  \"cap\": {},\n", r.cap));
+    o.push_str(&format!("  \"games\": {},\n", r.games));
+    o.push_str(&format!("  \"capped\": {},\n", r.capped));
+    o.push_str(&format!("  \"stalled\": {},\n", r.stalled));
+    o.push_str(&format!("  \"decisions\": {},\n", r.decisions));
+    let arms: Vec<String> = r.arms.iter().map(arm_row).collect();
+    o.push_str(&format!("  \"arms\": [\n{}\n  ]\n}}\n", arms.join(",\n")));
+    o
+}
+
 /// The document, pretty-printed, in the field order this file lists.
 pub fn render(r: &Report<'_>) -> String {
     let mut o = String::with_capacity(1024);
@@ -159,17 +258,7 @@ pub fn render(r: &Report<'_>) -> String {
     o.push_str(&format!("  \"commit\": {},\n", quote(r.commit)));
     o.push_str(&format!("  \"command\": {},\n", strings(r.command)));
     o.push_str(&format!("  \"seats\": {},\n", r.seats));
-    o.push_str("  \"decks\": ");
-    match r.decks {
-        Decks::Fixed => o.push_str("{\"source\": \"fixed\"}"),
-        Decks::Lists(stems) => {
-            o.push_str(&format!(
-                "{{\"source\": \"lists\", \"stems\": {}}}",
-                strings(stems)
-            ));
-        }
-    }
-    o.push_str(",\n");
+    o.push_str(&format!("  \"decks\": {},\n", decks(r.decks)));
     o.push_str(&format!("  \"candidate\": {},\n", quote(r.candidate)));
     o.push_str(&format!("  \"field\": {},\n", quote(r.field)));
     o.push_str(&format!("  \"seeds\": [{}, {}],\n", r.seeds.0, r.seeds.1));
@@ -359,5 +448,73 @@ mod tests {
         assert!(text.starts_with("{\n"));
         assert!(text.ends_with("]}\n}\n"));
         assert!(!text.contains(",\n}"), "no trailing comma: {text}");
+    }
+
+    #[test]
+    fn the_seats_document_names_its_kind_and_lists_every_arm() {
+        let command = vec!["--seats".to_owned(), "a,b,c,d".to_owned()];
+        let arms: Vec<ArmRow> = ["a", "b", "c", "d"]
+            .iter()
+            .enumerate()
+            .map(|(listed, name)| ArmRow {
+                listed,
+                arm: (*name).to_owned(),
+                win_share: interval(&[0.0, 0.5], 0.25),
+                place: interval(&[2.0, 3.0], 2.5),
+                by_seat: [Some(0.5), None, Some(0.0), Some(0.25)],
+                seq: None,
+                win_blocks: vec![0.0, 0.5],
+                place_blocks: vec![2.0, 3.0],
+            })
+            .collect();
+        let text = render_seats(&SeatsReport {
+            commit: "c0ffee",
+            command: &command,
+            seats: 4,
+            decks: Decks::Lists(&["001".to_owned()]),
+            seeds: (1, 2),
+            cap: 20_000,
+            games: 8,
+            capped: 0,
+            stalled: 0,
+            decisions: 99,
+            arms: &arms,
+        });
+        let keys: Vec<&str> = text
+            .lines()
+            .filter(|l| l.starts_with("  \""))
+            .filter_map(|l| l.trim().split('"').nth(1))
+            .collect();
+        assert_eq!(
+            keys,
+            [
+                "schema",
+                "kind",
+                "commit",
+                "command",
+                "seats",
+                "decks",
+                "seeds",
+                "cap",
+                "games",
+                "capped",
+                "stalled",
+                "decisions",
+                "arms",
+            ]
+        );
+        assert!(text.contains("  \"kind\": \"seats\",\n"), "{text}");
+        assert!(
+            text.contains("\"decks\": {\"source\": \"lists\", \"stems\": [\"001\"]}"),
+            "{text}"
+        );
+        assert_eq!(text.matches("\"listed\": ").count(), 4, "{text}");
+        assert!(
+            text.contains("\"by_seat\": [0.5, null, 0.0, 0.25]"),
+            "{text}"
+        );
+        assert!(text.contains("\"arm\": \"d\""), "{text}");
+        assert!(text.ends_with("}\n  ]\n}\n"), "{text}");
+        assert!(!text.contains(",\n}") && !text.contains(",\n  ]"), "{text}");
     }
 }
