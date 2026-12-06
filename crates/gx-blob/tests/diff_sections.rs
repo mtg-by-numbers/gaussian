@@ -272,6 +272,7 @@ const UNMAPPED_FACETS: &[&str] = &[
     "RNG",
     "TEAM",
     "MARKERS",
+    "SEAT_MARKS",
 ];
 
 fn expected_section_facet(name: &str) -> &'static str {

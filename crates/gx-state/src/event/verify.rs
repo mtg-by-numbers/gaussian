@@ -111,13 +111,16 @@ const SEAT_RANGES: [(usize, usize, FacetSet); 14] = [
     // then the departure turn and step (`SeatLeaves`, `SEAT_STATUS`).
     (64, 68, facet::DESIGNATION),
     (68, 70, facet::CAST_TALLY),
-    (70, 72, facet::DESIGNATION),
+    // Identity, then `cmdr_flags`, whose pending-return bits only `sba_cand`
+    // reads (`SEAT_MARKS`): one range, so a restore dirties both.
+    (70, 72, facet::DESIGNATION | facet::SEAT_MARKS),
     (72, 75, facet::SEAT_STATUS),
     (75, 76, 0),
     (76, 80, facet::LIFE),
     (80, 86, facet::SEAT_COUNTERS),
     (86, 88, facet::DESIGNATION),
-    (88, 89, facet::SEAT_STATUS),
+    // The seat `flags` byte: the drew-from-empty flag (`SEAT_MARKS`).
+    (88, 89, facet::SEAT_MARKS),
     (89, 94, facet::TEAM),
     // `lands_played` (CR 305.2): a this-turn count.
     (94, 95, facet::TALLY),

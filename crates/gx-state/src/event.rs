@@ -439,6 +439,16 @@ impl Event {
         WRITES[self.kind as usize]
     }
 
+    /// Whether this row sets or clears a seat's commander pending-return bit
+    /// (`Designate` or `Undesignate` of [`designation::CMDR_RETURN`] on a seat,
+    /// CR 903.9a, 704.6d): it writes only `SEAT_MARKS`, which `emit` bumps
+    /// alone, so no view but `sba_cand` goes stale.
+    pub const fn marks_only(&self) -> bool {
+        (self.kind == EventKind::Designate as u8 || self.kind == EventKind::Undesignate as u8)
+            && self.seat() != SEAT_NONE
+            && (self.c() & 0xff) as u8 == designation::CMDR_RETURN
+    }
+
     /// The facets this row can write that a listener, a source or a
     /// combatant reads: [`Self::write_set`] less the facets its operands rule
     /// out. `StepBegin` writes `COMBAT` only at the beginning of combat step
@@ -451,7 +461,9 @@ impl Event {
     /// `act`'s no-listener and combat tests read it.
     pub const fn may_write(&self) -> facet::FacetSet {
         let w = self.write_set();
-        if self.kind == EventKind::StepBegin as u8 && self.c() != emit::combat_begin_step() {
+        if self.marks_only() {
+            facet::SEAT_MARKS
+        } else if self.kind == EventKind::StepBegin as u8 && self.c() != emit::combat_begin_step() {
             w & !facet::COMBAT
         } else if self.kind == EventKind::PushSpell as u8 {
             0

@@ -44,7 +44,7 @@ D6, D11 and D24 of [00-decisions](00-decisions.md) set this page.
 | 500.12 | no event is emitted between steps; `StepEnd` and `StepBegin` are adjacent | [500 to 505](../rules/500-505-turn-beginning-main.md) |
 | 603.2, 603.2c, 603.10a | trigger events are emitted events; a batch is one look-back state, probed before any member is written, and one occurrence for "one or more" triggers | [08](08-triggers.md) |
 | 704.3, 510.2, 800.4a | state-based actions, combat damage and a departure are each one event batch | [09](09-sba.md), [10](10-combat.md), [13](13-multiplayer.md) |
-| 704.5b | `Draw` from an empty library writes `SEAT_STATUS` (the drew-from-empty flag) | [09](09-sba.md) |
+| 704.5b | `Draw` from an empty library writes `SEAT_MARKS` (the drew-from-empty flag) | [09](09-sba.md) |
 | 701.24, 705, 706 | shuffles, coin flips and die rolls are `Shuffle` and `Chance` events carrying their results | 701 and 705/706 docs |
 | 734.1 | an illegal cast or activation rolls back to its undo mark | [733, 734](../rules/733-734-shortcuts-illegal-actions.md), [05](05-cast-resolve.md) |
 
@@ -207,7 +207,7 @@ Each kind has one write-set, declared beside it in `const WRITES: [FacetSet;
 128]`. **MOVE** names the full write-set of `ZoneMove`, which this table owns:
 `ZONE`, `INCARNATION`, `ORDER`, `LKI`, `TIMESTAMP`, `CONTROLLER`,
 `CONTROL_SINCE`, `KNOWN`, `TAPPED`, `PHASING`, `FACE_DOWN`, `CHARS_BASE`,
-`COUNTERS`, `DAMAGE`, `DEATHTOUCHED`, `ATTACH`, `DESIGNATION`, `COMBAT`,
+`COUNTERS`, `DAMAGE`, `DEATHTOUCHED`, `ATTACH`, `DESIGNATION`, `SEAT_MARKS`, `COMBAT`,
 `STACK`, `CE`, `PILE`, `CONTROL`, `TALLY` (a played land counts toward the
 seat's lands played this turn, CR 305.2; the set tail's stale-slot sweep writes
 frame bytes; 02 "Set registers").
@@ -241,8 +241,8 @@ effect, type loss (the combat check), phasing and regeneration.
 | 14 | status | `Attach` | a obj, b host | `ATTACH`, `TIMESTAMP` | attach (701.3) |
 | 15 | status | `Unattach` | a obj | `ATTACH` | unattach (701.3) |
 | 16 | status | `ControlChange` | a obj, seat, b ce record, flags as the turn begins | `CONTROLLER`, `CONTROL_SINCE`, `TIMESTAMP`, `COMBAT` | exchange control (701.12); `ChangeControl` |
-| 17 | status | `Designate` | a obj or seat, c designation id and value | `DESIGNATION` | goad (701.15), suspect, monarch (726), initiative (727), speed, commander (903.3), the venture marker's room (309.4, 309.4c triggers on it); ids 12 to 40 are the facts registry's (`gx-state::facts`: object designations in the facts word, seat facts, [01](01-store-identity-zones.md#facts-word)) |
-| 18 | status | `Undesignate` | a obj or seat, c designation id | `DESIGNATION` | the same designations ending |
+| 17 | status | `Designate` | a obj or seat, c designation id and value | `DESIGNATION`, `SEAT_MARKS` | goad (701.15), suspect, monarch (726), initiative (727), speed, commander (903.3), the venture marker's room (309.4, 309.4c triggers on it); ids 12 to 40 are the facts registry's (`gx-state::facts`: object designations in the facts word, seat facts, [01](01-store-identity-zones.md#facts-word)) |
+| 18 | status | `Undesignate` | a obj or seat, c designation id | `DESIGNATION`, `SEAT_MARKS` | the same designations ending; a seat's commander pending-return bit (903.9a) writes `SEAT_MARKS` alone |
 | 19 | counter | `AddCounters` | a obj or seat, b the source object that puts them (0 if none; CR 122.6), c counter id and n; the seat field names the player who puts them on an object (CR 122.6a), or the seat holding them | `COUNTERS` or `SEAT_COUNTERS`, `TIMESTAMP` | proliferate (701.34), the counter part of many |
 | 20 | counter | `RemoveCounters` | a obj or seat, c counter id and n | `COUNTERS` or `SEAT_COUNTERS` | remove counters |
 | 21 | life | `GainLife` | seat, b n, a source | `LIFE`, `LIFE_TALLY` | gain life (119) |
@@ -282,7 +282,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 55 | effect | `LinkSet` | a source, c linked-ability record | `LINK` | 607 |
 | 56 | effect | `LinkClear` | c linked-ability record | `LINK` | 607 |
 | 57 | random | `Chance` | a bound, b value (0 to bound - 1; die natural result = value + 1), cause purpose: coin, die, pick, planar, seating, reroll; flags source | `RNG` | flip a coin (705), roll a die (706), random choice; `CoinFlipped`, `DieRolled`, `DieRerolled`, `RandomChosen` |
-| 58 | game | `SeatLeaves` | b seat mask, cause reason | `SEAT_STATUS` | concede (104.3a), 800.4a; `PlayerLeft` |
+| 58 | game | `SeatLeaves` | b seat mask, cause reason | `SEAT_STATUS`, `SEAT_MARKS` | concede (104.3a), 800.4a; `PlayerLeft` |
 | 59 | game | `GameOver` | b seat mask of winners | `SEAT_STATUS`, `GAME` | 104.2 |
 | 60 | game | `Restart` | none | `GAME` | restart (728) |
 | 61 | history | `Tally` | seat, c counter id and n | `TALLY` | "this turn" counts; ids 5 to 7 (creatures died, damage taken, nonland permanents entered) are zeroed at `TurnBegin` and never written by a `Tally` event; `DamageDealt` adds the amount dealt to a seat into damage taken (per #2249; the writers for ids 5 and 7 are a queued follow-up) |
@@ -296,7 +296,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 76 | stack | `CopyStack` | a new obj (a free slot), b the copied stack object, seat the copy's controller | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `TIMESTAMP`, `KNOWN`, `CONTROLLER`, `CONTROL`, `CHARS_BASE`, `LKI`, `DESIGNATION` | 707.10, 707.10b: a copy of a spell or ability on the stack with the original's card, face, cast-as mode, X, modes and targets; it is not cast (707.10), and its `base` is the original's copiable values; a copied triggered ability takes its own reference to each LKI row it names (D17); the copy takes `COPY_MASK` of the original's facts word, `alt`, `opt` and `ref_seat`, the choices made casting it, not the cast-from zone nor the mana spent (707.10, [01](01-store-identity-zones.md#facts-word)) |
 | 77 to 79 | none | free | | | ordinary growth |
 | 80 | effect | `ShieldEnd` | c shield record | `SHIELDS` | 514.2, 615.1, 800.4a: a prevention shield's duration ends (cleanup) or its source's owner, its recipient or its recipient's owner leaves; the row is freed and zeroed |
-| 81 | control | `SbaChecked` | a seat mask | `SEAT_STATUS` | 704.5b: the state-based check read the seats' drew-from-empty flags; it clears them, whether or not the loss happens |
+| 81 | control | `SbaChecked` | a seat mask | `SEAT_MARKS` | 704.5b: the state-based check read the seats' drew-from-empty flags; it clears them, whether or not the loss happens |
 | 82 | control | `EmptyBatch` | none | `CONTROL` | a batch id taken with no row to carry it: a `Replace` batch that waited on a choice and whose every row was then dropped (614.6, 616.1); it names the id (the header's `batch_next`, a `CONTROL` field, which `next_batch` already advanced) and folds nothing else, so a replay takes the ids the live game took |
 | 83 | game | `TailOwed` | b 1 owed, 0 paid | `SEAT_STATUS` | 800.4a: the departure tail owed bit (the seat header's `flags` bit 3); the first batch of a split departure sets it and its last clears it, so the owed rest is a header read ([13](13-multiplayer.md)) |
 | 84 | damage | `DeathtouchSeen` | a obj | `DEATHTOUCHED` | 704.5h, 702.2b: the state-based check read the object's deathtouch mark; it clears the mark, whether or not the destroy happens, so a later check never destroys on a mark it already read; the marked damage stays |
@@ -451,6 +451,10 @@ writes it), `STICKERS` (the sticker pool), `TEAM` (the seat reserve's team,
 range and modifier bytes and the header's options), `MARKERS` (the header's turn
 markers and removal mask) and `NEST` (the header's nest depth and the `Subgame`
 frame's result).
+
+**Appended facets** (bit 46 on, append-only): `SEAT_MARKS` (seat flags only the
+state-based pass reads: the drew-from-empty flag and the commander pending-return
+bits, so clearing them stales `sba_cand` alone; owner decision 12-06, #470).
 
 A `Create` also writes the owner of a free slot, so `verify` counts any write to
 a slot in no zone, before or after the fold, as `ZONE`. The header's
@@ -969,7 +973,7 @@ flowchart LR
 | Wrath destroys five creatures: one batch; "whenever one or more creatures die" fires once, "whenever a creature dies" five times | 603.2c, 603.10a |
 | A replacement choice inside a ten-event batch: the batch is in the `Replace` frame; fork at the decision, answer differently on each branch: both finish the same batch id | D2, D4, D7 |
 | Fork mid-cast with the mark open, roll back one branch: the other branch still rolls back byte-equal | D6 |
-| Draw from an empty library: no `ZoneMove`, `SEAT_STATUS` written, 704.5b loses at the next SBA check | 121.3, 704.5b |
+| Draw from an empty library: no `ZoneMove`, `SEAT_MARKS` written, 704.5b loses at the next SBA check | 121.3, 704.5b |
 | Record a game with `Full`, change the generator, replay from the blob with the tape: same chain hash | determinism |
 | Import a blob exported by another engine, apply its actions and random results: same events | replication |
 | `verify` build: a fold that writes a facet outside its write-set fails | write-set invariant |

@@ -557,6 +557,7 @@ Every store facet, as named in the write-sets of [03](hld/03-events-journal.md):
 | `TEAM` | the seat reserve's team, range and modifier bytes and the header's options (reserved) | [15](hld/15-everything-in.md) |
 | `MARKERS` | the header's turn markers and removal mask (reserved) | [15](hld/15-everything-in.md) |
 | `NEST` | the header's nest depth and the `Subgame` frame's result (reserved) | [15](hld/15-everything-in.md) |
+| `SEAT_MARKS` | seat flags only the state-based pass reads: drew from an empty library (CR 704.5b), commander pending return (CR 903.9a, 704.6d) | [09](hld/09-sba.md), [13](hld/13-multiplayer.md) |
 
 </details>
 
@@ -682,7 +683,7 @@ left column is wrong.
 | `POISON` | `SEAT_COUNTERS` |
 | `SUMMONING` | `CONTROL_SINCE` |
 | `STORED_ROLLS` | `HISTORY` |
-| `DREW_FROM_EMPTY`, `DRAW_EMPTY` | `SEAT_STATUS` (the drew-from-empty flag, CR 704.5b); `Draw` also writes `DRAW_TALLY` |
+| `DREW_FROM_EMPTY`, `DRAW_EMPTY` | `SEAT_MARKS` (the drew-from-empty flag, CR 704.5b); `Draw` also writes `DRAW_TALLY` |
 | `CHARS_SUPERTYPES` | `CHARS_TYPES` |
 | `CHARS_COST` | `CHARS_COPY` |
 | `REPL_INDEX`, `TRIG_INDEX`, `SBA_CAND` (as facets) | the views `repl_index`, `trig_index`, `sba_cand` |

@@ -106,8 +106,13 @@ const COND_COMBAT: u128 = EventKind::StepBegin.mask();
 /// `targets` (CR 603.2c): without a group it leaves `chars` fresh.
 const COND_STACK: u128 = EventKind::TriggerPend.mask();
 
+/// `Designate` and `Undesignate` write `SEAT_MARKS` alone when they set or
+/// clear a seat's commander pending-return bit (`CMDR_RETURN`, CR 903.9a,
+/// 704.6d): bytes only `sba_cand` reads ([`Event::marks_only`]).
+const COND_MARKS: u128 = EventKind::Designate.mask() | EventKind::Undesignate.mask();
+
 /// Write-set narrowing: one test per event for the rare kinds above.
-const NARROWED: u128 = SWEEP_FREE_CONTROL | COND_COMBAT | COND_STACK;
+const NARROWED: u128 = SWEEP_FREE_CONTROL | COND_COMBAT | COND_STACK | COND_MARKS;
 
 /// `StepBegin`'s stale views with no header clear.
 const STEP_QUIET_STALE: u32 = stale_of(EventKind::StepBegin.writes() & !facet::COMBAT);
@@ -115,12 +120,19 @@ const STEP_QUIET_STALE: u32 = stale_of(EventKind::StepBegin.writes() & !facet::C
 /// `TriggerPend`'s stale views with no event-group allocation.
 const PEND_QUIET_STALE: u32 = stale_of(EventKind::TriggerPend.writes() & !facet::STACK);
 
+/// A pending-return designation's stale views: only `sba_cand` reads `SEAT_MARKS`.
+const MARKS_STALE: u32 = stale_of(facet::SEAT_MARKS);
+
 /// The facets `emit` bumps for `kind` and the views they make stale, from
 /// the kind's write-set `w` and what its fold did: `CONTROL` only when the
 /// set sweep ran (02 "Set registers": with no sweep neither its generation,
 /// the decision tag, nor its dirty bits move), `StepBegin`'s `COMBAT` only
 /// when it cleared the combat header, and `TriggerPend`'s `STACK` only when
-/// it wrote an event-group run.
+/// it wrote an event-group run, `Designate` and `Undesignate` of a seat's
+/// pending-return bit write `SEAT_MARKS` alone, and a move writes
+/// `SEAT_MARKS` only when its fold changed a seat's marks (a commander's
+/// pending-return bit, a draw from an empty library): both are `marks`, which
+/// the fold sets.
 #[inline]
 pub(super) fn narrow(
     kind: EventKind,
@@ -128,15 +140,18 @@ pub(super) fn narrow(
     swept: bool,
     combat: bool,
     group: bool,
+    marks: bool,
 ) -> (FacetSet, u32) {
     let stale = STALES.get(kind as usize).copied().unwrap_or(u32::MAX);
     if NARROWED & kind.mask() == 0 {
         return (w, stale);
     }
-    if !swept && SWEEP_FREE_CONTROL & kind.mask() != 0 {
-        // `CONTROL` is no view's input, so the kind's `STALES` row is exact
-        // for the stripped write-set too (asserted below).
-        return (w & !facet::CONTROL, stale);
+    if SWEEP_FREE_CONTROL & kind.mask() != 0 {
+        // `CONTROL` is no view's input, and `SEAT_MARKS` only `sba_cand`'s,
+        // which every move's `ZONE` already stales, so the kind's `STALES`
+        // row is exact for the stripped write-set too (asserted below).
+        let w = if swept { w } else { w & !facet::CONTROL };
+        return (if marks { w } else { w & !facet::SEAT_MARKS }, stale);
     }
     if !combat && COND_COMBAT & kind.mask() != 0 {
         return (w & !facet::COMBAT, STEP_QUIET_STALE);
@@ -144,12 +159,19 @@ pub(super) fn narrow(
     if !group && COND_STACK & kind.mask() != 0 {
         return (w & !facet::STACK, PEND_QUIET_STALE);
     }
+    if marks && COND_MARKS & kind.mask() != 0 {
+        return (facet::SEAT_MARKS, MARKS_STALE);
+    }
     (w, stale)
 }
 
 // No view reads `CONTROL`, so `emit` dropping it from a write-set (no set
 // sweep) leaves [`STALES`] exact; frame and decision writes keep views fresh.
 const _: () = assert!(stale_of(facet::CONTROL) == 0);
+const _: () = assert!(
+    stale_of(EventKind::ZoneMove.writes() & !facet::SEAT_MARKS)
+        == stale_of(EventKind::ZoneMove.writes())
+);
 const _: () = assert!(stale_of(EventKind::FrameSet.writes()) == 0);
 
 /// `derived`'s dirty bits and generations (03, D11).

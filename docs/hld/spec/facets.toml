@@ -327,3 +327,10 @@ name = "NEST"
 holds = "the header's nest depth and the `Subgame` frame's result (reserved)"
 owner = ["15"]
 reserved = true
+
+[[facet]]
+bit = 46
+name = "SEAT_MARKS"
+holds = "seat flags only the state-based pass reads: drew from an empty library (CR 704.5b), commander pending return (CR 903.9a, 704.6d)"
+owner = ["09", "13"]
+reserved = false

@@ -178,7 +178,7 @@ causes `Ante`, `Subgame`; `Act` ids `Planeswalk`, `ChaosEnsues`, `SetInMotion`,
 `Chance` purpose `visit`; designations `PLANAR`, `EMPEROR`, `ARCHENEMY`,
 `SPROCKET`; refusal kind `deferred`.
 
-**Reserved facets** (41 of 64 used; these 5 make 46):
+**Reserved facets** (41 of 64 used; these 5 make 46; `SEAT_MARKS`, bit 46, is the 47th, see 03):
 
 | Facet | Holds | Group |
 |---|---|---|

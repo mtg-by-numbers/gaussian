@@ -262,6 +262,7 @@ impl<B: MarkOps> Regions<'_, B> {
                     self.slots.get(si).map_or(0, |s| s.attached),
                 ),
                 rekeyed,
+                marks: owner_seat != 0,
                 ..Touched::default()
             },
         ))
@@ -359,7 +360,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 }
                 self.save_seat(s, seat_at::FLAGS, 1, ev.batch)?;
                 self.parts().draw(s)?;
-                Ok((ObjRef::NONE, t))
+                Ok((ObjRef::NONE, Touched { marks: true, ..t }))
             }
             Some(slot) => {
                 let want = ObjRef {
