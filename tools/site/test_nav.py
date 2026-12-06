@@ -66,12 +66,13 @@ class NavTitles(unittest.TestCase):
         self.assertEqual(design.groups[-1].heading, "Measurements")
         self.assertEqual(design.groups[-1].items[0].rel, "reports/README.md")
 
-    def test_coverage_pages_placed_in_roadmap_and_proof(self):
+    def test_coverage_pages_placed_in_compliance_and_proof(self):
         _, sections = repo()
+        compliance = next(s for s in sections if s.key == "compliance")
+        rels = [i.rel for i in compliance.groups[0].items]
+        self.assertEqual(rels[:3], ["compliance.md", "proving.md", "coverage.md"])
         roadmap = next(s for s in sections if s.key == "roadmap")
-        rels = [i.rel for i in roadmap.items()]
-        self.assertIn("coverage.md", rels)
-        self.assertEqual(rels.index("coverage.md"), rels.index("analytics.md") + 1)
+        self.assertNotIn("coverage.md", [i.rel for i in roadmap.items()])
         design = next(s for s in sections if s.key == "design")
         proof = next(g for g in design.groups if g.heading == "Proof and speed")
         self.assertIn("hld/25-coverage.md", proof.rels())

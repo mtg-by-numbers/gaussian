@@ -68,6 +68,8 @@ MOVED = {
     "blog/22-history.html": ("hld/03-events-journal.html", "worked-example-what-happened-this-turn"),
     # Writing a bot and Registering a bot became one page (owner, 12-06)
     "bot-authors.html": ("bot-howto.html", "the-example-berserk"),
+    # the Evidence report became a generated section of Compliance (owner, 12-06)
+    "evidence.html": ("compliance.html", "evidence-over-time"),
 }
 # Old fragments that moved: "page.html" keeps the fragment's name there, "page.html#anchor" renames it.
 MOVED_FRAGMENTS = {

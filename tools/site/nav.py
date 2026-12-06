@@ -34,7 +34,6 @@ TITLES = {
     "roadmap.md": "Where the build is",
     "analytics.md": "Measures over time",
     "coverage.md": "Line coverage",
-    "evidence.md": "Evidence report",
     "policies.md": "Bots overview",
     "bot-howto.md": "Writing a bot",
     "seeding.md": "Seeding",
@@ -282,14 +281,14 @@ def plan(exists, titles, reports):
     design.append(Group("Measurements", measured, closed=True))
 
     rules = [r for r in pages if r.startswith("rules/")]
-    compliance = [Group(None, [item(r) for r in take(["compliance.md", "proving.md"])])]
+    compliance = [Group(None, [item(r) for r in take(["compliance.md", "proving.md", "coverage.md"])])]
     for digit, name in CR_SECTIONS.items():
         rels = take([r for r in rules if os.path.basename(r).startswith(digit)])
         compliance.append(Group(name, [Item(r, RULES.get(os.path.basename(r)[:-3], titles.get(r, r)), rule_num(r))
                                        for r in rels], closed=True))
 
     roadmap = [Group(None, [item(r) for r in take([
-        "roadmap.md", "analytics.md", "coverage.md", "evidence.md",
+        "roadmap.md", "analytics.md",
     ])])]
 
     blog = [r for r in pages if r.startswith("blog/")]

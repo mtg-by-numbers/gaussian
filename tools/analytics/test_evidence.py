@@ -43,6 +43,7 @@ def tree(root, baseline=BASELINE, gate_rows=None):
     if gate_rows is not None:
         put(e.GATE_ROWS_REL, json.dumps({"rows": gate_rows}))
     put(e.LEDGER_REL, LEDGER)
+    put(e.PAGE_REL, f"# Compliance\n\nIntro.\n\n{e.BEGIN}\n\nold\n\n{e.END}\n\nTail.\n")
 
 
 class Readers(unittest.TestCase):
@@ -134,6 +135,12 @@ class Page(unittest.TestCase):
             self.assertIn(f"| {e.TITLES[name]} | {e.MILESTONES[name]} |", text)
         self.assertIn("No rows yet", text)
 
+    def test_section_replaces_only_between_the_markers(self):
+        page = f"head\n{e.BEGIN}\nold\n{e.END}\ntail\n"
+        self.assertEqual(e.splice(page, "new\n"), f"head\n{e.BEGIN}\n\nnew\n\n{e.END}\ntail\n")
+        self.assertIsNone(e.splice("no markers\n", "new\n"))
+        self.assertIsNone(e.splice(f"{e.END}\n{e.BEGIN}\n", "new\n"))
+
     def test_committed_page_is_fresh(self):
         with contextlib.redirect_stdout(io.StringIO()) as out:
             rc = e.main(["--check"])
@@ -164,6 +171,7 @@ class Verbs(unittest.TestCase):
             page = f.read()
         self.assertIn("2 of 4 (50.0%)", page)
         self.assertIn("150 compiled", page)
+        self.assertTrue(page.startswith("# Compliance\n\nIntro.\n") and page.endswith("Tail.\n"))
 
     def test_row_prints_one_json_line(self):
         with contextlib.redirect_stdout(io.StringIO()) as out:
@@ -189,8 +197,19 @@ class Verbs(unittest.TestCase):
     def test_stale_page_fails_the_check(self):
         with contextlib.redirect_stdout(io.StringIO()):
             e.main(["page"], root=self.root)
-            with open(os.path.join(self.root, e.PAGE_REL), "a") as f:
-                f.write("edited\n")
+            path = os.path.join(self.root, e.PAGE_REL)
+            with open(path) as f:
+                text = f.read()
+            with open(path, "w") as f:
+                f.write(text.replace("No rows yet", "edited"))
+            self.assertEqual(e.main(["--check"], root=self.root), 1)
+
+    def test_a_page_without_markers_is_refused(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            with open(os.path.join(self.root, e.PAGE_REL), "w") as f:
+                f.write("# Compliance\n")
+            self.assertEqual(e.main(["page"], root=self.root), 1)
+            self.assertEqual(e.main(["append", "--commit", "c" * 40, "--date", "2026-12-06T10:00:00Z"], root=self.root), 1)
             self.assertEqual(e.main(["--check"], root=self.root), 1)
 
 
