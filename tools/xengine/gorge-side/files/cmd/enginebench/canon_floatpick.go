@@ -69,6 +69,9 @@ func (c *canonGame) floatColourCands(d *decision.Decision, base payCand) []payCa
 func (c *canonGame) shapePick(d *decision.Decision) bool {
 	v, ok := shapeFloats.Load(c)
 	if !ok {
+		v, ok = shapeLeft.Load(c)
+	}
+	if !ok {
 		return false
 	}
 	f := v.(*shapeFloat)

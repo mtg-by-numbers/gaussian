@@ -169,6 +169,10 @@ func (c *canonGame) choosing(d *decision.Decision) {
 			}
 			return xcanon.Pack(xcanon.ActPick, c.ref(o.Obj), 0, 0, c.ownerFlags(o.Obj)), true
 		})
+	case "activate":
+		if !c.shapeWindow(d) {
+			c.unencodable("choose decision of kind %q", kind)
+		}
 	default:
 		c.unencodable("choose decision of kind %q", kind)
 	}

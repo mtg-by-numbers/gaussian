@@ -50,6 +50,53 @@ type shapeFloat struct {
 // ID), so canonGame itself carries no new field. Games may run concurrently.
 var shapeFloats, shapeActs sync.Map
 
+// shapeMasks holds, by deal, the sources a shape cast floated and the seat
+// that holds the floated mana (shapeMask).
+var shapeMasks sync.Map
+
+// shapeLeft holds, by game, the planned floats a shape cast did not make
+// because the board listed it first (shapeStep). When the chosen target leaves
+// the cast owing more, gorge poses a manual mana window and the leftover steps,
+// in plan order, pay it (shapeWindow).
+var shapeLeft sync.Map
+
+// shapeMask is the part of a shape cast's mana already floated that the leader
+// has not paid yet. The leader pays after the cast's targets and choices
+// (CR 601.2c, 601.2f-h); the follower floats before it begins the cast, so
+// until the pool is spent the floated sources read as untapped to every
+// canonical record (the projection and the bot view), which is what the leader's
+// board looks like at the cast's own asks.
+type shapeMask struct {
+	seat state.PlayerID
+	ids  []state.ObjID
+}
+
+// shapeHides reports whether id is a source a shape cast floated whose mana is
+// still in the pool. Once the pool is empty the cast has been paid and the
+// mask is dropped.
+func shapeHides(d *canonDeal, g *state.Game, id state.ObjID) bool {
+	v, ok := shapeMasks.Load(d)
+	if !ok {
+		return false
+	}
+	m := v.(*shapeMask)
+	if int(m.seat) >= len(g.Players) {
+		return false
+	}
+	empty := true
+	for _, n := range g.Players[m.seat].Pool {
+		if n > 0 {
+			empty = false
+			break
+		}
+	}
+	if empty {
+		shapeMasks.Delete(d)
+		return false
+	}
+	return slices.Contains(m.ids, id)
+}
+
 // addShapeCasts appends one payment action per cast in the priority decision
 // d's shape census that the potential-cast walk proves payable and no payment
 // action already covers. Only the announce route (-pay-min) begins them: the
@@ -171,12 +218,23 @@ func (c *canonGame) shapeStep(d *decision.Decision) bool {
 		return false
 	}
 	f := v.(*shapeFloat)
-	if len(f.steps) != 0 {
+	// The board lists the cast once the floating pool pays it at the cheapest
+	// price its target can give it (a reduction that depends on the target is
+	// not known yet), so the follower floats no more than that: the rest, if
+	// the chosen target leaves a balance, is paid in the CR 601.2g window as
+	// the leader pays it.
+	if len(f.steps) != 0 && !c.shapeListed(d, f) {
 		st := f.steps[0]
 		f.steps = f.steps[1:]
 		for i := range d.Options {
 			if o := &d.Options[i]; o.Kind == "activate" && o.Obj == st.obj && o.Ability == st.ability {
 				f.pick = st.pick
+				m := &shapeMask{seat: d.Player}
+				if v, ok := shapeMasks.Load(c.deal); ok {
+					m.ids = append(m.ids, v.(*shapeMask).ids...)
+				}
+				m.ids = append(m.ids, o.Obj)
+				shapeMasks.Store(c.deal, m)
 				c.choose(d, i)
 				return true
 			}
@@ -186,6 +244,11 @@ func (c *canonGame) shapeStep(d *decision.Decision) bool {
 		return true
 	}
 	shapeFloats.Delete(c)
+	if len(f.steps) != 0 {
+		shapeLeft.Store(c, f)
+	} else {
+		shapeLeft.Delete(c)
+	}
 	for i := range d.Options {
 		if o := &d.Options[i]; o.Kind == "cast" && o.Obj == f.obj && o.Mode == f.mode && o.AltCostIndex == 0 && o.MayPlayPerm == "" {
 			c.ctxAct, c.ctxSrc = xcanon.ActCast, f.obj
@@ -196,6 +259,65 @@ func (c *canonGame) shapeStep(d *decision.Decision) bool {
 	}
 	c.stop(xcanon.ClassUnencodable, "shape cast: not offered after floating")
 	return true
+}
+
+// shapeUnmask drops the mask at a pick of a cast's cost (a sacrifice, a
+// discard: CR 601.2h). The leader pays its mana first (CR 601.2g), so at that
+// ask its sources are tapped already; the follower's floated pool is spent
+// only after the pick, and the board it shows must be the leader's.
+func (c *canonGame) shapeUnmask(cands []cand) {
+	if _, ok := shapeMasks.Load(c.deal); !ok {
+		return
+	}
+	for i := range cands {
+		if xcanon.Unpack(cands[i].code).Act == xcanon.ActPick {
+			shapeMasks.Delete(c.deal)
+			return
+		}
+	}
+}
+
+// shapeWindow answers gorge's manual mana window ("activate" options and
+// "done") of a shape cast whose chosen target left a balance after the early
+// float: the next leftover planned step, or the first source offered when the
+// plan is spent. It reports whether d was that window.
+func (c *canonGame) shapeWindow(d *decision.Decision) bool {
+	if !c.payMin {
+		return false
+	}
+	var f *shapeFloat
+	if v, ok := shapeLeft.Load(c); ok {
+		f = v.(*shapeFloat)
+	}
+	for f != nil && len(f.steps) != 0 {
+		st := f.steps[0]
+		f.steps = f.steps[1:]
+		for i := range d.Options {
+			if o := &d.Options[i]; o.Kind == "activate" && o.Obj == st.obj && o.Ability == st.ability {
+				f.pick = st.pick
+				c.choose(d, i)
+				return true
+			}
+		}
+	}
+	for i := range d.Options {
+		if d.Options[i].Kind == "activate" {
+			c.choose(d, i)
+			return true
+		}
+	}
+	return false
+}
+
+// shapeListed reports whether the board already lists the cast f is floating
+// for.
+func (c *canonGame) shapeListed(d *decision.Decision, f *shapeFloat) bool {
+	for i := range d.Options {
+		if o := &d.Options[i]; o.Kind == "cast" && o.Obj == f.obj && o.Mode == f.mode && o.AltCostIndex == 0 && o.MayPlayPerm == "" {
+			return true
+		}
+	}
+	return false
 }
 
 // castCovered reports whether a payment action of d already casts obj plainly.
