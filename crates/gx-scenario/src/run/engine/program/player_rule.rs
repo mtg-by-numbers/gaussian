@@ -73,6 +73,11 @@ pub(super) fn row(
                 n: 0,
                 filter: words::words_filter(f, zone_bit::STACK, ids, mutation)?,
             },
+            RuleWord::SpendAnyType(f) => PlayerRule {
+                kind: kind::SPEND_ANY_TYPE,
+                n: 0,
+                filter: words::words_filter(f, zone_bit::STACK, ids, mutation)?,
+            },
             RuleWord::PlayFromGravePerType => PlayerRule {
                 kind: kind::PLAY_FROM_GRAVE_PER_TYPE,
                 ..PlayerRule::NONE
