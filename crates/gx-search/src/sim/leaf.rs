@@ -16,11 +16,15 @@
 //! [`Leaf::Played`] (`Config::leaf`) counts each battlefield object at
 //! [`PLAYED_W`] instead of `1`, so a card on the battlefield is never worth
 //! less than the card in hand it came from: playing it never lowers its
-//! seat's score. [`Leaf::Plain`] is the formula above, bit for bit.
+//! seat's score; and it adds [`MANA_W`] for each of the seat's mana sources
+//! (at most [`MANA_CAP`]), so a land played is worth more than one point over
+//! the land in hand (C38a, the default since the leaf-mana flip).
+//! [`Leaf::Plain`] is the formula above, bit for bit.
 //!
 //! The score is written as seven per-seat [`Signals`] (life, cards in hand,
 //! permanents, their power and toughness, commander damage, spell cards on
-//! the stack, and mana sources, the last two weighed 0 by both named leaves)
+//! the stack, and mana sources; the stack is weighed 0 by both named leaves,
+//! mana sources [`MANA_W`] by the played one and 0 by the plain one)
 //! and a row of
 //! [`Weights`] ([`mix`]), so a formula is a weight row: [`Weights::PLAIN`] and
 //! [`Weights::PLAYED`] are the two above, and [`Leaf::Weighted`] is any other
@@ -76,6 +80,10 @@ pub const CMD_W: i64 = 2;
 pub const MAX_SHIFT: i64 = 16;
 /// The most mana sources [`Signals::mana`] counts for one seat (C38a).
 pub const MANA_CAP: i64 = 10;
+/// Weight of one mana source under [`Leaf::Played`] (C38a; `leaf_mana`'s
+/// default since the leaf-mana flip), chosen among 2, 3, 4 and 6 by
+/// `search-tree-25`'s win share against three `hbot` seats.
+pub const MANA_W: i64 = 3;
 /// `TABLE[r] = round(POT x 2^(-r / TEMP))` for `r` in `0..TEMP`.
 pub const TABLE: [i64; TEMP as usize] = [
     65_536, 62_757, 60_097, 57_549, 55_109, 52_773, 50_535, 48_393, 46_341, 44_376, 42_495, 40_693,
@@ -101,8 +109,9 @@ pub struct Weights {
     /// Spell cards on the stack the seat controls (CR 601.2a): a card that
     /// left its hand and has not resolved. 0 in both named leaves (LEAF-3).
     pub stack: i16,
-    /// Mana sources the seat controls ([`Signals::mana`], C38a): 0 in every
-    /// named leaf; a weight other than 0 is an arm (`leaf_mana`).
+    /// Mana sources the seat controls ([`Signals::mana`], C38a): [`MANA_W`]
+    /// in [`Weights::PLAYED`], 0 in the other named rows; any other weight is
+    /// an arm (`leaf_mana`).
     pub mana: i16,
 }
 
@@ -117,18 +126,22 @@ impl Weights {
         stack: 0,
         mana: 0,
     };
-    /// [`Leaf::Played`]: a permanent counts [`PLAYED_W`].
+    /// [`Leaf::Played`]: a permanent counts [`PLAYED_W`] and a mana source
+    /// [`MANA_W`].
     pub const PLAYED: Weights = Weights {
-        permanents: 3,
+        permanents: PLAYED_W as i16,
+        mana: MANA_W as i16,
         ..Weights::PLAIN
     };
-    /// [`Weights::PLAYED`] with a spell on the stack counted as the card in
+    /// The row `1.2.3.1.-2` with a spell on the stack counted as the card in
     /// hand it was ([`HAND_W`]), so casting a spell lowers its seat's score
-    /// only once the spell is gone with nothing to show for it. An arm, never
-    /// a default (LEAF-3).
+    /// only once the spell is gone with nothing to show for it
+    /// (`-w1.2.3.1.2.2`). An arm, never a default (LEAF-3); its mana weight
+    /// is 0, as the arm was measured.
     pub const COUNTED: Weights = Weights {
-        stack: 2,
-        ..Weights::PLAYED
+        permanents: PLAYED_W as i16,
+        stack: HAND_W as i16,
+        ..Weights::PLAIN
     };
 }
 

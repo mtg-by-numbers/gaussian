@@ -11,8 +11,8 @@ use core::mem::offset_of;
 
 use gx_core::control::GAME_OVER_FLAG;
 use gx_search::sim::leaf::{
-    CMD_W, HAND_W, Leaf, MAX_SHIFT, PLAYED_W, POT, Signals, TABLE, TEMP, Weights, mix, shares,
-    signals, value, value_with, weight,
+    CMD_W, HAND_W, Leaf, MANA_W, MAX_SHIFT, PLAYED_W, POT, Signals, TABLE, TEMP, Weights, mix,
+    shares, signals, value, value_with, weight,
 };
 use gx_search::sim::{Config, SEATS};
 use gx_state::scratch::n4::Scratch;
@@ -228,9 +228,12 @@ fn plain_and_played_are_weight_rows() {
     assert_eq!(i64::from(Weights::PLAIN.commander), -CMD_W);
     assert_eq!(i64::from(Weights::PLAIN.permanents), 1);
     assert_eq!(i64::from(Weights::PLAYED.permanents), PLAYED_W);
+    assert_eq!(i64::from(Weights::PLAYED.mana), MANA_W);
+    assert_eq!(Weights::PLAIN.mana, 0);
     assert_eq!(
         Weights {
             permanents: 1,
+            mana: 0,
             ..Weights::PLAYED
         },
         Weights::PLAIN
@@ -259,9 +262,10 @@ fn mix_is_the_weighted_sum() {
     };
     assert_eq!(mix(&s, no_hand), [46, 34, -22, 10]);
     // LEAF-3: both named rows weigh the stack 0; the counted row weighs a
-    // spell there as the card in hand it was.
+    // spell there as the card in hand it was, and no mana source (C38a).
     assert_eq!(Weights::PLAYED.stack, 0);
     assert_eq!(i64::from(Weights::COUNTED.stack), HAND_W);
+    assert_eq!(Weights::COUNTED.mana, 0);
     assert_eq!(mix(&s, Weights::COUNTED), [66, 44, -12, 14]);
     assert_eq!(mix(&Signals::default(), Weights::PLAYED), [0; SEATS]);
 }

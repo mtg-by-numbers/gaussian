@@ -29,7 +29,9 @@
 //! (`leaf: Leaf::Weighted`, a weight row of the leaf's signals, the
 //! commander weight written unsigned: `-w1.2.1.1.2` is the plain leaf and
 //! `-w1.0.3.1.2` the played leaf with a card in hand worth nothing, LEAF-1;
-//! a sixth entry weighs a spell on the stack, `-w1.2.3.1.2.2`, LEAF-3),
+//! a sixth entry weighs a spell on the stack, `-w1.2.3.1.2.2`, LEAF-3; a
+//! row is whole, so it weighs mana sources 0 and `-w1.2.3.1.2` is the played
+//! leaf before the leaf-mana flip, unless a block writes `leaf_mana`, C38a),
 //! and `-settle` (`leaf_settle: Settle::Stack`), as in
 //! `search-tree-100-skip-opp2-pay3-leaf1-settle`. `search-tree-tt-<sims>` is an alias of
 //! `search-tree-<sims>-tt`, and `search-fast` (the fast-evaluation preset) of

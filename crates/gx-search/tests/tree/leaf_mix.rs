@@ -1,13 +1,14 @@
 //! (u) The evaluator (`gx_search::eval`, `Config::leaf = Leaf::Mix`, C21): its
-//! six signals read through the searching seat's `SeatView` of the world, the
+//! signals read through the searching seat's `SeatView` of the world, the
 //! fixed mixer and shares.
 //!
 //! - With the default spec it is `Leaf::Played` bit for bit, for every seat as
 //!   the searching one, on every fixture root and every position the base
 //!   policy plays through from the first one; a spec holding the plain or the
-//!   counted row is that row's leaf, and one listing `mana` (C38a) at a weight
-//!   is the played row with that `mana` weight, at positions where seats hold
-//!   mana sources.
+//!   counted row is that row's leaf, and the default spec (which lists `mana`
+//!   at 3 since the leaf-mana flip, C38a) and one holding the played row with
+//!   `mana` at 0 are those rows' leaves, at positions where seats hold mana
+//!   sources.
 //! - A tree and a flat search under `Leaf::Mix` give the `Outcome` of the same
 //!   search under `Leaf::Played` (same choice, same visits, same values) at
 //!   every root and seed here, on the true root and on one with the hidden
@@ -50,16 +51,18 @@ fn spec(w: Weights) -> Evaluator {
     s.resolve()
 }
 
-/// The played row with mana sources weighed `3` (C38a).
+/// The played row with mana sources weighed 0, as before the leaf-mana flip
+/// (C38a).
 const MANA: Weights = Weights {
-    mana: 3,
+    mana: 0,
     ..Weights::PLAYED
 };
 
 /// `(leaf, evaluator)` pairs that must agree.
-fn pairs() -> [(Leaf, Evaluator); 4] {
+fn pairs() -> [(Leaf, Evaluator); 5] {
     [
         (Leaf::Played, Evaluator::default()),
+        (Leaf::Played, spec(Weights::PLAYED)),
         (Leaf::Plain, spec(Weights::PLAIN)),
         (Leaf::Weighted(Weights::COUNTED), spec(Weights::COUNTED)),
         (Leaf::Weighted(MANA), spec(MANA)),

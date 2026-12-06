@@ -463,8 +463,8 @@ fn search_prior_widening_is_labelled() {
 }
 
 /// LEAF-1: `leaf_weights` is a built key: five integers reach `Config::leaf`
-/// as a weight row, the default row is unlabelled, and a wrong shape or range
-/// is refused.
+/// as a weight row beside `leaf_mana`'s weight (3 unless written, C38a), the
+/// default row is unlabelled, and a wrong shape or range is refused.
 #[test]
 fn search_leaf_weights_reach_the_leaf() {
     use gx_search::sim::leaf::Weights;
@@ -483,11 +483,16 @@ fn search_leaf_weights_reach_the_leaf() {
     assert_eq!(c.leaf.weights(), Weights::PLAYED);
     assert_eq!(l, "search", "the default row is not a label");
     let (c, l) = cfg("\n[seat.search]\nleaf_weights = [1, 2, 1, 1, -2]\n");
-    assert_eq!(c.leaf.weights(), Weights::PLAIN);
+    let (plain, mana) = (Weights::PLAIN, Weights::PLAYED.mana);
+    assert_eq!(c.leaf.weights(), Weights { mana, ..plain });
     assert_eq!(l, "search[leaf_weights=1.2.1.1.-2]");
+    let (c, l) = cfg("\n[seat.search]\nleaf_weights = [1, 2, 1, 1, -2]\nleaf_mana = 0\n");
+    assert_eq!(c.leaf.weights(), Weights::PLAIN);
+    assert_eq!(l, "search[leaf_weights=1.2.1.1.-2.0.0]");
     // A sixth entry weighs a spell on the stack (LEAF-3).
     let (c, l) = cfg("\n[seat.search]\nleaf_weights = [1, 2, 3, 1, -2, 2]\n");
-    assert_eq!(c.leaf.weights(), Weights::COUNTED);
+    let counted = Weights::COUNTED;
+    assert_eq!(c.leaf.weights(), Weights { mana, ..counted });
     assert_eq!(l, "search[leaf_weights=1.2.3.1.-2.2]");
     let (c, l) = cfg("\n[seat.search]\nleaf_weights = [1, 2, 3, 1, -2, 0]\n");
     assert_eq!((c.leaf.weights(), l.as_str()), (Weights::PLAYED, "search"));

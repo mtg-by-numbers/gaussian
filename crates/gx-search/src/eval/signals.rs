@@ -34,12 +34,12 @@
 //! let _ = Read::View(turn);
 //! ```
 //!
-//! The first six signals here ([`PLAYED`]) are the played leaf's
-//! (`sim::leaf::Signals`), read through the view instead of the store: with
-//! their default weights the evaluator's value is `Leaf::Played`'s bit for bit
-//! (`tests/tree/leaf_mix.rs`). [`Signal::Mana`] (C38a) is the played leaf's
-//! `mana` signal read through the view, so a weight row with it equals the
-//! played leaf's row with the same `mana` weight.
+//! The signals here are the played leaf's (`sim::leaf::Signals`), read
+//! through the view instead of the store: with their default weights the
+//! evaluator's value is `Leaf::Played`'s bit for bit
+//! (`tests/tree/leaf_mix.rs`), and a weight row equals the played leaf's
+//! `Weighted` row with the same weights. [`Signal::Mana`] (C38a) is the one
+//! registered after the first six ([`PLAYED`]).
 
 use gx_encode::SeatView;
 use gx_encode::view::{Object, Place, SeatFacts};
@@ -95,8 +95,9 @@ pub enum Signal {
 /// Signals registered.
 pub const COUNT: usize = 7;
 
-/// The played leaf's signals: the first six ids. A spec that reads none past
-/// them hashes as it did before any later signal was registered.
+/// The first six ids, the signals registered before `mana` (C38a). A spec
+/// that reads none past them hashes as it did before any later signal was
+/// registered.
 pub const PLAYED: usize = 6;
 
 /// One registered signal: its id, its name in `[seat.eval] signals`, how it
