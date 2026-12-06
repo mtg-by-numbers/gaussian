@@ -1,0 +1,142 @@
+# Contributing to gaussian
+
+One page: set up, build, test one crate, change something and open a pull request.
+The design docs are the spec ([docs/README.md](docs/README.md)); a change that
+disagrees with them is wrong, or the docs change first. [AGENTS.md](AGENTS.md) holds the
+rules agents follow and the CI internals; [docs/agents/README.md](docs/agents/README.md)
+indexes the agent skills (orchestration, brief templates, invariants, measurements).
+Use only the words in [docs/glossary.md](docs/glossary.md).
+
+## 1. Setup
+
+```sh
+git clone https://github.com/mtg-by-numbers/gaussian && cd gaussian
+bash tools/cards/fetch.sh        # card data: fetch the pinned Oracle release, link it at .cards/oracle-grammar
+tools/toolchain.sh fetch         # pinned Python, Node and bazelisk, linked from .bin/
+```
+
+- **Rust** comes from `rust-toolchain.toml` (installed by `rustup` on the first `cargo` run;
+  it must equal the version `MODULE.bazel` pins).
+- **Card data** is the pinned release named in `crates/gx-front/src/ogram.rs`. `fetch.sh` caches it
+  under `~/.cache/gaussian/oracle-grammar/` and links it; set `GX_ORACLE_DIR=/dir` to use another
+  directory. Without it, tests that need card data skip (section 3).
+- **Pinned tools**: `tools/toolchain.sh fetch` fills `.bin/` (gitignored) with the Python, Node and
+  `bazelisk` that `tools/toolchain.toml` pins; `eval "$(tools/toolchain.sh env)"` puts them first on
+  `PATH`, and `tools/gate.sh` does this itself.
+- The Comprehensive Rules text is not in the tree; cite rule ids, never copy rule or card text.
+
+## 2. Build
+
+- **Cargo** builds the tools and binaries and runs most local work: `cargo build -p <crate>`,
+  `cargo check -p <crate> --all-targets`. Prefer `-p <crate>` to `--workspace`.
+- **Bazel** runs the tests in CI (`.bin/bazelisk test //...`, Bazel 9, `rules_rust`). Reach for it
+  when you change a `BUILD.bazel` or add a test file that reads data: Cargo cannot see a missing
+  `srcs` or `data` entry (`tools/static/bazel_test_data.py` checks them). A dependency goes in the
+  crate's `Cargo.toml` and `BUILD.bazel` together.
+- **Profiles** (`Cargo.toml`): `dev` (default, line tables only; `gx-front` and `gx-blob` are
+  optimised even here), `release` (fat LTO, one codegen unit, slow to build; the benches use it),
+  `profiling` (release plus line tables, for profilers only; published numbers never come from it).
+- Generated code is never committed: `tools/gen/` builds it from `docs/hld/layouts/*.toml` and
+  `docs/hld/spec/*.toml` (each crate's `build.rs` under Cargo).
+- Box-local Bazel settings go in `user.bazelrc` (gitignored). Pipe long output to a file under
+  `.spike/` and read its tail.
+
+## 3. Test
+
+```sh
+cargo test -p gx-state                       # one crate (the usual loop)
+cargo test -p gx-state --test <file>         # one integration test file
+cargo test -p gx-state --lib                 # unit tests only
+cargo test --workspace                       # every crate (slow; CI does this per changed crate)
+cargo clippy -p <crate> --all-targets -- -D warnings
+cargo fmt --all --check
+.bin/bazelisk test //crates/gx-state/...     # the same crate as CI runs it
+python3 tools/spike/check.py                 # every CR id has one home; diagrams; pinned links
+```
+
+- **Card-data tests** read the Oracle release. With `.cards/oracle-grammar` linked (section 1), they run;
+  without it they skip. `GX_ORACLE_REQUIRE=1` turns a skip into a failure, so use it to be sure a
+  card-data test ran. `GX_ORACLE_DIR` names the release directory (`GX_CARD_DATA` is a deprecated
+  alias). Under Bazel, `--test_tag_filters=-card-data` drops the tests that need the data.
+- Every test binary installs `gx_alloc::install!();` after its `//!` doc block. On an armed thread an
+  allocation outside an `alloc_scope!(id)` fails the test; the ids are in `alloc/signoffs.toml`.
+- The core crates (`gx-state`, `gx-view`, `gx-core`, `gx-prog`) are `#![no_std]` and never link
+  `alloc`. No `HashMap`/`HashSet`, wall clock or ambient randomness anywhere.
+
+## 4. Change
+
+1. **Read the design doc first.** The module map in [docs/hld/00-overview.md](docs/hld/00-overview.md)
+   gives one crate per module; the table in [AGENTS.md](AGENTS.md) ("Where a change goes") maps a kind
+   of change to its crate. A module not in the map is added to the map first. Decisions in
+   [docs/hld/00-decisions.md](docs/hld/00-decisions.md) beat any topic doc.
+2. **Test first.** Rule work cites CR ids and comes with a scenario under `scenarios/` that fails
+   before your change ([docs/hld/16-scenarios.md](docs/hld/16-scenarios.md)).
+3. **Protected paths** need the owner's `owner-ok` label on the pull request: store layouts
+   (`docs/hld/layouts/`, `crates/gx-state/src/store.rs`), event kinds and facets
+   (`crates/gx-state/src/event.rs`, the `docs/glossary.md` catalogues), IR enums (`crates/gx-ir/src/`),
+   `alloc/signoffs.toml`, the gate (`.github/`, `tools/gate.sh`), `.mergify.yml` and the bench
+   (`crates/gx-bench/src/`, its baseline and runner scripts). Do not set the label yourself: open the
+   pull request without it and say in the body that it needs it. The list lives in
+   `.github/CODEOWNERS` and `tools/ci/owner_ok.py`.
+4. **Lanes.** Paths that parallel lanes work on are claimed in `tools/ci/lanes.toml`. The `lanes` step
+   fails a pull request that changes a claimed path unless its branch matches the lane's globs (for
+   example `bug/*`, `chunk/*`, `cr-*`), it carries `lane:<name>`, or it carries `lane-override`.
+   Add a label with `gh api -X POST repos/mtg-by-numbers/gaussian/issues/<N>/labels -f 'labels[]=lane:cr'`.
+5. A new third-party crate needs a `bans.allow` entry in `deny.toml` and a reason in its `Cargo.toml`;
+   a new `Program` trait method needs a default body.
+
+## 5. Pull request
+
+**Size.** A push changes at most 750 lines against its merge base with `main`, and a `.rs` file stays
+under 750 lines (a file already over may not grow). Both are enforced today by a local pre-push hook
+that lives outside this repository (moving it in is #2687), and `tools/orch/preflight.sh` runs the file
+check (`cap`) without it. A bigger change lands as sequential pull requests: code plus the tests that
+fit first, the rest after it merges. Never bypass the hook.
+
+**Before you open it:**
+
+```sh
+tools/orch/preflight.sh          # fast working-tree check: conflict, cap, lane, pins, fmt, ratchet, docs (--help)
+tools/gate.sh                    # the pull request set: static, lint, and the tests of the changed crates
+```
+
+`tools/gate.sh` ends with `gate: PASS`, `gate: FAIL <step>`, `gate: SKIP <reason>` or
+`gate: TIMEOUT <what>`. It is the same script CI runs, one group per job
+(`tools/gate.sh --group static|lint|test|bench`).
+
+**What runs where.**
+
+| When | Status | Runs |
+|---|---|---|
+| Pull request (non-draft, from this repository) | `pr` | `static`, `lint`, `test` over the crates the diff touches |
+| Merge queue | `gate` | all four groups: `static`, `lint`, `test` (sharded), `bench` (instruction counts) |
+| Push to main | nothing | the queue already gated that commit |
+
+A draft, a stacked pull request and a fork run nothing. A change to `.github/**`, `tools/ci/**` or
+`tools/gate.sh` lands alone in its merge group. The ratchet checks (`tools/static/ratchet.py`) fail
+only on new violations: fix them in the code, never add a baseline line. Design:
+[docs/hld/23-merge-queue.md](docs/hld/23-merge-queue.md).
+
+**Opening it.** Branch from `main`, keep one logical change per pull request, and write a body that says
+what changed and why, the checks you ran, and `Fixes #N` (the issue's acceptance is fully met) or
+`Part of #N` with a `Left:` line (it is not). Never `Fixes` beside a `Left:`. A pull request that
+approximates a rule or leaves a map row `partial` names the follow-up issue. The merge queue lands it
+once the gate is green; do not merge it by hand.
+
+**Signing.** Agents sign commits and pull requests with a self-generated id such as `gx-a7f3` (four hex
+digits, kept for the session), never a model or vendor name. Human contributors use their own name.
+
+**Issues and milestones.** Work is tracked in GitHub issues, labelled by functional area and grouped
+into milestones (rule waves, seams, speed passes, CI and pins). Find or file the issue before the pull
+request, and link it from the body.
+
+## 6. Pins
+
+Some tracked files are derived from the code: the census floors and ids, the bench baseline with the
+pages generated from it, the analytics and coverage rows with their pages and charts, and the roadmap
+data. **Only the pins bot writes them** (branch `bot/pins`, touching nothing else); a feature pull
+request never edits them, because several pull requests in the queue would each change them from their
+own base. If your change needs a floor to move, say so in the body and leave the file alone.
+`python3 tools/ci/pins.py --list` prints the pinned paths and `tools/ci/pins.py --base REF` is the
+check the pull request gate runs. A count on a docs page states the commit it was measured at, on the
+same line, or is left out.
