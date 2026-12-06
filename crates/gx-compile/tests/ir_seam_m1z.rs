@@ -1,32 +1,16 @@
 //! Seam M1Z-3 (D-LABEL): the appended IR variants of the last M1 tail lanes
-//! (M1Z-4 to M1Z-13) are reachable and refused by name, each by its own
-//! refusal arm ([`stub`]); the lane that builds a variant replaces that arm
-//! and deletes the variant's case here in the same pull request (#2153).
+//! (M1Z-4 to M1Z-13) are reachable; the lane that builds a variant deletes its
+//! refusal case here in the same pull request (#2153). M1Z-5's static
+//! condition and changes are built (`linked_static.rs`).
 //!
-//! Routine-level variants compile a hand-built body; face-level variants
-//! (static conditions and changes) compile a hand-built card through
-//! `layout::compile`.
+//! Routine-level variants compile a hand-built body.
 
 gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
-use gx_compile::layout;
 use gx_compile::routine::compile;
-use gx_ir::ability::Ability;
-use gx_ir::card::Card;
-use gx_ir::change::{Amount, Change};
 use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::{CardType, Filter, ObjSet, PlayerSet, Zone};
-use gx_ir::statics::{Scope, StaticAbility, StaticCond};
-
-/// Asserts a seam refusal: `got` is exactly the variant's own `want`. A
-/// variant that compiles (`None`), even to nothing, or refuses for any other
-/// reason fails (#2153): the lane that builds it deletes its case here, and a
-/// variant wired to another variant's stub fails too.
-#[track_caller]
-fn stub(got: Option<String>, want: &str) {
-    assert_eq!(got.as_deref(), Some(want));
-}
 
 /// The refusal compiling `effect` alone produces, `None` when it compiles.
 fn refusal(effect: Effect) -> Option<String> {
@@ -35,59 +19,6 @@ fn refusal(effect: Effect) -> Option<String> {
         effects: vec![effect],
     };
     compile(&body, &Subtypes::default()).err()
-}
-
-/// The refusal compiling a card with `ability` alone produces, `None` when it
-/// compiles.
-fn face(ability: Ability) -> Option<String> {
-    let card = Card {
-        types: vec![CardType::Artifact],
-        abilities: vec![ability],
-        ..Card::default()
-    };
-    layout::compile(&card, &Subtypes::default()).err()
-}
-
-/// A static over the source making `change` while `cond` holds.
-fn static_of(cond: Option<StaticCond>, change: Change) -> Ability {
-    Ability::Static(StaticAbility {
-        scope: Scope::This,
-        changes: vec![change],
-        cond,
-    })
-}
-
-/// "+1/+1", the change a conditioned static carries.
-fn pump() -> Change {
-    Change::Pump {
-        power: Amount::Fixed(1),
-        toughness: Amount::Fixed(1),
-    }
-}
-
-/// The static conditions of M1Z-4 and M1Z-5 (CR 726, 607.2a, 611.3a).
-#[test]
-fn static_conditions_refuse() {
-    let cases = [(
-        StaticCond::LinkedCreatureCard(0),
-        "engine:linked creature card not built",
-    )];
-    for (c, want) in cases {
-        stub(face(static_of(Some(c), pump())), want);
-    }
-}
-
-/// The linked-card changes of M1Z-5 (CR 613.4b, 613.1d), as a static.
-#[test]
-fn linked_changes_refuse() {
-    stub(
-        face(static_of(None, Change::SetPtFromLinked(0))),
-        "engine:set pt from linked not built",
-    );
-    stub(
-        face(static_of(None, Change::AddTypesFromLinked(0))),
-        "engine:add types from linked not built",
-    );
 }
 
 /// `Effect::SacrificeN` (M1L-21b, CR 701.21a): "each player sacrifices two

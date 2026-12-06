@@ -436,6 +436,9 @@ impl Walk<'_, '_> {
                     .is_some_and(|s| s.life >= i32::from(n))
             }
             static_cond::YARD_AT_LEAST => self.yard_holds(e, ctl),
+            static_cond::LINKED_CREATURE_CARD => {
+                crate::ce::linked::entry_holds(self.f, self.prog, e.src, (e.reserve >> 8) as u8)
+            }
             static_cond::LIFE_OVER_START => {
                 let src = e.src as u16 as usize;
                 let Some(slot) = self.f.slots.get(src) else {
@@ -501,6 +504,9 @@ impl Walk<'_, '_> {
                     .is_some_and(|s| s.life >= i32::from(n))
             }
             static_cond::YARD_AT_LEAST => self.yard_holds(e, ctl),
+            static_cond::LINKED_CREATURE_CARD => {
+                crate::ce::linked::entry_holds(self.f, self.prog, e.src, (e.reserve >> 8) as u8)
+            }
             static_cond::LIFE_OVER_START => {
                 let src = e.src as u16 as usize;
                 let Some(slot) = self.f.slots.get(src) else {

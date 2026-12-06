@@ -4,6 +4,7 @@
 //! 613.1f).
 
 use super::super::mutant::Mutation;
+use super::super::mutant::cr2_layers::M as CR2_LAYERS;
 use super::ability::{ABILITIES, TRIGGER_ROUTINES};
 use super::words::{self, CREATURE, Ids};
 use crate::dsl::{Scope, StaticWords, SubOp, SubStatic};
@@ -90,6 +91,26 @@ fn part_shape(
             0,
         ),
         SubOp::SetPt(p, t) => (layer::L7B, Op::SetPt, 0, p, t),
+        // CR 607.2a, 613.4b, 613.1d: the walk reads the last linked card.
+        SubOp::SetPtLinked(n) => (
+            // `SetPtLate` applies the base size after the pumps (CR 613.4b).
+            if m == Mutation::Cr2Layers(CR2_LAYERS::SetPtLate) {
+                layer::L7D
+            } else {
+                layer::L7B
+            },
+            Op::SetPt,
+            part::linked::arg(part::linked::SET_PT, n),
+            0,
+            0,
+        ),
+        SubOp::AddTypesLinked(n) => (
+            layer::L4,
+            Op::AddChosenType,
+            part::linked::arg(part::linked::ADD_TYPES, n),
+            0,
+            0,
+        ),
         SubOp::Pump(p, t) => (layer::L7C, Op::ModPt, 0, p, t),
         // CR 613.4c, 107.1a: a counted pump; `CountSkipsYards` reads the
         // battlefield alone, so a count of graveyard cards is 0.
@@ -226,11 +247,17 @@ pub(super) fn statics(
         }
         let subtype = matches!(
             s.op,
-            SubOp::Add | SubOp::Remove | SubOp::Set | SubOp::AddChosenType
+            SubOp::Add
+                | SubOp::Remove
+                | SubOp::Set
+                | SubOp::AddChosenType
+                | SubOp::AddTypesLinked(_)
         );
         if (subtype && m == Mutation::SubtypeEffectsDropped)
             || (!subtype && m == Mutation::StaticPumpIgnored)
-            || (matches!(s.op, SubOp::SetPt(..)) && m == Mutation::StaticSizeIgnored)
+            || (matches!(s.op, SubOp::SetPt(..) | SubOp::SetPtLinked(_))
+                && (m == Mutation::StaticSizeIgnored
+                    || m == Mutation::Cr2Layers(CR2_LAYERS::StaticSizeIgnored)))
             // CR 613.1d broken: the layer-4 part that adds the source's chosen
             // creature type adds nothing, as the atom that reads it matches
             // every object (`ChosenAtomIgnoresMark`).
