@@ -247,7 +247,14 @@ fn life<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, ctl: u8, ev: Option<&Event>)
 /// 603.2): a draw is one card (121.2), and life gained is the event's points
 /// (119.9), so a first gain (n = 1) holds when the tally is this gain's own
 /// amount.
-fn tally_nth<G: EmitStore + ?Sized>(g: &mut G, ctl: u8, c: &Cond, ev: Option<&Event>) -> bool {
+fn tally_nth<G: EmitStore + ?Sized>(
+    g: &mut G,
+    ctl: u8,
+    c: &Cond,
+    seen: Option<(&Event, &[Event])>,
+) -> bool {
+    let ev = seen.map(|(e, _)| e);
+    let later = seen.map_or(&[][..], |(_, l)| l);
     let Some(raw) = c.tally_id() else {
         return false;
     };
@@ -271,10 +278,17 @@ fn tally_nth<G: EmitStore + ?Sized>(g: &mut G, ctl: u8, c: &Cond, ev: Option<&Ev
         tally::DRAWS => i32::from(counted) == i32::from(c.value),
         tally::LIFE_GAINED => ev.is_some_and(|e| {
             // CR 119.9: a gain of 0 is no gain event, so it is never "the
-            // first time" either.
+            // first time" either. CR 603.2, 120.3f: gains of one batch (two
+            // sources with lifelink dealing damage together) are all folded
+            // before any is observed, so the gains after this one are not
+            // part of what came before it.
+            let after: u32 = later
+                .iter()
+                .filter(|l| l.event_kind() == Some(K::GainLife) && l.seat() == e.seat())
+                .fold(0, |n, l| n.saturating_add(l.b));
             e.event_kind() == Some(K::GainLife)
                 && e.b != 0
-                && i32::from(counted) == e.b.min(i32::MAX as u32) as i32
+                && i64::from(counted) - i64::from(after) == i64::from(e.b.min(i32::MAX as u32))
         }),
         _ => false,
     }
@@ -315,10 +329,11 @@ fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: i16) -> boo
 
 /// Whether condition `c` holds now for an ability controlled by `ctl`
 /// whose source is the object `source` (an ObjRef): [`cond::NONE`] always,
-/// a count or source test as the module says, an unknown kind never. `ev` is
-/// the event that raised the trigger, `None` where a condition is tested with
-/// no event (an enters condition): a [`cond::TALLY_NTH`] on a life gain reads
-/// that gain's amount.
+/// a count or source test as the module says, an unknown kind never. `seen` is
+/// the event that raised the trigger with the events of its batch after it,
+/// `None` where a condition is tested with no event (an enters condition): a [`cond::TALLY_NTH`] on a life gain reads
+/// that gain's amount, less the gains of its seat that `later` events of the
+/// same batch folded after it.
 pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
     d: &D,
@@ -326,8 +341,9 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     c: &Cond,
     ctl: u8,
     source: u32,
-    ev: Option<&Event>,
+    seen: Option<(&Event, &[Event])>,
 ) -> bool {
+    let ev = seen.map(|(e, _)| e);
     let mut cx = FilterCx {
         controller: ctl,
         source,
@@ -433,7 +449,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // gained is the event's points (119.9), so a first gain (n = 1) holds
         // when nothing was gained before it, i.e. when the tally is this
         // gain's own amount.
-        cond::TALLY_NTH => tally_nth(g, ctl, c, ev),
+        cond::TALLY_NTH => tally_nth(g, ctl, c, seen),
         // CR 500.1, 603.4: the turn plan's cursor names the step now, which
         // is the step the event occurred in (an event is tested as it occurs).
         cond::STEP => i16::from(g.regions().turn_plan.cursor) == c.value,

@@ -260,14 +260,15 @@ pub(super) fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let c = prog.trigger_cond(e.ability);
     if c.kind != cond::ANY_OF && c.kind != cond::ALL_OF {
         return c.kind == cond::NONE
-            || super::cond::holds(g, d, prog, &c, ctl, e.source, Some(at.ev));
+            || super::cond::holds(g, d, prog, &c, ctl, e.source, Some((at.ev, at.later)));
     }
     // CR 603.4: a compound row holds when both members do ("and"), or when
     // either does ("or"); a missing member holds under "and" and fails under
     // "or". Engine point: "or" asks for both.
     let members = prog.trigger_cond_members(e.ability);
     let mut test = |x: &gx_prog::spell::Cond| {
-        x.kind == cond::NONE || super::cond::holds(g, d, prog, x, ctl, e.source, Some(at.ev))
+        x.kind == cond::NONE
+            || super::cond::holds(g, d, prog, x, ctl, e.source, Some((at.ev, at.later)))
     };
     let [a, b] = &members;
     if c.kind == cond::ALL_OF && gx_state::mutant::on("compound-and-needs-either") {

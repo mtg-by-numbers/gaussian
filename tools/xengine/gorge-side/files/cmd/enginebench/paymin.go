@@ -299,6 +299,48 @@ func (c *canonGame) payMinSearch(cands []payCand, cost decision.PaymentCost, flo
 	return best, found
 }
 
+// anyTypeCost is cost with every coloured pip made generic when the payer may
+// spend mana as though it were mana of any type on the spell card (CR 609.4b):
+// a battlefield permanent the payer controls with the "ManaConvert ...
+// AnyType->AnyType" static over spells that covers the card. Gaussian's
+// canonical payment then ranks the sources by ref alone, so the follower's
+// plan must too; plain cost otherwise.
+func (c *canonGame) anyTypeCost(p state.PlayerID, card state.ObjID, cost decision.PaymentCost) decision.PaymentCost {
+	o := c.e.G.Obj(card)
+	if o == nil || o.Face() == nil {
+		return cost
+	}
+	creature := o.Face().IsCreature()
+	for _, id := range c.e.G.Zone(state.ZBattlefield, p) {
+		po := c.e.G.Obj(id)
+		if po == nil || po.Face() == nil {
+			continue
+		}
+		for _, st := range po.Face().Statics {
+			if st.Mode != "ManaConvert" || st.Params["ManaConversion"] != "AnyType->AnyType" ||
+				st.Params["ValidSA"] != "Spell" {
+				continue
+			}
+			switch st.Params["ValidCard"] {
+			case "Creature.YouCtrl":
+				if !creature {
+					continue
+				}
+			case "Card.YouCtrl", "Card":
+			default:
+				continue
+			}
+			out := cost
+			for i := range out.Mana {
+				out.Generic += uint32(out.Mana[i])
+				out.Mana[i] = 0
+			}
+			return out
+		}
+	}
+	return cost
+}
+
 // notePayMinFallback counts one window the canonical-minimum plan did not
 // answer, on the game and in the run's detail (PayMinFallbacks).
 func (c *canonGame) notePayMinFallback() {
@@ -323,7 +365,7 @@ func (c *canonGame) payMinWindow(d *decision.Decision) bool {
 			}
 		}
 		cands := c.payCands(d)
-		steps, ok := c.payMinPlan(cands, d.ManaPayment.Cost, floatPool)
+		steps, ok := c.payMinPlan(cands, c.anyTypeCost(d.Player, d.ManaPayment.Card, d.ManaPayment.Cost), floatPool)
 		if !ok || len(steps) == 0 {
 			c.notePayMinFallback()
 			if payMinDebug() {
