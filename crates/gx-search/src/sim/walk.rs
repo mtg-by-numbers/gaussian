@@ -520,6 +520,7 @@ pub fn settle<P: Policy>(
         let settled = match mode {
             Settle::Stack => stack_empty(w),
             Settle::Turn => turn != start_turn,
+            Settle::Turns(n) => tallies.turns >= u32::from(n),
             Settle::None => true,
         };
         if settled {

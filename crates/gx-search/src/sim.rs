@@ -140,6 +140,11 @@ pub enum Settle {
     Stack,
     /// Answer the same way until the turn number changes.
     Turn,
+    /// Answer the same way until this many turn boundaries are crossed (the
+    /// turn horizon, article 26), under its own cap of [`Config::settle_cap`]
+    /// decisions a boundary instead of what the walk cap has left. `0`
+    /// settles at once; the run file takes 1 to 8 (`leaf_settle = "turns:N"`).
+    Turns(u8),
 }
 
 /// One search's settings: no other knobs.
@@ -176,8 +181,11 @@ pub struct Config {
     pub tt: bool,
     /// Where a leaf's stack has to be before the leaf is scored: the walk's
     /// searched point ([`Settle::None`]), an empty stack ([`Settle::Stack`],
-    /// the default since SRCH-FLIP2), or a new turn.
+    /// the default since SRCH-FLIP2), a new turn, or `N` turn boundaries on.
     pub leaf_settle: Settle,
+    /// Decisions a [`Settle::Turns`] settle may answer per boundary it is to
+    /// cross ([`Config::settle_budget`]); every other mode ignores it.
+    pub settle_cap: u32,
     /// Progressive widening in candidate order (gorge's `PriorTopK`, without
     /// a learned prior): a node starts with its first `prior_top_k`
     /// candidates and admits each later one once its visits reach
@@ -246,7 +254,8 @@ impl Config {
     /// once), the public-state digest in the edge keys, and mana payment left
     /// to the base policy (one plan), opponents' points as nodes capped at six
     /// candidates, no skipped passes, the played leaf (docs/hld/00-decisions.md, D25),
-    /// per-simulation seeds and no snapshots.
+    /// per-simulation seeds, no snapshots, and 160 settle decisions a turn
+    /// boundary (read only by the turn horizon).
     pub const DEFAULT: Config = Config {
         sims: 100,
         worlds: 0,
@@ -257,6 +266,7 @@ impl Config {
         diverge_siblings: true,
         tt: false,
         leaf_settle: Settle::Stack,
+        settle_cap: 160,
         prior_top_k: 0,
         widen_visits: 8,
         edge_state: true,
@@ -268,6 +278,18 @@ impl Config {
         world_seeds: false,
         node_cache: 0,
     };
+}
+
+impl Config {
+    /// The decisions a leaf settle may answer after a walk that answered
+    /// `spent`: `settle_cap` a boundary for [`Settle::Turns`], else what the
+    /// walk cap has left (every other mode, as before the turn horizon).
+    pub const fn settle_budget(&self, spent: u32) -> u32 {
+        match self.leaf_settle {
+            Settle::Turns(n) => self.settle_cap.saturating_mul(n as u32),
+            _ => self.walk_cap.saturating_sub(spent),
+        }
+    }
 }
 
 impl Default for Config {

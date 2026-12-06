@@ -294,3 +294,42 @@ fn key_blocks_and_defaults() {
     let e = spec("search-tree[lists=inferred]").unwrap().unwrap_err();
     assert!(e.contains("not built yet"), "{e}");
 }
+
+/// C07: `-turns<N>` is the turn horizon in `-settle`'s place, under the
+/// default `settle_cap`; every other field is the arm without it.
+#[test]
+fn turns_suffix_is_the_turn_horizon() {
+    let hb = |n: &str| spec(n).unwrap().map(|(_, c, w)| (c, w));
+    let (base, walk) = hb("search-tree-25").unwrap();
+    for n in 1..=8u8 {
+        let (c, w) = hb(&format!("search-tree-25-turns{n}")).unwrap();
+        let want = Config {
+            leaf_settle: Settle::Turns(n),
+            ..base
+        };
+        assert_eq!((c, w), (want, walk));
+        assert_eq!(c.settle_budget(48), 160 * u32::from(n));
+    }
+    let (c, w) = hb("search-tree-100-skip-turns2-heuristic-held4").unwrap();
+    assert_eq!(
+        (c.leaf_settle, c.skip_pass, c.worlds, w),
+        (Settle::Turns(2), true, 4, Walk::Heuristic)
+    );
+    for bad in [
+        "search-tree-25-turns0",
+        "search-tree-25-turns9",
+        "search-tree-25-turns",
+        "search-tree-25-turns+1",
+        "search-tree-25-settle-turns1",
+        "search-tree-25-turns1-nosettle",
+        "search-tree-25-hbot-turns1",
+        "search-flat-25-turns1",
+    ] {
+        let e = config(bad).unwrap().unwrap_err();
+        assert!(e.contains(FORMS), "{bad}: {e}");
+    }
+    let same = |a: &str, b: &str| assert_eq!(spec(a), spec(b), "{a} against {b}");
+    same("search-fast-turns2", "search-tree-25[leaf_settle=turns:2]");
+    let (_, c, _) = spec("search-fast-turns1[settle_cap=40]").unwrap().unwrap();
+    assert_eq!((c.leaf_settle, c.settle_budget(0)), (Settle::Turns(1), 40));
+}

@@ -181,6 +181,8 @@ pub const KEYS: &[Key] = &[
     Key { name: "skip_pass", section: Search, state: Built, default: "false", set: |s, k, v| { s.config.skip_pass = boolean(k, v)?; Ok(()) }, label: |s| flag("skip_pass", s.config.skip_pass, D.skip_pass) },
     Key { name: "opponent_nodes", section: Search, state: Built, default: "true", set: |s, k, v| { s.config.opponent_nodes = boolean(k, v)?; Ok(()) }, label: |s| flag("opponent_nodes", s.config.opponent_nodes, D.opponent_nodes) },
     Key { name: "leaf_settle", section: Search, state: Built, default: "\"stack\"", set: |s, k, v| { s.config.leaf_settle = settle(k, v)?; Ok(()) }, label: settle_label },
+    // C07, the turn horizon: decisions a `turns:N` settle answers a boundary.
+    Key { name: "settle_cap", section: Search, state: Built, default: "160", set: |s, k, v| { s.config.settle_cap = int(k, v, 1, MAX)? as u32; Ok(()) }, label: |s| num("settle_cap", s.config.settle_cap, D.settle_cap) },
     Key { name: "leaf_weights", section: Search, state: Built, default: "[1, 2, 3, 1, -2]", set: |s, k, v| { s.config.leaf = weights(k, v)?; Ok(()) }, label: weights_label },
     Key { name: "fpu", section: Search, state: Reserved, default: "0.0", set: |_, k, v| reserved(k, decimal(k, v)?, 0.0), label: |_| None },
     Key { name: "rollout_random", section: Search, state: Reserved, default: "false", set: |_, k, v| reserved(k, boolean(k, v)?, false), label: |_| None },
@@ -317,19 +319,28 @@ fn plans(k: &str, v: &Value) -> Result<u8, String> {
     }
 }
 
+/// `"none"`, `"stack"`, `"turn"`, or the turn horizon `"turns:N"`, N in 1..=8.
 fn settle(k: &str, v: &Value) -> Result<Settle, String> {
-    Ok(match word(k, v, &["none", "stack", "turn"])? {
-        "none" => Settle::None,
-        "stack" => Settle::Stack,
-        _ => Settle::Turn,
+    let w = text(k, v)?;
+    Ok(match (w, w.strip_prefix("turns:").map(str::as_bytes)) {
+        ("none", _) => Settle::None,
+        ("stack", _) => Settle::Stack,
+        ("turn", _) => Settle::Turn,
+        (_, Some(&[n @ b'1'..=b'8'])) => Settle::Turns(n - b'0'),
+        (_, Some(_)) => return Err(format!("`{k}` = \"turns:N\" takes N in 1..=8")),
+        _ => {
+            let m = "is one of \"none\", \"stack\", \"turn\", \"turns:N\"";
+            return Err(format!("`{k}` {m}"));
+        }
     })
 }
 
 fn settle_label(s: &Settings) -> Option<String> {
     let mode = match s.config.leaf_settle {
-        Settle::None => "none",
-        Settle::Stack => "stack",
-        Settle::Turn => "turn",
+        Settle::None => "none".into(),
+        Settle::Stack => "stack".into(),
+        Settle::Turn => "turn".into(),
+        Settle::Turns(n) => format!("turns:{n}"),
     };
     (s.config.leaf_settle != D.leaf_settle).then(|| format!("leaf_settle={mode}"))
 }
@@ -407,5 +418,61 @@ mod tests {
         set(&mut s, Seat, "preset", &Value::Word("fast".into())).unwrap();
         assert_eq!(label("search", &s), "search[sims=25]");
         assert!(set(&mut s, Seat, "preset", &Value::Word("slow".into())).is_err());
+    }
+
+    /// C07: `leaf_settle = "turns:N"` is the turn horizon under its own cap,
+    /// `settle_cap` (160 a boundary, ignored by the other modes), and the
+    /// earlier modes read and label as before.
+    #[test]
+    fn turn_horizon_keys() {
+        let w = |t: &str| Value::Word(t.into());
+        let mut s = Settings::DEFAULT;
+        for (t, mode, l) in [
+            ("none", Settle::None, "search[leaf_settle=none]"),
+            ("turn", Settle::Turn, "search[leaf_settle=turn]"),
+            ("stack", Settle::Stack, "search"),
+            ("turns:1", Settle::Turns(1), "search[leaf_settle=turns:1]"),
+            ("turns:8", Settle::Turns(8), "search[leaf_settle=turns:8]"),
+        ] {
+            set(&mut s, Search, "leaf_settle", &w(t)).unwrap();
+            assert_eq!(
+                (s.config.leaf_settle, label("search", &s).as_str()),
+                (mode, l)
+            );
+        }
+        for t in [
+            "turns:0", "turns:9", "turns:", "turns:02", "turns", "turnss",
+        ] {
+            assert!(set(&mut s, Search, "leaf_settle", &w(t)).is_err(), "{t}");
+        }
+        set(&mut s, Search, "leaf_settle", &w("turns:2")).unwrap();
+        set(&mut s, Search, "settle_cap", &Value::Int(160)).unwrap();
+        assert_eq!(
+            s.config,
+            Config {
+                leaf_settle: Settle::Turns(2),
+                ..D
+            }
+        );
+        assert_eq!(
+            s.config.settle_budget(250),
+            320,
+            "its own cap, not the walk's"
+        );
+        set(&mut s, Search, "settle_cap", &Value::Int(40)).unwrap();
+        assert_eq!(
+            label("search", &s),
+            "search[leaf_settle=turns:2;settle_cap=40]"
+        );
+        assert!(set(&mut s, Search, "settle_cap", &Value::Int(0)).is_err());
+        for mode in [Settle::None, Settle::Stack, Settle::Turn] {
+            let c = Config {
+                leaf_settle: mode,
+                settle_cap: 1,
+                ..D
+            };
+            assert_eq!(c.settle_budget(250), D.walk_cap - 250, "{mode:?}");
+            assert_eq!(c.settle_budget(300), 0, "{mode:?}");
+        }
     }
 }
