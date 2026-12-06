@@ -59,6 +59,16 @@ fn read(p: &PlayerSet, h: History) -> Result<(u16, Option<PlayerRef>), Refusal> 
     }
 }
 
+/// The tally id an activation condition reads (CR 602.5b, 500.4): the
+/// controller's own tally, or every seat's sum (with `EVERY_SEAT`) for the
+/// players `p`. A tally no lane reads refuses by name, as in [`turn`].
+pub(crate) fn activation_tally(p: &PlayerSet, h: History) -> Result<u16, Refusal> {
+    match read(p, h)? {
+        (id, None | Some(PlayerRef::You)) => Ok(id),
+        _ => Err("engine:activation turn history".into()),
+    }
+}
+
 /// The register holding the this-turn tally `h` over the players `p` (CR
 /// 500.4): `Expr::TurnHistory` as a number.
 pub(in crate::routine) fn turn(
@@ -129,7 +139,7 @@ pub(in crate::routine) fn active(p: &PlayerRef, t: &mut Text<'_>) -> Result<Stri
 }
 
 /// The `gx_prog::filter::cmp` code of `op`.
-fn code(op: Cmp) -> u8 {
+pub(crate) fn code(op: Cmp) -> u8 {
     match op {
         Cmp::Eq => cmp::EQ,
         Cmp::Ne => cmp::NE,

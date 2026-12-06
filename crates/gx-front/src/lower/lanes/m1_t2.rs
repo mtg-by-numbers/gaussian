@@ -17,7 +17,10 @@
 //! every card in the activator's own graveyard or hand, at least or exactly a
 //! constant, is [`ActCond::CardsIn`]. Anything else refuses `shape:activation
 //! limits`. "Activate only if this is a creature" (`ObjectMatches` of the
-//! source) is [`ActCond::SourceMatches`] over the same testable leaves.
+//! source) is [`ActCond::SourceMatches`] over the same testable leaves. A
+//! this-turn tally against a constant ("only if a creature died this turn",
+//! "only if you gained life this turn") is [`ActCond::TurnHistory`], for the
+//! tallies the engine keeps; an event it keeps none for (a spell cast) refuses.
 //!
 //! The release writes the reduction in `limits.modifiers`: one
 //! `ActivationRule` with a `Cost` whose `condition` is null and whose `Reduce`
@@ -128,7 +131,12 @@ fn limits_node(l: Option<&Value>) -> Result<Limits, Refusal> {
     };
     // The leg tests the source as its controller's permanent; another
     // player's activation (CR 602.2) would read the wrong controller.
-    if any_player && matches!(cond, Some(ActCond::SourceMatches(_))) {
+    if any_player
+        && matches!(
+            cond,
+            Some(ActCond::SourceMatches(_) | ActCond::TurnHistory { .. })
+        )
+    {
         return Err(shape("activation limits"));
     }
     // Wrong lowering (the rule-wide scenario mutant `RestrictionDropped`, CR
@@ -200,6 +208,15 @@ fn count_cond(a: &Value) -> Result<ActCond, Refusal> {
     // "N or more cards in your graveyard", "no cards in hand" (CR 602.5b).
     if let Some(r) = cards_in(field(a, "left"), cmp, v) {
         return r;
+    }
+    // "Activate only if a creature died this turn" (CR 602.5b, 500.4).
+    if let Some(r) = super::m1p_history::activation(field(a, "left"), cmp, v) {
+        return r.map(|h| ActCond::TurnHistory {
+            who: h.who,
+            history: h.history,
+            cmp: h.cmp,
+            n: h.n,
+        });
     }
     if cmp != Cmp::Ge {
         return Err(shape("activation limits"));

@@ -1,0 +1,34 @@
+# "Activate only if a creature died this turn" (CR 602.5b, 500.4): a real
+# card's ability is not offered while no creature has died this turn, and is
+# offered once any creature has, whoever owned it.
+scenario an-ability-activated-only-if-a-creature-died-this-turn
+cites 602.5
+source cr-rule 602.5
+seats 4
+format commander
+tag activate restriction oracle multiplayer
+def "Grim Gatekeeper" oracle 430b3e61-09a5-4390-b377-89830cacf66e
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Grim Gatekeeper" as @keeper
+card p3 battlefield "Field Hound" as @victim
+mana p1 {1}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# No creature has died: not offered.
+[expect]
+not-offered activate @keeper
+
+[actions]
+p1 op DESTROY @victim
+
+# An opponent's creature died this turn: offered.
+[expect]
+zone @victim graveyard
+offered activate @keeper
