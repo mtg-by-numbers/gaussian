@@ -466,3 +466,12 @@ pub(super) fn granted(
     }
     list.iter().map(|t| trigger_row(t, ids, m)).collect()
 }
+
+/// The tallies its trigger conditions compare (`Program::tally_clamp`).
+pub(super) fn tally_of(
+    conds: &std::collections::BTreeMap<u16, Cond>,
+) -> gx_prog::spell::tally::Clamp {
+    let mut all = gx_prog::spell::tally::Clamp::MASKED;
+    conds.values().for_each(|c| all.row(c));
+    all
+}

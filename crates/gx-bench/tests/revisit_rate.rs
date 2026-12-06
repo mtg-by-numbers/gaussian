@@ -109,10 +109,12 @@ mod n4 {
     }
 
     fn fp_both(g: &mut St) -> (u64, u64) {
-        let a = gx_core::control::loops::fingerprint(&mut *g);
+        let a =
+            gx_core::control::loops::fingerprint(&mut *g, &gx_prog::spell::tally::Clamp::MASKED);
         let saved = g.header.rng;
         g.header.rng = saved.map(|_| 0);
-        let b = gx_core::control::loops::fingerprint(&mut *g);
+        let b =
+            gx_core::control::loops::fingerprint(&mut *g, &gx_prog::spell::tally::Clamp::MASKED);
         g.header.rng = saved;
         (a, b)
     }
@@ -190,7 +192,10 @@ mod n4 {
             fk::fork(&x.g, &x.d, &mut self.w.g, &mut self.w.d);
             let mut acc = 0u64;
             for _ in 0..k {
-                acc ^= gx_core::control::loops::fingerprint(&mut *self.w.g);
+                acc ^= gx_core::control::loops::fingerprint(
+                    &mut *self.w.g,
+                    &gx_prog::spell::tally::Clamp::MASKED,
+                );
             }
             acc
         }

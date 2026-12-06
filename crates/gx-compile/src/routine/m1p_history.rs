@@ -129,6 +129,37 @@ pub(in crate::routine) fn row(k: &Cond) -> Result<spell::Cond, Refusal> {
     Ok(spell::turn_history(tally, code(*op), n))
 }
 
+/// A routine's condition compares `l` with `r`: notes in `clamp` the tally a
+/// side reads (the loop fingerprint's cap, CR 104.4b, 733.4). A tally against
+/// a constant caps at that constant plus one; against anything else it is
+/// kept whole, and so is every tally a side computes with (a sum, a product)
+/// without being one itself.
+pub(in crate::routine) fn compares(l: &Value, r: &Value, clamp: &mut gx_prog::spell::tally::Clamp) {
+    let direct = |v: &Value| match v {
+        Value::Expr(e) => match &**e {
+            Expr::TurnHistory(p, h) => Some(read(p, *h).map(|(id, _)| id).ok()),
+            _ => None,
+        },
+        _ => None,
+    };
+    let sides = [(l, r), (r, l)];
+    let mut seen = false;
+    for (v, other) in sides {
+        let Some(id) = direct(v) else { continue };
+        seen = true;
+        match (id, other) {
+            (Some(id), Value::Fixed(n)) => clamp.compares(id, *n),
+            (Some(id), _) => clamp.unbounded(id),
+            (None, _) => clamp.unbounded_all(),
+        }
+    }
+    // Some other expression holds a tally read: which one is not known.
+    let holds = |v: &Value| format!("{v:?}").contains("TurnHistory");
+    if !seen && (holds(l) || holds(r)) {
+        clamp.unbounded_all();
+    }
+}
+
 /// The register holding 1 when the player `p` names is the active player,
 /// else 0 (CR 102.1).
 pub(in crate::routine) fn active(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal> {
@@ -165,6 +196,10 @@ pub(in crate::routine) fn opponent(
     let strict = crate::toggle::on("opponent-history-strict") && op == Cmp::Ge;
     let every = crate::toggle::on("opponent-history-every");
     let op = if strict { Cmp::Gt } else { op };
+    match n {
+        Value::Fixed(k) => c.tally.compares(tally, *k),
+        _ => c.tally.unbounded(tally),
+    }
     let bound = amount(n, c, t)?;
     // Only the result stays taken (a routine has eight registers).
     let acc = t.reg()?;

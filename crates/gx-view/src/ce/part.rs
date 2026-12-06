@@ -45,8 +45,7 @@ pub trait Program {
         [0; gx_prog::filter::SUBTYPE_CELLS]
     }
     /// The card types subtype id `id` belongs to, as 02-signature type bits
-    /// (CR 205.3g to 205.3q; a creature type is also a kindred type); 0 for
-    /// an id no list names (the default).
+    /// (CR 205.3g to 205.3q; a creature type is also kindred); 0 by default.
     fn subtype_types(&self, id: u16) -> u16 {
         let _ = id;
         0
@@ -66,16 +65,19 @@ pub trait Program {
         let _ = card;
         layout::NORMAL
     }
-    /// The [`split`] bits of split card `card`: fuse (CR 702.102a) and which half
-    /// has aftermath (CR 702.127a). Read for a split card only; zero by default.
+    /// The [`split`] bits of split card `card`: fuse (CR 702.102a), aftermath
+    /// half (CR 702.127a). Split cards only; zero by default.
     fn split_flags(&self, card: u16) -> u8 {
         let _ = card;
         0
     }
-    /// Whether some card has an aftermath half (CR 702.127a): false skips the
-    /// graveyard walk for it. False by default.
+    /// Whether some card has an aftermath half (CR 702.127a); false by default.
     fn has_aftermath(&self) -> bool {
         false
+    }
+    /// The loop fingerprint's tally caps (04 "Loop detection"); masked by default.
+    fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp {
+        &gx_prog::spell::tally::Clamp::MASKED
     }
     /// Whether any card has a non-normal layout (split, flip, double-faced,
     /// meld, Adventurer) or face-down cast ([`Self::has_face_down_cast`]):
@@ -132,8 +134,7 @@ pub trait Program {
         false
     }
     /// Whether any card has a "tapped for mana" trigger (CR 106.12a,
-    /// precomputed): false, the engine's tap-for-mana hook and the mana
-    /// potential's extra term cost one flag test and nothing else.
+    /// precomputed): false costs the tap-for-mana hook one flag test.
     fn has_mana_trigger(&self) -> bool {
         false
     }
@@ -148,10 +149,9 @@ pub trait Program {
     fn basic_land_subtypes(&self) -> [u16; 5] {
         [0; 5]
     }
-    /// One past the highest subtype id the program numbers, ids being
-    /// numbered from 1 (02 "Subtypes in faces and filters"), so a choice
-    /// over creature types walks `1..subtype_id_end()` (CR 205.3m, 614.1c).
-    /// 0 by default: a program with no subtype list offers no creature type.
+    /// One past the highest subtype id, ids numbered from 1 (02 "Subtypes in
+    /// faces and filters"): a creature-type choice walks `1..subtype_id_end()`
+    /// (CR 205.3m, 614.1c). 0 by default: no subtype list, no creature type.
     fn subtype_id_end(&self) -> u16 {
         0
     }

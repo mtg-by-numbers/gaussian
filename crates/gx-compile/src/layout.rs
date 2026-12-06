@@ -107,6 +107,8 @@ pub struct AbilityRow {
     pub up_to: u16,
     /// Any player may activate it (CR 602.2; `Limits::any_player`).
     pub any_player: bool,
+    /// The tallies its routine compares with a constant (`Compiled::tally`).
+    pub tally: Box<gx_prog::spell::tally::Clamp>,
 }
 
 /// One triggered ability row (CR 603.1; `gx_prog::spell::Trigger`).
@@ -152,6 +154,9 @@ pub struct TriggerRow {
     /// The zone it works from: 0, the battlefield, for every trigger but a
     /// graveyard-scoped one, [`crate::cycling::GRAVEYARD`] (CR 113.6b).
     pub zone: u8,
+    /// The tallies its routine and its intervening "if" compare with a
+    /// constant (`Compiled::tally`, `Clamp::row`).
+    pub tally: Box<gx_prog::spell::tally::Clamp>,
 }
 
 impl Default for TriggerRow {
@@ -176,6 +181,7 @@ impl Default for TriggerRow {
             up_to: 0,
             mode_history: 0,
             zone: 0,
+            tally: Box::default(),
         }
     }
 }
@@ -300,6 +306,20 @@ pub struct Row {
     pub madness: Option<Pips>,
     /// Its bestow cost (CR 702.103a; [`crate::bestow`]).
     pub bestow: Option<crate::bestow::Bestow>,
+    /// The tallies its spell routine compares with a constant (`Compiled::tally`).
+    pub tally: gx_prog::spell::tally::Clamp,
+}
+
+impl Row {
+    /// What the loop fingerprint keeps of each this-turn tally for this card:
+    /// the caps of its spell, abilities and triggers together
+    /// (`Program::tally_clamp`; CR 104.4b, 733.4).
+    pub fn tally_clamp(&self) -> gx_prog::spell::tally::Clamp {
+        let mut all = self.tally;
+        self.abilities.iter().for_each(|a| all.merge(&a.tally));
+        self.triggers.iter().for_each(|t| all.merge(&t.tally));
+        all
+    }
 }
 
 pub(crate) fn pips(m: &gx_ir::cost::ManaCost) -> Pips {
@@ -378,7 +398,10 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     let got = atkwith::cond(ev, nth::cond(on, nth, once, counters, body, st)?, this, st)?;
     let (cond, once) = targeting::cond(ev, blocked::cond(ev, got)?, st)?;
     let this = manatrig::finish(this | once, cond, for_mana)?;
+    let mut tally = Box::new(c.tally);
+    tally.row(&cond);
     Ok(TriggerRow {
+        tally,
         on,
         seat,
         this,
