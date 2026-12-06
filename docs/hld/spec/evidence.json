@@ -1,0 +1,64 @@
+{
+ "doc": "docs/evidence.md (tools/analytics/evidence.py)",
+ "rows": [
+  {
+   "bench": {
+    "against": "5a61595f809c",
+    "baseline": "8a6fad5b92cb",
+    "drift_pct": {
+     "blob@4": 0.0,
+     "cast_resolve@4": 0.002,
+     "derive_dirty1@4": 0.0,
+     "derive_dirty1@8": -0.092,
+     "fork@4": 0.0,
+     "legal@4": 3.227,
+     "legal@8": 3.148,
+     "real_cmdr_game@4": -6.894,
+     "replace_choice@4": -1.009,
+     "search_mark@4": -1.17,
+     "search_mark@8": -1.055,
+     "transition@4": 0.392,
+     "transition@8": 1.07,
+     "trigger_wipe@4": 0.208,
+     "undo_1@4": -4.855
+    },
+    "rows": {
+     "blob@4": 2273526.0,
+     "cast_resolve@4": 197869.2,
+     "derive_dirty1@4": 1066.5,
+     "derive_dirty1@8": 1084.5,
+     "fork@4": 52332.0,
+     "legal@4": 2111.0,
+     "legal@8": 2097.0,
+     "real_cmdr_game@4": 18312.4,
+     "replace_choice@4": 8833.0,
+     "search_mark@4": 16636.9,
+     "search_mark@8": 18610.6,
+     "transition@4": 6768.7,
+     "transition@8": 5745.4,
+     "trigger_wipe@4": 650230.2,
+     "undo_1@4": 1019.0
+    },
+    "tolerance_pct": 2.0
+   },
+   "census": {
+    "cards": 31593,
+    "compiled": 15036
+   },
+   "commit": "4801a205101174398dbac92d2b31b332a0126403",
+   "date": "2026-12-06T09:44:54-07:00",
+   "four_seat": {
+    "deccap": 0,
+    "games": 1600,
+    "stalled": 0
+   },
+   "ledger": {
+    "ids": 3329,
+    "proven": 1500
+   },
+   "mutants": null,
+   "parity": null
+  }
+ ],
+ "schema": 1
+}
