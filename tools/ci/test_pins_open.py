@@ -180,13 +180,34 @@ class PinsOpen(unittest.TestCase):
         head = self.bot_pins()
         self.assertEqual(git("show", head + ":docs/hld/spec/bench-baseline.json", cwd=self.remote), "fresh baseline")
 
-    def test_a_patch_that_conflicts_with_the_tip_is_not_pushed(self):
+    def test_a_lone_patch_that_conflicts_with_the_tip_is_not_pushed(self):
         self.measure("row3 3\n", "row3 4\n")
         self.land_on_main("docs/floors.txt", "row3 3\n", "row3 5\n")
         out = self.run_open()
-        self.assertIn("does not apply", out)
+        self.assertIn("pins part skipped", out)
         self.assertIsNone(self.bot_pins())
         self.assertEqual(self.gh_verbs(), ["pr list"])
+
+    def test_a_conflicting_patch_is_skipped_and_the_next_one_is_pushed(self):
+        self.measure("row3 3\n", "row3 4\n")  # pins.patch: conflicts with the tip
+        self.land_on_main("docs/floors.txt", "row3 3\n", "row3 5\n")
+        path = os.path.join(self.run_dir, "docs", "hld", "spec", "bench-baseline.json")
+        write(path, "fresh baseline\n")
+        git("add", "-N", "docs", cwd=self.run_dir)
+        with open(os.path.join(self.run_dir, "bench.patch"), "w") as f:
+            f.write(git("diff", "--binary", cwd=self.run_dir) + "\n")
+        git("reset", "-q", cwd=self.run_dir)
+        os.remove(path)
+        out = self.run_open()
+        self.assertIn("pins part skipped", out)
+        head = self.bot_pins()
+        self.assertIsNotNone(head, out)
+        self.assertEqual(git("show", head + ":docs/hld/spec/bench-baseline.json", cwd=self.remote), "fresh baseline")
+        floors = git("show", head + ":docs/floors.txt", cwd=self.remote)
+        self.assertIn("row3 5", floors, "the skipped patch leaves the tip's text, no conflict markers")
+        self.assertNotIn("<<<<", floors)
+        self.assertIn("re-pin the bench baseline and pages", git("log", "-1", "--format=%s", head, cwd=self.remote))
+        self.assertNotIn("census", git("log", "-1", "--format=%s", head, cwd=self.remote))
 
     def test_a_tip_that_already_holds_the_change_pushes_nothing(self):
         self.measure("row3 3\n", "row3 4\n")
