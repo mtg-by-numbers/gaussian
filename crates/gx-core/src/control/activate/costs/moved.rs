@@ -83,3 +83,22 @@ pub(super) fn sacrifice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         &Event::zone_move(0, o.to_u32(), to, Cause::Sacrifice),
     )
 }
+
+/// Pays a chosen move leg (`leg::MOVE`, `leg::MOVE_EXILE`,
+/// `spell_legs::EXILE_FROM_GRAVEYARD`, `spell_legs::EXILE_FROM_HAND`,
+/// `spell_legs::RETURN_FROM_GRAVEYARD`); returns `Ok(false)` for other legs.
+pub(super) fn pay_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    kind: u8,
+) -> Result<bool, StepError> {
+    let exile = match kind {
+        leg::MOVE => false,
+        leg::MOVE_EXILE | spell_legs::EXILE_FROM_GRAVEYARD | spell_legs::EXILE_FROM_HAND => true,
+        spell_legs::RETURN_FROM_GRAVEYARD => gx_state::mutant::on("yard-return-to-exile"),
+        _ => return Ok(false),
+    };
+    pay(cx, f, o, exile)?;
+    Ok(true)
+}

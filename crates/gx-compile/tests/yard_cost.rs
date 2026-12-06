@@ -16,7 +16,9 @@ use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone
 use gx_ir::flow::Cond;
 use gx_ir::pay::Pay;
 use gx_ir::value::Value;
-use gx_prog::spell_legs::EXILE_FROM_GRAVEYARD;
+use gx_prog::spell_legs::{
+    EXILE_FROM_GRAVEYARD, EXILE_FROM_HAND, MOVE_SELF_EXILE, RETURN_FROM_GRAVEYARD,
+};
 
 fn part(zone: Zone, who: PlayerSet, to: Destination, filter: Filter) -> CostPart {
     CostPart::Move {
@@ -99,6 +101,63 @@ fn a_resolving_payment_compiles_to_its_leg() {
 }
 
 #[test]
+fn returning_from_graveyard_and_exiling_from_hand_compile_to_their_legs() {
+    let st = Subtypes::default();
+    let gy_hand = part(
+        Zone::Graveyard,
+        PlayerSet::One(PlayerRef::You),
+        Destination::Hand,
+        Filter::Card,
+    );
+    let row = compile(&activated(gy_hand.clone()), &st).expect("activated gy->hand compiles");
+    let legs: Vec<(u8, u16)> = row.abilities[0]
+        .legs
+        .iter()
+        .map(|l| (l.kind, l.n))
+        .collect();
+    assert_eq!(legs, vec![(RETURN_FROM_GRAVEYARD, 2)]);
+    let c = routine::compile(&payment(gy_hand), &st).expect("payment gy->hand compiles");
+    assert!(
+        c.words
+            .contains(&(u32::from(RETURN_FROM_GRAVEYARD) | 2 << 16)),
+        "{:?}",
+        c.words
+    );
+
+    let hand_exile = part(
+        Zone::Hand,
+        PlayerSet::One(PlayerRef::You),
+        Destination::Exile,
+        Filter::Card,
+    );
+    let row = compile(&activated(hand_exile.clone()), &st).expect("activated hand->exile compiles");
+    let legs: Vec<(u8, u16)> = row.abilities[0]
+        .legs
+        .iter()
+        .map(|l| (l.kind, l.n))
+        .collect();
+    assert_eq!(legs, vec![(EXILE_FROM_HAND, 2)]);
+    let c = routine::compile(&payment(hand_exile), &st).expect("payment hand->exile compiles");
+    assert!(
+        c.words.contains(&(u32::from(EXILE_FROM_HAND) | 2 << 16)),
+        "{:?}",
+        c.words
+    );
+
+    let self_exile = CostPart::Move {
+        set: ObjSet::One(ObjRef::Source),
+        count: 1,
+        to: Destination::Exile,
+    };
+    let c = routine::compile(&payment(self_exile), &st).expect("payment self->exile compiles");
+    assert!(
+        c.words.contains(&(u32::from(MOVE_SELF_EXILE) | 1 << 16)),
+        "{:?}",
+        c.words
+    );
+}
+
+#[test]
 fn another_graveyard_or_destination_still_refuses() {
     let st = Subtypes::default();
     let bad = [
@@ -111,7 +170,7 @@ fn another_graveyard_or_destination_still_refuses() {
         part(
             Zone::Graveyard,
             PlayerSet::One(PlayerRef::You),
-            Destination::Hand,
+            Destination::LibraryTop,
             Filter::Card,
         ),
         part(

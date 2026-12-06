@@ -137,7 +137,7 @@ fn another_and_other_sets_refuse() {
         "engine:cost move"
     );
     assert_eq!(
-        refusal(mv(ObjSet::One(ObjRef::Source), Destination::Hand)),
-        "engine:cost part"
+        refusal(mv(ObjSet::One(ObjRef::Source), Destination::Graveyard)),
+        "engine:cost move"
     );
 }

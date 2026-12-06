@@ -30,6 +30,7 @@ fn cost(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
                 | "move-to-hand"
                 | "move-to-exile"
                 | "exile-from-graveyard"
+                | "return-from-graveyard"
                 | "move-this-to-hand"
                 | "move-this-to-exile"
                 | "untap-this"

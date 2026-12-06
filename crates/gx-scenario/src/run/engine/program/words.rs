@@ -608,7 +608,9 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
                 move_leg(matches!(l, LegWord::MoveToHand(..)), *n, fw, ids, m)
             }
             LegWord::UntapThis => Ok(super::cr2_costs::untap_leg(m)),
-            LegWord::ExileFromGraveyard(n, fw) => super::cr2_costs::yard_leg(*n, fw, ids, m),
+            LegWord::ExileFromGraveyard(..) | LegWord::ReturnFromGraveyard(..) => {
+                super::cr2_costs::yard_leg(l, ids, m)
+            }
             LegWord::MoveThisToHand | LegWord::MoveThisToExile => {
                 Ok(self_move_leg(matches!(l, LegWord::MoveThisToHand), m))
             }
@@ -621,69 +623,39 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
             LegWord::RemoveCountersSelf(id, n) => {
                 Ok(counter_leg(leg::REMOVE_COUNTERS_SELF, *id, *n))
             }
-            LegWord::Life(0) if m == Mutation::ZeroLifePaymentRefused => Ok(Leg {
-                kind: leg::LIFE,
-                n: u16::MAX,
-                filter: Filter::ANY,
-            }),
-            LegWord::Life(n) => Ok(Leg {
-                kind: leg::LIFE,
-                n: *n,
-                filter: Filter::ANY,
-            }),
-            LegWord::LifeIdentity if m == Mutation::IdentityLifeIsFixed => Ok(Leg {
-                kind: leg::LIFE,
-                n: 1,
-                filter: Filter::ANY,
-            }),
-            LegWord::LifeIdentity => Ok(Leg {
-                kind: leg::LIFE_IDENTITY,
-                n: 0,
-                filter: Filter::ANY,
-            }),
-            LegWord::LifeHalf => Ok(Leg {
-                kind: gx_prog::spell_legs::LIFE_HALF,
-                n: 0,
-                filter: Filter::ANY,
-            }),
-            LegWord::LoyaltyAdd(n) => Ok(Leg {
-                kind: leg::LOYALTY_ADD,
-                n: *n,
-                filter: Filter::ANY,
-            }),
-            LegWord::LoyaltyRemove(_) if m == Mutation::LoyaltyNegativeFree => Ok(Leg {
-                kind: leg::LOYALTY_ADD,
-                n: 0,
-                filter: Filter::ANY,
-            }),
-            LegWord::LoyaltyRemove(n) => Ok(Leg {
-                kind: leg::LOYALTY_REMOVE,
-                n: *n,
-                filter: Filter::ANY,
-            }),
-            LegWord::OncePerTurn => Ok(Leg {
-                kind: leg::ONCE_PER_TURN,
-                n: 1,
-                filter: Filter::ANY,
-            }),
-            LegWord::OnceEver => Ok(Leg {
-                kind: gx_prog::spell_legs::ONCE_EVER,
-                n: 1,
-                filter: Filter::ANY,
-            }),
+            LegWord::Life(0) if m == Mutation::ZeroLifePaymentRefused => {
+                Ok(plain_leg(leg::LIFE, u16::MAX))
+            }
+            LegWord::Life(n) => Ok(plain_leg(leg::LIFE, *n)),
+            LegWord::LifeIdentity if m == Mutation::IdentityLifeIsFixed => {
+                Ok(plain_leg(leg::LIFE, 1))
+            }
+            LegWord::LifeIdentity => Ok(plain_leg(leg::LIFE_IDENTITY, 0)),
+            LegWord::LifeHalf => Ok(plain_leg(gx_prog::spell_legs::LIFE_HALF, 0)),
+            LegWord::LoyaltyAdd(n) => Ok(plain_leg(leg::LOYALTY_ADD, *n)),
+            LegWord::LoyaltyRemove(_) if m == Mutation::LoyaltyNegativeFree => {
+                Ok(plain_leg(leg::LOYALTY_ADD, 0))
+            }
+            LegWord::LoyaltyRemove(n) => Ok(plain_leg(leg::LOYALTY_REMOVE, *n)),
+            LegWord::OncePerTurn => Ok(plain_leg(leg::ONCE_PER_TURN, 1)),
+            LegWord::OnceEver => Ok(plain_leg(gx_prog::spell_legs::ONCE_EVER, 1)),
             LegWord::RequiresControl(n, fw) => super::cr2_costs::requires(false, *n, fw, ids, m),
             LegWord::RequiresSameName(n, fw) => super::cr2_costs::requires(true, *n, fw, ids, m),
             LegWord::ReduceEach(per, fw) => super::cr2_costs::reduce_each(*per, fw, ids, m),
         })
         .collect::<Result<Vec<_>, String>>()?;
     if a.instant {
-        out.push(Leg {
-            kind: leg::INSTANT_ONLY,
-            n: 0,
-            filter: Filter::ANY,
-        });
+        out.push(plain_leg(leg::INSTANT_ONLY, 0));
     }
     Ok(out)
+}
+
+fn plain_leg(kind: u8, n: u16) -> Leg {
+    Leg {
+        kind,
+        n,
+        filter: Filter::ANY,
+    }
 }
 
 /// Target `i`'s spec with its `where` words compiled into its filter (02

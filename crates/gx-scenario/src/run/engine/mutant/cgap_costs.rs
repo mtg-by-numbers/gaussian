@@ -41,12 +41,16 @@ group! {
     /// host, so nothing passes it (CR 701.21a, 303.4 broken). Engine point
     /// `cost-attached-unread`.
     CostAttachedUnread,
+    /// A cost that returns cards from your graveyard to hand exiles them
+    /// instead (CR 400.3, 602.2b broken). Engine point `yard-return-to-exile`.
+    YardReturnToExile,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::HalfLifeRoundsDown, "half-life-rounds-down"),
     (M::CostAttachedUnread, "cost-attached-unread"),
+    (M::YardReturnToExile, "yard-return-to-exile"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -95,6 +99,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::CostAttachedUnread,
     &["701.21a"],
     &["a-sacrifice-cost-takes-the-object-the-source-is-attached-to"],
+), (
+    M::YardReturnToExile,
+    &["602.2b"],
+    &["a-return-from-graveyard-cost-takes-cards-from-your-graveyard"],
 )];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -104,6 +112,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::costs::identity_life",
     ),
     (M::CostAttachedUnread, "gx-core::control::activate::costs"),
+    (M::YardReturnToExile, "gx-core::control::activate::costs"),
 ];
 
 /// The snapshot and hook plan of this group's wrong engines: each changes a
@@ -191,5 +200,24 @@ mod tests {
             &mut run::CoreEngine::mutant(Mutation::SingleSeatCountOne),
         );
         assert_ne!(bad.outcome, run::Outcome::Pass, "{bad:?}");
+    }
+
+    /// CR 400.3, 602.2b: a return-from-graveyard cost passes on the real engine
+    /// and fails expectation under `YardReturnToExile` (which exiles instead).
+    #[test]
+    fn yard_return_to_exile_fails_the_hand_expectation() {
+        let root = ledger::root().expect("repo root");
+        let pin = ledger::inputs(&root).expect("ledger inputs").pin;
+        let path = root
+            .join("scenarios/602/a-return-from-graveyard-cost-takes-cards-from-your-graveyard.scn");
+        let good = run::run_file(&root, &path, &pin, &mut run::CoreEngine::new());
+        assert_eq!(good.outcome, run::Outcome::Pass, "{good:?}");
+        let (bad, why) = run::run_file_traced(
+            &root,
+            &path,
+            &pin,
+            &mut run::CoreEngine::mutant(Mutation::YardReturnToExile),
+        );
+        assert_eq!(why, Some(run::Failure::Expectation), "{bad:?}");
     }
 }

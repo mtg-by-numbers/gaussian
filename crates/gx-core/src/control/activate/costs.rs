@@ -229,6 +229,8 @@ const fn chosen(k: u8) -> bool {
             | leg::MOVE
             | leg::MOVE_EXILE
             | spell_legs::EXILE_FROM_GRAVEYARD
+            | spell_legs::RETURN_FROM_GRAVEYARD
+            | spell_legs::EXILE_FROM_HAND
             | spell_legs::BEHOLD
     ) || power_x::records(k).is_some()
 }
@@ -704,14 +706,9 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if l.kind == spell_legs::BEHOLD {
         return behold(cx, f, o);
     }
-    // CR 118.3, 602.2b: the chosen permanent returns to its owner's hand or
-    // goes to exile as the cost (CR 400.3, 406.2).
-    if matches!(l.kind, leg::MOVE | leg::MOVE_EXILE) {
-        return moved::pay(cx, f, o, l.kind == leg::MOVE_EXILE);
-    }
-    // CR 406.2, 602.2b: the chosen card leaves the graveyard for exile.
-    if l.kind == spell_legs::EXILE_FROM_GRAVEYARD {
-        return moved::pay(cx, f, o, true);
+    // CR 118.3, 602.2b, 400.3, 406.2: chosen move legs (battlefield, graveyard, hand).
+    if moved::pay_chosen(cx, f, o, l.kind)? {
+        return Ok(());
     }
     // CR 400.7j: the power the leg records is the object's as it is
     // sacrificed, so it is read before the move.

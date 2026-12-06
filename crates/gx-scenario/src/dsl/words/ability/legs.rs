@@ -89,6 +89,11 @@ pub(super) fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
             let n = count(c, "an exile count")?;
             LegWord::ExileFromGraveyard(n, filter_words(line, &c.string("a filter")?)?)
         }
+        // CR 118.3, 602.2b, 400.3: N cards of the controller's graveyard returned to hand.
+        "return-from-graveyard" => {
+            let n = count(c, "a return count")?;
+            LegWord::ReturnFromGraveyard(n, filter_words(line, &c.string("a filter")?)?)
+        }
         // CR 118.3, 602.2b: the source itself leaves, so no count and no
         // filter (CR 400.3, 406.2).
         "move-this-to-hand" => LegWord::MoveThisToHand,

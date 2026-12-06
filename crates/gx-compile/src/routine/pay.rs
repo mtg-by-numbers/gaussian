@@ -48,6 +48,10 @@ use gx_prog::spell::{self, GENERIC, Pips};
 
 /// Payments a routine may make: the entry key's one spare bit (`j`).
 pub const MAX_PER_ROUTINE: usize = 2;
+/// The ask op's or bit in its `index` operand: set on the first option of a
+/// mandatory `OneOf` payment (CR 118.8, 118.12), which asks only when the
+/// second option is also payable and otherwise pays without asking.
+pub const PAY_OR: u16 = 4;
 /// The pay op's phase bit in its `index` operand: set for the paying op.
 pub const PAY_PHASE: u16 = 16;
 /// The ask op's must bit in its `index` operand: set for a payment that is
@@ -164,15 +168,15 @@ fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
             match crate::layout::parts::yard_leg(set, *count, *to, st) {
                 Some(r) => r.map_err(|_| "engine:cost part".to_owned())?,
                 // CR 118.3, 602.2b, 400.3, 406.2: a permanent the payer
-                // controls returns to hand or is exiled, the payer choosing,
-                // as an activation's cost does (`gx-core`
-                // `activate::costs::moved`, run by the cost-only frame).
+                // controls, the source itself, or a card in the payer's hand
+                // returns to hand or is exiled, as an activation's cost does.
                 None if matches!(
                     set,
-                    ObjSet::Zone {
-                        zone: Zone::Battlefield,
-                        ..
-                    }
+                    ObjSet::One(ObjRef::Source)
+                        | ObjSet::Zone {
+                            zone: Zone::Battlefield | Zone::Hand,
+                            ..
+                        }
                 ) =>
                 {
                     crate::layout::parts::move_leg(set, *count, *to, st)?
@@ -308,9 +312,14 @@ pub(super) fn line_per(
 
 /// The pair of ops one payment is: the ask op whose `index` carries `bit`
 /// (0, or [`PAY_MUST`], with [`PAY_PAYER`] and its register for another
-/// payer), then the pay op (which repeats the payer bits).
+/// payer), then the pay op (which repeats the payer bits). A `[CostPart::OneOf]`
+/// of two options uses both payment slots (`j = 0` and `j = 1`) over one result
+/// register, jumping past the second option when the first is paid (CR 118.8).
 fn pair(x: &Pay, c: &mut Compiled, t: &mut Text<'_>, bit: u16) -> Result<(), Refusal> {
     let j = ops(t).iter().filter(|o| !o.1).count();
+    if let [CostPart::OneOf(opts)] = x.cost.parts.as_slice() {
+        return pair_one_of(opts, c, t, bit, j);
+    }
     if j >= MAX_PER_ROUTINE {
         return Err("compile:pay count".into());
     }
@@ -330,25 +339,70 @@ fn pair(x: &Pay, c: &mut Compiled, t: &mut Text<'_>, bit: u16) -> Result<(), Ref
     Ok(())
 }
 
-/// Marks payment `n`'s ask with [`PAY_UNLESS`] when `x` is its `Cond::Paid`
+/// Compiles `[CostPart::OneOf([a, b])]` into two `PAY_COST` pairs (`j = 0`,
+/// `j = 1`) over one result register (CR 118.8, 118.12).
+fn pair_one_of(
+    opts: &[gx_ir::cost::Cost],
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+    bit: u16,
+    j: usize,
+) -> Result<(), Refusal> {
+    let [a, b] = opts else {
+        return Err("engine:cost part".into());
+    };
+    if j != 0 {
+        return Err("compile:pay count".into());
+    }
+    let wa = entry(&Pay { cost: a.clone() }, t.st)?;
+    let wb = entry(&Pay { cost: b.clone() }, t.st)?;
+    let off_a = c.words.len();
+    c.words.extend(wa);
+    let off_b = c.words.len();
+    c.words.extend(wb);
+    let k = t.reg()?;
+    let payer = bit & (PAY_PAYER | 0xff00);
+    let must = bit & PAY_MUST != 0;
+    let ask_a = payer | if must { PAY_OR } else { 0 };
+    let ask_b = payer | if must { PAY_MUST } else { 0 } | 1;
+    t.lines.push(format!("PAY_COST r{k}, #{ask_a}, #@F{off_a}"));
+    t.lines
+        .push(format!("PAY_COST r{k}, #{}, #@F{off_a}", PAY_PHASE | payer));
+    let after = t.lines.len() + 3;
+    t.lines.push(format!("JUMP_IF r{k}, #{after}"));
+    t.lines.push(format!("PAY_COST r{k}, #{ask_b}, #@F{off_b}"));
+    t.lines.push(format!(
+        "PAY_COST r{k}, #{}, #@F{off_b}",
+        PAY_PHASE | payer | 1
+    ));
+    Ok(())
+}
+
+/// Marks payment `n`'s ask(s) with [`PAY_UNLESS`] when `x` is its `Cond::Paid`
 /// (the caller compiles a `Not` around it); a must payment poses no ask.
 pub(super) fn unless(x: &gx_ir::flow::Cond, t: &mut Text<'_>) {
     let gx_ir::flow::Cond::Paid(n) = x else {
         return;
     };
-    let Some(line) = t
-        .lines
-        .iter_mut()
-        .filter(|l| ops_ix(l).is_some_and(|ix| ix & PAY_PHASE == 0))
+    let Some(reg) = ops(t)
+        .into_iter()
+        .filter(|o| !o.1)
         .nth(usize::from(*n))
+        .map(|o| o.0)
     else {
         return;
     };
-    let Some(ix) = ops_ix(line).filter(|ix| ix & PAY_MUST == 0) else {
-        return;
-    };
-    let from = format!(", #{ix}, ");
-    *line = line.replacen(&from, &format!(", #{}, ", ix | PAY_UNLESS), 1);
+    let prefix = format!("PAY_COST r{reg}, ");
+    for line in &mut t.lines {
+        if !line.starts_with(&prefix) {
+            continue;
+        }
+        let Some(ix) = ops_ix(line).filter(|ix| ix & (PAY_PHASE | PAY_MUST | PAY_OR) == 0) else {
+            continue;
+        };
+        let from = format!(", #{ix}, ");
+        *line = line.replacen(&from, &format!(", #{}, ", ix | PAY_UNLESS), 1);
+    }
 }
 
 /// The `index` immediate of a pay-family line.
