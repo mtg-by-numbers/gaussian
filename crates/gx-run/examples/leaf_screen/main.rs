@@ -515,6 +515,7 @@ mod tests {
         let s = arm_spec("w1.0.3.1.2").unwrap();
         let want = Weights {
             hand: 0,
+            mana: 0,
             ..Weights::PLAYED
         };
         assert_eq!((s.leaf, s.settle), (Leaf::Weighted(want), false));

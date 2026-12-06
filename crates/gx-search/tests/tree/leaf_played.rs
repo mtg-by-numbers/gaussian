@@ -259,7 +259,9 @@ fn score_before(g: &St, d: &Dv, program: &dyn Program, object_w: i64) -> [i64; S
 /// (t) LEAF-1: on every fixture root and on every position the base policy
 /// plays through from the first one, the leaf written as signals and a weight
 /// row gives the shares the earlier formula gave, bit for bit, for the plain
-/// and the played leaf, named or as a weight row.
+/// and the played leaf, named or as a weight row; the played leaf with its
+/// mana weight 0, as the earlier formula had none (C38a), and named as its
+/// weight row.
 #[test]
 fn the_leaf_as_signals_is_the_leaf_before() {
     let _g = super::GATE.read().unwrap_or_else(|e| e.into_inner());
@@ -273,18 +275,24 @@ fn the_leaf_as_signals_is_the_leaf_before() {
     let mut seen = 0u32;
     let mut on_board = 0i64;
     let mut check = |g: &St, d: &Dv, at: &str| {
-        for (named, row, object_w) in [
-            (Leaf::Plain, Weights::PLAIN, 1),
-            (Leaf::Played, Weights::PLAYED, PLAYED_W),
-        ] {
+        let material = Weights {
+            mana: 0,
+            ..Weights::PLAYED
+        };
+        for (row, object_w) in [(Weights::PLAIN, 1), (material, PLAYED_W)] {
             let before = shares(score_before(g, d, fx.program(), object_w), live(g));
-            assert_eq!(
-                leaf_at(g, d, fx.program(), named),
-                before,
-                "{at}: {named:?}"
-            );
             let weighted = leaf_at(g, d, fx.program(), Leaf::Weighted(row));
             assert_eq!(weighted, before, "{at}: {row:?}");
+        }
+        for (named, row) in [
+            (Leaf::Plain, Weights::PLAIN),
+            (Leaf::Played, Weights::PLAYED),
+        ] {
+            assert_eq!(
+                leaf_at(g, d, fx.program(), named),
+                leaf_at(g, d, fx.program(), Leaf::Weighted(row)),
+                "{at}: {named:?}"
+            );
         }
         let (g2, mut d2) = (Box::new(*g), Box::new(*d));
         let mut x = Box::new(Scratch::ZERO);
