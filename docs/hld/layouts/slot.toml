@@ -21,7 +21,7 @@ fields = [
   { name = "counters[2]", bytes = 4, type = "kind 8 | n 24", kind = "counters" },
   { name = "spill", bytes = 2, type = "u16", kind = "counters", note = "first counter spill pool cell: kinds past three, and every keyword counter" },
   { name = "cast_x", bytes = 2, type = "u16", kind = "stack" },
-  { name = "cast_flags", short = "flags", bytes = 2, type = "u16", kind = "stack", note = "a spell's cast flags; on an ability object bit 15 says activated (CR 602.2, set by PushAbility's flags), clear for triggered (603.3); bit 14 a compiled triggered ability; bit 13: `cast_x` is the seat of the player the event was about, not an LKI row (a triggered ability, D-M5); on an ability object (activated or triggered) bits 0 to 12 hold its source's LKI row + 1 (D17), and on a triggered ability `cast_x` holds its subject's" },
+  { name = "cast_flags", short = "flags", bytes = 2, type = "u16", kind = "stack", note = "a spell's cast flags; on an ability object bit 15 says activated (CR 602.2, set by PushAbility's flags), clear for triggered (603.3); bit 14 a compiled triggered ability; bit 13 reserve; on an ability object (activated or triggered) bits 0 to 12 hold its source's LKI row + 1 (D17), and on a triggered ability `cast_x` holds its subject's" },
   { name = "stack_ability", short = "ability", bytes = 2, type = "u16", kind = "stack" },
   { name = "targets_at", short = "targets", bytes = 2, type = "u16", kind = "stack", note = "the targets pool run: bits 0 to 10 its first entry + 1 (0 none), bits 11 to 15 its count - 1; freed when the object leaves the stack" },
   { name = "choice_at", short = "choices", bytes = 2, type = "u16", kind = "stack" },

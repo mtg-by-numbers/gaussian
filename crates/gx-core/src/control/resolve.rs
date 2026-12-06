@@ -218,7 +218,6 @@ fn resolve_ctx<G: GameStore>(
     ability: bool,
     ctl: u8,
 ) -> (Context, u32, bool) {
-    use gx_state::event::emit::SUBJECT_SEAT;
     use gx_state::event::push_ability::ACTIVATED;
 
     let mut ctx = Context::seats(ctl, super::step::active(g));
@@ -240,7 +239,7 @@ fn resolve_ctx<G: GameStore>(
     }
     // `ctx.x`: the X announced at 601.2b (CR 107.3a), kept on a spell or
     // an activated ability; a triggered ability's `cast_x` holds its
-    // subject's LKI row (D17) or player seat (D-M5), never an X: 0.
+    // subject's LKI row (D17) never an X: 0.
     let triggered =
         ability && slot_info.is_none_or(|(src, _, fl, _)| src == 0 || fl & ACTIVATED == 0);
     if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::X as usize) {
@@ -259,9 +258,7 @@ fn resolve_ctx<G: GameStore>(
             None
         };
         let ev_a = named.or_else(|| {
-            slot_info
-                .filter(|&(_, _, fl, _)| fl & SUBJECT_SEAT != 0)
-                .map(|(_, cx, _, _)| u32::from(cx))
+            si.and_then(|i| crate::trigger::player::ref_seat(g, i))
                 .or_else(|| crate::trigger::player::departed_seat(g, si))
         });
         if let Some(v) = ev_a

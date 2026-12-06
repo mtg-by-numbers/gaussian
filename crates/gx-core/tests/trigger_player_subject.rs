@@ -1,6 +1,6 @@
 //! A player-event trigger carries its event's seat to the resolving ability
-//! in `ctx.event_a` via `Pending.reserve` byte 0 and stack-object `cast_x`
-//! marked by `cast_flags` bit 13 (`SUBJECT_SEAT`) (D-M5; CR 603.2, 120.3;
+//! in `ctx.event_a` via `Pending.reserve` byte 0 and the stack object's facts
+//! word `REF_SEAT` (seat + 1, D-ARCH1; `cast_flags` bit 13 stays clear) (D-M5; CR 603.2, 120.3;
 //! docs/hld/08-triggers.md).
 //!
 //! Every engine call runs with the allocation guard armed (`gx_alloc::check::arm`).
@@ -14,10 +14,11 @@ use gx_core::control::game::{self, Setup};
 use gx_core::control::step::id;
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_core::exec::damage;
-use gx_state::event::emit::{NO_LKI, SUBJECT_SEAT, trig_put};
+use gx_state::event::emit::{NO_LKI, trig_put};
 use gx_state::event::{
     EmitStore, Event, EventKind as K, emit, next_batch, open_mark, push_ability, rollback,
 };
+use gx_state::facts;
 use gx_state::journal::{FullLog, Journal, NoJournal, Undo};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
@@ -32,6 +33,14 @@ use player_subject_support::{
 
 type St = n4::Store;
 type Dv = n4::Derived;
+
+/// `cast_flags` bit 13: reserve since D-ARCH1 (it once marked a seat in `cast_x`).
+const BIT_13: u16 = 1 << 13;
+
+/// The `REF_SEAT` value (seat + 1, 0 none) of the stack object at `slot`.
+fn ref_seat<J: Journal, L: FullLog>(w: &World<'_, J, L>, slot: u16) -> u64 {
+    facts::get(w.g.facts[usize::from(slot)], facts::REF_SEAT)
+}
 
 struct World<'a, J, L> {
     g: Box<St>,
@@ -218,7 +227,7 @@ impl<'a, J: Journal, L: FullLog> World<'a, J, L> {
 /// (a) A draw trigger's routine loses 1 life for `ctx.event_a`:
 /// seat 2 draws while seat 0 controls the watcher -> seat 2 loses 1 life (39),
 /// seat 0 stays at 40; and seat 0 drawing works identically (`cast_x == 0`,
-/// with only bit 13 `SUBJECT_SEAT` distinguishing seat 0 from "none").
+/// with only `REF_SEAT` = 1 distinguishing seat 0 from "none").
 #[test]
 fn draw_trigger_names_drawing_seat_including_seat_zero() {
     let book = Book::new();
@@ -237,12 +246,9 @@ fn draw_trigger_names_drawing_seat_including_seat_zero() {
     assert_eq!(w.stack_len(), 1);
     let top = w.stack_top();
     let sl = w.g.slots[usize::from(top.slot)];
-    assert_eq!(sl.cast_x, 2, "stack object cast_x holds seat 2");
-    assert_ne!(
-        sl.cast_flags & SUBJECT_SEAT,
-        0,
-        "stack object sets cast_flags bit 13"
-    );
+    assert_eq!(ref_seat(&w, top.slot), 3, "REF_SEAT = seat 2 + 1");
+    assert_eq!(sl.cast_x, 0, "cast_x holds no LKI row");
+    assert_eq!(sl.cast_flags & BIT_13, 0, "cast_flags bit 13 stays clear");
 
     let _ = w.drain_stack(dec);
     assert_eq!(armed.disarm(), 0, "zero allocations");
@@ -265,11 +271,11 @@ fn draw_trigger_names_drawing_seat_including_seat_zero() {
     let dec0 = w0.put_pending_on_stack();
     let top0 = w0.stack_top();
     let sl0 = w0.g.slots[usize::from(top0.slot)];
-    assert_eq!(sl0.cast_x, 0, "seat 0 stored as 0 in cast_x");
-    assert_ne!(
-        sl0.cast_flags & SUBJECT_SEAT,
-        0,
-        "bit 13 tells seat 0 from none"
+    assert_eq!(sl0.cast_x, 0, "cast_x holds no LKI row");
+    assert_eq!(
+        ref_seat(&w0, top0.slot),
+        1,
+        "REF_SEAT tells seat 0 from none"
     );
 
     let _ = w0.drain_stack(dec0);
@@ -318,8 +324,8 @@ fn combat_damage_to_player_trigger_names_damaged_seat() {
     let dec = w.put_pending_on_stack();
     let top = w.stack_top();
     let sl = w.g.slots[usize::from(top.slot)];
-    assert_eq!(sl.cast_x, 3);
-    assert_ne!(sl.cast_flags & SUBJECT_SEAT, 0);
+    assert_eq!(ref_seat(&w, top.slot), 4, "REF_SEAT = seat 3 + 1");
+    assert_eq!(sl.cast_x, 0);
 
     let _ = w.drain_stack(dec);
     assert_eq!(armed.disarm(), 0, "zero allocations");
@@ -335,7 +341,7 @@ fn combat_damage_to_player_trigger_names_damaged_seat() {
 /// (c) An object-event trigger names the controller its object had at the
 /// event (CR 603.2, 603.10a): an enters trigger (live subject) carries the
 /// seat in `Pending.reserve` byte 0, which `TriggerPut` writes to `cast_x`
-/// with `SUBJECT_SEAT`; a dies trigger (departed subject) keeps its subject
+/// with `REF_SEAT`; a dies trigger (departed subject) keeps its subject
 /// LKI row in `cast_x` and resolves `ctx.event_a` from that row's controller,
 /// releasing the row on `PopStack`.
 #[test]
@@ -361,8 +367,12 @@ fn object_event_triggers_name_the_objects_controller() {
     let dec = w.put_pending_on_stack();
     let top = w.stack_top();
     let sl = w.g.slots[usize::from(top.slot)];
-    assert_ne!(sl.cast_flags & SUBJECT_SEAT, 0);
-    assert_eq!(sl.cast_x, 2, "cast_x holds the controller's seat");
+    assert_eq!(
+        ref_seat(&w, top.slot),
+        3,
+        "REF_SEAT = controller seat 2 + 1"
+    );
+    assert_eq!(sl.cast_x, 0, "no LKI row");
     let _ = w.drain_stack(dec);
     assert_eq!(
         w.g.seats[1].life, 43,
@@ -393,9 +403,9 @@ fn object_event_triggers_name_the_objects_controller() {
     let top = w.stack_top();
     let sl = w.g.slots[usize::from(top.slot)];
     assert_eq!(
-        sl.cast_flags & SUBJECT_SEAT,
+        ref_seat(&w, top.slot),
         0,
-        "the LKI row wins in cast_x"
+        "a departed subject names no REF_SEAT"
     );
     assert_eq!(sl.cast_x, expected_lki + 1, "cast_x holds subject LKI + 1");
 
@@ -414,7 +424,7 @@ fn object_event_triggers_name_the_objects_controller() {
 
 /// (d) Countering/removing a player-subject triggered ability releases no LKI
 /// row (even when an LKI row exists at the index `cast_x - 1` would name),
-/// copying it (`CopyStack`) preserves `cast_x` and `SUBJECT_SEAT` (bit 13)
+/// copying it (`CopyStack`) preserves `REF_SEAT`
 /// without touching LKI refcounts, and rolling back to a mark before
 /// `TriggerPut` restores `cast_x` and `cast_flags` bytes exactly.
 #[test]
@@ -484,11 +494,8 @@ fn countered_or_copied_player_trigger_keeps_lki_and_rollback_restores_bytes() {
         .with_c(draw_row as u32)
         .with_cause(trig_put::PUT);
     emit::<Undo, (), St>(&mut *w.g, &mut *w.d, &mut (), &put_ev, &[]).expect("trigger put");
-    assert_eq!(w.g.slots[usize::from(ab_ref.slot)].cast_x, 2);
-    assert_ne!(
-        w.g.slots[usize::from(ab_ref.slot)].cast_flags & SUBJECT_SEAT,
-        0
-    );
+    assert_eq!(ref_seat(&w, ab_ref.slot), 3);
+    assert_eq!(w.g.slots[usize::from(ab_ref.slot)].cast_x, 0);
 
     // Roll back to the mark taken before TriggerPut: cast_x and cast_flags
     // bytes are restored exactly.
@@ -500,6 +507,7 @@ fn countered_or_copied_player_trigger_keeps_lki_and_rollback_restores_bytes() {
         w.g.slots[usize::from(ab_ref.slot)].cast_flags,
         before_cast_flags
     );
+    assert_eq!(ref_seat(&w, ab_ref.slot), 0, "rollback clears REF_SEAT");
     assert!(
         !zone::bit(&w.g.pending_free, draw_row),
         "pending row restored"
@@ -513,8 +521,8 @@ fn countered_or_copied_player_trigger_keeps_lki_and_rollback_restores_bytes() {
         .with_cause(trig_put::PUT);
     emit::<Undo, (), St>(&mut *w.g, &mut *w.d, &mut (), &put_ev2, &[]).expect("trigger put 2");
 
-    // `copies.rs` copies `cast_x` and `cast_flags` intact: bit 13 (`SUBJECT_SEAT`)
-    // travels with the copy, and `copy_lki_deltas` skips the seat in `cast_x`.
+    // `copies.rs` carries the facts word's `COPY_MASK` bits (CR 707.10): `REF_SEAT`
+    // travels with the copy, and `copy_lki_deltas` sees no LKI row in `cast_x`.
     let copy_slot = (0..w.g.slots.len())
         .find(|&i| zone::bit(&w.g.free, i))
         .expect("free copy slot");
@@ -528,11 +536,11 @@ fn countered_or_copied_player_trigger_keeps_lki_and_rollback_restores_bytes() {
         .with_seat(0);
     let copy_ref =
         emit::<Undo, (), St>(&mut *w.g, &mut *w.d, &mut (), &copy_ev, &[]).expect("copy stack");
-    assert_eq!(w.g.slots[usize::from(copy_ref.slot)].cast_x, 2);
-    assert_ne!(
-        w.g.slots[usize::from(copy_ref.slot)].cast_flags & SUBJECT_SEAT,
-        0,
-        "CopyStack preserves SUBJECT_SEAT bit 13"
+    assert_eq!(w.g.slots[usize::from(copy_ref.slot)].cast_x, 0);
+    assert_eq!(
+        ref_seat(&w, copy_ref.slot),
+        3,
+        "CopyStack keeps REF_SEAT (COPY_MASK)"
     );
     assert_eq!(w.g.lki_free, lki_free_before);
     assert_eq!([w.g.lki[0].refs, w.g.lki[1].refs], lki_refs_before);
@@ -611,7 +619,7 @@ fn life_events_and_batch_trigger_subject_byte() {
 
 /// (e) A step's trigger names the seat whose step began (CR 500.1, 603.2),
 /// and a tap trigger names the tapped permanent's controller (CR 701.26a):
-/// both ride `Pending.reserve` byte 0 into `cast_x` with `SUBJECT_SEAT`.
+/// both ride `Pending.reserve` byte 0 into `REF_SEAT`.
 #[test]
 fn step_and_tap_triggers_name_the_seat_the_event_names() {
     let book = Book::new();
@@ -629,9 +637,10 @@ fn step_and_tap_triggers_name_the_seat_the_event_names() {
     let (_, p) = w.first_pending();
     assert_eq!(p.reserve & 0xFF, 4, "seat 3 + 1");
     let dec = w.put_pending_on_stack();
-    let sl = w.g.slots[usize::from(w.stack_top().slot)];
-    assert_ne!(sl.cast_flags & SUBJECT_SEAT, 0);
-    assert_eq!(sl.cast_x, 3, "cast_x holds the step's seat");
+    let top_slot = w.stack_top().slot;
+    let sl = w.g.slots[usize::from(top_slot)];
+    assert_eq!(ref_seat(&w, top_slot), 4, "REF_SEAT holds the step's seat");
+    assert_eq!(sl.cast_x, 0);
     let _ = w.drain_stack(dec);
     assert_eq!(
         w.g.seats[0].life, 44,
@@ -648,12 +657,14 @@ fn step_and_tap_triggers_name_the_seat_the_event_names() {
     let (_, p) = w.first_pending();
     assert_eq!(p.reserve & 0xFF, 3, "controller seat 2 + 1");
     let dec = w.put_pending_on_stack();
-    let sl = w.g.slots[usize::from(w.stack_top().slot)];
-    assert_ne!(sl.cast_flags & SUBJECT_SEAT, 0);
+    let top_slot = w.stack_top().slot;
+    let sl = w.g.slots[usize::from(top_slot)];
     assert_eq!(
-        sl.cast_x, 2,
-        "cast_x holds the tapped permanent's controller"
+        ref_seat(&w, top_slot),
+        3,
+        "REF_SEAT holds the tapped permanent's controller"
     );
+    assert_eq!(sl.cast_x, 0);
     let _ = w.drain_stack(dec);
     assert_eq!(armed.disarm(), 0, "zero allocations");
     assert_eq!(

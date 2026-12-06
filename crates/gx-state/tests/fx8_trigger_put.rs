@@ -6,8 +6,7 @@
 gx_alloc::install!();
 
 use gx_state::event::emit::{
-    NO_LKI, SUBJECT_SEAT, TRIG_RECORD_WORDS, bytes_to_words, pend, pending_to_bytes, pflag,
-    trig_put,
+    NO_LKI, TRIG_RECORD_WORDS, bytes_to_words, pend, pending_to_bytes, pflag, trig_put,
 };
 use gx_state::event::push_ability::ACTIVATED_FLAG;
 use gx_state::event::{EmitError, Event, EventKind as K, emit};
@@ -136,8 +135,8 @@ fn a_put_naming_an_activated_ability_is_refused() {
     assert!(*d == *d0, "the derived store is unchanged");
 }
 
-/// D17, D-M5: an ability whose subject is a player (`SUBJECT_SEAT`, its
-/// `cast_x` a seat) was put once; a second put onto it is a bad operand
+/// D17, D-M5: an ability whose subject is a player (its facts word's
+/// `REF_SEAT`, D-ARCH1) was put once; a second put onto it is a bad operand
 /// and writes nothing (no LKI reference lands in the seat field, CR 603.3).
 #[test]
 fn a_second_put_onto_a_player_subject_ability_is_refused() {
@@ -147,8 +146,12 @@ fn a_second_put_onto_a_player_subject_ability_is_refused() {
     let obj = em(&mut g, &mut d, push(false), &[]).unwrap();
     em(&mut g, &mut d, put_row(obj, 0), &[]).unwrap();
     let sl = &g.slots[obj.slot as usize];
-    assert_ne!(sl.cast_flags & SUBJECT_SEAT, 0, "the subject is a seat");
-    assert_eq!(sl.cast_x, 2, "seat 2");
+    assert_eq!(
+        gx_state::facts::get(g.facts[obj.slot as usize], gx_state::facts::REF_SEAT),
+        3,
+        "seat 2 + 1"
+    );
+    assert_eq!(sl.cast_x, 0, "no LKI row");
     let (g0, d0) = (Box::new(*g), Box::new(*d));
     let armed = gx_alloc::check::arm();
     let r = em(&mut g, &mut d, put_row(obj, 1), &[]);
