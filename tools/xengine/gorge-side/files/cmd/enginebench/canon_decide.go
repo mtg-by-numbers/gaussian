@@ -170,7 +170,9 @@ func (c *canonGame) choosing(d *decision.Decision) {
 			return xcanon.Pack(xcanon.ActPick, c.ref(o.Obj), 0, 0, c.ownerFlags(o.Obj)), true
 		})
 	default:
-		c.unencodable("choose decision of kind %q", kind)
+		if !c.flexPip(d, kind) {
+			c.unencodable("choose decision of kind %q", kind)
+		}
 	}
 }
 

@@ -314,6 +314,9 @@ pub(crate) struct FollowLog {
     /// The flex announce cursor: the cast frame whose pips are being announced,
     /// how many are settled, and the pips chosen so far (design §4.3 step 5).
     flex_frame: u16,
+    /// The card and face the cursor belongs to, so another card on the same
+    /// frame slot starts over.
+    flex_card: u32,
     flex_idx: u8,
     flex_pips: [u8; 8],
     /// Windows whose leader set differs from gaussian's own canonical set.
@@ -342,6 +345,7 @@ impl FollowLog {
             act_frame: u16::MAX,
             act_purpose: 0,
             flex_frame: u16::MAX,
+            flex_card: 0,
             flex_idx: 0,
             flex_pips: [0; 8],
             policy_diff: 0,
@@ -507,13 +511,20 @@ impl FollowLog {
 
     /// The next flex pip to announce on frame `frame`, restarting the cursor
     /// when another cast asks (design §4.3 step 5).
-    pub(crate) fn flex_next(&mut self, frame: u16, base: [u8; 8]) -> u8 {
-        if self.flex_frame != frame {
+    pub(crate) fn flex_next(&mut self, frame: u16, card: u32, base: [u8; 8]) -> u8 {
+        if self.flex_frame != frame || self.flex_card != card {
             self.flex_frame = frame;
+            self.flex_card = card;
             self.flex_idx = 0;
             self.flex_pips = base;
         }
         self.flex_idx
+    }
+
+    /// Forgets the flex pips of a cast that is done, so the next flex cast
+    /// to take the same frame slot starts at its first pip.
+    pub(crate) fn flex_restart(&mut self) {
+        self.flex_frame = u16::MAX;
     }
 
     /// Records option `opt` for the pending flex pip `pip`.
