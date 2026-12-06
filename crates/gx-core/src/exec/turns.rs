@@ -41,6 +41,10 @@ use crate::control::step::{PHASE, id};
 use crate::control::turn::skip;
 use crate::control::turn_end;
 
+/// Rows one flush stages at most: the trigger phase after it holds this many
+/// (the replacement buffer, `replace::MAX_ROWS`, grew past it for #1994).
+const FLUSH_ROWS: usize = 184;
+
 /// The seat header's `left` mask byte (13-seat-header.toml).
 const LEFT_AT: usize = 4;
 /// `DeclareAttacker` flag: put onto the attack, not declared (CR 508.4).
@@ -145,7 +149,7 @@ impl Exec<'_> {
             let r = g.regions();
             (r.pending.len(), r.pending_free.len())
         };
-        let limit = self.work.staged.len().min(crate::replace::MAX_ROWS);
+        let limit = self.work.staged.len().min(FLUSH_ROWS);
         for w in 0..words {
             let mut used = !g.regions().pending_free.get(w).copied().unwrap_or(u32::MAX);
             while used != 0 {
@@ -168,7 +172,7 @@ impl Exec<'_> {
 
     /// Exiles every object on the stack (abilities cease via `PopStack`, spells
     /// move to exile via `ZoneMove`, CR 725.1b, 725.2b) in chunks bounded by
-    /// the staging slice and [`crate::replace::MAX_ROWS`], then sets the
+    /// the staging slice and [`FLUSH_ROWS`], then sets the
     /// pending end-turn or end-combat mark in `TurnPlan.skips`.
     fn exile_stack<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
@@ -184,7 +188,7 @@ impl Exec<'_> {
         let n = g.regions().n;
         let stack = zone::stack(n);
         let exile = pack_dest(zone::exile(n), Pos::Top);
-        let limit = self.work.staged.len().min(crate::replace::MAX_ROWS);
+        let limit = self.work.staged.len().min(FLUSH_ROWS);
         // Walk from the bottom of the stack toward the top (`seg[0]`, the
         // resolving object) so any multi-chunk suspension leaves the resolving
         // object on the stack until the final chunk with `SkipNext`.

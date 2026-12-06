@@ -68,7 +68,7 @@ label = "Scratch, 4 seats"
 regions = [
   { name = "layer walk", bytes = 54568, kind = "effectsg" },
   { name = "combat solver", bytes = 69120, kind = "procedure" },
-  { name = "decisions, batches", bytes = 31536, kind = "indexes" },
+  { name = "decisions, batches", bytes = 42736, kind = "indexes" },
 ]
 
 [[map.bars]]
@@ -76,5 +76,5 @@ label = "Scratch, 8 seats"
 regions = [
   { name = "layer walk", bytes = 107088, kind = "effectsg" },
   { name = "combat solver", bytes = 138240, kind = "procedure" },
-  { name = "decisions, batches", bytes = 48016, kind = "indexes" },
+  { name = "decisions, batches", bytes = 59216, kind = "indexes" },
 ]
