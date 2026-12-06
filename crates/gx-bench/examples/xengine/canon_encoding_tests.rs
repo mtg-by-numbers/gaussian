@@ -590,6 +590,15 @@ fn flashback_cast_encodes_face_as_x_and_preserves_modes_1_to_7() {
         "yard cast (mode 9) front face must encode x == 0, matching flashback"
     );
 
+    // Permissions from another zone (10 to 13) are no alternative cost.
+    for m in 10u8..=13 {
+        for face in 0u8..=1 {
+            let c = code(class::CAST, cast::operand(slot, face, m));
+            let u = unpack(sess.encode_priority_code(c).expect("ok").expect("some"));
+            assert_eq!(u.x, u16::from(face), "permission mode {m} face {face}");
+        }
+    }
+
     for m in 1u8..=7 {
         let c0 = code(class::CAST, cast::operand(slot, 0, m));
         let um0 = unpack(sess.encode_priority_code(c0).expect("ok").expect("some"));

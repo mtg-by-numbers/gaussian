@@ -104,18 +104,21 @@ The kinds, by byte: `PRIORITY` 0, `MULLIGAN` 1, `ATTACK` 2 and `BLOCK` 3 (one cr
 Each row is one normalisation: the native question each engine asks, and the one canonical form both adapters write. A row here has a fixture row in `decisions.tsv` (its id in the last column).
 
 <details>
-<summary>Full numbers: question shapes and their canonical forms, 14 rows</summary>
+<summary>Full numbers: question shapes and their canonical forms, 17 rows</summary>
 
 | Question | gaussian asks | gorge asks | Canonical form | Fixture |
 |---|---|---|---|---|
 | up to N targets | targets plus the stop action | a target pick list with `Min` 0 | `TARGET` per target plus `DONE` | `target-up-to` |
 | choose a colour | `CHOOSE` 0..4 | `color` options | `MODE 0..4`, W U B R G | `choose-colour` |
 | a modal trigger's mode (CR 603.3c, 700.2a) | an announce of the mode | a `modes` ask | `MODE` per mode index | `trigger-mode` |
+| a mode already chosen or without a legal target is withheld (CR 700.2, 700.2a) | the printed mode index | a `modes` ask numbered over the eligible modes | `MODE` with the printed index; gorge maps through the ask's eligible list | `trigger-mode-not-chosen-yet` |
 | an activated ability's or a spell's X (CR 107.3a) | an announce of the amount | `x` options | `NUMBER` per amount | `activation-x`, `cast-x` |
 | "you may" in a trigger | YES / NO | a `trigger_optional` ask | `YES` / `NO` | `you-may-trigger` |
 | an ability's "you may pay" | a `PAY` choose | `trigger_cost_pay` / `trigger_cost_decline` | `YES` / `NO` | `trigger-cost-pay` |
 | a resolving spell's "you may pay" | a `PAY` choose, no `UNLESS` bit | an `unless_pay` modes ask | `MODE 0` pays, `MODE 1` declines | `spell-pay-as-mode` |
 | "unless you pay" (CR 118.12) | a `PAY` choose with the `UNLESS` bit | `unless` / `ordinary` | `UNLESS`: `PAY` / `DECLINE`, purpose 0 | `unless` |
+| ward (CR 702.21a) | a `PAY` choose with the `UNLESS` bit | an `unless_pay` modes ask with no source | `UNLESS`: `PAY` / `DECLINE`, purpose 0 | `ward-unless` |
+| a cast from another zone by permission (CR 601.3, 702.34a) | a cast whose mode is flashback, a graveyard, exile or library-top permission | a cast with no alternative cost | `CAST` with `x` = face, never the permission | `priority-permission-casts` |
 | commander to the command zone (CR 903.9a) | a state-based or replacement YES / NO | `command_zone` / `leave` | `YES` / `NO` | `commander-zone` |
 | choose cards (discard, search, sacrifice) | object picks | a pick list | `PICK` per card, `DONE` once the minimum is met | `discard-pick`, `search-up-to` |
 | scry, surveil | one arrange ask | one arrange ask with piles | `ARRANGE`: destinations, then the kept order | `arrange-*` |
@@ -172,6 +175,8 @@ A game is excluded (never a pass) when one of these sits at or before its first 
 | `panic` | a recovered driver panic, counted apart so a crash never reads as a gap |
 | `missing` | one engine has no trace for the game |
 
+A game-over sync point (a seat lost and at most one is left) compares turn, step, the active and priority seats (priority is the active seat: nobody holds it once the game is over, CR 104.2a) and the seats, not the object lists: one engine stops at the loss, the other applies the leaver's departure first (CR 800.4a), and no player decides either. `canon.rs` "Projection" states it.
+
 Otherwise the first difference has one class: `start`, `sequence`, `options`, `policy`, `projection`, `botview`, `payment`, `follow` or `terminal` (their meaning: the `parity.py` module docs).
 
 </details>
@@ -186,6 +191,7 @@ A gap is a known difference this contract does not settle yet. Each has a name, 
 | **G2** hybrid and Phyrexian announce | question shape | not posed: the leader takes the first split, writes the locked cost in `M`, and the follower takes the first split that fits it, else `X follow cost` (CR 107.4e, 107.4f) | a split the two engines can reach differently gets a canonical form, or this page states the payment rule as the form |
 | **G3** non-shuffle chance | capability gap | any random result after the deal other than a shuffle (coin, die, random discard) excludes the game as `chance` | the leader shares that result as side data, as `R` does for shuffles, and the follower forces it |
 | **G4** kicked casts in the follower planner | capability gap | the gorge follower plans only plain, may-play, flashback and alternate-face casts, so it never lists a kicked cast; gaussian's kicked `CAST` is gated off (`XENGINE_KICKED_CASTS`) and, before #2583, the adapter answered the kicker "no" itself (#2568) | the follower plans the kicked cast as a payment action of its own; then the gate turns on and the stopgap retires |
+| **G5** casts the follower planner declines for their cost's shape | capability gap | gorge's one-click planner declines an either-or additional cost and a target-dependent reduction (CR 601.2b, 601.2f), and its announce check asks the same planner; the follower lists such a cast from the potential-cast walk and begins it by floating the canonical-minimum set for the priced cost, then taking the board's cast (`canon_shape.go`), so its lands are tapped before targets are chosen where the leader taps them at CR 601.2g | the follower can announce such a cast and pay it in the CR 601.2g window |
 
 <details>
 <summary>Full numbers: written drift to clean up, 3 rows</summary>
