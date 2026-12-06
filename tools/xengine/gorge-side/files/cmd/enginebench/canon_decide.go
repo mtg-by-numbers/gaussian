@@ -412,7 +412,9 @@ func (c *canonGame) pickList(d *decision.Decision, mk func(i int) (uint64, bool)
 		if len(cands) == 0 {
 			break
 		}
-		if len(chosen) >= d.Min {
+		// DONE ends the picks once the minimum count and the cumulative
+		// floor (Decision.MinSum, a crew's total power, CR 702.122a) are met.
+		if len(chosen) >= d.Min && (d.MinSum <= 0 || bud.sum >= d.MinSum || (d.AllowNone && len(chosen) == 0)) {
 			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActDone, 0, 0, 0, 0), idx: -1})
 		}
 		ch, ok := c.pose(d, xcanon.KindChoose, c.purpose(d), cands)
