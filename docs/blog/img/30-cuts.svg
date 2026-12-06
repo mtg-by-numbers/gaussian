@@ -1,47 +1,61 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="t30" viewBox="0 0 720 384" width="720" height="384" role="img" aria-label="Each exact cut as a percent of the instructions before it, on its own base. #2555 the narrow diff, part 2; seeds 331 to 334; base 81a3d865b: minus 5.68%; #2571 forced-ask skip, one-object read, part 2; seeds 331 to 334; base 06ddde5af: minus 6.97%; #2592 permits by reference, one-code points, seeds 331 and 332; base 064db006a: minus 8.44%; #2620 a removal walks what it reaches, seeds 331 to 334; base fd337ac47: minus 7.43%; #2630 a shut window refuses a sorcery face early, base 7bcc9a9b5: minus 1.78%; #2643 a narrow refresh for effect records, base b91383edc: minus 6.08%."><title>Exact cuts since part 1 of this series, each on its own measure and base</title><style>.t30 text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.t30 .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.t30 .b{font-weight:600;font-size:13px}.t30 .s{font-weight:600}.t30 .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.t30 .grid{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.t30 .p2{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 45%,var(--svg-bg,#ffffff))}.t30 .p3{fill:var(--svg-accent,#0b6e69)}@media (prefers-color-scheme: dark){.t30 text{fill:#dde2e7}.t30 .mu{fill:#9aa3ad}.t30 .sep{stroke:#353c43}.t30 .grid{stroke:#2a3036}.t30 .p2{fill:#4a525a}.t30 .p3{fill:#5ec4bc}}</style>
-<text class="b" x="0" y="18">Exact cuts, each on its own measure and base: instructions fewer than before</text>
-<line class="grid" x1="300.0" y1="54" x2="300.0" y2="314" stroke-dasharray="2 3"/>
-<text class="mu" x="300.0" y="328" text-anchor="middle">0%</text>
-<line class="grid" x1="368.0" y1="54" x2="368.0" y2="314" stroke-dasharray="2 3"/>
-<text class="mu" x="368.0" y="328" text-anchor="middle">&#x2212;2%</text>
-<line class="grid" x1="436.0" y1="54" x2="436.0" y2="314" stroke-dasharray="2 3"/>
-<text class="mu" x="436.0" y="328" text-anchor="middle">&#x2212;4%</text>
-<line class="grid" x1="504.0" y1="54" x2="504.0" y2="314" stroke-dasharray="2 3"/>
-<text class="mu" x="504.0" y="328" text-anchor="middle">&#x2212;6%</text>
-<line class="grid" x1="572.0" y1="54" x2="572.0" y2="314" stroke-dasharray="2 3"/>
-<text class="mu" x="572.0" y="328" text-anchor="middle">&#x2212;8%</text>
-<line class="grid" x1="640.0" y1="54" x2="640.0" y2="314" stroke-dasharray="2 3"/>
-<text class="mu" x="640.0" y="328" text-anchor="middle">&#x2212;10%</text>
-<text class="s" x="0" y="44">The search seat: Callgrind, instructions in SearchArm::answer</text>
-<line class="sep" x1="0" y1="50" x2="720" y2="50"/>
-<text x="288" y="72" text-anchor="end">#2555 the narrow diff</text>
-<text class="mu" x="288" y="86" text-anchor="end">part 2; seeds 331 to 334; base 81a3d865b</text>
-<rect class="p2" x="300" y="62" width="193.1" height="18" rx="2"/>
-<text class="s" x="501.1" y="75">&#x2212;5.68%</text>
-<text x="288" y="110" text-anchor="end">#2571 forced-ask skip, one-object read</text>
-<text class="mu" x="288" y="124" text-anchor="end">part 2; seeds 331 to 334; base 06ddde5af</text>
-<rect class="p2" x="300" y="100" width="237.0" height="18" rx="2"/>
-<text class="s" x="545.0" y="113">&#x2212;6.97%</text>
-<text x="288" y="148" text-anchor="end">#2592 permits by reference, one-code points</text>
-<text class="mu" x="288" y="162" text-anchor="end">seeds 331 and 332; base 064db006a</text>
-<rect class="p3" x="300" y="138" width="287.0" height="18" rx="2"/>
-<text class="s" x="595.0" y="151">&#x2212;8.44%</text>
-<text x="288" y="186" text-anchor="end">#2620 a removal walks what it reaches</text>
-<text class="mu" x="288" y="200" text-anchor="end">seeds 331 to 334; base fd337ac47</text>
-<rect class="p3" x="300" y="176" width="252.6" height="18" rx="2"/>
-<text class="s" x="560.6" y="189">&#x2212;7.43%</text>
-<text class="s" x="0" y="232">A decision: perf stat on the play runner, R/G mirror, 1,600 games</text>
-<line class="sep" x1="0" y1="238" x2="720" y2="238"/>
-<text x="288" y="260" text-anchor="end">#2630 a shut window refuses a sorcery face early</text>
-<text class="mu" x="288" y="274" text-anchor="end">base 7bcc9a9b5</text>
-<rect class="p3" x="300" y="250" width="60.5" height="18" rx="2"/>
-<text class="s" x="368.5" y="263">&#x2212;1.78%</text>
-<text x="288" y="298" text-anchor="end">#2643 a narrow refresh for effect records</text>
-<text class="mu" x="288" y="312" text-anchor="end">base b91383edc</text>
-<rect class="p3" x="300" y="288" width="206.7" height="18" rx="2"/>
-<text class="s" x="514.7" y="301">&#x2212;6.08%</text>
-<text class="mu" x="300" y="344">instructions fewer than before, each on its own base</text>
-<rect class="p2" x="0" y="362" width="12" height="12" rx="2"/><text x="18" y="372">in part 2</text>
-<rect class="p3" x="100" y="362" width="12" height="12" rx="2"/><text x="118" y="372">new in part 3</text>
-<text class="mu" x="230" y="372">Bars are not added: each has its own base and seeds.</text>
+<svg xmlns="http://www.w3.org/2000/svg" class="a30c" viewBox="0 0 720 452" width="720" height="452" role="img" aria-label="Each exact cut as the share of instructions it removed, against its own base. The search seat, Callgrind: part 2's #2555 minus 5.68% and #2571 minus 6.97%, then #2592, permits by reference, one-code points (seeds 331 and 332, base 064db006a): minus 8.44%; #2620, a removal walks only what it reaches (seeds 331 to 334, base fd337ac47): minus 7.43%. A decision of the two-seat R/G mirror, perf stat over 1,600 games: #2630, a shut window refuses a sorcery face early (base 7bcc9a9b5): minus 1.78%; #2643, a narrow refresh for effect records (base b91383edc): minus 6.08%. No game changed under any cut."><title>Six exact cuts, each on its own measure and base</title><style>.a30c text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.a30c .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.a30c .b{font-weight:600;font-size:13px}.a30c .s{font-weight:600}.a30c .wt{fill:#fff;font-size:12px;font-weight:700}.a30c .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.a30c .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.a30c .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.a30c .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.a30c .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.a30c .ah{fill:var(--svg-muted,#5d6570)}.a30c .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.a30c .ar{fill:#c9432c}.a30c .tr{fill:#c9432c;font-size:11px}.a30c .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.a30c .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a30c .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.a30c .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.a30c .c1{fill:#2f6fd6}.a30c .c2{fill:#1f8a4c}.a30c .c3{fill:#b07d00}.a30c .c4{fill:#c9432c}.a30c .c5{fill:var(--svg-fg,#1c2128)}.a30c .g{fill:var(--svg-muted,#5d6570)}.a30c .a{fill:var(--svg-accent,#0b6e69)}.a30c .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.a30c .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.a30c .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a30c .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.a30c .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.a30c .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.a30c .k3{stroke:#b07d00;stroke-width:2;fill:none}.a30c .k4{stroke:#c9432c;stroke-width:2;fill:none}.a30c .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.a30c .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.a30c .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.a30c .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.a30c .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.a30c .h1{stroke:#2f6fd6}.a30c .h2{stroke:#1f8a4c}.a30c .h3{stroke:#b07d00}.a30c .h4{stroke:#c9432c}.a30c .sm{font-size:10px}.a30c .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.a30c text{fill:#dde2e7}.a30c .mu{fill:#9aa3ad}.a30c .st{fill:#1c2126;stroke:#353c43}.a30c .ok{fill:#15302e;stroke:#5ec4bc}.a30c .lv{fill:#33280f}.a30c .q{fill:#33280f}.a30c .ln{stroke:#9aa3ad}.a30c .ah{fill:#9aa3ad}.a30c .axis{stroke:#353c43}.a30c .sep{stroke:#353c43}.a30c .null{stroke:#9aa3ad}.a30c .ci{stroke:#dde2e7}.a30c .c5{fill:#dde2e7}.a30c .g{fill:#9aa3ad}.a30c .a{fill:#5ec4bc}.a30c .gl{fill:#3a424a}.a30c .wt{fill:#fff}.a30c .pl{stroke:#9aa3ad}.a30c .ch{fill:#14181c;stroke:#353c43}.a30c .dl{stroke:#5ec4bc}.a30c .hol{fill:#14181c}.a30c .t1{fill:#1a2a45}.a30c .t2{fill:#16301f}.a30c .t3{fill:#33280f}.a30c .t4{fill:#3a1d17}.a30c .cl{fill:#9aa3ad}}</style>
+<defs><marker id="a30c-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="a30c-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="0" y="16">Six exact cuts, each against its own base: how many instructions it took away</text>
+<text class="mu" x="0" y="32">No game changed under any of them. Bars are not added: bases and seeds differ.</text>
+<line class="sep" x1="640.0" y1="56" x2="640.0" y2="400" stroke-dasharray="2 3"/>
+<line class="sep" x1="578.0" y1="56" x2="578.0" y2="400" stroke-dasharray="2 3"/>
+<line class="sep" x1="516.0" y1="56" x2="516.0" y2="400" stroke-dasharray="2 3"/>
+<line class="sep" x1="454.0" y1="56" x2="454.0" y2="400" stroke-dasharray="2 3"/>
+<line class="sep" x1="392.0" y1="56" x2="392.0" y2="400" stroke-dasharray="2 3"/>
+<line class="sep" x1="330.0" y1="56" x2="330.0" y2="400" stroke-dasharray="2 3"/>
+<text class="s" x="0" y="62">The search seat: instructions inside the search, Callgrind</text>
+<line class="sep" x1="0" y1="68" x2="720" y2="68"/>
+<text class="s" x="0" y="92">#2555</text>
+<text x="52" y="92">the narrow diff</text>
+<text class="mu" x="52" y="106">part 2, seeds 331 to 334, base 81a3d865b</text>
+<rect class="hol h1" x="330" y="82" width="176.1" height="18" rx="3"/>
+<text class="s" x="514.08" y="95">−5.68%</text>
+<text class="s" x="0" y="142">#2571</text>
+<text x="52" y="142">forced-ask skip, one-object read</text>
+<text class="mu" x="52" y="156">part 2, seeds 331 to 334, base 06ddde5af</text>
+<rect class="hol h1" x="330" y="132" width="216.1" height="18" rx="3"/>
+<text class="s" x="554.07" y="145">−6.97%</text>
+<text class="s" x="0" y="192">#2592</text>
+<text x="52" y="192">permits by reference, one-code points</text>
+<text class="mu" x="52" y="206">seeds 331 and 332, base 064db006a</text>
+<text class="cl" x="52" y="219">89.130 G to 81.603 G</text>
+<rect class="c1" x="330" y="182" width="261.64" height="18" rx="3"/>
+<text class="s" x="599.64" y="195">−8.44%</text>
+<text class="s" x="0" y="242">#2620</text>
+<text x="52" y="242">a removal walks only what it reaches</text>
+<text class="mu" x="52" y="256">seeds 331 to 334, base fd337ac47</text>
+<text class="cl" x="52" y="269">183.796 G to 170.142 G</text>
+<rect class="c1" x="330" y="232" width="230.33" height="18" rx="3"/>
+<text class="s" x="568.33" y="245">−7.43%</text>
+<text class="s" x="0" y="294">A decision on the two-seat R/G mirror: perf stat, 1,600 games</text>
+<line class="sep" x1="0" y1="300" x2="720" y2="300"/>
+<text class="s" x="0" y="324">#2630</text>
+<text x="52" y="324">a shut window refuses a sorcery face early</text>
+<text class="mu" x="52" y="338">base 7bcc9a9b5</text>
+<text class="cl" x="52" y="351">15,267.7 to 14,996.2 a decision</text>
+<rect class="c2" x="330" y="314" width="55.18" height="18" rx="3"/>
+<text class="s" x="393.18" y="327">−1.78%</text>
+<text class="s" x="0" y="374">#2643</text>
+<text x="52" y="374">a narrow refresh for effect records</text>
+<text class="mu" x="52" y="388">base b91383edc</text>
+<text class="cl" x="52" y="401">15,030.5 to 14,116.3 a decision</text>
+<rect class="c2" x="330" y="364" width="188.48" height="18" rx="3"/>
+<text class="s" x="526.48" y="377">−6.08%</text>
+<text class="mu" x="330" y="414" text-anchor="middle">0</text>
+<text class="mu" x="392" y="414" text-anchor="middle">−2%</text>
+<text class="mu" x="454" y="414" text-anchor="middle">−4%</text>
+<text class="mu" x="516" y="414" text-anchor="middle">−6%</text>
+<text class="mu" x="578" y="414" text-anchor="middle">−8%</text>
+<text class="mu" x="640" y="414" text-anchor="middle">−10%</text>
+<rect class="c1" x="0" y="434" width="12" height="12" rx="2"/>
+<text class="mu" x="20" y="444">new: the search seat</text>
+<rect class="c2" x="158" y="434" width="12" height="12" rx="2"/>
+<text class="mu" x="178" y="444">new: a mirror decision</text>
+<rect class="hol h1" x="327.2" y="434" width="16" height="12" rx="3"/>
+<text class="mu" x="347.2" y="444">part 2, for scale</text>
 </svg>
