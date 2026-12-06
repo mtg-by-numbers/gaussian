@@ -9,6 +9,9 @@ use gx_view::ce::part::Program;
 
 use super::{Cand, CanonSession};
 
+/// `gx_core::control::cast::origin::FREE_HAND` (that module is crate-private).
+const FREE_HAND: u8 = 14;
+
 impl<P: Program> CanonSession<'_, P> {
     fn ability_ordinal(&mut self, slot: u16, ab_idx: u8) -> u16 {
         let (card, face) = EmitStore::regions(self.g)
@@ -43,7 +46,14 @@ impl<P: Program> CanonSession<'_, P> {
                 // EXILE_PERMIT 12 (an impulse draw), TOP 13 (the library's
                 // top). FREE_HAND 14 and MADNESS 16 are alternative costs;
                 // GRAVE_TYPE 15 keeps its mode, its face nibble is a type.
-                let eff_mode = if matches!(mode, 8..=13) { 0 } else { mode };
+                // FREE_HAND is a static permission's alternative cost (CR
+                // 118.9): the contract's ordinal for the card's first (here
+                // only) alternative cost is 1, as gorge's AltCostIndex.
+                let eff_mode = match mode {
+                    8..=13 => 0,
+                    FREE_HAND => 1,
+                    m => m,
+                };
                 let x = match (face, eff_mode) {
                     (f, 0) => u16::from(f),
                     (0, m) => u16::from(m),
