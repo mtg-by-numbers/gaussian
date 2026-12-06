@@ -2,10 +2,15 @@
 //
 // The leader writes every shuffle after the deal as a side record
 //
-//	R <game> <k> <seat> <len> <perm>
+//	R <game> <k> <seat> <len> <perm> [<refs>]
 //
 // where perm lists, for each new position k, the old position of the card now
-// there (CR 701.24a; comma-separated decimals, empty for an empty library).
+// there (CR 701.24a; comma-separated decimals, empty for an empty library),
+// and refs, when present, lists the ref of the card at each old position as
+// the leader's library stood at the shuffle. The follower's library may hold
+// the same cards in another order (an engine may set a searched card aside
+// where the other leaves it in place, and neither is a rule), so with refs the
+// permutation is applied to the leader's order, found by ref.
 // The follower's own generator would order that library differently, so the
 // game would diverge for a reason that is not a rules difference. This file
 // replays the leader's result through gorge's chance planner instead: the
@@ -29,6 +34,9 @@ import (
 type shufRec struct {
 	seat int
 	perm []int
+	// refs[j] is the leader's ref of the card at old position j; nil when the
+	// record has none.
+	refs []uint16
 }
 
 // shufScript is the shuffle results of every game of a script, in order.
@@ -67,7 +75,7 @@ func loadShuffleScript(path string) (*shufScript, error) {
 // parseShuffleLine reads one R record.
 func parseShuffleLine(line string) (uint32, shufRec, error) {
 	p := strings.Split(line, "\t")
-	if len(p) != 6 {
+	if len(p) != 6 && len(p) != 7 {
 		return 0, shufRec{}, fmt.Errorf("shuffle record has %d fields: %q", len(p), line)
 	}
 	g, err1 := strconv.ParseUint(p[1], 10, 32)
@@ -89,7 +97,20 @@ func parseShuffleLine(line string) (uint32, shufRec, error) {
 	if len(perm) != n {
 		return 0, shufRec{}, fmt.Errorf("shuffle record %q: %d positions, length %d", line, len(perm), n)
 	}
-	return uint32(g), shufRec{seat: seat, perm: perm}, nil
+	rec := shufRec{seat: seat, perm: perm}
+	if len(p) == 7 {
+		for _, w := range strings.Split(p[6], ",") {
+			v, err := strconv.ParseUint(w, 10, 16)
+			if err != nil {
+				return 0, shufRec{}, fmt.Errorf("shuffle record %q: %v", line, err)
+			}
+			rec.refs = append(rec.refs, uint16(v))
+		}
+		if len(rec.refs) != n {
+			return 0, shufRec{}, fmt.Errorf("shuffle record %q: %d refs, length %d", line, len(rec.refs), n)
+		}
+	}
+	return uint32(g), rec, nil
 }
 
 // game gives one game's follower state, nil when the game has no records (its
@@ -173,6 +194,14 @@ func (gs *gameShuffles) plan(ctx rules.ShuffleContext) ([]state.ObjID, error) {
 		seen[old] = true
 		desired[k] = ctx.Library[old].ID
 	}
+	if rec.refs != nil {
+		if !gs.byLeaderOrder(ctx.Library, rec, desired) {
+			gs.miss(fmt.Sprintf("seat %d shuffle %d: the leader's library is not this one", seat, ctx.Ordinal))
+			return nil, nil
+		}
+		gs.planned += uint64(len(rec.perm) - 1)
+		return desired, nil
+	}
 	if !gs.relabel(ctx.Library, desired) {
 		gs.miss(fmt.Sprintf("seat %d shuffle %d: a library card has no dealt ref", seat, ctx.Ordinal))
 		return nil, nil
@@ -201,6 +230,39 @@ func (gs *gameShuffles) relabel(before []rules.ShuffleCard, after []state.ObjID)
 	}
 	for k, id := range after {
 		d.dealt[int(id)-1] = old[k]
+	}
+	return true
+}
+
+// byLeaderOrder fills desired from the leader's pre-shuffle order: the card
+// the shuffle puts at position k is the one the leader called refs[perm[k]],
+// and it is called refs[k] from then on (a library position keeps its ref).
+// False, with nothing changed, when this library is not the leader's cards.
+func (gs *gameShuffles) byLeaderOrder(before []rules.ShuffleCard, rec shufRec, desired []state.ObjID) bool {
+	d := gs.deal
+	if d == nil {
+		return false
+	}
+	byRef := make(map[uint16]state.ObjID, len(before))
+	for _, c := range before {
+		i := int(c.ID)
+		if i < 1 || i > d.nDealt || i > len(d.dealt) {
+			return false
+		}
+		byRef[d.dealt[i-1]] = c.ID
+	}
+	if len(byRef) != len(rec.refs) {
+		return false
+	}
+	for k, old := range rec.perm {
+		id, ok := byRef[rec.refs[old]]
+		if !ok {
+			return false
+		}
+		desired[k] = id
+	}
+	for k, id := range desired {
+		d.dealt[int(id)-1] = rec.refs[k]
 	}
 	return true
 }

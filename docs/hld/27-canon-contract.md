@@ -166,7 +166,7 @@ A parity run compares the **pair stream** of each game: its `D`, `S`, `B`, `E` a
 | `M` payment, `R` shuffle | what the leader did that the follower replays | side data |
 | `O` options, `P` projection bytes, `U` view bytes | verbose detail that names a difference | side data |
 
-An `R` record (`R g k seat len perm`) is one library shuffle the leader made after the deal: `perm[k]` is the old position of the card now at `k` (CR 701.24a). The follower forces the same order and relabels its refs by library position, because gaussian's refs follow slots and a shuffle moves cards between slots ([`canon_chance.rs`](../../crates/gx-bench/examples/xengine/canon_chance.rs), [`canon_chance.go`](../../tools/xengine/gorge-side/files/cmd/enginebench/canon_chance.go)).
+An `R` record (`R g k seat len perm [refs]`) is one library shuffle the leader made after the deal: `perm[k]` is the old position of the card now at `k` (CR 701.24a), and `refs[j]`, when present, is the ref of the card the leader held at old position `j`. An engine may leave a searched card in place or set it aside before the shuffle (CR 701.23a moves nothing), so the follower applies `perm` to the leader's order, found by ref, and not to its own. It relabels its refs by library position, because gaussian's refs follow slots and a shuffle moves cards between slots ([`canon_chance.rs`](../../crates/gx-bench/examples/xengine/canon_chance.rs), [`canon_chance.go`](../../tools/xengine/gorge-side/files/cmd/enginebench/canon_chance.go)).
 
 <details>
 <summary>Full numbers: exclusion reasons, 7 rows</summary>

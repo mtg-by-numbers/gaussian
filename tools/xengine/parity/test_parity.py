@@ -724,7 +724,10 @@ class FollowAndPayFixtures(unittest.TestCase):
         self.assertEqual(game["stream"], plain["games"][0]["stream"])
         empty = parity.parse_trace("a.tsv", self.HEAD + body + "R\t0\t2\t0\t0\t\n")
         self.assertEqual(empty["games"][0]["R"], [("R", 0, 2, 0, ())])
-        for bad in ("R\t0\t1\t1\t3\t2,0,0", "R\t0\t1\t1\t2\t0,1,2", "R\t0\t1\t1\t1\t1",
+        refs = parity.parse_trace("a.tsv", self.HEAD + body + "R\t0\t2\t1\t3\t2,0,1\t30,31,29\n")
+        self.assertEqual(refs["games"][0]["R"], [("R", 0, 2, 1, (2, 0, 1), (30, 31, 29))])
+        for bad in ("R\t0\t1\t1\t3\t2,0,1\t30,31", "R\t0\t1\t1\t3\t2,0,1\t30,31,30",
+                    "R\t0\t1\t1\t3\t2,0,0", "R\t0\t1\t1\t2\t0,1,2", "R\t0\t1\t1\t1\t1",
                     "R\t0\t1\t1\t3"):
             with self.assertRaises(parity.ParseError):
                 parity.parse_trace("a.tsv", self.HEAD + body + bad + "\n")
