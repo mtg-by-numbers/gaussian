@@ -52,12 +52,14 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // modifiers, one for a program with none (one program read).
     // 118.13, 601.2b: likewise for hybrid and Phyrexian pips, read once.
     let prog = cx.env.derive.prog;
-    let more = if cx.env.flex_pips {
-        list_flex(cx, seat, sink, held)
+    // A program with casting records has its own copy too (`castable`), so
+    // one without them lists with every casting-record test compiled out.
+    let more = if cx.env.flex_pips || cx.env.has_casting {
+        list_other(cx, seat, sink, held)
     } else if prog.has_cost_mods() {
-        list_with::<_, _, _, _, true, false>(cx, seat, sink, held)
+        list_with::<_, _, _, _, true, false, false>(cx, seat, sink, held)
     } else {
-        list_with::<_, _, _, _, false, false>(cx, seat, sink, held)
+        list_with::<_, _, _, _, false, false, false>(cx, seat, sink, held)
     };
     match other {
         Some(mut h) if merged => {
@@ -70,20 +72,24 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// [`list`] for a program with hybrid or Phyrexian pips: out of line, so the
-/// ordinary listing is the code it was before they existed.
-#[cold]
+/// [`list`] for a program with hybrid or Phyrexian pips, or with casting
+/// records: out of line, so the ordinary listing is the code it was before
+/// they existed.
 #[inline(never)]
-fn list_flex<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn list_other<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
     held: Option<&mut Held>,
 ) -> bool {
-    if cx.env.derive.prog.has_cost_mods() {
-        list_with::<_, _, _, _, true, true>(cx, seat, sink, held)
-    } else {
-        list_with::<_, _, _, _, false, true>(cx, seat, sink, held)
+    let mods = cx.env.derive.prog.has_cost_mods();
+    match (mods, cx.env.flex_pips, cx.env.has_casting) {
+        (false, false, _) => list_with::<_, _, _, _, false, false, true>(cx, seat, sink, held),
+        (true, false, _) => list_with::<_, _, _, _, true, false, true>(cx, seat, sink, held),
+        (false, true, false) => list_with::<_, _, _, _, false, true, false>(cx, seat, sink, held),
+        (true, true, false) => list_with::<_, _, _, _, true, true, false>(cx, seat, sink, held),
+        (false, true, true) => list_with::<_, _, _, _, false, true, true>(cx, seat, sink, held),
+        (true, true, true) => list_with::<_, _, _, _, true, true, true>(cx, seat, sink, held),
     }
 }
 
@@ -96,6 +102,7 @@ fn list_with<
     C: ChanceSource,
     const MODS: bool,
     const FLEX: bool,
+    const CASTING: bool,
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -123,9 +130,10 @@ fn list_with<
             return false;
         }
         let more = if faced {
-            faces::list_card(cx, seat, slot, sink, &mut memo)
+            faces::list_card::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, slot, sink, &mut memo)
         } else {
-            !castable_in(cx, seat, slot, 0, &mut memo).unwrap_or(false)
+            !castable_in::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, slot, 0, &mut memo)
+                .unwrap_or(false)
                 || sink.push(code(class::CAST, operand(slot, 0, 0)))
         };
         if !more {

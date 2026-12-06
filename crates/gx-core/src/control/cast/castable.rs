@@ -1,7 +1,9 @@
 //! `gx-core::control::cast::castable`: one card's listing test (CR 601.2,
 //! 117.1a, 307.5): the printed checks, timing, targets and a payable total,
-//! inlined into the priority listing (`list_help::list_with`) through
-//! `origin::alt_cast::listed`.
+//! inlined into the priority listing (`list_help::list_with`). A program
+//! with casting records lists through its own copy that also reads them and
+//! falls back to an alternative cost (`origin::alt_cast`); every other
+//! program lists with those tests compiled out.
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
@@ -15,9 +17,13 @@ use super::{
     list_help, locked_total, origin, required_cost, total, turn_bound,
 };
 
-/// [`castable_in`] for a card already read: `at` is its card id and whether
-/// its seat may cast it from where it is (a hand, or an adventure in exile,
-/// CR 716.3d), so a listing reads the slot once per card.
+/// [`castable_in`](super::castable_in) for a card already read: `at` is its
+/// card id and whether its seat may cast it from where it is (a hand, or an
+/// adventure in exile, CR 716.3d), so a listing reads the slot once per card.
+/// `CASTING` is whether the program has casting records: the listing has a
+/// copy for each (`list_help::list_other`), so a program without them runs
+/// [`printed`] with every casting-record test compiled out and a card in hand
+/// pays nothing for them (#2523).
 #[inline(always)]
 pub(super) fn castable_card<
     J: Journal,
@@ -26,6 +32,7 @@ pub(super) fn castable_card<
     C: ChanceSource,
     const MODS: bool,
     const FLEX: bool,
+    const CASTING: bool,
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -34,19 +41,54 @@ pub(super) fn castable_card<
     face: u8,
     memo: &mut Listing<MODS, FLEX>,
 ) -> Result<bool, StepError> {
-    let prog = cx.env.derive.prog;
     let (card, in_hand) = at;
     // 903.8: a commander its owner may cast from the command zone.
     let command = !in_hand && commander::from_command(cx.g, seat, slot);
     // The printed checks and locked total depend only on (card, face) and the
     // board (fixed within a listing), so a second copy in hand reuses the previous
     // answer, before the program read, and re-checks only what its slot can change.
-    if !command
+    let ok = if !command
         && let Some((c, f, ok)) = memo.paid
         && (c, f) == (card, face)
     {
-        return list_help::copy_again(cx, memo, seat, (slot, card, face), ok && in_hand);
+        list_help::copy_again(cx, memo, seat, (slot, card, face), ok && in_hand)?
+    } else {
+        printed::<J, L, G, C, MODS, FLEX, CASTING>(cx, seat, slot, at, face, memo, command)?
+    };
+    // CR 601.2b, 118.9: failing that, the alternative cost's test. The wrong
+    // engine (scoped point `AltCostNotListed`) lists the printed cost only.
+    if ok || !CASTING || gx_state::mutant::on("alt-cost-not-listed") {
+        return Ok(ok);
     }
+    origin::alt_cast::alt_castable(cx, seat, slot, at, face, memo)
+}
+
+/// The printed cast's test for a card no earlier copy answered (CR 601.2,
+/// 117.1a, 307.5); `command` is whether it is cast from the command zone
+/// (CR 903.8). `CASTING` is whether
+/// the program has casting records, the only case in which a turn bound,
+/// a flash-for surcharge or a required cost can apply; without them those
+/// tests and the spell copies they make are not compiled in.
+#[inline(always)]
+fn printed<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+    const CASTING: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    at: (u16, bool),
+    face: u8,
+    memo: &mut Listing<MODS, FLEX>,
+    command: bool,
+) -> Result<bool, StepError> {
+    let prog = cx.env.derive.prog;
+    let (card, in_hand) = at;
     let read = prog.spell(card, face); // read in place; the pricing path copies it
     let Some(spell) = read.as_ref().filter(|_| in_hand || command) else {
         return Ok(false);
@@ -56,8 +98,8 @@ pub(super) fn castable_card<
     // CR 601.3, 117.1a: a face's turn bound refuses the cast until the seat's
     // own turns begun reach it. The `has_casting` flag pays for the record read,
     // after the timing test when that is exact (`turn_bound::late`).
-    let late = cx.env.has_casting && turn_bound::late(cx);
-    if cx.env.has_casting && !late && turn_bound::refuses(cx, memo, seat, (card, face))? {
+    let late = CASTING && turn_bound::late(cx);
+    if CASTING && !late && turn_bound::refuses(cx, memo, seat, (card, face))? {
         return Ok(false);
     }
     // 307.5, 117.1a, 702.8a: sorcery timing unless flash on printed face.
@@ -77,17 +119,17 @@ pub(super) fn castable_card<
     if spell.timing == Timing::Sorcery
         && printed.keywords & gx_view::chars::kw::FLASH == 0
         && !memo.sorcery_ok(cx, seat, (card, face))?
-        && !flash_for::listed(cx, (card, face), spell, &mut ff)
+        && !(CASTING && flash_for::listed(cx, (card, face), spell, &mut ff))
     {
         return Ok(false);
     }
     let spell = ff.as_ref().unwrap_or(spell);
-    if late && turn_bound::refuses(cx, memo, seat, (card, face))? {
+    if CASTING && late && turn_bound::refuses(cx, memo, seat, (card, face))? {
         return Ok(false);
     }
     // CR 601.2b, 118.3, 118.8: a required cost nothing can pay is no cast.
     let mut own = None;
-    if cx.env.has_casting && !required_cost::listed(cx, (seat, slot, face), spell, &mut own)? {
+    if CASTING && !required_cost::listed(cx, (seat, slot, face), spell, &mut own)? {
         return Ok(false);
     }
     let spell = own.as_ref().unwrap_or(spell);

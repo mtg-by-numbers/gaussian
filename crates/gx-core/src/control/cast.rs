@@ -188,13 +188,40 @@ pub fn castable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     slot: u16,
 ) -> Result<bool, StepError> {
+    if cx.env.has_casting {
+        castable_with::<_, _, _, _, true>(cx, seat, slot)
+    } else {
+        castable_with::<_, _, _, _, false>(cx, seat, slot)
+    }
+}
+
+/// [`castable`] for a program with casting records (`CASTING`) or none.
+fn castable_with<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const CASTING: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+) -> Result<bool, StepError> {
     // 601.2f, 118.7: a program with cost modifiers has its own listing.
     let prog = cx.env.derive.prog;
     match (prog.has_cost_mods(), cx.env.flex_pips) {
-        (false, false) => castable_in(cx, seat, slot, 0, &mut Listing::<false, false>::new()),
-        (true, false) => castable_in(cx, seat, slot, 0, &mut Listing::<true, false>::new()),
-        (false, true) => castable_in(cx, seat, slot, 0, &mut Listing::<false, true>::new()),
-        (true, true) => castable_in(cx, seat, slot, 0, &mut Listing::<true, true>::new()),
+        (false, false) => {
+            castable_in::<_, _, _, _, false, false, CASTING>(cx, seat, slot, 0, &mut Listing::new())
+        }
+        (true, false) => {
+            castable_in::<_, _, _, _, true, false, CASTING>(cx, seat, slot, 0, &mut Listing::new())
+        }
+        (false, true) => {
+            castable_in::<_, _, _, _, false, true, CASTING>(cx, seat, slot, 0, &mut Listing::new())
+        }
+        (true, true) => {
+            castable_in::<_, _, _, _, true, true, CASTING>(cx, seat, slot, 0, &mut Listing::new())
+        }
     }
 }
 
@@ -290,6 +317,7 @@ fn castable_in<
     C: ChanceSource,
     const MODS: bool,
     const FLEX: bool,
+    const CASTING: bool,
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -298,7 +326,7 @@ fn castable_in<
     memo: &mut Listing<MODS, FLEX>,
 ) -> Result<bool, StepError> {
     let (card, in_hand, _) = faces::read_card(cx.g, seat, slot);
-    origin::alt_cast::listed(cx, seat, slot, (card, in_hand), face, memo)
+    castable_card::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, slot, (card, in_hand), face, memo)
 }
 
 /// Card types that are never cast (02 type bits): conspiracy, land, phenomenon,

@@ -1308,6 +1308,13 @@ codes, with a count per segment, and is read in their place:
   copy answers before the program read: a refused card at once, and a card the
   listing has found to target players only (`Listing::seats_only`) with no read
   at all (`list_help::copy_again`).
+- **A program with no casting records.** The casting-record tests (a turn bound,
+  a flash-for surcharge, a required cost, the alternative-cost fallback) are
+  compiled out of the listing for such a program: the listing is chosen once
+  per call by the program's `has_casting` fact (`list_help::list_other`), and
+  its per-card test (`cast::castable`) takes a `CASTING` parameter, so a program
+  with records lists through its own copy that reads them. Either answers the
+  same.
 
 ```mermaid
 stateDiagram-v2
