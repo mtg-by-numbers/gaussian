@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="a13b" viewBox="0 0 720 280" width="720" height="280" role="img" aria-label="In a four-seat pod, casting a creature is followed by three opponents' chances to respond, each with a hidden hand and about 3.5 options, before the spell resolves: about 43 lines for one spell. Random four-seat play offered 3.5 options per priority decision, 6.1 per attack pick and 13.8 per choose decision; one decision had 388."><title>Three opponents' decisions stand between a spell and the board</title><style>.a13b text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.a13b .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.a13b .b{font-weight:600;font-size:13px}.a13b .s{font-weight:600}.a13b .wt{fill:#fff;font-size:12px;font-weight:700}.a13b .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.a13b .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.a13b .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.a13b .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.a13b .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.a13b .ah{fill:var(--svg-muted,#5d6570)}.a13b .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.a13b .ar{fill:#c9432c}.a13b .tr{fill:#c9432c;font-size:11px}.a13b .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.a13b .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a13b .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.a13b .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.a13b .c1{fill:#2f6fd6}.a13b .c2{fill:#1f8a4c}.a13b .c3{fill:#b07d00}.a13b .c4{fill:#c9432c}.a13b .c5{fill:var(--svg-fg,#1c2128)}.a13b .g{fill:var(--svg-muted,#5d6570)}.a13b .a{fill:var(--svg-accent,#0b6e69)}.a13b .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.a13b .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.a13b .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a13b .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.a13b .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.a13b .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.a13b .k3{stroke:#b07d00;stroke-width:2;fill:none}.a13b .k4{stroke:#c9432c;stroke-width:2;fill:none}.a13b .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.a13b .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.a13b .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.a13b .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.a13b .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.a13b .h1{stroke:#2f6fd6}.a13b .h2{stroke:#1f8a4c}.a13b .h3{stroke:#b07d00}.a13b .h4{stroke:#c9432c}.a13b .sm{font-size:10px}.a13b .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.a13b text{fill:#dde2e7}.a13b .mu{fill:#9aa3ad}.a13b .st{fill:#1c2126;stroke:#353c43}.a13b .ok{fill:#15302e;stroke:#5ec4bc}.a13b .lv{fill:#33280f}.a13b .q{fill:#33280f}.a13b .ln{stroke:#9aa3ad}.a13b .ah{fill:#9aa3ad}.a13b .axis{stroke:#353c43}.a13b .sep{stroke:#353c43}.a13b .null{stroke:#9aa3ad}.a13b .ci{stroke:#dde2e7}.a13b .c5{fill:#dde2e7}.a13b .g{fill:#9aa3ad}.a13b .a{fill:#5ec4bc}.a13b .gl{fill:#3a424a}.a13b .wt{fill:#fff}.a13b .pl{stroke:#9aa3ad}.a13b .ch{fill:#14181c;stroke:#353c43}.a13b .dl{stroke:#5ec4bc}.a13b .hol{fill:#14181c}.a13b .t1{fill:#1a2a45}.a13b .t2{fill:#16301f}.a13b .t3{fill:#33280f}.a13b .t4{fill:#3a1d17}.a13b .cl{fill:#9aa3ad}}</style>
+<defs><marker id="a13b-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="a13b-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<rect class="ok" x="0" y="30" width="128" height="52" rx="7"/><text class="b" x="10" y="49">I cast a creature</text><text class="mu" x="10" y="65">my priority: the root</text>
+<path class="ln" d="M129 56L147 56" marker-end="url(#a13b-a)"/>
+<rect class="st" x="148" y="30" width="128" height="52" rx="7"/><text class="b" x="158" y="49">A may respond</text><text class="mu" x="158" y="65">hand hidden</text>
+<rect class="q" x="232" y="56" width="12" height="17" rx="2"/>
+<text class="cl" x="238" y="69" text-anchor="middle">?</text>
+<rect class="q" x="245" y="56" width="12" height="17" rx="2"/>
+<text class="cl" x="251" y="69" text-anchor="middle">?</text>
+<rect class="q" x="258" y="56" width="12" height="17" rx="2"/>
+<text class="cl" x="264" y="69" text-anchor="middle">?</text>
+<path class="ln" d="M212.0 83L176.0 133" stroke-dasharray="3 3"/>
+<circle class="g" cx="176.0" cy="133.0" r="3"/>
+<path class="k1" d="M212.0 83L200.0 133"/>
+<circle class="c1" cx="200.0" cy="133.0" r="3.5"/>
+<path class="ln" d="M212.0 83L224.0 133" stroke-dasharray="3 3"/>
+<circle class="g" cx="224.0" cy="133.0" r="3"/>
+<path class="ln" d="M212.0 83L248.0 133" stroke-dasharray="3 3"/>
+<circle class="g" cx="248.0" cy="133.0" r="3"/>
+<text class="mu" x="212" y="152" text-anchor="middle">about 3.5 options</text>
+<path class="ln" d="M277 56L295 56" marker-end="url(#a13b-a)"/>
+<rect class="st" x="296" y="30" width="128" height="52" rx="7"/><text class="b" x="306" y="49">B may respond</text><text class="mu" x="306" y="65">hand hidden</text>
+<rect class="q" x="380" y="56" width="12" height="17" rx="2"/>
+<text class="cl" x="386" y="69" text-anchor="middle">?</text>
+<rect class="q" x="393" y="56" width="12" height="17" rx="2"/>
+<text class="cl" x="399" y="69" text-anchor="middle">?</text>
+<rect class="q" x="406" y="56" width="12" height="17" rx="2"/>
+<text class="cl" x="412" y="69" text-anchor="middle">?</text>
+<path class="ln" d="M360.0 83L324.0 133" stroke-dasharray="3 3"/>
+<circle class="g" cx="324.0" cy="133.0" r="3"/>
+<path class="k1" d="M360.0 83L348.0 133"/>
+<circle class="c1" cx="348.0" cy="133.0" r="3.5"/>
+<path class="ln" d="M360.0 83L372.0 133" stroke-dasharray="3 3"/>
+<circle class="g" cx="372.0" cy="133.0" r="3"/>
+<path class="ln" d="M360.0 83L396.0 133" stroke-dasharray="3 3"/>
+<circle class="g" cx="396.0" cy="133.0" r="3"/>
+<text class="mu" x="360" y="152" text-anchor="middle">about 3.5 options</text>
+<path class="ln" d="M425 56L443 56" marker-end="url(#a13b-a)"/>
+<rect class="st" x="444" y="30" width="128" height="52" rx="7"/><text class="b" x="454" y="49">C may respond</text><text class="mu" x="454" y="65">hand hidden</text>
+<rect class="q" x="528" y="56" width="12" height="17" rx="2"/>
+<text class="cl" x="534" y="69" text-anchor="middle">?</text>
+<rect class="q" x="541" y="56" width="12" height="17" rx="2"/>
+<text class="cl" x="547" y="69" text-anchor="middle">?</text>
+<rect class="q" x="554" y="56" width="12" height="17" rx="2"/>
+<text class="cl" x="560" y="69" text-anchor="middle">?</text>
+<path class="ln" d="M508.0 83L472.0 133" stroke-dasharray="3 3"/>
+<circle class="g" cx="472.0" cy="133.0" r="3"/>
+<path class="k1" d="M508.0 83L496.0 133"/>
+<circle class="c1" cx="496.0" cy="133.0" r="3.5"/>
+<path class="ln" d="M508.0 83L520.0 133" stroke-dasharray="3 3"/>
+<circle class="g" cx="520.0" cy="133.0" r="3"/>
+<path class="ln" d="M508.0 83L544.0 133" stroke-dasharray="3 3"/>
+<circle class="g" cx="544.0" cy="133.0" r="3"/>
+<text class="mu" x="508" y="152" text-anchor="middle">about 3.5 options</text>
+<path class="ln" d="M573 56L591 56" marker-end="url(#a13b-a)"/>
+<rect class="st" x="592" y="30" width="128" height="52" rx="7"/><text class="b" x="602" y="49">It resolves</text><text class="mu" x="602" y="65">my next decision</text>
+<text class="b" x="0" y="16">One spell, four seats: a spell resolves only after every seat passes in a row</text>
+<rect class="st" x="0" y="180" width="720" height="92" rx="7"/>
+<text class="s" x="14" y="202">Three hidden-hand decisions before the board changes:</text>
+<text x="14" y="222">3.5 x 3.5 x 3.5 = about 43 lines, for one spell.</text>
+<text class="mu" x="14" y="242">Random four-seat play offered 3.5 options per priority decision, 6.1 per attack pick and</text>
+<text class="mu" x="14" y="257">13.8 per &quot;choose&quot; (dirac, measured at 2872018f7b); one decision has been seen with 388.</text>
+</svg>
