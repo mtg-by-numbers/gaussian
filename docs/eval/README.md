@@ -109,5 +109,5 @@ run printed:
 
 ```sh
 python3 tools/eval/core_seconds.py --json target/eval/cost.json -- \
-  target/release/examples/pair --candidate search-tree-25 --field hbot --seeds 1..50 --commit SHA
+  target/release/pair --candidate search-tree-25 --field hbot --seeds 1..50 --commit SHA
 ```

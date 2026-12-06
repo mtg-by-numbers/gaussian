@@ -6,6 +6,16 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish = false
+# The drivers are binaries (`cargo build --bins`, a Bazel `rust_binary` each), kept under examples/.
+autoexamples = false
+
+[[bin]]
+name = "pair"
+path = "examples/pair.rs"
+
+[[bin]]
+name = "leaf_screen"
+path = "examples/leaf_screen/main.rs"
 
 [dependencies]
 # The `Policy` trait a bot implements and the one call every driver makes.

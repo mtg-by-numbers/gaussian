@@ -1,4 +1,4 @@
-load("@rules_rust//rust:defs.bzl", "rust_library")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
 load("//tools/build:card_data.bzl", "ORACLE", "gx_census")
 load("//tools/build:tests.bzl", "gx_tests")
 
@@ -21,6 +21,22 @@ rust_library(
     srcs = glob(["src/**/*.rs"]),
     compile_data = glob(["src/**"], exclude = ["src/**/*.rs"], allow_empty = True),
     deps = DEPS,
+    visibility = ["//visibility:public"],
+)
+
+# The eval panel's drivers (`cargo run -p gx-run --bin pair|leaf_screen`).
+rust_binary(
+    name = "pair",
+    srcs = ["examples/pair.rs"],
+    deps = [":gx_run"] + DEPS,
+    visibility = ["//visibility:public"],
+)
+
+rust_binary(
+    name = "leaf_screen",
+    srcs = glob(["examples/leaf_screen/*.rs"]),
+    crate_root = "examples/leaf_screen/main.rs",
+    deps = [":gx_run"] + DEPS,
     visibility = ["//visibility:public"],
 )
 
