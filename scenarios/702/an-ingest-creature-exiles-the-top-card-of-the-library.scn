@@ -1,0 +1,28 @@
+# A creature with ingest dealing combat damage to a player makes that player
+# exile the top card of their library (CR 702.115, 702.115a). The stand-in
+# spells the keyword out as its triggered ability.
+scenario an-ingest-creature-exiles-the-top-card-of-the-library
+cites 702.115 702.115a
+source cr-rule 702.115a
+seats 2
+format duel
+tag combat keyword trigger
+def "Mind Drinker" creature 2/2 triggered combat-damage this "TAKE_TOP s0, ctx.event_a, #1; FOR_EACH_IN r1, s0, #4; EXILE r1; NEXT #1; RET"
+
+[setup]
+card p1 battlefield "Mind Drinker" as @drinker
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" as @top
+card p2 library "Filler Card" x 4
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @drinker p2
+p1 pass-to p1 main2
+
+[expect]
+life p2 18
+zone @top exile
+count p2 library 4

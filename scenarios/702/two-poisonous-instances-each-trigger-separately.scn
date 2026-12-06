@@ -1,0 +1,37 @@
+# A creature with poisonous 1 and poisonous 2 has two instances; each triggers
+# separately on combat damage to a player, so that player gets 3 poison
+# counters in all from two triggers (CR 702.70b).
+scenario two-poisonous-instances-each-trigger-separately
+cites 702.70b
+source cr-rule 702.70b
+seats 2
+format duel
+tag combat keyword trigger
+def "Venom Stalker" creature 2/2 triggered combat-damage this "ADD_COUNTERS ctx.event_a, #1, #1; RET" triggered combat-damage this "ADD_COUNTERS ctx.event_a, #1, #2; RET"
+
+[setup]
+card p1 battlefield "Venom Stalker" as @stalker
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @stalker p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass-to p1 main2
+
+[expect]
+life p2 18
+poison p2 3
+events TriggerPend 2

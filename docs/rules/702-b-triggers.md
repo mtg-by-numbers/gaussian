@@ -99,9 +99,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.112a | Renown: combat damage to a player, if not renowned, N counters and renowned | `gx-view::trig_index` entry on `DamageDealt` (combat, player) | `index` | follows; gx unbuilt |
 | 702.112b | Renown: the renowned designation | `DESIGNATION` renowned; cleared by a zone change (new object) | `event` | follows; gx unbuilt |
 | 702.112c | Renown: instances trigger separately; only the first does anything | keyword `independent`: one trigger per instance; intervening if rechecked at resolution | `compile` | follows; gx unbuilt |
-| 702.115 | Ingest: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |
-| 702.115a | Ingest: combat damage to a player exiles their top card | `gx-view::trig_index` entry on `DamageDealt` (combat, player) | `index` | follows; gx unbuilt |
-| 702.115b | Ingest: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows; gx unbuilt |
+| 702.115 | Ingest: group title | `gx-compile::keyword` trigger template: scenario `an-ingest-creature-exiles-the-top-card-of-the-library`, mutant `DamageTriggersNeverListed` (`rules_scn_702_trig_b`) | `compile` | partial: no `gx-front` lowering emits it, hand-written def scenarios only; gx follows |
+| 702.115a | Ingest: combat damage to a player exiles their top card | `gx-view::trig_index` entry on `DamageDealt` (combat, player): scenario `an-ingest-creature-exiles-the-top-card-of-the-library`, mutant `DamageTriggersNeverListed` (`rules_scn_702_trig_b`) | `index` | partial: no `gx-front` lowering emits it, hand-written def scenarios only; gx follows |
+| 702.115b | Ingest: instances trigger separately | keyword `independent`: one trigger per instance: scenario `two-ingest-instances-each-trigger-separately`, mutant `OnlyFirstInstanceTriggers` (`rules_scn_702_trig_b`) | `compile` | partial: no `gx-front` lowering emits it, hand-written def scenarios only; gx follows |
 | 702.116 | Myriad: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |
 | 702.116a | Myriad: token copies attacking each other opponent; exiled at end of combat | `gx-view::trig_index` entry on `DeclareAttacker`; `gx-core::control::combat` add attacker; delayed trigger | `index` | follows; gx unbuilt |
 | 702.116b | Myriad: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows; gx unbuilt |
@@ -110,7 +110,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.121b | Melee: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows; gx unbuilt |
 | 702.123 | Fabricate: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |
 | 702.123a | Fabricate: N counters or N Servos on entry | `gx-view::trig_index` entry on self entering; `gx-core::control::choose`; lowered by `gx-front::lower::mech::kw3` (the choice while the permanent is on the battlefield, the Servos alone once it is gone): scenario `a-real-fabricate-creature-takes-counters-or-servos`, mutants `FabricateAlwaysCounters`, `FabricateChoiceWhenGone` (`cr_compile_kw2a`) | `index` | follows; gx follows (1 scn) |
-| 702.123b | Fabricate: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows; gx unbuilt |
+| 702.123b | Fabricate: instances trigger separately | keyword `independent`: one trigger per instance: scenario `two-fabricate-instances-each-trigger-separately`, mutant `OnlyFirstInstanceTriggers` (`rules_scn_702_trig_b`) | `compile` | partial: no `gx-front` lowering emits it, hand-written def scenarios only; gx follows |
 | 702.130 | Afflict: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |
 | 702.130a | Afflict: becomes blocked, defending player loses N | `gx-view::trig_index` entry on `DeclareBlocker` | `index` | follows; gx unbuilt |
 | 702.130b | Afflict: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows; gx unbuilt |
@@ -120,7 +120,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.134c | Mentor: "mentors" triggers on that ability resolving with that target | `gx-state::event` `Act` (mentored) (source, target) | `event` | follows; gx unbuilt |
 | 702.135 | Afterlife: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |
 | 702.135a | Afterlife: dies, N flying Spirit tokens | `gx-view::trig_index` entry on `ZoneMove` battlefield to graveyard, LKI; the flying Spirit tokens lowered by `gx-front::lower::mech`: scenario `a-dying-afterlife-creature-leaves-flying-spirits`, mutant `AfterlifeTokenNoFlying` (`cr_compile_kw2b`) | `index` | follows; gx unproven |
-| 702.135b | Afterlife: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows; gx unproven |
+| 702.135b | Afterlife: instances trigger separately | keyword `independent`: one trigger per instance: scenario `two-afterlife-instances-each-trigger-separately`, mutant `OnlyFirstInstanceTriggers` (`rules_scn_702_trig_b`) | `compile` | partial: no `gx-front` lowering emits it, hand-written def scenarios only; gx follows |
 | 702.144 | Demonstrate: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |
 | 702.144a | Demonstrate: on cast, optionally copy, then an opponent copies | `gx-view::trig_index` entry on `Cast` of self; `COPY_STACK_OBJECT` op ([11](../hld/11-copy-faces.md)) | `index` | follows; gx unbuilt |
 | 702.149 | Training: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |

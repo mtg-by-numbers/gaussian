@@ -7,6 +7,7 @@ groups! {
     eng_title_c::EngTitleC + HOMES + SCOPED + POINTS,
     cr_compile_d::CrCompileD + HOMES + SCOPED,
     eng_title_d::EngTitleD + HOMES + SCOPED + POINTS,
+    rules_scn_702_trig_b::RulesScn702TrigB + HOMES + SCOPED + POINTS,
     life::Life + SCOPED,
     moves::Moves + HOMES,
     start::Start,

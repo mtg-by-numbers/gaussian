@@ -90,6 +90,12 @@ fn add_trigger(
     src: u32,
     si: usize,
 ) -> Result<(), DeriveError> {
+    // Engine points (CR 508.1, 510.3a): attack and damage triggers are unlisted.
+    if (t.on == gx_prog::spell::On::Damage && gx_state::mutant::on("damage-trigger-unlisted"))
+        || (t.on == gx_prog::spell::On::Attacks && gx_state::mutant::on("attack-trigger-unlisted"))
+    {
+        return Ok(());
+    }
     let (mut e, zq) = program_entry(t, src);
     if prog.trigger_batch(t.effect.routine) {
         e.flags |= flags::BATCH;
@@ -216,6 +222,10 @@ fn add_program_triggers(
         let Some(t) = prog.trigger(card, face, k) else {
             break;
         };
+        // Engine point (CR 113.2c, 603.2): a card lists only its first trigger.
+        if k > 0 && gx_state::mutant::on("second-instance-trigger-unlisted") {
+            continue;
+        }
         if zones && (prog.trigger_zone(card, face, k) == GRAVEYARD) != yard {
             continue;
         }

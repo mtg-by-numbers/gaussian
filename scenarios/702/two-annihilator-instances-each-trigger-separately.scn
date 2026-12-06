@@ -1,0 +1,52 @@
+# A creature with two instances of annihilator 1 has two triggers when it
+# attacks; the defending player sacrifices a permanent for each, so both of
+# their artifacts go (CR 702.86b). The stand-in spells each instance out as an
+# attack trigger.
+scenario two-annihilator-instances-each-trigger-separately
+cites 702.86b
+source cr-rule 702.86b
+seats 2
+format duel
+tag combat keyword trigger
+def "Ruin Titan" creature 2/2 triggered attacks this "LOAD r1, #255; CHOOSE_OBJ r0, #0, r1; MOVE_SET s0, #3, #2; RET" filter "artifact opponent-controls" triggered attacks this "LOAD r1, #255; CHOOSE_OBJ r0, #0, r1; MOVE_SET s0, #3, #2; RET" filter "artifact opponent-controls"
+def "Old Relic" artifact
+
+[setup]
+card p1 battlefield "Ruin Titan" as @titan
+card p2 battlefield "Old Relic" as @relic
+card p2 battlefield "Old Relic" as @relic2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @titan p2
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @relic
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @relic2
+
+[expect]
+zone @relic graveyard
+zone @relic2 graveyard
+zone @titan battlefield

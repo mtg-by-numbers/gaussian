@@ -1,0 +1,38 @@
+# A permanent with two instances of fabricate has two triggers when it enters;
+# each puts its own counter on it, so the creature carries two +1/+1 counters
+# (CR 702.123, 702.123b). The stand-in spells each instance out as an enters
+# trigger that takes the counters option.
+scenario two-fabricate-instances-each-trigger-separately
+cites 702.123 702.123b
+source cr-rule 702.123b
+seats 2
+format duel
+tag keyword trigger counter
+def "Forge Drone" creature 1/1 cost {0} triggered enters this "ADD_COUNTERS ctx.self, #1, #1; RET" triggered enters this "ADD_COUNTERS ctx.self, #1, #1; RET"
+
+[setup]
+card p1 hand "Forge Drone" as @drone
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @drone
+p1 pass
+p2 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @drone battlefield
+events TriggerPend 2
+stats @drone 3 3

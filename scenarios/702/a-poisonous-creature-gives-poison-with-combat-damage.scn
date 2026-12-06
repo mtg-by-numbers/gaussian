@@ -1,0 +1,28 @@
+# A creature with poisonous 2 dealing combat damage to a player causes that
+# player to get 2 poison counters, as well as losing life for the damage
+# (CR 702.70, 702.70a). The stand-in spells the keyword out as its triggered
+# ability.
+scenario a-poisonous-creature-gives-poison-with-combat-damage
+cites 702.70 702.70a
+source cr-rule 702.70a
+seats 2
+format duel
+tag combat keyword trigger
+def "Venom Stalker" creature 2/2 triggered combat-damage this "ADD_COUNTERS ctx.event_a, #1, #2; RET"
+
+[setup]
+card p1 battlefield "Venom Stalker" as @stalker
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @stalker p2
+p1 pass-to p1 main2
+
+[expect]
+life p2 18
+poison p2 2
+events TriggerPend 1
