@@ -177,7 +177,9 @@ cargo run --release -p gx-run --example pair -- \
 Each seed is played four times, the seat order turned one place each time, so every arm
 plays every seat on the same deal. Each arm gets the two lines above (win share and place
 against 0.25 and 2.5, then block spread, t interval and detectable), and `--seq DELTA` gives
-each arm its own verdict, the run stopping once every arm has one. The report,
+each arm its own verdict, the run stopping once every arm has one. Every number of that read
+is a flag, today's value its default (`--seq-alpha`, `--seq-beta`, `--seq-start`, `--seq-cap`,
+`--seq-bounds wald|trunc` with `--seq-accept` and `--seq-cut`; the usage text). The report,
 `target/pair/seats-<W>-<X>-<Y>-<Z>-<A>-<B>.json`, has `"kind": "seats"` and one entry per arm
 under `arms`, with its win share at each seat in `by_seat`. One name four times checks the
 pairing, as `--self-check` does. `--candidate` and `--field` work as before and cannot be
