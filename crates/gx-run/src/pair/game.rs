@@ -32,6 +32,7 @@ use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::store::n4;
 
 use crate::pair::arm::{Arm, Pos};
+use crate::pair::record::Tape;
 
 /// The store the four-seat layout is built for.
 pub type St = n4::Store;
@@ -452,10 +453,41 @@ pub fn play(
     arms: &mut [Box<dyn Arm + '_>; N],
     cap: u64,
 ) -> Result<Played, String> {
+    play_on(t, seed, arms, cap, None)
+}
+
+/// [`play`], and with `tape` each choice, each turn boundary and the end
+/// written down (`pair --record`); the tape only reads the store.
+pub fn play_on(
+    t: &Tables,
+    seed: u64,
+    arms: &mut [Box<dyn Arm + '_>; N],
+    cap: u64,
+    mut tape: Option<&mut Tape>,
+) -> Result<Played, String> {
     for (s, a) in arms.iter_mut().enumerate() {
         a.reset(seed, s as u8);
     }
     let mut live = Live::begin(t, seed)?;
+    if let Some(tp) = tape.as_deref_mut() {
+        tp.after(&live.g, 0);
+    }
+    let r = steps(t, seed, arms, cap, &mut live, tape.as_deref_mut());
+    if let Some(tp) = tape {
+        tp.end(&live.g);
+    }
+    r.map(|()| live.played())
+}
+
+/// [`play_on`]'s loop.
+fn steps(
+    t: &Tables,
+    seed: u64,
+    arms: &mut [Box<dyn Arm + '_>; N],
+    cap: u64,
+    live: &mut Live,
+    mut tape: Option<&mut Tape>,
+) -> Result<(), String> {
     while live.decisions < cap {
         let codes = live.codes(t);
         if codes.is_empty() {
@@ -466,9 +498,16 @@ pub fn play(
         }
         let seat = usize::from(live.dec.answerer);
         let i = live.ask(t, seed, &mut *arms[seat], &codes);
-        if !live.apply(t, i)? {
+        if let Some(tp) = tape.as_deref_mut() {
+            tp.choice(i);
+        }
+        let more = live.apply(t, i)?;
+        if let Some(tp) = tape.as_deref_mut() {
+            tp.after(&live.g, live.decisions);
+        }
+        if !more {
             break;
         }
     }
-    Ok(live.played())
+    Ok(())
 }

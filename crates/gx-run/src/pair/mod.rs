@@ -47,6 +47,7 @@ pub mod arm;
 pub mod clair_arm;
 pub mod game;
 mod json;
+pub mod record;
 pub mod search_arm;
 mod seats;
 mod seq;
@@ -91,6 +92,8 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
                     (runs/README.md, \"Search seat roles and layers\")
   --report qgap     after the cost row, each tree arm's root Q-gap (best minus
                     chosen), chosen visit share and Q span (report only)
+  --record DIR      every game as a gxgame/1 frame in DIR/<result stem>.gxgame
+                    (a path under target/; off by default)
 
 SETTINGS of the sequential read (report only; with --seats each arm's, the run
 stopping once every arm has a verdict), each as its flag or as its key in the
@@ -126,6 +129,8 @@ struct Args {
     seats: Option<[String; N]>,
     /// `--report qgap`: print each tree arm's root Q-gap histograms.
     qgap: bool,
+    /// `--record DIR`: where the run's game record goes.
+    record: Option<PathBuf>,
 }
 
 impl Args {
@@ -144,10 +149,7 @@ impl Args {
                 self.candidate, self.field, self.seeds.0, self.seeds.1
             )),
         };
-        if !path
-            .components()
-            .any(|c| c.as_os_str() == std::ffi::OsStr::new("target"))
-        {
+        if !under_target(&path) {
             return Err(format!(
                 "--out {}: a result file lives under target/ (a result is never committed)",
                 path.display()
@@ -155,6 +157,35 @@ impl Args {
         }
         Ok(path)
     }
+
+    /// `--record DIR`'s writer over `t`, `arms` the listed arms' labels;
+    /// `None` without the flag. The file is the result file's stem in DIR.
+    fn recorder(
+        &self,
+        t: &game::Tables,
+        arms: [String; N],
+    ) -> Result<Option<record::Writer>, String> {
+        let Some(dir) = &self.record else {
+            return Ok(None);
+        };
+        let out = self.out_path()?;
+        let stem = out.file_stem().unwrap_or_default().to_string_lossy();
+        let path = dir.join(format!("{stem}.gxgame"));
+        if !under_target(&path) {
+            return Err(format!(
+                "--record {}: a record lives under target/ (a record is never committed)",
+                dir.display()
+            ));
+        }
+        let h = record::header(t, &self.commit, arms, self.cap);
+        record::Writer::create(&path, &h).map(Some)
+    }
+}
+
+/// `path` has a `target` component.
+fn under_target(path: &Path) -> bool {
+    path.components()
+        .any(|c| c.as_os_str() == std::ffi::OsStr::new("target"))
 }
 
 /// `A..B` or `A..=B`, both ends included.
@@ -201,6 +232,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
     let mut seats = None;
     let mut defaults = None;
     let mut qgap = false;
+    let mut record = None;
     let mut settings = seq::rule::Given::default();
     let mut i = 0;
     while i < args.len() {
@@ -221,6 +253,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--out" => out = Some(PathBuf::from(value)),
             "--defaults" => defaults = Some(value.clone()),
             "--lists" => lists = Some(PathBuf::from(value)),
+            "--record" => record = Some(PathBuf::from(value)),
             "--self-check" => self_check = Some(value.clone()),
             "--seats" => seats = Some(parse_seats(value)?),
             "--report" => match value.as_str() {
@@ -285,6 +318,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
         rule: read.source,
         seats,
         qgap,
+        record,
     })
 }
 
@@ -301,7 +335,12 @@ struct Row {
 }
 
 /// Every game of the schedule.
-fn schedule(policies: &Policies, a: &Args, t: &game::Tables) -> Result<Vec<Row>, String> {
+fn schedule(
+    policies: &Policies,
+    a: &Args,
+    t: &game::Tables,
+    mut w: Option<&mut record::Writer>,
+) -> Result<Vec<Row>, String> {
     let mut rows = Vec::with_capacity(((a.seeds.1 - a.seeds.0 + 1) as usize) * ROTATIONS);
     for seed in a.seeds.0..=a.seeds.1 {
         for rotation in 0..ROTATIONS {
@@ -316,7 +355,7 @@ fn schedule(policies: &Policies, a: &Args, t: &game::Tables) -> Result<Vec<Row>,
                     &t.facts,
                 )?,
             };
-            match game::play(t, seed, &mut arms, a.cap) {
+            match record::play(t, seed, rotation, &mut arms, a.cap, w.as_deref_mut()) {
                 Ok(played) => {
                     let share = stats::shares(&played)[rotation];
                     let place = stats::places(&played)[rotation];
@@ -415,7 +454,8 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String>
     let field = arm::arm(policies, &a.field, &t.book, &t.facts)?
         .name()
         .to_owned();
-    let rows = schedule(policies, a, &t)?;
+    let mut w = a.recorder(&t, [&candidate, &field, &field, &field].map(String::clone))?;
+    let rows = schedule(policies, a, &t, w.as_mut())?;
     let (win_seeds, place_seeds) = (series(&rows, a, |r| r.share), series(&rows, a, |r| r.place));
     let (win_blocks, place_blocks) = (stats::flat(&win_seeds), stats::flat(&place_seeds));
     let win_share = stats::estimate(&win_blocks, 0.25);
@@ -489,6 +529,9 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String>
     }
     if a.qgap {
         println!("{}", search_arm::qgap::report());
+    }
+    if let Some(w) = w {
+        println!("{}", w.finish()?);
     }
     if a.self_check.is_some() {
         self_check(&rows, a, win_share, place)?;

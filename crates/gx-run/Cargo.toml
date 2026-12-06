@@ -33,6 +33,10 @@ gx-front = { path = "../gx-front" }
 gx-search = { path = "../gx-search" }
 gx-view = { path = "../gx-view" }
 gx-prog = { path = "../gx-prog" }
+# `pair --record`: the `gxgame/1` format, and the state blob whose hash marks
+# each turn boundary.
+gx-log = { path = "../gx-log" }
+gx-blob = { path = "../gx-blob" }
 # `pair --rule FILE`: the sequential read's settings as a TOML `[rule]` table,
 # read by the same parser as the run files (`gx-bench`'s `play`).
 toml = "0.8"

@@ -13,6 +13,8 @@ DEPS = [
     "//crates/gx-search:gx_search",
     "//crates/gx-view:gx_view",
     "//crates/gx-prog:gx_prog",
+    "//crates/gx-log:gx_log",
+    "//crates/gx-blob:gx_blob",
     "@crates//:toml",
 ]
 
@@ -50,8 +52,8 @@ gx_census(
 
 gx_tests(
     lib = ":gx_run",
-    card_data = ["botkit", "outside_bot", "seat_fair"],
-    census_data = ["botkit", "outside_bot", "seat_fair"],
+    card_data = ["botkit", "game_record", "outside_bot", "seat_fair"],
+    census_data = ["botkit", "game_record", "outside_bot", "seat_fair"],
     oracle = ORACLE,
     deps = DEPS,
 )

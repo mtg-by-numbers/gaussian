@@ -21,7 +21,7 @@ use super::game::{self, N, Played};
 use super::json::{self, ArmRow, Decks, SeatsReport};
 use super::stats::{self, Estimate};
 use super::{Args, ROTATIONS, arm, detail, side, span};
-use crate::pair::{search_arm, seq};
+use crate::pair::{record, search_arm, seq};
 
 /// The seat of the arm listed `listed`-th in rotation `rotation`.
 pub(super) fn seat_of(listed: usize, rotation: usize) -> usize {
@@ -52,22 +52,24 @@ fn seed_games(
     t: &game::Tables,
     seed: u64,
     out: &mut Vec<Game>,
+    mut w: Option<&mut record::Writer>,
 ) -> Result<(), String> {
     for rotation in 0..ROTATIONS {
         let at: [&str; N] = core::array::from_fn(|s| names[listed_at(s, rotation)].as_str());
         let mut arms = arm::seated(policies, at, &t.book, &t.facts)?;
-        let (played, share, place) = match game::play(t, seed, &mut arms, a.cap) {
-            Ok(p) => {
-                let (sh, pl) = (stats::shares(&p), stats::places(&p));
-                let share = core::array::from_fn(|i| sh[seat_of(i, rotation)]);
-                let place = core::array::from_fn(|i| pl[seat_of(i, rotation)]);
-                (Some(p), share, place)
-            }
-            Err(why) => {
-                eprintln!("pair: seed {seed} rotation {rotation}: excluded, {why}");
-                (None, [0.0; N], [0.0; N])
-            }
-        };
+        let (played, share, place) =
+            match record::play(t, seed, rotation, &mut arms, a.cap, w.as_deref_mut()) {
+                Ok(p) => {
+                    let (sh, pl) = (stats::shares(&p), stats::places(&p));
+                    let share = core::array::from_fn(|i| sh[seat_of(i, rotation)]);
+                    let place = core::array::from_fn(|i| pl[seat_of(i, rotation)]);
+                    (Some(p), share, place)
+                }
+                Err(why) => {
+                    eprintln!("pair: seed {seed} rotation {rotation}: excluded, {why}");
+                    (None, [0.0; N], [0.0; N])
+                }
+            };
         out.push(Game {
             seed,
             rotation,
@@ -85,11 +87,12 @@ fn schedule(
     a: &Args,
     names: &[String; N],
     t: &game::Tables,
+    mut w: Option<&mut record::Writer>,
 ) -> Result<Vec<Game>, String> {
     let seeds = (a.seeds.1 - a.seeds.0 + 1) as usize;
     let mut games = Vec::with_capacity(seeds * ROTATIONS);
     for seed in a.seeds.0..=a.seeds.1 {
-        seed_games(policies, a, names, t, seed, &mut games)?;
+        seed_games(policies, a, names, t, seed, &mut games, w.as_deref_mut())?;
         if let Some(delta) = a.seq {
             let decided = (0..N).all(|i| {
                 let (win, place) = (
@@ -173,7 +176,9 @@ pub(super) fn execute(
                 .to_owned(),
         );
     }
-    let games = schedule(policies, a, names, &t)?;
+    let listed: [String; N] = core::array::from_fn(|i| labels[i].clone());
+    let mut w = a.recorder(&t, listed)?;
+    let games = schedule(policies, a, names, &t, w.as_mut())?;
     let arms: Vec<ArmRow> = labels
         .into_iter()
         .enumerate()
@@ -211,6 +216,9 @@ pub(super) fn execute(
     }
     if a.qgap {
         println!("{}", search_arm::qgap::report());
+    }
+    if let Some(w) = w {
+        println!("{}", w.finish()?);
     }
     if names.iter().all(|n| *n == names[0]) {
         self_check(&games, a, &names[0], &arms)?;
