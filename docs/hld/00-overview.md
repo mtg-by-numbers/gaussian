@@ -154,7 +154,7 @@ not listed here does not exist.
 | `gx-blob` | `schema`, `codec`, `diff` | the canonical state blob | `table` |
 | | `canon` | canonical order (CIx) by colour refinement | `table` |
 | | `redact` | a blob to a seat blob | `view` |
-| `gx-log` | `log`, `replay` | event logs, replays | `event` |
+| `gx-log` | `log`, `replay`, `game` | event logs, replays; `game`: the `gxgame/1` decision record, one file per run and one checked frame per game (seed, a choice index per decision, the state blob's hash at each turn boundary, the result; identity in the header) | `event` |
 | `gx-encode` | `schema`, `encoder`, `view`, `registry`, `rows`, `kit` | encoders by name and schema hash: the seat view they read and `FullView`, its clairvoyant form, the registry, the reference `rows/1`, the conformance kit ([22](22-encoders.md)) | `view`, `check` |
 | | `vocab` | proposed, not built: the card vocabulary, a named and hashed table from a card key to a token (0 unknown, 1 outside the list) built from a run's Oracle ids, so a seat's statistics over cards mean the same at every table ([blog 24](../blog/24-one-interface-for-nets.md)) | `table` |
 | `gx-policy` | `seed`, `draw`, `first`, `random`, `replay`, `fixed`, `heuristic`, `registry`, `mode`, `clairvoyant`, `obs` | the `Policy` trait a bot implements, the seeded draw, the baseline policies and their registry; the clairvoyant trait over `gx-encode`'s `FullView` and the view mode; generic observability sinks and trace v2 records ([26](26-policies.md)) | `decision` |
