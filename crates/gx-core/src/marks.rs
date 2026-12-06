@@ -177,6 +177,10 @@ pub mod routine {
     /// per rad counter at the beginning of the seat's precombat main phase,
     /// then lose 1 life and remove a rad counter per nonland milled.
     pub const RAD_MILL: u16 = 0x7F37;
+    /// The "until" return of a real card's exile (CR 610.3, 610.3c): the
+    /// object the delayed record names returns under its owner's control,
+    /// run by `control::trigger::until` (`until::UNTIL_RETURN_OPS`).
+    pub const UNTIL_RETURN: u16 = 0x7F3C;
     /// The Siege defeat trigger (CR 310.12b).
     pub const SIEGE_DEFEAT: u16 = 0x7F40;
     /// The madness trigger (CR 702.35a): its owner may cast the exiled card
@@ -207,6 +211,7 @@ pub mod routine {
         (FLANKING_DEBUFF, FLANKING_DEBUFF, "FLANKING_DEBUFF"),
         (UNEARTH_EXILE, UNEARTH_EXILE, "UNEARTH_EXILE"),
         (RAD_MILL, RAD_MILL, "RAD_MILL"),
+        (UNTIL_RETURN, UNTIL_RETURN, "UNTIL_RETURN"),
         (SIEGE_DEFEAT, SIEGE_DEFEAT, "SIEGE_DEFEAT"),
         (MADNESS, MADNESS, "MADNESS"),
         (COST_KEY, COST_KEY, "COST_KEY"),

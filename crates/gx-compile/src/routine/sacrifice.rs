@@ -274,6 +274,10 @@ pub(super) struct ThisWay {
     /// Each recorded move: (effect index, set register, the pc after its
     /// `MOVE_SET`).
     moves: Vec<(usize, u8, usize)>,
+    /// Bit `k` set: effect `k` is an exile a later return reads (`until::mask`).
+    pub(super) returns: u8,
+    /// Bit `k` set: `until::exile` compiled effect `k` with its return.
+    pub(super) returned: u8,
 }
 
 impl ThisWay {
@@ -281,8 +285,14 @@ impl ThisWay {
     pub(super) fn new(b: &Body) -> ThisWay {
         ThisWay {
             reads: targets::this_way_mask(b),
+            returns: super::until::mask(b),
             ..ThisWay::default()
         }
+    }
+
+    /// Whether a later return reads the exile of the effect being compiled.
+    pub(super) fn returns(&self) -> bool {
+        self.at < 8 && self.returns & (1 << self.at) != 0
     }
 
     /// Whether a later instruction reads the move of the effect being compiled.

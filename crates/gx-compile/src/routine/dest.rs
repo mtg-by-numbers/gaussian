@@ -24,6 +24,22 @@ use gx_ir::filter::{ObjSet, PlayerRef, Zone};
 /// `exec::codes::position::FROM_TOP`); the low seven bits hold `n - 1`.
 const FROM_TOP: u16 = 0x80;
 
+/// Compiles `Move(s, d)`: an exile a later return reads is
+/// [`super::until::exile`]'s; any other is `d`'s op on each object.
+pub(super) fn line(
+    s: &ObjSet,
+    d: Destination,
+    alone: bool,
+    c: &mut Compiled,
+    t: &mut super::Text<'_>,
+) -> Result<(), Refusal> {
+    if t.this_way.returns() {
+        return super::until::exile(s, d, c, t);
+    }
+    let op = move_op(d, c)?;
+    super::each_obj(s, alone, true, t, c, |o| op.replace("{o}", o))
+}
+
 /// The routine text of a move to `d`, `{o}` standing for the moved object.
 pub(super) fn move_op(d: Destination, c: &mut Compiled) -> Result<String, Refusal> {
     Ok(match d {

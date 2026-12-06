@@ -1,0 +1,55 @@
+# A real enchantment (Oracle id f28b21a6-f7ce-437a-8c5b-0423cb55cefb): "When
+# this enters, exile target nonland permanent an opponent controls until this
+# leaves the battlefield." Four seats. It is destroyed while its enters
+# trigger waits on the stack: the specified event happened after the ability
+# triggered and before it resolves, so p2's creature (Oracle id
+# 52e439d0-a263-4d53-9ae3-fa1f8aa8293e) does not move at all (CR 610.3b).
+scenario a-real-exile-until-this-leaves-exiles-nothing-once-it-left
+cites 610.3b
+source cr-rule 610.3b
+seats 4
+format commander
+tag effect delayed multiplayer oracle
+def "Warding Lamp" oracle f28b21a6-f7ce-437a-8c5b-0423cb55cefb
+def "Fire Pup" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 hand "Warding Lamp" as @lamp
+mana p1 {2}{W}
+card p2 battlefield "Fire Pup" as @pup
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @lamp
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @lamp battlefield
+decision p1 choose
+
+[actions]
+p1 choose target @pup
+p3 op DESTROY @lamp
+
+[expect]
+zone @lamp graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @pup battlefield
+controller @pup p2
+count p1 stack 0
