@@ -648,6 +648,9 @@ func (c *canonGame) play(pool *bench.SparePool) {
 		// Needs gorge's rules.Config.CombatDivisionOrder (branch xe/r4-division-order).
 		cfg.CombatDivisionOrder = c.divisionBefore
 	}
+	// CR 510.1c: the attacker's controller always divides; gorge's default cap
+	// of 128 options would assign a larger division itself.
+	cfg.MaxDivisionOptions = maxDivisionOptions
 	c.e = c.newEngine(cfg)
 	panicked := false
 	func() {
