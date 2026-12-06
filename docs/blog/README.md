@@ -1,45 +1,52 @@
 # Articles
 
-Twenty-six articles for readers outside the project, in three sections. The first argues
-for the design against the alternatives; the second is how the code gets built; the third
-explains parts of the engine, and each of those will move into its design doc.
+Twenty-seven articles for readers outside the project, in four sections. The first argues
+for the design against the alternatives; the second is how the bots are built: search, what
+a position is worth, and nets; the third is how the code gets built; the fourth explains
+parts of the engine, and each of those will move into its design doc.
 
 ## Why this design
 
 1. [Lessons from gorge and dirac](01-gorge-lessons.md): what an earlier engine did the hard way, and the decision and check each lesson became.
 2. [Why effects are routines](04-effects-are-routines.md): which abilities become data and which become programs, against four other engines.
-3. [How a search looks ahead](13-search-primer.md): a primer on tree search for a four-seat pod, hidden cards, budgets and depth, read from gorge.
-4. [Copy, undo or play it out](09-search-copy-undo-playout.md): what a search step costs each way, measured, and what that means for self-play.
-5. [What gorge's search taught us](14-search-lessons-and-direction.md): the primer's open questions answered, four-seat depth and cost measured, and where gx-search goes.
-6. [What a search remembers, and how it pays](15-search-memory-and-payment.md): a position cache tested before it is built, payment plans as search edges, and edge keys for look-alike objects.
-7. [What makes the search fast](17-search-knobs.md): every knob of gx-search, its value on main, the measurement that set it, and what was rejected.
-8. [What a position is worth](25-belief-signals-mixing.md): what today's leaf gets wrong, a ladder of small stages with a panel that shows whether the search is converging, and the signals, belief and mixing that follow.
-9. [How players and bots talk to an engine](19-engine-interface-differences.md): a survey of engine interfaces, and how the harness bridges gaussian and gorge decision by decision.
-10. [One interface for many nets](24-one-interface-for-nets.md): three learned players read side by side, what can be carried over, and the encoder, model and evaluator contract a private net plugs into.
-11. [Intents in, views out](10-wire-protocol-and-clients.md): why a client sends only listed option ids, and what that leaves a client to do.
-12. [From server to service](12-from-reference-server-to-service.md): why a stored game is its setup and answers, and what that buys a service.
+3. [How players and bots talk to an engine](19-engine-interface-differences.md): a survey of engine interfaces, and how the harness bridges gaussian and gorge decision by decision.
+4. [Intents in, views out](10-wire-protocol-and-clients.md): why a client sends only listed option ids, and what that leaves a client to do.
+5. [From server to service](12-from-reference-server-to-service.md): why a stored game is its setup and answers, and what that buys a service.
+
+## Bot development
+
+How a bot looks ahead, what a position is worth, and how a net plugs in.
+
+6. [How a search looks ahead](13-search-primer.md): a primer on tree search for a four-seat pod, hidden cards, budgets and depth, read from gorge.
+7. [Copy, undo or play it out](09-search-copy-undo-playout.md): what a search step costs each way, measured, and what that means for self-play.
+8. [What gorge's search taught us](14-search-lessons-and-direction.md): the primer's open questions answered, four-seat depth and cost measured, and where gx-search goes.
+9. [What a search remembers, and how it pays](15-search-memory-and-payment.md): a position cache tested before it is built, payment plans as search edges, and edge keys for look-alike objects.
+10. [What makes the search fast](17-search-knobs.md): every knob of gx-search, its value on main, the measurement that set it, and what was rejected.
+11. [What a position is worth](25-belief-signals-mixing.md): what today's leaf gets wrong, a ladder of small stages with a panel that shows whether the search is converging, and the signals, belief and mixing that follow.
+12. [One interface for many nets](24-one-interface-for-nets.md): three learned players read side by side, what can be carried over, and the encoder, model and evaluator contract a private net plugs into.
+13. [One turn ahead](26-one-turn-ahead.md): how far a simulation gets at three budgets, what the search assumes about hidden cards, what scoring a leaf two turns out is worth, and the loops and the hang that measuring it found.
 
 ## How it is built
 
-13. [Building with agents](08-building-with-agents.md): the loop of briefs, gates, reviews and fix-forward, and what broke.
-14. [Cheaper decisions, same games](23-cheaper-decisions.md): what was changed to make a decision cost fewer instructions, why each change leaves every game exactly as it was, and the options still open.
+14. [Building with agents](08-building-with-agents.md): the loop of briefs, gates, reviews and fix-forward, and what broke.
+15. [Cheaper decisions, same games](23-cheaper-decisions.md): what was changed to make a decision cost fewer instructions, why each change leaves every game exactly as it was, and the options still open.
 
 ## How it works
 
 These explain one part each and will move into the design doc named.
 
-15. [The crate map](00-series-map.md): the crates, build time against run time, one transition ([overview](../hld/00-overview.md)).
-16. [From Oracle text to bytes](02-oracle-text-to-bytes.md): the front end, one invented card end to end ([program and filters](../hld/02-ir-program-filters.md)).
-17. [What it lowers to](03-what-it-lowers-to.md): the program's records, ops and filters ([program and filters](../hld/02-ir-program-filters.md)).
-18. [One door](05-one-door.md): the store, `emit`, undo marks and the log ([store](../hld/01-store-identity-zones.md), [events](../hld/03-events-journal.md)).
-19. [Frames, not call stacks](06-frames.md): the control stack and resumable decisions ([control stack](../hld/04-control-stack.md)).
-20. [Proving the rules](07-proving-the-rules.md): scenarios, the CR ledger and the static gate ([scenarios](../hld/16-scenarios.md), [compliance](../compliance.md)).
-21. [A reference server](11-anatomy-of-a-reference-server.md): the server's pieces and one answer through the code ([wire protocol](../hld/17-wire-protocol.md)).
-22. [Filters](16-filters.md): how the engine checks "target creature an opponent controls" and its kin, what a check costs, why 120 cards are refused, and the three-phase plan ([program and filters](../hld/02-ir-program-filters.md)).
-23. [How a filter is lowered](21-lowering-a-filter.md): one filter from card text to the compiled inline record, stage by stage, and what each stage refuses.
-24. [Cards with more than one face](18-card-layouts.md): transform, modal, Adventure, split, sagas, rooms and kin: which face shows in each zone, and what is on main versus designed.
-25. [Continuous effects](20-layers-copy-grants.md): the layers, copy effects and granted abilities, traced through one object ([layers](../hld/06-layers.md), [copy and faces](../hld/11-copy-faces.md)).
-26. [What happened this turn](22-history.md): where the engine keeps turn history, what it costs, when it clears and how a condition reads it.
+16. [The crate map](00-series-map.md): the crates, build time against run time, one transition ([overview](../hld/00-overview.md)).
+17. [From Oracle text to bytes](02-oracle-text-to-bytes.md): the front end, one invented card end to end ([program and filters](../hld/02-ir-program-filters.md)).
+18. [What it lowers to](03-what-it-lowers-to.md): the program's records, ops and filters ([program and filters](../hld/02-ir-program-filters.md)).
+19. [One door](05-one-door.md): the store, `emit`, undo marks and the log ([store](../hld/01-store-identity-zones.md), [events](../hld/03-events-journal.md)).
+20. [Frames, not call stacks](06-frames.md): the control stack and resumable decisions ([control stack](../hld/04-control-stack.md)).
+21. [Proving the rules](07-proving-the-rules.md): scenarios, the CR ledger and the static gate ([scenarios](../hld/16-scenarios.md), [compliance](../compliance.md)).
+22. [A reference server](11-anatomy-of-a-reference-server.md): the server's pieces and one answer through the code ([wire protocol](../hld/17-wire-protocol.md)).
+23. [Filters](16-filters.md): how the engine checks "target creature an opponent controls" and its kin, what a check costs, why 120 cards are refused, and the three-phase plan ([program and filters](../hld/02-ir-program-filters.md)).
+24. [How a filter is lowered](21-lowering-a-filter.md): one filter from card text to the compiled inline record, stage by stage, and what each stage refuses.
+25. [Cards with more than one face](18-card-layouts.md): transform, modal, Adventure, split, sagas, rooms and kin: which face shows in each zone, and what is on main versus designed.
+26. [Continuous effects](20-layers-copy-grants.md): the layers, copy effects and granted abilities, traced through one object ([layers](../hld/06-layers.md), [copy and faces](../hld/11-copy-faces.md)).
+27. [What happened this turn](22-history.md): where the engine keeps turn history, what it costs, when it clears and how a condition reads it.
 
 Articles link gaussian's docs and gorge's source at pinned commits, so a link shows the
 text the article was written against; numbers in them are as of those commits.
