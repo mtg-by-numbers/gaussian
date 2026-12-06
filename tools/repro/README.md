@@ -3,7 +3,7 @@
 One command per question, each ending with one verdict line, none over ten minutes.
 Output lands under `.spike/repro/` in the worktree (gitignored); built binaries under
 `~/.cache/gaussian/repro/<short sha>-<profile>/` with a `manifest.tsv`. Cargo runs at `nice -n 19`,
-`CARGO_BUILD_JOBS=4`. Every verb but `build` uses the manifest of the current HEAD and
+the job budget (`GX_JOBS`, else `CARGO_BUILD_JOBS`, else the default in `tools/lib/jobs.sh`). Every verb but `build` uses the manifest of the current HEAD and
 builds it first when it is missing.
 
 | Verb | Question | Verdict line |

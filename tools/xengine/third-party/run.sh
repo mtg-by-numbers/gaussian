@@ -38,11 +38,14 @@ stage_driver() {
 CLONE=$(readlink -m "${1:?clone dir}"); OUT=$(readlink -m "${2:?out dir}")
 CORE=${3:-$(( $(nproc) - 3 ))}; RUNS=${4:-5}; GAMES=${5:-256}
 export PATH="$HOME/.cargo/bin:$PATH"
+# shellcheck source=tools/lib/jobs.sh
+. "$(dirname "$0")/../../lib/jobs.sh"
 mkdir -p "$OUT"
 [ -d "$CLONE/.git" ] || git clone --depth 1 "$THIRD_PARTY_URL" "$CLONE"
 git -C "$CLONE" rev-parse HEAD > "$OUT/commit.txt"
 if [ -n "${THIRD_PARTY_EXAMPLES:-}" ]; then stage_driver; fi
-export CARGO_HOME="${CARGO_HOME:-$CLONE.cargo-home}" CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-8}"
+CARGO_BUILD_JOBS=$(gx_jobs)
+export CARGO_HOME="${CARGO_HOME:-$CLONE.cargo-home}" CARGO_BUILD_JOBS
 # The engine's cards crate overflows rustc's default stack in LLVM; a larger one is needed.
 export RUST_MIN_STACK="${RUST_MIN_STACK:-536870912}"
 (cd "$CLONE" && nice -n 19 cargo build --release --locked -p "$THIRD_PARTY_PKG")

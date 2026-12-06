@@ -43,9 +43,14 @@ def default_dir(sha=None, profile="fast"):
     return os.path.join(CACHE, f"{sha or head_sha()}-{profile}")
 
 
+def job_budget():
+    lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "jobs.sh")
+    return sh(["bash", "-c", '. "$1" && gx_jobs', "_", lib], capture_output=True).stdout.strip()
+
+
 def cargo(args, **kw):
     cb = os.path.expanduser("~/.cargo/bin")
-    env = dict(os.environ, PATH=os.environ["PATH"] + os.pathsep + cb, CARGO_BUILD_JOBS=os.environ.get("CARGO_BUILD_JOBS", "4"))
+    env = dict(os.environ, PATH=os.environ["PATH"] + os.pathsep + cb, CARGO_BUILD_JOBS=job_budget())
     return sh(["nice", "-n", "19", "cargo"] + args, env=env, **kw)
 
 

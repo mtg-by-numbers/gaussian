@@ -11,7 +11,7 @@ and writes the parity trace or perf-mode rolling hash.
 ## Build
 
 ```sh
-nice -n 19 env CARGO_BUILD_JOBS=8 cargo build -p gx-bench --examples --profile fast
+nice -n 19 env CARGO_BUILD_JOBS="$(. tools/lib/jobs.sh; gx_jobs)" cargo build -p gx-bench --examples --profile fast
 # binary: target/fast/examples/xengine
 ```
 
