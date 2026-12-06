@@ -24,7 +24,7 @@ mod apnap;
 mod counters;
 mod damage_amount;
 mod entering;
-mod lifelink;
+pub(crate) mod lifelink;
 mod numbering;
 mod phase1;
 mod protection;

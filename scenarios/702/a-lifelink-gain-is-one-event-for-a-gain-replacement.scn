@@ -1,0 +1,51 @@
+# A lifelink source that deals damage to two creatures at once causes one life
+# gain event of the total (CR 702.15e, 510.2), so a replacement of "you gain
+# life" applies once to the total, not once to each creature's share: "gain
+# that much plus 1" turns a gain of 2 into 3, not into 4 (CR 614.1).
+scenario a-lifelink-gain-is-one-event-for-a-gain-replacement
+cites 702.15e 614.1
+source cr-rule 702.15e
+seats 4
+format commander
+tag combat keyword damage replacement multiplayer
+def "Hill Leech" creature 2/2 keywords lifelink
+def "Gate Pup" creature 1/1
+
+[setup]
+card p1 battlefield "Stub Gain Plus One"
+card p1 battlefield "Hill Leech" as @leech
+card p2 battlefield "Gate Pup" as @a
+card p2 battlefield "Gate Pup" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @leech p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @a @leech
+p2 block @b @leech
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose damage
+
+[actions]
+p1 choose 1
+
+[expect]
+count p2 graveyard 2
+life p1 43
+events GainLife 1
