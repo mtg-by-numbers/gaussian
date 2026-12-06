@@ -1,0 +1,38 @@
+# A real creature with an enters-the-battlefield trigger: "Mill four cards. Put
+# all Elf cards milled this way into your hand." p1's top four cards hold an
+# Elf creature card and a land card; another Elf card is already in p1's
+# graveyard. Only the Elf card milled this way moves to p1's hand (CR 608.2c,
+# 400.7j, 701.17a); the milled land card and the earlier graveyard Elf stay in
+# the graveyard.
+scenario a-real-mill-returns-only-matching-milled-cards
+cites 701.17a
+source cr-rule 701.17a
+seats 2
+format duel
+tag trigger mill graveyard oracle
+def "Stub Keeper" oracle 77c97dad-17cc-4a28-a48b-907c044d9034
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Stub Keeper" as @keeper
+card p1 graveyard "Stub Keeper" as @old
+card p1 library "Stub Keeper" as @milled_elf
+card p1 library "Plain Forest" as @milled_land
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 5
+mana p1 {5}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @keeper
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @milled_elf hand
+zone @milled_land graveyard
+zone @old graveyard
+count p1 library 4
