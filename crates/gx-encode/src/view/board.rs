@@ -5,12 +5,12 @@
 
 use gx_core::control::combat;
 use gx_state::event::EmitStore;
-use gx_state::event::emit::combat_role;
+use gx_state::event::emit::{combat_at, combat_role};
 use gx_state::store::d01_store_identity_zones::{Seat, Slot};
 use gx_state::store::d04_control_stack::TurnPlan;
 use gx_state::store::d06_layers::ChEntry;
 use gx_state::store::d08_triggers::Pending;
-use gx_state::store::d10_combat::Combatant;
+use gx_state::store::d10_combat::{BlockPair, Combatant};
 use gx_state::store::{ObjRef, resolve};
 use gx_state::zone::{self, ZoneHeader};
 use gx_view::chars;
@@ -41,6 +41,12 @@ pub struct Board<'a> {
     pub(super) chars: Option<View<'a>>,
     combatants: &'a [Combatant],
     rows: usize,
+    /// The block pairs in use (10 "Combat table"), and the stack objects'
+    /// targets pool (05 "Targets"): what [`super::SeatView::blocks`] and
+    /// [`super::SeatView::stack_targets`] read.
+    block_pairs: &'a [BlockPair],
+    pairs: usize,
+    targets: &'a [ObjRef],
 }
 
 impl<'a> Board<'a> {
@@ -68,6 +74,12 @@ impl<'a> Board<'a> {
             chars,
             combatants: r.combatants,
             rows: combat::rows(&*r.combat),
+            pairs: usize::from(u16::from_le_bytes([
+                r.combat.get(combat_at::N_PAIRS).copied().unwrap_or(0),
+                r.combat.get(combat_at::N_PAIRS + 1).copied().unwrap_or(0),
+            ])),
+            block_pairs: r.block_pairs,
+            targets: r.targets,
         }
     }
 
@@ -107,6 +119,37 @@ impl<'a> Board<'a> {
             return None;
         }
         resolve(self.slots, ObjRef::from_u32(c.obj))
+    }
+
+    /// The combat table's rows in use, live and removed (a removed row is
+    /// zero: no role, no object).
+    pub(super) fn combat_rows(&self) -> &'a [Combatant] {
+        self.combatants.get(..self.rows).unwrap_or(self.combatants)
+    }
+
+    /// The block pairs in use; a pair whose blocker left combat holds no
+    /// blocker row (CR 509.1h: its attacker stays blocked).
+    pub(super) fn block_pairs(&self) -> &'a [BlockPair] {
+        self.block_pairs
+            .get(..self.pairs)
+            .unwrap_or(self.block_pairs)
+    }
+
+    /// The live object of combat row `row`, when the row is in use and has one.
+    pub(super) fn combat_slot(&self, row: u16) -> Option<u16> {
+        let c = self.combat_rows().get(usize::from(row))?;
+        resolve(self.slots, ObjRef::from_u32(c.obj))
+    }
+
+    /// The targets run of the stack object in `slot` (slot `targets_at`):
+    /// its entries in target order, empty when it has none.
+    pub(super) fn target_run(&self, slot: u16) -> &'a [ObjRef] {
+        let run = self
+            .slots
+            .get(usize::from(slot))
+            .and_then(|s| gx_state::event::stack_word::run(s.targets_at));
+        run.and_then(|(first, n)| self.targets.get(first..first + n))
+            .unwrap_or(&[])
     }
 
     pub(super) fn seat(&self, s: usize) -> Option<&'a Seat> {

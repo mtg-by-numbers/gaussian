@@ -92,6 +92,15 @@ so objects are named only by their position in the seat's list. Seats are relati
 
 A block option also names the attacker it blocks, as a list position in the view's `Act::attacker` field only; the encoded option rows do not carry it.
 
+A seat view also reads, through `attacks`, `blocks`, `stack_targets` and `stack_index`, each
+attacker and what it attacks (a seat, a planeswalker or battle, or nothing once that left
+combat, CR 506.4c, 508.1b), each block (509.1a), each stack object's targets in order
+(601.2c) and an object's stack index (0 the top, 405.2). These relations are public (declared
+or announced to every seat) and read the store through the view's naming only; `tests/relations.rs` checks them against the store on real games and under
+the kit's permutation. One store fact they cannot split: the targets pool holds a target of
+seat 0 and an optional target left unchosen as the same word (`ObjRef::NONE`), so both read as
+seat 0.
+
 A `CHOOSE` operand means what the frame that posed the decision lists, so the view reads
 that frame's kind once per decision (`Pending::frame`) and decodes every action by it.
 Every object operand uses one convention — slot + 16 (`gx_core::legal::operand::OBJECT_BASE`,
