@@ -23,6 +23,7 @@ Lanes also run the cheap ones from [`../orch/preflight.sh`](../orch/preflight.sh
 | `test_times.py` | hard on the pull request, report in the merge group | a test that timed out, or took over 60% of its Bazel timeout |
 | `mutants_report.py` | report | summarises a `cargo-mutants` run for `report.sh` |
 | `report.sh` | report | coverage, mutants, advisories: prints, never fails (the `report` workflow) |
+| `headroom.py` | report | lists the `.rs` files within 50 lines of the 750-line cap, and those over it (`--cap`, `--margin`, `--json`); also `report.sh headroom` |
 | `fixtures.sh` | hard | proves each check above can fail, over `fixtures/` |
 | `tools.sh` | — | fetches the pinned shellcheck, cargo-deny and cargo-machete |
 

@@ -2,7 +2,7 @@
 # Report-only static checks: they print and never fail. Not part of tools/gate.sh;
 # CI runs them in the `report` job (.github/workflows/report.yml), not a required check.
 #
-#   tools/static/report.sh [coverage|mutants|mutants-sweep|advisories|all]   # default: all
+#   tools/static/report.sh [coverage|mutants|mutants-sweep|advisories|headroom|all]   # default: all
 #
 #   coverage       cargo-llvm-cov over the workspace's tests, lines covered per crate
 #   mutants        cargo-mutants over core crate changes since the merge base with
@@ -12,6 +12,7 @@
 #                  crates/gx-view/src, shard K/N derived from HEAD's committer date
 #                  (N=${MUTANTS_SWEEP_SHARDS:-48}), judged by `gx-scenario --test real`
 #   advisories     cargo-deny's advisory database (needs the network)
+#   headroom       tracked .rs files within 50 lines of the 750-line cap, and those over it
 #
 # REPORT_DIFF=FILE gives mutants a diff to use instead of asking git for one;
 # REPORT_HEAD_TIME=EPOCH overrides HEAD's committer timestamp for mutants-sweep;
@@ -291,18 +292,25 @@ advisories() {
 	cargo deny --log-level error --config "$PWD/deny.toml" check advisories && echo "advisories: none"
 }
 
+headroom() {
+	echo "== headroom [tier: report]"
+	python3 -I tools/static/headroom.py || true
+}
+
 [ -n "${REPORT_NO_TOOLS:-}" ] || tools/static/tools.sh report || echo "report: a report tool is missing; its section may fail"
 case "${1:-all}" in
 coverage) coverage ;;
 mutants) mutants ;;
 mutants-sweep) mutants_sweep ;;
 advisories) advisories ;;
+headroom) headroom ;;
 all)
 	coverage
 	mutants
 	advisories
+	headroom
 	;;
-*) echo "usage: tools/static/report.sh [coverage|mutants|mutants-sweep|advisories|all]" ;;
+*) echo "usage: tools/static/report.sh [coverage|mutants|mutants-sweep|advisories|headroom|all]" ;;
 esac
 echo "report: done (report-only; never fails)"
 exit 0
