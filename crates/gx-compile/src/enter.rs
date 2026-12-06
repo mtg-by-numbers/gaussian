@@ -55,6 +55,23 @@ pub struct Rows {
     /// [`gx_prog::enter::flags::CHOOSE_TYPE`], `CHOOSE_COLOUR` or
     /// `CHOOSE_WORD`; at most one choice per face.
     pub choose: Option<Choose>,
+    /// It has an echo trigger ([`is_echo`]): its echo is due whenever it
+    /// comes under a player's control (CR 702.30a,
+    /// [`gx_prog::enter::flags::ECHO`]).
+    pub echo: bool,
+}
+
+/// Whether a triggered ability's body is an echo trigger (its leading
+/// intervening "if" is `Cond::EchoDue`), so its face enters with
+/// [`gx_prog::enter::flags::ECHO`] (CR 702.30a). A wrong compile (test-only
+/// toggle) never sets the flag.
+pub fn is_echo(b: &gx_ir::effect::Body) -> bool {
+    matches!(
+        b.effects.first(),
+        Some(gx_ir::effect::Effect::Intervening(
+            gx_ir::flow::Cond::EchoDue
+        ))
+    ) && !crate::toggle::on("echo-entry-flag-dropped")
 }
 
 impl Rows {
@@ -74,6 +91,7 @@ impl Rows {
             (self.tapped, flags::TAPPED),
             (x0, flags::X0),
             (x1, flags::X1),
+            (self.echo, flags::ECHO),
         ] {
             if on {
                 f |= bit;

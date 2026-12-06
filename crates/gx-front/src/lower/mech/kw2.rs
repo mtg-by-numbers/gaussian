@@ -1,13 +1,15 @@
 //! Wrong-compile branches for keyword lowerings
 //! (`gx_front::toggle`, test-only): Afterlife (CR 702.135a), Soulshift
 //! (CR 702.46a), Living weapon (CR 702.92a), Prowess (CR 702.108a)
-//! and Reinforce (CR 702.77a).
+//! and Reinforce (CR 702.77a); and in [`echo`] the echo lowering (CR 702.30a).
 
 use crate::toggle;
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
 use gx_ir::keyword::Keyword;
 use gx_ir::tokens::CreateTokens;
+
+pub(super) mod echo;
 
 /// The abilities of an Afterlife Spirit token: flying (CR 702.135a); the
 /// wrong compile makes the token without it.
