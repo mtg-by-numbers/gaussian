@@ -54,9 +54,6 @@ GENERATED = (
     "docs/hld/spec/bench-manifest.json",
     "docs/bench/*",
     "docs/blog/*",
-    # tools/bench/article_charts.py writes the wire-protocol page's answer block and figure
-    "docs/hld/17-wire-protocol.md",
-    "docs/hld/img/17-answer.svg",
     # the analytics snapshot writes the page, its charts and the roadmap's figures after the row
     "docs/analytics.md",
     "docs/img/analytics-*.svg",

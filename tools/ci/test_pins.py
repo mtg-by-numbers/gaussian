@@ -67,7 +67,7 @@ class CombinedPatch(unittest.TestCase):
     PATCH = [CENSUS, "crates/gx-compile/tests/census.counts", BASELINE,
              "docs/hld/spec/bench-manifest.json", "docs/bench/README.md", "docs/bench/methods.md",
              "docs/bench/img/transition.svg", "docs/blog/09-search-copy-undo-playout.md",
-             "docs/hld/17-wire-protocol.md", "docs/blog/img/09-depth.svg"]
+             "docs/blog/11-anatomy-of-a-reference-server.md", "docs/blog/img/09-depth.svg"]
 
     def test_is_pins_only(self):
         self.assertEqual(pins.problems(self.PATCH), [])
