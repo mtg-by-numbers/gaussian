@@ -71,6 +71,7 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
             [--cap N] [--out PATH] [--lists DIR] [--standins true] [--seq DELTA] [--tried K]
        pair --self-check NAME --seeds A..B --commit SHA
             [--cap N] [--out PATH] [--lists DIR]
+       each form also takes [--defaults K=V;...]
 
   --candidate NAME  the arm the scores are about
   --field NAME      the arm in the other three seats
@@ -88,7 +89,9 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
                     0.25 and stop at the first verdict (report only); with
                     --seats each arm's, stopping once every arm has one
   --tried K         the arms tried in this family; tightens --seq's accept bound
-  --self-check NAME run NAME against itself and check the pairing";
+  --self-check NAME run NAME against itself and check the pairing
+  --defaults K=V;.. keys every search arm reads before its own [K=V;...] block
+                    (runs/README.md, \"Search seat roles and layers\")";
 
 /// The parsed arguments.
 struct Args {
@@ -183,6 +186,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
     let mut tried = 1u32;
     let mut standins = false;
     let mut seats = None;
+    let mut defaults = None;
     let mut i = 0;
     while i < args.len() {
         let flag = args[i].as_str();
@@ -200,6 +204,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
                     .map_err(|_| format!("--cap {value}: not a count"))?
             }
             "--out" => out = Some(PathBuf::from(value)),
+            "--defaults" => defaults = Some(value.clone()),
             "--lists" => lists = Some(PathBuf::from(value)),
             "--self-check" => self_check = Some(value.clone()),
             "--seats" => seats = Some(parse_seats(value)?),
@@ -232,6 +237,12 @@ fn parse(args: &[String]) -> Result<Args, String> {
     }
     let commit = commit.ok_or_else(|| format!("--commit SHA is required\n{USAGE}"))?;
     let seeds = seeds.ok_or_else(|| format!("--seeds A..B is required\n{USAGE}"))?;
+    let keyed = |n: String| search_arm::with_defaults(&n, defaults.as_deref());
+    let (candidate, field) = (candidate.map(keyed), field.map(keyed));
+    let (self_check, seats) = (
+        self_check.map(keyed),
+        seats.map(|s: [String; N]| s.map(keyed)),
+    );
     if seats.is_some() && (candidate.is_some() || field.is_some() || self_check.is_some()) {
         return Err("--seats names every seat; no --candidate, --field or --self-check".to_owned());
     }

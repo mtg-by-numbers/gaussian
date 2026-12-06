@@ -100,6 +100,33 @@ pub enum Value {
     Row(Vec<i64>),
 }
 
+impl Value {
+    /// A value written as text, as in `search[k=v;...]`: `true` or `false`,
+    /// an integer, a decimal, a row of integers joined by dots
+    /// (`1.2.3.1.-2`, as a label writes it), else a word.
+    pub fn of_text(t: &str) -> Value {
+        match t {
+            "true" => return Value::Bool(true),
+            "false" => return Value::Bool(false),
+            _ => {}
+        }
+        if let Ok(n) = t.parse() {
+            return Value::Int(n);
+        }
+        if let Ok(x) = t.parse() {
+            return Value::Decimal(x);
+        }
+        match t
+            .split('.')
+            .map(str::parse)
+            .collect::<Result<Vec<i64>, _>>()
+        {
+            Ok(row) if row.len() > 2 => Value::Row(row),
+            _ => Value::Word(t.to_owned()),
+        }
+    }
+}
+
 impl fmt::Display for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

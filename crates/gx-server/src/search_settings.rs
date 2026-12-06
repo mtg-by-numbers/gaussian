@@ -2,16 +2,16 @@
 //! its seat kind and checked against the table's caps.
 //!
 //! A table seats a search seat by kind: `search` for the defaults, or
-//! `search[k=v;k=v]` with the run file's `[seat.search]` keys and ranges
-//! (`crates/gx-bench/examples/play/search.rs`, "Search settings" in
-//! `runs/README.md`): `strategy` (`tree` or `flat`), `walk` (`hbot` or
+//! `search[k=v;k=v]`, each key read through the one key table every driver
+//! reads ([`gx_search::seat::keys`], "Search settings" in `runs/README.md`),
+//! with its ranges: `strategy` (`tree` or `flat`), `walk` (`hbot` or
 //! `heuristic`, [`Walk`]), `sims`, `worlds`,
 //! `max_steps`, `limit`, `cpuct`, `tt`, `edge_state`, `opponent_nodes`,
-//! `opponent_limit`, `skip_pass`. `cpuct` is read as a decimal and converted
-//! to the Q16 `u32` the tree reads, as that file does with
-//! [`gx_search::tree::node::ONE`]. A key whose feature is not built yet is
-//! reserved, as it is there: it is read, and any value but its default is
-//! refused, so a table never asks for something it does not get.
+//! `opponent_limit`, `skip_pass`, and the seat's `lists` (`exact` only). A key
+//! whose feature is not built yet is reserved, as it is there: it is read,
+//! and any value but its default is refused, so a table never asks for
+//! something it does not get; `payment_plans` and `prior_top_k` are held at
+//! their defaults here.
 //!
 //! The server's caps bound what a table may ask for ([`SearchCaps`]): a
 //! value above one is refused by name (`sims 128 is above this server's
@@ -22,8 +22,8 @@
 //! Design: [18-production-service.md](../../../docs/hld/18-production-service.md),
 //! [17-wire-protocol.md](../../../docs/hld/17-wire-protocol.md).
 
+use gx_search::seat::keys::{self, Section, Settings, State, Value};
 use gx_search::sim::{Config, MAX_CANDIDATES};
-use gx_search::tree::node::ONE;
 
 /// Which searcher a search seat runs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -157,174 +157,115 @@ impl Default for SearchCaps {
     }
 }
 
-/// A reserved key at a value other than its default: `(key, value, default)`.
-fn reserved<T: PartialEq + core::fmt::Display>(
-    key: &str,
-    got: T,
-    default: T,
-) -> Result<(), String> {
-    if got == default {
-        return Ok(());
+/// The keys a hosted seat builds: the run file's, less its leaf and the knobs
+/// a table never needed (`leaf_settle`, `leaf_weights`,
+/// `stop_early`, `diverge_siblings`, `widen_visits`, refused by name). Every
+/// reserved key of the table is read, as in the run file.
+const BUILT: [&str; 12] = [
+    "strategy",
+    "walk",
+    "sims",
+    "worlds",
+    "max_steps",
+    "limit",
+    "cpuct",
+    "tt",
+    "edge_state",
+    "opponent_nodes",
+    "opponent_limit",
+    "skip_pass",
+];
+
+/// Built in the run file and held at their defaults here.
+const HELD: [&str; 2] = ["payment_plans", "prior_top_k"];
+
+/// A value above this server's cap, named before its range is checked.
+fn capped(key: &str, v: &Value, caps: &SearchCaps) -> Result<(), String> {
+    let top = match key {
+        "sims" => caps.sims_max,
+        "max_steps" => caps.steps_max,
+        "limit" => u32::from(caps.limit_max.min(MAX_CANDIDATES as u8)),
+        _ => return Ok(()),
+    };
+    match *v {
+        Value::Int(n) if n > i64::from(top) => {
+            Err(format!("{key} {n} is above this server's {top}"))
+        }
+        Value::Int(0) if key == "limit" => Err(format!("`limit` is 1..={top}")),
+        _ => Ok(()),
     }
-    Err(format!(
-        "`{key}` = {got} is not built yet; only {default} is accepted (runs/README.md, \"Search settings\")"
-    ))
 }
 
-/// A decimal number of a key.
-fn number<T: core::str::FromStr>(key: &str, got: &str) -> Result<T, String> {
-    got.parse()
-        .map_err(|_| format!("`{key}` = {got:?} is not a number"))
-}
-
-/// The integer of a key.
-fn integer(key: &str, got: &str) -> Result<u32, String> {
-    got.parse()
-        .map_err(|_| format!("`{key}` = {got:?} is not an integer from 0 to {}", u32::MAX))
-}
-
-/// The boolean of a key.
-fn boolean(key: &str, got: &str) -> Result<bool, String> {
-    match got {
-        "true" => Ok(true),
-        "false" => Ok(false),
-        _ => Err(format!("`{key}` = {got:?} is true or false")),
+/// `key=got` written into `s` through the one key table
+/// ([`gx_search::seat::keys`]), or why not.
+fn put(s: &mut Settings, key: &str, got: &str, caps: &SearchCaps) -> Result<(), String> {
+    let v = Value::of_text(got);
+    capped(key, &v, caps)?;
+    // `lists` (what the seat knows of the opponents' lists) is the one seat key.
+    let section = if key == "lists" {
+        Section::Seat
+    } else {
+        Section::Search
+    };
+    let read = keys::key(section, key).is_some_and(|k| {
+        k.state == State::Reserved || BUILT.contains(&key) || HELD.contains(&key) || key == "lists"
+    });
+    if !read {
+        return Err(format!("`{key}` is not a search key"));
     }
+    let mut t = *s;
+    keys::set(&mut t, section, key, &v)?;
+    if HELD.contains(&key) && t != *s {
+        return Err(if key == "prior_top_k" {
+            "`prior_top_k` is not settable on a hosted search seat; only 0".into()
+        } else {
+            format!(
+                "`{key}` = {v} is not built yet; only 1 is accepted (runs/README.md, \"Search settings\")"
+            )
+        });
+    }
+    *s = t;
+    Ok(())
 }
 
 /// `text` (`search` or `search[k=v;k=v]`) as checked settings, or why not:
 /// an unknown key, a value outside its range, or a value above `caps`.
-/// The tree's on/off and narrowing knobs (`tt`, `edge_state`,
-/// `opponent_nodes`, `opponent_limit`, `skip_pass`) and its walk (`walk`):
-/// `true` when `key` is one and its value was taken, `false` for any other key.
-fn knob(s: &mut SearchSettings, key: &str, got: &str) -> Result<bool, String> {
-    match key {
-        "walk" => {
-            s.walk = match got {
-                "hbot" => Walk::Hbot,
-                "heuristic" => Walk::Heuristic,
-                _ => return Err(format!("`walk` = {got:?} is hbot or heuristic")),
-            };
-        }
-        "tt" => s.tt = boolean(key, got)?,
-        "edge_state" => s.edge_state = boolean(key, got)?,
-        "skip_pass" => s.skip_pass = boolean(key, got)?,
-        "opponent_nodes" => s.opponent_nodes = boolean(key, got)?,
-        "opponent_limit" => {
-            let v = integer(key, got)?;
-            let top = u32::from(MAX_CANDIDATES as u8);
-            if !(1..=top).contains(&v) {
-                return Err(format!("`opponent_limit` is 1..={top}"));
-            }
-            s.opponent_limit = v as u8;
-        }
-        _ => return Ok(false),
-    }
-    Ok(true)
-}
-
 pub fn parse(text: &str, caps: &SearchCaps) -> Result<SearchSettings, String> {
     if text == "search" {
         return Ok(SearchSettings::DEFAULT);
     }
-    let Some(rest) = text.strip_prefix("search[") else {
-        return Err(format!(
-            "{text:?}: a search seat is `search` or `search[key=value;...]`"
-        ));
-    };
-    let Some(body) = rest.strip_suffix(']') else {
-        return Err(format!(
-            "{text:?}: a search seat is `search` or `search[key=value;...]`"
-        ));
-    };
-    let mut s = SearchSettings::DEFAULT;
+    let body = text
+        .strip_prefix("search[")
+        .and_then(|r| r.strip_suffix(']'))
+        .ok_or_else(|| format!("{text:?}: a search seat is `search` or `search[key=value;...]`"))?;
+    let mut s = Settings::DEFAULT;
     for part in body.split(';').filter(|p| !p.is_empty()) {
         let (key, got) = part
             .split_once('=')
             .ok_or_else(|| format!("`{part}` is a key=value"))?;
-        if knob(&mut s, key, got)? {
-            continue;
-        }
-        match key {
-            "strategy" => {
-                s.strategy = match got {
-                    "tree" => Strategy::Tree,
-                    "flat" => Strategy::Flat,
-                    _ => return Err(format!("`strategy` = {got:?} is tree or flat")),
-                };
-            }
-            "sims" => {
-                let v = integer(key, got)?;
-                if v == 0 {
-                    return Err("`sims` is at least 1".into());
-                }
-                if v > caps.sims_max {
-                    return Err(format!("sims {v} is above this server's {}", caps.sims_max));
-                }
-                s.sims = v;
-            }
-            "worlds" => s.worlds = integer(key, got)?,
-            "max_steps" => {
-                let v = integer(key, got)?;
-                if v == 0 {
-                    return Err("`max_steps` is at least 1".into());
-                }
-                if v > caps.steps_max {
-                    return Err(format!(
-                        "max_steps {v} is above this server's {}",
-                        caps.steps_max
-                    ));
-                }
-                s.max_steps = v;
-            }
-            "limit" => {
-                let v = integer(key, got)?;
-                let top = u32::from(caps.limit_max.min(MAX_CANDIDATES as u8));
-                if v > top {
-                    return Err(format!("limit {v} is above this server's {top}"));
-                }
-                if v == 0 {
-                    return Err(format!("`limit` is 1..={top}"));
-                }
-                s.limit = u8::try_from(v).map_err(|_| format!("`limit` is 1..={top}"))?;
-            }
-            "cpuct" => {
-                let c: f64 = number(key, got)?;
-                if !(c.is_finite() && c > 0.0 && c <= 1000.0) {
-                    return Err("`cpuct` is above 0 and at most 1000".into());
-                }
-                s.cpuct = (c * ONE as f64).round().max(1.0) as u32;
-            }
-            // Reserved, as in the run file: read, and refused unless at the
-            // default.
-            "fpu" => reserved(key, number::<f64>(key, got)?, 0.0)?,
-            "payment_plans" => reserved(key, integer(key, got)?.max(1), 1)?,
-            "rollout_random" => reserved(key, boolean(key, got)?, false)?,
-            "dedupe_rollouts" => reserved(key, boolean(key, got)?, false)?,
-            "node_cache" => reserved(key, integer(key, got)?, 0)?,
-            "tt_entries" => reserved(key, integer(key, got)?, 4096)?,
-            "name_keys" => reserved(key, boolean(key, got)?, false)?,
-            "noise" => reserved(key, boolean(key, got)?, false)?,
-            "temp" => reserved(key, number::<f64>(key, got)?, 0.0)?,
-            "prior_top_k" => {
-                if integer(key, got)? != 0 {
-                    return Err(
-                        "`prior_top_k` is not settable on a hosted search seat; only 0".into(),
-                    );
-                }
-            }
-            // The run file reads 1 as "unset" and compares the rest to 0.
-            "discount" => {
-                let d: f64 = number(key, got)?;
-                if d != 1.0 {
-                    reserved(key, d, 0.0)?;
-                }
-            }
-            "max_n" => reserved(key, boolean(key, got)?, true)?,
-            _ => return Err(format!("`{key}` is not a search key")),
-        }
+        put(&mut s, key, got, caps)?;
     }
-    Ok(s)
+    let c = s.config;
+    Ok(SearchSettings {
+        strategy: match s.strategy {
+            keys::Strategy::Tree => Strategy::Tree,
+            keys::Strategy::Flat => Strategy::Flat,
+        },
+        walk: match s.walk {
+            keys::Walk::Hbot => Walk::Hbot,
+            keys::Walk::Heuristic => Walk::Heuristic,
+        },
+        sims: c.sims,
+        worlds: c.worlds,
+        max_steps: c.walk_cap,
+        limit: c.candidates,
+        cpuct: c.cpuct,
+        tt: c.tt,
+        edge_state: c.edge_state,
+        opponent_nodes: c.opponent_nodes,
+        opponent_limit: c.opponent_limit,
+        skip_pass: c.skip_pass,
+    })
 }
 
 #[cfg(test)]
@@ -360,5 +301,25 @@ mod tests {
         assert_eq!(h.config(), d.config());
         assert!(!parse("search[strategy=flat]", &caps).unwrap().hbot());
         assert!(parse("search[walk=random]", &caps).is_err());
+    }
+
+    /// C03: the hosted keys read through the one key table: `lists = exact`
+    /// is the seat's one key, `inferred` is reserved, and a run-file key the
+    /// hosted seat does not take is refused by name.
+    #[test]
+    fn hosted_keys_read_through_the_key_table() {
+        let caps = SearchCaps::DEFAULT;
+        assert_eq!(
+            parse("search[lists=exact]", &caps),
+            Ok(SearchSettings::DEFAULT)
+        );
+        let e = parse("search[lists=inferred]", &caps).unwrap_err();
+        assert!(e.contains("not built yet"), "{e}");
+        for key in ["leaf_settle=none", "widen_visits=16", "preset=fast"] {
+            let e = parse(&format!("search[{key}]"), &caps).unwrap_err();
+            assert!(e.contains("is not a search key"), "{key}: {e}");
+        }
+        assert!(parse("search[payment_plans=2]", &caps).is_err());
+        assert!(parse("search[payment_plans=0]", &caps).is_ok());
     }
 }
