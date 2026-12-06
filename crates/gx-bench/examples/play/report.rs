@@ -178,13 +178,14 @@ pub fn summary(
         })
         .collect();
     format!(
-        "{{\"run\":{},\"commit\":{},\"workers\":{workers},\"wall_ms\":{wall_ms},\"games\":{},\"ended\":{},\"deccap\":{},\"turncap\":{},\"panics\":{},\"errors\":{},\"mean_turns\":{mean_turns:.2},\"policies\":[{}],\"seats\":[{}],\"expect\":[{}]}}",
+        "{{\"run\":{},\"commit\":{},\"workers\":{workers},\"wall_ms\":{wall_ms},\"games\":{},\"ended\":{},\"deccap\":{},\"turncap\":{},\"stalled\":{},\"panics\":{},\"errors\":{},\"mean_turns\":{mean_turns:.2},\"policies\":[{}],\"seats\":[{}],\"expect\":[{}]}}",
         quote(&rf.run.name),
         quote(commit),
         rows.len(),
         ended.len(),
         count(rows, "deccap"),
         count(rows, "turncap"),
+        rows.iter().filter(|r| r.stalls > 0).count(),
         count(rows, "panic"),
         count(rows, "error"),
         policies.join(","),

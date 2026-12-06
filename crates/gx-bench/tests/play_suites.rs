@@ -20,7 +20,10 @@ use play::{Fail, Opts, RunFile, execute};
 const SMOKE: &str = include_str!("../../../runs/smoke.toml");
 const SEARCH_SMOKE: &str = include_str!("../../../runs/search-smoke.toml");
 const PAIRS_SMOKE: &str = include_str!("../../../runs/pairs-smoke.toml");
-const SUITES: [(&str, &str); 8] = [
+const EVIDENCE: &str = include_str!("../../../runs/evidence-nostall.toml");
+const STALL_1994: &str = include_str!("../../../runs/stall-1994.toml");
+const CONTINUOUS: &str = include_str!("../../../runs/continuous.toml");
+const SUITES: [(&str, &str); 9] = [
     ("smoke.toml", SMOKE),
     ("search-smoke.toml", SEARCH_SMOKE),
     ("pairs-smoke.toml", PAIRS_SMOKE),
@@ -28,19 +31,14 @@ const SUITES: [(&str, &str); 8] = [
         "policy-smoke.toml",
         include_str!("../../../runs/policy-smoke.toml"),
     ),
-    (
-        "continuous.toml",
-        include_str!("../../../runs/continuous.toml"),
-    ),
+    ("continuous.toml", CONTINUOUS),
     ("m1-soak.toml", include_str!("../../../runs/m1-soak.toml")),
     (
         "m1-soak-names.toml",
         include_str!("../../../runs/m1-soak-names.toml"),
     ),
-    (
-        "stall-1994.toml",
-        include_str!("../../../runs/stall-1994.toml"),
-    ),
+    ("stall-1994.toml", STALL_1994),
+    ("evidence-nostall.toml", EVIDENCE),
 ];
 const IDS: [(&str, &str); 4] = [
     ("001", include_str!("m1/001.ids.tsv")),
@@ -170,6 +168,7 @@ fn smoke_suite_plays_and_every_expectation_holds_shard_c() {
     assert_eq!(d.failures, Vec::<String>::new());
     assert_eq!(d.code, 0);
     assert_eq!(d.rows.len(), 64);
+    assert!(d.summary.contains("\"stalled\":"), "{}", d.summary);
     assert!(d.summary.contains("\"held\":true"), "{}", d.summary);
 }
 

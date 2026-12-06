@@ -258,7 +258,7 @@ recorded with its message; the run goes on. `--resume` skips the pairs already i
 `out` (a row of another commit or seats is refused) and leaves the file as a fresh
 run would.
 
-The last stdout line is one JSON summary: wall time, outcome counts, mean turns, wins and
+The last stdout line is one JSON summary: wall time, outcome counts, `stalled` (games with a capacity stall), mean turns, wins and
 win share with a 95 % interval (ten seed blocks, mean +- 1.96 standard errors) per seat
 position and per policy, and each `[expect]` line held or failed.
 

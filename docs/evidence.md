@@ -17,7 +17,7 @@ that already reports it (`tools/analytics/evidence.py`); a number with no cheap 
 | Parity | Cross-engine proof and ledger | `tools/xengine/parity/parity.py` over a farm run |
 | Census | Lowering: next families | the census floors (`crates/gx-compile/tests/census.counts`) |
 | Bench drift | Speed passes | `docs/hld/spec/bench-baseline.json`, gated rows |
-| Four-seat no-stall | M1: four-seat Commander games | none yet |
+| Four-seat no-stall | M1: four-seat Commander games | `runs/evidence-nostall.toml` over the play runner (its summary line) |
 
 </details>
 
