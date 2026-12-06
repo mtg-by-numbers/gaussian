@@ -1,0 +1,89 @@
+# A Fortification with two fortify abilities (two costs) offers each as its
+# own activated ability: the cheaper pays {1} and the dearer {3}, each at
+# sorcery speed only, and each attaches the Fortification to the land chosen
+# for it (CR 702.67c).
+scenario a-fortification-with-two-fortify-abilities-activates-each-on-its-own
+cites 702.67c
+source cr-rule 702.67c
+seats 2
+format duel
+tag attach keyword
+def "Twin Bastion" artifact fortification fortify {1} fortify {3}
+def "Sunlit Plain" land
+def "Shaded Fen" land
+def "Old Mill" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 battlefield "Twin Bastion" as @bastion
+card p1 battlefield "Sunlit Plain" as @plain
+card p1 battlefield "Shaded Fen" as @fen
+card p1 battlefield "Old Mill" as @m1
+card p1 battlefield "Old Mill" as @m2
+card p1 battlefield "Old Mill" as @m3
+card p1 battlefield "Old Mill" as @m4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m1
+
+[expect]
+pool p1 1
+offered activate @bastion 0
+offered activate @bastion 1
+unattached @bastion
+
+[actions]
+p1 activate @bastion ability 0
+
+[expect]
+decision p1 choose
+offered target @plain
+offered target @fen
+
+[actions]
+p1 choose target @plain
+p1 pass
+p2 pass
+
+[expect]
+attached @bastion @plain
+pool p1 0
+
+[actions]
+p1 activate @m2
+p1 activate @m3
+p1 activate @m4
+
+[expect]
+pool p1 3
+offered activate @bastion 1
+
+[actions]
+p1 activate @bastion ability 1
+
+[expect]
+decision p1 choose
+offered target @fen
+
+[actions]
+p1 choose target @fen
+p1 pass
+p2 pass
+
+[expect]
+attached @bastion @fen
+pool p1 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 pass-to p2 main1
+
+[expect]
+decision p2 priority main1
+not-offered activate @bastion 0
+not-offered activate @bastion 1

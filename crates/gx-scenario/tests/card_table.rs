@@ -172,7 +172,7 @@ fn fortification_and_fortify_parse() {
     .expect("fortification with fortify parses");
     let a = &sc.defs[0].item.attach;
     assert_eq!(a.kind, 3);
-    assert_eq!(a.fortify.as_deref(), Some("{1}"));
+    assert_eq!(a.fortify, ["{1}"]);
     for bad in [
         "def \"X\" land fortification fortify {1}\n",
         "def \"X\" artifact fortify {1}\n",

@@ -44,6 +44,10 @@ group! {
     /// The card table's Auras forget who must control what they enchant:
     /// "enchant creature you control" enchants anyone's (CR 303.4a, 704.5m).
     AuraHostControllerIgnored,
+    /// The card table keeps only a def's first equip ability (CR 702.6d).
+    EquipFirstOnly,
+    /// The card table keeps only a def's first fortify ability (CR 702.67c).
+    FortifyFirstOnly,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -65,11 +69,23 @@ pub const ALL: &[(M, &[&str])] = &[
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::AuraHostControllerIgnored,
-    &["303.4a", "704.5m"],
-    &["an-aura-enchants-only-a-creature-its-controller-controls"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::AuraHostControllerIgnored,
+        &["303.4a", "704.5m"],
+        &["an-aura-enchants-only-a-creature-its-controller-controls"],
+    ),
+    (
+        M::EquipFirstOnly,
+        &["702.6d"],
+        &["an-equipment-with-two-equip-abilities-activates-each-on-its-own"],
+    ),
+    (
+        M::FortifyFirstOnly,
+        &["702.67c"],
+        &["a-fortification-with-two-fortify-abilities-activates-each-on-its-own"],
+    ),
+];
 
 /// The module each declared wrong engine breaks (`Mutation::homes`); where
 /// a rule's row names no module, its mechanism.
@@ -90,6 +106,9 @@ pub const HOMES: &[(M, &str)] = &[
     // (`sba_cand::attach`) and the compiled enchant row lose it.
     (M::AuraHostControllerIgnored, "gx-view::sba_cand"),
     (M::AuraHostControllerIgnored, "gx-compile::keyword"),
+    // Only the first equip or fortify ability reaches the card table (`program::attach`).
+    (M::EquipFirstOnly, "gx-compile::keyword"),
+    (M::FortifyFirstOnly, "gx-compile::keyword"),
 ];
 
 /// State altered before an action by Role SBA mutations and restored afterwards.
