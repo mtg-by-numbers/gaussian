@@ -1231,7 +1231,7 @@ memory).
 | `obj` | register, context slot | an object or a seat; ObjRefs never sit in an immediate |
 | `pc` | immediate | an op index within the routine |
 | `routine`, `filter`, `card`, `effect`, `subtype` | immediate | a program table id |
-| `zone` | immediate | zone kind code (bits 0 to 7, in [02-signature](#data)'s zone order: library 0, hand 1, battlefield 2, graveyard 3, stack 4, exile 5, command 6), never a store zone number: exec resolves it to the owner's zone of that kind (CR 400.3), so a routine is seat-count free; position code (bits 8 to 15: 0 top, 1 bottom, 2 shuffled in, `0x80 \| k` with `k` cards above it, Nth from the top for N = k + 1, or the bottom of a library of `k` cards or fewer, CR 401.7) |
+| `zone` | immediate | zone kind code (bits 0 to 7, in [02-signature](#data)'s zone order: library 0, hand 1, battlefield 2, graveyard 3, stack 4, exile 5, command 6), never a store zone number: exec resolves it to the owner's zone of that kind (CR 400.3), so a routine is seat-count free; position code (bits 8 to 15: 0 top, 1 bottom, `0x10` top with the set's cards of a library moved in library order, for `MOVE_SET` only (a mill that fills a set register, CR 701.17a), 2 shuffled in, `0x80 \| k` with `k` cards above it, Nth from the top for N = k + 1, or the bottom of a library of `k` cards or fewer, CR 401.7) |
 | `cause`, `counter`, `designation`, `step`, `prop`, `choice`, `index` | immediate | a code from the event payload tables of [03](03-events-journal.md) or a program table |
 | `key` | immediate | a trigger's bucket key: event kind (bits 0 to 6), `once` (bit 7), qualifier row (bits 8 to 15) |
 

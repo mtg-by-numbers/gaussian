@@ -67,6 +67,7 @@ pub(crate) mod linked;
 pub(crate) mod m1p;
 mod mana;
 mod members;
+mod mill_this_way;
 use members::one_obj;
 mod delayed_trigger;
 pub(crate) mod m1z_10;
@@ -369,6 +370,11 @@ fn seat_line(e: &Effect, alone: bool, c: &mut Compiled, t: &mut Text<'_>) -> Res
         Effect::LoseLife(p, n) => ("LOSE_LIFE", p, n, alone),
         _ => return Err("compile:not a seat line".into()),
     };
+    if let Effect::Mill(p, n) = e
+        && t.this_way.read()
+    {
+        return mill_this_way::line(p, n, c, t);
+    }
     if matches!(e, Effect::Draw(..) | Effect::Mill(..)) {
         c.library = true;
     }

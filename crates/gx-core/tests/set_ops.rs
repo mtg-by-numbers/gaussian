@@ -543,6 +543,41 @@ RET";
     }
 }
 
+/// The slots of seat `s`'s graveyard, in order.
+fn graveyard(w: &World, s: usize) -> Vec<u16> {
+    zone::segment(
+        &w.g.order,
+        &w.g.zones,
+        &n4::ZONE_HEADER_IDX,
+        zone::graveyard(s),
+    )
+    .to_vec()
+}
+
+/// `MOVE_SET` with the in-library-order position (CR 701.17a, 400.7j): the
+/// top cards go to the graveyard in the order `MILL` puts them there, and the
+/// register holds the cards that arrived there.
+#[test]
+fn move_set_in_library_order_mills_in_order() {
+    let mill = "MILL ctx.controller, #3\nRET";
+    let set = "\
+TAKE_TOP s0, ctx.controller, #3
+MOVE_SET s0, #4099, #5
+COUNT_SET r2, s0, #0
+LOSE_LIFE ctx.controller, r2
+RET";
+    let mut a = World::new(Book::new(mill, &[]));
+    let (caster, _) = cast_and_resolve(&mut a);
+    let mut b = World::new(Book::new(set, &[]));
+    let d = b.until_cast();
+    let life = b.life(d.seat as usize);
+    let p = decision(b.apply(&d, 1));
+    let _ = resolve_all(&mut b, p);
+    assert_eq!(graveyard(&b, caster).len(), 4, "three milled and the spell");
+    assert_eq!(graveyard(&b, caster), graveyard(&a, caster), "same order");
+    assert_eq!(b.life(caster), life - 3, "the register holds the three");
+}
+
 /// Bit 15 of the count takes from the bottom of the library.
 #[test]
 fn take_top_from_the_bottom() {

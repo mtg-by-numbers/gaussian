@@ -286,7 +286,7 @@ pub(super) fn choose_move(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Res
 // "For each creature sacrificed (destroyed) this way" (CR 608.2c, 400.7j).
 
 /// The refusal for a moved set this compile cannot serve.
-const THIS_WAY: &str = "compile:this way set";
+pub(super) const THIS_WAY: &str = "compile:this way set";
 
 /// What a body's "this way" reads need while it compiles ([`record_this_way`], [`count_this_way`]).
 #[derive(Default)]
@@ -366,24 +366,31 @@ pub(super) fn destroy_this_way(
     Ok(())
 }
 
-/// `Count(Moved(k))`: the size of the set effect `k`'s move left.
-pub(super) fn count_this_way(k: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
+/// The set register effect `k` left, when nothing since has changed it.
+pub(super) fn moved_reg(k: u8, t: &Text<'_>) -> Result<u8, Refusal> {
     let Some(&(_, reg, from)) = t.this_way.moves.iter().find(|m| m.0 == usize::from(k)) else {
         return Err(THIS_WAY.into());
     };
     let name = format!("s{reg}");
     // Reads of the set are fine; any other line naming it since the move may
-    // have changed it.
+    // have changed it (`SEARCH` writes `s0` without naming it).
     let touched = t.lines[from..]
         .iter()
-        .filter(|l| !l.starts_with("COUNT_SET "))
+        .filter(|l| !l.starts_with("COUNT_SET ") && !l.starts_with("FOR_EACH_IN "))
         .any(|l| {
-            l.split(|ch: char| !ch.is_ascii_alphanumeric())
-                .any(|w| w == name)
+            (reg == 0 && l.starts_with("SEARCH "))
+                || l.split(|ch: char| !ch.is_ascii_alphanumeric())
+                    .any(|w| w == name)
         });
     if t.batched || touched {
         return Err(THIS_WAY.into());
     }
+    Ok(reg)
+}
+
+/// `Count(Moved(k))`: the size of the set effect `k`'s move left.
+pub(super) fn count_this_way(k: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let reg = moved_reg(k, t)?;
     let d = t.reg()?;
     t.lines.push(format!("COUNT_SET r{d}, s{reg}, #0"));
     Ok(format!("r{d}"))

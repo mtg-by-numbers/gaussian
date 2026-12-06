@@ -7,6 +7,7 @@
 //! | `Transition { phase: Before, result: r }` over a sacrifice or a destroy | `ObjSet::Moved(i)`, `i` the mover's effect index | 608.2c, 400.7j |
 //! | `Transition { phase: After, result: r }` over an exile, read by a `ReturnAfter` | `ObjSet::Moved(i)` | 610.3a |
 //! | `Matching { filter, Transition { .. } }` the mover's own filter implies | the same `ObjSet::Moved(i)` (the filter adds nothing) | 608.2c |
+//! | `Matching { filter, Transition { phase: After, result: r } }` over a `Mill` ("a land card was milled this way") | `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j, 701.17a |
 //! | `Performed(r)` of a life loss, a life gain or a draw | `Expr::Performed(i)`, `i` the mover's effect index | 608.2c, 119.3, 121.1 |
 //! | `CountManaSymbols { colors, permanents you control }` | `Expr::Devotion(mask)`, bits W U B R G | 700.5 |
 //!
@@ -80,7 +81,7 @@ fn set(v: &Value) -> Answer<ObjSet> {
         Some("Matching")
             if kind(args(v).get("objects").unwrap_or(&Value::Null)) == Some("Transition") =>
         {
-            Some(Err(shape("this way source")))
+            Some(milled(v))
         }
         _ => None,
     }
@@ -135,6 +136,18 @@ fn yours(objects: &Value) -> bool {
         && kind(f) == Some("ControlledBy")
         && kind(who) == Some("One")
         && kind(args(who)) == Some("AbilityController")
+}
+
+/// A `Matching` over a resolved `Transition` of a mill keeps its filter; any
+/// other is unresolved.
+fn milled(v: &Value) -> Result<ObjSet, Refusal> {
+    let a = args(v);
+    let t = a.get("objects").unwrap_or(&Value::Null);
+    if t.get(EFFECT).is_none() || args(t).get("phase").and_then(Value::str) != Some("After") {
+        return Err(shape("this way source"));
+    }
+    let f = crate::lower::filter::filter(a.get("filter").unwrap_or(&Value::Null))?;
+    Ok(ObjSet::MovedWhere(index(t)?, Box::new(f)))
 }
 
 /// The set a resolved `Transition` node names.
@@ -210,10 +223,20 @@ fn rewrite(ins: &[Value]) -> Swap<Vec<Value>> {
     let mut out = ins.to_vec();
     let mut changed = false;
     for (j, inst) in ins.iter().enumerate() {
+        let a = args(inst);
+        // An `If`'s condition reads the body's earlier instructions (its
+        // `then` and `otherwise` are bodies of their own).
+        if kind(inst) == Some("If") {
+            let cond = a.get("condition").unwrap_or(&Value::Null);
+            if let Some(new) = map_node(cond, &mut |n| resolve(ins, j, n))? {
+                out[j] = with(inst, "args", with(a, "condition", new));
+                changed = true;
+            }
+            continue;
+        }
         if kind(inst) != Some("Effect") {
             continue;
         }
-        let a = args(inst);
         let op = a.get("operation").unwrap_or(&Value::Null);
         let mut at = |n: &Value| resolve(ins, j, n);
         if let Some(new) = map_node(op, &mut at)? {
@@ -267,6 +290,9 @@ fn map_node(v: &Value, f: &mut dyn FnMut(&Value) -> Swap<Value>) -> Swap<Value> 
 /// life loss, life gain or draw (CR 608.2c, 119.3, 121.1). `Ok(None)` leaves the
 /// node for its hook's refusal.
 fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+    if let Some(m) = milled_ref(ins, j, n)? {
+        return Ok(Some(m));
+    }
     let (t, filter, movers): (&Value, Option<&Value>, &[&str]) = match kind(n) {
         Some("Transition") => (n, None, MOVERS),
         Some("Performed") => (n, None, DOERS),
@@ -313,6 +339,28 @@ fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
         return Err(shape("matching this way"));
     }
     Ok(Some(with(t, EFFECT, Value::Int(idx))))
+}
+
+/// `n` when it is a `Matching` over a `Transition` of the "after" phase naming
+/// an earlier `Mill`: the same node with the mill's effect index marked, its
+/// filter kept (the mill has no filter of its own to imply it, CR 701.17a).
+fn milled_ref(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+    if kind(n) != Some("Matching") {
+        return Ok(None);
+    }
+    let t = args(n).get("objects").unwrap_or(&Value::Null);
+    let after = args(t).get("phase").and_then(Value::str) == Some("After");
+    if kind(t) != Some("Transition") || !after || t.get(EFFECT).is_some() {
+        return Ok(None);
+    }
+    let Some(r) = args(t).get("result").and_then(Value::int) else {
+        return Ok(None);
+    };
+    let Some((idx, _)) = mover(ins, j, r, &["Mill"])? else {
+        return Ok(None);
+    };
+    let marked = with(t, EFFECT, Value::Int(idx));
+    Ok(Some(with(n, "args", with(args(n), "objects", marked))))
 }
 
 /// The operations whose moved objects a `Transition` names.

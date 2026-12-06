@@ -90,6 +90,9 @@ group! {
     /// A `*/N` card's counted power sets toughness to the count too, so the
     /// printed toughness is lost (wrong, CR 208.2a, 604.3).
     CdaPowerCountSetsToughness,
+    /// A real card's "for each creature card milled this way" counts every
+    /// card the mill took, whatever its type (wrong, CR 608.2c, 400.7j).
+    MilledCountIgnoresFilter,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -232,6 +235,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-spell-untaps-no-more-lands-than-it-names"],
     ),
     (
+        M::MilledCountIgnoresFilter,
+        &["701.17a"],
+        &[
+            "a-real-mill-counts-only-the-creature-cards-it-took",
+            "a-real-mill-that-took-no-creature-card-gains-nothing",
+        ],
+    ),
+    (
         M::CdaPowerCountSetsToughness,
         &["604.3a"],
         &["a-counted-power-cda-keeps-the-printed-toughness"],
@@ -266,6 +277,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ChosenUpToYoursOnly, "gx-compile::routine::chosen"),
     (M::ChosenUpToOne, "gx-compile::routine::chosen"),
     (M::CdaPowerCountSetsToughness, "gx-compile::cda"),
+    (M::MilledCountIgnoresFilter, "gx-compile::routine::mill_this_way"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -298,5 +310,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::ChosenUpToYoursOnly => "chosen-up-to-yours-only",
         M::ChosenUpToOne => "chosen-up-to-one",
         M::CdaPowerCountSetsToughness => "cda-power-count-sets-toughness",
+        M::MilledCountIgnoresFilter => "milled-count-ignores-filter",
     }
 }
