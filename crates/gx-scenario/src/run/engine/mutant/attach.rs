@@ -46,6 +46,9 @@ group! {
     AuraHostControllerIgnored,
     /// The card table keeps only a def's first equip ability (CR 702.6d).
     EquipFirstOnly,
+    /// The card table applies a def's first equip ability's target restriction
+    /// to every equip ability on that def (CR 702.6c, 702.6d).
+    EquipRestrictionShared,
     /// The card table keeps only a def's first fortify ability (CR 702.67c).
     FortifyFirstOnly,
 }
@@ -81,6 +84,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["an-equipment-with-two-equip-abilities-activates-each-on-its-own"],
     ),
     (
+        M::EquipRestrictionShared,
+        &["702.6c", "702.6d"],
+        &["an-equip-restriction-binds-only-its-own-ability"],
+    ),
+    (
         M::FortifyFirstOnly,
         &["702.67c"],
         &["a-fortification-with-two-fortify-abilities-activates-each-on-its-own"],
@@ -108,6 +116,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AuraHostControllerIgnored, "gx-compile::keyword"),
     // Only the first equip or fortify ability reaches the card table (`program::attach`).
     (M::EquipFirstOnly, "gx-compile::keyword"),
+    (M::EquipRestrictionShared, "gx-compile::keyword"),
     (M::FortifyFirstOnly, "gx-compile::keyword"),
 ];
 
