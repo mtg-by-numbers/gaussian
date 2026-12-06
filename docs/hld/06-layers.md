@@ -943,6 +943,21 @@ characteristic-defining static that carries `full_walk`. It applied to its
 source alone (604.3, 613.3), so the delta set gains that one slot. The seed's
 counted reach walks whatever still counts.
 
+**A live removal of abilities walks what the entries reach.** While some entry
+removes all abilities (`REMOVE_ALL`, CR 613.1f), whether a static exists at a
+layer depends on its source's walked abilities (613.6), and a source that loses
+or regains them changes every object its statics reach. So R holds every slot
+an entry can reach (`chars::seed::reached`), not every slot: the battlefield
+segment, since a filtered scope passes only battlefield objects (611.3a; the
+compiler refuses a static scope in any other zone, `engine:static filter zone`);
+every entry's source, which its self-only and characteristic-defining parts
+reach in any zone (604.3, 113.6) and whose own walk decides 613.6; the object
+that source is attached to (301.5f, 303.4m); and each locked set's members and
+named object (611.2c). A slot outside them is off the battlefield, is not
+dirty, and no entry reaches it, so its committed entry is the one a walk of
+every slot gives it. A static scope that reaches another zone must widen this
+set first. `remove_all_reach` checks it against a rebuild from zero.
+
 <a id="header-bits"></a>**Header bits.** The `SPECIAL` word (u32 at byte offset
 8 of `ce_orders`) is written at every build, so a refresh tests one word and
 never decodes the list.
@@ -952,7 +967,7 @@ never decodes the list.
 
 | Bit | Value | Set when | Read by |
 |---|---|---|---|
-| `REMOVE_ALL` | 1 | some entry removes all abilities (CR 613.1f) | the seed's widening test: R is every slot, whatever is dirty |
+| `REMOVE_ALL` | 1 | some entry removes all abilities (CR 613.1f) | the seed's widening test: R is every slot an entry can reach (the battlefield, every entry's source and the object it is attached to, every locked set and named object), whatever is dirty |
 | `CONTROLS` | 2 | some entry changes control, or a slot's `ctl_base` is away from its base | control follow (`ce::controls`), and the quiet test of `ce` (a dirty slot whose `ctl_base` flips it) |
 | `COPY` | 4 | some entry is a layer-1a copy (CR 613.2a) | `chars::copies`, which `act_sets` and `trig_index` call to decide whether a slot's abilities come from a copied face |
 | `CONTROL_ENTRY` | 8 | some layer-2 `Control` part is live (only layer-2 `Control` parts set this bit; any `Control` part sets `CONTROLS`) | the seed's widening test (runs the entry loop only when set), the quiet test, and the build, which sets `CONTROL_REACHED` only when this bit is set |
@@ -979,7 +994,7 @@ count in real decks is small and is measured.
 | a land enters under a counted pump | R = the land + the pump's members; the rest of the battlefield and the graveyards take their committed entry, so the count needs no walk |
 | a creature enters under 3 lords | the creature is tested against the live entries (3 hits); no scan |
 | an anthem with 200 tokens on the battlefield | 200 member bits and 200 entries in R; no cap (D9) |
-| an ability-removing effect starts on a board with lords | R grows through `CHARS_ABILITIES`; at most two passes |
+| any refresh while an ability-removing effect is live | R = the battlefield, the entries' sources and what they are attached to, and the locked sets; libraries and hands keep their committed entries |
 | two type-changing effects in one layer that interact | cluster joins R; one trial per candidate pair per pick |
 
 </details>
