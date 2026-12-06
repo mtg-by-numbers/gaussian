@@ -104,3 +104,41 @@ fn turn_and_card_counts_compile_to_mode_bits() {
     };
     assert_eq!(n_of(hand), leg::CARDS_IN | leg::IN_HAND | leg::EXACT);
 }
+
+/// CR 602.5b, 109.5, 205.3: a union of subtypes ("a Forest or an Island")
+/// compiles to one leg, with a single subtype-set atom.
+#[test]
+fn a_union_of_subtypes_compiles_to_one_leg() {
+    let cond = ActCond::Controls {
+        n: 1,
+        filter: Filter::AnyOf(vec![
+            Filter::Subtype("Forest".into()),
+            Filter::Subtype("Island".into()),
+        ]),
+    };
+    let row = compile(&card(Some(cond)), &Subtypes::default()).expect("compiles");
+    let l = &row.abilities[0].legs[0];
+    assert_eq!(l.kind, leg::REQUIRES_CONTROL);
+    assert_eq!(l.n, 1);
+    assert_ne!(l.filter, ProgFilter::ANY);
+}
+
+/// A union across kinds (a card type or a power test) and a colour union:
+/// each either compiles to a leg or refuses by name; never a silent drop.
+#[test]
+fn a_union_across_kinds_compiles_or_refuses_by_name() {
+    let power = Filter::Compare(Prop::Power, Cmp::Ge, Value::Fixed(4));
+    for f in [
+        Filter::AnyOf(vec![Filter::Type(CardType::Artifact), power]),
+        Filter::AnyOf(vec![
+            Filter::Colour(gx_ir::filter::Colour::R),
+            Filter::Colour(gx_ir::filter::Colour::G),
+        ]),
+    ] {
+        let cond = ActCond::Controls { n: 1, filter: f };
+        match compile(&card(Some(cond)), &Subtypes::default()) {
+            Ok(row) => assert_eq!(row.abilities[0].legs[0].kind, leg::REQUIRES_CONTROL),
+            Err(e) => panic!("refused: {e}"),
+        }
+    }
+}

@@ -29,6 +29,7 @@ pub mod cr2_status;
 pub mod cr2_tokens;
 pub mod cr2_turns;
 pub mod effects;
+pub mod either_gate;
 pub mod face;
 pub mod faces;
 pub mod flow;
@@ -190,6 +191,12 @@ pub const WORD_GROUPS: &[WordGroup] = &[
         name: "count_reduce",
         triggers: &[],
         words: count_reduce::WORDS,
+        check: no_check,
+    },
+    WordGroup {
+        name: "either_gate",
+        triggers: &[],
+        words: either_gate::WORDS,
         check: no_check,
     },
     WordGroup {

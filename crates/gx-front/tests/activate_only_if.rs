@@ -150,3 +150,49 @@ fn cards_in_a_zone_lower() {
         );
     }
 }
+
+/// A "you control N or more <filter>" count over the controller's own
+/// battlefield, with `filter` as the release writes it.
+fn controls_where(filter: &str) -> String {
+    format!(
+        r#"{{"kind":"Compare","args":{{"left":{{"kind":"CountObjects","args":{{"kind":"Zone","args":{{"scope":{{"Players":{{"zone":"Battlefield","players":{{"kind":"One","args":{{"kind":"AbilityController"}}}}}}}},"kind":"Permanent","filter":{filter}}}}}}},"test":{{"kind":"Compare","args":{{"comparison":"GreaterOrEqual","value":{{"kind":"Constant","args":1}}}}}}}}}}"#
+    )
+}
+
+/// CR 602.5b, 109.5: "activate only if you control a Forest or an Island"
+/// keeps the union as one `AnyOf` filter of its members.
+#[test]
+fn a_union_of_subtypes_lowers() {
+    let f = r#"{"kind":"AnyOf","args":[{"kind":"Subtype","args":"Forest"},{"kind":"Subtype","args":"Island"}]}"#;
+    let want = ActCond::Controls {
+        n: 1,
+        filter: Filter::AnyOf(vec![
+            Filter::Subtype("Forest".into()),
+            Filter::Subtype("Island".into()),
+        ]),
+    };
+    assert_eq!(limits(&controls_where(f)).cond, Some(want));
+}
+
+/// A union of a card type and a power test lowers; a member the leg does not
+/// test (a tapped state) still refuses the whole union by name.
+#[test]
+fn a_union_of_type_and_power_lowers_and_an_untested_member_refuses() {
+    let power = r#"{"kind":"Property","args":{"property":"Power","test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":4}}}}}"#;
+    let f =
+        format!(r#"{{"kind":"AnyOf","args":[{{"kind":"CardType","args":"Artifact"}},{power}]}}"#);
+    let want = ActCond::Controls {
+        n: 1,
+        filter: Filter::AnyOf(vec![
+            Filter::Type(CardType::Artifact),
+            Filter::Compare(Prop::Power, Cmp::Ge, Value::Fixed(4)),
+        ]),
+    };
+    assert_eq!(limits(&controls_where(&f)).cond, Some(want));
+    let bad =
+        r#"{"kind":"AnyOf","args":[{"kind":"CardType","args":"Artifact"},{"kind":"Tapped"}]}"#;
+    assert_eq!(
+        lower(&controls_where(bad)).err().as_deref(),
+        Some("shape:activation limits")
+    );
+}

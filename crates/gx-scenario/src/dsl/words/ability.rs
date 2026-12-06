@@ -61,6 +61,8 @@ pub struct FilterWords {
     pub tapped: Option<bool>,
     /// `event-group`: members of a resolving batch trigger's event group (CR 603.2c).
     pub event_group: bool,
+    /// `activate-only-if-controls-either`: a second filter, an alternative arm.
+    pub alt: Option<Box<FilterWords>>,
 }
 
 /// One cost part past mana and `{T}` (CR 118.3, 602.2b): `gx_prog::spell::Leg`.
