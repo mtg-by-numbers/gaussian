@@ -1,0 +1,40 @@
+# A counter put by an effect is put by a player (CR 122.6, 122.6a): the counter
+# row an ADD_COUNTERS op stages names the ability's controller, so "whenever
+# you put a +1/+1 counter on this creature" hears the player who put it, not
+# whoever happens to hold the turn. An opponent's counter on p1's creature,
+# put during p1's own turn, is not put by p1.
+scenario an-add-counters-op-names-the-player-who-puts-them
+cites 122.6a 122.6
+source cr-rule 122.6a
+seats 2
+format duel
+tag counters trigger
+
+def "Moss Counterkeeper" creature 2/2 triggered-counters-put plus-one by you "DRAW ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Moss Counterkeeper" as @keeper tapped
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# p2 puts a counter on p1's creature during p1's turn: p1 did not put it.
+[actions]
+p2 op ADD_COUNTERS @keeper +1/+1 1
+p1 pass
+p2 pass
+
+[expect]
+counter @keeper +1/+1 1
+count p1 library 5
+
+# p1 puts one itself: the trigger hears p1 and draws.
+[actions]
+p1 op ADD_COUNTERS @keeper +1/+1 1
+p1 pass
+p2 pass
+
+[expect]
+counter @keeper +1/+1 2
+count p1 library 4

@@ -221,4 +221,5 @@ groups! {
     eng_pending_lki::EngPendingLki + HOMES + SCOPED + POINTS,
     eng_lki_counters::EngLkiCounters + HOMES + SCOPED + POINTS,
     eng_world::EngWorld + HOMES + SCOPED + POINTS,
+    eng_counter_putter::EngCounterPutter + HOMES + SCOPED + POINTS,
 }

@@ -141,6 +141,9 @@ pub mod push_ability {
     pub const LKI_MASK: u16 = 0x1FFF;
 }
 
+/// An `AddCounters` row also carries the source object that puts them in `b`
+/// (0 if none) and, on an object, the putting seat in `seat` (CR 122.6).
+///
 /// Seat counter ids: `AddCounters` and `RemoveCounters` on a seat (`seat` set,
 /// `SEAT_COUNTERS`; glossary: poison, rad, energy). Object counter ids are the
 /// program's counter kinds, 1 to 255; 0 is an empty cell.

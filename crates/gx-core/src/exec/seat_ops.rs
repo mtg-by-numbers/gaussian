@@ -198,7 +198,13 @@ impl Exec<'_> {
             if each::left(g, s) {
                 return Ok(());
             }
-            Event::new(kind, 0).with_seat(s).with_c(cw)
+            let ev = Event::new(kind, 0).with_seat(s).with_c(cw);
+            // Provenance (CR 122.6): the object that puts them rides in `b`.
+            if kind == K::AddCounters {
+                ev.with_b(self.ctx_of(Ctx::Source))
+            } else {
+                ev
+            }
         } else {
             match live_existing(g, o) {
                 Some(si) => {
@@ -210,7 +216,21 @@ impl Exec<'_> {
                     {
                         return Ok(());
                     }
-                    Event::new(kind, 0).with_a(o).with_c(cw)
+                    let ev = Event::new(kind, 0).with_a(o).with_c(cw);
+                    if kind == K::AddCounters {
+                        // CR 122.6, 122.6a: the player who puts the counters is
+                        // the ability's controller; the source rides in `b`.
+                        let ev = ev.with_b(self.ctx_of(Ctx::Source));
+                        // Engine point (`gx-scenario` `eng_counter_putter`): no
+                        // putting seat, so the row hears the active player.
+                        if gx_state::mutant::on("add-counters-op-names-no-putter") {
+                            ev
+                        } else {
+                            ev.with_seat(self.ctx_of(Ctx::Controller) as u8)
+                        }
+                    } else {
+                        ev
+                    }
                 }
                 None => return Ok(()),
             }
