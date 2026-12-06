@@ -428,9 +428,23 @@ impl<P: Program> CanonSession<'_, P> {
     fn encode_targets(&mut self, codes: &[u32]) -> Option<()> {
         self.cands.clear();
         for (i, &c) in codes.iter().enumerate() {
-            let Action::Choose { n } = decode(c) else {
-                self.stop_with(ExceptionClass::Unencodable, "non-choose in target");
-                return None;
+            let n = match decode(c) {
+                Action::Choose { n } => n,
+                // "Up to N targets": the listing holds the stop action beside
+                // the targets once the minimum is met; gorge's pick list
+                // poses it as DONE in the same decision.
+                Action::Done => {
+                    self.cands.push(Cand {
+                        code: pack(act::DONE, 0, 0, 0, 0),
+                        native_idx: i as u16,
+                        native_code: c,
+                    });
+                    continue;
+                }
+                _ => {
+                    self.stop_with(ExceptionClass::Unencodable, "non-choose in target");
+                    return None;
+                }
             };
             let code = match target(n) {
                 Ref::Seat(s) => pack(act::TARGET, 0, seat_ref(s), 0, 0),
@@ -552,6 +566,16 @@ impl<P: Program> CanonSession<'_, P> {
             self.stop_with(ExceptionClass::Unencodable, "missing announce frame");
             return None;
         };
+        match f.kind {
+            // A modal trigger's mode, chosen as it is put on the stack
+            // (CR 603.3c, 700.2a): gorge poses it as a KModes ask, one MODE per
+            // mode index.
+            FrameKind::TriggerOrder => return self.encode_modes(codes),
+            // An activated ability's X (CR 602.2b, 107.3a): gorge poses it as
+            // a NUMBER pick over the amounts.
+            FrameKind::Activate => return self.encode_numbers(codes, act::NUMBER),
+            _ => {}
+        }
         if f.pc == cast::stage::DIVIDE {
             return self.encode_numbers(codes, act::NUMBER);
         }
@@ -665,6 +689,7 @@ impl<P: Program> CanonSession<'_, P> {
         match ckind {
             Some(choose::kind::DAMAGE) => self.encode_numbers(codes, act::NUMBER),
             Some(choose::kind::OBJECT) => self.encode_picks(codes, OBJECT_BASE),
+            Some(choose::kind::COLOUR) => self.encode_numbers(codes, act::MODE),
             _ => {
                 self.stop_with(ExceptionClass::Unencodable, "unsupported plain choose");
                 None
@@ -674,8 +699,11 @@ impl<P: Program> CanonSession<'_, P> {
 }
 
 #[cfg(test)]
+#[path = "canon_decisions_pick_tests.rs"]
+mod pick_tests;
+#[cfg(test)]
 #[path = "canon_decisions_tests.rs"]
-mod tests;
+pub(super) mod tests;
 
 /// `blockers ended without DONE, native kinds [...]`: the listing's action
 /// codes as eight lowercase hex digits each, comma separated. Never
