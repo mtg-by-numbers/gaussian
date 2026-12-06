@@ -32,10 +32,32 @@ def pgo(*args):
     return subprocess.run(["bash", SCRIPT, *args], cwd=ROOT, capture_output=True, text=True)
 
 
+def missing_tool():
+    """Why pgo.sh cannot plan here (no rustc, or no llvm-profdata in rustc's sysroot), else None.
+
+    The same check as pgo.sh's find_profdata, made directly rather than read from its stderr.
+    """
+    try:
+        sysroot = subprocess.run(["rustc", "--print", "sysroot"], capture_output=True, text=True, cwd=ROOT)
+        info = subprocess.run(["rustc", "-vV"], capture_output=True, text=True, cwd=ROOT)
+    except OSError:
+        return "rustc is not on PATH"
+    if sysroot.returncode != 0 or info.returncode != 0:
+        return "rustc does not run here"
+    host = next((ln[6:] for ln in info.stdout.splitlines() if ln.startswith("host: ")), "")
+    tool = os.path.join(sysroot.stdout.strip(), "lib", "rustlib", host, "bin", "llvm-profdata")
+    if not os.access(tool, os.X_OK):
+        return f"llvm-profdata is not installed for {host} (rustup component add llvm-tools)"
+    return None
+
+
 def plan_lines():
-    """The lines `pgo.sh --dry-run` prints."""
+    """The lines `pgo.sh --dry-run` prints; skip the class when the toolchain lacks llvm-tools."""
     p = pgo("--dry-run")
     if p.returncode != 0:
+        why = missing_tool()
+        if why:
+            raise unittest.SkipTest(f"pgo.sh needs a tool this box lacks: {why}")
         raise AssertionError(f"pgo.sh --dry-run failed ({p.returncode}): {p.stderr}")
     return p.stdout.splitlines()
 
