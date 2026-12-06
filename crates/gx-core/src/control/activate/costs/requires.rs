@@ -23,8 +23,11 @@
 //! least `n & 0xFF`, or exactly that many with [`leg::EXACT`] (CR 602.5b).
 //! [`leg::SOURCE_MATCHES`] holds while the ability's own source passes the
 //! leg's filter (CR 602.5b): "activate only if this is a creature".
+//! [`tally::ACT_HISTORY`] compares a this-turn tally of the activator with a
+//! constant (CR 602.5b, 500.4): "activate only if a creature died this turn".
 
-use gx_prog::spell::{Leg, leg};
+use gx_prog::filter::cmp;
+use gx_prog::spell::{Leg, leg, tally};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::derive::{Buffer, ViewId};
@@ -53,7 +56,11 @@ pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 }
 
 /// The `n` bits that make a leg a test other than the permanent count.
-const MODES: u16 = leg::LIFE_ABOVE_START | leg::YOUR_TURN | leg::CARDS_IN | leg::SOURCE_MATCHES;
+const MODES: u16 = leg::LIFE_ABOVE_START
+    | leg::YOUR_TURN
+    | leg::CARDS_IN
+    | leg::SOURCE_MATCHES
+    | tally::ACT_HISTORY;
 
 /// [`holds`] for a leg with a mode bit: kept out of line, so the common count
 /// stays as short as it was.
@@ -74,12 +81,46 @@ fn mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if l.n & leg::CARDS_IN != 0 {
         return cards_in(cx, seat, l.n);
     }
+    if l.n & tally::ACT_HISTORY != 0 {
+        return history(cx, seat, l);
+    }
     // CR 602.5b: "activate only if this is a creature": the source alone is
     // tested, as the walk tests a permanent (it is the one the seat controls,
     // phased in, passing the filter). A wrong engine skips the test.
     cx.pull(ViewId::Chars).is_ok()
         && (gx_state::mutant::on("source-matches-ignored")
             || super::fits(cx, l, (seat, slot, false, None, None), usize::from(slot)))
+}
+
+/// Whether the this-turn tally the leg names (`gx_prog::spell::tally::
+/// history_filter`), read for `seat` or summed over every seat, compares with
+/// `l.n & 0xFF` as the leg says (CR 602.5b, 500.4). An id the row does not
+/// hold never holds. The read is the one a trigger's condition makes.
+fn history<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    l: &Leg,
+) -> bool {
+    // Engine point: the tally is never read.
+    if gx_state::mutant::on("act-history-ignored") {
+        return true;
+    }
+    let Some((id, op)) = tally::history_of(&l.filter) else {
+        return false;
+    };
+    let want = i64::from(l.n & 0xFF);
+    crate::exec::tally::read(cx.g, usize::from(seat), id).is_some_and(|n| {
+        let n = i64::from(n);
+        match op {
+            cmp::EQ => n == want,
+            cmp::NE => n != want,
+            cmp::LT => n < want,
+            cmp::LE => n <= want,
+            cmp::GT => n > want,
+            cmp::GE => n >= want,
+            _ => false,
+        }
+    })
 }
 
 /// Whether `seat` has at least `n & 0xFF` cards (exactly that many with

@@ -8,10 +8,12 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+use crate::arith::History;
 use crate::cost::{Cost, ManaCost};
 use crate::effect::Body;
 use crate::filter::{Filter, PlayerSet, Zone};
 use crate::keyword::Keyword;
+use crate::value::Cmp;
 
 /// A step or main phase whose beginning a trigger waits for (CR 500.1,
 /// 503.1, 513.1).
@@ -268,6 +270,20 @@ pub enum ActCond {
     /// is 4 or greater" (CR 602.5b). `filter` names neither a controller nor
     /// a zone.
     SourceMatches(Filter),
+    /// A this-turn tally compared with a constant when the ability is begun:
+    /// "activate only if a creature died this turn", "only if you gained life
+    /// this turn" (CR 602.5b, 500.4). `who` is the controller's own tally or
+    /// every player's sum.
+    TurnHistory {
+        /// Whose tally is read.
+        who: PlayerSet,
+        /// Which tally.
+        history: History,
+        /// How the tally compares with `n`.
+        cmp: Cmp,
+        /// The constant.
+        n: u8,
+    },
 }
 
 /// Timing limits of an activated ability (CR 602.5).

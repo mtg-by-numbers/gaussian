@@ -15,12 +15,17 @@ group! {
     /// source: "activate only if this is a creature" offered to a source that
     /// is not one (CR 602.5).
     SourceMatchesIgnored,
+    /// `requires::history` holds a turn-tally leg without reading the tally:
+    /// "activate only if a creature died this turn" offered when none has
+    /// (CR 602.5b).
+    ActHistoryIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::SameNameCountsAll, "same-name-counts-all"),
     (M::SourceMatchesIgnored, "source-matches-ignored"),
+    (M::ActHistoryIgnored, "act-history-ignored"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -40,6 +45,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["602.5"],
         &["an-ability-activated-only-if-its-source-has-power-four"],
     ),
+    (
+        M::ActHistoryIgnored,
+        &["602.5"],
+        &["an-ability-activated-only-if-a-creature-died-this-turn"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -50,6 +60,10 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (
         M::SourceMatchesIgnored,
+        "gx-core::control::activate::costs::requires",
+    ),
+    (
+        M::ActHistoryIgnored,
         "gx-core::control::activate::costs::requires",
     ),
 ];

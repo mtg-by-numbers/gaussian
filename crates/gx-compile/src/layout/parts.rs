@@ -140,7 +140,9 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
             filter: gx_prog::filter::Filter::ANY,
         }),
         // CR 602.5b, 102.1, 404.1, 402.1: the turn and card-count modes.
-        c @ (ActCond::YourTurn | ActCond::CardsIn { .. }) => act_mode::leg(c),
+        c @ (ActCond::YourTurn | ActCond::CardsIn { .. } | ActCond::TurnHistory { .. }) => {
+            act_mode::leg(c)
+        }
     }
 }
 

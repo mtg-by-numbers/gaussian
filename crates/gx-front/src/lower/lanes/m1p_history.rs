@@ -197,6 +197,68 @@ pub fn occurred(left: &Value, t: &Value) -> Answer<Cond> {
     Some(cond)
 }
 
+/// "Activate only if a creature died this turn" and its kin (CR 602.5b,
+/// 500.4): an `EventHistory` `left` compared by `cmp` with the constant `v`,
+/// as the tally the engine keeps, with the players it covers: the
+/// controller's own life gained or lost (points, or "at least once"), every
+/// player's creatures dying, the controller's nonland entries. `None` for any
+/// other left side (another event, such as a spell cast, keeps the caller's
+/// refusal); any other measure, window, object filter or constant refuses.
+pub fn activation(left: &Value, cmp: Cmp, v: i32) -> Answer<ActHistory> {
+    if kind(left) != Some("EventHistory") {
+        return None;
+    }
+    let h = args(left);
+    let tally = if let Some(p) = at(h, "event").get("Player") {
+        let life = own_life(p)?;
+        let measure = is(h, "window", "ThisTurn", "history window").and_then(|()| {
+            match (at(h, "measure").str(), cmp, v) {
+                (Some("TotalAmount"), _, _) => Ok(cmp),
+                // No gain or loss is of 0 life (CR 119.10): once is a point.
+                (Some("Occurrences"), Cmp::Ge, 1) | (Some("Occurrences"), Cmp::Gt, 0) => {
+                    Ok(Cmp::Ge)
+                }
+                _ => Err(shape("history count")),
+            }
+        });
+        measure.map(|op| {
+            (
+                PlayerSet::One(PlayerRef::You),
+                life,
+                op,
+                if op == cmp { v } else { 1 },
+            )
+        })
+    } else {
+        let z = at(h, "event").get("ZoneChange")?;
+        zone_change(h, z).and_then(|e| match e {
+            Expr::TurnHistory(p, hist) => Ok((p, hist, cmp, v)),
+            _ => Err(shape("history zone change")),
+        })
+    };
+    Some(tally.and_then(|(who, history, cmp, v)| {
+        let n = u8::try_from(v).map_err(|_| shape("history count"))?;
+        Ok(ActHistory {
+            who,
+            history,
+            cmp,
+            n,
+        })
+    }))
+}
+
+/// The tally an activation condition reads ([`activation`]).
+pub struct ActHistory {
+    /// Whose tally.
+    pub who: PlayerSet,
+    /// Which tally.
+    pub history: History,
+    /// How it compares with `n`.
+    pub cmp: Cmp,
+    /// The constant.
+    pub n: u8,
+}
+
 /// `v` is `CardType` of `t`.
 fn card_type(v: &Value, t: &str) -> bool {
     kind(v) == Some("CardType") && args(v).str() == Some(t)
