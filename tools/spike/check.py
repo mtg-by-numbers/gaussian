@@ -5,8 +5,8 @@
    A rule map is a table whose header's first cell is "CR". Its first column
    holds ids, ranges ("601.2a-601.2c" or "601.2a–601.2c") or lists ("601.2a, 601.2c").
 2. Every link into a reference engine's GitHub uses the pinned sha.
-3. Every hld/ core topic has at least three Mermaid blocks; every rules doc with
-   a "## Mechanism" section has at least one.
+3. Every hld/ core topic has at least three Mermaid blocks or hand-drawn SVG figures; every rules doc with
+   a "## Mechanism" section has at least one (an `![](img/...svg)` figure counts).
 4. Scope words that must not appear (rule 9).
 5. docs/hld/spec/ matches 03 and the glossary (spec_check.py).
 6. Doc sizes (store, derived, Scratch, fork, S, frames) match the layout TOMLs and the
@@ -187,7 +187,8 @@ def main():
             repo, sha = m.group(1), m.group(2)
             if repo in pinned and not pinned[repo].startswith(sha) and not sha.startswith(pinned[repo][:10]):
                 fails.append(f"{rel}: link to {repo} at {sha[:10]}, pin is {pinned[repo][:10]}")
-        mer = text.count("```mermaid")
+        # a hand-drawn figure (an `![..](img/NN-name.svg)` link) counts as a diagram, like a Mermaid block
+        mer = text.count("```mermaid") + len(re.findall(r"!\[[^\]]*\]\(img/[\w.-]+\.svg\)", text))
         if "/hld/" in path and not os.path.basename(path).startswith("00-") and mer < 3:
             fails.append(f"{rel}: {mer} Mermaid blocks; a core topic needs at least 3")
         if "/rules/" in path and "## Mechanism" in text and mer < 1:
