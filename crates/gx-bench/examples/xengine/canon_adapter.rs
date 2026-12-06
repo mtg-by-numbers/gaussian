@@ -343,6 +343,8 @@ pub fn play_canon<P: Program>(
     o = sess.keep_all_mulligans(o)?;
     sess.rng.draws = 0;
     sess.out.chance.clear();
+    let libs = sess.library_slots();
+    sess.out.chance.set_baseline(libs);
     sess.rng_after_deal = EmitStore::regions(sess.g).header.rng;
     sess.emit_sync();
     o = sess.run_loop(o, cfg.max_turns, cfg.max_decisions);

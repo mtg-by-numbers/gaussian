@@ -4,12 +4,21 @@
 
 use gx_oracle::trace::ExceptionClass;
 use gx_state::event::EmitStore;
+use gx_state::zone;
 use gx_view::ce::part::Program;
 
 use super::CanonSession;
 use crate::canon_chance::r_line;
 
 impl<P: Program> CanonSession<'_, P> {
+    /// Every seat's library slots, top first.
+    pub(super) fn library_slots(&mut self) -> Vec<Vec<u16>> {
+        let r = EmitStore::regions(self.g);
+        (0..r.n)
+            .map(|s| zone::segment(r.order, r.zones, r.index, zone::library(s)).to_vec())
+            .collect()
+    }
+
     /// Writes the shuffles since the last call as `R` records and excludes
     /// the game on any random result they do not explain: a non-shuffle
     /// `Chance` row, or a draw from the chance source that no shuffle row
@@ -17,10 +26,22 @@ impl<P: Program> CanonSession<'_, P> {
     pub(super) fn check_chance(&mut self) {
         // A shuffle staged under an open mark may still roll back.
         if self.out.chance.share && EmitStore::regions(self.g).mb.open_marks() == 0 {
-            for rec in self.out.chance.take_shuffles() {
-                let line = r_line(self.out.game_idx, self.k, &rec);
+            let recs = self.out.chance.take_shuffles();
+            let libs = self.library_slots();
+            // The followed moves must end where the store is, or the
+            // pre-shuffle orders they gave are not to be trusted.
+            let sound = self.out.chance.followed() == libs.as_slice();
+            for rec in recs {
+                let refs = rec.before.as_ref().filter(|_| sound).and_then(|slots| {
+                    slots
+                        .iter()
+                        .map(|&s| self.refs.ref_of(self.g, s))
+                        .collect::<Option<Vec<u16>>>()
+                });
+                let line = r_line(self.out.game_idx, self.k, &rec, refs.as_deref());
                 self.out.pay_line(&line);
             }
+            self.out.chance.set_baseline(libs);
         }
         if self.chance_noted {
             return;
