@@ -10,6 +10,7 @@
 //! | `Surveil(You, n)` | `SURVEIL ctx.controller, #n`; `SET_OP s0, s0, #0` | 701.25 |
 //! | `LookTake`, `RevealUntil`, `RevealFound` | [`look`]'s | 701.20, 401.4 |
 //! | `Hideaway` | [`hidden`]'s (brief M1T-10) | 702.75a |
+//! | `SplitFound { take, to, rest }` | [`split_found`]'s: a look's choice of `take` among the found cards, then two puts | 701.23a, 400.6 |
 //!
 //! `SEARCH`'s counts ride in its result register (`max | min << 8`, loaded
 //! just before): the filter operand is a constant offset and the op has no
@@ -30,7 +31,7 @@
 
 pub(in crate::routine) mod look;
 
-use super::{Compiled, Text, each_obj, each_seat, filter_ref_regs, hidden, player};
+use super::{Compiled, Text, each_obj, each_seat, filter_ref, filter_ref_regs, hidden, player};
 use crate::filter::Refusal;
 use gx_ir::effect::Destination;
 use gx_ir::filter::{Filter, PlayerRef};
@@ -136,8 +137,78 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         }
         Library::PutFoundOnTop(n) => super::m1p::look::found_on_top(*n, c, t)?,
         Library::RevealUntilRest { .. } => super::m1p::reveal::until_rest(x, c, t)?,
+        Library::SplitFound {
+            take,
+            to,
+            tapped,
+            controller,
+            rest,
+        } => split_found(*take, (*to, *tapped, controller), *rest, c, t)?,
     }
     Ok(())
+}
+
+/// `SEARCH`'s counts flag for a look's choice among `s1`
+/// (`gx-core::exec::library::SEARCH_LOOK`).
+const SEARCH_LOOK: u32 = 0x8000;
+
+/// Compiles [`Library::SplitFound`] (CR 701.23a, 608.2d, 609.3, 400.6):
+/// `SET_OP s1, s0, #1` (the found cards offered); `LOAD rK, #take | take << 8
+/// | 0x8000`; `SEARCH rK, #any, ctx.controller` (the searcher chooses `take`
+/// of them as the instruction resolves, all when fewer, into `s0`); `SET_OP
+/// s1, s0, #3` (the others); the chosen to `to`; `SET_OP s0, s1, #1`; the
+/// others to `rest`. `rest` onto the battlefield refuses `engine:split found
+/// rest`.
+fn split_found(
+    take: u8,
+    (to, tapped, controller): (Dest, bool, &PlayerRef),
+    rest: Dest,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if !searched(t) {
+        return Err("compile:selected without search".into());
+    }
+    if rest == Dest::Battlefield {
+        return Err("engine:split found rest".into());
+    }
+    let who = player(controller, t)?;
+    c.library = true;
+    let f = filter_ref(c, &Filter::Any, t.st)?;
+    let k = t.reg()?;
+    t.lines.push("SET_OP s1, s0, #1".into());
+    // Wrong compile (CR 608.2d): the searcher must take every found card.
+    let n = if crate::toggle::on("split-found-takes-all") {
+        u32::from(u8::MAX >> 1)
+    } else {
+        u32::from(take)
+    };
+    t.lines
+        .push(format!("LOAD r{k}, #{}", SEARCH_LOOK | n << 8 | n));
+    // Wrong compile (CR 608.2d): the searcher is never asked, every found
+    // card is chosen.
+    if crate::toggle::on("split-found-choice-skipped") {
+        t.lines.push("SET_OP s0, s1, #1".into());
+    } else {
+        t.lines.push(format!("SEARCH r{k}, {f}, ctx.controller"));
+    }
+    t.lines.push("SET_OP s1, s0, #3".into());
+    // Wrong compile (CR 608.2d): the chosen go where the others
+    // should, and the others where the chosen should.
+    let (first, second) = if crate::toggle::on("split-found-swapped") {
+        ((rest, false), (to, tapped))
+    } else {
+        ((to, tapped), (rest, false))
+    };
+    put_found(first.0, first.1, &who, None, t)?;
+    t.lines.push("SET_OP s0, s1, #1".into());
+    // Wrong compile (CR 608.2d): the others go to the graveyard.
+    let second = if crate::toggle::on("split-found-rest-to-graveyard") {
+        (Dest::Zone(Destination::Graveyard), false)
+    } else {
+        second
+    };
+    put_found(second.0, second.1, &who, None, t)
 }
 
 /// The found cards of set register `s0` to `to` (CR 400.6): onto the

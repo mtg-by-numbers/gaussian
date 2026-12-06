@@ -94,6 +94,7 @@ pub mod sb_ctype;
 pub mod sb_delayed;
 pub mod sb_draws;
 pub mod sb_remove;
+pub mod sb_split;
 pub mod sb_trig;
 
 /// A lane's answer at one hook point: `None` keeps today's lowering.
@@ -163,7 +164,7 @@ pub struct Lane {
 }
 
 /// Every M1 lane, one row each, in the order their hooks are asked.
-pub const ALL: [Lane; 73] = [
+pub const ALL: [Lane; 74] = [
     Lane {
         name: "m1_l17",
         kinds: m1_l17::KINDS,
@@ -528,6 +529,11 @@ pub const ALL: [Lane; 73] = [
         name: "sb_remove",
         kinds: sb_remove::KINDS,
         hooks: &sb_remove::HOOKS,
+    },
+    Lane {
+        name: "sb_split",
+        kinds: sb_split::KINDS,
+        hooks: &sb_split::HOOKS,
     },
 ];
 

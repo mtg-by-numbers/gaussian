@@ -15,6 +15,7 @@
 //! [`Library::RevealUntil`] reveals from the top until a card passes a
 //! filter; both put the rest on the bottom in a random order (CR 401.4).
 //! [`Library::RevealFound`] reveals what a search found (CR 701.20a).
+//! [`Library::SplitFound`] splits what a search found between two places.
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -243,5 +244,22 @@ pub enum Library {
         tapped: bool,
         /// Where the others go.
         rest: Rest,
+    },
+    // SB-17 (D-LABEL)
+    /// The searcher chooses `take` of the cards the [`Library::Search`] with
+    /// `into` 0 found (all of them when fewer were found, CR 701.23a); the
+    /// chosen go to `to` (`tapped` onto the battlefield under `controller`'s
+    /// control, CR 110.2a), the others to `rest` (CR 400.6).
+    SplitFound {
+        /// How many of the found cards are chosen.
+        take: u8,
+        /// Where a chosen card goes.
+        to: Dest,
+        /// It enters tapped (only onto the battlefield).
+        tapped: bool,
+        /// Who controls it as it enters (only onto the battlefield).
+        controller: PlayerRef,
+        /// Where the others go.
+        rest: Dest,
     },
 }

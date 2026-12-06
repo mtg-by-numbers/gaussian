@@ -89,6 +89,10 @@ impl super::Mutation {
             Self::Cr701Search(super::cr_701_search::M::SearchQuantityMayFail) => {
                 Some("search-a-card-may-fail")
             }
+            // "A choice made as the effect applies is not asked" (`flow`'s
+            // `MayForced`, CR 608.2d) breaks a real search's split of the
+            // found cards the same way (`gx-compile::routine::library`).
+            Self::Flow(super::flow::M::MayForced) => Some("split-found-choice-skipped"),
             // The rule-wide intervening "if" mutants (`flow`, CR 603.4,
             // 608.2a) break a real card's compile the way they break a
             // card-table word: the row test dropped, or the resolution test.
