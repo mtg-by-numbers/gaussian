@@ -6,6 +6,8 @@ gx_alloc::install!();
 use gx_scenario::dsl::Problem;
 use gx_scenario::ledger::{self, Multiplayer, Pin, Status};
 use gx_scenario::run::{self, DryEngine, Outcome, RunResult};
+#[path = "ledger/cert.rs"]
+mod cert;
 #[path = "ledger/suggest.rs"]
 mod suggest;
 #[path = "ledger/variant_only.rs"]
