@@ -102,6 +102,9 @@ pub enum LegWord {
     /// `cost exile-from-graveyard N "FILTER"`: exile N cards of its controller's
     /// graveyard that pass the filter (CR 118.3, 602.2b, 406.2).
     ExileFromGraveyard(u16, FilterWords),
+    /// `cost return-from-graveyard N "FILTER"`: return N cards of its
+    /// controller's graveyard to their owner's hand (CR 118.3, 602.2b, 400.3).
+    ReturnFromGraveyard(u16, FilterWords),
     /// `cost move-this-to-hand`: the source itself returns to its owner's hand
     /// as the cost (CR 118.3, 602.2b, 400.3), one object and no choice
     /// (`gx_prog::spell_legs::MOVE_SELF`).
@@ -660,6 +663,7 @@ pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
             | LegWord::MoveToHand(_, f)
             | LegWord::MoveToExile(_, f)
             | LegWord::ExileFromGraveyard(_, f)
+            | LegWord::ReturnFromGraveyard(_, f)
             | LegWord::RequiresControl(_, f)
             | LegWord::RequiresSameName(_, f) => Some(f),
             _ => None,

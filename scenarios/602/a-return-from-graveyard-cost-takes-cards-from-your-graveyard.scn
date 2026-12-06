@@ -1,0 +1,49 @@
+# A cost that returns creature cards from your graveyard to your hand (CR
+# 118.3, 400.3, 602.2b): only cards of your own graveyard that pass the filter
+# count, so one creature card in your graveyard cannot pay for "return two",
+# and with one the activator chooses it and it returns to its owner's hand as
+# the cost is paid, before the ability resolves.
+scenario a-return-from-graveyard-cost-takes-cards-from-your-graveyard
+cites 602.2b
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate cost
+def "Deep Reliquary" artifact activated {1} "GAIN_LIFE ctx.controller, #5; RET" cost return-from-graveyard 2 "creature"
+def "Shallow Reliquary" artifact activated {1} "GAIN_LIFE ctx.controller, #3; RET" cost return-from-graveyard 1 "creature"
+def "Husk Walker" creature 2/2
+def "Cracked Urn" artifact
+
+[setup]
+card p1 battlefield "Deep Reliquary" as @deep
+card p1 battlefield "Shallow Reliquary" as @shallow
+card p1 graveyard "Husk Walker" as @husk
+card p1 graveyard "Cracked Urn" as @urn
+card p2 graveyard "Husk Walker" as @theirs
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# One of your own creature cards is not two, whoever else has a graveyard.
+[expect]
+not-offered activate @deep
+offered activate @shallow
+
+[actions]
+p1 activate @shallow move @husk
+
+[expect]
+zone @husk hand
+zone @urn graveyard
+zone @theirs graveyard
+pool p1 0
+not-offered activate @shallow
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 23

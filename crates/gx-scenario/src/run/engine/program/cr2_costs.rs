@@ -618,21 +618,25 @@ pub(super) fn untap_leg(m: Mutation) -> Leg {
     }
 }
 
-/// `cost exile-from-graveyard N "F"` (CR 118.3, 602.2b, 406.2). The wrong
-/// engine `YardExileFromBattlefield` draws the cards from the battlefield
-/// instead of the graveyard (the leg of a chosen permanent exiled).
-pub(super) fn yard_leg(
-    n: u16,
-    fw: &FilterWords,
-    ids: &mut Ids,
-    m: Mutation,
-) -> Result<Leg, String> {
+/// `cost exile-from-graveyard N "F"` (CR 118.3, 602.2b, 406.2) or
+/// `cost return-from-graveyard N "F"` (CR 400.3). The wrong engine
+/// `YardExileFromBattlefield` draws the cards from the battlefield instead of
+/// the graveyard (the leg of a chosen permanent exiled).
+pub(super) fn yard_leg(l: &crate::dsl::LegWord, ids: &mut Ids, m: Mutation) -> Result<Leg, String> {
+    let (exile, n, fw) = match l {
+        crate::dsl::LegWord::ExileFromGraveyard(n, fw) => (true, *n, fw),
+        crate::dsl::LegWord::ReturnFromGraveyard(n, fw) => (false, *n, fw),
+        _ => return Err("not a yard leg".into()),
+    };
+    let kind = if !exile {
+        gx_prog::spell_legs::RETURN_FROM_GRAVEYARD
+    } else if m == Mutation::YardExileFromBattlefield {
+        leg::MOVE_EXILE
+    } else {
+        gx_prog::spell_legs::EXILE_FROM_GRAVEYARD
+    };
     Ok(Leg {
-        kind: if m == Mutation::YardExileFromBattlefield {
-            leg::MOVE_EXILE
-        } else {
-            gx_prog::spell_legs::EXILE_FROM_GRAVEYARD
-        },
+        kind,
         n,
         filter: words::words_filter(fw, 0, ids, m)?,
     })

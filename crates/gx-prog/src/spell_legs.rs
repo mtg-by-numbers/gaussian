@@ -56,3 +56,11 @@ pub const ONCE_EVER: u8 = 35;
 /// [`crate::spell::leg::SACRIFICE_OTHER_POWER`] recording mana value instead
 /// (CR 400.7j, 202.3, 109.2).
 pub const SACRIFICE_OTHER_MANA_VALUE: u8 = 36;
+/// Return `n` cards from the activator's own graveyard to their owner's hand
+/// as a cost (CR 118.3, 602.2b, 400.3): one `Choose` decision per card, each
+/// a card of that graveyard that passes the filter.
+pub const RETURN_FROM_GRAVEYARD: u8 = 37;
+/// Exile `n` cards from the activator's own hand as a cost (CR 118.3, 602.2b,
+/// 406.2): one `Choose` decision per card, each a card of that hand that
+/// passes the filter.
+pub const EXILE_FROM_HAND: u8 = 38;

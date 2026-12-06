@@ -63,6 +63,10 @@ use gx_view::derive::{Buffer, Source};
 
 use super::{Exec, ExecError, Routine};
 
+/// The ask op's or bit: set on the first option of a mandatory `OneOf`
+/// payment (CR 118.8, 118.12), which asks only when the second option is also
+/// payable and otherwise pays without asking.
+pub const PAY_OR: u16 = 4;
 /// The `index` operand's phase bit: set on the paying op.
 const PAY_PHASE: u16 = 16;
 /// The ask op's must bit: set on a payment that is not optional, which pays
@@ -146,6 +150,7 @@ impl Exec<'_> {
         }
         let paying = ix & PAY_PHASE != 0;
         let must = ix & PAY_MUST != 0;
+        let or = ix & PAY_OR != 0;
         if paying && self.regs.r.get(usize::from(reg)).copied().unwrap_or(0) == 0 {
             return Ok(());
         }
@@ -214,14 +219,20 @@ impl Exec<'_> {
             pc: next,
             kind: kind::PAY,
             seat,
-            min: (ix % PAY_PHASE) as u8
+            min: (ix & 1) as u8
                 | scale
                 | if ix & PAY_UNLESS != 0 {
                     choose::UNLESS
                 } else {
                     0
                 },
-            max: if must { 2 } else { u8::from(paying) },
+            max: if must {
+                2
+            } else if or {
+                3
+            } else {
+                u8::from(paying)
+            },
             reg,
         })
     }
@@ -272,7 +283,6 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         let at = usize::from(min_bits >> 1 & 7);
         regs.r.get(at).copied().unwrap_or(0)
     });
-    crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
     let prog = cx.env.derive.prog;
     let entry = stack(cx, f).filter(|&(r, _)| r < J).and_then(|(r, src)| {
         let key = entry_key(r, u16::from(min));
@@ -282,15 +292,45 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         live.then_some((src, r, ab))
     });
     let Some((src, r, ab)) = entry else {
+        crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
         return Ok(Flow::Continue);
     };
     let Some(ab) = n.map_or(Some(ab), |n| scaled(ab, n)) else {
+        crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
         return Ok(Flow::Continue);
     };
     cx.pull(gx_view::derive::ViewId::Chars)?;
     if !activate::cost_only::ready(cx, seat, src.slot, &ab)? {
+        crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
         return Ok(Flow::Continue);
     }
+    // CR 118.8, 118.12: the first option of a mandatory `OneOf` asks only when
+    // the second option (`j = 1`) is also payable; otherwise it pays at once
+    // and skips its paired pay op.
+    if max == 3 {
+        let alt_ready = match prog.cost_ability(entry_key(r, 1)) {
+            Some(alt) => activate::cost_only::ready(cx, seat, src.slot, &alt)?,
+            None => false,
+        };
+        if alt_ready {
+            crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
+            let spec = choose::Spec {
+                kind: kind::PAY | unless,
+                seat,
+                min: 0,
+                max: 1,
+                apnap: false,
+                dest: f.at,
+                reg,
+            };
+            choose::push(cx, &spec)?;
+        } else {
+            crate::control::resolve::suspend(cx, f, regs, pc.wrapping_add(1), kept)?;
+            begin(cx, f, seat, src, entry_key(r, u16::from(min)), reg, 0)?;
+        }
+        return Ok(Flow::Continue);
+    }
+    crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
     if max == 0 {
         let spec = choose::Spec {
             kind: kind::PAY | unless,

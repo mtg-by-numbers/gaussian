@@ -81,6 +81,25 @@ pub(crate) fn move_leg(
             filter: gx_prog::filter::Filter::ANY,
         });
     }
+    // CR 118.3, 602.2b, 406.2: exile N cards from your hand.
+    if let (
+        ObjSet::Zone {
+            zone: Zone::Hand,
+            players: Some(PlayerSet::One(PlayerRef::You)),
+            filter: f,
+        },
+        Destination::Exile,
+    ) = (set, to)
+    {
+        if count == 0 || mentions_source(f) {
+            return Err("engine:cost move".into());
+        }
+        return Ok(spell::Leg {
+            kind: gx_prog::spell_legs::EXILE_FROM_HAND,
+            n: u16::from(count),
+            filter: filter::compile(f, Site::Other, st)?,
+        });
+    }
     let (
         ObjSet::Zone {
             zone: Zone::Battlefield,
@@ -392,10 +411,11 @@ pub(crate) fn check_untap(legs: &[spell::Leg], tap: bool, mana: bool) -> Result<
     Ok(())
 }
 
-/// "Exile N cards from your graveyard" (CR 118.3, 602.2b, 406.2): the
-/// activator's own graveyard only, the activator choosing each card; a card
-/// the filter names the source of ("another") stays refused. `None` when the
-/// set is not a graveyard, so the caller reads it as any other move.
+/// "Exile N cards from your graveyard" or "return N cards from your graveyard
+/// to your hand" (CR 118.3, 602.2b, 406.2, 400.3): the activator's own
+/// graveyard only, the activator choosing each card; a card the filter names
+/// the source of ("another") stays refused. `None` when the set is not a
+/// graveyard, so the caller reads it as any other move.
 pub(crate) fn yard_leg(
     set: &ObjSet,
     count: u8,
@@ -411,12 +431,17 @@ pub(crate) fn yard_leg(
         return None;
     };
     let own = *players == Some(PlayerSet::One(PlayerRef::You));
-    if !own || to != Destination::Exile || count == 0 || mentions_source(f) {
+    let kind = match to {
+        Destination::Exile => gx_prog::spell_legs::EXILE_FROM_GRAVEYARD,
+        Destination::Hand => gx_prog::spell_legs::RETURN_FROM_GRAVEYARD,
+        _ => return Some(Err("engine:cost move".into())),
+    };
+    if !own || count == 0 || mentions_source(f) {
         return Some(Err("engine:cost move".into()));
     }
     Some(
         filter::compile(f, Site::Other, st).map(|filter| spell::Leg {
-            kind: gx_prog::spell_legs::EXILE_FROM_GRAVEYARD,
+            kind,
             n: u16::from(count),
             filter,
         }),
