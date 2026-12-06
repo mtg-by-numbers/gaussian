@@ -157,6 +157,9 @@ pub struct RealWorld {
     seed: u64,
     /// Each seat's decision ordinal so far, for [`Policy::Uniform`].
     ordinals: [u32; N],
+    /// [`choose`](Self::choose)'s copy of the legal list, allocated once
+    /// with the world so no decision zeroes 2 KB of stack for it.
+    codes: Option<Box<[u32; 512]>>,
 }
 
 fn real_error(m: real::Missing) -> Error {
@@ -234,6 +237,7 @@ impl RealWorld {
             acts_turn: (u32::MAX, 0),
             seed: s.seed,
             ordinals: [0; N],
+            codes: Some(Box::new([0; 512])),
         };
         let decks: [&[u16]; N] = core::array::from_fn(|i| s.libraries[i].as_slice());
         let seats = decks.iter().take_while(|d| !d.is_empty()).count();
@@ -360,6 +364,8 @@ impl RealWorld {
         let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(&mut self.g, &mut self.d, &mut log, &mut env);
         let Some(f) = cx.frame(d.frame) else { return 0 };
         let n = (u32::from(d.count) as usize).min(out.len());
+        // The buffer is reused: a list that comes up short reads zeros, as before.
+        out[..n].fill(0);
         let mut sink = legal::Sink::all(&mut out[..n]);
         legal::enumerate(&mut cx, f, d.kind, &mut sink);
         n
@@ -385,9 +391,15 @@ impl RealWorld {
 
     /// The policy's answer to `d`, as an index into its list.
     fn choose(&mut self, d: &Decision) -> Result<u16, Error> {
-        let mut codes = [0u32; 512];
-        let n = self.list(d, &mut codes);
-        let codes = &codes[..n];
+        let mut buf = self.codes.take().unwrap_or_else(|| Box::new([0; 512]));
+        let n = self.list(d, &mut buf);
+        let r = self.choose_from(d, buf.get(..n).unwrap_or(&[]));
+        self.codes = Some(buf);
+        r
+    }
+
+    /// [`choose`](Self::choose) over the listed `codes`.
+    fn choose_from(&mut self, d: &Decision, codes: &[u32]) -> Result<u16, Error> {
         if let Some(k) = self.stats.by_kind.get_mut(Self::kind_index(d)) {
             *k += 1;
         }

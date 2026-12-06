@@ -58,6 +58,11 @@ pub struct Face {
     /// Printed trample over planeswalkers (CR 702.19c, 702.19e), read with
     /// `kw::TRAMPLE`.
     pub trample_over_planeswalkers: bool,
+    /// The face's spell is cast with sorcery timing (CR 307.5, 117.1a): its
+    /// spell's timing is sorcery and it has no printed flash (702.8a), so a
+    /// cast listing whose window is shut refuses it without reading the spell.
+    /// False when the program does not say (the listing then reads the spell).
+    pub sorcery_timed: bool,
 }
 
 /// Face-down profiles (`Slot.down`, `TurnFaceDown.cause`, CR 708.2, 701.40,
@@ -97,6 +102,7 @@ impl Face {
         toxic: 0,
         no_cost: true,
         trample_over_planeswalkers: false,
+        sorcery_timed: false,
     };
 
     /// The cloaked face-down profile (CR 701.58a, 702.168b): a 2/2 creature
