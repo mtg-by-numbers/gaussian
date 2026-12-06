@@ -16,17 +16,7 @@ None. This page homes no rule id; scenarios and the ledger are designed in
 
 ### Context
 
-```mermaid
-flowchart LR
-  SC[("scenarios<br/>gx-ledger")] --> T["coverage tool"]
-  GM[("sample games<br/>gx-bench")] --> T
-  IN[("inputs.toml")] -.-> T
-  T --> J[("coverage.json<br/>history rows")]
-  J --> PG["coverage page<br/>and charts"]:::key
-  T -.->|gitignored| L[("profdata, lcov,<br/>uncovered, HTML")]
-  SV[("mutant survivors")] -.-> JN["coverage join"]
-  L -.-> JN
-```
+![Context](img/25-context.svg)
 
 Every corpus input is already a workspace binary, so measurement adds no parallel engine harness.
 Heavy profile artefacts stay in gitignored build directories; only compact per-commit rows and the
@@ -34,19 +24,7 @@ generated page enter the repository.
 
 ### Flow: one instrumented build
 
-```mermaid
-flowchart TD
-  B["instrumented build<br/>one binary set"] --> R1["run scenarios<br/>profraw"]
-  B --> R2["run sample games<br/>profraw"]
-  R1 --> M1[("scenarios.profdata")]
-  R2 --> M2[("games.profdata")]
-  M1 --> MA[("all.profdata")]
-  M2 --> MA
-  MA --> DEL["delete raw<br/>profraw files"]
-  DEL --> EX[("lcov and<br/>summary.json")]
-  EX --> RW["append row to<br/>coverage.json"]
-  RW --> PG["write page<br/>and charts"]:::key
-```
+![Flow: one instrumented build](img/25-flow-one-instrumented-build.svg)
 
 The design accumulates inputs, not profiles across commits, and re-measures lines on each build.
 LLVM `profdata` files key their counters by per-function structural hashes from a single binary, so
@@ -102,17 +80,7 @@ rows, and the generated page and charts live in git.
 
 ### Ever covered, lost coverage and the ratchet
 
-```mermaid
-flowchart LR
-  SM[("summary.json<br/>this commit")] --> CMP["compare line sets"]
-  EV[("ever-covered<br/>line state")] --> CMP
-  CMP --> OUT[("ever and lost<br/>counts")]
-  OUT --> R{"ratchet mode?"}
-  R -->|report first| REP["print lost lines<br/>and report"]:::key
-  R -->|enforce later| FL["fail on new<br/>lost core lines"]
-  SV[("mutants-survivors.tsv")] -.-> JN["join by file<br/>and line"]
-  SM -.-> JN
-```
+![Ever covered, lost coverage and the ratchet](img/25-ever-covered-lost-coverage-and-the-ratch.svg)
 
 **Ever covered** is the recent-history union of engine source lines under `crates/*/src/**`
 executed on at least one measured commit. Because LLVM profiles cannot merge across builds,

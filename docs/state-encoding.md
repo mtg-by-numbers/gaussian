@@ -2,24 +2,13 @@
 
 Every bot in gaussian reads a decision through one seat's projection of the store, never through raw store slots or hidden zones. `gx-encode` builds that masked view (and, for analysis only, its unmasked counterpart `FullView`) and packs it into fixed-layout `i32` rows under a versioned schema hash. For cross-engine parity runs, `gx-oracle::canon` maps the same decision into sorted `u64` canonical actions over deal-order refs and writes a deterministic TSV trace.
 
-```mermaid
-flowchart LR
-  ST[("store and derived")]:::store --> SV["seat view<br/>masked"]:::key
-  SV --> EN["encoder<br/>rows/1"]
-  SV --> OP["decoded options"]
-  EN --> BF[("state rows")]:::data
-  OP --> OB[("option rows")]:::data
-  SV --> PO["policy choose"]
-  OP --> PO
-  PO -->|"choice index"| AP["apply action"]
-  PO -->|"parity adapter"| CN[("canonical record<br/>u64")]:::data
-```
+![overview](img/state-encoding-overview.svg)
 
 ## What a seat sees
 
 The encoder contract, registry and conformance kit are designed in [22 encoders](hld/22-encoders.md); redaction rules are in [12 state blob](hld/12-state-blob.md). This section documents the exact `SeatView`, `Pending` and `rows/1` layout built by [`crates/gx-encode/src/view.rs`](../crates/gx-encode/src/view.rs) and [`crates/gx-encode/src/rows.rs`](../crates/gx-encode/src/rows.rs) today.
 
-`SeatView::new` borrows a read-only `Board` ([`view/board.rs`](../crates/gx-encode/src/view/board.rs)). The zone-offset table is built on the first read of a count or a position (`SeatView::offs`, a `OnceCell`), so a view dropped without one reads no zone header; it spans at most `LISTED = 4 + MAX_SEATS + 1` (`13`, [`view.rs:57-61`](../crates/gx-encode/src/view.rs#L57-L61)) zones in fixed order: battlefield, stack zone, exile, command zone, every seat's graveyard (viewer first, then turn order), and the viewer's own hand. Seats are always reported relative to the viewer (`0` is the viewer, then turn order), and objects are named only by their `0`-based list position `at`, never by store slot number.
+`SeatView::new` borrows a read-only `Board` ([`view/board.rs`](../crates/gx-encode/src/view/board.rs)). The zone-offset table is built on the first read of a count or a position (`SeatView::offs`, a `OnceCell`), so a view dropped without one reads no zone header; it spans at most `LISTED = 4 + MAX_SEATS + 1` (`13`, [`view.rs:59-64`](../crates/gx-encode/src/view.rs#L59-L64)) zones in fixed order: battlefield, stack zone, exile, command zone, every seat's graveyard (viewer first, then turn order), and the viewer's own hand. Seats are always reported relative to the viewer (`0` is the viewer, then turn order), and objects are named only by their `0`-based list position `at`, never by store slot number.
 
 Per-seat visibility follows one rule (`gx_view::seat_view::sees`, [`crates/gx-view/src/seat_view.rs:60-62`](../crates/gx-view/src/seat_view.rs#L60-L62), CR 400.2 and 708.5): a seat knows a live object's identity if and only if its bit is set in `Slot.known`.
 
@@ -118,7 +107,7 @@ Schema versioning is stamped by `Schema::hash()` ([`schema.rs:146-174`](../crate
 
 At every decision, `gx-core::legal` enumerates legal `u32` action codes (`class << 24 | operand`, [`crates/gx-core/src/legal.rs:27-54,216-228`](../crates/gx-core/src/legal.rs#L27-L54)) in strictly ascending canonical legal order. Because `class::PASS = 0x00` is the lowest class byte, pass is always index `0` of a priority decision. A policy returns a `u16` index `i` in `0..p.codes.len()`, and `gx_policy::answer` clamps any out-of-range answer to the last legal index (`clamp`, [`crates/gx-policy/src/lib.rs:156-159`](../crates/gx-policy/src/lib.rs#L156-L159)).
 
-No encoder or fair policy decodes raw `u32` action codes to store slots. Instead, `SeatView::options(&p)` ([`view.rs:579-593`](../crates/gx-encode/src/view.rs#L579-L593)) first rejects any decision whose `answerer` is not the viewer (`EncodeError::NotAnswerer`), reads the posing frame once to determine `Operand` ([`view.rs:596-639`](../crates/gx-encode/src/view.rs#L596-L639)), and returns an [`Options`](../crates/gx-encode/src/view/options.rs) handle over `p.codes`. Each `Options::get(i)` or `Options::iter()` entry decodes `p.codes[i]` to an `Act` in the exact same list order `i`, replacing every store slot with its list position `Named::Object(at)` via `SeatView::position` (one zone-table lookup plus one zone scan), every seat with `Named::Seat(rel)`, and every known library slot with `Named::Card { card, nth }`.
+No encoder or fair policy decodes raw `u32` action codes to store slots. Instead, `SeatView::options(&p)` ([`view.rs:540-559`](../crates/gx-encode/src/view.rs#L540-L559)) first rejects any decision whose `answerer` is not the viewer (`EncodeError::NotAnswerer`), reads the posing frame once to determine `Operand` ([`view/act.rs:17-66`](../crates/gx-encode/src/view/act.rs#L17-L66)), and returns an [`Options`](../crates/gx-encode/src/view/options.rs) handle over `p.codes`. Each `Options::get(i)` or `Options::iter()` entry decodes `p.codes[i]` to an `Act` in the exact same list order `i`, replacing every store slot with its list position `Named::Object(at)` via `SeatView::position` (one zone-table lookup plus one zone scan), every seat with `Named::Seat(rel)`, and every known library slot with `Named::Card { card, nth }`.
 
 For `class::BLOCK`, `Act::attacker` also carries the attacking creature's list position (`Board::attacker_slot` translated through `named_slot`), while `Act::value` holds the combat row index; `rows/1` writes `value` and omits `attacker`. For `class::ORDER`, `Act::subject` carries the trigger's source (the pending row's `source` ref translated through `named_slot`, `Named::Unlisted` for a source that is no longer an object), while `Act::value` holds the pending row index.
 

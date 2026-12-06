@@ -7,15 +7,7 @@ branch `queue-lab`. Each section names the migration step its commands work from
 the cutover (step 3) main still lands through the native queue. Terms:
 [glossary](../glossary.md#landing).
 
-```mermaid
-flowchart LR
-  A["label queue"] --> B{"pr check<br/>green?"}
-  B -->|no| F["fix, push"] --> B
-  B -->|yes| C[("batch")]
-  C --> G{"gate"}
-  G -->|green| M["merged"]
-  G -->|red| S["split"] --> X["culprit leaves:<br/>fix, then label again"]
-```
+![overview](img/24-overview.svg)
 
 ## Queue a pull request (from step 3)
 
@@ -50,15 +42,7 @@ lists its members in order. Its checks are the gate's groups (`static`, `lint`,
 
 Do nothing first: the queue splits it and finds the culprit in at most three more runs.
 
-```mermaid
-flowchart LR
-  B["batch of 8<br/>red"] --> H1["1 to 4<br/>green"] --> M[("main")]:::store
-  B --> H2["5 to 8<br/>red"]
-  H2 --> Q1["5, 6<br/>green"] --> M
-  H2 --> Q2["7, 8<br/>red"]
-  Q2 --> S["7 green"] --> M
-  Q2 --> C["8 is the culprit"]:::key
-```
+![A red batch](img/24-a-red-batch.svg)
 
 Then:
 
@@ -123,12 +107,7 @@ Both are three settings and take minutes; neither needs a pull request. The queu
 configuration must already name main as a base (its own pull request, landed earlier);
 `cutover` checks that first and stops if not.
 
-```mermaid
-flowchart LR
-  N["native queue"] -->|"hold"| S{{"three settings:<br/>variable, ruleset, labels"}}:::key
-  S -->|"release"| B["batched queue"]
-  B -.->|"rollback: the same, reversed"| N
-```
+![Cutover and rollback (owner)](img/24-cutover-and-rollback-owner.svg)
 
 ```sh
 tools/ci/queue.sh cutover            # print every step and its check; change nothing
