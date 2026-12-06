@@ -2,7 +2,7 @@
 //! last walked: which static entries were added or removed (and what they can
 //! reach), and whether anything else moved (06 "Incremental behaviour").
 
-use super::{CeEntry, NO_RECORD, entry_from_bytes, flag, head, layer, u16_at, u32_at};
+use super::{CeEntry, NO_RECORD, entry_from_bytes, flag, head, layer, u32_at};
 use crate::ce::part::{Op, Part, Program, Rel, static_cond};
 use crate::derive::{self, Facts, Refresh};
 use gx_prog::filter::{Filter as ProgFilter, patch, sig as pf_sig};
@@ -71,11 +71,11 @@ impl Sets {
 pub(super) enum Diff {
     /// The same entries (effect ids may have shifted).
     Same,
-    /// Only static entries were added or removed; their reach went to the
-    /// delta set.
+    /// Only entries that change narrowly were added or removed; their reach
+    /// went to the delta set.
     Narrow,
-    /// A record entry came, a record or control entry went, or the order is
-    /// ambiguous.
+    /// An entry that cannot change narrowly came or went, a record entry
+    /// with a locked set went, or the order is ambiguous.
     Wide,
 }
 
@@ -91,11 +91,29 @@ fn entry_at_bytes(b: &[u8], i: usize) -> &[u8] {
 /// else every battlefield slot (an object that left is dirty from its move).
 /// The last branch only sets [`Sets::bf`]: the delta set is an OR, so one
 /// walk of the battlefield segment covers every such entry in the batch.
+///
+/// A record entry's scope comes first (611.2c): its locked set's members or
+/// the one object its ObjRef names (none when that object is gone: it moved,
+/// so its slot is dirty). A removed record's locked set is cleared with it,
+/// so [`narrow_gone`] refuses one.
 fn reach_of(r: &Refresh<'_, '_, '_>, e: &CeEntry, sets: &mut Sets) {
+    let f = r.facts;
+    if let Some(set) = ce_scope::set(e.scope) {
+        let w = f.locked.len() / ce_scope::SETS as usize;
+        for si in derive::members(f.locked.get(set * w..(set + 1) * w).unwrap_or(&[])) {
+            sets.reach(si);
+        }
+        return;
+    }
+    if e.scope != ce_scope::NONE {
+        if let Some(si) = f.resolve(e.scope) {
+            sets.reach(si);
+        }
+        return;
+    }
     let Some(p) = super::part_of(r.prog, e.routine, e.part) else {
         return;
     };
-    let f = r.facts;
     if p.filter.attached {
         let host = f.slots.get(e.src as u16 as usize).map(|x| x.attached);
         if let Some(h) = host.and_then(|a| f.resolve(a)) {
@@ -110,9 +128,11 @@ fn reach_of(r: &Refresh<'_, '_, '_>, e: &CeEntry, sets: &mut Sets) {
     sets.bf = true;
 }
 
-/// Whether a removed entry's change stays inside its reach: a static that
-/// neither changes control (every "you control" filter reads it, 613.1b),
-/// removes abilities (613.1f), copies, nor needs a full walk.
+/// Whether a removed entry's change stays inside its reach: one that neither
+/// changes control (every "you control" filter reads it, 613.1b), removes
+/// abilities (613.1f), copies, nor needs a full walk ([`super::sum::narrow_part`]),
+/// and is not a record's entry with a locked set (cleared with the record, so
+/// its reach is no longer known).
 ///
 /// A full-walk entry that is characteristic-defining is narrow all the same.
 /// It applied to its own source and nothing else (CR 604.3, 613.3), so its
@@ -122,10 +142,14 @@ fn reach_of(r: &Refresh<'_, '_, '_>, e: &CeEntry, sets: &mut Sets) {
 /// seed then walks every counting source and its members (CR 613.4a,
 /// `chars::seed::counted_reach`). With none left, nothing reads a count.
 fn narrow_gone(r: &Refresh<'_, '_, '_>, e: &CeEntry) -> bool {
-    e.record == NO_RECORD
-        && (e.flags & flag::FULL_WALK == 0 || e.flags & flag::CDA != 0)
-        && super::part_of(r.prog, e.routine, e.part)
-            .is_some_and(|p| !matches!(p.op, Op::Control | Op::RemoveAll | Op::Copy))
+    (e.record == NO_RECORD || ce_scope::set(e.scope).is_none()) && narrow_entry(r, e)
+}
+
+/// Whether an entry's coming or going stays inside its reach
+/// ([`narrow_gone`] but for the locked set, which an added record still has).
+fn narrow_entry(r: &Refresh<'_, '_, '_>, e: &CeEntry) -> bool {
+    (e.flags & flag::FULL_WALK == 0 || e.flags & flag::CDA != 0)
+        && super::part_of(r.prog, e.routine, e.part).is_some_and(|p| super::sum::narrow_part(&p))
 }
 
 /// Takes old entry `i` as removed: its reach goes to `delta`, unless it is
@@ -196,12 +220,16 @@ fn diff_entries(
             continue;
         }
         let before = i < old_n && order_key(n) < order_key(entry_at_bytes(old, i));
-        let record = u16_at(n, 16) != NO_RECORD;
-        if (!before && i < old_n) || record {
+        if !before && i < old_n {
             return Diff::Wide;
         }
-        reach_of(r, &entry_from_bytes(n), sets);
-        sets.put(Sets::ADDED, src);
+        let e = entry_from_bytes(n);
+        if e.record == NO_RECORD {
+            sets.put(Sets::ADDED, src);
+        } else if !narrow_entry(r, &e) {
+            return Diff::Wide;
+        }
+        reach_of(r, &e, sets);
         moved = true;
     }
     for k in i..old_n {

@@ -174,7 +174,7 @@ fn dynamic_dirty(r: &Refresh<'_, '_, '_>) -> bool {
 /// layer-2 entry's source is dirty in `ATTACH`, so a rollback of `Unattach`
 /// also re-decides `CONTROL_REACHED`); and, while a locked set is in use, no
 /// slot is dirty in the non-attach inputs (a zone move takes the moved slot
-/// out of every locked set, CR 400.7, which the header's checksum reads). The
+/// out of every locked set, CR 400.7, which the header's checksum may read). The
 /// dirty bits `ce` reads stay set while it is stale ([`derive::takeable`]),
 /// so every slot changed since the build is in the summary. A counter event
 /// ([`facet::COUNTERS`], with the `TIMESTAMP` every `AddCounters` writes) is
