@@ -127,5 +127,5 @@ fn a_permission_over_objects_or_other_seats_refuses() {
 fn a_filter_refusal_passes_through() {
     let bad = Filter::SameObject(gx_front::ir::filter::ObjRef::EventSubject);
     let got = compile(you(), Change::CastFromHandFree(Box::new(bad)));
-    assert_eq!(got.err(), Some("engine:filter same object".to_owned()));
+    assert_eq!(got.err(), Some("engine:filter same object atom".to_owned()));
 }
