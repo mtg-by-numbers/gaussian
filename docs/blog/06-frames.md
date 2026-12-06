@@ -122,21 +122,7 @@ checks one by one.
 
 ## Why a resumable decision needs no heap
 
-```mermaid
-sequenceDiagram
-  participant Seat
-  participant Ctl as control
-  participant St as store
-  participant Sc as Scratch
-  Seat->>Ctl: apply(tag, i)
-  Ctl->>St: FramePush Cast
-  Ctl->>St: FramePush Choose
-  Ctl->>Sc: legal list
-  Ctl-->>Seat: decision
-  Seat->>Ctl: apply(tag, j)
-  Ctl->>St: FramePop Choose
-  Ctl->>St: resume Cast at pc
-```
+![A decision pushes Cast and Choose frames, hands the seat a legal list, then pops Choose and resumes Cast at its pc.](img/06-decision.svg)
 
 <details>
 <summary>Full numbers: why a resumable decision needs no heap, 6 rows</summary>

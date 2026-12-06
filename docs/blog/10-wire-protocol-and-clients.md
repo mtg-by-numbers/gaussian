@@ -24,21 +24,7 @@ it does, who may see it) runs on the server, against the one store.
 
 ## One decision round
 
-```mermaid
-sequenceDiagram
-  participant A as answering client
-  participant S as server
-  participant E as engine
-  participant O as other clients
-  S->>A: decision with options
-  A->>S: answer tag and id
-  S->>S: check tag, seat, id
-  S->>E: apply listed index
-  E-->>S: events, next decision
-  S-->>A: update, its events
-  S-->>O: update, their events
-  S-->>A: next decision
-```
+![One decision round: the answer is checked and applied, every seat that may see an event gets an update, and the next decision goes to its answering seat.](img/10-round.svg)
 
 The next decision goes only to its answering seat, which may be any seat. Every
 seat that may see at least one event of the transition gets an `update` with the events it may see

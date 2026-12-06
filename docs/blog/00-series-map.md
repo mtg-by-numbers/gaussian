@@ -38,16 +38,4 @@ The full graph, with every module, is in
 
 ## One transition
 
-```mermaid
-sequenceDiagram
-  participant Seat
-  participant Core as gx-core
-  participant State as gx-state
-  participant View as gx-view
-  Seat->>Core: apply(action)
-  Core->>View: probe indexes
-  Core->>State: emit events
-  State-->>View: dirty bits
-  Core->>View: read candidates
-  Core-->>Seat: decision, legal list
-```
+![One transition: apply, probe the indexes, emit events, read the candidates, return a decision and its legal list.](img/00-transition.svg)

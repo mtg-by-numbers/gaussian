@@ -101,20 +101,7 @@ An illustration, not compiler output: a real lowering reads the life lost from t
 are 80 bytes. The suspension at pc 6 costs no heap: the pc and the three registers sit
 in the `Resolve` frame in the store ([Frames, not call stacks](06-frames.md)).
 
-```mermaid
-sequenceDiagram
-  participant Ex as exec
-  participant Act as act
-  participant Fr as Resolve frame
-  participant Seat
-  Ex->>Act: LOSE_LIFE per opponent
-  Act-->>Ex: applied in order
-  Ex->>Fr: save pc 6, registers
-  Fr->>Seat: decision: may draw?
-  Seat->>Fr: apply(yes)
-  Fr->>Ex: restart at pc 6
-  Ex->>Act: DRAW
-```
+![A routine suspends at a choice, keeps pc 6 and its registers in the Resolve frame, and restarts at pc 6 when the seat answers.](img/04-suspend.svg)
 
 ## Routines, not trees or command buffers
 

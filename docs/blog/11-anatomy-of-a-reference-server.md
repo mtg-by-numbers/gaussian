@@ -47,25 +47,7 @@ wire changes ([17](../hld/17-wire-protocol.md#context)).
 
 ## The life of one answer
 
-```mermaid
-sequenceDiagram
-  participant R as reader thread
-  participant H as host
-  participant S as session
-  participant E as engine
-  participant W as writer threads
-  R->>H: line from seat
-  H->>H: parse, read answer
-  H->>S: answer from seat
-  S->>S: check, copy store
-  S->>E: apply index
-  E-->>S: outcome, event rows
-  S->>S: list next options
-  S->>S: filter events per seat
-  S-->>H: lines queued per seat
-  R->>W: notify all
-  W-->>W: take lines, write
-```
+![The life of one answer, from the reader thread to the writer threads.](img/11-life.svg)
 
 <details>
 <summary>Full table: the life of one answer, 14 rows</summary>
