@@ -1,0 +1,36 @@
+# A permanent that gains the world supertype from an effect has had it only
+# since that effect began, so it is newer than a printed world permanent that
+# entered after the permanent did: the printed one goes to its owner's
+# graveyard and the granted one stays.
+scenario a-granted-world-is-ranked-by-its-effect
+cites 704.5k 205.4f
+source cr-rule 704.5k
+seats 2
+format duel
+tag sba layer
+def "Plain Banner" enchantment
+def "Ember Standard" world enchantment
+def "Gift of Standing" instant cost {R} target permanent add-supertype world target eot
+
+[setup]
+card p1 battlefield "Plain Banner" as @banner
+card p2 battlefield "Ember Standard" as @printed
+card p1 hand "Gift of Standing" as @gift
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+zone @banner battlefield
+zone @printed battlefield
+
+[actions]
+p1 cast @gift target @banner
+p1 pass
+p2 pass
+
+[expect]
+zone @printed graveyard
+zone @banner battlefield

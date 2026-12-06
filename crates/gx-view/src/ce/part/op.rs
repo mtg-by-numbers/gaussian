@@ -6,7 +6,8 @@ pub enum Op {
     /// Layer 2: the controller becomes `arg` (a seat), or the effect's
     /// controller when `arg` is [`Part::EFFECT_CONTROLLER`].
     Control,
-    /// Layer 4: add the card types in `arg`'s low 16 bits.
+    /// Layer 4: add the card types in `arg`'s low 16 bits and the supertypes
+    /// in bits 16..24.
     AddTypes,
     /// Layer 4: the card types become `arg`'s low 16 bits.
     SetTypes,

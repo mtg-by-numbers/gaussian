@@ -10,6 +10,14 @@ use crate::derive::Facts;
 use crate::emblem;
 use gx_state::zone;
 
+/// The supertypes slot `si` has before any effect: its face's (or its copy
+/// value's, or its face-down profile's) at layer 0 (CR 613.1a, 205.4).
+pub(crate) fn printed_supertypes(f: &Facts<'_>, prog: &dyn Program, si: usize) -> u8 {
+    f.slots
+        .get(si)
+        .map_or(0, |s| copy::layer0(prog, s).0.supertypes)
+}
+
 /// Layer 0 of slot `si`: the face's values and the store's controller,
 /// owner, zone and status (06 "Layers and sublayers"). The controller is
 /// the slot's base (`ctl_base`, CR 110.2) while the store controller follows

@@ -20,6 +20,9 @@ group! {
     /// The world supertype is not read, so no permanent is subject to the
     /// rule (CR 205.4f).
     SupertypeIgnored,
+    /// A permanent that gained the world supertype from an effect is ranked
+    /// by its zone-entry timestamp, not the effect's (wrong, CR 704.5k, 613.7).
+    GrantedRanksByEntry,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -28,6 +31,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::RuleKeepsOldest, "world-rule-keeps-oldest"),
     (M::RuleRemovesLone, "world-rule-removes-lone"),
     (M::SupertypeIgnored, "world-supertype-ignored"),
+    (M::GrantedRanksByEntry, "world-granted-ranks-by-entry"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -65,6 +69,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-world-token-is-the-newest",
         ],
     ),
+    (
+        M::GrantedRanksByEntry,
+        &["704.5k"],
+        &[
+            "a-granted-world-is-ranked-by-its-effect",
+            "a-later-grant-outranks-an-earlier-grant",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -73,4 +85,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RuleKeepsOldest, "gx-view::sba_cand::world"),
     (M::RuleRemovesLone, "gx-view::sba_cand::world"),
     (M::SupertypeIgnored, "gx-view::sba_cand::world"),
+    (M::GrantedRanksByEntry, "gx-view::sba_cand::world"),
 ];
