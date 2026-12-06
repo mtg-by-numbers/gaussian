@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="a09c" viewBox="0 0 720 358" width="720" height="358" role="img" aria-label="The undo mark buffer holds 45,496 bytes at four seats. A mass reshuffle, the case it was sized for, just fits; a redeal of four seats' hidden cards takes about 11,500 B, a quarter; a D = 32 search sim writes 7,263 B; a rollout fills it at about D = 206; a runout to the end of a game would need about 217,000 B and overflows. Four marks: the redeal, the sim's child, a cast in progress, and one spare."><title>What fits in the undo buffer</title><style>.a09c text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.a09c .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.a09c .b{font-weight:600;font-size:13px}.a09c .s{font-weight:600}.a09c .wt{fill:#fff;font-size:12px;font-weight:700}.a09c .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.a09c .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.a09c .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.a09c .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.a09c .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.a09c .ah{fill:var(--svg-muted,#5d6570)}.a09c .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.a09c .ar{fill:#c9432c}.a09c .tr{fill:#c9432c;font-size:11px}.a09c .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.a09c .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a09c .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.a09c .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.a09c .c1{fill:#2f6fd6}.a09c .c2{fill:#1f8a4c}.a09c .c3{fill:#b07d00}.a09c .c4{fill:#c9432c}.a09c .c5{fill:var(--svg-fg,#1c2128)}.a09c .g{fill:var(--svg-muted,#5d6570)}.a09c .a{fill:var(--svg-accent,#0b6e69)}.a09c .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.a09c .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.a09c .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a09c .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.a09c .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.a09c .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.a09c .k3{stroke:#b07d00;stroke-width:2;fill:none}.a09c .k4{stroke:#c9432c;stroke-width:2;fill:none}.a09c .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.a09c .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.a09c .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.a09c .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.a09c .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.a09c .h1{stroke:#2f6fd6}.a09c .h2{stroke:#1f8a4c}.a09c .h3{stroke:#b07d00}.a09c .h4{stroke:#c9432c}.a09c .sm{font-size:10px}.a09c .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.a09c text{fill:#dde2e7}.a09c .mu{fill:#9aa3ad}.a09c .st{fill:#1c2126;stroke:#353c43}.a09c .ok{fill:#15302e;stroke:#5ec4bc}.a09c .lv{fill:#33280f}.a09c .q{fill:#33280f}.a09c .ln{stroke:#9aa3ad}.a09c .ah{fill:#9aa3ad}.a09c .axis{stroke:#353c43}.a09c .sep{stroke:#353c43}.a09c .null{stroke:#9aa3ad}.a09c .ci{stroke:#dde2e7}.a09c .c5{fill:#dde2e7}.a09c .g{fill:#9aa3ad}.a09c .a{fill:#5ec4bc}.a09c .gl{fill:#3a424a}.a09c .wt{fill:#fff}.a09c .pl{stroke:#9aa3ad}.a09c .ch{fill:#14181c;stroke:#353c43}.a09c .dl{stroke:#5ec4bc}.a09c .hol{fill:#14181c}.a09c .t1{fill:#1a2a45}.a09c .t2{fill:#16301f}.a09c .t3{fill:#33280f}.a09c .t4{fill:#3a1d17}.a09c .cl{fill:#9aa3ad}}</style>
+<defs><marker id="a09c-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="a09c-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="0" y="16">The undo buffer holds 45,496 B at four seats: what fits under one mark</text>
+<text class="s" x="0" y="54">A mass reshuffle</text>
+<text class="mu" x="0" y="68">the case it was sized for</text>
+<rect class="ch" x="200" y="44" width="380" height="22" rx="3"/>
+<rect class="c1" x="200" y="44" width="380" height="22" rx="3"/>
+<text class="mu" x="588" y="60">fits, just</text>
+<text class="s" x="0" y="98">A redeal, four seats</text>
+<text class="mu" x="0" y="112">about 360 hidden cards</text>
+<rect class="ch" x="200" y="88" width="380" height="22" rx="3"/>
+<rect class="c3" x="200" y="88" width="96.0524" height="22" rx="3"/>
+<text class="mu" x="588" y="104">about a quarter</text>
+<text class="s" x="0" y="142">A D = 32 search sim</text>
+<text class="mu" x="0" y="156">measured, real cards</text>
+<rect class="ch" x="200" y="132" width="380" height="22" rx="3"/>
+<rect class="c2" x="200" y="132" width="60.6634" height="22" rx="3"/>
+<text class="mu" x="588" y="148">7,263 B</text>
+<text class="s" x="0" y="186">A rollout of D = 206</text>
+<text class="mu" x="0" y="200">at 221 B per decision</text>
+<rect class="ch" x="200" y="176" width="380" height="22" rx="3"/>
+<rect class="c2" x="200" y="176" width="380" height="22" rx="3"/>
+<text class="mu" x="588" y="192">the limit</text>
+<text class="s" x="0" y="230">A runout to the game's end</text>
+<text class="mu" x="0" y="244">984 decisions, about 217,000 B</text>
+<rect class="ch" x="200" y="220" width="380" height="22" rx="3"/>
+<rect class="c4" x="200" y="220" width="386" height="22" rx="3"/>
+<rect class="c4" x="598" y="220" width="22" height="22" rx="3"/>
+<path class="lr" d="M592 217l-6 28M600 217l-6 28"/>
+<text class="tr" x="628" y="236">overflows</text>
+<path class="null" d="M580 40V254"/>
+<text class="mu" x="580" y="266" text-anchor="middle">buffer full</text>
+<text class="b" x="0" y="294">The four marks, shared with the engine's own use</text>
+<rect class="st" x="0" y="304" width="170" height="46" rx="7"/><text class="b" x="10" y="323">Mark 1: the redeal</text><text class="mu" x="10" y="339">unless done on a fork</text>
+<rect class="st" x="182" y="304" width="170" height="46" rx="7"/><text class="b" x="192" y="323">Mark 2: the sim's child</text><text class="mu" x="192" y="339">the line being tried</text>
+<rect class="st" x="364" y="304" width="170" height="46" rx="7"/><text class="b" x="374" y="323">Mark 3: a cast</text><text class="mu" x="374" y="339">announce to commit</text>
+<rect class="pl" x="546" y="304" width="170" height="46" rx="7"/><text class="b" x="556" y="331.5">Mark 4: spare</text>
+</svg>

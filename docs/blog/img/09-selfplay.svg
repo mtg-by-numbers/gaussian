@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="a09d" viewBox="0 0 720 320" width="720" height="320" role="img" aria-label="The search is 99.5% of a gaussian self-play game at 170 searched moves, 100 sims per move and depth 8. Estimated games per core-hour: gaussian by mark 3,302 to 9,906 (Callgrind) and 3,350 to 10,050 (hardware); gaussian by fork 2,970 to 8,910 and 4,402 to 13,207; dirac by fork 5,828 to 17,485 and 6,388 to 19,165."><title>Where a self-play game's instructions go</title><style>.a09d text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.a09d .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.a09d .b{font-weight:600;font-size:13px}.a09d .s{font-weight:600}.a09d .wt{fill:#fff;font-size:12px;font-weight:700}.a09d .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.a09d .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.a09d .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.a09d .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.a09d .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.a09d .ah{fill:var(--svg-muted,#5d6570)}.a09d .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.a09d .ar{fill:#c9432c}.a09d .tr{fill:#c9432c;font-size:11px}.a09d .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.a09d .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a09d .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.a09d .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.a09d .c1{fill:#2f6fd6}.a09d .c2{fill:#1f8a4c}.a09d .c3{fill:#b07d00}.a09d .c4{fill:#c9432c}.a09d .c5{fill:var(--svg-fg,#1c2128)}.a09d .g{fill:var(--svg-muted,#5d6570)}.a09d .a{fill:var(--svg-accent,#0b6e69)}.a09d .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.a09d .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.a09d .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a09d .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.a09d .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.a09d .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.a09d .k3{stroke:#b07d00;stroke-width:2;fill:none}.a09d .k4{stroke:#c9432c;stroke-width:2;fill:none}.a09d .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.a09d .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.a09d .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.a09d .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.a09d .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.a09d .h1{stroke:#2f6fd6}.a09d .h2{stroke:#1f8a4c}.a09d .h3{stroke:#b07d00}.a09d .h4{stroke:#c9432c}.a09d .sm{font-size:10px}.a09d .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.a09d text{fill:#dde2e7}.a09d .mu{fill:#9aa3ad}.a09d .st{fill:#1c2126;stroke:#353c43}.a09d .ok{fill:#15302e;stroke:#5ec4bc}.a09d .lv{fill:#33280f}.a09d .q{fill:#33280f}.a09d .ln{stroke:#9aa3ad}.a09d .ah{fill:#9aa3ad}.a09d .axis{stroke:#353c43}.a09d .sep{stroke:#353c43}.a09d .null{stroke:#9aa3ad}.a09d .ci{stroke:#dde2e7}.a09d .c5{fill:#dde2e7}.a09d .g{fill:#9aa3ad}.a09d .a{fill:#5ec4bc}.a09d .gl{fill:#3a424a}.a09d .wt{fill:#fff}.a09d .pl{stroke:#9aa3ad}.a09d .ch{fill:#14181c;stroke:#353c43}.a09d .dl{stroke:#5ec4bc}.a09d .hol{fill:#14181c}.a09d .t1{fill:#1a2a45}.a09d .t2{fill:#16301f}.a09d .t3{fill:#33280f}.a09d .t4{fill:#3a1d17}.a09d .cl{fill:#9aa3ad}}</style>
+<defs><marker id="a09d-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="a09d-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="0" y="16">One self-play game: 170 searched moves x 100 sims x one sim at D = 8, plus the game</text>
+<rect class="c1" x="0" y="34" width="716.4" height="26" rx="3"/>
+<rect class="c4" x="716.4" y="34" width="3.6" height="26" rx="3"/>
+<text class="wt" x="10" y="51">the search: 99.5% of a gaussian game (child by mark, Callgrind)</text>
+<path class="ln" d="M680 80L717.9 62" marker-end="url(#a09d-a)"/>
+<text class="mu" x="676" y="88" text-anchor="end">the game itself: the rest</text>
+<text class="b" x="0" y="120">Estimated games per core-hour (range: 1 to 3 instructions per cycle at 3 GHz)</text>
+<text class="s" x="0" y="150">gaussian, child by mark</text>
+<text class="mu" x="220" y="150" text-anchor="end">Callgrind</text>
+<rect class="c1" x="291.1" y="141" width="122.2" height="10" rx="5"/>
+<text class="mu" x="419.261" y="150">3,302 to 9,906</text>
+<text class="mu" x="220" y="168" text-anchor="end">hardware</text>
+<rect class="c1" x="292.0" y="159" width="123.9" height="10" rx="5"/>
+<text class="mu" x="421.925" y="168">3,350 to 10,050</text>
+<text class="s" x="0" y="198">gaussian, child by fork</text>
+<text class="mu" x="220" y="198" text-anchor="end">Callgrind</text>
+<rect class="c2" x="284.9" y="189" width="109.9" height="10" rx="5"/>
+<text class="mu" x="400.835" y="198">2,970 to 8,910</text>
+<text class="mu" x="220" y="216" text-anchor="end">hardware</text>
+<rect class="c2" x="311.4" y="207" width="162.9" height="10" rx="5"/>
+<text class="mu" x="480.329" y="216">4,402 to 13,207</text>
+<text class="s" x="0" y="246">dirac, child by fork</text>
+<text class="mu" x="220" y="246" text-anchor="end">Callgrind</text>
+<rect class="g" x="337.8" y="237" width="215.7" height="10" rx="5"/>
+<text class="mu" x="559.472" y="246">5,828 to 17,485</text>
+<text class="mu" x="220" y="264" text-anchor="end">hardware</text>
+<rect class="g" x="348.2" y="255" width="236.4" height="10" rx="5"/>
+<text class="mu" x="590.553" y="264">6,388 to 19,165</text>
+<path class="axis" d="M230 276H600"/>
+<path class="sep" d="M230.0 132V276"/>
+<text class="mu" x="230" y="291" text-anchor="middle">0</text>
+<path class="sep" d="M322.5 132V276"/>
+<text class="mu" x="322.5" y="291" text-anchor="middle">5k</text>
+<path class="sep" d="M415.0 132V276"/>
+<text class="mu" x="415" y="291" text-anchor="middle">10k</text>
+<path class="sep" d="M507.5 132V276"/>
+<text class="mu" x="507.5" y="291" text-anchor="middle">15k</text>
+<path class="sep" d="M600.0 132V276"/>
+<text class="mu" x="600" y="291" text-anchor="middle">20k</text>
+<text class="mu" x="0" y="312">Estimates over measured inputs; the sim cost is measured, the budget choices are stated.</text>
+</svg>
