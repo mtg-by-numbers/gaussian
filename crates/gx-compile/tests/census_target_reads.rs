@@ -480,7 +480,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 effects(v, seen);
             }
         }
-        Effect::Pay(p) | Effect::PayMust(p) => cost(&p.cost, seen),
+        Effect::Pay(p) | Effect::PayMust(p) | Effect::PayPerCounter(p, _) => cost(&p.cost, seen),
         Effect::PayBy(p) => {
             player_ref(p.payer, seen);
             cost(&p.pay.cost, seen);

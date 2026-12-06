@@ -303,7 +303,7 @@ pub(super) fn frame_ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C
     let routine = cx.read(f.at as usize + ABILITY, 2) as u16;
     // A frame that pays a cost an instruction makes (CR 118.1): the pay family's.
     if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::COST_ONLY != 0 {
-        return cost_only::ability(cx, f);
+        return xcost::cost_only(cx, f);
     }
     cx.env.derive.prog.ability_by_routine(routine)
 }

@@ -3,10 +3,10 @@
 # the total cost is locked (CR 601.2f: the mana cost plus increases, minus
 # reductions), so the reduction reads the target chosen. With a tapped and an
 # untapped creature and {1}{W} to spare, it is castable. Choosing the untapped
-# one leaves the full {4}{W}, which the caster cannot pay: the cast is rolled
-# back (CR 601.2, 734.1), the card back in hand and the mana unspent. Choosing
-# the tapped one pays {1}{W}. With only an untapped creature left, the same
-# {1}{W} casts nothing.
+# one leaves the full {4}{W}, which the caster cannot pay, so the target
+# decision does not offer it (CR 601.2c; a-target-stage-offers-only-targets-
+# that-keep-the-cast-payable). Choosing the tapped one pays {1}{W}. With only
+# an untapped creature left, the same {1}{W} casts nothing.
 scenario a-reduction-read-from-the-chosen-target
 cites 601.2f
 source cr-rule 601.2f
@@ -32,18 +32,17 @@ priority p1
 [expect]
 castable @first
 
-# An untapped target: no reduction, and {4}{W} is more than the pool holds.
+# An untapped target is not offered: {4}{W} is more than the pool holds.
 [actions]
-p1 cast @first target @awake
+p1 cast @first
 
 [expect]
-zone @first hand
-pool p1 4
-count p1 stack 0
+not-offered target @awake
+offered target @resting
 
 # A tapped target: {3} less.
 [actions]
-p1 cast @first target @resting
+p1 choose target @resting
 
 [expect]
 zone @first stack

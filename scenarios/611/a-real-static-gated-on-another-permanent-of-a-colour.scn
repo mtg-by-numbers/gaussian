@@ -1,0 +1,37 @@
+# A static applies only while its condition holds (CR 611.3a): a real blue
+# creature (Oracle id 598283f3-ae29-43b9-8743-6c065136dcad, a 1/1 flier) gets
+# +1/+1 "as long as you control another blue creature". Another blue creature
+# of its controller turns it on; once that one is gone, neither the source,
+# the opponent's blue creature nor its controller's green creature counts.
+scenario a-real-static-gated-on-another-permanent-of-a-colour
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag static layers oracle
+def "Gated Sprite" oracle 598283f3-ae29-43b9-8743-6c065136dcad
+def "Plain Fish" oracle 10706fd1-7847-4316-be8d-59b56143ce45
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Gated Sprite" as @sprite
+card p1 battlefield "Plain Fish" as @fish
+card p1 battlefield "Plain Bear" as @bear
+card p2 battlefield "Plain Fish" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Another blue creature its controller controls: the bonus applies.
+[expect]
+power @sprite 2
+toughness @sprite 2
+
+# That creature is gone: nothing else of its controller is blue.
+[actions]
+p1 op DESTROY @fish
+
+[expect]
+power @sprite 1
+toughness @sprite 1

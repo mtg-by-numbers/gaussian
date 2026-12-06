@@ -378,6 +378,10 @@ impl Program for RealBook {
         let card = self.dfc.row_of(card, f);
         self.statics.cond_arg_of(card, i)
     }
+    fn static_cond_filter(&self, card: u16, f: u8, i: u8) -> Option<&gx_prog::filter::Filter> {
+        let card = self.dfc.row_of(card, f);
+        self.statics.cond_filter_of(card, i)
+    }
     fn has_dynamic_static_conds(&self) -> bool {
         self.statics.any_dynamic()
     }

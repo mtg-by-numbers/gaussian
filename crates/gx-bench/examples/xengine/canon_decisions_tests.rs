@@ -61,6 +61,7 @@ pub(super) fn test_session<'a, P: Program>(
         divide_plan: Vec::new(),
         combat_plans: Vec::new(),
         src_occ: Vec::new(),
+        kick: Default::default(),
         commanders: [1, 1, 1, 1, 0, 0, 0, 0],
         k: 0,
         canon: 0,

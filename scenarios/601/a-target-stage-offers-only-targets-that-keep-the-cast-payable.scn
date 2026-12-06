@@ -1,0 +1,59 @@
+# A real instant says "This spell costs {3} less to cast if it targets a
+# tapped creature." and costs {4}{W}. The caster holds {W}{U}{U}{U}: only the
+# reduced {1}{W} is payable, so the spell is listed (CR 601.2f, 601.2h). Its
+# target is chosen (CR 601.2c) before the total is locked, so the target
+# decision offers only the tapped creatures: an untapped one would leave the
+# full {4}{W}, which nothing can pay, and the announced cast could not be
+# completed. With mana for the full cost every creature is offered.
+scenario a-target-stage-offers-only-targets-that-keep-the-cast-payable
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag cast cost target oracle multiplayer
+def "Moonlit Rebuke" oracle d96141af-313f-4ea9-a249-d9eb22cd2431
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Moonlit Rebuke" as @spell
+card p2 battlefield "Field Hound" as @awake
+card p2 battlefield "Field Hound" as @resting tapped
+card p2 battlefield "Field Hound" as @spent tapped
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {W}{U}{U}{U}
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered target @resting
+offered target @spent
+not-offered target @awake
+
+[actions]
+p1 choose target @spent
+
+[expect]
+zone @spell stack
+pool p1 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spell graveyard
+zone @spent graveyard
+zone @resting battlefield
+zone @awake battlefield

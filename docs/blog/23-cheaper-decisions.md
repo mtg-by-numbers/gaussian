@@ -634,3 +634,6 @@ All paths at `f44d59f4d`, under `crates/`.
   [Proving the rules](07-proving-the-rules.md), and [Copy, undo or play it out](09-search-copy-undo-playout.md)
   for why a decision's cost sets the speed of self-play.
 - The target: issue [#2184](https://github.com/mtg-by-numbers/gaussian/issues/2184).
+
+Continued in [part 2](27-cheaper-decisions-2.md): every pass since `a0b96366d`, with its measure and
+the conditions behind its number.

@@ -11,15 +11,28 @@ fn deal_damage_parts(a: &Value) -> Result<Vec<Effect>, Refusal> {
     if parts.is_empty() {
         return Err(shape("damage parts"));
     }
-    parts
+    // A part dealing damage to a union ("3 damage to each of up to two other
+    // targets") deals it to every arm; then every part is one simultaneous
+    // batch, like a union's arms (CR 608.2f). Without a union each part stays
+    // its own effect.
+    let union = parts
         .iter()
-        .map(|p| {
-            Ok(Effect::Damage {
-                to: recipient(field(p, "recipients"))?,
-                amount: number(field(p, "amount"))?,
-            })
-        })
-        .collect()
+        .any(|p| kind(field(p, "recipients")) == Some("Union"));
+    let mut out = Vec::new();
+    for p in parts {
+        let amount = number(field(p, "amount"))?;
+        let r = field(p, "recipients");
+        let tos = if union {
+            unions::expand_recipients(r)?
+        } else {
+            vec![recipient(r)?]
+        };
+        out.extend(tos.into_iter().map(|to| Effect::Damage {
+            to,
+            amount: amount.clone(),
+        }));
+    }
+    Ok(if union { unions::batch(out) } else { out })
 }
 
 /// One `Operation` as one or more IR effects (multi-recipe `CreateTokens`,

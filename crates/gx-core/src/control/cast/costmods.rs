@@ -447,9 +447,30 @@ pub(super) fn pays<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     memo: &mut Listing<MODS, FLEX>,
     seat: u8,
-    (slot, card, face): (u16, u16, u8),
+    slot_card_face: (u16, u16, u8),
     spell: &Spell<'_>,
     opt: PayOpt,
+) -> Result<bool, StepError> {
+    pays_with(cx, memo, seat, slot_card_face, spell, (opt, &[0; 8]))
+}
+
+/// [`pays`] with `more` joined to the spell's own reduction: the reduction a
+/// chosen target would add (CR 601.2c, 601.2f), for the target stage's test.
+#[inline(always)]
+pub(super) fn pays_with<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+    spell: &Spell<'_>,
+    (opt, more): (PayOpt, &Pips),
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
     if !memo.has_pot() {
@@ -469,7 +490,11 @@ pub(super) fn pays<
     let own = if opt.face_down.is_some() {
         [0; 8]
     } else {
-        super::origin::listed_reduction(cx, seat, slot, (card, face))?
+        let mut own = super::origin::listed_reduction(cx, seat, slot, (card, face))?;
+        for (r, p) in own.iter_mut().zip(more) {
+            *r = r.saturating_add(*p);
+        }
+        own
     };
     let (inc, red) = match memo.active.as_ref().filter(|a| !a.is_empty()) {
         Some(active) => {

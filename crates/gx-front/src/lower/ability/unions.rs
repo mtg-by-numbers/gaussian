@@ -75,7 +75,7 @@ fn recipients_list(r: &Value, out: &mut Vec<Recipient>) -> Result<(), Refusal> {
 /// (e.g. `Opponents(You)` + `One(Target(0))`, or `All` + `One(You)`), because
 /// `FOR_EACH_SEAT` in a batch does not deduplicate against sibling seat arms
 /// (CR 608.2f).
-fn expand_recipients(r: &Value) -> Result<Vec<Recipient>, Refusal> {
+pub(super) fn expand_recipients(r: &Value) -> Result<Vec<Recipient>, Refusal> {
     let mut out = Vec::new();
     recipients_list(r, &mut out)?;
     let mut players = 0usize;

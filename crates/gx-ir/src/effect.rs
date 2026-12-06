@@ -246,6 +246,7 @@ pub const PLAIN_COUNTERS: &[&str] = &[
     "Vitality",
     "Void",
     "Winch",
+    "Age",
 ];
 
 /// The first counter-pool id of a [`Counter::Plain`]: the named kinds below
@@ -729,6 +730,10 @@ pub enum Effect {
     /// your choice". The instructions after it read it as
     /// [`Filter::ChosenType`](crate::filter::Filter::ChosenType) (CR 607.2).
     ChooseCreatureType,
+    // RS-702-24 (rules sub-orch run 35, IR 203)
+    /// "You may pay [cost] for each [kind] counter on this" (CR 702.24a): one
+    /// optional payment of the cost times the source's count as it resolves.
+    PayPerCounter(Box<crate::pay::Pay>, Counter),
 }
 
 /// An ability's announced targets and its effects in order.

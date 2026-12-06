@@ -406,7 +406,8 @@ impl Walk<'_, '_> {
                 let face = super::printed_face(self.prog, slot.card, slot.face);
                 let idx = (e.reserve >> 8) as u8;
                 let (mask, n) = self.prog.static_cond_arg(slot.card, face, idx);
-                n == 0 || self.count(mask, 1, ctl, 0) >= i32::from(n)
+                let gate = self.prog.static_cond_filter(slot.card, face, idx);
+                n == 0 || self.count_gate(e, mask, ctl, gate) >= i32::from(n)
             }
             static_cond::CONTROLS_COMMANDER => self.controls_commander(ctl),
             static_cond::HOST_CONTROLLER_MONARCH => self.host_monarch(e) == Some(true),

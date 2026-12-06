@@ -108,4 +108,11 @@ pub enum Casting {
     /// permanent's blitz cost was paid, it has haste"; its "When this
     /// creature dies, draw a card" is a triggered ability of its own.
     BlitzRider,
+    // Rules chunk r36 (IR 206, D-LABEL)
+    /// CR 702.27a: buyback's rider on the face's one kicker-shaped optional
+    /// additional cost: "If the buyback cost was paid, put this spell into
+    /// its owner's hand instead of into that player's graveyard as it
+    /// resolves." The cost itself is the face's one [`Casting::Kicker`] or
+    /// [`Casting::KickerCost`], compiled before it.
+    BuybackRider,
 }

@@ -67,6 +67,7 @@ pub(crate) mod modes;
 pub(crate) mod origin;
 mod required_cost;
 pub(crate) mod suspend;
+mod target_pay;
 mod targets;
 mod timing;
 mod total;
@@ -559,6 +560,11 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     };
     if i < spell.targets.len() && candidates::upto::offer_done(cx, o.slot, i, sink) {
         let (by, ts) = (controller(cx.g, o), (spell.targets, i));
+        // CR 601.2c, 601.2h: a reduction read from the target offers only
+        // the targets that keep the cast payable.
+        if i == 0 && target_pay::offer(cx, f, o, &spell, sink)? {
+            return Ok(());
+        }
         // A view-pool stall reaches `step` counted, never a 0-option list (D5).
         listed(cx, ts, (o.slot, spell.modes == 0), (by, 0), |c| {
             sink.push(code(class::CHOOSE, c));

@@ -57,6 +57,9 @@ group! {
     /// legendary tokens with different names and the same subtypes share a
     /// name (wrong, CR 111.4, 704.5j).
     TokenNameFromSubtypes,
+    /// "The life you gained (lost) this turn" reads every seat's tally
+    /// summed, not the controller's own (wrong, CR 119.3).
+    OwnLifeHistoryEverySeat,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -147,6 +150,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["111.4"],
         &["a-real-named-legendary-token-keeps-its-own-name"],
     ),
+    (
+        M::OwnLifeHistoryEverySeat,
+        &["119.3"],
+        &[
+            "a-real-end-step-if-reads-only-its-controllers-life-gain",
+            "a-real-spell-counts-the-life-its-controller-gained-this-turn",
+            "a-real-ability-counts-the-life-its-controller-lost-this-turn",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -166,6 +178,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ReflexiveUnguarded, "gx-compile::routine::reflexive"),
     (M::ReflexiveDropped, "gx-compile::routine::reflexive"),
     (M::TokenNameFromSubtypes, "gx-front::lower::tokens"),
+    (M::OwnLifeHistoryEverySeat, "gx-front::lower::lanes::m1p_history"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -188,5 +201,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::ReflexiveUnguarded => "reflexive-unguarded",
         M::ReflexiveDropped => "reflexive-dropped",
         M::TokenNameFromSubtypes => "token-name-from-subtypes",
+        M::OwnLifeHistoryEverySeat => "own-life-history-every-seat",
     }
 }

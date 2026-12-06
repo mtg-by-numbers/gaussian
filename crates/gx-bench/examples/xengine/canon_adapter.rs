@@ -19,6 +19,8 @@ mod finish;
 mod follow;
 #[path = "canon_follow_script.rs"]
 mod follow_script;
+#[path = "canon_kick.rs"]
+mod kick;
 #[path = "ls_script.rs"]
 mod ls;
 #[path = "canon_mana.rs"]
@@ -242,6 +244,8 @@ pub(super) struct CanonSession<'a, P: Program> {
     combat_plans: Vec<u16>,
     /// Per-source trigger counts over the posed listing.
     src_occ: Vec<(u16, u16)>,
+    /// The kicker fold's state (`canon_kick.rs`).
+    kick: kick::KickState,
     out: TraceOut,
     kinds: Option<&'a mut crate::Kinds>,
 }
@@ -332,6 +336,7 @@ pub fn play_canon<P: Program>(
         divide_plan: Vec::new(),
         combat_plans: Vec::new(),
         src_occ: Vec::new(),
+        kick: kick::KickState::from_env(),
         out: TraceOut::new(cfg.game_idx, cfg.record_trace, cfg.verbose),
         kinds,
     };
