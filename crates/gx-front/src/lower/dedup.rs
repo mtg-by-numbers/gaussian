@@ -56,6 +56,11 @@ pub(crate) fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result
         card.abilities.extend(abs?);
         return Ok(());
     }
+    // Buyback: an optional additional cost and its rider (CR 702.27a).
+    if let Some(abs) = mech::kw2::buyback::abilities(a) {
+        card.abilities.extend(abs?);
+        return Ok(());
+    }
     // Modular: entry counters and a dies trigger (CR 702.43a).
     if let Some(abs) = mech::kw3::kw4::modular::abilities(a) {
         card.abilities.extend(abs?);

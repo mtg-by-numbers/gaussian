@@ -2,7 +2,7 @@
 //! and enters keywords (Afterlife, Soulshift, Living weapon), and (rules chunk
 //! r12) of the partner abilities, the gift kinds and typecycling, and (rules
 //! chunk r21) of bushido and "becomes blocked", and (rules chunk r23) of
-//! unearth, (rules chunk r27) of madness, (rules chunk r30) of cascade, (rules chunk r32) of evoke, and (rules chunk r33) of dash and blitz. A variant is a one-line wrong branch in `gx-front` or
+//! unearth, (rules chunk r27) of madness, (rules chunk r30) of cascade, (rules chunk r32) of evoke, (rules chunk r33) of dash and blitz, and (rules chunk r36) of buyback. A variant is a one-line wrong branch in `gx-front` or
 //! `gx-compile` behind `toggle::on("name")`, turned on
 //! while the scenario's `oracle` card table is built ([`toggle`] names it).
 
@@ -77,6 +77,9 @@ group! {
     /// Blitz lowers without "When this creature dies, draw a card" (wrong,
     /// CR 702.152a).
     BlitzDrawDropped,
+    /// Buyback lowers the optional additional cost only: a bought-back spell
+    /// goes to its owner's graveyard (wrong, CR 702.27a).
+    BuybackRiderDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenario that
@@ -203,6 +206,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::DashRiderDropped, &["702.109", "702.109a"], &["a-real-dashed-creature-has-haste-and-returns-to-hand-at-the-next-end-step"]),
     (M::BlitzRiderDropped, &["702.152", "702.152a"], &["a-real-blitzed-creature-is-sacrificed-at-the-next-end-step-and-draws-a-card"]),
     (M::BlitzDrawDropped, &["702.152a"], &["a-real-blitzed-creature-is-sacrificed-at-the-next-end-step-and-draws-a-card"]),
+    (M::BuybackRiderDropped, &["702.27", "702.27a"], &["a-real-bought-back-spell-returns-to-its-owners-hand"]),
 ];
 
 /// The module each wrong compile breaks.
@@ -230,6 +234,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DashRiderDropped, "gx-front::lower::mech::kw2::dash"),
     (M::BlitzRiderDropped, "gx-front::lower::mech::kw2::dash"),
     (M::BlitzDrawDropped, "gx-front::lower::mech::kw2::dash"),
+    (M::BuybackRiderDropped, "gx-front::lower::mech::kw2::buyback"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -259,5 +264,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::DashRiderDropped => "dash-rider-dropped",
         M::BlitzRiderDropped => "blitz-rider-dropped",
         M::BlitzDrawDropped => "blitz-draw-dropped",
+        M::BuybackRiderDropped => "buyback-rider-dropped",
     }
 }

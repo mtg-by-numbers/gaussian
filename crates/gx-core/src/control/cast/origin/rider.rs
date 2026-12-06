@@ -25,8 +25,17 @@
 //! cast by its suspend trigger was cast without paying its mana cost, never
 //! for a dash or blitz cost.
 //!
-//! Cost: one program flag test per resolved permanent spell when no card has
-//! a rider ([`Program::has_alt_riders`] false).
+//! Buyback (CR 702.27a) is the other rider, on the face's one kicker
+//! record rather than its alternative cost ([`rider::BUYBACK`]): [`leave`]
+//! is the resolution's destination, the owner's hand instead of their
+//! graveyard for a spell that resolved (not one countered or removed, CR
+//! 608.2b) with kick bit 0 paid. Like flashback's exile and rebound's, the
+//! spell's way of being cast picks its destination, so no replacement choice
+//! is posed (hold brief RS-702-27-buyback-followups). A copy (CR 707.10) or a
+//! token is never put into a hand this way.
+//!
+//! Cost: one program flag test per resolved spell when no card has a rider
+//! ([`Program::has_alt_riders`] false).
 
 use gx_prog::casting::rider;
 use gx_state::event::emit::NO_LKI;
@@ -60,7 +69,7 @@ pub(crate) fn entering<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         return Ok(None);
     };
     let kind = prog.alt_rider(s.card, s.face);
-    if kind == 0 || dest != zone::battlefield(cx.layout_seats()) {
+    if !matches!(kind, rider::DASH | rider::BLITZ) || dest != zone::battlefield(cx.layout_seats()) {
         return Ok(None);
     }
     let paid = gx_state::facts::get(
@@ -102,4 +111,44 @@ pub(crate) fn entering<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     Ok(Some(
         Event::new(K::LinkSet, 0).with_a(me).with_b(link | 1 << 16),
     ))
+}
+
+/// CR 702.27a: where spell `o`, leaving the stack for its owner's graveyard
+/// `dest`, goes instead: its owner's hand when it `resolved` and its buyback
+/// cost (kick bit 0 of a [`rider::BUYBACK`] face) was paid; `dest` otherwise.
+pub(in crate::control) fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    resolved: bool,
+    dest: u8,
+) -> u8 {
+    let prog: &dyn Program = cx.env.derive.prog;
+    // The wrong engine (scoped point `BuybackIgnoresResolution`) returns a
+    // bought-back spell that did not resolve (CR 608.2b).
+    if (!resolved && !gx_state::mutant::on("buyback-ignores-resolution")) || !prog.has_alt_riders()
+    {
+        return dest;
+    }
+    let Some(s) =
+        cx.g.regions()
+            .slots
+            .get(usize::from(o.slot))
+            .filter(|s| s.incarnation == o.incarnation)
+            .copied()
+    else {
+        return dest;
+    };
+    if dest != zone::graveyard(usize::from(s.owner()))
+        || s.status & (zone::status::TOKEN | zone::status::COPY) != 0
+        || prog.alt_rider(s.card, s.face) != rider::BUYBACK
+    {
+        return dest;
+    }
+    // The wrong engine (scoped point `BuybackIgnoresPayment`) returns a
+    // spell whose buyback cost was not paid.
+    let paid = crate::act::lki::slot_kicks(&s) & gx_prog::casting::kick::bit(0) != 0;
+    if !paid && !gx_state::mutant::on("buyback-ignores-payment") {
+        return dest;
+    }
+    zone::hand(usize::from(s.owner()))
 }

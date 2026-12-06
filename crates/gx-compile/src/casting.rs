@@ -34,8 +34,9 @@ pub const TOTAL_HOOK: bool = true;
 pub struct Rows {
     /// The records (at most [`MAX_PER_FACE`]).
     pub records: Vec<prog::Casting>,
-    /// The rider on the face's alternative cost (`prog::rider`), 0 for none
-    /// (CR 702.109a, 702.152a), served by `Program::alt_rider`.
+    /// The rider on the face's alternative cost, or buyback's on its one
+    /// kicker record (`prog::rider`), 0 for none (CR 702.109a, 702.152a,
+    /// 702.27a), served by `Program::alt_rider`.
     pub rider: u8,
 }
 
@@ -213,8 +214,13 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             yard_subtype: st.id(s)? + 1,
             ..Default::default()
         },
-        // Convoke, improvise and dash's or blitz's rider write `rows` themselves.
-        Casting::Convoke | Casting::Improvise | Casting::DashRider | Casting::BlitzRider => {
+        // Convoke, improvise and dash's, blitz's or buyback's rider write
+        // `rows` themselves.
+        Casting::Convoke
+        | Casting::Improvise
+        | Casting::DashRider
+        | Casting::BlitzRider
+        | Casting::BuybackRider => {
             return pushed(x, rows);
         }
         // CR 601.2b, 118.9: one card offers one alternative cost.
@@ -304,8 +310,11 @@ fn only_alternative(
 
 /// Dash's or blitz's rider `x` on the face's one alternative cost (CR
 /// 702.109a, 702.152a): a face with no alternative cost yet, or with a rider
-/// already, refuses `engine:alt rider`.
+/// already, refuses `engine:alt rider`. Buyback's goes to [`buyback`].
 fn rider(x: &Casting, rows: &mut Rows) -> Result<(), Refusal> {
+    if matches!(x, Casting::BuybackRider) {
+        return buyback(rows);
+    }
     if rows.rider != 0 || !rows.records.iter().any(prog::Casting::alternative) {
         return Err("engine:alt rider".into());
     }
@@ -313,6 +322,20 @@ fn rider(x: &Casting, rows: &mut Rows) -> Result<(), Refusal> {
         Casting::DashRider => prog::rider::DASH,
         _ => prog::rider::BLITZ,
     };
+    Ok(())
+}
+
+/// Buyback's rider on the face's one kicker record, compiled before it (CR
+/// 702.27a): the engine reads kick bit 0 as "the buyback cost was paid", so
+/// the face has exactly one kick record and no multikicker, and no other
+/// rider; anything else refuses `engine:buyback`. A kicker after it refuses
+/// in [`kick`], so the bit is never shared with a real kicker (CR 702.33d).
+fn buyback(rows: &mut Rows) -> Result<(), Refusal> {
+    let kicks = rows.records.iter().filter(|r| r.is_kick()).count();
+    if rows.rider != 0 || kicks != 1 || rows.records.iter().any(prog::Casting::multikicker) {
+        return Err("engine:buyback".into());
+    }
+    rows.rider = prog::rider::BUYBACK;
     Ok(())
 }
 
@@ -410,6 +433,10 @@ fn kick(x: &Casting, st: &Subtypes, rows: &Rows) -> Result<prog::Casting, Refusa
     // A cost choice's answer shares the kick flags' word (M1P-13a).
     if rows.records.iter().any(prog::Casting::choice) {
         return Err("engine:additional cost count".into());
+    }
+    // CR 702.27a: buyback holds kick bit 0 alone (`buyback`).
+    if rows.rider == prog::rider::BUYBACK {
+        return Err("engine:buyback".into());
     }
     Ok(match x {
         Casting::Kicker(m) => {

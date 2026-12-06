@@ -82,7 +82,8 @@ pub mod flag {
 
 /// The rider on a face's one alternative cost (`Program::alt_rider`): what a
 /// permanent its spell, cast for that cost, became has and does (CR 702.109a,
-/// 702.152a). 0 is none.
+/// 702.152a); or `BUYBACK`, the rider on its one kicker record
+/// (CR 702.27a). 0 is none.
 pub mod rider {
     /// Dash: haste, and it returns to its owner's hand at the beginning of the
     /// next end step (CR 702.109a).
@@ -90,6 +91,11 @@ pub mod rider {
     /// Blitz: haste, and it is sacrificed at the beginning of the next end
     /// step (CR 702.152a).
     pub const BLITZ: u8 = 2;
+    /// Buyback, on the face's one kicker record (kick bit 0), not its
+    /// alternative cost: the spell, kicked that way, goes to its owner's hand
+    /// instead of their graveyard as it resolves (CR 702.27a). It is no
+    /// permanent's rider and never asks for an alternative cost.
+    pub const BUYBACK: u8 = 3;
 }
 
 /// Bit layout of a spell's kick flags in `CostPlan.addl` and `Slot.cast_flags`
