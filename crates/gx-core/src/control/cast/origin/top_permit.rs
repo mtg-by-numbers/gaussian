@@ -501,9 +501,10 @@ pub(in crate::control::cast) fn burn<
     Ok(())
 }
 
-/// The total a `TOP` cast locks when its permission lets mana of any type pay
-/// (CR 609.4b): `t` with every coloured pip made generic; `t` itself for any
-/// other cast.
+/// The total a cast locks when a rule lets mana of any type pay (CR 609.4b): a
+/// `SPEND_ANY_TYPE` rule over the spell, or the any-type bit of the top
+/// permission of a `TOP` cast. `t` with every coloured pip made generic; `t`
+/// itself for any other cast.
 pub(in crate::control::cast) fn any_mana<
     J: Journal,
     L: FullLog + ?Sized,
@@ -522,15 +523,54 @@ pub(in crate::control::cast) fn any_mana<
     else {
         return Ok(t);
     };
-    if as_ != TOP {
-        return Ok(t);
-    }
-    let p = gather(cx, caster)?;
-    let prog = cx.env.derive.prog;
-    let any = p
-        .of_kind(kind::PLAY_FROM_TOP)
-        .any(|s| s.n & permit::ANY_MANA != 0 && passes(prog, caster, card, s.rule(prog)));
+    let any = spends_any(cx, caster, card, as_ == TOP)?;
     Ok(if any { generic(t) } else { t })
+}
+
+/// Whether `seat` may spend mana of any type on the spell `card` (CR 609.4b):
+/// a `SPEND_ANY_TYPE` rule over it, from any zone, or, for a cast `from_top`,
+/// the any-type bit of a top permission over it.
+pub(in crate::control::cast) fn spends_any<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    card: u16,
+    from_top: bool,
+) -> Result<bool, StepError> {
+    let p = gather(cx, seat)?;
+    let prog = cx.env.derive.prog;
+    Ok(p.of_kind(kind::SPEND_ANY_TYPE)
+        .any(|s| passes(prog, seat, card, s.rule(prog)))
+        || from_top
+            && p.of_kind(kind::PLAY_FROM_TOP)
+                .any(|s| s.n & permit::ANY_MANA != 0 && passes(prog, seat, card, s.rule(prog))))
+}
+
+/// `spell` priced as the printed listing tests it: with every coloured pip
+/// made generic when `seat` may spend mana of any type on `card` (CR 609.4b),
+/// else `None`. One flag read for a program with no play permission.
+pub(in crate::control::cast) fn listed_any<
+    'a,
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    card: u16,
+    spell: &gx_prog::spell::Spell<'a>,
+) -> Result<Option<gx_prog::spell::Spell<'a>>, StepError> {
+    if !cx.env.derive.prog.has_play_permits() || !spends_any(cx, seat, card, false)? {
+        return Ok(None);
+    }
+    let mut out = *spell;
+    out.cost = generic(out.cost);
+    Ok(Some(out))
 }
 
 /// Adds to `walk` the lands `seat` may play by a static permission: the
@@ -654,66 +694,4 @@ pub(in crate::control) fn look<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use gx_prog::filter::Filter;
-    use gx_view::ce::part::{Face, Part, Static};
-
-    const fn rule(kind: u8, n: u8, needs: u16) -> PlayerRule {
-        let filter = Filter {
-            needs,
-            ..Filter::ANY
-        };
-        PlayerRule { kind, n, filter }
-    }
-
-    /// Card 3's face 1: a rule that is not a permission, then two that are,
-    /// with filters unlike each other's and [`Filter::ANY`].
-    const RULES: [PlayerRule; 3] = [
-        rule(kind::NO_MAX_HAND, 0, 0),
-        rule(kind::PLAY_FROM_TOP, permit::LOOK | permit::ANY_MANA, 1),
-        rule(kind::CAST_FROM_HAND_FREE, 0, 2),
-    ];
-
-    struct Stub;
-
-    impl Program for Stub {
-        fn face(&self, _: u16, _: u8) -> Face {
-            Face::default()
-        }
-        fn statics(&self, _: u16, _: u8) -> &[Static] {
-            &[]
-        }
-        fn part(&self, _: u16, _: u8) -> Option<Part> {
-            None
-        }
-        fn player_rules(&self, card: u16, face: u8) -> &[PlayerRule] {
-            if (card, face) == (3, 1) { &RULES } else { &[] }
-        }
-    }
-
-    /// A permission reads its rule from the program by place, the very rule
-    /// the program holds; one the program lacks grants nothing; and a source
-    /// carries no filter.
-    #[test]
-    fn a_permit_reads_its_rule_from_the_program() {
-        let obj = ObjRef {
-            slot: 9,
-            incarnation: 4,
-        };
-        let list = Stub.player_rules(3, 1);
-        let mut p = Permits::NONE;
-        p.add(obj, 2, (3, 1), list);
-        assert_eq!(p.n, 2, "the two play permissions, not the other rule");
-        let top = p.of_kind(kind::PLAY_FROM_TOP).next().unwrap();
-        assert_eq!((top.obj, top.seat, top.n), (obj, 2, RULES[1].n));
-        assert!(core::ptr::eq(top.rule(&Stub), &list[1]));
-        let free = p.of_kind(kind::CAST_FROM_HAND_FREE).next().unwrap();
-        assert!(core::ptr::eq(free.rule(&Stub), &list[2]));
-        assert_eq!((*top.rule(&Stub), *free.rule(&Stub)), (RULES[1], RULES[2]));
-        assert!(!p.any(kind::PLAY_FROM_GRAVE_PER_TYPE));
-        let gone = Src { card: 7, ..*top };
-        assert_eq!(*gone.rule(&Stub), PlayerRule::NONE);
-        assert!(core::mem::size_of::<Src>() <= 16);
-    }
-}
+mod tests;

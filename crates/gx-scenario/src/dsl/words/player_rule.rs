@@ -38,6 +38,9 @@ pub enum RuleWord {
     /// cast one permanent spell of each permanent type from its graveyard
     /// (CR 305.2, 601.3).
     PlayFromGravePerType,
+    /// `spend-any-type "FILTER"`: its controller may spend mana as though it
+    /// were mana of any type to cast the spells the filter passes (CR 609.4b).
+    SpendAnyType(super::ability::FilterWords),
 }
 
 /// What the `player-rule` group's words fill in a `def`.
@@ -86,6 +89,9 @@ fn player_rule(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
             RuleWord::CastFromHandFree(filter_words(line, &c.string("a spell filter")?)?)
         }
         "play-from-grave-per-type" => RuleWord::PlayFromGravePerType,
+        "spend-any-type" => {
+            RuleWord::SpendAnyType(filter_words(line, &c.string("a spell filter")?)?)
+        }
         w => return err(line, format!("player-rule {w:?}")),
     };
     d.player_rule.rules.push(rule);

@@ -42,10 +42,14 @@ pub mod kind {
     /// Each turn the seat may play a land and cast one permanent spell of each
     /// permanent type from its graveyard (CR 305.2, 601.3, 205.2a).
     pub const PLAY_FROM_GRAVE_PER_TYPE: u8 = 7;
+    /// The seat may spend mana as though it were mana of any type to cast the
+    /// spells [`PlayerRule::filter`] passes, from any zone (CR 609.4b).
+    pub const SPEND_ANY_TYPE: u8 = 8;
 
-    /// Whether `k` is one of the three play permissions (CR 601.3).
+    /// Whether `k` is one of the three play permissions (CR 601.3) or the
+    /// spend-as-any-type rule, which the cast listing reads with them.
     pub const fn is_permit(k: u8) -> bool {
-        k >= PLAY_FROM_TOP && k <= PLAY_FROM_GRAVE_PER_TYPE
+        k >= PLAY_FROM_TOP && k <= SPEND_ANY_TYPE
     }
 }
 

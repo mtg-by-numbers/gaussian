@@ -131,6 +131,9 @@ fn printed<
     };
     let swapped = fused_cost::listing(prog, card, face, spell);
     let spell = swapped.as_ref().unwrap_or(spell);
+    // CR 609.4b: a rule that lets mana of any type pay makes each pip generic.
+    let widened = origin::top_permit::listed_any(cx, seat, card, spell)?;
+    let spell = widened.as_ref().unwrap_or(spell);
     // CR 601.3, 117.1a: a face's turn bound refuses the cast until the seat's
     // own turns begun reach it. Only a face with records reaches the record read,
     // after the timing test when that is exact (`turn_bound::late`).
