@@ -86,3 +86,21 @@ fn a_second_alternative_cost_is_refused() {
         Some("engine:alternative cost")
     );
 }
+
+/// CR 601.2b, 601.2g, 601.2h: the engine's alternative-cost tap guard tracks
+/// sets of up to four tapped permanents, so a leg asking for more is refused
+/// by name.
+#[test]
+fn an_alternative_cost_tapping_more_than_four_is_refused() {
+    let x = alternative(vec![
+        CostPart::Mana(ManaCost {
+            pips: [1, 0, 0, 0, 0, 0],
+            ..ManaCost::default()
+        }),
+        CostPart::TapUntapped {
+            count: 5,
+            set: tap_set(),
+        },
+    ]);
+    assert_eq!(row(&x).err().as_deref(), Some("engine:alt tap over 4"));
+}
