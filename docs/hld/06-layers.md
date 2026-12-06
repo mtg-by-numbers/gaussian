@@ -1094,7 +1094,11 @@ within one store.
   slots (`dep::trial::windowed`, #1994: a token army's anthem stalled four-seat
   games), each window's copies tried as one pass would. Layer 1a needs no ordering:
   a copy part reaches only its own object, so its membership never changes.
-  Layer 3 is not built (`ce::part::layer`).
+  Sublayer 1a is built: copy entries sort first, and the walk applies that run in
+  timestamp order before the `layer::WALK` sweep (`chars.rs`, the leading `L1A`
+  loop; `chars/copy.rs`; `ce::part::layer::built` lists `L1A`). Sublayer 1b
+  is not a part entry: face-down profiles are the store's own (11). Layer 3 and the
+  player layer are not built (`ce::part::layer`).
 - **Same-layer static filter dependencies refused (CR 613.8, 613.8a).** Static
   filters that depend on same-layer writes — layer-7 P/T compares (see
   [Static scopes](#static-scopes)) — remain refused at compile time until the

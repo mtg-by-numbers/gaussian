@@ -14,21 +14,29 @@ as long as the object goes in the facts word.
 
 <div class="stats cols3"><span class="stat"><span class="stat-q">History row</span><span class="stat-v">128 B</span><span class="stat-u">per seat, 64 counters of 2 B</span><span class="stat-c">read from code</span></span><span class="stat"><span class="stat-q">Links row</span><span class="stat-v">8 B</span><span class="stat-u">owner, id, value; S/2 rows</span><span class="stat-c">read from code</span></span><span class="stat"><span class="stat-q">Facts word</span><span class="stat-v">8 B</span><span class="stat-u">per slot, for object-lifetime facts</span><span class="stat-c">read from code</span></span></div>
 
-Read from gaussian at commit `8c1839349f`. There is no `Expr::EventHistory` or
-`HistoryMeasure` type on main: the names in the request for this page describe a
-condition kind that is not built. What main has is below.
+Read from gaussian at commit `79d48f505`. `EventHistory` and `HistoryMeasure` are the
+parser release's node names, not gaussian types: the front end lowers them to `Expr::TurnHistory`
+and `Cond::OpponentHistory` in `gx-ir`. What main has is below.
 
 ## 1. Per-seat counts: the history row
 
 Each seat owns a row of 64 `u16` counters, 128 bytes, indexed by a tally id.
+
+<details>
+<summary>Full numbers: the tally ids, 8 rows</summary>
 
 | Ids | Meaning | Written by |
 |---|---|---|
 | 0, 1 | life gained, life lost (points) | the life events |
 | 2 | cards drawn | the draw's move event |
 | 3, 4 | spells cast, commander casts | the cast commit |
-| 5-47 | open for further tallies | the `Tally` event kind, no engine writer on main |
+| 5 | creatures that died (CR 700.4) | a `Tally` row written beside the move |
+| 6 | damage dealt to the seat as a player (CR 120.3a) | the damage fold |
+| 7 | nonland permanents that entered under the seat's control | a `Tally` row written beside the move |
+| 8-47 | open for further tallies | the `Tally` event kind, no engine writer on main |
 | 48-63 | reserved for combat and activation history | nothing; `Tally` rejects them |
+
+</details>
 
 Every write is a saturating add inside `events.apply`'s fold, so it is journalled and undone
 with the rest of the turn. At turn begin the engine clears ids 0-47 of every seat, except the
@@ -39,8 +47,9 @@ tallies are read as 12 words and a zero word is skipped.
 
 "Who attacked whom this turn" lives in the combat header: one seat mask per seat, one byte
 each (4 bytes at four seats). Declaring an attack ORs the defender's bit into the attacker's
-byte; turn begin zeroes it. No condition on main reads it yet. The per-seat history ids
-48-63 are reserved for this kind of fact, but nothing writes them.
+byte; turn begin zeroes it. One condition reads it: "if you attacked this turn" tests that the
+controller's byte is non-zero (`attacked_this_turn` in `trigger/cond.rs`). The per-seat history
+ids 48-63 are reserved for this kind of fact, but nothing writes them.
 
 ## 3. Per-object marks: the links pool
 
@@ -81,12 +90,20 @@ sit in a 16-byte seat facts record. Lands played is a plain byte in the seat rec
 <li><b>Store</b><span>the seat's history row, u16 x 64; the draw's move event adds 1</span></li>
 </ol><figcaption>"The first time you draw this turn" compiles to a read of one counter in the seat's history row.</figcaption></figure>
 
-Only one condition kind reads history today: `TALLY_NTH`, "the nth time this turn". The
+Three condition kinds read history. `TALLY_NTH` is "the nth time this turn". `TURN_HISTORY`
+compares a tally with a number ("if a creature died this turn", "if an opponent lost life this
+turn"), and `ATTACKED_THIS_TURN` is raid, "at least one" or "none" only. For `TALLY_NTH` the
 compiler maps a draw to tally id 2 and a first life gain to id 0, and refuses every other
 "each turn" count by name (`engine:nth each turn`, `engine:nth life gain`). At match time the
 trigger code reads `history[controller][id]` after the event's own fold, so a first draw sees
 a count of 1. A compiled program can also read any id with the `GET_TALLY` opcode, which
 bounds-checks the id against 64.
+
+The front end reaches the other two through `Expr::TurnHistory` (one seat's tally, or the sum
+over every seat) and `Cond::OpponentHistory` (some opponent still in the game passes a
+comparison). `History` names six measures: life gained, life lost, attacked, creatures died,
+damage taken and nonland permanents entered. Other shapes refuse by name, for example
+`engine:turn history over opponents`.
 
 Per-object marks have their own readers, not a shared expression: `damage_seats` scans the
 used link rows for the source, and the cast listing asks `any_mark` for the cast-this-turn id.
@@ -105,11 +122,11 @@ belongs in a counter or the facts word.
 
 ## Coming next
 
-The signed design lists per-object this-turn marks for saddled, crewed, attacked, blocked and
-became-a-target, all as per-turn link ids.
-Only the damage mark exists on main. A general condition that names a history measure and
-reads the matching home is not built, and main has no lowering for "if you attacked this
-turn", "creatures died this turn" or "spells cast this turn" in the front end or compiler.
+Per-object this-turn marks for saddled, crewed, blocked and became-a-target are in the signed
+design as per-turn link ids; none exists on main (the registry holds damage, cast-this-turn,
+read-ahead, play-permit and mode marks). Also not built: "spells cast this turn" as a
+condition (the cast tally exists, no `History` measure names it), a creature-died count for
+one player, and a history read over opponents as a number.
 
 <details>
 <summary>Full numbers: byte costs at four seats, read from code</summary>
