@@ -1,8 +1,9 @@
 //! Typed operands and the 8-byte encoding of an op.
 //!
 //! Design: [02-ir-program-filters.md, "Op catalogue"](../../../../docs/hld/02-ir-program-filters.md#op-catalogue)
-//! and the record `docs/hld/layouts/02-op.toml`: `opcode` u8, `modes` (2 bits per
-//! operand, bits 6 and 7 zero), then operands a, b, c as u16.
+//! and the record `docs/hld/layouts/02-op.toml`: `code_lo` u8, `modes` (2 bits per
+//! operand) and `page` (2 bits) in the second byte, then operands a, b, c as u16. The
+//! opcode is `code_lo | page << 8`, 10 bits (D27).
 
 use super::code::{Mode, Opcode, Slot};
 use super::d02_ir_program_filters::Op;
@@ -136,10 +137,8 @@ pub enum EncodeError {
 /// Why eight bytes are not an op.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum DecodeError {
-    /// A free or reserved opcode.
-    Opcode(u8),
-    /// Bits 6 and 7 of `modes` are not zero.
-    ModeHigh(u8),
+    /// A free or reserved opcode: its 10-bit code.
+    Opcode(u16),
     /// Operand `operand`'s mode does not fit its slot, or an unused operand is not zero.
     Slot {
         /// Operand position.
@@ -194,26 +193,19 @@ impl Instr {
             *val = v;
         }
         let [a, b, c] = vals;
-        Ok(Op {
-            opcode: self.op as u8,
-            modes,
-            a,
-            b,
-            c,
-        })
+        Ok(Op::new(self.op, modes, a, b, c))
     }
 
     /// Unpacks an op, checking the opcode, the mode bits and every operand against its slot.
     pub fn decode(op: Op) -> Result<Instr, DecodeError> {
-        let info = Opcode::row_from_u8(op.opcode).ok_or(DecodeError::Opcode(op.opcode))?;
-        if op.modes >> 6 != 0 {
-            return Err(DecodeError::ModeHigh(op.modes));
-        }
+        let code = op.code();
+        let info = Opcode::row_from_code(code).ok_or(DecodeError::Opcode(code))?;
         let slots = info.slots;
         let vals = [op.a, op.b, op.c];
+        let modes = op.modes();
         let mut args = [Arg::None; 3];
         for (i, ((&slot, v), dst)) in slots.iter().zip(vals).zip(args.iter_mut()).enumerate() {
-            let mode = Mode::from_bits(op.modes >> (2 * i));
+            let mode = Mode::from_bits(modes >> (2 * i));
             let operand = i as u8;
             if matches!(slot, Slot::None) {
                 if mode != Mode::Reg || v != 0 {
@@ -243,25 +235,34 @@ impl Instr {
 }
 
 impl Op {
-    /// An op from its opcode, operand modes and operands.
+    /// An op from its opcode, operand modes (6 bits) and operands.
     pub const fn new(op: Opcode, modes: u8, a: u16, b: u16, c: u16) -> Op {
+        Op::from_raw(op as u16, modes, a, b, c)
+    }
+
+    /// An op from a raw 10-bit code, which need not name an op: for tests of the refusals.
+    pub const fn from_raw(code: u16, modes: u8, a: u16, b: u16, c: u16) -> Op {
         Op {
-            opcode: op as u8,
-            modes,
+            code_lo: code as u8,
+            bits_modes: (modes & 0x3F) | ((code >> 8) as u8 & 3) << 6,
             a,
             b,
             c,
         }
     }
 
-    /// The op's full code: its opcode byte, widened (page 0).
+    /// The op's full 10-bit code: the low byte, then the page above it.
     pub const fn code(&self) -> u16 {
-        self.opcode as u16
+        self.code_lo as u16 | (self.page() as u16) << 8
     }
 
     /// Whether the op is `op`.
     pub const fn is(&self, op: Opcode) -> bool {
-        self.code() == op as u16
+        // One 16-bit read and a masked compare: the low byte and the page bits (the top two
+        // bits of the second byte), leaving the modes out, as the byte compare did.
+        let w = self.code_lo as u16 | (self.bits_modes as u16) << 8;
+        let c = op as u16;
+        w & 0xC0FF == (c & 0xFF) | (c >> 8) << 14
     }
 }
 

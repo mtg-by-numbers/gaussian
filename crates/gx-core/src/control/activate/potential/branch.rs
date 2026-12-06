@@ -42,11 +42,19 @@ const fn is_branch_op(op: &Op) -> bool {
 /// zero times, so its `ADD_MANA` is not guaranteed (CR 605.3a).
 #[inline]
 pub(super) const fn is_flow_op(op: &Op) -> bool {
-    is_branch_op(op)
-        || op.is(Opcode::ForEachObj)
-        || op.is(Opcode::ForEachSeat)
-        || op.is(Opcode::ForEachIn)
-        || op.is(Opcode::Next)
+    is_flow_code(op.code())
+}
+
+/// [`is_flow_op`] on an op's 10-bit code.
+#[inline]
+pub(super) const fn is_flow_code(code: u16) -> bool {
+    code == Opcode::Jump as u16
+        || code == Opcode::JumpIf as u16
+        || code == Opcode::JumpIfNot as u16
+        || code == Opcode::ForEachObj as u16
+        || code == Opcode::ForEachSeat as u16
+        || code == Opcode::ForEachIn as u16
+        || code == Opcode::Next as u16
 }
 
 /// Whether `ops` contains any control flow ([`is_flow_op`]).

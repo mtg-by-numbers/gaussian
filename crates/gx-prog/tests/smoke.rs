@@ -11,6 +11,6 @@ use std::hint::black_box;
 #[test]
 fn use_allocates_nothing() {
     let armed = gx_alloc::check::arm();
-    black_box(gx_prog::op::Opcode::from_u8(0));
+    black_box(gx_prog::op::Opcode::from_code(0));
     assert_eq!(armed.disarm(), 0);
 }

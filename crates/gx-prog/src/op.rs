@@ -15,12 +15,12 @@ mod enc;
 mod text;
 
 pub use code::{
-    COUNT, DEFERRED, FREE, Mode, OpGroup, OpInfo, Opcode, ROWS, Slot, TABLE, is_deferred,
+    CODES, COUNT, DEFERRED, FREE, Mode, OpGroup, OpInfo, Opcode, ROWS, Slot, TABLE, is_deferred,
 };
 pub use enc::{
     Arg, CTX_SLOTS, Ctx, DecodeError, EncodeError, Instr, REGS, key_operand, zone_operand,
 };
-pub use text::{AsmError, AsmErrorKind, DisError, assemble, disassemble, parse_line};
+pub use text::{AsmError, AsmErrorKind, CodeText, DisError, assemble, disassemble, parse_line};
 
 /// The spec tables from `docs/hld/spec/` (tools/gen/events.py): store facets,
 /// chars fields and 03's event kinds, with the numbers `gx-state::event` uses.

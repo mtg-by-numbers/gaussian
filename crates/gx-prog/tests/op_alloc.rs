@@ -43,8 +43,8 @@ fn encode_decode_table_and_text_allocate_nothing() {
         sum ^= info.emits ^ u128::from(info.reads) ^ u128::from(info.chars_reads);
         black_box(Opcode::from_name(info.name));
     }
-    for v in 0..=255u8 {
-        black_box(Opcode::from_u8(v).map(Opcode::info));
+    for v in 0..1024u16 {
+        black_box(Opcode::from_code(v).map(Opcode::info));
     }
     let instrs = [
         Instr::new(

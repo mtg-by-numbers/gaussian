@@ -15,8 +15,8 @@ pub(crate) use slot::{SlotMana, slot_mana, unmerge_unit};
 use slot::{SourceKind, flex_unit_of, lost_ab, source, source_tracked};
 
 use branch::{
-    has_branch, is_flow_op, merge_branched, merge_counted, one_unit_branched, unmerge_branched,
-    unmerge_units,
+    has_branch, is_flow_code, is_flow_op, merge_branched, merge_counted, one_unit_branched,
+    unmerge_branched, unmerge_units,
 };
 use gx_prog::spell::Ability;
 use gx_state::event::mana as unit;

@@ -41,6 +41,16 @@ impl fmt::Display for Instr {
     }
 }
 
+/// A code written as 02 writes it: `0xA0` on page 0, `0x1A0` on page 1 (low byte, then page).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct CodeText(pub u16);
+
+impl fmt::Display for CodeText {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:#04X}", self.0)
+    }
+}
+
 /// Why a routine could not be written as text.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum DisError {

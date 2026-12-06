@@ -57,7 +57,7 @@ fn kind(name: &str) -> EventKind {
 
 struct Row {
     name: String,
-    code: u8,
+    code: u16,
     slots: [Slot; 3],
     reads: u64,
     chars: u16,
@@ -72,7 +72,7 @@ fn rows() -> Vec<Row> {
             continue;
         }
         let name = ticks(c[0])[0].to_string();
-        let code = u8::from_str_radix(&c[1][2..], 16).expect("hex opcode");
+        let code = u16::from_str_radix(&c[1][2..], 16).expect("hex opcode");
         let (mut reads, mut chars) = (0u64, 0u16);
         for t in ticks(c[5]) {
             if let Some(b) = facet::NAMES.iter().position(|n| *n == t) {
@@ -113,14 +113,14 @@ fn every_opcode_has_a_row_and_every_row_an_opcode() {
     for r in &rows {
         let op =
             Opcode::from_name(&r.name).unwrap_or_else(|| panic!("{} is not an opcode", r.name));
-        assert_eq!(op as u8, r.code, "{}: opcode", r.name);
+        assert_eq!(op as u16, r.code, "{}: opcode", r.name);
     }
 }
 
 #[test]
 fn rows_match_the_op_table() {
     for r in rows() {
-        let info = Opcode::from_u8(r.code).expect("opcode").info();
+        let info = Opcode::from_code(r.code).expect("opcode").info();
         assert_eq!(info.name, r.name);
         assert_eq!(info.slots, r.slots, "{}: operand slots", r.name);
         // The catalogue's two rules: obj reads INCARNATION, dst emits FrameSet.

@@ -3,8 +3,9 @@ name = "02-op"
 title = "Op: one instruction, 8 bytes"
 size = 8
 fields = [
-  { name = "opcode", short = "op", bytes = 1, type = "u8", kind = "identity" },
-  { name = "modes", bytes = 1, type = "2 bits x 3", kind = "status", note = "per operand: register, immediate, constant, context slot; ObjRefs reach an op only through a register or context slot" },
+  { name = "code_lo", short = "op", bytes = 1, type = "u8", kind = "identity", note = "the opcode's low byte; the full code is code_lo | page << 8" },
+  { name = "modes", bits = 6, type = "2 bits x 3", kind = "status", note = "per operand: register, immediate, constant, context slot; ObjRefs reach an op only through a register or context slot" },
+  { name = "page", bits = 2, type = "u2", kind = "identity", note = "the opcode's high bits: 4 pages of 256 codes; page 0 for every op of the first 256" },
   { name = "a", bytes = 2, type = "u16", kind = "stack" },
   { name = "b", bytes = 2, type = "u16", kind = "stack" },
   { name = "c", bytes = 2, type = "u16", kind = "stack" },

@@ -160,9 +160,9 @@ fn opcodes_match_the_golden_list() {
     let mut n = 0;
     for (line, row) in GOLDEN.lines().zip(TABLE.iter()) {
         let (code, name) = line.split_once(' ').expect("golden line is CODE NAME");
-        let code = u8::from_str_radix(code.trim_start_matches("0x"), 16).expect("hex opcode");
+        let code = u16::from_str_radix(code.trim_start_matches("0x"), 16).expect("hex opcode");
         assert_eq!(
-            (row.code as u8, row.name),
+            (row.code as u16, row.name),
             (code, name),
             "golden line {}",
             n + 1
@@ -178,35 +178,46 @@ fn opcodes_match_the_golden_list() {
 }
 
 #[test]
-fn every_byte_is_an_op_free_or_reserved() {
-    for v in 0..=255u8 {
-        match Opcode::from_u8(v) {
+fn every_code_is_an_op_free_or_reserved() {
+    for v in 0..1024u16 {
+        match Opcode::from_code(v) {
             Some(op) => {
-                assert_eq!(op as u8, v);
+                assert_eq!(op as u16, v);
                 assert_eq!(Opcode::from_name(op.name()), Some(op));
                 assert!(v < FREE.0, "op {} outside the used range", op.name());
             }
-            None => assert!(!is_deferred(v)),
+            None => assert_eq!(
+                is_deferred(v),
+                v >= 0x3C0,
+                "only page 3's top blocks are reserved"
+            ),
         }
     }
-    // The deferred blocks are released: 0xC0 to 0xFF is free, none reserved.
-    assert!(DEFERRED.is_empty());
-    assert_eq!(FREE, (0xB0, 0xFF));
-    assert!((FREE.0..=0xFF).all(|v| Opcode::from_u8(v).is_none()));
+    // The deferred blocks sit on page 3 with the low byte they held on page 0 (D27); 0xB0
+    // to 0x3BF, every page's free codes, is ordinary growth.
+    let starts: Vec<(u16, &str)> = DEFERRED.to_vec();
+    assert_eq!(
+        starts.iter().map(|d| d.0).collect::<Vec<_>>(),
+        (0x3C0..=0x3F8).step_by(8).collect::<Vec<_>>()
+    );
+    assert_eq!(starts[1], (0x3C8, "ante"));
+    assert!((0x3C0..=0x3FF).all(is_deferred) && !is_deferred(0xC8) && !is_deferred(0x3BF));
+    assert_eq!(FREE, (0xB0, 0x3BF));
+    assert!((FREE.0..=FREE.1).all(|v| Opcode::from_code(v).is_none() && !is_deferred(v)));
 }
 
 #[test]
 fn table_order_uniqueness_info_and_slots() {
-    let mut prev: Option<u8> = None;
+    let mut prev: Option<u16> = None;
     for row in TABLE.iter() {
-        let code = row.code as u8;
+        let code = row.code as u16;
         if let Some(p) = prev {
             assert!(p < code, "op table is not strictly ordered at {code:#x}");
         }
         prev = Some(code);
 
         // Every Opcode maps to its exact TABLE entry, never the fallback row.
-        assert_eq!(Opcode::from_u8(code), Some(row.code));
+        assert_eq!(Opcode::from_code(code), Some(row.code));
         assert!(
             core::ptr::eq(row.code.info(), row),
             "Opcode::info did not return TABLE row for {}",

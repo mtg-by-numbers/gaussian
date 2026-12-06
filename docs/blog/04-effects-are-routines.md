@@ -200,16 +200,16 @@ is out of scope forever (D23).
 <details>
 <summary>Full numbers: deferred groups and reserved opcodes, 8 rows</summary>
 
-| Opcodes | Held for |
+| Opcodes (page 3) | Held for |
 |---|---|
-| 0xC0 to 0xC7 | stickers and tickets |
-| 0xC8 to 0xCF | ante |
-| 0xD0 to 0xD7 | subgames |
-| 0xD8 to 0xDF | Planechase |
-| 0xE0 to 0xE7 | Archenemy |
-| 0xE8 to 0xEF | Attractions and Contraptions |
-| 0xF0 to 0xF7 | Conspiracy and hidden agenda |
-| 0xF8 to 0xFF | Grand Melee, teams, unassigned |
+| 0x3C0 to 0x3C7 | stickers and tickets |
+| 0x3C8 to 0x3CF | ante |
+| 0x3D0 to 0x3D7 | subgames |
+| 0x3D8 to 0x3DF | Planechase |
+| 0x3E0 to 0x3E7 | Archenemy |
+| 0x3E8 to 0x3EF | Attractions and Contraptions |
+| 0x3F0 to 0x3F7 | Conspiracy and hidden agenda |
+| 0x3F8 to 0x3FF | Grand Melee, teams, unassigned |
 
 </details>
 

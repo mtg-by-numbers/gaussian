@@ -106,7 +106,7 @@ residual routine and its read-sets.
 | Program scope | per game: the linked cards of every deck and sideboard, all keyword templates, token definitions they create, and the shared name table | the whole card library | locality: about 100 card definitions instead of about 30,000; the name table serves CR 201.4 choices. |
 | Mana-ability bit | `gx-compile::routine` sets it once per activated ability from the IR: no target, could add mana, no loyalty cost, and no library move in its own cost parts or routine ops; replacement effects are never read, its own self-replacement steps are | decide at run time from the board; trust a keyword or a front-end label | CR 605.1a as changed for the 2026-11-06 pin ([rules blog post](https://magic.wizards.com/en/news/feature/magic-rules-blog-mana-abilities), [Hobbit update bulletin](https://magic.wizards.com/en/news/announcements/the-hobbit-update-bulletin)) makes the test a fact of the card's own text, so a static bit is exact and free at run time |
 | Op width | 8 bytes, fixed; three u16 operands | variable length; 16 bytes | fixed width decodes with one load; operands that do not fit go to the routine's constant pool. |
-| Op set | 109 ops in nine op groups with frozen opcodes, 0xA0 to 0xFF free for growth, the deferred groups' blocks pending page 3 ([Op catalogue](#op-catalogue)) | one op per oracle-grammar operation (162) or per Forge `ApiType` (204) | composite actions are routines of a few ops, so `verify` and the scenarios can cover every op; reserved blocks keep a deferred landing additive (D23, D24). |
+| Op set | 109 ops in nine op groups with frozen opcodes, the op word's other codes free for growth, the deferred groups' blocks on page 3 ([Op catalogue](#op-catalogue)) | one op per oracle-grammar operation (162) or per Forge `ApiType` (204) | composite actions are routines of a few ops, so `verify` and the scenarios can cover every op; reserved blocks keep a deferred landing additive (D23, D24). |
 | Op result | ops write results to a `dst` register; a predicate returns its `RETURN` operand | a condition flag in the frame | a flag must survive a suspension, so it would need frame bytes ([04](04-control-stack.md)); a register already does. |
 | How an ObjRef reaches an op | through a typed register or a context slot (`ctx.self`, `ctx.controller`, target *i*); an operand names the register, never the ObjRef | a 4-byte ObjRef inside the operand | an operand is u16 and the program is immutable, so it can never hold a run-time object; the register holds the 4-byte ObjRef and resolve checks its incarnation ([01](01-store-identity-zones.md)). |
 | Evaluation | flat linear routines over typed registers, applied in order (D14, below) | a pointer tree; a deferred command buffer | CR 608.2c; see *Evaluation model*. |
@@ -1185,18 +1185,17 @@ flowchart LR
 
 The opcode picks the row; the row names each operand's **operand slot**; the
 two mode bits per operand say where the value comes from. `modes` bits 0 to 1
-are operand a, 2 to 3 b, 4 to 5 c, and bits 6 to 7 are zero. An unused
-operand is mode 0 with value 0, so `Op::ZERO` is `RET`.
+are operand a, 2 to 3 b, 4 to 5 c. An unused operand is mode 0 with value 0, so `Op::ZERO` is `RET`.
 
-**Planned (D27, owner 12-06): the op word.** Bits 6 to 7 of `modes` become the **op page**.
-The first two bytes are one little-endian u16: bits 0 to 7 the opcode's low byte, 8 to 13
-the modes, 14 to 15 the page, so an opcode is 10 bits and a paged opcode is written `0x1A0`
-(page 1, low byte 0xA0). Every existing op is page 0 and byte-identical. `Opcode` widens to
-`repr(u16)` and `INDEX` to 1,024 entries; the raw `opcode` field is renamed so the
-compiler finds every raw read. The decoder stops refusing a nonzero bit 6 or 7. Rejected: an
-escape prefix op (a second dispatch per extended op, and every `pc` target and linear scan
-shifts), operand `c`'s high byte (no three-operand extended ops), 16-byte ops (doubles routine
-memory).
+**The op word (D27, owner 12-06).** The first two bytes are one little-endian u16: bits 0 to 7
+the opcode's low byte (`code_lo`), 8 to 13 the modes, 14 to 15 the **op page**. An opcode is
+10 bits, `code_lo | page << 8`: four pages of 256, written `0xA0` on page 0 and `0x1A0` on page 1
+(page 1, low byte 0xA0). Every op of the first 256 is page 0 and byte-identical. `Opcode` is
+`repr(u16)` and `INDEX` has 1,024 entries; the raw byte is `code_lo`, so a read that ignored
+the page does not compile, and `Op::code`, `Op::is` and `Op::new` take the whole code. The decoder
+reads the page where it once refused bits 6 and 7. Rejected: an escape prefix op (a second
+dispatch per extended op, and every `pc` target and linear scan shifts), operand `c`'s high byte
+(no three-operand extended ops), 16-byte ops (doubles routine memory).
 
 | Mode | Bits | Operand value | Text |
 |---|---|---|---|
@@ -1206,7 +1205,7 @@ memory).
 | context slot | 3 | a context slot number, below 8 | `ctx.self` |
 
 <details>
-<summary>Full numbers: deferred groups pending page 3, 8 rows</summary>
+<summary>Full numbers: context slots, 8 rows</summary>
 
 | Context slot | # | Holds |
 |---|---|---|
@@ -1222,7 +1221,7 @@ memory).
 </details>
 
 <details>
-<summary>Full numbers: deferred groups pending page 3, 8 rows</summary>
+<summary>Full numbers: operand slots, 8 rows</summary>
 
 | Slot | Accepts | Meaning |
 |---|---|---|
@@ -1249,31 +1248,31 @@ flowchart LR
     G2 --> G3["choice 0x30"] --> G4["zone 0x40"] --> G5["status 0x60"]
     G5 --> G6["amount 0x70"] --> G7["effect 0x80"] --> G8["turn 0x90"]
   end
-  subgraph free["free: 0xA0 to 0xFF"]
+  subgraph free["free: 0xB0 to 0x3BF"]
     F0["ordinary growth"]
   end
   used --> free
 ```
 
 Each **op group** owns a range; a free opcode inside a range goes to that op
-group first, then 0xA0 to 0xFF. The blocks once held at 0xC0 to 0xFF for the
-deferred groups of [15](15-everything-in.md) are released to ordinary growth;
-the eight groups below are pending page 3 (**planned**, D27: the same low byte,
-0x3C0 to 0x3FF; op word, #2779), where each claims its block by amending 15 (D23, D24).
+group first, then the free codes 0xB0 to 0x3BF (the rest of page 0, then pages 1 and 2, then page 3
+below its blocks). The blocks once held at 0xC0 to 0xFF for the deferred groups of
+[15](15-everything-in.md) moved to page 3 with the same low byte (D27), 0x3C0 to 0x3FF, which
+released 0xC0 to 0xFF to ordinary growth; each group claims its block by amending 15 (D23, D24).
 
 <details>
-<summary>Full numbers: deferred groups pending page 3, 8 rows</summary>
+<summary>Full numbers: deferred groups on page 3, 8 rows</summary>
 
-| Opcodes (planned) | Pending page 3 for | Ops it will need (from 15) |
+| Opcodes | Reserved on page 3 for | Ops it will need (from 15) |
 |---|---|---|
-| 0xC0 to 0xC7 | Stickers and tickets | put and remove a sticker (`StickerPut`, `StickerRemove`) |
-| 0xC8 to 0xCF | Ante | ante a card (`OwnerChange`) |
-| 0xD0 to 0xD7 | Subgames | begin and end a subgame (`SubgameBegin`, `SubgameEnd`) |
-| 0xD8 to 0xDF | Planechase | planeswalk, chaos (`ZoneMove`, `TurnFaceUp`, `Act`) |
-| 0xE0 to 0xE7 | Archenemy | set in motion, abandon |
-| 0xE8 to 0xEF | Attractions and Contraptions | open, assemble, crank, visit |
-| 0xF0 to 0xF7 | Conspiracy and hidden agenda | reveal an agenda |
-| 0xF8 to 0xFF | Grand Melee, teams, unassigned | marker pass and drop (`MarkerPass`, `MarkerDrop`) |
+| 0x3C0 to 0x3C7 | Stickers and tickets | put and remove a sticker (`StickerPut`, `StickerRemove`) |
+| 0x3C8 to 0x3CF | Ante | ante a card (`OwnerChange`) |
+| 0x3D0 to 0x3D7 | Subgames | begin and end a subgame (`SubgameBegin`, `SubgameEnd`) |
+| 0x3D8 to 0x3DF | Planechase | planeswalk, chaos (`ZoneMove`, `TurnFaceUp`, `Act`) |
+| 0x3E0 to 0x3E7 | Archenemy | set in motion, abandon |
+| 0x3E8 to 0x3EF | Attractions and Contraptions | open, assemble, crank, visit |
+| 0x3F0 to 0x3F7 | Conspiracy and hidden agenda | reveal an agenda |
+| 0x3F8 to 0x3FF | Grand Melee, teams, unassigned | marker pass and drop (`MarkerPass`, `MarkerDrop`) |
 
 </details>
 

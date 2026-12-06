@@ -98,8 +98,9 @@ F 02-filter chars_reads off=48 bits=16 kind=chars
 F 02-filter self_reads off=64 bits=64 kind=dirty
 F 02-filter ctx_reads off=128 bits=64 kind=dirty
 R 02-op size=8
-F 02-op opcode off=0 bits=8 kind=identity
-F 02-op modes off=8 bits=8 kind=status
+F 02-op code_lo off=0 bits=8 kind=identity
+F 02-op modes off=8 bits=6 kind=status
+F 02-op page off=14 bits=2 kind=identity
 F 02-op a off=16 bits=16 kind=stack
 F 02-op b off=32 bits=16 kind=stack
 F 02-op c off=48 bits=16 kind=stack

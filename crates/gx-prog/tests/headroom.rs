@@ -3,31 +3,35 @@
 //! and the space is grown (or the growth is rethought) in the same PR.
 //!
 //! An opcode is assignable when no op row, no planned op and no retired code holds it,
-//! and no deferred block (02 "Op catalogue"; D23, D24) reserves it. Every page counts,
-//! the holes inside a group's own range as well as the free pages. The counts follow
+//! and no deferred block (02 "Op catalogue"; D23, D24) reserves it. Every page of the op
+//! word counts (1,024 codes, D27), the holes inside a group's own range as well as the
+//! free pages; the deferred blocks on page 3 and the retired codes do not. The counts follow
 //! `op::TABLE`, `op::DEFERRED` and `op::FREE`, never a literal.
 
 gx_alloc::install!();
 
 use gx_prog::count::{EXT_SUPERTYPES, FREE_EXT};
-use gx_prog::op::{DEFERRED, FREE, TABLE};
+use gx_prog::op::{CODES, DEFERRED, FREE, TABLE};
+
+/// Every code of the op word.
+const ALL: u16 = CODES as u16;
 
 /// The fewest assignable opcodes the space may hold.
 const FLOOR: usize = 16;
 
 /// Codes held without a row in the op table: planned ops (02 "Planned ops": `TALLY`) and
 /// retired codes (`REVEAL_UNTIL_REST`). They are not assignable.
-const HELD: [u8; 2] = [0xA2, 0xA8];
+const HELD: [u16; 2] = [0xA2, 0xA8];
 
 /// Whether a deferred block (eight codes from its start) reserves `code`.
-fn deferred(code: u8) -> bool {
+fn deferred(code: u16) -> bool {
     DEFERRED
         .iter()
         .any(|&(start, _)| (start..=start.saturating_add(7)).contains(&code))
 }
 
-fn assignable(code: u8) -> bool {
-    !HELD.contains(&code) && !deferred(code) && TABLE.iter().all(|r| r.code as u8 != code)
+fn assignable(code: u16) -> bool {
+    !HELD.contains(&code) && !deferred(code) && TABLE.iter().all(|r| r.code as u16 != code)
 }
 
 /// A space's name, its free count and its floor.
@@ -37,7 +41,7 @@ fn report(space: &str, free: usize, floor: usize) -> String {
 
 #[test]
 fn assignable_opcodes_stay_above_the_floor() {
-    let free = (0..=u8::MAX).filter(|&c| assignable(c)).count();
+    let free = (0..ALL).filter(|&c| assignable(c)).count();
     assert!(free >= FLOOR, "{}", report("opcodes", free, FLOOR));
 }
 
@@ -58,15 +62,15 @@ fn every_code_has_one_state() {
     let rows = TABLE.len();
     let held = HELD
         .iter()
-        .filter(|&&c| TABLE.iter().all(|r| r.code as u8 != c))
+        .filter(|&&c| TABLE.iter().all(|r| r.code as u16 != c))
         .count();
-    let blocks = (0..=u8::MAX)
-        .filter(|&c| deferred(c) && TABLE.iter().all(|r| r.code as u8 != c) && !HELD.contains(&c))
+    let blocks = (0..ALL)
+        .filter(|&c| deferred(c) && TABLE.iter().all(|r| r.code as u16 != c) && !HELD.contains(&c))
         .count();
-    let free = (0..=u8::MAX).filter(|&c| assignable(c)).count();
+    let free = (0..ALL).filter(|&c| assignable(c)).count();
     assert_eq!(
         rows + held + blocks + free,
-        256,
+        CODES,
         "{}",
         report("opcodes", free, FLOOR)
     );

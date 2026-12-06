@@ -6,8 +6,8 @@ gx_alloc::install!();
 
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{
-    Arg, AsmErrorKind, CTX_SLOTS, Ctx, DecodeError, EncodeError, Instr, Mode, Opcode, REGS, Slot,
-    TABLE, assemble, disassemble, parse_line,
+    Arg, AsmErrorKind, CTX_SLOTS, CodeText, Ctx, DecodeError, EncodeError, Instr, Mode, Opcode,
+    REGS, Slot, TABLE, assemble, disassemble, parse_line,
 };
 
 /// Sample operands for a slot: every mode it accepts, at edge values.
@@ -50,7 +50,7 @@ fn every_op_round_trips_through_bytes() {
     each_instr(|i| {
         let op = i.encode().unwrap_or_else(|e| panic!("{i}: {e:?}"));
         assert_eq!(op.code(), i.op as u16);
-        assert_eq!(op.modes >> 6, 0);
+        assert_eq!(op.page(), 0, "every op is on page 0 today");
         assert_eq!(Instr::decode(op), Ok(i), "{i}");
         n += 1;
     });
@@ -78,17 +78,11 @@ fn every_op_round_trips_through_text() {
 #[test]
 fn every_decodable_byte_pattern_re_encodes_exactly() {
     let vals = [0u16, 1, 7, 8, 255, u16::MAX];
-    for opcode in 0..=255u8 {
-        for modes in 0..=255u8 {
+    for code in 0..1024u16 {
+        for modes in 0..64u8 {
             for &a in &vals {
                 for &b in &vals {
-                    let op = Op {
-                        opcode,
-                        modes,
-                        a,
-                        b,
-                        c: a ^ b,
-                    };
+                    let op = Op::from_raw(code, modes, a, b, a ^ b);
                     if let Ok(i) = Instr::decode(op) {
                         assert_eq!(i.encode(), Ok(op), "{i}");
                     }
@@ -118,21 +112,13 @@ fn the_filter_example_assembles() {
 
 #[test]
 fn malformed_ops_are_refused() {
-    let free = Op {
-        opcode: 0xB0,
-        ..Op::ZERO
-    };
+    let free = Op::from_raw(0xB0, 0, 0, 0, 0);
     assert_eq!(Instr::decode(free), Err(DecodeError::Opcode(0xB0)));
-    let reserved = Op {
-        opcode: 0xC0,
-        ..Op::ZERO
-    };
-    assert_eq!(Instr::decode(reserved), Err(DecodeError::Opcode(0xC0)));
-    let high = Op {
-        modes: 0x40,
-        ..Op::ZERO
-    };
-    assert_eq!(Instr::decode(high), Err(DecodeError::ModeHigh(0x40)));
+    // A reserved block on page 3 and a free code on page 1 are refused by their full code.
+    let reserved = Op::from_raw(0x3C0, 0, 0, 0, 0);
+    assert_eq!(Instr::decode(reserved), Err(DecodeError::Opcode(0x3C0)));
+    let paged = Op::from_raw(0x100, 0, 0, 0, 0);
+    assert_eq!(Instr::decode(paged), Err(DecodeError::Opcode(0x100)));
     // RET has no operands: a nonzero unused operand is refused.
     let junk = Op { a: 1, ..Op::ZERO };
     assert_eq!(
@@ -210,4 +196,29 @@ fn malformed_ops_are_refused() {
     let mut one = [Op::ZERO; 1];
     let full = assemble("RET\nRET\n", &mut one).expect_err("buffer of one");
     assert_eq!((full.line, full.kind), (2, AsmErrorKind::Full));
+}
+
+/// The page is bits 14 and 15 of the op word, apart from the modes (D27): a paged code is
+/// never read as its page-0 namesake, and the modes do not move it.
+#[test]
+fn the_page_is_the_op_words_high_bits() {
+    let op = Op::from_raw(0x1A0, 0b11_10_01, 7, 8, 9);
+    assert_eq!((op.code_lo, op.page(), op.modes()), (0xA0, 1, 0b11_10_01));
+    assert_eq!(op.code(), 0x1A0);
+    assert!(!op.is(Opcode::Plot), "page 1 is not page 0");
+    let bytes = (u16::from(op.page()) << 14) | (u16::from(op.modes()) << 8) | u16::from(op.code_lo);
+    assert_eq!(bytes, 0x79A0);
+    let low = Op::new(Opcode::Plot, 0b11_10_01, 7, 8, 9);
+    assert_eq!((low.code(), low.page()), (Opcode::Plot as u16, 0));
+    assert_eq!(
+        Op::from_raw(Opcode::Plot as u16, 0, 0, 0, 0).code_lo,
+        Opcode::Plot as u8
+    );
+    assert_eq!(Opcode::from_code(0x1A0), None);
+    assert_eq!(Opcode::from_code(Opcode::Plot as u16), Some(Opcode::Plot));
+    assert_eq!(Opcode::from_code(0x400), None);
+    assert_eq!(
+        format!("{} {}", CodeText(0xA0), CodeText(0x1A0)),
+        "0xA0 0x1A0"
+    );
 }

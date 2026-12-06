@@ -13,7 +13,7 @@ use gx_view::derive::{Buffer, Program};
 
 use super::super::{pay, plain};
 use super::{
-    Ctx, GameStore, StepError, chosen_ty, free, has_legged_free, is_flow_op, merge_all, source,
+    Ctx, GameStore, StepError, chosen_ty, free, has_legged_free, is_flow_code, merge_all, source,
     try_ready, walk, yield_of,
 };
 use crate::mana;
@@ -52,12 +52,25 @@ pub(crate) fn potential_cells_only<
 /// word for every `chosen`: `classify_op` reads it as `Add(w)` (`resolved`
 /// keeps a word not of the chosen type) and every other op as `Other`.
 pub(super) fn plain_word(prog: &dyn Program, ab: &Ability<'_>) -> Option<u32> {
-    if !plain::is_plain(prog, ab) || ab.effect.ops.iter().any(is_flow_op) {
+    if !plain::is_plain(prog, ab) {
         return None;
     }
-    let mut adds = ab.effect.ops.iter().filter(|op| op.is(Opcode::AddMana));
-    let w = yield_of(*adds.next()?, ab.effect.consts)?;
-    (adds.next().is_none() && mana::resolved(w, None) == Some(w)).then_some(w)
+    // One pass, one 10-bit code read per op: no flow op, and exactly one `ADD_MANA`.
+    let mut add = None;
+    for op in ab.effect.ops {
+        let code = op.code();
+        if is_flow_code(code) {
+            return None;
+        }
+        if code == Opcode::AddMana as u16 {
+            if add.is_some() {
+                return None;
+            }
+            add = Some(*op);
+        }
+    }
+    let w = yield_of(add?, ab.effect.consts)?;
+    (mana::resolved(w, None) == Some(w)).then_some(w)
 }
 
 #[inline(never)]

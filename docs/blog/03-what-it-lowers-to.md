@@ -44,8 +44,8 @@ definition never holds text: names are u32 ids into the name table.
 
 | Byte | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
 |---|---|---|---|---|---|---|---|---|
-| Field | opcode | modes | a lo | a hi | b lo | b hi | c lo | c hi |
-| Type | u8 | 2 bits x 3 | u16 | | u16 | | u16 | |
+| Field | opcode low byte | modes, page | a lo | a hi | b lo | b hi | c lo | c hi |
+| Type | u8 | 6 + 2 bits | u16 | | u16 | | u16 | |
 
 | Mode | Bits | Operand means | Written |
 |---|---|---|---|
@@ -54,7 +54,9 @@ definition never holds text: names are u32 ids into the name table.
 | constant | 2 | index into the routine's constant pool | `k4` |
 | context slot | 3 | one of 8 context values | `ctx.self` |
 
-Fixed width decodes with one load. An operand too wide for 16 bits goes to the
+The second byte holds the three 2-bit modes and a 2-bit **page**: the first two
+bytes read as one 16-bit word make a 10-bit opcode, four pages of 256. Fixed width
+decodes with one load. An operand too wide for 16 bits goes to the
 routine's constant pool. An `ObjRef` never sits in an operand: the program is
 immutable, so a run-time object reaches an op only through a register or a
 context slot, and resolving it checks the incarnation (02, Decisions).
@@ -116,11 +118,12 @@ Opcodes are frozen and append-only, like event kinds.
 
 <figure class="strip"><ol>
 <li class="hi"><b>0x00 to 0x9F: used</b><span>the nine op groups</span></li>
-<li><b>0xA0 to 0xBF: free</b><span>ordinary growth</span></li>
-<li class="off"><b>0xC0 to 0xFF: reserved</b><span>deferred rules, eight opcodes each</span></li>
-</ol><figcaption>Opcodes fill their group's range, then the free block; the top quarter is held for deferred rules.</figcaption></figure>
+<li><b>0xA0 to 0xAF: used</b><span>the overflow group so far</span></li>
+<li><b>0xB0 to 0x3BF: free</b><span>ordinary growth, the rest of page 0 then pages 1 to 3</span></li>
+<li class="off"><b>0x3C0 to 0x3FF: reserved</b><span>deferred rules, eight opcodes each, on page 3</span></li>
+</ol><figcaption>Opcodes fill their group's range, then the free codes; the top 64 codes are held for deferred rules.</figcaption></figure>
 
-A new op goes to its group's range first, then the free block. 0xC0 to 0xFF is
+A new op goes to its group's range first, then the free codes. 0x3C0 to 0x3FF (page 3) is
 held in eight-opcode blocks for deferred rules (stickers, ante, subgames,
 Planechase, Archenemy, Attractions, Conspiracy, Grand Melee); [Why effects are routines](04-effects-are-routines.md) lists them.
 

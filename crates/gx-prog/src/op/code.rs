@@ -1,4 +1,4 @@
-//! Opcodes, operand slots, op groups and the op table.
+//! Opcodes, operand slots, op groups and the op table (the 10-bit op word, D27).
 //!
 //! Design: [02-ir-program-filters.md, "Op catalogue"](../../../../docs/hld/02-ir-program-filters.md#op-catalogue).
 //! The table below and the catalogue are kept equal by `tests/op_catalogue.rs`;
@@ -8,7 +8,7 @@ use super::spec::EventKind as K;
 use super::spec::chars_field::{self as cf, FieldMask};
 use super::spec::facet::{self as f, FacetSet};
 
-/// Where an operand's value comes from: the 2 bits per operand of the op's `modes` byte.
+/// Where an operand's value comes from: the 2 bits per operand of the op's `modes` (6 bits).
 #[repr(u8)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mode {
@@ -199,7 +199,7 @@ impl OpGroup {
     }
 
     /// The group's opcode range, inclusive.
-    pub const fn range(self) -> (u8, u8) {
+    pub const fn range(self) -> (u16, u16) {
         match self {
             OpGroup::Control => (0x00, 0x0F),
             OpGroup::Register => (0x10, 0x1F),
@@ -215,18 +215,27 @@ impl OpGroup {
     }
 }
 
-/// Opcodes free for ordinary growth once a group's own range is full
-/// (inclusive): the overflow range past its built and planned rows (02
-/// "Planned ops": `IN_SET` 0xA0, `TALLY` 0xA2, `REGENERATE` 0xA4 and
-/// `DESTROY_NO_REGEN` 0xA5, and 0xA6 to 0xAF are taken) and the block
-/// 0xC0 to 0xFF, released from the deferred groups (02 "Op set").
-pub const FREE: (u8, u8) = (0xB0, 0xFF);
+/// Opcodes free for ordinary growth (inclusive): the overflow range past its built and
+/// planned rows (02 "Planned ops": `IN_SET` 0xA0, `TALLY` 0xA2, `REGENERATE` 0xA4 and
+/// `DESTROY_NO_REGEN` 0xA5, and 0xA6 to 0xAF are taken), the rest of page 0, pages 1 and 2,
+/// and page 3 below the deferred blocks (02 "Op set"). A code is written `0xA0` on page 0
+/// and `0x1A0` on page 1: [`CodeText`](super::text::CodeText).
+pub const FREE: (u16, u16) = (0xB0, 0x3BF);
 
-/// Opcode blocks reserved for the deferred groups of 15 (D23, D24), eight each:
-/// none now. The eight groups (stickers and tickets, ante, subgames,
-/// planechase, archenemy, attractions and contraptions, conspiracy and hidden
-/// agenda, grand melee and teams) are pending page 3 of the op word (#2779).
-pub const DEFERRED: [(u8, &str); 0] = [];
+/// Opcode blocks reserved for the deferred groups of 15 (D23, D24), eight each, on page 3
+/// with the low byte the groups held on page 0: stickers and tickets, ante, subgames,
+/// planechase, archenemy, attractions and contraptions, conspiracy and hidden agenda,
+/// grand melee and teams (D27).
+pub const DEFERRED: [(u16, &str); 8] = [
+    (0x3C0, "stickers and tickets"),
+    (0x3C8, "ante"),
+    (0x3D0, "subgames"),
+    (0x3D8, "planechase"),
+    (0x3E0, "archenemy"),
+    (0x3E8, "attractions and contraptions"),
+    (0x3F0, "conspiracy and hidden agenda"),
+    (0x3F8, "grand melee and teams"),
+];
 
 /// One row of the op table.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -297,8 +306,8 @@ macro_rules! ops {
         $v:ident = $code:literal $name:literal $g:ident [$a:ident $b:ident $c:ident]
         reads [$($r:ident)*] chars [$($ch:ident)*] emits [$($e:ident)*];
     )*) => {
-        /// An opcode: the first byte of an op (02, "Op catalogue"). Numbers are frozen.
-        #[repr(u8)]
+        /// An opcode: the op word's 10-bit code, low byte then page (02, "Op catalogue"). Numbers are frozen.
+        #[repr(u16)]
         #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
         pub enum Opcode {
             $(
@@ -539,7 +548,10 @@ ops! {
         emits [ZoneMove LinkSet];
 }
 
-const NO_ROW: u8 = 0xFF;
+/// The op word's codes: 4 pages of 256.
+pub const CODES: usize = 1024;
+
+const NO_ROW: u16 = 0xFFFF;
 
 const fn slots_leading(slots: [Slot; 3]) -> bool {
     match slots {
@@ -552,11 +564,11 @@ const fn slots_leading(slots: [Slot; 3]) -> bool {
 }
 
 const fn check_rows() {
-    assert!(COUNT < NO_ROW as usize);
+    const { assert!(COUNT < CODES) };
     let mut rest: &[OpInfo] = &ROWS;
-    let mut prev: Option<u8> = None;
+    let mut prev: Option<u16> = None;
     while let [row, tail @ ..] = rest {
-        let code = row.code as u8;
+        let code = row.code as u16;
         if let Some(p) = prev {
             assert!(p < code, "the table is in opcode order");
         }
@@ -575,30 +587,30 @@ const fn check_rows() {
     if let Some(last) = prev {
         assert!(last < FREE.0);
     }
+    let mut blocks: &[(u16, &str)] = &DEFERRED;
+    while let [(start, _), tail @ ..] = blocks {
+        assert!(*start > FREE.1 && *start % 8 == 0 && *start + 7 < CODES as u16);
+        blocks = tail;
+    }
 }
 
 const _: () = check_rows();
 
-const fn row_index(code: u8) -> u8 {
-    let mut rest: &[OpInfo] = &ROWS;
-    let mut i = 0u8;
-    while let [first, tail @ ..] = rest {
-        if first.code as u8 == code {
-            return i;
-        }
-        rest = tail;
-        i += 1;
-    }
-    NO_ROW
-}
-
-/// Opcode byte to table index; `0xFF` at a free or reserved opcode.
-const INDEX: [u8; 256] = {
-    let mut idx = [NO_ROW; 256];
+/// Opcode to table index; `0xFFFF` at a free or reserved opcode.
+const INDEX: [u16; CODES] = {
+    let mut idx = [NO_ROW; CODES];
+    // The rows are in opcode order (`check_rows`), so one cursor walks them with the codes.
+    let mut rows: &[OpInfo] = &ROWS;
     let mut rest = idx.as_mut_slice();
-    let mut code = 0u16;
+    let (mut code, mut i) = (0u16, 0u16);
     while let Some((slot, tail)) = rest.split_first_mut() {
-        *slot = row_index(code as u8);
+        if let [row, more @ ..] = rows
+            && row.code as u16 == code
+        {
+            *slot = i;
+            rows = more;
+            i += 1;
+        }
         rest = tail;
         code += 1;
     }
@@ -618,8 +630,9 @@ const FALLBACK: OpInfo = OpInfo {
 };
 
 impl Opcode {
-    /// The opcode for a byte, or `None` at a free or reserved number.
-    pub const fn from_u8(v: u8) -> Option<Opcode> {
+    /// The opcode for a code (low byte, then the page's two bits above it), or `None` at a
+    /// free or reserved number.
+    pub const fn from_code(v: u16) -> Option<Opcode> {
         let Some((_, [i, ..])) = INDEX.split_at_checked(v as usize) else {
             return None;
         };
@@ -629,8 +642,8 @@ impl Opcode {
         }
     }
 
-    /// The op table row for a byte, or `None` at a free or reserved number.
-    pub(super) fn row_from_u8(v: u8) -> Option<&'static OpInfo> {
+    /// The op table row for a code, or `None` at a free or reserved number.
+    pub(super) fn row_from_code(v: u16) -> Option<&'static OpInfo> {
         let &i = INDEX.get(usize::from(v))?;
         TABLE.get(usize::from(i))
     }
@@ -652,10 +665,9 @@ impl Opcode {
     }
 }
 
-/// Whether `v` is in a block reserved for a deferred group: no byte is, while
-/// [`DEFERRED`] is empty.
-pub const fn is_deferred(v: u8) -> bool {
-    let mut rest: &[(u8, &str)] = &DEFERRED;
+/// Whether `v` is in a block reserved for a deferred group.
+pub const fn is_deferred(v: u16) -> bool {
+    let mut rest: &[(u16, &str)] = &DEFERRED;
     while let [(start, _), tail @ ..] = rest {
         if v >= *start && v - *start < 8 {
             return true;
