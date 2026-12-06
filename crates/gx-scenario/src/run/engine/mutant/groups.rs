@@ -31,7 +31,7 @@ groups! {
     flow::Flow + SCOPED,
     cr_1a::Cr1a,
     cr_1b::Cr1b + HOMES,
-    cr_2_3::Cr23 + HOMES,
+    cr_2_3::Cr23 + HOMES + SCOPED,
     cr_4_5::Cr45,
     cr_60::Cr60,
     cr_61::Cr61,

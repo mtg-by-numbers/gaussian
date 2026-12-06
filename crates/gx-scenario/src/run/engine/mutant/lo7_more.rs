@@ -8,11 +8,17 @@ group! {
     Lo7More;
     /// An Aura that is also a creature keeps what it enchants (CR 303.4d).
     AuraCreatureEnchants,
+    /// An Equipment that is also a creature equips a creature (CR 301.5c).
+    EquipmentCreatureEquips,
+    /// An Equipment that becomes a creature stays attached (CR 301.5c).
+    EquipmentCreatureStays,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::AuraCreatureEnchants, "aura-creature-enchants"),
+    (M::EquipmentCreatureEquips, "equipment-creature-equips"),
+    (M::EquipmentCreatureStays, "equipment-creature-stays"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -26,9 +32,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["303.4d"],
         &["an-aura-that-is-also-a-creature-enchants-nothing"],
     ),
+    (
+        M::EquipmentCreatureEquips,
+        &["301.5c"],
+        &["an-equipment-creature-cannot-equip"],
+    ),
+    (
+        M::EquipmentCreatureStays,
+        &["301.5c"],
+        &["an-equipment-that-becomes-a-creature-falls-off"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::AuraCreatureEnchants, "gx-view::sba_cand::attach"),
+    (M::EquipmentCreatureEquips, "gx-view::sba_cand::attach"),
+    (M::EquipmentCreatureStays, "gx-view::sba_cand::attach"),
 ];

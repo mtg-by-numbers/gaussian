@@ -63,6 +63,12 @@ pub(super) fn bits(
     // CR 704.5p: a battle or creature attached to anything, or an object
     // that is no attachment, becomes unattached.
     let creature_aura = kind == attach::AURA && gx_state::mutant::on("aura-creature-enchants");
+    if kind == attach::EQUIPMENT
+        && types & ty::CREATURE != 0
+        && gx_state::mutant::on("equipment-creature-stays")
+    {
+        return 0;
+    }
     if (types & (ty::CREATURE | BATTLE) != 0 && !creature_aura) || kind == attach::NONE {
         return 1 << obj::UNATTACHABLE;
     }
@@ -138,7 +144,14 @@ fn host_fits_face(
             } != 0
                 && host_controller_fits(prog, e, he)
         }
-        attach::EQUIPMENT => ht & ty::CREATURE != 0,
+        // CR 301.5c: an Equipment that is also a creature can't equip a
+        // creature unless it has reconfigure (702.151, not built: when it is,
+        // this adds `|| reconfigure`).
+        attach::EQUIPMENT => {
+            ht & ty::CREATURE != 0
+                && (chars::types(e) & ty::CREATURE == 0
+                    || gx_state::mutant::on("equipment-creature-equips"))
+        }
         attach::FORTIFICATION => ht & LAND != 0,
         _ => false,
     };
