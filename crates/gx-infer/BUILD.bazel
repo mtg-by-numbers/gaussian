@@ -6,7 +6,6 @@ rust_library(
     srcs = glob(["src/**/*.rs"]),
     compile_data = glob(["src/**"], exclude = ["src/**/*.rs"], allow_empty = True),
     deps = [
-        "//crates/gx-core:gx_core",
         "//crates/gx-encode:gx_encode",
         "//crates/gx-alloc:gx_alloc",
     ],

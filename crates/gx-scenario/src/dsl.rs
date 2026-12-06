@@ -377,23 +377,42 @@ enum Section {
     Expect,
 }
 
+/// What the parser has gathered so far; `parse` feeds it line by line.
+struct Parser {
+    name: Option<String>,
+    cites: Vec<Lined<String>>,
+    source: Option<Source>,
+    seats: Option<u8>,
+    format: Option<String>,
+    start: Start,
+    budget: u32,
+    tags: Vec<String>,
+    defs: Vec<Lined<Def>>,
+    setup: Vec<Lined<Setup>>,
+    steps: Vec<Lined<Step>>,
+    section: Section,
+    seen_setup: bool,
+    once: BTreeSet<String>,
+}
+
 /// Parses a scenario file. Stops at the first error.
 pub fn parse(text: &str) -> Result<Scenario, Problem> {
-    let mut name: Option<String> = None;
-    let mut cites = Vec::new();
-    let mut source: Option<Source> = None;
-    let mut seats: Option<u8> = None;
-    let mut format: Option<String> = None;
-    let mut start = Start::Play;
-    let mut budget = DEFAULT_BUDGET;
-    let mut tags = Vec::new();
-    let mut defs = Vec::new();
-    let mut setup = Vec::new();
-    let mut steps = Vec::new();
-    let mut section = Section::Header;
-    let mut seen_setup = false;
-    let mut once: BTreeSet<String> = BTreeSet::new();
-
+    let mut p = Parser {
+        name: None,
+        cites: Vec::new(),
+        source: None,
+        seats: None,
+        format: None,
+        start: Start::Play,
+        budget: DEFAULT_BUDGET,
+        tags: Vec::new(),
+        defs: Vec::new(),
+        setup: Vec::new(),
+        steps: Vec::new(),
+        section: Section::Header,
+        seen_setup: false,
+        once: BTreeSet::new(),
+    };
     for (i, raw) in text.split('\n').enumerate() {
         let line = u32::try_from(i + 1).unwrap_or(u32::MAX);
         let raw = raw.strip_suffix('\r').unwrap_or(raw);
@@ -404,20 +423,7 @@ pub fn parse(text: &str) -> Result<Scenario, Problem> {
         if let [Tok::Word(w)] = toks.as_slice()
             && w.starts_with('[')
         {
-            section = match w.as_str() {
-                "[setup]" if !seen_setup && section == Section::Header => {
-                    seen_setup = true;
-                    Section::Setup
-                }
-                "[setup]" => return err(line, "[setup] comes once, right after the header"),
-                // 16 "Grammar": `file := header "[setup]" setup* body*`.
-                "[actions]" | "[expect]" if !seen_setup => {
-                    return err(line, format!("{w} before [setup]"));
-                }
-                "[actions]" => Section::Actions,
-                "[expect]" => Section::Expect,
-                _ => return err(line, format!("unknown section {w}")),
-            };
+            p.enter_section(line, w)?;
             continue;
         }
         let mut c = Cur {
@@ -425,124 +431,8 @@ pub fn parse(text: &str) -> Result<Scenario, Problem> {
             toks: &toks,
             i: 0,
         };
-        match section {
-            Section::Header => {
-                let kw = c.word("a header keyword")?;
-                if name.is_none() && kw != "scenario" {
-                    return err(line, "the scenario line comes first");
-                }
-                match kw {
-                    "scenario" => {
-                        if name.is_some() {
-                            return err(line, "a second scenario line");
-                        }
-                        let n = c.word("a scenario name")?;
-                        if !is_name_word(n) {
-                            return err(line, format!("scenario name {n:?}: a-z, 0-9 and -"));
-                        }
-                        name = Some(n.to_string());
-                    }
-                    "cites" => {
-                        if c.done() {
-                            return err(line, "cites needs at least one CR id");
-                        }
-                        while !c.done() {
-                            let id = c.word("a CR id")?;
-                            if !is_cr_id(id) {
-                                return err(line, format!("not a CR id: {id:?}"));
-                            }
-                            cites.push(Lined {
-                                line,
-                                item: id.to_string(),
-                            });
-                        }
-                    }
-                    "source" => {
-                        if source.is_some() {
-                            return err(line, "a second source line");
-                        }
-                        let kind = c.word("a source kind")?;
-                        source = Some(match kind {
-                            "cr-rule" => {
-                                let id = c.word("the CR id the scenario is written from")?;
-                                if !is_cr_id(id) {
-                                    return err(line, format!("not a CR id: {id:?}"));
-                                }
-                                Source::CrRule(id.to_string())
-                            }
-                            "cr-example" => {
-                                let id = c.word("the CR id holding the example")?;
-                                if !is_cr_id(id) {
-                                    return err(line, format!("not a CR id: {id:?}"));
-                                }
-                                Source::CrExample(id.to_string())
-                            }
-                            "ruling" => Source::Ruling(c.string("a ruling reference")?),
-                            "import" => Source::Import(c.string("an import case id")?),
-                            "fuzz" => Source::Fuzz(c.string("a repro id")?),
-                            "test" => Source::Test(c.string("the former test name")?),
-                            _ => {
-                                return err(
-                                    line,
-                                    format!(
-                                        "source {kind:?}: one of cr-rule, cr-example, ruling, import, fuzz, test"
-                                    ),
-                                );
-                            }
-                        });
-                    }
-                    "seats" if seats.is_some() => return err(line, "a second seats line"),
-                    "seats" => {
-                        let n = c.uint("a seat count")?;
-                        if !(2..=8).contains(&n) {
-                            return err(line, format!("seats {n}: 2 to 8"));
-                        }
-                        seats = Some(n as u8);
-                    }
-                    "format" if format.is_some() => return err(line, "a second format line"),
-                    "format" => {
-                        let f = c.word("a format")?;
-                        if !is_name_word(f) {
-                            return err(line, format!("format {f:?}: a-z, 0-9 and -"));
-                        }
-                        format = Some(f.to_string());
-                    }
-                    "start" | "budget" if !once.insert(kw.to_string()) => {
-                        return err(line, format!("a second {kw} line"));
-                    }
-                    "start" => {
-                        start = match c.word("play or game")? {
-                            "play" => Start::Play,
-                            "game" => Start::Game,
-                            w => return err(line, format!("start {w:?}: play or game")),
-                        }
-                    }
-                    "budget" => {
-                        budget = c.uint("a transition budget")?;
-                        if budget == 0 {
-                            return err(line, "budget must be at least 1");
-                        }
-                    }
-                    "tag" => {
-                        if c.done() {
-                            return err(line, "tag needs at least one name");
-                        }
-                        while !c.done() {
-                            let t = c.word("a tag")?;
-                            if !is_name_word(t) {
-                                return err(line, format!("tag {t:?}: a-z, 0-9 and -"));
-                            }
-                            tags.push(t.to_string());
-                        }
-                    }
-                    "def" => defs.push(Lined {
-                        line,
-                        item: def::def(&mut c)?,
-                    }),
-                    _ => return err(line, format!("unknown header keyword {kw:?}")),
-                }
-                c.end()?;
-            }
+        match p.section {
+            Section::Header => p.header_line(line, &mut c)?,
             Section::Setup => {
                 // A setup tape result stays in `setup`: the runner queues it
                 // before the engine's setup, which may read it (a start game's
@@ -554,7 +444,7 @@ pub fn parse(text: &str) -> Result<Scenario, Problem> {
                     setup_stmt(&mut c)?
                 };
                 c.end()?;
-                setup.push(Lined { line, item });
+                p.setup.push(Lined { line, item });
             }
             Section::Actions => {
                 let item = if c.peek_word() == Some("tape") {
@@ -564,53 +454,203 @@ pub fn parse(text: &str) -> Result<Scenario, Problem> {
                     Step::Act(action(&mut c)?)
                 };
                 c.end()?;
-                steps.push(Lined { line, item });
+                p.steps.push(Lined { line, item });
             }
             Section::Expect => {
                 let item = Step::Expect(expect(&mut c)?);
                 c.end()?;
-                steps.push(Lined { line, item });
+                p.steps.push(Lined { line, item });
             }
         }
     }
-    let name = name.ok_or_else(|| Problem {
-        line: 0,
-        msg: "no scenario line".into(),
-    })?;
-    if cites.is_empty() {
-        return err(0, "no cites line: a scenario proves at least one CR id");
+    p.finish()
+}
+
+impl Parser {
+    /// A `[section]` line.
+    fn enter_section(&mut self, line: u32, w: &str) -> Result<(), Problem> {
+        self.section = match w {
+            "[setup]" if !self.seen_setup && self.section == Section::Header => {
+                self.seen_setup = true;
+                Section::Setup
+            }
+            "[setup]" => return err(line, "[setup] comes once, right after the header"),
+            // 16 "Grammar": `file := header "[setup]" setup* body*`.
+            "[actions]" | "[expect]" if !self.seen_setup => {
+                return err(line, format!("{w} before [setup]"));
+            }
+            "[actions]" => Section::Actions,
+            "[expect]" => Section::Expect,
+            _ => return err(line, format!("unknown section {w}")),
+        };
+        Ok(())
     }
-    let source = source.ok_or_else(|| Problem {
-        line: 0,
-        msg: "no source line".into(),
-    })?;
-    let seats = seats.ok_or_else(|| Problem {
-        line: 0,
-        msg: "no seats line".into(),
-    })?;
-    // An `oracle` card table is all or nothing: the program is the real one.
-    if defs.iter().any(|d| d.item.oracle.is_some())
-        && let Some(d) = defs.iter().find(|d| d.item.oracle.is_none())
-    {
-        return err(
-            d.line,
-            format!(
-                "def {:?}: a scenario with an oracle def has only oracle defs",
-                d.item.name
-            ),
-        );
+
+    /// One header line: a keyword and its arguments.
+    fn header_line(&mut self, line: u32, c: &mut Cur) -> Result<(), Problem> {
+        let kw = c.word("a header keyword")?;
+        if self.name.is_none() && kw != "scenario" {
+            return err(line, "the scenario line comes first");
+        }
+        match kw {
+            "scenario" => {
+                if self.name.is_some() {
+                    return err(line, "a second scenario line");
+                }
+                let n = c.word("a scenario name")?;
+                if !is_name_word(n) {
+                    return err(line, format!("scenario name {n:?}: a-z, 0-9 and -"));
+                }
+                self.name = Some(n.to_string());
+            }
+            "cites" => {
+                if c.done() {
+                    return err(line, "cites needs at least one CR id");
+                }
+                while !c.done() {
+                    let id = c.word("a CR id")?;
+                    if !is_cr_id(id) {
+                        return err(line, format!("not a CR id: {id:?}"));
+                    }
+                    self.cites.push(Lined {
+                        line,
+                        item: id.to_string(),
+                    });
+                }
+            }
+            "source" => {
+                if self.source.is_some() {
+                    return err(line, "a second source line");
+                }
+                self.source = Some(source_line(line, c)?);
+            }
+            "seats" if self.seats.is_some() => return err(line, "a second seats line"),
+            "seats" => {
+                let n = c.uint("a seat count")?;
+                if !(2..=8).contains(&n) {
+                    return err(line, format!("seats {n}: 2 to 8"));
+                }
+                self.seats = Some(n as u8);
+            }
+            "format" if self.format.is_some() => return err(line, "a second format line"),
+            "format" => {
+                let f = c.word("a format")?;
+                if !is_name_word(f) {
+                    return err(line, format!("format {f:?}: a-z, 0-9 and -"));
+                }
+                self.format = Some(f.to_string());
+            }
+            "start" | "budget" if !self.once.insert(kw.to_string()) => {
+                return err(line, format!("a second {kw} line"));
+            }
+            "start" => {
+                self.start = match c.word("play or game")? {
+                    "play" => Start::Play,
+                    "game" => Start::Game,
+                    w => return err(line, format!("start {w:?}: play or game")),
+                }
+            }
+            "budget" => {
+                self.budget = c.uint("a transition budget")?;
+                if self.budget == 0 {
+                    return err(line, "budget must be at least 1");
+                }
+            }
+            "tag" => {
+                if c.done() {
+                    return err(line, "tag needs at least one name");
+                }
+                while !c.done() {
+                    let t = c.word("a tag")?;
+                    if !is_name_word(t) {
+                        return err(line, format!("tag {t:?}: a-z, 0-9 and -"));
+                    }
+                    self.tags.push(t.to_string());
+                }
+            }
+            "def" => self.defs.push(Lined {
+                line,
+                item: def::def(c)?,
+            }),
+            _ => return err(line, format!("unknown header keyword {kw:?}")),
+        }
+        c.end()
     }
-    Ok(Scenario {
-        name,
-        cites,
-        source,
-        seats,
-        format: format.unwrap_or_else(|| "duel".into()),
-        start,
-        budget,
-        tags,
-        defs,
-        setup,
-        steps,
+
+    /// End of input: the required header lines and the whole-file checks.
+    fn finish(self) -> Result<Scenario, Problem> {
+        let name = self.name.ok_or_else(|| Problem {
+            line: 0,
+            msg: "no scenario line".into(),
+        })?;
+        if self.cites.is_empty() {
+            return err(0, "no cites line: a scenario proves at least one CR id");
+        }
+        let source = self.source.ok_or_else(|| Problem {
+            line: 0,
+            msg: "no source line".into(),
+        })?;
+        let seats = self.seats.ok_or_else(|| Problem {
+            line: 0,
+            msg: "no seats line".into(),
+        })?;
+        let defs = self.defs;
+        // An `oracle` card table is all or nothing: the program is the real one.
+        if defs.iter().any(|d| d.item.oracle.is_some())
+            && let Some(d) = defs.iter().find(|d| d.item.oracle.is_none())
+        {
+            return err(
+                d.line,
+                format!(
+                    "def {:?}: a scenario with an oracle def has only oracle defs",
+                    d.item.name
+                ),
+            );
+        }
+        Ok(Scenario {
+            name,
+            cites: self.cites,
+            source,
+            seats,
+            format: self.format.unwrap_or_else(|| "duel".into()),
+            start: self.start,
+            budget: self.budget,
+            tags: self.tags,
+            defs,
+            setup: self.setup,
+            steps: self.steps,
+        })
+    }
+}
+
+/// A CR id argument that must be well-formed.
+fn cr_id_arg(line: u32, c: &mut Cur, what: &str) -> Result<String, Problem> {
+    let id = c.word(what)?;
+    if !is_cr_id(id) {
+        return err(line, format!("not a CR id: {id:?}"));
+    }
+    Ok(id.to_string())
+}
+
+/// The arguments of a `source` line.
+fn source_line(line: u32, c: &mut Cur) -> Result<Source, Problem> {
+    let kind = c.word("a source kind")?;
+    Ok(match kind {
+        "cr-rule" => Source::CrRule(cr_id_arg(
+            line,
+            c,
+            "the CR id the scenario is written from",
+        )?),
+        "cr-example" => Source::CrExample(cr_id_arg(line, c, "the CR id holding the example")?),
+        "ruling" => Source::Ruling(c.string("a ruling reference")?),
+        "import" => Source::Import(c.string("an import case id")?),
+        "fuzz" => Source::Fuzz(c.string("a repro id")?),
+        "test" => Source::Test(c.string("the former test name")?),
+        _ => {
+            return err(
+                line,
+                format!("source {kind:?}: one of cr-rule, cr-example, ruling, import, fuzz, test"),
+            );
+        }
     })
 }
