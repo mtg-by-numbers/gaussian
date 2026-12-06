@@ -455,6 +455,12 @@ impl Program for RealBook {
     fn has_madness(&self) -> bool {
         self.casting.any_madness()
     }
+    fn has_alt_riders(&self) -> bool {
+        self.casting.any_rider()
+    }
+    fn alt_rider(&self, card: u16, f: u8) -> u8 {
+        self.casting.rider(self.dfc.row_of(card, f))
+    }
     fn madness_cost(&self, card: u16, f: u8) -> Option<gx_prog::spell::Pips> {
         self.casting.madness(self.dfc.row_of(card, f))
     }

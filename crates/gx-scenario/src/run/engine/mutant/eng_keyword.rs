@@ -1,6 +1,6 @@
 //! `gx-scenario::run::engine::mutant::eng_keyword`: engine points for keyword
 //! rules whose behaviour sits in `gx-core` (CR 702.33g, 701.19c, 702.100a, 702.93a, 702.79a, 702.85a,
-//! 113.6k, 702.74a). A variant is
+//! 113.6k, 702.74a, 702.109a, 702.152a). A variant is
 //! a one-line wrong branch behind `gx_state::mutant::on("name")`; `CoreEngine`
 //! turns the `POINTS` name on for each engine call (docs/hld/16-scenarios.md,
 //! "Engine points"). Compiled in a debug build only. To add one: a variant, a
@@ -39,6 +39,15 @@ group! {
     /// "If its evoke cost was paid" holds for a permanent cast for its mana
     /// cost, so it is sacrificed (CR 702.74a, 603.4).
     AltPaidCondIgnored,
+    /// Dash's or blitz's rider applies to a spell cast for its mana cost: it
+    /// returns or is sacrificed at the next end step (CR 702.109a, 702.152a).
+    AltRiderIgnoresPayment,
+    /// A permanent cast for its dash or blitz cost has no haste (CR 702.109a,
+    /// 702.152a).
+    AltHasteIgnored,
+    /// Dash's end-step trigger sacrifices the permanent instead of returning
+    /// it to its owner's hand (CR 702.109a).
+    DashReturnSacrifices,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -53,6 +62,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OwnCastStackRowUnlisted, "own-cast-stack-row-unlisted"),
     (M::CastSpellNotANewSource, "cast-spell-not-a-new-source"),
     (M::AltPaidCondIgnored, "alt-paid-cond-ignored"),
+    (M::AltRiderIgnoresPayment, "alt-rider-ignores-payment"),
+    (M::AltHasteIgnored, "alt-haste-ignored"),
+    (M::DashReturnSacrifices, "dash-return-sacrifices"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -118,6 +130,17 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.74a"],
         &["a-real-evoke-creature-cast-for-its-mana-cost-stays"],
     ),
+    (M::AltPaidCondIgnored, &["702.152a"], &["a-real-blitz-creature-cast-for-its-mana-cost-dies-without-a-draw"]),
+    (M::AltRiderIgnoresPayment, &["702.109a"], &["a-real-dash-creature-cast-for-its-mana-cost-stays"]),
+    (
+        M::AltHasteIgnored,
+        &["702.109a", "702.152a"],
+        &[
+            "a-real-dashed-creature-has-haste-and-returns-to-hand-at-the-next-end-step",
+            "a-real-blitzed-creature-is-sacrificed-at-the-next-end-step-and-draws-a-card",
+        ],
+    ),
+    (M::DashReturnSacrifices, &["702.109a"], &["a-real-dashed-creature-has-haste-and-returns-to-hand-at-the-next-end-step"]),
     (
         M::CastSpellNotANewSource,
         &["702.85a"],
@@ -141,4 +164,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OwnCastStackRowUnlisted, "gx-view::trig_index::stack_rows"),
     (M::CastSpellNotANewSource, "gx-view::trig_index::hear"),
     (M::AltPaidCondIgnored, "gx-core::trigger::cond"),
+    (M::AltRiderIgnoresPayment, "gx-core::control::cast::origin::rider"),
+    (M::AltHasteIgnored, "gx-view::ce::riot"),
+    (M::DashReturnSacrifices, "gx-core::trigger::inherent"),
 ];

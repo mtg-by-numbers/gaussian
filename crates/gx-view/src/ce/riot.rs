@@ -15,6 +15,12 @@
 //! carries the suspend mark (value [`SUSPEND_HASTE`]) from its entering
 //! move; the control change that ends the haste sets the mark's value to 0.
 //!
+//! Dash's and blitz's haste (CR 702.109a, 702.152a: "As long as this
+//! permanent's dash cost was paid, it has haste") rides it too: the
+//! permanent a spell cast for that cost became carries the mark
+//! [`ALT_LINK`] from its entering move, for as long as it exists; a control
+//! change does not end it.
+//!
 //! Cost: one bitmap test when no link row is live or the program has no
 //! entry; else one pass over the live link rows per full build, and one per
 //! dirty slot in the quiet test.
@@ -43,18 +49,25 @@ pub const SUSPEND_LINK: u16 = 0x7F5F;
 /// The suspend mark's value while the permanent has haste.
 pub const SUSPEND_HASTE: u16 = 1;
 
-/// Whether a riot or suspend mark can be live: the program has an entry or
-/// a card with suspend, and some link row is live (two loads).
+/// `LinkSet` link id of the dash or blitz mark; must equal
+/// `gx_core::marks::link::ALT_HASTE`.
+pub const ALT_LINK: u16 = 0x7F5D;
+
+/// Whether a riot, suspend, dash or blitz mark can be live: the program has
+/// an entry or a card with suspend or an alternative-cost rider, and some
+/// link row is live (two loads).
 #[inline]
 pub fn possible(facts: &Facts<'_>, prog: &dyn Program) -> bool {
-    (prog.has_entries() || prog.has_suspend())
+    (prog.has_entries() || prog.has_suspend() || prog.has_alt_riders())
         && has_live_links(facts.links_free, facts.links.len())
 }
 
-/// Whether link row `(link, value)` gives its object haste: riot's choice or
-/// suspend's cast (CR 702.136a, 702.62a).
+/// Whether link row `(link, value)` gives its object haste: riot's choice,
+/// suspend's cast, or a dash or blitz cost paid (CR 702.136a, 702.62a,
+/// 702.109a, 702.152a).
 fn hasty(link: u16, value: u16) -> bool {
     (link == RIOT_LINK && value == RIOT_HASTE)
+        || (link == ALT_LINK && value != 0 && !gx_state::mutant::on("alt-haste-ignored"))
         || (link == SUSPEND_LINK
             && value == SUSPEND_HASTE
             && !gx_state::mutant::on("suspend-haste-ignored"))

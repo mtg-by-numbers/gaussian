@@ -421,6 +421,18 @@ pub trait Program {
         let _ = (card, face);
         false
     }
+    /// Whether some face has a dash or blitz rider on its alternative cost
+    /// (CR 702.109a, 702.152a): a resolution looks for one only when it is
+    /// true. False by default.
+    fn has_alt_riders(&self) -> bool {
+        false
+    }
+    /// The rider on the alternative cost of face `face` of card `card`
+    /// (`gx_prog::casting::rider`), 0 for none. 0 by default.
+    fn alt_rider(&self, card: u16, face: u8) -> u8 {
+        let _ = (card, face);
+        0
+    }
     /// The ways to cast face `face` of card `card` besides the printed one
     /// (CR 601.2b, 118.9; the w11-casting brief fills it). None by default.
     fn casting(&self, card: u16, face: u8) -> &[gx_prog::casting::Casting] {

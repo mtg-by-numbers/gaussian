@@ -650,7 +650,7 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             super::step::stage(cx, staged, battle::entering_protector(o, p))?;
             staged += 1;
         }
-        if let Some(ev) = super::cast::suspend::haste_row(cx, (si, o), dest) {
+        if let Some(ev) = super::cast::origin::rider::entering(cx, (si, o), dest)? {
             super::step::stage(cx, staged, ev)?;
             staged += 1;
         }

@@ -1,0 +1,105 @@
+//! `gx-core::control::cast::origin::rider`: dash's and blitz's riders on a
+//! permanent spell cast for its alternative cost (CR 702.109a, 702.152a).
+//!
+//! CR 702.109a: "If this spell's dash cost was paid, return the permanent
+//! this spell becomes to its owner's hand at the beginning of the next end
+//! step" and "As long as this permanent's dash cost was paid, it has haste."
+//! CR 702.152a: blitz is the same with "sacrifice the permanent this spell
+//! becomes" in place of the return.
+//!
+//! Neither half uses the stack as the permanent enters: [`entering`] runs as
+//! the spell resolves into a permanent (`control::resolve::finish`), for a
+//! face whose alternative cost carries a rider (`Program::alt_rider`) and a
+//! stack object whose facts word says that cost was paid (`facts::ALT`,
+//! `origin::designate_alt`). It writes the delayed record (a once-only
+//! `StepBegin` trigger at the next end step of any player, the unearth
+//! shape, naming the object the move makes, CR 400.7, 603.7) and returns the
+//! `LinkSet` of [`ALT_HASTE`](crate::marks::link::ALT_HASTE) on that object,
+//! staged in the entering batch: `gx_view::ce::riot` reads it as haste for
+//! as long as the permanent exists. The record's built-in routine
+//! (`trigger::inherent`, [`DASH_RETURN`](crate::marks::routine::DASH_RETURN)
+//! or [`BLITZ_SAC`](crate::marks::routine::BLITZ_SAC)) does nothing to an
+//! object that has left the battlefield (a new object, CR 400.7).
+//!
+//! Suspend's haste row (`cast::suspend::haste_row`) is asked first: a spell
+//! cast by its suspend trigger was cast without paying its mana cost, never
+//! for a dash or blitz cost.
+//!
+//! Cost: one program flag test per resolved permanent spell when no card has
+//! a rider ([`Program::has_alt_riders`] false).
+
+use gx_prog::casting::rider;
+use gx_state::event::emit::NO_LKI;
+use gx_state::event::{Event, EventKind as K};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_state::store::d08_triggers::Delayed;
+use gx_state::zone;
+use gx_view::derive::Program;
+
+use crate::control::{Ctx, GameStore, StepError};
+use crate::marks::routine::{BLITZ_SAC, DASH_RETURN};
+
+/// The row staged with the entering move of the permanent spell in slot
+/// `si`, object `o`, moving to `dest`: suspend's haste, or the dash or blitz
+/// mark (with its delayed record written first); `None` for any other spell.
+pub(crate) fn entering<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (si, o): (Option<usize>, ObjRef),
+    dest: u8,
+) -> Result<Option<Event>, StepError> {
+    if let Some(ev) = super::super::suspend::haste_row(cx, (si, o), dest) {
+        return Ok(Some(ev));
+    }
+    let prog: &dyn Program = cx.env.derive.prog;
+    if !prog.has_alt_riders() {
+        return Ok(None);
+    }
+    let Some(s) = si.and_then(|i| cx.g.regions().slots.get(i).copied()) else {
+        return Ok(None);
+    };
+    let kind = prog.alt_rider(s.card, s.face);
+    if kind == 0 || dest != zone::battlefield(cx.layout_seats()) {
+        return Ok(None);
+    }
+    let paid = gx_state::facts::get(
+        crate::facts::of(cx.g, None, o.to_u32()),
+        gx_state::facts::ALT,
+    );
+    // The wrong engine (scoped point `AltRiderIgnoresPayment`) applies the
+    // rider to a spell cast for its mana cost.
+    if paid == 0 && !gx_state::mutant::on("alt-rider-ignores-payment") {
+        return Ok(None);
+    }
+    // CR 400.7: the permanent the move makes.
+    let me = ObjRef {
+        slot: o.slot,
+        incarnation: zone::next_incarnation(o.incarnation),
+    }
+    .to_u32();
+    let rec = Delayed {
+        source: me,
+        named: me,
+        routine: if kind == rider::DASH {
+            DASH_RETURN
+        } else {
+            BLITZ_SAC
+        },
+        subject_filter: 0,
+        named_lki: NO_LKI,
+        expires: u16::MAX,
+        kind: K::StepBegin as u8,
+        qualifier: crate::control::step::id::END + 1,
+        controller: s.controller(),
+        flags: 1,
+        reserve: 0,
+    };
+    let batch = cx.batch()?;
+    crate::trigger::delay::<J, L, G>(cx.g, cx.d, cx.log, &rec, batch)
+        .map_err(crate::trigger::step_error)?;
+    let link = u32::from(crate::marks::link::ALT_HASTE);
+    Ok(Some(
+        Event::new(K::LinkSet, 0).with_a(me).with_b(link | 1 << 16),
+    ))
+}
