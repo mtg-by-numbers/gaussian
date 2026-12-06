@@ -31,6 +31,7 @@ pub fn keyword_bit(k: Keyword) -> u64 {
         K::Shroud => kw::SHROUD,
         K::Exalted => kw::EXALTED,
         K::Flanking => kw::FLANKING,
+        K::Phasing => kw::PHASING,
         k => crate::mech::bit(k),
     }
 }

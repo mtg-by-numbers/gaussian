@@ -187,6 +187,8 @@ pub enum Keyword {
     /// owner's hand face up (CR 116.2k); a plotted card may then be cast
     /// without paying its mana cost on a later turn (702.170d).
     Plot(ManaCost),
+    /// 702.26: phasing.
+    Phasing,
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],
@@ -233,6 +235,7 @@ impl Keyword {
             "TrampleOverPlaneswalkers" => K::TrampleOverPlaneswalkers,
             "Exalted" => K::Exalted,
             "Flanking" => K::Flanking,
+            "Phasing" => K::Phasing,
             _ => return None,
         })
     }
