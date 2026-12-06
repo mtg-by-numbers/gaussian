@@ -56,13 +56,13 @@ fn cycling_registers_its_kinds() {
     ] {
         assert!(cycling::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(cycling::VERSION, "cycling/3");
+    assert_eq!(cycling::VERSION, "cycling/4");
     let f = families::ALL
         .iter()
         .find(|f| f.name == "cycling")
         .expect("the family is registered");
     assert_eq!(f.kinds, cycling::KINDS);
-    assert_eq!(f.version, "cycling/3");
+    assert_eq!(f.version, "cycling/4");
 }
 
 /// CR 702.29a: cycling `{2}` is a hand ability that discards the card and
