@@ -71,6 +71,13 @@ class Retry(unittest.TestCase):
         self.assertEqual(decide("failure", "1", "merge_group", log(*KILLED))[0], "rerun")
         self.assertEqual(decide("failure", "1", "merge_group", log("gate: FAIL clippy"))[0], "skip")
 
+    def test_a_scheduled_or_hand_run_on_main_is_rerun_like_a_pull_request(self):
+        for event in ("schedule", "workflow_dispatch"):
+            self.assertEqual(decide("failure", "1", event, log(*KILLED))[0], "rerun")
+            self.assertEqual(decide("cancelled", "1", event, log(*KILLED))[0], "rerun")
+            self.assertEqual(decide("failure", "1", event, log("gate: FAIL bench-regress"))[0], "skip")
+            self.assertEqual(decide("failure", "2", event, log(*KILLED))[0], "skip")
+
     def test_a_group_the_queue_discarded_is_not_rerun(self):
         self.assertEqual(decide("cancelled", "1", "merge_group", "")[0], "skip")
         self.assertEqual(decide("failure", "1", "merge_group", log(*KILLED), superseded=True)[0], "skip")
