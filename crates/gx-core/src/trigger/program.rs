@@ -267,7 +267,8 @@ pub(super) fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     // "or". Engine point: "or" asks for both.
     let members = prog.trigger_cond_members(e.ability);
     let mut test = |x: &gx_prog::spell::Cond| {
-        x.kind == cond::NONE || super::cond::holds(g, d, prog, x, ctl, e.source, Some((at.ev, at.later)))
+        x.kind == cond::NONE
+            || super::cond::holds(g, d, prog, x, ctl, e.source, Some((at.ev, at.later)))
     };
     let [a, b] = &members;
     if c.kind == cond::ALL_OF && gx_state::mutant::on("compound-and-needs-either") {

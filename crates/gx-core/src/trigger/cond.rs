@@ -251,9 +251,10 @@ fn tally_nth<G: EmitStore + ?Sized>(
     g: &mut G,
     ctl: u8,
     c: &Cond,
-    ev: Option<&Event>,
-    later: &[Event],
+    seen: Option<(&Event, &[Event])>,
 ) -> bool {
+    let ev = seen.map(|(e, _)| e);
+    let later = seen.map_or(&[][..], |(_, l)| l);
     let Some(raw) = c.tally_id() else {
         return false;
     };
@@ -329,8 +330,8 @@ fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: i16) -> boo
 /// Whether condition `c` holds now for an ability controlled by `ctl`
 /// whose source is the object `source` (an ObjRef): [`cond::NONE`] always,
 /// a count or source test as the module says, an unknown kind never. `seen` is
-/// the event that raised the trigger with the events of its batch after it, `None` where a condition is tested with
-/// no event (an enters condition): a [`cond::TALLY_NTH`] on a life gain reads
+/// the event that raised the trigger with the events of its batch after it,
+/// `None` where a condition is tested with no event (an enters condition): a [`cond::TALLY_NTH`] on a life gain reads
 /// that gain's amount, less the gains of its seat that `later` events of the
 /// same batch folded after it.
 pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
@@ -343,7 +344,6 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     seen: Option<(&Event, &[Event])>,
 ) -> bool {
     let ev = seen.map(|(e, _)| e);
-    let later = seen.map_or(&[][..], |(_, l)| l);
     let mut cx = FilterCx {
         controller: ctl,
         source,
@@ -449,7 +449,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // gained is the event's points (119.9), so a first gain (n = 1) holds
         // when nothing was gained before it, i.e. when the tally is this
         // gain's own amount.
-        cond::TALLY_NTH => tally_nth(g, ctl, c, ev, later),
+        cond::TALLY_NTH => tally_nth(g, ctl, c, seen),
         // CR 500.1, 603.4: the turn plan's cursor names the step now, which
         // is the step the event occurred in (an event is tested as it occurs).
         cond::STEP => i16::from(g.regions().turn_plan.cursor) == c.value,
