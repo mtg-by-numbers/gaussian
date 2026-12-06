@@ -26,7 +26,7 @@ mod cr2_tokens;
 mod cr2_turns;
 mod effects;
 mod either;
-mod face;
+pub(super) mod face;
 mod faces;
 mod facts;
 mod flow;
@@ -283,14 +283,8 @@ impl ScenarioProgram {
             no_cost: d.cost.is_none(),
             ..Face::default()
         };
-        face::build(&mut face, &d.face, &cost, mutation);
-        match mutation {
-            Mutation::NoLegendRule => face.supertypes &= !LEGENDARY,
-            Mutation::NoLoyaltyCheck => face.types &= !PLANESWALKER,
-            Mutation::ToughnessFloor => face.toughness = face.toughness.max(1),
-            Mutation::NoncreaturesAttack => face.types |= CREATURE,
-            _ => {}
-        }
+        let cost_colours = face::pips_colours(&cost);
+        face::build(&mut face, &d.face, &cost);
         if matches!(
             mutation,
             Mutation::ManaCostFree | Mutation::SpellCostDropped
@@ -313,25 +307,20 @@ impl ScenarioProgram {
         let targets: Vec<Target> = (0..d.targets.len())
             .map(|i| words::filtered(d, i, ids, mutation))
             .collect::<Result<_, _>>()?;
-        attach::face(&mut face, &d.attach, &targets, mutation);
-        mutant::cr_2_3::face(&mut face, mutation);
-        let mut timing = mutant::cr_2_3::timing(
-            if d.types & INSTANT != 0
-                || matches!(
-                    mutation,
-                    Mutation::SorceryAnyTime
-                        | Mutation::NonInstantAnyTime
-                        | Mutation::CastRestrictionDropped
-                )
-            {
-                Timing::Instant
-            } else {
-                Timing::Sorcery
-            },
-            d.types,
-            mutation,
-        );
-        mutation.ext_row(d, &mut face, &mut timing);
+        attach::face(&mut face, &d.attach, &targets);
+        let mut timing = if d.types & INSTANT != 0 {
+            Timing::Instant
+        } else {
+            Timing::Sorcery
+        };
+        let ctx = mutant::FaceCtx {
+            name: &d.name,
+            has_pt: d.pt.is_some(),
+            is_vehicle: d.statics.subtypes.iter().any(|s| s == "Vehicle"),
+            cost_colours,
+            unmasked_colours: d.face.colours | cost_colours,
+        };
+        face::mutate(mutation, &ctx, &mut face, &mut timing);
         Ok(Row {
             statics: attach::statics(&d.attach, i)?,
             triggers: ability::triggered(&d.triggered, ids, mutation)?,

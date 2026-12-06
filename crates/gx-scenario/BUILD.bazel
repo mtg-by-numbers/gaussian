@@ -156,6 +156,7 @@ gx_tests(
         "m1_z8_mutants": LEDGER_DATA,
         "modes_mutants": LEDGER_DATA,
         "mutant_moves_dirty": LEDGER_DATA,
+        "oracle_face": LEDGER_DATA,
         "owed_moves_dirty": LEDGER_DATA,
         "proliferate_mutants": LEDGER_DATA,
         "revfix_b1_mutants": LEDGER_DATA,

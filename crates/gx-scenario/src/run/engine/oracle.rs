@@ -9,6 +9,8 @@
 //! proven, and a wrong-compile toggle (`gx_front::toggle`, `gx_compile::toggle`)
 //! can break the producer itself.
 
+mod program;
+
 use super::{Mutation, ScenarioProgram, not_impl, refused};
 use crate::dsl::{Lined, Setup};
 use crate::run::Refusal;
@@ -41,6 +43,14 @@ pub struct OracleBook {
     book: RealBook,
     /// The def name of each row (card id = row + 1).
     names: BTreeMap<String, usize>,
+    /// Def names in row order (card id = index + 1), for `FaceCtx::name`.
+    def_names: Vec<String>,
+    /// Printed P/T presence per `(def row, face index)`, for `FaceCtx::has_pt`.
+    face_has_pt: Vec<Vec<bool>>,
+    /// Subtype id of `"Vehicle"` in this book, for `FaceCtx::is_vehicle`.
+    vehicle_subtype: Option<u16>,
+    /// Active mutation applied to faces and spell timings.
+    mutation: Mutation,
     /// Rows in the book, token faces included: filler cards take ids above.
     rows: u16,
     /// The deck check's facts of each def, from the compiled card (CR 903.4),
@@ -84,7 +94,7 @@ impl Prog {
     fn p(&self) -> &dyn Program {
         match self {
             Prog::Scen(p) => &**p,
-            Prog::Real(b) => &b.book,
+            Prog::Real(b) => &**b,
         }
     }
 
@@ -277,6 +287,17 @@ pub(super) fn build(
             .enumerate()
             .map(|(i, d)| (d.item.name.clone(), i))
             .collect();
+        let def_names: Vec<String> = defs.iter().map(|d| d.item.name.clone()).collect();
+        let face_has_pt: Vec<Vec<bool>> = cards
+            .iter()
+            .map(|l| {
+                std::iter::once(l.card.pt.is_some())
+                    .chain(l.faces.iter().map(|f| f.pt.is_some()))
+                    .collect()
+            })
+            .collect();
+        let subtypes = subtype_ids(&refs);
+        let vehicle_subtype = subtypes.get("Vehicle").copied();
         let facts = cards
             .iter()
             .enumerate()
@@ -286,8 +307,12 @@ pub(super) fn build(
             facts,
             book,
             names,
+            def_names,
+            face_has_pt,
+            vehicle_subtype,
+            mutation,
             rows: rows as u16,
-            subtypes: subtype_ids(&refs),
+            subtypes,
         })
     })
 }
