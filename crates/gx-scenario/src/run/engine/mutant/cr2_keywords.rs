@@ -374,18 +374,11 @@ impl M {
         }
     }
 
-    /// Clears the "asked" bit of every live echo mark, as if putting the echo
-    /// trigger recorded nothing (CR 702.30a broken).
+    /// Clears the asked fact of every slot, as if putting the echo trigger
+    /// recorded nothing (CR 702.30a broken).
     fn unask_echo<G: Layout>(g: &mut Game<G>) {
-        let r = g.g.regions();
-        for k in 0..r.links.len() {
-            let is_free = r
-                .links_free
-                .get(k / 32)
-                .is_some_and(|w| w & (1 << (k % 32)) != 0);
-            if !is_free && r.links[k].link == gx_core::control::activate::ECHO_LINK {
-                r.links[k].value &= !gx_core::act::echo::ASKED;
-            }
+        for w in g.g.regions().facts.iter_mut() {
+            *w = gx_state::facts::put(*w, gx_state::facts::ECHO_ASKED, 0);
         }
     }
 

@@ -43,9 +43,11 @@ pub mod link {
     /// `LinkSet` id on an exerted permanent holding the seat bitmask whose
     /// next untap step skips untapping it (CR 701.43a).
     pub const EXERT: u16 = 0x7F43;
-    /// Id on an unearthed permanent (CR 702.84a); CEN-4b's.
+    /// Retired, never reused: the unearthed mark (CR 702.84a) is the
+    /// `UNEARTHED` fact of the facts word (`gx_state::facts`, D-ARCH1).
     pub const UNEARTHED: u16 = 0x7F44;
-    /// Id on a permanent with an echo payment mark (CR 702.30a); CEN-5a's.
+    /// Retired, never reused: the echo mark (CR 702.30a) is the `ECHO_SEAT`
+    /// and `ECHO_ASKED` facts of the facts word (`gx_state::facts`, D-ARCH1).
     pub const ECHO: u16 = 0x7F45;
     /// Id on an entering permanent holding its chosen creature type
     /// (CR 614.1c, 205.3m); M1L-4a's.
@@ -135,8 +137,8 @@ pub mod link {
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
         (EXERT, "EXERT"),
-        (UNEARTHED, "UNEARTHED"),
-        (ECHO, "ECHO"),
+        (UNEARTHED, "UNEARTHED (retired)"),
+        (ECHO, "ECHO (retired)"),
         (CHOSEN_TYPE, "CHOSEN_TYPE"),
         (CHOSEN_COLOUR, "CHOSEN_COLOUR"),
         (CHOSEN_WORD, "CHOSEN_WORD"),

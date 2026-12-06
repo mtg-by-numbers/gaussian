@@ -6,12 +6,12 @@ gx_alloc::install!();
 
 use gx_compile::layout::types::CREATURE;
 use gx_core::act::{self, echo};
-use gx_core::control::activate::ECHO_LINK;
 use gx_core::control::follow;
 use gx_core::control::{Ctx, Env, StoreRng};
 use gx_prog::enter::{Entry, flags};
 use gx_state::event::emit::{RECORD_WORDS, ce_flag, dur, record_to_words};
 use gx_state::event::{EmitStore, Event, EventKind as K, emit};
+use gx_state::facts;
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
@@ -188,29 +188,48 @@ impl W {
         self.with(|cx| follow::sync(cx).expect("sync"));
     }
 
-    /// The echo marks of `o`: every live record of its owner and link.
+    /// The echo mark of `o` as `seat + 1 | ASKED << 4` (empty with no seat
+    /// fact), read from its facts word (D-ARCH1).
     fn marks(&mut self, o: ObjRef) -> Vec<u16> {
-        let r = self.g.regions();
-        (0..r.links.len())
-            .filter(|&i| {
-                r.links_free
-                    .get(i / 32)
-                    .is_some_and(|w| w & (1 << (i % 32)) == 0)
-            })
-            .filter_map(|i| r.links.get(i))
-            .filter(|l| l.owner == o.to_u32() && l.link == ECHO_LINK)
-            .map(|l| l.value)
-            .collect()
+        let w = self.g.regions().facts[usize::from(o.slot)];
+        let seat = facts::get(w, facts::ECHO_SEAT) as u16;
+        if seat == 0 {
+            return Vec::new();
+        }
+        vec![
+            seat | if facts::get(w, facts::ECHO_ASKED) != 0 {
+                ASKED
+            } else {
+                0
+            },
+        ]
     }
 
-    fn link_sets(&self) -> usize {
+    /// Rows the log holds that write an echo fact, and no `LinkSet` at all.
+    fn echo_rows(&self) -> usize {
+        assert!(
+            self.log
+                .0
+                .iter()
+                .all(|e| e.event_kind() != Some(K::LinkSet)),
+            "an echo mark is no link row"
+        );
         self.log
             .0
             .iter()
-            .filter(|e| e.event_kind() == Some(K::LinkSet))
+            .filter(|e| matches!(e.event_kind(), Some(K::Designate | K::Undesignate)))
+            .filter(|e| {
+                matches!(
+                    (e.c() & 0xff) as u8,
+                    facts::id::ECHO_SEAT | facts::id::ECHO_ASKED
+                )
+            })
             .count()
     }
 }
+
+/// The marks' "asked" bit as `marks` renders it.
+const ASKED: u16 = 1 << 4;
 
 /// CR 702.30a: an echo permanent that enters is due for the controller it
 /// entered under, and no one else.
@@ -223,8 +242,7 @@ fn entering_writes_a_mark_for_the_controller() {
     assert!(!echo::due(&mut *w.g, o.to_u32(), 1));
 }
 
-/// CR 702.30a, 613.1b: two control changes leave one row, with the last
-/// seat, whose question has not been asked; even when it had been.
+/// CR 702.30a, 613.1b: two control changes leave the last seat, whose question has not been asked; even when it had been.
 #[test]
 fn two_control_changes_leave_one_fresh_row() {
     let mut w = W::new();
@@ -236,10 +254,10 @@ fn two_control_changes_leave_one_fresh_row() {
         let b = cx.batch().unwrap();
         echo::ask(cx, o.to_u32(), b).unwrap();
     });
-    assert_eq!(w.marks(o), vec![2 | echo::ASKED]);
+    assert_eq!(w.marks(o), vec![2 | ASKED]);
     w.steal(o, 3);
     w.sync();
-    assert_eq!(w.marks(o), vec![4], "one row, last seat, asked clear");
+    assert_eq!(w.marks(o), vec![4], "last seat, asked clear");
     assert!(echo::due(&mut *w.g, o.to_u32(), 3));
     assert!(!echo::due(&mut *w.g, o.to_u32(), 1));
 }
@@ -262,7 +280,7 @@ fn a_returning_permanent_has_a_fresh_mark() {
     assert!(!echo::due(&mut *w.g, first.to_u32(), 1));
 }
 
-/// A face with no echo entry flag writes no `LinkSet` on entering or on a
+/// A face with no echo entry flag writes no echo row on entering or on a
 /// control change.
 #[test]
 fn a_plain_face_writes_no_mark() {
@@ -270,7 +288,7 @@ fn a_plain_face_writes_no_mark() {
     let o = w.bf(PLAIN, 0);
     w.steal(o, 2);
     w.sync();
-    assert_eq!(w.link_sets(), 0);
+    assert_eq!(w.echo_rows(), 0);
     assert!(w.marks(o).is_empty());
     assert!(!echo::due(&mut *w.g, o.to_u32(), 2));
 }
@@ -287,15 +305,15 @@ fn asking_sets_the_bit_and_a_departed_source_writes_nothing() {
     });
     let m = w.marks(o)[0];
     assert_eq!(m & 15, 4, "seat unchanged");
-    assert_ne!(m & echo::ASKED, 0);
+    assert_ne!(m & ASKED, 0);
     assert!(!echo::due(&mut *w.g, o.to_u32(), 3));
 
     let gone = w.go(o, zone::graveyard(3));
     let _ = gone;
-    let before = w.link_sets();
+    let before = w.echo_rows();
     w.with(|cx| {
         let b = cx.batch().unwrap();
         assert!(echo::ask(cx, o.to_u32(), b).is_ok());
     });
-    assert_eq!(w.link_sets(), before, "no LinkSet for a departed source");
+    assert_eq!(w.echo_rows(), before, "no echo row for a departed source");
 }
