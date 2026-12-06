@@ -1,0 +1,47 @@
+# "Choose a creature type" offers existing creature types and no subtype of
+# another card type (CR 205.3e): a land type is not on the list, a creature
+# type is, and the chosen type is the one answer.
+scenario a-subtype-choice-offers-only-subtypes-of-the-right-kind
+cites 205.3e
+source cr-rule 205.3e
+seats 4
+format commander
+tag choice subtype oracle
+def "Last Blight" oracle f3f01fe8-0a2c-4afa-94d2-268d27c0d252
+def "Goblin Piker" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "Grizzly Bears" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Last Blight" as @spell
+card p2 battlefield "Goblin Piker" as @piker
+card p2 battlefield "Grizzly Bears" as @bears
+card p2 battlefield "Plain Forest" as @plot
+mana p1 {4}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose Goblin
+not-offered choose Forest
+not-offered choose Equipment
+
+[actions]
+p1 choose Goblin
+
+[expect]
+zone @piker graveyard
+zone @bears battlefield
+zone @plot battlefield

@@ -83,7 +83,9 @@ fn type_end(prog: &dyn Program) -> u16 {
 /// Whether subtype id `id` is a creature type of `prog` (CR 205.3m, 205.3p:
 /// kindred types are creature types).
 fn is_type(prog: &dyn Program, id: u16) -> bool {
-    id != 0 && prog.subtype_types(id) & (ty::CREATURE | ty::KINDRED) != 0
+    id != 0
+        && (prog.subtype_types(id) & (ty::CREATURE | ty::KINDRED) != 0
+            || gx_state::mutant::on("type-choice-offers-any-subtype"))
 }
 
 /// Whether `prog` offers anything in the entry choice of `link`: a

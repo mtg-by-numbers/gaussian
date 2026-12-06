@@ -553,7 +553,7 @@ pub(crate) fn pays_cells(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -
     let mut need_gen = u32::from(pips.get(GENERIC).copied().unwrap_or(0));
     for ((&p, &bt), &ng) in pips.iter().zip(&by_type).zip(&non_gen) {
         let p = u32::from(p);
-        if bt < p {
+        if bt < p && !gx_state::mutant::on("typed-pip-paid-by-any-mana") {
             return false;
         }
         need_gen += p.saturating_sub(ng);
