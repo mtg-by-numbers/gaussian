@@ -20,6 +20,10 @@
 //! ask is answered "no" and no kicked code is listed, the stopgap both sides
 //! agree on.
 //!
+//! A kicked cast is listed only for a cast from a hand (`cast_from_hand`): the follower
+//! prices the kicked mode of a hand card alone, and its may-play and flashback modes carry no
+//! kicker, so a cast from exile or a graveyard has no kicked twin.
+//!
 //! The listing asks the engine: it forks the store, begins the cast there and
 //! reads the kicker ask it poses. The live game is not touched.
 
@@ -111,13 +115,27 @@ impl<P: Program> CanonSession<'_, P> {
             let Action::Cast { slot, face, .. } = decode(c.native_code) else {
                 continue;
             };
-            if self.single_kicker(slot, face) && self.kick_offered(d, c.native_idx) {
+            if self.cast_from_hand(slot)
+                && self.single_kicker(slot, face)
+                && self.kick_offered(d, c.native_idx)
+            {
                 self.cands.push(Cand {
                     code: c.code | u64::from(FLAG_KICKED),
                     ..c
                 });
             }
         }
+    }
+
+    /// Whether the card in `slot` is in a hand. A kicked cast is listed only for a cast from
+    /// a hand: the follower's mode is one string, so a cast from exile or a graveyard under a
+    /// permission (a may-play, a flashback) has no kicked twin there, though the engine would
+    /// offer the kicker (CR 601.2b, 702.33a allow it from any zone).
+    pub(super) fn cast_from_hand(&mut self, slot: u16) -> bool {
+        let r = EmitStore::regions(self.g);
+        r.slots
+            .get(usize::from(slot))
+            .is_some_and(|s| gx_state::zone::kind(s.zone, r.n) == gx_state::zone::ZoneKind::Hand)
     }
 
     /// Whether the face has one kicker record and no multikicker.
