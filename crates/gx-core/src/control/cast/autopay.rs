@@ -13,9 +13,12 @@
 //! The rule, run on the state at each opening:
 //!
 //! 1. A **mechanical** mana ability is one with the 605.1a bit, a `{T}`
-//!    cost and no other cost, no target, and an effect of constant
-//!    `ADD_MANA` ops only. Every other mana ability (a mana cost, a side
-//!    effect, an amount read from a register) is never chosen by the rule.
+//!    cost and no other cost, no target, and an effect of `ADD_MANA` ops
+//!    whose amounts are constant or counted from the board (the units the
+//!    ability adds if it resolves now, CR 106.4, 605.3b; a count of none adds
+//!    none, CR 106.5, so such a source is not mechanical then). Every other
+//!    mana ability (a mana cost, a side effect, an amount the board does not
+//!    fix) is never chosen by the rule.
 //! 2. Among all subsets of ready mechanical sources whose mana, together
 //!    with the pool, pays the locked total, choose the subset smallest by,
 //!    in order:
@@ -97,19 +100,73 @@ pub fn mechanical(ab: &Ability<'_>) -> u8 {
 
 /// Like [`mechanical`], admitting mana units permitted by `admit` (CR 106.6).
 pub fn mechanical_admit(ab: &Ability<'_>, admit: u128) -> u8 {
+    if !rule_one_shape(ab) {
+        return 0;
+    }
+    pure_ops_admit(ab, admit)
+}
+
+/// Rule 1's shape: the 605.1a bit, `{T}` and no other cost.
+fn rule_one_shape(ab: &Ability<'_>) -> bool {
     use gx_prog::spell::leg;
     // Rule 1: `{T}` and no other cost, so no life, sacrifice or discard
     // part. An "activate only if you control ..."
     // leg (`REQUIRES_CONTROL`) is a restriction checked by `ready`, not a cost
     // (CR 602.1b, 605.1a).
-    if !ab.mana
-        || !ab.tap
-        || ab.cost != [0; 8]
-        || !ab.costs.iter().all(|l| l.kind == leg::REQUIRES_CONTROL)
-    {
-        return 0;
+    ab.mana
+        && ab.tap
+        && ab.cost == [0; 8]
+        && ab.costs.iter().all(|l| l.kind == leg::REQUIRES_CONTROL)
+}
+
+/// [`mechanical_admit`], and also an ability whose `ADD_MANA` amount is
+/// counted from the board (CR 106.4, 605.3b): the types it adds if it
+/// resolves now, read as the mana potential reads them. An ability adding
+/// nothing now (a count of none, CR 106.5) or whose amount the walk cannot
+/// read is not mechanical.
+fn mechanical_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ab: &Ability<'_>,
+    seat: u8,
+    admit: u128,
+) -> u8 {
+    use gx_prog::op::{Instr, Opcode};
+    let pure = mechanical_admit(ab, admit);
+    if pure != 0 || !rule_one_shape(ab) || !ab.effect.targets.is_empty() {
+        return pure;
     }
-    pure_ops_admit(ab, admit)
+    let (ops, consts) = (ab.effect.ops, ab.effect.consts);
+    let mut types = 0u8;
+    for (pc, &op) in ops.iter().enumerate() {
+        let Ok(ins) = Instr::decode(op) else {
+            return 0;
+        };
+        let w = match ins.op {
+            Opcode::Ret
+            | Opcode::Load
+            | Opcode::Count
+            | Opcode::Add
+            | Opcode::Sub
+            | Opcode::Mul
+            | Opcode::Min
+            | Opcode::Max => continue,
+            Opcode::AddMana => act_::yield_of(op, consts)
+                .or_else(|| act_::counted_yield(cx, ops, consts, seat, pc)),
+            _ => None,
+        };
+        let Some(w) = w else {
+            return 0;
+        };
+        let k = unit::key_of(w);
+        if (w >> 16) & 0xff == 0
+            || usize::from(unit::ty(k)) >= unit::TYPES
+            || !mana::admits(admit, k)
+        {
+            return 0;
+        }
+        types |= 1 << unit::ty(k);
+    }
+    types
 }
 
 /// The mana types (bit t for type t) `ab` adds when its effect is constant
@@ -190,7 +247,7 @@ fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let Some(ab) = act_::ability_of(cx.g, &*cx.d, prog, slot, i) else {
                 break;
             };
-            let m = mechanical_admit(&ab, admit);
+            let m = mechanical_now(cx, &ab, seat, admit);
             if m == 0 || !act_::try_ready(cx, seat, slot, &ab, true)? {
                 continue;
             }
@@ -313,7 +370,8 @@ fn try_mech<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(ab) = act_::ability_of(cx.g, &*cx.d, prog, slot, i) else {
             break;
         };
-        if mechanical_admit(&ab, admit) == 0 || !act_::try_ready(cx, seat, slot, &ab, true)? {
+        if mechanical_now(cx, &ab, seat, admit) == 0 || !act_::try_ready(cx, seat, slot, &ab, true)?
+        {
             continue;
         }
         if m.first.is_some() {
