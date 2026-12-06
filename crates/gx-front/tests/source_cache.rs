@@ -16,7 +16,7 @@ use std::path::PathBuf;
 const FILES: [&str; 4] = [
     "SHA256SUMS",
     "manifest.json",
-    "schema-235.json",
+    ogram::SCHEMA_FILE,
     "faces.jsonl.gz",
 ];
 

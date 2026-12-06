@@ -31,7 +31,7 @@ fn konst(n: i64) -> String {
 
 #[test]
 fn registered_at_version_four() {
-    assert_eq!(cda::VERSION, "cda/6");
+    assert_eq!(cda::VERSION, "cda/7");
     let f = families::ALL
         .iter()
         .find(|f| f.name == "cda")
@@ -39,7 +39,10 @@ fn registered_at_version_four() {
     assert_eq!(f.kinds, cda::KINDS);
     assert!(families::lowered("Change::Colors"));
     assert!(families::lowered("Change::ReplaceCardTypes"));
-    assert!(families::lowered("CreatureTypeSet::All"));
+    assert!(families::lowered("Change::AllCreatureTypes"));
+    assert!(families::lowered("SubtypeReplacement::Creature"));
+    assert!(!families::lowered("SubtypeEdit::Add[NonCreature]"));
+    assert!(!families::lowered("SubtypeEdit::Remove"));
     assert!(families::lowered("StaticKind::CharacteristicDefining"));
 }
 
@@ -70,23 +73,39 @@ fn types_lower_to_layer_four_changes() {
 fn creature_types_set_add_listed_and_all() {
     // CR 702.73a: all creature types.
     assert_eq!(
-        lower(&k("CreatureTypes", r#"{"mode":"Set","types":"All"}"#)),
+        lower(r#"{"kind":"AllCreatureTypes"}"#),
         Ok(CdaChange::CreatureTypes {
             mode: Mode::Set,
             set: Types::All
         })
     );
     assert_eq!(
-        lower(&k(
-            "CreatureTypes",
-            r#"{"mode":"Add","types":{"Listed":["Stub","Bear"]}}"#
-        )),
+        lower(&k("Subtypes", r#"{"Add":["Stub","Bear"]}"#)),
         Ok(CdaChange::CreatureTypes {
             mode: Mode::Add,
             set: Types::Listed(vec!["Stub".into(), "Bear".into()]),
         })
     );
-    assert!(lower(&k("CreatureTypes", r#"{"mode":"Set","types":{"Other":1}}"#)).is_err());
+    assert_eq!(
+        lower(&k("Subtypes", r#"{"Replace":{"Creature":["Stub"]}}"#)),
+        Ok(CdaChange::CreatureTypes {
+            mode: Mode::Set,
+            set: Types::Listed(vec!["Stub".into()]),
+        })
+    );
+    // Another card type's subtypes, a removal and a clearing are no creature
+    // type change (CR 205.3g to 205.3i).
+    for other in [
+        r#"{"Replace":{"Land":["Forest"]}}"#,
+        r#"{"Remove":["Stub"]}"#,
+        r#"{"Clear":"Land"}"#,
+    ] {
+        assert_eq!(
+            lower(&k("Subtypes", other)),
+            Err("shape:creature types".into()),
+            "{other}"
+        );
+    }
 }
 
 #[test]
@@ -128,9 +147,15 @@ fn sizes_and_abilities() {
         lower(&k("SetBasePowerToughness", &pt)),
         Ok(CdaChange::SetBasePt(1, 1))
     );
-    assert_eq!(lower(&k("SetPower", &konst(4))), Ok(CdaChange::SetPower(4)));
+    // One side alone (CR 613.4b): the other is null.
+    let power = format!(r#"{{"power":{},"toughness":null}}"#, konst(4));
     assert_eq!(
-        lower(&k("SetToughness", &konst(0))),
+        lower(&k("SetBasePowerToughness", &power)),
+        Ok(CdaChange::SetPower(4))
+    );
+    let toughness = format!(r#"{{"power":null,"toughness":{}}}"#, konst(0));
+    assert_eq!(
+        lower(&k("SetBasePowerToughness", &toughness)),
         Ok(CdaChange::SetToughness(0))
     );
     assert_eq!(
@@ -147,7 +172,11 @@ fn a_size_that_counts_refuses_by_name() {
         lower(&k("SetBasePowerToughness", &pt)),
         Err("shape:variable cda".into())
     );
-    assert_eq!(lower(&k("SetPower", v)), Err("shape:variable cda".into()));
+    let power = format!(r#"{{"power":{v},"toughness":null}}"#);
+    assert_eq!(
+        lower(&k("SetBasePowerToughness", &power)),
+        Err("shape:variable cda".into())
+    );
 }
 
 #[test]

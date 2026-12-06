@@ -48,14 +48,14 @@ own `gx-ir` rather than reading it directly.
 | Question | `oracle-ir` | `gx-ir` |
 |---|---|---|
 | Serves | printing and round trips back to text | execution |
-| Keeps | receipts, spellings, `Named` forms ([`cards.rs`](https://github.com/vishvananda/oracle-grammar/blob/0be70210a5ce6334954689406e8d6ba4925031fe/crates/oracle-ir/src/ir/cards.rs#L40)) | only what changes the game |
-| Schema churn | version 235, with 56 frozen versions since 180 ([`ir.rs`](https://github.com/vishvananda/oracle-grammar/blob/0be70210a5ce6334954689406e8d6ba4925031fe/crates/oracle-ir/src/ir.rs#L9)) | one version constant; enums are protected paths |
+| Keeps | receipts, spellings, `Named` forms ([`cards.rs`](https://github.com/vishvananda/oracle-grammar/blob/b2bad48c9095c4fd8bf4003fc9b8f884885c946b/crates/oracle-ir/src/ir/cards.rs#L40)) | only what changes the game |
+| Schema churn | version 239, with 60 frozen versions since 180 ([`ir.rs`](https://github.com/vishvananda/oracle-grammar/blob/b2bad48c9095c4fd8bf4003fc9b8f884885c946b/crates/oracle-ir/src/ir.rs#L9)) | one version constant; enums are protected paths |
 | Who absorbs a schema change | every reader | one module, `gx-front::ogram` |
-| One-shot effect kinds | 164 `Operation` variants | lowered to 109 ops ([What it lowers to](03-what-it-lowers-to.md)) |
+| One-shot effect kinds | 162 `Operation` variants | lowered to 109 ops ([What it lowers to](03-what-it-lowers-to.md)) |
 
 <figure class="bars">
 <div class="bar"><span>gorge APICode</span><span class="t"><i style="--v:0.351"></i><b>84</b></span></div>
-<div class="bar"><span>oracle-ir</span><span class="t"><i style="--v:0.686"></i><b>164</b></span></div>
+<div class="bar"><span>oracle-ir</span><span class="t"><i style="--v:0.678"></i><b>162</b></span></div>
 <div class="bar"><span>Forge ApiType</span><span class="t"><i style="--v:0.854"></i><b>204</b></span></div>
 <div class="bar"><span>phase.rs Effect</span><span class="t"><i style="--v:1.000"></i><b>239</b></span></div>
 <div class="bar hi"><span>gaussian ops</span><span class="t"><i style="--v:0.456"></i><b>109</b></span></div>
@@ -71,13 +71,13 @@ vocabulary is the point: scenarios and `verify` must be able to cover every op.
 gaussian reads a pinned **face release**, `faces-oracle-<snapshot>-s<schema>-g<version>`,
 plus its frozen JSON schema, and never builds the grammar in its own tree.
 Release tags are immutable and carry asset hashes
-([`releases.md`](https://github.com/vishvananda/oracle-grammar/blob/0be70210a5ce6334954689406e8d6ba4925031fe/docs/releases.md)).
+([`releases.md`](https://github.com/vishvananda/oracle-grammar/blob/b2bad48c9095c4fd8bf4003fc9b8f884885c946b/docs/releases.md)).
 `ogram` lowers exactly one schema version; any other fails the build (02, Failure modes).
 
 ## Readings and selections
 
 oracle-grammar returns every distinct reading of a card and never ranks them
-([SPEC](https://github.com/vishvananda/oracle-grammar/blob/0be70210a5ce6334954689406e8d6ba4925031fe/SPEC.md#L65)).
+([SPEC](https://github.com/vishvananda/oracle-grammar/blob/b2bad48c9095c4fd8bf4003fc9b8f884885c946b/SPEC.md#L65)).
 gaussian lowers all of them and lets the IR decide which differences matter.
 
 Two readings that differ only in printing collapse to one `gx-ir` card. Readings
@@ -91,7 +91,7 @@ A card with no acceptable reading is not in the pool. It is a row in
 
 | Refusal kind | Raised by | Cause |
 |---|---|---|
-| lexical, limit, no parse, binding | oracle-grammar ([`Refusal`](https://github.com/vishvananda/oracle-grammar/blob/0be70210a5ce6334954689406e8d6ba4925031fe/src/engine.rs#L154)) | the text has no parse |
+| lexical, limit, no parse, binding | oracle-grammar ([`Refusal`](https://github.com/vishvananda/oracle-grammar/blob/b2bad48c9095c4fd8bf4003fc9b8f884885c946b/src/engine.rs#L155)) | the text has no parse |
 | `unreduced` | `gx-front::ogram` | the IR holds an upstream `Named` form |
 | `ambiguous` | `gx-front::readings` | several readings differ in `gx-ir`, no selection entry |
 | `no-lowering` | `gx-compile` | an IR construct has no op pattern; the row names the variant |

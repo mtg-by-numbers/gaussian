@@ -27,7 +27,10 @@ const SUB: &str = "Snark";
 fn permission_json(zones: &str, minimum: i64, origins: &str) -> String {
     format!(
         r#"{{"kind":"Scoped","args":{{"zones":{zones},
-  "condition":{{"kind":"Controls","args":{{"filter":{{"kind":"Subtype","args":"{SUB}"}},"minimum":{minimum},"player":{{"kind":"AbilityController"}}}}}},
+  "condition":{{"kind":"Compare","args":{{"left":{{"kind":"CountObjects","args":{{"kind":"Zone","args":{{
+    "scope":{{"Players":{{"zone":"Battlefield","players":{{"kind":"One","args":{{"kind":"AbilityController"}}}}}}}},
+    "kind":"Permanent","filter":{{"kind":"Subtype","args":"{SUB}"}}}}}}}},
+    "test":{{"kind":"Compare","args":{{"comparison":"GreaterOrEqual","value":{{"kind":"Constant","args":{minimum}}}}}}}}}}},
   "ability":{{"kind":"Static","args":{{"kind":"Ordinary",
     "affected":{{"Players":{{"kind":"One","args":{{"kind":"AbilityController"}}}}}},
     "changes":[{{"kind":"PlayerRule","args":{{"PlayPermission":{{"action":"CastSpell",
@@ -71,7 +74,7 @@ fn face() -> FaceRec {
 
 /// [`permission_json`] with one extra member inserted at the start of each of
 /// the four objects this family reads (an empty string adds nothing): the
-/// `Scoped` arguments, the `Controls` arguments, the static's arguments and
+/// `Scoped` arguments, the condition's arguments, the static's arguments and
 /// the `PlayPermission`'s.
 fn annotated(scoped: &str, controls: &str, statics: &str, perm: &str) -> Value {
     let out = permission_json(r#"["Graveyard"]"#, 1, r#"["Graveyard"]"#)
@@ -81,8 +84,8 @@ fn annotated(scoped: &str, controls: &str, statics: &str, perm: &str) -> Value {
             1,
         )
         .replacen(
-            r#""args":{"filter":"#,
-            &format!(r#""args":{{{controls}"filter":"#),
+            r#""args":{"left":"#,
+            &format!(r#""args":{{{controls}"left":"#),
             1,
         )
         .replacen(
@@ -138,7 +141,6 @@ fn the_graveyard_permission_lowers_to_a_casting() {
 fn an_unread_key_on_any_of_the_four_objects_refuses() {
     let cases = [
         (r#""extra":true,"#, "", "", "", "extra"),
-        ("", r#""maximum":3,"#, "", "", "maximum"),
         (
             "",
             "",
@@ -155,6 +157,12 @@ fn an_unread_key_on_any_of_the_four_objects_refuses() {
             "{key}"
         );
     }
+    // The condition is read as one exact shape (`flow::controls`), so a
+    // member beside its two is another condition.
+    assert_eq!(
+        refusal(&annotated("", r#""maximum":3,"#, "", "")),
+        "shape:graveyard cast permission"
+    );
 }
 
 /// CR 601.3: the permission is held at one permanent of the subtype, so a

@@ -36,7 +36,6 @@ use gx_ir::statics::{Scope, StaticAbility};
 /// permission's own kind, the payload variants the census names, and the
 /// vocabulary of its terms.
 pub const KINDS: &[&str] = &[
-    "PlayerRule::PlayPermissionWith",
     "PlayerRule::Visibility",
     "PlayerRule::SpendManaAs",
     "VisibilityAudience::AffectedPlayer",
@@ -163,14 +162,7 @@ fn plain_terms(t: &Value, read: &[&str]) -> Result<(), Refusal> {
 
 /// A permission's `PlayPermission` node and its terms (`None` for a bare one).
 fn permission(p: &Value) -> (&Value, Option<&Value>) {
-    // Schema 235's `PlayPermissionWith` wraps the permission.
-    match p.get("permission") {
-        Some(inner) => (
-            inner.get("PlayPermission").unwrap_or(&Value::Null),
-            p.get("terms"),
-        ),
-        None => (p, p.get("terms").filter(|t| !t.is_null())),
-    }
+    (p, p.get("terms").filter(|t| !t.is_null()))
 }
 
 /// The spell filter of a permission over cards in zone `zone`.

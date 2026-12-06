@@ -41,7 +41,7 @@ const MORE_LIFE: &str = r#"{"args":{"binding":0,"condition":{"args":{"left":{"ar
 const MORE_CREATURES: &str = r#"{"args":{"binding":0,"condition":{"args":{"left":{"args":{"args":{"filter":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"args":{"args":0,"kind":"Bound"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"},"kind":"CountObjects"},"test":{"args":{"comparison":"Greater","value":{"args":{"args":{"filter":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"},"kind":"CountObjects"}},"kind":"Compare"}},"kind":"Compare"},"players":{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}},"kind":"ExistsPlayer"}"#;
 
 /// 0c7ba712: you control the artifact with the highest mana value, or tied.
-const HIGHEST: &str = r#"{"args":{"filter":{"args":{"among":{"args":{"filter":{"args":"Artifact","kind":"CardType"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"},"highest":true,"property":"ManaValue"},"kind":"Extreme"},"minimum":1,"player":{"kind":"AbilityController"}},"kind":"Controls"}"#;
+const HIGHEST: &str = r#"{"args":{"left":{"args":{"args":{"filter":{"args":{"among":{"args":{"filter":{"args":"Artifact","kind":"CardType"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"},"highest":true,"property":"ManaValue"},"kind":"Extreme"},"kind":"Permanent","scope":{"Players":{"zone":"Battlefield","players":{"args":{"kind":"AbilityController"},"kind":"One"}}}},"kind":"Zone"},"kind":"CountObjects"},"test":{"args":{"comparison":"GreaterOrEqual","value":{"args":1,"kind":"Constant"}},"kind":"Compare"}},"kind":"Compare"}"#;
 
 /// ab41243d: the number of opponents with more cards in hand than you.
 const HAND_COUNT: &str = r#"{"args":{"args":[{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"},{"args":{"binding":0,"condition":{"args":{"left":{"args":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"args":0,"kind":"Bound"},"kind":"One"},"zone":"Hand"}}},"kind":"Zone"},"kind":"CountObjects"},"test":{"args":{"comparison":"Greater","value":{"args":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Hand"}}},"kind":"Zone"},"kind":"CountObjects"}},"kind":"Compare"}},"kind":"Compare"}},"kind":"Matching"}],"kind":"Intersection"},"kind":"CountPlayers"}"#;
@@ -166,7 +166,10 @@ fn the_highest_of_a_set_lowers_with_its_property_and_set() {
 #[test]
 fn the_lowest_and_other_counts_refuse() {
     let lowest = HIGHEST.replace(r#""highest":true"#, r#""highest":false"#);
-    let two = HIGHEST.replace(r#""minimum":1"#, r#""minimum":2"#);
+    let two = HIGHEST.replace(
+        r#"{"args":1,"kind":"Constant"}"#,
+        r#"{"args":2,"kind":"Constant"}"#,
+    );
     for c in [lowest, two] {
         let Some(r) = judge(&creature(&trigger(UPKEEP, &c, &gain(FIVE)))) else {
             return;

@@ -38,26 +38,21 @@ pub const KINDS: &[&str] = &[
     "Change::AddCardType",
     "Change::SetCardTypes",
     "Change::ReplaceCardTypes",
-    "Change::CreatureTypes",
     "Change::Subtypes",
     "Change::AllCreatureTypes",
     "SubtypeEdit::Add",
     "SubtypeEdit::Replace",
     "SubtypeReplacement::Creature",
     "Change::Colors",
-    "Change::SetPower",
-    "Change::SetToughness",
     "Change::RemoveAllAbilities",
     "Change::ChosenType",
     "ChangeMode::Set",
     "ChangeMode::Add",
-    "CreatureTypeSet::Listed",
-    "CreatureTypeSet::All",
     "StaticKind::CharacteristicDefining",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cda/6";
+pub const VERSION: &str = "cda/7";
 
 fn variable() -> Refusal {
     shape("variable cda")
@@ -84,19 +79,6 @@ fn mode(v: &Value) -> Result<Mode, Refusal> {
 
 fn strings(v: &Value) -> Option<Vec<&str>> {
     v.arr()?.iter().map(Value::str).collect()
-}
-
-/// The creature types of one `CreatureTypes` change (schema 235).
-fn types(v: &Value) -> Result<Types, Refusal> {
-    if v.str() == Some("All") {
-        return Ok(Types::All);
-    }
-    match v.get("Listed").and_then(strings) {
-        Some(names) => Ok(Types::Listed(
-            names.into_iter().map(str::to_owned).collect(),
-        )),
-        None => Err(shape("creature types")),
-    }
 }
 
 /// The creature types one `Subtypes` edit `e` adds (`Add`) or sets
@@ -148,12 +130,6 @@ fn lower(c: &Value) -> Option<Result<CdaChange, Refusal>> {
             .ok_or_else(|| shape("card types"))
             .and_then(|v| v.into_iter().map(card_type).collect())
             .map(CdaChange::SetTypes),
-        "CreatureTypes" => mode(get("mode")).and_then(|mode| {
-            Ok(CdaChange::CreatureTypes {
-                mode,
-                set: types(get("types"))?,
-            })
-        }),
         "Subtypes" => subtypes(a),
         // "Is every creature type" (CR 205.3m, 702.73a).
         "AllCreatureTypes" => Ok(CdaChange::CreatureTypes {
@@ -173,8 +149,6 @@ fn lower(c: &Value) -> Option<Result<CdaChange, Refusal>> {
             (Value::Null, t) => constant(t).map(CdaChange::SetToughness),
             (p, t) => constant(p).and_then(|p| Ok(CdaChange::SetBasePt(p, constant(t)?))),
         },
-        "SetPower" => constant(a).map(CdaChange::SetPower),
-        "SetToughness" => constant(a).map(CdaChange::SetToughness),
         "RemoveAllAbilities" => Ok(CdaChange::LoseAllAbilities),
         "ChosenType" => chosen_type(a),
         _ => return None,

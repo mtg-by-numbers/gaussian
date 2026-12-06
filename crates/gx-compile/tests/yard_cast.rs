@@ -35,10 +35,19 @@ fn face() -> FaceRec {
                 "kind": "Scoped",
                 "args": {{
                     "zones": ["Graveyard"],
-                    "condition": {{"kind": "Controls", "args": {{
-                        "filter": {{"kind": "Subtype", "args": "{SUB}"}},
-                        "minimum": 1,
-                        "player": {{"kind": "AbilityController"}}
+                    "condition": {{"kind": "Compare", "args": {{
+                        "left": {{"kind": "CountObjects", "args": {{"kind": "Zone", "args": {{
+                            "scope": {{"Players": {{
+                                "zone": "Battlefield",
+                                "players": {{"kind": "One", "args": {{"kind": "AbilityController"}}}}
+                            }}}},
+                            "kind": "Permanent",
+                            "filter": {{"kind": "Subtype", "args": "{SUB}"}}
+                        }}}}}},
+                        "test": {{"kind": "Compare", "args": {{
+                            "comparison": "GreaterOrEqual",
+                            "value": {{"kind": "Constant", "args": 1}}
+                        }}}}
                     }}}},
                     "ability": {{"kind": "Static", "args": {{
                         "kind": "Ordinary",

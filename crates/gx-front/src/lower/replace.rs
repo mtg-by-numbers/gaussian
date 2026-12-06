@@ -65,18 +65,14 @@ pub const VERSION: &str = "replace/3";
 /// prevention of some of it is [`prevents_up_to`], and "all but N" stays
 /// refused by its kind (`DamagePrevention::AllBut`).
 pub(crate) fn prevents_all(change: &Value) -> bool {
-    // The bare name is schema 235's spelling.
-    change.str() == Some("PreventDamage") || field(change, "PreventDamage").str() == Some("All")
+    field(change, "PreventDamage").str() == Some("All")
 }
 
 /// The amount the `EventChange` `change` prevents, when it is "prevent the
 /// next N of that damage" (CR 615.7): `PreventDamage` of `UpTo` (until schema
 /// 238, `PreventSomeDamage`).
 pub(crate) fn prevents_up_to(change: &Value) -> Option<&Value> {
-    // `PreventSomeDamage` is schema 235's spelling.
-    change
-        .get("PreventSomeDamage")
-        .or_else(|| change.get("PreventDamage")?.get("UpTo"))
+    change.get("PreventDamage")?.get("UpTo")
 }
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {

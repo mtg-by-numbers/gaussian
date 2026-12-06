@@ -35,7 +35,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "yard_cast/2";
+pub const VERSION: &str = "yard_cast/3";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -149,14 +149,7 @@ fn lower(x: &Value) -> Result<Ability, Refusal> {
     // TC1-I363: a key this family does not read would lower an unconditional
     // permission, so it refuses by the key's shape instead.
     super::statics::check_keys(x, &["zones", "condition", "ability"])?;
-    // The condition's own keys are `flow::controls`'s, an exact shape; schema
-    // 235's `Controls` is checked here.
-    if kind(field(x, "condition")) == Some("Controls") {
-        super::statics::check_keys(
-            args(field(x, "condition")),
-            &["filter", "minimum", "player"],
-        )?;
-    }
+    // The condition's own keys are `flow::controls`'s, an exact shape.
     super::statics::check_keys(st, &["kind", "affected", "changes"])?;
     super::statics::check_keys(p, &["action", "cards", "filter", "origins"])?;
     Ok(Ability::Casting(Box::new(

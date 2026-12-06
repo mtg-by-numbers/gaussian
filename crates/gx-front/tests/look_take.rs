@@ -48,7 +48,7 @@ fn json(s: &str) -> Value {
     json::parse(s.as_bytes()).expect("sample JSON parses")
 }
 
-/// Minimal schema matching `schema-235.json` for `Ability`, `Program`,
+/// Minimal schema matching `schema-239.json` for `Ability`, `Program`,
 /// `Instruction`, `Operation`, `ObjectSet`, `SelectionConstraint`,
 /// `ObjectPhase`, `CardOrder`, `SequenceEnd`, and their payloads.
 fn mini_schema() -> Value {

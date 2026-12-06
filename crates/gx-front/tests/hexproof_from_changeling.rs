@@ -14,7 +14,7 @@ use gx_ir::filter::{CardType, Colour, Filter};
 use gx_ir::keyword::Keyword;
 
 /// 6cb9d153: changeling, as the CDA static with its reminder text.
-const CHANGELING: &str = r#"{"abilities":[{"args":{"affected":{"Objects":{"args":{"kind":"Source"},"kind":"One"}},"changes":[{"args":{"mode":"Set","types":"All"},"kind":"CreatureTypes"}],"kind":{"CharacteristicDefining":{"contributes_to_color_identity":true,"keyword":{"args":{"keyword":{"kind":"Changeling"},"reminder":true},"kind":"WithReminder"}}}},"kind":"Static"}],"characteristics":{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":2}],"power_toughness":[2,2],"subtypes":[],"supertypes":[]}}"#;
+const CHANGELING: &str = r#"{"abilities":[{"args":{"affected":{"Objects":{"args":{"kind":"Source"},"kind":"One"}},"changes":[{"kind":"AllCreatureTypes"}],"kind":{"CharacteristicDefining":{"contributes_to_color_identity":true,"keyword":{"args":{"keyword":{"kind":"Changeling"},"reminder":true},"kind":"WithReminder"}}}},"kind":"Static"}],"characteristics":{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":2}],"power_toughness":[2,2],"subtypes":[],"supertypes":[]}}"#;
 
 /// 7b51a979: hexproof from black, with reminder text.
 const FROM_BLACK: &str = r#"{"abilities":[{"args":{"args":{"keyword":{"args":{"Objects":{"filter":{"args":"Black","kind":"Color"},"kind":"Any"}},"kind":"HexproofFrom"},"reminder":true},"kind":"WithReminder"},"kind":"Keyword"}],"characteristics":{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":2}],"power_toughness":[2,2],"subtypes":[],"supertypes":[]}}"#;
@@ -88,11 +88,25 @@ fn hexproof_from_instants_lowers_to_its_filter() {
 /// A changeling static with another change keeps refusing (never dropped).
 #[test]
 fn changeling_with_another_change_refuses() {
-    let other = CHANGELING.replace(r#""mode":"Set""#, r#""mode":"Add""#);
+    let other = CHANGELING.replace(
+        r#"{"kind":"AllCreatureTypes"}"#,
+        r#"{"args":{"Add":["Bear"]},"kind":"Subtypes"}"#,
+    );
+    assert_ne!(other, CHANGELING);
     let Some(dir) = ogram::default_dir() else {
         return;
     };
     let rel = ogram::Release::open(&dir).expect("release");
     let schema = Schema::new(&rel.schema).expect("schema");
-    assert!(lower::judge(&schema, &face_rec(&other)).is_err());
+    assert_eq!(
+        lower::judge(&schema, &face_rec(&other)).err(),
+        Some(vec!["shape:changeling".to_owned()])
+    );
+    // A subtype that is no creature type refuses by name in the census
+    // (CR 205.3i): the edit's list is of every subtype.
+    let land = other.replace(r#"["Bear"]"#, r#"["Forest"]"#);
+    assert_eq!(
+        lower::judge(&schema, &face_rec(&land)).err(),
+        Some(vec!["SubtypeEdit::Add[NonCreature]".to_owned()])
+    );
 }

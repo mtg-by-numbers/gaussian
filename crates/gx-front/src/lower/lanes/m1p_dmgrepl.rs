@@ -47,7 +47,6 @@ pub const KINDS: &[&str] = &[
     "DamageRecipients::Any",
     "DamageRecipients::ObjectsAndPlayers",
     "EventChange::SetAmount",
-    "EventChange::PreventSomeDamage",
     "DamagePrevention::UpTo",
 ];
 

@@ -20,9 +20,9 @@ const HIDDEN_CARD: &str = r#"{
         "filter": {"args": {"kind": "Source"}, "kind": "ExiledWith"},
         "kind": "Card", "scope": {"Shared": "Exile"}}, "kind": "Zone"}},
         "kind": "Query"}, "kind": "One"},
-    "cost": "Free",
     "count": {"Exactly": {"args": 1, "kind": "Constant"}},
-    "into_exile": false
+    "group": null,
+    "terms": {"cast_filter": null, "condition": null, "cost": "Free", "during": null, "effects": [], "face_down": null, "flash": false, "into_exile": false, "limit": null, "may_look": false, "spend_as": null, "then": null}
 }"#;
 
 /// The land's four abilities; `operation` is the activated ability's one effect.

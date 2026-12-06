@@ -373,7 +373,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
     let n = |k: &str| number(field(a, k));
     let players = || player_set(field(a, "players"));
     Ok(match kind(op) {
-        Some("DealDamage" | "DealDamageWith") => {
+        Some("DealDamage") => {
             // Further parts are `effects_of`'s (`parts::deal_damage_parts`).
             if !empty(a.get("additional")) {
                 return Err(shape("damage parts"));
