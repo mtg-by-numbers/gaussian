@@ -196,7 +196,13 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
         // "Create a token, then attach this to it": the one token created.
         Effect::CreateTokenAndAttach(_) => true,
         // "Search your library for a card": an exact search (CR 701.23d).
-        Effect::Library(l) => matches!(**l, Library::Search { exact: true, .. }),
+        // "Put one onto the battlefield and the other into your hand": the
+        // split's `take` is that count of the found cards, all of them when
+        // fewer were found (CR 608.2d, 609.3; `lanes::sb_split`).
+        Effect::Library(l) => matches!(
+            **l,
+            Library::Search { exact: true, .. } | Library::SplitFound { .. }
+        ),
         Effect::If {
             then, otherwise, ..
         } => effects_have_sacrifice_one(then) || effects_have_sacrifice_one(otherwise),
@@ -245,7 +251,8 @@ fn card_has_sacrifice_one(card: &Card) -> bool {
 /// Guard for `Count::AsManyAsCan`: every lowered pool card whose kinds contain
 /// `Count::AsManyAsCan` must hold an `Effect::Sacrifice { one: true, .. }` (or
 /// `Effect::ChooseMove`, `Effect::ChooseCards`, `Effect::CreateTokenAndAttach`,
-/// `Effect::PutFromHand { upto: 1, .. }`, or an exact `Library::Search`) in its IR,
+/// `Effect::PutFromHand { upto: 1, .. }`, an exact `Library::Search`, or a
+/// `Library::SplitFound`) in its IR,
 /// so the kind is never silently accepted under another parent.
 #[test]
 fn as_many_as_can_only_lowers_under_sacrifice_one() {
