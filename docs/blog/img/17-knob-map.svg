@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="a17m" viewBox="0 0 720 450" width="720" height="450" role="img" aria-label="The five steps of one simulation (budget, world, select, walk, leaf) with every knob that shapes each, coloured by status: on by default, built but off, designed only, or dropped."><title>Every knob of the search, by step and status</title><style>.a17m text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.a17m .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.a17m .b{font-weight:600;font-size:13px}.a17m .s{font-weight:600}.a17m .wt{fill:#fff;font-size:12px;font-weight:700}.a17m .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.a17m .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.a17m .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.a17m .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.a17m .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.a17m .ah{fill:var(--svg-muted,#5d6570)}.a17m .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.a17m .ar{fill:#c9432c}.a17m .tr{fill:#c9432c;font-size:11px}.a17m .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.a17m .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a17m .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.a17m .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.a17m .c1{fill:#2f6fd6}.a17m .c2{fill:#1f8a4c}.a17m .c3{fill:#b07d00}.a17m .c4{fill:#c9432c}.a17m .c5{fill:var(--svg-fg,#1c2128)}.a17m .g{fill:var(--svg-muted,#5d6570)}.a17m .a{fill:var(--svg-accent,#0b6e69)}.a17m .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.a17m .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.a17m .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a17m .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.a17m .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.a17m .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.a17m .k3{stroke:#b07d00;stroke-width:2;fill:none}.a17m .k4{stroke:#c9432c;stroke-width:2;fill:none}.a17m .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.a17m .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.a17m .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.a17m .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.a17m .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.a17m .h1{stroke:#2f6fd6}.a17m .h2{stroke:#1f8a4c}.a17m .h3{stroke:#b07d00}.a17m .h4{stroke:#c9432c}.a17m .sm{font-size:10px}.a17m .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}.a17m .bo{fill:color-mix(in srgb,#2f6fd6 9%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-width:1.3}.a17m .dr{fill:color-mix(in srgb,#c9432c 7%,var(--svg-bg,#ffffff));stroke:#c9432c;stroke-width:1;stroke-dasharray:2 2}.a17m .x{stroke:#c9432c;stroke-width:1.1}.a17m .sk{fill:url(#a17m-h)}.a17m .hs{stroke:var(--svg-muted,#5d6570);stroke-width:.8;stroke-opacity:.6}.a17m .hl{paint-order:stroke;stroke:var(--svg-bg,#ffffff);stroke-width:4px;stroke-linejoin:round}.a17m .ob{fill:none;stroke:var(--svg-fg,#1c2128);stroke-width:1}.a17m .ok2{fill:var(--svg-accent,#0b6e69)}.a17m .big{font-size:22px;font-weight:700}.a17m .c3h{fill:#b07d00;fill-opacity:.5}@media (prefers-color-scheme: dark){.a17m .hl{stroke:#0d1117}.a17m .bo{fill:#16233a}.a17m .dr{fill:#2a1714}.a17m .hs{stroke:#9aa3ad}.a17m .ob{stroke:#dde2e7}.a17m .ok2{fill:#5ec4bc}.a17m text{fill:#dde2e7}.a17m .mu{fill:#9aa3ad}.a17m .st{fill:#1c2126;stroke:#353c43}.a17m .ok{fill:#15302e;stroke:#5ec4bc}.a17m .lv{fill:#33280f}.a17m .q{fill:#33280f}.a17m .ln{stroke:#9aa3ad}.a17m .ah{fill:#9aa3ad}.a17m .axis{stroke:#353c43}.a17m .sep{stroke:#353c43}.a17m .null{stroke:#9aa3ad}.a17m .ci{stroke:#dde2e7}.a17m .c5{fill:#dde2e7}.a17m .g{fill:#9aa3ad}.a17m .a{fill:#5ec4bc}.a17m .gl{fill:#3a424a}.a17m .wt{fill:#fff}.a17m .pl{stroke:#9aa3ad}.a17m .ch{fill:#14181c;stroke:#353c43}.a17m .dl{stroke:#5ec4bc}.a17m .hol{fill:#14181c}.a17m .t1{fill:#1a2a45}.a17m .t2{fill:#16301f}.a17m .t3{fill:#33280f}.a17m .t4{fill:#3a1d17}.a17m .cl{fill:#9aa3ad}}</style>
+<defs><marker id="a17m-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="a17m-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker><pattern id="a17m-h" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hs" x1="0" y1="0" x2="0" y2="6"/></pattern></defs>
+<text class="b" x="0" y="16">One simulation, step by step, and every knob that shapes it</text>
+<rect class="st" x="0" y="34" width="134" height="42" rx="7"/>
+<text class="b" x="10" y="52">1 Budget</text>
+<text class="mu" x="10" y="67">how many simulations</text>
+<path class="ln" d="M135 55H145.5" marker-end="url(#a17m-a)"/>
+<rect class="ok" x="0" y="88" width="134" height="23" rx="5"/>
+<text x="8" y="103.5">100 simulations</text>
+<rect class="ok" x="0" y="116" width="134" height="23" rx="5"/>
+<text x="8" y="131.5">gap stop</text>
+<rect class="pl" x="0" y="144" width="134" height="23" rx="5"/>
+<text x="8" y="159.5">skip_pass</text>
+<rect class="dr" x="0" y="172" width="134" height="23" rx="5"/>
+<text class="mu" x="8" y="187.5">shallow pruning</text>
+<path class="x" d="M7 183.5H89"/>
+<rect class="dr" x="0" y="200" width="134" height="23" rx="5"/>
+<text class="mu" x="8" y="215.5">wall-clock budget</text>
+<path class="x" d="M7 211.5H99.8"/>
+<rect class="st" x="146.5" y="34" width="134" height="42" rx="7"/>
+<text class="b" x="156.5" y="52">2 World</text>
+<text class="mu" x="156.5" y="67">deal the hidden cards</text>
+<path class="ln" d="M281.5 55H292" marker-end="url(#a17m-a)"/>
+<rect class="ok" x="146.5" y="88" width="134" height="23" rx="5"/>
+<text x="154.5" y="103.5">fresh world per sim</text>
+<rect class="ok" x="146.5" y="116" width="134" height="23" rx="5"/>
+<text x="154.5" y="131.5">zeroing removed</text>
+<rect class="bo" x="146.5" y="144" width="134" height="23" rx="5"/>
+<text x="154.5" y="159.5">held worlds (K)</text>
+<rect class="pl" x="146.5" y="172" width="134" height="23" rx="5"/>
+<text x="154.5" y="187.5">derive: move rows</text>
+<rect class="dr" x="146.5" y="200" width="134" height="23" rx="5"/>
+<text class="mu" x="154.5" y="215.5">cache a repeat</text>
+<path class="x" d="M153.5 211.5H230.1"/>
+<rect class="dr" x="146.5" y="228" width="134" height="23" rx="5"/>
+<text class="mu" x="154.5" y="243.5">behaviour sampler</text>
+<path class="x" d="M153.5 239.5H246.3"/>
+<rect class="st" x="293" y="34" width="134" height="42" rx="7"/>
+<text class="b" x="303" y="52">3 Select</text>
+<text class="mu" x="303" y="67">which edge to try</text>
+<path class="ln" d="M428 55H438.5" marker-end="url(#a17m-a)"/>
+<rect class="ok" x="293" y="88" width="134" height="23" rx="5"/>
+<text x="301" y="103.5">6 candidates</text>
+<rect class="ok" x="293" y="116" width="134" height="23" rx="5"/>
+<text x="301" y="131.5">attack/block macros</text>
+<rect class="ok" x="293" y="144" width="134" height="23" rx="5"/>
+<text x="301" y="159.5">no mana edges</text>
+<rect class="ok" x="293" y="172" width="134" height="23" rx="5"/>
+<text x="301" y="187.5">edge_state</text>
+<rect class="ok" x="293" y="200" width="134" height="23" rx="5"/>
+<text x="301" y="215.5">PUCT 1.25, rescaled</text>
+<rect class="ok" x="293" y="228" width="134" height="23" rx="5"/>
+<text x="301" y="243.5">max-n, opp. nodes</text>
+<rect class="ok" x="293" y="256" width="134" height="23" rx="5"/>
+<text x="301" y="271.5">diverge_siblings</text>
+<rect class="bo" x="293" y="284" width="134" height="23" rx="5"/>
+<text x="301" y="299.5">widening</text>
+<rect class="bo" x="293" y="312" width="134" height="23" rx="5"/>
+<text x="301" y="327.5">position cache</text>
+<rect class="pl" x="293" y="340" width="134" height="23" rx="5"/>
+<text x="301" y="355.5">opponent cap</text>
+<rect class="dr" x="293" y="368" width="134" height="23" rx="5"/>
+<text class="mu" x="301" y="383.5">hard 2-edge cut</text>
+<path class="x" d="M300 379.5H382"/>
+<rect class="dr" x="293" y="396" width="134" height="23" rx="5"/>
+<text class="mu" x="301" y="411.5">paranoid backup</text>
+<path class="x" d="M300 407.5H382"/>
+<rect class="st" x="439.5" y="34" width="134" height="42" rx="7"/>
+<text class="b" x="449.5" y="52">4 Walk</text>
+<text class="mu" x="449.5" y="67">play on to a stop</text>
+<path class="ln" d="M574.5 55H585" marker-end="url(#a17m-a)"/>
+<rect class="ok" x="439.5" y="88" width="134" height="23" rx="5"/>
+<text x="447.5" y="103.5">base policy plays</text>
+<rect class="ok" x="439.5" y="116" width="134" height="23" rx="5"/>
+<text x="447.5" y="131.5">walk cap 256</text>
+<rect class="bo" x="439.5" y="144" width="134" height="23" rx="5"/>
+<text x="447.5" y="159.5">payment plans</text>
+<rect class="dr" x="439.5" y="172" width="134" height="23" rx="5"/>
+<text class="mu" x="447.5" y="187.5">skip forced asks</text>
+<path class="x" d="M446.5 183.5H533.9"/>
+<rect class="dr" x="439.5" y="200" width="134" height="23" rx="5"/>
+<text class="mu" x="447.5" y="215.5">random rollouts</text>
+<path class="x" d="M446.5 211.5H528.5"/>
+<rect class="st" x="586" y="34" width="134" height="42" rx="7"/>
+<text class="b" x="596" y="52">5 Leaf</text>
+<text class="mu" x="596" y="67">score the position</text>
+<rect class="ok" x="586" y="88" width="134" height="23" rx="5"/>
+<text x="594" y="103.5">one score, T = 16</text>
+<rect class="bo" x="586" y="116" width="134" height="23" rx="5"/>
+<text x="594" y="131.5">leaf_settle</text>
+<rect class="pl" x="586" y="144" width="134" height="23" rx="5"/>
+<text x="594" y="159.5">trained leaf</text>
+<rect class="ok" x="0" y="432" width="16" height="12" rx="3"/>
+<text class="mu" x="20" y="442">on by default</text>
+<rect class="bo" x="118.8" y="432" width="16" height="12" rx="3"/>
+<text class="mu" x="138.8" y="442">built, off by default</text>
+<rect class="pl" x="282.4" y="432" width="16" height="12" rx="3"/>
+<text class="mu" x="302.4" y="442">designed, not built</text>
+<rect class="dr" x="434.79999999999995" y="432" width="16" height="12" rx="3"/>
+<text class="mu" x="454.8" y="442">considered and dropped</text>
+</svg>
