@@ -91,6 +91,7 @@ fn carries_group(on: On) -> bool {
         | On::Transforms
         | On::TurnedFaceUp
         | On::Countered
+        | On::PhasesOut
         | On::Unattached => true,
         On::Step(_)
         | On::Draw
@@ -102,6 +103,7 @@ fn carries_group(on: On) -> bool {
         | On::Unblocked
         | On::BlockersDeclared
         | On::ClassLevel
+        | On::PlayerLoses
         | On::Chapter => false,
     }
 }

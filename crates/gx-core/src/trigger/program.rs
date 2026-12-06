@@ -161,6 +161,38 @@ fn pre_object_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     }
 }
 
+/// Whether a `SeatLeaves` row names a seat that row `t` hears (CR 603.9), the
+/// source's own owner leaving included: its objects leave with the player, and
+/// the ability looks back at them (CR 603.10f). The row names one seat in
+/// `b`'s mask; a mask with several is folded to its lowest.
+#[cold]
+#[inline(never)]
+fn seat_left_ok<G: EmitStore + ?Sized>(
+    g: &mut G,
+    t: &gx_prog::spell::Trigger<'_>,
+    (e, ev): (&TrigEntry, &gx_state::event::Event),
+    ctl: u8,
+) -> bool {
+    // Engine point (CR 603.9): a loss (not a concession) triggers nothing.
+    if ev.cause == 0 && gx_state::mutant::on("loss-does-not-trigger") {
+        return false;
+    }
+    let who = ev.b.trailing_zeros() as u8;
+    // Engine point (CR 603.10f): a source owned by the leaving seat hears nothing.
+    if gx_state::mutant::on("loses-ignores-leaving-objects")
+        && slot_of(g, e.source)
+            .and_then(|si| g.regions().slots.get(si))
+            .is_some_and(|s| s.owner() == who)
+    {
+        return false;
+    }
+    // Engine point (CR 603.9): the row's seat relation is not tested.
+    if gx_state::mutant::on("left-seat-relation-ignored") {
+        return ev.b != 0;
+    }
+    ev.b != 0 && seat_ok(t.seat, who, ctl)
+}
+
 /// Whether the `ZoneMove` at `at` is a discard row `t` hears (CR 701.9a): its
 /// cause is a discard, and a "cycle" row (CR 702.29c) also needs the cycled
 /// mark the cycling cost sets. A "cycles or discards" row (CR 702.29d) is the
@@ -281,6 +313,9 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         Some(K::Draw | K::GainLife | K::LoseLife | K::StepBegin) => {
             return seat_ok(t.seat, event_seat(g, ev), ctl);
         }
+        // CR 603.9: a seat leaves the game, by loss or concession (one seat
+        // per row); its relation to the source's controller is the row's seat test.
+        Some(K::SeatLeaves) => return seat_left_ok(g, t, (e, ev), ctl),
         Some(K::DeclareAttacker) if ev.flags() & ENTERED_ATTACKER != 0 => return false,
         // CR 508.3a: an attack row that names a defender rejects an attack
         // on anyone else, then falls through to the attacker's own test; a

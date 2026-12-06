@@ -292,6 +292,12 @@ pub enum On {
     /// of a spell off the stack, whatever zone it goes to; it looks back
     /// (CR 603.10e). Appended.
     Countered,
+    /// A player loses the game, or leaves it (CR 603.9, 104.3): a `SeatLeaves`
+    /// row; it looks back (CR 603.10f). Appended.
+    PlayerLoses,
+    /// A permanent phases out (CR 702.26): a `PhaseOut` row; it looks back
+    /// (CR 603.10b). Appended.
+    PhasesOut,
 }
 
 impl On {
@@ -308,12 +314,14 @@ impl On {
                 | Self::ToGraveyard
                 | Self::Unattached
                 | Self::Countered
+                | Self::PlayerLoses
+                | Self::PhasesOut
         )
     }
 
     /// A look-back whose event is a zone move of its subject (CR 603.10a).
     pub const fn moves_subject(self) -> bool {
-        self.looks_back() && !matches!(self, Self::Unattached)
+        self.looks_back() && !matches!(self, Self::Unattached | Self::PlayerLoses | Self::PhasesOut)
     }
 }
 
