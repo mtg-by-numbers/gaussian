@@ -139,6 +139,10 @@ pub enum Op {
     /// greatest mana value among its controller's commanders in whatever
     /// zone they are (`COUNT_CMDR_MV`; CR 202.3, 903.3, 903.3e).
     ModPtCount(u64),
+    /// Layer 7a, a characteristic-defining ability of a `*/N` card (CR 604.3,
+    /// 208.2a, 613.4a): base power becomes `n`, the count `arg` names (read
+    /// as [`Op::SetPtCount`]'s), and base toughness keeps its printed number.
+    SetPowerCount(u64),
     /// Layer 7c: power and toughness each double the value the walk holds
     /// (CR 613.4c, 613.8b).
     Double,

@@ -108,6 +108,10 @@ fn part_of(r: &PartRow, card: u16) -> Part {
         COp::SetPtCount(a) => (layer::L7A, Op::SetPtCount, a, 1, 1, true),
         // CR 613.4c, 107.1a: a pump of one count on both sides (D-M2).
         COp::ModPtCount(a) => (layer::L7C, Op::ModPtCount, a, 1, 1, false),
+        // CR 604.3, 208.2a, 613.4a: a `*/N` card's counted power, a layer-7a
+        // CDA on the printed `*` base of 0, so adding the count to power alone
+        // sets it and the printed toughness stays (D-M2).
+        COp::SetPowerCount(a) => (layer::L7A, Op::ModPtCount, a, 1, 0, true),
         // CR 613.4c: the walk reads the object's own size, so no operand.
         COp::Double => (layer::L7C, Op::Double, 0, 0, 0, false),
         // CR 707.2, 613.1a: a static copy refuses at compile
@@ -193,7 +197,11 @@ impl Statics {
                     parts: u8::try_from(s.parts.len()).map_err(|e| e.to_string())?,
                     // CR 604.3: a characteristic-defining ability works in
                     // every zone; every other static is the battlefield's.
-                    zones: if s.parts.iter().any(|p| matches!(p.op, COp::SetPtCount(_))) {
+                    zones: if s
+                        .parts
+                        .iter()
+                        .any(|p| matches!(p.op, COp::SetPtCount(_) | COp::SetPowerCount(_)))
+                    {
                         zone_bit::ALL
                     } else {
                         0

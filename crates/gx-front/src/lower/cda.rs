@@ -8,7 +8,9 @@
 //! constants, both sides or one (layer 7b), and `RemoveAllAbilities` (layer 6) to a [`Cda`] with `cda`
 //! false. [`size_count`] is asked for a `CharacteristicDefining` static
 //! (CR 604.3) whose size is a count: base power and toughness each become
-//! that count in layer 7a (CR 604.3a, 613.4a). `Keyword::Changeling`
+//! that count in layer 7a (CR 604.3a, 613.4a); a static whose only change
+//! sets power alone to a count (a `*/N` card) lowers to
+//! `CdaChange::SetPowerCount` (CR 208.2a, 604.3). `Keyword::Changeling`
 //! (702.73a) is asked for by another seam, not this hook: see the handoff.
 //!
 //! Refused by name: a size that is not a constant (`shape:variable cda`: it
@@ -57,7 +59,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cda/6";
+pub const VERSION: &str = "cda/7";
 
 fn variable() -> Refusal {
     shape("variable cda")
@@ -196,9 +198,52 @@ pub fn size_count(x: &Value) -> Option<Result<Ability, Refusal>> {
     if let Some(a) = chosen_type_static(x) {
         return Some(a);
     }
+    if let Some(power) = power_value(x) {
+        return Some(
+            statics::check_keys(x, &["kind", "affected", "changes"])
+                .and_then(|()| counted_power(power)),
+        );
+    }
     let size = size_value(x)?;
     // TC1-I363: an unread key would lower as an unconditional all-zone count.
     Some(statics::check_keys(x, &["kind", "affected", "changes"]).and_then(|()| counted(size)))
+}
+
+/// The power value of a `CharacteristicDefining` static whose subject is its
+/// own source and whose only change sets base power alone to a count (CR
+/// 208.2a, 604.3): `SetPower` of a count (schema 235), or
+/// `SetBasePowerToughness` with a counted power and no toughness. `None` for
+/// any other shape.
+fn power_value(x: &Value) -> Option<&Value> {
+    let affected = x.get("affected").unwrap_or(&Value::Null);
+    if statics::scope(affected).ok()? != Scope::This {
+        return None;
+    }
+    let [c] = x.get("changes").and_then(Value::arr)? else {
+        return None;
+    };
+    let a = args(c);
+    let p = match kind(c)? {
+        "SetPower" => a,
+        "SetBasePowerToughness" if super::null(a.get("toughness")) => a.get("power")?,
+        _ => return None,
+    };
+    counts(p).then_some(p)
+}
+
+/// One counted power as the CDA's ability (CR 208.2a, 604.3, 613.4a): base
+/// power becomes the count, base toughness keeps its printed number. A count
+/// the front end cannot carry refuses `shape:variable cda`.
+fn counted_power(v: &Value) -> Result<Ability, Refusal> {
+    let n = number(v).map_err(|_| variable())?;
+    Ok(Ability::Static(StaticAbility {
+        scope: Scope::This,
+        changes: vec![Change::Cda(Box::new(Cda {
+            change: CdaChange::SetPowerCount(n),
+            cda: true,
+        }))],
+        cond: None,
+    }))
 }
 
 /// The ability of a `CharacteristicDefining` static whose subject is its own
@@ -298,27 +343,60 @@ pub(super) fn plain_star_sides(sides: &[Value]) -> bool {
     }
 }
 
-/// Whether one of the face's abilities is a characteristic-defining static
-/// (CR 604.3) that sets a base size, both sides, so a printed `*` is a counted
-/// base (CR 208.2a, 604.3a): the shape [`size_count`] takes.
-pub(super) fn cda_size(f: &FaceRec) -> bool {
-    f.card
+/// Which printed size a face's characteristic-defining static defines (CR
+/// 604.3, 208.2a): none, both sides ([`size_count`]'s counted base), or power
+/// alone ([`power_value`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Sized {
+    /// No size-defining CDA: a printed `*` refuses.
+    No,
+    /// Base power and toughness are each defined.
+    Both,
+    /// Base power alone is defined; toughness is printed.
+    Power,
+}
+
+impl Sized {
+    /// The base size a printed `*` side starts the walk at (CR 208.2a), or
+    /// `None` when this CDA does not define that printed shape: `*/*` for
+    /// [`Sized::Both`] ([`plain_star_sides`]), `*/N` for [`Sized::Power`].
+    pub(super) fn base(self, sides: &[Value]) -> Option<(i16, i16)> {
+        match (self, sides) {
+            (Self::Both, s) if plain_star_sides(s) => Some((0, 0)),
+            (Self::Power, [p, t]) if star(p) || p.int() == Some(0) => {
+                t.int().and_then(|t| i16::try_from(t).ok()).map(|t| (0, t))
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Which size one of the face's characteristic-defining statics (CR 604.3)
+/// sets, so a printed `*` is a counted base (CR 208.2a, 604.3a): both sides,
+/// the shape [`size_count`] takes, or power alone.
+pub(super) fn cda_size(f: &FaceRec) -> Sized {
+    let statics = f
+        .card
         .get("abilities")
         .and_then(Value::arr)
         .unwrap_or(&[])
         .iter()
         .filter(|a| kind(a) == Some("Static"))
-        .any(|a| {
-            let s = args(a);
-            statics::variant(s) == "CharacteristicDefining"
-                && s.get("changes")
-                    .and_then(Value::arr)
-                    .unwrap_or(&[])
-                    .iter()
-                    .any(|c| {
-                        kind(c) == Some("SetBasePowerToughness")
-                            && !super::null(args(c).get("power"))
-                            && !super::null(args(c).get("toughness"))
-                    })
-        })
+        .map(args)
+        .filter(|s| statics::variant(s) == "CharacteristicDefining");
+    let mut out = Sized::No;
+    for s in statics {
+        let changes = s.get("changes").and_then(Value::arr).unwrap_or(&[]);
+        if changes.iter().any(|c| {
+            kind(c) == Some("SetBasePowerToughness")
+                && !super::null(args(c).get("power"))
+                && !super::null(args(c).get("toughness"))
+        }) {
+            return Sized::Both;
+        }
+        if power_value(s).is_some() {
+            out = Sized::Power;
+        }
+    }
+    out
 }
