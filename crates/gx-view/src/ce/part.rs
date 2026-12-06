@@ -63,8 +63,7 @@ pub trait Program {
         let _ = (card, face);
         &[]
     }
-    /// The card's [`layout`] (02-card-def `layout`); a program without
-    /// one has only normal cards.
+    /// The card's [`layout`] (02-card-def `layout`); a program without one has only normal cards.
     fn layout(&self, card: u16) -> u8 {
         let _ = card;
         layout::NORMAL
@@ -415,8 +414,7 @@ pub trait Program {
     fn has_rebound(&self) -> bool {
         false
     }
-    /// Whether face `face` of card `card` has rebound (CR 702.88a). False by
-    /// default.
+    /// Whether face `face` of card `card` has rebound (CR 702.88a). False by default.
     fn rebound(&self, card: u16, face: u8) -> bool {
         let _ = (card, face);
         false
@@ -630,6 +628,11 @@ pub trait Program {
         let _ = (card, face, i);
         (0, 0)
     }
+    /// The filter a [`static_cond::CONTROLS_AT_LEAST`] count of static `i` on `(card, face)` also
+    /// tests ("as long as you control a [filter]", CR 611.3a, 109.4); `None`: the type mask alone.
+    fn static_cond_filter(&self, _c: u16, _f: u8, _i: u8) -> Option<&gx_prog::filter::Filter> {
+        None
+    }
     /// Whether any face carries Ascend on a permanent (CR 702.131b).
     fn has_ascend(&self) -> bool {
         false
@@ -703,14 +706,12 @@ pub trait Program {
     fn has_rooms(&self) -> bool {
         false
     }
-    /// Door of trigger `i` of `(card, face)` (CR 709.5h): 0 none, 1 left,
-    /// 2 right.
+    /// Door of trigger `i` of `(card, face)` (CR 709.5h): 0 none, 1 left, 2 right.
     fn trigger_door(&self, card: u16, face: u8, i: u8) -> u8 {
         let _ = (card, face, i);
         0
     }
-    /// Whether some face has a counter band (CR 711.2, 722.2). False by
-    /// default.
+    /// Whether some face has a counter band (CR 711.2, 722.2). False by default.
     fn has_bands(&self) -> bool {
         false
     }

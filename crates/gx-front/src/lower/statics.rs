@@ -50,6 +50,8 @@ use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 use gx_ir::value::Value as Num;
 use std::cell::RefCell;
 
+mod gate;
+
 /// The parser kinds this module has a case for (joined to `LOWERED`).
 /// `ObjectRef::AttachedTo` is lowered globally in `lower::filter` (and
 /// listed in `LOWERED`), as is `ObjectRef::AttachedToCurrentOrLastKnown`.
@@ -498,7 +500,11 @@ fn controls(c: &Value) -> Result<StaticCond, Refusal> {
     if n == 1 && commander_you_own(f) {
         return Ok(StaticCond::ControlsCommander);
     }
-    counted_type(f).map(|t| StaticCond::ControlsAtLeast(t, n))
+    // CR 611.3a, 109.4: any other filter is counted whole (`gate`).
+    counted_type(f).map_or_else(
+        |_| gate::controls_where(f, n),
+        |t| Ok(StaticCond::ControlsAtLeast(t, n)),
+    )
 }
 
 /// Whether `f` is "a commander you own" (CR 903.3): `State/Commander` and

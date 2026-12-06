@@ -1,0 +1,105 @@
+//! "As long as you control a [filter]" (CR 611.3a, 109.4): a static gated on
+//! `StaticCond::ControlsWhere` compiles to the `CONTROLS_AT_LEAST` code with
+//! an empty type mask and its filter beside the row, and refuses by name
+//! where the walk's count would not be final (CR 613.1, 613.8). Invented
+//! statics only (no card data).
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::statics::{StaticRow, cond, row};
+use gx_ir::cda::{Cda, CdaChange};
+use gx_ir::change::{Amount, Change};
+use gx_ir::filter::{CardType, Filter, Prop, Relation};
+use gx_ir::statics::{Scope, StaticAbility, StaticCond};
+use gx_ir::value::{Cmp, Value};
+
+fn pump() -> Change {
+    Change::Pump {
+        power: Amount::Fixed(1),
+        toughness: Amount::Fixed(1),
+    }
+}
+
+/// "As long as you control two or more permanents that pass `f`".
+fn gate(f: Filter) -> StaticCond {
+    StaticCond::ControlsWhere {
+        filter: Box::new(Filter::AllOf(vec![
+            Filter::Permanent,
+            f,
+            Filter::Controller(Relation::You),
+        ])),
+        n: 2,
+    }
+}
+
+fn compile(change: Change, f: Filter) -> Result<StaticRow, String> {
+    let s = StaticAbility {
+        scope: Scope::This,
+        changes: vec![change],
+        cond: Some(gate(f)),
+    };
+    row(&s, &Subtypes::default(), &mut Vec::new())
+}
+
+fn wizard() -> Filter {
+    Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Subtype("Wizard".to_owned()),
+    ])
+}
+
+/// CR 611.3a, 109.4: a subtype gate on a pump is the count code with no type
+/// mask, the least count, and the compiled filter beside it. A stub that
+/// dropped the gate (no condition) fails the code; one that dropped the
+/// filter fails the last assert.
+#[test]
+fn a_subtype_gate_is_a_count_with_its_filter() {
+    let r = compile(pump(), wizard()).expect("the gated static compiles");
+    assert_eq!(r.cond, cond::CONTROLS_AT_LEAST);
+    assert_eq!(r.arg, (0, 2));
+    let f = r.cond_filter.expect("the gate's filter rides on the row");
+    assert!(f.reads_subtypes());
+}
+
+/// An ungated static and a card-type count carry no gate filter.
+#[test]
+fn other_statics_carry_no_gate_filter() {
+    let s = StaticAbility {
+        scope: Scope::This,
+        changes: vec![pump()],
+        cond: Some(StaticCond::ControlsAtLeast(CardType::Artifact, 3)),
+    };
+    let r = row(&s, &Subtypes::default(), &mut Vec::new()).expect("compiles");
+    assert_eq!(r.cond_filter, None);
+}
+
+/// CR 613.8: a gated static that changes types could change its own count,
+/// so it refuses rather than read a count the walk has not settled.
+#[test]
+fn a_gate_on_a_type_change_refuses() {
+    let add = Change::Cda(Box::new(Cda {
+        change: CdaChange::AddTypes(vec![CardType::Artifact]),
+        cda: false,
+    }));
+    let r = compile(add, wizard());
+    assert_eq!(
+        r.err().as_deref(),
+        Some("engine:static controls where layer")
+    );
+}
+
+/// CR 613.4: power is final only after layer 7, so a gate that reads it
+/// refuses; so does a tapped test, which no gate refresh follows.
+#[test]
+fn a_gate_reading_power_or_status_refuses() {
+    let power = Filter::Compare(Prop::Power, Cmp::Ge, Value::Fixed(4));
+    assert_eq!(
+        compile(pump(), power).err().as_deref(),
+        Some("engine:static controls where reads")
+    );
+    assert_eq!(
+        compile(pump(), Filter::Tapped).err().as_deref(),
+        Some("engine:static controls where reads")
+    );
+}

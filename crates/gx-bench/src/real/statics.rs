@@ -74,6 +74,9 @@ pub struct Statics {
     count_status: bool,
     /// The program filters of scopes that need one, by (routine, part).
     filters: Vec<(u16, u8, gx_prog::filter::Filter)>,
+    /// The gate filters of `CONTROLS_AT_LEAST` counts that test one, by
+    /// (card, printed index) (`Program::static_cond_filter`, CR 611.3a).
+    gates: Vec<(u16, u8, gx_prog::filter::Filter)>,
     /// Every part of every static, in routine order.
     parts: Vec<Part>,
     /// Index into `parts` of each static's first part, one entry per static
@@ -161,12 +164,13 @@ impl Statics {
         let (mut conds_any, mut dynamic_any, mut unless_any) = (false, false, false);
         let mut any = false;
         let mut filters = Vec::new();
+        let mut gates = Vec::new();
         let mut parts = Vec::new();
         let mut first = vec![0u32];
         for (k, r) in rows.iter().enumerate() {
             let mut v = Vec::with_capacity(r.statics.len());
             let mut c = Vec::with_capacity(r.statics.len());
-            for s in r.statics.iter() {
+            for (i, s) in r.statics.iter().enumerate() {
                 let n = first.len() - 1;
                 let routine = usize::from(BASE) + n;
                 if routine >= usize::from(END) {
@@ -200,6 +204,10 @@ impl Statics {
                     s.cond != static_cond::UNLESS_OTHER_POWER && s.cond >= static_cond::DYNAMIC;
                 unless_any |= s.cond == static_cond::UNLESS_OTHER_POWER;
                 c.push((s.cond, s.arg));
+                // Card then printed order, so the table is sorted (D-M2).
+                if let Some(f) = s.cond_filter {
+                    gates.push((k as u16 + 1, i as u8, f));
+                }
             }
             any |= !v.is_empty();
             by_card.push(v);
@@ -217,6 +225,7 @@ impl Statics {
             any,
             count_status,
             filters,
+            gates,
             parts,
             first,
         })
@@ -278,6 +287,16 @@ impl Statics {
             .and_then(|k| self.conds.get(k))
             .and_then(|v| v.get(usize::from(i)))
             .map_or((0, 0), |&(_, arg)| arg)
+    }
+
+    /// The gate filter of static `i` of card id `card`
+    /// (`Program::static_cond_filter`), by binary search of the sorted table.
+    pub fn cond_filter_of(&self, card: u16, i: u8) -> Option<&gx_prog::filter::Filter> {
+        let at = self
+            .gates
+            .binary_search_by_key(&(card, i), |&(c, j, _)| (c, j))
+            .ok()?;
+        self.gates.get(at).map(|x| &x.2)
     }
 
     /// Whether some static's scope carries a program filter

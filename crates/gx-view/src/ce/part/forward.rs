@@ -310,6 +310,9 @@ macro_rules! forward_program {
         fn static_cond_arg(&$s, card: u16, face: u8, i: u8) -> (u16, u8) {
             $inner.static_cond_arg(card, face, i)
         }
+        fn static_cond_filter(&$s, card: u16, face: u8, i: u8) -> Option<&gx_prog::filter::Filter> {
+            $inner.static_cond_filter(card, face, i)
+        }
         fn has_ascend(&$s) -> bool {
             $inner.has_ascend()
         }
