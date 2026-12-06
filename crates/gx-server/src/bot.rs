@@ -44,12 +44,17 @@
 //!   answers with its choice; every other decision, and every decision once
 //!   the game's simulations are spent, is its base policy's
 //!   (`native-hbot`), answered as a native seat is
-//!   ([`crate::session::Session::search_choose`]). A search runs without the
-//!   caller's lock through [`crate::session::SearchJob`].
+//!   ([`crate::session::Session::search_choose`]). The tree walks with
+//!   `hbot` and the program's card facts, and its base answers with the
+//!   facts attached, as the pair arm does (D26); `walk = "heuristic"` walks
+//!   with the heuristic and answers the base without facts, the seat before
+//!   D26 reached the server. A search runs without the caller's lock through
+//!   [`crate::session::SearchJob`].
 //!
 //! Design: [17-wire-protocol.md](../../../docs/hld/17-wire-protocol.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use gx_core::control::step::id as stepid;
+use gx_encode::facts::CardFacts;
 use gx_policy::Policy as _;
 use gx_policy::registry::{self, Baseline};
 use gx_search::tree::macros::Variant;
@@ -107,6 +112,10 @@ pub struct SearchSeat {
     /// any ([`crate::session::Session::search_choose`]): the seat plays the
     /// declaration's later decisions with it.
     pub(crate) decl: Option<Variant>,
+    /// The program's printed card facts, built at the seat's first answer
+    /// when it walks with `hbot` ([`SearchSettings::hbot`]), then kept for
+    /// the game.
+    pub(crate) facts: Option<Box<CardFacts>>,
 }
 
 impl Policy {
@@ -144,6 +153,7 @@ impl Policy {
             used: 0,
             base,
             decl: None,
+            facts: None,
         })))
     }
 
