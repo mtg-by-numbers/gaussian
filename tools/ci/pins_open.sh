@@ -20,7 +20,7 @@
 # Env: GH_TOKEN (the App's token), REPO (owner/name), GITHUB_SHA (the commit the run measured),
 # HOLD (the queue hold's reason, or empty), PINS_REMOTE (default https://github.com/$REPO.git; the
 # test points it at a local repository). The patches are in the working directory:
-# pins.patch, bench.patch, coverage.patch, analytics.patch.
+# pins.patch, bench.patch, coverage.patch, analytics.patch, evidence.patch.
 set -euo pipefail
 
 # carry PATCH PART PATH...: when this run has no PATCH, the open bot/pins's change to PATH... (since its base on
@@ -90,8 +90,9 @@ main() {
 		carry coverage.patch "the coverage row" docs/hld/spec/coverage.json docs/coverage.md 'docs/img/coverage-*.svg'
 		carry analytics.patch "the analytics snapshot" docs/hld/spec/analytics.json docs/analytics.md 'docs/img/analytics-*.svg' \
 			docs/roadmap.md docs/img/roadmap.svg
+		carry evidence.patch "the evidence row" docs/hld/spec/evidence.json docs/evidence.md
 	fi
-	for f in pins.patch bench.patch coverage.patch analytics.patch; do
+	for f in pins.patch bench.patch coverage.patch analytics.patch evidence.patch; do
 		[ -f "$f" ] || continue
 		if ! git apply --3way "$f"; then
 			echo "::notice title=pins not pushed::$f does not apply to main's tip ${tip::10}; the run of a newer commit measures again"
@@ -102,6 +103,7 @@ main() {
 		pins.patch) part="the census floors" ;;
 		bench.patch) part="the bench baseline and pages" ;;
 		coverage.patch) part="the coverage row" ;;
+		evidence.patch) part="the evidence row" ;;
 		*) part="the analytics snapshot" ;;
 		esac
 		what="${what:+$what and }$part"
