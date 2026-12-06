@@ -122,6 +122,9 @@ impl Arch for MlpArch {
         if l.value.shift > 24 {
             return Err(LoadError::Shape("a softmax shift past 24"));
         }
+        if l.policy.shift > 24 {
+            return Err(LoadError::Shape("a policy shift past 24"));
+        }
         Ok(Box::new(Mlp::new(net.info, l, value, policy, self.level)))
     }
 }

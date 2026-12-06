@@ -38,6 +38,9 @@ use gx_simd::{Level, MAX_PRODUCT, requant};
 /// a search's net prior reads them in (`gx_infer::model::LOGIT_SHIFT`).
 pub const POLICY_SHIFT: u8 = gx_infer::model::LOGIT_SHIFT;
 
+/// Minimum shift for [`Layer::Policy`]: guarantees `(|acc| << (16 - shift))`
+/// stays strictly inside `i32` for `HID = 64` (covers `amax` up to ~174.6).
+pub const POLICY_SHIFT_MIN: u8 = 6;
 /// The largest size of a quantised weight: `-127..=127`.
 const WMAX: f64 = 127.0;
 
@@ -94,7 +97,12 @@ fn two(shift: u8) -> f64 {
 /// Layer `i`'s (`mult`, `shift`, `s`) for weights of largest size `amax`.
 fn scale(i: usize, amax: f64) -> (i32, u8, f64) {
     if i == Layer::Policy as usize {
-        return (1, POLICY_SHIFT, WMAX * LN_2 / two(POLICY_SHIFT));
+        let s = |shift| WMAX * LN_2 / two(shift);
+        let shift = (POLICY_SHIFT_MIN..=POLICY_SHIFT)
+            .rev()
+            .find(|&sh| amax <= WMAX * s(sh))
+            .unwrap_or(POLICY_SHIFT_MIN);
+        return (1, shift, s(shift));
     }
     if i == Layer::Value as usize {
         let s = |shift| WMAX * LN_2 / two(shift);
@@ -125,7 +133,12 @@ impl Quant {
             let (w, b) = p.layer(l);
             let amax = w.iter().fold(0.0f64, |a, &v| a.max(f64::from(v.abs())));
             let (mult, shift, s) = scale(i, amax);
-            let lim = (i64::from(i32::MAX) - MAX_PRODUCT * k as i64) as f64;
+            let head_room = if l == Layer::Policy && shift < POLICY_SHIFT {
+                i64::from(i32::MAX) >> (POLICY_SHIFT - shift)
+            } else {
+                i64::from(i32::MAX)
+            };
+            let lim = (head_room - MAX_PRODUCT * k as i64).max(0) as f64;
             let w: Vec<i8> = w
                 .iter()
                 .map(|&v| (f64::from(v) / s).round().clamp(-WMAX, WMAX) as i8)

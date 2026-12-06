@@ -44,6 +44,7 @@ usage: gx-train fit --out NET [settings] [--corpus DIR]... [FILE.gxtrain...]
   --value-weight F   weight of the value loss (1.0)
   --policy-weight F  weight of the policy loss (1.0)
   --grad-clip F      global-norm gradient clip, 0 disables (0.0)
+  --weight-decay F   decoupled AdamW weight decay, 0 disables (0.0)
   --holdout F        the fraction of games held out (0.1)
   --value T          outcome | root | mix:W, the value target (outcome)
   --agree N          held-out samples the report reads (1000)
@@ -107,6 +108,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--value-weight" => s.net.value = num(f, v)?,
             "--policy-weight" => s.net.policy = num(f, v)?,
             "--grad-clip" => s.grad_clip = num(f, v)?,
+            "--weight-decay" => s.weight_decay = num(f, v)?,
             "--holdout" => s.holdout = num(f, v)?,
             "--agree" => s.agree = num(f, v)?,
             "--threads" => s.threads = num(f, v)?,
@@ -154,13 +156,14 @@ fn run(a: &Args) -> Result<(), String> {
         }
     };
     println!(
-        "  seed {}, epochs {} ({} float), batch {}, lr {} ({}), weights v={} p={}, grad-clip {}, holdout {}, value {}, agree {}; level {}, threads {}; init {:#018x}",
+        "  seed {}, epochs {} ({} float), batch {}, lr {} ({}), wd {}, weights v={} p={}, grad-clip {}, holdout {}, value {}, agree {}; level {}, threads {}; init {:#018x}",
         s.seed,
         s.epochs,
         s.float_epochs.min(s.epochs),
         s.batch,
         s.lr,
         s.lr_decay,
+        s.weight_decay,
         s.net.value,
         s.net.policy,
         s.grad_clip,

@@ -241,9 +241,31 @@ fn parse_seeds(text: &str) -> Result<(u64, u64), String> {
     Ok((a, b))
 }
 
-/// `W,X,Y,Z`: four arm names, one per seat, none empty.
+/// `W,X,Y,Z`: four arm names, one per seat, none empty. Commas inside `[...]`
+/// arm options (e.g. `signals=life,hand,...`) do not split arms.
 fn parse_seats(text: &str) -> Result<[String; N], String> {
-    let names: Vec<String> = text.split(',').map(|n| n.trim().to_owned()).collect();
+    let mut names = Vec::new();
+    let mut depth = 0usize;
+    let mut start = 0usize;
+    for (i, ch) in text.char_indices() {
+        match ch {
+            '[' => depth += 1,
+            ']' => {
+                depth = depth
+                    .checked_sub(1)
+                    .ok_or_else(|| format!("--seats {text}: unmatched `]`"))?;
+            }
+            ',' if depth == 0 => {
+                names.push(text[start..i].trim().to_owned());
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    if depth != 0 {
+        return Err(format!("--seats {text}: unclosed `[`"));
+    }
+    names.push(text[start..].trim().to_owned());
     if names.iter().any(String::is_empty) {
         return Err(format!("--seats {text}: an empty arm name"));
     }

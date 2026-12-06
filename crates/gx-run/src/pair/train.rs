@@ -124,6 +124,8 @@ pub struct Trainer {
     samples: u64,
     /// Searched decisions not written: refused by the encoder or the writer.
     unfit: u64,
+    /// Root decisions skipped because `land_first` played a land unsearched.
+    lands_first_skipped: u64,
     bytes: u64,
     err: Option<String>,
 }
@@ -167,6 +169,7 @@ impl Trainer {
             games: 0,
             samples: 0,
             unfit: 0,
+            lands_first_skipped: 0,
             bytes: b.len() as u64,
             err: None,
             reg,
@@ -210,9 +213,15 @@ impl Trainer {
         if !self.all_seats && dec.answerer != self.seat {
             return;
         }
-        let Some(o) = arm.take_root().filter(|o| o.searched) else {
+        let Some(o) = arm.take_root() else {
             return;
         };
+        if !o.searched {
+            if o.lands_first > 0 {
+                self.lands_first_skipped += 1;
+            }
+            return;
+        }
         match self.sample(t, g, dec, codes, at, &o) {
             Ok(()) => self.samples += 1,
             Err(()) => self.unfit += 1,
@@ -329,16 +338,25 @@ impl Trainer {
         if let Some(e) = self.err {
             return Err(e);
         }
+        let warn = if self.lands_first_skipped > 0 {
+            format!(
+                " [WARNING: {} root land-play decisions skipped by land_first — corpus lacks PlayLand supervision]",
+                self.lands_first_skipped
+            )
+        } else {
+            String::new()
+        };
         Ok(format!(
             "pair: train-recorded {} games, {} samples ({} searched decisions not written), \
-             {} bytes ({} a sample) with {} -> {}",
+             {} bytes ({} a sample) with {} -> {}{}",
             self.games,
             self.samples,
             self.unfit,
             self.bytes,
             self.bytes.checked_div(self.samples).unwrap_or(0),
             self.name,
-            self.path.display()
+            self.path.display(),
+            warn
         ))
     }
 }

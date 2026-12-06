@@ -138,6 +138,8 @@ pub struct Settings {
     pub lr_decay: LrDecay,
     /// Global-norm gradient clip (`0.0` disables clipping).
     pub grad_clip: f32,
+    /// Decoupled AdamW weight decay (`0.0` disables).
+    pub weight_decay: f32,
     /// The fraction of games held out (by seed and rotation), never trained.
     pub holdout: f64,
     /// Threads a step's shards run on: changes the time, never a weight.
@@ -164,6 +166,7 @@ impl Default for Settings {
             lr: 1e-3,
             lr_decay: LrDecay::None,
             grad_clip: 0.0,
+            weight_decay: 0.0,
             holdout: 0.1,
             threads: 1,
             value: Value::Outcome,
@@ -466,8 +469,12 @@ pub fn fit_from(
     if !s.grad_clip.is_finite() || s.grad_clip < 0.0 {
         return Err(Error::Input("invalid grad clip"));
     }
+    if !s.weight_decay.is_finite() || s.weight_decay < 0.0 {
+        return Err(Error::Input("invalid weight decay"));
+    }
     finite("init", &p.data)?;
     let mut opt = Adam::new(s.lr);
+    opt.weight_decay = s.weight_decay;
     let mut bw = BatchWork::new(s.threads);
     let mut order = d.train.clone();
     let mut batch_buf: Vec<Sample<'_>> = Vec::with_capacity(s.batch.max(1));

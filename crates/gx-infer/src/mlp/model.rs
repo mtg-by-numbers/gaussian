@@ -332,7 +332,23 @@ impl Mlp {
             &mut w.acc[..n * HID],
             &mut w.opt_h[..n * HID],
         ))?;
-        k(l.policy.acc(lv, &w.opt_h[..n * HID], n, out))
+        k(l.policy.acc(lv, &w.opt_h[..n * HID], n, out))?;
+        let shift = l.policy.shift;
+        if shift != 0 && shift != crate::model::LOGIT_SHIFT {
+            if shift < crate::model::LOGIT_SHIFT {
+                let up = crate::model::LOGIT_SHIFT - shift;
+                for z in out.iter_mut() {
+                    *z = (i64::from(*z) << up).clamp(i64::from(i32::MIN), i64::from(i32::MAX))
+                        as i32;
+                }
+            } else {
+                let down = shift - crate::model::LOGIT_SHIFT;
+                for z in out.iter_mut() {
+                    *z >>= down;
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The value head's cells: the seat rows it answers.

@@ -102,6 +102,8 @@ pub struct Adam {
     pub b2: f32,
     /// Added to the root of the second moment.
     pub eps: f32,
+    /// Decoupled weight decay (AdamW, 0.0 disables).
+    pub weight_decay: f32,
     /// Steps taken.
     pub t: u64,
     pow1: f32,
@@ -112,13 +114,14 @@ pub struct Adam {
 }
 
 impl Adam {
-    /// Adam at `lr`, `b1` 0.9, `b2` 0.999, `eps` 1e-8.
+    /// Adam at `lr`, `b1` 0.9, `b2` 0.999, `eps` 1e-8, no weight decay.
     pub fn new(lr: f32) -> Adam {
         Adam {
             lr,
             b1: 0.9,
             b2: 0.999,
             eps: 1e-8,
+            weight_decay: 0.0,
             t: 0,
             pow1: 1.0,
             pow2: 1.0,
@@ -139,6 +142,8 @@ impl Optim for Adam {
             || !(0.0..1.0).contains(&self.b2)
             || !self.eps.is_finite()
             || self.eps <= 0.0
+            || !self.weight_decay.is_finite()
+            || self.weight_decay < 0.0
         {
             return Err(Error::Input("invalid Adam hyperparameters"));
         }
@@ -160,7 +165,11 @@ impl Optim for Adam {
         self.pow1 *= self.b1;
         self.pow2 *= self.b2;
         let (c1, c2) = (1.0 - self.pow1, 1.0 - self.pow2);
+        let wd = self.weight_decay;
         for ((p, m), v) in p.data.iter_mut().zip(&self.m).zip(&self.v) {
+            if wd > 0.0 {
+                *p -= self.lr * wd * *p;
+            }
             *p -= self.lr * (m / c1) / ((v / c2).sqrt() + self.eps);
         }
         finite("weights", &p.data)?;

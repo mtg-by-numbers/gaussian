@@ -315,3 +315,55 @@ fn the_integer_pass_agrees_with_the_loaded_net_and_the_float_pass_is_reported() 
         "{fa}"
     );
 }
+
+#[test]
+fn large_policy_weights_use_dynamic_shift_and_match_integer_net() {
+    let mut p = Params::init(9);
+    let (pw, _) = p.layer_mut(Layer::Policy);
+    for v in pw.iter_mut() {
+        *v *= 20.0;
+    }
+    let q = Quant::new(&p).expect("rounds");
+    let ql = q.layer(Layer::Policy);
+    assert!(
+        ql.shift < POLICY_SHIFT && ql.shift >= 6,
+        "expected dynamic policy shift < {POLICY_SHIFT}, got {}",
+        ql.shift
+    );
+    // No weight should clip at the dynamic shift.
+    for (&v, &d) in p
+        .layer(Layer::Policy)
+        .0
+        .iter()
+        .zip(q.deq.layer(Layer::Policy).0)
+    {
+        let err = (f64::from(v) - f64::from(d)).abs();
+        assert!(
+            err <= 0.5 * ql.scale * (1.0 + 1e-6),
+            "clipped policy weight {v} -> {d} (scale {})",
+            ql.scale
+        );
+    }
+    let b = export(&q, &quant(), "dyn-pol", 4).expect("exports");
+    let m = export::load(&b, Level::detect()).expect("loads");
+    let held: Vec<Owned> = (0..16).map(|s| sample(700 + s)).collect();
+    let obs: Vec<_> = held.iter().map(|x| x.obs.obs()).collect();
+    let r = check(m.as_ref(), &ROWS_2, &obs[..4]).expect("kit");
+    assert!(r.gold && r.rotations > 0);
+    let qa = agreement(Level::detect(), &quant(), &p, true, m.as_ref(), &obs).expect("agree");
+    assert_eq!(
+        qa.argmax_same, qa.decisions,
+        "dynamic policy shift argmax mismatch: {qa}"
+    );
+    // Verify warm-start from the exported gxnet/2 file recovers the same dequantised weights.
+    let ck = gx_train::init::from_net(&b).expect("from_net");
+    for (&a, &b) in ck
+        .params
+        .layer(Layer::Policy)
+        .0
+        .iter()
+        .zip(q.deq.layer(Layer::Policy).0)
+    {
+        assert!((a - b).abs() < 1e-5, "from_net policy mismatch: {a} vs {b}");
+    }
+}

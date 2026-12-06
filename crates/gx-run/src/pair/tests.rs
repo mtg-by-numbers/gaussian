@@ -211,10 +211,27 @@ fn seats_takes_four_names_and_no_two_arm_flag() {
         ok.out_path().expect("a default path"),
         std::path::PathBuf::from("target/pair/seats-a-b-c-d-1-2.json")
     );
+    let bracketed = parse(
+        &[
+            &base[..],
+            &[
+                "--seats",
+                "search-tree-20[signals=life,hand,permanents;weights=1.2.3],hbot,hbot,hbot",
+            ],
+        ]
+        .concat(),
+    )
+    .expect("commas inside [...] do not split --seats");
+    assert_eq!(
+        bracketed.seats.as_ref().expect("seats")[0],
+        "search-tree-20[signals=life,hand,permanents;weights=1.2.3]"
+    );
     for bad in [
         &["--seats", "a,b,c"][..],
         &["--seats", "a,b,,d"],
         &["--seats", "a,b,c,d,e"],
+        &["--seats", "a[x,b,c,d"],
+        &["--seats", "a],b,c,d"],
         &["--seats", "a,b,c,d", "--candidate", "a"],
         &["--seats", "a,b,c,d", "--self-check", "a"],
     ] {
