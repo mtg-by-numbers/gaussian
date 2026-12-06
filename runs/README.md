@@ -115,9 +115,9 @@ Determinism: see "The search determinism contract" in `docs/seeding.md`.
 The knobs search and payment experiments turn. `[game]` holds the engine's game options;
 `[seat.search]` belongs to the `[[seat]]` entry above it, is read only for
 `policy = "search"`, and fills every key it leaves out from the defaults below
-(`gx_search::sim::Config::DEFAULT`). The parser is `crates/gx-bench/examples/play/search.rs`;
-every key is also a row of `gx_search::seat::keys` (its type, range, default, setter and label
-part), the one table the parsers move onto.
+(`gx_search::sim::Config::DEFAULT`). Every key is a row of `gx_search::seat::keys` (its type,
+range, default, setter and label part); the run file reads through it in
+`crates/gx-bench/examples/play/search.rs`.
 
 A search seat (`examples/play/seat.rs`) runs the search at every searched point of its own
 (`gx_search::sim::walk::searched`) from the live position and plays its choice; the search's
@@ -176,13 +176,12 @@ never mixes rows of different settings.
 
 ### Search seat roles and layers
 
-**Proposed, mostly not built.** Every key below is a row of one table,
-`gx_search::seat::keys` (its type, range, default, setter and label part). The run file does
-not read these keys yet: a file that writes one is refused as any unknown key is. When it does,
-the roles, the evaluator and the layers above the seat are reserved (the default accepted,
-anything else refused with `file:line` and "not built yet"), and `preset` and
-`lists = "exact"` are built. The rest is built one change at a time, each key with today's
-behaviour as its default, so no row moves when a key lands.
+**Read, mostly not built.** Every key below is a row of one table,
+`gx_search::seat::keys`, which the run file's parser reads `[[seat]]`, `[seat.search]`,
+`[seat.eval]` and `[seat_defaults]` through. The roles, the evaluator and the layers above the
+seat are reserved (the default accepted, anything else refused with `file:line` and "not built
+yet"); `preset` and `lists = "exact"` are built. The rest is built one change at a time, each
+key with today's behaviour as its default, so no row moves when a key lands.
 
 | Key | Table | Values | Default | Built |
 |---|---|---|---|---|
