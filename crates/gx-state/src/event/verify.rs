@@ -140,7 +140,7 @@ pub fn seat_range_facets(off: usize, len: usize) -> FacetSet {
 /// byte always sets its facet dirty. Byte 5 is `winners` and bit 1 of byte 7
 /// `game_over` (GAME, CR 104.2); byte 6 is `format`, `GameSetup`'s (GAME);
 /// bytes 56 and 57 are `slot_high`, written only by the allocating move
-/// (ZONE; 01 "Slot high-water mark", REVIEW-main-f7b03ba F8).
+/// (ZONE; 01 "Slot high-water mark").
 pub fn header_range_facets(off: usize, len: usize) -> FacetSet {
     const R: [(usize, usize, FacetSet); 17] = [
         (0, 4, facet::TURN | facet::CONTROL),
