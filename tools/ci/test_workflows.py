@@ -149,6 +149,76 @@ class WorkflowRegressionTests(unittest.TestCase):
             self.assertLess(m.start(), row_match.start(), "ever must run before row")
 
 
+class GateScheduleTests(unittest.TestCase):
+    """#2678: with the merge queue off, gate.yml runs full mode on main every 2 hours and by hand, on
+    every crate and every gated bench row, posting no status and sharing no concurrency group."""
+
+    GATE = WORKFLOWS / "gate.yml"
+
+    def plan(self, **env):
+        import json
+        import os
+        import subprocess
+        import tempfile
+        run = step_run_block(job_block(self.GATE.read_text(encoding="utf-8"), "plan"), "plan")
+        base = {"EVENT": "", "HEAD_REF": "", "MAIN_SHA": "", "MG_BASE": "", "MG_HEAD": "", "PR_BASE": "",
+                "PR_HEAD": "", "BATCH_RUNS_ON": "", "PR_RUNS_ON": "", "TEST_SHARDS": "", "BENCH_SHARDS": "",
+                "PR_TEST_SHARDS": ""}
+        base.update(env)
+        with tempfile.TemporaryDirectory() as d:
+            out = pathlib.Path(d) / "out"
+            out.write_text("")
+            full = dict(os.environ, GITHUB_OUTPUT=str(out), **base)
+            subprocess.run(["bash", "-c", run], env=full, check=True, capture_output=True, text=True)
+            pairs = [l.split("=", 1) for l in out.read_text().splitlines() if l]
+        got = dict(pairs)
+        for k in ("test", "bench", "runs_on"):
+            got[k] = json.loads(got[k])
+        return got
+
+    def test_triggers_and_the_plan_condition(self):
+        # Plain text, not yaml: the pinned Python the gate runs need not have PyYAML.
+        text = self.GATE.read_text(encoding="utf-8")
+        head = text[:text.index("\njobs:")]
+        self.assertRegex(head, r"(?m)^  workflow_dispatch:\s*$")
+        (minute,) = re.findall(r'(?m)^    - cron: "(\d+) \*/2 \* \* \*"\s*$', head)
+        report = re.findall(r'(?m)^    - cron: "(\d+) ', (WORKFLOWS / "report.yml").read_text(encoding="utf-8"))
+        self.assertTrue(report)
+        self.assertNotIn(minute, report, "clear of report.yml's minute")
+        plan = job_block(text, "plan")
+        self.assertIn("github.repository == 'mtg-by-numbers/gaussian'", plan)
+        self.assertIn("github.event_name == 'schedule'", plan)
+        self.assertIn("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'", plan)
+        (group,) = re.findall(r"(?m)^  group: (.*)$", head)
+        self.assertIn("'gate-schedule'", group)
+        (cancel,) = re.findall(r"(?m)^  cancel-in-progress: (.*)$", head)
+        self.assertIn("github.event_name == 'pull_request' &&", cancel, "only a pull request run is cancelled")
+
+    def test_a_scheduled_or_hand_run_is_full_on_main_with_no_base(self):
+        for event in ("schedule", "workflow_dispatch"):
+            got = self.plan(EVENT=event, MAIN_SHA="abc123", BATCH_RUNS_ON='["batch"]', PR_RUNS_ON='["pr"]',
+                            TEST_SHARDS="3", BENCH_SHARDS="2", PR_TEST_SHARDS="1")
+            self.assertEqual(got["mode"], "full")
+            self.assertEqual(got["base"], "", "an empty base: every crate and every gated row")
+            self.assertEqual(got["sha"], "abc123")
+            self.assertEqual(got["runs_on"], ["batch"])
+            self.assertEqual(got["test"], ["1/3", "2/3", "3/3"])
+            self.assertEqual(got["bench"], ["1/2", "2/2"])
+
+    def test_pull_request_and_merge_group_plans_are_unchanged(self):
+        got = self.plan(EVENT="pull_request", PR_BASE="b", PR_HEAD="h", MAIN_SHA="m", TEST_SHARDS="3")
+        self.assertEqual((got["mode"], got["base"], got["sha"], got["test"]), ("pr", "b", "h", ["1/1"]))
+        got = self.plan(EVENT="merge_group", MG_BASE="gb", MG_HEAD="gh", MAIN_SHA="m", TEST_SHARDS="2")
+        self.assertEqual((got["mode"], got["base"], got["sha"], got["test"]), ("full", "gb", "gh", ["1/2", "2/2"]))
+
+    def test_an_empty_base_is_not_fetched_and_reaches_the_gate_as_no_base(self):
+        text = self.GATE.read_text(encoding="utf-8")
+        for job in ("static", "test", "bench"):
+            self.assertIn('--base "$BASE"', job_block(text, job), job)
+        self.assertEqual(text.count('git fetch -q --depth=1 origin "$BASE"'), 3)
+        self.assertEqual(text.count('[ -z "$BASE" ] || git fetch -q --depth=1 origin "$BASE"'), 3)
+
+
 class AutorebaseTriggerTests(unittest.TestCase):
     """GitHub's default Actions policy blocks pull_request_target on a public repository: every such
     run of autorebase.yml ended `startup_failure` with no job. The events come by workflow_run instead."""
