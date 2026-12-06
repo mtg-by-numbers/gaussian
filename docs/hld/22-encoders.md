@@ -391,7 +391,7 @@ games by end, decisions, turn hashes, bytes a game and a torn tail (`Format`, `M
 |---|---|
 | read-set | slots, zone order and headers, seat records, the seat header, turn plan, commander damage; `chars` when pulled |
 | write-set | the caller's buffers only; nothing in the store |
-| cost, state and options | `rows/1`: 11,292 instructions per unit, 33 objects, turn 16 (one-off, Callgrind, release; 11,619 before the zone offset table). `rows/2`: 21,922 per unit at 40 objects and 5 options, turn 16 of seed 11, the view built each unit (one-off, Callgrind, release, 200 units less none), where `rows/1` is 18,901 (+16%) |
+| cost, state and options | `rows/1`: 11,292 instructions per unit, 33 objects, turn 16 (one-off, Callgrind, release; 11,619 before the zone offset table). `rows/2`: 21,922 per unit at 40 objects and 5 options, turn 16 of seed 11, the view built each unit (one-off, Callgrind, release, 200 units less none), where `rows/1` is 18,901 (+16%; measured at `f450dd3dc`, the rows/2 chunk before its rebase onto `side/nets`) |
 | cost, the proposed `encode_rows` row | 13,402 before these fixes; re-measured when the row lands |
 | allocations | none: armed in the kit and the bench |
 

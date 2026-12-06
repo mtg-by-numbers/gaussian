@@ -12,7 +12,7 @@ Links to gaussian's docs are pinned to main at
 <figure class="strip"><ol>
 <li><b>Build time</b><span>gx-front, gx-ir, gx-compile make gx-prog, the program</span></li>
 <li class="hi"><b>Core: no_std, no alloc</b><span>gx-state store and events, gx-view views, gx-core frames and act</span></li>
-<li><b>Edge: signed-off allocation</b><span>gx-blob, gx-oracle, gx-scenario, gx-log, gx-search, gx-server, gx-bench</span></li>
+<li><b>Edge: signed-off allocation</b><span>gx-blob, gx-oracle, gx-scenario, gx-log, gx-search, gx-server, gx-bench; for nets gx-encode, gx-infer, gx-simd, gx-train (<a href="34-nets-plug-in.md">article 34</a>)</span></li>
 </ol><figcaption>Crates fall in three tiers: build time makes the program, a core that never allocates runs it, and edge crates use the core.</figcaption></figure>
 
 Each tier uses only the tiers before it. The three core crates form no cycle
