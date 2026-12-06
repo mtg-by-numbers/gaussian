@@ -56,6 +56,20 @@ impl Redeal {
     /// its owner's run, in canonical order, then one sort of 128-bit keys
     /// (unit, then source) per run.
     pub fn deal_identities(&mut self, g: &mut St, seat: u8, ws: u64) -> (u32, u32) {
+        self.write_units(g, seat, Some(Xoshiro256::from_seed(ws)))
+    }
+
+    /// [`Self::deal_identities`] without the shuffle: each owner's hidden
+    /// units written back in ascending order over its hidden slots in
+    /// canonical order, the sources recorded the same way. The seat root's
+    /// arrangement (`seat::root`): a function of the hidden multiset and the
+    /// hidden positions only.
+    pub(crate) fn sort_identities(&mut self, g: &mut St, seat: u8) -> (u32, u32) {
+        self.write_units(g, seat, None)
+    }
+
+    /// The deal's body: gather, sort, shuffle when `rng` is given, write back.
+    fn write_units(&mut self, g: &mut St, seat: u8, mut rng: Option<Xoshiro256>) -> (u32, u32) {
         let r = g.regions();
         let n = r.n;
         let mut count = [0usize; OWNERS];
@@ -88,7 +102,6 @@ impl Redeal {
         self.runs = count;
         // A new world: the link owners of the last one are not this one's.
         self.n_links = 0;
-        let mut rng = Xoshiro256::from_seed(ws);
         let mut moved = 0;
         for (t, &c) in count.iter().enumerate().take(n) {
             let run = t * lay::S..t * lay::S + c;
@@ -112,7 +125,9 @@ impl Redeal {
                 *u = whole(h, o) << 16 | u128::from(s);
             }
             units.sort_unstable();
-            shuffle(&mut rng, units);
+            if let Some(rng) = rng.as_mut() {
+                shuffle(rng, units);
+            }
             for ((&u, &s), src) in units.iter().zip(slots).zip(heads.iter_mut()) {
                 if let Some(x) = r.slots.get_mut(usize::from(s)) {
                     moved += u32::from(put(x, (u >> 32) as Head, (u >> 16) as u16));

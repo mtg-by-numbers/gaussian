@@ -10,6 +10,9 @@
 //! - fail (c) or (b) when a step is left out, once per leak class (d);
 //! - be a pure function of `(R, d, ws)` (e) and allocate nothing (f).
 //!
+//! The seat root, the one read of the true store a search is to make, is held
+//! to the same rule under the wider `P+` (`fair/seat_root.rs`).
+//!
 //! The roots are edited copies of real ones; an edit no root can take is named
 //! on stderr and skipped.
 
@@ -17,6 +20,8 @@ gx_alloc::install!();
 
 #[path = "fair/roots.rs"]
 mod roots;
+#[path = "fair/seat_root.rs"]
+mod seat_root;
 #[path = "fair/world.rs"]
 mod world;
 

@@ -19,6 +19,7 @@ gx-alloc = { path = "../gx-alloc" }
 
 [dev-dependencies]
 gx-bench = { path = "../gx-bench" }
+gx-blob = { path = "../gx-blob" }
 gx-front = { path = "../gx-front" }
 
 [lints]
