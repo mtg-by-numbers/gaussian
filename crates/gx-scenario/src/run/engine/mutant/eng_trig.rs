@@ -13,7 +13,7 @@ group! {
     /// on the battlefield (CR 603.6b).
     AfterWriteStaleView,
     /// A created prevention shield's source clause no longer rechecks the
-    /// source's subtype when the damage would be dealt (CR 609.7b).
+    /// source's subtype when the damage would be dealt (CR 609.7b, 615.9).
     ShieldSubtypeNotRechecked,
     /// A compiled card's delayed trigger that follows one object triggers on
     /// any object's event (CR 603.7c).
@@ -68,7 +68,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::ShieldSubtypeNotRechecked,
-        &["609.7b"],
+        &["609.7b", "615.9"],
         &["a-prevention-shield-rechecks-the-source-when-damage-is-dealt"],
     ),
     (

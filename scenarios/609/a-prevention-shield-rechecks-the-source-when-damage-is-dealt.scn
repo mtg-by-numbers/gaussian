@@ -5,7 +5,7 @@
 # before combat damage: the attacker no longer matches, so its damage is not
 # prevented and the shield is not used.
 scenario a-prevention-shield-rechecks-the-source-when-damage-is-dealt
-cites 609.7b
+cites 609.7b 615.9
 source cr-rule 609.7b
 seats 3
 format commander
