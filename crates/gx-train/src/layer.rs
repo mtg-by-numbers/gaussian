@@ -1,0 +1,229 @@
+//! The layers of `mlp/1`'s float shadow, forward and backward, each over
+//! `gx_simd::f32`'s kernels.
+//!
+//! Design: the nets plan's trainer section; module map row `gx-train` in
+//! [00-overview](../../../docs/hld/00-overview.md#module-map).
+//!
+//! Activations are in units of the integer net's 127: a `u7` feature `v` is
+//! `v / 127`, and a clamped layer cuts to `0..=1` as `requant` cuts to
+//! `0..=127`. A backward function **adds** into its parameter gradients, so a
+//! shard's samples accumulate in order; an input gradient is added too
+//! (`dense_back`, `pool_back`, `spread`) or written (`clamp_back`,
+//! `narrow_back`), as each says.
+
+use gx_simd::f32 as k;
+use gx_simd::{Dims, Level, ShapeError};
+
+/// A dense layer's shape: `m` rows of `k` inputs to `n` outputs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shape {
+    /// Rows.
+    pub m: usize,
+    /// Inputs a row.
+    pub k: usize,
+    /// Outputs a row.
+    pub n: usize,
+}
+
+/// `y[r][j] = dot(x[r], w[j]) + b[j]`: `x` is `m` rows of `k`, `w` `n` rows
+/// of `k`, `y` `m` rows of `n`, overwritten.
+pub fn dense(
+    lv: Level,
+    w: &[f32],
+    b: &[f32],
+    x: &[f32],
+    s: Shape,
+    y: &mut [f32],
+) -> Result<(), ShapeError> {
+    let d = Dims {
+        m: s.m,
+        k: s.k,
+        n: s.n,
+    };
+    k::gemm(lv, x, w, Some(b), d, y)
+}
+
+/// The dense layer's backward pass for output gradient `dy` (`m` rows of
+/// `n`): `dw += dy^T x`, `db += ` the sum of `dy`'s rows, and `dx += dy w`
+/// when `dx` is given. `g` is `(dw, db)`.
+pub fn dense_back(
+    lv: Level,
+    w: &[f32],
+    x: &[f32],
+    dy: &[f32],
+    s: Shape,
+    g: (&mut [f32], &mut [f32]),
+    dx: Option<&mut [f32]>,
+) -> Result<(), ShapeError> {
+    let (dw, db) = g;
+    k::gemm_tn(
+        lv,
+        dy,
+        x,
+        Dims {
+            m: s.n,
+            k: s.m,
+            n: s.k,
+        },
+        dw,
+    )?;
+    k::sum_rows(lv, dy, s.n, db)?;
+    if let Some(dx) = dx {
+        k::gemm_nn(
+            lv,
+            dy,
+            w,
+            Dims {
+                m: s.m,
+                k: s.n,
+                n: s.k,
+            },
+            dx,
+        )?;
+    }
+    Ok(())
+}
+
+/// A clamped ReLU: `y = x` cut to `0..=hi`, `mask` where the gradient passes
+/// (`0 < x < hi`).
+pub fn clamp(
+    lv: Level,
+    x: &[f32],
+    hi: f32,
+    y: &mut [f32],
+    mask: &mut [bool],
+) -> Result<(), ShapeError> {
+    k::clamp(lv, x, 0.0, hi, y, mask)
+}
+
+/// [`clamp`]'s backward pass: `dx = dy` where `mask`, else 0 (written).
+pub fn clamp_back(lv: Level, dy: &[f32], mask: &[bool], dx: &mut [f32]) -> Result<(), ShapeError> {
+    k::gate(lv, dy, mask, dx)
+}
+
+/// `2^-shift`, exact.
+fn down(shift: u8) -> f32 {
+    f32::from_bits((127 - u32::from(shift.min(126))) << 23)
+}
+
+/// The float `narrow`: `y = x * 2^-shift` cut to `0..=1`, as
+/// `gx_simd::narrow` shifts a sum and cuts it to `0..=127`. Computed as `x`
+/// cut to `0..=2^shift`, then scaled (a power of two: exact).
+pub fn narrow(
+    lv: Level,
+    x: &[f32],
+    shift: u8,
+    y: &mut [f32],
+    mask: &mut [bool],
+) -> Result<(), ShapeError> {
+    k::clamp(lv, x, 0.0, 1.0 / down(shift), y, mask)?;
+    k::scale(lv, down(shift), y);
+    Ok(())
+}
+
+/// [`narrow`]'s backward pass: `dx = dy * 2^-shift` where `mask`, else 0
+/// (written).
+pub fn narrow_back(
+    lv: Level,
+    dy: &[f32],
+    shift: u8,
+    mask: &[bool],
+    dx: &mut [f32],
+) -> Result<(), ShapeError> {
+    k::gate(lv, dy, mask, dx)?;
+    k::scale(lv, down(shift), dx);
+    Ok(())
+}
+
+/// Group pooling: `pools[g] += x[i]` for each row `i` of `width` with
+/// `groups[i] == g`, rows in order. `pools` holds the groups' rows; a group
+/// past it is refused.
+pub fn pool(
+    lv: Level,
+    x: &[f32],
+    width: usize,
+    groups: &[u8],
+    pools: &mut [f32],
+) -> Result<(), ShapeError> {
+    for (row, (i, &g)) in x.chunks_exact(width.max(1)).zip(groups.iter().enumerate()) {
+        let at = usize::from(g) * width;
+        let dst = pools
+            .get_mut(at..at + width)
+            .ok_or(ShapeError::Group { row: i, group: g })?;
+        k::axpy(lv, 1.0, row, dst)?;
+    }
+    Ok(())
+}
+
+/// [`pool`]'s backward pass: `dx[i] += dpools[groups[i]]`.
+pub fn pool_back(
+    lv: Level,
+    dpools: &[f32],
+    width: usize,
+    groups: &[u8],
+    dx: &mut [f32],
+) -> Result<(), ShapeError> {
+    for (row, (i, &g)) in dx
+        .chunks_exact_mut(width.max(1))
+        .zip(groups.iter().enumerate())
+    {
+        let at = usize::from(g) * width;
+        let src = dpools
+            .get(at..at + width)
+            .ok_or(ShapeError::Group { row: i, group: g })?;
+        k::axpy(lv, 1.0, src, row)?;
+    }
+    Ok(())
+}
+
+/// The context sum: `out` = the sum of `x`'s rows of `width` (written; the
+/// rows in order).
+pub fn context(lv: Level, x: &[f32], width: usize, out: &mut [f32]) -> Result<(), ShapeError> {
+    out.fill(0.0);
+    k::sum_rows(lv, x, width, out)
+}
+
+/// [`context`]'s backward pass: `dx[r] += dout` for every row `r`.
+pub fn spread(lv: Level, dout: &[f32], dx: &mut [f32]) -> Result<(), ShapeError> {
+    for row in dx.chunks_exact_mut(dout.len().max(1)) {
+        k::axpy(lv, 1.0, dout, row)?;
+    }
+    Ok(())
+}
+
+/// Softmax cross-entropy: `p = softmax(z)` and the loss `-sum t[i] ln p[i]`
+/// (returned), with its gradient `dz[i] = p[i] T - t[i]`, `T` the sum of `t`
+/// (`t` need not sum to 1; all zero gives loss 0 and no gradient). The
+/// largest `z` is taken off first, and `ln p[i]` is `(z[i] - max) - ln S`,
+/// `S` the sum of the exponentials, so no probability's logarithm is taken.
+pub fn softmax_xent(
+    lv: Level,
+    z: &[f32],
+    t: &[f32],
+    p: &mut [f32],
+    dz: &mut [f32],
+) -> Result<f32, ShapeError> {
+    let n = z.len();
+    for (what, len) in [("t", t.len()), ("p", p.len()), ("dz", dz.len())] {
+        if len != n {
+            return Err(ShapeError::Len {
+                what,
+                want: n,
+                got: len,
+            });
+        }
+    }
+    let Some(max) = z.iter().copied().reduce(f32::max) else {
+        return Ok(0.0);
+    };
+    dz.iter_mut().zip(z).for_each(|(d, &v)| *d = v - max);
+    k::exp_all(lv, dz, p)?;
+    let s = k::sum(lv, p);
+    let total = k::sum(lv, t);
+    let loss = total * k::ln(s) - k::dot(lv, t, dz)?;
+    for ((d, p), &t) in dz.iter_mut().zip(p.iter_mut()).zip(t) {
+        *p /= s;
+        *d = *p * total - t;
+    }
+    Ok(loss)
+}

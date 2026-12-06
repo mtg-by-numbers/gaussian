@@ -251,6 +251,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "gx-train"
+version = "0.0.0"
+dependencies = [
+ "gx-alloc",
+ "gx-infer",
+ "gx-simd",
+]
+
+[[package]]
 name = "gx-view"
 version = "0.0.0"
 dependencies = [
