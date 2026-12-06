@@ -113,7 +113,7 @@
         },
         {
           "id": "M3",
-          "milestone": 14,
+          "milestone": 21,
           "name": "M3: rule decks, bots, search and net, a person",
           "start": "2026-12-31",
           "end": "2026-12-31",
@@ -592,7 +592,7 @@
         },
         {
           "id": "F5",
-          "milestone": 14,
+          "milestone": 11,
           "name": "Runner floor: never zero runners",
           "start": "2026-12-04",
           "end": "2026-12-06",
@@ -955,7 +955,7 @@
           "name": "Server and web findings fixed, unparked",
           "start": "2026-12-12",
           "end": "2026-12-17",
-          "state": "planned",
+          "state": "parked",
           "measure": "parked; no lane until M1",
           "after": [
             "M1"
@@ -969,7 +969,7 @@
           "name": "Reference web client seats a person",
           "start": "2026-12-15",
           "end": "2026-12-22",
-          "state": "planned",
+          "state": "parked",
           "measure": "client served; no real-deck game tried",
           "after": [
             "HUM-1",
@@ -985,7 +985,7 @@
           "name": "Service phases, spectator, WASM client",
           "start": "2026-12-04",
           "end": "2026-12-31",
-          "state": "active",
+          "state": "parked",
           "open": true,
           "measure": "watcher lines and watching tables in (#2035, #2042); finished records carry their source seat, replay checked (#2029); phases and WASM held",
           "after": [
