@@ -60,7 +60,7 @@ that already reports it (`tools/analytics/evidence.py`); a number with no cheap 
 | Number | Milestone | Source |
 |---|---|---|
 | Ledger coverage | Cross-engine proof and ledger | `gx-ledger` (CR ids that follow: a passing scenario and a mutant that breaks it) |
-| Mutant kill rate | Cross-engine proof and ledger | `tools/static/report.sh mutants` (`mutants-summary.txt`) |
+| Mutant kill rate | Cross-engine proof and ledger | `tools/static/report.sh mutants` (`mutants-summary.txt`), summed over the report runs of the day: the kill rate over the day's changed code |
 | Parity | Cross-engine proof and ledger | `docs/hld/spec/parity-latest.json`, the standing lockstep run's summary (`tools/xengine/parity/summary.py`) |
 | Census | Lowering: next families | the census floors (`crates/gx-compile/tests/census.counts`) |
 | Bench drift | Speed passes | `docs/hld/spec/bench-baseline.json`, gated rows |

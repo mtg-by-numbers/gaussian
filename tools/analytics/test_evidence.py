@@ -72,6 +72,34 @@ class Readers(unittest.TestCase):
         self.assertIsNone(e.mutants("status=ok\ntried=0\nsurvived=0\n"))
         self.assertIsNone(e.mutants(None))
 
+    def test_sum_mutants_adds_the_ok_summaries(self):
+        got = e.sum_mutants(["status=ok\ntried=40\nsurvived=6\n", "status=ok\ntried=10\nsurvived=4\n"])
+        self.assertEqual(e.mutants(got), {"killed": 40, "tried": 50})
+
+    def test_sum_mutants_skips_a_summary_that_did_not_end_ok(self):
+        got = e.sum_mutants(["status=ok\ntried=40\nsurvived=6\n", "status=deadline\ntried=9\nsurvived=9\n", None, "junk"])
+        self.assertEqual(e.mutants(got), {"killed": 34, "tried": 40})
+
+    def test_sum_mutants_with_none_left_is_unmeasured(self):
+        self.assertIsNone(e.mutants(e.sum_mutants([])))
+        self.assertIsNone(e.mutants(e.sum_mutants(["status=baseline-failed\ntried=0\nsurvived=0\n"])))
+
+    def test_sum_mutants_verb_prints_the_sum_of_files(self):
+        d = scratch()
+        paths = []
+        for i, text in enumerate(("status=ok\ntried=8\nsurvived=2\n", "status=ok\ntried=2\nsurvived=0\n")):
+            paths.append(os.path.join(d, f"{i}.txt"))
+            with open(paths[-1], "w") as f:
+                f.write(text)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(e.main(["sum-mutants", *paths]), 0)
+        self.assertEqual(e.mutants(out.getvalue()), {"killed": 8, "tried": 10})
+        shutil.rmtree(d)
+
+    def test_the_page_says_the_mutant_row_is_the_days_changed_code(self):
+        self.assertIn("day's changed code", e.SOURCES["mutants"])
+
     def test_parity_names_differences_and_exclusions_apart(self):
         doc = {"all": {"games_compared": 10, "identical": 7, "games_excluded": 3}}
         self.assertEqual(e.parity(doc), {"compared": 10, "first_difference": 3, "excluded": 3})
