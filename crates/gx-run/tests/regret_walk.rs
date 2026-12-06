@@ -8,7 +8,7 @@ gx_alloc::install!();
 
 use gx_log::game::{Game, Header, Refused, read};
 use gx_run::judge::walk::{self, Row, Select, Spec};
-use gx_run::judge::{self, Playouts, candidates};
+use gx_run::judge::{self, Playouts, candidates, doc};
 use gx_run::pair::game::{self, Live, Tables};
 use gx_run::pair::record;
 use gx_search::sim::walk::searched;
@@ -111,6 +111,31 @@ fn the_walk_judges_leaf_screens_points_with_its_truths() {
         );
         assert!(r.reference.is_some() && r.regret.is_some(), "{r:?}");
         assert_eq!(r.class.split('.').count(), 4, "{}", r.class);
+    }
+
+    // The document reads back to the same rows.
+    let d = doc::Doc {
+        commit: COMMIT.to_owned(),
+        files: vec!["x.gxgame".to_owned()],
+        games: 1,
+        arms: vec!["hbot".to_owned()],
+        rows: rows
+            .iter()
+            .map(|r| Row {
+                arm: 0,
+                ..r.clone()
+            })
+            .collect(),
+        ..doc::Doc::default()
+    };
+    let text = doc::write(&d);
+    let back = doc::read(&text).expect("reads");
+    assert_eq!(doc::write(&back), text);
+    for (a, b) in back.rows.iter().zip(&d.rows) {
+        assert_eq!(
+            (a.k, &a.class, a.cands.len()),
+            (b.k, &b.class, b.cands.len())
+        );
     }
 
     // Salted worlds are other worlds.

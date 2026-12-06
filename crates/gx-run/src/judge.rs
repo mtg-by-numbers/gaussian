@@ -28,7 +28,8 @@
 //!   an extra edge after them) so the same worlds score it.
 //!
 //! The `regret` tool (R1b) judges recorded games: [`walk`] replays a
-//! `gxgame/1` record and judges its sampled decisions.
+//! `gxgame/1` record and judges its sampled decisions, [`doc`] is the
+//! `gx-regret/1` document it writes.
 
 use crate::pair::arm::{self, Arm};
 use crate::pair::game::{Live, N, Tables};
@@ -346,6 +347,7 @@ pub fn place(cands: &[u16], choices: &[u16]) -> (Vec<usize>, Vec<u16>) {
     (at, extra)
 }
 
+pub mod doc;
 pub mod walk;
 
 #[cfg(test)]

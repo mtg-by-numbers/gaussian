@@ -26,6 +26,11 @@ path = "examples/replay.rs"
 name = "census"
 path = "examples/census.rs"
 
+# `pair --record` files judged decision by decision (regret R1b).
+[[bin]]
+name = "regret"
+path = "examples/regret.rs"
+
 [dependencies]
 # The `Policy` trait a bot implements and the one call every driver makes.
 gx-policy = { path = "../gx-policy" }
