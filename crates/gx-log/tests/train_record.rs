@@ -1,10 +1,13 @@
-//! `gxtrain/1` (`gx_log::train`): a record round-trips exactly, and a torn
-//! tail is counted and not refused.
+//! `gxtrain/1` (`gx_log::train`): a record round-trips exactly, the cells
+//! cost a byte each when small, a torn tail is counted and not refused, and
+//! each refusal is by its Rust name; the `gxtrain` command's report.
 
 gx_alloc::install!();
 
 use gx_log::game::{End, fnv64};
-use gx_log::train::{Cand, Decision, Ending, Header, Shape, Writer, header, read, record_digest};
+use gx_log::train::{
+    Cand, Decision, Ending, Header, Refused, Shape, Writer, header, inspect, read, record_digest,
+};
 
 fn shape(name: &str, width: u16, max: u16) -> Shape {
     Shape {
@@ -163,6 +166,39 @@ fn a_record_round_trips() {
 }
 
 #[test]
+fn small_cells_cost_a_byte_each() {
+    let mut h = head();
+    h.seats = 1;
+    let mut b = Vec::new();
+    let mut w = Writer::default();
+    let rows = [1u16, 5];
+    let cells: Vec<i32> = (0..23).map(|i| i - 64).collect();
+    let d = Decision {
+        at: 0,
+        turn: 1,
+        seat: 0,
+        choice: 0,
+        rows: &rows,
+        cells: &cells,
+        options: &[63, -64],
+        cands: &[],
+        value: &[0],
+    };
+    w.sample(&h, &d).expect("fits");
+    let end = Ending {
+        place2: vec![2],
+        shares: vec![0],
+        left: vec![0],
+        ..ending(0, End::Over)
+    };
+    w.finish(&h, &end, &mut b).expect("fits");
+    // Frame: length 1, game head 7, sample count 1, check 8; sample: length
+    // 1, at turn seat choice 4, rows 2, 23 cells, option count 1, 2 cells,
+    // candidates 1, value 1.
+    assert_eq!(b.len(), 1 + 7 + 1 + 8 + 1 + 4 + 2 + 23 + 1 + 2 + 1 + 1);
+}
+
+#[test]
 fn a_torn_tail_is_counted_not_refused() {
     let (b, at) = record();
     let cut = &b[..b.len() - 5];
@@ -171,4 +207,131 @@ fn a_torn_tail_is_counted_not_refused() {
     assert_eq!(r.torn, cut.len() - at[2]);
     assert_eq!(r.digest, fnv64(&b[..at[2]]));
     assert_eq!(read(&b[..at[0] + 1]).expect("reads").torn, 1);
+}
+
+#[test]
+fn each_refusal_by_name() {
+    let (b, at) = record();
+    let named = |b: &[u8]| format!("{:?}", read(b).expect_err("refused"));
+    assert_eq!(named(b"gxtrail\x01\x00\x00\x00"), "Format");
+    assert_eq!(named(b"gxtrain\x02\x00\x00\x00"), "Major(2)");
+    assert_eq!(named(b"gxtrain\x01\x00\x00\x00\x05ab"), "Header");
+    assert_eq!(named(&b[..9]), "Format");
+    let mut bad = b.clone();
+    bad[at[0] + 3] ^= 0xff;
+    assert_eq!(named(&bad), "Digest(0)");
+    // A frame that checks but does not parse: game 1's end byte set to 7.
+    let mut bad = b.clone();
+    let body = at[1] + 1..at[2] - 8;
+    bad[body.start + 2] = 7;
+    let check = fnv64(&bad[body.clone()]).to_le_bytes();
+    bad[body.end..at[2]].copy_from_slice(&check);
+    assert_eq!(named(&bad), "Frame(1)");
+
+    let h = read(&b).expect("reads").header;
+    assert_eq!(h.check("rows/2", 0xfeed, &[3, 4, 2]), Ok(()));
+    let refused = |e: &str, hash, w: &[u16]| format!("{:?}", h.check(e, hash, w).expect_err("no"));
+    assert_eq!(
+        refused("rows/1", 0xfeed, &[3, 4, 2]),
+        r#"Encoder { record: "rows/2", ours: "rows/1" }"#
+    );
+    assert_eq!(
+        refused("rows/2", 1, &[3, 4, 2]),
+        "Hash { record: 65261, ours: 1 }"
+    );
+    assert_eq!(refused("rows/2", 0xfeed, &[3, 5, 2]), "Shape { block: 1 }");
+    assert_eq!(refused("rows/2", 0xfeed, &[3, 4]), "Shape { block: 2 }");
+    assert_eq!(
+        refused("rows/2", 0xfeed, &[3, 4, 2, 1]),
+        "Shape { block: 3 }"
+    );
+}
+
+#[test]
+fn a_decision_that_does_not_fit_is_refused_by_field() {
+    let h = head();
+    let o = owned(2);
+    let unfit = |d: Decision<'_>| {
+        let mut w = Writer::default();
+        w.sample(&h, &decision(&owned(0))).expect("fits");
+        let e = w.sample(&h, &d).expect_err("unfit");
+        assert_eq!(w.samples(), 1);
+        e
+    };
+    let d = decision(&o);
+    assert_eq!(unfit(Decision { at: 0, ..d }), Refused::Unfit("at"));
+    assert_eq!(unfit(Decision { seat: 2, ..d }), Refused::Unfit("seat"));
+    assert_eq!(unfit(Decision { choice: 4, ..d }), Refused::Unfit("choice"));
+    assert_eq!(
+        unfit(Decision { rows: &[1, 6], ..d }),
+        Refused::Unfit("rows")
+    );
+    assert_eq!(unfit(Decision { rows: &[1], ..d }), Refused::Unfit("rows"));
+    assert_eq!(
+        unfit(Decision {
+            cells: &o.cells[1..],
+            ..d
+        }),
+        Refused::Unfit("cells")
+    );
+    assert_eq!(
+        unfit(Decision {
+            options: &o.options[1..],
+            ..d
+        }),
+        Refused::Unfit("options")
+    );
+    assert_eq!(
+        unfit(Decision {
+            options: &[0; 18],
+            ..d
+        }),
+        Refused::Unfit("options")
+    );
+    assert_eq!(
+        unfit(Decision { value: &[0], ..d }),
+        Refused::Unfit("value")
+    );
+    let far = [Cand {
+        option: 4,
+        visits: 1,
+        prior: 0,
+        q: 0,
+    }];
+    assert_eq!(
+        unfit(Decision { cands: &far, ..d }),
+        Refused::Unfit("cands")
+    );
+    let mut w = Writer::default();
+    let short = Ending {
+        shares: vec![1],
+        ..ending(1, End::Over)
+    };
+    let e = w.finish(&h, &short, &mut Vec::new());
+    assert_eq!(e, Err(Refused::Unfit("result")));
+}
+
+#[test]
+fn inspect_prints_identity_shapes_samples_and_bytes() {
+    let (b, at) = record();
+    let out = inspect(&b).expect("reads");
+    let h = head();
+    let games = b.len() - at[0];
+    let want = format!(
+        "gxtrain/1.0, commit c0ffee, cards d06a, label search sims=64, record {:#018x}\n\
+         encoder rows/2 0x000000000000feed, seats 2, pot 65536\n\
+         block game: width 3, max 1, mean rows 1.0\n\
+         block objects: width 4, max 5, mean rows 1.6\n\
+         block options: width 2, max 8, mean rows 2.9\n\
+         3 games (over 2, capped 1, stalled 0), 10 samples, 2.6 candidates a sample\n\
+         {} bytes: header {}, games {games} ({} a sample), torn tail 0, digest {:#018x}",
+        h.record,
+        b.len(),
+        at[0],
+        games / 10,
+        fnv64(&b)
+    );
+    assert_eq!(out, want);
+    let e = inspect(&b[..8]).expect_err("short");
+    assert_eq!(e, Refused::Format);
 }

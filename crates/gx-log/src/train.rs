@@ -40,8 +40,8 @@
 //! cells are flags, counts, small enumerations, row references and `-1` for
 //! none: one byte each, where a fixed `i32` is four; card ids and life totals
 //! take two. Measured on `rows/2` over every decision of two real four-seat
-//! Commander games (800 samples, 692 counted cells a sample): 769 bytes a
-//! sample with six candidates, 0.28 of the cells as `i32`s, and `zstd -3`
+//! Commander games (800 samples, 692 counted cells and 1.5 candidates a
+//! sample): 769 bytes a sample, 0.28 of the cells as `i32`s, and `zstd -3`
 //! takes the file to 21 bytes a sample. Redundancy across rows and samples
 //! is left to that external tool at rest, as for `gxgame/1`; a dense layout
 //! is the trainer's cache, never this file.
@@ -355,6 +355,35 @@ impl Writer {
     }
 }
 
+impl Header {
+    /// Refuses a trainer's encoder by name: another name, schema hash, or
+    /// block shape (`widths`: the state blocks', then the option block's).
+    pub fn check(&self, encoder: &str, hash: u64, widths: &[u16]) -> Result<(), Refused> {
+        if self.encoder != encoder {
+            return Err(Refused::Encoder {
+                record: self.encoder.clone(),
+                ours: encoder.to_owned(),
+            });
+        }
+        if self.hash != hash {
+            return Err(Refused::Hash {
+                record: self.hash,
+                ours: hash,
+            });
+        }
+        let rec: Vec<u16> = self
+            .blocks
+            .iter()
+            .chain([&self.options])
+            .map(|s| s.width)
+            .collect();
+        match (0..rec.len().max(widths.len())).find(|&i| rec.get(i) != widths.get(i)) {
+            Some(block) => Err(Refused::Shape { block }),
+            None => Ok(()),
+        }
+    }
+}
+
 fn parse_shape(c: &mut Cur<'_>) -> Option<Shape> {
     Some(Shape {
         name: c.text()?,
@@ -519,4 +548,56 @@ impl Sample {
         let n = if i < self.rows.len() { w(i) } else { 0 };
         &self.cells[at..at + n]
     }
+}
+
+/// What the `gxtrain` command prints of a file (`examples/gxtrain.rs`): its
+/// identity and shapes, games by end, samples, mean rows a block, options and
+/// candidates a sample, bytes a sample, the torn tail and the digest; or the
+/// refusal, by name.
+pub fn inspect(bytes: &[u8]) -> Result<String, Refused> {
+    let r = read(bytes)?;
+    let h = &r.header;
+    let minor = bytes
+        .get(9..11)
+        .map_or(0, |m| u16::from_le_bytes([m[0], m[1]]));
+    let mut out = format!(
+        "gxtrain/{MAJOR}.{minor}, commit {}, cards {}, label {}, record {:#018x}\n\
+         encoder {} {:#018x}, seats {}, pot {}\n",
+        h.commit, h.cards, h.label, h.record, h.encoder, h.hash, h.seats, h.one
+    );
+    let samples: Vec<&Sample> = r.games.iter().flat_map(|g| &g.samples).collect();
+    let mean = |f: &dyn Fn(&Sample) -> usize| {
+        let sum: usize = samples.iter().map(|s| f(s)).sum();
+        let n = samples.len().max(1);
+        format!("{}.{}", sum / n, sum % n * 10 / n)
+    };
+    for (i, s) in h.blocks.iter().chain([&h.options]).enumerate() {
+        let rows = mean(&|x: &Sample| x.rows.get(i).map_or(usize::from(x.n), |r| usize::from(*r)));
+        out += &format!(
+            "block {}: width {}, max {}, mean rows {rows}\n",
+            s.name, s.width, s.max
+        );
+    }
+    let ends = |e: End| r.games.iter().filter(|g| g.result.end == e).count();
+    let cands = mean(&|x: &Sample| x.cands.len());
+    out += &format!(
+        "{} games (over {}, capped {}, stalled {}), {} samples, {cands} candidates a sample\n",
+        r.games.len(),
+        ends(End::Over),
+        ends(End::Capped),
+        ends(End::Stalled),
+        samples.len()
+    );
+    let mut head = Vec::new();
+    header(h, &mut head);
+    let body = bytes.len() - head.len() - r.torn;
+    let each = body.checked_div(samples.len()).unwrap_or(0);
+    out += &format!(
+        "{} bytes: header {}, games {body} ({each} a sample), torn tail {}, digest {:#018x}",
+        bytes.len(),
+        head.len(),
+        r.torn,
+        r.digest
+    );
+    Ok(out)
 }
