@@ -1,7 +1,7 @@
 //! A row column names the block it points into (22 "Schema and hash"): the
 //! reference is hashed as documented, a malformed one is refused, `rows/1`'s
-//! three row columns name theirs, and the kit fails a reference outside its
-//! block's counted rows.
+//! nine row columns name theirs (its relative seats point into `seats`), and
+//! the kit fails a reference outside its block's counted rows.
 
 gx_alloc::install!();
 
@@ -191,6 +191,12 @@ fn the_reference_encoder_names_each_row_reference() {
     assert_eq!(
         refs,
         [
+            ("game", "active", RowRef::To("seats")),
+            ("game", "priority", RowRef::To("seats")),
+            ("seats", "seat", RowRef::To("seats")),
+            ("objects", "zone_seat", RowRef::To("seats")),
+            ("objects", "owner", RowRef::To("seats")),
+            ("objects", "controller", RowRef::To("seats")),
             ("objects", "attached", RowRef::To("objects")),
             (
                 "options",
@@ -239,8 +245,13 @@ fn check_row_refs_reads_counted_rows_and_kinds() {
     assert!(ok(&[1, 2], &c, &[0, 0, 2, 2]).is_err());
 }
 
-/// `rows/1`, but object row 0's `attached` cell points one past the count.
-struct Stray;
+/// `rows/1`, but row 0 of state block `block` holds, in column `col`, the
+/// row count of block `to`: one past its last row.
+struct Stray {
+    block: usize,
+    col: &'static str,
+    to: usize,
+}
 
 impl SeatEncoder for Stray {
     fn schema(&self) -> &Schema {
@@ -248,8 +259,9 @@ impl SeatEncoder for Stray {
     }
     fn encode(&self, v: &SeatView<'_>, out: &mut Out<'_>) -> Result<(), EncodeError> {
         Rows1.encode(v, out)?;
-        let at = ROWS_1.offset(2) + ROWS_1.blocks[2].width() - 1;
-        out.cells[at] = i32::from(out.rows[2]);
+        let b = &ROWS_1.blocks[self.block];
+        let c = b.cols.iter().position(|c| c.name == self.col).unwrap_or(0);
+        out.cells[ROWS_1.offset(self.block) + c] = i32::from(out.rows[self.to]);
         Ok(())
     }
     fn encode_options(
@@ -282,10 +294,42 @@ fn the_kit_fails_a_row_reference_past_its_block() {
     );
     let none = None::<&mut kit::Chars<'_, St, Dv>>;
     kit::check_seat(&Rows1, &mut *g, none, None, 1).unwrap_or_else(|f| panic!("{f:?}"));
-    let none = None::<&mut kit::Chars<'_, St, Dv>>;
-    let f = kit::check_seat(&Stray, &mut *g, none, None, 1).expect_err("a stray row reference");
-    assert_eq!(
-        f.what,
-        "objects row 0 column attached: 3 is neither -1 nor one of the 3 rows of objects"
-    );
+    let strays = [
+        (
+            2,
+            "attached",
+            2,
+            "objects row 0 column attached: 3 is neither -1 nor one of the 3 rows of objects",
+        ),
+        (
+            2,
+            "controller",
+            1,
+            "objects row 0 column controller: 4 is neither -1 nor one of the 4 rows of seats",
+        ),
+        (
+            2,
+            "zone_seat",
+            1,
+            "objects row 0 column zone_seat: 4 is neither -1 nor one of the 4 rows of seats",
+        ),
+        (
+            0,
+            "priority",
+            1,
+            "game row 0 column priority: 4 is neither -1 nor one of the 4 rows of seats",
+        ),
+        (
+            1,
+            "seat",
+            1,
+            "seats row 0 column seat: 4 is neither -1 nor one of the 4 rows of seats",
+        ),
+    ];
+    for (block, col, to, want) in strays {
+        let none = None::<&mut kit::Chars<'_, St, Dv>>;
+        let e = Stray { block, col, to };
+        let f = kit::check_seat(&e, &mut *g, none, None, 1).expect_err("a stray row reference");
+        assert_eq!(f.what, want);
+    }
 }

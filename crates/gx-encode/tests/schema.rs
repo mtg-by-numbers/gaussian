@@ -65,11 +65,13 @@ fn the_hash_is_fnv1a_over_the_documented_bytes() {
 /// `rows/1`'s digest: a net header written for it carries this. A change
 /// here is a new encoder version, never an edit of this number alone; the
 /// one exception was the hash format's bump to `gxenc/3` (row references), which
-/// moved it from `0x36c6c0e08873293c` at the same version.
+/// moved it from `0x36c6c0e08873293c` at the same version 3. Version 4
+/// (`0x9567b81ca9dcaef7` at version 3) types its relative seats as row
+/// references into `seats`, every cell unchanged.
 #[test]
 fn the_reference_encoder_hash_is_pinned() {
-    assert_eq!(ROWS_1.version, 3);
-    assert_eq!(ROWS_1.hash(), 0x9567_b81c_a9dc_aef7);
+    assert_eq!(ROWS_1.version, 4);
+    assert_eq!(ROWS_1.hash(), 0x8f25_95e0_fb2e_f216);
     assert_eq!(ROWS_1.check(), Ok(()));
 }
 

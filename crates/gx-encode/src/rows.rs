@@ -8,14 +8,20 @@
 //!
 //! - `game` (1 row): turn, step, active and priority seat (relative),
 //!   seats, stack size, listed objects.
-//! - `seats` (one row per seat, the viewer first, then turn order): life,
-//!   counters, designations, lands played, hand, library and graveyard
-//!   sizes, mana by type, commander damage taken.
+//! - `seats` (one row per seat, the viewer first, then turn order, a seat
+//!   that has left included): relative seat, left, life, counters,
+//!   designations, lands played, hand, library and graveyard sizes, mana by
+//!   type, commander damage taken.
 //! - `objects` (one row per listed object, [`SeatView::objects`] order):
-//!   place, zone seat, card id (0 unknown), owner and controller
-//!   (relative), public status, damage, types, power, toughness, mana
-//!   value, commander marker, three counter cells, attached-to row (a row
-//!   reference into `objects`).
+//!   place, zone seat (-1 for a shared zone), card id (0 unknown), owner and
+//!   controller (relative), public status, damage, types, power, toughness,
+//!   mana value, commander marker, three counter cells, attached-to row (a
+//!   row reference into `objects`).
+//!
+//! A relative seat is a `seats` row number: the view reduces every seat mod
+//! the game's seat count, and `seats` writes one row per seat, so `active`,
+//! `priority`, `seat`, `zone_seat`, `owner` and `controller` are row
+//! references into `seats` ([`crate::schema::RowRef::To`]).
 //! - options (one row per legal action): class, subject and target (kind
 //!   and value), ability, face, mode, value, topic, decision kind. A
 //!   subject or target value is a row reference into `seats` when its kind is
@@ -34,15 +40,15 @@ use crate::view::{Named, Pending, SeatView};
 const GAME_COLS: [Col; 7] = [
     Col::new("turn", Elem::Num),
     Col::new("step", Elem::Id),
-    Col::new("active", Elem::Id),
-    Col::new("priority", Elem::Id),
+    Col::row("active", "seats"),
+    Col::row("priority", "seats"),
     Col::new("seats", Elem::Num),
     Col::new("stack", Elem::Num),
     Col::new("objects", Elem::Num),
 ];
 
 const SEAT_COLS: [Col; 19] = [
-    Col::new("seat", Elem::Id),
+    Col::row("seat", "seats"),
     Col::new("left", Elem::Bits),
     Col::new("life", Elem::Num),
     Col::new("poison", Elem::Num),
@@ -65,11 +71,11 @@ const SEAT_COLS: [Col; 19] = [
 
 const OBJECT_COLS: [Col; 21] = [
     Col::new("place", Elem::Id),
-    Col::new("zone_seat", Elem::Id),
+    Col::row("zone_seat", "seats"),
     Col::new("card", Elem::Id),
     Col::new("known", Elem::Bits),
-    Col::new("owner", Elem::Id),
-    Col::new("controller", Elem::Id),
+    Col::row("owner", "seats"),
+    Col::row("controller", "seats"),
     Col::new("status", Elem::Bits),
     Col::new("damage", Elem::Num),
     Col::new("types", Elem::Bits),
@@ -142,7 +148,7 @@ const BLOCKS: [Block; 3] = [
 /// `rows/1`'s schema.
 pub const ROWS_1: Schema = Schema {
     name: "rows/1",
-    version: 3,
+    version: 4,
     blocks: &BLOCKS,
     options: Block {
         name: "options",

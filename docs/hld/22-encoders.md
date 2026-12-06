@@ -151,14 +151,16 @@ length then UTF-8:
 
 Test vector (`tests/schema.rs`): name `t`, version 1, one block `a` (columns `x` Num,
 `y` Bits; fixed 1), options `o` (column `c` Id; max 4), not hidden:
-`0x4bfc49487f05cb54`. `rows/1` at version 3 is `0x9567b81ca9dcaef7`. There is no
+`0x4bfc49487f05cb54`. `rows/1` at version 4 is `0x8f2595e0fb2ef216`. There is no
 pinned-hash escape: a changed layout, column name, column kind, row reference or column
 order is a new version and a new hash. The one move without a version: `gxenc/3`
 added the row reference (under `gxenc/2`, `rows/1` was `0x36c6c0e08873293c` and the
 vector `0xe34c75f96729b585`), so every encoder hash moved once, before any net was
 trained, with no output cell changed; a net written against a `gxenc/2` hash is
-refused (`HashMismatch`). `tests/row_refs.rs` hand-writes the bytes of both reference
-forms.
+refused (`HashMismatch`). Version 4 then typed `rows/1`'s relative seats as row
+references, a column kind change and so a new version under the same `gxenc/3` bytes
+(version 3 was `0x9567b81ca9dcaef7`; a net written against it is refused the same way).
+`tests/row_refs.rs` hand-writes the bytes of both reference forms.
 
 ### Registry and resolve
 
@@ -192,7 +194,12 @@ element kind under `gxenc/2`. Under `gxenc/3` its three `Row` columns name their
 blocks: `attached` is `To(objects)`; the option `subject` and `target` are `By` their
 kind column, `seats` for kind 1 (a relative seat) and `objects` for kind 2 (a listed
 object); kinds 4 (a library card and its copy number) and 5 (a name range) are no
-row.
+row. Version 4 types every relative seat as `To(seats)`, no cell changed: `active` and
+`priority` in `game`, `seat` in `seats` (its own row), `zone_seat` (-1 for a shared
+zone), `owner` and `controller` in `objects`. A relative seat is always a `seats` row:
+the view reduces a seat mod the game's seat count (at most 8, the widest layout) and
+`seats` writes one row per seat, a seat that has left the game included (its `left`
+cell set), so no sentinel reaches these columns.
 
 <details>
 <summary>Full numbers: rows/1 blocks, 4 rows</summary>
@@ -244,6 +251,8 @@ plug-in and the test hidden encoder. It plays seeds from 11, in order, until eve
 required kind of position has been seen (the four topics `Plain`, `Target`, `Announce`
 and `StateBased`, a stack, an activation, a non-priority decision, a board of eight
 permanents), and fails naming every kind still unseen if sixteen games do not show them.
+A second test plays one game past its first departure (seed 54 loses a seat on turn 45)
+and runs the kit over `rows/1` at eight positions after it.
 
 <details>
 <summary>Full numbers: one conformance run of one game, 3 rows</summary>

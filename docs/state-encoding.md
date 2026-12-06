@@ -30,7 +30,7 @@ Per-seat visibility follows one rule (`gx_view::seat_view::sees`, [`crates/gx-vi
 
 ### Sizes and versioning
 
-`rows/1` (`ROWS_1`, [`rows.rs:131-141`](../crates/gx-encode/src/rows.rs#L131-L141)) packs every block as contiguous `i32` cells (4 bytes each) in caller-owned `Out { cells, rows }` storage, zeroing only shrunk tails via `Out::set_rows` ([`encoder.rs:91-117`](../crates/gx-encode/src/encoder.rs#L91-L117)). Total state capacity is `ROWS_1.cells() = 1 * GAME_W + MAX_SEATS * SEAT_W + MAX_OBJECTS * OBJECT_W = 7 + 152 + 10,752 = 10,911` `i32` cells (`43,644` bytes) plus `3` `u16` block row counts (`6` bytes). Option capacity for `n` legal actions is `ROWS_1.option_cells(n) = n * OPTION_W = 11 * n` `i32` cells (`44 * n` bytes), capped at `gx_core::legal::LIST = 1,024` rows (`11,264` cells, `45,056` bytes).
+`rows/1` (`ROWS_1`, [`rows.rs:149-159`](../crates/gx-encode/src/rows.rs#L149-L159)) packs every block as contiguous `i32` cells (4 bytes each) in caller-owned `Out { cells, rows }` storage, zeroing only shrunk tails via `Out::set_rows` ([`encoder.rs:91-117`](../crates/gx-encode/src/encoder.rs#L91-L117)). Total state capacity is `ROWS_1.cells() = 1 * GAME_W + MAX_SEATS * SEAT_W + MAX_OBJECTS * OBJECT_W = 7 + 152 + 10,752 = 10,911` `i32` cells (`43,644` bytes) plus `3` `u16` block row counts (`6` bytes). Option capacity for `n` legal actions is `ROWS_1.option_cells(n) = n * OPTION_W = 11 * n` `i32` cells (`44 * n` bytes), capped at `gx_core::legal::LIST = 1,024` rows (`11,264` cells, `45,056` bytes).
 
 <!-- main-table -->
 
@@ -41,7 +41,7 @@ Per-seat visibility follows one rule (`gx_view::seat_view::sees`, [`crates/gx-vi
 | `objects` | Max `512` (`MAX_OBJECTS`) | `21` (`OBJECT_W`) | `10,752` | `43,008` | Listed `Slot`s, `seat_view::sees`, pulled `chars` (when supplied) |
 | `options` | Max `1,024` (`legal::LIST`) | `11` (`OPTION_W`) | `11,264` | `45,056` | `Pending` (`Decision`, `codes`) decoded via `SeatView::options` |
 
-Schema versioning is stamped by `Schema::hash()` ([`schema.rs:227-263`](../crates/gx-encode/src/schema.rs#L227-L263)): FNV-1a 64 over `HASH_FORMAT = b"gxenc/3\0"`, `name`, `version` (`ROWS_1.version = 3`), `hidden`, and every block's name, column names, `Elem` kinds (`Num=0`, `Bits=1`, `Id=2`, `Row=3`), each column's row reference (the block a `Row` column indexes), and row bounds. For `rows/1` version `3`, the pinned digest is `0x9567b81ca9dcaef7` (`0x36c6c0e08873293c` under `gxenc/2`) ([`tests/schema.rs:64-74`](../crates/gx-encode/tests/schema.rs#L64-L74)). Every net file carries `NetHeader { format, encoder, encoder_hash }` ([`crates/gx-infer/src/net.rs:21-28`](../crates/gx-infer/src/net.rs#L21-L28)), checked by `Registry::resolve` ([`registry.rs:149-165`](../crates/gx-encode/src/registry.rs#L149-L165)) against the registered schema before evaluation; any mismatch returns `Unknown`, `HashMismatch`, or `HiddenForSeat`.
+Schema versioning is stamped by `Schema::hash()` ([`schema.rs:227-263`](../crates/gx-encode/src/schema.rs#L227-L263)): FNV-1a 64 over `HASH_FORMAT = b"gxenc/3\0"`, `name`, `version` (`ROWS_1.version = 4`), `hidden`, and every block's name, column names, `Elem` kinds (`Num=0`, `Bits=1`, `Id=2`, `Row=3`), each column's row reference (the block a `Row` column indexes), and row bounds. For `rows/1` version `4`, the pinned digest is `0x8f2595e0fb2ef216` (version `3`, its relative seats typed `Id`: `0x9567b81ca9dcaef7`; version `3` under `gxenc/2`: `0x36c6c0e08873293c`) ([`tests/schema.rs:65-76`](../crates/gx-encode/tests/schema.rs#L65-L76)). Every net file carries `NetHeader { format, encoder, encoder_hash }` ([`crates/gx-infer/src/net.rs:21-28`](../crates/gx-infer/src/net.rs#L21-L28)), checked by `Registry::resolve` ([`registry.rs:149-165`](../crates/gx-encode/src/registry.rs#L149-L165)) against the registered schema before evaluation; any mismatch returns `Unknown`, `HashMismatch`, or `HiddenForSeat`.
 
 <details>
 <summary>Full numbers: SeatView, Pending and rows/1 fields, 63 rows</summary>
@@ -50,12 +50,12 @@ Schema versioning is stamped by `Schema::hash()` ([`schema.rs:227-263`](../crate
 |---|---|---|---|---|
 | `game` | `turn` | `u32` | `Num` | `TurnPlan.turn_no` |
 | `game` | `step` | `u8` | `Id` | `TurnPlan.cursor` (`gx_core::control::step::id`, `0..=11`) |
-| `game` | `active` | `u8` | `Id` | `seat_fields[2]`, relative to viewer |
-| `game` | `priority` | `u8` | `Id` | `seat_fields[3]`, relative to viewer |
+| `game` | `active` | `u8` | `Row` | `seat_fields[2]`, relative to viewer: a `seats` row |
+| `game` | `priority` | `u8` | `Row` | `seat_fields[3]`, relative to viewer: a `seats` row |
 | `game` | `seats` | `usize` | `Num` | `seat_fields[0]` (layout `N` while `0`), capped at `MAX_SEATS` |
 | `game` | `stack` | `usize` | `Num` | `zone::stack(n)` length |
 | `game` | `objects` | `usize` | `Num` | `SeatView::object_count()` (`offs[nz]`) |
-| `seats` | `seat` | `u8` | `Id` | `SeatFacts.rel` (`0` = viewer, then turn order) |
+| `seats` | `seat` | `u8` | `Row` | `SeatFacts.rel` (`0` = viewer, then turn order): its own `seats` row |
 | `seats` | `left` | `bool` | `Bits` | bit `abs & 7` of `seat_fields[4]` (left mask) |
 | `seats` | `life` | `i32` | `Num` | `Seat.life` |
 | `seats` | `poison` | `u16` | `Num` | `Seat.poison` |
@@ -75,11 +75,11 @@ Schema versioning is stamped by `Schema::hash()` ([`schema.rs:227-263`](../crate
 | `seats` | `mana_other` | `u16` | `Num` | mana cells outside the six types |
 | `seats` | `commander_damage` | `u8` | `Num` | max entry in `cmd_damage[abs*2*n..(abs+1)*2*n]` (CR 903.10a) |
 | `objects` | `place` | `Place` (`u8`) | `Id` | `Battlefield=1`, `Stack=2`, `Exile=3`, `Command=4`, `Graveyard=5`, `Hand=6` (`Library=7` in `FullView` only) |
-| `objects` | `zone_seat` | `Option<u8>` | `Id` | relative seat for graveyard/hand/library; `-1` for shared zones |
+| `objects` | `zone_seat` | `Option<u8>` | `Row` | relative seat (a `seats` row) for graveyard/hand/library; `-1` for shared zones |
 | `objects` | `card` | `u16` | `Id` | `Slot.card` if `known`, else `UNKNOWN_CARD` (`0`) |
 | `objects` | `known` | `bool` | `Bits` | `seat_view::sees(&slot, viewer, n)` (`1` or `0`) |
-| `objects` | `owner` | `u8` | `Id` | `Slot.owner()`, relative to viewer |
-| `objects` | `controller` | `u8` | `Id` | `Slot.controller()`, relative to viewer |
+| `objects` | `owner` | `u8` | `Row` | `Slot.owner()`, relative to viewer: a `seats` row |
+| `objects` | `controller` | `u8` | `Row` | `Slot.controller()`, relative to viewer: a `seats` row |
 | `objects` | `status` | `u16` | `Bits` | `Slot.status & seat_view::PUBLIC_STATUS`, plus `seat_view::PICKED_ROUND` (bit 15) on an object the open APNAP round has picked so far (CR 101.4b): read from the top `Choose` frame's pick set, only for an object the seat lists, so a pick from a hidden zone names nothing (CR 101.4a) |
 | `objects` | `damage` | `u16` | `Num` | `Slot.damage` |
 | `objects` | `types` | `u16` | `Bits` | `chars::types` when `known` or `public_chars`, and `chars` pulled, else `0` |
@@ -257,7 +257,7 @@ This example traces one four-seat Commander turn-1 precombat-main priority decis
    ```
    Seat `0`'s first land is at `pos = 2` (stand-in card id `102`, store slot `3`), its second land at `pos = 5` (card id `105`, slot `6`), its commander at `pos = 0` (card id `100`, slot `1`), and a castable spell at `pos = 3` (card id `103`, slot `4`).
 
-2. **The seat view and `rows/1` state output:** `SeatView::new(Board::new(&mut *g, None), 0)` lists `11` objects (while `FullView::new` lists all `400`, adding the `389` cards in opponents' hands and all four libraries): positions `at = 0..=3` are the four commanders in the command zone, and `at = 4..=10` are seat `0`'s seven hand cards. Seat `0`'s `pos = 2` land sits at **`at = 5`** (slot `3` never leaves the view). `Rows1::encode` writes `block_rows = [1, 4, 11]` under schema hash `0x9567b81ca9dcaef7` (the cells are the same under the earlier `0x36c6c0e08873293c`):
+2. **The seat view and `rows/1` state output:** `SeatView::new(Board::new(&mut *g, None), 0)` lists `11` objects (while `FullView::new` lists all `400`, adding the `389` cards in opponents' hands and all four libraries): positions `at = 0..=3` are the four commanders in the command zone, and `at = 4..=10` are seat `0`'s seven hand cards. Seat `0`'s `pos = 2` land sits at **`at = 5`** (slot `3` never leaves the view). `Rows1::encode` writes `block_rows = [1, 4, 11]` under schema hash `0x8f2595e0fb2ef216` (the cells are the same under the earlier `0x9567b81ca9dcaef7` and `0x36c6c0e08873293c`):
    ```text
    game[0]:    [1, 3, 0, 0, 4, 0, 11]
    seats[0]:   [0, 0, 40, 0, 0, 0, 0, 0, 7, 92, 0, 0, 0, 0, 0, 0, 0, 0, 0]

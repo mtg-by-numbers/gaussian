@@ -723,3 +723,27 @@ fn the_kit_permutes_hidden_objects_in_listed_zones() {
         "the hidden graveyard card was never permuted: {rep:?}"
     );
 }
+
+/// Seed 54 loses a seat on turn 45; its `seats` row stays, and `rows/1` passes the kit after.
+#[test]
+fn rows_1_passes_the_kit_after_a_seat_has_left() {
+    let Ok(c) = real_cmdr::load() else { return };
+    let (reg, mut kc) = (Registry::builtin(), KitChars::new());
+    let ((mut w, d), mut n, mut samples) = (Game::start(&c, 54), 0u64, 0);
+    let mut o = Outcome::Decision(d);
+    while let (Outcome::Decision(d), true) = (o, samples < 8 && w.turn() <= TURNS) {
+        let v = SeatView::new(Board::new(&mut *w.g, None), 0);
+        let left = (0..v.seats() as u8).any(|r| v.seat_facts(r).left);
+        let codes = w.codes(&d);
+        if left && n.is_multiple_of(7) {
+            let p = Pending::of(&d, &codes).with_names(c.book.choosable_names());
+            let p = p.with_name_count(c.book.name_count());
+            let r = kc.check(&mut w, &reg.list()[0], &p, n);
+            assert!(r.is_ok(), "decision {n}: {r:?}");
+            samples += 1;
+        }
+        let i = w.choose(&d, &codes);
+        (o, n) = (w.apply(&d, i), n + 1);
+    }
+    assert_eq!(samples, 8, "positions after a departure by turn {TURNS}");
+}
