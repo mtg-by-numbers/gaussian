@@ -7,15 +7,14 @@
 //! belong to the token's own abilities rather than the enclosing routine
 //! (CR 111.1, 115.1).
 
+mod leaf;
 mod paid_by;
 use gx_ir::arith::Expr;
-use gx_ir::cost::{Cost, CostPart};
-use gx_ir::discard::Discard;
 use gx_ir::effect::{Body, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
-use gx_ir::flow::{Cond, Measure};
-use gx_ir::library::{Chosen, Dest, Library};
+use gx_ir::flow::Cond;
 use gx_ir::value::Value;
+use leaf::{continuous, cost, damage_excess, discard, library, measure, modal_pick, tokens};
 
 mod seam;
 use seam::{m1p_effect, planned};
@@ -414,146 +413,6 @@ fn cond(c: &Cond, seen: &mut Seen) {
     }
 }
 
-fn measure(m: &Measure, seen: &mut Seen) {
-    match m {
-        Measure::Life => {}
-        Measure::Count(f) => filter(f, seen),
-    }
-}
-
-fn cost(c: &Cost, seen: &mut Seen) {
-    for p in &c.parts {
-        match p {
-            CostPart::Mana(_) | CostPart::Tap | CostPart::Untap => {}
-            // Counters on the source name no target (CR 118.3).
-            CostPart::PutCountersOnSource { .. } => {}
-            CostPart::Sacrifice { set, .. } => obj_set(set, seen),
-            CostPart::Discard { filter: f, .. } => filter(f, seen),
-            CostPart::PayLife(v) => value(v, seen),
-            CostPart::RemoveCounters { from, .. } => obj_ref(*from, seen),
-            // A tap of other permanents reads its set, so a target the set
-            // names is a target the activation announces (CR 602.2b,
-            // 702.122a).
-            CostPart::TapUntapped { set, .. }
-            | CostPart::TapPower { set, .. }
-            | CostPart::Move { set, .. } => {
-                obj_set(set, seen);
-            }
-            CostPart::ReduceGenericEach { filter: f, .. }
-            | CostPart::ReduceGenericIf {
-                opponent_controls: (_, f),
-                ..
-            } => filter(f, seen),
-            // M1P-0b (seam M1P): costs of the loyalty and additional-cost lanes.
-            CostPart::Loyalty(_) | CostPart::LoyaltyX => {}
-            CostPart::OneOf(v) => {
-                for x in v {
-                    cost(x, seen);
-                }
-            }
-            CostPart::Behold(f) => filter(f, seen),
-        }
-    }
-}
-
-fn library(l: &Library, seen: &mut Seen) {
-    match l {
-        Library::Search {
-            searcher,
-            owner,
-            filter: f,
-            ..
-        } => {
-            player_ref(*searcher, seen);
-            player_ref(*owner, seen);
-            filter(f, seen);
-        }
-        Library::Shuffle(p) => player_set(p, seen),
-        Library::Put {
-            from,
-            to,
-            controller,
-            ..
-        } => {
-            if let Chosen::Set(s) = from {
-                obj_set(s, seen);
-            }
-            player_ref(*controller, seen);
-            if let Chosen::Set(ObjSet::One(ObjRef::Target(i))) = from
-                && *i < 8
-            {
-                seen.moved_any |= 1 << *i;
-                if *to == Dest::Battlefield {
-                    seen.returned |= 1 << *i;
-                }
-            }
-        }
-        Library::Scry(p, n) | Library::Surveil(p, n) => {
-            player_ref(*p, seen);
-            value(n, seen);
-        }
-        Library::LookTake {
-            player, n, pick, ..
-        } => {
-            player_ref(*player, seen);
-            value(n, seen);
-            filter(pick, seen);
-        }
-        Library::RevealUntil {
-            player, filter: f, ..
-        } => {
-            player_ref(*player, seen);
-            filter(f, seen);
-        }
-        Library::RevealFound(_) => {}
-        // CR 702.75a: `n` and `link` are numbers, so no target is named.
-        Library::Hideaway { .. } => {}
-        // M1P-0b (seam M1P): the lanes refuse these in compile; the walk reads the
-        // players, values and filters they name.
-        Library::ExilePlayable { player, n, .. } => {
-            player_ref(*player, seen);
-            value(n, seen);
-        }
-        Library::LookArrange {
-            player, n, pick, ..
-        }
-        | Library::RevealArrange {
-            player, n, pick, ..
-        } => {
-            player_ref(*player, seen);
-            value(n, seen);
-            filter(pick, seen);
-        }
-        Library::RevealUntilRest {
-            player,
-            filter: f,
-            cast_free,
-            ..
-        } => {
-            player_ref(*player, seen);
-            filter(f, seen);
-            if let Some(v) = cast_free {
-                value(v, seen);
-            }
-        }
-        Library::PutFoundOnTop(_) | Library::SplitFound { .. } => {}
-    }
-}
-
-/// The source and the damaged object of an excess-damage instruction are both
-/// objects whose information the routine reads (CR 120.4a, 608.2h).
-fn damage_excess(source: &ObjRef, to: &ObjRef, amount: &Value, seen: &mut Seen) {
-    obj_ref(*source, seen);
-    if let ObjRef::Target(i) = *source {
-        note_info(i, seen);
-    }
-    obj_ref(*to, seen);
-    if let ObjRef::Target(i) = *to {
-        note_info(i, seen);
-    }
-    value(amount, seen);
-}
-
 /// A conditional's two bodies (CR 608.2c): a return in one branch does not
 /// reach a read in the other, so both are read from the same entry state.
 fn branches(c: &Cond, then: &[Effect], otherwise: &[Effect], seen: &mut Seen) {
@@ -592,24 +451,6 @@ fn exclusive_lists(lists: &[Vec<Effect>], seen: &mut Seen) {
     seen.returned = joined;
 }
 
-/// CR 111.1, 115.1: token abilities are compiled on the token face, never in
-/// the enclosing routine's register frame; the count and the creator are read.
-fn tokens(k: &gx_ir::tokens::CreateTokens, seen: &mut Seen) {
-    player_ref(k.who, seen);
-    value(&k.count, seen);
-}
-
-/// A continuous effect's recipients and its computed pumps.
-fn continuous(ce: &gx_ir::continuous::Continuous, seen: &mut Seen) {
-    recipient(&ce.on, seen);
-    for ch in &ce.changes {
-        if let gx_ir::change::Change::PumpExpr { power, toughness } = ch {
-            value(power, seen);
-            value(toughness, seen);
-        }
-    }
-}
-
 /// A body run once per player: walked twice when it returns an object, so a
 /// later player's pass sees what an earlier one returned.
 fn for_each_player(body: &[Effect], seen: &mut Seen) {
@@ -617,24 +458,6 @@ fn for_each_player(body: &[Effect], seen: &mut Seen) {
     effects(body, seen);
     if seen.returned != before {
         effects(body, seen);
-    }
-}
-
-/// Every mode a modal-pick effect may pick reads its own targets (CR 700.2).
-fn modal_pick(p: &gx_ir::modal::ModalPick, seen: &mut Seen) {
-    for (_, v) in &p.modal.modes {
-        effects(v, seen);
-    }
-}
-
-/// The players a discard names, and its count.
-fn discard(d: &Discard, seen: &mut Seen) {
-    match d {
-        Discard::Cards { players, count, .. } => {
-            player_set(players, seen);
-            value(count, seen);
-        }
-        Discard::AnyNumber => {}
     }
 }
 

@@ -1,4 +1,4 @@
-//! The end of a game is state (REVIEW F11): the seat header's `winners` byte
+//! The end of a game is state: the seat header's `winners` byte
 //! and `game_over` flag hold `GameOver`'s result (CR 104.2, 104.4a), and
 //! `verify` maps every mutable header byte to the facet that owns it.
 //!
@@ -52,7 +52,7 @@ fn every_mutable_header_byte_has_its_facet() {
     assert_eq!(header_range_facets(62, 2), facet::DEATHTOUCHED, "damaged");
 }
 
-/// REVIEW-main-f7b03ba F8: the slot high-water mark (bytes 56 and 57, 01
+/// The slot high-water mark (bytes 56 and 57, 01
 /// "Slot high-water mark") is the allocating move's, `ZONE`: a restored
 /// mark and a changed one both name the facet, so `verify` sees a write
 /// no event declared and rollback dirties what reads it.

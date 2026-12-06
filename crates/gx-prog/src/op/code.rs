@@ -218,20 +218,15 @@ impl OpGroup {
 /// Opcodes free for ordinary growth once a group's own range is full
 /// (inclusive): the overflow range past its built and planned rows (02
 /// "Planned ops": `IN_SET` 0xA0, `TALLY` 0xA2, `REGENERATE` 0xA4 and
-/// `DESTROY_NO_REGEN` 0xA5, and 0xA6 to 0xAF are taken).
-pub const FREE: (u8, u8) = (0xB0, 0xBF);
+/// `DESTROY_NO_REGEN` 0xA5, and 0xA6 to 0xAF are taken) and the block
+/// 0xC0 to 0xFF, released from the deferred groups (02 "Op set").
+pub const FREE: (u8, u8) = (0xB0, 0xFF);
 
-/// Opcode blocks reserved for the deferred groups of 15 (D23, D24), eight each.
-pub const DEFERRED: [(u8, &str); 8] = [
-    (0xC0, "Stickers and tickets"),
-    (0xC8, "Ante"),
-    (0xD0, "Subgames"),
-    (0xD8, "Planechase"),
-    (0xE0, "Archenemy"),
-    (0xE8, "Attractions and Contraptions"),
-    (0xF0, "Conspiracy and hidden agenda"),
-    (0xF8, "Grand Melee, teams, unassigned"),
-];
+/// Opcode blocks reserved for the deferred groups of 15 (D23, D24), eight each:
+/// none now. The eight groups (stickers and tickets, ante, subgames,
+/// planechase, archenemy, attractions and contraptions, conspiracy and hidden
+/// agenda, grand melee and teams) are pending page 3 of the op word (#2779).
+pub const DEFERRED: [(u8, &str); 0] = [];
 
 /// One row of the op table.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -652,7 +647,15 @@ impl Opcode {
     }
 }
 
-/// Whether `v` is in a block reserved for a deferred group (0xC0 to 0xFF).
+/// Whether `v` is in a block reserved for a deferred group: no byte is, while
+/// [`DEFERRED`] is empty.
 pub const fn is_deferred(v: u8) -> bool {
-    v >= DEFERRED[0].0
+    let mut rest: &[(u8, &str)] = &DEFERRED;
+    while let [(start, _), tail @ ..] = rest {
+        if v >= *start && v - *start < 8 {
+            return true;
+        }
+        rest = tail;
+    }
+    false
 }

@@ -177,6 +177,7 @@ dependencies = [
  "gx-search",
  "gx-state",
  "gx-view",
+ "toml",
 ]
 
 [[package]]

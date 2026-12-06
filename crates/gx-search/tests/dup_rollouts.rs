@@ -57,7 +57,7 @@ mod sim;
 #[path = "dup_rollouts/tree.rs"]
 mod tree;
 
-pub use gx_search::{determinise, sim as libsim, tree as libtree};
+pub use gx_search::{determinise, seat, sim as libsim, tree as libtree};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;

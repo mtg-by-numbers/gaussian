@@ -158,9 +158,15 @@ const fn full_to_bytes(m: &FullMark) -> [u8; FULL_BYTES] {
 }
 
 const fn full_from_bytes(b: &[u8]) -> FullMark {
+    let Some((t, rest)) = b.split_first_chunk::<8>() else {
+        return FullMark::ZERO;
+    };
+    let Some((h, _)) = rest.split_first_chunk::<8>() else {
+        return FullMark::ZERO;
+    };
     FullMark {
-        ring_tail: u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]),
-        chain_hash: u64::from_le_bytes([b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]]),
+        ring_tail: u64::from_le_bytes(*t),
+        chain_hash: u64::from_le_bytes(*h),
     }
 }
 
@@ -417,7 +423,9 @@ impl<const LEN: usize> MarkBuffer<LEN> {
 
     fn set_head(&mut self, h: usize) {
         let b = (h as u32).to_le_bytes();
-        self.bytes[..4].copy_from_slice(&b);
+        if let Some(d) = self.bytes.get_mut(..4) {
+            d.copy_from_slice(&b);
+        }
     }
 
     /// Marks open.
@@ -438,22 +446,29 @@ impl<const LEN: usize> MarkBuffer<LEN> {
 
     /// The open mark at stack `index` (0 is the oldest).
     pub fn mark(&self, index: usize) -> Option<&Mark> {
-        self.marks[..self.open_marks()].get(index)
+        self.marks.get(..self.open_marks())?.get(index)
     }
 
     /// The newest open mark's handle.
     pub fn newest(&self) -> Option<MarkHandle> {
-        let n = self.open_marks();
-        (n > 0).then(|| MarkHandle::new(n - 1, self.marks[n - 1].buffer_at))
+        let i = self.open_marks().checked_sub(1)?;
+        let m = self.marks.get(i)?;
+        Some(MarkHandle::new(i, m.buffer_at))
     }
 
     /// The records' bytes, relative offsets from 0.
     fn rec(&self) -> &[u8] {
-        &self.bytes[CURSOR_BYTES..]
+        self.bytes.get(CURSOR_BYTES..).unwrap_or(&[])
     }
 
     fn rec_mut(&mut self) -> &mut [u8] {
-        &mut self.bytes[CURSOR_BYTES..]
+        self.bytes.get_mut(CURSOR_BYTES..).unwrap_or(&mut [])
+    }
+
+    /// `len` record bytes from record offset `at`, if the buffer holds them.
+    fn rec_span_mut(&mut self, at: usize, len: usize) -> Option<&mut [u8]> {
+        self.bytes
+            .get_mut(CURSOR_BYTES + at..CURSOR_BYTES + at + len)
     }
 
     /// The open savepoint's frame line: control-stack bytes below it are
@@ -482,17 +497,28 @@ impl<const LEN: usize> MarkBuffer<LEN> {
             rec.event.to_le_bytes(),
         );
         let h = [rec.region, rec.len, t[0], t[1], o[0], o[1], e[0], e[1]];
-        self.rec_mut()[at..at + UndoRec::SIZE].copy_from_slice(&h);
+        if let Some(d) = self.rec_span_mut(at, UndoRec::SIZE) {
+            d.copy_from_slice(&h);
+        }
     }
 
     fn read_header(&self, at: usize) -> UndoRec {
-        let r = self.rec();
-        UndoRec {
-            region: r[at],
-            len: r[at + 1],
-            target: u16::from_le_bytes([r[at + 2], r[at + 3]]),
-            offset: u16::from_le_bytes([r[at + 4], r[at + 5]]),
-            event: u16::from_le_bytes([r[at + 6], r[at + 7]]),
+        match self.rec().get(at..at + UndoRec::SIZE) {
+            Some(&[region, len, t0, t1, o0, o1, e0, e1]) => UndoRec {
+                region,
+                len,
+                target: u16::from_le_bytes([t0, t1]),
+                offset: u16::from_le_bytes([o0, o1]),
+                event: u16::from_le_bytes([e0, e1]),
+            },
+            // A header the buffer does not hold names no region: no record.
+            _ => UndoRec {
+                region: u8::MAX,
+                len: 0,
+                target: 0,
+                offset: 0,
+                event: 0,
+            },
         }
     }
 
@@ -525,7 +551,9 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         self.write_header(at, &h);
         for (i, e) in events.iter().enumerate() {
             let p = at + UndoRec::SIZE + i * KEEP_BYTES;
-            self.rec_mut()[p..p + KEEP_BYTES].copy_from_slice(&e.to_bytes());
+            if let Some(d) = self.rec_span_mut(p, KEEP_BYTES) {
+                d.copy_from_slice(&e.to_bytes());
+            }
         }
         self.set_head(at + UndoRec::SIZE + KEEP_BYTES * events.len());
         Ok(true)
@@ -561,10 +589,14 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         };
         self.write_header(at, &h);
         let p = at + UndoRec::SIZE;
-        self.rec_mut()[p..p + pad8(len)].fill(0);
+        if let Some(d) = self.rec_span_mut(p, pad8(len)) {
+            d.fill(0);
+        }
         for (i, w) in words.iter().enumerate() {
             let p = at + UndoRec::SIZE + 2 * i;
-            self.rec_mut()[p..p + 2].copy_from_slice(&w.to_le_bytes());
+            if let Some(d) = self.rec_span_mut(p, 2) {
+                d.copy_from_slice(&w.to_le_bytes());
+            }
         }
         self.set_head(at + UndoRec::SIZE + pad8(len));
         Ok(true)
@@ -587,7 +619,9 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         };
         self.write_header(at, &h);
         let p = at + UndoRec::SIZE;
-        self.rec_mut()[p..p + FULL_BYTES].copy_from_slice(&full_to_bytes(m));
+        if let Some(d) = self.rec_span_mut(p, FULL_BYTES) {
+            d.copy_from_slice(&full_to_bytes(m));
+        }
         self.set_head(at + UndoRec::SIZE + FULL_BYTES);
         Ok(true)
     }
@@ -596,14 +630,14 @@ impl<const LEN: usize> MarkBuffer<LEN> {
     /// offset when it is a [`region::FULL`] record.
     pub fn full_mark(&self, h: MarkHandle) -> Option<FullMark> {
         let i = self.resolve(h).ok()?;
-        let at = self.marks[i].buffer_at as usize;
+        let at = self.marks.get(i)?.buffer_at as usize;
         if at + UndoRec::SIZE + FULL_BYTES > self.head() {
             return None;
         }
         let hd = self.read_header(at);
         // The record must be a whole `FullMark` (REVIEW-220 F6).
         (hd.region == region::FULL && hd.len as usize == FULL_BYTES)
-            .then(|| full_from_bytes(&self.rec()[at + UndoRec::SIZE..]))
+            .then(|| full_from_bytes(self.rec().get(at + UndoRec::SIZE..).unwrap_or(&[])))
     }
 
     /// Copies `src` into this buffer as a fork does (14 "Store slab fork";

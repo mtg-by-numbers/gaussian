@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The site's navigation: its five sections, their groups, every page's short nav title, and
+"""The site's navigation: its six sections, their groups, every page's short nav title, and
 the build checks that keep the menus and pages whole. Standard library only, so the unit tests
 (tools/site/test_nav.py) run without the site's one third-party package.
 
@@ -23,7 +23,7 @@ NAV_MAX = 26
 
 # (key, name) in the top bar's order.
 SECTIONS = [("design", "Design"), ("compliance", "Compliance"), ("roadmap", "Roadmap"),
-            ("articles", "Articles"), ("bench", "Benchmarks")]
+            ("articles", "Articles"), ("bench", "Benchmarks"), ("history", "History")]
 
 # Short nav titles, keyed by the path under docs/. A page not listed uses its `# ` title.
 TITLES = {
@@ -44,7 +44,9 @@ TITLES = {
     "agents/repo-map.md": "Repo map",
     "templates/core-topic.md": "Design doc template",
     "templates/rules-doc.md": "Rules doc template",
-    "reports/README.md": "All reports",
+    "reports/README.md": "Measurements",
+    "history/README.md": "All history",
+    "reports/review-main-870b6c6.md": "Review of main 870b6c6",
     "hld/00-invariants.md": "Invariants",
     "hld/00-decisions.md": "Decisions",
     "hld/00-overview.md": "Overview and modules",
@@ -126,7 +128,7 @@ HLD_GROUPS = [
     ("Landing", ["23", "24"]),
 ]
 # Groups that start closed unless they hold the page being read.
-CLOSED = {"Contributing", "Dev agent feedback"}
+CLOSED = {"Contributing", "Wave audits", "Reviews of main", "Reviews of PRs"}
 
 # Articles: five sections, numbered in this order. The file names keep their old numbers
 # (other pages link them); the menu and the index number them by place.
@@ -286,9 +288,9 @@ def plan(exists, titles, reports):
     design[0].items += [item(r) for r in take(["glossary.md"])]
     contributing = take(["README.md", "agents/README.md", "agents/do-not.md", "agents/repo-map.md"] + [r for r in pages if r.startswith("templates/")])
     design.append(Group("Contributing", [item(r) for r in contributing], closed=True))
-    feedback = [item(r) for r in take(["reports/README.md"])]
-    feedback += [Item(r, report_title(titles.get(r, r))) for r in take(reports)]
-    design.append(Group("Dev agent feedback", feedback, closed=True))
+    # Current measurements stay in Design; reports/ holds nothing else.
+    measured = [item(r) for r in take(["reports/README.md"] + [r for r in pages if r.startswith("reports/")])]
+    design.append(Group("Measurements", measured, closed=True))
 
     rules = [r for r in pages if r.startswith("rules/")]
     compliance = [Group(None, [item(r) for r in take(["compliance.md", "proving.md"])])]
@@ -320,10 +322,20 @@ def plan(exists, titles, reports):
         ["bench/README.md"] + [r for r in pages if r.startswith("bench/")] + ["eval/README.md"]
     )])]
 
+    # History: the wave audits and reviews, apart from the live spec.
+    hist = [Group(None, [item(r) for r in take(["history/README.md"])])]
+    pool = [r for r in reports if r.startswith("history/reports/")]
+    kinds = [("Wave audits", lambda t: "audit" in os.path.basename(t)),
+             ("Reviews of main", lambda t: "review-main" in os.path.basename(t)),
+             ("Reviews of PRs", lambda t: "review-pr" in os.path.basename(t))]
+    for heading, pick in kinds:
+        hist.append(Group(heading, [Item(r, report_title(titles.get(r, r))) for r in take([r for r in pool if pick(r)])],
+                          closed=True))
+
     other = [r for r in pages if r not in placed]
     if other:
         design.append(Group("Other", [item(r) for r in other]))
-    groups = {"design": design, "compliance": compliance, "roadmap": roadmap, "articles": articles, "bench": bench}
+    groups = {"design": design, "compliance": compliance, "roadmap": roadmap, "articles": articles, "bench": bench, "history": hist}
     return [Section(key, name, groups[key]) for key, name in SECTIONS if any(g.items for g in groups[key])]
 
 
@@ -400,6 +412,9 @@ def pages(docs):
             out.append(name)
         elif os.path.isdir(path):
             out += [f"{name}/{f}" for f in sorted(os.listdir(path)) if f.endswith(".md") and os.path.isfile(os.path.join(path, f))]
+            sub = os.path.join(path, "reports")
+            if name == "history" and os.path.isdir(sub):  # the one directory below that is built, not linked
+                out += [f"{name}/reports/{f}" for f in sorted(os.listdir(sub)) if f.endswith(".md")]
     return out
 
 
@@ -409,7 +424,7 @@ def main():
     for rel in pages(root):
         with open(os.path.join(root, rel), encoding="utf-8") as fh:
             titles[rel] = page_title(fh.read(), rel)
-    reports = sorted((r for r in titles if r.startswith("reports/") and not r.endswith("README.md")), reverse=True)
+    reports = sorted((r for r in titles if r.startswith("history/reports/")), reverse=True)
     sections = plan(lambda r: r in titles, titles, reports)
     for s in sections:
         print(s.name)

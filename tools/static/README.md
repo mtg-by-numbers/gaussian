@@ -17,12 +17,15 @@ Lanes also run the cheap ones from [`../orch/preflight.sh`](../orch/preflight.sh
 | `workflows.py` | hard | a workflow that does not parse, or a job with no `timeout-minutes: 10` |
 | `no_alloc.sh` | hard | `alloc` or `std` in any core crate's `src/`, not only `lib.rs` |
 | `typebits.py` | hard | a card-type bit constant copied by hand instead of imported from `gx_compile::layout::types` |
+| `review_cites.py` | hard | a comment or doc that cites a review document that is not in the tree (#573); a one-sided KNOWN list holds the sites an open slice still removes |
 | `bazel_test_data.py` | hard | a test source, or a data file it reads, that its Bazel target cannot see |
 | [`../build/tests/census_data_test.py`](../build/tests/census_data_test.py) | hard | a test that reads the shared lowered table and is not named in its crate's `gx_tests(census_data = [...])` |
+| `version_literals.py` | hard (as `test_version_literals.py`, run by the `pytests` step) | a test that restates a version literal: `assert_eq!(<path>::VERSION, "<name>/<n>")` or `assert_eq!(<expr>.version, "<name>/<n>")` (#2741) |
 | `ratchet.py` | ratchet | one more function over `clippy.toml`'s thresholds, a new panic lint in core, a file over 800 lines, an unused dependency |
 | `test_times.py` | hard on the pull request, report in the merge group | a test that timed out, or took over 60% of its Bazel timeout |
 | `mutants_report.py` | report | summarises a `cargo-mutants` run for `report.sh` |
 | `report.sh` | report | coverage, mutants, advisories: prints, never fails (the `report` workflow) |
+| `headroom.py` | report | lists the `.rs` files within 50 lines of the 750-line cap, and those over it (`--cap`, `--margin`, `--json`); also `report.sh headroom` |
 | `fixtures.sh` | hard | proves each check above can fail, over `fixtures/` |
 | `tools.sh` | — | fetches the pinned shellcheck, cargo-deny and cargo-machete |
 

@@ -4,7 +4,7 @@
 //! Activated and triggered abilities alike; `PopStack` releases the reference
 //! and `CopyStack` takes one more (CR 707.10).
 //!
-//! All validation and journal saves happen before the first store write (F4).
+//! All validation and journal saves happen before the first store write.
 
 use super::lki::lki_ref;
 use super::*;
@@ -55,7 +55,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if lki_ref(row as u16) > LKI_MASK {
             return Err(bad);
         }
-        // Journal everything first (all or nothing, REVIEW-main F4).
+        // Journal everything first (all or nothing).
         let mut spills = Spills::EMPTY;
         self.spills_save(&mut spills, Some((row, fresh)), facts, ev.batch)?;
         self.lki_save(row, fresh, ev.batch)?;

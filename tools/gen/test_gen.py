@@ -128,17 +128,19 @@ class Events(unittest.TestCase):
         self.assertTrue(all(0 <= o < 128 for o in ords))
         ordinary = [k["ordinal"] for k in self.ev["kind"] if not k.get("deferred")]
         self.assertLessEqual(len(ordinary), self.ev["row"]["max_used"])
-        self.assertTrue(all(o < self.ev["row"]["reserved_from"] for o in ordinary))
-        self.assertTrue(all(k.get("deferred") for k in self.ev["kind"] if k["ordinal"] >= 96))
+        row = self.ev["row"]
+        self.assertTrue(all(o < row["reserved_from"] or row["ordinary_from"] <= o <= row["ordinary_to"] for o in ordinary))
+        self.assertTrue(all(k.get("deferred") for k in self.ev["kind"] if 96 <= k["ordinal"] < row["ordinary_from"] or k["ordinal"] > row["ordinary_to"]))
         self.assertLessEqual(len(self.fa["facet"]), 64)
         self.assertLessEqual(len(self.cf["field"]), 16)
 
     def test_ordinary_kind_limit_fails_when_broken(self):
-        # D24 and 03: at most 96 ordinary kinds, all below 96. The live spec passes;
+        # D24 and 03: at most 112 ordinary kinds, each below 96 or in 104 to 119. The live spec passes;
         # a 97th ordinary kind, or an ordinary kind at a reserved ordinal, fails.
         row = self.ev["row"]
         events.check_kinds(self.ev["kind"], row)
-        free = sorted(set(range(row["reserved_from"])) - {k["ordinal"] for k in self.ev["kind"]})
+        allowed = set(range(row["reserved_from"])) | set(range(row["ordinary_from"], row["ordinary_to"] + 1))
+        free = sorted(allowed - {k["ordinal"] for k in self.ev["kind"]})
         ordinary = [k for k in self.ev["kind"] if not k.get("deferred")]
         extra = [dict(name=f"X{o}", ordinal=o) for o in free]
         over = ordinary + extra + [dict(name="Y", ordinal=200 + i) for i in range(row["max_used"] + 1 - len(ordinary) - len(extra))]
@@ -146,10 +148,10 @@ class Events(unittest.TestCase):
         with self.assertRaises(SystemExit):
             events.check_kinds(over, row)
         with self.assertRaises(SystemExit):
-            events.check_kinds(ordinary + [dict(name="Z", ordinal=row["reserved_from"])], row)
+            events.check_kinds(ordinary + [dict(name="Z", ordinal=row["ordinary_to"] + 1)], row)
         text = events.generate(SPEC)[events.OUT]
-        self.assertIn("assert!((USED & !DEFERRED).count_ones() <= 96", text)
-        self.assertIn("assert!((USED & !DEFERRED) >> 96 == 0", text)
+        self.assertIn("assert!((USED & !DEFERRED).count_ones() <= 112", text)
+        self.assertIn("assert!(((USED & !DEFERRED) >> 96) & !(0xffffu128 << 8) == 0", text)
 
     def test_payload_widths_match_the_event_row(self):
         row = layouts.load_toml(os.path.join(SPECS, "03-event.toml"))["record"]

@@ -49,9 +49,11 @@ fn record(rec: &[u8], at: usize) -> Option<(UndoRec, Option<&[u8]>, usize)> {
 
 impl Redeal {
     /// Reads the root's open undo records in place and refuses when a record
-    /// saved a byte of the identity unit of a slot hidden from `seat`, or the
-    /// prior value of a linked-ability record whose owner is hidden: the
-    /// records a rollback to the section's start would restore. An unreadable
+    /// saved a byte of the identity unit of a slot hidden from `seat`, or a
+    /// linked-ability record whose owner is hidden (whatever its saved value,
+    /// which is never read): the records a rollback to the section's start
+    /// would restore. The answer reads record headers and link owners only,
+    /// so it is a function of what the seat may know. An unreadable
     /// record section is refused too, as that rollback refuses it. The mark
     /// section itself is left alone: a world may roll back a guard savepoint
     /// the root holds open. No open records is `Ok`.
@@ -86,12 +88,14 @@ impl Redeal {
                             .any(|&(at, w)| off < at + w && at < off + len)
                 }
                 region::POOLS if hd.target == pool::LINKS => {
-                    // owner u32 at 0, link u16 at 4, value u16 at 6.
+                    // owner u32 at 0, link u16 at 4, value u16 at 6. The
+                    // owner is structure the seat sees (redact keeps it); the
+                    // saved value is a hidden owner's, so it is never read:
+                    // the refusal is a function of what the seat may know.
                     let owner = prior
                         .get(..2)
                         .map_or(0, |b| usize::from(u16::from_le_bytes([b[0], b[1]])));
-                    let value = prior.get(6..8).is_some_and(|b| b != [0, 0]);
-                    value && hidden_slot(owner)
+                    owner != 0 && hidden_slot(owner)
                 }
                 _ => false,
             };

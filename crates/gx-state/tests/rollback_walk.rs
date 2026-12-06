@@ -1,5 +1,5 @@
 //! The undo-mark rollback reads each record header once (CR 734.1; 03 "Undo
-//! marks", F38): the fused counting walk gives the same restores, keeps, kept
+//! marks"): the fused counting walk gives the same restores, keeps, kept
 //! orders, mark state and errors as the four-walk reference below, which is
 //! the rollback as it stood before the walks were fused.
 

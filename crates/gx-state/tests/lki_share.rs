@@ -1,7 +1,7 @@
 //! LKI rows held by pending triggers (CR 603.10a, 608.2h; D17): a
-//! self-triggering look-back trigger frees its row when put (REVIEW-main
-//! F1), and pending records that name the same departed object share one
-//! row by reference count, so the sizing wipe (01's ledger, `trigger_wipe4`)
+//! self-triggering look-back trigger frees its row when put, and pending
+//! records that name the same departed object share one row by reference
+//! count, so the sizing wipe (01's ledger, `trigger_wipe4`)
 //! needs one row per departed object, not one per pending record.
 
 gx_alloc::install!();
@@ -73,7 +73,7 @@ fn put(row: u32) -> Event {
         .with_cause(trig_put::PUT)
 }
 
-/// REVIEW-main F1 (CR 603.10a, D17): "when this dies" pends with the
+/// (CR 603.10a, D17): "when this dies" pends with the
 /// subject's row serving as the source's too; putting it frees that row.
 /// Before the fix the row kept one holder forever and the 96-row table
 /// stalled after 96 such triggers.
@@ -170,7 +170,7 @@ fn the_sizing_wipe_fits_the_lki_rows() {
     assert_eq!(taken(&g.lki_free), lki0);
 }
 
-/// REVIEW-main F4 (CR 603.7, D17): a delayed record naming an LKI row holds a
+/// (CR 603.7, D17): a delayed record naming an LKI row holds a
 /// reference to it. Putting the pending trigger that took the row keeps it
 /// for the delayed record; the record's `DelayedEnd` frees it. Before the fix
 /// `DelayedAdd` took no reference, so the put freed the row the record still

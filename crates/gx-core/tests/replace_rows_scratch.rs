@@ -82,30 +82,30 @@ fn store_hash(g: &St) -> u64 {
 }
 
 /// (a) `Scratch<4, 640>` and `Scratch<8, 1280>` hold `repl_ev` and
-/// `repl_applied` right after `zeta` (10,304 B total) and match the updated
+/// `repl_applied` right after `zeta` (21,504 B total) and match the updated
 /// ledger totals.
 #[test]
 fn scratch_repl_region_size_and_offsets() {
     assert_eq!(REPL_ROWS, MAX_ROWS);
-    assert_eq!(REPL_ROWS, 184);
+    assert_eq!(REPL_ROWS, 384);
     assert_eq!(REPL_SET_WORDS, 5);
-    assert_eq!(size_of::<[Event; REPL_ROWS]>(), 2_944);
-    assert_eq!(size_of::<[[u64; REPL_SET_WORDS]; REPL_ROWS]>(), 7_360);
-    assert_eq!(size_of::<Scratch<4, 640>>(), 155_224);
-    assert_eq!(size_of::<Scratch<8, 1280>>(), 293_344);
+    assert_eq!(size_of::<[Event; REPL_ROWS]>(), 6_144);
+    assert_eq!(size_of::<[[u64; REPL_SET_WORDS]; REPL_ROWS]>(), 15_360);
+    assert_eq!(size_of::<Scratch<4, 640>>(), 166_424);
+    assert_eq!(size_of::<Scratch<8, 1280>>(), 304_544);
 
     let z_size = size_of::<[[u16; 64]; 5]>();
     let off4_ev = offset_of!(scratch::n4::Scratch, repl_ev);
     let off4_app = offset_of!(scratch::n4::Scratch, repl_applied);
     assert_eq!(off4_ev, offset_of!(scratch::n4::Scratch, zeta) + z_size);
-    assert_eq!(off4_app, off4_ev + 2_944);
-    assert_eq!(size_of::<scratch::n4::Scratch>() - off4_ev, 10_304);
+    assert_eq!(off4_app, off4_ev + 6_144);
+    assert_eq!(size_of::<scratch::n4::Scratch>() - off4_ev, 21_504);
 
     let off8_ev = offset_of!(scratch::n8::Scratch, repl_ev);
     let off8_app = offset_of!(scratch::n8::Scratch, repl_applied);
     assert_eq!(off8_ev, offset_of!(scratch::n8::Scratch, zeta) + z_size);
-    assert_eq!(off8_app, off8_ev + 2_944);
-    assert_eq!(size_of::<scratch::n8::Scratch>() - off8_ev, 10_304);
+    assert_eq!(off8_app, off8_ev + 6_144);
+    assert_eq!(size_of::<scratch::n8::Scratch>() - off8_ev, 21_504);
 }
 
 /// (b) Behavioural: a batch of 3 damage rows with a contested/optional shield
@@ -419,6 +419,20 @@ fn apnap_in_place_sort_matches_copy_sort() {
         }
         pcx.work.put_repl(rows.into_buf());
     }
+}
+
+/// #1994: a four-seat Commander combat stalled at 225 staged rows against 184.
+/// The buffer holds that batch and the peak measured since, with room over.
+#[test]
+fn a_225_row_batch_stages_without_a_stall() {
+    let mut x = Box::new(scratch::n4::Scratch::ZERO);
+    let mut wp = x.work();
+    let mut rows = Rows::over(wp.take_repl().expect("repl buffer present"));
+    for i in 0..225 {
+        assert_eq!(rows.push(Event::ZERO), Ok(()), "row {i}");
+    }
+    assert_eq!(rows.n, 225);
+    wp.put_repl(rows.into_buf());
 }
 
 /// (d) Nested `take_repl` on `WorkParts` returns `None`, and putting the

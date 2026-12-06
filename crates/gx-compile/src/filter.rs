@@ -181,12 +181,14 @@ fn cmp_code(c: Cmp) -> u8 {
 }
 
 /// The residual atom kind of a compared property.
-fn prop_atom(p: Prop) -> u8 {
-    match p {
+fn prop_atom(p: Prop) -> Result<u8, Refusal> {
+    Ok(match p {
         Prop::Power => atom::POWER,
         Prop::Toughness => atom::TOUGHNESS,
         Prop::ManaValue => atom::MANA_VALUE,
-    }
+        // No filter atom reads a colour count (CR 105.2): a routine `GET` does.
+        Prop::ColorCount => return Err("engine:colour count filter".into()),
+    })
 }
 
 fn relation_patch(r: Relation, owner: bool, neg: bool) -> u8 {
@@ -296,7 +298,7 @@ fn literal(
         Filter::Controller(r) => Lit::Patch(relation_patch(*r, false, neg)),
         Filter::Owner(r) => Lit::Patch(relation_patch(*r, true, neg)),
         Filter::Compare(p, c, Value::Fixed(n)) => {
-            let k = prop_atom(*p);
+            let k = prop_atom(*p)?;
             let c = if neg { invert(*c) } else { *c };
             let v = i16::try_from(*n).map_err(|_| "compile:filter constant".to_owned())?;
             Lit::Atom(k, cmp_code(c), v)
@@ -306,7 +308,7 @@ fn literal(
         Filter::Compare(p, c, v) => {
             let c = if neg { invert(*c) } else { *c };
             let (flag, k) = operand::place(v, site, table, sx)?;
-            Lit::Atom(prop_atom(*p), cmp_code(c) | flag, k)
+            Lit::Atom(prop_atom(*p)?, cmp_code(c) | flag, k)
         }
         // CR 205.3: a residual atom on the subtype's program id.
         Filter::Subtype(s) => {

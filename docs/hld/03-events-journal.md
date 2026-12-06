@@ -2,12 +2,12 @@
 
 Every write to the store is one 16-byte event passed to `emit`, which journals it, folds it and dirties what it wrote. This page is the single event catalogue and owns the four-phase batch contract.
 
-<div class="stats"><div class="stat"><span class="stat-q">Event kinds in use</span><span class="stat-v">81</span><span class="stat-u">each with its write-set</span></div><div class="stat"><span class="stat-q">Event size</span><span class="stat-v">16</span><span class="stat-u">bytes</span></div><div class="stat"><span class="stat-q">Ordinary kinds, at most</span><span class="stat-v">96</span><span class="stat-u">96 to 127 reserved</span></div><div class="stat"><span class="stat-q">Batch phases</span><span class="stat-v">4</span><span class="stat-u">one contract for every write</span></div></div>
+<div class="stats"><div class="stat"><span class="stat-q">Event kinds in use</span><span class="stat-v">81</span><span class="stat-u">each with its write-set</span></div><div class="stat"><span class="stat-q">Event size</span><span class="stat-v">16</span><span class="stat-u">bytes</span></div><div class="stat"><span class="stat-q">Ordinary kinds, at most</span><span class="stat-v">112</span><span class="stat-u">96 to 103 and 120 to 127 reserved</span></div><div class="stat"><span class="stat-q">Batch phases</span><span class="stat-v">4</span><span class="stat-u">one contract for every write</span></div></div>
 
 Every write to the store is one 16-byte **event** passed to `emit`. This page
 is the single event catalogue: 82 ordinary kinds in use (measured at `43dd21fb`, `event_catalogue`), each with its payload and
-its static **write-set**. A kind is a u8 and a kind mask a u128; at most 96
-ordinary kinds are used and 96 to 127 are reserved for deferred mechanics, each
+its static **write-set**. A kind is a u8 and a kind mask a u128; at most 112
+ordinary kinds are used (ordinals 0 to 95 and 104 to 119) and 96 to 103 and 120 to 127 are reserved for deferred mechanics, each
 assigned by a landing plan in [15](15-everything-in.md) (D23, D24).
 **Planned (D5, D24, owner 12-06):** ordinary kinds may also use 104 to 119 (the deferred groups
 keep 96 to 103 and 120 to 127), and **internal kinds** at 128 to 255 hold journal records that no
@@ -122,7 +122,7 @@ before the write, after-write probes the state after it ([08](08-triggers.md)).
 | Mutation door | one `emit` in `gx-state::event`; folds are private to it | direct field writes with notification events (Forge, XMage, phase.rs) | A missing write-set is a compile error, not a stale view; gorge's [`events.Apply`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/apply.go#L155) proves one door holds in a full engine. |
 | Who probes | `act` in `gx-core`: replace, emit, observe (D4) | probe inside `emit` and suspend it | A suspended `emit` would resume mid-fold; restarting the op at its pc keeps `emit` a straight line. |
 | Event size | 16 bytes fixed, variable payload staged in `Scratch` | an enum of arbitrary size (phase.rs [`GameEvent`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/events.rs#L985)) | Fixed rows journal and hash with no allocation; a shuffle's order is staged in `Scratch` (D2) in phase 3, just before its emit, so no staged payload crosses a decision. |
-| Kind count | a u8 kind, a u128 kind mask; at most 96 ordinary kinds used, 96 to 127 reserved for deferred mechanics (D24) | a u64 mask of 64 kinds; an open enum | One AND still tests a mask; 32 reserved ordinals let a deferred rule land without renumbering ([15](15-everything-in.md)). |
+| Kind count | a u8 kind, a u128 kind mask; at most 112 ordinary kinds used (0 to 95, 104 to 119), 96 to 103 and 120 to 127 reserved for deferred mechanics (D24) | a u64 mask of 64 kinds; an open enum | One AND still tests a mask; 16 reserved ordinals let a deferred rule land without renumbering ([15](15-everything-in.md)). |
 | Bucket key | (kind, qualifier): `ZoneMove` splits into zone-move classes by from-zone, to-zone and cause; other kinds use the kind alone | one bucket per kind | Dies, enters, exile and draw listeners would otherwise share one hot `ZoneMove` bucket (D5). |
 | Kind numbering | `#[repr(u8)]`, append-only, ordinals frozen by a test | renumbering per release | Logs and chain hashes stay valid across versions; gorge does the same ([`Kind`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/event.go#L48)). |
 | Keyword actions | `ZoneMove` with a `cause` for moves; own kinds for state changes; one `Act` kind with an action id for notifications that write nothing else | one kind per keyword action | Keeps the catalogue well under 96; "dies" and "leaves" triggers match one zone-move class with a cause mask. |
@@ -309,7 +309,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 92 | effect | `GroupLki` | a payload offset of the staged 36-word `Lki` image, b stack triggered ability `ObjRef` (when cause bit 0 is 1), c pending record (when cause bit 0 is 0), cause bit 0 pending or stack and bit 1 when the member's facts word (4 u16 words, D-ARCH1) follows the image | `PENDING`, `STACK`, `LKI` | 608.2h: snapshots a departing live member of a pending or stack triggered ability's event group into an `Lki` row and swaps its `targets`-pool slot to `(lki_row, 0)` |
 | 93 | effect | `SourceLki` | a payload offset of the staged 36-word `Lki` image (`old` is the departing source's live `ObjRef`), b the stack ability `ObjRef`, cause bit 0 when the source's facts word (4 u16 words, D-ARCH1) follows the image | `STACK`, `LKI` | 113.7a, 608.2h: a stack ability whose source leaves its zone takes a reference on the source's `Lki` row (shared by equal image, D17) and stores row + 1 in `cast_flags` bits 0 to 12; activated and triggered alike |
 | 94 | combat | `ReselectAttack` | a attacker, b new target (a seat index, or a planeswalker's or battle's `ObjRef`), c a permanent target's layer-2 controller + 1 (0: the store's) | `COMBAT` | 508.7a: rewrites one attacker row's `target`; `declared_target`, the header's `attacked_seats` and every history tally stay (the creature did not attack again); `defending` gains the new defender (506.2, 802.2) and an attacked planeswalker or battle gets its `ATTACKED` row |
-| 95 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
+| 95 to 95 | none | free | | | ordinary growth; the ordinal test fails a 113th kind |
 | 96 | deferred | `StickerPut` | a obj, c sticker record | `STICKERS` | reserved for Stickers (123.3, 123.3d), [15](15-everything-in.md) |
 | 97 | deferred | `StickerRemove` | c sticker record | `STICKERS` | reserved for Stickers (123.5) |
 | 98 | deferred | `OwnerChange` | a obj, seat | `OWNER`, `CHARS_BASE` | reserved for Ante (407.4, 800.4n) |
@@ -318,7 +318,8 @@ effect, type loss (the combat check), phasing and regeneration.
 | 101 | deferred | `SubgameEnd` | b winner mask | `NEST`, `CONTROL` | reserved for Subgames (730.1a, 730.5) |
 | 102 | deferred | `MarkerPass` | seat from, b seat to | `MARKERS` | reserved for Grand Melee (807.4c, 807.4d) |
 | 103 | deferred | `MarkerDrop` | b seat | `MARKERS` | reserved for Grand Melee (807.4e, 807.4g) |
-| 104 to 127 | none | reserved, free | | | slack for a deferred group; claimed only by amending [15](15-everything-in.md) (D23, D24) |
+| 104 to 119 | none | free | | | ordinary growth (D24 amended) |
+| 120 to 127 | none | reserved, free | | | slack for a deferred group; claimed only by amending [15](15-everything-in.md) (D23, D24) |
 
 </details>
 
@@ -345,7 +346,7 @@ probe on `Draw`, not an event.
 
 A new notification takes an `Act` action id and a new move takes a `ZoneMove`
 cause, so a free ordinal is spent only on a new kind of state, and a reserved
-one only by a landing plan. Rows 96 to 103 are **reserved-for-deferred**: their
+one only by a landing plan. Rows 96 to 103 are **reserved-for-deferred** (so are 120 to 127, with no row yet): their
 names, payloads and write-sets are fixed now so the ordinal test freezes them,
 but no routine emits them until the group's landing in
 [15](15-everything-in.md).
@@ -877,7 +878,7 @@ such a change is detected with high probability, not with certainty.
 
 - Every fold writes only `WRITES[kind]` (verify: shadow compare of untouched facets).
 - For every kind, `ZONE` in `WRITES[kind]` implies `INCARNATION` in it (CR 400.7; a const test over the table). `Shuffle` is the one kind with `INCARNATION` and no `ZONE`.
-- At most 96 ordinary kinds (every kind outside 96 to 127 counts); the ordinal test fails a renumbering, a 97th kind, or a kind at 96 to 127 that no landing plan in [15](15-everything-in.md) names.
+- At most 112 ordinary kinds (every kind outside 96 to 103 and 120 to 127 counts); the ordinal test fails a renumbering, a 113th kind, or a kind at 96 to 103 or 120 to 127 that no landing plan in [15](15-everything-in.md) names.
 - Rollback to a mark gives a store byte-identical to the one at the mark (verify compares with a fork taken at the mark); `derived` differs only by higher generations.
 - Every event of one batch carries the same batch id; the batch's look-back probes all run before its first fold, and its after-write probes after its last.
 - `Scratch` holds no staged row, match or LKI copy when `step()` returns a decision; a staged batch at a decision is in a `Replace` frame.
@@ -901,7 +902,7 @@ such a change is detected with high probability, not with certainty.
 | An event targets a stale ObjRef | 400.7 | `act` drops it before `emit`; the op reports "did nothing" for 609.3 |
 | Mark buffer full in a long cast | 734.1 | capacity stall `CapacityExceeded{undo}`, counted; the size is measured at G0 |
 | Tape runs out, or kind, bound or purpose differs on replay | none | replay stops with `Divergence{event index, expected, got}` |
-| New kind inserted mid-enum, a 97th kind, or an unplanned reserved ordinal | none | ordinal test fails the build |
+| New kind inserted mid-enum, a 113th kind, or an unplanned reserved ordinal | none | ordinal test fails the build |
 | A staged batch too large for the control stack at a replacement choice | 616.1 | capacity stall, counted; [04](04-control-stack.md) sizes the stack |
 | Mandatory loop | 104.4b, 733.4 | detected by `control::game`; see [04](04-control-stack.md) |
 

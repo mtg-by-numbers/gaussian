@@ -1,6 +1,6 @@
 //! Turning a permanent face up or face down gives it a new timestamp (CR
 //! 613.7f), and turning a flipped flip card face up keeps its flipped face
-//! (CR 110.5, 710.1a): REVIEW-main-f7b03ba F9. Every emit is armed and
+//! (CR 110.5, 710.1a). Every emit is armed and
 //! checked against its kind's write-set (03 verify); rollback restores the
 //! stamps byte for byte (D6).
 

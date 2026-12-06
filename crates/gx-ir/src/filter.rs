@@ -199,6 +199,9 @@ pub enum Prop {
     Toughness,
     /// Mana value.
     ManaValue,
+    /// How many colours the object is (CR 105.2, 202.2): 0 for a colourless
+    /// one (CR 105.2c).
+    ColorCount,
 }
 
 /// A filter over objects: the parser's boolean algebra (CR 109.2, 115.1).

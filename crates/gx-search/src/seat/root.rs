@@ -8,7 +8,7 @@
 //! [`SeatRoot::of`] forks the true root once and leaves in its own buffers only
 //! what searching seat `seat` may know, plus the list knowledge [`Lists`] names:
 //! - **refused** as a world is: an open undo record holds a hidden slot's
-//!   identity, or a hidden owner's link value ([`Redeal::check_marks`]);
+//!   identity, or a hidden owner's link record ([`Redeal::check_marks`]);
 //! - **status**: every slot hidden from `seat` keeps the public status bits
 //!   only (`seat_view::PUBLIC_STATUS`, the rule of `gx-blob::redact`);
 //! - **frames**: the bit of every hidden slot in a `Choose` frame's picks and
@@ -29,8 +29,28 @@
 //! bits, hidden links and the generator. The multiset itself is kept on
 //! purpose: [`Lists::Exact`] is the knowledge every search has today, named.
 //!
-//! Not cleared: the saved bytes of open undo records (a world may roll back a
-//! guard savepoint the root holds open), and the LKI records.
+//! A search reads the true root through this module only: `Truth`, the
+//! root's store and `derived` inside [`Root`](crate::sim::Root), has fields
+//! no other module can name, and `SeatRoot::of_root` is their one reader,
+//! once per search. A refused root is still fenced whole, so the base answer
+//! the search falls back to is read from a copy of it
+//! ([`SeatRoot::dealable`] is `false`, and every world of it is refused).
+//!
+//! Kept as they are, each for a reason:
+//! - the saved bytes of open undo records: a world may roll back a guard
+//!   savepoint the root holds open, and the rollback must restore a whole
+//!   store, so they are not zeroed as a seat blob's are (12 "Redact"). The
+//!   records that would put hidden knowledge back are refused instead, from
+//!   their headers and link owners ([`Redeal::check_marks`]). Over the 6,603
+//!   seat roots of `pair --candidate search-tree-25 --field hbot --seeds
+//!   1..4`, 191 held open records, in the seat, header (never the generator's
+//!   bytes), order, pool and control regions only: none saved a hidden slot
+//!   or a hidden owner's link;
+//! - the LKI records: images of objects as they left a zone (CR 608.2h,
+//!   603.10), on which 12 "Redact" states no rule. Over the same seat roots,
+//!   56 held LKI rows, none imaged from or into a hand or a library and none
+//!   of an object hidden from the seat now. A rule for them is a change to 12
+//!   first.
 //!
 //! Cost: one fork, one walk of the slots, of the frames and of the links, one
 //! sort per owner's hidden run, and one pull of the rows the sort dirtied.
@@ -45,7 +65,9 @@ use gx_state::store::n4 as lay;
 use gx_view::derive::{self, DeriveError, Program, ViewId};
 use gx_view::seat_view::{self, PUBLIC_STATUS};
 
+use crate::clair::Sight;
 use crate::determinise::{Dv, Redeal, Refused, St};
+use crate::sim::Root;
 
 /// What a seat root keeps of each owner's hidden cards (owner decision Q1: a
 /// table setting, seat-overridable).
@@ -110,6 +132,22 @@ const PULLED: [ViewId; 5] = [
     ViewId::SbaCand,
 ];
 
+/// The true root a driver hands a search, inside its [`Root`]: the live
+/// store and its `derived`. Its fields are private to this module, so the
+/// seat root is the one reader of the true store a search has.
+#[derive(Clone, Copy)]
+pub(crate) struct Truth<'a> {
+    g: &'a St,
+    d: &'a Dv,
+}
+
+impl<'a> Truth<'a> {
+    /// The true root (`g`, `d`), for [`Root::new`].
+    pub(crate) const fn new(g: &'a St, d: &'a Dv) -> Self {
+        Self { g, d }
+    }
+}
+
 /// A seat root: a store and `derived` holding what one seat may know.
 pub struct SeatRoot {
     g: Box<St>,
@@ -117,6 +155,7 @@ pub struct SeatRoot {
     re: Redeal,
     seat: u8,
     lists: Lists,
+    dealable: bool,
 }
 
 impl Default for SeatRoot {
@@ -134,6 +173,7 @@ impl SeatRoot {
             re: Redeal::new(),
             seat: 0,
             lists: Lists::Exact,
+            dealable: false,
         }
     }
 
@@ -157,10 +197,40 @@ impl SeatRoot {
         self.lists
     }
 
+    /// Whether worlds may be dealt from this root: the last [`Self::of`]
+    /// returned `Ok`. A search deals none from a root that is not.
+    pub fn dealable(&self) -> bool {
+        self.dealable
+    }
+
+    /// Makes this the seat root a search of `root` reads, for the root's
+    /// answering seat with exact lists ([`Self::of`]). A clairvoyant `sight`
+    /// (`crate::clair`, research only) knows what the seat may not, by name:
+    /// its seat root is the true root, copied whole, and its worlds are dealt
+    /// by the sight as before.
+    pub(crate) fn of_root(
+        &mut self,
+        root: &Root<'_>,
+        sight: Sight,
+        x: &mut Scratch,
+    ) -> Result<Fenced, Unmade> {
+        let Truth { g, d } = root.truth;
+        if sight != Sight::Masked {
+            n4::fork(g, d, &mut self.g, &mut self.d);
+            self.seat = root.answerer();
+            self.lists = Lists::Exact;
+            self.dealable = true;
+            return Ok(Fenced::default());
+        }
+        self.of((g, d), root.answerer(), Lists::Exact, &root.program, x)
+    }
+
     /// Makes this the seat root of the true root (`g`, `d`) for `seat`, with
     /// list knowledge `lists`. The root's `derived` must be current for its
-    /// store, as [`Redeal::world`] asks. On `Err` the buffers hold a half-made
-    /// root: do not read them.
+    /// store, as [`Redeal::world`] asks. A root refused as a world is
+    /// ([`Unmade::Refused`]) is still fenced whole, so a copy of it may be
+    /// read, but no world may be dealt from it ([`Self::dealable`]); after
+    /// [`Unmade::Pull`] the buffers hold a half-made root: do not read them.
     pub fn of<P: Program>(
         &mut self,
         (g, d): (&St, &Dv),
@@ -171,9 +241,10 @@ impl SeatRoot {
     ) -> Result<Fenced, Unmade> {
         self.seat = seat;
         self.lists = lists;
+        self.dealable = false;
         let (sg, sd) = (&mut *self.g, &mut *self.d);
         n4::fork(g, d, sg, sd);
-        self.re.check_marks(sg, seat).map_err(Unmade::Refused)?;
+        let refused = self.re.check_marks(sg, seat).err();
         let status_cleared = clear_status(sg, sd, seat);
         let frame_bits =
             seat_view::redact_frames(&mut sg.frames, &sg.control, &sg.slots, seat, lay::N) as u32;
@@ -194,6 +265,10 @@ impl SeatRoot {
         for v in PULLED {
             derive::pull(sg, sd, book, x, v).map_err(Unmade::Pull)?;
         }
+        if let Some(why) = refused {
+            return Err(Unmade::Refused(why));
+        }
+        self.dealable = true;
         Ok(Fenced {
             hidden,
             moved,

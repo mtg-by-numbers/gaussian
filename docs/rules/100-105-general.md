@@ -114,7 +114,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 104.5 | Losers and draws leave the game | `gx-core::control::game` departure | `frame` | follows |
 | 104.6 | Restarting the game | `gx-core::control::game` `Restart` | `frame` | follows |
 | 105 | Group title | none | `definition` | none |
-| 105.1-105.2c | Five colours; monocoloured, multicoloured, colourless | `gx-prog::table` colour bits in the signature | `table` | follows |
+| 105.1-105.2c | Five colours; monocoloured, multicoloured, colourless | `gx-prog::table` colour bits in the signature; an object's number of colours is `GET #COLOR_COUNT` (`Prop::ColorCount`, lowered for "that spell's colors" in `gx-front::lower::arith`, read in `gx-core::exec::each::colour_count`; real-card scenario `scenarios/105/a-real-cast-trigger-counts-the-spells-colours.scn`, engine point `ColourCountOne`) | `table` | follows |
 | 105.3 | Effects change colour | `gx-view::ce` layer 5 | `view` | follows |
 | 105.4 | Choosing a colour: one of five | `gx-core::control::choose` | `decision` | follows |
 | 105.5 | Colour pairs | `gx-prog::table` the ten pairs | `table` | unknown: not reached; gx n/a: definition; no lowered effect names a colour pair |

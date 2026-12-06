@@ -1,6 +1,6 @@
 //! LKI rows held by reference count (D17, CR 608.2h): a pending row's
-//! and, once `TriggerPut` hands them over, a triggered ability object's
-//! (REVIEW-main-c078104 F14); `PopStack` releases the object's.
+//! and, once `TriggerPut` hands them over, a triggered ability object's;
+//! `PopStack` releases the object's.
 
 use super::*;
 use crate::event::push_ability::{ACTIVATED, LKI_MASK};
@@ -234,7 +234,7 @@ impl<B: MarkOps> Regions<'_, B> {
             return Ok((ObjRef::NONE, Touched::default()));
         }
         let (lki_row, fresh) = self.lki_find(&img, None).ok_or(full(1))?;
-        // Journal everything first (all or nothing, REVIEW-main F4).
+        // Journal everything first (all or nothing).
         let mut spills = Spills::EMPTY;
         self.spills_save(&mut spills, Some((lki_row, fresh)), facts, ev.batch)?;
         self.lki_save(lki_row, fresh, ev.batch)?;

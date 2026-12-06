@@ -2,7 +2,7 @@
 //! stack objects and nested replacements (CR 400.7f, 616.1g), and (rules
 //! sub-orch run 31) rebound's exile and upkeep cast (CR 702.88a, 702.88b), and
 //! (run 35) a payment scaled by a count (CR 702.24a), and (run 37) a departed
-//! explorer's last known controller (CR 701.44c). A variant is a
+//! explorer's last known controller (CR 701.44c), and (M1+ run 10) an object's colour count (CR 105.2b). A variant is a
 //! one-line wrong branch behind `gx_state::mutant::on("name")`; `CoreEngine`
 //! turns the `POINTS` name on for each engine call (docs/hld/16-scenarios.md,
 //! "Engine points"). Compiled in a debug build only.
@@ -38,6 +38,9 @@ group! {
     /// that controlled it, so revolt never holds (wrong, CR 701.8a: the
     /// destroyed permanent left).
     LeftBattlefieldUntallied,
+    /// `GET` of an object's colour count reads at most one, so a
+    /// multicoloured spell counts as one colour (wrong, CR 105.2b).
+    ColourCountOne,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -51,6 +54,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::LeftBattlefieldUntallied, "left-battlefield-untallied"),
     (M::PayScaleIgnored, "pay-scale-ignored"),
     (M::LkiControllerUnread, "lki-controller-unread"),
+    (M::ColourCountOne, "colour-count-one"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -106,6 +110,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-explore-by-a-gone-permanent-still-reveals"],
     ),
     (M::LeftBattlefieldUntallied, &["701.8a"], &["a-real-revolt-spell-destroys-a-bigger-creature-after-your-permanent-left"]),
+    (
+        M::ColourCountOne,
+        &["105.2b"],
+        &["a-real-cast-trigger-counts-the-spells-colours"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -119,4 +128,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PayScaleIgnored, "gx-core::exec::pay"),
     (M::LkiControllerUnread, "gx-core::exec::each"),
     (M::LeftBattlefieldUntallied, "gx-core::act::tally"),
+    (M::ColourCountOne, "gx-core::exec::each"),
 ];

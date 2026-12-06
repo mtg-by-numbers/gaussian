@@ -309,8 +309,9 @@ def report(text):
 
 
 def reviews(tree):
-    rels = [r for r in tree.list("docs/reports") if re.fullmatch(r"docs/reports/[^/]+\.md", r)
-            and not r.endswith("README.md")]
+    # The reviews lived in docs/reports/ until they moved to docs/history/reports/; older trees hold the first.
+    rels = [r for d in ("docs/reports", "docs/history/reports") for r in tree.list(d)
+            if re.fullmatch(re.escape(d) + r"/[^/]+\.md", r) and not r.endswith("README.md")]
     metas = []
     for rel in rels:
         m = report(tree.read(rel) or "")

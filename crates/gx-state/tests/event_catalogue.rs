@@ -155,10 +155,10 @@ fn ordinary_kinds_in_use_each_with_a_write_set() {
     assert_eq!(armed.disarm(), 0);
 }
 
-/// A 97th ordinary kind fails the catalogue check, wherever its ordinal
+/// A 113th ordinary kind fails the catalogue check, wherever its ordinal
 /// (D24; 03 "Failure modes"); so does an ordinary kind in the reserved range.
 #[test]
-fn more_than_ninety_six_kinds_fails() {
+fn more_than_one_hundred_twelve_kinds_fails() {
     let armed = gx_alloc::check::arm();
     let full_below = (1u128 << 96) - 1;
     assert_eq!(
@@ -171,17 +171,36 @@ fn more_than_ninety_six_kinds_fails() {
         check_catalogue(with_deferred, DEFERRED, &writes_for(with_deferred)),
         Ok(())
     );
-    // A 97th ordinary kind, at the first free reserved ordinal.
-    let ninety_seven = with_deferred | (1u128 << 104);
+    // 96 below plus the whole high range 104 to 119 is 112 ordinary kinds: still passes.
+    let high = ((1u128 << 16) - 1) << 104;
+    let full = with_deferred | high;
+    assert_eq!(check_catalogue(full, DEFERRED, &writes_for(full)), Ok(()));
+    // A 113th ordinary kind, at the first reserved ordinal past the range.
+    let too_many = full | (1u128 << 120);
     assert_eq!(
-        check_catalogue(ninety_seven, DEFERRED, &writes_for(ninety_seven)),
-        Err(CatalogueError::TooManyKinds(97))
+        check_catalogue(too_many, DEFERRED, &writes_for(too_many)),
+        Err(CatalogueError::TooManyKinds(113))
     );
-    // Today's catalogue plus one ordinary kind at 104: unplanned.
-    let unplanned = USED | (1u128 << 104);
+    // Today's catalogue plus one ordinary kind at 104 passes; at 120 it is unplanned.
+    let at_104 = USED | (1u128 << 104);
+    assert_eq!(
+        check_catalogue(at_104, DEFERRED, &writes_for(at_104)),
+        Ok(())
+    );
+    let unplanned = USED | (1u128 << 120);
     assert_eq!(
         check_catalogue(unplanned, DEFERRED, &writes_for(unplanned)),
-        Err(CatalogueError::UnplannedReserved(104))
+        Err(CatalogueError::UnplannedReserved(120))
+    );
+    // A reserved-for-deferred kind in the ordinary high range.
+    let deferred_high = USED | (1u128 << 110);
+    assert_eq!(
+        check_catalogue(
+            deferred_high,
+            DEFERRED | (1u128 << 110),
+            &writes_for(deferred_high)
+        ),
+        Err(CatalogueError::DeferredBelowRange(110))
     );
     // A reserved-for-deferred kind below 96.
     let low = USED | (1u128 << 71);
@@ -229,7 +248,7 @@ fn broken_catalogues_are_named() {
 }
 
 /// Reserved kinds 96 to 103 carry 15's names and write-sets; 104 to 127 stay
-/// free (D23, D24; docs/hld/15-everything-in.md "Reserved event kinds").
+/// free (104 to 119 for ordinary growth, 120 to 127 reserved) (D23, D24; docs/hld/15-everything-in.md "Reserved event kinds").
 #[test]
 fn reserved_kinds_match_everything_in() {
     let armed = gx_alloc::check::arm();
@@ -269,7 +288,8 @@ fn reserved_kinds_match_everything_in() {
             (71, 75, false),
             (77, 79, false),
             (95, 95, false),
-            (104, 127, true)
+            (104, 119, false),
+            (120, 127, true)
         ]
     );
     // The reserved facets are written only by reserved kinds.

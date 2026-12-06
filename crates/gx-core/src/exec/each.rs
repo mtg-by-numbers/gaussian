@@ -33,6 +33,10 @@ use prop::PIPS;
 #[path = "attacked_by.rs"]
 pub mod attacked_by;
 
+/// The `GET` of `prop::COLOR_COUNT` (CR 105.2).
+#[path = "colour_count.rs"]
+mod colour_count;
+
 /// Whether seat `s` has left the game (CR 800.4a, 800.4i; `13-seat-header.toml`).
 #[inline]
 pub(crate) fn left<G: EmitStore + ?Sized>(g: &mut G, s: u8) -> bool {
@@ -618,6 +622,7 @@ impl Exec<'_> {
                 prop::POWER => Some(e.power as i32 as u32),
                 prop::TOUGHNESS => Some(e.toughness as i32 as u32),
                 prop::MANA_VALUE => Some(u32::from(e.mana_value)),
+                prop::COLOR_COUNT => Some(colour_count::of(&e)),
                 _ => None,
             });
         };
@@ -653,6 +658,8 @@ impl Exec<'_> {
             prop::POWER => e.map(|e| e.power as i32 as u32),
             prop::TOUGHNESS => e.map(|e| e.toughness as i32 as u32),
             prop::MANA_VALUE => e.map(|e| u32::from(e.mana_value)),
+            // CR 105.2, 202.2: how many colours it is now.
+            prop::COLOR_COUNT => e.map(|e| colour_count::of(&e)),
             // CR 120.3, 506.3, 508.1b: whom the attacker attacks now.
             prop::ATTACKED => attacked_by::of(g, &d.view(), si),
             _ => None,

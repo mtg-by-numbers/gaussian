@@ -43,6 +43,10 @@ pub mod prop {
     /// `facts` word's `ALT` is not 0), else 0 (CR 118.9, 702.74a); a departed
     /// object reads its held word.
     pub const ALT_PAID: u8 = 17;
+    /// How many of the five colours the object is (CR 105.2, 202.2): 0 for
+    /// a colourless object (CR 105.2c); a departed object reads its held
+    /// characteristics (CR 608.2h).
+    pub const COLOR_COUNT: u8 = 18;
 }
 
 /// `FOR_EACH_SEAT`'s `filter` codes: which seats the loop visits, in turn

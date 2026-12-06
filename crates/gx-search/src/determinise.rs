@@ -17,7 +17,7 @@
 //!   every other dealt slot's `CHARS_BASE` and every blanked owner's `LINK` are
 //!   marked dirty, one generation more, so the views that read identity refresh;
 //! - **refused**: a root whose open undo records hold a hidden slot's earlier
-//!   identity ([`Refused::MarkHoldsHidden`]).
+//!   identity or a hidden owner's link record ([`Refused::MarkHoldsHidden`]).
 //!
 //! The two streams: world `w` of search seed `s` is `ws = stream(s, REDEAL, w)`
 //! ([`world_seed`]); the deal draws from `Xoshiro256::from_seed(ws)` and the
@@ -69,7 +69,7 @@ pub struct Dealt {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Refused {
     /// An open undo record holds a hidden slot's identity bytes (or a hidden
-    /// owner's link value), or the record section cannot be read: a rollback
+    /// owner's link record), or the record section cannot be read: a rollback
     /// in the world would put the true card back. The caller counts it and
     /// plays the base policy's answer.
     MarkHoldsHidden,
@@ -141,6 +141,12 @@ impl Redeal {
         self.sight = sight;
     }
 
+    /// What [`Self::world`] deals: the seat root of a search with a
+    /// clairvoyant sight is the true root (`seat::root`).
+    pub(crate) fn sight(&self) -> Sight {
+        self.sight
+    }
+
     /// Whether `s` is dealt for `seat`: hidden from it, and under
     /// [`Sight::Hands`] not in a hand; nothing under [`Sight::Peek`]. The
     /// masked sight is [`seat_view::hidden`] itself.
@@ -161,7 +167,8 @@ impl Redeal {
     }
 
     /// Makes (`g`, `d`) a world of the root (`root_g`, `root_d`) for searching
-    /// seat `seat` and world seed `ws`: the fork, then [`Self::check_marks`],
+    /// seat `seat` and world seed `ws` (a search's root is its seat root,
+    /// `seat::root`, never the true store): the fork, then [`Self::check_marks`],
     /// [`Self::deal_identities`], [`reseed_chance`],
     /// [`Self::blank_hidden_links`] and [`Self::mark_derived`], in that order.
     /// Precondition: the root's `derived` is current for the root store (true

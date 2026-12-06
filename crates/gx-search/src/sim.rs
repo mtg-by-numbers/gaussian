@@ -13,9 +13,11 @@
 //! imports or edits it. This loop is the one SR2B's tree and every later
 //! search use:
 //!
-//! 1. [`world::World`] is a fork of the root redealt by what the searching
-//!    seat may know ([`determinise::Redeal::world`]), with the root's posed
-//!    decision kept and its legal list checked against the root's.
+//! 1. [`world::World`] is a fork of the seat root, the one read of the true
+//!    store a search makes ([`seat::root`](crate::seat::root), built once per
+//!    search), redealt by what the searching seat may know
+//!    ([`determinise::Redeal::world`]), with the root's posed decision kept
+//!    and its legal list checked against the root's.
 //! 2. [`walk::walk`] answers every decision with the base policy (D-SR4:
 //!    [`Heuristic`]) until a searched point, the game's end, `Halt`, or the
 //!    decision cap. Mana windows belong to the base policy (D1 (b)). A
@@ -40,6 +42,7 @@ use gx_state::store::n4 as lay;
 use gx_view::ce::part::Program;
 
 use crate::determinise::{Dv, St};
+use crate::seat::root::Truth;
 
 pub use leaf::Leaf;
 
@@ -54,12 +57,14 @@ pub const CODES: usize = 1024;
 /// The position a search plays from: the root's store, `derived` and program,
 /// the posed decision and its legal list.
 ///
-/// The root is read only. A world is a fork of it, so the live game never sees
-/// a search event; the searching seat is [`Decision::answerer`] (CR 724.5).
-/// Taken by shared reference so that cannot be forgotten.
+/// The root is read only, and only by the fence: its store and `derived` are
+/// a `seat::root::Truth`, which the seat root alone reads
+/// ([`SeatRoot`](crate::seat::root::SeatRoot)), and every world is dealt from
+/// that seat root, never from the true store. The live game
+/// never sees a search event; the searching seat is [`Decision::answerer`]
+/// (CR 724.5). Taken by shared reference so that cannot be forgotten.
 pub struct Root<'a> {
-    pub(crate) g: &'a St,
-    pub(crate) d: &'a Dv,
+    pub(crate) truth: Truth<'a>,
     pub(crate) program: &'a dyn Program,
     pub(crate) dec: Decision,
     pub(crate) codes: &'a [u32],
@@ -81,8 +86,7 @@ impl<'a> Root<'a> {
         codes: &'a [u32],
     ) -> Self {
         Self {
-            g,
-            d,
+            truth: Truth::new(g, d),
             program,
             dec,
             codes,

@@ -11,7 +11,7 @@
 //! - `Designate` / `Undesignate` with [`designation::CMDR_RETURN`] set or
 //!   clear those bits; the `Sba` gather clears what it offers.
 //!
-//! Every helper saves before the caller writes (all or nothing, F4). The
+//! Every helper saves before the caller writes (all or nothing). The
 //! byte offsets come from the generated `SeatCmdr` record (13-seat-cmdr.toml)
 //! inside the seat record's `commander` part (01-seat.toml).
 

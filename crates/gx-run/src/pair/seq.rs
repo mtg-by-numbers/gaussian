@@ -20,13 +20,15 @@
 //! luck. A verdict depends only on completed blocks in seed order, so a run
 //! that stops on it stops at the same seed however it was scheduled.
 //!
-//! Every number of the read is a setting ([`Bounds`], the `--seq-*` flags;
-//! the default-move rule's design, chunk R1), defaults as above: Wald's
+//! Every number of the read is a setting ([`Bounds`]; a `--seq-*` flag or a
+//! `[rule]` key, [`rule`]; the default-move rule's design, chunk R1), defaults as above: Wald's
 //! bounds for stated error rates, the start, a cap on the blocks read, and
 //! the `trunc` shape, a fitted accept bound before the cap and on the cap's
 //! block a cut (accept iff `llr > cut`), so every read decides by its cap.
 //! The cap counts blocks: with today's stall handling a seed whose four games
 //! all stalled gives no block.
+
+pub mod rule;
 
 /// The first block count at which a verdict is read by default: below it the
 /// sample variance says too little.
@@ -152,8 +154,8 @@ impl Bounds {
     }
 }
 
-/// `--seq`, `--tried` and the `--seq-*` flags as given, before they are
-/// checked together.
+/// The settings as given (`rule::Given` writes them, by flag or by a
+/// `[rule]` table), before they are checked together.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Flags {
     delta: Option<f64>,
@@ -169,69 +171,10 @@ pub struct Flags {
     stated: bool,
 }
 
-/// `value` as a number for `flag`, finite.
-fn number(flag: &str, value: &str) -> Result<f64, String> {
-    value
-        .parse::<f64>()
-        .ok()
-        .filter(|x| x.is_finite())
-        .ok_or_else(|| format!("{flag} {value}: not a number"))
-}
-
-/// `value` as a rate strictly between 0 and 1 for `flag`.
-fn rate(flag: &str, value: &str) -> Result<f64, String> {
-    Some(number(flag, value)?)
-        .filter(|r| *r > 0.0 && *r < 1.0)
-        .ok_or_else(|| format!("{flag} {value}: a rate above 0 and below 1"))
-}
-
-/// `value` as a block count of at least 1 for `flag`.
-fn count(flag: &str, value: &str) -> Result<usize, String> {
-    value
-        .parse()
-        .ok()
-        .filter(|&n: &usize| n >= 1)
-        .ok_or_else(|| format!("{flag} {value}: a count of at least 1"))
-}
-
 impl Flags {
-    /// Takes `flag value` if it is `--seq`, `--tried` or a `--seq-*`
-    /// setting; `false` if it is none of them.
-    pub fn take(&mut self, flag: &str, value: &str) -> Result<bool, String> {
-        match flag {
-            "--seq" => {
-                let d: f64 = value
-                    .parse()
-                    .map_err(|_| format!("--seq {value}: not a gain"))?;
-                if !(d > 0.0 && d < 0.75) {
-                    return Err(format!("--seq {value}: a gain is above 0 and below 0.75"));
-                }
-                self.delta = Some(d);
-            }
-            "--tried" => {
-                let k = value.parse().ok().filter(|&k: &u32| k >= 1);
-                let why = || format!("--tried {value}: a count of at least 1");
-                self.tried = Some(k.ok_or_else(why)?);
-            }
-            "--seq-alpha" => self.alpha = Some(rate(flag, value)?),
-            "--seq-beta" => self.beta = Some(rate(flag, value)?),
-            "--seq-start" => self.start = Some(count(flag, value)?),
-            "--seq-cap" => self.cap = Some(count(flag, value)?),
-            "--seq-bounds" => match value {
-                "wald" | "trunc" => self.bounds = Some(value.to_owned()),
-                _ => return Err(format!("--seq-bounds {value}: wald or trunc")),
-            },
-            "--seq-accept" => self.accept = Some(number(flag, value)?),
-            "--seq-cut" => self.cut = Some(number(flag, value)?),
-            _ => return Ok(false),
-        }
-        self.stated |= flag.starts_with("--seq-");
-        Ok(true)
-    }
-
     /// The gain `--seq` reads for, and the read's settings over `seeds`
     /// seeds (`--tried` 1 unless given). A `--seq-*` setting needs `--seq`;
-    /// `trunc` needs `--seq-accept`, `--seq-cut` and a
+    /// `trunc` needs `--seq-accept-at`, `--seq-cut-at` and a
     /// `--seq-cap` the seed range reaches; the accept bound and the cut lie
     /// above the reject bound; the start is at most the cap.
     pub fn read(self, seeds: u64) -> Result<(Option<f64>, Bounds), String> {
@@ -256,13 +199,13 @@ impl Flags {
         let trunc = self.bounds.as_deref() == Some("trunc");
         if !trunc {
             if self.accept.is_some() || self.cut.is_some() {
-                return Err("--seq-accept and --seq-cut need --seq-bounds trunc".to_owned());
+                return Err("--seq-accept-at and --seq-cut-at need --seq-bounds trunc".to_owned());
             }
             return Ok((delta, b));
         }
         let (Some(accept), Some(cut), Some(cap)) = (self.accept, self.cut, b.cap) else {
             return Err(
-                "--seq-bounds trunc needs --seq-accept, --seq-cut and --seq-cap".to_owned(),
+                "--seq-bounds trunc needs --seq-accept-at, --seq-cut-at and --seq-cap".to_owned(),
             );
         };
         if cap < 2 || cap as u64 > seeds {
@@ -274,7 +217,7 @@ impl Flags {
         let reject = b.reject_at();
         if accept <= reject || cut <= reject {
             return Err(format!(
-                "--seq-accept {accept} and --seq-cut {cut} lie above the reject bound {reject:.3}"
+                "--seq-accept-at {accept} and --seq-cut-at {cut} lie above the reject bound {reject:.3}"
             ));
         }
         b.shape = Shape::Trunc { accept, cut };
@@ -523,20 +466,20 @@ mod tests {
         let parse = |argv: &str, seq: bool| {
             let line = [if seq { "--seq 0.05" } else { "" }, "--tried 2", argv].join(" ");
             let (mut f, words) = (
-                Flags::default(),
+                rule::Given::default(),
                 line.split_whitespace().collect::<Vec<_>>(),
             );
             for pair in words.chunks(2) {
                 assert!(f.take(pair[0], pair[1])?, "{pair:?}");
             }
-            f.read(300).map(|(_, b)| b)
+            f.read(300).map(|r| r.bounds)
         };
         assert_eq!(parse("", true), Ok(Bounds::today(2)));
         assert_eq!(parse("", false), Ok(Bounds::today(2)));
-        assert_eq!(Flags::default().take("--cap", "8000"), Ok(false));
+        assert_eq!(rule::Given::default().take("--cap", "8000"), Ok(false));
         assert_eq!(Flags::default().read(10), Ok((None, Bounds::today(1))));
         let gate = "--seq-alpha 0.05 --seq-beta 0.03 --seq-start 20 --seq-cap 200 \
-                    --seq-bounds trunc --seq-accept 2.879 --seq-cut 0.5";
+                    --seq-bounds trunc --seq-accept-at 2.879 --seq-cut-at 0.5";
         let b = parse(gate, true).unwrap();
         let want = trunc(0.05, 0.03, 1, 200, 2.879, 0.5);
         assert_eq!(b, Bounds { tried: 2, ..want });
@@ -545,11 +488,11 @@ mod tests {
         // A setting needs --seq.
         assert!(parse("--seq-alpha 0.05", false).is_err());
         for bad in [
-            "--seq-bounds trunc --seq-accept 3 --seq-cut 0.5",
-            "--seq-accept 3",
+            "--seq-bounds trunc --seq-accept-at 3 --seq-cut-at 0.5",
+            "--seq-accept-at 3",
             "--seq-start 30 --seq-cap 20",
-            "--seq-cap 400 --seq-bounds trunc --seq-accept 3 --seq-cut 0.5",
-            "--seq-cap 200 --seq-bounds trunc --seq-accept 3 --seq-cut -4",
+            "--seq-cap 400 --seq-bounds trunc --seq-accept-at 3 --seq-cut-at 0.5",
+            "--seq-cap 200 --seq-bounds trunc --seq-accept-at 3 --seq-cut-at -4",
         ] {
             assert!(parse(bad, true).is_err(), "{bad}");
         }
@@ -559,7 +502,7 @@ mod tests {
             "--seq-start 0",
             "--seq-cap x",
             "--seq-bounds tri",
-            "--seq-cut nan",
+            "--seq-cut-at nan",
             "--tried 0",
         ] {
             assert!(parse(bad, true).is_err(), "{bad}");

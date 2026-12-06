@@ -112,7 +112,7 @@ impl<const LEN: usize> MarkBuffer<LEN> {
     /// Whether keep record `hd` comes back from a rollback to mark `i`: its
     /// owner (the mark newest when it was pushed) is mark `i` or a newer
     /// open one. A closed mark's keeps were committed with it, so an
-    /// enclosing mark rolls back to exactly its own start (D6, F5).
+    /// enclosing mark rolls back to exactly its own start (D6).
     fn keep_live(&self, hd: &UndoRec, i: usize) -> bool {
         let owner = u32::from(hd.target) | u32::from(hd.offset) << 16;
         let open = self.open_marks().min(MAX_MARKS);
@@ -202,7 +202,7 @@ impl<const LEN: usize> MarkBuffer<LEN> {
 
     /// Restores the prior bytes of every record from `start` to `end` through
     /// `target`, newest first; keep, keep-data and `Full` records restore
-    /// nothing. Linear in the records (F38): one forward walk validates every
+    /// nothing. Linear in the records: one forward walk validates every
     /// record before any byte is restored and keeps the first [`SEG`] record
     /// offsets, which is the whole range in every search step. A longer range
     /// takes checkpoints every `stride` records (at most [`SEG`] of them), then
@@ -290,11 +290,11 @@ impl<const LEN: usize> MarkBuffer<LEN> {
 }
 
 /// Record offsets one rollback segment holds; a buffer holds at most
-/// `SEG x SEG` records, so at most `SEG` checkpoints cover any range (F38).
+/// `SEG x SEG` records, so at most `SEG` checkpoints cover any range.
 pub(super) const SEG: usize = 128;
 
 /// A keep record's row. A kept shuffle's order offset is rewritten by its
-/// first data record; an empty library's has none, so it reads 0 (F3).
+/// first data record; an empty library's has none, so it reads 0.
 fn kept_row(row: &[u8; KEEP_BYTES]) -> Event {
     let ev = Event::from_bytes(row);
     if ev.event_kind() == Some(crate::event::EventKind::Shuffle) {

@@ -1,0 +1,142 @@
+//! `gx-compile::routine::value`: a player reference and a value as routine operands.
+//!
+//! `player` names a player operand (a register or a `ctx` field); `amount` an
+//! amount operand, emitting the ops that compute it (CR 107.3, 122.1).
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
+
+use super::*;
+
+pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal> {
+    Ok(match p {
+        PlayerRef::You => "ctx.controller".into(),
+        PlayerRef::Target(i) => format!("r{i}"),
+        // The bound player of a for-each-player instruction: the register
+        // its loop (`routine::players`) walks the seats in.
+        PlayerRef::Bound(k) => match t.bound.iter().rev().find(|b| b.0 == *k) {
+            Some(&(_, r)) => format!("r{r}"),
+            None => return Err("engine:players".into()),
+        },
+        // The player the triggering event names (D-M5, CR 603.2, 603.7c):
+        // the resolving trigger's subject seat, which `control::resolve`
+        // puts in `ctx.event_a`. No other ability has an event.
+        PlayerRef::EventSubject if t.trigger => {
+            t.reads_event_subject = true;
+            "ctx.event_a".into()
+        }
+        PlayerRef::EventSubject => return Err("engine:event subject outside a trigger".into()),
+        // The gifted seat (CR 702.174a), read from the facts word.
+        PlayerRef::GiftedPlayer => {
+            let r = t.reg()?;
+            t.lines
+                .push(format!("GET r{r}, ctx.self, #{}", prop::GIFTED));
+            format!("r{r}")
+        }
+        PlayerRef::ActivePlayer => "ctx.active".into(),
+        PlayerRef::ControllerOf(o) | PlayerRef::OwnerOf(o) => {
+            let k = if matches!(p, PlayerRef::OwnerOf(_)) {
+                prop::OWNER
+            } else {
+                prop::CONTROLLER
+            };
+            let (src, r) = match *o {
+                ObjRef::AttachedToSource => {
+                    let r = t.reg()?;
+                    t.lines
+                        .push(format!("GET r{r}, ctx.self, #{}", prop::ATTACHED));
+                    (format!("r{r}"), r)
+                }
+                // CR 608.2h: the controller or owner of a target read after
+                // it moves is the original reference's, so it goes through
+                // the copy register when the body reads it.
+                ObjRef::Target(i) => (format!("r{}", t.copy(i)), t.reg()?),
+                other => (resolve_obj(other, t)?, t.reg()?),
+            };
+            t.lines.push(format!("GET r{r}, {src}, #{k}"));
+            format!("r{r}")
+        }
+    })
+}
+
+pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    match v {
+        Value::Fixed(n) => u16::try_from(*n)
+            .map(|n| format!("#{n}"))
+            .map_err(|_| "compile:negative amount".into()),
+        Value::X => {
+            c.x = true;
+            Ok("ctx.x".into())
+        }
+        Value::Count(s) => {
+            if let ObjSet::Moved(k) = **s {
+                return sacrifice::count_this_way(k, t);
+            }
+            let zs = set_filter_owner(s)?;
+            if zs.owner.is_none() && zs.excluded.is_empty() && zs.guards.is_empty() {
+                let f = if zs.event_group {
+                    event_group_filter_ref(c)
+                } else {
+                    filter_ref(c, &zs.filter, t.st)?
+                };
+                let r = t.reg()?;
+                t.lines.push(format!("COUNT r{r}, {f}"));
+                return Ok(format!("r{r}"));
+            }
+            let owner_guard = zs
+                .owner
+                .as_ref()
+                .is_some_and(|(p, _)| owner_needs_live_guard(p));
+            let owner = match zs.owner {
+                Some((p, want_eq)) => Some((player(&p, t)?, want_eq)),
+                None => None,
+            };
+            let eval = eval_guards(&zs.guards, c, t)?;
+            let f = filter_ref(c, &zs.filter, t.st)?;
+            let (acc, o) = (t.reg()?, t.reg()?);
+            t.lines.push(format!("LOAD r{acc}, #0"));
+            let dead_skip = if let Some((who, _)) = owner.as_ref().filter(|_| owner_guard) {
+                t.lines.push(format!("LOAD r{o}, #0"));
+                t.lines.push(format!("EQ r{o}, {who}, {who}"));
+                let at = t.pc();
+                t.lines.push(String::new());
+                Some(at)
+            } else {
+                None
+            };
+            let head = t.pc();
+            t.lines.push(String::new());
+            let skips = emit_guards(o, &zs.excluded, owner, &eval, t)?;
+            t.lines.push(format!("ADD r{acc}, r{acc}, #1"));
+            let next = t.pc();
+            t.lines.push(format!("NEXT #{head}"));
+            let end = t.pc();
+            if let Some(l) = t.lines.get_mut(head) {
+                *l = format!("FOR_EACH_OBJ r{o}, {f}, #{end}");
+            }
+            if let Some(at) = dead_skip
+                && let Some(l) = t.lines.get_mut(at)
+            {
+                *l = format!("JUMP_IF_NOT r{o}, #{end}");
+            }
+            patch_guards(&skips, next, t);
+            Ok(format!("r{acc}"))
+        }
+        Value::Expr(x) => arith::amount(x, c, t),
+        Value::Bound(id) => match t.bound_values.iter().rev().find(|b| b.0 == *id) {
+            Some(&(_, r)) => Ok(format!("r{r}")),
+            None => Err("compile:unbound value".into()),
+        },
+        // CR 702.33d: the source's kick total (its last-known kicks once gone).
+        Value::Kicks => {
+            let d = t.reg()?;
+            t.lines.push(format!(
+                "GET r{d}, ctx.self, #{}",
+                gx_prog::filter::prop::KICKS
+            ));
+            Ok(format!("r{d}"))
+        }
+        Value::Share(i) => damage::share(*i, t),
+        // Only an entry's counter amount reads a conditional number
+        // (`crate::enter`).
+        Value::When(..) => Err("engine:conditional amount".into()),
+    }
+}

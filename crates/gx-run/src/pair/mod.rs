@@ -67,13 +67,9 @@ const ROTATIONS: usize = N;
 
 const USAGE: &str = "\
 usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
-            [--cap N] [--out PATH] [--lists DIR] [--standins true] [--seq DELTA] [--tried K]
-            [--seq-alpha A] [--seq-beta B] [--seq-start N] [--seq-cap N]
-            [--seq-bounds wald|trunc] [--seq-accept U] [--seq-cut C]
+            [--cap N] [--out PATH] [--lists DIR] [--standins true] [SETTINGS]
        pair --seats W,X,Y,Z --seeds A..B --commit SHA
-            [--cap N] [--out PATH] [--lists DIR] [--standins true] [--seq DELTA] [--tried K]
-            [--seq-alpha A] [--seq-beta B] [--seq-start N] [--seq-cap N]
-            [--seq-bounds wald|trunc] [--seq-accept U] [--seq-cut C]
+            [--cap N] [--out PATH] [--lists DIR] [--standins true] [SETTINGS]
        pair --self-check NAME --seeds A..B --commit SHA
             [--cap N] [--out PATH] [--lists DIR]
        each form also takes [--defaults K=V;...]
@@ -90,17 +86,21 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
                     with --seats target/pair/seats-<W>-<X>-<Y>-<Z>-<A>-<B>.json)
   --lists DIR       four `.ids.tsv` deck lists, instead of the fixed decks
   --standins true   with --lists: stand in for cards that do not compile
-  --seq DELTA       read the win share sequentially for a gain of DELTA over
-                    0.25 and stop at the first verdict (report only); with
-                    --seats each arm's, stopping once every arm has one
-  --tried K         the arms tried in this family; tightens --seq's accept bound
-  --seq-alpha A, --seq-beta B  --seq's error rates (0.05 each; Wald's bounds)
-  --seq-start N, --seq-cap N   the first block read (10), the most read (none)
-  --seq-bounds S    wald, or trunc: accept at --seq-accept U before the cap,
-                    and on the cap's block iff the ratio is above --seq-cut C
   --self-check NAME run NAME against itself and check the pairing
   --defaults K=V;.. keys every search arm reads before its own [K=V;...] block
-                    (runs/README.md, \"Search seat roles and layers\")";
+                    (runs/README.md, \"Search seat roles and layers\")
+
+SETTINGS of the sequential read (report only; with --seats each arm's, the run
+stopping once every arm has a verdict), each as its flag or as its key in the
+[rule] table of --rule FILE, never both (docs/eval/README.md, \"The rule table\"):
+  --rule FILE             read the keys of FILE's [rule] table
+  --rule-read NAME        and [rule.NAME]'s over them
+";
+
+/// The usage text: the flags, then every setting's.
+fn usage() -> String {
+    format!("{USAGE}{}", seq::rule::usage())
+}
 
 /// The parsed arguments.
 struct Args {
@@ -118,6 +118,8 @@ struct Args {
     seq: Option<f64>,
     /// `--tried K` and the `--seq-*` settings: how `--seq` reads.
     bounds: seq::Bounds,
+    /// `--rule FILE`: the `[rule]` table that gave settings.
+    rule: Option<seq::rule::Source>,
     /// `--seats W,X,Y,Z`: the four arms of a four-arm run, in listed order.
     seats: Option<[String; N]>,
 }
@@ -194,7 +196,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
     let mut standins = false;
     let mut seats = None;
     let mut defaults = None;
-    let mut settings = seq::Flags::default();
+    let mut settings = seq::rule::Given::default();
     let mut i = 0;
     while i < args.len() {
         let flag = args[i].as_str();
@@ -224,13 +226,13 @@ fn parse(args: &[String]) -> Result<Args, String> {
                 }
             }
             other if settings.take(other, value)? => {}
-            other => return Err(format!("{other}: not an option\n{USAGE}")),
+            other => return Err(format!("{other}: not an option\n{}", usage())),
         }
         i += 2;
     }
-    let commit = commit.ok_or_else(|| format!("--commit SHA is required\n{USAGE}"))?;
-    let seeds = seeds.ok_or_else(|| format!("--seeds A..B is required\n{USAGE}"))?;
-    let (seq, bounds) = settings.read(seeds.1 - seeds.0 + 1)?;
+    let commit = commit.ok_or_else(|| format!("--commit SHA is required\n{}", usage()))?;
+    let seeds = seeds.ok_or_else(|| format!("--seeds A..B is required\n{}", usage()))?;
+    let read = settings.read(seeds.1 - seeds.0 + 1)?;
     let keyed = |n: String| search_arm::with_defaults(&n, defaults.as_deref());
     let (candidate, field) = (candidate.map(keyed), field.map(keyed));
     let (self_check, seats) = (
@@ -249,8 +251,8 @@ fn parse(args: &[String]) -> Result<Args, String> {
         (Some(name), _) => (name.clone(), name.clone()),
         (None, Some(_)) => (String::new(), String::new()),
         (None, None) => (
-            candidate.ok_or_else(|| format!("--candidate NAME is required\n{USAGE}"))?,
-            field.ok_or_else(|| format!("--field NAME is required\n{USAGE}"))?,
+            candidate.ok_or_else(|| format!("--candidate NAME is required\n{}", usage()))?,
+            field.ok_or_else(|| format!("--field NAME is required\n{}", usage()))?,
         ),
     };
     // `--self-check` reads no sequence: the null is its only verdict.
@@ -265,12 +267,13 @@ fn parse(args: &[String]) -> Result<Args, String> {
         lists,
         self_check,
         standins,
-        seq: if checking { None } else { seq },
+        seq: if checking { None } else { read.delta },
         bounds: if checking {
             seq::Bounds::today(1)
         } else {
-            bounds
+            read.bounds
         },
+        rule: read.source,
         seats,
     })
 }
@@ -422,6 +425,7 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String>
     let report = Report {
         commit: &a.commit,
         command: argv,
+        rule: a.rule.as_ref(),
         seats: N,
         decks,
         candidate: &candidate,

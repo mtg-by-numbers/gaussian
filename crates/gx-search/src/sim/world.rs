@@ -1,8 +1,11 @@
 //! `gx-search::sim::world`: the world one simulation plays in, and whether
 //! the root could become one.
 //!
-//! A world is [`Redeal::world`]'s fork of the root, redealt by what the
-//! searching seat may know (SR3B), plus the root's posed decision. The redeal
+//! A world is [`Redeal::world`]'s fork of the seat root ([`SeatRoot`], the
+//! search's one read of the true store), redealt by what the searching seat
+//! may know (SR3B), plus the root's posed decision. A seat root that could not
+//! be made refuses every world, as the true root's open records refused each
+//! one before. The redeal
 //! writes no `CONTROL` byte, so the decision's tag is still current — and the
 //! world's `Scratch` list tag is cleared anyway, because the store key it was
 //! folded with (`legal::Id::addr`, the header generator included) is gone
@@ -24,6 +27,7 @@ use gx_state::fork::n4 as fk;
 use gx_state::scratch::n4::Scratch;
 
 use crate::determinise::{Dv, Redeal, St};
+use crate::seat::root::SeatRoot;
 
 use super::walk::list_codes;
 use super::{CODES, Root};
@@ -139,13 +143,14 @@ impl World {
     }
 
     /// Makes this a world of `root` for the searching `seat` at world seed
-    /// `ws`: a held copy when this seed is in the ring, else the fork and the
-    /// redeal. Either way the list tag is cleared and the root's list is
-    /// checked against the world's. `Err` leaves the buffers holding a
-    /// half-made world: discard them.
+    /// `ws`, dealt from `sr`, the root's seat root: a held copy when this seed
+    /// is in the ring, else the fork and the redeal. Either way the list tag is
+    /// cleared and the root's list is checked against the world's. `Err`
+    /// leaves the buffers holding a half-made world: discard them.
     pub fn build(
         &mut self,
         redeal: &mut Redeal,
+        sr: &SeatRoot,
         root: &Root<'_>,
         seat: u8,
         ws: u64,
@@ -160,8 +165,11 @@ impl World {
             }
         }
         self.redeals += 1;
+        if !sr.dealable() {
+            return Err(Refuse::Mark);
+        }
         redeal
-            .world(root.g, root.d, &mut self.g, &mut self.d, seat, ws)
+            .world(sr.store(), sr.derived(), &mut self.g, &mut self.d, seat, ws)
             .map_err(|_| Refuse::Mark)?;
         legal::clear_tag(&mut self.x.legal_tag);
         let dec = root.dec;
@@ -187,11 +195,11 @@ impl World {
         Ok(dec)
     }
 
-    /// A plain copy of the root's live bytes and `derived`, with no redeal:
-    /// the store the base policy's answer at the root is read from when world
-    /// 0 could not be made. Only reads follow.
-    pub fn copy(&mut self, root: &Root<'_>) {
-        fk::fork(root.g, root.d, &mut self.g, &mut self.d);
+    /// A plain copy of the seat root, with no redeal: the store the base
+    /// policy's answer at the root is read from when world 0 could not be
+    /// made. Only reads follow.
+    pub fn copy(&mut self, sr: &SeatRoot) {
+        fk::fork(sr.store(), sr.derived(), &mut self.g, &mut self.d);
         legal::clear_tag(&mut self.x.legal_tag);
     }
 }

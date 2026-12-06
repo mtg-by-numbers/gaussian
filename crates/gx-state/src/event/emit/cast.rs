@@ -228,7 +228,7 @@ impl<B: MarkOps> Regions<'_, B> {
         // CR 903.8: a commander cast from the command zone counts toward
         // its owner's tax. It saves then writes its own byte, after the
         // tally's save and before the tally's write, so a stall on either
-        // save leaves the store as it was (F4).
+        // save leaves the store as it was.
         let owner = self.commander_cast(si, ev)?;
         if let Some(t) = self
             .history
@@ -251,8 +251,8 @@ impl<B: MarkOps> Regions<'_, B> {
     /// full pool, or a run over [`stack_word::MAX_RUN`], is a capacity stall.
     ///
     /// Every check and every save comes before the first write, so a stall
-    /// on the undo mark leaves the store as it was (all or nothing,
-    /// REVIEW-main F4).
+    /// on the undo mark leaves the store as it was (all or
+    /// nothing).
     pub(super) fn fold_stack_word(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::StackWord;
         let si = self.live(ev.a)?;
@@ -266,7 +266,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if count == 0 || index >= count {
             return Err(EmitError::BadOperand(k));
         }
-        // A run over the limit stalls in every pool (F19): `stack_word::at`
+        // A run over the limit stalls in every pool: `stack_word::at`
         // holds 5 bits of count.
         if count > stack_word::MAX_RUN {
             return Err(EmitError::Capacity(CapacityExceeded {

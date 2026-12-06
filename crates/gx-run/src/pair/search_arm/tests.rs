@@ -1,6 +1,8 @@
 //! Tests of the search arm names.
 
 use super::*;
+use gx_search::sim::leaf::Weights;
+use gx_search::sim::{Leaf, Settle};
 
 #[test]
 fn names_resolve() {
