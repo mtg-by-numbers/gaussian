@@ -1,0 +1,46 @@
+# Two real creatures (Oracle ids 4ba661d7-1cb8-4fec-bfaa-5f2797235fcf and
+# 8896c74b-d466-4c25-94cf-82b5e2b1fdef) each create a legendary Dog creature
+# token the effect names as it enters. A token the effect names takes that
+# name, not its subtypes plus "Token" (CR 111.4): the two tokens have
+# different names, so the legend rule leaves both, and no choice is asked.
+scenario a-real-named-legendary-token-keeps-its-own-name
+cites 111.4
+source cr-rule 111.4
+seats 2
+format duel
+tag token oracle
+def "Pack Druid" oracle 4ba661d7-1cb8-4fec-bfaa-5f2797235fcf
+def "Hound Caller" oracle 8896c74b-d466-4c25-94cf-82b5e2b1fdef
+
+[setup]
+card p1 hand "Pack Druid" as @druid
+card p1 hand "Hound Caller" as @caller
+mana p1 {G}{G}{G}{G}{G}{G}{G}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @caller
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @caller battlefield
+tokens p1 1 creature
+
+[actions]
+p1 cast @druid
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @druid battlefield
+tokens p1 2 creature
+count p1 battlefield 4
+decision p1 priority main1

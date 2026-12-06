@@ -53,6 +53,10 @@ group! {
     /// The compile puts no reflexive trigger, so "when you do" never
     /// triggers (wrong, CR 603.12).
     ReflexiveDropped,
+    /// A token the effect names is named by its subtypes instead, so two
+    /// legendary tokens with different names and the same subtypes share a
+    /// name (wrong, CR 111.4, 704.5j).
+    TokenNameFromSubtypes,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -138,6 +142,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-reflexive-trigger-follows-only-a-done-payment",
         ],
     ),
+    (
+        M::TokenNameFromSubtypes,
+        &["111.4"],
+        &["a-real-named-legendary-token-keeps-its-own-name"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -156,6 +165,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RiotAlwaysCounter, "gx-front::lower::mech::kw3::riot"),
     (M::ReflexiveUnguarded, "gx-compile::routine::reflexive"),
     (M::ReflexiveDropped, "gx-compile::routine::reflexive"),
+    (M::TokenNameFromSubtypes, "gx-front::lower::tokens"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -177,5 +187,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::RiotAlwaysCounter => "riot-always-counter",
         M::ReflexiveUnguarded => "reflexive-unguarded",
         M::ReflexiveDropped => "reflexive-dropped",
+        M::TokenNameFromSubtypes => "token-name-from-subtypes",
     }
 }

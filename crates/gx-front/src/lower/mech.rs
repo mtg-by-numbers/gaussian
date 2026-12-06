@@ -597,6 +597,7 @@ fn living_weapon(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Re
         return Err(refused());
     }
     let face = TokenFace {
+        name: None,
         types: vec![CardType::Creature],
         supertypes: Vec::new(),
         subtypes: vec!["Phyrexian".to_owned(), "Germ".to_owned()],
@@ -634,6 +635,7 @@ fn afterlife(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusa
         .filter(|&v| v > 0)
         .ok_or_else(refused)?;
     let face = TokenFace {
+        name: None,
         types: vec![CardType::Creature],
         supertypes: Vec::new(),
         subtypes: vec!["Spirit".to_owned()],

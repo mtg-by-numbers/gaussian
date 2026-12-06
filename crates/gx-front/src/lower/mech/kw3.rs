@@ -123,6 +123,7 @@ fn equip_token(
         count: Num::Fixed(1),
         who: PlayerRef::You,
         face: TokenFace {
+            name: None,
             types: vec![CardType::Creature],
             supertypes: Vec::new(),
             subtypes: vec![subtype.to_owned()],
@@ -155,6 +156,7 @@ fn fabricate(n: i32) -> Ability {
         count: Num::Fixed(n),
         who: PlayerRef::You,
         face: TokenFace {
+            name: None,
             types: vec![CardType::Artifact, CardType::Creature],
             supertypes: Vec::new(),
             subtypes: vec!["Servo".to_owned()],
