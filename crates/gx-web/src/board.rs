@@ -81,6 +81,9 @@ pub struct Obj {
     pub pt: Option<(i64, i64)>,
     /// Keyword bits after layer 6 (02 "Keyword bits").
     pub kw: i64,
+    /// The type bits a face-down object has now (CR 708.2a), when the
+    /// session sent them (`"ty"`); `None` for any other object.
+    pub ty: Option<i64>,
     /// A stack object's targets (CR 601.2c).
     pub tg: Vec<Target>,
     /// A commander, wherever it is (CR 903.3; the session's `cmdr`).
@@ -119,6 +122,7 @@ impl Obj {
                 _ => None,
             },
             kw: i("kw").unwrap_or(0),
+            ty: i("ty"),
             tg: v
                 .get("tg")
                 .and_then(Value::arr)
@@ -329,10 +333,17 @@ pub fn card_view(w: &mut W, n: &Names<'_>, o: &Obj) {
 }
 
 /// [`card_view`] with the element's `id` given.
+///
+/// A face-down object whose current types the session sent is written as
+/// what it is now (CR 708.2a): no name, no mana cost, its current type line
+/// and its power and toughness as the printed ones. Its controller, who may
+/// look at the card (CR 708.5), is also given `face_down_peek`, the card's
+/// name, and never as a characteristic.
 fn card_view_as(w: &mut W, n: &Names<'_>, o: &Obj, id: i64) {
-    let def = o.card.and_then(|c| n.defs.get(&c));
+    let down = o.st & status::FACE_DOWN != 0 && o.ty.is_some();
+    let def = o.card.and_then(|c| n.defs.get(&c)).filter(|_| !down);
     let face_down = o.card.is_none() || o.st & status::FACE_DOWN != 0;
-    let name = n.name(o.card);
+    let name = if down { "" } else { n.name(o.card) };
     w.obj();
     w.int("id", id);
     w.str(
@@ -346,10 +357,15 @@ fn card_view_as(w: &mut W, n: &Names<'_>, o: &Obj, id: i64) {
     if face_down {
         w.bool("face_down", true);
     }
-    w.str(
-        "types",
-        &def.map(|d| type_line(d.types)).unwrap_or_default(),
-    );
+    if down && o.card.is_some() {
+        w.str("face_down_peek", n.name(o.card));
+    }
+    let types = if down {
+        o.ty.unwrap_or_default()
+    } else {
+        def.map_or(0, |d| d.types)
+    };
+    w.str("types", &type_line(types));
     if let Some(d) = def.filter(|d| !d.cost.is_empty()) {
         w.str("mana_cost", &cost_text(&d.cost));
     }
@@ -361,13 +377,24 @@ fn card_view_as(w: &mut W, n: &Names<'_>, o: &Obj, id: i64) {
     if o.st & status::COPY != 0 {
         w.bool("is_copy", true);
     }
-    let printed = def.map_or((0, 0), |d| d.pt);
+    let printed = if down {
+        o.pt.unwrap_or_default()
+    } else {
+        def.map_or((0, 0), |d| d.pt)
+    };
     let (p, t) = o.pt.unwrap_or(printed);
     w.bool("tapped", o.st & status::TAPPED != 0);
     w.int("power", p).int("toughness", t).int("damage", o.dmg);
-    if def.is_some_and(|d| d.types & CREATURE != 0) {
+    if types & CREATURE != 0 {
         w.str("printed_pt", &format!("{}/{}", printed.0, printed.1));
     }
+    card_rest(w, n, o);
+    w.end_obj();
+}
+
+/// The counters, keywords, attachment and control of `o`, the end of its
+/// element.
+fn card_rest(w: &mut W, n: &Names<'_>, o: &Obj) {
     w.bool("attacking", o.st & status::ATTACKING != 0);
     if !o.ctr.is_empty() {
         w.obj_at("counters");
@@ -393,7 +420,6 @@ fn card_view_as(w: &mut W, n: &Names<'_>, o: &Obj, id: i64) {
     if o.cmdr {
         w.bool("commander", true);
     }
-    w.end_obj();
 }
 
 fn cards<'a>(w: &mut W, n: &Names<'_>, k: &str, objs: impl Iterator<Item = &'a Obj>) {

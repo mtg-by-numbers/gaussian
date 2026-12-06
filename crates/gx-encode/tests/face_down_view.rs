@@ -234,3 +234,44 @@ fn a_card_face_down_in_exile_stays_unread() {
     let own = w.objects(1)[2];
     assert!(own.known && own.card == EXILED);
 }
+
+/// CR 708.4: a spell cast face down is on the stack with the characteristics
+/// of its profile, and those are public there too: an opponent reads a
+/// creature spell with no mana value, and not the card, which only its
+/// controller knows (CR 708.5). The negative control: face up, the spell is
+/// known to every seat and reads as its card (mana value 6).
+#[test]
+fn a_face_down_spell_on_the_stack_shows_its_public_characteristics() {
+    for down in [false, true] {
+        let mut w = World::new();
+        let hand = pack_dest(zone::hand(1), Pos::Bottom);
+        w.em(Event::zone_move(0, 3, hand, Cause::Create).with_b(u32::from(MORPH) | 1 << 24));
+        let o = w.g.obj(3).expect("live").to_u32();
+        w.em(Event::new(K::PushSpell, 1).with_a(o).with_seat(1));
+        let s = &mut w.g.slots[3];
+        assert_eq!(s.zone, zone::stack(N));
+        if down {
+            s.known = 1 << 1;
+            s.status |= status::FACE_DOWN;
+        } else {
+            s.known = 0b1111;
+        }
+        let mv = if down { 0 } else { 6 };
+        for seat in [0u8, 1, 2] {
+            let spell = |w: &mut World| {
+                let all = w.objects(seat);
+                all.into_iter()
+                    .find(|o| o.place == Place::Stack)
+                    .expect("the spell is listed")
+            };
+            let o = spell(&mut w);
+            assert_eq!(o.known, !down || seat == 1, "seat {seat}, down {down}");
+            if !o.known {
+                assert_eq!(o.card, seat_view::UNKNOWN_CARD, "seat {seat}");
+            }
+            assert_eq!(o.types, ty::CREATURE, "seat {seat}, down {down}");
+            assert_eq!(o.mana_value, mv, "seat {seat}, down {down}");
+            assert_eq!(o.keywords != 0, !down, "seat {seat}, down {down}");
+        }
+    }
+}

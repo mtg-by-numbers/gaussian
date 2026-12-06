@@ -103,3 +103,35 @@ fn a_face_down_permanents_public_numbers_reach_every_seat() {
     );
     assert!(o.contains("\"pt\":[2,2]"), "{o}");
 }
+
+/// The `"ty"` type bits of slot 0, when listed.
+fn ty_of(line: &str) -> Option<i64> {
+    let o = slot0(line);
+    let at = o.find("\"ty\":")? + 5;
+    let end = o[at..].find([',', '}']).map_or(o.len(), |e| at + e);
+    o[at..end].parse().ok()
+}
+
+/// CR 708.2a: a face-down permanent's current types are public, so a client
+/// that does not know its card can write its type line. Nothing else of the
+/// hidden face (name, cost, text, colour, mana value) is on any seat's line,
+/// and a face-up object carries no `"ty"` (its types are its card's).
+#[test]
+fn a_face_down_permanents_current_types_reach_every_seat() {
+    let creature = i64::from(ty::CREATURE);
+    for seat in [0u8, 1] {
+        let line = view_line(true, seat);
+        assert_eq!(ty_of(&line), Some(creature), "seat {seat}: {line}");
+    }
+    assert_eq!(ty_of(&view_line(false, 0)), None, "face up");
+
+    let opp = view_line(true, 0);
+    let o = slot0(&opp);
+    for leak in ["card", "face", "name", "cost", "text", "mv", "col"] {
+        assert!(
+            !o.contains(&format!("\"{leak}\"")),
+            "the opponent's line holds no {leak}: {o}"
+        );
+    }
+    assert!(!o.contains(":7"), "no card id value anywhere: {o}");
+}

@@ -281,7 +281,8 @@ pub fn write_view_with(o: &mut Out, f: &mut For<'_>, ch: Option<&DView<'_>>) {
 /// only when the seat knows the object, or it is face down (CR 708.2:
 /// its face-down characteristics are public), and it is on the battlefield,
 /// the derived power, toughness and keyword bits after layer 7 (`"pt"`,
-/// `"kw"`; CR 613.4). Nothing is computed here: counts and links are
+/// `"kw"`; CR 613.4); a face-down object on the battlefield or the stack
+/// also carries its current type bits `"ty"` (CR 708.2a). Nothing is computed here: counts and links are
 /// store fields, numbers are `chars` entries. Cost: a read of the slot,
 /// its spill chain and one `chars` entry, per object listed in a view.
 fn board_facts(o: &mut Out, f: &mut For<'_>, slot: usize, ch: Option<&DView<'_>>) {
@@ -338,14 +339,23 @@ fn board_facts(o: &mut Out, f: &mut For<'_>, slot: usize, ch: Option<&DView<'_>>
         }
         o.end_arr();
     }
+    let public = seat_view::public_chars(&s, N);
     if let Some(e) = ch
-        .filter(|_| (vis || seat_view::public_chars(&s, N)) && s.zone == bf)
+        .filter(|_| public || (vis && s.zone == bf))
         .and_then(|v| chars::get(v, slot))
     {
-        o.ints("pt", [i64::from(e.power), i64::from(e.toughness)]);
-        let kw = chars::keywords(&e);
-        if kw != 0 {
-            o.int("kw", kw as i64);
+        if s.zone == bf {
+            o.ints("pt", [i64::from(e.power), i64::from(e.toughness)]);
+            let kw = chars::keywords(&e);
+            if kw != 0 {
+                o.int("kw", kw as i64);
+            }
+        }
+        // The types a face-down object has now (CR 708.2a), so a client
+        // that does not know its card writes its type line (02-signature
+        // bit order); a face-up object's types come from its card.
+        if public {
+            o.int("ty", i64::from(chars::types(&e)));
         }
     }
 }
