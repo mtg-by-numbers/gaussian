@@ -11,8 +11,9 @@ and writes the parity trace or perf-mode rolling hash.
 ## Build
 
 ```sh
-nice -n 19 env CARGO_BUILD_JOBS=8 cargo build -p gx-bench --examples --release
+nice -n 19 cargo build -p gx-bench --examples --release
 # binary: target/release/examples/xengine
+# parallel jobs: set CARGO_BUILD_JOBS=$(. tools/lib/jobs.sh; gx_jobs) for the shared job budget
 ```
 
 `../gorge-side/files/scripts/perf-compare-build.sh --gaussian DIR` does this on the box

@@ -17,7 +17,7 @@
 # row files are byte-identical: the same games, decision for decision.
 # --dry-run prints the commands and runs none.
 # The binary lands in ~/.cache/gaussian/repro/<sha>/fast-<mode>/play (or --out DIR). Cargo runs at nice -n 19
-# with CARGO_BUILD_JOBS (default 8). The last line is
+# with the job budget (GX_JOBS, else CARGO_BUILD_JOBS, else tools/lib/jobs.sh). The last line is
 #   fast: PATH (MODE) at SHA[, same games as release]
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -34,7 +34,8 @@ done
 case $mode in pgo|pgo-native|release|native) ;; *) echo "fast: --mode is pgo, pgo-native, release or native" >&2; exit 2 ;; esac
 sha=$(git -C "$ROOT" rev-parse --short=10 HEAD)
 [ -n "$out" ] || out=$HOME/.cache/gaussian/repro/$sha/fast-$mode
-jobs=${CARGO_BUILD_JOBS:-8}
+. "$ROOT/tools/lib/jobs.sh"
+jobs=$(gx_jobs)
 decks=$ROOT/crates/gx-bench/tests/fdn1v1
 run() { if [ "$dry" = 1 ]; then printf '+ %s\n' "$*" >&2; else "$@"; fi; }
 # cargo_build TARGET_DIR EXTRA_RUSTFLAGS: the play example in the release profile.
