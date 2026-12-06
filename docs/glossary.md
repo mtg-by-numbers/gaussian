@@ -27,7 +27,7 @@ flowchart LR
 ## Build time
 
 <details>
-<summary>Build-time terms: 41 rows</summary>
+<summary>Build-time terms: 42 rows</summary>
 
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
@@ -65,6 +65,7 @@ flowchart LR
 | **operand slot** | What one of an op's three operands may hold (`dst`, `val`, `obj`, `pc`, a table id); the op table fixes it per opcode. | | [02](hld/02-ir-program-filters.md) |
 | **operand mode** | The 2 bits per operand saying where its value comes from: register, immediate, constant or context slot. | | [02](hld/02-ir-program-filters.md) |
 | **context slot** | One of 8 values a routine reads from its context, not its registers (`ctx.self`, `ctx.controller`, `ctx.x`, ...). | | [02](hld/02-ir-program-filters.md) |
+| **op page** | **Planned** ([D27](hld/00-decisions.md)): bits 14 to 15 of an op's first two bytes, the high 2 bits of its 10-bit opcode; page 0 is today's table, the deferred blocks move to page 3. | op group, escape op | [02](hld/02-ir-program-filters.md) |
 | **op group** | A range of opcodes for one kind of op (control, register, query, choice, zone, status, amount, effect, turn). Not a family ([D13](hld/00-decisions.md)). | | [02](hld/02-ir-program-filters.md) |
 | **op table** | `gx-prog::op`'s const table of every op's name, operand slots, read facets and emitted kinds. | | [02](hld/02-ir-program-filters.md) |
 | **set register** | One of up to 6 routine registers of S/8 bytes in the `Resolve` frame's set tail, typed at compile time as an object set (one bit per slot) or a tally; written `s0` to `s5`. | | [02](hld/02-ir-program-filters.md) |
@@ -192,7 +193,7 @@ flowchart LR
 ## Events and journal
 
 <details>
-<summary>Events and journal terms: 26 rows</summary>
+<summary>Events and journal terms: 27 rows</summary>
 
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
@@ -219,6 +220,7 @@ flowchart LR
 | **mark buffer** | The fixed store region in every journal mode holding the undo records (**`UndoRec`**: an 8-byte header and the prior bytes) since the oldest open undo mark. | | [03](hld/03-events-journal.md) |
 | **savepoint** | A mark-buffer position that an event batch under an open undo mark undoes back to if the batch fails. It takes no mark level and lives within one batch. | | [03](hld/03-events-journal.md) |
 | **keep record** | A 16-byte final event of an irreversible mana ability, held in the mark buffer after an `UndoRec` of region `keep`; rollback re-emits it (CR 734.1: library moves, which since 605.1a at the 2026-11-06 pin reach a mana ability only through another object's replacement, shuffles and library reveals; a hand reveal is reversible). | moving the mark | [03](hld/03-events-journal.md), [05](hld/05-cast-resolve.md) |
+| **internal kind** | **Planned** ([D5](hld/00-decisions.md)): an event kind at ordinal 128 to 255, a journal record that no trigger, replacement, bucket key, `emits` set or routine `events` mask can name; its kind mask is empty. | listened kind | [03](hld/03-events-journal.md) |
 | **reserved-for-deferred kind** | An event kind (ordinals 96 to 103: `StickerPut`, `StickerRemove`, `OwnerChange`, `SeatSetup`, `SubgameBegin`, `SubgameEnd`, `MarkerPass`, `MarkerDrop`) fixed now and emitted only once its group lands; 104 to 127 stay free. | | [03](hld/03-events-journal.md), [15](hld/15-everything-in.md) |
 
 | **picker** | What `Search` asks for each random result: a pick below a bound or a shuffle order, supplied by `gx-search`. | | [03](hld/03-events-journal.md) |

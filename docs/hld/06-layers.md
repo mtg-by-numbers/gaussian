@@ -635,7 +635,11 @@ must be untapped (110.5), bit 24 `COUNT_OTHER_SOURCE` or bit 25 `COUNT_OTHER_ATT
 object is skipped ("each other creature", 611.3a, 109.2; "other than the enchanted
 creature", 301.5f, 303.4m), bits 26 to 31 a keyword bit index + 1 the counted objects must
 have (702, "each creature you control with flying"), and bits 48 to 63 card types they must
-have none of (205.2, "each noncreature, nonland card"). A count of untapped objects reads a
+have none of (205.2, "each noncreature, nonland card"). **Planned (D28, owner 12-06):** `arg` is full, so
+a second word, `Part.ext: u16` (and `Operand.ext` in a filter), holds further tests: bits 0 to 7 the
+supertypes the counted object must have (the signature's super byte as a mask: "basic", "snow"),
+bits 8 to 15 free. A walk tests `ext` only when it is not zero. The bit table moves to one module,
+`gx_prog::count`; bit 22 stays where it is. A count of untapped objects reads a
 status bit, so `ce` sets `head::special::STATUS_SCOPE` for it and a tap alone re-walks the
 board rather than patching the slot's status (611.3a, 110.5). Phased-out permanents are not counted
 (702.26b). Either op makes its entry take the full walk, because its value
