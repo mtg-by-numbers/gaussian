@@ -357,6 +357,12 @@ impl Walk<'_, '_> {
             let Some(slot) = found else {
                 continue;
             };
+            if gx_state::mutant::on("commander-mv-hidden-zones-unread")
+                && (slot.zone == zone::hand(usize::from(ctl))
+                    || slot.zone == zone::library(usize::from(ctl)))
+            {
+                continue;
+            }
             let mv = i32::from(self.prog.face(slot.card, slot.face).mana_value);
             if sum {
                 total += mv;

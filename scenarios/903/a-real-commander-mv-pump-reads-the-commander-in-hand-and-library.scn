@@ -1,0 +1,47 @@
+# CR 903.3e: an effect that refers to a characteristic of "your commander"
+# finds that commander in every zone, its owner's hand and library included.
+# The real Equipment gives the equipped creature +X/+X, where X is the
+# greatest mana value among its controller's commanders. p1's commander (mana
+# value 5) starts in p1's hand, then is moved to p1's library: the 2/2
+# equipped creature is 7/7 throughout.
+scenario a-real-commander-mv-pump-reads-the-commander-in-hand-and-library
+cites 903.3e
+source cr-rule 903.3e
+seats 4
+format commander
+tag commander layers real-card
+def "Woven Mail" oracle b9cec31a-9891-414f-b528-954612168832
+def "Old Regent" oracle 014d0bcd-b80f-4c43-8f00-f4c31e8f3370
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+commander p1 "Old Regent" hand as @cmdr
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Woven Mail" as @mail attached @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+zone @cmdr hand
+power @hound 7
+toughness @hound 7
+
+[actions]
+p1 op MOVE @cmdr library
+
+# CR 903.9b: p1 may put the commander into the command zone instead; p1
+# declines (the decline code is 32768).
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 32768
+
+[expect]
+zone @cmdr library
+power @hound 7
+toughness @hound 7
