@@ -159,7 +159,7 @@ def covered(src, patterns):
     for pat in patterns:
         if pat == src:
             return True
-        if pat.endswith("/**"):
+        if pat.endswith("/**") and not any(ch in pat[:-3] for ch in "*?["):
             prefix = pat[:-3]
             if src == prefix or src.startswith(prefix + "/"):
                 return True
@@ -248,6 +248,10 @@ class ImageFiles(unittest.TestCase):
         self.assertTrue(covered("alloc", ["alloc/**"]))
         self.assertFalse(covered("alloc-extra", ["alloc/**"]))
         self.assertTrue(covered("deploy/docker/Dockerfile", ["deploy/*/Dockerfile"]))
+
+    def test_a_wildcard_before_a_trailing_double_star_still_matches(self):
+        self.assertTrue(covered("tools/web/x/app.js", ["tools/*/**"]))
+        self.assertFalse(covered("docs/web/x", ["tools/*/**"]))
 
     def test_star_does_not_cross_a_slash(self):
         self.assertFalse(covered("deploy/a/b/Dockerfile", ["deploy/*/Dockerfile"]))
