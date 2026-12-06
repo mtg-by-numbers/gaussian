@@ -195,251 +195,20 @@ pub fn check(sc: &Scenario, pin: &Pin) -> Vec<Problem> {
     if sc.format == "commander" && sc.start == dsl::Start::Game && sc.seats != 4 {
         p(0, "a commander game start seats 4".into());
     }
-    let seat_ok = |s: dsl::Seat| s.0 < sc.seats;
     let mut handles: BTreeMap<String, u32> = BTreeMap::new();
-    let mut define = |h: &Option<String>, line: u32, out: &mut Vec<Problem>| {
-        if let Some(h) = h
-            && let Some(first) = handles.insert(h.clone(), line)
-        {
-            out.push(Problem {
-                line,
-                msg: format!("@{h} already named at line {first}"),
-            });
-        }
-    };
-    let mut turn_seen = false;
-    for Lined { line, item } in &sc.setup {
-        let line = *line;
-        match item {
-            Setup::Tape(dsl::TapeEntry::Shuffle { seat: s, .. })
-            | Setup::Tape(dsl::TapeEntry::Seating(s))
-            | Setup::Life(s, _)
-            | Setup::Rad(s, _)
-            | Setup::Priority(s) => {
-                if !seat_ok(*s) {
-                    out.push(Problem {
-                        line,
-                        msg: format!("{s} is beyond seats {}", sc.seats),
-                    });
-                }
-            }
-            Setup::Tape(_) => {}
-            Setup::Ext(f) => {
-                for a in &f.args {
-                    // The setup word `await @h ...` names a handle (a token
-                    // not yet made); any other lane word only uses one.
-                    if let dsl::Arg::Handle(h) = a
-                        && (f.word == "await" || f.word == "await-copy")
-                        && std::ptr::eq(a, &f.args[0])
-                    {
-                        define(&Some(h.clone()), line, &mut out);
-                    }
-                    if let dsl::Arg::Seat(s) = a
-                        && !seat_ok(*s)
-                    {
-                        out.push(Problem {
-                            line,
-                            msg: format!("{s} is beyond seats {}", sc.seats),
-                        });
-                    }
-                }
-            }
-            Setup::Mana(s, _) => {
-                if !seat_ok(*s) {
-                    out.push(Problem {
-                        line,
-                        msg: format!("{s} is beyond seats {}", sc.seats),
-                    });
-                }
-            }
-            Setup::Turn { seat, .. } => {
-                if turn_seen {
-                    out.push(Problem {
-                        line,
-                        msg: "a second turn line".into(),
-                    });
-                }
-                turn_seen = true;
-                if !seat_ok(*seat) {
-                    out.push(Problem {
-                        line,
-                        msg: format!("{seat} is beyond seats {}", sc.seats),
-                    });
-                }
-            }
-            Setup::Card {
-                owner,
-                name,
-                handle,
-                flags,
-                ..
-            } => {
-                if !seat_ok(*owner) {
-                    out.push(Problem {
-                        line,
-                        msg: format!("{owner} is beyond seats {}", sc.seats),
-                    });
-                }
-                if !card_name_ok(name) {
-                    out.push(Problem {
-                        line,
-                        msg: format!("card name {name:?} is not well formed"),
-                    });
-                }
-                for f in flags {
-                    if let dsl::Flag::Controller(s) = f
-                        && !seat_ok(*s)
-                    {
-                        out.push(Problem {
-                            line,
-                            msg: format!("controller {s} is beyond seats {}", sc.seats),
-                        });
-                    }
-                }
-                define(handle, line, &mut out);
-            }
-            Setup::Commander {
-                owner,
-                name,
-                handle,
-                ..
-            } => {
-                if !seat_ok(*owner) {
-                    out.push(Problem {
-                        line,
-                        msg: format!("{owner} is beyond seats {}", sc.seats),
-                    });
-                }
-                if !card_name_ok(name) {
-                    out.push(Problem {
-                        line,
-                        msg: format!("card name {name:?} is not well formed"),
-                    });
-                }
-                define(handle, line, &mut out);
-            }
-        }
-    }
+    let turn_seen = check_setup(sc, &mut handles, &mut out);
     if sc.start == dsl::Start::Play && !turn_seen {
         out.push(Problem {
             line: 0,
             msg: "start play needs a turn line in [setup]".into(),
         });
     }
-    // An `attached @h` host is bound on an earlier setup line.
-    for Lined { line, item } in &sc.setup {
-        let Setup::Card { flags, .. } = item else {
-            continue;
-        };
-        for f in flags {
-            if let dsl::Flag::Attached(h) = f
-                && handles.get(h.as_str()).is_none_or(|at| at >= line)
-            {
-                out.push(Problem {
-                    line: *line,
-                    msg: format!("attached @{h}: bind it on an earlier setup line"),
-                });
-            }
-        }
-    }
+    check_attached(sc, &handles, &mut out);
     let known = |h: &str| handles.contains_key(h);
+    let seat_ok = |s: dsl::Seat| s.0 < sc.seats;
     for Lined { line, item } in &sc.steps {
         let line = *line;
-        let mut used: Vec<&str> = Vec::new();
-        let mut seats: Vec<dsl::Seat> = Vec::new();
-        match item {
-            Step::Act(a) => {
-                seats.push(a.seat);
-                for arg in &a.args {
-                    match arg {
-                        Arg::Handle(h) => used.push(h),
-                        Arg::Seat(s) => seats.push(*s),
-                        Arg::Name(n) if !card_name_ok(n) => out.push(Problem {
-                            line,
-                            msg: format!("card name {n:?} is not well formed"),
-                        }),
-                        _ => {}
-                    }
-                }
-                if a.verb == Verb::Op && a.args.len() > 8 {
-                    out.push(Problem {
-                        line,
-                        msg: "op takes at most 7 operands".into(),
-                    });
-                }
-            }
-            Step::Tape(dsl::TapeEntry::Shuffle { seat, .. })
-            | Step::Tape(dsl::TapeEntry::Seating(seat)) => seats.push(*seat),
-            Step::Tape(_) => {}
-            Step::Expect(e) => match e {
-                Expect::Life(s, _)
-                | Expect::Count(s, _, _)
-                | Expect::Decision(s, _, _)
-                | Expect::Pool(s, _)
-                | Expect::Lost(s)
-                | Expect::Alive(s)
-                | Expect::Poison(s, _)
-                | Expect::Rad(s, _)
-                | Expect::Deck(s, _)
-                | Expect::Winner(Some(s)) => seats.push(*s),
-                Expect::Offered(_, _, args) | Expect::Ext(dsl::ExtFact { args, .. }) => {
-                    for a in args {
-                        match a {
-                            dsl::Arg::Handle(h) => used.push(h),
-                            dsl::Arg::Seat(s) => seats.push(*s),
-                            _ => {}
-                        }
-                    }
-                }
-                Expect::Zone(h, _)
-                | Expect::Stale(h)
-                | Expect::Live(h)
-                | Expect::Tapped(h)
-                | Expect::Untapped(h)
-                | Expect::Combat(h, _)
-                | Expect::Castable(h, _)
-                | Expect::Counter(h, _, _)
-                | Expect::Damage(h, _)
-                | Expect::Power(h, _)
-                | Expect::Toughness(h, _)
-                | Expect::Loyalty(h, _)
-                | Expect::Defense(h, _)
-                | Expect::Mode(h, _)
-                | Expect::Share(h, _, _)
-                | Expect::Unattached(h)
-                | Expect::ChosenType(h, _)
-                | Expect::ChosenColour(h, _)
-                | Expect::ChosenWord(h, _)
-                | Expect::Subtype(h, _, _) => used.push(h),
-                Expect::AttachedTo(a, h) => {
-                    used.push(a);
-                    used.push(h);
-                }
-                Expect::Controller(h, s) => {
-                    used.push(h);
-                    seats.push(*s);
-                }
-                Expect::CmdDamage(s, h, _) => {
-                    seats.push(*s);
-                    used.push(h);
-                }
-                Expect::Library(s, hs) => {
-                    seats.push(*s);
-                    used.extend(hs.iter().map(String::as_str));
-                }
-                Expect::Events(..)
-                | Expect::TapeEmpty
-                | Expect::NoDecision
-                | Expect::Winner(None) => {}
-                Expect::Picked(ps) => {
-                    for p in ps {
-                        if let dsl::Pick::Card(h) = p {
-                            used.push(h);
-                        }
-                    }
-                }
-            },
-        }
+        let (used, seats) = step_refs(item, line, &mut out);
         for h in used {
             if !known(h) {
                 out.push(Problem {
@@ -464,6 +233,228 @@ pub fn check(sc: &Scenario, pin: &Pin) -> Vec<Problem> {
         });
     }
     out
+}
+
+/// A seat past the scenario's seat count is a problem; `what` prefixes it.
+fn seat_beyond(sc: &Scenario, what: &str, s: dsl::Seat, line: u32, out: &mut Vec<Problem>) {
+    if s.0 >= sc.seats {
+        out.push(Problem {
+            line,
+            msg: format!("{what}{s} is beyond seats {}", sc.seats),
+        });
+    }
+}
+
+/// A card name that is not well formed is a problem.
+fn name_problem(name: &str, line: u32, out: &mut Vec<Problem>) {
+    if !card_name_ok(name) {
+        out.push(Problem {
+            line,
+            msg: format!("card name {name:?} is not well formed"),
+        });
+    }
+}
+
+/// The `[setup]` lines: seats in range, names well formed, handles named once.
+/// Returns whether a `turn` line was seen.
+fn check_setup(sc: &Scenario, handles: &mut BTreeMap<String, u32>, out: &mut Vec<Problem>) -> bool {
+    let mut turn_seen = false;
+    for Lined { line, item } in &sc.setup {
+        let line = *line;
+        match item {
+            Setup::Tape(dsl::TapeEntry::Shuffle { seat: s, .. })
+            | Setup::Tape(dsl::TapeEntry::Seating(s))
+            | Setup::Life(s, _)
+            | Setup::Rad(s, _)
+            | Setup::Priority(s)
+            | Setup::Mana(s, _) => seat_beyond(sc, "", *s, line, out),
+            Setup::Tape(_) => {}
+            Setup::Ext(f) => {
+                for a in &f.args {
+                    // The setup word `await @h ...` names a handle (a token
+                    // not yet made); any other lane word only uses one.
+                    if let dsl::Arg::Handle(h) = a
+                        && (f.word == "await" || f.word == "await-copy")
+                        && std::ptr::eq(a, &f.args[0])
+                    {
+                        define(handles, Some(h), line, out);
+                    }
+                    if let dsl::Arg::Seat(s) = a {
+                        seat_beyond(sc, "", *s, line, out);
+                    }
+                }
+            }
+            Setup::Turn { seat, .. } => {
+                if turn_seen {
+                    out.push(Problem {
+                        line,
+                        msg: "a second turn line".into(),
+                    });
+                }
+                turn_seen = true;
+                seat_beyond(sc, "", *seat, line, out);
+            }
+            Setup::Card {
+                owner,
+                name,
+                handle,
+                flags,
+                ..
+            } => {
+                seat_beyond(sc, "", *owner, line, out);
+                name_problem(name, line, out);
+                for f in flags {
+                    if let dsl::Flag::Controller(s) = f {
+                        seat_beyond(sc, "controller ", *s, line, out);
+                    }
+                }
+                define(handles, handle.as_deref(), line, out);
+            }
+            Setup::Commander {
+                owner,
+                name,
+                handle,
+                ..
+            } => {
+                seat_beyond(sc, "", *owner, line, out);
+                name_problem(name, line, out);
+                define(handles, handle.as_deref(), line, out);
+            }
+        }
+    }
+    turn_seen
+}
+
+/// Binds a handle at a line; a second binding is a problem.
+fn define(handles: &mut BTreeMap<String, u32>, h: Option<&str>, line: u32, out: &mut Vec<Problem>) {
+    if let Some(h) = h
+        && let Some(first) = handles.insert(h.to_string(), line)
+    {
+        out.push(Problem {
+            line,
+            msg: format!("@{h} already named at line {first}"),
+        });
+    }
+}
+
+/// An `attached @h` host is bound on an earlier setup line.
+fn check_attached(sc: &Scenario, handles: &BTreeMap<String, u32>, out: &mut Vec<Problem>) {
+    for Lined { line, item } in &sc.setup {
+        let Setup::Card { flags, .. } = item else {
+            continue;
+        };
+        for f in flags {
+            if let dsl::Flag::Attached(h) = f
+                && handles.get(h.as_str()).is_none_or(|at| at >= line)
+            {
+                out.push(Problem {
+                    line: *line,
+                    msg: format!("attached @{h}: bind it on an earlier setup line"),
+                });
+            }
+        }
+    }
+}
+
+/// The handles and seats a step names, with the step's own problems pushed to `out`.
+fn step_refs<'a>(
+    item: &'a Step,
+    line: u32,
+    out: &mut Vec<Problem>,
+) -> (Vec<&'a str>, Vec<dsl::Seat>) {
+    let mut used: Vec<&str> = Vec::new();
+    let mut seats: Vec<dsl::Seat> = Vec::new();
+    match item {
+        Step::Act(a) => {
+            seats.push(a.seat);
+            for arg in &a.args {
+                match arg {
+                    Arg::Handle(h) => used.push(h),
+                    Arg::Seat(s) => seats.push(*s),
+                    Arg::Name(n) if !card_name_ok(n) => out.push(Problem {
+                        line,
+                        msg: format!("card name {n:?} is not well formed"),
+                    }),
+                    _ => {}
+                }
+            }
+            if a.verb == Verb::Op && a.args.len() > 8 {
+                out.push(Problem {
+                    line,
+                    msg: "op takes at most 7 operands".into(),
+                });
+            }
+        }
+        Step::Tape(dsl::TapeEntry::Shuffle { seat, .. })
+        | Step::Tape(dsl::TapeEntry::Seating(seat)) => seats.push(*seat),
+        Step::Tape(_) => {}
+        Step::Expect(e) => match e {
+            Expect::Life(s, _)
+            | Expect::Count(s, _, _)
+            | Expect::Decision(s, _, _)
+            | Expect::Pool(s, _)
+            | Expect::Lost(s)
+            | Expect::Alive(s)
+            | Expect::Poison(s, _)
+            | Expect::Rad(s, _)
+            | Expect::Deck(s, _)
+            | Expect::Winner(Some(s)) => seats.push(*s),
+            Expect::Offered(_, _, args) | Expect::Ext(dsl::ExtFact { args, .. }) => {
+                for a in args {
+                    match a {
+                        dsl::Arg::Handle(h) => used.push(h),
+                        dsl::Arg::Seat(s) => seats.push(*s),
+                        _ => {}
+                    }
+                }
+            }
+            Expect::Zone(h, _)
+            | Expect::Stale(h)
+            | Expect::Live(h)
+            | Expect::Tapped(h)
+            | Expect::Untapped(h)
+            | Expect::Combat(h, _)
+            | Expect::Castable(h, _)
+            | Expect::Counter(h, _, _)
+            | Expect::Damage(h, _)
+            | Expect::Power(h, _)
+            | Expect::Toughness(h, _)
+            | Expect::Loyalty(h, _)
+            | Expect::Defense(h, _)
+            | Expect::Mode(h, _)
+            | Expect::Share(h, _, _)
+            | Expect::Unattached(h)
+            | Expect::ChosenType(h, _)
+            | Expect::ChosenColour(h, _)
+            | Expect::ChosenWord(h, _)
+            | Expect::Subtype(h, _, _) => used.push(h),
+            Expect::AttachedTo(a, h) => {
+                used.push(a);
+                used.push(h);
+            }
+            Expect::Controller(h, s) => {
+                used.push(h);
+                seats.push(*s);
+            }
+            Expect::CmdDamage(s, h, _) => {
+                seats.push(*s);
+                used.push(h);
+            }
+            Expect::Library(s, hs) => {
+                seats.push(*s);
+                used.extend(hs.iter().map(String::as_str));
+            }
+            Expect::Events(..) | Expect::TapeEmpty | Expect::NoDecision | Expect::Winner(None) => {}
+            Expect::Picked(ps) => {
+                for p in ps {
+                    if let dsl::Pick::Card(h) = p {
+                        used.push(h);
+                    }
+                }
+            }
+        },
+    }
+    (used, seats)
 }
 
 /// Runs a parsed scenario: static checks, then setup, then the steps in order.
