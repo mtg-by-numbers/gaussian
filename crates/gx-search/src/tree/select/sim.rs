@@ -392,6 +392,13 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                     let c = pt.cands.c[0];
                     o = self.play(&d, &pt.codes[..pt.n], c, None, sim, out)?.0;
                 }
+                _ if sim.cfg.land_first && walk::land_first(&d, &pt.codes[..pt.n], base) => {
+                    // The base plays a land: played as a single-candidate
+                    // point, as at the root (`land_first`).
+                    out.lands_first += 1;
+                    let c = pt.cands.c[0];
+                    o = self.play(&d, &pt.codes[..pt.n], c, None, sim, out)?.0;
+                }
                 _ => return Some(r.at),
             }
         }

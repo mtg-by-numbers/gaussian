@@ -6,12 +6,16 @@
 //!   searching seat's (`tree_opts/opp.rs`, SRCH-N2);
 //! - `Config::skip_pass`: a priority pass outside a main phase with an empty
 //!   stack is played instead of searched, and off changes nothing
-//!   (`tree_opts/skip.rs`, SRCH-S1).
+//!   (`tree_opts/skip.rs`, SRCH-S1);
+//! - `Config::land_first`: a land the base plays is played instead of
+//!   searched, and off changes nothing (`tree_opts/land.rs`, landmiss).
 //!
 //! Every test that runs a tree takes [`GATE`] for reading, as in `tests/tree.rs`.
 
 gx_alloc::install!();
 
+#[path = "tree_opts/land.rs"]
+mod land;
 #[path = "tree_opts/opp.rs"]
 mod opp;
 // `tests/tree.rs` reads the whole fixture; this target reads part of it.

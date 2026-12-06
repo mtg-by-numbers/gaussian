@@ -161,6 +161,9 @@ pub struct Outcome {
     /// Priority points `Config::skip_pass` played the base pass at instead of
     /// searching (two or more candidates, no node made).
     pub skipped: u32,
+    /// Priority points, the root included, `Config::land_first` played the
+    /// base's land at instead of searching.
+    pub lands_first: u32,
     /// Codes keyed by their raw operand.
     pub raw_keyed: u32,
     /// Nodes in the tree.
@@ -260,6 +263,7 @@ impl Default for Outcome {
             plan_exact: 0,
             plan_merged: 0,
             skipped: 0,
+            lands_first: 0,
             raw_keyed: 0,
             nodes: 0,
             max_depth: 0,
