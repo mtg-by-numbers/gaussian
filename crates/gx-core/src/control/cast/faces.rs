@@ -1,8 +1,9 @@
 //! `gx-core::control::cast::faces`: choosing a face as a spell is cast (CR
 //! 601.2a; 11 "Choosing a face"): either face of a modal double-faced card
 //! (712.8b), one half of a split card (709.3), an Adventurer card as its
-//! creature or as its Adventure (716.3), and an Adventurer card on an
-//! adventure in exile as its creature only (716.3d).
+//! creature or as its Adventure (716.3), an Adventurer card on an
+//! adventure in exile as its creature only (716.3d), and a card with bestow
+//! as itself or bestowed (702.103a).
 //!
 //! A cast action's operand is the slot (bits 8 to 18), the cast-as mode
 //! (4 to 7) and the face (0 to 3) ([`arg`]): a card's codes sort by its
@@ -99,6 +100,9 @@ pub(crate) fn options(lay: u8, flags: u8, in_yard: bool) -> [Option<(u8, u8)>; 3
             Some((1, cast_as::PROTOTYPE)),
             None,
         ],
+        // CR 702.103a: the card, or bestowed (face 1, the bestowed Aura, whose
+        // cost is the bestow cost).
+        layout::BESTOW => [Some((0, cast_as::NORMAL)), Some((1, cast_as::NORMAL)), None],
         _ => [Some((0, cast_as::NORMAL)), None, None],
     }
 }

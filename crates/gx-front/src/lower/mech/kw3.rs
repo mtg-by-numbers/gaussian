@@ -63,13 +63,20 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         // CR 702.85a: the spell's own cast trigger.
         "Cascade" if unit => Ok(cascade::cascade()),
         "ForMirrodin" | "JobSelect" | "Fabricate" | "Mentor" | "Cascade" => Err(refused()),
-        _ => return kw4::mechanic(name, x).or_else(|| unearth::mechanic(name, x)),
+        _ => {
+            return kw4::mechanic(name, x)
+                .or_else(|| unearth::mechanic(name, x))
+                .or_else(|| bestow::mechanic(name, x));
+        }
     })
 }
 
 /// Whether this module or its child lowers mechanic `m`.
 pub fn lowers(m: &str) -> bool {
-    MECHANICS.contains(&m) || kw4::MECHANICS.contains(&m) || unearth::MECHANICS.contains(&m)
+    MECHANICS.contains(&m)
+        || kw4::MECHANICS.contains(&m)
+        || unearth::MECHANICS.contains(&m)
+        || bestow::MECHANICS.contains(&m)
 }
 
 /// A positive constant `amount`.
@@ -223,5 +230,6 @@ fn on_battlefield() -> Cond {
     )
 }
 
+pub mod bestow;
 pub mod bushido;
 pub mod riot;

@@ -42,6 +42,10 @@ pub enum Layout {
     Prepare = 12,
     /// A Room split enchantment (CR 709.5).
     Room = 13,
+    // Rules chunk r29 (D-LABEL)
+    /// A normal card with bestow (CR 702.103a): face 0 the card, face 1 the
+    /// bestowed Aura (702.103b).
+    Bestow = 14,
 }
 
 /// One lowered face.
@@ -90,5 +94,6 @@ mod tests {
         assert_eq!(Layout::Station as u8, 11);
         assert_eq!(Layout::Prepare as u8, 12);
         assert_eq!(Layout::Room as u8, 13);
+        assert_eq!(Layout::Bestow as u8, 14);
     }
 }

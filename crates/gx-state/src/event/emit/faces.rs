@@ -31,6 +31,11 @@ pub mod face_change {
     /// bit 6 of `slot.ctl_base`. One-way until leaving the battlefield; keeps
     /// the object's timestamp (CR 613.7a).
     pub const SOLVE: u8 = 8;
+    /// A bestowed Aura or bestowed Aura spell ceases to be bestowed (CR
+    /// 702.103e, 702.103f, 702.103g): `c` is `0`, the card's own face, now
+    /// up. Keeps the object (same incarnation) and its timestamp: no rule
+    /// gives it a new one (CR 613.7).
+    pub const BESTOW_END: u8 = 9;
 }
 
 /// Shift of the 2-bit Class level (`level - 1`, `0..=3`) in `Slot.ctl_base`.
@@ -148,6 +153,14 @@ impl<B: MarkOps> Regions<'_, B> {
             self.save_slot(si, slot_at::CTL_BASE, 1, ev.batch)?;
             let s = self.slot_mut(si, ev)?;
             s.ctl_base = with_solved(s.ctl_base, !crate::mutant::on("solved-designation-dropped"));
+            return Ok(touched(si));
+        }
+        if ev.cause == face_change::BESTOW_END {
+            if ev.c() != 0 {
+                return Err(EmitError::BadOperand(k));
+            }
+            self.save_slot(si, slot_at::FACE, 1, ev.batch)?;
+            self.slot_mut(si, ev)?.face = 0;
             return Ok(touched(si));
         }
         let face = u8::try_from(ev.c()).map_err(|_| EmitError::BadOperand(k))?;
