@@ -282,3 +282,43 @@ pub(super) fn pays_plain<
     memo.paid = Some((card, face, ok));
     Ok(ok)
 }
+
+/// [`castable_card`](super::castable_card) for another copy of the card and
+/// face whose answer the listing holds (CR 601.2c): `ok` is that answer and
+/// whether the copy may be cast from where it lies. False when either is not;
+/// true at once when the listing has found the spell's targets players only
+/// (`Listing::seats_only`, [`super::candidates::seats_only`]), which reads the
+/// program alone; else the target search for this slot
+/// ([`super::candidates::targets_feasible`]).
+#[inline]
+pub(super) fn copy_again<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+    ok: bool,
+) -> Result<bool, StepError> {
+    if !ok {
+        return Ok(false);
+    }
+    if memo.seats_only == Some((card, face)) {
+        return Ok(true);
+    }
+    let prog = cx.env.derive.prog;
+    let Some(read) = prog.spell(card, face) else {
+        return Ok(false);
+    };
+    let spell = super::fused_cost::listing(prog, card, face, &read).unwrap_or(read);
+    if super::candidates::seats_only(&spell) {
+        memo.seats_only = Some((card, face));
+        return Ok(true);
+    }
+    super::candidates::targets_feasible(cx, &spell, slot, seat)
+}
