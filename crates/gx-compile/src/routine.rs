@@ -431,7 +431,10 @@ pub(crate) fn trigger_members(
 /// Whether a trigger on `on` carries an event group of objects, from a batch or
 /// from a single-event trigger: mirrors `gx-core::trigger::subject_of`, which
 /// returns an object only for `ZoneMove`, `Tap`, `DeclareAttacker`,
-/// `DeclareBlocker`, `CastCommitted`, `SetFace` and `TurnFaceUp` rows.
+/// `DeclareBlocker`, `CastCommitted`, `SetFace` and `TurnFaceUp` rows, and, for a
+/// damage row, the source or the recipient object its entry tests
+/// (`gx-core::trigger::dmgtrig::subject`; [`crate::dmgtrig::groups`] says which damage
+/// rows qualify).
 /// Limitation, not a rule: a trigger that reads the group on any other event is
 /// refused, `engine:event group without a batch of objects`.
 pub fn carries_group(on: &On) -> bool {
@@ -451,12 +454,12 @@ pub fn carries_group(on: &On) -> bool {
         | On::TurnedFaceUp
         | On::Countered
         | On::PhasesOut
+        | On::Damage
         | On::Unattached => true,
         On::Step(_)
         | On::Draw
         | On::GainLife
         | On::LoseLife
-        | On::Damage
         | On::ManifestDread
         | On::RingTempts
         | On::Unblocked

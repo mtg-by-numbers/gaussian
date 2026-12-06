@@ -1,0 +1,46 @@
+# "Whenever a creature you control is dealt damage, put a +1/+1 counter on that
+# creature": the damage names the creature it was dealt to (CR 603.2, 120.3),
+# not the object that dealt it. p1's watcher hears damage to p1's creatures
+# only: the damaged 2/5 grows to 3/6, p1's other creature, the damage source
+# and p2's damaged creature do not.
+scenario a-dealt-damage-trigger-reads-the-creature-that-was-hit
+cites 603.2
+source cr-rule 603.2
+seats 4
+format commander
+tag damage trigger multiplayer
+def "Scar Bloom" enchantment triggered dealt-damage from "creature you-control" "FOR_EACH_OBJ r0, #0, #3; ADD_COUNTERS r0, #1, #1; NEXT #0; RET" filter "event-group"
+def "Fen Ward" creature 2/5
+def "Ember Flinger" creature 1/1
+
+[setup]
+card p1 battlefield "Scar Bloom"
+card p1 battlefield "Fen Ward" as @hit
+card p1 battlefield "Fen Ward" as @spared
+card p2 battlefield "Fen Ward" as @theirs
+card p2 battlefield "Ember Flinger" as @src
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @src @hit 1
+p1 op DEAL_DAMAGE @src @theirs 1
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @hit 3
+power @spared 2
+power @theirs 2
+power @src 1

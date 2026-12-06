@@ -74,7 +74,8 @@ pub(super) mod counters {
 }
 
 /// Whether a batch trigger on `on` carries an event group of objects
-/// (CR 603.2c): mirrors `gx-core::trigger::subject_of`.
+/// (CR 603.2c): mirrors `gx-core::trigger::subject_of`, and a damage row's
+/// source or recipient object (`gx-core::trigger::dmgtrig::subject`).
 fn carries_group(on: On) -> bool {
     match on {
         On::Enter
@@ -92,12 +93,12 @@ fn carries_group(on: On) -> bool {
         | On::TurnedFaceUp
         | On::Countered
         | On::PhasesOut
+        | On::Damage
         | On::Unattached => true,
         On::Step(_)
         | On::Draw
         | On::GainLife
         | On::LoseLife
-        | On::Damage
         | On::ManifestDread
         | On::RingTempts
         | On::Unblocked
@@ -190,7 +191,7 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
     let has_group = t.aim.filters.iter().any(|f| f.event_group);
     if has_group {
         let (raw_on, _) = trigger_on(&t.on, Mutation::None)?;
-        if !carries_group(raw_on) {
+        if !carries_group(raw_on) || (t.batch && matches!(raw_on, On::Damage)) {
             return Err(format!(
                 "not-impl: event-group requires a batch trigger with an object subject, not {:?} (CR 603.2c)",
                 t.on

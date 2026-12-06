@@ -28,7 +28,7 @@ use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d08_triggers::TrigEntry;
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program, Source};
-use gx_view::trig_index::filter;
+use gx_view::trig_index::{filter, flags};
 
 /// The extra bits of a damage row's `seat` byte; `gx_compile::dmgtrig::bits` has the same values.
 pub mod bits {
@@ -87,6 +87,28 @@ pub(super) fn amount(rows: &[Event], m: &Matches, mi: usize, x: &Match) -> u32 {
         .map(|c| at(c.row))
         .filter(|r| r.kind == K::DamageDealt as u8 && r.b == to)
         .fold(at(x.row).c(), |s, r| s.saturating_add(r.c()))
+}
+
+/// The object a damage entry's pending record names for "that creature" (CR 603.2,
+/// 120.3): the recipient when its row tests the recipient ([`bits::ON_RECIPIENT`]) and
+/// that is an object, else the source `ev.a`. `0` for an entry that reads no group. Only
+/// a [`flags::GROUP`] entry pays for the row read, so the common damage row is unchanged.
+#[cold]
+#[inline(never)]
+pub(super) fn subject(prog: &dyn Program, e: &TrigEntry, ev: &Event) -> u32 {
+    if e.flags & flags::GROUP == 0 {
+        return 0;
+    }
+    let recipient = prog
+        .trigger_by_routine(e.ability & !gx_view::trig_index::ABILITY_RECORD)
+        .is_some_and(|t| t.seat & bits::ON_RECIPIENT != 0);
+    // Engine point (CR 603.2, 120.3): the group names the other side of the damage.
+    let recipient = recipient != gx_state::mutant::on("damage-group-other-side");
+    match recipient {
+        true if ev.b >= SEAT_LIMIT => ev.b,
+        true => 0,
+        false => ev.a,
+    }
 }
 
 /// `DamageDealt` `flags` bit 0: combat damage (CR 510.2).

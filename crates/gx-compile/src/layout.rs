@@ -379,7 +379,13 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     manatrig::row_shape(&c, targets.len(), for_mana)?;
     routine::counters_lki(ev, batch || nth.is_some(), &c)?;
     routine::source_counters(ev, &c)?;
-    if c.reads_group && !routine::carries_group(&on) {
+    // A damage row reads a group of one object; a batch of damage or damage
+    // grouped by its sources has none built.
+    let damage_groups = match ev {
+        T::Damage(x) => !batch && crate::dmgtrig::groups(x),
+        _ => true,
+    };
+    if c.reads_group && !(routine::carries_group(&on) && damage_groups) {
         return Err("engine:event group without a batch of objects".into());
     }
     // Every event kind a trigger row listens for names a player (its seat, or

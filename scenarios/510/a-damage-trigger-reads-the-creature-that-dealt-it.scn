@@ -1,0 +1,51 @@
+# "Whenever a creature you control deals combat damage to a player, put a +1/+1
+# counter on that creature": each occurrence of damage names its own source
+# (CR 603.2, 510.2), so the two triggers put one counter each on the creature
+# that dealt the damage and none on a creature that dealt none. At four seats
+# p1's two 2/2 creatures hit p2 and p3 (unblocked); the third stays home.
+scenario a-damage-trigger-reads-the-creature-that-dealt-it
+cites 510.3a
+source cr-rule 510.3a
+seats 4
+format commander
+tag combat trigger multiplayer
+def "Growth Watcher" enchantment triggered combat-damage from "creature you-control" "FOR_EACH_OBJ r0, #0, #3; ADD_COUNTERS r0, #1, #1; NEXT #0; RET" filter "event-group"
+def "Fen Stag" creature 2/2
+
+[setup]
+card p1 battlefield "Growth Watcher"
+card p1 battlefield "Fen Stag" as @a
+card p1 battlefield "Fen Stag" as @b
+card p1 battlefield "Fen Stag" as @idle
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p3
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 pass-to p1 main2
+
+[expect]
+life p2 38
+life p3 38
+events TriggerPend 2
+power @a 3
+power @b 3
+power @idle 2
