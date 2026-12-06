@@ -691,3 +691,21 @@ mod rollback;
 
 #[path = "canon_follow_tests.rs"]
 mod follow;
+
+mod plan_offset_tests {
+    use super::super::plan_offset;
+    use gx_core::control::FrameKind;
+
+    #[test]
+    fn plan_offset_covers_every_mana_window_frame() {
+        for k in [
+            FrameKind::Cast,
+            FrameKind::Activate,
+            FrameKind::DeclareAttackers,
+            FrameKind::DeclareBlockers,
+        ] {
+            assert!(plan_offset(k).is_some(), "{k:?}");
+        }
+        assert_eq!(plan_offset(FrameKind::Choose), None);
+    }
+}

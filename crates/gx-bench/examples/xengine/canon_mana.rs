@@ -321,13 +321,14 @@ impl SlotMech {
         }
     }
 
-    fn note(&mut self, ab_idx: u8, ab: &Ability<'_>) {
+    /// `chosen` is the unit a chosen-colour ability adds (`canon_mana_chosen.rs`).
+    fn note(&mut self, ab_idx: u8, ab: &Ability<'_>, chosen: Option<u16>) {
         if self.first.is_some() {
             self.multi = true;
         } else {
             self.first = Some(ab_idx);
         }
-        match one_unit_of(ab) {
+        match one_unit_of(ab).or(chosen) {
             Some(k) if self.units && self.rest.is_none_or(|r| r == k & 0xf0ff) => {
                 self.rest = Some(k & 0xf0ff);
                 let t = unit::ty(k);
@@ -506,23 +507,27 @@ impl<P: Program> CanonSession<'_, P> {
                 continue;
             };
             // A source the plan cannot read is not a candidate: it costs more
-            // than `{T}`, or its effect neither is constant `ADD_MANA` nor
-            // guarantees one unit of one type (CR 605.1a, 605.3a).
-            if !tap_only(&ab, sacrifice) || (pure_ops(&ab) == 0 && branch_unit_only(&ab).is_none())
+            // than `{T}`, or its effect neither is constant `ADD_MANA`, nor
+            // guarantees one unit of one type, nor adds one unit of the colour
+            // it chose (CR 605.1a, 605.3a, 607.2).
+            let chosen = self.chosen_unit(slot, &ab, sacrifice);
+            if chosen.is_none()
+                && (!tap_only(&ab, sacrifice)
+                    || (pure_ops(&ab) == 0 && branch_unit_only(&ab).is_none()))
             {
                 continue;
             }
             let y = self.proved(seat, slot, &ab);
             if let Some(cm) = cur.as_mut() {
                 if cm.slot == slot {
-                    cm.note(ability, &ab);
+                    cm.note(ability, &ab, chosen);
                     cy.note(ability, y);
                     continue;
                 }
                 self.push_slot_cand(cm, &cy, out, &mut n, multi)?;
             }
             let mut next = SlotMech::new(slot);
-            next.note(ability, &ab);
+            next.note(ability, &ab, chosen);
             cur = Some(next);
             cy = SlotYield::new();
             cy.note(ability, y);
@@ -706,6 +711,9 @@ impl<P: Program> CanonSession<'_, P> {
 #[path = "canon_mana_multi.rs"]
 mod multi;
 
+#[path = "canon_mana_chosen.rs"]
+mod chosen;
+
 #[cfg(test)]
 #[path = "canon_mana_tests.rs"]
 mod tests;
@@ -719,23 +727,5 @@ fn plan_offset(kind: FrameKind) -> Option<usize> {
         FrameKind::DeclareAttackers => Some(offset_of!(FrameAttackers, reserve)),
         FrameKind::DeclareBlockers => Some(offset_of!(FrameBlockers, reserve)),
         _ => None,
-    }
-}
-
-#[cfg(test)]
-mod plan_offset_tests {
-    use super::*;
-
-    #[test]
-    fn plan_offset_covers_every_mana_window_frame() {
-        for k in [
-            FrameKind::Cast,
-            FrameKind::Activate,
-            FrameKind::DeclareAttackers,
-            FrameKind::DeclareBlockers,
-        ] {
-            assert!(plan_offset(k).is_some(), "{k:?}");
-        }
-        assert_eq!(plan_offset(FrameKind::Choose), None);
     }
 }

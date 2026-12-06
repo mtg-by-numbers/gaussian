@@ -20,6 +20,9 @@ func (c *canonGame) unencodable(format string, args ...any) {
 
 // handle poses and answers one gorge decision that is not internal.
 func (c *canonGame) handle(d *decision.Decision) {
+	if c.shapePick(d) {
+		return
+	}
 	switch d.Kind {
 	case decision.KPriority:
 		if c.shapeStep(d) {
@@ -181,6 +184,9 @@ func (c *canonGame) choosing(d *decision.Decision) {
 func (c *canonGame) division(d *decision.Decision) {
 	if len(d.Options) == 0 {
 		c.unencodable("division decision without options")
+		return
+	}
+	if c.divisionInOrder(d) {
 		return
 	}
 	if recips, splits, ok := c.e.PendingCombatDivision(); ok {

@@ -40,6 +40,9 @@ type shapeFloat struct {
 	obj   state.ObjID
 	mode  string
 	steps []payStep
+	// pick is 1 + the option to answer the colour ask the last floated
+	// activation poses (canon_floatpick.go), 0 when none is due.
+	pick int
 }
 
 // shapeFloats holds each game's shape cast in progress, and shapeActs each
@@ -133,12 +136,17 @@ func (c *canonGame) floatSources(d *decision.Decision) []payCand {
 		if o.Kind != "activate" {
 			continue
 		}
-		prod, ok := c.probeProduction(d, i)
-		if !ok || prod == ([6]int64{}) {
+		prod, sac, ok := c.probeProductionSac(d, i)
+		if !ok {
 			continue
 		}
-		cands = append(cands, payCand{idx: i, ref: c.ref(o.Obj), obj: o.Obj, ability: o.Ability,
-			creature: c.isBattlefieldCreature(o.Obj), prod: prod})
+		base := payCand{idx: i, ref: c.ref(o.Obj), obj: o.Obj, ability: o.Ability,
+			creature: c.isBattlefieldCreature(o.Obj), prod: prod, sac: sac}
+		if prod == ([6]int64{}) {
+			cands = append(cands, c.floatColourCands(d, base)...)
+			continue
+		}
+		cands = append(cands, base)
 	}
 	slices.SortStableFunc(cands, func(a, b payCand) int {
 		switch {
@@ -168,6 +176,7 @@ func (c *canonGame) shapeStep(d *decision.Decision) bool {
 		f.steps = f.steps[1:]
 		for i := range d.Options {
 			if o := &d.Options[i]; o.Kind == "activate" && o.Obj == st.obj && o.Ability == st.ability {
+				f.pick = st.pick
 				c.choose(d, i)
 				return true
 			}
