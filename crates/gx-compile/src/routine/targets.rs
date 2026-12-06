@@ -696,7 +696,8 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             | Effect::ReturnAtNextEndStep { .. }
             | Effect::PreventToObject(_)
             | Effect::CreateTokenCopies(_)
-            | Effect::SkipNextUntap(_) => m1p_effect(e, seen),
+            | Effect::SkipNextUntap(_)
+            | Effect::Attach { .. } => m1p_effect(e, seen),
             Effect::SacrificeAny { .. }
             | Effect::PutFromHand { .. }
             | Effect::ChooseMove { .. }

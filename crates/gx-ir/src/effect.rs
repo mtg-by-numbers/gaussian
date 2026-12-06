@@ -675,6 +675,18 @@ pub enum Effect {
     /// dies this turn, ...", "until end of turn, whenever a creature you
     /// control dies, ...".
     DelayedTrigger(Box<crate::ability::DelayedTrigger>),
+    // SB-ATTACH (IR 93)
+    // SB-ATTACH (IR 96)
+    /// Attach `what` to `to` (CR 701.3a): "attach this Equipment to target
+    /// creature you control", "attach target Aura you control to target
+    /// creature". Nothing happens when it cannot be attached to that object
+    /// (701.3b) or is already attached to it (701.3c).
+    Attach {
+        /// The Aura, Equipment or Fortification attached.
+        what: ObjRef,
+        /// The object it is attached to.
+        to: ObjRef,
+    },
 }
 
 /// An ability's announced targets and its effects in order.

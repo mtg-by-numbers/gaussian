@@ -41,6 +41,10 @@ group! {
     /// Equipment itself, not the object it is or was attached to (wrong, CR
     /// 608.2h, 303.4).
     AttachedLkiNamesSource,
+    /// "Attach this Equipment to target creature" (or "to that creature")
+    /// attaches it to its own source, so nothing is attached (wrong, CR
+    /// 701.3a).
+    AttachInstrToSource,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -100,6 +104,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2h"],
         &["an-aura-sacrificed-to-its-own-ability-pumps-the-creature-it-was-on"],
     ),
+    (
+        M::AttachInstrToSource,
+        &["701.3"],
+        &[
+            "a-real-equipment-attaches-itself-to-a-target-as-it-enters",
+            "a-real-equipment-attaches-to-the-creature-that-entered",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -117,6 +129,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FightFirstFightsItself, "gx-compile::routine::m1p_fight"),
     (M::SacrificeThisSkipped, "gx-compile::routine::sacrifice"),
     (M::AttachedLkiNamesSource, "gx-compile::routine::guards"),
+    (M::AttachInstrToSource, "gx-compile::routine::attach"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -133,5 +146,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::FightFirstFightsItself => "fight-first-fights-itself",
         M::SacrificeThisSkipped => "sacrifice-this-skipped",
         M::AttachedLkiNamesSource => "attached-lki-names-source",
+        M::AttachInstrToSource => "attach-to-source",
     }
 }
