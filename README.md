@@ -12,6 +12,7 @@ every design decision is written down before the code.
   (all 3,329 rule ids homed).
 - **Work:** GitHub issues. Epics come from `docs/hld/`, stories from `docs/rules/`,
   each labelled by functional area.
+- **Contribute:** [CONTRIBUTING.md](CONTRIBUTING.md): set up, build, test one crate and open a pull request.
 - **Tools:** `tools/spike/` builds the rule index, checks that every rule id has one
   home, renders byte layouts and the review page.
 
