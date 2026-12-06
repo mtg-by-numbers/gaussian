@@ -98,9 +98,9 @@ fn a_sacrifice_count_reads_the_sacrificed_set() {
 #[test]
 fn a_destroy_count_goes_through_the_set_path() {
     let got = compile(vec![destroy(), counters(moved(0))]).expect("compiles");
-    let f = got.ops.iter().filter(|o| o.opcode == 0x07).count();
+    let f = got.ops.iter().filter(|o| o.code() == 0x07).count();
     assert_eq!(f, 1, "one loop filling the set: {}", text(&got));
-    let kinds: Vec<u16> = got.ops.iter().map(|o| u16::from(o.opcode)).collect();
+    let kinds: Vec<u16> = got.ops.iter().map(|o| o.code()).collect();
     // MOVE_SET (destroy cause) precedes the COUNT_SET that reads it.
     let mv = kinds.iter().position(|&k| k == 0x56).expect("a MOVE_SET");
     let ct = kinds.iter().position(|&k| k == 0x2E).expect("a COUNT_SET");
@@ -112,7 +112,7 @@ fn a_destroy_count_goes_through_the_set_path() {
 fn a_destroy_nothing_counts_is_unchanged() {
     let got = compile(vec![destroy(), counters(Value::Fixed(1))]).expect("compiles");
     assert!(
-        got.ops.iter().all(|o| o.opcode != 0x2E && o.opcode != 0x56),
+        got.ops.iter().all(|o| o.code() != 0x2E && o.code() != 0x56),
         "{}",
         text(&got)
     );
@@ -137,7 +137,7 @@ fn a_count_with_no_mover_refuses() {
 fn a_later_sacrifice_takes_the_next_set_register() {
     let c = compile(vec![sacrifice(), sacrifice(), tokens(moved(0))]).expect("compiles");
     assert_eq!(c.regs >> 4, 2, "two set registers");
-    let counts: Vec<_> = c.ops.iter().filter(|o| o.opcode == 0x2E).collect();
+    let counts: Vec<_> = c.ops.iter().filter(|o| o.code() == 0x2E).collect();
     assert_eq!(counts.len(), 1);
     assert_eq!(counts[0].b, 0, "it reads s0, effect 0's set");
 }
@@ -182,8 +182,8 @@ fn that_creatures_toughness_is_read_before_the_move() {
         gain_equal(Prop::Toughness, 0),
     ])
     .expect("compiles");
-    let kinds: Vec<u8> = got.ops.iter().map(|o| o.opcode).collect();
-    let choose = assemble_text("CHOOSE_OBJ r0, #0, ctx.controller").expect("assembles")[0].opcode;
+    let kinds: Vec<u16> = got.ops.iter().map(|o| o.code()).collect();
+    let choose = assemble_text("CHOOSE_OBJ r0, #0, ctx.controller").expect("assembles")[0].code();
     let want = assemble_text(
         "LOAD r1, #0\nFOR_EACH_IN r0, s0, #5\nGET r1, r0, #2\nNEXT #2\nMOVE_SET s0, #3, #2",
     )
@@ -209,9 +209,9 @@ fn a_count_alone_takes_no_capture() {
         tokens(moved(0)),
     ])
     .expect("compiles");
-    let each_in = assemble_text("FOR_EACH_IN r2, s0, #6").expect("assembles")[0].opcode;
+    let each_in = assemble_text("FOR_EACH_IN r2, s0, #6").expect("assembles")[0].code();
     assert!(
-        got.ops.iter().all(|o| o.opcode != each_in),
+        got.ops.iter().all(|o| o.code() != each_in),
         "{}",
         text(&got)
     );

@@ -38,7 +38,7 @@ fn duration_of(d: Duration) -> u16 {
     let add = row
         .ops
         .iter()
-        .find(|o| o.opcode == Opcode::AddEffect as u8)
+        .find(|o| o.is(Opcode::AddEffect))
         .expect("an ADD_EFFECT");
     add.c
 }

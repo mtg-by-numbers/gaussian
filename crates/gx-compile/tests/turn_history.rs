@@ -39,10 +39,10 @@ fn the_damage_history_reads_each_opponents_tally() {
     let c = compile(&body(History::DamageTaken), &Subtypes::default()).expect("compiles");
     // `GET_TALLY` (0x2D) of tally id 6, `DAMAGE_TAKEN`, inside the seat loop
     // `FOR_EACH_SEAT` (0x08) over the opponents (`#1`).
-    let at = |code: u8, b: Option<u8>, c6: bool| {
+    let at = |code: u16, b: Option<u8>, c6: bool| {
         c.ops
             .iter()
-            .any(|o| o.opcode == code && b.is_none_or(|b| o.b == b.into()) && (!c6 || o.c == 6))
+            .any(|o| o.code() == code && b.is_none_or(|b| o.b == b.into()) && (!c6 || o.c == 6))
     };
     assert!(at(0x2D, None, true), "{:?}", c.ops);
     assert!(at(0x08, Some(1), false), "{:?}", c.ops);
@@ -89,7 +89,7 @@ fn died(p: PlayerSet) -> Cond {
 
 /// Whether some op is `GET_TALLY` (0x2D) with tally id `id`.
 fn reads(c: &gx_compile::routine::Compiled, id: u16) -> bool {
-    c.ops.iter().any(|o| o.opcode == 0x2D && o.c == id)
+    c.ops.iter().any(|o| o.code() == 0x2D && o.c == id)
 }
 
 /// CR 700.4, 800.4a: "a creature died this turn" reads every seat's died
@@ -130,5 +130,5 @@ fn whose_turn_is_the_active_row() {
     }
     let c = compile(&branch(you), &st).expect("compiles");
     // `EQ` (0x1A) of the active seat with the controller.
-    assert!(c.ops.iter().any(|o| o.opcode == 0x1A), "{:?}", c.ops);
+    assert!(c.ops.iter().any(|o| o.code() == 0x1A), "{:?}", c.ops);
 }

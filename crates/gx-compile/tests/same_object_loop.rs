@@ -62,21 +62,9 @@ fn destroy_all_creatures_other_than_two_targets_compiles() {
         })],
     });
     let row = layout::compile(&card, &Subtypes::default()).expect("same-object destroy compiles");
-    let eqs = row
-        .ops
-        .iter()
-        .filter(|o| o.opcode == Opcode::Eq as u8)
-        .count();
-    let passes = row
-        .ops
-        .iter()
-        .filter(|o| o.opcode == Opcode::JumpIfNot as u8)
-        .count();
-    let skips = row
-        .ops
-        .iter()
-        .filter(|o| o.opcode == Opcode::Jump as u8)
-        .count();
+    let eqs = row.ops.iter().filter(|o| o.is(Opcode::Eq)).count();
+    let passes = row.ops.iter().filter(|o| o.is(Opcode::JumpIfNot)).count();
+    let skips = row.ops.iter().filter(|o| o.is(Opcode::Jump)).count();
     assert_eq!(eqs, 2, "expected one EQ skip per excluded target");
     assert_eq!(
         passes, 2,
@@ -114,8 +102,8 @@ fn continuous_effect_excluding_target_compiles() {
         })],
     });
     let row = layout::compile(&card, &Subtypes::default()).expect("same-object pump compiles");
-    assert!(row.ops.iter().any(|o| o.opcode == Opcode::Eq as u8));
-    assert!(row.ops.iter().any(|o| o.opcode == Opcode::SetAdd as u8));
+    assert!(row.ops.iter().any(|o| o.is(Opcode::Eq)));
+    assert!(row.ops.iter().any(|o| o.is(Opcode::SetAdd)));
 }
 
 #[test]
@@ -139,8 +127,8 @@ fn count_excluding_target_compiles() {
         )],
     });
     let row = layout::compile(&card, &Subtypes::default()).expect("same-object count compiles");
-    assert!(row.ops.iter().any(|o| o.opcode == Opcode::Eq as u8));
-    assert!(row.ops.iter().any(|o| o.opcode == Opcode::GainLife as u8));
+    assert!(row.ops.iter().any(|o| o.is(Opcode::Eq)));
+    assert!(row.ops.iter().any(|o| o.is(Opcode::GainLife)));
 }
 
 #[test]

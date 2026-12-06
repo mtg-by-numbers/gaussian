@@ -91,18 +91,18 @@ fn is_free_mana(ab: &Ability<'_>) -> bool {
 }
 
 #[inline]
-const fn is_flow_op(opcode: u8) -> bool {
-    opcode == Opcode::Jump as u8
-        || opcode == Opcode::JumpIf as u8
-        || opcode == Opcode::JumpIfNot as u8
-        || opcode == Opcode::ForEachObj as u8
-        || opcode == Opcode::ForEachSeat as u8
-        || opcode == Opcode::ForEachIn as u8
-        || opcode == Opcode::Next as u8
+const fn is_flow_op(op: Op) -> bool {
+    op.is(Opcode::Jump)
+        || op.is(Opcode::JumpIf)
+        || op.is(Opcode::JumpIfNot)
+        || op.is(Opcode::ForEachObj)
+        || op.is(Opcode::ForEachSeat)
+        || op.is(Opcode::ForEachIn)
+        || op.is(Opcode::Next)
 }
 
 fn yield_of(op: Op, consts: &[u32]) -> Option<u32> {
-    if op.opcode != Opcode::AddMana as u8 {
+    if !op.is(Opcode::AddMana) {
         return None;
     }
     let ins = Instr::decode(op).ok()?;
@@ -116,7 +116,7 @@ fn yield_of(op: Op, consts: &[u32]) -> Option<u32> {
 fn one_unit_of(ab: &Ability<'_>) -> Option<u16> {
     let mut out = None;
     for &op in ab.effect.ops {
-        if is_flow_op(op.opcode) {
+        if is_flow_op(op) {
             return None;
         }
         if let Some(w) = yield_of(op, ab.effect.consts) {
@@ -131,7 +131,7 @@ fn one_unit_of(ab: &Ability<'_>) -> Option<u16> {
 }
 
 fn merge_constant_ops(cells: &mut [u32; unit::CELLS], ab: &Ability<'_>) {
-    if ab.effect.ops.iter().any(|op| is_flow_op(op.opcode)) {
+    if ab.effect.ops.iter().any(|&op| is_flow_op(op)) {
         return;
     }
     for &op in ab.effect.ops {

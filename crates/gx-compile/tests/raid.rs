@@ -109,7 +109,7 @@ fn raid_in_a_branch_reads_the_controllers_fact() {
     let get = c
         .ops
         .iter()
-        .any(|o| o.opcode == Opcode::Get as u8 && o.c == u16::from(prop::ATTACKED_THIS_TURN));
+        .any(|o| o.is(Opcode::Get) && o.c == u16::from(prop::ATTACKED_THIS_TURN));
     assert!(get, "{:?}", c.ops);
 }
 

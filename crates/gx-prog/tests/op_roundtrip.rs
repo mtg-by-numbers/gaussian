@@ -49,7 +49,7 @@ fn every_op_round_trips_through_bytes() {
     let mut n = 0;
     each_instr(|i| {
         let op = i.encode().unwrap_or_else(|e| panic!("{i}: {e:?}"));
-        assert_eq!(op.opcode, i.op as u8);
+        assert_eq!(op.code(), i.op as u16);
         assert_eq!(op.modes >> 6, 0);
         assert_eq!(Instr::decode(op), Ok(i), "{i}");
         n += 1;
@@ -112,26 +112,8 @@ fn the_filter_example_assembles() {
     let text = "NE r2, r0, ctx.self\nRETURN r2 ; match when not the source\n\n";
     let mut out = [Op::ZERO; 2];
     assert_eq!(assemble(text, &mut out), Ok(2));
-    assert_eq!(
-        out[0],
-        Op {
-            opcode: Opcode::Ne as u8,
-            modes: 0b11_00_00,
-            a: 2,
-            b: 0,
-            c: 0
-        }
-    );
-    assert_eq!(
-        out[1],
-        Op {
-            opcode: Opcode::Return as u8,
-            modes: 0,
-            a: 2,
-            b: 0,
-            c: 0
-        }
-    );
+    assert_eq!(out[0], Op::new(Opcode::Ne, 0b11_00_00, 2, 0, 0));
+    assert_eq!(out[1], Op::new(Opcode::Return, 0, 2, 0, 0));
 }
 
 #[test]
@@ -161,13 +143,7 @@ fn malformed_ops_are_refused() {
         })
     );
     // An ObjRef never sits in an immediate.
-    let tap = Op {
-        opcode: Opcode::Tap as u8,
-        modes: Mode::Imm as u8,
-        a: 3,
-        b: 0,
-        c: 0,
-    };
+    let tap = Op::new(Opcode::Tap, Mode::Imm as u8, 3, 0, 0);
     assert_eq!(
         Instr::decode(tap),
         Err(DecodeError::Slot {
@@ -175,21 +151,9 @@ fn malformed_ops_are_refused() {
             slot: Slot::Obj
         })
     );
-    let reg = Op {
-        opcode: Opcode::Tap as u8,
-        modes: 0,
-        a: REGS,
-        b: 0,
-        c: 0,
-    };
+    let reg = Op::new(Opcode::Tap, 0, REGS, 0, 0);
     assert_eq!(Instr::decode(reg), Err(DecodeError::Register(REGS)));
-    let ctx = Op {
-        opcode: Opcode::Tap as u8,
-        modes: Mode::Ctx as u8,
-        a: CTX_SLOTS,
-        b: 0,
-        c: 0,
-    };
+    let ctx = Op::new(Opcode::Tap, Mode::Ctx as u8, CTX_SLOTS, 0, 0);
     assert_eq!(Instr::decode(ctx), Err(DecodeError::Context(CTX_SLOTS)));
 
     let bad = Instr::new(Opcode::Tap, Arg::Imm(1), Arg::None, Arg::None);
