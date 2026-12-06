@@ -545,7 +545,8 @@ fn proxy_names(w: &mut World<NoLog>, pick: Decision) -> Decision {
 }
 
 /// `CHOOSE_VALUE` inside an open batch fails with `BatchNested`, and a
-/// non-zero Choice slot immediate fails with `Operand`.
+/// Choice slot immediate past the name (`#0`) and the creature type
+/// (`#CHOICE_TYPE`) fails with `Operand`.
 #[test]
 fn choose_value_rejects_batch_nested_and_non_name_choice() {
     let run_ops = |ops: &[Op]| -> Result<(), ExecError> {
@@ -568,11 +569,11 @@ fn choose_value_rejects_batch_nested_and_non_name_choice() {
             .map(|_| ())
     };
 
-    // Non-zero Choice immediate (1 != 0) -> Operand.
+    // A Choice immediate no choice kind builds (2) -> Operand.
     let bad_kind = Instr::new(
         Opcode::ChooseValue,
         Arg::Reg(0),
-        Arg::Imm(1),
+        Arg::Imm(gx_prog::op::CHOICE_TYPE + 1),
         Arg::Ctx(gx_prog::op::Ctx::Controller),
     )
     .encode()

@@ -11,6 +11,9 @@
 use crate::filter::{Filter, ObjRef, ObjSet, PlayerSet, Zone};
 use crate::value::Value;
 
+mod choose_cards;
+pub use choose_cards::ChooseCards;
+
 /// The plain target kinds a conditional target reuses (CR 115.1): the base
 /// [`TargetKind`] of a later conditional-target variant.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -720,24 +723,12 @@ pub enum Effect {
     /// Remove up to `Value` counters of kind `Counter` from each of `ObjSet` (CR 122.1, D-LABEL
     /// append): "remove a -1/-1 counter from this creature"; none there is nothing.
     RemoveCounters(ObjSet, Counter, Value),
-}
-
-/// The cards [`Effect::ChooseCards`] chooses and where they go.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct ChooseCards {
-    /// Who chooses: the owner of the hand or graveyard `set` names.
-    pub player: crate::filter::PlayerRef,
-    /// The cards to choose among: a `Zone` set of `player`'s hand or graveyard.
-    pub set: crate::filter::ObjSet,
-    /// How many: `n`, or every candidate when fewer (CR 609.3).
-    pub n: u8,
-    /// "Up to `n`": the chooser may take fewer, none included.
-    pub upto: bool,
-    /// Where the chosen cards go; `None` is onto the battlefield under the
-    /// chooser's control (CR 110.2a).
-    pub to: Option<Destination>,
-    /// Onto the battlefield tapped (CR 614.1d); `false` for any other `to`.
-    pub tapped: bool,
+    // SB-CTYPE (IR 135)
+    /// The controller chooses a creature type as the ability resolves (CR
+    /// 608.2d, 205.3m): "choose a creature type", "of the creature type of
+    /// your choice". The instructions after it read it as
+    /// [`Filter::ChosenType`](crate::filter::Filter::ChosenType) (CR 607.2).
+    ChooseCreatureType,
 }
 
 /// An ability's announced targets and its effects in order.

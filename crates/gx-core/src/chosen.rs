@@ -221,6 +221,29 @@ pub fn fill_cx<G: EmitStore + ?Sized>(g: &mut G, cx: &mut gx_prog::filter::Filte
     set_cx(cx, marks(g, cx.source));
 }
 
+/// [`fill_cx`] for a routine of the resolving spell or ability `stack_obj`
+/// (`exec`), when `f` reads a choice: a creature type chosen as it resolves
+/// (CR 608.2d, 205.3m) is a [`CHOSEN_TYPE_LINK`] row on the stack object
+/// (`control::choose::chosen`), and the instructions after the choice read it
+/// as "the chosen type" before the source's own entry choice (CR 607.2).
+pub(crate) fn fill_resolving<G: EmitStore + ?Sized>(
+    g: &mut G,
+    f: &gx_prog::filter::Filter,
+    cx: &mut gx_prog::filter::FilterCx,
+    stack_obj: u32,
+) {
+    if !f.reads_chosen() {
+        return;
+    }
+    fill_cx(g, cx);
+    if stack_obj != 0 && stack_obj != cx.source {
+        let ty = marks(g, stack_obj).ty;
+        if ty != 0 {
+            cx.chosen_type = ty;
+        }
+    }
+}
+
 /// [`fill_cx`] from marks already read, for a caller that holds the regions.
 pub fn set_cx(cx: &mut gx_prog::filter::FilterCx, m: Marks) {
     cx.chosen_type = m.ty;

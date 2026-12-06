@@ -38,5 +38,10 @@ include!(env!("GX_GEN_LAYOUTS"));
 /// `OPTION_BASE + n` (CR 608.2d, 700.2; `gx-core::control::choose::option`);
 /// immediate 0 chooses a card name.
 pub const OPTION_BASE: u16 = 0x100;
+/// The choice-slot immediate of `CHOOSE_VALUE` that chooses a creature type
+/// (CR 608.2d, 205.3m): the answer is the subtype id, kept on the resolving
+/// spell or ability as its chosen type (CR 607.2;
+/// `gx-core::control::choose::chosen`).
+pub const CHOICE_TYPE: u16 = 1;
 /// The most options a `CHOOSE_VALUE` option choice offers.
 pub const OPTION_MAX: u16 = 8;
