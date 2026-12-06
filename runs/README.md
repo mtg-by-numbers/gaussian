@@ -172,6 +172,48 @@ doc). A row's `seats` names each search seat with the settings that differ from 
 (`search[sims=16;limit=4]`) and ends in `;autopay` under automatic payment, so `--resume`
 never mixes rows of different settings.
 
+### Search seat roles and layers
+
+**Proposed, not built.** Nothing in this subsection is read yet: a file that writes one of
+these keys is refused as any unknown key is. The keys are built one change at a time
+(`gx_search::seat`, see the module map in `docs/hld/00-overview.md`), each with today's
+behaviour as its default, so no row moves when a key lands.
+
+A search seat has five roles, each one setting:
+
+| Role | Answers | Key | Default today |
+|---|---|---|---|
+| `base` | every decision the search does not search, and a declaration's later steps when its macro is the base one | `base` | run file `"engine"` (the bench world's policy, above); pair arm its walk policy; hosted seat its baseline |
+| `fallback` | the root's first candidate, and the answer when the search is refused or stops | `fallback` | the tree's own template policy |
+| `walk` | every decision inside a simulation, by seat relative to the searching one | `walk`, `walk.self`, `walk.opponents`, `walk.rel1` to `walk.rel3` | `"hbot"` (run file and pair, D26); `"heuristic"` (hosted) |
+| `settle` | the decisions a leaf settle answers (`leaf_settle`) | `settle_policy` | the walk policies |
+| `eval` | the leaf value (later also the option prior) | `[seat.eval]`, `leaf = "mix"` | the played leaf (`leaf_weights`) |
+
+Settings resolve in layers, lowest first; a later layer overrides an earlier one, and a role
+left unset takes the layer above it, so each driver's behaviour today is one setting:
+
+```text
+built-in   Config::DEFAULT and the driver's own defaults
+file       [seat_defaults], [seat_defaults.search], [seat_defaults.eval]
+table      a [[table]]'s seat_defaults (continuous mode)
+seat       [[seat]] policy, base, ...; [seat.search]; [seat.eval]
+role       base, fallback, walk, settle_policy (each defaults to the seat's base or walk)
+opponent   walk.rel1 to walk.rel3 (default walk.opponents, whose default is walk)
+```
+
+- The file layer is `[seat_defaults]`, not `[table]`: continuous mode's `[[table]]` array holds
+  that name, and TOML refuses a plain table and an array of tables under one key.
+- Strict at every layer: an unknown key, a wrong type or a reserved value is refused with
+  `file:line`, as `[seat.search]` is today.
+- A row's `seats` label records each seat's resolved settings, so `--resume` compares resolved
+  values: a key written once in `[seat_defaults]` and the same key written in every `[[seat]]`
+  give one label. A file that writes none of these keys resolves to today's settings and label.
+- `preset = "fast"`, at any layer, resolves to `sims = 25` for screening and paired measurement
+  (the play default stays 100); the label records `sims=25`, never the preset's name.
+- The pair harness reads the same keys: `--defaults "k=v;..."` for every search arm, and a block
+  `search-...[k=v;...]` on one arm (`search-fast` is `search-tree-25`). A hosted seat reads its
+  table's default string, then its own.
+
 ## Rows, summary and exit codes
 
 A row holds the commit, order, seed, seat policies, outcome (`ended`, `deccap`,
