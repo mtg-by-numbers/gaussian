@@ -1,0 +1,46 @@
+# A static applies only while its condition holds, read as the game stands
+# (CR 611.3a): a real creature (Oracle id ce45d6bd-74e3-401b-983d-028d3fb942da,
+# a 2/3) gets +2/+1 "as long as there are seven or more cards in your
+# graveyard". "Your graveyard" is its controller's own (CR 404.1): an
+# opponent's full graveyard does not count. A seventh card put into its
+# controller's graveyard turns the bonus on, and the card leaving that
+# graveyard turns it off again.
+scenario threshold-turns-on-at-seven-cards
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag static layers oracle
+def "Yard Shrieker" oracle ce45d6bd-74e3-401b-983d-028d3fb942da
+def "Filler Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Yard Shrieker" as @shrieker
+card p1 graveyard "Filler Bear" x 6
+card p1 library "Filler Bear" as @seventh
+card p1 library "Filler Bear" x 5
+card p2 graveyard "Filler Bear" x 8
+card p2 library "Filler Bear" x 5
+turn p1 main1
+priority p1
+
+# Six cards in its controller's graveyard (eight in the opponent's): off.
+[expect]
+power @shrieker 2
+toughness @shrieker 3
+
+# A seventh card in its controller's graveyard: on.
+[actions]
+p1 op MOVE @seventh graveyard
+
+[expect]
+power @shrieker 4
+toughness @shrieker 4
+
+# That card leaves the graveyard: six again, off.
+[actions]
+p1 op EXILE @seventh
+
+[expect]
+power @shrieker 2
+toughness @shrieker 3
