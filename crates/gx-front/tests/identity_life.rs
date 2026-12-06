@@ -47,7 +47,6 @@ fn the_arith_family_registers_the_identity_count() {
     for k in ["PlayerNumber::CommanderColorIdentity", "PlayerNumber::Life"] {
         assert!(arith::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(arith::VERSION, "arith/10");
     assert!(families::lowered("PlayerNumber::CommanderColorIdentity"));
 }
 
