@@ -10,6 +10,10 @@
 // own: an announce of PlannedCast{Mode: "kicked"} begins the ordinary kicked
 // cast (plannedCastOption maps the action's CastMode to the option's Mode) and
 // its CR 601.2g window is paid like any announced cast's.
+//
+// The same walk also names a cast "as though it had flash" for an extra cost
+// (Mode "mayflash"), which neither it nor the planner prices; canon_mayflash.go
+// lists that one.
 package main
 
 import (
@@ -32,13 +36,18 @@ func kickedCastsOn() bool {
 // announce route (-pay-min) can begin them: the witness a planned submit
 // would carry is not the cast planner's, so the follower never submits one.
 func (c *canonGame) addKickedCasts(d *decision.Decision) {
-	if !c.payMin || !kickedCastsOn() {
+	if !c.payMin {
 		return
 	}
+	kicked := kickedCastsOn()
 	p := d.Acting()
 	for _, pp := range c.e.PotentialPaymentPlans(p) {
 		a := pp.Action
-		if a.Kind != "cast" || a.Mode != "kicked" || pp.Plan == nil || pp.Reason != "" {
+		if a.Kind == "cast" && a.Mode == "mayflash" {
+			c.addMayflashCast(d, a.Obj, a.Label)
+			continue
+		}
+		if a.Kind != "cast" || a.Mode != "kicked" || !kicked || pp.Plan == nil || pp.Reason != "" {
 			continue
 		}
 		o := c.e.G.Obj(a.Obj)

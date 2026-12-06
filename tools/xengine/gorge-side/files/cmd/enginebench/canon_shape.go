@@ -38,6 +38,7 @@ import (
 // at priority, then the board's cast of obj.
 type shapeFloat struct {
 	obj   state.ObjID
+	mode  string
 	steps []payStep
 }
 
@@ -105,6 +106,27 @@ func (c *canonGame) shapeBegin(d *decision.Decision, pa *decision.PaymentAction)
 		return false
 	}
 	shapeActs.Delete(c)
+	cands := c.floatSources(d)
+	var pool [6]int64
+	for i := 0; i < 6; i++ {
+		if v := c.e.G.Players[d.Player].Pool[i]; v > 0 {
+			pool[i] = int64(v)
+		}
+	}
+	steps, ok := c.payMinPlan(cands, cost, pool)
+	if !ok {
+		c.stop(xcanon.ClassUnencodable, "shape cast: no canonical floating set")
+		return true
+	}
+	shapeFloats.Store(c, &shapeFloat{obj: pa.Cast.Object, mode: pa.Cast.Mode, steps: steps})
+	c.shapeStep(d)
+	return true
+}
+
+// floatSources lists the mana abilities d offers that make mana, in the
+// canonical-minimum candidate order (paymin.go): non-creatures first, then by
+// ref and ability.
+func (c *canonGame) floatSources(d *decision.Decision) []payCand {
 	var cands []payCand
 	for i := range d.Options {
 		o := &d.Options[i]
@@ -129,20 +151,7 @@ func (c *canonGame) shapeBegin(d *decision.Decision, pa *decision.PaymentAction)
 		}
 		return a.ability - b.ability
 	})
-	var pool [6]int64
-	for i := 0; i < 6; i++ {
-		if v := c.e.G.Players[d.Player].Pool[i]; v > 0 {
-			pool[i] = int64(v)
-		}
-	}
-	steps, ok := c.payMinPlan(cands, cost, pool)
-	if !ok {
-		c.stop(xcanon.ClassUnencodable, "shape cast: no canonical floating set")
-		return true
-	}
-	shapeFloats.Store(c, &shapeFloat{obj: pa.Cast.Object, steps: steps})
-	c.shapeStep(d)
-	return true
+	return cands
 }
 
 // shapeStep answers a priority decision of a shape cast in progress: the next
@@ -169,7 +178,7 @@ func (c *canonGame) shapeStep(d *decision.Decision) bool {
 	}
 	shapeFloats.Delete(c)
 	for i := range d.Options {
-		if o := &d.Options[i]; o.Kind == "cast" && o.Obj == f.obj && o.Mode == "" && o.AltCostIndex == 0 && o.MayPlayPerm == "" {
+		if o := &d.Options[i]; o.Kind == "cast" && o.Obj == f.obj && o.Mode == f.mode && o.AltCostIndex == 0 && o.MayPlayPerm == "" {
 			c.ctxAct, c.ctxSrc = xcanon.ActCast, f.obj
 			c.payBeginCast(d, f.obj)
 			c.choose(d, i)

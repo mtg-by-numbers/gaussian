@@ -16,10 +16,13 @@
 //!   canonical decision. The adapter answers gaussian's kicker ask itself,
 //!   "yes" when the leader chose the kicked cast and "no" otherwise, and poses
 //!   nothing (CR 601.2b, 702.33a).
+//! * A pick every candidate of which must be taken ("each player sacrifices
+//!   thirteen creatures" with two on the battlefield) has one outcome, so it is
+//!   elided like a one-option decision (grain rule 3): gorge asks nothing there.
 
 use std::mem::offset_of;
 
-use gx_core::control::{Decision, FrameKind, choose, frame_at};
+use gx_core::control::{Decision, FrameKind, Topic, choose, frame_at};
 use gx_core::legal::operand::{Action, decode};
 use gx_oracle::canon::{act, pack};
 use gx_oracle::trace::ExceptionClass;
@@ -96,5 +99,33 @@ impl<P: Program> CanonSession<'_, P> {
             .iter()
             .position(|&c| matches!(decode(c), Action::Choose { n } if (n != 0) == want))
             .map(|i| i as u16)
+    }
+
+    /// The listing position to answer, unposed, for an object pick whose
+    /// candidates must all be taken: its minimum still owed covers every one
+    /// and no `DONE` is listed. `None` for any other decision.
+    pub(super) fn forced_pick(&mut self, d: &Decision, codes: &[u32]) -> Option<u16> {
+        if !matches!(d.topic, Topic::Hand | Topic::Permanent) || codes.len() < 2 {
+            return None;
+        }
+        if !codes
+            .iter()
+            .all(|&c| matches!(decode(c), Action::Choose { .. }))
+        {
+            return None;
+        }
+        let r = EmitStore::regions(self.g);
+        let f = frame_at(r.frames, r.control.used, d.frame)?;
+        if f.kind != FrameKind::Choose {
+            return None;
+        }
+        let at = usize::from(f.at);
+        let min = *r.frames.get(at + offset_of!(FrameChoose, min))?;
+        let picked = *r.frames.get(at + offset_of!(FrameChoose, picked))?;
+        if usize::from(min.saturating_sub(picked)) < codes.len() {
+            return None;
+        }
+        self.elided += 1;
+        Some(0)
     }
 }

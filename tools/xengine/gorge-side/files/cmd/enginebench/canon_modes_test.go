@@ -3,11 +3,13 @@ package main
 import (
 	"testing"
 
+	"github.com/adams-shaun/gorge/engine/cards"
 	"github.com/adams-shaun/gorge/engine/decision"
 )
 
-// A ward trigger's election names no source and no object; the generic
-// "unless" ask names its source, and stays a MODE pair.
+// A ward trigger's election names no source and no object; an ordinary
+// "unless" ask names its source and is UNLESS too; a switched "you may pay"
+// ask, and an ask with no ability behind it, stay a MODE pair.
 func TestWardElectionIsTheSourcelessUnlessPair(t *testing.T) {
 	ward := &decision.Decision{Kind: decision.KModes, ResumeKind: "unless_pay", Options: []decision.Option{
 		{Index: 0, Kind: "mode", Mode: decision.ModeUnlessPay},
@@ -16,12 +18,20 @@ func TestWardElectionIsTheSourcelessUnlessPair(t *testing.T) {
 	if !wardElection(ward) {
 		t.Fatal("a sourceless unless_pay pair is a ward election")
 	}
-	generic := &decision.Decision{Kind: decision.KModes, ResumeKind: "unless_pay", Source: 7, Options: []decision.Option{
-		{Index: 0, Kind: "mode", Obj: 7, Mode: decision.ModeUnlessPay},
-		{Index: 1, Kind: "mode", Obj: 7, Mode: decision.ModeUnlessDecline},
-	}}
-	if wardElection(generic) {
-		t.Fatal("an unless ask with a source is not a ward election")
+	ask := func(sa *cards.SA) *decision.Decision {
+		return &decision.Decision{Kind: decision.KModes, ResumeKind: "unless_pay", Source: 7, ResumeSA: sa, Options: []decision.Option{
+			{Index: 0, Kind: "mode", Obj: 7, Mode: decision.ModeUnlessPay},
+			{Index: 1, Kind: "mode", Obj: 7, Mode: decision.ModeUnlessDecline},
+		}}
+	}
+	if wardElection(ask(nil)) {
+		t.Fatal("an unless ask with a source and no ability is not an election")
+	}
+	if !wardElection(ask(&cards.SA{Params: map[string]string{"UnlessCost": "Discard<1/Card>"}})) {
+		t.Fatal("an ordinary unless ask is UNLESS (CR 118.12)")
+	}
+	if wardElection(ask(&cards.SA{Params: map[string]string{"UnlessCost": "Discard<1/Card>", "UnlessSwitched": "True"}})) {
+		t.Fatal("a switched \"you may pay\" ask stays a MODE pair")
 	}
 }
 

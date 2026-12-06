@@ -104,7 +104,7 @@ The kinds, by byte: `PRIORITY` 0, `MULLIGAN` 1, `ATTACK` 2 and `BLOCK` 3 (one cr
 Each row is one normalisation: the native question each engine asks, and the one canonical form both adapters write. A row here has a fixture row in `decisions.tsv` (its id in the last column).
 
 <details>
-<summary>Full numbers: question shapes and their canonical forms, 17 rows</summary>
+<summary>Full numbers: question shapes and their canonical forms, 20 rows</summary>
 
 | Question | gaussian asks | gorge asks | Canonical form | Fixture |
 |---|---|---|---|---|
@@ -118,11 +118,14 @@ Each row is one normalisation: the native question each engine asks, and the one
 | a resolving spell's "you may pay" | a `PAY` choose, no `UNLESS` bit | an `unless_pay` modes ask | `MODE 0` pays, `MODE 1` declines | `spell-pay-as-mode` |
 | "unless you pay" (CR 118.12) | a `PAY` choose with the `UNLESS` bit | `unless` / `ordinary` | `UNLESS`: `PAY` / `DECLINE`, purpose 0 | `unless` |
 | ward (CR 702.21a) | a `PAY` choose with the `UNLESS` bit | an `unless_pay` modes ask with no source | `UNLESS`: `PAY` / `DECLINE`, purpose 0 | `ward-unless` |
+| an ability's "unless they pay" (CR 118.12), e.g. "loses 5 life unless they discard a card" | a `PAY` choose with the `UNLESS` bit | an `unless_pay` modes ask naming its source, its ability not switched (no `UnlessSwitched$`) | `UNLESS`: `PAY` / `DECLINE`, purpose 0; a switched ask ("you may pay; if you do") stays the `MODE 0` / `1` pair | `unless-ordinary-ability` |
 | a cast from another zone by permission (CR 601.3, 702.34a) | a cast whose mode is flashback, a graveyard, exile or library-top permission | a cast with no alternative cost | `CAST` with `x` = face, never the permission | `priority-permission-casts` |
 | commander to the command zone (CR 903.9a) | a state-based or replacement YES / NO | `command_zone` / `leave` | `YES` / `NO` | `commander-zone` |
 | choose cards (discard, search, sacrifice) | object picks | a pick list | `PICK` per card, `DONE` once the minimum is met | `discard-pick`, `search-up-to` |
 | scry, surveil | one arrange ask | one arrange ask with piles | `ARRANGE`: destinations, then the kept order | `arrange-*` |
 | divide damage | an amount per recipient | one option per split | `DIVISION`: one `ASSIGN` per point above the floor | `division-*` |
+| a cast as though it had flash for an extra cost (CR 702.8a, 601.2f) | the plain cast, listed at instant timing at the raised cost | a cast option of mode `mayflash`, which only the potential-cast walk prices | the plain `CAST` (`x` = face); off sorcery timing it is the only cast of the card, in a main phase the plain cast covers it | `priority-mayflash-cast` |
+| choose cards from a hidden or public zone by an effect (a return from the graveyard, a hidden-origin pick) | object picks | a `hidden_pick` list | `PICK` per card, `DONE` once the minimum is met | `hidden-pick` |
 | kicker (CR 601.2b, 702.33a) | YES / NO after the spell is chosen | a second cast option | a second `CAST` with `FLAG_KICKED` | `priority-kicked-cast` |
 | hybrid or Phyrexian split (CR 107.4e, 107.4f) | an announce | settled by the payment | not posed: the payment settles it (gap G2) | none |
 
@@ -134,6 +137,7 @@ The options of one decision are sorted ascending as `u64`; the policy's answer i
 
 - **No two options share a code.** An adapter that would write the same code twice stops the game `X unencodable`; the duplicate is a question shape to resolve here (a new operand), never a tie to break.
 - **A one-option decision is elided** (grain rule 3) and counted in `E`. A fixture row always has two or more options.
+- **So is a pick every candidate of which must be taken** (grain rule 3): "each player sacrifices thirteen creatures" with two on the battlefield has one outcome. gorge's engine asks nothing there; gaussian's asks one pick at a time, and its adapter answers each pick whose remaining minimum covers every candidate itself (no `DONE` listed), counted in `E`. No fixture row: there is no canonical decision.
 
 Within one decision, the order therefore follows the code: act first, then `a`, then `b`, then `x`. Codes that list several values of one question (`MODE`, `NUMBER`, `ORDER` occurrences) must use the same ordinal space on both sides, which is why a value list whose order depends on game state is a gap (G1).
 
@@ -185,13 +189,19 @@ Otherwise the first difference has one class: `start`, `sequence`, `options`, `p
 
 A gap is a known difference this contract does not settle yet. Each has a name, a class and the change that closes it; closing one is a contract change (next section).
 
+<details>
+<summary>Full numbers: named gaps, 6 rows</summary>
+
 | Gap | Class | Today | Closes when |
 |---|---|---|---|
 | **G1** creature-type order | question shape | gorge poses a creature type as `MODE` over a list whose order depends on game state; gaussian stops `unencodable` ("unsupported plain choose"); 16 stops in the 12-06 runs | this page fixes one canonical type order (CR 205.3m's list) with a fixture row, and both adapters map to it |
 | **G2** hybrid and Phyrexian announce | question shape | not posed: the leader takes the first split, writes the locked cost in `M`, and the follower takes the first split that fits it, else `X follow cost` (CR 107.4e, 107.4f) | a split the two engines can reach differently gets a canonical form, or this page states the payment rule as the form |
 | **G3** non-shuffle chance | capability gap | any random result after the deal other than a shuffle (coin, die, random discard) excludes the game as `chance` | the leader shares that result as side data, as `R` does for shuffles, and the follower forces it |
 | **G4** kicked casts in the follower planner | capability gap | the gorge follower plans only plain, may-play, flashback and alternate-face casts, so it never lists a kicked cast; gaussian's kicked `CAST` is gated off (`XENGINE_KICKED_CASTS`) and, before #2583, the adapter answered the kicker "no" itself (#2568) | the follower plans the kicked cast as a payment action of its own; then the gate turns on and the stopgap retires |
+| **G6** hybrid pip ask in the follower | capability gap | inside a `-pay-min` cast gorge poses the hybrid pip choice (`pay_G`, `pay_W`, ...) as a choose ask that G2 says is not posed; the follower stops `unencodable` (2 stops in the 12-06 sequence runs, both after an earlier difference or exclusion) | the follower answers the pip ask from the split the leader's `M` record paid, unposed |
 | **G5** casts the follower planner declines for their cost's shape | capability gap | gorge's one-click planner declines an either-or additional cost and a target-dependent reduction (CR 601.2b, 601.2f), and its announce check asks the same planner; the follower lists such a cast from the potential-cast walk and begins it by floating the canonical-minimum set for the priced cost, then taking the board's cast (`canon_shape.go`), so its lands are tapped before targets are chosen where the leader taps them at CR 601.2g | the follower can announce such a cast and pay it in the CR 601.2g window |
+
+</details>
 
 <details>
 <summary>Full numbers: written drift to clean up, 3 rows</summary>

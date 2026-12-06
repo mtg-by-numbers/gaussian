@@ -28,18 +28,24 @@ func modeOrdinal(d *decision.Decision, o *decision.Option) int {
 	return o.Index
 }
 
-// wardElection reports whether a KModes ask is a ward trigger's "counter it
-// unless that player pays" election (CR 702.21a, 118.12). gorge poses it as an
-// "unless_pay" modes ask with no source and two options that name no object;
-// the generic "unless" ask names its source. The contract poses it as UNLESS,
-// as gaussian does (its ward routine marks the ask UNLESS).
+// wardElection reports whether a KModes ask is an "unless" election the
+// contract poses as UNLESS (CR 118.12): a ward trigger's "counter it unless
+// that player pays" (CR 702.21a; gorge's unless_pay ask with no source and
+// options that name no object), or an ordinary "unless" ask of a resolving
+// ability ("loses 5 life unless they discard a card"; the ask names its
+// source). gaussian marks both UNLESS. A switched ask ("you may pay; if you
+// do", Forge's UnlessSwitched$) is no unless cost: it stays the MODE 0 / 1
+// pair, as gaussian's spell pay ask does.
 func wardElection(d *decision.Decision) bool {
-	if d.ResumeKind != "unless_pay" || d.Source != 0 || len(d.Options) == 0 {
+	if d.ResumeKind != "unless_pay" || len(d.Options) == 0 {
+		return false
+	}
+	if d.Source != 0 && (d.ResumeSA == nil || effects.ActivationOf(d.ResumeSA).Has(effects.ActUnlessSwitched)) {
 		return false
 	}
 	for i := range d.Options {
 		o := &d.Options[i]
-		if o.Obj != 0 || (o.Mode != decision.ModeUnlessPay && o.Mode != decision.ModeUnlessDecline) {
+		if (d.Source == 0 && o.Obj != 0) || (o.Mode != decision.ModeUnlessPay && o.Mode != decision.ModeUnlessDecline) {
 			return false
 		}
 	}
