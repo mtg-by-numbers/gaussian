@@ -519,8 +519,7 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
     if e.subject_filter & filter::PROGRAM != 0 {
         fl |= pflag::PROGRAM;
     }
-    // 03 catalogue: life in `b`, damage in `c`, a count in `c`'s bits 8 up
-    // (REVIEW-main F14).
+    // 03 catalogue: life in `b`, damage in `c`, a count in `c`'s bits 8 up.
     // A count past the row's two bytes saturates, never wraps (F28).
     let amount = match kind_of(ev.kind) {
         Some(K::GainLife | K::LoseLife) => ev.b,

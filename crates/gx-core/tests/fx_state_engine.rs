@@ -1,5 +1,5 @@
 //! Engine-level checks of the departure, attachment, targeting and
-//! Commander review fixes (REVIEW-main F3, F4, F17; AUDIT-w5 W5-1, W5-2,
+//! Commander review fixes (AUDIT-w5 W5-1, W5-2,
 //! W5-5, W5-6a) at four seats: CR 800.4a and 113.8 (a departure takes only
 //! the leavers' objects and abilities, its split never drops its tail),
 //! 704.5m with 400.7 (an Aura whose host ceased goes to the graveyard; a

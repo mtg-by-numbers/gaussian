@@ -429,7 +429,7 @@ RET";
 const NO_SUCH: [Target; 1] = [Target::plain(1 << 2, 1 << 11, false)];
 
 /// `CAST` during a resolution of a spell with a target nothing can be (CR
-/// 601.2c; REVIEW-main-c078104 F24): the card is not cast, no `Cast` frame
+/// 601.2c): the card is not cast, no `Cast` frame
 /// is left waiting on an empty target list, and the routine goes on.
 #[test]
 fn a_cast_during_resolution_with_no_legal_target_is_not_made() {
@@ -467,8 +467,8 @@ RET";
     assert_eq!(w.life(caster), life - 1, "the routine went on");
 }
 
-/// `CAST` over a set holding a land and no cap (REVIEW-main-f7b03ba F13,
-/// CR 305.9, 608.2g): a card with no spell is never cast; it stays in exile
+/// `CAST` over a set holding a land and no cap (CR 305.9, 608.2g): a card with no spell is
+/// never cast; it stays in exile
 /// and in the set, and the routine goes on: its controller loses one for
 /// the cast check and one per member left. Failed before: the land was
 /// taken as the candidate and left the set.

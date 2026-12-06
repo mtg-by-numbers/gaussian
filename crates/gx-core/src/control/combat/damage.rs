@@ -47,7 +47,7 @@ pub mod pc {
     pub const POP: u16 = 2;
     /// Snapshot the first-strike rows (CR 510.4), after the combatant
     /// check: a check that waits in a `Replace` frame resumes here, so the
-    /// snapshot is never skipped (REVIEW-main-c078104 F13).
+    /// snapshot is never skipped.
     pub const SNAP: u16 = 3;
 }
 

@@ -1,5 +1,5 @@
-//! One `Env` for every frame (W3-1, Neon-218 F2 to F10, REVIEW-224 F2,
-//! REVIEW-229 F4/F13): the deal draws through the env's chance source, the
+//! One `Env` for every frame (W3-1, Neon-218 F2 to F10):
+//! the deal draws through the env's chance source, the
 //! Replace frame runs under `step`/`apply`, the game ends before a pending
 //! decision, London mulligans bottom (CR 103.5, 103.5c), `start` is all or
 //! nothing, and `ChoiceMade` carries the answer before its effects
@@ -128,7 +128,7 @@ fn the_deal_draws_through_the_env_chance_source() {
     assert_eq!(hand, &DECK[..7]);
 }
 
-/// REVIEW-224 F2: a two-seat game on the four-seat layout asks only its two
+/// A two-seat game on the four-seat layout asks only its two
 /// seats; Neon-218 F4: the game ends before a pending decision once one seat
 /// is left, mulligans included (CR 104.2a).
 #[test]
@@ -207,7 +207,7 @@ fn london_mulligan_bottoms_and_the_first_is_free_in_multiplayer() {
         assert!(gf > 0);
         assert_eq!(g.frames[9], 0, "round cleared");
         // The low byte's bit 0 then marks the first normal turn pushed
-        // (REVIEW-main-c078104 F7: a skipped first turn still moves the order).
+        // (a skipped first turn still moves the order).
         assert_eq!(&g.frames[14..16], &[1, 0], "kept mask and cursor cleared");
     }
 }
@@ -233,7 +233,7 @@ fn start_is_all_or_nothing_and_flags_are_checked() {
     ));
 }
 
-/// REVIEW-main F11, CR 103.4, 119.1: each seat of the game begins at the
+/// CR 103.4, 119.1: each seat of the game begins at the
 /// starting life, set by `GameSetup`, not gained: no seat's `LIFE_GAINED`
 /// tally moves, and a layout seat outside the game is untouched.
 #[test]
@@ -277,7 +277,7 @@ fn choice_made_carries_the_code_before_the_effects() {
     );
 }
 
-/// The Replace frame is wired (handoff gx-d7a4 item 1, REVIEW-229 F13): a
+/// The Replace frame is wired (handoff gx-d7a4 item 1): a
 /// batch that meets a choice suspends, `step` poses the decider's `Choose`,
 /// and `apply` finishes the batch through `replace::resume` (CR 616.1).
 #[test]

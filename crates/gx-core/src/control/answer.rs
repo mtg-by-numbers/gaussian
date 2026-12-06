@@ -43,7 +43,7 @@ pub(super) fn answer_decision<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
 }
 
 /// `ChoiceMade` and the posing frame's `resume` as one unit (04 "apply";
-/// D6; REVIEW-main-1b83484 F3): a resume that fails leaves the decision
+/// D6): a resume that fails leaves the decision
 /// pending and the store, the decision record and the `Full` log as they
 /// were. The guard is a savepoint under an open mark (a search `Undo` or a
 /// `Cast` mark), else a mark of its own, closed when the resume returns. A
@@ -65,7 +65,7 @@ fn answer_atomic<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 ) -> Result<(), StepError> {
     if opens_own_mark(cx, posing, code) {
         // 04 "apply": `begin`'s checks run before any write, so a refused
-        // code leaves the decision pending (REVIEW-main-c078104 F11); the
+        // code leaves the decision pending; the
         // action's own mark makes it all or nothing from its first write on,
         // and nothing between `ChoiceMade` and it can fail (below).
         let ready = prepare(cx, dec.seat, code)?;

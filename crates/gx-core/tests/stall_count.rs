@@ -1,5 +1,5 @@
 //! Every capacity stall is counted (D6, D9; 04-control-stack.md "Failure
-//! modes"; REVIEW-main-c078104 F30): a view's pool running out and a full
+//! modes"): a view's pool running out and a full
 //! replacement staging map to a stall `is_stall` recognises, never to
 //! `Derive` or `BadFrame`, so `step` and `apply` count them in `env.stalls`.
 

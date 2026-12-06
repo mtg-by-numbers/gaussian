@@ -325,8 +325,7 @@ fn an_illegal_target_means_no_resolution() {
 /// CR 608.2b: a permanent spell whose every target is illegal does not
 /// resolve; it goes to its owner's graveyard, never onto the battlefield
 /// (608.3 only for a resolving one). A creature spell (02-signature bit 3)
-/// and an enchantment spell with a target (bit 5, an Aura's shape) alike
-/// (REVIEW-main-c078104 F1).
+/// and an enchantment spell with a target (bit 5, an Aura's shape) alike.
 #[test]
 fn a_permanent_spell_with_no_legal_target_goes_to_the_graveyard() {
     for types in [1u16 << 3, 1 << 5] {
@@ -490,7 +489,7 @@ fn resolve_all(w: &mut World, p: Decision) -> (Decision, u32) {
     panic!("the resolution never ended");
 }
 
-/// Restart after a suspension (audit W4-7, REVIEW-main F3; D4, CR 614.5,
+/// Restart after a suspension (audit W4-7; D4, CR 614.5,
 /// 616.1, 121.2): two "draw two instead" effects and `DRAW 2`. Each draw
 /// meets a choice of which applies first; the other then applies to both
 /// new draws, so each draw is four. The op restarts at its pc past the draw
@@ -601,7 +600,7 @@ fn cast_and_counter_past_the_targets_pool_without_a_stall() {
 
 /// CR 307.5, 117.1a: a sorcery is castable only in a main phase of its
 /// caster's turn with an empty stack. The same hand card is listed in the
-/// main phase and refused in the upkeep (audit W4B-2, REVIEW-main F11).
+/// main phase and refused in the upkeep (audit W4B-2).
 #[test]
 fn cast_sorcery_needs_a_main_phase() {
     let mut book = Book::new("LOSE_LIFE r0, #3\nRET", &PLAYER);
@@ -640,7 +639,7 @@ fn cast_sorcery_needs_a_main_phase() {
     assert_eq!((main, upkeep, end), (true, false, false));
 }
 
-/// REVIEW-main F11: `cast::begin` refused for a slot past the store opens
+/// `cast::begin` refused for a slot past the store opens
 /// no undo mark, so five refusals in a row (more than the four marks) are
 /// each `OutOfRange`, never a mark stall.
 #[test]
@@ -655,7 +654,7 @@ fn cast_begin_refusal_leaves_no_mark() {
     assert_eq!(armed.disarm(), 0);
 }
 
-/// CR 601.2c, 115.5 (REVIEW-main F12): a target answer must be a listed
+/// CR 601.2c, 115.5: a target answer must be a listed
 /// candidate: a seat past the game's seats and the spell itself are
 /// refused, and nothing is written.
 #[test]

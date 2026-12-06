@@ -1,5 +1,5 @@
-//! A token creation that waits on a replacement choice (REVIEW-338 F2;
-//! CR 111.1, 614.1a, 616.1, 400.7, 734.1, 800.4a): `CREATE_TOKEN` and
+//! A token creation that waits on a replacement choice (CR 111.1, 614.1a, 616.1, 400.7, 734.1,
+//! 800.4a): `CREATE_TOKEN` and
 //! `CREATE_TOKEN_COPY` whose entering token meets an optional "enter the
 //! battlefield" effect (`stub::MAY_ENTER` or `stub::MAY_EXILE_ENTERING`),
 //! a seat leaving during the wait, `Full` journal rollback across the choice,
@@ -295,7 +295,7 @@ fn run(w: &mut World, prep: impl FnOnce(&mut World, u8)) -> u32 {
 
 const TAP_FIRST: &str = "CREATE_TOKEN r0, #8, ctx.controller\nTAP r0\nRET";
 
-/// CR 111.1, 614.1a, 616.1, 400.7 (REVIEW-338 F2): the token takes a
+/// CR 111.1, 614.1a, 616.1, 400.7: the token takes a
 /// never-used slot (incarnation 0) and its entry waits on a choice. After
 /// the choice it exists once and `TAP r0` reaches it. The same scenario as
 /// `resolve_choice.rs`'s ignored token test.

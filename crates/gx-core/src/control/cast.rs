@@ -106,7 +106,7 @@ const MODES: usize = offset_of!(CastFrame, modes);
 const FROM: usize = offset_of!(CastFrame, from);
 /// The frame's `face` and `cast_as` bytes, read as one u16 (PushSpell's `c`).
 const FACE: usize = offset_of!(CastFrame, face);
-/// Modes a mode word can name (`1 << v`, REVIEW-main F34).
+/// Modes a mode word can name (`1 << v`).
 const MAX_MODES: u32 = 32;
 /// The cost plan's `x` (05-cost-plan.toml): 601.2b and a power cost write it.
 pub(super) const X_AT: usize = PLAN + 14;
@@ -427,7 +427,7 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
 ) -> Result<Flow, StepError> {
     let at = f.at as usize;
-    // 601.2a through `act` (D4; REVIEW-main-c078104 F24), so
+    // 601.2a through `act` (D4), so
     // replacements and triggers see the move. [`flag::PUSHED`] is
     // set first: a proposal that waits in a `Replace` frame comes
     // back here and only reads the result.
@@ -480,7 +480,7 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// 601.2i: `CastCommitted` through `act`, so cast triggers and
-/// replacements see it (D4, REVIEW-main F8); the mark closes, the frame
+/// replacements see it (D4); the mark closes, the frame
 /// pops, and the caster receives priority with the pass count reset (CR
 /// 117.3c). A `CastCommitted` that waits on a choice sets
 /// [`flag::COMMITTED`]; the next entry only closes the mark.
@@ -599,7 +599,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let i = cx.read(at + CURSOR, 1) as u8;
     let n = cx.read(at + N_TGT, 1) as u8;
     let a = arg_of(action);
-    // 601.2c, 115.5: only a listed candidate, never the spell itself (REVIEW-main F12).
+    // 601.2c, 115.5: only a listed candidate, never the spell itself.
     let seats = cx.seats() as u32;
     if (a < SLOT_BASE && a >= seats) || a == SLOT_BASE + u32::from(o.slot) {
         return Err(StepError::OutOfRange);

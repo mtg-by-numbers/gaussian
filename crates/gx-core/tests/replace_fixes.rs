@@ -1,5 +1,5 @@
 //! Review fixes in replacement and `act` (docs/hld/07-replacement.md
-//! "Entry numbering", "Decider", "Damage"; REVIEW-main F2, F7, F21). Every
+//! "Entry numbering", "Decider", "Damage"). Every
 //! engine call is armed and allocates nothing.
 
 gx_alloc::install!();

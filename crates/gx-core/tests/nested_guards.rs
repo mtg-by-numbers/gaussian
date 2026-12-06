@@ -4,8 +4,8 @@
 //! mark and its batch's guard are all open at once. Only a cast and an
 //! activation take a mark level; the answer and the batch are savepoints
 //! under the newest open mark, so the buffer's four levels (`MAX_MARKS`) are
-//! never exhausted: this used to stall with `Capacity::Marks`
-//! (REVIEW-main-c078104 F27 (d)). Rolling the search's mark back then
+//! never exhausted: this used to stall with `Capacity::Marks`.
+//! Rolling the search's mark back then
 //! restores the store byte for byte. Every run armed: zero allocations.
 
 gx_alloc::install!();

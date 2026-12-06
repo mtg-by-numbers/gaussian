@@ -388,7 +388,7 @@ pub struct Ready {
 }
 
 /// [`begin`]'s checks, writing nothing: every refusal of [`begin`] that is
-/// not a capacity one happens here (REVIEW-main-c078104 F11).
+/// not a capacity one happens here.
 pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -446,7 +446,7 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     put(&mut body, FLAGS - H, &[fl]);
     // A refused push rolls the mark back, so no error path leaves it open
-    // (D6; REVIEW-main-1b83484 F2, as `cast::begin`).
+    // (D6, as `cast::begin`).
     if let Err(e) = cx.push(FrameKind::Activate, pc, &body) {
         crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
         return Err(e);
@@ -642,7 +642,7 @@ fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let at = f.at as usize;
     // The op's pc in `cursor` and its batch count in `part`, one byte each:
     // a mana routine is at most 255 ops (`MAX_MANA_OPS`), a suspension past
-    // 255 batches is refused (W4B-13, REVIEW-main F31).
+    // 255 batches is refused (W4B-13).
     let (pc, iter) = (cx.read(at + CURSOR, 1) as u16, cx.read(at + PART, 1) as u16);
     if ab.effect.ops.len() > MAX_MANA_OPS {
         return Err(StepError::Exec(0));
@@ -717,7 +717,7 @@ fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.pop()?;
     // D17, CR 117.4: an action resets the pass count; CR 117.5: the state
     // checks and trigger placement run before the holder gets priority
-    // again, as after any action (REVIEW-main F9: `LOOP_DONE` clears).
+    // again, as after any action (`LOOP_DONE` clears).
     if let Some(p) = cx.frame(f.below).filter(|p| p.kind == FrameKind::Priority) {
         let pa = p.at as usize;
         cx.set(pa + offset_of!(FramePriority, passes), 1, 0)?;

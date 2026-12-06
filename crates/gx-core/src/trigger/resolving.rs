@@ -11,7 +11,7 @@ pub enum Resolved {
     Removed,
     /// The effect waits in a `Replace` frame (CR 616.1): the ability stays
     /// on the stack; the Resolve frame takes it off once the frame finishes
-    /// (audit W4B-1, REVIEW-main F3).
+    /// (audit W4B-1).
     Suspended,
     /// The effect ran, and the `PopStack` waits in a `Replace` frame.
     Leaving,
@@ -19,7 +19,7 @@ pub enum Resolved {
 
 /// The card whose definition stack ability `obj` names (CR 113.7a): its
 /// live source's card; a departed source's from the LKI record the object
-/// holds (D17, CR 608.2h; REVIEW-main-c078104 F14); else a stale ObjRef to
+/// holds (D17, CR 608.2h); else a stale ObjRef to
 /// a card, whose slot is never reused (01), names that card. A slot that
 /// now holds a token, an ability or nothing may be a new object: none.
 fn source_card(

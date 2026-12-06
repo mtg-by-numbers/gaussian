@@ -49,7 +49,7 @@ pub(super) fn ended<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 /// after it, naming the object the move makes (the slot's next
 /// incarnation, 400.7). Triggers collected after the batch see it attached,
 /// and a batch that waits on a replacement choice keeps the `Attach` with
-/// it (REVIEW-main-f7b03ba F5). A move a replacement sent elsewhere drops
+/// it. A move a replacement sent elsewhere drops
 /// the row (`replace`: the Aura attaches to nothing).
 pub(super) fn entering_attach(o: ObjRef, host: u32) -> Event {
     let me = ObjRef {

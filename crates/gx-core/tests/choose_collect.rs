@@ -3,8 +3,8 @@
 //! until every seat has chosen, and then all in one batch (CR 101.4, 514.1;
 //! D4); a picked object is not offered again; `DONE` once `min` picks are
 //! made; a phased-out permanent is not a candidate (702.26b); a chooser past
-//! the game's seats is refused and the APNAP wrap test cannot underflow
-//! (REVIEW-224 F3, F8). Every run is armed and allocates nothing.
+//! the game's seats is refused and the APNAP wrap test cannot underflow.
+//! Every run is armed and allocates nothing.
 
 gx_alloc::install!();
 
@@ -408,7 +408,7 @@ fn a_phased_out_permanent_is_not_a_candidate() {
 
 /// A chooser past the game's seats is refused (its zone numbers would
 /// alias shared zones), and the APNAP wrap test takes any seat bytes
-/// without under- or overflow (REVIEW-224 F8).
+/// without under- or overflow.
 #[test]
 fn bad_seats_are_refused_not_panics() {
     let _s = serial();

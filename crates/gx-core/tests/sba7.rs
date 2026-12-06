@@ -1,5 +1,5 @@
 //! The state-based check and its neighbours on the paths every game runs
-//! (REVIEW-main-c078104 F23, F20; REVIEW-main-f7b03ba F14, F10; 09 "Pass",
+//! (09 "Pass",
 //! 07 "Shield lifetime"). Every engine call runs armed with zero
 //! allocations.
 

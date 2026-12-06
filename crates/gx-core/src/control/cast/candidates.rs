@@ -261,7 +261,7 @@ pub fn first_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 /// Whether `spell` (the card in `slot`, cast by `seat`) can have its
 /// targets chosen: a legal candidate for each (CR 601.2c), and at least one
 /// to divide per target (601.2d). The listing, and a cast during a
-/// resolution, share it (REVIEW-main-c078104 F24: no dead end).
+/// resolution, share it (no dead end).
 pub(crate) fn targets_feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &gx_prog::spell::Spell<'_>,

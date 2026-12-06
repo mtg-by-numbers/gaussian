@@ -562,7 +562,7 @@ where
 }
 
 /// Phases 3 and 4 under one undo guard: a refused row or phase-4 `TriggerPend`
-/// rolls the batch back with it (REVIEW-main F23, W4-12; 03 "Savepoints").
+/// rolls the batch back with it (W4-12; 03 "Savepoints").
 fn commit_phases<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     (g, d, log, pcx): (&mut G, &mut G::Derived, &mut L, &mut PullCx<'_>),
     (rows, hosts, batch): (&[Event], &[u32], u16),
@@ -696,7 +696,7 @@ where
         return Ok(0);
     };
     // A phased-out permanent is treated as though it does not exist (CR
-    // 702.26b): it is dealt nothing (REVIEW-main F21).
+    // 702.26b): it is dealt nothing.
     let gone = |s: &Slot| s.zone != bf || s.status & zone::status::PHASED_OUT != 0;
     if g.regions().slots.get(si).is_none_or(gone) {
         return Ok(0);

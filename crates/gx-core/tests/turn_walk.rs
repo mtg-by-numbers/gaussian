@@ -243,7 +243,7 @@ fn two_turns_run_every_step_in_order_with_their_turn_based_actions() {
     let mut open_choose = 0;
     // A tapped, damaged permanent of the next seat (it untaps in its turn)
     // and a tapped one of the seat after (it stays tapped through the next
-    // seat's untap step, 502.3; REVIEW-224 F12).
+    // seat's untap step, 502.3).
     w.drive::<Full>(
         |g, _| turn_no(g) == 3,
         |cx, d| {
@@ -528,7 +528,7 @@ fn entering_mid_turn_resumes_the_plan_at_that_step() {
 
 /// `turn::enter` gives the step's priority to the holder the header names,
 /// not the active seat (a scenario's `priority p3`), and refuses a header
-/// whose active seat is not the plan's (REVIEW-224 F10).
+/// whose active seat is not the plan's.
 #[test]
 fn entering_gives_priority_to_the_named_holder_and_checks_the_active_seat() {
     let _s = serial();

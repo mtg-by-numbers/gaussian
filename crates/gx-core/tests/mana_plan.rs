@@ -1,5 +1,5 @@
 //! `mana::plan` is an exact matching (CR 601.2g, 601.2h, 107.4h; 05
-//! "Payable"; REVIEW-main-1b83484 F12): it never rejects a pool that can
+//! "Payable"): it never rejects a pool that can
 //! pay, whatever the cell order, and the units it takes pay every pip.
 
 gx_alloc::install!();

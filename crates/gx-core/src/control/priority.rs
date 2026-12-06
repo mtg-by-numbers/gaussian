@@ -9,7 +9,7 @@
 //!    last looked is taken out of the frame's `live` mask, and the pass
 //!    counter drops by one if that seat had passed in this run of passes
 //!    (the `passes` seats before the holder in turn order). So a seat that
-//!    passed and then left never ends the round early (REVIEW-224 F6).
+//!    passed and then left never ends the round early.
 //! 2. When the pass counter reaches the live seat count (117.4): with an
 //!    empty stack the frame pops and the step ends (500.2); otherwise the
 //!    counter resets and a `Resolve` frame is pushed for the top object.
@@ -117,7 +117,7 @@ fn give<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// abilities put on the stack (603.3), repeated until neither happens. A
 /// hook that has work pushes its frame and returns `Some(flow)`; the
 /// `Priority` frame then runs this again when that frame pops, and sets its
-/// loop-done flag only when both hooks return `None` (REVIEW-224 F6).
+/// loop-done flag only when both hooks return `None`.
 ///
 /// After an `Sba` pass that performed nothing (the frame's
 /// [`sba::QUIET`](super::sba::QUIET) mark) the SBA check is skipped and the
@@ -269,8 +269,7 @@ pub(super) fn push_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
 ) -> Result<(), StepError> {
     let (k, m) = {
         let prog = cx.env.derive.prog;
-        // The routine the `Resolve` frame runs, found the same way
-        // (REVIEW-main-1b83484 F16, REVIEW-main-c078104 F2).
+        // The routine the `Resolve` frame runs, found the same way.
         let spell =
             cx.g.regions()
                 .slots
@@ -338,7 +337,7 @@ fn object_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     m
 }
 
-/// Whether `seat` is in `mask` (no shift past the width, REVIEW-224 F8).
+/// Whether `seat` is in `mask` (no shift past the width).
 fn has(mask: u8, seat: u8) -> bool {
     super::choose::has(mask, seat)
 }
@@ -443,8 +442,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             return Ok(flow);
         }
         // Both hooks idle: a quiet mark the SBA hook skipped on is cleared
-        // here, in the one write that sets the loop-done flag (REVIEW-422
-        // F1; CR 117.5, 704.3: the next action is checked).
+        // here, in the one write that sets the loop-done flag (CR 117.5, 704.3: the next action
+        // is checked).
         let fl = (fl & !super::sba::QUIET) | flag::LOOP_DONE;
         cx.set(at + FLAGS, 1, fl as u64)?;
         // CR 733.4, 104.4b: once per grant that follows a resolution.

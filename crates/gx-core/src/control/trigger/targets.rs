@@ -274,8 +274,8 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 }
 
 /// Pops the ability `o` off the stack and puts the frame back at ordering, the
-/// pop and the pc reset all or nothing (D4), as `put`'s rows are
-/// (REVIEW-main-c078104 F27 (c)): a stall between them under an open mark
+/// pop and the pc reset all or nothing (D4), as `put`'s rows are.
+/// A stall between them under an open mark
 /// would leave this stage reading the ability below. Rare path, so the
 /// savepoint is taken always.
 fn removed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -412,7 +412,7 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     };
     // CR 115.5: never the ability itself.
     // CR 702.16b, 702.11d: the stack object's colours and types
-    // (follows the ability's source live or via LKI; REVIEW-main-f7b03ba F1).
+    // (follows the ability's source live or via LKI).
     let colours = target::stack_colours(cx, o.to_u32())?;
     if v == o.to_u32()
         || !target::legal_from(cx, &spec, v, by, colours, o.to_u32())?

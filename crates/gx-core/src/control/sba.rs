@@ -413,7 +413,7 @@ fn open_legend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// new group join it when that group has two or more, so the group is open
 /// and its controller chooses. The store controller then follows whenever a
 /// legend moved, even when the set is unchanged (two legends returned
-/// together: REVIEW-422 F2), so this runs once per departure. A departure
+/// together), so this runs once per departure. A departure
 /// can also take a member out of a group (it ceased or was exiled): a
 /// pending legend left with no other of its name and controller leaves the
 /// set, so no one-option choice is posed (F3). Returns whether a batch the
