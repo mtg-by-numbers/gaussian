@@ -112,3 +112,34 @@ fn what_the_pair_cannot_hold_refuses() {
     let x = vec![(Counter::PlusOne, when(C::Kicked, Value::X))];
     assert_eq!(rows(x).unwrap_err(), "engine:enter counter amount");
 }
+
+/// CR 122.6, 208.1, 614.12: a count of a battlefield set and the greatest
+/// power among one are counted entries on pair 0 (`cmp` names the mode);
+/// "other" (the source excluded) is dropped, as the permanent is not on the
+/// battlefield as it enters. Another excluded object still refuses.
+#[test]
+fn battlefield_counts_and_greatest_power_are_counted_entries() {
+    use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Prop, Relation, Zone};
+    use gx_prog::enter::counted;
+    let others = |not: ObjRef| ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(vec![
+            Filter::Type(CardType::Creature),
+            Filter::Controller(Relation::You),
+            Filter::Not(Box::new(Filter::SameObject(not))),
+        ]),
+    };
+    let most = Value::Expr(Box::new(Expr::Most(Prop::Power, others(ObjRef::Source))));
+    let e = rows(vec![(Counter::PlusOne, most)]).unwrap().entry();
+    let c = e.counted().expect("a counted entry");
+    assert_eq!((c.kind, c.cmp), (cond::COUNT, counted::MAX_POWER));
+    let count = Value::Count(Box::new(others(ObjRef::Source)));
+    let e = rows(vec![(Counter::PlusOne, count)]).unwrap().entry();
+    assert_eq!(e.counted().map(|c| c.cmp), Some(counted::COUNT));
+    let target = Value::Count(Box::new(others(ObjRef::Target(0))));
+    assert_eq!(
+        rows(vec![(Counter::PlusOne, target)]).unwrap_err(),
+        "engine:enter counted filter"
+    );
+}

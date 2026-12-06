@@ -12,10 +12,16 @@ group! {
     /// `apply_own` adds a conditional counter pair without testing its
     /// condition (CR 614.1c, 702.33d).
     EnterPair1IfIgnored,
+    /// `counted_amount` counts the objects where the entry reads the
+    /// greatest power among them (CR 614.1c, 208.1).
+    EnterCountedMaxIsCount,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
-pub const POINTS: &[(M, &str)] = &[(M::EnterPair1IfIgnored, "enter-pair1-if-ignored")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::EnterPair1IfIgnored, "enter-pair1-if-ignored"),
+    (M::EnterCountedMaxIsCount, "enter-counted-max-is-count"),
+];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
 pub const ALL: &[(M, &[&str])] = &[];
@@ -29,10 +35,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         "if-kicked-a-real-creature-enters-with-counters",
         "raid-a-real-creature-enters-with-a-counter-after-an-attack",
     ],
+), (
+    M::EnterCountedMaxIsCount,
+    &["614.1c"],
+    &["a-real-creature-enters-with-counters-equal-to-the-greatest-power-among-yours"],
 )];
 
 /// The module each engine point breaks.
-pub const HOMES: &[(M, &str)] = &[(
-    M::EnterPair1IfIgnored,
-    "gx-core::act::entering::own::apply_own",
-)];
+pub const HOMES: &[(M, &str)] = &[
+    (M::EnterPair1IfIgnored, "gx-core::act::entering::own::apply_own"),
+    (M::EnterCountedMaxIsCount, "gx-core::act::entering::counted_amount"),
+];

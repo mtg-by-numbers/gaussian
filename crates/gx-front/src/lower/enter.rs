@@ -5,8 +5,9 @@
 //! only `ModifyEvent` effects that set it tapped or add counters lowers to
 //! `Ability::Enter` ([`gx_ir::enter::Entry`]): the permanent's own entry
 //! modifiers, a self-replacement (CR 614.12). A counter amount is a
-//! constant, the X its spell was cast with (CR 107.3m), or a count of the cards
-//! of a graveyard its controller owns (CR 122.6).
+//! constant, the X its spell was cast with (CR 107.3m), a count of the cards
+//! of a graveyard its controller owns (CR 122.6), a count of the permanents of
+//! a battlefield set, or the greatest power among them (CR 614.12, 208.1).
 //!
 //! A body that is one `If` whose `then` only sets it tapped and that has no
 //! `otherwise` ("enters tapped unless you control ...", CR 614.1c, 608.2c)
@@ -43,9 +44,10 @@
 use super::{Refusal, args, filter, flow, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
+use gx_ir::arith::Expr;
 use gx_ir::effect::Counter;
 use gx_ir::enter::{Choose, Entry, Grant};
-use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::value::Value as Num;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
@@ -424,6 +426,26 @@ fn counts_own_yard(n: &Num) -> bool {
     )
 }
 
+/// Whether `n` counts the permanents of a battlefield set, or is the
+/// greatest power among them (CR 122.6, 614.12, 208.1).
+fn on_battlefield(n: &Num) -> bool {
+    let bf = |s: &ObjSet| {
+        matches!(
+            s,
+            ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                ..
+            }
+        )
+    };
+    match n {
+        Num::Count(s) => bf(s),
+        Num::Expr(e) => matches!(&**e, Expr::Most(Prop::Power, s) if bf(s)),
+        _ => false,
+    }
+}
+
 /// A counter amount: a constant from 1 to 255, the X of the spell the
 /// permanent was (`CastX` of the source, CR 107.3m), or a count of the cards
 /// of a graveyard its controller owns (CR 122.6).
@@ -440,7 +462,13 @@ fn amount(v: &Value) -> Result<Num, Refusal> {
         // objects of a graveyard its controller owns, counted as it enters
         // (CR 614.12). Any other count or zone keeps its refusal.
         Some("CountObjects") => match filter::number(v) {
-            Ok(n @ Num::Count(_)) if counts_own_yard(&n) => Ok(n),
+            Ok(n @ Num::Count(_)) if counts_own_yard(&n) || on_battlefield(&n) => Ok(n),
+            _ => Err(shape("enter counter amount")),
+        },
+        // CR 614.12, 208.1: "the greatest power among other creatures you
+        // control", read as it enters (the permanent is not yet among them).
+        Some("Aggregate") => match filter::number(v) {
+            Ok(n @ Num::Expr(_)) if on_battlefield(&n) => Ok(n),
             _ => Err(shape("enter counter amount")),
         },
         _ => Err(shape("enter counter amount")),
