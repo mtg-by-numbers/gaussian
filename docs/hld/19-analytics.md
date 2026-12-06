@@ -30,19 +30,7 @@ None. This page homes no rule id; the ledger it reads is designed in
 
 ### Context
 
-```mermaid
-flowchart LR
-  L[("ledger.tsv<br/>gx-ledger")] --> T["analytics tool"]
-  S[("scenarios and<br/>mutation catalogue")] --> T
-  C[("census test counts<br/>and census.counts")] --> T
-  B[("bench baseline")] --> T
-  R[("review reports")] --> T
-  G[("main's merges<br/>git log")] --> T
-  T --> J[("analytics.json<br/>one row per commit")]
-  J --> P["analytics page<br/>and trend charts"]
-  J --> M["roadmap measures"]
-  T -.->|gitignored| K[("per-card shards<br/>carddb shape")]
-```
+![Context](img/19-context.svg)
 
 Every source is already in the repo or its history; the tool adds no new measurement.
 It reads, counts and appends. Card-level facts leave only through the dotted line, into
@@ -50,18 +38,7 @@ a gitignored directory.
 
 ### Flow: a row per merge
 
-```mermaid
-flowchart TD
-  M["merge to main"] --> Q{"refresh due?"}
-  Q -->|no| W["wait"]
-  Q -->|yes| BF["backfill: rows for<br/>merges since last row"]
-  BF --> SN["snapshot: run ledger<br/>and census at head"]
-  SN --> J[("analytics.json")]
-  J --> PG["write page, charts,<br/>roadmap"]
-  PG --> PR["one refresh PR"]
-  PR --> GT{"gate check"}
-  GT -->|page matches data| MG["merge"]
-```
+![Flow: a row per merge](img/19-flow-a-row-per-merge.svg)
 
 One writer edits the history file, so no other pull request ever conflicts on it. The
 gate checks that the page matches the data, never that the data is current: a PR does
@@ -158,15 +135,7 @@ commit.
 
 ### Rebuilding history from git
 
-```mermaid
-flowchart LR
-  LOG["git log<br/>first-parent merges"] --> C["each merge sha"]
-  C --> SH["git show<br/>sha:path"]
-  SH --> RW["row from tracked<br/>sources"]
-  RW --> Q{"ledger tracked?"}
-  Q -->|no| RM["typed roadmap<br/>count, if any"]
-  Q -->|yes| RW2["row complete"]
-```
+![Rebuilding history from git](img/19-rebuilding-history-from-git.svg)
 
 Every source but the ledger is tracked, so `backfill --git-log main` rebuilds those
 measures for every merge with read-only git. The ledger is never committed
