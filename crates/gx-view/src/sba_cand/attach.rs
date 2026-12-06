@@ -138,7 +138,14 @@ fn host_fits_face(
             } != 0
                 && host_controller_fits(prog, e, he)
         }
-        attach::EQUIPMENT => ht & ty::CREATURE != 0,
+        // CR 301.5c: an Equipment that is also a creature can't equip a
+        // creature unless it has reconfigure (702.151, not built: when it is,
+        // this adds `|| reconfigure`).
+        attach::EQUIPMENT => {
+            ht & ty::CREATURE != 0
+                && (chars::types(e) & ty::CREATURE == 0
+                    || gx_state::mutant::on("equipment-creature-equips"))
+        }
         attach::FORTIFICATION => ht & LAND != 0,
         _ => false,
     };

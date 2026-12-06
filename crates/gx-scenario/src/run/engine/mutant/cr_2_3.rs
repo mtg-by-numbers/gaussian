@@ -89,6 +89,14 @@ group! {
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
+/// Claim-scoped wrong engines: CR ids and the scenario file stems each must
+/// kill. 301.5c has two halves; this one is the Equipment on a non-creature.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::EquipmentFalls,
+    &["301.5c"],
+    &["equipment-cannot-stay-on-a-non-creature"],
+)];
+
 pub const ALL: &[(M, &[&str])] = &[
     (M::LegendsDemoted, &["205.4a", "205.4b", "205.4d"]),
     (
@@ -104,7 +112,7 @@ pub const ALL: &[(M, &[&str])] = &[
         M::AurasNeverFall,
         &["303.4c", "303.7", "303.7a"],
     ),
-    (M::EquipmentFalls, &["301.5", "301.5c"]),
+    (M::EquipmentFalls, &["301.5"]),
     (M::AurasEnchantAnything, &["303.4j"]),
     (M::NoPlaneswalkerTypes, &["306.6", "306.8", "306.9"]),
     (M::PlaneswalkersAtInstantSpeed, &["306.1"]),
