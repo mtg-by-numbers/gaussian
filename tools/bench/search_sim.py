@@ -49,7 +49,11 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import profiles as P  # noqa: E402
 import run as R  # noqa: E402
+
+# Inputs are not published numbers: build and read the fast profile, not the gate's release binary.
+R.BIN = os.path.join(R.ROOT, "target", "fast", "gx-bench")
 
 GORGE = "28d54c578e2addac839f9cc5b159087290a9160e"
 GO_BUILD = ("go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1 "
@@ -242,8 +246,8 @@ def _perf(args, err, txt):
 def gx(a):
     """Writes every --gx input of `assemble` into a.out from the built binary."""
     if not a.no_build:
-        if subprocess.run(["cargo", "build", "--release", "-q", "-p", "gx-bench"], cwd=R.ROOT).returncode:
-            raise SystemExit("search_sim: cargo build --release -p gx-bench failed")
+        if subprocess.run(["cargo", "build", "--profile", "fast", "-q", "-p", "gx-bench"], cwd=R.ROOT).returncode:
+            raise SystemExit("search_sim: cargo build --profile fast -p gx-bench failed")
     digest = R.pin_binary()
     os.makedirs(a.out, exist_ok=True)
     G = a.out
@@ -275,7 +279,7 @@ def gx(a):
     if R.sha256(R.binary()) != digest:
         raise SystemExit("search_sim: the measured binary changed during the run")
     with open(os.path.join(G, "gx.json"), "w") as f:
-        json.dump({"commit": R.commit(), "build": R.build_profile(), "binary_sha256": digest}, f, indent=1)
+        json.dump({"commit": R.commit(), "build": P.describe("fast"), "binary_sha256": digest}, f, indent=1)
         f.write("\n")
     print(f"search_sim: wrote gaussian's raw outputs to {G}")
     return 0
@@ -295,7 +299,7 @@ def assemble(a):
     if not gonly and not (a.dirac and a.xref):
         raise SystemExit("search_sim: give --dirac and --xref, or --gaussian-only")
     gxmeta = json.load(open(os.path.join(a.gx, "gx.json"))) if os.path.exists(os.path.join(a.gx, "gx.json")) else {}
-    build = base.get("build") or "release profile"
+    build = base.get("build") or P.describe("fast")
     bench = {}
     # Runs first, so a bench the baseline holds keeps the baseline's number; runs add the rest.
     for doc in [json.load(open(p)) for p in a.runs] + [

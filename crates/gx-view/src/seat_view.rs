@@ -73,6 +73,20 @@ pub const fn sees(s: &Slot, seat: u8, n: usize) -> bool {
     live(s, n) && seat < 8 && s.known & (1u8 << (seat & 7)) != 0
 }
 
+/// Whether every seat may read the characteristics of the object in `s`
+/// whether or not it knows the object: a face-down permanent or spell (CR
+/// 708.2, 708.4). Its identity stays hidden (708.5), but what it is, the
+/// profile its `down` byte names as modified by the effects that apply to
+/// it, is public; its `chars` entry is computed from that profile (layer 1b,
+/// 708.10) and none of the hidden face's abilities apply (708.2a), so it
+/// carries no characteristic of the hidden face. A card face down in another
+/// zone (exile, CR 406.3) has no public characteristics: `false` there.
+pub const fn public_chars(s: &Slot, n: usize) -> bool {
+    live(s, n)
+        && s.status & status::FACE_DOWN != 0
+        && (s.zone == zone::battlefield(n) || s.zone == zone::stack(n))
+}
+
 /// Whether the live object in `s` is hidden from `seat`.
 pub const fn hidden(s: &Slot, seat: u8, n: usize) -> bool {
     live(s, n) && !sees(s, seat, n)
