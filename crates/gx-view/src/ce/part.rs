@@ -346,6 +346,18 @@ pub trait Program {
     fn has_graveyard_abilities(&self) -> bool {
         false
     }
+    /// Whether some face has a triggered ability that works from its
+    /// owner's graveyard (CR 113.6b; [`trigger_zone`](Self::trigger_zone)
+    /// 2): the trigger index then lists graveyard cards too. False by default.
+    fn has_graveyard_triggers(&self) -> bool {
+        false
+    }
+    /// The zone trigger `i` of `(card, face)` works from: 0, the battlefield,
+    /// or 2, its owner's graveyard (CR 113.6b). 0 by default.
+    fn trigger_zone(&self, card: u16, face: u8, i: u8) -> u8 {
+        let _ = (card, face, i);
+        0
+    }
     /// Whether some face has a characteristic-defining ability
     /// ([`cda`](Self::cda)): a fact of the program, so the layer walk reads
     /// none when false (the w11-cda brief fills it; CR 604.3). False by

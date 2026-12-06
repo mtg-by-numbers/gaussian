@@ -1,6 +1,6 @@
 //! `gx-scenario::run::engine::mutant::eng_keyword`: engine points for keyword
 //! rules whose behaviour sits in `gx-core` (CR 702.33g, 701.19c, 702.100a, 702.93a, 702.79a, 702.85a,
-//! 113.6k, 702.74a). A variant is
+//! 113.6k, 702.74a, 113.6b). A variant is
 //! a one-line wrong branch behind `gx_state::mutant::on("name")`; `CoreEngine`
 //! turns the `POINTS` name on for each engine call (docs/hld/16-scenarios.md,
 //! "Engine points"). Compiled in a debug build only. To add one: a variant, a
@@ -39,6 +39,9 @@ group! {
     /// "If its evoke cost was paid" holds for a permanent cast for its mana
     /// cost, so it is sacrificed (CR 702.74a, 603.4).
     AltPaidCondIgnored,
+    /// A card in its owner's graveyard lists no trigger, so a trigger that
+    /// says it works there never triggers (CR 113.6b).
+    GraveyardTriggerUnlisted,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -53,6 +56,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OwnCastStackRowUnlisted, "own-cast-stack-row-unlisted"),
     (M::CastSpellNotANewSource, "cast-spell-not-a-new-source"),
     (M::AltPaidCondIgnored, "alt-paid-cond-ignored"),
+    (M::GraveyardTriggerUnlisted, "graveyard-trigger-unlisted"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -119,6 +123,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-evoke-creature-cast-for-its-mana-cost-stays"],
     ),
     (
+        M::GraveyardTriggerUnlisted,
+        &["113.6b"],
+        &["a-real-graveyard-trigger-works-only-from-its-owners-graveyard"],
+    ),
+    (
         M::CastSpellNotANewSource,
         &["702.85a"],
         &[
@@ -141,4 +150,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OwnCastStackRowUnlisted, "gx-view::trig_index::stack_rows"),
     (M::CastSpellNotANewSource, "gx-view::trig_index::hear"),
     (M::AltPaidCondIgnored, "gx-core::trigger::cond"),
+    (M::GraveyardTriggerUnlisted, "gx-view::trig_index::rebuild"),
 ];
