@@ -43,6 +43,10 @@ group! {
     /// target, though one leaves the total unpayable (CR 601.2c, 601.2h).
     /// Engine point `target-stage-ignores-cost-route`.
     TargetStageIgnoresCostRoute,
+    /// The target decision of a cast with X, an alternative cost or a
+    /// commander tax offers every legal target, as a plain cast's list does
+    /// (CR 601.2c, 601.2h). Engine point `target-stage-framed-ignores-route`.
+    TargetStageFramedIgnoresRoute,
     /// A cast from the graveyard by a card's own permission reads only the
     /// sorcery-timing window, never a flash permission (CR 601.3e, 702.8a).
     /// Engine point `flashback-ignores-flash-permission`.
@@ -61,6 +65,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::FlashForSurchargeUnpaid, "flash-for-surcharge-unpaid"),
     (M::TargetsMatchIgnored, "targets-match-ignored"),
     (M::TargetStageIgnoresCostRoute, "target-stage-ignores-cost-route"),
+    (
+        M::TargetStageFramedIgnoresRoute,
+        "target-stage-framed-ignores-route",
+    ),
     (
         M::FlashbackIgnoresFlashPermission,
         "flashback-ignores-flash-permission",
@@ -131,6 +139,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-target-stage-offers-only-targets-that-keep-the-cast-payable"],
     ),
     (
+        M::TargetStageFramedIgnoresRoute,
+        &["601.2c"],
+        &[
+            "a-target-stage-keeps-cost-route-targets-for-a-cast-with-x",
+            "a-target-stage-keeps-cost-route-targets-for-an-alternative-cost",
+            "a-target-stage-keeps-cost-route-targets-for-a-commander-tax",
+        ],
+    ),
+    (
         M::FlashbackIgnoresFlashPermission,
         &["601.3e"],
         &["a-flash-permission-reaches-a-flashback-cast"],
@@ -156,6 +173,10 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (
         M::TargetStageIgnoresCostRoute,
+        "gx-core::control::cast::target_pay",
+    ),
+    (
+        M::TargetStageFramedIgnoresRoute,
         "gx-core::control::cast::target_pay",
     ),
     (

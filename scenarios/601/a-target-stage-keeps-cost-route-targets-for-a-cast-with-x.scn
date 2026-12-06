@@ -1,0 +1,57 @@
+# A sorcery with {X} costs {2}{R}, "costs {2} less to cast if it targets a
+# tapped creature". The caster holds {R}{R}: the full {2}{R} is out of reach,
+# so X is announced as 0 and the target, chosen before the total is locked
+# (CR 601.2c, 601.2f), must keep a payable total: the tapped creature gives
+# {R}, an untapped one the whole {2}{R}. Only the tapped ones are offered.
+# With mana for the full total at X = 1 every creature is offered (the guard).
+scenario a-target-stage-keeps-cost-route-targets-for-a-cast-with-x
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag cast cost target
+def "Field Hound" creature 2/2 subtype Hound
+def "Flare Rite" sorcery cost {2}{R} x reduce-if-target "creature tapped" "{2}" target creature does "DESTROY r0; RET"
+
+[setup]
+card p1 hand "Flare Rite" as @rite
+card p2 battlefield "Field Hound" as @awake
+card p2 battlefield "Field Hound" as @resting tapped
+card p2 battlefield "Field Hound" as @spent tapped
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {R}{R}
+turn p1 main1
+priority p1
+
+[expect]
+castable @rite
+
+[actions]
+p1 cast @rite x 0
+
+[expect]
+decision p1 choose
+offered target @resting
+offered target @spent
+not-offered target @awake
+
+[actions]
+p1 choose target @spent
+
+[expect]
+zone @rite stack
+pool p1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spent graveyard
+zone @resting battlefield
+zone @awake battlefield

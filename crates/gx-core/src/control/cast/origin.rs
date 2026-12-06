@@ -125,7 +125,7 @@ pub(super) mod madness;
 pub(in crate::control::cast) mod plot;
 pub(in crate::control) mod rebound;
 pub(in crate::control) mod rider;
-mod target_match;
+pub(in crate::control::cast) mod target_match;
 pub(in crate::control) mod top_permit;
 mod turn_permit;
 mod yard;

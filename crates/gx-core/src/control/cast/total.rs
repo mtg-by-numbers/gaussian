@@ -24,24 +24,62 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 ) -> Result<Flow, StepError> {
     let at = f.at as usize;
     let fl = cx.read(at + FLAGS, 1) as u8;
+    let Some(t) = locked(cx, f, o, spell, &[0; 8])? else {
+        // CR 118.6, 734.1: attempting to pay an unpayable cost is illegal.
+        return super::abandon(cx, f);
+    };
+    cx.set(at + PLAN, 8, u64::from_le_bytes(t))?;
+    // 601.2b, 601.2h: an alternative cost's tap part is stage `COSTS`, with
+    // its picks counted from zero, before the mana window (its taps must not
+    // be spent on mana); every other cast goes to the mana window. A kick
+    // whose cost sacrifices permanents, or a required additional sacrifice or
+    // discard, is paid at `COSTS` after the mana (`costs::after_pay`): the
+    // total is paid in any order (601.2h), and mana abilities are activated
+    // before costs are paid (601.2g), so a land tapped for mana may then be
+    // sacrificed.
+    if fl & flag::ALT != 0 {
+        cx.set(at + super::CURSOR, 1, 0)?;
+        return cx.set_pc(f.at, stage::COSTS).map(|()| Flow::Continue);
+    }
+    cx.set_pc(f.at, stage::MANA).map(|()| Flow::Continue)
+}
+
+/// The total stage `TOTAL` locks for the cast in frame `f` (CR 601.2f), with
+/// `more` joined to the reductions: what a target not yet chosen would add
+/// (CR 601.2c, `target_pay`). `None` when the cost is unpayable (CR 118.6).
+pub(super) fn locked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    spell: &Spell<'_>,
+    more_red: &Pips,
+) -> Result<Option<Pips>, StepError> {
+    let at = f.at as usize;
+    let fl = cx.read(at + FLAGS, 1) as u8;
     // 118.9: cast without paying its mana cost; additional costs stay.
     let free = fl & flag::FREE != 0;
     // 601.2f, 118.7: increases and reductions from the battlefield, for
     // the spell's characteristics on the stack, locked with the total.
     let (inc, mut red) = costmods::at_total(cx, o)?;
+    let mut skipped = false;
     let mut base = if free {
         [0; 8]
     } else {
         let Some(mut b) = super::origin::base(cx, f, o, spell) else {
-            // CR 118.6, 734.1: attempting to pay an unpayable cost is illegal.
-            return super::abandon(cx, f);
+            return Ok(None);
         };
         super::flex::apply_chosen(cx, f, o, &mut b)?;
         if super::flex::reductions_skipped(cx, o) {
             red = [0; 8];
+            skipped = true;
         }
         b
     };
+    if !skipped {
+        for (r, p) in red.iter_mut().zip(more_red) {
+            *r = r.saturating_add(*p);
+        }
+    }
     // 601.2f: the total is the mana cost plus additional costs and
     // increases, minus reductions; X counts in it as generic (107.3) and the
     // commander tax is an additional cost (903.8) that stays when the spell
@@ -79,21 +117,7 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         cost::total(&base, &[spell.additional, kicks, more, chosen], &inc, &red)
     };
     // CR 609.4b: a cast from the library's top may spend mana of any type.
-    let t = super::origin::top_permit::any_mana(cx, o, t)?;
-    cx.set(at + PLAN, 8, u64::from_le_bytes(t))?;
-    // 601.2b, 601.2h: an alternative cost's tap part is stage `COSTS`, with
-    // its picks counted from zero, before the mana window (its taps must not
-    // be spent on mana); every other cast goes to the mana window. A kick
-    // whose cost sacrifices permanents, or a required additional sacrifice or
-    // discard, is paid at `COSTS` after the mana (`costs::after_pay`): the
-    // total is paid in any order (601.2h), and mana abilities are activated
-    // before costs are paid (601.2g), so a land tapped for mana may then be
-    // sacrificed.
-    if fl & flag::ALT != 0 {
-        cx.set(at + super::CURSOR, 1, 0)?;
-        return cx.set_pc(f.at, stage::COSTS).map(|()| Flow::Continue);
-    }
-    cx.set_pc(f.at, stage::MANA).map(|()| Flow::Continue)
+    super::origin::top_permit::any_mana(cx, o, t).map(Some)
 }
 
 /// `t` with `n` more generic (the commander tax, CR 903.8, 601.2f).

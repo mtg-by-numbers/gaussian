@@ -1,0 +1,76 @@
+# A commander sorcery costs {2}, "costs {2} less to cast if it targets a
+# tapped creature". Its first cast, from the command zone with no tax, is
+# payable for any target, so every creature is offered and the tapped one makes
+# it free. Cast again it carries the tax of {2} (CR 903.8, 601.2f): with the
+# {C}{C} left the tapped target gives {2}, an untapped one {4}, so the second
+# target decision (CR 601.2c) offers only the tapped creature that
+# is left (the first target is gone).
+scenario a-target-stage-keeps-cost-route-targets-for-a-commander-tax
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag cast cost target
+def "Field Hound" creature 2/2 subtype Hound
+def "Regent Rite" sorcery cost {2} reduce-if-target "creature tapped" "{2}" target creature does "DESTROY r0; RET"
+
+[setup]
+commander p1 "Regent Rite" as @regent
+card p2 battlefield "Field Hound" as @awake
+card p2 battlefield "Field Hound" as @first tapped
+card p2 battlefield "Field Hound" as @second tapped
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {C}{C}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @regent
+
+[expect]
+decision p1 choose
+offered target @awake
+offered target @first
+offered target @second
+
+[actions]
+p1 choose target @first
+
+[expect]
+zone @regent stack
+pool p1 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @regent graveyard
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @regent command
+decision p1 priority main1
+
+[actions]
+p1 cast @regent
+
+[expect]
+decision p1 choose
+offered target @second
+not-offered target @awake
+
+[actions]
+p1 choose target @second
+
+[expect]
+zone @regent stack
+pool p1 0

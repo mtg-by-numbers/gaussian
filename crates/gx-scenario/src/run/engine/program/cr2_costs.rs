@@ -123,7 +123,7 @@ fn push_casting(d: &Def, ids: &mut Ids, mutation: Mutation, row: &mut Row) -> Re
             ..Default::default()
         });
     }
-    push_counted(d, ids, row)?;
+    push_counted(d, ids, row, mutation)?;
     if w.convoke {
         let per_types = crate::dsl::TYPES
             .iter()
@@ -153,7 +153,7 @@ fn push_casting(d: &Def, ids: &mut Ids, mutation: Mutation, row: &mut Row) -> Re
 
 /// The counted reductions (CR 601.2f, 118.7a): affinity for a type or a
 /// subtype, by total power, and by a count of objects.
-fn push_counted(d: &Def, ids: &mut Ids, row: &mut Row) -> Result<(), String> {
+fn push_counted(d: &Def, ids: &mut Ids, row: &mut Row, mutation: Mutation) -> Result<(), String> {
     let w = &d.cr2_costs;
     let mut one = [0u8; 8];
     one[GENERIC] = 1;
@@ -182,6 +182,19 @@ fn push_counted(d: &Def, ids: &mut Ids, row: &mut Row) -> Result<(), String> {
         });
     }
     for r in &w.reduce_by_count {
+        if let Some(fw) = &r.target {
+            // CR 601.2c, 601.2f: as the front lowers it, the target's filter in
+            // the record's `alt.filter`.
+            let mut alt = Casting::NONE.alt;
+            alt.filter = words::words_filter(fw, 0, ids, mutation)?;
+            row.casting.push(Casting {
+                flags: casting::flag::REDUCE | casting::flag::TARGETS_MATCH,
+                pips: pips(&r.mana, false)?,
+                alt,
+                ..Default::default()
+            });
+            continue;
+        }
         row.casting.push(Casting {
             flags: casting::flag::REDUCE | casting::flag::PER_TYPE | r.flags,
             pips: pips(&r.mana, false)?,
