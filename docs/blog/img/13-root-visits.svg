@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="a13d" viewBox="0 0 720 244" width="720" height="244" role="img" aria-label="A toy root with five options whose true win rates are 0.58, 0.54, 0.50, 0.48 and 0.45. At 25 and 100 simulations the visits are nearly even and the search plays remove blocker, the wrong option. At 400 cast creature leads with 150 of 400 visits; at 1,600 it holds 1,065."><title>More simulations concentrate the visits on the best option</title><style>.a13d text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.a13d .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.a13d .b{font-weight:600;font-size:13px}.a13d .s{font-weight:600}.a13d .wt{fill:#fff;font-size:12px;font-weight:700}.a13d .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.a13d .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.a13d .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.a13d .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.a13d .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.a13d .ah{fill:var(--svg-muted,#5d6570)}.a13d .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.a13d .ar{fill:#c9432c}.a13d .tr{fill:#c9432c;font-size:11px}.a13d .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.a13d .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a13d .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.a13d .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.a13d .c1{fill:#2f6fd6}.a13d .c2{fill:#1f8a4c}.a13d .c3{fill:#b07d00}.a13d .c4{fill:#c9432c}.a13d .c5{fill:var(--svg-fg,#1c2128)}.a13d .g{fill:var(--svg-muted,#5d6570)}.a13d .a{fill:var(--svg-accent,#0b6e69)}.a13d .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.a13d .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.a13d .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a13d .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.a13d .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.a13d .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.a13d .k3{stroke:#b07d00;stroke-width:2;fill:none}.a13d .k4{stroke:#c9432c;stroke-width:2;fill:none}.a13d .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.a13d .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.a13d .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.a13d .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.a13d .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.a13d .h1{stroke:#2f6fd6}.a13d .h2{stroke:#1f8a4c}.a13d .h3{stroke:#b07d00}.a13d .h4{stroke:#c9432c}.a13d .sm{font-size:10px}.a13d .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.a13d text{fill:#dde2e7}.a13d .mu{fill:#9aa3ad}.a13d .st{fill:#1c2126;stroke:#353c43}.a13d .ok{fill:#15302e;stroke:#5ec4bc}.a13d .lv{fill:#33280f}.a13d .q{fill:#33280f}.a13d .ln{stroke:#9aa3ad}.a13d .ah{fill:#9aa3ad}.a13d .axis{stroke:#353c43}.a13d .sep{stroke:#353c43}.a13d .null{stroke:#9aa3ad}.a13d .ci{stroke:#dde2e7}.a13d .c5{fill:#dde2e7}.a13d .g{fill:#9aa3ad}.a13d .a{fill:#5ec4bc}.a13d .gl{fill:#3a424a}.a13d .wt{fill:#fff}.a13d .pl{stroke:#9aa3ad}.a13d .ch{fill:#14181c;stroke:#353c43}.a13d .dl{stroke:#5ec4bc}.a13d .hol{fill:#14181c}.a13d .t1{fill:#1a2a45}.a13d .t2{fill:#16301f}.a13d .t3{fill:#33280f}.a13d .t4{fill:#3a1d17}.a13d .cl{fill:#9aa3ad}}</style>
+<defs><marker id="a13d-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="a13d-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="0" y="16">Toy: where the root's visits go, and what gets played</text>
+<text class="s" x="98" y="53" text-anchor="end">25 sims</text>
+<rect class="c2" x="110.0" y="36" width="88.5" height="26" rx="2"/>
+<text class="wt" x="155" y="53" text-anchor="middle">5</text>
+<rect class="c1" x="200.0" y="36" width="106.5" height="26" rx="2"/>
+<text class="wt" x="254" y="53" text-anchor="middle">6</text>
+<rect class="ci" x="199.0" y="33" width="108.5" height="32" rx="3"/>
+<rect class="gl" x="308.0" y="36" width="70.5" height="26" rx="2"/>
+<text class="s" x="344" y="53" text-anchor="middle">4</text>
+<rect class="c3" x="380.0" y="36" width="88.5" height="26" rx="2"/>
+<text class="wt" x="425" y="53" text-anchor="middle">5</text>
+<rect class="c4" x="470.0" y="36" width="88.5" height="26" rx="2"/>
+<text class="wt" x="515" y="53" text-anchor="middle">5</text>
+<text class="tr" x="574" y="48">plays remove blocker</text>
+<text class="tr" x="574" y="62">wrong: noise decides</text>
+<text class="s" x="98" y="97" text-anchor="end">100 sims</text>
+<rect class="c2" x="110.0" y="80" width="97.5" height="26" rx="2"/>
+<text class="wt" x="159.5" y="97" text-anchor="middle">22</text>
+<rect class="c1" x="209.0" y="80" width="124.5" height="26" rx="2"/>
+<text class="wt" x="272" y="97" text-anchor="middle">28</text>
+<rect class="ci" x="208.0" y="77" width="126.5" height="32" rx="3"/>
+<rect class="gl" x="335.0" y="80" width="79.5" height="26" rx="2"/>
+<text class="s" x="375.5" y="97" text-anchor="middle">18</text>
+<rect class="c3" x="416.0" y="80" width="79.5" height="26" rx="2"/>
+<text class="wt" x="456.5" y="97" text-anchor="middle">18</text>
+<rect class="c4" x="497.0" y="80" width="61.5" height="26" rx="2"/>
+<text class="wt" x="528.5" y="97" text-anchor="middle">14</text>
+<text class="tr" x="574" y="92">plays remove blocker</text>
+<text class="tr" x="574" y="106">wrong: noise decides</text>
+<text class="s" x="98" y="141" text-anchor="end">400 sims</text>
+<rect class="c2" x="110.0" y="124" width="167.2" height="26" rx="2"/>
+<text class="wt" x="194.375" y="141" text-anchor="middle">150</text>
+<rect class="ci" x="109.0" y="121" width="169.2" height="32" rx="3"/>
+<rect class="c1" x="278.8" y="124" width="125.6" height="26" rx="2"/>
+<text class="wt" x="342.312" y="141" text-anchor="middle">113</text>
+<rect class="gl" x="405.9" y="124" width="51.4" height="26" rx="2"/>
+<text class="s" x="432.312" y="141" text-anchor="middle">47</text>
+<rect class="c3" x="458.8" y="124" width="63.8" height="26" rx="2"/>
+<text class="wt" x="491.375" y="141" text-anchor="middle">58</text>
+<rect class="c4" x="524.0" y="124" width="34.5" height="26" rx="2"/>
+<text class="wt" x="542" y="141" text-anchor="middle">32</text>
+<text class="s" x="574" y="136">plays cast creature</text>
+<text class="mu" x="574" y="150">the best option</text>
+<text class="s" x="98" y="185" text-anchor="end">1,600 sims</text>
+<rect class="c2" x="110.0" y="168" width="298.0" height="26" rx="2"/>
+<text class="wt" x="259.766" y="185" text-anchor="middle">1,065</text>
+<rect class="ci" x="109.0" y="165" width="300.0" height="32" rx="3"/>
+<rect class="c1" x="409.5" y="168" width="54.2" height="26" rx="2"/>
+<text class="wt" x="437.375" y="185" text-anchor="middle">198</text>
+<rect class="gl" x="465.2" y="168" width="33.7" height="26" rx="2"/>
+<text class="s" x="482.797" y="185" text-anchor="middle">125</text>
+<rect class="c3" x="500.4" y="168" width="33.4" height="26" rx="2"/>
+<text class="wt" x="517.812" y="185" text-anchor="middle">124</text>
+<rect class="c4" x="535.2" y="168" width="23.2" height="26" rx="2"/>
+<text class="s" x="574" y="180">plays cast creature</text>
+<text class="mu" x="574" y="194">the best option</text>
+<rect class="c2" x="0" y="206" width="12" height="12" rx="2"/>
+<text class="mu" x="20" y="216">Cast creature (0.58)</text>
+<rect class="c1" x="144" y="206" width="12" height="12" rx="2"/>
+<text class="mu" x="164" y="216">Remove blocker (0.54)</text>
+<rect class="gl" x="293.6" y="206" width="12" height="12" rx="2"/>
+<text class="mu" x="313.6" y="216">Pass (0.50)</text>
+<rect class="c3" x="387.2" y="206" width="12" height="12" rx="2"/>
+<text class="mu" x="407.2" y="216">Activate (0.48)</text>
+<rect class="c4" x="503.2" y="206" width="12" height="12" rx="2"/>
+<text class="mu" x="523.2" y="216">Hold a trick (0.45)</text>
+<text class="mu" x="0" y="236">In brackets: each option's true win rate in the toy. The outlined block is the option played (most visits).</text>
+</svg>

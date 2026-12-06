@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="a13f" viewBox="0 0 720 334" width="720" height="334" role="img" aria-label="Cost per simulation on two seats, wall time: gorge 989, 1,411 and 1,736 µs at 25, 100 and 1,000 simulations; dirac 44.6, 52.4 and 70.9 µs. Below, a dirac simulation's CPU with a network: engine stepping 41%, network priors 27%, base policy 16%, new world 4%, leaf value 3%, other 9%."><title>What a simulation costs, and where the time goes</title><style>.a13f text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.a13f .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.a13f .b{font-weight:600;font-size:13px}.a13f .s{font-weight:600}.a13f .wt{fill:#fff;font-size:12px;font-weight:700}.a13f .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.a13f .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.a13f .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.a13f .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.a13f .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.a13f .ah{fill:var(--svg-muted,#5d6570)}.a13f .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.a13f .ar{fill:#c9432c}.a13f .tr{fill:#c9432c;font-size:11px}.a13f .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.a13f .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a13f .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.a13f .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.a13f .c1{fill:#2f6fd6}.a13f .c2{fill:#1f8a4c}.a13f .c3{fill:#b07d00}.a13f .c4{fill:#c9432c}.a13f .c5{fill:var(--svg-fg,#1c2128)}.a13f .g{fill:var(--svg-muted,#5d6570)}.a13f .a{fill:var(--svg-accent,#0b6e69)}.a13f .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.a13f .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.a13f .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a13f .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.a13f .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.a13f .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.a13f .k3{stroke:#b07d00;stroke-width:2;fill:none}.a13f .k4{stroke:#c9432c;stroke-width:2;fill:none}.a13f .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.a13f .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.a13f .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.a13f .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.a13f .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.a13f .h1{stroke:#2f6fd6}.a13f .h2{stroke:#1f8a4c}.a13f .h3{stroke:#b07d00}.a13f .h4{stroke:#c9432c}.a13f .sm{font-size:10px}.a13f .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.a13f text{fill:#dde2e7}.a13f .mu{fill:#9aa3ad}.a13f .st{fill:#1c2126;stroke:#353c43}.a13f .ok{fill:#15302e;stroke:#5ec4bc}.a13f .lv{fill:#33280f}.a13f .q{fill:#33280f}.a13f .ln{stroke:#9aa3ad}.a13f .ah{fill:#9aa3ad}.a13f .axis{stroke:#353c43}.a13f .sep{stroke:#353c43}.a13f .null{stroke:#9aa3ad}.a13f .ci{stroke:#dde2e7}.a13f .c5{fill:#dde2e7}.a13f .g{fill:#9aa3ad}.a13f .a{fill:#5ec4bc}.a13f .gl{fill:#3a424a}.a13f .wt{fill:#fff}.a13f .pl{stroke:#9aa3ad}.a13f .ch{fill:#14181c;stroke:#353c43}.a13f .dl{stroke:#5ec4bc}.a13f .hol{fill:#14181c}.a13f .t1{fill:#1a2a45}.a13f .t2{fill:#16301f}.a13f .t3{fill:#33280f}.a13f .t4{fill:#3a1d17}.a13f .cl{fill:#9aa3ad}}</style>
+<defs><marker id="a13f-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="a13f-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="0" y="16">Cost of one simulation, two seats (wall time, log scale)</text>
+<path class="axis" d="M80 40V200H430"/>
+<text class="mu" x="74" y="191.756" text-anchor="end">30 µs</text>
+<path class="sep" d="M80 187.8H430" stroke-dasharray="2 4"/>
+<text class="mu" x="74" y="155.398" text-anchor="end">100 µs</text>
+<path class="sep" d="M80 151.4H430" stroke-dasharray="2 4"/>
+<text class="mu" x="74" y="122.222" text-anchor="end">300 µs</text>
+<path class="sep" d="M80 118.2H430" stroke-dasharray="2 4"/>
+<text class="mu" x="74" y="85.8637" text-anchor="end">1 ms</text>
+<path class="sep" d="M80 81.9H430" stroke-dasharray="2 4"/>
+<text class="mu" x="74" y="52.6875" text-anchor="end">3 ms</text>
+<path class="sep" d="M80 48.7H430" stroke-dasharray="2 4"/>
+<text class="mu" x="114" y="216" text-anchor="middle">25 sims</text>
+<text class="mu" x="232.754" y="216" text-anchor="middle">100 sims</text>
+<text class="mu" x="430" y="216" text-anchor="middle">1,000 sims</text>
+<path class="k4" d="M114.0 82.2L232.8 71.5L430.0 65.2"/>
+<circle class="c4" cx="114.0" cy="82.2" r="4.5"/>
+<text class="sm" x="114" y="72.1977" text-anchor="middle">989 µs</text>
+<circle class="c4" cx="232.8" cy="71.5" r="4.5"/>
+<text class="sm" x="232.754" y="61.4665" text-anchor="middle">1,411 µs</text>
+<circle class="c4" cx="430.0" cy="65.2" r="4.5"/>
+<text class="sm" x="430" y="55.2068" text-anchor="middle">1,736 µs</text>
+<text class="s" x="442" y="69.2068">gorge</text>
+<path class="k1" d="M114.0 175.8L232.8 170.9L430.0 161.8"/>
+<circle class="c1" cx="114.0" cy="175.8" r="4.5"/>
+<text class="sm" x="114" y="193.781" text-anchor="middle">44.6 µs</text>
+<circle class="c1" cx="232.8" cy="170.9" r="4.5"/>
+<text class="sm" x="232.754" y="188.914" text-anchor="middle">52.4 µs</text>
+<circle class="c1" cx="430.0" cy="161.8" r="4.5"/>
+<text class="sm" x="430" y="179.783" text-anchor="middle">70.9 µs</text>
+<text class="s" x="442" y="165.783">dirac</text>
+<text class="mu" x="520" y="60">Both grow with the budget:</text>
+<text class="mu" x="520" y="75">a deeper tree means a longer</text>
+<text class="mu" x="520" y="90">replay from the root.</text>
+<text class="mu" x="520" y="120">dirac is 22 to 27 times</text>
+<text class="mu" x="520" y="135">cheaper per simulation.</text>
+<text class="b" x="0" y="246">Where a dirac simulation's CPU goes (two seats, 200 sims, with a network)</text>
+<rect class="c1" x="0.0" y="258" width="293.7" height="28" rx="2"/>
+<text class="wt" x="147.6" y="276" text-anchor="middle">41%</text>
+<rect class="c3" x="295.2" y="258" width="192.9" height="28" rx="2"/>
+<text class="wt" x="392.4" y="276" text-anchor="middle">27%</text>
+<rect class="c2" x="489.6" y="258" width="113.7" height="28" rx="2"/>
+<text class="wt" x="547.2" y="276" text-anchor="middle">16%</text>
+<rect class="c4" x="604.8" y="258" width="27.3" height="28" rx="2"/>
+<rect class="a" x="633.6" y="258" width="20.1" height="28" rx="2"/>
+<rect class="gl" x="655.2" y="258" width="63.3" height="28" rx="2"/>
+<text class="s" x="687.6" y="276" text-anchor="middle">9%</text>
+<rect class="c1" x="0" y="296" width="12" height="12" rx="2"/>
+<text class="mu" x="20" y="306">Engine stepping</text>
+<rect class="c3" x="118" y="296" width="12" height="12" rx="2"/>
+<text class="mu" x="138" y="306">Network priors</text>
+<rect class="c2" x="230.4" y="296" width="12" height="12" rx="2"/>
+<text class="mu" x="250.4" y="306">Base policy</text>
+<rect class="c4" x="326" y="296" width="12" height="12" rx="2"/>
+<text class="mu" x="346" y="306">New world 4%</text>
+<rect class="a" x="427.2" y="296" width="12" height="12" rx="2"/>
+<text class="mu" x="447.2" y="306">Leaf value 3%</text>
+<rect class="gl" x="534" y="296" width="12" height="12" rx="2"/>
+<text class="mu" x="554" y="306">Other</text>
+<text class="mu" x="0" y="326">&quot;Other&quot; is the remainder: the profile lists 41 + 27 + 16 + 4 + 3 = 91%.</text>
+</svg>
