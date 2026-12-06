@@ -34,6 +34,9 @@ macro_rules! forward_program {
         fn subtype_id_end(&$s) -> u16 {
             $inner.subtype_id_end()
         }
+        fn subtype_name(&$s, id: u16) -> Option<&str> {
+            $inner.subtype_name(id)
+        }
         fn statics(&$s, card: u16, face: u8) -> &[$crate::ce::part::Static] {
             $inner.statics(card, face)
         }

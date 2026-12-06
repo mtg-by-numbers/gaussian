@@ -51,6 +51,11 @@ pub trait Program {
         let _ = id;
         0
     }
+    /// The printed name of subtype id `id` (CR 205.3); `None` by default.
+    fn subtype_name(&self, id: u16) -> Option<&str> {
+        let _ = id;
+        None
+    }
     /// The static abilities of that face, in printed order. Empty by default.
     fn statics(&self, card: u16, face: u8) -> &[Static] {
         let _ = (card, face);
@@ -133,8 +138,7 @@ pub trait Program {
         false
     }
     /// Whether some face has landwalk ([`Face::landwalk`]): the block check
-    /// reads faces for it only when this is true (10 "Landwalk"). False by
-    /// default.
+    /// reads faces for it only when this is true (10 "Landwalk"). False by default.
     fn has_landwalk(&self) -> bool {
         false
     }
@@ -339,8 +343,7 @@ pub trait Program {
         0
     }
     /// Whether some face has a characteristic-defining ability
-    /// ([`cda`](Self::cda); CR 604.3): the layer walk reads none when false.
-    /// False by default.
+    /// ([`cda`](Self::cda); CR 604.3): the layer walk reads none when false. False by default.
     fn has_cda(&self) -> bool {
         false
     }
@@ -465,8 +468,7 @@ pub trait Program {
         false
     }
     /// Whether any static carries [`static_cond::UNLESS_OTHER_POWER`]: combat
-    /// reads nothing more for a candidate when false (CR 508.1c, 509.1b).
-    /// False by default.
+    /// reads nothing more for a candidate when false (CR 508.1c, 509.1b). False by default.
     fn has_unless_rules(&self) -> bool {
         false
     }
@@ -486,8 +488,7 @@ pub trait Program {
     /// Whether any face carries a player rule
     /// ([`player_rules`](Self::player_rules)): a fact of the program, so the
     /// readers (maximum hand size, the land limit, cast timing, player
-    /// hexproof) read nothing when false (CR 402.2, 305.2, 601.3e, 702.11c).
-    /// False by default.
+    /// hexproof) read nothing when false (CR 402.2, 305.2, 601.3e, 702.11c). False by default.
     fn has_player_rules(&self) -> bool {
         false
     }
@@ -506,8 +507,7 @@ pub trait Program {
         &[]
     }
     /// Whether face `face` of card `card` can't be countered (CR 101.2): a
-    /// property of the card, not of a player, read by the `COUNTER` op.
-    /// False by default.
+    /// property of the card, not of a player, read by the `COUNTER` op. False by default.
     fn cant_be_countered(&self, card: u16, face: u8) -> bool {
         let _ = (card, face);
         false

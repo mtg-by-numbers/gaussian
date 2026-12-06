@@ -205,12 +205,12 @@ impl Program for RealBook {
     fn siege_subtype(&self) -> u16 {
         self.dfc.siege
     }
-    fn subtype_types(&self, id: u16) -> u16 {
-        self.mech.subtype_types(id)
-    }
-    fn subtype_id_end(&self) -> u16 {
-        self.mech.subtype_id_end()
-    }
+    #[rustfmt::skip]
+    fn subtype_types(&self, id: u16) -> u16 { self.mech.subtype_types(id) }
+    #[rustfmt::skip]
+    fn subtype_id_end(&self) -> u16 { self.mech.subtype_id_end() }
+    #[rustfmt::skip]
+    fn subtype_name(&self, id: u16) -> Option<&str> { self.mech.subtype_name(id) }
     fn statics(&self, card: u16, f: u8) -> &[Static] {
         let card = self.dfc.row_of(card, f);
         self.statics.of_card(card)

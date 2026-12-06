@@ -108,12 +108,13 @@ The kinds, by byte: `PRIORITY` 0, `MULLIGAN` 1, `ATTACK` 2 and `BLOCK` 3 (one cr
 Each row is one normalisation: the native question each engine asks, and the one canonical form both adapters write. A row here has a fixture row in `decisions.tsv` (its id in the last column).
 
 <details>
-<summary>Full numbers: question shapes and their canonical forms, 20 rows</summary>
+<summary>Full numbers: question shapes and their canonical forms, 21 rows</summary>
 
 | Question | gaussian asks | gorge asks | Canonical form | Fixture |
 |---|---|---|---|---|
 | up to N targets | targets plus the stop action | a target pick list with `Min` 0 | `TARGET` per target plus `DONE` | `target-up-to` |
 | choose a colour | `CHOOSE` 0..4 | `color` options | `MODE 0..4`, W U B R G | `choose-colour` |
+| choose a creature type (CR 205.3m, 614.1c, 608.2d) | a `TYPE` choose over every creature type of the program | `type` options, game-state order | `MODE` x = place in `creature_types.tsv` (G1) | `choose-creature-type` |
 | a modal trigger's mode (CR 603.3c, 700.2a) | an announce of the mode | a `modes` ask | `MODE` per mode index | `trigger-mode` |
 | a mode already chosen or without a legal target is withheld (CR 700.2, 700.2a) | the printed mode index | a `modes` ask numbered over the eligible modes | `MODE` with the printed index; gorge maps through the ask's eligible list | `trigger-mode-not-chosen-yet` |
 | an activated ability's or a spell's X (CR 107.3a) | an announce of the amount | `x` options | `NUMBER` per amount | `activation-x`, `cast-x` |
@@ -143,7 +144,7 @@ The options of one decision are sorted ascending as `u64`; the policy's answer i
 - **A one-option decision is elided** (grain rule 3) and counted in `E`. A fixture row always has two or more options.
 - **So is a pick every candidate of which must be taken** (grain rule 3): "each player sacrifices thirteen creatures" with two on the battlefield has one outcome. gorge's engine asks nothing there; gaussian's asks one pick at a time, and its adapter answers each pick whose remaining minimum covers every candidate itself (no `DONE` listed), counted in `E`. No fixture row: there is no canonical decision.
 
-Within one decision, the order therefore follows the code: act first, then `a`, then `b`, then `x`. Codes that list several values of one question (`MODE`, `NUMBER`, `ORDER` occurrences) must use the same ordinal space on both sides, which is why a value list whose order depends on game state is a gap (G1).
+Within one decision, the order therefore follows the code: act first, then `a`, then `b`, then `x`. Codes that list several values of one question (`MODE`, `NUMBER`, `ORDER` occurrences) must use the same ordinal space on both sides, which is why a value list whose order depends on game state (a creature type) is mapped to a fixed list first (G1).
 
 ## What a run compares
 
@@ -198,7 +199,7 @@ A gap is a known difference this contract does not settle yet. Each has a name, 
 
 | Gap | Class | Today | Closes when |
 |---|---|---|---|
-| **G1** creature-type order | question shape | gorge poses a creature type as `MODE` over a list whose order depends on game state; gaussian stops `unencodable` ("unsupported plain choose"); 16 stops in the 12-06 runs | this page fixes one canonical type order (CR 205.3m's list) with a fixture row, and both adapters map to it |
+| **G1** creature-type order | question shape | closed (#2986): a creature type is `MODE` over its place in one fixed list, `tools/xengine/parity/golden/creature_types.tsv` (the program's creature names in byte order on one tab-separated line, CR 205.3m); gaussian reads the printed name off its program, which numbers every creature type (`Program::subtype_name`), and the follower maps its option label to the same place and withholds a word the list lacks (20 words gorge's vocabulary adds); both adapters check their copy against the file | the fixture row `choose-creature-type` |
 | **G2** hybrid and Phyrexian announce | question shape | not posed: the leader takes the first split, writes the locked cost in `M`, and the follower takes the first split that fits it, else `X follow cost` (CR 107.4e, 107.4f) | a split the two engines can reach differently gets a canonical form, or this page states the payment rule as the form |
 | **G3** non-shuffle chance | capability gap | any random result after the deal other than a shuffle (coin, die, random discard) excludes the game as `chance` | the leader shares that result as side data, as `R` does for shuffles, and the follower forces it |
 | **G4** kicked casts in the follower planner | capability gap | the gorge follower plans only plain, may-play, flashback and alternate-face casts, so it never lists a kicked cast; gaussian's kicked `CAST` is gated off (`XENGINE_KICKED_CASTS`) and, before #2583, the adapter answered the kicker "no" itself (#2568) | the follower plans the kicked cast as a payment action of its own; then the gate turns on and the stopgap retires |

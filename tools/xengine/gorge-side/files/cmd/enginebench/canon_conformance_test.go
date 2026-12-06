@@ -98,6 +98,10 @@ func conformanceDecision(t *testing.T, id, col string) *decision.Decision {
 		opt := decision.Option{Index: i, Kind: of[0]}
 		for _, kv := range of[1:] {
 			k, v, _ := strings.Cut(kv, "=")
+			if k == "label" { // a word, '_' for a space
+				opt.Label = strings.ReplaceAll(v, "_", " ")
+				continue
+			}
 			n := conformanceInt(t, id, v)
 			switch k {
 			case "idx":
