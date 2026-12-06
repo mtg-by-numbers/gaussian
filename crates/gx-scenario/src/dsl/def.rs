@@ -191,6 +191,9 @@ pub struct Def {
     pub modes: u8,
     /// The amount the spell divides among its targets at 601.2d; 0: none.
     pub divide: u16,
+    /// The spell's up-to target mask (`Program::up_to_targets`): bit `i`
+    /// when target `i` may be left unchosen (CR 601.2c); 0: every target.
+    pub up_to: u16,
     // Abilities (`words::ability`).
     /// Its activated abilities in printed order (CR 602.1).
     pub activated: Vec<Activated>,

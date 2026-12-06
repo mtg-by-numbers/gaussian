@@ -3,10 +3,36 @@
 //! index (CR 601.2a, 602.1).
 
 use super::ability::ABILITIES;
-use super::{ABILITY_ROUTINES, ScenarioProgram};
-use gx_prog::spell::{Ability, Spell};
+use super::{ABILITY_ROUTINES, STATIC_ROUTINES, ScenarioProgram, TRIGGER_ROUTINES};
+use gx_prog::spell::{Ability, Spell, Trigger};
 
 impl ScenarioProgram {
+    /// The trigger of routine `routine`: a row's own, then its granted ones.
+    pub(super) fn trigger_of(&self, routine: u16) -> Option<Trigger<'_>> {
+        let k = usize::from(routine.checked_sub(TRIGGER_ROUTINES)?);
+        (routine < STATIC_ROUTINES)
+            .then(|| {
+                let (row, i) = (k / ABILITIES, k % ABILITIES);
+                let own = self.rows.get(row)?.triggers.len();
+                if i < own {
+                    self.trigger_row(row, i)
+                } else {
+                    self.granted_row(row, i)
+                }
+            })
+            .flatten()
+    }
+
+    /// The up-to target mask of spell routine `routine` (`row + 1`; CR
+    /// 601.2c): the def's `up-to` words; 0 for any other routine.
+    pub(super) fn up_to_of(&self, routine: u16) -> u16 {
+        let row = usize::from(routine).checked_sub(1);
+        let spell = routine < ABILITY_ROUTINES;
+        row.and_then(|r| self.rows.get(r))
+            .filter(|_| spell)
+            .map_or(0, |r| r.up_to)
+    }
+
     pub(super) fn spell_row(&self, row: usize) -> Option<Spell<'_>> {
         let r = self.rows.get(row).filter(|r| r.spell)?;
         Some(Spell {

@@ -328,7 +328,7 @@ fn board_facts(o: &mut Out, f: &mut For<'_>, slot: usize, ch: Option<&DView<'_>>
     }
     if s.zone == zone::stack(N) && !tg.is_empty() {
         o.arr_at("tg");
-        for t in tg.into_iter().filter(|&t| t != ObjRef::NONE.to_u32()) {
+        for t in tg.into_iter().filter(|&t| t != gx_core::exec::UNCHOSEN) {
             o.obj();
             if t < SEAT_LIMIT {
                 o.int("seat", i64::from(t));

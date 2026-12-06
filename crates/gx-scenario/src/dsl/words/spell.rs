@@ -1,6 +1,6 @@
 //! `gx-scenario::dsl::words::spell`: the spell's card-table words: `ability`
-//! (a stub by name), `cost`, `target`, `where`, `does`, `x`, `modes` and
-//! `divide` (CR 601.2, 115.1). `cost`, `target` and `where` after an
+//! (a stub by name), `cost`, `target`, `up-to`, `where`, `does`, `x`, `modes`
+//! and `divide` (CR 601.2, 115.1). `cost`, `target` and `where` after an
 //! ability word belong to that ability (`ability`). Their fields are
 //! `Def`'s own.
 
@@ -55,6 +55,17 @@ fn target(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let k = ability::target_kind(c.line, c.word("a target kind")?)?;
     d.targets.push(k);
     Ok(())
+}
+
+/// `up-to`: the spell's last target may be left unchosen (CR 601.2c).
+fn up_to(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    match d.targets.len().checked_sub(1) {
+        Some(i) if d.last == Owner::Spell && i < 8 => {
+            d.up_to |= 1 << i;
+            Ok(())
+        }
+        _ => err(c.line, "up-to follows a spell's target"),
+    }
 }
 
 fn where_(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
@@ -148,6 +159,11 @@ pub const WORDS: &[Word] = &[
         name: "target",
         parse: target,
         help: "target KIND: of the spell, or of the last ability",
+    },
+    Word {
+        name: "up-to",
+        parse: up_to,
+        help: "up-to: the spell's last target may be left unchosen (CR 601.2c)",
     },
     Word {
         name: "where",
