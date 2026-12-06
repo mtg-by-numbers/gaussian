@@ -177,7 +177,7 @@ python3 tools/spike/check.py                    # every CR id has one home; diag
 ```
 
 Under Bazel the release is the `@oracle_grammar` repository rule (`tools/build/oracle.bzl`), found
-through `GX_ORACLE_DIR` (`--repo_env`), else `GX_CARD_DATA`, else the fetch cache, and checked
+through `GX_ORACLE_DIR` (`--repo_env`), else the fetch cache (`GX_CARD_DATA` is a deprecated alias for one release), and checked
 against `crates/gx-front/src/ogram.rs`'s pins at fetch time; a test's cache key holds the data,
 not a path string, and `--test_tag_filters=-card-data` drops the tests that need it.
 

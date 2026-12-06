@@ -11,8 +11,9 @@ that is not a pin changed.
 Lookup order (first non-empty environment variable wins, never masked by a
 later fallback):
   1. `GX_ORACLE_DIR` (`--repo_env=GX_ORACLE_DIR=<abs>`, e.g. from `tools/gate.sh`)
-  2. `GX_CARD_DATA` (same cache directory `tools/cards/fetch.sh` writes)
-  3. `$HOME/.cache/gaussian/oracle-grammar/<TAG>` (default fetch cache)
+  2. `$HOME/.cache/gaussian/oracle-grammar/<TAG>` (the fetch cache `tools/cards/fetch.sh` writes)
+  Deprecated for one release: `GX_CARD_DATA` still maps to `GX_ORACLE_DIR` (when that is
+  unset) and prints a one-line warning.
 
 Verification:
   `CHECKED_HASHES` names the release files and `CHECKED_PINS` the metadata pins
@@ -171,6 +172,11 @@ def _oracle_grammar_impl(repository_ctx):
 
     env_dir = repository_ctx.getenv("GX_ORACLE_DIR", "")
     card_data = repository_ctx.getenv("GX_CARD_DATA", "")
+    if card_data:
+        # buildifier: disable=print
+        print("WARNING: GX_CARD_DATA is deprecated; use GX_ORACLE_DIR (mapped for this release)")
+        if not env_dir:
+            env_dir = card_data
     home = repository_ctx.getenv("HOME", "")
     # Both are used as release directories as they are read, so a relative one
     # must fail here, before any release file is resolved (the symlinks below
@@ -179,8 +185,6 @@ def _oracle_grammar_impl(repository_ctx):
     _require_abs("GX_CARD_DATA", card_data)
     if env_dir:
         release_dir = env_dir
-    elif card_data:
-        release_dir = card_data
     elif home:
         release_dir = home + "/.cache/gaussian/oracle-grammar/" + tag
     else:
