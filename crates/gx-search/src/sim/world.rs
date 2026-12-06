@@ -132,6 +132,12 @@ impl World {
         self.copies
     }
 
+    /// Whether the ring holds world seed `ws`: a [`World::build`] at it would
+    /// copy the held deal.
+    pub fn holds(&self, ws: u64) -> bool {
+        self.held_k > 0 && self.held[..self.held_n as usize].iter().any(|h| h.ws == ws)
+    }
+
     /// Makes this a world of `root` for the searching `seat` at world seed
     /// `ws`: a held copy when this seed is in the ring, else the fork and the
     /// redeal. Either way the list tag is cleared and the root's list is

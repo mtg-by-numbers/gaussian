@@ -19,7 +19,7 @@ use gx_view::ce::part::Program;
 
 use crate::determinise::{Redeal, world_seed};
 use crate::sim::walk::{self, At};
-use crate::sim::world::{Refuse, World};
+use crate::sim::world::{MAX_HELD, Refuse, World};
 use crate::sim::{Config, MAX_CANDIDATES, Root, SEATS, SearchCtx, Stop, seed_index, world_index};
 
 use super::Outcome;
@@ -29,7 +29,10 @@ use super::node::{NONE, Tree};
 use super::pay::{self, Ask, Buf, Plans};
 use super::tt::Tt;
 
+use resume::{MAX_SNAPS, Snaps};
+
 mod leaf;
+pub(super) mod resume;
 mod sim;
 mod widen;
 
@@ -90,6 +93,10 @@ struct Sim {
     j: u32,
     /// Its policy seed.
     seed: u64,
+    /// The world index and its seed.
+    world: (u32, u64),
+    /// Whether this simulation resumes (`Config::node_cache` armed).
+    resume: bool,
     /// Decisions the tree itself applied (the policy ordinal).
     ord: u32,
     /// Decisions the walks answered.
@@ -127,6 +134,9 @@ pub struct Searcher<'a, P = Heuristic> {
     /// The transposition table, boxed so a searcher stays small enough to sit
     /// beside the flat one in an enumerator (`crates/gx-run/src/pair/`).
     tt: Option<Box<Tt>>,
+    /// The snapshots of a run (`Config::node_cache`), boxed for the same
+    /// reason as the table.
+    snaps: Box<Snaps<P>>,
     program: &'a dyn Program,
 }
 
@@ -150,6 +160,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             redeal: Redeal::new(),
             tree: Tree::new(),
             tt: None,
+            snaps: Box::new(Snaps::new()),
             program,
         }
     }
@@ -212,6 +223,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         let Some(rp) = self.root_point(root, cx, cfg, &mut out) else {
             return out;
         };
+        let resume = self.arm_resume(cfg, &mut out);
         out.searched = true;
         let Some(r0) = self.tree.add(seat, root.dec.kind as u8, NONE, NONE) else {
             return out;
@@ -234,15 +246,18 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             out.sims += 1;
             let sj = seed_index(j, cfg);
             let sim_seed = seed::stream(cx.seed, tag::SIMULATION, u64::from(sj));
-            self.reset(sim_seed);
-            let ws = world_seed(cx.seed, world_index(j, cfg.worlds));
-            let dec = match self.world.build(&mut self.redeal, root, seat, ws) {
-                Ok(dec) => dec,
-                Err(why) => {
+            let w = world_index(j, cfg.worlds);
+            let ws = world_seed(cx.seed, w);
+            // A held world resumes: it is copied (or restored) only where the
+            // simulation leaves the snapshots, in `simulate`.
+            let resumes = resume && self.world.holds(ws);
+            if !resumes {
+                self.reset(sim_seed);
+                if let Err(why) = self.world.build(&mut self.redeal, root, seat, ws) {
                     count_refusal(&mut out, why);
                     continue;
                 }
-            };
+            }
             let mut sim = Sim {
                 cx: *cx,
                 cfg: *cfg,
@@ -250,10 +265,12 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 cap: usize::from(cfg.candidates.clamp(1, MAX_CANDIDATES as u8)),
                 j: sj,
                 seed: sim_seed,
+                world: (w, ws),
+                resume,
                 ord: 1,
                 spent: 0,
             };
-            if self.simulate(root.codes, r0, dec, &rp, &mut sim, &mut out) {
+            if self.simulate(root, r0, &rp, &mut sim, &mut out, resumes) {
                 out.scored += 1;
             } else {
                 out.stalled += 1;
@@ -262,6 +279,26 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         self.choose(r0, &rp.cands, &rp.plans, &mut out);
         out.plan_merged += u32::from(rp.plans.merged);
         out
+    }
+
+    /// Whether this run resumes, and its pool sized: `node_cache` slots,
+    /// clamped to `64 x worlds` (the `search.fork` sign-off, which
+    /// `Snaps::save` also holds per world) and [`MAX_SNAPS`], armed only with
+    /// world seeds and 1 to [`MAX_HELD`] held worlds (more evict the ring).
+    fn arm_resume(&mut self, cfg: &Config, out: &mut Outcome) -> bool {
+        if cfg.node_cache == 0 {
+            return false;
+        }
+        if cfg.worlds == 0 || cfg.worlds > MAX_HELD || !cfg.world_seeds {
+            out.resume_unarmed = true;
+            return false;
+        }
+        let cap = u32::from(cfg.node_cache)
+            .min(cfg.worlds.saturating_mul(64))
+            .min(MAX_SNAPS);
+        self.snaps
+            .reserve(u16::try_from(cap).unwrap_or(0), &self.pol);
+        true
     }
 
     /// Whether the exact gap stop holds before simulation `j`: the most

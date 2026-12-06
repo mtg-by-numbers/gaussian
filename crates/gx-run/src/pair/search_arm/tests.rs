@@ -126,9 +126,12 @@ fn knob_suffixes() {
         Settle::None
     );
     assert_eq!(config("search-tree-100-hbot").unwrap().unwrap().1.sims, 100);
-    // S2: held worlds and world seeds, after the walk.
-    let (c, w) = hb("search-tree-100-settle-hbot-held8-wseed").unwrap();
-    assert_eq!((c.worlds, c.world_seeds, w), (8, true, Walk::Hbot));
+    // S2: held worlds, world seeds and resume, after the walk.
+    let (c, w) = hb("search-tree-100-settle-hbot-held8-wseed-resume256").unwrap();
+    assert_eq!(
+        (c.worlds, c.world_seeds, c.node_cache, w),
+        (8, true, 256, Walk::Hbot)
+    );
     assert_eq!(
         hb("search-tree-25-held4").unwrap().0,
         Config {
@@ -140,9 +143,14 @@ fn knob_suffixes() {
     );
     assert!(hb("search-tree-25-wseed").unwrap().0.world_seeds);
     for bad in [
+        "search-tree-25-resume8",
+        "search-tree-25-held4-resume8",
+        "search-tree-25-wseed-resume8",
         "search-tree-25-wseed-held4",
         "search-tree-25-held0",
         "search-tree-25-held65",
+        "search-tree-25-held4-wseed-resume0",
+        "search-tree-25-held4-wseed-resume257",
         "search-tree-25-held4-held4",
     ] {
         assert!(config(bad).unwrap().is_err(), "{bad}");

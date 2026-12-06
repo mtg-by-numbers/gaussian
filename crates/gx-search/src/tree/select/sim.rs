@@ -11,13 +11,14 @@ use gx_policy::Policy;
 
 use crate::sim::walk::{self, At, WalkCfg};
 use crate::sim::world::World;
-use crate::sim::{CODES, MAX_CANDIDATES};
+use crate::sim::{CODES, MAX_CANDIDATES, Root};
 use crate::tree::Outcome;
 use crate::tree::key::{Cand, Cands, EdgeKey, candidates, sole};
 use crate::tree::macros::{NO_STEP, Variant, declaration, macro_candidates, macro_step};
 use crate::tree::node::{KIND_CAPPED, KIND_OVER, NO_SEAT, NONE};
 use crate::tree::pay::{self, Ask, Buf, Plan, Plans};
 
+use super::resume::{NO_SNAP, ROOT};
 use super::{ALL_SEATS, PATH_CAP, RootPoint, Searcher, Sim, Trail, Transposed};
 
 /// A searched point reached in the world: its legal list, candidates and the
@@ -62,28 +63,37 @@ enum Next {
 }
 
 impl<'a, P: Policy + Clone> Searcher<'a, P> {
-    /// One simulation from the root of a built world: `true` when a leaf was
-    /// backed up.
+    /// One simulation from the root: `true` when a leaf was backed up.
+    ///
+    /// The world is built already unless the simulation `resumes` (a held
+    /// world with `Config::node_cache` armed): then it descends through the
+    /// snapshots its world saved without playing, and goes live (restores the
+    /// deepest, or copies the held deal) at the first edge none of them
+    /// covers. Live, it saves each point it reaches below a saved one.
     pub(super) fn simulate(
         &mut self,
-        root_codes: &[u32],
+        root: &Root<'_>,
         r0: u32,
-        dec0: Decision,
-        root: &RootPoint,
+        rp: &RootPoint,
         sim: &mut Sim,
         out: &mut Outcome,
+        resumes: bool,
     ) -> bool {
         let mut pt = Point {
             codes: [0u32; CODES],
-            n: root_codes.len(),
-            cands: root.cands,
-            plans: root.plans,
+            n: root.codes.len(),
+            cands: rp.cands,
+            plans: rp.plans,
             plan: Plan::default(),
             plan_len: 0,
         };
-        pt.codes[..pt.n].copy_from_slice(root_codes);
-        let (mut node, mut dec) = (r0, dec0);
+        pt.codes[..pt.n].copy_from_slice(root.codes);
+        let (mut node, mut dec) = (r0, root.dec);
         let mut trail = Trail::EMPTY;
+        // The snapshot the world stands at: its root until a point is saved,
+        // `NO_SNAP` without resume or below a point the pool could not keep.
+        let mut cur = if sim.resume { ROOT } else { NO_SNAP };
+        let mut live = !resumes;
         loop {
             let mut avail = [0u32; MAX_CANDIDATES];
             let n_cand = usize::from(pt.cands.n);
@@ -101,6 +111,29 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 return false;
             };
             let plan = pt.chosen(cand, key);
+            if !live {
+                if let Some((s, c)) = self.resumable(e, cur, &trail, sim) {
+                    // Today's `descend` would return `Descend(c, d)` here:
+                    // take it from the snapshot without playing.
+                    let snap = self.snaps.get(s);
+                    let Some(d) = snap.dec else {
+                        return false;
+                    };
+                    trail.at[trail.n] = (node, e);
+                    trail.n += 1;
+                    (node, dec, cur) = (c, d, s);
+                    pt.n = snap.n;
+                    pt.codes[..pt.n].copy_from_slice(&snap.codes[..snap.n]);
+                    (pt.cands, pt.plans) = (snap.cands, snap.plans);
+                    (sim.ord, sim.spent) = (snap.ord, snap.spent);
+                    out.resumed += 1;
+                    continue;
+                }
+                if !self.go_live(root, cur, sim, out) {
+                    return false;
+                }
+                live = true;
+            }
             let replay = self.tree.edge(e).child != NONE;
             let Some((o, steps)) =
                 self.play(&dec, &pt.codes[..pt.n], cand, plan.as_ref(), sim, out)
@@ -113,10 +146,87 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             let Some(at) = self.advance(o, sim, out, &mut pt) else {
                 return false;
             };
+            if cur != NO_SNAP
+                && let At::Searched(d) = at
+            {
+                cur = self.save_point((cur, e), d, &pt, sim, out);
+            }
             match self.descend(node, e, at, &mut trail, sim, out) {
                 Next::Descend(c, d) => (node, dec) = (c, d),
                 Next::Ended => return true,
                 Next::Stalled => return false,
+            }
+        }
+    }
+
+    /// The snapshot played from `cur` by edge `e` in this world, and the child
+    /// it stands for, when today's `descend` would descend into that child
+    /// from it: the edge has a child, the snapshot's `(seat, kind)` finds it
+    /// (the first child must match with siblings off), it is not a leaf, and
+    /// the path is below the cap. Every other case reads the world.
+    fn resumable(&self, e: u32, cur: u16, trail: &Trail, sim: &Sim) -> Option<(u16, u32)> {
+        let s = self.snaps.find(sim.world.0, cur, e)?;
+        let d = self.snaps.get(s).dec?;
+        let child = self.tree.edge(e).child;
+        if child == NONE || trail.n == PATH_CAP {
+            return None;
+        }
+        let (rs, rk) = (d.answerer, d.kind as u8);
+        let c = if sim.cfg.diverge_siblings {
+            self.tree.child_for(e, rs, rk)?
+        } else {
+            let cn = self.tree.node(child);
+            ((cn.seat, cn.kind) == (rs, rk)).then_some(child)?
+        };
+        (!self.tree.node(c).leaf()).then_some((s, c))
+    }
+
+    /// Puts the world where snapshot `cur` stands: the held deal copied and
+    /// the policies reset at the root, else the snapshot restored (the
+    /// counters were taken from it on the way down). `false` if the held
+    /// deal could not be copied.
+    fn go_live(&mut self, root: &Root<'_>, cur: u16, sim: &Sim, out: &mut Outcome) -> bool {
+        if cur == ROOT {
+            self.reset(sim.seed);
+            return self
+                .world
+                .build(&mut self.redeal, root, sim.searching, sim.world.1)
+                .is_ok();
+        }
+        self.snaps.restore(cur, &mut self.world, &mut self.pols);
+        out.restores += 1;
+        true
+    }
+
+    /// Saves the point this simulation reached from `parent` by edge `e`,
+    /// unless its world has it already: the snapshot it now stands at, or
+    /// `NO_SNAP` when the pool is full.
+    fn save_point(
+        &mut self,
+        (parent, e): (u16, u32),
+        d: Decision,
+        pt: &Point,
+        sim: &Sim,
+        out: &mut Outcome,
+    ) -> u16 {
+        let w = sim.world.0;
+        if let Some(s) = self.snaps.find(w, parent, e) {
+            return s;
+        }
+        match self.snaps.save(
+            (w, parent, e),
+            &self.world,
+            &self.pols,
+            (d, &pt.codes[..pt.n], &pt.cands, &pt.plans),
+            (sim.ord, sim.spent),
+        ) {
+            Some(s) => {
+                out.snapshots += 1;
+                s
+            }
+            None => {
+                out.resume_full += 1;
+                NO_SNAP
             }
         }
     }

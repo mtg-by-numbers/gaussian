@@ -87,6 +87,7 @@ pub mod select;
 pub mod tt;
 
 pub use select::Searcher;
+pub use select::resume::MAX_SNAPS;
 
 use crate::sim::{MAX_CANDIDATES, SEATS};
 
@@ -188,6 +189,18 @@ pub struct Outcome {
     pub tt_full: u32,
     /// `Config::tt` was on but no table was reserved: the run was off.
     pub tt_unarmed: bool,
+    /// Tree edges descended from a snapshot without playing them
+    /// (`Config::node_cache`).
+    pub resumed: u64,
+    /// Snapshots saved.
+    pub snapshots: u32,
+    /// Simulations that went live from a snapshot below the root.
+    pub restores: u32,
+    /// Points a full pool had no slot to save.
+    pub resume_full: u32,
+    /// `Config::node_cache` was set without `worlds > 0` and `world_seeds`:
+    /// the run did not resume.
+    pub resume_unarmed: bool,
     /// The root's candidates, in candidate order.
     pub root_n: u8,
     /// Their keys.
@@ -238,6 +251,11 @@ impl Default for Outcome {
             tt_cycles: 0,
             tt_full: 0,
             tt_unarmed: false,
+            resumed: 0,
+            snapshots: 0,
+            restores: 0,
+            resume_full: 0,
+            resume_unarmed: false,
             root_n: 0,
             root_keys: [EdgeKey(0); MAX_CANDIDATES],
             root_visits: [0; MAX_CANDIDATES],

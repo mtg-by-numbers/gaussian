@@ -1,0 +1,194 @@
+//! Resume (`Config::node_cache`, S2 layer (c)): the states a simulation in a
+//! held world stood in at the searched points it reached, so a later
+//! simulation in the same world descends to the deepest of them without
+//! playing the path again.
+//!
+//! A snapshot is keyed by the snapshot it was played from (or its world's
+//! root, [`ROOT`]) and the tree edge played, inside one world: a path, not a
+//! node, so a node the transposition table shares between two paths has one
+//! snapshot per path. It holds the store and `derived` (a live-bytes fork),
+//! every seat's walk-policy memory, the two path counters (`Sim::ord`,
+//! `Sim::spent`), and the point's posed decision, legal list and candidates.
+//!
+//! Exact against the same search without it, under `Config::world_seeds`:
+//! every input of a walk is then a function of (world, path), a fork copies
+//! the live bytes exactly, and `Scratch` carries nothing across a decision
+//! (docs/hld/14-speed-alloc.md, "Scratch"), so a restore clears the list tag
+//! as a held copy does. The descent repeats the tree's own calls in the same
+//! order; every case where the loop reads the world goes live first.
+//!
+//! Slots are allocated in [`Snaps::reserve`], before a search's first
+//! simulation and inside `alloc_scope!(search.fork)` (its sign-off: a
+//! snapshot ring of at most 64 forks per held world), grow only; a run
+//! allocates nothing else. First come, first kept: no eviction.
+//!
+//! Design: [14-speed-alloc.md](../../../../../docs/hld/14-speed-alloc.md)
+//! ("Scratch", "Live-bytes fork") for what a copy carries; the module map row
+//! of `gx-search` in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
+
+use gx_core::control::Decision;
+use gx_core::legal;
+use gx_state::fork::n4 as fk;
+
+use crate::determinise::{Dv, St};
+use crate::sim::world::{MAX_HELD, World};
+use crate::sim::{CODES, SEATS};
+use crate::tree::key::Cands;
+use crate::tree::pay::Plans;
+
+/// The most snapshots one search keeps: 256 store plus `derived` blocks,
+/// about 58 MB at four seats.
+pub const MAX_SNAPS: u32 = 256;
+
+/// A world's root: its held deal, the policies freshly reset.
+pub(super) const ROOT: u16 = u16::MAX;
+/// No snapshot: the simulation passed a point the pool had no slot for, so
+/// nothing below it is saved.
+pub(super) const NO_SNAP: u16 = u16::MAX - 1;
+
+/// One saved point.
+pub(super) struct Snap<P> {
+    /// The held world it belongs to (its world index).
+    world: u32,
+    /// The snapshot it was played from, or [`ROOT`].
+    parent: u16,
+    /// The tree edge played from there.
+    edge: u32,
+    /// The posed decision at the point (`None` in a slot never saved).
+    pub(super) dec: Option<Decision>,
+    /// `Sim::ord` at the point.
+    pub(super) ord: u32,
+    /// `Sim::spent` at the point.
+    pub(super) spent: u32,
+    /// Every seat's walk policy at the point.
+    pols: [P; SEATS],
+    /// The point's legal list, `n` codes long.
+    pub(super) codes: Box<[u32; CODES]>,
+    /// Its length.
+    pub(super) n: usize,
+    /// The point's candidates.
+    pub(super) cands: Cands,
+    /// The payment plans its lead cast's edges stand for.
+    pub(super) plans: Plans,
+    g: Box<St>,
+    d: Box<Dv>,
+}
+
+/// The most snapshots one held world keeps (the `search.fork` sign-off's
+/// "at most 64 forks per held world").
+pub const PER_WORLD: u8 = 64;
+
+/// A search's snapshots: slots grown once, the first `used` in use, and each
+/// held world's count (worlds past [`MAX_HELD`] never resume).
+pub(super) struct Snaps<P> {
+    slots: Vec<Snap<P>>,
+    used: u16,
+    cap: u16,
+    per: [u8; MAX_HELD as usize],
+}
+
+impl<P: Clone> Snaps<P> {
+    /// No slots.
+    pub(super) fn new() -> Self {
+        Self {
+            slots: Vec::new(),
+            used: 0,
+            cap: 0,
+            per: [0; MAX_HELD as usize],
+        }
+    }
+
+    /// Empties the pool and sizes it for a search: `cap` slots, grown (inside
+    /// `alloc_scope!(search.fork)`) when fewer are held. `base` fills a new
+    /// slot's policies.
+    pub(super) fn reserve(&mut self, cap: u16, base: &P) {
+        if self.slots.len() < usize::from(cap) {
+            gx_alloc::alloc_scope!(search.fork);
+            self.slots
+                .reserve_exact(usize::from(cap) - self.slots.len());
+            while self.slots.len() < usize::from(cap) {
+                self.slots.push(Snap {
+                    world: 0,
+                    parent: NO_SNAP,
+                    edge: 0,
+                    dec: None,
+                    ord: 0,
+                    spent: 0,
+                    pols: core::array::from_fn(|_| base.clone()),
+                    codes: Box::new([0u32; CODES]),
+                    n: 0,
+                    cands: Cands::default(),
+                    plans: Plans::default(),
+                    g: Box::new(St::EMPTY),
+                    d: Box::new(Dv::ZERO),
+                });
+            }
+        }
+        self.used = 0;
+        self.cap = cap;
+        self.per = [0; MAX_HELD as usize];
+    }
+
+    /// The snapshot played from `parent` by edge `edge` in world `world`.
+    pub(super) fn find(&self, world: u32, parent: u16, edge: u32) -> Option<u16> {
+        if parent == NO_SNAP {
+            return None;
+        }
+        self.slots[..usize::from(self.used)]
+            .iter()
+            .position(|s| s.edge == edge && s.parent == parent && s.world == world)
+            .and_then(|i| u16::try_from(i).ok())
+    }
+
+    /// Snapshot `i`.
+    pub(super) fn get(&self, i: u16) -> &Snap<P> {
+        &self.slots[usize::from(i)]
+    }
+
+    /// Saves the world as it stands, reached from `parent` by `edge` in world
+    /// `world`, with the point `(dec, codes, cands, plans)`, the policies and
+    /// the two counters. `None` when every slot is taken, or the world's
+    /// [`PER_WORLD`].
+    pub(super) fn save(
+        &mut self,
+        key: (u32, u16, u32),
+        w: &World,
+        pols: &[P; SEATS],
+        point: (Decision, &[u32], &Cands, &Plans),
+        counters: (u32, u32),
+    ) -> Option<u16> {
+        let per = self.per.get_mut(key.0 as usize)?;
+        if self.used >= self.cap || *per >= PER_WORLD {
+            return None;
+        }
+        *per += 1;
+        let i = self.used;
+        let s = &mut self.slots[usize::from(i)];
+        (s.world, s.parent, s.edge) = key;
+        fk::fork(&w.g, &w.d, &mut s.g, &mut s.d);
+        for (q, p) in s.pols.iter_mut().zip(pols) {
+            q.clone_from(p);
+        }
+        let (dec, codes, cands, plans) = point;
+        s.dec = Some(dec);
+        s.n = codes.len().min(CODES);
+        s.codes[..s.n].copy_from_slice(&codes[..s.n]);
+        s.cands = *cands;
+        s.plans = *plans;
+        (s.ord, s.spent) = counters;
+        self.used += 1;
+        Some(i)
+    }
+
+    /// Puts snapshot `i` back into the world buffers and the policies: the
+    /// store and `derived` copied back, the list tag cleared (as a held copy
+    /// clears it), every seat's policy copied.
+    pub(super) fn restore(&self, i: u16, w: &mut World, pols: &mut [P; SEATS]) {
+        let s = &self.slots[usize::from(i)];
+        fk::fork(&s.g, &s.d, &mut w.g, &mut w.d);
+        legal::clear_tag(&mut w.x.legal_tag);
+        for (p, q) in pols.iter_mut().zip(&s.pols) {
+            p.clone_from(q);
+        }
+    }
+}
