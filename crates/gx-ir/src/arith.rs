@@ -86,4 +86,10 @@ pub enum Expr {
     // M1P-0b (seam M1P)
     /// A tally of this turn over a set of players (CR 500.4).
     TurnHistory(PlayerSet, History),
+    // RS-702-43a (rules sub-orch run 25)
+    /// The number of counters of a kind the triggering object had as it last
+    /// existed on the battlefield (CR 603.10a, 702.43a: "for each +1/+1
+    /// counter on this"), read when its leaves-the-battlefield event occurs
+    /// and carried with the trigger to resolution.
+    SubjectCountersLki(crate::effect::Counter),
 }

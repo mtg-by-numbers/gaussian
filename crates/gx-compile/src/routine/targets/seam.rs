@@ -60,7 +60,8 @@ pub(super) fn planned(e: &Effect, seen: &mut Seen) {
 /// lane refuses it in compile until it lands.
 pub(super) fn m1p_effect(e: &Effect, seen: &mut Seen) {
     match e {
-        Effect::Fight { a, b } => {
+        // CR 701.3a: the attached object and its new host.
+        Effect::Fight { a, b } | Effect::Attach { what: a, to: b } => {
             obj_ref(*a, seen);
             obj_ref(*b, seen);
         }

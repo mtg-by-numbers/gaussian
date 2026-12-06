@@ -46,6 +46,7 @@ mod tokens;
 // The lowering families' routine shapes (`gx-front::lower::families`):
 // stubs that refuse by `engine:<family>` until each family fills its own.
 mod arith;
+mod attach;
 mod cast_permit;
 mod choose_among;
 pub(crate) mod created;
@@ -55,7 +56,7 @@ mod discard;
 mod fight;
 mod flow;
 mod follow;
-pub use follow::became_in;
+pub use follow::{became_in, counters_lki};
 mod hidden;
 mod library;
 pub(crate) mod linked;
@@ -119,6 +120,9 @@ pub struct Compiled {
     /// It reads the triggering event's player (`PlayerRef::EventSubject`,
     /// CR 603.2, 603.7c): `ctx.event_a`.
     pub reads_event_subject: bool,
+    /// It reads the counters the source had as it left the battlefield
+    /// (`Expr::SubjectCountersLki`, CR 603.10a): `ctx.event_n`.
+    pub reads_counters_lki: bool,
 }
 
 /// Routine text under construction: lines (one op each, so a line's index
@@ -549,7 +553,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::ReturnAtNextEndStep { .. } => m1p::delayed::not_built()?,
         Effect::CreateTokenCopies(k) => m1p::copytok::line(k, c, t)?,
         Effect::SkipNextUntap(s) => untap_next::line(s, t)?,
-        Effect::DelayedTrigger(d) => delayed_trigger::line(d, c, t)?,
+        Effect::DelayedTrigger(_) | Effect::Attach { .. } => attach::later(e, c, t)?,
     }
     Ok(())
 }

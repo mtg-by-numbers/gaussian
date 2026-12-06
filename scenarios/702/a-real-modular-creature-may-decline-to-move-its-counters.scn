@@ -1,0 +1,78 @@
+# CR 702.43a: modular's dies trigger reads "you may put a +1/+1 counter on
+# target artifact creature for each +1/+1 counter on this permanent": the
+# controller chooses as it resolves, and may put none. The real 0/0 (Oracle
+# id 62e7e7b1-9887-4d15-b0e5-a8ddc711bd88, modular 1 and "Sacrifice an
+# artifact: put a +1/+1 counter on this creature") enters with one counter
+# and sacrifices itself. Its trigger targets the other artifact creature
+# (Oracle id 6d9af084-cd5d-4242-b0f0-24a36d0a75d4, a modular 1 0/0), and
+# its controller declines: the target keeps its one counter. Four seats.
+scenario a-real-modular-creature-may-decline-to-move-its-counters
+cites 702.43a
+source cr-rule 702.43a
+seats 4
+format commander
+tag keyword trigger counter oracle multiplayer
+def "Hungry Beast" oracle 62e7e7b1-9887-4d15-b0e5-a8ddc711bd88
+def "Little Worker" oracle 6d9af084-cd5d-4242-b0f0-24a36d0a75d4
+
+[setup]
+card p1 hand "Hungry Beast" as @beast
+card p1 hand "Little Worker" as @worker
+mana p1 {3}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @beast
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @worker
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @beast 1 1
+stats @worker 1 1
+
+[actions]
+p1 activate @beast sacrifice @beast
+
+[expect]
+zone @beast graveyard
+decision p1 choose
+
+[actions]
+p1 choose target @worker
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+count p1 stack 1
+stats @worker 1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+stats @worker 1 1
+zone @beast graveyard

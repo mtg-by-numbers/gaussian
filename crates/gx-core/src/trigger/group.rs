@@ -258,6 +258,7 @@ pub(super) fn append_continuation(
         from,
         ctl: ctl | BATCH_CONT,
         subject,
+        amount: 0,
     })
 }
 

@@ -68,6 +68,9 @@ group! {
     /// A real card's "doesn't untap during its controller's next untap step"
     /// marks nothing: the object untaps as usual (wrong, CR 502.3).
     UntapNextUnmarked,
+    /// A real card's "[objects] target player controls" drops the relation:
+    /// every player's objects are acted on (wrong, CR 601.2c, 109.5).
+    TargetPlayerRelationDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -179,6 +182,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["502.3"],
         &["a-real-spell-keeps-its-targets-tapped-through-one-untap-step"],
     ),
+    (
+        M::TargetPlayerRelationDropped,
+        &["601.2c"],
+        &["a-real-spell-returns-only-what-the-target-player-controls"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -202,6 +210,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PlayerAttacksAnyPlayer, "gx-front::lower::lanes::m1p_raid"),
     (M::RaidConditionDropped, "gx-compile::routine::m1p_raid"),
     (M::UntapNextUnmarked, "gx-compile::routine::untap_next"),
+    (M::TargetPlayerRelationDropped, "gx-compile::routine::guards"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -227,5 +236,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::PlayerAttacksAnyPlayer => "player-attacks-any-player",
         M::RaidConditionDropped => "raid-condition-dropped",
         M::UntapNextUnmarked => "untap-next-unmarked",
+        M::TargetPlayerRelationDropped => "target-player-relation-dropped",
     }
 }

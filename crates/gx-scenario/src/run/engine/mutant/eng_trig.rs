@@ -1,5 +1,6 @@
 //! `gx-scenario::run::engine::mutant::eng_trig`: engine points for triggered
 //! abilities (CR 603.6b) and the madness trigger (CR 702.35a, 702.35b). A variant is a one-line wrong branch in `gx-core`
+//! abilities (CR 603.6b, 603.10a). A variant is a one-line wrong branch in `gx-core`
 //! behind `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name
 //! on for each engine call (docs/hld/16-scenarios.md, "Engine points").
 //! Compiled in a debug build only. To add one: a variant, a `POINTS` row, a
@@ -31,6 +32,10 @@ group! {
     /// A spell cast for its madness cost is exiled as it leaves the stack, as
     /// a flashback spell is (CR 702.35c).
     MadnessSpellExiled,
+    /// A leaves-the-battlefield trigger of its own source carries no count of
+    /// the +1/+1 counters the source had as it last existed: it reads 0
+    /// (CR 603.10a, 702.43a).
+    DiesCountersReadZero,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -43,6 +48,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::MadnessDeclineStays, "madness-decline-stays"),
     (M::MadnessPaysManaCost, "madness-pays-mana-cost"),
     (M::MadnessSpellExiled, "madness-spell-exiled"),
+    (M::DiesCountersReadZero, "dies-counters-read-zero"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -94,6 +100,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.35c"],
         &["a-real-madness-spell-resolves-into-the-graveyard"],
     ),
+    (
+        M::DiesCountersReadZero,
+        &["702.43a"],
+        &["a-real-modular-creature-moves-its-counters-when-it-dies"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -106,4 +117,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MadnessDeclineStays, "gx-core::trigger::madness"),
     (M::MadnessPaysManaCost, "gx-core::control::cast::origin::madness"),
     (M::MadnessSpellExiled, "gx-core::control::cast::origin"),
+    (M::DiesCountersReadZero, "gx-core::trigger"),
 ];
