@@ -34,6 +34,9 @@ pub enum History {
     DamageTaken,
     /// Nonland permanents that entered this turn (CR 603.6a).
     NonlandEntered,
+    // sb-run16 (IR_VERSION 207)
+    /// Cards the player drew this turn, one per card (CR 121.2).
+    Draws,
 }
 
 /// A number computed from other numbers (CR 107.1).

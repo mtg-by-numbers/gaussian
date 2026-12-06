@@ -63,6 +63,9 @@ group! {
     /// equal to", so the bonus is on at the starting total (wrong, CR 611.3a,
     /// 119.1).
     StrictStartLifeReadsAtLeast,
+    /// "The cards you've drawn this turn" reads every seat's draws summed,
+    /// not the named player's own (wrong, CR 121.2).
+    DrawHistoryEverySeat,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -165,6 +168,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::StrictStartLifeReadsAtLeast,
     &["611.3a"],
     &["a-real-static-needs-more-life-than-the-start"],
+),
+(
+    M::DrawHistoryEverySeat,
+    &["121.2"],
+    &[
+        "a-real-spell-counts-the-cards-its-controller-drew-this-turn",
+        "a-real-spell-counts-the-cards-its-target-player-drew-this-turn",
+        "a-real-end-step-if-reads-only-its-controllers-draws",
+    ],
 )];
 
 /// The module each wrong compile breaks.
@@ -185,6 +197,7 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     (M::ChosenCardsCountOne, "gx-compile::routine::put_from_hand"),
     (M::CreatedTokenAttachDropped, "gx-front::lower::lanes::m1_t15"),
     (M::StrictStartLifeReadsAtLeast, "gx-front::lower::statics"),
+    (M::DrawHistoryEverySeat, "gx-front::lower::lanes::sb_draws"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -208,5 +221,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::ChosenCardsCountOne => "chosen-cards-count-one",
         M::CreatedTokenAttachDropped => "created-token-attach-dropped",
         M::StrictStartLifeReadsAtLeast => "strict-start-life-reads-at-least",
+        M::DrawHistoryEverySeat => "draw-history-every-seat",
     }
 }

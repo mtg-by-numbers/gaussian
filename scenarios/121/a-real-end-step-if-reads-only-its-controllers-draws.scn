@@ -1,0 +1,57 @@
+# Cards are drawn one at a time, each a draw (CR 121.2), and "if you've drawn
+# three or more cards this turn" asks about the controller's own draws. A
+# real creature (Oracle id d9060fff-0b65-4b3d-930d-6e36315b802c): "At the
+# beginning of each end step, if you've drawn three or more cards this turn,
+# create a 3/3 blue Angel creature token with flying." In its controller's
+# turn the controller draws 2 and the opponent 3: no trigger. In the
+# opponent's turn its controller draws 3: the ability triggers at that end
+# step and makes the token.
+scenario a-real-end-step-if-reads-only-its-controllers-draws
+cites 121.2
+source cr-rule 121.2
+seats 2
+format duel
+tag trigger history draw oracle
+def "Sky Archivist" oracle d9060fff-0b65-4b3d-930d-6e36315b802c
+
+[setup]
+card p1 battlefield "Sky Archivist" as @archivist
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p1 2
+p1 op DRAW p2 3
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+
+# Its controller drew only 2: no trigger.
+[expect]
+count p1 hand 2
+events TriggerPend 0
+count p1 battlefield 1
+
+[actions]
+p1 pass-to p2 main1
+p2 op DRAW p1 3
+p2 pass-to p2 main2
+p2 pass
+p1 pass
+
+# Its controller drew 3 this turn: the ability triggers.
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+count p1 battlefield 2

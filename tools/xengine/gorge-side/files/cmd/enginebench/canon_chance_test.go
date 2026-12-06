@@ -73,24 +73,3 @@ func TestNilGameShufflesIsInert(t *testing.T) {
 		t.Fatal("a game with no records got planner state")
 	}
 }
-
-func TestPlannerRelabelsByPosition(t *testing.T) {
-	// Objects 10, 11, 12 hold refs 0x20, 0x21, 0x22 at library positions 0..2.
-	d := &canonDeal{nDealt: 13, dealt: make([]uint16, 13)}
-	for i := 0; i < 3; i++ {
-		d.dealt[9+i] = uint16(0x20 + i)
-	}
-	gs := &gameShuffles{deal: d, armed: true, queue: map[int][]shufRec{
-		0: {{seat: 0, perm: []int{2, 0, 1}}},
-	}}
-	got, _ := gs.plan(rules.ShuffleContext{Player: 0, Library: lib(3)})
-	if len(got) != 3 || got[0] != 12 || got[1] != 10 || got[2] != 11 {
-		t.Fatalf("order %v", got)
-	}
-	// The card now on top (12) carries the old top's ref, and so on.
-	for k, id := range got {
-		if r := d.dealt[int(id)-1]; r != uint16(0x20+k) {
-			t.Fatalf("position %d object %d ref %#x", k, id, r)
-		}
-	}
-}

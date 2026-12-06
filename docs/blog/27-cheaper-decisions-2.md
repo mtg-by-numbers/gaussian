@@ -1,16 +1,16 @@
 # Cheaper decisions, same games, part 2
 
 [Part 1](23-cheaper-decisions.md) took a decision on the two-seat R/G mirror from 20,473 to
-14,884 instructions, measured at `a0b96366d`. Eight more passes have merged since, and each
+14,884 instructions, measured at `a0b96366d`. Nine more passes have merged since, and each
 leaves every game as it was. This page gives each pass, what it cut, its kind of exact change,
 its number, and the conditions that number was taken under.
 
-![Each pass since part 1 on its own measure: six bench rows fell 2.2% to 31.4%, 160 search games 19.3%, the search seat 5.7% with the narrow diff and 7.0% more with #2571, in review.](img/27-passes.svg)
+![Each pass since part 1 on its own measure: six bench rows fell 2.2% to 31.4%, 160 search games 19.3%, the search seat 5.7% with the narrow diff and 7.0% more with #2571.](img/27-passes.svg)
 
-Each row is one pass, read on the measure it was taken with; #2571 is in review. The three
+Each row is one pass, read on the measure it was taken with. The three
 groups count different work, so their numbers are never added together.
 
-<div class="stats cols3"><a class="stat" href="#2-pass-by-pass"><span class="stat-q">Passes merged since part 1</span><span class="stat-v">8</span><span class="stat-u">#2309 to #2555, each exact; plus a build script</span><span class="stat-c">main a0b96366d to fd12e53d6</span></a><a class="stat" href="#two-program-flags-decided-once-2492"><span class="stat-q">A real game's decision</span><span class="stat-v">&minus;31.4%</span><span class="stat-u">17,454 to 11,971 instructions, real_game@4</span><span class="stat-c">#2492, Callgrind, measured at 111955bda</span></a><a class="stat" href="#a-dynamic-static-condition-rebuilds-ce-only-when-its-reads-moved-2493"><span class="stat-q">Search games</span><span class="stat-v">&minus;19.3%</span><span class="stat-u">4,341 G to 3,501 G instructions, 160 games</span><span class="stat-c">#2493, perf stat, measured at 111955bda</span></a><a class="stat" href="#a-second-copy-answers-early-and-a-listing-per-casting-flag-2535-2547-2554"><span class="stat-q">One legal listing, eight seats</span><span class="stat-v">2,007</span><span class="stat-u">instructions, from 2,447 at its worst and 2,300 before the regression</span><span class="stat-c">#2535 and #2547, measured at 76a07587e and 44ac20cc8</span></a><a class="stat" href="#the-narrow-diff-2555"><span class="stat-q">The search seat, merged</span><span class="stat-v">&minus;5.68%</span><span class="stat-u">instructions, the narrow diff, #2555</span><span class="stat-c">Callgrind, measured at 81a3d865b, 16 games</span></a><a class="stat" href="#the-forced-ask-skip-and-a-one-object-read-2571-in-review"><span class="stat-q">The search seat, #2571 in review</span><span class="stat-v">&minus;6.97%</span><span class="stat-u">instructions, the forced-ask skip and a one-object read</span><span class="stat-c">measured at 06ddde5af; 32 of 32 games the same</span></a></div>
+<div class="stats cols3"><a class="stat" href="#2-pass-by-pass"><span class="stat-q">Passes merged since part 1</span><span class="stat-v">9</span><span class="stat-u">#2309 to #2571, each exact; plus a build script</span><span class="stat-c">main a0b96366d to 251c86906</span></a><a class="stat" href="#two-program-flags-decided-once-2492"><span class="stat-q">A real game's decision</span><span class="stat-v">&minus;31.4%</span><span class="stat-u">17,454 to 11,971 instructions, real_game@4</span><span class="stat-c">#2492, Callgrind, measured at 111955bda</span></a><a class="stat" href="#a-dynamic-static-condition-rebuilds-ce-only-when-its-reads-moved-2493"><span class="stat-q">Search games</span><span class="stat-v">&minus;19.3%</span><span class="stat-u">4,341 G to 3,501 G instructions, 160 games</span><span class="stat-c">#2493, perf stat, measured at 111955bda</span></a><a class="stat" href="#a-second-copy-answers-early-and-a-listing-per-casting-flag-2535-2547-2554"><span class="stat-q">One legal listing, eight seats</span><span class="stat-v">2,007</span><span class="stat-u">instructions, from 2,447 at its worst and 2,300 before the regression</span><span class="stat-c">#2535 and #2547, measured at 76a07587e and 44ac20cc8</span></a><a class="stat" href="#the-narrow-diff-2555"><span class="stat-q">The search seat, #2555</span><span class="stat-v">&minus;5.68%</span><span class="stat-u">instructions, the narrow diff, #2555</span><span class="stat-c">Callgrind, measured at 81a3d865b, 16 games</span></a><a class="stat" href="#the-forced-ask-skip-and-a-one-object-read-2571"><span class="stat-q">The search seat, #2571</span><span class="stat-v">&minus;6.97%</span><span class="stat-u">instructions, the forced-ask skip and a one-object read</span><span class="stat-c">measured at 06ddde5af; 32 of 32 games the same</span></a></div>
 
 ### How the numbers were taken
 
@@ -18,7 +18,7 @@ Every gain is an instruction count, taken from a pull request body, a commit or 
 search-seat work, with its measure, workload and base commit. Nothing was measured again for
 this page. "The same game", the six kinds of exact change and the four checks are part 1's
 ([sections 1 to 3](23-cheaper-decisions.md#1-what-the-same-game-means)). Main is read at
-`fd12e53d6` (2026-12-05).
+`19732712d`.
 
 ## 1. Three measures, not one
 
@@ -49,9 +49,9 @@ only on a quiet, pinned core, where layout is the point, as for the profile-guid
 
 ## 2. Pass by pass
 
-Seven passes on the bench rows and whole search games merged between part 1 and `fd12e53d6`,
-in merge order below; three paid back a cost another change had added. The eighth, #2555, is
-measured on the search seat, in [section 4](#4-passes-on-the-search-seat).
+Seven passes on the bench rows and whole search games merged between part 1 and `251c86906`,
+in merge order below; three paid back a cost another change had added. The other two, #2555 and
+#2571, are measured on the search seat, in [section 4](#4-passes-on-the-search-seat).
 
 ### Row moves in a redeal (#2309)
 
@@ -294,7 +294,7 @@ overlap.
 
 ## 4. Passes on the search seat
 
-![The narrow diff took the search seat 5.68% lower and #2571, in review, 6.97%; local prototypes reach 14.23% together; 50 and 25 simulations cost 0.525 and 0.209 of 100.](img/27-exact.svg)
+![The narrow diff took the search seat 5.68% lower and #2571 6.97%; local prototypes reach 14.23% together; 50 and 25 simulations cost 0.525 and 0.209 of 100.](img/27-exact.svg)
 
 ### The narrow diff (#2555)
 
@@ -328,9 +328,9 @@ hidden card. At world builds, nine slot walks in ten came from a refresh widened
 
 </details>
 
-### The forced-ask skip and a one-object read (#2571, in review)
+### The forced-ask skip and a one-object read (#2571)
 
-[#2571](https://github.com/mtg-by-numbers/gaussian/pull/2571), in review, holds both changes.
+[#2571](https://github.com/mtg-by-numbers/gaussian/pull/2571) merged as `251c86906` with both changes.
 87.7% of the decisions a walk answers are a priority pass with one legal action, and each still
 asked `hbot`, which built a seat view and decoded every object.
 
@@ -379,8 +379,24 @@ prototypes are local, each measured at `81a3d865b` with the per-game hash on the
 The plan reads exact changes as reaching about 1.7 to 2.0 times cheaper, an estimate: about half
 is measured above, and the rest comes from profiles. Five times needs a change to play. On the
 same seeds, measured at `81a3d865b`, 50 simulations cost 0.525 of 100's instructions per searched
-decision and 25 cost 0.209; the games differ, so these are not exact. The owner has approved a
-paired strength test of 50, 35 and 25 against 100, whose results will be added here.
+decision and 25 cost 0.209; the games differ, so these are not exact.
+
+**The paired test.** One seat at 50, 35 or 25 simulations against three at 100, all
+`search-tree-<N>-settle-hbot`, on the m1 lists with stand-ins: seeds 2401 to 2700 by four seat
+rotations, 1,200 games an arm, cap 8000, a release build of main at `302624fe5`. The bar, set
+before the run: the lower 95% bound of the win share (a mean over 300 seed blocks) above 0.23.
+
+| Simulations | Wins of 1,200 | Win share, even 0.25 (95%) | Mean place, even 2.5 (95%) | Passes |
+|---|--:|---|---|---|
+| 50 | 279 | 0.233 (0.216 to 0.249) | 2.518 (2.481 to 2.556) | no |
+| 35 | 280 | 0.233 (0.216 to 0.251) | 2.534 (2.497 to 2.570) | no |
+| 25 | 280 | 0.233 (0.215 to 0.251) | 2.539 (2.500 to 2.578) | no |
+
+No game was capped or stalled. No arm clears the bar, so fewer simulations are not shown to play
+as well as 100: each sits about 0.017 under even, and with intervals of about ±0.017 the test
+cannot tell 50 from 25. Accepting that loss or running more games is the owner's call, and this
+page does not make it. Until then, exact changes stay at about 1.7 to 2 times cheaper, and the
+rest of five times waits on that decision.
 
 ## 6. The loop
 
@@ -400,7 +416,7 @@ Every pass here went round one loop, on a measure from [section 1](#1-three-meas
 <details>
 <summary>Where it lives</summary>
 
-Paths at `fd12e53d6`, under `crates/` unless said.
+Paths at `19732712d`, under `crates/` unless said.
 
 - `gx-view/src/chars/adopt.rs`: rows that move in a redeal (#2243, #2309).
 - `gx-state/src/fork.rs`: the live-row fork; `gx-state/src/event/emit/triggers.rs`: the last-known-information find (#2318).
@@ -409,7 +425,7 @@ Paths at `fd12e53d6`, under `crates/` unless said.
 - `gx-core/src/control/cast/list_help.rs` (`copy_again`) and `gx-core/src/control/cast/castable.rs`: the cast listing (#2535, #2547, #2554).
 - `tools/repro/fast.sh`: the profile-guided build (#2291).
 - `tools/bench/run.py`, `docs/hld/spec/bench-baseline.json`: the bench rows and their gate.
-- `gx-run/src/pair/`: the pair harness and its search arm; `gx-search/src/sim/walk.rs`: the walk, where #2571's forced-ask skip goes; `gx-policy/src/lib.rs`: the `Policy` trait, where #2571's hook goes.
+- `gx-run/src/pair/`: the pair harness and its search arm; `gx-search/src/sim/walk.rs`: the walk and #2571's forced-ask skip; `gx-policy/src/lib.rs`: the `Policy` trait and its `forced` hook (#2571).
 - `gx-view/src/ce/delta.rs` (`narrow_gone`): the narrow diff (#2555); `gx-view/tests/w9_counted_gone.rs`: its random walk.
 
 </details>
