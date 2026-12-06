@@ -384,7 +384,14 @@ jobs:
           mkdir -p .spike
           timeout --signal=TERM --kill-after=20 420 cargo run -q -p gx-scenario --bin gx-ledger -- --out .spike/ledger.tsv \
             || { echo "evidence: the ledger run failed; the ledger is not yet measured"; rm -f .spike/ledger.tsv; }
-          python3 -I tools/analytics/evidence.py append --date "$(git log -1 --format=%cI)"
+          # The four-seat no-stall rate (#2942): the play runner over runs/evidence-nostall.toml, 1,600 games (the fast profile: only the games matter).
+          # A failed or timed-out run leaves that number "not yet measured"; the rest of the row still goes out.
+          if timeout --signal=TERM --kill-after=20 420 cargo run -q --profile fast -p gx-bench --bin play -- runs/evidence-nostall.toml > .spike/nostall.out; then
+            tail -n 1 .spike/nostall.out > .spike/nostall.json
+          else
+            echo "evidence: the no-stall run failed; the four-seat rate is not yet measured"; rm -f .spike/nostall.json
+          fi
+          python3 -I tools/analytics/evidence.py append --date "$(git log -1 --format=%cI)" --nostall .spike/nostall.json
           git add -N -- docs/hld/spec/evidence.json docs/evidence.md
           git diff --name-only | python3 -I tools/ci/pins.py --only-ours
           git diff --stat -- docs/hld/spec/evidence.json docs/evidence.md

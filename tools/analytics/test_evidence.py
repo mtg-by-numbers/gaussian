@@ -53,6 +53,16 @@ class Readers(unittest.TestCase):
         self.assertIsNone(e.ledger(None))
         self.assertIsNone(e.ledger("something\telse\n"))
 
+    def test_nostall_reads_the_play_summary(self):
+        doc = {"games": 400, "stalled": 3, "deccap": 1, "ended": 396}
+        self.assertEqual(e.nostall(doc), {"games": 400, "stalled": 3, "deccap": 1})
+        self.assertIn("397 of 400 no stall (99.2%); 1 capped", e.cell("four_seat", {"four_seat": e.nostall(doc)}))
+
+    def test_nostall_absent_or_foreign_is_unmeasured(self):
+        for bad in (None, {}, {"games": 0, "stalled": 0, "deccap": 0}, {"games": 4, "deccap": 0}):
+            self.assertIsNone(e.nostall(bad))
+        self.assertEqual(e.cell("four_seat", {"four_seat": None}), e.UNMEASURED)
+
     def test_mutants_kill_rate_from_the_sidecar(self):
         self.assertEqual(e.mutants("status=ok\ntried=40\nsurvived=6\n"), {"killed": 34, "tried": 40})
 
@@ -161,6 +171,20 @@ class Verbs(unittest.TestCase):
         lines = out.getvalue().splitlines()
         self.assertEqual(len(lines), 1)
         self.assertEqual(json.loads(lines[0])["four_seat"], None)
+
+    def test_nostall_file_fills_four_seat_and_a_missing_file_leaves_it_unmeasured(self):
+        f = os.path.join(self.root, "nostall.json")
+        with open(f, "w") as h:
+            h.write('{"run":"evidence-nostall","games":400,"stalled":4,"deccap":0}\n')
+        bad, empty = os.path.join(self.root, "bad.json"), os.path.join(self.root, "empty.json")
+        for path, text in ((bad, '{"games": 4, "stal'), (empty, "")):
+            with open(path, "w") as h:
+                h.write(text)
+        for path, want in ((f, {"games": 400, "stalled": 4, "deccap": 0}), (f + ".absent", None), (bad, None), (empty, None)):
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                e.main(["row", "--nostall", path, "--commit", "c" * 40, "--date", "2026-12-06T10:00:00Z"],
+                       root=self.root)
+            self.assertEqual(json.loads(out.getvalue())["four_seat"], want)
 
     def test_stale_page_fails_the_check(self):
         with contextlib.redirect_stdout(io.StringIO()):
