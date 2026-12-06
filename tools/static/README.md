@@ -26,6 +26,7 @@ Lanes also run the cheap ones from [`../orch/preflight.sh`](../orch/preflight.sh
 | `mutants_report.py` | report | summarises a `cargo-mutants` run for `report.sh` |
 | `report.sh` | report | coverage, mutants, advisories: prints, never fails (the `report` workflow) |
 | `headroom.py` | report | lists the `.rs` files within 50 lines of the 750-line cap, and those over it (`--cap`, `--margin`, `--json`); also `report.sh headroom` |
+| `engine_headroom.py` | report | free opcodes, listened kinds, internal kinds and count bits, with additions and weeks left from the git history (`--report`, `--days`); warns at 48, 16, 32 and 4 free; the `engine-headroom` gate step |
 | `fixtures.sh` | hard | proves each check above can fail, over `fixtures/` |
 | `tools.sh` | — | fetches the pinned shellcheck, cargo-deny and cargo-machete |
 

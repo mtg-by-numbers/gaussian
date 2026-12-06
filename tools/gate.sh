@@ -611,6 +611,9 @@ lint_jemalloc() {
 lint_static() {
 	# Complexity, panic freedom in core, file length, unused deps (clippy.toml thresholds).
 	TIER=ratchet step ratchet python3 tools/static/ratchet.py
+	# Free opcodes, listened kinds, internal kinds and count bits with weeks left (engine headroom; the hard
+	# floors are gx-prog's and gx-state's headroom tests). Report only: it warns, never fails.
+	TIER=report step engine-headroom python3 -I tools/static/engine_headroom.py --report
 	# The core crates build for a target without std.
 	step no-std tools/static/check.sh no-std
 }
