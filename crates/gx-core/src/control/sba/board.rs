@@ -58,6 +58,7 @@ pub(super) fn stage_rows<G: EmitStore>(
         spill: r.counter_spill,
         n: r.n,
         hi: usize::from(r.header.slot_high),
+        prog,
     };
     let sb = b.slots.len() / 8;
     // CR 704.5h: the marks this check read are consumed in the same batch,
@@ -107,6 +108,7 @@ struct Board<'a> {
     spill: &'a [CounterCell],
     n: usize,
     hi: usize,
+    prog: &'a dyn gx_view::derive::Program,
 }
 
 impl Board<'_> {
@@ -149,6 +151,8 @@ impl Board<'_> {
             } else if stays(c) {
                 // 704.5n, 704.5p: it becomes unattached and stays put.
                 rows.push(Event::new(K::Unattach, 0).with_a(o))?;
+            } else if c == obj::AURA && super::bestow::stays(self.prog, s, o, rows)? {
+                // 702.103f, 702.103g: a bestowed Aura ceases to be bestowed.
             } else if let Some((to, cause)) = action_of(c, s.owner() as usize, self.n) {
                 rows.push(Event::zone_move(0, o, to, cause))?;
                 if let Some(w) = moved.get_mut(si / 64) {

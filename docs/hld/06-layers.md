@@ -910,7 +910,7 @@ flowchart TD
   N["new list beside the old"] --> D{"compare in walk order"}
   D -->|same entries| K["no flag: chars walks nothing new"]
   D -->|"only statics added or gone"| R["narrow: reach goes to the delta set"]
-  D -->|"a record added, a record or control<br/>or full-walk entry gone, order unclear"| W["wide: chars walks every slot"]
+  D -->|"a record added, a record, control or<br/>non-CDA full-walk entry gone, order unclear"| W["wide: chars walks every slot"]
 ```
 
 A **narrow** diff covers statics that were added, or removed statics (no record) that change
@@ -929,6 +929,11 @@ at every build and preserved by `take_changed`: bit `si` is set when some live
 entry has `scope == NONE` and is not a CDA with source slot `si`. When no
 layer-2 control entry is live, the seed's widening test intersects the dirty
 summary with `REACH_SRC` a 64-bit word at a time instead of scanning every entry.
+
+**A removed counted CDA is narrow.** `narrow_gone` also takes a removed
+characteristic-defining static that carries `full_walk`. It applied to its
+source alone (604.3, 613.3), so the delta set gains that one slot. The seed's
+counted reach walks whatever still counts.
 
 <a id="header-bits"></a>**Header bits.** The `SPECIAL` word (u32 at byte offset
 8 of `ce_orders`) is written at every build, so a refresh tests one word and

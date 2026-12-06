@@ -172,6 +172,11 @@ pub enum Keyword {
     /// 702.62a: suspend N, the time counters it is exiled with, and the cost
     /// its special action pays (CR 116.2f).
     Suspend(u8, ManaCost),
+    // Rules chunk r29 (D-LABEL)
+    /// 702.103a: bestow, the alternative cost to cast this creature card as
+    /// an Aura spell with enchant creature (the card's layout is
+    /// [`crate::card::Layout::Bestow`]).
+    Bestow(ManaCost),
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],

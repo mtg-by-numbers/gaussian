@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 pub mod anchor;
+pub mod bestow;
 pub mod case;
 pub mod casting;
 pub mod cda;
