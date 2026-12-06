@@ -108,6 +108,7 @@ pub struct Work {
     probs: Vec<f32>,
     d_logits: Vec<f32>,
     d_policy: Vec<f32>,
+    d: [Vec<f32>; 4],
 }
 
 fn zero<T: Copy + Default>(v: &mut Vec<T>, n: usize) -> &mut [T] {
@@ -323,4 +324,200 @@ pub fn forward(
         &mut w.d_policy,
     )?;
     Ok(Loss { value, policy })
+}
+
+/// The policy head's backward pass: the option and policy layers' gradients,
+/// and the option inputs' gradient spread to the embeddings (`de`) and the
+/// trunk outputs (`dt`).
+fn options_back(
+    lv: Level,
+    p: &Params,
+    x: &Input,
+    w: &mut Work,
+    g: &mut Params,
+    de: &mut [f32],
+    dt: &mut [f32],
+) -> Result<(), Error> {
+    let n = x.opts;
+    let [doh, dpre, din, _] = &mut w.d;
+    let (pw, _) = p.layer(Layer::Policy);
+    let s = Shape { m: n, k: HID, n: 1 };
+    layer::dense_back(
+        lv,
+        pw,
+        &w.oh,
+        &w.d_policy,
+        s,
+        g.layer_mut(Layer::Policy),
+        Some(zero(doh, n * HID)),
+    )?;
+    layer::clamp_back(lv, doh, &w.oh_m, zero(dpre, n * HID))?;
+    let (ow, _) = p.layer(Layer::Option);
+    let s = Shape {
+        m: n,
+        k: OPT_IN,
+        n: HID,
+    };
+    layer::dense_back(
+        lv,
+        ow,
+        &w.opt_in,
+        dpre,
+        s,
+        g.layer_mut(Layer::Option),
+        Some(zero(din, n * OPT_IN)),
+    )?;
+    for j in 0..n {
+        let row = &din[j * OPT_IN..][..OPT_IN];
+        for (i, r) in x.refs[j].iter().enumerate() {
+            if let Some(r) = *r {
+                k::axpy(
+                    lv,
+                    1.0,
+                    &row[OPTION.len() + i * EMB..][..EMB],
+                    &mut de[r * EMB..][..EMB],
+                )?;
+            }
+        }
+        for (i, r) in x.opt_seats[j].iter().enumerate() {
+            if let Some(r) = *r {
+                let src = &row[OPTION.len() + 3 * EMB + i * HID..][..HID];
+                k::axpy(lv, 1.0, src, &mut dt[r * HID..][..HID])?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The trunk's backward pass from the trunk outputs' gradient `dt`: the
+/// value, trunk and seat layers' gradients, and the seat inputs' gradient
+/// into `w.d[2]`.
+fn trunk_back(
+    lv: Level,
+    c: &Config,
+    p: &Params,
+    m: usize,
+    w: &mut Work,
+    g: &mut Params,
+    dt: &mut [f32],
+) -> Result<(), Error> {
+    let (vw, _) = p.layer(Layer::Value);
+    let s = Shape { m, k: HID, n: 1 };
+    layer::dense_back(
+        lv,
+        vw,
+        &w.t,
+        &w.d_logits,
+        s,
+        g.layer_mut(Layer::Value),
+        Some(&mut *dt),
+    )?;
+    let [dpre, dh, dseat, dctx] = &mut w.d;
+    layer::clamp_back(lv, dt, &w.t_m, zero(dpre, m * HID))?;
+    let (tw, _) = p.layer(Layer::Trunk);
+    let dtrunk = zero(dctx, m * TRUNK_IN);
+    let s = Shape {
+        m,
+        k: TRUNK_IN,
+        n: HID,
+    };
+    layer::dense_back(
+        lv,
+        tw,
+        &w.trunk_in,
+        dpre,
+        s,
+        g.layer_mut(Layer::Trunk),
+        Some(&mut *dtrunk),
+    )?;
+    let dh = zero(dh, m * HID);
+    let mut sum = vec![0.0; HID];
+    for r in 0..m {
+        dh[r * HID..][..HID].copy_from_slice(&dtrunk[r * TRUNK_IN..][..HID]);
+        k::axpy(lv, 1.0, &dtrunk[r * TRUNK_IN + HID..][..HID], &mut sum)?;
+    }
+    let dctx_raw = zero(dctx, HID);
+    layer::narrow_back(lv, &sum, c.ctx, &w.ctx_m, dctx_raw)?;
+    layer::spread(lv, dctx_raw, dh)?;
+    layer::clamp_back(lv, dh, &w.h_m, zero(dpre, m * HID))?;
+    let (sw, _) = p.layer(Layer::Seat);
+    let s = Shape {
+        m,
+        k: SEAT_IN,
+        n: HID,
+    };
+    layer::dense_back(
+        lv,
+        sw,
+        &w.seat_in,
+        dpre,
+        s,
+        g.layer_mut(Layer::Seat),
+        Some(zero(dseat, m * SEAT_IN)),
+    )?;
+    Ok(())
+}
+
+/// The board's backward pass from the seat inputs' gradient (`w.d[2]`) and
+/// the embeddings' gradient so far (`de`): the object layer's gradients.
+fn board_back(
+    lv: Level,
+    c: &Config,
+    p: &Params,
+    x: &Input,
+    w: &mut Work,
+    g: &mut Params,
+    de: &mut [f32],
+) -> Result<(), Error> {
+    let [tmp, dboard, dseat, dpools] = &mut w.d;
+    let dpools = zero(dpools, GROUPS * EMB);
+    let dboard = zero(dboard, OWN_W);
+    let tmp = zero(tmp, OWN_W);
+    for r in 0..x.seats {
+        let row = &dseat[r * SEAT_IN..][..SEAT_IN];
+        if let Some(id) = x.ids[r] {
+            layer::narrow_back(
+                lv,
+                &row[OWN..GAME_AT],
+                c.pool,
+                &w.own_m[r * OWN_W..][..OWN_W],
+                tmp,
+            )?;
+            k::axpy(lv, 1.0, tmp, &mut dpools[id * OWN_W..][..OWN_W])?;
+        }
+        k::axpy(lv, 1.0, &row[BOARD..], dboard)?;
+    }
+    layer::narrow_back(lv, dboard, c.pool, &w.board_m, tmp)?;
+    layer::spread(lv, tmp, dpools)?;
+    layer::pool_back(lv, dpools, EMB, &x.groups, de)?;
+    let n = x.objs * EMB;
+    layer::clamp_back(lv, de, &w.emb_m, zero(&mut w.pre, n))?;
+    let (ow, _) = p.layer(Layer::Obj);
+    let s = Shape {
+        m: x.objs,
+        k: OBJ,
+        n: EMB,
+    };
+    layer::dense_back(lv, ow, &x.feats, &w.pre, s, g.layer_mut(Layer::Obj), None)?;
+    Ok(())
+}
+
+/// The forward pass and its losses ([`forward`]), then the backward pass:
+/// the gradient of [`Loss::total`] is **added** to `g`.
+pub fn loss_grad(
+    lv: Level,
+    c: &Config,
+    p: &Params,
+    x: &Input,
+    t: &Target<'_>,
+    w: &mut Work,
+    g: &mut Params,
+) -> Result<Loss, Error> {
+    let loss = forward(lv, c, p, x, t, w)?;
+    let mut de = vec![0.0; x.objs * EMB];
+    let mut dt = vec![0.0; x.seats * HID];
+    options_back(lv, p, x, w, g, &mut de, &mut dt)?;
+    trunk_back(lv, c, p, x.seats, w, g, &mut dt)?;
+    board_back(lv, c, p, x, w, g, &mut de)?;
+    Ok(loss)
 }

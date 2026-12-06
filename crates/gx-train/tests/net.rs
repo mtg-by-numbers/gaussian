@@ -204,6 +204,92 @@ fn the_forward_pass_matches_the_f64_model_at_every_level() {
 }
 
 #[test]
+fn the_whole_net_matches_finite_differences() {
+    let c = Config {
+        policy: 0.5,
+        ..Config::default()
+    };
+    let mut r = Rng(11);
+    for (seed, k) in [(1, 0), (2, 1)] {
+        let o = obs(seed, k);
+        let x = Input::new(&o.obs(), 4).expect("an input");
+        assert!(
+            x.seats >= 2 && x.opts >= 2 && x.objs >= 8,
+            "a sample that exercises every head"
+        );
+        assert!(
+            x.opt_seats.iter().any(|s| s[0].is_some()) && x.refs.iter().any(|r| r[0].is_some())
+        );
+        let (tv, tp) = (shares(&mut r, x.seats), shares(&mut r, x.opts));
+        let t = Target {
+            value: &tv,
+            policy: &tp,
+        };
+        let p = Params::init(seed);
+        let mut g = Params::zeros();
+        let loss = net::loss_grad(Level::SCALAR, &c, &p, &x, &t, &mut Work::default(), &mut g)
+            .expect("a gradient");
+        let p64: Vec<f64> = p.data.iter().map(|&v| f64::from(v)).collect();
+        let l64 = loss64(&c, &p64, &x, &t);
+        assert!(
+            (f64::from(loss.total()) - l64).abs() <= 1e-5 * (1.0 + l64),
+            "loss {} against {l64}",
+            loss.total()
+        );
+        let fd = |d: &[f64]| {
+            let h = 1e-6;
+            let at = |s: f64| {
+                loss64(
+                    &c,
+                    &p64.iter()
+                        .zip(d)
+                        .map(|(p, d)| p + s * d)
+                        .collect::<Vec<_>>(),
+                    &x,
+                    &t,
+                )
+            };
+            (at(h) - at(-h)) / (2.0 * h)
+        };
+        let mut at = 0;
+        for (i, &(k, n)) in LAYERS.iter().enumerate() {
+            let (ws, len) = (n * k, n * (k + 1));
+            let picks = (0..12)
+                .map(|_| at + (r.next() as usize) % ws)
+                .chain((0..n.min(4)).map(|j| at + ws + j));
+            for idx in picks {
+                let mut d = vec![0.0; p64.len()];
+                d[idx] = 1.0;
+                let (got, want) = (f64::from(g.data[idx]), fd(&d));
+                assert!(
+                    (got - want).abs() <= 2e-5 + 1e-3 * want.abs(),
+                    "layer {i} parameter {idx}: {got} against {want}"
+                );
+            }
+            at += len;
+        }
+        let d: Vec<f64> = (0..p64.len()).map(|_| r.f() * 2.0 - 1.0).collect();
+        let got: f64 = g.data.iter().zip(&d).map(|(g, d)| f64::from(*g) * d).sum();
+        let want = fd(&d);
+        assert!(
+            (got - want).abs() <= 1e-3 * (1.0 + want.abs()),
+            "direction: {got} against {want}"
+        );
+        for lv in Level::detect().available() {
+            let mut g2 = Params::zeros();
+            let l2 = net::loss_grad(lv, &c, &p, &x, &t, &mut Work::default(), &mut g2)
+                .expect("a gradient");
+            assert_eq!(
+                (l2.total().to_bits(), g2.digest()),
+                (loss.total().to_bits(), g.digest()),
+                "{}",
+                lv.name()
+            );
+        }
+    }
+}
+
+#[test]
 fn a_target_is_its_heads_length_and_finite() {
     let o = obs(3, 0);
     let x = Input::new(&o.obs(), 4).expect("an input");
