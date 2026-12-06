@@ -13,6 +13,8 @@ use crate::value::Value;
 
 mod choose_cards;
 pub use choose_cards::ChooseCards;
+mod counter_names;
+pub use counter_names::{KEYWORD_COUNTERS, PLAIN_COUNTER_BASE, PLAIN_COUNTERS, plain_counter_id};
 
 /// The plain target kinds a conditional target reuses (CR 115.1): the base
 /// [`TargetKind`] of a later conditional-target variant.
@@ -169,120 +171,6 @@ pub enum Counter {
     /// has the counter, named by its index in [`KEYWORD_COUNTERS`].
     Keyword(u8),
 }
-
-/// The counter names, without the `Counter` suffix the parser writes, that
-/// have no rules meaning of their own (CR 122.1): a kind with a rule of its
-/// own, a keyword counter (CR 122.1b) or a player's counter is never here. Append only: a
-/// [`Counter::Plain`] is an index into this list, and its counter-pool id is
-/// [`plain_counter_id`].
-pub const PLAIN_COUNTERS: &[&str] = &[
-    "Oil",
-    "Quest",
-    "Spore",
-    "Verse",
-    "Storage",
-    "Depletion",
-    "Ki",
-    "Bounty",
-    "Brick",
-    "Fuse",
-    "Pressure",
-    "Coin",
-    "Doom",
-    "Feather",
-    "Growth",
-    "Hit",
-    "Slime",
-    "Acorn",
-    "Aegis",
-    "Arrowhead",
-    "Blessing",
-    "Bloodstain",
-    "Bribery",
-    "Collection",
-    "Corruption",
-    "Death",
-    "Descent",
-    "Devotion",
-    "Enlightened",
-    "Fate",
-    "Feeding",
-    "Fire",
-    "Foreshadow",
-    "Gem",
-    "Harmony",
-    "Hatchling",
-    "Hoofprint",
-    "Hope",
-    "Impostor",
-    "Infection",
-    "Ingenuity",
-    "Invasion",
-    "Invitation",
-    "Javelin",
-    "Knowledge",
-    "Mining",
-    "Muster",
-    "Necrodermis",
-    "Nest",
-    "Omen",
-    "Petal",
-    "Phyresis",
-    "Plague",
-    "Polyp",
-    "Pupa",
-    "Rally",
-    "Reprieve",
-    "Rev",
-    "Samurai",
-    "Scream",
-    "Shred",
-    "Skewer",
-    "Study",
-    "Supply",
-    "Theft",
-    "Trap",
-    "Unity",
-    "Vitality",
-    "Void",
-    "Winch",
-    "Age",
-];
-
-/// The first counter-pool id of a [`Counter::Plain`]: the named kinds below
-/// it are numbered one by one, and the keyword counters start at `0x80`.
-pub const PLAIN_COUNTER_BASE: u8 = 32;
-
-/// The counter-pool id of [`Counter::Plain`]`(i)`, `None` past the room
-/// below the keyword counters (CR 122.1).
-pub const fn plain_counter_id(i: u8) -> Option<u8> {
-    if (i as usize) < PLAIN_COUNTERS.len() && i < 0x80 - PLAIN_COUNTER_BASE {
-        Some(PLAIN_COUNTER_BASE + i)
-    } else {
-        None
-    }
-}
-
-/// The keyword counters (CR 122.1b), named as the parser writes them without
-/// the `Counter` suffix. Append only: a [`Counter::Keyword`] is an index into
-/// this list.
-pub const KEYWORD_COUNTERS: &[&str] = &[
-    "Flying",
-    "FirstStrike",
-    "DoubleStrike",
-    "Deathtouch",
-    "Decayed",
-    "Exalted",
-    "Haste",
-    "Hexproof",
-    "Indestructible",
-    "Lifelink",
-    "Menace",
-    "Reach",
-    "Shadow",
-    "Trample",
-    "Vigilance",
-];
 
 /// What damage is dealt to (CR 120.1).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -734,6 +622,13 @@ pub enum Effect {
     /// "You may pay [cost] for each [kind] counter on this" (CR 702.24a): one
     /// optional payment of the cost times the source's count as it resolves.
     PayPerCounter(Box<crate::pay::Pay>, Counter),
+    // RS-701-44 (rules sub-orch run 37, IR 218)
+    /// The permanent explores (CR 701.44a): its controller reveals the top
+    /// card of their library; a land card goes to their hand, otherwise the
+    /// permanent gets a +1/+1 counter and they may put the card into their
+    /// graveyard. A permanent gone from the battlefield explores by its last
+    /// known information (CR 701.44c).
+    Explore(ObjRef),
 }
 
 /// An ability's announced targets and its effects in order.

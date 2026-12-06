@@ -239,6 +239,17 @@ fn clue_face() -> TokenFace {
     }
 }
 
+/// Lowers `KeywordAction::Explore` (CR 701.44a): the one permanent named
+/// explores once. A count of explores (`times`) refuses by its shape.
+fn explore(x: &Value) -> Result<Effect, Refusal> {
+    if super::statics::check_keys(x, &["object", "times"]).is_err()
+        || !matches!(x.get("times"), None | Some(Value::Null))
+    {
+        return Err(super::shape("explore times"));
+    }
+    Ok(Effect::Explore(super::filter::obj_ref(field(x, "object"))?))
+}
+
 /// Lowers `Operation::Keyword` (`KeywordAction::Proliferate`, CR 701.34a;
 /// `KeywordAction::Investigate`, CR 701.16a;
 /// `KeywordAction::BecomeMonarch`, CR 726.2) into one or more sequential
@@ -269,6 +280,9 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
     }
     if let Some(r) = super::transform::action(a) {
         return r.map(|e| vec![e]);
+    }
+    if let Some(x) = act.get("Explore") {
+        return explore(x).map(|e| vec![e]);
     }
     // A lane's keyword action (`lanes::Hooks::effect` asked with `Keyword`).
     if let Some(r) = super::lanes::effect("Keyword", a) {
