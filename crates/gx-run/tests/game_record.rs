@@ -37,12 +37,14 @@ fn a_record_replays_to_every_turn_hash() {
     let t = game::fixed().expect("the pinned card release is present");
     let arms4 = ["hbot", "heuristic", "heuristic", "heuristic"].map(String::from);
     let p = path("replay");
-    let mut w = record::Writer::create(&p, &record::header(&t, COMMIT, arms4, CAP)).expect("file");
+    let w = record::Writer::create(&p, &record::header(&t, COMMIT, arms4, CAP)).expect("file");
+    let mut w = record::Sinks::game(w);
     let mut plain = Vec::new();
     for seed in 1..=4 {
         let rot = (seed % 4) as usize;
-        let taped = record::play(&t, seed, rot, &mut arms(&t, seed), CAP, Some(&mut w));
-        let bare = record::play(&t, seed, rot, &mut arms(&t, seed), CAP, None);
+        let taped = record::play(&t, seed, rot, &mut arms(&t, seed), CAP, &mut w);
+        let none = &mut record::Sinks::default();
+        let bare = record::play(&t, seed, rot, &mut arms(&t, seed), CAP, none);
         assert_eq!(taped, bare, "seed {seed}: recording changed the game");
         plain.push(bare);
     }

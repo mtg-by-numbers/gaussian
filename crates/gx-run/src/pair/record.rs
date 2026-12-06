@@ -34,6 +34,7 @@ use gx_policy::Replay;
 use super::arm::{Arm, Pos};
 use super::game::{self, N, Played, St, Tables};
 use super::stats;
+use super::train::Trainer;
 
 /// The card release a run plays: the pinned faces file's digest.
 pub fn cards() -> &'static str {
@@ -206,21 +207,57 @@ impl Writer {
     }
 }
 
-/// [`game::play`], and with `w` the game's frame on the record.
+/// What a run records: `--record`'s game file and `--train-record`'s
+/// training file, each `None` without its flag.
+#[derive(Default)]
+pub struct Sinks {
+    pub game: Option<Writer>,
+    pub train: Option<Trainer>,
+}
+
+impl Sinks {
+    /// The game record `w` alone.
+    pub fn game(w: Writer) -> Sinks {
+        Sinks {
+            game: Some(w),
+            train: None,
+        }
+    }
+
+    /// Each file's summary line, the game record's first, or the first write
+    /// error.
+    pub fn finish(self) -> Result<Vec<String>, String> {
+        let mut lines = Vec::new();
+        if let Some(w) = self.game {
+            lines.push(w.finish()?);
+        }
+        if let Some(tr) = self.train {
+            lines.push(tr.finish()?);
+        }
+        Ok(lines)
+    }
+}
+
+/// [`game::play`], and with `s`'s writers the game's frame on each record.
 pub fn play(
     t: &Tables,
     seed: u64,
     rotation: usize,
     arms: &mut [Box<dyn Arm + '_>; N],
     cap: u64,
-    w: Option<&mut Writer>,
+    s: &mut Sinks,
 ) -> Result<Played, String> {
-    let Some(w) = w else {
+    if s.game.is_none() && s.train.is_none() {
         return game::play(t, seed, arms, cap);
-    };
-    let mut tape = Tape::default();
-    let r = game::play_on(t, seed, arms, cap, Some(&mut tape));
-    w.write(&tape.game(seed, rotation, &r));
+    }
+    let mut tape = s.game.is_some().then(Tape::default);
+    if let Some(tr) = s.train.as_mut() {
+        tr.start(rotation);
+    }
+    let r = game::play_on(t, seed, arms, cap, tape.as_mut(), s.train.as_mut());
+    if let (Some(w), Some(tape)) = (s.game.as_mut(), tape) {
+        w.write(&tape.game(seed, rotation, &r));
+    }
     r
 }
 
@@ -251,7 +288,7 @@ pub fn replay(t: &Tables, h: &Header, g: &Game) -> Result<(), String> {
     let mut arms: [Box<dyn Arm + '_>; N] =
         core::array::from_fn(|_| Box::new(Replayed(Rc::clone(&r))) as Box<dyn Arm + '_>);
     let mut tape = Tape::default();
-    let got = game::play_on(t, g.seed, &mut arms, h.cap, Some(&mut tape));
+    let got = game::play_on(t, g.seed, &mut arms, h.cap, Some(&mut tape), None);
     let again = tape.game(g.seed, usize::from(g.rotation), &got);
     let (used, out) = (r.borrow().used(), r.borrow().ran_out());
     agree(g, &again, used, out)

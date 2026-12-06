@@ -105,7 +105,8 @@ fn a_replay_counts_what_the_live_game_did() {
     let p = Policies::builtin();
     let labels = ["hbot", "heuristic", "heuristic", "heuristic"].map(String::from);
     let file = path("census");
-    let mut w = record::Writer::create(&file, &record::header(&t, COMMIT, labels, CAP)).unwrap();
+    let w = record::Writer::create(&file, &record::header(&t, COMMIT, labels, CAP)).unwrap();
+    let mut w = record::Sinks::game(w);
     let mut lives = Vec::new();
     for seed in 1..=2u64 {
         let rot = (seed % 4) as usize;
@@ -117,7 +118,7 @@ fn a_replay_counts_what_the_live_game_did() {
                 live: Rc::clone(&live),
             }) as Box<dyn Arm + '_>
         });
-        record::play(&t, seed, rot, &mut arms, CAP, Some(&mut w)).expect("no stall");
+        record::play(&t, seed, rot, &mut arms, CAP, &mut w).expect("no stall");
         lives.push(live);
     }
     w.finish().expect("written");

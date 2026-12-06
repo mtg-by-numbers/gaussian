@@ -1,0 +1,329 @@
+//! `pair --train-record DIR`: the recorded seat's searched decisions as one
+//! `gxtrain/1` file (`gx_log::train`), beside `--record`'s `gxgame/1` file.
+//!
+//! Design: the nets design page's G5 (the training sidecar) and its G5b row.
+//!
+//! Off unless `--train-record` asks: without it no arm's search is read and
+//! `pair` plays, scores and prints exactly as before. With it the games are
+//! the same games (the sampler only reads the store, into buffers of its own);
+//! one line more says what was recorded.
+//!
+//! **The recorded seat** is the arm listed first: the candidate, or `W` of
+//! `--seats W,X,Y,Z`. In rotation `r` it sits at seat `r` in both forms. Its
+//! label is the header's. A sample is written at each of that seat's
+//! decisions where its tree searched (`Outcome::searched`: two or more root
+//! candidates); an arm that searches no tree writes frames with no samples.
+//!
+//! **What a sample holds.** The answering seat's own [`SeatView`] through a
+//! seat encoder (`rows/2` unless `--train-encoder NAME`), nothing else: the
+//! hidden-information fence is the encoder trait's. Option rows are the legal
+//! list's, in code order, so a candidate's option is the code it plays first
+//! (`Outcome::root_codes`; a plan or macro variant shares its code). Each root
+//! candidate is kept, one not yet visited with 0 visits. `choice` is the
+//! search's (`Outcome::choice`), which a payment plan then plays source by
+//! source.
+//!
+//! **Units: shares of the pot**, `one` = 65 536 (`gx_search::sim::leaf::POT`).
+//! A candidate's prior is the uniform one the root's PUCT reads, `POT / n`
+//! over its `n` candidates (no learned prior exists yet). Q is
+//! `Outcome::root_q`. The root value per seat is the mean of the leaf vectors
+//! backed up through the root: `root_value / visits`, rounded toward zero,
+//! the visits summed over the root's edges (0 when nothing was scored). The
+//! end's shares are the leaf's own split (CR 104.2a, 104.4a): `POT / k` to
+//! each of the `k` seats with a share, 0 to a seat that left.
+//!
+//! A decision the encoder refuses (a block past its bound) or whose option
+//! rows are not one per code is not written and is counted.
+//!
+//! When the search seat moves out of `pair` (C11's `SearchSeat`), the hook
+//! [`Trainer::asked`] and `Arm::take_root` move with it: the seat hands its
+//! `Outcome` and position to the sampler instead of the play loop asking.
+
+use std::fs::File;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use gx_core::control::Decision;
+use gx_encode::encoder::{Out, SeatEncoder};
+use gx_encode::registry::{Entry, Registry};
+use gx_encode::schema::{Block, Schema};
+use gx_encode::view::{Board, Pending, SeatView};
+use gx_log::game::End;
+use gx_log::train::{self as rec, Cand, Ending, Header, Shape};
+use gx_search::sim::leaf::POT;
+use gx_search::tree::Outcome;
+use gx_state::scratch::n4::Scratch;
+use gx_view::ce::part::Program;
+use gx_view::derive::Buffer;
+
+use super::arm::Arm;
+use super::game::{Dv, N, Played, St, Tables};
+use super::stats;
+
+/// The encoder a training record reads unless `--train-encoder` names one.
+pub const ENCODER: &str = "rows/2";
+
+/// A block's shape as the header names it.
+fn shape(b: &Block) -> Shape {
+    Shape {
+        name: b.name.to_owned(),
+        width: b.width() as u16,
+        max: b.rows.max() as u16,
+    }
+}
+
+/// The header of a record read with `s`.
+pub fn header(s: &Schema, commit: &str, label: &str, record: u64) -> Header {
+    Header {
+        commit: commit.to_owned(),
+        cards: super::record::cards().to_owned(),
+        label: label.to_owned(),
+        record,
+        encoder: s.name.to_owned(),
+        hash: s.hash(),
+        seats: N as u8,
+        one: POT as u64,
+        blocks: s.blocks.iter().map(shape).collect(),
+        options: shape(&s.options),
+    }
+}
+
+/// The seat encoder `name` of `reg`, or why not.
+fn seat_encoder<'r>(reg: &'r Registry, name: &str) -> Result<&'r dyn SeatEncoder, String> {
+    match reg.lookup(name) {
+        Some(Entry::Seat(e)) => Ok(&**e),
+        Some(Entry::Hidden(_)) => Err(format!(
+            "--train-encoder {name}: reads hidden information, never a seat's input"
+        )),
+        None => Err(format!("--train-encoder {name}: no such encoder")),
+    }
+}
+
+/// A run's training record, written a frame per game.
+pub struct Trainer {
+    reg: Registry,
+    name: String,
+    h: Header,
+    w: rec::Writer,
+    file: File,
+    path: PathBuf,
+    /// The seat recorded this game.
+    seat: u8,
+    /// The turn each seat was seen gone at; 0 while in.
+    left: [u32; N],
+    cells: Vec<i32>,
+    rows: Vec<u16>,
+    options: Vec<i32>,
+    dv: Box<Dv>,
+    x: Box<Scratch>,
+    games: u64,
+    samples: u64,
+    /// Searched decisions not written: refused by the encoder or the writer.
+    unfit: u64,
+    bytes: u64,
+    err: Option<String>,
+}
+
+impl Trainer {
+    /// Creates `path` (and its directory) and writes the header for the
+    /// encoder `name`, the recorded arm `label` and the paired `gxgame/1`
+    /// header's digest `record`.
+    pub fn create(
+        path: &Path,
+        name: &str,
+        commit: &str,
+        label: &str,
+        record: u64,
+    ) -> Result<Trainer, String> {
+        let reg = Registry::builtin();
+        let s = *seat_encoder(&reg, name)?.schema();
+        let h = header(&s, commit, label, record);
+        let at = |e: std::io::Error| format!("--train-record {}: {e}", path.display());
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(at)?;
+        }
+        let mut file = File::create(path).map_err(at)?;
+        let mut b = Vec::new();
+        rec::header(&h, &mut b);
+        file.write_all(&b).map_err(at)?;
+        Ok(Trainer {
+            name: name.to_owned(),
+            h,
+            w: rec::Writer::default(),
+            file,
+            path: path.to_owned(),
+            seat: 0,
+            left: [0; N],
+            cells: vec![0; s.cells()],
+            rows: vec![0; s.blocks.len()],
+            options: Vec::new(),
+            dv: Box::new(Dv::ZERO),
+            x: Box::new(Scratch::ZERO),
+            games: 0,
+            samples: 0,
+            unfit: 0,
+            bytes: b.len() as u64,
+            err: None,
+            reg,
+        })
+    }
+
+    /// Starts a game in rotation `rotation`: the listed-first arm's seat.
+    pub fn start(&mut self, rotation: usize) {
+        self.seat = rotation as u8;
+        self.left = [0; N];
+    }
+
+    /// Notes the seats `g` shows gone, at its turn.
+    fn seen(&mut self, g: &St) {
+        let left = g.header.seat_fields[super::game::LEFT];
+        for (s, t) in self.left.iter_mut().enumerate() {
+            if left & (1 << s) != 0 && *t == 0 {
+                *t = g.turn_plan.turn_no.max(1);
+            }
+        }
+    }
+
+    /// After `arm` answered `dec` over `codes` at `g` (nothing applied yet,
+    /// `at` decisions before it): the sample, when the recorded seat searched.
+    pub fn asked(
+        &mut self,
+        t: &Tables,
+        g: &mut St,
+        dec: &Decision,
+        codes: &[u32],
+        at: u64,
+        arm: &mut dyn Arm,
+    ) {
+        self.seen(g);
+        if dec.answerer != self.seat {
+            return;
+        }
+        let Some(o) = arm.take_root().filter(|o| o.searched) else {
+            return;
+        };
+        match self.sample(t, g, dec, codes, at, &o) {
+            Ok(()) => self.samples += 1,
+            Err(()) => self.unfit += 1,
+        }
+    }
+
+    /// Encodes and writes one searched decision.
+    fn sample(
+        &mut self,
+        t: &Tables,
+        g: &mut St,
+        dec: &Decision,
+        codes: &[u32],
+        at: u64,
+        o: &Outcome,
+    ) -> Result<(), ()> {
+        let program: &dyn Program = &t.book;
+        let ok = gx_view::chars::pull(&*g, &mut *self.dv, &program, &mut *self.x).is_ok();
+        let chars = ok.then(|| self.dv.view());
+        let turn = g.turn_plan.turn_no;
+        let v = SeatView::new(Board::new(g, chars), dec.answerer);
+        let p = Pending::of(dec, codes)
+            .with_names(program.choosable_names())
+            .with_name_count(program.name_count());
+        let e = seat_encoder(&self.reg, &self.name).map_err(|_| ())?;
+        let s = e.schema();
+        let mut out = Out {
+            cells: &mut self.cells,
+            rows: &mut self.rows,
+        };
+        e.encode(&v, &mut out).map_err(|_| ())?;
+        self.options.resize(s.option_cells(codes.len() + 1), 0);
+        let k = e
+            .encode_options(&v, &p, &mut self.options)
+            .map_err(|_| ())?;
+        if k != codes.len() {
+            return Err(());
+        }
+        let n = usize::from(o.root_n);
+        let prior = (POT / n.max(1) as i64) as u32;
+        let cands: Vec<Cand> = (0..n)
+            .map(|i| Cand {
+                option: o.root_codes[i],
+                visits: o.root_visits[i],
+                prior,
+                q: o.root_q[i],
+            })
+            .collect();
+        let visits: i64 = cands.iter().map(|c| i64::from(c.visits)).sum();
+        let value: Vec<i64> = o.root_value.iter().map(|v| v / visits.max(1)).collect();
+        let d = rec::Decision {
+            at,
+            turn,
+            seat: dec.answerer,
+            choice: o.choice,
+            rows: &self.rows,
+            cells: &self.cells,
+            options: &self.options[..s.option_cells(k)],
+            cands: &cands,
+            value: &value,
+        };
+        self.w.sample(&self.h, &d).map_err(|_| ())
+    }
+
+    /// The game's frame: seed `seed`, the result `r`, the store at the end.
+    pub fn end(&mut self, seed: u64, r: &Result<Played, String>, g: &St) {
+        self.seen(g);
+        let (end, place2, shares) = match r {
+            Ok(p) => {
+                let share = stats::shares(p);
+                let k = share.iter().filter(|&&s| s > 0.0).count() as u64;
+                let pot = (POT as u64).checked_div(k).unwrap_or(0);
+                (
+                    if p.over { End::Over } else { End::Capped },
+                    stats::places(p).map(|x| (x * 2.0).round() as u8).to_vec(),
+                    share.map(|s| if s > 0.0 { pot } else { 0 }).to_vec(),
+                )
+            }
+            Err(_) => (End::Stalled, vec![0; N], vec![0; N]),
+        };
+        let e = Ending {
+            seed,
+            rotation: self.seat,
+            end,
+            turn: g.turn_plan.turn_no,
+            place2,
+            shares,
+            left: self.left.to_vec(),
+        };
+        let mut b = Vec::new();
+        let wrote = self
+            .w
+            .finish(&self.h, &e, &mut b)
+            .map_err(|why| format!("{why:?}"))
+            .and_then(|()| self.file.write_all(&b).map_err(|e| e.to_string()));
+        match wrote {
+            Ok(()) => {
+                self.games += 1;
+                self.bytes += b.len() as u64;
+            }
+            Err(e) => {
+                let why = format!("--train-record {}: {e}", self.path.display());
+                self.err.get_or_insert(why);
+            }
+        }
+    }
+
+    /// The summary line, or the first write error.
+    pub fn finish(self) -> Result<String, String> {
+        if let Some(e) = self.err {
+            return Err(e);
+        }
+        Ok(format!(
+            "pair: train-recorded {} games, {} samples ({} searched decisions not written), \
+             {} bytes ({} a sample) with {} -> {}",
+            self.games,
+            self.samples,
+            self.unfit,
+            self.bytes,
+            self.bytes.checked_div(self.samples).unwrap_or(0),
+            self.name,
+            self.path.display()
+        ))
+    }
+}

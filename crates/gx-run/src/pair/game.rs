@@ -33,6 +33,7 @@ use gx_state::store::n4;
 
 use crate::pair::arm::{Arm, Pos};
 use crate::pair::record::Tape;
+use crate::pair::train::Trainer;
 
 /// The store the four-seat layout is built for.
 pub type St = n4::Store;
@@ -43,7 +44,7 @@ pub const N: usize = n4::N;
 /// The format row every game plays.
 const FORMAT: u8 = FormatId::Commander as u8;
 /// Where the header keeps the seats that left (CR 800.4a).
-const LEFT: usize = core::mem::offset_of!(SeatHeader, left);
+pub(crate) const LEFT: usize = core::mem::offset_of!(SeatHeader, left);
 /// Where it keeps `GameOver`'s winners (CR 104.2).
 const WINNERS: usize = core::mem::offset_of!(SeatHeader, winners);
 
@@ -458,17 +459,20 @@ pub fn play(
     arms: &mut [Box<dyn Arm + '_>; N],
     cap: u64,
 ) -> Result<Played, String> {
-    play_on(t, seed, arms, cap, None)
+    play_on(t, seed, arms, cap, None, None)
 }
 
 /// [`play`], and with `tape` each choice, each turn boundary and the end
-/// written down (`pair --record`); the tape only reads the store.
+/// written down (`pair --record`), and with `train` the recorded seat's
+/// searched decisions sampled (`pair --train-record`); both only read the
+/// store.
 pub fn play_on(
     t: &Tables,
     seed: u64,
     arms: &mut [Box<dyn Arm + '_>; N],
     cap: u64,
     mut tape: Option<&mut Tape>,
+    mut train: Option<&mut Trainer>,
 ) -> Result<Played, String> {
     for (s, a) in arms.iter_mut().enumerate() {
         a.reset(seed, s as u8);
@@ -477,11 +481,23 @@ pub fn play_on(
     if let Some(tp) = tape.as_deref_mut() {
         tp.after(&live.g, 0);
     }
-    let r = steps(t, seed, arms, cap, &mut live, tape.as_deref_mut());
+    let r = steps(
+        t,
+        seed,
+        arms,
+        cap,
+        &mut live,
+        tape.as_deref_mut(),
+        train.as_deref_mut(),
+    );
     if let Some(tp) = tape {
         tp.end(&live.g);
     }
-    r.map(|()| live.played())
+    let r = r.map(|()| live.played());
+    if let Some(tr) = train {
+        tr.end(seed, &r, &live.g);
+    }
+    r
 }
 
 /// [`play_on`]'s loop.
@@ -492,6 +508,7 @@ fn steps(
     cap: u64,
     live: &mut Live,
     mut tape: Option<&mut Tape>,
+    mut train: Option<&mut Trainer>,
 ) -> Result<(), String> {
     while live.decisions < cap {
         let codes = live.codes(t);
@@ -503,6 +520,10 @@ fn steps(
         }
         let seat = usize::from(live.dec.answerer);
         let i = live.ask(t, seed, &mut *arms[seat], &codes);
+        if let Some(tr) = train.as_deref_mut() {
+            let (dec, at) = (live.dec, live.decisions);
+            tr.asked(t, &mut live.g, &dec, &codes, at, &mut *arms[seat]);
+        }
         if let Some(tp) = tape.as_deref_mut() {
             tp.choice(i);
         }

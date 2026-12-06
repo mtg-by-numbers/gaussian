@@ -56,6 +56,7 @@ mod seq;
 pub mod stats;
 #[cfg(test)]
 mod tests;
+pub mod train;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -96,6 +97,9 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
                     chosen), chosen visit share and Q span (report only)
   --record DIR      every game as a gxgame/1 frame in DIR/<result stem>.gxgame
                     (a path under target/; off by default)
+  --train-record DIR the first-listed arm's searched decisions as a gxtrain/1
+                    file in DIR/<result stem>.gxtrain (under target/; off by default)
+  --train-encoder NAME  the seat encoder those samples read (rows/2)
 
 SETTINGS of the sequential read (report only; with --seats each arm's, the run
 stopping once every arm has a verdict), each as its flag or as its key in the
@@ -133,6 +137,10 @@ struct Args {
     qgap: bool,
     /// `--record DIR`: where the run's game record goes.
     record: Option<PathBuf>,
+    /// `--train-record DIR`: where the run's training record goes.
+    train: Option<PathBuf>,
+    /// `--train-encoder NAME`: its encoder.
+    encoder: String,
 }
 
 impl Args {
@@ -160,27 +168,45 @@ impl Args {
         Ok(path)
     }
 
-    /// `--record DIR`'s writer over `t`, `arms` the listed arms' labels;
-    /// `None` without the flag. The file is the result file's stem in DIR.
-    fn recorder(
-        &self,
-        t: &game::Tables,
-        arms: [String; N],
-    ) -> Result<Option<record::Writer>, String> {
-        let Some(dir) = &self.record else {
-            return Ok(None);
-        };
+    /// `--record DIR`'s and `--train-record DIR`'s writers over `t`, `arms`
+    /// the listed arms' labels (the first is the one a training record
+    /// samples); each `None` without its flag. A file is the result file's
+    /// stem in its DIR.
+    fn recorder(&self, t: &game::Tables, arms: [String; N]) -> Result<record::Sinks, String> {
+        if self.record.is_none() && self.train.is_none() {
+            return Ok(record::Sinks::default());
+        }
         let out = self.out_path()?;
         let stem = out.file_stem().unwrap_or_default().to_string_lossy();
-        let path = dir.join(format!("{stem}.gxgame"));
-        if !under_target(&path) {
-            return Err(format!(
-                "--record {}: a record lives under target/ (a record is never committed)",
-                dir.display()
-            ));
-        }
+        let place = |flag: &str, dir: &Path, ext: &str| {
+            let path = dir.join(format!("{stem}.{ext}"));
+            if !under_target(&path) {
+                return Err(format!(
+                    "{flag} {}: a record lives under target/ (a record is never committed)",
+                    dir.display()
+                ));
+            }
+            Ok(path)
+        };
+        let label = arms[0].clone();
         let h = record::header(t, &self.commit, arms, self.cap);
-        record::Writer::create(&path, &h).map(Some)
+        let mut sinks = record::Sinks::default();
+        if let Some(dir) = &self.record {
+            let path = place("--record", dir, "gxgame")?;
+            sinks.game = Some(record::Writer::create(&path, &h)?);
+        }
+        if let Some(dir) = &self.train {
+            let path = place("--train-record", dir, "gxtrain")?;
+            let digest = gx_log::train::record_digest(&h);
+            sinks.train = Some(train::Trainer::create(
+                &path,
+                &self.encoder,
+                &self.commit,
+                &label,
+                digest,
+            )?);
+        }
+        Ok(sinks)
     }
 }
 
@@ -235,6 +261,8 @@ fn parse(args: &[String]) -> Result<Args, String> {
     let mut defaults = None;
     let mut qgap = false;
     let mut record = None;
+    let mut train = None;
+    let mut encoder = None;
     let mut settings = seq::rule::Given::default();
     let mut i = 0;
     while i < args.len() {
@@ -256,6 +284,8 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--defaults" => defaults = Some(value.clone()),
             "--lists" => lists = Some(PathBuf::from(value)),
             "--record" => record = Some(PathBuf::from(value)),
+            "--train-record" => train = Some(PathBuf::from(value)),
+            "--train-encoder" => encoder = Some(value.clone()),
             "--self-check" => self_check = Some(value.clone()),
             "--seats" => seats = Some(parse_seats(value)?),
             "--report" => match value.as_str() {
@@ -299,6 +329,9 @@ fn parse(args: &[String]) -> Result<Args, String> {
             field.ok_or_else(|| format!("--field NAME is required\n{}", usage()))?,
         ),
     };
+    if encoder.is_some() && train.is_none() {
+        return Err("--train-encoder names the encoder of --train-record DIR".to_owned());
+    }
     // `--self-check` reads no sequence: the null is its only verdict.
     let checking = self_check.is_some();
     Ok(Args {
@@ -321,6 +354,8 @@ fn parse(args: &[String]) -> Result<Args, String> {
         seats,
         qgap,
         record,
+        train,
+        encoder: encoder.unwrap_or_else(|| train::ENCODER.to_owned()),
     })
 }
 
@@ -341,7 +376,7 @@ fn schedule(
     policies: &Policies,
     a: &Args,
     t: &game::Tables,
-    mut w: Option<&mut record::Writer>,
+    w: &mut record::Sinks,
 ) -> Result<Vec<Row>, String> {
     let mut rows = Vec::with_capacity(((a.seeds.1 - a.seeds.0 + 1) as usize) * ROTATIONS);
     for seed in a.seeds.0..=a.seeds.1 {
@@ -357,7 +392,7 @@ fn schedule(
                     &t.facts,
                 )?,
             };
-            match record::play(t, seed, rotation, &mut arms, a.cap, w.as_deref_mut()) {
+            match record::play(t, seed, rotation, &mut arms, a.cap, w) {
                 Ok(played) => {
                     let share = stats::shares(&played)[rotation];
                     let place = stats::places(&played)[rotation];
@@ -457,7 +492,7 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String>
         .name()
         .to_owned();
     let mut w = a.recorder(&t, [&candidate, &field, &field, &field].map(String::clone))?;
-    let rows = schedule(policies, a, &t, w.as_mut())?;
+    let rows = schedule(policies, a, &t, &mut w)?;
     let (win_seeds, place_seeds) = (series(&rows, a, |r| r.share), series(&rows, a, |r| r.place));
     let (win_blocks, place_blocks) = (stats::flat(&win_seeds), stats::flat(&place_seeds));
     let win_share = stats::estimate(&win_blocks, 0.25);
@@ -532,8 +567,8 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String>
     if a.qgap {
         println!("{}", search_arm::qgap::report());
     }
-    if let Some(w) = w {
-        println!("{}", w.finish()?);
+    for line in w.finish()? {
+        println!("{line}");
     }
     if a.self_check.is_some() {
         self_check(&rows, a, win_share, place)?;

@@ -26,9 +26,10 @@ fn path(name: &str) -> std::path::PathBuf {
 fn recorded(t: &Tables, name: &str) -> (Header, Game) {
     let arms4 = ["hbot", "hbot", "hbot", "hbot"].map(String::from);
     let p = path(name);
-    let mut w = record::Writer::create(&p, &record::header(t, COMMIT, arms4, CAP)).expect("file");
+    let w = record::Writer::create(&p, &record::header(t, COMMIT, arms4, CAP)).expect("file");
+    let mut w = record::Sinks::game(w);
     let mut arms = judge::seats("hbot", t, SEED).expect("hbot");
-    record::play(t, SEED, 1, &mut arms, CAP, Some(&mut w)).expect("no stall");
+    record::play(t, SEED, 1, &mut arms, CAP, &mut w).expect("no stall");
     w.finish().expect("written");
     let bytes = std::fs::read(&p).expect("read back");
     let _ = std::fs::remove_file(&p);
