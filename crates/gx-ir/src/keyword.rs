@@ -163,6 +163,11 @@ pub enum Keyword {
     /// exiles it instead of putting it into a graveyard (702.35b: an
     /// alternative cost).
     Madness(ManaCost),
+    // Rules sub-orch run 31 (D-LABEL)
+    /// 702.88a: rebound, on an instant or sorcery: cast from its owner's hand,
+    /// it is exiled as it resolves, and at the beginning of its controller's
+    /// next upkeep they may cast it from exile without paying its mana cost.
+    Rebound,
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],

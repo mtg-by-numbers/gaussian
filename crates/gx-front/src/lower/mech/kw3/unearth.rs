@@ -3,6 +3,10 @@
 //! cost refuses `engine:mechanic <name>`. `gx-compile::cycling::unearth`
 //! makes unearth the graveyard ability; `gx-compile::cycling::madness` makes
 //! madness the discard replacement and the cost its trigger casts for.
+//! Rebound (CR 702.88a) has no cost: a plain `Rebound` node lowers to
+//! `Keyword::Rebound`, one with a cost, filter or amount refuses
+//! `engine:mechanic Rebound`; `gx-compile::mech` keeps it on an instant or
+//! sorcery face only.
 
 use crate::json::Value;
 use crate::lower::ability::cost;
@@ -12,7 +16,7 @@ use gx_ir::cost::{CostPart, ManaCost};
 use gx_ir::keyword::Keyword;
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 2] = ["Unearth", "Madness"];
+pub const MECHANICS: [&str; 3] = ["Unearth", "Madness", "Rebound"];
 
 /// The lowering of mechanic `name` (`x` is the node's `args`), or `None`
 /// when this module does not lower it.
@@ -22,6 +26,8 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         "Unearth" => Keyword::Unearth,
         // CR 702.35a: "Madness [cost]", a mana cost alone.
         "Madness" => Keyword::Madness,
+        // CR 702.88a: "Rebound", no cost.
+        "Rebound" => return Some(plain(name, x).map(|()| Ability::Keyword(Keyword::Rebound))),
         _ => return None,
     };
     Some(mana_alone(name, x).map(|m| Ability::Keyword(k(m))))
@@ -37,5 +43,15 @@ fn mana_alone(name: &str, x: &Value) -> Result<ManaCost, Refusal> {
     match c.parts.as_slice() {
         [CostPart::Mana(m)] if m.x == 0 => Ok(*m),
         _ => Err(refused()),
+    }
+}
+
+/// A mechanic `name` with no cost, filter or amount.
+fn plain(name: &str, x: &Value) -> Result<(), Refusal> {
+    let bare = ["cost", "filter", "amount"].iter().all(|k| null(x.get(k)));
+    if bare {
+        Ok(())
+    } else {
+        Err(format!("engine:mechanic {name}"))
     }
 }

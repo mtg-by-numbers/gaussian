@@ -377,6 +377,12 @@ impl Program for RealBook {
         let card = self.dfc.row_of(card, f);
         mech::enchant_controller(&self.rows, card)
     }
+    fn has_rebound(&self) -> bool {
+        self.mech.rebound()
+    }
+    fn rebound(&self, card: u16, f: u8) -> bool {
+        mech::rebound(&self.rows, self.dfc.row_of(card, f))
+    }
     fn protection_filters(&self, card: u16, f: u8) -> &[gx_prog::filter::Filter] {
         let card = self.dfc.row_of(card, f);
         protection::filters(&self.rows, card)

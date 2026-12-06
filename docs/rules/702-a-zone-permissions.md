@@ -95,7 +95,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.81-702.81a | Retrace: cast from the graveyard by discarding a land card as an additional cost | `gx-view::cast_cand` graveyard permission with an additional cost | `check` | follows; gx unbuilt |
 | 702.84-702.84a | Unearth: return from the graveyard with haste; exiled at the next end step or instead of leaving | `gx-front::lower::mech::kw3::unearth` lowers real cards to `Keyword::Unearth`; `gx-compile::cycling::unearth` makes the sorcery-speed graveyard ability (`PUT_ONTO_BATTLEFIELD`, a haste grant, `UNEARTH`); `gx-core::control::activate::hand` lists it from its owner's graveyard; `gx-core::exec::unearth`, `replace::unearth` (delayed end-step exile trigger and leave-battlefield exile redirect); scenarios `a-real-unearth-card-returns-from-the-graveyard-for-one-turn` (mutants `UnearthNotMarked`, `UnearthAnyTime`, `UnearthNoHaste`) and `an-unearthed-creature-is-exiled` (`UnearthOpIgnored`) | `op` | follows; gx follows: real unearth cards return from the graveyard with haste at sorcery speed and are exiled at the end step or instead of leaving |
 | 702.87-702.87c | Level Up: add a level counter at sorcery speed; level-symbol abilities | `gx-core::control::activate` activated ability; level bands as `ce` statics with a counter condition | `view` | follows; gx unbuilt |
-| 702.88-702.88c | Rebound: cast from hand: exile on resolution, cast free at your next upkeep | `gx-view::repl_index` resolution destination plus a delayed trigger | `index` | follows; gx unbuilt |
+| 702.88-702.88b | Rebound: cast from hand: exile on resolution, cast free at your next upkeep | `gx-front::lower::mech::kw3::unearth` lowers real cards to `Keyword::Rebound`; `gx-compile::mech` keeps it on an instant or sorcery face (`Mech::rebound`, served by `Program::rebound`); `gx-core::control::cast::origin::rebound` designates the cast-from fact (`facts::id::CAST_FROM`) as a rebound face cast from a hand commits and, as the spell resolves (not when it is removed, 608.2b), sends it to exile instead of the graveyard and writes the delayed record `trigger::rebound::record` (`StepBegin` upkeep, `YOUR_SEAT`, once, naming the exiled card); its built-in routine `REBOUND` casts the card from exile (`CAST` with `MAY` and `FREE`, no timing test, 608.2g) or leaves it there; scenarios `a-real-rebound-spell-is-exiled-and-cast-again-at-the-next-upkeep` (mutants `ReboundNotCompiled`, `ReboundIgnoresCastZone`, `ReboundAnyUpkeep`, `ReboundCastPaysManaCost`) and `a-real-rebound-spell-not-cast-stays-in-exile` (`ReboundNotCompiled`, `ReboundAnyUpkeep`, `ReboundNotOnce`) | `index` | follows; gx follows on real cards (2 scn) |
+| 702.88c | Rebound: multiple instances on one spell are redundant | `Mech::rebound` is one flag per face, so a second instance adds nothing | `compile` | follows; gx unproven |
 | 702.94-702.94b | Miracle: reveal as the first card drawn this turn; cast for its miracle cost from the trigger | `gx-core::trigger` draw entry with a first-draw `HISTORY` condition | `index` | follows; gx unbuilt |
 | 702.97-702.97a | Scavenge: exile from the graveyard to put +1/+1 counters equal to its power on target creature | `gx-core::control::activate` graveyard ability, sorcery timing | `op` | follows; gx unbuilt |
 
@@ -113,7 +114,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 8 rows</summary>
+<summary>Full numbers: scenarios, 9 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -123,6 +124,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Dredge with fewer cards in the library than N: not offered | 702.52b |
 | Suspend: last time counter removed, cast without paying; a creature gains haste | 702.62a |
 | Unearthed creature would be bounced: exiled instead | 702.84a |
+| Rebound spell cast from a hand: exiled as it resolves, cast free at its controller's next upkeep, else it stays in exile | 702.88a, 702.88b |
 | Miracle: second card drawn this turn cannot be revealed | 702.94a |
 | Equip at instant speed is not offered | 702.6a |
 

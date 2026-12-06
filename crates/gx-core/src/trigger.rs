@@ -50,6 +50,7 @@ pub(crate) mod layer6;
 pub mod madness;
 pub(crate) mod player;
 pub(crate) mod program;
+pub mod rebound;
 mod resolving;
 pub mod siege;
 pub use resolving::{Resolved, resolve, still_holds};

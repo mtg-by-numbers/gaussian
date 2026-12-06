@@ -36,6 +36,8 @@ pub struct Facts {
     kinds: Vec<u16>,
     /// The ward table (`Program::ward_costs`, [`ward_table`]).
     ward: Vec<Pips>,
+    /// Some row has rebound (`Program::has_rebound`, CR 702.88a).
+    rebound: bool,
 }
 
 /// The most entries a ward code can index (CR 702.21a; the ward code's
@@ -103,6 +105,15 @@ pub(super) fn enchant_controller(rows: &[Row], card: u16) -> u8 {
         .map_or(0, |r| r.mech.enchant_controller)
 }
 
+/// Whether card id `card` (row `card - 1`) has rebound (`Program::rebound`,
+/// CR 702.88a).
+pub(super) fn rebound(rows: &[Row], card: u16) -> bool {
+    usize::from(card)
+        .checked_sub(1)
+        .and_then(|i| rows.get(i))
+        .is_some_and(|r| r.mech.rebound)
+}
+
 impl Facts {
     /// The facts of `rows`, compiled with the subtype table `st` (the one
     /// table the program's faces and filters share). A basic land type no
@@ -122,6 +133,7 @@ impl Facts {
             basics,
             kinds,
             ward: ward_table(rows)?,
+            rebound: rows.iter().any(|r| r.mech.rebound),
         })
     }
 
@@ -150,6 +162,11 @@ impl Facts {
     /// The ward table, built once ([`ward_table`]).
     pub fn ward_costs(&self) -> &[Pips] {
         &self.ward
+    }
+
+    /// Whether some row has rebound (CR 702.88a).
+    pub fn rebound(&self) -> bool {
+        self.rebound
     }
 }
 
