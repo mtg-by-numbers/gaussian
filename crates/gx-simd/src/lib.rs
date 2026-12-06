@@ -24,10 +24,15 @@
 //!
 //! **Each row alone.** `gemm` computes every batch row by itself, so row `i`
 //! of a batch equals the same row computed alone, at any batch size.
+//!
+//! **Floats, for the trainer only.** [`f32`](mod@f32) holds the trainer's `f32`
+//! kernels: one canonical order for every sum (16 lanes, unfused), the same
+//! bits at every level and on every machine.
 
 #![deny(unsafe_code)]
 
 mod elem;
+pub mod f32;
 mod gemm;
 mod level;
 mod scalar;
@@ -112,6 +117,13 @@ pub enum ShapeError {
     Shift(u8),
     /// `argmax` of nothing, or of more than 65,535 values.
     Count(usize),
+    /// `f32::clamp` bounds that are NaN or out of order.
+    Bounds,
+    /// A value that is NaN or infinite ([`f32::finite`]).
+    NonFinite {
+        /// Its index.
+        index: usize,
+    },
 }
 
 impl core::fmt::Display for ShapeError {
@@ -130,6 +142,8 @@ impl core::fmt::Display for ShapeError {
             }
             ShapeError::Shift(s) => write!(f, "shift {s} out of range"),
             ShapeError::Count(n) => write!(f, "argmax over {n} values (1 to 65,535)"),
+            ShapeError::Bounds => write!(f, "clamp bounds are NaN or out of order"),
+            ShapeError::NonFinite { index } => write!(f, "value {index} is NaN or infinite"),
         }
     }
 }
