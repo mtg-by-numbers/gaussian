@@ -114,7 +114,12 @@ pub mod fills {
         needs::X | operand_reg::AT_ROUTINE | relation::AT_ROUTINE | counters::AT_ROUTINE;
     /// A trigger's subject filter, as the event is seen (CR 603.2, 603.4).
     pub const TRIGGER: u16 = operand_read::AT_TRIGGER;
+    /// A static's program scope, as the layer walk tests a member (CR 611.3a).
+    pub const SCOPE: u16 = counters::AT_SCOPE;
 }
+
+/// The refusal of a counters atom at a site that does not count them.
+pub(crate) const COUNTER_SITE: &str = counters::SITE;
 
 /// A residual atom before placement: kind, comparison, constant.
 type RawAtom = (u8, u8, i16);

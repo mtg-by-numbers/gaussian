@@ -1,0 +1,46 @@
+# A static's affected set is whatever its text indicates as the game stands
+# (CR 611.3a): a real enchantment (Oracle id
+# 7fd06710-0721-4e3e-90ed-d0ccecb1919a) makes each creature its controller
+# controls with a +1/+1 counter on it a 4/4 with flying (and an Angel). A +1/+1 counter
+# put on a creature brings it in with nothing else changed, and the counter
+# removed takes it out again (CR 122.1, 613.1); an opponent's creature with a
+# counter is never in the set.
+scenario a-static-reaches-creatures-with-counters
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag counters layers oracle
+def "Gilded Summons" oracle 7fd06710-0721-4e3e-90ed-d0ccecb1919a
+def "Plain Myr" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p1 battlefield "Gilded Summons" as @summons
+card p1 battlefield "Plain Myr" as @mine
+card p2 battlefield "Plain Myr" as @theirs counter +1/+1 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @mine 2
+not-keyword @mine flying
+power @theirs 3
+not-keyword @theirs flying
+
+[actions]
+p1 op ADD_COUNTERS @mine +1/+1 1
+
+[expect]
+power @mine 5
+toughness @mine 5
+has-keyword @mine flying
+
+[actions]
+p1 op REMOVE_COUNTERS @mine +1/+1 1
+
+[expect]
+power @mine 2
+toughness @mine 1
+not-keyword @mine flying

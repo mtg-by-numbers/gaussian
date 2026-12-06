@@ -1,6 +1,6 @@
 //! The counters filter compiles (CR 122.1) to the `COUNTERS` atom where the
-//! engine counts counters (a target spec, a routine's operand) and refuses by
-//! name everywhere else: a trigger's subject, a cost, a static's scope. A
+//! engine counts counters (a target spec, a routine's operand, a static's
+//! scope) and refuses by name everywhere else: a trigger's subject, a cost. A
 //! routine that tests the count of an object that may have left refuses too:
 //! the last-known information holds no count (CR 122.2, 608.2h).
 
@@ -104,27 +104,47 @@ fn the_front_and_the_compiler_agree_on_ids() {
     }
 }
 
-/// A static's scope never reads a count: the layer walk does not re-test a
-/// member whose counters changed.
-#[test]
-fn a_static_scope_refuses() {
+/// A static over `filter`'s battlefield objects that makes `change`.
+fn static_over(filter: Filter, change: Change) -> Card {
     let scope = ObjSet::Zone {
         zone: Zone::Battlefield,
         players: None,
-        filter: counters(1, Cmp::Gt, 0),
+        filter,
     };
-    let card = Card {
+    Card {
         types: vec![CardType::Enchantment],
         abilities: vec![Ability::Static(StaticAbility {
             scope: Scope::Objects(scope),
-            changes: vec![Change::Pump {
-                power: Amount::Fixed(1),
-                toughness: Amount::Fixed(1),
-            }],
+            changes: vec![change],
             cond: None,
         })],
         ..Card::default()
+    }
+}
+
+/// A static's scope counts its members' counters (FILT-14, CR 611.3a, 122.1):
+/// the layer walk tests the program filter, and a counter put or removed is a
+/// `chars` slot input that walks the member again.
+#[test]
+fn a_static_scope_counts() {
+    let pump = Change::Pump {
+        power: Amount::Fixed(1),
+        toughness: Amount::Fixed(1),
     };
+    let card = static_over(counters(1, Cmp::Gt, 0), pump);
+    let row = layout::compile(&card, &Subtypes::default());
+    assert!(row.is_ok(), "{:?}", row.err());
+}
+
+/// "Loses all abilities" over creatures with counters refuses: an entering
+/// permanent is tested against it before it has counters (CR 614.12).
+#[test]
+fn a_lose_all_scope_refuses() {
+    let lose = Change::Cda(Box::new(gx_ir::cda::Cda {
+        change: gx_ir::cda::CdaChange::LoseAllAbilities,
+        cda: false,
+    }));
+    let card = static_over(counters(1, Cmp::Gt, 0), lose);
     let why = layout::compile(&card, &Subtypes::default()).err();
     assert_eq!(why.as_deref(), Some("engine:counter filter site"));
 }

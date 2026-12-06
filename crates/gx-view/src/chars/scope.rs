@@ -125,6 +125,11 @@ impl Cx<'_, '_> {
         }
         .to_u32();
         let mut c = super::candidate(self.prog, w, obj, f, Some(slot));
+        // CR 122.1: the member's counters, which its `COUNTERS` slot input
+        // re-walks it on (FILT-14).
+        if !gx_state::mutant::on("static-scope-counters-unread") {
+            super::fill_counters(&mut c, f, facts.counter_spill, Some(slot));
+        }
         if f.reads_defender() && !gx_state::mutant::on("static-attacked-seat-unseen") {
             // CR 508.1b: the seat the combat table says it attacks.
             c.defender = super::attacked::code(facts, o, you);

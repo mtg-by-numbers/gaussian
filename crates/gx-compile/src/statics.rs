@@ -304,10 +304,9 @@ fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         // The program filter reads the source's choice (CR 607.2).
         Filter::ChosenType | Filter::ChosenColour => return Err(atom("chosen")),
         Filter::AttackingPlayer(_) => return Err("engine:attacking player not built".into()),
-        // CR 122.1: a count of counters is read where an ability runs, not by the
-        // layer walk, which does not re-test a member whose counters changed
-        // (FILT-14 builds that); `program_scope` refuses it the same way.
-        Filter::Counters { .. } => return Err("engine:counter filter site".into()),
+        // CR 122.1, 611.3a: a count of counters is no walk test; the program
+        // scope counts them (`program_scope`, FILT-14).
+        Filter::Counters { .. } => return Err(atom("counters")),
         // CR 510.2 (M1S-7): the damage record is read where an ability runs, with
         // the source's seat mask; a static's affected set is read with none.
         Filter::DealtDamageToControllerBySource => {
@@ -349,14 +348,19 @@ fn no_part(c: &Change) -> Refusal {
 /// (CR 506.4) are served: `chars` walks a slot whose status alone moved while
 /// such a filter is live (`gx-view` `ce::head::special::STATUS_SCOPE`). The
 /// commander marker (CR 903.3) is written at setup and kept across a zone
-/// move, so it never moves without a walk either.
+/// move, so it never moves without a walk either, and a member's counters
+/// (CR 122.1) are a `chars` slot input.
 ///
 /// A power or toughness compare is a refusal only outside a rules-layer part:
 /// the rules layer applies after every other continuous effect (CR 613.11), so
 /// its scope reads the final values and nothing it does feeds back into them.
 /// `rules_only` is [`all_rules`] of the static's changes, decided by [`row`].
 fn program_scope(filter: &Filter, st: &Subtypes, rules_only: bool) -> Result<Scope, Refusal> {
-    let pf = crate::filter::compile(filter, Site::Other, st)?;
+    // CR 122.1: `chars` counts a member's counters as it tests the filter, and
+    // a counter put or removed dirties the slot's `COUNTERS`, a `chars` slot
+    // input, so the walk re-tests it (FILT-14). No static sets counters, so a
+    // scope that reads them is no layer dependency (CR 613.8).
+    let pf = crate::filter::compile_with(filter, Site::Other, st, crate::filter::fills::SCOPE)?;
     // CR 510.2: a scope is read with no seat mask, so a history atom would never hold.
     if pf.reads_mark() {
         return Err(HISTORY_IN_STATIC.into());
@@ -657,6 +661,12 @@ pub fn row_with(
             }
         };
         parts.push(PartRow { op, scope: sc });
+    }
+    // CR 614.12: an entering permanent is tested against a "loses all
+    // abilities" scope before it has counters (`gx-core`
+    // `act::entering::remove_all`), so that scope may not count them.
+    if sc.prog.is_some_and(|f| f.reads_counters()) && parts.iter().any(|p| p.op == Op::RemoveAll) {
+        return Err(crate::filter::COUNTER_SITE.into());
     }
     let (cond, arg) = cond_arg(s.cond.as_ref(), parts.is_empty(), tax_flags)?;
     let ascend = cond == cond::TEN_PERMANENTS && parts.is_empty();
