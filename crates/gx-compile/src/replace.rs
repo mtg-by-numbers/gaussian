@@ -18,7 +18,7 @@
 use crate::filter::{Refusal, Subtypes};
 use gx_ir::ability::Repl;
 use gx_ir::change::Change;
-use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet, Relation};
+use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
 use gx_ir::shield::CreatedShield;
 use gx_ir::statics::{Scope, StaticAbility};
 
@@ -172,32 +172,47 @@ pub const DIE: u16 = 1 << 1;
 /// Its event is a damage event of any recipient; the combat qualifier is the
 /// shield's `combat_only`, and the source clause is `sources`: creatures that
 /// are not `Spider` are `filter::NON_SUBTYPE_CREATURE` with the subtype id in
-/// the routine's argument, and no source clause is `filter::ANY`. Any other
+/// the routine's argument, no source clause is `filter::ANY`, and one of the
+/// spell's targets is `filter::SELF` (the row's recorded object). Any other
 /// source filter has no code in the table yet, so the shield refuses.
 pub fn created(x: &CreatedShield, st: &Subtypes) -> Result<ReplDef, Refusal> {
+    // CR 615.1, 611.2c: "damage target creature would deal": the row records
+    // the target as its object (`SHIELD`'s recipient operand), and the source
+    // clause is that object itself.
+    if matches!(&x.sources, Filter::SameObject(ObjRef::Target(_))) {
+        return Ok(ReplDef {
+            source: filter::SELF,
+            ..created_row(x.combat_only, 0)
+        });
+    }
     let source = match &x.sources {
         Filter::Any => 0,
         Filter::AllOf(parts) => not_subtype(parts, st)?,
         _ => return Err("engine:created shield sources".into()),
     };
     Ok(ReplDef {
-        kind: kind::DAMAGE_DEALT,
-        zq: 0,
-        qualifier: if x.combat_only {
-            qual::COMBAT
-        } else {
-            qual::ANY
-        },
-        class: class::OTHER,
-        flags: flags::PREVENTION,
-        routine: routine::code(routine::SHIELD, source),
-        affected: filter::ANY,
         source: if source == 0 {
             filter::ANY
         } else {
             filter::NON_SUBTYPE_CREATURE
         },
+        ..created_row(x.combat_only, source)
     })
+}
+
+/// The definition of a created damage shield with every source (`filter::ANY`);
+/// `arg` is the routine's 12-bit argument.
+fn created_row(combat_only: bool, arg: u16) -> ReplDef {
+    ReplDef {
+        kind: kind::DAMAGE_DEALT,
+        zq: 0,
+        qualifier: if combat_only { qual::COMBAT } else { qual::ANY },
+        class: class::OTHER,
+        flags: flags::PREVENTION,
+        routine: routine::code(routine::SHIELD, arg),
+        affected: filter::ANY,
+        source: filter::ANY,
+    }
 }
 
 /// Adds the definitions of the shields the body `b` creates, in instruction
