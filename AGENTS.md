@@ -219,6 +219,13 @@ A pull request that changes one of them needs the label `owner-ok`: `tools/ci/ow
 `owner-ok` step over the pull requests themselves (its own on a pull request, every entry of a merge group),
 naming each protected file it refuses, and the pins bot's `bot/pins` may change the derived pins only.
 
+A pull request that touches a path the gated bench rows read (the crates `gx-bench` builds, the generator's
+inputs and the layout and spec TOMLs; `python3 tools/ci/benched.py --list`) needs the label `benched=true`: the
+pull request set skips the bench, so `tools/ci/benched.py` fails the `benched` step of the `pr` check without
+it (`bot/pins` is exempt; the merge group and main run the bench itself). Run `tools/gate.sh --group bench` on
+the head, paste the rows over +0.1% (or "all <= +0.1%") into the pull request body, add the label and re-run
+the failed job; labels are read live.
+
 ## Signing
 
 Agents sign commits and PRs with a self-generated id such as `gx-a7f3` (four hex

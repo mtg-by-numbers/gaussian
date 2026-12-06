@@ -18,7 +18,7 @@ Where each directory of the repository lives, what calls it and whether it is st
 | `tools/bench` | Bench runner, regression gate, bench pages and charts; `perf_probe.py` and `hw.py` are run by hand only (`hw.py` is experiment #2794) | `tools/bench/regress.py` | live | area/bench |
 | `tools/build` | Bazel macros, the card-data repository rule and the data-listing test | `tools/build/oracle.bzl` | live | area/pipeline |
 | `tools/cards` | Links the pinned card-data release into a worktree; the card schema check | `tools/cards/fetch.sh` | live | area/front |
-| `tools/ci` | Pull request and merge group helpers: verdict, lanes, owner-ok, sharding, retry, culprit report, queue and lab verbs (the lab scripts are experiment #2792) | `tools/ci/verdict.py` | live | area/pipeline |
+| `tools/ci` | Pull request and merge group helpers: verdict, lanes, owner-ok, benched, sharding, retry, culprit report, queue and lab verbs (the lab scripts are experiment #2792) | `tools/ci/verdict.py` | live | area/pipeline |
 | `tools/coverage` | Coverage measurement and page, mutant reports | `tools/coverage/coverage.py` | live | area/pipeline |
 | `tools/decks` | Deck substitution for decks that name uncompiled cards | `tools/decks/subs.py` | live | area/bench |
 | `tools/docker` | Test that the demo image's files agree with their sources | `tools/docker/test_image.py` | live | area/pipeline |
