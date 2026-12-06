@@ -208,7 +208,7 @@ stubs! {
         ..def(
             super::DAMAGE_KIND,
             routine::code(routine::PREVENT, routine::ALL),
-            filter::YOU,
+            filter::YOUR_OBJECT,
         )
     }];
     /// "If a creature would be destroyed, exile it instead" (a qualifier
@@ -253,7 +253,7 @@ stubs! {
     /// cleanup batch that holds it waits on a choice, CR 616.1, 514.2).
     MAY_KEEP_DAMAGE = 0xFF0E, "Stub May Keep Damage" => [ReplDef {
         flags: flags::OPTIONAL,
-        ..def(K::ClearDamage, routine::code(routine::DROP, 0), filter::YOU)
+        ..def(K::ClearDamage, routine::code(routine::DROP, 0), filter::YOUR_OBJECT)
     }];
     /// "If a permanent would enter the battlefield, you may have it enter the
     /// battlefield instead" (optional; a batch holding an entering object

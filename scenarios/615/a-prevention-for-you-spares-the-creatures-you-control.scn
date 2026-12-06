@@ -1,0 +1,34 @@
+# "If a source would deal damage to you, prevent 2 of that damage": the
+# effect names the player, not the permanents the player controls. 3 damage
+# to p1's creature is dealt in full; 3 damage to p1 loses 2 to the prevention
+# (CR 615.1, 120.3).
+scenario a-prevention-for-you-spares-the-creatures-you-control
+cites 615.1 120.3
+source cr-rule 615.1
+seats 2
+format duel
+tag replace damage
+def "Tin Aegis" artifact replacement damage prevent 2 affected=controller
+def "Ash Urn" artifact
+
+[setup]
+card p1 battlefield "Tin Aegis" as @aegis
+card p1 battlefield "Test Creature" as @mine
+card p2 battlefield "Ash Urn" as @urn
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @urn @mine 3
+
+[expect]
+damage @mine 3
+
+[actions]
+p1 op DEAL_DAMAGE @urn p1 3
+
+[expect]
+damage @mine 3
+life p1 19

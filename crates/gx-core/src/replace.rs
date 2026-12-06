@@ -348,7 +348,7 @@ fn relation_ok(f: u16, itself: bool, seat: Option<u8>, you: Option<u8>) -> bool 
     match f {
         filter::ANY => true,
         filter::SELF => itself,
-        filter::YOU => seat.is_some() && seat == you,
+        filter::YOU | filter::YOUR_OBJECT => seat.is_some() && seat == you,
         filter::OPPONENT => seat.is_some() && you.is_some() && seat != you,
         _ => false,
     }
@@ -380,7 +380,7 @@ fn affected_ok<G: EmitStore + ?Sized>(
         // makes: it is "a permanent you control" as it enters (CR 614.1c).
         Affected::Obj(v) => (
             v == e.source,
-            controller_of(g, ch, v).or_else(|| entering::made_seat(g, staged, v)),
+            entering::obj_seat(g, ch, staged, ev, (v, e.affected_filter)),
         ),
         Affected::Created(s) => (false, Some(s)),
         Affected::Nothing => (false, None),
