@@ -199,7 +199,7 @@ impl ScenarioProgram {
         let mana_subs = mana::def_subtypes(defs).map_err(|e| (0, e))?;
         let mut ids = Ids::default();
         for (i, d) in defs.iter().enumerate() {
-            // Each routine band holds BAND_ROWS rows (REVIEW-328 F8).
+            // Each routine band holds BAND_ROWS rows.
             if i >= BAND_ROWS {
                 return Err((i, format!("a scenario has at most {BAND_ROWS} defs")));
             }

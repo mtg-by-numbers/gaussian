@@ -506,7 +506,7 @@ macro_rules! suite {
             }
 
             /// 613.1f, 614.4: a permanent that lost all its abilities offers no
-            /// replacement effect (REVIEW-main F8).
+            /// replacement effect.
             #[test]
             fn lost_abilities_offer_no_replacement() {
                 use gx_view::repl_index::{self, stub};
@@ -532,7 +532,7 @@ macro_rules! suite {
             }
 
             /// 708.2a: a face-down permanent has no printed abilities, so a face-down
-            /// lord's static does not apply (REVIEW-main F13).
+            /// lord's static does not apply.
             #[test]
             fn face_down_statics_do_not_apply() {
                 let mut g = Box::new(St::EMPTY);
@@ -618,7 +618,7 @@ macro_rules! suite {
                 assert_ne!(copy_val::face(e.copy) & copy_val::PROFILE, 0);
             }
 
-            /// CR 707.2, 702.16a (AUDIT-w5 W5-12, REVIEW-main-c078104 F29): a
+            /// CR 707.2, 702.16a (AUDIT-w5 W5-12): a
             /// copy in sublayer 1a copies the protection quality with the
             /// keyword; a copy of a creature with protection from white has it.
             #[test]

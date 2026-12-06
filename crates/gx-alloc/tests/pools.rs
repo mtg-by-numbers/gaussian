@@ -160,7 +160,7 @@ fn ring_allocates_once_and_counts_stalls() {
 
     // A writer on a full ring blocks until the consumer drains: one stall.
     // The consumer waits until the writer has counted its stall, so the
-    // count is exactly one (REVIEW-neon F14).
+    // count is exactly one.
     std::thread::scope(|s| {
         s.spawn(|| ring.push(9));
         while ring.stalls() == 0 {

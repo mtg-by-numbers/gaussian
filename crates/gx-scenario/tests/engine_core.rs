@@ -1,8 +1,7 @@
 //! `CoreEngine`, the scenario engine over gaussian's store and `exec`: each
 //! test runs a small scenario and checks the outcome, and where the outcome
 //! alone cannot tell, the store through `CoreEngine::inspect`
-//! (docs/hld/16-scenarios.md, "gaussian implements `Engine`"; REVIEW-219
-//! F6, F7, F14 to F17, F20; AUDIT-w3 W3-15). The engine arms the checking
+//! (docs/hld/16-scenarios.md, "gaussian implements `Engine`"; AUDIT-w3 W3-15). The engine arms the checking
 //! allocator around every `emit` and `exec` and refuses an action that
 //! allocates, so a `Pass` here also proves zero allocations in core code.
 
@@ -95,7 +94,7 @@ fn a_shuffle_result_is_for_its_own_seat() {
     assert_eq!(o, Outcome::Pass);
 }
 
-/// F14, REVIEW-228 F17: a cause word fills the op's cause slot and reaches
+/// A cause word fills the op's cause slot and reaches
 /// the event (CR 701.8: a destroy is its own cause); an unknown word fails.
 #[test]
 fn an_op_takes_its_cause_word() {

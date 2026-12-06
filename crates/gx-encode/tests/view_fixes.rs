@@ -1,8 +1,8 @@
 //! The seat view and `rows/1` on hand-built stores (no card data): a reused
-//! buffer encodes as a fresh one (REVIEW-fable-tools E1), another seat's
-//! decision is refused (E2), and a `CHOOSE` operand that names an object
+//! buffer encodes as a fresh one, another seat's
+//! decision is refused, and a `CHOOSE` operand that names an object
 //! leaves the view as a list position, read by the posing frame's
-//! convention (E3: the legend choice, CR 704.5j; E4: an activation's cost
+//! convention (the legend choice, CR 704.5j; an activation's cost
 //! choice, CR 602.2b, 601.2h).
 
 gx_alloc::install!();
@@ -100,7 +100,7 @@ fn encode(e: &Rows1, v: &SeatView<'_>, cells: &mut [i32], rows: &mut [u16]) {
     r.expect("encodes");
 }
 
-/// E1: one position encodes to the same bytes whatever the buffer held
+/// One position encodes to the same bytes whatever the buffer held
 /// before: a larger position encoded first leaves no row behind (22 "The
 /// contract": cells past a block's count are 0).
 #[test]
@@ -127,7 +127,7 @@ fn a_reused_buffer_encodes_as_a_fresh_one() {
     assert!(cells == fresh, "the reused buffer differs from a fresh one");
 }
 
-/// E2: a seat's encoding never holds another seat's legal list: seat 1
+/// A seat's encoding never holds another seat's legal list: seat 1
 /// has priority with three castable cards in its hand; seat 0's view
 /// refuses the decision and writes no option row.
 #[test]
@@ -166,7 +166,7 @@ fn position_of(w: &mut World, seat: u8, slot: u16) -> u16 {
     slots.iter().position(|&c| c == 100 + slot).expect("listed") as u16
 }
 
-/// E3: the legend choice lists `CHOOSE | OBJECT_BASE + slot` (gx-core
+/// The legend choice lists `CHOOSE | OBJECT_BASE + slot` (gx-core
 /// `control/sba.rs` `enumerate`) under `Topic::StateBased`: each action
 /// names its permanent by list position, and no number leaves the view.
 /// The 903.9a offer under the same frame and topic is a plain 0 or 1.
@@ -233,7 +233,7 @@ fn a_legend_choice_names_listed_objects_never_a_slot() {
     );
 }
 
-/// E4: both an activation's cost choice (`control/activate/costs.rs`
+/// Both an activation's cost choice (`control/activate/costs.rs`
 /// `SLOT_BASE`, `enumerate`) and a `Choose` frame's permanent choice
 /// (`control/choose.rs` `enumerate`) list `CHOOSE | OBJECT_BASE + slot`
 /// under `Topic::Permanent` (#642 option A). Each names the right object.

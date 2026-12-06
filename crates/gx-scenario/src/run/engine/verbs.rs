@@ -81,7 +81,7 @@ fn int_of(a: Option<&Arg>, what: &str) -> Result<u32, Refusal> {
 }
 
 /// An `ability N` or `pay @h N` index as the operand's byte; a larger one
-/// is refused, never wrapped (REVIEW-328 F19).
+/// is refused, never wrapped.
 fn ability_index(i: u32) -> Result<u8, Refusal> {
     u8::try_from(i).map_err(|_| refused(format!("ability {i}: 0 to 255")))
 }

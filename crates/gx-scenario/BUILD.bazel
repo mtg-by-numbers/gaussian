@@ -93,7 +93,7 @@ rust_test(
     ],
 )
 
-# The trigger and face scenarios and their mutations (REVIEW-main-f7b03ba F2, F4).
+# The trigger and face scenarios and their mutations.
 rust_test(
     name = "trig_faces",
     srcs = ["corpus/trig_faces.rs"],

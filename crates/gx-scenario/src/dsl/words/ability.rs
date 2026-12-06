@@ -351,7 +351,7 @@ pub(in crate::dsl) fn filter_words(line: u32, s: &str) -> Result<FilterWords, Pr
 }
 
 /// Objects one cost part may choose, and cost parts one ability may have:
-/// the Activate frame counts both in a 4-bit field (REVIEW-328 F4).
+/// the Activate frame counts both in a 4-bit field.
 pub const MAX_COST: usize = 15;
 
 /// The ability the last ability word opened, if any.
@@ -474,7 +474,7 @@ fn adds(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     if !is_mana(m) {
         return err(line, format!("bad mana word {m:?}"));
     }
-    // The open routine's, as `cost` and `target` (REVIEW-328 F20).
+    // The open routine's, as `cost` and `target`.
     let Some(a) = (match d.last {
         Owner::Activated(i) => d.activated.get_mut(i),
         _ => None,
@@ -596,8 +596,7 @@ pub(super) fn where_(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 
 /// Whether one filter's `where` words fit it (02 "Filter form"): at most
 /// one context patch word, and at most `MAX_ATOMS` residual atoms, one
-/// kept free on an ability's target, where `SourceNeverTarget` adds one
-/// (REVIEW-328 F5).
+/// kept free on an ability's target, where `SourceNeverTarget` adds one.
 fn fits<'a>(wheres: impl Iterator<Item = &'a Where>, spare: usize) -> Result<(), String> {
     let (mut patches, mut atoms) = (0, 0);
     for w in wheres {
@@ -638,7 +637,7 @@ fn aim_fits(
 }
 
 /// At most four targets per ability (02 "Subtypes in faces and filters"),
-/// at most [`MAX_COST`] cost parts per activated ability (REVIEW-328 F4),
+/// at most [`MAX_COST`] cost parts per activated ability,
 /// and every filter fits its words (`fits`).
 pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
     let many = d.activated.iter().any(|a| a.aim.targets.len() > 4)

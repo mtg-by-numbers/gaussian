@@ -1,4 +1,4 @@
-//! Which face's abilities a permanent has (REVIEW-main-f7b03ba F4): a copy
+//! Which face's abilities a permanent has: a copy
 //! has its copiable values' activated and triggered abilities (CR 707.2,
 //! 613.2a), a face-down permanent has none (708.2a), and a copy effect that
 //! begins or ends relinks the trigger index for that slot alone (08

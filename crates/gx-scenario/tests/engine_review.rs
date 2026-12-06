@@ -1,5 +1,5 @@
-//! `CoreEngine` after the scenario engine's review (REVIEW-228 F5, F6, F10,
-//! F11, F12; docs/hld/16-scenarios.md "The run loop", "gaussian implements
+//! `CoreEngine` after the scenario engine's review (docs/hld/16-scenarios.md
+//! "The run loop", "gaussian implements
 //! `Engine`"; D6 rollback, D20 physical fields).
 
 gx_alloc::install!();
@@ -87,7 +87,7 @@ fn an_empty_library_shuffles_without_a_result() {
     assert_eq!(o, Outcome::Pass);
 }
 
-/// A `start game` duel (REVIEW-main F11, F23): starting life is set once,
+/// A `start game` duel: starting life is set once,
 /// 20 from the Standard row that `duel` names (CR 103.4, 119.1), not gained;
 /// a handle bound at the start still resolves after the deal's shuffle; and
 /// an unknown format is refused rather than read as Commander.

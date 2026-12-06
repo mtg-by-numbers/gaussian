@@ -223,8 +223,8 @@ fn export_allocates_nothing() {
     );
 }
 
-/// W3-5, REVIEW-220 F1: a restore after a wrap never lowers `oldest`, so the
-/// slots the rolled-back rows overwrote are not read as history; F7: an
+/// A restore after a wrap never lowers `oldest`, so the
+/// slots the rolled-back rows overwrote are not read as history; an
 /// export from past the tail is refused.
 #[test]
 fn restore_after_a_wrap_keeps_the_window() {

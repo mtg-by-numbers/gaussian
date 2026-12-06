@@ -80,8 +80,8 @@ pub struct ScenarioTape {
     /// The `ShuffleSkipped` mutation: the deal reads no shuffle result.
     pub(super) skip_shuffles: bool,
     /// While the opening deal runs: the seat whose library the next
-    /// shuffle is (the deal shuffles every seat's in seat order, CR 103.3;
-    /// REVIEW-main F25). A mulligan's shuffle is its seat's (`asker`).
+    /// shuffle is (the deal shuffles every seat's in seat order, CR 103.3).
+    /// A mulligan's shuffle is its seat's (`asker`).
     pub(super) deal_next: Option<u8>,
 }
 
@@ -137,7 +137,7 @@ impl ChanceSource for ScenarioTape {
 
     fn shuffle(&mut self, order: &mut [u16]) -> Result<(), ChanceError> {
         // An empty library has one order: nothing random is read, and 16's
-        // grammar has no empty `tape shuffle` (REVIEW-228 F12).
+        // grammar has no empty `tape shuffle`.
         let want = self.deal_next.or(self.asker);
         if let Some(s) = self.deal_next {
             self.deal_next = Some(s.saturating_add(1));

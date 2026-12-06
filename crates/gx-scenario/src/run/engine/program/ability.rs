@@ -29,7 +29,7 @@ pub(super) struct TriggerRow {
     /// Its targets (CR 115.1d, 603.3d) and constant pool.
     pub(super) targets: Vec<Target>,
     pub(super) consts: Vec<u32>,
-    /// The routine's `regs` byte, its set registers included (REVIEW-328 F11).
+    /// The routine's `regs` byte, its set registers included.
     pub(super) regs: u8,
 }
 
@@ -52,7 +52,7 @@ impl Default for TriggerRow {
 }
 
 /// Rows per routine band: each band holds `BAND_ROWS * ABILITIES` routine
-/// ids, so the bands never meet (REVIEW-328 F8).
+/// ids, so the bands never meet.
 pub(super) const BAND_ROWS: usize = 1024;
 
 /// Routine ids of triggered abilities: `TRIGGER_ROUTINES + row * 8 + i`,

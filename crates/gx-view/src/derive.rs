@@ -201,7 +201,7 @@ pub struct Facts<'a> {
     pub n: usize,
     /// Seats in this game (13-seat-header byte 0, set by `GameSetup`; N
     /// while it is 0). Seats from here to N are unused and never lose
-    /// (CR 704.5a reads players, REVIEW-main F5).
+    /// (CR 704.5a reads players).
     pub n_seats: usize,
     /// The seat records.
     pub seats: &'a [Seat],

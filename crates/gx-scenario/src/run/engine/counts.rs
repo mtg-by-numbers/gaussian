@@ -4,7 +4,7 @@
 //! It keeps the kind of every row in a ring as well as the counts, so a
 //! rollback to an undo mark (CR 734.1: an illegal cast or activation is
 //! undone) takes its rows back out of the counts: `events KIND N` counts
-//! only the events the game kept (REVIEW-228 F6).
+//! only the events the game kept.
 
 use gx_state::event::Event;
 use gx_state::journal::{FullLog, FullLogError, FullMark};

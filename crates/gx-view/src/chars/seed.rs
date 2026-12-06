@@ -15,7 +15,7 @@ mod reached;
 use reached::reached;
 
 /// Whether an affected object of a `ce` scope that is not a filter has a
-/// dirty input: a locked set's members (611.2c; REVIEW-main F13: a set id is
+/// dirty input: a locked set's members (611.2c; a set id is
 /// not a slot index) or the one object an ObjRef scope names.
 fn scope_dirty(
     f: &Facts<'_>,

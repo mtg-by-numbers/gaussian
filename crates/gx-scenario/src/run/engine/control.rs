@@ -172,7 +172,7 @@ impl<G: Layout> Game<G> {
 
     /// A target handle's code operand: its slot + 16, as `cast`'s. The
     /// handle follows its card only to the stack or exile (`slot_of`; 16
-    /// "Handles", REVIEW-328 F7); a card that died or moved elsewhere is
+    /// "Handles"); a card that died or moved elsewhere is
     /// a new object, and a target naming it is refused (CR 400.7).
     fn target_slot(&mut self, h: &str) -> Result<u32, Refusal> {
         self.slot_of(h).map(|s| s + 16)

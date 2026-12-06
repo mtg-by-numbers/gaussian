@@ -292,7 +292,7 @@ impl<'c> Game<'c> {
         let i = match d.kind {
             DecisionKind::Mulligan => find(class::KEEP),
             // Activations too, so cost and target choices of abilities are
-            // sampled (REVIEW-fable-tools E6).
+            // sampled.
             DecisionKind::Priority => find(class::SPECIAL).or_else(|| match self.rng.below(4) {
                 0 | 1 => pick(&mut self.rng, class::CAST),
                 2 => pick(&mut self.rng, class::ACTIVATE),
@@ -670,7 +670,7 @@ fn a_plugin_resolves_through_a_handed_registry() {
 }
 
 /// The hidden-information check reaches an object in a zone the viewer
-/// lists whose identity it does not know (REVIEW-fable-tools E5): a card in
+/// lists whose identity it does not know: a card in
 /// another seat's graveyard, its known mask narrowed to its owner as
 /// `TurnFaceDown` narrows it, stands in for a face-down exiled card (CR
 /// 406.3, 708.2). The kit swaps its identity with its owner's other hidden

@@ -1,4 +1,4 @@
-//! The trigger and face fixes after REVIEW-main-f7b03ba (F2, F4): each
+//! The trigger and face fixes: each
 //! scenario runs through `CoreEngine`, whose every engine call is made with
 //! the checking allocator armed (an allocation refuses the action), and
 //! fails on the mutation that breaks its rule.

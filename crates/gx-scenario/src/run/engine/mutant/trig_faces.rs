@@ -1,4 +1,4 @@
-//! Trigger and face mutations (REVIEW-main-f7b03ba F2, F4): the card
+//! Trigger and face mutations: the card
 //! table read wrongly. Face-down and back-face abilities are proven by
 //! `FaceDownShown` and `FacesIgnored`, whose scenarios now also cite the
 //! ability rules (708.2a, 712.6d).

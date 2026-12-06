@@ -267,7 +267,7 @@ pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             On::Tapped => (EventKind::Tap, 0),
             // 601.2i: a spell becomes cast at `CastCommitted`, once its
             // targets, X and costs exist; a rolled-back proposal or a copy put
-            // on the stack (707.10) emits none (REVIEW-main F2).
+            // on the stack (707.10) emits none.
             On::Cast => (EventKind::CastCommitted, 0),
             On::Draw => (EventKind::Draw, 0),
             On::GainLife => (EventKind::GainLife, 0),

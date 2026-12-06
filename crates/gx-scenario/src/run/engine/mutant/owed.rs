@@ -61,7 +61,7 @@ group! {
     /// `608/a-creature-spell-with-no-effect-enters.scn`, covers a routine of
     /// `RET` alone (a `def` with a `cost` always compiles one); the
     /// routine-less stub (`compiled = false`) is covered by
-    /// `crates/gx-core/tests/cast_resolve.rs` (REVIEW-329 F7).
+    /// `crates/gx-core/tests/cast_resolve.rs`.
     StubSpellStays,
 }
 

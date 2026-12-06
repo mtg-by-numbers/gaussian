@@ -1,5 +1,5 @@
 //! `gx-scenario::run::files`: running the corpus's files and the mutation
-//! check over their results ([`prove`], REVIEW-228 F4).
+//! check over their results ([`prove`]).
 
 use super::*;
 
@@ -22,7 +22,7 @@ fn stem(r: &RunResult) -> &str {
         .unwrap_or(&r.name)
 }
 
-/// The mutation check over the real engine's results (REVIEW-228 F4, #807):
+/// The mutation check over the real engine's results (#807):
 /// [`prove_by`] over every [`engine::Mutation`] (rule-wide and claim-scoped),
 /// each run on a fresh [`CoreEngine::mutant`]. A mutant that panics counts as
 /// [`Failure::Panic`].
@@ -38,7 +38,7 @@ pub fn prove(root: &Path, pin: &Pin, good: Vec<RunResult>) -> Vec<RunResult> {
     })
 }
 
-/// The mutation check (REVIEW-228 F4, #807): a passing scenario proves a
+/// The mutation check (#807): a passing scenario proves a
 /// cited id X only when some mutant whose row names X makes that scenario
 /// fail on an `[expect]` fact (`kill` returns [`Failure::Expectation`]). A
 /// rule-wide row (`mutants`) is tried on every passing scenario that cites

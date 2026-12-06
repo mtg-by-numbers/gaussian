@@ -1,11 +1,11 @@
-//! The REVIEW-230 fixes to the layer work, each reproduced first: `CeAdd`
-//! keeps to its write-set (F1, 613.7b), `chars` reads `CONTROL_SINCE` (F2),
-//! an entry's members are decided before it applies (F3, 613.6), signature
-//! status and colour summary bits (F5, F6; 105.2, 113.1, 707.10a), the
-//! multi-part capacity stall (F7), `is_fresh` over the closure (F8), the
-//! copy flag (F9), `other` against the source's incarnation (F10, 400.7),
-//! the `ce` checksum over records (F12), full refreshes from zero (F13),
-//! locked-set rollback (F14, 611.2c, D6) and phasing (F16, 702.26b).
+//! The fixes to the layer work, each reproduced first: `CeAdd`
+//! keeps to its write-set (613.7b), `chars` reads `CONTROL_SINCE`,
+//! an entry's members are decided before it applies (613.6), signature
+//! status and colour summary bits (105.2, 113.1, 707.10a), the
+//! multi-part capacity stall, `is_fresh` over the closure, the
+//! copy flag, `other` against the source's incarnation (400.7),
+//! the `ce` checksum over records, full refreshes from zero,
+//! locked-set rollback (611.2c, D6) and phasing (702.26b).
 //! Every test arms the checking allocator and asserts 0 allocations.
 
 gx_alloc::install!();
@@ -599,7 +599,7 @@ macro_rules! suite {
                 assert_eq!(armed.disarm(), 0);
             }
 
-            /// REVIEW-main F13 (CR 611.2c, 613.1b): a locked-set control effect
+            /// CR 611.2c, 613.1b: a locked-set control effect
             /// widens R to every slot when one of its members has a dirty input,
             /// and a dirty slot whose index equals the set id does not. Failed
             /// before: the set id was read as a slot index.
@@ -637,7 +637,7 @@ macro_rules! suite {
                 assert_eq!(armed.disarm(), 0);
             }
 
-            /// REVIEW-main F14 (CR 613.3, 613.7c): a keyword counter placed after a
+            /// CR 613.3, 613.7c: a keyword counter placed after a
             /// "loses all abilities" effect still grants its keyword, though a
             /// layer-6 characteristic-defining ability with a later timestamp sorts
             /// first; a counter stamped `u32::MAX` counts too. Failed before: the CDA
