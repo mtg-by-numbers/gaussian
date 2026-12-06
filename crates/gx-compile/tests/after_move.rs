@@ -339,12 +339,11 @@ fn a_set_shuffled_into_a_library_shuffles_it_once_after_the_loop() {
     );
 }
 
-/// A shuffle draws against the library as it is, so a shuffled move that is
-/// one arm of a simultaneous union batch (the source and a graveyard, CR
-/// 608.2f) refuses by name instead of shuffling before the batch's moves
-/// are written.
+/// A shuffled move that is one arm of a simultaneous union batch (the source
+/// and a graveyard, CR 608.2f, 701.24a) keeps the moves inside `BATCH_OPEN`..
+/// `BATCH_CLOSE` and defers each `SHUFFLE` until after `BATCH_CLOSE`.
 #[test]
-fn a_shuffled_move_inside_a_batch_refuses() {
+fn a_shuffled_move_inside_a_batch_defers_shuffle_past_close() {
     let yard = ObjSet::Zone {
         zone: Zone::Graveyard,
         players: Some(PlayerSet::One(PlayerRef::You)),
@@ -358,10 +357,33 @@ fn a_shuffled_move_inside_a_batch_refuses() {
         ],
         otherwise: Vec::new(),
     };
-    let e = compile(vec![batch]);
-    assert_eq!(
-        e.err().as_deref(),
-        Some("engine:shuffle inside a simultaneous batch")
+    let c = compile(vec![batch]).expect("compiles");
+    let ops: Vec<Opcode> = c
+        .ops
+        .iter()
+        .map(|o| gx_prog::op::Instr::decode(*o).expect("valid op").op)
+        .collect();
+    let open = ops
+        .iter()
+        .position(|&o| o == Opcode::BatchOpen)
+        .expect("BATCH_OPEN");
+    let close = ops
+        .iter()
+        .position(|&o| o == Opcode::BatchClose)
+        .expect("BATCH_CLOSE");
+    assert!(
+        ops.iter()
+            .enumerate()
+            .filter(|(_, o)| **o == Opcode::Move)
+            .all(|(i, _)| open < i && i < close),
+        "moves inside batch: {ops:?}"
+    );
+    assert!(
+        ops.iter()
+            .enumerate()
+            .filter(|(_, o)| **o == Opcode::Shuffle)
+            .all(|(i, _)| i > close),
+        "shuffles after BATCH_CLOSE: {ops:?}"
     );
 }
 

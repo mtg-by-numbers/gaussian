@@ -154,7 +154,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::AuraAttachesAnywhere, &["701.3b", "702.5", "702.5a"]),
     (M::LethalDamageSurvives, &["701.8b"]),
     (M::MilledCardLost, &["701.17c"]),
-    (M::ShuffleIgnored, &["701.24", "701.24a"]),
     (M::FightLeavesNoDamage, &["701.14", "701.14a", "701.14c"]),
     (M::FightZeroPowerDeals, &["701.14d"]),
     (M::FightDepartedDeals, &["701.14b"]),
@@ -189,6 +188,13 @@ pub const ALL: &[(M, &[&str])] = &[
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    // The hook intercepts only a scenario-level `op SHUFFLE`; a real card's
+    // batched shuffle is compiled (`cr_compile_b` `BatchedShuffleDropped`).
+    (
+        M::ShuffleIgnored,
+        &["701.24", "701.24a"],
+        &["shuffle-randomizes-the-library"],
+    ),
     // The hook rewrites only a hand-written explore routine; a real explore
     // card's routine is compiled (`cr_compile_r8` `ExploreLandCounted`).
     (
