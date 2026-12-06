@@ -481,6 +481,11 @@ func (pr *canonProjector) project(d *canonDeal, g *state.Game) xcanon.Projection
 		Priority: uint8(g.Priority),
 		Seats:    pr.seats,
 	}
+	if g.Over {
+		// At game over nobody holds priority (CR 104.2a, 104.3a): the
+		// projection names the active seat (gx-oracle canon, "Projection").
+		p.Priority = p.Active
+	}
 	var base [xcanon.MaxSeats + 1]int
 	for q := 0; q < n && q < xcanon.MaxSeats; q++ {
 		base[q+1] = base[q] + len(g.Players[q].Commanders)

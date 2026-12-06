@@ -1,6 +1,7 @@
 //! `gx-scenario::run::engine::mutant::cr_compile_r8`: wrong lowerings for the
 //! rules chunk r8 (CR 719.1), the rules chunk r24 (echo, CR 702.30a) and
-//! the rules sub-orch run 31 (rebound, CR 702.88a). A
+//! the rules sub-orch run 31 (rebound, CR 702.88a) and run 37 (explore, CR
+//! 701.44a). A
 //! variant is a one-line wrong branch in `gx-front` or `gx-compile` behind
 //! `toggle::on("name")`, turned on while the scenario's `oracle` card table
 //! is built ([`toggle`] names it).
@@ -21,6 +22,12 @@ group! {
     /// A rebound face compiles without rebound, so the spell resolves into
     /// its owner's graveyard (wrong, CR 702.88a).
     ReboundNotCompiled,
+    /// Explore puts the +1/+1 counter on the permanent when it reveals a land
+    /// too (wrong, CR 701.44a).
+    ExploreLandCounted,
+    /// Explore never puts a revealed nonland card into the graveyard, even
+    /// when its controller says yes (wrong, CR 701.44a).
+    ExploreNeverBins,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to its scenario.
@@ -52,6 +59,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-rebound-spell-not-cast-stays-in-exile",
         ],
     ),
+    (
+        M::ExploreLandCounted,
+        &["701.44", "701.44a"],
+        &["a-real-explore-puts-a-revealed-land-into-the-hand"],
+    ),
+    (
+        M::ExploreNeverBins,
+        &["701.44a"],
+        &["a-real-explore-of-a-nonland-gives-a-counter-and-may-bin-it"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -60,6 +77,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EchoSacrificeDropped, "gx-front::lower::mech::kw2::echo"),
     (M::EchoEntryFlagDropped, "gx-compile::enter"),
     (M::ReboundNotCompiled, "gx-compile::mech"),
+    (M::ExploreLandCounted, "gx-compile::routine::seam::explore"),
+    (M::ExploreNeverBins, "gx-compile::routine::seam::explore"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -70,5 +89,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::EchoSacrificeDropped => "echo-sacrifice-dropped",
         M::EchoEntryFlagDropped => "echo-entry-flag-dropped",
         M::ReboundNotCompiled => "rebound-not-compiled",
+        M::ExploreLandCounted => "explore-land-gets-counter",
+        M::ExploreNeverBins => "explore-never-bins",
     }
 }

@@ -22,6 +22,10 @@ func (c *canonGame) unencodable(format string, args ...any) {
 func (c *canonGame) handle(d *decision.Decision) {
 	switch d.Kind {
 	case decision.KPriority:
+		if c.shapeStep(d) {
+			return
+		}
+		c.addShapeCasts(d)
 		c.priority(d)
 	case decision.KAttackers:
 		c.attackers(d)
@@ -46,16 +50,21 @@ func (c *canonGame) handle(d *decision.Decision) {
 			return xcanon.Pack(xcanon.ActTarget, 0, c.ref(o.Obj), 0, c.ownerFlags(o.Obj)), true
 		})
 	case decision.KModes:
+		if wardElection(d) {
+			c.unlessModes(d)
+			return
+		}
 		c.payBeginUnless(d)
 		c.pickList(d, func(i int) (uint64, bool) {
 			o := &d.Options[i]
 			if o.Kind == "discard" {
 				return xcanon.Pack(xcanon.ActPick, c.ref(o.Obj), 0, 0, c.ownerFlags(o.Obj)), true
 			}
-			if o.Index < 0 || o.Index > 0xFFFF {
+			x := modeOrdinal(d, o)
+			if x < 0 || x > 0xFFFF {
 				return 0, false
 			}
-			return xcanon.Pack(xcanon.ActMode, 0, 0, uint16(o.Index), 0), true
+			return xcanon.Pack(xcanon.ActMode, 0, 0, uint16(x), 0), true
 		})
 	case decision.KChoose:
 		c.choosing(d)
@@ -139,6 +148,8 @@ func (c *canonGame) choosing(d *decision.Decision) {
 			}
 			return xcanon.Pack(xcanon.ActMode, 0, 0, uint16(o.Index), 0), true
 		})
+	case "altaddcost":
+		c.altAddCost(d)
 	case "x":
 		c.pickList(d, func(i int) (uint64, bool) {
 			a := d.Options[i].Amount
@@ -931,6 +942,9 @@ func (c *canonGame) priority(d *decision.Decision) {
 			pa := &d.PaymentActions[ch.aux]
 			c.ctxAct, c.ctxSrc = xcanon.ActCast, pa.Cast.Object
 			if c.payMin {
+				if c.shapeBegin(d, pa) {
+					return
+				}
 				// announce-then-pay: the engine poses the CR 601.2g window and
 				// payMinWindow answers it with the canonical-minimum set.
 				c.payPlan = nil
