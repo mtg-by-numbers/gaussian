@@ -327,6 +327,7 @@ fn search_settings_reach_the_search_config() {
     let want = Search {
         strategy: Strategy::Flat,
         walk: Walk::Hbot,
+        eval: Default::default(),
         config: Config {
             sims: 16,
             worlds: 4,
@@ -355,6 +356,7 @@ fn search_gap_stop_off_is_labelled() {
     let want = Search {
         strategy: Strategy::Tree,
         walk: Walk::Hbot,
+        eval: Default::default(),
         config: Config {
             stop_early: false,
             ..Config::DEFAULT
@@ -373,6 +375,7 @@ fn search_diverge_siblings_off_is_labelled() {
     let want = Search {
         strategy: Strategy::Tree,
         walk: Walk::Hbot,
+        eval: Default::default(),
         config: Config {
             diverge_siblings: false,
             ..Config::DEFAULT
@@ -400,6 +403,7 @@ fn search_leaf_settle_is_labelled() {
     let want = Search {
         strategy: Strategy::Tree,
         walk: Walk::Hbot,
+        eval: Default::default(),
         config: Config {
             leaf_settle: Settle::None,
             ..Config::DEFAULT
@@ -420,6 +424,7 @@ fn search_prior_widening_is_labelled() {
     let want = Search {
         strategy: Strategy::Tree,
         walk: Walk::Hbot,
+        eval: Default::default(),
         config: Config {
             prior_top_k: 2,
             widen_visits: 16,

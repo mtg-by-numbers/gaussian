@@ -44,8 +44,8 @@
 //!   and the default is main (`tree/pay.rs`);
 //! - (t) the tree walks with `hbot` and its card facts: same `Outcome` twice,
 //!   allocation-free once sized, no failed simulation (`tree/walk_policy.rs`);
-//! - (u) the default evaluator (`gx_search::eval`) is the played leaf bit for
-//!   bit (`tree/leaf_mix.rs`).
+//! - (u) the evaluator of `Leaf::Mix` is the played leaf bit for bit, and a
+//!   search under it is the search under `Leaf::Played` (`tree/leaf_mix.rs`).
 //!
 //! Opponent narrowing and `skip_pass` are in their own target,
 //! `tests/tree_opts.rs`, so neither target passes the test-time gate.

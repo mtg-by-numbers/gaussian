@@ -189,7 +189,8 @@ never mixes rows of different settings.
 `gx_search::seat::keys`, which the run file's parser reads `[[seat]]`, `[seat.search]`,
 `[seat.eval]` and `[seat_defaults]` through, as the pair grammar and the hosted seat read theirs. The roles, the evaluator and the layers above the
 seat are reserved (the default accepted, anything else refused with `file:line` and "not built
-yet"); `preset` and `lists = "exact"` are built. The rest is built one change at a time, each
+yet"); `preset`, `lists = "exact"` and the evaluator's `leaf`, `signals`, `weights`, `mixer` and
+`normalise` are built. The rest is built one change at a time, each
 key with today's behaviour as its default, so no row moves when a key lands.
 
 | Key | Table | Values | Default | Built |
@@ -199,9 +200,11 @@ key with today's behaviour as its default, so no row moves when a key lands.
 | `settle_policy` | `[[seat]]` | `"walk"`: the walk policies | `"walk"` | reserved |
 | `preset` | `[[seat]]` | `"fast"`: `sims = 25`; `[seat.search]` keys override it | none | built |
 | `lists` | `[[seat]]` | what the seat knows of each opponent's list: `"exact"` (today's worlds, a precon-style game) or `"inferred"` | `"exact"` | built (`"exact"` only) |
-| `leaf` | `[seat.eval]` | `"played"`: the weight-row leaf of `leaf_weights` | `"played"` | reserved |
-| `mixer` | `[seat.eval]` | `"fixed"`: one weight row | `"fixed"` | reserved |
-| `normalise` | `[seat.eval]` | `"shares"`: shares of the pot | `"shares"` | reserved |
+| `leaf` | `[seat.eval]` | `"played"`: the weight-row leaf of `leaf_weights`; `"mix"`: the evaluator the other `[seat.eval]` keys write (`gx_search::eval`), its signals read through the searching seat's view of the world. With every `[seat.eval]` key at its default, `"mix"` is `"played"` bit for bit. `"mix"` refuses a `leaf_weights` row other than the default, and the other `[seat.eval]` keys are refused off their defaults unless `leaf = "mix"`. The label part is `leaf=mix`, then `eval=` and the evaluator's 16-digit hash when its spec is not the default | `"played"` | built |
+| `signals` | `[seat.eval]` | the signals `"mix"` reads, each once: `"life"`, `"hand"`, `"permanents"`, `"stats"` (power plus toughness), `"commander"` (commander damage), `"stack"` (spell cards on the stack); a list of names, or one string of names joined by commas | every signal, in that order | built |
+| `weights` | `[seat.eval]` | one integer in -999..=999 per listed signal, in the order of `signals`; left out, each signal's own weight (`1, 2, 3, 1, -2, 0` in the order above) | `[1, 2, 3, 1, -2, 0]` | built |
+| `mixer` | `[seat.eval]` | `"fixed"`: one weight row | `"fixed"` | built (`"fixed"` only) |
+| `normalise` | `[seat.eval]` | `"shares"`: shares of the pot | `"shares"` | built (`"shares"` only) |
 | `belief` | `[seat.eval]` | `"even"`: today's even redeal | `"even"` | reserved |
 | `prior` | `[seat.eval]` | `"uniform"`: PUCT's uniform prior | `"uniform"` | reserved |
 

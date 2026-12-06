@@ -2,6 +2,7 @@
 //! (or the turn) is settled when `Config::leaf_settle` asks for it. Kept in a
 //! child module of `select` so that file stays under the 750-line cap.
 
+use crate::eval::Evaluator;
 use crate::sim::leaf::{self, Leaf};
 use crate::sim::walk::{self, At};
 use crate::sim::{SEATS, Settle};
@@ -51,17 +52,26 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         {
             return v;
         }
-        self.leaf(sim.cfg.leaf)
+        self.leaf(sim)
     }
 
-    /// The leaf where the world stands.
-    pub(super) fn leaf(&mut self, kind: Leaf) -> [i64; SEATS] {
-        leaf::value_with(
-            &self.world.g,
-            &mut self.world.d,
-            self.program,
-            &mut self.world.x,
-            kind,
-        )
+    /// The leaf where the world stands: `sim.cfg.leaf`, and under
+    /// [`Leaf::Mix`] the searcher's evaluator as the searching seat sees the
+    /// world.
+    pub(super) fn leaf(&mut self, sim: &Sim) -> [i64; SEATS] {
+        let w = &mut self.world;
+        match sim.cfg.leaf {
+            Leaf::Mix => self
+                .eval
+                .value(&mut w.g, &mut w.d, self.program, &mut w.x, sim.searching),
+            kind => leaf::value_with(&w.g, &mut w.d, self.program, &mut w.x, kind),
+        }
+    }
+
+    /// The evaluator `Leaf::Mix` scores with ([`Evaluator::default`], the
+    /// played leaf, until set).
+    pub fn with_eval(mut self, eval: Evaluator) -> Self {
+        self.eval = eval;
+        self
     }
 }
