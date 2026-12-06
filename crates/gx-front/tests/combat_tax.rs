@@ -154,7 +154,7 @@ fn the_rest_refuses_by_shape() {
 /// `Prohibit` of them still refuses by shape.
 #[test]
 fn the_family_registers_the_combat_cost_kinds() {
-    assert_eq!(rule::VERSION, "rule/7");
+    assert_eq!(rule::VERSION, "rule/8");
     for k in [
         "RuleChange::CombatCost",
         "AttackDefenders::Players",

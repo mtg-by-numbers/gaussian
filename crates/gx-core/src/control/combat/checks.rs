@@ -438,14 +438,16 @@ fn passes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if f.is_any() {
         return true;
     }
-    let fcx = if f.needs & needs::OPERANDS != 0 {
-        let obj = cx.g.regions().slots.get(usize::from(src)).map_or(0, |s| {
-            ObjRef {
-                slot: src,
-                incarnation: s.incarnation,
-            }
-            .to_u32()
-        });
+    let obj = cx.g.regions().slots.get(usize::from(src)).map_or(0, |s| {
+        ObjRef {
+            slot: src,
+            incarnation: s.incarnation,
+        }
+        .to_u32()
+    });
+    // A "can't block" check's blocker side names the source or the object it
+    // is attached to (CR 509.1b): both read against the source.
+    let fcx = if f.needs & (needs::OPERANDS | needs::ATTACHED) != 0 {
         // The declaration pulled `chars` already, so this read cannot fail.
         match crate::filter_cx::prepare(cx, f, ctl, obj, obj) {
             Ok(fcx) => fcx,
@@ -454,6 +456,7 @@ fn passes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         FilterCx {
             controller: ctl,
+            source: obj,
             ..FilterCx::EMPTY
         }
     };

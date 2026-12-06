@@ -306,7 +306,7 @@ fn recipient(r: &Value) -> Result<Recipient, Refusal> {
     }
 }
 
-fn destination(d: &Value) -> Result<Destination, Refusal> {
+pub(crate) fn destination(d: &Value) -> Result<Destination, Refusal> {
     let Some([(k, a)]) = d.obj() else {
         return Err(format!("MovementDestination::{}", d.str().unwrap_or("?")));
     };

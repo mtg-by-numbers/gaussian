@@ -687,6 +687,30 @@ pub enum Effect {
         /// The object it is attached to.
         to: ObjRef,
     },
+    // SB-CHOOSE-CARDS (D-LABEL append)
+    /// A player chooses cards of their own hand or graveyard as the ability
+    /// resolves and those cards move (CR 608.2d, 400.3): "put a card from your
+    /// hand on top of your library", "return a creature card from your
+    /// graveyard to your hand", "target opponent exiles a card from their hand".
+    ChooseCards(Box<ChooseCards>),
+}
+
+/// The cards [`Effect::ChooseCards`] chooses and where they go.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ChooseCards {
+    /// Who chooses: the owner of the hand or graveyard `set` names.
+    pub player: crate::filter::PlayerRef,
+    /// The cards to choose among: a `Zone` set of `player`'s hand or graveyard.
+    pub set: crate::filter::ObjSet,
+    /// How many: `n`, or every candidate when fewer (CR 609.3).
+    pub n: u8,
+    /// "Up to `n`": the chooser may take fewer, none included.
+    pub upto: bool,
+    /// Where the chosen cards go; `None` is onto the battlefield under the
+    /// chooser's control (CR 110.2a).
+    pub to: Option<Destination>,
+    /// Onto the battlefield tapped (CR 614.1d); `false` for any other `to`.
+    pub tapped: bool,
 }
 
 /// An ability's announced targets and its effects in order.

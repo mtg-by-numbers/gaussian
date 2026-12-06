@@ -689,7 +689,7 @@ and new holders, and no `chars`, `ce` or index entry moves.
 ### Failure modes
 
 <details>
-<summary>Full numbers: failure modes, 6 rows</summary>
+<summary>Full numbers: failure modes, 8 rows</summary>
 
 | Case | CR | Handling |
 |---|---|---|
@@ -700,6 +700,7 @@ and new holders, and no `chars`, `ce` or index entry moves.
 | Undo mark buffer overflows | 734 | capacity stall ([D6](00-decisions.md)), never a fork |
 | A view's pool runs out (`DeriveError::Capacity`), or a transition's staged rows or the replacement staging are full (`ReplError::Staging`) | none | capacity stall (`Capacity::View`, `Capacity::Staging`), counted in `env.stalls` like every other: one mapping, `control::derive_error` and `control::act_error`, for every frame ([D6, D9](00-decisions.md)) |
 | An effect ends the turn during cleanup | 725.1d | a new cleanup step: the cursor stays at Cleanup and `Step.repeat` rises |
+| A resolving op asks for the same cast again and again with no decision between (its cast refused each time) | 608.2g | the `Resolve` frame refuses the request past `CAST_REPEAT_LIMIT` in a row with `ExecError::CastRepeat`: the step fails with `StepError::Exec(pc)`, never spins ([05](05-cast-resolve.md), "Cast during resolution") |
 
 </details>
 

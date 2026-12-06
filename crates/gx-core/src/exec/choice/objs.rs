@@ -144,9 +144,9 @@ pub(super) fn object_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     let Some((filter, source, ctl, x)) = posed else {
         return Err(exec_error(e, last));
     };
-    // `CHOOSE_HAND` marks the chooser's own hand instead of its permanents
-    // (CR 608.2d, 400.3).
-    let from_hand = kind & kind::HAND_ZONE != 0;
+    // `CHOOSE_HAND` marks the chooser's own hand or graveyard instead of its
+    // permanents (CR 608.2d, 400.3).
+    let zone = kind & (kind::HAND_ZONE | kind::GRAVE_ZONE);
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
     let spec = crate::control::choose::Spec {
         kind: kind & !crate::control::choose::APNAP,
@@ -159,6 +159,6 @@ pub(super) fn object_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     };
     let frame = crate::control::choose::push(cx, &spec)?;
     crate::control::resolve::put_set(cx, f.at, reg, None)?;
-    crate::control::choose::object::begin(cx, frame, seat, &filter, (source, x), ctl, from_hand)?;
+    crate::control::choose::object::begin(cx, frame, seat, &filter, (source, x), ctl, zone)?;
     Ok(Flow::Continue)
 }

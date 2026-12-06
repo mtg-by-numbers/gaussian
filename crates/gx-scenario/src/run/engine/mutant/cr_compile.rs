@@ -8,6 +8,12 @@
 
 group! {
     CrCompile;
+    /// "Can't block ..." compiles with no blocker side: no creature may block
+    /// the attackers it names (wrong, CR 509.1b).
+    CantBlockEveryBlocker,
+    /// "Can block only creatures with flying" lowers as "can't block
+    /// creatures with flying": the `Not` dropped (wrong, CR 509.1b).
+    CantBlockOnlyInverted,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -16,15 +22,39 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong compiles: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::CantBlockEveryBlocker,
+        &["509.1b"],
+        &[
+            "a-real-creature-can-block-only-creatures-with-flying",
+            "a-real-aura-lets-the-enchanted-creature-block-only-flyers",
+            "a-real-creature-cant-be-blocked-by-smaller-creatures",
+        ],
+    ),
+    (
+        M::CantBlockOnlyInverted,
+        &["509.1b"],
+        &[
+            "a-real-creature-can-block-only-creatures-with-flying",
+            "a-real-aura-lets-the-enchanted-creature-block-only-flyers",
+        ],
+    ),
+];
 
 /// The module each wrong compile breaks.
-pub const HOMES: &[(M, &str)] = &[];
+pub const HOMES: &[(M, &str)] = &[
+    (M::CantBlockEveryBlocker, "gx-compile::combat"),
+    (M::CantBlockOnlyInverted, "gx-front::lower::rule"),
+];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
 /// `gx_compile::toggle`.
 pub const fn toggle(m: M) -> &'static str {
-    match m {}
+    match m {
+        M::CantBlockEveryBlocker => "cant-block-every-blocker",
+        M::CantBlockOnlyInverted => "cant-block-only-inverted",
+    }
 }
 
 impl super::Mutation {

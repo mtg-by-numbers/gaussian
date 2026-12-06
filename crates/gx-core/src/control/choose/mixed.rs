@@ -105,7 +105,7 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     src: (u32, i16),
     ctl: u8,
 ) -> Result<(), StepError> {
-    super::object::begin(cx, at, seat, f, src, ctl, false)?;
+    super::object::begin(cx, at, seat, f, src, ctl, 0)?;
     let at = usize::from(at);
     let s = cx.g.regions().slots.len();
     let base = at + SET + set_bytes(s);

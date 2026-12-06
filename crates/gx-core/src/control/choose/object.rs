@@ -1,13 +1,14 @@
 //! `gx-core::control::choose::object`: the object family's `Choose` kind
 //! ([`super::kind::OBJECT`]): the permanent a seat picks for `CHOOSE_OBJ`
 //! (CR 701.21, 101.4), or the card it picks from its own hand for
-//! `CHOOSE_HAND` ([`super::kind::HAND_ZONE`], CR 608.2d).
+//! `CHOOSE_HAND` ([`super::kind::HAND_ZONE`], CR 608.2d), or from its own
+//! graveyard ([`super::kind::GRAVE_ZONE`], CR 608.2d, 400.3).
 //!
 //! `CHOOSE_OBJ` and `CHOOSE_HAND` (`exec::choice`) suspend the `Resolve`
 //! frame and `exec::choice::object_resolve` pushes a frame of this kind
 //! above it. Like the library kind it keeps a second slot bitset after the
 //! pick set, the **candidates**, which [`begin`] marks once, when the choice
-//! is posed: every battlefield permanent (or, for a from-hand choice, every
+//! is posed: every battlefield permanent (or, for a from-hand or from-graveyard choice, every
 //! card of the chooser's hand) that passes the filter tested against the
 //! spell or ability's controller (`ctx.controller`, CR 109.5: "you" is the
 //! spell or ability's controller). [`member`] then restricts each choosing
@@ -44,10 +45,19 @@ pub(super) fn candidate<G: EmitStore>(g: &mut G, v: &View<'_>, seat: u8, i: usiz
     false
 }
 
-/// Whether the frame at `at` is a from-hand choice ([`kind::HAND_ZONE`]):
-/// its candidates are the chooser's own hand, not the permanents it controls.
-fn from_hand<G: EmitStore>(g: &mut G, at: usize) -> bool {
-    byte(g, at + CKIND) & super::kind::HAND_ZONE != 0
+/// The own zone of a from-hand or from-graveyard choice at `at`
+/// ([`kind::HAND_ZONE`], [`kind::GRAVE_ZONE`]) for `seat`: its candidates are
+/// cards there, not the permanents it controls. `None` for a permanent choice.
+/// The graveyard bit is read first: [`super::PASS_ON`] shares the hand bit.
+fn own_zone<G: EmitStore>(g: &mut G, at: usize, seat: u8) -> Option<u8> {
+    let ck = byte(g, at + CKIND);
+    if ck & super::kind::GRAVE_ZONE != 0 {
+        Some(zone::graveyard(usize::from(seat)))
+    } else if ck & super::kind::HAND_ZONE != 0 {
+        Some(zone::hand(usize::from(seat)))
+    } else {
+        None
+    }
 }
 
 /// Whether slot `i` is a candidate of the frame at `at` for `seat`: marked
@@ -66,12 +76,8 @@ pub(super) fn member<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, seat: u8,
                 sl.zone == zone::battlefield(r.n) && sl.status & status::PHASED_OUT == 0
             });
     }
-    if from_hand(g, at) {
-        return marked
-            && g.regions()
-                .slots
-                .get(i)
-                .is_some_and(|sl| sl.zone == zone::hand(usize::from(seat)));
+    if let Some(own) = own_zone(g, at, seat) {
+        return marked && g.regions().slots.get(i).is_some_and(|sl| sl.zone == own);
     }
     let r = g.regions();
     marked
@@ -113,14 +119,17 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     f: &pf::Filter,
     (source, x): (u32, i16),
     ctl: u8,
-    from_hand: bool,
+    own: u8,
 ) -> Result<(), StepError> {
     cx.pull(ViewId::Chars)?;
     let s = cx.g.regions().slots.len();
     let base = usize::from(at) + SET + set_bytes(s);
     let prog = cx.env.derive.prog;
-    // A from-hand choice marks the chooser's own hand (CR 608.2d, 400.3).
-    let field = if from_hand {
+    // A from-hand or from-graveyard choice (`own`, the frame's zone bit)
+    // marks the chooser's own cards there (CR 608.2d, 400.3).
+    let field = if own & super::kind::GRAVE_ZONE != 0 {
+        zone::graveyard(usize::from(seat))
+    } else if own & super::kind::HAND_ZONE != 0 {
         zone::hand(usize::from(seat))
     } else {
         zone::battlefield(cx.g.regions().n)

@@ -373,15 +373,57 @@ fn program_scope(filter: &Filter, st: &Subtypes, rules_only: bool) -> Result<Sco
 /// Whether every change of the static is one rules-layer part (`Op::Rule`,
 /// CR 613.11). A static with no change is no rules-layer part, and a combat
 /// tax is a check read at a declaration, not a layer part (CR 508.1c). A
-/// blocker rule (`BlockedBy`, `MaxBlockers`, CR 509.1b) is a check too, whose
+/// blocker rule (`BlockedBy`, `MaxBlockers`, `CantBlock`, CR 509.1b) is a check too, whose
 /// own `who` reads the attacker at the declaration: its scope may compare
 /// power or toughness like a rules part's.
 fn all_rules(s: &StaticAbility) -> bool {
     !s.changes.is_empty()
         && s.changes.iter().all(|c| {
-            matches!(c, Change::BlockedBy(_) | Change::MaxBlockers(_))
-                || matches!(c, Change::Rule(x)
+            matches!(
+                c,
+                Change::BlockedBy(_) | Change::MaxBlockers(_) | Change::CantBlock(_)
+            ) || matches!(c, Change::Rule(x)
                     if !crate::player_rule::is_seat_rule(x) && !crate::combat::is_tax(x))
+        })
+}
+
+/// The layer scope of the static: a static of blocker rules only makes
+/// combat checks, each of which compiles its own subject (`crate::combat`),
+/// so no layer part reads a scope for it.
+fn layer_scope(s: &StaticAbility, st: &Subtypes) -> Result<Scope, Refusal> {
+    if blocker_rules_only(s) {
+        Ok(Scope::SET)
+    } else {
+        scope(&s.scope, st, all_rules(s))
+    }
+}
+
+/// The combat check of a `BlockedBy` or `CantBlock` change `c` of static `s`
+/// (CR 509.1b): a check carries no layer condition.
+fn blocker_check(
+    c: &Change,
+    s: &StaticAbility,
+    st: &Subtypes,
+) -> Result<gx_prog::combat::Check, Refusal> {
+    if s.cond.is_some() {
+        return Err("engine:blocked by condition".to_owned());
+    }
+    match c {
+        Change::CantBlock(f) => crate::combat::cant_block(f, &s.scope, st),
+        Change::BlockedBy(f) => crate::combat::blocked_by(f, &s.scope, st),
+        _ => Err("engine:blocked by scope".to_owned()),
+    }
+}
+
+/// Whether every change of the static is a blocker rule (CR 509.1b), a
+/// combat check that compiles its own subject.
+fn blocker_rules_only(s: &StaticAbility) -> bool {
+    !s.changes.is_empty()
+        && s.changes.iter().all(|c| {
+            matches!(
+                c,
+                Change::BlockedBy(_) | Change::MaxBlockers(_) | Change::CantBlock(_)
+            )
         })
 }
 
@@ -515,7 +557,7 @@ pub fn row_with(
     combat: &mut Vec<gx_prog::combat::Check>,
     granted: &mut Vec<crate::layout::granted::Granted>,
 ) -> Result<StaticRow, Refusal> {
-    let sc = scope(&s.scope, st, all_rules(s))?;
+    let sc = layer_scope(s, st)?;
     let tax_flags = tax_flags(s)?;
     let mut parts = Vec::new();
     for c in &s.changes {
@@ -588,11 +630,10 @@ pub fn row_with(
             // "The objects can't be blocked by objects that pass the filter"
             // (CR 509.1b): a combat check, never a layer part, since every
             // `chars` bit this would need is taken.
-            Change::BlockedBy(ref f) => {
-                if s.cond.is_some() {
-                    return Err("engine:blocked by condition".to_owned());
-                }
-                combat.push(crate::combat::blocked_by(f, &s.scope, st)?);
+            // "Can't block ..." is the same check read from the attacker's
+            // side (`crate::combat::cant_block`).
+            Change::BlockedBy(_) | Change::CantBlock(_) => {
+                combat.push(blocker_check(c, s, st)?);
                 continue;
             }
             // "Can't be blocked by more than `n` creatures" (CR 509.1b): the

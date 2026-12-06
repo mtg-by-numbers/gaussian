@@ -123,6 +123,19 @@ pub enum ExecError {
         /// The register the answer goes into.
         reg: u8,
     },
+    /// The op at `pc` asked the `Resolve` frame for the cast of `card`
+    /// ([`ExecError::Cast`]) more than `control::CAST_REPEAT_LIMIT` times
+    /// in a row in one transition, with no decision posed between: an op
+    /// that asks again for a cast that made no progress, which would spin
+    /// inside one `step` for ever (05 "Cast during resolution"). The frame
+    /// refuses it instead of asking again; the step fails with
+    /// `StepError::Exec(pc)`.
+    CastRepeat {
+        /// Op index.
+        pc: u16,
+        /// The card, an ObjRef.
+        card: u32,
+    },
 }
 
 /// Maps a view pull failure at `pc` to an [`ExecError::Act`] stall path so

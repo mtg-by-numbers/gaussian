@@ -59,7 +59,9 @@ pub(crate) fn options_of(prog: &dyn Program, s: &Slot, n: usize) -> [Option<(u8,
 
 /// 608.2g: pushes the `Cast` frame for a cast during resolution, of the face
 /// and mode `(face, mode)` the op chose (CR 709.3, 716.3, 712.8b), or asks
-/// which face first when the op says [`cast_flag::ASK_FACE`].
+/// which face first when the op says [`cast_flag::ASK_FACE`]. A request that
+/// repeats the last past `CAST_REPEAT_LIMIT` in this transition is refused
+/// with [`ExecError::CastRepeat`](crate::exec::ExecError::CastRepeat).
 #[cold]
 #[inline(never)]
 pub(super) fn begin_cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -68,6 +70,14 @@ pub(super) fn begin_cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     (ctl, card, flags): (u8, ObjRef, u16),
     (face, mode): (u8, u8),
 ) -> Result<Flow, StepError> {
+    // 05 "Cast during resolution": an op asks once for a card. The same
+    // request again and again, with no decision between, is an op that makes
+    // no progress: an error, never a hang (`Ctx::cast_repeats`).
+    let raw = card.to_u32();
+    if cx.cast_repeats(pc, raw) {
+        let e = crate::exec::ExecError::CastRepeat { pc, card: raw };
+        return Err(crate::control::exec_error(e, pc));
+    }
     let free = flags & cast_flag::FREE != 0;
     if flags & cast_flag::NEW_TARGETS == 0
         && flags & cast_flag::TRANSFORMED == 0

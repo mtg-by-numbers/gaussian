@@ -1,0 +1,159 @@
+//! Compiling `Effect::ChooseCards` (CR 608.2d, 400.3, 609.3): the chooser
+//! picks cards of their own hand or graveyard with `CHOOSE_HAND`, whose seat
+//! operand carries the count word (`n` in bits 8-12, "up to" in bit 13, the
+//! graveyard in bit 14), and `MOVE_SET` moves them, or the put loop puts them
+//! onto the battlefield.
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::routine::{self, assemble_text};
+use gx_ir::effect::{Body, ChooseCards, Destination, Effect};
+use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Zone};
+
+fn cards(zone: Zone, player: PlayerRef) -> ObjSet {
+    ObjSet::Zone {
+        zone,
+        players: Some(PlayerSet::One(player)),
+        filter: Filter::AllOf(vec![Filter::Card, Filter::Type(CardType::Creature)]),
+    }
+}
+
+fn choose(player: PlayerRef, zone: Zone, n: u8, upto: bool, to: Option<Destination>) -> Effect {
+    Effect::ChooseCards(Box::new(ChooseCards {
+        player,
+        set: cards(zone, player),
+        n,
+        upto,
+        to,
+        tapped: false,
+    }))
+}
+
+fn compiled(e: Effect) -> Result<String, String> {
+    let b = Body {
+        targets: Vec::new(),
+        effects: vec![e],
+    };
+    routine::compile(&b, &Subtypes::default()).map(|r| format!("{:?}", r.ops))
+}
+
+fn text(s: &str) -> String {
+    format!("{:?}", assemble_text(s).expect("expected text assembles"))
+}
+
+/// "Return a creature card from your graveyard to your hand": one card
+/// (256), from the graveyard (16384), to the hand (zone 1).
+#[test]
+fn a_card_of_your_graveyard_moves_to_your_hand() {
+    let got = compiled(choose(
+        PlayerRef::You,
+        Zone::Graveyard,
+        1,
+        false,
+        Some(Destination::Hand),
+    ));
+    let want =
+        text("ADD r0, ctx.controller, #16640\nCHOOSE_HAND r0, #0, r0\nMOVE_SET s0, #1, #0\nRET");
+    assert_eq!(got.as_deref(), Ok(want.as_str()));
+}
+
+/// "Target opponent exiles two cards from their hand": two cards (512) of
+/// the target's hand, exiled with the exile cause (zone 5, cause 3).
+#[test]
+fn a_target_exiles_two_cards_of_their_hand() {
+    let b = Body {
+        targets: Vec::new(),
+        effects: vec![choose(
+            PlayerRef::Target(0),
+            Zone::Hand,
+            2,
+            false,
+            Some(Destination::Exile),
+        )],
+    };
+    let got = routine::compile(&b, &Subtypes::default()).expect("compiles");
+    let ops: Vec<(u8, u16, u16, u16)> = got.ops.iter().map(|o| (o.opcode, o.a, o.b, o.c)).collect();
+    // ADD rK, the target's seat, #512; CHOOSE_HAND (0x3B) r0, #0, rK;
+    // MOVE_SET (0x56) s0, #5, #3.
+    assert_eq!(ops[0].3, 512, "{ops:?}");
+    assert_eq!(
+        (ops[1].0, ops[1].1, ops[1].3),
+        (0x3B, 0, ops[0].1),
+        "{ops:?}"
+    );
+    assert_eq!(
+        (ops[2].0, ops[2].1, ops[2].2, ops[2].3),
+        (0x56, 0, 5, 3),
+        "{ops:?}"
+    );
+}
+
+/// "Up to two" sets bit 13: 512 + 8192 + 16384 from the graveyard.
+#[test]
+fn up_to_sets_the_up_to_bit() {
+    let got = compiled(choose(
+        PlayerRef::You,
+        Zone::Graveyard,
+        2,
+        true,
+        Some(Destination::Hand),
+    ));
+    let want =
+        text("ADD r0, ctx.controller, #25088\nCHOOSE_HAND r0, #0, r0\nMOVE_SET s0, #1, #0\nRET");
+    assert_eq!(got.as_deref(), Ok(want.as_str()));
+}
+
+/// Onto the battlefield: the chosen cards enter in one batch under your
+/// control (CR 110.2a).
+#[test]
+fn onto_the_battlefield_puts_each_card_in_one_batch() {
+    let got = compiled(choose(PlayerRef::You, Zone::Graveyard, 1, false, None));
+    let want = text(
+        "ADD r0, ctx.controller, #16640\nCHOOSE_HAND r0, #0, r0\nBATCH_OPEN\n\
+         FOR_EACH_IN r1, s0, #6\nPUT_ONTO_BATTLEFIELD r1, ctx.controller, #0\nNEXT #3\n\
+         BATCH_CLOSE\nRET",
+    );
+    assert_eq!(got.as_deref(), Ok(want.as_str()));
+}
+
+/// The shapes the engine does not build refuse by name: several cards into a
+/// library (their owner orders them, CR 401.4), a chooser bound by "each
+/// player" (CR 101.4) and a battlefield or exile set.
+#[test]
+fn the_shapes_not_built_refuse_by_name() {
+    let top = Some(Destination::LibraryTop);
+    assert_eq!(
+        compiled(choose(PlayerRef::You, Zone::Hand, 2, false, top)),
+        Err("engine:order of chosen cards in a library".into())
+    );
+    assert!(compiled(choose(PlayerRef::You, Zone::Hand, 1, false, top)).is_ok());
+    assert_eq!(
+        compiled(choose(
+            PlayerRef::Bound(0),
+            Zone::Hand,
+            1,
+            false,
+            Some(Destination::Exile)
+        )),
+        Err("engine:each player chooses cards".into())
+    );
+    let mut x = ChooseCards {
+        player: PlayerRef::You,
+        set: cards(Zone::Exile, PlayerRef::You),
+        n: 1,
+        upto: false,
+        to: Some(Destination::Hand),
+        tapped: false,
+    };
+    assert_eq!(
+        compiled(Effect::ChooseCards(Box::new(x.clone()))),
+        Err("engine:choose cards set".into())
+    );
+    x.set = cards(Zone::Graveyard, PlayerRef::You);
+    x.n = 32;
+    assert_eq!(
+        compiled(Effect::ChooseCards(Box::new(x))),
+        Err("engine:choose cards count".into())
+    );
+}

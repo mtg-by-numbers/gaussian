@@ -18,6 +18,12 @@
 //! - "Stub Aimed": a `{2}` sorcery with one target creature and no effect.
 //! - "Stub Beast": a 2/2 creature.
 //!
+//! - Ability 2 of "Stub Relic" is a deliberately broken routine,
+//!   `HIDDEN #0; JUMP #0`: it asks for the same refused cast again and again
+//!   with nothing changed, the shape of the loop above. The `Resolve` frame
+//!   refuses the repeat (`ExecError::CastRepeat`) and the step fails, where
+//!   without that guard it would spin until [`ASK_LIMIT`].
+//!
 //! The passes that resolve an ability run armed: zero allocations.
 
 gx_alloc::install!();
@@ -27,7 +33,8 @@ use core::cell::Cell;
 use gx_compile::layout::types::{ARTIFACT, CREATURE, INSTANT, SORCERY};
 use gx_core::control::game::{self, Options, Setup};
 use gx_core::control::{
-    Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, activate, apply, step,
+    CAST_REPEAT_LIMIT, Ctx, Decision, DecisionKind, Env, Outcome, StepError, StoreRng, activate,
+    apply, step,
 };
 use gx_core::legal::{Sink, class, code};
 use gx_prog::op::assemble;
@@ -53,6 +60,7 @@ const BEAST: u16 = 4;
 const R_AIMED: u16 = 100;
 const R_HIDE: u16 = 101;
 const R_PLAY: u16 = 102;
+const R_SPIN: u16 = 103;
 
 /// Reads of the hidden card's spell one test may make. The longer test here
 /// makes 19 (three refused casts and one cast); the loop this file guards
@@ -69,6 +77,8 @@ struct Book {
     hide_len: usize,
     play: [Op; 4],
     play_len: usize,
+    spin: [Op; 4],
+    spin_len: usize,
     consts: [u32; 1],
     asked: Cell<u32>,
 }
@@ -86,12 +96,16 @@ impl Book {
             + 1;
         let mut play = [Op::ZERO; 4];
         let play_len = assemble("HIDDEN #0\nRET", &mut play).unwrap() + 1;
+        let mut spin = [Op::ZERO; 4];
+        let spin_len = assemble("HIDDEN #0\nJUMP #0\nRET", &mut spin).unwrap() + 1;
         Self {
             ret,
             hide,
             hide_len,
             play,
             play_len,
+            spin,
+            spin_len,
             consts: [0],
             asked: Cell::new(0),
         }
@@ -115,6 +129,7 @@ impl Book {
         let (ops, regs) = match routine {
             R_HIDE => (&self.hide[..self.hide_len], 0x18),
             R_PLAY => (&self.play[..self.play_len], 0x08),
+            R_SPIN => (&self.spin[..self.spin_len], 0x08),
             _ => return None,
         };
         Some(Ability {
@@ -178,6 +193,7 @@ impl Program for Book {
         match (card, face, i) {
             (RELIC, 0, 0) => self.by_routine(R_HIDE),
             (RELIC, 0, 1) => self.by_routine(R_PLAY),
+            (RELIC, 0, 2) => self.by_routine(R_SPIN),
             _ => None,
         }
     }
@@ -272,6 +288,12 @@ impl World {
         apply::<J, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env, d.tag, i).unwrap()
     }
 
+    fn try_apply(&mut self, d: &Decision, i: u16) -> Result<Outcome, StepError> {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &self.book, &mut *self.x);
+        apply::<J, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env, d.tag, i)
+    }
+
     /// Passes from `o` to the priority decision of step `want`.
     fn until_step(&mut self, mut o: Outcome, want: u8) -> Decision {
         for _ in 0..4000 {
@@ -300,6 +322,11 @@ impl World {
 
     fn face_down(&self, slot: u16) -> bool {
         self.g.slots[usize::from(slot)].status & status::FACE_DOWN != 0
+    }
+
+    /// The seats that know what the card in `slot` is (CR 406.3).
+    fn known(&self, slot: u16) -> u8 {
+        self.g.slots[usize::from(slot)].known
     }
 
     /// The decision's legal list, as the action codes it offers.
@@ -418,6 +445,39 @@ fn a_hidden_card_that_cannot_be_cast_stays_in_exile_and_the_game_goes_on() {
     );
 }
 
+/// CR 406.3, 406.3a, 601.2c, 734.1: a cast that cannot begin is not made, so
+/// nothing it would have done stays done: the hidden card is not turned face
+/// up, and no seat learns what it is. Only a cast that begins turns it up,
+/// just before it is played, under the cast's own undo mark.
+#[test]
+fn a_hidden_card_that_cannot_be_cast_stays_face_down() {
+    let (mut w, upkeep) = World::new();
+    let (relic, card, mut d) = hidden_sorcery(&mut w, upkeep);
+    let known = w.known(card);
+
+    for attempt in 0..2 {
+        d = w.activate(&d, relic, 1);
+        assert_eq!(d.kind, DecisionKind::Priority, "attempt {attempt}");
+        assert_eq!(w.zone(card), zone::exile(4), "attempt {attempt}");
+        assert!(
+            w.face_down(card),
+            "attempt {attempt}: CR 406.3a, 734.1: a refused cast leaves the card face down"
+        );
+        assert_eq!(
+            w.known(card),
+            known,
+            "attempt {attempt}: CR 406.3: no seat learns the refused card"
+        );
+    }
+
+    // A legal target arrives: the cast begins and the card is turned up.
+    w.put(402, BEAST, zone::battlefield(4));
+    let target = w.activate(&d, relic, 1);
+    assert_eq!(target.kind, DecisionKind::Choose);
+    assert_eq!(w.zone(card), zone::stack(4));
+    assert!(!w.face_down(card), "CR 406.3a: face up to be played");
+}
+
 /// CR 406.3a, 118.9, 608.2g: a hidden card that can be cast is turned face up
 /// and cast by the first activation; a second activation finds no card under
 /// the link and does nothing.
@@ -444,4 +504,50 @@ fn a_hidden_card_that_can_be_cast_is_cast_once() {
     assert_eq!(again.kind, DecisionKind::Priority);
     assert_eq!(w.stack_len(), 1, "no second cast");
     assert_eq!(w.zone(card), zone::stack(4));
+}
+
+/// 05 "Cast during resolution": an op that asks the `Resolve` frame for the
+/// same cast again with nothing changed is refused with an error, never
+/// asked again for ever. The broken routine `HIDDEN #0; JUMP #0` asks for
+/// the hidden sorcery, whose cast cannot begin (CR 601.2c: no creature to
+/// target), then jumps back and asks again. The step that resolves it fails
+/// at the op after [`CAST_REPEAT_LIMIT`] requests, allocating nothing, where
+/// without the guard it would spin inside that step until the program's
+/// [`ASK_LIMIT`] stops the test.
+#[test]
+fn an_op_that_asks_again_for_the_same_cast_is_refused_not_spun() {
+    let (mut w, upkeep) = World::new();
+    let (relic, card, d) = hidden_sorcery(&mut w, upkeep);
+    let want = code(class::ACTIVATE, activate::operand(relic.slot, 2));
+    let codes = w.codes(&d);
+    let at = codes
+        .iter()
+        .position(|&c| c == want)
+        .unwrap_or_else(|| panic!("code {want:#x} not in {codes:?}"));
+    let mut cur = decision(w.apply(&d, at as u16));
+    assert_eq!(w.stack_len(), 1, "the broken ability is on the stack");
+    let before = w.book.asked.get();
+    let armed = gx_alloc::check::arm();
+    let mut err = None;
+    for _ in 0..8 {
+        match w.try_apply(&cur, 0) {
+            Ok(Outcome::Decision(next)) => cur = next,
+            Ok(other) => panic!("expected a decision or the refusal, got {other:?}"),
+            Err(e) => {
+                err = Some(e);
+                break;
+            }
+        }
+    }
+    assert_eq!(armed.disarm(), 0);
+    assert!(
+        matches!(err, Some(StepError::Exec(0))),
+        "the repeated request at op 0 is refused: {err:?}"
+    );
+    let asked = w.book.asked.get() - before;
+    assert!(
+        asked <= 4 * u32::from(CAST_REPEAT_LIMIT) + 4,
+        "refused after a few requests, not spun: {asked} reads"
+    );
+    assert_eq!(w.zone(card), zone::exile(4), "the card was not cast");
 }

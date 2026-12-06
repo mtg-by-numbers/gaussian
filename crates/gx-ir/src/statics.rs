@@ -147,6 +147,8 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Change::PlayFromGraveyardPerType => (17, 0, 0, None),
         Change::RetainMana(c) => (18, *c as i32, 0, None),
         Change::NoLifeGain => (19, 0, 0, None),
+        // The blocked filter holds no bits in the key, as `BlockedBy`'s.
+        Change::CantBlock(_) => (20, 0, 0, None),
     }
 }
 

@@ -49,6 +49,11 @@ pub(super) fn planned(e: &Effect, seen: &mut Seen) {
             player_set(players, seen);
             obj_set(set, seen);
         }
+        // SB-CHOOSE-CARDS: the chooser and the cards chosen among.
+        Effect::ChooseCards(x) => {
+            player_ref(x.player, seen);
+            obj_set(&x.set, seen);
+        }
         // CR 118.9: the linked card is not a target of this instruction; CR
         // 603.12: a reflexive trigger's body is its own routine's; CR
         // 701.34a, 104.3e, 700.2b: these read no target.
