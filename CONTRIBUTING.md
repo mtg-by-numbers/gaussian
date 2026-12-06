@@ -140,3 +140,14 @@ own base. If your change needs a floor to move, say so in the body and leave the
 `python3 tools/ci/pins.py --list` prints the pinned paths and `tools/ci/pins.py --base REF` is the
 check the pull request gate runs. A count on a docs page states the commit it was measured at, on the
 same line, or is left out.
+
+## 7. Experiments
+
+An experiment is work that may not stay: a lab, a probe, a comparison run, a prototype queue. It follows one lifecycle.
+
+- **Start with an issue** titled `Experiment: <path> - promote or remove by <date>`, with an end date.
+- **Keep it in one named directory** (under `runs/` or its own subdirectory), never beside live tooling.
+- **At the end date, promote or remove it.** Promote means a live row in [docs/agents/repo-map.md](docs/agents/repo-map.md)
+  and its tests in the gate (the `static` group's test discovery runs any `tools/**/test_*.py`). Otherwise delete it.
+- **Until then**, its repo-map row names the issue. `tools/spike/repo_map.py` (a step of `tools/spike/check.py`)
+  refuses a directory with no row, so an experiment cannot hide.
