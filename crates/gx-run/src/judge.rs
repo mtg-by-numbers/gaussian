@@ -228,7 +228,7 @@ pub fn playouts(p: &Playouts<'_>, t: &Tables, seed: u64, live: &mut Live, cands:
                 let i = game.ask(t, seed, &mut *pols[s], &codes);
                 ok = game.apply(t, i).is_ok();
             }
-            row.push(ok.then(|| stats::shares(&game.played())[seat]));
+            row.push((ok && game.over).then(|| stats::shares(&game.played())[seat]));
         }
         out.worlds.push((r, row));
     }

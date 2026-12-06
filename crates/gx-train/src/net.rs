@@ -116,6 +116,14 @@ pub struct Work {
     d: [Vec<f32>; 4],
 }
 
+impl Work {
+    /// Clamped-layer outputs from the last forward pass, in layer order:
+    /// `[Obj, Seat, Trunk, Option]`.
+    pub fn clamped(&self) -> [&[f32]; 4] {
+        [&self.emb, &self.h, &self.t, &self.oh]
+    }
+}
+
 fn zero<T: Copy + Default>(v: &mut Vec<T>, n: usize) -> &mut [T] {
     v.clear();
     v.resize(n, T::default());

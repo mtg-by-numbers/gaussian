@@ -22,7 +22,7 @@ use gx_log::train::{self as rec, Cand, Decision, Ending, Header, Refused, Shape,
 use gx_simd::Level;
 use gx_train::corpus::{self, Corpus, Why};
 use gx_train::export;
-use gx_train::fit::{self, Data, Epoch, Settings, Value};
+use gx_train::fit::{self, Data, Epoch, LrDecay, Settings, Value};
 use gx_train::init::{self, InitError};
 use gx_train::net::Config;
 use gx_train::param::Params;
@@ -428,9 +428,15 @@ fn an_init_of_another_arch_seats_or_shifts_is_refused_by_name() {
         init::load(&b, 4, &other),
         Err(InitError::Shifts { .. })
     ));
-    // Another architecture: a renamed arch, and a uniform net file.
+    // Another architecture: a renamed arch (re-signed trailer), and a uniform net file.
+    let resign = |x: &mut [u8]| {
+        let n = x.len() - 8;
+        let t = gx_infer::file::fnv(&x[..n]);
+        x[n..].copy_from_slice(&t.to_le_bytes());
+    };
     let mut x = b.clone();
     x[12..15].copy_from_slice(b"rnn");
+    resign(&mut x);
     let e = init::load(&x, 4, &cfg).unwrap_err();
     assert!(
         matches!(&e, InitError::Arch { name, .. } if name == "rnn"),
@@ -443,18 +449,24 @@ fn an_init_of_another_arch_seats_or_shifts_is_refused_by_name() {
         matches!(&e, InitError::Arch { name, .. } if name == "uniform"),
         "{e}"
     );
-    // A corrupt byte, a torn file, a lying digest, and no init at all.
+    // A corrupt header or body byte reports Trailer before parsing body fields.
+    let mut x = b.clone();
+    x[8] ^= 0xff;
+    assert_eq!(init::read(&x).unwrap_err(), InitError::Trailer);
     let mut x = b.clone();
     let mid = x.len() / 2;
     x[mid] ^= 1;
     assert_eq!(init::read(&x).unwrap_err(), InitError::Trailer);
-    assert_eq!(init::read(&b[..b.len() - 3]).unwrap_err(), InitError::Torn);
+    // Truncated before trailer is Torn; truncated mid-body fails Trailer check.
+    assert_eq!(init::read(&b[..12]).unwrap_err(), InitError::Torn);
+    assert_eq!(
+        init::read(&b[..b.len() - 3]).unwrap_err(),
+        InitError::Trailer
+    );
     let mut x = b.clone();
     let at = b.len() - 8 - 4 * p.data.len() - 8;
     x[at] ^= 1;
-    let n = x.len() - 8;
-    let t = gx_infer::file::fnv(&x[..n]);
-    x[n..].copy_from_slice(&t.to_le_bytes());
+    resign(&mut x);
     assert!(matches!(init::read(&x), Err(InitError::Digest { .. })));
     assert_eq!(
         init::load(b"not an init", 4, &cfg).unwrap_err(),
@@ -485,4 +497,37 @@ fn a_corpus_window_is_its_runs_files_in_order() {
     let c = corpus::load(&got, None).expect("the window");
     assert_eq!(c.records.len(), 4 * 2 * 5);
     assert!(corpus::files_in(&dir).is_err(), "a directory of no corpus");
+}
+
+#[test]
+fn eval_losses_uniform_baseline_and_cosine_clip_fit_are_deterministic() {
+    let dir = scratch("diag");
+    let (paths, _) = corpus_files(&dir);
+    let c = corpus::load(&paths, None).expect("a corpus");
+    let s = Settings {
+        lr_decay: LrDecay::Cosine,
+        grad_clip: 1.0,
+        ..small()
+    };
+    let d = Data::new(&c, &s).expect("inputs");
+    let base = fit::uniform_baseline(&s.net, &d, &d.held);
+    assert!(base.value > 0.0 && base.policy > 0.0, "{base:?}");
+    // Every observation in the fixture has 8 options -> ln(8).
+    assert!((base.policy - 8f64.ln()).abs() < 1e-6, "{base:?}");
+
+    let mut e1 = Vec::new();
+    let p1 = fit::fit(Level::SCALAR, &s, &d, &mut |e| e1.push(*e)).expect("fit 1");
+    assert_eq!(e1.len(), 2);
+    assert!(
+        e1[0].lr > e1[1].lr,
+        "cosine decay: {:?}",
+        (e1[0].lr, e1[1].lr)
+    );
+    assert!(e1[1].held_top1.1 > 0);
+    assert!(e1[1].sat.iter().all(|st| st.total > 0));
+
+    let s3 = Settings { threads: 3, ..s };
+    let mut e3 = Vec::new();
+    let p3 = fit::fit(Level::SCALAR, &s3, &d, &mut |e| e3.push(*e)).expect("fit 3");
+    assert_eq!((p3.digest(), e3), (p1.digest(), e1));
 }

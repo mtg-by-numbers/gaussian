@@ -116,3 +116,54 @@ fn refusals_by_name() {
         Err(Refused::Deck { seat: 2 })
     );
 }
+
+#[test]
+fn minor_version_allows_trailing_bytes_in_header_and_game() {
+    use gx_log::game::fnv64;
+    let (b, starts) = file(&[42]);
+    // Header body is at b[10..starts[0]] preceded by a 1-byte varint len (< 128).
+    let h_len = usize::from(b[10]);
+    assert_eq!(11 + h_len, starts[0]);
+    let mut h_body = b[11..starts[0]].to_vec();
+    h_body.extend_from_slice(&[0xde, 0xad]);
+
+    // Game frame starts at starts[0]; decode varint len.
+    let mut at = starts[0];
+    let mut g_len = 0usize;
+    let mut shift = 0u32;
+    loop {
+        let byte = b[at];
+        at += 1;
+        g_len |= usize::from(byte & 0x7f) << shift;
+        if byte < 0x80 {
+            break;
+        }
+        shift += 7;
+    }
+    let mut g_body = b[at..at + g_len].to_vec();
+    g_body.extend_from_slice(&[0xbe, 0xef]);
+
+    let build = |minor: u16| {
+        let mut out = Vec::new();
+        out.extend_from_slice(&b[..8]);
+        out.extend_from_slice(&minor.to_le_bytes());
+        let push_var = |dst: &mut Vec<u8>, mut v: usize| {
+            while v >= 0x80 {
+                dst.push((v as u8) | 0x80);
+                v >>= 7;
+            }
+            dst.push(v as u8);
+        };
+        push_var(&mut out, h_body.len());
+        out.extend_from_slice(&h_body);
+        push_var(&mut out, g_body.len());
+        out.extend_from_slice(&g_body);
+        out.extend_from_slice(&fnv64(&g_body).to_le_bytes());
+        out
+    };
+
+    assert_eq!(read(&build(0)), Err(Refused::Header));
+    let r = read(&build(1)).expect("minor > 0 skips trailing bytes");
+    assert_eq!(r.header, head());
+    assert_eq!(r.games, vec![game(42)]);
+}

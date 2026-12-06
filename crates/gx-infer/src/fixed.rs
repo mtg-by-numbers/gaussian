@@ -80,25 +80,141 @@ pub fn softmax_q16(x: &[i32], shift: u8, out: &mut [i32]) -> Result<(), ShapeErr
     let total: i64 = x.iter().map(|&v| w(v)).sum();
     let pot = i64::from(POT);
     let mut given = 0;
+    const STACK: usize = 512;
+    if x.len() <= STACK {
+        let mut rem = [(0i64, 0u32); STACK];
+        for (i, ((o, &v), slot)) in out.iter_mut().zip(x).zip(&mut rem).enumerate() {
+            let num = w(v) * pot;
+            *o = (num / total) as i32;
+            given += i64::from(*o);
+            *slot = (num % total, i as u32);
+        }
+        let need = (pot - given) as usize;
+        if need > 0 {
+            let (top, nth, _) = rem[..x.len()]
+                .select_nth_unstable_by(need - 1, |a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+            for &(_, i) in top.iter() {
+                out[i as usize] += 1;
+            }
+            out[nth.1 as usize] += 1;
+        }
+        return Ok(());
+    }
     for (o, &v) in out.iter_mut().zip(x) {
         *o = (w(v) * pot / total) as i32;
         given += i64::from(*o);
     }
-    // The next cell by (remainder descending, index ascending) after the
-    // one last given: no marks, so no memory.
-    let mut last: Option<(i64, usize)> = None;
-    for _ in given..pot {
-        let after = |r: i64, i: usize| last.is_none_or(|(lr, li)| r < lr || (r == lr && i > li));
-        let mut best: Option<(i64, usize)> = None;
-        for (i, &v) in x.iter().enumerate() {
-            let r = w(v) * pot % total;
-            if after(r, i) && best.is_none_or(|(br, _)| r > br) {
-                best = Some((r, i));
-            }
+    let need = (pot - given) as usize;
+    if need == 0 {
+        return Ok(());
+    }
+    // No allocation: binary search for the largest threshold `lo` in `0..total`
+    // with at least `need` remainders `>= lo`.
+    let (mut lo, mut hi) = (0i64, total);
+    while lo + 1 < hi {
+        let mid = lo + (hi - lo) / 2;
+        let ge = x.iter().filter(|&&v| w(v) * pot % total >= mid).count();
+        if ge >= need {
+            lo = mid;
+        } else {
+            hi = mid;
         }
-        let Some((r, i)) = best else { break };
-        out[i] += 1;
-        last = Some((r, i));
+    }
+    let mut gt = 0usize;
+    for (o, &v) in out.iter_mut().zip(x) {
+        if w(v) * pot % total > lo {
+            *o += 1;
+            gt += 1;
+        }
+    }
+    let mut ties = need - gt;
+    for (o, &v) in out.iter_mut().zip(x) {
+        if ties == 0 {
+            break;
+        }
+        if w(v) * pot % total == lo {
+            *o += 1;
+            ties -= 1;
+        }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reference_softmax_q16(x: &[i32], shift: u8, out: &mut [i32]) {
+        let Some(&max) = x.iter().max() else {
+            return;
+        };
+        let w = |v: i32| weight(i64::from(max) - i64::from(v), shift);
+        let total: i64 = x.iter().map(|&v| w(v)).sum();
+        let pot = i64::from(POT);
+        let mut given = 0;
+        for (o, &v) in out.iter_mut().zip(x) {
+            *o = (w(v) * pot / total) as i32;
+            given += i64::from(*o);
+        }
+        let mut last: Option<(i64, usize)> = None;
+        for _ in given..pot {
+            let after =
+                |r: i64, i: usize| last.is_none_or(|(lr, li)| r < lr || (r == lr && i > li));
+            let mut best: Option<(i64, usize)> = None;
+            for (i, &v) in x.iter().enumerate() {
+                let r = w(v) * pot % total;
+                if after(r, i) && best.is_none_or(|(br, _)| r > br) {
+                    best = Some((r, i));
+                }
+            }
+            let Some((r, i)) = best else { break };
+            out[i] += 1;
+            last = Some((r, i));
+        }
+    }
+
+    #[test]
+    fn softmax_q16_matches_reference_exactly() {
+        let cases: &[(&[i32], u8)] = &[
+            (&[], 16),
+            (&[0], 16),
+            (&[0, 0, 0], 16),
+            (&[0, 0, 0, 0, 0, 0, 0], 16),
+            (&[100, 100, 50, 50, 0, -100, -1000000], 8),
+            (&[i32::MAX, i32::MIN, 0, i32::MAX - 1], 24),
+            (&[1, 2, 3, 2, 1, 3, 2, 1, 0, -1, -2], 0),
+        ];
+        for &(x, shift) in cases {
+            let mut got = vec![0i32; x.len()];
+            let mut want = vec![0i32; x.len()];
+            softmax_q16(x, shift, &mut got).unwrap();
+            reference_softmax_q16(x, shift, &mut want);
+            assert_eq!(got, want, "mismatch for shift={shift} len={}", x.len());
+        }
+        // Exercise both the stack selection path (<= 512) and the binary-search
+        // fallback (> 512), including tie-breaking by lowest index.
+        for &n in &[17usize, 64, 512, 513, 1024] {
+            let mut s = 0x9e37_79b9_7f4a_7c15u64 ^ (n as u64);
+            let mut x = Vec::with_capacity(n);
+            for i in 0..n {
+                s = s.wrapping_mul(6364136223846793005).wrapping_add(1);
+                // Mix repeated values (ties) and varied values.
+                let v = if i % 3 == 0 {
+                    ((s >> 48) as i32) & 0x7f
+                } else {
+                    ((s >> 32) as i32) >> 12
+                };
+                x.push(v);
+            }
+            let mut got = vec![0i32; n];
+            let mut want = vec![0i32; n];
+            softmax_q16(&x, 16, &mut got).unwrap();
+            reference_softmax_q16(&x, 16, &mut want);
+            assert_eq!(got, want, "mismatch at n={n}");
+            assert_eq!(
+                got.iter().map(|&v| i64::from(v)).sum::<i64>(),
+                i64::from(POT)
+            );
+        }
+    }
 }

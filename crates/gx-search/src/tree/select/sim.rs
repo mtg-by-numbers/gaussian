@@ -96,12 +96,11 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         let mut live = !resumes;
         loop {
             let mut avail = [0u32; MAX_CANDIDATES];
-            let n_cand = usize::from(pt.cands.n);
-            let pass = self.offered(node, n_cand, sim, out);
+            let (keys, pass) = self.offered(node, &pt.cands, sim, out);
             let cap = sim.cap_for(self.tree.node(node).seat);
             let (a, cut) = self
                 .tree
-                .visit(node, pt.cands.keys().take(pass), cap, &mut avail);
+                .visit(node, keys[..pass].iter().copied(), cap, &mut avail);
             out.cut += cut;
             let Some(e) = self.tree.select(node, &avail[..a]) else {
                 return false;

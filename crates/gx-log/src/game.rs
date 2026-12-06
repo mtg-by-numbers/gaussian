@@ -260,14 +260,14 @@ impl<'a> Cur<'a> {
     }
 }
 
-fn parse_header(b: &[u8]) -> Option<Header> {
+fn parse_header(b: &[u8], minor: u16) -> Option<Header> {
     let mut c = Cur { b, at: 0 };
     let (commit, cards, source) = (c.text()?, c.text()?, c.text()?);
     let seats = usize::from(c.u8()?);
     let decks = (0..seats).map(|_| c.u64()).collect::<Option<_>>()?;
     let arms = (0..seats).map(|_| c.text()).collect::<Option<_>>()?;
     let cap = c.var()?;
-    c.done().then_some(Header {
+    (c.done() || minor > MINOR).then_some(Header {
         commit,
         cards,
         source,
@@ -277,7 +277,7 @@ fn parse_header(b: &[u8]) -> Option<Header> {
     })
 }
 
-fn parse_game(b: &[u8], seats: usize) -> Option<Game> {
+fn parse_game(b: &[u8], seats: usize, minor: u16) -> Option<Game> {
     let mut c = Cur { b, at: 0 };
     let seed = c.var()?;
     let [rotation, end, winners, left] = c.take(4)?.try_into().ok()?;
@@ -297,7 +297,7 @@ fn parse_game(b: &[u8], seats: usize) -> Option<Game> {
         marks.push(Mark { at, turn, hash });
     }
     let hash = c.u64()?;
-    c.done().then_some(Game {
+    (c.done() || minor > MINOR).then_some(Game {
         seed,
         rotation,
         end,
@@ -325,9 +325,15 @@ pub fn read(bytes: &[u8]) -> Result<Read, Refused> {
         Some(m) => return Err(Refused::Major(m)),
         None => return Err(Refused::Format),
     }
-    c.take(2).ok_or(Refused::Format)?;
+    let minor = c
+        .take(2)
+        .map(|s| u16::from_le_bytes([s[0], s[1]]))
+        .ok_or(Refused::Format)?;
     let hn: usize = c.small().ok_or(Refused::Header)?;
-    let header = c.take(hn).and_then(parse_header).ok_or(Refused::Header)?;
+    let header = c
+        .take(hn)
+        .and_then(|b| parse_header(b, minor))
+        .ok_or(Refused::Header)?;
     let mut games = Vec::new();
     while !c.done() {
         let start = c.at;
@@ -343,7 +349,7 @@ pub fn read(bytes: &[u8]) -> Result<Read, Refused> {
         if fnv64(body) != check {
             return Err(Refused::Frame(n));
         }
-        games.push(parse_game(body, header.arms.len()).ok_or(Refused::Frame(n))?);
+        games.push(parse_game(body, header.arms.len(), minor).ok_or(Refused::Frame(n))?);
     }
     Ok(Read {
         header,

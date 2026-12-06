@@ -101,6 +101,9 @@ fn scale(i: usize, amax: f64) -> (i32, u8, f64) {
         let shift = (0..=24).rev().find(|&sh| amax <= WMAX * s(sh)).unwrap_or(0);
         return (1, shift, s(shift));
     }
+    if amax == 0.0 {
+        return (1, 1, 0.5);
+    }
     for shift in (1..=62).rev() {
         let m = (amax * two(shift) / WMAX).ceil();
         if m < MULT_LIMIT {

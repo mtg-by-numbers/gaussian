@@ -8,10 +8,10 @@ use gx_encode::rows::{ROWS_2, SEAT2_W};
 use gx_infer::kit::fixed;
 use gx_simd::Level;
 use gx_train::Error;
-use gx_train::batch::{self, SHARDS, Sample};
+use gx_train::batch::{self, BatchWork, SHARDS, Sample};
 use gx_train::input::Input;
 use gx_train::net::{Config, Target};
-use gx_train::optim::{Adam, Optim, Sgd};
+use gx_train::optim::{self, Adam, Optim, Sgd};
 use gx_train::param::Params;
 
 fn draw(x: &mut u64) -> u64 {
@@ -171,4 +171,143 @@ fn a_gradient_that_is_not_finite_is_refused() {
         batch::grad(Level::SCALAR, &c, &q, &[], 1).is_err(),
         "an empty batch"
     );
+}
+
+#[test]
+fn head_averaging_does_not_dilute_missing_targets_and_is_thread_invariant() {
+    let xs: Vec<Owned> = (0..4).map(|s| sample(200 + s)).collect();
+    let (c, p) = (Config::default(), Params::init(9));
+    // Full batch: all 4 have both targets.
+    let full = batch(&xs);
+    let (l_full, _) = batch::grad(Level::SCALAR, &c, &p, &full, 1).expect("full");
+    // Mixed batch: first 4 have value only, next 4 (same inputs) have policy only.
+    let mut mixed = Vec::new();
+    for x in &xs {
+        mixed.push(Sample {
+            input: &x.input,
+            target: Target {
+                value: &x.value,
+                policy: &[],
+            },
+        });
+    }
+    for x in &xs {
+        mixed.push(Sample {
+            input: &x.input,
+            target: Target {
+                value: &[],
+                policy: &x.policy,
+            },
+        });
+    }
+    let mut bw1 = BatchWork::new(1);
+    let l_mix = batch::grad_with(Level::SCALAR, &c, &p, &mixed, 1, &mut bw1).expect("mixed 1");
+    assert!(
+        (l_mix.value - l_full.value).abs() < 1e-5,
+        "value diluted: {} vs {}",
+        l_mix.value,
+        l_full.value
+    );
+    assert!(
+        (l_mix.policy - l_full.policy).abs() < 1e-5,
+        "policy diluted: {} vs {}",
+        l_mix.policy,
+        l_full.policy
+    );
+    let want = (
+        l_mix.value.to_bits(),
+        l_mix.policy.to_bits(),
+        bw1.grad.digest(),
+    );
+    for threads in [3, 8] {
+        let mut bw = BatchWork::new(threads);
+        // Run twice to exercise workspace reuse.
+        for _ in 0..2 {
+            let l = batch::grad_with(Level::SCALAR, &c, &p, &mixed, threads, &mut bw)
+                .expect("mixed parallel");
+            assert_eq!(
+                (l.value.to_bits(), l.policy.to_bits(), bw.grad.digest()),
+                want,
+                "threads {threads}"
+            );
+        }
+    }
+}
+
+#[test]
+fn optim_validates_hyperparameters_overflow_and_clips_grad() {
+    let mut p = Params::init(3);
+    let before = p.digest();
+    let g = Params::zeros();
+
+    // Invalid Adam hyperparameters.
+    let bad_adam = [
+        Adam::new(0.0),
+        Adam::new(-1e-3),
+        Adam::new(f32::NAN),
+        {
+            let mut o = Adam::new(1e-3);
+            o.b1 = 1.0;
+            o
+        },
+        {
+            let mut o = Adam::new(1e-3);
+            o.b2 = -0.1;
+            o
+        },
+        {
+            let mut o = Adam::new(1e-3);
+            o.eps = 0.0;
+            o
+        },
+    ];
+    for mut opt in bad_adam {
+        assert!(matches!(
+            opt.step(Level::SCALAR, &mut p, &g),
+            Err(Error::Input(_))
+        ));
+        assert_eq!(p.digest(), before);
+    }
+
+    // Invalid SGD hyperparameters.
+    for mut opt in [Sgd::new(0.0, 0.9), Sgd::new(0.1, 1.0), Sgd::new(0.1, -0.1)] {
+        assert!(matches!(
+            opt.step(Level::SCALAR, &mut p, &g),
+            Err(Error::Input(_))
+        ));
+        assert_eq!(p.digest(), before);
+    }
+
+    // g * g overflow to inf is refused without modifying p or Adam's step count.
+    let mut big = Params::zeros();
+    big.data[2] = 1e20;
+    let mut opt = Adam::new(1e-3);
+    assert_eq!(
+        opt.step(Level::SCALAR, &mut p, &big),
+        Err(Error::NonFinite {
+            what: "gradient squared",
+            index: 2
+        })
+    );
+    assert_eq!(p.digest(), before);
+    assert_eq!(opt.t, 0);
+
+    // clip_grad clips above max_norm and leaves below untouched.
+    let mut g = Params::zeros();
+    g.data[0] = 3.0;
+    g.data[1] = 4.0;
+    let n = optim::clip_grad(&mut g, 10.0).expect("no clip");
+    assert!((n - 5.0).abs() < 1e-6);
+    assert_eq!((g.data[0], g.data[1]), (3.0, 4.0));
+    let n = optim::clip_grad(&mut g, 2.5).expect("clip");
+    assert!((n - 5.0).abs() < 1e-6);
+    assert!((g.data[0] - 1.5).abs() < 1e-6 && (g.data[1] - 2.0).abs() < 1e-6);
+    assert!(matches!(
+        optim::clip_grad(&mut g, -1.0),
+        Err(Error::Input(_))
+    ));
+    assert!(matches!(
+        optim::clip_grad(&mut g, f32::NAN),
+        Err(Error::Input(_))
+    ));
 }

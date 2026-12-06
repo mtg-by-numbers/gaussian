@@ -6,7 +6,8 @@
 //! [00-overview](../../../../docs/hld/00-overview.md#module-map); the
 //! evaluator is `gx_search::eval`'s (blog 25). Report-only.
 //!
-//! A candidate is applied to a copy of the position, and the judge's playout
+//! A candidate is applied to a copy of the position redealt from the answering
+//! seat's information set (no hidden-card leakage), and the judge's playout
 //! policy answers on until the stack is empty, the game ends or
 //! [`SETTLE_CAP`] decisions pass: the search's default leaf settle
 //! (`Settle::Stack`, `Config::DEFAULT.settle_cap`), played by the judge's
@@ -19,6 +20,8 @@
 
 use gx_encode::SeatView;
 use gx_encode::view::Board;
+use gx_policy::seed;
+use gx_search::determinise::Redeal;
 use gx_search::eval::{COUNT, Evaluator, Mixer, Normalise, Signal, signals};
 use gx_search::sim::{Config, SEATS};
 use gx_state::scratch::n4::Scratch;
@@ -33,6 +36,9 @@ use crate::pair::game::{Live, N, Tables};
 
 /// Decisions a settle answers at most: the search's default leaf settle.
 pub const SETTLE_CAP: u32 = Config::DEFAULT.settle_cap;
+
+/// The chance stream for redealing hidden cards before a signal settle.
+const SIGNAL_WORLD: u64 = u64::from_be_bytes(*b"sigworld");
 
 /// One candidate's signals, after its settle.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,10 +61,19 @@ pub fn names() -> [&'static str; COUNT] {
     Signal::ALL.map(Signal::name)
 }
 
-/// Candidate `i` at `live`, settled by `p.policy` for game `seed`, read.
+/// Candidate `i` at `live`, redealt from the answering seat's information set
+/// and settled by `p.policy` for game `seed`, read.
 pub fn after(t: &Tables, seed: u64, live: &Live, i: u16, p: &Playouts<'_>) -> Sig {
     let seat = live.dec.answerer;
     let mut c = live.fork();
+    let ws = seed::stream(seed::child(seed, SIGNAL_WORLD), live.decisions, 0);
+    let mut redeal = Redeal::new();
+    if redeal
+        .world(&live.g, &live.d, &mut c.g, &mut c.d, seat, ws)
+        .is_err()
+    {
+        c = live.fork();
+    }
     let mut settled = 0u32;
     if matches!(c.apply(t, i), Ok(true))
         && let Ok(mut pols) = seats(p.policy, t, seed)

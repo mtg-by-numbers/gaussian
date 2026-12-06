@@ -15,7 +15,7 @@
 //! zone scan (the view's zone offset table); [`SeatView::stack_targets`]
 //! reads each stack object's targets run. No allocation.
 
-use gx_core::exec::SEAT_LIMIT;
+use gx_core::exec::{SEAT_LIMIT, UNCHOSEN};
 use gx_state::event::emit::combat_role;
 use gx_state::store::{ObjRef, resolve};
 
@@ -48,10 +48,10 @@ pub struct StackTarget {
     pub source: u16,
     /// Which of its targets, in the order chosen (0 the first).
     pub index: u8,
-    /// The target: a seat (relative), a listed object, or
-    /// [`Named::Unlisted`] for an object that has left its zone or that the
-    /// viewer does not list. The store holds seat 0 and an unchosen optional
-    /// target as the same word (`ObjRef::NONE`), so both read as seat 0.
+    /// The target: a seat (relative), a listed object, [`Named::None`] for an
+    /// unchosen optional target or a target of an unchosen mode
+    /// (`stack_word::UNCHOSEN`), or [`Named::Unlisted`] for an object that has
+    /// left its zone or that the viewer does not list.
     pub target: Named,
 }
 
@@ -138,9 +138,13 @@ impl SeatView<'_> {
         })
     }
 
-    /// What a targets-pool word names: a seat below the seat limit, else an
-    /// object while it is still the object chosen (CR 608.2b).
+    /// What a targets-pool word names: [`Named::None`] for an unwritten entry
+    /// ([`UNCHOSEN`]), a seat below the seat limit (seat 0 is the zero word),
+    /// else an object while it is still the object chosen (CR 608.2b).
     fn target_word(&self, t: u32) -> Named {
+        if t == UNCHOSEN {
+            return Named::None;
+        }
         if t < SEAT_LIMIT {
             return self.seat_named(t);
         }

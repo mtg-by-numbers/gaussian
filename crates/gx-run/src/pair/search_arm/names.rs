@@ -90,6 +90,11 @@ fn keyed(arm: Named, head: &str, block: &str) -> Result<Named, String> {
         }
     };
     let mut s = Settings {
+        strategy: if arm.kind == Kind::Flat {
+            keys::Strategy::Flat
+        } else {
+            keys::Strategy::Tree
+        },
         walk: hbot(arm.walk),
         config: arm.cfg,
         ..Settings::DEFAULT

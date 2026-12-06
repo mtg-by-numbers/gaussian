@@ -25,12 +25,12 @@
 //! net stands as a leaf where a longer walk would stand (article 34 section
 //! 1); a target labelled by a deeper search a fixed horizon on is later work.
 
-use crate::batch::{self, Sample};
+use crate::batch::{self, BatchWork, Sample};
 use crate::corpus::{Corpus, Record};
 use crate::export::{self, Agreement};
 use crate::input::Input;
-use crate::net::{Config, Loss, Target};
-use crate::optim::Adam;
+use crate::net::{self, Config, Target, Work};
+use crate::optim::{self, Adam, Optim};
 use crate::param::Params;
 use crate::quant::Quant;
 use crate::{Error, finite};
@@ -74,6 +74,52 @@ impl core::fmt::Display for Value {
     }
 }
 
+/// Learning-rate schedule over the fit's epochs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LrDecay {
+    /// Constant learning rate (`Settings::lr`).
+    #[default]
+    None,
+    /// Cosine decay from `Settings::lr` at epoch 0 down to `0.01 * lr` at the
+    /// final epoch.
+    Cosine,
+}
+
+impl LrDecay {
+    /// `none` or `cosine`.
+    pub fn parse(s: &str) -> Option<LrDecay> {
+        match s {
+            "none" => Some(LrDecay::None),
+            "cosine" => Some(LrDecay::Cosine),
+            _ => None,
+        }
+    }
+
+    /// The learning rate for 0-based `epoch` of `epochs`.
+    pub fn lr(self, base: f32, epoch: u32, epochs: u32) -> f32 {
+        match self {
+            LrDecay::None => base,
+            LrDecay::Cosine => {
+                if epochs <= 1 {
+                    return base;
+                }
+                let frac = f64::from(epoch) / f64::from(epochs - 1);
+                let factor = 0.01 + 0.99 * 0.5 * (1.0 + (core::f64::consts::PI * frac).cos());
+                (f64::from(base) * factor) as f32
+            }
+        }
+    }
+}
+
+impl core::fmt::Display for LrDecay {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            LrDecay::None => write!(f, "none"),
+            LrDecay::Cosine => write!(f, "cosine"),
+        }
+    }
+}
+
 /// Every rule number of a fit.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Settings {
@@ -88,6 +134,10 @@ pub struct Settings {
     pub batch: usize,
     /// Adam's learning rate.
     pub lr: f32,
+    /// Learning-rate decay schedule across epochs.
+    pub lr_decay: LrDecay,
+    /// Global-norm gradient clip (`0.0` disables clipping).
+    pub grad_clip: f32,
     /// The fraction of games held out (by seed and rotation), never trained.
     pub holdout: f64,
     /// Threads a step's shards run on: changes the time, never a weight.
@@ -102,8 +152,9 @@ pub struct Settings {
 
 impl Default for Settings {
     /// Seed 1; 8 epochs, the first 4 float; 256 samples a step; Adam at
-    /// 1e-3; a tenth of the games held out; one thread; the outcome target;
-    /// `Config::default()`; 1,000 held-out samples reported.
+    /// 1e-3; no lr decay or grad clip; a tenth of the games held out; one
+    /// thread; the outcome target; `Config::default()`; 1,000 held-out
+    /// samples reported.
     fn default() -> Settings {
         Settings {
             seed: 1,
@@ -111,6 +162,8 @@ impl Default for Settings {
             float_epochs: 4,
             batch: 256,
             lr: 1e-3,
+            lr_decay: LrDecay::None,
+            grad_clip: 0.0,
             holdout: 0.1,
             threads: 1,
             value: Value::Outcome,
@@ -242,19 +295,58 @@ pub struct Mean {
     pub policy: f64,
 }
 
-impl Mean {
-    fn add(&mut self, l: Loss, n: usize) {
-        self.value += f64::from(l.value) * n as f64;
-        self.policy += f64::from(l.policy) * n as f64;
+/// Names of the four clamped layers in `Work::clamped` order.
+pub const CLAMPED_NAMES: [&str; 4] = ["obj", "seat", "trunk", "opt"];
+
+/// Clamped-layer activation saturation counts over a forward pass.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Saturation {
+    /// Activations at `0.0`.
+    pub zero: u64,
+    /// Activations at the upper clamp (`1.0` / `127`).
+    pub top: u64,
+    /// Total activations observed.
+    pub total: u64,
+}
+
+impl Saturation {
+    fn observe(&mut self, xs: &[f32]) {
+        for &v in xs {
+            self.zero += u64::from(v <= 0.0);
+            self.top += u64::from(v >= 1.0);
+        }
+        self.total += xs.len() as u64;
     }
 
-    fn over(self, n: usize) -> Mean {
-        let n = n.max(1) as f64;
-        Mean {
-            value: self.value / n,
-            policy: self.policy / n,
+    /// Percentage of activations at `0.0`.
+    pub fn zero_pct(&self) -> f64 {
+        if self.total == 0 {
+            0.0
+        } else {
+            100.0 * self.zero as f64 / self.total as f64
         }
     }
+
+    /// Percentage of activations at the upper clamp (`1.0` / `127`).
+    pub fn top_pct(&self) -> f64 {
+        if self.total == 0 {
+            0.0
+        } else {
+            100.0 * self.top as f64 / self.total as f64
+        }
+    }
+}
+
+/// Forward-only evaluation summary over a set of samples.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Eval {
+    /// Mean value and policy losses over samples carrying each target.
+    pub loss: Mean,
+    /// Decisions whose policy argmax matches the target's argmax, and total
+    /// multi-option decisions compared.
+    pub top1: (u32, u32),
+    /// Clamped-layer saturation counts in [`CLAMPED_NAMES`] order.
+    pub sat: [Saturation; 4],
 }
 
 /// One epoch's report.
@@ -264,27 +356,85 @@ pub struct Epoch {
     pub epoch: u32,
     /// Whether it trained through the integer net.
     pub quant: bool,
+    /// Learning rate used during this epoch.
+    pub lr: f32,
     /// The training steps' mean losses, each before its step.
     pub train: Mean,
     /// The held-out mean losses after the epoch.
     pub held: Mean,
+    /// Held-out policy top-1 accuracy `(correct, total)` after the epoch.
+    pub held_top1: (u32, u32),
+    /// Clamped-layer saturation stats on the held-out pass.
+    pub sat: [Saturation; 4],
 }
 
-/// The mean losses of `idx`'s samples under `p`, in steps of `s.batch`.
-fn losses(
+/// Uniform-prediction cross-entropy baseline over `idx` (weighted by
+/// `c.value` and `c.policy`, in the same units as [`Eval::loss`]).
+pub fn uniform_baseline(c: &Config, d: &Data, idx: &[usize]) -> Mean {
+    let (mut val, mut pol) = (0.0f64, 0.0f64);
+    let (mut n_val, mut n_pol) = (0usize, 0usize);
+    for &i in idx {
+        let x = &d.inputs[i];
+        if !d.value[i].is_empty() && x.seats > 0 {
+            val += f64::from(c.value) * (x.seats as f64).ln();
+            n_val += 1;
+        }
+        if !d.policy[i].is_empty() && x.opts > 0 {
+            pol += f64::from(c.policy) * (x.opts as f64).ln();
+            n_pol += 1;
+        }
+    }
+    Mean {
+        value: val / n_val.max(1) as f64,
+        policy: pol / n_pol.max(1) as f64,
+    }
+}
+
+/// Forward-only evaluation of `idx`'s samples under `p` (no backward pass):
+/// mean losses, policy top-1 accuracy, and clamped-layer saturation stats.
+pub fn eval_losses(
     lv: Level,
     c: &Config,
-    s: &Settings,
     p: &Params,
     d: &Data,
     idx: &[usize],
-) -> Result<Mean, Error> {
-    let mut m = Mean::default();
-    for chunk in idx.chunks(s.batch.max(1)) {
-        let b: Vec<Sample<'_>> = chunk.iter().map(|&i| d.sample(i)).collect();
-        m.add(batch::grad(lv, c, p, &b, s.threads)?.0, b.len());
+) -> Result<Eval, Error> {
+    let q = if c.quant { Some(Quant::new(p)?) } else { None };
+    let mut w = Work::default();
+    let (mut val, mut pol) = (0.0f64, 0.0f64);
+    let (mut n_val, mut n_pol) = (0usize, 0usize);
+    let mut top1 = (0u32, 0u32);
+    let mut sat = [Saturation::default(); 4];
+    for &i in idx {
+        let s = d.sample(i);
+        let l = match &q {
+            Some(q) => net::forward_quant(lv, c, q, s.input, &s.target, &mut w)?,
+            None => net::forward(lv, c, p, s.input, &s.target, &mut w)?,
+        };
+        if !s.target.value.is_empty() {
+            val += f64::from(l.value);
+            n_val += 1;
+        }
+        if !s.target.policy.is_empty() {
+            pol += f64::from(l.policy);
+            n_pol += 1;
+            if s.input.opts >= 2 {
+                top1.1 += 1;
+                top1.0 += u32::from(first_max(&w.policy) == first_max(s.target.policy));
+            }
+        }
+        for (st, act) in sat.iter_mut().zip(w.clamped()) {
+            st.observe(act);
+        }
     }
-    Ok(m.over(idx.len()))
+    Ok(Eval {
+        loss: Mean {
+            value: val / n_val.max(1) as f64,
+            policy: pol / n_pol.max(1) as f64,
+        },
+        top1,
+        sat,
+    })
 }
 
 /// Fits `d` under `s` at level `lv`, calling `each` after every epoch:
@@ -313,28 +463,56 @@ pub fn fit_from(
     if d.train.is_empty() {
         return Err(Error::Input("no training samples (every game held out?)"));
     }
+    if !s.grad_clip.is_finite() || s.grad_clip < 0.0 {
+        return Err(Error::Input("invalid grad clip"));
+    }
     finite("init", &p.data)?;
     let mut opt = Adam::new(s.lr);
+    let mut bw = BatchWork::new(s.threads);
     let mut order = d.train.clone();
+    let mut batch_buf: Vec<Sample<'_>> = Vec::with_capacity(s.batch.max(1));
     for e in 0..s.epochs {
         let c = Config {
             quant: e >= s.float_epochs,
             ..s.net
         };
+        opt.lr = s.lr_decay.lr(s.lr, e, s.epochs);
         shuffle(&mut order, s.seed, e);
-        let mut train = Mean::default();
+        let (mut val_sum, mut pol_sum) = (0.0f64, 0.0f64);
+        let (mut n_val, mut n_pol) = (0usize, 0usize);
         for chunk in order.chunks(s.batch.max(1)) {
-            let b: Vec<Sample<'_>> = chunk.iter().map(|&i| d.sample(i)).collect();
-            train.add(
-                batch::step(lv, &c, &mut p, &b, s.threads, &mut opt)?,
-                b.len(),
-            );
+            batch_buf.clear();
+            batch_buf.extend(chunk.iter().map(|&i| d.sample(i)));
+            let loss = batch::grad_with(lv, &c, &p, &batch_buf, s.threads, &mut bw)?;
+            if s.grad_clip > 0.0 {
+                optim::clip_grad(&mut bw.grad, s.grad_clip)?;
+            }
+            opt.step(lv, &mut p, &bw.grad)?;
+            let bv = batch_buf
+                .iter()
+                .filter(|x| !x.target.value.is_empty())
+                .count();
+            let bp = batch_buf
+                .iter()
+                .filter(|x| !x.target.policy.is_empty())
+                .count();
+            val_sum += f64::from(loss.value) * bv as f64;
+            pol_sum += f64::from(loss.policy) * bp as f64;
+            n_val += bv;
+            n_pol += bp;
         }
+        let ev = eval_losses(lv, &c, &p, d, &d.held)?;
         each(&Epoch {
             epoch: e + 1,
             quant: c.quant,
-            train: train.over(order.len()),
-            held: losses(lv, &c, s, &p, d, &d.held)?,
+            lr: opt.lr,
+            train: Mean {
+                value: val_sum / n_val.max(1) as f64,
+                policy: pol_sum / n_pol.max(1) as f64,
+            },
+            held: ev.loss,
+            held_top1: ev.top1,
+            sat: ev.sat,
         });
     }
     Ok(p)

@@ -147,7 +147,64 @@ fn a_net_at_a_weight_is_the_same_at_every_level() {
     let moved = want.iter().zip(&zero).filter(|(a, b)| a != b).count();
     assert!(moved > 0, "the net moved no outcome");
     println!(
-        "N1: net:value at weight 1 moved {moved} of {} roots",
+        "N1: net:value at weight {W} moved {moved} of {} roots",
         want.len()
     );
+}
+
+/// (v) Across weights 0, 16, 32, 64, 128, `net:value` shifts leaf shares
+/// smoothly and monotonically in the direction of the net's preference.
+#[test]
+fn net_value_shifts_leaf_shares_monotonically_across_weights() {
+    let _g = super::GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = roots::build() else {
+        return;
+    };
+    let program = fx.program();
+    let n = net(Level::SCALAR);
+    let weights = [0i16, 16, 32, 64, 128];
+    let mut evals: Vec<Evaluator> = weights.iter().map(|&w| spec(n, w)).collect();
+    let mut shifted_at_16 = 0usize;
+    let mut strictly_moved = 0usize;
+    for r in fx.all() {
+        let seat = r.dec.answerer;
+        let mut vals = Vec::with_capacity(weights.len());
+        for ev in &mut evals {
+            let (mut g, mut d) = (Box::new(*r.g), Box::new(*r.d));
+            let mut x = Box::new(Scratch::ZERO);
+            vals.push(ev.value(&mut g, &mut d, program, &mut x, seat));
+        }
+        // Identify the seat the net boosted most vs least at w = 128 relative
+        // to w = 0.
+        let mut best = 0usize;
+        let mut worst = 0usize;
+        for s in 1..SEATS {
+            if vals[4][s] - vals[0][s] > vals[4][best] - vals[0][best] {
+                best = s;
+            }
+            if vals[4][s] - vals[0][s] < vals[4][worst] - vals[0][worst] {
+                worst = s;
+            }
+        }
+        let gaps: Vec<i64> = vals.iter().map(|v| v[best] - v[worst]).collect();
+        for pair in gaps.windows(2) {
+            assert!(
+                pair[1] >= pair[0],
+                "{}: gap fell across weights: {gaps:?}",
+                r.label
+            );
+        }
+        if vals[1] != vals[0] {
+            shifted_at_16 += 1;
+        }
+        if gaps[4] > gaps[0] {
+            strictly_moved += 1;
+        }
+    }
+    assert!(shifted_at_16 > 0, "w = 16 moved no root's leaf shares");
+    assert!(
+        strictly_moved > 0,
+        "w = 128 did not widen best-vs-worst gap"
+    );
+    println!("N1: monotonic across w=0..128; {shifted_at_16} roots shifted already at w=16");
 }

@@ -271,6 +271,84 @@ fn prior_refusals_name_what_they_refuse() {
     assert_eq!(got, Err(PriorError::NoPolicy));
 }
 
+/// (w) With `prior = "net"` and progressive widening (`prior_top_k > 0`),
+/// the tree reveals candidates in descending net-prior order (ties to
+/// candidate order) and populates `Outcome::root_prior`; uniform widening
+/// stays in candidate order.
+#[test]
+fn net_prior_orders_progressive_widening() {
+    let _g = super::GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = roots::build() else {
+        return;
+    };
+    let program = fx.program();
+    let k = 2usize;
+    let c = Config {
+        sims: 4,
+        prior_top_k: k as u8,
+        widen_visits: 16,
+        leaf: Leaf::Played,
+        ..Config::DEFAULT
+    };
+    let mut wide_checked = 0usize;
+    let mut reordered = 0usize;
+    // Try two deterministic test-net seeds so we are guaranteed to observe a
+    // root whose top-k by net prior differs from candidate indices [0, 1].
+    for net_seed in [7u64, 11] {
+        let n = Net::from_bytes(&test_net(net_seed, 4, None), Level::SCALAR).expect("test net");
+        let mut net_tree = Searcher::new(program).with_eval(spec(n, false));
+        let mut uni_tree = Searcher::new(program);
+        for (i, r) in fx.all().enumerate() {
+            let root = Root::new(&r.g, &r.d, program, r.dec, &r.codes);
+            let o = net_tree.run(&root, &SearchCtx { seed: SEED }, &c, &mut Never);
+            if !o.searched || usize::from(o.root_n) <= k {
+                continue;
+            }
+            let rn = usize::from(o.root_n);
+            let priors = &o.root_prior[..rn];
+            assert!(
+                priors.iter().all(|&p| p > 0),
+                "root {i}: root_prior not populated: {priors:?}"
+            );
+            // Expected top-k candidate indices by descending net prior, ties
+            // to candidate order.
+            let mut order: Vec<usize> = (0..rn).collect();
+            order.sort_by(|&a, &b| priors[b].cmp(&priors[a]).then(a.cmp(&b)));
+            let want_keys: Vec<_> = order[..k].iter().map(|&idx| o.root_keys[idx]).collect();
+            let got_keys: Vec<_> = net_tree
+                .tree()
+                .edges_of(0)
+                .map(|e| net_tree.tree().edge(e).key)
+                .collect();
+            assert_eq!(
+                got_keys, want_keys,
+                "root {i} (seed {net_seed}): widened edges did not follow descending net prior (priors={priors:?})"
+            );
+            if order[..k] != [0, 1] {
+                reordered += 1;
+            }
+            // Uniform widening stays in candidate order and leaves root_prior 0.
+            let u = uni_tree.run(&root, &SearchCtx { seed: SEED }, &c, &mut Never);
+            assert!(u.root_prior.iter().all(|&p| p == 0));
+            let uni_keys: Vec<_> = uni_tree
+                .tree()
+                .edges_of(0)
+                .map(|e| uni_tree.tree().edge(e).key)
+                .collect();
+            assert_eq!(uni_keys, &u.root_keys[..k]);
+            wide_checked += 1;
+        }
+    }
+    assert!(wide_checked > 0, "no root had > {k} candidates");
+    assert!(
+        reordered > 0,
+        "net prior matched candidate order [0, 1] on every root: test did not exercise reordering"
+    );
+    println!(
+        "N2: net-prior widening verified on {wide_checked} root runs ({reordered} reordered vs candidate order)"
+    );
+}
+
 /// Not a check: the run a Callgrind probe of the prior's cost reads
 /// (`--toggle-collect` on `Evaluator::prior`, `GX_SIMD` naming the level):
 /// every root searched once with the net prior under the played leaf, and

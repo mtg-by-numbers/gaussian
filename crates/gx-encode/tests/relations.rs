@@ -65,6 +65,9 @@ fn listed(g: &mut St, seat: u8) -> Vec<u16> {
 
 /// What a seat- or object-naming word should read as, for `seat`.
 fn word(g: &mut St, list: &[u16], seat: u8, t: u32) -> Named {
+    if t == stack_word::UNCHOSEN {
+        return Named::None;
+    }
     if t < 0x1_0000 {
         return Named::Seat(((t as usize + N - usize::from(seat)) % N) as u8);
     }

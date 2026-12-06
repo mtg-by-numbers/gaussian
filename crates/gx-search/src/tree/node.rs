@@ -209,6 +209,26 @@ impl Tree {
         self.priors = on;
     }
 
+    /// Whether selection reads the edges' priors ([`Tree::set_priors`]).
+    pub fn has_priors(&self) -> bool {
+        self.priors
+    }
+
+    /// Key `k`'s seeded prior at node `i` (from its active edges or pending
+    /// prior slots), or `0` when priors are off or `k` has no seeded prior.
+    pub fn prior_for(&self, i: u32, k: EdgeKey) -> u32 {
+        if !self.priors {
+            return 0;
+        }
+        for e in self.edges_of_slots(i) {
+            let edge = &self.edges[e as usize];
+            if edge.key == k && edge.prior != 0 {
+                return edge.prior;
+            }
+        }
+        0
+    }
+
     /// Writes `p` as node `i`'s pending priors: the slots past its edges in
     /// use hold `(key, prior)` until [`Tree::visit`] adds an edge of that
     /// key. Call it on a node with no edge yet; a key past the slots is

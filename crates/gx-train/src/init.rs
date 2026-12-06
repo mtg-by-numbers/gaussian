@@ -222,8 +222,15 @@ pub fn read(b: &[u8]) -> Result<Checkpoint, InitError> {
     if b.get(..8) != Some(&MAGIC[..]) {
         return Err(InitError::Format);
     }
-    let body = b.len().checked_sub(8).ok_or(InitError::Torn)?;
-    let mut r = Rd(&b[8..]);
+    if b.len() < 16 {
+        return Err(InitError::Torn);
+    }
+    let body = b.len() - 8;
+    let trailer = u64::from_le_bytes(b[body..].try_into().map_err(|_| InitError::Torn)?);
+    if file::fnv(&b[..body]) != trailer {
+        return Err(InitError::Trailer);
+    }
+    let mut r = Rd(&b[8..body]);
     let (name, major, front) = (r.str()?, r.u16()?, r.u32()?);
     if (name.as_str(), major, front) != (NAME, 1, FRONT) {
         return Err(InitError::Arch { name, major, front });
@@ -249,12 +256,8 @@ pub fn read(b: &[u8]) -> Result<Checkpoint, InitError> {
     for _ in 0..LEN {
         data.push(f32::from_bits(r.u32()?));
     }
-    let trailer = r.u64()?;
     if !r.0.is_empty() {
         return Err(InitError::Torn);
-    }
-    if file::fnv(&b[..body]) != trailer {
-        return Err(InitError::Trailer);
     }
     let params = Params { data };
     if params.digest() != digest {

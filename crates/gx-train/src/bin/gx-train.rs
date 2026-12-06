@@ -19,9 +19,10 @@ use gx_infer::file::Archs;
 use gx_infer::mlp::MlpArch;
 use gx_simd::Level;
 use gx_train::corpus;
-use gx_train::fit::{self, Data, Settings, Value};
+use gx_train::fit::{self, CLAMPED_NAMES, Data, LrDecay, Settings, Value};
 use gx_train::init;
-use gx_train::param::Params;
+use gx_train::param::{Layer, Params};
+use gx_train::quant::Quant;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -39,6 +40,10 @@ usage: gx-train fit --out NET [settings] [--corpus DIR]... [FILE.gxtrain...]
   --float-epochs N   the first N train the float pass, the rest the integer net (4)
   --batch N          samples a step (256)
   --lr X             Adam's learning rate (0.001)
+  --lr-decay M       none | cosine, learning-rate schedule (none)
+  --value-weight F   weight of the value loss (1.0)
+  --policy-weight F  weight of the policy loss (1.0)
+  --grad-clip F      global-norm gradient clip, 0 disables (0.0)
   --holdout F        the fraction of games held out (0.1)
   --value T          outcome | root | mix:W, the value target (outcome)
   --agree N          held-out samples the report reads (1000)
@@ -96,6 +101,12 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--float-epochs" => s.float_epochs = num(f, v)?,
             "--batch" => s.batch = num(f, v)?,
             "--lr" => s.lr = num(f, v)?,
+            "--lr-decay" => {
+                s.lr_decay = LrDecay::parse(v).ok_or_else(|| format!("--lr-decay: {v}"))?;
+            }
+            "--value-weight" => s.net.value = num(f, v)?,
+            "--policy-weight" => s.net.policy = num(f, v)?,
+            "--grad-clip" => s.grad_clip = num(f, v)?,
             "--holdout" => s.holdout = num(f, v)?,
             "--agree" => s.agree = num(f, v)?,
             "--threads" => s.threads = num(f, v)?,
@@ -127,44 +138,72 @@ fn run(a: &Args) -> Result<(), String> {
     for (p, dg) in a.files.iter().zip(&c.digests) {
         println!("  corpus {} {dg:#018x}", p.display());
     }
-    println!(
-        "  seed {}, epochs {} ({} float), batch {}, lr {}, holdout {}, value {}, agree {}; level {}, threads {}; init {:#018x}",
-        s.seed,
-        s.epochs,
-        s.float_epochs.min(s.epochs),
-        s.batch,
-        s.lr,
-        s.holdout,
-        s.value,
-        s.agree,
-        lv.name(),
-        s.threads,
-        Params::init(s.seed).digest()
-    );
-    let p0 = match &a.init {
-        None => Params::init(s.seed),
+    let (p0, warm_msg) = match &a.init {
+        None => (Params::init(s.seed), None),
         Some(path) => {
             let b = std::fs::read(path).map_err(|e| format!("--init {}: {e}", path.display()))?;
             let p = init::load(&b, c.seats, &s.net)
                 .map_err(|e| format!("--init {}: {e}", path.display()))?;
-            println!(
+            let msg = format!(
                 "  warm start {} {:#018x}: weights {:#018x}",
                 path.display(),
                 gx_infer::file::fnv(&b),
                 p.digest()
             );
-            p
+            (p, Some(msg))
         }
     };
+    println!(
+        "  seed {}, epochs {} ({} float), batch {}, lr {} ({}), weights v={} p={}, grad-clip {}, holdout {}, value {}, agree {}; level {}, threads {}; init {:#018x}",
+        s.seed,
+        s.epochs,
+        s.float_epochs.min(s.epochs),
+        s.batch,
+        s.lr,
+        s.lr_decay,
+        s.net.value,
+        s.net.policy,
+        s.grad_clip,
+        s.holdout,
+        s.value,
+        s.agree,
+        lv.name(),
+        s.threads,
+        p0.digest()
+    );
+    if let Some(msg) = warm_msg {
+        println!("{msg}");
+    }
+    let base = fit::uniform_baseline(&s.net, &d, &d.held);
+    println!(
+        "  held out uniform baseline: value {:.4} policy {:.4}",
+        base.value, base.policy
+    );
     let mut each = |e: &fit::Epoch| {
+        let pct = if e.held_top1.1 > 0 {
+            100.0 * f64::from(e.held_top1.0) / f64::from(e.held_top1.1)
+        } else {
+            0.0
+        };
+        let sat = CLAMPED_NAMES
+            .iter()
+            .zip(&e.sat)
+            .map(|(n, st)| format!("{n} {:.1}%/{:.1}%", st.zero_pct(), st.top_pct()))
+            .collect::<Vec<_>>()
+            .join(" ");
         println!(
-            "epoch {:>3} {}: train value {:.4} policy {:.4} | held out value {:.4} policy {:.4}",
+            "epoch {:>3} {} lr {:.2e}: train value {:.4} policy {:.4} | held value {:.4} policy {:.4} top1 {}/{} ({:.1}%) | sat 0/top: {}",
             e.epoch,
             if e.quant { "quant" } else { "float" },
+            e.lr,
             e.train.value,
             e.train.policy,
             e.held.value,
-            e.held.policy
+            e.held.policy,
+            e.held_top1.0,
+            e.held_top1.1,
+            pct,
+            sat
         );
     };
     let p = fit::fit_from(lv, s, &d, p0, &mut each).map_err(|e| e.to_string())?;
@@ -185,6 +224,28 @@ fn run(a: &Args) -> Result<(), String> {
         r.file.len(),
         ck.display(),
         gx_infer::file::fnv(&w)
+    );
+    let q = Quant::new(&p).map_err(|e| e.to_string())?;
+    println!("layer scales (float amax -> quant mult/shift):");
+    for (lname, l) in [
+        ("obj", Layer::Obj),
+        ("seat", Layer::Seat),
+        ("trunk", Layer::Trunk),
+        ("value", Layer::Value),
+        ("option", Layer::Option),
+        ("policy", Layer::Policy),
+    ] {
+        let (lw, _) = p.layer(l);
+        let amax = lw.iter().fold(0.0f32, |acc, &v| acc.max(v.abs()));
+        let ql = q.layer(l);
+        println!(
+            "  {lname:<6} amax {amax:.5} -> mult {:>5} shift {:>2} (scale {:.3e})",
+            ql.mult, ql.shift, ql.scale
+        );
+    }
+    println!(
+        "held out uniform baseline: value {:.4} policy {:.4}",
+        base.value, base.policy
     );
     println!("held out, integer pass: {}", r.integer);
     println!("held out, float pass:   {}", r.float);

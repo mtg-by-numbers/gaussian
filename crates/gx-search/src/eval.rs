@@ -28,10 +28,11 @@
 //! A net slot's weight is in material points per whole pot ([`NET_UNIT`]):
 //! a head writes shares of 65,536 per seat while a material signal moves a
 //! few points, and the `shares` normaliser halves a seat every 16 points, so
-//! the slots' summed `w * share` is divided by 65,536, rounded down, before
-//! it joins the material score. Weight 64 is a pot worth 64 points: a seat
-//! 10% of the pot ahead gains about 6.4. Weight 0 adds nothing, so a spec
-//! with its net slots at 0 mixes as one without them.
+//! the slots' summed `w * share` is divided by 65,536, rounded
+//! symmetrically to the nearest integer, before it joins the material score.
+//! Weight 64 is a pot worth 64 points: a seat 10% of the pot ahead gains
+//! about 6.4. Weight 0 adds nothing, so a spec with its net slots at 0 mixes
+//! as one without them.
 //!
 //! A net's policy head is the tree's prior (N2, `prior = "net"`,
 //! [`Spec::set_prior`]): [`Evaluator::prior`] reads it at a node the tree
@@ -67,7 +68,8 @@ use signals::PerSeat;
 
 /// The divisor of the net slots' summed score: a net slot's weight is
 /// material points per whole pot of its head (shares of 65,536), so the
-/// slots join the material score as `floor(sum of w * share / NET_UNIT)`.
+/// slots join the material score as `round(sum of w * share / NET_UNIT)`
+/// (symmetric half-away-from-zero).
 pub const NET_UNIT: i64 = 65_536;
 
 /// The registered signals in id order (the played leaf's seven, all listed
@@ -576,10 +578,7 @@ impl Evaluator {
                     *r += net_points(x);
                 }
             }
-            (Some(net), ask) if current && reads => {
-                if ask.is_some() {
-                    pr = Err(PriorError::Chars);
-                }
+            (Some(net), None) if current && reads => {
                 let mut heads: [PerSeat; NETS] = [[0; SEATS]; NETS];
                 net.read(&v, &mut heads);
                 for (r, x) in rel.iter_mut().zip(c.mixer.score(&heads, &nw)) {
@@ -600,9 +599,17 @@ impl Evaluator {
 }
 
 /// The net slots' summed score in material points ([`NET_UNIT`]), rounded
-/// down.
+/// symmetrically to the nearest integer (half away from zero).
 fn net_points(score: i64) -> i64 {
-    score.div_euclid(NET_UNIT)
+    const HALF: i128 = NET_UNIT as i128 / 2;
+    const UNIT: i128 = NET_UNIT as i128;
+    let s = i128::from(score);
+    let r = if s >= 0 {
+        (s + HALF) / UNIT
+    } else {
+        -((-s + HALF) / UNIT)
+    };
+    r as i64
 }
 
 /// What a prior is asked at: the decision, its legal list, each
@@ -632,17 +639,60 @@ mod tests {
     use super::net_points;
 
     /// Weight 64 is a pot worth 64 points: a share of 65,536 scaled by 64 is
-    /// share / 1,024, rounded down; a negative weight rounds down too.
+    /// share / 1,024, rounded symmetrically to the nearest integer.
     #[test]
-    fn net_points_are_per_pot_rounded_down() {
+    fn net_points_are_per_pot_rounded_nearest() {
         assert_eq!(net_points(64 * 65_536), 64);
-        assert_eq!(net_points(64 * 10_000), 9);
-        assert_eq!(net_points(64 * 1_023), 0);
+        assert_eq!(net_points(64 * 10_000), 10);
+        assert_eq!(net_points(64 * 1_023), 1);
+        assert_eq!(net_points(64 * 511), 0);
+        assert_eq!(net_points(64 * 512), 1);
         assert_eq!(net_points(0), 0);
-        assert_eq!(net_points(-1), -1);
+        assert_eq!(net_points(-1), 0);
+        assert_eq!(net_points(-32_767), 0);
+        assert_eq!(net_points(-32_768), -1);
+        assert_eq!(net_points(32_767), 0);
+        assert_eq!(net_points(32_768), 1);
         assert_eq!(net_points(-64 * 65_536), -64);
-        for share in [0i64, 1, 1_023, 1_024, 18_951, 65_536] {
-            assert_eq!(net_points(64 * share), share / 1_024, "{share}");
+        assert_eq!(net_points(-64 * 512), -1);
+        assert_eq!(net_points(-64 * 511), 0);
+        // Small weight (w = 16): a 6% share diff (~3,932) rounds to 1, not 0.
+        assert_eq!(net_points(16 * 3_932), 1);
+        assert_eq!(net_points(-16 * 3_932), -1);
+        for share in [0i64, 1, 511, 512, 1_023, 1_024, 18_951, 65_536] {
+            let want = (share + 512) / 1_024;
+            assert_eq!(net_points(64 * share), want, "{share}");
+            assert_eq!(net_points(-64 * share), -want, "-{share}");
+        }
+        // Extreme values do not overflow.
+        assert_eq!(net_points(i64::MAX), 140_737_488_355_328);
+        assert_eq!(net_points(i64::MIN), -140_737_488_355_328);
+    }
+
+    /// With symmetric nearest-integer rounding, a net share lead shifts leaf
+    /// shares smoothly and monotonically across w = 0, 16, 32, 64, 128.
+    #[test]
+    fn net_points_shift_shares_smoothly_across_weights() {
+        use crate::sim::leaf;
+        let base = [60i64, 60, 60, 60];
+        // Seat 0 leads seat 1 by 6.25% of the pot (4,096 / 65,536), giving
+        // +1, +2, +4, +8 material points at w = 16, 32, 64, 128.
+        let net_shares = [20_480i64, 16_384, 16_384, 12_288];
+        let live = 0b1111u8;
+        let mut prev_gap = -1i64;
+        for w in [0i64, 16, 32, 64, 128] {
+            let scores = core::array::from_fn(|i| base[i] + net_points(w * net_shares[i]));
+            let vals = leaf::shares(scores, live);
+            let gap = vals[0] - vals[1];
+            if w == 0 {
+                assert_eq!(gap, 0);
+            } else {
+                assert!(
+                    gap > prev_gap,
+                    "w={w}: gap {gap} did not strictly increase over {prev_gap} (scores={scores:?}, vals={vals:?})"
+                );
+            }
+            prev_gap = gap;
         }
     }
 }

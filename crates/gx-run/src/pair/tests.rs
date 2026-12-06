@@ -328,3 +328,67 @@ fn a_twin_is_its_arm_on_other_seeds() {
     assert_ne!(blocks(&twin), "0.25, 0.25", "{twin}");
     assert!(twin.contains("\"field\": \"random@twin\""), "{twin}");
 }
+
+#[test]
+fn train_all_seats_flag_and_zero_record_digest_without_game_record() {
+    let parse = |args: &[&str]| {
+        let argv: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
+        crate::pair::parse(&argv)
+    };
+    let base = [
+        "--candidate",
+        "search-tree-4",
+        "--field",
+        "search-tree-4",
+        "--seeds",
+        "1..1",
+        "--commit",
+        "x",
+    ];
+    // `--train-all-seats` without `--train-record` is refused.
+    assert!(parse(&[&base[..], &["--train-all-seats"]].concat()).is_err());
+    // Default is false; with `--train-all-seats` it is true.
+    let a = parse(&[&base[..], &["--train-record", "target/pair-tests"]].concat()).unwrap();
+    assert!(!a.train_all_seats);
+    let b = parse(
+        &[
+            &base[..],
+            &["--train-record", "target/pair-tests", "--train-all-seats"],
+        ]
+        .concat(),
+    )
+    .unwrap();
+    assert!(b.train_all_seats);
+    // Without `--record`, the gxtrain/1 header records `record == 0`, and
+    // `--train-all-seats` records samples from multiple seats.
+    let out = "target/pair-tests/train-all-seats.json";
+    let train_file = std::path::Path::new("target/pair-tests/train-all-seats.gxtrain");
+    let _ = std::fs::remove_file(train_file);
+    run_to(
+        &[
+            "--self-check",
+            "search-tree-4",
+            "--seeds",
+            "1..1",
+            "--cap",
+            "200",
+            "--train-record",
+            "target/pair-tests",
+            "--train-all-seats",
+        ],
+        out,
+    );
+    let bytes = std::fs::read(train_file).expect("gxtrain written");
+    let r = gx_log::train::read(&bytes).expect("gxtrain parses");
+    assert_eq!(r.header.record, 0, "no --record means record == 0");
+    let seats: std::collections::BTreeSet<u8> = r
+        .games
+        .iter()
+        .flat_map(|g| g.samples.iter().map(|s| s.seat))
+        .collect();
+    assert!(
+        seats.len() > 1,
+        "expected samples from multiple seats, got {seats:?}"
+    );
+    let _ = std::fs::remove_file(train_file);
+}

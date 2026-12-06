@@ -438,4 +438,8 @@ fn eval_blocks_label_by_hash_and_digest() {
     .unwrap()
     .unwrap_err();
     assert!(e.contains("net:clock"), "{e}");
+    let e = named(&format!("search-flat-10[net={path};prior=net]"))
+        .unwrap()
+        .unwrap_err();
+    assert!(e.contains("flat strategy has none"), "{e}");
 }

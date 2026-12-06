@@ -335,3 +335,54 @@ fn inspect_prints_identity_shapes_samples_and_bytes() {
     let e = inspect(&b[..8]).expect_err("short");
     assert_eq!(e, Refused::Format);
 }
+
+#[test]
+fn minor_version_allows_trailing_bytes_in_header_and_game() {
+    let (b, at) = record();
+    // Header opens with 7-byte magic + 2-byte major + 2-byte minor = 11 bytes.
+    let read_var = |src: &[u8], mut pos: usize| {
+        let (mut v, mut shift) = (0usize, 0u32);
+        loop {
+            let byte = src[pos];
+            pos += 1;
+            v |= usize::from(byte & 0x7f) << shift;
+            if byte < 0x80 {
+                return (v, pos);
+            }
+            shift += 7;
+        }
+    };
+    let push_var = |dst: &mut Vec<u8>, mut v: usize| {
+        while v >= 0x80 {
+            dst.push((v as u8) | 0x80);
+            v >>= 7;
+        }
+        dst.push(v as u8);
+    };
+    let (h_len, h_start) = read_var(&b, 11);
+    assert_eq!(h_start + h_len, at[0]);
+    let mut h_body = b[h_start..at[0]].to_vec();
+    h_body.extend_from_slice(&[0xca, 0xfe]);
+
+    let (g_len, g_start) = read_var(&b, at[0]);
+    let mut g_body = b[g_start..g_start + g_len].to_vec();
+    g_body.extend_from_slice(&[0xba, 0xbe]);
+
+    let build = |minor: u16| {
+        let mut out = Vec::new();
+        out.extend_from_slice(&b[..9]);
+        out.extend_from_slice(&minor.to_le_bytes());
+        push_var(&mut out, h_body.len());
+        out.extend_from_slice(&h_body);
+        push_var(&mut out, g_body.len());
+        out.extend_from_slice(&g_body);
+        out.extend_from_slice(&fnv64(&g_body).to_le_bytes());
+        out
+    };
+
+    assert_eq!(read(&build(0)), Err(Refused::Header));
+    let r = read(&build(1)).expect("minor > 0 skips trailing bytes");
+    assert_eq!(r.header, head());
+    assert_eq!(r.games.len(), 1);
+    assert_eq!(r.games[0].samples.len(), 4);
+}

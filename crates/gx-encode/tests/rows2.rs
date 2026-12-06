@@ -209,6 +209,7 @@ fn check(v: &SeatView<'_>, p: Option<&Pending<'_>>, b: &Both, seen: &mut Seen) {
     }
     for (k, t) in v.stack_targets().enumerate() {
         let (kind, at) = match t.target {
+            Named::None => (0, -1),
             Named::Seat(s) => (1, i32::from(s)),
             Named::Object(i) => (2, i32::from(i)),
             _ => (3, -1),

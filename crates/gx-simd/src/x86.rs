@@ -246,7 +246,9 @@ fn load_block(b: &Block) -> __m512i {
 /// Up to 16 `i32`s, the lanes past `s.len()` zero.
 #[target_feature(enable = "avx512f")]
 fn load_i32x16(s: &[i32]) -> __m512i {
-    let k = (u32::MAX >> (32 - s.len().min(16))) as u16;
+    let k = u32::MAX
+        .checked_shr(32 - s.len().min(16) as u32)
+        .unwrap_or(0) as u16;
     // SAFETY: the mask enables lanes below `s.len()` only, each inside `s`;
     // masked-off lanes are not read. The caller holds an AVX-512 level.
     unsafe { _mm512_maskz_loadu_epi32(k, s.as_ptr()) }
@@ -255,7 +257,9 @@ fn load_i32x16(s: &[i32]) -> __m512i {
 /// The first `s.len()` (at most 16) lanes of `v` into `s`.
 #[target_feature(enable = "avx512f")]
 fn store_i32x16(s: &mut [i32], v: __m512i) {
-    let k = (u32::MAX >> (32 - s.len().min(16))) as u16;
+    let k = u32::MAX
+        .checked_shr(32 - s.len().min(16) as u32)
+        .unwrap_or(0) as u16;
     // SAFETY: the mask enables lanes below `s.len()` only, each inside `s`;
     // masked-off lanes are not written. The caller holds an AVX-512 level.
     unsafe { _mm512_mask_storeu_epi32(s.as_mut_ptr(), k, v) }
@@ -376,27 +380,34 @@ fn mask8(n: usize) -> __m256i {
 /// Up to 16 `i32`s as two halves, the lanes past `s.len()` zero.
 #[target_feature(enable = "avx2")]
 fn load_i32x16_2(s: &[i32]) -> [__m256i; 2] {
-    let (lo, hi) = (mask8(s.len()), mask8(s.len().saturating_sub(8)));
-    // SAFETY: each mask enables lanes inside `s` only (the high half from
-    // lane 8); masked-off lanes are not read. The caller holds an AVX2 level.
-    unsafe {
-        [
-            _mm256_maskload_epi32(s.as_ptr(), lo),
-            _mm256_maskload_epi32(s.as_ptr().wrapping_add(8), hi),
-        ]
-    }
+    let lo = mask8(s.len());
+    // SAFETY: `lo` enables lanes below `s.len().min(8)`, each inside `s`;
+    // masked-off lanes are not read. The caller holds an AVX2 level.
+    let v0 = unsafe { _mm256_maskload_epi32(s.as_ptr(), lo) };
+    let v1 = if s.len() > 8 {
+        let hi = mask8(s.len() - 8);
+        // SAFETY: `s.len() > 8`, so `s.as_ptr().add(8)` is in bounds and `hi`
+        // enables lanes `0..(s.len() - 8).min(8)` only, each inside `s`.
+        unsafe { _mm256_maskload_epi32(s.as_ptr().add(8), hi) }
+    } else {
+        _mm256_setzero_si256()
+    };
+    [v0, v1]
 }
 
 /// The first `s.len()` (at most 16) lanes of the two halves into `s`.
 #[target_feature(enable = "avx2")]
 fn store_i32x16_2(s: &mut [i32], v: [__m256i; 2]) {
-    let (lo, hi) = (mask8(s.len()), mask8(s.len().saturating_sub(8)));
+    let lo = mask8(s.len());
     let p = s.as_mut_ptr();
-    // SAFETY: each mask enables lanes inside `s` only (the high half from
-    // lane 8); masked-off lanes are not written. The caller holds AVX2.
-    unsafe {
-        _mm256_maskstore_epi32(p, lo, v[0]);
-        _mm256_maskstore_epi32(p.wrapping_add(8), hi, v[1]);
+    // SAFETY: `lo` enables lanes below `s.len().min(8)`, each inside `s`;
+    // masked-off lanes are not written. The caller holds AVX2.
+    unsafe { _mm256_maskstore_epi32(p, lo, v[0]) };
+    if s.len() > 8 {
+        let hi = mask8(s.len() - 8);
+        // SAFETY: `s.len() > 8`, so `p.add(8)` is in bounds and `hi` enables
+        // lanes `0..(s.len() - 8).min(8)` only, each inside `s`.
+        unsafe { _mm256_maskstore_epi32(p.add(8), hi, v[1]) };
     }
 }
 

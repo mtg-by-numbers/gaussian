@@ -124,9 +124,16 @@ fn each_scale_holds_its_layers_weights_within_half_a_step() {
             assert!((f64::from(v) - f64::from(d)).abs() <= 0.5 * s / 127.0 * (1.0 + 1e-6) + 1e-9);
         }
     }
-    // Weights of 0 round to 0 at a valid scale.
-    let z = Quant::new(&Params::zeros()).expect("zeros");
+    // Weights of 0 round to 0 at a valid scale, without clipping biases.
+    let mut z_p = Params::zeros();
+    z_p.layer_mut(Layer::Obj).1.fill(0.5);
+    let z = Quant::new(&z_p).expect("zeros");
     assert!(z.layers.iter().all(|l| l.w.iter().all(|&v| v == 0)));
+    let obj_q = z.layer(Layer::Obj);
+    assert_eq!((obj_q.mult, obj_q.shift, obj_q.scale), (1, 1, 0.5));
+    for &b in z.deq.layer(Layer::Obj).1 {
+        assert!((b - 0.5).abs() < 0.01, "zero-weight bias clipped: {b}");
+    }
     let mut bad = Params::init(1);
     bad.data[3] = f32::NAN;
     assert!(Quant::new(&bad).is_err(), "a weight that is not finite");

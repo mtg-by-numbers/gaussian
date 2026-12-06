@@ -392,7 +392,7 @@ fn parse_shape(c: &mut Cur<'_>) -> Option<Shape> {
     })
 }
 
-fn parse_header(b: &[u8]) -> Option<Header> {
+fn parse_header(b: &[u8], minor: u16) -> Option<Header> {
     let mut c = Cur { b, at: 0 };
     let (commit, cards, label) = (c.text()?, c.text()?, c.text()?);
     let record = c.u64()?;
@@ -413,7 +413,7 @@ fn parse_header(b: &[u8]) -> Option<Header> {
         blocks,
         options,
     };
-    (c.done() && h.options.width > 0).then_some(h)
+    ((c.done() || minor > MINOR) && h.options.width > 0).then_some(h)
 }
 
 fn zzs<T: TryFrom<i64>>(c: &mut Cur<'_>, n: usize) -> Option<Vec<T>> {
@@ -497,7 +497,7 @@ fn parse_game(b: &[u8], h: &Header, minor: u16) -> Option<Game> {
         shares,
         left,
     };
-    c.done().then_some(Game { result, samples })
+    (c.done() || minor > MINOR).then_some(Game { result, samples })
 }
 
 /// Reads a whole file. A frame the file ends inside is a torn tail, not a
@@ -516,7 +516,10 @@ pub fn read(bytes: &[u8]) -> Result<Read, Refused> {
     }
     let minor = minor.ok_or(Refused::Format)?;
     let hn: usize = c.small().ok_or(Refused::Header)?;
-    let header = c.take(hn).and_then(parse_header).ok_or(Refused::Header)?;
+    let header = c
+        .take(hn)
+        .and_then(|b| parse_header(b, minor))
+        .ok_or(Refused::Header)?;
     let mut games = Vec::new();
     let mut end = bytes.len();
     while !c.done() {

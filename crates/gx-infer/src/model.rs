@@ -314,8 +314,9 @@ impl ModelInfo {
     /// Checks `want`, `out` and `s` against this model: the common front
     /// of every `eval`.
     pub fn check_call(&self, want: Heads, s: &mut Scratch, out: &Out<'_>) -> Result<(), EvalError> {
-        if want.0 & !self.all().0 != 0 {
-            return Err(EvalError::Head(want.0.trailing_zeros() as u8));
+        let bad = want.0 & !self.all().0;
+        if bad != 0 {
+            return Err(EvalError::Head(bad.trailing_zeros() as u8));
         }
         let need = self.out_cells();
         if out.cells.len() < need {
@@ -491,5 +492,23 @@ impl Model for Uniform {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn check_call_reports_first_out_of_range_head() {
+        let m = Uniform::new(2, &gx_encode::rows::ROWS_2);
+        let mut s = Scratch::new(m.info());
+        let mut buf = vec![0i32; m.info().out_cells()];
+        let out = Out { cells: &mut buf };
+        assert_eq!(m.info().heads.len(), 2);
+        assert_eq!(
+            m.info().check_call(Heads(0b101), &mut s, &out),
+            Err(EvalError::Head(2))
+        );
     }
 }

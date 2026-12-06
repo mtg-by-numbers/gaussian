@@ -12,7 +12,8 @@
 //! `--seats W,X,Y,Z`. In rotation `r` it sits at seat `r` in both forms. Its
 //! label is the header's. A sample is written at each of that seat's
 //! decisions where its tree searched (`Outcome::searched`: two or more root
-//! candidates); an arm that searches no tree writes frames with no samples.
+//! candidates); with `--train-all-seats`, every seat that searched is
+//! recorded. An arm that searches no tree writes frames with no samples.
 //!
 //! **What a sample holds.** The answering seat's own [`SeatView`] through a
 //! seat encoder (`rows/2` unless `--train-encoder NAME`), nothing else: the
@@ -24,8 +25,9 @@
 //! source.
 //!
 //! **Units: shares of the pot**, `one` = 65 536 (`gx_search::sim::leaf::POT`).
-//! A candidate's prior is the uniform one the root's PUCT reads, `POT / n`
-//! over its `n` candidates (no learned prior exists yet). Q is
+//! A candidate's prior is `Outcome::root_prior` when non-zero, falling back to
+//! the uniform `POT / n` over its `n` candidates when uniform-prior search
+//! leaves it 0. Q is
 //! `Outcome::root_q`. The root value per seat is the mean of the leaf vectors
 //! backed up through the root: `root_value / visits`, rounded toward zero,
 //! the visits summed over the root's edges (0 when nothing was scored). The
@@ -109,6 +111,8 @@ pub struct Trainer {
     path: PathBuf,
     /// The seat recorded this game.
     seat: u8,
+    /// Record searched decisions from every seat, not only `seat`.
+    all_seats: bool,
     /// The turn each seat was seen gone at; 0 while in.
     left: [u32; N],
     cells: Vec<i32>,
@@ -153,6 +157,7 @@ impl Trainer {
             file,
             path: path.to_owned(),
             seat: 0,
+            all_seats: false,
             left: [0; N],
             cells: vec![0; s.cells()],
             rows: vec![0; s.blocks.len()],
@@ -166,6 +171,12 @@ impl Trainer {
             err: None,
             reg,
         })
+    }
+
+    /// Records searched decisions from every seat when `all` is true.
+    pub fn with_all_seats(mut self, all: bool) -> Self {
+        self.all_seats = all;
+        self
     }
 
     /// Starts a game in rotation `rotation`: the listed-first arm's seat.
@@ -196,7 +207,7 @@ impl Trainer {
         arm: &mut dyn Arm,
     ) {
         self.seen(g);
-        if dec.answerer != self.seat {
+        if !self.all_seats && dec.answerer != self.seat {
             return;
         }
         let Some(o) = arm.take_root().filter(|o| o.searched) else {
@@ -241,12 +252,16 @@ impl Trainer {
             return Err(());
         }
         let n = usize::from(o.root_n);
-        let prior = (POT / n.max(1) as i64) as u32;
+        let uniform = (POT / n.max(1) as i64) as u32;
         let cands: Vec<Cand> = (0..n)
             .map(|i| Cand {
                 option: o.root_codes[i],
                 visits: o.root_visits[i],
-                prior,
+                prior: if o.root_prior[i] != 0 {
+                    o.root_prior[i]
+                } else {
+                    uniform
+                },
                 q: o.root_q[i],
             })
             .collect();

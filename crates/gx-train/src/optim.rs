@@ -41,8 +41,42 @@ impl Sgd {
     }
 }
 
+/// Clips `g` in-place so its global L2 norm is at most `max_norm` (when
+/// `max_norm > 0.0`). Returns the pre-clip L2 norm; refuses non-finite
+/// gradients or a negative / non-finite `max_norm`.
+///
+/// The squared norm is summed in `f64` in `Params::data` order, so it never
+/// overflows for finite `f32` gradients and is bit-exact across SIMD levels.
+pub fn clip_grad(g: &mut Params, max_norm: f32) -> Result<f32, Error> {
+    if !max_norm.is_finite() || max_norm < 0.0 {
+        return Err(Error::Input("invalid grad clip max_norm"));
+    }
+    finite("gradient", &g.data)?;
+    let sq: f64 = g
+        .data
+        .iter()
+        .map(|&v| {
+            let d = f64::from(v);
+            d * d
+        })
+        .sum();
+    let norm = sq.sqrt();
+    if max_norm > 0.0 && norm > f64::from(max_norm) {
+        let s = (f64::from(max_norm) / norm) as f32;
+        g.data.iter_mut().for_each(|v| *v *= s);
+    }
+    Ok(norm as f32)
+}
+
 impl Optim for Sgd {
     fn step(&mut self, lv: Level, p: &mut Params, g: &Params) -> Result<(), Error> {
+        if !self.lr.is_finite()
+            || self.lr <= 0.0
+            || !self.momentum.is_finite()
+            || !(0.0..1.0).contains(&self.momentum)
+        {
+            return Err(Error::Input("invalid SGD hyperparameters"));
+        }
         finite("gradient", &g.data)?;
         if p.data.len() != g.data.len() {
             return Err(Error::Input("weights and a gradient of other lengths"));
@@ -51,6 +85,7 @@ impl Optim for Sgd {
         k::scale(lv, self.momentum, &mut self.v);
         k::axpy(lv, 1.0, &g.data, &mut self.v)?;
         k::axpy(lv, -self.lr, &self.v, &mut p.data)?;
+        finite("weights", &p.data)?;
         Ok(())
     }
 }
@@ -96,15 +131,27 @@ impl Adam {
 
 impl Optim for Adam {
     fn step(&mut self, lv: Level, p: &mut Params, g: &Params) -> Result<(), Error> {
+        if !self.lr.is_finite()
+            || self.lr <= 0.0
+            || !self.b1.is_finite()
+            || !(0.0..1.0).contains(&self.b1)
+            || !self.b2.is_finite()
+            || !(0.0..1.0).contains(&self.b2)
+            || !self.eps.is_finite()
+            || self.eps <= 0.0
+        {
+            return Err(Error::Input("invalid Adam hyperparameters"));
+        }
         finite("gradient", &g.data)?;
         let n = g.data.len();
         if p.data.len() != n {
             return Err(Error::Input("weights and a gradient of other lengths"));
         }
-        self.m.resize(n, 0.0);
-        self.v.resize(n, 0.0);
         self.sq.clear();
         self.sq.extend(g.data.iter().map(|g| g * g));
+        finite("gradient squared", &self.sq)?;
+        self.m.resize(n, 0.0);
+        self.v.resize(n, 0.0);
         k::scale(lv, self.b1, &mut self.m);
         k::axpy(lv, 1.0 - self.b1, &g.data, &mut self.m)?;
         k::scale(lv, self.b2, &mut self.v);
@@ -116,6 +163,7 @@ impl Optim for Adam {
         for ((p, m), v) in p.data.iter_mut().zip(&self.m).zip(&self.v) {
             *p -= self.lr * (m / c1) / ((v / c2).sqrt() + self.eps);
         }
+        finite("weights", &p.data)?;
         Ok(())
     }
 }

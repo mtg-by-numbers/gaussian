@@ -42,7 +42,7 @@ fn spec() -> Spec<'static> {
         playouts: Playouts {
             policy: "hbot",
             worlds: 2,
-            cap: 2500,
+            cap: 10_000,
         },
         reference: Some("hbot"),
         salt: 0,
