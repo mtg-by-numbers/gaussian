@@ -70,7 +70,7 @@ allow = [
     { crate = "serde_core", reason = "serde" },
     { crate = "serde_derive", reason = "serde derive" },
     { crate = "serde_spanned", reason = "toml" },
-    { crate = "toml", reason = "gx-bench dev: run files" },
+    { crate = "toml", reason = "gx-bench dev: run files; gx-run: pair's [rule] table" },
     { crate = "toml_datetime", reason = "toml" },
     { crate = "toml_edit", reason = "toml" },
     { crate = "toml_write", reason = "toml" },

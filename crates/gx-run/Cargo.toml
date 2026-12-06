@@ -23,6 +23,9 @@ gx-front = { path = "../gx-front" }
 gx-search = { path = "../gx-search" }
 gx-view = { path = "../gx-view" }
 gx-prog = { path = "../gx-prog" }
+# `pair --rule FILE`: the sequential read's settings as a TOML `[rule]` table,
+# read by the same parser as the run files (`gx-bench`'s `play`).
+toml = "0.8"
 
 [lints]
 workspace = true

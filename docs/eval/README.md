@@ -33,6 +33,60 @@ Each stage is read against the stage before it, by the rule of
 The verdict is a report. No threshold on this page gates a merge, and no default moves because of it:
 a default moves only by the owner's rule, in its own change.
 
+## The rule table
+
+`pair`'s sequential read (`--seq`) has one list of settings, `crates/gx-run/src/pair/seq/rule.rs`:
+each row is a key, the flag that gives it, its type and range, its default and whether it is
+built. A setting is given either as its flag or as its key in a TOML `[rule]` table that
+`pair --rule FILE` reads, through the same row, so a key means the same both ways. Nothing
+here is in force: the default-move rule waits on the owner's word (its design's chunk R6),
+and every default below is the read `pair` made before the table existed.
+
+```toml
+[rule]                    # pair --rule FILE: the keys of a read
+delta = 0.05              # the gain over 0.25 the read tests for (--seq); no read without it
+start = 20                # the first block a verdict is read at
+cap = 200                 # the most blocks read; a trunc read decides on the cap's block
+bounds = "trunc"          # "wald" or "trunc"
+
+[rule.gate]               # pair --rule FILE --rule-read gate: [rule]'s keys, then these over them
+alpha = 0.05
+beta = 0.03
+accept_at = 2.879         # fitted to the cap (pair calibrate, design R1c)
+cut_at = 0.5
+```
+
+- **One source.** A setting given both as a flag and in the table is refused, naming the key and
+  its flag. Flags the table leaves out still apply (`--tried 3 --rule FILE`).
+- **Strict.** An unknown key, a wrong type or a value out of range is refused with `file:line` and
+  the key. A **reserved** key is read, its default accepted, and any other value refused with "not
+  built yet", never ignored. Tables outside `[rule]`, and `[rule.NAME]` tables other than
+  `--rule-read`'s, are not read.
+- **Recorded.** The result document then carries `"rule": {"path", "read", "fnv1a64"}` after
+  `command`: the file, the read, and an FNV-1a hash of the table read (`[rule]`'s keys with the
+  read's over them, in key order). Without `--rule` the document is as before.
+
+<!-- main-table -->
+| Key | Flag | Meaning | Default | Built |
+|---|---|---|---|---|
+| `delta` | `--seq` | The gain over the null the read tests for, above 0 and below 0.75; without it there is no read, and a setting of the read is refused | none | built |
+| `tried` | `--tried` | Arms tried in the family: the accept side reads `alpha / tried` (Wald's `ln((1 - beta) tried / alpha)`) | `1` | built |
+| `alpha` | `--seq-alpha` | The false-accept rate, before the division by `tried`, above 0 and below 1 | `0.05` | built |
+| `beta` | `--seq-beta` | The false-reject rate; Wald's reject bound is `ln(beta / (1 - alpha))` for both shapes | `0.05` | built |
+| `start` | `--seq-start` | The first block a verdict is read at; at most `cap` | `10` | built |
+| `cap` | `--seq-cap` | The most blocks read | none: the seed range | built |
+| `bounds` | `--seq-bounds` | `"wald"`: flat bounds, undecided at the cap. `"trunc"`: `accept_at` before the cap, and on the cap's block accept iff the ratio is above `cut_at`; needs `cap` within the seed range | `"wald"` | built |
+| `accept_at` | `--seq-accept-at` | `trunc`'s fitted accept bound, in log-likelihood-ratio units, above the reject bound | none | built |
+| `cut_at` | `--seq-cut-at` | `trunc`'s cut on the cap's block, above the reject bound | none | built |
+| `statistic` | `--seq-statistic` | What the read decides on: `"win"` (win share) or `"place"` | `"win"` | reserved |
+| `null` | `--seq-null` | The statistic's null | `0.25` | reserved |
+| `place_win_margin` | `--seq-place-win-margin` | A place read also needs win share no worse than the null less this | none | reserved |
+| `stall_policy` | `--stall-policy` | `"drop-game"` (a stalled game leaves its seed's block) or `"drop-seed"` (it drops the seed's block) | `"drop-game"` | reserved |
+| `stall_worst_fill` | `--seq-stall-worst-fill` | An accept must also hold with each dropped block at the statistic's worst value | `false` | reserved |
+
+A flag is `--seq-` and its key with `-` for `_`, but `--seq` (`delta`), `--tried` and
+`--stall-policy`. `tools/eval/stage.toml` holds the rule's reads, commented out until R6.
+
 ## Where the numbers come from
 
 The `eval` workflow plays the current stage on the report runners on a schedule: a small screen and

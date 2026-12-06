@@ -178,8 +178,10 @@ Each seed is played four times, the seat order turned one place each time, so ev
 plays every seat on the same deal. Each arm gets the two lines above (win share and place
 against 0.25 and 2.5, then block spread, t interval and detectable), and `--seq DELTA` gives
 each arm its own verdict, the run stopping once every arm has one. Every number of that read
-is a flag, today's value its default (`--seq-alpha`, `--seq-beta`, `--seq-start`, `--seq-cap`,
-`--seq-bounds wald|trunc` with `--seq-accept` and `--seq-cut`; the usage text). The report,
+is a setting, today's value its default, given as a flag (`--seq-alpha`, `--seq-beta`,
+`--seq-start`, `--seq-cap`, `--seq-bounds wald|trunc` with `--seq-accept-at` and `--seq-cut-at`)
+or as a key of a `[rule]` table (`--rule FILE`), never both
+([the rule table](eval/README.md#the-rule-table)). The report,
 `target/pair/seats-<W>-<X>-<Y>-<Z>-<A>-<B>.json`, has `"kind": "seats"` and one entry per arm
 under `arms`, with its win share at each seat in `by_seat`. One name four times checks the
 pairing, as `--self-check` does. `--candidate` and `--field` work as before and cannot be

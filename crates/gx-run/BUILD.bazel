@@ -13,6 +13,7 @@ DEPS = [
     "//crates/gx-search:gx_search",
     "//crates/gx-view:gx_view",
     "//crates/gx-prog:gx_prog",
+    "@crates//:toml",
 ]
 
 rust_library(
