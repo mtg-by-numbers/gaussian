@@ -120,7 +120,7 @@ impl Tape {
     }
 
     /// The game's frame.
-    fn game(self, seed: u64, rotation: usize, r: &Result<Played, String>) -> Game {
+    pub(crate) fn game(self, seed: u64, rotation: usize, r: &Result<Played, String>) -> Game {
         let (end, winners, left, place2, stall) = match r {
             Ok(p) => (
                 if p.over { End::Over } else { End::Capped },
@@ -253,6 +253,15 @@ pub fn replay(t: &Tables, h: &Header, g: &Game) -> Result<(), String> {
     let mut tape = Tape::default();
     let got = game::play_on(t, g.seed, &mut arms, h.cap, Some(&mut tape));
     let again = tape.game(g.seed, usize::from(g.rotation), &got);
+    let (used, out) = (r.borrow().used(), r.borrow().ran_out());
+    agree(g, &again, used, out)
+}
+
+/// Compares a game played again, `again`, with its record `g`: every turn
+/// hash, the end hash and the end; `used` of the recorded choices were
+/// answered, and `out` says the game asked for one more. `Err` names the
+/// first difference.
+pub(crate) fn agree(g: &Game, again: &Game, used: usize, out: bool) -> Result<(), String> {
     let who = format!("seed {} rotation {}", g.seed, g.rotation);
     let k = g.marks.iter().zip(&again.marks).take_while(|(a, b)| a == b);
     let k = k.count();
@@ -263,7 +272,6 @@ pub fn replay(t: &Tables, h: &Header, g: &Game) -> Result<(), String> {
             "{who}: turn {turn} differs first (boundary {k}): recorded {want:?}, replayed {have:?}"
         ));
     }
-    let (used, out) = (r.borrow().used(), r.borrow().ran_out());
     if again.hash != g.hash || again.end != g.end || used != g.choices.len() || out {
         return Err(format!(
             "{who}: the end differs: recorded {:?} hash {:#x}, replayed {:?} hash {:#x}, \

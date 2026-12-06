@@ -25,7 +25,7 @@ use gx_encode::facts::CardFacts;
 use gx_policy::Ctx as PolCtx;
 use gx_policy::seed::decision_seed;
 use gx_prog::format::{FORMATS, FormatId};
-use gx_state::journal::NoJournal;
+use gx_state::journal::{FullLog, Journal, NoJournal};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::d13_multiplayer::SeatHeader;
@@ -400,6 +400,17 @@ impl Live {
     /// Answers the posed decision with index `i`: `Ok(true)` while the game
     /// goes on, `Ok(false)` at its end. `Err` is a stall, with its reason.
     pub fn apply(&mut self, t: &Tables, i: u16) -> Result<bool, String> {
+        self.apply_with::<NoJournal, ()>(t, i, &mut ())
+    }
+
+    /// [`Live::apply`] under journal mode `J` with event log `log`: the
+    /// census (`pair::census`) replays a game under `Full` to see its events.
+    pub fn apply_with<J: Journal, L: FullLog>(
+        &mut self,
+        t: &Tables,
+        i: u16,
+        log: &mut L,
+    ) -> Result<bool, String> {
         let seat = usize::from(self.dec.answerer);
         self.ordinal[seat] = self.ordinal[seat].saturating_add(1);
         self.decisions += 1;
@@ -407,15 +418,9 @@ impl Live {
         let mut src = StoreRng;
         let program: &dyn gx_view::ce::part::Program = &t.book;
         let mut env = Env::new(&mut src, program, &mut *self.x);
-        let o = apply::<NoJournal, (), St, StoreRng>(
-            &mut self.g,
-            &mut self.d,
-            &mut (),
-            &mut env,
-            self.dec.tag,
-            i,
-        )
-        .map_err(|e| format!("apply refused at decision {decisions}: {e:?}"))?;
+        let o =
+            apply::<J, L, St, StoreRng>(&mut self.g, &mut self.d, log, &mut env, self.dec.tag, i)
+                .map_err(|e| format!("apply refused at decision {decisions}: {e:?}"))?;
         note_left(&self.g, decisions, &mut self.left_at);
         match o {
             Outcome::Decision(next) => {
