@@ -14,7 +14,7 @@
 //! |---|---|---|
 //! | `SOURCE_UNTAPPED` | its own source's `status` tapped bit | slot facet `TAPPED` on a slot [`status_source`] names |
 //! | `SOURCE_ATTACKING` | its own source's `status` attacking bit | slot facet `COMBAT` on such a slot |
-//! | `HOST_CONTROLLER_MONARCH`, `HOST_CONTROLLER_NOT_MONARCH` | the source's `attached` link; the host slot's incarnation and zone (whether the link resolves); the host's store controller; that seat's `designations` | slot facets `ATTACH`, `ZONE` and `CONTROLLER`, and facet `DESIGNATION`: all in `ce`'s stamp ([`super::SLOT_INPUTS`]), so the write makes `ce` stale and its quiet test decides, from the dirty slots and the recorded monarch seats |
+//! | `HOST_CONTROLLER_MONARCH`, `HOST_CONTROLLER_NOT_MONARCH` | decided in the layer walk (`chars::Walk::host_monarch`), not here: the source's `attached` link; the host slot's incarnation and zone (whether the link resolves); the host's controller after layer 2 in the walk; that seat's `designations` | slot facets `ATTACH`, `ZONE` and `CONTROLLER`, and facet `DESIGNATION`: all in `ce`'s stamp ([`super::SLOT_INPUTS`]), so the write makes `ce` stale and its quiet test decides, from the dirty slots and the recorded monarch seats |
 //!
 //! Neither status bit is in `ce`'s stamp, which is why a pull tests them
 //! itself (`derive::dynamic::dirty`).
@@ -81,26 +81,14 @@ pub(super) fn walk_reserve(code: u8, idx: u8) -> u16 {
     match code {
         static_cond::CITYS_BLESSING
         | static_cond::CONTROLS_COMMANDER
-        | static_cond::DURING_YOUR_TURN => u16::from(code),
+        | static_cond::DURING_YOUR_TURN
+        | static_cond::HOST_CONTROLLER_MONARCH
+        | static_cond::HOST_CONTROLLER_NOT_MONARCH => u16::from(code),
         static_cond::CONTROLS_AT_LEAST
         | static_cond::LIFE_AT_LEAST
         | static_cond::LIFE_OVER_START => u16::from(code) | (u16::from(idx) << 8),
         _ => 0,
     }
-}
-
-/// Whether the controller of `slot`'s host holds the monarch designation
-/// (CR 726.2, 726.3): `None` with no host (unattached, or gone, CR 400.7).
-/// Reads `slot.attached`, the host slot's incarnation and zone
-/// (`Facts::resolve`), the host's store controller and that seat's
-/// `designations`: the module table says what covers each.
-#[cold]
-#[inline(never)]
-fn host_monarch(f: &Facts<'_>, slot: &Slot) -> Option<bool> {
-    let host = f.slots.get(f.resolve(slot.attached)?)?;
-    let bit = 1u8 << gx_state::event::designation::MONARCH;
-    let seat = f.seats.get(usize::from(host.controller()))?;
-    Some(seat.designations & bit != 0)
 }
 
 /// Whether dynamic condition `code` with argument `arg`
@@ -116,9 +104,9 @@ fn host_monarch(f: &Facts<'_>, slot: &Slot) -> Option<bool> {
 /// control, so reading it here would disagree with layer-2 control effects
 /// (CR 611.3a, 613.1b, 613.1d, 702.26b, 903.3, 119.1). `UNLESS_OTHER_POWER`:
 /// never holds here; combat reads it at declaration (CR 508.1c, 509.1b).
-/// `HOST_CONTROLLER_MONARCH` and `HOST_CONTROLLER_NOT_MONARCH`: the monarch
-/// designation of the seat controlling the source's host, from the store
-/// controller (which follows layer 2 at every state-based check, CR 613.1b).
+/// `HOST_CONTROLLER_MONARCH` and `HOST_CONTROLLER_NOT_MONARCH`: also kept via
+/// [`walk_reserve`] and decided in the walk (`chars::Walk::host_monarch`) from
+/// the host's controller after layer 2 (CR 726.2, 611.3a, 613.1b).
 #[cold]
 #[inline(never)]
 pub(super) fn dynamic_holds(
@@ -137,10 +125,9 @@ pub(super) fn dynamic_holds(
         | static_cond::CONTROLS_COMMANDER
         | static_cond::LIFE_AT_LEAST
         | static_cond::LIFE_OVER_START
-        | static_cond::DURING_YOUR_TURN => true,
-        // CR 726.2, 611.3a: the host's controller against the monarch.
-        static_cond::HOST_CONTROLLER_MONARCH => host_monarch(f, slot) == Some(true),
-        static_cond::HOST_CONTROLLER_NOT_MONARCH => host_monarch(f, slot) == Some(false),
+        | static_cond::DURING_YOUR_TURN
+        | static_cond::HOST_CONTROLLER_MONARCH
+        | static_cond::HOST_CONTROLLER_NOT_MONARCH => true,
         // `UNLESS_OTHER_POWER`: combat checks it when a creature is declared
         // (CR 508.1c, 509.1b, 613.4c), so the static is never an entry and its
         // `Rule` parts never set a rule bit.
