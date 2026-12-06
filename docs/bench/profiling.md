@@ -196,24 +196,24 @@ PATH="$HOME/.cargo/bin:$PATH" cargo bloat --profile profiling -p gx-bench --bin 
 
 **Question it answers.** How much of what is left is code layout rather than algorithm: which branch is the common one, which call sits on the hot path, which copy of a generic to inline. Fat link-time optimisation (`Cargo.toml`) equalises the cross-crate calls but cannot know a game's branch frequencies; a second build compiled from a recorded profile can. It is a throughput build, not a measurement: nothing here writes a baseline, a gated row or a published number.
 
-**Command.** `tools/bench/pgo.sh` builds with `-Cprofile-generate` under `target/pgo-gen`, plays the training set, merges the `.profraw` files with `llvm-profdata merge` (rustup's `llvm-tools` component of the pinned toolchain), builds with `-Cprofile-use` under `target/pgo` and prints the binary. `--dry-run` prints that whole plan without running it.
+**Command.** `tools/repro/fast.sh` is the one PGO builder: an instrumented build under `target/fast-pgo-gen`, a training run, `llvm-profdata merge` (rustup's `llvm-tools` component of the pinned toolchain), then a `-Cprofile-use` build. `--bin play` (the default) trains on `runs/pgo/train-*.toml` and `--check` proves it plays the same games as release; `--bin gx-bench` builds the bench binary, trained on `--random-game 1 300` and `real_cmdr_whole 300 4`. `--dry-run` prints the plan without running it. See the header of `tools/repro/fast.sh` and [tools/repro/README.md](../../tools/repro/README.md).
 
 ```sh
-tools/bench/pgo.sh                                     # prints target/pgo/release/gx-bench
-tools/bench/pgo.sh --measure                           # Callgrind Ir of the measure corpus, release against PGO
-perf stat -e instructions:u,cycles:u target/pgo/release/gx-bench real_cmdr_whole 300 4
+tools/repro/fast.sh --check                            # the play binary, same games as release
+tools/repro/fast.sh --bin gx-bench                     # the gx-bench binary
+perf stat -e instructions:u,cycles:u <binary>          # confirm on a quiet machine
 ```
 
-The training set is fixed seeds and Oracle ids only, no card names and no list files: `real_cmdr_whole` (whole four-seat Commander games on the pinned id decks), `--random-game` at seeds 1..300, and every gated row of `tools/bench/regress.py` at both of its `tools/bench/run.py` COUNTS. The measure corpus runs seeds 5001..5400, disjoint from training, so a measured game is never one the profile saw. Profiles are build products under `target/` and are never committed: a stale profile silently loses the gain, so `pgo.sh` clears the profile directory on every run.
+Training seeds are fixed and Oracle ids only, no card names and no list files. Profiles are build products under `target/` and are never committed: a stale profile silently loses the gain, so `fast.sh` clears the profile directory on every run. There is no gated-row training and no Callgrind measure: this is a throughput build, and the gate never reads it.
 
-**Measured** on one x86-64 host (Callgrind 3.26.0, no cache simulation; rustc 1.98.0; the release profile as the reference). Whole-run `Ir` of the two game corpora:
+**Measured** on one x86-64 host (Callgrind 3.26.0, no cache simulation; rustc 1.98.0; the release profile as the reference), with the earlier `gx-bench` PGO build trained on seeds 1..300 and measured on unseen seeds 5001..5400. Whole-run `Ir` of the two game corpora:
 
-- 400 seeded games, seeds 5001..5400: 33,630,913,865 release, 29,173,433,365 PGO, -13.3% (measured at `81c1048b`).
+- 400 seeded games: 33,630,913,865 release, 29,173,433,365 PGO, -13.3% (measured at `81c1048b`).
 - 50 whole four-seat Commander games, pinned id decks: 21,265,075,811 release, 18,612,848,618 PGO, -12.5% (measured at `81c1048b`).
 
-`Ir` per unit of the gated rows, release against PGO (measured at `81c1048b`): `transition@8` 7,196.7 against 7,098.3 (-1.4%), `legal@8` 2,494.0 against 2,462.0 (-1.3%), `search_mark@4` 20,333.0 against 19,662.2 (-3.3%), `search_mark@8` 23,765.2 against 22,955.6 (-3.4%), `derive_dirty1@8` 2,252.0 against 2,200.0 (-2.3%), `fork@4` 74,557.7 against 74,530.3 (level), `real_cmdr_game@4` 22,426.7 against 21,397.0 (-4.6%), `trigger_wipe@4` 606,942.2 against 532,371.2 (-12.3%), `blob@4` 2,234,209.0 against 1,952,292.0 (-12.6%), `replace_choice@4` 9,414.0 against 10,847.0 (+15.2%).
+`Ir` per unit of the gated rows, release against PGO (measured at `81c1048b`): `transition@8` -1.4%, `legal@8` -1.3%, `search_mark@4` -3.3%, `search_mark@8` -3.4%, `derive_dirty1@8` -2.3%, `fork@4` level, `real_cmdr_game@4` -4.6%, `trigger_wipe@4` -12.3%, `blob@4` -12.6%, `replace_choice@4` +15.2%.
 
-The gated rows move in both directions: the profile is chosen for whole games, so a stub-card microbench can get the code layout for a path a game never takes, and `replace_choice@4` pays for it. That, and a profile that moves with every code change, is why the gate ([14 speed and allocation](../hld/14-speed-alloc.md)) keeps building the release profile and why the pins bot never measures a PGO binary. A throughput run that takes a binary path opts in instead: `tools/bench/hw.py --bin target/pgo/release/gx-bench`, `tools/bench/gameprof.py --gx-bench target/pgo/release/gx-bench`, or a self-play or soak script that calls `gx-bench` itself.
+The gated rows move in both directions: the profile is chosen for whole games, so a stub-card microbench can get the code layout for a path a game never takes, and `replace_choice@4` pays for it. That, and a profile that moves with every code change, is why the gate ([14 speed and allocation](../hld/14-speed-alloc.md)) keeps building the release profile and why the pins bot never measures a PGO binary. A throughput run that takes a binary path opts in instead: `tools/bench/hw.py --bin <fast.sh's gx-bench>`, `tools/bench/gameprof.py --gx-bench <same>`, or a self-play or soak script that calls `gx-bench` itself.
 
 **What it cannot see.** Cycles, cache behaviour, or a gain that holds on another microarchitecture: the profile is tuned for the paths these games take and for the host that trained it, and a different CPU's inlining trade-offs can move the result. Confirm with `perf stat` on a quiet machine (`tools/bench/hw.py`), never with Callgrind alone.
 
@@ -228,7 +228,7 @@ The gated rows move in both directions: the profile is chosen for whole games, s
 
 | Tool | Status | Question it answers | Command | Quiet machine? |
 |---|---|---|---|---|
-| `tools/bench/pgo.sh` | landed | A profile-guided build from fixed-seed games, and its `Ir` against the release build on unseen seeds | `tools/bench/pgo.sh [--measure]` | No (Callgrind) |
+| `tools/repro/fast.sh` | landed | A profile-guided `play` or `gx-bench` build, and with `--check` proof of the same games as release | `tools/repro/fast.sh [--bin play\|gx-bench] [--check]` | No |
 | `tools/bench/run.py` | landed | Differenced Callgrind `Ir`, simulated misses, and top symbols across the `gx-bench` suite (with `perf` fallback) | `python3 tools/bench/run.py [--only NAME@SEATS] [--no-cache-sim]` | No (Callgrind) |
 | `tools/bench/regress.py` | landed | One-sided merge gate: compares gated rows (`Ir` only) against `docs/hld/spec/bench-baseline.json` | `python3 tools/bench/regress.py --report` | No |
 | `tools/bench/scale.py` | landed | How cost grows along board axes (permanents, effects, triggers, replacements, graveyard, seats), with linear slopes | `python3 tools/bench/scale.py --gaussian-only` | No |
