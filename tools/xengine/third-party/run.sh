@@ -44,7 +44,8 @@ mkdir -p "$OUT"
 [ -d "$CLONE/.git" ] || git clone --depth 1 "$THIRD_PARTY_URL" "$CLONE"
 git -C "$CLONE" rev-parse HEAD > "$OUT/commit.txt"
 if [ -n "${THIRD_PARTY_EXAMPLES:-}" ]; then stage_driver; fi
-export CARGO_HOME="${CARGO_HOME:-$CLONE.cargo-home}" CARGO_BUILD_JOBS="$(gx_jobs)"
+CARGO_BUILD_JOBS=$(gx_jobs)
+export CARGO_HOME="${CARGO_HOME:-$CLONE.cargo-home}" CARGO_BUILD_JOBS
 # The engine's cards crate overflows rustc's default stack in LLVM; a larger one is needed.
 export RUST_MIN_STACK="${RUST_MIN_STACK:-536870912}"
 (cd "$CLONE" && nice -n 19 cargo build --release --locked -p "$THIRD_PARTY_PKG")
