@@ -174,10 +174,9 @@ impl<'a> Lister<'a> {
         want: u8,
     ) -> Result<u8, StepError> {
         let prog = cx.env.derive.prog;
-        // `ability_of` is `face_of` then `prog.ability`; the face is read once.
-        let Some((card, face)) = plain::face_of(cx.g, &*cx.d, prog, slot) else {
-            return Ok(0);
-        };
+        // `ability_of` is `face_of` then `ability_at`; the face is read once.
+        let at = plain::face_of(cx.g, &*cx.d, prog, slot);
+        let (card, face) = at.unwrap_or((0, u8::MAX));
         // `listed`: ready and unbarred, less the sacrificing ones that fail
         // the test. `shared`: the listed cost-free `{T}` ones, which give up
         // each other. `sacs`: the listed ones that tap and sacrifice.
@@ -190,11 +189,12 @@ impl<'a> Lister<'a> {
             let key = plain::key(card, face, i);
             // A plain ability (see `plain`), decoded now or before: ready is
             // `{T}`, `bars` is `bars_plain`, and it has no leg.
+            // Only a printed one is memoised (a granted one, CR 605.1a, is not).
             if self.memo.get(key).is_none() {
-                let Some(ab) = prog.ability(card, face, i) else {
+                let Some((ab, own)) = plain::ability_in(&*cx.d, prog, at, slot, i) else {
                     break;
                 };
-                if !plain::is_plain(prog, &ab) {
+                if !(own && plain::is_plain(prog, &ab)) {
                     if !ab.mana
                         || self.bar.bars(slot, &ab)
                         || !try_ready_in(cx, seat, slot, &ab, true, &mut self.af)?
@@ -231,7 +231,7 @@ impl<'a> Lister<'a> {
             let i = left.trailing_zeros() as u8;
             let bit = 1u8 << i;
             left &= left - 1;
-            let Some(ab) = prog.ability(card, face, i) else {
+            let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, slot, i) else {
                 break;
             };
             if self.keeps(cx, seat, slot, &ab)? {

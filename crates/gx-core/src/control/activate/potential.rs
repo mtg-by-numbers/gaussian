@@ -637,10 +637,9 @@ pub(crate) fn try_potential_into_without<
                 return Ok(true);
             }
             let prog = cx.env.derive.prog;
-            // `ability_of` is `face_of` then `prog.ability`; the face is read once.
-            let Some((card, face)) = super::plain::face_of(cx.g, &*cx.d, prog, slot) else {
-                return Ok(true);
-            };
+            // `ability_of` is `face_of` then `ability_at`; the face is read once.
+            let at = super::plain::face_of(cx.g, &*cx.d, prog, slot);
+            let (card, face) = at.unwrap_or((0, u8::MAX));
             while want != 0 {
                 let i = want.trailing_zeros() as u8;
                 want &= want - 1;
@@ -648,10 +647,11 @@ pub(crate) fn try_potential_into_without<
                 let w = if let Some(w) = memo.get(key) {
                     w
                 } else {
-                    let Some(ab) = prog.ability(card, face, i) else {
+                    let Some((ab, own)) = super::plain::ability_in(&*cx.d, prog, at, slot, i)
+                    else {
                         break;
                     };
-                    let Some(w) = cells::plain_word(prog, &ab) else {
+                    let Some(w) = cells::plain_word(prog, &ab).filter(|_| own) else {
                         if !free(&ab)
                             || lost_ab(lost, slot, &ab)
                             || !try_ready(cx, seat, slot, &ab, true)?
