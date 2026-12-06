@@ -60,6 +60,15 @@ group! {
     /// "The life you gained (lost) this turn" reads every seat's tally
     /// summed, not the controller's own (wrong, CR 119.3).
     OwnLifeHistoryEverySeat,
+    /// The searcher must take every card a search found where the text puts
+    /// only one, so none goes to the second place (wrong, CR 608.2d).
+    SplitFoundTakesAll,
+    /// The found cards not chosen go to the graveyard, not where the text
+    /// puts them (wrong, CR 608.2d).
+    SplitFoundRestToGraveyard,
+    /// The chosen found cards go where the others should, and the others
+    /// where the chosen should (wrong, CR 608.2d).
+    SplitFoundSwapped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -159,6 +168,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-ability-counts-the-life-its-controller-lost-this-turn",
         ],
     ),
+    (M::SplitFoundTakesAll, &["608.2d"], &["a-real-search-puts-one-found-land-onto-the-battlefield-and-the-other-into-hand"]),
+    (M::SplitFoundRestToGraveyard, &["608.2d"], &["a-real-search-puts-one-found-land-onto-the-battlefield-and-the-other-into-hand"]),
+    (M::SplitFoundSwapped, &["608.2d"], &["a-real-search-puts-one-found-land-onto-the-battlefield-and-the-other-into-hand", "a-real-search-that-finds-one-land-puts-it-onto-the-battlefield"]),
 ];
 
 /// The module each wrong compile breaks.
@@ -179,6 +191,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ReflexiveDropped, "gx-compile::routine::reflexive"),
     (M::TokenNameFromSubtypes, "gx-front::lower::tokens"),
     (M::OwnLifeHistoryEverySeat, "gx-front::lower::lanes::m1p_history"),
+    (M::SplitFoundTakesAll, "gx-compile::routine::library"),
+    (M::SplitFoundRestToGraveyard, "gx-compile::routine::library"),
+    (M::SplitFoundSwapped, "gx-compile::routine::library"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -202,5 +217,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::ReflexiveDropped => "reflexive-dropped",
         M::TokenNameFromSubtypes => "token-name-from-subtypes",
         M::OwnLifeHistoryEverySeat => "own-life-history-every-seat",
+        M::SplitFoundTakesAll => "split-found-takes-all",
+        M::SplitFoundRestToGraveyard => "split-found-rest-to-graveyard",
+        M::SplitFoundSwapped => "split-found-swapped",
     }
 }

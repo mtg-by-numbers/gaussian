@@ -535,7 +535,7 @@ fn library(l: &Library, seen: &mut Seen) {
                 value(v, seen);
             }
         }
-        Library::PutFoundOnTop(_) => {}
+        Library::PutFoundOnTop(_) | Library::SplitFound { .. } => {}
     }
 }
 
