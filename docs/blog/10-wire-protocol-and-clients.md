@@ -256,6 +256,6 @@ life totals, decisions and turns.
 - [17: sessions and the wire protocol](../hld/17-wire-protocol.md): the full message set, option members, failure modes.
 - [04: the control stack](../hld/04-control-stack.md): decisions, the legal list, action codes, tags, `apply_run`.
 - [12: the state blob](../hld/12-state-blob.md): the seat view and redaction the server will read when they land.
-- [11: anatomy of the reference server](11-anatomy-of-a-reference-server.md): the code behind this protocol.
+- [17: the reference server in code](../hld/17-wire-protocol.md#worked-example-the-life-of-one-answer): the code behind this protocol.
 - [18: from reference server to production service](../hld/18-production-service.md): the plan for users and history.
 - [RFC 8259](https://www.rfc-editor.org/rfc/rfc8259) (JSON) and [RFC 6455](https://www.rfc-editor.org/rfc/rfc6455) (WebSocket).

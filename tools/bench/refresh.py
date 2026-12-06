@@ -211,7 +211,7 @@ def consistency(commit, build, digest):
         out.append(f"analytics.json row {commit[:10]} copies the baseline of {(row.get('bench') or {}).get('baseline')}")
     m = load(MANIFEST)
     for page in ("docs/bench/README.md", "docs/bench/methods.md", "docs/blog/09-search-copy-undo-playout.md",
-                 "docs/blog/11-anatomy-of-a-reference-server.md"):
+                 "docs/hld/17-wire-protocol.md"):
         e = m["pages"].get(page) or {}
         want(f"bench-manifest.json {page}", e.get("commit"), e.get("build"), e.get("binary_sha256"))
     return out

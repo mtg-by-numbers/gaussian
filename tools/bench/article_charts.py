@@ -24,7 +24,8 @@ from charts import engine_bars, grouped_bars, trend  # noqa: E402
 SPEC = os.path.join(ROOT, "docs/hld/spec")
 OUT = os.path.join(ROOT, "docs/blog/img")
 ARTICLE = os.path.join(ROOT, "docs/blog/09-search-copy-undo-playout.md")
-ARTICLE11 = os.path.join(ROOT, "docs/blog/11-anatomy-of-a-reference-server.md")
+ARTICLE11 = os.path.join(ROOT, "docs/hld/17-wire-protocol.md")  # the worked example moved here from article 11
+FIG11 = os.path.join(ROOT, "docs/hld/img")
 ME = "tools/bench/article_charts.py"
 
 # The worked budget's stated choices (not measurements).
@@ -452,13 +453,13 @@ def build():
     blocks["provenance"] = foot
     # ---- article 11: the per-answer copy against the decision it protects
     rgx, fkx = cg[("real_game", 4)], cg[("fork", 4)]
-    figs["11-answer.svg"] = grouped_bars(
+    figs[os.path.join(FIG11, "17-answer.svg")] = grouped_bars(
         "One answer, four seats", "Callgrind Ir",
         [("engine decision (real_game)", {"gaussian": rgx}), ("store copy (fork)", {"gaussian": fkx})], ["gaussian"],
         log=False)
     blocks11 = {
         "answer_chart": ["![Per answer, the server's copy of the store costs more than the engine's own decision (four seats, Callgrind Ir).]"
-                         "(img/11-answer.svg)"],
+                         "(img/17-answer.svg)"],
         "answer": [
             f"An estimate from two measured rows: `real_game` ({n(rgx)} instructions per posed decision of a real game, "
             f"the policy reading the legal list included) and `fork` ({n(fkx)} per copy of the store and `derived`, which "
@@ -469,7 +470,7 @@ def build():
                "The all-or-none copy costs less than the decision it protects, but it is paid on every answer; ")
             + f"an undo mark is the engine's own way to take back an attempt (`search_mark`: {n(sm)} per action tried, "
             "apply included) and is the obvious replacement."],
-        "provenance": foot}
+        "provenance": manifest.footer(meta(base, ref), "spec/bench-manifest.json")}
     return figs, {ARTICLE: blocks, ARTICLE11: blocks11}
 
 

@@ -596,6 +596,90 @@ an X announced, and a trigger order answered as one permutation.
 What the client and the adapter do not offer yet is on the
 [issue list](https://github.com/mtg-by-numbers/gaussian/issues).
 
+## Worked example: the life of one answer
+
+`gx-server` is a reference: it shows what the engine needs around it to be played by people, and each
+promise below is pinned by a test under [Scenarios](#scenarios). Each question has one home. Only `posed`
+knows how the engine poses a decision, and only `view` decides what a seat may see.
+
+<figure class="strip"><ol>
+<li><b>Clients</b><span>gx-play over the network, or a bot thread</span></li>
+<li><b>Host</b><span>net, wire: reads a line, finds the seat's session</span></li>
+<li class="hi"><b>Session</b><span>checks the answer, poses options, filters the view</span></li>
+<li><b>Engine</b><span>gx-core apply, legal enumerate, the store</span></li>
+</ol><figcaption>An answer passes from a client through the host to its session, the only piece that touches the engine.</figcaption></figure>
+
+<details>
+<summary>Full table: the pieces of the server, 11 rows</summary>
+
+| Piece | File (in `crates/gx-server/src`, the client in `crates/gx-client/src`) | Responsibility | Deliberately does not |
+|---|---|---|---|
+| session | `session.rs` | one game: setup, step, check an answer, apply it all or none, write each seat's messages, export and replay | know about sockets, tokens or threads |
+| posed | `posed.rs` | list a posed decision's options once; map an option id to `apply`'s index | describe options or decide visibility |
+| view | `view.rs` | the visibility rule; a seat's view, events and options as JSON | change state |
+| wire | `wire.rs` | the client messages, the export line, a typed reading of `decision` | validate an answer against the game |
+| json | `json.rs` | the JSON writer: members in written order, never a raw newline | parse (the reader is `gx-front::json`) |
+| host | `host.rs` | games by id, seat tokens, one line from a seat, replies | do any I/O |
+| net | `net.rs` | TCP: a reader and a writer thread per connection; bot seats | parse or judge a message beyond `bye` |
+| bot | `bot.rs` | the fixed and random policies, over the `decision` message only | read the store or the session |
+| real | `real.rs` | the bench's real-card game as a setup | build a program from deck lists |
+| `gx-server` binary | `bin/gx-server.rs` | flags, tokens from the system's random source, bot seats, exit when done | judge a game |
+| terminal client | `term.rs`, `bin/gx-play.rs` | draw a seat's board in 100 columns, number the options, send the chosen id | validate beyond "is this a listed number" |
+
+</details>
+
+![The life of one answer, from the reader thread to the writer threads.](img/17-life.svg)
+
+<details>
+<summary>Full table: the life of one answer, 13 rows</summary>
+
+| # | Step | Code |
+|---|---|---|
+| 1 | The connection's reader thread reads one line; `bye` ends the loop | `net::connection` |
+| 2 | Lock the host; parse the line | `Shared::lock`, `Host::handle`, `wire::read` |
+| 3 | Read `tag` and `ids` (each a u32), or reply `refused` | `wire::read_answer` |
+| 4 | The seat is the connection's, fixed at `hello` by a constant-time token compare | `Host::hello`, `same` |
+| 5 | Check: a decision is posed, this seat answers it, the tag is its tag, at least one id | `Session::check` |
+| 6 | Several ids only for a declaration | `Session::answer_chain` (`NotMulti`) |
+| 7 | Copy the store and `derived`, for all or none | `Session::snap` |
+| 8 | For each id: find it in the listed codes, `apply` its index under the `Full` journal | `Session::apply_one`, `Posed::index_of` |
+| 9 | Record the answer; list the next decision's options once | `Session::settle`, `posed::pose` |
+| 10 | Any refusal: restore both copies, clear the legal list's tag, reply `refused` | `Session::restore` |
+| 11 | Fold this transition's events into the game hash; per seat, write an `update` of the events it may see | `Session::publish`, `Session::update` |
+| 12 | Write the `decision` for its answering seat, or `over` for all | `Session::decision_line`, `over_line` |
+| 13 | Unlock; notify; each writer takes its seat's lines and writes them | `Host::take`, `net::write_loop` |
+
+</details>
+
+Steps 5 to 10 are the whole trust boundary: a client's bytes reach the engine only as an index the server
+found in its own list.
+
+**Threading.** Readers, writers and bot threads share one `Mutex<Host>` (`net::Shared`), so one thread
+writes game state. Every handled line, join and leave notifies one `Condvar`, which wakes the writers, the
+bots and the main thread. A writer drops the lock before it writes to its socket; a bot answers under the
+lock through `Host::handle`, from its seat's lines only; sockets set `TCP_NODELAY`. A dropped seat is
+marked not joined, joins again with the same token and is sent its view and the waiting decision. A session
+never waits on a connection: an answer that does not come leaves the decision posed. One lock is enough for
+one four-seat game, and it is the first thing a busier server replaces ([18](18-production-service.md)).
+
+**What one answer costs.** The core crates are `no_std` with no `alloc` (D2, [14](14-speed-alloc.md)); the
+server is an edge crate that allocates freely, on threads the allocation checker does not arm, and none of
+its work changes engine state (sites above under "Read-sets, costs and allocation").
+
+<!-- gen:answer_chart -->
+![Per answer, the server's copy of the store costs more than the engine's own decision (four seats, Callgrind Ir).](img/17-answer.svg)
+<!-- /gen:answer_chart -->
+
+<!-- gen:answer -->
+An estimate from two measured rows: `real_game` (11,776 instructions per posed decision of a real game, the policy reading the legal list included) and `fork` (52,332 per copy of the store and `derived`, which the per-answer snapshot is), both Callgrind at four seats on the release profile (fat link-time optimisation, 1 codegen unit), measured at `8a6fad5b92` ([results](../bench/methods.md#bench-results)). Callgrind counts every copied word, so the copy is overstated against wall time; JSON writing is not measured. Even so, the all-or-none copy costs more than the decision it protects; an undo mark is the engine's own way to take back an attempt (`search_mark`: 16,637 per action tried, apply included) and is the obvious replacement.
+<!-- /gen:answer -->
+
+**Limits of the reference.** Four seats only (`Session` is typed to `store::n4`; `n8` exists in
+`gx-state`). One lock for every game. Seat tokens are bearer secrets with no accounts: whoever holds one is
+that seat. A concession is recorded as a leave, and there is no game clock. The visibility rule is
+computed in `view` from the `known` mask, though `gx-view::seat_view` and `gx-blob::redact` now exist
+([12](12-state-blob.md)). The production plan for the rest is [18](18-production-service.md).
+
 ## How the reference engines do it
 
 | Engine | Where | Approach | Verdict | Evidence |
@@ -633,3 +717,10 @@ transport it would inform.
 - [RFC 8259](https://www.rfc-editor.org/rfc/rfc8259): the JSON data interchange format.
 - [RFC 6455](https://www.rfc-editor.org/rfc/rfc6455): the WebSocket protocol, for the planned browser transport.
 - [26 policies](26-policies.md) and [Bots and policies](../policies.md): in-process native bot seats (`native-<baseline>`) through `gx-policy` and live-table refusal of clairvoyant seats.
+
+<!-- gen:provenance -->
+
+---
+
+*Provenance.* Measured at `8a6fad5b92` on 2026-12-06 12:50 UTC, release profile (fat link-time optimisation, 1 codegen unit), binary SHA-256 `c11fe972526974a8`. Counters and tools: Callgrind from valgrind-3.22.0; the hardware counter from perf version 7.0.14; rustc 1.98.0 (88d9e12ae 2026-08-18); C library glibc 2.39; hardware-counter host x86_64 cpu family 26, model 68, stepping 0, kernel 7.0.0-44-generic, 1-minute load 18.9 to 18.2 on 32 cores. Reference engines: gorge and dirac at gorge `28d54c578e`; their numbers are not reproducible from this repository unless a row says so. Every number on this page with its source file, row and counter: [`bench-manifest.json`](spec/bench-manifest.json). Re-make it: `python3 tools/bench/article_charts.py`.
+<!-- /gen:provenance -->

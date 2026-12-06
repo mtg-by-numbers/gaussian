@@ -15,7 +15,7 @@ what is still open and what was planned.
 
 The three engines differ in the unit of the exchange and in what the client sees of the
 rest of the table, not in the loop. A page on [gaussian's wire](10-wire-protocol-and-clients.md)
-and one on [its reference server](11-anatomy-of-a-reference-server.md) cover gaussian in depth.
+and one on [its reference server](../hld/17-wire-protocol.md#worked-example-the-life-of-one-answer) cover gaussian in depth.
 
 <div class="stats cols3"><a class="stat" href="#5-how-close-the-two-engines-play"><span class="stat-q">Identical games, canon-fixed</span><span class="stat-v">17</span><span class="stat-u">of 200 seeds, end to end</span><span class="stat-c">gaussian vs gorge, 9c41c8e36</span></a><a class="stat" href="#5-how-close-the-two-engines-play"><span class="stat-q">Identical games, canon-heuristic</span><span class="stat-v">2</span><span class="stat-u">of 200 seeds</span><span class="stat-c">same run</span></a><a class="stat" href="#5-how-close-the-two-engines-play"><span class="stat-q">Identical games, canon-random</span><span class="stat-v">0</span><span class="stat-u">of 200 seeds</span><span class="stat-c">same run</span></a><a class="stat" href="#4-what-is-planned-and-what-is-open"><span class="stat-q">Planned bridge briefs</span><span class="stat-v">5</span><span class="stat-u">queued, none merged</span><span class="stat-c">read 12-04</span></a><a class="stat" href="#3-the-bridge-difference-by-difference"><span class="stat-q">Canonical decision kinds</span><span class="stat-v">9</span><span class="stat-u">priority, mulligan, attack, block, choose, order, arrange, division, unless</span><span class="stat-c">docs/hld/26-policies.md</span></a></div>
 

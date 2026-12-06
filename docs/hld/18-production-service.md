@@ -1,7 +1,7 @@
 # From reference server to production service
 
 This page plans the path from the reference server ([17](17-wire-protocol.md),
-[article 11](../blog/11-anatomy-of-a-reference-server.md)) to a service with
+[17](17-wire-protocol.md#worked-example-the-life-of-one-answer)) to a service with
 users, tables, stored games and history. It says what the server does now
 and proposes the rest, with the alternatives named. Terms:
 [glossary](../glossary.md); decisions [D1 to D24](00-decisions.md) win over
@@ -207,7 +207,7 @@ records grow about in step.
 JSON writing, filtering and transport are not measured. People think for seconds
 per decision, so a worker's limit is memory and connections long before CPU: a
 core idles through a human game. Replacing the per-answer copy with an undo mark
-cuts the largest bar ([article 11](../blog/11-anatomy-of-a-reference-server.md#where-it-allocates-and-why-the-engine-does-not)).
+cuts the largest bar ([17](17-wire-protocol.md#worked-example-the-life-of-one-answer)).
 
 ### A game's life in storage
 

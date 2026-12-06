@@ -2136,7 +2136,7 @@
     ["references", "18.2", "docs/hld/spec/bench-baseline.json", " 8a6fad5b92.load", "perf instructions:u load", "8a6fad5b92", "release profile (fat link-time optimisation, 1 codegen unit)", "python3 tools/bench/refresh.py"]
    ]
   },
-  "docs/blog/11-anatomy-of-a-reference-server.md": {
+  "docs/hld/17-wire-protocol.md": {
    "binary_sha256": "c11fe972526974a8fb4998703afa7b9fa54e4d978a28260a2cdf5531b5d90a7b",
    "build": "release profile (fat link-time optimisation, 1 codegen unit)",
    "command": "python3 tools/bench/article_charts.py",
@@ -2149,9 +2149,9 @@
    "tree": null,
    "whole_page": false,
    "rows": [
-    ["where-it-allocates-and-why-the-engine-does-not", "11,776", "docs/hld/spec/bench-baseline.json", "real_game@4.instructions", "callgrind", "8a6fad5b92", "release profile (fat link-time optimisation, 1 codegen unit)", "python3 tools/bench/refresh.py"],
-    ["where-it-allocates-and-why-the-engine-does-not", "52,332", "docs/hld/spec/bench-baseline.json", "fork@4.instructions", "callgrind", "8a6fad5b92", "release profile (fat link-time optimisation, 1 codegen unit)", "python3 tools/bench/refresh.py"],
-    ["where-it-allocates-and-why-the-engine-does-not", "16,637", "docs/hld/spec/bench-baseline.json", "search_mark@4.instructions", "callgrind", "8a6fad5b92", "release profile (fat link-time optimisation, 1 codegen unit)", "python3 tools/bench/refresh.py"],
+    ["worked-example-the-life-of-one-answer", "11,776", "docs/hld/spec/bench-baseline.json", "real_game@4.instructions", "callgrind", "8a6fad5b92", "release profile (fat link-time optimisation, 1 codegen unit)", "python3 tools/bench/refresh.py"],
+    ["worked-example-the-life-of-one-answer", "52,332", "docs/hld/spec/bench-baseline.json", "fork@4.instructions", "callgrind", "8a6fad5b92", "release profile (fat link-time optimisation, 1 codegen unit)", "python3 tools/bench/refresh.py"],
+    ["worked-example-the-life-of-one-answer", "16,637", "docs/hld/spec/bench-baseline.json", "search_mark@4.instructions", "callgrind", "8a6fad5b92", "release profile (fat link-time optimisation, 1 codegen unit)", "python3 tools/bench/refresh.py"],
     ["references", "256", "docs/hld/spec/bench-baseline.json", "undo_256@4.unit", "callgrind unit", "8a6fad5b92", "release profile (fat link-time optimisation, 1 codegen unit)", "python3 tools/bench/refresh.py"],
     ["references", "2.39", "docs/hld/spec/bench-baseline.json", " 8a6fad5b92.libc", "callgrind libc", "8a6fad5b92", "release profile (fat link-time optimisation, 1 codegen unit)", "python3 tools/bench/refresh.py"],
     ["references", "18.9", "docs/hld/spec/bench-baseline.json", " 8a6fad5b92.load", "perf instructions:u load", "8a6fad5b92", "release profile (fat link-time optimisation, 1 codegen unit)", "python3 tools/bench/refresh.py"],
