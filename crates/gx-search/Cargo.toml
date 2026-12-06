@@ -10,7 +10,6 @@ publish = false
 [dependencies]
 gx-core = { path = "../gx-core" }
 gx-encode = { path = "../gx-encode" }
-gx-infer = { path = "../gx-infer" }
 gx-state = { path = "../gx-state" }
 gx-view = { path = "../gx-view" }
 gx-policy = { path = "../gx-policy" }

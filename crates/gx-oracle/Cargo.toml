@@ -12,8 +12,6 @@ default = ["std"]
 std = []
 
 [dependencies]
-gx-blob = { path = "../gx-blob" }
-gx-scenario = { path = "../gx-scenario" }
 gx-alloc = { path = "../gx-alloc" }
 
 [lints]
