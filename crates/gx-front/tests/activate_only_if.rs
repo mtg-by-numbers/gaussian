@@ -197,6 +197,66 @@ fn a_union_of_type_and_power_lowers_and_an_untested_member_refuses() {
     );
 }
 
+/// CR 602.5b, 105.2, 109.5: a colour leaf, a union of colours, and a union of
+/// coloured permanents lower; an untested leaf nested inside a union branch
+/// still refuses `shape:activation limits`.
+#[test]
+fn a_colour_count_and_colour_union_lower() {
+    use gx_front::ir::filter::Colour;
+    // Direct union of colours.
+    let rg = r#"{"kind":"AnyOf","args":[{"kind":"Color","args":"Red"},{"kind":"Color","args":"Green"}]}"#;
+    assert_eq!(
+        limits(&controls_where(rg)).cond,
+        Some(ActCond::Controls {
+            n: 1,
+            filter: Filter::AnyOf(vec![Filter::Colour(Colour::R), Filter::Colour(Colour::G)]),
+        })
+    );
+    // Union of coloured creatures (AllOf inside AnyOf).
+    let rg_creatures = r#"{"kind":"AnyOf","args":[
+        {"kind":"AllOf","args":[{"kind":"Color","args":"Red"},{"kind":"CardType","args":"Creature"}]},
+        {"kind":"AllOf","args":[{"kind":"Color","args":"Green"},{"kind":"CardType","args":"Creature"}]}
+    ]}"#;
+    assert_eq!(
+        limits(&controls_where(rg_creatures)).cond,
+        Some(ActCond::Controls {
+            n: 1,
+            filter: Filter::AnyOf(vec![
+                Filter::AllOf(vec![
+                    Filter::Colour(Colour::R),
+                    Filter::Type(CardType::Creature),
+                ]),
+                Filter::AllOf(vec![
+                    Filter::Colour(Colour::G),
+                    Filter::Type(CardType::Creature),
+                ]),
+            ]),
+        })
+    );
+    // "Activate only if you control two or more red permanents".
+    let two_red = r#"{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{
+        "filter":{"kind":"AllOf","args":[
+            {"kind":"Color","args":"Red"},
+            {"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}
+        ]},"kind":"Permanent","scope":{"Shared":"Battlefield"}}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":2}}}}}"#;
+    assert_eq!(
+        limits(two_red).cond,
+        Some(ActCond::Controls {
+            n: 2,
+            filter: Filter::Colour(Colour::R),
+        })
+    );
+    // An untested leaf nested inside a union branch still refuses.
+    let bad = r#"{"kind":"AnyOf","args":[
+        {"kind":"AllOf","args":[{"kind":"Color","args":"Red"},{"kind":"Tapped"}]},
+        {"kind":"Color","args":"Green"}
+    ]}"#;
+    assert_eq!(
+        lower(&controls_where(bad)).err().as_deref(),
+        Some("shape:activation limits")
+    );
+}
+
 /// An `ObjectMatches` condition over `object` with `filter`, as the release
 /// writes "activate only if this is a creature".
 fn matches_cond(object: &str, filter: &str) -> String {

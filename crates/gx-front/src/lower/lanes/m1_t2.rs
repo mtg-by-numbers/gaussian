@@ -12,7 +12,7 @@
 //! one thing to the engine's `leg::REQUIRES_CONTROL`: the activator controls
 //! at least `n` phased-in permanents that pass a filter it counts with the
 //! controller and the zone already added, and tests only a card type, a
-//! subtype and a fixed power. "Activate only during your turn"
+//! subtype, a colour and a fixed power. "Activate only during your turn"
 //! (`PlayerIsActive` of the controller) is [`ActCond::YourTurn`]; a count of
 //! every card in the activator's own graveyard or hand, at least or exactly a
 //! constant, is [`ActCond::CardsIn`]. Anything else refuses `shape:activation
@@ -27,9 +27,8 @@
 //! has one reduction, no colour and `spill_into_generic`, counting a
 //! shared-battlefield zone of permanents. The counted filter must name the
 //! ability controller (the engine leg adds exactly that controller), and after
-//! dropping that leaf it may hold only a card type, a subtype or a fixed power
-//! test (an `AnyOf` union of them, with colours, is allowed in a count
-//! condition too). The per-object amount is 1: the `Multiply` shape never appears in a
+//! dropping that leaf it may hold only a card type, a subtype, a colour or a
+//! fixed power test (an `AnyOf` union of them is allowed too). The per-object amount is 1: the `Multiply` shape never appears in a
 //! release reduction, so it refuses. A conditional reduction, two reductions,
 //! a coloured reduction or any other modifier refuses by name.
 //!
@@ -284,8 +283,8 @@ fn cards_in(left: &Value, cmp: Cmp, v: i32) -> Option<Result<ActCond, Refusal>> 
 
 /// The filter the leg counts with: the controller and "permanent" leaves are
 /// the leg's own (it counts the activator's phased-in permanents), and the
-/// rest is only a card type, a subtype or a fixed power test, joined by
-/// `AllOf` (anything else the leg could not test).
+/// rest is only a card type, a subtype, a colour or a fixed power test, joined
+/// by `AllOf` or `AnyOf` (anything else the leg could not test).
 pub(super) fn counted(f: Filter) -> Result<Filter, Refusal> {
     let f = match f {
         Filter::AllOf(v) => {
@@ -312,25 +311,16 @@ fn only_testable(f: &Filter) -> Result<(), Refusal> {
         match x {
             Filter::Type(_)
             | Filter::Subtype(_)
+            | Filter::Colour(_)
             | Filter::Compare(Prop::Power, Cmp::Ge, Num::Fixed(_)) => true,
             Filter::Not(inner) => matches!(**inner, Filter::SameObject(ObjRef::Source)),
             _ => false,
         }
     }
     match f {
-        Filter::AllOf(v) if !v.is_empty() => {
+        Filter::AllOf(v) | Filter::AnyOf(v) if !v.is_empty() => {
             for x in v {
                 if !leaf(x) {
-                    only_testable(x)?;
-                }
-            }
-            Ok(())
-        }
-        // "a Forest or an Island": a union of leaves (CR 109.5), which may
-        // also name a colour (CR 105.2).
-        Filter::AnyOf(v) if !v.is_empty() => {
-            for x in v {
-                if !matches!(x, Filter::Colour(_)) && !leaf(x) {
                     only_testable(x)?;
                 }
             }
