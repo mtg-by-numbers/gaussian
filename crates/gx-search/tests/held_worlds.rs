@@ -6,8 +6,10 @@
 //! - (c) resume (`Config::node_cache`) under held worlds and world seeds gives
 //!   the same tree, node by node and edge by edge, and the same `Outcome`
 //!   but for the counters of work done, as the same search without it: with
-//!   the heuristic and the `hbot` walk, a pool too small for the search and
-//!   a short walk cap; and with a control walk (`Tally`) whose answers read its memory and its seed at
+//!   the heuristic and the `hbot` walk, a pool too small for the search, the
+//!   transposition table, payment plans, skipped passes, siblings off,
+//!   widening, opponents off, a turn settle and a short walk cap; and with a
+//!   control walk (`Tally`) whose answers read its memory and its seed at
 //!   every decision, where losing either would show;
 //! - the control: world seeds change play at held worlds;
 //! - resume without world seeds or held worlds is refused (`resume_unarmed`)
@@ -274,6 +276,84 @@ fn resume_is_exact_under_a_walk_with_memory_and_draws() {
 /// The control for the seed: with held worlds, per-simulation seeds and world
 /// seeds play differently somewhere, so resume's need for world seeds is real
 /// (with the heuristic or `hbot` walk a root may have no tie to draw).
+#[test]
+fn resume_is_exact_under_the_knobs() {
+    let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = fixture() else {
+        return;
+    };
+    let plain = || Searcher::new(fx.program());
+    let with_tt = || {
+        let mut s = Searcher::new(fx.program());
+        s.tt_reserve(4096);
+        s
+    };
+    let knobs = [
+        (
+            "tt",
+            Config {
+                tt: true,
+                ..Config::DEFAULT
+            },
+        ),
+        (
+            "pay3",
+            Config {
+                payment_plans: 3,
+                ..Config::DEFAULT
+            },
+        ),
+        (
+            "skip",
+            Config {
+                skip_pass: true,
+                ..Config::DEFAULT
+            },
+        ),
+        (
+            "single child",
+            Config {
+                diverge_siblings: false,
+                ..Config::DEFAULT
+            },
+        ),
+        (
+            "widen, no gap stop, opp0",
+            Config {
+                prior_top_k: 2,
+                widen_visits: 2,
+                stop_early: false,
+                opponent_nodes: false,
+                ..Config::DEFAULT
+            },
+        ),
+        (
+            "turn settle, walk 8",
+            Config {
+                leaf_settle: gx_search::sim::Settle::Turn,
+                walk_cap: 8,
+                ..Config::DEFAULT
+            },
+        ),
+        (
+            "opp2, no settle",
+            Config {
+                opponent_limit: 2,
+                leaf_settle: gx_search::sim::Settle::None,
+                ..Config::DEFAULT
+            },
+        ),
+    ];
+    for (what, k) in knobs {
+        let cfg = held(k, 3, 256);
+        if k.tt {
+            same_with_resume(fx, &with_tt, cfg, what);
+        } else {
+            same_with_resume(fx, &plain, cfg, what);
+        }
+    }
+}
+
 #[test]
 fn world_seeds_change_play_at_held_worlds() {
     let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
