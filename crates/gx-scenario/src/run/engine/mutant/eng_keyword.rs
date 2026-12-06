@@ -1,6 +1,6 @@
 //! `gx-scenario::run::engine::mutant::eng_keyword`: engine points for keyword
 //! rules whose behaviour sits in `gx-core` (CR 702.33g, 701.19c, 702.100a, 702.93a, 702.79a, 702.85a,
-//! 113.6k, 702.74a, 113.6b, 702.109a, 702.152a). A variant is
+//! 113.6k, 702.74a, 113.6b, 702.109a, 702.152a, 702.27a). A variant is
 //! a one-line wrong branch behind `gx_state::mutant::on("name")`; `CoreEngine`
 //! turns the `POINTS` name on for each engine call (docs/hld/16-scenarios.md,
 //! "Engine points"). Compiled in a debug build only. To add one: a variant, a
@@ -51,6 +51,12 @@ group! {
     /// Dash's end-step trigger sacrifices the permanent instead of returning
     /// it to its owner's hand (CR 702.109a).
     DashReturnSacrifices,
+    /// A spell cast without its buyback cost goes to its owner's hand as it
+    /// resolves (CR 702.27a).
+    BuybackIgnoresPayment,
+    /// A bought-back spell that does not resolve goes to its owner's hand
+    /// (CR 702.27a, 608.2b).
+    BuybackIgnoresResolution,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -69,6 +75,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AltRiderIgnoresPayment, "alt-rider-ignores-payment"),
     (M::AltHasteIgnored, "alt-haste-ignored"),
     (M::DashReturnSacrifices, "dash-return-sacrifices"),
+    (M::BuybackIgnoresPayment, "buyback-ignores-payment"),
+    (M::BuybackIgnoresResolution, "buyback-ignores-resolution"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -145,6 +153,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (M::DashReturnSacrifices, &["702.109a"], &["a-real-dashed-creature-has-haste-and-returns-to-hand-at-the-next-end-step"]),
+    (M::BuybackIgnoresPayment, &["702.27a"], &["a-real-buyback-spell-cast-without-its-buyback-cost-goes-to-the-graveyard"]),
+    (M::BuybackIgnoresResolution, &["702.27a"], &["a-real-bought-back-spell-that-does-not-resolve-goes-to-the-graveyard"]),
     (
         M::GraveyardTriggerUnlisted,
         &["113.6b"],
@@ -177,4 +187,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AltRiderIgnoresPayment, "gx-core::control::cast::origin::rider"),
     (M::AltHasteIgnored, "gx-view::ce::riot"),
     (M::DashReturnSacrifices, "gx-core::trigger::inherent"),
+    (M::BuybackIgnoresPayment, "gx-core::control::cast::origin::rider"),
+    (M::BuybackIgnoresResolution, "gx-core::control::cast::origin::rider"),
 ];

@@ -1,0 +1,65 @@
+# Four seats. CR 702.27a: a bought-back spell goes to its owner's hand "as it
+# resolves"; one that does not resolve goes to its owner's graveyard (CR
+# 608.2b). A real instant, mana cost {1}{R}, "Destroy target artifact", with
+# buyback {3} (Oracle id 77953b7a-813e-45f5-ad7f-ab72a79a0112), two copies:
+# p1 casts the first with buyback at p2's real artifact creature (Oracle id
+# 062c8e40-dea7-4df7-bcaa-f1d696fe61c3), then the second at
+# the same artifact with the two mana left (too little for its buyback cost,
+# so it is not offered). The second resolves first and destroys it, so the
+# bought-back spell's only target is gone: it does not resolve, and both cards
+# end in p1's graveyard.
+scenario a-real-bought-back-spell-that-does-not-resolve-goes-to-the-graveyard
+cites 702.27a
+source cr-rule 702.27a
+seats 4
+format commander
+tag keyword cost kicker oracle multiplayer
+def "Shard Burst" oracle 77953b7a-813e-45f5-ad7f-ab72a79a0112
+def "Gear Wing" oracle 062c8e40-dea7-4df7-bcaa-f1d696fe61c3
+
+[setup]
+card p1 hand "Shard Burst" as @a
+card p1 hand "Shard Burst" as @b
+card p2 battlefield "Gear Wing" as @wing
+mana p1 {R}{R}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a kick 1 target @wing
+
+[expect]
+count p1 stack 1
+pool p1 2
+
+[actions]
+p1 cast @b target @wing
+
+[expect]
+count p1 stack 2
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wing graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+count p1 hand 0
+count p1 graveyard 2

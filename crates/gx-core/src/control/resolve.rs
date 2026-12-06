@@ -614,6 +614,7 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if live && !ability && dest == zone::graveyard(owner as usize) {
         dest = super::cast::origin::leave_to(cx, o).unwrap_or(dest);
         dest = super::cast::origin::rebound::leave(cx, o, !removed, dest)?;
+        dest = super::cast::origin::rider::leave(cx, o, !removed, dest);
     }
     // CR 608.3c: the Aura's target, read before the targets run is released.
     let host = host.map(|()| cast::targets_of(cx.g, o, 1)[0]);
