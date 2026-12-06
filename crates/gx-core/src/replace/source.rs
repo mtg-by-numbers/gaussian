@@ -46,6 +46,16 @@ pub(super) fn non_subtype_creature<G: EmitStore + ?Sized>(
             || gx_state::mutant::on("shield-subtype-not-rechecked"))
 }
 
+/// Wrong engine `created-shield-any-source` (CR 615.1, 611.2c): a created
+/// shield that names the object it recorded passes every damage source.
+#[cold]
+#[inline(never)]
+pub(super) fn recorded_ignored(e: &gx_state::store::d07_replacement::ReplEntry) -> bool {
+    e.source_filter == filter::SELF
+        && gx_view::repl_index::routine::form(e.routine) == gx_view::repl_index::routine::SHIELD
+        && gx_state::mutant::on("created-shield-any-source")
+}
+
 /// Whether damage source `obj` is a creature, in whatever zone it is
 /// (CR 609.7c): "damage dealt by creatures" reads a creature card off the
 /// battlefield as well as a creature permanent. A source that has left is no

@@ -418,6 +418,9 @@ fn source_ok<G: EmitStore + ?Sized>(
     if e.source_filter == filter::NON_SUBTYPE_CREATURE {
         return source::non_subtype_creature(g, prog, ch, src, routine::arg(e.routine));
     }
+    if source::recorded_ignored(e) {
+        return true;
+    }
     if let Some(r) = damage_amount::source(g, ch, e, src) {
         return r;
     }

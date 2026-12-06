@@ -1,9 +1,8 @@
 //! Moving non-search object sets onto the battlefield (`gx_front::lower::library`,
 //! `gx_compile::routine::library`; CR 400.6, 614.1d, 110.2a).
 //!
-//! Only puts whose destination controller is guaranteed to equal the moved
-//! object's owner compile to `PUT_ONTO_BATTLEFIELD` (CR 400.3, `gx-core::exec::library`);
-//! putting another player's card under your control refuses by name.
+//! A put compiles to `PUT_ONTO_BATTLEFIELD` naming the controller it enters under
+//! (CR 110.2a, `gx-core::exec::library`); that may be another player's card.
 
 gx_alloc::install!();
 
@@ -101,10 +100,11 @@ fn all_creature_cards_from_your_graveyard_compiles_to_batched_loop() {
     );
 }
 
-/// Moving a card that may belong to another player onto the battlefield under
-/// your control refuses by name instead of emitting a runtime-unsupported op.
+/// CR 110.2a, 400.6: a card from any graveyard put onto the battlefield under
+/// your control compiles to `PUT_ONTO_BATTLEFIELD` naming the controller; the
+/// engine enters it under that seat (no `engine:put under another controller`).
 #[test]
-fn another_players_card_under_your_control_refuses_by_name() {
+fn another_players_card_under_your_control_compiles() {
     let body = Body {
         targets: vec![target_any_gy_creature()],
         effects: vec![Effect::Library(Box::new(Library::Put {
@@ -114,8 +114,7 @@ fn another_players_card_under_your_control_refuses_by_name() {
             controller: PlayerRef::You,
         }))],
     };
-    let err = compile(&body, &Subtypes::default()).unwrap_err();
-    assert_eq!(err, "engine:put under another controller");
+    assert_ops(&body, "PUT_ONTO_BATTLEFIELD r0, ctx.controller, #0");
 }
 
 /// End-to-end: hand-written `Move` to `Battlefield` lowers in `gx-front` and

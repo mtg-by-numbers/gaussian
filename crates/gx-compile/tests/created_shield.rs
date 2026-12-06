@@ -13,8 +13,8 @@ use gx_compile::replace::{self, filter, flags, qual, routine};
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::cost::ManaCost;
-use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{CardType, Filter};
+use gx_ir::effect::{Body, Effect, Players, Target, TargetKind};
+use gx_ir::filter::{CardType, Filter, ObjRef, Zone};
 use gx_ir::shield::CreatedShield;
 use gx_prog::op::disassemble;
 
@@ -127,4 +127,63 @@ fn an_abilitys_shield_refuses() {
     };
     let err = layout::compile(&card, &Subtypes::default()).expect_err("refused");
     assert_eq!(err, "engine:created shield outside a spell");
+}
+
+fn creature_target() -> Target {
+    Target {
+        kind: TargetKind::Object(Zone::Battlefield),
+        filter: Filter::Type(CardType::Creature),
+        players: Players::All,
+    }
+}
+
+fn targeted(sources: Filter) -> Card {
+    let mut card = spell(vec![Effect::CreateShield(Box::new(CreatedShield {
+        sources,
+        combat_only: true,
+    }))]);
+    if let Some(Ability::Spell(b)) = card.abilities.first_mut() {
+        b.targets = vec![creature_target()];
+    }
+    card
+}
+
+/// CR 615.1, 611.2c, 608.2b: "prevent all combat damage target creature would
+/// deal": the row's recipient operand is the target, recorded as the shield is
+/// made, and the definition's source clause is the row's own object.
+#[test]
+fn a_shield_from_the_spells_target_records_the_target() {
+    let row = layout::compile(
+        &targeted(Filter::SameObject(ObjRef::Target(0))),
+        &Subtypes::default(),
+    )
+    .expect("the target shield compiles");
+    let mut text = String::new();
+    disassemble(&row.ops, &mut text).expect("the routine disassembles");
+    assert!(
+        text.contains("SHIELD r0, #65535"),
+        "the target is the row's recorded object: {text}"
+    );
+    let [def] = row.created.as_slice() else {
+        panic!("one created shield, got {:?}", row.created);
+    };
+    assert_eq!(
+        def.source,
+        filter::SELF,
+        "only the recorded object's damage"
+    );
+    assert_eq!(def.qualifier, qual::COMBAT);
+    assert_eq!(def.affected, filter::ANY);
+}
+
+/// Any other object reference, and any other shape, stays refused by name.
+#[test]
+fn another_source_object_still_refuses() {
+    for sources in [
+        Filter::SameObject(ObjRef::Source),
+        Filter::Not(Box::new(Filter::SameObject(ObjRef::Target(0)))),
+    ] {
+        let err = layout::compile(&targeted(sources), &Subtypes::default()).expect_err("refused");
+        assert_eq!(err, "engine:created shield sources");
+    }
 }

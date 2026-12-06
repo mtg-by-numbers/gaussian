@@ -614,7 +614,7 @@ fn rollback_across_the_resolution_restores_the_library_order() {
 /// put does nothing / is not built).
 #[test]
 fn put_onto_the_battlefield_by_flag() {
-    use gx_core::exec::{Context, Exec, ExecError, Routine, Work};
+    use gx_core::exec::{Context, Exec, Routine, Work};
     use gx_view::derive::PullCx;
     let (mut w, _) = W::new(13);
     let a = w.put(FIELDC, 1, zone::hand(1));
@@ -651,7 +651,7 @@ fn put_onto_the_battlefield_by_flag() {
         w.on_battlefield(b.slot) && w.tapped(b.slot),
         "flag 1: tapped"
     );
-    // Another seat's control is not built.
+    // CR 110.2a: another seat's card enters under the named seat (seat 1 here).
     let c = w.put(FIELDC, 2, zone::hand(2));
     let mut ex = Exec::new(
         Context::seats(1, 1),
@@ -673,7 +673,10 @@ fn put_onto_the_battlefield_by_flag() {
         },
         100,
     );
-    assert!(matches!(r, Err(ExecError::Unsupported(_))), "{r:?}");
+    r.unwrap();
+    assert!(w.on_battlefield(c.slot), "another seat's card enters");
+    assert_eq!(w.g.slots[usize::from(c.slot)].controller(), 1);
+    assert_eq!(w.g.slots[usize::from(c.slot)].owner(), 2);
 }
 
 /// CR 701.23a: searching a library emits `LookAt` only for cards the searching
