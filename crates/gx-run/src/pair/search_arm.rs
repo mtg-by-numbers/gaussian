@@ -149,6 +149,8 @@ struct Seat {
     base: Bot,
     depth: depth::Tally, // this seat's leaves, added to the run's on drop
     qgap: qgap::Tally,   // this seat's root Q-gaps (`--report qgap`), likewise
+    /// The search the last answer ran, until taken ([`Arm::take_root`]).
+    root: Option<tree::Outcome>,
 }
 
 /// Tree searches, and their summed counters, over the whole run.
@@ -247,6 +249,7 @@ pub fn of<'p>(
                 base,
                 depth: depth::Tally::ZERO,
                 qgap: qgap::Tally::ZERO,
+                root: None,
             },
         }) as Box<dyn Arm + 'p>
     }))
@@ -271,6 +274,7 @@ pub(crate) fn clair<'p>(
             base,
             depth: depth::Tally::ZERO,
             qgap: qgap::Tally::ZERO,
+            root: None,
         },
     })
 }
@@ -452,6 +456,7 @@ impl Seat {
         count(&o);
         self.depth.add(&o);
         self.qgap.add(&o);
+        self.root = Some(o);
         if o.choice != o.base {
             let class =
                 |i: u16| usize::from(codes.get(usize::from(i)).map_or(0, |&c| class_of(c)) >> 4);
@@ -489,6 +494,7 @@ impl Arm for SearchArm<'_> {
 
     fn answer(&mut self, pos: &mut Pos<'_, '_>, dec: &Decision, codes: &[u32], cx: &PolCtx) -> u16 {
         let st = &mut self.st;
+        st.root = None;
         let choice = match &mut self.s {
             Engine::Tree(s) => st.tree_answer(s, pos, dec, codes, cx),
             Engine::TreeHbot(s) => st.tree_answer(&mut **s, pos, dec, codes, cx),
@@ -507,6 +513,10 @@ impl Arm for SearchArm<'_> {
         };
         st.prev = Some(*dec);
         choice
+    }
+
+    fn take_root(&mut self) -> Option<tree::Outcome> {
+        self.st.root.take()
     }
 }
 

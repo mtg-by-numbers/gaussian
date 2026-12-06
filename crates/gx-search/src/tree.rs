@@ -225,6 +225,10 @@ pub struct Outcome {
     pub root_n: u8,
     /// Their keys.
     pub root_keys: [EdgeKey; MAX_CANDIDATES],
+    /// The code index each one plays first (`key::Cand::code`): a plan or
+    /// macro variant shares its cast's or declaration's code. Report-only
+    /// (a training record's option index, nets G5b).
+    pub root_codes: [u16; MAX_CANDIDATES],
     /// Their visits.
     pub root_visits: [u32; MAX_CANDIDATES],
     /// Their values for the searching seat in Q16 of the pot, as
@@ -286,6 +290,7 @@ impl Default for Outcome {
             next_turn: 0,
             root_n: 0,
             root_keys: [EdgeKey(0); MAX_CANDIDATES],
+            root_codes: [0; MAX_CANDIDATES],
             root_visits: [0; MAX_CANDIDATES],
             root_q: [0; MAX_CANDIDATES],
             root_value: [0; SEATS],

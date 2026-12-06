@@ -411,8 +411,9 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         out.raw_keyed += u32::from(rc.raw);
         out.cut += u32::from(rc.cut);
         out.root_n = rc.n;
-        for (k, c) in out.root_keys.iter_mut().zip(rc.as_slice()) {
-            *k = c.key;
+        let slots = out.root_keys.iter_mut().zip(out.root_codes.iter_mut());
+        for ((k, code), c) in slots.zip(rc.as_slice()) {
+            (*k, *code) = (c.key, c.code);
         }
         out.variant = rc.c[0].variant;
         out.root_plans = rc
