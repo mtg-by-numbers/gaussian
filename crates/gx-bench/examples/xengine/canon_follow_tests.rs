@@ -147,6 +147,24 @@ fn no_m_record_without_the_flag() {
     );
 }
 
+#[test]
+fn a_hybrid_announce_is_answered_unposed_without_the_flag() {
+    // The hybrid pip's split is settled by the payment (G2), with the payment
+    // log off as well: no `unsupported cast announce` stop.
+    let board: &[(u32, u16)] = &[(300, CARD_DUAL), (301, CARD_DUAL)];
+    let run = run_pay(CARD_HYBRID, board, false);
+    assert!(
+        !run.trace.contains("unsupported cast announce"),
+        "{}",
+        run.trace
+    );
+    assert!(
+        run.trace.lines().all(|l| !l.starts_with("X\t")),
+        "{}",
+        run.trace
+    );
+}
+
 // XPAY2b: the follower. The same fixtures, driven by a leader's `M` record
 // instead of the canonical plan (design §4.3).
 
