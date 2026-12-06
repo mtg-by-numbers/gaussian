@@ -14,8 +14,8 @@ use gx_view::repl_index::{self, NIL, ReplIndex, defs};
 /// command zone), an unearthed permanent's 702.84a rules entry after that, then
 /// the live shield rows in row order, with nothing else live. A slot is indexed
 /// when it is neither phased out nor face down and its `chars` entry has not
-/// lost all abilities (CR 613.1f; the same test as the refresh, REVIEW-main
-/// F2). A `Replace` frame's sets and a `ChoiceMade` action name entries by this
+/// lost all abilities (CR 613.1f; the same test as the refresh). A `Replace` frame's sets and a
+/// `ChoiceMade` action name entries by this
 /// number, so it must be a function of the store alone (`chars` is one, D17);
 /// the frame checks it before it reads a set back. Pull first. `prog` names
 /// each slot's definitions ([`defs`]).

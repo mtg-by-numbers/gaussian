@@ -38,8 +38,8 @@
 //! its triggers. [`leave`], the `Sba` pass and the SBA hook propose that
 //! next batch as soon as the first finishes, whatever the leaver owns
 //! (#499). A departure with no such permanent is one batch, as before.
-//! `GameOver` follows the departure's last batch (CR 104.2a; REVIEW-485
-//! F2, #500), and a departure that ends the game is `GameOver` alone: none
+//! `GameOver` follows the departure's last batch (CR 104.2a; #500),
+//! and a departure that ends the game is `GameOver` alone: none
 //! of the steps is staged and the leavers' objects are kept (#468).
 //!
 //! A batch that leaves a rest sets the seat header's tail-owed bit
@@ -350,8 +350,7 @@ impl Leavers<'_> {
     }
 
     /// 800.4a, last step (800.4d): pending triggers a leaver controls are
-    /// dropped, and its delayed records end (`DelayedEnd`; 08 "Lifetimes",
-    /// REVIEW-main-c078104 F27 (b)).
+    /// dropped, and its delayed records end (`DelayedEnd`; 08 "Lifetimes").
     fn pending<G: GameStore>(&self, g: &mut G, rows: &mut Rows<'_>) -> Result<(), StepError> {
         let r = g.regions();
         for (i, p) in r.pending.iter().enumerate() {

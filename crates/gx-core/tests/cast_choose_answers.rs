@@ -1,4 +1,4 @@
-//! REVIEW-main-1b83484 F23 for `choose`: a yes/no choice (CR 101.4, 608.2d)
+//! `choose`: a yes/no choice (CR 101.4, 608.2d)
 //! lists only `CHOOSE` 0 and 1, so `resume` refuses `DONE` and any larger
 //! value with the frame unchanged. Armed: zero allocations.
 

@@ -1,5 +1,5 @@
 //! Turn-based actions and frame events through `act` (D4; AUDIT-w4 W4-2,
-//! W4-8, W4-9, W4-16; REVIEW-main F9, F12, F14): a draw replacement applies
+//! W4-8, W4-9, W4-16): a draw replacement applies
 //! to the draw-step draw (CR 614.1a, 504.1), "skip your step" drops the step
 //! (614.10, 614.10a), a skip drops the seat's next turn of either kind
 //! (500.11), a departed seat's queued extra turn is dropped (800.4j),
@@ -464,7 +464,7 @@ fn until_your_next_turn_ends_as_it_begins() {
     assert!(!ce_live(&w.g, 0));
 }
 
-/// CR 614.10b (REVIEW-main-c078104 F7): "skip each of your steps; gain 1
+/// CR 614.10b: "skip each of your steps; gain 1
 /// life instead" replaces every `StepBegin` of the seat with a `GainLife`:
 /// the batch emits a row, but no step happens, so the seat's tapped
 /// permanent stays tapped and nothing untaps in its turn.
@@ -497,7 +497,7 @@ fn an_instead_step_begin_skips_the_step() {
     );
 }
 
-/// CR 500.11, 103.1 (REVIEW-main-c078104 F7): a skipped first turn passes
+/// CR 500.11, 103.1: a skipped first turn passes
 /// the turn to the next seat in order; the starting seat does not take it
 /// again just because the turn number never moved.
 #[test]

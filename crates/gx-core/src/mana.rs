@@ -446,7 +446,7 @@ pub fn owed(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> Pips {
 /// cannot pay them (CR 601.2g, 601.2h, 107.4h). Exact: coloured pips take
 /// units of their type, `{S}` pips snow units, generic pips generic-able
 /// units, matched by augmenting paths, so no cell order makes a payable
-/// cost look unpayable (REVIEW-main-1b83484 F12).
+/// cost look unpayable.
 pub fn plan(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> Option<[u16; mana::CELLS]> {
     // Nothing to pay (most mana abilities' costs, which every listing
     // checks): no matching to build.

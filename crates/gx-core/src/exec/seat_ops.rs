@@ -129,7 +129,7 @@ impl Exec<'_> {
     }
 
     /// `ADD_COUNTERS`/`REMOVE_COUNTERS`: CR 122.1 puts them on a permanent or
-    /// a player; a negative count does nothing (CR 107.1b, REVIEW-main F18).
+    /// a player; a negative count does nothing (CR 107.1b).
     pub(super) fn counters<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,

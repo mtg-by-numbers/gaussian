@@ -168,7 +168,7 @@ fn untap_event<G: GameStore>(g: &mut G, o: ObjRef) -> Event {
 
 /// CR 502.3: the permanents the active seat controls untap, simultaneously
 /// (one event batch); control is the layer-2 controller from `chars` (D12,
-/// CR 613.1b; REVIEW-main F7). Phased-out permanents are treated as though
+/// CR 613.1b). Phased-out permanents are treated as though
 /// they do not exist (702.26b); permanents exerted for `a` stay tapped for
 /// this untap step and clear their exert mark (CR 701.43a).
 pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

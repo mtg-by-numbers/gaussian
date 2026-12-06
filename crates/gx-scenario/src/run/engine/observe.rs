@@ -361,7 +361,7 @@ impl<G: Layout> Game<G> {
                 let id = self.prog.subtype_id(name);
                 self.on_live(h, |g, si| match g.has_subtype_entry(si, name, id) {
                     Some((has, st)) => check(has == *want, format!("subtype ids {st:?}")),
-                    // As power and toughness (REVIEW-328 F6).
+                    // As power and toughness.
                     None => Observed::Broken("subtype: chars failed".into()),
                 })
             }
@@ -583,9 +583,9 @@ impl<G: Layout> Game<G> {
         let c = match z {
             Zone::Library | Zone::Hand | Zone::Graveyard => seg.len(),
             // CR 108.4, 110.2: the battlefield and the stack count what the
-            // seat controls after layer 2 (D12, REVIEW-main F38); exile and
+            // seat controls after layer 2 (D12); exile and
             // the command zone, where nothing has a controller, what it owns
-            // (CR 108.4a; REVIEW-228 F11).
+            // (CR 108.4a).
             Zone::Battlefield | Zone::Stack => {
                 if let Err(e) =
                     gx_view::chars::pull(&*self.g, &mut *self.d, &self.prog, &mut *self.walk)

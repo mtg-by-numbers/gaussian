@@ -1,5 +1,5 @@
 //! The run loop when an engine stops a run (docs/hld/16-scenarios.md, "The run
-//! loop", "Failure modes"; REVIEW-219 F8, F18): an expectation that already
+//! loop", "Failure modes"): an expectation that already
 //! differed fails the scenario whatever stops it later, and `not-impl` is its
 //! own outcome that the ledger counts as `dry`.
 

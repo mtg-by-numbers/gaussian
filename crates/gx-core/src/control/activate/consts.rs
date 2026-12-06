@@ -10,7 +10,7 @@ pub mod flag {
     /// A mana ability with a cost part past mana and `{T}` (life, a
     /// sacrifice, a discard): it pays under an undo mark, so a part that
     /// fails after `{T}` or another part is paid rolls the whole activation
-    /// back (CR 734.1, 602.2b; REVIEW-main-f7b03ba F6). A mana ability
+    /// back (CR 734.1, 602.2b). A mana ability
     /// with no such part writes nothing before its last check, so it needs
     /// none.
     pub const MARKED: u8 = 2;

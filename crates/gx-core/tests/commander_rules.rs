@@ -654,7 +654,7 @@ fn a_copy_of_a_commander_carries_no_designation() {
     assert_eq!(armed.disarm(), 0);
 }
 
-/// CR 514.3a, 704.3, 903.9a (REVIEW-main-c078104 F6): a cleanup whose
+/// CR 514.3a, 704.3, 903.9a: a cleanup whose
 /// 514.3a check offers a commander's return, declined, performed no
 /// state-based action: no priority in that cleanup and no second cleanup.
 /// The commander leaves during the cleanup discard, so the first check that
@@ -688,7 +688,7 @@ fn a_declined_return_in_cleanup_gives_no_priority() {
     assert_eq!(w.g.slots[gone.slot as usize].zone, zone::exile(n4::N));
 }
 
-/// 05 "Automatic payment" (REVIEW-main-c078104 F34): the game option holds
+/// 05 "Automatic payment": the game option holds
 /// in a Commander game too; `start_with` passes it to `GameSetup`.
 #[test]
 fn commander_game_keeps_the_autopay_option() {

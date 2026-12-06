@@ -8,7 +8,6 @@ license.workspace = true
 publish = false
 
 [dependencies]
-gx-core = { path = "../gx-core" }
 # The encoder registry a net header is resolved against.
 gx-encode = { path = "../gx-encode" }
 gx-alloc = { path = "../gx-alloc" }

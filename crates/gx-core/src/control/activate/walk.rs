@@ -17,7 +17,7 @@ use crate::control::{Ctx, GameStore, StepError};
 /// it returns `Ok(false)` or errors: `seat`'s permanents with a non-mana
 /// ability from `gx_view::act_sets`, or with `mana` its mana sources. A
 /// permanent counts when its layer-2 controller from `chars` is `seat`
-/// (D12, CR 613.1b, 602.2; REVIEW-main F7), it has not lost all abilities
+/// (D12, CR 613.1b, 602.2), it has not lost all abilities
 /// (CR 613.1f; F9) and its face has a non-mana activated ability (a mana
 /// ability, for `mana`; CR 602.1, 605.1a; only [`list`](super::list) walks
 /// the non-mana set). `sba_cand`'s refresh keeps those sets, so an

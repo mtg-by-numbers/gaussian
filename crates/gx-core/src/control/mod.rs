@@ -105,7 +105,7 @@ pub const fn is_stall(e: &StepError) -> bool {
 }
 
 /// A derive failure as a step error: a view's capacity stall stays a
-/// counted stall (D6, D9; REVIEW-main-c078104 F30), anything else is
+/// counted stall (D6, D9), anything else is
 /// [`StepError::Derive`].
 pub const fn derive_error(e: gx_view::derive::DeriveError) -> StepError {
     match e {
@@ -383,7 +383,7 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     }
 
     /// Seats in this game: the seat header's `n_seats`, clamped to the
-    /// layout's N (REVIEW-224 F2: a two-seat game on the four-seat layout).
+    /// layout's N (a two-seat game on the four-seat layout).
     pub fn seats(&mut self) -> usize {
         let r = self.g.regions();
         let n = r.header.seat_fields.first().copied().unwrap_or(0) as usize;

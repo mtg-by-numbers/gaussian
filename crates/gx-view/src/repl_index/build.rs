@@ -307,8 +307,7 @@ pub(super) fn slot_defs<'p>(
 
 /// Whether slot `si` offers its own entries: functions in its zone (on the
 /// battlefield, or an emblem in the command zone; CR 114.4), not phased out
-/// or face down, not stripped of its abilities in layer 6 (CR 613.1f, 614.4;
-/// REVIEW-main F8).
+/// or face down, not stripped of its abilities in layer 6 (CR 613.1f, 614.4).
 pub(super) fn visible(
     prog: &dyn Program,
     facts: &Facts<'_>,

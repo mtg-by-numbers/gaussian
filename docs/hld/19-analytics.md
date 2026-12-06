@@ -118,7 +118,7 @@ not go red because main moved.
 
 Open blockers and time to fix are not measurable yet: a report records findings, not
 their fixes. The plan is a fix record: a fix names its finding as `<report> F<n>`
-(today's code cites `REVIEW-main F4`, which names no report), and the writer counts a
+(code comments no longer cite review findings by number), and the writer counts a
 finding fixed when a merged commit names it. Time to fix is then that merge's date
 minus the report's Filed field.
 

@@ -177,7 +177,7 @@ fn parse_is_deterministic_and_crlf_blind() {
     assert_eq!(a, b);
 }
 
-/// REVIEW-neon F12: the parser agrees with 16's grammar case by case.
+/// The parser agrees with 16's grammar case by case.
 #[test]
 fn the_parser_follows_16s_grammar() {
     let head = "scenario x\ncites 119.5\nsource cr-rule 119.5\nseats 2\n";
@@ -248,7 +248,7 @@ fn a_pre_game_colour_choice_parses() {
     );
 }
 
-/// REVIEW-neon F4: a `[setup]` tape result is setup, so the engine's setup can
+/// A `[setup]` tape result is setup, so the engine's setup can
 /// read it; `op NAME` and `events KIND` name real ops and event kinds.
 #[test]
 fn setup_tapes_stay_in_setup_and_names_are_checked() {

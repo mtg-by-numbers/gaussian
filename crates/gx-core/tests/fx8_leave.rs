@@ -1,6 +1,6 @@
 //! A departure in CR 800.4a's two steps around its "then", and the
 //! durations that end at cleanup and at end of combat (docs/hld/13-multiplayer.md
-//! "Leave", 04 "Step"; REVIEW-main B-F1, B-F13, B-F30; 329-F1, 329-F2):
+//! "Leave", 04 "Step"):
 //!
 //! - a permanent a leaver controls by a control effect that ends with the
 //!   departure goes back (800.4a, 613.1b): what a leaver "still controls" is

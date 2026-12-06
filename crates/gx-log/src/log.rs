@@ -76,7 +76,7 @@ pub struct FullRing {
     hash: u64,
     /// The oldest row the ring holds: the highest `tail - N` ever seen. A
     /// restore never lowers it, so the slots the rolled-back rows overwrote
-    /// never read as history (W3-5, REVIEW-220 F1).
+    /// never read as history.
     floor: u64,
 }
 
@@ -109,7 +109,7 @@ pub enum ExportError {
     /// The rows were overwritten: the exporter fell more than N rows behind.
     Overwritten(Overwritten),
     /// `from` is past the tail: rows that were rolled back, or never
-    /// appended (REVIEW-220 F7).
+    /// appended.
     Ahead {
         /// The first row asked for.
         from: u64,

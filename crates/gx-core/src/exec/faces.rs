@@ -19,8 +19,8 @@ use super::{Exec, ExecError, Routine, derive_err, live, live_existing};
 
 /// Card types that cannot enter the battlefield face up or be turned to by a
 /// face change (CR 304.4, 307.4, 400.4a, 701.27e, 701.28e, 701.40g):
-/// instant (02-signature bit 6) and sorcery (bit 13; REVIEW-main-c078104
-/// F12, it named phenomenon's bit 9).
+/// instant (02-signature bit 6) and sorcery (bit 13; the mask once named
+/// phenomenon's bit 9 by mistake).
 pub(crate) const SPELL_TYPES: u16 = (1 << 6) | (1 << 13);
 
 /// Bit 31 of [`Exec::aux`] while `COPY_STACK_OBJECT` waits in a `Replace`
@@ -419,7 +419,7 @@ impl Exec<'_> {
         }
         // CR 111.1: each token is a new object. In an open batch the
         // slots its earlier creations staged are still free in the store,
-        // so the search starts past them (`create_floor`; REVIEW-main-f7b03ba F7).
+        // so the search starts past them (`create_floor`).
         let floor = if self.open { self.create_floor } else { 0 };
         let (slot, inc, bf) = {
             let r = g.regions();
@@ -447,8 +447,8 @@ impl Exec<'_> {
         };
         // A creation that waits on a replacement choice names its slot in
         // `aux` as `slot + 1` (0 is none), so the restart can leave the
-        // token in register `a` whatever the slot's incarnation (F7,
-        // REVIEW-338 F2). Slots fit u16, so `slot + 1` fits the u32 word.
+        // token in register `a` whatever the slot's incarnation.
+        // Slots fit u16, so `slot + 1` fits the u32 word.
         self.aux = u32::from(o.slot) + 1;
         self.moved::<J, L, G>(g, d, log, a, o, pc)?;
         // The creation did not suspend (an `Err` above leaves `aux` for the

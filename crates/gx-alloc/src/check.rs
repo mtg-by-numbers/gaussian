@@ -238,7 +238,7 @@ impl Drop for Scope {
 /// Checking on this thread; see [`arm`].
 #[must_use = "checking stops when the guard is dropped"]
 pub struct Armed {
-    /// Whether an enclosing guard was armed (REVIEW-neon F13).
+    /// Whether an enclosing guard was armed.
     outer: bool,
     /// The enclosing guard's unscoped count when this one armed.
     outer_unscoped: u32,
@@ -248,7 +248,7 @@ pub struct Armed {
 /// Starts checking this thread: unscoped allocations are counted until the
 /// guard drops, and the drop panics if there were any. Guards nest: an inner
 /// guard counts from zero, and when it ends the outer guard is still armed
-/// and its count includes the inner one's (REVIEW-neon F13).
+/// and its count includes the inner one's.
 pub fn arm() -> Armed {
     let outer_unscoped = UNSCOPED.with(|u| u.replace(0));
     let outer = ARMED.with(|a| a.replace(true));

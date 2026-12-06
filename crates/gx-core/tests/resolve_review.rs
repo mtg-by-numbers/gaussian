@@ -1,4 +1,4 @@
-//! Resolution after REVIEW-main-f7b03ba (05 "Resolve"; CR 702.16b, 608.2b,
+//! Resolution fixes (05 "Resolve"; CR 702.16b, 608.2b,
 //! 608.3c, 603.6a, 111.1): protection stops an ability at its resolution,
 //! an Aura spell enters attached in the entering batch, and two tokens made
 //! in one open batch take two slots. Every run armed: zero allocations.

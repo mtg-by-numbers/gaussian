@@ -371,8 +371,7 @@ fn a_transformed_card_that_leaves_shows_its_front() {
 }
 
 /// 02 `SET_FACE`: `b` is the face-change code, `c` the face. Code 2 is a
-/// flip (CR 710.4): the flipped permanent has `FLIPPED`, never `TRANSFORMED`
-/// (REVIEW-main-c078104 F12).
+/// flip (CR 710.4): the flipped permanent has `FLIPPED`, never `TRANSFORMED`.
 #[test]
 fn set_face_reads_the_code_from_b_and_the_face_from_c() {
     let mut t = Game::new();
@@ -386,7 +385,7 @@ fn set_face_reads_the_code_from_b_and_the_face_from_c() {
 
 /// CR 701.27e: only an instant or sorcery face is refused; a face that is a
 /// creature and a phenomenon (02-signature bit 9) is a transform's target
-/// (REVIEW-main-c078104 F12: the mask named bit 9, not sorcery's bit 13).
+/// (the mask named bit 9, not sorcery's bit 13).
 #[test]
 fn only_instant_and_sorcery_faces_refuse_a_transform() {
     let mut t = Game::new();

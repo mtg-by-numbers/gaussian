@@ -216,7 +216,7 @@ const fn set_bytes(s: usize) -> usize {
     s.div_ceil(8).next_multiple_of(8)
 }
 
-/// Whether `seat` is in `mask` (no shift past the width, REVIEW-224 F8).
+/// Whether `seat` is in `mask` (no shift past the width).
 pub fn has(mask: u8, seat: u8) -> bool {
     u32::from(mask)
         .checked_shr(u32::from(seat))
@@ -224,7 +224,7 @@ pub fn has(mask: u8, seat: u8) -> bool {
 }
 
 /// Pushes a `Choose` frame for `spec`. A chooser past the game's seats is a
-/// bad setup (REVIEW-224 F8: its zone numbers would alias shared zones).
+/// bad setup (its zone numbers would alias shared zones).
 pub fn push<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spec: &Spec,
@@ -280,8 +280,8 @@ fn picked_slot<G: EmitStore>(g: &mut G, at: usize, i: usize) -> bool {
 
 /// Whether slot `i` is a candidate of `k` for `seat`: in its hand, or a
 /// permanent it controls that is phased in (CR 702.26b). The controller is
-/// layer 2's, from `chars` (`v`, pulled by the caller; D12, CR 613.1b,
-/// REVIEW-main F7). A `LIBRARY` choice has its own test ([`open`]): its
+/// layer 2's, from `chars` (`v`, pulled by the caller; D12, CR 613.1b).
+/// A `LIBRARY` choice has its own test ([`open`]): its
 /// candidate set is in the frame.
 fn candidate<G: EmitStore>(g: &mut G, v: &View<'_>, k: u8, seat: u8, i: usize) -> bool {
     if k > kind::YES_NO {
@@ -631,14 +631,14 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     pull_chars(cx)?;
     match class_of(action) {
         // `DONE` is legal only once `min` picks are made or nothing is left
-        // to pick, as `enumerate` lists it (CR 514.1, 103.5; REVIEW-main F12).
+        // to pick, as `enumerate` lists it (CR 514.1, 103.5).
         class::DONE => {
             let picked = byte(cx.g, at + PICKED);
             let left = {
                 let v = cx.d.view();
                 any_left(cx.g, &v, at, k, d.seat)
             };
-            // A yes/no choice lists only `CHOOSE` 0 and 1 (REVIEW-main-1b83484 F23).
+            // A yes/no choice lists only `CHOOSE` 0 and 1.
             if answers(k) || (picked < byte(cx.g, at + MIN) && left) {
                 return Err(StepError::OutOfRange);
             }

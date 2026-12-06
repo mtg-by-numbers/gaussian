@@ -2,7 +2,7 @@
 //! paired extra phases keep their order (CR 500.8), a step added inside an
 //! inserted phase runs right after its step (500.9), nothing queued after a
 //! skipped or dropped step runs (500.11, 508.8), and skip bits reach
-//! inserted steps and phases too (500.11). REVIEW-224 F4 and F5;
+//! inserted steps and phases too (500.11); see
 //! docs/hld/04-control-stack.md "Turn sequencing". The walk is pure and
 //! allocates nothing.
 

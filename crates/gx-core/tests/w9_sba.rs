@@ -500,7 +500,7 @@ macro_rules! world {
                 }
 
                 /// Zeroes the staging rows, so a batch's length can be read
-                /// back: the row after its last stays zero (REVIEW-422 F6).
+                /// back: the row after its last stays zero.
                 pub fn clear_staged(&mut self) {
                     self.x.staged.fill(Event::ZERO);
                 }

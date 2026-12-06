@@ -192,7 +192,7 @@ impl Game {
     }
 }
 
-/// REVIEW-219 F1: a `Recording<Rng>` sees every draw. Its generator is set to
+/// A `Recording<Rng>` sees every draw. Its generator is set to
 /// the store's before the draw, so the fold agrees and the recorder fills.
 #[test]
 fn recording_rng_records_every_draw() {
@@ -222,7 +222,7 @@ fn recording_rng_records_every_draw() {
     );
 }
 
-/// REVIEW-219 F2: after a flush the run draws from the store again, so a
+/// After a flush the run draws from the store again, so a
 /// rollback between runs of one `Exec` does not leave it a stale generator.
 #[test]
 fn rng_follows_the_store_across_a_rollback() {
@@ -260,7 +260,7 @@ fn rng_follows_the_store_across_a_rollback() {
     );
 }
 
-/// REVIEW-219 F4: a shuffle inside an open batch would be drawn against a
+/// A shuffle inside an open batch would be drawn against a
 /// library the batch has not changed yet; it is refused.
 #[test]
 fn shuffle_in_an_open_batch_needs_a_flush() {
@@ -274,7 +274,7 @@ fn shuffle_in_an_open_batch_needs_a_flush() {
 }
 
 /// W3-11 (CR 400.7): a zone op leaves the new object in its register;
-/// REVIEW-219 F10 (CR 107.2): counting on the stale ObjRef writes 0.
+/// CR 107.2: counting on the stale ObjRef writes 0.
 #[test]
 fn zone_ops_return_the_new_object_and_stale_counts_are_zero() {
     let mut t = Game::new();
@@ -297,7 +297,7 @@ fn zone_ops_return_the_new_object_and_stale_counts_are_zero() {
     assert!(t.live(ObjRef::from_u32(r[0])));
 }
 
-/// REVIEW-219 F11 (CR 122.5): moving counters onto the same object is nothing.
+/// CR 122.5: moving counters onto the same object is nothing.
 #[test]
 fn move_counters_onto_itself_is_nothing() {
     let mut t = Game::new();
@@ -315,7 +315,7 @@ fn move_counters_onto_itself_is_nothing() {
     );
 }
 
-/// REVIEW-219 F12 (CR 701.21a): a seat sacrifices only what it controls.
+/// CR 701.21a: a seat sacrifices only what it controls.
 #[test]
 fn sacrifice_checks_the_controller() {
     let mut t = Game::new();
@@ -333,7 +333,7 @@ fn sacrifice_checks_the_controller() {
     assert_eq!(t.zone(t.now(mine)), zone::graveyard(0));
 }
 
-/// REVIEW-219 F24 (CR 107.1a): DIV rounds down, DIV_UP up, negatives too.
+/// CR 107.1a: DIV rounds down, DIV_UP up, negatives too.
 #[test]
 fn division_rounds_down_and_up() {
     let mut t = Game::new();
@@ -380,7 +380,7 @@ impl gx_view::derive::Program for Lands {
     }
 }
 
-/// REVIEW-219 F13 (CR 120.1a): a land is not dealt damage, so nothing is
+/// CR 120.1a: a land is not dealt damage, so nothing is
 /// marked and there is no `DamageDealt`.
 #[test]
 fn damage_to_a_land_is_not_dealt() {

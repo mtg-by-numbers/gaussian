@@ -459,7 +459,7 @@ fn eight_seats_refresh() {
 
 /// CR 704.5a reads players: a two-seat game on the four-seat layout (and a
 /// three-seat game on the eight-seat one) never flags its unused seats, whose
-/// life is 0 (REVIEW-main F5; `GameSetup`, CR 103.1).
+/// life is 0 (`GameSetup`, CR 103.1).
 #[test]
 fn unused_seats_never_lose() {
     let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
@@ -531,7 +531,7 @@ fn only_combat_damage_from_a_commander_loses() {
     assert_eq!(armed.disarm(), 0);
 }
 
-/// REVIEW-main F15 (CR 704.6c, 903.12h): the commander damage threshold is
+/// CR 704.6c, 903.12h: the commander damage threshold is
 /// the format row's, so a `GameSetup` that changes the format re-tests every
 /// seat's 704.6c check even when it sets no life (b = 0). Failed before: the
 /// check's read-set lacked `GAME` and the fold dirtied no seat.

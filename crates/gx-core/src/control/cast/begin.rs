@@ -1,6 +1,6 @@
 //! `gx-core::control::cast::begin`: a cast starts (CR 601.2), split into
 //! its checks and its writes so `apply`'s unguarded answer runs the checks
-//! before `ChoiceMade` (04 "apply"; REVIEW-main-c078104 F11).
+//! before `ChoiceMade` (04 "apply").
 //!
 //! Design: [04-control-stack.md](../../../../../docs/hld/04-control-stack.md).
 
@@ -18,8 +18,7 @@ use crate::target;
 /// slot, face and cast-as mode, `faces::split`; CR 601.2, 601.2a): checks the
 /// slot ([`prepare`]), opens the undo mark, then pushes the `Cast` frame at
 /// stage 0 with the mark and the zone it is cast from in it ([`open`]). A
-/// refused push rolls the mark back, so no error path leaves it open
-/// (REVIEW-main F11).
+/// refused push rolls the mark back, so no error path leaves it open.
 pub fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -48,7 +47,7 @@ pub struct Ready {
 }
 
 /// [`begin`]'s checks, writing nothing: every refusal of [`begin`] that is
-/// not a capacity one happens here (REVIEW-main-c078104 F11).
+/// not a capacity one happens here.
 pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,

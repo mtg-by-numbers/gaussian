@@ -92,7 +92,7 @@ fn resolve_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let r = cx.g.regions();
     let si = store::resolve(r.slots, ObjRef::from_u32(v))? as usize;
     // CR 702.26b: a phased-out permanent is treated as though it does not
-    // exist (REVIEW-main F21).
+    // exist.
     let (z, st, ctl) = r
         .slots
         .get(si)
@@ -437,8 +437,8 @@ pub(crate) fn stack_x(
     }
 }
 
-/// The colours protection reads for stack object `o` (CR 702.16b, 608.2b;
-/// REVIEW-main-f7b03ba F1): a spell's own ([`source_colours`]); an
+/// The colours protection reads for stack object `o` (CR 702.16b, 608.2b): a spell's own
+/// ([`source_colours`]); an
 /// ability's its source's (CR 113.7a, the stack object itself has none),
 /// read live, or from the LKI image the ability holds once its source has
 /// left (CR 608.2h, D17); 0 when neither is there. Cost: one slot read

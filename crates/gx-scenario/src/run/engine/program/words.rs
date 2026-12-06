@@ -114,7 +114,7 @@ impl Ids {
     }
 }
 
-/// One residual atom more, refused past `MAX_ATOMS` (REVIEW-328 F5).
+/// One residual atom more, refused past `MAX_ATOMS`.
 fn push_atom(f: &mut Filter, kind: u8, c: u8, value: i16) -> Result<(), String> {
     let Some(a) = f.atoms.get_mut(usize::from(f.atoms_n)) else {
         return Err(format!(
@@ -136,7 +136,7 @@ fn push_atom(f: &mut Filter, kind: u8, c: u8, value: i16) -> Result<(), String> 
 /// routine's set, a zone bit (02 "Filter form"; the zone is a signature
 /// literal). `FilterPatchIgnored` drops the patch and
 /// `FilterResidualIgnored` the atoms. More atoms than `MAX_ATOMS`, or a
-/// second context patch word in the clause, is refused (REVIEW-328 F5).
+/// second context patch word in the clause, is refused.
 pub(super) fn filter(
     types: u16,
     wheres: &[&Where],
@@ -469,7 +469,7 @@ pub(super) fn ability_targets(
 /// A routine's constant pool: its `adds` words, then each `filter` encoded
 /// (`Filter::encode`) in a slot of `MAX_WORDS` words, zero-padded, so the
 /// first filter of a pool with no `adds` is `#0`, the next `#MAX_WORDS` (63), and no
-/// mutation that shortens one filter moves a later one (REVIEW-328 F12).
+/// mutation that shortens one filter moves a later one.
 pub(super) fn pool(
     adds: Vec<u32>,
     filters: &[FilterWords],

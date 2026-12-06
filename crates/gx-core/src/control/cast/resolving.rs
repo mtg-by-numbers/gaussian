@@ -17,7 +17,7 @@ use super::{MARK, N_TGT, begin, stage};
 pub mod flag {
     /// Cast without paying its mana cost (CR 118.9).
     pub const FREE: u8 = 2;
-    /// `CastCommitted` waits in a `Replace` frame (D4, REVIEW-main F8): the
+    /// `CastCommitted` waits in a `Replace` frame (D4): the
     /// next entry at 601.2i only closes the mark.
     pub const COMMITTED: u8 = 8;
     /// The cast used its face's own permission to be cast as though it had
@@ -25,7 +25,7 @@ pub mod flag {
     /// (`cast::flash_for`).
     pub const FLASH_FOR: u8 = 4;
     /// `PushSpell` was proposed (601.2a): a re-entry after a `Replace`
-    /// frame only reads where the card went (REVIEW-main-c078104 F24).
+    /// frame only reads where the card went.
     pub const PUSHED: u8 = 16;
     /// A copy's new targets (CR 707.10c): the frame starts at 601.2c and
     /// ends after 601.2e with no payment and no `CastCommitted` (707.10).

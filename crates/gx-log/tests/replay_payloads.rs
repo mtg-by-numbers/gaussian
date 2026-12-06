@@ -119,7 +119,7 @@ fn emit_batch_replays_body() {
 
 /// `CeAdd`, `DelayedAdd` and `TriggerPend` carry staged payloads that the
 /// record keeps and replay feeds back; a frame row at batch 0 emitted
-/// without `next_batch` opens no batch (REVIEW-main F15).
+/// without `next_batch` opens no batch.
 #[test]
 fn staged_payloads_and_frame_rows_replay() {
     big(staged_payloads_and_frame_rows_replay_body);

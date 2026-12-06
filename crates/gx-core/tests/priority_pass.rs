@@ -275,7 +275,7 @@ fn an_apnap_choice_asks_each_live_seat_in_turn_order() {
 
 /// The active seat passes, the next seat passes, then the active seat
 /// leaves: its pass no longer counts, so the round does not end early and
-/// the fourth seat still gets priority (CR 117.4, 800.4; REVIEW-224 F6).
+/// the fourth seat still gets priority (CR 117.4, 800.4).
 /// Its turn goes on without it: no draw in its draw step, and priority
 /// starts at the next live seat (800.4j; F7).
 #[test]

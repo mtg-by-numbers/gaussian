@@ -95,7 +95,7 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// The window's list (CR 601.2g, 605.3a): the payer's mana abilities, then
 /// `DONE` (pay now) when the pool pays the locked total, or [`ABANDON`] when
 /// neither the pool nor the abilities it could still activate can pay it: a
-/// window always has a way out (601.2h, 734.1; REVIEW-main-c078104 F24).
+/// window always has a way out (601.2h, 734.1).
 pub fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,

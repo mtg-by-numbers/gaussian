@@ -1,4 +1,4 @@
-//! `CoreEngine` after the review of main (REVIEW-main F25) and the combat
+//! `CoreEngine` after the review of main and the combat
 //! verbs (docs/hld/16-scenarios.md, grammar; 10-combat).
 
 gx_alloc::install!();
