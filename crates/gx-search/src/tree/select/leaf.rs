@@ -18,6 +18,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     /// decided before the settle, so only the value moves. A settle that
     /// stalls is scored where it stalled (`Outcome::settle_stalled`).
     pub(super) fn leaf_at(&mut self, at: At, sim: &mut Sim, out: &mut Outcome) -> [i64; SEATS] {
+        let mut stood = at;
         if let At::Searched(dec) = at
             && sim.cfg.leaf_settle != Settle::None
         {
@@ -40,9 +41,15 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 At::Stalled => out.settle_stalled += 1,
                 _ => {}
             }
+            stood = r.at;
         }
         if !walk::stack_empty(&self.world) {
             out.leaf_stack += 1;
+        }
+        if self.oracle.is_some()
+            && let Some(v) = self.oracle_value(stood, sim)
+        {
+            return v;
         }
         self.leaf(sim.cfg.leaf)
     }

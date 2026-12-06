@@ -19,7 +19,7 @@ use gx_view::ce::part::Program;
 use gx_view::derive::Buffer;
 
 use crate::pair::game::{Dv, St};
-use crate::pair::search_arm;
+use crate::pair::{clair_arm, search_arm};
 
 /// The position an arm answers from: the store, the `derived` buffer, the
 /// `Scratch` the decision's legal list was posed in, and the program the game
@@ -115,6 +115,9 @@ pub fn arm<'p>(
     facts: &'p CardFacts,
 ) -> Result<Box<dyn Arm + 'p>, String> {
     if let Some(r) = search_arm::of(policies, name, program, facts) {
+        return r;
+    }
+    if let Some(r) = clair_arm::of(policies, name, program, facts) {
         return r;
     }
     match Bot::of(policies, name) {

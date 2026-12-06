@@ -18,6 +18,8 @@
 
 gx_alloc::install!();
 
+#[path = "fair/clair.rs"]
+mod clair;
 #[path = "fair/roots.rs"]
 mod roots;
 #[path = "fair/seat_root.rs"]
@@ -599,4 +601,17 @@ fn a_moved_world_plays_the_same() {
     }
     eprintln!("fair: {played} decisions played in moved and marked worlds");
     assert!(played > 0, "nothing played");
+}
+
+#[test]
+fn the_clairvoyant_sights_deal_what_they_say() {
+    let Some(fx) = roots::build() else {
+        return;
+    };
+    let (worlds, moved) = clair::sights(&fx);
+    eprintln!("clair: {worlds} hands-known worlds, {moved} hidden slots moved");
+    assert!(
+        worlds > 0 && moved > 0,
+        "the hands sight still deals the libraries"
+    );
 }

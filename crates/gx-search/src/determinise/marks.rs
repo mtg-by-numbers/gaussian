@@ -5,7 +5,6 @@ use super::{Redeal, Refused, St};
 use gx_state::event::EmitStore;
 use gx_state::event::bytes::slot_at;
 use gx_state::journal::{CURSOR_BYTES, KEEP_BYTES, UndoRec, pool, region};
-use gx_view::seat_view;
 
 /// The byte ranges of the identity unit inside a slot's 64 bytes.
 const IDENTITY: [(usize, usize); 5] = [
@@ -67,7 +66,7 @@ impl Redeal {
         }
         let n = r.n;
         let slots = &*r.slots;
-        let hidden_slot = |i: usize| slots.get(i).is_some_and(|s| seat_view::hidden(s, seat, n));
+        let hidden_slot = |i: usize| slots.get(i).is_some_and(|s| self.deals(s, seat, n));
         let rec = r.mb.used_bytes().get(CURSOR_BYTES..).unwrap_or(&[]);
         let mut at = 0;
         while at < rec.len() {

@@ -29,6 +29,7 @@ use super::node::{NONE, Tree};
 use super::pay::{self, Ask, Buf, Plans};
 use super::tt::Tt;
 
+mod clair;
 use resume::{MAX_SNAPS, Snaps};
 
 mod leaf;
@@ -137,6 +138,9 @@ pub struct Searcher<'a, P = Heuristic> {
     /// The snapshots of a run (`Config::node_cache`), boxed for the same
     /// reason as the table.
     snaps: Box<Snaps<P>>,
+    /// The leaf oracle of a clairvoyant search (`crate::clair`); `None` on
+    /// every honest searcher.
+    oracle: Option<Box<clair::Oracle<P>>>,
     program: &'a dyn Program,
 }
 
@@ -161,6 +165,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             tree: Tree::new(),
             tt: None,
             snaps: Box::new(Snaps::new()),
+            oracle: None,
             program,
         }
     }

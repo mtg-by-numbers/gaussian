@@ -5,7 +5,6 @@ use gx_state::event::EmitStore;
 use gx_state::rng::Xoshiro256;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::n4 as lay;
-use gx_view::seat_view;
 
 /// Owners dealt: the layout's seats. A slot owned past them is not dealt.
 pub(crate) const OWNERS: usize = lay::N;
@@ -83,7 +82,7 @@ impl Redeal {
                     continue;
                 };
                 let t = usize::from(x.owner());
-                if seat_view::hidden(x, seat, n)
+                if self.deals(x, seat, n)
                     && let (Some(k), Some(o), Some(m)) =
                         (count.get_mut(t), origin.get_mut(t), mixed.get_mut(t))
                     && let at = t * lay::S + *k
