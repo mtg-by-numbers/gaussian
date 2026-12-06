@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="t27g" viewBox="0 0 720 268" width="720" height="268" role="img" aria-label="A paired test of one search seat at 50, 35 or 25 simulations against three at 100, 1,200 games an arm. Win shares with 95% intervals: 50 simulations 0.233 (0.216 to 0.249), 35 simulations 0.233 (0.216 to 0.251), 25 simulations 0.233 (0.215 to 0.251). Even is 0.25; the bar set before the run was a lower bound above 0.23, and no arm clears it. 50 simulations cost 0.525 of 100's instructions a searched decision and 25 cost 0.209."><title>Fewer simulations: cheaper, not shown to play as well</title><style>.t27g text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.t27g .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.t27g .b{font-weight:600;font-size:13px}.t27g .s{font-weight:600}.t27g .wt{fill:#fff;font-size:12px;font-weight:700}.t27g .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.t27g .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.t27g .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.t27g .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.t27g .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.t27g .ah{fill:var(--svg-muted,#5d6570)}.t27g .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.t27g .ar{fill:#c9432c}.t27g .tr{fill:#c9432c;font-size:11px}.t27g .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.t27g .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.t27g .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.t27g .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.t27g .c1{fill:#2f6fd6}.t27g .c2{fill:#1f8a4c}.t27g .c3{fill:#b07d00}.t27g .c4{fill:#c9432c}.t27g .c5{fill:var(--svg-fg,#1c2128)}.t27g .g{fill:var(--svg-muted,#5d6570)}.t27g .a{fill:var(--svg-accent,#0b6e69)}.t27g .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.t27g .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.t27g .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.t27g .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.t27g .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.t27g .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.t27g .k3{stroke:#b07d00;stroke-width:2;fill:none}.t27g .k4{stroke:#c9432c;stroke-width:2;fill:none}.t27g .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.t27g .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.t27g .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.t27g .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.t27g .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.t27g .h1{stroke:#2f6fd6}.t27g .h2{stroke:#1f8a4c}.t27g .h3{stroke:#b07d00}.t27g .h4{stroke:#c9432c}.t27g .sm{font-size:10px}.t27g .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.t27g text{fill:#dde2e7}.t27g .mu{fill:#9aa3ad}.t27g .st{fill:#1c2126;stroke:#353c43}.t27g .ok{fill:#15302e;stroke:#5ec4bc}.t27g .lv{fill:#33280f}.t27g .q{fill:#33280f}.t27g .ln{stroke:#9aa3ad}.t27g .ah{fill:#9aa3ad}.t27g .axis{stroke:#353c43}.t27g .sep{stroke:#353c43}.t27g .null{stroke:#9aa3ad}.t27g .ci{stroke:#dde2e7}.t27g .c5{fill:#dde2e7}.t27g .g{fill:#9aa3ad}.t27g .a{fill:#5ec4bc}.t27g .gl{fill:#3a424a}.t27g .wt{fill:#fff}.t27g .pl{stroke:#9aa3ad}.t27g .ch{fill:#14181c;stroke:#353c43}.t27g .dl{stroke:#5ec4bc}.t27g .hol{fill:#14181c}.t27g .t1{fill:#1a2a45}.t27g .t2{fill:#16301f}.t27g .t3{fill:#33280f}.t27g .t4{fill:#3a1d17}.t27g .cl{fill:#9aa3ad}}.t27g .v{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px}.t27g .no{fill:color-mix(in srgb,#c9432c 8%,var(--svg-bg,#ffffff));stroke:#c9432c;stroke-width:1.2}.t27g .grid{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.t27g .k3{stroke:#b07d00;stroke-width:2.4;fill:none;stroke-dasharray:5 3}.t27g .k1{stroke-width:2.4}.t27g .k2{stroke-width:2.4}.t27g .k4{stroke-width:2.4}.t27g .step{stroke:var(--svg-fg,#1c2128);stroke-width:1.8;fill:none}.t27g .c5{fill:var(--svg-muted,#5d6570)}.t27g .bf{fill:var(--svg-bg,#ffffff);stroke:var(--svg-muted,#5d6570);stroke-width:1.6}.t27g .xo{stroke:#c9432c;stroke-width:1.6}@media (prefers-color-scheme: dark){.t27g .no{fill:#3a1d18}.t27g .grid{stroke:#2a3036}.t27g .step{stroke:#dde2e7}.t27g .c5{fill:#9aa3ad}.t27g .bf{fill:#15191d;stroke:#9aa3ad}}</style>
+<defs><marker id="t27g-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="t27g-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="0" y="18">One seat at fewer simulations against three at 100: win share, 95% interval</text>
+<line class="grid" x1="180.0" y1="46" x2="180.0" y2="202" stroke-dasharray="2 3"/>
+<text class="mu" x="180" y="218" text-anchor="middle">0.20</text>
+<line class="grid" x1="230.0" y1="46" x2="230.0" y2="202" stroke-dasharray="2 3"/>
+<text class="mu" x="230" y="218" text-anchor="middle">0.21</text>
+<line class="grid" x1="280.0" y1="46" x2="280.0" y2="202" stroke-dasharray="2 3"/>
+<text class="mu" x="280" y="218" text-anchor="middle">0.22</text>
+<line class="grid" x1="330.0" y1="46" x2="330.0" y2="202" stroke-dasharray="2 3"/>
+<text class="mu" x="330" y="218" text-anchor="middle">0.23</text>
+<line class="grid" x1="380.0" y1="46" x2="380.0" y2="202" stroke-dasharray="2 3"/>
+<text class="mu" x="380" y="218" text-anchor="middle">0.24</text>
+<line class="grid" x1="430.0" y1="46" x2="430.0" y2="202" stroke-dasharray="2 3"/>
+<text class="mu" x="430" y="218" text-anchor="middle">0.25</text>
+<line class="grid" x1="480.0" y1="46" x2="480.0" y2="202" stroke-dasharray="2 3"/>
+<text class="mu" x="480" y="218" text-anchor="middle">0.26</text>
+<line class="grid" x1="530.0" y1="46" x2="530.0" y2="202" stroke-dasharray="2 3"/>
+<text class="mu" x="530" y="218" text-anchor="middle">0.27</text>
+<rect class="t4" x="180" y="46" width="150.0" height="156"/>
+<path class="k4" d="M330.0 46V202"/>
+<path class="null" d="M430.0 46V202"/>
+<text class="tr" x="326" y="42" text-anchor="end">the bar: lower bound above 0.23</text>
+<text class="mu" x="434" y="42">even: 0.25</text>
+<text class="mu" x="585" y="42" text-anchor="middle">wins of 1,200</text>
+<text class="mu" x="720" y="42" text-anchor="end">cost a decision</text>
+<text class="s" x="0" y="74">50 simulations</text>
+<text class="mu" x="0" y="88">mean place 2.518 (even 2.5)</text>
+<path class="k1" d="M260.0 70H425.0"/>
+<path class="k1" d="M260.0 64V76M425.0 64V76"/>
+<circle class="c1" cx="345.0" cy="70" r="6"/>
+<text class="s" x="585" y="74" text-anchor="middle">279</text>
+<text class="s" x="720" y="74" text-anchor="end">0.525 of 100's</text>
+<text class="s" x="0" y="122">35 simulations</text>
+<text class="mu" x="0" y="136">mean place 2.534 (even 2.5)</text>
+<path class="k1" d="M260.0 118H435.0"/>
+<path class="k1" d="M260.0 112V124M435.0 112V124"/>
+<circle class="c1" cx="345.0" cy="118" r="6"/>
+<text class="s" x="585" y="122" text-anchor="middle">280</text>
+<text class="mu" x="720" y="122" text-anchor="end">not measured</text>
+<text class="s" x="0" y="170">25 simulations</text>
+<text class="mu" x="0" y="184">mean place 2.539 (even 2.5)</text>
+<path class="k1" d="M255.0 166H435.0"/>
+<path class="k1" d="M255.0 160V172M435.0 160V172"/>
+<circle class="c1" cx="345.0" cy="166" r="6"/>
+<text class="s" x="585" y="170" text-anchor="middle">280</text>
+<text class="s" x="720" y="170" text-anchor="end">0.209 of 100's</text>
+<text class="mu" x="0" y="244">No arm clears the bar: each sits about 0.017 under even, and the intervals cannot tell 50 from 25.</text>
+<text class="mu" x="0" y="260">Seeds 2401 to 2700 by four seat rotations, 1,200 games an arm, main at 302624fe5. Pale red: fails the bar.</text>
+</svg>
