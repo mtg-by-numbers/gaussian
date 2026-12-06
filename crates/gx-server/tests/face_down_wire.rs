@@ -1,0 +1,105 @@
+//! A face-down permanent on the wire (CR 708.2, 708.5): every seat is sent
+//! its face-down power and toughness (`"pt":[2,2]`) and no keyword of the
+//! hidden face; only its controller is sent its card. Hand-built store and
+//! program, no card data.
+
+gx_alloc::install!();
+
+use gx_server::json::Out;
+use gx_server::session::{Dv, N, Scratch, St};
+use gx_server::view::{Defs, For, write_view_with};
+use gx_state::event::{Event, EventKind as K, emit};
+use gx_state::journal::NoJournal;
+use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::{Face, Program};
+use gx_view::chars::{self, kw};
+use gx_view::derive::Buffer;
+use gx_view::sba_cand::ty;
+
+/// The hidden card: a 5/4 flier.
+const MORPH: u16 = 7;
+
+struct Prog;
+
+impl Program for Prog {
+    fn face(&self, card: u16, _: u8) -> Face {
+        Face {
+            types: ty::CREATURE,
+            keywords: kw::FLYING,
+            power: 5,
+            toughness: 4,
+            name: u32::from(card),
+            mana_value: 6,
+            ..Face::default()
+        }
+    }
+}
+
+/// Seat 1's MORPH in slot 0 on the battlefield, face down when `down`; the
+/// view line written for `seat`.
+fn view_line(down: bool, seat: u8) -> String {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut x = Box::new(Scratch::ZERO);
+    let em = |g: &mut St, d: &mut Dv, ev: Event| {
+        emit::<NoJournal, (), St>(g, d, &mut (), &ev, &[]).expect("emit");
+    };
+    let to = pack_dest(zone::battlefield(N), Pos::Bottom);
+    em(
+        &mut g,
+        &mut d,
+        Event::zone_move(0, 0, to, Cause::Create).with_b(u32::from(MORPH) | 1 << 24),
+    );
+    if down {
+        let o = g.obj(0).expect("live").to_u32();
+        em(&mut g, &mut d, Event::new(K::TurnFaceDown, 0).with_a(o));
+    }
+    let mut c = Box::new(Dv::ZERO);
+    chars::pull(&*g, &mut *c, &Prog, &mut *x).expect("chars");
+    let mut defs = Defs::default();
+    let mut f = For {
+        g: &mut g,
+        seat,
+        defs: &mut defs,
+    };
+    let mut o = Out::new();
+    o.obj();
+    write_view_with(&mut o, &mut f, Some(&c.view()));
+    o.end_obj();
+    o.finish()
+}
+
+/// The object member list of slot 0 in a view line.
+fn slot0(line: &str) -> &str {
+    let at = line.find("{\"o\":0,").expect("slot 0 is listed");
+    let end = line[at..].find('}').expect("closed");
+    &line[at..at + end]
+}
+
+#[test]
+fn a_face_down_permanents_public_numbers_reach_every_seat() {
+    let up = view_line(false, 0);
+    assert!(
+        slot0(&up).contains("\"card\":7") && slot0(&up).contains("\"pt\":[5,4]"),
+        "face up, the opponent is sent the card: {up}"
+    );
+    let flying = format!("\"kw\":{}", kw::FLYING);
+    assert!(slot0(&up).contains(&flying), "{up}");
+
+    let opp = view_line(true, 0);
+    let o = slot0(&opp);
+    assert!(!o.contains("\"card\""), "no card for the opponent: {o}");
+    assert!(
+        o.contains("\"pt\":[2,2]"),
+        "the face-down 2/2 (CR 708.2a): {o}"
+    );
+    assert!(!o.contains("\"kw\""), "no keyword of the hidden face: {o}");
+
+    let own = view_line(true, 1);
+    let o = slot0(&own);
+    assert!(
+        o.contains("\"card\":7"),
+        "the controller is sent it (CR 708.5): {o}"
+    );
+    assert!(o.contains("\"pt\":[2,2]"), "{o}");
+}
