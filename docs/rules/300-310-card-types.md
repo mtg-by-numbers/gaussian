@@ -66,7 +66,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 301.6 | Fortification attaches only to a land | `gx-core::exec` attach op legality check | `check` | follows |
 | 301.7 | Vehicles and crew | `gx-compile::keyword` crew row (702.122) | `compile` | follows |
 | 301.7a | Vehicle P/T only while a creature | `gx-view::chars` P/T gated by the creature bit | `view` | follows |
-| 301.7b | A Vehicle that becomes a creature has its printed P/T | `gx-view::chars` reads the layer-0 face's power and toughness once the creature bit holds (CR 301.7a) | `view` | follows: gx follows (1 scn): a Vehicle that a spell makes a creature is its printed 3/3 (`scenarios/301/a-crewed-vehicle-has-its-printed-size.scn`) |
+| 301.7b | A Vehicle that becomes a creature has its printed P/T | `gx-view::chars` reads the layer-0 face's power and toughness once the creature bit holds (CR 301.7a); `gx-front::lower` keeps a real Vehicle's printed size though it is no creature | `view` | follows: gx follows (2 scn): a Vehicle that a spell makes a creature is its printed 3/3 (`scenarios/301/a-crewed-vehicle-has-its-printed-size.scn`); a real mana Vehicle crewed at end of turn is a noncreature artifact again after cleanup, not a dead 0/0 (`scenarios/301/a-real-vehicle-crewed-is-a-noncreature-next-turn.scn`) |
 | 302 | Group title | none | `definition` | none |
 | 302.1 | Creatures: sorcery-speed cast | `gx-core::control::cast` (`Timing::Sorcery` gate, `cast.rs:268`); timing set in `gx-compile::layout` (`layout.rs:637`) | `check` | follows |
 | 302.2 | Creature spells resolve onto the battlefield | `gx-core::control::resolve` | `frame` | follows |

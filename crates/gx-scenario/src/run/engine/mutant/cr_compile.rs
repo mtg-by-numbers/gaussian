@@ -14,6 +14,9 @@ group! {
     /// "Can block only creatures with flying" lowers as "can't block
     /// creatures with flying": the `Not` dropped (wrong, CR 509.1b).
     CantBlockOnlyInverted,
+    /// A real Vehicle lowers with no printed power and toughness, so the
+    /// crewed permanent is a 0/0 creature and dies (wrong, CR 301.7b, 704.5f).
+    VehicleSizeDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -40,12 +43,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-aura-lets-the-enchanted-creature-block-only-flyers",
         ],
     ),
+    (
+        M::VehicleSizeDropped,
+        &["301.7b"],
+        &["a-real-vehicle-crewed-is-a-noncreature-next-turn"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::CantBlockEveryBlocker, "gx-compile::combat"),
     (M::CantBlockOnlyInverted, "gx-front::lower::rule"),
+    (M::VehicleSizeDropped, "gx-view::chars"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -54,6 +63,7 @@ pub const fn toggle(m: M) -> &'static str {
     match m {
         M::CantBlockEveryBlocker => "cant-block-every-blocker",
         M::CantBlockOnlyInverted => "cant-block-only-inverted",
+        M::VehicleSizeDropped => "vehicle-size-dropped",
     }
 }
 

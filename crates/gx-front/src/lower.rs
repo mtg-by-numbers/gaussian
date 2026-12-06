@@ -375,7 +375,12 @@ fn characteristics(c: &Value, printed_pt: &str, cda_size: bool) -> Result<Card, 
         None | Some(Value::Null) => None,
         Some(m) => Some(ability::mana_cost(m)?),
     };
-    if card.is(CardType::Creature) {
+    // CR 301.7b: a Vehicle has a printed size it takes on once it becomes a
+    // creature, though as an artifact it has none (CR 208.3); without it the
+    // crewed Vehicle is a 0/0 and dies (CR 704.5f).
+    let vehicle =
+        card.subtypes.iter().any(|s| s == "Vehicle") && !crate::toggle::on("vehicle-size-dropped");
+    if card.is(CardType::Creature) || (vehicle && printed_pt == "Known") {
         let sides = ch.get("power_toughness").and_then(Value::arr);
         match printed_pt {
             "Known" => {
