@@ -43,6 +43,8 @@ gx_tests(
         "target_cost_view_stall": ["tests/common/mod.rs", "tests/common/view_stall.rs"],
         "target_lki_edges": ["tests/target_lki_support/mod.rs"],
         "trigger_player_subject": ["tests/player_subject_support/mod.rs"],
+        "w9_sba_departures": ["tests/w9_sba_support/world.rs"],
+        "w9_sba_staging": ["tests/w9_sba_support/world.rs"],
         "wear_off_skip": ["tests/step_end_support/mod.rs"],
     },
     deps = [
