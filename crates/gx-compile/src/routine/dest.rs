@@ -44,6 +44,9 @@ pub(super) fn line(
     {
         return super::mill_this_way::move_matching(*k, &Filter::Any, d, c, t);
     }
+    if let Some(done) = super::linked::line(s, d, alone, c, t) {
+        return done;
+    }
     let op = move_op(d, c)?;
     super::each_obj(s, alone, true, t, c, |o| op.replace("{o}", o))
 }

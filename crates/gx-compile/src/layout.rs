@@ -619,6 +619,8 @@ fn compile_rows(
         proto: crate::proto::from_card(c)?,
         ..Row::default()
     };
+    // CR 607.2a: the exiles of a face that reads a link write it.
+    let _link = routine::linked::face(c);
     let spell_body = abilities(c, st, &mut row, &mut granted, on_ability)?;
     // Routine ids leave room for four checks; a face holds no more
     // (CR 508.1g, `gx_prog::combat::MAX_PER_FACE`).
