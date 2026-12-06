@@ -43,3 +43,17 @@ downloads the newest one and draws this page from it; with none, each tile says 
 Position sets, playouts and any trained weights stay on the runner: only the summary travels, and no
 number here is typed by hand. The runs on a runner are small, so their intervals are wide; the larger
 runs a stage is decided by are in the [reports](../reports/README.md).
+
+## Depth and cost
+
+A cheaper walk or settle buys simulations with depth, so an arm is also read by how deep its leaves
+reach and what a game costs. The tree cost line `pair` prints carries, per arm, the median and 90th
+percentile of a scored leaf's depth in searched points and in game decisions from the root, and the
+share of scored simulations whose leaf stands in the seat's next turn. `tools/eval/core_seconds.py`
+runs a `pair` command under `/usr/bin/time` and divides its CPU seconds by the games and decisions the
+run printed:
+
+```sh
+python3 tools/eval/core_seconds.py --json target/eval/cost.json -- \
+  target/release/examples/pair --candidate search-tree-25 --field hbot --seeds 1..50 --commit SHA
+```

@@ -32,6 +32,7 @@ use super::tt::Tt;
 mod clair;
 use resume::{MAX_SNAPS, Snaps};
 
+mod depth;
 mod leaf;
 pub(super) mod resume;
 mod sim;
@@ -102,6 +103,8 @@ struct Sim {
     ord: u32,
     /// Decisions the walks answered.
     spent: u32,
+    /// Tree edges played from the root (`Outcome::leaf_points`).
+    points: u32,
 }
 
 impl Sim {
@@ -229,6 +232,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             return out;
         };
         let resume = self.arm_resume(cfg, &mut out);
+        let start = self.mark();
         out.searched = true;
         let Some(r0) = self.tree.add(seat, root.dec.kind as u8, NONE, NONE) else {
             return out;
@@ -274,9 +278,11 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 resume,
                 ord: 1,
                 spent: 0,
+                points: 0,
             };
             if self.simulate(root, r0, &rp, &mut sim, &mut out, resumes) {
                 out.scored += 1;
+                self.count_leaf(start, &sim, &mut out);
             } else {
                 out.stalled += 1;
             }

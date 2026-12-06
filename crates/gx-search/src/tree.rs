@@ -94,6 +94,14 @@ use crate::sim::{MAX_CANDIDATES, SEATS};
 use key::EdgeKey;
 use macros::Variant;
 
+/// Bins of [`Outcome::leaf_points`]; the last holds every leaf this deep or
+/// deeper.
+pub const POINT_BINS: usize = 32;
+
+/// Bins of [`Outcome::leaf_decisions`]; the last holds every leaf this many
+/// decisions or more from the root.
+pub const DECISION_BINS: usize = 128;
+
 /// What one tree search decided, and what it saw on the way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Outcome {
@@ -201,6 +209,18 @@ pub struct Outcome {
     /// `Config::node_cache` was set without `worlds > 0` and `world_seeds`:
     /// the run did not resume.
     pub resume_unarmed: bool,
+    /// Scored simulations by their leaf's depth in searched points: the tree
+    /// edges played from the root to the leaf, resumed ones included (evalmix
+    /// C08; report-only, nothing reads it to choose).
+    pub leaf_points: [u32; POINT_BINS],
+    /// Scored simulations by the game decisions applied from the root to the
+    /// leaf: the tree's own (edges, macro steps, single-candidate points), the
+    /// walks' and the leaf settle's (report-only).
+    pub leaf_decisions: [u32; DECISION_BINS],
+    /// Scored simulations whose leaf stands in the searching seat's next turn
+    /// or later: a later turn whose active seat is the searching one, or a
+    /// turn at least the game's seat count on (report-only).
+    pub next_turn: u32,
     /// The root's candidates, in candidate order.
     pub root_n: u8,
     /// Their keys.
@@ -256,6 +276,9 @@ impl Default for Outcome {
             restores: 0,
             resume_full: 0,
             resume_unarmed: false,
+            leaf_points: [0; POINT_BINS],
+            leaf_decisions: [0; DECISION_BINS],
+            next_turn: 0,
             root_n: 0,
             root_keys: [EdgeKey(0); MAX_CANDIDATES],
             root_visits: [0; MAX_CANDIDATES],
