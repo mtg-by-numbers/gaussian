@@ -224,6 +224,8 @@ pub const KEYS: &[Key] = &[
     // N2: the tree's prior, PUCT's uniform one or the net's policy head; read
     // under any leaf, so its label part is its own.
     Key { name: "prior", section: Eval, state: Built, default: "\"uniform\"", set: set_prior, label: |s| (s.eval.prior() == Prior::Net).then(|| "prior=net".into()) },
+    Key { name: "prior_temp", section: Eval, state: Built, default: "1.0", set: set_prior_temp, label: |s| num("prior_temp_q16", s.eval.prior_temp(), ONE as u32) },
+    Key { name: "prior_mix", section: Eval, state: Built, default: "0.0", set: set_prior_mix, label: |s| num("prior_mix_q16", s.eval.prior_mix(), 0) },
     // N1: the net `"net:<head>"` signals read, loaded once a seat; its label
     // part is the file's digest, never the path.
     Key { name: "net", section: Eval, state: Built, default: "\"none\"", set: set_net, label: |s| s.eval.net().map(|n| format!("net={:016x}", n.digest())) },
@@ -525,6 +527,29 @@ fn set_prior(s: &mut Settings, k: &'static str, v: &Value) -> Result<(), String>
     let p = Prior::of(text(k, v)?).ok_or_else(|| format!("`{k}` is \"uniform\" or \"net\""))?;
     s.eval.set_prior(p);
     Ok(())
+}
+
+/// `prior_temp`: policy softmax temperature in `0.1..=100.0`, stored in Q16.
+fn set_prior_temp(s: &mut Settings, k: &'static str, v: &Value) -> Result<(), String> {
+    match decimal(k, v)? {
+        t if t.is_finite() && (0.1..=100.0).contains(&t) => {
+            s.eval
+                .set_prior_temp((t * ONE as f64).round().max(1.0) as u32);
+            Ok(())
+        }
+        _ => Err(format!("`{k}` is 0.1..=100.0")),
+    }
+}
+
+/// `prior_mix`: uniform-prior mixing fraction in `0.0..=1.0`, stored in Q16.
+fn set_prior_mix(s: &mut Settings, k: &'static str, v: &Value) -> Result<(), String> {
+    match decimal(k, v)? {
+        m if m.is_finite() && (0.0..=1.0).contains(&m) => {
+            s.eval.set_prior_mix((m * ONE as f64).round() as u32);
+            Ok(())
+        }
+        _ => Err(format!("`{k}` is 0.0..=1.0")),
+    }
 }
 
 /// `[seat.eval] weights`: integers in -999..=999, one per listed signal

@@ -49,6 +49,7 @@ pub mod census_doc;
 pub mod clair_arm;
 pub mod game;
 mod json;
+mod par;
 pub mod record;
 pub mod search_arm;
 mod seats;
@@ -61,7 +62,7 @@ pub mod train;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use game::{N, Played};
+use game::N;
 use gx_policy::Policies;
 use json::{Decks, Report, SeatRow};
 use stats::Estimate;
@@ -145,6 +146,8 @@ struct Args {
     encoder: String,
     /// `--train-all-seats`: record searched decisions from every seat.
     train_all_seats: bool,
+    /// `--jobs N`: parallel worker threads across seeds (1 = serial).
+    jobs: usize,
 }
 
 impl Args {
@@ -291,6 +294,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
     let mut train = None;
     let mut encoder = None;
     let mut train_all_seats = false;
+    let mut jobs = 1usize;
     let mut settings = seq::rule::Given::default();
     let mut i = 0;
     while i < args.len() {
@@ -312,6 +316,13 @@ fn parse(args: &[String]) -> Result<Args, String> {
                 cap = value
                     .parse()
                     .map_err(|_| format!("--cap {value}: not a count"))?
+            }
+            "--jobs" => {
+                jobs = value
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|&n| n >= 1)
+                    .ok_or_else(|| format!("--jobs {value}: positive integer expected"))?
             }
             "--out" => out = Some(PathBuf::from(value)),
             "--defaults" => defaults = Some(value.clone()),
@@ -393,20 +404,11 @@ fn parse(args: &[String]) -> Result<Args, String> {
         train,
         encoder: encoder.unwrap_or_else(|| train::ENCODER.to_owned()),
         train_all_seats,
+        jobs,
     })
 }
 
-/// One game of the schedule, and what it scored.
-struct Row {
-    seed: u64,
-    rotation: usize,
-    /// `None` when the game stalled; the reason then.
-    played: Option<Played>,
-    stalled: Option<String>,
-    /// The candidate's win share and place, 0 when it stalled.
-    share: f64,
-    place: f64,
-}
+use par::{Row, seed_rows};
 
 /// Every game of the schedule.
 fn schedule(
@@ -415,48 +417,21 @@ fn schedule(
     t: &game::Tables,
     w: &mut record::Sinks,
 ) -> Result<Vec<Row>, String> {
-    let mut rows = Vec::with_capacity(((a.seeds.1 - a.seeds.0 + 1) as usize) * ROTATIONS);
-    for seed in a.seeds.0..=a.seeds.1 {
-        for rotation in 0..ROTATIONS {
-            let mut arms = match &a.self_check {
-                Some(name) => arm::table(policies, name, name, rotation, &t.book, &t.facts)?,
-                None => arm::table(
-                    policies,
-                    &a.candidate,
-                    &a.field,
-                    rotation,
-                    &t.book,
-                    &t.facts,
-                )?,
-            };
-            match record::play(t, seed, rotation, &mut arms, a.cap, w) {
-                Ok(played) => {
-                    let share = stats::shares(&played)[rotation];
-                    let place = stats::places(&played)[rotation];
-                    rows.push(Row {
-                        seed,
-                        rotation,
-                        played: Some(played),
-                        stalled: None,
-                        share,
-                        place,
-                    });
-                }
-                Err(why) => {
-                    eprintln!("pair: seed {seed} rotation {rotation}: excluded, {why}");
-                    rows.push(Row {
-                        seed,
-                        rotation,
-                        played: None,
-                        stalled: Some(why),
-                        share: 0.0,
-                        place: 0.0,
-                    });
-                }
+    if a.jobs > 1 && a.seq.is_none() && w.game.is_none() {
+        let (batches, trainers) =
+            par::run_seeds(a.seeds, a.jobs, w.train.as_ref(), |seed, local| {
+                seed_rows(policies, a, t, seed, local)
+            })?;
+        if let Some(parent) = w.train.as_mut() {
+            for tr in trainers.into_iter().flatten() {
+                parent.merge(tr);
             }
         }
-        // `--seq`: stop at the first verdict. It reads completed seeds only,
-        // in seed order, so the stop is the same seed on every run.
+        return Ok(batches.into_iter().flatten().collect());
+    }
+    let mut rows = Vec::with_capacity(((a.seeds.1 - a.seeds.0 + 1) as usize) * ROTATIONS);
+    for seed in a.seeds.0..=a.seeds.1 {
+        rows.extend(seed_rows(policies, a, t, seed, w)?);
         if let Some(delta) = a.seq
             && a.bounds.done(
                 &series(&rows, a, |r| r.share),

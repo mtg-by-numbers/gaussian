@@ -47,6 +47,7 @@ use gx_simd::Level;
 
 use super::signals::{NETS, PerSeat};
 use crate::sim::{MAX_CANDIDATES, SEATS};
+use crate::tree::node::ONE;
 
 /// The head a net prior reads.
 pub const POLICY: &str = "policy";
@@ -295,6 +296,10 @@ pub struct Read {
     /// The policy head: its index, first output cell and option bound, when
     /// the read is a prior's.
     policy: Option<(usize, usize, usize)>,
+    /// Policy softmax temperature in Q16 (`ONE` = 1.0, default).
+    prior_temp: u32,
+    /// Uniform-prior mixing fraction in Q16 (`0` = pure net prior, `ONE` = uniform).
+    prior_mix: u32,
 }
 
 impl Read {
@@ -303,6 +308,17 @@ impl Read {
     /// its slot unbound, and a net with no per-option policy head reads no
     /// prior ([`Net::check`] and [`Net::check_policy`] refuse both first).
     pub fn new(net: &Net, heads: &[Option<Head>; NETS], prior: bool) -> Read {
+        Self::with_prior_params(net, heads, prior, ONE as u32, 0)
+    }
+
+    /// Like [`Read::new`], with explicit `prior_temp` (Q16) and `prior_mix` (Q16).
+    pub fn with_prior_params(
+        net: &Net,
+        heads: &[Option<Head>; NETS],
+        prior: bool,
+        prior_temp: u32,
+        prior_mix: u32,
+    ) -> Read {
         let info = net.model().info();
         let mut want = Heads::NONE;
         let mut at = [(0, 0); NETS];
@@ -332,6 +348,8 @@ impl Read {
             want,
             at,
             policy,
+            prior_temp: prior_temp.max(1),
+            prior_mix: prior_mix.min(ONE as u32),
         }
     }
 
@@ -417,8 +435,23 @@ impl Read {
                 m += 1;
             }
         }
+        if self.prior_temp != ONE as u32 {
+            let temp = i128::from(self.prior_temp);
+            for l in &mut logit[..m] {
+                let scaled = i128::from(*l) * ONE / temp;
+                *l = scaled.clamp(i128::from(i32::MIN), i128::from(i32::MAX)) as i32;
+            }
+        }
         let mut share = [0i32; MAX_CANDIDATES];
         softmax_q16(&logit[..m], LOGIT_SHIFT, &mut share[..m]).map_err(|_| PriorError::Eval)?;
+        if self.prior_mix > 0 {
+            let eps = i128::from(self.prior_mix);
+            let keep = ONE - eps;
+            let uni = ONE / m.max(1) as i128;
+            for s in &mut share[..m] {
+                *s = ((i128::from(*s) * keep + uni * eps + ONE / 2) / ONE).max(1) as i32;
+            }
+        }
         for (o, &c) in out.iter_mut().zip(cands) {
             let j = code[..m].iter().position(|&x| x == c).unwrap_or(0);
             let k = cands.iter().filter(|&&x| x == c).count().max(1) as i32;

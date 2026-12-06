@@ -276,17 +276,24 @@ pub(crate) mod spec {
     use super::LANES;
     use crate::Dims;
 
-    /// The fold: `l[j] = l[j] + l[j + w]` for `w = 8, 4, 2, 1`. Never
-    /// inlined: inlined, the vectoriser split a dot's 16 lanes into pairs
-    /// (a third of the speed); out of line, a lane array is one register.
-    #[inline(never)]
-    fn fold(mut l: [f32; LANES]) -> f32 {
-        for w in [8, 4, 2, 1] {
-            for j in 0..w {
-                l[j] += l[j + w];
-            }
-        }
-        l[0]
+    /// The fold: `l[j] = l[j] + l[j + w]` for `w = 8, 4, 2, 1`.
+    /// Inlined so each SIMD tier (`avx2`, `avx512`) reduces in registers
+    /// instead of spilling to a scalar SSE2 call.
+    #[inline(always)]
+    fn fold(l: [f32; LANES]) -> f32 {
+        let a8 = [
+            l[0] + l[8],
+            l[1] + l[9],
+            l[2] + l[10],
+            l[3] + l[11],
+            l[4] + l[12],
+            l[5] + l[13],
+            l[6] + l[14],
+            l[7] + l[15],
+        ];
+        let a4 = [a8[0] + a8[4], a8[1] + a8[5], a8[2] + a8[6], a8[3] + a8[7]];
+        let a2 = [a4[0] + a4[2], a4[1] + a4[3]];
+        a2[0] + a2[1]
     }
 
     /// One step of a dot: lane `j` adds `x[j] * w[j]`.

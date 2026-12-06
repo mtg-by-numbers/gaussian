@@ -59,6 +59,7 @@ use gx_view::chars;
 use crate::determinise::{Dv, St};
 use crate::sim::SEATS;
 use crate::sim::leaf;
+use crate::tree::node::ONE;
 
 pub use mix::{Mixer, Normalise};
 pub use net::{Head, Net, PriorError};
@@ -128,6 +129,8 @@ pub struct Spec {
     heads: [Option<Head>; NETS],
     net: Option<Net>,
     prior: Prior,
+    prior_temp: u32,
+    prior_mix: u32,
     pub mixer: Mixer,
     pub normalise: Normalise,
 }
@@ -143,6 +146,8 @@ impl Spec {
         heads: [None; NETS],
         net: None,
         prior: Prior::Uniform,
+        prior_temp: ONE as u32,
+        prior_mix: 0,
         mixer: Mixer::Fixed,
         normalise: Normalise::Shares,
     };
@@ -222,6 +227,26 @@ impl Spec {
         self.prior
     }
 
+    /// Sets the policy softmax temperature in Q16 (`ONE` = 1.0).
+    pub fn set_prior_temp(&mut self, temp_q16: u32) {
+        self.prior_temp = temp_q16.max(1);
+    }
+
+    /// The policy softmax temperature in Q16.
+    pub fn prior_temp(&self) -> u32 {
+        self.prior_temp
+    }
+
+    /// Sets the uniform-prior mixing fraction in Q16 (`0`..=`ONE`).
+    pub fn set_prior_mix(&mut self, mix_q16: u32) {
+        self.prior_mix = mix_q16.min(ONE as u32);
+    }
+
+    /// The uniform-prior mixing fraction in Q16.
+    pub fn prior_mix(&self) -> u32 {
+        self.prior_mix
+    }
+
     /// This spec with the leaf's keys at their defaults: its prior and, with
     /// a net prior, its net only. What a leaf other than `mix` may write.
     pub fn leafless(&self) -> Spec {
@@ -229,6 +254,8 @@ impl Spec {
         if self.prior == Prior::Net {
             s.prior = Prior::Net;
             s.net = self.net;
+            s.prior_temp = self.prior_temp;
+            s.prior_mix = self.prior_mix;
         }
         s
     }
@@ -317,6 +344,8 @@ impl Spec {
             heads,
             digest,
             prior,
+            prior_temp: if prior { self.prior_temp } else { ONE as u32 },
+            prior_mix: if prior { self.prior_mix } else { 0 },
             mixer: self.mixer,
             normalise: self.normalise,
         }
@@ -329,7 +358,13 @@ impl Spec {
         let core = self.core();
         let net = match &self.net {
             Some(n) if core.heads.iter().any(Option::is_some) || core.prior => {
-                Some(Box::new(net::Read::new(n, &core.heads, core.prior)))
+                Some(Box::new(net::Read::with_prior_params(
+                    n,
+                    &core.heads,
+                    core.prior,
+                    core.prior_temp,
+                    core.prior_mix,
+                )))
             }
             _ => None,
         };
@@ -362,6 +397,8 @@ struct Core {
     heads: [Option<Head>; NETS],
     digest: u64,
     prior: bool,
+    prior_temp: u32,
+    prior_mix: u32,
     mixer: Mixer,
     normalise: Normalise,
 }
@@ -376,10 +413,15 @@ pub struct Evaluator {
 impl Clone for Evaluator {
     /// A copy with buffers of its own.
     fn clone(&self) -> Self {
-        let net = self
-            .net
-            .as_ref()
-            .map(|r| Box::new(net::Read::new(r.net(), &self.core.heads, self.core.prior)));
+        let net = self.net.as_ref().map(|r| {
+            Box::new(net::Read::with_prior_params(
+                r.net(),
+                &self.core.heads,
+                self.core.prior,
+                self.core.prior_temp,
+                self.core.prior_mix,
+            ))
+        });
         Evaluator {
             core: self.core,
             net,
@@ -445,6 +487,14 @@ impl Evaluator {
         if c.prior {
             b"prior=net".iter().for_each(|&b| eat(b));
             eat(0);
+            if c.prior_temp != ONE as u32 {
+                b"prior_temp".iter().for_each(|&b| eat(b));
+                c.prior_temp.to_le_bytes().into_iter().for_each(&mut eat);
+            }
+            if c.prior_mix != 0 {
+                b"prior_mix".iter().for_each(|&b| eat(b));
+                c.prior_mix.to_le_bytes().into_iter().for_each(&mut eat);
+            }
         }
         for name in [c.mixer.name(), c.normalise.name()] {
             name.bytes().for_each(&mut eat);

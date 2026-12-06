@@ -18,7 +18,7 @@
 use crate::input::Input;
 use crate::layer::{self, Shape};
 use crate::param::{Layer, Params};
-use crate::quant::{self, Quant};
+use crate::quant::{self, QScratch, Quant};
 use crate::{Error, finite};
 use gx_infer::mlp::front::{GAME, GROUPS, OPTION, PLACES, SEAT};
 use gx_infer::mlp::model::{HID, OPT_IN, TRUNK_IN};
@@ -114,6 +114,7 @@ pub struct Work {
     d_logits: Vec<f32>,
     d_policy: Vec<f32>,
     d: [Vec<f32>; 4],
+    qsc: QScratch,
 }
 
 impl Work {
@@ -137,6 +138,7 @@ fn put(dst: &mut [f32], w: usize, r: usize, at: usize, src: &[f32]) {
 
 /// Dense layer `l` then its clamp to `0..=1`: in `f32`, or the integer
 /// net's own (`q`).
+#[allow(clippy::too_many_arguments)]
 fn act(
     lv: Level,
     (p, q): (&Params, Option<&Quant>),
@@ -144,10 +146,11 @@ fn act(
     x: &[f32],
     s: Shape,
     pre: &mut Vec<f32>,
+    qsc: &mut QScratch,
     (y, mask): (&mut [f32], &mut [bool]),
 ) -> Result<(), Error> {
     if let Some(q) = q {
-        return q.act(lv, l, x, s.m, y, mask);
+        return q.act_with(lv, l, x, s.m, y, mask, qsc);
     }
     let (w, b) = p.layer(l);
     layer::dense(lv, w, b, x, s, zero(pre, s.m * s.n))?;
@@ -163,11 +166,12 @@ fn logits(
     l: Layer,
     x: &[f32],
     m: usize,
+    qsc: &mut QScratch,
     z: &mut Vec<f32>,
 ) -> Result<(), Error> {
     let z = zero(z, m);
     if let Some(q) = q {
-        return q.logits(lv, l, x, m, z);
+        return q.logits_with(lv, l, x, m, z, qsc);
     }
     let (w, b) = p.layer(l);
     layer::dense(lv, w, b, x, Shape { m, k: HID, n: 1 }, z)?;
@@ -222,6 +226,7 @@ fn board(
         &x.feats,
         s,
         &mut w.pre,
+        &mut w.qsc,
         (emb, emb_m),
     )?;
     let src = summed(q, &w.emb, &mut w.pre);
@@ -265,7 +270,16 @@ fn trunk(
         n: HID,
     };
     let (h, h_m) = (zero(&mut w.h, m * HID), zero(&mut w.h_m, m * HID));
-    act(lv, (p, q), Layer::Seat, &w.seat_in, s, &mut w.pre, (h, h_m))?;
+    act(
+        lv,
+        (p, q),
+        Layer::Seat,
+        &w.seat_in,
+        s,
+        &mut w.pre,
+        &mut w.qsc,
+        (h, h_m),
+    )?;
     let src = summed(q, &w.h, &mut w.pre);
     layer::context(lv, src, HID, zero(&mut w.ctx_raw, HID))?;
     let ctx = zero(&mut w.pre, HID);
@@ -288,9 +302,10 @@ fn trunk(
         &w.trunk_in,
         s,
         &mut w.pre,
+        &mut w.qsc,
         (t, t_m),
     )?;
-    logits(lv, (p, q), Layer::Value, &w.t, m, &mut w.logits)
+    logits(lv, (p, q), Layer::Value, &w.t, m, &mut w.qsc, &mut w.logits)
 }
 
 /// Each option row's input, the option layer and the policy logits.
@@ -346,9 +361,18 @@ fn options(
         &w.opt_in,
         s,
         &mut w.pre,
+        &mut w.qsc,
         (oh, oh_m),
     )?;
-    logits(lv, (p, q), Layer::Policy, &w.oh, n, &mut w.policy)
+    logits(
+        lv,
+        (p, q),
+        Layer::Policy,
+        &w.oh,
+        n,
+        &mut w.qsc,
+        &mut w.policy,
+    )
 }
 
 /// Softmax cross-entropy of `z` against `t` (zeros when `t` is empty) times

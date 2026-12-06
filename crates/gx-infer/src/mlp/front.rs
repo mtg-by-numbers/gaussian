@@ -221,12 +221,81 @@ pub fn group(obj: &[i32]) -> u8 {
     (ctrl * PLACES + place) as u8
 }
 
+/// Writes one object row's 48 features directly without dispatching through
+/// the `OBJECT` enum table; matches `OBJECT[k].of(r, &[])` bit for bit.
+#[inline(always)]
+fn write_object(r: &[i32], o: &mut [u8]) {
+    if r.len() < usize::from(OBJECT2_W) {
+        for (c, f) in o.iter_mut().zip(&OBJECT) {
+            *c = f.of(r, &[]);
+        }
+        return;
+    }
+    let on = |b: bool| if b { 127u8 } else { 0u8 };
+    let clamp7 = |v: i64| v.clamp(0, 127) as u8;
+    let r0 = r[0];
+    o[0] = on(r0 == 1);
+    o[1] = on(r0 == 2);
+    o[2] = on(r0 == 3);
+    o[3] = on(r0 == 4);
+    o[4] = on(r0 == 5);
+    o[5] = on(r0 == 6);
+    o[6] = on(r[3] & 1 != 0);
+    o[7] = on(r[5] == 0);
+    o[8] = on(r[12] & 1 != 0);
+    o[9] = on(r[20] >= 0);
+    let r8 = r[8];
+    o[10] = on(r8 & (1 << 3) != 0);
+    o[11] = on(r8 & (1 << 8) != 0);
+    o[12] = on(r8 & 1 != 0);
+    o[13] = on(r8 & (1 << 5) != 0);
+    o[14] = on(r8 & (1 << 11) != 0);
+    o[15] = on(r8 & ((1 << 6) | (1 << 13)) != 0);
+    let r6 = r[6];
+    o[16] = on(r6 & 1 != 0);
+    o[17] = on(r6 & (1 << 6) != 0);
+    o[18] = on(r6 & (1 << 8) != 0);
+    o[19] = on(r6 & (1 << 9) != 0);
+    o[20] = on(r6 & (3 << 4) != 0);
+    o[21] = clamp7(i64::from(r[9]) * 8);
+    o[22] = clamp7(i64::from(r[10]) * 8);
+    o[23] = clamp7(i64::from(r[7]) * 8);
+    o[24] = clamp7(i64::from(r[11]) * 12);
+    o[25] = clamp7((i64::from(r[14]) + i64::from(r[16]) + i64::from(r[18])) * 8);
+    o[26] = on(r[19] >= 1);
+    let r21 = r[21];
+    o[27] = on(r21 & 1 != 0);
+    o[28] = on(r21 & (1 << 1) != 0);
+    o[29] = on(r21 & (1 << 2) != 0);
+    o[30] = on(r21 & (1 << 3) != 0);
+    o[31] = on(r21 & (1 << 4) != 0);
+    let r22 = r[22];
+    o[32] = on(r22 & 1 != 0);
+    o[33] = on(r22 & (1 << 1) != 0);
+    o[34] = on(r22 & (1 << 2) != 0);
+    o[35] = on(r22 & (1 << 3) != 0);
+    o[36] = on(r22 & (1 << 4) != 0);
+    o[37] = on(r22 & (1 << 5) != 0);
+    o[38] = on(r22 & (1 << 6) != 0);
+    o[39] = on(r22 & (1 << 7) != 0);
+    o[40] = on(r22 & (1 << 8) != 0);
+    o[41] = on(r22 & (1 << 9) != 0);
+    o[42] = on(r22 & (1 << 10) != 0);
+    o[43] = on(r22 & (1 << 11) != 0);
+    o[44] = clamp7(i64::from(r[27]) * 32);
+    o[45] = clamp7(i64::from(r[29]) * 32);
+    o[46] = match r[28] {
+        p @ 0..=7 => (127 - 16 * p) as u8,
+        _ => 0,
+    };
+    o[47] = 0;
+}
+
 /// Writes the features of the first `n` objects of `x`, [`OBJECT`]`.len()`
 /// each, and each one's pool into `groups`; then counts attachments onto the
 /// object each attached object names (order free: a saturating count).
 pub fn objects(at: &At, x: &Obs<'_>, n: usize, out: &mut [u8], groups: &mut [u8]) {
     let w = OBJECT.len();
-    let g = at.game(x);
     for (i, (o, gr)) in out
         .chunks_exact_mut(w)
         .zip(groups.iter_mut())
@@ -234,9 +303,7 @@ pub fn objects(at: &At, x: &Obs<'_>, n: usize, out: &mut [u8], groups: &mut [u8]
         .enumerate()
     {
         let r = at.object(x, i);
-        for (c, f) in o.iter_mut().zip(&OBJECT) {
-            *c = f.of(r, g);
-        }
+        write_object(r, o);
         *gr = group(r);
     }
     for i in 0..n {

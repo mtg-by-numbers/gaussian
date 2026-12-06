@@ -101,13 +101,32 @@ fn seat_encoder<'r>(reg: &'r Registry, name: &str) -> Result<&'r dyn SeatEncoder
     }
 }
 
+/// Where a [`Trainer`] writes completed game frames: directly to a file or
+/// into an in-memory buffer for parallel seed workers (`pair --jobs`).
+enum Sink {
+    File(File),
+    Buf(Vec<u8>),
+}
+
+impl Sink {
+    fn write_all(&mut self, data: &[u8]) -> std::io::Result<()> {
+        match self {
+            Sink::File(f) => f.write_all(data),
+            Sink::Buf(b) => {
+                b.extend_from_slice(data);
+                Ok(())
+            }
+        }
+    }
+}
+
 /// A run's training record, written a frame per game.
 pub struct Trainer {
     reg: Registry,
     name: String,
     h: Header,
     w: rec::Writer,
-    file: File,
+    sink: Sink,
     path: PathBuf,
     /// The seat recorded this game.
     seat: u8,
@@ -156,7 +175,7 @@ impl Trainer {
             name: name.to_owned(),
             h,
             w: rec::Writer::default(),
-            file,
+            sink: Sink::File(file),
             path: path.to_owned(),
             seat: 0,
             all_seats: false,
@@ -182,10 +201,62 @@ impl Trainer {
         self
     }
 
+    /// Creates an in-memory buffered worker [`Trainer`] with the same schema,
+    /// header and seat settings as `self`, for parallel seed execution.
+    pub fn buffered_like(&self) -> Trainer {
+        let reg = Registry::builtin();
+        let s = *seat_encoder(&reg, &self.name)
+            .expect("validated encoder")
+            .schema();
+        Trainer {
+            name: self.name.clone(),
+            h: self.h.clone(),
+            w: rec::Writer::default(),
+            sink: Sink::Buf(Vec::new()),
+            path: self.path.clone(),
+            seat: 0,
+            all_seats: self.all_seats,
+            left: [0; N],
+            cells: vec![0; s.cells()],
+            rows: vec![0; s.blocks.len()],
+            options: Vec::new(),
+            dv: Box::new(Dv::ZERO),
+            x: Box::new(Scratch::ZERO),
+            games: 0,
+            samples: 0,
+            unfit: 0,
+            lands_first_skipped: 0,
+            bytes: 0,
+            err: None,
+            reg,
+        }
+    }
+
+    /// Appends a buffered worker [`Trainer`]'s frames and counters into `self`.
+    pub fn merge(&mut self, other: Trainer) {
+        if let Some(e) = other.err {
+            self.err.get_or_insert(e);
+            return;
+        }
+        if let Sink::Buf(buf) = other.sink
+            && let Err(e) = self.sink.write_all(&buf)
+        {
+            let why = format!("--train-record {}: {e}", self.path.display());
+            self.err.get_or_insert(why);
+            return;
+        }
+        self.games += other.games;
+        self.samples += other.samples;
+        self.unfit += other.unfit;
+        self.lands_first_skipped += other.lands_first_skipped;
+        self.bytes += other.bytes;
+    }
+
     /// Starts a game in rotation `rotation`: the listed-first arm's seat.
     pub fn start(&mut self, rotation: usize) {
         self.seat = rotation as u8;
         self.left = [0; N];
+        *self.dv = Dv::ZERO;
     }
 
     /// Notes the seats `g` shows gone, at its turn.
@@ -320,7 +391,7 @@ impl Trainer {
             .w
             .finish(&self.h, &e, &mut b)
             .map_err(|why| format!("{why:?}"))
-            .and_then(|()| self.file.write_all(&b).map_err(|e| e.to_string()));
+            .and_then(|()| self.sink.write_all(&b).map_err(|e| e.to_string()));
         match wrote {
             Ok(()) => {
                 self.games += 1;

@@ -208,3 +208,26 @@ fn mana_is_the_default_and_an_arm() {
     let l = label("search", &m);
     assert_eq!(l, "search[leaf=mix;eval=0a4b615afc66d99f]");
 }
+
+#[test]
+fn prior_temp_and_mix_keys() {
+    let mut s = Settings::DEFAULT;
+    set(&mut s, Eval, "prior_temp", &Value::Decimal(1.0)).unwrap();
+    set(&mut s, Eval, "prior_mix", &Value::Decimal(0.0)).unwrap();
+    assert_eq!(s, Settings::DEFAULT);
+    assert_eq!(label("search", &s), "search");
+
+    assert!(set(&mut s, Eval, "prior_temp", &Value::Decimal(0.05)).is_err());
+    assert!(set(&mut s, Eval, "prior_temp", &Value::Decimal(101.0)).is_err());
+    assert!(set(&mut s, Eval, "prior_mix", &Value::Decimal(-0.1)).is_err());
+    assert!(set(&mut s, Eval, "prior_mix", &Value::Decimal(1.1)).is_err());
+
+    set(&mut s, Eval, "prior_temp", &Value::Decimal(2.5)).unwrap();
+    set(&mut s, Eval, "prior_mix", &Value::Decimal(0.25)).unwrap();
+    assert_eq!(s.eval.prior_temp(), 163_840);
+    assert_eq!(s.eval.prior_mix(), 16_384);
+    assert_eq!(
+        label("search", &s),
+        "search[prior_temp_q16=163840;prior_mix_q16=16384]"
+    );
+}

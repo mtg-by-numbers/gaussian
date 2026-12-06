@@ -123,6 +123,15 @@ fn scale(i: usize, amax: f64) -> (i32, u8, f64) {
     (m as i32, 1, m / 2.0)
 }
 
+/// Reusable buffers for QAT forward calls ([`Quant::act_with`], [`Quant::logits_with`]),
+/// avoiding per-layer heap allocations inside the sample loop.
+#[derive(Clone, Debug, Default)]
+pub struct QScratch {
+    xu: Vec<u8>,
+    acc: Vec<i32>,
+    out: Vec<u8>,
+}
+
 impl Quant {
     /// The float weights `p` rounded, layer by layer.
     pub fn new(p: &Params) -> Result<Quant, Error> {
@@ -173,13 +182,23 @@ impl Quant {
         &self.layers[l as usize]
     }
 
-    /// Layer `l`'s integer sums over `m` rows of `x`.
-    fn sums(&self, lv: Level, l: Layer, x: &[f32], m: usize) -> Result<Vec<i32>, Error> {
+    /// Layer `l`'s integer sums over `m` rows of `x`, into `sc.acc`.
+    fn sums_into(
+        &self,
+        lv: Level,
+        l: Layer,
+        x: &[f32],
+        m: usize,
+        sc: &mut QScratch,
+    ) -> Result<(), Error> {
         let q = self.layer(l);
-        let xu: Vec<u8> = x.iter().map(|&v| to_u7(v)).collect();
-        let mut acc = vec![0; m * LAYERS[l as usize].1];
-        q.dense.acc(lv, &xu, m, &mut acc)?;
-        Ok(acc)
+        sc.xu.clear();
+        sc.xu.reserve(x.len());
+        sc.xu.extend(x.iter().map(|&v| to_u7(v)));
+        sc.acc.clear();
+        sc.acc.resize(m * LAYERS[l as usize].1, 0);
+        q.dense.acc(lv, &sc.xu, m, &mut sc.acc)?;
+        Ok(())
     }
 
     /// Clamped layer `l` over `m` rows of `x` as the integer net runs it:
@@ -194,15 +213,32 @@ impl Quant {
         y: &mut [f32],
         mask: &mut [bool],
     ) -> Result<(), Error> {
+        let mut sc = QScratch::default();
+        self.act_with(lv, l, x, m, y, mask, &mut sc)
+    }
+
+    /// Like [`Quant::act`], reusing `sc` across calls.
+    #[allow(clippy::too_many_arguments)]
+    pub fn act_with(
+        &self,
+        lv: Level,
+        l: Layer,
+        x: &[f32],
+        m: usize,
+        y: &mut [f32],
+        mask: &mut [bool],
+        sc: &mut QScratch,
+    ) -> Result<(), Error> {
         if logit(l as usize) {
             return Err(Error::Input("a logit layer has no clamp"));
         }
-        let acc = self.sums(lv, l, x, m)?;
+        self.sums_into(lv, l, x, m, sc)?;
         let q = self.layer(l);
-        let mut out = vec![0u8; acc.len()];
-        requant(lv, &acc, q.mult, q.shift, &mut out)?;
+        sc.out.clear();
+        sc.out.resize(sc.acc.len(), 0);
+        requant(lv, &sc.acc, q.mult, q.shift, &mut sc.out)?;
         let top = 127i64 << q.shift;
-        for (((y, mk), &a), &u) in y.iter_mut().zip(mask.iter_mut()).zip(&acc).zip(&out) {
+        for (((y, mk), &a), &u) in y.iter_mut().zip(mask.iter_mut()).zip(&sc.acc).zip(&sc.out) {
             let v = i64::from(a) * i64::from(q.mult);
             *mk = v > 0 && v < top;
             *y = f32::from(u) / 127.0;
@@ -220,12 +256,28 @@ impl Quant {
         m: usize,
         z: &mut [f32],
     ) -> Result<(), Error> {
+        let mut sc = QScratch::default();
+        self.logits_with(lv, l, x, m, z, &mut sc)
+    }
+
+    /// Like [`Quant::logits`], reusing `sc` across calls.
+    pub fn logits_with(
+        &self,
+        lv: Level,
+        l: Layer,
+        x: &[f32],
+        m: usize,
+        z: &mut [f32],
+        sc: &mut QScratch,
+    ) -> Result<(), Error> {
         if !logit(l as usize) {
             return Err(Error::Input("a clamped layer has no logit"));
         }
-        let acc = self.sums(lv, l, x, m)?;
+        self.sums_into(lv, l, x, m, sc)?;
         let f = (LN_2 / two(self.layer(l).shift)) as f32;
-        z.iter_mut().zip(&acc).for_each(|(z, &a)| *z = a as f32 * f);
+        z.iter_mut()
+            .zip(&sc.acc)
+            .for_each(|(z, &a)| *z = a as f32 * f);
         Ok(())
     }
 }
@@ -241,8 +293,11 @@ const LAYER_ORDER: [Layer; 6] = [
 ];
 
 /// An activation on the `v / 127` grid back to its `u7`.
+/// Uses `round_ties_even` (hardware `vroundss`, no libc `roundf` call);
+/// identical to `round` for every value on the `0..=127 / 127` grid.
+#[inline(always)]
 fn to_u7(v: f32) -> u8 {
-    (v * 127.0).round().clamp(0.0, 127.0) as u8
+    (v * 127.0).round_ties_even().clamp(0.0, 127.0) as u8
 }
 
 /// `x`'s activations as integers (`v`, not `v / 127`) into `out`: sums of
