@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="a09a" viewBox="0 0 720 418" width="720" height="418" role="img" aria-label="One search sim goes from the root to a child, applies the action being tried, rolls out D more decisions, scores the leaf and comes back to the root. Three ways to come back: copy the state (a fork, 52,332 Callgrind instructions, 7,254 on the hardware counter), undo the line (about 497 per event plus 8,624 to roll back and re-pose), or replay from a checkpoint (cheaper than a 2,273,526-instruction blob round trip under about 193 decisions)."><title>One search sim and three ways back to the root</title><style>.a09a text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.a09a .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.a09a .b{font-weight:600;font-size:13px}.a09a .s{font-weight:600}.a09a .wt{fill:#fff;font-size:12px;font-weight:700}.a09a .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.a09a .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.a09a .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.a09a .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.a09a .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.a09a .ah{fill:var(--svg-muted,#5d6570)}.a09a .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.a09a .ar{fill:#c9432c}.a09a .tr{fill:#c9432c;font-size:11px}.a09a .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.a09a .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a09a .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.a09a .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.a09a .c1{fill:#2f6fd6}.a09a .c2{fill:#1f8a4c}.a09a .c3{fill:#b07d00}.a09a .c4{fill:#c9432c}.a09a .c5{fill:var(--svg-fg,#1c2128)}.a09a .g{fill:var(--svg-muted,#5d6570)}.a09a .a{fill:var(--svg-accent,#0b6e69)}.a09a .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.a09a .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.a09a .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a09a .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.a09a .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.a09a .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.a09a .k3{stroke:#b07d00;stroke-width:2;fill:none}.a09a .k4{stroke:#c9432c;stroke-width:2;fill:none}.a09a .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.a09a .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.a09a .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.a09a .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.a09a .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.a09a .h1{stroke:#2f6fd6}.a09a .h2{stroke:#1f8a4c}.a09a .h3{stroke:#b07d00}.a09a .h4{stroke:#c9432c}.a09a .sm{font-size:10px}.a09a .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.a09a text{fill:#dde2e7}.a09a .mu{fill:#9aa3ad}.a09a .st{fill:#1c2126;stroke:#353c43}.a09a .ok{fill:#15302e;stroke:#5ec4bc}.a09a .lv{fill:#33280f}.a09a .q{fill:#33280f}.a09a .ln{stroke:#9aa3ad}.a09a .ah{fill:#9aa3ad}.a09a .axis{stroke:#353c43}.a09a .sep{stroke:#353c43}.a09a .null{stroke:#9aa3ad}.a09a .ci{stroke:#dde2e7}.a09a .c5{fill:#dde2e7}.a09a .g{fill:#9aa3ad}.a09a .a{fill:#5ec4bc}.a09a .gl{fill:#3a424a}.a09a .wt{fill:#fff}.a09a .pl{stroke:#9aa3ad}.a09a .ch{fill:#14181c;stroke:#353c43}.a09a .dl{stroke:#5ec4bc}.a09a .hol{fill:#14181c}.a09a .t1{fill:#1a2a45}.a09a .t2{fill:#16301f}.a09a .t3{fill:#33280f}.a09a .t4{fill:#3a1d17}.a09a .cl{fill:#9aa3ad}}</style>
+<defs><marker id="a09a-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="a09a-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="0" y="16">One search sim: leave the root, play a line, score it, come back</text>
+<rect class="st" x="0" y="30" width="128" height="50" rx="7"/><text class="b" x="10" y="49">Root</text><text class="mu" x="10" y="65">the real position</text>
+<path class="ln" d="M129 55L147 55" marker-end="url(#a09a-a)"/>
+<rect class="st" x="148" y="30" width="128" height="50" rx="7"/><text class="b" x="158" y="49">Make a child</text><text class="mu" x="158" y="65">a position to change</text>
+<path class="ln" d="M277 55L295 55" marker-end="url(#a09a-a)"/>
+<rect class="st" x="296" y="30" width="128" height="50" rx="7"/><text class="b" x="306" y="49">Apply one action</text><text class="mu" x="306" y="65">the move being tried</text>
+<path class="ln" d="M425 55L443 55" marker-end="url(#a09a-a)"/>
+<rect class="st" x="444" y="30" width="128" height="50" rx="7"/><text class="b" x="454" y="49">Roll out D</text><text class="mu" x="454" y="65">D more decisions</text>
+<path class="ln" d="M573 55L591 55" marker-end="url(#a09a-a)"/>
+<rect class="ok" x="592" y="30" width="128" height="50" rx="7"/><text class="b" x="602" y="49">Leaf</text><text class="mu" x="602" y="65">score it, then go back</text>
+<path class="lr" d="M656 81C656 122 64 122 64 82" marker-end="url(#a09a-r)"/>
+<text class="tr" x="360" y="126" text-anchor="middle">come back to the root: thousands of times per move</text>
+<text class="b" x="0" y="152">Three ways to come back, and what each one pays</text>
+<rect class="st" x="0" y="164" width="720" height="70" rx="7"/>
+<rect class="c2" x="3" y="170" width="5" height="58" rx="2"/>
+<text class="b" x="16" y="184">Copy (fork)</text>
+<text class="mu" x="16" y="202">Copy the state before the line; drop the copy after.</text>
+<text class="mu" x="16" y="220">Fails when the state is large.</text>
+<text class="s" x="400" y="184">Pays: the state's bytes, once.</text>
+<text class="mu" x="400" y="202">52,332 per fork (Callgrind), 7,254 (hardware)</text>
+<rect class="st" x="0" y="242" width="720" height="70" rx="7"/>
+<rect class="c1" x="3" y="248" width="5" height="58" rx="2"/>
+<text class="b" x="16" y="262">Undo (mark and rollback)</text>
+<text class="mu" x="16" y="280">Journal the old bytes of every write; copy them back.</text>
+<text class="mu" x="16" y="298">Fails when the line outgrows the buffer.</text>
+<text class="s" x="400" y="262">Pays: a tax on every write, plus a fixed rollback.</text>
+<text class="mu" x="400" y="280">about 497 per event, plus 8,624 to roll back and re-pose</text>
+<rect class="st" x="0" y="320" width="720" height="70" rx="7"/>
+<rect class="c3" x="3" y="326" width="5" height="58" rx="2"/>
+<text class="b" x="16" y="340">Play out and replay</text>
+<text class="mu" x="16" y="358">Keep a checkpoint and the actions since; re-run them.</text>
+<text class="mu" x="16" y="376">Slow for search; right for checking.</text>
+<text class="s" x="400" y="340">Pays: every decision since the checkpoint.</text>
+<text class="mu" x="400" y="358">beats a 2.27M blob round trip under about 193 decisions</text>
+<rect class="c2" x="0" y="400" width="12" height="12" rx="2"/>
+<text class="mu" x="20" y="410">copy</text>
+<rect class="c1" x="68.4" y="400" width="12" height="12" rx="2"/>
+<text class="mu" x="88.4" y="410">undo</text>
+<rect class="c3" x="136.8" y="400" width="12" height="12" rx="2"/>
+<text class="mu" x="156.8" y="410">replay</text>
+</svg>
