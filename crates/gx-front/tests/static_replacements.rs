@@ -49,7 +49,7 @@ fn prevent_combat() -> Value {
     replacement(
         "Battlefield",
         &damage_event("Combat", SELF, ANY),
-        &[effect(4294967295, &modify(r#""PreventDamage""#))],
+        &[effect(4294967295, &modify(r#"{"PreventDamage":"All"}"#))],
     )
 }
 
@@ -103,7 +103,7 @@ fn every_other_shape_keeps_the_refusal() {
     let a = replacement(
         "Battlefield",
         &damage_event("Any", SELF, ANY),
-        &[effect(4294967295, &modify(r#""PreventDamage""#))],
+        &[effect(4294967295, &modify(r#"{"PreventDamage":"All"}"#))],
     );
     assert_eq!(
         ability::ability(&a),
@@ -120,7 +120,7 @@ fn every_other_shape_keeps_the_refusal() {
     let a = replacement(
         "Battlefield",
         &damage_event("Combat", other, ANY),
-        &[effect(4294967295, &modify(r#""PreventDamage""#))],
+        &[effect(4294967295, &modify(r#"{"PreventDamage":"All"}"#))],
     );
     assert_eq!(refusal(&a), Some("Ability::Replacement".to_owned()));
 
@@ -130,7 +130,7 @@ fn every_other_shape_keeps_the_refusal() {
     let a = replacement(
         "Battlefield",
         &damage_event("Combat", SELF, blocking),
-        &[effect(4294967295, &modify(r#""PreventDamage""#))],
+        &[effect(4294967295, &modify(r#"{"PreventDamage":"All"}"#))],
     );
     assert_eq!(refusal(&a), Some("Ability::Replacement".to_owned()));
 
@@ -139,7 +139,7 @@ fn every_other_shape_keeps_the_refusal() {
         "Battlefield",
         &damage_event("Combat", SELF, ANY),
         &[
-            effect(4294967295, &modify(r#""PreventDamage""#)),
+            effect(4294967295, &modify(r#"{"PreventDamage":"All"}"#)),
             effect(4294967294, &modify(r#""Cancel""#)),
         ],
     );

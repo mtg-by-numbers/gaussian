@@ -2,11 +2,15 @@
 //!
 //! A kind is `Type::Variant` for every enum value met while walking a face's
 //! abilities with the release's frozen schema (oracle-grammar
-//! `schema-235.json`, rebuilt from `schema/history/`). The walk is type-directed, so field names never count
+//! `schema-239.json`, rebuilt from `schema/history/`). The walk is type-directed, so field names never count
 //! as kinds, and free strings and numbers are skipped (they are operands,
 //! and card text is never recorded). A string value of a type the schema
 //! does not hold is vocabulary (`CardType::Creature`, `Color::Green`): a
-//! table entry, not a construct ([`Schema::is_vocabulary`]).
+//! table entry, not a construct ([`Schema::is_vocabulary`]). One kind is
+//! narrower than its variant: a `SubtypeEdit::Add` that names a subtype the
+//! schema's `CreatureType` lacks also counts as `SubtypeEdit::Add[NonCreature]`
+//! (a land, artifact or enchantment type added, CR 205.3g to 205.3i), since
+//! the edit's list is of every subtype and only creature types lower.
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -59,6 +63,20 @@ impl<'a> Schema<'a> {
     /// The kinds of one `ObjectFilter` value, added to `out`.
     pub(crate) fn filter(&self, v: &Value, out: &mut BTreeSet<String>) {
         self.named("ObjectFilter", v, out);
+    }
+
+    /// Whether `v` names a unit variant of the schema's `CreatureType`.
+    fn creature_type(&self, v: &Value) -> bool {
+        let variants = self
+            .types
+            .get("CreatureType")
+            .and_then(|t| t.get("Enum")?.get("variants")?.arr());
+        v.str().is_some_and(|s| {
+            variants.is_some_and(|vs| {
+                vs.iter()
+                    .any(|p| matches!(p.arr(), Some([n, f]) if n.str() == Some(s) && f.str() == Some("Unit")))
+            })
+        })
     }
 
     fn ty(&self, t: &Value, v: &Value, out: &mut BTreeSet<String>) {
@@ -164,6 +182,13 @@ impl<'a> Schema<'a> {
             kind = format!("{kind}[{tag}]");
         }
         out.insert(kind);
+        if (name, var) == ("SubtypeEdit", "Add")
+            && payload
+                .arr()
+                .is_none_or(|xs| !xs.iter().all(|x| self.creature_type(x)))
+        {
+            out.insert("SubtypeEdit::Add[NonCreature]".to_owned());
+        }
         let f = en.get("variants").and_then(Value::arr).and_then(|vs| {
             vs.iter().find_map(|p| match p.arr() {
                 Some([n, f]) if n.str() == Some(var) => Some(f),

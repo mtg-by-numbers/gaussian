@@ -14,7 +14,7 @@ use gx_front::json::{self, Value};
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
 
-/// Minimal schema matching `schema-235.json` for `Ability::Mechanic` faces.
+/// Minimal schema matching `schema-239.json` for `Ability::Mechanic` faces.
 fn mini_schema() -> Value {
     json::parse(
         br#"{

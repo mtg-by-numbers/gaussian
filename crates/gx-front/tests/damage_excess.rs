@@ -1,6 +1,6 @@
-//! A `DealDamageWith` whose rider sends excess damage to the damaged
+//! A `DealDamage` whose rider sends excess damage to the damaged
 //! creature's controller lowers to `Effect::DamageExcess` (CR 120.2, 120.4a);
-//! a plain `DealDamage` keeps `Effect::DamageFrom`, and a rider naming any
+//! one with no rider keeps `Effect::DamageFrom`, and a rider naming any
 //! other object is refused.
 
 gx_alloc::install!();
@@ -68,7 +68,8 @@ fn spell(kind: &str, source: &str, recipients: &str, amount: &str, rider: &str) 
                                         "recipients": {recipients},
                                         "amount": {amount},
                                         "preventable": true,
-                                        "rider": {rider}
+                                        "rider": {rider},
+                                        "additional": []
                                     }}
                                 }}
                             }}
@@ -113,7 +114,7 @@ const CONTROLLER_OF_TARGET_0: &str =
 #[test]
 fn a_rider_lowers_to_damage_excess() {
     let card = spell(
-        "DealDamageWith",
+        "DealDamage",
         TARGET_0,
         TO_TARGET_1,
         POWER_OF_TARGET_0,
@@ -125,6 +126,27 @@ fn a_rider_lowers_to_damage_excess() {
             source: ObjRef::Target(0),
             to: ObjRef::Target(1),
             amount: Num::Expr(Box::new(Expr::Of(Prop::Power, ObjRef::Target(0)))),
+        }]
+    );
+}
+
+/// The source's own damage (CR 120.2) keeps its rider too: the plain
+/// operation's union path never takes a rider.
+#[test]
+fn a_rider_on_the_source_s_own_damage_lowers_to_damage_excess() {
+    let card = spell(
+        "DealDamage",
+        r#"{"kind":"Source"}"#,
+        TO_TARGET_1,
+        r#"{"kind":"Constant","args":3}"#,
+        CONTROLLER_OF_TARGET_1,
+    );
+    assert_eq!(
+        effects(&card),
+        vec![Effect::DamageExcess {
+            source: ObjRef::Source,
+            to: ObjRef::Target(1),
+            amount: Num::Fixed(3),
         }]
     );
 }
@@ -151,7 +173,7 @@ fn a_plain_deal_damage_keeps_damage_from() {
 #[test]
 fn a_rider_on_some_other_object_is_refused() {
     let card = spell(
-        "DealDamageWith",
+        "DealDamage",
         TARGET_0,
         TO_TARGET_1,
         POWER_OF_TARGET_0,
@@ -166,7 +188,7 @@ fn a_rider_on_some_other_object_is_refused() {
 #[test]
 fn a_rider_on_a_non_object_recipient_is_refused() {
     let card = spell(
-        "DealDamageWith",
+        "DealDamage",
         TARGET_0,
         r#"{"kind":"Players","args":{"kind":"All"}}"#,
         POWER_OF_TARGET_0,

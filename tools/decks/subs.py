@@ -104,7 +104,6 @@ REMOVAL_OPS = frozenset((
     "Destroy",
     "Counter",
     "DealDamage",
-    "DealDamageParts",
     "DealDamageFromEach",
     "FightEach",
 ))

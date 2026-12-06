@@ -44,7 +44,7 @@ fn damage(sources: &str, kind: &str, recipients: &str, source_kind: &str) -> Str
 }
 
 /// The body of the release's shield: one `ModifyEvent` `PreventDamage`.
-const PREVENT: &str = r#"{"kind":"Effect","args":{"operation":{"args":{"change":"PreventDamage"},"kind":"ModifyEvent"},"result":4294967294}}"#;
+const PREVENT: &str = r#"{"kind":"Effect","args":{"operation":{"args":{"change":{"PreventDamage":"All"}},"kind":"ModifyEvent"},"result":4294967294}}"#;
 
 /// "Creatures that are not Spiders", as the release writes it.
 const NON_SPIDERS: &str = r#"{"args":[{"args":"Creature","kind":"CardType"},{"args":{"args":"Spider","kind":"Subtype"},"kind":"Not"}],"kind":"AllOf"}"#;
@@ -145,10 +145,13 @@ fn a_body_that_is_not_one_prevention_is_no_shield() {
         // Nothing is changed.
         r#"{"kind":"Effect","args":{"operation":{"args":{"change":"Cancel"},"kind":"ModifyEvent"}}}"#,
         // Two instructions, so the event is not simply prevented.
-        r#"{"kind":"Effect","args":{"operation":{"args":{"change":"PreventDamage"},"kind":"ModifyEvent"}}}"#,
+        r#"{"kind":"Effect","args":{"operation":{"args":{"change":{"PreventDamage":"All"}},"kind":"ModifyEvent"}}}"#,
     ] {
         let body = if body.contains("PreventDamage") {
-            format!("{body},{}", body.replace("PreventDamage", "Cancel"))
+            format!(
+                "{body},{}",
+                body.replace(r#"{"PreventDamage":"All"}"#, r#""Cancel""#)
+            )
         } else {
             body.to_owned()
         };

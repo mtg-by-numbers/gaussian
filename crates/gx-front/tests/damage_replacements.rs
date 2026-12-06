@@ -207,11 +207,16 @@ fn sample(kind: &str, change: &str, extra: &str) -> Value {
 #[test]
 fn every_other_shape_keeps_its_refusal() {
     let others = [
-        sample("Combat", r#""PreventDamage""#, ""),
-        sample("Noncombat", r#""PreventDamage""#, ""),
-        sample("Excess", r#""PreventDamage""#, ""),
+        sample("Combat", r#"{"PreventDamage":"All"}"#, ""),
+        sample("Noncombat", r#"{"PreventDamage":"All"}"#, ""),
+        sample("Excess", r#"{"PreventDamage":"All"}"#, ""),
         sample("Combat", r#""Cancel""#, ""),
-        sample("Combat", r#""PreventDamage""#, r#","unread":1"#),
+        sample(
+            "Combat",
+            r#"{"PreventDamage":{"AllBut":{"kind":"Constant","args":1}}}"#,
+            "",
+        ),
+        sample("Combat", r#"{"PreventDamage":"All"}"#, r#","unread":1"#),
     ];
     for a in &others {
         assert_eq!(

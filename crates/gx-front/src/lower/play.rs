@@ -24,12 +24,7 @@ use gx_ir::play::PlayCards;
 /// nothing else and that has no `group`: every other term at its default
 /// (null, false or empty). `None` is the operation that was `PlayWith`.
 pub(crate) fn plain_terms(a: &Value) -> Option<(&Value, &Value)> {
-    // Schema 235 has no `terms`: the two are the operation's own members.
-    let Some(terms) = a.get("terms") else {
-        let get = |k: &str| a.get(k).unwrap_or(&Value::Null);
-        return Some((get("cost"), get("into_exile")));
-    };
-    let terms = terms.obj()?;
+    let terms = a.get("terms")?.obj()?;
     let inert = |v: &Value| {
         v.is_null() || matches!(v, Value::Bool(false)) || v.arr().is_some_and(<[_]>::is_empty)
     };

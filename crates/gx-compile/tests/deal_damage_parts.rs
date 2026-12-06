@@ -1,5 +1,5 @@
-//! `Operation::DealDamageParts` lowering (CR 120.2, 608.2c): expands a
-//! multi-part damage operation into one `Effect::Damage` per part.
+//! `Operation::DealDamage` with `additional` parts (CR 120.2, 608.2c): a
+//! multi-part damage operation expands into one `Effect::Damage` per part.
 
 gx_alloc::install!();
 
@@ -58,13 +58,15 @@ fn deal_damage_parts_target_and_self_lowers_and_compiles() {
                             "kind": "Effect",
                             "args": {
                                 "operation": {
-                                    "kind": "DealDamageParts",
+                                    "kind": "DealDamage",
                                     "args": {
                                         "source": {"kind": "Source"},
                                         "preventable": true,
-                                        "parts": [
-                                            {"amount": {"kind": "Constant", "args": 3}, "recipients": {"kind": "Targets", "args": 0}},
-                                            {"amount": {"kind": "Constant", "args": 1}, "recipients": {"kind": "Players", "args": {"kind": "One", "args": {"kind": "AbilityController"}}}}
+                                        "amount": {"kind": "Constant", "args": 3},
+                                        "recipients": {"kind": "Targets", "args": 0},
+                                        "rider": null,
+                                        "additional": [
+                                            {"amount": {"kind": "Constant", "args": 1}, "recipients": {"kind": "Players", "args": {"kind": "One", "args": {"kind": "AbilityController"}}}, "rider": null}
                                         ]
                                     }
                                 }
@@ -75,7 +77,7 @@ fn deal_damage_parts_target_and_self_lowers_and_compiles() {
             }]
         }"#,
     );
-    let card = lower::lower(&f).expect("DealDamageParts lowers");
+    let card = lower::lower(&f).expect("the damage parts lower");
     let Ability::Spell(body) = &card.abilities[0] else {
         panic!("expected spell");
     };
@@ -94,7 +96,7 @@ fn deal_damage_parts_target_and_self_lowers_and_compiles() {
             ..
         }
     ));
-    let row = layout::compile(&card, &Subtypes::default()).expect("DealDamageParts compiles");
+    let row = layout::compile(&card, &Subtypes::default()).expect("the damage parts compile");
     assert_eq!(row.targets.len(), 1);
     assert!(!row.ops.is_empty());
 }
@@ -118,28 +120,28 @@ fn deal_damage_parts_objects_and_players_lowers_and_compiles() {
                             "kind": "Effect",
                             "args": {
                                 "operation": {
-                                    "kind": "DealDamageParts",
+                                    "kind": "DealDamage",
                                     "args": {
                                         "source": {"kind": "Source"},
                                         "preventable": true,
-                                        "parts": [
-                                            {
-                                                "amount": {"kind": "Constant", "args": 2},
-                                                "recipients": {
-                                                    "kind": "Objects",
-                                                    "args": {
-                                                        "kind": "Zone",
-                                                        "args": {
-                                                            "scope": {"Shared": "Battlefield"},
-                                                            "kind": "Permanent",
-                                                            "filter": {"kind": "CardType", "args": "Creature"}
-                                                        }
-                                                    }
+                                        "amount": {"kind": "Constant", "args": 2},
+                                        "recipients": {
+                                            "kind": "Objects",
+                                            "args": {
+                                                "kind": "Zone",
+                                                "args": {
+                                                    "scope": {"Shared": "Battlefield"},
+                                                    "kind": "Permanent",
+                                                    "filter": {"kind": "CardType", "args": "Creature"}
                                                 }
-                                            },
+                                            }
+                                        },
+                                        "rider": null,
+                                        "additional": [
                                             {
                                                 "amount": {"kind": "Constant", "args": 1},
-                                                "recipients": {"kind": "Players", "args": {"kind": "OpponentsOf", "args": {"kind": "AbilityController"}}}
+                                                "recipients": {"kind": "Players", "args": {"kind": "OpponentsOf", "args": {"kind": "AbilityController"}}},
+                                                "rider": null
                                             }
                                         ]
                                     }
@@ -151,13 +153,13 @@ fn deal_damage_parts_objects_and_players_lowers_and_compiles() {
             }]
         }"#,
     );
-    let card = lower::lower(&f).expect("DealDamageParts sweep lowers");
-    let row = layout::compile(&card, &Subtypes::default()).expect("DealDamageParts sweep compiles");
+    let card = lower::lower(&f).expect("the sweep parts lower");
+    let row = layout::compile(&card, &Subtypes::default()).expect("the sweep parts compile");
     assert!(!row.ops.is_empty());
 }
 
 #[test]
-fn empty_or_unpreventable_damage_parts_refuses() {
+fn a_rider_on_a_damage_part_refuses() {
     let f = face_rec(
         r#"{
             "characteristics": {
@@ -175,11 +177,18 @@ fn empty_or_unpreventable_damage_parts_refuses() {
                             "kind": "Effect",
                             "args": {
                                 "operation": {
-                                    "kind": "DealDamageParts",
+                                    "kind": "DealDamage",
                                     "args": {
                                         "source": {"kind": "Source"},
                                         "preventable": true,
-                                        "parts": []
+                                        "amount": {"kind": "Constant", "args": 2},
+                                        "recipients": {"kind": "Players", "args": {"kind": "OpponentsOf", "args": {"kind": "AbilityController"}}},
+                                        "rider": null,
+                                        "additional": [{
+                                            "amount": {"kind": "Constant", "args": 1},
+                                            "recipients": {"kind": "Players", "args": {"kind": "One", "args": {"kind": "AbilityController"}}},
+                                            "rider": {"ExcessTo": {"kind": "AbilityController"}}
+                                        }]
                                     }
                                 }
                             }
@@ -189,5 +198,8 @@ fn empty_or_unpreventable_damage_parts_refuses() {
             }]
         }"#,
     );
-    assert!(lower::lower(&f).is_err());
+    assert_eq!(
+        lower::lower(&f).err().as_deref(),
+        Some("shape:damage parts")
+    );
 }

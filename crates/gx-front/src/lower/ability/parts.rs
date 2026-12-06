@@ -10,13 +10,8 @@ fn deal_damage_parts(a: &Value) -> Result<Vec<Effect>, Refusal> {
     if obj_ref(field(a, "source"))? != ObjRef::Source || is_false(a.get("preventable")) {
         return Err(shape("damage source"));
     }
-    // Schema 235 lists every part under `parts`.
-    let (first, rest) = match a.get("parts") {
-        Some(parts) => (None, parts.arr().unwrap_or(&[])),
-        None => (Some(a), field(a, "additional").arr().unwrap_or(&[])),
-    };
-    let parts = first.into_iter().chain(rest);
-    if parts.clone().next().is_none() || parts.clone().any(|p| !null(p.get("rider"))) {
+    let parts = std::iter::once(a).chain(field(a, "additional").arr().unwrap_or(&[]));
+    if parts.clone().any(|p| !null(p.get("rider"))) {
         return Err(shape("damage parts"));
     }
     // A part dealing damage to a union ("3 damage to each of up to two other
@@ -49,7 +44,6 @@ fn deal_damage_parts(a: &Value) -> Result<Vec<Effect>, Refusal> {
 pub fn effects_of(op: &Value) -> Result<Vec<Effect>, Refusal> {
     match kind(op) {
         Some("CreateTokens") => super::super::tokens::effects(args(op)),
-        Some("DealDamageParts") => deal_damage_parts(args(op)),
         Some("DealDamage") if !empty(args(op).get("additional")) => deal_damage_parts(args(op)),
         Some("Keyword") => super::super::tokens::keyword_actions(args(op)),
         _ => unions::expand(op),

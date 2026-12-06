@@ -154,7 +154,7 @@ fn when(condition: &str, then: &[String], other: &[String]) -> String {
     )
 }
 
-const CONTROLS_PLANESWALKER: &str = r#"{"kind":"Controls","args":{"filter":{"kind":"CardType","args":"Planeswalker"},"minimum":1,"player":{"kind":"AbilityController"}}}"#;
+const CONTROLS_PLANESWALKER: &str = r#"{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Battlefield","players":{"kind":"One","args":{"kind":"AbilityController"}}}},"kind":"Permanent","filter":{"kind":"CardType","args":"Planeswalker"}}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":1}}}}}"#;
 
 fn not(c: &str) -> String {
     format!(r#"{{"kind":"Not","args":{c}}}"#)

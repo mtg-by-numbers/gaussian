@@ -22,7 +22,7 @@ const SCOPE_YOUR_CREATURES: &str = r#"{"Objects":{"kind":"Zone","args":{"scope":
 /// A grant of vigilance (layer 6, CR 613.1f).
 const VIGILANCE: &str = r#"{"kind":"GrantKeyword","args":{"kind":"Vigilance"}}"#;
 /// "As long as you control a commander you own" (CR 903.3).
-const COMMANDER_YOU_OWN: &str = r#"{"kind":"Controls","args":{"player":{"kind":"AbilityController"},"filter":{"kind":"AllOf","args":[{"kind":"State","args":"Commander"},{"kind":"OwnedBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}]},"minimum":1}}"#;
+const COMMANDER_YOU_OWN: &str = r#"{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Battlefield","players":{"kind":"One","args":{"kind":"AbilityController"}}}},"kind":"Permanent","filter":{"kind":"AllOf","args":[{"kind":"State","args":"Commander"},{"kind":"OwnedBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}]}}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":1}}}}}"#;
 /// A pump by 1/1 (CR 613.4c).
 const PUMP: &str = r#"{"kind":"Pump","args":{"power":{"kind":"Constant","args":1},"toughness":{"kind":"Constant","args":1}}}"#;
 /// "This creature can't attack" (CR 508.1c).
@@ -169,7 +169,7 @@ fn during_your_turn() {
 #[test]
 fn controls_at_least_one_card_type() {
     let c = fill(
-        r#"{"kind":"Controls","args":{"player":{"kind":"AbilityController"},"filter":{"kind":"AllOf","args":[@TYPE@]},"minimum":3}}"#,
+        r#"{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Battlefield","players":{"kind":"One","args":{"kind":"AbilityController"}}}},"kind":"Permanent","filter":{"kind":"AllOf","args":[@TYPE@]}}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":3}}}}}"#,
         "@TYPE@",
         CREATURE,
     );
@@ -309,7 +309,7 @@ fn life_over_start_refuses_every_other_shape() {
 /// static's own restrictions, not a layer condition.
 #[test]
 fn unless_other_power() {
-    let c = r#"{"kind":"Not","args":{"kind":"Controls","args":{"player":{"kind":"AbilityController"},"filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"Not","args":{"kind":"SameObject","args":{"kind":"Source"}}},{"kind":"Property","args":{"property":"Power","test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":4}}}}}]},"minimum":1}}}"#;
+    let c = r#"{"kind":"Not","args":{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Battlefield","players":{"kind":"One","args":{"kind":"AbilityController"}}}},"kind":"Permanent","filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"Not","args":{"kind":"SameObject","args":{"kind":"Source"}}},{"kind":"Property","args":{"property":"Power","test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":4}}}}}]}}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":1}}}}}}"#;
     let then = fill(
         r#"{"kind":"Static","args":{"kind":"Ordinary","affected":@SCOPE@,"changes":[@A@,@B@]}}"#,
         "@SCOPE@",
@@ -335,7 +335,7 @@ fn another_is_ignored_when_the_source_is_not_of_the_type() {
         ARTIFACT,
     );
     let c = fill(
-        r#"{"kind":"Controls","args":{"player":{"kind":"AbilityController"},"filter":@FILTER@,"minimum":1}}"#,
+        r#"{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Battlefield","players":{"kind":"One","args":{"kind":"AbilityController"}}}},"kind":"Permanent","filter":@FILTER@}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":1}}}}}"#,
         "@FILTER@",
         &filter,
     );
@@ -354,7 +354,7 @@ fn another_keeps_its_exclusion_when_the_source_is_of_the_type() {
         ARTIFACT,
     );
     let c = fill(
-        r#"{"kind":"Controls","args":{"player":{"kind":"AbilityController"},"filter":@FILTER@,"minimum":1}}"#,
+        r#"{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Battlefield","players":{"kind":"One","args":{"kind":"AbilityController"}}}},"kind":"Permanent","filter":@FILTER@}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":1}}}}}"#,
         "@FILTER@",
         &filter,
     );
@@ -477,7 +477,7 @@ fn an_unlisted_condition_refuses_by_its_kind() {
 /// is the gate over that filter, among the permanents its controller controls.
 #[test]
 fn controls_of_another_filter_is_a_gate_over_it() {
-    let c = r#"{"kind":"Controls","args":{"player":{"kind":"AbilityController"},"filter":{"kind":"Subtype","args":"Aura"},"minimum":2}}"#;
+    let c = r#"{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Battlefield","players":{"kind":"One","args":{"kind":"AbilityController"}}}},"kind":"Permanent","filter":{"kind":"Subtype","args":"Aura"}}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":2}}}}}"#;
     let want = Filter::AllOf(vec![
         Filter::Permanent,
         Filter::Subtype("Aura".to_owned()),
@@ -496,7 +496,7 @@ fn controls_of_another_filter_is_a_gate_over_it() {
 /// that part's refusal.
 #[test]
 fn a_gate_over_an_unread_filter_refuses_by_its_part() {
-    let c = r#"{"kind":"Controls","args":{"player":{"kind":"AbilityController"},"filter":{"kind":"NoSuchFilter","args":null},"minimum":1}}"#;
+    let c = r#"{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Battlefield","players":{"kind":"One","args":{"kind":"AbilityController"}}}},"kind":"Permanent","filter":{"kind":"NoSuchFilter","args":null}}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":1}}}}}"#;
     assert!(refused(c).contains("NoSuchFilter"), "{}", refused(c));
 }
 
@@ -512,7 +512,7 @@ fn a_count_without_control_refuses_by_shape() {
 /// block restrictions only.
 #[test]
 fn an_unless_over_another_change_refuses() {
-    let c = r#"{"kind":"Not","args":{"kind":"Controls","args":{"player":{"kind":"AbilityController"},"filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"Not","args":{"kind":"SameObject","args":{"kind":"Source"}}},{"kind":"Property","args":{"property":"Power","test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":4}}}}}]},"minimum":1}}}"#;
+    let c = r#"{"kind":"Not","args":{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Battlefield","players":{"kind":"One","args":{"kind":"AbilityController"}}}},"kind":"Permanent","filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"Not","args":{"kind":"SameObject","args":{"kind":"Source"}}},{"kind":"Property","args":{"property":"Power","test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":4}}}}}]}}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":1}}}}}}"#;
     let v = parse(&wrapped(c, &[ordinary(PUMP)], "[]"));
     assert_eq!(
         ability::ability(&v).expect_err("refused"),
@@ -524,7 +524,7 @@ fn an_unless_over_another_change_refuses() {
 /// (TC1-I363: no silent drops).
 #[test]
 fn an_unread_condition_key_refuses() {
-    let c = r#"{"kind":"Controls","args":{"player":{"kind":"AbilityController"},"filter":{"kind":"CardType","args":"Creature"},"minimum":1,"controller":"Any"}}"#;
+    let c = r#"{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Battlefield","players":{"kind":"One","args":{"kind":"AbilityController"}}}},"kind":"Permanent","filter":{"kind":"CardType","args":"Creature"}}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":1}}},"controller":"Any"}}"#;
     assert_eq!(refused(c), "shape:condition with an unread key: controller");
 }
 
@@ -532,7 +532,7 @@ fn an_unread_condition_key_refuses() {
 /// `Not`'s kind refusal rather than lowering the count it does not read.
 #[test]
 fn an_unless_with_an_unread_key_refuses_by_its_kind() {
-    let c = r#"{"kind":"Not","args":{"kind":"Controls","args":{"player":{"kind":"AbilityController"},"filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"Not","args":{"kind":"SameObject","args":{"kind":"Source"}}},{"kind":"Property","args":{"property":"Power","test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":4}}}}}]},"minimum":1,"controller":"Any"}}}"#;
+    let c = r#"{"kind":"Not","args":{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Battlefield","players":{"kind":"One","args":{"kind":"AbilityController"}}}},"kind":"Permanent","filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"Not","args":{"kind":"SameObject","args":{"kind":"Source"}}},{"kind":"Property","args":{"property":"Power","test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":4}}}}}]}}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":1}}},"controller":"Any"}}}"#;
     assert_eq!(refused(c), "Condition::Not");
 }
 

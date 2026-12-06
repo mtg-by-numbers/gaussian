@@ -87,9 +87,9 @@ const FREE_HAND_MV5: &str = r#"{
             }
         }
     },
-    "cost": "Free",
     "count": {"Exactly": {"kind": "Constant", "args": 1}},
-    "into_exile": false
+    "group": null,
+    "terms": {"cast_filter": null, "condition": null, "cost": "Free", "during": null, "effects": [], "face_down": null, "flash": false, "into_exile": false, "limit": null, "may_look": false, "spend_as": null, "then": null}
 }"#;
 
 fn face_rec(card_json: &str) -> FaceRec {
@@ -149,6 +149,33 @@ fn non_free_cost_refuses() {
         lower::lower(&face_rec(&spell(&body))).err().as_deref(),
         Some("shape:play cards cost")
     );
+}
+
+/// A term beside the cost (the operation that was `PlayWith`) and a set that
+/// is not a hand's stay refused.
+#[test]
+fn another_term_or_zone_refuses() {
+    for (from, to, why) in [
+        (
+            "\"flash\": false",
+            "\"flash\": true",
+            "shape:play cards terms",
+        ),
+        ("\"group\": null", "\"group\": 1", "shape:play cards terms"),
+        (
+            "\"zone\": \"Hand\"",
+            "\"zone\": \"Graveyard\"",
+            "shape:play cards zone",
+        ),
+    ] {
+        let body = FREE_HAND_MV5.replace(from, to);
+        assert_ne!(body, FREE_HAND_MV5, "{from}");
+        assert_eq!(
+            lower::lower(&face_rec(&spell(&body))).err().as_deref(),
+            Some(why),
+            "{from}"
+        );
+    }
 }
 
 #[test]

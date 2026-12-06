@@ -57,10 +57,7 @@ fn changeling(x: &Value) -> Answer<Ability> {
     }
     let ok = statics::scope(x.get("affected")?) == Ok(Scope::This)
         && matches!(x.get("changes").and_then(Value::arr), Some([c])
-            if kind(c) == Some("AllCreatureTypes")
-                || (kind(c) == Some("CreatureTypes")
-                    && args(c).get("mode").and_then(Value::str) == Some("Set")
-                    && args(c).get("types").and_then(Value::str) == Some("All")));
+            if kind(c) == Some("AllCreatureTypes"));
     Some(if ok {
         statics::check_keys(x, &["kind", "affected", "changes"])
             .map(|()| Ability::Keyword(Keyword::Changeling))

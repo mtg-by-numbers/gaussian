@@ -2,8 +2,9 @@
 //! `Compare` for `Condition::Controls`, `Subtypes` edits for the creature type
 //! changes, an amount on `PreventDamage`, a rider and further parts on
 //! `DealDamage`, terms on `PlayCards` and `PlayPermission`). The lowering reads
-//! both until the pin moves: each case is one card's IR as the two releases
-//! write it, named by its shape and Oracle id, and both lower to the same card.
+//! schema 239's alone: each case is one card's IR as the two releases write
+//! it, named by its shape and Oracle id; the old spelling refuses, but for the
+//! one schema 239 only gave null fields.
 
 gx_alloc::install!();
 
@@ -141,12 +142,21 @@ const CASES: &[(&str, &str, &str)] = &[
     ),
 ];
 
+/// The case schema 239 only gave null fields: an absent field reads as null,
+/// so its schema-235 spelling still lowers, to the same card.
+const NULLS_ONLY: &str = "(2ceac1be)";
+
 #[test]
-fn both_spellings_lower_to_the_same_card() {
+fn the_new_spelling_lowers_and_the_old_refuses() {
     for (what, s235, s239) in CASES {
         assert_ne!(s235, s239, "{what}");
         let new = lowered(s239);
         assert!(new.is_ok(), "{what}: {new:?}");
-        assert_eq!(lowered(s235), new, "{what}");
+        let old = lowered(s235);
+        if what.ends_with(NULLS_ONLY) {
+            assert_eq!(old, new, "{what}");
+        } else {
+            assert!(old.is_err(), "{what}: {old:?}");
+        }
     }
 }

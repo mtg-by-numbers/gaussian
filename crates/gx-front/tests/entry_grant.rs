@@ -18,7 +18,7 @@ use gx_front::json::{self, Value};
 use gx_front::lower::{self, ability, enter};
 use gx_front::ogram::FaceRec;
 
-/// Minimal schema matching `schema-235.json` for `Replacement` abilities and
+/// Minimal schema matching `schema-239.json` for `Replacement` abilities and
 /// the filter/expression nodes entry grants use.
 fn mini_schema() -> Value {
     json::parse(

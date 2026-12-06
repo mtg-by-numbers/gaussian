@@ -201,7 +201,7 @@ fn card_type_and_creature_type_changes() {
 
     let add_subtypes = lower_static(
         SCOPE_ATTACHED,
-        r#"{"kind":"CreatureTypes","args":{"mode":"Add","types":{"Listed":["TypeA","TypeB"]}}}"#,
+        r#"{"kind":"Subtypes","args":{"Add":["TypeA","TypeB"]}}"#,
     );
     assert_eq!(
         add_subtypes.changes,
@@ -211,10 +211,7 @@ fn card_type_and_creature_type_changes() {
         })]
     );
 
-    let all_subtypes = lower_static(
-        SCOPE_SELF,
-        r#"{"kind":"CreatureTypes","args":{"mode":"Set","types":"All"}}"#,
-    );
+    let all_subtypes = lower_static(SCOPE_SELF, r#"{"kind":"AllCreatureTypes"}"#);
     assert_eq!(
         all_subtypes.changes,
         vec![cda(CdaChange::CreatureTypes {
@@ -275,13 +272,13 @@ fn base_power_toughness_and_remove_all_abilities() {
 
     let p = lower_static(
         SCOPE_SELF,
-        r#"{"kind":"SetPower","args":{"kind":"Constant","args":4}}"#,
+        r#"{"kind":"SetBasePowerToughness","args":{"power":{"kind":"Constant","args":4},"toughness":null}}"#,
     );
     assert_eq!(p.changes, vec![cda(CdaChange::SetPower(4))]);
 
     let t = lower_static(
         SCOPE_SELF,
-        r#"{"kind":"SetToughness","args":{"kind":"Constant","args":5}}"#,
+        r#"{"kind":"SetBasePowerToughness","args":{"power":null,"toughness":{"kind":"Constant","args":5}}}"#,
     );
     assert_eq!(t.changes, vec![cda(CdaChange::SetToughness(5))]);
 

@@ -58,7 +58,7 @@ mod gate;
 /// `Expr::StartingLife` is read only as the `Add` base of a `Compare` test
 /// ([`starting_bonus`]); it is never a number expression in the IR (CR
 /// 119.1, 103.4).
-pub const KINDS: [&str; 14] = [
+pub const KINDS: [&str; 13] = [
     "Ability::Static",
     "Ability::Conditional",
     "StaticKind::Ordinary",
@@ -68,7 +68,6 @@ pub const KINDS: [&str; 14] = [
     "Change::GrantAbility",
     "Change::SetController",
     "Condition::ObjectMatches",
-    "Condition::Controls",
     "Condition::PlayerIsActive",
     "Condition::Compare",
     "Condition::Not",
@@ -447,9 +446,6 @@ fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> {
     // "As long as you control ...", a count of one card type or a commander
     // you own.
     if let Some(v) = super::flow::controls(c) {
-        if kind(c) == Some("Controls") {
-            cond_keys(a, &["player", "filter", "minimum"])?;
-        }
         return controls(&v);
     }
     match kind(c) {
@@ -697,9 +693,7 @@ fn life_at_least(a: &Value, n: u8) -> Result<StaticCond, Refusal> {
 /// when `c` is that "controls" reading (CR 508.1c, 509.1b).
 fn other_power(c: &Value) -> Option<u8> {
     let v = super::flow::controls(c)?;
-    let unread =
-        kind(c) == Some("Controls") && !keys_are(args(c), &["player", "filter", "minimum"]);
-    if unread || kind(v.player) != Some("AbilityController") || v.minimum != 1 {
+    if kind(v.player) != Some("AbilityController") || v.minimum != 1 {
         return None;
     }
     let mut creature = false;

@@ -207,7 +207,7 @@ class TestSubs(unittest.TestCase):
             "other",
         )
         # Removal ops
-        for op in ("Destroy", "Counter", "DealDamage", "DealDamageParts", "DealDamageFromEach", "FightEach"):
+        for op in ("Destroy", "Counter", "DealDamage", "DealDamageFromEach", "FightEach"):
             self.assertEqual(
                 role_of("Instant", [{"args": {"operation": {"kind": op, "args": {}}}}]),
                 "removal",

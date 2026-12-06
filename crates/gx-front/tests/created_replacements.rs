@@ -116,7 +116,7 @@ fn the_prevention_spell_lowers() {
 const TARGET: &str =
     r#"{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"SameObject"}"#;
 const EXILE: &str = r#"{"args":{"change":{"SetDestination":"Exile"}},"kind":"ModifyEvent"}"#;
-const PREVENT: &str = r#"{"args":{"change":"PreventDamage"},"kind":"ModifyEvent"}"#;
+const PREVENT: &str = r#"{"args":{"change":{"PreventDamage":"All"}},"kind":"ModifyEvent"}"#;
 
 fn body(op: &str) -> String {
     format!(

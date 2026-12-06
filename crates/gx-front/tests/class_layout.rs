@@ -14,7 +14,7 @@ use gx_front::json::{self, Value};
 use gx_front::lower::{self, ClassLevel};
 use gx_front::ogram::FaceRec;
 
-/// Minimal schema matching `schema-235.json` for Class faces, triggers,
+/// Minimal schema matching `schema-239.json` for Class faces, triggers,
 /// static abilities and costs.
 fn mini_schema() -> Value {
     json::parse(

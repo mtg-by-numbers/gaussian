@@ -26,8 +26,7 @@ const DRAW: &str = r#"{"kind":"Effect","args":{"operation":{"kind":"Draw","args"
     "amount":{"kind":"Constant","args":1},
     "players":{"kind":"One","args":{"kind":"AbilityController"}}}},"result":0}}"#;
 
-const CONTROLS: &str = r#"{"kind":"Controls","args":{"filter":{"kind":"CardType","args":"Creature"},
-    "minimum":2,"player":{"kind":"AbilityController"}}}"#;
+const CONTROLS: &str = r#"{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Battlefield","players":{"kind":"One","args":{"kind":"AbilityController"}}}},"kind":"Permanent","filter":{"kind":"CardType","args":"Creature"}}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":2}}}}}"#;
 
 fn creatures_you_control() -> Num {
     Num::Count(Box::new(ObjSet::Zone {
@@ -47,7 +46,6 @@ fn flow_registers_its_kinds() {
         "Instruction::If",
         "Instruction::Optional",
         "Condition::Compare",
-        "Condition::Controls",
         "Condition::ObjectMatches",
         "Condition::Not",
         "Condition::AllOf",
@@ -60,7 +58,7 @@ fn flow_registers_its_kinds() {
     ] {
         assert!(flow::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(flow::VERSION, "flow/5");
+    assert_eq!(flow::VERSION, "flow/6");
 }
 
 /// CR 608.2c: "if you control two or more creatures, draw a card" with no

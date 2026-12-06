@@ -40,9 +40,9 @@ const HIDDEN_CARD: &str = r#"{
             }
         }
     },
-    "cost": "Free",
     "count": {"Exactly": {"kind": "Constant", "args": 1}},
-    "into_exile": false
+    "group": null,
+    "terms": {"cast_filter": null, "condition": null, "cost": "Free", "during": null, "effects": [], "face_down": null, "flash": false, "into_exile": false, "limit": null, "may_look": false, "spend_as": null, "then": null}
 }"#;
 
 /// A land with Hideaway 4 and the activated ability that plays the hidden

@@ -30,7 +30,6 @@ pub const KINDS: &[&str] = &[
     "Instruction::Optional",
     "Instruction::ChooseOne",
     "Condition::Compare",
-    "Condition::Controls",
     "Condition::ObjectMatches",
     "Condition::Not",
     "Condition::AllOf",
@@ -43,7 +42,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "flow/5";
+pub const VERSION: &str = "flow/6";
 
 std::thread_local! {
     /// The kicker costs of the face being lowered, in card order (CR
@@ -274,15 +273,6 @@ pub(crate) struct Controls<'a> {
 /// so each place that read `Controls` lowers it as before; every other
 /// `Compare` is `None`, the number comparison it always was.
 pub(crate) fn controls(c: &Value) -> Option<Controls<'_>> {
-    // Schema 235's own kind, read until the pin moves. A minimum that is no
-    // number is out of every reader's range, as it was.
-    if kind(c) == Some("Controls") {
-        return Some(Controls {
-            player: field(args(c), "player"),
-            filter: field(args(c), "filter"),
-            minimum: field(args(c), "minimum").int().unwrap_or(i64::MIN),
-        });
-    }
     let exact = |v: &Value, keys: &[&str]| {
         v.obj().is_some_and(|m| {
             m.len() == keys.len() && m.iter().all(|(k, _)| keys.contains(&k.as_str()))

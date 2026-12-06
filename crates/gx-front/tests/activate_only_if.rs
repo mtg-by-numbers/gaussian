@@ -43,10 +43,7 @@ fn limits(condition: &str) -> Limits {
 /// `Controls` with a power atom, the controller leaf the engine adds.
 #[test]
 fn a_controls_condition_lowers_to_its_count_and_filter() {
-    let c = r#"{"kind":"Controls","args":{"filter":{"kind":"AllOf","args":[
-        {"kind":"CardType","args":"Creature"},
-        {"kind":"Property","args":{"property":"Power","test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":4}}}}}
-    ]},"minimum":1,"player":{"kind":"AbilityController"}}}"#;
+    let c = r#"{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Battlefield","players":{"kind":"One","args":{"kind":"AbilityController"}}}},"kind":"Permanent","filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"Property","args":{"property":"Power","test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":4}}}}}]}}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":1}}}}}"#;
     let want = ActCond::Controls {
         n: 1,
         filter: Filter::AllOf(vec![
@@ -80,12 +77,12 @@ fn an_unsupported_condition_refuses() {
     for c in [
         r#"{"kind":"YourTurn"}"#,
         // Not the ability's controller.
-        r#"{"kind":"Controls","args":{"filter":{"kind":"CardType","args":"Creature"},"minimum":1,"player":{"kind":"One","args":{"kind":"You"}}}}"#,
+        r#"{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Battlefield","players":{"kind":"One","args":{"kind":"One","args":{"kind":"You"}}}}},"kind":"Permanent","filter":{"kind":"CardType","args":"Creature"}}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":1}}}}}"#,
         // Out of the 1..=255 range.
-        r#"{"kind":"Controls","args":{"filter":{"kind":"CardType","args":"Creature"},"minimum":0,"player":{"kind":"AbilityController"}}}"#,
-        r#"{"kind":"Controls","args":{"filter":{"kind":"CardType","args":"Creature"},"minimum":300,"player":{"kind":"AbilityController"}}}"#,
+        r#"{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Battlefield","players":{"kind":"One","args":{"kind":"AbilityController"}}}},"kind":"Permanent","filter":{"kind":"CardType","args":"Creature"}}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":0}}}}}"#,
+        r#"{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Battlefield","players":{"kind":"One","args":{"kind":"AbilityController"}}}},"kind":"Permanent","filter":{"kind":"CardType","args":"Creature"}}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":300}}}}}"#,
         // A leaf the leg does not test.
-        r#"{"kind":"Controls","args":{"filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"Tapped"}]},"minimum":1,"player":{"kind":"AbilityController"}}}"#,
+        r#"{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Battlefield","players":{"kind":"One","args":{"kind":"AbilityController"}}}},"kind":"Permanent","filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"Tapped"}]}}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":1}}}}}"#,
     ] {
         assert_eq!(
             lower(c).map(|a| format!("{a:?}")),
