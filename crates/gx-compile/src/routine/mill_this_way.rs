@@ -6,7 +6,9 @@
 //! | `Mill(One(p), n)` effect `i` that a later `MovedWhere(i, f)` reads | `TAKE_TOP sN, seat, n`; `MOVE_SET sN, #(graveyard, in library order), #5`: one batch with cause mill, the top card first as `MILL` does, and `sN` then holds the cards that reached the graveyard | 701.17a, 400.7j |
 //! | `Count(MovedWhere(i, f))` after it | `LOAD rA, #0`; `FOR_EACH_IN rO, sN, #end`; `TEST rT, #(graveyard and f), rO`; `ADD rA, rA, rT`; `NEXT`; the count is `rA` (a milled card a replacement sent elsewhere is not in the graveyard and is not counted) | 608.2c, 400.7j, 701.17a |
 //!
-//! `MovedWhere` anywhere but a count, a mill of several players, one in a
+//! | `ChooseCards { set: MovedWhere(i, f), to }` after it | `CHOOSE_HAND sN, #f, rK` with the set bit of the count word (candidates: the milled cards in the chooser's graveyard that pass `f`; the picks replace `sN`); `MOVE_SET sN, #zone, #cause` (`put_from_hand::cards`) | 608.2c, 608.2d, 701.17a |
+//!
+//! `MovedWhere` anywhere but a count or a choice by the controller of cards they milled, a mill of several players, one in a
 //! batch, and a count of a mill that left no set register refuse
 //! `compile:this way set`: limitations of this compile, not rules.
 //!
@@ -14,7 +16,7 @@
 
 use super::{Compiled, Text, amount, filter_ref, player, sacrifice};
 use crate::filter::Refusal;
-use gx_ir::filter::{Filter, PlayerSet, Zone};
+use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Zone};
 use gx_ir::value::Value;
 
 /// `MOVE_SET`'s zone operand: the graveyard (3), cards moved in library order
@@ -57,6 +59,9 @@ pub(super) fn emit(
     t.lines
         .push(format!("MOVE_SET s{reg}, #{GRAVEYARD_IN_ORDER}, #{MILL}"));
     sacrifice::record_this_way(t);
+    if *who == PlayerRef::You {
+        t.this_way.note_yours();
+    }
     Ok(reg)
 }
 

@@ -99,6 +99,10 @@ group! {
     /// A real card's "for each creature card milled this way" counts every
     /// card the mill took, whatever its type (wrong, CR 608.2c, 400.7j).
     MilledCountIgnoresFilter,
+    /// A real card's "a permanent card from among the cards milled this way"
+    /// offers every permanent card in the graveyard, not only the milled ones
+    /// (wrong, CR 608.2c).
+    MilledChoiceAnyCard,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -254,6 +258,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-spell-untaps-no-more-lands-than-it-names"],
     ),
     (
+        M::MilledChoiceAnyCard,
+        &["701.17a"],
+        &["a-real-spell-offers-only-the-cards-it-milled"],
+    ),
+    (
         M::MilledCountIgnoresFilter,
         &["701.17a"],
         &[
@@ -299,6 +308,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ChosenUpToOne, "gx-compile::routine::chosen"),
     (M::CdaPowerCountSetsToughness, "gx-compile::cda"),
     (M::MilledCountIgnoresFilter, "gx-compile::routine::mill_this_way"),
+    (M::MilledChoiceAnyCard, "gx-compile::routine::put_from_hand"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -334,5 +344,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::ChosenUpToOne => "chosen-up-to-one",
         M::CdaPowerCountSetsToughness => "cda-power-count-sets-toughness",
         M::MilledCountIgnoresFilter => "milled-count-ignores-filter",
+        M::MilledChoiceAnyCard => "milled-choice-any-card",
     }
 }

@@ -108,6 +108,7 @@ gx_tests(
         "split_mechs",
         "sweep_m1l_21",
         "this_way",
+        "this_way_choose",
         "this_way_mill",
         "transform",
         "two_faced",

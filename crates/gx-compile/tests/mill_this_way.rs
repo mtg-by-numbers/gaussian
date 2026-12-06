@@ -5,7 +5,7 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::{self, assemble_text};
-use gx_ir::effect::{Body, Counter, Effect};
+use gx_ir::effect::{Body, ChooseCards, Counter, Destination, Effect};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::value::Value;
 
@@ -82,6 +82,55 @@ fn the_unbuilt_shapes_refuse() {
             mill(PlayerSet::One(PlayerRef::You)),
             Effect::Destroy(ObjSet::MovedWhere(0, Box::new(Filter::Any))),
         ]),
+    ] {
+        assert_eq!(e.expect_err("refuses"), "compile:this way set");
+    }
+}
+
+/// `ChooseCards` of the cards effect 0 milled, to the hand.
+fn choose_milled(player: PlayerRef) -> Effect {
+    Effect::ChooseCards(Box::new(ChooseCards {
+        player,
+        set: ObjSet::MovedWhere(0, Box::new(Filter::Type(CardType::Creature))),
+        n: 1,
+        upto: false,
+        to: Some(Destination::Hand),
+        tapped: false,
+    }))
+}
+
+/// CR 608.2c, 608.2d: the choice reads the milled set, with the set bit of its
+/// count word, and the pick moves to the hand.
+#[test]
+fn a_milled_choice_reads_the_set_register() {
+    let got = compile(vec![
+        mill(PlayerSet::One(PlayerRef::You)),
+        choose_milled(PlayerRef::You),
+    ])
+    .expect("compiles");
+    let text = format!("{:?}", got.ops);
+    let choose = assemble_text("CHOOSE_HAND r0, #0, r0").expect("assembles")[0].code();
+    let k = codes(&got);
+    assert!(k.contains(&choose), "{k:?}");
+    assert!(
+        text.contains("c: 49408"),
+        "the set bit of the count word: {text}"
+    );
+}
+
+/// A choice by another player, of another player's mill, or over no mill refuses.
+#[test]
+fn a_milled_choice_by_anyone_else_refuses() {
+    for e in [
+        compile(vec![
+            mill(PlayerSet::One(PlayerRef::You)),
+            choose_milled(PlayerRef::Target(0)),
+        ]),
+        compile(vec![
+            mill(PlayerSet::One(PlayerRef::Target(0))),
+            choose_milled(PlayerRef::You),
+        ]),
+        compile(vec![choose_milled(PlayerRef::You)]),
     ] {
         assert_eq!(e.expect_err("refuses"), "compile:this way set");
     }

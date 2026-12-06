@@ -7,6 +7,7 @@
 //! | `ChooseObjects { player: you, objects: your-hand Card set, count: AsManyAsCan 1 }` then `Move { Selected(r) -> Battlefield[tapped] (you control) }` | `Effect::PutFromHand { filter, upto: 1, tapped }` |
 //! | `CreateTokens` (one token, result `r`), `ChooseObjects { player: you, objects: Created(r), count: AsManyAsCan 1 }`, `Attach { attachments: One(Source), host: Result(choice) }` | `Effect::CreateTokenAndAttach` (CR 701.3a, 111.1) |
 //! | `ChooseObjects { player: p, objects: p's hand or graveyard Card set, count: AsManyAsCan\|Exactly\|UpTo n }` then `Move { Selected(r) -> a zone \| Battlefield[tapped] (you control, p is you) }` (any other pair over cards) | `Effect::ChooseCards { player: p, set, n, upto, to, tapped }` (CR 608.2d, 400.3, 609.3) |
+//! | `ChooseObjects { player: you, objects: Matching { filter, Transition { After, r } }, count }` then `Move { Selected(r) -> OwnersHand }` ("a creature card from among the cards milled this way") | `Effect::ChooseCards { player: You, set: MovedWhere(i, filter), n, upto, to: Some(Hand) }` (CR 608.2c, 608.2d, 701.17a) |
 //! | `ChooseObjects { player: you, objects: battlefield Permanent set, count: UpTo n }` then `SetTapped { Selected(r), tapped: false }` | `Effect::Untap(ObjSet::ChosenUpTo { player: You, set, n })` (CR 608.2d, 609.3, 701.26b) |
 //!
 //! Two more shapes ride the same hooks, each accepted by [`exempt`] only where
@@ -114,6 +115,11 @@ fn players_cards(objects: &Value) -> bool {
         )
 }
 
+/// Whether `objects` is a `Matching` over an earlier instruction's result.
+fn milled(objects: &Value) -> bool {
+    kind(objects) == Some("Matching") && kind(field(args(objects), "objects")) == Some("Transition")
+}
+
 /// Whether `objects` is a `Zone` set with the `Shared` scope `zone`.
 fn shared_zone(objects: &Value, zone: &str) -> bool {
     kind(objects) == Some("Zone")
@@ -195,6 +201,22 @@ fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
     // CR 608.2d, 400.3: cards a player chooses from their own hand or
     // graveyard go anywhere `ability::destination` lowers, or onto the
     // battlefield under the controller's control.
+    // CR 608.2c, 701.17a: "a creature card from among the cards milled this
+    // way" is the controller's pick of an earlier instruction's cards, put
+    // into their hand.
+    if you && milled(objects) {
+        let hand = dest.get("OwnersHand");
+        if hand.is_none_or(|h| !empty(h.get("counters")) || !empty(h.get("states"))) {
+            return None;
+        }
+        return Some(Pair {
+            objects,
+            player,
+            count,
+            cards: true,
+            to: To::Zone(dest),
+        });
+    }
     if players_cards(objects) && !(you && one && players_hand(objects)) {
         let to = match plain_arrival(dest) {
             Some(tapped) if you => To::Battlefield { tapped },
@@ -404,14 +426,15 @@ pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
 fn cards(p: &Pair<'_>) -> Result<Effect, Refusal> {
     let player = player_ref(p.player)?;
     let set = set(p.objects)?;
-    let own = matches!(
-        &set,
+    let own = match &set {
         ObjSet::Zone {
             zone: Zone::Hand | Zone::Graveyard,
             players: Some(PlayerSet::One(q)),
             ..
-        } if *q == player
-    );
+        } => *q == player,
+        ObjSet::MovedWhere(..) => player == PlayerRef::You,
+        _ => false,
+    };
     if !own {
         return Err(shape("choose cards set"));
     }
