@@ -35,32 +35,7 @@ cast, resumes with no Rust call stack to rebuild. Terms:
 
 ### Context
 
-```mermaid
-flowchart LR
-  seat([seat]) -->|"apply(i)"| ctl
-  subgraph core[gx-core]
-    ctl["control:<br/>frame dispatch"] --> ex["exec:<br/>routines"]
-    ctl --> lg["legal:<br/>enumerate actions"]
-  end
-  subgraph state[gx-state]
-    em["emit"]
-    jr[("journal<br/>undo mark")]
-    st[("store:<br/>control area")]
-  end
-  subgraph view[gx-view]
-    cc[("cast_cand")]
-    mp[("mana_potential")]
-    sb[("sba_cand")]
-  end
-  sc[("Scratch:<br/>legal list")]
-  ctl -->|frame events| em
-  ex -->|"act, then emit"| em
-  em --> st & jr
-  lg --> cc & mp
-  ctl --> sb
-  lg --> sc
-  ctl -->|decision| seat
-```
+![How apply reaches control, exec, legal, emit, the journal, the store and the views.](img/04-control-map.svg)
 
 `control` writes frames only through `emit` with 03's frame events; no
 replacement applies to them, so it skips `act` ([D4](00-decisions.md)).
@@ -69,35 +44,7 @@ caller's `Scratch` ([D2](00-decisions.md)).
 
 ### The frame state machine
 
-```mermaid
-stateDiagram-v2
-  [*] --> Game
-  Game --> Turn: mulligans done
-  Turn --> Step: next plan entry
-  Step --> Step: no-priority step
-  Step --> PreP: begin actions done
-  state PreP {
-    [*] --> Sba
-    Sba --> TriggerOrder: nothing left
-    TriggerOrder --> Sba: trigger put
-    TriggerOrder --> [*]: none pending
-  }
-  PreP --> Priority
-  Priority --> Cast: cast
-  Priority --> Activate: activate
-  Priority --> Priority: special action
-  Cast --> PreP: committed
-  Activate --> PreP: committed
-  Cast --> Priority: rolled back
-  Priority --> Resolve: all passed, stack
-  Resolve --> Cast: CAST op
-  Cast --> Resolve: committed or rolled back
-  Resolve --> PreP: resolved
-  Priority --> Step: all passed, empty
-  Step --> Turn: last step
-  Turn --> Turn: next turn
-  Turn --> Game: game over
-```
+![Frame state machine from Game through Turn, Step, PreP, Priority, Cast, Activate and Resolve.](img/04-frame-states.svg)
 
 A game starts with mulligans (CR 103) and walks the turn plan (500.1); untap
 and most cleanup steps have no priority (500.3, 502.4, 514.3). CR 117.5's
@@ -112,21 +59,7 @@ decisions; the others run to completion or push one of these.
 
 ### Flow
 
-```mermaid
-flowchart TB
-  A(["apply(i)"]) --> T{"Scratch list<br/>tag matches?"}
-  T -->|yes| L[("Scratch:<br/>legal list")]
-  T -->|no| N["legal::nth<br/>re-enumerate"]
-  L --> R["resume<br/>posing frame"]
-  N --> R
-  R --> D["dispatch<br/>top frame"]
-  D --> EV[("events<br/>via emit")]
-  D --> Q{"needs a<br/>decision?"}
-  Q -->|no| D
-  Q -->|yes| E["enumerate legal<br/>into Scratch"]
-  E --> SD["emit<br/>SetDecision"]
-  SD --> O(["return to seat"])
-```
+![apply(i): reuse or re-enumerate the legal list, resume the posing frame, dispatch until a decision is needed.](img/04-apply-flow.svg)
 
 `step()` is the loop from `dispatch` to `return`. At each decision `legal`
 enumerates once, because the decision's count is needed anyway, and keeps the
@@ -214,16 +147,7 @@ enumerated from). The cost is a copy of `count` codes per mark; it touches the
 suspends at the next op, and a `LIBRARY` `Choose` frame above it asks the searcher; the picks land in `s0`,
 where the put and the shuffle that follow read them.
 
-```mermaid
-flowchart TB
-  R["Resolve frame<br/>runs the routine"] --> S["SEARCH: counts in rK,<br/>filter, searcher"]
-  S -->|"ExecError::Choose<br/>kind LIBRARY"| P["suspend at the next op,<br/>push Choose frame"]
-  P --> C[("Choose frame:<br/>picks and candidates")]
-  C --> D{"searcher answers:<br/>CHOOSE slot or DONE"}
-  D -->|"picks, whole"| T[("Resolve s0<br/>put_set")]:::key
-  T --> F["FOR_EACH_IN s0:<br/>PUT_ONTO_BATTLEFIELD<br/>tapped, one batch"]
-  F --> H["SHUFFLE:<br/>always, even with nothing found"]:::key
-```
+![SEARCH suspends into a Choose frame, puts the picks into a set, puts them onto the battlefield and always shuffles.](img/04-search-flow.svg)
 
 **A scry inside a resolution** (CR 701.22a, 701.25a): `SCRY` or `SURVEIL` looks at the top cards
 (`LookAt`, for the scrying seat only), then asks again and again through the same `LIBRARY` kind, restarting
