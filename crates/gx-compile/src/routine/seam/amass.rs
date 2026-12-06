@@ -1,0 +1,84 @@
+//! `gx-compile::routine::seam::amass`: the choose-and-grow half of amass (CR
+//! 701.47a).
+//!
+//! | IR | Ops | CR |
+//! |---|---|---|
+//! | `Effect::Amass { subtype, n }` | `COUNT rN, #army`; `LE rN, rN, #1`; `JUMP_IF rN, #one`; `CHOOSE_OBJ r0, #army, ctx.controller`; `JUMP #grow`; one: `SET_OP s0, s0, #0`; `FOR_EACH_OBJ rO, #army, #grow`; `SET_ADD s0, rO, #0`; `NEXT #..`; grow: `FOR_EACH_IN rO, s0, #end`; `ADD_COUNTERS rO, #PLUS_ONE, n`; `ADD_EFFECT #part, rO, #INDEFINITE`; `NEXT #grow` | 701.47a, 608.2d |
+//!
+//! `#army` is an Army creature the controller controls on the battlefield.
+//! With two or more, the controller chooses one (CR 608.2d). With one, it
+//! is taken with no question, and with none (the token could not be made)
+//! the routine does nothing. The chosen Army gets the counters, then one
+//! indefinite layer-4 effect adds `subtype` to it (CR 613.1d, 611.2a). That
+//! effect's part is `crate::effects::table_with`'s entry for this
+//! instruction, the same slot a continuous effect would take. Adding a
+//! subtype it already has changes nothing. The 0/0 token is made by the
+//! `Effect::If` the lowering puts before this instruction.
+//!
+//! Refusals: `compile:registers`, `routine::amount`'s refusals for `n`.
+
+use super::super::{Compiled, Text, amount, counter::PLUS_ONE, filter_ref};
+use crate::effects::{INDEFINITE, next_part};
+use crate::filter::Refusal;
+use gx_ir::filter::{CardType, Filter, Relation};
+use gx_ir::value::Value;
+
+/// An Army creature its controller controls (CR 701.47a).
+pub(crate) fn army() -> Filter {
+    Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Subtype("Army".to_owned()),
+        Filter::Controller(Relation::You),
+    ])
+}
+
+/// Compiles `Effect::Amass { n, .. }` into `t`; the subtype rides the
+/// effect's part.
+pub(in crate::routine) fn line(
+    n: &Value,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let part = next_part(t)?;
+    let f = filter_ref(c, &army(), t.st)?;
+    let n = amount(n, c, t)?;
+    let (k, o) = (t.reg()?, t.reg()?);
+    t.lines.push(format!("COUNT r{k}, {f}"));
+    t.lines.push(format!("LE r{k}, r{k}, #1"));
+    let to_one = t.lines.len();
+    t.lines.push(String::new());
+    t.lines.push(format!("CHOOSE_OBJ r0, {f}, ctx.controller"));
+    let to_grow = t.lines.len();
+    t.lines.push(String::new());
+    let one = t.lines.len();
+    t.lines.push("SET_OP s0, s0, #0".into());
+    let head = t.lines.len();
+    t.lines.push(String::new());
+    t.lines.push(format!("SET_ADD s0, r{o}, #0"));
+    t.lines.push(format!("NEXT #{head}"));
+    let grow = t.lines.len();
+    t.lines.push(String::new());
+    // Scoped wrong compile (CR 701.47a): the chosen Army gets no counters.
+    if !crate::toggle::on("amass-counters-dropped") {
+        t.lines.push(format!("ADD_COUNTERS r{o}, #{PLUS_ONE}, {n}"));
+    }
+    // Scoped wrong compile (CR 701.47a): the Army does not become the
+    // subtype. The table keeps its part, so later parts keep their slots.
+    if !crate::toggle::on("amass-type-not-added") {
+        t.lines
+            .push(format!("ADD_EFFECT #{part}, r{o}, #{INDEFINITE}"));
+    }
+    t.lines.push(format!("NEXT #{grow}"));
+    let end = t.lines.len();
+    for (at, l) in [
+        (to_one, format!("JUMP_IF r{k}, #{one}")),
+        (to_grow, format!("JUMP #{grow}")),
+        (head, format!("FOR_EACH_OBJ r{o}, {f}, #{grow}")),
+        (grow, format!("FOR_EACH_IN r{o}, s0, #{end}")),
+    ] {
+        if let Some(x) = t.lines.get_mut(at) {
+            *x = l;
+        }
+    }
+    Ok(())
+}
