@@ -1,0 +1,35 @@
+# A player who loses the game triggers a "whenever a player loses the game"
+# watcher whatever the reason (CR 603.9): p2's life
+# total below 0 makes p2 lose at the next state-based check, and p1's watcher
+# triggers once, after which its trigger gains 1 life.
+scenario a-player-losing-on-life-triggers-a-loses-the-game-watcher
+cites 603.9
+source cr-rule 603.9
+seats 4
+format duel
+tag trigger multiplayer sba
+def "Grave Chime" enchantment triggered player-loses "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Grave Chime"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_LIFE p2 25
+
+[expect]
+alive p2
+events TriggerPend 0
+
+[actions]
+p1 pass
+
+[expect]
+lost p2
+events TriggerPend 1
+count p1 stack 1

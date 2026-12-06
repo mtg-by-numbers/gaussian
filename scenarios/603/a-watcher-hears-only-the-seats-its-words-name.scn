@@ -1,0 +1,43 @@
+# A "when you lose the game" watcher hears only its own controller leaving the
+# game (CR 603.9): p1's watcher does not trigger when p2 loses, while a
+# "whenever a player loses the game" watcher of p1 does.
+scenario a-watcher-hears-only-the-seats-its-words-name
+cites 603.9
+source cr-rule 603.9
+seats 4
+format duel
+tag trigger multiplayer leave
+def "Mourning Bell" enchantment triggered you-lose "GAIN_LIFE ctx.controller, #3; RET"
+def "Grave Chime" enchantment triggered player-loses "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Mourning Bell"
+card p1 battlefield "Grave Chime"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_LIFE p2 25
+
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 pass
+
+[expect]
+lost p2
+events TriggerPend 1
+count p1 stack 1
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 21

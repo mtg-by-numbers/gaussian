@@ -44,6 +44,21 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
         name: "cycle",
         on: |_| (On::Discard, seat::YOU),
     },
+    // "Whenever a player loses the game" (CR 603.9, 603.10f).
+    TriggerWord {
+        name: "player-loses",
+        on: |_| (On::PlayerLoses, seat::ANY),
+    },
+    // "When you lose the game" (CR 603.9, 603.10f).
+    TriggerWord {
+        name: "you-lose",
+        on: |_| (On::PlayerLoses, seat::YOU),
+    },
+    // "Whenever a permanent phases out" (CR 603.10b); `this`/filter select the object.
+    TriggerWord {
+        name: "phases-out",
+        on: |_| (On::PhasesOut, seat::ANY),
+    },
     // "Whenever a spell you cast is countered" (CR 701.6a, 603.10e).
     TriggerWord {
         name: "countered",

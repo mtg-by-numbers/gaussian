@@ -66,6 +66,7 @@ fn names_object(ev: &Event) -> bool {
                 | K::TurnFaceUp
                 | K::Unattach
                 | K::Attach
+                | K::PhaseOut
         )
     )
 }

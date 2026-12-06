@@ -1,0 +1,43 @@
+# A "whenever a permanent phases out" watcher hears each permanent that phases
+# out (CR 603.10b) and not one that phases in again: p2's creature phases out
+# and the watcher triggers once; when it phases in, nothing more triggers.
+scenario a-phases-out-watcher-hears-another-permanent-but-not-its-return
+cites 603.10b
+source cr-rule 603.10b
+seats 2
+format duel
+tag trigger status
+def "Veil Watch" enchantment triggered phases-out "GAIN_LIFE ctx.controller, #1; RET"
+def "Field Ox" creature 2/2
+
+[setup]
+card p1 battlefield "Veil Watch"
+card p2 battlefield "Field Ox" as @ox
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PHASE_OUT @ox
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+
+[expect]
+phased-out @ox
+events TriggerPend 1
+count p1 stack 1
+
+[actions]
+p2 pass
+p1 pass
+p1 op PHASE_IN @ox
+
+[expect]
+life p1 21
+phased-in @ox
+events TriggerPend 1

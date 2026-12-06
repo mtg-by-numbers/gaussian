@@ -287,6 +287,13 @@ pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
                 (EventKind::SetFace, 0)
             }
             On::TurnedFaceUp => (EventKind::TurnFaceUp, 0),
+            // CR 603.9, 603.10b, 603.10f: a seat leaves; a permanent phases out.
+            On::PlayerLoses => (EventKind::SeatLeaves, 0),
+            // Engine point (CR 603.10b): the row hears a permanent phasing in.
+            On::PhasesOut if gx_state::mutant::on("phases-out-hears-phase-in") => {
+                (EventKind::PhaseIn, 0)
+            }
+            On::PhasesOut => (EventKind::PhaseOut, 0),
             On::ManifestDread | On::RingTempts | On::Unblocked | On::BlockersDeclared => {
                 (EventKind::Act, 0)
             }
@@ -297,6 +304,10 @@ pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
     } else {
         0
     };
+    // Engine point (CR 603.10b): the row matches the state after the event.
+    if t.on == On::PhasesOut && gx_state::mutant::on("phases-out-no-look-back") {
+        f &= !flags::LOOK_BACK;
+    }
     if counters {
         if t.this & counters::ONCE != 0 {
             f |= flags::ONCE_EACH_TURN;
