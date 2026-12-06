@@ -28,13 +28,15 @@ use crate::canon_state::{CountingRng, SeatDeck, snapshot_deal};
 use crate::self_check::{StandInBook, standin_decks};
 
 /// The stand-in book with card 4 turned into a divided spell over two players.
-struct DivBook {
+pub(super) struct DivBook {
     base: StandInBook,
     ops: Vec<Op>,
     targets: Vec<Target>,
     divide: u16,
     /// Card 4 is "pay {0} unless ..." (an ask marked `PAY_UNLESS`), not a divided spell.
     unless: bool,
+    /// Card 4's casting records (a kicker, for `canon_kick_tests.rs`).
+    pub(super) castings: Vec<gx_prog::casting::Casting>,
 }
 
 impl DivBook {
@@ -52,7 +54,7 @@ impl DivBook {
         b
     }
 
-    fn build(divide: u16, unless: bool) -> Self {
+    pub(super) fn build(divide: u16, unless: bool) -> Self {
         let mut ops = vec![Op::ZERO; 4];
         let text = if unless {
             "PAY_COST r0, #64, #0\nPAY_COST r0, #16, #0\nRET"
@@ -75,6 +77,7 @@ impl DivBook {
             targets: if unless { vec![] } else { vec![player, player] },
             divide,
             unless,
+            castings: Vec::new(),
         }
     }
 }
@@ -116,6 +119,14 @@ impl Program for DivBook {
         self.base.identity(card)
     }
 
+    fn has_casting(&self) -> bool {
+        !self.castings.is_empty()
+    }
+
+    fn casting(&self, card: u16, _face: u8) -> &[gx_prog::casting::Casting] {
+        if card == 4 { &self.castings } else { &[] }
+    }
+
     /// The unless payment's cost: nothing, so the ask is always posed.
     fn cost_ability(&self, key: u16) -> Option<gx_prog::spell::Ability<'_>> {
         (self.unless && key == 4).then(|| gx_prog::spell::Ability {
@@ -136,7 +147,7 @@ impl Program for DivBook {
     }
 }
 
-fn with_session<R>(
+pub(super) fn with_session<R>(
     book: &DivBook,
     f: impl FnOnce(&mut CanonSession<'_, DivBook>, Outcome) -> R,
 ) -> R {
