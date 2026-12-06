@@ -56,7 +56,7 @@ fn rows(g: &St) -> u16 {
 }
 
 /// CR 509.1a: the same blocker cannot block the same attacker twice; the
-/// second identical `DeclareBlocker` is refused and changes nothing (B-F37).
+/// second identical `DeclareBlocker` is refused and changes nothing.
 #[test]
 fn a_blocker_is_not_paired_twice_with_one_attacker() {
     let (mut g, mut d) = game();
@@ -74,7 +74,7 @@ fn a_blocker_is_not_paired_twice_with_one_attacker() {
 
 /// CR 506.4, 508.1b: attacking a planeswalker writes its `ATTACKED` row once,
 /// however many attackers it has; removing it leaves the attackers; the last
-/// removal clears the table; rolling back is byte-equal (B-F16 d).
+/// removal clears the table; rolling back is byte-equal.
 #[test]
 fn an_attacked_object_has_one_attacked_row() {
     let (mut g, mut d) = game();

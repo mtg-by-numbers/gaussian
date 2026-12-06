@@ -76,7 +76,7 @@ pub mod pool {
     /// The choice pool's free mask (u32 words).
     pub const CHOICES_FREE: u16 = 10;
     /// Whole shield rows (16 bytes each, at `16 x row`; 07): a freed row is
-    /// zeroed, so its prior bytes are saved whole (F22).
+    /// zeroed, so its prior bytes are saved whole.
     pub const SHIELD_ROW: u16 = 11;
     /// The linked-ability records (8 bytes each, at `8 x row`; 05, CR 607).
     pub const LINKS: u16 = 12;

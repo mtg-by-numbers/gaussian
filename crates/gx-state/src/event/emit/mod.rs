@@ -610,8 +610,8 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     let head = g.regions().mb.head();
     // A host that ceases to exist unlinks its attachments (attach.rs), so
     // the chain is walked here, before the fold clears it: each member's
-    // `ATTACH` goes dirty and `sba_cand` re-tests it (CR 704.5m to 704.5p,
-    // W5-1). One compare per row; the walk is the host's attachments.
+    // `ATTACH` goes dirty and `sba_cand` re-tests it (CR 704.5m to 704.5p).
+    // One compare per row; the walk is the host's attachments.
     if kind == K::ZoneMove && zone::unpack_dest(ev.c()).0 == zone::NONE {
         let host = ObjRef::from_u32(ev.a).slot as usize;
         let r = g.regions();

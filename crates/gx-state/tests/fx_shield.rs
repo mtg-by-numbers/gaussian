@@ -1,6 +1,5 @@
-//! `ShieldUse` and the "once" shield (CR 615.8; 07 "Shield lifetime";
-//! REVIEW-main-c078104 F22): a "prevent all the next time" shield ends at
-//! its first use; an "all" shield without the flag keeps its amount.
+//! `ShieldUse` and the "once" shield (CR 615.8; 07 "Shield lifetime"): a "prevent all the
+//! next time" shield ends at its first use; an "all" shield without the flag keeps its amount.
 
 gx_alloc::install!();
 
@@ -46,7 +45,7 @@ fn an_all_shield_without_once_stays() {
     assert_eq!(used_all(0), (false, 0xFFFF));
 }
 
-/// F22: a used-up shield's row is zeroed when it is freed, as a never-used
+/// A used-up shield's row is zeroed when it is freed, as a never-used
 /// row is, so the blob carries no dead shield; a rollback restores the
 /// whole row (D6). Before the fix the freed row kept its recipient, source
 /// and flags.

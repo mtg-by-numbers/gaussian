@@ -269,7 +269,7 @@ fn frame_overflow_is_a_capacity_stall() {
     );
 }
 
-/// F8: rollback sets dirty the seats whose header facets it restored, and a
+/// Rollback sets dirty the seats whose header facets it restored, and a
 /// view can consume dirty bits and bump its generation.
 #[test]
 fn rollback_sets_header_seat_dirty_and_views_consume_bits() {
@@ -312,7 +312,7 @@ fn rollback_sets_header_seat_dirty_and_views_consume_bits() {
     assert_eq!(g.header.seat_fields[4], 0);
 }
 
-/// F7 (a): a kept `Tape` shuffle keeps its order after the payload is gone.
+/// A kept `Tape` shuffle keeps its order after the payload is gone.
 #[test]
 fn a_kept_tape_shuffle_keeps_its_order() {
     let _s = serial();
@@ -332,7 +332,7 @@ fn a_kept_tape_shuffle_keeps_its_order() {
     assert!(g.slots == after.slots && g.order == after.order && g.header.rng == snap.header.rng);
 }
 
-/// F7 (b): a kept `Rng` shuffle is not redrawn from the restored generator,
+/// A kept `Rng` shuffle is not redrawn from the restored generator,
 /// even after an un-kept `Chance` before it.
 #[test]
 fn a_kept_rng_shuffle_is_not_redrawn() {
@@ -371,7 +371,7 @@ fn a_kept_rng_shuffle_is_not_redrawn() {
     assert_eq!(short, Ok(false), "no mark open");
 }
 
-/// F14: `Create` makes a token with its `base` (D20, CR 111.1).
+/// `Create` makes a token with its `base` (D20, CR 111.1).
 #[test]
 fn create_makes_a_token() {
     let _s = serial();
@@ -417,7 +417,7 @@ fn create_makes_a_token() {
     );
 }
 
-/// F4: a draw for a seat at or above N is refused, never a panic.
+/// A draw for a seat at or above N is refused, never a panic.
 #[test]
 fn a_draw_for_no_seat_is_refused() {
     let _s = serial();
@@ -429,7 +429,7 @@ fn a_draw_for_no_seat_is_refused() {
     );
 }
 
-/// F19: an incarnation about to wrap is a counted capacity stall (CR 400.7).
+/// An incarnation about to wrap is a counted capacity stall (CR 400.7).
 #[test]
 fn incarnation_wrap_is_a_capacity_stall() {
     let _s = serial();
@@ -520,7 +520,7 @@ fn a_short_frame_payload_is_refused() {
     assert_eq!(frame::HEADER, 8);
 }
 
-/// F16: a same-zone move repositions in an ordered zone (library top to
+/// A same-zone move repositions in an ordered zone (library top to
 /// bottom), and rolls back byte-equal; in exile only the incarnation moves.
 #[test]
 fn a_same_zone_move_repositions_in_an_ordered_zone() {
@@ -547,7 +547,7 @@ fn a_same_zone_move_repositions_in_an_ordered_zone() {
     assert!(*g == snap);
 }
 
-/// REVIEW-main-c078104 F19, CR 500.1: `TurnBegin` zeroes every seat's
+/// CR 500.1: `TurnBegin` zeroes every seat's
 /// this-turn tallies (casts, life, draws) and the attacked-seats masks;
 /// the commander casts (CR 903.8, for the game) and the `HISTORY` ids stay.
 /// It writes only its write-set, and an undo mark restores it byte-equal.
@@ -594,7 +594,7 @@ fn turn_begin_resets_this_turn_tallies_and_attacks() {
     assert!(*g == snap, "byte-equal after the rollback");
 }
 
-/// REVIEW-main-c078104 F19, CR 603.8: an activated ability leaving the
+/// CR 603.8: an activated ability leaving the
 /// stack does not clear a state trigger's on-the-stack mark that happens
 /// to share its source and number (its `stack_ability` is a routine id).
 #[test]
@@ -629,7 +629,7 @@ fn pop_stack_of_an_activated_ability_keeps_a_state_mark() {
     assert_eq!(g.trig_records[0].on_stack(), 1, "603.8: still on the stack");
 }
 
-/// REVIEW-main-c078104 F31 (c): under `Full`, a rollback to a handle no
+/// Under `Full`, a rollback to a handle no
 /// open mark holds (closed already) is `NoMark`, not `Corrupt`, and
 /// changes nothing.
 #[test]

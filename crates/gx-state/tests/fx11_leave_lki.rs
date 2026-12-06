@@ -1,4 +1,4 @@
-//! fx11-leave (#501, REVIEW-485 F1): a copy of a triggered ability on the
+//! fx11-leave (#501): a copy of a triggered ability on the
 //! stack takes its own reference to each LKI row its original holds (CR
 //! 707.10, D17). The reference count is a `u8`: a copy that would raise it
 //! past the count the other holders may reach is refused with a capacity

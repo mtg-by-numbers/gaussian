@@ -1,7 +1,7 @@
 //! The face folds (11 "Face changes"): `TurnFaceUp`, `TurnFaceDown` and
 //! `SetFace`. Each keeps the object (same incarnation, CR 712.15, 708.8);
 //! each gives it a new timestamp (CR 613.7f for turning face up or down,
-//! 613.7g for `SetFace`; REVIEW-main-f7b03ba F9). The legality checks of
+//! 613.7g for `SetFace`). The legality checks of
 //! 11's table are tests in the op (`gx-core::exec`); a fold only refuses a
 //! bad operand.
 

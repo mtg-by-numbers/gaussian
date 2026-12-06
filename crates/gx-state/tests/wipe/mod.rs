@@ -93,7 +93,7 @@ macro_rules! cases {
             pub fn mass_reshuffle() -> usize {
                 let (mut g, mut d) = table();
                 let at_mark = g.clone();
-                // Every slot list is built before arming (REVIEW-220 F8).
+                // Every slot list is built before arming.
                 let froms: Vec<Vec<u16>> = (0..$n as usize)
                     .map(|s| {
                         let mut from: Vec<u16> = g.zone_slots(zone::hand(s)).to_vec();
@@ -157,7 +157,7 @@ macro_rules! cases {
                 used
             }
 
-            /// The same wipe with every record *measured* (REVIEW-main-c078104 F36):
+            /// The same wipe with every record *measured*:
             /// 10 permanents a seat die (a `ZoneMove` each), four watchers a seat
             /// that also die see the other nine leave (the sizing wipe: 36 pending
             /// records a seat, each with a subject and a source image, the

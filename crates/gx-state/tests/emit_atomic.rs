@@ -1,8 +1,8 @@
 //! Every fold is all or nothing (03 "Algorithms"; D4, D6): an emit that
 //! stalls on the undo mark at any fill of the mark buffer leaves every store
-//! byte as it was (REVIEW-main F4). Also the review's `DamageDealt` combat
-//! bit (F6, CR 903.10a), a shuffle hiding a revealed card (F22, CR 401.5)
-//! and a sourceless ability leaving the stack (F22, CR 113.3c, 608.2n).
+//! byte as it was. Also the `DamageDealt` combat bit (CR 903.10a), a
+//! shuffle hiding a revealed card (CR 401.5) and a sourceless ability
+//! leaving the stack (CR 113.3c, 608.2n).
 
 gx_alloc::install!();
 
@@ -260,7 +260,7 @@ fn object_and_seat_folds_are_all_or_nothing() {
     }
 }
 
-/// The casting folds main gained after F4 (05; CR 106.4, 601.2c, 601.2h,
+/// The casting folds main gained later (05; CR 106.4, 601.2c, 601.2h,
 /// 601.2i): `AddMana`, `SpendMana`, `CastCommitted`, and `StackWord`'s
 /// first write (run, slot and entry), a later write, and its release.
 #[test]
@@ -421,8 +421,8 @@ fn choice_pool_folds_are_all_or_nothing() {
     );
 }
 
-/// CR 903.10a: only combat damage from a commander is commander damage
-/// (F6); noncombat damage from it writes nothing.
+/// CR 903.10a: only combat damage from a commander is commander damage;
+/// noncombat damage from it writes nothing.
 #[test]
 fn only_combat_damage_is_commander_damage() {
     let (mut g, mut d) = game();
@@ -440,7 +440,7 @@ fn only_combat_damage_is_commander_damage() {
 }
 
 /// CR 401.5: a shuffled library's cards are new objects nobody has seen, so
-/// a revealed card stops being revealed (F22).
+/// a revealed card stops being revealed.
 #[test]
 fn shuffle_hides_revealed_cards() {
     let (mut g, mut d) = game();
@@ -460,7 +460,7 @@ fn shuffle_hides_revealed_cards() {
 }
 
 /// A sourceless ability (an inherent triggered ability) can be pushed and
-/// can leave the stack by `PopStack`; a spell still cannot (F22).
+/// can leave the stack by `PopStack`; a spell still cannot.
 #[test]
 fn sourceless_ability_leaves_the_stack() {
     let (mut g, mut d) = game();
@@ -493,7 +493,7 @@ fn sourceless_ability_leaves_the_stack() {
 }
 
 /// A library longer than 1,024 cards shuffles on the eight-seat layout
-/// (S = 1,280, D17; REVIEW-main F17), and undo keeps its order.
+/// (S = 1,280, D17), and undo keeps its order.
 #[test]
 fn eight_seat_libraries_past_1024_shuffle() {
     use gx_state::store::n8;
@@ -577,7 +577,7 @@ fn commander_folds_are_all_or_nothing() {
     assert_eq!(cmdr::casts(&g.seats[2], 0), 1, "903.8");
 }
 
-/// REVIEW-main-c078104 F8 (D4; CR 302.6, 305.2, 500.1, 507.1): `TurnBegin`
+/// (D4; CR 302.6, 305.2, 500.1, 507.1): `TurnBegin`
 /// with summoning-sick permanents and lands played to clear, and
 /// `StepBegin` of the beginning of combat with an earlier combat's header
 /// to clear, are all or nothing: each journals every byte before its first

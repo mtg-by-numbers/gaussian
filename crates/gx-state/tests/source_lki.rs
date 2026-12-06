@@ -306,7 +306,7 @@ fn bad_operands_refuse() {
 }
 
 /// (h) Undo: a `SourceLki` under an open mark, rolled back, leaves the store
-/// byte-equal (D6, REVIEW-main F4).
+/// byte-equal (D6).
 #[test]
 fn source_lki_rolls_back_byte_equal() {
     let (mut g, mut d) = game();

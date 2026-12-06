@@ -1,6 +1,5 @@
-//! Review and audit fixes in the folds (REVIEW-main F5, F9, F10, F20, F21;
-//! AUDIT-w5 W5-1, W5-2): an attach chain whose host ceases to exist, the
-//! commander write-sets, a land played by a seat that does not own it, a
+//! Review and audit fixes in the folds: an attach chain whose host ceases to
+//! exist, the commander write-sets, a land played by a seat that does not own it, a
 //! token shuffled into a library, and an attack by a stolen creature.
 //! CR 400.7, 704.5m, 701.3, 903.8, 903.3, 305.2, 701.24, 111.7, 508.1a,
 //! 508.1b, 613.1b; D6, D12, D20.
@@ -68,7 +67,7 @@ fn equipped_token() -> (Box<St>, Box<Dv>, [ObjRef; 3]) {
     (g, d, [tok, e1, e2])
 }
 
-/// W5-1, W5-2, F9 (CR 400.7, 704.5n): a host that ceases to exist leaves
+/// (CR 400.7, 704.5n): a host that ceases to exist leaves
 /// a canonical free slot, its attachments unlinked (each still names the
 /// gone object, which resolves to nothing); their unattaching writes no
 /// chain; a new object in the slot starts with an empty chain.
@@ -114,7 +113,7 @@ fn a_ceased_host_leaves_a_clean_slot() {
     assert_eq!(chain_of(&g.slots, 0).count(), 1);
 }
 
-/// W5-1: the cease marks each attachment's `ATTACH` dirty, so `sba_cand`
+/// The cease marks each attachment's `ATTACH` dirty, so `sba_cand`
 /// re-tests it (704.5m to 704.5p).
 #[test]
 fn a_ceased_host_dirties_its_attachments() {
@@ -131,7 +130,7 @@ fn a_ceased_host_dirties_its_attachments() {
     assert_ne!(dr.dirty_slot(2) & facet::ATTACH, 0);
 }
 
-/// W5-2 (D6): the cease and the unattaches after it under one mark roll
+/// (D6): the cease and the unattaches after it under one mark roll
 /// back to the exact bytes, chain included.
 #[test]
 fn undo_of_a_ceased_host_is_exact() {
@@ -155,7 +154,7 @@ fn undo_of_a_ceased_host_is_exact() {
     assert!(g.slots[..] == g0.slots[..], "slots differ after rollback");
 }
 
-/// F10 (13 "Read-sets and write-sets"; CR 903.3, 903.8): marking a
+/// (13 "Read-sets and write-sets"; CR 903.3, 903.8): marking a
 /// commander writes `DESIGNATION` only, and the tax count `CAST_TALLY`
 /// only (`em` checks each against its kind's write-set).
 #[test]
@@ -179,7 +178,7 @@ fn commander_rows_keep_their_write_sets() {
     assert_eq!(gx_state::event::emit::commander::casts(&g.seats[2], 0), 1);
 }
 
-/// F20 (CR 305.2): a land played counts toward the seat that played it.
+/// (CR 305.2): a land played counts toward the seat that played it.
 #[test]
 fn a_land_play_charges_the_player() {
     let mut g = Box::new(St::EMPTY);
@@ -196,7 +195,7 @@ fn a_land_play_charges_the_player() {
     assert_eq!((g.seats[2].lands_played, g.seats[1].lands_played), (1, 0));
 }
 
-/// F21 (D20, CR 701.24, 111.7): what an object is travels with it through
+/// (D20, CR 701.24, 111.7): what an object is travels with it through
 /// a shuffle: a token shuffled into a library stays the token.
 #[test]
 fn a_shuffle_moves_token_status_with_the_card() {
@@ -225,7 +224,7 @@ fn a_shuffle_moves_token_status_with_the_card() {
     assert_eq!((a.base, b.base), (base, 0));
 }
 
-/// F5 (D12, CR 508.1a, 508.1b): an attack row names layer 2's seats; a
+/// (D12, CR 508.1a, 508.1b): an attack row names layer 2's seats; a
 /// creature whose store controller is the defender attacks that seat.
 #[test]
 fn an_attack_uses_the_rows_layer_two_seats() {
