@@ -1,0 +1,65 @@
+# Four seats. A real land (Oracle id 84856b92-5ce8-47f3-9a1c-78d6a3e26aca):
+# "{5}, {T}: Mill two cards, then you may sacrifice this land. When you do,
+# return target permanent card from your graveyard to your hand." The
+# reflexive trigger is made only when the sacrifice was done (CR 603.12,
+# 701.21a). The land is sacrificed: the trigger goes on the stack and takes
+# its target then (CR 601.2c). A second land that left the battlefield while
+# its ability waited on the stack is not sacrificed, though its controller
+# says yes: nothing triggers.
+scenario a-real-reflexive-trigger-follows-only-a-done-sacrifice-of-this
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag trigger target oracle multiplayer
+def "Stand-in Garden" oracle 84856b92-5ce8-47f3-9a1c-78d6a3e26aca
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Garden" as @first
+card p1 battlefield "Stand-in Garden" as @second
+card p1 graveyard "Plain Cub" as @cub
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @first ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @first graveyard
+decision p1 choose
+
+[actions]
+p1 choose target @cub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cub hand
+count p1 stack 0
+
+[actions]
+p1 activate @second ability 1
+p3 op DESTROY @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @second graveyard
+count p1 stack 0
+decision p1 priority main1

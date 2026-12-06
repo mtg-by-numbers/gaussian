@@ -125,8 +125,8 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             let d = t.reg()?;
             t.lines.push(format!("CHOOSE_MAY r{d}, ctx.controller"));
             let jump = hole(t);
-            for x in steps {
-                super::line(x, c, t)?;
+            for i in 0..steps.len() {
+                super::reflexive::step(steps, i, c, t)?;
             }
             let end = t.pc();
             fill(t, jump, format!("JUMP_IF_NOT r{d}, #{end}"));

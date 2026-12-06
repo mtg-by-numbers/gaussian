@@ -184,6 +184,10 @@ pub(crate) struct Text<'s> {
     this_way: sacrifice::ThisWay,
     /// The effects whose amount a later `Expr::Performed` reads (`arith`).
     performed: arith::Performed,
+    /// The register that says whether the instruction just compiled was
+    /// performed, left for the reflexive trigger that follows it
+    /// (`reflexive::step`, `reflexive::line`).
+    pub(super) done: Option<u8>,
 }
 
 /// [`Text::copies`] entry for a target whose original reference is not kept.
@@ -479,6 +483,7 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool, became: Zone) -> Result<Co
         arm_regs: [None; 2],
         this_way: sacrifice::ThisWay::new(b),
         performed: arith::Performed::new(b),
+        done: None,
     };
     // CR 608.2h: take each read target's original reference before the first
     // effect, so a read after the target moves uses the stale reference (the
@@ -508,7 +513,7 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool, became: Zone) -> Result<Co
             t.lines.push("COLLECT_NEXT s0".into());
         }
         let open = arith::performed_before(e, i, &mut c, &mut t)?;
-        line(e, &mut c, &mut t)?;
+        reflexive::step(&b.effects, i, &mut c, &mut t)?;
         if let Some(regs) = open {
             arith::performed_after(e, i, regs, &mut c, &mut t)?;
         }

@@ -210,6 +210,20 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
 /// The controller test reads a dead register once the source is gone, so
 /// neither jump of the guard is taken and the move is skipped.
 fn source(players: &PlayerSet, t: &mut Text<'_>) -> Result<(), Refusal> {
+    source_at(players, false, t).map(|_| ())
+}
+
+/// "Sacrifice this" that a reflexive trigger follows (CR 603.12): the move is
+/// a `MOVE_SET` of a set holding the source, so the set says whether it was
+/// sacrificed (a member a replacement sent elsewhere is dropped, 614.1a);
+/// returns the register counting it, 0 when the source had left or another
+/// player controls it.
+pub(super) fn source_counted(players: &PlayerSet, t: &mut Text<'_>) -> Result<u8, Refusal> {
+    source_at(players, true, t)?.ok_or_else(|| "engine:reflexive after Sacrifice".into())
+}
+
+/// [`source`], or [`source_counted`] when `counted`.
+fn source_at(players: &PlayerSet, counted: bool, t: &mut Text<'_>) -> Result<Option<u8>, Refusal> {
     // "Its controller sacrifices it" (CR 702.74a): the object's own current
     // controller, whoever that is, so the guard tests liveness only.
     let own = *players == PlayerSet::One(PlayerRef::ControllerOf(ObjRef::Source));
@@ -219,6 +233,13 @@ fn source(players: &PlayerSet, t: &mut Text<'_>) -> Result<(), Refusal> {
     if t.batched {
         return Err("engine:sacrifice this in a batch".into());
     }
+    let set = if counted {
+        let s = free_set(t, "sacrifice")?;
+        t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+        Some(s)
+    } else {
+        None
+    };
     let you = if own {
         String::new()
     } else {
@@ -232,17 +253,25 @@ fn source(players: &PlayerSet, t: &mut Text<'_>) -> Result<(), Refusal> {
     let rhs = if own { format!("r{k}") } else { you };
     t.lines.push(format!("EQ r{k}, r{k}, {rhs}"));
     let at = t.pc();
+    let body = if counted { 2 } else { 1 };
     // Test-only wrong compile (docs/hld/16-scenarios.md, "Oracle faces"):
     // the pass jump skips the move too.
     let pass = if crate::toggle::on("sacrifice-this-skipped") {
-        at + 3
+        at + 2 + body
     } else {
         at + 2
     };
     t.lines.push(format!("JUMP_IF r{k}, #{pass}"));
-    t.lines.push(format!("JUMP #{}", at + 3));
-    t.lines.push("MOVE ctx.self, #3, #2".into());
-    Ok(())
+    t.lines.push(format!("JUMP #{}", at + 2 + body));
+    let Some(s) = set else {
+        t.lines.push("MOVE ctx.self, #3, #2".into());
+        return Ok(None);
+    };
+    t.lines.push(format!("SET_ADD s{s}, ctx.self, #0"));
+    t.lines.push(format!("MOVE_SET s{s}, #3, #2"));
+    let d = t.reg()?;
+    t.lines.push(format!("COUNT_SET r{d}, s{s}, #0"));
+    Ok(Some(d))
 }
 
 /// Compiles an `Effect::ChooseMove` instruction `e` into `t` (CR 608.2d,
