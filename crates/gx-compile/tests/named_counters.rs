@@ -179,3 +179,30 @@ fn the_plain_counter_ids_are_distinct() {
     let past = u8::try_from(PLAIN_COUNTERS.len()).expect("list fits u8");
     assert!(ids::of(Counter::Plain(past)).is_err());
 }
+
+/// CR 122.1b, 613.1f: a keyword counter's id is the keyword counters' base
+/// plus its keyword's signature bit, which layer 6 reads as that keyword; a
+/// keyword counter whose keyword has no signature bit refuses by name.
+#[test]
+fn the_keyword_counter_ids_are_their_keyword_bits() {
+    use gx_ir::effect::{Counter, KEYWORD_COUNTERS};
+    use gx_ir::keyword::Keyword;
+    for (i, name) in (0u8..).zip(KEYWORD_COUNTERS) {
+        match Keyword::of(name).map(layout::keyword_bit) {
+            Some(bit) if bit.count_ones() == 1 => {
+                let want = ids::KEYWORD_FROM + bit.trailing_zeros() as u8;
+                assert_eq!(ids::of(Counter::Keyword(i)), Ok(want), "{name}");
+            }
+            _ => assert_eq!(
+                ids::of(Counter::Keyword(i)),
+                Err(format!("engine:keyword counter {name}")),
+                "{name}"
+            ),
+        }
+    }
+    let flying = KEYWORD_COUNTERS.iter().position(|n| *n == "Flying");
+    let flying = u8::try_from(flying.expect("flying is listed")).expect("fits");
+    assert!(ids::of(Counter::Keyword(flying)).is_ok_and(|id| id >= 0x80));
+    let past = u8::try_from(KEYWORD_COUNTERS.len()).expect("list fits u8");
+    assert!(ids::of(Counter::Keyword(past)).is_err());
+}
