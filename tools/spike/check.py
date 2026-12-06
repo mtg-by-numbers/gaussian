@@ -19,6 +19,8 @@
    count per page, worst first. `--prose` lists every finding.
 9. No open table over five rows outside a closed fold, but the page's main table
    (tools/site/walls.py; its baseline only shrinks). Fails.
+10. docs/agents/repo-map.md has a row for every top-level and tools/ directory with tracked files, and
+   none for a directory without (repo_map.py, #2685). Fails.
 
   python3 tools/spike/check.py            # all docs
   python3 tools/spike/check.py 613 702    # only report ids of these groups
@@ -228,6 +230,12 @@ def main():
         print("  " + fails[-1])
     for k in sorted(walls.baseline() - found):
         print(f"  walls: stale line in tools/site/walls-baseline.txt, delete it: {k}")
+    # 10. The repo map (docs/agents/repo-map.md) names every tracked top-level and tools/ directory.
+    sys.path.insert(0, os.path.join(ROOT, "tools", "spike"))
+    import repo_map
+    for f in repo_map.check(ROOT):
+        fails.append(f)
+        print("  " + f)
     if "--labels" in sys.argv:
         for w in warns:
             if "diagram label" in w:
