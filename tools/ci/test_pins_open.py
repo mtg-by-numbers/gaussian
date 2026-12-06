@@ -37,6 +37,8 @@ elif a[:2] == ["pr", "list"]:
     print(S.get("open") or "")
 elif a[:2] == ["api", "graphql"]:
     print(S.get("queued") or "")
+elif a[:2] == ["run", "list"]:
+    print(S.get("gate") or "")
 elif a[:2] == ["pr", "create"]:
     print("https://github.com/o/r/pull/77")
 elif a[:2] in (["pr", "edit"], ["pr", "merge"]):
@@ -198,13 +200,24 @@ class PinsOpen(unittest.TestCase):
         out = self.run_open(state={"open": "12"})
         self.assertNotIn("main moved", out)
         self.assertEqual(git("rev-parse", self.bot_pins() + "^", cwd=self.remote), self.measured)
-        self.assertEqual(self.gh_verbs(), ["pr list", "api graphql", "pr edit", "pr list", "pr merge"])
+        self.assertEqual(self.gh_verbs(), ["pr list", "api graphql", "run list", "pr edit", "pr list", "pr merge"])
 
     def test_a_queued_pull_request_is_never_pushed_over(self):
         self.measure("row3 3\n", "row3 4\n")
         out = self.run_open(state={"open": "12", "queued": "QUEUED"})
         self.assertIn("in the merge queue", out)
         self.assertIsNone(self.bot_pins())
+
+    def test_a_pull_request_whose_gate_run_is_in_progress_is_not_pushed_over(self):
+        self.measure("row3 3\n", "row3 4\n")
+        out = self.run_open(state={"open": "12", "gate": "in_progress"})
+        self.assertIn("gate run is in_progress", out)
+        self.assertIsNone(self.bot_pins())
+
+    def test_a_completed_gate_run_is_pushed_over(self):
+        self.measure("row3 3\n", "row3 4\n")
+        self.run_open(state={"open": "12", "gate": "completed"})
+        self.assertIsNotNone(self.bot_pins())
 
     def test_a_hold_pushes_and_opens_without_auto_merge(self):
         self.measure("row3 3\n", "row3 4\n")
