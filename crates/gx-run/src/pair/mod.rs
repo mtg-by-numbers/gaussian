@@ -8,6 +8,7 @@
 //! ```sh
 //! pair --candidate heuristic --field random --seeds 1..50 --commit SHA
 //! pair --self-check heuristic --seeds 1..10 --commit SHA
+//! pair --seats hbot,heuristic,search-tree-25,search-tree-100 --seeds 1..50 --commit SHA
 //! ```
 //!
 //! # The schedule
@@ -17,6 +18,11 @@
 //! the game seed is the seed itself. All four rotations of a seed share the
 //! deal and the shuffles: that is the pairing, and it is why a block is the
 //! seed.
+//!
+//! `--seats W,X,Y,Z` seats four arms instead (`seats.rs`): the
+//! arm listed `i`-th sits at seat `(i + r) % 4` in rotation `r`, so each
+//! arm takes every seat on each seed's deal, and every arm is scored as the
+//! candidate is here. Its document is a kind of its own (`"kind": "seats"`).
 //!
 //! A game still posing decisions at `--cap` is a draw among the live seats
 //! (CR 104.4a); a game that stalls (an `apply` error, a `Halt`) is excluded
@@ -41,6 +47,7 @@ pub mod arm;
 pub mod game;
 mod json;
 pub mod search_arm;
+mod seats;
 mod seq;
 pub mod stats;
 #[cfg(test)]
@@ -60,19 +67,26 @@ const ROTATIONS: usize = N;
 const USAGE: &str = "\
 usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
             [--cap N] [--out PATH] [--lists DIR] [--standins true] [--seq DELTA] [--tried K]
+       pair --seats W,X,Y,Z --seeds A..B --commit SHA
+            [--cap N] [--out PATH] [--lists DIR] [--standins true] [--seq DELTA] [--tried K]
        pair --self-check NAME --seeds A..B --commit SHA
             [--cap N] [--out PATH] [--lists DIR]
 
   --candidate NAME  the arm the scores are about
   --field NAME      the arm in the other three seats
+  --seats W,X,Y,Z   four arms, every one at every seat of each seed's deal (four
+                    rotations), each scored as a candidate; one name four times
+                    checks the pairing as --self-check does
   --seeds A..B      the seed range, both ends included
   --commit SHA      the commit measured; the harness runs no git
   --cap N           decisions after which a game counts as capped (20000)
-  --out PATH        the result file (target/pair/<candidate>-vs-<field>-<A>-<B>.json)
+  --out PATH        the result file (target/pair/<candidate>-vs-<field>-<A>-<B>.json,
+                    with --seats target/pair/seats-<W>-<X>-<Y>-<Z>-<A>-<B>.json)
   --lists DIR       four `.ids.tsv` deck lists, instead of the fixed decks
   --standins true   with --lists: stand in for cards that do not compile
   --seq DELTA       read the win share sequentially for a gain of DELTA over
-                    0.25 and stop at the first verdict (report only)
+                    0.25 and stop at the first verdict (report only); with
+                    --seats each arm's, stopping once every arm has one
   --tried K         the arms tried in this family; tightens --seq's accept bound
   --self-check NAME run NAME against itself and check the pairing";
 
@@ -92,14 +106,22 @@ struct Args {
     seq: Option<f64>,
     /// `--tried K`: the arms tried in this family.
     tried: u32,
+    /// `--seats W,X,Y,Z`: the four arms of a four-arm run, in listed order.
+    seats: Option<[String; N]>,
 }
 
 impl Args {
     /// The default result path: under `target/`, never a tracked file.
     fn out_path(&self) -> Result<PathBuf, String> {
-        let path = match &self.out {
-            Some(p) => p.clone(),
-            None => PathBuf::from(format!(
+        let path = match (&self.out, &self.seats) {
+            (Some(p), _) => p.clone(),
+            (None, Some(names)) => PathBuf::from(format!(
+                "target/pair/seats-{}-{}-{}.json",
+                names.join("-"),
+                self.seeds.0,
+                self.seeds.1
+            )),
+            (None, None) => PathBuf::from(format!(
                 "target/pair/{}-vs-{}-{}-{}.json",
                 self.candidate, self.field, self.seeds.0, self.seeds.1
             )),
@@ -137,6 +159,17 @@ fn parse_seeds(text: &str) -> Result<(u64, u64), String> {
     Ok((a, b))
 }
 
+/// `W,X,Y,Z`: four arm names, one per seat, none empty.
+fn parse_seats(text: &str) -> Result<[String; N], String> {
+    let names: Vec<String> = text.split(',').map(|n| n.trim().to_owned()).collect();
+    if names.iter().any(String::is_empty) {
+        return Err(format!("--seats {text}: an empty arm name"));
+    }
+    names
+        .try_into()
+        .map_err(|_| format!("--seats {text}: four arm names, one per seat"))
+}
+
 fn parse(args: &[String]) -> Result<Args, String> {
     let mut candidate = None;
     let mut field = None;
@@ -149,6 +182,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
     let mut seq = None;
     let mut tried = 1u32;
     let mut standins = false;
+    let mut seats = None;
     let mut i = 0;
     while i < args.len() {
         let flag = args[i].as_str();
@@ -168,6 +202,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--out" => out = Some(PathBuf::from(value)),
             "--lists" => lists = Some(PathBuf::from(value)),
             "--self-check" => self_check = Some(value.clone()),
+            "--seats" => seats = Some(parse_seats(value)?),
             "--standins" => {
                 standins = match value.as_str() {
                     "true" => true,
@@ -197,28 +232,24 @@ fn parse(args: &[String]) -> Result<Args, String> {
     }
     let commit = commit.ok_or_else(|| format!("--commit SHA is required\n{USAGE}"))?;
     let seeds = seeds.ok_or_else(|| format!("--seeds A..B is required\n{USAGE}"))?;
-    if let Some(name) = self_check {
-        if candidate.is_some() || field.is_some() {
-            return Err(
-                "--self-check seats its arm in every seat; no --candidate or --field".to_owned(),
-            );
-        }
-        return Ok(Args {
-            candidate: name.clone(),
-            field: name.clone(),
-            seeds,
-            cap,
-            out,
-            commit,
-            lists,
-            self_check: Some(name),
-            standins,
-            seq: None,
-            tried: 1,
-        });
+    if seats.is_some() && (candidate.is_some() || field.is_some() || self_check.is_some()) {
+        return Err("--seats names every seat; no --candidate, --field or --self-check".to_owned());
     }
-    let candidate = candidate.ok_or_else(|| format!("--candidate NAME is required\n{USAGE}"))?;
-    let field = field.ok_or_else(|| format!("--field NAME is required\n{USAGE}"))?;
+    if self_check.is_some() && (candidate.is_some() || field.is_some()) {
+        return Err(
+            "--self-check seats its arm in every seat; no --candidate or --field".to_owned(),
+        );
+    }
+    let (candidate, field) = match (&self_check, &seats) {
+        (Some(name), _) => (name.clone(), name.clone()),
+        (None, Some(_)) => (String::new(), String::new()),
+        (None, None) => (
+            candidate.ok_or_else(|| format!("--candidate NAME is required\n{USAGE}"))?,
+            field.ok_or_else(|| format!("--field NAME is required\n{USAGE}"))?,
+        ),
+    };
+    // `--self-check` reads no sequence: the null is its only verdict.
+    let checking = self_check.is_some();
     Ok(Args {
         candidate,
         field,
@@ -227,10 +258,11 @@ fn parse(args: &[String]) -> Result<Args, String> {
         out,
         commit,
         lists,
-        self_check: None,
+        self_check,
         standins,
-        seq,
-        tried,
+        seq: if checking { None } else { seq },
+        tried: if checking { 1 } else { tried },
+        seats,
     })
 }
 
@@ -343,6 +375,9 @@ fn table(a: &Args) -> Result<game::Tables, String> {
 
 /// `pair`'s run: the schedule, the statistics, the document and the summary.
 fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String> {
+    if let Some(names) = &a.seats {
+        return seats::execute(policies, a, names, argv);
+    }
     // The arm's own name is the label a result is compared by, so a registry
     // alias cannot make two runs of one arm look like two arms.
     let t = table(a)?;
