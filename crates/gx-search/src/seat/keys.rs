@@ -13,7 +13,7 @@
 
 use core::fmt;
 
-use crate::eval::{Signal, Spec};
+use crate::eval::{Net, Spec};
 use crate::sim::leaf::Weights;
 use crate::sim::{Config, Leaf, MAX_CANDIDATES, Settle};
 use crate::tree::node::ONE;
@@ -214,12 +214,15 @@ pub const KEYS: &[Key] = &[
     // The leaf evaluator (`gx_search::eval`): `leaf = "mix"` scores with the
     // spec the other keys write; its label part carries the spec's hash.
     Key { name: "leaf", section: Eval, state: Built, default: "\"played\"", set: set_leaf, label: leaf_label },
-    Key { name: "signals", section: Eval, state: Built, default: "the first six", set: |s, k, v| s.eval.set_signals(&names(k, v)?), label: |_| None },
+    Key { name: "signals", section: Eval, state: Built, default: "the first six", set: |s, k, v| s.eval.set_signal_names(&names(k, v)?), label: |_| None },
     Key { name: "weights", section: Eval, state: Built, default: "[1, 2, 3, 1, -2, 0]", set: |s, k, v| s.eval.set_weights(&eval_weights(k, v)?), label: |_| None },
     Key { name: "mixer", section: Eval, state: Built, default: "\"fixed\"", set: |_, k, v| reserved(k, text(k, v)?, "fixed"), label: |_| None },
     Key { name: "normalise", section: Eval, state: Built, default: "\"shares\"", set: |_, k, v| reserved(k, text(k, v)?, "shares"), label: |_| None },
     Key { name: "belief", section: Eval, state: Reserved, default: "\"even\"", set: |_, k, v| reserved(k, text(k, v)?, "even"), label: |_| None },
     Key { name: "prior", section: Eval, state: Reserved, default: "\"uniform\"", set: |_, k, v| reserved(k, text(k, v)?, "uniform"), label: |_| None },
+    // N1: the net `"net:<head>"` signals read, loaded once a seat; its label
+    // part is the file's digest, never the path.
+    Key { name: "net", section: Eval, state: Built, default: "\"none\"", set: set_net, label: |s| s.eval.net().map(|n| format!("net={:016x}", n.digest())) },
 ];
 
 /// The row of `name` in `section`.
@@ -242,6 +245,7 @@ pub fn set(s: &mut Settings, section: Section, name: &str, v: &Value) -> Result<
 /// blame.
 pub fn check(s: &Settings) -> Result<(), (&'static str, String)> {
     s.eval.check().map_err(|m| ("weights", m))?;
+    s.eval.check_net().map_err(|m| ("signals", m))?;
     if s.config.leaf != Leaf::Mix && s.eval != Spec::DEFAULT {
         let m = "`[seat.eval]` `signals` and `weights` are read under `leaf = \"mix\"` only";
         return Err(("leaf", m.into()));
@@ -477,23 +481,22 @@ fn leaf_label(s: &Settings) -> Option<String> {
 }
 
 /// Signal names: a list of words, or one word of names joined by commas.
-fn names(k: &str, v: &Value) -> Result<Vec<Signal>, String> {
-    let list: Vec<&str> = match v {
-        Value::Words(w) => w.iter().map(String::as_str).collect(),
-        Value::Word(w) => w.split(',').collect(),
-        _ => return Err(format!("`{k}` is a list of signal names")),
+fn names<'v>(k: &str, v: &'v Value) -> Result<Vec<&'v str>, String> {
+    match v {
+        Value::Words(w) => Ok(w.iter().map(String::as_str).collect()),
+        Value::Word(w) => Ok(w.split(',').collect()),
+        _ => Err(format!("`{k}` is a list of signal names")),
+    }
+}
+
+/// `net`: `"none"`, or the path of a `gxnet/2` file, loaded here, once.
+fn set_net(s: &mut Settings, k: &'static str, v: &Value) -> Result<(), String> {
+    let net = match text(k, v)? {
+        "none" => None,
+        path => Some(Net::load(path)?),
     };
-    list.iter()
-        .map(|n| {
-            Signal::of(n).ok_or_else(|| {
-                let all: Vec<&str> = Signal::ALL.iter().map(|s| s.name()).collect();
-                format!(
-                    "`{k}`: `{n}` is not a signal; the signals are {}",
-                    all.join(", ")
-                )
-            })
-        })
-        .collect()
+    s.eval.set_net(net);
+    Ok(())
 }
 
 /// `[seat.eval] weights`: integers in -999..=999, one per listed signal.
@@ -531,6 +534,7 @@ fn weights_label(s: &Settings) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::eval::Signal;
 
     /// No key is listed twice in one section, and every key at its default
     /// leaves the settings and the label as they were.

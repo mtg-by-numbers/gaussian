@@ -213,8 +213,10 @@ dependencies = [
  "gx-core",
  "gx-encode",
  "gx-front",
+ "gx-infer",
  "gx-policy",
  "gx-prog",
+ "gx-simd",
  "gx-state",
  "gx-view",
 ]

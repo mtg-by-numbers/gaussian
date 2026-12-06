@@ -34,12 +34,18 @@
 //! let _ = Read::View(turn);
 //! ```
 //!
-//! The signals here are the played leaf's (`sim::leaf::Signals`), read
-//! through the view instead of the store: with their default weights the
+//! The registered signals here are the played leaf's (`sim::leaf::Signals`),
+//! read through the view instead of the store: with their default weights the
 //! evaluator's value is `Leaf::Played`'s bit for bit
 //! (`tests/tree/leaf_mix.rs`), and a weight row equals the played leaf's
 //! `Weighted` row with the same weights. [`Signal::Mana`] (C38a) is the one
 //! registered after the first six ([`PLAYED`]).
+//!
+//! [`Signal::Net0`] to [`Signal::Net3`] (N1) are four slots, each bound when
+//! a spec resolves to a head of the seat's net that `signals` names
+//! (`"net:value"`): the net reads the same view through its own pinned
+//! encoder (`eval::net`), never the store. They are read by the evaluator,
+//! not by [`read`], are weight 0 unless written, and no default lists them.
 
 use gx_encode::SeatView;
 use gx_encode::view::{Object, Place, SeatFacts};
@@ -68,6 +74,9 @@ pub enum Read {
     /// the view names a card only when the seat knows it), written per
     /// relative seat. Read only when `chars` is current, as [`Read::Board`].
     Printed(fn(&SeatView<'_>, &dyn Program, &mut PerSeat)),
+    /// Net slot `k`: the head a spec binds to it, read by the evaluator's net
+    /// (`eval::net`) from the same view, only when `chars` is current.
+    Net(u8),
 }
 
 /// A signal's id: its index in [`REGISTRY`].
@@ -90,10 +99,24 @@ pub enum Signal {
     /// Mana sources the seat controls, tapped or not, at most `MANA_CAP`
     /// (`sim::leaf::mana_source`; C38a).
     Mana,
+    /// Net slot 0: the first `"net:<head>"` a spec lists (N1).
+    Net0,
+    /// Net slot 1.
+    Net1,
+    /// Net slot 2.
+    Net2,
+    /// Net slot 3.
+    Net3,
 }
 
-/// Signals registered.
+/// Signals registered with their own read: [`read`] measures them.
 pub const COUNT: usize = 7;
+
+/// Net slots, after the registered signals.
+pub const NETS: usize = 4;
+
+/// Every signal id: the registered signals, then the net slots.
+pub const SLOTS: usize = COUNT + NETS;
 
 /// The first six ids, the signals registered before `mana` (C38a). A spec
 /// that reads none past them hashes as it did before any later signal was
@@ -109,9 +132,9 @@ pub struct Def {
     pub weight: i16,
 }
 
-/// Every signal, in id order. The default weights are the played leaf's row
-/// (`sim::leaf::Weights::PLAYED`).
-pub static REGISTRY: [Def; COUNT] = [
+/// Every signal id's row, in id order. The default weights are the played
+/// leaf's row (`sim::leaf::Weights::PLAYED`); a net slot's is 0.
+pub static REGISTRY: [Def; SLOTS] = [
     Def {
         signal: Signal::Life,
         name: "life",
@@ -154,10 +177,24 @@ pub static REGISTRY: [Def; COUNT] = [
         read: Read::Printed(sources),
         weight: 3,
     },
+    net(Signal::Net0, "net0", 0),
+    net(Signal::Net1, "net1", 1),
+    net(Signal::Net2, "net2", 2),
+    net(Signal::Net3, "net3", 3),
 ];
 
+const fn net(signal: Signal, name: &'static str, k: u8) -> Def {
+    Def {
+        signal,
+        name,
+        read: Read::Net(k),
+        weight: 0,
+    }
+}
+
 impl Signal {
-    /// Every signal, in id order.
+    /// Every registered signal, in id order (the net slots are
+    /// [`Signal::NET`]).
     pub const ALL: [Signal; COUNT] = [
         Signal::Life,
         Signal::Hand,
@@ -167,6 +204,9 @@ impl Signal {
         Signal::Stack,
         Signal::Mana,
     ];
+
+    /// The net slots, in id order.
+    pub const NET: [Signal; NETS] = [Signal::Net0, Signal::Net1, Signal::Net2, Signal::Net3];
 
     /// Its registry row.
     pub fn def(self) -> &'static Def {
@@ -178,7 +218,8 @@ impl Signal {
         self.def().name
     }
 
-    /// The signal named `name`.
+    /// The registered signal named `name` (a net slot is named by its head,
+    /// `"net:<head>"`, through the spec).
     pub fn of(name: &str) -> Option<Signal> {
         Signal::ALL.into_iter().find(|s| s.name() == name)
     }
@@ -186,6 +227,17 @@ impl Signal {
     /// Its bit in a signal mask.
     pub const fn bit(self) -> u32 {
         1 << self as u32
+    }
+
+    /// Its net slot, if it is one.
+    pub const fn slot(self) -> Option<usize> {
+        match self {
+            Signal::Net0 => Some(0),
+            Signal::Net1 => Some(1),
+            Signal::Net2 => Some(2),
+            Signal::Net3 => Some(3),
+            _ => None,
+        }
     }
 }
 
@@ -228,7 +280,11 @@ pub fn read(v: &SeatView<'_>, program: &dyn Program, current: bool, on: u32) -> 
     let mut out = [[0i64; SEATS]; COUNT];
     let k = v.seats().min(SEATS);
     let mut facts = [SeatFacts::default(); SEATS];
-    let defs = || REGISTRY.iter().filter(|d| on & d.signal.bit() != 0);
+    let defs = || {
+        REGISTRY[..COUNT]
+            .iter()
+            .filter(|d| on & d.signal.bit() != 0)
+    };
     if defs().any(|d| matches!(d.read, Read::Seat(_))) {
         for (r, f) in facts.iter_mut().enumerate().take(k) {
             *f = v.seat_facts(r as u8);
@@ -250,6 +306,7 @@ pub fn read(v: &SeatView<'_>, program: &dyn Program, current: bool, on: u32) -> 
                     f(v, program, row);
                 }
             }
+            Read::Net(_) => {}
         }
     }
     if board && current {
