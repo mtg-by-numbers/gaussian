@@ -54,8 +54,8 @@ label and say in its body that it needs it.
 A card reaches the engine by one path: the pinned card release's parse of its text,
 lowered by `gx-front` into `gx-ir`, compiled by `gx-compile` into records and ops, and
 linked with the other cards of the game into one program.
-[From Oracle text to bytes](02-oracle-text-to-bytes.md) follows one card through every
-stage, and [How a filter is lowered](21-lowering-a-filter.md) does the same for a filter.
+[From Oracle text to bytes](../hld/02-ir-program-filters.md#worked-example-one-card-to-bytes) follows one card through every
+stage, and [How a filter is lowered](../hld/02-ir-program-filters.md#worked-example-lowering-a-filter) does the same for a filter.
 
 A card that cannot take this path is not half-supported. It is a refusal row with a kind:
 the text has no parse, the IR holds a form `gx-front` does not reduce, two readings differ

@@ -180,10 +180,9 @@ number for an appended variant; they name the pull request or the lane.
 ![Filter compile: negation normal form, at most four clauses, signature and residual atoms, read-sets.](img/02-filter-compile.svg)
 
 A signature atom is a bit, a polarity and an optional context patch; a
-contradictory clause is dropped. Residual atoms become one routine that reads
-the matching clause index in `r1`. When the disjunctive form exceeds four
-clauses, one clause keeps the atoms every branch shares and the rest goes
-residual. `chars_reads` and `self_reads` collect the fields and facets of every
+contradictory clause is dropped. Residual atoms become up to four atoms, each tagged with the
+clauses it applies to. When the disjunctive form exceeds four
+clauses the card is refused (`compile:filter clauses`). `chars_reads` and `self_reads` collect the fields and facets of every
 atom on the candidate, `ctx_reads` those of every patch and context read.
 
 **Filter test** (`gx-core::exec`), per candidate: about 6 instructions per
@@ -1858,13 +1857,165 @@ card-data tests are the ones still to migrate.
 | a `unique` face's readings hold one card and differ only in their notes (the mana cost slot a hybrid reminder names) | none | one reading (`gx-front::ogram::FaceRec::of_with`); readings whose cards differ keep `Status::unique` |
 | the face release schema is not the one `ogram` lowers | none | build fails; `ogram` matches one schema version exactly |
 | an IR construct has no op pattern | none | refuse, kind `no-lowering`, naming the IR variant |
-| a filter's DNF exceeds 4 clauses | none | shared atoms stay in the signature, the rest goes residual (slower, still correct) |
+| a filter's DNF exceeds 4 clauses | none | refuse, `compile:filter clauses` (a subtype list is one atom, not a clause per subtype) |
 | an object carries more than 8 subtypes | 205.3 | a face with more than four refuses its card at compile (`engine:subtypes past four`); a layer-4 change past the entry's eight cells is a capacity stall, counted (#1994) |
 | a keyword has no contract row | 702 | refuse the card, kind `keyword` |
 | a trigger reads its event group on an event with no object subject (draw, life, step, manifest dread, ring), or on a batch of damage or damage grouped by its sources | none | refuse, `engine:event group without a batch of objects` |
 | a keyword grant whose keyword has no signature bit (trample over planeswalkers, equip, fortify, enchant, morph, disguise) | none | refuse, `engine:keyword bit`: the grant would do nothing |
 
 </details>
+
+## Worked example: one card to bytes
+
+One invented card follows the path above, stage by stage. The sizes are the
+layout TOMLs' (`docs/hld/layouts/02-*.toml`); counts of the card are by hand.
+
+> **Fenmoor Lantern-Keeper** {2}{U}, Creature, Spirit, 2/2.
+> Flying. Whenever another creature you control dies, you may draw a card.
+
+<details>
+<summary>Full numbers: the card at each stage, 8 rows</summary>
+
+| Stage | What the card is there |
+|---|---|
+| reading | one reading (a creature face, flying, one triggered ability), so no selection entry |
+| `gx-ir` | a face; keyword `Flying`; `Triggered { event: dies, body: May(Draw 1) }` with the subject filter `another creature you control` |
+| keyword expansion | flying is signature bit 80 on the face and the `evasion_allows` test in `control::combat::block` (CR 509.1b); no ability row |
+| trigger key | `trig_kind` `ZoneMove`, `trig_qual` the qualifier row `{Die}` |
+| filter | one clause (creature bit; controller bit with patch `CTRL_EQ`) and one atom `SOURCE` (not the source); `chars_reads` {`CHARS_TYPES`, `CHARS_CONTROLLER`}, `self_reads` {`ZONE`}, `ctx_reads` {`SRC_CONTROLLER`, `SRC_SELF`} |
+| effect routine | `CHOOSE_MAY r0, ctx.controller`; `JUMP_IF_NOT r0, 3`; `DRAW ctx.controller, #1`; `RET` |
+| link | the card joins the game's program beside the flying template and the name table |
+| run time | a creature dies: `act` probes the `{Die}` bucket, tests the filter, emits `TriggerPend` |
+
+</details>
+
+<details>
+<summary>Full numbers: the card's records, 8 rows</summary>
+
+| Record | Size | Count | Bytes |
+|---|---:|---:|---:|
+| card definition | 16 B | 1 | 16 |
+| face | 48 B | 1 | 48 |
+| ability record | 24 B | 1 | 24 |
+| filter record (layout form) | 24 B | 1 | 24 |
+| clause | 32 B | 1 | 32 |
+| routine header | 40 B | 1 | 40 |
+| ops | 8 B | 4 | 32 |
+| **total** | | | **216** |
+
+The total leaves out the qualifier row and constant pools, which are shared, and it
+counts the layout's 24 B filter record: as built, a filter is the inline
+`gx_prog::filter::Filter` ([below](#worked-example-lowering-a-filter)), not a table row.
+The "typical card" figure of about 620 B above is the design's estimate, not this card's.
+
+</details>
+
+## Worked example: lowering a filter
+
+"target creature an opponent controls with power 3 or less" passes through three steps
+before the engine tests it: the parser's form, the lowering into the IR filter, and the
+compile into the record. The values below were printed on main (0d7724f32) by a throwaway
+test that parsed the JSON with `gx_front::json`, lowered it with
+`gx_front::lower::filter::filter` and compiled it with `gx_compile::filter::compile` at
+`Site::SpellTarget`; the parser itself was not run, the JSON is written in its shape.
+
+![One phrase, five stages: the text ends as one clause and one atom, tested as a masked compare and a power check.](img/02-lowering-pipeline.svg)
+
+![Each stage refuses what it cannot carry, so the engine never meets a filter that does not fit.](img/02-lowering-decisions.svg)
+
+| Step | What it decides | The example |
+|---|---|---|
+| parse (JSON `{kind, args}` tree) | nothing about bits or seats: the sentence as a tree | `AllOf` of `CardType Creature`, `ControlledBy (OpponentsOf AbilityController)` and `Property Power (Compare LessOrEqual (Constant 3))` |
+| lower (`gx-front`, `lower/filter.rs`, `filter()`) | names the meaning, once per node; never counts clauses; an unknown kind, shape or name is a refusal, not a guess | `AllOf([Type(Creature), Controller(Opponent), Compare(Power, Le, Fixed(3))])` |
+| compile (`gx-compile`, `filter.rs`) | negation normal form, disjunctive form, one clause per conjunction; a literal becomes signature bits, a context patch or a residual atom | clause 0: mask 8, want 8, patch 2 (`CTRL_NE`); atom 0: kind 1 (`POWER`), cmp 3 (`LE`), value 3, clauses `0b1`; `n` = 1, `atoms_n` = 1; `chars_reads` 392, `ctx_reads` 32 |
+
+Some lowering arms decide more than a rename: a colour-count test becomes the colour atoms,
+"owned by every player" becomes `Any` (every object has an owner, CR 108.3), and a zone with
+a player scope becomes a zone clause and an owner clause. A pure type union ("creature or
+artifact") is peeled off a target before compile into the target's type mask (`peel_types`).
+Compile drops contradictory conjunctions, merges clauses that differ in one bit, drops
+subsumed ones, and numbers subtypes per program (`Subtypes`), so the record holds an id,
+never a name. The record is `Copy`, holds no reference, and measures 320 B
+(`size_of_val`, release build, measured at 0d7724f32; 48 B a clause, 6 B an atom, 16 B an operand)
+whether it uses one clause or four. Its routine-constant encoding is one count word, nine
+words a clause and two an atom: 12 words for this filter.
+
+<details>
+<summary>Full table: what each stage refuses, 6 rows</summary>
+
+| Stage | Refusal | Example |
+|---|---|---|
+| lower, unknown kind | `ObjectFilter::<kind>` | a node kind with no arm yet |
+| lower, known kind, unknown shape | `shape:<reason>` | a relation other than you or an opponent: `shape:relation` |
+| lower, unknown name | `CardType::<n>`, `SubType::<tag>` | a land-subtype test: `SubType::Land` |
+| compile, unbuilt literal | `engine:...` | a number that is a count or a property at a site that does not fill it: `engine:filter number` |
+| compile, over capacity | `compile:filter clauses`, `atoms`, `patches` | more than four clauses |
+| compile, X at a spell target | `engine:filter number` | `power <= X` through plain `compile`: refused here and compiled by the layout's X-target path (`layout/parts/xtarget.rs`) and by `compile_x` for a routine's filter |
+
+</details>
+
+Checked at 0d7724f32: `Compare(Power, Le, X)` at `Site::SpellTarget` answers
+`engine:filter number` and at `Site::Routine` through `compile_x` compiles to one atom; a
+five-subtype union compiles to one clause and one `SUBTYPE_IN` atom over five ids.
+
+### Where a filter is tested
+
+One value serves every site; each asks with a different clock.
+
+| Site | What it asks | Where (under `crates/`) |
+|---|---|---|
+| targeting (CR 115.1, 601.2c, 608.2b) | may this object be chosen, and is it still legal on resolution | `gx-core/src/target.rs` (`legal_chars`) |
+| castability | does each target spec have a legal candidate before payment | `gx-core/src/control/cast/candidates.rs` (`targets_feasible`) |
+| scans, counts, triggers | which objects a search, choice or for-each reaches; does an event subject or an intervening condition qualify | `gx-core/src/exec/{each,query,choice}.rs`, `gx-core/src/trigger/{program,cond}.rs` |
+| statics and layers (CR 611.3a, 613) | which objects a continuous effect applies to, on every walk | `gx-view/src/chars/scope.rs` |
+| costs, blocking, protection | may this be sacrificed or discarded, may this creature block, does this quality protect | `gx-core/src/control/cast/costs.rs`, `gx-core/src/control/combat/checks.rs`, `gx-view/src/chars/protect.rs` |
+
+A static's scope runs five cheap tests first (the source only, the attached object, card
+types, the controller relation, "other") and a program filter only for what they cannot say;
+with no filtered static in the game the walk never asks the program for one. A static
+power or toughness amount ("+1/+1 for each Elf you control") does not use a filter: it packs
+types, relation, subtype and zone into one `u64` the layer walk counts (`gx-compile/src/count.rs`).
+An `ObjSet` lowers in `lower/filter.rs` (`set`); a union of sets counts as a sum only when
+every arm names a different zone, otherwise it refuses as `shape:count union`.
+
+### Filter capacity: built and open
+
+The record's limits (four clauses, four atoms, one controller-or-owner patch per clause) made
+nine refusal strings grow around five missing capabilities: computed right-hand sides,
+record capacity, static-scope liveness, the Aura's restriction and an earlier target. The
+plan removed the cause, not the symptoms, in lanes FILT-1 to FILT-13. Status at 0d7724f32:
+
+<details>
+<summary>Full numbers: filter lanes, built and open, 8 rows</summary>
+
+| Lane | What | State |
+|---|---|---|
+| FILT-1 | subtype list as one atom over a 24-id pool; combined controller-and-owner patches 5 to 8; one `needs` word replacing five per-call loops | built (#2168) |
+| FILT-2 | static scopes read tapped, the commander mark and final power or toughness (a rules-layer part applies after every other effect, CR 613.11) | built (#2092) |
+| FILT-3, FILT-4 | an atom's right side is a constant plus operand 0 or 1 (X, a register, a count, a source property, a life total, a greatest value, an event-group total); one prepared context per scan | built (#2168) |
+| FILT-5 to FILT-8 | X in a target filter with a castability mask over X, computed reads at targets and blocks, a routine's computed right side in a register, "another target" as an atom | built (#2194) |
+| FILT-13 | counter filters for +1/+1, -1/-1, any kind and every comparison (CR 122.1) | built (#2455) |
+| FILT-9 | the Aura's restriction as a whole filter, tested at targeting, on entering without being cast and by the state-based action (CR 303.4a, 303.4f, 704.5m) | open: needs an appended IR variant (a protected path, owner decision); `engine:enchant filter` |
+| FILT-10 | a static scope that reaches graveyard cards and the stack | open: `engine:static filter zone` |
+| FILT-11 | the layout doc for the record as built (the 24-byte program-table form was never implemented) | open |
+
+</details>
+
+Cards whose first refusal is a filter reason, `cargo test --release -p gx-compile --test census`
+over <!--num census.cards-->31,593<!--/num--> Commander-legal cards, measured at 0d7724f32: `engine:enchant filter` 35,
+`engine:filter number` 22, `engine:filter same object` 7 (atom 2, site 5), `engine:static filter zone` 5.
+That is 69 against 120 at 2c8ba9840 (when 104 stopped at compile and 16 at lowering); each count is an
+upper bound, because a card reports only its first refusal. `compile:filter clauses`, `patches`,
+`atoms` and the static `tapped`, `commander` and `compare` reasons are at 0 cards. 21 of 256 atom
+kinds are used (`gx-prog/src/filter/atom.rs`).
+
+Open design points: a static scope that compares power or toughness inside layers 1 to 7 is a
+dependency question (CR 613.8) that no refused card needs, so it stays refused; whether the
+count and greatest operands cost enough in real decks to need a listing memo is for the
+lanes' own bench rows (`legal@8`, `derive_dirty1@8`, `real_cmdr_game@4`) to say; counters, "targets any" and name are filter
+atoms the front end still refuses and each needs an IR variant and an owner decision. Six cards stay out on purpose:
+five compare with a property of an object paid as a cost and wait for the paid-object carrier,
+one compares a static scope with a count.
 
 ## How the reference engines do it
 

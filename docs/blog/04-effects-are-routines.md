@@ -185,7 +185,7 @@ Source: 15 [Inventory](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c2
 is out of scope forever (D23).
 
 The opcodes once held for these groups (0xC0 to 0xFF, eight per group) were released to ordinary
-growth; the groups now wait on a second op page ([What it lowers to](03-what-it-lowers-to.md), D27).
+growth; the groups now wait on a second op page ([IR, program and filters](../hld/02-ir-program-filters.md#op-catalogue), D27).
 
 A group lands only in capacity reserved now: event kinds 96 to 103 and 120 to 127 (D24),
 zone numbers and store records. Landing changes no existing record format, and
