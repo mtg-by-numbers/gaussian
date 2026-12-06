@@ -123,7 +123,7 @@ fn of(p: Prop, o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
         // The source's card is a filter atom, never a property read.
         ObjRef::SourceCard => return Err("compile:object property source card".into()),
         // Only a paid object's power is an operand: the leg writes it to X.
-        ObjRef::Paid(_) => return Err("compile:paid object".into()),
+        ObjRef::Paid(_) => return Err("compile:paid object as an object (arith)".into()),
         ObjRef::AttachedToSourceLki => return Err("engine:attached to source lki not built".into()),
         // CR 400.7, 400.7j: the register the move of target `i` left holds the
         // object it made (`exec::moved`), not the pre-move copy register.

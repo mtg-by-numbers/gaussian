@@ -225,4 +225,5 @@ groups! {
     eng_search_any::EngSearchAny + HOMES + SCOPED + POINTS,
     eng_once_ever::EngOnceEver + HOMES + SCOPED + POINTS,
     eng_dmg_group::EngDmgGroup + HOMES + SCOPED + POINTS,
+    eng_paid_mv::EngPaidMv + HOMES + SCOPED + POINTS,
 }

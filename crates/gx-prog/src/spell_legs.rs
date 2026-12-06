@@ -53,3 +53,6 @@ pub const LIFE_HALF: u8 = 34;
 /// Activate only once (CR 602.5b): tracked per object and ability for the
 /// object's life (CR 400.7), so a later turn does not free it. `n` unused.
 pub const ONCE_EVER: u8 = 35;
+/// [`crate::spell::leg::SACRIFICE_OTHER_POWER`] recording mana value instead
+/// (CR 400.7j, 202.3, 109.2).
+pub const SACRIFICE_OTHER_MANA_VALUE: u8 = 36;

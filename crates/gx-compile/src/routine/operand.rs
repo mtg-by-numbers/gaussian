@@ -36,7 +36,7 @@ fn dynamic(f: &Filter, out: &mut Vec<Value>) {
 /// that is not a register (`ctx.event_n`, a constant) is refused by name.
 fn register(a: &str) -> Result<u8, Refusal> {
     if a == "ctx.x" {
-        return Err("compile:paid object".into());
+        return Err("compile:paid object filter operand".into());
     }
     a.strip_prefix('r')
         .and_then(|n| n.parse().ok())
