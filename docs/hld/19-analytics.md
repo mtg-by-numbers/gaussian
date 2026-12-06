@@ -109,7 +109,7 @@ not go red because main moved.
 | Every refusing kind | the census test's `kind` lines | all of them, by cards | `census.run.kinds` (newest row) | Why does a card not compile? |
 | Cards one kind alone blocks | the census test's `alone` lines | all of them, by cards | `census.run.alone` (newest row) | Which single gap frees cards by itself? |
 | Bench rows | `bench-baseline.json` | instructions per unit by bench and seats | `bench.rows`, `bench.baseline` | Did a merge cost instructions? |
-| Findings by severity | `docs/reports/*.md` findings tables | count per severity | `reviews.findings` | How much was found? |
+| Findings by severity | findings tables in `docs/reports/*.md` and `docs/history/reports/*.md` | count per severity | `reviews.findings` | How much was found? |
 | Latest main review | the newest `review-main-*` report | its blocker and fix-soon counts | `reviews.latest_main` | How healthy is main now? |
 | Merges per day | first-parent merges on main | count rows by date | `date`, `pr` per row | How fast does work land? |
 | Scenario strength | `redfirst.py --json`, `target/static-report/mutants-survivors.tsv`, mutant catalogue, `scenarios/**/*.scn` | `tools/analytics/proving.py`; the pins bot writes `strength.json`, the Pages publish job writes [proving](../proving.md) | `docs/hld/spec/strength.json`, `docs/proving.md`, `docs/img/proving-*.svg` | How strong is each rule's proof? |

@@ -31,7 +31,7 @@ flowchart LR
 | 2 read-only audit | a worker on the [audit brief](../worker-briefs/templates/brief-audit.md) reads the same commit: the orchestrator's hand merges first, then new rules code, then cost, then docs. Same output shape; same cost clause. |
 | 3 triage | one worker classifies every finding against main as it is now ([worker-workflows](../worker-workflows/SKILL.md), "Review triage") and writes the fix briefs, blockers first |
 | 4 protected list | every protected-path change merged this wave, split into the pre-approved additive class and the rest ([invariants](../invariants/SKILL.md)); send the list to the owner, one question for anything outside the class |
-| 5 publish | the review and the audit go under `docs/reports/` by the file-drop rule in `docs/reports/README.md` (neutral names, no reviewer identity); the next [publish round](../publish-round/SKILL.md) updates the roadmap |
+| 5 publish | the review and the audit are written to `docs/history/reports/` (neutral names, no reviewer identity), each with a row in the index in `docs/history/README.md`; `docs/reports/` keeps current measurements only; the next [publish round](../publish-round/SKILL.md) updates the roadmap |
 | 6 record | a journal row per routing decision; the state file's "Next work" lists the fix briefs in order |
 
 </details>
