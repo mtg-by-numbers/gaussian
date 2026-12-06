@@ -251,6 +251,15 @@ fn pending_source_lki_row<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> Option<
     None
 }
 
+/// The characteristics of departed source `src` as its pending trigger holds
+/// them, before `TriggerPut` gives the ability a stack object (CR 603.3d,
+/// 603.10a, 608.2h): the last known information a target test of the ability
+/// reads, as "this creature's power" of a creature that died.
+pub(crate) fn pending_source_lki<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> Option<ChEntry> {
+    let l = pending_source_lki_row(g, src)?;
+    Some(chars::from_bytes(&l.chars_copy))
+}
+
 /// The public-zone `new_ref` of `Lki` row `l` when `l.to` is public and that
 /// exact incarnation is still live and phased in in `l.to` (CR 400.2, 400.7,
 /// 400.7e, 702.26b, 704.5d); `0` otherwise.
