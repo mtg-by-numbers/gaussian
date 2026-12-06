@@ -9,6 +9,7 @@ first.
 
 Agent skills (orchestration, brief templates and worker contracts, invariants and
 measurements) are indexed in [`docs/agents/README.md`](docs/agents/README.md).
+The mistakes that recur, each with its evidence and rule, are in [`docs/agents/do-not.md`](docs/agents/do-not.md).
 
 ## Before a PR
 
