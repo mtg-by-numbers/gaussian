@@ -9,6 +9,7 @@ use gx_view::ce::part::Program;
 use gx_view::derive::View as DView;
 
 use gx_state::event::EmitStore;
+use gx_state::store::d04_control_stack::FrameChoose;
 use gx_view::seat_view;
 
 use super::{For, obj_of, obj_ref, object};
@@ -50,6 +51,38 @@ fn write_picked(o: &mut Out, f: &mut For<'_>, p: &Posed) {
     o.end_arr();
 }
 
+/// Writes `"operand"`, what a non-object `Choose` option's `"n"` means, so a
+/// client can label each option (additive, #2437): `"colour"` (CR 105.1, 0 to
+/// 4 for W U B R G), `"player"` (a seat, CR 800.4g), `"damage"` (an amount,
+/// CR 510.1c), `"type"` (a creature-type subtype id, CR 205.3m), `"name"` (a
+/// card-name index, CR 201.4) or `"word"` (a word's index, CR 607.2f). Absent
+/// for every other decision. Cost: one frame read.
+fn write_operand(o: &mut Out, f: &mut For<'_>, p: &Posed) {
+    use gx_core::control::choose::kind;
+    let r = EmitStore::regions(f.g);
+    let Some(fr) = gx_core::control::frame_at(r.frames, r.control.used, p.decision.frame) else {
+        return;
+    };
+    if fr.kind != gx_core::control::FrameKind::Choose {
+        return;
+    }
+    let ck = r
+        .frames
+        .get(usize::from(fr.at) + core::mem::offset_of!(FrameChoose, ckind))
+        .copied()
+        .unwrap_or(0);
+    let name = match ck & 0x0f {
+        kind::COLOUR => "colour",
+        kind::PLAYER => "player",
+        kind::DAMAGE => "damage",
+        kind::TYPE => "type",
+        kind::NAME => "name",
+        kind::WORD => "word",
+        _ => return,
+    };
+    o.str("operand", name);
+}
+
 /// Writes what a decision asks beyond its kind (17, "Adapter to the
 /// reference web client"): `"topic"`, and for a cast frame's ask
 /// (`gx_core::control::cast::asked`) `"ask"`: `"x"`, `"mode"` or `"share"`,
@@ -85,6 +118,7 @@ pub fn write_ask(
         obj_ref(o, f, "obj", obj_of(u32::from(slot)));
     }
     write_picked(o, f, p);
+    write_operand(o, f, p);
     if !matches!(p.topic, Topic::Mana | Topic::Announce) {
         return;
     }
