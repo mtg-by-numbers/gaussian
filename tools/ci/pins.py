@@ -54,8 +54,12 @@ GENERATED = (
     "docs/hld/spec/bench-manifest.json",
     "docs/bench/*",
     "docs/blog/*",
+    # tools/bench/article_charts.py writes the wire-protocol page's answer block and figure
+    "docs/hld/17-wire-protocol.md",
+    "docs/hld/img/17-answer.svg",
     # the analytics snapshot writes the page, its charts and the roadmap's figures after the row
     "docs/analytics.md",
+    "docs/analytics/*.md",
     "docs/img/analytics-*.svg",
     # the scenarios page's ledger figure draws the newest analytics row (tools/site/ledger_figure.py)
     "docs/hld/img/16-ledger.svg",
@@ -67,8 +71,8 @@ GENERATED = (
     # the coverage page and its charts are derived from coverage.json
     "docs/coverage.md",
     "docs/img/coverage-*.svg",
-    # the evidence report is derived from evidence.json (tools/analytics/evidence.py)
-    "docs/evidence.md",
+    # the evidence report is a generated section of the compliance page, from evidence.json (tools/analytics/evidence.py)
+    "docs/compliance.md",
     # prose that quotes the newest analytics row through <!--num ...--> markers (tools/site/bound_numbers.py)
     "README.md",
     "docs/hld/16-scenarios.md",

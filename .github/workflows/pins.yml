@@ -359,7 +359,7 @@ jobs:
   evidence:
     # The evidence report's row (tools/analytics/evidence.py, #2906): the CR ledger from gx-ledger, the
     # census floors and the gated bench rows, kept one row a day in docs/hld/spec/evidence.json with its
-    # page docs/evidence.md. A scheduled or manual run only: a push run would only replace the day's row.
+    # page docs/compliance.md (its generated "Evidence over time" section). A scheduled or manual run only: a push run would only replace the day's row.
     # A failed ledger run leaves that number "not yet measured"; the rest of the row still goes out.
     if: github.event_name != 'push'
     runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
@@ -392,10 +392,10 @@ jobs:
             echo "evidence: the no-stall run failed; the four-seat rate is not yet measured"; rm -f .spike/nostall.json
           fi
           python3 -I tools/analytics/evidence.py append --date "$(git log -1 --format=%cI)" --nostall .spike/nostall.json
-          git add -N -- docs/hld/spec/evidence.json docs/evidence.md
+          git add -N -- docs/hld/spec/evidence.json docs/compliance.md
           git diff --name-only | python3 -I tools/ci/pins.py --only-ours
-          git diff --stat -- docs/hld/spec/evidence.json docs/evidence.md
-          git diff --binary -- docs/hld/spec/evidence.json docs/evidence.md > evidence.patch
+          git diff --stat -- docs/hld/spec/evidence.json docs/compliance.md
+          git diff --binary -- docs/hld/spec/evidence.json docs/compliance.md > evidence.patch
           if [ -s evidence.patch ]; then echo "changed=1" >> "$GITHUB_OUTPUT"; else echo "evidence: nothing changed"; echo "changed=0" >> "$GITHUB_OUTPUT"; fi
       - name: upload patch
         if: steps.d.outputs.changed == '1'

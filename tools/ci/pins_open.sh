@@ -90,7 +90,7 @@ main() {
 		carry coverage.patch "the coverage row" docs/hld/spec/coverage.json docs/coverage.md 'docs/img/coverage-*.svg'
 		carry analytics.patch "the analytics snapshot" docs/hld/spec/analytics.json docs/analytics.md 'docs/img/analytics-*.svg' \
 			docs/roadmap.md docs/img/roadmap.svg
-		carry evidence.patch "the evidence row" docs/hld/spec/evidence.json docs/evidence.md
+		carry evidence.patch "the evidence row" docs/hld/spec/evidence.json docs/compliance.md
 	fi
 	for f in pins.patch bench.patch coverage.patch analytics.patch evidence.patch; do
 		[ -f "$f" ] || continue
