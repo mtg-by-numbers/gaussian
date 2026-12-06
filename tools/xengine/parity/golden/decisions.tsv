@@ -1,0 +1,36 @@
+# Canonical decision conformance fixtures (docs/hld/27-canon-contract.md). A changed row is a contract change:
+# spec, fixture and both adapters move in one PR. Read by gx-oracle's canon_conformance test (bytes), the xengine
+# example's canon_conformance_tests.rs (gaussian adapter) and gorge-side canon_conformance_test.go (gorge adapter).
+# Columns (tab-separated):
+#   id, kind (PRIORITY MULLIGAN ATTACK BLOCK CHOOSE ORDER ARRANGE DIVISION UNLESS), purpose (0 or a symbolic action),
+#   options (symbolic, ';' between, any order), expected (packed, sorted, 16 hex each, ',' between),
+#   hash (options_hash of expected), gaussian (native listing '<encoder>:DONE|C<n>,...' or '-'),
+#   gorge ('<decision.Kind> [player=P] [min=M] [max=N] : <option kind> [idx= obj= player= amount= attacker=]; ...'
+#   or '-'), source. A '-' adapter column needs a live store or game.
+# Symbolic action: NAME [a=R] [b=R] [x=N] [own=S] [kicked]; own=S sets flags bits 0..3 to S+1, kicked sets bit 4.
+# Refs: 0..7 seats, 0x10+p seat 0's dealt card p, 0x90+p seat 1's. Gorge obj=1..4 are 0x10..0x13, obj=5..8 0x90..0x93.
+priority-land-and-casts	PRIORITY	0	PASS; PLAY_LAND a=0x11 own=0; CAST a=0x10 own=0; CAST a=0x13 x=1 own=0	0000000000000000,1000110000000001,3000100000000001,3000130000000101	1b4c355e844f40b5	-	-	golden/options.tsv; canon.rs CAST x = face
+priority-activate	PRIORITY	0	PASS; ACTIVATE a=0x92 own=1; ACTIVATE a=0x92 x=1 own=1	0000000000000000,4000920000000002,4000920000000102	928054e98d91e97a	-	-	golden/options.tsv
+priority-kicked-cast	PRIORITY	0	PASS; CAST a=0x12 own=0; CAST a=0x12 own=0 kicked	0000000000000000,3000120000000001,3000120000000011	0f063b85d378b4c1	-	-	#2583 FLAG_KICKED; gap G4 (gorge follower never lists it)
+mulligan	MULLIGAN	0	KEEP; MULLIGAN	0100000000000000,0200000000000000	f4b5c85bcc646aec	-	mulligan : keep idx=0; mulligan idx=1	golden/options.tsv
+attack-a-player	ATTACK	0	ATTACK a=0x10 b=1; NO_ATTACK a=0x10	7000100001000000,7100100000000000	324cc74d52c791d5	-	attackers : attack obj=1 player=1	grain rule 4; golden/options.tsv
+block-an-attacker	BLOCK	0	BLOCK a=0x90 b=0x10 own=1; NO_BLOCK a=0x90 own=1	8000900010000002,8100900000000002	8125e615dd6e2b82	-	blockers player=1 : block obj=5 attacker=1	grain rule 4; golden/options.tsv
+trigger-order	ORDER	0	ORDER a=0x10 own=0; ORDER a=0x10 x=1 own=0; ORDER a=0x11 own=0	6000100000000001,6000100000000101,6000110000000001	3da7db757524cfd0	-	trigger_order : order obj=1; order obj=1; order obj=2	grain rule 6; golden/options.tsv
+target-one	CHOOSE	CAST a=0x10 own=0	TARGET b=1; TARGET b=0x90 own=1; TARGET b=0x91 own=1	9000000001000000,9000000090000002,9000000091000002	8ab67d2a7e329eb5	-	target min=1 max=1 : player player=1; creature obj=5; creature obj=6	grain rule 5; golden/options.tsv
+target-up-to	CHOOSE	CAST a=0x10 own=0	DONE; TARGET b=0; TARGET b=1	9000000000000000,9000000001000000,f000000000000000	f52d1fbc116d2892	targets:DONE,C0,C1	target min=0 max=1 : player player=0; player player=1	#2560
+choose-colour	CHOOSE	0	MODE x=0; MODE x=1; MODE x=2; MODE x=3; MODE x=4	9100000000000000,9100000000000100,9100000000000200,9100000000000300,9100000000000400	5c61f9a93bfd04b6	modevalues:C0,C1,C2,C3,C4	choose min=1 max=1 : color idx=0; color idx=1; color idx=2; color idx=3; color idx=4	#2560 (W U B R G)
+trigger-mode	CHOOSE	ORDER a=0x10 own=0	MODE x=0; MODE x=1; MODE x=2	9100000000000000,9100000000000100,9100000000000200	a473c28d836b5bc7	modes:C0,C1,C2	modes min=1 max=1 : mode idx=0; mode idx=1; mode idx=2	#2560
+activation-x	CHOOSE	ACTIVATE a=0x10 own=0	NUMBER x=0; NUMBER x=1; NUMBER x=2; NUMBER x=3	9200000000000000,9200000000000100,9200000000000200,9200000000000300	682bdf44b6da7925	numbers:C0,C1,C2,C3	choose min=1 max=1 : x amount=0; x amount=1; x amount=2; x amount=3	#2560
+cast-x	CHOOSE	CAST a=0x10 own=0	NUMBER x=0; NUMBER x=1; NUMBER x=2	9200000000000000,9200000000000100,9200000000000200	f470e20c46a2050a	numbers:C0,C1,C2	choose min=1 max=1 : x amount=0; x amount=1; x amount=2	grain rule 5; golden/options.tsv
+you-may-trigger	CHOOSE	0	YES; NO	a000000000000000,a100000000000000	65aa243c802486f2	yesno:C0,C1	trigger_optional : yes idx=0; no idx=1	golden/options.tsv
+trigger-cost-pay	CHOOSE	0	YES; NO	a000000000000000,a100000000000000	65aa243c802486f2	yesno:C0,C1	choose min=1 max=1 : trigger_cost_pay idx=0; trigger_cost_decline idx=1	#2568 (an ability's pay ask stays YES / NO)
+spell-pay-as-mode	CHOOSE	0	MODE x=0; MODE x=1	9100000000000000,9100000000000100	3b837bf51a6d8bda	spellpay:C0,C1	modes min=1 max=1 : mode idx=0; mode idx=1	#2568 (MODE 0 pays, MODE 1 declines)
+commander-zone	CHOOSE	0	YES; NO	a000000000000000,a100000000000000	65aa243c802486f2	yesno:C0,C1	commander_zone : command_zone idx=0; leave idx=1	CR 903.9a
+unless	UNLESS	0	PAY; DECLINE	c500000000000000,c600000000000000	cc76df80533aa7ec	-	choose min=1 max=1 : unless idx=0; ordinary idx=1	canon.rs UNLESS (CR 118.12)
+discard-pick	CHOOSE	0	PICK a=0x10 own=0; PICK a=0x11 own=0	b000100000000001,b000110000000001	d1709a204c3f18fa	-	choose min=1 max=1 : discard obj=1; discard obj=2	golden/options.tsv
+search-up-to	CHOOSE	0	DONE; PICK a=0x10 own=0; PICK a=0x12 own=0	b000100000000001,b000120000000001,f000000000000000	c7d4564d2c5293df	-	choose min=0 max=2 : search obj=1; search obj=3	golden/options.tsv (PICK, DONE)
+arrange-bottom	ARRANGE	0	TOP a=0x10 own=0; BOTTOM a=0x10 own=0	c000100000000001,c100100000000001	b3b0d6e143bbbc12	-	arrange min=1 max=2 : bottom obj=1; bottom obj=2; bottom obj=3	canon.rs ARRANGE (CR 701.22)
+arrange-graveyard	ARRANGE	0	TOP a=0x10 own=0; GRAVEYARD a=0x10 own=0	c000100000000001,c200100000000001	b3b0d5e143bbba5f	-	arrange min=2 max=2 : graveyard obj=1; graveyard obj=2; graveyard obj=3	canon.rs ARRANGE (CR 701.25)
+arrange-order	ARRANGE	0	NEXT_ON_TOP a=0x10 own=0; NEXT_ON_TOP a=0x11 own=0	c300100000000001,c300110000000001	4dd325e88d95e17a	-	-	canon.rs ARRANGE phase two
+division-combat	DIVISION	0	ASSIGN b=0x90 own=1; ASSIGN b=0x91 own=1	c400000090000002,c400000091000002	694dc49b5667ec22	-	-	canon.rs DIVISION (CR 510.1c)
+division-cast	DIVISION	CAST a=0x10 own=0	ASSIGN b=1; ASSIGN b=0x90 own=1	c400000001000000,c400000090000002	d9ef5bffa3d60c98	-	-	canon.rs DIVISION (CR 601.2d)

@@ -105,7 +105,7 @@ fn prevent(d: &Value, a: &Value) -> Answer<Effect> {
         || field(d, "subject").str() != Some("Recipient")
         || field(d, "source_kind").str() != Some("Any")
         || kind(field(d, "sources")) != Some("Any")
-        || change(a)?.str() != Some("PreventDamage")
+        || !crate::lower::replace::prevents_all(change(a)?)
     {
         return None;
     }

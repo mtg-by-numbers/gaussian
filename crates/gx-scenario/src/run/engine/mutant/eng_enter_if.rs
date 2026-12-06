@@ -1,0 +1,48 @@
+//! `gx-scenario::run::engine::mutant::eng_enter_if`: engine points for a
+//! permanent's conditional entry counters ("if it was kicked, it enters with
+//! two +1/+1 counters", "raid: it enters with a +1/+1 counter if you attacked
+//! this turn"; CR 614.1c, 702.33d). A variant is a one-line wrong branch in
+//! `gx-core` behind `gx_state::mutant::on("name")`; `CoreEngine` turns the
+//! `POINTS` name on for each engine call (docs/hld/16-scenarios.md, "Engine
+//! points"). Compiled in a debug build only. To add one: a variant, a
+//! `POINTS` row, a `SCOPED` row, a `HOMES` row and the `on(..)` call site.
+
+group! {
+    EngEnterIf;
+    /// `apply_own` adds a conditional counter pair without testing its
+    /// condition (CR 614.1c, 702.33d).
+    EnterPair1IfIgnored,
+    /// `counted_amount` counts the objects where the entry reads the
+    /// greatest power among them (CR 614.1c, 208.1).
+    EnterCountedMaxIsCount,
+}
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::EnterPair1IfIgnored, "enter-pair1-if-ignored"),
+    (M::EnterCountedMaxIsCount, "enter-counted-max-is-count"),
+];
+
+/// No engine point is rule-wide: each is claim-scoped to its scenarios.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped engine points: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::EnterPair1IfIgnored,
+    &["614.1c", "702.33d"],
+    &[
+        "if-kicked-a-real-creature-enters-with-counters",
+        "raid-a-real-creature-enters-with-a-counter-after-an-attack",
+    ],
+), (
+    M::EnterCountedMaxIsCount,
+    &["614.1c"],
+    &["a-real-creature-enters-with-counters-equal-to-the-greatest-power-among-yours"],
+)];
+
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::EnterPair1IfIgnored, "gx-core::act::entering::own::apply_own"),
+    (M::EnterCountedMaxIsCount, "gx-core::act::entering::counted_amount"),
+];

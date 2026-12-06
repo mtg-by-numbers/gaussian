@@ -140,14 +140,21 @@ pub fn table<'p>(
     program: &'p dyn Program,
     facts: &'p CardFacts,
 ) -> Result<[Box<dyn Arm + 'p>; 4], String> {
+    let names: [&str; 4] = core::array::from_fn(|s| if s == seat { candidate } else { field });
+    seated(policies, names, program, facts)
+}
+
+/// Four fresh arms, one per seat: `names[s]` at seat `s`, built in seat
+/// order, each its own instance as in [`table`].
+pub fn seated<'p>(
+    policies: &Policies,
+    names: [&str; 4],
+    program: &'p dyn Program,
+    facts: &'p CardFacts,
+) -> Result<[Box<dyn Arm + 'p>; 4], String> {
     let mut out: Vec<Box<dyn Arm + 'p>> = Vec::with_capacity(4);
-    for s in 0..4 {
-        out.push(arm(
-            policies,
-            if s == seat { candidate } else { field },
-            program,
-            facts,
-        )?);
+    for name in names {
+        out.push(arm(policies, name, program, facts)?);
     }
     out.try_into().map_err(|_| "four arms".to_owned())
 }

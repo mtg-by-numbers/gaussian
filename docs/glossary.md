@@ -451,7 +451,7 @@ Terms of the scenario, wire protocol, service, analytics and encoder docs.
 Terms of the bot policy, deterministic seeding, view mode and cross-engine parity docs.
 
 <details>
-<summary>Policies and parity terms: 18 rows</summary>
+<summary>Policies and parity terms: 22 rows</summary>
 
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
@@ -459,6 +459,10 @@ Terms of the bot policy, deterministic seeding, view mode and cross-engine parit
 | **baseline policy** | A pinned reference policy in `gx-policy` (`first`, `random`, `replay`, `fixed`, `fixed-commander`, `heuristic`) whose answers serve as a contract and cost yardstick. | an experimental or out-of-tree policy | [26](hld/26-policies.md) |
 | **driver** | The outer runner (bench runner, parity driver, server session, scenario runner, search) that owns stores, stepping, seeds, forks, batching and counts and calls a policy. | a policy | [26](hld/26-policies.md) |
 | **canonical decision** | An engine-neutral parity decision (`gx-oracle::canon`) holding a seat, kind, purpose and sorted `u64` canonical actions, answered by its sorted index. | an engine-native legal list | [26](hld/26-policies.md), [State encoding](state-encoding.md) |
+| **canon contract** | The cross-engine wording of every canonical decision: its codes, option order, compared records and named gaps, pinned by the conformance fixtures both adapters pass. | an adapter's own mapping | [27](hld/27-canon-contract.md) |
+| **question shape** | A difference where two engines offer the same legal choices in different words; both adapters normalise it to one canonical form. | a capability gap; a rules disagreement | [27](hld/27-canon-contract.md#classify-every-difference-first) |
+| **capability gap** | A difference where one engine or driver cannot reach a legal action in the mode tested; fixed in the driver that lacks it, never hidden by an adapter. | a question shape; a rules disagreement | [27](hld/27-canon-contract.md#classify-every-difference-first) |
+| **rules disagreement** | A difference where two engines offer different legal choices for one state; fixed in the wrong engine with CR and corroborating evidence. | a question shape; a capability gap | [27](hld/27-canon-contract.md#classify-every-difference-first) |
 | **canonical action** | One `u64` option in a canonical decision (`act:8 \| a:16 \| b:16 \| x:16 \| flags:8`), naming objects by deal id or creation order rather than store slots. | an engine action code | [26](hld/26-policies.md), [State encoding](state-encoding.md) |
 | **deal id** | The `u16` object ref (`16 + seat*128 + pos`) assigned to a card from its seat and position in the shared start file (commanders, hand, then library top first). | a store slot; a CIx | [26](hld/26-policies.md), [State encoding](state-encoding.md) |
 | **bot view** | The canonical record (`gx_oracle::canon::BotView`) a portable bot reads at one canonical decision: sync-point projection, answering seat's hand, castable card facts, current permanent facts and earlier declaration picks. | a seat view; a state blob | [26](hld/26-policies.md), [Bots and policies](policies.md) |

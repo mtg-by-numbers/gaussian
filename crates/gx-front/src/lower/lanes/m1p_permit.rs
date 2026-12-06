@@ -6,23 +6,25 @@
 //!
 //! | Parser shape | IR | CR |
 //! |---|---|---|
-//! | `PlayPermission` (or `PlayPermissionWith`, plain terms) `CastSpell` of the top card of the library, `origins` `Library`, with `Visibility` of that card to the affected player and `SpendManaAs` `AnyColor` over the same spells, each optional | `Change::PlayFromTop { filter, look, any_mana_type }` | 601.3, 401.5, 609.4b |
-//! | `PlayPermissionWith` `CastSpell` of cards in the hand, `origins` `Hand`, terms `cost` `Free` | `Change::CastFromHandFree(filter)` | 118.9, 601.3 |
-//! | `PlayPermissionWith` `Either` of cards in the graveyard, `origins` `Graveyard`, terms `during` the controller's turns and `limit` `OnePerCardType` `Permanent` | `Change::PlayFromGraveyardPerType` | 305.2, 601.3, 205.2a |
+//! | `PlayPermission` (bare, or with plain terms) `CastSpell` of the top card of the library, `origins` `Library`, with `Visibility` of that card to the affected player and `SpendManaAs` `AnyColor` over the same spells, each optional | `Change::PlayFromTop { filter, look, any_mana_type }` | 601.3, 401.5, 609.4b |
+//! | `PlayPermission` with terms, `CastSpell` of cards in the hand, `origins` `Hand`, terms `cost` `Free` | `Change::CastFromHandFree(filter)` | 118.9, 601.3 |
+//! | `PlayPermission` with terms, `Either` of cards in the graveyard, `origins` `Graveyard`, terms `during` the controller's turns and `limit` `OnePerCardType` `Permanent` | `Change::PlayFromGraveyardPerType` | 305.2, 601.3, 205.2a |
 //!
 //! Refused by shape (never dropped): a rider in the terms' `effects`
 //! (`shape:play permission rider`: no IR node carries a granted effect on the
 //! cast spell), any other term (`shape:play permission terms`), a spend-as
 //! over other spells than the permission's (`shape:spend mana as`), a
 //! `Visibility` that is not the top card of the library to its controller
-//! (`shape:library visibility`) and any other part of such a static
-//! (`shape:play permission`). A static none of whose changes is one of these
+//! (`shape:library visibility`), a permission with cast effects or a counter
+//! payment (`shape:play permission cast effects`, `shape:play permission
+//! counter payment`: its own rule until schema 238, which nothing lowers) and
+//! any other part of such a static (`shape:play permission`). A static none of whose changes is one of these
 //! returns `None`: today's path and today's refusal.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::super::filter::filter;
-use super::super::{Refusal, args, kind, shape};
+use super::super::{Refusal, args, kind, null, shape};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use gx_ir::ability::Ability;
@@ -63,12 +65,31 @@ fn only(v: &Value) -> Option<(&str, &Value)> {
     }
 }
 
-/// What one `PlayerRule` change of the static is, by its payload's key.
+/// What one `PlayerRule` change of the static is, by its payload's key. A
+/// `PlayPermission` that names terms answers `PlayPermissionWith`, the rule it
+/// was until schema 239 folded the terms into the permission.
 fn payload(c: &Value) -> Option<(&str, &Value)> {
     if kind(c) != Some("PlayerRule") {
         return None;
     }
-    only(args(c))
+    match only(args(c))? {
+        ("PlayPermission", p) if !null(p.get("terms")) => Some(("PlayPermissionWith", p)),
+        other => Some(other),
+    }
+}
+
+/// Refuses a permission whose cast effects or counter payment would be
+/// dropped (never lowered: each was its own rule until schema 238).
+fn no_extras(k: &str, p: &Value) -> Result<(), Refusal> {
+    for extra in ["cast_effects", "counter_payment"] {
+        if k.starts_with("PlayPermission") && !null(p.get(extra)) {
+            return Err(shape(&format!(
+                "play permission {}",
+                extra.replace('_', " ")
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Whether `c` is a change this lane owns: a permission with terms, a
@@ -140,14 +161,15 @@ fn plain_terms(t: &Value, read: &[&str]) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// A permission's `PlayPermission` node and its terms (empty for a bare one).
+/// A permission's `PlayPermission` node and its terms (`None` for a bare one).
 fn permission(p: &Value) -> (&Value, Option<&Value>) {
+    // Schema 235's `PlayPermissionWith` wraps the permission.
     match p.get("permission") {
         Some(inner) => (
             inner.get("PlayPermission").unwrap_or(&Value::Null),
             p.get("terms"),
         ),
-        None => (p, None),
+        None => (p, p.get("terms").filter(|t| !t.is_null())),
     }
 }
 
@@ -215,8 +237,8 @@ fn top(parts: &[(&str, &Value)]) -> Result<Change, Refusal> {
     })
 }
 
-/// `CastFromHandFree` or `PlayFromGraveyardPerType` from a lone
-/// `PlayPermissionWith`.
+/// `CastFromHandFree` or `PlayFromGraveyardPerType` from a lone permission
+/// with terms.
 fn with_terms(p: &Value) -> Result<Change, Refusal> {
     let (node, Some(t)) = permission(p) else {
         return Err(shape("play permission"));
@@ -288,6 +310,7 @@ fn ability(a: &Value) -> Answer<Ability> {
             .iter()
             .map(|c| payload(c).ok_or_else(|| shape("play permission")))
             .collect::<Result<_, _>>()?;
+        parts.iter().try_for_each(|(k, p)| no_extras(k, p))?;
         let change = match parts.as_slice() {
             [("PlayPermissionWith", p)] if origin(permission(p).0) != Some("Library") => {
                 with_terms(p)?

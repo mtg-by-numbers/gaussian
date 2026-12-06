@@ -854,6 +854,7 @@ func castCode(ref, x uint16, kicked bool, owner uint8) uint64 {
 func (c *canonGame) priority(d *decision.Decision) {
 	c.ctxAct, c.ctxSrc = 0, 0
 	c.e.EnsurePaymentActions()
+	c.addKickedCasts(d)
 	type castKey struct {
 		obj    state.ObjID
 		x      uint16

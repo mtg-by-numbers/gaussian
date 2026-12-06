@@ -73,7 +73,7 @@ fn enter_registers_its_kinds() {
     ] {
         assert!(enter::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(enter::VERSION, "enter/4");
+    assert_eq!(enter::VERSION, "enter/5");
 }
 
 /// CR 614.1d: "enters tapped".
@@ -191,11 +191,59 @@ fn other_if_bodies_keep_their_refusals() {
     );
     assert_eq!(refusal(own(&[with_else])), "shape:enter condition");
     let counted = modify(&counters(PLUS, r#"{"kind":"Constant","args":2}"#));
-    let with_counters = when(&c, &[counted], &[]);
-    assert_eq!(refusal(own(&[with_counters])), "shape:enter condition");
+    let tapped_and_counters = when(&c, &[counted, tapped.clone()], &[]);
+    assert_eq!(
+        refusal(own(&[tapped_and_counters])),
+        "shape:enter condition"
+    );
     let beside = [when(&c, std::slice::from_ref(&tapped), &[]), tapped.clone()];
     assert_eq!(refusal(own(&beside)), "shape:enter condition");
     let paid = r#"{"kind":"PaymentChosen","args":{}}"#;
     let odd = when(paid, &[tapped], &[]);
     assert_eq!(refusal(own(&[odd])), "Condition::PaymentChosen");
+}
+
+/// CR 614.1c, 702.33d, 608.2c: "if it was kicked, it enters with two +1/+1
+/// counters" is one `If` whose `then` only adds counters: each amount lowers
+/// to `Value::When` of the condition, and nothing else of the entry is set.
+#[test]
+fn a_conditional_counter_amount_lowers_to_when() {
+    let kicked = r#"{"kind":"ObjectMatches","args":{"filter":{"kind":"State","args":"Kicked"},"object":{"kind":"Source"}}}"#;
+    let two = modify(&counters(PLUS, r#"{"kind":"Constant","args":2}"#));
+    let e = entry(&[when(kicked, &[two], &[])]);
+    assert!(!e.tapped && e.tapped_if.is_none() && e.choose.is_none());
+    match e.counters.as_slice() {
+        [(Counter::PlusOne, Num::When(c, n))] => {
+            assert_eq!(**c, Cond::Kicked);
+            assert_eq!(**n, Num::Fixed(2));
+        }
+        other => panic!("{other:?}"),
+    }
+    // Two counter kinds under one condition: each amount carries it.
+    let minus = modify(&counters(MINUS, r#"{"kind":"Constant","args":1}"#));
+    let plus = modify(&counters(PLUS, r#"{"kind":"Constant","args":1}"#));
+    let e = entry(&[when(kicked, &[plus, minus], &[])]);
+    assert_eq!(e.counters.len(), 2);
+    assert!(e.counters.iter().all(|(_, n)| matches!(n, Num::When(..))));
+}
+
+/// CR 614.1c, 614.12: "raid: it enters with a +1/+1 counter if you attacked
+/// this turn" is spelled as the entering object's controller's attack
+/// history; in its own entry that controller is "you", so the amount is
+/// `When` of the controller's attack history, as an intervening "if" reads it.
+#[test]
+fn a_raid_entry_reads_the_entering_controller_as_you() {
+    let raid = r#"{"kind":"Compare","args":{"left":{"kind":"EventHistory","args":{"event":{"Player":{"event":"Attacks","objects":null,"players":{"kind":"One","args":{"kind":"ControllerOf","args":{"kind":"EventSubject"}}}}},"measure":"Occurrences","window":"ThisTurn"}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":1}}}}}"#;
+    let one = modify(&counters(PLUS, r#"{"kind":"Constant","args":1}"#));
+    let e = entry(&[when(raid, &[one], &[])]);
+    match e.counters.as_slice() {
+        [(Counter::PlusOne, Num::When(c, n))] => {
+            assert!(matches!(
+                **c,
+                Cond::Compare(Num::Expr(_), Cmp::Ge, Num::Fixed(1))
+            ));
+            assert_eq!(**n, Num::Fixed(1));
+        }
+        other => panic!("{other:?}"),
+    }
 }

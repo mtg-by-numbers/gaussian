@@ -45,7 +45,7 @@ fn permission(c: &Value) -> Option<&Value> {
         return None;
     }
     match args(c).obj()? {
-        [(k, p)] if k == "PlayPermission" => Some(p),
+        [(k, p)] if k == "PlayPermission" && crate::lower::play::bare(p) => Some(p),
         _ => None,
     }
 }

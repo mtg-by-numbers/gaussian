@@ -257,6 +257,62 @@ fn tests_source(e: &Effect) -> bool {
     }
 }
 
+/// "This player controls `minimum` or more permanents passing `filter`" (CR
+/// 109.5), as [`controls`] reads it.
+pub(crate) struct Controls<'a> {
+    /// The `PlayerRef` whose permanents are counted.
+    pub player: &'a Value,
+    /// The `ObjectFilter` the counted permanents pass.
+    pub filter: &'a Value,
+    /// The least count that holds.
+    pub minimum: i64,
+}
+
+/// The "controls" reading of the condition `c`. Schema 239 folded
+/// `Condition::Controls` into `Compare`: the count of one player's permanents
+/// on the battlefield, at least a constant. Exactly that shape answers here,
+/// so each place that read `Controls` lowers it as before; every other
+/// `Compare` is `None`, the number comparison it always was.
+pub(crate) fn controls(c: &Value) -> Option<Controls<'_>> {
+    // Schema 235's own kind, read until the pin moves. A minimum that is no
+    // number is out of every reader's range, as it was.
+    if kind(c) == Some("Controls") {
+        return Some(Controls {
+            player: field(args(c), "player"),
+            filter: field(args(c), "filter"),
+            minimum: field(args(c), "minimum").int().unwrap_or(i64::MIN),
+        });
+    }
+    let exact = |v: &Value, keys: &[&str]| {
+        v.obj().is_some_and(|m| {
+            m.len() == keys.len() && m.iter().all(|(k, _)| keys.contains(&k.as_str()))
+        })
+    };
+    let (a, left, test) = (args(c), field(args(c), "left"), field(args(c), "test"));
+    let (zone, value) = (args(left), field(args(test), "value"));
+    let players = field(field(args(zone), "scope"), "Players");
+    let one = field(players, "players");
+    let shaped = kind(c) == Some("Compare")
+        && exact(a, &["left", "test"])
+        && kind(left) == Some("CountObjects")
+        && kind(zone) == Some("Zone")
+        && exact(args(zone), &["scope", "kind", "filter"])
+        && field(args(zone), "kind").str() == Some("Permanent")
+        && exact(field(args(zone), "scope"), &["Players"])
+        && exact(players, &["zone", "players"])
+        && field(players, "zone").str() == Some("Battlefield")
+        && kind(one) == Some("One")
+        && kind(test) == Some("Compare")
+        && exact(args(test), &["comparison", "value"])
+        && field(args(test), "comparison").str() == Some("GreaterOrEqual")
+        && kind(value) == Some("Constant");
+    Some(Controls {
+        player: shaped.then(|| args(one))?,
+        filter: field(args(zone), "filter"),
+        minimum: args(value).int()?,
+    })
+}
+
 /// One `Condition` (CR 608.2c, 603.4): a comparison of two numbers, "you
 /// control N or more X", an object matching a filter, or `Not`, `AllOf`,
 /// `AnyOf` of those; any other refuses by its `Condition::` kind.
@@ -265,6 +321,32 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
     let all = |v: &Value| -> Result<Vec<Cond>, Refusal> {
         v.arr().unwrap_or(&[]).iter().map(condition).collect()
     };
+    // "You control N or more X" (CR 109.5): the count of permanents you
+    // control passing the filter, at least `minimum`.
+    if let Some(v) = controls(c) {
+        // CR 603.4, 202.3: the highest of a set, ties included.
+        if let Some(r) = super::lanes::m1_l17::controls_extreme(&v) {
+            return r;
+        }
+        if kind(v.player) != Some("AbilityController") {
+            return Err(shape("controls player"));
+        }
+        let n = i32::try_from(v.minimum).map_err(|_| shape("controls minimum"))?;
+        let f = and(
+            and(Filter::Permanent, filter(v.filter)?),
+            Filter::Controller(Relation::You),
+        );
+        let set = ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: f,
+        };
+        return Ok(Cond::Compare(
+            Num::Count(Box::new(set)),
+            Cmp::Ge,
+            Num::Fixed(n),
+        ));
+    }
     Ok(match kind(c) {
         Some("Compare") => {
             let t = field(a, "test");
@@ -281,31 +363,6 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
                 comparison(field(ta, "comparison"))?,
                 number(field(ta, "value"))?,
             )
-        }
-        // "You control N or more X" (CR 109.5): the count of permanents
-        // you control passing the filter, at least `minimum`.
-        Some("Controls") => {
-            // CR 603.4, 202.3: the highest of a set, ties included.
-            if let Some(r) = super::lanes::m1_l17::controls_extreme(a) {
-                return r;
-            }
-            if kind(field(a, "player")) != Some("AbilityController") {
-                return Err(shape("controls player"));
-            }
-            let n = field(a, "minimum")
-                .int()
-                .and_then(|n| i32::try_from(n).ok())
-                .ok_or_else(|| shape("controls minimum"))?;
-            let f = and(
-                and(Filter::Permanent, filter(field(a, "filter"))?),
-                Filter::Controller(Relation::You),
-            );
-            let set = ObjSet::Zone {
-                zone: Zone::Battlefield,
-                players: None,
-                filter: f,
-            };
-            Cond::Compare(Num::Count(Box::new(set)), Cmp::Ge, Num::Fixed(n))
         }
         Some("ObjectMatches") => {
             let o = field(a, "object");

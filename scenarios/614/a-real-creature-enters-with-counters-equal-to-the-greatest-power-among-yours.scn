@@ -1,0 +1,42 @@
+# "Effects that read '[This permanent] enters with . . .' ... are replacement
+# effects" (CR 614.1c). A real creature reads "this creature enters with a
+# number of +1/+1 counters on it equal to the greatest power among other
+# creatures you control"; the power is the characteristic (CR 208.1), read as
+# it would enter, before it is on the battlefield (CR 614.12).
+# Cast with a 2/2 and a 3/3 of its controller's on the battlefield (and an opponent's 7/6, which is not counted), it enters with three +1/+1 counters, a 4/4.
+scenario a-real-creature-enters-with-counters-equal-to-the-greatest-power-among-yours
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag cast entry counters oracle
+def "Stand-in Sage" oracle 311e9368-696a-47e7-aa2f-3ef1b1a92e2b
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+def "Deep Titan" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p1 battlefield "Ash Bear" as @bear
+card p1 battlefield "Hill Brute" as @brute
+card p2 battlefield "Deep Titan" as @titan
+card p1 hand "Stand-in Sage" as @sage
+mana p1 {G}{G}{U}{U}{2}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @sage battlefield
+new-object @sage
+counter @sage +1/+1 3
+power @sage 4

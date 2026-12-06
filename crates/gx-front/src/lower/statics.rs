@@ -444,6 +444,14 @@ fn split_list(x: &Value, then: &[Value]) -> Result<Vec<Ability>, Refusal> {
 fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> {
     let refuse = || format!("Condition::{}", kind(c).unwrap_or("?"));
     let a = args(c);
+    // "As long as you control ...", a count of one card type or a commander
+    // you own.
+    if let Some(v) = super::flow::controls(c) {
+        if kind(c) == Some("Controls") {
+            cond_keys(a, &["player", "filter", "minimum"])?;
+        }
+        return controls(&v);
+    }
     match kind(c) {
         // "As long as this is untapped" (CR 110.5) or "as long as this is
         // attacking" (CR 506.4, 611.3a): a source-state condition the engine
@@ -460,9 +468,6 @@ fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> {
                 Err(refuse())
             }
         }
-        // "As long as you control ...", a count of one card type or a
-        // commander you own.
-        Some("Controls") => controls(c),
         // "During your turn" (CR 102.1, 500.1, 611.3a): the static's controller
         // is the active player. Another player's turn is no lowering here.
         Some("PlayerIsActive") if kind(a) == Some("AbilityController") => {
@@ -482,21 +487,15 @@ fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> {
     }
 }
 
-/// The count or commander condition a `Controls` node `c` names, or its kind
-/// refusal (CR 611.3a, 903.3).
-fn controls(c: &Value) -> Result<StaticCond, Refusal> {
-    let a = args(c);
+/// The count or commander condition a "controls" reading `v` names, or its
+/// kind refusal (CR 611.3a, 903.3; the name is the parser's until schema 238).
+fn controls(v: &super::flow::Controls<'_>) -> Result<StaticCond, Refusal> {
     let refuse = || "Condition::Controls".to_owned();
-    cond_keys(a, &["player", "filter", "minimum"])?;
-    if kind(a.get("player").unwrap_or(&Value::Null)) != Some("AbilityController") {
+    if kind(v.player) != Some("AbilityController") {
         return Err(refuse());
     }
-    let n = a
-        .get("minimum")
-        .and_then(Value::int)
-        .and_then(|n| u8::try_from(n).ok())
-        .ok_or_else(refuse)?;
-    let f = a.get("filter").unwrap_or(&Value::Null);
+    let n = u8::try_from(v.minimum).map_err(|_| refuse())?;
+    let f = v.filter;
     if n == 1 && commander_you_own(f) {
         return Ok(StaticCond::ControlsCommander);
     }
@@ -693,22 +692,18 @@ fn life_at_least(a: &Value, n: u8) -> Result<StaticCond, Refusal> {
 }
 
 /// The power `n` of "you control another creature with power `n` or greater",
-/// when `c` is that `Controls` node (CR 508.1c, 509.1b).
+/// when `c` is that "controls" reading (CR 508.1c, 509.1b).
 fn other_power(c: &Value) -> Option<u8> {
-    if kind(c) != Some("Controls") {
-        return None;
-    }
-    let a = args(c);
-    if !keys_are(a, &["player", "filter", "minimum"])
-        || kind(a.get("player")?) != Some("AbilityController")
-        || a.get("minimum")?.int()? != 1
-    {
+    let v = super::flow::controls(c)?;
+    let unread =
+        kind(c) == Some("Controls") && !keys_are(args(c), &["player", "filter", "minimum"]);
+    if unread || kind(v.player) != Some("AbilityController") || v.minimum != 1 {
         return None;
     }
     let mut creature = false;
     let mut other = false;
     let mut n = None;
-    for x in args(a.get("filter")?).arr()? {
+    for x in args(v.filter).arr()? {
         match kind(x) {
             Some("CardType") if !creature => creature = args(x).str()? == "Creature",
             Some("Not") if !other && same_object_source(args(x)) => other = true,

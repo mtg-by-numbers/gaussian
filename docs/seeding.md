@@ -59,6 +59,17 @@ Every stream derived from a decision seed passes through `child(parent, tag) = m
 | `TIEBREAK` | `0x746965627265616b` (`"tiebreak"`) | Breaking ties between equal-valued options; `canon-heuristic`'s focus opponent (ordinal = turn number) |
 | `RANDOM` | `0x72616e646f6d0000` (`"random\0\0"`) | The `random` baseline's choice |
 
+Tags to come (proposed, not built; each lands in `seed.rs` with its `golden/seed.tsv` row in the
+change that first draws from it, see the search seat's keys in [`runs/README.md`](../runs/README.md#search-seat-roles-and-layers)):
+
+- `EPSILON` (`"epsilon\0"`): the epsilon walk (`walk_eps`, per mille). The walk policy answers
+  every decision, then a draw from the walk decision's seed under this tag replaces the answer
+  with a uniform legal index at that chance, so the walk stays a function of the simulation seed.
+- No tag for `hbot`'s `rollout_random`: it breaks equal-score ties under `TIEBREAK` from the
+  walk decision's seed, as `heuristic` already does.
+- No tag for a weighted deal of hidden cards (`belief = "weighted:..."`): it draws from the
+  world's own generator, which `REDEAL`'s stream already seeds.
+
 ## Seeding a series of games
 
 The seat seed is `seat_seed(game_seed, seat) = game_seed ^ (seat + 1)` ([`seed.rs`](../crates/gx-policy/src/seed.rs#L40-L42)), an XOR of the game seed with a small constant, so the streams of consecutive game seeds overlap:

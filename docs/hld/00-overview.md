@@ -67,7 +67,7 @@ not listed here does not exist.
 
 <!-- main-table -->
 <details>
-<summary>Full numbers: module map, 100 rows</summary>
+<summary>Full numbers: module map, 107 rows</summary>
 
 | Crate | Module | Owns | Mechanisms |
 |---|---|---|---|
@@ -155,9 +155,12 @@ not listed here does not exist.
 | | `redact` | a blob to a seat blob | `view` |
 | `gx-log` | `log`, `replay` | event logs, replays | `event` |
 | `gx-encode` | `schema`, `encoder`, `view`, `registry`, `rows`, `kit` | encoders by name and schema hash: the seat view they read and `FullView`, its clairvoyant form, the registry, the reference `rows/1`, the conformance kit ([22](22-encoders.md)) | `view`, `check` |
+| | `vocab` | proposed, not built: the card vocabulary, a named and hashed table from a card key to a token (0 unknown, 1 outside the list) built from a run's Oracle ids, so a seat's statistics over cards mean the same at every table ([blog 24](../blog/24-one-interface-for-nets.md)) | `table` |
 | `gx-policy` | `seed`, `draw`, `first`, `random`, `replay`, `fixed`, `heuristic`, `registry`, `mode`, `clairvoyant`, `obs` | the `Policy` trait a bot implements, the seeded draw, the baseline policies and their registry; the clairvoyant trait over `gx-encode`'s `FullView` and the view mode; generic observability sinks and trace v2 records ([26](26-policies.md)) | `decision` |
 | `gx-scenario` | `dsl`, `run`, `ledger` | scenarios and the CR ledger | `check` |
 | `gx-search` | `fork`, `determinise`, `tree`, `playout`, `sim` | search; `sim` is the honest loop a seat may use: a world per simulation from `determinise`, a base-policy walk to the next searched point and one leaf score, and `playout` is the flat clairvoyant planner it replaces, which measures plumbing and cost, never strength, seats no player, and hands its rollouts the caller's printed card facts (`CardFacts`, HB8) | `decision` |
+| | `seat` | proposed, not built: one search seat for every driver (pair arm, run file, hosted seat); the one read of the true store a search makes, cut down to what the searching seat may know; the seat's five roles (`base`, `fallback`, `walk`, `settle`, `eval`); the one table of search keys and the layers that resolve them ([runs](../../runs/README.md#search-seat-roles-and-layers)) | `decision` |
+| | `eval` | proposed, not built: the hand-built leaf evaluator a search seat names in its `eval` role: named measurements over the searching seat's view of a world, a model of the hidden cards, the combiner and normaliser to a value per seat, the option prior ([blog 25](../blog/25-belief-signals-mixing.md)) | `decision` |
 | `gx-infer` | `evaluator`, `net` | the `Evaluator` trait search calls; a net header's encoder resolve ([22](22-encoders.md)) | `decision`, `check` |
 | `gx-oracle` | `gorge`, `forge`, `xmage`, `phase`, `differ` | exporters to the state blob, cross-engine runs | `check` |
 | | `canon`, `trace` | the canonical decision vocabulary and the parity trace ([26](26-policies.md)) | `check` |

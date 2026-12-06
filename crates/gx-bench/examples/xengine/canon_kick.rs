@@ -11,14 +11,14 @@
 //! the cast's total, a sacrifice leg's permanents, a kicked-only target), so
 //! # Gate
 //!
-//! The listing is off unless `XENGINE_KICKED_CASTS` is set. gorge's one-click
-//! payment planner plans only the plain cast, an alternate face and a may-play
-//! or flashback cast; the additional-cost families (kicked among them) "stay
-//! with the manual walk", so the follower, which never floats mana, is offered
-//! no kicked cast at all. With the listing on, every payable kicked cast is a
-//! first difference in the options (gaussian lists it, gorge cannot), so the
-//! default stays the stopgap (the kicker ask answered "no") until the follower
-//! can plan a kicked cast.
+//! The listing is on unless `XENGINE_KICKED_CASTS` is `0` or `off`. gorge's own
+//! one-click payment planner plans only the plain cast, an alternate face and a
+//! may-play or flashback cast (the additional-cost families, kicked among them,
+//! "stay with the manual walk"), so the gorge follower plans the kicked cast
+//! itself: its overlay offers each kicked cast the potential-cast walk prices as
+//! a payment action of its own (`canon_kick.go`, same env switch). Off, a kicker
+//! ask is answered "no" and no kicked code is listed, the stopgap both sides
+//! agree on.
 //!
 //! The listing asks the engine: it forks the store, begins the cast there and
 //! reads the kicker ask it poses. The live game is not touched.
@@ -51,8 +51,8 @@ pub(super) struct Probe {
 /// The kicker fold's state.
 #[derive(Default)]
 pub(super) struct KickState {
-    /// List the kicked casts (`XENGINE_KICKED_CASTS` set; see the module
-    /// comment, "Gate"). Off, a kicker ask is answered "no" and nothing is listed.
+    /// List the kicked casts (on unless `XENGINE_KICKED_CASTS` is `0` or `off`; see
+    /// the module comment, "Gate"). Off, a kicker ask is answered "no" and nothing is listed.
     pub(super) on: bool,
     probe: Option<Box<Probe>>,
     /// The cast the leader just chose is the kicked one: answer the kicker ask YES.
@@ -60,10 +60,13 @@ pub(super) struct KickState {
 }
 
 impl KickState {
-    /// The state a game starts with: the listing on when `XENGINE_KICKED_CASTS` is set.
+    /// The state a game starts with: the listing on unless `XENGINE_KICKED_CASTS` is `0` or `off`.
     pub(super) fn from_env() -> Self {
         Self {
-            on: std::env::var_os("XENGINE_KICKED_CASTS").is_some(),
+            on: !matches!(
+                std::env::var("XENGINE_KICKED_CASTS").as_deref(),
+                Ok("0" | "off")
+            ),
             ..Self::default()
         }
     }

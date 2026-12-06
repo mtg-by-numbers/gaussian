@@ -27,6 +27,12 @@ pub enum Value {
     /// The share of a divided amount assigned to target slot `k` as the spell
     /// was put on the stack (CR 601.2d).
     Share(u8),
+    // M1+ dash 7 (D-LABEL, IR 205)
+    /// The number when the condition holds, else 0 (CR 608.2c): "if it was
+    /// kicked, it enters with two +1/+1 counters" (CR 702.33d), "raid: if
+    /// you attacked this turn, ..." (CR 508.1). Only an entry's counter
+    /// amount reads it today (`gx_compile::enter`); every other site refuses.
+    When(Box<crate::flow::Cond>, Box<Value>),
 }
 
 /// A comparison (CR 107.1).

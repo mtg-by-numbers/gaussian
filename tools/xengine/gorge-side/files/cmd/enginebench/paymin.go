@@ -259,6 +259,15 @@ func (c *canonGame) payMinPlan(cands []payCand, cost decision.PaymentCost, float
 	return best, found
 }
 
+// notePayMinFallback counts one window the canonical-minimum plan did not
+// answer, on the game and in the run's detail (PayMinFallbacks).
+func (c *canonGame) notePayMinFallback() {
+	c.payMinFallbacks++
+	if c.st != nil {
+		c.st.PayMinFallbacks++
+	}
+}
+
 // payMinDebug reports whether the pay-min window trace is on.
 func payMinDebug() bool { return os.Getenv("GORGE_PAYMIN_DEBUG") != "" }
 
@@ -276,7 +285,7 @@ func (c *canonGame) payMinWindow(d *decision.Decision) bool {
 		cands := c.payCands(d)
 		steps, ok := c.payMinPlan(cands, d.ManaPayment.Cost, floatPool)
 		if !ok || len(steps) == 0 {
-			c.payMinFallbacks++
+			c.notePayMinFallback()
 			if payMinDebug() {
 				c.payMinDumpNoPlan(d, cands, floatPool, ok)
 			}
@@ -308,11 +317,19 @@ func (c *canonGame) payMinWindow(d *decision.Decision) bool {
 			o := &d.Options[i]
 			if o.Kind == "mana" && o.Obj == want.obj && o.Ability == want.ability && o.ManaSymbol == want.sym {
 				c.payPlan = append(c.payPlan[:j:j], c.payPlan[j+1:]...)
+				if len(c.payPlan) == 0 {
+					// The plan is spent: the next window, even for the same
+					// source (an ability activated again, a second payment
+					// for one card), is a new payment and is planned afresh.
+					// Keeping the empty plan made that window fall back to
+					// gorge's own planner.
+					c.payPlan = nil
+				}
 				return c.choose(d, i)
 			}
 		}
 	}
-	c.payMinFallbacks++
+	c.notePayMinFallback()
 	c.payPlan = nil
 	if payMinDebug() {
 		fmt.Fprintf(os.Stderr, "paymin fallback g=%d k=%d card=0x%04x owed=%d/%v opts=%d\n",
