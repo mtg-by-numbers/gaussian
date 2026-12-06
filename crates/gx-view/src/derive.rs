@@ -243,7 +243,10 @@ pub struct Facts<'a> {
     pub delayed: &'a [gx_state::store::d08_triggers::Delayed],
     /// The delayed free mask (set = free).
     pub delayed_free: &'a [u32],
-    /// The linked-ability records (05): `repl_index` reads unearth marks here.
+    /// The facts word of each slot (`gx_state::facts`, D-ARCH1): `repl_index`
+    /// reads the unearth fact here.
+    pub slot_facts: &'a [u64],
+    /// The linked-ability records (05): `chars` and `ce` read chosen and riot marks here.
     pub links: &'a [LinkedAbilityRecord],
     /// The linked-ability free mask (set = free).
     pub links_free: &'a [u32],

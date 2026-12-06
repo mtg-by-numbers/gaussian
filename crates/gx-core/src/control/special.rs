@@ -69,6 +69,7 @@ const TURN_UP_OPS: [Op; 2] = [
 /// Synthetic cost-only `Ability` paying `cost` and turning `ctx.source` face up.
 fn ability_for(cost: Pips, routine: u16) -> Ability<'static> {
     Ability {
+        any_player: false,
         cost,
         tap: false,
         mana: false,

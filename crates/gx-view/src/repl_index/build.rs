@@ -154,7 +154,6 @@ fn full(r: &mut Refresh<'_, '_, '_>, lay: Layout, commanders: bool) -> Result<()
     }
     let ch = &*r.parts.chars;
     let copies = crate::chars::copies(r.parts.ce_orders);
-    let live_links = unearth::has_live_links(facts.links_free, facts.links.len());
     let mut b = Build {
         buf,
         lay,
@@ -163,15 +162,7 @@ fn full(r: &mut Refresh<'_, '_, '_>, lay: Layout, commanders: bool) -> Result<()
         zq: 0,
     };
     for (si, slot) in facts.slots.iter().take(facts.slot_high).enumerate() {
-        add_slot(
-            &mut b,
-            r.prog,
-            facts,
-            (ch, copies),
-            (commanders, live_links),
-            si,
-            slot,
-        )?;
+        add_slot(&mut b, r.prog, facts, (ch, copies), commanders, si, slot)?;
     }
     finish(b, r.prog, facts, commanders, ch)
 }
@@ -188,7 +179,6 @@ fn slots(
     let prog = r.prog;
     let parts = &mut *r.parts;
     let copies = crate::chars::copies(parts.ce_orders);
-    let live_links = unearth::has_live_links(facts.links_free, facts.links.len());
     let (dr, buf, ch) = (&parts.dr, &mut *parts.repl_index, &*parts.chars);
     let src = sources_at(&lay);
     let bytes = facts.slots.len() / 8;
@@ -198,9 +188,10 @@ fn slots(
         put_u16(buf, lay.by_object() + 2 * si, NIL);
     }
     derive::any_owed(dr, SLOT_INPUTS, OWED, |si| {
-        let on = facts.slots.get(si).is_some_and(|sl| {
-            has_entries(prog, facts, (ch, copies), (commanders, live_links), si, sl)
-        });
+        let on = facts
+            .slots
+            .get(si)
+            .is_some_and(|sl| has_entries(prog, facts, (ch, copies), commanders, si, sl));
         put_bit(buf, src, si, on);
         false
     });
@@ -215,15 +206,7 @@ fn slots(
     let mut at = Ones::new(b.buf, src, bytes);
     while let Some(si) = at.next_in(b.buf) {
         if let Some(slot) = facts.slots.get(si) {
-            add_slot(
-                &mut b,
-                prog,
-                facts,
-                (ch, copies),
-                (commanders, live_links),
-                si,
-                slot,
-            )?;
+            add_slot(&mut b, prog, facts, (ch, copies), commanders, si, slot)?;
         }
     }
     finish(b, prog, facts, commanders, ch)
@@ -281,10 +264,9 @@ fn shields(
 fn slots_moved(r: &Refresh<'_, '_, '_>, lay: &Layout) -> bool {
     let (buf, ch, f) = (&*r.parts.repl_index, &*r.parts.chars, r.facts);
     let copies = crate::chars::copies(r.parts.ce_orders);
-    let live_links = unearth::has_live_links(f.links_free, f.links.len());
     derive::any_owed(&r.parts.dr, SLOT_INPUTS, OWED, |si| {
         match u16_at(buf, lay.by_object() + 2 * si) {
-            NIL => lists(r.prog, f, (ch, copies), live_links, si),
+            NIL => lists(r.prog, f, (ch, copies), si),
             // A source stays quiet when a rebuild would write its entries again.
             head => !same::entries_kept(r.prog, f, (buf, lay), (ch, copies), si, head),
         }
@@ -325,13 +307,13 @@ fn has_entries(
     prog: &dyn Program,
     facts: &Facts<'_>,
     (ch, copies): (&[u8], bool),
-    (commanders, live_links): (bool, bool),
+    commanders: bool,
     si: usize,
     slot: &Slot,
 ) -> bool {
     (commanders && commander_here(slot, facts.n))
         || counters::lists(facts, slot)
-        || (live_links && unearth::unearth_here_live(facts, slot, si))
+        || unearth::unearth_here(facts, slot, si)
         || (visible(prog, facts, ch, si, slot) && !slot_defs(prog, copies, slot, ch, si).is_empty())
         || everywhere::lists(prog, copies, slot, ch, si)
 }
@@ -343,7 +325,7 @@ fn add_slot(
     prog: &dyn Program,
     facts: &Facts<'_>,
     (ch, copies): (&[u8], bool),
-    (commanders, live_links): (bool, bool),
+    commanders: bool,
     si: usize,
     slot: &Slot,
 ) -> Result<(), DeriveError> {
@@ -374,7 +356,7 @@ fn add_slot(
     if commanders && commander_here(slot, facts.n) {
         commander::add(b, slot, si)?;
     }
-    if live_links && unearth::unearth_here_live(facts, slot, si) {
+    if unearth::unearth_here(facts, slot, si) {
         unearth::add(b, slot, si)?;
     }
     put_bit(b.buf, sources_at(&b.lay), si, b.n > first);
@@ -609,17 +591,11 @@ const SEEN_FACETS: FacetSet = facet::SHIELDS;
 /// definition; or a commander outside the command zone (903.9b); or an
 /// unearthed permanent on the battlefield (702.84a); or a battlefield
 /// permanent with a shield or a finality counter (122.1c, 122.1h).
-fn lists(
-    prog: &dyn Program,
-    facts: &Facts<'_>,
-    (chars, copies): (&[u8], bool),
-    live_links: bool,
-    si: usize,
-) -> bool {
+fn lists(prog: &dyn Program, facts: &Facts<'_>, (chars, copies): (&[u8], bool), si: usize) -> bool {
     facts.slots.get(si).is_some_and(|slot| {
         commander_here(slot, facts.n)
             || counters::lists(facts, slot)
-            || (live_links && unearth::unearth_here_live(facts, slot, si))
+            || unearth::unearth_here(facts, slot, si)
             || (visible(prog, facts, chars, si, slot)
                 && !slot_defs(prog, copies, slot, chars, si).is_empty())
             || everywhere::lists(prog, copies, slot, chars, si)
@@ -675,7 +651,6 @@ where
     }
     let copies = special & crate::ce::head::special::COPY != 0;
     let mut facts = None;
-    let mut live_links = None;
     let bf = zone::battlefield(parts.n);
     let new = derive::owed_within(dr, SLOT_INPUTS, OWED, |si| {
         let f = facts.get_or_insert_with(|| g.facts());
@@ -689,9 +664,7 @@ where
                 if counters::lists(f, s) {
                     return true;
                 }
-                let has_links = *live_links
-                    .get_or_insert_with(|| unearth::has_live_links(f.links_free, f.links.len()));
-                if has_links && unearth::unearth_here_live(f, s, si) {
+                if unearth::unearth_here(f, s, si) {
                     return true;
                 }
             } else if !crate::emblem::is_emblem(s, prog, f.n) {

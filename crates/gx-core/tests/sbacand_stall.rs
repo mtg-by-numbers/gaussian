@@ -79,6 +79,7 @@ fn add_w_ops() -> [Op; 2] {
 
 fn mana_ability(ops: &'static [Op]) -> Ability<'static> {
     Ability {
+        any_player: false,
         cost: [0; 8],
         tap: true,
         mana: true,
@@ -97,6 +98,7 @@ fn mana_ability(ops: &'static [Op]) -> Ability<'static> {
 
 fn cost_ability() -> Ability<'static> {
     Ability {
+        any_player: false,
         cost: [0, 0, 0, 0, 0, 0, 1, 0],
         tap: false,
         mana: false,

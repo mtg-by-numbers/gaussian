@@ -61,8 +61,9 @@ impl<B: MarkOps> Regions<'_, B> {
         facts: Option<u64>,
         ev: u16,
     ) -> Result<(), EmitError> {
-        if plan.is_some_and(|(_, fresh)| fresh) && facts.is_some_and(|w| w != 0) {
-            self.spill_reserve(s, 1, ev)?;
+        if plan.is_some_and(|(_, fresh)| fresh) && (s.ncells != 0 || facts.is_some_and(|w| w != 0))
+        {
+            self.spill_reserve(s, super::spill::entries_for(facts, s.ncells), ev)?;
         }
         Ok(())
     }
@@ -94,6 +95,11 @@ impl<B: MarkOps> Regions<'_, B> {
         let id = facts
             .filter(|&w| w != 0)
             .map_or(END, |w| self.lki_spill_take(s, w));
+        let id = if s.ncells == 0 {
+            id
+        } else {
+            self.lki_spill_take_cells(s, id)
+        };
         let head = if id == END { 0 } else { id + 1 };
         if let Some(dst) = rec.chars_copy.get_mut(at..at + 2) {
             dst.copy_from_slice(&head.to_le_bytes());
@@ -236,6 +242,9 @@ impl<B: MarkOps> Regions<'_, B> {
         let (lki_row, fresh) = self.lki_find(&img, None).ok_or(full(1))?;
         // Journal everything first (all or nothing).
         let mut spills = Spills::EMPTY;
+        if fresh {
+            self.spills_counters(&mut spills, lki_from_bytes(&img).old)?;
+        }
         self.spills_save(&mut spills, Some((lki_row, fresh)), facts, ev.batch)?;
         self.lki_save(lki_row, fresh, ev.batch)?;
         self.save_row::<{ region::PENDING }>(

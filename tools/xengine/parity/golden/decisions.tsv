@@ -5,7 +5,7 @@
 #   id, kind (PRIORITY MULLIGAN ATTACK BLOCK CHOOSE ORDER ARRANGE DIVISION UNLESS), purpose (0 or a symbolic action),
 #   options (symbolic, ';' between, any order), expected (packed, sorted, 16 hex each, ',' between),
 #   hash (options_hash of expected), gaussian (native listing '<encoder>:DONE|C<n>,...' or '-'),
-#   gorge ('<decision.Kind> [player=P] [min=M] [max=N] : <option kind> [idx= obj= player= amount= attacker=]; ...'
+#   gorge ('<decision.Kind> [player=P] [min=M] [max=N] : <option kind> [idx= obj= player= amount= attacker= label=Word_with_underscores]; ...'
 #   or '-'), source. A '-' adapter column needs a live store or game.
 # Symbolic action: NAME [a=R] [b=R] [x=N] [own=S] [kicked]; own=S sets flags bits 0..3 to S+1, kicked sets bit 4.
 # Refs: 0..7 seats, 0x10+p seat 0's dealt card p, 0x90+p seat 1's. Gorge obj=1..4 are 0x10..0x13, obj=5..8 0x90..0x93.
@@ -19,6 +19,7 @@ trigger-order	ORDER	0	ORDER a=0x10 own=0; ORDER a=0x10 x=1 own=0; ORDER a=0x11 o
 target-one	CHOOSE	CAST a=0x10 own=0	TARGET b=1; TARGET b=0x90 own=1; TARGET b=0x91 own=1	9000000001000000,9000000090000002,9000000091000002	8ab67d2a7e329eb5	-	target min=1 max=1 : player player=1; creature obj=5; creature obj=6	grain rule 5; golden/options.tsv
 target-up-to	CHOOSE	CAST a=0x10 own=0	DONE; TARGET b=0; TARGET b=1	9000000000000000,9000000001000000,f000000000000000	f52d1fbc116d2892	targets:DONE,C0,C1	target min=0 max=1 : player player=0; player player=1	#2560
 choose-colour	CHOOSE	0	MODE x=0; MODE x=1; MODE x=2; MODE x=3; MODE x=4	9100000000000000,9100000000000100,9100000000000200,9100000000000300,9100000000000400	5c61f9a93bfd04b6	modevalues:C0,C1,C2,C3,C4	choose min=1 max=1 : color idx=0; color idx=1; color idx=2; color idx=3; color idx=4	#2560 (W U B R G)
+choose-creature-type	CHOOSE	0	MODE x=0; MODE x=327; MODE x=365	9100000000000000,9100000000014700,9100000000016d00	ac7f95fa1946ec5c	-	choose min=1 max=1 : type label=Zombie; type label=Armored; type label=Time_Lord; type label=Advisor	G1; creature_types.tsv (CR 205.3m; a word off the list is withheld)
 trigger-mode	CHOOSE	ORDER a=0x10 own=0	MODE x=0; MODE x=1; MODE x=2	9100000000000000,9100000000000100,9100000000000200	a473c28d836b5bc7	modes:C0,C1,C2	modes min=1 max=1 : mode idx=0; mode idx=1; mode idx=2	#2560
 activation-x	CHOOSE	ACTIVATE a=0x10 own=0	NUMBER x=0; NUMBER x=1; NUMBER x=2; NUMBER x=3	9200000000000000,9200000000000100,9200000000000200,9200000000000300	682bdf44b6da7925	numbers:C0,C1,C2,C3	choose min=1 max=1 : x amount=0; x amount=1; x amount=2; x amount=3	#2560
 cast-x	CHOOSE	CAST a=0x10 own=0	NUMBER x=0; NUMBER x=1; NUMBER x=2	9200000000000000,9200000000000100,9200000000000200	f470e20c46a2050a	numbers:C0,C1,C2	choose min=1 max=1 : x amount=0; x amount=1; x amount=2	grain rule 5; golden/options.tsv

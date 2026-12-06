@@ -57,6 +57,9 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         // Journal everything first (all or nothing).
         let mut spills = Spills::EMPTY;
+        if fresh {
+            self.spills_counters(&mut spills, slot.stack_source)?;
+        }
         self.spills_save(&mut spills, Some((row, fresh)), facts, ev.batch)?;
         self.lki_save(row, fresh, ev.batch)?;
         self.save_slot(si, slot_at::CAST_FLAGS, 2, ev.batch)?;

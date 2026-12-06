@@ -1,0 +1,52 @@
+# A sorcery costs {5}{R} and {1} more as an additional cost, and "costs {1}
+# less to cast if it targets a tapped creature". The caster may cast spells
+# from hand without paying their mana costs and holds no mana: the additional
+# cost (CR 118.8) stays, so only the reduction a tapped target adds makes the
+# total nothing. The target decision (CR 601.2c, 601.2f, 118.9) offers only the
+# tapped creatures.
+scenario a-target-stage-keeps-cost-route-targets-for-a-cast-without-paying
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag cast cost target
+def "Field Hound" creature 2/2 subtype Hound
+def "Lens of Plenty" enchantment player-rule cast-from-hand-free ""
+def "Quiet Rite" sorcery cost {5}{R} additional "{1}" reduce-if-target "creature tapped" "{1}" target creature does "DESTROY r0; RET"
+
+[setup]
+card p1 battlefield "Lens of Plenty" as @lens
+card p1 hand "Quiet Rite" as @rite
+card p2 battlefield "Field Hound" as @awake
+card p2 battlefield "Field Hound" as @resting tapped
+card p2 battlefield "Field Hound" as @spent tapped
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @rite free
+
+[actions]
+p1 cast @rite as free
+
+[expect]
+decision p1 choose
+offered target @resting
+offered target @spent
+not-offered target @awake
+
+[actions]
+p1 choose target @spent
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spent graveyard
+zone @resting battlefield
+zone @awake battlefield

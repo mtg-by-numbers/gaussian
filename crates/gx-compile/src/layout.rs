@@ -105,6 +105,8 @@ pub struct AbilityRow {
     pub zone: u8,
     /// Its up-to target mask (CR 601.2c, 602.2b; [`upto`]).
     pub up_to: u16,
+    /// Any player may activate it (CR 602.2; `Limits::any_player`).
+    pub any_player: bool,
 }
 
 /// One triggered ability row (CR 603.1; `gx_prog::spell::Trigger`).
@@ -131,6 +133,9 @@ pub struct TriggerRow {
     pub regs: u8,
     /// Intervening "if" tested at trigger time (CR 603.4; `Cond::NONE` for none).
     pub cond: spell::Cond,
+    /// The two members of a compound `cond` (`cond::ANY_OF`, `cond::ALL_OF`,
+    /// CR 603.4); [`spell::Cond::NONE`] twice for any other row.
+    pub members: [spell::Cond; 2],
     /// "One or more" batch trigger (CR 603.2c); `this` also carries `BATCH`/`GROUP`.
     pub batch: bool,
     /// How many modes this trigger chooses one of (CR 603.3c, 700.2a); 0 when
@@ -164,6 +169,7 @@ impl Default for TriggerRow {
             targets: Vec::new(),
             regs: 0,
             cond: spell::Cond::NONE,
+            members: [spell::Cond::NONE; 2],
             batch: false,
             modes: 0,
             mode_targets: Vec::new(),
@@ -352,6 +358,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     }
     manatrig::row_shape(&c, targets.len(), for_mana)?;
     routine::counters_lki(ev, batch || nth.is_some(), &c)?;
+    routine::source_counters(ev, &c)?;
     if c.reads_group && !routine::carries_group(&on) {
         return Err("engine:event group without a batch of objects".into());
     }
@@ -382,6 +389,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         regs: c.regs.max(targets.len() as u8).max(1),
         targets,
         cond,
+        members: routine::trigger_members(body, on, cond, st)?,
         batch,
         modes,
         mode_targets,
@@ -424,6 +432,10 @@ fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         T::Draws(p) => (On::Draw, seat_of(p)?, &ANY),
         T::GainsLife(p) => (On::GainLife, seat_of(p)?, &ANY),
         T::LosesLife(p) => (On::LoseLife, seat_of(p)?, &ANY),
+        // CR 603.9, 603.10f: the loser's seat is the row's seat relation.
+        T::PlayerLoses(p) => (On::PlayerLoses, seat_of(p)?, &ANY),
+        // CR 603.10b: the phasing permanent is the event's subject.
+        T::PhasesOut(f) => (On::PhasesOut, seat::ANY, f),
         T::Damage(x) => crate::dmgtrig::row(x)?,
         T::Discards(x) => crate::discard::row(x)?,
         // CR 603.2, 122.1a: an inert `On::Enter` row carried by the

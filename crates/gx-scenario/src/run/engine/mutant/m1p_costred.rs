@@ -145,6 +145,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-target-stage-keeps-cost-route-targets-for-a-cast-with-x",
             "a-target-stage-keeps-cost-route-targets-for-an-alternative-cost",
             "a-target-stage-keeps-cost-route-targets-for-a-commander-tax",
+            "a-target-stage-keeps-cost-route-targets-for-a-cast-without-paying",
+            "a-target-stage-keeps-cost-route-targets-for-a-flashback-cast",
         ],
     ),
     (

@@ -1,5 +1,5 @@
 //! `gx-scenario::run::engine::mutant::rules_r6`: engine points for the rules
-//! chunk on CR 112, 113, 708 and 729 (spells, abilities, the zones an
+//! chunk on CR 112, 113, 602, 708 and 729 (spells, abilities, the zones an
 //! ability works in, who controls it on the stack, a face-down copy and the
 //! rad ability). A variant is a one-line wrong branch
 //! behind `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name
@@ -23,6 +23,9 @@ group! {
     /// The rad ability takes 1 life and one rad counter for every card it
     /// mills, a land included (wrong, CR 729.1: "for each nonland card").
     RadPaysForEveryMilledCard,
+    /// An ability any player may activate is offered and admitted to its
+    /// controller alone (wrong, CR 602.2).
+    AnyPlayerControllerOnly,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -32,6 +35,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OwnReductionNotInHand, "own-reduction-not-in-hand"),
     (M::FaceDownCopyShowsCopiedValues, "face-down-copy-shows-copied-values"),
     (M::RadPaysForEveryMilledCard, "rad-pays-for-every-milled-card"),
+    (M::AnyPlayerControllerOnly, "any-player-controller-only"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -65,6 +69,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["729.1"],
         &["rad-counters-mill-at-the-precombat-main"],
     ),
+    (
+        M::AnyPlayerControllerOnly,
+        &["602.2"],
+        &["any-player-may-activate-an-ability-that-says-so"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -74,4 +83,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OwnReductionNotInHand, "gx-core::control::cast::origin"),
     (M::FaceDownCopyShowsCopiedValues, "gx-view::chars::copy"),
     (M::RadPaysForEveryMilledCard, "gx-core::control::rad"),
+    (M::AnyPlayerControllerOnly, "gx-core::control::activate::others"),
 ];

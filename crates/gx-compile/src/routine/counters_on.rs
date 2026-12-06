@@ -7,9 +7,13 @@
 //! | `CountersOn(Some(k), Target(i))`, the body's lone target, read before any op that can move an object | `COUNT_COUNTERS d, ri, #k` | 122.1, 608.2b |
 //! | `CountersOn(Some(PlusOne), Source)` in a trigger | `ctx.event_n`, as `SubjectCountersLki(PlusOne)`: only the source's own leaves-the-battlefield row compiles it (`routine::counters_lki`) | 603.10a, 608.2h |
 //!
-//! `COUNT_COUNTERS` reads only a live object, and last-known information keeps
-//! no count (CR 608.2h), so every other read (the source, which may leave
-//! before its ability resolves; a target after a move) refuses
+//! `CountersOn(Some(k), Source)` is `COUNT_COUNTERS d, ctx.self, #k`: the live
+//! count while the source is there and, once it left, the count its ability's
+//! last-known row keeps (a `COUNTERS` entry of the LKI spill pool, CR 608.2h,
+//! 122.2). A trigger row may read it only when its event cannot be the
+//! source's own departure ([`super::source_counters`]); the departure's row
+//! is written before the move, so a pending trigger already formed by that
+//! move has none. Every other read (a target after a move) refuses
 //! `engine:counters as it last existed`, and a count of every kind refuses
 //! `engine:count of every counter kind`: never a wrong number.
 
@@ -107,6 +111,17 @@ pub(super) fn read(
         ObjRef::Source if k == Counter::PlusOne && t.trigger => {
             c.reads_counters_lki = true;
             Ok("ctx.event_n".into())
+        }
+        // CR 608.2h, 122.2: the source's count of kind `k`, live while it is
+        // on the battlefield and, once it left, the count its ability's
+        // last-known row holds (`COUNT_COUNTERS` reads either).
+        ObjRef::Source => {
+            let id = counter::of(k)?;
+            let d = t.reg()?;
+            t.lines
+                .push(format!("COUNT_COUNTERS r{d}, ctx.self, #{id}"));
+            c.reads_source_counters = true;
+            Ok(format!("r{d}"))
         }
         _ => Err(LKI.into()),
     }

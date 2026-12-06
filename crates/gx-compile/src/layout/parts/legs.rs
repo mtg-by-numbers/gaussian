@@ -129,6 +129,27 @@ fn tap_set(set: &ObjSet, another: bool, st: &Subtypes) -> Result<gx_prog::filter
 /// battlefield permanents is not compiled.
 fn sacrifice_leg(set: &ObjSet, count: u16, st: &Subtypes) -> Result<spell::Leg, Refusal> {
     use spell::leg;
+    // CR 301.5, 303.4, 701.21a: the object the source is attached to now, when
+    // the payer controls it; a leg that tests the attached atom (the engine
+    // fills it, `gx-core` `activate::costs`). One object is attached.
+    if matches!(set, ObjSet::One(ObjRef::AttachedToSource)) {
+        if count != 1 {
+            return Err("engine:cost sacrifice".into());
+        }
+        let host = Filter::SameObject(ObjRef::AttachedToSource);
+        return Ok(spell::Leg {
+            kind: leg::SACRIFICE,
+            n: 1,
+            filter: filter::compile_with(&host, Site::Cost, st, filter::fills::COST)?,
+        });
+    }
+    // CR 601.2c, 118.12: a payment's frame holds neither the ability's targets
+    // nor its event group, so a leg that names either is not built (#2752).
+    match set {
+        ObjSet::One(ObjRef::Target(_)) => return Err("engine:cost sacrifice target".into()),
+        ObjSet::EventGroup => return Err("engine:cost sacrifice event group".into()),
+        _ => {}
+    }
     let ObjSet::Zone {
         zone: Zone::Battlefield,
         players: None | Some(PlayerSet::One(PlayerRef::You)),
@@ -152,6 +173,21 @@ fn sacrifice_leg(set: &ObjSet, count: u16, st: &Subtypes) -> Result<spell::Leg, 
         n: count,
         filter: filter::compile_with(&rest, Site::Cost, st, filter::fills::COST)?,
     })
+}
+
+/// Moves every leg that takes the source out of play (sacrifice, return to
+/// hand or exile of "this") after every other leg, keeping each group's order
+/// (CR 601.2h: the order is the payer's, and a leg that needs the source, such
+/// as removing its counters, is payable only before it leaves; when exactly one
+/// order pays, no decision is owed, `docs/hld/05-cast-resolve.md`).
+pub(crate) fn self_leaving_last(legs: &mut [spell::Leg]) {
+    use gx_prog::spell_legs;
+    legs.sort_by_key(|l| {
+        matches!(
+            l.kind,
+            spell::leg::SACRIFICE_SELF | spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE
+        )
+    });
 }
 
 /// One cost part past mana and `{T}` as an engine leg (CR 118.3).

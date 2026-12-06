@@ -179,7 +179,13 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let mut body = [0u8; MAX_BODY];
         for c in 0..OBJ_CHECKS {
             let at = SETS - H + c * sb;
-            if let (Some(dst), true) = (body.get_mut(at..at + sb), OBJ_BUILT & (1 << c) != 0) {
+            // The world set is empty while its summary bit is clear (a game
+            // with no extra world permanent pays no copy, 704.5k).
+            let skip = c == obj::WORLD && summary & (1 << c) == 0;
+            if let (Some(dst), true) = (
+                body.get_mut(at..at + sb),
+                OBJ_BUILT & (1 << c) != 0 && !skip,
+            ) {
                 let src = cand.slots(c);
                 dst.copy_from_slice(src.get(..sb).ok_or(StepError::Derive)?);
                 if (protector::MASK | siege::MASK | saga::MASK) & (1 << c) == 0 {

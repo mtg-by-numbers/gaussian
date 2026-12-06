@@ -13,7 +13,7 @@
 use gx_compile::effects::{EffectPart, Rows, Table};
 use gx_compile::layout::Row;
 use gx_compile::statics::Op as COp;
-use gx_view::ce::part::{Filter, Op, Part, layer};
+use gx_view::ce::part::{Filter, Op, Part, layer, linked};
 
 use super::{ABILITIES, TRIGGERS, statics::BASE};
 
@@ -35,6 +35,16 @@ fn part_of(e: EffectPart, routine: u16) -> Part {
         COp::SetCreatureTypes(a) => (layer::L4, Op::SetCreatureSubtypes, a, 0, 0),
         // CR 607.2, 613.1d: the source's chosen type, read from its mark (D-M2).
         COp::AddChosenType => (layer::L4, Op::AddChosenType, 0, 0, 0),
+        // A static's parts (D-M2): `effects::part` builds none for a resolving
+        // effect, which refuses the linked changes by name.
+        COp::SetPtLinked(n) => (layer::L7B, Op::SetPt, linked::arg(linked::SET_PT, n), 0, 0),
+        COp::AddTypesLinked(n) => (
+            layer::L4,
+            Op::AddChosenType,
+            linked::arg(linked::ADD_TYPES, n),
+            0,
+            0,
+        ),
         // A counted base size is a CDA's (`effect_op` answers `None` for one).
         COp::SetPtCount(a) => (layer::L7A, Op::SetPtCount, a, 1, 1),
         // A counted power is a CDA's too (D-M2).

@@ -13,6 +13,7 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 pub mod ability;
+pub(crate) mod activators;
 mod backup;
 pub mod cache;
 pub mod case;
@@ -132,6 +133,8 @@ pub const LOWERED: &[&str] = &[
     "ObjectEvent::BecomesBlocked",
     "ObjectEvent::BecomesTapped",
     "ObjectEvent::LeavesBattlefield",
+    // "When this phases out" (CR 603.10b), `TriggerEvent::PhasesOut`.
+    "ObjectEvent::PhasesOut",
     // Transform and convert (CR 701.27a, 701.28a, 712.6), `lower::transform`.
     "ObjectEvent::Transforms",
     "ObjectState::Transformed",
@@ -139,6 +142,8 @@ pub const LOWERED: &[&str] = &[
     "KeywordAction::Convert",
     "PlayerEvent::GainsLife",
     "PlayerEvent::LosesLife",
+    // "Whenever a player loses the game" (CR 603.9), `TriggerEvent::PlayerLoses`.
+    "PlayerEvent::LosesGame",
     "PlayerEvent::Draws",
     "PlayerEvent::EntersUnderControl",
     "SpellEvent::Cast",

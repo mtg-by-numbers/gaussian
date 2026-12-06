@@ -1114,6 +1114,14 @@ rolls the turn-up back with the move (601.2e, 734.1). The same holds for any car
 face down in exile that is cast face up; one cast face down (`cast_as::FACE_DOWN`)
 is not turned up.
 
+**Unchosen targets** (CR 601.2c, 608.2b). A targets-run entry holds a seat
+(below `SEAT_LIMIT`, so seat 0 is the zero word) or an ObjRef. The first
+`StackWord` of a run allocates it and writes every other entry
+`stack_word::UNCHOSEN` (`u32::MAX`, an ObjRef no layout's slot holds), so a
+target not chosen yet, an "up to" target left by `DONE` and a target of a mode
+not chosen are told apart from seat 0: the recheck makes it a dead register
+and counts it as no target, `TargetCount` skips it, and a view lists none.
+
 `CHANGE_TARGETS` runs during resolution too: it pushes `Choose` of kind targets
 over the stack object's targets pool, checks only the final set (115.7e) with
 `gx-core::target`, and writes each change by `StackWord`; a copy that may

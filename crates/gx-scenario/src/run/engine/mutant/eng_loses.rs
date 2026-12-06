@@ -1,0 +1,82 @@
+//! `gx-scenario::run::engine::mutant::eng_loses`: the engine points for the
+//! "a player loses the game" and "a permanent phases out" triggers (CR 603.9,
+//! 603.10b, 603.10f). A variant is a one-line wrong branch behind
+//! `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on for
+//! each engine call (docs/hld/16-scenarios.md, "Engine points"). Compiled in a
+//! debug build only.
+
+group! {
+    EngLoses;
+    /// A player who loses the game (not one who concedes) triggers no
+    /// "whenever a player loses the game" row (CR 603.9).
+    LossDoesNotTrigger,
+    /// A "when you lose the game" row hears every seat's departure, its seat
+    /// relation untested (CR 603.9).
+    LeftSeatRelationIgnored,
+    /// A "player loses the game" row hears nothing for a source owned by the
+    /// leaving seat, as if its objects were gone before the loss (CR 603.10f).
+    LosesIgnoresLeavingObjects,
+    /// A "phases out" row matches the state after the phasing, not before, so
+    /// the permanent that phased out hears nothing (CR 603.10b).
+    PhasesOutNoLookBack,
+    /// A "phases out" row hears a permanent phasing in, not out (CR 603.10b).
+    PhasesOutHearsPhaseIn,
+}
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::LossDoesNotTrigger, "loss-does-not-trigger"),
+    (M::LeftSeatRelationIgnored, "left-seat-relation-ignored"),
+    (M::LosesIgnoresLeavingObjects, "loses-ignores-leaving-objects"),
+    (M::PhasesOutNoLookBack, "phases-out-no-look-back"),
+    (M::PhasesOutHearsPhaseIn, "phases-out-hears-phase-in"),
+];
+
+/// No engine point is rule-wide: each is claim-scoped to its scenarios.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped engine points: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::LossDoesNotTrigger,
+        &["603.9"],
+        &[
+            "a-player-losing-on-life-triggers-a-loses-the-game-watcher",
+            "two-players-losing-at-once-trigger-a-watcher-twice",
+            "a-real-loses-the-game-watcher-triggers-when-a-player-loses",
+        ],
+    ),
+    (
+        M::LeftSeatRelationIgnored,
+        &["603.9"],
+        &["a-watcher-hears-only-the-seats-its-words-name"],
+    ),
+    (
+        M::LosesIgnoresLeavingObjects,
+        &["603.10f"],
+        &[
+            "a-loses-the-game-trigger-looks-back-at-a-permanent-that-leaves-with-the-player",
+            "a-real-loses-the-game-watcher-looks-back-at-the-leaving-players-permanent",
+        ],
+    ),
+    (
+        M::PhasesOutNoLookBack,
+        &["603.10b"],
+        &["a-permanent-phasing-out-triggers-its-own-phases-out-watcher"],
+    ),
+    (
+        M::PhasesOutHearsPhaseIn,
+        &["603.10b"],
+        &["a-phases-out-watcher-hears-another-permanent-but-not-its-return"],
+    ),
+];
+
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::LossDoesNotTrigger, "gx-core::trigger::program"),
+    (M::LeftSeatRelationIgnored, "gx-core::trigger::program"),
+    (M::LosesIgnoresLeavingObjects, "gx-core::trigger::program"),
+    (M::PhasesOutNoLookBack, "gx-view::trig_index"),
+    (M::PhasesOutHearsPhaseIn, "gx-view::trig_index"),
+];

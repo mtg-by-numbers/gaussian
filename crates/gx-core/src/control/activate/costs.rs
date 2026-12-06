@@ -65,7 +65,7 @@ mod yard;
 use life::pay_life;
 pub(super) use lost::{lost, lost_with};
 pub(super) use loyalty::counters as loyalty_counters;
-pub use loyalty::{ECHO_LINK, OBJECT_MARKS, UNEARTHED_LINK, clear_turn_marks};
+pub use loyalty::{OBJECT_MARKS, clear_turn_marks};
 pub(super) use moved::removes_self;
 
 const PART: usize = offset_of!(CastFrame, part);
@@ -160,7 +160,7 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut fx = FilterCx {
         controller: seat,
         source: src,
-        attached: if l.filter.reads_attached() {
+        attached: if l.filter.reads_attached() && !gx_state::mutant::on("cost-attached-unread") {
             crate::trigger::attached_of(cx.g.regions().slots, src)
         } else {
             0

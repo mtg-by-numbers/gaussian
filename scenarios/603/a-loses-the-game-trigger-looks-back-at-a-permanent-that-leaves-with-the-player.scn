@@ -1,0 +1,37 @@
+# A "whenever a player loses the game" watcher looks back in time (CR 603.10f):
+# the watcher is owned by p2 and controlled by p1, so it leaves the game with
+# p2 when p2 loses, yet it still triggers for p1, who controls it, and the
+# trigger gains 1 life.
+scenario a-loses-the-game-trigger-looks-back-at-a-permanent-that-leaves-with-the-player
+cites 603.10f
+source cr-rule 603.10f
+seats 4
+format duel
+tag trigger multiplayer leave
+def "Grave Chime" enchantment triggered player-loses "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p2 battlefield "Grave Chime" controller p1 as @chime
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_LIFE p2 25
+p1 pass
+
+[expect]
+lost p2
+events TriggerPend 1
+count p1 stack 1
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 21

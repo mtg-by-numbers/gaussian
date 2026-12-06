@@ -1,0 +1,33 @@
+# Two creatures with lifelink deal combat damage at the same time: their
+# controller gains life from each, and "whenever you gain life for the first
+# time each turn" triggers once, on the first of those gains (CR 603.2, 119.9,
+# 120.3f, 702.15b). Both gains are folded before either is observed, so the
+# tally of the first already holds the second's points.
+scenario two-lifelink-sources-dealing-damage-together-are-one-first-gain
+cites 603.2
+source cr-rule 603.2
+seats 2
+format duel
+tag trigger life combat
+def "Dawn Sentinel" creature 3/3 triggered nth-each-turn 1 gains-life you "LOAD r1, #1; LOSE_LIFE r1, #1; RET"
+def "Twin Leech" creature 2/2 keywords lifelink
+
+[setup]
+card p1 battlefield "Dawn Sentinel" as @sentinel
+card p1 battlefield "Twin Leech" as @a
+card p1 battlefield "Twin Leech" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 pass-to p1 main2
+
+[expect]
+life p1 24
+life p2 15
+events TriggerPend 1

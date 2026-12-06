@@ -1,0 +1,39 @@
+# A real card with "whenever a player loses the game" (Oracle id ac74bd52-...,
+# five +1/+1 counters on itself) triggers when p2 loses (CR 603.9): the release's
+# `Player { event: LosesGame }` lowers to `TriggerEvent::PlayerLoses`, so the
+# 5/5 grows to 10/10 once the trigger resolves.
+scenario a-real-loses-the-game-watcher-triggers-when-a-player-loses
+cites 603.9
+source cr-rule 603.9
+seats 4
+format commander
+tag trigger oracle multiplayer sba
+def "Dusk Tyrant" oracle ac74bd52-a450-486f-8161-816fd8d966d0
+
+[setup]
+card p1 battlefield "Dusk Tyrant" as @tyrant
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_LIFE p2 45
+p1 pass
+
+[expect]
+lost p2
+events TriggerPend 1
+count p1 stack 1
+power @tyrant 5
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+power @tyrant 10
+count p1 stack 0

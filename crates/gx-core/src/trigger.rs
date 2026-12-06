@@ -226,9 +226,12 @@ fn event_seat<G: Source + ?Sized>(g: &G, ev: &Event) -> u8 {
 /// An event as observed: the row and its object (08 "Observe": `subject(E)`).
 struct Seen<'a> {
     ev: &'a Event,
+    /// The events of the batch after `ev`: their folds are already in the
+    /// seat tallies (CR 603.2, 119.9).
+    later: &'a [Event],
     subject: u32,
-    /// A `Draw` row that drew no card (CR 121.4).
-    no_card: bool,
+    /// The row's place in the batch (its `Matches::before` slot).
+    ri: usize,
 }
 
 /// Whether delayed entry `e`'s event names the object its record follows,
@@ -340,8 +343,9 @@ fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         };
         let at = Seen {
             ev,
+            later: rows.get(ri + 1..).unwrap_or(&[]),
             subject: subject_of(g, ev, back),
-            no_card: out.before().get(ri).is_some_and(|b| b.no_card),
+            ri,
         };
         for i in bits(&c) {
             let e = idx.entry(i);
@@ -402,7 +406,7 @@ fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     }
     // CR 121.4: a draw from an empty library draws no card, so
     // nothing triggers; the row itself stays for 704.5b and draw replacements.
-    if at.no_card {
+    if kind_of(ev.kind) == Some(K::Draw) && m.before().get(at.ri).is_some_and(|b| b.no_card()) {
         return EntryMatch::None;
     }
     // CR 122.1a: a counters row's qualifier is the counter kind it hears
@@ -473,8 +477,9 @@ where
         let (mut row, att) = crate::act::lki::BeforeRow::capture(g, ev);
         // CR 121.4: a draw from an empty library draws no card, so nothing
         // triggers on it; `a` is only the proposal here, the library says.
-        row.no_card =
-            kind_of(ev.kind) == Some(K::Draw) && crate::act::resolved(g, rows, i, batch).a == 0;
+        if kind_of(ev.kind) == Some(K::Draw) && crate::act::resolved(g, rows, i, batch).a == 0 {
+            row = row.with_no_card();
+        }
         *b = row;
         any_kicks |= row.kicks() != 0;
         any_facts |= row.facts() != 0;

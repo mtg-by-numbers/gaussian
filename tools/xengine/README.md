@@ -116,8 +116,12 @@ split build is needed. `standing-driver-test.sh` tests the verb without building
 
 ### The lockstep follower pin
 
-The gaussian-led lockstep follower is pinned to gorge commit `5fb36733d9` (owner decision
-D-GORGE-PIN, 12-06; local branch `xe/r8-defined-player-apnap`, not on gorge `origin/main`). It is
+The gaussian-led lockstep follower is pinned to gorge commit `41413d221d` (owner decision
+D-GORGE-PIN, 12-06; local branch `xe/r9-chance-decline`, not on gorge `origin/main`). It is
+`5fb36733d9` (local branch `xe/r8-defined-player-apnap`) plus one commit: a `rules.ChancePlanner`
+may return `rules.ChanceUnplanned` to decline a draw, which then stands as the engine's own value,
+so the overlay's planner answers only the draws of a bottom order the leader shared (#2985) and
+leaves every other draw as before (`engine/rules/chance.go`). `5fb36733d9` is
 `a7efd53d64` (local branch `xe/r7-division-cap`) plus four commits: `Defined$ Player` lists the
 players in APNAP order from the active player (CR 101.4, `engine/effects/context.go`), so an
 each-player choice such as a discard is asked active player first, not the ability's controller

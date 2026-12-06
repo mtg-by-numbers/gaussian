@@ -9,42 +9,11 @@ import version_literals  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-# Sites a pending PR removes: file -> number of restated literals. The real-tree
+# Sites a pending PR removes (none now): file -> number of restated literals. The real-tree
 # test fails on a site outside this list or a count above its entry. An entry
 # with fewer sites, or none, only prints `stale, remove me` (one-sided, like the
 # ratchet), so a PR that removes sites may land first. It only shrinks.
-KNOWN = {
-    # PR #2785 compares these against the const.
-    "crates/gx-front/tests/alternative_cost.rs": 1,
-    "crates/gx-front/tests/attacks_defender.rs": 1,
-    "crates/gx-front/tests/combat_tax.rs": 1,
-    "crates/gx-front/tests/commander_state.rs": 1,
-    "crates/gx-front/tests/counter_spell.rs": 2,
-    "crates/gx-front/tests/entry_grant.rs": 1,
-    "crates/gx-front/tests/must_attack.rs": 1,
-    "crates/gx-front/tests/player_rule.rs": 1,
-    "crates/gx-front/tests/rule_untap.rs": 1,
-    "crates/gx-front/tests/sacrifice_effect.rs": 2,
-    "crates/gx-front/tests/w10_anyof.rs": 1,
-    "crates/gx-front/tests/w10_cmdr.rs": 1,
-    "crates/gx-front/tests/w10_costred.rs": 1,
-    "crates/gx-front/tests/w10_enter.rs": 1,
-    "crates/gx-front/tests/w10_flow.rs": 1,
-    "crates/gx-front/tests/w10_library.rs": 1,
-    "crates/gx-front/tests/w10_modal.rs": 1,
-    "crates/gx-front/tests/w11_casting.rs": 1,
-    "crates/gx-front/tests/w11_cda.rs": 1,
-    "crates/gx-front/tests/w11_cycling.rs": 2,
-    "crates/gx-front/tests/w11_discard.rs": 2,
-    "crates/gx-front/tests/w11_dmgtrig.rs": 2,
-    "crates/gx-front/tests/w11_mana.rs": 2,
-    "crates/gx-front/tests/w11_pay.rs": 2,
-    "crates/gx-front/tests/w11_players.rs": 2,
-    "crates/gx-front/tests/w11_rule.rs": 2,
-    # PR #2654 touches these two; its follow-up removes them.
-    "crates/gx-front/tests/identity_life.rs": 1,
-    "crates/gx-front/tests/w10_arith.rs": 1,
-}
+KNOWN = {}
 
 
 class Forms(unittest.TestCase):

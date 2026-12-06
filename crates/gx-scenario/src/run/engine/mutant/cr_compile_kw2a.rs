@@ -30,6 +30,12 @@ group! {
     /// Mentor may target any attacking creature, not only one with lesser
     /// power (wrong, CR 702.134a).
     MentorAnyPower,
+    /// Battle cry pumps its own source too, not only each other attacking
+    /// creature (wrong, CR 702.91a).
+    BattleCryPumpsSource,
+    /// Battle cry's pump never ends at the cleanup step (wrong, CR 702.91a,
+    /// 514.2).
+    BattleCryNeverEnds,
     /// Evolve compares power alone, never toughness (wrong, CR 702.100a).
     EvolvePowerOnly,
     /// Evolve puts its counter without testing the sizes again on resolution
@@ -102,6 +108,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-mentor-creature-grows-a-lesser-attacker"],
     ),
     (
+        M::BattleCryPumpsSource,
+        &["702.91a"],
+        &[
+            "a-real-battle-cry-creature-pumps-each-other-attacker",
+            "two-battle-cry-creatures-pump-each-other-and-a-third-attacker",
+        ],
+    ),
+    (
+        M::BattleCryNeverEnds,
+        &["702.91a"],
+        &["a-battle-cry-pump-ends-at-cleanup"],
+    ),
+    (
         M::EvolvePowerOnly,
         &["702.100a"],
         &["a-real-evolve-creature-grows-on-greater-power-or-toughness"],
@@ -163,6 +182,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FabricateAlwaysCounters, "gx-front::lower::mech::kw3"),
     (M::FabricateChoiceWhenGone, "gx-front::lower::mech::kw3"),
     (M::MentorAnyPower, "gx-front::lower::mech::kw3"),
+    (M::BattleCryPumpsSource, "gx-front::lower::mech::kw3"),
+    (M::BattleCryNeverEnds, "gx-front::lower::mech::kw3"),
     (M::EvolvePowerOnly, "gx-front::lower::mech::kw3::kw4"),
     (M::EvolveNoResolutionTest, "gx-front::lower::mech::kw3::kw4"),
     (M::UndyingIgnoresCounters, "gx-front::lower::mech::kw3::kw4::returns"),
@@ -185,6 +206,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::FabricateAlwaysCounters => "fabricate-always-counters",
         M::FabricateChoiceWhenGone => "fabricate-choice-when-gone",
         M::MentorAnyPower => "mentor-any-power",
+        M::BattleCryPumpsSource => "battle-cry-pumps-source",
+        M::BattleCryNeverEnds => "battle-cry-never-ends",
         M::EvolvePowerOnly => "evolve-power-only",
         M::EvolveNoResolutionTest => "evolve-no-resolution-test",
         M::UndyingIgnoresCounters => "undying-ignores-counters",

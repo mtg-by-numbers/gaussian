@@ -196,3 +196,111 @@ fn a_union_of_type_and_power_lowers_and_an_untested_member_refuses() {
         Some("shape:activation limits")
     );
 }
+
+/// An `ObjectMatches` condition over `object` with `filter`, as the release
+/// writes "activate only if this is a creature".
+fn matches_cond(object: &str, filter: &str) -> String {
+    format!(r#"{{"kind":"ObjectMatches","args":{{"object":{object},"filter":{filter}}}}}"#)
+}
+
+/// CR 602.5b: "activate only if this is a creature" and "only if this
+/// creature's power is 4 or greater" test the source itself.
+#[test]
+fn a_source_condition_lowers_to_its_filter() {
+    let src = r#"{"kind":"Source"}"#;
+    let creature = r#"{"kind":"CardType","args":"Creature"}"#;
+    assert_eq!(
+        limits(&matches_cond(src, creature)).cond,
+        Some(ActCond::SourceMatches(Filter::Type(CardType::Creature)))
+    );
+    let power = r#"{"kind":"Property","args":{"property":"Power","test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":4}}}}}"#;
+    assert_eq!(
+        limits(&matches_cond(src, power)).cond,
+        Some(ActCond::SourceMatches(Filter::Compare(
+            Prop::Power,
+            Cmp::Ge,
+            Value::Fixed(4)
+        )))
+    );
+}
+
+/// Another object, or a leaf the leg does not test (a state, a counter),
+/// keeps the refusal by name.
+#[test]
+fn a_source_condition_over_another_object_or_an_untested_leaf_refuses() {
+    let creature = r#"{"kind":"CardType","args":"Creature"}"#;
+    let attached = r#"{"kind":"AttachedTo","args":{"kind":"Source"}}"#;
+    let tapped = r#"{"kind":"Tapped"}"#;
+    for c in [
+        matches_cond(attached, creature),
+        matches_cond(r#"{"kind":"Source"}"#, tapped),
+        matches_cond(r#"{"kind":"Source"}"#, r#"{"kind":"Attacking"}"#),
+    ] {
+        assert_eq!(
+            lower(&c).err().as_deref(),
+            Some("shape:activation limits"),
+            "{c}"
+        );
+    }
+}
+
+/// A `Compare` of an `EventHistory` `event` (measure `Occurrences`, this
+/// turn) against `cmp value`, as the release writes "only if a creature died
+/// this turn".
+fn history_cond(event: &str, measure: &str, cmp: &str, value: i64) -> String {
+    format!(
+        r#"{{"kind":"Compare","args":{{"left":{{"kind":"EventHistory","args":{{"event":{event},"measure":"{measure}","window":"ThisTurn"}}}},"test":{{"kind":"Compare","args":{{"comparison":"{cmp}","value":{{"kind":"Constant","args":{value}}}}}}}}}}}"#
+    )
+}
+
+const DIED: &str = r#"{"ZoneChange":{"from":"Battlefield","to":"Graveyard","objects":{"kind":"CardType","args":"Creature"}}}"#;
+const GAINED: &str = r#"{"Player":{"event":"GainsLife","objects":null,"players":{"kind":"One","args":{"kind":"AbilityController"}}}}"#;
+const CAST: &str = r#"{"Spell":{"event":"Cast","players":{"kind":"One","args":{"kind":"AbilityController"}},"spells":{"kind":"Any"}}}"#;
+
+/// CR 602.5b, 500.4: "only if a creature died this turn" and "only if you
+/// gained life this turn" are a tally of this turn against a constant.
+#[test]
+fn a_turn_history_condition_lowers_to_its_tally() {
+    use gx_front::ir::arith::History;
+    use gx_front::ir::filter::{PlayerRef, PlayerSet};
+    assert_eq!(
+        limits(&history_cond(DIED, "Occurrences", "GreaterOrEqual", 5)).cond,
+        Some(ActCond::TurnHistory {
+            who: PlayerSet::All,
+            history: History::CreaturesDied,
+            cmp: Cmp::Ge,
+            n: 5
+        })
+    );
+    assert_eq!(
+        limits(&history_cond(GAINED, "Occurrences", "GreaterOrEqual", 1)).cond,
+        Some(ActCond::TurnHistory {
+            who: PlayerSet::One(PlayerRef::You),
+            history: History::LifeGained,
+            cmp: Cmp::Ge,
+            n: 1
+        })
+    );
+}
+
+/// A tally the engine keeps none for (a spell cast), a count of life events
+/// that is not "at least once", or a constant past a byte refuses by name.
+#[test]
+fn an_unkept_tally_or_count_refuses() {
+    for (c, why) in [
+        (
+            history_cond(CAST, "Occurrences", "GreaterOrEqual", 1),
+            "shape:activation limits",
+        ),
+        (
+            history_cond(GAINED, "Occurrences", "GreaterOrEqual", 2),
+            "shape:history count",
+        ),
+        (
+            history_cond(DIED, "Occurrences", "GreaterOrEqual", 300),
+            "shape:history count",
+        ),
+    ] {
+        assert_eq!(lower(&c).err().as_deref(), Some(why), "{c}");
+    }
+}

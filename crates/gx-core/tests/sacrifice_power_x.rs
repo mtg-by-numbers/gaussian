@@ -153,6 +153,7 @@ impl Book {
 
     fn mk<'a>(&'a self, ops: &'a [Op], costs: &'a [Leg], routine: u16) -> Ability<'a> {
         Ability {
+            any_player: false,
             cost: [0; 8],
             tap: false,
             mana: false,

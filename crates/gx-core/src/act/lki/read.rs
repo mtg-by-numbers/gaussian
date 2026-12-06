@@ -432,3 +432,24 @@ pub(crate) fn held_lki_facts<G: EmitStore + ?Sized>(
     let r = g.regions();
     gx_state::event::emit::lki_row_facts(&l, r.lki_spill)
 }
+
+/// The count of counters of kind `id` a departed ability source, delayed named
+/// subject, or event-group member had as it left (CR 122.2, 608.2h), in the
+/// order [`held_lki`] reads the rows: the cells of its spill-pool entries of
+/// kind `lki_spill_kind::COUNTERS` (`layouts/06-lki-spill.toml`). `None` when
+/// no row is held for `obj`; `Some(0)` when the row holds no such counter.
+pub(crate) fn held_lki_counters<G: EmitStore + ?Sized>(
+    g: &mut G,
+    group: Option<u16>,
+    obj: u32,
+    id: u8,
+) -> Option<u32> {
+    if obj == 0 {
+        return None;
+    }
+    let l = top_source_lki_row(g, obj)
+        .or_else(|| top_subject_lki_row(g, obj))
+        .or_else(|| group.and_then(|at| group_lki_row(g, at, obj)))?;
+    let r = g.regions();
+    Some(gx_state::event::emit::lki_row_counter(&l, r.lki_spill, id))
+}

@@ -34,7 +34,9 @@
 //! Refused: a routine with more than two payments (`compile:pay count`), `{X}`
 //! (`engine:pay X`), a hybrid or Phyrexian symbol (`engine:flex pip in
 //! resolving payment`), a move of a target (`engine:cost names a target`), `{T}` or `{Q}` (`engine:pay tap`), counters other than
-//! a fixed number of one kind from the source (`engine:pay counters`); a leg the
+//! a fixed number of one kind from the source (`engine:pay counters`), a sacrifice of a target or of
+//! the event group (`engine:cost sacrifice target`, `engine:cost sacrifice event group`: the frame
+//! reads neither); a leg the
 //! activation cost refuses refuses as it.
 
 use super::{Compiled, Text};
@@ -113,7 +115,10 @@ fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
                 filter: filter::compile(&rest, Site::Other, st)?,
             }
         }
-        CostPart::Sacrifice { .. } => return Err("engine:cost sacrifice".into()),
+        // CR 301.5, 303.4, 701.21a: the object the source is attached to, and
+        // the target and event group the payment's frame cannot read, refused
+        // by name, as the activation's sacrifice leg does.
+        CostPart::Sacrifice { .. } => crate::layout::parts::leg(part, st)?,
         CostPart::Discard {
             count,
             filter: f,
@@ -122,6 +127,18 @@ fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
             kind: leg::DISCARD,
             n: u16::from(*count),
             filter: filter::compile(f, Site::Other, st)?,
+        },
+        // CR 701.9b, 118.3: any cards, picked at random by the engine as an
+        // activation's cost does (`gx-core` `activate::costs::random`); a
+        // random discard of only some cards is not built.
+        CostPart::Discard {
+            count,
+            filter: Filter::Any,
+            random: true,
+        } => spell::Leg {
+            kind: leg::DISCARD_RANDOM,
+            n: u16::from(*count),
+            filter: gx_prog::filter::Filter::ANY,
         },
         CostPart::Discard { .. } => return Err("engine:cost discard at random".into()),
         CostPart::PayLife(gx_ir::value::Value::Fixed(n)) => spell::Leg {
@@ -209,6 +226,7 @@ fn entry(x: &Pay, st: &Subtypes) -> Result<Vec<u32>, Refusal> {
             other => legs.push(leg(other, st)?),
         }
     }
+    crate::layout::parts::self_leaving_last(&mut legs);
     let word = |i: usize| {
         let b = |k: usize| u32::from(p.get(i + k).copied().unwrap_or(0));
         b(0) | b(1) << 8 | b(2) << 16 | b(3) << 24

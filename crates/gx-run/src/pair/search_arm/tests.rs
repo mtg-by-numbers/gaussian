@@ -163,15 +163,26 @@ fn knob_suffixes() {
         .unwrap()
         .unwrap();
     assert!(c.tt && c.skip_pass && c.opponent_limit == 6 && c.payment_plans == 1);
-    // A weight row is an arm (LEAF-1): the plain and played rows by their
-    // numbers, and a row no named leaf has.
+    // A weight row is an arm (LEAF-1): the plain row and the played one
+    // before mana sources were weighed by their numbers, and a row no named
+    // leaf has. A `-w` row is a whole row: mana sources 0 unless a block
+    // writes `leaf_mana` (C38a).
     let row = |n: &str| config(n).unwrap().unwrap().1.leaf.weights();
+    let material = Weights {
+        mana: 0,
+        ..Weights::PLAYED
+    };
     assert_eq!(row("search-tree-100-w1.2.1.1.2"), Weights::PLAIN);
-    assert_eq!(row("search-tree-100-w1.2.3.1.2-settle"), Weights::PLAYED);
+    assert_eq!(row("search-tree-100-w1.2.3.1.2-settle"), material);
     assert_eq!(row("search-tree-100-leaf1"), Weights::PLAYED);
+    assert_eq!(
+        row("search-tree-100-w1.2.3.1.2[leaf_mana=3]"),
+        Weights::PLAYED
+    );
+    assert_eq!(row("search-tree-100[leaf_mana=0]"), material);
     // A sixth entry weighs a spell on the stack (LEAF-3); left out, it is 0.
     assert_eq!(row("search-tree-100-w1.2.3.1.2.2"), Weights::COUNTED);
-    assert_eq!(row("search-tree-100-w1.2.3.1.2.0"), Weights::PLAYED);
+    assert_eq!(row("search-tree-100-w1.2.3.1.2.0"), material);
     let (_, c) = config("search-tree-100-w1.0.3.1.2-settle")
         .unwrap()
         .unwrap();
@@ -180,7 +191,7 @@ fn knob_suffixes() {
         (
             Leaf::Weighted(Weights {
                 hand: 0,
-                ..Weights::PLAYED
+                ..material
             }),
             Settle::Stack
         )
@@ -261,9 +272,14 @@ fn key_blocks_and_defaults() {
         "search-tree-100-opp0",
     );
     same("search-tree-100[tt=true]", "search-tree-100-tt");
+    // A `-w` row is whole (mana sources 0); `leaf_weights` keeps `leaf_mana`.
+    same(
+        "search-tree-100[leaf_weights=1.2.1.1.-2;leaf_mana=0]",
+        "search-tree-100-w1.2.1.1.2",
+    );
     same(
         "search-tree-100[leaf_weights=1.2.1.1.-2]",
-        "search-tree-100-w1.2.1.1.2",
+        "search-tree-100-w1.2.1.1.2[leaf_mana=3]",
     );
     same(
         "search-tree-100[walk=heuristic;leaf_settle=none]",

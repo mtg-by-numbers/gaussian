@@ -40,6 +40,10 @@ type shapeFloat struct {
 	obj   state.ObjID
 	mode  string
 	steps []payStep
+	// rest is the planned steps the cheapest listing set (shapeCheapest) does
+	// not hold: owed to the CR 601.2g window when the chosen target leaves a
+	// balance.
+	rest []payStep
 	// pick is 1 + the option to answer the colour ask the last floated
 	// activation poses (canon_floatpick.go), 0 when none is due.
 	pick int
@@ -108,24 +112,37 @@ func (c *canonGame) addShapeCasts(d *decision.Decision) {
 	}
 	c.e.EnsurePaymentActions()
 	shapeActs.Delete(c)
-	if len(d.PotentialShapeCasts) == 0 {
-		return
-	}
 	acts := map[string]decision.PaymentCost{}
 	p := d.Acting()
 	for _, pp := range c.e.PotentialPaymentPlans(p) {
 		a := pp.Action
-		if a.Kind != "cast" || a.Mode != "" || pp.Plan == nil || pp.Reason != "" || len(pp.Script) != 0 {
-			continue
-		}
-		if !slices.Contains(d.PotentialShapeCasts, a.Obj) || c.castCovered(d, a.Obj) {
+		if a.Kind != "cast" || pp.Plan == nil || pp.Reason != "" || len(pp.Script) != 0 {
 			continue
 		}
 		o := c.e.G.Obj(a.Obj)
-		if o == nil || o.Zone != state.ZHand {
+		if o == nil {
 			continue
 		}
 		cast := decision.PlannedCast{Object: a.Obj, Face: int(o.FaceIdx), Origin: "hand"}
+		switch {
+		case a.Mode == "" && o.Zone == state.ZHand:
+			if !slices.Contains(d.PotentialShapeCasts, a.Obj) || c.castCovered(d, a.Obj) {
+				continue
+			}
+		case a.Mode == "mayplay" && o.Zone != state.ZHand:
+			// A may-play cast (the library's top, exile, the graveyard) of a
+			// cost the planner declines for its shape is never in the shape
+			// census (rules plannedCastKind: planCastMayPlay), so the offer
+			// builder lists no action for it and the walk is the only witness
+			// (a hybrid pip, CR 107.4e).
+			if c.castCoveredAny(d, a.Obj) || castOptionFor(d, a.Obj) {
+				continue
+			}
+			cast.Mode = "mayplay"
+			cast.Origin = mayPlayOrigin(o.Zone)
+		default:
+			continue
+		}
 		aid, err := decision.PaymentActionID(decision.PaymentPlanV1, d.Seq, d.Player, cast)
 		if err != nil {
 			continue
@@ -168,7 +185,9 @@ func (c *canonGame) shapeBegin(d *decision.Decision, pa *decision.PaymentAction)
 		c.stop(xcanon.ClassUnencodable, "shape cast: no canonical floating set")
 		return true
 	}
-	shapeFloats.Store(c, &shapeFloat{obj: pa.Cast.Object, mode: pa.Cast.Mode, steps: steps})
+	f := &shapeFloat{obj: pa.Cast.Object, mode: pa.Cast.Mode, steps: steps}
+	c.shapeCheapest(d, f, cands, cost, pool)
+	shapeFloats.Store(c, f)
 	c.shapeStep(d)
 	return true
 }
@@ -209,6 +228,61 @@ func (c *canonGame) floatSources(d *decision.Decision) []payCand {
 	return cands
 }
 
+// shapeCheapest replaces f's plan by the canonical-minimum set of the cheapest
+// price at which the board lists the cast, when that set is not a prefix of
+// the plan for the priced cost: a colour constraint can put the discounted
+// cost's sources (one generic source and the coloured one) after a generic
+// source the priced plan takes first, and floating the plan's prefix then
+// floats a source the leader never taps. The search lowers the generic part of
+// the priced cost one at a time and floats each candidate set on a clone, the
+// first that lists the cast winning; the planned steps outside it become f.rest.
+func (c *canonGame) shapeCheapest(d *decision.Decision, f *shapeFloat, cands []payCand, cost decision.PaymentCost, pool [6]int64) {
+	full := f.steps
+	for g := uint32(0); g < cost.Generic; g++ {
+		lower := cost
+		lower.Generic = g
+		steps, ok := c.payMinPlan(cands, lower, pool)
+		if !ok || len(steps) >= len(full) || !c.shapeProbe(d, f, steps) {
+			continue
+		}
+		rest := slices.Clone(full)
+		for _, st := range steps {
+			if i := slices.IndexFunc(rest, func(r payStep) bool { return r.obj == st.obj && r.ability == st.ability }); i >= 0 {
+				rest = slices.Delete(rest, i, i+1)
+			}
+		}
+		f.steps, f.rest = steps, rest
+		return
+	}
+}
+
+// shapeProbe floats steps on a clone of the engine and reports whether the
+// board then lists the cast f is floating for.
+func (c *canonGame) shapeProbe(d *decision.Decision, f *shapeFloat, steps []payStep) bool {
+	ce := c.e.Clone()
+	for _, st := range steps {
+		cd := ce.Pending()
+		if cd == nil || cd.Player != d.Player {
+			return false
+		}
+		idx := slices.IndexFunc(cd.Options, func(o decision.Option) bool {
+			return o.Kind == "activate" && o.Obj == st.obj && o.Ability == st.ability
+		})
+		if idx < 0 || ce.Submit(decision.Intent{Seq: cd.Seq, Player: cd.Player, Choices: []int{idx}}) != nil {
+			return false
+		}
+		if st.pick != 0 {
+			qa := ce.Pending()
+			if qa == nil || qa.Kind != decision.KChoose ||
+				ce.Submit(decision.Intent{Seq: qa.Seq, Player: qa.Player, Choices: []int{st.pick - 1}}) != nil {
+				return false
+			}
+		}
+	}
+	cd := ce.Pending()
+	return cd != nil && cd.Player == d.Player && c.shapeListed(cd, f)
+}
+
 // shapeStep answers a priority decision of a shape cast in progress: the next
 // floating activation, then the board's cast. It reports whether one was in
 // progress.
@@ -244,7 +318,9 @@ func (c *canonGame) shapeStep(d *decision.Decision) bool {
 		return true
 	}
 	shapeFloats.Delete(c)
-	if len(f.steps) != 0 {
+	if len(f.steps) != 0 || len(f.rest) != 0 {
+		f.steps = append(f.steps, f.rest...)
+		f.rest = nil
 		shapeLeft.Store(c, f)
 	} else {
 		shapeLeft.Delete(c)
@@ -318,6 +394,28 @@ func (c *canonGame) shapeListed(d *decision.Decision, f *shapeFloat) bool {
 		}
 	}
 	return false
+}
+
+// castCoveredAny reports whether a payment action of d casts obj in any mode.
+func (c *canonGame) castCoveredAny(d *decision.Decision, obj state.ObjID) bool {
+	for i := range d.PaymentActions {
+		if d.PaymentActions[i].Cast.Object == obj {
+			return true
+		}
+	}
+	return false
+}
+
+// mayPlayOrigin is the PlannedCast.Origin of a may-play zone (rules
+// plannedMayPlayOrigin).
+func mayPlayOrigin(z state.Zone) string {
+	switch z {
+	case state.ZGraveyard:
+		return "graveyard"
+	case state.ZLibrary:
+		return decision.OriginLibrary
+	}
+	return "exile"
 }
 
 // castCovered reports whether a payment action of d already casts obj plainly.

@@ -195,7 +195,8 @@ pub fn has_defense_removal(prog: &dyn Program, rows: &[Event]) -> bool {
 #[inline]
 fn defense_counter_delta(ev: &Event, kind: K) -> Option<u32> {
     if ev.event_kind() != Some(kind)
-        || ev.seat() != SEAT_NONE
+        // An object row names it in `a` (an add row also names the putting seat).
+        || ev.a == 0
         || (ev.c() & 0xff) as u8 != counter::DEFENSE
     {
         return None;

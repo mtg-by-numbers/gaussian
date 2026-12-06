@@ -142,7 +142,9 @@ func (c *canonGame) choosing(d *decision.Decision) {
 		c.division(d)
 	case "divide":
 		c.divide(d)
-	case "color", "type", "dungeon", "room":
+	case "type":
+		c.chooseType(d)
+	case "color", "dungeon", "room":
 		// An enumerated value: the ordinal of the option, as a mode.
 		c.pickList(d, func(i int) (uint64, bool) {
 			o := &d.Options[i]

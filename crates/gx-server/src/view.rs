@@ -328,7 +328,7 @@ fn board_facts(o: &mut Out, f: &mut For<'_>, slot: usize, ch: Option<&DView<'_>>
     }
     if s.zone == zone::stack(N) && !tg.is_empty() {
         o.arr_at("tg");
-        for t in tg.into_iter().filter(|&t| t != ObjRef::NONE.to_u32()) {
+        for t in tg.into_iter().filter(|&t| t != gx_core::exec::UNCHOSEN) {
             o.obj();
             if t < SEAT_LIMIT {
                 o.int("seat", i64::from(t));
@@ -528,6 +528,9 @@ fn operands(o: &mut Out, f: &mut For<'_>, k: K, ev: &Event) {
         K::AddMana | K::SpendMana | K::AddCounters | K::RemoveCounters | K::StepBegin => {
             if matches!(k, K::AddCounters | K::RemoveCounters) {
                 obj_ref(o, f, "obj", ev.a);
+                if k == K::AddCounters && ev.b != 0 {
+                    obj_ref(o, f, "source", ev.b);
+                }
             }
             o.int("n", i64::from(c));
         }

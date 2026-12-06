@@ -47,6 +47,7 @@ fn activated(part: CostPart) -> Result<Vec<Leg>, String> {
         abilities: vec![Ability::Activated {
             cost: Cost { parts: vec![part] },
             limits: Limits {
+                any_player: false,
                 sorcery: false,
                 once_each_turn: false,
                 cond: None,

@@ -87,6 +87,7 @@ impl Book {
     fn ability_of(&self, card: u16) -> Option<Ability<'_>> {
         match card {
             STONE => Some(Ability {
+                any_player: false,
                 cost: [0; 8],
                 tap: true,
                 mana: mana_bit(false, true, false, false),

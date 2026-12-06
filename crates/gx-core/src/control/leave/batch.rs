@@ -86,6 +86,7 @@ pub(super) fn stage_leaves(
         out,
         n: 0,
         count_only: false,
+        soft: false,
     };
     push_leaves(&mut rows, mask, cause)?;
     if mark {
@@ -125,6 +126,7 @@ pub(super) fn batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         out: env.staged,
         n: 0,
         count_only: false,
+        soft: false,
     };
     if let Some((ev, owed)) = over {
         // The tail-owed bit never stays set (#584).

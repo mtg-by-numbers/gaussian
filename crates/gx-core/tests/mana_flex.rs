@@ -89,6 +89,7 @@ impl Book {
             .filter(|t| mask & 1 << t != 0)
             .nth(usize::from(i))?;
         Some(Ability {
+            any_player: false,
             cost: [0; 8],
             tap: true,
             mana: mana_bit(false, true, false, false),

@@ -52,6 +52,7 @@ const ROUTINE: [Op; 3] = [
 fn ability_of(prog: &dyn gx_view::derive::Program, card: u16) -> Option<Ability<'static>> {
     let cost = prog.plot_cost(card)?;
     Some(Ability {
+        any_player: false,
         // The wrong engine (scoped point `PlotCostUnpaid`) pays nothing.
         cost: if gx_state::mutant::on("plot-cost-unpaid") {
             [0; 8]

@@ -269,6 +269,7 @@ fn limits(l: &Value) -> Answer<Limits> {
             sorcery: matches!(l.get("sorcery"), Some(Value::Bool(true))),
             once_each_turn: matches!(l.get("once_each_turn"), Some(Value::Bool(true))),
             cond: Some(ActCond::LifeAtLeastAboveStart(n)),
+            ..Limits::default()
         }),
         _ => Err(shape("activation limits")),
     })

@@ -26,6 +26,7 @@ mod delta;
 pub(crate) mod head;
 pub use builtin::{BUILTIN_CONTROL_ROUTINE, BUILTIN_HONE_ROUTINE, BUILTIN_MOD_PT_ROUTINE, part_of};
 mod hone;
+pub(crate) mod linked;
 pub mod part;
 mod quiet;
 pub mod riot;
@@ -477,6 +478,7 @@ fn push_static_parts(
             | part::static_cond::DURING_YOUR_TURN
             | part::static_cond::HOST_CONTROLLER_MONARCH
             | part::static_cond::HOST_CONTROLLER_NOT_MONARCH
+            | part::static_cond::LINKED_CREATURE_CARD
     ) || (reserve as u8 == part::static_cond::YARD_AT_LEAST
         && !gx_state::mutant::on("static-yard-count-not-rewalked"));
     for i in 0..st.parts {

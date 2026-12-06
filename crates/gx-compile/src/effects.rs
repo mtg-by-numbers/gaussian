@@ -34,8 +34,8 @@ use crate::filter::{Refusal, Subtypes};
 use crate::layout::granted::Granted;
 use crate::layout::granted_bits;
 use crate::routine::{
-    Compiled, Text, amount as routine_amount, emit_skips, event_group_filter_ref, filter_ref_regs,
-    patch_skips, set_filter,
+    Compiled, Text, amount as routine_amount, emit_guards, emit_skips, eval_guards,
+    event_group_filter_ref, filter_ref_regs, patch_skips, set_filter, set_filter_seats,
 };
 use crate::statics::Op;
 use gx_ir::ability::Ability;
@@ -658,20 +658,27 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
             t.lines.push(format!("ADD_EFFECT #{a}, ctx.self, #{dur}"));
         }
         Recipient::Objects(s) => {
-            let (f, excluded) = if matches!(s, ObjSet::EventGroup) {
-                (event_group_filter_ref(c), Vec::new())
+            let (f, excluded, seats) = if matches!(s, ObjSet::EventGroup) {
+                (event_group_filter_ref(c), Vec::new(), Vec::new())
             } else {
-                let (fl, ex) = set_filter(s)?;
-                (filter_ref_regs(c, &fl, t)?, ex)
+                // CR 115.1, 109.5: "controlled by target player" is a guard
+                // the loop tests per object against the target's seat.
+                let (fl, ex, seats) = set_filter_seats(s)?;
+                (filter_ref_regs(c, &fl, t)?, ex, seats)
             };
+            let seats = eval_guards(&seats, c, t)?;
             let r = t.reg()?;
+            if doubles && !seats.is_empty() {
+                return Err("engine:effect double target player".into());
+            }
             if doubles {
                 return double_each(x, c, t, (r, &f, &excluded), (part, dur));
             }
             t.lines.push("SET_OP s0, s0, #0".into());
             let head = t.lines.len();
             t.lines.push(String::new());
-            let skips = emit_skips(&mut t.lines, &mut t.next, r, &excluded)?;
+            let mut skips = emit_skips(&mut t.lines, &mut t.next, r, &excluded)?;
+            skips.extend(emit_guards(r, &[], None, &seats, t)?);
             t.lines.push(format!("SET_ADD s0, r{r}, #0"));
             let nx = t.lines.len();
             t.lines.push(format!("NEXT #{head}"));

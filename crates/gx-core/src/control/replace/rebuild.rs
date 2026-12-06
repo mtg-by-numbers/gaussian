@@ -482,6 +482,7 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cursor -= usize::from(passed);
         // A dropped damage row takes the rows staged from it (CR 120.3,
         // 702.15b): a lifelink gain, marked damage, a life loss.
+        let mut gain_gone = false;
         while passed && ev.event_kind() == Some(EventKind::DamageDealt) {
             let Some(r) = rows.ev.get(i).filter(|_| i < rows.n) else {
                 break;
@@ -489,9 +490,15 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if !result_of(&ev, r) {
                 break;
             }
+            gain_gone |= r.event_kind() == Some(EventKind::GainLife);
             rows.remove(i);
             cursor -= usize::from(i < cursor);
             o += 1;
+        }
+        // The lifelink gain is staged after the damage rows ahead of its own,
+        // not beside it (`replace::lifelink`): take this row's share off it.
+        if passed && !gain_gone && ev.event_kind() == Some(EventKind::DamageDealt) {
+            crate::replace::lifelink::unstage_share(rows, i, &ev);
         }
     }
     if f.pc == super::ENTRY {

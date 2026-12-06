@@ -515,21 +515,24 @@ pub(in crate::control::cast) fn any_mana<
     o: ObjRef,
     t: Pips,
 ) -> Result<Pips, StepError> {
-    let Some((card, as_, caster)) =
+    let Some((card, caster)) =
         cx.g.regions()
             .slots
             .get(usize::from(o.slot))
-            .map(|s| (s.card, s.cast_as, s.controller()))
+            .map(|s| (s.card, s.controller()))
     else {
         return Ok(t);
     };
-    let any = spends_any(cx, caster, card, as_ == TOP)?;
+    let any = spends_any(cx, caster, card)?;
     Ok(if any { generic(t) } else { t })
 }
 
 /// Whether `seat` may spend mana of any type on the spell `card` (CR 609.4b):
-/// a `SPEND_ANY_TYPE` rule over it, from any zone, or, for a cast `from_top`,
-/// the any-type bit of a top permission over it.
+/// a `SPEND_ANY_TYPE` rule over it, or the any-type bit of a top permission
+/// over it, from any zone: the front lowers a permanent's one static that both
+/// lets creature spells be cast from the top and lets mana of any type pay for
+/// creature spells to that permission, and the second half is not limited to
+/// the top card.
 pub(in crate::control::cast) fn spends_any<
     J: Journal,
     L: FullLog + ?Sized,
@@ -539,15 +542,13 @@ pub(in crate::control::cast) fn spends_any<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     card: u16,
-    from_top: bool,
 ) -> Result<bool, StepError> {
     let p = gather(cx, seat)?;
     let prog = cx.env.derive.prog;
     Ok(p.of_kind(kind::SPEND_ANY_TYPE)
         .any(|s| passes(prog, seat, card, s.rule(prog)))
-        || from_top
-            && p.of_kind(kind::PLAY_FROM_TOP)
-                .any(|s| s.n & permit::ANY_MANA != 0 && passes(prog, seat, card, s.rule(prog))))
+        || p.of_kind(kind::PLAY_FROM_TOP)
+            .any(|s| s.n & permit::ANY_MANA != 0 && passes(prog, seat, card, s.rule(prog))))
 }
 
 /// `spell` priced as the printed listing tests it: with every coloured pip
@@ -565,7 +566,7 @@ pub(in crate::control::cast) fn listed_any<
     card: u16,
     spell: &gx_prog::spell::Spell<'a>,
 ) -> Result<Option<gx_prog::spell::Spell<'a>>, StepError> {
-    if !cx.env.derive.prog.has_play_permits() || !spends_any(cx, seat, card, false)? {
+    if !cx.env.derive.prog.has_play_permits() || !spends_any(cx, seat, card)? {
         return Ok(None);
     }
     let mut out = *spell;

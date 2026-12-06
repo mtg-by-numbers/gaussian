@@ -337,6 +337,22 @@ pub(crate) fn set_filter_owner(s: &ObjSet) -> Result<ZoneSet, Refusal> {
 /// registers refuses them (`engine:filter number`). Refuses dynamic owner or
 /// an event group.
 pub(crate) fn set_filter(s: &ObjSet) -> Result<(Filter, Vec<ObjRef>), Refusal> {
+    let (f, ex, seats) = set_filter_seats(s)?;
+    let mut keep = vec![f];
+    keep.extend(seats.into_iter().filter_map(|g| match g {
+        DynCompare::Controller(k) => Some(Filter::Controller(Relation::TargetPlayer(k))),
+        DynCompare::Compare { .. } => None,
+    }));
+    Ok((Filter::AllOf(keep), ex))
+}
+
+/// [`set_filter`] with the relations to a target player's seat taken out of
+/// the filter, as guards for the loop to test per object ([`eval_guards`],
+/// [`emit_guards`]; CR 115.1, 109.5): a routine op's filter holds no target
+/// slot, so a site with no guard loop uses [`set_filter`] and refuses it.
+pub(crate) fn set_filter_seats(
+    s: &ObjSet,
+) -> Result<(Filter, Vec<ObjRef>, Vec<DynCompare>), Refusal> {
     let zs = set_filter_owner(s)?;
     if zs.event_group {
         return Err("engine:event group".into());
@@ -345,11 +361,14 @@ pub(crate) fn set_filter(s: &ObjSet) -> Result<(Filter, Vec<ObjRef>), Refusal> {
         return Err("engine:set of another player's zone".into());
     }
     let mut keep = vec![zs.filter];
-    keep.extend(zs.guards.into_iter().map(|g| match g {
-        DynCompare::Compare { prop, cmp, rhs } => Filter::Compare(prop, cmp, rhs),
-        DynCompare::Controller(k) => Filter::Controller(Relation::TargetPlayer(k)),
-    }));
-    Ok((Filter::AllOf(keep), zs.excluded))
+    let mut seats = Vec::new();
+    for g in zs.guards {
+        match g {
+            DynCompare::Compare { prop, cmp, rhs } => keep.push(Filter::Compare(prop, cmp, rhs)),
+            seat @ DynCompare::Controller(_) => seats.push(seat),
+        }
+    }
+    Ok((Filter::AllOf(keep), zs.excluded, seats))
 }
 
 /// Evaluates every dynamic comparison's right-hand side before the loop.

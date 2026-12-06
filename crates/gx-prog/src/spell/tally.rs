@@ -44,3 +44,44 @@ pub const ANY_OPPONENT: u16 = 0x400;
 /// while the controller is the active player ("the first time during each of
 /// your turns", CR 102.1, 603.2).
 pub const YOUR_TURN: u16 = 0x200;
+
+/// Set in the `n` of a [`super::leg::REQUIRES_CONTROL`] leg that compares a
+/// this-turn tally with a constant instead of counting permanents (CR 602.5b,
+/// 500.4): `n & 0xFF` is the constant; the leg's filter slot carries the tally
+/// id and comparison ([`history_filter`]).
+pub const ACT_HISTORY: u16 = 0x0200;
+
+/// The filter slot of an [`ACT_HISTORY`] leg: tally `id` (with
+/// [`EVERY_SEAT`] for every seat's sum) in the low twelve bits of the first
+/// clause's `want`, and the `crate::filter::cmp` code above them. Nothing
+/// tests that filter.
+pub const fn history_filter(id: u16, cmp: u8) -> crate::filter::Filter {
+    let none = crate::filter::Clause {
+        mask: 0,
+        want: 0,
+        patch: crate::filter::patch::NONE,
+    };
+    crate::filter::Filter {
+        clauses: [
+            crate::filter::Clause {
+                want: id as u128 | (cmp as u128) << 12,
+                ..none
+            },
+            none,
+            none,
+            none,
+        ],
+        n: 1,
+        ..crate::filter::Filter::ANY
+    }
+}
+
+/// The tally id and comparison code a [`history_filter`] carries.
+pub const fn history_of(f: &crate::filter::Filter) -> Option<(u16, u8)> {
+    let c = &f.clauses[0];
+    if f.n == 1 && c.mask == 0 && c.want <= u16::MAX as u128 {
+        Some(((c.want & 0xFFF) as u16, (c.want >> 12) as u8))
+    } else {
+        None
+    }
+}

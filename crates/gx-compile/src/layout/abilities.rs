@@ -37,6 +37,8 @@ pub(super) fn ability_row(
     }
     // CR 400.7j: "the sacrificed creature's power" is the leg's own X.
     let paid = paid::mark(cost, body, &mut legs)?;
+    // CR 601.2h: pay what needs the source before the leg that removes it.
+    parts::self_leaving_last(&mut legs);
     if body.targets.len() > MAX_TARGETS {
         return Err("compile:targets".into());
     }
@@ -56,6 +58,12 @@ pub(super) fn ability_row(
     }
     let library = c.library || crate::toggle::on("mana-ability-on-stack");
     let mana = spell::mana_bit(!targets.is_empty(), !c.adds.is_empty(), false, library);
+    // CR 602.2, 605.3b: the listing offers other seats only a stack ability
+    // (class `ACTIVATE`), so a mana ability that any player may activate is
+    // refused by name, never offered to the controller alone.
+    if mana && limits.any_player {
+        return Err("engine:any-player mana ability".into());
+    }
     // A mana ability resolves in its activation, where no choice is posed
     // (`exec::choice::flow_activate`); anything else is not one (CR 605.1a).
     if mana
@@ -87,6 +95,7 @@ pub(super) fn ability_row(
         regs: c.regs.max(targets.len() as u8).max(1),
         targets,
         sorcery: limits.sorcery,
+        any_player: limits.any_player,
         legs,
         identity,
         up_to: upto::mask(&body.targets),

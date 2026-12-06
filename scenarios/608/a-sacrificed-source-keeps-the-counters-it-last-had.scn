@@ -1,0 +1,51 @@
+# An activated ability whose cost sacrifices its source reads the number of
+# counters the source had as it last existed (CR 608.2h): the source is gone
+# when the ability resolves, and a counter is not kept by a new object
+# (CR 122.2), so the count is the one the last-known row holds. Two counter
+# kinds and a second source with none: the amount is that of the kind the
+# ability names (the fourth kind, which the object's counter pool holds), and a
+# source with no such counter gives none. Four seats.
+scenario a-sacrificed-source-keeps-the-counters-it-last-had
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag counters activated lki multiplayer
+def "Ember Totem" artifact activated {0} "COUNT_COUNTERS r1, ctx.self, #19; GAIN_LIFE ctx.controller, r1; RET" cost sacrifice this
+
+[setup]
+card p1 battlefield "Ember Totem" as @loaded counter gold 1 counter soul 2 counter page 1 counter wish 3
+card p1 battlefield "Ember Totem" as @bare counter gold 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @loaded
+p1 activate @bare
+
+[expect]
+zone @loaded graveyard
+zone @bare graveyard
+life p1 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 43

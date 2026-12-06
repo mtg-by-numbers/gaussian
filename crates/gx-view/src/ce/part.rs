@@ -8,7 +8,7 @@
 //! does ([`Op`]) and whom it affects ([`Filter`]).
 
 mod codes;
-pub use codes::{attach, case_gate, layout, split, static_cond, zone_bit};
+pub use codes::{attach, case_gate, layout, linked, split, static_cond, zone_bit};
 
 mod face;
 pub use face::{Face, copy_val, face_down};
@@ -50,6 +50,11 @@ pub trait Program {
     fn subtype_types(&self, id: u16) -> u16 {
         let _ = id;
         0
+    }
+    /// The printed name of subtype id `id` (CR 205.3); `None` by default.
+    fn subtype_name(&self, id: u16) -> Option<&str> {
+        let _ = id;
+        None
     }
     /// The static abilities of that face, in printed order. Empty by default.
     fn statics(&self, card: u16, face: u8) -> &[Static] {
@@ -133,8 +138,7 @@ pub trait Program {
         false
     }
     /// Whether some face has landwalk ([`Face::landwalk`]): the block check
-    /// reads faces for it only when this is true (10 "Landwalk"). False by
-    /// default.
+    /// reads faces for it only when this is true (10 "Landwalk"). False by default.
     fn has_landwalk(&self) -> bool {
         false
     }
@@ -256,16 +260,14 @@ pub trait Program {
         false
     }
     /// The program filter of part `part` of static routine `routine`, beside
-    /// the five tests of `Part::filter` (06 "Static scopes"; CR 611.3a; the
-    /// w7-filters brief fills it).
+    /// the five tests of `Part::filter` (06 "Static scopes"; CR 611.3a).
     fn part_filter(&self, routine: u16, part: u8) -> Option<&gx_prog::filter::Filter> {
         let _ = (routine, part);
         None
     }
     /// Whether any counted P/T part counts untapped objects
-    /// ([`COUNT_UNTAPPED`](crate::ce::part::COUNT_UNTAPPED); computed when the
-    /// program is built). False keeps a tap-only refresh on the status patch,
-    /// since no count can follow it (CR 110.5, 604.3).
+    /// ([`COUNT_UNTAPPED`](crate::ce::part::COUNT_UNTAPPED)); false keeps a
+    /// tap-only refresh on the status patch (CR 110.5, 604.3).
     fn has_count_status(&self) -> bool {
         false
     }
@@ -289,9 +291,8 @@ pub trait Program {
         let _ = routine;
         gx_prog::spell::ModePick::ONE
     }
-    /// How long modal trigger `routine` remembers the modes chosen for its
-    /// source (`gx_prog::spell::mode_history`; CR 700.2b, 603.3c).
-    /// [`gx_prog::spell::mode_history::NONE`] by default.
+    /// How long modal trigger `routine` remembers its source's chosen modes
+    /// (`gx_prog::spell::mode_history`, `NONE` by default; CR 700.2b, 603.3c).
     fn mode_history(&self, routine: u16) -> u8 {
         let _ = routine;
         gx_prog::spell::mode_history::NONE
@@ -302,32 +303,36 @@ pub trait Program {
         let _ = routine;
         gx_prog::spell::Cond::NONE
     }
+    /// The two members of `routine`'s compound `trigger_cond`
+    /// (`cond::ANY_OF`, `ALL_OF`; CR 603.4); `Cond::NONE` twice by default.
+    fn trigger_cond_members(&self, _routine: u16) -> [gx_prog::spell::Cond; 2] {
+        [gx_prog::spell::Cond::NONE; 2]
+    }
     /// Whether some face has an ability activated from a hand or a graveyard
-    /// ([`hand_abilities`](Self::hand_abilities)): a fact of the program, so
-    /// the hand is not walked when false (the w11-cycling brief fills it; CR
-    /// 702.29). False by default.
+    /// ([`hand_abilities`](Self::hand_abilities)), so the hand is not walked
+    /// when false (CR 702.29). False by default.
     fn has_hand_abilities(&self) -> bool {
         false
     }
-    /// The activated abilities of face `face` of card `card` that work from a
-    /// zone other than the battlefield, as a bit per ability index: a hand
-    /// (row `zone` 1, CR 702.29) or its owner's graveyard (row `zone` 2, CR
-    /// 702.84a). 0 by default.
+    /// Whether some ability is `Ability::any_player` (CR 602.2). False by default.
+    fn has_any_player_abilities(&self) -> bool {
+        false
+    }
+    /// The abilities of face `face` of card `card` that work from a zone other
+    /// than the battlefield, a bit per ability index: a hand (row `zone` 1, CR
+    /// 702.29) or its owner's graveyard (row `zone` 2, CR 702.84a). 0 by default.
     fn hand_abilities(&self, card: u16, face: u8) -> u8 {
         let _ = (card, face);
         0
     }
-    /// Whether some face has an ability activated from its owner's
-    /// graveyard (CR 113.6b, 702.84a): such an ability's bit is in
-    /// [`hand_abilities`](Self::hand_abilities) and its row's `zone` is 2, so
-    /// a listing walks the graveyards only when this is true. False by
-    /// default.
+    /// Whether some face has an ability activated from its owner's graveyard
+    /// (CR 113.6b, 702.84a; its [`hand_abilities`](Self::hand_abilities) bit,
+    /// row `zone` 2): graveyards are walked only when true. False by default.
     fn has_graveyard_abilities(&self) -> bool {
         false
     }
-    /// Whether some face has a triggered ability that works from its
-    /// owner's graveyard (CR 113.6b; [`trigger_zone`](Self::trigger_zone)
-    /// 2): the trigger index then lists graveyard cards too. False by default.
+    /// Whether some trigger works from its owner's graveyard (CR 113.6b;
+    /// [`trigger_zone`](Self::trigger_zone) 2). False by default.
     fn has_graveyard_triggers(&self) -> bool {
         false
     }
@@ -338,9 +343,7 @@ pub trait Program {
         0
     }
     /// Whether some face has a characteristic-defining ability
-    /// ([`cda`](Self::cda)): a fact of the program, so the layer walk reads
-    /// none when false (the w11-cda brief fills it; CR 604.3). False by
-    /// default.
+    /// ([`cda`](Self::cda); CR 604.3): the layer walk reads none when false. False by default.
     fn has_cda(&self) -> bool {
         false
     }
@@ -465,8 +468,7 @@ pub trait Program {
         false
     }
     /// Whether any static carries [`static_cond::UNLESS_OTHER_POWER`]: combat
-    /// reads nothing more for a candidate when false (CR 508.1c, 509.1b).
-    /// False by default.
+    /// reads nothing more for a candidate when false (CR 508.1c, 509.1b). False by default.
     fn has_unless_rules(&self) -> bool {
         false
     }
@@ -486,8 +488,7 @@ pub trait Program {
     /// Whether any face carries a player rule
     /// ([`player_rules`](Self::player_rules)): a fact of the program, so the
     /// readers (maximum hand size, the land limit, cast timing, player
-    /// hexproof) read nothing when false (CR 402.2, 305.2, 601.3e, 702.11c).
-    /// False by default.
+    /// hexproof) read nothing when false (CR 402.2, 305.2, 601.3e, 702.11c). False by default.
     fn has_player_rules(&self) -> bool {
         false
     }
@@ -506,8 +507,7 @@ pub trait Program {
         &[]
     }
     /// Whether face `face` of card `card` can't be countered (CR 101.2): a
-    /// property of the card, not of a player, read by the `COUNTER` op.
-    /// False by default.
+    /// property of the card, not of a player, read by the `COUNTER` op. False by default.
     fn cant_be_countered(&self, card: u16, face: u8) -> bool {
         let _ = (card, face);
         false

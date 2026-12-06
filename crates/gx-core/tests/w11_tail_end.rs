@@ -109,6 +109,7 @@ impl Program for Book {
     }
     fn ability(&self, card: u16, _: u8, i: u8) -> Option<Ability<'_>> {
         (card == SINK && i == 0).then_some(Ability {
+            any_player: false,
             cost: [0; 8],
             tap: false,
             mana: mana_bit(false, true, false, false),

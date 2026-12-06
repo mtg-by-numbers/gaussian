@@ -16,7 +16,8 @@ no cheap source stays "not yet measured", never a zero. Each number names the mi
   bench drift         each gated row of docs/hld/spec/bench-baseline.json against the    Speed passes
                       previous day's row (the first row: the baseline's previous git
                       version), or a regress.py `--json` run against it (`--bench`)
-  four-seat no-stall  no source yet: the M1 verdict stops at the first refusal          M1: four-seat Commander games
+  four-seat no-stall  the play runner's summary line over runs/evidence-nostall.toml     M1: four-seat Commander games
+                      (`--nostall`): games with a capacity stall / games played
 
   python3 -I tools/analytics/evidence.py row [INPUTS] [--commit SHA] [--date ISO]
         print this run's row as one JSON line
@@ -26,7 +27,7 @@ no cheap source stays "not yet measured", never a zero. Each number names the mi
   python3 -I tools/analytics/evidence.py page     write docs/evidence.md from the history
   python3 -I tools/analytics/evidence.py --check  exit 1 when docs/evidence.md is stale
 
-  INPUTS: [--ledger TSV] [--mutants FILE] [--parity JSON] [--bench JSON]
+  INPUTS: [--ledger TSV] [--mutants FILE] [--parity JSON] [--bench JSON] [--nostall JSON]
 
 The history is a derived pin (tools/ci/pins.py): only the pins workflow appends to it.
 """
@@ -66,7 +67,7 @@ SOURCES = {
     "parity": "`tools/xengine/parity/parity.py` over a farm run",
     "census": "the census floors (`crates/gx-compile/tests/census.counts`)",
     "bench": "`docs/hld/spec/bench-baseline.json`, gated rows",
-    "four_seat": "none yet",
+    "four_seat": "`runs/evidence-nostall.toml` over the play runner (its summary line)",
 }
 TITLES = {
     "ledger": "Ledger coverage",
@@ -129,6 +130,16 @@ def parity(doc):
     return {"compared": n, "first_difference": n - a.get("identical", 0), "excluded": a.get("games_excluded", 0)}
 
 
+def nostall(doc):
+    """{"games", "stalled", "deccap"} from the play runner's one-line JSON summary, or None."""
+    if not isinstance(doc, dict):
+        return None
+    got = {k: doc.get(k) for k in ("games", "stalled", "deccap")}
+    if any(type(v) is not int for v in got.values()) or got["games"] <= 0:
+        return None
+    return got
+
+
 def census(text):
     """{"compiled", "cards"} from the census floors file, or None."""
     got = {}
@@ -166,7 +177,8 @@ def git(*args, root=ROOT):
     return p.stdout.strip() if p.returncode == 0 else None
 
 
-def row(root=ROOT, commit=None, date=None, ledger_tsv=None, mutants_txt=None, parity_json=None, bench_json=None):
+def row(root=ROOT, commit=None, date=None, ledger_tsv=None, mutants_txt=None, parity_json=None, bench_json=None,
+        nostall_json=None):
     """This run's row. Inputs that are absent leave their number None ("not yet measured")."""
     j = lambda rel: os.path.join(root, rel)  # noqa: E731
     gate_rows = regress.load_gate_rows(j(GATE_ROWS_REL))
@@ -178,7 +190,7 @@ def row(root=ROOT, commit=None, date=None, ledger_tsv=None, mutants_txt=None, pa
         "parity": parity(read_json(parity_json)),
         "census": census(read(j(CENSUS_REL))),
         "bench": bench(read_json(j(BASELINE_REL)), gate_rows, read_json(bench_json)),
-        "four_seat": None,
+        "four_seat": nostall(read_json(nostall_json)),
     }
 
 
@@ -247,6 +259,8 @@ def cell(name, r):
         return f"{v['compared']:,} compared, {v['first_difference']:,} differ; {v['excluded']:,} excluded"
     if name == "census":
         return f"{v['compiled']:,} compiled"
+    if name == "four_seat":
+        return f"{v['games'] - v['stalled']:,} of {v['games']:,} no stall ({pct(v['games'] - v['stalled'], v['games'])}); {v['deccap']:,} capped"
     if name == "bench":
         d = v.get("drift_pct") or {}
         if not d:
@@ -332,13 +346,14 @@ def main(argv=None, root=ROOT):
     ap.add_argument("--mutants", help="report.sh's mutants-summary.txt (default under target/static-report)")
     ap.add_argument("--parity", help="parity.py's JSON over a farm run")
     ap.add_argument("--bench", help="regress.py --json over a fresh run")
+    ap.add_argument("--nostall", help="the play runner's summary line over runs/evidence-nostall.toml")
     ap.add_argument("--commit")
     ap.add_argument("--date")
     a = ap.parse_args(argv)
     if a.verb == "page":
         write(page, render(load(data)))
         return 0
-    new = row(root, a.commit, a.date, a.ledger, a.mutants, a.parity, a.bench)
+    new = row(root, a.commit, a.date, a.ledger, a.mutants, a.parity, a.bench, a.nostall)
     if a.verb == "row":
         print(json.dumps(new, sort_keys=True))
         return 0

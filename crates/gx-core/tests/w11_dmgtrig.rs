@@ -157,6 +157,7 @@ impl Program for Cards {
             _ => return None,
         };
         Some(gx_prog::spell::Ability {
+            any_player: false,
             cost: [0; 8],
             tap,
             mana: false,

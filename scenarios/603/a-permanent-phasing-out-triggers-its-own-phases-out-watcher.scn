@@ -1,0 +1,44 @@
+# An ability "when this phases out" looks back in time (CR 603.10b): the
+# permanent is gone from the game once it has phased out, yet its ability
+# triggers once, from the permanent as it was before, and the trigger gains
+# 1 life.
+scenario a-permanent-phasing-out-triggers-its-own-phases-out-watcher
+cites 603.10b
+source cr-rule 603.10b
+seats 4
+format duel
+tag trigger status
+def "Veil Sprite" creature 1/1 triggered phases-out this "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Veil Sprite" as @sprite
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PHASE_OUT @sprite
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+
+[expect]
+phased-out @sprite
+events TriggerPend 1
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 21
+count p1 stack 0

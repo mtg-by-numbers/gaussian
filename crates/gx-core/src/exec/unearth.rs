@@ -5,8 +5,8 @@
 //! ("Op catalogue") and [702-a-zone-permissions.md](../../../docs/rules/702-a-zone-permissions.md).
 //!
 //! For the live battlefield object `obj` the operand names:
-//! 1. Emits `LinkSet` with `a = obj` and `b = UNEARTHED_LINK | (0 << 16)`,
-//!    so `replace::unearth` redirects any non-exile departure from the
+//! 1. Emits `Designate` of the `UNEARTHED` fact on `obj` (the facts word,
+//!    D-ARCH1), so `replace::unearth` redirects any non-exile departure from the
 //!    battlefield to exile (CR 702.84a, 614.1a).
 //! 2. Emits `DelayedAdd` for a once-only `StepBegin` end-step trigger
 //!    (`inherent::UNEARTH_EXILE`) controlled by `ctx.controller` that exiles
@@ -21,7 +21,8 @@
 
 use gx_prog::op::Ctx;
 use gx_state::event::emit::NO_LKI;
-use gx_state::event::{EmitStore, Event, EventKind as K, emit, next_batch};
+use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE, emit, next_batch};
+use gx_state::facts;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::d08_triggers::Delayed;
 use gx_state::zone;
@@ -29,7 +30,6 @@ use gx_view::derive::{Buffer, Source};
 
 use super::super::{Exec, ExecError, live};
 use super::At;
-use crate::control::activate::UNEARTHED_LINK;
 use crate::trigger::{self, TrigError, inherent};
 
 /// The exec error of a refused trigger-record write at `pc`.
@@ -75,10 +75,11 @@ impl Exec<'_> {
             .copied()
             .unwrap_or(0) as u8;
         let batch = next_batch(g).map_err(|err| ExecError::Emit { pc, row: 0, err })?;
-        let link = Event::new(K::LinkSet, batch)
+        let mark = Event::new(K::Designate, batch)
             .with_a(obj)
-            .with_b(u32::from(UNEARTHED_LINK));
-        emit::<J, L, G>(g, d, log, &link, &[]).map_err(|err| ExecError::Emit {
+            .with_seat(SEAT_NONE)
+            .with_c(u32::from(facts::id::UNEARTHED));
+        emit::<J, L, G>(g, d, log, &mark, &[]).map_err(|err| ExecError::Emit {
             pc,
             row: 0,
             err,

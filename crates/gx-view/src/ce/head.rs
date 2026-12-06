@@ -125,6 +125,10 @@ pub mod dyn_code {
     /// (slot `ZONE`, `INCARNATION`), their printed types (`CHARS_BASE`) and the
     /// source's controller (`CONTROLLER`).
     pub const YARD_AT_LEAST: u16 = 1 << 9;
+    /// `static_cond::LINKED_CREATURE_CARD`: reads which cards are in exile
+    /// (slot `ZONE`, `INCARNATION`) and their printed types (`CHARS_BASE`);
+    /// the link rows change in the batch of the move they record.
+    pub const LINKED_CREATURE_CARD: u16 = 1 << 10;
 
     /// Bit in [`super::DYN_CODES`] for static condition `code`, or `0` if not dynamic.
     #[inline]
@@ -141,6 +145,7 @@ pub mod dyn_code {
                 HOST_MONARCH
             }
             static_cond::YARD_AT_LEAST => YARD_AT_LEAST,
+            static_cond::LINKED_CREATURE_CARD => LINKED_CREATURE_CARD,
             static_cond::UNLESS_OTHER_POWER => 0,
             c if c >= static_cond::DYNAMIC => OTHER,
             _ => 0,

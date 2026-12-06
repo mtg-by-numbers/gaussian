@@ -1,0 +1,18 @@
+# The four-seat no-stall source of the evidence report (#2942, #2906): the substituted id lists the
+# M1-sub verdict plays, 400 seeds on the four cyclic orders (1,600 games; 400 games take 8 s at 4 workers
+# on the fast profile), commander policy. [expect] is empty so a stalled or capped game is counted, never a stop: `tools/analytics/evidence.py --nostall`
+# reads the summary's `games` and `stalled`.
+[run]
+name = "evidence-nostall"
+decks = ["001", "002", "004", "005"]
+lists = "ids"
+standins = true
+orders = "cyclic"
+seeds = [1, 400]
+cap = 20000
+out = "out/evidence-nostall.jsonl"
+
+[[seat]]
+policy = "commander"
+
+[expect]

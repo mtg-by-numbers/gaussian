@@ -8,7 +8,7 @@ use gx_state::zone;
 use gx_view::ce::part::Program;
 
 use super::CanonSession;
-use crate::canon_chance::r_line;
+use crate::canon_chance::{r_bottom_line, r_line};
 
 impl<P: Program> CanonSession<'_, P> {
     /// Every seat's library slots, top first.
@@ -41,7 +41,24 @@ impl<P: Program> CanonSession<'_, P> {
                 let line = r_line(self.out.game_idx, self.k, &rec, refs.as_deref());
                 self.out.pay_line(&line);
             }
+            let mut unnamed = false;
+            for rec in self.out.chance.take_bottoms() {
+                let refs = rec
+                    .before
+                    .iter()
+                    .map(|&s| self.refs.ref_of(self.g, s))
+                    .collect::<Option<Vec<u16>>>();
+                match refs.and_then(|r| r_bottom_line(self.out.game_idx, self.k, &rec, &r)) {
+                    Some(line) => self.out.pay_line(&line),
+                    None => unnamed = true,
+                }
+            }
             self.out.chance.set_baseline(libs);
+            if unnamed && !self.chance_noted {
+                self.chance_noted = true;
+                let msg = "random result after the deal (a bottom order's cards have no ref)";
+                self.out.exception(self.k, ExceptionClass::Chance, msg);
+            }
         }
         if self.chance_noted {
             return;
@@ -52,9 +69,9 @@ impl<P: Program> CanonSession<'_, P> {
             (self.rng.draws > 0 || cur_rng != self.rng_after_deal).then_some("shuffles not shared")
         } else if self.out.chance.chances() > 0 {
             Some("non-shuffle random result")
-        } else if self.rng.draws > self.out.chance.shuffles() {
+        } else if self.rng.draws > self.out.chance.explained() {
             Some("random draw not explained by a shuffle")
-        } else if self.out.chance.shuffles() == 0 && cur_rng != self.rng_after_deal {
+        } else if self.out.chance.explained() == 0 && cur_rng != self.rng_after_deal {
             Some("random state moved with no shuffle")
         } else {
             None

@@ -155,7 +155,7 @@ Object SBA checks: 704.5d (token off battlefield), 704.5e (copy off its zone),
 704.5y (`PROTECTOR_ILLEGAL`, index 19), 704.5z (`ROLE`, index 20), 704.6d
 (commander in graveyard or exile, index 21), 704.6e and
 704.6f (scheme and phenomenon), and the deathtouch seen mark of 704.5h at
-index 23 (704.5k keeps index 7 reserved). Seat SBA checks: 704.5a, 704.5b, 704.5c,
+index 23 (704.5k has index 7). Seat SBA checks: 704.5a, 704.5b, 704.5c,
 704.6a, 704.6b, 704.6c.
 
 The `sba_cand` region has no layout TOML; the part table above is its layout,
@@ -257,8 +257,8 @@ before the moves of the same batch, so a destroy and the clear land together
 (704.3). The fold clears the bit and leaves the marked damage; damage dealt
 after the check sets it again. A creature that survives the check (indestructible,
 or its destroy replaced) is thus never destroyed later by a mark it already
-spent. The check has its own index, 23 (the 24th set); index 7 stays reserved
-for 704.5k, the world rule, which lands there with no change to the frame. The
+spent. The check has its own index, 23 (the 24th set); index 7 is
+704.5k's, the world rule, which lands there with no change to the frame. The
 rows are bookkeeping, so a pass with only them performs nothing.
 
 The propose stage never copies the frame: it walks each built check's set

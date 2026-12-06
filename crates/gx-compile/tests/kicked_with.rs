@@ -124,6 +124,12 @@ fn an_intervening_kicked_with_masks_the_trigger_test() {
         .expect("expected ops");
         assert_eq!(format!("{:?}", trig.ops), format!("{want:?}"));
     }
+    // CR 603.4: "if it wasn't kicked with its first kicker" negates the same masked test.
     let neg = creature(Cond::Not(Box::new(Cond::KickedWith(0))));
-    assert!(layout::compile(&neg, &Subtypes::default()).is_err());
+    let row = layout::compile(&neg, &Subtypes::default()).expect("the negation compiles");
+    let trig = &row.triggers[0];
+    assert_eq!(
+        (trig.cond.kind, trig.cond.cmp, trig.cond.value),
+        (cond::KICKED, 1, 1)
+    );
 }

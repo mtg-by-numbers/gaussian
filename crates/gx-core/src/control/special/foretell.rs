@@ -51,6 +51,7 @@ const ROUTINE: [Op; 3] = [
 
 /// The synthetic cost-only ability of foretelling a card.
 const ABILITY: Ability<'static> = Ability {
+    any_player: false,
     cost: TWO,
     tap: false,
     mana: false,

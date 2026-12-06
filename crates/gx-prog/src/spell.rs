@@ -292,6 +292,12 @@ pub enum On {
     /// of a spell off the stack, whatever zone it goes to; it looks back
     /// (CR 603.10e). Appended.
     Countered,
+    /// A player loses the game, or leaves it (CR 603.9, 104.3): a `SeatLeaves`
+    /// row; it looks back (CR 603.10f). Appended.
+    PlayerLoses,
+    /// A permanent phases out (CR 702.26): a `PhaseOut` row; it looks back
+    /// (CR 603.10b). Appended.
+    PhasesOut,
 }
 
 impl On {
@@ -308,12 +314,14 @@ impl On {
                 | Self::ToGraveyard
                 | Self::Unattached
                 | Self::Countered
+                | Self::PlayerLoses
+                | Self::PhasesOut
         )
     }
 
     /// A look-back whose event is a zone move of its subject (CR 603.10a).
     pub const fn moves_subject(self) -> bool {
-        self.looks_back() && !matches!(self, Self::Unattached)
+        self.looks_back() && !matches!(self, Self::Unattached | Self::PlayerLoses | Self::PhasesOut)
     }
 }
 
@@ -467,6 +475,8 @@ pub mod cond {
     /// The source is a live object whose spell was kicked at least once (CR
     /// 702.33d); with a non-zero [`super::Cond::value`], kicked with a kicker
     /// cost whose kick bit (`casting::kick::bit`) is in that mask (CR 702.33f).
+    /// A non-zero [`super::Cond::cmp`] negates the test ("if it wasn't
+    /// kicked", CR 603.4).
     pub const KICKED: u8 = 6;
     /// The source's spell had its gift promised (CR 702.174b, 603.4).
     pub const GIFT_PROMISED: u8 = 7;
@@ -553,6 +563,14 @@ pub mod cond {
     /// alternative cost: the `facts` word's `ALT` is not 0 (CR 118.9,
     /// 702.74a, 603.4).
     pub const ALT_PAID: u8 = 27;
+    /// Some one of the two member conditions of the row holds (CR 603.4):
+    /// "if A or B". The members sit beside the row
+    /// (`gx_view::ce::part::Program::trigger_cond_members`); a member of kind
+    /// [`NONE`] is no member and never holds.
+    pub const ANY_OF: u8 = 28;
+    /// Both member conditions of the row hold (CR 603.4): "if A and B"; a
+    /// member of kind [`NONE`] is no member and holds.
+    pub const ALL_OF: u8 = 29;
 }
 
 /// One triggered ability of a card face as the trigger path reads it (CR
@@ -606,6 +624,9 @@ pub struct Ability<'a> {
     /// The zone it is activated from; 0, the battlefield, for every ability
     /// but a scoped one such as cycling (CR 702.29), which a hand lists.
     pub zone: u8,
+    /// Any player may activate it, not only its controller; the activator
+    /// pays and controls it (CR 602.2, 602.2a, 113.8).
+    pub any_player: bool,
 }
 
 /// One cost part of an activated ability past mana and `{T}` (CR 118.3,
@@ -671,6 +692,10 @@ pub mod leg {
     pub const IN_HAND: u16 = 0x1000;
     /// With [`CARDS_IN`]: the count must equal `n & 0xFF`.
     pub const EXACT: u16 = 0x0800;
+    /// Set in the `n` of a [`REQUIRES_CONTROL`] leg that tests the ability's
+    /// own source instead of counting permanents: activate only if the source
+    /// passes the leg's filter (CR 602.5b), as it is offered.
+    pub const SOURCE_MATCHES: u16 = 0x0400;
     /// Pay life equal to the number of colours in the activator's commanders'
     /// colour identity (CR 903.4, 119.4); unpayable when the activator has no
     /// commander (CR 903.4f). `n` unused.

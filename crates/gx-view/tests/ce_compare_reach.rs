@@ -557,3 +557,41 @@ fn a_pump_record_comes_and_goes_narrowly() {
     );
     assert_eq!(armed.disarm(), 0);
 }
+
+/// #362 item 2: a plain re-attach restamps the Equipment's entry (CR 613.7e),
+/// and the refresh stays narrow whether or not statics entered after it, so
+/// `chars` walks the two hosts and not every slot.
+fn reattach_restamp(later_statics: bool) {
+    let mut w = World::new();
+    let host_a = w.create(0, CARD_PLAIN, 0);
+    let host_b = w.create(1, CARD_PLAIN, 0);
+    let eq = w.create(2, CARD_EQUIP, 0);
+    if later_statics {
+        w.create(3, CARD_ANTHEM, 1);
+        w.create(4, CARD_SELF, 1);
+    }
+    w.create(5, CARD_PLAIN, 1);
+    attach_to(&mut w.g, &mut w.d, eq, host_a);
+    w.refresh();
+    assert_eq!(power(&w.d, 0), 3, "equipped host A");
+
+    let armed = gx_alloc::check::arm();
+    attach_to(&mut w.g, &mut w.d, eq, host_b);
+    pull_ce(&w.g, &mut w.d, &mut w.w);
+    assert!(narrow(&w.d), "a re-attach restamp stays narrow");
+    w.refresh();
+    assert_eq!(power(&w.d, 0), 2, "host A lost the bonus");
+    assert_eq!(power(&w.d, 1), 3, "host B gained the bonus");
+    assert!(same(&w.d, &w.full), "re-attach: incremental equals rebuild");
+    assert_eq!(armed.disarm(), 0);
+}
+
+#[test]
+fn reattach_restamp_stays_narrow() {
+    reattach_restamp(true);
+}
+
+#[test]
+fn reattach_restamp_alone_stays_narrow() {
+    reattach_restamp(false);
+}

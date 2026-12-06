@@ -8,10 +8,12 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+use crate::arith::History;
 use crate::cost::{Cost, ManaCost};
 use crate::effect::Body;
 use crate::filter::{Filter, PlayerSet, Zone};
 use crate::keyword::Keyword;
+use crate::value::Cmp;
 
 /// A step or main phase whose beginning a trigger waits for (CR 500.1,
 /// 503.1, 513.1).
@@ -209,6 +211,14 @@ pub enum TriggerEvent {
     /// A permanent passing the filter is turned face up (CR 708.8, 701.40g,
     /// 702.37e): "when this creature is turned face up".
     TurnedFaceUp(Filter),
+    // #2991 (D-LABEL, appended)
+    /// A player of `players` loses the game (CR 104.3, 603.9): "whenever a
+    /// player loses the game", "when you lose the game". It looks back
+    /// (CR 603.10f): a permanent the loser owned still hears it.
+    PlayerLoses(PlayerSet),
+    /// A permanent passing the filter phases out (CR 702.26, 603.10b): "when
+    /// this creature phases out". It looks back (CR 603.10b).
+    PhasesOut(Filter),
 }
 
 /// An activation condition (CR 602.5b): the ability may be begun only while
@@ -255,6 +265,25 @@ pub enum ActCond {
         /// The count must equal `n`, not reach it.
         exact: bool,
     },
+    /// The ability's own source passes `filter` as the ability is begun:
+    /// "activate only if this is a creature", "only if this creature's power
+    /// is 4 or greater" (CR 602.5b). `filter` names neither a controller nor
+    /// a zone.
+    SourceMatches(Filter),
+    /// A this-turn tally compared with a constant when the ability is begun:
+    /// "activate only if a creature died this turn", "only if you gained life
+    /// this turn" (CR 602.5b, 500.4). `who` is the controller's own tally or
+    /// every player's sum.
+    TurnHistory {
+        /// Whose tally is read.
+        who: PlayerSet,
+        /// Which tally.
+        history: History,
+        /// How the tally compares with `n`.
+        cmp: Cmp,
+        /// The constant.
+        n: u8,
+    },
 }
 
 /// Timing limits of an activated ability (CR 602.5).
@@ -266,6 +295,10 @@ pub struct Limits {
     pub once_each_turn: bool,
     /// Only while the condition holds (CR 602.5b; M1T-2, D-M4).
     pub cond: Option<ActCond>,
+    /// Any player may activate it, not only its controller; the activator
+    /// pays the cost and controls the ability on the stack (CR 602.2, 602.2a,
+    /// 113.8).
+    pub any_player: bool,
 }
 
 /// A replacement or prevention effect on the battlefield that is not how a

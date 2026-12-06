@@ -126,6 +126,7 @@ pub struct RealBook {
     cost_mods: costred::CostMods,
     /// Modal spells' target offsets (`Program::mode_targets`).
     modes: modal::Modes,
+    any_player: bool,
     /// Abilities worked from a hand (`Program::has_hand_abilities`).
     hand: cycling::HandAbilities,
     /// Characteristic-defining abilities (`Program::has_cda`).
@@ -204,12 +205,12 @@ impl Program for RealBook {
     fn siege_subtype(&self) -> u16 {
         self.dfc.siege
     }
-    fn subtype_types(&self, id: u16) -> u16 {
-        self.mech.subtype_types(id)
-    }
-    fn subtype_id_end(&self) -> u16 {
-        self.mech.subtype_id_end()
-    }
+    #[rustfmt::skip]
+    fn subtype_types(&self, id: u16) -> u16 { self.mech.subtype_types(id) }
+    #[rustfmt::skip]
+    fn subtype_id_end(&self) -> u16 { self.mech.subtype_id_end() }
+    #[rustfmt::skip]
+    fn subtype_name(&self, id: u16) -> Option<&str> { self.mech.subtype_name(id) }
     fn statics(&self, card: u16, f: u8) -> &[Static] {
         let card = self.dfc.row_of(card, f);
         self.statics.of_card(card)
@@ -419,6 +420,12 @@ impl Program for RealBook {
     fn trigger_cond(&self, routine: u16) -> gx_prog::spell::Cond {
         self.trigger_cond_of(routine)
     }
+    fn trigger_cond_members(&self, routine: u16) -> [gx_prog::spell::Cond; 2] {
+        self.trigger_members_of(routine)
+    }
+    fn has_any_player_abilities(&self) -> bool {
+        self.any_player
+    }
     fn has_hand_abilities(&self) -> bool {
         self.hand.any()
     }
@@ -570,6 +577,7 @@ impl RealBook {
         let rows = compiled;
         let (words, trigger_words, spell_words) = rows::words(&rows);
         let triggers = rows.iter().any(|r| !r.triggers.is_empty());
+        let any_player = rows_of::any_player(&rows);
         let statics = statics::Statics::of(&rows)?;
         let class = class::Levels::of(&rows);
         let sagas = saga::Sagas::of(&rows, &st)?;
@@ -634,6 +642,7 @@ impl RealBook {
             cmdr,
             cost_mods,
             modes,
+            any_player,
             hand,
             cda,
             pay,

@@ -16,11 +16,16 @@
 //! [`Leaf::Played`] (`Config::leaf`) counts each battlefield object at
 //! [`PLAYED_W`] instead of `1`, so a card on the battlefield is never worth
 //! less than the card in hand it came from: playing it never lowers its
-//! seat's score. [`Leaf::Plain`] is the formula above, bit for bit.
+//! seat's score; and it adds [`MANA_W`] for each of the seat's mana sources
+//! (at most [`MANA_CAP`]), so a land played is worth more than one point over
+//! the land in hand (C38a, the default since the leaf-mana flip).
+//! [`Leaf::Plain`] is the formula above, bit for bit.
 //!
-//! The score is written as six per-seat [`Signals`] (life, cards in hand,
-//! permanents, their power and toughness, commander damage, and spell cards
-//! on the stack, which both named leaves weigh 0) and a row of
+//! The score is written as seven per-seat [`Signals`] (life, cards in hand,
+//! permanents, their power and toughness, commander damage, spell cards on
+//! the stack, and mana sources; the stack is weighed 0 by both named leaves,
+//! mana sources [`MANA_W`] by the played one and 0 by the plain one)
+//! and a row of
 //! [`Weights`] ([`mix`]), so a formula is a weight row: [`Weights::PLAIN`] and
 //! [`Weights::PLAYED`] are the two above, and [`Leaf::Weighted`] is any other
 //! row, for an experiment arm (LEAF-1). [`Leaf::Mix`] is the searcher's
@@ -40,6 +45,8 @@
 use core::mem::offset_of;
 
 use gx_core::control::GAME_OVER_FLAG;
+use gx_core::control::activate::MAX_ABILITIES;
+use gx_prog::subtype_kinds::ty;
 use gx_state::event::verify::TAIL_OWED;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::d13_multiplayer::SeatHeader;
@@ -71,13 +78,19 @@ pub const CMD_W: i64 = 2;
 /// The smallest shift `TABLE` answers: a score this many temperatures below
 /// the best one has weight 0.
 pub const MAX_SHIFT: i64 = 16;
+/// The most mana sources [`Signals::mana`] counts for one seat (C38a).
+pub const MANA_CAP: i64 = 10;
+/// Weight of one mana source under [`Leaf::Played`] (C38a; `leaf_mana`'s
+/// default since the leaf-mana flip), chosen among 2, 3, 4 and 6 by
+/// `search-tree-25`'s win share against three `hbot` seats.
+pub const MANA_W: i64 = 3;
 /// `TABLE[r] = round(POT x 2^(-r / TEMP))` for `r` in `0..TEMP`.
 pub const TABLE: [i64; TEMP as usize] = [
     65_536, 62_757, 60_097, 57_549, 55_109, 52_773, 50_535, 48_393, 46_341, 44_376, 42_495, 40_693,
     38_968, 37_316, 35_734, 34_219,
 ];
 
-/// The weight of each of the leaf's five per-seat signals (LEAF-1): a seat's
+/// The weight of each of the leaf's per-seat signals (LEAF-1): a seat's
 /// score is their weighted sum ([`mix`]). [`Weights::PLAIN`] and
 /// [`Weights::PLAYED`] are the two formulas above, bit for bit; any other row
 /// is an arm ([`Leaf::Weighted`]), never a default.
@@ -96,6 +109,10 @@ pub struct Weights {
     /// Spell cards on the stack the seat controls (CR 601.2a): a card that
     /// left its hand and has not resolved. 0 in both named leaves (LEAF-3).
     pub stack: i16,
+    /// Mana sources the seat controls ([`Signals::mana`], C38a): [`MANA_W`]
+    /// in [`Weights::PLAYED`], 0 in the other named rows; any other weight is
+    /// an arm (`leaf_mana`).
+    pub mana: i16,
 }
 
 impl Weights {
@@ -107,19 +124,24 @@ impl Weights {
         stats: 1,
         commander: -2,
         stack: 0,
+        mana: 0,
     };
-    /// [`Leaf::Played`]: a permanent counts [`PLAYED_W`].
+    /// [`Leaf::Played`]: a permanent counts [`PLAYED_W`] and a mana source
+    /// [`MANA_W`].
     pub const PLAYED: Weights = Weights {
-        permanents: 3,
+        permanents: PLAYED_W as i16,
+        mana: MANA_W as i16,
         ..Weights::PLAIN
     };
-    /// [`Weights::PLAYED`] with a spell on the stack counted as the card in
+    /// The row `1.2.3.1.-2` with a spell on the stack counted as the card in
     /// hand it was ([`HAND_W`]), so casting a spell lowers its seat's score
-    /// only once the spell is gone with nothing to show for it. An arm, never
-    /// a default (LEAF-3).
+    /// only once the spell is gone with nothing to show for it
+    /// (`-w1.2.3.1.2.2`). An arm, never a default (LEAF-3); its mana weight
+    /// is 0, as the arm was measured.
     pub const COUNTED: Weights = Weights {
-        stack: 2,
-        ..Weights::PLAYED
+        permanents: PLAYED_W as i16,
+        stack: HAND_W as i16,
+        ..Weights::PLAIN
     };
 }
 
@@ -153,7 +175,7 @@ impl Leaf {
     }
 }
 
-/// The leaf's five signals, one value per absolute seat each: what [`mix`]
+/// The leaf's signals, one value per absolute seat each: what [`mix`]
 /// weighs. A signal is a plain count read off the position; it knows nothing
 /// of the weights or of the other seats.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -170,6 +192,11 @@ pub struct Signals {
     pub commander: [i64; SEATS],
     /// Spell cards on the stack whose `chars` controller is the seat.
     pub stack: [i64; SEATS],
+    /// Mana sources among those battlefield objects ([`mana_source`]), at
+    /// most [`MANA_CAP`]: what the seat can make next turn, tapped or not.
+    /// Read only when its weight is not 0 ([`value_with`]); [`signals`]
+    /// always reads it.
+    pub mana: [i64; SEATS],
 }
 
 /// Each seat's score: the signals' weighted sum.
@@ -181,7 +208,27 @@ pub fn mix(s: &Signals, w: Weights) -> [i64; SEATS] {
             + i64::from(w.stats) * s.stats[i]
             + i64::from(w.commander) * s.commander[i]
             + i64::from(w.stack) * s.stack[i]
+            + i64::from(w.mana) * s.mana[i]
     })
+}
+
+/// A battlefield object is a mana source (C38a): a land after layer 4 (its
+/// mana abilities, intrinsic or printed, CR 305.6, 305.7, 605.1a), or a
+/// face-up object whose card's main face prints a mana ability (CR 605.1a; a
+/// face-down permanent has no abilities, CR 708.2). `types` is the `chars`
+/// card-type word, `status` the slot's status bits. The printed face is read
+/// as `SeatView::facts_of` reads it (face 0); an ability granted or removed
+/// by an effect is not seen.
+pub fn mana_source(program: &dyn Program, card: u16, types: u16, status: u16) -> bool {
+    if types & ty::LAND != 0 {
+        return true;
+    }
+    if card == 0 || status & zone::status::FACE_DOWN != 0 {
+        return false;
+    }
+    (0..MAX_ABILITIES)
+        .map_while(|i| program.ability(card, 0, i))
+        .any(|a| a.mana)
 }
 
 /// The `chars` signature's status bit of a card (02-signature `status`).
@@ -255,7 +302,8 @@ pub fn value_with(
     if let Some(v) = finished(g, live) {
         return v;
     }
-    shares(mix(&signals(g, d, program, x), leaf.weights()), live)
+    let w = leaf.weights();
+    shares(mix(&read(g, d, program, x, w.mana != 0), w), live)
 }
 
 /// The value of a finished game by the rule ([`won`]), `None` while it goes
@@ -270,13 +318,18 @@ pub(crate) fn finished(g: &St, live: u8) -> Option<[i64; SEATS]> {
     over(g).then(|| won(winners, live))
 }
 
-/// The five signals of the position (`g`, `d`), in one pass over the
-/// battlefield and one read per seat.
+/// The signals of the position (`g`, `d`), in one pass over the battlefield
+/// and one read per seat.
 ///
 /// A pull error counts no permanent and no spell for any seat (see
 /// [`value`]): the battlefield and stack signals are then 0 for every seat
 /// alike.
 pub fn signals(g: &St, d: &mut Dv, program: &dyn Program, x: &mut Scratch) -> Signals {
+    read(g, d, program, x, true)
+}
+
+/// [`signals`], with [`Signals::mana`] read only when `mana` asks for it.
+fn read(g: &St, d: &mut Dv, program: &dyn Program, x: &mut Scratch, mana: bool) -> Signals {
     let mut out = Signals::default();
     let pulled = chars::pull(g, d, &program, x).is_ok();
     let view = gx_view::derive::Buffer::view(&*d);
@@ -292,6 +345,12 @@ pub fn signals(g: &St, d: &mut Dv, program: &dyn Program, x: &mut Scratch) -> Si
             }
             out.permanents[s] += 1;
             out.stats[s] += i64::from(e.power).max(0) + i64::from(e.toughness).max(0);
+            if mana
+                && let Some(o) = g.slots.get(usize::from(slot))
+                && mana_source(program, o.card, chars::types(&e), o.status)
+            {
+                out.mana[s] = (out.mana[s] + 1).min(MANA_CAP);
+            }
         }
         // A spell card on the stack (the signature's card bit): not an
         // ability, which was never a card in a hand.

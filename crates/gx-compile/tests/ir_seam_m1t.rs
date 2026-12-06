@@ -14,7 +14,9 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::compile;
-use gx_ir::effect::{Body, Effect};
+use gx_ir::change::{Amount, Change};
+use gx_ir::continuous::{Continuous, Duration};
+use gx_ir::effect::{Body, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet, Relation, Zone};
 use gx_ir::library::Library;
 use gx_ir::shield::CreatedShield;
@@ -210,6 +212,38 @@ fn a_relation_to_a_target_player_compiles_at_a_routine_site() {
         .filter_map(|&w| Instr::decode(w).ok().map(|i| i.op))
         .collect();
     for want in [Opcode::ForEachObj, Opcode::Get, Opcode::Eq, Opcode::Destroy] {
+        assert!(ops.contains(&want), "{want:?} in {ops:?}");
+    }
+}
+
+/// A lasting effect on "creatures target player controls" loops the set with
+/// the same seat guard a destroy has (CR 115.1, 109.5, 611.2c), so a pump
+/// reaches only that player's objects.
+#[test]
+fn a_lasting_effect_on_a_target_players_objects_compiles() {
+    let body = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Continuous(Continuous {
+            duration: Duration::EndOfTurn,
+            changes: vec![Change::Pump {
+                power: Amount::Fixed(-2),
+                toughness: Amount::Fixed(-2),
+            }],
+            on: Recipient::Objects(battlefield(Filter::Controller(Relation::TargetPlayer(0)))),
+        })],
+    };
+    let c = compile(&body, &Subtypes::default()).expect("a lasting effect compiles");
+    let ops: Vec<Opcode> = c
+        .ops
+        .iter()
+        .filter_map(|&w| Instr::decode(w).ok().map(|i| i.op))
+        .collect();
+    for want in [
+        Opcode::ForEachObj,
+        Opcode::Get,
+        Opcode::Eq,
+        Opcode::AddEffect,
+    ] {
         assert!(ops.contains(&want), "{want:?} in {ops:?}");
     }
 }

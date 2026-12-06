@@ -321,6 +321,16 @@ combatant's `PhaseOut` gets one directly; its `ZoneMove` or `ControlChange`
 needs none, since that event's fold clears its combatant row and status bits.
 Outside combat the check costs one compare.
 
+The check runs after the batch's replacement, look-back and after-write phases,
+so inside one batch a permanent that just stopped being a creature still reads
+as attacking. No card in the pool observes the window: at the census pin, no
+lowered ability pairs a card-type change (`SetCardTypes`, `ReplaceCardTypes`,
+`AddCardType`, `CopyOf`) with a filter that reads `Attacking`,
+`AttackingPlayer` or `SourceAttacking` in that batch (the one hit, a copy of a
+target attacker, reads attacking only to choose its target). The window is
+safe; rerun the census (`gx-census --release DIR --out .spike/census`) and
+search `lowered.jsonl` for that pairing when the pool or a type change grows.
+
 `act` commits a batch, then, while the
 combatant table is not empty and some row of the batch may write `CE`,
 `CONTROLLER` or `CHARS_BASE`, pulls `chars` and emits a `RemoveFromCombat`

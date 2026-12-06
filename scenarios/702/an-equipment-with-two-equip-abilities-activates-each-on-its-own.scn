@@ -1,0 +1,91 @@
+# An Equipment with two equip abilities (two costs) offers each as its own
+# activated ability: the cheaper pays {1} and the dearer {3}, each at sorcery
+# speed only, and each attaches the Equipment to the creature chosen for it
+# (CR 702.6d).
+scenario an-equipment-with-two-equip-abilities-activates-each-on-its-own
+cites 702.6d
+source cr-rule 702.6d
+seats 2
+format duel
+tag attach keyword
+def "Twin Blade" artifact equipment equip {1} equip {3}
+def "Field Hound" creature 2/2
+def "Field Pup" creature 1/1
+def "Old Mill" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 battlefield "Twin Blade" as @blade
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Field Pup" as @pup
+card p1 battlefield "Old Mill" as @m1
+card p1 battlefield "Old Mill" as @m2
+card p1 battlefield "Old Mill" as @m3
+card p1 battlefield "Old Mill" as @m4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m1
+
+[expect]
+pool p1 1
+offered activate @blade 0
+offered activate @blade 1
+unattached @blade
+
+[actions]
+p1 activate @blade ability 0
+
+[expect]
+decision p1 choose
+offered target @hound
+offered target @pup
+
+[actions]
+p1 choose target @hound
+p1 pass
+p2 pass
+
+[expect]
+attached @blade @hound
+pool p1 0
+
+
+[actions]
+p1 activate @m2
+p1 activate @m3
+p1 activate @m4
+
+[expect]
+pool p1 3
+offered activate @blade 1
+
+[actions]
+p1 activate @blade ability 1
+
+[expect]
+decision p1 choose
+offered target @pup
+
+[actions]
+p1 choose target @pup
+p1 pass
+p2 pass
+
+[expect]
+attached @blade @pup
+pool p1 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+decision p2 priority main1
+not-offered activate @blade 0
+not-offered activate @blade 1

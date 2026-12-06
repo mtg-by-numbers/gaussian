@@ -60,7 +60,7 @@ mod each_obj;
 mod fight;
 mod flow;
 mod follow;
-pub use follow::{became_in, counters_lki};
+pub use follow::{became_in, counters_lki, source_counters};
 mod hidden;
 mod library;
 pub(crate) mod linked;
@@ -94,7 +94,7 @@ mod value;
 use each_obj::each_obj;
 pub(crate) use guards::{
     emit_guards, emit_skips, eval_guards, host_lki, owner_needs_live_guard, patch_guards,
-    patch_skips, resolve_obj, set_filter, set_filter_owner, skip_hole,
+    patch_skips, resolve_obj, set_filter, set_filter_owner, set_filter_seats, skip_hole,
 };
 pub use mana_choices::mana_choices;
 pub(crate) use operand::filter_ref_regs;
@@ -132,6 +132,10 @@ pub struct Compiled {
     /// It reads the counters the source had as it left the battlefield
     /// (`Expr::SubjectCountersLki`, CR 603.10a): `ctx.event_n`.
     pub reads_counters_lki: bool,
+    /// It counts counters on the source (`CountersOn(_, Source)`), live or as
+    /// the source last existed (CR 608.2h): `follow::source_counters` limits
+    /// the trigger rows that may.
+    pub reads_source_counters: bool,
 }
 
 /// Routine text under construction: lines (one op each, so a line's index
@@ -404,6 +408,22 @@ pub(crate) fn trigger_cond_on(
     flow::cond(b, Some(on), st)
 }
 
+/// The two members of the compound intervening "if" `cond` of body `b`
+/// (`cond::ANY_OF`, `cond::ALL_OF`; CR 603.4), for its trigger row: both
+/// [`gx_prog::spell::Cond::NONE`] for any other row condition.
+pub(crate) fn trigger_members(
+    b: &Body,
+    on: On,
+    cond: gx_prog::spell::Cond,
+    st: &Subtypes,
+) -> Result<[gx_prog::spell::Cond; 2], Refusal> {
+    use gx_prog::spell::cond::{ALL_OF, ANY_OF};
+    if cond.kind != ANY_OF && cond.kind != ALL_OF {
+        return Ok([gx_prog::spell::Cond::NONE; 2]);
+    }
+    flow::members(b, Some(on), st)
+}
+
 /// Whether a trigger on `on` carries an event group of objects, from a batch or
 /// from a single-event trigger: mirrors `gx-core::trigger::subject_of`, which
 /// returns an object only for `ZoneMove`, `Tap`, `DeclareAttacker`,
@@ -426,6 +446,7 @@ pub fn carries_group(on: &On) -> bool {
         | On::Transforms
         | On::TurnedFaceUp
         | On::Countered
+        | On::PhasesOut
         | On::Unattached => true,
         On::Step(_)
         | On::Draw
@@ -437,6 +458,7 @@ pub fn carries_group(on: &On) -> bool {
         | On::Unblocked
         | On::BlockersDeclared
         | On::ClassLevel
+        | On::PlayerLoses
         | On::Chapter => false,
     }
 }

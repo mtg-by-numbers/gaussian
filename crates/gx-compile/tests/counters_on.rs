@@ -3,8 +3,9 @@
 //! battlefield as it is read: the body's lone target before any op that can
 //! move it, or the object a doubling adds to (CR 701.10e: an object that left
 //! has none and gets none). The source's own +1/+1 counters on its own leave
-//! are the pending row's amount (CR 603.10a). Every other read refuses by
-//! name: last-known information keeps no count (CR 608.2h).
+//! are the pending row's amount (CR 603.10a); the source's count is read live
+//! or from its ability's last-known row (`counters_source.rs`). Every other
+//! read refuses by name.
 
 gx_alloc::install!();
 
@@ -93,9 +94,12 @@ fn other_reads_refuse() {
         };
         compile(&b, &st).err().unwrap_or_default()
     };
+    // CR 608.2h: the source's count is `COUNT_COUNTERS` on `ctx.self` (live, or
+    // the count its ability's last-known row keeps): no longer a refusal.
     assert_eq!(
         refused(count(Some(Counter::Charge), ObjRef::Source)),
-        "engine:counters as it last existed"
+        "",
+        "the source's count compiles"
     );
     assert_eq!(
         refused(count(None, ObjRef::Target(0))),

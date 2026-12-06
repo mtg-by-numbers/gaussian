@@ -5,8 +5,11 @@
 //! orders. The log below sits behind the engine's `Full` journal seam: the
 //! engine hands it the order of every `Shuffle` row (`StagedLog::stage`) and
 //! every row it appends. A shuffle is shared as a permutation (`order[k]` is
-//! the old position of the card now at `k`, CR 701.24a); every other random
-//! result (`Chance` rows) still excludes the game.
+//! the old position of the card now at `k`, CR 701.24a). A library effect that
+//! puts cards on the bottom in a random order (CR 401.4) is shared the same way
+//! (`BottomRec`, an `R` record with a trailing `b`): its `Chance` rows are the
+//! draws that order the cards, and its `LibraryRandomBottom` row the result.
+//! Every other random result (`Chance` rows) still excludes the game.
 //!
 //! Refs through a shuffle: the leader's canonical refs are per slot
 //! (`RefTable::dealt`) and the `Shuffle` fold moves card contents between
@@ -25,7 +28,7 @@
 //! Rows staged inside a mark that is later rolled back are dropped with it:
 //! `mark` is the log's length and `restore` truncates to it.
 
-use gx_state::event::{Event, EventKind};
+use gx_state::event::{Event, EventKind, Purpose};
 use gx_state::journal::{FullLog, FullLogError, FullMark, StagedLog};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Pos};
@@ -40,6 +43,28 @@ pub struct ShuffleRec {
     pub before: Option<Vec<u16>>,
 }
 
+/// One put-on-the-bottom-in-a-random-order result (CR 401.4): `seat`'s cards,
+/// listed by slot as the library held them top-down (`before`), went to the
+/// bottom as `order` lists them (first listed highest).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BottomRec {
+    pub seat: u8,
+    pub order: Vec<u16>,
+    pub before: Vec<u16>,
+}
+
+/// The library order the draws `picks` made `order` from: each pick at step `i`
+/// took the card `x` places below position `i` to position `i`, so undoing
+/// them last to first gives the list the effect began with. `None` when a pick
+/// is out of range.
+fn before_picks(order: &[u16], picks: &[u32]) -> Option<Vec<u16>> {
+    let mut v = order.to_vec();
+    for (i, &x) in picks.iter().enumerate().rev() {
+        v.get_mut(i..=i + usize::try_from(x).ok()?)?.rotate_left(1);
+    }
+    Some(v)
+}
+
 /// A row that moves cards through a library (CR 401, 701.24a).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum LibOp {
@@ -49,13 +74,19 @@ enum LibOp {
     Out(u16),
     /// A slot moved to `to` at `pos`; a library destination takes it in.
     Move(u16, u8, Pos),
+    /// Nothing moves (a draw a bottom record already holds).
+    Nop,
 }
 
 /// One logged random row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Row {
     Shuffle(ShuffleRec),
-    Chance,
+    /// A non-shuffle `Chance` row; a `Pick` keeps (seat, bound, value).
+    Chance(Option<(u8, u32, u32)>),
+    /// A `LibraryRandomBottom` row, with its record when the draws before it
+    /// explain it (`None`: they do not, and stay counted as unshared).
+    Bottom(u8, Vec<u16>, Option<BottomRec>),
     Lib(LibOp),
 }
 
@@ -72,8 +103,14 @@ pub struct ChanceLog {
     staged: Option<Vec<u16>>,
     /// Shuffles ever seen and not rolled back.
     shuffles: u64,
-    /// Non-shuffle `Chance` rows ever seen and not rolled back.
+    /// Non-shuffle `Chance` rows ever seen and not rolled back, bottom draws
+    /// not counted.
     chances: u64,
+    /// Bottom records ever seen and not rolled back, and the draws they hold.
+    bottoms: u64,
+    bottom_draws: u64,
+    /// Bottom records taken and not yet handed over ([`Self::take_bottoms`]).
+    taken: Vec<BottomRec>,
     /// Each seat's library slots, top first, as of the last flush, kept moving
     /// along by [`Self::take_shuffles`]'s replay.
     libs: Vec<Vec<u16>>,
@@ -88,6 +125,9 @@ impl Default for ChanceLog {
             staged: None,
             shuffles: 0,
             chances: 0,
+            bottoms: 0,
+            bottom_draws: 0,
+            taken: Vec::new(),
             libs: Vec::new(),
         }
     }
@@ -117,6 +157,7 @@ fn apply_op(libs: &mut [Vec<u16>], op: LibOp) {
                 l.insert(at, slot);
             }
         }
+        LibOp::Nop => {}
     }
 }
 
@@ -130,6 +171,9 @@ impl ChanceLog {
         self.staged = None;
         self.shuffles = 0;
         self.chances = 0;
+        self.bottoms = 0;
+        self.bottom_draws = 0;
+        self.taken.clear();
     }
 
     /// Shuffles seen since the last [`Self::clear`], flushed or not.
@@ -140,6 +184,23 @@ impl ChanceLog {
     /// Non-shuffle random rows seen since the last [`Self::clear`].
     pub fn chances(&self) -> u64 {
         self.chances
+    }
+
+    /// Random draws the shared records explain: one a shuffle, one a bottom
+    /// pick.
+    pub fn explained(&self) -> u64 {
+        self.shuffles + self.bottom_draws
+    }
+
+    /// Bottom records seen since the last [`Self::clear`].
+    #[cfg(test)]
+    pub fn bottoms(&self) -> u64 {
+        self.bottoms
+    }
+
+    /// The bottom records the last [`Self::take_shuffles`] flushed.
+    pub fn take_bottoms(&mut self) -> Vec<BottomRec> {
+        std::mem::take(&mut self.taken)
     }
 
     /// Sets the libraries the following rows move (each seat's slots, top
@@ -169,7 +230,15 @@ impl ChanceLog {
                         .cloned();
                     out.push(s);
                 }
-                Row::Chance => keep.push(Row::Chance),
+                Row::Chance(c) => keep.push(Row::Chance(c)),
+                Row::Bottom(seat, order, rec) => {
+                    self.base += 1;
+                    if let Some(l) = self.libs.get_mut(usize::from(seat)) {
+                        l.retain(|x| !order.contains(x));
+                        l.extend_from_slice(&order);
+                    }
+                    self.taken.extend(rec);
+                }
                 Row::Lib(op) => {
                     self.base += 1;
                     apply_op(&mut self.libs, op);
@@ -181,6 +250,44 @@ impl ChanceLog {
         self.base += keep.len() as u64;
         self.rows = Vec::new();
         out
+    }
+
+    /// Logs a `LibraryRandomBottom` row. When the `k - 1` rows before it are
+    /// this seat's picks at bounds `k` down to 2 (what `random_library` draws),
+    /// they become part of its record and stop counting as unshared.
+    fn bottom_row(&mut self, seat: u8, order: Vec<u16>) {
+        let k = order.len();
+        let from = self.rows.len().saturating_sub(k.saturating_sub(1));
+        let picks: Option<Vec<u32>> = (k >= 2 && self.rows.len() >= k - 1)
+            .then(|| {
+                self.rows[from..]
+                    .iter()
+                    .zip((2..=k as u32).rev())
+                    .map(|(r, bound)| match r {
+                        Row::Chance(Some((s, a, b))) if *s == seat && *a == bound && *b < bound => {
+                            Some(*b)
+                        }
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .flatten();
+        let rec = picks
+            .and_then(|p| before_picks(&order, &p))
+            .map(|before| BottomRec {
+                seat,
+                order: order.clone(),
+                before,
+            });
+        if rec.is_some() {
+            for r in &mut self.rows[from..] {
+                *r = Row::Lib(LibOp::Nop);
+            }
+            self.chances -= k as u64 - 1;
+            self.bottoms += 1;
+            self.bottom_draws += k as u64 - 1;
+        }
+        self.rows.push(Row::Bottom(seat, order, rec));
     }
 
     fn tail(&self) -> u64 {
@@ -215,9 +322,14 @@ impl FullLog for ChanceLog {
                 let slot = ObjRef::from_u32(ev.a).slot;
                 self.rows.push(Row::Lib(LibOp::Move(slot, to, pos)));
             }
+            Some(EventKind::LibraryRandomBottom) => {
+                let order = self.staged.take().unwrap_or_default();
+                self.bottom_row(ev.seat(), order);
+            }
             Some(EventKind::Chance) => {
                 self.chances += 1;
-                self.rows.push(Row::Chance);
+                let pick = (ev.cause == Purpose::Pick as u8).then_some((ev.seat(), ev.a, ev.b));
+                self.rows.push(Row::Chance(pick));
             }
             _ => {}
         }
@@ -244,8 +356,12 @@ impl FullLog for ChanceLog {
         for r in self.rows.drain(keep.min(self.rows.len())..) {
             match r {
                 Row::Shuffle(_) => self.shuffles -= 1,
-                Row::Chance => self.chances -= 1,
-                Row::Lib(_) => {}
+                Row::Chance(_) => self.chances -= 1,
+                Row::Bottom(_, _, Some(b)) => {
+                    self.bottoms -= 1;
+                    self.bottom_draws -= b.order.len() as u64 - 1;
+                }
+                Row::Bottom(..) | Row::Lib(_) => {}
             }
         }
         self.staged = None;
@@ -257,8 +373,13 @@ impl StagedLog for ChanceLog {
     fn stage(&mut self, ev: &Event, words: &[u16]) {
         // Only a `Shuffle`'s order matters here; the other staged payloads
         // (frame bodies, records) are not copied.
-        if ev.event_kind() == Some(EventKind::Shuffle) {
-            self.staged = Some(words.to_vec());
+        match ev.event_kind() {
+            Some(EventKind::Shuffle) => self.staged = Some(words.to_vec()),
+            // The count word, then the slots.
+            Some(EventKind::LibraryRandomBottom) => {
+                self.staged = Some(words.get(1..).unwrap_or_default().to_vec());
+            }
+            _ => {}
         }
     }
 }
@@ -283,6 +404,35 @@ pub fn r_line(game: u32, k: u32, rec: &ShuffleRec, refs: Option<&[u16]>) -> Stri
         line.push_str(&refs.join(","));
     }
     line
+}
+
+/// `R\t<game>\t<k>\t<seat>\t<len>\t<perm>\t<refs>\tb`: one bottom order as a
+/// side record. `refs` names the cards in the order the effect began with
+/// (top first); `perm[j]` is the place in that order of the card now `j`th
+/// from the top of the bottomed cards. `None` when `refs` do not name the
+/// record's cards.
+pub fn r_bottom_line(game: u32, k: u32, rec: &BottomRec, refs: &[u16]) -> Option<String> {
+    if refs.len() != rec.before.len() {
+        return None;
+    }
+    let perm = rec
+        .order
+        .iter()
+        .map(|s| {
+            rec.before
+                .iter()
+                .position(|b| b == s)
+                .map(|i| i.to_string())
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let refs: Vec<String> = refs.iter().map(u16::to_string).collect();
+    Some(format!(
+        "R\t{game}\t{k}\t{}\t{}\t{}\t{}\tb",
+        rec.seat,
+        rec.order.len(),
+        perm.join(","),
+        refs.join(",")
+    ))
 }
 
 #[cfg(test)]
@@ -425,5 +575,66 @@ mod tests {
         l.stage(&sh, &[1, 0]);
         l.append(&sh);
         assert_eq!(l.take_shuffles()[0].before, None);
+    }
+
+    fn pick_ev(seat: u8, bound: u32, x: u32) -> Event {
+        Event::chance(0, Purpose::Pick, bound, x, gx_state::event::SourceFlag::Rng).with_seat(seat)
+    }
+
+    fn bottom_ev(seat: u8) -> Event {
+        Event::new(EventKind::LibraryRandomBottom, 0).with_seat(seat)
+    }
+
+    #[test]
+    fn a_random_bottom_order_is_shared_with_the_library_it_began_from() {
+        // Cards 10..14 are the effect's; the picks leave 12, 11, 10, 13.
+        let mut l = ChanceLog::default();
+        l.set_baseline(vec![vec![10, 11, 12, 13, 14]]);
+        for (bound, x) in [(4, 2), (3, 1), (2, 0)] {
+            l.append(&pick_ev(0, bound, x));
+        }
+        assert_eq!((l.chances(), l.explained()), (3, 0));
+        let ev = bottom_ev(0);
+        l.stage(&ev, &[4, 12, 11, 10, 13]);
+        l.append(&ev);
+        assert_eq!((l.chances(), l.bottoms(), l.explained()), (0, 1, 3));
+        assert!(l.take_shuffles().is_empty());
+        let got = l.take_bottoms();
+        assert_eq!(
+            got,
+            vec![BottomRec {
+                seat: 0,
+                order: vec![12, 11, 10, 13],
+                before: vec![10, 11, 12, 13],
+            }]
+        );
+        assert_eq!(l.followed(), &[vec![14, 12, 11, 10, 13]]);
+        assert_eq!(
+            r_bottom_line(7, 3, &got[0], &[30, 31, 32, 33]).as_deref(),
+            Some("R\t7\t3\t0\t4\t2,1,0,3\t30,31,32,33\tb")
+        );
+        assert_eq!(r_bottom_line(7, 3, &got[0], &[30, 31]), None);
+    }
+
+    #[test]
+    fn picks_that_do_not_make_a_bottom_order_stay_unshared() {
+        // A pick for another seat, or at the wrong bound, is not the effect's.
+        let mut l = ChanceLog::default();
+        l.append(&pick_ev(1, 2, 0));
+        let ev = bottom_ev(0);
+        l.stage(&ev, &[2, 5, 6]);
+        l.append(&ev);
+        assert_eq!((l.chances(), l.bottoms(), l.explained()), (1, 0, 0));
+        assert!(l.take_bottoms().is_empty());
+        // Rolling back the bottom row leaves the picks counted.
+        let mut l = ChanceLog::default();
+        let m = l.mark();
+        l.append(&pick_ev(0, 2, 1));
+        let ev = bottom_ev(0);
+        l.stage(&ev, &[2, 5, 6]);
+        l.append(&ev);
+        assert_eq!((l.chances(), l.bottoms()), (0, 1));
+        l.restore(m).unwrap();
+        assert_eq!((l.chances(), l.bottoms(), l.explained()), (0, 0, 0));
     }
 }

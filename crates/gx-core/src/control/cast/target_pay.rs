@@ -9,8 +9,9 @@
 //! leaves the total unpayable is not offered. A plain cast is tested with the
 //! listing's own payability test; a cast with X, an additional or alternative
 //! cost or a commander tax with the total stage `TOTAL` would lock for that
-//! candidate (`total::locked`). A cast without paying keeps the rollback at
-//! stage `TOTAL`. A candidate list is the plain one whenever the full cost is
+//! candidate (`total::locked`); so is a cast without paying its mana cost or
+//! from another origin (flashback), which `locked` prices through
+//! `origin::base`. A candidate list is the plain one whenever the full cost is
 //! payable. The common spell pays one `has_casting` read, a face
 //! without such a record one more.
 
@@ -30,9 +31,8 @@ use crate::legal::{Sink, class, code};
 
 /// Pushes the candidates of target 0 of the spell on the stack in `o` that
 /// keep a cost route payable; `Ok(false)` when the plain list applies (the
-/// face reads no target, the cast is without paying or from another origin,
-/// the full cost is payable, or no candidate would keep a route, which the
-/// plain list then rolls back).
+/// face reads no target, the full cost is payable, or no candidate would keep
+/// a route, which the plain list then rolls back).
 pub(super) fn offer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -47,15 +47,13 @@ pub(super) fn offer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         return Ok(false);
     };
     let recs = records(cx.env.derive.prog, s.card, s.face);
-    if recs.n == 0 || s.cast_as != 0 {
+    if recs.n == 0 {
         return Ok(false);
     }
     let at = f.at as usize;
     let fl = cx.read(at + FLAGS, 1) as u8;
-    if fl & flag::FREE != 0 {
-        return Ok(false);
-    }
-    let plain = fl & flag::ALT == 0
+    let plain = fl & (flag::ALT | flag::FREE) == 0
+        && s.cast_as == 0
         && cx.read(at + X_AT, 2) == 0
         && cx.read(at + ADDL_AT, 2) == 0
         && !spell.x
