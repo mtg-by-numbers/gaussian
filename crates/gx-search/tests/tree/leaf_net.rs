@@ -24,6 +24,10 @@ use super::{SEED, perm, roots};
 
 const SIMS: u32 = 32;
 
+/// The net's weight when it is read: a whole pot worth 64 material points
+/// (`eval::NET_UNIT`), M1's comparable scale.
+const W: i16 = 64;
+
 /// The seven default signals and the test net's `value`, weighed `w`.
 fn spec(net: Net, w: i16) -> Evaluator {
     let mut s = Spec::DEFAULT;
@@ -134,10 +138,10 @@ fn a_net_at_a_weight_is_the_same_at_every_level() {
         return;
     };
     let zero = outcomes(&fx, Level::SCALAR, 0);
-    let want = outcomes(&fx, Level::SCALAR, 1);
-    assert_eq!(outcomes(&fx, Level::SCALAR, 1), want, "twice");
+    let want = outcomes(&fx, Level::SCALAR, W);
+    assert_eq!(outcomes(&fx, Level::SCALAR, W), want, "twice");
     for level in Level::detect().available() {
-        assert_eq!(outcomes(&fx, level, 1), want, "{}", level.name());
+        assert_eq!(outcomes(&fx, level, W), want, "{}", level.name());
         println!("N1: level {} = scalar", level.name());
     }
     let moved = want.iter().zip(&zero).filter(|(a, b)| a != b).count();

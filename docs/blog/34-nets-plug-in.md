@@ -115,7 +115,7 @@ refuses, reads 0 for every seat, so it favours none.
 
 Listed at weight 0 beside the seven default
 signals, the seeded test net gives the default search's outcome at every test root while it runs
-at every leaf; weighed 1 it moves every root's outcome, the same at every SIMD level. With that
+at every leaf; weighed 64 it moves the search's outcome, the same at every SIMD level. With that
 test net a leaf costs about 108 k more instructions at AVX2 and 535 k scalar (measured at
 `7a5895dbf`, N1's commit before it was rebased onto the branch).
 
@@ -218,7 +218,17 @@ target, attacker) and the trunk outputs of the seat it names and of the viewer: 
 `x[net:value][seat]`, one more row of the same table. The mixer adds it at its weight, and the
 `shares` normaliser runs once over the sum. Its unit is a share, not a count, so a weight that
 balances it against life and cards is far smaller than the hand-written ones; that weight is
-fitted, not chosen (the regret judge's per-candidate signals are the rows it is fitted to). A
+fitted, not chosen (the regret judge's per-candidate signals are the rows it is fitted to).
+
+So a net slot's weight has its own unit, material points per whole pot: the slots' `w * share`
+sums are divided by 65,536 and rounded down before they join the hand-written score
+(`eval::NET_UNIT`, integers throughout, weight 0 adding nothing). Without it the smallest weight,
+1, made a 10% share gap worth 6,554 points, 410 temperatures, so every net arm's leaf was a hard
+argmax over the net's favourite seat; in the first measurement (M1) weights 1, 2 and
+16 were the same leaf in effect. In the new unit weight 64 makes that gap about 6.4 points, the spread life and
+permanents show between seats, and a weight row can sweep from 1 to 999 in steps a mixer can
+feel. A per-slot scale key was the other choice; one fixed unit keeps a weight row one row of
+integers, as the hand-written weights are, and the hash and the label need nothing new. A
 net alone is `signals = ["net:value"]`; a net beside the hand-written signals is the same
 mixer with one more entry.
 

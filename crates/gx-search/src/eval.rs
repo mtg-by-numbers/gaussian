@@ -25,6 +25,14 @@
 //! at weight 0 unless written. No default lists one, so a spec that names
 //! none reads, mixes and hashes as before the slots were registered.
 //!
+//! A net slot's weight is in material points per whole pot ([`NET_UNIT`]):
+//! a head writes shares of 65,536 per seat while a material signal moves a
+//! few points, and the `shares` normaliser halves a seat every 16 points, so
+//! the slots' summed `w * share` is divided by 65,536, rounded down, before
+//! it joins the material score. Weight 64 is a pot worth 64 points: a seat
+//! 10% of the pot ahead gains about 6.4. Weight 0 adds nothing, so a spec
+//! with its net slots at 0 mixes as one without them.
+//!
 //! A finished game is a rule, not a signal: the evaluator scores it as the
 //! played leaf does (`sim::leaf`, CR 104.2a, 104.4a, 800.4a). Integer
 //! arithmetic; no allocation.
@@ -48,6 +56,11 @@ pub use net::{Head, Net};
 pub use signals::{COUNT, NETS, PLAYED, SLOTS, Signal};
 
 use signals::PerSeat;
+
+/// The divisor of the net slots' summed score: a net slot's weight is
+/// material points per whole pot of its head (shares of 65,536), so the
+/// slots join the material score as `floor(sum of w * share / NET_UNIT)`.
+pub const NET_UNIT: i64 = 65_536;
 
 /// The registered signals in id order (the played leaf's seven, all listed
 /// by the default), then the net slots (listed by no default).
@@ -386,7 +399,7 @@ impl Evaluator {
             let mut heads: [PerSeat; NETS] = [[0; SEATS]; NETS];
             net.read(&v, &mut heads);
             for (r, x) in rel.iter_mut().zip(c.mixer.score(&heads, &nw)) {
-                *r += x;
+                *r += net_points(x);
             }
         }
         let mut score = [0i64; SEATS];
@@ -396,5 +409,31 @@ impl Evaluator {
             }
         }
         self.core.normalise.value(score, live)
+    }
+}
+
+/// The net slots' summed score in material points ([`NET_UNIT`]), rounded
+/// down.
+fn net_points(score: i64) -> i64 {
+    score.div_euclid(NET_UNIT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::net_points;
+
+    /// Weight 64 is a pot worth 64 points: a share of 65,536 scaled by 64 is
+    /// share / 1,024, rounded down; a negative weight rounds down too.
+    #[test]
+    fn net_points_are_per_pot_rounded_down() {
+        assert_eq!(net_points(64 * 65_536), 64);
+        assert_eq!(net_points(64 * 10_000), 9);
+        assert_eq!(net_points(64 * 1_023), 0);
+        assert_eq!(net_points(0), 0);
+        assert_eq!(net_points(-1), -1);
+        assert_eq!(net_points(-64 * 65_536), -64);
+        for share in [0i64, 1, 1_023, 1_024, 18_951, 65_536] {
+            assert_eq!(net_points(64 * share), share / 1_024, "{share}");
+        }
     }
 }
