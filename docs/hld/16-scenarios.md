@@ -554,7 +554,8 @@ name carries the fingerprint of the card pool it was recorded on.
 - **A file this build cannot read** (another store schema or file format, a
   truncated file, a blob that does not decode, cards that no longer link or
   take the recorded ids) fails the gate with the command that records again,
-  never a silent pass. The file keeps the `IR_VERSION` it was recorded at as
+  never a silent pass. The file keeps the `IR_VERSION` (a hash of the gx-ir
+  sources, [02](02-ir-program-filters.md#ir-version)) it was recorded at as
   information only: the program is rebuilt from the Oracle ids by this build's
   compiler, and a moved outcome names the version change.
 - **The recorder** (`the_sweeps_seeds_replay`, ignored) plays every case from

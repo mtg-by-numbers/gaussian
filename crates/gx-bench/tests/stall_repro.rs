@@ -517,12 +517,12 @@ fn the_stalls_replay_from_state_blobs() {
                 continue;
             }
         };
-        // IR_VERSION is information only: named when an outcome moves.
+        // IR_VERSION (a hash of gx-ir's sources) is information only: named when an outcome moves.
         let now = gx_front::ir::IR_VERSION;
         let ir = if r.ir == now {
             String::new()
         } else {
-            format!(" (IR {} -> {now} since recording)", r.ir)
+            format!(" (IR {:08x} -> {now:08x} since recording)", r.ir)
         };
         // The file is binary and names no card.
         if let Some(n) = l
