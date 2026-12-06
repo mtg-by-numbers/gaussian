@@ -160,6 +160,124 @@ fn existing_rows(
     Ok(have)
 }
 
+/// The seat list of a run's rows, and the same list with seats 0 and 1 exchanged.
+fn seat_labels(rf: &RunFile) -> (String, String) {
+    let labels: Vec<String> = rf.seats.iter().map(runfile::SeatSpec::label).collect();
+    let mut swapped = labels.clone();
+    swapped.swap(0, 1);
+    let (mut seats, mut swapped) = (labels.join(","), swapped.join(","));
+    if rf.run.game.autopay {
+        seats.push_str(";autopay");
+        swapped.push_str(";autopay");
+    }
+    (seats, swapped)
+}
+
+/// `same_at_workers`: the first items replayed at each worker count give the same rows.
+fn same_at(sh: &Shared<'_>, items: &[Item], rows: &[Row], counts: &[usize]) -> Result<(), String> {
+    let first = &items[..SAME_ITEMS.min(items.len())];
+    let want: Vec<String> = rows.iter().take(first.len()).map(Row::to_json).collect();
+    for &n in counts {
+        let got: Vec<String> = play_items(sh, first, n, &mut |_| {})
+            .iter()
+            .map(Row::to_json)
+            .collect();
+        if let Some(i) = got.iter().zip(&want).position(|(a, b)| a != b) {
+            return Err(format!("item {i} differs at {n} workers"));
+        }
+    }
+    Ok(())
+}
+
+/// One more pass on this thread, in item order: the tables never depend on the worker count.
+fn print_metrics(sh: &Shared<'_>, items: &[Item]) {
+    let mut m = metrics::Metrics::default();
+    let mut cache = None;
+    for it in items {
+        let mut x = game::Extras {
+            metrics: Some(&mut m),
+            ..game::Extras::default()
+        };
+        runner::one_game_x(sh, &mut cache, it, &mut x);
+    }
+    eprintln!("{}", m.table());
+}
+
+/// Plays the items not in `have`, appends their rows to `out` as they finish, and returns every
+/// row in item order (a resumed file is rewritten in order).
+fn write_rows(
+    sh: &Shared<'_>,
+    items: &[Item],
+    out: &Path,
+    workers: usize,
+    have: BTreeMap<usize, Row>,
+) -> Result<Vec<Row>, Fail> {
+    if let Some(dir) = out.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| Fail {
+            code: 1,
+            msg: format!("{}: {e}", dir.display()),
+        })?;
+    }
+    let io = |e: std::io::Error| Fail {
+        code: 1,
+        msg: format!("{}: {e}", out.display()),
+    };
+    let file = if have.is_empty() {
+        std::fs::File::create(out)
+    } else {
+        std::fs::OpenOptions::new().append(true).open(out)
+    }
+    .map_err(io)?;
+    let mut w = std::io::BufWriter::new(file);
+    let pending: Vec<Item> = items
+        .iter()
+        .copied()
+        .filter(|it| !have.contains_key(&it.idx))
+        .collect();
+    let mut write_err = None;
+    let fresh = play_items(sh, &pending, workers, &mut |r| {
+        if let Err(e) = writeln!(w, "{}", r.to_json()) {
+            write_err.get_or_insert(e);
+        }
+    });
+    if let Some(e) = write_err.or_else(|| w.flush().err()) {
+        return Err(io(e));
+    }
+    drop(w);
+    let mut by_idx = have;
+    let resumed = !by_idx.is_empty();
+    for (it, r) in pending.iter().zip(fresh) {
+        by_idx.insert(it.idx, r);
+    }
+    let rows: Vec<Row> = by_idx.into_values().collect();
+    if resumed {
+        // Resumed rows were appended out of canonical order: rewrite in order.
+        let tmp = out.with_extension("jsonl.tmp");
+        let text: String = rows.iter().map(|r| r.to_json() + "\n").collect();
+        std::fs::write(&tmp, text)
+            .and_then(|()| std::fs::rename(&tmp, out))
+            .map_err(io)?;
+    }
+    Ok(rows)
+}
+
+/// The run's orders with their names and, under `seat_swap`, each played again on the same deal
+/// with the policies of seat positions 0 and 1 exchanged (`legs` marks those).
+fn orders_with_legs(rf: &RunFile) -> (Vec<[u8; 4]>, Vec<String>, Vec<bool>) {
+    let mut orders = rf.run.orders.list();
+    let mut order_names: Vec<String> = orders.iter().map(runfile::order_name).collect();
+    let mut legs = vec![false; orders.len()];
+    if rf.run.swap {
+        let n = orders.len();
+        for k in 0..n {
+            orders.push(orders[k]);
+            order_names.push(format!("{}{}", order_names[k], spec::SWAP_MARK));
+            legs.push(true);
+        }
+    }
+    (orders, order_names, legs)
+}
+
 /// Plays the run and checks its expectations. The summary's wall time is the
 /// one clock read: rows carry none.
 #[allow(clippy::disallowed_methods)]
@@ -177,26 +295,8 @@ pub fn execute(
         }
         Err(PrepError::Bad(m)) => return fail(2, m),
     };
-    let mut orders = rf.run.orders.list();
-    let mut order_names: Vec<String> = orders.iter().map(runfile::order_name).collect();
-    // `seat_swap`: each order is played again, on the same deal, with the
-    // policies of seat positions 0 and 1 exchanged.
-    let mut legs = vec![false; orders.len()];
-    if rf.run.swap {
-        let n = orders.len();
-        for k in 0..n {
-            orders.push(orders[k]);
-            order_names.push(format!("{}{}", order_names[k], spec::SWAP_MARK));
-            legs.push(true);
-        }
-    }
+    let (orders, order_names, legs) = orders_with_legs(rf);
     let commit = commit_of(rf.path.parent().unwrap_or(Path::new(".")));
-    let mut seats = rf
-        .seats
-        .iter()
-        .map(runfile::SeatSpec::label)
-        .collect::<Vec<_>>()
-        .join(",");
     if let Some(s) = rf
         .seats
         .iter()
@@ -214,17 +314,7 @@ pub fn execute(
         .join(",");
     let mut setup = game::Setup::of(rf, policies);
     setup.policy = game::policy_of(&names).map_err(|m| Fail { code: 2, msg: m })?;
-    let mut swapped_seats = rf
-        .seats
-        .iter()
-        .map(runfile::SeatSpec::label)
-        .collect::<Vec<_>>();
-    swapped_seats.swap(0, 1);
-    let mut swapped_seats = swapped_seats.join(",");
-    if rf.run.game.autopay {
-        seats.push_str(";autopay");
-        swapped_seats.push_str(";autopay");
-    }
+    let (seats, swapped_seats) = seat_labels(rf);
     let sh = Shared {
         prep: &prep,
         orders: &orders,
@@ -260,80 +350,15 @@ pub fn execute(
     } else {
         BTreeMap::new()
     };
-    if let Some(dir) = out.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| Fail {
-            code: 1,
-            msg: format!("{}: {e}", dir.display()),
-        })?;
-    }
-    let io = |e: std::io::Error| Fail {
-        code: 1,
-        msg: format!("{}: {e}", out.display()),
-    };
-    let file = if have.is_empty() {
-        std::fs::File::create(out)
-    } else {
-        std::fs::OpenOptions::new().append(true).open(out)
-    }
-    .map_err(io)?;
-    let mut w = std::io::BufWriter::new(file);
-    let pending: Vec<Item> = items
-        .iter()
-        .copied()
-        .filter(|it| !have.contains_key(&it.idx))
-        .collect();
-    let mut write_err = None;
-    let fresh = play_items(&sh, &pending, opts.workers, &mut |r| {
-        if let Err(e) = writeln!(w, "{}", r.to_json()) {
-            write_err.get_or_insert(e);
-        }
-    });
-    if let Some(e) = write_err.or_else(|| w.flush().err()) {
-        return Err(io(e));
-    }
-    drop(w);
-    let mut by_idx = have;
-    let resumed = !by_idx.is_empty();
-    for (it, r) in pending.iter().zip(fresh) {
-        by_idx.insert(it.idx, r);
-    }
-    let rows: Vec<Row> = by_idx.into_values().collect();
-    if resumed {
-        // Resumed rows were appended out of canonical order: rewrite in order.
-        let tmp = out.with_extension("jsonl.tmp");
-        let text: String = rows.iter().map(|r| r.to_json() + "\n").collect();
-        std::fs::write(&tmp, text)
-            .and_then(|()| std::fs::rename(&tmp, out))
-            .map_err(io)?;
-    }
+    let rows = write_rows(&sh, &items, out, opts.workers, have)?;
 
-    let same = rf.expect.same_at_workers.as_ref().map(|counts| {
-        let first = &items[..SAME_ITEMS.min(items.len())];
-        let want: Vec<String> = rows.iter().take(first.len()).map(Row::to_json).collect();
-        for &n in counts {
-            let got: Vec<String> = play_items(&sh, first, n, &mut |_| {})
-                .iter()
-                .map(Row::to_json)
-                .collect();
-            if let Some(i) = got.iter().zip(&want).position(|(a, b)| a != b) {
-                return Err(format!("item {i} differs at {n} workers"));
-            }
-        }
-        Ok(())
-    });
+    let same = rf
+        .expect
+        .same_at_workers
+        .as_ref()
+        .map(|counts| same_at(&sh, &items, &rows, counts));
     if rf.run.metrics {
-        // One more pass on this thread, in item order: the tables never
-        // depend on the worker count.
-        let mut m = metrics::Metrics::default();
-        let mut cache = None;
-        for it in &items {
-            let mut x = game::Extras {
-                metrics: Some(&mut m),
-                ..game::Extras::default()
-            };
-            runner::one_game_x(&sh, &mut cache, it, &mut x);
-        }
-        eprintln!("{}", m.table());
+        print_metrics(&sh, &items);
     }
     let verdicts = report::verdicts(rf, &rows, same);
     let failures: Vec<String> = verdicts

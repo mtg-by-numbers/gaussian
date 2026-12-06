@@ -63,7 +63,7 @@ nothing runs them except the census table's build. Use Cargo for every binary yo
 | Job | Command | Profile | Others, and the issue that removes them |
 |---|---|---|---|
 | play one game | `gx-server` with `gx-play`, or `gx-web` (part 1) | `fast` locally; `release` in the image | none |
-| play a batch of games | `cargo run --release -p gx-bench --example play -- runs/smoke.toml` | `release` for a published run; `--profile fast` otherwise | `play` is an example, not a binary ([#2692](https://github.com/mtg-by-numbers/gaussian/issues/2692)) |
+| play a batch of games | `cargo run --release -p gx-bench --bin play -- runs/smoke.toml` | `release` for a published run; `--profile fast` otherwise | none |
 | compare two bots | `cargo run --profile fast -p gx-run --bin pair -- --candidate <name> --field hbot --seeds 1..10 --commit $(git rev-parse --short HEAD)` | `fast` (the eval panel builds it so) | a binary of gx-run |
 | replay one seed | `bash tools/repro/seed.sh SEED` | `fast` | none |
 | a test that fails under load | `bash tools/repro/flake.sh CRATE TEST 20` | `dev` | none |

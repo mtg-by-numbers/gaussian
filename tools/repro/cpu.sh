@@ -12,7 +12,7 @@
 # bench plays against mtg-kernel, with stand-ins for cards that do not compile; --pair rg a 40-card RG mirror both
 # engines play in full (crates/gx-bench/tests/fdn1v1). --policy uniform is the random player those benches use.
 #
-# The binary is the play example in the `profiling` profile (release codegen with line tables) plus frame pointers,
+# The binary is the play binary in the `profiling` profile (release codegen with line tables) plus frame pointers,
 # built once per commit into ~/.cache/gaussian/repro/cpu/<sha>/play. Wall time, not instructions: for gated cost
 # use cost.sh (Callgrind). A busy box only stretches the run; samples are on-CPU time of the pinned process.
 set -euo pipefail
@@ -55,8 +55,8 @@ if [ -z "$bin" ]; then
     echo "cpu: building play (profiling profile, frame pointers) for $sha" >&2
     tgt=$ROOT/target/cpu-prof
     PATH=$HOME/.cargo/bin:$PATH CARGO_TARGET_DIR=$tgt RUSTFLAGS="-C force-frame-pointers=yes" \
-      CARGO_BUILD_JOBS=$(gx_jobs) nice -n 19 cargo build -q --profile profiling -p gx-bench --example play
-    mkdir -p "$base/$sha" && cp "$tgt/profiling/examples/play" "$bin"
+      CARGO_BUILD_JOBS=$(gx_jobs) nice -n 19 cargo build -q --profile profiling -p gx-bench --bin play
+    mkdir -p "$base/$sha" && cp "$tgt/profiling/play" "$bin"
   fi
 fi
 

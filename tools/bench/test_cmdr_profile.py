@@ -170,7 +170,7 @@ class Page(unittest.TestCase):
             self.assertIn("valgrind --tool=callgrind", printed)
             self.assertIn("callgrind_annotate", printed)
             self.assertIn("--workers 1", printed)
-            self.assertIn("target/profiling/examples/play", printed)
+            self.assertIn("target/profiling/play", printed)
             self.assertIn("perf stat", printed)
             self.assertFalse(os.path.exists(out))
 

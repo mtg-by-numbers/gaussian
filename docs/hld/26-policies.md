@@ -6,7 +6,7 @@ A **policy** is one Rust trait (`gx_policy::Policy`) that answers a single decis
 flowchart LR
   subgraph drivers["Drivers: games, seeds, forks, counts"]
     BR["bench runner<br/>gx-bench"]
-    PD["parity driver<br/>xengine example"]
+    PD["parity driver<br/>xengine driver"]
     SV["server session<br/>gx-server"]
     SC["scenario runner<br/>gx-scenario"]
   end

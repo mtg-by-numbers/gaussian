@@ -449,6 +449,52 @@ fn format_digest_line(
     )
 }
 
+/// A leader's record file (XPAY2b `M` records, D13 `D` records), read once and searched by key;
+/// no per-game file read and no hash table (design §4.2 step 1).
+fn read_script<T>(
+    path: Option<&Path>,
+    parse: fn(&str) -> Result<T, String>,
+) -> Result<Option<T>, String> {
+    let Some(p) = path else {
+        return Ok(None);
+    };
+    let text = std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
+    parse(&text)
+        .map(Some)
+        .map_err(|e| format!("{}: {e}", p.display()))
+}
+
+/// The facts table this run's decks give (when a flag or the policy needs it), and the one it
+/// plays with: `--facts`, verified against its own, or its own.
+fn facts_of(
+    a: &Args,
+    book: &gx_bench::real::RealBook,
+    loaded: &[LoadedDeck],
+) -> Result<(Option<FactsTable>, Option<FactsTable>), String> {
+    let need_facts = a.facts_out.is_some()
+        || a.facts.is_some()
+        || matches!(a.policy, PolicyChoice::Canon(CanonKind::Heuristic));
+    let own_facts = if need_facts {
+        let deck_refs: Vec<(&str, &[u16])> = loaded
+            .iter()
+            .map(|d| (d.file_name.as_str(), d.expanded.as_slice()))
+            .collect();
+        Some(FactsTable::from_decks(&deck_refs, book))
+    } else {
+        None
+    };
+    let run_facts = if let Some(p) = &a.facts {
+        let f = FactsTable::read_file(p)?;
+        if let Some(own) = own_facts.as_ref() {
+            f.verify_against(own)?;
+        }
+        Some(f)
+    } else {
+        own_facts.clone()
+    };
+    Ok((own_facts, run_facts))
+}
+
 fn run(a: &Args) -> Result<(), String> {
     if a.self_check {
         println!("{}", run_self_check()?);
@@ -463,46 +509,10 @@ fn run(a: &Args) -> Result<(), String> {
     }
     let games = a.games.ok_or("--games G is required")?;
     let seeds = read_seeds(a.seeds.as_deref(), games)?;
-    // XPAY2b: the leader's `M` records, read once and searched by key; no
-    // per-game file read and no hash table (design §4.2 step 1).
-    let script = match a.pay_follow.as_deref() {
-        Some(p) => {
-            let text = std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
-            Some(PayScript::parse(&text).map_err(|e| format!("{}: {e}", p.display()))?)
-        }
-        None => None,
-    };
-    // D13: the leader's `D` records, read once and searched by key; the
-    // follower submits the leader's answer at every posed decision.
-    let ls = match a.script.as_deref() {
-        Some(p) => {
-            let text = std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
-            Some(Script::parse(&text).map_err(|e| format!("{}: {e}", p.display()))?)
-        }
-        None => None,
-    };
+    let script = read_script(a.pay_follow.as_deref(), PayScript::parse)?;
+    let ls = read_script(a.script.as_deref(), Script::parse)?;
     let (book, loaded) = load_decks(dir, a.seats)?;
-    let need_facts = a.facts_out.is_some()
-        || a.facts.is_some()
-        || matches!(a.policy, PolicyChoice::Canon(CanonKind::Heuristic));
-    let own_facts = if need_facts {
-        let deck_refs: Vec<(&str, &[u16])> = loaded
-            .iter()
-            .map(|d| (d.file_name.as_str(), d.expanded.as_slice()))
-            .collect();
-        Some(FactsTable::from_decks(&deck_refs, &book))
-    } else {
-        None
-    };
-    let run_facts = if let Some(p) = &a.facts {
-        let f = FactsTable::read_file(p)?;
-        if let Some(own) = own_facts.as_ref() {
-            f.verify_against(own)?;
-        }
-        Some(f)
-    } else {
-        own_facts.clone()
-    };
+    let (own_facts, run_facts) = facts_of(a, &book, &loaded)?;
     let has_cmd = a.seats > 2 || loaded.iter().any(|d| !d.commanders.is_empty());
     let (life, format) = if has_cmd {
         (40i32, FormatId::Commander as u8)

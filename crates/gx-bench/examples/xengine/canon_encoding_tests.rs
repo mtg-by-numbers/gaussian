@@ -29,7 +29,6 @@ use gx_view::repl_index::stub as repl_stub;
 use super::super::super::{CanonKind, CanonRunCfg, play_canon, start_engine};
 use super::sync_tests::create_permanent;
 use super::test_session;
-use crate::canon_adapter::CanonSession;
 use crate::canon_state::{CountingRng, SeatDeck, snapshot_deal};
 
 const CARD_RUMMAGE: u16 = 11;

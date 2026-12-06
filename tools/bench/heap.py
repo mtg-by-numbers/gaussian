@@ -7,7 +7,7 @@ under `python3 -I`.
   python3 -I tools/bench/heap.py --decks DIR [--seats 2] [--games 50] [--json OUT]
 
 Measurements:
-  1. Builds `cargo build --profile fast -p gx-bench --example xengine` with
+  1. Builds `cargo build --profile fast -p gx-bench --bin xengine` with
      `CARGO_PROFILE_FAST_DEBUG=line-tables-only` (`nice -n 19`,
      `CARGO_BUILD_JOBS=8`, foreground) and pins the binary into the scratch
      directory keyed by SHA-256.
@@ -1101,7 +1101,7 @@ def measure_type_sizes(scratch):
 
 def build_xengine(scratch, skip_build=False):
     """Build xengine in the fast profile with line-tables-only and pin the binary in scratch."""
-    src = os.path.join(ROOT, "target", "fast", "examples", "xengine")
+    src = os.path.join(ROOT, "target", "fast", "xengine")
     if not skip_build:
         cargo = tool_path("cargo")
         if not cargo:
@@ -1111,7 +1111,7 @@ def build_xengine(scratch, skip_build=False):
             file=sys.stderr,
             flush=True,
         )
-        cmd = ["nice", "-n", "19", cargo, "build", "--profile", "fast", "-p", "gx-bench", "--example", "xengine"]
+        cmd = ["nice", "-n", "19", cargo, "build", "--profile", "fast", "-p", "gx-bench", "--bin", "xengine"]
         p = subprocess.run(
             cmd,
             cwd=ROOT,
@@ -1623,7 +1623,7 @@ def parse_args(argv):
     ap.add_argument("--json", dest="json_out", help="write full JSON report to this path")
     ap.add_argument("--scratch", help="scratch directory under the workspace (never /tmp)")
     ap.add_argument("--oracle-dir", help="override GX_ORACLE_DIR")
-    ap.add_argument("--no-build", action="store_true", help="reuse existing target/fast/examples/xengine")
+    ap.add_argument("--no-build", action="store_true", help="reuse existing target/fast/xengine")
     ap.add_argument("--repeats", type=int, default=DEFAULT_REPEATS, help="RSS runs at --games 0 (default 5)")
     ap.add_argument("--core", type=int, default=None, help="CPU core for taskset pinning (default nproc - 1)")
     ap.add_argument("--lock", default=DEFAULT_LOCK, help="flock lockfile for timed RSS runs")

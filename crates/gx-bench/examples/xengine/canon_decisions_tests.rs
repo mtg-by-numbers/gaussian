@@ -23,6 +23,7 @@ use crate::canon_state::{CountingRng, ProjBuffers, RefTable, SeatDeck, TraceOut,
 use crate::canon_view::{FactsTable, ViewBuffers, ViewError};
 use crate::self_check::{StandInBook, standin_decks};
 
+#[allow(clippy::too_many_arguments)] // a test helper that wires one session by hand
 pub(super) fn test_session<'a, P: Program>(
     g: &'a mut St,
     d: &'a mut Dv,
@@ -615,14 +616,14 @@ fn cast_spell_as_seat0(spell_card: u16, board: &[u16]) -> (Vec<bool>, Vec<u16>) 
             panic!("unexpected outcome before cast: {o:?}");
         };
         let n = sess.list_codes(&dec, &mut buf);
-        if dec.kind == DecisionKind::Priority && dec.seat == 0 {
-            if let Some(ci) = buf[..n]
+        if dec.kind == DecisionKind::Priority
+            && dec.seat == 0
+            && let Some(ci) = buf[..n]
                 .iter()
                 .position(|&c| matches!(decode(c), Action::Cast { .. }))
-            {
-                o = sess.apply_native(&dec, ci as u16).expect("cast");
-                break;
-            }
+        {
+            o = sess.apply_native(&dec, ci as u16).expect("cast");
+            break;
         }
         let pass = buf[..n]
             .iter()

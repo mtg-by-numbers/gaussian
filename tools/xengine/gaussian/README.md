@@ -11,8 +11,8 @@ and writes the parity trace or perf-mode rolling hash.
 ## Build
 
 ```sh
-nice -n 19 env CARGO_BUILD_JOBS="$(. tools/lib/jobs.sh; gx_jobs)" cargo build -p gx-bench --examples --profile fast
-# binary: target/fast/examples/xengine
+nice -n 19 env CARGO_BUILD_JOBS="$(. tools/lib/jobs.sh; gx_jobs)" cargo build -p gx-bench --bins --profile fast
+# binary: target/fast/xengine
 ```
 
 The `fast` profile (no LTO, `Cargo.toml`) is for correctness and parity runs, which only need a
@@ -67,7 +67,7 @@ and neither does `M`.
 ## Example
 
 ```sh
-target/fast/examples/xengine \
+target/fast/xengine \
   --seats 4 --decks /path/to/decks --games 20 --seed-list /path/to/seeds.txt \
   --policy canon-heuristic \
   --start-out /path/to/out/start.jsonl \

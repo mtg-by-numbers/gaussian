@@ -45,6 +45,7 @@ const FLAGS: usize = offset_of!(SeatHeader, flags);
 /// Decisions the driver answers before a drive gives up.
 const MAX_DRIVE: usize = 4000;
 
+#[allow(clippy::too_many_arguments)] // a test helper that wires one session by hand
 fn test_session<'a, P: Program>(
     g: &'a mut St,
     d: &'a mut Dv,

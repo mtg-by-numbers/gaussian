@@ -923,7 +923,7 @@ def build_binaries(scratch, skip_build=False):
     Building release last leaves `target/release/` with clean release binaries.
     Every binary is copied into the scratch directory keyed by its SHA-256.
     """
-    xengine_src = os.path.join(ROOT, "target", "release", "examples", "xengine")
+    xengine_src = os.path.join(ROOT, "target", "release", "xengine")
     bench_src = os.path.join(ROOT, "target", "release", "gx-bench")
     builds = {}
 
@@ -936,7 +936,7 @@ def build_binaries(scratch, skip_build=False):
             file=sys.stderr,
             flush=True,
         )
-        cmd_prof = ["nice", "-n", "19", cargo, "build", "--release", "-p", "gx-bench", "--example", "xengine"]
+        cmd_prof = ["nice", "-n", "19", cargo, "build", "--release", "-p", "gx-bench", "--bin", "xengine"]
         p = subprocess.run(
             cmd_prof,
             cwd=ROOT,
@@ -955,7 +955,7 @@ def build_binaries(scratch, skip_build=False):
         }
 
         print("startup: building release xengine and gx-bench (nice -n 19)...", file=sys.stderr, flush=True)
-        cmd_rel = ["nice", "-n", "19", cargo, "build", "--release", "-p", "gx-bench", "--example", "xengine", "--bin", "gx-bench"]
+        cmd_rel = ["nice", "-n", "19", cargo, "build", "--release", "-p", "gx-bench", "--bin", "xengine", "--bin", "gx-bench"]
         p = subprocess.run(cmd_rel, cwd=ROOT, env=cargo_env(), capture_output=True, text=True)
         if p.returncode != 0:
             raise RuntimeError(f"release build failed:\n{p.stderr[-2000:]}")

@@ -226,7 +226,7 @@ A gap is a known difference this contract does not settle yet. Each has a name, 
 | Test | Checks | Run |
 |---|---|---|
 | [`canon_conformance.rs`](../../crates/gx-oracle/tests/canon_conformance.rs) | every row packs to its bytes and hash; owners only on objects; every act and kind has a row | `cargo test -p gx-oracle --test canon_conformance` |
-| [`canon_conformance_tests.rs`](../../crates/gx-bench/examples/xengine/canon_conformance_tests.rs) | the gaussian adapter's encoders give each row's options, one native position each | `cargo test -p gx-bench --example xengine conformance` |
+| [`canon_conformance_tests.rs`](../../crates/gx-bench/examples/xengine/canon_conformance_tests.rs) | the gaussian adapter's encoders give each row's options, one native position each | `cargo test -p gx-bench --bin xengine conformance` |
 | [`canon_conformance_test.go`](../../tools/xengine/gorge-side/files/cmd/enginebench/canon_conformance_test.go) | the gorge adapter poses each row's options, of its kind | in a gorge tree with the overlay, `GX_GOLDEN_DIR` set |
 
 The rows were seeded from the golden options vectors and the cases #2560, #2566, #2568 and #2583 added. Rows whose encoding needs a live store or game (a priority listing, a division, the kept order of an arrange) are pinned at the byte level only and carry `-` in an adapter column; the adapters' session tests cover them.

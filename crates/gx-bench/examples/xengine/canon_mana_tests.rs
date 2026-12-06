@@ -409,7 +409,7 @@ impl Program for EdgeBook {
             return self.ability(CARD_BRANCH, 0, 0);
         }
         if let Some(rel) = routine.checked_sub(COND_ROUTINE) {
-            return Some(self.ability(CARD_COND, 0, rel as u8)?);
+            return self.ability(CARD_COND, 0, rel as u8);
         }
         let rel = routine.checked_sub(0x4200)?;
         self.ability(rel / 2, 0, (rel % 2) as u8)
