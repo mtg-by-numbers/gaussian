@@ -290,6 +290,16 @@ Version 2 sizes each bookkeeping region from the worst cases above.
 The four-seat store is 129,728 B: 1,344 B under the 128 KB ceiling, the const assert in `store.rs` and the size test hold it. At eight
 seats it is 258,560 B, which [D17](00-decisions.md) accepts as measured.
 
+![The undo mark buffer and the slots hold 67% of the four-seat store's 129,728 bytes (measured at 1f5d0c29c).](img/01-budget.svg)
+
+**Where the bytes go.** The size test (`crates/gx-state/tests/layout_store.rs`, `STORE_ROWS`) holds
+every ledger row at its ledger size (D8). Two rows hold two thirds of the store: the mark buffer
+(45,600 B, the worst case of a 99-card reshuffle under one mark) and the slots (40,960 B, one
+cache line each). The rest are small pools sized by a worst case: LKI 6,928 B, the facts word 5,120 B,
+ce records 4,504 B, control 3,912 B and pending 3,864 B. Of the three buffers a game owns, only the store is
+exported, hashed, undone and forked; `derived` is forked but rebuilt by `verify`; `Scratch` is
+neither, since nothing in it survives a decision.
+
 **Amendments carried here.** The mark buffer is a store region, so a fork
 carries an open mark ([D6](00-decisions.md)). Frames are padded to multiples of
 8 bytes ([D7](00-decisions.md)); the control stack is 6 x S bytes (3,840 at four
@@ -497,7 +507,7 @@ attacking, blocking, revealed on top (CR 401.5), face-down in a pile
 |---|---|
 | seat counter (`AddCounters`, `RemoveCounters` with `seat` set; `SEAT_COUNTERS`) | poison 1 (CR 122.1f), rad 2 (CR 122.1i), energy 3 (CR 122.1g); 0 is an empty cell |
 | seat designation (`Designate`, `Undesignate`; `DESIGNATION`) | `designations` bits: monarch 0 (CR 726), initiative 1 (CR 727), city's blessing 2 (CR 702.131), 3 to 7 free; speed 8 writes the `speed` byte (CR 702.179); `CMDR_RETURN` 9 (CR 903.9a); object designations (`seat = SEAT_NONE`): `COMMANDER` 10 (CR 903.3, `cmdr` bits 0-1), `PROTECTOR` 11 (CR 310.9, `cmdr` bits 2-5, value `seat + 1`), `MONSTROUS` 12 (facts word `desig` bit 32, CR 701.37b; cleared by any zone move) |
-| tally (`history`, 64 per seat) | life gained 0, life lost 1 (`LIFE_TALLY`); cards drawn 2 (`DRAW_TALLY`); spells cast 3, commander casts 4 (`CAST_TALLY`, CR 903.8); creatures that died 5 (a seat's owned creatures put into a graveyard from the battlefield, CR 700.4, 111.7), damage taken 6 (damage dealt to the seat as a player, summed, CR 120.3a) and nonland permanents entered 7 (under the seat's control), all `TALLY`; the damage fold writes 6; gx-core's `act` writes 5 and 7 with a `Tally` row after the batch's rows, since the move fold cannot see types (D-M1P-TALLY2: 5 by the dying creature's pre-batch types, 7 by the entered permanent's types once written; a land does not count); 8 to 47 `TALLY`, the open ids the `Tally` kind writes, besides 5 and 7; 48 to 63 `HISTORY` |
+| tally (`history`, 64 per seat) | life gained 0, life lost 1 (`LIFE_TALLY`); cards drawn 2 (`DRAW_TALLY`); spells cast 3, commander casts 4 (`CAST_TALLY`, CR 903.8); creatures that died 5 (a seat's owned creatures put into a graveyard from the battlefield, CR 700.4, 111.7), damage taken 6 (damage dealt to the seat as a player, summed, CR 120.3a) and nonland permanents entered 7 (under the seat's control), all `TALLY`; the damage fold writes 6; gx-core's `act` writes 5 and 7 with a `Tally` row after the batch's rows, since the move fold cannot see types (D-M1P-TALLY2: 5 by the dying creature's pre-batch types, 7 by the entered permanent's types once written; a land does not count); 8 and 9 `TALLY`, permanents and creatures that left the battlefield under the seat's control (`gx-core`'s `act` writes both with a `Tally` row, `act/tally.rs`); 10 to 47 `TALLY`, the open ids the `Tally` kind writes, besides 5, 7, 8 and 9; 48 to 63 `HISTORY` |
 
 ### Algorithms
 

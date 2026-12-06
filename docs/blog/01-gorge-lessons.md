@@ -78,7 +78,7 @@ One object: gorge's `Object` is 1,600 B; a gaussian slot is 64 B and its layered
 
 Sources: gorge's 1,600-byte `Object` and dirac's 42,576-byte `State` from
 [01's reference table](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/01-store-identity-zones.md#how-the-reference-engines-do-it);
-gaussian's slot and `chars` sizes from 01's [byte ledger](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/01-store-identity-zones.md#byte-ledger); the store total from the size test [`layout_store.rs`](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/crates/gx-state/tests/layout_store.rs) ([One door](05-one-door.md) explains why it differs from the doc ledger's 63,616 B).
+gaussian's slot and `chars` sizes from 01's [byte ledger](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/01-store-identity-zones.md#byte-ledger); the store total from the size test [`layout_store.rs`](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/crates/gx-state/tests/layout_store.rs) ([the store](../hld/01-store-identity-zones.md#byte-ledger) explains why it differs from the doc ledger's 63,616 B).
 dirac's state covers its supported cards at fixed capacities; gaussian's store
 covers every rule's reserved capacity (D23, D24), so the bars are not a race.
 

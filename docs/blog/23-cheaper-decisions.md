@@ -70,8 +70,8 @@ Code is read at `f44d59f4d` (2026-12-05). Terms are the [glossary](../glossary.m
 buffers. The **store** is the rules state itself: every card, zone, counter and life total. The
 **views**, kept in a second buffer called `derived`, are answers worked out from the store (what
 each object currently is after all effects, which triggers are listening) and refreshed only
-when someone asks. Only one function writes the store, and every write is an **event** ([One
-door](05-one-door.md)). A **decision**'s legal options are read from the store and the views.
+when someone asks. Only one function writes the store, and every write is an **event** ([the events
+and journal design](../hld/03-events-journal.md#worked-example-one-door-one-cast)). A **decision**'s legal options are read from the store and the views.
 
 So "the same game" can be stated as a claim about bytes:
 
@@ -93,7 +93,7 @@ writes. A proof only has to cover one stage's inputs and outputs, never the whol
 <details>
 <summary>Engineering notes: why the proofs stay local</summary>
 
-Only `emit` writes the store, and every write is an event ([One door](05-one-door.md)). The
+Only `emit` writes the store, and every write is an event ([events and journal](../hld/03-events-journal.md#worked-example-one-door-one-cast)). The
 views in `derived` are computed from the store and refreshed when pulled. Each must equal a
 rebuild from zero ([invariant 8](../hld/00-invariants.md)). A decision's legal list is read
 from the store and the views.
