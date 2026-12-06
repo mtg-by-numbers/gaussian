@@ -1,0 +1,79 @@
+# Four seats. A real creature (Oracle id a9d0657f-2c5e-4b6f-b8ae-d657cc0f7aef):
+# "When this creature enters, you may discard a card. When you do, it deals 2
+# damage to any target." The reflexive trigger is made only when a card was
+# discarded (CR 603.12, 701.9a). The first copy is cast with a card to spare:
+# it is discarded, the trigger goes on the stack and takes its target then
+# (CR 601.2c). The second is cast with an empty hand: its controller says yes,
+# nothing is discarded and nothing triggers.
+scenario a-real-reflexive-trigger-follows-only-a-done-discard
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag trigger target oracle multiplayer
+def "Stand-in Spider" oracle a9d0657f-2c5e-4b6f-b8ae-d657cc0f7aef
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Spider" as @first
+card p1 hand "Stand-in Spider" as @second
+card p1 hand "Plain Cub" as @spare
+card p2 battlefield "Plain Cub" as @a
+mana p1 {W}{W}{U}{U}{B}{B}{R}{R}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @spare
+
+[expect]
+zone @spare graveyard
+decision p1 choose
+offered target @a
+
+[actions]
+p1 choose target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+count p1 stack 0
+
+[actions]
+p1 cast @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @second battlefield
+count p1 stack 0
+decision p1 priority main1

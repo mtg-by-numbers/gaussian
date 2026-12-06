@@ -1,0 +1,67 @@
+# Four seats. A real creature (Oracle id 426fa8e8-b0f9-4b6c-b22b-04ec2073187a):
+# "When this creature dies, you may exile it. When you do, return target
+# creature card from your graveyard to your hand." The reflexive trigger is
+# made only when the exile was done (CR 603.12, 400.3). The first copy dies
+# and is exiled: the trigger goes on the stack and takes its target then (CR
+# 601.2c). The second dies, and the card is exiled by another player while its
+# trigger waits on the stack: its controller says yes, nothing is exiled by
+# the trigger and nothing triggers.
+scenario a-real-reflexive-trigger-follows-only-a-done-exile
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag trigger target oracle multiplayer
+def "Stand-in Servant" oracle 426fa8e8-b0f9-4b6c-b22b-04ec2073187a
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Servant" as @first
+card p1 battlefield "Stand-in Servant" as @second
+card p1 graveyard "Plain Cub" as @cub
+card p1 graveyard "Plain Cub" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p3 op DESTROY @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @first exile
+decision p1 choose
+
+[actions]
+p1 choose target @cub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cub hand
+zone @other graveyard
+count p1 stack 0
+
+[actions]
+p3 op DESTROY @second
+p3 op EXILE @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @second exile
+zone @other graveyard
+count p1 stack 0
+decision p1 priority main1

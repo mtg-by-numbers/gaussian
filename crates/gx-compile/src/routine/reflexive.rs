@@ -19,6 +19,13 @@
 //! |---|---|---|
 //! | a payment (`Pay`, `PayMust`) | the guard on the payment's result register; `REFLEX` | 118.12 |
 //! | your choice sacrifice (`Sacrifice { players: One(You), set: Zone, one: true }`) | `COUNT_SET rD, sN, #0` over the set its `MOVE_SET` moved; the guard on `rD`; `REFLEX` | 701.21a |
+//! | "sacrifice this" (`Sacrifice { players: One(You), set: One(Source), one: false }`) | the source goes into a set that `MOVE_SET` moves ([`sacrifice::source_counted`]); `COUNT_SET rD, sN, #0`; the guard; `REFLEX` | 701.21a, 614.1a |
+//! | `Move(set, Exile \| Hand \| Graveyard \| LibraryTop \| LibraryBottom)` | the set's members into `sN`; `MOVE_SET sN`; `COUNT_SET rD, sN, #0` (a member a replacement sent elsewhere is dropped); the guard; `REFLEX` | 400.3, 614.1a |
+//! | `Discard(Cards { players: One(You) })` | `COUNT` of the cards in every hand before and after the discard; `SUB`, `MAX rD, rD, #0` (the cards that left); the guard; `REFLEX` | 701.9a |
+//!
+//! A step that a reflexive trigger follows compiles through [`step`], which
+//! leaves the register that says it was done in `Text::done`. Mill stays
+//! refused (`engine:reflexive after Mill`), as does every other kind.
 //!
 //! The guard is `JUMP_IF rK, #reflex`, `JUMP #end`, so a dead register puts
 //! nothing. "Sacrifice this" is not read: its controller test still holds
@@ -31,12 +38,14 @@
 //! event or a value bound outside it (`compile:reflexive reads outer`: its
 //! own routine has neither).
 
+use super::sacrifice::{free_set, record_this_way, source_counted};
 use super::{Compiled, Text, targets};
 use crate::filter::{Refusal, Subtypes};
 use crate::layout::granted::Granted;
 use gx_ir::ability::{Ability, Step, TriggerEvent};
-use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet};
+use gx_ir::discard::Discard;
+use gx_ir::effect::{Body, Destination, Effect};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_prog::delayed::PART;
 
 /// Refuses `list` (and every list nested in it) when a reflexive trigger in
@@ -103,6 +112,24 @@ fn performed(e: &Effect) -> Result<(), Refusal> {
             set: ObjSet::Zone { .. },
             one: true,
         } => Ok(()),
+        Effect::Sacrifice {
+            players: PlayerSet::One(PlayerRef::You),
+            set: ObjSet::One(ObjRef::Source),
+            one: false,
+        } => Ok(()),
+        Effect::Move(_, d) if move_code(*d).is_some() => Ok(()),
+        Effect::Discard(x)
+            if matches!(
+                **x,
+                Discard::Cards {
+                    players: PlayerSet::One(PlayerRef::You),
+                    random: false,
+                    ..
+                }
+            ) =>
+        {
+            Ok(())
+        }
         _ => {
             let d = format!("{e:?}");
             let kind = d.split([' ', '(', '{']).next().unwrap_or("");
@@ -138,7 +165,10 @@ pub(super) fn line(
     let part = crate::effects::next_part(t)?;
     let last = t.lines.last().map_or("", String::as_str);
     let reg = |s: &str| s.split(',').next().and_then(|n| n.parse::<u8>().ok());
-    let done = if let Some(k) = last.strip_prefix("PAY_COST r").and_then(reg) {
+    let done = if let Some(k) = t.done.take() {
+        // `step`: the register of a move, a discard or a sacrifice of this.
+        format!("r{k}")
+    } else if let Some(k) = last.strip_prefix("PAY_COST r").and_then(reg) {
         // CR 118.12: the payment's register is 1 when it was paid.
         format!("r{k}")
     } else if let Some(s) = last.strip_prefix("MOVE_SET s").and_then(reg) {
@@ -167,5 +197,90 @@ pub(super) fn line(
     if guard {
         t.lines[at + 1] = format!("JUMP #{}", t.lines.len());
     }
+    Ok(())
+}
+
+/// The `MOVE_SET` zone and cause operands of a move to `d` that a reflexive
+/// trigger can follow (CR 400.3); `None` for any other destination.
+const fn move_code(d: Destination) -> Option<(u16, u8)> {
+    match d {
+        Destination::Exile => Some((5, 3)),
+        Destination::Hand => Some((1, 0)),
+        Destination::Graveyard => Some((3, 0)),
+        Destination::LibraryTop => Some((0, 0)),
+        Destination::LibraryBottom => Some((256, 0)),
+        _ => None,
+    }
+}
+
+/// Compiles effect `i` of `list`: through [`moved`], [`discarded`] or
+/// `sacrifice::source_counted` when a reflexive trigger follows it and the
+/// kind says whether it was done, else as [`super::line`] does.
+pub(super) fn step(
+    list: &[Effect],
+    i: usize,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let Some(e) = list.get(i) else {
+        return Ok(());
+    };
+    let follows = matches!(list.get(i + 1), Some(Effect::Reflexive { after, .. }) if usize::from(*after) == i);
+    if !follows || t.batched || performed(e).is_err() {
+        return super::line(e, c, t);
+    }
+    match e {
+        Effect::Move(s, d) => moved(s, *d, c, t),
+        Effect::Discard(_) => discarded(e, c, t),
+        Effect::Sacrifice {
+            players,
+            set: ObjSet::One(ObjRef::Source),
+            one: false,
+        } => {
+            t.done = Some(source_counted(players, t)?);
+            Ok(())
+        }
+        _ => super::line(e, c, t),
+    }
+}
+
+/// `Move(s, d)` before a reflexive trigger: the members go into a set that
+/// `MOVE_SET` moves, and `COUNT_SET` counts what is there now (CR 614.1a).
+fn moved(s: &ObjSet, d: Destination, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let (zone, cause) = move_code(d).ok_or("engine:reflexive after Move")?;
+    // An exile a later return reads is `until::exile`'s.
+    if t.this_way.returns() {
+        return Err("engine:reflexive after Move".into());
+    }
+    if matches!(d, Destination::LibraryTop | Destination::LibraryBottom) {
+        c.library = true;
+    }
+    let reg = free_set(t, "reflexive after Move")?;
+    t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+    super::each_obj(s, true, false, t, c, |o| format!("SET_ADD s{reg}, {o}, #0"))?;
+    t.lines.push(format!("MOVE_SET s{reg}, #{zone}, #{cause}"));
+    record_this_way(t);
+    let r = t.reg()?;
+    t.lines.push(format!("COUNT_SET r{r}, s{reg}, #0"));
+    t.done = Some(r);
+    Ok(())
+}
+
+/// `Discard` before a reflexive trigger: the cards in every hand before and
+/// after, and the register `rD` holding how many left (CR 701.9a).
+fn discarded(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let hands = ObjSet::Zone {
+        zone: Zone::Hand,
+        players: None,
+        filter: Filter::Any,
+    };
+    let f = super::filter_ref(c, &super::set_filter_owner(&hands)?.filter, t.st)?;
+    let (before, after) = (t.reg()?, t.reg()?);
+    t.lines.push(format!("COUNT r{before}, {f}"));
+    super::line(e, c, t)?;
+    t.lines.push(format!("COUNT r{after}, {f}"));
+    t.lines.push(format!("SUB r{before}, r{before}, r{after}"));
+    t.lines.push(format!("MAX r{before}, r{before}, #0"));
+    t.done = Some(before);
     Ok(())
 }
