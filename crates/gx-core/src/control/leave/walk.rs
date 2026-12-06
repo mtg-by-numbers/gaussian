@@ -11,7 +11,7 @@
 use gx_state::event::{Event, EventKind};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 
-use super::{GameStore, Leavers, Place, Rows, StepError, in_set, obj_u32, seat_in};
+use super::{Ending, GameStore, Leavers, Place, Rows, StepError, in_set, obj_u32, seat_in};
 
 /// Whether zone `z` is one of seat `s`'s own zones (library, hand, graveyard).
 fn own_zone(z: u8, s: u8) -> bool {
@@ -101,6 +101,7 @@ impl Leavers<'_> {
         d: &G::Derived,
         prog: &dyn gx_view::ce::part::Program,
         rows: &mut Rows<'_>,
+        ending: &Ending,
     ) -> Result<(), StepError> {
         use gx_view::derive::Buffer;
         let f = g.facts();
@@ -128,7 +129,7 @@ impl Leavers<'_> {
             }
             let ctl = gx_view::chars::get(&v, i).map_or(s.controller(), |e| e.controller());
             let obj = obj_u32(i, s.incarnation);
-            if !seat_in(self.mask, ctl) || self.returns(g, prog, obj) {
+            if !seat_in(self.mask, ctl) || self.returns(g, prog, obj, ending) {
                 continue;
             }
             let not_card = s.zone == zone::stack(f.n)

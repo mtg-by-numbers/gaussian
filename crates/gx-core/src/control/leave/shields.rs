@@ -133,6 +133,7 @@ pub fn stage_shield_ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         out: cx.env.staged.get_mut(from..).unwrap_or(&mut []),
         n: 0,
         count_only: false,
+        soft: false,
     };
     shield_ends(&*cx.g, ends, |ev| rows.push(ev))?;
     Ok(from + rows.n)
