@@ -1,7 +1,7 @@
 //! `[seat.eval] net` and `"net:<head>"` signals (N1, `gx_search::eval::net`):
 //! `net = "none"` is today's seat; a net file loads once and labels by its
-//! digest, never its path; a listed head binds a net slot at weight 0. No
-//! card data.
+//! digest, never its path; a listed head binds a net slot at weight 0; every
+//! refusal names what it refuses. No card data.
 
 gx_alloc::install!();
 
@@ -87,4 +87,45 @@ fn a_net_loads_once_and_labels_by_digest() {
     let u = file("uniform", &Uniform::file(4, &ROWS_2));
     set(&mut t, "net", word(&u)).unwrap();
     keys::check(&t).unwrap();
+}
+
+#[test]
+fn refusals_name_what_they_refuse() {
+    let path = file("refusals", &test_net(5, 4, None));
+    let mut s = Settings::DEFAULT;
+    set(&mut s, "leaf", word("mix")).unwrap();
+    // A head with no net.
+    set(&mut s, "signals", word(&format!("{SEVEN},net:value"))).unwrap();
+    let (k, m) = keys::check(&s).unwrap_err();
+    assert!(k == "signals" && m.contains("net = PATH"), "{m}");
+    set(&mut s, "net", word(&path)).unwrap();
+    keys::check(&s).unwrap();
+    // A head the net lacks, and one that is not per seat.
+    set(&mut s, "signals", word("life,net:clock")).unwrap();
+    let (_, m) = keys::check(&s).unwrap_err();
+    assert!(
+        m.contains("net:clock") && m.contains("value, policy"),
+        "{m}"
+    );
+    set(&mut s, "signals", word("life,net:policy")).unwrap();
+    let (_, m) = keys::check(&s).unwrap_err();
+    assert!(m.contains("not a per-seat head"), "{m}");
+    // Twice, too many, too long, unknown.
+    for bad in [
+        "net:value,net:value",
+        "net:a,net:b,net:c,net:d,net:e",
+        "net:abcdefghijklmnopqrstuvwxyz",
+        "life,clock",
+    ] {
+        assert!(set(&mut s, "signals", word(bad)).is_err(), "{bad}");
+    }
+    // A file that is no net, and one that is absent.
+    let junk = file("junk", b"not a net");
+    let e = set(&mut s, "net", word(&junk)).unwrap_err();
+    assert!(e.contains("refused: Format"), "{e}");
+    assert!(set(&mut s, "net", word("/nonexistent/net.gxnet")).is_err());
+    // A net under the played leaf.
+    let mut p = Settings::DEFAULT;
+    set(&mut p, "net", word(&path)).unwrap();
+    assert_eq!(keys::check(&p).unwrap_err().0, "leaf");
 }

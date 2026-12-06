@@ -45,7 +45,9 @@
 //! - (t) the tree walks with `hbot` and its card facts: same `Outcome` twice,
 //!   allocation-free once sized, no failed simulation (`tree/walk_policy.rs`);
 //! - (u) the evaluator of `Leaf::Mix` is the played leaf bit for bit, and a
-//!   search under it is the search under `Leaf::Played` (`tree/leaf_mix.rs`).
+//!   search under it is the search under `Leaf::Played` (`tree/leaf_mix.rs`);
+//! - (v) a net's `value` head as a signal: at weight 0 the default bit for
+//!   bit, at a weight the same at every SIMD level (`tree/leaf_net.rs`).
 //!
 //! Opponent narrowing and `skip_pass` are in their own target,
 //! `tests/tree_opts.rs`, so neither target passes the test-time gate.
@@ -72,6 +74,8 @@ mod held;
 mod key_state;
 #[path = "tree/leaf_mix.rs"]
 mod leaf_mix;
+#[path = "tree/leaf_net.rs"]
+mod leaf_net;
 #[path = "tree/leaf_played.rs"]
 mod leaf_played;
 #[path = "tree/macro_root.rs"]
