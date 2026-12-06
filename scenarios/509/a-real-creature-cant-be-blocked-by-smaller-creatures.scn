@@ -1,0 +1,42 @@
+# "Creatures with power less than this creature's power can't block it" on a
+# real 2/1 (Oracle id 1750cf0a-0709-4f02-90ea-572ff88a37a5) compiles to one
+# combat check over the source whose blocker side reads the source's power as
+# blockers are declared (CR 509.1b): a 1/2 (Oracle id
+# 000d5588-5a4c-434e-988d-396632ade42c) is not offered as its blocker, a 2/2
+# (Oracle id 14c8f55d-d177-4c25-a931-ebeb9e6062a0) is. Four seats.
+scenario a-real-creature-cant-be-blocked-by-smaller-creatures
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Lone Prowler" oracle 1750cf0a-0709-4f02-90ea-572ff88a37a5
+def "Gust Crow" oracle 000d5588-5a4c-434e-988d-396632ade42c
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Lone Prowler" as @prowler
+card p2 battlefield "Gust Crow" as @crow
+card p2 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @prowler p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @crow @prowler
+offered block @hound @prowler

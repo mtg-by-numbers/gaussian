@@ -5,11 +5,13 @@
 //! attack" (CR 508.1c), "can't block" (CR 509.1b). A `BeBlocked` with a
 //! filter is "can't be blocked by ..." (CR 509.1b): it lowers to
 //! [`Change::BlockedBy`], the one rule a `chars` bit cannot hold, with the
-//! filter lowered by [`super::filter::filter`]. The affected set is the
-//! static's or the effect's own. Refused by shape, each counted: a
-//! prohibition with a filter on who or what (`shape:rule attack where`,
-//! `shape:rule block except`), and a "can't be blocked" filter the lowering
-//! cannot take (`shape:blocked except`).
+//! filter lowered by [`super::filter::filter`]. A `Block` with a filter is
+//! its mirror, "can't block ..." (and "can block only ...", the `Not` of
+//! it): [`Change::CantBlock`], the filter the attacker's. The affected set is the
+//! static's or the effect's own. Refused by shape, each counted: an attack
+//! prohibition with a filter (`shape:rule attack where`), and a "can't
+//! block" or "can't be blocked" filter the lowering cannot take
+//! (`shape:rule block except`, `shape:blocked except`).
 //!
 //! A `RuleChange::CombatCost` lowers when its payer is the declaring player,
 //! its cost is one mana part and its action is one this engine taxes: an
@@ -60,7 +62,7 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::change::Change;
 use gx_ir::cost::ManaCost;
-use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, PlayerRef, PlayerSet};
 use gx_ir::rule::Rule;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
@@ -82,7 +84,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "rule/7";
+pub const VERSION: &str = "rule/8";
 
 /// Whether `v` is the unrestricted filter: `"Any"` or `{"kind": "Any"}`.
 fn any(v: &Value) -> bool {
@@ -102,7 +104,15 @@ fn prohibit(a: &Value) -> Result<Change, Refusal> {
         ("Block", true) => Ok(rule(Rule::CantBlock)),
         ("BeBlocked", true) => Ok(rule(Rule::CantBeBlocked)),
         ("Attack", false) => Err(shape("rule attack where")),
-        ("Block", false) => Err(shape("rule block except")),
+        // CR 509.1b: "can't block creatures with flying", "can block only
+        // creatures with flying" (`Not` of them): the filter is the attacker's.
+        ("Block", false) => super::filter::filter(v)
+            .map(|f| match f {
+                Filter::Not(x) if crate::toggle::on("cant-block-only-inverted") => *x,
+                f => f,
+            })
+            .map(|f| Change::CantBlock(Box::new(f)))
+            .map_err(|_| shape("rule block except")),
         // CR 509.1b: the filter is a blocker filter, "can't be blocked by ...".
         ("BeBlocked", false) => super::filter::filter(v)
             .map(|f| Change::BlockedBy(Box::new(f)))

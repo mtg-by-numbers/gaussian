@@ -26,7 +26,7 @@ fn rule_of(text: &str) -> Rule {
 
 #[test]
 fn rule_registers_its_kinds_at_its_version() {
-    assert_eq!(rule::VERSION, "rule/7");
+    assert_eq!(rule::VERSION, "rule/8");
     for k in [
         "Change::Rule",
         "RuleChange::Prohibit",
@@ -48,7 +48,7 @@ fn rule_registers_its_kinds_at_its_version() {
         .find(|f| f.name == "rule")
         .expect("the family is registered");
     assert_eq!(f.kinds, rule::KINDS);
-    assert_eq!(f.version, "rule/7");
+    assert_eq!(f.version, "rule/8");
 }
 
 /// CR 508.1c, 509.1b: an unconditional prohibition lowers.
@@ -79,6 +79,27 @@ fn a_blocked_by_filter_lowers_to_the_blocked_by_change() {
     }
 }
 
+/// CR 509.1b: "can't block <filter>" lowers to the blocked-by change's
+/// mirror, its filter the attacker's; "can block only creatures with flying"
+/// is the `Not` of the filter.
+#[test]
+fn a_block_filter_lowers_to_the_cant_block_change() {
+    let c = |body: &str| {
+        let mut text = String::from(r#"{"kind":"Rule","args":{"Prohibit":{"Block":"#);
+        text.push_str(body);
+        text.push_str("}}}");
+        change(&text)
+    };
+    match c(r#"{"kind":"Subtype","args":"Human"}"#) {
+        Some(Ok(Change::CantBlock(f))) => assert_eq!(*f, Filter::Subtype("Human".to_owned())),
+        other => panic!("not a can't-block change: {other:?}"),
+    }
+    match c(r#"{"kind":"Not","args":{"kind":"HasKeyword","args":{"kind":"Flying"}}}"#) {
+        Some(Ok(Change::CantBlock(f))) => assert!(matches!(*f, Filter::Not(_))),
+        other => panic!("not a can't-block change: {other:?}"),
+    }
+}
+
 /// A prohibition with a filter, a requirement and the other rule changes
 /// refuse by name; another change kind is not this family's.
 #[test]
@@ -92,9 +113,7 @@ fn the_rest_refuses_by_name() {
         "shape:blocked except"
     );
     assert_eq!(
-        refused(c(
-            r#"{"Prohibit":{"Block":{"args":{"kind":"Flying"},"kind":"HasKeyword"}}}"#
-        )),
+        refused(c(r#"{"Prohibit":{"Block":{"kind":"Counters"}}}"#)),
         "shape:rule block except"
     );
     assert_eq!(

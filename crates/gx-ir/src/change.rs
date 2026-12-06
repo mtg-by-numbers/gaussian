@@ -83,4 +83,9 @@ pub enum Change {
     RetainMana(crate::filter::Colour),
     /// The affected players can't gain life (CR 119.7).
     NoLifeGain,
+    // SB-BLOCK (single-blocker run 11)
+    /// The objects can't block objects that pass the filter ("can block only
+    /// creatures with flying", "can't block Warriors", CR 509.1b): the mirror
+    /// of [`Change::BlockedBy`], whose subject is the blocker.
+    CantBlock(Box<crate::filter::Filter>),
 }

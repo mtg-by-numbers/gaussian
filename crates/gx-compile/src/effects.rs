@@ -242,7 +242,9 @@ fn parts(
                 }
                 // A check of a face's statics too: an effect that made one has
                 // no home either (a layer part is per object, CR 509.1b).
-                Change::BlockedBy(_) => return Err("engine:blocked by effect".to_owned()),
+                Change::BlockedBy(_) | Change::CantBlock(_) => {
+                    return Err("engine:blocked by effect".to_owned());
+                }
                 Change::MaxBlockers(_) => return Err("engine:max blockers not built".to_owned()),
                 // A granted triggered ability (CR 113.10, 611.2a): it compiles onto the
                 // card's granted list and the part names it (rebased by `granted::finish`).
