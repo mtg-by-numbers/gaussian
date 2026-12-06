@@ -134,13 +134,7 @@ did not converge, because each patch touched the same three places (the record, 
 compiler, and the code that fills the context at about 25 call sites) with a different
 local fix. Grouped by what the engine lacks, nine strings are five missing capabilities.
 
-<figure class="bars">
-<div class="bar hi"><span>A. Value operands</span><span class="t"><i style="--v:1.000"></i><b>50</b></span></div>
-<div class="bar"><span>B. Record capacity</span><span class="t"><i style="--v:0.460"></i><b>23</b></span></div>
-<div class="bar"><span>C. Static scope liveness</span><span class="t"><i style="--v:0.380"></i><b>19</b></span></div>
-<div class="bar"><span>D. Enchant restriction</span><span class="t"><i style="--v:0.320"></i><b>16</b></span></div>
-<div class="bar"><span>E. Earlier target</span><span class="t"><i style="--v:0.240"></i><b>12</b></span></div>
-<figcaption>Of 120 refused cards, 50 wait on one capability: a right-hand side that is computed, not constant (cards, at 2c8ba9840).</figcaption></figure>
+![Of 120 refused cards, 50 wait on one capability: a right-hand side that is computed, not constant (cards, at 2c8ba9840).](img/16-refused.svg)
 
 | Capability | Cards | In card-text terms |
 |---|---|---|

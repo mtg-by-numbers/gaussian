@@ -78,22 +78,12 @@ Each opcode's row in the op table names what each operand slot accepts (`dst`
 takes a register only, `pc` an immediate only). A program that breaks a row
 fails its load check, not a game.
 
-## 109 ops in nine groups
+## 147 ops in ten groups
 
-<figure class="bars">
-<div class="bar"><span>control</span><span class="t"><i style="--v:0.571"></i><b>12</b></span></div>
-<div class="bar"><span>register</span><span class="t"><i style="--v:0.667"></i><b>14</b></span></div>
-<div class="bar"><span>query</span><span class="t"><i style="--v:0.667"></i><b>14</b></span></div>
-<div class="bar"><span>choice</span><span class="t"><i style="--v:0.333"></i><b>7</b></span></div>
-<div class="bar hi"><span>zone</span><span class="t"><i style="--v:1.000"></i><b>21</b></span></div>
-<div class="bar"><span>status</span><span class="t"><i style="--v:0.524"></i><b>11</b></span></div>
-<div class="bar"><span>amount</span><span class="t"><i style="--v:0.571"></i><b>12</b></span></div>
-<div class="bar"><span>effect</span><span class="t"><i style="--v:0.333"></i><b>7</b></span></div>
-<div class="bar"><span>turn</span><span class="t"><i style="--v:0.524"></i><b>11</b></span></div>
-<figcaption>109 ops in nine groups; zone moves are the largest group, with 21.</figcaption></figure>
+![147 ops in ten groups; zone moves are the largest group, with 25, and overflow holds 14.](img/03-groups.svg)
 
 <details>
-<summary>Full numbers: 109 ops in nine groups, 9 rows</summary>
+<summary>Full numbers: 147 ops in ten groups, 10 rows</summary>
 
 | Op group | Opcodes | Examples |
 |---|---|---|
@@ -106,6 +96,7 @@ fails its load check, not a game.
 | amount | 0x70 | `ADD_COUNTERS`, `GAIN_LIFE`, `DEAL_DAMAGE`, `ADD_MANA`, `PAY_COST` |
 | effect | 0x80 | `ADD_EFFECT`, `DELAY`, `REFLEX`, `LINK`, `FLIP`, `ROLL` |
 | turn | 0x90 | `ADD_TURN`, `SKIP_NEXT`, `END_TURN`, `LOSE_GAME`, `RESTART` |
+| overflow | 0xA0 | `IN_SET`, `REGENERATE`, `IMPULSE_EXILE`, `FIGHT`, `FORETELL`, `PLOT` |
 
 </details>
 
@@ -116,13 +107,14 @@ Opcodes are frozen and append-only, like event kinds.
 
 <figure class="strip"><ol>
 <li class="hi"><b>0x00 to 0x9F: used</b><span>the nine op groups</span></li>
-<li><b>0xA0 to 0xBF: free</b><span>ordinary growth</span></li>
-<li class="off"><b>0xC0 to 0xFF: reserved</b><span>deferred rules, eight opcodes each</span></li>
-</ol><figcaption>Opcodes fill their group's range, then the free block; the top quarter is held for deferred rules.</figcaption></figure>
+<li class="hi"><b>0xA0 to 0xBF: overflow</b><span>14 used so far, for ops past a full group</span></li>
+<li><b>0xC0 to 0xFF: free</b><span>ordinary growth; once held for deferred rules</span></li>
+</ol><figcaption>Opcodes fill their group's range, then overflow, then the free block (measured at 1f5d0c29c).</figcaption></figure>
 
-A new op goes to its group's range first, then the free block. 0xC0 to 0xFF is
-held in eight-opcode blocks for deferred rules (stickers, ante, subgames,
-Planechase, Archenemy, Attractions, Conspiracy, Grand Melee); [Why effects are routines](04-effects-are-routines.md) lists them.
+A new op goes to its group's range first, then to overflow from 0xA0. The 0xC0 to 0xFF blocks that
+were held for deferred rules (stickers, ante, subgames, Planechase, Archenemy, Attractions,
+Conspiracy, Grand Melee) are released to ordinary growth; those rules now wait on a second op
+page (`DEFERRED` is empty in `op/code.rs`, D27, #2779).
 
 ## Filters: four clauses and a residual
 

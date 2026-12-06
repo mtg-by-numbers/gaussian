@@ -5,6 +5,10 @@ reviews and merges; worker agents write the code and docs. The method below hold
 long as three things do: agents work on disjoint files, a gate decides every merge, and
 an independent review reads every change after it lands.
 
+The article describes the first waves. Landing has moved on since: a pull request check (`pr`) and a merge
+queue batch gate (`gate`) replace the single strict-protection gate and the rebase loop below
+([23 merge queue](../hld/23-merge-queue.md), [AGENTS.md](../../AGENTS.md)).
+
 Sources: the merged pull requests, their bodies and handoffs, and the
 [dev agent feedback](../history/README.md).
 

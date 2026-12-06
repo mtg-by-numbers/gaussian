@@ -8,9 +8,8 @@ byte stack of **frames**. This article shows why, and what it buys.
 
 Sources: [04-control-stack.md](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/04-control-stack.md)
 (**04**) and D7 in [00-decisions](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/00-decisions.md).
-Built so far: the control stack, `step`, `apply` and `legal` (#218); `Turn`,
-`Step`, `Priority` and `Choose` (#224); `act` and the `Replace` frame are the PR
-after this pin.
+All of it is built on main: the control stack, `step`, `apply` and `legal`, `act` and the
+`Replace` frame; frame sizes below are the layout files at 1f5d0c29c, which have grown since the article's pin.
 
 ## Where a suspended procedure lives
 
@@ -37,37 +36,37 @@ Sizes are multiples of 8, so inline `ObjRef`, u32 and u64 fields stay aligned.
 Header fields from [`04-frame-header.toml`](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/layouts/04-frame-header.toml);
 `below` links to the frame underneath.
 
-Every fixed frame is 16 to 80 bytes at four seats.
+Fixed frames run from 8 to 104 bytes at four seats (measured at 1f5d0c29c).
 
 <details>
 <summary>Full numbers: frame bytes at four seats, 10 rows</summary>
 
 | Frame | Bytes |
 |---|---:|
+| `TriggerOrder` | 8 |
 | `Priority` | 16 |
 | `Turn` | 16 |
 | `Step` | 16 |
-| `Choose` | 24 |
+| `Choose` | 104 |
 | `CombatDmg` | 24 |
 | `Attackers` | 32 |
-| `Resolve` | 48 |
+| `Resolve` | 56 |
 | `Cast` | 64 |
 | `Game` | 80 |
-| `TrigOrder` | 80 |
 
 </details>
 
 | Frame | Payload | 4 seats | Poses decisions |
 |---|---|---:|---|
-| `Sba` | one slot bitset per object SBA check (23), 6 seat masks (D21) | 1,496 | no (pushes `Choose`) |
+| `Sba` | one slot bitset per object SBA check (24), 6 seat masks (D21) | 1,944 | no (pushes `Choose`) |
 | `Replace` | applied and candidate sets, decider, cursors, staged batch | 56 + 16 per event | no (pushes `Choose`) |
-| `Resolve` | object, routine, 8 registers; pc is the op index | 48 | no (pushes `Choose`) |
+| `Resolve` | object, routine, 8 registers; pc is the op index | 56 | no (pushes `Choose`) |
 | `Priority` | pass counter, live seats, reserved `team_passed` mask | 16 | yes |
-| `Choose` | choice kind, seat, min, max, filter, destination frame and register | 24 | yes |
+| `Choose` | choice kind, seat, min, max, filter, destination frame and register, a pick set | 104 | yes |
 
 Source: 04's frame table ([Data](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/04-control-stack.md#data)).
-`Sba` (1,496 B) and `Replace` are far larger. A 16-byte
-`Priority` frame and a 1,496-byte `Sba` frame share one buffer with no slack.
+`Sba` (1,944 B) and `Replace` are far larger. A 16-byte
+`Priority` frame and a 1,944-byte `Sba` frame share one buffer with no slack.
 
 ## The frame state machine
 
@@ -139,8 +138,8 @@ checks one by one.
 </details>
 
 Nothing in `Scratch` survives a decision (D2). Everything that must is store
-bytes, so the control stack's capacity is fixed at build: 6 bytes per slot, about
-3 KB at four seats, and a frame past it is a capacity stall. Frame writes are
+bytes, so the control stack's capacity is fixed at build: 6 bytes per slot, 3,840 B
+at four seats, and a frame past it is a capacity stall. Frame writes are
 events (`FramePush`, `FramePop`, `FrameSet`, `SetDecision`) journalled by `Full`
 only; an undo mark restores the control header instead (D6, D17).
 
@@ -149,4 +148,4 @@ only; an undo mark restores the control header instead (D6, D17).
 When competing replacement effects need a player's order (CR 616.1), the whole
 staged batch moves into a variable-size `Replace` frame and the op restarts at its
 pc once the choice is made. At four seats, an SBA pass with a choice leaves room
-for 86 staged events (01, amendments).
+for 106 staged events (04, staged-batch capacity; measured at 1f5d0c29c).
