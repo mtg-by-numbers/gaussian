@@ -2104,7 +2104,7 @@ card-data tests are the ones still to migrate.
 | a filter's DNF exceeds 4 clauses | none | shared atoms stay in the signature, the rest goes residual (slower, still correct) |
 | an object carries more than 8 subtypes | 205.3 | a face with more than four refuses its card at compile (`engine:subtypes past four`); a layer-4 change past the entry's eight cells is a capacity stall, counted (#1994) |
 | a keyword has no contract row | 702 | refuse the card, kind `keyword` |
-| a trigger reads its event group on an event with no object subject (damage, draw, life, step, manifest dread, ring) | none | refuse, `engine:event group without a batch of objects` |
+| a trigger reads its event group on an event with no object subject (draw, life, step, manifest dread, ring), or on a batch of damage or damage grouped by its sources | none | refuse, `engine:event group without a batch of objects` |
 | a keyword grant whose keyword has no signature bit (trample over planeswalkers, equip, fortify, enchant, morph, disguise) | none | refuse, `engine:keyword bit`: the grant would do nothing |
 
 </details>
