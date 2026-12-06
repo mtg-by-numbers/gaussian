@@ -51,8 +51,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::EffectsNotApplied,
-        &["110.3"],
-        &["a-nontoken-permanents-characteristics-are-printed-then-modified"],
+        &["110.3", "112.3"],
+        &[
+            "a-nontoken-permanents-characteristics-are-printed-then-modified",
+            "a-noncopy-spell-reads-its-printed-characteristics-as-modified",
+        ],
     ),
 ];
 

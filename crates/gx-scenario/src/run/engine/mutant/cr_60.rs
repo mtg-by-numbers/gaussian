@@ -58,7 +58,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::TargetedManaAbility, &["605.5", "605.5a"]),
     (M::SpellCostDropped, &["601.2", "601.2e"]),
     (M::CastRestrictionDropped, &["601.3"]),
-    (M::LoyaltyCostDropped, &["209.2", "606.2", "606.4"]),
+    (M::LoyaltyCostDropped, &["209.2", "606.2", "606.4", "107.7"]),
     (M::LoyaltyRestrictionsDropped, &["306.5d", "606.3", "113.5"]),
     (M::LoyaltyNegativeFree, &["606.6"]),
     (M::OncePerTurnDropped, &["602.5b"]),

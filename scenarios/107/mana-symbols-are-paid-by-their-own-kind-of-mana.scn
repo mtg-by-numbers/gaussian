@@ -1,0 +1,40 @@
+# The mana symbols name what pays them (CR 107.4): a coloured symbol takes
+# mana of its colour, a numerical symbol takes mana of any type, and {C}
+# takes colourless mana only. From red, green and green, a {1}{R}{G} spell is
+# castable, a {R}{R} spell is not (a second red is missing) and a {1}{R}{C}
+# spell is not (no colourless unit).
+scenario mana-symbols-are-paid-by-their-own-kind-of-mana
+cites 107.4
+source cr-rule 107.4
+seats 2
+format duel
+tag mana cast
+def "Mixed Bolt" instant cost {1}{R}{G} target player does "LOSE_LIFE r0, #1; RET"
+def "Twin Bolt" instant cost {R}{R} target player does "LOSE_LIFE r0, #1; RET"
+def "Grey Bolt" instant cost {1}{R}{C} target player does "LOSE_LIFE r0, #1; RET"
+
+[setup]
+card p1 hand "Mixed Bolt" as @mixed
+card p1 hand "Twin Bolt" as @twin
+card p1 hand "Grey Bolt" as @grey
+mana p1 {R}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op SET_LIFE p1 20
+
+[expect]
+castable @mixed
+not-castable @twin
+not-castable @grey
+pool p1 3
+
+[actions]
+p1 cast @mixed target p2
+
+[expect]
+zone @mixed stack
+pool p1 0

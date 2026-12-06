@@ -69,7 +69,7 @@ group! {
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::CastLeavesNoStack, &["601.2a", "405.1"]),
-    (M::PermanentSpellLost, &["608.3", "110.4b"]),
+    (M::PermanentSpellLost, &["608.3", "110.4b", "110.4"]),
     (M::DamageStepWithoutPriority, &["510.3"]),
     (M::NoAttackersNoSkip, &["508.8"]),
     (M::DrewEmptyIgnored, &["704.5b"]),

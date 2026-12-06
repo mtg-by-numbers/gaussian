@@ -1,0 +1,44 @@
+# A loyalty symbol in a planeswalker ability's cost is [+N] putting N loyalty
+# counters on it, [-N] removing N, and [0] putting zero (CR 107.7). Each cost
+# is paid as the ability is activated, before it resolves.
+scenario a-loyalty-symbol-adds-removes-or-leaves-loyalty-counters
+cites 107.7
+source cr-rule 107.7
+seats 2
+format duel
+tag activate loyalty
+def "Dusk Seer" planeswalker loyalty-ability +2 "GAIN_LIFE ctx.controller, #1; RET" loyalty-ability 0 "GAIN_LIFE ctx.controller, #1; RET" loyalty-ability -2 "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Dusk Seer" as @plus counter loyalty 3
+card p1 battlefield "Dusk Seer" as @zero counter loyalty 3
+card p1 battlefield "Dusk Seer" as @minus counter loyalty 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @plus ability 0
+
+[expect]
+counter @plus loyalty 5
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p1 activate @zero ability 1
+
+[expect]
+counter @zero loyalty 3
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p1 activate @minus ability 2
+
+[expect]
+counter @minus loyalty 1
+count p1 stack 1
