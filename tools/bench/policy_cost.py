@@ -53,6 +53,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import profiles as P  # noqa: E402
 import run as R  # noqa: E402
 
+sys.path.insert(0, os.path.join(R.ROOT, "tools", "lib"))
+from jobs import job_budget  # noqa: E402
+
 ROOT = R.ROOT
 BIN = os.path.join(ROOT, "target", "fast", "examples", "policy_cost")
 DEFAULT_OUT = os.path.join(ROOT, "target", "policy-cost", "policy-cost.json")
@@ -404,7 +407,7 @@ def build_binary():
     cargo_bin = os.path.join(os.path.expanduser("~"), ".cargo", "bin")
     if os.path.isdir(cargo_bin):
         env["PATH"] = cargo_bin + os.pathsep + env.get("PATH", "")
-    env.setdefault("CARGO_BUILD_JOBS", "8")
+    env["CARGO_BUILD_JOBS"] = job_budget(env)
     cmd = ["nice", "-n", "19", "cargo", "build", "--profile", "fast", "-q", "-p", "gx-bench", "--example", "policy_cost"]
     p = subprocess.run(cmd, cwd=ROOT, env=env)
     if p.returncode != 0:
