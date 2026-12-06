@@ -128,7 +128,8 @@ pub fn resolve_runfile_dir(runfile: &Path, runfiles_dir: &Path) -> Option<PathBu
 /// else `GX_ORACLE_RUNFILE` resolved under `TEST_SRCDIR` (or `RUNFILES_DIR`),
 /// else the gitignored `.cards/oracle-grammar/` at the workspace root, if
 /// present. Panics when `GX_ORACLE_REQUIRE` is set to anything but empty or `0`
-/// and no release is found.
+/// and no release is found, and when a release is linked (see
+/// [`linked_but_unreadable`]) but cannot be read.
 pub fn default_dir() -> Option<PathBuf> {
     let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let dir = env_dir(std::env::var_os(DIR_ENV));
@@ -180,11 +181,25 @@ pub fn locate(env: Env<'_>) -> Option<PathBuf> {
         return Some(d);
     }
     assert!(
+        !linked_but_unreadable(&env, &d),
+        "a release is linked at {} but it has no readable manifest.json (a broken link, or the wrong directory): {ABSENT}",
+        d.display()
+    );
+    assert!(
         !env.require,
         "{REQUIRE_ENV} is set to anything but empty or 0 and no release at {}: {ABSENT}",
         d.display()
     );
     None
+}
+
+/// Whether `d` (found without a `manifest.json`) is a release the developer
+/// pointed at, so its absence is an error and not an opt-out: something sits
+/// at `d` (a directory, a file or a dangling link) and it came from
+/// `GX_ORACLE_DIR` or the workspace link, not a runfile. A `GX_ORACLE_DIR`
+/// naming nothing at all, and no link, stay a skip.
+pub fn linked_but_unreadable(env: &Env<'_>, d: &Path) -> bool {
+    (env.dir.is_some() || env.runfile.is_none()) && d.symlink_metadata().is_ok()
 }
 
 /// Directory for derived caches (`lowered-*.jsonl`, `lowered-*.idx`,
