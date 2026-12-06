@@ -8,6 +8,8 @@
 //! own-zone cards than one batch holds (split, `TailOwed` set then cleared).
 //! Every engine call runs armed with zero allocations.
 
+gx_alloc::install!();
+
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_state::event::emit::{RECORD_WORDS, ce_flag, dur, record_to_words};
