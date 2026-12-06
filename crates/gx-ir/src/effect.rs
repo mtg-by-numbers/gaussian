@@ -629,6 +629,18 @@ pub enum Effect {
     /// graveyard. A permanent gone from the battlefield explores by its last
     /// known information (CR 701.44c).
     Explore(ObjRef),
+    // RS-701-47 (rules sub-orch run 37, IR 219)
+    /// The second half of amass (CR 701.47a): its controller chooses an Army
+    /// creature they control, puts `n` +1/+1 counters on it, and it becomes
+    /// a `subtype` in addition to its other types (indefinitely). The first
+    /// half, "if you don't control an Army creature, create a 0/0 black
+    /// [subtype] Army creature token", is an [`Effect::If`] before it.
+    Amass {
+        /// The creature type the Army becomes ("amass Orcs": `Orc`).
+        subtype: String,
+        /// How many +1/+1 counters.
+        n: Value,
+    },
 }
 
 /// An ability's announced targets and its effects in order.

@@ -183,7 +183,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ConniveCountsLand, &["701.50", "701.50a"]),
     (M::ExertUntapsAnyway, &["701.43", "701.43a"]),
     (M::CyclingHandIgnored, &["702.29a"]),
-    (M::AmassNoCounters, &["701.47", "701.47a"]),
     (M::EchoAskedNotRecorded, &["702.30", "702.30a"]),
 ];
 
@@ -211,6 +210,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ProliferateSkipsPlayers,
         &["701.34a"],
         &["proliferate-chooses-any-number-at-once"],
+    ),
+    // The hook rewrites only a hand-written amass routine; a real amass
+    // card's routine is compiled (`cr_compile_r8` `AmassCountersDropped`).
+    (
+        M::AmassNoCounters,
+        &["701.47", "701.47a"],
+        &[
+            "amass-creates-an-army-then-adds-counters",
+            "amass-adds-to-an-army-you-already-control",
+            "amass-chooses-among-armies-you-control",
+            "amass-ignores-an-opponents-army",
+        ],
     ),
     (
         M::AmassAlwaysCreates,

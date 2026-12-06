@@ -3,7 +3,7 @@
 //! `ce::head::special::DYNAMIC`): a dynamic condition may read a store facet
 //! `ce`'s stamp does not (`TAPPED` for `SOURCE_UNTAPPED`, `COMBAT` for
 //! `SOURCE_ATTACKING`, seat `TURN` for `DURING_YOUR_TURN`, seat `LIFE` for `LIFE_AT_LEAST`, and seat `LIFE` plus
-//! the seat facts for `LIFE_OVER_START`).
+//! the seat facts for `LIFE_OVER_START`; `YARD_AT_LEAST` reads slot zones and types, as `CONTROLS_AT_LEAST` does).
 //! The fresh mask carries [`DYN`] only when the last `ce`
 //! build actually saw a live-zone dynamic static, and [`dirty`] maps the
 //! recorded condition codes to the store facets they read so `pull` still
@@ -77,6 +77,9 @@ pub(super) const fn reads(codes: u16) -> Reads {
     }
     if codes & dyn_code::CONTROLS_AT_LEAST != 0 {
         r.slot |= facet::ZONE | facet::CONTROLLER | facet::PHASING | facet::CHARS_BASE | facet::CE;
+    }
+    if codes & dyn_code::YARD_AT_LEAST != 0 {
+        r.slot |= facet::ZONE | facet::INCARNATION | facet::CHARS_BASE | facet::CONTROLLER;
     }
     if codes & dyn_code::LIFE_AT_LEAST != 0 {
         r.seat |= facet::LIFE;

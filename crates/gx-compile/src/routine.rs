@@ -551,7 +551,8 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::TapAnyNumber { .. }
         | Effect::ReturnAfter { .. }
         | Effect::ChooseCreatureType
-        | Effect::Explore(_) => seam::line(e, c, t)?,
+        | Effect::Explore(_)
+        | Effect::Amass { .. } => seam::line(e, c, t)?,
         // M1P-0b (seam M1P): each lane builds its own; refused by name until it does.
         Effect::AddCombatAfterThis | Effect::PutAttacking { .. } => m1p::combat::line(e, t)?,
         Effect::Fight { .. } | Effect::LoseGame(_) | Effect::ModesUnchosen { .. } => {

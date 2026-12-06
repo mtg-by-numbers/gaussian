@@ -1,0 +1,39 @@
+# A static applies only while its condition holds (CR 611.3a): a real creature
+# (Oracle id 8e3f4987-6f31-4bc5-8bcd-6adb0440ee7c, a 1/2) gets +1/+0 and has
+# haste "as long as there are two or more instant and/or sorcery cards in your
+# graveyard". Cards of other types in that graveyard do not count; a second
+# instant card put there turns the bonus and the keyword on.
+scenario a-graveyard-count-counts-only-its-card-types
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag static layers oracle
+def "Yard Runner" oracle 8e3f4987-6f31-4bc5-8bcd-6adb0440ee7c
+def "Filler Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Spark Jab" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Yard Runner" as @runner
+card p1 graveyard "Spark Jab"
+card p1 graveyard "Filler Bear" x 3
+card p1 hand "Spark Jab" as @jab
+card p1 library "Filler Bear" x 5
+card p2 library "Filler Bear" x 5
+turn p1 main1
+priority p1
+
+# One instant and three creature cards: off.
+[expect]
+power @runner 1
+toughness @runner 2
+not-keyword @runner haste
+
+# A second instant card in the graveyard: on.
+[actions]
+p1 op MOVE @jab graveyard
+
+[expect]
+power @runner 2
+toughness @runner 2
+has-keyword @runner haste

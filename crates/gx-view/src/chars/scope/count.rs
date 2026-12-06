@@ -127,6 +127,36 @@ impl Walk<'_, '_> {
         })
     }
 
+    /// Whether the `YARD_AT_LEAST` condition of entry `e` holds for its
+    /// controller `ctl`: at least `n` cards of the condition's type mask (`0`:
+    /// any card) in `ctl`'s own graveyard ("your graveyard", CR 611.3a,
+    /// 404.1), counted over the graveyard segments as the walk stands. A
+    /// source slot that is gone holds nothing.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn yard_holds(&self, e: &CeEntry, ctl: u8) -> bool {
+        let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
+            return false;
+        };
+        let face = crate::chars::printed_face(self.prog, slot.card, slot.face);
+        let (mask, n) = self
+            .prog
+            .static_cond_arg(slot.card, face, (e.reserve >> 8) as u8);
+        // Engine points: every seat's graveyard counts, not only the
+        // controller's own (CR 404.1); a card of any type counts (CR 205.2a).
+        let rel = if gx_state::mutant::on("static-yard-count-any-owner") {
+            0
+        } else {
+            1
+        };
+        let mask = if gx_state::mutant::on("static-yard-count-any-type") {
+            0
+        } else {
+            mask
+        };
+        self.count_yards(mask, rel, ctl, 0) >= i32::from(n)
+    }
+
     /// [`Self::count_yards`] with `pass` deciding each typed candidate.
     fn count_yards_if(
         &self,
