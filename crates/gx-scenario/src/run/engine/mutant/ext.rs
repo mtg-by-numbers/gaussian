@@ -6,9 +6,9 @@
 //! [`Hooks`](super::hooks::Hooks) method and otherwise answers the default.
 //! Lanes never edit this file.
 
-use super::hooks::Hooks;
+use super::hooks::{FaceCtx, Hooks};
 use super::{Before, Mutation};
-use crate::dsl::{Action, Def};
+use crate::dsl::Action;
 use crate::run::Refusal;
 use crate::run::engine::verbs::Kind;
 use crate::run::engine::{Game, Layout};
@@ -62,11 +62,11 @@ macro_rules! ext_groups {
             /// A card-table row's face and timing as the active group reads them.
             pub(in crate::run::engine) fn ext_row(
                 self,
-                d: &Def,
+                ctx: &FaceCtx<'_>,
                 face: &mut Face,
                 timing: &mut Timing,
             ) {
-                ext_match!(self, Mutation { $($var),* }, (), |h| h.row(d, face, timing))
+                ext_match!(self, Mutation { $($var),* }, (), |h| h.row(ctx, face, timing))
             }
 
             /// A routine's assembly text as the active group reads it.

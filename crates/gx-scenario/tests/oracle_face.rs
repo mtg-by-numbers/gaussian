@@ -6,7 +6,8 @@
 gx_alloc::install!();
 
 use gx_scenario::dsl;
-use gx_scenario::ledger::Pin;
+use gx_scenario::ledger::{self, Pin};
+use gx_scenario::run::engine::Mutation;
 use gx_scenario::run::{self, CoreEngine, Outcome};
 
 /// A vanilla 7/6 creature of the release (no abilities, one type).
@@ -26,9 +27,13 @@ fn scn(defs: &str, expect: &str) -> String {
     )
 }
 
-fn outcome(text: &str) -> Outcome {
+fn outcome_with(text: &str, mutation: Mutation) -> Outcome {
     let sc = dsl::parse(text).unwrap_or_else(|p| panic!("parse: {p:?}"));
-    run::run(&sc, &pin(), &mut CoreEngine::new())
+    run::run(&sc, &pin(), &mut CoreEngine::mutant(mutation))
+}
+
+fn outcome(text: &str) -> Outcome {
+    outcome_with(text, Mutation::None)
 }
 
 /// Whether the release is here; else prints why the caller returns.
@@ -144,4 +149,49 @@ fn missing_release_child() {
         ("require", Outcome::Fail(_)) => {}
         (m, o) => panic!("{m}: {o:?}"),
     }
+}
+
+/// Face mutants run in the shared face build and are killed by real-card
+/// scenarios, including `Hooks::row` mutants that previously read `dsl::Def`
+/// (`FaceSizeDropped`, `VehicleSizeZero`) and `cr_2_3::face` mutants
+/// (`PowerOffByOne`, `NoCreatureTypes`).
+#[test]
+fn face_mutants_fire_and_are_killed_on_real_cards() {
+    if !have_release() {
+        return;
+    }
+    let defs = format!("def \"Plain Bear\" oracle {PLAIN}");
+    let text = scn(&defs, "has-type @b creature\npower @b 7\ntoughness @b 6");
+    assert_eq!(outcome(&text), Outcome::Pass);
+    for m in [
+        Mutation::FaceSizeDropped,
+        Mutation::PowerOffByOne,
+        Mutation::NoCreatureTypes,
+    ] {
+        assert!(
+            matches!(outcome_with(&text, m), Outcome::Fail(_)),
+            "face mutant {m:?} should fail on real card"
+        );
+    }
+
+    // `VehicleSizeZero` (Hooks::row using FaceCtx::is_vehicle) is killed by a
+    // real-card Vehicle scenario that has no DSL defs.
+    let root = ledger::root().expect("repo root");
+    let path = root
+        .join("scenarios")
+        .join("702/a-real-vehicle-crewed-is-a-noncreature-next-turn.scn");
+    let vpin = Pin::parse("702.122\n");
+    let clean = run::run_file(&root, &path, &vpin, &mut CoreEngine::new());
+    assert_eq!(clean.outcome, Outcome::Pass);
+    let killed = run::run_file(
+        &root,
+        &path,
+        &vpin,
+        &mut CoreEngine::mutant(Mutation::VehicleSizeZero),
+    );
+    assert!(
+        matches!(killed.outcome, Outcome::Fail(_)),
+        "VehicleSizeZero must fire on real Vehicle face and fail the scenario: {:?}",
+        killed.outcome
+    );
 }

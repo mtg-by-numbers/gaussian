@@ -21,7 +21,6 @@
 use super::super::{Game, Layout};
 use super::hooks::Hooks;
 use super::Before;
-use crate::dsl::Def;
 use crate::run::Refusal;
 use gx_prog::spell::Timing;
 use gx_prog::subtype_kinds::ty;
@@ -108,8 +107,8 @@ impl Hooks for M {
     /// `BattleAttacks`: a card that is a creature and a battle loses the
     /// battle type, so the enter paths' battle guard no longer sees it
     /// (CR 506.3f, 506.3g broken).
-    fn row(self, d: &Def, face: &mut Face, _timing: &mut Timing) {
-        if self == M::BattleAttacks && d.types & ty::BATTLE != 0 {
+    fn row(self, _ctx: &super::hooks::FaceCtx<'_>, face: &mut Face, _timing: &mut Timing) {
+        if self == M::BattleAttacks && face.types & ty::BATTLE != 0 {
             face.types &= !ty::BATTLE;
         }
     }

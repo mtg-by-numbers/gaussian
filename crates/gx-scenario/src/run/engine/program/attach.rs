@@ -132,15 +132,15 @@ pub(super) fn abilities(
     Ok(())
 }
 
-/// The face's attachment kind as the mutation reads it. An Aura's enchant
+/// The face's unmutated attachment kind (`face::mutate` applies
+/// `AuraNotAura` and `EquipmentAsAura` afterwards). An Aura's enchant
 /// restriction is its target's card types (CR 303.4a).
-pub(super) fn face(face: &mut Face, a: &AttachWords, targets: &[Target], mutation: Mutation) {
+pub(super) fn face(face: &mut Face, a: &AttachWords, targets: &[Target]) {
     use gx_view::ce::part::attach;
-    face.attach = match (a.kind, mutation) {
-        (1, Mutation::AuraNotAura) => attach::NONE,
-        (2, Mutation::EquipmentAsAura) | (1, _) => attach::AURA,
-        (2, _) => attach::EQUIPMENT,
-        (3, _) => attach::FORTIFICATION,
+    face.attach = match a.kind {
+        1 => attach::AURA,
+        2 => attach::EQUIPMENT,
+        3 => attach::FORTIFICATION,
         _ => attach::NONE,
     };
     face.enchant = targets.first().map_or(0, |t| t.types);

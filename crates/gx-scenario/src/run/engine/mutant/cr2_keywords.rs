@@ -613,7 +613,7 @@ impl Hooks for M {
         Ok(())
     }
 
-    fn row(self, _d: &crate::dsl::Def, face: &mut Face, _timing: &mut Timing) {
+    fn row(self, _ctx: &super::hooks::FaceCtx<'_>, face: &mut Face, _timing: &mut Timing) {
         if self == M::AuraAttachesAnywhere && face.attach == attach::AURA {
             face.enchant = 0;
         }
