@@ -67,6 +67,7 @@ fn part_of(e: EffectPart, routine: u16) -> Part {
         ),
     };
     Part {
+        ext: 0,
         layer,
         op,
         arg,

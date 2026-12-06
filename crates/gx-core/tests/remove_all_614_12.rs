@@ -216,6 +216,7 @@ impl Program for Book {
 
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
         let mk = |l: u8, op: CeOp, arg: u64, types_any: u16, ctl: Rel| Part {
+            ext: 0,
             layer: l,
             op,
             arg,

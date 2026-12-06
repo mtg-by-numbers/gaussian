@@ -158,6 +158,7 @@ impl Program for ModeTaxBook {
             layer: layer::RULES,
             op: PartOp::Rule,
             arg: u64::from(arg >> ch_flag::RULE_SHIFT),
+            ext: 0,
             p: 0,
             t: 0,
             from_regs: false,

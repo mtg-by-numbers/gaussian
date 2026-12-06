@@ -44,6 +44,7 @@ const R_RECORD: u16 = 34; // a resolved grant of R_TRIG to one object
 
 const fn grant_of(routine: u64, filter: Filter) -> Part {
     Part {
+        ext: 0,
         layer: layer::L6,
         op: Op::GrantTrigger,
         arg: routine,
@@ -57,6 +58,7 @@ const fn grant_of(routine: u64, filter: Filter) -> Part {
 
 const fn hush(filter: Filter) -> Part {
     Part {
+        ext: 0,
         layer: layer::L6,
         op: Op::RemoveAll,
         arg: 0,

@@ -16,6 +16,7 @@ use gx_view::ce::part::{Face, Part, Static, zone_bit};
 pub(super) fn control_part(m: Mutation) -> Part {
     use gx_view::ce::part::Filter;
     Part {
+        ext: 0,
         layer: gx_view::ce::part::layer::L2,
         op: gx_view::ce::part::Op::Control,
         arg: Part::EFFECT_CONTROLLER,

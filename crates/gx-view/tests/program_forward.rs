@@ -271,6 +271,7 @@ const SAMPLE_PICK: gx_prog::spell::ModePick = gx_prog::spell::ModePick {
     surcharge: [0, 0, 0, 0, 1, 0, 0, 0],
 };
 const SAMPLE_PART: Part = Part {
+    ext: 0,
     layer: layer::L7C,
     op: Op::ModPt,
     arg: 0,

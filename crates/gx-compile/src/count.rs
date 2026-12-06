@@ -34,55 +34,11 @@ use gx_ir::arith::Expr;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::value::Value;
 
-/// Bit 18: count the cards in the ability controller's hand
-/// (`gx_view::ce::part::COUNT_HAND`).
-pub const COUNT_HAND: u64 = 1 << 18;
-
-/// Bit 19: count cards in graveyards instead of battlefield permanents
-/// (`gx_view::ce::part::COUNT_YARD`, CR 404.1).
-pub const COUNT_YARD: u64 = 1 << 19;
-
-/// Bit 20: count battlefield permanents and also graveyard cards
-/// (`gx_view::ce::part::COUNT_PLUS_YARD`, CR 107.1a).
-pub const COUNT_PLUS_YARD: u64 = 1 << 20;
-
-/// Bit 21: the greatest mana value among the effect controller's commanders
-/// in whatever zone they are (`gx_view::ce::part::COUNT_CMDR_MV`, CR 202.3, 903.3, 903.3e),
-/// read as a layer-7c pump.
-pub const COUNT_CMDR_MV: u64 = 1 << 21;
-
-/// Bits 16..18: the counted objects are the effect controller's (CR 109.5).
-pub const REL_YOU: u64 = 1 << 16;
-
-/// Bits 16..18: the counted objects are an opponent's.
-pub const REL_OPPONENT: u64 = 2 << 16;
-
-/// Bits 16..18 under [`COUNT_HAND`]: whose hand is counted. 0 is the effect
-/// controller's, as every hand count before it was; this bit is the hand of
-/// the controller of the object the source is attached to (CR 301.5f, 303.4m,
-/// "the number of cards in its controller's hand"). The bits carry no other
-/// meaning under [`COUNT_HAND`].
-pub const COUNT_HAND_HOST: u64 = 1 << 16;
-
-/// Bit 23: the counted objects are untapped (CR 110.5, "each untapped
-/// permanent your opponents control").
-pub const COUNT_UNTAPPED: u64 = 1 << 23;
-
-/// Bit 24: the count excludes the effect's source ("each other creature";
-/// CR 611.3a, 109.2).
-pub const COUNT_OTHER_SOURCE: u64 = 1 << 24;
-
-/// Bit 25: the count excludes the object the source is attached to
-/// ("each other creature you control" on an Aura; CR 301.5f, 303.4m).
-pub const COUNT_OTHER_ATTACHED: u64 = 1 << 25;
-
-/// Bits 26..32: a keyword bit index + 1 the counted objects must have, 0
-/// none (CR 702, "each creature you control with flying").
-pub const COUNT_KEYWORD_SHIFT: u32 = 26;
-
-/// Bits 48..64: card types the counted object must have none of, 0 none
-/// (CR 205.2, "each noncreature, nonland card").
-pub const COUNT_TYPES_NOT_SHIFT: u32 = 48;
+pub use gx_prog::count::{
+    COUNT_CMDR_MV, COUNT_HAND, COUNT_HAND_HOST, COUNT_KEYWORD_SHIFT, COUNT_OTHER_ATTACHED,
+    COUNT_OTHER_SOURCE, COUNT_PLUS_YARD, COUNT_TYPES_NOT_SHIFT, COUNT_UNTAPPED, COUNT_YARD,
+    REL_OPPONENT, REL_YOU,
+};
 
 /// The `COUNT_OTHER_*` code of a count that excludes the object the source is
 /// attached to, in [`ZoneCount::other`].

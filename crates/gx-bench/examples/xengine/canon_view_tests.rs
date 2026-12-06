@@ -618,6 +618,7 @@ fn view_at_propagates_chars_derive_error() {
                 layer: layer::L3,
                 op: Op::Control,
                 arg: 0,
+                ext: 0,
                 p: 0,
                 t: 0,
                 from_regs: false,

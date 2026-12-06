@@ -60,6 +60,7 @@ fn split(v: &Value) -> Result<(i16, &Value), Refusal> {
 
 fn operand(x: &Value, st: &Subtypes) -> Result<Operand, Refusal> {
     let read = |kind, prop, reg, arg| Operand {
+        ext: 0,
         kind,
         prop,
         reg,
@@ -97,6 +98,7 @@ fn most(p: Prop, set: &ObjSet, st: &Subtypes) -> Result<Operand, Refusal> {
         return Err(NUMBER.into());
     }
     Ok(Operand {
+        ext: 0,
         kind: kind::MOST,
         prop: prop_atom(p)?,
         reg: 0,

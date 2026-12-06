@@ -94,6 +94,7 @@ impl Program for CountingProg {
         self.part_calls.set(self.part_calls.get() + 1);
         match (routine, part) {
             (NON_RING_ROUTINE, 0) => Some(Part {
+                ext: 0,
                 layer: layer::L6,
                 op: Op::AddKeywords,
                 arg: 0,
@@ -104,6 +105,7 @@ impl Program for CountingProg {
                 filter: Filter::SELF,
             }),
             (RING_ROUTINE, 0) => Some(Part {
+                ext: 0,
                 layer: layer::L4,
                 op: Op::AddTypes,
                 arg: u64::from(LEGENDARY_SUPERTYPE) << 16,
@@ -114,6 +116,7 @@ impl Program for CountingProg {
                 filter: Filter::SELF,
             }),
             (RING_ROUTINE, 1) => Some(Part {
+                ext: 0,
                 layer: layer::RULES,
                 op: Op::Rule,
                 arg: 0,

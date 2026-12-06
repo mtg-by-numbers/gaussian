@@ -83,6 +83,7 @@ impl Program for Prog {
             return None;
         }
         let mk = |arg: u64, from_regs: bool, filter: Filter| Part {
+            ext: 0,
             layer: layer::L2,
             op: Op::Control,
             arg,

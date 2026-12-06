@@ -144,6 +144,7 @@ const fn of_type(types_any: u16) -> Filter {
 
 const fn l4(op: Op, arg: u64, filter: Filter) -> Part {
     Part {
+        ext: 0,
         layer: layer::L4,
         op,
         arg,
@@ -287,6 +288,7 @@ impl Program for Prog {
             29 => {
                 return Some(match i {
                     0 => Part {
+                        ext: 0,
                         layer: layer::L2,
                         op: Op::Control,
                         arg: Part::EFFECT_CONTROLLER,

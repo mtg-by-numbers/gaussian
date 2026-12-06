@@ -46,6 +46,14 @@ const S_CDA_HAND: [Static; 1] = [Static {
     parts: 1,
     zones: zone_bit::ALL,
 }];
+const S_CDA_BASICS: [Static; 1] = [Static {
+    routine: 5,
+    parts: 1,
+    zones: zone_bit::ALL,
+}];
+
+/// The signature's supertype bit of "basic" (`02-signature.toml`).
+const BASIC: u8 = 1;
 
 /// Hand-built program:
 /// - card 1: 0/0 creature with CDA `Op::SetPtCount` counting lands you control with `SUB_WOODS`
@@ -55,19 +63,22 @@ const S_CDA_HAND: [Static; 1] = [Static {
 /// - card 5: 0/0 creature with CDA `Op::SetPtCount` counting any permanent with `SUB_WOODS`
 /// - card 6: enchantment adding `SUB_WOODS` to lands you control in layer 4
 /// - card 7: 0/0 creature with CDA `Op::SetPtCount` counting cards in your hand (`COUNT_HAND`)
+/// - card 8: a basic land
+/// - card 9: 0/0 creature with CDA `Op::SetPtCount` counting basic lands you control (`ext`)
 struct Prog;
 
 impl Program for Prog {
     fn face(&self, card: u16, _: u8) -> Face {
         Face {
             types: match card {
-                1 | 5 | 7 => CREATURE,
-                2..=4 => LAND,
+                1 | 5 | 7 | 9 => CREATURE,
+                2..=4 | 8 => LAND,
                 6 => ENCHANTMENT,
                 _ => 0,
             },
             power: 0,
             toughness: 0,
+            supertypes: if card == 8 { BASIC } else { 0 },
             ..Face::default()
         }
     }
@@ -88,6 +99,7 @@ impl Program for Prog {
             5 => &S_CDA_WOODS_ANY,
             6 => &S_ADD_WOODS,
             7 => &S_CDA_HAND,
+            9 => &S_CDA_BASICS,
             _ => &[],
         }
     }
@@ -98,6 +110,7 @@ impl Program for Prog {
         }
         Some(match routine {
             1 => Part {
+                ext: 0,
                 layer: layer::L7A,
                 op: Op::SetPtCount,
                 arg: u64::from(LAND) | (1 << 16) | (u64::from(SUB_WOODS) << 32),
@@ -108,6 +121,7 @@ impl Program for Prog {
                 filter: Filter::SELF,
             },
             2 => Part {
+                ext: 0,
                 layer: layer::L7A,
                 op: Op::SetPtCount,
                 arg: u64::from(SUB_WOODS) << 32,
@@ -118,6 +132,7 @@ impl Program for Prog {
                 filter: Filter::SELF,
             },
             3 => Part {
+                ext: 0,
                 layer: layer::L4,
                 op: Op::AddSubtypes,
                 arg: u64::from(SUB_WOODS),
@@ -132,9 +147,21 @@ impl Program for Prog {
                 },
             },
             4 => Part {
+                ext: 0,
                 layer: layer::L7A,
                 op: Op::SetPtCount,
                 arg: COUNT_HAND,
+                p: 1,
+                t: 1,
+                from_regs: false,
+                cda: true,
+                filter: Filter::SELF,
+            },
+            5 => Part {
+                ext: u16::from(BASIC),
+                layer: layer::L7A,
+                op: Op::SetPtCount,
+                arg: u64::from(LAND) | (1 << 16),
                 p: 1,
                 t: 1,
                 from_regs: false,
@@ -249,4 +276,27 @@ fn set_pt_count_hand_counts_controller_hand_only() {
     let v = d.view();
     assert_eq!(chars::power(&v, 0), Some(3));
     assert_eq!(chars::toughness(&v, 0), Some(3));
+}
+
+#[test]
+fn set_pt_count_ext_counts_only_objects_with_the_supertype() {
+    let (mut g, mut d, mut x) = game();
+    // Seat 0: the counter (slot 0), two basic lands (1, 2), one other land (3);
+    // seat 1: one basic land (4).
+    create(&mut g, &mut d, 0, 9, 0);
+    create(&mut g, &mut d, 1, 8, 0);
+    create(&mut g, &mut d, 2, 8, 0);
+    create(&mut g, &mut d, 3, 4, 0);
+    create(&mut g, &mut d, 4, 8, 1);
+
+    let _arm = gx_alloc::check::arm();
+    chars::pull(&*g, &mut *d, &Prog, &mut *x).expect("pull ext 1");
+    let v = d.view();
+    assert_eq!(chars::power(&v, 0), Some(2));
+    assert_eq!(chars::toughness(&v, 0), Some(2));
+
+    create(&mut g, &mut d, 5, 8, 0);
+    chars::pull(&*g, &mut *d, &Prog, &mut *x).expect("pull ext 2");
+    let v = d.view();
+    assert_eq!(chars::power(&v, 0), Some(3));
 }

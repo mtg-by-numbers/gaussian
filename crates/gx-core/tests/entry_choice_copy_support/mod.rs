@@ -237,6 +237,7 @@ impl Program for Book {
             _ => return None,
         };
         Some(Part {
+            ext: 0,
             layer: layer::L6,
             op: CeOp::RemoveAll,
             arg: 0,

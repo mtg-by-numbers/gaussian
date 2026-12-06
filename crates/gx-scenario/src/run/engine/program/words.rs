@@ -468,7 +468,7 @@ pub(super) fn ability_targets(
 
 /// A routine's constant pool: its `adds` words, then each `filter` encoded
 /// (`Filter::encode`) in a slot of `MAX_WORDS` words, zero-padded, so the
-/// first filter of a pool with no `adds` is `#0`, the next `#MAX_WORDS` (63), and no
+/// first filter of a pool with no `adds` is `#0`, the next `#MAX_WORDS` (65), and no
 /// mutation that shortens one filter moves a later one.
 pub(super) fn pool(
     adds: Vec<u32>,

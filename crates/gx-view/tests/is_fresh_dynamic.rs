@@ -48,6 +48,7 @@ fn face() -> Face {
 
 fn part(i: u8) -> Option<Part> {
     (i == 0).then_some(Part {
+        ext: 0,
         layer: layer::L7C,
         op: Op::ModPt,
         arg: 0,

@@ -254,6 +254,7 @@ pub(super) fn statics(
         parts.push((
             routine,
             Part {
+                ext: 0,
                 layer,
                 op,
                 arg,

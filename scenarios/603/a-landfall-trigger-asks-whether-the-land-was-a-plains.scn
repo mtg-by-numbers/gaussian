@@ -10,7 +10,7 @@ source cr-rule 608.2h
 seats 2
 format duel
 tag trigger flow
-def "Dawn Warden" creature 4/4 triggered enters from "land you-control" "LOAD r1, #0; FOR_EACH_OBJ r0, #0, #5; TEST r2, #63, r0; MAX r1, r1, r2; NEXT #1; JUMP_IF r1, #8; GAIN_LIFE ctx.controller, #1; RET; GAIN_LIFE ctx.controller, #3; RET" filter "event-group" filter "land subtype Plains"
+def "Dawn Warden" creature 4/4 triggered enters from "land you-control" "LOAD r1, #0; FOR_EACH_OBJ r0, #0, #5; TEST r2, #65, r0; MAX r1, r1, r2; NEXT #1; JUMP_IF r1, #8; GAIN_LIFE ctx.controller, #1; RET; GAIN_LIFE ctx.controller, #3; RET" filter "event-group" filter "land subtype Plains"
 def "Sunlit Flat" land subtype Plains
 def "Mossy Flat" land subtype Forest
 def "Shifting Flat" land static add-subtype Plains self

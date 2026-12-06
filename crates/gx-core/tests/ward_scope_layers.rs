@@ -171,6 +171,7 @@ impl Program for Book {
             attached: false,
         };
         let part = |layer, op, arg, p, ctl| Part {
+            ext: 0,
             layer,
             op,
             arg,

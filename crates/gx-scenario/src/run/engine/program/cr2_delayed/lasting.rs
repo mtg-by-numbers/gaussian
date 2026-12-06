@@ -60,6 +60,7 @@ pub(super) fn link(
             }
             .ok_or((i, "lasting: no routine".to_string()))?;
             let part = Part {
+                ext: 0,
                 layer: layer::L7C,
                 op: Op::ModPt,
                 arg: 0,

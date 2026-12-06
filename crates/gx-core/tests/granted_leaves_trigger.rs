@@ -120,6 +120,7 @@ impl Program for Book {
             _ => return None,
         };
         Some(Part {
+            ext: 0,
             layer: layer::L6,
             op: Op::GrantTrigger,
             arg: u64::from(arg),

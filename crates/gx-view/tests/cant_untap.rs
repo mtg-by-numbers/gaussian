@@ -44,6 +44,7 @@ impl Program for Book {
     }
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         (routine == 2 && i == 0).then_some(Part {
+            ext: 0,
             layer: layer::RULES,
             op: Op::Rule,
             arg: 1 << ch_flag::RULE_SPARE_SHIFT,

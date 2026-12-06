@@ -134,6 +134,7 @@ impl Program for Book {
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         let arg = gx_view::chars::kw::PROTECTION | u64::from(RED) << gx_view::chars::PROTECTION_ARG;
         (routine == 40 && i == 0).then_some(Part {
+            ext: 0,
             layer: layer::L6,
             op: Op::AddKeywords,
             arg,

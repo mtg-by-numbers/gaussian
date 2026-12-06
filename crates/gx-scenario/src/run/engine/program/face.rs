@@ -74,6 +74,7 @@ pub(super) fn landwalk_always(
             ..Static::default()
         },
         Part {
+            ext: 0,
             layer: layer::RULES,
             op: Op::Rule,
             arg: u64::from(ch_flag::CANT_BE_BLOCKED >> ch_flag::RULE_SHIFT),

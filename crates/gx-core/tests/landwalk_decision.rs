@@ -113,6 +113,7 @@ impl Program for Cards {
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
         if routine == REMOVE_ALL && part == 0 {
             Some(Part {
+                ext: 0,
                 layer: layer::L6,
                 op: Op::RemoveAll,
                 arg: 0,

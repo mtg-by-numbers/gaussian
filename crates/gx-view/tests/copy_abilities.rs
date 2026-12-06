@@ -43,6 +43,7 @@ impl Program for Prog {
     }
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         (routine == COPY && i == 0).then_some(Part {
+            ext: 0,
             layer: layer::L1A,
             op: Op::Copy,
             arg: 0,

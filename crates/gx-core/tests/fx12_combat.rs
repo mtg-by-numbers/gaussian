@@ -78,6 +78,7 @@ impl Program for Cards {
     }
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         (routine == 1 && i == 0).then_some(Part {
+            ext: 0,
             layer: layer::L4,
             op: Op::RemoveTypes,
             arg: 1 << 11,

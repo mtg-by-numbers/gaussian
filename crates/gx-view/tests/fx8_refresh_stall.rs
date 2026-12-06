@@ -73,6 +73,7 @@ impl Program for Prog {
             layer::L7A
         };
         Some(Part {
+            ext: 0,
             layer: l,
             op: Op::ModPt,
             arg: 0,

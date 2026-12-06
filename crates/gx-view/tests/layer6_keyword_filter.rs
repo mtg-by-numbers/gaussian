@@ -64,6 +64,7 @@ const ALL_CREATURES: Filter = Filter {
 
 const fn part(op: Op, arg: u64, filter: Filter) -> Part {
     Part {
+        ext: 0,
         layer: layer::L6,
         op,
         arg,

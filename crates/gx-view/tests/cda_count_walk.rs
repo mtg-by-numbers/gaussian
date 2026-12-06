@@ -101,6 +101,7 @@ impl Program for Prog {
         }
         Some(match routine {
             1 => Part {
+                ext: 0,
                 layer: layer::L7A,
                 op: Op::SetPtCount,
                 arg: u64::from(LAND) | (1 << 16) | (u64::from(SUB_WOODS) << 32),
@@ -111,6 +112,7 @@ impl Program for Prog {
                 filter: Filter::SELF,
             },
             2 => Part {
+                ext: 0,
                 layer: layer::L7A,
                 op: Op::SetPtCount,
                 arg: COUNT_HAND,
@@ -121,6 +123,7 @@ impl Program for Prog {
                 filter: Filter::SELF,
             },
             3 => Part {
+                ext: 0,
                 layer: layer::L2,
                 op: Op::Control,
                 arg: Part::EFFECT_CONTROLLER,
@@ -135,6 +138,7 @@ impl Program for Prog {
             },
             // A resolution effect's counted size (CR 611.2, 611.2c).
             4 => Part {
+                ext: 0,
                 layer: layer::L7A,
                 op: Op::SetPtCount,
                 arg: u64::from(LAND) | (1 << 16) | (u64::from(SUB_WOODS) << 32),

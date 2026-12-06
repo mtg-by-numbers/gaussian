@@ -87,6 +87,7 @@ impl Program for Prog {
             _ => return None,
         };
         Some(Part {
+            ext: 0,
             layer,
             op,
             arg,
@@ -299,6 +300,7 @@ fn a_count_gate_reads_layer4_types() {
         fn part(&self, routine: u16, i: u8) -> Option<Part> {
             if routine == 42 && i == 0 {
                 return Some(Part {
+                    ext: 0,
                     layer: layer::L4,
                     op: Op::AddTypes,
                     arg: u64::from(types::ARTIFACT),
@@ -484,6 +486,7 @@ fn controls_commander_reads_the_walked_controller() {
         fn part(&self, routine: u16, i: u8) -> Option<Part> {
             if routine == 43 && i == 0 {
                 return Some(Part {
+                    ext: 0,
                     layer: layer::L2,
                     op: Op::Control,
                     arg: Part::EFFECT_CONTROLLER,

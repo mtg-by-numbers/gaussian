@@ -53,6 +53,7 @@ const S9: [Static; 1] = st(9);
 
 const fn part(layer: u8, op: Op, arg: u64, p: i16, filter: Filter) -> Part {
     Part {
+        ext: 0,
         layer,
         op,
         arg,
@@ -172,6 +173,7 @@ impl Program for Prog {
                 ..part(layer::L7C, Op::ModPt, 0, 2, creatures(Rel::Any, false))
             },
             COPY => Part {
+                ext: 0,
                 layer: layer::L1A,
                 op: Op::Copy,
                 arg: 0,

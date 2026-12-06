@@ -55,6 +55,7 @@ const TWO: [Static; 1] = [Static {
 
 const fn part(layer: u8, op: Op, arg: u64, p: i16, filter: Filter) -> Part {
     Part {
+        ext: 0,
         layer,
         op,
         arg,

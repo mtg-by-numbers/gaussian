@@ -150,6 +150,7 @@ impl Program for Book {
         }
         match routine {
             RT_ANTHEM => Some(Part {
+                ext: 0,
                 layer: layer::L7C,
                 op: Op::ModPt,
                 arg: 0,
@@ -164,6 +165,7 @@ impl Program for Book {
                 },
             }),
             RT_STEAL => Some(Part {
+                ext: 0,
                 layer: layer::L2,
                 op: Op::Control,
                 arg: Part::EFFECT_CONTROLLER,

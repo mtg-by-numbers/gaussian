@@ -89,6 +89,7 @@ impl Program for Prog {
 
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         let mk = |op: Op, arg: u64| Part {
+            ext: 0,
             layer: layer::L4,
             op,
             arg,

@@ -5,8 +5,8 @@
 use super::{Filter, MAX_ATOMS, MAX_CLAUSES, MAX_OPERANDS, MAX_SUBS, Operand};
 
 /// Words of the longest encoded filter: a count word, nine per clause, two
-/// per atom, one per two subtype ids and three per operand ([`Filter::encode`]).
-pub const MAX_WORDS: usize = 1 + 9 * MAX_CLAUSES + 2 * MAX_ATOMS + MAX_SUBS / 2 + 3 * MAX_OPERANDS;
+/// per atom, one per two subtype ids and four per operand ([`Filter::encode`]).
+pub const MAX_WORDS: usize = 1 + 9 * MAX_CLAUSES + 2 * MAX_ATOMS + MAX_SUBS / 2 + 4 * MAX_OPERANDS;
 
 impl Filter {
     /// Words [`Filter::encode`] writes for this filter.
@@ -14,7 +14,7 @@ impl Filter {
         1 + 9 * self.n as usize
             + 2 * self.atoms_n as usize
             + (self.subs_n as usize).div_ceil(2)
-            + 3 * self.ops_n as usize
+            + 4 * self.ops_n as usize
     }
 
     /// Writes the filter into a routine's constant pool (D14: constants in
@@ -69,6 +69,7 @@ impl Filter {
             put(u32::from(o.kind) | u32::from(o.prop) << 8 | u32::from(o.reg) << 16);
             put(o.arg as u32);
             put((o.arg >> 32) as u32);
+            put(u32::from(o.ext));
         }
         len
     }
@@ -112,12 +113,13 @@ impl Filter {
         }
         for o in f.ops.iter_mut().take(on) {
             let w = it.next()?;
-            let (lo, hi) = (it.next()?, it.next()?);
+            let (lo, hi, ext) = (it.next()?, it.next()?, it.next()?);
             *o = Operand {
                 kind: w as u8,
                 prop: (w >> 8) as u8,
                 reg: (w >> 16) as u8,
                 arg: u64::from(lo) | u64::from(hi) << 32,
+                ext: ext as u16,
             };
         }
         f.subs_n = sn as u8;

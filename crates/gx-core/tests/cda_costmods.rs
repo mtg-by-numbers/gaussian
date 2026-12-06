@@ -147,6 +147,7 @@ impl Program for Book {
 
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
         (routine == CDA_ROUTINE && part == 0).then_some(Part {
+            ext: 0,
             layer: layer::L7A,
             op: CeOp::SetPtCount,
             // Count lands you control (low 16 = LAND, bits 16..18 = 1 for You).

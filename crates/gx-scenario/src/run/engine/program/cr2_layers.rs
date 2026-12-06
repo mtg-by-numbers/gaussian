@@ -112,6 +112,7 @@ fn copy_part(l: &LayerPart, m: Mutation) -> Option<Part> {
         _ => (layer::L1A, Op::Copy, COPY_REGS.0, COPY_REGS.1),
     };
     Some(Part {
+        ext: 0,
         layer,
         op,
         arg: 0,
@@ -207,6 +208,7 @@ fn part(l: &LayerPart, m: Mutation) -> Option<Part> {
         LayerOp::CopyOf { .. } => return copy_part(l, m),
     };
     Some(Part {
+        ext: 0,
         layer: lay,
         op,
         arg,

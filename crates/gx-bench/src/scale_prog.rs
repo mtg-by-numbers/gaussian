@@ -50,6 +50,7 @@ const ANTHEM_STATICS: [Static; 1] = [Static {
 }];
 
 const ANTHEM_PART: Part = Part {
+    ext: 0,
     layer: layer::L7C,
     op: Op::ModPt,
     arg: 0,
@@ -67,6 +68,7 @@ const SETTER_STATICS: [Static; 1] = [Static {
 }];
 
 const SETTER_PART: Part = Part {
+    ext: 0,
     layer: layer::L7B,
     op: Op::SetPt,
     arg: 0,

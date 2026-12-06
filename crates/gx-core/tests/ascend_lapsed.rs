@@ -93,6 +93,7 @@ impl Program for Book {
 
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
         (routine == RT_TETHER && part == 0).then_some(Part {
+            ext: 0,
             layer: layer::L2,
             op: Op::Control,
             arg: Part::EFFECT_CONTROLLER,

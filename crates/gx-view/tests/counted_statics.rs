@@ -48,6 +48,7 @@ const S_LAND_LORD: [Static; 1] = [Static {
 
 fn simple(layer: u8, op: Op, arg: u64, cda: bool) -> Part {
     Part {
+        ext: 0,
         layer,
         op,
         arg,

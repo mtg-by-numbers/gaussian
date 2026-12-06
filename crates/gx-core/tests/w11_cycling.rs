@@ -160,6 +160,7 @@ impl Program for Book {
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         use gx_view::ce::part::{Filter as PartFilter, Op as PartOp, layer};
         (routine == COPY && i == 0).then_some(Part {
+            ext: 0,
             layer: layer::L1A,
             op: PartOp::Copy,
             arg: 0,

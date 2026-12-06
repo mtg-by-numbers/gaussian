@@ -121,6 +121,7 @@ impl Program for Book {
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         Some(match (routine, i) {
             (CONTROL, 0) => Part {
+                ext: 0,
                 layer: layer::L2,
                 op: Op::Control,
                 arg: Part::EFFECT_CONTROLLER,
@@ -131,6 +132,7 @@ impl Program for Book {
                 filter: Filter::SELF,
             },
             (COPY, 0) => Part {
+                ext: 0,
                 layer: layer::L1A,
                 op: Op::Copy,
                 arg: 0,

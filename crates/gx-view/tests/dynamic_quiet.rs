@@ -123,6 +123,7 @@ impl Program for Prog {
             _ => return None,
         };
         let pump = Part {
+            ext: 0,
             layer: layer::L7C,
             op: Op::ModPt,
             arg: 0,

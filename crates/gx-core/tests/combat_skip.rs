@@ -106,6 +106,7 @@ impl Program for Prog {
             _ => return None,
         };
         Some(Part {
+            ext: 0,
             layer,
             op,
             arg,

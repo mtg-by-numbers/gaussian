@@ -7,7 +7,7 @@ source cr-rule 701.50a
 seats 4
 format commander
 tag counters discard choose
-def "Backstreet Deal" sorcery cost {0} target creature where you-control filter "in-graveyard you-own" filter "land in-graveyard you-own" does "COUNT r1, #0; COUNT r2, #63; DRAW ctx.controller, #1; DISCARD ctx.controller, #1, #0; COUNT r3, #0; COUNT r4, #63; SUB r3, r3, r1; SUB r4, r4, r2; SUB r5, r3, r4; JUMP_IF_NOT r5, #11; ADD_COUNTERS r0, #1, r5; RET"
+def "Backstreet Deal" sorcery cost {0} target creature where you-control filter "in-graveyard you-own" filter "land in-graveyard you-own" does "COUNT r1, #0; COUNT r2, #65; DRAW ctx.controller, #1; DISCARD ctx.controller, #1, #0; COUNT r3, #0; COUNT r4, #65; SUB r3, r3, r1; SUB r4, r4, r2; SUB r5, r3, r4; JUMP_IF_NOT r5, #11; ADD_COUNTERS r0, #1, r5; RET"
 def "Alley Broker" creature 2/2
 def "Brass Dagger" artifact
 def "Stony Ridge" land

@@ -138,6 +138,7 @@ fn part_of(r: &PartRow, card: u16) -> Part {
     };
     let s = r.scope;
     Part {
+        ext: 0,
         layer,
         op,
         arg,
@@ -343,15 +344,3 @@ impl Statics {
         }
     }
 }
-
-// The count `arg`'s bits are written by `gx-compile`'s lowering and read by
-// the walk: the two tables must agree.
-const _: () = assert!(gx_compile::count::COUNT_UNTAPPED == gx_view::ce::part::COUNT_UNTAPPED);
-const _: () =
-    assert!(gx_compile::count::COUNT_OTHER_SOURCE == gx_view::ce::part::COUNT_OTHER_SOURCE);
-const _: () =
-    assert!(gx_compile::count::COUNT_OTHER_ATTACHED == gx_view::ce::part::COUNT_OTHER_ATTACHED);
-const _: () =
-    assert!(gx_compile::count::COUNT_KEYWORD_SHIFT == gx_view::ce::part::COUNT_KEYWORD_SHIFT);
-const _: () =
-    assert!(gx_compile::count::COUNT_TYPES_NOT_SHIFT == gx_view::ce::part::COUNT_TYPES_NOT_SHIFT);

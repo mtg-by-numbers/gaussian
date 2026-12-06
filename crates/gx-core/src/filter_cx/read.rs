@@ -59,13 +59,13 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
             let who = whose(cx, fx);
             let (prog, facts, view) = (cx.env.derive.prog, cx.g.facts(), cx.d.view());
-            count::count(prog, &facts, &view, o.arg, who)
+            count::count(prog, &facts, &view, o.arg, o.ext, who)
         }
         // CR 608.2f: the greatest value over the battlefield permanents.
         kind::MOST => {
             let who = whose(cx, fx);
             let (prog, facts, view) = (cx.env.derive.prog, cx.g.facts(), cx.d.view());
-            count::most(prog, &facts, &view, o.arg, o.prop, who)
+            count::most(prog, &facts, &view, o.arg, o.ext, o.prop, who)
         }
         // CR 119.1: the controller's life total.
         kind::LIFE => {

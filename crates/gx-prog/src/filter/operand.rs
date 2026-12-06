@@ -38,7 +38,11 @@ pub struct Operand {
     pub reg: u8,
     /// The packed argument of a `COUNT`, `LIFE` or `MOST` operand.
     pub arg: u64,
+    /// The second flag word of a `COUNT` operand ([`crate::count`]'s `EXT_*`).
+    pub ext: u16,
 }
+
+const _: () = assert!(core::mem::size_of::<Operand>() == 16);
 
 impl Operand {
     /// The unused slot.
@@ -47,6 +51,7 @@ impl Operand {
         prop: 0,
         reg: 0,
         arg: 0,
+        ext: 0,
     };
 
     /// Whether the operand is a value the site must evaluate into the

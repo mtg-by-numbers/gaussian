@@ -74,6 +74,7 @@ impl Program for Book {
     }
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
         (routine == MIMIC_ROUTINE && part == 0).then_some(Part {
+            ext: 0,
             layer: layer::L4,
             op: Op::AddChosenType,
             arg: 0,

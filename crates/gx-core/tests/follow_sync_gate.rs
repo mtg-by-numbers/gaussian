@@ -72,6 +72,7 @@ impl Program for Book {
     /// arrives later joins (CR 613.1b, 110.2).
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
         (routine == RT_STEAL && part == 0).then_some(Part {
+            ext: 0,
             layer: layer::L2,
             op: Op::Control,
             arg: Part::EFFECT_CONTROLLER,

@@ -11,7 +11,7 @@ source cr-rule 608.2h
 seats 2
 format duel
 tag decision filter
-def "Counted Fetch" sorcery cost {G} filter "creature" filter "creature in-library power<=r1" does "COUNT r1, #0; BATCH_OPEN; FOR_EACH_OBJ r2, #0, #5; DESTROY r2; NEXT #2; BATCH_CLOSE; LOAD r0, #1; SEARCH r0, #63, ctx.controller; MOVE_SET s0, #1, #0; RET"
+def "Counted Fetch" sorcery cost {G} filter "creature" filter "creature in-library power<=r1" does "COUNT r1, #0; BATCH_OPEN; FOR_EACH_OBJ r2, #0, #5; DESTROY r2; NEXT #2; BATCH_CLOSE; LOAD r0, #1; SEARCH r0, #65, ctx.controller; MOVE_SET s0, #1, #0; RET"
 def "Elk" creature 2/2
 def "Mite" creature 1/1
 def "Pup" creature 2/2

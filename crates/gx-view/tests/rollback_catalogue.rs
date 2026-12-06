@@ -101,6 +101,7 @@ impl Program for Prog {
     }
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         (routine == 2 && i == 0).then_some(Part {
+            ext: 0,
             layer: layer::L7C,
             op: Op::ModPt,
             arg: 0,

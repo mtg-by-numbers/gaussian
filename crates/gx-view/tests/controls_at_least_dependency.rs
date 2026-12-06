@@ -93,6 +93,7 @@ const fn of_type(types_any: u16) -> Filter {
 /// A layer-2 control part giving its members to `arg` when it is a seat.
 const fn l2(arg: u64, filter: Filter) -> Part {
     Part {
+        ext: 0,
         layer: layer::L2,
         op: Op::Control,
         arg,
@@ -106,6 +107,7 @@ const fn l2(arg: u64, filter: Filter) -> Part {
 
 const fn l4(op: Op, arg: u64, filter: Filter) -> Part {
     Part {
+        ext: 0,
         layer: layer::L4,
         op,
         arg,
@@ -176,6 +178,7 @@ impl Program for Prog {
                 Filter::SELF,
             )),
             (ROUTINE_BULWARK, 1) => Some(Part {
+                ext: 0,
                 layer: layer::L7C,
                 op: Op::ModPt,
                 arg: 0,

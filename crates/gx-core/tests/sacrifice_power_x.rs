@@ -208,6 +208,7 @@ impl Program for Book {
     }
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
         (routine == R_CHILL && part == 0).then_some(Part {
+            ext: 0,
             layer: layer::L7C,
             op: PartOp::ModPt,
             arg: 0,

@@ -82,6 +82,7 @@ impl Program for Book {
             _ => return None,
         };
         Some(Part {
+            ext: 0,
             layer: layer::L2,
             op: Op::Control,
             arg: Part::EFFECT_CONTROLLER,

@@ -109,6 +109,7 @@ impl Program for Book {
     /// of "until your next turn", CR 611.2b).
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         (routine == RT_SEIZE && i == 0).then_some(Part {
+            ext: 0,
             layer: layer::L2,
             op: Op::Control,
             arg: u64::from(self.to),
