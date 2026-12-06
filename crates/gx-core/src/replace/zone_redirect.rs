@@ -12,6 +12,8 @@
 //!   that is not a token or a copy of a spell, in whatever zone it moves from.
 //! - [`filter::SELF_ANYWHERE`]: the moving object is the entry's source, in any
 //!   zone (`repl_index::everywhere` lists the source wherever it is).
+//! - [`filter::OPPONENT_CREATURE`] (sb-run16): the moving object is a creature,
+//!   token or not, a player other than the entry's source's controller controls.
 //! - [`routine::ZONE_REPL`]: [`TAPPED`] marks the entering move tapped; the
 //!   shuffle forms send the move to the owner's library and add a `Shuffle` of
 //!   that library after it, and [`REVEALED_SHUFFLED`] puts a `Reveal` of the
@@ -24,7 +26,9 @@
 //! drawing the order from the caller's chance source (CR 401.3, 701.24a).
 //! Nothing here allocates.
 
-use super::{Affected, ReplError, Rows, affected, owner_of, result, slot_of, you_of};
+use super::{
+    Affected, ReplError, Rows, affected, controller_of, owner_of, result, slot_of, you_of,
+};
 use gx_state::event::emit::enter_face;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::ObjRef;
@@ -68,6 +72,11 @@ pub(super) fn affected_ok<G: EmitStore + ?Sized>(
             s.status & (status::TOKEN | status::COPY) == 0
                 && prog.face(s.card, s.face).types & crate::exec::faces::SPELL_TYPES != 0
         }
+        // sb-run16: "if a creature an opponent controls would die" (CR
+        // 614.1a, 700.4), a token included.
+        filter::OPPONENT_CREATURE => {
+            matches!(affected(ev), Affected::Obj(v) if opponent_creature(g, ch, e, v))
+        }
         filter::ENTERING_OPPONENT_CREATURE => {
             let Some(you) = you_of(g, ch, e) else {
                 return Some(false);
@@ -79,6 +88,24 @@ pub(super) fn affected_ok<G: EmitStore + ?Sized>(
         }
         _ => return None,
     })
+}
+
+/// Whether object `v` is a creature controlled by a player other than entry
+/// `e`'s source's controller, as it is now.
+fn opponent_creature<G: EmitStore + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    e: &ReplEntry,
+    v: u32,
+) -> bool {
+    let (Some(you), Some(seat), Some(si)) =
+        (you_of(g, ch, e), controller_of(g, ch, v), slot_of(g, v))
+    else {
+        return false;
+    };
+    seat != you
+        && gx_view::chars::get(ch, si)
+            .is_some_and(|c| gx_view::chars::types(&c) & gx_view::trig_index::TYPE_CREATURE != 0)
 }
 
 /// Runs `ZONE_REPL`'s `arg` on row `at`; returns the result bit.

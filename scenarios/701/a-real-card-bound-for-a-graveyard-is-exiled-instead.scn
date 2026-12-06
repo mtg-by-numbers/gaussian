@@ -1,0 +1,35 @@
+# To exile an object is to move it to the exile zone from wherever it is
+# (CR 701.13a), and a replacement effect can exile what would be put into a
+# graveyard instead (CR 614.1a). A real enchantment (Oracle id
+# 087f9ad7-e74f-40e2-8102-1ed2925d0418): "If a card or token would be put
+# into a graveyard from anywhere, exile it instead." A destroyed creature of
+# either player and two milled cards are all exiled.
+scenario a-real-card-bound-for-a-graveyard-is-exiled-instead
+cites 701.13a
+source cr-rule 701.13a
+seats 2
+format duel
+tag replacement mill oracle
+def "Quiet Rest" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Quiet Rest" as @rest
+card p1 battlefield "Plain Bear" as @mine
+card p2 battlefield "Plain Bear" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @theirs
+p1 op DESTROY @mine
+p1 op MILL p2 2
+
+[expect]
+zone @theirs exile
+zone @mine exile
+count p2 graveyard 0
+count p1 graveyard 0
+count p2 exile 3

@@ -145,8 +145,9 @@ fn every_other_shape_keeps_the_refusal() {
     );
     assert_eq!(refusal(&a), Some("Ability::Replacement".to_owned()));
 
-    // A gain-life replacement to another player, or a multiply, is not this
-    // shape (CR 614.1a): both keep the refusal.
+    // A gain-life replacement to another player is not this shape (CR
+    // 614.1a): it keeps the refusal. A multiply of "that much" lowers
+    // (sb-run16, `gain_life_times_lowers`).
     let other = r#"{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}"#;
     let e = format!(r#"{{"Player":{{"event":"GainLife","players":{other}}}}}"#);
     let gain = format!(
@@ -176,7 +177,10 @@ fn every_other_shape_keeps_the_refusal() {
             effect(4294967294, &multiply),
         ],
     );
-    assert_eq!(refusal(&a), Some("Ability::Replacement".to_owned()));
+    assert_eq!(
+        ability::ability(&a),
+        Ok(Ability::Replacement(Repl::GainLifeTimes(2)))
+    );
 
     // A zone-move replacement with a token rider ("exile it instead and
     // create a 2/2") needs more than this family carries.
