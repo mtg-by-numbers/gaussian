@@ -88,7 +88,7 @@ pub mod sig;
 
 pub mod adopt;
 mod attacked;
-mod base;
+pub(crate) mod base;
 mod cda;
 pub mod chosen;
 mod cmdr;

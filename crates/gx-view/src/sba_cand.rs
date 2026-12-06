@@ -518,7 +518,8 @@ fn refresh_objects(
         chars: &*r.parts.chars,
         // `act_sets::try_classify` reads the granted abilities (CR 113.10a).
         chars_spill: &*r.parts.chars_spill,
-        ce_entries: &[],
+        // The world rule reads the records that grant the supertype (CR 704.5k).
+        ce_entries: &*r.parts.ce_entries,
         trig_index: &[],
         // `act_sets::try_classify` reads a copy's face (CR 707.2).
         ce_orders: &*r.parts.ce_orders,
@@ -609,7 +610,7 @@ fn refresh_objects(
         live |= 1 << obj::LEGEND;
     }
     if world {
-        live = world::refresh(r.facts, &v, sc, (lay, live))?;
+        live = world::refresh(r.facts, &v, r.prog, sc, (lay, live))?;
     }
     let summary = (u32::from(cmdr_ret) << obj::COMMANDER_RETURN) | obj_summary(sc, lay, live);
     Ok((summary, tested))
