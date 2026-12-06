@@ -64,3 +64,26 @@ pub(super) fn check_late(b: &Body) -> Result<(), Refusal> {
         _ => Err("compile:object after a move before the move".into()),
     }
 }
+
+/// Whether a trigger whose routine `c` is may read the source's counters as
+/// it last existed (`Expr::SubjectCountersLki`, CR 603.10a): only the
+/// source's own leaves-the-battlefield row, alone (`batch` is a batch or
+/// "Nth time" row), whose look-back match keeps the count of the moving slot
+/// before the move is written (`gx-core::trigger::carry`). Any other row
+/// refuses by name.
+pub fn counters_lki(ev: &TriggerEvent, batch: bool, c: &super::Compiled) -> Result<(), Refusal> {
+    let me = |f: &Filter| *f == Filter::SameObject(ObjRef::Source);
+    let own = match ev {
+        TriggerEvent::ZoneChange {
+            from: Some(Zone::Battlefield),
+            objects,
+            ..
+        } => me(objects),
+        TriggerEvent::Leaves(objects) => me(objects),
+        _ => false,
+    };
+    if c.reads_counters_lki && (batch || !own) {
+        return Err("engine:counters as it last existed off its own leave".into());
+    }
+    Ok(())
+}

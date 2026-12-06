@@ -53,6 +53,9 @@ group! {
     /// Madness compiles no discard replacement, so a discarded madness card
     /// goes to the graveyard (wrong, CR 702.35a).
     MadnessNotReplaced,
+    /// Modular's dies trigger puts its counters without asking, so its
+    /// controller cannot decline (wrong, CR 702.43a).
+    ModularNotOptional,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenario that
@@ -148,6 +151,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-madness-card-not-cast-goes-to-the-graveyard",
         ],
     ),
+    (
+        M::ModularNotOptional,
+        &["702.43a"],
+        &["a-real-modular-creature-may-decline-to-move-its-counters"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -167,6 +175,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::UnearthAnyTime, "gx-compile::cycling::unearth"),
     (M::UnearthNoHaste, "gx-compile::cycling::unearth"),
     (M::MadnessNotReplaced, "gx-compile::cycling::madness"),
+    (M::ModularNotOptional, "gx-front::lower::mech::kw3::kw4::modular"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -188,5 +197,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::UnearthAnyTime => "unearth-any-time",
         M::UnearthNoHaste => "unearth-no-haste",
         M::MadnessNotReplaced => "madness-not-replaced",
+        M::ModularNotOptional => "modular-not-optional",
     }
 }

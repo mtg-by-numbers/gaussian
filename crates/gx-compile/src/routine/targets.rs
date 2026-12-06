@@ -333,7 +333,10 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::Life(p) => player_ref(*p, seen),
             // CR 903.4: the activator's identity, which reads no target.
             Expr::IdentityColours(_) => {}
-            Expr::EventAmount | Expr::Devotion(_) | Expr::TimesMutated => {}
+            Expr::EventAmount
+            | Expr::Devotion(_)
+            | Expr::TimesMutated
+            | Expr::SubjectCountersLki(_) => {}
             Expr::Performed(i) => seen.performed |= 1u8.checked_shl(u32::from(*i)).unwrap_or(0),
             Expr::StartingLife(p) => player_ref(*p, seen),
             Expr::OpponentsWithMore(m) => measure(m, seen),
