@@ -55,6 +55,18 @@ func wardElection(d *decision.Decision) bool {
 // unlessModes poses a ward election as UNLESS: PAY for the pay option and
 // DECLINE for the other, purpose 0.
 func (c *canonGame) unlessModes(d *decision.Decision) {
+	if c.wardUnpayable(d) {
+		// CR 702.21a: a payer who cannot pay has no election. gaussian poses
+		// none (its cost-only readiness check), so neither does the follower:
+		// decline unposed, the way gorge's own ward declines an unpayable life
+		// cost (effWard).
+		for i := range d.Options {
+			if d.Options[i].Mode == decision.ModeUnlessDecline {
+				c.choose(d, i)
+				return
+			}
+		}
+	}
 	var cands []cand
 	for i := range d.Options {
 		act := xcanon.ActDecline
@@ -66,4 +78,15 @@ func (c *canonGame) unlessModes(d *decision.Decision) {
 	if ch, ok := c.pose(d, xcanon.KindUnless, 0, cands); ok {
 		c.choose(d, ch.idx)
 	}
+}
+
+// wardUnpayable reports whether the ward's payer cannot pay its cost now
+// (CR 702.21a, 118.3): gorge's effWard skips the ask only for an unpayable
+// life cost, while gaussian skips it for any cost the payer cannot meet.
+func (c *canonGame) wardUnpayable(d *decision.Decision) bool {
+	if c.e == nil || d.ResumeSA == nil {
+		return false
+	}
+	raw := effects.ActivationOf(d.ResumeSA).UnlessCost
+	return raw != "" && !c.e.UnlessCostPayable(d.Player, raw)
 }
