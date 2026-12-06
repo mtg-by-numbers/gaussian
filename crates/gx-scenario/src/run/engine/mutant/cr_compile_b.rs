@@ -78,6 +78,9 @@ group! {
     /// filter to opponents, and an any-source multiplier narrows its source
     /// filter to your sources (wrong, CR 614.1a).
     DamageMultiplyRecipientsRestricted,
+    /// Several chosen cards put into a library skip the owner's order choice
+    /// and stay in slot order (wrong, CR 401.4).
+    ChosenLibraryNoOrder,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -200,14 +203,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     &["701.8a"],
     &["a-real-revolt-spell-ignores-an-opponents-permanent-leaving"],
 ),
-(
-    M::DamageMultiplyRecipientsRestricted,
-    &["614.1a"],
-    &[
-        "a-real-your-source-doubler-multiplies-damage-to-any-recipient",
-        "a-real-any-source-doubler-multiplies-every-sources-damage",
-    ],
-)];
+    (
+        M::DamageMultiplyRecipientsRestricted,
+        &["614.1a"],
+        &[
+            "a-real-your-source-doubler-multiplies-damage-to-any-recipient",
+            "a-real-any-source-doubler-multiplies-every-sources-damage",
+        ],
+    ),
+    (
+        M::ChosenLibraryNoOrder,
+        &["401.4"],
+        &["put-two-cards-from-hand-on-top-of-library-in-any-order"],
+    ),
+];
 
 /// The module each wrong compile breaks.
 pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::flow"),
@@ -234,6 +243,7 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
         M::DamageMultiplyRecipientsRestricted,
         "gx-compile::routine::m1p_dmgrepl",
     ),
+    (M::ChosenLibraryNoOrder, "gx-compile::routine::put_from_hand"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -261,5 +271,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::DrawHistoryEverySeat => "draw-history-every-seat",
         M::LeftHistoryEverySeat => "left-history-every-seat",
         M::DamageMultiplyRecipientsRestricted => "damage-multiply-recipients-restricted",
+        M::ChosenLibraryNoOrder => "chosen-library-no-order",
     }
 }

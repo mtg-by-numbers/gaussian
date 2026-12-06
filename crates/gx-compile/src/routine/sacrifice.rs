@@ -71,7 +71,7 @@ fn requires_you(set: &ObjSet) -> bool {
 /// Whether an earlier line of the routine names set register `i`: as `sN`,
 /// as a `CHOOSE_OBJ`'s delivery register `rN`, or (for `s0`) through
 /// `SEARCH`, which writes it.
-fn names_set(t: &Text<'_>, i: u8) -> bool {
+pub(super) fn names_set(t: &Text<'_>, i: u8) -> bool {
     let s = format!("s{i}");
     let choose = format!("CHOOSE_OBJ r{i},");
     t.lines.iter().any(|l| {

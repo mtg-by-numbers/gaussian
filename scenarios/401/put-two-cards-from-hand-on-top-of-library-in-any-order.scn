@@ -1,0 +1,107 @@
+# Four seats. A real instant (Oracle id 36cd2364-d113-47d1-b2c4-b088d9eb88dd)
+# draws three cards, then puts two cards from your hand on top of your library
+# in any order (CR 401.4). The owner chooses the two cards, then chooses their
+# order without revealing it to opponents: picking @d1 first places @d1 deeper
+# and @d2 on top; casting a second copy and picking @d2 first places @d2 deeper
+# and @d1 on top.
+scenario put-two-cards-from-hand-on-top-of-library-in-any-order
+cites 401.4
+source cr-rule 401.4
+seats 4
+format commander
+tag choose hand library oracle
+def "Tide Study" oracle 36cd2364-d113-47d1-b2c4-b088d9eb88dd
+
+[setup]
+card p1 hand "Tide Study" as @s1
+card p1 hand "Tide Study" as @s2
+mana p1 {U}{U}
+card p1 library "Filler Card" as @d1
+card p1 library "Filler Card" as @d2
+card p1 library "Filler Card" as @d3
+card p1 library "Filler Card" as @d4
+card p1 library "Filler Card" as @d5
+card p1 library "Filler Card" as @d6
+card p1 library "Filler Card" as @d7
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s1 stack
+zone @d1 hand
+zone @d2 hand
+zone @d3 hand
+decision p1 choose
+offered choose @d1
+offered choose @d2
+offered choose @d3
+
+[actions]
+p1 choose @d1
+p1 choose @d2
+
+[expect]
+decision p1 choose
+offered choose @d1
+offered choose @d2
+not-offered choose @d3
+not-offered choose @d4
+
+[actions]
+p1 choose @d1
+
+[expect]
+decision p1 priority main1
+zone @s1 graveyard
+zone @d1 library
+zone @d2 library
+zone @d3 hand
+library p1 @d2 @d1 @d4 @d5 @d6 @d7
+not-known @d1 p2
+not-known @d2 p2
+events Reveal 0
+
+[actions]
+p1 cast @s2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s2 stack
+zone @d2 hand
+zone @d1 hand
+zone @d4 hand
+decision p1 choose
+
+[actions]
+p1 choose @d1
+p1 choose @d2
+
+[expect]
+decision p1 choose
+offered choose @d1
+offered choose @d2
+not-offered choose @d3
+
+[actions]
+p1 choose @d2
+
+[expect]
+decision p1 priority main1
+zone @s2 graveyard
+library p1 @d1 @d2 @d5 @d6 @d7
+not-known @d1 p2
+not-known @d2 p2
+events Reveal 0

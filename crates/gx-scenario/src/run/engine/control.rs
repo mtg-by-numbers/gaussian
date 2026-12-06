@@ -552,7 +552,7 @@ impl<G: Layout> Game<G> {
         // `choose @h` at a `Replace` frame names the replacement whose source
         // is `@h` (CR 616.1): its code is the candidate entry, not the slot.
         let source = match (a.verb, a.args.first()) {
-            (Verb::Choose, Some(Arg::Handle(h))) => self.live_slot(h),
+            (Verb::Choose, Some(Arg::Handle(h))) => self.live_slot(h).or_else(|| self.follow(h)),
             _ => None,
         };
         let want = match (dec.topic, source) {
