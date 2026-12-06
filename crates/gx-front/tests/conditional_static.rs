@@ -246,6 +246,24 @@ fn life_over_start() {
     assert_eq!(lower_cond(&c), Ok(StaticCond::LifeOverStart(7)));
 }
 
+/// Red on origin/main. CR 611.3a, 119.1, 103.4: "as long as your life total
+/// is greater than or equal to your starting life total" is zero over the
+/// start, and a strict "greater than" asks one more (life is an integer).
+#[test]
+fn life_against_the_start_itself() {
+    let c = over_start_compare(STARTED);
+    assert_eq!(lower_cond(&c), Ok(StaticCond::LifeOverStart(0)));
+    let strict = c.replace("GreaterOrEqual", "Greater");
+    assert_eq!(lower_cond(&strict), Ok(StaticCond::LifeOverStart(1)));
+    let strict_more =
+        over_start_compare(&add(&[STARTED, &constant(7)])).replace("GreaterOrEqual", "Greater");
+    assert_eq!(lower_cond(&strict_more), Ok(StaticCond::LifeOverStart(8)));
+    let less = c.replace("GreaterOrEqual", "Less");
+    assert_eq!(refused(&less), "Condition::Compare");
+    let other = over_start_compare(&fill(STARTED, "AbilityController", "OpponentOfYou"));
+    assert_eq!(refused(&other), "Condition::Compare");
+}
+
 /// CR 119.1: a bare constant is still the plain life condition, not a
 /// threshold over the start.
 #[test]
