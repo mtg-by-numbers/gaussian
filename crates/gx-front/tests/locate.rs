@@ -70,22 +70,12 @@ fn a_set_variable_is_never_masked_by_the_workspace() {
     let d = ws.join(".cards/oracle-grammar");
     std::fs::create_dir_all(&d).expect("dir");
     std::fs::write(d.join("manifest.json"), b"{}").expect("manifest");
-    assert_eq!(
-        locate(env_basic(Some(Path::new(NOWHERE)), false, &ws)),
-        None
-    );
+    let msg = absent_message(|| locate(env_basic(Some(Path::new(NOWHERE)), false, &ws)));
+    assert!(msg.contains(NOWHERE), "{msg}");
 }
 
 #[test]
 fn absent_skips_when_not_required() {
-    assert_eq!(
-        locate(env_basic(
-            Some(Path::new(NOWHERE)),
-            false,
-            Path::new(NOWHERE)
-        )),
-        None
-    );
     assert_eq!(locate(env_basic(None, false, Path::new(NOWHERE))), None);
 }
 
@@ -200,16 +190,47 @@ fn dir_env_wins_over_runfile_and_workspace() {
     );
 
     // A missing GX_ORACLE_DIR is never masked by a present runfile either.
-    assert_eq!(
+    let msg = absent_message(|| {
         locate(Env {
             dir: Some(Path::new(NOWHERE)),
             runfile: Some(rf),
             runfiles_dir: Some(&root),
             require: false,
             workspace: Path::new(NOWHERE),
-        }),
-        None
-    );
+        })
+    });
+    assert!(msg.contains(NOWHERE), "{msg}");
+}
+
+#[test]
+fn a_linked_release_that_cannot_be_read_fails_naming_the_path() {
+    // GX_ORACLE_DIR set to a place with no manifest: loud, even unrequired.
+    let empty = scratch("locate-linked-empty");
+    let msg = absent_message(|| locate(env_basic(Some(&empty), false, Path::new(NOWHERE))));
+    assert!(msg.contains(&empty.display().to_string()), "{msg}");
+
+    // A workspace link that exists but holds no manifest: loud.
+    let ws = scratch("locate-linked-ws");
+    let d = ws.join(".cards/oracle-grammar");
+    std::fs::create_dir_all(&d).expect("dir");
+    let msg = absent_message(|| locate(env_basic(None, false, &ws)));
+    assert!(msg.contains(&d.display().to_string()), "{msg}");
+
+    // A dangling symlink counts as linked.
+    #[cfg(unix)]
+    {
+        let ws = scratch("locate-linked-dangling");
+        let cards = ws.join(".cards");
+        std::fs::create_dir_all(&cards).expect("dir");
+        let link = cards.join("oracle-grammar");
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink(ws.join("gone"), &link).expect("symlink");
+        let msg = absent_message(|| locate(env_basic(None, false, &ws)));
+        assert!(msg.contains(&link.display().to_string()), "{msg}");
+    }
+
+    // No variable and no link: today's skip.
+    assert_eq!(locate(env_basic(None, false, Path::new(NOWHERE))), None);
 }
 
 #[test]

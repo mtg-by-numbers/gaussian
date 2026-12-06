@@ -12,6 +12,9 @@ gx-ir = { path = "../gx-ir" }
 
 [dev-dependencies]
 gx-alloc = { path = "../gx-alloc" }
+# Under Bazel `toggles` is always on (BUILD.bazel crate_features); this makes
+# `cargo test -p gx-front` build the same code instead of only under gx-scenario.
+gx-front = { path = ".", features = ["toggles"] }
 
 [lints]
 workspace = true

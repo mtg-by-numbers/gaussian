@@ -24,6 +24,7 @@ Where each directory of the repository lives, what calls it and whether it is st
 | `tools/docker` | Test that the demo image's files agree with their sources | `tools/docker/test_image.py` | live | area/pipeline |
 | `tools/eval` | Evaluation panel: stage ladder, runner, collector | `tools/eval/run.py` | live | area/search |
 | `tools/gen` | Turns layout and event TOML into the records and event tables of the core crates | `tools/gen/gen.bzl` | live | area/state |
+| `tools/lib` | The job budget (`gx_jobs`) every build script sources | `tools/lib/jobs.sh` | live | area/pipeline |
 | `tools/orch` | Orchestrator and worker helpers: preflight, land, prep, conflict and collision checks, handoff issue filer | `tools/orch/preflight.sh` | live | area/pipeline |
 | `tools/repro` | Repro verbs for a red or flaky run: prebuilt binaries, flake loop, one seeded game, Callgrind cost; run by hand, no gate step | `tools/repro/README.md` | live | area/bench |
 | `tools/site` | Builds the docs site from `docs/` | `tools/site/build.py` | live | area/docs |
