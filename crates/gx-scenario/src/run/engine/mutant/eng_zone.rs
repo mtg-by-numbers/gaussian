@@ -1,5 +1,6 @@
 //! `gx-scenario::run::engine::mutant::eng_zone`: engine points for zones,
-//! stack objects and nested replacements (CR 400.7f, 616.1g). A variant is a
+//! stack objects and nested replacements (CR 400.7f, 616.1g), and (rules
+//! sub-orch run 31) rebound's exile and upkeep cast (CR 702.88a, 702.88b). A variant is a
 //! one-line wrong branch behind `gx_state::mutant::on("name")`; `CoreEngine`
 //! turns the `POINTS` name on for each engine call (docs/hld/16-scenarios.md,
 //! "Engine points"). Compiled in a debug build only.
@@ -14,12 +15,27 @@ group! {
     /// behind: the permanent is a new object no record names (CR 400.7a,
     /// 112.4).
     SpellEffectsDropped,
+    /// A rebound spell cast from anywhere, not only a hand, is exiled as it
+    /// resolves (wrong, CR 702.88a).
+    ReboundIgnoresCastZone,
+    /// Rebound's trigger fires at the next upkeep of any player, not its
+    /// controller's (wrong, CR 702.88a).
+    ReboundAnyUpkeep,
+    /// Rebound's trigger is not once-only: a card left in exile triggers again
+    /// at every later upkeep (wrong, CR 702.88a, 603.7b).
+    ReboundNotOnce,
+    /// Rebound's cast pays the card's mana cost (wrong, CR 702.88a, 702.88b).
+    ReboundCastPaysManaCost,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::AuraNewObjectLost, "aura-new-object-lost"),
     (M::SpellEffectsDropped, "ce-carry-dropped"),
+    (M::ReboundIgnoresCastZone, "rebound-ignores-cast-zone"),
+    (M::ReboundAnyUpkeep, "rebound-any-upkeep"),
+    (M::ReboundNotOnce, "rebound-not-once"),
+    (M::ReboundCastPaysManaCost, "rebound-cast-pays-mana-cost"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -38,10 +54,37 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["400.7a", "112.4"],
         &["an-effect-on-a-creature-spell-carries-to-the-permanent"],
     ),
+    (
+        M::ReboundIgnoresCastZone,
+        &["702.88", "702.88a"],
+        &["a-real-rebound-spell-is-exiled-and-cast-again-at-the-next-upkeep"],
+    ),
+    (
+        M::ReboundAnyUpkeep,
+        &["702.88", "702.88a"],
+        &[
+            "a-real-rebound-spell-is-exiled-and-cast-again-at-the-next-upkeep",
+            "a-real-rebound-spell-not-cast-stays-in-exile",
+        ],
+    ),
+    (
+        M::ReboundNotOnce,
+        &["702.88a"],
+        &["a-real-rebound-spell-not-cast-stays-in-exile"],
+    ),
+    (
+        M::ReboundCastPaysManaCost,
+        &["702.88b"],
+        &["a-real-rebound-spell-is-exiled-and-cast-again-at-the-next-upkeep"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::AuraNewObjectLost, "gx-core::act::lki::read"),
     (M::SpellEffectsDropped, "gx-state::event::emit::ce"),
+    (M::ReboundIgnoresCastZone, "gx-core::control::cast::origin::rebound"),
+    (M::ReboundAnyUpkeep, "gx-core::trigger::rebound"),
+    (M::ReboundNotOnce, "gx-core::trigger::rebound"),
+    (M::ReboundCastPaysManaCost, "gx-core::trigger::rebound"),
 ];

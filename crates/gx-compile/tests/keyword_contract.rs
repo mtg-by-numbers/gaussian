@@ -115,6 +115,8 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::DoctorsCompanion => None, // 702.124m
         // Rules chunk r27: a `Mechanic` node (`gx-front::lower::mech::kw3::unearth`).
         K::Madness(_) => None, // 702.35a: the madness mana cost
+        // Rules sub-orch run 31: a `Mechanic` node (`gx-front::lower::mech::kw3::unearth`).
+        K::Rebound => None, // 702.88a
     }
 }
 

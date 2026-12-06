@@ -608,7 +608,7 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             origin::designate_alt(cx, o)?;
         }
         // `cause` is the zone the spell was cast from (03 `CastCommitted`).
-        let from = cx.read(at + FROM, 1) as u8;
+        let from = origin::rebound::note(cx, at, o)?;
         let ev = Event::new(K::CastCommitted, 0)
             .with_a(o.to_u32())
             .with_cause(from);

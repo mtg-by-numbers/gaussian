@@ -33,6 +33,10 @@
 //!   `{3}`, CR 708.4). A noncreature face, `{X}` cost, or duplicate morph
 //!   refuses `engine:morph variant`; a flex pip refuses
 //!   `engine:flex pip in ability cost` (turning face up is a special action).
+//! - Rebound (702.88a): [`Mech::rebound`] on an instant or sorcery face,
+//!   which the engine reads (`Program::rebound`) as the spell resolves
+//!   (`gx-core::control::cast::origin::rebound`); on any other face it
+//!   refuses `engine:rebound type`.
 //! - Ward (702.21a): the bit plus the ward cost in [`Mech::ward`] (mana) or
 //!   [`Mech::ward_life`] (pay N life), which the engine's ward trigger reads
 //!   (`Program::ward_cost`, `Program::ward_life`). A second ward on the face
@@ -109,6 +113,9 @@ pub struct Mech {
     pub toxic: u8,
     /// Printed trample over planeswalkers (CR 702.19c, 702.19e).
     pub trample_over_planeswalkers: bool,
+    /// Rebound (CR 702.88a), on an instant or sorcery face, served by
+    /// `Program::rebound`.
+    pub rebound: bool,
     /// Face-down turn-face-up cost and whether it is Disguise (ward `{2}`,
     /// CR 702.37a, 702.168a). Not the face-down cast cost (`{3}`, CR 708.4).
     pub morph: Option<(Pips, bool)>,
@@ -122,6 +129,17 @@ pub struct Mech {
     pub hexproof_colours: u8,
     /// The card types the face has "hexproof from" (02-signature bits).
     pub hexproof_types: u16,
+}
+
+/// Rebound (CR 702.88a), which appears on instants and sorceries only.
+fn rebound(c: &Card, row: &mut Row) -> Result<(), Refusal> {
+    use gx_ir::filter::CardType;
+    if !c.is(CardType::Instant) && !c.is(CardType::Sorcery) {
+        return Err("engine:rebound type".into());
+    }
+    // The wrong compile (`ReboundNotCompiled`) drops it.
+    row.mech.rebound = !crate::toggle::on("rebound-not-compiled");
+    Ok(())
 }
 
 /// The signature bit of a parameterised keyword, 0 for one with none.
@@ -405,6 +423,7 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
             return Err("engine:m1p kw not built".into());
         }
         Keyword::Myriad => return crate::routine::m1p::combat::not_built(),
+        Keyword::Rebound => return rebound(c, row),
         _ => return Ok(()),
     };
     if row.abilities.len() == MAX_ABILITIES {

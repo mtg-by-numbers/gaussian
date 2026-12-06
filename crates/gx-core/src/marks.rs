@@ -186,6 +186,9 @@ pub mod routine {
     /// The madness trigger (CR 702.35a): its owner may cast the exiled card
     /// for its madness cost, else puts it into their graveyard.
     pub const MADNESS: u16 = 0x7F41;
+    /// The rebound trigger (CR 702.88a): at the beginning of its controller's
+    /// next upkeep, they may cast the exiled card without paying its mana cost.
+    pub const REBOUND: u16 = 0x7F42;
     /// Synthetic cost-ability key of a turn-face-up special action (CR 708.7).
     pub const COST_KEY: u16 = 0x7F60;
     /// Synthetic cost-ability key of turning a cloaked card with morph or
@@ -214,6 +217,7 @@ pub mod routine {
         (UNTIL_RETURN, UNTIL_RETURN, "UNTIL_RETURN"),
         (SIEGE_DEFEAT, SIEGE_DEFEAT, "SIEGE_DEFEAT"),
         (MADNESS, MADNESS, "MADNESS"),
+        (REBOUND, REBOUND, "REBOUND"),
         (COST_KEY, COST_KEY, "COST_KEY"),
         (COST_KEY_MANA, COST_KEY_MANA, "COST_KEY_MANA"),
         (ROUTINE, ROUTINE, "ROUTINE"),
