@@ -4,7 +4,6 @@ allow:too_many_arguments	gx-core	crates/gx-core/src/exec.rs	Exec::step
 complexity:cognitive_complexity	gx-state	crates/gx-state/src/event/verify.rs	slot_facets
 complexity:too_many_lines	gx-core	crates/gx-core/src/exec.rs	Exec::step
 complexity:too_many_lines	gx-state	crates/gx-state/src/event/emit/counters.rs	Regions::fold_counters
-file-length	gx-core	crates/gx-core/src/exec.rs	-
 file-length	gx-state	crates/gx-state/src/zone.rs	-
 panic:indexing_slicing	gx-prog	<out>/gx-state/events.rs	EventKind::writes
 panic:indexing_slicing	gx-prog	<out>/gx-state/events.rs	_
