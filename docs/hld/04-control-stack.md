@@ -154,14 +154,7 @@ where the put and the shuffle that follow read them.
 at itself each time with its state in the frame's `aux` word, until every end is ordered; one batch then
 writes the order, and for a surveil moves the picked cards to the graveyard.
 
-```mermaid
-flowchart TB
-  O["SCRY n or SURVEIL n"] --> L["LookAt the top n:<br/>one row a card,<br/>this seat only"]
-  L --> Q1{"any number of the n:<br/>to the bottom or<br/>the graveyard"}
-  Q1 -->|"picks in s0"| Q2{"an end of two or more:<br/>one pick a position"}
-  Q2 -->|"each pick in s0,<br/>kept in aux"| Q2
-  Q2 -->|"every end ordered"| B["one batch:<br/>LibraryOrder a end,<br/>ZoneMove a surveilled card"]:::key
-```
+![SCRY or SURVEIL: look at the top n, choose which go to an end, order each end, one batch.](img/04-scry-flow.svg)
 
 **A card name choice inside a resolution** (`Choose` frame `NAME` kind, `ckind = 9`; CR 201.4, 101.3, 608.2d, 800.4a):
 `CHOOSE_VALUE dst, #0, seat` zeroes `dst`, suspends the `Resolve` frame at the next op, and pushes a `NAME` `Choose`
@@ -442,19 +435,7 @@ one borrow of the frame bytes, and the handler goes on from those values.
   durations ended.
 - **Cast during resolution (CR 608.2g), planned.**
 
-```mermaid
-flowchart TB
-  R["Resolve at<br/>CAST op"] --> M{"may, or several<br/>candidates?"}
-  M -->|yes| CH["push Choose:<br/>card or DONE"]
-  M -->|no| C
-  CH -->|card| C["push Cast,<br/>flags from op"]
-  CH -->|DONE| N["next op"]
-  C --> S["stages 601.2a to i,<br/>own undo mark"]
-  S --> K{"committed?"}
-  K -->|yes| P["pop to Resolve,<br/>no priority"]
-  K -->|no| B["rollback to mark,<br/>card stays"]
-  P & B --> R
-```
+![Resolve at a CAST op: optionally choose a card, push Cast, then pop on commit or roll back and continue.](img/04-cast-op-flow.svg)
 
 The `Cast` frame sees a `Resolve` frame as its `below` and then skips the 601.3
 timing test and, on `CastCommitted`, pops to that frame without `PriorityTo`
@@ -487,16 +468,7 @@ close.
 
 **Loop detection (CR 733.4, 104.4b).**
 
-```mermaid
-flowchart TB
-  P["priority grant<br/>after a resolve"] --> A{"armed?"}
-  A -->|no| X(["no work"])
-  A -->|yes| F["fingerprint of the<br/>canonical state"]
-  F --> RG[("Game frame:<br/>ring of 8")]
-  RG --> Q{"same period<br/>seen twice?"}
-  Q -->|yes| D["GameOver: draw"]
-  Q -->|no| X
-```
+![At a priority grant, an armed fingerprint ring detects a repeated period and draws the game.](img/04-repetition-draw.svg)
 
 `Game.forced` counts `Resolve` pops since the last answer other than a pass or
 a one-option answer, and only once turns have begun (during the mulligans the
@@ -541,17 +513,7 @@ before.
 
 **Ending the turn (CR 725.1).**
 
-```mermaid
-flowchart TB
-  E["EndTurn op"] --> P[("pending area<br/>cleared")]
-  P --> S["stack objects<br/>exiled"]
-  S --> B["Sba, no priority"]
-  B --> U["pop frames<br/>above Turn"]
-  U --> C["cursor to Cleanup,<br/>RemoveFromCombat"]
-  C --> Q{"triggers or<br/>SBAs?"}
-  Q -->|yes| PR["priority, then<br/>new cleanup"]
-  Q -->|no| N(["next turn"])
-```
+![EndTurn clears pending triggers, exiles stack objects, runs SBAs, pops frames and checks for another cleanup.](img/04-cleanup-flow.svg)
 
 Pending triggers are dropped (725.1a), every stack object moves by `ZoneMove`
 cause Exile (725.1b), SBAs run with no priority (725.1c), and creatures leave
@@ -655,19 +617,7 @@ gorge's statuses for this topic's turn and priority groups (`refs.py --stats`):
 
 </details>
 
-```mermaid
-flowchart LR
-  subgraph g[gaussian, phase.rs]
-    g1[("saved state")] --> g2["stored frame<br/>or WaitingFor"] --> g3["apply answer"]
-  end
-  subgraph j[Forge, XMage]
-    j1["game thread"] --> j2["calls controller"] --> j3["blocks for answer"]
-  end
-  subgraph o[gorge]
-    o1[("state.Game")] -.-> o3["Submit"]
-    o2[("Engine fields")] --> o3
-  end
-```
+![Gaussian resumes from saved state; Forge and XMage block a game thread; gorge reads engine fields and submits.](img/04-other-engines.svg)
 
 gorge keeps the pending decision, pending triggers and resume hooks in
 `Engine` fields beside `state.Game`, so the saved state alone cannot resume.

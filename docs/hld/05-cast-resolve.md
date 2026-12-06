@@ -37,35 +37,7 @@ routine's ops in order. Terms: [glossary](../glossary.md).
 
 ### Context
 
-```mermaid
-flowchart LR
-  subgraph view[gx-view]
-    CH[("chars, ce")]
-    MP[("mana_potential:<br/>Supply per seat")]
-    CC[("cast_cand:<br/>listing memo")]
-  end
-  subgraph core[gx-core]
-    LEG["legal"] --> PRI["Priority frame"]
-    PRI -->|"cast, activate"| CAST["Cast or<br/>Activate frame"]
-    CAST --> COST["cost: totals"]
-    CAST --> MANA["mana: pay"]
-    CAST --> TGT["target: legality"]
-    CAST --> CHO["Choose frame"]
-    CAST -->|committed| PRI
-    PRI -->|all passed| RES["Resolve frame"]
-    RES --> TGT
-    RES --> EX["exec: ops"]
-  end
-  subgraph state[gx-state]
-    EV[("events")]
-    JR[("journal:<br/>undo mark")]
-  end
-  CH --> MP --> CC --> LEG
-  CC --> CAST
-  CAST -->|act| EV
-  RES -->|act| EV
-  CAST -->|"open, close"| JR
-```
+![Cast and activate flow across gx-view, gx-core and gx-state.](img/05-cast-crates.svg)
 
 `legal`'s priority listing reads a seat's casts and activations from its
 `cast_cand` memo while the memo's key holds, and lists them from nothing (and
@@ -75,29 +47,7 @@ opens the undo mark at 601.2a and closes it at `CastCommitted`.
 
 ### Flow
 
-```mermaid
-stateDiagram-v2
-  [*] --> Propose: cast action
-  Propose --> Announce: mark, PushSpell
-  Announce --> Announce: next choice
-  Announce --> Targets
-  Targets --> Targets: next target
-  Targets --> Divide: divides
-  Targets --> Check
-  Divide --> Check
-  Check --> Rollback: illegal
-  Rollback --> [*]: undo to mark
-  Check --> Total: legal
-  Total --> Costs: stage 9
-  Costs --> Costs: next tap
-  Costs --> ManaWindow: mana part
-  Total --> ManaWindow: no tap part
-  ManaWindow --> ManaWindow: mana ability
-  ManaWindow --> Pay: seat pays
-  Pay --> Pay: next part
-  Pay --> BecomeCast
-  BecomeCast --> [*]: CastCommitted
-```
+![States of a cast from Propose through announcement, targets, check, total, costs, mana window and pay to commit or rollback.](img/05-cast-stages.svg)
 
 The priority listing has already checked the 601.3 permission. The undo mark is opened
 before `PushSpell` (601.2a), so rollback removes the spell from the stack too.
@@ -136,33 +86,7 @@ stack object; `facts::CARRY_MASK` keeps it on the resolved permanent. The
 listing still offers one way to cast the card: a caster able to pay only the
 alternative is not handled.
 
-```mermaid
-sequenceDiagram
-  autonumber
-  participant Seat
-  participant Cast as Cast frame
-  participant CC as feasibility
-  participant Mana as mana
-  participant Jr as journal
-  participant St as store
-  Seat->>Cast: cast slot 41
-  Cast->>Jr: open undo mark
-  Cast->>St: PushSpell
-  loop each 601.2b to 601.2d choice
-    Cast->>CC: feasible options?
-    CC-->>Cast: feasible set
-    Cast-->>Seat: decision
-    Seat->>Cast: option
-  end
-  Cast->>St: FrameSet locked total
-  Seat->>Mana: activate mana ability
-  Mana->>St: Tap, AddMana
-  Seat->>Cast: pay
-  Cast->>Mana: spend units
-  Mana->>St: SpendMana, other parts
-  Cast->>St: CastCommitted
-  Cast->>Jr: close undo mark
-```
+![Sequence of one cast between seat, Cast frame, feasibility, mana, journal and store.](img/05-cast-sequence.svg)
 
 Six participants exchange messages here, so a sequence is the right picture.
 Each choice lists only options the feasibility function proves completable. Spending checks
@@ -280,15 +204,7 @@ only in the activating seat's own hand. The `Activate` frame runs unchanged
 (602.2): its cost stage pays the discard of the card itself like any chosen
 card, and the ability resolves from the stack apart from its source (113.7a).
 
-```mermaid
-flowchart LR
-  P["Program::has_hand_abilities"] -->|false: one bool| N["no hand walk"]
-  P -->|true| W["walk the seat's hand segment"]
-  W --> M["hand_abilities(card, face): mask"]
-  M --> R{"ready: pool or potential pays, cost parts payable"}
-  R -->|yes| L["class ACTIVATE code in the list"]:::key
-  L --> F["Activate frame: propose, total, window, pay, costs, commit"]
-```
+![Hand activation listing: a one-bool gate, a hand walk and a readiness test.](img/05-hand-abilities.svg)
 
 A battlefield permanent that carries the same ability decodes it in its
 activator masks but never pays it: `ready_in` offers an ability only from the
@@ -370,15 +286,7 @@ and tested by one exact matching, `gx-core::mana::{plan, plan_flex, owed}`; the
 `mana_potential` view caches the walk's result per seat ("Incremental
 behaviour"):
 
-```mermaid
-flowchart LR
-  S["each ready source:<br/>cost-free mana abilities"] --> K{"how many?"}
-  K -->|one| F["fixed units<br/>into the cells"]
-  K -->|"several, one unit each"| X["bucketed flexible unit<br/>(key, type mask) + count"]
-  K -->|"multi-unit / unequal / mixed-class"| U["counted multi-unit bucket<br/>mana::Multi (exact)"]
-  K -->|"overflow / other"| A["first ability only<br/>mana_approx + 1"]
-  F & X & U --> M["exact matching:<br/>cells + flex + multi vs pips"]
-```
+![Each ready mana source goes to a fixed, flexible, multi-unit or approximate bucket before exact matching.](img/05-mana-supply.svg)
 
 A tapped source's `{T}` abilities are skipped on one status read before any decode (`activate::mana_mask`), by the potential and by automatic payment alike.
 
@@ -764,25 +672,7 @@ no live row; with a live row, its marks are collected in one pass over the
 used rows and merged with the casting records' slots by slot number, so the
 codes stay ascending.
 
-```mermaid
-flowchart LR
-  L["cast::list"] --> H["hand: printed casts"]
-  L --> O["origin::list"]
-  O --> G{"casting records,<br/>or a live this-turn mark?"}
-  G -->|no| X["nothing: one bitmap test"]
-  G -->|yes| W["walk the graveyard"]:::key
-  W --> T["timing, targets,<br/>permission cost payable"]
-  T --> C["CAST code, mode 8"]
-  T --> Y["yard::holds: the<br/>named subtype permanent"]
-  Y --> D["CAST code, mode 9"]
-  T --> M["turn_permit: the mark<br/>names this seat"]
-  M --> P["CAST code, mode 10"]
-  C --> F["PushSpell sets cast_as"]
-  D --> F
-  P --> F
-  F --> R["resolve::finish"]
-  R --> E["exile: flashback only"]
-```
+![Graveyard cast listing: records or a live mark gate the walk; three permissions produce CAST codes.](img/05-graveyard-casts.svg)
 
 
 #### Modes and their targets
@@ -800,15 +690,7 @@ surcharge the seat cannot then pay is not offered (the mode stage prices the cho
 modes as it prices kicker options, CR 601.2b, 601.2f); the modes the pick requires
 are always offered.
 
-```mermaid
-flowchart LR
-  M["stage 1: modes, one bit each"]:::key --> R["range: union of offsets[m] to offsets[m+1]"]
-  R --> C["stage 2: cursor walks the chosen targets"]
-  C --> K["stage 4: only the range is rechecked"]
-  R --> V["resolve: the range is loaded and counted (608.2b)"]
-  R --> P["copy: same mode, new targets in the range (707.10c)"]
-  O[("offsets: 0, 1, 2, 3, 3")]:::store --> R
-```
+![Mode bits give a target range that stages 2 and 4, resolution and copying reuse.](img/05-mode-ranges.svg)
 
 - **Listing.** A mode is listed at 601.2b only if a legal candidate exists for
   each target of its range (`first_candidate`), so a listed cast reaches stage 8.
@@ -872,18 +754,7 @@ double-counting ready free mana sources, and generic-only tap-pay permanents
 (colourless creatures for convoke, artifacts for improvise) reduce generic
 demand without ever paying `{C}`.
 
-```mermaid
-flowchart LR
-  L["listing:<br/>pool, else potential"] --> P0["Activate frame<br/>propose, targets"]
-  P0 --> T["stage 5 total"]
-  T --> Q{"pool pays?"}
-  Q -->|yes| PAY["stage 7 pay"]
-  Q -->|no| M["stage 9 window"]
-  M -->|"mana ability pops"| M
-  M -->|DONE| PAY
-  M -->|"DONE ABANDON"| RB["rollback to mark"]
-  PAY --> C["stage 6 costs"] --> K["stage 8 commit"]
-```
+![Activate frame stages: propose, total, pool pays or mana window, pay, costs, commit.](img/05-activate-flow.svg)
 
 **A payment during a resolution (118.12, 608.2c).** "You may pay [cost]; if
 you do, [effect]" compiles to two `PAY_COST` ops over one result register (the
