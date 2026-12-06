@@ -90,8 +90,8 @@ pub mod m1p_yard;
 pub mod m1p_zonerepl;
 pub mod sb_colour;
 pub mod sb_counts;
-pub mod sb_delayed;
 pub mod sb_ctype;
+pub mod sb_delayed;
 pub mod sb_trig;
 
 /// A lane's answer at one hook point: `None` keeps today's lowering.
