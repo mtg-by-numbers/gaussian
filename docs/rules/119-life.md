@@ -9,22 +9,7 @@ compute the difference and emit one of those two events, so every "gain" and
 
 ## Mechanism
 
-```mermaid
-flowchart TB
-  src[life op] --> k{kind}
-  k -- set --> d[delta from total]
-  k -- exchange --> x[one delta per seat]
-  k -- pay --> pc{enough life?}
-  pc -- no --> ill[cost unpayable]
-  pc -- yes --> g
-  d & x --> g{delta sign}
-  g -- gain --> cg{gain allowed?}
-  g -- loss --> cl{loss allowed?}
-  cg -- yes --> e1[act: GainLife]
-  cl -- yes --> e2[act: LoseLife]
-  e1 -.-> t[(trig_index)]
-  e2 -.-> s[(sba_cand)]
-```
+![Flow for CR 119 from life op to sba_cand: 13 boxes, coloured steps, decisions and stores.](img/119-life-1.svg)
 
 The ops are `GAIN_LIFE`, `LOSE_LIFE`, `SET_LIFE`, `EXCHANGE_LIFE` and `PAY_LIFE`;
 paying needs life at least n, and paying 0 always succeeds (119.4, 119.4b).
@@ -69,7 +54,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | [`effSetLife`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/life.go), [`emitLifeReplacement`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/replacement_life.go), [`flushLifelinkBatch`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/lifelink_batch.go) | follows 15 of 17 rows, partial 1, not-impl 1 | Coverage rows: setting life emits the difference; lifelink gains are one event per source per damage event; the exchange under can't-gain is unverified and can't-lose from effects is not enforced. |
+| gorge | [`effSetLife`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/life.go), [`emitLifeReplacement`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/replacement_life.go), [`flushLifelinkBatch`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/lifelink_batch.go) | follows 17 of 17 rows | Coverage rows: setting life emits the difference; lifelink gains are one event per source per damage event; the exchange under can't-gain is unverified and can't-lose from effects is not enforced. |
 | Forge | 2 cites | not established | No behaviour read for this doc. |
 | XMage | 2 cites | not established | No behaviour read for this doc. |
 | phase.rs | 12 cites | not established | No behaviour read for this doc. |

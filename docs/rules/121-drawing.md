@@ -11,20 +11,7 @@ Terms: [glossary](../glossary.md).
 
 ## Mechanism
 
-```mermaid
-flowchart TB
-  op[DRAW op] --> o[order the seats]
-  o --> m[apply count modifiers]
-  m --> loop[each single draw]
-  loop --> r{act: draw replaced?}
-  r -- yes --> rr[run replacement fully]
-  r -- no --> e{library empty?}
-  e -- yes --> f[set drew-from-empty]
-  e -- no --> d[emit Draw]
-  d --> c{cast in progress?}
-  c -- yes --> fd[keep card hidden]
-  rr & d & f & fd --> loop
-```
+![Flow for CR 121 from DRAW op to keep card hidden: 11 boxes, coloured steps, decisions and stores.](img/121-drawing-1.svg)
 
 Seats draw active first, then in turn order (121.2c), and a count modifier applies
 to the whole instruction before the loop (121.2a). `act` probes `repl_index` with
@@ -67,17 +54,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "CR 121: ids (of 18) each engine names or follows"
-  x-axis ["gorge follows", "gorge unknown", "phase.rs cites", "Forge cites", "XMage cites"]
-  y-axis "rule ids" 0 --> 18
-  bar [4, 13, 11, 3, 0]
-```
+![CR 121: ids (of 18) each engine names or follows: gorge follows 5, gorge unknown 12, phase.rs cites 11, Forge cites 3, XMage cites 0.](img/121-drawing-2.svg)
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | [`Engine.drawCard`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/engine.go), [`MoveZone`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/event.go) | follows 4 of 17 rows, unknown 13 | `Draw` is its own event kind, separate from `MoveZone`; every multi-draw and draw-replacement row is untraced. |
+| gorge | [`Engine.drawCard`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/engine.go), [`MoveZone`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/event.go) | follows 5 of 17 rows, unknown 12 | `Draw` is its own event kind, separate from `MoveZone`; every multi-draw and draw-replacement row is untraced. |
 | Forge | 3 cites | not established | No behaviour read for this doc. |
 | XMage | no cites | not established | No behaviour read for this doc. |
 | phase.rs | 11 cites | not established | No behaviour read for this doc. |

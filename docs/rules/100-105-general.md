@@ -12,22 +12,7 @@ Terms: [glossary](../glossary.md).
 
 No core topic draws the `Game` frame's start and end, so it is here.
 
-```mermaid
-stateDiagram-v2
-  [*] --> Setup
-  Setup --> Starter: decks seated
-  Starter --> Shuffle: starter chosen
-  Shuffle --> Mulligan: life set
-  Mulligan --> Opening: hands kept
-  Opening --> Turn: hand actions done
-  Turn --> Check: each SBA pass
-  Check --> Turn: nobody lost
-  Check --> Leave: a seat lost
-  Leave --> Turn: two or more remain
-  Leave --> Over: one or none remain
-  Turn --> Over: an effect ends it
-  Over --> [*]
-```
+![Flow for CR 100 from Setup to Over: 9 boxes, coloured steps, decisions and stores.](img/100-105-general-1.svg)
 
 Setup seats the decks (100.1, 100.2) and puts commanders in the command zone
 (103.2). The random generator picks who chooses the starting player (103.1);
@@ -121,21 +106,14 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "CR 100 to 105: rule ids each engine's source names"
-  x-axis ["100", "101", "102", "103", "104", "105"]
-  y-axis "rule ids" 0 --> 35
-  bar [20, 11, 5, 33, 31, 9]
-  line [11, 7, 3, 17, 16, 7]
-```
+![CR 100 to 105: rule ids each engine's source names: 100 20 and 11; 101 11 and 7; 102 5 and 3; 103 33 and 17; 104 31 and 16; 105 9 and 7 (ids in the group, phase.rs citations).](img/100-105-general-2.svg)
 
 Bars are ids per group; the line is phase.rs citations, the densest of the
 three (Forge names 7 ids here, XMage 10).
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | coverage rows in `engine/rules/crcoverage/` | follows 52 of 109, partial 9, deviates 5, not-impl 2, unknown 4 | 103.5 and 103.5c deviate (mulligan allowance), 104.4b aborts on a mandatory loop instead of a draw, concession only at priority. |
+| gorge | coverage rows in `engine/rules/crcoverage/` | follows 55 of 109, partial 9, deviates 3, not-impl 2, unknown 2, n/a 32 | 103.5 and 103.5c deviate (mulligan allowance), 104.4b aborts on a mandatory loop instead of a draw, concession only at priority. |
 | Forge | [`MulliganService`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/mulligan/MulliganService.java#L37) | 103.5c correct; others not established | The first mulligan is free when there are more than two players or the game is Brawl. |
 | XMage | [`Mulligan`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/mulligan/Mulligan.java#L12) | 103.5c partial; others not established | The number of free mulligans is a table option passed in, not derived from seat count, so a multiplayer table can be set up without one. |
 | phase.rs | [`format.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/format.rs#L2798), [`loop_check.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/analysis/loop_check.rs#L41) | 103.5c correct; 104.4b not established | Free first mulligan for three or more seats, plus Commander-format duels. A loop checker names 104.4b; its use in play was not read. |

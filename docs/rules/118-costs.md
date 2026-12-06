@@ -14,18 +14,7 @@ Mechanism:
 
 ## Mechanism
 
-```mermaid
-flowchart TB
-  B{alternative cost chosen?} -- yes --> A[alternative is base]
-  B -- no --> M[mana cost is base]
-  A & M --> ADD[add additional costs]
-  ADD --> INC[add increases]
-  INC --> RED[apply reductions]
-  RED --> U{unpayable flag set?}
-  U -- yes --> N[not castable]
-  U -- no --> L[lock the total]
-  L --> P[PAY_COST per part]
-```
+![Flow for CR 118 from alternative cost chosen? to PAY_COST per part: 10 boxes, coloured steps, decisions and stores.](img/118-costs-1.svg)
 
 An alternative cost replaces the base (118.9); with none, a card with no mana cost
 is unpayable (118.6). Additional costs (118.8) and increases add to the base, and
@@ -110,6 +99,6 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | One creature cannot pay two "sacrifice a creature" costs | 118.10 |
 | "Unless its controller pays `{2}`": the payer may tap lands | 118.12a, 118.2 |
 | Mana of any type pays a `{G}` pip with a blue unit | 118.14 |
-| "You may tap any number of untapped Pups" as a trigger resolves taps the ones the controller says yes to, counts them, never offers a tapped one and offers a summoning-sick one (`scenarios/701/tap-any-number-then-gain-by-the-number-tapped.scn`); tapping none binds zero (`scenarios/701/tapping-none-of-them-binds-zero.scn`) | 118.12, 701.26a, 608.2c |
+| "You may tap any number of untapped Pups" as a trigger resolves taps the ones the controller says yes to, counts them, never offers a tapped one and offers a summoning-sick one (`scenarios/701/tap-any-number-then-gain-by-the-number-tapped.scn`); tapping none binds zero (`scenarios/118/tapping-none-of-them-binds-zero.scn`) | 118.12, 701.26a, 608.2c |
 
 </details>
