@@ -49,6 +49,7 @@ mod arith;
 mod attach;
 mod cast_permit;
 mod choose_among;
+mod counters_on;
 pub(crate) mod created;
 mod damage;
 mod dest;
@@ -488,7 +489,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             on,
             counter: k,
             count,
-        } => counter::add_counters(on, *k, count, alone, c, t)?,
+        } => counters_on::add_counters(on, *k, count, alone, c, t)?,
         Effect::Draw(..) | Effect::Mill(..) | Effect::GainLife(..) | Effect::LoseLife(..) => {
             seat_line(e, alone, c, t)?
         }

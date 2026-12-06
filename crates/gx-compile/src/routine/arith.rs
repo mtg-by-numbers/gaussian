@@ -18,6 +18,7 @@
 //! | `Performed(i)`, effect `i` a life loss or gain or a draw | the effect's own ops between a read of every seat's life total (a draw: the cards in every hand) before and after; the reader is the difference, never below 0 | 608.2c, 119.3, 121.1 |
 //! | `EventAmount` | `ctx.event_n`, the triggering event's amount (a damage group's sum) | 603.2, 120.3 |
 //! | `SubjectCountersLki(PlusOne)` | `ctx.event_n`, the +1/+1 counters the source had as its own leaves-the-battlefield event occurred (the pending row's amount) | 603.10a, 702.43a |
+//! | `CountersOn(k, o)` | `routine::counters_on`: `COUNT_COUNTERS` of a lone target, or `ctx.event_n` for the source's own +1/+1 counters on its leave | 122.1, 603.10a |
 //!
 //! A set that skips the source ("other") adds `EQ k, o, ctx.self` and
 //! `JUMP_IF k, #next` ahead of the `GET`. A routine past its register
@@ -87,6 +88,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
             Ok("ctx.event_n".into())
         }
         Expr::SubjectCountersLki(k) => Err(format!("engine:counters as it last existed {k:?}")),
+        Expr::CountersOn(k, o) => super::counters_on::read(*k, *o, c, t),
     }
 }
 

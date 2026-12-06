@@ -89,6 +89,7 @@ pub mod m1p_targets;
 pub mod m1p_yard;
 pub mod m1p_zonerepl;
 pub mod sb_colour;
+pub mod sb_counts;
 pub mod sb_delayed;
 pub mod sb_trig;
 
@@ -159,7 +160,7 @@ pub struct Lane {
 }
 
 /// Every M1 lane, one row each, in the order their hooks are asked.
-pub const ALL: [Lane; 69] = [
+pub const ALL: [Lane; 70] = [
     Lane {
         name: "m1_l17",
         kinds: m1_l17::KINDS,
@@ -504,6 +505,11 @@ pub const ALL: [Lane; 69] = [
         name: "m1p_behold",
         kinds: m1p_behold::KINDS,
         hooks: &m1p_behold::HOOKS,
+    },
+    Lane {
+        name: "sb_counts",
+        kinds: sb_counts::KINDS,
+        hooks: &sb_counts::HOOKS,
     },
 ];
 

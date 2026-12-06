@@ -1,0 +1,39 @@
+# Four seats. A real instant (Oracle id 5daac63a-1534-4194-8cb7-506508e364f4):
+# "Put a +1/+1 counter on target creature you control, then double the number
+# of +1/+1 counters on that creature." Its target is the creature chosen as it
+# was cast (CR 601.2c). Doubling the counters of a kind gives as many again
+# (CR 701.10e), counted after the first counter: two become three, then six.
+# The other creature keeps its two.
+scenario a-real-spell-doubles-the-counters-on-its-target
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag counters target oracle multiplayer
+def "Stand-in Surge" oracle 5daac63a-1534-4194-8cb7-506508e364f4
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Plain Cub" as @cub counter +1/+1 2
+card p1 battlefield "Plain Cub" as @other counter +1/+1 2
+card p1 hand "Stand-in Surge" as @surge
+mana p1 {G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @surge target @cub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+zone @surge graveyard
+counter @cub +1/+1 6
+counter @other +1/+1 2

@@ -92,4 +92,10 @@ pub enum Expr {
     /// counter on this"), read when its leaves-the-battlefield event occurs
     /// and carried with the trigger to resolution.
     SubjectCountersLki(crate::effect::Counter),
+    // SB-COUNTS (single-blocker run 12)
+    /// The number of counters of a kind (`None`: of every kind) on an object
+    /// (CR 122.1, 107.3e: "for each oil counter on it", "the number of charge
+    /// counters on this artifact"), as it is now or, if it has left its zone,
+    /// as it last existed (CR 608.2h).
+    CountersOn(Option<crate::effect::Counter>, ObjRef),
 }
