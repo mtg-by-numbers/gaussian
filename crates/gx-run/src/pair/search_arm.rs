@@ -34,6 +34,10 @@
 //! `search-tree-100-skip-opp2-pay3-leaf1-settle`. `search-tree-tt-<sims>` is an alias of
 //! `search-tree-<sims>-tt`. The flat strategy takes no suffix.
 //!
+//! After `-hbot`, S2's two: `-held<K>` (`worlds` K in 1..=64: each of K
+//! deals held and copied) and `-wseed` (`world_seeds`: the walk's seed is the
+//! world's), as in `search-tree-100-held8-wseed`.
+//!
 //! The last tree suffix, `-hbot` (SRCH-WALK1), is not a [`Config`] field: the
 //! tree walks with `hbot` (its card facts attached, [`WithFacts`]) instead of
 //! `heuristic`, and the arm's own base answers come from `hbot` too. See
@@ -74,7 +78,8 @@ const TT_ENTRIES: u32 = 4096;
 pub const FORMS: &str = "search-flat, search-flat-<sims>, search-tree, search-tree-<sims>, \
      and on the tree after the simulations the suffixes -tt, -skip, -opp<N> (0..=6), -pay<N> \
      (1..=3), -leaf1 or -w<life>.<hand>.<permanents>.<stats>.<commander> (a leaf weight row, each \
-     0..=99), -settle or -nosettle, -hbot or -heuristic, in that order, each once; search-tree-tt[-<sims>] is an alias of \
+     0..=99), -settle or -nosettle, -hbot or -heuristic, -held<K> (1..=64), -wseed, \
+     in that order, each once; search-tree-tt[-<sims>] is an alias of \
      search-tree[-<sims>]-tt";
 
 /// Which search an arm runs.
@@ -252,6 +257,10 @@ fn tree_option(t: &str, cfg: &mut Config, walk: &mut Walk) -> Option<Option<u8>>
             cfg.leaf = Leaf::Played;
             5
         }
+        "wseed" => {
+            cfg.world_seeds = true;
+            9
+        }
         _ if t.starts_with('w') => {
             cfg.leaf = Leaf::Weighted(weights(&t[1..])?);
             5
@@ -271,6 +280,14 @@ fn tree_option(t: &str, cfg: &mut Config, walk: &mut Walk) -> Option<Option<u8>>
                 Walk::Heuristic
             };
             7
+        }
+        _ if t.starts_with("held") => {
+            let k = digits(&t[4..])?;
+            if !(1..=64).contains(&k) {
+                return None;
+            }
+            cfg.worlds = k;
+            8
         }
         _ => return Some(None),
     };

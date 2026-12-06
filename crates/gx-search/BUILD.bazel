@@ -42,7 +42,7 @@ gx_census(
 
 gx_tests(
     lib = ":gx_search",
-    card_data = ["playout", "fair", "sim", "tree", "tree_opts", "dup_rollouts"],
+    card_data = ["playout", "fair", "sim", "tree", "tree_opts", "dup_rollouts", "held_worlds"],
     # tests/dup_rollouts/sim.rs compiles the walk and the world unedited (their
     # buffers are private to the crate), so both files are srcs of that test.
     extra_srcs = {
@@ -52,9 +52,10 @@ gx_tests(
         ],
         # The four-seat Commander roots `tests/tree.rs` builds, shared.
         "tree_opts": ["tests/tree/roots.rs"],
+        "held_worlds": ["tests/tree/roots.rs"],
     },
-    census_data = ["playout", "fair", "sim", "tree", "tree_opts", "dup_rollouts"],
-    heavy = ["tree", "dup_rollouts"],
+    census_data = ["playout", "fair", "sim", "tree", "tree_opts", "dup_rollouts", "held_worlds"],
+    heavy = ["tree", "dup_rollouts", "held_worlds"],
     # The gap stop's 100/400-sim sweep is most of `tree`'s time: one seed a
     # shard (`tree_a`..`tree_c`), the rest of `tree` in `tree`.
     shards = {"tree": ["a", "b", "c"]},

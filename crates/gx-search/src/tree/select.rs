@@ -3,7 +3,8 @@
 //! searched points of any seat, scored once at the first new node.
 //!
 //! Determinism is SR1B's: world `w`'s seed is `world_seed(cx.seed, w)`,
-//! simulation `j`'s policy seed is `stream(cx.seed, SIMULATION, j)`, every
+//! simulation `j`'s policy seed is `stream(cx.seed, SIMULATION, j)` (with
+//! `Config::world_seeds`, `j`'s world index in place of `j`), every
 //! seat's policy is restored with `clone_from` and `reset` before each
 //! simulation, and a node's base answer is asked of a probe clone so asking
 //! never changes a policy's memory. A run allocates only in
@@ -19,7 +20,7 @@ use gx_view::ce::part::Program;
 use crate::determinise::{Redeal, world_seed};
 use crate::sim::walk::{self, At};
 use crate::sim::world::{Refuse, World};
-use crate::sim::{Config, MAX_CANDIDATES, Root, SEATS, SearchCtx, Stop, world_index};
+use crate::sim::{Config, MAX_CANDIDATES, Root, SEATS, SearchCtx, Stop, seed_index, world_index};
 
 use super::Outcome;
 use super::key::Cands;
@@ -84,7 +85,8 @@ struct Sim {
     searching: u8,
     /// Candidates per point, clamped.
     cap: usize,
-    /// Simulation index.
+    /// The index the policy seed is drawn under: the simulation's, or with
+    /// `Config::world_seeds` its world's ([`seed_index`]).
     j: u32,
     /// Its policy seed.
     seed: u64,
@@ -230,7 +232,8 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 break;
             }
             out.sims += 1;
-            let sim_seed = seed::stream(cx.seed, tag::SIMULATION, u64::from(j));
+            let sj = seed_index(j, cfg);
+            let sim_seed = seed::stream(cx.seed, tag::SIMULATION, u64::from(sj));
             self.reset(sim_seed);
             let ws = world_seed(cx.seed, world_index(j, cfg.worlds));
             let dec = match self.world.build(&mut self.redeal, root, seat, ws) {
@@ -245,7 +248,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 cfg: *cfg,
                 searching: seat,
                 cap: usize::from(cfg.candidates.clamp(1, MAX_CANDIDATES as u8)),
-                j,
+                j: sj,
                 seed: sim_seed,
                 ord: 1,
                 spent: 0,
