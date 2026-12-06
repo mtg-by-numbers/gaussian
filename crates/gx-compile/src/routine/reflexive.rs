@@ -24,6 +24,9 @@
 //! | `Mill(One(p), n)` | `TAKE_TOP sN, seat, n`; `MOVE_SET sN`, the graveyard in library order, cause mill ([`mill_this_way::emit`]); `COUNT_SET rD, sN, #0` (a card a replacement sent elsewhere is dropped; an empty library leaves 0); the guard; `REFLEX` | 701.17a, 614.1a |
 //! | `Discard(Cards { players: One(You) })` | `COUNT` of the cards in every hand before and after the discard; `SUB`, `MAX rD, rD, #0` (the cards that left); the guard; `REFLEX` | 701.9a |
 //!
+//! | `Draw(One(p), n)` | `COUNT` of the cards in every hand before and after the draw; `SUB`, `MAX rD, rD, #0` (the cards that arrived); the guard; `REFLEX` | 121.1 |
+//! | `CreateTokens(k)` | `COLLECT_NEXT s0` ahead of the creation ops; `COUNT_SET rD, s0, #0` (the tokens that were made); the guard; `REFLEX` | 111.1 |
+//!
 //! A step that a reflexive trigger follows compiles through [`step`], which
 //! leaves the register that says it was done in `Text::done`. Every other kind
 //! stays refused (`engine:reflexive after <kind>`).
@@ -121,6 +124,8 @@ fn performed(e: &Effect) -> Result<(), Refusal> {
         } => Ok(()),
         Effect::Move(_, d) if move_code(*d).is_some() => Ok(()),
         Effect::Mill(PlayerSet::One(_), _) => Ok(()),
+        Effect::Draw(PlayerSet::One(_), _) => Ok(()),
+        Effect::CreateTokens(_) => Ok(()),
         Effect::Discard(x)
             if matches!(
                 **x,
@@ -235,6 +240,8 @@ pub(super) fn step(
     match e {
         Effect::Move(s, d) => moved(s, *d, c, t),
         Effect::Discard(_) => discarded(e, c, t),
+        Effect::Draw(..) => drawn(e, c, t),
+        Effect::CreateTokens(_) => made(e, c, t),
         Effect::Mill(p, n) => {
             let reg = mill_this_way::emit(p, n, c, t)?;
             let r = t.reg()?;
@@ -292,5 +299,41 @@ fn discarded(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
     t.lines.push(format!("SUB r{before}, r{before}, r{after}"));
     t.lines.push(format!("MAX r{before}, r{before}, #0"));
     t.done = Some(before);
+    Ok(())
+}
+
+/// `Draw` before a reflexive trigger: the cards in every hand before and
+/// after, and the register `rD` holding how many arrived (CR 121.1). A draw
+/// from an empty library, or one a replacement took, leaves 0.
+fn drawn(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let hands = ObjSet::Zone {
+        zone: Zone::Hand,
+        players: None,
+        filter: Filter::Any,
+    };
+    let f = super::filter_ref(c, &super::set_filter_owner(&hands)?.filter, t.st)?;
+    let (before, after) = (t.reg()?, t.reg()?);
+    t.lines.push(format!("COUNT r{before}, {f}"));
+    super::line(e, c, t)?;
+    t.lines.push(format!("COUNT r{after}, {f}"));
+    t.lines.push(format!("SUB r{after}, r{after}, r{before}"));
+    t.lines.push(format!("MAX r{after}, r{after}, #0"));
+    t.done = Some(after);
+    Ok(())
+}
+
+/// `CreateTokens` before a reflexive trigger: `s0` collects the creation
+/// batch (as for a fight, `routine::fight`) and `COUNT_SET` counts it, so a
+/// creation a replacement removed does not count (CR 111.1, 608.2c).
+fn made(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    // `s0` is the one collected set of a routine: another reader keeps it.
+    if t.lines.iter().any(|l| l == "COLLECT_NEXT s0") || t.batched {
+        return Err("engine:reflexive after CreateTokens".into());
+    }
+    t.lines.push("COLLECT_NEXT s0".into());
+    super::line(e, c, t)?;
+    let r = t.reg()?;
+    t.lines.push(format!("COUNT_SET r{r}, s0, #0"));
+    t.done = Some(r);
     Ok(())
 }
