@@ -217,6 +217,7 @@ An option is its stable `id` plus a structured description: what it does
 | `ability`, `attacker_row` | an activation's ability index; a block's attacker row |
 | `n`, `own` | a `choose` option's operand, and the owner of slot `n - 16` when `n` is at least 16 (targets, hand, permanent and legend choices; `operand::OBJECT_BASE`) |
 | `src` on `choose` | the object a hand, permanent, legend or library choice picks (additive, #2424): `o`, `card` only where the seat may know it (CR 101.4a, 400.2), `own`, `ctl`; a client shows the card, never `n` |
+| `operand` on a `choose` decision | what a non-object option's `n` means (additive, #2437): `colour` (0 to 4, W U B R G), `player` (a seat), `damage` (an amount), `type` (a subtype id), `name` (a name index), `word` (a word index); a client labels each option by it. A decision in an APNAP round over objects also lists `picked` (CR 101.4b), which the client shows |
 | `src` on `order` | the pending trigger's source object (CR 603.3b) |
 
 </details>

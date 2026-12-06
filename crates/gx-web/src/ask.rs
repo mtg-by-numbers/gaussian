@@ -165,6 +165,12 @@ fn ask_of(d: &Value, turn: i64) -> &str {
     if d.get("pay").is_some() {
         return "pay";
     }
+    // A non-object choice names what its operand is (#2437).
+    if let Some(op @ ("colour" | "player" | "damage" | "type" | "name" | "word")) =
+        d.get("operand").and_then(Value::str)
+    {
+        return op;
+    }
     // CR 103.1: the toss winner's choice of who takes the first turn is
     // the one plain `choose` posed before any turn exists.
     if turn <= 0
@@ -207,6 +213,12 @@ fn prompt(kind: &str, ask: &str, turn: i64) -> String {
         (_, "x") => "announce X",
         (_, "share") => "divide",
         (_, "yes_no") => "yes or no?",
+        (_, "colour") => "choose a colour",
+        (_, "player") => "choose a player",
+        (_, "damage") => "assign damage",
+        (_, "type") => "choose a creature type",
+        (_, "name") => "choose a card name",
+        (_, "word") => "choose a word",
         _ => prompt_of(kind),
     };
     format!("turn {turn} \u{2014} {what}")
@@ -248,7 +260,7 @@ pub fn pending(d: &Value, cx: &Cx<'_>, seq: i64, turn: i64) -> Pending {
             .unwrap_or(0),
         seat,
         kind,
-        prompt: prompt(kind, ask, turn),
+        prompt: prompt(kind, ask, turn) + &picked_text(cx, d),
         ..Pending::default()
     };
     let mut w = W::new();
@@ -415,15 +427,7 @@ fn label_of(
         "order" => ("trigger", format!("{name}: triggered ability")),
         "done" if ask == "pay" => ("done", "Pay".to_owned()),
         "done" => ("done", "Done".to_owned()),
-        "choose" if ask == "kick" => kick_label(kick_cost, int(o, "n"), false),
-        "choose" if ask == "kick_multi" => kick_label(kick_cost, int(o, "n"), true),
-        "choose" if ask == "x" => ("x", format!("X = {}", int(o, "n"))),
-        "choose" if ask == "mode" => ("mode", format!("Mode {}", int(o, "n") + 1)),
-        "choose" if ask == "share" => ("choose", format!("{}", int(o, "n"))),
-        "choose" if ask == "start" => ("player", cx.seat(int(o, "n"))),
-        "choose" if matches!(ask, "cmdr_sba" | "cmdr_repl") => yes_no(ask, int(o, "n")),
-        "choose" if ask == "yes_no" && int(o, "n") == 1 => ("yes", "Yes".to_owned()),
-        "choose" if ask == "yes_no" => ("no", "No".to_owned()),
+        "choose" if let Some(l) = ask_label(cx, o, ask, kick_cost) => l,
         "choose" if ask == "pay" => (
             "convoke",
             format!(
@@ -434,6 +438,75 @@ fn label_of(
         "choose" => choose_label(cx, o),
         other => ("choose", other.to_owned()),
     }
+}
+
+/// Whether `ask` is a non-object operand kind (#2437).
+fn operand_ask(ask: &str) -> bool {
+    matches!(
+        ask,
+        "colour" | "player" | "damage" | "type" | "name" | "word"
+    )
+}
+
+/// The label of option `n` of a non-object choice `ask` (#2437).
+fn operand_label(cx: &Cx<'_>, ask: &str, n: i64) -> (&'static str, String) {
+    match ask {
+        "colour" => ("colour", colour(n)),
+        "player" => ("player", cx.seat(n)),
+        "damage" => ("damage", format!("{n} damage")),
+        "type" => ("choose", format!("Type {n}")),
+        "name" => ("choose", format!("Name {}", n + 1)),
+        _ => ("choose", format!("Word {}", n + 1)),
+    }
+}
+
+/// A colour operand, WUBRG (CR 105.1).
+fn colour(n: i64) -> String {
+    match n {
+        0 => "White",
+        1 => "Blue",
+        2 => "Black",
+        3 => "Red",
+        4 => "Green",
+        _ => "No colour",
+    }
+    .to_owned()
+}
+
+/// What the earlier seats of an APNAP round chose (CR 101.4b), as a prompt
+/// suffix: empty when the decision carries no `"picked"` or it is empty.
+fn picked_text(cx: &Cx<'_>, d: &Value) -> String {
+    let names: Vec<String> = d
+        .get("picked")
+        .and_then(Value::arr)
+        .unwrap_or_default()
+        .iter()
+        .map(|p| cx.obj_name(Obj::read(p).as_ref()))
+        .collect();
+    if names.is_empty() {
+        String::new()
+    } else {
+        format!(" (chosen so far: {})", names.join(", "))
+    }
+}
+
+/// The label of a `choose` option whose `ask` names what it answers, if it
+/// does (`pay` and the object choices are labelled by the caller).
+fn ask_label(cx: &Cx<'_>, o: &Value, ask: &str, kick_cost: &str) -> Option<(&'static str, String)> {
+    let n = int(o, "n");
+    Some(match ask {
+        "kick" => kick_label(kick_cost, n, false),
+        "kick_multi" => kick_label(kick_cost, n, true),
+        "x" => ("x", format!("X = {n}")),
+        "mode" => ("mode", format!("Mode {}", n + 1)),
+        "share" => ("choose", format!("{n}")),
+        "start" => ("player", cx.seat(n)),
+        "cmdr_sba" | "cmdr_repl" => yes_no(ask, n),
+        "yes_no" if n == 1 => ("yes", "Yes".to_owned()),
+        "yes_no" => ("no", "No".to_owned()),
+        a if operand_ask(a) => operand_label(cx, a, n),
+        _ => return None,
+    })
 }
 
 fn kick_label(cost: &str, n: i64, multi: bool) -> (&'static str, String) {
