@@ -36,9 +36,9 @@ jobs:
           set -euo pipefail
           export PATH="$HOME/.cargo/bin:$PATH"
           eval "$(tools/toolchain.sh env)"
-          # the paired harness lives in gx-run once it has moved out of gx-search; the examples keep their names
-          timeout --signal=TERM --kill-after=20 150 nice -n 19 cargo build -q --profile fast -p gx-run --example pair --example leaf_screen
-          out="${CARGO_TARGET_DIR:-target}/fast/examples"
+          # the paired harness lives in gx-run once it has moved out of gx-search; the binaries keep their names (#2820 made them bins)
+          timeout --signal=TERM --kill-after=20 150 nice -n 19 cargo build -q --profile fast -p gx-run --bin pair --bin leaf_screen
+          out="${CARGO_TARGET_DIR:-target}/fast"
           mkdir -p target/eval/bin && cp "$out/pair" "$out/leaf_screen" target/eval/bin/
       - name: play the stage
         run: |
