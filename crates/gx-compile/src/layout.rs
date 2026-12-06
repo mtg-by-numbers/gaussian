@@ -105,6 +105,8 @@ pub struct AbilityRow {
     pub zone: u8,
     /// Its up-to target mask (CR 601.2c, 602.2b; [`upto`]).
     pub up_to: u16,
+    /// Any player may activate it (CR 602.2; `Limits::any_player`).
+    pub any_player: bool,
 }
 
 /// One triggered ability row (CR 603.1; `gx_prog::spell::Trigger`).

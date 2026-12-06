@@ -112,6 +112,7 @@ impl Book {
 
     fn forest_mana(&self) -> Ability<'_> {
         Ability {
+            any_player: false,
             cost: [0; 8],
             tap: true,
             mana: true,
@@ -132,6 +133,7 @@ impl Book {
     fn ab(&self, i: u8) -> Option<Ability<'_>> {
         Some(match i {
             0 => Ability {
+                any_player: false,
                 cost: [0; 8],
                 tap: false,
                 mana: false,
@@ -147,6 +149,7 @@ impl Book {
                 zone: 0,
             },
             1 => Ability {
+                any_player: false,
                 cost: [0, 0, 0, 0, 0, 0, 0, 1],
                 tap: false,
                 mana: false,
@@ -162,6 +165,7 @@ impl Book {
                 zone: 0,
             },
             2 => Ability {
+                any_player: false,
                 cost: [0; 8],
                 tap: false,
                 mana: false,
@@ -177,6 +181,7 @@ impl Book {
                 zone: 0,
             },
             3 => Ability {
+                any_player: false,
                 cost: [0, 0, 0, 0, 0, 0, 0, 2],
                 tap: false,
                 mana: false,

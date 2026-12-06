@@ -616,6 +616,9 @@ pub struct Ability<'a> {
     /// The zone it is activated from; 0, the battlefield, for every ability
     /// but a scoped one such as cycling (CR 702.29), which a hand lists.
     pub zone: u8,
+    /// Any player may activate it, not only its controller; the activator
+    /// pays and controls it (CR 602.2, 602.2a, 113.8).
+    pub any_player: bool,
 }
 
 /// One cost part of an activated ability past mana and `{T}` (CR 118.3,

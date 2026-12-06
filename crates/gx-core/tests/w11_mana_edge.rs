@@ -123,6 +123,7 @@ impl Book {
 
     fn mana(&self, card: u16, i: u8, consts: &'static [u32], costs: &'static [Leg]) -> Ability<'_> {
         Ability {
+            any_player: false,
             cost: [0; 8],
             tap: true,
             mana: mana_bit(false, true, false, false),

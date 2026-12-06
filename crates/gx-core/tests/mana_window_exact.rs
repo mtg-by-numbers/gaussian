@@ -137,6 +137,7 @@ impl Book {
     /// `{T}: add` the word of `consts`, with the legs `costs`.
     fn mana<'a>(&'a self, routine: u16, consts: &'a [u32], costs: &'static [Leg]) -> Ability<'a> {
         Ability {
+            any_player: false,
             cost: [0; 8],
             tap: true,
             mana: mana_bit(false, true, false, false),

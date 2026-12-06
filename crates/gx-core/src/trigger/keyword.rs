@@ -219,6 +219,7 @@ pub fn ward_cost_ability(prog: &dyn Program, key: u16) -> Option<Ability<'static
     }
     let n = ward_life_n(key);
     Some(Ability {
+        any_player: false,
         cost: ward_pips(prog, key),
         tap: false,
         mana: false,

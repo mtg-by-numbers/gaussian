@@ -310,6 +310,10 @@ pub trait Program {
     fn has_hand_abilities(&self) -> bool {
         false
     }
+    /// Whether some ability is `Ability::any_player` (CR 602.2). False by default.
+    fn has_any_player_abilities(&self) -> bool {
+        false
+    }
     /// The abilities of face `face` of card `card` that work from a zone other
     /// than the battlefield, a bit per ability index: a hand (row `zone` 1, CR
     /// 702.29) or its owner's graveyard (row `zone` 2, CR 702.84a). 0 by default.
@@ -317,17 +321,14 @@ pub trait Program {
         let _ = (card, face);
         0
     }
-    /// Whether some face has an ability activated from its owner's
-    /// graveyard (CR 113.6b, 702.84a): such an ability's bit is in
-    /// [`hand_abilities`](Self::hand_abilities) and its row's `zone` is 2, so
-    /// a listing walks the graveyards only when this is true. False by
-    /// default.
+    /// Whether some face has an ability activated from its owner's graveyard
+    /// (CR 113.6b, 702.84a; its [`hand_abilities`](Self::hand_abilities) bit,
+    /// row `zone` 2): graveyards are walked only when true. False by default.
     fn has_graveyard_abilities(&self) -> bool {
         false
     }
-    /// Whether some face has a triggered ability that works from its
-    /// owner's graveyard (CR 113.6b; [`trigger_zone`](Self::trigger_zone)
-    /// 2): the trigger index then lists graveyard cards too. False by default.
+    /// Whether some trigger works from its owner's graveyard (CR 113.6b;
+    /// [`trigger_zone`](Self::trigger_zone) 2). False by default.
     fn has_graveyard_triggers(&self) -> bool {
         false
     }
@@ -338,9 +339,8 @@ pub trait Program {
         0
     }
     /// Whether some face has a characteristic-defining ability
-    /// ([`cda`](Self::cda)): a fact of the program, so the layer walk reads
-    /// none when false (the w11-cda brief fills it; CR 604.3). False by
-    /// default.
+    /// ([`cda`](Self::cda); CR 604.3): the layer walk reads none when false.
+    /// False by default.
     fn has_cda(&self) -> bool {
         false
     }

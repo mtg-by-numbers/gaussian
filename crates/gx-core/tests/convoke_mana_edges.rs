@@ -170,6 +170,7 @@ impl Book {
 
     fn mana_ab(&self, consts: &'static [u32], routine: u16, costs: &'static [Leg]) -> Ability<'_> {
         Ability {
+            any_player: false,
             cost: [0; 8],
             tap: true,
             mana: mana_bit(false, true, false, false),

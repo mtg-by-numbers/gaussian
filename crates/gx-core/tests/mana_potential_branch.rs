@@ -204,6 +204,7 @@ impl Book {
         };
         let a = row.abilities.get(usize::from(i))?;
         Some(Ability {
+            any_player: false,
             cost: a.cost,
             tap: a.tap,
             mana: a.mana,

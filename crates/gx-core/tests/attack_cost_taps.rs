@@ -89,6 +89,7 @@ impl Book {
             return None;
         }
         Some(Ability {
+            any_player: false,
             cost: [0; 8],
             tap: true,
             mana: mana_bit(false, true, false, false),

@@ -329,6 +329,7 @@ fn equip(x: &Value) -> Result<Keyword, Refusal> {
             sorcery: true,
             once_each_turn: false,
             cond: None,
+            ..Limits::default()
         };
     let attach = x
         .get("body")
@@ -362,6 +363,7 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
                 sorcery: true,
                 once_each_turn: false,
                 cond: None,
+                any_player: false,
             },
             body: Body {
                 targets: Vec::new(),

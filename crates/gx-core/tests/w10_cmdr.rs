@@ -62,6 +62,7 @@ impl Book {
     fn ability_of(&self, card: u16, i: u8) -> Option<Ability<'_>> {
         let w = self.words.get(usize::from(i))?;
         (card == ROCK).then(|| Ability {
+            any_player: false,
             cost: [0; 8],
             tap: true,
             mana: mana_bit(false, true, false, false),
