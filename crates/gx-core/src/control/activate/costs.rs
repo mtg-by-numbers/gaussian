@@ -62,6 +62,7 @@ pub(super) use lost::{lost, lost_with};
 pub(super) use loyalty::counters as loyalty_counters;
 pub use loyalty::{OBJECT_MARKS, clear_turn_marks};
 pub(super) use moved::removes_self;
+use moved::sacrifice;
 
 const PART: usize = offset_of!(CastFrame, part);
 const SEAT: usize = offset_of!(CastFrame, seat);
@@ -583,29 +584,19 @@ fn emit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(match acted {
         act::Acted::Done {
             emitted, result, ..
-        } => emitted > 0 && result & crate::replace::result::SKIPPED == 0,
+        } => {
+            // Engine point (CR 118.11): a payment modified by a replacement
+            // effect is treated as unpaid.
+            if gx_state::mutant::on("modified-payment-unpaid")
+                && result & (crate::replace::result::MODIFIED | crate::replace::result::INSTEAD)
+                    != 0
+            {
+                return Ok(false);
+            }
+            emitted > 0 && result & crate::replace::result::SKIPPED == 0
+        }
         act::Acted::Suspended { .. } => true,
     })
-}
-
-/// CR 701.21a: the object moves to its owner's graveyard, cause sacrifice.
-fn sacrifice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    o: ObjRef,
-) -> Result<(), StepError> {
-    let owner =
-        cx.g.regions()
-            .slots
-            .get(usize::from(o.slot))
-            .map_or(0, |s| s.owner());
-    let to = pack_dest(zone::graveyard(usize::from(owner)), Pos::Top);
-    emit(
-        cx,
-        f,
-        &Event::zone_move(0, o.to_u32(), to, Cause::Sacrifice),
-    )
-    .map(|_| ())
 }
 
 /// CR 701.4a, 701.20a: a beheld card in hand is revealed to every player; a
@@ -727,7 +718,10 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if power_x::records(l.kind).is_some() {
         power_x::record(cx, f, si, l.kind)?;
     }
-    sacrifice(cx, f, o)
+    if !sacrifice(cx, f, o)? {
+        cx.set(f.at as usize + PART, 1, u64::from(part))?;
+    }
+    Ok(())
 }
 
 /// The frame's activator, source slot, and whether the source is sacrificed

@@ -1,0 +1,35 @@
+# Each payment of a cost applies to only one spell, ability, or effect
+# (CR 118.10). Two real artifacts ("Sacrifice a creature: Add {C}{C}.",
+# Oracle id 4d18bcba-a346-445e-a182-6cc30b7e066d) each have an activated
+# ability that costs sacrificing a creature, and their controller has only
+# one creature: activating the first sacrifices that creature, so the second
+# ability is no longer offered.
+scenario one-creature-cannot-pay-two-sacrifice-costs
+cites 118.10
+source cr-rule 118.10
+seats 2
+format duel
+tag activate cost oracle
+def "Ash Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Ash Altar" as @altar1
+card p1 battlefield "Ash Altar" as @altar2
+card p1 battlefield "Plain Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @altar1
+offered activate @altar2
+
+[actions]
+p1 activate @altar1 sacrifice @bear
+
+[expect]
+zone @bear graveyard
+pool p1 2
+not-offered activate @altar2
