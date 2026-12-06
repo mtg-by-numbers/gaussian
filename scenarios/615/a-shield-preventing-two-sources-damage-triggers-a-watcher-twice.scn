@@ -1,0 +1,70 @@
+# A prevention effect that prevents damage from a source triggers a "whenever
+# damage is prevented" watcher each time it is applied (CR 615.13). p1's spell
+# makes one shield for damage to p1; two stand-in sources (p2's and p3's) each
+# deal 3 to p1, so the one shield is applied twice and p4's watcher puts two
+# triggers on the stack, each gaining p4 1 life. Damage to p2, which the shield
+# does not cover, is dealt and triggers nothing.
+scenario a-shield-preventing-two-sources-damage-triggers-a-watcher-twice
+cites 615.13
+source cr-rule 615.13
+seats 4
+format commander
+tag replace damage trigger multiplayer
+def "Ash Fog" instant cost {0} does "SHIELD #0, #65535; RET" replacement-routine damage prevent all affected=controller
+def "Ward Chime" enchantment triggered damage-prevented "GAIN_LIFE ctx.controller, #1; RET"
+def "Ash Urn" artifact
+
+[setup]
+card p1 hand "Ash Fog" as @fog
+card p4 battlefield "Ward Chime"
+card p2 battlefield "Ash Urn" as @urn2
+card p3 battlefield "Ash Urn" as @urn3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @fog
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+
+[actions]
+p1 op DEAL_DAMAGE @urn2 p1 3
+p1 op DEAL_DAMAGE @urn3 p1 3
+
+[expect]
+life p1 40
+decision p4 trigger-order
+events TriggerPend 2
+
+[actions]
+p4 order 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p4 42
+count p1 stack 0
+
+[actions]
+p1 op DEAL_DAMAGE @urn2 p2 3
+
+[expect]
+life p2 37
+count p1 stack 0

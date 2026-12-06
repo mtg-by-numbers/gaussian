@@ -105,6 +105,7 @@ fn carries_group(on: On) -> bool {
         | On::BlockersDeclared
         | On::ClassLevel
         | On::PlayerLoses
+        | On::DamagePrevented
         | On::Chapter => false,
     }
 }

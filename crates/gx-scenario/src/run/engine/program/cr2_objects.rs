@@ -54,6 +54,11 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
         name: "you-lose",
         on: |_| (On::PlayerLoses, seat::YOU),
     },
+    // "Whenever a prevention effect prevents damage from a source" (CR 615.13).
+    TriggerWord {
+        name: "damage-prevented",
+        on: |_| (On::DamagePrevented, seat::ANY),
+    },
     // "Whenever a permanent phases out" (CR 603.10b); `this`/filter select the object.
     TriggerWord {
         name: "phases-out",

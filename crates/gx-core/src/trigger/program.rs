@@ -24,7 +24,7 @@
 
 pub(crate) mod chapter;
 
-use super::{Seen, event_seat, slot_of};
+use super::{Seen, dmgtrig, event_seat, slot_of};
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::{cond, seat, this};
 use gx_state::event::emit::{act_kind, face_change};
@@ -378,8 +378,8 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             };
             return ev.cause == want && seat_ok(t.seat, event_seat(g, ev), ctl);
         }
-        // CR 603.2, 120.1: damage dealt is the dmgtrig family's.
-        Some(K::DamageDealt) => return super::dmgtrig::matches(g, d, prog, t, e, at, ctl),
+        // CR 603.2, 120.1, 615.13: damage dealt, or prevented, is the dmgtrig family's.
+        Some(K::DamageDealt | K::ShieldUse) => return dmgtrig::matches(g, d, prog, t, e, at, ctl),
         _ => {}
     }
     if !pre_object_ok(g, d, t, at, ctl) {
