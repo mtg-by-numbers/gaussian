@@ -115,6 +115,11 @@ pub mod link {
     /// move; a control change sets it to 0 ("until you lose control of the
     /// spell or the permanent it becomes"). An object-lifetime mark.
     pub const SUSPEND_HASTE: u16 = 0x7F5F;
+    /// Id on a permanent its spell, cast for a dash or blitz cost, became
+    /// (CR 702.109a, 702.152a): value 1, its haste for as long as it exists.
+    /// Staged with the entering move. An object-lifetime mark. Rules sub-orch
+    /// run 33's.
+    pub const ALT_HASTE: u16 = 0x7F5D;
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
@@ -136,6 +141,7 @@ pub mod link {
         (RIOT, "RIOT"),
         (MADNESS, "MADNESS"),
         (SUSPEND_HASTE, "SUSPEND_HASTE"),
+        (ALT_HASTE, "ALT_HASTE"),
         (LOYALTY, "LOYALTY"),
     ];
 
@@ -195,6 +201,12 @@ pub mod routine {
     /// The rebound trigger (CR 702.88a): at the beginning of its controller's
     /// next upkeep, they may cast the exiled card without paying its mana cost.
     pub const REBOUND: u16 = 0x7F42;
+    /// Dash's end-step return (CR 702.109a): the permanent the delayed record
+    /// names returns to its owner's hand.
+    pub const DASH_RETURN: u16 = 0x7F3A;
+    /// Blitz's end-step sacrifice (CR 702.152a): the permanent the delayed
+    /// record names is sacrificed.
+    pub const BLITZ_SAC: u16 = 0x7F3B;
     /// Suspend's upkeep trigger, "remove a time counter from it" (CR 702.62a).
     pub const SUSPEND_UPKEEP: u16 = 0x7F38;
     /// Suspend's last-counter trigger, "you may play it without paying its
@@ -232,6 +244,8 @@ pub mod routine {
         (SIEGE_DEFEAT, SIEGE_DEFEAT, "SIEGE_DEFEAT"),
         (MADNESS, MADNESS, "MADNESS"),
         (REBOUND, REBOUND, "REBOUND"),
+        (DASH_RETURN, DASH_RETURN, "DASH_RETURN"),
+        (BLITZ_SAC, BLITZ_SAC, "BLITZ_SAC"),
         (SUSPEND_UPKEEP, SUSPEND_UPKEEP, "SUSPEND_UPKEEP"),
         (SUSPEND_CAST, SUSPEND_CAST, "SUSPEND_CAST"),
         (COST_KEY, COST_KEY, "COST_KEY"),

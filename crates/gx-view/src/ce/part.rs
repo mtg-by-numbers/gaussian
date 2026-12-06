@@ -25,23 +25,11 @@ pub use op::{
 
 pub mod layer;
 pub mod level_src;
+mod printed;
+pub use printed::printed_counter;
 
 /// The program reads of `ce` and `chars` (F6): the one input besides the
 /// store, `derived` and `Scratch`.
-/// The amount of counter kind `kind` face `face` of card `card` enters with
-/// (CR 122.6): a planeswalker's printed loyalty (CR 306.5b) or a battle's
-/// printed defense (CR 310.4b), as its [`Program::entry`] rows hold it. 0 for
-/// a face that enters with none.
-pub fn printed_counter<P: Program + ?Sized>(p: &P, card: u16, face: u8, kind: u8) -> i16 {
-    let e = p.entry(card, face);
-    for (id, n) in e.counters {
-        if id != 0 && id == kind {
-            return i16::from(n);
-        }
-    }
-    0
-}
-
 pub trait Program {
     /// Face `face` of card `card`, layer 0.
     fn face(&self, card: u16, face: u8) -> Face;
@@ -432,6 +420,18 @@ pub trait Program {
     fn rebound(&self, card: u16, face: u8) -> bool {
         let _ = (card, face);
         false
+    }
+    /// Whether some face has a dash or blitz rider on its alternative cost
+    /// (CR 702.109a, 702.152a): a resolution looks for one only when it is
+    /// true. False by default.
+    fn has_alt_riders(&self) -> bool {
+        false
+    }
+    /// The rider on the alternative cost of face `face` of card `card`
+    /// (`gx_prog::casting::rider`), 0 for none. 0 by default.
+    fn alt_rider(&self, card: u16, face: u8) -> u8 {
+        let _ = (card, face);
+        0
     }
     /// The ways to cast face `face` of card `card` besides the printed one
     /// (CR 601.2b, 118.9; the w11-casting brief fills it). None by default.

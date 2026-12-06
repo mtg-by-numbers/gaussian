@@ -70,6 +70,10 @@ pub use crate::marks::routine::RING_EOC_SAC;
 /// engine mark registry.
 pub use crate::marks::routine::UNEARTH_EXILE;
 
+/// Delayed end-step triggers of dash and blitz (CR 702.109a, 702.152a),
+/// written by `control::cast::origin::rider`. From the engine mark registry.
+pub use crate::marks::routine::{BLITZ_SAC, DASH_RETURN};
+
 /// Whether `ability` is one of this module's inherent ability codes.
 #[inline]
 pub const fn is_inherent(ability: u16) -> bool {
@@ -84,6 +88,8 @@ pub const fn is_inherent(ability: u16) -> bool {
             | RING_BLOCKED_SAC
             | RING_EOC_SAC
             | UNEARTH_EXILE
+            | DASH_RETURN
+            | BLITZ_SAC
             | super::siege::SIEGE_DEFEAT
             | super::madness::MADNESS
     ) || matches!(
@@ -468,6 +474,12 @@ pub(super) fn resolve_effect(
         }
         return k;
     }
+    if ability == DASH_RETURN || ability == BLITZ_SAC {
+        if let Some(e) = rider_move(slots, seats.len(), source, ability) {
+            put(e);
+        }
+        return k;
+    }
     if ability == UNEARTH_EXILE {
         if let Some(si) = gx_state::store::resolve(slots, ObjRef::from_u32(source))
             && let Some(s) = slots.get(usize::from(si))
@@ -514,4 +526,34 @@ pub(super) fn resolve_effect(
     }
     put(Event::new(K::Designate, 0).with_seat(target).with_c(c));
     k
+}
+
+/// The move of dash's return or blitz's sacrifice (CR 702.109a, 702.152a):
+/// the permanent `source` names, still on the battlefield and phased in
+/// (CR 400.7, 702.26b), to its owner's hand or, sacrificed, to its owner's
+/// graveyard; `None` otherwise.
+fn rider_move(
+    slots: &[gx_state::store::d01_store_identity_zones::Slot],
+    n: usize,
+    source: u32,
+    ability: u16,
+) -> Option<Event> {
+    let si = gx_state::store::resolve(slots, ObjRef::from_u32(source))?;
+    let s = slots
+        .get(usize::from(si))
+        .filter(|s| s.zone == zone::battlefield(n) && s.status & zone::status::PHASED_OUT == 0)?;
+    let owner = usize::from(s.owner());
+    // The wrong engine (scoped point `DashReturnSacrifices`) sacrifices a
+    // dashed permanent instead of returning it.
+    let (to, cause) = if ability == DASH_RETURN && !gx_state::mutant::on("dash-return-sacrifices") {
+        (zone::hand(owner), Cause::Effect)
+    } else {
+        (zone::graveyard(owner), Cause::Sacrifice)
+    };
+    Some(Event::zone_move(
+        0,
+        source,
+        zone::pack_dest(to, zone::Pos::Top),
+        cause,
+    ))
 }
