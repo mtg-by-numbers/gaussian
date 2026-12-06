@@ -1,0 +1,43 @@
+# "'Can't' effects must exist before the appropriate event occurs; they can't
+# 'go back in time' and change something that's already happened" (CR 614.17a).
+# A creature enters while nothing forbids it. A permanent that says nothing
+# can enter then arrives, and the creature already there stays on the
+# battlefield: the new effect reaches only the entries that follow it, so a
+# second creature put from the hand now stays in the hand.
+scenario a-cant-effect-does-not-undo-what-already-happened
+cites 614.17a
+source cr-rule 614.17a
+seats 2
+format duel
+tag replace
+def "Bramble Cub" creature 1/1
+
+[setup]
+card p2 hand "Stub Cant Enter" as @ward
+card p1 hand "Bramble Cub" as @first
+card p1 hand "Bramble Cub" as @second
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @first p1 0
+
+[expect]
+zone @first battlefield
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @ward p2 0
+
+[expect]
+zone @ward battlefield
+zone @first battlefield
+count p1 battlefield 1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @second p1 0
+
+[expect]
+zone @second hand
+zone @first battlefield
