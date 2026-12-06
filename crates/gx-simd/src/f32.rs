@@ -22,14 +22,17 @@
 //! - A **strided sum** ([`gemm_nn`], [`gemm_tn`], [`sum_rows`]) adds its terms
 //!   into the existing output one at a time in index order (the outputs are
 //!   the lanes).
-//! - **Element-wise** kernels ([`axpy`], [`scale`], [`clamp`], [`gate`])
-//!   have no order to fix.
+//! - **Element-wise** kernels ([`axpy`], [`scale`], [`clamp`], [`gate`],
+//!   [`exp`], [`ln`]) have no order to fix.
 //!
 //! **Error.** A dot of `n` terms is within `g(ceil(n / 16) + 5)` times the sum
 //! of the terms' sizes of the exact value, `g(L) = L u / (1 - L u)`, `u =
 //! 2^-24` (one rounding per product, per lane add, per fold); a strided sum of
 //! `k` terms within `g(k + 1)` times the sizes of the terms and the starting
-//! value.
+//! value. [`exp`] is within 0.94 ulp of the true value wherever the result is
+//! normal and within 0.75 of a unit of `2^-149` below; [`ln`] within 0.96 ulp
+//! on every positive finite input (each measured against `f64` over every
+//! `f32` of its domain; the tests sweep a sample to 1 ulp).
 //!
 //! **Not a number.** Every result that is not NaN is specified bit for bit,
 //! infinities included. A NaN result is a NaN; its sign and payload are not
@@ -171,11 +174,92 @@ pub fn gate(level: Level, dy: &[f32], mask: &[bool], out: &mut [f32]) -> Result<
     Ok(())
 }
 
+/// `out[i] = exp(x[i])`, by [`exp`].
+pub fn exp_all(level: Level, x: &[f32], out: &mut [f32]) -> Result<(), ShapeError> {
+    len("out", Some(x.len()), out.len())?;
+    run!(level, exp_all(x, out));
+    Ok(())
+}
+
+/// `out[i] = ln(x[i])`, by [`ln`].
+pub fn ln_all(level: Level, x: &[f32], out: &mut [f32]) -> Result<(), ShapeError> {
+    len("out", Some(x.len()), out.len())?;
+    run!(level, ln_all(x, out));
+    Ok(())
+}
+
 /// The first value that is NaN or infinite, refused by index.
 pub fn finite(x: &[f32]) -> Result<(), ShapeError> {
     match x.iter().position(|v| !v.is_finite()) {
         Some(index) => Err(ShapeError::NonFinite { index }),
         None => Ok(()),
+    }
+}
+
+/// `ln 2` split in two: `LN2_HI` has 15 significant bits, so `n * LN2_HI` is
+/// exact for every exponent `n` either function meets.
+const LN2_HI: f32 = f32::from_bits(0x3f31_7200);
+const LN2_LO: f32 = (core::f64::consts::LN_2 - LN2_HI as f64) as f32;
+/// `1.5 * 2^23`: adding it rounds a value below `2^22` in size to an integer.
+const ROUND: f32 = 12_582_912.0;
+
+/// `e^x`. `x` is cut to `-104..=89` first: below, the result rounds to `+0`;
+/// above, to `+inf`. NaN gives NaN. The reduction `x = n ln 2 + r`, `|r| <=
+/// ln 2 / 2` (Cody and Waite's split constant; `r` kept as an exact part and
+/// a small one), `e^r = 1 + r + r^2 q(r)` with `q` the Taylor series to `r^7 /
+/// 7!` in Horner form, then `2^n` as two exact powers of two, so a subnormal
+/// result is rounded once.
+#[inline(always)]
+pub fn exp(x: f32) -> f32 {
+    let c = x.clamp(-104.0, 89.0);
+    let t = c * core::f32::consts::LOG2_E + ROUND;
+    let nf = t - ROUND;
+    let n = (t.to_bits() as i32).wrapping_sub(ROUND.to_bits() as i32);
+    let (rh, rl) = (c - nf * LN2_HI, -(nf * LN2_LO));
+    let r = rh + rl;
+    let q = 1.0 / 720.0 + r * (1.0 / 5040.0);
+    let q = 1.0 / 24.0 + r * (1.0 / 120.0 + r * q);
+    let q = 0.5 + r * (1.0 / 6.0 + r * q);
+    let p = 1.0 + (rh + (rl + (r * r) * q));
+    let (n1, n2) = (n >> 1, n.wrapping_sub(n >> 1));
+    let y = p * pow2(n1) * pow2(n2);
+    if x.is_nan() { f32::NAN } else { y }
+}
+
+/// `2^n` for `n` in `-126..=127` (other `n`: some finite power; NaN only).
+#[inline(always)]
+fn pow2(n: i32) -> f32 {
+    f32::from_bits((n.wrapping_add(127) as u32 & 0xff) << 23)
+}
+
+/// The bits of `sqrt(1/2)` rounded: the reduction's lower end.
+const SQRT_HALF_BITS: i32 = 0x3f35_04f3;
+
+/// The natural logarithm. `+0` and `-0` give `-inf`, `+inf` gives `+inf`, a
+/// negative value or NaN gives NaN. `x = 2^e m`, `m` in `[sqrt(1/2),
+/// sqrt(2))` (subnormals scaled by `2^23` first), `f = m - 1` (exact), `s =
+/// f / (2 + f)`, and `ln m = 2 atanh s = f - s (f - 2T)`, `T` the series
+/// `s^2/3 + s^4/5 + s^6/7 + s^8/9` (the next term is below `2^-28` of `s`).
+#[inline(always)]
+pub fn ln(x: f32) -> f32 {
+    let sub = x < f32::MIN_POSITIVE;
+    let xs = if sub { x * 8_388_608.0 } else { x };
+    let ix = (xs.to_bits() as i32).wrapping_sub(SQRT_HALF_BITS);
+    let e = (ix >> 23) - if sub { 23 } else { 0 };
+    let m = f32::from_bits(((ix & 0x007f_ffff) + SQRT_HALF_BITS) as u32);
+    let f = m - 1.0;
+    let s = f / (2.0 + f);
+    let z = s * s;
+    let t2 = z * (2.0 / 3.0 + z * (2.0 / 5.0 + z * (2.0 / 7.0 + z * (2.0 / 9.0))));
+    let lm = f - s * (f - t2);
+    let ef = e as f32;
+    let y = ef * LN2_HI + (ef * LN2_LO + lm);
+    if x > 0.0 {
+        if x == f32::INFINITY { x } else { y }
+    } else if x == 0.0 {
+        f32::NEG_INFINITY
+    } else {
+        f32::NAN
     }
 }
 
@@ -368,6 +452,20 @@ pub(crate) mod spec {
     pub(crate) fn gate(dy: &[f32], mask: &[bool], out: &mut [f32]) {
         for ((o, m), v) in out.iter_mut().zip(mask).zip(dy) {
             *o = if *m { *v } else { 0.0 };
+        }
+    }
+
+    #[inline(always)]
+    pub(crate) fn exp_all(x: &[f32], out: &mut [f32]) {
+        for (o, v) in out.iter_mut().zip(x) {
+            *o = super::exp(*v);
+        }
+    }
+
+    #[inline(always)]
+    pub(crate) fn ln_all(x: &[f32], out: &mut [f32]) {
+        for (o, v) in out.iter_mut().zip(x) {
+            *o = super::ln(*v);
         }
     }
 }

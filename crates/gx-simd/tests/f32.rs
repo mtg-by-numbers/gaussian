@@ -1,12 +1,13 @@
 //! The `f32` kernels: every level returns the bits of a naive restatement of
 //! the canonical order (16 lanes, the fold, strided sums in index order) on
 //! seeded cases; each result is within its stated bound of the `f64` value;
-//! masks, NaN and each refusal as documented.
+//! `exp` and `ln` within 1 ulp over a sweep of their domains and exact at the
+//! edges; masks, NaN and each refusal as documented.
 
 gx_alloc::install!();
 
 use gx_simd::f32::{
-    axpy, clamp, dot, finite, gate, gemm, gemm_nn, gemm_tn, relu, scale, sum, sum_rows,
+    self as k, axpy, clamp, dot, finite, gate, gemm, gemm_nn, gemm_tn, relu, scale, sum, sum_rows,
 };
 use gx_simd::{Dims, Level, ShapeError};
 
@@ -300,6 +301,74 @@ fn clamp_relu_and_gate_masks() {
     }
 }
 
+/// `|y - r|` in units of the last place of `r` (`2^-149` below the normals).
+fn ulps(y: f32, r: f64) -> f64 {
+    let e = ((r.abs().to_bits() >> 52) & 0x7ff) as i32 - 1023;
+    (f64::from(y) - r).abs() / 2f64.powi((e - 23).max(-149))
+}
+
+#[test]
+fn exp_and_ln_within_one_ulp_over_their_domains() {
+    let mut worst = (0.0f64, 0.0f64);
+    // Every 4,099th f32 in [-104, 89] (results normal, subnormal or zero) and
+    // every 4,099th positive finite f32 for `ln`.
+    let mut at = 0u32;
+    while let Some(b) = at.checked_add(4_099) {
+        at = b;
+        let x = f32::from_bits(b);
+        if (-104.0..=88.72).contains(&x) {
+            worst.0 = worst.0.max(ulps(k::exp(x), f64::from(x).exp()));
+        }
+        if x > 0.0 && x.is_finite() {
+            worst.1 = worst.1.max(ulps(k::ln(x), f64::from(x).ln()));
+        }
+    }
+    eprintln!("exp {:.3} ulp, ln {:.3} ulp", worst.0, worst.1);
+    assert!(worst.0 < 1.0 && worst.1 < 1.0, "{worst:?}");
+    let x: Vec<f32> = (0..1_000).map(|i| -104.0 + i as f32 * 0.193).collect();
+    let pos: Vec<f32> = x.iter().map(|v| v.abs() + f32::from_bits(1)).collect();
+    for l in levels() {
+        let (mut e, mut g) = (vec![0.0f32; x.len()], vec![0.0f32; x.len()]);
+        k::exp_all(l, &x, &mut e).unwrap();
+        k::ln_all(l, &pos, &mut g).unwrap();
+        assert_eq!(
+            bits(&e),
+            x.iter().map(|v| k::exp(*v).to_bits()).collect::<Vec<_>>()
+        );
+        assert_eq!(
+            bits(&g),
+            pos.iter().map(|v| k::ln(*v).to_bits()).collect::<Vec<_>>()
+        );
+    }
+}
+
+#[test]
+fn exp_and_ln_edges() {
+    assert_eq!(k::exp(0.0), 1.0);
+    assert_eq!(k::exp(-0.0), 1.0);
+    assert_eq!(k::exp(1.0), core::f32::consts::E);
+    assert_eq!(k::exp(88.73), f32::INFINITY);
+    assert_eq!(k::exp(f32::INFINITY), f32::INFINITY);
+    assert_eq!(k::exp(f32::MAX), f32::INFINITY);
+    assert_eq!(k::exp(-103.98).to_bits(), 0);
+    assert_eq!(k::exp(f32::NEG_INFINITY).to_bits(), 0);
+    assert_eq!(k::exp(-103.0).to_bits(), 1, "rounds to the least subnormal");
+    assert!(k::exp(f32::NAN).is_nan());
+    assert_eq!(k::ln(1.0).to_bits(), 0);
+    assert_eq!(k::ln(core::f32::consts::E), 1.0);
+    assert_eq!(k::ln(0.0), f32::NEG_INFINITY);
+    assert_eq!(k::ln(-0.0), f32::NEG_INFINITY);
+    assert_eq!(k::ln(f32::INFINITY), f32::INFINITY);
+    assert_eq!(
+        k::ln(f32::from_bits(1)),
+        (-149.0 * core::f64::consts::LN_2) as f32
+    );
+    assert_eq!(k::ln(f32::MAX), (f64::from(f32::MAX)).ln() as f32);
+    for x in [-1.0, -f32::MIN_POSITIVE, f32::NEG_INFINITY, f32::NAN] {
+        assert!(k::ln(x).is_nan(), "ln({x})");
+    }
+}
+
 #[test]
 fn non_finite_inputs_and_refusals() {
     let l = Level::detect();
@@ -333,6 +402,7 @@ fn non_finite_inputs_and_refusals() {
     assert_eq!(axpy(l, 1.0, &[0.0; 3], &mut o), err("y", 3, 4));
     assert_eq!(sum_rows(l, &[0.0; 7], 2, &mut o[..2]), err("x", 6, 7));
     assert_eq!(gate(l, &[0.0; 4], &[true; 3], &mut o), err("mask", 4, 3));
+    assert_eq!(k::exp_all(l, &[0.0; 3], &mut o), err("out", 3, 4));
     assert_eq!(
         gemm(l, &[], &[], None, Dims { m: 0, k: 0, n: 0 }, &mut []),
         Ok(())

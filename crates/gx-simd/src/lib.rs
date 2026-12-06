@@ -26,8 +26,8 @@
 //! of a batch equals the same row computed alone, at any batch size.
 //!
 //! **Floats, for the trainer only.** [`f32`](mod@f32) holds the trainer's `f32`
-//! kernels: one canonical order for every sum (16 lanes, unfused), the same
-//! bits at every level and on every machine.
+//! kernels: one canonical order for every sum (16 lanes, unfused), its own
+//! `exp` and `ln`, the same bits at every level and on every machine.
 
 #![deny(unsafe_code)]
 
