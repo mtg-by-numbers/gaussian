@@ -1,38 +1,62 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="d23f" viewBox="0 0 720 282" width="720" height="282" role="img" aria-label="One seat's priority list through five changes. Drawing a Forest adds a land-play entry; playing it removes that entry, re-tests the pay of the spells and adds a newly affordable 3-mana creature; an opponent tapping a land touches nothing; a creature entering re-tests Shock's targets; moving to combat turns the sorcery-speed entries off. A cost modifier, a can't-cast static or a control change rebuilds the whole list."><title>Which list entries each change touches</title><style>.d23f text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.d23f .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.d23f .b{font-weight:600}.d23f .hd{font-weight:600;font-size:11.5px}.d23f .rl{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.d23f .tl{stroke:var(--svg-muted,#5d6570);stroke-width:1.2}.d23f .add{fill:var(--svg-accent,#0b6e69)}.d23f .addt{fill:var(--svg-bg,#ffffff);font-weight:600;font-size:11.5px}.d23f .del{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 55%,var(--svg-bg,#ffffff))}.d23f .re{fill:color-mix(in srgb,#b07d00 16%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.d23f .ret{font-size:11.5px}.d23f .off{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.d23f .dot{fill:var(--svg-rule,#dedbd4)}.d23f .gone{stroke:var(--svg-rule,#dedbd4);stroke-width:2}.d23f .band{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 5%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.1}@media (prefers-color-scheme: dark){.d23f text{fill:#dde2e7}.d23f .mu{fill:#9aa3ad}.d23f .rl,.d23f .gone{stroke:#2a3036}.d23f .dot{fill:#353c43}.d23f .tl{stroke:#9aa3ad}.d23f .add{fill:#5ec4bc}.d23f .addt{fill:#0b1f1e}.d23f .del{fill:#59626b}.d23f .re{fill:#33280f}.d23f .off{stroke:#9aa3ad}.d23f .band{fill:#1c2126;stroke:#353c43}}</style>
-<text class="hd" x="0" y="22">The seat's list</text><text class="mu" x="0" y="38">one entry each</text>
-<text class="hd" x="252" y="22" text-anchor="middle">you draw</text><text class="hd" x="252" y="38" text-anchor="middle">a Forest</text>
-<text class="hd" x="360" y="22" text-anchor="middle">you play</text><text class="hd" x="360" y="38" text-anchor="middle">the Forest</text>
-<text class="hd" x="468" y="22" text-anchor="middle">an opponent</text><text class="hd" x="468" y="38" text-anchor="middle">taps a land</text>
-<text class="hd" x="576" y="22" text-anchor="middle">a creature</text><text class="hd" x="576" y="38" text-anchor="middle">enters</text>
-<text class="hd" x="676" y="22" text-anchor="middle">the step moves</text><text class="hd" x="676" y="38" text-anchor="middle">to combat</text>
-<path class="tl" d="M200 50H720"/>
-<text class="b" x="0" y="76.0">play Forest</text><text class="mu" x="0" y="91.0">a land drop</text>
-<rect class="add" x="203.0" y="69.0" width="98" height="22" rx="11"/><text class="addt" x="252" y="84.0" text-anchor="middle">added</text>
-<rect class="del" x="311.0" y="69.0" width="98" height="22" rx="11"/><text class="addt" x="360" y="84.0" text-anchor="middle">removed</text>
-<line class="gone" x1="454" y1="80.0" x2="482" y2="80.0"/>
-<line class="gone" x1="562" y1="80.0" x2="590" y2="80.0"/>
-<line class="gone" x1="662" y1="80.0" x2="690" y2="80.0"/>
-<line class="rl" x1="0" y1="96" x2="720" y2="96"/>
-<text class="b" x="0" y="116.0">cast Shock</text><text class="mu" x="0" y="131.0">instant, any target</text>
-<circle class="dot" cx="252" cy="120.0" r="3"/>
-<rect class="re" x="311.0" y="109.0" width="98" height="22" rx="11"/><text class="ret" x="360" y="124.0" text-anchor="middle">pay re-test</text>
-<circle class="dot" cx="468" cy="120.0" r="3"/>
-<rect class="re" x="527.0" y="109.0" width="98" height="22" rx="11"/><text class="ret" x="576" y="124.0" text-anchor="middle">targets re-test</text>
-<circle class="dot" cx="676" cy="120.0" r="3"/>
-<line class="rl" x1="0" y1="136" x2="720" y2="136"/>
-<text class="b" x="0" y="156.0">cast a 2-mana creature</text><text class="mu" x="0" y="171.0">sorcery speed</text>
-<circle class="dot" cx="252" cy="160.0" r="3"/>
-<rect class="re" x="311.0" y="149.0" width="98" height="22" rx="11"/><text class="ret" x="360" y="164.0" text-anchor="middle">pay re-test</text>
-<circle class="dot" cx="468" cy="160.0" r="3"/>
-<circle class="dot" cx="576" cy="160.0" r="3"/>
-<rect class="off" x="627.0" y="149.0" width="98" height="22" rx="11"/><text class="ret" x="676" y="164.0" text-anchor="middle">turned off</text>
-<line class="rl" x1="0" y1="176" x2="720" y2="176"/>
-<text class="b" x="0" y="196.0">cast a 3-mana creature</text><text class="mu" x="0" y="211.0">sorcery speed</text>
-<line class="gone" x1="238" y1="200.0" x2="266" y2="200.0"/>
-<rect class="add" x="311.0" y="189.0" width="98" height="22" rx="11"/><text class="addt" x="360" y="204.0" text-anchor="middle">added</text>
-<circle class="dot" cx="468" cy="200.0" r="3"/>
-<circle class="dot" cx="576" cy="200.0" r="3"/>
-<rect class="off" x="627.0" y="189.0" width="98" height="22" rx="11"/><text class="ret" x="676" y="204.0" text-anchor="middle">turned off</text>
-<rect class="band" x="0" y="224" width="720" height="40" rx="7"/>
-<text class="b" x="14" y="249">Rare global changes</text><text x="160" y="249">a cost modifier, a "can't cast" static, a control change: rebuild the whole list</text>
+<svg xmlns="http://www.w3.org/2000/svg" class="d23f" viewBox="0 0 720 298" width="720" height="298" role="img" aria-label="One seat's priority list through five changes. Drawing a land adds a land-play entry; playing it removes that entry, re-tests the pay of the spells and adds a newly affordable 3-mana creature; an opponent tapping a land touches nothing; a creature entering re-tests the burn spell's targets; moving to combat turns the sorcery-speed entries off. A cost modifier, a can't-cast static or a control change rebuilds the whole list."><title>Which list entries each change touches</title><style>.d23f text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.d23f .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.d23f .b{font-weight:600;font-size:13px}.d23f .s{font-weight:600}.d23f .wt{fill:#fff;font-size:12px;font-weight:700}.d23f .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.d23f .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.d23f .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.d23f .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.d23f .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.d23f .ah{fill:var(--svg-muted,#5d6570)}.d23f .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.d23f .ar{fill:#c9432c}.d23f .tr{fill:#c9432c;font-size:11px}.d23f .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.d23f .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.d23f .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.d23f .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.d23f .c1{fill:#2f6fd6}.d23f .c2{fill:#1f8a4c}.d23f .c3{fill:#b07d00}.d23f .c4{fill:#c9432c}.d23f .c5{fill:var(--svg-fg,#1c2128)}.d23f .g{fill:var(--svg-muted,#5d6570)}.d23f .a{fill:var(--svg-accent,#0b6e69)}.d23f .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.d23f .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.d23f .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.d23f .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.d23f .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.d23f .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.d23f .k3{stroke:#b07d00;stroke-width:2;fill:none}.d23f .k4{stroke:#c9432c;stroke-width:2;fill:none}.d23f .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.d23f .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.d23f .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.d23f .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.d23f .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.d23f .h1{stroke:#2f6fd6}.d23f .h2{stroke:#1f8a4c}.d23f .h3{stroke:#b07d00}.d23f .h4{stroke:#c9432c}.d23f .sm{font-size:10px}.d23f .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.d23f text{fill:#dde2e7}.d23f .mu{fill:#9aa3ad}.d23f .st{fill:#1c2126;stroke:#353c43}.d23f .ok{fill:#15302e;stroke:#5ec4bc}.d23f .lv{fill:#33280f}.d23f .q{fill:#33280f}.d23f .ln{stroke:#9aa3ad}.d23f .ah{fill:#9aa3ad}.d23f .axis{stroke:#353c43}.d23f .sep{stroke:#353c43}.d23f .null{stroke:#9aa3ad}.d23f .ci{stroke:#dde2e7}.d23f .c5{fill:#dde2e7}.d23f .g{fill:#9aa3ad}.d23f .a{fill:#5ec4bc}.d23f .gl{fill:#3a424a}.d23f .wt{fill:#fff}.d23f .pl{stroke:#9aa3ad}.d23f .ch{fill:#14181c;stroke:#353c43}.d23f .dl{stroke:#5ec4bc}.d23f .hol{fill:#14181c}.d23f .t1{fill:#1a2a45}.d23f .t2{fill:#16301f}.d23f .t3{fill:#33280f}.d23f .t4{fill:#3a1d17}.d23f .cl{fill:#9aa3ad}}</style>
+<defs><marker id="d23f-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="d23f-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="0" y="20">The seat's list</text>
+<text class="mu" x="0" y="35">one entry each</text>
+<text class="s" x="252" y="20" text-anchor="middle">you draw</text>
+<text class="s" x="252" y="35" text-anchor="middle">a land</text>
+<text class="s" x="356" y="20" text-anchor="middle">you play</text>
+<text class="s" x="356" y="35" text-anchor="middle">the land</text>
+<text class="s" x="460" y="20" text-anchor="middle">an opponent</text>
+<text class="s" x="460" y="35" text-anchor="middle">taps a land</text>
+<text class="s" x="564" y="20" text-anchor="middle">a creature</text>
+<text class="s" x="564" y="35" text-anchor="middle">enters</text>
+<text class="s" x="668" y="20" text-anchor="middle">the step moves</text>
+<text class="s" x="668" y="35" text-anchor="middle">to combat</text>
+<line class="axis" x1="0" y1="46" x2="720" y2="46"/>
+<text class="s" x="0" y="70">play the land</text>
+<text class="mu" x="0" y="84">a land drop</text>
+<rect class="t2 h2" x="206" y="62" width="92" height="22" rx="11" stroke-width="1.2"/><text class="s" x="252" y="77" text-anchor="middle">added</text>
+<rect class="gl" x="310.0" y="62" width="92" height="22" rx="11"/>
+<text class="s" x="356" y="77" text-anchor="middle">removed</text>
+<line class="sep" x1="446.0" y1="73" x2="474.0" y2="73"/>
+<line class="sep" x1="550.0" y1="73" x2="578.0" y2="73"/>
+<line class="sep" x1="654.0" y1="73" x2="682.0" y2="73"/>
+<line class="sep" x1="0" y1="94" x2="720" y2="94"/>
+<text class="s" x="0" y="112">cast a burn spell</text>
+<text class="mu" x="0" y="126">instant, any target</text>
+<circle class="gl" cx="252.0" cy="115.0" r="3"/>
+<rect class="t3 h3" x="310" y="104" width="92" height="22" rx="11" stroke-width="1.2"/><text class="sm" x="356" y="119" text-anchor="middle">pay re-test</text>
+<circle class="gl" cx="460.0" cy="115.0" r="3"/>
+<rect class="t1 h1" x="518" y="104" width="92" height="22" rx="11" stroke-width="1.2"/><text class="sm" x="564" y="119" text-anchor="middle">targets re-test</text>
+<circle class="gl" cx="668.0" cy="115.0" r="3"/>
+<line class="sep" x1="0" y1="136" x2="720" y2="136"/>
+<text class="s" x="0" y="154">cast a 2-mana creature</text>
+<text class="mu" x="0" y="168">sorcery speed</text>
+<circle class="gl" cx="252.0" cy="157.0" r="3"/>
+<rect class="t3 h3" x="310" y="146" width="92" height="22" rx="11" stroke-width="1.2"/><text class="sm" x="356" y="161" text-anchor="middle">pay re-test</text>
+<circle class="gl" cx="460.0" cy="157.0" r="3"/>
+<circle class="gl" cx="564.0" cy="157.0" r="3"/>
+<rect class="pl" x="622.0" y="146" width="92" height="22" rx="11"/>
+<text class="sm" x="668" y="161" text-anchor="middle">turned off</text>
+<line class="sep" x1="0" y1="178" x2="720" y2="178"/>
+<text class="s" x="0" y="196">cast a 3-mana creature</text>
+<text class="mu" x="0" y="210">sorcery speed</text>
+<line class="sep" x1="238.0" y1="199" x2="266.0" y2="199"/>
+<rect class="t2 h2" x="310" y="188" width="92" height="22" rx="11" stroke-width="1.2"/><text class="s" x="356" y="203" text-anchor="middle">added</text>
+<circle class="gl" cx="460.0" cy="199.0" r="3"/>
+<circle class="gl" cx="564.0" cy="199.0" r="3"/>
+<rect class="pl" x="622.0" y="188" width="92" height="22" rx="11"/>
+<text class="sm" x="668" y="203" text-anchor="middle">turned off</text>
+<line class="sep" x1="0" y1="220" x2="720" y2="220"/>
+<rect class="t4 h4" x="0" y="230" width="720" height="34" rx="6" stroke-width="1.2"/>
+<text class="s" x="12" y="252">Rare global changes</text>
+<text x="160" y="252">a cost modifier, a &quot;can't cast&quot; static, a control change: rebuild the whole list</text>
+<rect class="t2 h2" x="0" y="276" width="16" height="12" rx="3"/>
+<text class="mu" x="20" y="286">entry added</text>
+<rect class="t3 h3" x="101.6" y="276" width="16" height="12" rx="3"/>
+<text class="mu" x="121.6" y="286">pay test runs again</text>
+<rect class="t1 h1" x="247.99999999999997" y="276" width="16" height="12" rx="3"/>
+<text class="mu" x="268" y="286">target test runs again</text>
+<circle class="gl" cx="417.2" cy="282.0" r="5"/>
+<text class="mu" x="431.2" y="286">untouched</text>
 </svg>
