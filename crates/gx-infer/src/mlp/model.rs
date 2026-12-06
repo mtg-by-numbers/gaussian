@@ -243,10 +243,14 @@ impl Mlp {
                     .zip(hr)
                     .for_each(|(c, &v)| *c += i32::from(v));
             }
+            let mut ctx_u7 = [0u8; HID];
+            if a < z {
+                k(narrow(lv, w.ctx, l.ctx, &mut ctx_u7))?;
+            }
             for r in a..z {
                 let row = &mut w.trunk_in[r * TRUNK_IN..(r + 1) * TRUNK_IN];
                 row[..HID].copy_from_slice(&w.h[r * HID..(r + 1) * HID]);
-                k(narrow(lv, w.ctx, l.ctx, &mut row[HID..]))?;
+                row[HID..].copy_from_slice(&ctx_u7);
             }
         }
         let (x, acc, t) = (

@@ -89,6 +89,8 @@ pub struct Redeal {
     pub(crate) heads: Box<[u64]>,
     /// One run's sort keys: the whole unit, then its source slot.
     pub(crate) wide: Box<[u128]>,
+    /// Cached sorted units per owner for the current seat root (`OWNERS * S`).
+    pub(crate) sorted_units: Box<[u128]>,
     /// Owner slots of the links the last blank touched.
     pub(crate) link_owners: Box<[u16]>,
     pub(crate) n_links: usize,
@@ -98,6 +100,12 @@ pub struct Redeal {
     /// What is dealt: every hidden slot unless a clairvoyant search said
     /// otherwise ([`Self::set_sight`]).
     sight: Sight,
+    /// Cache validity key for [`Self::world_of`].
+    cache_stamp: u64,
+    cache_seat: u8,
+    cache_sight: Sight,
+    cache_move_rows: bool,
+    cache_pinned_ok: bool,
 }
 
 impl Default for Redeal {
@@ -127,11 +135,17 @@ impl Redeal {
             runs: [0; deal::OWNERS],
             heads: vec![0; deal::OWNERS * lay::S].into_boxed_slice(),
             wide: vec![0; lay::S].into_boxed_slice(),
+            sorted_units: vec![0; deal::OWNERS * lay::S].into_boxed_slice(),
             link_owners: vec![0; lay::S / 2].into_boxed_slice(),
             n_links: 0,
             pinned: [0; adopt::WORDS],
             move_rows: true,
             sight: Sight::Masked,
+            cache_stamp: 0,
+            cache_seat: 0,
+            cache_sight: Sight::Masked,
+            cache_move_rows: true,
+            cache_pinned_ok: false,
         }
     }
 
@@ -184,12 +198,59 @@ impl Redeal {
         seat: u8,
         ws: u64,
     ) -> Result<Dealt, Refused> {
+        self.cache_stamp = 0;
         n4::fork(root_g, root_d, g, d);
         self.check_marks(g, seat)?;
         let (hidden, moved) = self.deal_identities(g, seat, ws);
         reseed_chance(g, ws);
         let links_blanked = self.blank_hidden_links(g, seat);
         let (rows_moved, rows_marked) = self.mark_derived((root_g, root_d), d);
+        Ok(Dealt {
+            hidden,
+            moved,
+            links_blanked,
+            rows_moved,
+            rows_marked,
+        })
+    }
+
+    /// Like [`Self::world`], caching the per-root `pinned` bitset and sorted
+    /// hidden identity units across repeated worlds of the same [`SeatRoot`].
+    pub fn world_of(
+        &mut self,
+        sr: &crate::seat::root::SeatRoot,
+        g: &mut St,
+        d: &mut Dv,
+        seat: u8,
+        ws: u64,
+    ) -> Result<Dealt, Refused> {
+        let (root_g, root_d) = (sr.store(), sr.derived());
+        let stamp = sr.stamp();
+        let hit = stamp != 0
+            && self.cache_stamp == stamp
+            && self.cache_seat == seat
+            && self.cache_sight == self.sight
+            && self.cache_move_rows == self.move_rows;
+        n4::fork(root_g, root_d, g, d);
+        let (hidden, moved) = if hit {
+            self.deal_from_cache(g, ws)
+        } else {
+            self.check_marks(g, seat)?;
+            self.deal_identities_cached(g, seat, ws)
+        };
+        reseed_chance(g, ws);
+        let links_blanked = self.blank_hidden_links(g, seat);
+        let (rows_moved, rows_marked) = if hit {
+            self.mark_derived_with((root_g, root_d), d, self.cache_pinned_ok)
+        } else {
+            let mv = self.move_rows && adopt::pinned(root_g, d, &mut self.pinned);
+            self.cache_stamp = stamp;
+            self.cache_seat = seat;
+            self.cache_sight = self.sight;
+            self.cache_move_rows = self.move_rows;
+            self.cache_pinned_ok = mv;
+            self.mark_derived_with((root_g, root_d), d, mv)
+        };
         Ok(Dealt {
             hidden,
             moved,
@@ -229,9 +290,14 @@ impl Redeal {
     /// clears the fresh mask). `d` is the fork of `root.1`, not yet written.
     /// Returns (rows moved, rows marked).
     pub fn mark_derived(&mut self, root: (&St, &Dv), d: &mut Dv) -> (u32, u32) {
+        let mv = self.move_rows && adopt::pinned(root.0, d, &mut self.pinned);
+        self.mark_derived_with(root, d, mv)
+    }
+
+    /// [`Self::mark_derived`] given a precomputed `mv` and `self.pinned`.
+    fn mark_derived_with(&mut self, root: (&St, &Dv), d: &mut Dv, mv: bool) -> (u32, u32) {
         let (mut moved, mut marked) = (0, 0);
         let mut any = false;
-        let mv = self.move_rows && adopt::pinned(root.0, d, &mut self.pinned);
         if mv {
             let rv = root.1.view();
             let f = root.0.facts();

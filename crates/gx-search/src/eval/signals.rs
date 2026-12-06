@@ -291,6 +291,7 @@ pub fn read(v: &SeatView<'_>, program: &dyn Program, current: bool, on: u32) -> 
         }
     }
     let mut board = false;
+    let mana_on = on & Signal::Mana.bit() != 0;
     for d in defs() {
         let row = &mut out[d.signal as usize];
         match d.read {
@@ -302,14 +303,17 @@ pub fn read(v: &SeatView<'_>, program: &dyn Program, current: bool, on: u32) -> 
             Read::Board(_) => board = true,
             Read::View(f) => f(v, row),
             Read::Printed(f) => {
-                if current {
+                if current && d.signal != Signal::Mana {
                     f(v, program, row);
                 }
             }
             Read::Net(_) => {}
         }
     }
-    if board && current {
+    if (board || mana_on) && current {
+        let perm_on = on & Signal::Permanents.bit() != 0;
+        let stats_on = on & Signal::Stats.bit() != 0;
+        let stack_on = on & Signal::Stack.bit() != 0;
         let objects = v
             .objects()
             .take_while(|o| matches!(o.place, Place::Battlefield | Place::Stack));
@@ -318,10 +322,20 @@ pub fn read(v: &SeatView<'_>, program: &dyn Program, current: bool, on: u32) -> 
             if r >= k {
                 continue;
             }
-            for d in defs() {
-                if let Read::Board(f) = d.read {
-                    out[d.signal as usize][r] += f(&o);
+            if o.place == Place::Battlefield {
+                if perm_on {
+                    out[Signal::Permanents as usize][r] += 1;
                 }
+                if stats_on {
+                    out[Signal::Stats as usize][r] +=
+                        i64::from(o.power).max(0) + i64::from(o.toughness).max(0);
+                }
+                if mana_on && mana_source(program, o.card, o.types, o.status) {
+                    let x = &mut out[Signal::Mana as usize][r];
+                    *x = (*x + 1).min(MANA_CAP);
+                }
+            } else if stack_on {
+                out[Signal::Stack as usize][r] += spell(&o);
             }
         }
     }

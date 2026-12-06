@@ -188,20 +188,66 @@ impl At {
     }
 }
 
-/// Writes `x`'s game features.
+/// Writes `x`'s game features directly; matches `GAME[k].of(g, g)` bit for bit.
 pub fn game(at: &At, x: &Obs<'_>, out: &mut [u8]) {
     let g = at.game(x);
-    for (o, f) in out.iter_mut().zip(&GAME) {
-        *o = f.of(g, g);
+    if g.len() < usize::from(GAME_W) || out.len() < GAME.len() {
+        for (o, f) in out.iter_mut().zip(&GAME) {
+            *o = f.of(g, g);
+        }
+        return;
     }
+    let on = |b: bool| if b { 127u8 } else { 0u8 };
+    let clamp7 = |v: i64| v.clamp(0, 127) as u8;
+    out[0] = clamp7(i64::from(g[0]) * 4);
+    out[1] = clamp7(i64::from(g[1]) * 8);
+    out[2] = clamp7(i64::from(g[5]) * 16);
+    out[3] = clamp7(i64::from(g[6]) >> 2);
+    out[4] = clamp7(i64::from(g[4]) * 16);
+    out[5] = on(g[2] == 0);
+    out[6] = on(g[3] == 0);
+    out[7] = 0;
 }
 
-/// Writes seat row `r`'s features.
+/// Writes seat row `r`'s features directly; matches `SEAT[k].of(s, g)` bit for bit.
 pub fn seat(at: &At, x: &Obs<'_>, r: usize, out: &mut [u8]) {
     let (s, g) = (at.seat(x, r), at.game(x));
-    for (o, f) in out.iter_mut().zip(&SEAT) {
-        *o = f.of(s, g);
+    if s.len() < usize::from(SEAT2_W) || g.len() < 4 || out.len() < SEAT.len() {
+        for (o, f) in out.iter_mut().zip(&SEAT) {
+            *o = f.of(s, g);
+        }
+        return;
     }
+    let on = |b: bool| if b { 127u8 } else { 0u8 };
+    let clamp7 = |v: i64| v.clamp(0, 127) as u8;
+    let s0 = s[0];
+    out[0] = on(s0 == 0);
+    out[1] = on(s0 == 1);
+    out[2] = on(s0 == 2);
+    out[3] = on(s0 == 3);
+    out[4] = on((4..=7).contains(&s0));
+    out[5] = on(s[1] & 1 != 0);
+    out[6] = clamp7(i64::from(s[2]) * 2);
+    out[7] = clamp7(i64::from(s[3]) * 12);
+    out[8] = clamp7(i64::from(s[8]) * 12);
+    out[9] = clamp7(i64::from(s[9]));
+    out[10] = clamp7(i64::from(s[10]) * 4);
+    out[11] = clamp7(i64::from(s[7]) * 64);
+    let mana = i64::from(s[11])
+        + i64::from(s[12])
+        + i64::from(s[13])
+        + i64::from(s[14])
+        + i64::from(s[15])
+        + i64::from(s[16])
+        + i64::from(s[17]);
+    out[12] = clamp7(mana * 16);
+    out[13] = clamp7(i64::from(s[18]) * 6);
+    out[14] = on(s[6] & 0xff != 0);
+    out[15] = clamp7(i64::from(s[19]) * 32);
+    out[16] = clamp7(i64::from(s[20]) * 32);
+    out[17] = on(g[2] == s0);
+    out[18] = on(g[3] == s0);
+    out[19] = clamp7((i64::from(s[4]) + i64::from(s[5])) * 8);
 }
 
 /// An object row's pool: `controller * PLACES + place group`, controller 8
@@ -337,6 +383,47 @@ pub struct Refs {
 /// `n` objects.
 pub fn option(x: &Obs<'_>, j: usize, n: usize, out: &mut [u8]) -> Refs {
     let r = row(x.options, 0, OPTION2_W, j);
+    if r.len() >= usize::from(OPTION2_W) && out.len() >= OPTION.len() {
+        let on = |b: bool| if b { 127u8 } else { 0u8 };
+        let clamp7 = |v: i64| v.clamp(0, 127) as u8;
+        let r0 = r[0];
+        out[0] = on((0x00..=0x0f).contains(&r0));
+        out[1] = on((0x10..=0x1f).contains(&r0));
+        out[2] = on((0x20..=0x2f).contains(&r0));
+        out[3] = on((0x30..=0x3f).contains(&r0));
+        out[4] = on((0x40..=0x4f).contains(&r0));
+        out[5] = on((0x50..=0x5f).contains(&r0));
+        out[6] = on((0x60..=0x6f).contains(&r0));
+        out[7] = on((0x70..=0x7f).contains(&r0));
+        out[8] = on((0x80..=0x8f).contains(&r0));
+        out[9] = on((0xf0..=0xff).contains(&r0));
+        out[10] = on(r[1] == 2);
+        out[11] = on(r[1] == 1);
+        out[12] = on(r[3] == 2);
+        out[13] = on(r[3] == 1);
+        out[14] = clamp7(i64::from(r[8]) * 8);
+        out[15] = clamp7(i64::from(r[10]) * 16);
+        return Refs {
+            subject: if r[1] == 2 {
+                obj_ref(Some(r[2]), n)
+            } else {
+                None
+            },
+            target: if r[3] == 2 {
+                obj_ref(Some(r[4]), n)
+            } else {
+                None
+            },
+            attacker: obj_ref(Some(r[11]), n),
+            seat: if r[1] == 1 {
+                Some(r[2])
+            } else if r[3] == 1 {
+                Some(r[4])
+            } else {
+                None
+            },
+        };
+    }
     for (o, f) in out.iter_mut().zip(&OPTION) {
         *o = f.of(r, &[]);
     }

@@ -111,6 +111,15 @@ impl<'a> Board<'a> {
         self.chars.as_ref().and_then(|v| chars::get(v, slot))
     }
 
+    /// Slot `slot`'s view-relevant `chars` fields without decoding the full
+    /// 56-byte [`ChEntry`].
+    #[inline(always)]
+    pub(super) fn view_fields(&self, slot: usize) -> Option<chars::ViewFields> {
+        self.chars
+            .as_ref()
+            .and_then(|v| chars::view_fields(v, slot))
+    }
+
     /// The slot of the attacker in combat row `row`, when the row is live in
     /// the table, is an attacker's, and its object is still there.
     pub(super) fn attacker_slot(&self, row: u32) -> Option<u16> {

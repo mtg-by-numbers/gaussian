@@ -130,8 +130,8 @@ mod trace;
 
 use base::base;
 pub use cmdr::{commander_of, is_commander};
-pub use codec::controller_at;
 use codec::put_entry;
+pub use codec::{ViewFields, controller_at, view_fields};
 pub(crate) use codec::{entry_at, flags_at, grants_at};
 pub use colour::colour_byte;
 use commit::commit;

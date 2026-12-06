@@ -5,6 +5,44 @@
 use crate::derive::View;
 use gx_state::store::d06_layers::ChEntry;
 
+/// The subset of [`ChEntry`] fields read by `gx-encode::SeatView::object`,
+/// decoded directly from the 56-byte row without decoding the other fields.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ViewFields {
+    pub types: u16,
+    pub keywords: u64,
+    pub colours: u8,
+    pub power: i16,
+    pub toughness: i16,
+    pub mana_value: u8,
+}
+
+/// Slot `slot`'s view-relevant fields from `v.chars` alone, without decoding
+/// the full 56-byte [`ChEntry`]. Same `None` rules as [`get`](super::get).
+#[inline(always)]
+pub fn view_fields(v: &View<'_>, slot: usize) -> Option<ViewFields> {
+    if slot >= v.s {
+        return None;
+    }
+    let at = ChEntry::SIZE * slot;
+    let x = v
+        .chars
+        .get(at..)
+        .and_then(|s| s.first_chunk::<{ ChEntry::SIZE }>())?;
+    let sig = u128::from_le_bytes([
+        x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7], x[8], x[9], x[10], x[11], x[12], x[13],
+        x[14], x[15],
+    ]);
+    Some(ViewFields {
+        types: super::field(sig, super::sig::TYPES, 16) as u16,
+        keywords: super::field(sig, super::sig::KEYWORDS, 48),
+        colours: super::field(sig, super::sig::COLOURS, 8) as u8,
+        power: i16::from_le_bytes([x[24], x[25]]),
+        toughness: i16::from_le_bytes([x[26], x[27]]),
+        mana_value: x[50],
+    })
+}
+
 /// The `flags` byte of slot `slot`'s entry in `b` alone, at its generated
 /// offset (06-ch-entry), without decoding the other 55 bytes: the index
 /// refreshes read only `LOST_ALL` (CR 613.1f). 0 past the end, as [`entry_at`].
