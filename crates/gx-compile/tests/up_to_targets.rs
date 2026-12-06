@@ -137,3 +137,52 @@ fn other_up_to_counts_still_refuse() {
     let face = sorcery(&[spec(0, x)], &[exile(&targets(0))]);
     assert!(compile(&face).is_err());
 }
+
+/// `spec` with the one constraint "different from target `j`".
+fn other_spec(slot: u8, count: &str, j: u8) -> String {
+    spec(slot, count).replace(
+        r#""constraints": []"#,
+        &format!(r#""constraints": [{{"DifferentFromTarget": {j}}}]"#),
+    )
+}
+
+/// CR 115.3, 601.2c: "exile target artifact and up to two other target
+/// artifacts": the "other" word continues the plain target before it, so
+/// both of its places are optional and continue (bits 9 and 10), and none may
+/// be target 0 again.
+#[test]
+fn up_to_two_other_targets_continue_the_plain_target_before_them() {
+    let face = sorcery(
+        &[spec(0, "null"), other_spec(1, &up_to(2), 0)],
+        &[exile(&targets(0)), exile(&targets(1))],
+    );
+    let row = compile(&face).expect("compiles");
+    assert_eq!(row.targets.len(), 3);
+    assert_eq!(row.up_to, 0b110 | 1 << 9 | 1 << 10);
+}
+
+/// "Other" this lane does not lower keeps its refusal: on a plain target (no
+/// up-to word to continue), naming a target that is not just before it, and
+/// after an optional target (DONE there would end the "other" word too).
+#[test]
+fn other_targets_this_lane_does_not_lower_still_refuse() {
+    let plain = sorcery(
+        &[spec(0, "null"), other_spec(1, "null", 0)],
+        &[exile(&targets(0)), exile(&targets(1))],
+    );
+    assert!(compile(&plain).is_err());
+    let far = sorcery(
+        &[
+            spec(0, "null"),
+            spec(1, "null"),
+            other_spec(2, &up_to(2), 0),
+        ],
+        &[exile(&targets(0)), exile(&targets(1)), exile(&targets(2))],
+    );
+    assert!(compile(&far).is_err());
+    let after_optional = sorcery(
+        &[spec(0, &up_to(1)), other_spec(1, &up_to(2), 0)],
+        &[exile(&targets(0)), exile(&targets(1))],
+    );
+    assert!(compile(&after_optional).is_err());
+}
