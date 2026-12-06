@@ -42,6 +42,14 @@ const _: () = assert!(c::filter::SPELL_CARD == filter::SPELL_CARD);
 const _: () = assert!(c::filter::SELF_ANYWHERE == filter::SELF_ANYWHERE);
 const _: () = assert!(c::routine::ZONE_REPL == routine::ZONE_REPL);
 const _: () = assert!(c::routine::REDIRECT == routine::REDIRECT);
+// Madness's codes (CR 702.35a; `gx_compile::cycling::madness`).
+const _: () = assert!(gx_compile::cycling::madness::MADNESS == routine::MADNESS);
+const _: () =
+    assert!(gx_compile::cycling::madness::DISCARDED == gx_view::repl_index::qual::DISCARDED);
+const _: () = assert!(
+    gx_compile::cycling::madness::TO_GRAVEYARD
+        == 1 << gx_state::zone::ZoneClass::ToGraveyard as u16
+);
 
 const BOLT: u16 = 1;
 const RITUAL: u16 = 2;

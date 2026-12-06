@@ -9,11 +9,18 @@
 //! The token's card id is `Program::repl_token(source card, rider index)`, it
 //! is made under the source's controller (CR 111.2), and a controller who has
 //! left the game makes none (CR 800.4b).
+//!
+//! Madness (CR 702.35a) shares the shape: a `routine::MADNESS` entry sends a
+//! discard of its card to exile ([`super::rewrite`]), and [`after`] stages a
+//! `LinkSet` of `marks::link::MADNESS` on the card the move makes in exile as
+//! its child row, the one mark `trigger::madness` pends the madness trigger
+//! from ("when this card is exiled this way").
 
 use super::{Event, K, ReplEntry, ReplError, Rows, controller_of, slot_of};
 use gx_state::event::EmitStore;
 use gx_state::event::emit::CREATE_TOKEN;
 use gx_state::free_scan;
+use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status, unpack_dest};
 use gx_view::ce::part::Program;
 use gx_view::derive::View;
@@ -55,6 +62,9 @@ pub(super) fn after<G: EmitStore + ?Sized>(
     at: usize,
     e: &ReplEntry,
 ) -> Result<(), ReplError> {
+    if routine::form(e.routine) == routine::MADNESS {
+        return madness(g, rows, at);
+    }
     if routine::form(e.routine) != routine::EXILE_RIDER {
         return Ok(());
     }
@@ -91,5 +101,36 @@ pub(super) fn after<G: EmitStore + ?Sized>(
     .with_b(u32::from(token) | u32::from(seat) << 24)
     .with_flags(CREATE_TOKEN);
     rows.insert_child(at, make)?;
+    rows.set_applied(at + 1, EMPTY)
+}
+
+/// After a `routine::MADNESS` entry applied to row `at` (CR 702.35a): a
+/// discard that now ends in exile is followed by a `LinkSet` of
+/// `marks::link::MADNESS` on the card it makes there (its next incarnation,
+/// CR 400.7), which `trigger::madness` pends the madness trigger from.
+fn madness<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    at: usize,
+) -> Result<(), ReplError> {
+    let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
+    let n = g.regions().n;
+    // The wrong engine (scoped point `MadnessNotMarked`) exiles the card and
+    // pends no trigger.
+    if ev.event_kind() != Some(K::ZoneMove)
+        || unpack_dest(ev.c()).0 != zone::exile(n)
+        || gx_state::mutant::on("madness-not-marked")
+    {
+        return Ok(());
+    }
+    let o = ObjRef::from_u32(ev.a);
+    let made = ObjRef {
+        slot: o.slot,
+        incarnation: zone::next_incarnation(o.incarnation),
+    };
+    let mark = Event::new(K::LinkSet, ev.batch)
+        .with_a(made.to_u32())
+        .with_b(u32::from(crate::marks::link::MADNESS));
+    rows.insert_child(at, mark)?;
     rows.set_applied(at + 1, EMPTY)
 }

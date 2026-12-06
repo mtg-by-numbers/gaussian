@@ -17,6 +17,9 @@
 //!   link (an illegal target, CR 608.2b) no record is made.
 //! - `REFLEX routine` pends routine `routine` of the resolving ability's
 //!   source for its controller at once (CR 603.12), in a batch of its own.
+//!   With `gx_prog::delayed::PART` set, the rest names the running routine's
+//!   `GrantTrigger` effect part, resolved to its unprinted row's routine as
+//!   for `DELAY`'s `PROGRAM` filter.
 //!
 //! `DELAY` takes the link row `LINK` wrote for the routine and clears it in the
 //! `DelayedAdd`'s batch (CR 610.3): `Delayed.named` is then the only record of
@@ -83,6 +86,36 @@ impl Exec<'_> {
         Ok((routine, e.kind, e.qualifier))
     }
 
+    /// Runs REFLEX (CR 603.12): pends routine `arg` of the resolving
+    /// ability's source for its controller; with `gx_prog::delayed::PART`
+    /// set, `arg` names the running routine's effect part that grants a
+    /// compiled card's unprinted row, resolved as `DELAY`'s `PROGRAM` row.
+    fn reflex_step<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        arg: u16,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let slot = |x: Ctx| self.ctx.slots.get(x as usize).copied().unwrap_or(0);
+        let (source, controller) = (slot(Ctx::Source), slot(Ctx::Controller) as u8);
+        let routine = if arg & delayed::PART != 0 {
+            self.program_row(g, arg & !delayed::PART, source, pc)?.0
+        } else {
+            arg
+        };
+        if routine & !ROUTINE != 0 {
+            let op = gx_prog::op::Opcode::Reflex;
+            return Err(ExecError::Operand { pc, op });
+        }
+        trigger::reflexive::<J, L, G>(g, d, log, source, routine, controller)
+            .map_err(|e| refused(pc, e))
+    }
+
     /// Runs one of DELAY, REFLEX (CR 603.7, 603.12).
     pub(super) fn delay_step<
         J: Journal,
@@ -105,16 +138,15 @@ impl Exec<'_> {
         let op = ins.op;
         let [a, b, c] = ins.args;
         self.need_flush(pc)?;
+        if op == gx_prog::op::Opcode::Reflex {
+            return self.reflex_step::<J, L, G>(g, d, log, Self::imm(a), pc);
+        }
         let routine = Self::imm(a);
         if routine & !ROUTINE != 0 {
             return Err(ExecError::Operand { pc, op });
         }
         let slot = |x: Ctx| self.ctx.slots.get(x as usize).copied().unwrap_or(0);
         let (source, controller) = (slot(Ctx::Source), slot(Ctx::Controller) as u8);
-        if op == gx_prog::op::Opcode::Reflex {
-            return trigger::reflexive::<J, L, G>(g, d, log, source, routine, controller)
-                .map_err(|e| refused(pc, e));
-        }
         let Some(filter) = self.val(at.routine, b, pc, op)? else {
             return Ok(());
         };

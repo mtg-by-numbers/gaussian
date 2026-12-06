@@ -303,6 +303,8 @@ pub fn effect_of<'p>(
     } else if s.cast_flags & (ACTIVATED | PROGRAM) == 0 && r == crate::trigger::siege::SIEGE_DEFEAT
     {
         Some(crate::trigger::siege::spell())
+    } else if s.cast_flags & (ACTIVATED | PROGRAM) == 0 && r == crate::trigger::madness::MADNESS {
+        Some(crate::trigger::madness::spell())
     } else if s.cast_flags & ACTIVATED != 0 {
         prog.ability_by_routine(r).map(|a| a.effect)
     } else if s.cast_flags & PROGRAM != 0 && r & gx_view::trig_index::ABILITY_RECORD == 0 {

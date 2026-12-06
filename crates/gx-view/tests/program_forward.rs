@@ -390,6 +390,12 @@ impl Program for NonDefault {
     fn morph_cost(&self, _: u16) -> Option<gx_prog::spell::Pips> {
         Some([1, 2, 3, 4, 5, 6, 7, 8])
     }
+    fn has_madness(&self) -> bool {
+        true
+    }
+    fn madness_cost(&self, _: u16, _: u8) -> Option<gx_prog::spell::Pips> {
+        Some([8, 7, 6, 5, 4, 3, 2, 1])
+    }
     fn has_restricted_mana(&self) -> bool {
         true
     }
@@ -561,6 +567,8 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert!(p.has_cda());
     assert!(p.has_casting());
     assert_eq!(p.morph_cost(0), Some([1, 2, 3, 4, 5, 6, 7, 8]));
+    assert!(p.has_madness());
+    assert_eq!(p.madness_cost(0, 0), Some([8, 7, 6, 5, 4, 3, 2, 1]));
     assert!(p.has_restricted_mana());
     assert_eq!(p.mana_subtypes(), &SAMPLE_MANA_SUBTYPES);
     assert!(p.has_rules());

@@ -46,6 +46,7 @@ mod tokens;
 // The lowering families' routine shapes (`gx-front::lower::families`):
 // stubs that refuse by `engine:<family>` until each family fills its own.
 mod arith;
+mod attach;
 mod cast_permit;
 mod choose_among;
 pub(crate) mod created;
@@ -74,7 +75,7 @@ pub(in crate::routine) mod players;
 mod proliferate;
 mod put_counter;
 mod put_from_hand;
-mod reflexive;
+pub(crate) mod reflexive;
 mod sacrifice;
 mod sacrifice_any;
 mod seam;
@@ -551,7 +552,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::ReturnAtNextEndStep { .. } => m1p::delayed::not_built()?,
         Effect::CreateTokenCopies(k) => m1p::copytok::line(k, c, t)?,
         Effect::SkipNextUntap(s) => untap_next::line(s, t)?,
-        Effect::DelayedTrigger(d) => delayed_trigger::line(d, c, t)?,
+        Effect::DelayedTrigger(_) | Effect::Attach { .. } => attach::later(e, c, t)?,
     }
     Ok(())
 }
@@ -683,6 +684,7 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool, became: Zone) -> Result<Co
     // the body never moves keeps its followed register and needs no copy, so a
     // body without a moving effect gains no register.
     follow::check_late(b)?;
+    reflexive::check(&b.effects)?;
     let info = targets::info_mask(b) & targets::moved_mask(b);
     if info & targets::info_after_return_mask(b) != 0 {
         return Err("compile:target read after return".into());

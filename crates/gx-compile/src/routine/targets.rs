@@ -46,6 +46,8 @@ struct Seen {
     paid_prop: Option<Prop>,
     /// A `Paid` reference in any other position: no engine form (CR 400.7j).
     paid_other: bool,
+    /// A read of the triggering event or of a bound value ([`reads_outer`]).
+    outer: bool,
 }
 
 /// Bit mask of target indexes `0..8` referenced anywhere in `list`.
@@ -135,6 +137,15 @@ pub(super) fn performed_mask(b: &Body) -> u8 {
     seen.performed
 }
 
+/// Whether the body reads the event that triggered it (its subject, group or
+/// destination, `SourceBecame`) or a value bound outside it: a reflexive
+/// trigger's own routine has neither (CR 603.12).
+pub(super) fn reads_outer(b: &Body) -> bool {
+    let mut seen = Seen::default();
+    effects(&b.effects, &mut seen);
+    seen.outer
+}
+
 /// Bit mask of cost part indexes `k` the body reads as an object's power
 /// (`Expr::Of(Prop::Power, ObjRef::Paid(k))`): the object the cost at part `k`
 /// moved (CR 400.7j, 608.2h).
@@ -201,7 +212,7 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
                 seen.became_early |= 1 << i;
             }
         }
-        ObjRef::SourceBecame | ObjRef::EventDestination | ObjRef::EventSubject => {}
+        ObjRef::SourceBecame | ObjRef::EventDestination | ObjRef::EventSubject => seen.outer = true,
     }
 }
 
@@ -223,11 +234,8 @@ fn player_ref(p: PlayerRef, seen: &mut Seen) {
                 note_info(i, seen);
             }
         }
-        PlayerRef::You
-        | PlayerRef::Bound(_)
-        | PlayerRef::EventSubject
-        | PlayerRef::GiftedPlayer
-        | PlayerRef::ActivePlayer => {}
+        PlayerRef::Bound(_) | PlayerRef::EventSubject => seen.outer = true,
+        PlayerRef::You | PlayerRef::GiftedPlayer | PlayerRef::ActivePlayer => {}
     }
 }
 
@@ -249,7 +257,8 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
             }
             filter(f, seen);
         }
-        ObjSet::EventGroup | ObjSet::Created(_) | ObjSet::Found(_) => {}
+        ObjSet::EventGroup => seen.outer = true,
+        ObjSet::Created(_) | ObjSet::Found(_) => {}
         ObjSet::Moved(k) => seen.this_way |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0),
         // CR 608.2f: every arm's references are named, in arm order.
         ObjSet::Union(v) => v.iter().for_each(|s| obj_set(s, seen)),
@@ -304,7 +313,8 @@ fn filter(f: &Filter, seen: &mut Seen) {
 
 fn value(v: &Value, seen: &mut Seen) {
     match v {
-        Value::Fixed(_) | Value::X | Value::Bound(_) | Value::Kicks => {}
+        Value::Bound(_) => seen.outer = true,
+        Value::Fixed(_) | Value::X | Value::Kicks => {}
         // M1T-5 (seam M1-IR2): the share of target `i`.
         Value::Share(i) => {
             note(*i, seen);
@@ -686,7 +696,8 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             | Effect::ReturnAtNextEndStep { .. }
             | Effect::PreventToObject(_)
             | Effect::CreateTokenCopies(_)
-            | Effect::SkipNextUntap(_) => m1p_effect(e, seen),
+            | Effect::SkipNextUntap(_)
+            | Effect::Attach { .. } => m1p_effect(e, seen),
             Effect::SacrificeAny { .. }
             | Effect::PutFromHand { .. }
             | Effect::ChooseMove { .. }

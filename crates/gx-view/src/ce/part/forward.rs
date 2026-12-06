@@ -181,6 +181,12 @@ macro_rules! forward_program {
         fn morph_cost(&$s, card: u16) -> Option<gx_prog::spell::Pips> {
             $inner.morph_cost(card)
         }
+        fn has_madness(&$s) -> bool {
+            $inner.has_madness()
+        }
+        fn madness_cost(&$s, card: u16, face: u8) -> Option<gx_prog::spell::Pips> {
+            $inner.madness_cost(card, face)
+        }
         fn casting(&$s, card: u16, face: u8) -> &[gx_prog::casting::Casting] {
             $inner.casting(card, face)
         }

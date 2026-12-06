@@ -100,6 +100,32 @@ pub fn begin_resolving_transformed<
     begin_resolving_face(cx, seat, card, free, 1, cast_as::TRANSFORMED)
 }
 
+/// Casts `card` as `face` during the resolution of its madness trigger,
+/// paying its madness cost rather than its mana cost (CR 702.35a, 702.35b,
+/// 118.9; 608.2g: no timing test). The cast-as mode [`super::origin::MADNESS`]
+/// makes stage `TOTAL` lock that cost (`origin::base`). A card whose cost, with
+/// its targets, cannot be paid is not cast (05 "no dead end"), and the
+/// trigger then puts it into its owner's graveyard.
+pub fn begin_resolving_madness<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    card: ObjRef,
+    face: u8,
+    mode: u8,
+) -> Result<(), StepError> {
+    use gx_state::event::emit::cast_as;
+    if mode != cast_as::NORMAL
+        || gx_state::store::resolve(cx.g.regions().slots, card).is_none()
+        || crate::control::priority::split_second(cx)
+        || !super::origin::madness::payable(cx, seat, card.slot, face)?
+    {
+        return Ok(());
+    }
+    let mut r = begin::prepare(cx, seat, super::faces::arg(card.slot, face, mode))?;
+    r.cast_as = super::origin::MADNESS;
+    begin::open(cx, r)
+}
+
 fn begin_resolving_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,

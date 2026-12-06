@@ -1,0 +1,77 @@
+# Four seats. A real artifact creature (Oracle id
+# b46351cf-73c7-493c-b8a7-5d7bedc8b205): "When this creature enters, you may
+# pay 2 life. When you do, target creature gets -1/-1 until end of turn." The
+# reflexive trigger is made only when the life was paid (CR 603.12, 118.12):
+# the first copy's controller pays from 3 life, the trigger goes on the stack
+# and its target is chosen then (CR 601.2c); the second copy's controller,
+# at 1 life, says yes but cannot pay, and nothing triggers.
+scenario a-real-reflexive-trigger-follows-only-a-done-payment
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag trigger target oracle multiplayer
+def "Stand-in Edifice" oracle b46351cf-73c7-493c-b8a7-5d7bedc8b205
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Edifice" as @first
+card p1 hand "Stand-in Edifice" as @second
+card p2 battlefield "Plain Cub" as @a
+card p2 battlefield "Plain Cub" as @b
+life p1 3
+mana p1 {B}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+life p1 1
+decision p1 choose
+offered target @a
+offered target @b
+
+[actions]
+p1 choose target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @a 1
+power @b 2
+count p1 stack 0
+
+[actions]
+p1 cast @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+life p1 1
+power @a 1
+power @b 2
+count p1 stack 0

@@ -1,5 +1,5 @@
 //! `gx-scenario::run::engine::mutant::eng_trig`: engine points for triggered
-//! abilities (CR 603.6b). A variant is a one-line wrong branch in `gx-core`
+//! abilities (CR 603.6b) and the madness trigger (CR 702.35a, 702.35b). A variant is a one-line wrong branch in `gx-core`
 //! behind `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name
 //! on for each engine call (docs/hld/16-scenarios.md, "Engine points").
 //! Compiled in a debug build only. To add one: a variant, a `POINTS` row, a
@@ -19,6 +19,18 @@ group! {
     DelayedNamedIgnored,
     /// A compiled card's delayed trigger "this turn" never ends (CR 603.7b).
     DelayedThisTurnLasts,
+    /// A discard's madness replacement exiles the card but does not mark it,
+    /// so no madness trigger pends (CR 702.35a).
+    MadnessNotMarked,
+    /// A madness trigger whose card is not cast leaves it in exile (CR
+    /// 702.35a).
+    MadnessDeclineStays,
+    /// A madness trigger's cast locks the card's mana cost, not its madness
+    /// cost (CR 702.35b).
+    MadnessPaysManaCost,
+    /// A spell cast for its madness cost is exiled as it leaves the stack, as
+    /// a flashback spell is (CR 702.35c).
+    MadnessSpellExiled,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -27,6 +39,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ShieldSubtypeNotRechecked, "shield-subtype-not-rechecked"),
     (M::DelayedNamedIgnored, "delayed-named-ignored"),
     (M::DelayedThisTurnLasts, "delayed-this-turn-lasts"),
+    (M::MadnessNotMarked, "madness-not-marked"),
+    (M::MadnessDeclineStays, "madness-decline-stays"),
+    (M::MadnessPaysManaCost, "madness-pays-mana-cost"),
+    (M::MadnessSpellExiled, "madness-spell-exiled"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -55,6 +71,29 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2c"],
         &["a-real-spells-delayed-trigger-ends-with-the-turn"],
     ),
+    (
+        M::MadnessNotMarked,
+        &["702.35", "702.35a"],
+        &[
+            "a-real-madness-card-is-cast-for-its-madness-cost",
+            "a-real-madness-card-not-cast-goes-to-the-graveyard",
+        ],
+    ),
+    (
+        M::MadnessDeclineStays,
+        &["702.35a"],
+        &["a-real-madness-card-not-cast-goes-to-the-graveyard"],
+    ),
+    (
+        M::MadnessPaysManaCost,
+        &["702.35b"],
+        &["a-real-madness-card-is-cast-for-its-madness-cost"],
+    ),
+    (
+        M::MadnessSpellExiled,
+        &["702.35c"],
+        &["a-real-madness-spell-resolves-into-the-graveyard"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -63,4 +102,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ShieldSubtypeNotRechecked, "gx-core::replace"),
     (M::DelayedNamedIgnored, "gx-core::trigger"),
     (M::DelayedThisTurnLasts, "gx-core::exec::delay"),
+    (M::MadnessNotMarked, "gx-core::replace::rider"),
+    (M::MadnessDeclineStays, "gx-core::trigger::madness"),
+    (M::MadnessPaysManaCost, "gx-core::control::cast::origin::madness"),
+    (M::MadnessSpellExiled, "gx-core::control::cast::origin"),
 ];

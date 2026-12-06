@@ -46,6 +46,7 @@ pub(crate) mod link;
 pub use link::{delay, reflexive};
 pub mod keyword;
 pub(crate) mod layer6;
+pub mod madness;
 pub(crate) mod player;
 pub(crate) mod program;
 mod resolving;

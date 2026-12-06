@@ -113,6 +113,8 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::PartnerText(_) => None,   // 702.124i: the text's id
         K::ChooseBackground => None, // 702.124k
         K::DoctorsCompanion => None, // 702.124m
+        // Rules chunk r27: a `Mechanic` node (`gx-front::lower::mech::kw3::unearth`).
+        K::Madness(_) => None, // 702.35a: the madness mana cost
     }
 }
 
