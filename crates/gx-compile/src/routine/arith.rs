@@ -52,6 +52,13 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         // the discover found it (`routine::m1p::reveal`).
         Expr::Sum(Prop::ManaValue, ObjSet::Found(0))
         | Expr::Most(Prop::ManaValue, ObjSet::Found(0)) => super::m1p::reveal::found(t),
+        // CR 608.2c, 400.7j: total or greatest characteristic of cards milled this way.
+        Expr::Sum(p, ObjSet::Moved(k)) if t.this_way.is_milled(*k) => {
+            super::mill_this_way::fold("ADD", *p, *k, c, t)
+        }
+        Expr::Most(p, ObjSet::Moved(k)) if t.this_way.is_milled(*k) => {
+            super::mill_this_way::fold("MAX", *p, *k, c, t)
+        }
         // CR 608.2h: "that creature's toughness", read before the sacrifice
         // moved it (`routine::sacrifice::capture`).
         Expr::Sum(p, ObjSet::Moved(k)) => super::sacrifice::moved_prop(*k, *p, t),

@@ -36,6 +36,14 @@ pub(super) fn line(
     if t.this_way.returns() {
         return super::until::exile(s, d, c, t);
     }
+    if let ObjSet::MovedWhere(k, f) = s {
+        return super::mill_this_way::move_matching(*k, f, d, c, t);
+    }
+    if let ObjSet::Moved(k) = s
+        && t.this_way.is_milled(*k)
+    {
+        return super::mill_this_way::move_matching(*k, &Filter::Any, d, c, t);
+    }
     let op = move_op(d, c)?;
     super::each_obj(s, alone, true, t, c, |o| op.replace("{o}", o))
 }

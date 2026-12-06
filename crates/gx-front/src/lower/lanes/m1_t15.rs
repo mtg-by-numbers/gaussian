@@ -115,9 +115,15 @@ fn players_cards(objects: &Value) -> bool {
         )
 }
 
-/// Whether `objects` is a `Matching` over an earlier instruction's result.
+/// Whether `objects` is an "after" `Transition` (or `Matching` over one)
+/// reading cards milled by an earlier instruction.
 fn milled(objects: &Value) -> bool {
-    kind(objects) == Some("Matching") && kind(field(args(objects), "objects")) == Some("Transition")
+    let t = match kind(objects) {
+        Some("Matching") => field(args(objects), "objects"),
+        Some("Transition") => objects,
+        _ => return false,
+    };
+    kind(t) == Some("Transition") && args(t).get("phase").and_then(Value::str) == Some("After")
 }
 
 /// Whether `objects` is a `Zone` set with the `Shared` scope `zone`.
@@ -202,19 +208,20 @@ fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
     // graveyard go anywhere `ability::destination` lowers, or onto the
     // battlefield under the controller's control.
     // CR 608.2c, 701.17a: "a creature card from among the cards milled this
-    // way" is the controller's pick of an earlier instruction's cards, put
-    // into their hand.
+    // way" is the controller's pick of an earlier instruction's cards, moved
+    // to any zone `ability::destination` lowers or onto the battlefield.
     if you && milled(objects) {
-        let hand = dest.get("OwnersHand");
-        if hand.is_none_or(|h| !empty(h.get("counters")) || !empty(h.get("states"))) {
-            return None;
-        }
+        let to = match plain_arrival(dest) {
+            Some(tapped) => To::Battlefield { tapped },
+            None if dest.get("Battlefield").is_some() => return None,
+            None => To::Zone(dest),
+        };
         return Some(Pair {
             objects,
             player,
             count,
             cards: true,
-            to: To::Zone(dest),
+            to,
         });
     }
     if players_cards(objects) && !(you && one && players_hand(objects)) {
@@ -432,7 +439,7 @@ fn cards(p: &Pair<'_>) -> Result<Effect, Refusal> {
             players: Some(PlayerSet::One(q)),
             ..
         } => *q == player,
-        ObjSet::MovedWhere(..) => player == PlayerRef::You,
+        ObjSet::Moved(_) | ObjSet::MovedWhere(..) => player == PlayerRef::You,
         _ => false,
     };
     if !own {

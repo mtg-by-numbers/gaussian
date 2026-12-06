@@ -90,3 +90,45 @@ fn other_shapes_refuse() {
         assert!(got.iter().any(|w| w.ends_with(why)), "{got:?}");
     }
 }
+
+/// CR 608.2d, 701.17a: a chosen milled card put onto the battlefield lowers.
+#[test]
+fn a_milled_choice_to_battlefield_lowers() {
+    let to_bf = r#"{"args":{"operation":{"args":{"destination":{"Battlefield":{"arrival":{"controller":null,"counters":[],"states":[],"tapped":true},"controller":{"Player":{"kind":"AbilityController"}}}},"objects":{"args":1,"kind":"Selected"},"qualifiers":[]},"kind":"Move"},"result":4294967295},"kind":"Effect"}"#;
+    let Some(r) = judge(&[MILL, &choose(0, "AbilityController", ONE), to_bf]) else {
+        return;
+    };
+    let l = r.expect("milled choice to battlefield lowers");
+    let s = shown(&l);
+    assert!(
+        s.contains("ChooseCards") && s.contains("MovedWhere(0,") && s.contains("tapped: true"),
+        "{s}"
+    );
+}
+
+/// CR 608.2d, 701.17a: a chosen milled card put on top of its owner's library lowers.
+#[test]
+fn a_milled_choice_to_library_lowers() {
+    let to_lib = r#"{"args":{"operation":{"args":{"destination":{"Library":{"arrival":{"counters":[],"states":[]},"order":"Default","owner":{"kind":"Owner"},"position":"Top"}},"objects":{"args":1,"kind":"Selected"},"qualifiers":[]},"kind":"Move"},"result":4294967295},"kind":"Effect"}"#;
+    let Some(r) = judge(&[MILL, &choose(0, "AbilityController", ONE), to_lib]) else {
+        return;
+    };
+    let l = r.expect("milled choice to library lowers");
+    let s = shown(&l);
+    assert!(
+        s.contains("ChooseCards") && s.contains("MovedWhere(0,") && s.contains("LibraryTop"),
+        "{s}"
+    );
+}
+
+/// CR 608.2d, 701.17a: an unfiltered ("a card milled this way") choice to hand lowers.
+#[test]
+fn a_bare_milled_choice_to_hand_lowers() {
+    let bare = r#"{"args":{"operation":{"args":{"constraints":[],"count":{"Exactly":{"args":1,"kind":"Constant"}},"objects":{"args":{"phase":"After","result":0},"kind":"Transition"},"player":{"kind":"AbilityController"}},"kind":"ChooseObjects"},"result":1},"kind":"Effect"}"#;
+    let Some(r) = judge(&[MILL, bare, TO_HAND]) else {
+        return;
+    };
+    let l = r.expect("bare milled choice lowers");
+    let s = shown(&l);
+    assert!(s.contains("ChooseCards") && s.contains("Moved(0)"), "{s}");
+}

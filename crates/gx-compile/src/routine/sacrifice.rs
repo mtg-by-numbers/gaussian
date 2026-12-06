@@ -337,6 +337,8 @@ pub(super) struct ThisWay {
     captured: Vec<(usize, Prop, u8)>,
     /// Bit `k` set: effect `k` is a mill of the ability's controller.
     yours: u8,
+    /// Bit `k` set: effect `k` is a mill (of any player set).
+    milled: u8,
     /// Each recorded single-card draw: (effect index, register filled by `DRAWN`).
     drawn: Vec<(usize, u8)>,
 }
@@ -367,6 +369,18 @@ impl ThisWay {
     /// Whether effect `k` milled the controller's library.
     pub(super) fn yours(&self, k: u8) -> bool {
         k < 8 && self.yours & (1 << k) != 0
+    }
+
+    /// Notes that the effect being compiled milled cards into a set register.
+    pub(super) fn note_milled(&mut self) {
+        if self.at < 8 {
+            self.milled |= 1 << self.at;
+        }
+    }
+
+    /// Whether effect `k` milled cards into a set register.
+    pub(super) fn is_milled(&self, k: u8) -> bool {
+        k < 8 && self.milled & (1 << k) != 0
     }
 
     /// Whether a later instruction reads the move of the effect being compiled.
@@ -404,6 +418,12 @@ pub(super) fn record_this_way(t: &mut Text<'_>) {
     }) else {
         return;
     };
+    record_this_way_reg(t, reg);
+}
+
+/// Notes that the effect being compiled left its moved objects in set register
+/// `reg`, when a later instruction reads it.
+pub(super) fn record_this_way_reg(t: &mut Text<'_>, reg: u8) {
     if t.this_way.read() {
         let at = (t.this_way.at, reg, t.lines.len());
         t.this_way.moves.push(at);
@@ -434,11 +454,17 @@ pub(super) fn moved_reg(k: u8, t: &Text<'_>) -> Result<u8, Refusal> {
         return Err(THIS_WAY.into());
     };
     let name = format!("s{reg}");
+    let set_op_dst = format!("SET_OP {name},");
     // Reads of the set are fine; any other line naming it since the move may
-    // have changed it (`SEARCH` writes `s0` without naming it).
+    // have changed it (`SEARCH` writes `s0` without naming it). A `SET_OP`
+    // that only reads `s{reg}` as its source (e.g. copying it) leaves it intact.
     let touched = t.lines[from..]
         .iter()
-        .filter(|l| !l.starts_with("COUNT_SET ") && !l.starts_with("FOR_EACH_IN "))
+        .filter(|l| {
+            !l.starts_with("COUNT_SET ")
+                && !l.starts_with("FOR_EACH_IN ")
+                && !(l.starts_with("SET_OP ") && !l.starts_with(&set_op_dst))
+        })
         .any(|l| {
             (reg == 0 && l.starts_with("SEARCH "))
                 || l.split(|ch: char| !ch.is_ascii_alphanumeric())

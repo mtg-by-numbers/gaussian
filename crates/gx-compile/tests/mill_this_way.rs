@@ -5,8 +5,9 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::{self, assemble_text};
+use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, ChooseCards, Counter, Destination, Effect};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
 use gx_ir::value::Value;
 
 fn compile(effects: Vec<Effect>) -> Result<routine::Compiled, String> {
@@ -71,12 +72,15 @@ fn an_unread_mill_is_unchanged() {
     assert!(!codes(&got).contains(&0x56), "no MOVE_SET");
 }
 
-/// A mill of several players, a read with no mill, and the set read anywhere
-/// but a count each refuse by name.
+/// An unsupported player set, a read with no mill, and the set read anywhere
+/// unsupported each refuse by name.
 #[test]
 fn the_unbuilt_shapes_refuse() {
     for e in [
-        compile(vec![mill(PlayerSet::All), counters(lands(0))]),
+        compile(vec![
+            mill(PlayerSet::Opponents(PlayerRef::Target(0))),
+            counters(lands(0)),
+        ]),
         compile(vec![counters(lands(0))]),
         compile(vec![
             mill(PlayerSet::One(PlayerRef::You)),
@@ -134,4 +138,78 @@ fn a_milled_choice_by_anyone_else_refuses() {
     ] {
         assert_eq!(e.expect_err("refuses"), "compile:this way set");
     }
+}
+
+/// CR 608.2c, 608.2d: a milled choice copies the set register so a later count
+/// or choice over the same mill still reads the milled set.
+#[test]
+fn a_milled_choice_preserves_set_for_later_read() {
+    let got = compile(vec![
+        mill(PlayerSet::One(PlayerRef::You)),
+        choose_milled(PlayerRef::You),
+        counters(lands(0)),
+    ])
+    .expect("second read after milled choice compiles");
+    let test = assemble_text("TEST r0, #0, r0").expect("assembles")[0].code();
+    assert!(codes(&got).contains(&test), "count still tests milled set");
+}
+
+/// CR 608.2c, 400.7j: moving all milled cards matching a filter to hand compiles.
+#[test]
+fn a_milled_move_all_matching_compiles() {
+    let got = compile(vec![
+        mill(PlayerSet::One(PlayerRef::You)),
+        Effect::Move(
+            ObjSet::MovedWhere(0, Box::new(Filter::Type(CardType::Creature))),
+            Destination::Hand,
+        ),
+    ])
+    .expect("Move(MovedWhere) compiles");
+    let test = assemble_text("TEST r0, #0, r0").expect("assembles")[0].code();
+    assert!(codes(&got).contains(&test), "filters milled cards");
+}
+
+/// CR 701.17a, 608.2c: "Each player mills N cards" read by a milled count compiles.
+#[test]
+fn each_player_mill_with_milled_count_compiles() {
+    let got = compile(vec![mill(PlayerSet::All), counters(lands(0))])
+        .expect("Mill(All) with milled count compiles");
+    let test = assemble_text("TEST r0, #0, r0").expect("assembles")[0].code();
+    assert!(codes(&got).contains(&test));
+}
+
+/// CR 608.2c, 400.7j: Sum and Most of mana value over cards milled this way compile.
+#[test]
+fn a_milled_sum_and_most_mana_value_compiles() {
+    for expr in [
+        Expr::Sum(Prop::ManaValue, ObjSet::Moved(0)),
+        Expr::Most(Prop::ManaValue, ObjSet::Moved(0)),
+    ] {
+        let got = compile(vec![
+            mill(PlayerSet::One(PlayerRef::You)),
+            Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Expr(Box::new(expr))),
+        ])
+        .expect("aggregate over milled cards compiles");
+        let get = assemble_text("GET r0, r0, #0").expect("assembles")[0].code();
+        assert!(codes(&got).contains(&get));
+    }
+}
+
+/// CR 608.2d, 701.17a: an unfiltered `ChooseCards` over `Moved(0)` compiles.
+#[test]
+fn a_milled_bare_choice_compiles() {
+    let got = compile(vec![
+        mill(PlayerSet::One(PlayerRef::You)),
+        Effect::ChooseCards(Box::new(ChooseCards {
+            player: PlayerRef::You,
+            set: ObjSet::Moved(0),
+            n: 1,
+            upto: false,
+            to: Some(Destination::Hand),
+            tapped: false,
+        })),
+    ])
+    .expect("bare milled choice compiles");
+    let choose = assemble_text("CHOOSE_HAND r0, #0, r0").expect("assembles")[0].code();
+    assert!(codes(&got).contains(&choose));
 }

@@ -141,6 +141,11 @@ pub(super) fn cards(x: &ChooseCards, c: &mut Compiled, t: &mut Text<'_>) -> Resu
         ObjSet::MovedWhere(k, f) if x.player == PlayerRef::You && t.this_way.yours(*k) => {
             (Zone::Graveyard, &**f, Some(sacrifice::moved_reg(*k, t)?))
         }
+        ObjSet::Moved(k) if x.player == PlayerRef::You && t.this_way.yours(*k) => (
+            Zone::Graveyard,
+            &Filter::Any,
+            Some(sacrifice::moved_reg(*k, t)?),
+        ),
         ObjSet::MovedWhere(..) => return Err(sacrifice::THIS_WAY.into()),
         _ => return Err("engine:choose cards set".into()),
     };
@@ -160,6 +165,14 @@ pub(super) fn cards(x: &ChooseCards, c: &mut Compiled, t: &mut Text<'_>) -> Resu
     }
     let to = x.to.map(|d| set_move(d, x.n, c)).transpose()?;
     let set_reg = match milled {
+        // Copy into a fresh set register so `CHOOSE_HAND` does not overwrite
+        // the mill's set register when a later instruction reads it too
+        // (unless multi-card library ordering requires `s0`).
+        Some(reg) if !matches!(to, Some((_, _, true))) => {
+            let pick = sacrifice::free_set(t, "choose cards")?;
+            t.lines.push(format!("SET_OP s{pick}, s{reg}, #1"));
+            pick
+        }
         Some(reg) => reg,
         None => sacrifice::free_set(t, "choose cards")?,
     };

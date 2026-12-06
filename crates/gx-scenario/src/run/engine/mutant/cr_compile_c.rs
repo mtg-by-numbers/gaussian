@@ -103,6 +103,9 @@ group! {
     /// offers every permanent card in the graveyard, not only the milled ones
     /// (wrong, CR 608.2c).
     MilledChoiceAnyCard,
+    /// A real card's "put all <subtype> cards milled this way into your hand"
+    /// ignores the filter and moves every milled card (wrong, CR 608.2c, 400.7j).
+    MilledMoveIgnoresFilter,
     /// A continuous effect naming `TargetBecame(i)` applies to `ctx.self`
     /// instead of the moved object's register `r{i}` (wrong, CR 400.7j).
     TargetBecameEffectUsesSource,
@@ -269,6 +272,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-spell-offers-only-the-cards-it-milled"],
     ),
     (
+        M::MilledMoveIgnoresFilter,
+        &["701.17a"],
+        &["a-real-mill-returns-only-matching-milled-cards"],
+    ),
+    (
         M::MilledCountIgnoresFilter,
         &["701.17a"],
         &[
@@ -325,6 +333,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CdaPowerCountSetsToughness, "gx-compile::cda"),
     (M::MilledCountIgnoresFilter, "gx-compile::routine::mill_this_way"),
     (M::MilledChoiceAnyCard, "gx-compile::routine::put_from_hand"),
+    (M::MilledMoveIgnoresFilter, "gx-compile::routine::mill_this_way"),
     (M::TargetBecameEffectUsesSource, "gx-compile::effects"),
     (M::SourceBecameOwnerIsController, "gx-compile::routine::value"),
 ];
@@ -363,6 +372,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::CdaPowerCountSetsToughness => "cda-power-count-sets-toughness",
         M::MilledCountIgnoresFilter => "milled-count-ignores-filter",
         M::MilledChoiceAnyCard => "milled-choice-any-card",
+        M::MilledMoveIgnoresFilter => "milled-move-ignores-filter",
         M::TargetBecameEffectUsesSource => "target-became-effect-uses-source",
         M::SourceBecameOwnerIsController => "source-became-owner-is-controller",
     }
