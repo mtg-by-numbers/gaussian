@@ -6,8 +6,8 @@
 # state-based action. Its crew is its sixth ability: the mana ability is
 # listed once per colour, then crew.
 scenario a-real-vehicle-crewed-is-a-noncreature-next-turn
-cites 301.7b
-source cr-rule 301.7b
+cites 702.122
+source cr-rule 702.122
 seats 4
 format duel
 tag activate cost oracle

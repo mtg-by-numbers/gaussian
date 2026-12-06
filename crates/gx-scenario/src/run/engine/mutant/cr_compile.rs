@@ -45,7 +45,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::VehicleSizeDropped,
-        &["301.7b"],
+        &["702.122"],
         &["a-real-vehicle-crewed-is-a-noncreature-next-turn"],
     ),
 ];
@@ -54,7 +54,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::CantBlockEveryBlocker, "gx-compile::combat"),
     (M::CantBlockOnlyInverted, "gx-front::lower::rule"),
-    (M::VehicleSizeDropped, "gx-view::chars"),
+    (M::VehicleSizeDropped, "gx-front::lower"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
