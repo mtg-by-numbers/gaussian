@@ -104,16 +104,60 @@ impl Arm for Bot {
     }
 }
 
+/// The salt `NAME@twin` puts on every seed its arm is given.
+pub const TWIN_SALT: u64 = 0x7477_696e_7477_696e;
+
+/// `NAME@twin`: the arm `NAME` with its seeds salted, so it decides as
+/// `NAME` would on other seeds of its own. Two arms that are one policy then
+/// differ only by luck: an A/A run (the rule design's R1b).
+struct Twin<'p> {
+    inner: Box<dyn Arm + 'p>,
+    name: String,
+}
+
+impl Arm for Twin<'_> {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn reset(&mut self, seed: u64, seat: u8) {
+        self.inner.reset(seed ^ TWIN_SALT, seat);
+    }
+
+    fn answer(&mut self, pos: &mut Pos<'_, '_>, dec: &Decision, codes: &[u32], cx: &PolCtx) -> u16 {
+        let salted = PolCtx {
+            seed: cx.seed ^ TWIN_SALT,
+            ..*cx
+        };
+        self.inner.answer(pos, dec, codes, &salted)
+    }
+}
+
+/// `name` with `--defaults` for a search arm (`search_arm::with_defaults`),
+/// `@twin` kept last.
+pub fn keyed(name: &str, defaults: Option<&str>) -> String {
+    match name.strip_suffix("@twin") {
+        Some(base) => format!("{}@twin", search_arm::with_defaults(base, defaults)),
+        None => search_arm::with_defaults(name, defaults),
+    }
+}
+
 /// A fresh arm called `name`, or the registry's reason there is none.
 ///
-/// A `search-` name builds a search arm over `program`; anything else is a
-/// policy of `policies`.
+/// A `search-` name builds a search arm over `program`; `NAME@twin` is
+/// `NAME` with salted seeds ([`TWIN_SALT`]); anything else is a policy of
+/// `policies`.
 pub fn arm<'p>(
     policies: &Policies,
     name: &str,
     program: &'p dyn Program,
     facts: &'p CardFacts,
 ) -> Result<Box<dyn Arm + 'p>, String> {
+    if let Some(base) = name.strip_suffix("@twin") {
+        let inner = arm(policies, base, program, facts)?;
+        let name = format!("{}@twin", inner.name());
+        return Ok(Box::new(Twin { inner, name }));
+    }
     if let Some(r) = search_arm::of(policies, name, program, facts) {
         return r;
     }

@@ -26,22 +26,38 @@ fn parse(argv: &str) -> Result<Read, String> {
 const GATE: &str = "--seq-alpha 0.05 --seq-beta 0.03 --seq-start 20 --seq-cap 200 \
                     --seq-bounds trunc --seq-accept-at 2.879 --seq-cut-at 0.5";
 
-/// A reserved key is read: its default changes nothing, any other value is
-/// refused as not built yet.
+/// R1b's keys: the statistic and its null, the compound margin, the stall
+/// policy (no read needed) and the worst fill.
 #[test]
-fn a_reserved_key_takes_its_default_only() {
-    let reserved = "--seq 0.05 --seq-statistic win --seq-null 0.25 --stall-policy drop-game \
-                    --seq-stall-worst-fill false";
-    assert_eq!(parse(reserved).map(|r| r.bounds), Ok(Bounds::today(1)));
+fn the_statistic_and_stall_keys_are_read() {
+    let b = parse(
+        "--seq 0.15 --seq-statistic place --seq-place-win-margin 0.05 --seq-stall-worst-fill true",
+    )
+    .unwrap()
+    .bounds;
+    assert_eq!(
+        (b.place, b.null(), b.margin, b.worst_fill),
+        (true, 2.5, Some(0.05), true)
+    );
+    assert!(b.stated && b.stated_b());
+    assert_eq!(
+        parse("--seq 0.05 --seq-null 0.3").unwrap().bounds.null(),
+        0.3
+    );
+    let stall = parse("--stall-policy drop-seed").unwrap();
+    assert!(stall.bounds.drop_seed && !stall.bounds.stated && stall.delta.is_none());
+    assert_eq!(
+        parse("--seq 0.05 --stall-policy drop-game").unwrap().bounds,
+        Bounds::today(1)
+    );
     for bad in [
-        "--seq-statistic place",
-        "--seq-null 2.5",
         "--seq-place-win-margin 0.05",
-        "--stall-policy drop-seed",
-        "--seq-stall-worst-fill true",
+        "--seq-statistic rank",
+        "--seq-place-win-margin 0.3 --seq-statistic place",
+        "--stall-policy drop-all",
+        "--seq-stall-worst-fill yes",
     ] {
-        let e = parse(&format!("--seq 0.05 {bad}")).unwrap_err();
-        assert!(e.contains("is not built yet"), "{e}");
+        assert!(parse(&format!("--seq 0.05 {bad}")).is_err(), "{bad}");
     }
 }
 
@@ -119,7 +135,7 @@ fn a_rule_table_refuses_by_name() {
         ("delta = 0.05\nalhpa = 0.05", "", ":3: `alhpa` is not a key of [rule]"),
         ("delta = 0.05\nalpha = 0.05", "--seq-alpha 0.05", ":3: `alpha` is also given as --seq-alpha; a setting has one source"),
         ("delta = 0.05", "--seq 0.05", ":2: `delta` is also given as --seq; a setting has one source"),
-        ("delta = 0.05\nstatistic = \"place\"", "", ":3: `statistic` = \"place\" is not built yet; only \"win\" is accepted (docs/eval/README.md, \"The rule table\")"),
+        ("delta = 0.05\nstatistic = \"rank\"", "", ":3: `statistic` is one of \"win\", \"place\""),
         ("delta = 0.05\ncap = \"many\"", "", ":3: `cap` is an integer"),
         ("delta = [0.05]", "", ":2: `delta` has a value of the wrong type"),
         ("delta = 0.05", "--rule-read guard", ": no [rule.guard] table for --rule-read guard"),

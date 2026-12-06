@@ -22,7 +22,7 @@ use gx_search::seat::keys::{State, Value};
 
 use super::{Bounds, Flags};
 
-use State::{Built, Reserved};
+use State::Built;
 
 /// The settings as given, by flag and by a `[rule]` table.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -65,11 +65,11 @@ pub const KEYS: &[Key] = &[
     Key { name: "bounds", flag: "--seq-bounds", state: Built, default: "\"wald\"", meaning: "\"wald\" (flat) or \"trunc\" (accept_at before the cap, cut_at on it)", set: |g, k, v| { g.bounds = Some(word(k, v, &["wald", "trunc"])?.to_owned()); Ok(()) } },
     Key { name: "accept_at", flag: "--seq-accept-at", state: Built, default: "none", meaning: "trunc: the fitted accept bound before the cap", set: |g, k, v| { g.accept = Some(number(k, v)?); Ok(()) } },
     Key { name: "cut_at", flag: "--seq-cut-at", state: Built, default: "none", meaning: "trunc: on the cap's block, accept iff the ratio is above it", set: |g, k, v| { g.cut = Some(number(k, v)?); Ok(()) } },
-    Key { name: "statistic", flag: "--seq-statistic", state: Reserved, default: "\"win\"", meaning: "what the read decides on: \"win\" (win share) or \"place\"", set: |_, k, v| reserved(k, v, word(k, v, &["win", "place"])? == "win", "\"win\"") },
-    Key { name: "null", flag: "--seq-null", state: Reserved, default: "0.25", meaning: "the statistic's null", set: |_, k, v| reserved(k, v, number(k, v)? == 0.25, "0.25") },
-    Key { name: "place_win_margin", flag: "--seq-place-win-margin", state: Reserved, default: "none", meaning: "a place read also holds win share above the null less this", set: |_, k, v| reserved(k, v, false, "none") },
-    Key { name: "stall_policy", flag: "--stall-policy", state: Reserved, default: "\"drop-game\"", meaning: "\"drop-game\" or \"drop-seed\" (a stall drops the seed's block)", set: |_, k, v| reserved(k, v, word(k, v, &["drop-game", "drop-seed"])? == "drop-game", "\"drop-game\"") },
-    Key { name: "stall_worst_fill", flag: "--seq-stall-worst-fill", state: Reserved, default: "false", meaning: "an accept also holds with dropped blocks at the worst value", set: |_, k, v| reserved(k, v, *v == Value::Bool(false), "false") },
+    Key { name: "statistic", flag: "--seq-statistic", state: Built, default: "\"win\"", meaning: "what the read decides on: \"win\" (win share) or \"place\" (for a fall)", set: |g, k, v| { g.place = Some(word(k, v, &["win", "place"])? == "place"); Ok(()) } },
+    Key { name: "null", flag: "--seq-null", state: Built, default: "0.25 (2.5 for place)", meaning: "the statistic's null", set: |g, k, v| { g.null = Some(number(k, v)?); Ok(()) } },
+    Key { name: "place_win_margin", flag: "--seq-place-win-margin", state: Built, default: "none", meaning: "a place read also holds win share above 0.25 less this", set: |g, k, v| { g.margin = Some(within(k, v, 0.0, 0.25)?); Ok(()) } },
+    Key { name: "stall_policy", flag: "--stall-policy", state: Built, default: "\"drop-game\"", meaning: "\"drop-game\" or \"drop-seed\" (a stall drops the seed's block)", set: |g, k, v| { g.drop_seed = Some(word(k, v, &["drop-game", "drop-seed"])? == "drop-seed"); Ok(()) } },
+    Key { name: "stall_worst_fill", flag: "--seq-stall-worst-fill", state: Built, default: "false", meaning: "an accept also holds with dropped blocks at the worst value", set: |g, k, v| { g.worst_fill = Some(boolean(k, v)?); Ok(()) } },
 ];
 
 /// The row of `flag`.
@@ -84,16 +84,6 @@ pub fn usage() -> String {
         .map(|k| format!("  {:<24}{} ({})", k.flag, k.meaning, k.default))
         .collect();
     rows.join("\n")
-}
-
-/// A reserved key at a value other than its default.
-fn reserved(k: &str, v: &Value, at_default: bool, default: &str) -> Result<(), String> {
-    if at_default {
-        return Ok(());
-    }
-    Err(format!(
-        "`{k}` = {v} is not built yet; only {default} is accepted (docs/eval/README.md, \"The rule table\")"
-    ))
 }
 
 /// A finite number; an integer is one too.
@@ -118,6 +108,13 @@ fn count(k: &str, v: &Value) -> Result<usize, String> {
         Value::Int(n) if *n >= 1 && *n <= i64::from(u32::MAX) => Ok(*n as usize),
         Value::Int(_) => Err(format!("`{k}` is at least 1")),
         _ => Err(format!("`{k}` is an integer")),
+    }
+}
+
+fn boolean(k: &str, v: &Value) -> Result<bool, String> {
+    match v {
+        Value::Bool(b) => Ok(*b),
+        _ => Err(format!("`{k}` is true or false")),
     }
 }
 
@@ -241,7 +238,8 @@ impl Given {
     /// Writes row `i`'s value, `k` naming it in a refusal.
     fn put(&mut self, key: &Key, k: &str, v: &Value) -> Result<(), String> {
         (key.set)(&mut self.flags, k, v)?;
-        self.flags.stated |= key.state == Built && !matches!(key.name, "delta" | "tried");
+        self.flags.stated |=
+            key.state == Built && !matches!(key.name, "delta" | "tried" | "stall_policy");
         Ok(())
     }
 

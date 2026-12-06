@@ -32,6 +32,8 @@ playout_cap = 6000
 # start = 20
 # cap = 200
 # bounds = "trunc"
+# stall_policy = "drop-seed" # a stalled game drops its seed's block (rule design 3.8)
+# stall_worst_fill = true
 #
 # [rule.gate]             # the fast preset, one arm tried
 # alpha = 0.05
@@ -51,6 +53,24 @@ playout_cap = 6000
 # beta = 0.07
 # accept_at = 3.671
 # cut_at = 0.75
+#
+# [rule.gate_place]       # a place-led gate: the fall in place, and win share held
+# statistic = "place"
+# delta = 0.15
+# place_win_margin = 0.05
+# alpha = 0.05
+# beta = 0.03
+# accept_at = 3.114
+# cut_at = 0.5
+#
+# [rule.confirm_place]
+# statistic = "place"
+# delta = 0.15
+# place_win_margin = 0.05
+# alpha = 0.025
+# beta = 0.07
+# accept_at = 3.999
+# cut_at = 2.0
 #
 # The guard (alpha 0.025, beta 0.10: accept_at 4.365, cut_at 0.25) reads a paired
 # difference, which `pair` does not take yet (design R2).

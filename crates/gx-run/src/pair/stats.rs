@@ -122,6 +122,28 @@ pub fn block(games: &[Option<f64>]) -> Option<f64> {
     (n > 0).then(|| sum / f64::from(n))
 }
 
+/// One seed's block under the stall policy: with `drop_seed` a seed with
+/// any stalled rotation gives no block, all four rotations dropped (the rule
+/// design's section 3.8); otherwise [`block`].
+pub fn block_of(games: &[Option<f64>], drop_seed: bool) -> Option<f64> {
+    if drop_seed && games.iter().any(Option::is_none) {
+        return None;
+    }
+    block(games)
+}
+
+/// The blocks of a series by seed played, dropped seeds left out.
+pub fn flat(series: &[Option<f64>]) -> Vec<f64> {
+    series.iter().flatten().copied().collect()
+}
+
+/// The seeds with a stalled game, each once, in seed order.
+pub fn dropped(stalled: impl Iterator<Item = u64>) -> Vec<u64> {
+    let mut seeds: Vec<u64> = stalled.collect();
+    seeds.dedup();
+    seeds
+}
+
 /// A mean with its 95% interval, beside the null value it is read against.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Estimate {
@@ -227,6 +249,20 @@ pub fn sides(e: &Estimate) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// R1b: under drop-seed one stalled rotation drops the seed's whole
+    /// block, all four rotations; under drop-game the other three are kept.
+    #[test]
+    fn drop_seed_drops_all_four_rotations() {
+        let one_stalled = [Some(1.0), None, Some(0.0), Some(0.5)];
+        assert_eq!(block_of(&one_stalled, false), Some(0.5));
+        assert_eq!(block_of(&one_stalled, true), None);
+        let none_stalled = [Some(1.0), Some(0.0), Some(0.0), Some(0.0)];
+        assert_eq!(block_of(&none_stalled, true), Some(0.25));
+        assert_eq!(block_of(&[None; 4], false), None);
+        assert_eq!(dropped([3, 3, 5, 9, 9].into_iter()), [3, 5, 9]);
+        assert_eq!(flat(&[Some(0.5), None, Some(0.25)]), [0.5, 0.25]);
+    }
 
     fn game(over: bool, capped: bool, winners: u8, left: u8, at: [Option<u64>; N]) -> Played {
         Played {

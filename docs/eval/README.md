@@ -78,11 +78,15 @@ cut_at = 0.5
 | `bounds` | `--seq-bounds` | `"wald"`: flat bounds, undecided at the cap. `"trunc"`: `accept_at` before the cap, and on the cap's block accept iff the ratio is above `cut_at`; needs `cap` within the seed range | `"wald"` | built |
 | `accept_at` | `--seq-accept-at` | `trunc`'s fitted accept bound, in log-likelihood-ratio units, above the reject bound | none | built |
 | `cut_at` | `--seq-cut-at` | `trunc`'s cut on the cap's block, above the reject bound | none | built |
-| `statistic` | `--seq-statistic` | What the read decides on: `"win"` (win share) or `"place"` | `"win"` | reserved |
-| `null` | `--seq-null` | The statistic's null | `0.25` | reserved |
-| `place_win_margin` | `--seq-place-win-margin` | A place read also needs win share no worse than the null less this | none | reserved |
-| `stall_policy` | `--stall-policy` | `"drop-game"` (a stalled game leaves its seed's block) or `"drop-seed"` (it drops the seed's block) | `"drop-game"` | reserved |
-| `stall_worst_fill` | `--seq-stall-worst-fill` | An accept must also hold with each dropped block at the statistic's worst value | `false` | reserved |
+| `statistic` | `--seq-statistic` | What the read decides on: `"win"` (win share) or `"place"` (mean place, read for a fall: `delta` is the fall, 0.15 in the rule's design) | `"win"` | built |
+| `null` | `--seq-null` | The statistic's null | `0.25` (`2.5` for place) | built |
+| `place_win_margin` | `--seq-place-win-margin` | With `statistic = "place"`: the compound read, which also reads win share for no worse than 0.25 less this (H0 0.25 - margin against H1 0.25, the same bounds); it rejects at either half's first reject and accepts once both have. The document's `seq` adds `win_half` | none | built |
+| `stall_policy` | `--stall-policy` | `"drop-game"`: a stalled game leaves its seed's block, the others kept. `"drop-seed"`: the seed's whole block is dropped (every arm's, with `--seats`), the seed counts toward `cap`, and the document lists `dropped_seeds`. Needs no `delta` | `"drop-game"` | built |
+| `stall_worst_fill` | `--seq-stall-worst-fill` | An accept must also hold with each dropped block read as the statistic's worst value (win share 0, place 4), in seed order; a reject needs no such check | `false` | built |
+
+An A/A run seats an arm against itself on other seeds: `NAME@twin` is the arm `NAME` with every
+seed it is given salted (`arm::TWIN_SALT`), so `--candidate X --field X@twin` reads two equal arms
+that differ by luck, where `X` against `X` scores exactly the null.
 
 A flag is `--seq-` and its key with `-` for `_`, but `--seq` (`delta`), `--tried` and
 `--stall-policy`. `tools/eval/stage.toml` holds the rule's reads, commented out until R6.

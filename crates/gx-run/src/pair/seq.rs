@@ -82,6 +82,19 @@ pub struct Bounds {
     /// A `--seq-*` setting was given: the document and the summary then
     /// carry the settings. Without one both are as they always were.
     pub stated: bool,
+    /// `statistic = "place"`: the read is on mean place, for a fall.
+    pub place: bool,
+    /// `null`: the statistic's null; `None` is 0.25, or 2.5 for place.
+    pub null: Option<f64>,
+    /// `place_win_margin`: a place read also reads win share for no worse
+    /// than 0.25 less this (the compound read).
+    pub margin: Option<f64>,
+    /// `stall_policy = "drop-seed"`: a seed with a stalled game gives no
+    /// block, and counts toward the cap as a seed played.
+    pub drop_seed: bool,
+    /// `stall_worst_fill`: an accept also holds with each dropped block at
+    /// the statistic's worst value (win share 0, place 4).
+    pub worst_fill: bool,
 }
 
 impl Bounds {
@@ -95,7 +108,22 @@ impl Bounds {
             cap: None,
             shape: Shape::Wald,
             stated: false,
+            place: false,
+            null: None,
+            margin: None,
+            drop_seed: false,
+            worst_fill: false,
         }
+    }
+
+    /// Any R1b setting of the read was given: the document names them.
+    pub fn stated_b(&self) -> bool {
+        self.place || self.null.is_some() || self.margin.is_some() || self.worst_fill
+    }
+
+    /// The statistic's null.
+    pub fn null(&self) -> f64 {
+        self.null.unwrap_or(if self.place { 2.5 } else { 0.25 })
     }
 
     /// `alpha` and `beta` when either is stated; `None` for today's 5% each
@@ -133,24 +161,31 @@ impl Bounds {
         }
     }
 
-    /// The verdict on `n` blocks whose ratio is `l`, `Undecided` between the
-    /// bounds. On the cap's block a `trunc` read decides: accept iff `l` is
-    /// above the cut.
-    fn verdict(&self, n: usize, l: f64) -> Verdict {
+    /// The verdict on `n` seeds whose ratio is `l`, `Undecided` between the
+    /// bounds. On the cap's seed a `trunc` read decides: accept iff `l` is
+    /// above the cut. An accept also needs the worst fill's ratio `fill`
+    /// there; a reject never does.
+    fn verdict(&self, n: usize, l: f64, fill: Option<f64>) -> Verdict {
+        let up = fill.map_or(l, |f| f.min(l));
         match self.cut_at() {
-            Some(cut) if self.cap == Some(n) && l > cut => Verdict::Accept,
+            Some(cut) if self.cap == Some(n) && up > cut => Verdict::Accept,
             Some(_) if self.cap == Some(n) => Verdict::Reject,
-            _ if l >= self.accept_at() => Verdict::Accept,
+            _ if up >= self.accept_at() => Verdict::Accept,
             _ if l <= self.reject_at() => Verdict::Reject,
             _ => Verdict::Undecided,
         }
     }
 
-    /// The schedule may stop after these blocks: the read has a verdict, or
-    /// it has read its cap.
-    pub fn done(&self, blocks: &[f64], null: f64, delta: f64) -> bool {
-        self.cap.is_some_and(|c| blocks.len() >= c)
-            || walk(blocks, null, delta, self).verdict != Verdict::Undecided
+    /// The schedule may stop after these seeds (`read`'s series): the read
+    /// has a verdict, or it has read its cap.
+    pub fn done(&self, win: &[Option<f64>], place: &[Option<f64>], delta: f64) -> bool {
+        let played = if self.drop_seed {
+            win.len()
+        } else {
+            win.iter().flatten().count()
+        };
+        self.cap.is_some_and(|c| played >= c)
+            || read(win, place, delta, self).verdict != Verdict::Undecided
     }
 }
 
@@ -167,6 +202,11 @@ pub struct Flags {
     bounds: Option<String>,
     accept: Option<f64>,
     cut: Option<f64>,
+    place: Option<bool>,
+    null: Option<f64>,
+    margin: Option<f64>,
+    drop_seed: Option<bool>,
+    worst_fill: Option<bool>,
     /// A `--seq-*` setting was given.
     stated: bool,
 }
@@ -180,6 +220,7 @@ impl Flags {
     pub fn read(self, seeds: u64) -> Result<(Option<f64>, Bounds), String> {
         let delta = self.delta;
         let mut b = Bounds::today(self.tried.unwrap_or(1));
+        b.drop_seed = self.drop_seed == Some(true);
         if !self.stated {
             return Ok((delta, b));
         }
@@ -191,6 +232,11 @@ impl Flags {
         b.start = self.start.unwrap_or(START);
         b.cap = self.cap;
         b.stated = true;
+        b.place = self.place == Some(true);
+        (b.null, b.margin, b.worst_fill) = (self.null, self.margin, self.worst_fill == Some(true));
+        if b.margin.is_some() && !b.place {
+            return Err("--seq-place-win-margin needs --seq-statistic place".to_owned());
+        }
         if let Some(cap) = b.cap
             && b.start > cap
         {
@@ -239,6 +285,16 @@ pub struct Seq {
     pub delta: f64,
     /// The read's settings.
     pub bounds: Bounds,
+    /// The compound read's win-share half, with `place_win_margin`.
+    pub win: Option<Half>,
+}
+
+/// One half of a compound read: its verdict, its blocks and its ratio.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Half {
+    pub verdict: Verdict,
+    pub blocks: usize,
+    pub llr: Option<f64>,
 }
 
 /// The log-likelihood ratio of mean `null + delta` against mean `null` over
@@ -265,36 +321,111 @@ pub fn llr(blocks: &[f64], null: f64, delta: f64) -> Option<f64> {
 
 /// Reads `blocks` in order from the start and stops at the first bound, or
 /// at the cap.
+#[cfg(test)]
 pub fn walk(blocks: &[f64], null: f64, delta: f64, b: &Bounds) -> Seq {
-    let last = b.cap.map_or(blocks.len(), |c| c.min(blocks.len()));
-    for n in b.start..=last {
-        let Some(l) = llr(&blocks[..n], null, delta) else {
+    let seeds: Vec<Option<f64>> = blocks.iter().copied().map(Some).collect();
+    walk_seeds(&seeds, None, null, delta, b)
+}
+
+/// Reads one block a seed played (`None` for a dropped seed) in seed order
+/// from the start, and stops at the first bound, or at the cap, which counts
+/// seeds played. With `fill`, an accept also holds with each dropped block
+/// read as `fill`.
+pub fn walk_seeds(
+    seeds: &[Option<f64>],
+    fill: Option<f64>,
+    null: f64,
+    delta: f64,
+    b: &Bounds,
+) -> Seq {
+    let last = b.cap.map_or(seeds.len(), |c| c.min(seeds.len()));
+    let (mut read, mut filled) = (Vec::with_capacity(last), Vec::with_capacity(last));
+    for (i, x) in seeds[..last].iter().enumerate() {
+        read.extend(*x);
+        filled.push(x.or(fill).unwrap_or(0.0));
+        let Some(l) = llr(&read, null, delta).filter(|_| read.len() >= b.start) else {
             continue;
         };
-        let verdict = b.verdict(n, l);
-        if verdict == Verdict::Undecided {
-            continue;
+        let worst = fill.and_then(|_| llr(&filled, null, delta));
+        let verdict = b.verdict(i + 1, l, worst);
+        if verdict != Verdict::Undecided {
+            return Seq {
+                verdict,
+                blocks: read.len(),
+                llr: Some(l),
+                delta,
+                bounds: *b,
+                win: None,
+            };
         }
-        return Seq {
-            verdict,
-            blocks: n,
-            llr: Some(l),
-            delta,
-            bounds: *b,
-        };
     }
+    let llr = llr(&read, null, delta);
     Seq {
         verdict: Verdict::Undecided,
-        blocks: last,
-        llr: llr(&blocks[..last], null, delta),
+        blocks: read.len(),
+        llr,
         delta,
         bounds: *b,
+        win: None,
+    }
+}
+
+/// The read of a run by seed played (`None` where `drop-seed` dropped the
+/// seed): win share, or place for a fall (negated, so a gain is above the
+/// null), and with `place_win_margin` the compound read, which rejects at
+/// the first reject of either half and accepts once both have.
+pub fn read(win: &[Option<f64>], place: &[Option<f64>], delta: f64, b: &Bounds) -> Seq {
+    let keep = |s: &[Option<f64>], sign: f64| -> Vec<Option<f64>> {
+        let s = s.iter().map(|x| x.map(|v| sign * v));
+        if b.drop_seed {
+            s.collect()
+        } else {
+            s.flatten().map(Some).collect()
+        }
+    };
+    let fill = |worst: f64| b.worst_fill.then_some(worst);
+    if !b.place {
+        return walk_seeds(&keep(win, 1.0), fill(0.0), b.null(), delta, b);
+    }
+    let s = walk_seeds(&keep(place, -1.0), fill(-4.0), -b.null(), delta, b);
+    let Some(m) = b.margin else {
+        return s;
+    };
+    let w = walk_seeds(&keep(win, 1.0), fill(0.0), 0.25 - m, m, b);
+    let half = Half {
+        verdict: w.verdict,
+        blocks: w.blocks,
+        llr: w.llr,
+    };
+    let rejects = [&s, &w]
+        .into_iter()
+        .filter(|h| h.verdict == Verdict::Reject);
+    let (verdict, blocks) = match rejects.map(|h| h.blocks).min() {
+        Some(n) => (Verdict::Reject, n),
+        None if s.verdict == Verdict::Accept && w.verdict == Verdict::Accept => {
+            (Verdict::Accept, s.blocks.max(w.blocks))
+        }
+        None => (Verdict::Undecided, s.blocks.max(w.blocks)),
+    };
+    Seq {
+        verdict,
+        blocks,
+        win: Some(half),
+        ..s
     }
 }
 
 #[cfg(test)]
+mod read_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every block a seed played.
+    fn some(blocks: &[f64]) -> Vec<Option<f64>> {
+        blocks.iter().copied().map(Some).collect()
+    }
 
     /// `n` blocks alternating `lo` and `hi`.
     fn alternating(n: usize, lo: f64, hi: f64) -> Vec<f64> {
@@ -419,8 +550,8 @@ mod tests {
         let s = walk(&between, 0.25, 0.05, &capped);
         assert_eq!((s.verdict, s.blocks), (Verdict::Undecided, 30));
         assert_eq!(s.llr, llr(&between[..30], 0.25, 0.05));
-        assert!(capped.done(&between[..30], 0.25, 0.05));
-        assert!(!capped.done(&between[..29], 0.25, 0.05));
+        assert!(capped.done(&some(&between[..30]), &[], 0.05));
+        assert!(!capped.done(&some(&between[..29]), &[], 0.05));
     }
 
     #[test]
@@ -434,13 +565,13 @@ mod tests {
             let s = walk(&between, 0.25, 0.05, &b);
             assert_eq!((s.verdict, s.blocks), (want, 30), "{cut}");
             assert!(s.llr.is_some_and(|l| l.abs() < 1e-9), "{s:?}");
-            assert!(b.done(&between[..30], 0.25, 0.05));
+            assert!(b.done(&some(&between[..30]), &[], 0.05));
         }
         // The cut is strict: a ratio on it rejects, as in the simulation.
         let b = trunc(0.05, 0.03, 1, 30, 2.879, 0.5);
-        assert_eq!(b.verdict(30, 0.5), Verdict::Reject);
-        assert_eq!(b.verdict(30, 0.500_001), Verdict::Accept);
-        assert_eq!(b.verdict(29, 0.500_001), Verdict::Undecided);
+        assert_eq!(b.verdict(30, 0.5, None), Verdict::Reject);
+        assert_eq!(b.verdict(30, 0.500_001, None), Verdict::Accept);
+        assert_eq!(b.verdict(29, 0.500_001, None), Verdict::Undecided);
         // Short of the cap the cut is not read.
         let b = trunc(0.05, 0.03, 1, 30, 2.879, -0.5);
         assert_eq!(
