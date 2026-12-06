@@ -54,7 +54,7 @@ BLUE = charts.ENGINES["gaussian"]
 MARK = charts.ENGINES["dirac"]
 LEFT, HOURS_W, DAYS_W, RIGHT = 262, 210, 250, 238
 ROW, SECTION, TOP = 24, 26, 78
-STATE = {"done": "done", "active": "in work", "planned": "planned"}
+STATE = {"done": "done", "active": "in work", "planned": "planned", "parked": "parked"}
 # The site drops everything from the first dark-mode block on, so our rules go before it.
 _BASE, _DARK = charts.STYLE.split("@media", 1)
 STYLE = (
@@ -175,7 +175,7 @@ def svg(data):
             out.append(f'<text class="gxn" x="8" y="{y + 15}">{html.escape(r["name"])}</text>')
             if r["state"] == "done":
                 out.append(bar(x0, x1, y + 5, "rmd", tip))
-            elif r["state"] == "planned":
+            elif r["state"] in ("planned", "parked"):
                 out.append(bar(x0, x1, y + 5, "rmp", tip))
             else:
                 xn = min(max(ax.x(now), x0 + 3), x1)
@@ -183,7 +183,7 @@ def svg(data):
                 out.append(bar(x0, xn, y + 5, "rmd", tip))
             if r.get("open"):
                 e = x1 + 3
-                out.append(f'<path class="{"rmp" if r["state"] == "planned" else "rma"}" '
+                out.append(f'<path class="{"rmp" if r["state"] in ("planned", "parked") else "rma"}" '
                            f'd="M{e:.1f},{y + 5}l7,6l-7,6z"/>')
             out.append(f'<text class="gxm" x="{split + DAYS_W + 16}" y="{y + 15}">'
                        f'{html.escape(word + " · " + shown(r))}</text>')
