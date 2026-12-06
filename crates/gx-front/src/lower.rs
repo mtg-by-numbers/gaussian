@@ -682,8 +682,9 @@ pub(crate) fn judge_as(
         let grant_ok = enter::lowers_battlefield_grant(a);
         let replace_ok = replace::lowers_battlefield(a);
         // Crew's cost is the one position a count of "any number" lowers
-        // (CR 702.122a); every other one keeps the count's refusal.
-        let tap_ok = ability::tapcost::handles(a);
+        // (CR 702.122a), and a search's count (CR 701.23a); every other one
+        // keeps the count's refusal.
+        let tap_ok = ability::tapcost::handles(a) || library::search_any_number(a);
         let scrubbed_kinds = if library::look::has_chain_kind(&akinds)
             && let Some((scrubbed, filters)) = library::look::scrub_ability(a)
         {
