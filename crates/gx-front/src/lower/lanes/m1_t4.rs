@@ -5,6 +5,7 @@
 //! | a `TargetSpec` with `count: UpTo(Constant n)`, `1 <= n <= 4`, no chooser, constraints or division, in a spell, activated or triggered ability with no modes | `n` targets, each `TargetKind::UpTo(base, k)` at its place `k` in the word | 115.1, 601.2c |
 //! | `Targets(s)` of that word, `n > 1` | `ObjSet::Union` of its `n` targets (one batch, `routine::members`) | 608.2c, 608.2b |
 //! | `Target { slot: s, index: i }` of that word | target `start(s) + i` | 115.1 |
+//! | such a word with the one constraint `DifferentFromTarget(s - 1)` ("up to two other targets"), the spec before it one plain target | its places start at 1, so the word continues target `s - 1`'s and none of its targets may be that target again | 115.3, 601.2c |
 //!
 //! The word's specs stay one per target, so every later target and every
 //! reference to it moves up by `n - 1`. The engine reads the up-to mask the
@@ -12,7 +13,8 @@
 //! its word, and a later target of the word never repeats an earlier one.
 //! Any other count, a body that names the word as one object while `n > 1`
 //! (a damage recipient, a player set), or more than eight targets in all
-//! keeps its refusal.
+//! keeps its refusal, and so does "other" on a plain target or after an
+//! optional one (DONE there would end the "other" word too).
 
 use super::{Answer, Hooks};
 use crate::json::Value;
@@ -22,7 +24,10 @@ use gx_ir::effect::{Body, TargetKind};
 use gx_ir::filter::{ObjRef, ObjSet};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[];
+pub const KINDS: &[&str] = &["SelectionConstraint::DifferentFromTarget"];
+
+/// The refusal of an "other" target this lane does not lower (module table).
+const OTHER: &str = "SelectionConstraint::DifferentFromTarget";
 
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
@@ -44,8 +49,50 @@ fn up_to(t: &Value) -> Option<i64> {
     let c = t.get("count")?.get("UpTo")?;
     let n = (c.get("kind")?.str()? == "Constant").then(|| c.get("args")?.int())??;
     let plain = |k: &str| t.get(k).is_none_or(|v| v.is_null() || v.arr() == Some(&[]));
-    ((1..=MAX_WORD).contains(&n) && plain("chooser") && plain("constraints") && plain("distribute"))
-        .then_some(n)
+    ((1..=MAX_WORD).contains(&n)
+        && plain("chooser")
+        && (plain("constraints") || other(t).is_some())
+        && plain("distribute"))
+    .then_some(n)
+}
+
+/// The earlier slot `j` of an "up to N other targets" word's one constraint,
+/// `DifferentFromTarget(j)` (CR 115.3: "other" excludes target `j`).
+fn other(t: &Value) -> Option<i64> {
+    let [c] = t.get("constraints")?.arr()? else {
+        return None;
+    };
+    c.get("DifferentFromTarget")?.int()
+}
+
+/// The place the first target of spec `s` takes in its word: 0, or 1 for
+/// "up to N other targets" (CR 601.2c), which continues the plain target just
+/// before it so no target of it repeats that one. `None`: "other" this lane
+/// does not lower.
+fn first_place(specs: &[Value], s: usize) -> Option<u8> {
+    match up_to(&specs[s]).and(other(&specs[s])) {
+        None => Some(0),
+        Some(j) if s > 0 && j == s as i64 - 1 && continuable(&specs[s - 1]) => Some(1),
+        Some(_) => None,
+    }
+}
+
+/// Sets field `k` of `c` to `v` when it has one.
+fn clear(c: &mut Value, k: &str, v: Value) {
+    if let Some(x) = field_mut(c, k) {
+        *x = v;
+    }
+}
+
+/// Whether spec `t` at slot `s` is a plain target the "other" word at slot
+/// `s + 1` may continue: exactly one, required, with no constraint, so a
+/// DONE on the word never ends it (CR 601.2c).
+fn continuable(t: &Value) -> bool {
+    let one = t
+        .get("count")
+        .is_some_and(|c| super::super::ability::count_one(c) == Ok(1));
+    let plain = |k: &str| t.get(k).is_none_or(|v| v.is_null() || v.arr() == Some(&[]));
+    one && plain("chooser") && plain("constraints") && plain("distribute")
 }
 
 /// The ability's node under any presentation wrapper, mutable.
@@ -164,6 +211,7 @@ fn spread(a: &Value) -> Option<(Value, Vec<Option<u8>>)> {
             return None;
         }
         let n = up_to(t).unwrap_or(1);
+        let first = first_place(&specs, s)?;
         map.start.push(places.len() as i64);
         map.count.push(n);
         for p in 0..n {
@@ -171,12 +219,13 @@ fn spread(a: &Value) -> Option<(Value, Vec<Option<u8>>)> {
             if let Some(slot) = field_mut(&mut c, "slot") {
                 *slot = Value::Int(places.len() as i64);
             }
-            if up_to(t).is_some()
-                && let Some(count) = field_mut(&mut c, "count")
-            {
-                *count = Value::Null;
+            if up_to(t).is_some() {
+                clear(&mut c, "count", Value::Null);
             }
-            places.push(up_to(t).map(|_| p as u8));
+            if first == 1 {
+                clear(&mut c, "constraints", Value::Arr(vec![]));
+            }
+            places.push(up_to(t).map(|_| first + p as u8));
             spreads.push(c);
         }
     }
@@ -201,7 +250,9 @@ fn spread(a: &Value) -> Option<(Value, Vec<Option<u8>>)> {
 /// One ability with "up to" words (see the module): the shared lowering of
 /// the spread ability, then each spread target marked with its place.
 fn ability(a: &Value) -> Answer<Ability> {
-    let (spread, places) = spread(a)?;
+    let Some((spread, places)) = spread(a) else {
+        return names_other(a).then(|| Err(OTHER.into()));
+    };
     let lowered = super::super::ability::ability(&spread);
     Some(lowered.and_then(|mut ab| {
         let body = body_mut(&mut ab).ok_or_else(|| shape("up to target"))?;
@@ -221,6 +272,28 @@ fn ability(a: &Value) -> Answer<Ability> {
         }
         Ok(ab)
     }))
+}
+
+/// Whether a target spec of `a` carries a `DifferentFromTarget` constraint
+/// (any count): [`ability`] keeps that kind as the refusal.
+fn names_other(a: &Value) -> bool {
+    let mut x = a;
+    while x.get("kind").and_then(Value::str) == Some("WithPresentation") {
+        match x.get("args").and_then(|g| g.get("ability")) {
+            Some(i) => x = i,
+            None => return false,
+        }
+    }
+    let specs = x
+        .get("args")
+        .and_then(|g| g.get("announcement")?.get("targets")?.arr());
+    specs.is_some_and(|ts| {
+        ts.iter().any(|t| {
+            t.get("constraints")
+                .and_then(Value::arr)
+                .is_some_and(|cs| cs.iter().any(|c| c.get("DifferentFromTarget").is_some()))
+        })
+    })
 }
 
 fn body_mut(a: &mut Ability) -> Option<&mut Body> {

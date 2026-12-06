@@ -1,0 +1,71 @@
+# Four seats. A real 7/7 flying creature (Oracle id
+# 060deaff-44d6-4f03-9568-bcb7add80255): "Whenever this creature attacks, it
+# deals 4 damage to any target and 3 damage to each of up to two other
+# targets." Targets are announced in order and one word never takes the same
+# object or player twice (CR 601.2c, through 603.3d for a triggered ability);
+# "other" also keeps the later word off the first target, whether that is a
+# player or an object. p1 attacks p2, names p3 first; the later word is not
+# offered p3, takes p2's 3/3, is not offered it again, then takes p2.
+scenario a-real-up-to-two-other-targets-word-never-repeats-the-first
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag target trigger combat oracle multiplayer
+def "Pyre Wyrm" oracle 060deaff-44d6-4f03-9568-bcb7add80255
+def "Field Ox" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Pyre Wyrm" as @wyrm
+card p2 battlefield "Field Ox" as @ox
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @wyrm p2
+
+[expect]
+decision p1 choose
+offered choose p3
+offered target @ox
+not-offered choose done
+
+[actions]
+p1 choose target p3
+
+[expect]
+decision p1 choose
+not-offered choose p3
+offered choose p2
+offered target @ox
+offered choose done
+
+[actions]
+p1 choose target @ox
+
+[expect]
+decision p1 choose
+not-offered target @ox
+not-offered choose p3
+offered choose p2
+offered choose done
+
+[actions]
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 36
+life p2 37
+zone @ox graveyard
+life p4 40

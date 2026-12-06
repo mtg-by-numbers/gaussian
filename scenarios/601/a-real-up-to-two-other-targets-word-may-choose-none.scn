@@ -1,0 +1,54 @@
+# Four seats. A real 7/7 flying creature (Oracle id
+# 060deaff-44d6-4f03-9568-bcb7add80255): "Whenever this creature attacks, it
+# deals 4 damage to any target and 3 damage to each of up to two other
+# targets." The first target is required; the "up to two other targets" word
+# may stop at none (CR 601.2c, through 603.3d for a triggered ability), and
+# then only the first target is dealt damage.
+scenario a-real-up-to-two-other-targets-word-may-choose-none
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag target trigger combat oracle multiplayer
+def "Pyre Wyrm" oracle 060deaff-44d6-4f03-9568-bcb7add80255
+def "Field Ox" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Pyre Wyrm" as @wyrm
+card p2 battlefield "Field Ox" as @ox
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @wyrm p2
+
+[expect]
+decision p1 choose
+not-offered choose done
+
+[actions]
+p1 choose target @ox
+
+[expect]
+decision p1 choose
+offered choose done
+
+[actions]
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ox graveyard
+life p2 40
+life p3 40
+life p4 40

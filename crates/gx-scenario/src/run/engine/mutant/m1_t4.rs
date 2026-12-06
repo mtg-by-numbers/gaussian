@@ -38,7 +38,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::UpToTargetMayRepeat,
         &["601.2c"],
-        &["a-real-up-to-two-targets-word-chooses-each-object-once"],
+        &[
+            "a-real-up-to-two-targets-word-chooses-each-object-once",
+            "a-real-up-to-two-other-targets-word-never-repeats-the-first",
+        ],
     ),
     (
         M::UpToDoneNotOffered,
@@ -46,6 +49,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-up-to-two-targets-word-chooses-each-object-once",
             "a-real-up-to-two-targets-word-may-choose-none",
+            "a-real-up-to-two-other-targets-word-may-choose-none",
         ],
     ),
 ];
