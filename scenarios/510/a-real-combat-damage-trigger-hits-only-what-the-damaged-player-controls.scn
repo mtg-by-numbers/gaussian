@@ -1,0 +1,59 @@
+# A real creature (Oracle id 3d783beb-9ca6-4681-9276-fc3ad13b993f: "whenever
+# this deals combat damage to a player, it deals that much damage to each
+# creature that player controls") hits p3 in a four-seat game. "That player"
+# is the player the damage was dealt to (CR 510.1a, 603.2): both of p3's creatures
+# take the damage and die, while the creatures the other seats control, the
+# attacker's own included, are untouched.
+scenario a-real-combat-damage-trigger-hits-only-what-the-damaged-player-controls
+cites 510.1a
+source cr-rule 510.1a
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Winged Brute" oracle 3d783beb-9ca6-4681-9276-fc3ad13b993f
+def "Fire Pup" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 battlefield "Winged Brute" as @brute
+card p1 battlefield "Fire Pup" as @mine tapped
+card p2 battlefield "Fire Pup" as @two
+card p3 battlefield "Fire Pup" as @a
+card p3 battlefield "Fire Pup" as @b
+card p4 battlefield "Fire Pup" as @four
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @brute p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 34
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+zone @b graveyard
+zone @two battlefield
+zone @four battlefield
+zone @mine battlefield
