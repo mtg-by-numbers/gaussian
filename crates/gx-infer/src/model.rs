@@ -243,10 +243,13 @@ pub struct Out<'a> {
     pub cells: &'a mut [i32],
 }
 
-/// Caller-owned working memory, sized once from [`ModelInfo::scratch`].
+/// Caller-owned working memory, sized once from [`ModelInfo::scratch`]:
+/// that many `i32` cells and four times as many bytes (a net's `u8`
+/// activations).
 #[derive(Clone, Debug, Default)]
 pub struct Scratch {
     cells: Vec<i32>,
+    bytes: Vec<u8>,
 }
 
 impl Scratch {
@@ -254,12 +257,18 @@ impl Scratch {
     pub fn new(info: &ModelInfo) -> Scratch {
         Scratch {
             cells: vec![0; info.scratch as usize],
+            bytes: vec![0; 4 * info.scratch as usize],
         }
     }
 
     /// Its cells.
     pub fn cells(&mut self) -> &mut [i32] {
         &mut self.cells
+    }
+
+    /// Its cells and its bytes.
+    pub fn parts(&mut self) -> (&mut [i32], &mut [u8]) {
+        (&mut self.cells, &mut self.bytes)
     }
 }
 

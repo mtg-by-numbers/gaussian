@@ -10,7 +10,8 @@
 //! its two [`fixed`] observations, asks for every head, and fails with a
 //! named [`Check`]: the schema and [`Obs::check`]; no allocation, panic or
 //! refusal (a clock shows as two calls that differ); nothing read past a
-//! row count, nor from the output or scratch (garbage there, same cells);
+//! row count, nor from the output or scratch, cells or bytes (garbage
+//! there, same cells);
 //! [`Norm::Shares`] heads sum to [`POT`]; per-seat heads turn with the
 //! `seats` block's rows (cell `r` is row `r`'s seat, in `rows/1` relative
 //! seat `r`; turning the rows by `k` moves cell `(r + k) mod m` to `r`,
@@ -232,7 +233,9 @@ impl Run<'_> {
         let (m, info) = (self.m, self.m.info());
         let mut outs = vec![vec![fill; info.out_cells()]; xs.len()];
         let mut os: Vec<Out<'_>> = outs.iter_mut().map(|c| Out { cells: c }).collect();
-        self.scratch.cells().iter_mut().for_each(|c| *c = fill);
+        let (cells, bytes) = self.scratch.parts();
+        cells.iter_mut().for_each(|c| *c = fill);
+        bytes.iter_mut().for_each(|c| *c = fill as u8);
         let s = &mut self.scratch;
         let (want, armed) = (info.all(), gx_alloc::check::arm());
         let r = catch_unwind(AssertUnwindSafe(|| match (batch, xs.first()) {

@@ -23,6 +23,11 @@
 //! the per-seat outputs.
 
 pub mod front;
+pub mod model;
+pub mod net;
+
+pub use model::Mlp;
+pub use net::{MlpArch, test_net};
 
 use crate::mlp::front::{At, GROUPS, OBJECT, PLACES};
 use crate::model::Obs;

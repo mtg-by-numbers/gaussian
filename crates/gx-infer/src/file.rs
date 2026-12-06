@@ -93,6 +93,14 @@ pub enum LoadError {
     Arch(String, u16),
     /// A layer table the architecture refuses.
     Shape(&'static str),
+    /// The architecture's front end (`ARCH`'s version) does not read this
+    /// encoder: another name or schema hash than the one it pins.
+    Front {
+        /// The front-end version.
+        front: u32,
+        /// The encoder the net names.
+        encoder: String,
+    },
     /// A head malformed, duplicated, unanswerable or not in the manifest.
     Head(String),
     /// A float net where only exact ones are taken ([`ModelInfo::check_exact`]).
