@@ -18,6 +18,7 @@ use gx_state::event::EmitStore;
 use gx_view::ce::part::Program;
 
 use crate::determinise::{Redeal, world_seed};
+use crate::eval::Evaluator;
 use crate::sim::walk::{self, At};
 use crate::sim::world::{MAX_HELD, Refuse, World};
 use crate::sim::{Config, MAX_CANDIDATES, Root, SEATS, SearchCtx, Stop, seed_index, world_index};
@@ -144,6 +145,8 @@ pub struct Searcher<'a, P = Heuristic> {
     /// The leaf oracle of a clairvoyant search (`crate::clair`); `None` on
     /// every honest searcher.
     oracle: Option<Box<clair::Oracle<P>>>,
+    /// The evaluator `Leaf::Mix` scores with.
+    eval: Evaluator,
     program: &'a dyn Program,
 }
 
@@ -169,6 +172,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             tt: None,
             snaps: Box::new(Snaps::new()),
             oracle: None,
+            eval: Evaluator::default(),
             program,
         }
     }

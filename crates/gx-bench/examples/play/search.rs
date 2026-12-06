@@ -26,6 +26,11 @@ fn value(v: &toml::Value) -> Option<Value> {
         toml::Value::Integer(n) => Value::Int(*n),
         toml::Value::Float(x) => Value::Decimal(*x),
         toml::Value::String(w) => Value::Word(w.clone()),
+        toml::Value::Array(a) if a.iter().all(toml::Value::is_str) => Value::Words(
+            a.iter()
+                .filter_map(|w| w.as_str().map(str::to_owned))
+                .collect(),
+        ),
         toml::Value::Array(a) => Value::Row(
             a.iter()
                 .map(toml::Value::as_integer)
@@ -47,8 +52,8 @@ fn put(s: &mut Settings, section: Section, k: &str, v: &toml::Value) -> Result<(
     .map_err(|m| (k.to_owned(), m))
 }
 
-/// Every key of `tables` written over `base`, in table order, or the first
-/// refused key.
+/// Every key of `tables` written over `base`, in table order, then the keys
+/// together ([`keys::check`]), or the first refused key.
 pub fn read(base: Settings, tables: &Tables) -> Result<Search, Refusal> {
     let mut s = base;
     for (section, t) in tables {
@@ -56,6 +61,7 @@ pub fn read(base: Settings, tables: &Tables) -> Result<Search, Refusal> {
             put(&mut s, *section, k, v)?;
         }
     }
+    keys::check(&s).map_err(|(k, m)| (k.to_owned(), m))?;
     Ok(s)
 }
 
@@ -201,9 +207,9 @@ mod tests {
                 "`lists` = inferred is not built yet",
             ),
             (
-                "\n[seat.eval]\nleaf = \"mix\"\n",
+                "\n[seat.eval]\nmixer = \"phase\"\n",
                 11,
-                "`leaf` = mix is not built yet",
+                "`mixer` = phase is not built yet",
             ),
             (
                 "\n[seat.eval]\nleef = \"played\"\n",

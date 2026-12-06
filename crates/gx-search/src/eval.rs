@@ -11,11 +11,11 @@
 //! A [`Spec`] is what a seat writes in `[seat.eval]`: `signals`, `weights`
 //! (one per listed signal, in list order; each signal's registry weight when
 //! left out), `mixer` and `normalise`. An [`Evaluator`] is a spec resolved to
-//! one weight per signal id, built once and held by the searcher.
+//! one weight per signal id, built once and held by the searcher (`with_eval`
+//! on the tree and flat searchers); `Config::leaf = Leaf::Mix` asks for it.
 //! [`Spec::DEFAULT`] is the played leaf: its six signals and their weights
-//! `[1, 2, 3, 1, -2, 0]`, the fixed mixer and shares, so the default
-//! evaluator is `Leaf::Played` bit for bit. The searchers and the
-//! `[seat.eval]` keys reach it in a later change (`leaf = "mix"`).
+//! `[1, 2, 3, 1, -2, 0]`, the fixed mixer and shares, so `Leaf::Mix` with the
+//! default evaluator is `Leaf::Played` bit for bit.
 //!
 //! A finished game is a rule, not a signal: the evaluator scores it as the
 //! played leaf does (`sim::leaf`, CR 104.2a, 104.4a, 800.4a). Integer

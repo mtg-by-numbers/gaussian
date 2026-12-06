@@ -41,8 +41,9 @@ use gx_state::event::EmitStore;
 use gx_view::ce::part::Program;
 
 use crate::determinise::{Redeal, world_seed};
+use crate::eval::Evaluator;
 
-use super::leaf;
+use super::leaf::{self, Leaf};
 use super::walk::{self, At, Tallies, WalkCfg};
 use super::world::{Refuse, World};
 use super::{Config, MAX_CANDIDATES, Root, SEATS, SearchCtx, Settle, Stop};
@@ -169,6 +170,8 @@ pub struct Searcher<'a, P = Heuristic> {
     world: World,
     /// The world maker's buffers.
     redeal: Redeal,
+    /// The evaluator `Leaf::Mix` scores with.
+    eval: Evaluator,
     /// The program the game plays.
     program: &'a dyn Program,
 }
@@ -190,8 +193,16 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             pols,
             world: World::new(),
             redeal: Redeal::new(),
+            eval: Evaluator::default(),
             program,
         }
+    }
+
+    /// The evaluator `Leaf::Mix` scores with ([`Evaluator::default`], the
+    /// played leaf, until set).
+    pub fn with_eval(mut self, eval: Evaluator) -> Self {
+        self.eval = eval;
+        self
     }
 
     /// The world of the last run, and its held-world counters.
@@ -306,7 +317,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             if !walk::stack_empty(&self.world) {
                 out.leaf_stack += 1;
             }
-            self.score(c, cfg, &mut out);
+            self.score(c, seat, cfg, &mut out);
         }
         // No score, or a stop before the budget: the base answer, and the
         // partial statistics are dropped (D4 (a)).
@@ -375,15 +386,16 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     }
 
     /// Scores the leaf at candidate `c`: its value added to the candidate's
-    /// sum, and its count moved on.
-    fn score(&mut self, c: usize, cfg: &Config, out: &mut Outcome) {
-        let v = leaf::value_with(
-            &self.world.g,
-            &mut self.world.d,
-            self.program,
-            &mut self.world.x,
-            cfg.leaf,
-        );
+    /// sum, and its count moved on. Under [`Leaf::Mix`] the leaf is the
+    /// searcher's evaluator as the searching `seat` sees the world.
+    fn score(&mut self, c: usize, seat: u8, cfg: &Config, out: &mut Outcome) {
+        let w = &mut self.world;
+        let v = match cfg.leaf {
+            Leaf::Mix => self
+                .eval
+                .value(&mut w.g, &mut w.d, self.program, &mut w.x, seat),
+            kind => leaf::value_with(&w.g, &mut w.d, self.program, &mut w.x, kind),
+        };
         for (sum, x) in out.value[c].iter_mut().zip(v) {
             *sum += x;
         }
