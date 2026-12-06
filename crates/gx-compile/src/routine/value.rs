@@ -80,6 +80,12 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
                 return sacrifice::count_this_way(k, t);
             }
             if let ObjSet::MovedWhere(k, f) = &**s {
+                if let Some(reg) = sacrifice::drawn_reg(*k, t) {
+                    let f = filter_ref(c, f, t.st)?;
+                    let yes = t.reg()?;
+                    t.lines.push(format!("TEST r{yes}, {f}, r{reg}"));
+                    return Ok(format!("r{yes}"));
+                }
                 return super::mill_this_way::count(*k, f, c, t);
             }
             let zs = set_filter_owner(s)?;

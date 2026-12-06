@@ -530,6 +530,7 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             Effect::PayBy(p) => paid_by::reads(p, seen),
             Effect::ForEachPlayer(x) => for_each_player(&x.body, seen),
             Effect::Discard(d) => discard(d, seen),
+            Effect::Reveal(s) => obj_set(s, seen),
             Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
             Effect::PlayCards(p) => obj_set(&p.set, seen),
             // M1P-0b (seam M1P): the lanes refuse these in compile ([`m1p_effect`]).

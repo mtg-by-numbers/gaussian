@@ -1,0 +1,38 @@
+# "If the draw is replaced, the additional action is not performed on any
+# cards that are drawn as a result of that replacement effect" (CR 121.6c,
+# 614.11b). A real creature (Oracle id 8ba2f559-f9bd-48ef-9fef-6dffe768f4ed):
+# "{T}: Draw a card and reveal it. If it isn't a land card, discard it."
+# With a draw-two replacement on the battlefield, both nonland cards are drawn
+# into hand, neither is revealed, and neither is discarded.
+scenario a-real-card-with-a-replaced-draw-skips-its-reveal-and-discard
+cites 121.6c 614.11b
+source cr-rule 121.6c
+seats 2
+format duel
+tag draw replace resolve oracle
+
+def "Desert Seer" oracle 8ba2f559-f9bd-48ef-9fef-6dffe768f4ed
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stub Draw Two"
+card p1 battlefield "Desert Seer" as @seer
+card p1 library "Plain Bear" as @first
+card p1 library "Plain Bear" as @second
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @seer
+p1 pass
+p2 pass
+
+[expect]
+zone @first hand
+zone @second hand
+count p1 hand 2
+count p1 graveyard 0
+events Draw 2
+events Reveal 0

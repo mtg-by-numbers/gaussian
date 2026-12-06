@@ -337,6 +337,8 @@ pub(super) struct ThisWay {
     captured: Vec<(usize, Prop, u8)>,
     /// Bit `k` set: effect `k` is a mill of the ability's controller.
     yours: u8,
+    /// Each recorded single-card draw: (effect index, register filled by `DRAWN`).
+    drawn: Vec<(usize, u8)>,
 }
 
 impl ThisWay {
@@ -371,6 +373,23 @@ impl ThisWay {
     pub(super) fn read(&self) -> bool {
         self.at < 8 && self.reads & (1 << self.at) != 0
     }
+}
+
+/// Notes that the single-card `Draw` being compiled left its drawn card in
+/// register `reg` (CR 121.6c, 614.11b).
+pub(super) fn record_drawn(t: &mut Text<'_>, reg: u8) {
+    if t.this_way.read() {
+        t.this_way.drawn.push((t.this_way.at, reg));
+    }
+}
+
+/// The register holding the card effect `k`'s single-card `Draw` drew, if any.
+pub(super) fn drawn_reg(k: u8, t: &Text<'_>) -> Option<u8> {
+    t.this_way
+        .drawn
+        .iter()
+        .find(|&&(at, _)| at == usize::from(k))
+        .map(|&(_, reg)| reg)
 }
 
 /// Notes that the effect being compiled left its move in set register `reg`,

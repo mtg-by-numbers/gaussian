@@ -641,6 +641,9 @@ pub enum Effect {
         /// How many +1/+1 counters.
         n: Value,
     },
+    // #2947 (D-LABEL append)
+    /// Reveal the objects of `ObjSet` to every player (CR 701.20a).
+    Reveal(ObjSet),
 }
 
 /// An ability's announced targets and its effects in order.
