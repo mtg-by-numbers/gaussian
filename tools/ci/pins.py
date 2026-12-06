@@ -57,6 +57,8 @@ GENERATED = (
     # the analytics snapshot writes the page, its charts and the roadmap's figures after the row
     "docs/analytics.md",
     "docs/img/analytics-*.svg",
+    # the scenarios page's ledger figure draws the newest analytics row (tools/site/ledger_figure.py)
+    "docs/hld/img/16-ledger.svg",
     "docs/roadmap.md",
     "docs/img/roadmap.svg",
     # the proving page and its charts are derived from strength.json

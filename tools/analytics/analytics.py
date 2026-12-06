@@ -793,6 +793,10 @@ def check():
         problems += row_problems(r)
     if os.path.exists(DATA) and open(DATA).read() != dump(data):
         problems.append("analytics: docs/hld/spec/analytics.json is not in the writer's form; run the tool")
+    figure = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", "site", "ledger_figure.py"), "--check"],
+                            capture_output=True, text=True)
+    if figure.returncode:
+        problems.append(figure.stdout.splitlines()[0].replace("ledger_figure:", "analytics:", 1))
     out, entries = generate(data)
     for path, want in out.items():
         if not os.path.exists(path) or open(path).read() != want:
@@ -821,6 +825,8 @@ def finish(data):
     with open(DATA, "w") as f:
         f.write(dump(data))
     write_page(data)
+    # the scenarios page's ledger figure draws the newest row (tools/site/ledger_figure.py)
+    subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", "site", "ledger_figure.py"), "--write"], check=True)
     # the roadmap reads its ledger and census measures from the newest row
     subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", "site", "roadmap.py")], check=True)
     # and prose pages quote them through <!--num ...--> markers (tools/site/bound_numbers.py)
