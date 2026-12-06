@@ -131,6 +131,11 @@ fn sync_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if echo_face(cx, obj) {
                 cx.emit_with(&echo::mark_row(obj, seat, false, b), &[])?;
             }
+            // CR 702.62a: suspend's haste ends as its controller loses control.
+            let prog = cx.env.derive.prog;
+            if let Some(ev) = super::cast::suspend::haste_lost(cx.g, prog, (obj, b)) {
+                cx.emit_with(&ev, &[])?;
+            }
         }
         if exiles > 0 && exile(cx, exiles)? {
             return Ok(true);

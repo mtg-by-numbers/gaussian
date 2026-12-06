@@ -78,6 +78,8 @@ pub const fn is_inherent(ability: u16) -> bool {
         MONARCH_DRAW
             | RING_ATTACK_LOOT
             | RING_DAMAGE_LOSE3
+            | super::suspend::SUSPEND_UPKEEP
+            | super::suspend::SUSPEND_CAST
             | RAD_MILL
             | RING_BLOCKED_SAC
             | RING_EOC_SAC

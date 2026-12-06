@@ -306,6 +306,7 @@ impl Client {
             "done" => "done (finish)".to_string(),
             "play_land" => "play land".to_string(),
             "turn_face_up" => "turn face up".to_string(),
+            "suspend" => "suspend".to_string(),
             a => a.to_string(),
         };
         if let Some(src) = o.get("src") {

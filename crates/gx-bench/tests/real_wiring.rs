@@ -79,6 +79,11 @@ const CLASSES: &[Class] = &[
         },
     },
     Class {
+        name: "suspend",
+        has: |row| row.mech.suspend.is_some(),
+        served: |book, id, row| book.has_suspend() && book.suspend(id) == row.mech.suspend,
+    },
+    Class {
         name: "face_down_cast",
         has: |row| row.mech.morph.is_some(),
         served: |book, id, _| book.has_face_down_cast(id),

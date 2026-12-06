@@ -168,6 +168,10 @@ pub enum Keyword {
     /// it is exiled as it resolves, and at the beginning of its controller's
     /// next upkeep they may cast it from exile without paying its mana cost.
     Rebound,
+    // Rules sub-orch run 28 (D-LABEL)
+    /// 702.62a: suspend N, the time counters it is exiled with, and the cost
+    /// its special action pays (CR 116.2f).
+    Suspend(u8, ManaCost),
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],

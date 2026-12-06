@@ -9,6 +9,12 @@
 //! timestamp is the permanent's (CR 613.7a, 613.7d), as the hone counter's
 //! entry is.
 //!
+//! Suspend's haste (CR 702.62a) rides the same entry: "If you cast a
+//! creature spell this way, it gains haste until you lose control of the
+//! spell or the permanent it becomes." The permanent that spell became
+//! carries the suspend mark (value [`SUSPEND_HASTE`]) from its entering
+//! move; the control change that ends the haste sets the mark's value to 0.
+//!
 //! Cost: one bitmap test when no link row is live or the program has no
 //! entry; else one pass over the live link rows per full build, and one per
 //! dirty slot in the quiet test.
@@ -30,18 +36,35 @@ pub const RIOT_LINK: u16 = 0x7F5C;
 /// `gx_core::chosen::RIOT_HASTE`.
 pub const RIOT_HASTE: u16 = 1;
 
-/// Whether a riot mark can be live: the program has an entry and some link
-/// row is live (two loads).
+/// `LinkSet` link id of the suspend mark; must equal
+/// `gx_core::marks::link::SUSPEND_HASTE`.
+pub const SUSPEND_LINK: u16 = 0x7F5F;
+
+/// The suspend mark's value while the permanent has haste.
+pub const SUSPEND_HASTE: u16 = 1;
+
+/// Whether a riot or suspend mark can be live: the program has an entry or
+/// a card with suspend, and some link row is live (two loads).
 #[inline]
 pub fn possible(facts: &Facts<'_>, prog: &dyn Program) -> bool {
-    prog.has_entries() && has_live_links(facts.links_free, facts.links.len())
+    (prog.has_entries() || prog.has_suspend())
+        && has_live_links(facts.links_free, facts.links.len())
+}
+
+/// Whether link row `(link, value)` gives its object haste: riot's choice or
+/// suspend's cast (CR 702.136a, 702.62a).
+fn hasty(link: u16, value: u16) -> bool {
+    (link == RIOT_LINK && value == RIOT_HASTE)
+        || (link == SUSPEND_LINK
+            && value == SUSPEND_HASTE
+            && !gx_state::mutant::on("suspend-haste-ignored"))
 }
 
 /// The slot index of the live, phased-in battlefield permanent that the live
-/// link row `i` marks with riot's haste, if it is one (CR 400.7, 702.26b).
+/// link row `i` marks with riot's or suspend's haste, if it is one (CR 400.7, 702.26b).
 fn marked(facts: &Facts<'_>, i: usize) -> Option<usize> {
     let rec = facts.links.get(i)?;
-    if rec.link != RIOT_LINK || rec.value != RIOT_HASTE {
+    if !hasty(rec.link, rec.value) {
         return None;
     }
     if gx_state::mutant::on("riot-haste-ignored") {

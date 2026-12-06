@@ -512,6 +512,7 @@ where
         crate::trigger::program::chapter::one_lore_row_each(rows).map_err(ActError::Trigger)?;
     }
     if !combat
+        && !crate::trigger::suspend::any(pcx.prog, rows)
         && !inherent_dmg
         && !siege_rem
         && !crate::trigger::madness::any(pcx.prog, rows)
@@ -608,6 +609,7 @@ where
                     g, d, log, pcx.prog, rows, batch,
                 )?;
             }
+            crate::trigger::suspend::pend_last::<J, L, G>(g, d, log, pcx.prog, (rows, batch))?;
             if let Some(watch) = siege_watch.filter(|w| w.any()) {
                 crate::trigger::siege::pend_defeated::<J, L, G>(g, d, log, watch, batch)?;
             }

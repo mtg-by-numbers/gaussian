@@ -464,6 +464,8 @@ fn actions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
         }
         id::DRAW if here => draw(cx, f.at, a)?,
+        // CR 503.1, 702.62a: suspend's upkeep trigger, for each suspended card.
+        id::UPKEEP if here => super::special::suspend::upkeep(cx, a as u8)?,
         // CR 122.1i, 505.1a: the rad counters' inherent trigger, at the
         // beginning of the active seat's precombat main phase (the turn's
         // first main phase; an added one runs as a postcombat main).

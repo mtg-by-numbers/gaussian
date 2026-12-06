@@ -33,6 +33,7 @@ mod poc;
 pub mod protection;
 pub mod replace;
 pub mod rows;
+mod rows_of;
 pub mod rule;
 pub mod saga;
 pub mod statics;
@@ -47,7 +48,7 @@ use gx_compile::filter::Subtypes;
 use gx_compile::layout::{Row, types};
 use gx_core::trigger::keyword;
 use gx_front::{lower, ogram};
-use gx_prog::spell::{Ability, Spell, Timing, Trigger};
+use gx_prog::spell::{Ability, Spell, Trigger};
 use gx_view::ce::part::{Face, Part, Program, Static};
 
 /// Nonland cards per deck, at most (the rest are basic lands).
@@ -169,52 +170,6 @@ impl RealBook {
     /// The compiled row of card id `card`.
     pub fn row(&self, card: u16) -> Option<&Row> {
         self.rows.get(usize::from(card).checked_sub(1)?)
-    }
-
-    fn spell_row(&self, card: u16) -> Option<Spell<'_>> {
-        let r = self.row(card).filter(|r| r.types & types::LAND == 0)?;
-        let consts = self.spell_words.get(usize::from(card).checked_sub(1)?)?;
-        Some(Spell {
-            cost: r.cost,
-            additional: self.casting.additional(card),
-            targets: &r.targets,
-            timing: r.timing,
-            ops: &r.ops,
-            consts,
-            regs: r.regs,
-            routine: card,
-            modes: r.modes,
-            x: r.x,
-            divide: 0,
-            gift: r.gift,
-        })
-    }
-
-    fn ability_row(&self, card: u16, i: u8) -> Option<Ability<'_>> {
-        let k = usize::from(card).checked_sub(1)?;
-        let a = self.rows.get(k)?.abilities.get(usize::from(i))?;
-        let w = self.words.get(k)?.get(usize::from(i))?;
-        Some(Ability {
-            cost: a.cost,
-            tap: a.tap,
-            mana: a.mana,
-            effect: Spell {
-                ops: &a.ops,
-                consts: w,
-                regs: a.regs,
-                targets: &a.targets,
-                timing: if a.sorcery {
-                    Timing::Sorcery
-                } else {
-                    Timing::Instant
-                },
-                routine: ABILITIES + card * 8 + u16::from(i),
-                ..Spell::EMPTY
-            },
-            costs: &a.legs,
-            identity: a.identity,
-            zone: a.zone,
-        })
     }
 }
 
@@ -483,6 +438,12 @@ impl Program for RealBook {
     }
     fn cost_ability(&self, routine: u16) -> Option<Ability<'_>> {
         self.pay.of_routine(routine)
+    }
+    fn has_suspend(&self) -> bool {
+        self.casting.any_suspend()
+    }
+    fn suspend(&self, card: u16) -> Option<(u8, gx_prog::spell::Pips)> {
+        self.casting.suspend(self.dfc.row_of(card, 0))
     }
     fn has_casting(&self) -> bool {
         self.casting.any()

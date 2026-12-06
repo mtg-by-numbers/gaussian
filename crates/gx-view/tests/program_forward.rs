@@ -387,6 +387,12 @@ impl Program for NonDefault {
     fn has_casting(&self) -> bool {
         true
     }
+    fn has_suspend(&self) -> bool {
+        true
+    }
+    fn suspend(&self, _: u16) -> Option<(u8, gx_prog::spell::Pips)> {
+        Some((4, [2, 1, 0, 0, 0, 0, 0, 0]))
+    }
     fn morph_cost(&self, _: u16) -> Option<gx_prog::spell::Pips> {
         Some([1, 2, 3, 4, 5, 6, 7, 8])
     }
@@ -566,6 +572,8 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert!(p.has_graveyard_abilities());
     assert!(p.has_cda());
     assert!(p.has_casting());
+    assert!(p.has_suspend());
+    assert_eq!(p.suspend(0), Some((4, [2, 1, 0, 0, 0, 0, 0, 0])));
     assert_eq!(p.morph_cost(0), Some([1, 2, 3, 4, 5, 6, 7, 8]));
     assert!(p.has_madness());
     assert_eq!(p.madness_cost(0, 0), Some([8, 7, 6, 5, 4, 3, 2, 1]));

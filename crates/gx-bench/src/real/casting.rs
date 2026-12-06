@@ -3,7 +3,8 @@
 //!
 //! Built from each row's `Row.casting` records (`gx_compile::casting`), and
 //! its madness cost (`Row.madness`, CR 702.35a) as `Program::has_madness`
-//! and `Program::madness_cost` read it (D-M2).
+//! and `Program::madness_cost` read it (D-M2), and
+//! each row's suspend (`Mech::suspend`, CR 702.62a) for `Program::suspend`.
 //!
 //! Cost: built once with the program; a read is one flag or vector index.
 
@@ -13,6 +14,8 @@ use gx_prog::spell::Pips;
 
 /// The casting records of every card, by card id - 1.
 pub struct Castings {
+    /// Each card's suspend (CR 702.62a), and whether some card has one.
+    suspend: (Vec<Option<(u8, Pips)>>, bool),
     by_card: Vec<Vec<Casting>>,
     /// The required additional mana cost of each card (`Spell::additional`).
     additional: Vec<Pips>,
@@ -40,13 +43,29 @@ impl Castings {
                 sum
             })
             .collect();
+        let suspend: Vec<_> = rows.iter().map(|r| r.mech.suspend).collect();
         Self {
+            suspend: (suspend.clone(), suspend.iter().any(Option::is_some)),
             by_card,
             additional,
             any,
             madness: rows.iter().map(|r| r.madness).collect(),
             any_madness: rows.iter().any(|r| r.madness.is_some()),
         }
+    }
+
+    /// Whether some card has suspend (`Program::has_suspend`).
+    pub fn any_suspend(&self) -> bool {
+        self.suspend.1
+    }
+
+    /// The suspend of card id `card` (`Program::suspend`).
+    pub fn suspend(&self, card: u16) -> Option<(u8, Pips)> {
+        usize::from(card)
+            .checked_sub(1)
+            .and_then(|k| self.suspend.0.get(k))
+            .copied()
+            .flatten()
     }
 
     /// The additional mana cost of card id `card`, zero for none.

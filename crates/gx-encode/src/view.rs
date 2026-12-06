@@ -674,6 +674,10 @@ impl<'a> SeatView<'a> {
                 a.subject = self.named_slot(slot);
                 a.mode = gx_core::control::land::action::TURN_FACE_UP as u8;
             }
+            Action::Suspend { slot } => {
+                a.subject = self.named_slot(slot);
+                a.mode = gx_core::control::land::action::SUSPEND as u8;
+            }
             Action::Cast { slot, face, mode } => {
                 a.subject = self.named_slot(slot);
                 a.face = face;
