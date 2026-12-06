@@ -28,44 +28,6 @@ SKIP_FILES = ("tools/static/review_cites.py", "tools/static/test_review_cites.py
 
 # file -> lines still citing, on main. Each goes when its slice lands.
 KNOWN = {
-    # crates/gx-state: removed by #2795.
-    "crates/gx-state/src/event/emit/cast.rs": 1,
-    "crates/gx-state/src/event/emit/combat.rs": 1,
-    "crates/gx-state/src/event/emit/copies.rs": 1,
-    "crates/gx-state/src/event/emit/counters.rs": 1,
-    "crates/gx-state/src/event/emit/derived.rs": 1,
-    "crates/gx-state/src/event/emit/faces.rs": 1,
-    "crates/gx-state/src/event/emit/marks.rs": 3,
-    "crates/gx-state/src/event/emit/moves.rs": 2,
-    "crates/gx-state/src/event/emit/seats.rs": 2,
-    "crates/gx-state/src/event/emit/shields.rs": 1,
-    "crates/gx-state/src/event/emit/triggers.rs": 3,
-    "crates/gx-state/src/event/emit/triggers/lki.rs": 2,
-    "crates/gx-state/src/event/emit/triggers/source_lki.rs": 1,
-    "crates/gx-state/src/event/emit/triggers/sweep.rs": 1,
-    "crates/gx-state/tests/emit_atomic.rs": 3,
-    "crates/gx-state/tests/emit_control.rs": 3,
-    "crates/gx-state/tests/emit_review.rs": 1,
-    "crates/gx-state/tests/face_stamps.rs": 1,
-    "crates/gx-state/tests/fx11_leave_lki.rs": 1,
-    "crates/gx-state/tests/fx8_copies.rs": 1,
-    "crates/gx-state/tests/fx8_trigger_put.rs": 1,
-    "crates/gx-state/tests/fx_shield.rs": 1,
-    "crates/gx-state/tests/fx_state_folds.rs": 1,
-    "crates/gx-state/tests/lki_share.rs": 3,
-    "crates/gx-state/tests/mark_nesting.rs": 1,
-    "crates/gx-state/tests/review_fixc.rs": 1,
-    "crates/gx-state/tests/source_lki.rs": 1,
-    "crates/gx-state/tests/store_header.rs": 1,
-    "crates/gx-state/tests/store_worst_cases.rs": 1,
-    "crates/gx-state/tests/undo_record.rs": 1,
-    "crates/gx-state/tests/wipe/mod.rs": 2,
-    "crates/gx-state/tests/write_sets.rs": 2,
-    # Left for their own slices.
-    "crates/gx-state/src/event/emit/control.rs": 3,  # control.rs slice of #573
-    "crates/gx-state/src/event/verify.rs": 1,  # verify.rs slice of #573
-    "crates/gx-state/src/journal.rs": 1,  # waits on #2707
-    "docs/hld/12-state-blob.md": 1,  # state-blob doc slice of #573
 }
 
 

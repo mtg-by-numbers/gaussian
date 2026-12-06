@@ -538,7 +538,7 @@ impl<const LEN: usize> MarkBuffer<LEN> {
             });
         }
         let at = self.reserve(UndoRec::SIZE + KEEP_BYTES * events.len())?;
-        // The owner: the newest open mark (F5). `target` and `offset` hold
+        // The owner: the newest open mark. `target` and `offset` hold
         // its handle, low half first.
         let owner = self.newest().map_or(0, |m| m.0);
         let h = UndoRec {
@@ -635,7 +635,7 @@ impl<const LEN: usize> MarkBuffer<LEN> {
             return None;
         }
         let hd = self.read_header(at);
-        // The record must be a whole `FullMark` (REVIEW-220 F6).
+        // The record must be a whole `FullMark`.
         (hd.region == region::FULL && hd.len as usize == FULL_BYTES)
             .then(|| full_from_bytes(self.rec().get(at + UndoRec::SIZE..).unwrap_or(&[])))
     }
