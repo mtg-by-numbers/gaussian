@@ -112,6 +112,11 @@ type gameShuffles struct {
 	planned      uint64 // generator draws the forced permutations consume
 	unreproduced int
 	first        string // the first shuffle that could not be reproduced
+	// deal is the game's ref table. The leader names a library card by the
+	// position it was dealt to, and its shuffle moves cards between those
+	// positions, so after a shuffle the card now at position k carries the
+	// ref of the card that was at position k before it (relabel).
+	deal *canonDeal
 }
 
 // newEngine builds the game's engine: rules.New unless the leader shared
@@ -120,6 +125,7 @@ func (c *canonGame) newEngine(cfg rules.Config) *rules.Engine {
 	if c.shuf == nil {
 		return rules.New(cfg)
 	}
+	c.shuf.deal = c.deal
 	e, err := rules.NewHypotheticalChancePlanned(cfg, nil, c.shuf.plan, nil)
 	if err != nil {
 		// Unreachable with an empty prefix; fall back to the ordinary engine.
@@ -167,9 +173,36 @@ func (gs *gameShuffles) plan(ctx rules.ShuffleContext) ([]state.ObjID, error) {
 		seen[old] = true
 		desired[k] = ctx.Library[old].ID
 	}
+	if !gs.relabel(ctx.Library, desired) {
+		gs.miss(fmt.Sprintf("seat %d shuffle %d: a library card has no dealt ref", seat, ctx.Ordinal))
+		return nil, nil
+	}
 	// forcePermutation consumes len-1 generator draws.
 	gs.planned += uint64(len(rec.perm) - 1)
 	return desired, nil
+}
+
+// relabel gives the card the shuffle puts at position k the ref of the card
+// that was at position k before it, which is how the leader's refs read after
+// its shuffle (a library position keeps its ref; the cards move). A library
+// holds only dealt cards; false when one is not, and nothing is changed.
+func (gs *gameShuffles) relabel(before []rules.ShuffleCard, after []state.ObjID) bool {
+	d := gs.deal
+	if d == nil {
+		return true
+	}
+	old := make([]uint16, len(before))
+	for k, c := range before {
+		i := int(c.ID)
+		if i < 1 || i > d.nDealt || i > len(d.dealt) || int(after[k]) < 1 || int(after[k]) > len(d.dealt) {
+			return false
+		}
+		old[k] = d.dealt[i-1]
+	}
+	for k, id := range after {
+		d.dealt[int(id)-1] = old[k]
+	}
+	return true
 }
 
 func (gs *gameShuffles) miss(why string) {
