@@ -14,7 +14,7 @@
 //! |---|---|
 //! | 4 | `GXSR` |
 //! | 2 | [`FORMAT`] |
-//! | 4 | `gx_ir::IR_VERSION` at recording: information only (the program is
+//! | 4 | `gx_ir::IR_VERSION` (a hash of gx-ir's sources) at recording: information only (the program is
 //! |   | rebuilt from the Oracle ids by this build's compiler) |
 //! | 2 | the store blob's schema (`StoreCodec::SCHEMA`) |
 //! | 1 | the decision's seat |

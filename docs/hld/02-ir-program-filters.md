@@ -92,7 +92,7 @@ residual routine and its read-sets.
 ### Decisions
 
 <details>
-<summary>Chosen, alternatives and why: 18 rows</summary>
+<summary>Chosen, alternatives and why: 19 rows</summary>
 
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
@@ -114,6 +114,7 @@ residual routine and its read-sets.
 | Stale members | every incarnation bump clears the slot's bit in every set register, except the op's collect register, which sets it | store an incarnation per member | one rule with 06's locked sets; a bit then always names the slot's current object. CR 400.7, 400.7j |
 | Multi-object choices | `CHOOSE_OBJS`: one `Choose` decision per pick into a set register, `DONE` after `min` | one decision whose answer is a subset | search branches stay dense integers ([04](04-control-stack.md)); 1,542 cards. CR 601.2c, 608.2d |
 | Sets of players | a seat mask in a scalar register, walked by `FOR_EACH_MASK` | a set register | eight seats fit one byte of a 4-byte register. CR 102.1, 608.2f |
+| IR version | a compile-time hash of `gx-ir`'s source files ([The IR version](#ir-version)) | a hand-bumped `IR_VERSION` number; a checked-in fingerprint verified by a test | every IR pull request edited the one number line, so each merge conflicted every other open IR pull request (D-IR-HASH, 12-06); a checked-in fingerprint is a shared line again. |
 
 </details>
 
@@ -205,6 +206,20 @@ Subtypes are not in the signature: a `chars` entry keeps eight subtype ids
 inline ([06](06-layers.md); more is a capacity stall), and carries an all-creature-types
 flag (changeling, CR 702.73); the residual op `HAS_SUBTYPE` scans them. Mana
 value, power, toughness, counters, names and history are residual too.
+
+<a id="ir-version"></a>**The IR version** (D-IR-HASH). `gx_ir::IR_VERSION` is a
+u32 computed at compile time, never edited by hand: FNV-1a over every
+`crates/gx-ir/src/**/*.rs` file in path order (name, then text with `\r`
+dropped), folded to 32 bits. The file list (`gx_ir::IR_SOURCES`) comes from a
+scan of `src/` by `tools/gen/sources.py`, run by the crate's `build.rs` under
+Cargo and by `gx_sources` in its `BUILD.bazel` under Bazel, so both builds hash
+the same bytes and get the same value. Any edit under `src/`, a comment
+included, gives a new version; two pull requests that append different
+variants change different lines and never conflict over it. The value is an
+identity, not an order: consumers compare it for equality only. It keys the
+lowering cache (`gx-front::lower::cache`) and is stamped, as information, into
+stall-repro files ([16](16-scenarios.md)). Code comments do not name a version
+number for an appended variant; they name the pull request or the lane.
 
 ### Algorithms
 
