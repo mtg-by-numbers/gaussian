@@ -94,7 +94,7 @@ mod value;
 use each_obj::each_obj;
 pub(crate) use guards::{
     emit_guards, emit_skips, eval_guards, host_lki, owner_needs_live_guard, patch_guards,
-    patch_skips, resolve_obj, set_filter, set_filter_owner, skip_hole,
+    patch_skips, resolve_obj, set_filter, set_filter_owner, set_filter_seats, skip_hole,
 };
 pub use mana_choices::mana_choices;
 pub(crate) use operand::filter_ref_regs;
