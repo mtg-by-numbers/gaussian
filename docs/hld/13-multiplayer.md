@@ -477,13 +477,7 @@ reads for that seat only.
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "gorge statuses in the designed groups (ids)"
-  x-axis ["800 follows", "800 partial", "800 deviates", "802 follows", "802 partial", "903 follows", "903 partial", "903 not-impl"]
-  y-axis "rule ids" 0 --> 25
-  bar [9, 5, 3, 9, 1, 24, 6, 18]
-```
+![gorge status over the multiplayer rule groups this page designs.](img/13-gorge-designed-groups.svg)
 
 gorge's 903 gaps are Brawl and Commander Draft (not offered by its host); its
 800 deviations are all in leaving the game.

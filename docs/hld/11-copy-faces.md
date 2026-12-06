@@ -437,13 +437,7 @@ patch's `refs` equals the count of its holders (LKI records included) found by a
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "gorge coverage: rows that follow, percent"
-  x-axis ["707", "708", "709", "710", "711", "712", "715", "716", "717", "719", "720", "721", "722", "723", "731", "732"]
-  y-axis "percent" 0 --> 100
-  bar [58, 71, 91, 88, 100, 53, 92, 100, 88, 100, 67, 92, 57, 75, 39, 100]
-```
+![gorge rows by copy, face and merge rule group, coloured by status.](img/11-gorge-copy-groups.svg)
 
 | Group | 707 | 708 | 709 | 710 | 711 | 712 | 715 | 716 | 717 | 719 | 720 | 721 | 722 | 723 | 731 | 732 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|

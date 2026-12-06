@@ -568,13 +568,7 @@ arcs; a larger pair set uses the same arrays in passes over attacker blocks).
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "gorge: share of CR 506 to 511 ids that follow (%)"
-  x-axis ["506", "507", "508", "509", "510", "511"]
-  y-axis "percent" 0 --> 100
-  bar [70, 33, 64, 71, 64, 50]
-```
+![gorge status by combat rule group, bar length the size of the group.](img/10-gorge-cr506-511.svg)
 
 The groups hold 30, 3, 39, 24, 11 and 4 ids; 21, 1, 25, 17, 7 and 2 follow.
 

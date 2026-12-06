@@ -514,13 +514,7 @@ and order, status and counters and damage, attachments, stack, pending
 triggers, effects from resolved abilities, turn and step and priority, mana
 pools, hidden information, history, combat, commander bookkeeping.
 
-```mermaid
-xychart-beta
-  title "Facet categories (of 12) the engine's existing export carries"
-  x-axis ["gorge view record", "Forge GameState text", "Forge GameSnapshot", "XMage GameState", "phase.rs JSON"]
-  y-axis "categories" 0 --> 12
-  bar [9, 6, 10, 12, 12]
-```
+![Facet categories each engine already exports or copies, out of twelve.](img/12-facet-categories.svg)
 
 A bar counts the cells marked yes in the table below; partial, no and not
 established count zero. Forge's `GameSnapshot` and XMage's `GameState` are
