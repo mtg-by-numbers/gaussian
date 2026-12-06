@@ -41,7 +41,7 @@ use gx_ir::scoped::{ScopeZone, Scoped};
 use gx_ir::tokens::{CreateTokens, TokenFace};
 use gx_ir::value::{Cmp, Value as Num};
 
-mod kw2;
+pub mod kw2;
 pub mod kw3;
 
 /// The kinds this module lowers (added to the lowering's own list).

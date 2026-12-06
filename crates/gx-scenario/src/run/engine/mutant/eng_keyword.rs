@@ -1,5 +1,6 @@
 //! `gx-scenario::run::engine::mutant::eng_keyword`: engine points for keyword
-//! rules whose behaviour sits in `gx-core` (CR 702.33g, 701.19c, 702.100a, 702.93a, 702.79a, 702.85a). A variant is
+//! rules whose behaviour sits in `gx-core` (CR 702.33g, 701.19c, 702.100a, 702.93a, 702.79a, 702.85a,
+//! 113.6k, 702.74a). A variant is
 //! a one-line wrong branch behind `gx_state::mutant::on("name")`; `CoreEngine`
 //! turns the `POINTS` name on for each engine call (docs/hld/16-scenarios.md,
 //! "Engine points"). Compiled in a debug build only. To add one: a variant, a
@@ -35,6 +36,9 @@ group! {
     /// A newly cast spell is not a new trigger source for the no-listener
     /// test, so its cast row is missed by a stale index (CR 702.85a).
     CastSpellNotANewSource,
+    /// "If its evoke cost was paid" holds for a permanent cast for its mana
+    /// cost, so it is sacrificed (CR 702.74a, 603.4).
+    AltPaidCondIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -48,6 +52,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PutCounterDropped, "put-counter-dropped"),
     (M::OwnCastStackRowUnlisted, "own-cast-stack-row-unlisted"),
     (M::CastSpellNotANewSource, "cast-spell-not-a-new-source"),
+    (M::AltPaidCondIgnored, "alt-paid-cond-ignored"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -104,6 +109,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::OwnCastStackRowUnlisted,
+        &["113.6k"],
+        &["a-real-when-you-cast-this-spell-trigger-resolves-before-the-spell"],
+    ),
+    (
+        M::AltPaidCondIgnored,
+        &["702.74a"],
+        &["a-real-evoke-creature-cast-for-its-mana-cost-stays"],
+    ),
+    (
         M::CastSpellNotANewSource,
         &["702.85a"],
         &[
@@ -125,4 +140,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PutCounterDropped, "gx-core::exec::library"),
     (M::OwnCastStackRowUnlisted, "gx-view::trig_index::stack_rows"),
     (M::CastSpellNotANewSource, "gx-view::trig_index::hear"),
+    (M::AltPaidCondIgnored, "gx-core::trigger::cond"),
 ];

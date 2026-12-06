@@ -70,6 +70,14 @@ fn gift_promised<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> bool {
     gx_state::facts::get(crate::facts::of(g, None, source), gx_state::facts::GIFT) != 0
 }
 
+/// Whether the source's spell was cast for its alternative cost (CR 118.9,
+/// 702.74a): the facts word's `ALT`, designated as the spell was cast and
+/// carried to the permanent. Engine point: the test always holds.
+fn alt_paid<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> bool {
+    gx_state::mutant::on("alt-paid-cond-ignored")
+        || gx_state::facts::get(crate::facts::of(g, None, source), gx_state::facts::ALT) != 0
+}
+
 /// Whether the object `ev` moves had a counter as it last existed (CR 603.10a,
 /// 122.1): a look-back event is matched before its batch is written, so the
 /// slot still holds the cells (an inline one or the spill chain).
@@ -401,6 +409,8 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
                     || !at(e.b))
         }),
         cond::GIFT_PROMISED => gift_promised(g, source),
+        // CR 702.74a, 603.4: "if its evoke cost was paid".
+        cond::ALT_PAID => alt_paid(g, source),
         cond::SUBJECT_HAD_COUNTERS => ev.is_some_and(|e| had_counters(g, e)),
         // CR 603.10a, 603.4: "if it had no +1/+1 counters on it".
         cond::SUBJECT_COUNTERS => ev.is_some_and(|e| subject_counters(g, e, c)),

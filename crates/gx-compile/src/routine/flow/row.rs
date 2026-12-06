@@ -12,6 +12,7 @@ use gx_ir::flow::Cond as C;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::spell::{Cond, On, cond};
 
+pub(in crate::routine) mod alt;
 pub(in crate::routine) mod echo;
 
 /// A condition the trigger row tests when the event occurs, folded to one
@@ -95,8 +96,9 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
         C::SubjectHadCounters => Fold::HadCounters,
         // CR 102.1, 102.2, 603.4: whose turn, or an opponent's tally (history rows).
         C::ActivePlayerIs(_) | C::OpponentHistory(..) => Fold::Versus(k.clone()),
-        // CR 702.30a: the echo-due mark (`echo::row`).
-        C::EchoDue => Fold::Versus(k.clone()),
+        // CR 702.30a: the echo-due mark (`echo::row`); CR 702.74a: the
+        // alternative cost paid (`alt::row`).
+        C::EchoDue | C::AltCostPaid => Fold::Versus(k.clone()),
         C::Not(x) if matches!(**x, C::ActivePlayerIs(_)) => Fold::Versus(k.clone()),
         C::Not(x) => match fold(x).or_else(|_| refuse(k))? {
             Fold::Count(s, op, n) => Fold::Count(s, negate(op), n),
@@ -242,6 +244,7 @@ pub(in crate::routine) fn cond(b: &Body, on: Option<On>, st: &Subtypes) -> Resul
             }
         }
         Fold::Versus(C::EchoDue) => echo::row(),
+        Fold::Versus(C::AltCostPaid) => alt::row(),
         Fold::Versus(k) => super::super::players::row(&k, st)?,
         // CR 603.10a: the subject as it left, tested when the event occurs.
         Fold::HadCounters if on.is_some_and(On::moves_subject) => Cond {

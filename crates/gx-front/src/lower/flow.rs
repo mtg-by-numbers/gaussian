@@ -218,7 +218,7 @@ fn tests_source(e: &Effect) -> bool {
     fn cond(c: &Cond) -> bool {
         match c {
             Cond::Is(ObjRef::Source, _) | Cond::Kicked | Cond::KickedWith(_) => true,
-            Cond::Is(..) | Cond::Compare(..) | Cond::GiftPromised => false,
+            Cond::Is(..) | Cond::Compare(..) | Cond::GiftPromised | Cond::AltCostPaid => false,
             // Tested only when the event occurs, while the source exists.
             Cond::OnEvent(_) => false,
             Cond::Paid(_) => false,

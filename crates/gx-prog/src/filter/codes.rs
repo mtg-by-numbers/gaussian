@@ -39,6 +39,10 @@ pub mod prop {
     /// the battlefield attacking does not count). Read from the combat
     /// header's `attacked_seats`, cleared as each turn begins.
     pub const ATTACKED_THIS_TURN: u8 = 16;
+    /// 1 if the object's spell was cast for its alternative cost (the
+    /// `facts` word's `ALT` is not 0), else 0 (CR 118.9, 702.74a); a departed
+    /// object reads its held word.
+    pub const ALT_PAID: u8 = 17;
 }
 
 /// `FOR_EACH_SEAT`'s `filter` codes: which seats the loop visits, in turn

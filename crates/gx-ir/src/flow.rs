@@ -93,6 +93,11 @@ pub enum Cond {
     /// `Effect::Intervening`; on resolution it reads "still on the
     /// battlefield under this ability's controller" (CR 603.4).
     EchoDue,
+    // Rules sub-orch run 32 (IR_VERSION 191)
+    /// The source's spell, or the permanent it became, was cast for its
+    /// alternative cost (CR 118.9, 601.2b): "if its evoke cost was paid"
+    /// (CR 702.74a).
+    AltCostPaid,
 }
 
 /// What a player has more of than another (CR 603.4): their life total, or

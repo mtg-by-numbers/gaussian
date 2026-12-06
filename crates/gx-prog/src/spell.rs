@@ -543,6 +543,10 @@ pub mod cond {
     /// spell that targets this creature", tested when the event occurs and
     /// never at resolution. A player target never passes.
     pub const SPELL_TARGETS: u8 = 25;
+    /// The source's spell, or the permanent it became, was cast for its
+    /// alternative cost: the `facts` word's `ALT` is not 0 (CR 118.9,
+    /// 702.74a, 603.4).
+    pub const ALT_PAID: u8 = 27;
 }
 
 /// One triggered ability of a card face as the trigger path reads it (CR
