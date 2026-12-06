@@ -2031,7 +2031,7 @@ reads the pins from `tools/build/oracle_pins.txt`, a stamp derived from
 `crates/gx-front/src/ogram.rs`, and watches only the stamp and the release
 files (so editing a non-pin line of `ogram.rs` refetches nothing). It looks up
 the release in order (`GX_ORACLE_DIR` via `--repo_env=GX_ORACLE_DIR=<abs>`, else
-`GX_CARD_DATA`, else `$HOME/.cache/gaussian/oracle-grammar/<TAG>`), verifies
+`$HOME/.cache/gaussian/oracle-grammar/<TAG>`), verifies
 every pinned file's SHA-256 and the manifest/schema pins at fetch time (a
 mismatch is a build error), and symlinks the release files into
 `@oracle_grammar//:release` so a test's cache key holds the data. Tests declared

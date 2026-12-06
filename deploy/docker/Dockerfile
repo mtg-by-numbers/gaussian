@@ -77,7 +77,7 @@ COPY crates/gx-front/src/ogram.rs /gaussian/crates/gx-front/src/ogram.rs
 COPY tools/spike/pins.toml /gaussian/tools/spike/pins.toml
 COPY tools/cards/fetch.sh tools/cards/schema.py /gaussian/tools/cards/
 COPY deploy/docker/entrypoint.sh /usr/local/bin/entrypoint.sh
-ENV HOME=/tmp GX_CARD_DATA=/gaussian/.cards/store GX_CARDDB=/carddb GX_DATA=/data
+ENV HOME=/tmp GX_ORACLE_DIR=/gaussian/.cards/store GX_CARDDB=/carddb GX_DATA=/data
 USER 10001:10001
 VOLUME ["/gaussian/.cards", "/data"]
 EXPOSE 8080
