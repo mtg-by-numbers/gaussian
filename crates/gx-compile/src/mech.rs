@@ -338,6 +338,40 @@ fn protection_from(f: &gx_ir::filter::Filter, row: &mut Row, st: &Subtypes) -> R
     Ok(())
 }
 
+/// `Keyword::Enchant(h)` (CR 702.5a, 303.4a): the Aura's attachment, what it
+/// may enchant and its spell's one target. Moved out of [`keyword`]
+/// unchanged (clippy's `too_many_lines`).
+fn enchant(
+    h: &gx_ir::keyword::Hosts,
+    c: &Card,
+    row: &mut Row,
+    st: &Subtypes,
+) -> Result<(), Refusal> {
+    if !subtype(c, "Aura") || !row.targets.is_empty() {
+        return Err("engine:enchant filter".into());
+    }
+    row.mech.attach = attach::AURA;
+    row.mech.enchant = h.types;
+    let battlefield = 1u8 << zone_code(Zone::Battlefield);
+    let mut t = Target::plain(battlefield, h.types, false);
+    // CR 702.5a, 303.4a: the enchant ability restricts the Aura
+    // spell's target, and what the Aura may enchant (704.5m).
+    if let Some(r) = h.controller {
+        row.mech.enchant_controller = match r {
+            Relation::You => spell::enchant::YOU,
+            Relation::Opponent => spell::enchant::OPPONENT,
+            Relation::TargetPlayer(_)
+            | Relation::DefendingPlayerOfSource
+            | Relation::EventSubject => {
+                return Err("engine:enchant filter".into());
+            }
+        };
+        t.filter = compile(&Filter::Controller(r), Site::SpellTarget, st)?;
+    }
+    row.targets = vec![t];
+    Ok(())
+}
+
 /// Applies one keyword of card `c` to its row: the bit, then what the
 /// parameterised ones expand into. `st` numbers the subtypes a filter names
 /// (CR 205.3).
@@ -367,31 +401,7 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
             row.mech.toxic = row.mech.toxic.saturating_add(*n);
             return Ok(());
         }
-        Keyword::Enchant(h) => {
-            if !subtype(c, "Aura") || !row.targets.is_empty() {
-                return Err("engine:enchant filter".into());
-            }
-            row.mech.attach = attach::AURA;
-            row.mech.enchant = h.types;
-            let battlefield = 1u8 << zone_code(Zone::Battlefield);
-            let mut t = Target::plain(battlefield, h.types, false);
-            // CR 702.5a, 303.4a: the enchant ability restricts the Aura
-            // spell's target, and what the Aura may enchant (704.5m).
-            if let Some(r) = h.controller {
-                row.mech.enchant_controller = match r {
-                    Relation::You => spell::enchant::YOU,
-                    Relation::Opponent => spell::enchant::OPPONENT,
-                    Relation::TargetPlayer(_)
-                    | Relation::DefendingPlayerOfSource
-                    | Relation::EventSubject => {
-                        return Err("engine:enchant filter".into());
-                    }
-                };
-                t.filter = compile(&Filter::Controller(r), Site::SpellTarget, st)?;
-            }
-            row.targets = vec![t];
-            return Ok(());
-        }
+        Keyword::Enchant(h) => return enchant(h, c, row, st),
         Keyword::Equip(m) if subtype(c, "Equipment") => {
             row.mech.attach = attach::EQUIPMENT;
             attach_row(m, types::CREATURE)?
