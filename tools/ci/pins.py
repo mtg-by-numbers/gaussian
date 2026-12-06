@@ -3,7 +3,8 @@
 
 Some tracked files are derived from the code: the census floors and ids, the bench
 baseline with the pages generated from it, the analytics rows with their page and charts,
-and the coverage rows with their page and charts. Several pull requests in the merge queue would
+the coverage rows with their page and charts,
+and the evidence rows with their page. Several pull requests in the merge queue would
 each change them, each from its own base, and every one after the first would conflict or
 fail in its group (owner 12-01). So the `pins` workflow (.github/workflows/pins.yml) rewrites
 them on main after merges, in a pull request that touches nothing else. Every check over
@@ -46,6 +47,7 @@ PINNED = CENSUS + (
     "docs/hld/spec/analytics.json",
     "docs/hld/spec/strength.json",
     "docs/hld/spec/coverage.json",
+    "docs/hld/spec/evidence.json",
 )
 # Files regenerated from the pinned ones, which the workflow's pull request also carries.
 GENERATED = (
@@ -63,6 +65,8 @@ GENERATED = (
     # the coverage page and its charts are derived from coverage.json
     "docs/coverage.md",
     "docs/img/coverage-*.svg",
+    # the evidence report is derived from evidence.json (tools/analytics/evidence.py)
+    "docs/evidence.md",
 )
 
 
