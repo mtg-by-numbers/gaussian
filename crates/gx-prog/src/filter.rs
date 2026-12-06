@@ -381,6 +381,12 @@ impl Filter {
             .filter(|a| a.kind == atom::COUNTERS)
     }
 
+    /// Whether an atom tests printed ability kinds, so [`Candidate::printed`]
+    /// must be filled (CR 702.29b): one bit test.
+    pub const fn reads_printed(&self) -> bool {
+        self.needs & needs::PRINTED != 0
+    }
+
     /// Whether an atom tests the object the source is attached to now, so
     /// [`FilterCx::attached`] must be filled (CR 301.5, 303.4): one bit test.
     pub const fn reads_attached(&self) -> bool {
@@ -479,7 +485,7 @@ impl Filter {
         }
         for a in self.atoms.iter().take(usize::from(self.atoms_n)) {
             match a.kind {
-                atom::MANA_VALUE => chars |= cf::CHARS_COPY,
+                atom::MANA_VALUE | atom::PRINTED => chars |= cf::CHARS_COPY,
                 // The face's cells are read through the copy value.
                 atom::SUBTYPE | atom::SUBTYPE_IN | atom::CHOSEN_TYPE => {
                     chars |= cf::CHARS_SUBTYPES | cf::CHARS_COPY;
@@ -578,6 +584,9 @@ pub struct Candidate {
     /// names (CR 122.1), clamped to `i16::MAX`: filled only for a filter that
     /// [reads it](Filter::reads_counters), else 0.
     pub counters: i16,
+    /// Its printed ability kinds ([`atom::printed`] bits, CR 702.29b), filled
+    /// only for a filter that [reads them](Filter::reads_printed), else 0.
+    pub printed: u8,
 }
 
 /// The context a filter's patches, its source atoms and its chosen atoms

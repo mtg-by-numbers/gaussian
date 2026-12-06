@@ -308,9 +308,8 @@ pub trait Program {
     fn trigger_cond_members(&self, _routine: u16) -> [gx_prog::spell::Cond; 2] {
         [gx_prog::spell::Cond::NONE; 2]
     }
-    /// Whether some face has an ability activated from a hand or a graveyard
-    /// ([`hand_abilities`](Self::hand_abilities)), so the hand is not walked
-    /// when false (CR 702.29). False by default.
+    /// Whether some face has a hand or graveyard ability ([`hand_abilities`](Self::hand_abilities));
+    /// the hand is not walked when false (CR 702.29). False by default.
     fn has_hand_abilities(&self) -> bool {
         false
     }
@@ -321,13 +320,14 @@ pub trait Program {
     /// The abilities of face `face` of card `card` that work from a zone other
     /// than the battlefield, a bit per ability index: a hand (row `zone` 1, CR
     /// 702.29) or its owner's graveyard (row `zone` 2, CR 702.84a). 0 by default.
-    fn hand_abilities(&self, card: u16, face: u8) -> u8 {
-        let _ = (card, face);
+    fn hand_abilities(&self, _: u16, _: u8) -> u8 {
         0
     }
-    /// Whether some face has an ability activated from its owner's graveyard
-    /// (CR 113.6b, 702.84a; its [`hand_abilities`](Self::hand_abilities) bit,
-    /// row `zone` 2): graveyards are walked only when true. False by default.
+    /// Printed ability kinds of a face in any zone (`atom::printed` bits, CR 702.29b, 702.77b). 0 by default.
+    fn printed_abilities(&self, _: u16, _: u8) -> u8 {
+        0
+    }
+    /// Whether some face has a graveyard ability (`hand_abilities` row `zone` 2, CR 702.84a). False by default.
     fn has_graveyard_abilities(&self) -> bool {
         false
     }

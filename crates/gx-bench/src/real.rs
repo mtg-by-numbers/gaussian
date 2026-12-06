@@ -217,8 +217,7 @@ impl Program for RealBook {
     #[rustfmt::skip]
     fn subtype_name(&self, id: u16) -> Option<&str> { self.mech.subtype_name(id) }
     fn statics(&self, card: u16, f: u8) -> &[Static] {
-        let card = self.dfc.row_of(card, f);
-        self.statics.of_card(card)
+        self.statics.of_card(self.dfc.row_of(card, f))
     }
     fn has_statics(&self) -> bool {
         self.statics.any()
@@ -395,8 +394,7 @@ impl Program for RealBook {
         self.statics.cond_arg_of(card, i)
     }
     fn static_cond_filter(&self, card: u16, f: u8, i: u8) -> Option<&gx_prog::filter::Filter> {
-        let card = self.dfc.row_of(card, f);
-        self.statics.cond_filter_of(card, i)
+        self.statics.cond_filter_of(self.dfc.row_of(card, f), i)
     }
     fn has_dynamic_static_conds(&self) -> bool {
         self.statics.any_dynamic()
@@ -435,8 +433,10 @@ impl Program for RealBook {
         self.hand.any()
     }
     fn hand_abilities(&self, card: u16, f: u8) -> u8 {
-        let card = self.dfc.row_of(card, f);
-        self.hand.of_card(card)
+        self.hand.of_card(self.dfc.row_of(card, f))
+    }
+    fn printed_abilities(&self, card: u16, f: u8) -> u8 {
+        self.hand.printed_of_card(self.dfc.row_of(card, f))
     }
     fn has_graveyard_abilities(&self) -> bool {
         self.hand.yard()

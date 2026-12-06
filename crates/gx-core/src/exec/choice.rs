@@ -257,6 +257,7 @@ impl Exec<'_> {
                 let mut c = gx_view::chars::candidate(prog, &e, o, f, r.slots.get(si));
                 // CR 122.1: the count of counters on the live object.
                 gx_view::chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
+                gx_view::chars::fill_printed(&mut c, f, prog, r.slots.get(si)); // CR 702.29b
                 pf::test(f, &c, &cx)
             }));
         }

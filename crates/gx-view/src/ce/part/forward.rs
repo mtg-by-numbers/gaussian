@@ -172,6 +172,9 @@ macro_rules! forward_program {
         fn hand_abilities(&$s, card: u16, face: u8) -> u8 {
             $inner.hand_abilities(card, face)
         }
+        fn printed_abilities(&$s, card: u16, face: u8) -> u8 {
+            $inner.printed_abilities(card, face)
+        }
         fn has_graveyard_abilities(&$s) -> bool {
             $inner.has_graveyard_abilities()
         }

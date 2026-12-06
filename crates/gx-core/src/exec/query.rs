@@ -239,6 +239,8 @@ impl Exec<'_> {
         // CR 122.1: the count of counters on the object.
         let r = g.regions();
         gx_view::chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
+        let prog = self.work.derive.prog;
+        gx_view::chars::fill_printed(&mut c, f, prog, r.slots.get(si)); // CR 702.29b
         pf::test(f, &c, &cx)
     }
 

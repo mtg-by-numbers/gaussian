@@ -287,6 +287,7 @@ fn where_of(
         ("attached", _) => Where::Attached,
         ("not-attached", _) => Where::NotAttached,
         ("commander", _) => Where::Commander,
+        ("has-cycling", _) => Where::HasCycling,
         ("protector-controls", _) => Where::ProtectorControls,
         ("defending-controls", _) => Where::DefendingControls,
         ("chosen-type", _) => Where::ChosenType,

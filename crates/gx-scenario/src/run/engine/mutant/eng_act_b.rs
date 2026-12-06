@@ -26,6 +26,9 @@ group! {
     /// ability, so it is not offered from the hand where that cost can be
     /// paid (wrong, CR 113.6j).
     HandAbilityBattlefieldOnly,
+    /// "A card with cycling" is read only for a card in a hand, so one in a
+    /// library, graveyard or on the battlefield has none (wrong, CR 702.29b).
+    PrintedAbilityHandOnly,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -35,6 +38,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::GrantedAbilityIgnored, "granted-ability-ignored"),
     (M::GrantedManaAbilityIgnored, "granted-mana-ability-ignored"),
     (M::HandAbilityBattlefieldOnly, "hand-ability-battlefield-only"),
+    (M::PrintedAbilityHandOnly, "printed-ability-hand-only"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -85,6 +89,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["113.6j"],
         &["a-real-discard-this-card-ability-works-only-from-a-hand"],
     ),
+    (
+        M::PrintedAbilityHandOnly,
+        &["702.29b"],
+        &[
+            "a-library-search-finds-a-card-with-cycling",
+            "a-card-with-cycling-is-counted-in-every-zone",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -100,4 +112,5 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::plain",
     ),
     (M::HandAbilityBattlefieldOnly, "gx-core::control::activate::hand"),
+    (M::PrintedAbilityHandOnly, "gx-view::chars::subtype"),
 ];

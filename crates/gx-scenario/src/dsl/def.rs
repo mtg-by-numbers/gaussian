@@ -147,6 +147,9 @@ pub enum Where {
     PowerRead(u8, Read),
     /// Has that keyword ability (CR 702.1d): signature keyword bitmask.
     HasKeyword(u64),
+    /// Has cycling, in any zone (CR 702.29b): the `PRINTED` atom, `EQ`, read
+    /// from `Program::printed_abilities`.
+    HasCycling,
     /// Is controlled by the player who protects the filter's source
     /// (CR 310.9e): the `PROTECTOR` atom, `EQ`, which reads the source
     /// battle's stored protector (CR 310.9).
