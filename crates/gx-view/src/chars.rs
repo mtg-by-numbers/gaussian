@@ -15,7 +15,8 @@
 //! started bit per effect id); a static whose ability is gone before its
 //! first layer is dormant.
 //!
-//! Not built: layers 1a, 1b and 3, player and rules effects, and 613.8
+//! Layer 1a is built (the leading copy run, `chars/copy.rs`). Not built: layers 1b
+//! and 3, player and rules effects, and 613.8
 //! dependencies beyond layers 2, 4, 6 and 7 ([`dep`]); a pull with an entry in one
 //! of them reports [`DeriveError::NotBuilt`]. Text maps are not built either; a
 //! face's subtypes are the program's ([`subtypes`]), and an entry holds its own
