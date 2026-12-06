@@ -71,10 +71,8 @@ use std::process::ExitCode;
 
 use game::{Live, N, Tables};
 use gx_core::control::Decision;
-use gx_core::legal::{class, class_of};
-use gx_policy::seed;
-use gx_run::pair::{arm, game, search_arm, stats};
-use gx_search::determinise::Redeal;
+use gx_run::judge::{self, Playouts, candidates};
+use gx_run::pair::{game, search_arm, stats};
 use gx_search::sim::leaf::{Leaf, POT, signals, value_with};
 use gx_search::sim::walk::searched;
 use gx_state::scratch::n4::Scratch;
@@ -82,13 +80,8 @@ use gx_state::zone;
 use metrics::Mean;
 use rows::{settle, sibling_point};
 
-/// The candidates of a sibling row, as the tree keeps at most.
-const MAX_CANDIDATES: usize = 6;
 /// Decisions a `+settle` arm answers before it scores where it is.
 const SETTLE_CAP: u32 = 256;
-/// The chance stream of the screen's playouts (`gx_policy::seed`'s tags are
-/// eight ASCII bytes; this one is the screen's own).
-const PLAYOUT: u64 = u64::from_be_bytes(*b"scrnplay");
 
 const USAGE: &str = "\
 usage: leaf_screen --seeds A..B --arms ARM[,ARM...] --commit SHA
@@ -257,20 +250,6 @@ fn out_path(a: &Args) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// Four fresh arms of policy `name`, reset for `seed`.
-fn policies<'p>(
-    name: &str,
-    t: &'p Tables,
-    seed: u64,
-) -> Result<[Box<dyn arm::Arm + 'p>; N], String> {
-    let policies = gx_policy::Policies::builtin();
-    let mut arms = arm::table(&policies, name, name, 0, &t.book, &t.facts)?;
-    for (s, p) in arms.iter_mut().enumerate() {
-        p.reset(seed, s as u8);
-    }
-    Ok(arms)
-}
-
 /// A copy of `live`; with `settle`, fresh policies answer on the copy until
 /// the stack is empty (or the game is over, stalls, or [`SETTLE_CAP`]
 /// decisions pass).
@@ -278,7 +257,7 @@ fn copy_of(a: &Args, t: &Tables, seed: u64, live: &Live, settle: bool) -> Live {
     let mut copy = live.fork();
     if settle
         && !copy.over
-        && let Ok(mut pols) = policies(&a.policy, t, seed)
+        && let Ok(mut pols) = judge::seats(&a.policy, t, seed)
     {
         for _ in 0..SETTLE_CAP {
             if copy.g.zone_slots(zone::stack(N)).is_empty() {
@@ -336,69 +315,17 @@ fn signal_row(a: &Args, t: &Tables, seed: u64, live: &Live, text: &mut String) {
     text.push_str("}\n");
 }
 
-/// The candidates of a sibling row: `base` first, then the other listed
-/// answers in ascending code order, mana abilities left out, six at most.
-fn candidates(codes: &[u32], base: u16) -> Vec<u16> {
-    let mut rest: Vec<u16> = (0..codes.len() as u16)
-        .filter(|&i| i != base && class_of(codes[usize::from(i)]) != class::MANA)
-        .collect();
-    rest.sort_by_key(|&i| codes[usize::from(i)]);
-    let mut out = vec![base];
-    out.extend(rest.into_iter().take(MAX_CANDIDATES - 1));
-    out
-}
-
 /// The truth of each candidate at `live`: the answering seat's mean win share
-/// over `--playouts` worlds. A world is the position redealt by what that seat
-/// may know (`gx_search::determinise`, the search's own worlds), so the mean is
-/// over the cards the seat cannot see; in each world every candidate is applied
-/// to a copy and `--playout-policy` plays the copy to the end. The r-th world is the
-/// same for every candidate, so two candidates are compared under the same
-/// hidden cards and the same draws. A world the redeal refuses, one whose
-/// legal list is not the position's, and a playout that stalls are left out;
-/// a candidate's entry is `None` when it has no playout left.
+/// over `--playouts` worlds common to every candidate, played out by
+/// `--playout-policy` (`gx_run::judge::playouts`); a candidate's entry is
+/// `None` when it has no playout left.
 fn truths(a: &Args, t: &Tables, seed: u64, live: &mut Live, cands: &[u16]) -> Vec<Option<f64>> {
-    let seat = usize::from(live.dec.answerer);
-    let listed = live.codes(t);
-    let mut redeal = Redeal::new();
-    let mut means = vec![Mean::default(); cands.len()];
-    for r in 0..a.playouts {
-        let ws = seed::stream(seed::child(seed, PLAYOUT), live.decisions, u64::from(r));
-        let mut world = live.fork();
-        let dealt = redeal.world(
-            &live.g,
-            &live.d,
-            &mut world.g,
-            &mut world.d,
-            live.dec.answerer,
-            ws,
-        );
-        if dealt.is_err() || world.codes(t) != listed {
-            continue;
-        }
-        for (c, &i) in cands.iter().enumerate() {
-            let mut game = world.fork();
-            let Ok(mut pols) = policies(a.playout(), t, seed) else {
-                return vec![None; cands.len()];
-            };
-            let mut ok = game.apply(t, i).is_ok();
-            let limit = game.decisions + a.playout_cap;
-            while ok && !game.over && game.decisions < limit {
-                let codes = game.codes(t);
-                if codes.is_empty() {
-                    ok = false;
-                    break;
-                }
-                let s = usize::from(game.dec.answerer);
-                let i = game.ask(t, seed, &mut *pols[s], &codes);
-                ok = game.apply(t, i).is_ok();
-            }
-            if ok {
-                means[c].add(stats::shares(&game.played())[seat]);
-            }
-        }
-    }
-    means.iter().map(Mean::get).collect()
+    let p = Playouts {
+        policy: a.playout(),
+        worlds: a.playouts,
+        cap: a.playout_cap,
+    };
+    judge::playouts(&p, t, seed, live, cands).truth()
 }
 
 /// What one run summed, per arm.
@@ -431,7 +358,7 @@ fn screen(
     sums: &mut [Sums],
     arms: &mut [search::Searcher<'_>],
 ) -> Result<(), String> {
-    let mut pols = policies(&a.policy, t, seed)?;
+    let mut pols = judge::seats(&a.policy, t, seed)?;
     let mut live = Live::begin(t, seed)?;
     let mut text = String::new();
     // Calibration rows wait for the outcome: (decision, per-arm shares).
@@ -503,7 +430,7 @@ fn run(a: &Args) -> Result<(), String> {
     let mut sums = vec![Sums::default(); a.arms.len()];
     if a.playout_policy.is_some() {
         // A name the registry lacks is refused here, not as a silent row loss.
-        policies(a.playout(), &t, a.seeds.0)?;
+        judge::seats(a.playout(), &t, a.seeds.0)?;
     }
     let mut arms: Vec<search::Searcher<'_>> = a
         .search
@@ -621,18 +548,5 @@ mod tests {
         ] {
             assert!(arm_spec(bad).is_err(), "{bad}");
         }
-    }
-
-    #[test]
-    fn candidates_are_the_base_answer_then_ascending_codes_without_mana() {
-        let mana = u32::from(class::MANA) << 24;
-        let cast = u32::from(class::CAST) << 24;
-        assert_eq!(class_of(mana), class::MANA, "the class is the top byte");
-        // Index 3 is the base answer; index 1 is a mana ability.
-        let codes = [cast | 9, mana | 1, cast | 2, 0, cast | 5];
-        assert_eq!(candidates(&codes, 3), vec![3, 2, 4, 0]);
-        // Six at most, the base first.
-        let many: Vec<u32> = (0..10).map(|i| cast | (20 - i)).collect();
-        assert_eq!(candidates(&many, 0), vec![0, 9, 8, 7, 6, 5]);
     }
 }
