@@ -49,6 +49,15 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
                 // it moves is the original reference's, so it goes through
                 // the copy register when the body reads it.
                 ObjRef::Target(i) => (format!("r{}", t.copy(i)), t.reg()?),
+                // CR 108.3: an object's owner never changes when it moves
+                // zones, so `OwnerOf(SourceBecame)` reads `OWNER` of `ctx.self`
+                // (from held LKI once the source has departed).
+                ObjRef::SourceBecame if matches!(p, PlayerRef::OwnerOf(_)) => {
+                    if crate::toggle::on("source-became-owner-is-controller") {
+                        return Ok("ctx.controller".into());
+                    }
+                    ("ctx.self".into(), t.reg()?)
+                }
                 other => (resolve_obj(other, t)?, t.reg()?),
             };
             t.lines.push(format!("GET r{r}, {src}, #{k}"));
