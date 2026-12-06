@@ -1,5 +1,5 @@
 //! The paired harness over the built-in policies: `cargo run --release -p
-//! gx-run --example pair -- --candidate NAME --field NAME --seeds A..B --commit SHA`.
+//! gx-run --bin pair -- --candidate NAME --field NAME --seeds A..B --commit SHA`.
 
 gx_alloc::install!();
 

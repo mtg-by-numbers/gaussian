@@ -17,7 +17,7 @@ the budget moves the split one colour to the right.
 Read from gaussian commit
 [`c50287226`](https://github.com/mtg-by-numbers/gaussian/tree/c50287226986a1a92832e8e45d126ae4aa029657)
 (2026-12-05). Every number is from a release build of the paired harness
-(`cargo build --release -p gx-run --example pair`), four fixed deck lists with stand-ins,
+(`cargo build --release -p gx-run --bin pair`), four fixed deck lists with stand-ins,
 four games a seed with the measured seat in each chair once. A number tagged with another
 commit was measured there and is not re-measured. The turn arm is a local branch and
 is not on main; section 3 says what it adds.
@@ -251,7 +251,7 @@ decision cap never fires.
 - The search and its settings: `crates/gx-search/src/sim.rs` (`Config`, `Settle`), `crates/gx-search/src/tree/`.
 - The settle walk: `crates/gx-search/src/sim/walk.rs` (`settle`).
 - The redeal: `crates/gx-search/src/determinise.rs`.
-- The paired harness and its arm names: `crates/gx-run/src/pair/` (`search_arm.rs`); run with `cargo run --release -p gx-run --example pair`.
+- The paired harness and its arm names: `crates/gx-run/src/pair/` (`search_arm.rs`); run with `cargo run --release -p gx-run --bin pair`.
 - The hideaway ops: `crates/gx-core/src/exec/hideaway.rs`; a cast during a resolution: `crates/gx-core/src/control/cast/resolving.rs`.
 - The mana window: `crates/gx-core/src/control/activate/sacrifice.rs`.
 

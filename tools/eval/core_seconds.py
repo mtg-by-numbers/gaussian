@@ -12,7 +12,7 @@ and prints one line:
   0.771 CPU s a game, 2.702 CPU s a thousand decisions
 
 so an arm is read as win share per core-second and not win share alone. Point it at a built
-binary (`target/release/examples/pair`), not `cargo run`, or the build is counted. CPU
+binary (`target/release/pair`), not `cargo run`, or the build is counted. CPU
 seconds count every thread of the run; the harness plays one game at a time. `--json OUT`
 also writes the numbers as a JSON object. The exit status is the command's, or 2 when its
 output has no summary line.

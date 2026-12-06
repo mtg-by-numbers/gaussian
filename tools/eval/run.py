@@ -3,7 +3,7 @@
 
   python3 tools/eval/run.py --bin DIR --commit SHA --out RUN.json [--deadline SECONDS]
 
-DIR holds the release `pair` and `leaf_screen` examples. The three processes (the screen, the arm against
+DIR holds the release `pair` and `leaf_screen` binaries. The three processes (the screen, the arm against
 three hbot seats, the arm against three champion seats) run side by side at nice 19; a process still
 running at the deadline is stopped and its part of the document is left empty, so the job ends with a
 message and never at the runner's kill. Rows and logs stay under target/eval/ on the runner.
