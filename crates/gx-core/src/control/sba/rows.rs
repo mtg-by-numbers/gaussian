@@ -16,6 +16,7 @@ pub(super) fn action_of(check: usize, owner: usize, n: usize) -> Option<(u32, Ca
         // 903.9a: the owner chose the command zone.
         obj::COMMANDER_RETURN => Some((pack_dest(zone::command(n), Pos::Top), Cause::Sba)),
         obj::TOKEN_GONE | obj::COPY_GONE => Some((pack_dest(zone::NONE, Pos::Top), Cause::Cease)),
+        // 704.5k: a world permanent but the newest goes to its owner's graveyard.
         // 704.5m: an illegal or unattached Aura goes to the graveyard.
         // 704.5z: a Role on a permanent with a newer Role controlled by the same player.
         obj::TOUGHNESS
@@ -23,6 +24,7 @@ pub(super) fn action_of(check: usize, owner: usize, n: usize) -> Option<(u32, Ca
         | obj::DEFENSE
         | obj::SIEGE_DEFENSE
         | obj::LEGEND
+        | obj::WORLD
         | obj::AURA
         | obj::ROLE => Some((grave, Cause::Sba)),
         // CR 704.5s, 701.21a: the controller sacrifices the final-chapter Saga.

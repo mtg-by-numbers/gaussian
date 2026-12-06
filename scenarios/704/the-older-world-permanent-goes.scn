@@ -1,0 +1,27 @@
+# Two world permanents under different controllers: the one that has had
+# the supertype longer goes to its owner's graveyard, the newer stays. The
+# check runs before the active seat first gets priority.
+scenario the-older-world-permanent-goes
+cites 704.5k 205.4f
+source cr-rule 704.5k
+seats 2
+format duel
+tag sba
+def "Tide Standard" world enchantment
+def "Ember Standard" world enchantment
+
+[setup]
+card p1 battlefield "Tide Standard" as @old
+card p2 battlefield "Ember Standard" as @new
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+zone @old graveyard
+zone @new battlefield
+decision p2 priority main1

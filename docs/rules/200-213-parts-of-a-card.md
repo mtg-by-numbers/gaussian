@@ -121,7 +121,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 205.4c | Basic land | `gx-compile::filter` atom basic and land | `filter` | follows |
 | 205.4d | Legendary permanents and the legend rule | `gx-core::control::sba` (704.5j) | `check` | follows |
 | 205.4e | Legendary instants and sorceries need a legendary creature or planeswalker | `gx-core::control::cast::castable` `castable_card`, `cast::resolving::begin_resolving_face`, `stage::CHECK`; `gx-core::exec::sets` `cast` | `check` | follows |
-| 205.4f | World permanents and the world rule | `gx-core::control::sba` (704.5k) | `check` | follows; gx not-impl: no world rule check (`sba_cand` index 7 is reserved for 704.5k, D23) |
+| 205.4f | World permanents and the world rule | `gx-view::sba_cand::world` (704.5k) | `check` | follows; gx partial: see 704.5k (simultaneous entry) |
 | 205.4g | Snow permanents | `gx-compile::filter` supertype atom | `filter` | follows |
 | 205.4h | Ongoing schemes are exempt from the scheme SBA | `gx-core::control::sba` (704.6e) | `check` | n/a |
 | 206 | Group title | none | `definition` | none |

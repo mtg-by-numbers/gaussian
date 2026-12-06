@@ -16,21 +16,37 @@ pub fn legend_key(f: &Facts<'_>, v: &View<'_>, si: usize) -> Option<(u32, u8)> {
     legend.then_some((e.name, e.controller()))
 }
 
+/// Slot `si`'s legend key and whether it is a world permanent, from one
+/// `chars` read and one supertype byte (the group checks of 704.5j and 704.5k).
+pub(super) fn group_probe(f: &Facts<'_>, v: &View<'_>, si: usize) -> (Option<(u32, u8)>, bool) {
+    let on = f.slots.get(si).is_some_and(|s| on_battlefield(f, s));
+    let Some(e) = on.then(|| chars::get(v, si)).flatten() else {
+        return (None, false);
+    };
+    let st = supertypes(&e);
+    let key = (st & ty::LEGENDARY != 0 && e.name != 0).then_some((e.name, e.controller()));
+    (key, st & ty::WORLD != 0 && !world::ignored())
+}
+
 /// The 704.5j legend groups (09-legend-group): rebuilt from the slots when a
 /// re-tested slot is legendary now or was in a group of two or more. Returns
 /// the slot set's members through `set`. A full table is a capacity stall
-/// (09 "Failure modes").
+/// (09 "Failure modes"). Returns whether a world permanent was seen on the way
+/// (704.5k), so a full refresh pays no second pass over `chars` for it.
 pub(super) fn legend_groups(
     f: &Facts<'_>,
     v: &View<'_>,
     groups: &mut [u8],
     set: &mut [u8],
-) -> Result<(), DeriveError> {
+) -> Result<bool, DeriveError> {
+    let mut world = false;
     groups.fill(0);
     let cap = groups.len() / 4;
     let mut used = 0usize;
     for si in 0..f.slot_high {
-        let Some((name, ctl)) = legend_key(f, v, si) else {
+        let (key, is_world) = group_probe(f, v, si);
+        world |= is_world;
+        let Some((name, ctl)) = key else {
             continue;
         };
         // The table holds the name's low 16 bits (09-legend-group); a
@@ -59,7 +75,7 @@ pub(super) fn legend_groups(
         }) && (0..f.slot_high).any(|y| y != si && legend_key(f, v, y) == Some(key));
         put_bit(set, si, many);
     }
-    Ok(())
+    Ok(world)
 }
 
 pub(super) fn group_key(groups: &[u8], g: usize) -> Option<(u16, u8)> {
