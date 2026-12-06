@@ -334,3 +334,33 @@ fn a_cr_cite_must_be_a_well_formed_rule_number() {
         "malformed CR numbers parse: {accepted:?}"
     );
 }
+
+/// A `unique` face whose readings differ only in their notes (the release's
+/// hybrid reminder named on another mana cost slot) is one reading; one whose
+/// cards differ keeps both.
+#[test]
+fn readings_with_one_card_are_one_reading() {
+    let face = |second: &str| {
+        let text = format!(
+            r#"{{
+            "identity": {{ "provider_id": "00000000-0000-0000-0000-000000000026", "face_index": 0, "layout": "normal" }},
+            "name": "Stub Noted Readings",
+            "status": "unique",
+            "context": {{ "printed_power_toughness": {{ "kind": "Absent" }} }},
+            "readings": [
+                {{ "card": {{ "tag": "same" }}, "notes": [{{ "args": {{ "slot": 0 }}, "kind": "ManaCost" }}] }},
+                {{ "card": {{ "tag": "{second}" }}, "notes": [{{ "args": {{ "slot": 1 }}, "kind": "ManaCost" }}] }}
+            ]
+        }}"#
+        );
+        FaceRec::of_with(
+            &Selection::default(),
+            json::parse(text.as_bytes()).expect("face json parses"),
+        )
+    };
+    let one = face("same");
+    assert_eq!((one.readings, one.status.as_str()), (1, "unique"));
+    assert_eq!(one.card.get("tag").and_then(Value::str), Some("same"));
+    let two = face("other");
+    assert_eq!((two.readings, two.status.as_str()), (2, "unique"));
+}
