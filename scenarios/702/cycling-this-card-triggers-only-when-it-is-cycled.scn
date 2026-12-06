@@ -1,0 +1,52 @@
+# "When you cycle this card" means "when you discard this card to pay an
+# activation cost of a cycling ability", and it triggers from the zone the
+# card winds up in, its owner's graveyard (CR 702.29c). A copy discarded by
+# an effect instead is not cycled, so the same card's trigger stays quiet.
+scenario cycling-this-card-triggers-only-when-it-is-cycled
+cites 702.29c
+source cr-rule 702.29c
+seats 2
+format duel
+tag keyword trigger
+def "Travel Notes" sorcery cost {3}{U} cycling {1} triggered cycle this "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 hand "Travel Notes" as @cycled
+card p2 hand "Travel Notes" as @discarded
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+# Cycling it: the card is discarded to pay the cost, and its trigger, put on
+# the stack above the cycling ability, gains its owner 3.
+[actions]
+p1 activate @cycled discard @cycled
+
+[expect]
+zone @cycled graveyard
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p1 23
+life p2 20
+count p1 hand 1
+
+# A plain discard puts the other copy into its owner's graveyard, uncycled:
+# its trigger is never put on the stack, and no life is gained.
+[actions]
+p2 op DISCARD p2 1 0
+p1 pass
+p2 pass
+
+[expect]
+zone @discarded graveyard
+count p2 stack 0
+life p2 20

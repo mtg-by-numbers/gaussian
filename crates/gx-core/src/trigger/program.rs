@@ -155,7 +155,48 @@ fn pre_object_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     }
     // CR 603.10e, 701.6a: a spell cast by a player is countered, whatever zone
     // the counter sends it to.
-    t.on != gx_prog::spell::On::Countered || countered(g, at)
+    match t.on {
+        gx_prog::spell::On::Countered => countered(g, at),
+        _ => true,
+    }
+}
+
+/// Whether the `ZoneMove` at `at` is a discard row `t` hears (CR 701.9a): its
+/// cause is a discard, and a "cycle" row (CR 702.29c) also needs the cycled
+/// mark the cycling cost sets. A "cycles or discards" row (CR 702.29d) is the
+/// same row without the mark, so a cycled card, being one event, triggers it
+/// once. The discarded card is read where it lies now, in its owner's
+/// graveyard, whose seat is the discarder (a graveyard has no `chars` row).
+#[cold]
+#[inline(never)]
+fn discard_ok<G: EmitStore + ?Sized>(
+    g: &mut G,
+    t: &gx_prog::spell::Trigger<'_>,
+    e: &TrigEntry,
+    at: &Seen<'_>,
+    ctl: u8,
+) -> bool {
+    let ev = at.ev;
+    // Engine point (CR 701.9a): any move to a graveyard counts as a discard.
+    if ev.cause != Cause::Discard as u8 && !gx_state::mutant::on("discard-hears-any-cause") {
+        return false;
+    }
+    // Engine point (CR 702.29c): a plain discard counts as a cycle.
+    if t.this & this::CYCLE != 0
+        && ev.flags() & gx_state::event::emit::CYCLED == 0
+        && !gx_state::mutant::on("cycle-hears-plain-discard")
+    {
+        return false;
+    }
+    let same = at.subject == e.source;
+    let rel = t.this & this::RELATION_MASK;
+    if (rel == this::SOURCE && !same) || (rel == this::OTHER && same) {
+        return false;
+    }
+    let who = slot_of(g, at.subject)
+        .and_then(|si| g.regions().slots.get(si))
+        .map(|s| s.owner());
+    who.is_some_and(|w| seat_ok(t.seat & seat::RELATION, w, ctl))
 }
 
 /// Whether seat `s` stands in relation `rel` to controller `ctl`.
@@ -206,7 +247,13 @@ pub(super) fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     if t.on == gx_prog::spell::On::Tapped && t.this & this::FOR_MANA != 0 {
         return false;
     }
-    if !event_ok(g, d, prog, &t, e, at, ctl) {
+    // CR 701.9a, 702.29c-d: a discard, or a cycled card's discard.
+    let heard = if t.on == gx_prog::spell::On::Discard && at.ev.event_kind() == Some(K::ZoneMove) {
+        discard_ok(g, &t, e, at, ctl)
+    } else {
+        event_ok(g, d, prog, &t, e, at, ctl)
+    };
+    if !heard {
         return false;
     }
     // CR 603.4, 603.2: the trigger-time condition, when the row has one.

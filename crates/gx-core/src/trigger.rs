@@ -354,14 +354,21 @@ fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                     // occurrence to the same recipient joins its leader.
                     let cont = ev.kind == K::DamageDealt as u8
                         && dmgtrig::continues(prog, (&e, i as u16), rows, ev, out);
-                    out.push(Match {
+                    let m = Match {
                         entry: i as u16,
                         row: ri as u16,
                         from,
                         ctl: if cont { ctl | group::BATCH_CONT } else { ctl },
                         subject: at.subject,
                         amount: if back { carry::amount(g, &e, &at) } else { 0 },
-                    })?
+                    };
+                    out.push(m)?;
+                    // Engine point (CR 702.29d): a cycled card's discard matches twice.
+                    if gx_state::mutant::on("cycled-discard-triggers-twice")
+                        && ev.flags() & gx_state::event::emit::CYCLED != 0
+                    {
+                        out.push(m)?;
+                    }
                 }
                 EntryMatch::GroupMember(ctl) => {
                     group::append_continuation(

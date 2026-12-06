@@ -540,6 +540,14 @@ impl Program for ScenarioProgram {
     fn trigger(&self, card: u16, face: u8, i: u8) -> Option<Trigger<'_>> {
         self.trigger_row(self.face_row(card, face)?, usize::from(i))
     }
+    fn has_graveyard_triggers(&self) -> bool {
+        self.has.yard_triggers
+    }
+    fn trigger_zone(&self, card: u16, face: u8, i: u8) -> u8 {
+        let t = self.face_row(card, face).and_then(|r| self.rows.get(r));
+        t.and_then(|r| r.triggers.get(usize::from(i)))
+            .map_or(0, |t| if serve::from_yard(t) { 2 } else { 0 })
+    }
     fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>> {
         let k = usize::from(routine.checked_sub(TRIGGER_ROUTINES)?);
         (routine < STATIC_ROUTINES)

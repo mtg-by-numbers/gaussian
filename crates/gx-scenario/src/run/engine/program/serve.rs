@@ -8,6 +8,14 @@ use super::ScenarioProgram;
 use super::ability::{ABILITIES, TRIGGER_ROUTINES, TriggerRow};
 use gx_prog::spell::{Spell, Trigger, this};
 
+/// Whether the row works from its owner's graveyard: "when you cycle this
+/// card" triggers from wherever the card winds up (CR 702.29c, 113.6b).
+pub(super) fn from_yard(t: &TriggerRow) -> bool {
+    t.on == gx_prog::spell::On::Discard
+        && t.this & this::CYCLE != 0
+        && t.this & this::RELATION_MASK == this::SOURCE
+}
+
 impl ScenarioProgram {
     /// Triggered ability `i` of `row`: its own, for the printed list.
     pub(super) fn trigger_row(&self, row: usize, i: usize) -> Option<Trigger<'_>> {
