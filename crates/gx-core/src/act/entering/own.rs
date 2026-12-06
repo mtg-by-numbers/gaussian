@@ -122,7 +122,15 @@ where
     let ctl = if create {
         (ev.b >> 24) as u8
     } else {
-        g.regions().slots.get(si).map_or(0, |s| s.controller())
+        let r = g.regions();
+        let named = ev.cause == Cause::Effect as u8 && usize::from(ev.seat()) < r.n;
+        // CR 110.2a, 400.6: an effect names the seat it enters under.
+        match r.slots.get(si) {
+            Some(_) if named => ev.seat(),
+            Some(s) if s.zone == zone::stack(r.n) => s.controller(),
+            Some(s) => s.owner(),
+            None => 0,
+        }
     };
     let from = if create { 0 } else { ev.a };
     let mut all = true;

@@ -14,8 +14,8 @@ group! {
     /// The store controller does not follow layer 2: a permanent whose
     /// controller changed in place gets its old one back (CR 613.1b).
     ControlNotFollowed,
-    /// A permanent spell enters under its owner's control, not its
-    /// controller's (CR 110.2a).
+    /// A permanent enters under its owner's control, not the controller
+    /// it was put or resolved under (CR 110.2a).
     EntersUnderOwner,
     /// The controller a stolen permanent returns to is lost: the store's
     /// `ctl_base` is cleared, so an ended control effect leaves it with
@@ -69,7 +69,7 @@ impl<G: Layout> Game<G> {
             return;
         }
         let n = self.n();
-        let (stack, bf) = (zone::stack(n), zone::battlefield(n));
+        let bf = zone::battlefield(n);
         for (i, old) in b.slots.iter().enumerate() {
             let Some(now) = self.g.regions().slots.get(i).copied() else {
                 continue;
@@ -85,7 +85,7 @@ impl<G: Layout> Game<G> {
                     s.ctl_base = old.ctl_base;
                 }),
                 Mutation::EntersUnderOwner
-                    if old.zone == stack && now.zone == bf && now.controller() != now.owner() =>
+                    if old.zone != bf && now.zone == bf && now.controller() != now.owner() =>
                 {
                     self.write_slot(i, |s| s.set_controller(now.owner()));
                 }

@@ -12,6 +12,9 @@ group! {
     /// A face-down card in exile that a player plays is not turned face up
     /// before it is played (CR 406.3a).
     PlayedExileCardStaysDown,
+    /// A card an effect puts onto the battlefield under another player's
+    /// control enters under its owner's control instead (CR 110.2a).
+    EntersUnderItsOwner,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -24,6 +27,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::PlayedExileCardStaysDown,
         "played-exile-card-stays-face-down",
     ),
+    (M::EntersUnderItsOwner, "enters-under-its-owner"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -42,10 +46,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["406.3a"],
         &["a-face-down-exiled-card-is-turned-face-up-to-be-played"],
     ),
+    (
+        M::EntersUnderItsOwner,
+        &["110.2a"],
+        &["a-card-put-onto-the-battlefield-under-your-control"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::CreatedControlledByAnother, "gx-state::zone::reset_transient"),
     (M::PlayedExileCardStaysDown, "gx-core::control::cast::begin"),
+    (M::EntersUnderItsOwner, "gx-state::event::emit::moves"),
 ];
