@@ -59,3 +59,27 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     )
     .map(|_| ())
 }
+
+/// CR 701.21a: the object moves to its owner's graveyard, cause sacrifice.
+pub(super) fn sacrifice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+) -> Result<bool, StepError> {
+    // Engine point (CR 118.10): a sacrificed object stays on the battlefield
+    // so the same payment can pay a second cost.
+    if gx_state::mutant::on("sacrifice-cost-leaves-object") {
+        return Ok(true);
+    }
+    let owner =
+        cx.g.regions()
+            .slots
+            .get(usize::from(o.slot))
+            .map_or(0, |s| s.owner());
+    let to = pack_dest(zone::graveyard(usize::from(owner)), Pos::Top);
+    emit(
+        cx,
+        f,
+        &Event::zone_move(0, o.to_u32(), to, Cause::Sacrifice),
+    )
+}
