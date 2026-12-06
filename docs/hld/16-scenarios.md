@@ -753,7 +753,7 @@ tables differ.
 | run on gaussian | the engine's transitions, at most `budget` | inside the engine: none in core crates; `scenario.load` at start ([14](14-speed-alloc.md)) |
 | read rule maps | every rules doc once, about 3,300 rows | tooling, unscoped |
 | derive the ledger | one pass over ids, one over results | tooling, unscoped |
-| whole corpus | 1,767 `.scn` files under `scenarios/`, 3,329 ids, measured at `b0efcfb2f` (`find scenarios -name '*.scn'`) | the 4-file corpus ran in under 0.1 s in a debug build; not re-measured at this size |
+| whole corpus | 1,767 `.scn` files under `scenarios/`, <!--num ledger.ids-->3,329<!--/num--> ids, measured at `b0efcfb2f` (`find scenarios -name '*.scn'`) | the 4-file corpus ran in under 0.1 s in a debug build; not re-measured at this size |
 
 </details>
 
@@ -850,5 +850,5 @@ nothing in core crates.
 
 ![CR ledger status counts: dry engine at the old pin, and with the engine now](img/16-ledger.svg)
 
-With only the dry engine nothing follows (top row). With `CoreEngine` the newest analytics row shows 600 `follows`, 90 `partial`
-and 2,055 `not-impl` of 3,329 ids (bottom row; `docs/hld/spec/analytics.json`, commit `56138f5e7072`, 2026-12-01).
+With only the dry engine nothing follows (top row). With `CoreEngine` the newest analytics row shows <!--num ledger.follows-->600<!--/num--> `follows`, <!--num ledger.partial-->90<!--/num--> `partial`
+and <!--num ledger.not-impl-->2,055<!--/num--> `not-impl` of <!--num ledger.ids-->3,329<!--/num--> ids (bottom row; `docs/hld/spec/analytics.json`, commit <!--num row.commit-->56138f5e7072<!--/num-->, <!--num row.date-->2026-12-01<!--/num-->).

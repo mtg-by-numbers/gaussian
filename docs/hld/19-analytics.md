@@ -55,7 +55,7 @@ not go red because main moved.
 | Where history lives | `docs/hld/spec/analytics.json`, tracked | a data branch with a release asset (carddb's way); CI artifacts | The site builds from the tree with no fetch; a history row is about 2.7 KB, so 1,000 merges are under 3 MB. |
 | Who writes | a refresh pull request from one writer (local tool or a scheduled job) | a CI step that pushes to main; every PR adds its own row | A push to main bypasses the gate; per-PR rows would make every concurrent PR edit one file (16 rejects a committed ledger for the same reason). |
 | What a row may hold | counts, kind names, shas, dates, PR numbers | card names or ids | Card text is never copied (docs rule 8); card-level rows go to a gitignored directory. |
-| The ledger in history | gx-ledger's counts, overall and by CR section | the full TSV per commit | The TSV is 3,329 rows; the counts answer the trend question. |
+| The ledger in history | gx-ledger's counts, overall and by CR section | the full TSV per commit | The TSV is <!--num ledger.ids-->3,329<!--/num--> rows; the counts answer the trend question. |
 | Census extras | every refusing kind (`census: kind`), the cards one gap alone blocks (`census: alone`), sole kinds, compile refusals and families on the newest row only | on every row | They answer "what next", a question about today; older rows keep the three counts and `top`. |
 | Gate | `analytics.py --check`: page and charts match the data | also require a row for HEAD | A row for HEAD needs a build; the check stays a text comparison. |
 | Roadmap | measures with `from` read the newest row | typed numbers | One number, one place: the roadmap cannot disagree with the ledger. |

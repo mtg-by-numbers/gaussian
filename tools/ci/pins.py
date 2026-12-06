@@ -67,6 +67,10 @@ GENERATED = (
     "docs/img/coverage-*.svg",
     # the evidence report is derived from evidence.json (tools/analytics/evidence.py)
     "docs/evidence.md",
+    # prose that quotes the newest analytics row through <!--num ...--> markers (tools/site/bound_numbers.py)
+    "README.md",
+    "docs/hld/16-scenarios.md",
+    "docs/hld/19-analytics.md",
 )
 
 

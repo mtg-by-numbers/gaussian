@@ -183,7 +183,7 @@ enters without being cast, and by the state-based action that unattaches it (CR 
 | `engine:static filter commander` | 4 | C |
 | `compile:filter atoms` | 3 | B |
 
-The census is `cargo test --release -p gx-compile --test census` over 31,593 Commander-legal
+The census is `cargo test --release -p gx-compile --test census` over <!--num census.cards-->31,593<!--/num--> Commander-legal
 cards; 10,492 lower and 10,201 compile at that commit. Enchanting a player (47 cards) or a
 card in a graveyard (2) is not a filter question and is not in this plan.
 

@@ -798,6 +798,10 @@ def check():
         if not os.path.exists(path) or open(path).read() != want:
             problems.append(f"analytics: {os.path.relpath(path, ROOT)} is stale; run tools/analytics/analytics.py page")
     problems += [f"analytics: {x}" for x in manifest.stale(entries)]
+    bound = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", "site", "bound_numbers.py"), "--check"],
+                           capture_output=True, text=True)
+    if bound.returncode:
+        problems += [f"analytics: {x}" for x in bound.stdout.splitlines() if not x.startswith("bound_numbers: FAIL")]
     for p in problems:
         print(p)
     return 1 if problems else 0
@@ -819,6 +823,8 @@ def finish(data):
     write_page(data)
     # the roadmap reads its ledger and census measures from the newest row
     subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", "site", "roadmap.py")], check=True)
+    # and prose pages quote them through <!--num ...--> markers (tools/site/bound_numbers.py)
+    subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", "site", "bound_numbers.py"), "--write"], check=True)
 
 
 def snapshot(args):
