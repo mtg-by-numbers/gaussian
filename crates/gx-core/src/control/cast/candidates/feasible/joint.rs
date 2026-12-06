@@ -388,7 +388,7 @@ fn search<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The `skip`th legal candidate of `t` (ascending) when the earlier targets are
 /// `chosen`.
-fn nth<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn nth<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     t: &Target,
     me: u16,
@@ -409,7 +409,7 @@ fn nth<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The `ObjRef` a candidate code names, 0 for a player (the relation compares objects).
-fn object_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn object_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     code: u32,
 ) -> u32 {

@@ -39,6 +39,10 @@ group! {
     /// A reduction read from the spell's target applies whatever target was
     /// chosen (CR 601.2f). Engine point `targets-match-ignored`.
     TargetsMatchIgnored,
+    /// The target decision offers every legal target of a spell reduced by its
+    /// target, though one leaves the total unpayable (CR 601.2c, 601.2h).
+    /// Engine point `target-stage-ignores-cost-route`.
+    TargetStageIgnoresCostRoute,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -52,6 +56,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AltListingTapIgnoresMana, "alt-listing-tap-ignores-mana"),
     (M::FlashForSurchargeUnpaid, "flash-for-surcharge-unpaid"),
     (M::TargetsMatchIgnored, "targets-match-ignored"),
+    (M::TargetStageIgnoresCostRoute, "target-stage-ignores-cost-route"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -112,6 +117,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2f"],
         &["a-reduction-read-from-the-chosen-target"],
     ),
+    (
+        M::TargetStageIgnoresCostRoute,
+        &["601.2c"],
+        &["a-target-stage-offers-only-targets-that-keep-the-cast-payable"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -130,6 +140,10 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::TargetsMatchIgnored,
         "gx-core::control::cast::origin::target_match",
+    ),
+    (
+        M::TargetStageIgnoresCostRoute,
+        "gx-core::control::cast::target_pay",
     ),
 ];
 
