@@ -33,13 +33,16 @@ in a pair where either trace is a follower is reported with the field suffix ` a
 For `policy` when both sides have O and U at k, `detail.repro` carries the inputs of the missing
 heuristic.tsv row (the seed comes from game g's start line, which parity.py does not read).
 
-An `R` record (`R game k seat len perm [refs]`: one library shuffle the leader made after the deal,
+An `R` record (`R game k seat len perm [refs [b]]`: one library shuffle the leader made after the deal,
 `perm` the comma-separated old positions of the cards now at 0..len-1, empty for an empty library;
 `refs`, when the leader knows its library as the shuffle found it, the canonical ref of the card at
-each old position, so the follower applies `perm` to that order) is side
-data like `M`: read into the ordered list `game["R"]`, never part of the pair stream, so it changes
-no class and no rolling digest. The follower replays the shuffles it lists (the answer script), so
-a game whose only random results are such shuffles is no longer excluded as `chance`.
+each old position, so the follower applies `perm` to that order; a trailing `b` marks a bottom
+order, cards put on the bottom of a library in a random order (CR 401.4), where `refs` are the
+cards in the order the effect began with and `perm[j]` is the place there of the card now `j`th)
+is side data like `M`: read into the ordered list `game["R"]`, never part of the pair stream, so it
+changes no class and no rolling digest. The follower replays the shuffles and bottom orders it lists
+(the answer script), so a game whose only random results are those is no longer excluded as
+`chance`.
 
 A game is excluded from a pair (never a pass) when an X record of class chance, stall,
 unencodable, error or panic sits at or before the divergence (or anywhere in an identical game)
@@ -241,7 +244,11 @@ def _shuffle(f):
     refs = tuple(_int(w, 0, 65535) for w in f[5].split(","))
     if len(refs) != n or len(set(refs)) != n:
         raise ValueError("invalid shuffle record")
-    return head + (refs,)
+    if len(f) == 6:
+        return head + (refs,)
+    if f[6] != "b":
+        raise ValueError("invalid shuffle record")
+    return head + (refs, "b")
 
 
 # tag -> (field counts after the tag, constructor). A tag whose count is a one
@@ -249,7 +256,7 @@ def _shuffle(f):
 # optional trailing fields (`M`'s `offer`).
 RECORDS = {"D": (9, _decision), "S": (3, _sync), "E": (6, _end), "X": (4, _exception),
            "O": (3, _options), "P": (3, _projection), "B": (3, _botview), "U": (3, _view_bytes),
-           "M": ((8, 9), _pay), "R": ((5, 6), _shuffle)}
+           "M": ((8, 9), _pay), "R": ((5, 6, 7), _shuffle)}
 
 
 def parse_line(line):

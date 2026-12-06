@@ -2,7 +2,7 @@
 //
 // The leader writes every shuffle after the deal as a side record
 //
-//	R <game> <k> <seat> <len> <perm> [<refs>]
+//	R <game> <k> <seat> <len> <perm> [<refs> [b]]
 //
 // where perm lists, for each new position k, the old position of the card now
 // there (CR 701.24a; comma-separated decimals, empty for an empty library),
@@ -37,6 +37,10 @@ type shufRec struct {
 	// refs[j] is the leader's ref of the card at old position j; nil when the
 	// record has none.
 	refs []uint16
+	// bottom marks a put-on-the-bottom-in-a-random-order result (CR 401.4,
+	// the trailing "b"): refs then name the cards in the order the effect
+	// began with and perm[j] is the place there of the card now jth.
+	bottom bool
 }
 
 // shufScript is the shuffle results of every game of a script, in order.
@@ -75,7 +79,7 @@ func loadShuffleScript(path string) (*shufScript, error) {
 // parseShuffleLine reads one R record.
 func parseShuffleLine(line string) (uint32, shufRec, error) {
 	p := strings.Split(line, "\t")
-	if len(p) != 6 && len(p) != 7 {
+	if len(p) < 6 || len(p) > 8 || (len(p) == 8 && p[7] != "b") {
 		return 0, shufRec{}, fmt.Errorf("shuffle record has %d fields: %q", len(p), line)
 	}
 	g, err1 := strconv.ParseUint(p[1], 10, 32)
@@ -98,7 +102,7 @@ func parseShuffleLine(line string) (uint32, shufRec, error) {
 		return 0, shufRec{}, fmt.Errorf("shuffle record %q: %d positions, length %d", line, len(perm), n)
 	}
 	rec := shufRec{seat: seat, perm: perm}
-	if len(p) == 7 {
+	if len(p) >= 7 {
 		for _, w := range strings.Split(p[6], ",") {
 			v, err := strconv.ParseUint(w, 10, 16)
 			if err != nil {
@@ -109,6 +113,19 @@ func parseShuffleLine(line string) (uint32, shufRec, error) {
 		if len(rec.refs) != n {
 			return 0, shufRec{}, fmt.Errorf("shuffle record %q: %d refs, length %d", line, len(rec.refs), n)
 		}
+	}
+	if len(p) == 8 {
+		seen := make([]bool, n)
+		for _, v := range perm {
+			if v < 0 || v >= n || seen[v] {
+				return 0, shufRec{}, fmt.Errorf("bottom record %q: not a permutation", line)
+			}
+			seen[v] = true
+		}
+		if len(rec.refs) != n {
+			return 0, shufRec{}, fmt.Errorf("bottom record %q: %d refs, length %d", line, len(rec.refs), n)
+		}
+		rec.bottom = true
 	}
 	return uint32(g), rec, nil
 }
@@ -121,6 +138,10 @@ func (s *shufScript) game(g uint32) *gameShuffles {
 	}
 	gs := &gameShuffles{queue: map[int][]shufRec{}}
 	for _, r := range s.byGame[g] {
+		if r.bottom {
+			gs.bottoms = append(gs.bottoms, r)
+			continue
+		}
 		gs.queue[r.seat] = append(gs.queue[r.seat], r)
 	}
 	return gs
@@ -129,6 +150,8 @@ func (s *shufScript) game(g uint32) *gameShuffles {
 // gameShuffles is the planner state of one game. Every method accepts nil.
 type gameShuffles struct {
 	queue        map[int][]shufRec
+	bottoms      []shufRec // the leader's bottom orders, in the order its effects ran
+	bottom       *bottomRun
 	armed        bool
 	planned      uint64 // generator draws the forced permutations consume
 	unreproduced int
@@ -147,7 +170,7 @@ func (c *canonGame) newEngine(cfg rules.Config) *rules.Engine {
 		return rules.New(cfg)
 	}
 	c.shuf.deal = c.deal
-	e, err := rules.NewHypotheticalChancePlanned(cfg, nil, c.shuf.plan, nil)
+	e, err := rules.NewHypotheticalChancePlanned(cfg, nil, c.shuf.plan, c.shuf.chance)
 	if err != nil {
 		// Unreachable with an empty prefix; fall back to the ordinary engine.
 		c.shuf = nil
@@ -265,6 +288,56 @@ func (gs *gameShuffles) byLeaderOrder(before []rules.ShuffleCard, rec shufRec, d
 		d.dealt[int(id)-1] = rec.refs[k]
 	}
 	return true
+}
+
+// bottomRun is one bottom order being answered: gorge's effect draws a
+// Fisher-Yates pass over the cards (ids[i] swapped with ids[j], j in [0,i],
+// for i from n-1 down to 1), so the draws that reach the leader's order are
+// the places in cur of the card wanted at each position from the end.
+type bottomRun struct {
+	rec  shufRec
+	cur  []uint16 // the refs in effect order, as the swaps leave them
+	next int      // the position the next draw settles
+}
+
+// chance is the rules.ChancePlanner: it answers the draws of a bottom order
+// the leader shared and declines every other (the engine's own value stands, as
+// before the deal and for a random result nobody shared, which the draw count
+// then reports). It never returns an error.
+func (gs *gameShuffles) chance(ctx rules.ChanceContext) (int, error) {
+	if !gs.armed {
+		return rules.ChanceUnplanned, nil
+	}
+	if gs.bottom == nil {
+		if len(gs.bottoms) == 0 {
+			return rules.ChanceUnplanned, nil
+		}
+		rec := gs.bottoms[0]
+		gs.bottoms = gs.bottoms[1:]
+		if len(rec.perm) != ctx.Bound || len(rec.refs) != ctx.Bound {
+			gs.miss(fmt.Sprintf("bottom order of %d cards, first draw bound %d", len(rec.perm), ctx.Bound))
+			return rules.ChanceUnplanned, nil
+		}
+		gs.bottom = &bottomRun{rec: rec, cur: append([]uint16(nil), rec.refs...), next: ctx.Bound - 1}
+	}
+	b := gs.bottom
+	if ctx.Bound != b.next+1 {
+		gs.miss(fmt.Sprintf("bottom order draw bound %d, want %d", ctx.Bound, b.next+1))
+		gs.bottom = nil
+		return rules.ChanceUnplanned, nil
+	}
+	want := b.rec.refs[b.rec.perm[b.next]]
+	j := 0
+	for j < b.next && b.cur[j] != want {
+		j++
+	}
+	b.cur[j], b.cur[b.next] = b.cur[b.next], b.cur[j]
+	b.next--
+	if b.next == 0 {
+		gs.bottom = nil
+	}
+	gs.planned++
+	return j, nil
 }
 
 func (gs *gameShuffles) miss(why string) {
