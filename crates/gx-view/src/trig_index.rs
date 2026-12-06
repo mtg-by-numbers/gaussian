@@ -234,6 +234,16 @@ pub mod counters {
     pub const ONCE: u8 = 0x40;
 }
 
+/// The event kind a "damage is prevented" row hears (CR 615.13): `ShieldUse`.
+/// Engine point: it hears every damage dealt instead.
+fn prevented_kind() -> EventKind {
+    if gx_state::mutant::on("prevented-hears-damage") {
+        EventKind::DamageDealt
+    } else {
+        EventKind::ShieldUse
+    }
+}
+
 /// The entry of program trigger `t` of a source at `source`, and its
 /// zone-move classes: the bucket key of its event (03), [`flags::LOOK_BACK`]
 /// for an event out of the battlefield (CR 603.10a) and [`filter::PROGRAM`]
@@ -294,6 +304,8 @@ pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
                 (EventKind::PhaseIn, 0)
             }
             On::PhasesOut => (EventKind::PhaseOut, 0),
+            // CR 615.13: a prevention effect applied to one source's damage.
+            On::DamagePrevented => (prevented_kind(), 0),
             On::ManifestDread | On::RingTempts | On::Unblocked | On::BlockersDeclared => {
                 (EventKind::Act, 0)
             }

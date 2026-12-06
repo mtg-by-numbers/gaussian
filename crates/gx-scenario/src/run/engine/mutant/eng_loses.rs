@@ -21,6 +21,9 @@ group! {
     PhasesOutNoLookBack,
     /// A "phases out" row hears a permanent phasing in, not out (CR 603.10b).
     PhasesOutHearsPhaseIn,
+    /// A "damage is prevented" row hears every damage dealt, so unprevented
+    /// damage triggers it (CR 615.13).
+    PreventedHearsDamage,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -30,6 +33,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::LosesIgnoresLeavingObjects, "loses-ignores-leaving-objects"),
     (M::PhasesOutNoLookBack, "phases-out-no-look-back"),
     (M::PhasesOutHearsPhaseIn, "phases-out-hears-phase-in"),
+    (M::PreventedHearsDamage, "prevented-hears-damage"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -70,6 +74,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.10b"],
         &["a-phases-out-watcher-hears-another-permanent-but-not-its-return"],
     ),
+    (
+        M::PreventedHearsDamage,
+        &["615.13"],
+        &["a-shield-preventing-two-sources-damage-triggers-a-watcher-twice"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -79,4 +88,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LosesIgnoresLeavingObjects, "gx-core::trigger::program"),
     (M::PhasesOutNoLookBack, "gx-view::trig_index"),
     (M::PhasesOutHearsPhaseIn, "gx-view::trig_index"),
+    (M::PreventedHearsDamage, "gx-view::trig_index"),
 ];

@@ -126,6 +126,11 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     ctl: u8,
 ) -> bool {
     let (ev, fl) = (at.ev, t.seat);
+    // CR 615.13: a prevention effect prevented some of one source's damage
+    // (`ShieldUse`, its amount in `b`); a use that prevented nothing triggers nothing.
+    if ev.event_kind() == Some(gx_state::event::EventKind::ShieldUse) {
+        return t.on == gx_prog::spell::On::DamagePrevented && ev.b != 0;
+    }
     // CR 120.8, 603.2g: no damage dealt, no occurrence.
     if ev.c() == 0 || (fl & bits::COMBAT != 0 && ev.flags() & COMBAT == 0) {
         return false;

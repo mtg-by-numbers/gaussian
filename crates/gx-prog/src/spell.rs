@@ -298,6 +298,9 @@ pub enum On {
     /// A permanent phases out (CR 702.26): a `PhaseOut` row; it looks back
     /// (CR 603.10b). Appended.
     PhasesOut,
+    /// A prevention effect prevents damage from one source (CR 615.13): a
+    /// `ShieldUse` row with an amount over 0, one trigger per row. Appended.
+    DamagePrevented,
 }
 
 impl On {

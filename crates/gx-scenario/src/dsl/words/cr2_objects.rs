@@ -23,6 +23,7 @@ pub const TRIGGERS: &[&str] = &[
     "player-loses",
     "you-lose",
     "phases-out",
+    "damage-prevented",
 ];
 
 /// The `objects` lane's check after the whole `def` line.
