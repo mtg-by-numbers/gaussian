@@ -70,7 +70,7 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
         ObjRef::SourceCard => Err("compile:source card as an object".into()),
         // CR 400.7j: a paid object is read as the power the leg wrote to X,
         // never as an operand of its own.
-        ObjRef::Paid(_) => Err("compile:paid object".into()),
+        ObjRef::Paid(_) => Err("compile:paid object as an object (guard)".into()),
         // CR 608.2h, 303.4: the same read, outside a batch (`host_lki`).
         ObjRef::AttachedToSourceLki => host_lki(t),
         // CR 400.7: the register the move of target `i` left holds the object
@@ -135,7 +135,7 @@ pub(crate) fn emit_skips(
                 format!("r{tmp}")
             }
             ObjRef::SourceCard => return Err("compile:source card as an object".into()),
-            ObjRef::Paid(_) => return Err("compile:paid object".into()),
+            ObjRef::Paid(_) => return Err("compile:paid object as an object (guard skip)".into()),
             ObjRef::AttachedToSourceLki => {
                 return Err("engine:attached to source lki not built".into());
             }

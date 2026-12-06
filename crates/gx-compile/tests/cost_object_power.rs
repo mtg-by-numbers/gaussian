@@ -153,7 +153,7 @@ fn a_sacrifice_of_the_source_itself_is_refused() {
         },
         token_body(ObjRef::Paid(1), Prop::Power),
     );
-    assert_eq!(refused(&card), "compile:paid object");
+    assert_eq!(refused(&card), "compile:paid object leg kind");
 }
 
 /// CR 400.7j: the paid object's toughness is the other recording leg's
@@ -172,7 +172,7 @@ fn a_paid_objects_toughness_marks_the_toughness_leg() {
 #[test]
 fn a_paid_tap_part_is_refused() {
     let card = activated(cost(true), token_body(ObjRef::Paid(1), Prop::Power));
-    assert_eq!(refused(&card), "compile:paid object");
+    assert_eq!(refused(&card), "compile:paid object non-sacrifice");
 }
 
 /// CR 400.7j: only an activated ability has cost parts, so a trigger that
@@ -193,7 +193,7 @@ fn a_triggered_body_with_a_paid_object_is_refused() {
         }],
         ..Card::default()
     };
-    assert_eq!(refused(&card), "compile:paid object");
+    assert_eq!(refused(&card), "compile:paid object outside activation");
 }
 
 /// CR 107.3c: an activated ability's X is only readable when a leg writes it.

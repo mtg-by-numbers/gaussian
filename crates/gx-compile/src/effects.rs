@@ -126,7 +126,7 @@ pub(crate) fn object_operand(o: &ObjRef, t: &mut Text<'_>) -> Result<String, Ref
         ObjRef::SourceCard => return Err("engine:effect source card".into()),
         // CR 400.7j: a paid object is read only as the power its leg wrote
         // to X, never as a change's object.
-        ObjRef::Paid(_) => return Err("compile:paid object".into()),
+        ObjRef::Paid(_) => return Err("compile:paid object as an object (effect)".into()),
         // CR 608.2h, 303.4: the host now, or the one the source last had.
         ObjRef::AttachedToSourceLki => crate::routine::host_lki(t)?,
         // CR 400.7, 400.7j, 611.2c: the register the move of target `i` left

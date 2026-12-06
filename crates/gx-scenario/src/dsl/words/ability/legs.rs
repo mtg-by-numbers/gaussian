@@ -36,11 +36,14 @@ pub(super) fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
         // CR 400.7j: the sacrificed object's number, the source allowed.
         "sacrifice-as-x" => {
             use gx_prog::spell_legs as leg;
-            let k = match c.word("power, toughness, mana-value or another-toughness")? {
+            let k = match c
+                .word("power, toughness, mana-value, another-toughness or another-mana-value")?
+            {
                 "power" => leg::SACRIFICE_POWER,
                 "toughness" => leg::SACRIFICE_TOUGHNESS,
                 "mana-value" => leg::SACRIFICE_MANA_VALUE,
                 "another-toughness" => leg::SACRIFICE_OTHER_TOUGHNESS,
+                "another-mana-value" => leg::SACRIFICE_OTHER_MANA_VALUE,
                 w => return err(line, format!("sacrifice-as-x {w:?}")),
             };
             LegWord::SacrificeAsX(k, filter_words(line, &c.string("a filter")?)?)

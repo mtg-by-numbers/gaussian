@@ -43,6 +43,7 @@ pub(in crate::control::activate) const fn records(k: u8) -> Option<(u8, bool)> {
         gx_prog::spell_legs::SACRIFICE_TOUGHNESS => (prop::TOUGHNESS, false),
         gx_prog::spell_legs::SACRIFICE_OTHER_TOUGHNESS => (prop::TOUGHNESS, true),
         gx_prog::spell_legs::SACRIFICE_MANA_VALUE => (prop::MANA_VALUE, false),
+        gx_prog::spell_legs::SACRIFICE_OTHER_MANA_VALUE => (prop::MANA_VALUE, true),
         _ => return None,
     })
 }
@@ -65,6 +66,11 @@ pub(super) fn record<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let v = cx.d.view();
     let power = match records(k) {
         Some((prop::TOUGHNESS, _)) => gx_view::chars::toughness(&v, si).unwrap_or(0),
+        Some((prop::MANA_VALUE, true))
+            if gx_state::mutant::on("sacrifice-other-mv-records-power") =>
+        {
+            gx_view::chars::power(&v, si).unwrap_or(0)
+        }
         Some((prop::MANA_VALUE, _)) => gx_view::chars::get(&v, si).map_or(0, |e| {
             i16::try_from(u32::from(e.mana_value)).unwrap_or(i16::MAX)
         }),
