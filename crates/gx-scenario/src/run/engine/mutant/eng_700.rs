@@ -14,12 +14,17 @@ group! {
     /// creature, not once: a "whenever you gain life" trigger fires twice
     /// (CR 702.15e, 119.9, 603.2c).
     LifelinkPerRecipient,
+    /// A creature that leaves the battlefield is not told apart from any
+    /// other permanent: "a creature you controlled left the battlefield this
+    /// turn" never holds (CR 400.7).
+    CreatureLeftUntallied,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::BatchTriggerPerEvent, "batch-trigger-per-event"),
     (M::LifelinkPerRecipient, "lifelink-per-recipient"),
+    (M::CreatureLeftUntallied, "creature-left-untallied"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -38,10 +43,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.15e"],
         &["a-lifelink-source-dealing-damage-to-two-creatures-gains-once"],
     ),
+    (M::CreatureLeftUntallied, &["701.8a"], &["a-real-lesson-counts-only-a-creature-you-controlled-leaving"]),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::BatchTriggerPerEvent, "gx-core::trigger::test_entry"),
     (M::LifelinkPerRecipient, "gx-core::replace::lifelink"),
+    (M::CreatureLeftUntallied, "gx-core::act::tally"),
 ];

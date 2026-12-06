@@ -16,6 +16,9 @@
 //!   from the battlefield to any other zone (CR 400.7) counts once for the
 //!   seat that controlled it there, read from the pre-batch `chars` (CR
 //!   608.2h); revolt reads it.
+//! - [`CREATURE_LEFT_BATTLEFIELD`] (9): the same departure of a permanent
+//!   that was a creature there, by its pre-batch types (CR 400.7, 608.2h):
+//!   "a creature you controlled left the battlefield this turn".
 //!
 //! Cost: a batch with no `ZoneMove` pays one kind test per row; a batch whose
 //! moves neither die nor enter pays a slot lookup per move. `chars` is pulled
@@ -38,6 +41,12 @@ use crate::replace::{MAX_ROWS, ReplError};
 pub(crate) const LEFT_BATTLEFIELD: usize = tally::FIRST;
 const _: () = assert!(LEFT_BATTLEFIELD == gx_prog::spell::tally::LEFT_BATTLEFIELD as usize);
 
+/// Creatures a seat controlled that left the battlefield this turn: the
+/// row's second open id (`gx_prog::spell::tally::CREATURE_LEFT_BATTLEFIELD`).
+pub(crate) const CREATURE_LEFT_BATTLEFIELD: usize = tally::FIRST + 1;
+const _: () =
+    assert!(CREATURE_LEFT_BATTLEFIELD == gx_prog::spell::tally::CREATURE_LEFT_BATTLEFIELD as usize);
+
 /// Seats a tally row can name (the largest store layout's).
 const SEATS: usize = 8;
 /// Words of the entering-row bit set, one bit per batch row.
@@ -50,6 +59,7 @@ const WORDS: usize = MAX_ROWS.div_ceil(64);
 pub(super) struct Pre {
     died: [u16; SEATS],
     left: [u16; SEATS],
+    creature_left: [u16; SEATS],
     enter: [u64; WORDS],
     any: bool,
 }
@@ -59,6 +69,7 @@ impl Pre {
     pub(super) const NONE: Self = Self {
         died: [0; SEATS],
         left: [0; SEATS],
+        creature_left: [0; SEATS],
         enter: [0; WORDS],
         any: false,
     };
@@ -108,10 +119,17 @@ where
                 pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
                 pulled = true;
             }
-            let ctl = chars::get(&d.view(), usize::from(si)).map(|e| e.controller());
-            if let Some(c) = ctl.and_then(|c| pre.left.get_mut(usize::from(c))) {
+            let e = chars::get(&d.view(), usize::from(si));
+            let ctl = e.as_ref().map(|e| usize::from(e.controller()));
+            // Engine point: a creature's departure is not told apart.
+            let creature = e.as_ref().is_some_and(|e| chars::types(e) & CREATURE != 0)
+                && !gx_state::mutant::on("creature-left-untallied");
+            if let Some(c) = ctl.and_then(|c| pre.left.get_mut(c)) {
                 *c = c.saturating_add(1);
                 pre.any = true;
+            }
+            if creature && let Some(c) = ctl.and_then(|c| pre.creature_left.get_mut(c)) {
+                *c = c.saturating_add(1);
             }
         }
         match zone::zone_class(ev.cause, from, to, n) {
@@ -183,10 +201,12 @@ where
     }
     let mut k = rows.len();
     for (s, ((&died, &came), &left)) in pre.died.iter().zip(&entered).zip(&pre.left).enumerate() {
+        let creature_left = pre.creature_left.get(s).copied().unwrap_or(0);
         for (id, n) in [
             (tally::CREATURES_DIED, died),
             (tally::NONLAND_ENTERED, came),
             (LEFT_BATTLEFIELD, left),
+            (CREATURE_LEFT_BATTLEFIELD, creature_left),
         ] {
             if n == 0 {
                 continue;
