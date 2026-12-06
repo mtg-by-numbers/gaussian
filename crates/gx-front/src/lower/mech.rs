@@ -89,7 +89,7 @@ pub fn missing(kinds: &std::collections::BTreeSet<String>) -> impl Iterator<Item
     kinds
         .iter()
         .filter_map(|k| k.strip_prefix("Mechanic::"))
-        .filter(|m| !MECHANICS.contains(m) && !kw3::lowers(m))
+        .filter(|m| !MECHANICS.contains(m) && !kw2::echo::lowers(m))
         .map(|m| format!("engine:mechanic {m}"))
 }
 
@@ -472,7 +472,7 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         // bottom in a random order." The first link id is 0: the face's own
         // hideaway pair is the only one it prints.
         "Hideaway" => hideaway(x, &refused),
-        _ => kw3::mechanic(name, x).unwrap_or_else(|| Err(refused())),
+        _ => kw2::echo::mechanic(name, x).unwrap_or_else(|| Err(refused())),
     }
 }
 

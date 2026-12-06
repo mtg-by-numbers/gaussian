@@ -185,13 +185,22 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ExertUntapsAnyway, &["701.43", "701.43a"]),
     (M::CyclingHandIgnored, &["702.29a"]),
     (M::AmassNoCounters, &["701.47", "701.47a"]),
-    (M::EchoDueIgnored, &["702.30", "702.30a"]),
     (M::EchoAskedNotRecorded, &["702.30", "702.30a"]),
 ];
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    // The hook drops the test only in a stand-in program (`echo-due`); a
+    // real echo card's row is the compiled `cond::ECHO` (`cr_compile_r8`).
+    (
+        M::EchoDueIgnored,
+        &["702.30", "702.30a"],
+        &[
+            "echo-triggers-after-control-is-gained",
+            "a-countered-echo-trigger-does-not-ask-again",
+        ],
+    ),
     (
         M::ProliferateSkipsPlayers,
         &["701.34a"],

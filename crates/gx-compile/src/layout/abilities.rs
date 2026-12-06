@@ -152,6 +152,7 @@ pub(super) fn abilities<'a>(
                 if row.triggers.len() == usize::from(spell::MAX_TRIGGERS) {
                     return Err("engine:triggers per face".into());
                 }
+                row.enter.echo |= crate::enter::is_echo(body);
                 row.triggers.push(trigger_row(event, body, st)?);
                 chapter::note(event, row);
             }

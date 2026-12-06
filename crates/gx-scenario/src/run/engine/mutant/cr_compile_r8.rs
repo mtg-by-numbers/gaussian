@@ -1,7 +1,8 @@
 //! `gx-scenario::run::engine::mutant::cr_compile_r8`: wrong lowerings for the
-//! rules chunk r8 (CR 719.1). A variant is a one-line wrong branch in
-//! `gx-front` behind `toggle::on("name")`, turned on while the scenario's
-//! `oracle` card table is built ([`toggle`] names it).
+//! rules chunk r8 (CR 719.1) and the rules chunk r24 (echo, CR 702.30a). A
+//! variant is a one-line wrong branch in `gx-front` or `gx-compile` behind
+//! `toggle::on("name")`, turned on while the scenario's `oracle` card table
+//! is built ([`toggle`] names it).
 
 group! {
     CrCompileR8;
@@ -9,6 +10,13 @@ group! {
     /// program serves no prototyped face and the prototyped cast is never
     /// offered (CR 719.1).
     PrototypeLowersAsNormal,
+    /// Echo's "sacrifice it unless you pay" drops the sacrifice, so a
+    /// declined payment keeps the permanent (wrong, CR 702.30a).
+    EchoSacrificeDropped,
+    /// A face with an echo trigger enters without the echo entry flag, so no
+    /// "echo due" mark is written and its echo never triggers (wrong, CR
+    /// 702.30a).
+    EchoEntryFlagDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to its scenario.
@@ -16,19 +24,37 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong compiles: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::PrototypeLowersAsNormal,
-    &["719.1"],
-    &["a-real-prototype-card-casts-prototyped"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::PrototypeLowersAsNormal,
+        &["719.1"],
+        &["a-real-prototype-card-casts-prototyped"],
+    ),
+    (
+        M::EchoSacrificeDropped,
+        &["702.30", "702.30a"],
+        &["a-real-echo-creature-is-sacrificed-unless-its-echo-is-paid"],
+    ),
+    (
+        M::EchoEntryFlagDropped,
+        &["702.30", "702.30a"],
+        &["a-real-echo-creature-is-sacrificed-unless-its-echo-is-paid"],
+    ),
+];
 
 /// The module each wrong compile breaks.
-pub const HOMES: &[(M, &str)] = &[(M::PrototypeLowersAsNormal, "gx-front::lower")];
+pub const HOMES: &[(M, &str)] = &[
+    (M::PrototypeLowersAsNormal, "gx-front::lower"),
+    (M::EchoSacrificeDropped, "gx-front::lower::mech::kw2::echo"),
+    (M::EchoEntryFlagDropped, "gx-compile::enter"),
+];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
 /// `gx_compile::toggle`.
 pub const fn toggle(m: M) -> &'static str {
     match m {
         M::PrototypeLowersAsNormal => "prototype-lowers-as-normal",
+        M::EchoSacrificeDropped => "echo-sacrifice-dropped",
+        M::EchoEntryFlagDropped => "echo-entry-flag-dropped",
     }
 }
