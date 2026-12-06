@@ -37,6 +37,8 @@ fn part_of(e: EffectPart, routine: u16) -> Part {
         COp::AddChosenType => (layer::L4, Op::AddChosenType, 0, 0, 0),
         // A counted base size is a CDA's (`effect_op` answers `None` for one).
         COp::SetPtCount(a) => (layer::L7A, Op::SetPtCount, a, 1, 1),
+        // A counted power is a CDA's too (D-M2).
+        COp::SetPowerCount(a) => (layer::L7A, Op::ModPtCount, a, 1, 0),
         // CR 613.4c, 107.1a: a static pump of one count (`gx-compile::effects`
         // lowers a resolved effect's computed pump to a `DynPump`, so no
         // effect part holds this op today; D-M2).

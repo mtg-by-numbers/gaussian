@@ -356,7 +356,7 @@ pub(crate) fn shape(why: &str) -> Refusal {
     format!("shape:{why}")
 }
 
-fn characteristics(c: &Value, printed_pt: &str, cda_size: bool) -> Result<Card, Refusal> {
+fn characteristics(c: &Value, printed_pt: &str, cda_size: cda::Sized) -> Result<Card, Refusal> {
     let ch = c.get("characteristics").unwrap_or(&Value::Null);
     let mut card = Card::default();
     for t in ch.get("card_types").and_then(Value::arr).unwrap_or(&[]) {
@@ -394,8 +394,9 @@ fn characteristics(c: &Value, printed_pt: &str, cda_size: bool) -> Result<Card, 
                 };
             }
             // CR 208.2a, 604.3, 613.4a: base 0/0 until the counted CDA applies.
-            "Variable" if cda_size && sides.is_some_and(cda::plain_star_sides) => {
-                card.pt = Some((0, 0));
+            // CR 208.2a, 604.3: a counted power alone (`*/N`) keeps N.
+            "Variable" if sides.and_then(|s| cda_size.base(s)).is_some() => {
+                card.pt = sides.and_then(|s| cda_size.base(s));
             }
             other => return Err(format!("PrintedPowerToughness::{other}")),
         }

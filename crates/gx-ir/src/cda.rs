@@ -68,6 +68,10 @@ pub enum CdaChange {
     /// entered is added to the source (CR 607.2, 613.1d, 205.3m); nothing is
     /// added when none was chosen.
     AddChosenType,
+    /// CR 604.3, 208.2a, 613.4a: base power becomes this count and base
+    /// toughness keeps its printed number (layer 7a; a characteristic-defining
+    /// ability of a `*/N` card).
+    SetPowerCount(crate::value::Value),
 }
 
 /// One change of a characteristic-defining ability or a resolved effect.
@@ -137,6 +141,11 @@ impl Cda {
                 core::hash::Hash::hash(v, &mut sink);
             }
             CdaChange::AddChosenType => eat(10),
+            CdaChange::SetPowerCount(v) => {
+                eat(11);
+                let mut sink = Bytes(&mut eat);
+                core::hash::Hash::hash(v, &mut sink);
+            }
         }
         ((h >> 32) as i32, h as i32)
     }

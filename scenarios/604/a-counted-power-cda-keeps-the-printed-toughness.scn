@@ -1,0 +1,72 @@
+# A real creature card printed */4 (Oracle id 62007675-8a0d-4211-83b2-0daf3641dedc)
+# whose characteristic-defining ability makes its power equal to the number of
+# instant and sorcery cards in its controller's graveyard (CR 208.2a, 604.3a). The
+# ability defines power alone: toughness stays the printed 4. It functions
+# everywhere (CR 208.2a): the copy in hand counts the same graveyard. A real
+# instant its controller casts lands in the graveyard and adds one; an opponent
+# exiling one of those cards takes one off. A creature card in that graveyard,
+# and an instant in another player's, never count.
+scenario a-counted-power-cda-keeps-the-printed-toughness
+cites 604.3a
+source cr-rule 604.3a
+seats 4
+format commander
+tag multiplayer layer cda oracle
+def "Storm Wyrm" oracle 62007675-8a0d-4211-83b2-0daf3641dedc
+def "Spark Jab" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Ember Lesson" oracle 8d98d674-6811-4d45-b22a-63792e272a2b
+def "Filler Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+commander p1 "Hound Captain" as @c1
+commander p2 "Feline Regent" as @c2
+commander p3 "Goblin Foreman" as @c3
+commander p4 "Sphinx Archivist" as @c4
+card p1 battlefield "Storm Wyrm" as @wyrm
+card p1 hand "Storm Wyrm" as @held
+card p1 graveyard "Spark Jab" as @a
+card p1 graveyard "Ember Lesson"
+card p1 graveyard "Filler Bear"
+card p2 graveyard "Spark Jab"
+card p1 hand "Spark Jab" as @jab
+card p1 library "Chalk Flat" x 10
+card p2 library "Chalk Flat" x 10
+card p3 library "Ember Crag" x 10
+card p4 library "Tide Shoal" x 10
+mana p1 {R}
+turn p1 main1 number 3
+priority p1
+
+[expect]
+power @wyrm 2
+toughness @wyrm 4
+power @held 2
+toughness @held 4
+
+[actions]
+p1 cast @jab target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+zone @jab graveyard
+power @wyrm 3
+toughness @wyrm 4
+power @held 3
+toughness @held 4
+
+[actions]
+p2 op MOVE @a exile
+
+[expect]
+power @wyrm 2
+toughness @wyrm 4
+power @held 2
+toughness @held 4

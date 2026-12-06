@@ -15,6 +15,7 @@
 //! | creature types | `AddSubtypes`, `SetCreatureTypes` | `engine:cda creature types` | 4 |
 //! | colours | `SetColors`, `AddColors` | `engine:cda colours` | 5 |
 //! | base size | `SetPt`, `SetPower`, `SetToughness` | `engine:cda size` (`engine:cda count` for an unencodable counted CDA) | 7b, or 7a |
+//! | counted power alone (`SetPowerCount`, a `*/N` card) | refused (`engine:cda count`) | [`Op::SetPowerCount`] | 7a |
 //! | lose all abilities | `RemoveAll` | `engine:cda abilities` | 6 |
 //!
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md), [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
@@ -71,7 +72,9 @@ fn op_of(x: &Cda, st: &Subtypes) -> Result<Op, Refusal> {
         CdaChange::LoseAllAbilities => Op::RemoveAll,
         CdaChange::AddChosenType => Op::AddChosenType,
         // A counted size is a characteristic-defining ability's alone (CR 604.3a).
-        CdaChange::SetBasePtCount(_) => return Err("engine:cda count".into()),
+        CdaChange::SetBasePtCount(_) | CdaChange::SetPowerCount(_) => {
+            return Err("engine:cda count".into());
+        }
     })
 }
 
@@ -102,7 +105,10 @@ fn pack(names: &[String], st: &Subtypes) -> Result<u64, Refusal> {
 /// through `count_part` (CR 604.3a, 613.4a); other CDAs refuse by the part
 /// they would be (see the module's table).
 pub fn part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
-    if matches!(x.change, CdaChange::SetBasePtCount(_)) {
+    if matches!(
+        x.change,
+        CdaChange::SetBasePtCount(_) | CdaChange::SetPowerCount(_)
+    ) {
         return count_part(x, sc, st);
     }
     if !x.cda {
@@ -119,7 +125,7 @@ pub fn part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
             "engine:cda size"
         }
         CdaChange::LoseAllAbilities => "engine:cda abilities",
-        CdaChange::SetBasePtCount(_) => "engine:cda count",
+        CdaChange::SetBasePtCount(_) | CdaChange::SetPowerCount(_) => "engine:cda count",
         // The release marks it characteristic-defining, but it acts in layer
         // 4 like any type-adding static (CR 607.2, 613.1d): the same part.
         CdaChange::AddChosenType => {
@@ -136,10 +142,21 @@ pub fn part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
 /// count` unless the ability is a characteristic-defining one over its own
 /// source and the count is one of the two shapes the walk reads.
 fn count_part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
-    let CdaChange::SetBasePtCount(v) = &x.change else {
-        return Err("engine:cda count".into());
+    let (v, power_only) = match &x.change {
+        CdaChange::SetBasePtCount(v) => (v, false),
+        CdaChange::SetPowerCount(v) => (v, true),
+        _ => return Err("engine:cda count".into()),
     };
     match count_arg(v, st) {
+        // CR 604.3, 208.2a: a `*/N` card's CDA defines its power alone.
+        Some(arg) if x.cda && sc.self_only && power_only => Ok(PartRow {
+            op: if toggle::on("cda-power-count-sets-toughness") {
+                Op::SetPtCount(arg)
+            } else {
+                Op::SetPowerCount(arg)
+            },
+            scope: *sc,
+        }),
         Some(arg) if x.cda && sc.self_only => Ok(PartRow {
             op: if toggle::on("cda-size-as-modifier") {
                 Op::ModPtCount(arg)

@@ -87,6 +87,9 @@ group! {
     /// A real card's "untap up to N lands" stops after one land (wrong, CR
     /// 701.26b).
     ChosenUpToOne,
+    /// A `*/N` card's counted power sets toughness to the count too, so the
+    /// printed toughness is lost (wrong, CR 208.2a, 604.3).
+    CdaPowerCountSetsToughness,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -228,6 +231,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.26b"],
         &["a-real-spell-untaps-no-more-lands-than-it-names"],
     ),
+    (
+        M::CdaPowerCountSetsToughness,
+        &["604.3a"],
+        &["a-counted-power-cda-keeps-the-printed-toughness"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -257,6 +265,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SacrificedReadAfterMove, "gx-compile::routine::sacrifice"),
     (M::ChosenUpToYoursOnly, "gx-compile::routine::chosen"),
     (M::ChosenUpToOne, "gx-compile::routine::chosen"),
+    (M::CdaPowerCountSetsToughness, "gx-compile::cda"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -288,5 +297,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::SacrificedReadAfterMove => "sacrificed-read-after-move",
         M::ChosenUpToYoursOnly => "chosen-up-to-yours-only",
         M::ChosenUpToOne => "chosen-up-to-one",
+        M::CdaPowerCountSetsToughness => "cda-power-count-sets-toughness",
     }
 }
