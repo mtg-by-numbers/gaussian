@@ -209,6 +209,14 @@ pub enum TriggerEvent {
     /// A permanent passing the filter is turned face up (CR 708.8, 701.40g,
     /// 702.37e): "when this creature is turned face up".
     TurnedFaceUp(Filter),
+    // #2991 (D-LABEL, appended)
+    /// A player of `players` loses the game (CR 104.3, 603.9): "whenever a
+    /// player loses the game", "when you lose the game". It looks back
+    /// (CR 603.10f): a permanent the loser owned still hears it.
+    PlayerLoses(PlayerSet),
+    /// A permanent passing the filter phases out (CR 702.26, 603.10b): "when
+    /// this creature phases out". It looks back (CR 603.10b).
+    PhasesOut(Filter),
 }
 
 /// An activation condition (CR 602.5b): the ability may be begun only while

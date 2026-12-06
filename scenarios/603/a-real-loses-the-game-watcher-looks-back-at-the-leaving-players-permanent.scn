@@ -1,0 +1,28 @@
+# A real card with "whenever a player loses the game" (Oracle id ac74bd52-...)
+# looks back in time (CR 603.10f): p2 owns it and p1 controls it, so it leaves
+# the game with p2 when p2 loses, yet its trigger still goes on the stack for p1.
+scenario a-real-loses-the-game-watcher-looks-back-at-the-leaving-players-permanent
+cites 603.10f
+source cr-rule 603.10f
+seats 4
+format commander
+tag trigger oracle multiplayer leave
+def "Dusk Tyrant" oracle ac74bd52-a450-486f-8161-816fd8d966d0
+
+[setup]
+card p2 battlefield "Dusk Tyrant" controller p1 as @tyrant
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_LIFE p2 45
+p1 pass
+
+[expect]
+lost p2
+events TriggerPend 1
+count p1 stack 1
