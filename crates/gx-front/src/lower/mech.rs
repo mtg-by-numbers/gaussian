@@ -60,7 +60,7 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 20] = [
+pub const MECHANICS: [&str; 21] = [
     "Outlast",
     "Fortify",
     "Soulshift",
@@ -81,6 +81,7 @@ pub const MECHANICS: [&str; 20] = [
     "ReadAhead",
     "Fuse",
     "Aftermath",
+    "Phasing",
 ];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
@@ -457,9 +458,11 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         "Multikicker" => kicker_cost(x, &refused, &c)
             .map(|pips| Ability::Casting(Box::new(Casting::Multikicker(pips)))),
         // CR 702.164a: printed toxic N (granted toxic stays refused).
-        "Toxic" => toxic(x, &refused),
+        "Toxic" => kw2::toxic(x, &refused),
         // CR 702.83a: exalted.
         "Exalted" => unit_keyword(x, Keyword::Exalted, &refused),
+        // CR 702.26: phasing.
+        "Phasing" => unit_keyword(x, Keyword::Phasing, &refused),
         // CR 702.102a: fuse (a split card's two halves cast together from hand).
         "Fuse" => unit_keyword(x, Keyword::Fuse, &refused),
         // CR 702.127a: aftermath (cast only from the graveyard; the right half).
@@ -729,20 +732,4 @@ fn affinity(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusal
         _ => return Err(refused()),
     };
     Ok(Ability::Casting(Box::new(c)))
-}
-
-/// The `Toxic` arm of [`mechanic`] (CR 702.164a): printed `toxic N` with
-/// a constant `1 <= N <= 255`.
-fn toxic(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusal> {
-    if !null(x.get("cost")) || !null(x.get("filter")) {
-        return Err(refused());
-    }
-    let n = x
-        .get("amount")
-        .filter(|v| kind(v) == Some("Constant"))
-        .and_then(|v| args(v).int())
-        .and_then(|v| u8::try_from(v).ok())
-        .filter(|&v| v >= 1)
-        .ok_or_else(refused)?;
-    Ok(Ability::Keyword(Keyword::Toxic(n)))
 }

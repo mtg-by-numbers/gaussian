@@ -6,6 +6,8 @@
 //! and blitz lowerings (CR 702.109a, 702.152a), and in [`buyback`] the
 //! buyback lowering (CR 702.27a).
 
+use super::{Refusal, args, kind, null};
+use crate::json::Value;
 use crate::toggle;
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
@@ -61,4 +63,20 @@ pub(super) fn reinforce_count(n: i32) -> i32 {
         return n + 1;
     }
     n
+}
+
+/// The `Toxic` arm of [`super::mechanic`] (CR 702.164a): printed `toxic N`
+/// with a constant `1 <= N <= 255`.
+pub(super) fn toxic(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusal> {
+    if !null(x.get("cost")) || !null(x.get("filter")) {
+        return Err(refused());
+    }
+    let n = x
+        .get("amount")
+        .filter(|v| kind(v) == Some("Constant"))
+        .and_then(|v| args(v).int())
+        .and_then(|v| u8::try_from(v).ok())
+        .filter(|&v| v >= 1)
+        .ok_or_else(refused)?;
+    Ok(Ability::Keyword(Keyword::Toxic(n)))
 }
