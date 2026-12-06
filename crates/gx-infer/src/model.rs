@@ -315,7 +315,8 @@ impl Uniform {
     }
 
     /// The uniform model for `seats` seats over seat encoder `s`, its digest
-    /// that of [`Uniform::file`]`(seats, s)`.
+    /// that of [`Uniform::file`]`(seats, s)`: what [`crate::load`] of that
+    /// file builds.
     pub fn new(seats: u8, s: &Schema) -> Uniform {
         let mut info = ModelInfo {
             name: UNIFORM.to_owned(),

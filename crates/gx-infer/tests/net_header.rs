@@ -105,3 +105,21 @@ fn another_header_format_is_refused() {
         Some(HeaderError::Format(NET_FORMAT + 1))
     );
 }
+
+#[test]
+fn the_loader_refuses_a_hidden_encoder_for_a_seat() {
+    use gx_infer::file::{Archs, LoadError, Spec, load, write};
+    use gx_infer::model::{Model, Uniform};
+    let mut info = Uniform::new(4, &ROWS_1).info().clone();
+    info.encoder = "test/labels".to_owned();
+    info.encoder_hash = LABELS.hash();
+    let b = write(&Spec {
+        info: &info,
+        layers: &[],
+        extra: &[],
+    });
+    assert_eq!(
+        load(&b, &registry(), &Archs::builtin()).err(),
+        Some(LoadError::Encoder(ResolveError::HiddenForSeat))
+    );
+}

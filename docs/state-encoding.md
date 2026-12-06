@@ -288,8 +288,8 @@ This example traces one four-seat Commander turn-1 precombat-main priority decis
 
 `gx-infer` holds the net-loading boundary between `gx-encode` and future search ([`crates/gx-infer/src/lib.rs`](../crates/gx-infer/src/lib.rs)):
 
-- [`crates/gx-infer/src/net.rs`](../crates/gx-infer/src/net.rs) defines `NET_FORMAT = 1`, `NetHeader { format, encoder, encoder_hash }`, and `NetHeader::resolve_seat(&registry)`, which binds a trained model header to the exact `SeatEncoder` whose schema hash matches.
-- [`crates/gx-infer/src/model.rs`](../crates/gx-infer/src/model.rs) holds the `Model` trait a net implements: it reads one seat's encoder output (`Obs`: state cells, row counts, option rows, `n`) and writes the heads asked for (`Heads`) into the caller's buffer, `&self` with caller scratch and no allocation; `Uniform` gives equal shares of the 65,536 pot and logit 0 per option. [`crates/gx-infer/src/file.rs`](../crates/gx-infer/src/file.rs) is the `gxnet/2` file layout and its writer. The search's composition of signals stays `gx_search::eval::Evaluator`.
+- [`crates/gx-infer/src/net.rs`](../crates/gx-infer/src/net.rs) defines `NET_FORMAT = 2` (the `gxnet/2` major), `NetHeader { format, encoder, encoder_hash }`, and `NetHeader::resolve_seat(&registry)`, which binds a trained model header to the exact `SeatEncoder` whose schema hash matches.
+- [`crates/gx-infer/src/model.rs`](../crates/gx-infer/src/model.rs) holds the `Model` trait a net implements: it reads one seat's encoder output (`Obs`: state cells, row counts, option rows, `n`) and writes the heads asked for (`Heads`) into the caller's buffer, `&self` with caller scratch and no allocation; `Uniform` gives equal shares of the 65,536 pot and logit 0 per option. [`crates/gx-infer/src/file.rs`](../crates/gx-infer/src/file.rs) is the `gxnet/2` file and the one loader, `load(bytes, &Registry, &Archs)`, refusing each failed check by name. The search's composition of signals stays `gx_search::eval::Evaluator`.
 
 No neural network, no inference runtime, and no SIMD evaluation path exists yet (deferred by the owner).
 

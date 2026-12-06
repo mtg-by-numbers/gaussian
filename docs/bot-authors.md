@@ -189,7 +189,7 @@ hidden cards, a set of named signals, and a mixer
 |---|---|---|
 | `SeatEncoder`, `Schema`, `Registry`, the conformance kit, the reference encoder `rows/1` | on main | [Encoders](hld/22-encoders.md) |
 | `NetHeader`: a net names its encoder and schema hash, checked at load | on main, types only | `crates/gx-infer/src/net.rs` |
-| `Model` trait, `Uniform`, the `gxnet/2` file and its writer | on main, no trained net; the loader is next | `crates/gx-infer/src/model.rs`, `file.rs` |
+| `Model` trait, `Uniform`, the `gxnet/2` file and its one loader `gx_infer::load` | on main, no trained net | `crates/gx-infer/src/model.rs`, `file.rs` |
 | Signals, mixers, belief | designed | pages [24](blog/24-one-interface-for-nets.md) and [25](blog/25-belief-signals-mixing.md) |
 | Net as a search leaf and prior; `[seat.net]` and `[seat.eval]` keys | planned; roadmap rows | [roadmap](roadmap.md) |
 

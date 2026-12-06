@@ -23,7 +23,7 @@ flowchart LR
 | contract | `gx-encode::encoder`, `view` | `SeatEncoder` over a `SeatView`; `HiddenEncoder` over the whole `Board` |
 | registry | `gx-encode::registry` | a value the edge builds; `register`, `lookup`, `list`, `resolve` |
 | reference | `gx-encode::rows` | `rows/1`, a plain baseline |
-| checks | `gx-encode::kit`, `gx-infer::net` | the conformance kit; the net header and its resolve |
+| checks | `gx-encode::kit`, `gx-infer::net`, `gx-infer::file` | the conformance kit; the net header and its resolve; `gx_infer::load`, the one net loader |
 
 ## Rules designed here
 
@@ -245,7 +245,9 @@ to its owner: a view that shows that card's id, or reads its `chars`, fails ther
 
 `gx-infer::net::NetHeader { format, encoder, encoder_hash }` is the header contract,
 types only. `resolve(&registry, for_seat)` refuses another header format and the three
-registry refusals; `resolve_seat` returns the `SeatEncoder` a seated net encodes with.
+registry refusals; `resolve_seat` returns the `SeatEncoder` a seated net encodes with. `NET_FORMAT` is 2: the
+`gxnet/2` file (`gx-infer::file`) carries the header in its `ENC ` section, and
+`gx_infer::load(bytes, &registry, &archs)` resolves it for a seat; the hash is never optional.
 
 ## LLD
 

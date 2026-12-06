@@ -1,6 +1,6 @@
 [package]
 name = "gx-infer"
-description = "gaussian: the Model trait a net implements, the gxnet/2 net file"
+description = "gaussian: the Model trait a net implements, the gxnet/2 file and its loader"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
