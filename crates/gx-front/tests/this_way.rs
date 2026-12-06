@@ -186,3 +186,51 @@ fn the_enters_trigger_lowers() {
     let l = r.expect("the trigger lowers through the census");
     assert!(shown(&l).contains("Moved(0)"), "{}", shown(&l));
 }
+
+/// "You gain life equal to `property` of" `object`.
+fn gain_equal(property: &str, object: &str) -> String {
+    format!(
+        r#"{{"args":{{"operation":{{"args":{{"amount":{{"args":{{"information":"CurrentOrLastKnown","object":{object},"property":"{property}"}},"kind":"ObjectProperty"}},"players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}}}},"kind":"GainLife"}},"result":4294967295}},"kind":"Effect"}}"#
+    )
+}
+
+/// `Query { index, objects: Transition { Before, result } }`: "that creature".
+fn that_one(index: u32, result: u32) -> String {
+    format!(
+        r#"{{"args":{{"index":{index},"objects":{{"args":{{"phase":"Before","result":{result}}},"kind":"Transition"}}}},"kind":"Query"}}"#
+    )
+}
+
+/// CR 608.2c, 608.2h: "sacrifices a creature. You gain life equal to that
+/// creature's toughness" reads the sacrificed creature's toughness as the sum
+/// over the one-member set the sacrifice moved.
+#[test]
+fn that_creatures_toughness_reads_the_moved_set() {
+    for (prop, want) in [
+        ("Toughness", "Sum(Toughness, Moved(0))"),
+        ("Power", "Sum(Power, Moved(0))"),
+        ("ManaValue", "Sum(ManaValue, Moved(0))"),
+    ] {
+        let Some(r) = judge(&[SACRIFICE, &gain_equal(prop, &that_one(0, 0))]) else {
+            return;
+        };
+        let l = r.expect("the sacrifice and the property of what it moved lower");
+        assert!(shown(&l).contains(want), "{}", shown(&l));
+    }
+}
+
+/// A property of a member past the first, or of a reference no earlier
+/// instruction moved, keeps the kind's refusal.
+#[test]
+fn another_query_of_a_moved_set_refuses() {
+    for (object, why_has) in [
+        (that_one(1, 0), "Expr::ObjectProperty"),
+        (that_one(0, 9), "Expr::ObjectProperty"),
+    ] {
+        let Some(r) = judge(&[SACRIFICE, &gain_equal("Toughness", &object)]) else {
+            return;
+        };
+        let why = r.expect_err("not the one moved object");
+        assert!(why.iter().any(|w| w.contains(why_has)), "{why:?}");
+    }
+}

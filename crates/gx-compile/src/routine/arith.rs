@@ -13,6 +13,7 @@
 //! | `Players(p)` | `LOAD acc, #0`, `FOR_EACH_SEAT s, #all or #opponents, #end`, `ADD acc, acc, #1`, `NEXT` | 102.1 |
 //! | `Life(p)` | `GET v, seat, #LIFE` | 119.1 |
 //! | `OpponentsWithMore(m)` | the opponents' loop of `routine::players::opponent_more`, adding 1 for each with more of `m` than the controller | 603.4 |
+//! | `Sum(p, Moved(k))` | the register effect `k`'s sacrifice read `p` into before its move (`routine::sacrifice`) | 608.2c, 608.2h |
 //! | `Of(p, o)` | `GET v, o, #p`, through the target's copy register when the body reads its information (CR 608.2h) | 608.2h, 208.1, 202.3 |
 //! | `Devotion(mask)` | `LOAD acc, #0`, `FOR_EACH_OBJ o, #f, #end` over the permanents you control, `GET v, o, #PIPS`, `ADD acc, acc, v`, `NEXT` (`GET`'s operand carries the colour mask above [`PIPS`]) | 700.5 |
 //! | `Performed(i)`, effect `i` a life loss or gain or a draw | the effect's own ops between a read of every seat's life total (a draw: the cards in every hand) before and after; the reader is the difference, never below 0 | 608.2c, 119.3, 121.1 |
@@ -51,6 +52,9 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         // the discover found it (`routine::m1p::reveal`).
         Expr::Sum(Prop::ManaValue, ObjSet::Found(0))
         | Expr::Most(Prop::ManaValue, ObjSet::Found(0)) => super::m1p::reveal::found(t),
+        // CR 608.2h: "that creature's toughness", read before the sacrifice
+        // moved it (`routine::sacrifice::capture`).
+        Expr::Sum(p, ObjSet::Moved(k)) => super::sacrifice::moved_prop(*k, *p, t),
         Expr::Most(p, s) => fold("MAX", *p, s, c, t),
         Expr::Sum(p, s) => fold("ADD", *p, s, c, t),
         Expr::Players(p) => players(p, t),

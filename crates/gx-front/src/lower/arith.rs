@@ -10,6 +10,7 @@
 //! | `PlayerNumber` `CommanderColorIdentity` of the ability's controller | `Expr::IdentityColours` | 903.4, 903.4f |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `Source`, `Target` or `Paid` (the object a cost sacrificed, CR 400.7j) | `Expr::Of` | 608.2h, 208.1, 202.3, 400.7j |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `EventSubject` | `Expr::Sum` over the one-member event group | 603.2, 608.2h, 208.1, 202.3 |
+//! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `Query { index: 0, Transition }` an earlier sacrifice moved ("that creature's toughness") | `Expr::Sum` over `ObjSet::Moved(i)` (the compile reads it before the move) | 608.2c, 608.2h, 208.1, 202.3 |
 //! | `TimesKicked` of `Source` | `Value::Kicks` | 702.33d |
 //!
 //! Operands lower through `super::filter::number`, so a number nests; a
@@ -61,7 +62,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/8";
+pub const VERSION: &str = "arith/9";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
@@ -210,6 +211,11 @@ fn object_property(a: &Value) -> Option<Expr> {
     if kind(a.get("object").unwrap_or(&Value::Null)) == Some("EventSubject") {
         return Some(Expr::Sum(p, ObjSet::EventGroup));
     }
+    // CR 608.2c, 608.2h: "that creature", the one an earlier instruction of
+    // the body moved (`m1_thisway` marks the `Transition`), as it last existed.
+    if let Some(s) = moved_one(a.get("object").unwrap_or(&Value::Null)) {
+        return Some(Expr::Sum(p, s));
+    }
     let o = match obj_ref(a.get("object").unwrap_or(&Value::Null)).ok()? {
         o @ (ObjRef::Source | ObjRef::Target(_) | ObjRef::Paid(_)) => o,
         // Neither is a routine operand: the source's card is a filter atom,
@@ -221,6 +227,24 @@ fn object_property(a: &Value) -> Option<Expr> {
         ObjRef::EventSubject => return None,
     };
     Some(Expr::Of(p, o))
+}
+
+/// `Moved(i)` when `v` is `Query { index: 0, objects: Transition }` whose
+/// `Transition` the `m1_thisway` lane resolved to effect `i`; `None` for any
+/// other object or an unresolved reference (its kind keeps the refusal).
+fn moved_one(v: &Value) -> Option<ObjSet> {
+    let a = args(v);
+    let objects = a.get("objects")?;
+    if kind(v) != Some("Query")
+        || a.get("index").and_then(Value::int) != Some(0)
+        || kind(objects) != Some("Transition")
+    {
+        return None;
+    }
+    match set(objects) {
+        Ok(s @ ObjSet::Moved(_)) => Some(s),
+        _ => None,
+    }
 }
 
 /// The nesting of computed numbers in `n`: 0 for a plain number.
