@@ -48,7 +48,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 |---|---|---|---|---|
 | 121 | Group title | none | `definition` | none |
 | 121.1 | Drawing moves the top library card to hand; the draw step draw | `gx-state::event` `Draw` | `event` | follows |
-| 121.2 | Cards are drawn one at a time | `gx-core::exec` `DRAW` op loop | `op` | follows |
+| 121.2 | Cards are drawn one at a time | `gx-core::exec` `DRAW` op loop; each card drawn adds one to the seat's `DRAWS` tally, which answers "the number of cards you've (they've) drawn this turn" and "if you've drawn N or more cards this turn" on real cards (`gx-front::lower::lanes::sb_draws`, `Expr::TurnHistory` of `History::Draws`; scenarios `a-real-spell-counts-the-cards-its-controller-drew-this-turn`, `a-real-spell-counts-the-cards-its-target-player-drew-this-turn`, `a-real-end-step-if-reads-only-its-controllers-draws`, mutants `DrawsOnlyOne`, `DrawHistoryEverySeat`) | `op` | follows |
 | 121.2a | Replacements that change the number drawn apply to the whole instruction | `gx-core::replace` count modifier before the loop | `index` | unknown: not reached; gx not-impl: draw replacements apply per single draw (`gx-core::exec::seat_ops::draw`); none reads the instruction's count |
 | 121.2b | "Can't draw more than one each turn" applies per single draw | `gx-core::exec` `DRAW` reads `DRAW_TALLY` per draw | `check` | unknown: not reached; gx not-impl: no "can't draw more than one each turn" effect is lowered |
 | 121.2c | Several players draw: active player first, then turn order | `gx-core::exec` `DRAW` seat order, `FOR_EACH_SEAT` from the active seat | `op` | follows |
