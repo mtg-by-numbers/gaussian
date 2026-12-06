@@ -44,6 +44,12 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "the lowest engine-mark id: a range boundary, not an id",
     ),
     (
+        "gx-compile/src/routine/until.rs",
+        "0x7F3C",
+        "mirror of marks::routine::UNTIL_RETURN: gx-compile is below gx-core \
+         (gx-scenario tests/until_return_id.rs holds them equal)",
+    ),
+    (
         "gx-view/src/chars/chosen.rs",
         "0x7F46",
         "mirror of marks::link::CHOSEN_TYPE: gx-view is below gx-core",

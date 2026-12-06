@@ -12,6 +12,10 @@
 //! at the same time, so each sees the others enter (CR 603.6a), and no
 //! player orders them (CR 610.3: the return is not a triggered ability).
 //!
+//! A record of the engine's own [`UNTIL_RETURN`] (a real card's "exile ...
+//! until this leaves the battlefield", CR 610.3) runs [`UNTIL_RETURN_OPS`];
+//! any other runs its program row's routine.
+//!
 //! Cost: one pass over the used pending rows per trigger-order step to find
 //! a `ONE_SHOT` row; nothing more when there is none. No allocation.
 
@@ -23,6 +27,36 @@ use gx_state::rng::ChanceSource;
 
 use super::{Ctx, GameStore, StepError, used};
 use crate::exec::{Context, Exec, ExecError, Routine, Work};
+pub use crate::marks::routine::UNTIL_RETURN;
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::op::{Mode, Opcode};
+
+/// The return of [`UNTIL_RETURN`] (CR 610.3, 610.3c): `GET r1, ctx.event_a,
+/// #OWNER; PUT_ONTO_BATTLEFIELD ctx.event_a, r1, #0; RET`, the named object
+/// onto the battlefield under its owner's control.
+pub const UNTIL_RETURN_OPS: [Op; 3] = [
+    Op {
+        opcode: Opcode::Get as u8,
+        modes: (Mode::Reg as u8) | ((Mode::Ctx as u8) << 2) | ((Mode::Imm as u8) << 4),
+        a: 1,
+        b: Slot::EventA as u16,
+        c: gx_prog::filter::prop::OWNER as u16,
+    },
+    Op {
+        opcode: Opcode::PutOntoBattlefield as u8,
+        modes: (Mode::Ctx as u8) | ((Mode::Reg as u8) << 2) | ((Mode::Imm as u8) << 4),
+        a: Slot::EventA as u16,
+        b: 1,
+        c: 0,
+    },
+    Op {
+        opcode: Opcode::Ret as u8,
+        modes: 0,
+        a: 0,
+        b: 0,
+        c: 0,
+    },
+];
 
 /// The lowest event batch with a pending "until" return of a live seat.
 fn lowest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -106,7 +140,15 @@ fn run_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         }
         let routine = p.ability & !gx_view::trig_index::ABILITY_RECORD;
-        if let Some(t) = prog.trigger_by_routine(routine) {
+        // A real card's exile names the engine's own return routine (CR
+        // 610.3); a program row serves every other.
+        let ops = if routine == UNTIL_RETURN {
+            Some((&UNTIL_RETURN_OPS[..], &[][..]))
+        } else {
+            prog.trigger_by_routine(routine)
+                .map(|t| (t.effect.ops, t.effect.consts))
+        };
+        if let Some((ops, consts)) = ops {
             let mut ctx = Context::seats(p.controller, active);
             if let Some(s) = ctx.slots.get_mut(Slot::Source as usize) {
                 *s = p.source;
@@ -115,10 +157,7 @@ fn run_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if let Some(s) = ctx.slots.get_mut(Slot::EventA as usize) {
                 *s = p.subject;
             }
-            let rt = Routine {
-                ops: t.effect.ops,
-                consts: t.effect.consts,
-            };
+            let rt = Routine { ops, consts };
             let parts = (&mut *cx.g, &mut *cx.d, &mut *cx.log, &mut *env.chance);
             ex.run_held::<J, L, G, C>(parts, &rt, ctx, super::super::resolve::BUDGET)?;
         }

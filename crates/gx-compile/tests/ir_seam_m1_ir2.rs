@@ -103,7 +103,8 @@ fn routine_effects_refuse() {
             objects: ObjSet::Moved(0),
             until: ObjRef::Source,
         }),
-        "engine:return after not built",
+        // CR 610.3a: a return with no exile before it that it reads.
+        "compile:return after",
     );
 }
 
