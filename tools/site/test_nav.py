@@ -81,11 +81,11 @@ class NavTitles(unittest.TestCase):
         _, sections = repo()
         roadmap = next(s for s in sections if s.key == "roadmap")
         rels = [i.rel for i in roadmap.items()]
-        for r in ["policies.md", "seeding.md", "state-encoding.md", "policy-cost.md", "bot-howto.md"]:
+        for r in ["policies.md", "seeding.md", "policy-cost.md", "bot-howto.md"]:
             self.assertNotIn(r, rels)
         design = next(s for s in sections if s.key == "design")
         bots = next(g for g in design.groups if g.heading == "Bots and policies")
-        self.assertEqual(bots.rels(), ["hld/26-policies.md", "hld/27-canon-contract.md", "policies.md",
+        self.assertEqual(bots.rels(), ["hld/26-policies.md", "policies.md",
                                        "bot-howto.md", "policy-cost.md", "seeding.md"])
         items = {i.rel: i.label() for i in bots.items}
         self.assertEqual(items["bot-howto.md"], "Writing a bot")
@@ -93,7 +93,8 @@ class NavTitles(unittest.TestCase):
         self.assertEqual(items["policy-cost.md"], "Policy cost")
         serving = next(g for g in design.groups if g.heading == "Serving")
         rs = serving.rels()
-        self.assertEqual(rs.index("state-encoding.md"), rs.index("hld/22-encoders.md") + 1)
+        self.assertIn("hld/22-encoders.md", rs)
+        self.assertNotIn("state-encoding.md", rs)
 
     def test_rule_numbers_and_report_titles(self):
         self.assertEqual(nav.rule_num("rules/614-616-replacement-prevention.md"), "614–616")

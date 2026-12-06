@@ -3,7 +3,7 @@
 //! to the D record's `options-hash` it states. The adapters' own tests read the same rows (the
 //! xengine example's `canon_conformance_tests.rs`, gorge-side `canon_conformance_test.go`).
 //!
-//! Design: [27 canon contract](../../../docs/hld/27-canon-contract.md); the codes are the module
+//! Design: [26 policies](../../../docs/hld/26-policies.md#canonical-decisions); the codes are the module
 //! docs of `gx_oracle::canon`. A failing row is a contract change: the spec, the fixture and both
 //! adapters move in one pull request.
 

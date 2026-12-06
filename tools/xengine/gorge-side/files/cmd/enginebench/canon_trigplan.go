@@ -1,4 +1,4 @@
-// A trigger's targets and modes as it is placed (docs/hld/27-canon-contract.md,
+// A trigger's targets and modes as it is placed (docs/hld/26-policies.md#canonical-decisions,
 // gap G7). CR 603.3d has a player make the choices for a triggered ability as
 // it is put on the stack, so the contract poses each placed trigger's target
 // and mode asks right after its ORDER placement, before the next placement.

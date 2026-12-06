@@ -1,6 +1,6 @@
 //! A chosen creature type for `CanonSession` (split out of
 //! `canon_decisions.rs`, which is at its line budget): `MODE` over the
-//! contract's creature-type list (`docs/hld/27-canon-contract.md`, G1).
+//! contract's creature-type list (`docs/hld/26-policies.md#canonical-decisions`, G1).
 
 use std::mem::offset_of;
 

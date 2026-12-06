@@ -1,4 +1,4 @@
-# Canonical decision conformance fixtures (docs/hld/27-canon-contract.md). A changed row is a contract change:
+# Canonical decision conformance fixtures (docs/hld/26-policies.md#canonical-decisions). A changed row is a contract change:
 # spec, fixture and both adapters move in one PR. Read by gx-oracle's canon_conformance test (bytes), the xengine
 # example's canon_conformance_tests.rs (gaussian adapter) and gorge-side canon_conformance_test.go (gorge adapter).
 # Columns (tab-separated):

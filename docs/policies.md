@@ -15,7 +15,7 @@ This page is the consolidated entry point for bots, seeding, state encoding, pol
 - **[Writing a bot and registering it](bot-howto.md):** the how-to for an author, in the tree and from a crate of your own: a bot that inherits from the default bot, the registry lines and tests, the paired harness, an encoder held to the kit, the evaluation interface and what is still planned.
 - **[Policies design](hld/26-policies.md):** the `gx-policy` contract, policy-versus-driver boundary, canonical decisions and how gaussian compares with gorge.
 - **[Seeding](seeding.md):** the stateless SplitMix64 decision-seed primitive, domain-separation tags, golden vectors and instruction cost per draw.
-- **[State encoding](state-encoding.md):** exact `SeatView`, `FullView`, `rows/1` encoder blocks, option decoding and bit-level canonical decision layouts.
+- **[Encoders](hld/22-encoders.md#built-today-the-rows1-layout):** exact `SeatView`, `FullView`, `rows/1` encoder blocks and option decoding; the canonical-decision contract is in [Policies design](hld/26-policies.md#canonical-decisions).
 - **[Policy cost](policy-cost.md):** measured Callgrind instructions per decision and whole-game `Replay` differencing for each baseline.
 - **[Parity runbook](../tools/xengine/runbook.md):** commands to build all four engines and run the parity and timing suite on a quiet box.
 - **[Benchmarks](bench/README.md)** and **[methods](bench/methods.md):** whole-engine instruction counts and cross-engine speed comparisons.
@@ -57,7 +57,7 @@ The engine always holds full state and has no clairvoyant flag; the view switch 
 - **Runtime selection, never a Cargo feature:** drivers stamp `view=masked` or `view=clairvoyant` into every trace header and report.
 - **Strict isolation:** parity runs are masked-only, `gx-server` refuses clairvoyant seats at live tables, and masked and clairvoyant results are never compared as equal (clairvoyant runs are only an upper bound, a training teacher or a rules diagnostic).
 
-See [State encoding](state-encoding.md#masked-versus-clairvoyant-views) for the exact `SeatView` and `FullView` zone layouts, compile-time checks and hidden-card permutation tests.
+See [Encoders](hld/22-encoders.md#masked-versus-clairvoyant-views) for the exact `SeatView` and `FullView` zone layouts, compile-time checks and hidden-card permutation tests.
 
 ## Baselines
 
@@ -136,7 +136,7 @@ No parity run yet. Once a parity run is published, this section renders four cha
 <details>
 <summary>Full numbers: canonical decision, 7 rows</summary>
 
-| Part | Summary (full 39-row bit table on [State encoding](state-encoding.md#the-canonical-decision-encoding)) |
+| Part | Summary (the code space and every question shape are in [Policies design](hld/26-policies.md#the-code-space)) |
 |---|---|
 | object ref (`u16`) | `0..=7` seats; `16 + seat*128 + pos` dealt cards; `0x4000 + n` created objects; `0xFFFF` none |
 | action (`u64`) | `act:8 \| a:16 \| b:16 \| x:16 \| flags:8`, sorted ascending; choice index is the sorted position |

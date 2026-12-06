@@ -37,7 +37,6 @@ TITLES = {
     "policies.md": "Bots overview",
     "bot-howto.md": "Writing a bot",
     "seeding.md": "Seeding",
-    "state-encoding.md": "State encoding",
     "agents/README.md": "Agent skills",
     "agents/do-not.md": "Do not",
     "agents/repo-map.md": "Repo map",
@@ -75,7 +74,6 @@ TITLES = {
     "hld/23-merge-queue.md": "Merge queue",
     "hld/25-coverage.md": "Coverage",
     "hld/26-policies.md": "Policies",
-    "hld/27-canon-contract.md": "Canon contract",
     "blog/README.md": "All articles",
     "blog/01-gorge-lessons.md": "Lessons from gorge",
     "blog/04-effects-are-routines.md": "Effects are routines",
@@ -112,8 +110,8 @@ HLD_GROUPS = [
     ("Engine core", ["01", "02", "03", "04", "05"]),
     ("Rules machinery", ["06", "07", "08", "09", "10", "11", "13", "15"]),
     ("Proof and speed", ["12", "14", "16", "19", "25"]),
-    ("Serving", ["17", "18", "20", "21", "22", "state-encoding"]),
-    ("Bots and policies", ["26", "27", "policies", "bot-howto", "policy-cost", "seeding"]),
+    ("Serving", ["17", "18", "20", "21", "22"]),
+    ("Bots and policies", ["26", "policies", "bot-howto", "policy-cost", "seeding"]),
     ("Landing", ["23", "24"]),
 ]
 # Groups that start closed unless they hold the page being read.

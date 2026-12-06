@@ -72,9 +72,33 @@ MOVED = {
     "evidence.html": ("compliance.html", "evidence-over-time"),
     # the queue runbook became a folded section of the merge queue design (owner, 12-06)
     "hld/24-queue-runbook.html": ("hld/23-merge-queue.html", "runbook"),
+    # State encoding folded into Encoders as the built rows/1 layout; the Canon contract became the Canonical decisions section of Policies (owner, 12-06)
+    "state-encoding.html": ("hld/22-encoders.html", "built-today-the-rows1-layout"),
+    "hld/27-canon-contract.html": ("hld/26-policies.html", "canonical-decisions"),
 }
 # Old fragments that moved: "page.html" keeps the fragment's name there, "page.html#anchor" renames it.
 MOVED_FRAGMENTS = {
+    "state-encoding.html": {
+        "what-a-seat-sees": "hld/22-encoders.html",
+        "sizes-and-versioning": "hld/22-encoders.html",
+        "how-option-codes-map-to-positions": "hld/22-encoders.html",
+        "masked-versus-clairvoyant-views": "hld/22-encoders.html",
+        "the-canonical-decision-encoding": "hld/26-policies.html#canonical-decisions",
+        "worked-example": "hld/22-encoders.html#worked-example-one-priority-decision",
+        "the-evaluator-interface": "hld/22-encoders.html",
+        "what-this-page-does-not-cover": "hld/22-encoders.html#built-today-the-rows1-layout",
+    },
+    "hld/27-canon-contract.html": {
+        "rules-designed-here": "hld/26-policies.html#rules-designed-here",
+        "classify-every-difference-first": "hld/26-policies.html",
+        "the-code-space": "hld/26-policies.html",
+        "question-shapes": "hld/26-policies.html",
+        "option-ordering": "hld/26-policies.html",
+        "what-a-run-compares": "hld/26-policies.html",
+        "named-gaps": "hld/26-policies.html",
+        "conformance-fixtures": "hld/26-policies.html",
+        "versioning": "hld/26-policies.html",
+    },
     "bot-authors.html": {
         "1-what-a-bot-is": "policies.html#what-a-bot-is",
         "2-a-bot-that-inherits-from-the-default-bot": "bot-howto.html#the-example-berserk",

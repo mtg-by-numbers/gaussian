@@ -6,7 +6,7 @@ import (
 )
 
 // creatureTypeList is the contract's creature-type list (CR 205.3m;
-// tools/xengine/parity/golden/creature_types.tsv, docs/hld/27-canon-contract.md
+// tools/xengine/parity/golden/creature_types.tsv, docs/hld/26-policies.md#canonical-decisions
 // "Creature types"): the names in byte order, from the one line of that file. A chosen creature type is the
 // MODE whose ordinal is its place in this list, whichever order gorge lists
 // the vocabulary in. A word gorge knows beyond the list is not offered to the

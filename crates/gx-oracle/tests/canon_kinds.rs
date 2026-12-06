@@ -3,7 +3,7 @@
 //! decision, encodes it, and decodes the chosen action back to the decision an
 //! adapter makes, so the byte layout and its inverse are pinned together.
 //!
-//! Design: [state-encoding](../../../docs/state-encoding.md#the-canonical-decision-encoding);
+//! Design: [26 policies](../../../docs/hld/26-policies.md#canonical-decisions);
 //! the contract itself is the module docs of `gx_oracle::canon`.
 
 gx_alloc::install!();

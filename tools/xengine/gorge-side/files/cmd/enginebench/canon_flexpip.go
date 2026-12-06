@@ -1,5 +1,5 @@
 // The hybrid and Phyrexian pip ask (CR 601.2b, 107.4e, 107.4f): the canon
-// contract (docs/hld/27-canon-contract.md, gaps G2 and G6) does not pose it.
+// contract (docs/hld/26-policies.md#canonical-decisions, gaps G2 and G6) does not pose it.
 // The payment settles the split, so the follower answers its first option and
 // no canonical decision is written, as the gaussian leader does.
 package main
