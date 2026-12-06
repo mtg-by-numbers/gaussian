@@ -9,10 +9,13 @@
 //!   `SameObject(Source)`; the body is one `ModifyEvent` `PreventDamage`
 //!   (CR 615.1, 510.2). It lowers to
 //!   [`Repl::PreventCombatDamageToSelf`](gx_ir::ability::Repl::PreventCombatDamageToSelf).
-//! - "If you would gain life, you gain that much plus N instead": the event is
+//! - "If you would gain life, you gain that much plus N (N times that much)
+//!   instead" (`GainLifeTimes`, sb-run16, for the product): the event is
 //!   `Player` `GainLife` of you, and the body is `ModifyEvent` `Cancel` then
-//!   `GainLife` of `EventAmount + N` to the same player (CR 614.1a). It lowers
-//!   to [`Repl::GainLifePlus`](gx_ir::ability::Repl::GainLifePlus).
+//!   `GainLife` of `EventAmount + N` (`N * EventAmount`) to the same player
+//!   (CR 614.1a). It lowers to
+//!   [`Repl::GainLifePlus`](gx_ir::ability::Repl::GainLifePlus)
+//!   ([`Repl::GainLifeTimes`](gx_ir::ability::Repl::GainLifeTimes)).
 //!
 //! - "If a nontoken creature an opponent controls would die, instead exile that
 //!   card and create a token": the event is `ZoneChange` battlefield to
@@ -55,7 +58,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "replace/2";
+pub const VERSION: &str = "replace/3";
 
 /// Whether the `EventChange` `change` prevents all of the damage (CR 615.1):
 /// `PreventDamage` of `All`. Schema 239 gave the change its amount; a
@@ -157,7 +160,39 @@ fn gain_life_plus(player: &Value, x: &Value) -> Option<Repl> {
     if filter::player_set(field(a, "players")).ok()? != PlayerSet::One(PlayerRef::You) {
         return None;
     }
-    add_constant(field(a, "amount")).map(Repl::GainLifePlus)
+    let amount = field(a, "amount");
+    // sb-run16: "you gain twice that much life instead" (CR 614.1a).
+    if let Some(n) = times_constant(amount) {
+        // Test-only wrong compile: "twice that much" read as "that much plus 2".
+        if crate::toggle::on("gain-life-times-adds") {
+            return Some(Repl::GainLifePlus(n));
+        }
+        return Some(Repl::GainLifeTimes(n));
+    }
+    add_constant(amount).map(Repl::GainLifePlus)
+}
+
+/// `Multiply(Constant n, EventAmount)` (either order) as `n`, from 2 on:
+/// "`n` times that much" (CR 107.1, 614.1a).
+fn times_constant(v: &Value) -> Option<u8> {
+    if kind(v) != Some("Multiply") {
+        return None;
+    }
+    let [left, right] = args(v).arr()? else {
+        return None;
+    };
+    let constant = if is_event_amount(right) {
+        left
+    } else if is_event_amount(left) {
+        right
+    } else {
+        return None;
+    };
+    if kind(constant) != Some("Constant") {
+        return None;
+    }
+    let n = args(constant).int().and_then(|n| u8::try_from(n).ok())?;
+    (n >= 2).then_some(n)
 }
 
 /// "If a nontoken creature an opponent controls would die, instead exile it

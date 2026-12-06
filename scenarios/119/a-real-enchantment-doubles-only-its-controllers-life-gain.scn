@@ -1,0 +1,27 @@
+# Gaining life adjusts the player's life total (CR 119.3), and a replacement
+# effect can change how much (CR 614.1a). A real enchantment (Oracle id
+# b86d3142-568a-4eea-b1ae-5fcfc1453533): "If you would gain life, you gain
+# twice that much life instead." Its controller gains 3 and gets 6; the
+# opponent's gain of 3 is not doubled.
+scenario a-real-enchantment-doubles-only-its-controllers-life-gain
+cites 119.3
+source cr-rule 119.3
+seats 2
+format duel
+tag replacement life oracle
+def "Bright Mirror" oracle b86d3142-568a-4eea-b1ae-5fcfc1453533
+
+[setup]
+card p1 battlefield "Bright Mirror" as @mirror
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op GAIN_LIFE p1 3
+p1 op GAIN_LIFE p2 3
+
+[expect]
+life p1 26
+life p2 23
