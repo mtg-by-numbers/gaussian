@@ -40,6 +40,10 @@ group! {
     /// of the named player, so the other player never pays (wrong, CR
     /// 118.12a).
     PayOtherPlayerIsYou,
+    /// "You may move target [object]. If you do, [effect]" lowers the effect
+    /// beside the optional move and not inside it, so declining the move
+    /// still does the effect (wrong, CR 608.2c, 608.2d; its scenario cites 601.2c).
+    MayMoveEffectAlways,
     /// "The colour of your choice" always takes the first colour, white,
     /// without asking (wrong, CR 608.2d, 105.1).
     ChosenColourIsWhite,
@@ -139,6 +143,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     ],
 ),
 (
+    M::MayMoveEffectAlways,
+    &["601.2c"],
+    &["a-real-may-exile-of-the-target-gains-life-only-if-done"],
+),
+(
     M::ChosenColourIsWhite,
     &["601.2c"],
     &["a-real-spell-grants-protection-from-the-colour-chosen-as-it-resolves"],
@@ -199,6 +208,7 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     (M::PreventAmountDropped, "gx-compile::routine::m1p_dmgrepl"),
     (M::PreventAmountSourceDropped, "gx-compile::routine::m1p_dmgrepl"),
     (M::PayOtherPlayerIsYou, "gx-front::lower::pay"),
+    (M::MayMoveEffectAlways, "gx-front::lower::lanes::m1_movetarget"),
     (M::ChosenColourIsWhite, "gx-compile::routine::choose_among"),
     (M::GrantedProtectionColourless, "gx-compile::layout::keyword"),
     (M::YardAbilityFromHand, "gx-compile::cycling"),
@@ -224,6 +234,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::PreventAmountDropped => "prevent-amount-dropped",
         M::PreventAmountSourceDropped => "prevent-amount-source-dropped",
         M::PayOtherPlayerIsYou => "pay-other-player-is-you",
+        M::MayMoveEffectAlways => "may-move-effect-always",
         M::ChosenColourIsWhite => "chosen-colour-is-white",
         M::GrantedProtectionColourless => "granted-protection-colourless",
         M::YardAbilityFromHand => "yard-ability-from-hand",
