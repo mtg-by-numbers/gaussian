@@ -153,7 +153,7 @@ pub fn fnv64(bytes: &[u8]) -> u64 {
     })
 }
 
-fn var(out: &mut Vec<u8>, mut v: u64) {
+pub(crate) fn var(out: &mut Vec<u8>, mut v: u64) {
     while v >= 0x80 {
         out.push((v as u8) | 0x80);
         v >>= 7;
@@ -161,13 +161,13 @@ fn var(out: &mut Vec<u8>, mut v: u64) {
     out.push(v as u8);
 }
 
-fn text(out: &mut Vec<u8>, s: &str) {
+pub(crate) fn text(out: &mut Vec<u8>, s: &str) {
     var(out, s.len() as u64);
     out.extend_from_slice(s.as_bytes());
 }
 
 /// Appends `body` with its length in front (and its check behind).
-fn framed(out: &mut Vec<u8>, body: &[u8], check: bool) {
+pub(crate) fn framed(out: &mut Vec<u8>, body: &[u8], check: bool) {
     var(out, body.len() as u64);
     out.extend_from_slice(body);
     if check {
@@ -220,24 +220,24 @@ pub fn frame(g: &Game, out: &mut Vec<u8>) {
 }
 
 /// A cursor over bytes; `None` is "ran out or malformed".
-struct Cur<'a> {
-    b: &'a [u8],
-    at: usize,
+pub(crate) struct Cur<'a> {
+    pub(crate) b: &'a [u8],
+    pub(crate) at: usize,
 }
 
 impl<'a> Cur<'a> {
-    fn take(&mut self, n: usize) -> Option<&'a [u8]> {
+    pub(crate) fn take(&mut self, n: usize) -> Option<&'a [u8]> {
         let s = self.b.get(self.at..self.at.checked_add(n)?)?;
         self.at += n;
         Some(s)
     }
-    fn u8(&mut self) -> Option<u8> {
+    pub(crate) fn u8(&mut self) -> Option<u8> {
         self.take(1).map(|s| s[0])
     }
-    fn u64(&mut self) -> Option<u64> {
+    pub(crate) fn u64(&mut self) -> Option<u64> {
         Some(u64::from_le_bytes(self.take(8)?.try_into().ok()?))
     }
-    fn var(&mut self) -> Option<u64> {
+    pub(crate) fn var(&mut self) -> Option<u64> {
         let mut v = 0u64;
         for shift in (0..64).step_by(7) {
             let b = self.u8()?;
@@ -248,14 +248,14 @@ impl<'a> Cur<'a> {
         }
         None
     }
-    fn small<T: TryFrom<u64>>(&mut self) -> Option<T> {
+    pub(crate) fn small<T: TryFrom<u64>>(&mut self) -> Option<T> {
         T::try_from(self.var()?).ok()
     }
-    fn text(&mut self) -> Option<String> {
+    pub(crate) fn text(&mut self) -> Option<String> {
         let n = self.small()?;
         String::from_utf8(self.take(n)?.to_vec()).ok()
     }
-    fn done(&self) -> bool {
+    pub(crate) fn done(&self) -> bool {
         self.at == self.b.len()
     }
 }
