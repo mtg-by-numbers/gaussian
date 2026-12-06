@@ -116,9 +116,12 @@ split build is needed. `standing-driver-test.sh` tests the verb without building
 
 ### The lockstep follower pin
 
-The gaussian-led lockstep follower is pinned to gorge commit `a7efd53d64` (owner decision
-D-GORGE-PIN, 12-06; local branch `xe/r7-division-cap`, not on gorge `origin/main`). It is the
-earlier pin `58ba4a455a` plus one commit: `rules.Config.MaxDivisionOptions`, which `canon.go` sets
+The gaussian-led lockstep follower is pinned to gorge commit `9afe0454f4` (owner decision
+D-GORGE-PIN, 12-06; local branch `xe/r8-defined-player-apnap`, not on gorge `origin/main`). It is
+`a7efd53d64` (local branch `xe/r7-division-cap`) plus one commit: `Defined$ Player` lists the
+players in APNAP order from the active player (CR 101.4, `engine/effects/context.go`), so an
+each-player choice such as a discard is asked active player first, not the ability's controller
+first (#2882). `a7efd53d64` is the earlier pin `58ba4a455a` plus one commit: `rules.Config.MaxDivisionOptions`, which `canon.go` sets
 to `maxDivisionOptions` (1<<20) so gorge asks every combat damage division (CR 510.1c) instead of
 assigning one past its default cap of 128 options. `gorge-side/files/` matches that commit: every
 `cmd/enginebench` and `internal/xcanon` file there is either the pin's own version or a newer one
