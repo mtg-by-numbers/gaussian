@@ -1,7 +1,7 @@
 //! A static of the cards exiled with its source (CR 607.2a, 611.3a, 613.4b,
 //! 613.1d): `LinkedCreatureCard(n)` compiles to the `LINKED_CREATURE_CARD` code
 //! with `n` as its argument, and the two linked changes to parts that name
-//! their link; another scope refuses by name. Invented statics only.
+//! their link; another scope refuses by name.
 
 gx_alloc::install!();
 

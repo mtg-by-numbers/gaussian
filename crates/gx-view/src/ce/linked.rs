@@ -76,25 +76,21 @@ pub(crate) fn entry_holds(f: &Facts<'_>, prog: &dyn Program, src: u32, idx: u8) 
     members(f, src, link).any(|(si, _)| creature_card(f, prog, si))
 }
 
-/// `p` with a linked part resolved against the last card exiled with `src`
+/// `p` with a linked part resolved against the last creature card exiled with `src`
 /// (CR 607.2a, 613.4b, 613.1d): a base power and toughness part becomes that
-/// card's printed size, a type part adds its creature types (at most four, the
-/// cells of a face). `None` when that card is no creature card, so the part
-/// changes nothing. Any other part is returned as it is.
+/// creature card's printed size, a type part adds its creature types (at most
+/// four, the cells of a face). `None` when no linked card is a creature card. Any other part is returned as it is.
 pub(crate) fn part_of(f: &Facts<'_>, prog: &dyn Program, src: u32, p: &Part) -> Option<Part> {
     if p.arg == 0 || !matches!(p.op, Op::SetPt | Op::AddChosenType) {
         return Some(*p);
     }
-    // The engine point reads the first card exiled, not the last.
     let first = gx_state::mutant::on("linked-first-not-last");
     let last = members(f, src, (p.arg >> 8) as u8)
+        .filter(|&(si, _)| creature_card(f, prog, si))
         .reduce(|a, b| if (b.1 > a.1) != first { b } else { a })?;
     let s = f.slots.get(last.0)?;
     let face_id = printed_face(prog, s.card, s.face);
     let face = prog.face(s.card, face_id);
-    if face.types & CREATURE == 0 {
-        return None;
-    }
     match (p.op, p.arg & 0xFF) {
         (Op::SetPt, code::SET_PT) => Some(Part {
             p: face.power,

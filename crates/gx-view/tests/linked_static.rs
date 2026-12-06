@@ -15,9 +15,7 @@ use gx_view::ce::part::{Face, Filter, Op, Part, Program, Static, layer, linked, 
 use gx_view::chars;
 use gx_view::derive::Buffer;
 
-/// The source: a 1/1 with the two linked parts, gated on a linked creature card.
 const WARDEN: u16 = 1;
-/// A 3/4 creature card of creature type 11, a 5/6 of type 12, a noncreature.
 const BEAR: u16 = 2;
 const WURM: u16 = 3;
 const URN: u16 = 4;
@@ -153,7 +151,6 @@ fn a_linked_creature_card_gives_its_size_and_types() {
     let (p, t, subs) = w.read();
     assert_eq!((p, t), (3, 4));
     assert!(subs.contains(&11), "{subs:?}");
-    // The last card exiled is the one that counts, until it leaves.
     w.exile_with(3, WURM);
     let (p, t, subs) = w.read();
     assert_eq!((p, t), (5, 6));
