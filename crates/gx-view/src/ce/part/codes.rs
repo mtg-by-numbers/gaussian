@@ -53,6 +53,9 @@ pub mod layout {
     pub const PREPARE: u8 = 12;
     /// A Room split enchantment (CR 709.5).
     pub const ROOM: u8 = 13;
+    /// A card with bestow (CR 702.103): face 0 the card, face 1 the bestowed
+    /// Aura (702.103b).
+    pub const BESTOW: u8 = 14;
 }
 
 /// The `split` bits of a split card's flags (`Program::split_flags`).
@@ -136,9 +139,10 @@ pub mod static_cond {
     /// header's active seat.
     pub const DURING_YOUR_TURN: u8 = 11;
     /// Applies only while the controller of the static's host (the object its
-    /// source is attached to) is the monarch (CR 726.2, 611.3a): read off the
-    /// host's controller and the monarch designation in each `ce` build, as
-    /// [`SOURCE_UNTAPPED`] reads its facet; with no host it never holds.
+    /// source is attached to) is the monarch (CR 726.2, 611.3a): read off
+    /// the host's controller after layer 2 and the monarch designation inside
+    /// the layer walk (`chars::Walk::host_monarch`, `FULL_WALK`); with no host
+    /// it never holds.
     pub const HOST_CONTROLLER_MONARCH: u8 = 12;
     /// Applies only while the controller of the static's host is not the
     /// monarch (CR 726.2, 726.3, 611.3a): true while nobody is; with no host

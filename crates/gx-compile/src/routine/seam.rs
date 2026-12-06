@@ -29,6 +29,8 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         // CR 508.7, 118.12 (seam M1Z-3): built by M1Z-8 and M1Z-9.
         Effect::ReselectAttack(o) => m1z_8::line(*o, c, t),
         Effect::TapAnyNumber { set, bind } => m1z_9::line(set, *bind, c, t),
+        // SB-CTYPE (CR 608.2d, 205.3m): cards chunk 13.
+        Effect::ChooseCreatureType => super::choose_type::line(t),
         _ => Err("engine:not a planned effect".into()),
     }
 }

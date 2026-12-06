@@ -8,6 +8,9 @@
 //! eight seats, and the header's control bit says exactly "some layer-2
 //! control entry, or some slot away from its base" (`ce::controls`).
 //!
+//! The counted cases at the end remove a counted characteristic-defining static
+//! (CR 604.3, 613.4a): `chars` walks only what the removal reaches.
+//!
 //! A counting program wraps the cards: it counts the slots `ce` asks for
 //! statics (a rebuild visits every slot below the mark, the quiet gate one
 //! per dirty slot) and the layer parts decoded, and `chars`' pull reports
@@ -22,12 +25,12 @@ gx_alloc::install!();
 
 use core::cell::Cell;
 use gx_state::event::emit::{RECORD_WORDS, record_to_words};
-use gx_state::event::{Event, EventKind, SEAT_NONE, emit};
+use gx_state::event::{EmitDerived, Event, EventKind, SEAT_NONE, emit, facet};
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
 use gx_state::store::d06_layers::CeRecord;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, attach, layer};
+use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, attach, layer, zone_bit};
 use gx_view::derive::{self, Buffer, Pull, ViewId};
 
 use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT};
@@ -35,7 +38,9 @@ use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT};
 /// Cards: 1 a 2/2 creature; 6 a 2/2 creature with an anthem (creatures you
 /// control get +1/+1, 613.4c); 8 Equipment (+1/+0 to the equipped
 /// creature); 9 a control Aura (its controller controls the enchanted
-/// creature, 613.1b); 10 a pump Aura (+2/+2 to the enchanted creature).
+/// creature, 613.1b); 10 a pump Aura (+2/+2 to the enchanted creature); 11 a
+/// creature whose size is the number of creatures its controller controls
+/// (type mask, relation 1), a counted CDA that works in every zone (604.3).
 /// Routine 101 is a resolution's control change of its one object; 100 a
 /// resolution pump (611.2).
 struct Prog;
@@ -59,6 +64,12 @@ const PUMP_AURA: [Static; 1] = [Static {
     routine: 10,
     parts: 1,
     zones: 0,
+}];
+
+const COUNTED: [Static; 1] = [Static {
+    routine: 11,
+    parts: 1,
+    zones: zone_bit::ALL,
 }];
 
 const fn part(layer: u8, op: Op, p: i16, t: i16, filter: Filter) -> Part {
@@ -106,6 +117,7 @@ impl Program for Prog {
             8 => &EQUIP,
             9 => &CTL_AURA,
             10 => &PUMP_AURA,
+            11 => &COUNTED,
             _ => &[],
         }
     }
@@ -130,6 +142,11 @@ impl Program for Prog {
                 ..part(layer::L2, Op::Control, 0, 0, Filter::ATTACHED)
             },
             (10, 0) => part(layer::L7C, Op::ModPt, 2, 2, Filter::ATTACHED),
+            (11, 0) => Part {
+                arg: CREATURE as u64 | 1 << 16,
+                cda: true,
+                ..part(layer::L7A, Op::SetPtCount, 1, 1, Filter::SELF)
+            },
             (101, 0) => Part {
                 arg: Part::EFFECT_CONTROLLER,
                 ..part(layer::L2, Op::Control, 0, 0, Filter::SELF)
@@ -217,16 +234,20 @@ macro_rules! walk {
                 emit::<NoJournal, (), St>(g, d, &mut (), ev, p).is_ok()
             }
 
-            fn create(g: &mut St, d: &mut Dv, card: u32, seat: u8) -> Option<u16> {
+            fn create_in(g: &mut St, d: &mut Dv, card: u32, seat: u8, to: u8) -> Option<u16> {
                 let slot = g.alloc_slot()?;
                 let ev = Event::zone_move(
                     0,
                     u32::from(slot),
-                    pack_dest(zone::battlefield(N), Pos::Bottom),
+                    pack_dest(to, Pos::Bottom),
                     Cause::Create,
                 )
                 .with_b(card | u32::from(seat) << 24);
                 em(g, d, &ev, &[]).then_some(slot)
+            }
+
+            fn create(g: &mut St, d: &mut Dv, card: u32, seat: u8) -> Option<u16> {
+                create_in(g, d, card, seat, zone::battlefield(N))
             }
 
             fn obj(g: &St, slot: u16) -> u32 {
@@ -525,6 +546,149 @@ macro_rules! walk {
                         "w9_ce_quiet n={} board={name} refreshes={} chars_visits={} ce_slots={} parts={}",
                         N, v.refreshes, v.chars, v.ce_slots, v.parts
                     );
+                }
+            }
+
+            /// A board for the counted cases: a seat has four 2/2 creatures
+            /// on the battlefield, six library cards and three hand cards.
+            struct Counted {
+                g: Box<St>,
+                d: Box<Dv>,
+                w: Box<Scratch>,
+            }
+
+            impl Counted {
+                fn new() -> Self {
+                    let mut c = Counted {
+                        g: Box::new(St::EMPTY),
+                        d: Box::new(Dv::ZERO),
+                        w: Box::new(Scratch::ZERO),
+                    };
+                    for k in 0..13 * N {
+                        let seat = k % N;
+                        let to = match k / N {
+                            0..=3 => zone::battlefield(N),
+                            4..=9 => zone::library(seat),
+                            _ => zone::hand(seat),
+                        };
+                        c.make(1, seat as u8, to);
+                    }
+                    c
+                }
+
+                fn make(&mut self, card: u32, seat: u8, to: u8) -> u16 {
+                    create_in(&mut self.g, &mut self.d, card, seat, to).expect("a free slot")
+                }
+
+                /// Pulls `ce` and `chars`, checks both against a rebuild from
+                /// zero, and returns the slots `chars` visited.
+                fn settle(&mut self, what: &str) -> u64 {
+                    let p = Counting {
+                        statics: Cell::new(0),
+                        parts: Cell::new(0),
+                    };
+                    let mut v = Visits::default();
+                    let armed = gx_alloc::check::arm();
+                    pull(&self.g, &mut self.d, &p, &mut self.w, &mut v);
+                    assert_eq!(armed.disarm(), 0);
+                    let mut full = Box::new(Dv::ZERO);
+                    derive::pull(&*self.g, &mut *full, &Prog, &mut *self.w, ViewId::Chars)
+                        .expect("full");
+                    assert!(same(&self.d, &full), "{what}: not a rebuild");
+                    v.chars
+                }
+
+                fn power(&self, slot: u16) -> Option<i16> {
+                    gx_view::chars::power(&self.d.view(), usize::from(slot))
+                }
+
+                fn counted_live(&self) -> bool {
+                    gx_view::ce::entries(&self.d.view())
+                        .any(|e| e.flags & gx_view::ce::flag::FULL_WALK != 0)
+                }
+
+                /// A redeal's write (`gx-search::determinise`): a card, dirty.
+                fn redeal(&mut self, slot: u16, card: u16) {
+                    self.g.slots[usize::from(slot)].card = card;
+                    let mut dr = self.d.regions();
+                    dr.set_dirty_slot(usize::from(slot), facet::CHARS_BASE);
+                    dr.bump(facet::CHARS_BASE);
+                }
+
+                fn em(&mut self, ev: Event) {
+                    assert!(em(&mut self.g, &mut self.d, &ev, &[]));
+                }
+            }
+
+            /// (a) The source is in a hidden zone: a redeal gives the counted
+            /// card to another library slot (CR 604.3). The old entry goes
+            /// and a new one comes; `chars` walks the two slots.
+            #[test]
+            fn counted_cda_gone_from_a_library_walks_two_slots() {
+                let mut c = Counted::new();
+                let a = c.make(11, 0, zone::library(0));
+                let b = c.make(1, 0, zone::library(0));
+                c.settle("open");
+                assert_eq!(c.power(a), Some(4));
+                c.redeal(a, 1);
+                c.redeal(b, 11);
+                let walked = c.settle("redeal");
+                assert_eq!((c.power(a), c.power(b)), (Some(2), Some(4)));
+                assert!(c.counted_live());
+                assert!(walked <= 2, "{walked} slots walked, 2 dealt");
+            }
+
+            /// (b) The source is on the battlefield and moves to its owner's
+            /// graveyard, a new object (CR 400.7): its old entry goes, and it
+            /// stops counting itself. `chars` walks that one slot.
+            #[test]
+            fn counted_cda_gone_from_the_battlefield_walks_its_slot() {
+                let mut c = Counted::new();
+                let a = c.make(11, 0, zone::battlefield(N));
+                c.settle("open");
+                assert_eq!(c.power(a), Some(5));
+                let to = pack_dest(zone::graveyard(0), Pos::Top);
+                c.em(Event::zone_move(0, obj(&c.g, a), to, Cause::Effect));
+                let walked = c.settle("dies");
+                assert_eq!(c.power(a), Some(4));
+                assert!(walked <= 1, "{walked} slots walked, 1 moved");
+            }
+
+            /// (c) Another counted static stays live: one of two counted
+            /// creatures phases out, so its static stops (CR 702.26b) and the
+            /// other counts one creature fewer. `chars` walks those two.
+            #[test]
+            fn counted_cda_gone_beside_another_walks_both_sources() {
+                let mut c = Counted::new();
+                let a = c.make(11, 0, zone::battlefield(N));
+                let b = c.make(11, 0, zone::battlefield(N));
+                c.settle("open");
+                assert_eq!((c.power(a), c.power(b)), (Some(6), Some(6)));
+                c.em(Event::new(EventKind::PhaseOut, 0).with_a(obj(&c.g, a)));
+                let walked = c.settle("phases out");
+                assert_eq!(c.power(b), Some(5), "the live count follows");
+                assert!(c.counted_live());
+                assert!(walked <= 2, "{walked} slots walked, 2 counted sources");
+            }
+
+            /// (d) The last counted static goes, so no full-walk entry is
+            /// left: on the battlefield by phasing out, in a library by a
+            /// redeal to a plain card. `chars` walks the one source.
+            #[test]
+            fn last_counted_cda_gone_walks_its_slot() {
+                for hidden in [false, true] {
+                    let mut c = Counted::new();
+                    let to = [zone::battlefield(N), zone::library(0)][usize::from(hidden)];
+                    let a = c.make(11, 0, to);
+                    c.settle("open");
+                    if hidden {
+                        c.redeal(a, 1);
+                    } else {
+                        c.em(Event::new(EventKind::PhaseOut, 0).with_a(obj(&c.g, a)));
+                    }
+                    let walked = c.settle("last");
+                    assert!(!c.counted_live(), "hidden {hidden}");
+                    assert!(walked <= 1, "hidden {hidden}: {walked} slots walked");
                 }
             }
         }

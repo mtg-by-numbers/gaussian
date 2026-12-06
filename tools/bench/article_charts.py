@@ -161,7 +161,6 @@ def build():
         "not built yet ([14](../hld/14-speed-alloc.md#live-fork)). dirac copies one flat state; gorge walks a pointer "
         "graph and allocates.", "",
         "![Copying a mid-game state: dirac's flat state is cheapest, gorge's pointer graph dearest, gaussian between.](img/09-copy.svg)", "",
-        "![A gaussian copy holds more bytes than dirac's flat state and far fewer than gorge allocates.](img/09-bytes.svg)", "",
         "| Engine | What is copied | Callgrind `Ir` | Hardware counter | Allocations |", "|---|---|---:|---:|---:|",
         f"| gaussian | live bytes of store + `derived` ({n(gbytes)} B whole) | {n(cg[('fork', 4)])} | "
         f"{n(pf[('fork', 4)])} | 0 |",
@@ -177,10 +176,6 @@ def build():
          ("hardware counter", {"gaussian": pf[("fork", 4)], "dirac": df["perf"], "gorge": gf["perf"]})],
         ["gaussian", "dirac", "gorge"], log=True,
         note="Callgrind counts every word of a block copy; the hardware counter about once")
-    figs["09-bytes.svg"] = engine_bars(
-        "Bytes one copy of a game holds, four seats", "bytes",
-        [("gaussian", gbytes), ("dirac", df["state_bytes"]),
-         ("gorge", rows[("clone", "gorge")]["bytes"], "allocated by one clone")])
 
     # ---- undo
     sm, sf, fk = cg[("search_mark", 4)], cg[("search_fork", 4)], cg[("fork", 4)]
@@ -275,12 +270,6 @@ def build():
          "gaussian fork": [inst(simrow(sim, "gaussian", "fork", d, "callgrind", "explicit")) for d in depths],
          "dirac fork": [inst(simrow(sim, "dirac", "fork", d, "callgrind")) for d in depths]}, log=True,
         note="measured: the search-sim bench, the same roots and rollouts on both engines")
-    figs["09-depth-perf.svg"] = trend(
-        "One search sim by rollout depth D, hardware counter", "instructions:u per sim", [f"D = {d}" for d in depths],
-        {"gaussian mark": [inst(simrow(sim, "gaussian", "mark", d, "perf", "explicit")) for d in depths],
-         "gaussian fork": [inst(simrow(sim, "gaussian", "fork", d, "perf", "explicit")) for d in depths],
-         "dirac fork": [inst(simrow(sim, "dirac", "fork", d, "perf")) for d in depths]}, log=True,
-        note="measured: the search-sim bench, perf stat instructions:u")
     d8m = simrow(sim, "gaussian", "mark", 8, "callgrind", "explicit")
     blocks["wins"] = [
         "| Use | Wins | Why |", "|---|---|---|",
@@ -356,13 +345,6 @@ def build():
     games = {"gaussian": g_game, "dirac": rd["per_game"], "gorge": rgo["per_game"]}
     figs["09-game.svg"] = engine_bars("One game of real cards, same four decks, four seats", "Callgrind Ir per game",
                                       list(games.items()))
-    figs["09-decisions.svg"] = grouped_bars(
-        "Decisions in that one game", "decisions",
-        [("posed", {"gaussian": posed_gx, "dirac": rde["decisions_per_game"] if rde else None,
-                    "gorge": rgo["decisions_per_game"]}),
-         ("posed with no elision", {"gaussian": posed_gx, "dirac": rd["decisions_per_game"],
-                                    "gorge": rgo["decisions_per_game"]})],
-        ["gaussian", "dirac", "gorge"], log=False)
 
     # ---- budget
     cases = [("gaussian, child by mark", "gaussian", "mark", "explicit", "explicit"),
@@ -466,11 +448,6 @@ def build():
         f"{g_game / rd['per_game']:.1f} times per whole game | search sim; `real_game` |",
         "| behind | few cards: the measured decks avoid what the compiler cannot lower yet | the decks |",
         f"| open | which child is cheaper depends on the counter at D = 0 and 8 | search sim by depth, above |"]
-    figs["09-try.svg"] = grouped_bars(
-        "Try one move and come back, four seats", "Callgrind Ir per action",
-        [("undo (mark, roll back)", {"gaussian": sm}),
-         ("copy (fork, drop)", {"gaussian": sf, "dirac": sd["callgrind"], "gorge": sg["callgrind"]})],
-        ["gaussian", "dirac", "gorge"], log=True, note="dirac with every decision posed")
     foot = manifest.footer(meta(base, ref), "../hld/spec/bench-manifest.json")
     blocks["provenance"] = foot
     # ---- article 11: the per-answer copy against the decision it protects

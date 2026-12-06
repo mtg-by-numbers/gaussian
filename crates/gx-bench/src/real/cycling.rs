@@ -13,6 +13,7 @@ pub struct HandAbilities {
     by_card: Vec<u8>,
     any: bool,
     yard: bool,
+    yard_triggers: bool,
 }
 
 impl HandAbilities {
@@ -26,7 +27,23 @@ impl HandAbilities {
         let yard = rows
             .iter()
             .any(|r| gx_compile::cycling::graveyard_any(&r.abilities));
-        Self { by_card, any, yard }
+        let yard_triggers = rows.iter().any(|r| {
+            r.triggers
+                .iter()
+                .any(|t| t.zone == gx_compile::cycling::GRAVEYARD)
+        });
+        Self {
+            by_card,
+            any,
+            yard,
+            yard_triggers,
+        }
+    }
+
+    /// Whether some card has a trigger its owner's graveyard works
+    /// (`Program::has_graveyard_triggers`, CR 113.6b).
+    pub fn yard_triggers(&self) -> bool {
+        self.yard_triggers
     }
 
     /// Whether some card has one (`Program::has_hand_abilities`).

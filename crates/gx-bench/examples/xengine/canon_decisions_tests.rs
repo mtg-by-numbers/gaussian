@@ -23,7 +23,7 @@ use crate::canon_state::{CountingRng, ProjBuffers, RefTable, SeatDeck, TraceOut,
 use crate::canon_view::{FactsTable, ViewBuffers, ViewError};
 use crate::self_check::{StandInBook, standin_decks};
 
-fn test_session<'a, P: Program>(
+pub(super) fn test_session<'a, P: Program>(
     g: &'a mut St,
     d: &'a mut Dv,
     x: &'a mut Scratch,

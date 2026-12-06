@@ -86,15 +86,60 @@ pub fn row(
     Ok((tok, eff))
 }
 
+/// `c` with each graveyard-scoped triggered ability (CR 113.6b)
+/// unwrapped to its plain trigger, its put of itself under its owner's
+/// control ([`owner_returns`]), and a flag per ability saying which were;
+/// `None` when `c` has none. `crate::layout::compile_with` compiles the
+/// plain card and marks those rows' `zone` [`GRAVEYARD`].
+pub fn yard_triggers(c: &Card) -> Option<(Card, Vec<bool>)> {
+    let yard = |a: &Ability| {
+        matches!(a, Ability::Scoped(x)
+            if x.zone == ScopeZone::Graveyard && matches!(x.ability, Ability::Triggered { .. }))
+    };
+    if !c.abilities.iter().any(yard) {
+        return None;
+    }
+    let flags = c.abilities.iter().map(yard).collect();
+    let mut plain = c.clone();
+    for a in &mut plain.abilities {
+        if yard(a)
+            && let Ability::Scoped(x) = a
+        {
+            let mut inner = x.ability.clone();
+            owner_returns(&mut inner);
+            *a = inner;
+        }
+    }
+    Some((plain, flags))
+}
+
 /// A graveyard ability is activated by the card's owner alone (CR 113.6b,
-/// 404.1, 108.4a, 602.2), so "return this card from your graveyard to the
-/// battlefield" under "your" control is under its owner's: the put of the
-/// source itself names the owner, which the put compiles as one move.
+/// 404.1, 108.4a, 602.2), and a graveyard trigger's controller is the
+/// card's owner too (CR 603.3a, 108.4a), so "return this card from your
+/// graveyard to the battlefield" under "your" control is under its
+/// owner's: the put of the source itself names the owner, which the put
+/// compiles as one move.
 fn owner_returns(a: &mut Ability) {
-    let Ability::Activated { body, .. } = a else {
+    let (Ability::Activated { body, .. } | Ability::Triggered { body, .. }) = a else {
         return;
     };
-    for e in &mut body.effects {
+    owner_puts(&mut body.effects);
+}
+
+/// [`owner_returns`] over `effects`, into the optional and conditional
+/// effects they hold ("you may pay {R}. If you do, return ...").
+fn owner_puts(effects: &mut [Effect]) {
+    for e in effects {
+        match e {
+            Effect::May(x) => owner_puts(x),
+            Effect::If {
+                then, otherwise, ..
+            } => {
+                owner_puts(then);
+                owner_puts(otherwise);
+            }
+            _ => {}
+        }
         if let Effect::Library(l) = e
             && let Library::Put {
                 from: Chosen::Set(ObjSet::One(ObjRef::Source)),

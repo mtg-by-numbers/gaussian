@@ -7,7 +7,7 @@ gx_alloc::install!();
 use gx_ir::card::Layout;
 use gx_view::ce::part::layout;
 
-const ALL_LAYOUTS: [Layout; 14] = [
+const ALL_LAYOUTS: [Layout; 15] = [
     Layout::Normal,
     Layout::Split,
     Layout::Flip,
@@ -22,6 +22,7 @@ const ALL_LAYOUTS: [Layout; 14] = [
     Layout::Station,
     Layout::Prepare,
     Layout::Room,
+    Layout::Bestow,
 ];
 
 /// Exhaustive mapping from `gx_ir::card::Layout` to `gx_view::ce::part::layout`
@@ -42,6 +43,7 @@ const fn program_code(l: Layout) -> u8 {
         Layout::Station => layout::STATION,
         Layout::Prepare => layout::PREPARE,
         Layout::Room => layout::ROOM,
+        Layout::Bestow => layout::BESTOW,
     }
 }
 

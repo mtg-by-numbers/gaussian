@@ -910,7 +910,7 @@ flowchart TD
   N["new list beside the old"] --> D{"compare in walk order"}
   D -->|same entries| K["no flag: chars walks nothing new"]
   D -->|"only statics added or gone"| R["narrow: reach goes to the delta set"]
-  D -->|"a record added, a record or control<br/>or full-walk entry gone, order unclear"| W["wide: chars walks every slot"]
+  D -->|"a record added, a record, control or<br/>non-CDA full-walk entry gone, order unclear"| W["wide: chars walks every slot"]
 ```
 
 A **narrow** diff covers statics that were added, or removed statics (no record) that change
@@ -929,6 +929,11 @@ at every build and preserved by `take_changed`: bit `si` is set when some live
 entry has `scope == NONE` and is not a CDA with source slot `si`. When no
 layer-2 control entry is live, the seed's widening test intersects the dirty
 summary with `REACH_SRC` a 64-bit word at a time instead of scanning every entry.
+
+**A removed counted CDA is narrow.** `narrow_gone` also takes a removed
+characteristic-defining static that carries `full_walk`. It applied to its
+source alone (604.3, 613.3), so the delta set gains that one slot. The seed's
+counted reach walks whatever still counts.
 
 <a id="header-bits"></a>**Header bits.** The `SPECIAL` word (u32 at byte offset
 8 of `ce_orders`) is written at every build, so a refresh tests one word and
@@ -1089,7 +1094,11 @@ within one store.
   slots (`dep::trial::windowed`, #1994: a token army's anthem stalled four-seat
   games), each window's copies tried as one pass would. Layer 1a needs no ordering:
   a copy part reaches only its own object, so its membership never changes.
-  Layer 3 is not built (`ce::part::layer`).
+  Sublayer 1a is built: copy entries sort first, and the walk applies that run in
+  timestamp order before the `layer::WALK` sweep (`chars.rs`, the leading `L1A`
+  loop; `chars/copy.rs`; `ce::part::layer::built` lists `L1A`). Sublayer 1b
+  is not a part entry: face-down profiles are the store's own (11). Layer 3 and the
+  player layer are not built (`ce::part::layer`).
 - **Same-layer static filter dependencies refused (CR 613.8, 613.8a).** Static
   filters that depend on same-layer writes — layer-7 P/T compares (see
   [Static scopes](#static-scopes)) — remain refused at compile time until the

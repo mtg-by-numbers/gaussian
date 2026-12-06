@@ -233,10 +233,8 @@ impl Program for RealBook {
         self.ability_printed(card, i)
     }
     fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
-        let k = (routine < TRIGGERS)
-            .then(|| routine.checked_sub(ABILITIES))
-            .flatten()?;
-        self.ability_row(k / 8, (k % 8) as u8)
+        let (card, i) = trig::printed_ability(routine)?;
+        self.ability_row(card, i)
     }
     fn has_triggers(&self) -> bool {
         self.triggers
@@ -262,13 +260,7 @@ impl Program for RealBook {
         self.class.trigger_min(card, i)
     }
     fn ability_level_req(&self, routine: u16) -> (u8, u8) {
-        let Some(k) = (routine < TRIGGERS)
-            .then(|| routine.checked_sub(ABILITIES))
-            .flatten()
-        else {
-            return (0, 0);
-        };
-        self.class.ability_req(k / 8, (k % 8) as u8)
+        trig::printed_ability(routine).map_or((0, 0), |(c, i)| self.class.ability_req(c, i))
     }
     fn has_sagas(&self) -> bool {
         self.sagas.any()
@@ -296,13 +288,7 @@ impl Program for RealBook {
         self.cases.trigger_gate(card, i)
     }
     fn ability_requires_solved(&self, routine: u16) -> bool {
-        let Some(k) = (routine < TRIGGERS)
-            .then(|| routine.checked_sub(ABILITIES))
-            .flatten()
-        else {
-            return false;
-        };
-        self.cases.ability_solved(k / 8, (k % 8) as u8)
+        trig::printed_ability(routine).is_some_and(|(c, i)| self.cases.ability_solved(c, i))
     }
     fn trigger_solves_by_routine(&self, routine: u16) -> bool {
         let Some(k) = routine.checked_sub(TRIGGERS) else {
@@ -428,6 +414,12 @@ impl Program for RealBook {
     }
     fn has_graveyard_abilities(&self) -> bool {
         self.hand.yard()
+    }
+    fn has_graveyard_triggers(&self) -> bool {
+        self.hand.yard_triggers()
+    }
+    fn trigger_zone(&self, card: u16, f: u8, i: u8) -> u8 {
+        self.trigger_zone_of(self.dfc.row_of(card, f), i)
     }
     fn has_cda(&self) -> bool {
         self.cda.any()

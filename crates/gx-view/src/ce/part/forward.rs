@@ -163,6 +163,12 @@ macro_rules! forward_program {
         fn has_graveyard_abilities(&$s) -> bool {
             $inner.has_graveyard_abilities()
         }
+        fn has_graveyard_triggers(&$s) -> bool {
+            $inner.has_graveyard_triggers()
+        }
+        fn trigger_zone(&$s, card: u16, face: u8, i: u8) -> u8 {
+            $inner.trigger_zone(card, face, i)
+        }
         fn has_cda(&$s) -> bool {
             $inner.has_cda()
         }

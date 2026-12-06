@@ -14,6 +14,10 @@ use super::{
     entry_of, flags, program_entry, put_u16, stack_rows, stub, u16_at, zq_of_row,
 };
 
+/// `Program::trigger_zone` of a trigger that works from its owner's
+/// graveyard (CR 113.6b).
+const GRAVEYARD: u8 = 2;
+
 struct Build<'b> {
     buf: &'b mut [u8],
     lay: Layout,
@@ -21,6 +25,8 @@ struct Build<'b> {
     kinds: u128,
     zq: u16,
     state: u16,
+    /// `Program::has_graveyard_triggers`, read once per build.
+    yard: bool,
 }
 
 impl Build<'_> {
@@ -160,10 +166,36 @@ fn add_stack_rows(
     Ok(())
 }
 
+/// A card in its owner's graveyard lists the triggers that work there (CR
+/// 113.6b), its printed face's, as any graveyard card has (CR 400.7).
+#[inline]
+fn add_yard_rows(
+    b: &mut Build<'_>,
+    prog: &dyn Program,
+    n: usize,
+    (slot, si): (&gx_state::store::d01_store_identity_zones::Slot, usize),
+) -> Result<(), DeriveError> {
+    let z = usize::from(slot.zone);
+    if !b.yard || z >= 3 * n || z % 3 != 2 {
+        return Ok(());
+    }
+    // Engine point (CR 113.6b): a graveyard card lists no trigger.
+    if gx_state::mutant::on("graveyard-trigger-unlisted") {
+        return Ok(());
+    }
+    let src = ObjRef {
+        slot: si as u16,
+        incarnation: slot.incarnation,
+    }
+    .to_u32();
+    let at = (slot.card, slot.face);
+    add_program_triggers(b, prog, (slot.ctl_base, true), at, src, si)
+}
+
 fn add_program_triggers(
     b: &mut Build<'_>,
     prog: &dyn Program,
-    ctl_base: u8,
+    (ctl_base, yard): (u8, bool),
     (card, face): (u16, u8),
     src: u32,
     si: usize,
@@ -171,6 +203,9 @@ fn add_program_triggers(
     if !prog.has_triggers() {
         return Ok(());
     }
+    // CR 113.6b: a trigger works from the battlefield, or from its
+    // owner's graveyard when it says so; each zone lists only its own.
+    let zones = b.yard;
     let level = prog
         .has_class_levels()
         .then(|| gx_state::event::emit::class_level(ctl_base));
@@ -181,6 +216,9 @@ fn add_program_triggers(
         let Some(t) = prog.trigger(card, face, k) else {
             break;
         };
+        if zones && (prog.trigger_zone(card, face, k) == GRAVEYARD) != yard {
+            continue;
+        }
         if level.is_some_and(|l| l < prog.trigger_min_level(card, face, k))
             || solved.is_some_and(|s| {
                 !crate::ce::part::case_gate::active(
@@ -296,6 +334,7 @@ pub(super) fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, D
         kinds: 0,
         zq: 0,
         state: 0,
+        yard: prog.has_graveyard_triggers(),
     };
     let hidden = status::PHASED_OUT | status::FACE_DOWN;
     let ch = &*r.parts.chars;
@@ -310,6 +349,7 @@ pub(super) fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, D
             // CR 603.10e: a spell on the stack lists its own "when this spell is
             // countered" rows, and no other.
             add_stack_rows(&mut b, prog, facts.n, (ch, copies), (slot, si))?;
+            add_yard_rows(&mut b, prog, facts.n, (slot, si))?;
             continue;
         }
         let src = ObjRef {
@@ -351,7 +391,7 @@ pub(super) fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, D
         for (k, def) in stub::defs(card).iter().enumerate() {
             b.add(&entry_of(def, src, k as u16), def.zq, Some(si))?;
         }
-        add_program_triggers(&mut b, prog, slot.ctl_base, (card, face), src, si)?;
+        add_program_triggers(&mut b, prog, (slot.ctl_base, false), (card, face), src, si)?;
     }
     add_delayed(&mut b, facts, prog)?;
     let (kinds, zq, state) = (b.kinds, b.zq, b.state);

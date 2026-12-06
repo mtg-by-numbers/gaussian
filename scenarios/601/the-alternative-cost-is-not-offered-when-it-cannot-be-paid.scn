@@ -1,0 +1,40 @@
+# Four seats. A sorcery costs {R}, or {R} and tapping an untapped land by an
+# alternative cost. Its caster has one land that makes {R}: tapping it for the
+# alternative's cost leaves no {R}, so the printed cost can be paid and the
+# alternative cannot. The total cost is the mana cost or an alternative cost
+# (CR 601.2f), and a cost the caster cannot pay is no choice, so the cast
+# poses no question of which cost: its next decision is to pay the {R}, which
+# the land does (CR 601.2b).
+scenario the-alternative-cost-is-not-offered-when-it-cannot-be-paid
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost alternative
+def "Ember Field" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Dear Rite" sorcery cost {R} alt-tap "land" 1 "{R}"
+
+[setup]
+card p1 battlefield "Ember Field" as @field
+card p1 hand "Dear Rite" as @rite
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite
+
+[expect]
+zone @rite stack
+decision p1 choose
+offered activate @field
+
+[actions]
+p1 activate @field
+
+[expect]
+tapped @field
+pool p1 0

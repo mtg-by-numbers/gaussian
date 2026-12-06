@@ -642,8 +642,8 @@ fn chosen_leg<'a, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 
 /// The cost decision's list: each candidate for the leg in `part`, as
 /// `CHOOSE | slot + 16`, ascending; never the source for a sacrifice it
-/// also pays as "this". A view-pool capacity stall is returned, so `step`
-/// counts it (D5).
+/// also pays as "this"; a power-sum leg's is [`tap::list`] (CR 702.122a). A
+/// view-pool capacity stall is returned, so `step` counts it (D5).
 pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -655,10 +655,13 @@ pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         return Ok(());
     };
     let seat = who(cx, f, ab);
+    if l.kind == leg::TAP_POWER {
+        tap::list(cx, f, &l, seat, sink);
+        return Ok(());
+    }
     each(cx, &l, seat, |si| {
         sink.push(code(class::CHOOSE, u32::from(si) + SLOT_BASE))
     });
-    tap::offer_done(cx, f, &l, sink);
     Ok(())
 }
 
@@ -687,7 +690,7 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return Err(StepError::OutOfRange);
     }
     if tap::taps(l.kind) {
-        return tap::pick(cx, f, si, &l, part);
+        return tap::pick(cx, f, (si, seat), &l, part);
     }
     let inc = cx.g.regions().slots.get(si).map_or(0, |s| s.incarnation);
     let o = ObjRef {

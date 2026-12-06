@@ -46,6 +46,8 @@ pub struct OracleBook {
     /// The deck check's facts of each def, from the compiled card (CR 903.4),
     /// computed while the wrong compile (if any) is on.
     facts: Vec<DeckFacts>,
+    /// The subtype id of each subtype name the defs use ([`subtype_ids`]).
+    subtypes: BTreeMap<String, u16>,
 }
 
 impl OracleBook {
@@ -104,17 +106,24 @@ impl Prog {
         }
     }
 
-    /// The id of a subtype a scenario names (a real table has none by name).
+    /// The id of a subtype a scenario names.
     pub fn subtype_id(&self, name: &str) -> Option<u16> {
         match self {
             Prog::Scen(p) => p.subtype_id(name),
-            Prog::Real(_) => None,
+            Prog::Real(b) => b.subtypes.get(name).copied(),
         }
     }
 
     /// The name of subtype `id`, if the scenario numbered one.
     pub fn subtype_name(&self, id: u16) -> Option<&str> {
-        self.scenario().and_then(|p| p.subtype_name(id))
+        match self {
+            Prog::Scen(p) => p.subtype_name(id),
+            Prog::Real(b) => b
+                .subtypes
+                .iter()
+                .find(|&(_, &i)| i == id)
+                .map(|(n, _)| n.as_str()),
+        }
     }
 
     /// The card id of the token face def `name` is (a real table has none).
@@ -254,8 +263,22 @@ pub(super) fn build(
             book,
             names,
             rows: rows as u16,
+            subtypes: subtype_ids(&refs),
         })
     })
+}
+
+/// The subtype id of each subtype name `cards` use, as the real program numbers
+/// them: `RealBook::of` compiles the cards first into a fresh table that
+/// numbers names on first use, so compiling them again into a fresh table
+/// gives every name they use the same id (CR 205.3m: a scenario names a
+/// creature type by its word).
+fn subtype_ids(cards: &[&Lowered]) -> BTreeMap<String, u16> {
+    let st = gx_compile::filter::Subtypes::default();
+    match gx_bench::real::case::compile_all(cards, &st) {
+        Ok(_) => st.names().into_iter().collect(),
+        Err(_) => BTreeMap::new(),
+    }
 }
 
 /// The deck check's facts of def `i`: identity, produced colours and land

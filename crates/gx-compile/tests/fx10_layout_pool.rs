@@ -15,11 +15,18 @@ use gx_ir::card::Card;
 use gx_ir::filter::CardType;
 use gx_ir::keyword::Keyword;
 
+/// Whether `a` is a triggered ability scoped to its owner's graveyard (CR
+/// 113.6b): it compiles to a trigger row, not an ability row.
+fn yard_trigger(a: &Ability) -> bool {
+    matches!(a, Ability::Scoped(x) if matches!(x.ability, Ability::Triggered { .. }))
+}
+
 /// How many ability rows `a` compiles to, and whether it is a keyword that
 /// adds one (equip, fortify), or a scoped ability, which carries its wrapped
 /// activated ability's tables.
 fn rows_of(a: &Ability) -> usize {
     match a {
+        a if yard_trigger(a) => 0,
         Ability::Keyword(Keyword::Equip(_) | Keyword::Fortify(_) | Keyword::Unearth(_))
         | Ability::Scoped(_) => 1,
         Ability::Activated { cost, limits, body } => {
@@ -44,7 +51,7 @@ fn expected(c: &Card, st: &Subtypes) -> Vec<(String, String)> {
                 format!("{:?}", t.next().expect("a token table")),
                 format!("{:?}", e.next().expect("an effect table")),
             ),
-            Ability::Scoped(x) => {
+            Ability::Scoped(x) if !yard_trigger(a) => {
                 let face = Card {
                     abilities: vec![x.ability.clone()],
                     ..Card::default()

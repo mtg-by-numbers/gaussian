@@ -51,6 +51,7 @@ use crate::target;
 
 pub(crate) mod battle;
 pub(crate) mod begin_cast;
+mod bestow;
 pub(crate) mod fused;
 mod levels;
 mod linked;
@@ -60,7 +61,7 @@ use levels::{apply_case_solve, apply_class_level};
 pub use tail::has_tail;
 use tail::init_tail;
 
-const OBJ: usize = offset_of!(FrameResolve, obj);
+pub(super) const OBJ: usize = offset_of!(FrameResolve, obj);
 const CTL: usize = offset_of!(FrameResolve, ctl);
 const FLAGS: usize = offset_of!(FrameResolve, flags);
 const REGS: usize = offset_of!(FrameResolve, regs);
@@ -381,7 +382,9 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // not, goes to its owner's graveyard (REVIEW-main-c078104 F1). One whose
     // "up to" targets were all left unchosen has none, and resolves (601.2c).
     if n > 0 && live == 0 && (chosen > 0 || cast::candidates::upto::mask_of(cx, o.slot) == 0) {
-        return finish(cx, f, o, n, true).map(Some);
+        // CR 702.103e: a bestowed Aura spell resolves as a creature spell.
+        let removed = !bestow::ended(cx, o, si)?;
+        return finish(cx, f, o, n, removed).map(Some);
     }
     Ok(None)
 }
@@ -643,7 +646,7 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         super::step::stage(cx, 0, ev)?;
         let mut staged = 1;
         if let Some(h) = host {
-            super::step::stage(cx, staged, entering_attach(o, h))?;
+            super::step::stage(cx, staged, bestow::entering_attach(o, h))?;
             staged += 1;
         }
         if let Some(p) = protector {
@@ -659,21 +662,6 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     done(cx)
-}
-
-/// CR 608.3c, 603.6a: an Aura spell becomes attached to its target as it
-/// enters, so `Attach` rides in the entering `ZoneMove`'s batch, right
-/// after it, naming the object the move makes (the slot's next
-/// incarnation, 400.7). Triggers collected after the batch see it attached,
-/// and a batch that waits on a replacement choice keeps the `Attach` with
-/// it (REVIEW-main-f7b03ba F5). A move a replacement sent elsewhere drops
-/// the row (`replace`: the Aura attaches to nothing).
-fn entering_attach(o: ObjRef, host: u32) -> Event {
-    let me = ObjRef {
-        slot: o.slot,
-        incarnation: zone::next_incarnation(o.incarnation),
-    };
-    Event::new(K::Attach, 0).with_a(me.to_u32()).with_b(host)
 }
 
 /// Where a resolved spell goes (CR 608.2n, 608.3): a permanent spell (one

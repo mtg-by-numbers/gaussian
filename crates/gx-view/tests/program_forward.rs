@@ -381,6 +381,12 @@ impl Program for NonDefault {
     fn has_graveyard_abilities(&self) -> bool {
         true
     }
+    fn has_graveyard_triggers(&self) -> bool {
+        true
+    }
+    fn trigger_zone(&self, _: u16, _: u8, _: u8) -> u8 {
+        2
+    }
     fn has_cda(&self) -> bool {
         true
     }
@@ -570,6 +576,8 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert!(p.has_hand_abilities());
     assert_eq!(p.hand_abilities(1, 0), 0b11);
     assert!(p.has_graveyard_abilities());
+    assert!(p.has_graveyard_triggers());
+    assert_eq!(p.trigger_zone(1, 0, 0), 2);
     assert!(p.has_cda());
     assert!(p.has_casting());
     assert!(p.has_suspend());

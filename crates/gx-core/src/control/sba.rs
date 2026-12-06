@@ -47,6 +47,7 @@ use gx_state::store::d09_sba::SbaFrame;
 use gx_view::derive::{Buffer, ViewId};
 use gx_view::sba_cand::{self, OBJ_BUILT, OBJ_CHECKS, SEAT_CHECKS, SeatCheck, obj};
 
+mod bestow;
 mod board;
 mod protector;
 mod resumed;

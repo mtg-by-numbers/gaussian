@@ -132,11 +132,31 @@ whole filter. That would move the 16 lowering refusals into compile and the engi
 of this is on main at `4a4f0f51b`: the record is 240 B and the strings above are what
 runs.
 
+## 6. After the record: scopes and sets
+
+**Static scope.** A static ability's filter is tested in the layer walk, not by the target
+check. `chars/scope.rs` runs five cheap tests first (the source only, the attached object,
+card types, the controller relation, "other"). A scope that needs more (a subtype, a colour, a
+keyword, a negation, counters) also carries a compiled program filter, tested against the entry
+the walk holds. With no filtered static in the game the walk never asks the program for a
+filter, so a slot pays nothing for it.
+
+**Sets and counts.** An `ObjSet` is what an effect or a number ranges over: one object, a zone
+with a filter, the objects of the triggering event, or a union of those. `ObjectSet` lowers in
+`lower/filter.rs` (`set`): a `Zone` node becomes `ObjSet::Zone` with the kind and the filter
+joined by `AllOf`. A count of objects is `Value::Count` over a set. A union of sets counts as
+a sum only when every arm names a different zone, so no object is counted twice; any other
+union refuses as `shape:count union`.
+
+Counters now lower too. The bare `ObjectFilter::Counters` refusal above is the node with no
+lane for its shape; a named counter with a comparison is lowered by a lane before the common
+arms run.
+
 ## Coming next
 
-Not covered here, because it was not checked in time: how the lowered filter reaches a
-static ability's scope (the five cheap pre-tests in the layer walk), the lowering of
-`ObjectSet` and `Count` values beyond the filter, and the parser's own filter grammar.
+Not covered here: the parser's own filter grammar. The release is read as JSON and its grammar
+is not in this repository, so this page starts from the tree it prints. The planned changes
+above (subtype pool, computed operands) are still not on main.
 
 <details>
 <summary>Full numbers: the running example, field by field</summary>

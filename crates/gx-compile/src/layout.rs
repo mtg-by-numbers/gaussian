@@ -144,6 +144,9 @@ pub struct TriggerRow {
     /// How long its chosen modes are not offered again
     /// (`gx_prog::spell::mode_history`; CR 700.2b, 603.3c).
     pub mode_history: u8,
+    /// The zone it works from: 0, the battlefield, for every trigger but a
+    /// graveyard-scoped one, [`crate::cycling::GRAVEYARD`] (CR 113.6b).
+    pub zone: u8,
 }
 
 impl Default for TriggerRow {
@@ -166,6 +169,7 @@ impl Default for TriggerRow {
             mode_targets: Vec::new(),
             up_to: 0,
             mode_history: 0,
+            zone: 0,
         }
     }
 }
@@ -288,6 +292,8 @@ pub struct Row {
     /// Its madness cost (CR 702.35a; [`crate::cycling::madness`],
     /// `Program::madness_cost`); `None` without madness.
     pub madness: Option<Pips>,
+    /// Its bestow cost (CR 702.103a; [`crate::bestow`]).
+    pub bestow: Option<crate::bestow::Bestow>,
 }
 
 pub(crate) fn pips(m: &gx_ir::cost::ManaCost) -> Pips {
@@ -381,6 +387,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         mode_targets,
         up_to: upto::mask(&body.targets),
         mode_history,
+        zone: 0,
     })
 }
 
@@ -480,6 +487,32 @@ pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
 /// lengths of `row.statics`, `row.triggers`, `row.abilities` before that
 /// ability ran.
 pub(crate) fn compile_with(
+    c: &Card,
+    st: &Subtypes,
+    on_ability: &mut impl FnMut(usize, usize, usize, usize, &Row),
+) -> Result<Row, Refusal> {
+    // CR 113.6b: a graveyard trigger compiles as its plain trigger,
+    // and its rows are then marked with the zone they work from.
+    if let Some((plain, yard)) = crate::cycling::yard_triggers(c) {
+        let mut at = Vec::new();
+        let mut row = compile_rows(&plain, st, &mut |idx, s0, t0, a0, r: &Row| {
+            if yard.get(idx).copied().unwrap_or(false) {
+                at.extend(t0..r.triggers.len());
+            }
+            on_ability(idx, s0, t0, a0, r);
+        })?;
+        for i in at {
+            if let Some(t) = row.triggers.get_mut(i) {
+                t.zone = crate::cycling::GRAVEYARD;
+            }
+        }
+        return Ok(row);
+    }
+    compile_rows(c, st, on_ability)
+}
+
+/// [`compile_with`] of a card with no graveyard-scoped trigger.
+fn compile_rows(
     c: &Card,
     st: &Subtypes,
     on_ability: &mut impl FnMut(usize, usize, usize, usize, &Row),

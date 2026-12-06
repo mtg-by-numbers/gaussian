@@ -113,9 +113,17 @@ fn reach_of(r: &Refresh<'_, '_, '_>, e: &CeEntry, sets: &mut Sets) {
 /// Whether a removed entry's change stays inside its reach: a static that
 /// neither changes control (every "you control" filter reads it, 613.1b),
 /// removes abilities (613.1f), copies, nor needs a full walk.
+///
+/// A full-walk entry that is characteristic-defining is narrow all the same.
+/// It applied to its own source and nothing else (CR 604.3, 613.3), so its
+/// going changes that one slot, which [`reach_of`] puts in the delta set.
+/// The count it read is dropped with it. Whatever still counts is a full-walk
+/// entry of the new list: the header bit is rebuilt from that list, and the
+/// seed then walks every counting source and its members (CR 613.4a,
+/// `chars::seed::counted_reach`). With none left, nothing reads a count.
 fn narrow_gone(r: &Refresh<'_, '_, '_>, e: &CeEntry) -> bool {
     e.record == NO_RECORD
-        && e.flags & flag::FULL_WALK == 0
+        && (e.flags & flag::FULL_WALK == 0 || e.flags & flag::CDA != 0)
         && super::part_of(r.prog, e.routine, e.part)
             .is_some_and(|p| !matches!(p.op, Op::Control | Op::RemoveAll | Op::Copy))
 }

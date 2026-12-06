@@ -43,6 +43,11 @@ pub(crate) fn options_of(prog: &dyn Program, s: &Slot, n: usize) -> [Option<(u8,
     } else {
         0
     };
+    // CR 118.9a, 702.103a: a cast during a resolution is not offered bestowed
+    // (hold brief RS-702-103-followups).
+    if lay == layout::BESTOW {
+        return [Some((s.face, cast_as::NORMAL)), None, None];
+    }
     let at = zone::kind(s.zone, n);
     match cast::face_options(lay, flags, at == ZoneKind::Graveyard) {
         [Some((0, cast_as::NORMAL)), None, None] => [Some((s.face, cast_as::NORMAL)), None, None],

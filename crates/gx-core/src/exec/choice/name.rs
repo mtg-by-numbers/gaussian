@@ -4,9 +4,9 @@
 //! Design: [04-control-stack.md](../../../../../docs/hld/04-control-stack.md).
 //!
 //! `CHOOSE_VALUE dst, #0, seat` zeroes `dst` and stops the run with
-//! [`ExecError::Choose`] of kind [`kind::NAME`] at the op after it. Only
-//! choice kind `#0` (a card name) is built here; any other Choice immediate is
-//! [`ExecError::Operand`]. Inside an open batch it refuses with
+//! [`ExecError::Choose`] of kind [`kind::NAME`] at the op after it. Choice
+//! kinds `#0` (a card name) and `#1` (a creature type) are built here; any
+//! other Choice immediate below `OPTION_BASE` is [`ExecError::Operand`]. Inside an open batch it refuses with
 //! [`ExecError::BatchNested`] (D4). A dead seat register skips cleanly with
 //! `dst = 0` (CR 608.2b).
 //!
@@ -14,6 +14,12 @@
 //! `kind::NAME` `Choose` frame whose answer (`choosable_names()[idx]`) is
 //! delivered into `dst`; with zero choosable names no frame is pushed and
 //! `dst` stays 0 (CR 101.3).
+//!
+//! `CHOOSE_VALUE dst, #CHOICE_TYPE, seat` (`gx_prog::op::CHOICE_TYPE`) is a
+//! creature type chosen as the spell or ability resolves (CR 608.2d,
+//! 205.3m): the same suspension with a `kind::TYPE` frame, whose answer
+//! `choose::chosen` delivers into `dst` and onto the resolving object as its
+//! chosen type (CR 607.2).
 
 use gx_prog::op::{Arg, Instr};
 use gx_state::event::EmitStore;
@@ -48,9 +54,13 @@ impl Exec<'_> {
         let Arg::Reg(reg) = a else {
             return Err(ExecError::Operand { pc, op });
         };
-        if b != Arg::Imm(CHOICE_NAME) {
-            return Err(ExecError::Operand { pc, op });
-        }
+        // CR 608.2d, 205.3m: a creature type, delivered by the entry-choice
+        // family into `reg` and onto the resolving object (`choose::chosen`).
+        let kind = match b {
+            Arg::Imm(CHOICE_NAME) => kind::NAME,
+            Arg::Imm(gx_prog::op::CHOICE_TYPE) => kind::TYPE,
+            _ => return Err(ExecError::Operand { pc, op }),
+        };
         // A suspension inside an open batch would split it (D4).
         if self.open {
             return Err(ExecError::BatchNested(pc));
@@ -64,7 +74,7 @@ impl Exec<'_> {
         self.set(a, 0);
         Err(ExecError::Choose {
             pc: pc.wrapping_add(1),
-            kind: kind::NAME,
+            kind,
             seat,
             min: 1,
             max: 1,
@@ -97,7 +107,13 @@ pub(super) fn name_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         return Err(exec_error(e, last));
     };
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
-    if crate::control::choose::name::total(cx.env.derive.prog) == 0 {
+    // CR 101.3: nothing to choose among poses nothing and `reg` stays 0.
+    let none = if kind == crate::control::choose::kind::TYPE {
+        !crate::control::choose::any_candidate(cx.env.derive.prog, crate::chosen::CHOSEN_TYPE_LINK)
+    } else {
+        crate::control::choose::name::total(cx.env.derive.prog) == 0
+    };
+    if none {
         return Ok(Flow::Continue);
     }
     let spec = crate::control::choose::Spec {

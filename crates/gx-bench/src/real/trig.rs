@@ -2,11 +2,28 @@
 //! as `Program` serves them: a row's trigger, and the intervening "if" of
 //! one routine; and which activated abilities a face prints.
 
-use super::{RealBook, TRIGGERS};
+use super::{ABILITIES, RealBook, TRIGGERS};
 use gx_core::trigger::keyword::ENGINE_BASE;
 use gx_prog::spell::{Ability, Spell, Trigger};
 
+/// The card id and ability index of printed activated-ability routine
+/// `routine`, or `None` for another routine (`Program::ability_by_routine`).
+pub(super) fn printed_ability(routine: u16) -> Option<(u16, u8)> {
+    let k = (routine < TRIGGERS)
+        .then(|| routine.checked_sub(ABILITIES))
+        .flatten()?;
+    Some((k / 8, (k % 8) as u8))
+}
+
 impl RealBook {
+    /// The zone printed trigger `i` of card row `card` works from
+    /// (`Program::trigger_zone`; CR 113.6b): 0, or 2 for a graveyard.
+    pub(super) fn trigger_zone_of(&self, card: u16, i: u8) -> u8 {
+        self.row(card)
+            .and_then(|r| r.triggers.get(usize::from(i)))
+            .map_or(0, |t| t.zone)
+    }
+
     /// The card's own printed trigger `i` (`Program::trigger`): a granted row
     /// (CR 113.10) is the engine's by routine only.
     pub(super) fn trigger_printed(&self, card: u16, i: u8) -> Option<Trigger<'_>> {

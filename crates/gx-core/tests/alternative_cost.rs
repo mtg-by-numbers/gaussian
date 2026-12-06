@@ -351,20 +351,18 @@ fn the_alternative_cost_pays_w_and_taps_four() {
     );
 }
 
-/// CR 118.6, 601.2h: two candidates cannot pay four taps, so the cast is
-/// abandoned: the card returns to hand, nothing is tapped and no mana is
-/// spent (the undo mark rolls back).
+/// CR 601.2b, 601.2f, 118.6: two candidates cannot pay four taps, so the
+/// alternative is not offered: the cast poses no question of which cost and
+/// takes the printed one (before #2364 the question was posed and the cast
+/// abandoned once the alternative was chosen).
 #[test]
-fn an_unpayable_alternative_tap_abandons_the_cast() {
+fn an_unpayable_alternative_tap_is_not_offered() {
     let (mut w, slot, bears) = ready(2);
     let d = w.until_cast();
-    let before = w.pool_units(0);
-    // Stage COSTS finds two candidates for four picks and rolls back before
-    // posing any pick (CR 118.6).
-    let p = w.cast_alternative(&d, hand_code(slot), 0);
-    let p = w.stall(p);
+    let i = w.index_of(&d, hand_code(slot)).expect("listed");
+    let p = decision(w.apply(&d, i));
+    assert_ne!(p.kind, DecisionKind::Choose, "no question of which cost");
     assert_eq!(p.kind, DecisionKind::Priority);
-    assert_eq!(w.zone_of(slot), zone::hand(0), "back in hand");
-    assert_eq!(w.pool_units(0), before, "no mana spent");
+    assert_eq!(w.zone_of(slot), zone::stack(4), "cast at its printed cost");
     assert_eq!(bears.iter().filter(|&&o| w.tapped(o)).count(), 0);
 }

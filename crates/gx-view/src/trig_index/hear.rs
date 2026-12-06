@@ -37,12 +37,24 @@ where
         f.slots.get(si).is_some_and(|s| {
             (s.zone == bf && (copies || has_defs(prog, (s.card, s.face))))
                 || (s.zone == st && stack_source(prog, s))
+                || (s.zone < bf && s.zone % 3 == 2 && yard_source(prog, s))
         })
     });
     // Defer `read` (layout validation) until the index is actually usable.
     (new == Some(false))
         .then(|| read(&*d).ok().map(|r| r.kinds()))
         .flatten()
+}
+
+/// Whether graveyard slot `s` may list a trigger that works there (CR
+/// 113.6b): a card newly put into a graveyard is a new source.
+#[cold]
+#[inline(never)]
+fn yard_source(prog: &dyn Program, s: &gx_state::store::d01_store_identity_zones::Slot) -> bool {
+    prog.has_graveyard_triggers()
+        && (0..gx_prog::spell::MAX_TRIGGERS)
+            .map_while(|k| prog.trigger(s.card, s.face, k).map(|_| k))
+            .any(|k| prog.trigger_zone(s.card, s.face, k) == 2)
 }
 
 /// Whether stack slot `s` may list a row of its own (CR 113.6c, 603.10e): a

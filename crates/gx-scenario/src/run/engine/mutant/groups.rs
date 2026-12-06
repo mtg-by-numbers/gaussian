@@ -205,4 +205,5 @@ groups! {
     rules_r5::RulesR5 + HOMES + SCOPED + POINTS,
     rules_r7::RulesR7 + HOMES + SCOPED + POINTS,
     eng_locked::EngLocked + HOMES + SCOPED + POINTS,
+    eng_ctype::EngCtype + HOMES + SCOPED + POINTS,
 }

@@ -223,11 +223,9 @@ impl Exec<'_> {
             x: self.ctx.slots.get(Ctx::X as usize).copied().unwrap_or(0) as i16,
             ..FilterCx::default()
         };
-        // CR 607.2: the ability's source's own choice, read only for an atom
-        // that asks for it.
-        if f.reads_chosen() {
-            crate::chosen::fill_cx(g, &mut cx);
-        }
+        // CR 607.2, 608.2d: the choice made as it resolves, else the ability's
+        // source's own, read only for an atom that asks for it.
+        crate::chosen::fill_resolving(g, f, &mut cx, self.stack_obj);
         // CR 608.2h: the values the routine computed before this op.
         crate::filter_cx::regs::fill(&mut cx, f, &self.regs.r, self.regs.dead);
         let mut c =

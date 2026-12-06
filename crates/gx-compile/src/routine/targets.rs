@@ -716,6 +716,7 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             | Effect::MayCastThisTurn(_)
             | Effect::CreateShield(_)
             | Effect::PlayHidden { .. }
+            | Effect::ChooseCreatureType
             | Effect::Reflexive { .. }
             | Effect::ReturnAfter { .. }
             | Effect::BecomeMonarch(_)

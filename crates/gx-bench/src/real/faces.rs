@@ -10,7 +10,8 @@
 //! id moves. A Prototype card (CR 719.1) has one such face: face 1 is its own
 //! row with the prototype's mana cost, mana value, colours, power and toughness
 //! (`Row::proto`, CR 719.2, 719.3) and every other characteristic and ability
-//! kept (CR 719.3b). A face's row is read through its row id ([`Faces::row_of`]); its
+//! kept (CR 719.3b). A card with bestow has one too: face 1 is the bestowed
+//! Aura (`gx_compile::bestow::face`, CR 702.103b). A face's row is read through its row id ([`Faces::row_of`]); its
 //! routines are named by that id like any row's (D-1459-29). Such a face's name
 //! id is its own row id, distinct from every card's and token's, while
 //! `Program::name_count` stays the number of cards.
@@ -39,12 +40,13 @@ fn has_extra_faces(l: &Lowered) -> bool {
 }
 
 /// How many faces past face 0 the program serves for `l`: its other faces, or
-/// the prototyped face of a Prototype card (CR 719.1).
+/// the prototyped face of a Prototype card (CR 719.1), or the bestowed face of
+/// a card with bestow (CR 702.103b).
 fn extra_faces(l: &Lowered) -> usize {
     if has_extra_faces(l) {
         l.faces.len()
     } else {
-        usize::from(l.layout == Layout::Prototype)
+        usize::from(matches!(l.layout, Layout::Prototype | Layout::Bestow))
     }
 }
 
@@ -74,6 +76,10 @@ pub fn compile(cards: &[&Lowered], rows: &mut [Row], st: &Subtypes) -> Result<Ve
         if !has_extra_faces(l) {
             if l.layout == Layout::Prototype {
                 let face = prototyped(row).ok_or("engine:prototype face")?;
+                backs.push(face);
+            }
+            if l.layout == Layout::Bestow {
+                let face = gx_compile::bestow::face(row, st)?.ok_or("engine:bestow face")?;
                 backs.push(face);
             }
             continue;

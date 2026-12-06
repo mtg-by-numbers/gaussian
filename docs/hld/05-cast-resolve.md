@@ -616,6 +616,16 @@ objects chosen in bits 4 to 7). Pay life checks the total first (119.4);
 "sacrifice this" moves the source at once (701.21a); a chosen sacrifice or
 discard poses one `Choose` decision of the activator per object, listing
 candidates as slot + 16 ascending, and pays each answer through `act`.
+A leg that taps creatures for their total power (crew, saddle: CR 702.122a,
+702.171a) poses one `Choose` per creature and keeps a signed running total
+(CR 107.1b); it lists a creature only while the total stays reachable after
+it (the running total, that creature's power and every other candidate's
+positive power sum to N or more), offers `DONE` once the total is reached,
+accepts only a listed pick, and ends paid when the total is reached and
+nothing listed is left (`activate::costs::tap`; "Dead ends" above). A
+creature whose negative power would leave every completion short is
+therefore never tapped, where it once was listed, failed the leg and rolled
+the activation back to a decision posed over the same store.
 Listing an ability with legs checks that they can be paid together
 (602.2b, 118.3), not one at a time: the life legs sum against the life
 total (119.4); a source sacrificed as "this" is no candidate for any other
@@ -1321,8 +1331,11 @@ codes, with a count per segment, and is read in their place:
   compiled out of the listing for such a program: the listing is chosen once
   per call by the program's `has_casting` fact (`list_help::list_other`), and
   its per-card test (`cast::castable`) takes a `CASTING` parameter, so a program
-  with records lists through its own copy that reads them. Either answers the
-  same.
+  with records lists through its own copy that reads them. In that copy the
+  choice is made again per card: a face with no casting records (one read of
+  the program's `casting` rows for the face) takes the lean test, so a real
+  deck's hand pays the record tests only for the faces that have records.
+  Either answers the same.
 
 ```mermaid
 stateDiagram-v2

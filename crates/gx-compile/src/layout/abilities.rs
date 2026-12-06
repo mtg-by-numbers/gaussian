@@ -65,6 +65,7 @@ pub(super) fn ability_row(
                 gx_ir::effect::Effect::May(_)
                     | gx_ir::effect::Effect::ChooseOne(_)
                     | gx_ir::effect::Effect::ChooseAmong(_)
+                    | gx_ir::effect::Effect::ChooseCreatureType
             )
         })
     {
