@@ -1,0 +1,191 @@
+//! `gx-train fit [settings] --out NET FILE...`: fits `mlp/1` to the
+//! `gxtrain/1` files given, exports it as a `gxnet/2` file and prints the
+//! run header (the corpus, its key and digests, the settings, the level and
+//! threads), each epoch's training and held-out losses, the weight digest
+//! and the file's FNV-1a 64, and the held-out agreement report
+//! (`gx_train::fit`). `gx-train gxnet kit NET` is the `gxnet` command with
+//! `mlp/1` registered: it loads a fitted net and checks its `GOLD`. The
+//! level is `GX_SIMD`'s (`Level::from_env`); neither it nor `--threads`
+//! changes a weight.
+
+gx_alloc::install!();
+
+use gx_encode::Registry;
+use gx_infer::file::Archs;
+use gx_infer::mlp::MlpArch;
+use gx_simd::Level;
+use gx_train::corpus;
+use gx_train::fit::{self, Data, Settings, Value};
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+const USAGE: &str = "\
+usage: gx-train fit --out NET [settings] FILE.gxtrain...
+       gx-train gxnet inspect|kit NET   (the gxnet command, mlp/1 registered)
+  --out NET          the gxnet/2 file written
+  --name NAME        the net's name (the file's stem)
+  --cache DIR        the dense corpus cache (target/gx-train/cache)
+  --no-cache         read cold, write no cache
+  --seed N           initial weights and shuffle (1)
+  --epochs N         passes over the training samples (8)
+  --float-epochs N   the first N train the float pass, the rest the integer net (4)
+  --batch N          samples a step (256)
+  --lr X             Adam's learning rate (0.001)
+  --holdout F        the fraction of games held out (0.1)
+  --value T          outcome | root | mix:W, the value target (outcome)
+  --agree N          held-out samples the report reads (1000)
+  --threads N        threads a step runs on (the machine's, at most 16)";
+
+/// A run's arguments.
+struct Args {
+    s: Settings,
+    out: PathBuf,
+    name: Option<String>,
+    cache: Option<PathBuf>,
+    files: Vec<PathBuf>,
+}
+
+fn num<T: core::str::FromStr>(flag: &str, v: &str) -> Result<T, String> {
+    v.parse().map_err(|_| format!("{flag}: not a number: {v}"))
+}
+
+fn parse(args: &[String]) -> Result<Args, String> {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(16));
+    let mut a = Args {
+        s: Settings {
+            threads,
+            ..Settings::default()
+        },
+        out: PathBuf::new(),
+        name: None,
+        cache: Some(PathBuf::from("target/gx-train/cache")),
+        files: Vec::new(),
+    };
+    let mut it = args.iter();
+    while let Some(f) = it.next() {
+        if !f.starts_with("--") {
+            a.files.push(PathBuf::from(f));
+            continue;
+        }
+        if f == "--no-cache" {
+            a.cache = None;
+            continue;
+        }
+        let v = it.next().ok_or_else(|| format!("{f}: needs a value"))?;
+        let s = &mut a.s;
+        match f.as_str() {
+            "--out" => a.out = PathBuf::from(v),
+            "--name" => a.name = Some(v.clone()),
+            "--cache" => a.cache = Some(PathBuf::from(v)),
+            "--seed" => s.seed = num(f, v)?,
+            "--epochs" => s.epochs = num(f, v)?,
+            "--float-epochs" => s.float_epochs = num(f, v)?,
+            "--batch" => s.batch = num(f, v)?,
+            "--lr" => s.lr = num(f, v)?,
+            "--holdout" => s.holdout = num(f, v)?,
+            "--agree" => s.agree = num(f, v)?,
+            "--threads" => s.threads = num(f, v)?,
+            "--value" => s.value = Value::parse(v).ok_or(format!("--value: {v}"))?,
+            _ => return Err(format!("unknown flag {f}")),
+        }
+    }
+    if a.out.as_os_str().is_empty() || a.files.is_empty() {
+        return Err("--out NET and at least one corpus file".to_owned());
+    }
+    Ok(a)
+}
+
+fn run(a: &Args) -> Result<(), String> {
+    let lv = Level::from_env().map_err(|e| format!("GX_SIMD: {e:?}"))?;
+    let c = corpus::load(&a.files, a.cache.as_deref()).map_err(|e| e.to_string())?;
+    let s = &a.s;
+    let d = Data::new(&c, s).map_err(|e| format!("a record: {e}"))?;
+    println!(
+        "gx-train fit: {} files, corpus key {:#018x} ({}), {} samples: train {}, held out {}; seats {}",
+        a.files.len(),
+        c.key,
+        if c.cached { "cached" } else { "cold" },
+        c.records.len(),
+        d.train.len(),
+        d.held.len(),
+        c.seats
+    );
+    for (p, dg) in a.files.iter().zip(&c.digests) {
+        println!("  corpus {} {dg:#018x}", p.display());
+    }
+    println!(
+        "  seed {}, epochs {} ({} float), batch {}, lr {}, holdout {}, value {}, agree {}; level {}, threads {}; init {:#018x}",
+        s.seed,
+        s.epochs,
+        s.float_epochs.min(s.epochs),
+        s.batch,
+        s.lr,
+        s.holdout,
+        s.value,
+        s.agree,
+        lv.name(),
+        s.threads,
+        gx_train::param::Params::init(s.seed).digest()
+    );
+    let mut each = |e: &fit::Epoch| {
+        println!(
+            "epoch {:>3} {}: train value {:.4} policy {:.4} | held out value {:.4} policy {:.4}",
+            e.epoch,
+            if e.quant { "quant" } else { "float" },
+            e.train.value,
+            e.train.policy,
+            e.held.value,
+            e.held.policy
+        );
+    };
+    let p = fit::fit(lv, s, &d, &mut each).map_err(|e| e.to_string())?;
+    let name = a.name.clone().unwrap_or_else(|| {
+        let stem = a.out.file_stem().map(|s| s.to_string_lossy());
+        stem.map_or_else(|| "net".to_owned(), |s| s.into_owned())
+    });
+    let r = fit::report(lv, s, &c, &d, &p, &name).map_err(|e| e.to_string())?;
+    std::fs::write(&a.out, &r.file).map_err(|e| format!("{}: {e}", a.out.display()))?;
+    println!(
+        "weights {:#018x}, file {} {:#018x} ({} bytes)",
+        p.digest(),
+        a.out.display(),
+        gx_infer::file::fnv(&r.file),
+        r.file.len()
+    );
+    println!("held out, integer pass: {}", r.integer);
+    println!("held out, float pass:   {}", r.float);
+    println!(
+        "held out, net policy argmax is the search's most visited: {}/{}",
+        r.top1.0, r.top1.1
+    );
+    Ok(())
+}
+
+/// The `gxnet` command (`gx_infer::tool`) with `mlp/1` registered at the
+/// level: its `kit` loads a fitted net and checks it against its `GOLD`.
+fn gxnet(argv: &[String]) -> Result<(), String> {
+    let lv = Level::from_env().map_err(|e| format!("GX_SIMD: {e:?}"))?;
+    let mut archs = Archs::builtin();
+    archs
+        .register(Box::new(MlpArch { level: lv }))
+        .map_err(|_| "mlp/1 registered twice".to_owned())?;
+    let out = gx_infer::tool::run(argv, &Registry::builtin(), &archs)?;
+    println!("{}", out.trim_end());
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let done = match args.split_first() {
+        Some((cmd, rest)) if cmd == "fit" => parse(rest).and_then(|a| run(&a)),
+        Some((cmd, rest)) if cmd == "gxnet" => gxnet(rest),
+        _ => Err(USAGE.to_owned()),
+    };
+    match done {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("gx-train: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}

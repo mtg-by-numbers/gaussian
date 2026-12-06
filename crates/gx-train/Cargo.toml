@@ -16,8 +16,7 @@ gx-encode = { path = "../gx-encode" }
 gx-infer = { path = "../gx-infer" }
 # Every float sum through the f32 kernels' one canonical order.
 gx-simd = { path = "../gx-simd" }
-
-[dev-dependencies]
+# The checking allocator the binary installs: export takes the kit's goldens.
 gx-alloc = { path = "../gx-alloc" }
 
 [lints]

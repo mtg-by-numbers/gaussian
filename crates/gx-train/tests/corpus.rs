@@ -1,16 +1,24 @@
 //! The corpus: `gxtrain/1` files read cold and from the dense cache give the
 //! same records, each one's observation the one recorded; a cache that is
 //! corrupt is rebuilt; a torn file, another encoder or schema hash, and a
-//! file of other seats are refused by name.
+//! file of other seats are refused by name. A fit gives one weight digest
+//! cold or cached, at threads 1, 3 and 8 and at every level (`GX_SIMD=scalar`
+//! is `Level::SCALAR`); its export loads and passes the kit; the held-out
+//! split goes by game, the shuffle by seed and epoch, and each target is its
+//! record's.
 
 gx_alloc::install!();
 
 use gx_encode::rows::{ROWS_2, SEAT2_W};
+use gx_infer::kit;
 use gx_infer::kit::{Owned, fixed};
 use gx_infer::mlp::ENCODER;
 use gx_log::game::End;
 use gx_log::train::{self as rec, Cand, Decision, Ending, Header, Refused, Shape, Writer};
-use gx_train::corpus::{self, Why};
+use gx_simd::Level;
+use gx_train::corpus::{self, Corpus, Why};
+use gx_train::export;
+use gx_train::fit::{self, Data, Epoch, Settings, Value};
 use std::path::PathBuf;
 
 const POT: u64 = 65_536;
@@ -210,4 +218,138 @@ fn a_torn_or_foreign_file_is_refused_by_name() {
     assert_eq!(e.why, Why::Mixed("seats"));
     let e = corpus::load(&[dir.join("absent.gxtrain")], None).expect_err("no file");
     assert!(matches!(e.why, Why::Io(_)), "{e}");
+}
+
+/// A small fit's settings: two epochs, the second through the integer net.
+fn small() -> Settings {
+    Settings {
+        epochs: 2,
+        float_epochs: 1,
+        batch: 8,
+        lr: 3e-3,
+        holdout: 0.2,
+        ..Settings::default()
+    }
+}
+
+/// The weights' digest of `small()` over `c` at `lv` on `threads` threads,
+/// and each epoch's report.
+fn digest(lv: Level, c: &Corpus, threads: usize) -> (u64, Vec<Epoch>) {
+    let s = Settings { threads, ..small() };
+    let d = Data::new(c, &s).expect("inputs");
+    let mut epochs = Vec::new();
+    let p = fit::fit(lv, &s, &d, &mut |e| epochs.push(*e)).expect("a fit");
+    (p.digest(), epochs)
+}
+
+/// The fixture corpus's weights under `small()`: a change is a change of
+/// the corpus reading, the targets, the split, the shuffle or the trainer.
+const FIT: u64 = 0x6bdc_5637_5edf_f190;
+
+#[test]
+fn a_fit_gives_one_digest_cold_or_cached_at_threads_1_3_8_and_every_level() {
+    let dir = scratch("fit");
+    let (paths, _) = corpus_files(&dir);
+    let cache = dir.join("cache");
+    let cold = corpus::load(&paths, Some(&cache)).expect("cold");
+    let warm = corpus::load(&paths, Some(&cache)).expect("cached");
+    assert!(!cold.cached && warm.cached);
+    let want = digest(Level::SCALAR, &cold, 1);
+    println!("digest {:#018x} epochs {:?}", want.0, want.1);
+    assert_eq!(want.0, FIT, "the pinned fit digest: {:#018x}", want.0);
+    assert_eq!(want.1.len(), 2);
+    assert!(!want.1[0].quant && want.1[1].quant);
+    assert_eq!(digest(Level::SCALAR, &warm, 1), want, "cached");
+    for threads in [3, 8] {
+        assert_eq!(
+            digest(Level::SCALAR, &warm, threads),
+            want,
+            "threads {threads}"
+        );
+    }
+    for lv in Level::detect().available() {
+        assert_eq!(digest(lv, &cold, 3), want, "{}", lv.name());
+    }
+
+    // The export loads, passes the kit, and the integer pass is the net to
+    // softmax_q16's table.
+    let s = small();
+    let d = Data::new(&warm, &s).expect("inputs");
+    let p = fit::fit(Level::SCALAR, &s, &d, &mut |_| {}).expect("a fit");
+    let r = fit::report(Level::detect(), &s, &warm, &d, &p, "fixture").expect("a report");
+    let m = export::load(&r.file, Level::detect()).expect("loads");
+    kit::check(m.as_ref(), &ROWS_2, &[]).expect("the kit");
+    assert_eq!(r.integer.observations as usize, d.held.len());
+    assert!(
+        r.integer.share_max < 256.0,
+        "only softmax_q16's table: {}",
+        r.integer
+    );
+    assert_eq!(r.integer.argmax_same, r.integer.decisions, "{}", r.integer);
+    assert!(r.top1.1 > 0 && r.top1.0 <= r.top1.1);
+}
+
+#[test]
+fn the_split_shuffle_and_targets_are_fixed_by_the_records() {
+    let held = (0..10_000u64)
+        .filter(|&g| fit::held_out(g, (g % 4) as u8, 0.1))
+        .count();
+    assert!((900..1_100).contains(&held), "{held} of 10000 held out");
+    assert!((0..100).all(|g| !fit::held_out(g, 0, 0.0) && fit::held_out(g, 0, 1.0)));
+    let side: Vec<bool> = (0..100).map(|g| fit::held_out(g, 1, 0.3)).collect();
+    assert_eq!(
+        side,
+        (0..100)
+            .map(|g| fit::held_out(g, 1, 0.3))
+            .collect::<Vec<_>>()
+    );
+
+    let mut a: Vec<usize> = (0..50).collect();
+    let mut b = a.clone();
+    fit::shuffle(&mut a, 7, 3);
+    fit::shuffle(&mut b, 7, 3);
+    assert_eq!(a, b);
+    let mut sorted = a.clone();
+    sorted.sort_unstable();
+    assert_eq!(sorted, (0..50).collect::<Vec<_>>(), "a permutation");
+    fit::shuffle(&mut b, 7, 4);
+    assert_ne!(a, b, "another epoch, another order");
+
+    let dir = scratch("targets");
+    let (paths, _) = corpus_files(&dir);
+    let c = corpus::load(&paths, None).expect("a corpus");
+    let s = Settings {
+        holdout: 0.5,
+        ..Settings::default()
+    };
+    let d = Data::new(&c, &s).expect("inputs");
+    for (i, r) in c.records.iter().enumerate() {
+        let on = d.held.contains(&i);
+        assert_eq!(on, fit::held_out(r.seed, r.rotation, 0.5), "by game");
+        let x = &d.inputs[i];
+        // The fixture's winner is the deciding seat: relative row 0.
+        assert_eq!(d.value[i][0], 1.0);
+        let total: u32 = r.visits.iter().sum();
+        let p: Vec<f32> = r
+            .visits
+            .iter()
+            .map(|&v| (f64::from(v) / f64::from(total)) as f32)
+            .collect();
+        assert_eq!(d.policy[i], p);
+        let (root, _) = fit::targets(r, x, 4, Value::Root);
+        let at = |row: usize| (usize::from(r.seat) + row) % 4;
+        // The fixture's even seeds list two seat rows: the target covers them.
+        let sum: i64 = (0..x.seats).map(|row| r.root[at(row)]).sum();
+        let want: Vec<f32> = (0..x.seats)
+            .map(|row| (r.root[at(row)] as f64 / sum as f64) as f32)
+            .collect();
+        assert_eq!(root, want);
+        let (mix, _) = fit::targets(r, x, 4, Value::Mix(0.5));
+        let s: f32 = mix.iter().sum();
+        assert!((s - 1.0).abs() < 1e-6 && mix[0] > 0.5, "{mix:?}");
+    }
+    assert_eq!(d.train.len() + d.held.len(), c.records.len());
+    assert_eq!(Value::parse("mix:0.25"), Some(Value::Mix(0.25)));
+    assert_eq!(Value::parse("mix:2"), None);
+    assert_eq!(Value::parse("outcome"), Some(Value::Outcome));
 }

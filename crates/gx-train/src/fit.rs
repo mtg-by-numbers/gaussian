@@ -1,0 +1,391 @@
+//! The fit: a corpus's records split by game, each sample's targets, a
+//! seeded shuffle each epoch, float epochs then quantisation-aware ones,
+//! and the export with its held-out report.
+//!
+//! Design: the nets plan's trainer section ("`gx-train fit`: one commit,
+//! corpus and seed give one weight digest"); module map row `gx-train` in
+//! [00-overview](../../../docs/hld/00-overview.md#module-map).
+//!
+//! **One digest.** Every choice here is a function of the corpus and
+//! [`Settings`] alone: the split hashes each game's seed and rotation, the
+//! shuffle is a splitmix64 stream from the seed and the epoch, the weights
+//! start at `Params::init(seed)`, and every step is `batch::step`, the same
+//! bits at any thread count and level. Neither the threads nor the level is
+//! a setting that can change a weight.
+//!
+//! **Targets.** A sample's input is its record's observation through
+//! `Input::new`, the only entry point. Its policy target is each option's
+//! share of the root visits (none when nothing was visited). Its value target
+//! is a share per seat row, read from the absolute seat the row's relative
+//! seat names, by [`Value`]: `outcome` (the default), the game's final shares;
+//! `root`, the search's root value per seat (negative parts as 0); or a mix.
+//! Each is normalised to sum to 1 over the rows; a sample with nothing to
+//! normalise (a stalled game's zero shares) trains no value head. The first
+//! net stands as a leaf where a longer walk would stand (article 34 section
+//! 1); a target labelled by a deeper search a fixed horizon on is later work.
+
+use crate::batch::{self, Sample};
+use crate::corpus::{Corpus, Record};
+use crate::export::{self, Agreement};
+use crate::input::Input;
+use crate::net::{Config, Loss, Target};
+use crate::optim::Adam;
+use crate::param::Params;
+use crate::quant::Quant;
+use crate::{Error, finite};
+use gx_infer::kit::Owned;
+use gx_infer::{Out, Scratch};
+use gx_simd::Level;
+
+/// What the value head is trained toward.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Value {
+    /// The game's final shares.
+    Outcome,
+    /// The search's root value per seat.
+    Root,
+    /// `w` of the final shares and `1 - w` of the root value; one alone
+    /// where the other has nothing to normalise.
+    Mix(f32),
+}
+
+impl Value {
+    /// `outcome`, `root` or `mix:W` (`W` in `0..=1`).
+    pub fn parse(s: &str) -> Option<Value> {
+        match s {
+            "outcome" => Some(Value::Outcome),
+            "root" => Some(Value::Root),
+            _ => {
+                let w: f32 = s.strip_prefix("mix:")?.parse().ok()?;
+                (0.0..=1.0).contains(&w).then_some(Value::Mix(w))
+            }
+        }
+    }
+}
+
+impl core::fmt::Display for Value {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Value::Outcome => write!(f, "outcome"),
+            Value::Root => write!(f, "root"),
+            Value::Mix(w) => write!(f, "mix:{w}"),
+        }
+    }
+}
+
+/// Every rule number of a fit.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Settings {
+    /// The initial weights' and the shuffle's seed.
+    pub seed: u64,
+    /// Passes over the training samples.
+    pub epochs: u32,
+    /// The first epochs train the float pass; the rest train through the
+    /// integer net (`Config::quant`), the net that is exported.
+    pub float_epochs: u32,
+    /// Samples a step; the last step of an epoch takes what is left.
+    pub batch: usize,
+    /// Adam's learning rate.
+    pub lr: f32,
+    /// The fraction of games held out (by seed and rotation), never trained.
+    pub holdout: f64,
+    /// Threads a step's shards run on: changes the time, never a weight.
+    pub threads: usize,
+    /// The value target.
+    pub value: Value,
+    /// The net's shifts and the losses' weights (`quant` is the schedule's).
+    pub net: Config,
+    /// Held-out samples the post-fit report reads, at most.
+    pub agree: usize,
+}
+
+impl Default for Settings {
+    /// Seed 1; 8 epochs, the first 4 float; 256 samples a step; Adam at
+    /// 1e-3; a tenth of the games held out; one thread; the outcome target;
+    /// `Config::default()`; 1,000 held-out samples reported.
+    fn default() -> Settings {
+        Settings {
+            seed: 1,
+            epochs: 8,
+            float_epochs: 4,
+            batch: 256,
+            lr: 1e-3,
+            holdout: 0.1,
+            threads: 1,
+            value: Value::Outcome,
+            net: Config::default(),
+            agree: 1_000,
+        }
+    }
+}
+
+/// The next splitmix64 draw.
+fn splitmix(x: &mut u64) -> u64 {
+    *x = x.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    let mut z = *x;
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^ (z >> 31)
+}
+
+/// Whether the game of `seed` and `rotation` is held out at `fraction`: a
+/// hash of the game alone, so a sample's side never depends on the files'
+/// order or the fit's seed.
+pub fn held_out(seed: u64, rotation: u8, fraction: f64) -> bool {
+    let mut x = seed ^ (u64::from(rotation) << 56) ^ 0x6865_6c64_6f75_7421;
+    let u = (splitmix(&mut x) >> 11) as f64 / (1u64 << 53) as f64;
+    u < fraction
+}
+
+/// `order` shuffled for `epoch` (Fisher-Yates over a splitmix64 stream from
+/// `seed` and `epoch`, each draw scaled to its range by a 128-bit product).
+pub fn shuffle(order: &mut [usize], seed: u64, epoch: u32) {
+    let mut x = seed ^ u64::from(epoch).wrapping_mul(0xd1b5_4a32_d192_ed03);
+    for i in (1..order.len()).rev() {
+        let j = ((u128::from(splitmix(&mut x)) * (i as u128 + 1)) >> 64) as usize;
+        order.swap(i, j);
+    }
+}
+
+/// `v` over its sum, rounded once to `f32`; none when the sum is not
+/// positive.
+fn norm(v: &[f64]) -> Option<Vec<f32>> {
+    let sum: f64 = v.iter().sum();
+    (sum > 0.0).then(|| v.iter().map(|x| (x / sum) as f32).collect())
+}
+
+/// `r`'s value and policy targets over `x`'s seat and option rows (module
+/// doc), `seats` seats a game.
+pub fn targets(r: &Record, x: &Input, seats: usize, value: Value) -> (Vec<f32>, Vec<f32>) {
+    let rows = |abs: &dyn Fn(usize) -> f64| -> Option<Vec<f32>> {
+        let at = |row: usize| (usize::from(r.seat) + x.ids[row].unwrap_or(row)) % seats.max(1);
+        norm(&(0..x.seats).map(|row| abs(at(row))).collect::<Vec<_>>())
+    };
+    let outcome = || rows(&|s| r.shares.get(s).map_or(0.0, |&v| v as f64));
+    let root = || rows(&|s| r.root.get(s).map_or(0.0, |&v| v.max(0) as f64));
+    let v = match value {
+        Value::Outcome => outcome(),
+        Value::Root => root(),
+        Value::Mix(w) => match (outcome(), root()) {
+            (Some(o), Some(q)) => {
+                let w = f64::from(w);
+                let mix = |(a, b): (&f32, &f32)| f64::from(*a) * w + f64::from(*b) * (1.0 - w);
+                norm(&o.iter().zip(&q).map(mix).collect::<Vec<_>>())
+            }
+            (o, q) => o.or(q),
+        },
+    };
+    let visits: Vec<f64> = r.visits.iter().map(|&v| f64::from(v)).collect();
+    (v.unwrap_or_default(), norm(&visits).unwrap_or_default())
+}
+
+/// A corpus made ready: each record's input and targets, and its side.
+#[derive(Clone, Debug)]
+pub struct Data {
+    /// Each record's input.
+    pub inputs: Vec<Input>,
+    /// Each record's value target (empty: none).
+    pub value: Vec<Vec<f32>>,
+    /// Each record's policy target (empty: none).
+    pub policy: Vec<Vec<f32>>,
+    /// Indexes of the training records, in corpus order.
+    pub train: Vec<usize>,
+    /// Indexes of the held-out records, in corpus order.
+    pub held: Vec<usize>,
+}
+
+impl Data {
+    /// `c`'s records through the front end, under `s`; the first record the
+    /// front end refuses is refused.
+    pub fn new(c: &Corpus, s: &Settings) -> Result<Data, Error> {
+        let seats = usize::from(c.seats);
+        let mut d = Data {
+            inputs: Vec::with_capacity(c.records.len()),
+            value: Vec::with_capacity(c.records.len()),
+            policy: Vec::with_capacity(c.records.len()),
+            train: Vec::new(),
+            held: Vec::new(),
+        };
+        for (i, r) in c.records.iter().enumerate() {
+            let x = Input::new(&r.obs().obs(), seats)?;
+            let (v, p) = targets(r, &x, seats, s.value);
+            d.inputs.push(x);
+            d.value.push(v);
+            d.policy.push(p);
+            if held_out(r.seed, r.rotation, s.holdout) {
+                d.held.push(i);
+            } else {
+                d.train.push(i);
+            }
+        }
+        Ok(d)
+    }
+
+    fn sample(&self, i: usize) -> Sample<'_> {
+        Sample {
+            input: &self.inputs[i],
+            target: Target {
+                value: &self.value[i],
+                policy: &self.policy[i],
+            },
+        }
+    }
+}
+
+/// Mean losses over samples, in `f64` (a report, never a weight).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Mean {
+    /// The value loss.
+    pub value: f64,
+    /// The policy loss.
+    pub policy: f64,
+}
+
+impl Mean {
+    fn add(&mut self, l: Loss, n: usize) {
+        self.value += f64::from(l.value) * n as f64;
+        self.policy += f64::from(l.policy) * n as f64;
+    }
+
+    fn over(self, n: usize) -> Mean {
+        let n = n.max(1) as f64;
+        Mean {
+            value: self.value / n,
+            policy: self.policy / n,
+        }
+    }
+}
+
+/// One epoch's report.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Epoch {
+    /// From 1.
+    pub epoch: u32,
+    /// Whether it trained through the integer net.
+    pub quant: bool,
+    /// The training steps' mean losses, each before its step.
+    pub train: Mean,
+    /// The held-out mean losses after the epoch.
+    pub held: Mean,
+}
+
+/// The mean losses of `idx`'s samples under `p`, in steps of `s.batch`.
+fn losses(
+    lv: Level,
+    c: &Config,
+    s: &Settings,
+    p: &Params,
+    d: &Data,
+    idx: &[usize],
+) -> Result<Mean, Error> {
+    let mut m = Mean::default();
+    for chunk in idx.chunks(s.batch.max(1)) {
+        let b: Vec<Sample<'_>> = chunk.iter().map(|&i| d.sample(i)).collect();
+        m.add(batch::grad(lv, c, p, &b, s.threads)?.0, b.len());
+    }
+    Ok(m.over(idx.len()))
+}
+
+/// Fits `d` under `s` at level `lv`, calling `each` after every epoch:
+/// the weights. A step that is refused (a loss that is not finite) ends the
+/// fit with its error.
+pub fn fit(
+    lv: Level,
+    s: &Settings,
+    d: &Data,
+    each: &mut dyn FnMut(&Epoch),
+) -> Result<Params, Error> {
+    if d.train.is_empty() {
+        return Err(Error::Input("no training samples (every game held out?)"));
+    }
+    let mut p = Params::init(s.seed);
+    let mut opt = Adam::new(s.lr);
+    let mut order = d.train.clone();
+    for e in 0..s.epochs {
+        let c = Config {
+            quant: e >= s.float_epochs,
+            ..s.net
+        };
+        shuffle(&mut order, s.seed, e);
+        let mut train = Mean::default();
+        for chunk in order.chunks(s.batch.max(1)) {
+            let b: Vec<Sample<'_>> = chunk.iter().map(|&i| d.sample(i)).collect();
+            train.add(
+                batch::step(lv, &c, &mut p, &b, s.threads, &mut opt)?,
+                b.len(),
+            );
+        }
+        each(&Epoch {
+            epoch: e + 1,
+            quant: c.quant,
+            train: train.over(order.len()),
+            held: losses(lv, &c, s, &p, d, &d.held)?,
+        });
+    }
+    Ok(p)
+}
+
+/// The post-fit report over the held-out samples.
+#[derive(Clone, Debug)]
+pub struct Report {
+    /// The exported `gxnet/2` file.
+    pub file: Vec<u8>,
+    /// The integer pass against the loaded net.
+    pub integer: Agreement,
+    /// The float pass against the loaded net.
+    pub float: Agreement,
+    /// Held-out decisions whose net policy argmax is the search's most
+    /// visited option, and decisions compared.
+    pub top1: (u32, u32),
+}
+
+/// The index of the first largest value.
+fn first_max<T: PartialOrd + Copy>(x: &[T]) -> usize {
+    (0..x.len()).fold(0, |b, i| if x[i] > x[b] { i } else { b })
+}
+
+/// `p` exported as `name` (`export::export`, through the integer net) and
+/// loaded back, and its agreement and policy argmax over at most `s.agree`
+/// of `c`'s held-out records.
+pub fn report(
+    lv: Level,
+    s: &Settings,
+    c: &Corpus,
+    d: &Data,
+    p: &Params,
+    name: &str,
+) -> Result<Report, Error> {
+    let cq = Config {
+        quant: true,
+        ..s.net
+    };
+    let file = export::export(&Quant::new(p)?, &cq, name, c.seats)?;
+    let m = export::load(&file, lv)?;
+    let held = &d.held[..d.held.len().min(s.agree)];
+    let owned: Vec<Owned> = held.iter().map(|&i| c.records[i].obs()).collect();
+    let xs: Vec<_> = owned.iter().map(Owned::obs).collect();
+    let integer = export::agreement(lv, &cq, p, true, m.as_ref(), &xs)?;
+    let float = export::agreement(lv, &cq, p, false, m.as_ref(), &xs)?;
+    let info = m.info();
+    let pol = info.offset(1);
+    let (mut sc, mut cells) = (Scratch::new(info), vec![0; info.out_cells()]);
+    let mut top1 = (0, 0);
+    for (x, &i) in xs.iter().zip(held) {
+        let n = usize::from(x.n);
+        let visits = &c.records[i].visits;
+        if n < 2 || visits.iter().all(|&v| v == 0) {
+            continue;
+        }
+        m.eval(x, info.all(), &mut sc, &mut Out { cells: &mut cells })
+            .map_err(|_| Error::Input("the integer net refused an observation"))?;
+        top1.1 += 1;
+        top1.0 += u32::from(first_max(&cells[pol..pol + n]) == first_max(visits));
+    }
+    finite("weights", &p.data)?;
+    Ok(Report {
+        file,
+        integer,
+        float,
+        top1,
+    })
+}
