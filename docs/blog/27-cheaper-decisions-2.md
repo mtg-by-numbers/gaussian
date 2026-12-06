@@ -130,7 +130,7 @@ measured search games. In 16 games there were 21.3 million pulls and 1.47 millio
 ### A second copy answers early, and a listing per casting flag (#2535, #2547, #2554)
 
 Issue [#2523](https://github.com/mtg-by-numbers/gaussian/issues/2523) came from the gate's
-baseline: `legal@8` +6.4% and `transition@8` +2.8% between `448e20c08` and `ea42fb18f`. A bisect
+baseline: `legal@8` +6.4% and `transition@8` +2.8% between `448e20c08` and `ea42fb18f` (measured at `ea42fb18f`). A bisect
 found four casting-rule merges: #2462 +59, #2469 +60, #2431 +2 and #2481 +26 on `legal@8`.
 None runs new work on the bench program, which has no casting records; the cost was code in the
 cast listing's per-card prologue, about 8 instructions for each card in hand per merge.
