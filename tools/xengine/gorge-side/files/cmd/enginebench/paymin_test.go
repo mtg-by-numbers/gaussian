@@ -162,3 +162,27 @@ func TestPayMinProbesEachColourOption(t *testing.T) {
 		t.Fatalf("[expect] the plan to take the Prism's blue option alone, got steps=%+v ok=%v", steps, ok)
 	}
 }
+
+// TestPayMinPlanSacrificeSourceLast pins grain rule 2's sacrifice clause: a
+// source whose mana ability sacrifices it (a Treasure-like token) is a
+// candidate only when no set without one pays, so a creature that pays alone
+// is taken before it although rule (a) prefers non-creatures (CR 605.1a,
+// 601.2g).
+func TestPayMinPlanSacrificeSourceLast(t *testing.T) {
+	c, _ := newTestCanonGame(4)
+	green := [6]int64{0, 0, 0, 0, 1, 0}
+	cands := []payCand{
+		{idx: 0, ref: 1, obj: 1, sym: "G", prod: green, sac: true},
+		{idx: 1, ref: 2, obj: 2, sym: "G", prod: green, creature: true},
+	}
+	one := decision.PaymentCost{Mana: decision.ManaAmount{0, 0, 0, 0, 1, 0}}
+	steps, ok := c.payMinPlan(cands, one, [6]int64{})
+	if !ok || len(steps) != 1 || steps[0].ref != 2 {
+		t.Fatalf("payMinPlan = %+v (ok=%v), want the creature (ref 2) before the sacrifice source", steps, ok)
+	}
+	two := decision.PaymentCost{Mana: decision.ManaAmount{0, 0, 0, 0, 2, 0}}
+	steps, ok = c.payMinPlan(cands, two, [6]int64{})
+	if !ok || len(steps) != 2 {
+		t.Fatalf("payMinPlan for two pips = %+v (ok=%v), want both sources once none pays without the sacrifice", steps, ok)
+	}
+}

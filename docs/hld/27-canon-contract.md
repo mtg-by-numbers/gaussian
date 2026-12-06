@@ -33,7 +33,7 @@ Every difference a parity run finds gets exactly one of three classes before any
 A difference is a question shape only when the decode back to the engine's own answer is a bijection: every canonical option answers exactly one native option, and no option is invented or dropped. Anything that adds, drops or answers an option is a capability gap or a rules disagreement.
 
 <details>
-<summary>Full numbers: how the classes landed in the 12-05 and 12-06 runs, 7 rows</summary>
+<summary>Full numbers: how the classes landed in the 12-05 and 12-06 runs, 11 rows</summary>
 
 | Finding | Class | Fix |
 |---|---|---|
@@ -44,6 +44,10 @@ A difference is a question shape only when the decode back to the engine's own a
 | A kicked cast: gaussian asks after the cast, gorge lists it as a cast | question shape | `CAST` with `FLAG_KICKED` beside the plain `CAST` (#2583) |
 | The gorge follower never offers a kicked cast | capability gap | the follower plans the kicked cast; gated off until then (gap G4) |
 | An additional cost with an unaffordable branch; a target-dependent cost reduction | rules disagreement (open) | per card, CR 601.2b, 601.2f; corroborate before either engine changes (#2567) |
+| A land or rock that adds one mana of the colour it chose: gaussian's canonical plan never took it, so it paid with a higher-keyed source | capability gap | the gaussian adapter reads the chosen colour into the candidate (`canon_mana_chosen.rs`, CR 607.2, 106.1) |
+| A `{T}`, sacrifice-this source: the follower took it before a creature that pays alone | capability gap | the follower's plan admits such a source only in a second pass, as grain rule 2 says (`paymin.go`, CR 605.1a, 601.2g) |
+| A land that adds one of two colours, floated for a shape or flash-for-a-surcharge cast: the follower's probe saw no mana (gorge asks the colour after the activation), so it skipped the land | capability gap | the follower probes each colour of that ask and answers it with the planned colour, unposed (`canon_floatpick.go`, grain rule 1) |
+| Several attackers dividing combat damage: the follower posed them in gorge's queue order | capability gap | the follower looks ahead on a clone and poses the divisions in ascending attacker ref, as canon.rs says (`canon_divorder.go`, CR 510.1) |
 
 </details>
 
@@ -190,7 +194,7 @@ Otherwise the first difference has one class: `start`, `sequence`, `options`, `p
 A gap is a known difference this contract does not settle yet. Each has a name, a class and the change that closes it; closing one is a contract change (next section).
 
 <details>
-<summary>Full numbers: named gaps, 6 rows</summary>
+<summary>Full numbers: named gaps, 7 rows</summary>
 
 | Gap | Class | Today | Closes when |
 |---|---|---|---|
@@ -199,7 +203,8 @@ A gap is a known difference this contract does not settle yet. Each has a name, 
 | **G3** non-shuffle chance | capability gap | any random result after the deal other than a shuffle (coin, die, random discard) excludes the game as `chance` | the leader shares that result as side data, as `R` does for shuffles, and the follower forces it |
 | **G4** kicked casts in the follower planner | capability gap | the gorge follower plans only plain, may-play, flashback and alternate-face casts, so it never lists a kicked cast; gaussian's kicked `CAST` is gated off (`XENGINE_KICKED_CASTS`) and, before #2583, the adapter answered the kicker "no" itself (#2568) | the follower plans the kicked cast as a payment action of its own; then the gate turns on and the stopgap retires |
 | **G6** hybrid pip ask in the follower | capability gap | inside a `-pay-min` cast gorge poses the hybrid pip choice (`pay_G`, `pay_W`, ...) as a choose ask that G2 says is not posed; the follower stops `unencodable` (2 stops in the 12-06 sequence runs, both after an earlier difference or exclusion) | the follower answers the pip ask from the split the leader's `M` record paid, unposed |
-| **G5** casts the follower planner declines for their cost's shape | capability gap | gorge's one-click planner declines an either-or additional cost and a target-dependent reduction (CR 601.2b, 601.2f), and its announce check asks the same planner; the follower lists such a cast from the potential-cast walk and begins it by floating the canonical-minimum set for the priced cost, then taking the board's cast (`canon_shape.go`), so its lands are tapped before targets are chosen where the leader taps them at CR 601.2g | the follower can announce such a cast and pay it in the CR 601.2g window |
+| **G5** casts the follower planner declines for their cost's shape | capability gap | gorge's one-click planner declines an either-or additional cost and a target-dependent reduction (CR 601.2b, 601.2f), and its announce check asks the same planner; the follower lists such a cast from the potential-cast walk and begins it by floating the canonical-minimum set for the priced cost, then taking the board's cast (`canon_shape.go`), so its lands are tapped before targets are chosen where the leader taps them at CR 601.2g. The follower cannot defer the tapping by itself: both of gorge's routes into the CR 601.2g window, `Intent.Announce` (`ValidateCastAnnounce`) and `Intent.Payment` (`ValidateCastPayment`), re-plan the cast through the same one-click planner and refuse it, and the board lists the plain cast only once the pool pays it (2 heuristic bot-view games in the 12-06 runs) | gorge's announce check accepts a cast its potential-cast walk prices, so the follower can announce such a cast and pay it in the CR 601.2g window |
+| **G7** a trigger's targets and its placement | question shape | when one seat places several triggers, gaussian asks each trigger's targets as that trigger is placed (CR 603.3d: the choices are made as it is put on the stack); gorge asks every placement first and the targets after; same choices, a different decision sequence (1 four-seat game per fixed and heuristic run, 12-06) | this page names place-then-target as the form and the follower poses a placed trigger's targets before the next placement |
 
 </details>
 
