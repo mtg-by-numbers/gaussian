@@ -126,6 +126,27 @@ fn knob_suffixes() {
         Settle::None
     );
     assert_eq!(config("search-tree-100-hbot").unwrap().unwrap().1.sims, 100);
+    // S2: held worlds and world seeds, after the walk.
+    let (c, w) = hb("search-tree-100-settle-hbot-held8-wseed").unwrap();
+    assert_eq!((c.worlds, c.world_seeds, w), (8, true, Walk::Hbot));
+    assert_eq!(
+        hb("search-tree-25-held4").unwrap().0,
+        Config {
+            sims: 25,
+            walk_cap: 48,
+            worlds: 4,
+            ..Config::DEFAULT
+        }
+    );
+    assert!(hb("search-tree-25-wseed").unwrap().0.world_seeds);
+    for bad in [
+        "search-tree-25-wseed-held4",
+        "search-tree-25-held0",
+        "search-tree-25-held65",
+        "search-tree-25-held4-held4",
+    ] {
+        assert!(config(bad).unwrap().is_err(), "{bad}");
+    }
     let (_, c) = config("search-tree-100-pay2-settle").unwrap().unwrap();
     assert!(c.payment_plans == 2 && c.leaf_settle == Settle::Stack && c.leaf == Leaf::Played);
     let (_, c) = config("search-tree-100-tt-skip-opp6-pay1")

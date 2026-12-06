@@ -244,6 +244,7 @@ impl RawSearch {
                 opponent_limit,
                 skip_pass: self.skip_pass.unwrap_or(d.skip_pass),
                 leaf,
+                world_seeds: d.world_seeds,
             },
         })
     }

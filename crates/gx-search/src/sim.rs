@@ -219,6 +219,13 @@ pub struct Config {
     /// seat's score, or [`Leaf::Plain`] (the earlier formula). Both strategies
     /// honour it.
     pub leaf: Leaf,
+    /// The walk policies' seed is the simulation's world's, not the
+    /// simulation's: simulation `j` draws from `stream(seed, SIMULATION,
+    /// world_index(j, worlds))` ([`seed_index`]), so two simulations that play
+    /// one path in one held world reach the same state (S2 layer (a)). No
+    /// effect at `worlds = 0`, where the world index is `j`. Off by default.
+    /// The flat strategy ignores it.
+    pub world_seeds: bool,
 }
 
 impl Config {
@@ -228,7 +235,8 @@ impl Config {
     /// once its stack is empty, no widening (every candidate offered at
     /// once), the public-state digest in the edge keys, and mana payment left
     /// to the base policy (one plan), opponents' points as nodes capped at six
-    /// candidates, no skipped passes, and the played leaf (docs/hld/00-decisions.md, D25).
+    /// candidates, no skipped passes, the played leaf (docs/hld/00-decisions.md, D25),
+    /// and per-simulation seeds.
     pub const DEFAULT: Config = Config {
         sims: 100,
         worlds: 0,
@@ -247,6 +255,7 @@ impl Config {
         opponent_limit: MAX_CANDIDATES as u8,
         skip_pass: false,
         leaf: Leaf::Played,
+        world_seeds: false,
     };
 }
 
@@ -280,6 +289,16 @@ impl Stop for Never {
 /// so a pair never repeats ([`flat::world_for`]).
 pub const fn world_index(j: u32, worlds: u32) -> u32 {
     if worlds == 0 { j } else { j % worlds }
+}
+
+/// The index simulation `j`'s policy seed is drawn under: `j`, or with
+/// `world_seeds` its world's index (the same at `worlds = 0`).
+pub const fn seed_index(j: u32, cfg: &Config) -> u32 {
+    if cfg.world_seeds {
+        world_index(j, cfg.worlds)
+    } else {
+        j
+    }
 }
 
 /// The width of a node with `v` visits under progressive widening, in
