@@ -362,4 +362,105 @@ mod tests {
         assert_eq!(label("search", &h), "search[walk=heuristic]");
         assert!(toml::from_str::<RawSearch>("walk = \"random\"").is_err());
     }
+
+    /// C03: runs/README.md lists every key of the one key table.
+    #[test]
+    fn readme_lists_every_search_key() {
+        let readme = include_str!("../../../../runs/README.md");
+        for k in gx_search::seat::keys::KEYS {
+            let row = format!("| `{}` |", k.name);
+            assert!(readme.contains(&row), "README lacks `{}`", k.name);
+        }
+    }
+
+    /// C03: the one key table (`gx_search::seat::keys`) reads every table this
+    /// parser reads to the same settings and label, and refuses what it refuses.
+    #[test]
+    fn the_key_table_reads_as_this_parser() {
+        use gx_search::seat::keys::{self, Section, Settings, Value};
+        let table = |t: &str| -> Result<Settings, String> {
+            let mut s = Settings::DEFAULT;
+            for (k, v) in toml::from_str::<toml::Table>(t).unwrap() {
+                let v = match v {
+                    toml::Value::Boolean(b) => Value::Bool(b),
+                    toml::Value::Integer(n) => Value::Int(n),
+                    toml::Value::Float(x) => Value::Decimal(x),
+                    toml::Value::String(w) => Value::Word(w),
+                    toml::Value::Array(a) => {
+                        Value::Row(a.iter().filter_map(|v| v.as_integer()).collect())
+                    }
+                    _ => unreachable!(),
+                };
+                keys::set(&mut s, Section::Search, &k, &v)?;
+            }
+            Ok(s)
+        };
+        for t in [
+            "",
+            "strategy = \"flat\"",
+            "walk = \"heuristic\"",
+            "sims = 16",
+            "sims = 0",
+            "sims = -1",
+            "worlds = 4",
+            "max_steps = 0",
+            "limit = 6",
+            "limit = 7",
+            "limit = 300",
+            "cpuct = 2.5",
+            "cpuct = 2",
+            "cpuct = 1001",
+            "stop_early = false",
+            "stop_early = 1",
+            "diverge_siblings = false",
+            "leaf_settle = \"none\"",
+            "leaf_settle = \"turn\"",
+            "leaf_settle = \"later\"",
+            "prior_top_k = 7",
+            "widen_visits = 1024",
+            "widen_visits = 0",
+            "tt = true",
+            "edge_state = false",
+            "opponent_nodes = false",
+            "opponent_limit = 0",
+            "skip_pass = true",
+            "leaf_weights = [1, 0, 3, 1, -2]",
+            "leaf_weights = [1, 2, 3, 1, -2, 0]",
+            "leaf_weights = [1, 2, 3, 1, -2, 2]",
+            "leaf_weights = [1, 2, 3, 1]",
+            "leaf_weights = [1, 2, 100, 1, -2]",
+            "fpu = 0",
+            "fpu = 0.1",
+            "payment_plans = 0",
+            "payment_plans = 3",
+            "payment_plans = 4",
+            "rollout_random = true",
+            "node_cache = 8",
+            "tt_entries = 4096",
+            "temp = 1.0",
+            "discount = 1",
+            "discount = 0.5",
+            "max_n = true",
+            "max_n = false",
+            "simz = 8",
+            "walk = \"heuristic\"\nleaf_settle = \"turn\"\nleaf_weights = [2, 2, 2, 2, -2, 1]\nskip_pass = true\nopponent_nodes = false\nstop_early = false\ndiverge_siblings = false\ntt = true\nedge_state = false\nsims = 7\nworlds = 3\nmax_steps = 9\nlimit = 3\ncpuct = 0.5\nprior_top_k = 3\nwiden_visits = 2\npayment_plans = 2\nopponent_limit = 3",
+        ] {
+            let old = toml::from_str::<RawSearch>(t)
+                .map_err(|e| e.to_string())
+                .and_then(|r| r.check().map_err(|e| e.1));
+            match (old, table(t)) {
+                (Ok(o), Ok(n)) => {
+                    assert_eq!(o.config, n.config, "{t}");
+                    assert_eq!(
+                        format!("{:?}{:?}", o.strategy, o.walk),
+                        format!("{:?}{:?}", n.strategy, n.walk),
+                        "{t}"
+                    );
+                    assert_eq!(label("search", &o), keys::label("search", &n), "{t}");
+                }
+                (Err(_), Err(_)) => {}
+                (o, n) => panic!("{t}: {o:?} against {n:?}"),
+            }
+        }
+    }
 }

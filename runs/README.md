@@ -115,7 +115,9 @@ Determinism: see "The search determinism contract" in `docs/seeding.md`.
 The knobs search and payment experiments turn. `[game]` holds the engine's game options;
 `[seat.search]` belongs to the `[[seat]]` entry above it, is read only for
 `policy = "search"`, and fills every key it leaves out from the defaults below
-(`gx_search::sim::Config::DEFAULT`). The parser is `crates/gx-bench/examples/play/search.rs`.
+(`gx_search::sim::Config::DEFAULT`). The parser is `crates/gx-bench/examples/play/search.rs`;
+every key is also a row of `gx_search::seat::keys` (its type, range, default, setter and label
+part), the one table the parsers move onto.
 
 A search seat (`examples/play/seat.rs`) runs the search at every searched point of its own
 (`gx_search::sim::walk::searched`) from the live position and plays its choice; the search's
@@ -174,10 +176,30 @@ never mixes rows of different settings.
 
 ### Search seat roles and layers
 
-**Proposed, not built.** Nothing in this subsection is read yet: a file that writes one of
-these keys is refused as any unknown key is. The keys are built one change at a time
-(`gx_search::seat`, see the module map in `docs/hld/00-overview.md`), each with today's
+**Proposed, mostly not built.** Every key below is a row of one table,
+`gx_search::seat::keys` (its type, range, default, setter and label part). The run file does
+not read these keys yet: a file that writes one is refused as any unknown key is. When it does,
+the roles, the evaluator and the layers above the seat are reserved (the default accepted,
+anything else refused with `file:line` and "not built yet"), and `preset` and
+`lists = "exact"` are built. The rest is built one change at a time, each key with today's
 behaviour as its default, so no row moves when a key lands.
+
+| Key | Table | Values | Default | Built |
+|---|---|---|---|---|
+| `base` | `[[seat]]` | `"engine"`: the bench world's policy | `"engine"` | reserved |
+| `fallback` | `[[seat]]` | `"walk"`: the tree's own walk policy | `"walk"` | reserved |
+| `settle_policy` | `[[seat]]` | `"walk"`: the walk policies | `"walk"` | reserved |
+| `preset` | `[[seat]]` | `"fast"`: `sims = 25`; `[seat.search]` keys override it | none | built |
+| `lists` | `[[seat]]` | what the seat knows of each opponent's list: `"exact"` (today's worlds, a precon-style game) or `"inferred"` | `"exact"` | built (`"exact"` only) |
+| `leaf` | `[seat.eval]` | `"played"`: the weight-row leaf of `leaf_weights` | `"played"` | reserved |
+| `mixer` | `[seat.eval]` | `"fixed"`: one weight row | `"fixed"` | reserved |
+| `normalise` | `[seat.eval]` | `"shares"`: shares of the pot | `"shares"` | reserved |
+| `belief` | `[seat.eval]` | `"even"`: today's even redeal | `"even"` | reserved |
+| `prior` | `[seat.eval]` | `"uniform"`: PUCT's uniform prior | `"uniform"` | reserved |
+
+`[seat_defaults]` takes the `[[seat]]` keys, `[seat_defaults.search]` the `[seat.search]` keys
+and `[seat_defaults.eval]` the `[seat.eval]` keys; while the layer is reserved, a key there that
+moves a setting off its default is refused. A seat that is not `policy = "search"` takes none.
 
 A search seat has five roles, each one setting:
 
@@ -208,8 +230,8 @@ opponent   walk.rel1 to walk.rel3 (default walk.opponents, whose default is walk
 - A row's `seats` label records each seat's resolved settings, so `--resume` compares resolved
   values: a key written once in `[seat_defaults]` and the same key written in every `[[seat]]`
   give one label. A file that writes none of these keys resolves to today's settings and label.
-- `preset = "fast"`, at any layer, resolves to `sims = 25` for screening and paired measurement
-  (the play default stays 100); the label records `sims=25`, never the preset's name.
+- `preset = "fast"` resolves to `sims = 25` for screening and paired measurement (the play
+  default stays 100); the label records `sims=25`, never the preset's name.
 - The pair harness reads the same keys: `--defaults "k=v;..."` for every search arm, and a block
   `search-...[k=v;...]` on one arm (`search-fast` is `search-tree-25`). A hosted seat reads its
   table's default string, then its own.

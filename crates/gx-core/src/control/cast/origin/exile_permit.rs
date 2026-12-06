@@ -40,7 +40,7 @@ use gx_state::zone;
 use super::super::{Listing, SlotWalk, operand};
 use crate::control::{Ctx, GameStore, StepError, step};
 use crate::legal::{Sink, class, code};
-use crate::marks::link::EXILE_PERMIT;
+use crate::marks::link::{EXILE_PERMIT, FORETOLD};
 use crate::marks::used_rows;
 
 /// Until the end of the turn the row opened in.
@@ -99,8 +99,22 @@ fn valid(v: u16, seat: u8, turn: u32, cursor: u8) -> bool {
 
 /// The slots of `seat`'s permitted cards in exile that are lands (`lands`)
 /// or are not, ascending (CR 305.1, 601.2): each a live row naming the card
-/// in its current incarnation.
+/// in its current incarnation. The nonland walk also holds the seat's
+/// foretold cards it may cast this turn (`foretell::slots`, CR 702.143a).
 pub(in crate::control) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    lands: bool,
+) -> SlotWalk {
+    let mut walk = permitted(cx, seat, lands);
+    if !lands {
+        super::foretell::slots(cx, seat, &mut walk);
+    }
+    walk
+}
+
+/// [`slots`] of the impulse permissions alone.
+fn permitted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     lands: bool,
@@ -154,7 +168,9 @@ pub(in crate::control) fn land_permitted<
 /// Pushes the cast of the permitted card `(slot, card)` for `seat` when it is
 /// castable now, at its own mana cost (CR 118.6, 601.2f, 601.2g, 601.3);
 /// `false` when the sink is full. A stall while testing one card under-lists
-/// that cast, as every permission's listing does.
+/// that cast, as every permission's listing does. A foretold card's cast for
+/// its foretell cost comes first (`foretell::push`, CR 702.143a), and then
+/// the cast at its own cost only if an impulse permission also names it.
 pub(super) fn push<
     J: Journal,
     L: FullLog + ?Sized,
@@ -169,6 +185,15 @@ pub(super) fn push<
     sink: &mut Sink,
     memo: &mut Listing<MODS, FLEX>,
 ) -> bool {
+    if super::foretell::foretold(cx, seat, slot) {
+        if !super::foretell::push(cx, seat, (slot, card), sink, memo) {
+            return false;
+        }
+        let mut w = permitted(cx, seat, false);
+        if !core::iter::from_fn(|| w.pop()).any(|s| s == slot) {
+            return true;
+        }
+    }
     let prog = cx.env.derive.prog;
     if prog.face(card, 0).no_cost {
         return true;
@@ -226,14 +251,18 @@ fn due<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let exile = zone::exile(r.n);
     for i in used_rows(r.links_free, r.links.len()) {
         let rec = r.links.get(i)?;
-        if rec.link != EXILE_PERMIT {
-            continue;
-        }
         let o = ObjRef::from_u32(rec.owner);
         let there = r
             .slots
             .get(usize::from(o.slot))
             .is_some_and(|s| s.incarnation == o.incarnation && s.zone == exile);
+        // CR 400.7: a foretold card that left exile is a new object.
+        if rec.link == FORETOLD && !there {
+            return Some((i, None));
+        }
+        if rec.link != EXILE_PERMIT {
+            continue;
+        }
         if !there {
             return Some((i, None));
         }
@@ -255,6 +284,21 @@ fn due<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     None
+}
+
+/// Whether the links pool holds an impulse permission or a foretold mark
+/// (`origin::list`'s quick test).
+/// One pass over the pool's used rows, as `marks::any_mark` makes for one id.
+pub(in crate::control) fn any<G: GameStore>(g: &mut G) -> bool {
+    let r = g.regions();
+    if crate::control::step::none_used(r.links_free, r.links.len()) {
+        return false;
+    }
+    used_rows(r.links_free, r.links.len()).any(|i| {
+        r.links
+            .get(i)
+            .is_some_and(|rec| rec.link == EXILE_PERMIT || rec.link == FORETOLD)
+    })
 }
 
 /// Adds `seat`'s permitted lands in exile to `walk` (CR 305.1); one bitmap

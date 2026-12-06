@@ -34,6 +34,10 @@ fn playable_args(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
         // `suspend`: suspending the card from hand (CR 116.2f, 702.62a).
         c.i += 1;
         out.push(Arg::Word("suspend".into()));
+    } else if c.peek_word() == Some("foretell") {
+        // `foretell`: foretelling the card from hand (CR 116.2h, 702.143a).
+        c.i += 1;
+        out.push(Arg::Word("foretell".into()));
     }
     Ok(out)
 }
@@ -62,12 +66,12 @@ pub(super) const EXPECTS: &[ExtWord] = &[
     ExtWord {
         name: "playable",
         parse: playable_args,
-        help: "playable @h [face N | up | suspend]: the pending decision lists playing that land face from hand, turning the face-down card up, or suspending it",
+        help: "playable @h [face N | up | suspend | foretell]: the pending decision lists playing that land face from hand, turning the face-down card up, or suspending or foretelling it",
     },
     ExtWord {
         name: "not-playable",
         parse: playable_args,
-        help: "not-playable @h [face N | up | suspend]: the pending decision does not list playing that face, turning it up or suspending it",
+        help: "not-playable @h [face N | up | suspend | foretell]: the pending decision does not list playing that face, turning it up, or suspending or foretelling it",
     },
     ExtWord {
         name: "lands-played",

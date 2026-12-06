@@ -33,27 +33,20 @@ pub use printed::printed_counter;
 pub trait Program {
     /// Face `face` of card `card`, layer 0.
     fn face(&self, card: u16, face: u8) -> Face;
-    /// Face-down profile `profile` (11: a program row of kind face-down
-    /// profile; CR 708.2, 701.58a). Profile 0 is the plain 2/2 of 708.2a;
-    /// profile 1 (`face_down::CLOAK`) is the 2/2 with ward {2} of 701.58a.
+    /// Face-down profile `profile` (11; CR 708.2, 701.58a): 0 the plain 2/2
+    /// of 708.2a, `face_down::CLOAK` the 2/2 with ward {2} of 701.58a.
     fn face_down(&self, profile: u8) -> Face {
-        if profile == face_down::CLOAK {
-            Face::FACE_DOWN_CLOAK
-        } else {
-            Face::FACE_DOWN
-        }
+        Face::of_profile(profile)
     }
-    /// The subtype ids of that face (CR 205.3), empty cells 0: the
-    /// program's own cells, never copied into the store (02 "Subtypes in
-    /// faces and filters"). None by default.
+    /// The subtype ids of that face (CR 205.3), empty cells 0: the program's
+    /// own cells, never in the store (02 "Subtypes in faces"). None by default.
     fn subtypes(&self, card: u16, face: u8) -> gx_prog::filter::Subtypes {
         let _ = (card, face);
         [0; gx_prog::filter::SUBTYPE_CELLS]
     }
     /// The card types subtype id `id` belongs to, as 02-signature type bits
     /// (CR 205.3g to 205.3q; a creature type is also a kindred type); 0 for
-    /// an id no list names, which is the default (a program with no subtype
-    /// lists has none to strip or keep).
+    /// an id no list names (the default).
     fn subtype_types(&self, id: u16) -> u16 {
         let _ = id;
         0
@@ -371,15 +364,23 @@ pub trait Program {
     fn has_casting(&self) -> bool {
         false
     }
-    /// Whether some card has suspend (CR 702.62a): a fact of the program, so
-    /// the special action's listing, the upkeep and the counter watch look
-    /// only when it is true. False by default.
+    /// Whether some card has suspend (CR 702.62a), so the special action's
+    /// listing, the upkeep and the counter watch look. False by default.
     fn has_suspend(&self) -> bool {
         false
     }
     /// Card `card`'s suspend: its time counters and the cost of the special
     /// action that exiles it with them (CR 702.62a, 116.2f). None by default.
     fn suspend(&self, card: u16) -> Option<(u8, gx_prog::spell::Pips)> {
+        let _ = card;
+        None
+    }
+    /// Whether some card has foretell (CR 702.143a). False by default.
+    fn has_foretell(&self) -> bool {
+        false
+    }
+    /// Card `card`'s foretell cost (CR 702.143a). None by default.
+    fn foretell_cost(&self, card: u16) -> Option<gx_prog::spell::Pips> {
         let _ = card;
         None
     }

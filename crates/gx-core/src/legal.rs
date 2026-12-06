@@ -153,6 +153,12 @@ pub mod operand {
             /// The card.
             slot: u16,
         },
+        /// Pay {2} and exile the card with foretell in `slot` from hand face
+        /// down (a special action; CR 116.2h, 702.143a).
+        Foretell {
+            /// The card.
+            slot: u16,
+        },
         /// Activate mana ability `ability` of `slot`.
         Mana {
             /// The source.
@@ -226,6 +232,7 @@ pub mod operand {
                     }
                     crate::control::land::action::TURN_FACE_UP => Action::TurnFaceUp { slot },
                     crate::control::land::action::SUSPEND => Action::Suspend { slot },
+                    crate::control::land::action::FORETELL => Action::Foretell { slot },
                     _ => Action::Other,
                 }
             }

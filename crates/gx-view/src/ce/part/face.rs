@@ -70,6 +70,15 @@ pub mod face_down {
 }
 
 impl Face {
+    /// The default face-down face of profile `profile` (`Program::face_down`,
+    /// moved here unchanged for the file-length cap).
+    pub const fn of_profile(profile: u8) -> Face {
+        if profile == face_down::CLOAK {
+            Face::FACE_DOWN_CLOAK
+        } else {
+            Face::FACE_DOWN
+        }
+    }
     /// The plain face-down profile (CR 708.2a): a 2/2 creature with no
     /// name, mana cost, colour, subtype or ability.
     pub const FACE_DOWN: Face = Face {

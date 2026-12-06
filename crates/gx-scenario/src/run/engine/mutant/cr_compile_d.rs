@@ -53,6 +53,12 @@ group! {
     CountersOnReadsOtherKind,
     /// "Remove a counter" puts the counter on instead (wrong, CR 122.1).
     RemoveCountersAdds,
+    /// "If this (a creature an opponent controls) would die, exile it
+    /// instead" applies to every permanent that dies (wrong, CR 614.1a).
+    DiesInsteadAnyObject,
+    /// "You gain twice that much life instead" gains that much plus two
+    /// (wrong, CR 614.1a, 119.3).
+    GainLifeTimesAdds,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -138,6 +144,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2c"],
         &["a-real-ability-removes-a-counter-from-its-target"],
     ),
+    (
+        M::DiesInsteadAnyObject,
+        &["701.8"],
+        &[
+            "a-real-creature-that-would-die-is-exiled-instead",
+            "a-real-opponents-creature-that-would-die-is-exiled-instead",
+        ],
+    ),
+    (
+        M::GainLifeTimesAdds,
+        &["119.3"],
+        &["a-real-enchantment-doubles-only-its-controllers-life-gain"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -159,6 +178,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CountersDoubledByOne, "gx-compile::routine::counters_on"),
     (M::CountersOnReadsOtherKind, "gx-compile::routine::counters_on"),
     (M::RemoveCountersAdds, "gx-compile::routine::counter"),
+    (M::DiesInsteadAnyObject, "gx-compile::routine::m1p_zonerepl"),
+    (M::GainLifeTimesAdds, "gx-front::lower::replace"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -179,5 +200,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::CountersDoubledByOne => "counters-doubled-by-one",
         M::CountersOnReadsOtherKind => "counters-on-reads-other-kind",
         M::RemoveCountersAdds => "remove-counters-adds",
+        M::DiesInsteadAnyObject => "dies-instead-any-object",
+        M::GainLifeTimesAdds => "gain-life-times-adds",
     }
 }

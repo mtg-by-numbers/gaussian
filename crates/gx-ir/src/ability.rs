@@ -356,6 +356,19 @@ pub enum Repl {
         /// How much of each damage event is prevented.
         amount: u8,
     },
+    // sb-run16 (D-LABEL append, IR_VERSION 208)
+    /// "If an object passing `objects` would die (be put into a graveyard
+    /// from the battlefield), put it into `to` instead" (CR 614.1a, 700.4),
+    /// with no rider: "if this creature would die, exile it instead".
+    DiesInstead {
+        /// The objects it applies to.
+        objects: Filter,
+        /// Where it goes instead.
+        to: crate::effect::Destination,
+    },
+    /// "If you would gain life, you gain `n` times that much life instead":
+    /// the event's amount times `n`, to the same player (CR 614.1a, 119.9).
+    GainLifeTimes(u8),
 }
 
 /// Which damage a prevention applies to (CR 120.2, 510.2). M1P-0d.

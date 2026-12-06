@@ -3,7 +3,8 @@
 //! [`returns`] undying (CR 702.93a) and persist (CR 702.79a). Each
 //! wrong-compile branch sits behind `gx_front::toggle` for the scenario
 //! mutants (`cr_compile_kw2a`). [`suspend`] (CR 702.62a) is a parameterised
-//! keyword the engine runs.
+//! keyword the engine runs, and so is
+//! [`foretell`] (CR 702.143a).
 
 use crate::json::Value;
 use crate::lower::{Refusal, null};
@@ -15,11 +16,14 @@ use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Prop, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
 
+pub mod foretell;
 pub mod returns;
 pub mod suspend;
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 5] = ["Evolve", "Undying", "Persist", "Modular", "Suspend"];
+pub const MECHANICS: [&str; 6] = [
+    "Evolve", "Undying", "Persist", "Modular", "Suspend", "Foretell",
+];
 
 /// The lowering of mechanic `name` (`x` is the node's `args`), or `None`
 /// when this module does not lower it.
@@ -32,6 +36,7 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         "Persist" if unit => Ok(returns::persist()),
         "Evolve" | "Undying" | "Persist" => Err(refused()),
         "Suspend" => suspend::lower(x).ok_or_else(refused),
+        "Foretell" => foretell::lower(x).ok_or_else(refused),
         _ => return None,
     })
 }

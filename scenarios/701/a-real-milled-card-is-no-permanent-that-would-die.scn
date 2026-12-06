@@ -1,0 +1,33 @@
+# Milling moves the top cards of a library to its owner's graveyard (CR
+# 701.17a); a replacement effect of permanents being put into a graveyard
+# does not apply to them (CR 614.1a). A real creature (Oracle id
+# 6df6e834-1917-4bf4-b0b7-09834bf90fb2): "If a permanent would be put into a
+# graveyard, exile it instead." A destroyed creature of either player is
+# exiled; two milled cards are no permanents and go to the graveyard.
+scenario a-real-milled-card-is-no-permanent-that-would-die
+cites 701.17a
+source cr-rule 701.17a
+seats 2
+format duel
+tag replacement mill oracle
+def "Pale Guard" oracle 6df6e834-1917-4bf4-b0b7-09834bf90fb2
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Pale Guard" as @guard
+card p1 battlefield "Plain Bear" as @mine
+card p2 battlefield "Plain Bear" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @theirs
+p1 op DESTROY @mine
+p1 op MILL p2 2
+
+[expect]
+zone @theirs exile
+zone @mine exile
+count p2 graveyard 2

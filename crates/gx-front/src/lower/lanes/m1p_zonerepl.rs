@@ -19,6 +19,12 @@
 //!   body one `CreateRegenerationShields` of `One(Source)`: "if this would be
 //!   destroyed, regenerate it" is [`Repl::RegenerateSelf`] (CR 701.19b, 614.8).
 //!
+//! - (sb-run16) active `Battlefield`, event `ZoneChange` to `Graveyard`, body
+//!   one `ModifyEvent` `SetDestination Exile`: from nowhere in particular of
+//!   any card or token is [`Repl::ToGraveyardInstead`] of `Any`; from the
+//!   battlefield of the source, any permanent, or a creature an opponent
+//!   controls is [`Repl::DiesInstead`] (CR 614.1a, 700.4).
+//!
 //! Every other shape (another object filter, a `from`, a destination, a body
 //! of another length, a field this reading does not carry) answers `None` and
 //! keeps today's refusal by the ability's kinds.
@@ -134,16 +140,27 @@ fn enters_tapped(x: &Value, e: &Value, ins: &[Value]) -> Option<Repl> {
     (objects == want && matches!(tapped, Value::Bool(true))).then_some(Repl::EntersTapped(objects))
 }
 
-/// The two moves to a graveyard from anywhere (CR 614.1a, 113.6, 401.3).
+/// The moves to a graveyard from anywhere (CR 614.1a, 113.6, 401.3), and
+/// (sb-run16) from the battlefield ([`dies_instead`]).
 fn zone_change(x: &Value, z: &Value, ins: &[Value]) -> Option<Repl> {
-    if !field(z, "from").is_null()
-        || field(z, "to").str() != Some("Graveyard")
-        || z.obj()?.len() != 3
-    {
+    if field(z, "to").str() != Some("Graveyard") || z.obj()?.len() != 3 {
         return None;
     }
     let objects = filter::filter(field(z, "objects")).ok()?;
+    if !field(z, "from").is_null() {
+        return dies_instead(x, field(z, "from"), objects, ins);
+    }
     match (field(x, "active").str()?, ins) {
+        // sb-run16: "if a card or token would be put into a graveyard from
+        // anywhere, exile it instead" (CR 614.1a).
+        ("Battlefield", [one]) if objects == Filter::Any => {
+            (change(one)?.get("SetDestination")?.str() == Some("Exile")).then_some(
+                Repl::ToGraveyardInstead {
+                    objects,
+                    to: Destination::Exile,
+                },
+            )
+        }
         ("Battlefield", [one]) => {
             let want = Filter::AllOf(vec![
                 Filter::AnyOf(vec![
@@ -165,6 +182,30 @@ fn zone_change(x: &Value, z: &Value, ins: &[Value]) -> Option<Repl> {
         .then_some(Repl::SelfToLibraryShuffled { reveal: true }),
         _ => None,
     }
+}
+
+/// "If this creature (a permanent, a creature an opponent controls) would
+/// die, exile it instead" (sb-run16; CR 614.1a, 700.4): a battlefield
+/// replacement of a move from the battlefield to a graveyard whose body is
+/// one `SetDestination Exile`, for the source itself, any permanent, or a
+/// creature an opponent controls. Any other `from`, object or body is `None`.
+fn dies_instead(x: &Value, from: &Value, objects: Filter, ins: &[Value]) -> Option<Repl> {
+    let [one] = ins else { return None };
+    let opponent_creature = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::Opponent),
+    ]);
+    let known = objects == Filter::SameObject(ObjRef::Source)
+        || objects == Filter::Any
+        || objects == opponent_creature;
+    (field(x, "active").str() == Some("Battlefield")
+        && from.str() == Some("Battlefield")
+        && known
+        && change(one)?.get("SetDestination")?.str() == Some("Exile"))
+    .then_some(Repl::DiesInstead {
+        objects,
+        to: Destination::Exile,
+    })
 }
 
 /// One ability, before `WithPresentation` is unwrapped: the three shapes,

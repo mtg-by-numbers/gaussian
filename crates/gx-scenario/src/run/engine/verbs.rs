@@ -136,9 +136,12 @@ impl<G: Layout> Game<G> {
                         Some(Arg::Word(w)) if w == "prototype" => 4,
                         Some(Arg::Word(w)) if w == "face-down" => 6,
                         Some(Arg::Word(w)) if w == "aftermath" => 11,
+                        // An impulse permission's mode; with `face 1`, a
+                        // foretold card's cast (CR 702.143a).
+                        Some(Arg::Word(w)) if w == "impulse" => 12,
                         other => {
                             return Err(refused(format!(
-                                "as {other:?}: half, fused, inset, prototype, face-down or aftermath"
+                                "as {other:?}: half, fused, inset, prototype, face-down, aftermath or impulse"
                             )));
                         }
                     };

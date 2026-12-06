@@ -157,6 +157,7 @@ fn refs_of(c: u32, op: Operand, k: usize) -> (Option<Ref>, Option<Ref>) {
         Action::PlayLand { slot, .. }
         | Action::TurnFaceUp { slot }
         | Action::Suspend { slot }
+        | Action::Foretell { slot }
         | Action::Cast { slot, .. }
         | Action::Mana { slot, .. }
         | Action::Activate { slot, .. }

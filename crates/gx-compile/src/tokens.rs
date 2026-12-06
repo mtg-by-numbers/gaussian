@@ -175,11 +175,13 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
             | Ability::Replacement(
                 Repl::PreventCombatDamageToSelf
                 | Repl::GainLifePlus(_)
+                | Repl::GainLifeTimes(_)
                 | Repl::DamageMultiply { .. }
                 | Repl::PreventDamage { .. }
                 | Repl::PreventDamageAmount { .. }
                 | Repl::EntersTapped(_)
                 | Repl::ToGraveyardInstead { .. }
+                | Repl::DiesInstead { .. }
                 | Repl::SelfToLibraryShuffled { .. }
                 | Repl::RegenerateSelf,
             ) => {}

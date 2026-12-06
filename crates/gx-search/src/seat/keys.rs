@@ -1,0 +1,384 @@
+//! `gx-search::seat::keys`: every key of a search seat, one row each, and the
+//! settings they resolve to.
+//!
+//! A row names its key, the table it is written in ([`Section`]), whether it
+//! is built or reserved ([`State`]), its default as `runs/README.md` writes
+//! it, its setter (type and range included) and its part of a row's label.
+//! A **built** key takes any value in its range. A **reserved** key is read,
+//! its default is accepted, and any other value is refused with "not built
+//! yet", never ignored. A driver's parser reads through [`set`] and [`label`],
+//! so a key means the same in every driver (`runs/README.md`, "Search settings").
+//!
+//! Design: [runs/README.md](../../../../runs/README.md#search-seat-roles-and-layers).
+
+use core::fmt;
+
+use crate::sim::leaf::Weights;
+use crate::sim::{Config, Leaf, MAX_CANDIDATES, Settle};
+use crate::tree::node::ONE;
+
+/// Which searcher a search seat runs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Strategy {
+    /// [`crate::tree`]: PUCT with max-n opponent nodes.
+    #[default]
+    Tree,
+    /// [`crate::sim::flat`]: candidates scored by their mean, no tree.
+    Flat,
+}
+
+/// The policy the tree's simulations walk with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Walk {
+    /// `gx_policy::Heuristic`: the walk before SRCH-FLIP2.
+    Heuristic,
+    /// `hbot` with the run's card facts attached: the measured default (D26).
+    #[default]
+    Hbot,
+}
+
+/// A search seat's resolved settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Settings {
+    pub strategy: Strategy,
+    /// The tree's walk policy; the flat strategy always walks `heuristic`.
+    pub walk: Walk,
+    pub config: Config,
+}
+
+impl Settings {
+    /// Every key at its default: the tree, the `hbot` walk, [`Config::DEFAULT`].
+    pub const DEFAULT: Settings = Settings {
+        strategy: Strategy::Tree,
+        walk: Walk::Hbot,
+        config: Config::DEFAULT,
+    };
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+/// The table a key is written in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Section {
+    /// Beside the seat's policy: its roles, the preset, its list knowledge.
+    Seat,
+    /// The search's own settings (`[seat.search]`).
+    Search,
+    /// The leaf evaluator (`[seat.eval]`).
+    Eval,
+}
+
+impl Section {
+    /// The run file's table of the section.
+    pub const fn table(self) -> &'static str {
+        match self {
+            Section::Seat => "[[seat]]",
+            Section::Search => "[seat.search]",
+            Section::Eval => "[seat.eval]",
+        }
+    }
+}
+
+/// Whether a key's feature is built.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    Built,
+    Reserved,
+}
+
+/// A value as written, from TOML or from `key=value` text.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Value {
+    Bool(bool),
+    Int(i64),
+    Decimal(f64),
+    Word(String),
+    Row(Vec<i64>),
+}
+
+impl fmt::Display for Value {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Value::Bool(b) => write!(f, "{b}"),
+            Value::Int(n) => write!(f, "{n}"),
+            Value::Decimal(x) => write!(f, "{x}"),
+            Value::Word(w) => write!(f, "{w:?}"),
+            Value::Row(r) => write!(f, "{r:?}"),
+        }
+    }
+}
+
+type Setter = fn(&mut Settings, &'static str, &Value) -> Result<(), String>;
+type Labeller = fn(&Settings) -> Option<String>;
+
+/// One key.
+pub struct Key {
+    pub name: &'static str,
+    pub section: Section,
+    pub state: State,
+    /// The run file's default, as `runs/README.md` writes it.
+    pub default: &'static str,
+    set: Setter,
+    label: Labeller,
+}
+
+use Section::{Eval, Search, Seat};
+use State::{Built, Reserved};
+
+const D: Config = Config::DEFAULT;
+const MAX: i64 = u32::MAX as i64;
+const CAND: i64 = MAX_CANDIDATES as i64;
+
+/// Every key, in label order (a row's label lists the parts in this order).
+#[rustfmt::skip]
+pub const KEYS: &[Key] = &[
+    Key { name: "strategy", section: Search, state: Built, default: "\"tree\"", set: |s, k, v| { s.strategy = if word(k, v, &["tree", "flat"])? == "flat" { Strategy::Flat } else { Strategy::Tree }; Ok(()) }, label: |s| (s.strategy == Strategy::Flat).then(|| "strategy=flat".into()) },
+    Key { name: "walk", section: Search, state: Built, default: "\"hbot\"", set: |s, k, v| { s.walk = if word(k, v, &["hbot", "heuristic"])? == "hbot" { Walk::Hbot } else { Walk::Heuristic }; Ok(()) }, label: |s| (s.walk == Walk::Heuristic).then(|| "walk=heuristic".into()) },
+    Key { name: "sims", section: Search, state: Built, default: "100", set: |s, k, v| { s.config.sims = int(k, v, 1, MAX)? as u32; Ok(()) }, label: |s| num("sims", s.config.sims, D.sims) },
+    Key { name: "worlds", section: Search, state: Built, default: "0", set: |s, k, v| { s.config.worlds = int(k, v, 0, MAX)? as u32; Ok(()) }, label: |s| num("worlds", s.config.worlds, D.worlds) },
+    Key { name: "max_steps", section: Search, state: Built, default: "256", set: |s, k, v| { s.config.walk_cap = int(k, v, 1, MAX)? as u32; Ok(()) }, label: |s| num("max_steps", s.config.walk_cap, D.walk_cap) },
+    Key { name: "limit", section: Search, state: Built, default: "6", set: |s, k, v| { s.config.candidates = int(k, v, 1, CAND)? as u8; Ok(()) }, label: |s| num("limit", s.config.candidates.into(), D.candidates.into()) },
+    Key { name: "cpuct", section: Search, state: Built, default: "1.25", set: |s, k, v| { s.config.cpuct = cpuct(k, v)?; Ok(()) }, label: |s| num("cpuct_q16", s.config.cpuct, D.cpuct) },
+    Key { name: "prior_top_k", section: Search, state: Built, default: "0", set: |s, k, v| { s.config.prior_top_k = int(k, v, 0, CAND)? as u8; Ok(()) }, label: |s| num("prior_top_k", s.config.prior_top_k.into(), D.prior_top_k.into()) },
+    Key { name: "widen_visits", section: Search, state: Built, default: "8", set: |s, k, v| { s.config.widen_visits = int(k, v, 1, 1024)? as u32; Ok(()) }, label: |s| num("widen_visits", s.config.widen_visits, D.widen_visits) },
+    Key { name: "payment_plans", section: Search, state: Built, default: "1", set: |s, k, v| { s.config.payment_plans = plans(k, v)?; Ok(()) }, label: |s| num("payment_plans", s.config.payment_plans.into(), D.payment_plans.into()) },
+    Key { name: "opponent_limit", section: Search, state: Built, default: "6", set: |s, k, v| { s.config.opponent_limit = int(k, v, 1, CAND)? as u8; Ok(()) }, label: |s| num("opponent_limit", s.config.opponent_limit.into(), D.opponent_limit.into()) },
+    Key { name: "stop_early", section: Search, state: Built, default: "true", set: |s, k, v| { s.config.stop_early = boolean(k, v)?; Ok(()) }, label: |s| flag("stop_early", s.config.stop_early, D.stop_early) },
+    Key { name: "diverge_siblings", section: Search, state: Built, default: "true", set: |s, k, v| { s.config.diverge_siblings = boolean(k, v)?; Ok(()) }, label: |s| flag("diverge_siblings", s.config.diverge_siblings, D.diverge_siblings) },
+    Key { name: "tt", section: Search, state: Built, default: "false", set: |s, k, v| { s.config.tt = boolean(k, v)?; Ok(()) }, label: |s| flag("tt", s.config.tt, D.tt) },
+    Key { name: "edge_state", section: Search, state: Built, default: "true", set: |s, k, v| { s.config.edge_state = boolean(k, v)?; Ok(()) }, label: |s| flag("edge_state", s.config.edge_state, D.edge_state) },
+    Key { name: "skip_pass", section: Search, state: Built, default: "false", set: |s, k, v| { s.config.skip_pass = boolean(k, v)?; Ok(()) }, label: |s| flag("skip_pass", s.config.skip_pass, D.skip_pass) },
+    Key { name: "opponent_nodes", section: Search, state: Built, default: "true", set: |s, k, v| { s.config.opponent_nodes = boolean(k, v)?; Ok(()) }, label: |s| flag("opponent_nodes", s.config.opponent_nodes, D.opponent_nodes) },
+    Key { name: "leaf_settle", section: Search, state: Built, default: "\"stack\"", set: |s, k, v| { s.config.leaf_settle = settle(k, v)?; Ok(()) }, label: settle_label },
+    Key { name: "leaf_weights", section: Search, state: Built, default: "[1, 2, 3, 1, -2]", set: |s, k, v| { s.config.leaf = weights(k, v)?; Ok(()) }, label: weights_label },
+    Key { name: "fpu", section: Search, state: Reserved, default: "0.0", set: |_, k, v| reserved(k, decimal(k, v)?, 0.0), label: |_| None },
+    Key { name: "rollout_random", section: Search, state: Reserved, default: "false", set: |_, k, v| reserved(k, boolean(k, v)?, false), label: |_| None },
+    Key { name: "dedupe_rollouts", section: Search, state: Reserved, default: "false", set: |_, k, v| reserved(k, boolean(k, v)?, false), label: |_| None },
+    Key { name: "node_cache", section: Search, state: Reserved, default: "0", set: |_, k, v| reserved(k, int(k, v, 0, MAX)?, 0), label: |_| None },
+    Key { name: "tt_entries", section: Search, state: Reserved, default: "4096", set: |_, k, v| reserved(k, int(k, v, 0, MAX)?, 4096), label: |_| None },
+    Key { name: "name_keys", section: Search, state: Reserved, default: "false", set: |_, k, v| reserved(k, boolean(k, v)?, false), label: |_| None },
+    Key { name: "noise", section: Search, state: Reserved, default: "false", set: |_, k, v| reserved(k, boolean(k, v)?, false), label: |_| None },
+    Key { name: "temp", section: Search, state: Reserved, default: "0.0", set: |_, k, v| reserved(k, decimal(k, v)?, 0.0), label: |_| None },
+    // `1` reads as "unset", as gorge's `Discount` does.
+    Key { name: "discount", section: Search, state: Reserved, default: "0.0", set: |_, k, v| reserved(k, Some(decimal(k, v)?).filter(|&g| g != 1.0).unwrap_or(0.0), 0.0), label: |_| None },
+    Key { name: "max_n", section: Search, state: Reserved, default: "true", set: |_, k, v| reserved(k, boolean(k, v)?, true), label: |_| None },
+    // The seat's roles, its preset and its list knowledge.
+    Key { name: "base", section: Seat, state: Reserved, default: "\"engine\"", set: |_, k, v| reserved(k, text(k, v)?, "engine"), label: |_| None },
+    Key { name: "fallback", section: Seat, state: Reserved, default: "\"walk\"", set: |_, k, v| reserved(k, text(k, v)?, "walk"), label: |_| None },
+    Key { name: "settle_policy", section: Seat, state: Reserved, default: "\"walk\"", set: |_, k, v| reserved(k, text(k, v)?, "walk"), label: |_| None },
+    // The fast-evaluation preset (owner): an alias of `sims = 25`; the label records the sims.
+    Key { name: "preset", section: Seat, state: Built, default: "none", set: |s, k, v| { word(k, v, &["fast"])?; s.config.sims = 25; Ok(()) }, label: |_| None },
+    // What the seat knows of each opponent's list (owner Q1): exact (today) or inferred.
+    Key { name: "lists", section: Seat, state: Built, default: "\"exact\"", set: |_, k, v| reserved(k, word(k, v, &["exact", "inferred"])?, "exact"), label: |_| None },
+    // The leaf evaluator, all reserved at today's played leaf.
+    Key { name: "leaf", section: Eval, state: Reserved, default: "\"played\"", set: |_, k, v| reserved(k, text(k, v)?, "played"), label: |_| None },
+    Key { name: "mixer", section: Eval, state: Reserved, default: "\"fixed\"", set: |_, k, v| reserved(k, text(k, v)?, "fixed"), label: |_| None },
+    Key { name: "normalise", section: Eval, state: Reserved, default: "\"shares\"", set: |_, k, v| reserved(k, text(k, v)?, "shares"), label: |_| None },
+    Key { name: "belief", section: Eval, state: Reserved, default: "\"even\"", set: |_, k, v| reserved(k, text(k, v)?, "even"), label: |_| None },
+    Key { name: "prior", section: Eval, state: Reserved, default: "\"uniform\"", set: |_, k, v| reserved(k, text(k, v)?, "uniform"), label: |_| None },
+];
+
+/// The row of `name` in `section`.
+pub fn key(section: Section, name: &str) -> Option<&'static Key> {
+    KEYS.iter().find(|k| k.section == section && k.name == name)
+}
+
+/// Writes `name = v` of `section` into `s`, or says why not: an unknown key,
+/// a wrong type, a value out of range, or a reserved key off its default.
+pub fn set(s: &mut Settings, section: Section, name: &str, v: &Value) -> Result<(), String> {
+    match key(section, name) {
+        Some(k) => (k.set)(s, k.name, v),
+        None => Err(format!("`{name}` is not a key of {}", section.table())),
+    }
+}
+
+/// A row's name of a seat: `policy`, and every setting that differs from
+/// the defaults (`search[sims=16;limit=4]`), so `--resume` never mixes rows
+/// of different settings.
+pub fn label(policy: &str, s: &Settings) -> String {
+    let parts: Vec<String> = KEYS.iter().filter_map(|k| (k.label)(s)).collect();
+    if parts.is_empty() {
+        policy.to_owned()
+    } else {
+        format!("{policy}[{}]", parts.join(";"))
+    }
+}
+
+fn num(k: &str, v: u32, d: u32) -> Option<String> {
+    (v != d).then(|| format!("{k}={v}"))
+}
+
+fn flag(k: &str, v: bool, d: bool) -> Option<String> {
+    (v != d).then(|| format!("{k}={v}"))
+}
+
+/// A reserved key at a value other than its default.
+fn reserved<T: PartialEq + fmt::Display>(k: &str, got: T, default: T) -> Result<(), String> {
+    if got == default {
+        return Ok(());
+    }
+    Err(format!(
+        "`{k}` = {got} is not built yet; only {default} is accepted (runs/README.md, \"Search settings\")"
+    ))
+}
+
+fn int(k: &str, v: &Value, lo: i64, hi: i64) -> Result<i64, String> {
+    let range = if hi == MAX {
+        format!("`{k}` is at least {lo}")
+    } else {
+        format!("`{k}` is {lo}..={hi}")
+    };
+    match v {
+        Value::Int(n) if (lo..=hi).contains(n) => Ok(*n),
+        Value::Int(_) => Err(range),
+        _ => Err(format!("`{k}` is an integer")),
+    }
+}
+
+fn boolean(k: &str, v: &Value) -> Result<bool, String> {
+    match v {
+        Value::Bool(b) => Ok(*b),
+        _ => Err(format!("`{k}` is true or false")),
+    }
+}
+
+/// A decimal number; an integer is one too.
+fn decimal(k: &str, v: &Value) -> Result<f64, String> {
+    match v {
+        Value::Decimal(x) => Ok(*x),
+        Value::Int(n) => Ok(*n as f64),
+        _ => Err(format!("`{k}` is a number")),
+    }
+}
+
+fn text<'v>(k: &str, v: &'v Value) -> Result<&'v str, String> {
+    match v {
+        Value::Word(w) => Ok(w),
+        _ => Err(format!("`{k}` is a string")),
+    }
+}
+
+/// One of `words`.
+fn word<'v>(k: &str, v: &'v Value, words: &[&str]) -> Result<&'v str, String> {
+    let w = text(k, v)?;
+    if words.contains(&w) {
+        return Ok(w);
+    }
+    let list: Vec<String> = words.iter().map(|w| format!("{w:?}")).collect();
+    Err(format!("`{k}` is one of {}", list.join(", ")))
+}
+
+/// PUCT's constant as a decimal, stored in Q16 ([`ONE`]).
+fn cpuct(k: &str, v: &Value) -> Result<u32, String> {
+    match decimal(k, v)? {
+        c if c.is_finite() && c > 0.0 && c <= 1000.0 => {
+            Ok((c * ONE as f64).round().max(1.0) as u32)
+        }
+        _ => Err(format!("`{k}` is above 0 and at most 1000")),
+    }
+}
+
+/// `0` and `1` are the engine's plan alone.
+fn plans(k: &str, v: &Value) -> Result<u8, String> {
+    match int(k, v, 0, 3) {
+        Ok(n) => Ok(n.max(1) as u8),
+        Err(_) => Err(format!("`{k}` is 1..=3")),
+    }
+}
+
+fn settle(k: &str, v: &Value) -> Result<Settle, String> {
+    Ok(match word(k, v, &["none", "stack", "turn"])? {
+        "none" => Settle::None,
+        "stack" => Settle::Stack,
+        _ => Settle::Turn,
+    })
+}
+
+fn settle_label(s: &Settings) -> Option<String> {
+    let mode = match s.config.leaf_settle {
+        Settle::None => "none",
+        Settle::Stack => "stack",
+        Settle::Turn => "turn",
+    };
+    (s.config.leaf_settle != D.leaf_settle).then(|| format!("leaf_settle={mode}"))
+}
+
+/// Five or six integers in -99..=99: life, hand, permanents, stats,
+/// commander, and a spell on the stack (0 when left out).
+fn weights(k: &str, v: &Value) -> Result<Leaf, String> {
+    let Value::Row(row) = v else {
+        return Err(format!("`{k}` is five or six integers"));
+    };
+    if !matches!(row.len(), 5 | 6) {
+        let m = "is five or six integers: life, hand, permanents, stats, commander, stack";
+        return Err(format!("`{k}` {m}"));
+    }
+    if row.iter().any(|w| !(-99..=99).contains(w)) {
+        return Err(format!("each `{k}` entry is -99..=99"));
+    }
+    let w = |i: usize| row.get(i).copied().unwrap_or(0) as i16;
+    Ok(Leaf::Weighted(Weights {
+        life: w(0),
+        hand: w(1),
+        permanents: w(2),
+        stats: w(3),
+        commander: w(4),
+        stack: w(5),
+    }))
+}
+
+/// The row by its numbers, the stack weight only when it is not 0.
+fn weights_label(s: &Settings) -> Option<String> {
+    let w = s.config.leaf.weights();
+    if w == D.leaf.weights() {
+        return None;
+    }
+    let mut l = format!(
+        "leaf_weights={}.{}.{}.{}.{}",
+        w.life, w.hand, w.permanents, w.stats, w.commander
+    );
+    if w.stack != 0 {
+        l.push_str(&format!(".{}", w.stack));
+    }
+    Some(l)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// No key is listed twice in one section, and every key at its default
+    /// leaves the settings and the label as they were.
+    #[test]
+    fn keys_are_unique_and_defaults_change_nothing() {
+        for (i, k) in KEYS.iter().enumerate() {
+            let first = KEYS
+                .iter()
+                .position(|f| (f.section, f.name) == (k.section, k.name));
+            assert_eq!(first, Some(i), "{} is listed twice", k.name);
+        }
+        let mut s = Settings::DEFAULT;
+        for (name, v) in [
+            ("sims", Value::Int(100)),
+            ("leaf_weights", Value::Row(vec![1, 2, 3, 1, -2])),
+            ("fpu", Value::Int(0)),
+            ("discount", Value::Decimal(1.0)),
+        ] {
+            set(&mut s, Search, name, &v).unwrap();
+        }
+        for (name, w) in [("base", "engine"), ("fallback", "walk"), ("lists", "exact")] {
+            set(&mut s, Seat, name, &Value::Word(w.into())).unwrap();
+        }
+        assert_eq!(label("search", &s), "search");
+        assert_eq!(s.config.leaf.weights(), Weights::PLAYED);
+        let e = set(&mut s, Seat, "lists", &Value::Word("inferred".into())).unwrap_err();
+        assert!(e.contains("not built yet"), "{e}");
+        set(&mut s, Seat, "preset", &Value::Word("fast".into())).unwrap();
+        assert_eq!(label("search", &s), "search[sims=25]");
+        assert!(set(&mut s, Seat, "preset", &Value::Word("slow".into())).is_err());
+    }
+}

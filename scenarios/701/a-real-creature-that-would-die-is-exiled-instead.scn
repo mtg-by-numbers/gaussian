@@ -1,0 +1,30 @@
+# Destroying a permanent moves it from the battlefield to its owner's
+# graveyard (CR 701.8), and a replacement effect can send it elsewhere
+# instead (CR 614.1a). A real creature (Oracle id
+# ce807ee3-a27c-4f3b-92a4-37faaca42aa1): "If this creature would die, exile
+# it instead." Another creature of its controller still goes to the
+# graveyard; destroyed, the creature itself is exiled.
+scenario a-real-creature-that-would-die-is-exiled-instead
+cites 701.8
+source cr-rule 701.8
+seats 2
+format duel
+tag replacement destroy oracle
+def "Forest Warden" oracle ce807ee3-a27c-4f3b-92a4-37faaca42aa1
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Forest Warden" as @warden
+card p1 battlefield "Plain Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @bear
+p1 op DESTROY @warden
+
+[expect]
+zone @warden exile
+zone @bear graveyard

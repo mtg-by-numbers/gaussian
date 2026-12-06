@@ -57,6 +57,8 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (slot, face, cast_as) = faces::split(arg);
     // CR 118.9, 205.2a: a static play permission's mode makes its own frame flags.
     let (face, burn, flags) = super::origin::top_permit::begin(face, cast_as);
+    // CR 702.143a: a foretold card's cast (face nibble 1 under the impulse mode).
+    let (face, cast_as) = super::origin::foretell::begin(face, cast_as);
     let r = cx.g.regions();
     let s = r.slots.get(slot as usize).ok_or(StepError::OutOfRange)?;
     let from = target::code_of(s.zone, r.n).unwrap_or(crate::exec::zone_code::HAND);

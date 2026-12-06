@@ -76,6 +76,7 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
             | Keyword::Ward(m)
             | Keyword::Mutate(m)
             | Keyword::Unearth(m)
+            | Keyword::Foretell(m)
             | Keyword::Madness(m)
             | Keyword::Suspend(_, m),
         ) => cost_colours(m),
