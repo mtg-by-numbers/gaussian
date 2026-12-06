@@ -1,0 +1,65 @@
+# Four seats. "Whenever you gain life, draw a card." The watcher's controller
+# attacks with a 2/1 lifelink creature that two 1/1 blockers of another seat
+# kill while it kills both: the attacker and both blockers die in one combat
+# damage event (CR 510.2, 704.3). One source dealt the damage, so it causes one
+# life gain of 2 and the watcher triggers once (CR 702.15e, 119.9, 603.2c), not
+# once per damaged creature.
+scenario a-lifelink-source-dealing-damage-to-two-creatures-gains-once
+cites 702.15e
+source cr-rule 702.15e
+seats 4
+format commander
+tag combat keyword damage trigger multiplayer
+def "Pack Warden" creature 3/3 triggered gain-life "DRAW ctx.controller, #1; RET"
+def "Hill Leech" creature 2/1 keywords lifelink
+def "Gate Pup" creature 1/1
+
+[setup]
+card p1 battlefield "Pack Warden"
+card p1 battlefield "Hill Leech" as @leech
+card p2 battlefield "Gate Pup" as @a
+card p2 battlefield "Gate Pup" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @leech p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @a @leech
+p2 block @b @leech
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose damage
+
+[actions]
+p1 choose 1
+
+[expect]
+count p1 graveyard 1
+count p2 graveyard 2
+life p1 42
+events TriggerPend 1
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1

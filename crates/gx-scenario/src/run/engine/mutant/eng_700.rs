@@ -10,21 +10,38 @@ group! {
     /// batch: three creatures entering together pend three triggers (CR 700.1,
     /// 603.2c).
     BatchTriggerPerEvent,
+    /// A lifelink source's damage to two creatures at once gains life once per
+    /// creature, not once: a "whenever you gain life" trigger fires twice
+    /// (CR 702.15e, 119.9, 603.2c).
+    LifelinkPerRecipient,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
-pub const POINTS: &[(M, &str)] = &[(M::BatchTriggerPerEvent, "batch-trigger-per-event")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::BatchTriggerPerEvent, "batch-trigger-per-event"),
+    (M::LifelinkPerRecipient, "lifelink-per-recipient"),
+];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::BatchTriggerPerEvent,
-    &["700.1"],
-    &["several-events-at-once-are-one-event-batch"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::BatchTriggerPerEvent,
+        &["700.1"],
+        &["several-events-at-once-are-one-event-batch"],
+    ),
+    (
+        M::LifelinkPerRecipient,
+        &["702.15e"],
+        &["a-lifelink-source-dealing-damage-to-two-creatures-gains-once"],
+    ),
+];
 
 /// The module each engine point breaks.
-pub const HOMES: &[(M, &str)] = &[(M::BatchTriggerPerEvent, "gx-core::trigger::test_entry")];
+pub const HOMES: &[(M, &str)] = &[
+    (M::BatchTriggerPerEvent, "gx-core::trigger::test_entry"),
+    (M::LifelinkPerRecipient, "gx-core::replace::lifelink"),
+];

@@ -71,7 +71,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.15-702.15a | Lifelink: a static ability | `gx-compile::keyword` sig bit | `compile` | none; gx follows (1 scn) |
 | 702.15b | Lifelink: controller (or owner) gains that much life | `DEAL_DAMAGE` results stage `GainLife` | `op` | none; gx follows (2 scn); gx follows: scenarios `lifelink-and-infect`, `lifelink-source-in-any-zone-gains` |
 | 702.15c-702.15d | Lifelink: LKI when the source left; works from any zone | `DEAL_DAMAGE` reads `chars` or LKI | `op` | deviates: 702.15d follows; LKI (702.15c) for the resolving object's source and its event-group members; an ability whose choices run holds modes or divided shares keeps no source snapshot (design-839 P1d); gx follows (3 scn) |
-| 702.15e | Lifelink: simultaneous sources give separate life gain events | one `GainLife` per source in the event batch | `event` | follows; gx follows (1 scn) |
+| 702.15e | Lifelink: simultaneous sources give separate life gain events; one source dealing damage to several recipients at once gains once, the total | one `GainLife` per source in the event batch: a later row's gain of the same source is added to the earlier one (`gx-core::replace::lifelink`; `scenarios/702/a-lifelink-source-dealing-damage-to-two-creatures-gains-once.scn`, `LifelinkPerRecipient`) | `event` | follows; gx follows (2 scn) |
 | 702.15f | Lifelink: redundant instances | sig bit, instances `redundant` | `compile` | none; gx follows (1 scn); gx follows: scenario `lifelink-twice-gains-once` |
 | 702.19-702.19a | Trample: a static ability for attacking creatures' combat damage only | `gx-compile::keyword` sig bit | `compile` | follows; gx follows (3 scn) |
 | 702.19b | Trample: lethal to every blocker first, then excess as chosen; lethal counts marked and same-step damage | `gx-core::control::combat` (its `assign`): amount `Choose` bounds (lethal before any damage passes the blockers; none past them once one is short; gaussian has the attacking player choose the excess split, `trample-puts-more-than-lethal-on-its-blocker.scn`, `trample-excess-goes-to-the-attacked-planeswalker.scn`) | `decision` | partial: excess split is never a choice: all to player; gx follows (3 scn) |
@@ -116,6 +116,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Double striker loses double strike after the first step: no second hit | 702.4c |
 | First striker given double strike after the first step: hits again | 702.4d |
 | Two lifelink sources in one event batch: two life gain events | 702.15e |
+| One lifelink source damaging two creatures at once: one life gain, one trigger | 702.15e, 119.9 |
 | Trample over planeswalkers into a 2-loyalty planeswalker, 5 power, unblocked: 2 to it, 3 to its controller | 702.19c |
 | Band of three blocked by one creature: all three blocked; defending player assigns the blocker's damage | 702.22h, 702.22k |
 | Infect damage to a player from a source in the graveyard (LKI): poison counters | 702.90e |
