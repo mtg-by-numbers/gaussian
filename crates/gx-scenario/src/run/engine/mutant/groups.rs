@@ -222,4 +222,5 @@ groups! {
     eng_lki_counters::EngLkiCounters + HOMES + SCOPED + POINTS,
     eng_world::EngWorld + HOMES + SCOPED + POINTS,
     eng_counter_putter::EngCounterPutter + HOMES + SCOPED + POINTS,
+    eng_search_any::EngSearchAny + HOMES + SCOPED + POINTS,
 }
