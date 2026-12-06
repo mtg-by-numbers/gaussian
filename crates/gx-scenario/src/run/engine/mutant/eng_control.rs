@@ -40,6 +40,8 @@ group! {
     /// A foretold card's cast pays its mana cost (CR 702.143a: "for its
     /// foretell cost rather than its mana cost").
     ForetoldPaysManaCost,
+    /// Suspend's haste survives the permanent changing controller (CR 702.62a).
+    SuspendHasteKept,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -62,6 +64,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ForetellAnyTurn, "foretell-any-turn"),
     (M::ForetoldCastSameTurn, "foretold-cast-same-turn"),
     (M::ForetoldPaysManaCost, "foretold-pays-mana-cost"),
+    (M::SuspendHasteKept, "suspend-haste-kept"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -115,6 +118,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (M::ForetoldCastSameTurn, &["702.143a"], &[FORETOLD]),
     (M::ForetoldPaysManaCost, &["702.143a"], &[FORETOLD]),
+    (
+        M::SuspendHasteKept,
+        &["702.62a"],
+        &["a-suspended-creature-loses-haste-when-another-player-takes-it"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -140,4 +148,5 @@ pub const HOMES: &[(M, &str)] = &[
         M::ForetoldPaysManaCost,
         "gx-core::control::cast::origin::foretell",
     ),
+    (M::SuspendHasteKept, "gx-core::control::cast::suspend"),
 ];

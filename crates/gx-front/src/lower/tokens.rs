@@ -239,6 +239,74 @@ fn clue_face() -> TokenFace {
     }
 }
 
+/// Lowers `KeywordAction::Explore` (CR 701.44a): the one permanent named
+/// explores once. A count of explores (`times`) refuses by its shape.
+fn explore(x: &Value) -> Result<Effect, Refusal> {
+    if super::statics::check_keys(x, &["object", "times"]).is_err()
+        || !matches!(x.get("times"), None | Some(Value::Null))
+    {
+        return Err(super::shape("explore times"));
+    }
+    Ok(Effect::Explore(super::filter::obj_ref(field(x, "object"))?))
+}
+
+/// Lowers `KeywordAction::Amass` (CR 701.47a) into its two halves: "if you
+/// don't control an Army creature, create a 0/0 black [subtype] Army creature
+/// token", then [`Effect::Amass`] (choose an Army, counters, the subtype).
+fn amass(x: &Value) -> Result<Vec<Effect>, Refusal> {
+    use gx_ir::filter::{Colour, Filter, Relation, Zone};
+    let sub = match field(x, "creature_type").str() {
+        Some(s) if super::statics::check_keys(x, &["amount", "creature_type"]).is_ok() => s,
+        _ => return Err(super::shape("amass")),
+    };
+    let n = number(field(x, "amount"))?;
+    let face = TokenFace {
+        name: None,
+        types: vec![CardType::Creature],
+        supertypes: Vec::new(),
+        subtypes: vec![sub.to_owned(), "Army".to_owned()],
+        colours: vec![Colour::B],
+        pt: Some((0, 0)),
+        abilities: Vec::new(),
+    };
+    let make = Effect::CreateTokens(Box::new(CreateTokens {
+        count: Num::Fixed(1),
+        who: PlayerRef::You,
+        face,
+    }));
+    let army = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Subtype("Army".to_owned()),
+        Filter::Controller(Relation::You),
+    ]);
+    let mine = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: army,
+    };
+    let none = gx_ir::flow::Cond::Compare(
+        Num::Count(Box::new(mine)),
+        gx_ir::value::Cmp::Eq,
+        Num::Fixed(0),
+    );
+    // Scoped wrong lowering (CR 701.47a): the token is made even when an
+    // Army is already there.
+    let first = if crate::toggle::on("amass-token-always") {
+        make
+    } else {
+        Effect::If {
+            cond: none,
+            then: vec![make],
+            otherwise: Vec::new(),
+        }
+    };
+    let grow = Effect::Amass {
+        subtype: sub.to_owned(),
+        n,
+    };
+    Ok(vec![first, grow])
+}
+
 /// Lowers `Operation::Keyword` (`KeywordAction::Proliferate`, CR 701.34a;
 /// `KeywordAction::Investigate`, CR 701.16a;
 /// `KeywordAction::BecomeMonarch`, CR 726.2) into one or more sequential
@@ -269,6 +337,12 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
     }
     if let Some(r) = super::transform::action(a) {
         return r.map(|e| vec![e]);
+    }
+    if let Some(x) = act.get("Explore") {
+        return explore(x).map(|e| vec![e]);
+    }
+    if let Some(x) = act.get("Amass") {
+        return amass(x);
     }
     // A lane's keyword action (`lanes::Hooks::effect` asked with `Keyword`).
     if let Some(r) = super::lanes::effect("Keyword", a) {

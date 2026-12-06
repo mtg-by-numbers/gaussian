@@ -48,10 +48,15 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
 }
 
 /// "When this permanent enters, if its evoke cost was paid, its controller
-/// sacrifices it" (CR 702.74a, 603.4).
+/// sacrifices it" (CR 702.74a, 603.4): the object's current controller, not
+/// the trigger's, who differs once control has changed.
 fn sacrificed() -> Ability {
     let sacrifice = Effect::Sacrifice {
-        players: PlayerSet::One(PlayerRef::You),
+        players: PlayerSet::One(if toggle::on("evoke-sacrificer-is-you") {
+            PlayerRef::You
+        } else {
+            PlayerRef::ControllerOf(ObjRef::Source)
+        }),
         set: ObjSet::One(ObjRef::Source),
         one: false,
     };

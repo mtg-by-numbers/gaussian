@@ -68,6 +68,9 @@ group! {
     /// Evoke lowers the alternative cost only: an evoked permanent is never
     /// sacrificed (wrong, CR 702.74a).
     EvokeTriggerDropped,
+    /// Evoke's sacrifice names the trigger's controller, not the permanent's
+    /// current controller (wrong, CR 702.74a).
+    EvokeSacrificerIsYou,
     /// Dash lowers the alternative cost only: a dashed creature has no haste
     /// and stays (wrong, CR 702.109a).
     DashRiderDropped,
@@ -199,6 +202,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-evoke-creature-cast-for-its-mana-cost-stays"],
     ),
     (
+        M::EvokeSacrificerIsYou,
+        &["702.74a"],
+        &["an-evoked-creature-another-player-controls-is-sacrificed-by-that-player"],
+    ),
+    (
         M::EvokeTriggerDropped,
         &["702.74", "702.74a"],
         &["a-real-evoked-creature-is-sacrificed-after-its-enters-trigger"],
@@ -231,6 +239,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CascadeAtMost, "gx-front::lower::mech::kw3::cascade"),
     (M::EvokeIfDropped, "gx-front::lower::mech::kw2::evoke"),
     (M::EvokeTriggerDropped, "gx-front::lower::mech::kw2::evoke"),
+    (M::EvokeSacrificerIsYou, "gx-front::lower::mech::kw2::evoke"),
     (M::DashRiderDropped, "gx-front::lower::mech::kw2::dash"),
     (M::BlitzRiderDropped, "gx-front::lower::mech::kw2::dash"),
     (M::BlitzDrawDropped, "gx-front::lower::mech::kw2::dash"),
@@ -261,6 +270,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::CascadeAtMost => "cascade-at-most",
         M::EvokeIfDropped => "evoke-if-dropped",
         M::EvokeTriggerDropped => "evoke-trigger-dropped",
+        M::EvokeSacrificerIsYou => "evoke-sacrificer-is-you",
         M::DashRiderDropped => "dash-rider-dropped",
         M::BlitzRiderDropped => "blitz-rider-dropped",
         M::BlitzDrawDropped => "blitz-draw-dropped",

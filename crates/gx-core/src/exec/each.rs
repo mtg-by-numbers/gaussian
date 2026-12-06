@@ -612,6 +612,8 @@ impl Exec<'_> {
                 return Ok(None);
             };
             return Ok(match p {
+                // Engine point: a departed object's controller is not read (CR 701.44c).
+                prop::CONTROLLER if gx_state::mutant::on("lki-controller-unread") => None,
                 prop::CONTROLLER => Some(u32::from(e.controller())),
                 prop::POWER => Some(e.power as i32 as u32),
                 prop::TOUGHNESS => Some(e.toughness as i32 as u32),
