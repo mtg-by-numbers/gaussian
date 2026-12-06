@@ -34,11 +34,10 @@ Findings by severity per report, newest first:
 ![Findings by severity per report](img/findings-by-severity.svg)
 
 <details>
-<summary>Full numbers: every report, 23 rows</summary>
+<summary>Full numbers: every report, 22 rows</summary>
 
 | Filed | Report | Verdict | Blockers | Findings | Target |
 |---|---|---|---|---|---|
-| 2026-11-29 17:06 UTC | [Independent review: main at 870b6c6](reports/review-main-870b6c6.md) | FIX FIRST | 21 | 55 | main at [`870b6c6`](https://github.com/mtg-by-numbers/gaussian/commit/870b6c6) |
 | 2026-11-29 16:30 UTC | [Independent review: main at f7b03ba](reports/review-main-f7b03ba.md) | FIX FIRST | 7 | 24 | main at [`f7b03ba`](https://github.com/mtg-by-numbers/gaussian/commit/f7b03ba) |
 | 2026-11-29 16:30 UTC | [Wave 6 audit: main at f7b03ba](reports/audit-wave-6.md) | FIX FIRST | 1 | 15 | main at [`f7b03ba`](https://github.com/mtg-by-numbers/gaussian/commit/f7b03ba) |
 | 2026-11-29 14:40 UTC | [Wave 5 audit: main at c078104](reports/audit-wave-5.md) | FIX FIRST | 2 | 16 | main at [`c078104`](https://github.com/mtg-by-numbers/gaussian/commit/c078104) |
