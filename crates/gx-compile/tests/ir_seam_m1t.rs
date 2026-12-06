@@ -158,11 +158,33 @@ fn the_last_known_attachment_is_an_operand() {
 }
 
 #[test]
-fn a_relation_to_a_target_player_refuses() {
+fn a_relation_to_a_target_player_compiles_at_a_routine_site() {
+    // M1T-16: a routine's loop compares each object's controller with the
+    // target player's seat (CR 115.1, 109.5).
+    let body = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Destroy(battlefield(Filter::Controller(
+            Relation::TargetPlayer(0),
+        )))],
+    };
+    let c = compile(&body, &Subtypes::default()).expect("a routine site compiles");
+    let ops: Vec<Opcode> = c
+        .ops
+        .iter()
+        .filter_map(|&w| Instr::decode(w).ok().map(|i| i.op))
+        .collect();
+    for want in [Opcode::ForEachObj, Opcode::Get, Opcode::Eq, Opcode::Destroy] {
+        assert!(ops.contains(&want), "{want:?} in {ops:?}");
+    }
+}
+
+#[test]
+fn a_nested_relation_to_a_target_player_refuses() {
+    // Under a negation the relation is no loop guard: still refused by name.
     assert_eq!(
-        refusal(Effect::Destroy(battlefield(Filter::Controller(
-            Relation::TargetPlayer(0)
-        )))),
+        refusal(Effect::Destroy(battlefield(Filter::Not(Box::new(
+            Filter::Controller(Relation::TargetPlayer(0))
+        ))))),
         "engine:target player not built"
     );
 }
