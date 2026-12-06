@@ -239,7 +239,7 @@ impl CardFacts {
 const fn faces_of(layout: u8) -> u8 {
     match layout {
         layout::SPLIT => 3,
-        layout::MODAL | layout::ADVENTURE | layout::PROTOTYPE | layout::BESTOW => 2,
+        layout::MODAL | layout::ADVENTURE | layout::OMEN | layout::PROTOTYPE | layout::BESTOW => 2,
         _ => 1,
     }
 }
