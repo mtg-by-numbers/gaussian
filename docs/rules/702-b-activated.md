@@ -33,7 +33,16 @@ subset, which keeps the sum monotone (if the positives fall short, no subset
 meets it). The `Choose` frame then takes a subset, and its running total is
 signed (a negative pick lowers it); `DONE` is offered once that total
 reaches N. A creature that can't crew, or that a replacement keeps untapped,
-is filtered out of the candidate set.
+is filtered out of the candidate set. The creatures tapped are one set whose
+total is N or more, so a pick is listed only while that stays reachable
+after it: the running total, the pick's power and every other candidate's
+positive power sum to N or more. A creature of power 0 or more is always
+listed; one of negative power only while the total has that much to spare;
+and the leg ends, paid, when the total is reached and no listed pick is
+left. Without the rule a 3/3 beside a -1/2 offered the -1/2 after the 3/3
+had paid a crew 3: tapping it left the total at 2, the activation rolled
+back (CR 734.1), and the priority decision it started from was posed again
+over the same store.
 
 | Facet | Read | Written |
 |---|---|---|
@@ -73,7 +82,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.107 | Outlast: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx follows (outlast-puts-a-counter-at-sorcery-speed) |
 | 702.107a | Outlast: [cost], {T}: a +1/+1 counter, sorcery timing | `gx-core::control::activate` activated ability | `frame` | follows; gx follows (1 scn) |
 | 702.122 | Crew: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
-| 702.122a | Crew N: tap other creatures with total power N; becomes an artifact creature | `gx-front::lower::ability::tapcost` lowers the cost (a `Constrained` total-power tap) to `CostPart::TapPower`, `gx-compile::layout::parts` compiles it to `leg::TAP_POWER`, and `gx-core::control::activate::costs::tap` pays it: any number of untapped creatures other than the source, some subset whose total power is N or more, `DONE` once a signed running total reaches it; crew is an ordinary activated ability (`ActivationOrigin::Crew`), and its body is the type-adding continuous effect (CR 613.1d) | `frame` | follows; gx follows (3 scn) |
+| 702.122a | Crew N: tap other creatures with total power N; becomes an artifact creature | `gx-front::lower::ability::tapcost` lowers the cost (a `Constrained` total-power tap) to `CostPart::TapPower`, `gx-compile::layout::parts` compiles it to `leg::TAP_POWER`, and `gx-core::control::activate::costs::tap` pays it: any number of untapped creatures other than the source, some subset whose total power is N or more, `DONE` once a signed running total reaches it, and a pick listed only while some set of the creatures still untapped brings the total to N after it, so a negative power is never tapped into a total that falls short (CR 107.1b; `crates/gx-core/tests/tap_legs.rs`); crew is an ordinary activated ability (`ActivationOrigin::Crew`), and its body is the type-adding continuous effect (CR 613.1d) | `frame` | follows; gx follows (3 scn) |
 | 702.122b-702.122c | Crew: "crews" and "crewed by" | `gx-state::event` `Act` (crewed) with the tapped set; `LINK` crewed-by list until end of turn | `event` | follows; gx unbuilt |
 | 702.122d | Crew: "can't crew Vehicles" | object leg filter excludes that restriction bit | `filter` | follows; gx unbuilt |
 | 702.122e | Crew: "becomes crewed" means a crew ability resolves | `gx-state::event` `Act` (became crewed) from the routine | `event` | follows; gx unbuilt |
