@@ -1321,8 +1321,11 @@ codes, with a count per segment, and is read in their place:
   compiled out of the listing for such a program: the listing is chosen once
   per call by the program's `has_casting` fact (`list_help::list_other`), and
   its per-card test (`cast::castable`) takes a `CASTING` parameter, so a program
-  with records lists through its own copy that reads them. Either answers the
-  same.
+  with records lists through its own copy that reads them. In that copy the
+  choice is made again per card: a face with no casting records (one read of
+  the program's `casting` rows for the face) takes the lean test, so a real
+  deck's hand pays the record tests only for the faces that have records.
+  Either answers the same.
 
 ```mermaid
 stateDiagram-v2
