@@ -1,0 +1,30 @@
+# Heal (CR 701.69a): to heal damage already dealt to a permanent, remove that
+# marked damage from it. Healing one of the three marked damage leaves two.
+scenario healing-some-damage-removes-only-that-much-marked-damage
+cites 701.69 701.69a
+source cr-rule 701.69a
+seats 2
+format duel
+tag counters damage
+def "Stand-in Bear" creature 4/4
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 2
+card p2 library "Filler Card" x 2
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @bear @bear 3
+
+[expect]
+damage @bear 3
+
+[actions]
+p1 op REMOVE_DAMAGE @bear 1
+
+[expect]
+damage @bear 2
+events ClearDamage 1
+zone @bear battlefield

@@ -209,7 +209,15 @@ impl Exec<'_> {
             return Ok(());
         }
         // `ClearDamage` b: the amount removed, 0 for all (F18).
-        let b = if n >= have { 0 } else { n };
+        let b = if gx_state::mutant::on("heal-removes-all") {
+            0
+        } else if n < have {
+            n
+        } else if gx_state::mutant::on("heal-all-leaves-one") {
+            have - 1
+        } else {
+            0
+        };
         self.stage(Event::new(K::ClearDamage, 0).with_a(o).with_b(b), pc)
     }
 }
