@@ -250,6 +250,23 @@ pub(super) fn build(
                 Err(e) => return Err(at(i, refused(format!("oracle id {id}: {e:?}")))),
             }
         }
+        if mutation == Mutation::InsteadIgnored {
+            use gx_front::ir::ability::{Ability, Repl};
+            for l in &mut cards {
+                l.card.abilities.retain(|a| {
+                    !matches!(
+                        a,
+                        Ability::Replacement(
+                            Repl::DamageMultiply { .. }
+                                | Repl::DiesExileInstead { .. }
+                                | Repl::ToGraveyardInstead { .. }
+                                | Repl::DiesInstead { .. }
+                                | Repl::SelfToLibraryShuffled { .. }
+                        )
+                    )
+                });
+            }
+        }
         let refs: Vec<&Lowered> = cards.iter().collect();
         let book = RealBook::of(&refs).map_err(|e| at(0, refused(format!("oracle: {e}"))))?;
         let rows = (1..=u16::MAX)

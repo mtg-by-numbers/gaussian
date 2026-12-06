@@ -74,6 +74,10 @@ group! {
     /// every seat's departures summed, not the controller's own (wrong, CR
     /// 701.8a: an opponent's destroyed permanent counts).
     LeftHistoryEverySeat,
+    /// A damage multiplier over any permanent or player narrows its affected
+    /// filter to opponents, and an any-source multiplier narrows its source
+    /// filter to your sources (wrong, CR 614.1a).
+    DamageMultiplyRecipientsRestricted,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -195,6 +199,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::LeftHistoryEverySeat,
     &["701.8a"],
     &["a-real-revolt-spell-ignores-an-opponents-permanent-leaving"],
+),
+(
+    M::DamageMultiplyRecipientsRestricted,
+    &["614.1a"],
+    &[
+        "a-real-your-source-doubler-multiplies-damage-to-any-recipient",
+        "a-real-any-source-doubler-multiplies-every-sources-damage",
+    ],
 )];
 
 /// The module each wrong compile breaks.
@@ -218,6 +230,10 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     (M::StrictStartLifeReadsAtLeast, "gx-front::lower::statics"),
     (M::DrawHistoryEverySeat, "gx-front::lower::lanes::sb_draws"),
     (M::LeftHistoryEverySeat, "gx-front::lower::lanes::sb_draws"),
+    (
+        M::DamageMultiplyRecipientsRestricted,
+        "gx-compile::routine::m1p_dmgrepl",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -244,5 +260,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::StrictStartLifeReadsAtLeast => "strict-start-life-reads-at-least",
         M::DrawHistoryEverySeat => "draw-history-every-seat",
         M::LeftHistoryEverySeat => "left-history-every-seat",
+        M::DamageMultiplyRecipientsRestricted => "damage-multiply-recipients-restricted",
     }
 }
