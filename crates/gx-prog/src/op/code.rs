@@ -218,8 +218,8 @@ impl OpGroup {
 /// Opcodes free for ordinary growth once a group's own range is full
 /// (inclusive): the overflow range past its built and planned rows (02
 /// "Planned ops": `IN_SET` 0xA0, `TALLY` 0xA2, `REGENERATE` 0xA4 and
-/// `DESTROY_NO_REGEN` 0xA5, and 0xA6 to 0xAE are taken).
-pub const FREE: (u8, u8) = (0xAF, 0xBF);
+/// `DESTROY_NO_REGEN` 0xA5, and 0xA6 to 0xAF are taken).
+pub const FREE: (u8, u8) = (0xB0, 0xBF);
 
 /// Opcode blocks reserved for the deferred groups of 15 (D23, D24), eight each.
 pub const DEFERRED: [(u8, &str); 8] = [
@@ -534,6 +534,9 @@ ops! {
     // Rules sub-orch run 34
     Foretell = 0xAE "FORETELL" Overflow [Obj None None] reads [ZONE TURN] chars []
         emits [ZoneMove TurnFaceDown LinkSet];
+    // Rules sub-orch run 41
+    Plot = 0xAF "PLOT" Overflow [Obj None None] reads [ZONE TURN] chars []
+        emits [ZoneMove LinkSet];
 }
 
 const NO_ROW: u8 = 0xFF;

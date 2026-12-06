@@ -1,0 +1,40 @@
+# Four seats. "Plot [cost]" means "Any time you have priority during your
+# main phase while the stack is empty, you may exile this card from your hand
+# and pay [cost]. It becomes a plotted card" (CR 702.170a), and exiling a card
+# this way is a special action, which doesn't use the stack (CR 702.170b,
+# 116.2k). A real creature card with flying, mana cost {4}{U} and plot {3}{U}
+# (Oracle id 7dbb540f-ee96-4115-b6ef-28ffc73da8b7) is in p1's hand with
+# {C}{C}{C}{U} in p1's pool: p1 plots it in its main phase, paying the plot
+# cost; the card is in exile face up, nothing went on the stack and p1 still
+# holds priority.
+scenario a-real-plot-card-is-exiled-face-up-for-its-plot-cost
+cites 702.170 702.170a 702.170b 116.2k
+source cr-rule 702.170a
+seats 4
+format commander
+tag keyword plot oracle
+def "Dune Wisp" oracle 7dbb540f-ee96-4115-b6ef-28ffc73da8b7
+
+[setup]
+card p1 hand "Dune Wisp" as @wisp
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {C}{C}{C}{U}
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority main1
+playable @wisp plot
+
+[actions]
+p1 play @wisp plot
+
+[expect]
+zone @wisp exile
+face-up @wisp
+pool p1 0
+count p1 stack 0
+decision p1 priority main1

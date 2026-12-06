@@ -308,6 +308,7 @@ impl Client {
             "turn_face_up" => "turn face up".to_string(),
             "suspend" => "suspend".to_string(),
             "foretell" => "foretell".to_string(),
+            "plot" => "plot".to_string(),
             a => a.to_string(),
         };
         if let Some(src) = o.get("src") {

@@ -165,10 +165,11 @@ fn cost_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Appends `seat`'s special actions at a `Priority` decision, on an empty
-/// stack or not, in canonical order: with no suspend or foretell card in the
-/// program the play-land and turn-face-up actions as before; otherwise those
-/// merged with the hand's suspend and foretell actions by code (a slot's
-/// suspend code, action 4, sorts before its foretell code, action 5).
+/// stack or not, in canonical order: with no suspend, foretell or plot card
+/// in the program the play-land and turn-face-up actions as before;
+/// otherwise those merged with the hand's suspend, foretell and plot actions
+/// by code (a slot's suspend code, action 4, sorts before its foretell code,
+/// action 5, and its plot code, action 6).
 pub(in crate::control) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -176,8 +177,8 @@ pub(in crate::control) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     sink: &mut Sink,
 ) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
-    let (suspend, foretell) = (prog.has_suspend(), prog.has_foretell());
-    if !suspend && !foretell {
+    let (suspend, foretell, plot) = (prog.has_suspend(), prog.has_foretell(), prog.has_plot());
+    if !suspend && !foretell && !plot {
         return plain(cx, seat, stack_empty, sink);
     }
     let mut mine = [0u32; HELD];
@@ -188,12 +189,13 @@ pub(in crate::control) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         for (on, action) in [
             (suspend, land::action::SUSPEND),
             (foretell, land::action::FORETELL),
+            (plot, land::action::PLOT),
         ] {
             let ok = on
-                && if action == land::action::SUSPEND {
-                    cost_now(cx, seat, slot, &mut pot)?.is_some()
-                } else {
-                    super::foretell::now(cx, seat, slot, &mut pot)?
+                && match action {
+                    land::action::SUSPEND => cost_now(cx, seat, slot, &mut pot)?.is_some(),
+                    land::action::FORETELL => super::foretell::now(cx, seat, slot, &mut pot)?,
+                    _ => super::plot::now(cx, seat, slot, &mut pot)?,
                 };
             if ok {
                 let at = mine.get_mut(n).ok_or_else(full)?;

@@ -47,6 +47,8 @@
 //!
 //! - Foretell (702.143a): the cost in [`Mech::foretell`] ([`foretell`]).
 //!
+//! - Plot (702.170a): the cost in [`Mech::plot`] ([`plot`]).
+//!
 //! - Suspend (702.62a): the time counters and the cost in [`Mech::suspend`]
 //!   ([`suspend`]).
 //!
@@ -66,6 +68,7 @@ use crate::layout::{AbilityRow, MAX_ABILITIES, Row, keyword_bit, types};
 use crate::routine;
 
 mod foretell;
+mod plot;
 mod suspend;
 
 /// [`Mech::attach`] codes, equal to `gx_view::ce::part::attach`.
@@ -135,6 +138,8 @@ pub struct Mech {
     /// Foretell's cost (CR 702.143a; [`foretell`]), served by
     /// `Program::foretell_cost`.
     pub foretell: Option<Pips>,
+    /// Plot's cost (CR 702.170a; [`plot`]), served by `Program::plot_cost`.
+    pub plot: Option<Pips>,
     /// Printed "ward - pay N life" (CR 702.21a, 119.4), 0 for none, served by
     /// `Program::ward_life`; the ward code carries N in its low byte.
     pub ward_life: u8,
@@ -439,6 +444,7 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         Keyword::Aftermath => return Err("engine:aftermath".into()),
         Keyword::Daybound | Keyword::Nightbound => return Err("engine:daybound".into()),
         Keyword::Foretell(m) => return foretell::keyword(m, row),
+        Keyword::Plot(m) => return plot::keyword(m, row),
         Keyword::Mutate(_) => return Err("engine:mutate".into()),
         Keyword::Unearth(_) => return Err("engine:unearth".into()),
         Keyword::Madness(m) => return crate::cycling::madness::keyword(m, row),

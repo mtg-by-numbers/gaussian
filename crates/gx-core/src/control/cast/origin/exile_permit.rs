@@ -40,7 +40,7 @@ use gx_state::zone;
 use super::super::{Listing, SlotWalk, operand};
 use crate::control::{Ctx, GameStore, StepError, step};
 use crate::legal::{Sink, class, code};
-use crate::marks::link::{EXILE_PERMIT, FORETOLD};
+use crate::marks::link::{EXILE_PERMIT, FORETOLD, PLOTTED};
 use crate::marks::used_rows;
 
 /// Until the end of the turn the row opened in.
@@ -100,7 +100,8 @@ fn valid(v: u16, seat: u8, turn: u32, cursor: u8) -> bool {
 /// The slots of `seat`'s permitted cards in exile that are lands (`lands`)
 /// or are not, ascending (CR 305.1, 601.2): each a live row naming the card
 /// in its current incarnation. The nonland walk also holds the seat's
-/// foretold cards it may cast this turn (`foretell::slots`, CR 702.143a).
+/// foretold and plotted cards it may cast this turn (`foretell::slots`,
+/// `plot::slots`; CR 702.143a, 702.170d).
 pub(in crate::control) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -109,6 +110,7 @@ pub(in crate::control) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     let mut walk = permitted(cx, seat, lands);
     if !lands {
         super::foretell::slots(cx, seat, &mut walk);
+        super::plot::slots(cx, seat, &mut walk);
     }
     walk
 }
@@ -169,8 +171,9 @@ pub(in crate::control) fn land_permitted<
 /// castable now, at its own mana cost (CR 118.6, 601.2f, 601.2g, 601.3);
 /// `false` when the sink is full. A stall while testing one card under-lists
 /// that cast, as every permission's listing does. A foretold card's cast for
-/// its foretell cost comes first (`foretell::push`, CR 702.143a), and then
-/// the cast at its own cost only if an impulse permission also names it.
+/// its foretell cost (`foretell::push`, CR 702.143a) or a plotted card's
+/// free cast (`plot::push`, CR 702.170d) comes first, and then the cast at
+/// its own cost only if an impulse permission also names it.
 pub(super) fn push<
     J: Journal,
     L: FullLog + ?Sized,
@@ -185,8 +188,15 @@ pub(super) fn push<
     sink: &mut Sink,
     memo: &mut Listing<MODS, FLEX>,
 ) -> bool {
-    if super::foretell::foretold(cx, seat, slot) {
-        if !super::foretell::push(cx, seat, (slot, card), sink, memo) {
+    let (foretold, plotted) = (
+        super::foretell::foretold(cx, seat, slot),
+        super::plot::plotted(cx, seat, slot),
+    );
+    if foretold || plotted {
+        if foretold && !super::foretell::push(cx, seat, (slot, card), sink, memo) {
+            return false;
+        }
+        if plotted && !super::plot::push(cx, seat, (slot, card), sink, memo) {
             return false;
         }
         let mut w = permitted(cx, seat, false);
@@ -256,8 +266,8 @@ fn due<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .slots
             .get(usize::from(o.slot))
             .is_some_and(|s| s.incarnation == o.incarnation && s.zone == exile);
-        // CR 400.7: a foretold card that left exile is a new object.
-        if rec.link == FORETOLD && !there {
+        // CR 400.7: a foretold or plotted card that left exile is a new object.
+        if (rec.link == FORETOLD || rec.link == PLOTTED) && !there {
             return Some((i, None));
         }
         if rec.link != EXILE_PERMIT {
@@ -286,8 +296,8 @@ fn due<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     None
 }
 
-/// Whether the links pool holds an impulse permission or a foretold mark
-/// (`origin::list`'s quick test).
+/// Whether the links pool holds an impulse permission, a foretold mark or a
+/// plotted one (`origin::list`'s quick test).
 /// One pass over the pool's used rows, as `marks::any_mark` makes for one id.
 pub(in crate::control) fn any<G: GameStore>(g: &mut G) -> bool {
     let r = g.regions();
@@ -297,7 +307,7 @@ pub(in crate::control) fn any<G: GameStore>(g: &mut G) -> bool {
     used_rows(r.links_free, r.links.len()).any(|i| {
         r.links
             .get(i)
-            .is_some_and(|rec| rec.link == EXILE_PERMIT || rec.link == FORETOLD)
+            .is_some_and(|rec| matches!(rec.link, EXILE_PERMIT | FORETOLD | PLOTTED))
     })
 }
 

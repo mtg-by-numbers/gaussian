@@ -182,6 +182,11 @@ pub enum Keyword {
     /// later turn after its special action (pay {2}, exile it from hand face
     /// down; CR 116.2h) foretold it.
     Foretell(ManaCost),
+    // Rules sub-orch run 41 (D-LABEL)
+    /// 702.170a: plot, the cost its special action pays to exile it from its
+    /// owner's hand face up (CR 116.2k); a plotted card may then be cast
+    /// without paying its mana cost on a later turn (702.170d).
+    Plot(ManaCost),
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],

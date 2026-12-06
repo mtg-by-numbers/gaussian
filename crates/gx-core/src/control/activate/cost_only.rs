@@ -50,6 +50,9 @@ pub(super) fn ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     if key == crate::control::special::foretell::COST_KEY_FORETELL {
         return crate::control::special::foretell::cost_ability(cx, f);
     }
+    if key == crate::control::special::plot::COST_KEY_PLOT {
+        return crate::control::special::plot::cost_ability(cx, f);
+    }
     crate::trigger::keyword::ward_cost_ability(cx.env.derive.prog, key)
         .or_else(|| cx.env.derive.prog.cost_ability(key))
 }

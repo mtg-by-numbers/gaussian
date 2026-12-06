@@ -70,6 +70,9 @@ pub mod action {
     /// Pay {2} and exile a card with foretell from hand face down
     /// (CR 116.2h, 702.143a; `control::special::foretell`).
     pub const FORETELL: u32 = 5;
+    /// Pay the plot cost and exile a card with plot from hand face up
+    /// (CR 116.2k, 702.170a; `control::special::plot`).
+    pub const PLOT: u32 = 6;
 }
 
 /// The land card type bit (02-signature order).

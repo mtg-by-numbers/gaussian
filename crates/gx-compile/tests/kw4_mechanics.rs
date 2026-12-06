@@ -3,7 +3,8 @@
 //! naming one of these mechanics. Prints `kw4: <mechanic> compiled <n> refused
 //! <m>` and the refusals, kind names only. A refusal fails the test, except a
 //! card's other ability: an undying or persist card that refuses must compile
-//! with its return trigger alone.
+//! with its return trigger alone, and a plot card (CR 702.170a) with its plot
+//! keyword alone.
 
 gx_alloc::install!();
 
@@ -29,6 +30,18 @@ const PERSIST_CARD: &str = "27faa94b-c7a7-45e7-8630-80126fab74ba";
 fn returns(a: &gx_ir::ability::Ability) -> bool {
     matches!(a, gx_ir::ability::Ability::Triggered { body, .. }
         if body.effects.iter().any(|e| matches!(e, gx_ir::effect::Effect::PutWithCounter { .. })))
+}
+
+/// Whether `a` is mechanic `m`'s own ability: plot's keyword (CR 702.170a),
+/// else the return trigger of undying or persist.
+fn own(m: &str, a: &gx_ir::ability::Ability) -> bool {
+    if m == "Plot" {
+        return matches!(
+            a,
+            gx_ir::ability::Ability::Keyword(gx_ir::keyword::Keyword::Plot(_))
+        );
+    }
+    returns(a)
 }
 
 /// The mechanics `gx_front::lower::mech::kw3::kw4` lowers.
@@ -59,8 +72,8 @@ fn real_keyword_trigger_cards_compile() {
                 e.1 += 1;
                 println!("kw4: other ability {k}");
                 let mut alone = l.card.clone();
-                alone.abilities.retain(returns);
-                assert_eq!(alone.abilities.len(), 1, "{m}: one return trigger");
+                alone.abilities.retain(|a| own(m, a));
+                assert_eq!(alone.abilities.len(), 1, "{m}: one ability of its own");
                 if let Err(k) = compile_card(&[&alone], l.layout, &st) {
                     *refusals.entry(k).or_default() += 1;
                 }

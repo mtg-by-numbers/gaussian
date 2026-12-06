@@ -117,6 +117,8 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::Madness(_) => None, // 702.35a: the madness mana cost
         // Rules sub-orch run 34: a `Mechanic` node (`gx-front::lower::mech::kw3::kw4::foretell`).
         K::Foretell(_) => None, // 702.143a: the foretell cost
+        // Rules sub-orch run 41: a `Mechanic` node (`gx-front::lower::mech::kw3::kw4`).
+        K::Plot(_) => None, // 702.170a: the plot cost
         // Rules sub-orch run 31: a `Mechanic` node (`gx-front::lower::mech::kw3::unearth`).
         K::Rebound => None, // 702.88a
         // Rules chunk r28: a `Mechanic` node (`gx-front::lower::mech::kw3::kw4::suspend`).

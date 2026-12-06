@@ -405,6 +405,7 @@ fn label_of(
         "turn_face_up" => ("turn_face_up", format!("Turn {name} face up")),
         "suspend" => ("suspend", format!("Suspend {name}")),
         "foretell" => ("foretell", format!("Foretell {name}")),
+        "plot" => ("plot", format!("Plot {name}")),
         "cast" if from_command(o) => ("cast", command_label(o, name)),
         "cast" => ("cast", format!("Cast {name}")),
         "activate" => ("ability", format!("Activate {name}")),

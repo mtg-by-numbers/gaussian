@@ -447,6 +447,12 @@ impl Program for RealBook {
     fn foretell_cost(&self, card: u16) -> Option<gx_prog::spell::Pips> {
         self.casting.foretell(self.dfc.row_of(card, 0))
     }
+    fn has_plot(&self) -> bool {
+        self.casting.any_plot()
+    }
+    fn plot_cost(&self, card: u16) -> Option<gx_prog::spell::Pips> {
+        self.casting.plot(self.dfc.row_of(card, 0))
+    }
     fn has_casting(&self) -> bool {
         self.casting.any()
     }

@@ -173,9 +173,8 @@ pub trait Program {
         let _ = routine;
         None
     }
-    /// Whether some face has an entry ([`entry`](Self::entry)): a fact of
-    /// the program, so entering reads no entry when false (the w10-enter
-    /// brief fills it; CR 614.1c). False by default.
+    /// Whether some face has an entry ([`entry`](Self::entry)), so entering
+    /// reads none when false (CR 614.1c). False by default.
     fn has_entries(&self) -> bool {
         false
     }
@@ -359,8 +358,7 @@ pub trait Program {
         None
     }
     /// Whether some face has a way to cast it besides the printed one
-    /// ([`casting`](Self::casting)): a fact of the program (the w11-casting
-    /// brief fills it; CR 601.2b). False by default.
+    /// ([`casting`](Self::casting)), a program fact (CR 601.2b). False by default.
     fn has_casting(&self) -> bool {
         false
     }
@@ -382,6 +380,14 @@ pub trait Program {
     /// Card `card`'s foretell cost (CR 702.143a). None by default.
     fn foretell_cost(&self, card: u16) -> Option<gx_prog::spell::Pips> {
         let _ = card;
+        None
+    }
+    /// Whether some card has plot (CR 702.170a). False by default.
+    fn has_plot(&self) -> bool {
+        false
+    }
+    /// Card `card`'s plot cost (CR 702.170a). None by default.
+    fn plot_cost(&self, _card: u16) -> Option<gx_prog::spell::Pips> {
         None
     }
     /// Whether card `card` may be cast face down for {3} (CR 708.4; morph,
@@ -439,8 +445,7 @@ pub trait Program {
         &[]
     }
     /// Whether any mana a program produces carries a restriction on how it
-    /// may be spent (CR 106.12; the w11-mana brief fills it). False by
-    /// default.
+    /// may be spent (CR 106.12). False by default.
     fn has_restricted_mana(&self) -> bool {
         false
     }
@@ -561,12 +566,7 @@ pub trait Program {
     /// `ALL_CREATURE_TYPES` (CR 205.3m, 702.73a). Consults [`Self::subtype_types`]
     /// when non-zero; falls back to excluding basic land subtypes otherwise.
     fn is_creature_subtype(&self, id: u16) -> bool {
-        let kind = self.subtype_types(id);
-        if kind != 0 {
-            kind & (gx_prog::subtype_kinds::ty::CREATURE | gx_prog::subtype_kinds::ty::KINDRED) != 0
-        } else {
-            id != 0 && !self.basic_land_subtypes().contains(&id)
-        }
+        printed::creature_subtype(self, id)
     }
     /// The program's ward table: costs a ward code holds by index when the
     /// compact form cannot (CR 702.21a); at most 128 entries.

@@ -1,5 +1,7 @@
 //! `gx-view::ce::part::printed`: the printed amounts a face enters with, read
-//! through [`Program::entry`].
+//! through [`Program::entry`], and the default creature-type test of a
+//! subtype id ([`Program::is_creature_subtype`], moved here for the
+//! file-length cap).
 
 use super::Program;
 
@@ -15,4 +17,16 @@ pub fn printed_counter<P: Program + ?Sized>(p: &P, card: u16, face: u8, kind: u8
         }
     }
     0
+}
+
+/// [`Program::is_creature_subtype`]'s default body (CR 205.3m, 702.73a): the
+/// id's [`Program::subtype_types`] when non-zero, else any id that is not a
+/// basic land subtype.
+pub(super) fn creature_subtype<P: Program + ?Sized>(p: &P, id: u16) -> bool {
+    let kind = p.subtype_types(id);
+    if kind != 0 {
+        kind & (gx_prog::subtype_kinds::ty::CREATURE | gx_prog::subtype_kinds::ty::KINDRED) != 0
+    } else {
+        id != 0 && !p.basic_land_subtypes().contains(&id)
+    }
 }

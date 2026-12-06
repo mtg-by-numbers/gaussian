@@ -159,6 +159,12 @@ pub mod operand {
             /// The card.
             slot: u16,
         },
+        /// Pay the plot cost and exile the card with plot in `slot` from hand
+        /// face up (a special action; CR 116.2k, 702.170a).
+        Plot {
+            /// The card.
+            slot: u16,
+        },
         /// Activate mana ability `ability` of `slot`.
         Mana {
             /// The source.
@@ -233,6 +239,7 @@ pub mod operand {
                     crate::control::land::action::TURN_FACE_UP => Action::TurnFaceUp { slot },
                     crate::control::land::action::SUSPEND => Action::Suspend { slot },
                     crate::control::land::action::FORETELL => Action::Foretell { slot },
+                    crate::control::land::action::PLOT => Action::Plot { slot },
                     _ => Action::Other,
                 }
             }

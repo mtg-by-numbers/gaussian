@@ -89,6 +89,11 @@ const CLASSES: &[Class] = &[
         served: |book, id, row| book.has_foretell() && book.foretell_cost(id) == row.mech.foretell,
     },
     Class {
+        name: "plot",
+        has: |row| row.mech.plot.is_some(),
+        served: |book, id, row| book.has_plot() && book.plot_cost(id) == row.mech.plot,
+    },
+    Class {
         name: "face_down_cast",
         has: |row| row.mech.morph.is_some(),
         served: |book, id, _| book.has_face_down_cast(id),
