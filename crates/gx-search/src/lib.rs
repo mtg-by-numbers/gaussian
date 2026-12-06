@@ -6,6 +6,7 @@
 
 pub mod clair;
 pub mod determinise;
+pub mod eval;
 pub mod fork;
 pub mod playout;
 pub mod seat;

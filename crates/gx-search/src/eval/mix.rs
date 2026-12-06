@@ -1,0 +1,71 @@
+//! `gx-search::eval::mix`: the mixer, signals to a score per seat, and the
+//! normaliser, scores to a value per seat.
+//!
+//! Design: [blog 25](../../../../docs/blog/25-belief-signals-mixing.md)
+//! sections 1 and 8; module map row in
+//! [00-overview](../../../../docs/hld/00-overview.md#module-map).
+//!
+//! Integer throughout. A mixer reads the signals and nothing else; a
+//! normaliser reads the scores and which seats are still in the game.
+
+use super::signals::{COUNT, PerSeat};
+use crate::sim::SEATS;
+use crate::sim::leaf;
+
+/// How the signals become a score per seat.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mixer {
+    /// One weight row: each seat's score is the weighted sum of its signals
+    /// (`mixer = "fixed"`, today's leaf).
+    #[default]
+    Fixed,
+}
+
+/// How the scores become a value per seat.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Normalise {
+    /// Shares of the pot: the integer softmax of `sim::leaf::shares`
+    /// (`normalise = "shares"`, today's leaf).
+    #[default]
+    Shares,
+}
+
+impl Mixer {
+    /// Its name in `[seat.eval] mixer`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Mixer::Fixed => "fixed",
+        }
+    }
+
+    /// Each relative seat's score from `signals` under weights `w` (one per
+    /// signal id; an unread signal is 0 and so adds nothing).
+    pub fn score(self, signals: &[PerSeat; COUNT], w: &[i16; COUNT]) -> PerSeat {
+        match self {
+            Mixer::Fixed => core::array::from_fn(|r| {
+                signals
+                    .iter()
+                    .zip(w)
+                    .map(|(s, &w)| i64::from(w) * s[r])
+                    .sum()
+            }),
+        }
+    }
+}
+
+impl Normalise {
+    /// Its name in `[seat.eval] normalise`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Normalise::Shares => "shares",
+        }
+    }
+
+    /// Each absolute seat's value from its score; `live` is the mask of the
+    /// seats still in the game.
+    pub fn value(self, score: [i64; SEATS], live: u8) -> [i64; SEATS] {
+        match self {
+            Normalise::Shares => leaf::shares(score, live),
+        }
+    }
+}

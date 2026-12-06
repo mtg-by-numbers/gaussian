@@ -23,7 +23,8 @@
 //! on the stack, which both named leaves weigh 0) and a row of
 //! [`Weights`] ([`mix`]), so a formula is a weight row: [`Weights::PLAIN`] and
 //! [`Weights::PLAYED`] are the two above, and [`Leaf::Weighted`] is any other
-//! row, for an experiment arm (LEAF-1).
+//! row, for an experiment arm (LEAF-1). [`crate::eval`] reads the same
+//! signals through the searching seat's view of the world.
 //!
 //! The scores become shares of [`POT`] with an integer softmax in base 2 at
 //! temperature [`TEMP`]: `w = TABLE[r] >> k` for a score `k * TEMP + r` below
@@ -244,13 +245,23 @@ pub fn value_with(
     x: &mut Scratch,
     leaf: Leaf,
 ) -> [i64; SEATS] {
-    let at = |o: usize| g.header.seat_fields.get(o).copied().unwrap_or(0);
-    let left = at(offset_of!(SeatHeader, left));
-    let live = ALL & !left;
-    if over(g) {
-        return won(at(offset_of!(SeatHeader, winners)), live);
+    let live = live(g);
+    if let Some(v) = finished(g, live) {
+        return v;
     }
     shares(mix(&signals(g, d, program, x), leaf.weights()), live)
+}
+
+/// The value of a finished game by the rule ([`won`]), `None` while it goes
+/// on; `live` is [`live`]'s mask.
+pub(crate) fn finished(g: &St, live: u8) -> Option<[i64; SEATS]> {
+    let winners = g
+        .header
+        .seat_fields
+        .get(offset_of!(SeatHeader, winners))
+        .copied()
+        .unwrap_or(0);
+    over(g).then(|| won(winners, live))
 }
 
 /// The five signals of the position (`g`, `d`), in one pass over the
