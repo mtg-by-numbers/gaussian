@@ -2,7 +2,12 @@
 //! call checked into a [`ShapeError`] before it computes anything, and the
 //! checks the element-wise kernels share.
 
-use crate::{Block, Dims, Level, MAX_ACT, MAX_PRODUCT, ShapeError, TILE, scalar};
+use crate::{Block, Dims, Level, MAX_ACT, MAX_PRODUCT, ShapeError, TILE};
+
+#[cfg(not(target_arch = "x86_64"))]
+use crate::scalar::portable as arch;
+#[cfg(target_arch = "x86_64")]
+use crate::x86 as arch;
 
 /// The number of [`Block`]s `pack` writes for `n` outputs of `k` inputs:
 /// `ceil(n / 16)` tiles of `k / 4` blocks.
@@ -53,11 +58,9 @@ pub fn gemm(
     len("w", Some(packed_len(d.n, d.k)), w.len())?;
     len("bias", Some(d.n), bias.len())?;
     len("out", d.m.checked_mul(d.n), out.len())?;
-    let big = bias.iter().map(|b| i64::from(*b).abs()).max().unwrap_or(0);
-    bound(d.k, big)?;
-    acts(x)?;
-    let _ = level;
-    scalar::gemm(x, w, bias, d, out);
+    biases(d.k, bias)?;
+    acts(level, x)?;
+    arch::gemm(level, x, w, bias, d, out);
     Ok(())
 }
 
@@ -65,9 +68,8 @@ pub fn gemm(
 pub fn dot(level: Level, a: &[u8], w: &[i8]) -> Result<i32, ShapeError> {
     len("w", Some(a.len()), w.len())?;
     bound(a.len(), 0)?;
-    acts(a)?;
-    let _ = level;
-    Ok(scalar::dot(a, w))
+    acts(level, a)?;
+    Ok(arch::dot(level, a, w))
 }
 
 /// `got` must equal `want` (`None`: the shape's product left `usize`).
@@ -91,10 +93,25 @@ pub(crate) fn bound(k: usize, bias: i64) -> Result<(), ShapeError> {
     Ok(())
 }
 
+/// Every bias inside the bound at `k`: two `i32` compares a bias against the
+/// limit, then the largest in size only when one is outside.
+fn biases(k: usize, bias: &[i32]) -> Result<(), ShapeError> {
+    bound(k, 0)?;
+    let lim = (i64::from(i32::MAX) - MAX_PRODUCT * k as i64) as i32;
+    if !bias
+        .iter()
+        .fold(false, |bad, b| bad | (*b > lim) | (*b < -lim))
+    {
+        return Ok(());
+    }
+    let big = bias.iter().map(|b| i64::from(*b).abs()).max().unwrap_or(0);
+    bound(k, big)
+}
+
 /// Every activation at most [`MAX_ACT`]: one pass of `or`, then the first
 /// offender only when there is one.
-fn acts(x: &[u8]) -> Result<(), ShapeError> {
-    if x.iter().fold(0u8, |a, b| a | b) <= MAX_ACT {
+fn acts(level: Level, x: &[u8]) -> Result<(), ShapeError> {
+    if arch::or_bytes(level, x) <= MAX_ACT {
         return Ok(());
     }
     match x.iter().position(|v| *v > MAX_ACT) {

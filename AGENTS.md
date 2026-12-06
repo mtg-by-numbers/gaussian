@@ -195,6 +195,7 @@ module map in `docs/hld/00-overview.md` first. Each module's doc comment names i
 | scenarios and the CR ledger; search; evaluators | `gx-scenario`, `gx-search`, `gx-infer` |
 | sessions; the browser client; reference-engine exporters and harness | `gx-server`, `gx-client`, `gx-oracle` |
 | instruction-count benches; allocation sign-off and pools | `gx-bench`, `gx-alloc` |
+| SIMD kernels and dispatch levels | `gx-simd` |
 
 Dependencies follow the crate graph; no cycles (D3).
 
@@ -203,7 +204,8 @@ Dependencies follow the crate graph; no cycles (D3).
 The rules in [`CONTRIBUTING.md` section 3](CONTRIBUTING.md#3-test) (core crates `no_std`, signed-off allocation, no nondeterminism) apply; also:
 
 - **Core crates** never link `alloc`; their smoke tests check it. An `alloc_scope!` id not in
-  `alloc/signoffs.toml` fails to compile. `#![forbid(unsafe_code)]` everywhere but `gx-alloc`.
+  `alloc/signoffs.toml` fails to compile. `#![forbid(unsafe_code)]` everywhere but `gx-alloc` and `gx-simd` (its `x86` module only:
+  kernels; each `unsafe` block has a SAFETY note and a scalar twin it must equal).
 - **Third-party crates** only where a crate cannot exist without one; say why in its
   `Cargo.toml`. They reach Bazel through `crate_universe` (`@crates//:<name>`).
 - **Copy nothing** from other engines, the CR or card text (docs/README.md rule 8).

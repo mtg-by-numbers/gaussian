@@ -284,6 +284,19 @@ fn refusals_by_name() {
             value: 128
         })
     );
+    for l in Level::detect().available() {
+        let hot_err = ShapeError::Activation {
+            index: 11,
+            value: 128,
+        };
+        assert_eq!(
+            g(&hot, &p, &[0; 3], d, &mut out),
+            Err(hot_err),
+            "at {}",
+            l.name()
+        );
+        assert_eq!(dot(l, &hot, &[0; 16]), Err(hot_err), "at {}", l.name());
+    }
     assert_eq!(
         dot(l, &hot, &[0; 16]),
         Err(ShapeError::Activation {

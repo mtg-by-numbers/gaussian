@@ -12,5 +12,12 @@ publish = false
 [dev-dependencies]
 gx-alloc = { path = "../gx-alloc" }
 
-[lints]
-workspace = true
+# The workspace forbids unsafe; gx-simd's x86 module needs it for runtime
+# dispatch (calling a #[target_feature] kernel under a detected Level) and for
+# std::arch's raw loads and stores. The crate denies unsafe and allows it on
+# that one module, each block with its SAFETY note (gx-alloc's pattern).
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

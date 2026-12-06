@@ -41,6 +41,12 @@ fn dot4(a: &[u8], w: &[i8]) -> i32 {
         .sum()
 }
 
+/// The `or` of every byte (inlined into each level's own code).
+#[inline(always)]
+pub(crate) fn or_bytes(x: &[u8]) -> u8 {
+    x.iter().fold(0, |a, b| a | b)
+}
+
 pub(crate) fn dot(a: &[u8], w: &[i8]) -> i32 {
     dot4(a, w)
 }
@@ -93,4 +99,22 @@ pub(crate) fn argmax(x: &[i32]) -> u16 {
         }
     }
     best as u16
+}
+
+/// The dispatch where no SIMD kernel exists: every level runs the scalar code.
+#[cfg(not(target_arch = "x86_64"))]
+pub(crate) mod portable {
+    use crate::{Block, Dims, Level};
+
+    pub(crate) fn gemm(_: Level, x: &[u8], w: &[Block], bias: &[i32], d: Dims, out: &mut [i32]) {
+        super::gemm(x, w, bias, d, out);
+    }
+
+    pub(crate) fn or_bytes(_: Level, x: &[u8]) -> u8 {
+        super::or_bytes(x)
+    }
+
+    pub(crate) fn dot(_: Level, a: &[u8], w: &[i8]) -> i32 {
+        super::dot(a, w)
+    }
 }
