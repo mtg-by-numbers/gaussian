@@ -1188,6 +1188,16 @@ two mode bits per operand say where the value comes from. `modes` bits 0 to 1
 are operand a, 2 to 3 b, 4 to 5 c, and bits 6 to 7 are zero. An unused
 operand is mode 0 with value 0, so `Op::ZERO` is `RET`.
 
+**Planned (D27, owner 12-06): the op word.** Bits 6 to 7 of `modes` become the **op page**.
+The first two bytes are one little-endian u16: bits 0 to 7 the opcode's low byte, 8 to 13
+the modes, 14 to 15 the page, so an opcode is 10 bits and a paged opcode is written `0x1A0`
+(page 1, low byte 0xA0). Every existing op is page 0 and byte-identical. `Opcode` widens to
+`repr(u16)` and `INDEX` to 1,024 entries; the raw `opcode` field is renamed so the
+compiler finds every raw read. The decoder stops refusing a nonzero bit 6 or 7. Rejected: an
+escape prefix op (a second dispatch per extended op, and every `pc` target and linear scan
+shifts), operand `c`'s high byte (no three-operand extended ops), 16-byte ops (doubles routine
+memory).
+
 | Mode | Bits | Operand value | Text |
 |---|---|---|---|
 | register | 0 | register index, below 8 (the `Resolve` frame's 8 registers, [04](04-control-stack.md)) | `r3` |
@@ -1250,7 +1260,8 @@ flowchart LR
 
 Each **op group** owns a range; a free opcode inside a range goes to that op
 group first, then 0xA0 to 0xBF. 0xC0 to 0xFF is held for the deferred groups
-of [15](15-everything-in.md), eight opcodes each, and a group claims its block
+of [15](15-everything-in.md), eight opcodes each (**planned**, D27: those blocks move to page 3 with
+the same low byte, 0x3C0 to 0x3FF, and 0xC0 to 0xFF on page 0 joins the ordinary pool), and a group claims its block
 only by amending 15 (D23, D24).
 
 <details>

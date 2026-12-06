@@ -9,6 +9,13 @@ is the single event catalogue: 82 ordinary kinds in use (measured at `43dd21fb`,
 its static **write-set**. A kind is a u8 and a kind mask a u128; at most 96
 ordinary kinds are used and 96 to 127 are reserved for deferred mechanics, each
 assigned by a landing plan in [15](15-everything-in.md) (D23, D24).
+**Planned (D5, D24, owner 12-06):** ordinary kinds may also use 104 to 119 (the deferred groups
+keep 96 to 103 and 120 to 127), and **internal kinds** at 128 to 255 hold journal records that no
+trigger, replacement, bucket key, `emits` set or routine `events` mask names: their kind mask is
+empty and `WRITES` is indexed by the whole byte. Existing ordinals do not move (they are in
+journal bytes and pins). Rejected: wider masks (every listener test doubles and about 45 `u128`
+sites change), and merging rare kinds into a family with a sub-kind in `cause` (renumbering
+breaks journals; allowed only as a style for new families).
 
 `emit` journals the event, folds it into the store, sets dirty bits and bumps
 the **generation** of each facet it wrote; dirty bits and generations live in
