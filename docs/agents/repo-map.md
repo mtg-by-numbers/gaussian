@@ -31,4 +31,4 @@ Where each directory of the repository lives, what calls it and whether it is st
 | `tools/spike` | Doc checks (CR id homes, pins, sizes, prose, repo map); `BRIEF.md`, `FIX-BRIEF.md` and `issues.py` are the 2026-11 spike's own (#2688) | `tools/spike/check.py` | live | area/docs |
 | `tools/static` | The gate's static and lint steps, the ratchet, the report job's script and their baselines | `tools/static/check.sh` | live | area/pipeline |
 | `tools/web` | Builds and tests the reference browser client at its pin with the overlay | `tools/web/client.sh` | live | area/pipeline |
-| `tools/xengine` | Cross-engine comparison of 2026-12-01 (runbook, results, per-engine drivers); only `parity/` is tested by the gate (the rest is experiment #2689) | `tools/xengine/README.md` | history | area/oracle |
+| `tools/xengine` | Cross-engine comparison of 2026-12-01 (runbook, per-engine drivers); only `parity/` is tested by the gate (the rest is experiment #2689) | `tools/xengine/README.md` | history | area/oracle |
