@@ -17,6 +17,15 @@ path = "examples/pair.rs"
 name = "leaf_screen"
 path = "examples/leaf_screen/main.rs"
 
+# `pair --record` files: the replay check and the behaviour census (nets G1, G2).
+[[bin]]
+name = "replay"
+path = "examples/replay.rs"
+
+[[bin]]
+name = "census"
+path = "examples/census.rs"
+
 [dependencies]
 # The `Policy` trait a bot implements and the one call every driver makes.
 gx-policy = { path = "../gx-policy" }

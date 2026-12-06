@@ -42,6 +42,14 @@ rust_binary(
     visibility = ["//visibility:public"],
 )
 
+# `pair --record` files: the replay check and the behaviour census (nets G1, G2).
+[rust_binary(
+    name = name,
+    srcs = ["examples/%s.rs" % name],
+    deps = [":gx_run"] + DEPS,
+    visibility = ["//visibility:public"],
+) for name in ["replay", "census"]]
+
 # The shared census (D-AP12): the kit plays real-card Commander games through
 # `gx-bench`'s `link::Pool::load`, which reads the lowered table and verdicts caches.
 gx_census(

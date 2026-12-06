@@ -1,7 +1,8 @@
 //! The behaviour census (`gx_run::pair::census`, nets G2) on real four-seat
 //! games: what a replay counts equals what was counted live while the game
 //! was played and recorded, the pool counted from mana events equals the
-//! store's at every settle point. The card data must be present.
+//! store's at every settle point, and a hand-checked run of events counts as
+//! worked out below. The card data must be present.
 
 gx_alloc::install!();
 
@@ -14,10 +15,12 @@ use gx_core::legal::operand::{Action, decode};
 use gx_log::game::read;
 use gx_policy::{Ctx as PolCtx, Policies};
 use gx_run::pair::arm::{self, Arm, Pos};
-use gx_run::pair::census::{self, Counts};
-use gx_run::pair::game;
+use gx_run::pair::census::{self, Census, Counts, Note};
+use gx_run::pair::game::{self, St, Tables};
 use gx_run::pair::record;
+use gx_state::event::{Event, EventKind as K, mana};
 use gx_state::store::d13_multiplayer::SeatHeader;
+use gx_state::zone::Cause;
 
 const CAP: u64 = 3000;
 const COMMIT: &str = "test-commit";
@@ -136,4 +139,70 @@ fn a_replay_counts_what_the_live_game_did() {
         casts > 4 && lands > 8,
         "{casts} cast keys, {lands} land drops"
     );
+}
+
+fn note(ev: Event, controller: u8) -> Note {
+    Note {
+        ev,
+        stack: 0,
+        card: 0,
+        face: 0,
+        controller,
+        spell: false,
+    }
+}
+
+#[test]
+fn a_hand_checked_run_of_events() {
+    let t: Tables = game::fixed().expect("the pinned card release is present");
+    let g = St::EMPTY;
+    let mut c = Census::new(&g, &t);
+    let red = mana::key(0, 3, mana::GENERIC);
+    let colourless = mana::key(0, mana::NO_TYPE, mana::GENERIC);
+    let evs = [
+        Event::new(K::TurnBegin, 0).with_seat(0),
+        Event::new(K::StepBegin, 0).with_c(3),
+        // Three red in, a typeless unit that adds nothing (CR 106.5), one
+        // spent: two are lost when the main phase ends (CR 500.4).
+        Event::new(K::AddMana, 0)
+            .with_seat(0)
+            .with_c(mana::word(red, 3)),
+        Event::new(K::AddMana, 0)
+            .with_seat(0)
+            .with_c(mana::word(colourless, 1)),
+        Event::new(K::SpendMana, 0)
+            .with_seat(0)
+            .with_c(mana::word(red, 1)),
+        Event::new(K::StepEnd, 0).with_c(3),
+        Event::new(K::EmptyPool, 0).with_seat(0),
+        Event::new(K::EmptyPool, 0).with_seat(1),
+        Event::new(K::TurnBegin, 0).with_seat(1),
+        Event::new(K::StepBegin, 0).with_c(9),
+        Event::new(K::AddMana, 0)
+            .with_seat(0)
+            .with_c(mana::word(red, 2)),
+        Event::new(K::StepEnd, 0).with_c(9),
+        Event::new(K::EmptyPool, 0).with_seat(0),
+        Event::zone_move(0, 0, 0, Cause::Play),
+    ];
+    for ev in evs {
+        c.event(&note(ev, 1));
+    }
+    let want0: Counts = [
+        ("games", 1),
+        ("mana.made.own", 3),
+        ("mana.made.other", 2),
+        ("mana.spent.own", 1),
+        ("mana.lost.own.main1", 2),
+        ("mana.lost.other.main2", 2),
+        ("turns.own", 1),
+        ("curve.1.n", 1),
+    ]
+    .map(|(k, n)| (k.to_owned(), n))
+    .into();
+    let want1: Counts = [("games", 1), ("land.main2", 1), ("land.drops", 1)]
+        .map(|(k, n)| (k.to_owned(), n))
+        .into();
+    assert_eq!(c.counts[0], want0);
+    assert_eq!(c.counts[1], want1);
 }
