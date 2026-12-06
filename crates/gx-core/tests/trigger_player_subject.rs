@@ -139,6 +139,11 @@ impl<'a, J: Journal, L: FullLog> World<'a, J, L> {
         }
     }
 
+    fn library_len(&mut self, who: u8) -> usize {
+        let r = self.g.regions();
+        zone::segment(r.order, r.zones, r.index, zone::library(usize::from(who))).len()
+    }
+
     fn draw_card(&mut self, who: u8) {
         let lib = zone::library(usize::from(who));
         let top = {
@@ -271,6 +276,28 @@ fn draw_trigger_names_drawing_seat_including_seat_zero() {
     assert_eq!(armed.disarm(), 0, "zero allocations");
     assert_eq!(w0.g.seats[0].life, 39, "seat 0 lost 1 life");
     assert_eq!(w0.g.seats[1].life, 40, "controller seat 1 untouched");
+}
+
+/// CR 121.4: a draw from an empty library draws no card, so a "whenever a
+/// player draws a card" trigger does not fire; the attempt still sets the
+/// drew-from-empty flag (704.5b).
+#[test]
+fn empty_library_draw_fires_no_draw_trigger() {
+    let book = Book::new();
+    let mut w = World::<NoJournal, ()>::new(1, &book, ());
+    let _ = w.main1();
+    while w.library_len(2) > 0 {
+        w.draw_card(2);
+    }
+    w.spawn(0, DRAW_WATCHER);
+
+    w.act_evs(&[Event::new(K::Draw, 0).with_seat(2).with_a(0)]);
+    assert_eq!(w.pending_count(), 0, "no card drawn, no trigger");
+    assert_ne!(
+        w.g.seats[2].flags & zone::DREW_EMPTY,
+        0,
+        "the attempt is still recorded"
+    );
 }
 
 /// (b) A combat-damage-to-a-player trigger names the seat that was hit, not
