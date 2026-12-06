@@ -471,6 +471,8 @@ fn push_static_parts(
             | part::static_cond::LIFE_AT_LEAST
             | part::static_cond::LIFE_OVER_START
             | part::static_cond::DURING_YOUR_TURN
+            | part::static_cond::HOST_CONTROLLER_MONARCH
+            | part::static_cond::HOST_CONTROLLER_NOT_MONARCH
     );
     for i in 0..st.parts {
         let Some(p) = part_of(prog, st.routine, i) else {
@@ -606,6 +608,7 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     let old_n = u16_at(r.parts.ce_orders, head::COUNT) as usize;
     let old_sum = u32_at(r.parts.ce_orders, head::SUM);
     let old_blessing = (special(r.parts.ce_orders) >> head::special::BLESSING_SHIFT) as u8;
+    let old_crown = u32_at(r.parts.ce_orders, head::DYN_CODES) >> head::MONARCH_SEATS_SHIFT;
     let side = !r.full && old_n.saturating_mul(2) <= r.parts.ce_entries.len() / CeEntry::SIZE;
     // The new list beside the old; when it does not fit there, over it.
     let ((n, special, dyn_codes), side, spilled) = match side.then(|| build(r, old_n)) {
@@ -648,15 +651,20 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     if sum != old_sum || (special >> head::special::BLESSING_SHIFT) as u8 != old_blessing {
         flags |= head::CHANGED | head::WIDE;
     }
-    set_u16(o, head::COUNT, n as u16);
-    set_u16(o, head::FLAGS, flags);
-    set_u32(o, head::SPECIAL, special);
     // The seats a host-monarch condition read, for the quiet test (CR 726.2).
     let seats = if dyn_codes & head::dyn_code::HOST_MONARCH != 0 {
         quiet::monarch_seats(r.facts)
     } else {
         0
     };
+    // The walk reads the crown (CR 726.2, 611.3a), which `chars`' stamp does
+    // not: the same entries, another crown, so `chars` walks again.
+    if u32::from(seats) != old_crown & 0xff {
+        flags |= head::CHANGED | head::WIDE;
+    }
+    set_u16(o, head::COUNT, n as u16);
+    set_u16(o, head::FLAGS, flags);
+    set_u32(o, head::SPECIAL, special);
     set_u32(
         o,
         head::DYN_CODES,

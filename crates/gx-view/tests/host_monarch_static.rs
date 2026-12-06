@@ -2,7 +2,8 @@
 //! host being (or not being) the monarch reads the designation of the seat that
 //! controls the host, not the seat that controls the attachment and not whether
 //! some seat is the monarch. With no host it applies to nothing; with no monarch
-//! the "not the monarch" form holds. Nothing allocates.
+//! the "not the monarch" form holds. The host's controller is the one after
+//! layer 2 of the same derivation (CR 613.1b, 611.3a). Nothing allocates.
 
 gx_alloc::install!();
 
@@ -23,6 +24,14 @@ const UNLESS: u16 = 20;
 /// An Aura: +2/+2 to its host while the host's controller is the monarch.
 const WHILE: u16 = 21;
 
+/// An Aura: its controller controls its host (layer 2, CR 613.1b).
+const STEAL: u16 = 22;
+
+const S_STEAL: [Static; 1] = [Static {
+    routine: 22,
+    parts: 1,
+    zones: 0,
+}];
 const S_UNLESS: [Static; 1] = [Static {
     routine: 20,
     parts: 1,
@@ -58,10 +67,23 @@ impl Program for Prog {
         match card {
             UNLESS => &S_UNLESS,
             WHILE => &S_WHILE,
+            STEAL => &S_STEAL,
             _ => &[],
         }
     }
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
+        if routine == 22 && i == 0 {
+            return Some(Part {
+                layer: layer::L2,
+                op: Op::Control,
+                arg: Part::EFFECT_CONTROLLER,
+                p: 0,
+                t: 0,
+                from_regs: false,
+                cda: false,
+                filter: Filter::ATTACHED,
+            });
+        }
         (matches!(routine, 20 | 21) && i == 0).then_some(Part {
             layer: layer::L7C,
             op: Op::ModPt,
@@ -231,4 +253,37 @@ fn an_unattached_aura_applies_to_nothing() {
     assert_eq!(w.pt(0), (2, 2), "no auras attached");
     w.monarch(1);
     assert_eq!(w.pt(0), (2, 2), "monarch with no auras attached");
+}
+
+/// CR 613.1b, 611.3a: a layer-2 control change of the host in the same
+/// derivation decides whose designation the condition reads. The host starts
+/// as seat 1's; an Aura of seat 0 takes it, so seat 0 is its controller
+/// when layer 7 applies.
+#[test]
+fn the_host_controller_is_read_after_layer_2_in_the_same_pass() {
+    let mut w = board();
+    w.create(0, 3, STEAL);
+    w.attach(3, 0);
+    // Seat 0 (the thief) is the monarch: the host is seat 0's in the walk,
+    // so "while" applies and "unless" does not: +2/+2 once, not +4/+4 or +0.
+    w.monarch(0);
+    assert_eq!(w.pt(0), (4, 4), "while applies, unless does not");
+    w.unattach(2);
+    assert_eq!(w.pt(0), (2, 2), "unless alone: thief is the monarch");
+    // The old controller (seat 1) is the monarch: it no longer controls the host.
+    w.monarch(1);
+    assert_eq!(
+        w.pt(0),
+        (4, 4),
+        "unless alone: old controller is the monarch"
+    );
+    w.unattach(1);
+    w.attach(2, 0);
+    assert_eq!(
+        w.pt(0),
+        (2, 2),
+        "while alone: old controller is the monarch"
+    );
+    w.monarch(0);
+    assert_eq!(w.pt(0), (4, 4), "while alone: thief is the monarch");
 }

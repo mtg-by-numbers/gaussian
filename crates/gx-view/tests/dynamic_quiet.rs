@@ -1,7 +1,8 @@
 //! CR 611.3a, 726.2, 110.5, 506.4: a dynamic static condition makes `ce`
 //! rebuild when something it reads moved, and only then (06 "Static
 //! conditions"). The host-monarch conditions read the source's attach link,
-//! the host and its controller, and the monarch designation; `SOURCE_UNTAPPED`
+//! the host, and the monarch designation (the host's controller after layer 2 is
+//! read in the layer walk, `host_monarch_static.rs`); `SOURCE_UNTAPPED`
 //! and `SOURCE_ATTACKING` read their own source's status and no other
 //! permanent's. An unrelated event (another permanent tapping, a life
 //! change) leaves `ce` alone; a code with no classification still rebuilds at
@@ -225,13 +226,6 @@ impl World {
         self.em(Event::zone_move(0, o, to, Cause::Destroy));
     }
 
-    fn control(&mut self, slot: u16, seat: u8) {
-        let o = self.obj(slot);
-        self.em(Event::new(EventKind::ControlChange, 0)
-            .with_a(o)
-            .with_seat(seat));
-    }
-
     fn turn(&mut self, slot: u16, kind: EventKind) {
         let o = self.obj(slot);
         self.em(Event::new(kind, 0).with_a(o));
@@ -324,19 +318,19 @@ fn aura_board(aura: u16) -> World {
 fn a_monarch_change_rebuilds_and_moves_the_host() {
     let mut w = aura_board(UNLESS);
     assert_eq!(w.pt(0), (4, 4), "no monarch");
-    assert_eq!(w.entries(), 1);
+    assert_eq!(w.entries(), 1, "the walk decides, so the entry is kept");
     w.monarch(1);
     assert!(w.rebuilds(), "the host's controller takes the crown");
-    assert_eq!((w.entries(), w.pt(0)), (0, (2, 2)));
+    assert_eq!(w.pt(0), (2, 2));
     w.monarch(2);
     assert!(w.rebuilds(), "the crown passes to another seat");
-    assert_eq!((w.entries(), w.pt(0)), (1, (4, 4)));
+    assert_eq!(w.pt(0), (4, 4));
     w.monarch(1);
     assert!(w.rebuilds(), "the crown passes back");
-    assert_eq!((w.entries(), w.pt(0)), (0, (2, 2)));
+    assert_eq!(w.pt(0), (2, 2));
     w.uncrown(1);
     assert!(w.rebuilds(), "the crown is put down");
-    assert_eq!((w.entries(), w.pt(0)), (1, (4, 4)));
+    assert_eq!(w.pt(0), (4, 4));
 }
 
 /// The same through one pull of `chars`, with no `ce` pull of its own first:
@@ -344,37 +338,13 @@ fn a_monarch_change_rebuilds_and_moves_the_host() {
 #[test]
 fn a_monarch_change_reaches_a_pull_of_chars() {
     let mut w = aura_board(WHILE);
-    assert_eq!((w.entries(), w.pt(0)), (0, (2, 2)), "no monarch, no entry");
+    assert_eq!(w.pt(0), (2, 2), "no monarch");
     w.monarch(2);
     assert_eq!(w.chars(0), (true, (2, 2)), "another seat's crown");
     w.monarch(1);
     assert_eq!(w.chars(0), (true, (4, 4)), "the host's controller's crown");
-    assert_eq!(w.entries(), 1);
     w.monarch(3);
     assert_eq!(w.chars(0), (true, (2, 2)), "the crown passes on");
-    assert_eq!(w.entries(), 0);
-}
-
-/// CR 726.2, 613.1b: the condition reads the host's controller as the store
-/// holds it, so a control change of the host rebuilds and moves it.
-#[test]
-fn a_host_control_change_rebuilds_and_moves_the_host() {
-    let mut w = aura_board(UNLESS);
-    w.monarch(2);
-    assert_eq!(
-        w.pt(0),
-        (4, 4),
-        "seat 2 is the monarch, seat 1 has the host"
-    );
-    w.control(0, 2);
-    assert!(w.rebuilds(), "the monarch takes the host");
-    assert_eq!((w.entries(), w.pt(0)), (0, (2, 2)));
-    w.control(0, 3);
-    assert!(w.rebuilds(), "a third seat takes the host");
-    assert_eq!((w.entries(), w.pt(0)), (1, (4, 4)));
-    // The Aura changing hands is not the host changing hands: nothing moves.
-    w.control(1, 2);
-    assert_eq!(w.pt(0), (4, 4), "the Aura's controller is not read");
 }
 
 /// CR 303.4, 704.5m: the attach link is read, so attaching, unattaching and
@@ -386,15 +356,15 @@ fn attaching_and_unattaching_rebuild_and_move_the_hosts() {
     assert_eq!((w.pt(0), w.pt(3)), ((4, 4), (2, 2)));
     w.unattach(1);
     assert!(w.rebuilds(), "unattached: no host");
-    assert_eq!((w.entries(), w.pt(0)), (0, (2, 2)));
+    assert_eq!(w.pt(0), (2, 2));
     // Onto the tapper, which the monarch controls: attached, yet no entry.
     w.attach(1, 3);
     assert!(w.rebuilds(), "attached to the monarch's creature");
-    assert_eq!((w.entries(), w.pt(0), w.pt(3)), (0, (2, 2), (2, 2)));
+    assert_eq!((w.pt(0), w.pt(3)), ((2, 2), (2, 2)));
     // And back onto seat 1's host.
     w.attach(1, 0);
     assert!(w.rebuilds(), "moved to another host");
-    assert_eq!((w.entries(), w.pt(0), w.pt(3)), (1, (4, 4), (2, 2)));
+    assert_eq!((w.pt(0), w.pt(3)), ((4, 4), (2, 2)));
 }
 
 /// CR 604.7, 400.7: the static goes with its source, and with no host it
@@ -405,12 +375,11 @@ fn the_source_or_the_host_leaving_rebuilds() {
     assert_eq!((w.entries(), w.pt(0)), (1, (4, 4)));
     w.leave(1);
     assert!(w.rebuilds(), "the Aura left");
-    assert_eq!((w.entries(), w.pt(0)), (0, (2, 2)));
+    assert_eq!(w.pt(0), (2, 2));
 
     let mut w = aura_board(UNLESS);
     w.leave(0);
     assert!(w.rebuilds(), "the host left");
-    assert_eq!(w.entries(), 0, "no host, no entry");
 }
 
 /// An event that reads nothing the condition reads leaves `ce` alone: the

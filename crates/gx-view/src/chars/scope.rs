@@ -409,6 +409,8 @@ impl Walk<'_, '_> {
                 n == 0 || self.count(mask, 1, ctl, 0) >= i32::from(n)
             }
             static_cond::CONTROLS_COMMANDER => self.controls_commander(ctl),
+            static_cond::HOST_CONTROLLER_MONARCH => self.host_monarch(e) == Some(true),
+            static_cond::HOST_CONTROLLER_NOT_MONARCH => self.host_monarch(e) == Some(false),
             // CR 102.1, 500.1: the controller is the active player.
             static_cond::DURING_YOUR_TURN => ctl == self.f.active,
             static_cond::LIFE_AT_LEAST => {
@@ -445,6 +447,19 @@ impl Walk<'_, '_> {
         }
     }
 
+    /// Whether the controller of the host of `e`'s source holds the monarch
+    /// designation, with the host's controller as the walk has it (CR 726.2,
+    /// 611.3a, 613.1b): `None` with no host (unattached or gone, CR 400.7) or
+    /// no such seat. A layer-2 control change of the host made earlier in this
+    /// walk counts, whatever the store controller still says.
+    fn host_monarch(&self, e: &CeEntry) -> Option<bool> {
+        let slot = self.f.slots.get(e.src as u16 as usize)?;
+        let host = self.f.resolve(slot.attached)?;
+        let ctl = self.walk.get(host)?.controller();
+        let bit = 1u8 << gx_state::event::designation::MONARCH;
+        Some(self.f.seats.get(usize::from(ctl))?.designations & bit != 0)
+    }
+
     /// [`Self::count`] with a slot's trial entry replacing its walk entry
     /// where `over` holds one (CR 613.8a): the count a layer-4 provider's
     /// trial application would leave. Kept out of the hot `count`.
@@ -458,6 +473,8 @@ impl Walk<'_, '_> {
                 .controls_over(e, over, trial::ALL)
                 .is_some_and(|(have, need)| need == 0 || have >= need),
             static_cond::CONTROLS_COMMANDER => self.controls_commander(ctl),
+            static_cond::HOST_CONTROLLER_MONARCH => self.host_monarch(e) == Some(true),
+            static_cond::HOST_CONTROLLER_NOT_MONARCH => self.host_monarch(e) == Some(false),
             // CR 102.1, 500.1: the controller is the active player.
             static_cond::DURING_YOUR_TURN => ctl == self.f.active,
             static_cond::LIFE_AT_LEAST => {

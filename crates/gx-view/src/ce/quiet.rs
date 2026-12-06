@@ -130,7 +130,7 @@ fn cond_changed(f: &Facts<'_>, sp: u32) -> bool {
 ///   [`quiet`] reads `COUNTERS` apart). This also covers every slot a
 ///   host-monarch condition reads: the source's attach link (`ATTACH`), the
 ///   host leaving (`ZONE`) and the host's controller (`CONTROLLER`,
-///   `cond::host_monarch`).
+///   `chars::Walk::host_monarch`).
 /// - [`head::dyn_code::HOST_MONARCH`]: the seats holding the monarch
 ///   designation differ from the ones the last build recorded (CR 726.2).
 ///   Compared as state, like [`cond_changed`]: `ce` reads no seat dirty bit,
