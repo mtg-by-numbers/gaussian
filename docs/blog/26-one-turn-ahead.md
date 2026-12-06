@@ -2,24 +2,24 @@
 
 The tree search was measured for a day: how far a simulation gets, what it assumes about
 hidden cards, what a game costs, and whether scoring a leaf further out helps. Scoring it
-two turn boundaries out is worth about 5 points of win share. The measuring also found
-three accidents that cost time, two loops and one hang in the engine. For how the search
-works, read the [primer](13-search-primer.md) first; for its settings, [page 17](17-search-knobs.md).
+one to three turn boundaries out is worth 4 to 5 points of win share against the base
+policy, and more simulations alone are worth nothing. The measuring also found three
+accidents that cost time, two loops and one hang in the engine. For how the search works,
+read the [primer](13-search-primer.md) first; for its settings, [page 17](17-search-knobs.md).
 
-```mermaid
-xychart-beta
-    title "Win share against three hbot seats, at c50287226"
-    x-axis ["control, 100 sims", "two turns out, 100 sims", "control, 400 sims"]
-    y-axis "Win share (even is 0.25)" 0 --> 0.5
-    bar [0.352, 0.400, 0.347]
-```
+![At any budget most simulations end in the root's own turn or the next seat's; under 1% reach the seat's own next turn.](img/26-where-it-ends.svg)
+
+Each bar is every simulation of a search, split by the turn it ended in. Sixteen times
+the budget moves the split one colour to the right.
+
+<div class="stats cols3"><a class="stat" href="#1-a-search-sees-about-one-turn-ahead"><span class="stat-q">Simulations ended by the next seat's turn</span><span class="stat-v">92%</span><span class="stat-u">at 100 simulations; 76% at 1,600</span><span class="stat-c">measured at a65b8f751</span></a><a class="stat" href="#3-scoring-a-leaf-further-out"><span class="stat-q">Scoring a leaf two turns out</span><span class="stat-v">+0.048</span><span class="stat-u">win share over the control, at 3.1 times the cost</span><span class="stat-c">measured at c50287226</span></a><a class="stat" href="#3-scoring-a-leaf-further-out"><span class="stat-q">Four times the simulations</span><span class="stat-v">-0.005</span><span class="stat-u">win share over the control, at 5.0 times the cost</span><span class="stat-c">measured at c50287226</span></a><a class="stat" href="#4-what-a-game-costs-and-where-the-time-goes"><span class="stat-q">Forced passes</span><span class="stat-v">93%</span><span class="stat-u">of the decisions a simulation's walk answers</span><span class="stat-c">measured at a65b8f751</span></a><a class="stat" href="#4-what-a-game-costs-and-where-the-time-goes"><span class="stat-q">The search's share of a game</span><span class="stat-v">99%</span><span class="stat-u">0.83 core-seconds against 0.008 for the base policy alone</span><span class="stat-c">measured at c50287226 and a65b8f751</span></a><a class="stat" href="#5-what-the-measuring-fixed"><span class="stat-q">Engine defects fixed</span><span class="stat-v">6</span><span class="stat-u">three that cost time, two loops and one hang</span><span class="stat-c">#2492 to #2519, all merged</span></a></div>
 
 Read from gaussian commit
 [`c50287226`](https://github.com/mtg-by-numbers/gaussian/tree/c50287226986a1a92832e8e45d126ae4aa029657)
 (2026-12-05). Every number is from a release build of the paired harness
 (`cargo build --release -p gx-run --example pair`), four fixed deck lists with stand-ins,
 four games a seed with the measured seat in each chair once. A number tagged with another
-commit was measured there and is not re-measured. The two-turn arm is a local branch and
+commit was measured there and is not re-measured. The turn arm is a local branch and
 is not on main; section 3 says what it adds.
 
 ## 1. A search sees about one turn ahead
@@ -28,16 +28,8 @@ The default tree arm (100 simulations, leaves settled, the `hbot` walk) was trac
 games against three `hbot` seats. At every fifth point where the seat searched, the same
 root was searched again at 400 and 1,600 simulations with the same seed: 195 roots.
 
-```mermaid
-xychart-beta
-    title "Where a simulation ends, 100 simulations, at a65b8f751"
-    x-axis ["same turn", "1 boundary", "2 boundaries", "3 boundaries", "4 or more"]
-    y-axis "Share of simulations, %" 0 --> 60
-    bar [43.3, 48.7, 7.1, 0.9, 0.03]
-```
-
-Four turn boundaries bring the game back round to the searching seat. Almost no
-simulation gets there, at any budget.
+Four turn boundaries bring the game back round to the searching seat. The figure at
+the top of the page counts them: almost no simulation gets there, at any budget.
 
 | Per search | 100 simulations | 400 | 1,600 |
 |---|---|---|---|
@@ -73,52 +65,85 @@ cards ([`gx-search::determinise`](https://github.com/mtg-by-numbers/gaussian/blo
 - **What an honest version needs** is the hand: which cards an opponent holds given what
   it has done. [Page 25](25-belief-signals-mixing.md) designs that; it is not built.
 
-## 3. Scoring a leaf two turns out
+## 3. Scoring a leaf further out
 
 Section 1 says more simulations do not reach further. This section moves the point where
-a leaf is scored instead. The base policy plays on from the new node until a number of
-turn boundaries have passed, and the leaf is read there.
+a leaf is scored instead.
 
-```mermaid
-flowchart LR
-  N["new node"] --> S["settle the stack"]
-  S --> C["score: control"]:::key
-  S --> T["play N turns on"]
-  T --> L["score: turn arm"]:::key
-```
+![The control scores a leaf once the stack is empty; the turn arm has the base policy play on for N turn boundaries and scores there.](img/26-leaf-point.svg)
 
 The control is main's default: `leaf_settle: Settle::Stack`. The turn arm is one more
 `Settle` variant and one arm option, 27 added lines on a local branch. It has its own
 cap of 160 decisions a turn boundary in place of the walk cap.
 
-| Arm, against three `hbot` seats, seeds 51 to 150 | Win share, 95% interval | Paired difference from the control | Core-seconds a game |
-|---|---|---|---|
-| Control, 100 simulations | 0.352 [0.314, 0.391] | n/a | 0.83 |
-| Two turn boundaries out, 100 simulations | 0.400 [0.365, 0.435] | +0.048 [+0.003, +0.092] | 2.57 |
-| Control, 400 simulations | 0.347 [0.314, 0.381] | -0.005 [-0.041, +0.031] | 4.17 |
+![One, two and three turn boundaries out win 0.395 to 0.400 against the control's 0.352; four times the simulations wins 0.347.](img/26-win-share.svg)
 
-- **The gain costs 3.1 times the control.** Four times the simulations costs 5.0 times as
-  much and lands on the control.
-- **Paired directly,** two turns out less the 400-simulation control is +0.052 [+0.010, +0.095].
-- **`hbot` is a weaker field than the search arm.** The table is a screen, so the arm was
-  then set against the arm it would replace.
+- **One, two and three turn boundaries out gain the same:** +0.043, +0.048 and +0.045
+  over the control. Paired against each other they do not differ: two less one is +0.005
+  [-0.038, +0.048].
+- **One is the cheap point.** It costs 2.0 times the control, where two costs 3.1 times.
+- **A full round gains nothing measurable:** +0.015 [-0.035, +0.065].
+- **More simulations alone gain nothing.** Four times the budget costs 5.0 times as much
+  and lands on the control.
+- **Budget pays once the leaf is further out.** Two out at 400 simulations is +0.083
+  [+0.041, +0.124] over the control at 400. Over two out at 100 it is +0.030
+  [-0.012, +0.072], so that step is likely and not shown.
 
-| One seat of the turn arm against three control seats | Seeds | Win share, 95% interval | Over an even 0.250 |
-|---|---|---|---|
-| Seeds 2001 to 2100, as planned | 100 | 0.278 [0.240, 0.315] | +0.028 |
-| Seeds 2101 to 2400, added after the first row | 300 | 0.305 [0.284, 0.326] | +0.055 |
-| All 400 | 400 | 0.298 [0.280, 0.316] | +0.048 |
+<details>
+<summary>Full numbers: seven arms against three hbot seats, 7 rows</summary>
 
-- **The planned 100 seeds did not settle it.** Their interval includes an even share.
+| Arm, seeds 51 to 150 | Simulations | Win share, 95% interval | Paired difference from the control at 100 | Core-seconds a game |
+|---|---|---|---|---|
+| Control: score once the stack is empty | 100 | 0.352 [0.314, 0.391] | n/a | 0.83 |
+| Score 1 turn boundary out | 100 | 0.395 [0.359, 0.431] | +0.043 [-0.004, +0.089] | 1.63 |
+| 2 out | 100 | 0.400 [0.365, 0.435] | +0.048 [+0.003, +0.092] | 2.57 |
+| 3 out | 100 | 0.398 [0.354, 0.441] | +0.045 [-0.007, +0.097] | 3.33 |
+| 4 out, a full round | 100 | 0.367 [0.334, 0.401] | +0.015 [-0.035, +0.065] | 3.63 |
+| Control | 400 | 0.347 [0.314, 0.381] | -0.005 [-0.041, +0.031] | 4.17 |
+| 2 out | 400 | 0.430 [0.393, 0.467] | +0.077 [+0.038, +0.117] | 9.59 |
+
+Four games a seed, 400 games a row. The control rows and two out at 100 were measured at
+`c50287226`. The other four rows were measured at `c50287226` plus the fix of
+[#2519](https://github.com/mtg-by-numbers/gaussian/pull/2519), without which one seed of
+the four-out arm never ends (section 5). A control chunk replayed with that fix is the
+same, field for field. The four later rows' costs were taken on a busier machine.
+
+</details>
+
+`hbot` is a weaker field than the search arm, so that chart is a screen. The arm was
+then set against the arm it would replace: one seat of it against three control seats.
+
+![Against three control seats the two-turn arm wins 0.298 over 400 seeds and the one-turn arm 0.318 over 100; an even share is 0.25.](img/26-head-to-head.svg)
+
+- **The planned 100 seeds did not settle the two-turn arm.** Their interval includes an
+  even share.
 - **The 300 added seeds do.** They were added because the first row was inconclusive, so
   the pooled row leans slightly in the arm's favour. The added block alone is the fair
   confirmation.
-- **No game was capped or stalled** in the 2,800 games of this section.
+- **The one-turn arm clears even on its first 100 seeds.** Paired on those seeds, one out
+  less two out is +0.041 [-0.009, +0.090], so the two are not told apart.
+- **No game was capped or stalled** in the 4,400 games above this line. The one-turn
+  head-to-head had one capped game, which is counted, and one game the engine refused,
+  which is left out (section 6).
 
-An earlier run of the same seeds, on a binary with local loop patches, had +0.072 against
-`hbot` and 0.320 head-to-head. Between the two runs 45 commits landed, some of which
-change which cards compile, so they are two draws of one comparison. One, three and four
-turn boundaries were tried only in that earlier run: +0.040, +0.058 and, on 75 seeds, -0.023.
+<details>
+<summary>Full numbers: the head-to-head, 4 rows</summary>
+
+| One seat of the turn arm against three control seats | Seeds | Win share, 95% interval | Over an even 0.250 |
+|---|---|---|---|
+| 2 out, seeds 2001 to 2100, as planned | 100 | 0.278 [0.240, 0.315] | +0.028 |
+| 2 out, seeds 2101 to 2400, added after the first row | 300 | 0.305 [0.284, 0.326] | +0.055 |
+| 2 out, all 400 | 400 | 0.298 [0.280, 0.316] | +0.048 |
+| 1 out, seeds 2001 to 2100 | 100 | 0.318 [0.281, 0.355] | +0.068 |
+
+The two-out rows were measured at `c50287226`, the one-out row at `c50287226` plus the
+fix of #2519.
+
+</details>
+
+An earlier run of the first three arms, on a binary with local loop patches, had +0.072
+for two out against `hbot` and 0.320 head-to-head. Between the two runs 45 commits
+landed, some of which change which cards compile, so they are two draws of one comparison.
 
 No default has changed.
 
@@ -126,6 +151,16 @@ No default has changed.
 
 A search game costs 0.83 core-seconds at 100 simulations (section 3's control). A game
 with `hbot` at every seat cost 0.008 at `a65b8f751`, so the search is 99% of a search game.
+
+![The engine step inside simulations is 58.6% of a search game's time; the derived-state pull and the legal listing are each over a third.](img/26-cost.svg)
+
+The rows overlap, because a listing includes the pulls it makes. Sampled over 40 search
+games with the first three fixes of section 5 in, at
+[`111955bda`](https://github.com/mtg-by-numbers/gaussian/tree/111955bda400ae29e77354465103844f3513dfc9)
+plus those fixes.
+
+<details>
+<summary>Full numbers: where the time goes, 5 rows</summary>
 
 | Where, as a share of game-playing time | Share | Largest part |
 |---|---|---|
@@ -135,10 +170,7 @@ with `hbot` at every seat cost 0.008 at `a65b8f751`, so the search is 99% of a s
 | Policy ask (`hbot`) | 15.4% | decoding every listed object, 6.5% |
 | World build, once a simulation | 14.6% | listing the root's answers again in the redealt world, 10.8% |
 
-The rows overlap, because a listing includes the pulls it makes. Sampled over 40 search
-games with the fixes of section 5 in, at
-[`111955bda`](https://github.com/mtg-by-numbers/gaussian/tree/111955bda400ae29e77354465103844f3513dfc9)
-plus those fixes.
+</details>
 
 - **93% of the decisions a walk answers are forced passes:** a priority pass with one
   legal action, 1,891,734 of 2,036,971 (measured at `a65b8f751`). Each pays for a full
@@ -149,7 +181,7 @@ plus those fixes.
 
 ## 5. What the measuring fixed
 
-Six defects turned up while the numbers above were taken. Five are merged and one is in review.
+Six defects turned up while sections 1 to 4 were measured. All six fixes are merged.
 
 <details>
 <summary>Full numbers: the six fixes, 6 rows</summary>
@@ -161,7 +193,7 @@ Six defects turned up while the numbers above were taken. Five are merged and on
 | 1.24 million forced rebuilds in 16 games | a static whose condition reads a designation was always dirty, so every pull rebuilt the effects table | [#2493](https://github.com/mtg-by-numbers/gaussian/pull/2493): rebuilt only when what it reads moved | search games: 4,375 G to 3,501 G instructions with the rows above (measured at `111955bda`) |
 | 4 to 5% of games capped | the mana window listed a `{T}` ability that left the cost unpayable (CR 601.2g, 605.3a) | [#2497](https://github.com/mtg-by-numbers/gaussian/pull/2497) | 10 capped games of 200 to 0 |
 | one capped game left | a commander's mana value was counted in two zones only (CR 903.3e) | [#2494](https://github.com/mtg-by-numbers/gaussian/pull/2494): counted in every zone | 1 capped game of 160 to 0 |
-| a seed that never finished | an op asked again for a cast that could not begin (CR 601.2c) | [#2519](https://github.com/mtg-by-numbers/gaussian/pull/2519), in review | no end to 17 s for the seed's four games |
+| a seed that never finished | an op asked again for a cast that could not begin (CR 601.2c) | [#2519](https://github.com/mtg-by-numbers/gaussian/pull/2519) | no end to 17 s for the seed's four games |
 
 </details>
 
@@ -170,14 +202,7 @@ Six defects turned up while the numbers above were taken. Five are merged and on
 A game that ends takes 1,150 to 1,910 decisions. A capped game stopped its turn counter
 and had one seat repeat the same two or three decisions to the cap of 8,000.
 
-```mermaid
-flowchart LR
-  P["decision posed"] --> A["seat answers"]
-  A --> F{"cost payable?"}:::decision
-  F -->|yes| G["game goes on"]
-  F -->|no| R["roll back"]
-  R --> P
-```
+![In a capped game the engine found a cost unpayable, rolled back without telling the seat and posed the same decision again.](img/26-capped.svg)
 
 - **The engine rolled back without asking,** and posed the same decision over a store
   that was byte for byte the same. A policy with no memory answers as it did.
@@ -193,13 +218,7 @@ flowchart LR
 One seed of the four-turn arm did not end. The loop it was in poses no decision, so the
 decision cap never fires.
 
-```mermaid
-flowchart LR
-  H["play the hidden card"] --> C["ask for a cast"]
-  C --> B{"cast can begin?"}:::decision
-  B -->|yes| D["card is cast"]
-  B -->|no| H
-```
+![In the hang an op asked for a cast that could not begin, nothing was pushed, and the op ran again inside the same engine step.](img/26-hang.svg)
 
 - **The op** plays the card a hideaway permanent exiled (CR 702.75a). For a nonland card
   it asks the resolving frame for a cast and runs again when that returns.
@@ -209,15 +228,20 @@ flowchart LR
 - **Measured:** the target test ran 919 million times in five minutes for one exiled
   card. With the fix the seed's four games take 17 seconds.
 - **Still open:** the card is turned face up before the cast is known to be possible, so
-  a refused cast leaves it revealed (CR 601.2e, 734.1). #2519 records that as open in
-  the 406.3a row of the [zones rules page](../rules/400-408-zones.md).
+  a refused cast leaves it revealed (CR 601.2e, 734.1). The 406.3a row of the
+  [zones rules page](../rules/400-408-zones.md) records that as open.
 
 ## 6. What is not done
 
 - **The turn arm is not on main.** Proposing it as an arm, with no default flip, is a
   small change; it has not been proposed.
-- **Not measured on main:** one, three and four turn boundaries, other deck lists, larger
-  budgets, and a turn arm with more simulations.
+- **Not measured:** other deck lists, one turn boundary out at 400 simulations, and a
+  head-to-head for the one-turn arm beyond 100 seeds.
+- **Two more engine defects, found by the one-turn head-to-head, are not fixed on main.**
+  - A crew cost offered a creature of negative power whose tap could only roll the
+    activation back (CR 702.122a, 107.1b): one game capped.
+  - A combat of 65 attackers staged 197 rows of damage where the buffer holds 184
+    (CR 510.2): the engine refused the game.
 - **A belief over hands** (section 2) and **cheaper forced passes** (section 4) are the
   two structural items the measurements point at.
 
