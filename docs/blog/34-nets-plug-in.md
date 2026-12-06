@@ -11,7 +11,8 @@ leaf value, with one real observation and one real leaf worked through by hand.
 ![From the engine's state to the search: the seat's view, the rows/2 encoder, the mlp/1 model, and its value and policy entering the search. The dashed box, the net as the tree's prior, is planned.](img/34-interface.svg)
 
 The coloured stripe on each box names the crate that owns it. Solid boxes are built, the net
-as a leaf signal included (N1); the dashed one, the net as the tree's prior (N2), is planned.
+as a leaf signal included (N1); the dashed one, the net as the tree's prior (N2), was planned
+when the figure was drawn and is now built.
 
 <div class="stats cols3"><a class="stat" href="#3-how-a-position-is-written"><span class="stat-q">A training sample</span><span class="stat-v">3,242 bytes</span><span class="stat-u">93% of it object rows; 55 bytes under zstd</span><span class="stat-c">measured at e4fbbc904</span></a><a class="stat" href="#5-what-it-costs"><span class="stat-q">A value leaf's kernels, AVX-512 against scalar</span><span class="stat-v">39x</span><span class="stat-u">3,075 cycles against 120,875; the same bits</span><span class="stat-c">measured at a64f6aaaa</span></a><a class="stat" href="#5-what-it-costs"><span class="stat-q">A whole mlp/1 leaf at AVX-512</span><span class="stat-v">about 52 k</span><span class="stat-u">instructions, front end included</span><span class="stat-c">measured on side/nets</span></a><a class="stat" href="#2-what-goes-in"><span class="stat-q">The mana signal at weight 3</span><span class="stat-v">+0.075</span><span class="stat-u">win share on 200 fresh seeds, paired (+0.040 to +0.110)</span><span class="stat-c">measured at 9cae8f394 and on side/nets</span></a><a class="stat" href="#4-how-the-signals-are-mixed-and-normalised"><span class="stat-q">The worked leaf against the search's own</span><span class="stat-v">560 of 560</span><span class="stat-u">candidate values remixed by hand, bit for bit</span><span class="stat-c">measured at e4fbbc904</span></a><a class="stat" href="#6-what-is-built-and-what-is-next"><span class="stat-q">Trained nets measured in play</span><span class="stat-v">0</span><span class="stat-u">a first fit on 17,928 samples; the strength run is going</span><span class="stat-c">side/nets feb22541b</span></a></div>
 
@@ -67,7 +68,9 @@ files (section 6).
 **Scores into the search.** The search's leaf is `gx_search::eval::Evaluator`: signals, a
 mixer and a normaliser (sections 2 and 4). The net's value enters as one more signal,
 `net:value`, at weight 0 unless a seat writes one; its policy becomes the tree's prior
-(`prior = "net"`). The first is built (N1); the second is planned (N2).
+(`prior = "net"`). Both are built: the first in N1, the second in N2, which reads the policy
+where the world that creates a node stands, over the deciding seat's options, and turns the
+candidates' logits into PUCT's prior with `softmax_q16` at Q16.
 
 ## 2. What goes in
 
@@ -257,7 +260,7 @@ C21's Callgrind run (#2725).
 All on `side/nets`; every chunk kept to one pull request's size, every default byte-identical.
 
 <details>
-<summary>Full list: the chunks on the branch and what each proved, 10 rows</summary>
+<summary>Full list: the chunks on the branch and what each proved, 11 rows</summary>
 
 | Chunk | What | Measured |
 |---|---|---|
@@ -271,6 +274,7 @@ All on `side/nets`; every chunk kept to one pull request's size, every default b
 | TR2 | quantisation-aware training; export with the integer model's goldens | the integer pass agrees with the loaded net on 66 of 66 policy picks, shares within 38.5 of 65,536 |
 | TR3 | the corpus with its cache; `gx-train fit`: a split by game, a seeded shuffle, float then quantised epochs, export and a held-out report | the same weights cold and cached, at 1, 3 and 16 threads and every level |
 | N1 | `net = PATH` and `"net:value"`: four net slots after the registered signals, weight 0 unless written | at weight 0 the default search's outcome; about 108 k instructions a leaf at AVX2 with the test net |
+| N2 | `prior = "net"`: the policy head over the deciding seat's options as PUCT's prior, read where a node is created; value and prior from one `eval` where the searching seat decides | the default byte-identical; the same outcomes at every level; no allocation per node; about 134 k instructions an expanded node at AVX2 and 787 k scalar with the test net |
 
 </details>
 
@@ -285,7 +289,7 @@ not how strong a net is (measured at `e0488575b`).
 
 Next: the first strength measurement, a trained value as a signal against today's leaf in paired
 games, on a corpus of 2,000 search games (seeds 2001 to 2500) being recorded now. The net as the
-tree's prior (N2), a net seat and a plug-in library come after.
+tree's prior (N2) is built; a net seat and a plug-in library come after.
 
 ## 7. Open questions
 

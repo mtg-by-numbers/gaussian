@@ -47,7 +47,10 @@
 //! - (u) the evaluator of `Leaf::Mix` is the played leaf bit for bit, and a
 //!   search under it is the search under `Leaf::Played` (`tree/leaf_mix.rs`);
 //! - (v) a net's `value` head as a signal: at weight 0 the default bit for
-//!   bit, at a weight the same at every SIMD level (`tree/leaf_net.rs`).
+//!   bit, at a weight the same at every SIMD level (`tree/leaf_net.rs`);
+//! - (w) a net's `policy` head as the tree's prior: the same at every SIMD
+//!   level, allocation-free once sized, value and prior from one `eval`,
+//!   refusals by name (`tree/prior_net.rs`).
 //!
 //! Opponent narrowing and `skip_pass` are in their own target,
 //! `tests/tree_opts.rs`, so neither target passes the test-time gate.
@@ -86,6 +89,8 @@ mod mana;
 mod pay;
 #[path = "tree/perm.rs"]
 mod perm;
+#[path = "tree/prior_net.rs"]
+mod prior_net;
 #[path = "tree/roots.rs"]
 mod roots;
 #[path = "tree/settle.rs"]

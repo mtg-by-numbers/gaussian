@@ -18,6 +18,7 @@
 //! Q     = (q - lo) x 65_536 / (hi - lo)         (lo, hi: the least and
 //!         greatest q among the available edges; 0 when they are equal)
 //! P     = 65_536 / A                            (A = available candidates)
+//!         or, with a net prior, p(e) x 65_536 / sum(p over the available)
 //! score = Q + C x P x isqrt(avail << 16) / ((1 + n) x 65_536 x 256)
 //! C     = 81_920                                (1.25 in Q16)
 //! ```
@@ -30,6 +31,17 @@
 //! tree). `avail` is the edge's availability count: the visits in which it was
 //! legal, not its parent's visits (the availability rule). Ties go to the
 //! candidate order.
+//!
+//! **A net prior** (N2, `[seat.eval] prior = "net"`, [`Tree::set_priors`]):
+//! a node's priors are computed once, where the world that creates the node
+//! stands, over that world's candidates ([`Priors`], `crate::eval`), and
+//! kept as pending entries in the node's edge slots past `n_edges`
+//! ([`Tree::seed`]); an edge takes its pending prior when [`Tree::visit`]
+//! adds it. An edge first listed by a later world has no prior (0) and reads
+//! the uniform share `65_536 / A` of that visit. `P` is each available
+//! edge's prior over their sum, so the priors of the edges a visit offers
+//! always sum to one. With priors off (the default) `P` is `65_536 / A`, bit
+//! for bit the uniform prior, and the pending entries are never written.
 //!
 //! An edge has one child until a simulation reaches a different point than
 //! the edge's child: then it appends a *sibling* child (`Node::next`), and `q`
@@ -115,6 +127,25 @@ pub struct Edge {
     pub n: u32,
     /// Visits of the parent in which this edge was available.
     pub avail: u32,
+    /// Its prior in shares of 65,536 ([`Tree::seed`]); 0 when it has none
+    /// (priors off, or an edge first listed by a later world).
+    pub prior: u32,
+}
+
+// The prior sits in the padding the key's alignment leaves: an edge is the
+// same 24 bytes, so the signed slab formula is unchanged.
+const _: () = assert!(core::mem::size_of::<Edge>() == 24);
+
+/// A node's net prior over one world's candidates: `n` keys in candidate
+/// order and each one's share of 65,536 (at least 1).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Priors {
+    /// Entries set.
+    pub n: u8,
+    /// The candidates' keys.
+    pub key: [EdgeKey; MAX_CANDIDATES],
+    /// Their priors.
+    pub p: [u32; MAX_CANDIDATES],
 }
 
 impl Edge {
@@ -124,6 +155,7 @@ impl Edge {
         child: NONE,
         n: 0,
         avail: 0,
+        prior: 0,
     };
 }
 
@@ -143,6 +175,8 @@ pub struct Tree {
     len: u32,
     /// The exploration constant in Q16 ([`C_PUCT`] until a search sets it).
     cpuct: i128,
+    /// Whether selection reads the edges' priors ([`Tree::set_priors`]).
+    priors: bool,
 }
 
 impl Default for Tree {
@@ -153,6 +187,7 @@ impl Default for Tree {
             sums: Vec::new(),
             len: 0,
             cpuct: C_PUCT,
+            priors: false,
         }
     }
 }
@@ -166,6 +201,29 @@ impl Tree {
     /// Sets the exploration constant, in Q16 (`Config::cpuct`).
     pub fn set_cpuct(&mut self, cpuct: u32) {
         self.cpuct = i128::from(cpuct);
+    }
+
+    /// Whether selection reads the edges' priors (a net prior); off, `P` is
+    /// the uniform `65_536 / A`.
+    pub fn set_priors(&mut self, on: bool) {
+        self.priors = on;
+    }
+
+    /// Writes `p` as node `i`'s pending priors: the slots past its edges in
+    /// use hold `(key, prior)` until [`Tree::visit`] adds an edge of that
+    /// key. Call it on a node with no edge yet; a key past the slots is
+    /// dropped.
+    pub fn seed(&mut self, i: u32, p: &Priors) {
+        let n = &self.nodes[i as usize];
+        let (first, used) = (n.first_edge, u32::from(n.n_edges));
+        let free = (used..MAX_CANDIDATES as u32).map(|s| first + s);
+        for (e, (&key, &prior)) in free.zip(p.key.iter().zip(&p.p).take(usize::from(p.n))) {
+            self.edges[e as usize] = Edge {
+                key,
+                prior,
+                ..Edge::EMPTY
+            };
+        }
     }
 
     /// Node capacity.
@@ -328,8 +386,14 @@ impl Tree {
                     }
                     let e = node.first_edge + u32::from(node.n_edges);
                     node.n_edges += 1;
+                    let prior = if self.priors {
+                        self.pending(i, e, k)
+                    } else {
+                        0
+                    };
                     self.edges[e as usize] = Edge {
                         key: k,
+                        prior,
                         ..Edge::EMPTY
                     };
                     e
@@ -342,6 +406,25 @@ impl Tree {
             }
         }
         (n, cut)
+    }
+
+    /// The pending prior of key `k` among node `i`'s slots from `e` (its next
+    /// edge) on, 0 when none. The entry is swapped into `e`'s slot, so the
+    /// entry `e` held stays pending; with none, an empty slot is swapped in,
+    /// so a key no pending entry names takes no pending entry's place while
+    /// a slot is free.
+    fn pending(&mut self, i: u32, e: u32, k: EdgeKey) -> u32 {
+        let end = self.nodes[i as usize].first_edge + MAX_CANDIDATES as u32;
+        let held = |t: &Self, j: u32| {
+            let p = &t.edges[j as usize];
+            p.key == k && p.prior != 0
+        };
+        let at = (e..end).find(|&j| held(self, j));
+        let j = at.or_else(|| (e..end).find(|&j| self.edges[j as usize].prior == 0));
+        if let Some(j) = j {
+            self.edges.swap(e as usize, j as usize);
+        }
+        at.map_or(0, |_| self.edges[e as usize].prior)
     }
 
     /// The node's mean for `seat` in Q16, 0 before any visit.
@@ -387,31 +470,50 @@ impl Tree {
 
     /// Edge `e`'s PUCT score at node `i`, with `a` edges available and the
     /// available edges' values spanning `lo..=hi`: the value is rescaled to
-    /// that span (`0..=ONE`) before the exploration term is added.
-    pub fn score(&self, i: u32, e: u32, a: usize, lo: i128, hi: i128) -> i128 {
+    /// that span (`0..=ONE`) before the exploration term is added. `psum`
+    /// is the available edges' priors summed ([`Tree::prior_of`]), read only
+    /// with priors on.
+    pub fn score(&self, i: u32, e: u32, a: usize, lo: i128, hi: i128, psum: i128) -> i128 {
         let edge = &self.edges[e as usize];
         let q = if hi > lo {
             (self.q(i, e) - lo) * ONE / (hi - lo)
         } else {
             0
         };
-        let p = ONE / a.max(1) as i128;
+        let p = if self.priors && psum > 0 {
+            self.prior_of(e, a) * ONE / psum
+        } else {
+            ONE / a.max(1) as i128
+        };
         let root = i128::from(isqrt(u64::from(edge.avail) << 16));
         q + self.cpuct * p * root / ((1 + i128::from(edge.n)) * ONE * 256)
+    }
+
+    /// Edge `e`'s prior weight with `a` edges available: its prior, or the
+    /// uniform share `ONE / a` when it has none.
+    pub fn prior_of(&self, e: u32, a: usize) -> i128 {
+        match self.edges[e as usize].prior {
+            0 => ONE / a.max(1) as i128,
+            p => i128::from(p),
+        }
     }
 
     /// PUCT over `avail` (edges of node `i`, in candidate order): the highest
     /// score, ties to the first.
     pub fn select(&self, i: u32, avail: &[u32]) -> Option<u32> {
         let (mut lo, mut hi) = (i128::MAX, i128::MIN);
+        let mut psum = 0;
         for &e in avail {
             let q = self.q(i, e);
             lo = lo.min(q);
             hi = hi.max(q);
+            if self.priors {
+                psum += self.prior_of(e, avail.len());
+            }
         }
         let mut best: Option<(i128, u32)> = None;
         for &e in avail {
-            let s = self.score(i, e, avail.len(), lo, hi);
+            let s = self.score(i, e, avail.len(), lo, hi, psum);
             if best.is_none_or(|(b, _)| s > b) {
                 best = Some((s, e));
             }

@@ -27,7 +27,7 @@ use crate::sim::{Config, MAX_CANDIDATES, Root, SEATS, SearchCtx, Stop, seed_inde
 use super::Outcome;
 use super::key::Cands;
 use super::macros::{Variant, declaration, macro_candidates};
-use super::node::{NONE, Tree};
+use super::node::{NONE, Priors, Tree};
 use super::pay::{self, Ask, Buf, Plans};
 use super::tt::Tt;
 
@@ -36,6 +36,7 @@ use resume::{MAX_SNAPS, Snaps};
 
 mod depth;
 mod leaf;
+mod prior;
 pub(super) mod resume;
 mod sim;
 mod widen;
@@ -126,6 +127,8 @@ impl Sim {
 struct RootPoint {
     cands: Cands,
     plans: Plans,
+    /// The net prior over `cands`, read in world 0 (`prior = "net"`).
+    prior: Option<Priors>,
 }
 
 /// The tree searcher: the seat root, the world buffers, the world maker, one
@@ -234,6 +237,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         // Each world this search plays is dealt once and copied after.
         self.world.hold(cfg.worlds);
         self.tree.set_cpuct(cfg.cpuct);
+        self.tree.set_priors(self.eval.prior_on());
         self.tree.reserve(cfg.sims);
         // One generation a run, and the root is the first position in it.
         let mut root_key = None;
@@ -252,6 +256,10 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         let Some(r0) = self.tree.add(seat, root.dec.kind as u8, NONE, NONE) else {
             return out;
         };
+        if let Some(p) = &rp.prior {
+            self.tree.seed(r0, p);
+            out.root_prior[..usize::from(p.n)].copy_from_slice(&p.p[..usize::from(p.n)]);
+        }
         if let Some(k) = root_key
             && let Some(tt) = self.tt.as_mut()
             && !tt.insert(k, r0)
@@ -420,7 +428,15 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             .as_slice()
             .iter()
             .fold(0, |n, c| n + u8::from(c.variant == Some(Variant::Plan)));
-        (rc.n >= 2).then_some(RootPoint { cands: rc, plans })
+        if rc.n < 2 {
+            return None;
+        }
+        let prior = self.prior_here(&root.dec, root.codes, &rc, out);
+        Some(RootPoint {
+            cands: rc,
+            plans,
+            prior,
+        })
     }
 
     /// The root edge with the most visits, ties to candidate order; the base
@@ -500,21 +516,26 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     /// a sibling child under the edge, so its value reaches the edge's Q.
     fn diverged(
         &mut self,
-        at: At,
-        rs: (u8, u8),
+        (at, rs): (At, (u8, u8)),
+        here: (&[u32], &Cands),
         (node, e): (u32, u32),
         trail: &mut Trail,
         sim: &mut Sim,
         out: &mut Outcome,
     ) {
         out.diverged += 1;
-        let v = self.leaf_at(at, sim, out);
+        let (v, prior) = if sim.cfg.diverge_siblings {
+            self.leaf_prior(at, here, sim, out)
+        } else {
+            (self.leaf_at(at, sim, out), None)
+        };
         let leaf = sim
             .cfg
             .diverge_siblings
             .then(|| self.tree.add(rs.0, rs.1, node, e))
             .flatten();
         if let Some(c) = leaf {
+            self.seed(c, prior.as_ref(), out);
             out.siblings += 1;
             out.max_depth = out.max_depth.max(u32::from(self.tree.node(c).depth));
         }

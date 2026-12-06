@@ -152,7 +152,8 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             {
                 cur = self.save_point((cur, e), d, &pt, sim, out);
             }
-            match self.descend(node, e, at, &mut trail, sim, out) {
+            let here = (&pt.codes[..pt.n], &pt.cands);
+            match self.descend((node, e), at, here, &mut trail, sim, out) {
                 Next::Descend(c, d) => (node, dec) = (c, d),
                 Next::Ended => return true,
                 Next::Stalled => return false,
@@ -243,9 +244,9 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     /// or the simulation's end with its leaf credited.
     fn descend(
         &mut self,
-        node: u32,
-        e: u32,
+        (node, e): (u32, u32),
         at: At,
+        here: (&[u32], &Cands),
         trail: &mut Trail,
         sim: &mut Sim,
         out: &mut Outcome,
@@ -278,9 +279,10 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             }
         }
         if child == NONE {
-            let v = self.leaf_at(at, sim, out);
+            let (v, prior) = self.leaf_prior(at, here, sim, out);
             match self.tree.add(rs, rk, node, e) {
                 Some(c) => {
+                    self.seed(c, prior.as_ref(), out);
                     out.max_depth = out.max_depth.max(u32::from(self.tree.node(c).depth));
                     if let Some(k) = key
                         && let Some(tt) = self.tt.as_mut()
@@ -304,7 +306,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             ((cn.seat, cn.kind) == (rs, rk)).then_some(child)
         };
         let Some(c) = hit else {
-            self.diverged(at, (rs, rk), (node, e), trail, sim, out);
+            self.diverged((at, (rs, rk)), here, (node, e), trail, sim, out);
             return Next::Ended;
         };
         if self.tree.node(c).leaf() {
