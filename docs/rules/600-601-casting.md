@@ -49,7 +49,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 601.4 | Proposal options gated by earlier choices | `control::cast` stage 1 option order: an unkicked cast announces no kicked-only target (`gx-core::control::cast::announce`); scenario `an-unkicked-spell-announces-no-kicked-only-target`, mutant `UnkickedAnnouncesKickedTarget` | `decision` | follows; gx follows: producer `gx-compile::layout::parts` (a `TargetKind::KickedOnly` target marked kicked-only, CR 702.33g) |
 | 601.5 | Target and division options gated by earlier choices | `control::cast` stages 2 and 3 | `decision` | partial: target-bound costs deferred |
 | 601.6 | Permission lost after the proposal: illegal | `control::cast` stage 4, roll back to the undo mark (D6) | `check` | follows |
-| 601.6a | Conditional flash keeps working once begun | `control::cast` frame flag `as_flash` | `frame` | follows |
+| 601.6a | Conditional flash keeps working once begun | none built: `as_flash` is named only in comments; no cast stage re-reads or keeps a conditional flash permission | `frame` | follows; gx unbuilt: no as-flash frame flag |
 | 601.7 | An opponent makes a casting choice | `gx-core::control::choose` chooser register | `decision` | follows |
 | 601.7a | The caster picks which opponent chooses | `control::choose` | `decision` | follows |
 | 601.7b | Caster and another player act at once: caster first | `control::choose` order | `decision` | unknown; gx follows (code read): the engine asks one decision at a time, caster first |
