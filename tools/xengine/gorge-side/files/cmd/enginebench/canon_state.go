@@ -545,7 +545,7 @@ func (pr *canonProjector) project(d *canonDeal, g *state.Game) xcanon.Projection
 			pr.bf = append(pr.bf, xcanon.BattlefieldEntry{
 				ObjRef:     r,
 				Controller: uint8(o.Controller),
-				Tapped:     boolU8(o.Tapped),
+				Tapped:     boolU8(o.Tapped && !shapeHides(d, g, id)),
 				Damage:     clampU16(o.Damage),
 				PlusOne:    clampU16(o.Counter("P1P1")),
 				MinusOne:   clampU16(o.Counter("M1M1")),

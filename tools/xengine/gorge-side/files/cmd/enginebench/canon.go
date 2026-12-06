@@ -465,6 +465,7 @@ func (c *canonGame) poseDeclared(d *decision.Decision, kind uint8, purpose uint6
 		c.stop(xcanon.ClassUnencodable, fmt.Sprintf("%s decision has no canonical option (%d gorge options)", d.Kind, len(d.Options)))
 		return cand{}, false
 	}
+	c.shapeUnmask(cands)
 	sort.Slice(cands, func(i, j int) bool { return cands[i].code < cands[j].code })
 	for i := 1; i < len(cands); i++ {
 		if cands[i].code == cands[i-1].code {
