@@ -87,3 +87,30 @@ pub fn counters_lki(ev: &TriggerEvent, batch: bool, c: &super::Compiled) -> Resu
     }
     Ok(())
 }
+
+/// Whether a trigger whose routine `c` is may count the counters on its
+/// source (`CountersOn(_, Source)`, CR 608.2h, 122.2). The count of a source
+/// that left is read from the row its ability holds, written before the
+/// departing move; a pending trigger that move itself forms has no such row
+/// (its image is taken after the move), so only an event that cannot be the
+/// source's own departure compiles: a step, a chapter, a cast, damage, an
+/// attack or a block. Any other row refuses by name.
+pub fn source_counters(ev: &TriggerEvent, c: &super::Compiled) -> Result<(), Refusal> {
+    let before_move = match ev {
+        TriggerEvent::Step { .. }
+        | TriggerEvent::Chapter(_)
+        | TriggerEvent::Cast { .. }
+        | TriggerEvent::Damage(_)
+        | TriggerEvent::AttacksWith { .. }
+        | TriggerEvent::Attacks(_)
+        | TriggerEvent::Blocks(_) => true,
+        TriggerEvent::NthEachTurn(inner, _) | TriggerEvent::OnceEachTurn(inner) => {
+            return source_counters(inner, c);
+        }
+        _ => false,
+    };
+    if c.reads_source_counters && !before_move {
+        return Err("engine:counters as it last existed".into());
+    }
+    Ok(())
+}

@@ -99,7 +99,8 @@ use shuffle::{Pay, ShuffleSource};
 pub mod observe;
 
 pub(crate) use lki::{
-    ability_source_lki, held_lki, held_lki_owner, lki_card_slot, pending_source_lki,
+    ability_source_lki, held_lki, held_lki_counters, held_lki_owner, lki_card_slot,
+    pending_source_lki,
 };
 
 /// One proposed batch: its events, the proposing effect's self-replacements

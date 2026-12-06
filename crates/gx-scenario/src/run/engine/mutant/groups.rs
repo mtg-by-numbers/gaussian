@@ -217,4 +217,5 @@ groups! {
     eng_shuffle::EngShuffle + HOMES + SCOPED + POINTS,
     rules_scn_unproven::RulesScnUnproven + HOMES + SCOPED + POINTS,
     eng_pending_lki::EngPendingLki + HOMES + SCOPED + POINTS,
+    eng_lki_counters::EngLkiCounters + HOMES + SCOPED + POINTS,
 }

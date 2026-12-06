@@ -4,7 +4,7 @@ title = "LkiSpill: one entry of the store's LKI spill pool, 16 bytes; S/8 entrie
 size = 16
 fields = [
   { name = "next", bytes = 2, type = "u16 LKI spill id", kind = "link", note = "next entry of the same LKI record, or the free list; never a derived spill id (D17)" },
-  { name = "kind", bytes = 1, type = "u8 enum", kind = "identity", note = "the pool's numbering is ChSpill's: kind 0 FACTS holds a departed object's facts word (`count` 4, `items` the word's four little-endian u16 words, D-ARCH1); later kinds append after it" },
+  { name = "kind", bytes = 1, type = "u8 enum", kind = "identity", note = "the pool's numbering is ChSpill's: kind 0 FACTS holds a departed object's facts word (`count` 4, `items` the word's four little-endian u16 words, D-ARCH1); kind 2 COUNTERS holds `count` (at most 3) counter cells of the departed object in `items`, each a `kind 8 | n 24` word of the slot's own form, low u16 first, chained after the facts entry and written only when the object had counters (CR 122.2, 608.2h; owner A23); later kinds append after it" },
   { name = "count", short = "n", bytes = 1, type = "u8", kind = "chars" },
   { name = "items", bytes = 12, type = "u16 x 6", kind = "chars", note = "copied from the departing object's ChSpill chain" },
 ]
