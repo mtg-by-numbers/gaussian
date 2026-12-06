@@ -143,16 +143,69 @@ fn an_unsupported_modifier_refuses() {
     }
 }
 
-/// A modifier with a condition is a later round's shape and refuses by name.
+/// The amount of a conditional reduction: a constant.
+const TWO: &str = r#"{"kind":"Constant","args":2}"#;
+
+/// "An opponent controls `n` or more artifacts": the bound opponent's count
+/// of the shared battlefield, compared with a constant.
+fn opponent_controls(players: &str, comparison: &str, n: i32) -> String {
+    const SHAPE: &str = r#"{"kind":"ExistsPlayer","args":{"binding":0,"players":PLAYERS,
+        "condition":{"kind":"Compare","args":{
+          "left":{"kind":"CountObjects","args":{"kind":"Zone","args":{
+            "filter":{"kind":"AllOf","args":[
+                {"kind":"CardType","args":"Artifact"},
+                {"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"Bound","args":0}}}
+            ]},"kind":"Permanent","scope":{"Shared":"Battlefield"}}}},
+          "test":{"kind":"Compare","args":{"comparison":"CMP",
+            "value":{"kind":"Constant","args":N}}}}}}}"#;
+    SHAPE
+        .replace("PLAYERS", players)
+        .replace("CMP", comparison)
+        .replace("\"args\":N", &format!("\"args\":{n}"))
+}
+
+const OPPONENTS: &str = r#"{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}"#;
+
+/// CR 601.2f, 118.7: "costs {2} less to activate if an opponent controls
+/// three or more artifacts" lowers to one `ReduceGenericIf` part, pushed
+/// after the printed parts, with the bound player's leaf removed.
 #[test]
-fn a_conditional_reduction_refuses_by_name() {
-    let condition = r#"{"kind":"Compare","args":{}}"#;
-    let Some(got) = judged(&modifiers(ARTIFACT, "null", condition, false)) else {
+fn a_conditional_reduction_lowers_to_a_reduce_generic_if_part() {
+    let cond = opponent_controls(OPPONENTS, "GreaterOrEqual", 3);
+    let Some(got) = judged(&modifiers(TWO, "null", &cond, false)) else {
         return;
     };
-    let got = got.expect_err("refuses");
-    assert!(
-        got.contains(&"shape:conditional activation reduction".to_owned()),
-        "{got:?}"
+    let got = got.expect("lowers");
+    assert_eq!(got.len(), 3, "mana, tap, and the reduction last");
+    assert_eq!(
+        got[2],
+        CostPart::ReduceGenericIf {
+            amount: 2,
+            opponent_controls: (3, Filter::Type(CardType::Artifact)),
+        }
     );
+}
+
+/// A condition that is not "an opponent controls at least K", an amount that
+/// is not a constant, or a count of zero refuses `shape:conditional
+/// activation reduction`.
+#[test]
+fn an_unsupported_conditional_reduction_refuses_by_name() {
+    let you = r#"{"kind":"One","args":{"kind":"AbilityController"}}"#;
+    for (amount, cond) in [
+        (TWO, r#"{"kind":"Compare","args":{}}"#.to_owned()),
+        (TWO, opponent_controls(OPPONENTS, "Equal", 3)),
+        (TWO, opponent_controls(OPPONENTS, "GreaterOrEqual", 0)),
+        (TWO, opponent_controls(you, "GreaterOrEqual", 3)),
+        (ARTIFACT, opponent_controls(OPPONENTS, "GreaterOrEqual", 3)),
+    ] {
+        let Some(got) = judged(&modifiers(amount, "null", &cond, false)) else {
+            return;
+        };
+        let got = got.expect_err("refuses");
+        assert!(
+            got.contains(&"shape:conditional activation reduction".to_owned()),
+            "{got:?}"
+        );
+    }
 }

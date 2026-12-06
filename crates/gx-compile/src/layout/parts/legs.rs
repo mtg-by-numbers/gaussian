@@ -209,6 +209,25 @@ pub(crate) fn self_leaving_last(legs: &mut [spell::Leg]) {
     });
 }
 
+/// CR 601.2f, 118.7: a reduction that is not paid, but lowers the generic part
+/// by `amount` while one opponent controls `k` or more permanents of the
+/// filter; `n` holds the amount in its low byte and `k` in its high byte.
+fn reduce_if_leg(
+    amount: u8,
+    k: u8,
+    f: &gx_ir::filter::Filter,
+    st: &Subtypes,
+) -> Result<spell::Leg, Refusal> {
+    if amount == 0 || k == 0 {
+        return Err("compile:reduce if count".into());
+    }
+    Ok(spell::Leg {
+        kind: spell::leg::REDUCE_IF,
+        n: u16::from(amount) | u16::from(k) << 8,
+        filter: filter::compile(f, Site::Other, st)?,
+    })
+}
+
 /// One cost part past mana and `{T}` as an engine leg (CR 118.3).
 pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
     use spell::leg;
@@ -260,7 +279,10 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
         // controls to its owner's hand, or exile it, the activator choosing
         // which. "Another" and a move of the source itself stay refused.
         CostPart::Move { set, count, to } => move_leg(set, *count, *to, st)?,
-        CostPart::ReduceGenericIf { .. } => return Err("engine:cost reduce if not built".into()),
+        CostPart::ReduceGenericIf {
+            amount,
+            opponent_controls: (k, f),
+        } => reduce_if_leg(*amount, *k, f, st)?,
         // CR 118.3, 602.2b, 122.6: counters put on or removed from the source
         // as a cost. The legs carry the count in bits 0 to 7 and the kind in
         // bits 8 to 15.

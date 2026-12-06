@@ -755,4 +755,9 @@ pub mod leg {
     /// Discard `n` cards at random (CR 701.9b): each a random pick over the
     /// activator's hand, no decision; unpayable with fewer cards in hand.
     pub const DISCARD_RANDOM: u8 = 23;
+    /// Not paid: reduces the mana cost's generic part by `n & 0xFF` while some
+    /// one opponent of the activator controls at least `n >> 8` permanents that
+    /// pass the filter, each opponent counted alone (CR 601.2f, 118.7); tested
+    /// when the total is locked (`gx-core::control::activate::costs::reduce`).
+    pub const REDUCE_IF: u8 = 39;
 }

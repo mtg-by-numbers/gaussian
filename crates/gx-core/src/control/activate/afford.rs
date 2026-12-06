@@ -275,7 +275,9 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
 /// `ab.cost` or the reduced one ([`costs::reduce::cost`]). The leg scan is
 /// the whole cost; `ab.costs` is empty for most abilities.
 fn reduces_each(ab: &Ability<'_>) -> bool {
-    ab.costs.iter().any(|l| l.kind == leg::REDUCE_EACH)
+    ab.costs
+        .iter()
+        .any(|l| matches!(l.kind, leg::REDUCE_EACH | leg::REDUCE_IF))
 }
 
 /// Whether a walk that started at `mana_approx` `before` and ended at `after`

@@ -14,6 +14,9 @@
 //! if its first target passes the filter, "costs {3} less to cast if it targets
 //! a tapped creature" (CR 601.2c, 601.2f): a `TARGETS_MATCH` record.
 //!
+//! `reduce-if "FILTER" K N`: the last activated ability costs N generic less
+//! while one opponent controls K or more permanents passing the filter.
+//!
 //! Parsing is tooling: it allocates.
 
 use super::{Def, Problem, Word};
@@ -124,8 +127,38 @@ fn reduce_if_target(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+/// `reduce-if "FILTER" K N` after an activated ability: its mana cost costs N
+/// generic less while one opponent controls K or more permanents passing the
+/// filter (CR 601.2f, 118.7): a `LegWord::ReduceIf` leg, never paid.
+fn reduce_if(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let f = super::ability::filter_words(line, &c.string("a filter")?)?;
+    let mut amount = |what: &str| {
+        u8::try_from(c.uint(what)?)
+            .ok()
+            .filter(|&n| (1..=super::ability::MAX_COST as u8).contains(&n))
+            .ok_or_else(|| Problem {
+                line,
+                msg: format!("reduce-if: {what} of 1 to 15"),
+            })
+    };
+    let (k, n) = (amount("a count")?, amount("an amount")?);
+    let super::ability::Owner::Activated(i) = d.last else {
+        return err(line, "reduce-if follows an activated ability");
+    };
+    if let Some(a) = d.activated.get_mut(i) {
+        a.costs.push(super::ability::LegWord::ReduceIf(n, k, f));
+    }
+    Ok(())
+}
+
 /// This group's words (`reduce-by-count` is the `cr2_costs` group's).
 pub const WORDS: &[Word] = &[
+    Word {
+        name: "reduce-if",
+        parse: reduce_if,
+        help: "reduce-if \"FILTER\" K N: the last activated ability costs N generic less while one opponent controls K permanents passing FILTER (CR 601.2f, 118.7)",
+    },
     Word {
         name: "reduce-if-count",
         parse: reduce_if_count,

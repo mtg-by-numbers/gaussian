@@ -646,6 +646,7 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
             LegWord::RequiresControl(n, fw) => super::cr2_costs::requires(false, *n, fw, ids, m),
             LegWord::RequiresSameName(n, fw) => super::cr2_costs::requires(true, *n, fw, ids, m),
             LegWord::ReduceEach(per, fw) => super::cr2_costs::reduce_each(*per, fw, ids, m),
+            LegWord::ReduceIf(n, k, fw) => super::cr2_costs::reduce_if(*n, *k, fw, ids, m),
         })
         .collect::<Result<Vec<_>, String>>()?;
     if a.instant {
