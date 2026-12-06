@@ -8,11 +8,16 @@ only designed.
 
 ![The engine plays the face rules of eight families, but real cards lower only for Class, Case and Prototype.](img/18-status.svg)
 
-The short answer: the engine already plays the face rules for transform, modal
+The short answer, as of the pin (4a4f0f51b): the engine plays the face rules for transform, modal
 double-faced, Adventure, split, flip, Class, Case and Prototype cards, proven on invented
-scenario cards. The card pipeline lowers real cards of only Class, Case and Prototype.
-Everything else is refused at a layout gate, and Sagas, Rooms, bands, Prepare and Mutate
-have no engine code yet.
+scenario cards, and the card pipeline lowers real cards of only Class, Case and Prototype.
+
+**Since the pin, most of the rest landed.** Sagas (#2190), transform and modal double-faced cards
+(#2208) and Adventure, split, fuse and aftermath cards (#2225, on the engine work of #2138) now lower,
+compile and play real cards; `judge_as` in `gx-front/src/lower.rs` lets those layouts through (checked at 1f5d0c29c).
+Rooms are refused by name. Day and night, bands, Prepare, Mutate, flip and meld were not re-checked
+here. The figure shows main now; sections 3 to 6 are written at the pin, and their "designed, not on
+main" lines are marked where a later change landed them.
 
 <div class="stats cols3"><a class="stat" href="#1-one-card-several-faces"><span class="stat-q">Layout codes in the IR</span><span class="stat-v">14</span><span class="stat-u">normal plus 13 families</span><span class="stat-c">read in code at 4a4f0f51b</span></a><a class="stat" href="#6-what-is-on-main-and-what-is-not"><span class="stat-q">Lowered from real cards</span><span class="stat-v">4</span><span class="stat-u">normal, Class, Case, Prototype</span><span class="stat-c">read in code at 4a4f0f51b</span></a><a class="stat" href="#6-what-is-on-main-and-what-is-not"><span class="stat-q">Design lanes landed</span><span class="stat-v">0</span><span class="stat-u">of the layout designs of 2026-12-04</span><span class="stat-c">no lane commit since the design pin</span></a></div>
 
@@ -61,8 +66,7 @@ played from a hand (712.9).
 land, the "transforms" trigger, and the intrinsic defeat trigger that transforms a Siege. Thirteen scenarios under
 `scenarios/712` and a set under `scenarios/701` prove them on invented cards.
 
-**Designed, not on main:** compiling two real faces (LAY-T1..T3: IR variants, front end,
-real-card faces), "transform this" and "whenever this transforms" (LAY-T4), day and night
+**Designed at the pin (compiling two real faces, LAY-T1..T3, landed in #2208):** "transform this" and "whenever this transforms" (LAY-T4), day and night
 and daybound/nightbound (LAY-T5, T6). The `SetFace` fold refuses the day-and-night cause
 today. Probe: 39 of 486 transform and modal cards compile after the two-face step, up to
 47 more with transform effects, 23 more with day and night (upper bounds).
@@ -82,7 +86,7 @@ to two (face, mode) pairs.
 `adventures` count, copies of an Adventure spell, three split scenarios and five
 Adventure scenarios.
 
-**Designed, not on main:**
+**Designed at the pin (land play and the graveyard exits landed in #2138; real cards in #2225):**
 
 - Playing a land from an adventure, and a spell that casts a card during resolution and picks its face (LAY-A1, LAY-A2).
 - **Aftermath** (CR 702.127): the second half castable only from a graveyard, then exiled. Needs a cast mode, a hand ban, and "a spell cast from a graveyard leaves the stack only for exile" for every exit (LAY-P2, P3).
@@ -91,7 +95,7 @@ Adventure scenarios.
 
 ## 5. Sagas, counter bands, Rooms, Prepare, Mutate
 
-All of these are **designed, not on main**. None has an engine path today.
+At the pin all of these were **designed, not on main**. Sagas have landed since (#2190, with read ahead in #2231); the rest were not re-checked at 1f5d0c29c.
 
 A Saga chapter is a trigger on "lore counters put on this Saga took the count from below N
 to at least N", so one event may fire several chapters. Lore is a plain counter id, so
@@ -111,21 +115,20 @@ Mutate is the largest engine piece of the family.
 ## 6. What is on main, and what is not
 
 <details>
-<summary>Full numbers: what is on main, per family, 6 rows</summary>
+<summary>Full numbers: what is on main, per family, 6 rows (1f5d0c29c)</summary>
 
 | Family | Engine | Real cards |
 |---|---|---|
 | Class, Case, Prototype | built | lowered |
-| Transform, modal | face rules built | refused: layout gate |
-| Adventure, split | cast, exile, halves built | refused: layout gate |
-| Aftermath, fuse, Saga, Room, bands, Prepare, Mutate | not built | refused |
-| Flip | built (one way, CR 710.4) | refused; 3 to 8 cards freeable |
-| Meld | refused in the fold | refused; designed as an outline, not worth a lane |
+| Transform, modal | built | lowered (#2208) |
+| Adventure, split, fuse, aftermath | built (#2138) | lowered (#2225) |
+| Saga | built (#2190) | lowered |
+| Room | not re-checked | refused by name |
+| Bands, Prepare, Mutate, flip, meld | not re-checked | not re-checked |
 
 </details>
 
-The design notes were written against `9bd2b319f`. The 47 commits since, by their
-subjects, touch none of these families, so the notes still describe main.
+The design notes were written against `9bd2b319f`; the table is main at 1f5d0c29c.
 
 <details>
 <summary>Full numbers: cards freed by each step, upper bounds from the probe (14 rows)</summary>

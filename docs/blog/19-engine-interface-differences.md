@@ -3,7 +3,7 @@
 Every rules engine stops, lists what a player may do and waits for an answer. This
 page surveys how that exchange looks in gaussian, gorge and three other open interfaces, then covers the harness that lines gaussian up with gorge decision by
 decision: every interface difference it has to bridge, what bridges it on main today,
-what is still open and what is planned.
+what is still open and what was planned.
 
 <figure class="strip"><ol>
 <li><b>Engine stops</b><span>lists what is legal</span></li>
@@ -109,9 +109,9 @@ actions naming objects by deal id, a fixed set of decision kinds, and a hash of 
 state at each sync point. One shared policy picks an index. The first line where the traces
 differ is the first difference, and it gets a class.
 
-![Of nine interface differences, five are bridged on main, two are planned and two are open.](img/19-bridge.svg)
+![Of nine interface differences, seven are bridged on main and two are open (redrawn at 1f5d0c29c; the agreement counts below are the 12-04e run).](img/19-bridge.svg)
 
-Green is on main, blue is planned, amber is open. Each row is a place the two engines would
+Green is on main, amber is open. Each row is a place the two engines would
 disagree with no harness at all.
 
 ### What is bridged by construction
@@ -137,20 +137,18 @@ cast and drives the mana window to the same set, instead of taking the engine's 
 `--payment follow` mode instead replays the leader's payments exactly. Residue is still open:
 20 / 1 / 69 first differences in the newer run, which a diagnosis brief (XE-P1) will read.
 
-## 4. What is planned and what is open
+## 4. What was planned and what is open
 
-Another team is implementing these briefs now. None is merged on origin/main at the commit above.
+At the page's pin five briefs were planned or in progress. Two have landed on main (checked at 1f5d0c29c):
+scry and surveil as `ARRANGE` (XE-A1, `canon_arrange.rs`) and "unless you pay" and divided damage as
+`UNLESS` and `DIVISION` (XE-A2, `canon_unless.rs`, `canon_division.rs`), all three kinds defined in
+`crates/gx-oracle/src/canon.rs`. The other three were not re-checked here.
 
-| Brief | What changes | State |
+| Brief | What changes | State at the pin |
 |---|---|---|
 | XE-D1 | One verb builds the gorge driver from main's gorge-side files and stamps the commits; the runner defaults to it | planned |
-| XE-A1 | Gaussian poses scry and surveil as `ARRANGE` (a destination per card, then the order), not a pick and done (CR 701.22, 701.25) | planned |
-| XE-A2 | "Unless you pay" as `UNLESS` (`PAY` / `DECLINE`) and divided damage as `DIVISION` (CR 118.12, 601.2d) | planned, after XE-A1 |
 | XE-N2 | Report only: does the 7-cost cast gorge offers and gaussian omits still show a closed conditional-mana issue (CR 605.3a)? | in progress |
 | XE-P1 | Report only: bucket the payment and projection residue by rule | in progress |
-
-The adapter side of `ARRANGE` is the largest open gap. The contract in `canon.rs` already
-defines it and gorge's driver speaks it, so gaussian is the side that changes.
 
 Open and not planned here, all on gorge's side and handed back to its owner: a cast with an
 alternative cost that gaussian offers and gorge omits (CR 107.1b, 601.2f), `{X}` casts that
@@ -168,7 +166,7 @@ Three things stand out. Under `canon-heuristic` most first differences are bot-v
 (104 of 200), mostly combat state and the command zone, so the heuristic reads a slightly
 different board. Under `canon-random` payment is large (69) because those games run about
 61 turns. Under `canon-fixed` the sequence class (92) is mostly a different decision kind posed for
-scry, surveil, unless and division, which XE-A1 and XE-A2 target; 57 are the kind field alone.
+scry, surveil, unless and division, which XE-A1 and XE-A2 then fixed on main; 57 are the kind field alone.
 
 <details>
 <summary>Full numbers: the like-for-like run, same older gorge driver</summary>

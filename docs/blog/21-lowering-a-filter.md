@@ -1,7 +1,7 @@
 # How a filter is lowered: text to inline record
 
 A card says "target creature an opponent controls with power 3 or less". The engine
-tests a 240-byte record. This page follows one such phrase through the three steps
+tests a 240-byte record (320 B on main now, measured at 1f5d0c29c). This page follows one such phrase through the three steps
 between them: the parser's form, the lowering into the IR filter, and the compile into
 the record the engine runs. It says what each step decides and where each one refuses.
 How the engine uses the record, and the plan for the refused cards, are in
@@ -122,15 +122,14 @@ Of the 120 cards a filter refuses today, 104 stop at compile and 16 at lowering;
 are an Aura's enchant restriction, refused in `lower/mech.rs` as `engine:enchant filter`.
 Each count is an upper bound, because a card reports only its first refusal.
 
-## Planned, not on main
+## Planned at the pin, since landed
 
-The design in [Filters](16-filters.md) changes two stages. Compile would fold a subtype
-list into one atom and place computed operands, and the record would grow from 240 B to
-about 336 B (a subtype pool, two operand slots and a needs word). The design states the IR
-`Filter` needs no change for those capabilities; only the enchant ability would gain a
-whole filter. That would move the 16 lowering refusals into compile and the engine. None
-of this is on main at `4a4f0f51b`: the record is 240 B and the strings above are what
-runs.
+The design in [Filters](16-filters.md) changed two stages: compile folds a subtype list into one atom
+and places computed operands, and the record grows. That landed after the pin: FILT-1, a needs word,
+combined patches, subtype sets and operand slots (#2168), then FILT-5 to FILT-8 (#2194). The record is
+320 B at 1f5d0c29c (`size_of::<Filter>()` in a throwaway test, 48 B a clause, 6 B an atom), not the 240 B
+of the pin; the walk-through below is the pin's. The enchant restriction, the 16 lowering refusals,
+was not re-checked.
 
 ## 6. After the record: scopes and sets
 
@@ -155,8 +154,8 @@ arms run.
 ## Coming next
 
 Not covered here: the parser's own filter grammar. The release is read as JSON and its grammar
-is not in this repository, so this page starts from the tree it prints. The planned changes
-above (subtype pool, computed operands) are still not on main.
+is not in this repository, so this page starts from the tree it prints. The changes planned
+at the pin (subtype pool, computed operands) have landed since (#2168).
 
 <details>
 <summary>Full numbers: the running example, field by field</summary>
