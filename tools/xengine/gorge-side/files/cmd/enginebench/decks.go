@@ -67,6 +67,10 @@ type workload struct {
 	// census. A pre-flip binary reads the same flag as opt-in, so pairing
 	// across the flip with -paid-mana-census runs the census on both sides.
 	paidManaCensus bool
+	// announceActivations sets rules.Config.AnnounceActivations (-pay-min): an
+	// activation is paid in the announced CR 601.2g window, so the canonical
+	// minimum covers activations as it covers casts.
+	announceActivations bool
 	// podDir, when set, holds the five FDC deck files pair fdc-sub seats
 	// (dirac/cmd/dpod -write: the precons with the cards dirac does not play
 	// replaced by basics), so gorge and dirac play the same pods.
@@ -319,6 +323,7 @@ func (w workload) podConfig(p *fdc, base uint64, g int) rules.Config {
 		NameUniverse:          w.reg.Universe(),
 		ExpectedEvents:        w.expectedEvents,
 		DisablePaidManaCensus: !w.paidManaCensus,
+		AnnounceActivations:   w.announceActivations,
 	}
 	for s := range podSeats {
 		i := order[(s+rot)%podSeats]
@@ -574,5 +579,6 @@ func (w workload) config(decks [2][]*cards.Card, names [2]string, base uint64, g
 		Tokens:                w.reg.Tokens,
 		ExpectedEvents:        w.expectedEvents,
 		DisablePaidManaCensus: !w.paidManaCensus,
+		AnnounceActivations:   w.announceActivations,
 	}
 }
