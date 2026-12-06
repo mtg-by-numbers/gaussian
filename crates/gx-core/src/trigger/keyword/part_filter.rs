@@ -42,7 +42,9 @@ pub(super) fn passes_part_filter(
     let mut at_l6 = chars::with_keywords(e, kws);
     let face = chars::face_of(rd.prog, e.copy);
     (at_l6.power, at_l6.toughness) = (face.power, face.toughness);
-    let cand = chars::candidate(rd.prog, &at_l6, obj, f, Some(slot));
+    let mut cand = chars::candidate(rd.prog, &at_l6, obj, f, Some(slot));
+    // CR 122.1: a scope that counts counters reads the member's (FILT-14).
+    chars::fill_counters(&mut cand, f, rd.spill, Some(slot));
     let attached = if f.reads_attached() {
         store::resolve(rd.slots, ObjRef::from_u32(ce_e.src))
             .and_then(|s| rd.slots.get(usize::from(s)))
