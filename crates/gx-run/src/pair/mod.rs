@@ -68,8 +68,12 @@ const ROTATIONS: usize = N;
 const USAGE: &str = "\
 usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
             [--cap N] [--out PATH] [--lists DIR] [--standins true] [--seq DELTA] [--tried K]
+            [--seq-alpha A] [--seq-beta B] [--seq-start N] [--seq-cap N]
+            [--seq-bounds wald|trunc] [--seq-accept U] [--seq-cut C]
        pair --seats W,X,Y,Z --seeds A..B --commit SHA
             [--cap N] [--out PATH] [--lists DIR] [--standins true] [--seq DELTA] [--tried K]
+            [--seq-alpha A] [--seq-beta B] [--seq-start N] [--seq-cap N]
+            [--seq-bounds wald|trunc] [--seq-accept U] [--seq-cut C]
        pair --self-check NAME --seeds A..B --commit SHA
             [--cap N] [--out PATH] [--lists DIR]
        each form also takes [--defaults K=V;...]
@@ -90,6 +94,10 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
                     0.25 and stop at the first verdict (report only); with
                     --seats each arm's, stopping once every arm has one
   --tried K         the arms tried in this family; tightens --seq's accept bound
+  --seq-alpha A, --seq-beta B  --seq's error rates (0.05 each; Wald's bounds)
+  --seq-start N, --seq-cap N   the first block read (10), the most read (none)
+  --seq-bounds S    wald, or trunc: accept at --seq-accept U before the cap,
+                    and on the cap's block iff the ratio is above --seq-cut C
   --self-check NAME run NAME against itself and check the pairing
   --defaults K=V;.. keys every search arm reads before its own [K=V;...] block
                     (runs/README.md, \"Search seat roles and layers\")";
@@ -108,8 +116,8 @@ struct Args {
     standins: bool,
     /// `--seq DELTA`: the gain a sequential read tests for.
     seq: Option<f64>,
-    /// `--tried K`: the arms tried in this family.
-    tried: u32,
+    /// `--tried K` and the `--seq-*` settings: how `--seq` reads.
+    bounds: seq::Bounds,
     /// `--seats W,X,Y,Z`: the four arms of a four-arm run, in listed order.
     seats: Option<[String; N]>,
 }
@@ -183,11 +191,10 @@ fn parse(args: &[String]) -> Result<Args, String> {
     let mut commit = None;
     let mut lists = None;
     let mut self_check = None;
-    let mut seq = None;
-    let mut tried = 1u32;
     let mut standins = false;
     let mut seats = None;
     let mut defaults = None;
+    let mut settings = seq::Flags::default();
     let mut i = 0;
     while i < args.len() {
         let flag = args[i].as_str();
@@ -216,28 +223,14 @@ fn parse(args: &[String]) -> Result<Args, String> {
                     _ => return Err(format!("--standins {value}: true or false")),
                 }
             }
-            "--seq" => {
-                let d: f64 = value
-                    .parse()
-                    .map_err(|_| format!("--seq {value}: not a gain"))?;
-                if !(d > 0.0 && d < 0.75) {
-                    return Err(format!("--seq {value}: a gain is above 0 and below 0.75"));
-                }
-                seq = Some(d);
-            }
-            "--tried" => {
-                tried = value
-                    .parse()
-                    .ok()
-                    .filter(|&k: &u32| k >= 1)
-                    .ok_or_else(|| format!("--tried {value}: a count of at least 1"))?
-            }
+            other if settings.take(other, value)? => {}
             other => return Err(format!("{other}: not an option\n{USAGE}")),
         }
         i += 2;
     }
     let commit = commit.ok_or_else(|| format!("--commit SHA is required\n{USAGE}"))?;
     let seeds = seeds.ok_or_else(|| format!("--seeds A..B is required\n{USAGE}"))?;
+    let (seq, bounds) = settings.read(seeds.1 - seeds.0 + 1)?;
     let keyed = |n: String| search_arm::with_defaults(&n, defaults.as_deref());
     let (candidate, field) = (candidate.map(keyed), field.map(keyed));
     let (self_check, seats) = (
@@ -273,7 +266,11 @@ fn parse(args: &[String]) -> Result<Args, String> {
         self_check,
         standins,
         seq: if checking { None } else { seq },
-        tried: if checking { 1 } else { tried },
+        bounds: if checking {
+            seq::Bounds::today(1)
+        } else {
+            bounds
+        },
         seats,
     })
 }
@@ -334,11 +331,10 @@ fn schedule(policies: &Policies, a: &Args, t: &game::Tables) -> Result<Vec<Row>,
         }
         // `--seq`: stop at the first verdict. It reads completed seeds only,
         // in seed order, so the stop is the same seed on every run.
-        if let Some(delta) = a.seq {
-            let b = blocks(&rows, a, |r| r.share);
-            if seq::walk(&b, 0.25, delta, a.tried).verdict != seq::Verdict::Undecided {
-                break;
-            }
+        if let Some(delta) = a.seq
+            && a.bounds.done(&blocks(&rows, a, |r| r.share), 0.25, delta)
+        {
+            break;
         }
     }
     Ok(rows)
@@ -406,7 +402,7 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String>
     let place = stats::estimate(&place_blocks, 2.5);
     let seq = a
         .seq
-        .map(|delta| seq::walk(&win_blocks, 0.25, delta, a.tried));
+        .map(|delta| seq::walk(&win_blocks, 0.25, delta, &a.bounds));
     let by_seat = by_seat(&rows);
     let games = rows.len() as u64;
     let stalled = rows.iter().filter(|r| r.played.is_none()).count() as u64;
@@ -450,11 +446,12 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String>
     }
     std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
     println!(
-        "pair: {} vs {}, seeds {}..{}, {games} games ({capped} capped, {stalled} stalled, {decisions} decisions), win share {} (null {}) {}; place {} (null {}) {} -> {}",
+        "pair: {} vs {}, seeds {}..{}{}, {games} games ({capped} capped, {stalled} stalled, {decisions} decisions), win share {} (null {}) {}; place {} (null {}) {} -> {}",
         candidate,
         field,
         a.seeds.0,
         a.seeds.1,
+        stop_note(a, rows.last().map(|r| r.seed)),
         span(win_share),
         win_share.null,
         side(win_share),
@@ -471,6 +468,19 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String>
         self_check(&rows, a, win_share, place)?;
     }
     Ok(())
+}
+
+/// `, read at a sequential stop after seed S` when `--seq` stopped the run
+/// before the end of its seed range: the intervals beside it are over the
+/// seeds read, and they lean away from the null at a stop, so the verdict is
+/// the reading (design.md section 3.6). Empty otherwise.
+fn stop_note(a: &Args, last: Option<u64>) -> String {
+    match last {
+        Some(s) if a.seq.is_some() && s < a.seeds.1 => {
+            format!(", read at a sequential stop after seed {s}")
+        }
+        _ => String::new(),
+    }
 }
 
 /// `mean [lo, hi]`, or `none` when there were no blocks.
@@ -508,10 +518,10 @@ fn detail(e: Estimate, seq: Option<seq::Seq>) -> String {
         out.push_str(&format!(
             "; seq gain {} tried {}: {verdict} at block {} (llr {llr}, bounds {:.3} and {:.3})",
             s.delta,
-            s.tried,
+            s.bounds.tried,
             s.blocks,
-            seq::reject_at(),
-            seq::accept_at(s.tried)
+            s.bounds.reject_at(),
+            s.bounds.accept_at()
         ));
     }
     out

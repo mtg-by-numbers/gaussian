@@ -5,7 +5,7 @@
 //! `commit`, its `command` and its `seats`, and a clock or a machine name
 //! would make two runs of the same commit look different.
 
-use crate::pair::seq::{Seq, Verdict};
+use crate::pair::seq::{Bounds, Seq, Shape, Verdict};
 use crate::pair::stats::{self, Estimate};
 
 /// The document's schema version. A field's meaning changing bumps it.
@@ -141,13 +141,39 @@ fn seq(s: Option<&Seq>) -> String {
         Verdict::Reject => "reject",
         Verdict::Undecided => "undecided",
     };
+    let b = &s.bounds;
     format!(
-        "{{\"delta\": {}, \"tried\": {}, \"verdict\": {}, \"blocks\": {}, \"llr\": {}}}",
+        "{{\"delta\": {}, \"tried\": {}, \"verdict\": {}, \"blocks\": {}, \"llr\": {}{}}}",
         num(Some(s.delta)),
-        s.tried,
+        b.tried,
         quote(verdict),
         s.blocks,
-        num(s.llr)
+        num(s.llr),
+        settings(b)
+    )
+}
+
+/// The read's settings after its verdict, only when a `--seq-*` setting was
+/// given: without one the object is as it always was.
+fn settings(b: &Bounds) -> String {
+    if !b.stated {
+        return String::new();
+    }
+    let shape = match b.shape {
+        Shape::Wald => "wald",
+        Shape::Trunc { .. } => "trunc",
+    };
+    format!(
+        ", \"alpha\": {}, \"beta\": {}, \"start\": {}, \"cap\": {}, \"bounds\": {}, \
+         \"accept_at\": {}, \"reject_at\": {}, \"cut_at\": {}",
+        num(Some(b.alpha.unwrap_or(0.05))),
+        num(Some(b.beta.unwrap_or(0.05))),
+        b.start,
+        b.cap.map_or_else(|| "null".to_owned(), |c| c.to_string()),
+        quote(shape),
+        num(Some(b.accept_at())),
+        num(Some(b.reject_at())),
+        num(b.cut_at())
     )
 }
 
@@ -334,7 +360,12 @@ mod tests {
             win_share: interval(&[0.0, 0.5], 0.25),
             place: interval(&[2.0, 3.0], 2.5),
             by_seat: &by_seat,
-            seq: Some(crate::pair::seq::walk(&[0.0, 0.5], 0.25, 0.05, 2)),
+            seq: Some(crate::pair::seq::walk(
+                &[0.0, 0.5],
+                0.25,
+                0.05,
+                &Bounds::today(2),
+            )),
             win_blocks: &[0.0, 0.5],
             place_blocks: &[2.0, 3.0],
         })
@@ -371,6 +402,46 @@ mod tests {
                 "blocks",
             ]
         );
+    }
+
+    /// The `seq` object: as it always was without a `--seq-*` setting, and
+    /// with the settings after the verdict when one was given.
+    #[test]
+    fn the_seq_object_names_its_settings_only_when_stated() {
+        let blocks = [0.0, 0.5, 0.25, 0.25];
+        let text = |b: Bounds| seq(Some(&crate::pair::seq::walk(&blocks, 0.25, 0.05, &b)));
+        let head = "{\"delta\": 0.05, \"tried\": 1, \"verdict\": ";
+        let llr = "\"blocks\": 4, \"llr\": -0.12000000000000002";
+        let today = text(Bounds::today(1));
+        assert_eq!(today, format!("{head}\"undecided\", {llr}}}"));
+        let trunc = text(Bounds {
+            start: 2,
+            cap: Some(4),
+            shape: Shape::Trunc {
+                accept: 2.879,
+                cut: 0.5,
+            },
+            beta: Some(0.03),
+            stated: true,
+            ..Bounds::today(1)
+        });
+        let settings = ", \"alpha\": 0.05, \"beta\": 0.03, \"start\": 2, \"cap\": 4, \
+                        \"bounds\": \"trunc\", \"accept_at\": 2.879, \"reject_at\": -3.45";
+        assert!(
+            trunc.starts_with(&format!("{head}\"reject\", {llr}{settings}")),
+            "{trunc}"
+        );
+        assert!(trunc.ends_with(", \"cut_at\": 0.5}"), "{trunc}");
+        let wald = text(Bounds {
+            start: 30,
+            stated: true,
+            ..Bounds::today(1)
+        });
+        assert!(
+            wald.contains("\"cap\": null, \"bounds\": \"wald\""),
+            "{wald}"
+        );
+        assert!(wald.ends_with("\"cut_at\": null}"), "{wald}");
     }
 
     #[test]
