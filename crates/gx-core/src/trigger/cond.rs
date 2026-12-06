@@ -214,25 +214,67 @@ fn opponents<G: EmitStore + ?Sized>(g: &mut G, ctl: u8) -> i32 {
         .count() as i32
 }
 
-/// The seat the event names ("that player"; a step names the active seat),
-/// `None` with no event.
-fn event_seat<G: EmitStore + ?Sized>(g: &mut G, ev: Option<&Event>) -> Option<u8> {
+/// The seat the event names ("that player"; a step names the active seat; an
+/// object event names its subject's controller, CR 603.2, 603.10a), `None`
+/// with no event or when the object has no `chars` entry.
+fn event_seat<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    ev: Option<&Event>,
+) -> Option<u8> {
     let e = ev?;
-    Some(if e.seat() == 15 {
-        g.regions().turn_plan.active
-    } else {
-        e.seat()
-    })
+    if e.seat() != gx_state::event::SEAT_NONE {
+        return Some(e.seat());
+    }
+    match e.event_kind() {
+        Some(gx_state::event::EventKind::StepBegin) => Some(g.regions().turn_plan.active),
+        Some(gx_state::event::EventKind::DamageDealt) if e.b < crate::exec::SEAT_LIMIT => {
+            u8::try_from(e.b).ok()
+        }
+        _ => {
+            let obj = super::event_object(e);
+            if obj == 0 {
+                return None;
+            }
+            chars::controller_at(v, usize::from(ObjRef::from_u32(obj).slot))
+        }
+    }
+}
+
+/// Whether [`cond::ACTIVE`] holds (CR 102.1, 603.4): `value` bit 0 is
+/// "is / is not"; bit 1 set compares the event's seat ("that player",
+/// CR 603.2) instead of the controller. Engine point: the test always holds.
+fn active_holds<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    c: &Cond,
+    ctl: u8,
+    ev: Option<&Event>,
+) -> bool {
+    gx_state::mutant::on("active-cond-ignored") || {
+        let seat = if c.value & 2 != 0 {
+            event_seat(g, v, ev)
+        } else {
+            Some(ctl)
+        };
+        seat.is_some_and(|s| (g.regions().turn_plan.active == s) == (c.value & 1 != 0))
+    }
 }
 
 /// Whether a life condition holds (CR 119.1, 603.4): the controller's life
 /// total for [`cond::LIFE`], or for [`cond::EVENT_LIFE`] that of the seat the
 /// event names ("that player"; a step names the active seat), compared with
 /// the row's number. No event, no seat: it does not hold.
-fn life<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, ctl: u8, ev: Option<&Event>) -> bool {
+fn life<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    c: &Cond,
+    ctl: u8,
+    ev: Option<&Event>,
+) -> bool {
     let seat = match c.kind {
         cond::LIFE => ctl,
-        _ => match event_seat(g, ev) {
+        _ => match event_seat(g, v, ev) {
             Some(s) => s,
             None => return false,
         },
@@ -399,9 +441,9 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::SUM_POWER_AT_LEAST => {
             compare(tally(g, &v, prog, &c.filter, &cx, true), c.cmp, c.value)
         }
-        cond::LIFE | cond::EVENT_LIFE => life(g, c, ctl, ev),
+        cond::LIFE | cond::EVENT_LIFE => life(g, &v, c, ctl, ev),
         // CR 603.4: "that player" is the filter's "you".
-        cond::EVENT_COUNT => event_seat(g, ev).is_some_and(|s| {
+        cond::EVENT_COUNT => event_seat(g, &v, ev).is_some_and(|s| {
             let cx = FilterCx {
                 controller: s,
                 ..cx
@@ -470,12 +512,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // CR 508.1, 508.4, 603.4: "if you attacked this turn" (value 1) or
         // "if you didn't" (value 0), when the event occurs.
         cond::ATTACKED_THIS_TURN => attacked_this_turn(g, ctl) == (c.value != 0),
-        // CR 102.1, 603.4: whose turn it is when the event occurs.
-        // Engine point: the test always holds.
-        cond::ACTIVE => {
-            gx_state::mutant::on("active-cond-ignored")
-                || (g.regions().turn_plan.active == ctl) == (c.value != 0)
-        }
+        cond::ACTIVE => active_holds(g, &v, c, ctl, ev),
         // CR 115.9b, 603.2: "a spell that targets ...", when the event occurs.
         cond::SPELL_TARGETS => ev.is_some_and(|e| targets::any(g, &v, prog, &c.filter, &cx, e)),
         _ => false,

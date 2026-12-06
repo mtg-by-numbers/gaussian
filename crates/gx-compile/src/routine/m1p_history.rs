@@ -91,8 +91,9 @@ pub(in crate::routine) fn turn(
 /// creature died this turn", "if an opponent lost life this turn". Any other
 /// condition refuses.
 pub(in crate::routine) fn row(k: &Cond) -> Result<spell::Cond, Refusal> {
-    // CR 102.1, 603.4: "during your turn" (1) or "during an opponent's
-    // turn" (0, every other seat being an opponent, CR 102.3).
+    // CR 102.1, 603.2, 603.4: "during your turn" (1), "during an opponent's
+    // turn" (0, every other seat being an opponent, CR 102.3), "during their
+    // turn" (3) or "if it's not their turn" (2) for the event's player.
     let active = |value| spell::Cond {
         kind: spell::cond::ACTIVE,
         value,
@@ -101,6 +102,10 @@ pub(in crate::routine) fn row(k: &Cond) -> Result<spell::Cond, Refusal> {
     match k {
         Cond::ActivePlayerIs(PlayerRef::You) => return Ok(active(1)),
         Cond::Not(x) if **x == Cond::ActivePlayerIs(PlayerRef::You) => return Ok(active(0)),
+        Cond::ActivePlayerIs(PlayerRef::EventSubject) => return Ok(active(3)),
+        Cond::Not(x) if **x == Cond::ActivePlayerIs(PlayerRef::EventSubject) => {
+            return Ok(active(2));
+        }
         Cond::ActivePlayerIs(_) | Cond::Not(_) => {
             return Err("engine:intervening if active player".into());
         }

@@ -133,6 +133,43 @@ fn whose_turn_is_the_active_row() {
     assert!(c.ops.iter().any(|o| o.code() == 0x1A), "{:?}", c.ops);
 }
 
+/// CR 102.1, 603.2, 603.4: "if it's their turn" / "if it's not their turn"
+/// on the triggering event's player (`PlayerRef::EventSubject`) sets bit 1
+/// of `cond::ACTIVE` (values 3 and 2); other players still refuse by name,
+/// and the trigger body's resolution re-test reads `ctx.event_a`.
+#[test]
+fn event_subject_active_is_bit_1_row() {
+    let st = Subtypes::default();
+    let subj = Cond::ActivePlayerIs(PlayerRef::EventSubject);
+    let not_subj = Cond::Not(Box::new(subj.clone()));
+    for (k, v) in [(subj.clone(), 3), (not_subj.clone(), 2)] {
+        let row = trigger_cond(&intervening(k.clone()), &st).expect("intervening row");
+        assert_eq!((row.kind, row.value), (spell::cond::ACTIVE, v));
+        let on_ev = trigger_cond(&intervening(Cond::OnEvent(Box::new(k))), &st).expect("event row");
+        assert_eq!((on_ev.kind, on_ev.value), (spell::cond::ACTIVE, v));
+    }
+    let other = Cond::ActivePlayerIs(PlayerRef::Target(0));
+    for k in [other.clone(), Cond::Not(Box::new(other))] {
+        assert_eq!(
+            trigger_cond(&intervening(k), &st).err().as_deref(),
+            Some("engine:intervening if active player")
+        );
+    }
+    let compiled = gx_compile::routine::compile_trigger(
+        &intervening(not_subj),
+        &st,
+        gx_ir::filter::Zone::Battlefield,
+    )
+    .expect("trigger body compiles");
+    // `EQ` (0x1A) comparing `ctx.active` with `ctx.event_a` (resolution re-test).
+    assert!(
+        compiled.ops.iter().any(|o| o.code() == 0x1A),
+        "{:?}",
+        compiled.ops
+    );
+    assert!(compiled.reads_event_subject);
+}
+
 /// CR 104.4b, 733.4 (#618): the loop fingerprint caps each tally a routine
 /// compares at the largest constant plus one, keeps one compared with
 /// anything else whole, and masks one nothing compares.
