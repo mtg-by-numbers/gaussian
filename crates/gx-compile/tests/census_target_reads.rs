@@ -497,7 +497,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             }
             Discard::AnyNumber => {}
         },
-        Effect::BindValue(_, v) => value(v, seen),
+        Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
         Effect::BecomeMonarch(p) => player_ref(*p, seen),
         Effect::Sacrifice { players, set, .. }
         | Effect::SacrificeN { players, set, .. }

@@ -1,0 +1,40 @@
+# Four seats. A real sorcery "Amass Zombies 3." (Oracle id
+# f54573d1-9950-46c3-b8f1-cd6f081d62ad). To amass Zombies 3 means "If you
+# don't control an Army creature, create a 0/0 black Zombie Army creature
+# token. Choose an Army creature you control. Put three +1/+1 counters on that
+# creature." (CR 701.47, 701.47a). p1 controls no Army: one token is made and
+# gets three counters, so it is a 3/3 black Zombie Army.
+scenario a-real-amass-creates-an-army-then-adds-counters
+cites 701.47 701.47a
+source cr-rule 701.47a
+seats 4
+format commander
+tag keyword token counters oracle multiplayer
+def "Rising Host" oracle f54573d1-9950-46c3-b8f1-cd6f081d62ad
+
+[setup]
+card p1 hand "Rising Host" as @host
+await @army "0/0"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {3}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @host
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+tokens p1 1 creature
+stats @army 3 3
+colour @army B
+subtype @army Zombie
+subtype @army Army
+zone @host graveyard

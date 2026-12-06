@@ -5,6 +5,7 @@ use super::{Compiled, Refusal, Text, cast_permit, hidden, proliferate, put_from_
 use super::{m1z_8, m1z_9, sacrifice_any, shield, tokens};
 use gx_ir::effect::Effect;
 
+mod amass;
 mod explore;
 
 /// Compile one of the planned effects through its own module.
@@ -35,6 +36,8 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         Effect::ChooseCreatureType => super::choose_type::line(t),
         // RS-701-44 (CR 701.44a, 701.44c): rules sub-orch run 37.
         Effect::Explore(o) => explore::line(*o, c, t),
+        // RS-701-47 (CR 701.47a): rules sub-orch run 37.
+        Effect::Amass { n, .. } => amass::line(n, c, t),
         _ => Err("engine:not a planned effect".into()),
     }
 }
