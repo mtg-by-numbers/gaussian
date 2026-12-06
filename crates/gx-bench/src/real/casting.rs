@@ -4,7 +4,9 @@
 //! Built from each row's `Row.casting` records (`gx_compile::casting`), and
 //! its madness cost (`Row.madness`, CR 702.35a) as `Program::has_madness`
 //! and `Program::madness_cost` read it (D-M2), and
-//! each row's suspend (`Mech::suspend`, CR 702.62a) for `Program::suspend`.
+//! each row's suspend (`Mech::suspend`, CR 702.62a) for `Program::suspend`,
+//! and each row's dash or blitz rider (`Rows::rider`, CR 702.109a, 702.152a)
+//! for `Program::alt_rider` (D-M2).
 //!
 //! Cost: built once with the program; a read is one flag or vector index.
 
@@ -26,6 +28,9 @@ pub struct Castings {
     madness: Vec<Option<Pips>>,
     /// Some card has madness.
     any_madness: bool,
+    /// The rider on each card's alternative cost (CR 702.109a, 702.152a), and
+    /// whether some card has one.
+    riders: (Vec<u8>, bool),
 }
 
 impl Castings {
@@ -55,6 +60,10 @@ impl Castings {
             any,
             madness: rows.iter().map(|r| r.madness).collect(),
             any_madness: rows.iter().any(|r| r.madness.is_some()),
+            riders: (
+                rows.iter().map(|r| r.casting.rider).collect(),
+                rows.iter().any(|r| r.casting.rider != 0),
+            ),
         }
     }
 
@@ -107,6 +116,20 @@ impl Castings {
             .and_then(|k| self.madness.get(k))
             .copied()
             .flatten()
+    }
+
+    /// Whether some card has a dash or blitz rider (`Program::has_alt_riders`).
+    pub fn any_rider(&self) -> bool {
+        self.riders.1
+    }
+
+    /// The rider on card id `card`'s alternative cost (`Program::alt_rider`).
+    pub fn rider(&self, card: u16) -> u8 {
+        usize::from(card)
+            .checked_sub(1)
+            .and_then(|k| self.riders.0.get(k))
+            .copied()
+            .unwrap_or(0)
     }
 
     /// Whether some card has one (`Program::has_casting`).

@@ -54,6 +54,9 @@ pub trait Policy {
     fn note(&self) -> obs::Note {
         obs::Note::NONE
     }
+    fn forced(&mut self, kind: DecisionKind) -> bool {
+        false
+    }
 }
 ```
 
@@ -63,6 +66,7 @@ pub trait Policy {
 | Output | one `u16` index into `p.codes`, clamped by `gx_policy::answer` (`0` is always legal) |
 | Randomness | stateless `gx_policy::draw(cx, salt, bound)` only ([Seeding](seeding.md)); never a carried generator |
 | Memory | fixed-size per-game state declared in `Info::memory_bytes`, cleared by `reset`, and `Clone` for forking drivers |
+| Forced | `forced(kind)` is offered a decision with one legal action: `true` when the bot has updated its memory exactly as `choose` would have there, and the driver answers 0 without building a view or asking; the default `false` asks as usual. `heuristic` and `hbot` take a priority decision whose only action is the pass (CR 117.3d), which is most of a search walk's decisions; a wrapper forwards it or keeps the default |
 
 Hidden information is enforced by the type system: `SeatView` keeps its store board private, omits slot numbers and exposes other hands and every library as counts only, so a `Policy` cannot read a hidden card.
 

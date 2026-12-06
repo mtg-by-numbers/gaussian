@@ -1,9 +1,9 @@
 //! `Change::GrantAbility` (CR 613.1f, 113.10, 113.10a) of an activated
 //! ability: a static or an effect that grants one compiles its row after the
 //! card's own abilities, named by a layer-6 `GrantActivated` part; the row is
-//! served by routine only (`Row::granted_abilities`). A static with no card
-//! list to hold the row, a granted mana ability (CR 605.1a, not built) and a
-//! ninth ability refuse by name.
+//! served by routine only (`Row::granted_abilities`). A granted mana ability
+//! compiles the same way, a mana row (CR 605.1a). A static with no card list
+//! to hold the row and a ninth ability refuse by name.
 //!
 //! The cards are invented IR: no card text.
 
@@ -115,10 +115,37 @@ fn an_effect_grant_compiles_onto_the_ability_list() {
 }
 
 #[test]
-fn a_granted_mana_ability_refuses_by_name() {
+fn a_granted_mana_ability_compiles_a_mana_row() {
     let card = creature(vec![Ability::Static(creatures_have(tap_ability(true)))]);
-    let e = compile(&card, &Subtypes::default()).expect_err("refused");
-    assert_eq!(e, "engine:granted mana ability");
+    let r = compile(&card, &Subtypes::default()).expect("compiles");
+    assert_eq!(r.granted_abilities, 1);
+    assert!(r.abilities.last().is_some_and(|a| a.mana && a.tap));
+}
+
+/// "{T}: Add one mana of any color" granted: one mana row per colour, as a
+/// printed choice is (CR 605.1a, 106.1), each named by its own part.
+#[test]
+fn a_granted_choice_of_mana_types_is_one_row_per_type() {
+    let any = Ability::Activated {
+        cost: Cost {
+            parts: vec![CostPart::Tap],
+        },
+        limits: Limits::default(),
+        body: Body {
+            targets: Vec::new(),
+            effects: vec![Effect::AddManaChoice {
+                colours: vec![Mana::W, Mana::U, Mana::B, Mana::R, Mana::G],
+                amount: 1,
+                identity: false,
+            }],
+        },
+    };
+    let card = creature(vec![Ability::Static(creatures_have(any))]);
+    let r = compile(&card, &Subtypes::default()).expect("compiles");
+    assert_eq!(r.granted_abilities, 5);
+    assert!(r.abilities.iter().all(|a| a.mana && a.tap));
+    let ops: Vec<Op> = r.statics[0].parts.iter().map(|p| p.op).collect();
+    assert_eq!(ops, (0..5).map(Op::GrantActivated).collect::<Vec<_>>());
 }
 
 #[test]

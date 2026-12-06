@@ -118,7 +118,9 @@ fn casting_colours(c: &Casting) -> u8 {
         | Casting::FromGraveyardWhileControl(_)
         | Casting::Convoke
         | Casting::Improvise
-        | Casting::OnlyAfterTurn(_) => 0,
+        | Casting::OnlyAfterTurn(_)
+        | Casting::DashRider
+        | Casting::BlitzRider => 0,
         // CR 903.4: the alternative cost's mana symbols count, as they do
         // in the other cast costs above (the Bringer cycle's five colours).
         Casting::AlternativeCost(c) | Casting::KickerCost(c) | Casting::AdditionalCost(c) => {

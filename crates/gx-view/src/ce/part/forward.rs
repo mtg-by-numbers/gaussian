@@ -211,6 +211,12 @@ macro_rules! forward_program {
         fn rebound(&$s, card: u16, face: u8) -> bool {
             $inner.rebound(card, face)
         }
+        fn has_alt_riders(&$s) -> bool {
+            $inner.has_alt_riders()
+        }
+        fn alt_rider(&$s, card: u16, face: u8) -> u8 {
+            $inner.alt_rider(card, face)
+        }
         fn casting(&$s, card: u16, face: u8) -> &[gx_prog::casting::Casting] {
             $inner.casting(card, face)
         }

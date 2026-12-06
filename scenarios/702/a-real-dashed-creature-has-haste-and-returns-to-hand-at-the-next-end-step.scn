@@ -1,0 +1,82 @@
+# Four seats. "Dash [cost]" means "You may cast this spell by paying [cost]
+# rather than its mana cost," "If this spell's dash cost was paid, return the
+# permanent this spell becomes to its owner's hand at the beginning of the
+# next end step," and "As long as this permanent's dash cost was paid, it has
+# haste." (CR 702.109a). A real 3/1 creature with dash {1}{R} (Oracle id
+# c18ab011-c5e0-4174-b623-d89e4d745ce6), mana cost {R}{R}: p1 chooses the dash
+# cost with {R}{R}{R} and one mana stays. It enters with haste, and at the
+# beginning of the end step its return trigger goes on the stack and puts it
+# into p1's hand.
+scenario a-real-dashed-creature-has-haste-and-returns-to-hand-at-the-next-end-step
+cites 702.109 702.109a
+source cr-rule 702.109a
+seats 4
+format commander
+tag keyword cost alternative trigger oracle multiplayer
+def "Raid Runner" oracle c18ab011-c5e0-4174-b623-d89e4d745ce6
+
+[setup]
+card p1 hand "Raid Runner" as @runner
+mana p1 {R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @runner
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @runner stack
+pool p1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @runner battlefield
+has-keyword @runner haste
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+
+[expect]
+zone @runner battlefield
+count p1 hand 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+count p1 battlefield 0
+count p1 hand 1

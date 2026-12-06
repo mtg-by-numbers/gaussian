@@ -1,5 +1,5 @@
-//! `gx-view::ce::part::printed`: a face's printed entry counters, moved out
-//! of [`super`] unchanged (the file-length cap).
+//! `gx-view::ce::part::printed`: the printed amounts a face enters with, read
+//! through [`Program::entry`].
 
 use super::Program;
 

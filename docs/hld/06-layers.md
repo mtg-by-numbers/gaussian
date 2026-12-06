@@ -239,6 +239,14 @@ the grants applied before the removal. A ninth index is a counted
 after its printed ones (`Row::granted_abilities`); `Program::ability` serves
 only the printed ones, `ability_by_routine` all of them.
 
+A granted mana ability (CR 605.1a) is such a row too, and a choice of mana
+types is one row per type, as a printed one is. The mana scans (the potential,
+the cells-only walk, the mana window) read index `i` past the face through
+`activate::plain::ability_in`, and only a printed ability enters their
+plain-ability memo, since a granted index names no face's ability. A program
+with a granted cost-free mana ability has flexible sources
+(`Program::has_flex_mana`): the grant joins whatever the permanent prints.
+
 ![LKI spill pool header, 8 bytes](img/06-lki-spill-pool.svg)
 
 ![LkiSpill, 16 bytes](img/06-lki-spill.svg)

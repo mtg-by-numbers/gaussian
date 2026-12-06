@@ -453,6 +453,12 @@ impl Program for RealBook {
     fn has_madness(&self) -> bool {
         self.casting.any_madness()
     }
+    fn has_alt_riders(&self) -> bool {
+        self.casting.any_rider()
+    }
+    fn alt_rider(&self, card: u16, f: u8) -> u8 {
+        self.casting.rider(self.dfc.row_of(card, f))
+    }
     fn madness_cost(&self, card: u16, f: u8) -> Option<gx_prog::spell::Pips> {
         self.casting.madness(self.dfc.row_of(card, f))
     }
@@ -562,18 +568,24 @@ impl RealBook {
         let replace = replace::Replaces::of(&rows, riders)?;
         let faces = mech::faces(&rows, &token_names, cards.len());
         let mech = mech::Facts::of(&rows, &st)?;
+        let free = |a: &&gx_compile::layout::AbilityRow| {
+            a.mana
+                && a.cost == [0; 8]
+                && a.legs
+                    .iter()
+                    .all(|l| l.kind == gx_prog::spell::leg::REQUIRES_CONTROL)
+        };
+        // A granted one joins the abilities of whatever it is granted to
+        // (CR 113.10a, 605.1a), so it makes the program flexible on its own.
         let flex = rows.iter().any(|r| {
-            r.abilities
-                .iter()
-                .filter(|a| {
-                    a.mana
-                        && a.cost == [0; 8]
-                        && a.legs
-                            .iter()
-                            .all(|l| l.kind == gx_prog::spell::leg::REQUIRES_CONTROL)
-                })
-                .count()
-                >= 2
+            let own = r
+                .abilities
+                .len()
+                .saturating_sub(usize::from(r.granted_abilities));
+            r.abilities.iter().filter(free).count() >= 2
+                || r.abilities
+                    .get(own..)
+                    .is_some_and(|g| g.iter().any(|a| free(&a)))
         });
         let mana_trigger = rows.iter().any(|r| {
             r.triggers.iter().any(|t| {

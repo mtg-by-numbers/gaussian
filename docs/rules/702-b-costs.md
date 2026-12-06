@@ -102,8 +102,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
-| 702.109 | Dash: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
-| 702.109a | Dash: alternative cost; haste and return to hand at the next end step | `gx-core::control::cast` 601.2b alternative cost choice; `gx-core::trigger` delayed trigger | `decision` | follows; gx unbuilt |
+| 702.109 | Dash: group title | `gx-front::lower::mech::kw2::dash` lowers real cards; scenario `a-real-dashed-creature-has-haste-and-returns-to-hand-at-the-next-end-step` (`DashRiderDropped`) | `compile` | follows; gx follows on real cards (1 scn) |
+| 702.109a | Dash: alternative cost; haste and return to hand at the next end step | `gx-front::lower::mech::kw2::dash` lowers real cards to `Casting::AlternativeCost` and `Casting::DashRider` (`gx-compile::casting` `Rows.rider`, served as `Program::alt_rider`); as the spell resolves `gx-core::control::cast::origin::rider` reads the paid alternative cost (`facts::ALT`), writes the once-only next-end-step record (routine `DASH_RETURN`, `trigger::inherent`) and stages the `ALT_HASTE` mark `gx-view::ce::riot` reads as haste; scenarios `a-real-dashed-creature-has-haste-and-returns-to-hand-at-the-next-end-step` (`DashRiderDropped`, `AltHasteIgnored`, `DashReturnSacrifices`) and `a-real-dash-creature-cast-for-its-mana-cost-stays` (`AltRiderIgnoresPayment`) | `decision` | follows; gx follows on real cards (2 scn) |
 | 702.113 | Awaken: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
 | 702.113a | Awaken: alternative cost; the land-animating spell ability | `gx-core::control::cast` 601.2b alternative cost choice | `decision` | follows; gx unbuilt |
 | 702.113b | Awaken: the land target exists only if the awaken cost is chosen | `gx-core::control::cast` 601.2c target slots from the cost plan | `frame` | follows; gx unbuilt |
@@ -129,8 +129,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.148b | Cleave: the bracket removal is a text-changing effect | `gx-view::ce` layer 3 entry on the spell | `view` | follows; gx unbuilt |
 | 702.150 | Compleated: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
 | 702.150a | Compleated: fewer loyalty counters for each Phyrexian pip paid with life | `gx-core::replace` entry-counters replacement reading the cost plan | `index` | follows; gx unbuilt |
-| 702.152 | Blitz: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
-| 702.152a | Blitz: alternative cost; haste, dies-draw trigger, sacrifice at the next end step | `gx-core::control::cast` 601.2b alternative cost choice; `gx-core::trigger` delayed trigger | `decision` | follows; gx unbuilt |
+| 702.152 | Blitz: group title | `gx-front::lower::mech::kw2::dash` lowers real cards; scenario `a-real-blitzed-creature-is-sacrificed-at-the-next-end-step-and-draws-a-card` (`BlitzRiderDropped`) | `compile` | follows; gx follows on real cards (1 scn) |
+| 702.152a | Blitz: alternative cost; haste, dies-draw trigger, sacrifice at the next end step | `gx-front::lower::mech::kw2::dash` lowers real cards to `Casting::AlternativeCost`, `Casting::BlitzRider` and a dies trigger whose "if" is `Cond::AltCostPaid`; `gx-core::control::cast::origin::rider` writes the next-end-step sacrifice (routine `BLITZ_SAC`) and the `ALT_HASTE` haste mark as for dash; scenarios `a-real-blitzed-creature-is-sacrificed-at-the-next-end-step-and-draws-a-card` (`BlitzRiderDropped`, `BlitzDrawDropped`, `AltHasteIgnored`) and `a-real-blitz-creature-cast-for-its-mana-cost-dies-without-a-draw` (`AltPaidCondIgnored`) | `decision` | follows; gx follows on real cards (2 scn) |
 | 702.152b | Blitz: one instance per cast; each permanent instance reads its own payment | cost plan `alt` index + linked-ability record (`LinkSet`) per instance | `table` | follows; gx unbuilt |
 | 702.153 | Casualty: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
 | 702.153a | Casualty: optional sacrifice of power N or more; copy the spell when cast | `gx-core::control::cast` 601.2b additional cost choice; cast trigger in `gx-core::trigger` | `decision` | follows; gx unbuilt |

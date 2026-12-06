@@ -18,6 +18,8 @@
 
 #[path = "xengine/canon_adapter.rs"]
 mod canon_adapter;
+#[path = "xengine/canon_chance.rs"]
+mod canon_chance;
 #[path = "xengine/canon_state.rs"]
 mod canon_state;
 #[path = "xengine/canon_view.rs"]

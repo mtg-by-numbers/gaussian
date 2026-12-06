@@ -118,4 +118,13 @@ impl Policy for Baseline {
             Baseline::Hbot(p) => p.note(),
         }
     }
+    fn forced(&mut self, kind: gx_core::control::DecisionKind) -> bool {
+        match self {
+            Baseline::First(p) => p.forced(kind),
+            Baseline::Random(p) => p.forced(kind),
+            Baseline::Fixed(p) => p.forced(kind),
+            Baseline::Heuristic(p) => p.forced(kind),
+            Baseline::Hbot(p) => p.forced(kind),
+        }
+    }
 }

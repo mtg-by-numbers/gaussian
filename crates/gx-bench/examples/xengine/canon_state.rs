@@ -321,6 +321,8 @@ pub struct TraceOut {
     pub trace: String,
     line: String,
     pbuf: Vec<u8>,
+    /// Random rows seen after the deal (the engine's log; `canon_chance.rs`).
+    pub chance: crate::canon_chance::ChanceLog,
 }
 
 impl TraceOut {
@@ -333,6 +335,7 @@ impl TraceOut {
             trace: String::new(),
             line: String::with_capacity(256),
             pbuf: Vec::with_capacity(512),
+            chance: Default::default(),
         }
     }
 
