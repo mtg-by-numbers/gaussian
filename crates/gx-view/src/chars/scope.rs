@@ -55,6 +55,13 @@ impl Cx<'_, '_> {
         o: usize,
     ) -> bool {
         let (f, words, stride) = (self.f, self.words, self.stride);
+        // CR 405.6b wrong engine: a static ability's effect waits while any
+        // object is on the stack, as if the ability were put there.
+        if gx_state::mutant::on("static-waits-for-stack")
+            && !zone::segment(f.order, f.zones, f.index, zone::stack(f.n)).is_empty()
+        {
+            return false;
+        }
         if let Some(set) = ce_scope::set(e.scope) {
             return derive::has(
                 f.locked

@@ -166,6 +166,7 @@ groups! {
     cr_compile_b::CrCompileB + HOMES + SCOPED,
     cr_compile_c::CrCompileC + HOMES + SCOPED,
     rules_scn_400_406::RulesScn400 + HOMES + SCOPED + PLAN,
+    rules_scn_400_603b::RulesScn400b + HOMES + SCOPED + PLAN + POINTS,
     rules_scn_508_607::RulesScn508 + HOMES + SCOPED + PLAN,
     rules_scn_609_616::RulesScn609 + HOMES + SCOPED + PLAN,
     rules_scn_700_903::RulesScn700 + HOMES + SCOPED + PLAN,

@@ -1,0 +1,43 @@
+# "Cards outside the game can't be affected by spells or abilities" (CR
+# 400.11c): a seat with a sideboard exiles its graveyard. Every card of the
+# graveyard is exiled and nothing else is: the sideboard cards are in no zone
+# before, and in no zone after, so the exile holds exactly the graveyard's
+# cards.
+scenario an-effect-on-a-zone-leaves-the-sideboard-alone
+cites 400.11c
+source cr-rule 400.11c
+seats 2
+format duel
+tag zone exile sideboard
+def "Tomb Sweep" sorcery cost {1} does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #8; EXILE r0; NEXT #1; BATCH_CLOSE; RET" filter "in-graveyard you-own"
+def "Field Hound" creature 2/2
+def "Pale Hound" creature 1/1 colour W
+
+[setup]
+card p1 hand "Tomb Sweep" as @sweep
+card p1 graveyard "Field Hound" as @a
+card p1 graveyard "Field Hound" as @b
+sideboard p1 "Pale Hound" 4
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+count p1 graveyard 2
+count p1 exile 0
+
+[actions]
+p1 cast @sweep
+p1 pass
+p2 pass
+
+[expect]
+zone @a exile
+zone @b exile
+count p1 exile 2
+count p1 graveyard 1
+count p1 hand 0
+count p1 library 5
+count p1 battlefield 0

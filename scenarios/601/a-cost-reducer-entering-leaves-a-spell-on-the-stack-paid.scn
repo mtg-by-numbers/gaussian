@@ -1,0 +1,56 @@
+# "Casting a spell that alters costs won't affect spells and abilities that are
+# already on the stack" (CR 601.8): a spell is on the stack, paid in full. A
+# permanent that makes the controller's spells cost {1} less then enters; the
+# spell on the stack is not repriced, so nothing comes back to the pool, while
+# the next spell cast pays the reduced total of {1}.
+scenario a-cost-reducer-entering-leaves-a-spell-on-the-stack-paid
+cites 601.8
+source cr-rule 601.8
+seats 2
+format duel
+tag cast cost reduce stack
+def "Cost Lantern" artifact cost {1} cost-reduce "{1}" you
+def "Plain Mason" artifact cost {2}
+def "Second Mason" artifact cost {2}
+
+[setup]
+card p1 hand "Plain Mason" as @plain
+card p1 hand "Cost Lantern" as @lantern
+card p1 hand "Second Mason" as @second
+mana p1 {C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @plain
+
+[expect]
+zone @plain stack
+pool p1 1
+
+[actions]
+p1 op MOVE @lantern battlefield
+
+[expect]
+zone @lantern battlefield
+zone @plain stack
+pool p1 1
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @plain battlefield
+count p1 stack 0
+pool p1 1
+
+[actions]
+p1 cast @second
+
+[expect]
+zone @second stack
+pool p1 0

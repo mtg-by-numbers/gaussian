@@ -1,0 +1,56 @@
+# "Static abilities continuously generate effects and don't go on the stack"
+# (CR 405.6b). An enchantment with a static pump resolves; the moment it is on
+# the battlefield the pump applies, and nothing but the spell itself was ever
+# on the stack. With another spell waiting there, a second such enchantment
+# entering adds its pump at once and the stack still holds that spell alone.
+scenario a-static-ability-never-goes-on-the-stack
+cites 405.6b
+source cr-rule 405.6b
+seats 2
+format duel
+tag static stack
+def "Banner of Ash" enchantment cost {0} static pump +1/+1 yours
+def "Field Hound" creature 2/2
+def "Idle Charm" instant cost {0} does "RET"
+
+[setup]
+card p1 hand "Banner of Ash" as @banner
+card p1 hand "Idle Charm" as @charm
+card p1 hand "Banner of Ash" as @banner2
+card p1 battlefield "Field Hound" as @mine
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @mine 2
+
+[actions]
+p1 cast @banner
+p1 pass
+p2 pass
+
+[expect]
+zone @banner battlefield
+count p1 stack 0
+power @mine 3
+toughness @mine 3
+
+[actions]
+p1 cast @charm
+
+[expect]
+zone @charm stack
+count p1 stack 1
+power @mine 3
+toughness @mine 3
+
+[actions]
+p1 op MOVE @banner2 battlefield
+
+[expect]
+zone @banner2 battlefield
+count p1 stack 1
+power @mine 4
+toughness @mine 4
