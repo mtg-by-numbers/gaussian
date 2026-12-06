@@ -1,0 +1,29 @@
+{
+  "commit": "1845989fd76a4955eb2aca575911240a46e9652f",
+  "enums": {
+    "Effect": {
+      "files": 36,
+      "functions": 48,
+      "wildcard_functions": 45,
+      "exhaustive_functions": 3
+    },
+    "Cond": {
+      "files": 7,
+      "functions": 9,
+      "wildcard_functions": 6,
+      "exhaustive_functions": 3
+    },
+    "Keyword": {
+      "files": 7,
+      "functions": 8,
+      "wildcard_functions": 7,
+      "exhaustive_functions": 1
+    },
+    "Prop": {
+      "files": 9,
+      "functions": 11,
+      "wildcard_functions": 3,
+      "exhaustive_functions": 8
+    }
+  }
+}
