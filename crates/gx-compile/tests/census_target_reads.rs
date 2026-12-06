@@ -218,6 +218,10 @@ fn value(v: &Value, seen: &mut Seen) {
         Value::Fixed(_) | Value::X | Value::Bound(_) | Value::Kicks => {}
         Value::Share(i) => seen.note(*i, |_| {}),
         Value::Count(s) => obj_set(s, seen),
+        Value::When(c, n) => {
+            cond(c, seen);
+            value(n, seen);
+        }
         Value::Expr(e) => match &**e {
             Expr::Mul(a, b) | Expr::Add(a, b) | Expr::Sub(a, b) | Expr::Div(a, b, _) => {
                 value(a, seen);

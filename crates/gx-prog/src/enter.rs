@@ -22,6 +22,10 @@
 //! the mark is `conds[1]` itself: it is a count test only while
 //! [`flags::TAPPED_IF`] is clear (when that flag is set `conds` are its two
 //! tests), and an entry that is both refuses at compile time.
+//!
+//! A conditional pair ([`Entry::pair1_if`]; "if it was kicked, it enters with
+//! two +1/+1 counters", CR 702.33d, 608.2c) is always pair 1: the entering
+//! path adds it only when its test holds as the permanent would enter.
 
 use crate::spell::{Cond, cond};
 
@@ -78,6 +82,12 @@ pub struct Entry {
     /// `gx_core::chosen`'s riot mark; the haste is a built-in layer-6 effect
     /// that the mark carries (`gx_view::ce::riot`), not an ability.
     pub riot: bool,
+    /// Counter pair 1 is added only when this test holds, read as the
+    /// permanent would enter, before it is on the battlefield ("if it was
+    /// kicked, it enters with two +1/+1 counters", CR 702.33d; "if you
+    /// attacked this turn", CR 508.1; CR 614.1c, 614.12, 608.2c).
+    /// [`Cond::NONE`] for an unconditional pair 1.
+    pub pair1_if: Cond,
 }
 
 impl Default for Entry {
@@ -94,6 +104,7 @@ impl Entry {
         conds: [Cond::NONE; 2],
         sizes: [None; 2],
         riot: false,
+        pair1_if: Cond::NONE,
     };
 
     /// Whether anything changes as it enters.
