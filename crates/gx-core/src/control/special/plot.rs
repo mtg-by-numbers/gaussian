@@ -36,27 +36,15 @@ pub use crate::marks::routine::COST_KEY_PLOT;
 
 /// `LOAD r0, ctx.source; PLOT r0; RET`.
 const ROUTINE: [Op; 3] = [
-    Op {
-        opcode: Opcode::Load as u8,
-        modes: Mode::Reg as u8 | (Mode::Ctx as u8) << 2,
-        a: 0,
-        b: OpCtx::Source as u16,
-        c: 0,
-    },
-    Op {
-        opcode: Opcode::Plot as u8,
-        modes: Mode::Reg as u8,
-        a: 0,
-        b: 0,
-        c: 0,
-    },
-    Op {
-        opcode: Opcode::Ret as u8,
-        modes: 0,
-        a: 0,
-        b: 0,
-        c: 0,
-    },
+    Op::new(
+        Opcode::Load,
+        Mode::Reg as u8 | (Mode::Ctx as u8) << 2,
+        0,
+        OpCtx::Source as u16,
+        0,
+    ),
+    Op::new(Opcode::Plot, Mode::Reg as u8, 0, 0, 0),
+    Op::new(Opcode::Ret, 0, 0, 0, 0),
 ];
 
 /// The synthetic cost-only ability of plotting card `card`: its plot cost,

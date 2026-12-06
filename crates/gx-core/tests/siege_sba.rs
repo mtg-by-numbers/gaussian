@@ -53,13 +53,7 @@ const GAIN1_TRIG_RT: u16 = 301;
 const ACT_GAIN1_RT: u16 = 401;
 
 const fn op(opcode: Opcode, modes: u8, a: u16, b: u16, c: u16) -> ProgOp {
-    ProgOp {
-        opcode: opcode as u8,
-        modes,
-        a,
-        b,
-        c,
-    }
+    ProgOp::new(opcode, modes, a, b, c)
 }
 
 const RET_OP: [ProgOp; 1] = [ProgOp::ZERO];

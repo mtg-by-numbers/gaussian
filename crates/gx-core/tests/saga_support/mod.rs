@@ -52,13 +52,7 @@ pub const EXTRA_RT: u16 = 321;
 pub const LOSE_ALL_RT: u16 = 901;
 
 const fn op(opcode: Opcode, modes: u8, a: u16, b: u16, c: u16) -> ProgOp {
-    ProgOp {
-        opcode: opcode as u8,
-        modes,
-        a,
-        b,
-        c,
-    }
+    ProgOp::new(opcode, modes, a, b, c)
 }
 
 const fn gain(n: u16) -> [ProgOp; 2] {

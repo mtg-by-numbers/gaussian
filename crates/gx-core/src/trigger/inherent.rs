@@ -101,27 +101,21 @@ pub const fn is_inherent(ability: u16) -> bool {
 /// Built-in 3-op routine for [`RING_ATTACK_LOOT`] (`DRAW ctx.controller, #1;
 /// DISCARD ctx.controller, #1, #0; RET`, CR 701.54c).
 const RING_LOOT_OPS: [Op; 3] = [
-    Op {
-        opcode: Opcode::Draw as u8,
-        modes: (Mode::Ctx as u8) | ((Mode::Imm as u8) << 2),
-        a: Ctx::Controller as u16,
-        b: 1,
-        c: 0,
-    },
-    Op {
-        opcode: Opcode::Discard as u8,
-        modes: (Mode::Ctx as u8) | ((Mode::Imm as u8) << 2) | ((Mode::Imm as u8) << 4),
-        a: Ctx::Controller as u16,
-        b: 1,
-        c: 0,
-    },
-    Op {
-        opcode: Opcode::Ret as u8,
-        modes: 0,
-        a: 0,
-        b: 0,
-        c: 0,
-    },
+    Op::new(
+        Opcode::Draw,
+        (Mode::Ctx as u8) | ((Mode::Imm as u8) << 2),
+        Ctx::Controller as u16,
+        1,
+        0,
+    ),
+    Op::new(
+        Opcode::Discard,
+        (Mode::Ctx as u8) | ((Mode::Imm as u8) << 2) | ((Mode::Imm as u8) << 4),
+        Ctx::Controller as u16,
+        1,
+        0,
+    ),
+    Op::new(Opcode::Ret, 0, 0, 0, 0),
 ];
 
 /// The `Spell` view for [`RING_ATTACK_LOOT`], resolved through `control::resolve`.

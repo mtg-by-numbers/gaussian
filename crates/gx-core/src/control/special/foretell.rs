@@ -38,27 +38,15 @@ const TWO: Pips = [0, 0, 0, 0, 0, 0, 0, 2];
 
 /// `LOAD r0, ctx.source; FORETELL r0; RET`.
 const ROUTINE: [Op; 3] = [
-    Op {
-        opcode: Opcode::Load as u8,
-        modes: Mode::Reg as u8 | (Mode::Ctx as u8) << 2,
-        a: 0,
-        b: OpCtx::Source as u16,
-        c: 0,
-    },
-    Op {
-        opcode: Opcode::Foretell as u8,
-        modes: Mode::Reg as u8,
-        a: 0,
-        b: 0,
-        c: 0,
-    },
-    Op {
-        opcode: Opcode::Ret as u8,
-        modes: 0,
-        a: 0,
-        b: 0,
-        c: 0,
-    },
+    Op::new(
+        Opcode::Load,
+        Mode::Reg as u8 | (Mode::Ctx as u8) << 2,
+        0,
+        OpCtx::Source as u16,
+        0,
+    ),
+    Op::new(Opcode::Foretell, Mode::Reg as u8, 0, 0, 0),
+    Op::new(Opcode::Ret, 0, 0, 0, 0),
 ];
 
 /// The synthetic cost-only ability of foretelling a card.
