@@ -61,7 +61,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ActiveCondIgnored,
         &["102.1"],
-        &["a-spell-cast-in-an-opponents-turn-triggers-the-watcher"],
+        &[
+            "a-spell-cast-in-an-opponents-turn-triggers-the-watcher",
+            "an-off-turn-cast-trigger-checks-the-casters-turn",
+        ],
     ),
     (
         M::YourTurnFlagIgnored,

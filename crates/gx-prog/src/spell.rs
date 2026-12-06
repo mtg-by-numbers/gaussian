@@ -550,9 +550,9 @@ pub mod cond {
     /// The routine tests it again on resolution with a `GET` of
     /// `filter::prop::ATTACKED_THIS_TURN`.
     pub const ATTACKED_THIS_TURN: u8 = 23;
-    /// The controller is the active player (`value` 1) or is not (`value` 0)
-    /// when the event occurs (CR 102.1, 603.4): "during your turn", "during an
-    /// opponent's turn".
+    /// Whose turn it is when the event occurs (CR 102.1, 603.4): `value` bit 0
+    /// is "is / is not"; bit 1 clear compares the controller (1 / 0), and bit 1
+    /// set compares the event's seat ("that player", CR 603.2: 3 / 2).
     pub const ACTIVE: u8 = 24;
     /// The stack object the event names (a cast spell, CR 601.2i) has at
     /// least one target object passing the filter (CR 115.9b, 603.2): "a

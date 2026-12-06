@@ -1,0 +1,112 @@
+# "Whenever a player casts a spell, if it's not their turn, this creature
+# deals 4 damage to them" (Oracle id 8c653a0d) compares the active seat with
+# the caster (CR 102.1, 603.4), not with the watcher's controller. On seat 1's
+# turn, seat 1 casting does not trigger, while seat 2 casting triggers and
+# resolves to deal 4 damage to seat 2. On seat 2's turn (after seat 2 draws as
+# active player, CR 102.1), seat 2 casting does not trigger even though seat 1
+# controls the watcher, while seat 3 casting triggers and deals 4 damage to
+# seat 3.
+scenario an-off-turn-cast-trigger-checks-the-casters-turn
+cites 603.4 102.1
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger cast multiplayer oracle
+def "Ridge Stalker" oracle 8c653a0d-e35a-4596-bed6-b5156192955b
+def "Green Pulse" oracle 0123b162-0413-4022-acc0-e5bd061d3fb4
+def "Green Stand" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Ridge Stalker" as @watch sick
+card p1 battlefield "Green Stand" as @l1
+card p2 battlefield "Green Stand" as @l2
+card p3 battlefield "Green Stand" as @l3
+card p1 hand "Green Pulse" as @s1
+card p2 hand "Green Pulse" as @s2a
+card p2 hand "Green Pulse" as @s2b
+card p3 hand "Green Pulse" as @s3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @l1
+p1 cast @s1
+
+# Seat 1's own turn: casting does not trigger.
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 pass
+p2 activate @l2
+p2 cast @s2a
+
+# Seat 2 casts on seat 1's turn: triggers and deals 4 damage to seat 2.
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36
+life p1 40
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+count p2 hand 2
+count p1 hand 0
+
+[actions]
+p2 activate @l2
+p2 cast @s2b
+
+# Seat 2's own turn: casting does not trigger, even though seat 1 controls
+# the watcher (still 1 TriggerPend total).
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 pass
+p3 activate @l3
+p3 cast @s3
+
+# Seat 3 casts on seat 2's turn: triggers and deals 4 damage to seat 3.
+[expect]
+events TriggerPend 2
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p3 36
+life p2 36
+life p1 40
