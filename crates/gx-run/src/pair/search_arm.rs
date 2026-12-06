@@ -39,10 +39,15 @@
 //!
 //! Any name may end in a block of keys, `search-tree-25[skip_pass=true;lists=exact]`,
 //! read through the one key table (`gx_search::seat::keys`): the run file's
-//! `[seat.search]` keys and the seat's `preset` and `lists`, written over what
-//! the name set; the name alone says the strategy, and a flat arm's walk. The
-//! harness's `--defaults` keys go first in every search arm's block
-//! ([`with_defaults`]).
+//! `[seat.search]` keys, the seat's `preset` and `lists`, and the `[seat.eval]`
+//! keys (`leaf=mix;net=PATH;signals=...;weights=...`), written over what the
+//! name set and checked together (`keys::check`); the name alone says the
+//! strategy, and a flat arm's walk. A block that writes a `[seat.eval]` key
+//! labels the arm by its other parts as written and then the evaluator's
+//! label parts (`leaf=mix;eval=<hash>;net=<digest>`, [`Named::label`]), so a
+//! result names a net by its digest, never its path; any other name is its
+//! own label. The harness's `--defaults` keys go first in every search arm's
+//! block ([`with_defaults`]).
 //!
 //! After `-hbot`, S2's three: `-held<K>` (`worlds` K in 1..=64: each of K
 //! deals held and copied), `-wseed` (`world_seeds`: the walk's seed is the
@@ -97,8 +102,8 @@ pub const FORMS: &str = "search-flat, search-flat-<sims>, search-tree, search-tr
      0..=99), -settle, -nosettle or -turns<N> (1..=8), -hbot or -heuristic, -held<K> (1..=64), -wseed, \
      -resume<N> (1..=256, with -held and -wseed), in that order, each once; search-tree-tt[-<sims>] is an alias of \
      search-tree[-<sims>]-tt, search-fast[-<suffixes>] of search-tree-25[-<suffixes>]; any form may \
-     end in a block [key=value;...] of the run file's [seat.search] keys and the seat's preset \
-     and lists";
+     end in a block [key=value;...] of the run file's [seat.search] keys, the seat's preset \
+     and lists, and the [seat.eval] keys";
 
 /// Which search an arm runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -200,7 +205,7 @@ static CHANGED: [[AtomicU64; 16]; 16] = [const { [const { AtomicU64::new(0) }; 1
 mod names;
 #[cfg(test)]
 pub use names::config;
-pub use names::{spec, with_defaults};
+pub use names::{Named, named, spec, with_defaults};
 
 /// A fresh search arm called `name` over `program`, or `None` for a name that
 /// is not a `search-` one.
@@ -213,16 +218,23 @@ pub fn of<'p>(
     program: &'p dyn Program,
     facts: &'p CardFacts,
 ) -> Option<Result<Box<dyn Arm + 'p>, String>> {
-    Some(spec(name)?.map(|(kind, cfg, walk)| {
+    Some(named(name)?.map(|n| {
+        let Named {
+            kind,
+            cfg,
+            walk,
+            eval,
+            label,
+        } = n;
         let base = match walk {
             Walk::Heuristic => "heuristic",
             Walk::Hbot => "hbot",
         };
         let base = Bot::of(policies, base).expect("the registry has the walk's policy");
         let s = match (kind, walk) {
-            (Kind::Flat, _) => Engine::Flat(flat::Searcher::new(program)),
+            (Kind::Flat, _) => Engine::Flat(flat::Searcher::new(program).with_eval(eval.resolve())),
             (Kind::Tree, Walk::Heuristic) => {
-                let mut s = tree::Searcher::new(program);
+                let mut s = tree::Searcher::new(program).with_eval(eval.resolve());
                 if cfg.tt {
                     // The table's only allocation, before the first run.
                     s.tt_reserve(TT_ENTRIES);
@@ -231,7 +243,7 @@ pub fn of<'p>(
             }
             (Kind::Tree, Walk::Hbot) => {
                 let pol = WithFacts::new(Hbot::new(), facts);
-                let mut s = tree::Searcher::with_policy(program, pol);
+                let mut s = tree::Searcher::with_policy(program, pol).with_eval(eval.resolve());
                 if cfg.tt {
                     s.tt_reserve(TT_ENTRIES);
                 }
@@ -239,7 +251,7 @@ pub fn of<'p>(
             }
         };
         Box::new(SearchArm {
-            name: name.to_owned(),
+            name: label,
             s,
             st: Seat {
                 cfg,

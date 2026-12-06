@@ -351,3 +351,91 @@ fn turns_suffix_is_the_turn_horizon() {
     let (_, c, _) = spec("search-fast-turns1[settle_cap=40]").unwrap().unwrap();
     assert_eq!((c.leaf_settle, c.settle_budget(0)), (Settle::Turns(1), 40));
 }
+
+/// `b` written to a file of the test's own, its path.
+fn net_file(name: &str, b: &[u8]) -> String {
+    let dir = std::env::var("TEST_TMPDIR").map_or_else(|_| std::env::temp_dir(), Into::into);
+    let p = dir.join(format!("gx-run-arm-net-{}-{name}", std::process::id()));
+    std::fs::write(&p, b).expect("writes");
+    p.to_string_lossy().into_owned()
+}
+
+/// N1b: a block takes the `[seat.eval]` keys through the key table, checked
+/// together; the arm is labelled by its evaluator's parts, a net by its
+/// digest, never its path; a name without them is its own label.
+#[test]
+fn eval_blocks_label_by_hash_and_digest() {
+    use gx_search::eval::Spec;
+    let n = |s: &str| named(s).unwrap().unwrap();
+    for plain in [
+        "search-tree-25",
+        "search-fast",
+        "search-tree-25[leaf_mana=3]",
+        "search-tree-100-tt[sims=40;lists=exact]",
+    ] {
+        let a = n(plain);
+        assert_eq!((a.label.as_str(), a.eval), (plain, Spec::DEFAULT));
+    }
+    // The default spec written out is the default: `leaf=mix` alone.
+    let all = "signals=life,hand,permanents,stats,commander,stack,mana;weights=1.2.3.1.-2.0.3";
+    let a = n(&format!("search-tree-25[leaf=mix;{all}]"));
+    assert_eq!(
+        (a.label.as_str(), a.eval),
+        ("search-tree-25[leaf=mix]", Spec::DEFAULT)
+    );
+    assert_eq!(a.cfg.leaf, Leaf::Mix);
+    assert_eq!(n("search-tree-25[leaf=played]").label, "search-tree-25");
+    // Another spec: the other parts as written, then its hash.
+    let a = n("search-tree-25[leaf=mix;sims=40;signals=life,hand,stack;weights=1.2.5]");
+    let h = a.eval.resolve().hash();
+    assert_eq!(
+        a.label,
+        format!("search-tree-25[sims=40;leaf=mix;eval={h:016x}]")
+    );
+    assert_eq!(a.cfg.sims, 40);
+    assert_eq!(a.eval.resolve().weights(), [1, 2, 0, 0, 0, 5, 0]);
+    // A net by its digest; a lone weight is a row of one.
+    let path = net_file("t7", &gx_infer::mlp::test_net(7, 4, None));
+    let a = n(&format!(
+        "search-tree-25[leaf=mix;net={path};signals=net:value,stack,commander;weights=64.0.0]"
+    ));
+    let d = a.eval.net().expect("a net").digest();
+    let h = a.eval.resolve().hash();
+    assert_eq!(
+        a.label,
+        format!("search-tree-25[leaf=mix;eval={h:016x};net={d:016x}]")
+    );
+    assert!(!a.label.contains("gx-run-arm-net"), "a path in the label");
+    assert_eq!(a.eval.resolve().net_weights(), [64, 0, 0, 0]);
+    let one = n(&format!(
+        "search-tree-25[leaf=mix;net={path};signals=net:value;weights=64]"
+    ));
+    assert_eq!(one.eval.resolve().net_weights(), [64, 0, 0, 0]);
+    // A net listed at weight 0 is not the default spec: its own label.
+    let z = n(&format!(
+        "search-tree-25[leaf=mix;net={path};signals=life,hand,permanents,stats,commander,stack,mana,net:value]"
+    ));
+    assert_ne!(z.label, "search-tree-25[leaf=mix]");
+    // Refusals, each by the key it blames.
+    for (bad, says) in [
+        ("search-tree-25[signals=life,hand,stack]", "`leaf`"),
+        ("search-tree-25[leaf=mix;weights=1.2.3]", "`weights`"),
+        (
+            "search-tree-25[leaf=mix;signals=life,net:value]",
+            "net = PATH",
+        ),
+        ("search-tree-25[leaf=mix;signals=life,clock]", "clock"),
+        ("search-tree-25[leaf=mix;belief=exact]", "not built yet"),
+        ("search-tree-25[leaf=mix;net=/nonexistent/net.gxnet]", "net"),
+        ("search-tree-25[leaf=mix;weights=1000.0.0]", "-999..=999"),
+    ] {
+        let e = named(bad).unwrap().unwrap_err();
+        assert!(e.contains(says), "{bad}: {e}");
+    }
+    let e = named(&format!(
+        "search-tree-25[leaf=mix;net={path};signals=life,net:clock]"
+    ))
+    .unwrap()
+    .unwrap_err();
+    assert!(e.contains("net:clock"), "{e}");
+}

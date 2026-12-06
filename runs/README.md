@@ -245,9 +245,15 @@ opponent   walk.rel1 to walk.rel3 (default walk.opponents, whose default is walk
   give one label. A file that writes none of these keys resolves to today's settings and label.
 - `preset = "fast"` resolves to `sims = 25` for screening and paired measurement (the play
   default stays 100); the label records `sims=25`, never the preset's name.
-- The pair harness reads the same keys (the `[seat.search]` keys and the seat's `preset` and
-  `lists`): a block `search-...[k=v;...]` on one arm, after `--defaults "k=v;..."`, which go
-  first in every search arm's block; `search-fast` is `search-tree-25`. A hosted seat reads its
+- The pair harness reads the same keys (the `[seat.search]` keys, the seat's `preset` and
+  `lists`, and the `[seat.eval]` keys): a block `search-...[k=v;...]` on one arm, after
+  `--defaults "k=v;..."`, which go first in every search arm's block; `search-fast` is
+  `search-tree-25`. The keys are checked together as a run file's are, and a `[seat.eval]` list
+  is one word joined by commas, a row integers joined by dots
+  (`search-tree-25[leaf=mix;net=PATH;signals=life,hand,permanents,stats,commander,stack,mana,net:value;weights=1.2.3.1.-2.0.3.1]`).
+  A block that writes a `[seat.eval]` key labels its arm by the block's other parts as written
+  and then the evaluator's label parts (`leaf=mix;eval=<hash>;net=<digest>`), so a result
+  names a net by its digest, never its path; any other arm is labelled by its name as written. A hosted seat reads its
   `search[k=v;...]` through the table too (its subset of keys, and `lists`); a table's default
   string under it is not built yet.
 

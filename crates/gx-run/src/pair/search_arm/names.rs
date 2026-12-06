@@ -1,12 +1,31 @@
 //! The search arm names: the grammar of `search-flat`, `search-tree` and their
-//! suffixes and key blocks, parsed into a [`Kind`], a [`Config`] and a [`Walk`]
-//! (the module doc of `search_arm` lists the forms).
+//! suffixes and key blocks, parsed into a [`Named`] arm: its [`Kind`],
+//! [`Config`], [`Walk`], evaluator [`Spec`] and label (the module doc of
+//! `search_arm` lists the forms).
 
+use gx_search::eval::Spec;
 use gx_search::seat::keys::{self, Section, Settings, Value};
 use gx_search::sim::leaf::Weights;
 use gx_search::sim::{Config, Leaf, Settle};
 
 use super::{FORMS, Kind, WALK_CAP, Walk};
+
+/// A search arm as its name asks for it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Named {
+    pub kind: Kind,
+    pub cfg: Config,
+    pub walk: Walk,
+    /// The evaluator a `leaf=mix` block writes (`[seat.eval]`), else the
+    /// default.
+    pub eval: Spec,
+    /// The name a result is compared by: the name as written when its block
+    /// writes no `[seat.eval]` key, else the block's other parts as written
+    /// and then the evaluator's label parts (`leaf=mix`, `eval=<hash>`,
+    /// `net=<digest>`, `keys::eval_label`), so a net is named by its digest,
+    /// never its path.
+    pub label: String,
+}
 
 /// The settings a search arm name asks for: `None` when it is not a `search-`
 /// name, `Some(Err)` when it is one in no accepted form.
@@ -15,8 +34,15 @@ pub fn config(name: &str) -> Option<Result<(Kind, Config), String>> {
     spec(name).map(|r| r.map(|(kind, cfg, _)| (kind, cfg)))
 }
 
-/// [`config`] and the walk policy (`-hbot`) the name asks for.
+/// [`config`] and the walk policy (`-hbot`) the name asks for; its evaluator
+/// and label are [`named`]'s.
 pub fn spec(name: &str) -> Option<Result<(Kind, Config, Walk), String>> {
+    named(name).map(|r| r.map(|n| (n.kind, n.cfg, n.walk)))
+}
+
+/// The arm `name` asks for: `None` when it is not a `search-` name,
+/// `Some(Err)` when it is one in no accepted form or its block is refused.
+pub fn named(name: &str) -> Option<Result<Named, String>> {
     let rest = name.strip_prefix("search-")?;
     let bad = || format!("no search arm called {name:?}; the accepted forms are {FORMS}");
     let (rest, block) = match rest.split_once('[') {
@@ -36,17 +62,26 @@ pub fn spec(name: &str) -> Option<Result<(Kind, Config, Walk), String>> {
         return Some(Err(bad()));
     };
     let arm = parse(kind, &n).ok_or_else(bad);
-    Some(arm.and_then(|a| match block {
-        Some(b) => keyed(a, b).map_err(|m| format!("{name:?}: {m}")),
-        None => Ok(a),
+    let head = &name[..name.len() - block.map_or(0, |b| b.len() + 2)];
+    Some(arm.and_then(|(kind, cfg, walk)| {
+        let plain = Named {
+            kind,
+            cfg,
+            walk,
+            eval: Spec::DEFAULT,
+            label: name.to_owned(),
+        };
+        match block {
+            Some(b) => keyed(plain, head, b).map_err(|m| format!("{name:?}: {m}")),
+            None => Ok(plain),
+        }
     }))
 }
 
-/// The keys of `block` written over an arm's settings through the key table.
-fn keyed(
-    (kind, cfg, walk): (Kind, Config, Walk),
-    block: &str,
-) -> Result<(Kind, Config, Walk), String> {
+/// The keys of `block` written over an arm's settings through the key table:
+/// the run file's `[seat.search]` keys, the seat's `preset` and `lists`, and
+/// the `[seat.eval]` keys, checked together (`keys::check`).
+fn keyed(arm: Named, head: &str, block: &str) -> Result<Named, String> {
     let hbot = |w| {
         if w == Walk::Hbot {
             keys::Walk::Hbot
@@ -55,30 +90,56 @@ fn keyed(
         }
     };
     let mut s = Settings {
-        walk: hbot(walk),
-        config: cfg,
+        walk: hbot(arm.walk),
+        config: arm.cfg,
         ..Settings::DEFAULT
     };
+    let (mut other, mut evals) = (Vec::new(), false);
     for part in block.split(';').filter(|p| !p.is_empty()) {
         let (k, v) = part
             .split_once('=')
             .ok_or_else(|| format!("`{part}` is a key=value"))?;
-        if k == "strategy" || (k == "walk" && kind == Kind::Flat) {
+        if k == "strategy" || (k == "walk" && arm.kind == Kind::Flat) {
             return Err(format!("`{k}` is the arm's name's, not its block's"));
         }
-        let section = match (keys::key(Section::Search, k), keys::key(Section::Seat, k)) {
-            (Some(_), _) => Section::Search,
-            (None, Some(_)) => Section::Seat,
-            (None, None) => return Err(format!("`{k}` is not a search key")),
-        };
+        let section = [Section::Search, Section::Seat, Section::Eval]
+            .into_iter()
+            .find(|&sec| keys::key(sec, k).is_some())
+            .ok_or_else(|| format!("`{k}` is not a search key"))?;
         keys::set(&mut s, section, k, &Value::of_text(v))?;
+        if section == Section::Eval {
+            evals = true;
+        } else {
+            other.push(part);
+        }
     }
+    keys::check(&s).map_err(|(k, m)| format!("`{k}`: {m}"))?;
     let walk = if s.walk == keys::Walk::Hbot {
         Walk::Hbot
     } else {
         Walk::Heuristic
     };
-    Ok((kind, s.config, walk))
+    let label = if evals {
+        let eval = keys::eval_label(&s);
+        let parts: Vec<&str> = other
+            .into_iter()
+            .chain(eval.iter().map(String::as_str))
+            .collect();
+        if parts.is_empty() {
+            head.to_owned()
+        } else {
+            format!("{head}[{}]", parts.join(";"))
+        }
+    } else {
+        arm.label
+    };
+    Ok(Named {
+        kind: arm.kind,
+        cfg: s.config,
+        walk,
+        eval: s.eval,
+        label,
+    })
 }
 
 /// `name` with the harness's `--defaults` keys first in its block, for a

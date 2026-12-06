@@ -64,5 +64,6 @@ gx_tests(
     card_data = ["botkit", "census_replay", "game_record", "outside_bot", "regret_walk", "seat_fair", "train_record"],
     census_data = ["botkit", "census_replay", "game_record", "outside_bot", "regret_walk", "seat_fair", "train_record"],
     oracle = ORACLE,
-    deps = DEPS,
+    # A seeded `mlp/1` test net for the search arm's `net` key (nets N1b).
+    deps = DEPS + ["//crates/gx-infer:gx_infer"],
 )

@@ -214,8 +214,8 @@ pub const KEYS: &[Key] = &[
     // The leaf evaluator (`gx_search::eval`): `leaf = "mix"` scores with the
     // spec the other keys write; its label part carries the spec's hash.
     Key { name: "leaf", section: Eval, state: Built, default: "\"played\"", set: set_leaf, label: leaf_label },
-    Key { name: "signals", section: Eval, state: Built, default: "the first six", set: |s, k, v| s.eval.set_signal_names(&names(k, v)?), label: |_| None },
-    Key { name: "weights", section: Eval, state: Built, default: "[1, 2, 3, 1, -2, 0]", set: |s, k, v| s.eval.set_weights(&eval_weights(k, v)?), label: |_| None },
+    Key { name: "signals", section: Eval, state: Built, default: "all seven", set: |s, k, v| s.eval.set_signal_names(&names(k, v)?), label: |_| None },
+    Key { name: "weights", section: Eval, state: Built, default: "[1, 2, 3, 1, -2, 0, 3]", set: |s, k, v| s.eval.set_weights(&eval_weights(k, v)?), label: |_| None },
     Key { name: "mixer", section: Eval, state: Built, default: "\"fixed\"", set: |_, k, v| reserved(k, text(k, v)?, "fixed"), label: |_| None },
     Key { name: "normalise", section: Eval, state: Built, default: "\"shares\"", set: |_, k, v| reserved(k, text(k, v)?, "shares"), label: |_| None },
     Key { name: "belief", section: Eval, state: Reserved, default: "\"even\"", set: |_, k, v| reserved(k, text(k, v)?, "even"), label: |_| None },
@@ -263,6 +263,17 @@ pub fn label(policy: &str, s: &Settings) -> String {
     } else {
         format!("{policy}[{}]", parts.join(";"))
     }
+}
+
+/// The `[seat.eval]` parts of [`label`], in label order: `leaf=mix`, then
+/// `eval=<hash>` off the default spec, then `net=<digest>`; none under the
+/// played leaf. A driver that names a seat by its written keys puts these in
+/// place of the `[seat.eval]` keys, so a net is named by its digest.
+pub fn eval_label(s: &Settings) -> Vec<String> {
+    KEYS.iter()
+        .filter(|k| k.section == Eval)
+        .filter_map(|k| (k.label)(s))
+        .collect()
 }
 
 fn num(k: &str, v: u32, d: u32) -> Option<String> {
@@ -499,10 +510,17 @@ fn set_net(s: &mut Settings, k: &'static str, v: &Value) -> Result<(), String> {
     Ok(())
 }
 
-/// `[seat.eval] weights`: integers in -999..=999, one per listed signal.
+/// `[seat.eval] weights`: integers in -999..=999, one per listed signal
+/// (a lone integer is a row of one, as `search[weights=4]` writes it).
 fn eval_weights(k: &str, v: &Value) -> Result<Vec<i16>, String> {
-    let Value::Row(row) = v else {
-        return Err(format!("`{k}` is a list of integers"));
+    let one;
+    let row = match v {
+        Value::Row(row) => row,
+        Value::Int(n) => {
+            one = [*n];
+            &one[..]
+        }
+        _ => return Err(format!("`{k}` is a list of integers")),
     };
     if row.iter().any(|w| !(-999..=999).contains(w)) {
         return Err(format!("each `{k}` entry is -999..=999"));
