@@ -60,6 +60,8 @@ pub struct Report<'a> {
     pub capped: u64,
     /// Games excluded for a stall.
     pub stalled: u64,
+    /// `stall_policy = "drop-seed"`: the seeds whose block was dropped.
+    pub dropped: Option<&'a [u64]>,
     /// Decisions answered across the games that finished or capped.
     pub decisions: u64,
     /// The candidate's win share over the seed blocks.
@@ -135,19 +137,32 @@ fn numbers(v: &[f64]) -> String {
     format!("[{}]", parts.join(", "))
 }
 
+/// A verdict as the document writes it.
+fn verdict_word(v: Verdict) -> &'static str {
+    match v {
+        Verdict::Accept => "accept",
+        Verdict::Reject => "reject",
+        Verdict::Undecided => "undecided",
+    }
+}
+
 /// The sequential read as its object, or `null` without one.
 fn seq(s: Option<&Seq>) -> String {
     let Some(s) = s else {
         return "null".to_owned();
     };
-    let verdict = match s.verdict {
-        Verdict::Accept => "accept",
-        Verdict::Reject => "reject",
-        Verdict::Undecided => "undecided",
-    };
+    let verdict = verdict_word(s.verdict);
     let b = &s.bounds;
+    let win = s.win.map_or_else(String::new, |h| {
+        let v = quote(verdict_word(h.verdict));
+        format!(
+            ", \"win_half\": {{\"verdict\": {v}, \"blocks\": {}, \"llr\": {}}}",
+            h.blocks,
+            num(h.llr)
+        )
+    });
     format!(
-        "{{\"delta\": {}, \"tried\": {}, \"verdict\": {}, \"blocks\": {}, \"llr\": {}{}}}",
+        "{{\"delta\": {}, \"tried\": {}, \"verdict\": {}, \"blocks\": {}, \"llr\": {}{}{win}}}",
         num(Some(s.delta)),
         b.tried,
         quote(verdict),
@@ -178,6 +193,20 @@ fn settings(b: &Bounds) -> String {
         num(Some(b.accept_at())),
         num(Some(b.reject_at())),
         num(b.cut_at())
+    ) + &settings_b(b)
+}
+
+/// The R1b settings, only when one was given.
+fn settings_b(b: &Bounds) -> String {
+    if !b.stated_b() {
+        return String::new();
+    }
+    let margin = num(b.margin);
+    format!(
+        ", \"statistic\": {}, \"null\": {}, \"place_win_margin\": {margin}, \"stall_worst_fill\": {}",
+        quote(if b.place { "place" } else { "win" }),
+        num(Some(b.null())),
+        b.worst_fill
     )
 }
 
@@ -238,6 +267,8 @@ pub struct SeatsReport<'a> {
     pub capped: u64,
     /// Games excluded for a stall.
     pub stalled: u64,
+    /// `stall_policy = "drop-seed"`: the seeds whose block was dropped.
+    pub dropped: Option<&'a [u64]>,
     /// Decisions answered across the games that finished or capped.
     pub decisions: u64,
     /// The arms, in `--seats` order.
@@ -280,6 +311,9 @@ pub fn render_seats(r: &SeatsReport<'_>) -> String {
     o.push_str(&format!("  \"games\": {},\n", r.games));
     o.push_str(&format!("  \"capped\": {},\n", r.capped));
     o.push_str(&format!("  \"stalled\": {},\n", r.stalled));
+    if let Some(seeds) = r.dropped {
+        o.push_str(&format!("  \"dropped_seeds\": {seeds:?},\n"));
+    }
     o.push_str(&format!("  \"decisions\": {},\n", r.decisions));
     let arms: Vec<String> = r.arms.iter().map(arm_row).collect();
     o.push_str(&format!("  \"arms\": [\n{}\n  ]\n}}\n", arms.join(",\n")));
@@ -305,6 +339,9 @@ pub fn render(r: &Report<'_>) -> String {
     o.push_str(&format!("  \"games\": {},\n", r.games));
     o.push_str(&format!("  \"capped\": {},\n", r.capped));
     o.push_str(&format!("  \"stalled\": {},\n", r.stalled));
+    if let Some(seeds) = r.dropped {
+        o.push_str(&format!("  \"dropped_seeds\": {seeds:?},\n"));
+    }
     o.push_str(&format!("  \"decisions\": {},\n", r.decisions));
     o.push_str(&format!("  \"win_share\": {},\n", estimate(&r.win_share)));
     o.push_str(&format!("  \"place\": {},\n", estimate(&r.place)));
@@ -370,6 +407,7 @@ mod tests {
             games: 200,
             capped: 3,
             stalled: 1,
+            dropped: None,
             decisions: 12_345,
             win_share: interval(&[0.0, 0.5], 0.25),
             place: interval(&[2.0, 3.0], 2.5),
@@ -563,6 +601,7 @@ mod tests {
             games: 8,
             capped: 0,
             stalled: 0,
+            dropped: None,
             decisions: 99,
             arms: &arms,
         });

@@ -303,3 +303,28 @@ fn a_rule_table_writes_its_flags_document() {
     );
     assert!(two.contains(&rule), "{two}");
 }
+
+/// R1b: `X@twin` is `X` deciding on salted seeds, for A/A runs: `X` against
+/// `X@twin` gives blocks that are not all 0.25, `X` against `X` still does.
+/// Under drop-seed the document lists the dropped seeds (none here).
+#[test]
+fn a_twin_is_its_arm_on_other_seeds() {
+    let run = |field: &str, out: &str| {
+        let args = "--candidate random --seeds 1..2 --cap 4000 --stall-policy drop-seed --field";
+        run_to(&args.split(' ').chain([field]).collect::<Vec<_>>(), out)
+    };
+    let blocks = |doc: &str| {
+        let line = doc
+            .lines()
+            .find_map(|l| l.trim().strip_prefix("\"blocks\": {\"win_share\": ["));
+        line.and_then(|l| l.split(']').next())
+            .unwrap_or("")
+            .to_owned()
+    };
+    let same = run("random", "target/pair-tests/twin-same.json");
+    assert_eq!(blocks(&same), "0.25, 0.25", "{same}");
+    assert!(same.contains("\n  \"dropped_seeds\": [],\n"), "{same}");
+    let twin = run("random@twin", "target/pair-tests/twin.json");
+    assert_ne!(blocks(&twin), "0.25, 0.25", "{twin}");
+    assert!(twin.contains("\"field\": \"random@twin\""), "{twin}");
+}

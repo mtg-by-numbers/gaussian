@@ -233,7 +233,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
     let commit = commit.ok_or_else(|| format!("--commit SHA is required\n{}", usage()))?;
     let seeds = seeds.ok_or_else(|| format!("--seeds A..B is required\n{}", usage()))?;
     let read = settings.read(seeds.1 - seeds.0 + 1)?;
-    let keyed = |n: String| search_arm::with_defaults(&n, defaults.as_deref());
+    let keyed = |n: String| arm::keyed(&n, defaults.as_deref());
     let (candidate, field) = (candidate.map(keyed), field.map(keyed));
     let (self_check, seats) = (
         self_check.map(keyed),
@@ -335,7 +335,11 @@ fn schedule(policies: &Policies, a: &Args, t: &game::Tables) -> Result<Vec<Row>,
         // `--seq`: stop at the first verdict. It reads completed seeds only,
         // in seed order, so the stop is the same seed on every run.
         if let Some(delta) = a.seq
-            && a.bounds.done(&blocks(&rows, a, |r| r.share), 0.25, delta)
+            && a.bounds.done(
+                &series(&rows, a, |r| r.share),
+                &series(&rows, a, |r| r.place),
+                delta,
+            )
         {
             break;
         }
@@ -343,9 +347,10 @@ fn schedule(policies: &Policies, a: &Args, t: &game::Tables) -> Result<Vec<Row>,
     Ok(rows)
 }
 
-/// The block means of one score: one per seed, over the rotations that did
-/// not stall.
-fn blocks(rows: &[Row], a: &Args, score: impl Fn(&Row) -> f64) -> Vec<f64> {
+/// The block means of one score, one per seed played, over the rotations
+/// that did not stall; `None` for a seed the stall policy drops
+/// ([`stats::block_of`]).
+fn series(rows: &[Row], a: &Args, score: impl Fn(&Row) -> f64) -> Vec<Option<f64>> {
     let mut out = Vec::new();
     for seed in a.seeds.0..=a.seeds.1 {
         let games: Vec<Option<f64>> = rows
@@ -353,7 +358,9 @@ fn blocks(rows: &[Row], a: &Args, score: impl Fn(&Row) -> f64) -> Vec<f64> {
             .filter(|r| r.seed == seed)
             .map(|r| r.played.is_some().then(|| score(r)))
             .collect();
-        out.extend(stats::block(&games));
+        if !games.is_empty() {
+            out.push(stats::block_of(&games, a.bounds.drop_seed));
+        }
     }
     out
 }
@@ -399,13 +406,14 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String>
         .name()
         .to_owned();
     let rows = schedule(policies, a, &t)?;
-    let win_blocks = blocks(&rows, a, |r| r.share);
-    let place_blocks = blocks(&rows, a, |r| r.place);
+    let (win_seeds, place_seeds) = (series(&rows, a, |r| r.share), series(&rows, a, |r| r.place));
+    let (win_blocks, place_blocks) = (stats::flat(&win_seeds), stats::flat(&place_seeds));
     let win_share = stats::estimate(&win_blocks, 0.25);
     let place = stats::estimate(&place_blocks, 2.5);
     let seq = a
         .seq
-        .map(|delta| seq::walk(&win_blocks, 0.25, delta, &a.bounds));
+        .map(|d| seq::read(&win_seeds, &place_seeds, d, &a.bounds));
+    let dropped = stats::dropped(rows.iter().filter(|r| r.played.is_none()).map(|r| r.seed));
     let by_seat = by_seat(&rows);
     let games = rows.len() as u64;
     let stalled = rows.iter().filter(|r| r.played.is_none()).count() as u64;
@@ -435,6 +443,7 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String>
         games,
         capped,
         stalled,
+        dropped: a.bounds.drop_seed.then_some(&dropped),
         decisions,
         win_share,
         place,
@@ -520,8 +529,9 @@ fn detail(e: Estimate, seq: Option<seq::Seq>) -> String {
             .llr
             .map_or_else(|| "none".to_owned(), |l| format!("{l:.3}"));
         out.push_str(&format!(
-            "; seq gain {} tried {}: {verdict} at block {} (llr {llr}, bounds {:.3} and {:.3})",
+            "; seq gain {}{} tried {}: {verdict} at block {} (llr {llr}, bounds {:.3} and {:.3})",
             s.delta,
+            if s.bounds.place { " on place" } else { "" },
             s.bounds.tried,
             s.blocks,
             s.bounds.reject_at(),

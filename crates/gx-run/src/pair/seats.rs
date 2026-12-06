@@ -92,8 +92,11 @@ fn schedule(
         seed_games(policies, a, names, t, seed, &mut games)?;
         if let Some(delta) = a.seq {
             let decided = (0..N).all(|i| {
-                a.bounds
-                    .done(&blocks(&games, a, |g| g.share[i]), 0.25, delta)
+                let (win, place) = (
+                    series(&games, a, |g| g.share[i]),
+                    series(&games, a, |g| g.place[i]),
+                );
+                a.bounds.done(&win, &place, delta)
             });
             if decided {
                 break;
@@ -103,9 +106,10 @@ fn schedule(
     Ok(games)
 }
 
-/// The block means of one score: one per seed, over the rotations that did
-/// not stall.
-fn blocks(games: &[Game], a: &Args, score: impl Fn(&Game) -> f64) -> Vec<f64> {
+/// The block means of one score, one per seed played, over the rotations
+/// that did not stall; `None` for a seed the stall policy drops, every
+/// arm's block of it ([`stats::block_of`]).
+fn series(games: &[Game], a: &Args, score: impl Fn(&Game) -> f64) -> Vec<Option<f64>> {
     (a.seeds.0..=a.seeds.1)
         .filter_map(|seed| {
             let g: Vec<Option<f64>> = games
@@ -113,7 +117,7 @@ fn blocks(games: &[Game], a: &Args, score: impl Fn(&Game) -> f64) -> Vec<f64> {
                 .filter(|g| g.seed == seed)
                 .map(|g| g.played.is_some().then(|| score(g)))
                 .collect();
-            stats::block(&g)
+            (!g.is_empty()).then(|| stats::block_of(&g, a.bounds.drop_seed))
         })
         .collect()
 }
@@ -132,15 +136,20 @@ fn by_seat(games: &[Game], i: usize) -> [Option<f64>; N] {
 
 /// The listed arm `i`'s row of the document.
 fn arm_row(games: &[Game], a: &Args, i: usize, name: String) -> ArmRow {
-    let win_blocks = blocks(games, a, |g| g.share[i]);
-    let place_blocks = blocks(games, a, |g| g.place[i]);
+    let (win_seeds, place_seeds) = (
+        series(games, a, |g| g.share[i]),
+        series(games, a, |g| g.place[i]),
+    );
+    let (win_blocks, place_blocks) = (stats::flat(&win_seeds), stats::flat(&place_seeds));
     ArmRow {
         listed: i,
         arm: name,
         win_share: stats::estimate(&win_blocks, 0.25),
         place: stats::estimate(&place_blocks, 2.5),
         by_seat: by_seat(games, i),
-        seq: a.seq.map(|d| seq::walk(&win_blocks, 0.25, d, &a.bounds)),
+        seq: a
+            .seq
+            .map(|d| seq::read(&win_seeds, &place_seeds, d, &a.bounds)),
         win_blocks,
         place_blocks,
     }
@@ -171,6 +180,7 @@ pub(super) fn execute(
         .map(|(i, name)| arm_row(&games, a, i, name))
         .collect();
     let played = || games.iter().filter_map(|g| g.played.as_ref());
+    let dropped = stats::dropped(games.iter().filter(|g| g.played.is_none()).map(|g| g.seed));
     let report = SeatsReport {
         commit: &a.commit,
         command: argv,
@@ -185,6 +195,7 @@ pub(super) fn execute(
         games: games.len() as u64,
         capped: played().filter(|p| p.capped).count() as u64,
         stalled: games.iter().filter(|g| g.played.is_none()).count() as u64,
+        dropped: a.bounds.drop_seed.then_some(&dropped),
         decisions: played().map(|p| p.decisions).sum(),
         arms: &arms,
     };
