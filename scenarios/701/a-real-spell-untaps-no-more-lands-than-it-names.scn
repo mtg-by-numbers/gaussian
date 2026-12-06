@@ -1,0 +1,81 @@
+# Four seats. A real instant (Oracle id ac914d98-221e-426c-8a50-342896b15f9e)
+# reads "Return target creature to its owner's hand. Untap up to two lands."
+# Its controller bounces an opponent's creature, then chooses lands to untap
+# (CR 608.2d): the choice ends at the second land, so a third stays tapped
+# (CR 701.26b). Cast again, the controller chooses none ("up to" allows zero)
+# and every land stays tapped.
+scenario a-real-spell-untaps-no-more-lands-than-it-names
+cites 701.26b
+source cr-rule 701.26b
+seats 4
+format commander
+tag untap choice oracle multiplayer
+def "Snap Stand-in" oracle ac914d98-221e-426c-8a50-342896b15f9e
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Snap Stand-in" as @snap1
+card p1 hand "Snap Stand-in" as @snap2
+card p1 battlefield "Blue Shore" as @l1 tapped
+card p1 battlefield "Blue Shore" as @l2 tapped
+card p1 battlefield "Blue Shore" as @l3 tapped
+card p3 battlefield "Ash Bear" as @bear1
+card p4 battlefield "Ash Bear" as @bear2
+mana p1 {U}{U}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @snap1 target @bear1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear1 hand
+decision p1 choose
+offered choose @l3
+
+[actions]
+p1 choose @l1
+
+[expect]
+decision p1 choose
+offered choose @l2
+
+[actions]
+p1 choose @l2
+
+[expect]
+untapped @l1
+untapped @l2
+tapped @l3
+zone @snap1 graveyard
+
+[actions]
+p1 op TAP @l1
+p1 op TAP @l2
+p1 cast @snap2 target @bear2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear2 hand
+decision p1 choose
+
+[actions]
+p1 choose done
+
+[expect]
+tapped @l1
+tapped @l2
+tapped @l3
+zone @snap2 graveyard

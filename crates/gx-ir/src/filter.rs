@@ -329,4 +329,20 @@ pub enum ObjSet {
     /// discovered card" of a discover (CR 701.57c), read as it was when found
     /// (CR 608.2h); empty when it found none.
     Found(u8),
+    // Cards chunk 27 (D-LABEL append)
+    /// Up to `n` permanents of a battlefield set, of any controller, that a
+    /// player chooses as the instruction runs (CR 608.2d, 609.3): "untap up to
+    /// four lands".
+    ChosenUpTo(Box<ChosenUpTo>),
+}
+
+/// The payload of [`ObjSet::ChosenUpTo`].
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ChosenUpTo {
+    /// Who chooses.
+    pub player: PlayerRef,
+    /// The permanents to choose among: a battlefield `Zone` set.
+    pub set: ObjSet,
+    /// The most chosen, from 1; the chooser may take fewer, none included.
+    pub n: u8,
 }
