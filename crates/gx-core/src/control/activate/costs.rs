@@ -65,7 +65,7 @@ mod yard;
 use life::pay_life;
 pub(super) use lost::{lost, lost_with};
 pub(super) use loyalty::counters as loyalty_counters;
-pub use loyalty::{ECHO_LINK, OBJECT_MARKS, UNEARTHED_LINK, clear_turn_marks};
+pub use loyalty::{OBJECT_MARKS, clear_turn_marks};
 pub(super) use moved::removes_self;
 
 const PART: usize = offset_of!(CastFrame, part);

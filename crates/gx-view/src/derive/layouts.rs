@@ -105,6 +105,7 @@ macro_rules! layout {
                     shields_free: &self.shields_free,
                     delayed: &self.delayed,
                     delayed_free: &self.delayed_free,
+                    slot_facts: &self.facts,
                     links: &self.links,
                     links_free: &self.links_free,
                     counter_spill: &self.counter_spill,

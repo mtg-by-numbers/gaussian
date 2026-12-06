@@ -7,7 +7,7 @@
 //! [`CHOSEN_COLOUR_LINK`] holding a colour index (`gx_core::chosen::colour`).
 //! The two ids are `gx_core::chosen`'s; this crate is below it, so they are
 //! repeated here and `gx-core`'s `chosen_readers` test pins the pair (the same
-//! arrangement as `repl_index::unearth::UNEARTHED_LINK`).
+//! arrangement as `ce::riot`'s).
 //!
 //! Cost: [`marks`] returns [`Marks::EMPTY`] in O(1) when no link row is live,
 //! else one pass over the live rows; the layer walk and a filter context reach

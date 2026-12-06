@@ -129,7 +129,7 @@ fn sync_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             // CR 702.30a: a permanent that comes under a new controller is
             // due for that controller's echo.
             if echo_face(cx, obj) {
-                cx.emit_with(&echo::mark_row(obj, seat, false, b), &[])?;
+                echo::regain(cx, obj, seat, b)?;
             }
             // CR 702.62a: suspend's haste ends as its controller loses control.
             let prog = cx.env.derive.prog;

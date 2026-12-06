@@ -81,7 +81,7 @@ use afford::Afford;
 pub(crate) use bar::try_frame_bar;
 pub use bar::{Bar, barred, frame_bar};
 pub use consts::{flag, stage};
-pub use costs::{ECHO_LINK, OBJECT_MARKS, UNEARTHED_LINK, clear_turn_marks};
+pub use costs::{OBJECT_MARKS, clear_turn_marks};
 pub use listing::{any_mana, any_mana_bar, list, list_paying, list_paying_bar};
 pub(crate) use listing::{try_any_mana_bar, try_list};
 pub use potential::proved::proved_yield;

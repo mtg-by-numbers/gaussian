@@ -300,8 +300,8 @@ fn scan_move<G: EmitStore + ?Sized>(
     grant: bool,
 ) -> u8 {
     let r = g.regions();
-    let Some(s) =
-        store::resolve(r.slots, ObjRef::from_u32(ev.a)).and_then(|si| r.slots.get(usize::from(si)))
+    let Some((si, s)) = store::resolve(r.slots, ObjRef::from_u32(ev.a))
+        .and_then(|si| r.slots.get(usize::from(si)).map(|s| (si, s)))
     else {
         return 0;
     };
@@ -314,8 +314,9 @@ fn scan_move<G: EmitStore + ?Sized>(
         if seen & Scan::UNEARTH == 0
             && s.zone == bf
             && dest != zone::exile(r.n)
-            && crate::replace::unearth::has_live_links(r.links_free, r.links.len())
-            && crate::replace::unearth::is_unearthed(r.links, r.links_free, ev.a)
+            && r.facts
+                .get(usize::from(si))
+                .is_some_and(|&w| crate::replace::unearth::is_unearthed(w))
         {
             return Scan::UNEARTH;
         }
@@ -636,7 +637,7 @@ where
         if own_entry.is_some_and(|e| e.flags & gx_prog::enter::flags::ECHO != 0)
             && let Some(seat) = chosen::chooser_in(g, rows.rows(), at, me)
         {
-            insert(rows, at, echo::mark_row(me, seat, false, ev.batch))?;
+            insert(rows, at, echo::seat_row(me, seat, ev.batch))?;
             at += 1;
         }
         i = at;
@@ -666,7 +667,7 @@ pub(crate) fn names_moved(ev: &Event) -> bool {
     match kind_of(ev.kind) {
         Some(K::Attach | K::TurnFaceDown) => true,
         Some(K::AddCounters | K::Designate) => ev.a != 0,
-        Some(K::LinkSet) => chosen::is_mark(ev) || echo::is_mark(ev),
+        Some(K::LinkSet) => chosen::is_mark(ev),
         _ => false,
     }
 }
@@ -687,9 +688,7 @@ pub(crate) fn resolves<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usi
         Some(K::AddCounters | K::Designate) if ev.a != 0 => {
             live(g, ev.a) || made(g, rows, at, ev.a)
         }
-        Some(K::LinkSet) if chosen::is_mark(ev) || echo::is_mark(ev) => {
-            live(g, ev.a) || made(g, rows, at, ev.a)
-        }
+        Some(K::LinkSet) if chosen::is_mark(ev) => live(g, ev.a) || made(g, rows, at, ev.a),
         _ => {
             let prev = at.checked_sub(1).and_then(|p| rows.get(p));
             g.regions().operands_resolve(ev, prev)
@@ -707,6 +706,6 @@ pub(crate) fn names_made<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: u
             || (matches!(kind_of(ev.kind), Some(K::AddCounters | K::Designate))
                 && ev.a != 0
                 && made(g, rows, at, ev.a))
-            || ((chosen::is_mark(ev) || echo::is_mark(ev)) && made(g, rows, at, ev.a))
+            || (chosen::is_mark(ev) && made(g, rows, at, ev.a))
     })
 }

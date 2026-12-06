@@ -31,20 +31,11 @@ use super::{PART, Paid};
 /// ([`crate::marks::link::ACT_LIMIT_BIT`]).
 pub use crate::marks::link::ACT_LIMIT_BIT;
 
-/// Link id on an unearthed permanent (CR 702.84a): exiled instead of leaving
-/// the battlefield to any other zone. Below [`ACT_LIMIT_BIT`] so the per-turn
-/// sweep keeps it while the object is live, and above 255 so card `LINK` ops
-/// and `DELAY`'s finder never see it.
-pub use crate::marks::link::UNEARTHED as UNEARTHED_LINK;
-
-/// Link id on a permanent with an echo payment mark (CR 702.30a; CEN-5a).
-pub use crate::marks::link::ECHO as ECHO_LINK;
-
 /// Object-lifetime link marks cleared by the turn sweep once their owner
 /// `ObjRef` no longer resolves to a live object (CR 400.7). The
 /// chosen-type and chosen-colour marks (`crate::chosen::is_mark_record`) go
 /// with their object the same way (CR 400.7, 614.1c).
-pub const OBJECT_MARKS: [u16; 3] = [UNEARTHED_LINK, ECHO_LINK, crate::marks::link::MODES_GAME];
+pub const OBJECT_MARKS: [u16; 1] = [crate::marks::link::MODES_GAME];
 
 /// Link id shared by all loyalty abilities of one permanent (CR 606.3); from
 /// the engine mark registry.

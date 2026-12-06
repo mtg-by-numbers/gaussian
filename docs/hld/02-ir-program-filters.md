@@ -686,15 +686,16 @@ ctx.self, #prop::GIFT_PROMISED` in a routine and as a trigger's leading
 
 **Echo** (`gx-core::act::echo`; CR 702.30a, 603.4). A face whose entry
 carries `enter::flags::ECHO` is "echo due" for the seat that gains it: a
-links-pool record (`ECHO_LINK`, value `seat + 1 | ASKED << 4`) is written,
-`ASKED` clear, as the permanent enters (after its counters) and again, with the
-new seat, in the batch of each `ControlChange` (`control::follow`). A trigger
+facts-word entry (D-ARCH1: `ECHO_SEAT` holds `seat + 1`, `ECHO_ASKED` is a
+flag) is written, `ECHO_ASKED` clear, as the permanent enters (after its
+counters) and again, with the new seat, in the batch of each `ControlChange`
+(`control::follow`; it clears `ECHO_ASKED` when set). A trigger
 row's `cond::ECHO` holds while the source is a phased-in battlefield permanent
-of the trigger's controller whose record names that seat and has `ASKED`
-clear. Putting such a trigger on the stack sets `ASKED` in the same batch
+of the trigger's controller whose `ECHO_SEAT` names that seat and has
+`ECHO_ASKED` clear. Putting such a trigger on the stack designates `ECHO_ASKED` in the same batch
 (`control::trigger`), so the question is asked once per gain whether the
 trigger resolves, is countered or never resolves; a departed source writes
-nothing. Nothing clears the record: it is freed with its object (400.7). No
+nothing. Nothing clears the facts: they go with their object (400.7; neither is carried). No
 event kind, opcode or reserve byte; the resolution-time test of 603.4 is the
 existing `GET CONTROLLER` against `ctx.controller`.
 
