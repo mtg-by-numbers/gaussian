@@ -2,16 +2,53 @@
 //! `gx-ir::play::PlayCards` (CR 608.2g, 118.9).
 //!
 //! Lowered: casting one spell from a card set without paying its mana cost
-//! (`action: CastSpell`, `actor: One(AbilityController)`, `cost: Free`,
-//! `count: Exactly(Constant 1)`, `into_exile: false`, `cards` lowered by
-//! [`super::filter::set`]). Any other arrangement refuses by shape.
+//! (`action: CastSpell`, `actor: One(AbilityController)`, terms of `cost: Free`
+//! and `into_exile: false` alone, `count: Exactly(Constant 1)`, `cards`
+//! lowered by [`super::filter::set`] and, when a zone's cards, a hand's). Any
+//! other arrangement refuses by shape.
+//!
+//! Schema 239 folded `PlayWith` into `PlayCards` and the `PlayPermissionWith`
+//! rules into `PlayPermission`: [`plain_terms`] and [`bare`] answer for the
+//! shapes that were the plain operation and the bare rule, so what read those
+//! reads the same cards.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Refusal, args, kind, shape};
+use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
 use gx_ir::effect::Effect;
+use gx_ir::filter::{ObjSet, Zone};
 use gx_ir::play::PlayCards;
+
+/// The `cost` and `into_exile` of a `PlayCards` `a` whose `terms` name
+/// nothing else and that has no `group`: every other term at its default
+/// (null, false or empty). `None` is the operation that was `PlayWith`.
+pub(crate) fn plain_terms(a: &Value) -> Option<(&Value, &Value)> {
+    // Schema 235 has no `terms`: the two are the operation's own members.
+    let Some(terms) = a.get("terms") else {
+        let get = |k: &str| a.get(k).unwrap_or(&Value::Null);
+        return Some((get("cost"), get("into_exile")));
+    };
+    let terms = terms.obj()?;
+    let inert = |v: &Value| {
+        v.is_null() || matches!(v, Value::Bool(false)) || v.arr().is_some_and(<[_]>::is_empty)
+    };
+    let plain = null(a.get("group"))
+        && terms
+            .iter()
+            .all(|(k, v)| k == "cost" || k == "into_exile" || inert(v));
+    let get = |k: &str| terms.iter().find(|(n, _)| n == k).map(|(_, v)| v);
+    plain.then(|| get("cost").zip(get("into_exile")))?
+}
+
+/// Whether the `PlayerRule::PlayPermission` payload `p` carries no terms, no
+/// cast effects and no counter payment: the rule that was the bare
+/// `PlayPermission`.
+pub(crate) fn bare(p: &Value) -> bool {
+    ["terms", "cast_effects", "counter_payment"]
+        .iter()
+        .all(|k| null(p.get(k)))
+}
 
 /// Lowers the arguments of one `Operation::PlayCards` (CR 608.2g, 118.9).
 pub fn effect(a: &Value) -> Result<Effect, Refusal> {
@@ -22,10 +59,13 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     if kind(actor) != Some("One") || kind(args(actor)) != Some("AbilityController") {
         return Err(shape("play cards actor"));
     }
-    if a.get("cost").and_then(Value::str) != Some("Free") {
+    let Some((cost, into_exile)) = plain_terms(a) else {
+        return Err(shape("play cards terms"));
+    };
+    if cost.str() != Some("Free") {
         return Err(shape("play cards cost"));
     }
-    if !matches!(a.get("into_exile"), Some(Value::Bool(false))) {
+    if !matches!(into_exile, Value::Bool(false)) {
         return Err(shape("play cards into exile"));
     }
     let count = a.get("count").unwrap_or(&Value::Null);
@@ -33,6 +73,14 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
         return Err(shape("play cards count"));
     }
     let set = super::filter::set(a.get("cards").unwrap_or(&Value::Null))?;
+    // Of a zone's cards, only a hand's: the one zone this cast is proven on.
+    // Until schema 238 the release wrote a free cast from a graveyard or the
+    // command zone as `PlayWith`, which nothing lowered; they stay refused
+    // until a scenario proves each (the command zone's set names no owner,
+    // CR 903.3).
+    if matches!(&set, ObjSet::Zone { zone, .. } if *zone != Zone::Hand) {
+        return Err(shape("play cards zone"));
+    }
     Ok(Effect::PlayCards(Box::new(PlayCards {
         set,
         free: true,

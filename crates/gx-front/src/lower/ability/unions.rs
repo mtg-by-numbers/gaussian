@@ -227,7 +227,9 @@ pub(super) fn expand(op: &Value) -> Result<Vec<Effect>, Refusal> {
                 sets.into_iter().map(|s| Effect::Move(s, dest)).collect(),
             ))
         }
-        Some("DealDamage") => deal_damage(op, a),
+        // A rider is `super::effect`'s alone (until schema 238 its own
+        // operation, `DealDamageWith`): no union arm carries one.
+        Some("DealDamage") if null(a.get("rider")) => deal_damage(op, a),
         Some("PutCounters") => {
             // A named counter this engine has an id for (CR 122.1, 122.1d) is
             // the M1 counter lane's; `None` keeps the `±1/±1` arm below.
