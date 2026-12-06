@@ -56,6 +56,11 @@ pub const fn counter_id(c: Counter) -> u8 {
         Counter::Wish => 19,
         Counter::Bait => 20,
         Counter::Stash => 21,
+        // `counter::kind` makes only a `Plain` that has an id.
+        Counter::Plain(i) => match gx_ir::effect::plain_counter_id(i) {
+            Some(id) => id,
+            None => ANY,
+        },
     }
 }
 

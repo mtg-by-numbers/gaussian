@@ -1,0 +1,45 @@
+# A counter with no rules meaning of its own (CR 122.1) on a real card
+# (Oracle id 46abaabe-7015-4d82-a5aa-2706b1f51bed: "Remove three spore
+# counters from this creature: Create a 1/1 green Saproling creature token")
+# is removed as an activation cost (CR 122.6, 602.1a): the ability is not offered with two such
+# counters, is offered with three, removes all three as it is activated and
+# makes the token as it resolves. Four seats.
+scenario a-real-plain-counter-is-removed-as-a-cost
+cites 122.6
+source cr-rule 122.6
+seats 4
+format commander
+tag counters oracle activated multiplayer
+def "Spore Sprout" oracle 46abaabe-7015-4d82-a5aa-2706b1f51bed
+
+[setup]
+card p1 battlefield "Spore Sprout" as @short counter spore 2
+card p1 battlefield "Spore Sprout" as @ripe counter spore 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @short 0
+offered activate @ripe 0
+counter @ripe spore 3
+
+[actions]
+p1 activate @ripe
+
+[expect]
+counter @ripe spore 0
+tokens p1 0 creature
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+counter @short spore 2

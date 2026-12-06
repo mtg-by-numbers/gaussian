@@ -90,8 +90,8 @@ fn what_has_no_atom_refuses() {
     let same = lower(k, "SameParity", ZERO).expect_err("an even/odd count has no atom");
     assert!(same.contains("counter comparison"), "{same}");
     assert_eq!(
-        lower(r#"{"Named":"QuestCounter"}"#, "Greater", ZERO),
-        Err("CounterName::QuestCounter".into())
+        lower(r#"{"Named":"ShieldCounter"}"#, "Greater", ZERO),
+        Err("CounterName::ShieldCounter".into())
     );
     assert_eq!(
         lower(r#"{"PowerToughness":[1,0]}"#, "Greater", ZERO),

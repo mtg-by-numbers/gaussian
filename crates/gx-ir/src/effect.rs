@@ -157,6 +157,102 @@ pub enum Counter {
     Stash,
     /// Loyalty (CR 122.1, 306.5b).
     Loyalty,
+    // SB-PLAIN (single-blocker run 11)
+    /// A counter with no rules meaning of its own (CR 122.1), named by its
+    /// index in [`PLAIN_COUNTERS`].
+    Plain(u8),
+}
+
+/// The counter names, without the `Counter` suffix the parser writes, that
+/// have no rules meaning of their own (CR 122.1): a kind with a rule of its
+/// own, a keyword counter (CR 122.1b) or a player's counter is never here. Append only: a
+/// [`Counter::Plain`] is an index into this list, and its counter-pool id is
+/// [`plain_counter_id`].
+pub const PLAIN_COUNTERS: &[&str] = &[
+    "Oil",
+    "Quest",
+    "Spore",
+    "Verse",
+    "Storage",
+    "Depletion",
+    "Ki",
+    "Bounty",
+    "Brick",
+    "Fuse",
+    "Pressure",
+    "Coin",
+    "Doom",
+    "Feather",
+    "Growth",
+    "Hit",
+    "Slime",
+    "Acorn",
+    "Aegis",
+    "Arrowhead",
+    "Blessing",
+    "Bloodstain",
+    "Bribery",
+    "Collection",
+    "Corruption",
+    "Death",
+    "Descent",
+    "Devotion",
+    "Enlightened",
+    "Fate",
+    "Feeding",
+    "Fire",
+    "Foreshadow",
+    "Gem",
+    "Harmony",
+    "Hatchling",
+    "Hoofprint",
+    "Hope",
+    "Impostor",
+    "Infection",
+    "Ingenuity",
+    "Invasion",
+    "Invitation",
+    "Javelin",
+    "Knowledge",
+    "Mining",
+    "Muster",
+    "Necrodermis",
+    "Nest",
+    "Omen",
+    "Petal",
+    "Phyresis",
+    "Plague",
+    "Polyp",
+    "Pupa",
+    "Rally",
+    "Reprieve",
+    "Rev",
+    "Samurai",
+    "Scream",
+    "Shred",
+    "Skewer",
+    "Study",
+    "Supply",
+    "Theft",
+    "Trap",
+    "Unity",
+    "Vitality",
+    "Void",
+    "Winch",
+];
+
+/// The first counter-pool id of a [`Counter::Plain`]: the named kinds below
+/// it are numbered one by one, and the keyword counters start at `0x80`.
+pub const PLAIN_COUNTER_BASE: u8 = 32;
+
+/// The counter-pool id of [`Counter::Plain`]`(i)`, `None` past the room
+/// below the keyword counters (CR 122.1).
+pub const fn plain_counter_id(i: u8) -> Option<u8> {
+    if (i as usize) < PLAIN_COUNTERS.len() && i < 0x80 - PLAIN_COUNTER_BASE {
+        Some(PLAIN_COUNTER_BASE + i)
+    } else {
+        None
+    }
 }
 
 /// What damage is dealt to (CR 120.1).

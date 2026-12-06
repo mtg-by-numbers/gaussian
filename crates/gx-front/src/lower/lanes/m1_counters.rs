@@ -5,9 +5,10 @@
 //!
 //! This lane lowers named counters (CR 122.1): `{"Named":"StunCounter"}` is
 //! `Counter::Stun` (CR 122.1d) and `{"Named":"PageCounter"}` is
-//! `Counter::Page` (a counter with no rules meaning of its own). Every other
-//! name keeps the shared refusal `CounterName::<name>`, and `±1/±1` keeps the
-//! shared arm. It also lowers the two cost parts that move counters on the
+//! `Counter::Page` (a counter with no rules meaning of its own), and every
+//! name in `gx_ir::effect::PLAIN_COUNTERS` is a `Counter::Plain` (its kind is
+//! exempt from the gate through [`HOOKS`]). Every other name keeps the shared
+//! refusal `CounterName::<name>`, and `±1/±1` keeps the shared arm. It also lowers the two cost parts that move counters on the
 //! source (CR 118.3, 602.2b, 122.6): `PutCounters` on the source becomes
 //! [`CostPart::PutCountersOnSource`], and `RemoveCounters` from it keeps
 //! [`Counter`] and an exact constant count.
@@ -55,8 +56,18 @@ pub const KINDS: &[&str] = &[
 pub const HOOKS: Hooks = Hooks {
     effect: Some(effect),
     cost_part: Some(cost_part),
+    exempt: Some(plain_name),
     ..Hooks::NONE
 };
+
+/// Whether kind `k` is the name of a counter with no rules meaning of its
+/// own (CR 122.1; `gx_ir::effect::PLAIN_COUNTERS`), which
+/// [`crate::lower::counter::kind`] lowers to `Counter::Plain` wherever a
+/// counter kind is read.
+fn plain_name(_: &Value, k: &str) -> bool {
+    k.strip_prefix("CounterName::")
+        .is_some_and(|n| crate::lower::counter::plain(n).is_some())
+}
 
 /// A `PutCounters` operation whose one placement names a counter this lane
 /// has an id for; `None` for every other operation and for `±1/±1`, which the
@@ -86,7 +97,8 @@ fn effect(op: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
             | Counter::Bait
             | Counter::Stash
             | Counter::Charge
-            | Counter::Loyalty),
+            | Counter::Loyalty
+            | Counter::Plain(_)),
         ) => c,
         Ok(_) => return None,
         Err(e) => return Some(Err(e)),

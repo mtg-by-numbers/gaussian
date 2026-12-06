@@ -163,3 +163,19 @@ fn the_m1p_named_counter_ids_are_distinct() {
         seen.push(id);
     }
 }
+
+/// CR 122.1: each counter with no rules meaning of its own has its own id,
+/// above every named kind and below the keyword counters.
+#[test]
+fn the_plain_counter_ids_are_distinct() {
+    use gx_ir::effect::{Counter, PLAIN_COUNTERS};
+    let mut seen: Vec<u8> = (1..=31).collect();
+    for i in 0..u8::try_from(PLAIN_COUNTERS.len()).expect("list fits u8") {
+        let id = ids::of(Counter::Plain(i)).expect("every listed kind has an id");
+        assert!(id < 0x80, "{i}: id {id} is a keyword counter's");
+        assert!(!seen.contains(&id), "{i} reuses id {id}");
+        seen.push(id);
+    }
+    let past = u8::try_from(PLAIN_COUNTERS.len()).expect("list fits u8");
+    assert!(ids::of(Counter::Plain(past)).is_err());
+}
