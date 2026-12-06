@@ -438,6 +438,16 @@ fn target_filter_and_count_exclude_attached_host_only_while_attached() {
 #[test]
 fn intervening_if_cond_attached_checks_live_host() {
     let (mut g, mut d, mut scratch, host, _, attach) = setup_battlefield();
+    // The three draws below each take a card (CR 121.4: an empty library
+    // draws none, and nothing triggers).
+    for slot in 10..13u16 {
+        let mut r = g.regions();
+        r.slots[usize::from(slot)].set_owner(0);
+        r.slots[usize::from(slot)].incarnation = 1;
+        r.parts()
+            .move_slot(slot, zone::NONE, zone::library(0), Pos::Top)
+            .unwrap();
+    }
     let mut tapped_f = Filter::ANY;
     let bit = 1u128 << (sig::STATUS + gx_prog::filter::status::TAPPED);
     tapped_f.clauses[0] = Clause {

@@ -115,6 +115,8 @@ pub(crate) struct BeforeRow {
     /// The facts word, low then high.
     lo: u32,
     hi: u32,
+    /// A `Draw` row that names no card: the library was empty (CR 121.4).
+    pub(crate) no_card: bool,
 }
 
 impl BeforeRow {
@@ -122,6 +124,7 @@ impl BeforeRow {
         meta: 0,
         lo: 0,
         hi: 0,
+        no_card: false,
     };
 
     const fn of(zone: u8, owner: u8, kicks: u16, facts: u64) -> Self {
@@ -129,6 +132,7 @@ impl BeforeRow {
             meta: (zone ^ zone::NONE) as u32 | (owner as u32) << 8 | (kicks as u32) << 16,
             lo: facts as u32,
             hi: (facts >> 32) as u32,
+            no_card: false,
         }
     }
 

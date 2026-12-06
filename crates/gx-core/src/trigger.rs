@@ -227,6 +227,8 @@ fn event_seat<G: Source + ?Sized>(g: &G, ev: &Event) -> u8 {
 struct Seen<'a> {
     ev: &'a Event,
     subject: u32,
+    /// A `Draw` row that drew no card (CR 121.4).
+    no_card: bool,
 }
 
 /// Whether delayed entry `e`'s event names the object its record follows,
@@ -339,6 +341,7 @@ fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         let at = Seen {
             ev,
             subject: subject_of(g, ev, back),
+            no_card: out.before().get(ri).is_some_and(|b| b.no_card),
         };
         for i in bits(&c) {
             let e = idx.entry(i);
@@ -388,6 +391,11 @@ fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         && e.qualifier != 0
         && ev.c() + 1 != u32::from(e.qualifier)
     {
+        return EntryMatch::None;
+    }
+    // CR 121.4: a draw from an empty library draws no card, so
+    // nothing triggers; the row itself stays for 704.5b and draw replacements.
+    if at.no_card {
         return EntryMatch::None;
     }
     // CR 122.1a: a counters row's qualifier is the counter kind it hears
@@ -454,8 +462,12 @@ where
     let mut any_kicks = false;
     let mut any_facts = false;
     let mut any_attached = false;
-    for (b, ev) in out.before_for(rows.len()).iter_mut().zip(rows) {
-        let (row, att) = crate::act::lki::BeforeRow::capture(g, ev);
+    for (i, (b, ev)) in out.before_for(rows.len()).iter_mut().zip(rows).enumerate() {
+        let (mut row, att) = crate::act::lki::BeforeRow::capture(g, ev);
+        // CR 121.4: a draw from an empty library draws no card, so nothing
+        // triggers on it; `a` is only the proposal here, the library says.
+        row.no_card =
+            kind_of(ev.kind) == Some(K::Draw) && crate::act::resolved(g, rows, i, batch).a == 0;
         *b = row;
         any_kicks |= row.kicks() != 0;
         any_facts |= row.facts() != 0;

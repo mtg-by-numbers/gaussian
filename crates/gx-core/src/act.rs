@@ -375,7 +375,12 @@ where
 /// `Draw` row is the k-th draw of its seat in the batch, so it names the
 /// k-th card from the library's top as the batch found it; draws an
 /// "instead" added come in order (CR 121.2). Other rows are as proposed.
-fn resolved<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], i: usize, batch: u16) -> Event {
+pub(crate) fn resolved<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &[Event],
+    i: usize,
+    batch: u16,
+) -> Event {
     let ev = rows.get(i).copied().unwrap_or(Event::ZERO);
     let mut row = Event { batch, ..ev };
     if kind_of(ev.kind) == Some(K::Draw) {
