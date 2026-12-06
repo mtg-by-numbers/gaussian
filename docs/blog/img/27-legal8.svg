@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="t27b" viewBox="0 0 720 302" width="720" height="302" role="img" aria-label="The legal@8 bench row, Callgrind instructions a unit, merge by merge. 2,300 at 448e20c08; 2,359 after #2462; 2,419 after #2469; 2,421 after #2431; 2,447 after #2481. Then #2535 took it to 2,091 and #2547 to 2,007, below the 2,300 it started from."><title>A bench regression paid back, merge by merge</title><style>.t27b text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.t27b .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.t27b .b{font-weight:600;font-size:13px}.t27b .s{font-weight:600}.t27b .wt{fill:#fff;font-size:12px;font-weight:700}.t27b .v{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px}.t27b .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.t27b .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.t27b .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.t27b .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.t27b .no{fill:color-mix(in srgb,#c9432c 8%,var(--svg-bg,#ffffff));stroke:#c9432c;stroke-width:1.2}.t27b .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.t27b .ah{fill:var(--svg-muted,#5d6570)}.t27b .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.t27b .ar{fill:#c9432c}.t27b .tr{fill:#c9432c;font-size:11px}.t27b .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.t27b .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.t27b .grid{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.t27b .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.t27b .c1{fill:#2f6fd6}.t27b .c2{fill:#1f8a4c}.t27b .c3{fill:#b07d00}.t27b .c4{fill:#c9432c}.t27b .c5{fill:var(--svg-muted,#5d6570)}.t27b .k1{stroke:#2f6fd6;stroke-width:2.4;fill:none}.t27b .k2{stroke:#1f8a4c;stroke-width:2.4;fill:none}.t27b .k3{stroke:#b07d00;stroke-width:2.4;fill:none;stroke-dasharray:5 3}.t27b .k4{stroke:#c9432c;stroke-width:2.4;fill:none}.t27b .step{stroke:var(--svg-fg,#1c2128);stroke-width:1.8;fill:none}.t27b .g{fill:var(--svg-muted,#5d6570)}.t27b .a{fill:var(--svg-accent,#0b6e69)}.t27b .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.t27b .bf{fill:var(--svg-bg,#ffffff);stroke:var(--svg-muted,#5d6570);stroke-width:1.6}@media (prefers-color-scheme: dark){.t27b text{fill:#dde2e7}.t27b .mu{fill:#9aa3ad}.t27b .st{fill:#1c2126;stroke:#353c43}.t27b .ok{fill:#15302e;stroke:#5ec4bc}.t27b .lv{fill:#33280f}.t27b .q{fill:#33280f}.t27b .no{fill:#3a1d18}.t27b .ln{stroke:#9aa3ad}.t27b .ah{fill:#9aa3ad}.t27b .axis{stroke:#353c43}.t27b .sep{stroke:#353c43}.t27b .grid{stroke:#2a3036}.t27b .null{stroke:#9aa3ad}.t27b .step{stroke:#dde2e7}.t27b .c5{fill:#9aa3ad}.t27b .g{fill:#9aa3ad}.t27b .a{fill:#5ec4bc}.t27b .gl{fill:#3a424a}.t27b .wt{fill:#fff}.t27b .bf{fill:#15191d;stroke:#9aa3ad}}</style>
+<defs><marker id="t27b-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="t27b-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="0" y="18">legal@8, one legal listing at eight seats, merge by merge</text>
+<text class="mu" x="720" y="18" text-anchor="end">Callgrind instructions a unit</text>
+<line class="grid" x1="66" y1="198.5" x2="670" y2="198.5"/>
+<text class="mu" x="60" y="202.545" text-anchor="end">2,000</text>
+<line class="grid" x1="66" y1="167.6" x2="670" y2="167.6"/>
+<text class="mu" x="60" y="171.636" text-anchor="end">2,100</text>
+<line class="grid" x1="66" y1="136.7" x2="670" y2="136.7"/>
+<text class="mu" x="60" y="140.727" text-anchor="end">2,200</text>
+<line class="grid" x1="66" y1="105.8" x2="670" y2="105.8"/>
+<text class="mu" x="60" y="109.818" text-anchor="end">2,300</text>
+<line class="grid" x1="66" y1="74.9" x2="670" y2="74.9"/>
+<text class="mu" x="60" y="78.9091" text-anchor="end">2,400</text>
+<line class="grid" x1="66" y1="44.0" x2="670" y2="44.0"/>
+<text class="mu" x="60" y="48" text-anchor="end">2,500</text>
+<path class="null" d="M66 105.8 H670"/>
+<path class="step" d="M76.0 105.8H173.3V87.6H270.7V69.0H368.0V68.4H465.3V60.4H562.7V170.4H660.0V196.4"/>
+<circle class="g" cx="76.0" cy="105.8" r="6"/>
+<text class="v" x="76" y="93.8182" text-anchor="middle">2,300</text>
+<text class="s" x="76" y="236" text-anchor="middle">448e20c08</text>
+<text class="mu" x="76" y="250" text-anchor="middle">before</text>
+<circle class="c4" cx="173.3" cy="87.6" r="6"/>
+<text class="v" x="173.3" y="75.5818" text-anchor="middle">2,359</text>
+<text class="s" x="173.3" y="236" text-anchor="middle">#2462</text>
+<text class="mu" x="173.3" y="250" text-anchor="middle">cost choice</text>
+<circle class="c4" cx="270.7" cy="69.0" r="6"/>
+<text class="v" x="270.7" y="57.0364" text-anchor="middle">2,419</text>
+<text class="s" x="270.7" y="236" text-anchor="middle">#2469</text>
+<text class="mu" x="270.7" y="250" text-anchor="middle">alternative cost</text>
+<circle class="c4" cx="368.0" cy="68.4" r="6"/>
+<text class="v" x="368" y="56.4182" text-anchor="middle">2,421</text>
+<text class="s" x="368" y="236" text-anchor="middle">#2431</text>
+<text class="mu" x="368" y="250" text-anchor="middle">a mode rule</text>
+<circle class="c4" cx="465.3" cy="60.4" r="6"/>
+<text class="v" x="465.3" y="48.3818" text-anchor="middle">2,447</text>
+<text class="s" x="465.3" y="236" text-anchor="middle">#2481</text>
+<text class="mu" x="465.3" y="250" text-anchor="middle">flash surcharge</text>
+<circle class="a" cx="562.7" cy="170.4" r="6"/>
+<text class="v" x="562.7" y="190.418" text-anchor="middle">2,091</text>
+<text class="s" x="562.7" y="236" text-anchor="middle">#2535</text>
+<text class="mu" x="562.7" y="250" text-anchor="middle">second copy</text>
+<circle class="a" cx="660.0" cy="196.4" r="6"/>
+<text class="v" x="660" y="216.382" text-anchor="middle">2,007</text>
+<text class="s" x="660" y="236" text-anchor="middle">#2547</text>
+<text class="mu" x="660" y="250" text-anchor="middle">casting flag</text>
+<circle class="c4" cx="6" cy="272" r="5"/>
+<text class="mu" x="16" y="276">a rule change that added code the bench program never runs</text>
+<circle class="a" cx="380" cy="272" r="5"/>
+<text class="mu" x="390" y="276">a perf pass, each against its own base</text>
+<text class="mu" x="0" y="294">Dashed: 2,300, the row before the casting merges. The two passes' bases read 2,091 and 2,092 on this row.</text>
+</svg>
