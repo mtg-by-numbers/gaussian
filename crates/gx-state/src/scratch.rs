@@ -14,7 +14,7 @@ use crate::store::{Dims, Layout};
 pub type Scratch<const N: usize, const S: usize> = <Dims<N, S> as Layout>::Scratch;
 
 /// Staged rows a replacement batch holds in phase 1 (`gx-core::replace::MAX_ROWS`, 07).
-pub const REPL_ROWS: usize = 184;
+pub const REPL_ROWS: usize = 384;
 
 /// Words in one replacement applied set (`gx-view::repl_index::MAX_E / 64`, 07).
 pub const REPL_SET_WORDS: usize = 5;
@@ -78,9 +78,9 @@ macro_rules! scratch {
                 pub matches: [[u16; 4]; S / 4],
                 /// Hall-test zeta tables: four attribute bins and demand (05): 5 x 64 x 2 B.
                 pub zeta: [[u16; 64]; 5],
-                /// Replacement batch rows and their applied sets (07): 16 B + 40 B x 184 = 10,304 B.
+                /// Replacement batch rows and their applied sets (07): 16 B + 40 B x 384 = 21,504 B.
                 pub repl_ev: [Event; REPL_ROWS],
-                /// Replacement batch applied sets (07): 40 B x 184 = 7,360 B.
+                /// Replacement batch applied sets (07): 40 B x 384 = 15,360 B.
                 pub repl_applied: [[u64; REPL_SET_WORDS]; REPL_ROWS],
             }
 
