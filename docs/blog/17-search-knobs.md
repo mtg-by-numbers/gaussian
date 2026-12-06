@@ -6,10 +6,15 @@ measurement behind it (or the lack of one), what is built but off, what is only
 designed, and what was looked at and dropped. For how the search works, read the
 [primer](13-search-primer.md) first; for the memory and payment plans, [page 15](15-search-memory-and-payment.md).
 
-![Each search knob sits at the step it changes; most are off by default or only designed.](img/17-knob-loop.svg)
+<figure class="strip"><ol>
+<li><b>1 Root</b><span>skip_pass (planned)</span></li>
+<li><b>2 World</b><span>held worlds (off); derive (planned)</span></li>
+<li class="hi"><b>3 Select</b><span>widening (off); position cache (off); opponent cap (planned)</span></li>
+<li><b>4 Walk</b><span>pay plans (planned)</span></li>
+<li><b>5 Leaf</b><span>leaf_settle (none)</span></li>
+</ol><figcaption>Every step of one simulation has a knob that is off or only designed; the rest run by default.</figcaption></figure>
 
-Filled dots are what a default search runs. Hollow dots are built and off. Dotted dots
-are designs that are not on main.
+The knobs shown are the ones that are not running on main. The full card of every knob, with its value, is in the fold at the end of the page.
 
 <div class="stats cols3"><a class="stat" href="#1-the-budget-fewer-simulations-for-the-same-answer"><span class="stat-q">Default budget</span><span class="stat-v">100</span><span class="stat-u">simulations per searched decision</span><span class="stat-c">read in code at 4a4f0f51b</span></a><a class="stat" href="#1-the-budget-fewer-simulations-for-the-same-answer"><span class="stat-q">Simulations the gap stop skips</span><span class="stat-v">41%</span><span class="stat-u">at 100 simulations, same choice</span><span class="stat-c">measured at acaf4d4fa</span></a><a class="stat" href="#2-the-cost-of-a-world-redeal-held-worlds-and-the-derive"><span class="stat-q">First derive after a redeal</span><span class="stat-v">30%</span><span class="stat-u">of a searched decision, the largest single cost</span><span class="stat-c">measured at acaf4d4fa</span></a><a class="stat" href="#4-a-position-cache-that-is-built-and-off"><span class="stat-q">Position-cache hit rate</span><span class="stat-v">3.3%</span><span class="stat-u">mean of ten roots at 400 simulations</span><span class="stat-c">measured at 4a4f0f51b</span></a><a class="stat" href="#6-payment-plans-counted-built-off"><span class="stat-q">Casts with 2+ payment plans</span><span class="stat-v">28%</span><span class="stat-u">of 50; the engine's plan was never the worse one</span><span class="stat-c">measured at 4a4f0f51b</span></a><a class="stat" href="#7-does-any-of-it-win"><span class="stat-q">Win share, tree at 100</span><span class="stat-v">0.019</span><span class="stat-u">against three heuristic seats; null 0.25</span><span class="stat-c">measured at 4a4f0f51b</span></a></div>
 

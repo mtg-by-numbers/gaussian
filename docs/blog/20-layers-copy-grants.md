@@ -7,7 +7,13 @@ how main computes them: the layer walk, timestamps and dependencies, copy effect
 in layer 1, abilities that do not belong to the card, and effects that last "until
 end of turn". Each part ends with what is designed but not on main.
 
-![Every object passes through the layers in order; layer 3 and player effects are not built yet.](img/20-layers.svg)
+<figure class="strip"><ol>
+<li><b>Face</b><span>layer 0: name, cost, types, P/T</span></li>
+<li><b>Copy</b><span>1a copiable values; 1b is the profile</span></li>
+<li><b>Control</b><span>layer 2 (text, layer 3, is not built)</span></li>
+<li class="hi"><b>Types to abilities</b><span>layers 4, 5 and 6</span></li>
+<li><b>P/T, then rules</b><span>7a to 7d, then rules effects</span></li>
+</ol><figcaption>Every object passes through the layers in order; layer 3 and player effects are not built yet.</figcaption></figure>
 
 The engine keeps one 48-byte entry per object slot and re-walks only the objects
 whose inputs changed. The walk runs the layers in order, layer by layer across all
@@ -33,7 +39,23 @@ already are the profile (708.2), and a copy of it keeps the profile (708.10). **
 built:** layer 3 (text-changing words) and player effects (613.10); a game with an
 effect in either stops with a "not built" error instead of a wrong answer.
 
-![Six effects and a counter turn a 1/1 flyer into a 2/3 with haste; losing all abilities drops the earlier grant.](img/20-worked.svg)
+Six effects and a counter turn a 1/1 flyer into a 2/3 with haste; losing all abilities drops the earlier grant.
+
+<details>
+<summary>Full numbers: the worked example, layer by layer</summary>
+
+| Layer | What applies | The object after it |
+|---|---|---|
+| 0 | the printed face | 1/1, flying |
+| 1a | copy effect (ts 1) | 3/3, vigilance, a trigger (flying is replaced) |
+| 6 | grant (ts 2): a trigger | 3/3, vigilance, own trigger, granted trigger |
+| 6 | loses all abilities (ts 3) | 3/3, no abilities (grant dropped, 113.10b) |
+| 6 | gains haste (ts 4) | 3/3, haste only (later than the loss, 113.10c) |
+| 7b | set base P/T 0/1 (ts 5) | 0/1, haste |
+| 7c | other creatures +1/+1 (ts 0) | 1/2, haste |
+| 7c | one +1/+1 counter | 2/3, haste |
+
+</details>
 
 The example uses a 1/1 flyer and six effects. The copy replaces its printed values,
 so the flying is gone. The "loses all abilities" effect removes everything before it,
@@ -80,8 +102,6 @@ the full graph covers them.
 A copy effect (CR 707.2, 613.2a) makes an object's copiable values those of another
 object as that effect began; later changes to the original do not reach it.
 
-![A copy takes the source's values after layer 1, so later changes to the source never reach it.](img/20-copy.svg)
-
 - **What is copied.** The source's value after layer 1: name, cost, types, colours,
   keywords, power, toughness, and which face's abilities it has. Not copied: the zone,
   controller, counters, status or anything layers 2-7 added. A copy of a copy copies
@@ -112,8 +132,6 @@ Meld, merge, unlock and day or night are refused events (CR 701.37, 731, 709.5, 
 An effect can give an object an ability that is not on its card (CR 113.10): "enchanted
 creature has 'whenever this attacks, ...'". The object that has it is its source
 (113.10b); layer 6 adds and removes it in timestamp order (613.1f).
-
-![A granted trigger is a layer-6 part naming a routine; the trigger index lists it under the object that has it.](img/20-grants.svg)
 
 - **Attach.** A layer-6 part carries the routine id of the granted trigger. Applying it
   to a member records `(slot, routine)` in a per-walk table, in walk order.
@@ -147,8 +165,6 @@ one keyword on an object still count once.
 A spell that says "until end of turn" creates a continuous effect that is not tied to a
 permanent (CR 611.2). Its affected set can be fixed when it resolves (611.2c), and the
 numbers it uses are fixed too (611.2d).
-
-![A resolving effect writes one 28-byte record, and the engine ends it at the point of the turn the record names.](img/20-floating.svg)
 
 - **Record.** The store holds a 28-byte record per live resolution effect: source,
   timestamp, scope (one object or a locked set), the first of its layer parts, a

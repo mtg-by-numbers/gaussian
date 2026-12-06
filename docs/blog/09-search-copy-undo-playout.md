@@ -77,8 +77,6 @@ gaussian's fork copies two buffers: the store (129,728 B at four seats) and `der
 
 ![Copying a mid-game state: dirac's flat state is cheapest, gorge's pointer graph dearest, gaussian between.](img/09-copy.svg)
 
-![A gaussian copy holds more bytes than dirac's flat state and far fewer than gorge allocates.](img/09-bytes.svg)
-
 | Engine | What is copied | Callgrind `Ir` | Hardware counter | Allocations |
 |---|---|---:|---:|---:|
 | gaussian | live bytes of store + `derived` (234,744 B whole) | 52,332 | 7,254 | 0 |
@@ -168,8 +166,6 @@ By Callgrind, mark is cheaper up to about D = 11, fork beyond (linear between th
 
 ![Under Callgrind, an undo mark is cheaper for short rollouts and a fork for long ones.](img/09-depth.svg)
 
-![Under the hardware counter, a fork is cheaper than an undo mark at every measured depth.](img/09-depth-perf.svg)
-
 <!-- gen:wins -->
 <details>
 <summary>Full table: which wins, 6 rows</summary>
@@ -247,8 +243,6 @@ Decision elision means an engine does not pose a decision with only one option; 
 
 A "decision" also means different things per engine:
 <!-- /gen:elision -->
-
-![The same game poses different numbers of decisions on each engine, because each splits payment, attacks and land plays its own way.](img/09-decisions.svg)
 
 | Engine | Mana payment | Attackers | Land play |
 |---|---|---|---|
@@ -344,8 +338,6 @@ The search is 99.5% of gaussian's game at this budget; the game itself is the re
 
 </details>
 <!-- /gen:stands -->
-
-![To try one move and come back, gaussian's undo mark is the cheapest; a gorge copy costs the most.](img/09-try.svg)
 
 ### To be measured
 
