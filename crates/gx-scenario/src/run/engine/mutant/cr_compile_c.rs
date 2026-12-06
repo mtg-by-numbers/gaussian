@@ -77,6 +77,10 @@ group! {
     /// The bestowed face keeps the card's types: the bestowed Aura spell and
     /// permanent stay creatures (wrong, CR 702.103b).
     BestowedFaceStaysCreature,
+    /// "That creature's toughness" after a sacrifice is read after the move,
+    /// of a creature no longer on the battlefield, not as it last existed
+    /// there (wrong, CR 608.2h).
+    SacrificedReadAfterMove,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -203,6 +207,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.103b"],
         &["a-real-bestow-card-cast-bestowed-is-an-aura-spell-that-enchants-a-creature"],
     ),
+    (
+        M::SacrificedReadAfterMove,
+        &["608.2h"],
+        &["a-real-spell-gains-the-sacrificed-creatures-toughness"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -229,6 +238,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TargetPlayerRelationDropped, "gx-compile::routine::guards"),
     (M::BestowLowersAsNormal, "gx-front::lower::mech::kw3::bestow"),
     (M::BestowedFaceStaysCreature, "gx-compile::bestow"),
+    (M::SacrificedReadAfterMove, "gx-compile::routine::sacrifice"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -257,5 +267,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::TargetPlayerRelationDropped => "target-player-relation-dropped",
         M::BestowLowersAsNormal => "bestow-lowers-as-normal",
         M::BestowedFaceStaysCreature => "bestowed-face-stays-creature",
+        M::SacrificedReadAfterMove => "sacrificed-read-after-move",
     }
 }

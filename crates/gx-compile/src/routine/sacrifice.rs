@@ -13,9 +13,10 @@
 //! | `Sacrifice { players: One(ControllerOf(Source)), set: One(Source), one: false }` ("its controller sacrifices it", CR 702.74a) | as the row above with the test reading the source's own controller, so it is sacrificed under whoever controls it now | 701.21a, 702.74a |
 //!
 //! | `Count(Moved(i))` after effect `i`'s choice sacrifice | `COUNT_SET rD, sN, #0` over the register the sacrifice's `MOVE_SET` filled | 608.2c, 400.7j |
+//! | `Sum(p, Moved(i))` after effect `i`, one player's sacrifice of one ("that creature's toughness") | between its `CHOOSE_OBJ` and `MOVE_SET`: `LOAD rA, #0`; `FOR_EACH_IN rO, sN, #end`; `GET rA, rO, #p`; `NEXT` (at most one member); the read is `rA`, the creature as it last existed on the battlefield | 608.2c, 608.2h |
 //! | `Destroy(set)` effect `i` that a later `Count(Moved(i))` reads | `SET_OP sN, sN, #0`; `FOR_EACH_OBJ r, #f, #end`; `SET_ADD sN, r, #0`; `NEXT`; `MOVE_SET sN, #3, #1` (indestructible members are spared, a member a replacement sent elsewhere is dropped); every other `Destroy` keeps its batch loop | 701.8a, 614.1a |
 //!
-//! `Moved` anywhere but a count, a count of a move that left no set register (a
+//! `Moved` anywhere but a count or that property read, a count of a move that left no set register (a
 //! sacrifice of every permanent, a move in a nested body, an unrecorded index), one
 //! whose register a later line names, and a destroy of anything but a zone set refuse
 //! `compile:this way set`: limitations of this compile, not rules.
@@ -39,7 +40,8 @@
 use super::{Compiled, Text, each_obj, filter_ref_regs, player, targets};
 use crate::filter::Refusal;
 use gx_ir::effect::{Body, Destination, Effect};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
+use gx_prog::filter::prop;
 
 /// Conjoins `Filter::Controller(Relation::Opponent)` into `f`, flattening
 /// when `f` is already `Filter::AllOf` (CR 102.3, 109.5).
@@ -189,8 +191,17 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         PlayerSet::Opponents(_) => return Err("engine:sacrifice players".into()),
     };
     t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, {seat}"));
+    let one = count == 1 && matches!(players, PlayerSet::One(_));
+    // Scenario mutant: the read after the move, of a creature no longer there.
+    let late = crate::toggle::on("sacrificed-read-after-move");
+    if one && !late {
+        capture(set_reg, t)?;
+    }
     t.lines.push(format!("MOVE_SET s{set_reg}, #3, #2"));
     record_this_way(t);
+    if one && late {
+        capture(set_reg, t)?;
+    }
     Ok(())
 }
 
@@ -291,6 +302,10 @@ pub(super) struct ThisWay {
     pub(super) returns: u8,
     /// Bit `k` set: `until::exile` compiled effect `k` with its return.
     pub(super) returned: u8,
+    /// Each `(k, p)` a later `Sum(p, Moved(k))` reads ([`prop_reads`]).
+    props: Vec<(usize, Prop)>,
+    /// Each captured read: (effect index, property, the register holding it).
+    captured: Vec<(usize, Prop, u8)>,
 }
 
 impl ThisWay {
@@ -299,6 +314,7 @@ impl ThisWay {
         ThisWay {
             reads: targets::this_way_mask(b),
             returns: super::until::mask(b),
+            props: prop_reads(b),
             ..ThisWay::default()
         }
     }
@@ -371,6 +387,88 @@ pub(super) fn count_this_way(k: u8, t: &mut Text<'_>) -> Result<String, Refusal>
     let d = t.reg()?;
     t.lines.push(format!("COUNT_SET r{d}, s{reg}, #0"));
     Ok(format!("r{d}"))
+}
+
+/// Each `(k, p)` the body reads as `Sum(p, Moved(k))`: "that creature's
+/// toughness" after the sacrifice at effect `k` (CR 608.2h). Read from the
+/// effects' debug text so every effect kind is covered without a walker of
+/// its own: a read this misses finds no capture and refuses at the read
+/// ([`moved_prop`]), and one it finds in a nested body only costs ops.
+fn prop_reads(b: &Body) -> Vec<(usize, Prop)> {
+    let text = format!("{:?}", b.effects);
+    let mut out = Vec::new();
+    for k in 0..8usize {
+        for (p, name) in [
+            (Prop::Power, "Power"),
+            (Prop::Toughness, "Toughness"),
+            (Prop::ManaValue, "ManaValue"),
+        ] {
+            if text.contains(&format!("Sum({name}, Moved({k}))")) {
+                out.push((k, p));
+            }
+        }
+    }
+    out
+}
+
+/// The prop code of `p` (`GET`'s operand).
+fn prop_code(p: Prop) -> u8 {
+    match p {
+        Prop::Power => prop::POWER,
+        Prop::Toughness => prop::TOUGHNESS,
+        Prop::ManaValue => prop::MANA_VALUE,
+    }
+}
+
+/// Reads each property a later instruction reads of the objects chosen into
+/// set register `s`, before they move: the sum over its members as they last
+/// existed on the battlefield (CR 608.2h).
+fn capture(s: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let at = t.this_way.at;
+    let wanted: Vec<Prop> = t
+        .this_way
+        .props
+        .iter()
+        .filter(|(k, _)| *k == at)
+        .map(|(_, p)| *p)
+        .collect();
+    if wanted.is_empty() {
+        return Ok(());
+    }
+    // One loop register, and one register per property read. The set holds at
+    // most one member (one player, one pick), so the read is a plain `GET`
+    // with no sum; an empty set leaves 0.
+    let o = t.reg()?;
+    let regs = wanted
+        .iter()
+        .map(|_| t.reg())
+        .collect::<Result<Vec<u8>, Refusal>>()?;
+    for &d in &regs {
+        t.lines.push(format!("LOAD r{d}, #0"));
+    }
+    let head = t.pc();
+    t.lines.push(String::new());
+    for (p, d) in wanted.iter().zip(&regs) {
+        t.lines.push(format!("GET r{d}, r{o}, #{}", prop_code(*p)));
+        t.this_way.captured.push((at, *p, *d));
+    }
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{o}, s{s}, #{end}");
+    }
+    Ok(())
+}
+
+/// `Sum(p, Moved(k))`: the register effect `k`'s sacrifice read `p` into
+/// before the move ([`capture`]); `compile:this way set` when it read none.
+pub(super) fn moved_prop(k: u8, p: Prop, t: &Text<'_>) -> Result<String, Refusal> {
+    t.this_way
+        .captured
+        .iter()
+        .find(|c| c.0 == usize::from(k) && c.1 == p)
+        .map(|c| format!("r{}", c.2))
+        .ok_or_else(|| THIS_WAY.into())
 }
 
 /// The op for one object's regeneration shield, for the turn (CR 701.19a, 514.2).

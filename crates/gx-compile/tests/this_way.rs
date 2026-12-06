@@ -9,8 +9,9 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::{self, assemble_text};
+use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, Counter, Effect};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::keyword::Keyword;
 use gx_ir::tokens::{CreateTokens, TokenFace};
 use gx_ir::value::Value;
@@ -152,4 +153,79 @@ fn a_set_a_later_line_names_refuses() {
     };
     let got = compile(vec![sacrifice(), tokens(Value::Fixed(1)), made]);
     assert_eq!(got.expect_err("refuses"), "compile:this way set");
+}
+
+/// "Sacrifice a creature" by one player (`who`), one pick.
+fn sacrifice_by(who: PlayerSet) -> Effect {
+    Effect::Sacrifice {
+        players: who,
+        set: creatures(Filter::Type(CardType::Creature)),
+        one: true,
+    }
+}
+
+/// "You gain life equal to that creature's `p`".
+fn gain_equal(p: Prop, k: u8) -> Effect {
+    Effect::GainLife(
+        PlayerSet::One(PlayerRef::You),
+        Value::Expr(Box::new(Expr::Sum(p, ObjSet::Moved(k)))),
+    )
+}
+
+/// CR 608.2h: "sacrifice a creature. You gain life equal to that creature's
+/// toughness" reads the toughness between the choice and the move, so the
+/// sacrificed creature is read as it last existed on the battlefield.
+#[test]
+fn that_creatures_toughness_is_read_before_the_move() {
+    let got = compile(vec![
+        sacrifice_by(PlayerSet::One(PlayerRef::You)),
+        gain_equal(Prop::Toughness, 0),
+    ])
+    .expect("compiles");
+    let kinds: Vec<u8> = got.ops.iter().map(|o| o.opcode).collect();
+    let choose = assemble_text("CHOOSE_OBJ r0, #0, ctx.controller").expect("assembles")[0].opcode;
+    let want = assemble_text(
+        "LOAD r1, #0\nFOR_EACH_IN r0, s0, #5\nGET r1, r0, #2\nNEXT #2\nMOVE_SET s0, #3, #2",
+    )
+    .expect("assembles");
+    let at = kinds
+        .iter()
+        .position(|&k| k == choose)
+        .expect("a CHOOSE_OBJ");
+    assert_eq!(
+        format!("{:?}", &got.ops[at + 1..at + 6]),
+        format!("{:?}", &want[..5]),
+        "{}",
+        text(&got)
+    );
+}
+
+/// The capture is made only for the property read; a body that only counts
+/// the set keeps its ops.
+#[test]
+fn a_count_alone_takes_no_capture() {
+    let got = compile(vec![
+        sacrifice_by(PlayerSet::One(PlayerRef::You)),
+        tokens(moved(0)),
+    ])
+    .expect("compiles");
+    let each_in = assemble_text("FOR_EACH_IN r2, s0, #6").expect("assembles")[0].opcode;
+    assert!(
+        got.ops.iter().all(|o| o.opcode != each_in),
+        "{}",
+        text(&got)
+    );
+}
+
+/// Several choosers make several members, which "that creature" does not
+/// name: the read refuses, as does a read of what no sacrifice moved.
+#[test]
+fn a_property_of_several_or_no_sacrifices_refuses() {
+    for e in [
+        compile(vec![sacrifice(), gain_equal(Prop::Power, 0)]),
+        compile(vec![destroy(), gain_equal(Prop::Power, 0)]),
+        compile(vec![gain_equal(Prop::Power, 0)]),
+    ] {
+        assert_eq!(e.expect_err("refuses"), "compile:this way set");
+    }
 }
