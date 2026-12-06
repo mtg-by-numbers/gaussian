@@ -65,6 +65,11 @@ pub mod lki_spill_kind {
     /// `items` the word's four little-endian u16 words (`Lki.chars_copy`
     /// names the entry through its `spill` field, `id + 1`).
     pub const FACTS: u8 = 0;
+    /// Counter cells of an object that left with counters (CR 122.2, 608.2h):
+    /// `count` cells (at most 3) in `items`, each a `kind 8 | n 24` word of the
+    /// slot's own form, low u16 first. Chained after a `FACTS` entry; kind 1
+    /// belongs to the derived pool's `GRANTED_TRIGGER`.
+    pub const COUNTERS: u8 = 2;
 }
 
 /// Kinds of the derived `chars` spill pool (`layouts/06-ch-spill.toml`, 06

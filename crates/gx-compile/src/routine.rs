@@ -60,7 +60,7 @@ mod each_obj;
 mod fight;
 mod flow;
 mod follow;
-pub use follow::{became_in, counters_lki};
+pub use follow::{became_in, counters_lki, source_counters};
 mod hidden;
 mod library;
 pub(crate) mod linked;
@@ -132,6 +132,10 @@ pub struct Compiled {
     /// It reads the counters the source had as it left the battlefield
     /// (`Expr::SubjectCountersLki`, CR 603.10a): `ctx.event_n`.
     pub reads_counters_lki: bool,
+    /// It counts counters on the source (`CountersOn(_, Source)`), live or as
+    /// the source last existed (CR 608.2h): `follow::source_counters` limits
+    /// the trigger rows that may.
+    pub reads_source_counters: bool,
 }
 
 /// Routine text under construction: lines (one op each, so a line's index

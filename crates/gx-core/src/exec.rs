@@ -402,10 +402,14 @@ impl<'w> Exec<'w> {
                         _ => 0,
                     }
                 } else {
-                    // CR 107.2: an object that no longer exists has no counters.
+                    // CR 107.2: an object that no longer exists has no counters;
+                    // CR 608.2h: its ability reads the count it last had, from
+                    // the last-known row it holds (zero when it holds none).
                     match live(g, o) {
                         Some(si) => counters_on(g, si, id as u8),
-                        None => 0,
+                        None => {
+                            crate::act::held_lki_counters(g, self.group, o, id as u8).unwrap_or(0)
+                        }
                     }
                 };
                 self.set(a, n);
