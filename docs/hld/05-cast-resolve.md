@@ -936,7 +936,10 @@ answering the window with those abilities in slot order, less the
 `SetDecision` and `ChoiceMade` rows.
 
 - **Mechanical source.** A mana ability (605.1a) with a `{T}` cost and no
-  other cost, no target, and an effect of constant `ADD_MANA` ops only.
+  other cost, no target, and an effect of `ADD_MANA` ops whose amounts are
+  constant or counted from the board (the units the ability adds if it
+  resolves now, as the mana potential reads them; CR 106.4, 605.3b). A count of
+  none adds none (CR 106.5), so that source is not mechanical at that opening.
 - **The rule.** Among all subsets of ready mechanical sources whose mana,
   together with the pool, pays the locked total, `autopay::plan::best` chooses
   the subset smallest by, in order: fewest creature sources (reading

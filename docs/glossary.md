@@ -278,7 +278,7 @@ flowchart LR
 | **mana attribute** | A per-pip limit carried by a mana unit: `snow` (pays `{S}`, CR 107.4h) and `generic` (may pay generic pips); six bits are reserved. | | [05](hld/05-cast-resolve.md) |
 | **dual use** | An object that is both a mana source and a convoke or improvise candidate; one `Multi` bucket of exclusive alternatives, so it pays one tap. | | [05](hld/05-cast-resolve.md) |
 | **automatic payment** | The game option under which the engine pays a cast's mana by one documented rule from mechanical sources instead of posing the mana window. | | [05](hld/05-cast-resolve.md) |
-| **mechanical source** | A permanent with a mana ability whose only cost is `{T}`, with no target and an effect of constant `ADD_MANA` ops only; the only sources automatic payment chooses. | | [05](hld/05-cast-resolve.md) |
+| **mechanical source** | A permanent with a mana ability whose only cost is `{T}`, with no target and an effect of `ADD_MANA` ops whose amounts are constant or counted from the board; the only sources automatic payment chooses. | | [05](hld/05-cast-resolve.md) |
 | **band spread** | The event batch that, after blockers are declared, copies each block declared on a band member to every bandmate (CR 702.22h). | | [10](hld/10-combat.md) |
 </details>
 

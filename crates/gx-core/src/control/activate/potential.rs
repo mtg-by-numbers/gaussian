@@ -14,6 +14,7 @@ pub(crate) use cells::potential_cells_only;
 pub(crate) use slot::{SlotMana, slot_mana, unmerge_unit};
 use slot::{SourceKind, flex_unit_of, lost_ab, source, source_tracked};
 
+pub(crate) use branch::counted_yield;
 use branch::{
     has_branch, is_flow_op, merge_branched, merge_counted, one_unit_branched, unmerge_branched,
     unmerge_units,
