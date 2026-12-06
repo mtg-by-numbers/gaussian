@@ -52,14 +52,10 @@ pub(crate) fn potential_cells_only<
 /// word for every `chosen`: `classify_op` reads it as `Add(w)` (`resolved`
 /// keeps a word not of the chosen type) and every other op as `Other`.
 pub(super) fn plain_word(prog: &dyn Program, ab: &Ability<'_>) -> Option<u32> {
-    if !plain::is_plain(prog, ab) || ab.effect.ops.iter().any(|op| is_flow_op(op.opcode)) {
+    if !plain::is_plain(prog, ab) || ab.effect.ops.iter().any(is_flow_op) {
         return None;
     }
-    let mut adds = ab
-        .effect
-        .ops
-        .iter()
-        .filter(|op| op.opcode == Opcode::AddMana as u8);
+    let mut adds = ab.effect.ops.iter().filter(|op| op.is(Opcode::AddMana));
     let w = yield_of(*adds.next()?, ab.effect.consts)?;
     (adds.next().is_none() && mana::resolved(w, None) == Some(w)).then_some(w)
 }

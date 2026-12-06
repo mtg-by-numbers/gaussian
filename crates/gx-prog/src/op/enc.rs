@@ -242,6 +242,29 @@ impl Instr {
     }
 }
 
+impl Op {
+    /// An op from its opcode, operand modes and operands.
+    pub const fn new(op: Opcode, modes: u8, a: u16, b: u16, c: u16) -> Op {
+        Op {
+            opcode: op as u8,
+            modes,
+            a,
+            b,
+            c,
+        }
+    }
+
+    /// The op's full code: its opcode byte, widened (page 0).
+    pub const fn code(&self) -> u16 {
+        self.opcode as u16
+    }
+
+    /// Whether the op is `op`.
+    pub const fn is(&self, op: Opcode) -> bool {
+        self.code() == op as u16
+    }
+}
+
 /// Packs a `zone` operand: zone number and position code (0 top, 1 bottom, 2 shuffled in).
 pub const fn zone_operand(zone: u8, position: u8) -> u16 {
     zone as u16 | (position as u16) << 8

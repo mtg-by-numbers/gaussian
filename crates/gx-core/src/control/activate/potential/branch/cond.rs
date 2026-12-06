@@ -115,7 +115,7 @@ fn reg_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // A `MAX`/`ADD` fold over a set (`Expr::Most`, `Expr::Sum`) is a loop
         // that leaves its total in the accumulator: read it, or step over the
         // whole loop when `r` is not what it writes.
-        if op.opcode == Opcode::Next as u8
+        if op.is(Opcode::Next)
             && let Some(f) = fold_at(ops, pc)
         {
             if r == f.acc {
@@ -127,10 +127,7 @@ fn reg_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             pc = f.head;
             continue;
         }
-        if is_flow_op(op.opcode)
-            || op.opcode == Opcode::Ret as u8
-            || op.opcode == Opcode::Return as u8
-        {
+        if is_flow_op(&op) || op.is(Opcode::Ret) || op.is(Opcode::Return) {
             return None;
         }
         let ins = Instr::decode(op).ok()?;

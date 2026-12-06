@@ -35,27 +35,21 @@ use gx_prog::op::{Mode, Opcode};
 /// #OWNER; PUT_ONTO_BATTLEFIELD ctx.event_a, r1, #0; RET`, the named object
 /// onto the battlefield under its owner's control.
 pub const UNTIL_RETURN_OPS: [Op; 3] = [
-    Op {
-        opcode: Opcode::Get as u8,
-        modes: (Mode::Reg as u8) | ((Mode::Ctx as u8) << 2) | ((Mode::Imm as u8) << 4),
-        a: 1,
-        b: Slot::EventA as u16,
-        c: gx_prog::filter::prop::OWNER as u16,
-    },
-    Op {
-        opcode: Opcode::PutOntoBattlefield as u8,
-        modes: (Mode::Ctx as u8) | ((Mode::Reg as u8) << 2) | ((Mode::Imm as u8) << 4),
-        a: Slot::EventA as u16,
-        b: 1,
-        c: 0,
-    },
-    Op {
-        opcode: Opcode::Ret as u8,
-        modes: 0,
-        a: 0,
-        b: 0,
-        c: 0,
-    },
+    Op::new(
+        Opcode::Get,
+        (Mode::Reg as u8) | ((Mode::Ctx as u8) << 2) | ((Mode::Imm as u8) << 4),
+        1,
+        Slot::EventA as u16,
+        gx_prog::filter::prop::OWNER as u16,
+    ),
+    Op::new(
+        Opcode::PutOntoBattlefield,
+        (Mode::Ctx as u8) | ((Mode::Reg as u8) << 2) | ((Mode::Imm as u8) << 4),
+        Slot::EventA as u16,
+        1,
+        0,
+    ),
+    Op::new(Opcode::Ret, 0, 0, 0, 0),
 ];
 
 /// The lowest event batch with a pending "until" return of a live seat.
