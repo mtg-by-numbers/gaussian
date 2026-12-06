@@ -202,6 +202,7 @@ version = "0.0.0"
 dependencies = [
  "gx-alloc",
  "gx-bench",
+ "gx-blob",
  "gx-core",
  "gx-encode",
  "gx-front",
