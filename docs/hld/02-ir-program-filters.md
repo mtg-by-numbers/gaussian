@@ -834,16 +834,9 @@ asks "has keyword K" (`HasKeyword`, `HasKeywordFamily`). `02-signature.toml`
 holds the rows; `tools/gen/layouts.py` makes them `signature_keywords::<NAME>`
 masks, which `gx_view::chars::kw` re-exports.
 
-```mermaid
-xychart-beta
-  title "Census: the first 12 keyword bits"
-  x-axis ["flying", "reach", "first strike", "double strike", "deathtouch", "lifelink", "trample", "vigilance", "haste", "menace", "defender", "indestructible"]
-  y-axis "cards" 0 --> 4500
-  bar [4290, 538, 719, 291, 536, 656, 1570, 1097, 1356, 612, 353, 477]
-  line [369, 12, 10, 7, 14, 6, 12, 10, 14, 9, 34, 5]
-```
+![Cards using each of the first twelve keyword bits, and cards asking about each.](img/02-keyword-census.svg)
 
-Bars are cards using the keyword; the line is cards asking about it. Flying
+Blue dots are cards using the keyword; amber dots are cards asking about it. Flying
 leads both (4,290 cards, 369 asking); defender is asked about most after it.
 
 <details>
@@ -1012,13 +1005,7 @@ abilities on 3,861 cards name a set-valued receipt. A receipt is live from the
 instruction that makes it to its last use; the chart counts each ability's
 largest number of receipts live at once. Six registers cover every ability.
 
-```mermaid
-xychart-beta
-  title "Abilities by set receipts live at once"
-  x-axis "live set receipts" [1, 2, 3, 4, 5]
-  y-axis "abilities" 0 --> 3500
-  bar [3396, 540, 15, 4, 2]
-```
+![Share of abilities by the most set receipts live at once; nearly all hold one.](img/02-receipts-live.svg)
 
 | Measure (same pool) | Value |
 |---|---|
@@ -1050,21 +1037,7 @@ xychart-beta
 
 </details>
 
-```mermaid
-xychart-beta
-  title "Worst-case bytes at four seats, by design"
-  x-axis ["a bitsets", "b list pool", "c per-slot id"]
-  y-axis "bytes" 0 --> 5500
-  bar [488, 5120, 2560]
-```
-
-```mermaid
-xychart-beta
-  title "Instructions to iterate 12 members, by design"
-  x-axis ["a bitsets", "b list pool", "c per-slot id"]
-  y-axis "instructions" 0 --> 1400
-  bar [58, 36, 1280]
-```
+![Worst-case bytes and instructions per twelve-member loop for bitsets, a list pool and a per-slot id.](img/02-set-design.svg)
 
 (b) iterates fastest, but costs ten times the bytes and a linear membership
 test; (a) loses 22 instructions per 12-member loop and wins everything else.
@@ -1539,16 +1512,9 @@ new: an immediate set register index, 0 to 5, written `s0` to `s5`.
 
 </details>
 
-```mermaid
-xychart-beta
-  title "Ops per op group: built, and with the planned rows"
-  x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
-  y-axis "ops" 0 --> 26
-  bar [14, 16, 16, 11, 25, 11, 13, 7, 11, 3]
-  line [13, 16, 15, 8, 24, 11, 13, 7, 11, 2]
-```
+![Ops per op group, planned against built; effect, turn and overflow grew most.](img/02-ops-plan-built.svg)
 
-The bars are the 127 ops with the planned rows; the line is today's 120.
+Hollow dots are the design-time plan (127 ops); filled dots are the op table, 147 ops, counted by `group_chart_counts_the_table` at b0efcfb2f. The older note that the table held 120 ops is out of date: effect, turn and overflow grew past the plan.
 
 **Planned semantics.**
 
@@ -1746,13 +1712,7 @@ flowchart TB
 `Expr::ObjectProperty` uses in the pinned face release (34,855 names, this design's
 census), all of them current or last known.
 
-```mermaid
-xychart-beta
-  title "Expr::ObjectProperty uses by property"
-  x-axis ["power", "mana value", "toughness", "all others"]
-  y-axis "uses" 0 --> 800
-  bar [712, 335, 136, 59]
-```
+![Share of Expr::ObjectProperty uses by property.](img/02-objectproperty.svg)
 
 From a live object `GET` keeps today's `prop` codes: `POWER`, `TOUGHNESS`, `MANA_VALUE`,
 `CONTROLLER` (layer 2) and `OWNER`, `LIFE` of a seat (w10-arith), and a spell or
@@ -2111,21 +2071,9 @@ card-data tests are the ones still to migrate.
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "Effect vocabulary: one-shot effect kinds per front end"
-  x-axis ["gorge APICode", "oracle-ir Operation", "Forge ApiType", "phase.rs Effect", "gaussian op target"]
-  y-axis "kinds" 0 --> 250
-  bar [84, 162, 204, 239, 120]
-```
+![One-shot effect kinds per front end, gaussian highlighted.](img/02-effect-vocab.svg)
 
-```mermaid
-xychart-beta
-  title "Filter vocabulary: object predicate kinds per front end"
-  x-axis ["phase.rs TargetFilter", "oracle-ir ObjectFilter", "Forge CardProperty branches"]
-  y-axis "kinds" 0 --> 300
-  bar [61, 114, 297]
-```
+![Object predicate kinds per front end.](img/02-filter-vocab.svg)
 
 Counts are enum variants or branches at the pins: gorge
 [`APICode`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/cards/compiled_codes.go#L49),

@@ -708,25 +708,13 @@ their read-set includes `ZONE` counts (for example "for each card in your gravey
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "Bytes copied by one fork, four seats, 240 cards in libraries (KB)"
-  x-axis ["gaussian store", "gaussian store + derived", "dirac State", "gorge Object headers only"]
-  y-axis "KB" 0 --> 400
-  bar [62, 134, 42, 375]
-```
+![Bytes one fork copies: gaussian store and store with derived, dirac State, gorge object headers.](img/01-fork-bytes.svg)
 
 gorge `Object` is 1,600 bytes and `dirac.State` 42,576 bytes (`unsafe.Sizeof` at the
 pin); gorge's clone also copies each object's slices. Forge, XMage and phase.rs have no
 fixed-size state to count.
 
-```mermaid
-xychart-beta
-  title "gorge statuses over CR 400 to 408 (87 ids, 78 rows)"
-  x-axis ["follows", "partial", "not-impl", "unknown", "n/a or definition"]
-  y-axis "ids" 0 --> 50
-  bar [46, 9, 4, 9, 10]
-```
+![One square per gorge row over CR 400 to 408, coloured by status.](img/01-gorge-cr400.svg)
 
 | Engine | Where | Approach | Verdict | Evidence |
 |---|---|---|---|---|

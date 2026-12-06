@@ -2,10 +2,10 @@
 
 Every write to the store is one 16-byte event passed to `emit`, which journals it, folds it and dirties what it wrote. This page is the single event catalogue and owns the four-phase batch contract.
 
-<div class="stats"><div class="stat"><span class="stat-q">Event kinds in use</span><span class="stat-v">81</span><span class="stat-u">each with its write-set</span></div><div class="stat"><span class="stat-q">Event size</span><span class="stat-v">16</span><span class="stat-u">bytes</span></div><div class="stat"><span class="stat-q">Ordinary kinds, at most</span><span class="stat-v">112</span><span class="stat-u">96 to 103 and 120 to 127 reserved</span></div><div class="stat"><span class="stat-q">Batch phases</span><span class="stat-v">4</span><span class="stat-u">one contract for every write</span></div></div>
+<div class="stats"><div class="stat"><span class="stat-q">Event kinds in use</span><span class="stat-v">83</span><span class="stat-u">each with its write-set</span></div><div class="stat"><span class="stat-q">Event size</span><span class="stat-v">16</span><span class="stat-u">bytes</span></div><div class="stat"><span class="stat-q">Ordinary kinds, at most</span><span class="stat-v">112</span><span class="stat-u">96 to 103 and 120 to 127 reserved</span></div><div class="stat"><span class="stat-q">Batch phases</span><span class="stat-v">4</span><span class="stat-u">one contract for every write</span></div></div>
 
 Every write to the store is one 16-byte **event** passed to `emit`. This page
-is the single event catalogue: 82 ordinary kinds in use (measured at `43dd21fb`, `event_catalogue`), each with its payload and
+is the single event catalogue: 83 ordinary kinds in use below ordinal 96 (measured at `b0efcfb2f`, the `[[kind]]` rows of `docs/hld/spec/events.toml`; 91 rows with the eight reserved-for-deferred kinds), each with its payload and
 its static **write-set**. A kind is a u8 and a kind mask a u128; at most 112
 ordinary kinds are used (ordinals 0 to 95 and 104 to 119) and 96 to 103 and 120 to 127 are reserved for deferred mechanics, each
 assigned by a landing plan in [15](15-everything-in.md) (D23, D24).
@@ -915,13 +915,7 @@ such a change is detected with high probability, not with certainty.
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "Event kinds declared (gaussian: planned)"
-  x-axis ["gaussian", "gorge Kind", "Forge GameEvent classes", "XMage EventType", "phase.rs GameEvent"]
-  y-axis "kinds" 0 --> 220
-  bar [63, 156, 59, 210, 145]
-```
+![Event kinds declared per engine, gaussian highlighted.](img/03-event-kinds.svg)
 
 
 Counts are from the pinned sources: gorge's `Kind` constants, Forge's

@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="f3" viewBox="0 0 720 354" width="720" height="354" role="img" aria-label="Census of the first 12 keyword bits: cards using each (flying 4,290, trample 1,570, haste 1,356) and cards asking about each (flying 369, defender 34)"><title>Census: keyword bits</title><style>.f3 text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.f3 .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.f3 .b{font-weight:600;font-size:13px}.f3 .s{font-weight:600}.f3 .wt{fill:#fff;font-size:12px;font-weight:700}.f3 .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.f3 .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.f3 .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.f3 .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.f3 .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.f3 .ah{fill:var(--svg-muted,#5d6570)}.f3 .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.f3 .ar{fill:#c9432c}.f3 .tr{fill:#c9432c;font-size:11px}.f3 .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.f3 .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.f3 .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.f3 .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.f3 .c1{fill:#2f6fd6}.f3 .c2{fill:#1f8a4c}.f3 .c3{fill:#b07d00}.f3 .c4{fill:#c9432c}.f3 .c5{fill:var(--svg-fg,#1c2128)}.f3 .g{fill:var(--svg-muted,#5d6570)}.f3 .a{fill:var(--svg-accent,#0b6e69)}.f3 .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.f3 .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.f3 .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.f3 .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.f3 .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.f3 .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.f3 .k3{stroke:#b07d00;stroke-width:2;fill:none}.f3 .k4{stroke:#c9432c;stroke-width:2;fill:none}.f3 .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.f3 .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.f3 .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.f3 .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.f3 .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.f3 .h1{stroke:#2f6fd6}.f3 .h2{stroke:#1f8a4c}.f3 .h3{stroke:#b07d00}.f3 .h4{stroke:#c9432c}.f3 .sm{font-size:10px}.f3 .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.f3 text{fill:#dde2e7}.f3 .mu{fill:#9aa3ad}.f3 .st{fill:#1c2126;stroke:#353c43}.f3 .ok{fill:#15302e;stroke:#5ec4bc}.f3 .lv{fill:#33280f}.f3 .q{fill:#33280f}.f3 .ln{stroke:#9aa3ad}.f3 .ah{fill:#9aa3ad}.f3 .axis{stroke:#353c43}.f3 .sep{stroke:#353c43}.f3 .null{stroke:#9aa3ad}.f3 .ci{stroke:#dde2e7}.f3 .c5{fill:#dde2e7}.f3 .g{fill:#9aa3ad}.f3 .a{fill:#5ec4bc}.f3 .gl{fill:#3a424a}.f3 .wt{fill:#fff}.f3 .pl{stroke:#9aa3ad}.f3 .ch{fill:#14181c;stroke:#353c43}.f3 .dl{stroke:#5ec4bc}.f3 .hol{fill:#14181c}.f3 .t1{fill:#1a2a45}.f3 .t2{fill:#16301f}.f3 .t3{fill:#33280f}.f3 .t4{fill:#3a1d17}.f3 .cl{fill:#9aa3ad}}.f3 .w-f{fill:#1f8a4c}.f3 .w-p{fill:#b07d00}.f3 .w-d{fill:var(--svg-bg,#ffffff);stroke:#c9432c;stroke-width:2}.f3 .w-n{fill:#c9432c}.f3 .w-u{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 45%,var(--svg-bg,#ffffff))}.f3 .w-x{fill:var(--svg-bg,#ffffff);stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:3 2}.f3 .sl{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.f3 .hi{fill:#2f6fd6}.f3 .lo{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 55%,var(--svg-bg,#ffffff))}.f3 .gd{stroke:var(--svg-rule,#dedbd4);stroke-width:1;stroke-dasharray:2 3}.f3 .hi-t{font-weight:700}@media (prefers-color-scheme: dark){.f3 .w-d{fill:#14181c}.f3 .w-x{fill:#14181c}.f3 .w-u{fill:#4a525a}.f3 .lo{fill:#6b747d}.f3 .gd{stroke:#353c43}.f3 .sl{stroke:#4a525a}}</style>
+<defs><marker id="f3-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="f3-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="20" y="18">Census: the first 12 keyword bits</text>
+<text class="mu" x="180" y="40">cards using the keyword</text>
+<text class="mu" x="470" y="40">cards asking about it</text>
+<text x="168" y="66" text-anchor="end">flying</text>
+<line class="sl" x1="180" y1="62" x2="399.3" y2="62"/><circle class="hi" cx="399.3" cy="62" r="6"/>
+<text class="mu" x="409.267" y="66">4,290</text>
+<line class="sl" x1="470" y1="62" x2="645.3" y2="62"/><circle class="c3" cx="645.3" cy="62" r="6"/>
+<text class="mu" x="655.275" y="66">369</text>
+<text x="168" y="90" text-anchor="end">reach</text>
+<line class="sl" x1="180" y1="86" x2="207.5" y2="86"/><circle class="hi" cx="207.5" cy="86" r="6"/>
+<text class="mu" x="217.498" y="90">538</text>
+<line class="sl" x1="470" y1="86" x2="475.7" y2="86"/><circle class="c3" cx="475.7" cy="86" r="6"/>
+<text class="mu" x="485.7" y="90">12</text>
+<text x="168" y="114" text-anchor="end">first strike</text>
+<line class="sl" x1="180" y1="110" x2="216.7" y2="110"/><circle class="hi" cx="216.7" cy="110" r="6"/>
+<text class="mu" x="226.749" y="114">719</text>
+<line class="sl" x1="470" y1="110" x2="474.8" y2="110"/><circle class="c3" cx="474.8" cy="110" r="6"/>
+<text class="mu" x="484.75" y="114">10</text>
+<text x="168" y="138" text-anchor="end">double strike</text>
+<line class="sl" x1="180" y1="134" x2="194.9" y2="134"/><circle class="hi" cx="194.9" cy="134" r="6"/>
+<text class="mu" x="204.873" y="138">291</text>
+<line class="sl" x1="470" y1="134" x2="473.3" y2="134"/><circle class="c3" cx="473.3" cy="134" r="6"/>
+<text class="mu" x="483.325" y="138">7</text>
+<text x="168" y="162" text-anchor="end">deathtouch</text>
+<line class="sl" x1="180" y1="158" x2="207.4" y2="158"/><circle class="hi" cx="207.4" cy="158" r="6"/>
+<text class="mu" x="217.396" y="162">536</text>
+<line class="sl" x1="470" y1="158" x2="476.6" y2="158"/><circle class="c3" cx="476.6" cy="158" r="6"/>
+<text class="mu" x="486.65" y="162">14</text>
+<text x="168" y="186" text-anchor="end">lifelink</text>
+<line class="sl" x1="180" y1="182" x2="213.5" y2="182"/><circle class="hi" cx="213.5" cy="182" r="6"/>
+<text class="mu" x="223.529" y="186">656</text>
+<line class="sl" x1="470" y1="182" x2="472.9" y2="182"/><circle class="c3" cx="472.9" cy="182" r="6"/>
+<text class="mu" x="482.85" y="186">6</text>
+<text x="168" y="210" text-anchor="end">trample</text>
+<line class="sl" x1="180" y1="206" x2="260.2" y2="206"/><circle class="hi" cx="260.2" cy="206" r="6"/>
+<text class="mu" x="270.244" y="210">1,570</text>
+<line class="sl" x1="470" y1="206" x2="475.7" y2="206"/><circle class="c3" cx="475.7" cy="206" r="6"/>
+<text class="mu" x="485.7" y="210">12</text>
+<text x="168" y="234" text-anchor="end">vigilance</text>
+<line class="sl" x1="180" y1="230" x2="236.1" y2="230"/><circle class="hi" cx="236.1" cy="230" r="6"/>
+<text class="mu" x="246.069" y="234">1,097</text>
+<line class="sl" x1="470" y1="230" x2="474.8" y2="230"/><circle class="c3" cx="474.8" cy="230" r="6"/>
+<text class="mu" x="484.75" y="234">10</text>
+<text x="168" y="258" text-anchor="end">haste</text>
+<line class="sl" x1="180" y1="254" x2="249.3" y2="254"/><circle class="hi" cx="249.3" cy="254" r="6"/>
+<text class="mu" x="259.307" y="258">1,356</text>
+<line class="sl" x1="470" y1="254" x2="476.6" y2="254"/><circle class="c3" cx="476.6" cy="254" r="6"/>
+<text class="mu" x="486.65" y="258">14</text>
+<text x="168" y="282" text-anchor="end">menace</text>
+<line class="sl" x1="180" y1="278" x2="211.3" y2="278"/><circle class="hi" cx="211.3" cy="278" r="6"/>
+<text class="mu" x="221.28" y="282">612</text>
+<line class="sl" x1="470" y1="278" x2="474.3" y2="278"/><circle class="c3" cx="474.3" cy="278" r="6"/>
+<text class="mu" x="484.275" y="282">9</text>
+<text x="168" y="306" text-anchor="end">defender</text>
+<line class="sl" x1="180" y1="302" x2="198.0" y2="302"/><circle class="hi" cx="198.0" cy="302" r="6"/>
+<text class="mu" x="208.042" y="306">353</text>
+<line class="sl" x1="470" y1="302" x2="486.1" y2="302"/><circle class="c3" cx="486.1" cy="302" r="6"/>
+<text class="mu" x="496.15" y="306">34</text>
+<text x="168" y="330" text-anchor="end">indestructible</text>
+<line class="sl" x1="180" y1="326" x2="204.4" y2="326"/><circle class="hi" cx="204.4" cy="326" r="6"/>
+<text class="mu" x="214.38" y="330">477</text>
+<line class="sl" x1="470" y1="326" x2="472.4" y2="326"/><circle class="c3" cx="472.4" cy="326" r="6"/>
+<text class="mu" x="482.375" y="330">5</text>
+</svg>

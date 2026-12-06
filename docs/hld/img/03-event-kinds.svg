@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="f10" viewBox="0 0 720 232" width="720" height="232" role="img" aria-label="Event kinds declared: gaussian 91, gorge 156, Forge 59, XMage 210, phase.rs 145"><title>Event kinds declared per engine</title><style>.f10 text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.f10 .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.f10 .b{font-weight:600;font-size:13px}.f10 .s{font-weight:600}.f10 .wt{fill:#fff;font-size:12px;font-weight:700}.f10 .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.f10 .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.f10 .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.f10 .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.f10 .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.f10 .ah{fill:var(--svg-muted,#5d6570)}.f10 .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.f10 .ar{fill:#c9432c}.f10 .tr{fill:#c9432c;font-size:11px}.f10 .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.f10 .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.f10 .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.f10 .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.f10 .c1{fill:#2f6fd6}.f10 .c2{fill:#1f8a4c}.f10 .c3{fill:#b07d00}.f10 .c4{fill:#c9432c}.f10 .c5{fill:var(--svg-fg,#1c2128)}.f10 .g{fill:var(--svg-muted,#5d6570)}.f10 .a{fill:var(--svg-accent,#0b6e69)}.f10 .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.f10 .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.f10 .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.f10 .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.f10 .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.f10 .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.f10 .k3{stroke:#b07d00;stroke-width:2;fill:none}.f10 .k4{stroke:#c9432c;stroke-width:2;fill:none}.f10 .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.f10 .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.f10 .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.f10 .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.f10 .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.f10 .h1{stroke:#2f6fd6}.f10 .h2{stroke:#1f8a4c}.f10 .h3{stroke:#b07d00}.f10 .h4{stroke:#c9432c}.f10 .sm{font-size:10px}.f10 .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.f10 text{fill:#dde2e7}.f10 .mu{fill:#9aa3ad}.f10 .st{fill:#1c2126;stroke:#353c43}.f10 .ok{fill:#15302e;stroke:#5ec4bc}.f10 .lv{fill:#33280f}.f10 .q{fill:#33280f}.f10 .ln{stroke:#9aa3ad}.f10 .ah{fill:#9aa3ad}.f10 .axis{stroke:#353c43}.f10 .sep{stroke:#353c43}.f10 .null{stroke:#9aa3ad}.f10 .ci{stroke:#dde2e7}.f10 .c5{fill:#dde2e7}.f10 .g{fill:#9aa3ad}.f10 .a{fill:#5ec4bc}.f10 .gl{fill:#3a424a}.f10 .wt{fill:#fff}.f10 .pl{stroke:#9aa3ad}.f10 .ch{fill:#14181c;stroke:#353c43}.f10 .dl{stroke:#5ec4bc}.f10 .hol{fill:#14181c}.f10 .t1{fill:#1a2a45}.f10 .t2{fill:#16301f}.f10 .t3{fill:#33280f}.f10 .t4{fill:#3a1d17}.f10 .cl{fill:#9aa3ad}}.f10 .w-f{fill:#1f8a4c}.f10 .w-p{fill:#b07d00}.f10 .w-d{fill:var(--svg-bg,#ffffff);stroke:#c9432c;stroke-width:2}.f10 .w-n{fill:#c9432c}.f10 .w-u{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 45%,var(--svg-bg,#ffffff))}.f10 .w-x{fill:var(--svg-bg,#ffffff);stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:3 2}.f10 .sl{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.f10 .hi{fill:#2f6fd6}.f10 .lo{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 55%,var(--svg-bg,#ffffff))}.f10 .gd{stroke:var(--svg-rule,#dedbd4);stroke-width:1;stroke-dasharray:2 3}.f10 .hi-t{font-weight:700}@media (prefers-color-scheme: dark){.f10 .w-d{fill:#14181c}.f10 .w-x{fill:#14181c}.f10 .w-u{fill:#4a525a}.f10 .lo{fill:#6b747d}.f10 .gd{stroke:#353c43}.f10 .sl{stroke:#4a525a}}</style>
+<defs><marker id="f10-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="f10-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="20" y="18">Event kinds declared per engine</text>
+<line class="gd" x1="190.0" y1="32" x2="190.0" y2="182"/>
+<text class="mu" x="190" y="196" text-anchor="middle">0</text>
+<line class="gd" x1="271.8" y1="32" x2="271.8" y2="182"/>
+<text class="mu" x="271.818" y="196" text-anchor="middle">50</text>
+<line class="gd" x1="353.6" y1="32" x2="353.6" y2="182"/>
+<text class="mu" x="353.636" y="196" text-anchor="middle">100</text>
+<line class="gd" x1="435.5" y1="32" x2="435.5" y2="182"/>
+<text class="mu" x="435.455" y="196" text-anchor="middle">150</text>
+<line class="gd" x1="517.3" y1="32" x2="517.3" y2="182"/>
+<text class="mu" x="517.273" y="196" text-anchor="middle">200</text>
+<text class="mu" x="550" y="18" text-anchor="end">kinds</text>
+<text class="s" x="178" y="56" text-anchor="end">gaussian (events.toml)</text>
+<line class="sl" x1="190" y1="52" x2="338.9" y2="52"/>
+<circle class="hi" cx="338.9" cy="52" r="7"/>
+<text class="mu" x="350.909" y="56">91  measured at b0efcfb2f</text>
+<text x="178" y="86" text-anchor="end">gorge Kind</text>
+<line class="sl" x1="190" y1="82" x2="445.3" y2="82"/>
+<circle class="lo" cx="445.3" cy="82" r="7"/>
+<text class="mu" x="457.273" y="86">156</text>
+<text x="178" y="116" text-anchor="end">Forge GameEvent classes</text>
+<line class="sl" x1="190" y1="112" x2="286.5" y2="112"/>
+<circle class="lo" cx="286.5" cy="112" r="7"/>
+<text class="mu" x="298.545" y="116">59</text>
+<text x="178" y="146" text-anchor="end">XMage EventType</text>
+<line class="sl" x1="190" y1="142" x2="533.6" y2="142"/>
+<circle class="lo" cx="533.6" cy="142" r="7"/>
+<text class="mu" x="545.636" y="146">210</text>
+<text x="178" y="176" text-anchor="end">phase.rs GameEvent</text>
+<line class="sl" x1="190" y1="172" x2="427.3" y2="172"/>
+<circle class="lo" cx="427.3" cy="172" r="7"/>
+<text class="mu" x="439.273" y="176">145</text>
+<text class="mu" x="20" y="222">blue: gaussian; grey: reference engines at their pins</text>
+</svg>
