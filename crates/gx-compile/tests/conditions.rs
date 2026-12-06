@@ -193,6 +193,35 @@ fn the_activation_over_the_starting_life_is_a_flagged_requires_leg() {
     assert_eq!(legs[0].n, leg::LIFE_ABOVE_START | 7);
 }
 
+/// CR 602.5b: "activate only if this is a creature" is a flagged requires
+/// leg whose filter is the source's own test.
+#[test]
+fn the_source_condition_is_a_flagged_requires_leg_with_a_filter() {
+    let card = Card {
+        types: vec![CardType::Artifact],
+        abilities: vec![Ability::Activated {
+            cost: Cost {
+                parts: vec![CostPart::Tap],
+            },
+            limits: Limits {
+                cond: Some(ActCond::SourceMatches(Filter::Type(CardType::Creature))),
+                ..Limits::default()
+            },
+            body: Body {
+                targets: Vec::new(),
+                effects: vec![gain(Value::Fixed(1))],
+            },
+        }],
+        ..Card::default()
+    };
+    let r = layout::compile(&card, &Subtypes::default()).expect("compiles");
+    let legs = &r.abilities[0].legs;
+    assert_eq!(legs.len(), 1, "{legs:?}");
+    assert_eq!(legs[0].kind, leg::REQUIRES_CONTROL);
+    assert_eq!(legs[0].n, leg::SOURCE_MATCHES);
+    assert_ne!(legs[0].filter, gx_prog::filter::Filter::ANY);
+}
+
 /// CR 726.2, 726.3, 608.2c: the monarch test reads the controller's
 /// designation with a `GET` of `prop::MONARCH`, ahead of the branch.
 #[test]

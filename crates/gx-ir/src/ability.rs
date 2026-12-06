@@ -255,6 +255,11 @@ pub enum ActCond {
         /// The count must equal `n`, not reach it.
         exact: bool,
     },
+    /// The ability's own source passes `filter` as the ability is begun:
+    /// "activate only if this is a creature", "only if this creature's power
+    /// is 4 or greater" (CR 602.5b). `filter` names neither a controller nor
+    /// a zone.
+    SourceMatches(Filter),
 }
 
 /// Timing limits of an activated ability (CR 602.5).

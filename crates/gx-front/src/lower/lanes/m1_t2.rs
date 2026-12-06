@@ -16,7 +16,8 @@
 //! (`PlayerIsActive` of the controller) is [`ActCond::YourTurn`]; a count of
 //! every card in the activator's own graveyard or hand, at least or exactly a
 //! constant, is [`ActCond::CardsIn`]. Anything else refuses `shape:activation
-//! limits`.
+//! limits`. "Activate only if this is a creature" (`ObjectMatches` of the
+//! source) is [`ActCond::SourceMatches`] over the same testable leaves.
 //!
 //! The release writes the reduction in `limits.modifiers`: one
 //! `ActivationRule` with a `Cost` whose `condition` is null and whose `Reduce`
@@ -125,6 +126,11 @@ fn limits_node(l: Option<&Value>) -> Result<Limits, Refusal> {
         Some(c) if !c.is_null() => Some(cond(c)?),
         _ => None,
     };
+    // The leg tests the source as its controller's permanent; another
+    // player's activation (CR 602.2) would read the wrong controller.
+    if any_player && matches!(cond, Some(ActCond::SourceMatches(_))) {
+        return Err(shape("activation limits"));
+    }
     // Wrong lowering (the rule-wide scenario mutant `RestrictionDropped`, CR
     // 602.1b, 602.5): the condition is dropped, so the ability is offered
     // whenever its cost can be paid.
@@ -160,8 +166,23 @@ fn cond(c: &Value) -> Result<ActCond, Refusal> {
         Some("Compare") => count_cond(a),
         // "Activate only during your turn" (CR 602.5b, 102.1).
         Some("PlayerIsActive") if kind(a) == Some("AbilityController") => Ok(ActCond::YourTurn),
+        // "Activate only if this is a creature" (CR 602.5b).
+        Some("ObjectMatches") => source_matches(a),
         _ => Err(shape("activation limits")),
     }
+}
+
+/// An `ObjectMatches` of the ability's own source (CR 602.5b): the filter the
+/// leg tests, only a card type, a subtype or a fixed power test. Another
+/// object (`AttachedTo`) or a leaf the leg cannot test refuses.
+fn source_matches(a: &Value) -> Result<ActCond, Refusal> {
+    let me = field(a, "object");
+    if kind(me) != Some("Source") || me.get("args").is_some_and(|x| !x.is_null()) {
+        return Err(shape("activation limits"));
+    }
+    Ok(ActCond::SourceMatches(counted(filter(field(
+        a, "filter",
+    ))?)?))
 }
 
 /// The `Compare` shape: `CountObjects(Zone{.., Permanent, Shared Battlefield})
