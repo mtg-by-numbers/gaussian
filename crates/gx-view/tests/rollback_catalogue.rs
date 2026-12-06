@@ -1,5 +1,5 @@
 //! Rollback against a rebuild, for every event kind (03 "Undo marks", 06, 14
-//! "Incremental behaviour"; D4, D6, D11; REVIEW-main-c078104 F36). For each
+//! "Incremental behaviour"; D4, D6, D11). For each
 //! folded kind in the catalogue, on a board whose cards carry statics and
 //! triggered and replacement stubs, and on the same board loaded with
 //! tapped, damaged, countered, attached and face-down permanents: pull the

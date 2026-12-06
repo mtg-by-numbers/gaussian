@@ -1,4 +1,4 @@
-//! REVIEW-main F10, F16, F29 in the views: an object that lost all its
+//! Fixes in the views: an object that lost all its
 //! abilities has no triggered ability (CR 613.1f, 603.2), +1/+1 and -1/-1
 //! counters change power and toughness in layer 7c, spill cells included
 //! (CR 613.4c, 122.1a), and a delayed record's qualifier names a row of

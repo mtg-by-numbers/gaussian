@@ -406,7 +406,7 @@ impl<G: Layout> Game<G> {
     /// keeps the slot (it bumps the incarnation, CR 400.7), so the setup
     /// slot still holding the card is it; after a shuffle permuted library
     /// slots (D20) the card is found by its id, and two cards sharing one
-    /// (copies of a stub) are then ambiguous: no answer (REVIEW-228 F10).
+    /// (copies of a stub) are then ambiguous: no answer.
     fn follow(&mut self, h: &str) -> Option<usize> {
         let b = self.bound(h)?;
         let r = self.g.regions();

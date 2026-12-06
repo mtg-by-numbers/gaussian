@@ -1,5 +1,5 @@
 //! `gx-scenario::run::engine::mutant`: deliberately wrong engines for the
-//! mutation check (AUDIT-w3 W3-7, REVIEW-219 F20, REVIEW-228 F4). A scenario
+//! mutation check (AUDIT-w3 W3-7). A scenario
 //! that passes must prove each rule it cites: each [`Mutation`] breaks what
 //! its CR ids say, the corpus test asserts that every passing scenario citing
 //! one of them fails on it, and the ledger counts a passing scenario toward

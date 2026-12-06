@@ -1,6 +1,6 @@
-//! The scenario language after REVIEW-328 (F1, F4 to F8, F10 to F12, F19,
-//! F20): what the card table refuses, what it compiles, and the mutant that
-//! breaks CR 115.5 (docs/hld/16-scenarios.md, "Card table", "Failure modes").
+//! The scenario language: what the card table refuses, what it compiles, and
+//! the mutant that breaks CR 115.5 (docs/hld/16-scenarios.md, "Card table",
+//! "Failure modes").
 
 gx_alloc::install!();
 
@@ -40,7 +40,7 @@ fn refused(defs: &str) -> String {
 const WARD: &str = "def \"Hush Ward\" instant cost {U} target spell does \"EXILE r0; RET\"\n\
      def \"Spark Jab\" instant cost {R} target player does \"LOSE_LIFE r0, #3; RET\"";
 
-/// F1 (CR 115.5): with another spell on the stack, the instant's target
+/// CR 115.5: with another spell on the stack, the instant's target
 /// decision lists that spell and not the instant itself (`offered target`,
 /// `not-offered target`); the opposite expectation fails. The scenario
 /// crate has no mutant for the engine's own self check (the ledger marks
@@ -121,7 +121,7 @@ fn targets_name_live_objects_and_one_argument() {
     }
 }
 
-/// F4: a cost part chooses 1 to 15 objects, and an ability has at most 15
+/// A cost part chooses 1 to 15 objects, and an ability has at most 15
 /// cost parts (the Activate frame's 4-bit counts).
 #[test]
 fn cost_counts_fit_the_engine() {
@@ -137,7 +137,7 @@ fn cost_counts_fit_the_engine() {
     assert!(dsl::parse(&text("115.1c", &format!("{base}{legs}"), "", "")).is_ok());
 }
 
-/// F5: a filter refuses more residual atoms than it holds (one kept free
+/// A filter refuses more residual atoms than it holds (one kept free
 /// on an ability's target) and a second context patch word.
 #[test]
 fn filters_refuse_what_they_cannot_hold() {
@@ -160,7 +160,7 @@ fn filters_refuse_what_they_cannot_hold() {
     assert!(m.contains("one of you-control"), "{m}");
 }
 
-/// F12: each pool filter takes `MAX_WORDS` words, so the second filter is
+/// Each pool filter takes `MAX_WORDS` words, so the second filter is
 /// `#63` (`MAX_WORDS`) and `FilterResidualIgnored`, which shortens the first, leaves it
 /// where it was.
 #[test]
@@ -191,7 +191,7 @@ fn a_trigger_may_target_a_spell() {
     );
 }
 
-/// F8: the routine bands hold 1,024 rows each; one def more is refused.
+/// The routine bands hold 1,024 rows each; one def more is refused.
 #[test]
 fn routine_bands_refuse_one_row_too_many() {
     let defs: String = (0..1025)
@@ -207,7 +207,7 @@ fn routine_bands_refuse_one_row_too_many() {
     assert!(ScenarioProgram::new(&all[..1024], Mutation::None).is_ok());
 }
 
-/// F10: a transformed permanent has its back face's statics, not its front
+/// A transformed permanent has its back face's statics, not its front
 /// face's (CR 712.6d).
 #[test]
 fn statics_follow_the_face() {
@@ -222,7 +222,7 @@ fn statics_follow_the_face() {
     );
 }
 
-/// F11: a triggered ability's routine gets its set registers.
+/// A triggered ability's routine gets its set registers.
 #[test]
 fn a_trigger_gets_its_set_registers() {
     let defs = "def \"Herd Caller\" creature 1/1 triggered enters this \"SET_ADD s0, ctx.self, #0; COUNT_SET r3, s0, #0; GAIN_LIFE ctx.controller, r3; RET\"";
@@ -234,7 +234,7 @@ fn a_trigger_gets_its_set_registers() {
     );
 }
 
-/// F19: an ability index past a byte is refused, never wrapped to 0.
+/// An ability index past a byte is refused, never wrapped to 0.
 #[test]
 fn an_ability_index_past_a_byte_is_refused() {
     let defs =

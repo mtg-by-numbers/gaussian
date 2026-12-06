@@ -86,7 +86,7 @@ impl<G: Layout> Game<G> {
     }
 
     /// Builds the game; a refusal carries the line of the setup statement
-    /// that caused it, 0 for the header (16 "The run loop"; REVIEW-228 F5).
+    /// that caused it, 0 for the header (16 "The run loop").
     pub(super) fn setup(sc: &Scenario, mutation: Mutation) -> Result<Self, Lined<Refusal>> {
         let mut prog = if sc.defs.iter().any(|d| d.item.oracle.is_some()) {
             Prog::Real(Box::new(oracle::build(&sc.defs, mutation)?))
