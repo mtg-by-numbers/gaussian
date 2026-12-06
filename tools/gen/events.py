@@ -83,11 +83,28 @@ def check_kinds(kinds, row):
             raise SystemExit(f"events.py: deferred kind {k['name']} at {k['ordinal']}, in the ordinary range (D24)")
 
 
+def unlistened_warnings(kinds, row):
+    """Report tier (#2841, D5): a new ordinary kind below `internal_from` that does not state
+    `listened = true` is probably a journal-only row; it belongs at 128 up with `internal = true`.
+    Kinds in the row's `listened_unchecked` are exempt. Never fails the build."""
+    lo_int = row.get("internal_from", 128)
+    exempt = set(row.get("listened_unchecked", []))
+    return [
+        f"events.py: warning: kind {k['name']} at {k['ordinal']} is not marked `listened = true`; "
+        f"a journal-only kind goes to {lo_int}+ with `internal = true` (D5)"
+        for k in kinds
+        if k["ordinal"] < lo_int and not k.get("deferred") and not k.get("internal")
+        and k["ordinal"] not in exempt and k.get("listened") is not True
+    ]
+
+
 def generate(spec_dir):
     ev, fa, cf = load(spec_dir)
     facets, fields, kinds = fa["facet"], cf["field"], sorted(ev["kind"], key=lambda k: k["ordinal"])
     sets = ev.get("sets", {})
     check_kinds(kinds, ev["row"])
+    for w in unlistened_warnings(kinds, ev["row"]):
+        print(w, file=sys.stderr)
     if len(facets) > 64 or len(fields) > 16:
         raise SystemExit("events.py: more than 64 facets or 16 chars fields")
     fnames = [f["name"] for f in facets]

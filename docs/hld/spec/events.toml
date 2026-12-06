@@ -3,6 +3,10 @@
 # when this file and 03 differ in a kind, ordinal, group, write-set or reserved range.
 # tools/gen/events.py generates EventKind and WRITES from it. Decisions D5, D12, D24.
 #
+# A journal-only kind goes to 128+ (D5): `internal = true`. A new kind below 128 states `listened = true`
+# (a trigger, replacement, `emits` set or routine `events` mask names it); `listened = false` or no line, and
+# an ordinal not in `listened_unchecked`, prints a report-tier warning from tools/gen/events.py.
+#
 # Payload widths are in bits, from the event row (docs/hld/layouts/03-event.toml).
 # A write-set names store facets (facets.toml) or a set below; a static write-set
 # is the union of what the kind can write (03's "X or Y" keeps both).
@@ -22,6 +26,8 @@ ordinary_to = 119
 # `events` mask can name; ordinals internal_from to 255, an empty kind mask. A `[[kind]]` with
 # `internal = true` lives there and nowhere else.
 internal_from = 128
+# Kinds that existed before the listened rule (#2841): exempt from its warning. Do not add to it.
+listened_unchecked = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 70, 76, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94]
 
 [sets]
 # The full write-set of ZoneMove, owned by 03; Draw and PushSpell share it.
