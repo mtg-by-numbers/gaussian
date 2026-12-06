@@ -549,6 +549,10 @@ impl FaceRec {
             .flatten()
             .filter(|&k| k < raw_readings);
         let idx = selected.unwrap_or(0);
+        // The release keeps a `unique` face's readings apart when only their
+        // notes differ (which mana cost slot a hybrid reminder names): one
+        // card IR is one reading.
+        let one_card = raw_status == "unique" && raw_readings > 1 && same_cards(&v);
         let card = match &mut v {
             Value::Obj(m) => m
                 .iter_mut()
@@ -564,7 +568,7 @@ impl FaceRec {
                 .map_or(Value::Null, |(_, c)| core::mem::replace(c, Value::Null)),
             _ => Value::Null,
         };
-        let (readings, status) = if selected.is_some() {
+        let (readings, status) = if selected.is_some() || one_card {
             (1, "unique".to_owned())
         } else {
             (raw_readings, raw_status)
@@ -581,4 +585,12 @@ impl FaceRec {
             name: s(&v, &["name"]),
         }
     }
+}
+
+/// Whether every reading of the parsed line `v` holds the same `card`.
+fn same_cards(v: &Value) -> bool {
+    let rs = v.get("readings").and_then(Value::arr).unwrap_or(&[]);
+    let card = |r: &Value| r.get("card").cloned();
+    rs.first()
+        .is_some_and(|f| rs.iter().all(|r| card(r) == card(f)))
 }

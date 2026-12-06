@@ -2081,6 +2081,7 @@ card-data tests are the ones still to migrate.
 | oracle-grammar refuses the text (lexical, limit, no parse, binding) | none | card not in the pool; `refusals.tsv` row with the refusal kind |
 | the IR holds an upstream `Named` (unreduced) form | none | `gx-front::ogram` refuses the card, kind `unreduced` |
 | two or more readings differ in `gx-ir` and no selection entry exists | none | refuse, kind `ambiguous`; the selection file needs a CR or ruling cite |
+| a `unique` face's readings hold one card and differ only in their notes (the mana cost slot a hybrid reminder names) | none | one reading (`gx-front::ogram::FaceRec::of_with`); readings whose cards differ keep `Status::unique` |
 | the face release schema is not the one `ogram` lowers | none | build fails; `ogram` matches one schema version exactly |
 | an IR construct has no op pattern | none | refuse, kind `no-lowering`, naming the IR variant |
 | a filter's DNF exceeds 4 clauses | none | shared atoms stay in the signature, the rest goes residual (slower, still correct) |
