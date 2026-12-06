@@ -765,20 +765,7 @@ when the payer can pay now (118.12: a cost that cannot be paid cannot be
 chosen); a yes pays inside an undo mark through an `Activate` frame flagged
 `COST_ONLY`, with no stack object and no priority.
 
-```mermaid
-flowchart LR
-  R["Resolve frame<br/>ASK op"] --> A{"payable now?"}
-  A -->|no| Z["register 0"]
-  A -->|yes| Q["Choose frame (PAY)<br/>yes or no"]
-  Q -->|no| Z
-  Q -->|yes| P["PAY op: open mark,<br/>register = 1"]
-  P --> F["cost-only Activate frame<br/>total, window, pay, costs"]
-  F -->|"payment stands"| K["close mark, pop"]
-  F -->|"abandon or part fails"| RB["rollback: register 0"]
-  K --> N["If on the register"]
-  RB --> N
-  Z --> N
-```
+![ASK and PAY ops: a yes or no Choose, a cost-only Activate frame, and a register that records the outcome.](img/05-ask-pay.svg)
 
 The register is written **inside** the mark, so one rollback undoes the
 payment and the "paid" answer together. The `Resolve` frame is suspended at
@@ -786,17 +773,7 @@ the op after the pay while the frames above it run; nothing in it changes.
 
 **Automatic payment (game option).**
 
-```mermaid
-flowchart LR
-  W["stage 6<br/>window"] --> O{"autopay<br/>set?"}
-  O -->|no| A["pose window"]
-  O -->|yes| P{"pool<br/>pays?"}
-  P -->|yes| Y["stage 7<br/>pay"]
-  P -->|no| R{"rule<br/>pays?"}
-  R -->|no| A
-  R -->|yes| M["activate lowest<br/>slot source"]
-  M -->|"frame pops"| W
-```
+![Autopay at the mana window: the pool pays, a rule pays, or the window is posed.](img/05-autopay.svg)
 
 The option is chosen at setup (`game::Options`) and written by `GameSetup`
 into bit 2 of 13's seat header `flags`, so replays and blobs carry it; it is
@@ -926,15 +903,7 @@ until it pops (608.2h, D17).
 
 **Divide at cast (601.2d), planned.**
 
-```mermaid
-flowchart LR
-  T["stage 2:<br/>targets chosen"] --> D{"divided<br/>spec?"}
-  D -->|no| C["stage 4<br/>check"]
-  D -->|yes| A["Choose number<br/>per target"]
-  A --> W[("choice pool:<br/>shares")]
-  W --> C
-  W -.->|resolution| S["TARGET_SHARE i"]
-```
+![Divided targets: a Choose number per target stores shares in the choice pool, read by TARGET_SHARE.](img/05-divided-targets.svg)
 
 Stage 3 asks the caster for target i's share, one `Choose` of kind number per
 target, offering only 1 to (left minus targets still to come), so each target
@@ -1009,19 +978,7 @@ control stack to the `Cast` frame's `below` ([04](04-control-stack.md)).
 `CastCommitted` closes the mark. A mark buffer overflow is a capacity stall,
 counted and visible to the gate, never a fork ([D6](00-decisions.md)).
 
-```mermaid
-flowchart TB
-  MA["mana ability<br/>during the cast"] --> IR{"library move,<br/>shuffle or reveal?"}
-  IR -->|no| UN["reversible"]
-  IR -->|yes| KP["kept"]
-  KP --> PM{"paid a<br/>mana cost?"}
-  PM -->|yes| ER["earlier mana<br/>abilities kept"]
-  PM -->|no| BUF
-  ER --> BUF[("mark buffer:<br/>keep records")]
-  FAIL["proposal illegal"] --> UD["undo to mark"]
-  UD --> RE["re-emit keep records"]
-  BUF --> RE
-```
+![Mana abilities with library effects are kept across rollback; keep records are re-emitted after the undo.](img/05-keep-records.svg)
 
 Since the 2026-11-06 pin (605.1a), an ability whose own cost or effect moves a
 card to or from a library is not a mana ability, so it never runs in the mana
@@ -1113,16 +1070,7 @@ otherwise. Neither holds a dirty bit, owns an owed set or appears in
 `VIEW_READS`, so `emit`, `derive::pull` and the gated refresh rows pay nothing
 for them.
 
-```mermaid
-flowchart LR
-  P["priority listing,<br/>seat s"] --> K{"key now ==<br/>memo key?"}
-  K -->|yes| R["push the memo's codes:<br/>mana, cast, activate"]:::key
-  K -->|no| L["list from nothing:<br/>activate::try_list, cast::list"]
-  L --> F["copy the codes and the key<br/>into seat s's memo"]
-  L --> M{"Supply key now ==<br/>entry key?"}
-  M -->|yes| C["copy the cached Supply"]:::key
-  M -->|no| W["walk the sources,<br/>store the Supply"]
-```
+![Priority listing reuses the memo when keys match, else lists from nothing and refreshes the Supply.](img/05-listing-memo-flow.svg)
 
 **The key.** A seat's key is two parts, both read after the listing's
 `sba_cand` pull (`crates/gx-core/src/control/priority.rs:622`), so `ce`, `chars`
@@ -1222,16 +1170,7 @@ codes, with a count per segment, and is read in their place:
   deck's hand pays the record tests only for the faces that have records.
   Either answers the same.
 
-```mermaid
-stateDiagram-v2
-  [*] --> Empty
-  Empty --> Valid: miss, list whole, store key
-  Valid --> Valid: hit, key equal
-  Valid --> Stale: a stamped facet written, CHARS_OUT moved, or timing bit flipped
-  Stale --> Valid: miss, list whole, store key
-  Valid --> Empty: fork into this buffer (keys zeroed)
-  Stale --> Empty: fork into this buffer
-```
+![Listing memo entry states Empty, Valid and Stale.](img/05-listing-memo-states.svg)
 
 **Fork, rollback, import.** Fork copies `generations` and skips both views'
 bytes past the activation sets (`crates/gx-state/src/fork.rs:256-275`). So that a
@@ -1351,14 +1290,7 @@ Playing it removes them, adds the land's mana ability, and re-tests only
 whether each entry can be paid, so a spell the new land pays for appears then,
 not before.
 
-```mermaid
-flowchart LR
-  L0["the seat's entries<br/>and their answers"] --> U["re-test only what<br/>the records name"]
-  E["events since the seat's<br/>last listing"] --> R["change records"] --> U
-  U --> G["timing gate:<br/>sorcery-speed entries on or off"]
-  G --> P["the list, in the order<br/>a fresh listing gives"]
-  U --> L1["entries kept for<br/>the next decision"]
-```
+![Incremental listing: re-test only entries the change records name, then apply the timing gate.](img/05-incremental-listing.svg)
 
 **What an entry holds.** Its action code, and an answer to each of four tests,
 each one of untested, no or yes:
