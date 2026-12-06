@@ -28,7 +28,7 @@
 use super::super::filter::{comparison, number, set};
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::{Refusal, args, empty, is_false, kind, null, shape};
+use crate::lower::{Refusal, args, empty, kind, null, shape};
 use gx_ir::ability::{ActCond, Limits};
 use gx_ir::arith::Expr;
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
@@ -260,15 +260,14 @@ fn limits(l: &Value) -> Answer<Limits> {
         .then(|| args(n).int())
         .flatten()
         .and_then(|n| u8::try_from(n).ok());
-    let plain = null(l.get("activators"))
-        && null(l.get("keyword"))
-        && is_false(l.get("once"))
-        && empty(l.get("modifiers"));
+    let once = crate::lower::activators::once(l).ok()?;
+    let plain = null(l.get("activators")) && null(l.get("keyword")) && empty(l.get("modifiers"));
     Some(match n {
         Some(n) if n >= 1 && plain => Ok(Limits {
             sorcery: matches!(l.get("sorcery"), Some(Value::Bool(true))),
             once_each_turn: matches!(l.get("once_each_turn"), Some(Value::Bool(true))),
             cond: Some(ActCond::LifeAtLeastAboveStart(n)),
+            once,
             ..Limits::default()
         }),
         _ => Err(shape("activation limits")),

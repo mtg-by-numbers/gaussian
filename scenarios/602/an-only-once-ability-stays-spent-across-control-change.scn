@@ -1,0 +1,51 @@
+# "Activate only once" (CR 602.5b): the limit belongs to the object, so it
+# stays spent when another player gains control of that same object (it is not
+# a new object, CR 400.7).
+scenario an-only-once-ability-stays-spent-across-control-change
+cites 602.5b
+source cr-rule 602.5b
+seats 2
+format duel
+tag activate restriction
+def "Brass Idol" artifact creature 2/2 activated {0} "GAIN_LIFE ctx.controller, #1; RET" once-ever
+def "Quick Tether" enchantment aura cost {U} target creature control-enchanted keywords flash
+
+[setup]
+card p1 battlefield "Brass Idol" as @idol
+card p2 hand "Quick Tether" as @tether
+mana p2 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @idol ability 0
+p1 pass
+p2 pass
+
+[expect]
+life p1 21
+not-offered activate @idol 0
+
+[actions]
+p1 pass
+p2 cast @tether target @idol
+p2 pass
+p1 pass
+
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 pass
+
+[expect]
+# p2 now controls @idol; the spent limit still holds.
+not-offered activate @idol 0
+
+[actions]
+p2 pass-to p2 main1
+
+[expect]
+not-offered activate @idol 0

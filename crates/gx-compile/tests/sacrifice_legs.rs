@@ -43,6 +43,7 @@ fn activated(part: CostPart) -> Result<Vec<Leg>, String> {
                 sorcery: false,
                 once_each_turn: false,
                 cond: None,
+                ..Limits::default()
             },
             body: draw_one(),
         }],
