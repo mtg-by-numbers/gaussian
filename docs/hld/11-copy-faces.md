@@ -32,29 +32,7 @@ copy is a new object created through `act`. Mechanism: the layer walk in
 
 ### Context
 
-```mermaid
-flowchart LR
-  subgraph prog[program]
-    FT[("Face rows, 02")]
-    FD[("face-down profiles")]
-    KW[("band keywords")]
-  end
-  subgraph store[store]
-    FS[("face state")]
-    PL[("piles")]
-    PA[("patches")]
-    DG[("designations")]
-  end
-  EV["SetFace, ZoneMove"] --> FS & PL & PA
-  DS["Designate"] --> DG
-  FT & FS & PL & PA --> L0["layer 0"]
-  L0 --> S1a["sublayer 1a"]
-  S1a --> S1b["sublayer 1b"]
-  FD --> S1b
-  S1b --> CV(["copiable values"])
-  KW & DG --> CE["ce entries"]
-  CV & CE --> L2["layers 2 to 7d"]
-```
+![How faces, piles, patches and designations reach copiable values and layers 2 to 7d](img/11-copy-context.svg)
 
 The program holds every face a card can show (main, back, flipped, left,
 right, inset, prototype, melded) as 02 `Face` rows, plus face-down profiles
@@ -65,23 +43,7 @@ patches of copy exceptions and the piles of merged permanents; designations
 
 ### Flow
 
-```mermaid
-flowchart LR
-  subgraph cast[control::cast]
-    CH{"which face?"} --> MV["act: ZoneMove to stack"]
-  end
-  subgraph resolve[resolution]
-    EX["act: ZoneMove to exile"]
-  end
-  subgraph later[later turn]
-    TR["act: SetFace transform"]
-  end
-  MV --> FS[("face state")]
-  EX --> FS
-  TR --> FS
-  FS --> DV["derive: layer 0"]
-  MV --> EX --> TR
-```
+![How a card's face state is written at cast, resolution and a later turn](img/11-copy-face-flow.svg)
 
 An Adventurer card cast as its Adventure (601.2a picks the face: a half, the
 inset, a prototype or the back) moves to the stack with `cast_as = inset` and a
@@ -113,16 +75,7 @@ main face (716.4), and a designation keeps the later cast permission. A later
 
 ### Data
 
-```mermaid
-classDiagram
-  CardDefinition "1" *-- "1..8" Face
-  FaceState --> CopyVal : base
-  CopyVal --> Face
-  CopyVal --> Patch
-  Patch --> Patch : parent
-  CeRecord --> CopyVal : copy value
-  Pile --> FaceState
-```
+![How face, copy value, patch and pile records relate](img/11-copy-records.svg)
 
 The card definition and `Face` are [02](02-ir-program-filters.md)'s records; a face-down
 profile is a `Face` row of kind face-down profile (no name, no cost, no colour,
@@ -224,20 +177,7 @@ it.
 
 **Face lifecycle of a transforming double-faced permanent.**
 
-```mermaid
-stateDiagram-v2
-  [*] --> FrontHidden
-  FrontHidden --> FrontStack: cast front
-  FrontHidden --> BackStack: cast transformed
-  FrontStack --> FrontBF: resolves
-  BackStack --> BackBF: resolves
-  FrontHidden --> FrontBF: put onto battlefield
-  FrontHidden --> BackBF: put transformed
-  FrontBF --> BackBF: transform
-  BackBF --> FrontBF: transform
-  FrontBF --> FrontHidden: leaves
-  BackBF --> FrontHidden: leaves
-```
+![The face states of a double-faced card from hidden to battlefield](img/11-copy-face-life.svg)
 
 In a library or hand only the main face exists (712.6a). It is cast front face
 up (712.8) or transformed (712.8a), resolves with the same face (712.10), or

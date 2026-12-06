@@ -18,19 +18,18 @@ docs/glossary.md only. Add the doc's short nav title to TITLES in tools/site/nav
 
 ## HLD
 
+<!-- Figures are hand-drawn coloured SVGs in docs/hld/img/NN-<topic>.svg, each linked by a Markdown image
+whose path is img/NN-<topic>.svg, not Mermaid (only a chart a test parses stays Mermaid, like the first ops chart of 02). Palette: blue, red, green, amber;
+every fill has a dark-mode variant; text reads 11 to 14 px at 740 px wide; colour is explained by a legend or direct
+labels. Copy the style of the figures already in docs/hld/img/. -->
+
 ### Context
 
-```mermaid
-flowchart LR
-  %% where this mechanism sits: crates, frames, views, events it touches
-```
+<!-- Figure: where this mechanism sits: crates, frames, views, events it touches. -->
 
 ### Flow
 
-```mermaid
-sequenceDiagram
-  %% the main procedure, one participant per module
-```
+<!-- Figure: the main procedure, one lane per module, left to right. -->
 
 ### Decisions
 
@@ -41,10 +40,7 @@ sequenceDiagram
 
 ### Data
 
-```mermaid
-classDiagram
-  %% store records and view entries with field widths
-```
+<!-- Figure: store records and view entries with field widths. -->
 
 <!-- Byte budget per record and in total at 4 and 8 seats. -->
 

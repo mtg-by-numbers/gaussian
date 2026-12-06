@@ -44,36 +44,7 @@ seat record already reserves a team field for Two-Headed Giant
 
 ### Context
 
-```mermaid
-flowchart LR
-  subgraph prog["gx-prog: once per build"]
-    FMT[("format table")]
-    CI[("colour identity<br/>per card")]
-  end
-  subgraph core["gx-core: per transition"]
-    GAME["control::game<br/>start, leave"]
-    TURN["turn and step"]
-    PRI["priority"]
-    CMB["combat"]
-    TRG["trigger<br/>APNAP placement"]
-    SBA["sba"]
-    REP["replace<br/>903.9b"]
-    COST["cost<br/>903.8 tax"]
-  end
-  subgraph store["store"]
-    HDR[("header<br/>seat fields")]
-    SEAT[("seat records")]
-    CMD[("commander<br/>damage matrix")]
-    CZ[("command zone")]
-  end
-  FMT & CI --> GAME
-  GAME --> HDR & SEAT & CZ
-  TURN & PRI & TRG --> HDR
-  CMB --> CMD
-  SBA --> CMD
-  COST --> SEAT
-  REP --> CZ
-```
+![Which crates and records carry the multiplayer rules](img/13-multi-context.svg)
 
 The format table fixes starting life, deck size, the commander damage
 threshold and the mulligan and first-draw rules; [15](15-everything-in.md#card-coverage-by-format)
@@ -83,19 +54,7 @@ CR 704.6c and offers the 903.9a return.
 
 ### Flow
 
-```mermaid
-flowchart TB
-  IN["sba, concede<br/>or LOSE_GAME"] --> SL["SeatLeaves<br/>(own batch)"]
-  SL --> OPEN["batch_open<br/>seats whose left flag is set"]
-  OPEN --> CE1["Cease<br/>owned objects"]
-  CE1 --> CE2["CeEnd<br/>control effects"]
-  CE2 --> EX["Leave<br/>controlled objects"]
-  EX --> DR["TriggerPut drop<br/>leavers' triggers"]
-  DR --> CL["batch_close"]
-  CL --> END{"at most<br/>one seat?"}
-  END -->|yes| GO["GameOver"]
-  END -->|no| RES["resume"]
-```
+![The SeatLeaves batch: cease, end control effects, leave, drop triggers, game over test](img/13-multi-leave-flow.svg)
 
 Every departure is `SeatLeaves` first, then the steps (#423): a concession,
 the lose-the-game op and a loss the `Sba` pass finds put only the leavers'
@@ -417,16 +376,7 @@ command zone increments `cmd_casts[k]` at CR 601.2i.
 
 ### Incremental behaviour
 
-```mermaid
-stateDiagram-v2
-  [*] --> InGame
-  InGame --> Leaving: loses or concedes
-  Leaving --> Left: batch closed
-  Left --> Left: turn skipped
-  Left --> Left: chooser moves on
-  Left --> [*]: game ends
-  InGame --> [*]: wins or draws
-```
+![Life of a seat: in game, leaving, left](img/13-multi-seat-life.svg)
 
 A seat loses by CR 104.3, 704 or 903.10a, or concedes; the 800.4a steps close
 in one batch. A left seat's turn is skipped (800.4k), and a choice it would
