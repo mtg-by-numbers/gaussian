@@ -1,0 +1,97 @@
+//! The number of counters on one object lowers to `Expr::CountersOn` (CR
+//! 122.1, 608.2h), and doubling the counters of one kind on one object to an
+//! `AddCounters` of that many (CR 701.10e). A count over a set and a
+//! doubling of every kind refuse by shape.
+
+gx_alloc::install!();
+
+use gx_front::json::{Value, parse};
+use gx_front::lower::ability;
+use gx_ir::ability::Ability;
+use gx_ir::arith::Expr;
+use gx_ir::effect::{Counter, Effect};
+use gx_ir::filter::{ObjRef, ObjSet};
+use gx_ir::value::Value as Num;
+
+fn json(s: &str) -> Value {
+    parse(s.as_bytes()).unwrap_or_else(|e| panic!("sample JSON parses: {e:?}\n{s}"))
+}
+
+/// The source as an object set.
+const SOURCE: &str = r#"{"args":{"kind":"Source"},"kind":"One"}"#;
+
+/// An activated ability whose one instruction is `operation`, at no cost.
+fn activation(operation: &str) -> String {
+    format!(
+        r#"{{"kind":"Activated","args":{{"announcement":{{"modes":null,"targets":[]}},
+        "body":{{"instructions":[{{"args":{{"operation":{operation},"result":4294967295}},"kind":"Effect"}}]}},
+        "cost":{{"parts":[]}},
+        "limits":{{"activators":null,"condition":null,"keyword":null,"modifiers":[],"once":false,"once_each_turn":false,"sorcery":false}},
+        "origin":"Ordinary"}}}}"#
+    )
+}
+
+fn lowered(operation: &str) -> Result<Vec<Effect>, String> {
+    match ability::ability(&json(&activation(operation)))? {
+        Ability::Activated { body, .. } => Ok(body.effects),
+        other => panic!("not an activated ability: {other:?}"),
+    }
+}
+
+/// "Gain life equal to the number of `kind` counters on `objects`".
+fn gain(kind: &str, objects: &str) -> String {
+    format!(
+        r#"{{"args":{{"amount":{{"args":{{"information":"CurrentOrLastKnown","kind":{kind},
+        "recipients":{{"args":{objects},"kind":"Objects"}}}},"kind":"CountCounters"}},
+        "players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}}}},"kind":"GainLife"}}"#
+    )
+}
+
+/// CR 122.1: a count of one kind, or of every kind, on the source.
+#[test]
+fn a_count_of_counters_on_one_object_lowers() {
+    for (kind, want) in [
+        (r#"{"PowerToughness":[1,1]}"#, Some(Counter::PlusOne)),
+        (r#"{"Named":"ChargeCounter"}"#, Some(Counter::Charge)),
+        ("null", None),
+    ] {
+        let effects = lowered(&gain(kind, SOURCE)).expect("lowers");
+        let [Effect::GainLife(_, Num::Expr(e))] = effects.as_slice() else {
+            panic!("{kind}: {effects:?}");
+        };
+        assert_eq!(**e, Expr::CountersOn(want, ObjRef::Source), "{kind}");
+    }
+}
+
+/// A count over every creature has no one object: refused by shape.
+#[test]
+fn a_count_over_a_set_refuses() {
+    let all = r#"{"args":{"filter":{"args":"Creature","kind":"CardType"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}"#;
+    let e = lowered(&gain(r#"{"PowerToughness":[1,1]}"#, all)).expect_err("refused");
+    assert_eq!(e, "shape:counted counters' object");
+}
+
+/// CR 701.10e: doubling one kind on the source puts as many again; doubling
+/// every kind refuses.
+#[test]
+fn doubling_one_kind_adds_as_many() {
+    let double = |kind: &str| {
+        format!(r#"{{"args":{{"kind":{kind},"objects":{SOURCE}}},"kind":"DoubleCounters"}}"#)
+    };
+    let effects = lowered(&double(r#"{"PowerToughness":[1,1]}"#)).expect("lowers");
+    assert_eq!(
+        effects,
+        vec![Effect::AddCounters {
+            on: ObjSet::One(ObjRef::Source),
+            counter: Counter::PlusOne,
+            count: Num::Expr(Box::new(Expr::CountersOn(
+                Some(Counter::PlusOne),
+                ObjRef::Source
+            ))),
+        }]
+    );
+    assert_eq!(
+        lowered(&double("null")).expect_err("refused"),
+        "shape:double counters"
+    );
+}

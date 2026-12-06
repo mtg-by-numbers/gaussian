@@ -235,7 +235,7 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::StartingLife(p) => player_ref(*p, seen),
             Expr::OpponentsWithMore(m) => measure(m, seen),
             Expr::TurnHistory(p, _) => player_set(p, seen),
-            Expr::Of(_, o) => {
+            Expr::Of(_, o) | Expr::CountersOn(_, o) => {
                 obj_ref(*o, seen);
                 if let ObjRef::Target(i) = *o {
                     seen.note(i, note_of);

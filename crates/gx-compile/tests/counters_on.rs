@@ -1,0 +1,143 @@
+//! The number of counters of a kind on one object (`Expr::CountersOn`, CR
+//! 122.1) compiles to `COUNT_COUNTERS` only where the object is still on the
+//! battlefield as it is read: the body's lone target before any op that can
+//! move it, or the object a doubling adds to (CR 701.10e: an object that left
+//! has none and gets none). The source's own +1/+1 counters on its own leave
+//! are the pending row's amount (CR 603.10a). Every other read refuses by
+//! name: last-known information keeps no count (CR 608.2h).
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::layout::trigger_row;
+use gx_compile::routine::compile;
+use gx_ir::ability::TriggerEvent;
+use gx_ir::arith::Expr;
+use gx_ir::effect::{Body, Counter, Effect, Target, TargetKind};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Zone};
+use gx_ir::value::Value;
+use gx_prog::op::{Instr, Opcode};
+
+fn count(k: Option<Counter>, o: ObjRef) -> Value {
+    Value::Expr(Box::new(Expr::CountersOn(k, o)))
+}
+
+fn creature() -> Target {
+    Target {
+        kind: TargetKind::Object(Zone::Battlefield),
+        filter: Filter::Type(CardType::Creature),
+        players: Default::default(),
+    }
+}
+
+/// "Put `count` +1/+1 counters on `on`."
+fn add(on: ObjRef, n: Value) -> Effect {
+    Effect::AddCounters {
+        on: ObjSet::One(on),
+        counter: Counter::PlusOne,
+        count: n,
+    }
+}
+
+fn ops(b: &Body) -> Vec<Opcode> {
+    compile(b, &Subtypes::default())
+        .expect("compiles")
+        .ops
+        .iter()
+        .filter_map(|&op| Instr::decode(op).ok().map(|i| i.op))
+        .collect()
+}
+
+/// CR 701.10e: doubling the +1/+1 counters on the target, or on the source,
+/// counts them and adds as many.
+#[test]
+fn a_doubling_counts_then_adds() {
+    for o in [ObjRef::Target(0), ObjRef::Source] {
+        let b = Body {
+            targets: vec![creature()],
+            effects: vec![add(o, count(Some(Counter::PlusOne), o))],
+        };
+        let ops = ops(&b);
+        let at = |x| ops.iter().position(|&o| o == x);
+        assert!(
+            at(Opcode::CountCounters) < at(Opcode::AddCounters),
+            "{o:?}: {ops:?}"
+        );
+        assert!(at(Opcode::CountCounters).is_some(), "{o:?}: {ops:?}");
+    }
+}
+
+/// CR 122.1, 608.2b: "you gain life equal to the number of +1/+1 counters on
+/// that creature" reads the lone target.
+#[test]
+fn the_lone_target_is_counted() {
+    let b = Body {
+        targets: vec![creature()],
+        effects: vec![Effect::GainLife(
+            gx_ir::filter::PlayerSet::One(gx_ir::filter::PlayerRef::You),
+            count(Some(Counter::PlusOne), ObjRef::Target(0)),
+        )],
+    };
+    assert!(ops(&b).contains(&Opcode::CountCounters));
+}
+
+/// CR 608.2h: the source may have left before its ability resolves, and a
+/// count of every kind has no op: both refuse by name.
+#[test]
+fn other_reads_refuse() {
+    let st = Subtypes::default();
+    let refused = |n: Value| {
+        let b = Body {
+            targets: vec![creature()],
+            effects: vec![add(ObjRef::Target(0), n)],
+        };
+        compile(&b, &st).err().unwrap_or_default()
+    };
+    assert_eq!(
+        refused(count(Some(Counter::Charge), ObjRef::Source)),
+        "engine:counters as it last existed"
+    );
+    assert_eq!(
+        refused(count(None, ObjRef::Target(0))),
+        "engine:count of every counter kind"
+    );
+    // Two targets: the other may have left; the read refuses.
+    let b = Body {
+        targets: vec![creature(), creature()],
+        effects: vec![add(
+            ObjRef::Target(1),
+            count(Some(Counter::PlusOne), ObjRef::Target(0)),
+        )],
+    };
+    assert_eq!(
+        compile(&b, &st).err().unwrap_or_default(),
+        "engine:counters as it last existed"
+    );
+}
+
+/// CR 603.10a: "when this dies, ... for each +1/+1 counter on it" reads the
+/// count its own leave carried; another trigger's row refuses.
+#[test]
+fn the_sources_own_leave_carries_its_counters() {
+    let st = Subtypes::default();
+    let b = Body {
+        targets: vec![creature()],
+        effects: vec![add(
+            ObjRef::Target(0),
+            count(Some(Counter::PlusOne), ObjRef::Source),
+        )],
+    };
+    let dies = |objects| TriggerEvent::ZoneChange {
+        from: Some(Zone::Battlefield),
+        to: Zone::Graveyard,
+        objects,
+    };
+    trigger_row(&dies(Filter::SameObject(ObjRef::Source)), &b, &st).expect("its own dies row");
+    let other = trigger_row(&dies(Filter::Type(CardType::Creature)), &b, &st)
+        .err()
+        .unwrap_or_default();
+    assert_eq!(
+        other,
+        "engine:counters as it last existed off its own leave"
+    );
+}

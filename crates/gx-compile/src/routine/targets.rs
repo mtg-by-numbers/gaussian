@@ -342,6 +342,13 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::OpponentsWithMore(m) => measure(m, seen),
             // M1P-0b (seam M1P): a tally of this turn names no target.
             Expr::TurnHistory(p, _) => player_set(p, seen),
+            // CR 122.1, 608.2h: a count of the counters on an object reads it.
+            Expr::CountersOn(_, o) => {
+                obj_ref(*o, seen);
+                if let ObjRef::Target(i) = *o {
+                    note_info(i, seen);
+                }
+            }
             Expr::Of(p, o) => match *o {
                 // CR 400.7j, 608.2h: the power, toughness or mana value of
                 // the object a cost paid; two different ones have no form.

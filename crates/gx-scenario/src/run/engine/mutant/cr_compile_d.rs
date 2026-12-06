@@ -45,6 +45,12 @@ group! {
     /// attaches it to its own source, so nothing is attached (wrong, CR
     /// 701.3a).
     AttachInstrToSource,
+    /// Doubling the counters of a kind on an object adds one counter, not as
+    /// many as it has (wrong, CR 701.10e).
+    CountersDoubledByOne,
+    /// "The number of +1/+1 counters on that creature" counts its -1/-1
+    /// counters instead (wrong, CR 122.1).
+    CountersOnReadsOtherKind,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -112,6 +118,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-equipment-attaches-to-the-creature-that-entered",
         ],
     ),
+    (
+        M::CountersDoubledByOne,
+        &["601.2c"],
+        &[
+            "a-real-spell-doubles-the-counters-on-its-target",
+            "a-real-spell-reads-the-counters-on-its-target",
+        ],
+    ),
+    (
+        M::CountersOnReadsOtherKind,
+        &["601.2c"],
+        &["a-real-spell-reads-the-counters-on-its-target"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -130,6 +149,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SacrificeThisSkipped, "gx-compile::routine::sacrifice"),
     (M::AttachedLkiNamesSource, "gx-compile::routine::guards"),
     (M::AttachInstrToSource, "gx-compile::routine::attach"),
+    (M::CountersDoubledByOne, "gx-compile::routine::counters_on"),
+    (M::CountersOnReadsOtherKind, "gx-compile::routine::counters_on"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -147,5 +168,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::SacrificeThisSkipped => "sacrifice-this-skipped",
         M::AttachedLkiNamesSource => "attached-lki-names-source",
         M::AttachInstrToSource => "attach-to-source",
+        M::CountersDoubledByOne => "counters-doubled-by-one",
+        M::CountersOnReadsOtherKind => "counters-on-reads-other-kind",
     }
 }
