@@ -30,11 +30,18 @@ pub struct TokenFace {
     pub pt: Option<(i16, i16)>,
     /// Abilities, keywords included, in printed order.
     pub abilities: Vec<Ability>,
+    /// The name the effect gives it ("tokens named Cadet", "create X, a
+    /// legendary ..."), or `None` for one named by its subtypes (CR 111.4).
+    pub name: Option<String>,
 }
 
 impl TokenFace {
-    /// Its name (CR 111.4): its subtypes in printed order, then "Token".
+    /// Its name (CR 111.4): the name the effect gives it, else its subtypes
+    /// in printed order, then "Token".
     pub fn name(&self) -> String {
+        if let Some(n) = &self.name {
+            return n.clone();
+        }
         let mut s = self.subtypes.join(" ");
         if !s.is_empty() {
             s.push(' ');
