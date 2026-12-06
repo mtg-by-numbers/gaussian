@@ -298,7 +298,7 @@ pub(super) fn targets_legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     for (i, (spec, v)) in each.filter(|e| rg.has(e.0)) {
         // CR 601.2c: an "up to" target left unchosen is no illegal target.
         if !target::legal(cx, spec, v, (by, o.to_u32()), colours)?
-            && !(v == ObjRef::NONE.to_u32()
+            && !(v == crate::exec::UNCHOSEN
                 && super::candidates::upto::optional(
                     super::candidates::upto::mask_of(cx, o.slot),
                     i,

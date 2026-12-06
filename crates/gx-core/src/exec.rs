@@ -68,6 +68,10 @@ pub use types::{Context, Done, Regs, Routine, Work};
 /// Values below this in an `obj` operand are seats, not ObjRefs.
 pub const SEAT_LIMIT: u32 = 0x1_0000;
 
+/// A targets-run entry no target was written to (CR 601.2c): never a seat,
+/// never a live object.
+pub use gx_state::event::stack_word::UNCHOSEN;
+
 /// Header byte of the `left` seat mask (13-seat-header.toml).
 const LEFT_AT: usize = 4;
 /// Header byte of `flags` (13-seat-header.toml; bit 1 `game_over`).

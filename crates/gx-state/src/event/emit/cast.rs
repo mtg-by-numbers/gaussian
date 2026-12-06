@@ -70,6 +70,11 @@ pub mod mana {
 pub mod stack_word {
     /// Pool bits 20 to 23: the targets pool.
     pub const TARGETS: u32 = 0;
+    /// A targets-run entry no target was written to: not chosen yet, an
+    /// "up to" target left unchosen, or a target of a mode not chosen (CR
+    /// 601.2c, 700.2). An ObjRef whose slot no layout holds, so it never
+    /// resolves and is never a seat; seat 0 is the all-zero word.
+    pub const UNCHOSEN: u32 = u32::MAX;
     pub use super::super::choice::{CHOICES, FLAGS, KICK_MASK, X, run_words, share_at};
     /// Bit 16: free the object's run (the object is leaving the stack).
     pub const RELEASE: u32 = 1 << 16;
@@ -247,7 +252,9 @@ impl<B: MarkOps> Regions<'_, B> {
     /// slot's `targets_at` names the run ([`stack_word::at`]: first entry
     /// and count, 0 for none); the first write allocates the run
     /// (contiguous, set = free), and a later write must give the same
-    /// count. With `RELEASE` the run is freed and `targets_at` cleared. A
+    /// count; the allocation writes every other entry of the run
+    /// [`stack_word::UNCHOSEN`], so an entry never written is told apart from
+    /// seat 0. With `RELEASE` the run is freed and `targets_at` cleared. A
     /// full pool, or a run over [`stack_word::MAX_RUN`], is a capacity stall.
     ///
     /// Every check and every save comes before the first write, so a stall
@@ -302,14 +309,24 @@ impl<B: MarkOps> Regions<'_, B> {
             if e >= self.targets.len() {
                 return Err(EmitError::BadOperand(k));
             }
+            let words = if fresh {
+                first..first + count
+            } else {
+                e..e + 1
+            };
             if fresh {
                 self.save_free_words(first, first + count, ev.batch)?;
                 self.save_slot(si, slot_at::TARGETS_AT, 2, ev.batch)?;
             }
-            self.save_word(pool::TARGETS, e, ev.batch)?;
+            for i in words.clone() {
+                self.save_word(pool::TARGETS, i, ev.batch)?;
+            }
             if fresh {
-                for i in first..first + count {
+                for i in words {
                     self.put_free(i, false);
+                    if let Some(t) = self.targets.get_mut(i) {
+                        *t = ObjRef::from_u32(stack_word::UNCHOSEN);
+                    }
                 }
                 self.put_targets_at(si, stack_word::at(first, count));
             }

@@ -1,0 +1,62 @@
+# Two seats. A spell reads "up to one target player loses 3 life". Cast with
+# no target chosen, it still resolves (CR 601.2c, 608.2b) and no player loses
+# life, whichever seat casts it: an unchosen target is not the first seat.
+# With the first seat chosen, that seat loses the life.
+scenario an-up-to-player-target-left-unchosen-names-no-player
+cites 601.2c
+source cr-rule 601.2c
+seats 2
+format duel
+tag cast target
+def "Optional Drain" instant cost {0} target player up-to does "LOSE_LIFE r0, #3; RET"
+
+[setup]
+card p1 hand "Optional Drain" as @first
+card p2 hand "Optional Drain" as @second
+card p2 hand "Optional Drain" as @third
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# The first seat casts it and leaves the target unchosen.
+[actions]
+p1 cast @first
+
+[expect]
+decision p1 choose
+offered choose done
+
+[actions]
+p1 choose done
+p1 pass
+p2 pass
+
+[expect]
+zone @first graveyard
+life p1 20
+life p2 20
+
+# The second seat casts it and leaves the target unchosen.
+[actions]
+p1 pass-to p2 main1
+p2 cast @second
+p2 choose done
+p2 pass
+p1 pass
+
+[expect]
+zone @second graveyard
+life p1 20
+life p2 20
+
+# The second seat chooses the first seat: it loses 3 life.
+[actions]
+p2 cast @third target p1
+p2 pass
+p1 pass
+
+[expect]
+zone @third graveyard
+life p1 17
+life p2 20
