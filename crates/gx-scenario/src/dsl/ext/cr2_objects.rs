@@ -4,7 +4,8 @@
 //!
 //! - `playable @h`, `not-playable @h`: whether the pending priority decision
 //!   lists playing the handle's card from hand as a land (CR 116.2a, 305.1);
-//!   with `up`, turning the face-down card face up (CR 116.2b, 708.7).
+//!   with `up`, turning the face-down card face up (CR 116.2b, 708.7); with
+//!   `suspend`, suspending the card from hand (CR 116.2f, 702.62a).
 //! - `lands-played SEAT N`: the seat's lands played this turn (CR 305.2a).
 //! - `now-tapped @h`, `now-untapped @h`, `now-counter @h KIND N`: a fact about the
 //!   object the handle's card is now, wherever a move or a cast put it
@@ -29,6 +30,10 @@ fn playable_args(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
             c.i += 1;
             out.push(Arg::Word("mana".into()));
         }
+    } else if c.peek_word() == Some("suspend") {
+        // `suspend`: suspending the card from hand (CR 116.2f, 702.62a).
+        c.i += 1;
+        out.push(Arg::Word("suspend".into()));
     }
     Ok(out)
 }
@@ -57,12 +62,12 @@ pub(super) const EXPECTS: &[ExtWord] = &[
     ExtWord {
         name: "playable",
         parse: playable_args,
-        help: "playable @h [face N | up]: the pending decision lists playing that land face from hand, or turning the face-down card up",
+        help: "playable @h [face N | up | suspend]: the pending decision lists playing that land face from hand, turning the face-down card up, or suspending it",
     },
     ExtWord {
         name: "not-playable",
         parse: playable_args,
-        help: "not-playable @h [face N | up]: the pending decision does not list playing that face or turning it up",
+        help: "not-playable @h [face N | up | suspend]: the pending decision does not list playing that face, turning it up or suspending it",
     },
     ExtWord {
         name: "lands-played",

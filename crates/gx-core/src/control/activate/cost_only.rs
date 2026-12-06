@@ -44,6 +44,9 @@ pub(super) fn ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     if key == crate::control::special::COST_KEY || key == crate::control::special::COST_KEY_MANA {
         return crate::control::special::cost_ability(cx, f, key);
     }
+    if key == crate::control::special::suspend::COST_KEY_SUSPEND {
+        return crate::control::special::suspend::cost_ability(cx, f);
+    }
     crate::trigger::keyword::ward_cost_ability(cx.env.derive.prog, key)
         .or_else(|| cx.env.derive.prog.cost_ability(key))
 }

@@ -44,6 +44,8 @@ use super::{Ctx, FrameKind, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, class, code};
 use crate::mana::{self, Supply};
 
+pub mod suspend;
+
 /// Synthetic cost-ability key stored in `CastFrame::ability` for a
 /// turn-face-up special action (`control::activate::cost_only`), from the
 /// engine mark registry.
@@ -101,7 +103,7 @@ pub(super) fn cost_ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     f: FrameRef,
     key: u16,
 ) -> Option<Ability<'p>> {
-    let src = ObjRef::from_u32(cx.read(f.at as usize + offset_of!(CastFrame, obj), 4) as u32);
+    let src = frame_source(cx, f);
     let si = gx_state::store::resolve(cx.g.regions().slots, src)? as usize;
     let card = cx.g.regions().slots.get(si)?.card;
     let prog = cx.env.derive.prog;
@@ -110,6 +112,14 @@ pub(super) fn cost_ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         _ => prog.spell(card, 0)?.cost,
     };
     Some(ability_for(cost, key))
+}
+
+/// The object a cost-only special-action frame `f` acts on.
+fn frame_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> ObjRef {
+    ObjRef::from_u32(cx.read(f.at as usize + offset_of!(CastFrame, obj), 4) as u32)
 }
 
 /// The morph or disguise cost a face-down `card` turns up for (CR 702.37e,
@@ -362,6 +372,18 @@ pub fn turn_face_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         slot,
         incarnation: inc,
     };
+    push_cost_frame(cx, seat, src, key)
+}
+
+/// Pushes the cost-only `Activate` frame of a special action on `src` for
+/// `seat`, whose synthetic ability is `key`'s (`activate::cost_only`), at
+/// stage `TOTAL` under an undo mark: no stack object (CR 116.3).
+fn push_cost_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    src: ObjRef,
+    key: u16,
+) -> Result<(), StepError> {
     const H: usize = FrameHeader::SIZE;
     let mut body = [0u8; CastFrame::SIZE - H];
     let mut put = |at: usize, v: &[u8]| {

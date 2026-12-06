@@ -49,6 +49,9 @@ pub const WISH: u8 = 19;
 pub const BAIT: u8 = 20;
 /// Stash (CR 122.1: a counter with no rules meaning of its own).
 pub const STASH: u8 = 21;
+/// Time (CR 122.1, 702.62a): suspend counts its card down with them
+/// (`gx_core::trigger::suspend`).
+pub const TIME: u8 = 22;
 
 /// The count of counter kind `id` on a slot (CR 122): its inline cells,
 /// then its spill chain in the store's counter pool (01; F16).

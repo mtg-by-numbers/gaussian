@@ -1,6 +1,6 @@
 //! `gx-scenario::run::engine::ext::cr2_objects`: the `objects` lane's expectations,
 //! setup words and verbs on the engine: the `play` verb (CR 116.2a, 305.1,
-//! 701.18; `play @h up` turns a face-down card up, CR 116.2b, 708.7, and `play @h up mana` a cloaked card with morph by its mana cost, CR 701.58c) and facts about the object a card is now (CR 400.7).
+//! 701.18; `play @h up` turns a face-down card up, CR 116.2b, 708.7, `play @h up mana` a cloaked card with morph by its mana cost, CR 701.58c, and `play @h suspend` suspends a card from hand, CR 116.2f, 702.62a) and facts about the object a card is now (CR 400.7).
 
 use super::super::mutant::Mutation;
 use super::super::verbs::{Answer, Kind};
@@ -29,6 +29,9 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
         }
         ("playable" | "not-playable", [Arg::Handle(h), Arg::Word(w)]) if w == "up" => {
             g.playable(h, land::action::TURN_FACE_UP as u8, f.word == "playable")
+        }
+        ("playable" | "not-playable", [Arg::Handle(h), Arg::Word(w)]) if w == "suspend" => {
+            g.playable(h, land::action::SUSPEND as u8, f.word == "playable")
         }
         ("playable" | "not-playable", [Arg::Handle(h), Arg::Word(w), Arg::Word(m)])
             if w == "up" && m == "mana" =>
@@ -173,6 +176,10 @@ fn play<G: Layout>(g: &mut Game<G>, a: &Action) -> Result<Vec<Answer>, Refusal> 
         }
         [Arg::Handle(h), Arg::Word(w), Arg::Word(m)] if w == "up" && m == "mana" => {
             return turn_up(g, h, land::action::TURN_FACE_UP_BY_MANA);
+        }
+        // CR 116.2f, 702.62a: `play @h suspend` exiles it with its time counters.
+        [Arg::Handle(h), Arg::Word(w)] if w == "suspend" => {
+            return turn_up(g, h, land::action::SUSPEND);
         }
         [Arg::Handle(h)] => (h, land::action::PLAY_LAND as u8),
         [Arg::Handle(h), Arg::Word(w), Arg::Int(0)] if w == "face" => {

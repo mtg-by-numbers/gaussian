@@ -52,7 +52,8 @@ impl Exec<'_> {
             | cast_flag::MAY
             | cast_flag::TRANSFORMED
             | cast_flag::ONE
-            | cast_flag::MADNESS;
+            | cast_flag::MADNESS
+            | cast_flag::SUSPEND;
         if flags & !allowed != 0 {
             return Err(ExecError::Unsupported(op));
         }

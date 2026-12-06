@@ -66,7 +66,9 @@ mod list_help;
 pub(crate) mod modes;
 pub(crate) mod origin;
 mod required_cost;
+pub(crate) mod suspend;
 mod targets;
+mod timing;
 mod total;
 mod turn_bound;
 mod walk;
@@ -77,6 +79,7 @@ pub(crate) use faces::options as face_options;
 pub use faces::{arg as operand, split};
 pub use list_help::list;
 pub use targets::targets_of;
+use timing::{header_byte, main_phase, stack_empty};
 mod begin;
 mod resolving;
 pub use begin::{Ready, begin, open, prepare, push_spell};
@@ -155,22 +158,6 @@ fn controller<G: EmitStore>(g: &mut G, o: ObjRef) -> u8 {
         .slots
         .get(usize::from(o.slot))
         .map_or(0, |s| s.controller())
-}
-
-fn header_byte<G: EmitStore>(g: &mut G, off: usize) -> u8 {
-    let seat_fields = g.regions().header.seat_fields;
-    seat_fields.get(off).copied().unwrap_or(0)
-}
-
-fn stack_empty<G: EmitStore>(g: &mut G) -> bool {
-    let r = g.regions();
-    zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty()
-}
-
-/// Whether the turn plan's cursor names a main phase (CR 505.1, 307.5).
-fn main_phase<G: EmitStore>(g: &mut G) -> bool {
-    let c = g.regions().turn_plan.cursor;
-    c == super::step::id::MAIN1 || c == super::step::id::MAIN2
 }
 
 /// The cost `spell` locks at 601.2f before cost statics (`costmods`): its mana cost and

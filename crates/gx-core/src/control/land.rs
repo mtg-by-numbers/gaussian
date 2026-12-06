@@ -64,6 +64,9 @@ pub mod action {
     /// cost, the cloak's way, rather than its morph or disguise cost (CR
     /// 701.58c, 701.58d).
     pub const TURN_FACE_UP_BY_MANA: u32 = 3;
+    /// Exile a card with suspend from hand with its time counters
+    /// (CR 116.2f, 702.62a; `control::special::suspend`).
+    pub const SUSPEND: u32 = 4;
 }
 
 /// The land card type bit (02-signature order).

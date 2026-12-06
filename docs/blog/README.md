@@ -24,7 +24,7 @@ How a bot looks ahead, what a position is worth, and how a net plugs in.
 10. [What makes the search fast](17-search-knobs.md): every knob of gx-search, its value on main, the measurement that set it, and what was rejected.
 11. [What a position is worth](25-belief-signals-mixing.md): what today's leaf gets wrong, a ladder of small stages with a panel that shows whether the search is converging, and the signals, belief and mixing that follow.
 12. [One interface for many nets](24-one-interface-for-nets.md): three learned players read side by side, what can be carried over, and the encoder, model and evaluator contract a private net plugs into.
-13. [One turn ahead](26-one-turn-ahead.md): how far a simulation gets at three budgets, what the search assumes about hidden cards, what scoring a leaf two turns out is worth, and the loops and the hang that measuring it found.
+13. [One turn ahead](26-one-turn-ahead.md): how far a simulation gets at three budgets, what the search assumes about hidden cards, what scoring a leaf one to four turns out is worth, and the loops and the hang that measuring it found.
 
 ## How it is built
 

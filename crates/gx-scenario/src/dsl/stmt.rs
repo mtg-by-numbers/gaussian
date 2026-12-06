@@ -234,12 +234,13 @@ pub(super) fn is_mana(w: &str) -> bool {
 }
 
 /// Whether `play`'s arguments have a shape it takes: `play @h`, `play @h face
-/// N`, `play @h up` or `play @h up mana` (CR 116.2a, 116.2b, 701.58c).
+/// N`, `play @h up`, `play @h up mana` or `play @h suspend` (CR 116.2a,
+/// 116.2b, 701.58c, 116.2f).
 fn play_shape_ok(args: &[Arg]) -> bool {
     match args {
         [Arg::Handle(_)] => true,
         [Arg::Handle(_), Arg::Word(w), Arg::Int(_)] => w == "face",
-        [Arg::Handle(_), Arg::Word(w)] => w == "up",
+        [Arg::Handle(_), Arg::Word(w)] => w == "up" || w == "suspend",
         [Arg::Handle(_), Arg::Word(w), Arg::Word(m)] => w == "up" && m == "mana",
         _ => false,
     }

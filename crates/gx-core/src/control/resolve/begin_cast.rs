@@ -86,7 +86,9 @@ pub(super) fn begin_cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         return ask_face(cx, (f, (regs, pc, kept)), (ctl, card, free), mode);
     }
     suspend(cx, f, &regs, pc, kept)?;
-    if flags & cast_flag::NEW_TARGETS != 0 {
+    if flags & cast_flag::SUSPEND != 0 {
+        cast::suspend::begin_resolving(cx, ctl, (card, free), (face, mode))?;
+    } else if flags & cast_flag::NEW_TARGETS != 0 {
         cast::begin_new_targets(cx, ctl, card)?;
     } else if flags & cast_flag::TRANSFORMED != 0 {
         cast::begin_resolving_transformed(cx, ctl, card, free)?;

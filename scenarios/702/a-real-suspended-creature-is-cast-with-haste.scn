@@ -1,0 +1,70 @@
+# Four seats. Suspend's second and third abilities function in exile: "At
+# the beginning of your upkeep, if this card is suspended, remove a time
+# counter from it" and "When the last time counter is removed from this card,
+# if it's exiled, you may play it without paying its mana cost if able. ... If
+# you cast a creature spell this way, it gains haste until you lose control of
+# the spell or the permanent it becomes" (CR 702.62a). A real creature card
+# with first strike and suspend 4—{R} (Oracle id
+# a1472a2d-e6f7-4d65-8bb2-4ecfae2d2764) is in exile with one time counter. At
+# p1's upkeep the counter comes off, the last-counter trigger offers the cast,
+# p1 casts it for nothing during the resolution, and it enters with haste.
+scenario a-real-suspended-creature-is-cast-with-haste
+cites 702.62 702.62a 702.62d
+source cr-rule 702.62a
+seats 4
+format commander
+tag keyword suspend oracle
+def "Keldon Halberdier" oracle a1472a2d-e6f7-4d65-8bb2-4ecfae2d2764
+
+[setup]
+card p1 exile "Keldon Halberdier" as @knight counter time 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+now-counter @knight time 0
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+new-object @knight
+zone @knight stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @knight battlefield
+has-keyword @knight haste
+has-keyword @knight first-strike
