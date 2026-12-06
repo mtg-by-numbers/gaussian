@@ -75,3 +75,22 @@ def gx_sources(name, scan, base, srcs, also = [], exclude = []):
         compile_data = [":" + name],
         rustc_env = {"GX_GEN_SOURCES": "$(execpath :" + name + ")"},
     )
+
+def gx_lanes(name, dir, order, files):
+    """Declares the genrule that lists gx-front's lanes (tools/gen/lanes.py).
+
+    The crate's sources `include!(env!("GX_GEN_LANES"))`; Cargo does the same from build.rs.
+    Bazel builds from copies of `files` (a glob) beside the output (`--copy`). Args: `name`,
+    `dir` and `order` (package-relative). Returns `compile_data`, `rustc_env`.
+    """
+    native.genrule(
+        name = name,
+        srcs = files + [order],
+        tools = ["//tools/gen:lanes.py"],
+        outs = [name + "/lanes.rs"] + [name + "/" + f.split("/")[-1] for f in files],
+        cmd = "python3 $(execpath //tools/gen:lanes.py) --pkg {} --dir {} --order {} --out $(RULEDIR)/{}/lanes.rs --copy".format(native.package_name(), dir, order, name),
+    )
+    return struct(
+        compile_data = [":" + name, ":" + name + "/lanes.rs"],
+        rustc_env = {"GX_GEN_LANES": "$(execpath :" + name + "/lanes.rs)"},
+    )

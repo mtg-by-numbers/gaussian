@@ -217,6 +217,7 @@ fn every_lowering_source_is_in_lower_sources() {
         listed.remove("../../readings.toml"),
         "../../readings.toml missing from LOWER_SOURCES"
     );
+    assert!(listed.remove("lanes/ORDER"), "lanes/ORDER not listed");
     let missing: Vec<&String> = on_disk.difference(&listed).collect();
     let extra: Vec<&String> = listed.difference(&on_disk).collect();
     assert!(

@@ -1,16 +1,16 @@
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
 load("//tools/build:card_data.bzl", "ORACLE", "gx_census")
 load("//tools/build:tests.bzl", "gx_tests")
-load("//tools/gen:gen.bzl", "gx_sources")
+load("//tools/gen:gen.bzl", "gx_lanes", "gx_sources")
 
 exports_files(["src/ogram.rs"])
 
 # LOWER_SOURCES from a scan of src/ and readings.toml (tools/gen/sources.py); never committed.
 GEN = gx_sources(
     name = "lower_sources_list",
-    srcs = glob(["src/**/*.rs"]) + ["readings.toml"],
+    srcs = glob(["src/**/*.rs"]) + ["readings.toml", "src/lower/lanes/ORDER"],
     scan = ["src"],
-    also = ["readings.toml"],
+    also = ["readings.toml", "src/lower/lanes/ORDER"],
     base = "src/lower",
     exclude = [
         "src/lib.rs",
@@ -20,14 +20,22 @@ GEN = gx_sources(
     ],
 )
 
+# lower/lanes.rs's lane list from lower/lanes/ and its ORDER (tools/gen/lanes.py).
+LANES = gx_lanes(
+    name = "lanes_list",
+    dir = "src/lower/lanes",
+    order = "src/lower/lanes/ORDER",
+    files = glob(["src/lower/lanes/*.rs"]),
+)
+
 rust_library(
     name = "gx_front",
     srcs = glob(
         ["src/**/*.rs"],
         exclude = ["src/bin/**"],
     ),
-    compile_data = GEN.compile_data + ["readings.toml"] + glob(["src/**"], exclude = ["src/**/*.rs"], allow_empty = True),
-    rustc_env = GEN.rustc_env,
+    compile_data = GEN.compile_data + LANES.compile_data + ["readings.toml"] + glob(["src/**"], exclude = ["src/**/*.rs"], allow_empty = True),
+    rustc_env = GEN.rustc_env | LANES.rustc_env,
     # Mirror Cargo.toml's `[profile.dev.package.gx-front] opt-level = 3`: the
     # front end's pure-Rust gzip, SHA-256 and JSON readers scan the 256 MB
     # release, so running them unoptimised slows every data-backed test ~4x.
