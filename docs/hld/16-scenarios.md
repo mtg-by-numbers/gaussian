@@ -51,7 +51,12 @@ flowchart LR
 `run` calls the rules engine only through the `Engine` trait, so gaussian,
 the dry engine and later a reference-engine harness plug in alike. The differ
 of [12](12-state-blob.md) will fill the certification column; the slot exists
-now and reads `-`.
+now and reads `-`. Certification is reported beside status and never changes
+it: a rule with only B or C evidence is not `follows`, and status stays
+computable from scenarios and mutants alone. Whether a citing scenario makes a
+`definition` id follow is settled by the proof rule above: a pass counts only
+when a mutant naming the id kills that scenario, so an id no scenario could
+fail reads `n/a`.
 
 ### Flow: a scenario's lifecycle
 
