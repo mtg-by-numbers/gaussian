@@ -45,6 +45,7 @@ fn spec() -> Spec<'static> {
         },
         reference: Some("hbot"),
         salt: 0,
+        signals: false,
     }
 }
 
@@ -162,4 +163,48 @@ fn a_record_the_engine_plays_differently_is_refused_before_judging() {
         record::check(&h, &t, "other"),
         Err(Refused::Commit { .. })
     ));
+}
+
+#[test]
+fn the_default_row_refits_each_candidates_signals_to_the_leaf() {
+    use gx_run::judge::signals::refit;
+    use gx_search::eval::Evaluator;
+    let t = game::fixed().expect("the pinned card release is present");
+    let (h, g) = recorded(&t, "regret-signals");
+    let s = Spec {
+        playouts: Playouts {
+            policy: "hbot",
+            worlds: 1,
+            cap: 40,
+        },
+        signals: true,
+        ..spec()
+    };
+    let mut rows = Vec::new();
+    walk::walk(&t, &h, &g, &SEL, &s, &mut [], &mut rows).expect("walks");
+    let d = doc::Doc {
+        signals: judge::signals::names().map(str::to_owned).to_vec(),
+        rows: rows
+            .iter()
+            .map(|r| Row {
+                arm: 0,
+                ..r.clone()
+            })
+            .collect(),
+        ..doc::Doc::default()
+    };
+    let back = doc::read(&doc::write(&d)).expect("reads");
+    let w = Evaluator::default().weights();
+    let mut other = w;
+    other[0] = 0;
+    let (mut read, mut moved) = (0, 0);
+    for r in &back.rows {
+        for c in &r.cands {
+            let sig = c.sig.as_ref().expect("every candidate carries its signals");
+            assert_eq!(refit(sig, r.seat, &w), sig.leaf, "{r:?}");
+            read += usize::from(!sig.over);
+            moved += usize::from(refit(sig, r.seat, &other) != sig.leaf);
+        }
+    }
+    assert!(read > 0 && moved > 0, "{read} read, {moved} moved");
 }

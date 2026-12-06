@@ -171,6 +171,7 @@ mod tests {
             v: Some(v),
             even: Some(v),
             odd: Some(v),
+            sig: None,
         };
         Row {
             seed,

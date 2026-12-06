@@ -21,6 +21,8 @@
 //!   each valued by the same worlds ([`super::playouts`]); the three regrets
 //!   of the recorded choice ([`super::Judged::regret`]); the class tuple in
 //!   the census's names (`pair::census`): kind, whose turn, step, stack.
+//! - **Signals** (R2, `--signals true`): each candidate's registered
+//!   evaluator signals per seat after a settle ([`super::signals`]).
 
 use gx_core::control::{Decision, DecisionKind, Topic};
 use gx_core::legal::class_of;
@@ -79,6 +81,9 @@ pub struct Spec<'a> {
     /// Salt of the worlds: 0 draws them from the game seed as
     /// `leaf_screen` does; another value draws another set (judge noise).
     pub salt: u64,
+    /// Each candidate's signals after a settle ([`super::signals`], R2);
+    /// off by default.
+    pub signals: bool,
 }
 
 /// One judged candidate.
@@ -93,6 +98,8 @@ pub struct Cand {
     /// Over the even worlds, and over the odd ones (the cross-fit halves).
     pub even: Option<f64>,
     pub odd: Option<f64>,
+    /// Its signals after a settle, when the run asks ([`Spec::signals`]).
+    pub sig: Option<super::signals::Sig>,
 }
 
 /// One judged decision.
@@ -253,6 +260,9 @@ fn point(
             v: all[k],
             even: even[k],
             odd: odd[k],
+            sig: spec
+                .signals
+                .then(|| super::signals::after(t, seed, live, e, &spec.playouts)),
         })
         .collect();
     Ok(Row {

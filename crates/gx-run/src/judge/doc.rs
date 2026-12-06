@@ -56,6 +56,9 @@ pub struct Doc {
     pub stalled: u64,
     /// The arms' labels; a row's `arm` indexes this list.
     pub arms: Vec<String>,
+    /// The registered signals' names when each candidate carries its
+    /// signals (R2); empty, and not written, otherwise.
+    pub signals: Vec<String>,
     pub rows: Vec<Row>,
 }
 
@@ -108,12 +111,15 @@ fn num(v: Option<f64>) -> String {
 
 fn cand(c: &Cand) -> String {
     format!(
-        "[{},\"{}\",{},{},{}]",
+        "[{},\"{}\",{},{},{}{}]",
         c.index,
         class_name(c.class),
         num(c.v),
         num(c.even),
-        num(c.odd)
+        num(c.odd),
+        c.sig
+            .as_ref()
+            .map_or_else(String::new, |s| format!(",{}", super::signals::write(s)))
     )
 }
 
@@ -152,7 +158,7 @@ pub fn write(d: &Doc) -> String {
     let mut out = format!(
         "{{\n  \"schema\": \"{SCHEMA}\",\n  \"commit\": {},\n  \"files\": {},\n  \
          \"judge\": {},\n  \"select\": {},\n  \"games\": {},\n  \"stalled\": {},\n  \
-         \"arms\": {},\n  \"cols\": {},\n  \"cand\": {},\n  \"rows\": [",
+         \"arms\": {},\n  \"cols\": {},\n  \"cand\": {},{}\n  \"rows\": [",
         quote(&d.commit),
         strings(&d.files),
         quote(&d.judge),
@@ -161,7 +167,16 @@ pub fn write(d: &Doc) -> String {
         d.stalled,
         strings(&d.arms),
         names(&COLS),
-        names(&CAND)
+        names(&CAND),
+        if d.signals.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "\n  \"signals\": {},\n  \"sig\": {},",
+                strings(&d.signals),
+                names(&super::signals::COLS)
+            )
+        }
     );
     for (i, r) in d.rows.iter().enumerate() {
         let sep = if i == 0 { "" } else { "," };
@@ -348,6 +363,7 @@ fn cand_of(j: &J) -> Result<Cand, String> {
         v: opt(col(v, 2)?)?,
         even: opt(col(v, 3)?)?,
         odd: opt(col(v, 4)?)?,
+        sig: v.get(5).map(super::signals::read).transpose()?,
     };
     Ok(c)
 }
@@ -402,6 +418,10 @@ pub fn read(src: &str) -> Result<Doc, String> {
         games: count(field(&top, "games")?)?,
         stalled: count(field(&top, "stalled")?)?,
         arms: strs("arms")?,
+        signals: match field(&top, "signals") {
+            Ok(_) => strs("signals")?,
+            Err(_) => Vec::new(),
+        },
         rows: arr(field(&top, "rows")?)?
             .iter()
             .map(row_of)
@@ -420,6 +440,7 @@ mod tests {
             v,
             even: v.map(|v| v - 0.125),
             odd: None,
+            sig: None,
         };
         Row {
             seed,
@@ -455,10 +476,23 @@ mod tests {
             games: 3,
             stalled: 1,
             arms: vec!["hbot".to_owned(), "search-tree-25".to_owned()],
+            signals: Vec::new(),
             rows: vec![row(7, Some(0.25)), row(8, None)],
         };
         let text = write(&d);
         assert_eq!(read(&text), Ok(d.clone()));
+        assert!(!text.contains("signals"), "off: not written");
+        // With signals (R2): a candidate carries them, and the names are written.
+        let mut s = d.clone();
+        s.signals = super::super::signals::names().map(str::to_owned).to_vec();
+        s.rows[0].cands[0].sig = Some(super::super::signals::Sig {
+            over: false,
+            live: 0b1011,
+            settled: 3,
+            x: core::array::from_fn(|k| core::array::from_fn(|i| (k * 10 + i) as i64 - 2)),
+            leaf: 21_845,
+        });
+        assert_eq!(read(&write(&s)), Ok(s));
         assert_eq!(text.lines().filter(|l| l.starts_with("    [")).count(), 2);
         assert!(read(&text.replace(SCHEMA, "gx-census/1")).is_err());
         assert_eq!(read(&write(&Doc::default())), Ok(Doc::default()));

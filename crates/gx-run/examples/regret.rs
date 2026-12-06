@@ -5,6 +5,7 @@
 //!        [--judge playouts:64[:hbot]] [--playout-cap 6000] [--reference hbot|none]
 //!        [--propose ARM[,ARM...]] [--seats all|0,1,..] [--rotations all|0,..]
 //!        [--kinds all|priority,target,attack,block] [--every 12] [--max 12] [--salt 0]
+//!        [--signals true]
 //! regret reduce DOC... [--by all|kind|pick|best|key]
 //! ```
 //!
@@ -21,6 +22,12 @@
 //! `--seats` entry). A stalled game is left out, as `pair` leaves it out.
 //! It writes a `gx-regret/1` document (`gx_run::judge::doc`); the same
 //! files and flags give the same bytes.
+//! A game of a rotation `--rotations` leaves out is not read.
+//!
+//! `--signals true` (R2) adds each candidate's registered evaluator signals,
+//! per seat after a settle, with the default evaluator's value there
+//! (`gx_run::judge::signals`): the rows a mixer is fitted to. Without it the
+//! document is what it was.
 //!
 //! `reduce` prints the regret by arm and group (`gx_run::judge::reduce`) with
 //! 95% seed-block intervals.
@@ -33,17 +40,17 @@ use gx_log::game::End;
 use gx_run::judge::doc::{self, Doc};
 use gx_run::judge::reduce::{self, By};
 use gx_run::judge::walk::{self, KINDS, Select, Spec};
-use gx_run::judge::{Playouts, Search, Searcher};
+use gx_run::judge::{Playouts, Search, Searcher, signals};
 use gx_run::pair::game::{self, N};
 use gx_run::pair::record;
 
 const USAGE: &str = "usage: regret FILE... --commit SHA --out PATH [--lists DIR [--standins true]] \
      [--judge playouts:R[:POLICY]] [--playout-cap N] [--reference NAME|none] [--propose ARM,...] \
      [--seats all|I,...] [--rotations all|R,...] [--kinds all|K,...] [--every N] [--max N] \
-     [--salt N]\n       regret reduce DOC... [--by all|kind|pick|best|key]";
+     [--salt N] [--signals true]\n       regret reduce DOC... [--by all|kind|pick|best|key]";
 
 /// The flags that take a value.
-const FLAGS: [&str; 15] = [
+const FLAGS: [&str; 16] = [
     "--commit",
     "--out",
     "--lists",
@@ -58,6 +65,7 @@ const FLAGS: [&str; 15] = [
     "--every",
     "--max",
     "--salt",
+    "--signals",
     "--by",
 ];
 
@@ -159,6 +167,7 @@ fn judge(argv: &[String]) -> Result<String, String> {
         },
         reference,
         salt: flag(argv, "--salt").map_or(Ok(0), |v| number("--salt", v))?,
+        signals: flag(argv, "--signals") == Some("true"),
     };
     // A name the registry lacks is refused here, not as rows without worlds.
     gx_run::judge::seats(policy, &t, 0)?;
@@ -182,6 +191,11 @@ fn judge(argv: &[String]) -> Result<String, String> {
             spec.salt
         ),
         select: format!("{sel:?}"),
+        signals: if spec.signals {
+            signals::names().map(str::to_owned).to_vec()
+        } else {
+            Vec::new()
+        },
         ..Doc::default()
     };
     for file in &files {
@@ -189,6 +203,9 @@ fn judge(argv: &[String]) -> Result<String, String> {
         let r = gx_log::game::read(&bytes).map_err(|e| format!("{file}: refused, {e:?}"))?;
         record::check(&r.header, &t, commit).map_err(|e| format!("{file}: refused, {e:?}"))?;
         for g in &r.games {
+            if sel.rotations & (1 << g.rotation) == 0 {
+                continue;
+            }
             if g.end == End::Stalled {
                 d.stalled += 1;
                 continue;
