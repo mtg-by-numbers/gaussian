@@ -238,6 +238,7 @@ ext_groups! {
     rules_scn_118_307::RulesScn118,
     rules_scn_400_406::RulesScn400,
     rules_scn_508_607::RulesScn508,
+    rules_scn_607_615b::RulesScn607b,
     rules_scn_609_616::RulesScn609,
     rules_scn_700_903::RulesScn700,
     rules_scn_701_708::RulesScn701,

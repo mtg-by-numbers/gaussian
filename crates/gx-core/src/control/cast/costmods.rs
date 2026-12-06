@@ -160,7 +160,9 @@ impl Active {
                     meta: face | (at as u8) << 4,
                     ctl,
                     scale,
-                    chosen: if m.filter.reads_chosen() {
+                    chosen: if m.filter.reads_chosen()
+                        && !gx_state::mutant::on("second-linked-reader-unread")
+                    {
                         // CR 607.2: "of the chosen type" reads what this
                         // permanent chose as it entered.
                         let obj = ObjRef {

@@ -1,0 +1,41 @@
+# "An ability may be part of more than one pair of linked abilities" (CR
+# 607.4). One "as this enters, choose a creature type" is linked to two
+# abilities that each refer to the chosen type: a static pump for creatures of
+# that type and a cost reduction for spells of that type (CR 607.2, 614.1c). The
+# one choice, Goblin, is read by both: the Goblin on the battlefield is
+# pumped and a Goblin spell in hand is cast for {2} less; the Merfolk is
+# left alone by both.
+scenario one-choice-is-read-by-two-linked-abilities
+cites 607.4 607.2
+source cr-rule 607.4
+seats 2
+format duel
+tag static cost chosen
+def "Stand-in Banner" artifact cost {0} enters-choose-type static pump +1/+1 yours where chosen-type cost-reduce-where "{2}" you "creature chosen-type"
+def "Cinder Recruit" creature 2/2 cost {2}{R} subtype Goblin
+def "Tide Recruit" creature 2/2 cost {2}{U} subtype Merfolk
+
+[setup]
+card p1 hand "Stand-in Banner" as @banner
+card p1 hand "Cinder Recruit" as @gobh
+card p1 hand "Tide Recruit" as @elfh
+card p1 battlefield "Cinder Recruit" as @gob
+card p1 battlefield "Tide Recruit" as @elf
+mana p1 {R}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @banner
+p1 pass
+p2 pass
+p1 choose Goblin
+
+[expect]
+chosen-type @banner Goblin
+power @gob 3
+power @elf 2
+castable @gobh
+not-castable @elfh

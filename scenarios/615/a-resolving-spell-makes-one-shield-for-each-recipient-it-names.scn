@@ -1,0 +1,85 @@
+# "Some prevention effects prevent the next N damage that would be dealt to
+# each of a number of untargeted creatures. Such an effect creates a prevention
+# shield for each applicable creature when the spell or ability that generates
+# that effect resolves" (CR 615.11). A stand-in spell stages one shield of 1
+# for each of two creatures as it resolves. Each creature then has a shield of
+# its own: a 2-damage dart at the first takes 1 of it, a second dart at the
+# first is dealt in full (its shield is spent), and the second creature's
+# shield is still whole. A creature the spell did not name, and one that enters
+# after it resolved, have no shield.
+scenario a-resolving-spell-makes-one-shield-for-each-recipient-it-names
+cites 615.11
+source cr-rule 615.11
+seats 2
+format duel
+tag replace damage
+def "Mist Ward" instant cost {0} target creature target creature does "SHIELD r0, #1; SHIELD r1, #1; RET" replacement-routine damage prevent all affected=source
+def "Ember Dart" instant cost {0} target any does "DEAL_DAMAGE ctx.self, r0, #2; RET"
+def "Reed Ox" creature cost {0} 2/9
+
+[setup]
+card p1 battlefield "Reed Ox" as @a
+card p1 battlefield "Reed Ox" as @b
+card p1 battlefield "Reed Ox" as @c
+card p1 hand "Reed Ox" as @late
+card p1 hand "Mist Ward" as @ward
+card p1 hand "Ember Dart" as @d1
+card p1 hand "Ember Dart" as @d2
+card p1 hand "Ember Dart" as @d3
+card p1 hand "Ember Dart" as @d4
+card p1 hand "Ember Dart" as @d5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ward target @a target @b
+p1 pass
+p2 pass
+p1 cast @late
+p1 pass
+p2 pass
+p1 cast @d1 target @a
+p1 pass
+p2 pass
+
+# The first creature's shield took 1 of the 2.
+[expect]
+damage @a 1
+events ShieldUse 1
+
+[actions]
+p1 cast @d2 target @a
+p1 pass
+p2 pass
+
+# Its shield was its own and is spent: the second dart is dealt in full.
+[expect]
+damage @a 3
+events ShieldUse 1
+
+[actions]
+p1 cast @d3 target @b
+p1 pass
+p2 pass
+
+# The second creature's shield was made with the first one's, and is whole.
+[expect]
+damage @b 1
+events ShieldUse 2
+
+[actions]
+p1 cast @d4 target @c
+p1 pass
+p2 pass
+p1 cast @d5 target @late
+p1 pass
+p2 pass
+
+# A creature the spell did not name, and one that entered after it resolved,
+# take the full damage.
+[expect]
+damage @c 2
+damage @late 2
+events ShieldUse 2
