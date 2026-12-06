@@ -33,6 +33,13 @@
 //! 10% of the pot ahead gains about 6.4. Weight 0 adds nothing, so a spec
 //! with its net slots at 0 mixes as one without them.
 //!
+//! A net's policy head is the tree's prior (N2, `prior = "net"`,
+//! [`Spec::set_prior`]): [`Evaluator::prior`] reads it at a node the tree
+//! creates, through the deciding seat's view and options, and
+//! [`Evaluator::value_prior`] answers the leaf value and the prior from one
+//! `eval` when the searching seat decides there ([`net::Read::both`]). The
+//! default is the uniform prior and folds nothing into the hash.
+//!
 //! A finished game is a rule, not a signal: the evaluator scores it as the
 //! played leaf does (`sim::leaf`, CR 104.2a, 104.4a, 800.4a). Integer
 //! arithmetic; no allocation.
@@ -41,8 +48,9 @@ pub mod mix;
 pub mod net;
 pub mod signals;
 
+use gx_core::control::Decision;
 use gx_encode::SeatView;
-use gx_encode::view::Board;
+use gx_encode::view::{Board, Pending};
 use gx_state::scratch::n4::Scratch;
 use gx_view::ce::part::Program;
 use gx_view::chars;
@@ -52,7 +60,7 @@ use crate::sim::SEATS;
 use crate::sim::leaf;
 
 pub use mix::{Mixer, Normalise};
-pub use net::{Head, Net};
+pub use net::{Head, Net, PriorError};
 pub use signals::{COUNT, NETS, PLAYED, SLOTS, Signal};
 
 use signals::PerSeat;
@@ -78,6 +86,33 @@ const DEFAULT_LIST: [Signal; SLOTS] = [
     Signal::Net3,
 ];
 
+/// The tree's prior over a node's candidates (`[seat.eval] prior`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Prior {
+    /// PUCT's uniform prior, `65,536 / A` (the default).
+    #[default]
+    Uniform,
+    /// The net's policy head over the deciding seat's options (N2).
+    Net,
+}
+
+impl Prior {
+    /// Its name as a run file writes it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Prior::Uniform => "uniform",
+            Prior::Net => "net",
+        }
+    }
+
+    /// The prior called `name`.
+    pub fn of(name: &str) -> Option<Prior> {
+        [Prior::Uniform, Prior::Net]
+            .into_iter()
+            .find(|p| p.name() == name)
+    }
+}
+
 /// A seat's `[seat.eval]` as written: the listed signals in order (a net
 /// slot with the head bound to it), the weights as written (none when left
 /// out), the net, the mixer and the normaliser. Two specs are equal when
@@ -90,6 +125,7 @@ pub struct Spec {
     written: u8,
     heads: [Option<Head>; NETS],
     net: Option<Net>,
+    prior: Prior,
     pub mixer: Mixer,
     pub normalise: Normalise,
 }
@@ -104,6 +140,7 @@ impl Spec {
         written: 0,
         heads: [None; NETS],
         net: None,
+        prior: Prior::Uniform,
         mixer: Mixer::Fixed,
         normalise: Normalise::Shares,
     };
@@ -173,6 +210,27 @@ impl Spec {
         self.net.as_ref()
     }
 
+    /// Sets the tree's prior (`prior`).
+    pub fn set_prior(&mut self, p: Prior) {
+        self.prior = p;
+    }
+
+    /// The tree's prior.
+    pub fn prior(&self) -> Prior {
+        self.prior
+    }
+
+    /// This spec with the leaf's keys at their defaults: its prior and, with
+    /// a net prior, its net only. What a leaf other than `mix` may write.
+    pub fn leafless(&self) -> Spec {
+        let mut s = Spec::DEFAULT;
+        if self.prior == Prior::Net {
+            s.prior = Prior::Net;
+            s.net = self.net;
+        }
+        s
+    }
+
     /// The head bound to each net slot that is listed.
     fn bound(&self) -> [Option<Head>; NETS] {
         let mut b = [None; NETS];
@@ -220,6 +278,19 @@ impl Spec {
         }
     }
 
+    /// The prior keys together: `prior = "net"` needs a net with a
+    /// per-option policy head.
+    pub fn check_prior(&self) -> Result<(), String> {
+        match (self.prior, &self.net) {
+            (Prior::Uniform, _) => Ok(()),
+            (Prior::Net, None) => Err(
+                "`prior = \"net\"` reads a net's policy head; name the net with `net = PATH`"
+                    .into(),
+            ),
+            (Prior::Net, Some(n)) => n.check_policy(),
+        }
+    }
+
     /// What the evaluator this spec names is, without its net's buffers.
     fn core(&self) -> Core {
         let mut w = [0i16; SLOTS];
@@ -233,7 +304,8 @@ impl Spec {
             };
         }
         let heads = self.bound();
-        let digest = match (&self.net, heads.iter().any(Option::is_some)) {
+        let prior = self.prior == Prior::Net && self.net.is_some();
+        let digest = match (&self.net, heads.iter().any(Option::is_some) || prior) {
             (Some(n), true) => n.digest(),
             _ => 0,
         };
@@ -242,18 +314,20 @@ impl Spec {
             on,
             heads,
             digest,
+            prior,
             mixer: self.mixer,
             normalise: self.normalise,
         }
     }
 
-    /// The evaluator this spec names. With a net slot listed it holds the
-    /// net's read, its buffers allocated here, once ([`net::Read`]).
+    /// The evaluator this spec names. With a net slot listed or a net prior
+    /// it holds the net's read, its buffers allocated here, once
+    /// ([`net::Read`]).
     pub fn resolve(&self) -> Evaluator {
         let core = self.core();
         let net = match &self.net {
-            Some(n) if core.heads.iter().any(Option::is_some) => {
-                Some(Box::new(net::Read::new(n, &core.heads)))
+            Some(n) if core.heads.iter().any(Option::is_some) || core.prior => {
+                Some(Box::new(net::Read::new(n, &core.heads, core.prior)))
             }
             _ => None,
         };
@@ -277,13 +351,15 @@ impl Eq for Spec {}
 
 /// An evaluator without its net's buffers: which signals it reads, one weight
 /// per signal id, the head bound to each read net slot, the net's digest
-/// when it reads one (else 0), its mixer and its normaliser.
+/// when it reads one (else 0), whether it reads the net's prior, its mixer
+/// and its normaliser.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Core {
     w: [i16; SLOTS],
     on: u32,
     heads: [Option<Head>; NETS],
     digest: u64,
+    prior: bool,
     mixer: Mixer,
     normalise: Normalise,
 }
@@ -301,7 +377,7 @@ impl Clone for Evaluator {
         let net = self
             .net
             .as_ref()
-            .map(|r| Box::new(net::Read::new(r.net(), &self.core.heads)));
+            .map(|r| Box::new(net::Read::new(r.net(), &self.core.heads, self.core.prior)));
         Evaluator {
             core: self.core,
             net,
@@ -343,8 +419,8 @@ impl Evaluator {
 
     /// The component hash: FNV-1a over the evaluator's canonical bytes (each
     /// signal in id order with its read flag and weight, a read net slot's
-    /// head name, then the net's digest when a slot is read, the mixer's and
-    /// the normaliser's names), so a resumed run never mixes rows of two
+    /// head name, then the net's digest when a slot or the prior reads it,
+    /// `prior=net` when it does, the mixer's and the normaliser's names), so a resumed run never mixes rows of two
     /// evaluators. A signal past the first six ([`PLAYED`]) is folded only
     /// when read, so every spec that reads none of them keeps the hash it had
     /// before they were registered.
@@ -364,11 +440,26 @@ impl Evaluator {
         if c.digest != 0 {
             c.digest.to_le_bytes().into_iter().for_each(&mut eat);
         }
+        if c.prior {
+            b"prior=net".iter().for_each(|&b| eat(b));
+            eat(0);
+        }
         for name in [c.mixer.name(), c.normalise.name()] {
             name.bytes().for_each(&mut eat);
             eat(0);
         }
         h
+    }
+
+    /// Whether it reads the net's policy head as the tree's prior.
+    pub fn prior_on(&self) -> bool {
+        self.core.prior && self.net.as_deref().is_some_and(net::Read::has_policy)
+    }
+
+    /// Whether a leaf's value reads the net (a net slot is listed), so that
+    /// [`Evaluator::value_prior`] saves an `eval`.
+    pub fn reads_net(&self) -> bool {
+        self.core.heads.iter().any(Option::is_some)
     }
 
     /// The value of the world `(g, d)` per absolute seat, as `seat` sees it:
@@ -384,9 +475,75 @@ impl Evaluator {
         x: &mut Scratch,
         seat: u8,
     ) -> [i64; SEATS] {
+        self.value_with(g, d, program, x, seat, None).0
+    }
+
+    /// The net prior at the decision `dec` over its legal list `codes`: one
+    /// share of 65,536 per candidate (its first code index in `cands`) into
+    /// `out`, read through the deciding seat's view and options. Refused by
+    /// name ([`PriorError`]); no allocation.
+    pub fn prior(
+        &mut self,
+        g: &mut St,
+        d: &mut Dv,
+        program: &dyn Program,
+        x: &mut Scratch,
+        ask: Ask<'_>,
+    ) -> Result<(), PriorError> {
+        let Ask {
+            dec,
+            codes,
+            cands,
+            out,
+        } = ask;
+        let net = self
+            .net
+            .as_deref_mut()
+            .filter(|_| self.core.prior)
+            .ok_or(PriorError::NoPolicy)?;
+        if chars::pull(&*g, d, &program, x).is_err() {
+            return Err(PriorError::Chars);
+        }
+        let view = gx_view::derive::Buffer::view(&*d);
+        let v = SeatView::new(Board::new(g, Some(view)), dec.answerer);
+        let p = pending(program, dec, codes);
+        net.policy(&v, &p, cands, out)
+    }
+
+    /// [`Evaluator::value`] for `seat` and, when `seat` answers `dec`,
+    /// [`Evaluator::prior`] there, the net's value heads and policy from one
+    /// `eval`: the value is the bits `value` gives. Another seat's decision
+    /// is two reads.
+    pub fn value_prior(
+        &mut self,
+        g: &mut St,
+        d: &mut Dv,
+        program: &dyn Program,
+        x: &mut Scratch,
+        seat: u8,
+        ask: Ask<'_>,
+    ) -> ([i64; SEATS], Result<(), PriorError>) {
+        if ask.dec.answerer != seat || !self.prior_on() {
+            let pr = self.prior(g, d, program, x, ask);
+            return (self.value(g, d, program, x, seat), pr);
+        }
+        self.value_with(g, d, program, x, seat, Some(ask))
+    }
+
+    /// [`Evaluator::value`], and the prior at `ask` when given (its seat is
+    /// `seat`): one `eval` when the value reads the net.
+    fn value_with(
+        &mut self,
+        g: &mut St,
+        d: &mut Dv,
+        program: &dyn Program,
+        x: &mut Scratch,
+        seat: u8,
+        ask: Option<Ask<'_>>,
+    ) -> ([i64; SEATS], Result<(), PriorError>) {
         let live = leaf::live(g);
         if let Some(v) = leaf::finished(g, live) {
-            return v;
+            return (v, Err(PriorError::Eval));
         }
         let current = chars::pull(&*g, d, &program, x).is_ok();
         let view = current.then(|| gx_view::derive::Buffer::view(&*d));
@@ -395,12 +552,42 @@ impl Evaluator {
         let c = &self.core;
         let read = signals::read(&v, program, current, c.on);
         let mut rel = c.mixer.score(&read, &w);
-        if let Some(net) = self.net.as_deref_mut().filter(|_| current) {
-            let mut heads: [PerSeat; NETS] = [[0; SEATS]; NETS];
-            net.read(&v, &mut heads);
-            for (r, x) in rel.iter_mut().zip(c.mixer.score(&heads, &nw)) {
-                *r += net_points(x);
+        let mut pr = Err(PriorError::NoPolicy);
+        let net = self.net.as_deref_mut();
+        let reads = c.heads.iter().any(Option::is_some);
+        match (net, ask) {
+            (
+                Some(net),
+                Some(Ask {
+                    dec,
+                    codes,
+                    cands,
+                    out,
+                }),
+            ) if current => {
+                let p = pending(program, dec, codes);
+                let mut heads: [PerSeat; NETS] = [[0; SEATS]; NETS];
+                pr = if reads {
+                    net.both(&v, &p, &mut heads, cands, out)
+                } else {
+                    net.policy(&v, &p, cands, out)
+                };
+                for (r, x) in rel.iter_mut().zip(c.mixer.score(&heads, &nw)) {
+                    *r += net_points(x);
+                }
             }
+            (Some(net), ask) if current && reads => {
+                if ask.is_some() {
+                    pr = Err(PriorError::Chars);
+                }
+                let mut heads: [PerSeat; NETS] = [[0; SEATS]; NETS];
+                net.read(&v, &mut heads);
+                for (r, x) in rel.iter_mut().zip(c.mixer.score(&heads, &nw)) {
+                    *r += net_points(x);
+                }
+            }
+            (_, Some(_)) if !current => pr = Err(PriorError::Chars),
+            _ => {}
         }
         let mut score = [0i64; SEATS];
         for (r, &x) in rel.iter().enumerate().take(v.seats().min(SEATS)) {
@@ -408,7 +595,7 @@ impl Evaluator {
                 *s = x;
             }
         }
-        self.core.normalise.value(score, live)
+        (self.core.normalise.value(score, live), pr)
     }
 }
 
@@ -416,6 +603,28 @@ impl Evaluator {
 /// down.
 fn net_points(score: i64) -> i64 {
     score.div_euclid(NET_UNIT)
+}
+
+/// What a prior is asked at: the decision, its legal list, each
+/// candidate's first code index into it, and where each candidate's share of
+/// 65,536 is written (as long as `cands`).
+pub struct Ask<'a> {
+    /// The decision; its answerer's view is read.
+    pub dec: &'a Decision,
+    /// Its legal list.
+    pub codes: &'a [u32],
+    /// Each candidate's code index.
+    pub cands: &'a [u16],
+    /// Each candidate's prior.
+    pub out: &'a mut [u32],
+}
+
+/// `dec`'s pending form over `codes` with the program's name shortlist and
+/// count, as the training record encodes a decision's options.
+fn pending<'a>(program: &'a dyn Program, dec: &Decision, codes: &'a [u32]) -> Pending<'a> {
+    Pending::of(dec, codes)
+        .with_names(program.choosable_names())
+        .with_name_count(program.name_count())
 }
 
 #[cfg(test)]

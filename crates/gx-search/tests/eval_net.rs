@@ -6,8 +6,8 @@
 gx_alloc::install!();
 
 use gx_encode::rows::ROWS_2;
-use gx_infer::Uniform;
 use gx_infer::mlp::test_net;
+use gx_infer::{Model, Uniform};
 use gx_search::eval::{Evaluator, Net, Signal, Spec};
 use gx_search::seat::keys::{self, Section, Settings, Value};
 use gx_simd::Level;
@@ -128,4 +128,64 @@ fn refusals_name_what_they_refuse() {
     let mut p = Settings::DEFAULT;
     set(&mut p, "net", word(&path)).unwrap();
     assert_eq!(keys::check(&p).unwrap_err().0, "leaf");
+}
+
+/// N2: `prior = "uniform"` is the default seat; `prior = "net"` reads the
+/// net's policy head, under any leaf, labels and hashes as its own, and each
+/// refusal names what it refuses.
+#[test]
+fn the_prior_key_and_its_refusals() {
+    let mut s = Settings::DEFAULT;
+    set(&mut s, "prior", word("uniform")).unwrap();
+    keys::check(&s).unwrap();
+    assert_eq!(s, Settings::DEFAULT);
+    assert_eq!(keys::label("search", &s), "search");
+    let k = keys::key(Section::Eval, "prior").expect("a row");
+    assert_eq!((k.default, k.state), ("\"uniform\"", keys::State::Built));
+    assert_eq!(Spec::DEFAULT.resolve().hash(), 0x0a4b_615a_fc66_d99f);
+    assert!(!Evaluator::default().prior_on());
+    assert!(set(&mut s, "prior", word("learned")).is_err());
+    // No net.
+    set(&mut s, "prior", word("net")).unwrap();
+    let (k, m) = keys::check(&s).unwrap_err();
+    assert!(k == "prior" && m.contains("net = PATH"), "{m}");
+    // A net with no policy head: a uniform model of `value` alone.
+    let mut info = Uniform::new(4, &ROWS_2).info().clone();
+    info.heads.truncate(1);
+    let bytes = gx_infer::file::write(&gx_infer::file::Spec {
+        info: &info,
+        layers: &[],
+        extra: &[],
+    });
+    set(&mut s, "net", word(&file("value-only", &bytes))).unwrap();
+    let (k, m) = keys::check(&s).unwrap_err();
+    assert!(
+        k == "prior" && m.contains("no `policy` head") && m.contains("value"),
+        "{m}"
+    );
+    // The test net: under the played leaf, labelled by its own part.
+    let path = file("prior", &test_net(9, 4, None));
+    set(&mut s, "net", word(&path)).unwrap();
+    keys::check(&s).unwrap();
+    let net = s.eval.net().copied().expect("a net");
+    let l = keys::label("search", &s);
+    assert!(
+        l.contains("prior=net") && l.contains(&format!("net={:016x}", net.digest())),
+        "{l}"
+    );
+    let e = s.eval.resolve();
+    assert!(e.prior_on() && !e.reads_net());
+    assert_ne!(e.hash(), Evaluator::default().hash());
+    // Under the mix leaf the evaluator's hash folds it.
+    let mut m = s;
+    set(&mut m, "leaf", word("mix")).unwrap();
+    keys::check(&m).unwrap();
+    let mut u = m;
+    set(&mut u, "prior", word("uniform")).unwrap();
+    assert_ne!(m.eval.resolve().hash(), u.eval.resolve().hash());
+    // The flat strategy has no prior.
+    let mut f = s;
+    keys::set(&mut f, Section::Search, "strategy", &word("flat")).unwrap();
+    let (k, m) = keys::check(&f).unwrap_err();
+    assert!(k == "prior" && m.contains("flat"), "{m}");
 }

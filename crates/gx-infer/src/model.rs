@@ -28,6 +28,11 @@ use gx_encode::{Rows, Schema};
 /// (`gx_search::sim::leaf::POT`).
 pub const POT: i32 = 65_536;
 
+/// A [`Unit::Logit`] cell's steps a doubling, `2^16`: its logits are Q16,
+/// base 2, so a prior is `fixed::softmax_q16` of them at this shift (the
+/// trainer rounds its policy layer to it, `gx_train::quant::POLICY_SHIFT`).
+pub const LOGIT_SHIFT: u8 = 16;
+
 /// The most heads a manifest holds ([`Heads`] is a bit set of them).
 pub const MAX_HEADS: usize = 32;
 
@@ -47,7 +52,7 @@ pub enum Shape {
 pub enum Unit {
     /// Shares of [`POT`].
     Pot = 1,
-    /// Fixed-point logits, Q16.
+    /// Fixed-point logits, Q16 ([`LOGIT_SHIFT`] steps a doubling).
     Logit = 2,
     /// A count (turns, cards), Q16.
     Count = 3,

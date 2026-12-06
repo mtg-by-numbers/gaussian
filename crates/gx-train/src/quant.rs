@@ -34,8 +34,9 @@ use core::f64::consts::LN_2;
 use gx_infer::mlp::Dense;
 use gx_simd::{Level, MAX_PRODUCT, requant};
 
-/// The policy head's steps a doubling, `2^16`: its logits are Q16.
-pub const POLICY_SHIFT: u8 = 16;
+/// The policy head's steps a doubling, `2^16`: its logits are Q16, the unit
+/// a search's net prior reads them in (`gx_infer::model::LOGIT_SHIFT`).
+pub const POLICY_SHIFT: u8 = gx_infer::model::LOGIT_SHIFT;
 
 /// The largest size of a quantised weight: `-127..=127`.
 const WMAX: f64 = 127.0;

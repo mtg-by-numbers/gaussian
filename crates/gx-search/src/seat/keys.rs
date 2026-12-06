@@ -13,7 +13,7 @@
 
 use core::fmt;
 
-use crate::eval::{Net, Spec};
+use crate::eval::{Net, Prior, Spec};
 use crate::sim::leaf::Weights;
 use crate::sim::{Config, Leaf, MAX_CANDIDATES, Settle};
 use crate::tree::node::ONE;
@@ -219,7 +219,9 @@ pub const KEYS: &[Key] = &[
     Key { name: "mixer", section: Eval, state: Built, default: "\"fixed\"", set: |_, k, v| reserved(k, text(k, v)?, "fixed"), label: |_| None },
     Key { name: "normalise", section: Eval, state: Built, default: "\"shares\"", set: |_, k, v| reserved(k, text(k, v)?, "shares"), label: |_| None },
     Key { name: "belief", section: Eval, state: Reserved, default: "\"even\"", set: |_, k, v| reserved(k, text(k, v)?, "even"), label: |_| None },
-    Key { name: "prior", section: Eval, state: Reserved, default: "\"uniform\"", set: |_, k, v| reserved(k, text(k, v)?, "uniform"), label: |_| None },
+    // N2: the tree's prior, PUCT's uniform one or the net's policy head; read
+    // under any leaf, so its label part is its own.
+    Key { name: "prior", section: Eval, state: Built, default: "\"uniform\"", set: set_prior, label: |s| (s.eval.prior() == Prior::Net).then(|| "prior=net".into()) },
     // N1: the net `"net:<head>"` signals read, loaded once a seat; its label
     // part is the file's digest, never the path.
     Key { name: "net", section: Eval, state: Built, default: "\"none\"", set: set_net, label: |s| s.eval.net().map(|n| format!("net={:016x}", n.digest())) },
@@ -246,7 +248,12 @@ pub fn set(s: &mut Settings, section: Section, name: &str, v: &Value) -> Result<
 pub fn check(s: &Settings) -> Result<(), (&'static str, String)> {
     s.eval.check().map_err(|m| ("weights", m))?;
     s.eval.check_net().map_err(|m| ("signals", m))?;
-    if s.config.leaf != Leaf::Mix && s.eval != Spec::DEFAULT {
+    s.eval.check_prior().map_err(|m| ("prior", m))?;
+    if s.eval.prior() == Prior::Net && s.strategy != Strategy::Tree {
+        let m = "`prior = \"net\"` is the tree's prior; the flat strategy has none";
+        return Err(("prior", m.into()));
+    }
+    if s.config.leaf != Leaf::Mix && s.eval.leafless() != s.eval {
         let m = "`[seat.eval]` `signals` and `weights` are read under `leaf = \"mix\"` only";
         return Err(("leaf", m.into()));
     }
@@ -507,6 +514,14 @@ fn set_net(s: &mut Settings, k: &'static str, v: &Value) -> Result<(), String> {
         path => Some(Net::load(path)?),
     };
     s.eval.set_net(net);
+    Ok(())
+}
+
+/// `prior`: `"uniform"` or `"net"` (the net's policy head; `net = PATH`
+/// names the net).
+fn set_prior(s: &mut Settings, k: &'static str, v: &Value) -> Result<(), String> {
+    let p = Prior::of(text(k, v)?).ok_or_else(|| format!("`{k}` is \"uniform\" or \"net\""))?;
+    s.eval.set_prior(p);
     Ok(())
 }
 
