@@ -158,7 +158,7 @@ func (c *canonGame) choosing(d *decision.Decision) {
 			}
 			return xcanon.Pack(xcanon.ActNumber, 0, 0, uint16(a), 0), true
 		})
-	case "discard", "sacrifice", "exile", "keep", "search", "dig", "hideaway", "hand_move", "tapcost", "clone":
+	case "discard", "sacrifice", "exile", "keep", "search", "dig", "hideaway", "hand_move", "tapcost", "clone", "hidden_pick":
 		c.pickList(d, func(i int) (uint64, bool) {
 			o := &d.Options[i]
 			if o.Obj == 0 {
