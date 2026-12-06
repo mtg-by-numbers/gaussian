@@ -455,7 +455,7 @@ fn the_index_follows_the_pinned_numbering() {
     );
 }
 
-/// REVIEW-main-c078104 F27 (d): a `CHOOSE` code whose argument is a
+/// A `CHOOSE` code whose argument is a
 /// candidate entry plus 0x10000 is no candidate: it is refused with nothing
 /// written, never read as its low 16 bits.
 #[test]
@@ -491,7 +491,7 @@ fn a_choose_code_past_u16_is_refused() {
     assert!(*t.g == snap, "a refused code wrote");
 }
 
-/// REVIEW-main-c078104 F27 (d): the answer takes one mark level at most
+/// The answer takes one mark level at most
 /// (a savepoint under an open mark), so with every mark level but none
 /// taken by outer marks it still answers; two nested marks did not.
 #[test]

@@ -88,7 +88,7 @@ where
     let (seats, left) = {
         let r = g.regions();
         // `n_seats` 0 (or past the layout) counts the layout's N, as
-        // `Ctx::seats` does (REVIEW-main-c078104 F22).
+        // `Ctx::seats` does.
         let seats = r
             .header
             .seat_fields

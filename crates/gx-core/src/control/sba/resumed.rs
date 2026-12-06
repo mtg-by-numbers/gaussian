@@ -8,7 +8,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 /// Tells the `Sba` frame below a `Replace` frame that just finished how its
-/// pass ended (REVIEW-main-1b83484 F1): a batch that waited on a choice and
+/// pass ended: a batch that waited on a choice and
 /// then emitted nothing, or only bookkeeping rows (the `count` of the frame
 /// head, written by `propose`), performed nothing, so the frame pops quiet
 /// and the 117.5 loop ends (CR 704.3) instead of gathering the same state;

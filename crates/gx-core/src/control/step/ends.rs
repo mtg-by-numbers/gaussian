@@ -36,7 +36,7 @@ fn stage_ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     at: Point,
 ) -> Result<(usize, bool), StepError> {
     // No live record that can end at `at` (the header's counts, D-P3):
-    // neither `chars` nor the watch runs (REVIEW-main-1b83484 F35; #392).
+    // neither `chars` nor the watch runs (#392).
     if !can_end(cx.g, at) {
         return Ok((0, true));
     }

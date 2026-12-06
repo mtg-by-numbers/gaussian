@@ -456,7 +456,7 @@ fn leave_splits_a_large_departure_across_batches() {
     }
 }
 
-/// CR 104.3a, 800.4a, 117.5 (REVIEW-main-c078104 F27): the priority holder
+/// CR 104.3a, 800.4a, 117.5: the priority holder
 /// concedes while its priority decision is pending. The decision is
 /// withdrawn, the next live seat in turn order gets priority, and CR 117.5's
 /// state-based actions run before it does (704.5g: a creature with lethal
@@ -507,7 +507,7 @@ fn delayed_live(w: &W, row: usize) -> bool {
     w.g.delayed_free[row / 32] & (1 << (row % 32)) == 0
 }
 
-/// CR 800.4a, 08 "Lifetimes" (REVIEW-main-c078104 F27 (b)): a delayed
+/// CR 800.4a, 08 "Lifetimes": a delayed
 /// record a leaver controls ends in its departure batch (`DelayedEnd`);
 /// another seat's stays.
 #[test]
@@ -524,7 +524,7 @@ fn leave_ends_the_leavers_delayed_records() {
     assert_eq!(w.rows(from, K::DelayedEnd).count(), 1);
 }
 
-/// 08 "Lifetimes", CR 514.2 (REVIEW-main-c078104 F27 (b)): a delayed
+/// 08 "Lifetimes", CR 514.2: a delayed
 /// record whose `expires` turn is this one ends at this turn's cleanup;
 /// one with no expiry (0xFFFF) and one for a later turn stay.
 #[test]

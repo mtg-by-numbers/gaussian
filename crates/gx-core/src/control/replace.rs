@@ -404,7 +404,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// shield split `amount` in bits 16..23): the `control::resume` hook (`apply`
 /// has emitted `ChoiceMade`). An action that is not a `CHOOSE` code of a legal
 /// candidate (or carries an out-of-range or disallowed amount) is refused
-/// before anything is written (REVIEW-229 F4, F13; CR 615.7). ReplError maps
+/// before anything is written (CR 615.7). ReplError maps
 /// to `BadFrame` (staging to a stall) until `StepError` carries it.
 pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -486,7 +486,7 @@ pub fn answer_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 /// Runs `body` under one guard (03 "Undo marks"): a savepoint under the
 /// newest open mark, or a mark when none is open, so nested uses (the
 /// answer around [`answer_frame`]) take one mark level at most, never one
-/// each (REVIEW-main-c078104 F27 (d)). Committed when `body` succeeds,
+/// each. Committed when `body` succeeds,
 /// undone when it fails, so the store is as it was.
 fn under_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, T>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,

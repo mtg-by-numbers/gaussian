@@ -1,18 +1,18 @@
-//! REVIEW-422 F1, F2, F3 and F5 on the `Sba` pass and the `Priority` loop
+//! Fixes on the `Sba` pass and the `Priority` loop
 //! (docs/hld/09-sba.md "Algorithms"; CR 117.5, 704.3, 704.5j, 800.4a,
 //! 903.9a). Four seats, Commander. Invented cards only. Every engine call
 //! that is measured runs armed with zero allocations.
 //!
-//! - F1: a pass that performs nothing (a declined commander return) does
+//! - A pass that performs nothing (a declined commander return) does
 //!   not leave the quiet mark behind, so a legendary land played after it
 //!   is checked before its player gets priority again (CR 117.5, 704.3).
-//! - F2: two legends a departure hands back together are chosen once, and
+//! - Two legends a departure hands back together are chosen once, and
 //!   their store controller follows (CR 704.5j, 800.4a, 613.1b).
-//! - F3: a pending legend whose group a departure shrank to one member is
+//! - A pending legend whose group a departure shrank to one member is
 //!   not a one-option choice (CR 704.5j).
-//! - F5: a kept legend a departure hands back is still chosen by its
+//! - A kept legend a departure hands back is still chosen by its
 //!   owner, by the next pass (CR 704.3, 704.5j, 800.4a).
-//! - F4 (#503): a concession at the cleanup's commander offer keeps the
+//! - #503: a concession at the cleanup's commander offer keeps the
 //!   514.3a check after it (CR 514.3a, 704.3, 800.4a).
 
 gx_alloc::install!();
@@ -304,7 +304,7 @@ fn decision(o: Outcome) -> Decision {
     }
 }
 
-/// REVIEW-422 F1; CR 117.5, 704.3, 704.5j, 116.3, 903.9a. A commander's
+/// CR 117.5, 704.3, 704.5j, 116.3, 903.9a. A commander's
 /// return is declined at the first check of the active seat's main phase:
 /// that pass performs nothing and marks the `Priority` frame quiet. The
 /// active seat then plays a second legendary land of one name: the check
@@ -363,7 +363,7 @@ fn a_land_played_after_a_quiet_pass_is_checked() {
     assert_eq!(w.zone(second), zone::graveyard(a as usize), "704.5j");
 }
 
-/// REVIEW-422 F2; CR 704.5j, 800.4a, 613.1b. Seat 2 controls two of seat
+/// CR 704.5j, 800.4a, 613.1b. Seat 2 controls two of seat
 /// 1's legends of one name and concedes at its 704.5j choice: both return
 /// to seat 1 together. Seat 1 is asked once; its answer ends the choice,
 /// the other legend goes to the graveyard and the store controller follows
@@ -403,7 +403,7 @@ fn two_stolen_legends_returned_together_are_chosen_once() {
     assert_eq!(w.zone(two), zone::graveyard(1), "704.5j");
 }
 
-/// REVIEW-422 F3(b); CR 704.5j, 800.4a. Seat 1 controls its own legend and
+/// CR 704.5j, 800.4a. Seat 1 controls its own legend and
 /// seat 2's of the same name, and is asked which to keep. Seat 2 concedes
 /// first: its legend ceases, so seat 1 controls one legend of that name
 /// and there is nothing to choose. Before the fix seat 1 was asked again
@@ -425,7 +425,7 @@ fn a_group_a_departure_shrinks_to_one_is_not_a_choice() {
     assert_eq!(w.zone(own), zone::battlefield(N), "alone: it stays");
 }
 
-/// REVIEW-422 F3(b), a decided group; CR 704.5j, 800.4a, 903.9a. Seat 1
+/// A decided group; CR 704.5j, 800.4a, 903.9a. Seat 1
 /// keeps seat 2's legend over its own; then seat 2 concedes at its
 /// commander offer in the same pass. The kept legend ceases, seat 1's own
 /// is alone, and nothing is asked again. Before the fix seat 1 was asked
@@ -458,7 +458,7 @@ fn a_group_whose_kept_legend_leaves_is_not_asked_again() {
     assert_eq!(w.zone(own), zone::battlefield(N), "alone: it stays");
 }
 
-/// REVIEW-422 F5; CR 704.3, 704.5j, 800.4a, 903.9a. Seat 2 keeps seat 1's
+/// CR 704.3, 704.5j, 800.4a, 903.9a. Seat 2 keeps seat 1's
 /// stolen legend over its own, then concedes at its commander offer in the
 /// same pass: the kept legend returns to seat 1, which holds a third of
 /// that name. The pass that was open does not see the new pair (the kept
@@ -497,7 +497,7 @@ fn a_kept_legend_returned_by_a_departure_is_chosen_by_the_next_pass() {
     assert_eq!(w.zone(held), zone::graveyard(1), "704.5j");
 }
 
-/// REVIEW-422 F4 (issue 386 in the cleanup); CR 514.3a, 704.3, 704.5m,
+/// Issue 386, in the cleanup; CR 514.3a, 704.3, 704.5m,
 /// 800.4a, 903.9a. A commander dies as the end step ends; the cleanup's
 /// 514.3a check offers its return. Its owner concedes at the offer: the
 /// departure leaves another seat's Aura on nothing, so the cleanup's check

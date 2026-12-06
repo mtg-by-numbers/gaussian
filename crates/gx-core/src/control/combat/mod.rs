@@ -137,8 +137,8 @@ impl Unit {
 pub type SlotSet = [u32; super::activate::SLOT_WORDS];
 
 /// The battlefield's slots as a [`SlotSet`], built from its zone segment:
-/// one pass over the permanents, never over every slot (REVIEW-main-1b83484
-/// F39). Walking the set with [`members`] keeps ascending slot order, so
+/// one pass over the permanents, never over every slot.
+/// Walking the set with [`members`] keeps ascending slot order, so
 /// every list built from it is in the order a slot scan gave.
 #[inline(never)]
 pub fn field<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -310,7 +310,7 @@ pub fn is<G: EmitStore + ?Sized>(g: &mut G, c: &Combatant, role: u8) -> bool {
 
 /// Whether any creature was declared as an attacker this combat (CR
 /// 508.8): the header's `ATTACKERS` flag, which stays when the attackers
-/// later leave combat (510.4; REVIEW-main-1b83484 F6). O(1).
+/// later leave combat (510.4). O(1).
 pub fn any_attacker<G: EmitStore>(g: &mut G) -> bool {
     g.regions()
         .combat
@@ -349,8 +349,8 @@ pub fn target_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 /// controller changed (an attacker no longer the active seat's, a blocker
 /// no longer a defending seat's), and every attacked permanent that is no
 /// longer a planeswalker or battle, gets a `RemoveFromCombat`, all in one
-/// batch through `act`. Run before each combat damage step's assignment
-/// (REVIEW-main-1b83484 F7). Returns what the batch did.
+/// batch through `act`. Run before each combat damage step's assignment.
+/// Returns what the batch did.
 pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
@@ -369,7 +369,7 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         };
         let o = ObjRef::from_u32(c.obj);
         // A phased-out combatant is treated as though it does not exist
-        // and leaves combat (CR 506.4, 702.26b; REVIEW-main-c078104 F26):
+        // and leaves combat (CR 506.4, 702.26b):
         // `unit` reads it as absent, so it is tested first.
         let gone = if phased_out(cx.g, o) {
             true

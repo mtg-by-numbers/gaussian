@@ -10,7 +10,7 @@
 //!    through `trigger::resolve` (the intervening "if" again, the stub
 //!    effect, `PopStack`). A stub effect that waits on a replacement choice
 //!    sets [`flag::PROPOSED`] and keeps the frame; once the `Replace` frame
-//!    finishes, the ability leaves the stack (audit W4B-1, REVIEW-main F3).
+//!    finishes, the ability leaves the stack (audit W4B-1).
 //!    With a routine, a false intervening "if" on first entry removes it
 //!    without effect.
 //! 1. First entry (`flags` bit [`flag::RECHECKED`] clear): every target is
@@ -23,16 +23,16 @@
 //! 3. A suspension at a replacement choice (07) writes the registers, the
 //!    op's pc, its batch count `iter` and its saved word `aux` into the
 //!    frame. The `Replace` frame finishes the suspended batch; the op then
-//!    restarts at its pc past every batch it emitted (REVIEW-main F3, audit
+//!    restarts at its pc past every batch it emitted (audit
 //!    W4-7), so `DRAW n` draws the rest; `DEAL_DAMAGE`, one batch with its
 //!    results (07 "Damage"), is done.
 //! 4. At the end: the targets run is released, a permanent spell enters
 //!    the battlefield (608.3, [`destination`]; an Aura attached to its
 //!    target, 608.3c, or to the graveyard with it illegal), any other spell goes to its
 //!    owner's graveyard (608.2n), or an ability leaves by `PopStack`, all
-//!    through `act` so replacements and triggers see the move (D4,
-//!    REVIEW-main F8; a choice there sets [`flag::LEAVING`]); the frame pops
-//!    and the active player receives priority (CR 117.3b, REVIEW-main F10).
+//!    through `act` so replacements and triggers see the move (D4; a choice there sets
+//!    [`flag::LEAVING`]); the frame pops
+//!    and the active player receives priority (CR 117.3b).
 
 use core::mem::offset_of;
 
@@ -209,7 +209,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Execution context for a resolving spell or ability: seats, `ctx.source`
-/// (CR 113.7a, 608.2h; REVIEW-main F13) and `ctx.x` (CR 107.3a, D17).
+/// (CR 113.7a, 608.2h) and `ctx.x` (CR 107.3a, D17).
 #[inline]
 fn resolve_ctx<G: GameStore>(
     g: &mut G,
@@ -229,7 +229,7 @@ fn resolve_ctx<G: GameStore>(
             .map(|s| (s.stack_source, s.cast_x, s.cast_flags, s.choice_at))
     });
     // `ctx.source`: a spell's own object; an ability's source (CR 113.7a,
-    // 608.2h; REVIEW-main F13), whose departure the ops see as a stale ref.
+    // 608.2h), whose departure the ops see as a stale ref.
     let source = if ability {
         slot_info.map_or(o.to_u32(), |(src, _, _, _)| src)
     } else {
@@ -240,8 +240,7 @@ fn resolve_ctx<G: GameStore>(
     }
     // `ctx.x`: the X announced at 601.2b (CR 107.3a), kept on a spell or
     // an activated ability; a triggered ability's `cast_x` holds its
-    // subject's LKI row (D17) or player seat (D-M5), never an X: 0
-    // (REVIEW-main-f7b03ba F3).
+    // subject's LKI row (D17) or player seat (D-M5), never an X: 0.
     let triggered =
         ability && slot_info.is_none_or(|(src, _, fl, _)| src == 0 || fl & ACTIVATED == 0);
     if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::X as usize) {
@@ -281,8 +280,8 @@ fn resolve_ctx<G: GameStore>(
 }
 
 /// The routine a stack object resolves with, chosen by the object's kind
-/// so a routine id never reaches another kind's table (CR 608.2;
-/// REVIEW-main-c078104 F2): a spell (no source) its spell routine, an
+/// so a routine id never reaches another kind's table (CR 608.2): a spell (no source) its spell
+/// routine, an
 /// activated ability (its `ACTIVATED` bit, CR 602.2) its effect, a compiled
 /// triggered ability (its `PROGRAM` bit, CR 603.3) its row's effect. A
 /// stub's triggered ability, whose `stack_ability` is an index into its
@@ -338,7 +337,7 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // on resolution, before its targets (608.2b); false, it is removed
     // and does nothing. An activated ability (CR 602.2, its stack object's
     // `ACTIVATED` bit) has none: its `stack_ability` is a routine id, not a
-    // trigger index (REVIEW-main-1b83484 F9).
+    // trigger index.
     let triggered = ability && !si.is_some_and(|si| activated(cx.g, si));
     // The condition reads `chars` now, not as last pulled (F28); only a
     // triggered ability pays the pull.
@@ -379,7 +378,7 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     init_tail(cx, f, spell.regs)?;
     cx.set(at + FLAGS, 1, u64::from(fl | flag::RECHECKED))?;
     // 608.2b: no target legal, it does not resolve: a spell, permanent or
-    // not, goes to its owner's graveyard (REVIEW-main-c078104 F1). One whose
+    // not, goes to its owner's graveyard. One whose
     // "up to" targets were all left unchosen has none, and resolves (601.2c).
     if n > 0 && live == 0 && (chosen > 0 || cast::candidates::upto::mask_of(cx, o.slot) == 0) {
         // CR 702.103e: a bestowed Aura spell resolves as a creature spell.

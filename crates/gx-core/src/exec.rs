@@ -142,7 +142,7 @@ pub struct Work<'a> {
 
 impl<'w> Work<'w> {
     /// The working memory of an [`Env`](crate::control::Env): its staged
-    /// rows, payload staging and derive walk (REVIEW-219 F19: exec works in
+    /// rows, payload staging and derive walk (exec works in
     /// the caller's `Scratch`, the same regions every control frame uses).
     pub fn from_env<C>(env: &'w mut crate::control::Env<'_, C>) -> Self {
         Self {
@@ -313,8 +313,7 @@ impl<'w> Exec<'w> {
                 Ok(None) => {}
                 // The op did not complete: the pc stays on it and `iter`
                 // counts its batches, so the run restarts there past them
-                // once the `Replace` frame finishes (REVIEW-219 F19,
-                // REVIEW-229 F10, REVIEW-main F3; D4).
+                // once the `Replace` frame finishes (D4).
                 Err(e @ (ExecError::Suspended { .. } | ExecError::Cast { .. })) => {
                     self.pc = pc;
                     return Err(e);
@@ -634,7 +633,7 @@ impl<'w> Exec<'w> {
                     (s.incarnation, s.zone, s.owner() as usize)
                 };
                 // CR 701.21a: the sacrificing seat must control the permanent,
-                // by layer 2 (`chars`, D12; REVIEW-main F7).
+                // by layer 2 (`chars`, D12).
                 let ctl = if op == Opcode::Sacrifice {
                     self.work
                         .derive

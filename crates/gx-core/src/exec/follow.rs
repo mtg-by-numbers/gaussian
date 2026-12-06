@@ -329,7 +329,7 @@ impl Exec<'_> {
     }
 
     /// Restarts the op at `pc` after a suspension, past the `self.iter`
-    /// batches it already emitted (D4, audit W4-7, REVIEW-main F3; `DRAW`
+    /// batches it already emitted (D4, audit W4-7; `DRAW`
     /// restarts through `step`, which continues its draws): a shuffle-in
     /// shuffles, a zone op leaves the new object in its register (the
     /// `Replace` frame's result, 400.7), and every other op, a single batch,

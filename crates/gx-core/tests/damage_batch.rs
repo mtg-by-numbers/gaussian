@@ -341,7 +341,7 @@ fn combat_damage_is_one_act_call() {
     assert!(t.log.of(K::DamageDealt).all(|e| e.flags() == 1));
 }
 
-/// REVIEW-main F5 (CR 120.1a, 120.8, 702.15b): a lifelink source dealing
+/// CR 120.1a, 120.8, 702.15b: a lifelink source dealing
 /// damage to a land deals none, so its controller gains nothing and no
 /// `DamageDealt` row survives. Damage to a creature still gains life. Before
 /// the fix the gain was staged with no damage result, keeping the row.
@@ -388,7 +388,7 @@ fn zero_damage_probes_nothing() {
 }
 
 /// A store whose seat header leaves `n_seats` at 0 counts the layout's
-/// seats, as `Ctx::seats` does (REVIEW-224 F2; REVIEW-main-c078104 F22):
+/// seats, as `Ctx::seats` does:
 /// damage to seat 1 is dealt (CR 120.3a), not dropped.
 #[test]
 fn damage_to_a_player_with_no_seat_count_is_dealt() {

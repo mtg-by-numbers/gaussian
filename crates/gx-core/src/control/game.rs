@@ -576,8 +576,8 @@ fn push_next_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         None => {
             // The first normal turn starts at the starting seat; every later
             // one after the latest normal turn's seat, even when the first
-            // was skipped and the turn number never moved (CR 500.11, 614.10;
-            // REVIEW-main-c078104 F7): `reserve` bit 0 marks it pushed.
+            // was skipped and the turn number never moved (CR 500.11, 614.10):
+            // `reserve` bit 0 marks it pushed.
             let first = turn_no == 0 && cx.read(at + TAKEN, 1) as u8 & 1 == 0;
             let from = if first { last } else { last + 1 };
             let s = live_from(from % n.max(1), live, n).unwrap_or(last);

@@ -31,7 +31,7 @@
 //! and the `Turn` frame's position goes back to the node before it, so
 //! nothing queued after the step runs. Whether it happened is read from the
 //! turn plan's `step_no`, which every `StepBegin` fold moves, against the
-//! value the frame recorded before proposing (REVIEW-main-c078104 F7): an
+//! value the frame recorded before proposing: an
 //! emitted-row count says nothing when an instead routine emits other rows,
 //! and the plan's cursor says nothing when the same step id repeats.
 
@@ -429,12 +429,12 @@ fn give_priority<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 
 /// The step's turn-based actions (CR 117.2c, 502.3, 504.1, 514.1); `true`
 /// once they are done. The active seat's actions are skipped once it has
-/// left the game: its turn goes on without it (CR 800.4j; REVIEW-224 F7).
+/// left the game: its turn goes on without it (CR 800.4j).
 /// The cleanup discard returns `false` while its `Choose` is open: the
 /// frame stays at [`pc::ACTIONS`] and checks the hand again when the
 /// `Choose` pops, so a hand over 255 cards above the maximum discards in
 /// further rounds of the same batch, and [`flag::ACTIONS_DONE`] is set only
-/// after the discard (REVIEW-224 F9).
+/// after the discard.
 fn actions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -517,7 +517,7 @@ pub fn attackers_declared<G: EmitStore>(g: &mut G) -> bool {
 /// returns here, so the check repeats until neither acts. If either acted
 /// during this cleanup, the active seat receives priority and another
 /// cleanup follows ([`flag::REPEAT`]); otherwise the step ends with no
-/// priority (514.3; audit W4B-6, REVIEW-main F22).
+/// priority (514.3; audit W4B-6).
 fn cleanup_check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -704,7 +704,7 @@ fn end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The `Sba` pass that the cleanup's 514.3a check pushed performed an
-/// action (REVIEW-main-c078104 F6): `step` is the `Step` frame now on top.
+/// action: `step` is the `Step` frame now on top.
 /// The cleanup reads it instead of the batch counter, which a dropped batch
 /// or the commander-return offer moves without any SBA performed (704.3).
 pub fn sba_performed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

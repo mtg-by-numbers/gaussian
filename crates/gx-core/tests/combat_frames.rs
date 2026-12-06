@@ -422,7 +422,7 @@ fn combat_a_blocker_that_leaves_leaves_its_attacker_blocked() {
     assert_eq!(w.life(def as usize), 20);
 }
 
-/// CR 508.8, 510.4 (REVIEW-main-1b83484 F6): the declare blockers and
+/// CR 508.8, 510.4: the declare blockers and
 /// combat damage steps are skipped only when no creature was declared as an
 /// attacker. An attacker that leaves the battlefield during the declare
 /// attackers step leaves both steps in the turn; the next combat's
@@ -467,7 +467,7 @@ fn combat_removing_the_only_attacker_keeps_the_combat_steps() {
     );
 }
 
-/// CR 506.4, 702.26b (REVIEW-main-c078104 F26): an attacker that phases out
+/// CR 506.4, 702.26b: an attacker that phases out
 /// is removed from combat by the combat check before damage; it deals no
 /// damage and is not attacking when it phases in again.
 #[test]
@@ -577,7 +577,7 @@ impl W {
     }
 }
 
-/// CR 506.4, 613.1d (REVIEW-main-c078104 F26; 10 "Combat check"): an
+/// CR 506.4, 613.1d (10 "Combat check"): an
 /// attacker that stops being a creature through a continuous effect is
 /// removed from combat by the check at the end of the `act` batch that
 /// wrote the effect, in that same batch. The effect's own row is a `CeAdd`,
@@ -608,7 +608,7 @@ fn the_act_check_removes_an_attacker_that_stops_being_a_creature() {
     assert_ne!(w.g.slots[other.slot as usize].status & status::ATTACKING, 0);
 }
 
-/// CR 506.4, 509.1a, 613.1b (REVIEW-main-c078104 F26; 10 "Combat check"): a
+/// CR 506.4, 509.1a, 613.1b (10 "Combat check"): a
 /// blocker whose controller changes to another *defending* seat leaves
 /// combat. The first check (a controller that is not defending at all) does
 /// not catch it, since the new controller is attacked too; only the check

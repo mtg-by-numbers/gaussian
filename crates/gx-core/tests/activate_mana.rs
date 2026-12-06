@@ -460,7 +460,7 @@ fn the_activation_list_walks_the_battlefield_in_slot_order() {
     assert!(checked > 0, "some activation was listed");
 }
 
-/// CR 702.26b (REVIEW-main F9): a phased-out permanent is treated as though
+/// CR 702.26b: a phased-out permanent is treated as though
 /// it does not exist, so its mana ability is neither listed nor
 /// activatable; phased in again, it is.
 #[test]
@@ -553,7 +553,7 @@ fn an_illegal_activation_rolls_back_to_its_mark() {
 
 /// The same activation with nothing changed pays `{R}` and `{T}` and puts an
 /// object on the stack whose `cast_flags` say it is an activated ability
-/// (CR 602.2, 603.3; REVIEW-main-1b83484 F9), so its resolution skips the
+/// (CR 602.2, 603.3), so its resolution skips the
 /// triggered-only intervening-"if" recheck: it resolves and draws.
 #[test]
 fn an_activated_ability_is_flagged_on_the_stack() {
@@ -623,7 +623,7 @@ fn mana_code(w: &mut World, d: &Decision, slot: u16) -> Option<u16> {
 }
 
 /// No dead end in the mana window (CR 601.2g, 601.2h, 734.1; 05 "no dead
-/// end"; REVIEW-main-c078104 F24): the stone's `{R}` spent on the sieve
+/// end"): the stone's `{R}` spent on the sieve
 /// leaves only `{G}` and a cost-free font, so the pool can never pay the
 /// `{R}` spell. The window offers `DONE` `ABANDON`, which abandons the cast: the
 /// stone untaps, the spell is back in hand and the caster has priority.

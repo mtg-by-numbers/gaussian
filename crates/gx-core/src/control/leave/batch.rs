@@ -107,7 +107,7 @@ pub(super) fn first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 
 /// Proposes one departure batch of seats `lv` through `act`: [`stage_steps`]'
 /// rows and, when they are the departure's last, `GameOver` once seats
-/// `rest` are all that remain (CR 104.2a, 104.4a; REVIEW-485 F2). A
+/// `rest` are all that remain (CR 104.2a, 104.4a). A
 /// departure that ends the game (its `SeatLeaves` already in; the one
 /// predicate is [`game_over_row`]) is `GameOver` alone, with `TailOwed` 0
 /// when the bit is set: the 800.4a steps would make a state nothing reads

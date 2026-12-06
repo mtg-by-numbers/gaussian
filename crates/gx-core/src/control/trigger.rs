@@ -145,7 +145,7 @@ fn placing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Drops pending row `row` unplaced: its controller left the game (CR
-/// 800.4a; `TriggerPut` with `DROP`, REVIEW-main F22).
+/// 800.4a; `TriggerPut` with `DROP`).
 fn drop_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     row: usize,
@@ -196,8 +196,8 @@ fn put_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .filter(|&i| i < r.slots.len());
         (p, slot)
     };
-    // A stub row's `ability` is an index on its source, never a routine id
-    // (REVIEW-main-c078104 F2): only a compiled row has a target stage.
+    // A stub row's `ability` is an index on its source, never a routine id.
+    // Only a compiled row has a target stage.
     let mut p = p;
     // A delayed or reflexive trigger (CR 603.7, 603.12) names its effect
     // routine below `ABILITY_RECORD`: it goes on the stack as a compiled
@@ -241,7 +241,7 @@ fn put_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         return put_rows(cx, f, row, obj, &p, program);
     }
-    // REVIEW-main-c078104 F27 (c): the rows and the stage write are all or
+    // The rows and the stage write are all or
     // nothing (D4): a stall on the second leaves no `TriggerPut` behind.
     // One savepoint (or mark) per trigger put, never per event.
     let m = guard::<J, L, G>(cx.g, cx.log).map_err(super::stall)?;
@@ -264,7 +264,7 @@ fn put_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     let b = cx.batch()?;
     // A compiled trigger's object says so: its `stack_ability` is a routine
-    // id, never resolved as a stub's index (REVIEW-main-c078104 F2).
+    // id, never resolved as a stub's index.
     let push = Event::new(K::PushAbility, b)
         .with_seat(p.controller)
         .with_a(obj.to_u32())

@@ -555,7 +555,7 @@ fn trigger_rollback_byte_equal() {
     assert_eq!(w.g.delayed[0].kind, K::GainLife as u8);
 }
 
-/// REVIEW-main-c078104 F27 (c), D4: a trigger put is all or nothing. One
+/// D4: a trigger put is all or nothing. One
 /// "another creature you control dies" trigger pends; an undo mark is open
 /// and its buffer filled a record at a time to full. At every fill the
 /// `TriggerOrder` frame runs once: a stall leaves either both the ability

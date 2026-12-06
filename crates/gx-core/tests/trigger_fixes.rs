@@ -1,5 +1,5 @@
 //! Review fixes in the observe step, trigger records and placement
-//! (docs/hld/08-triggers.md; REVIEW-main F7, F14, F15, F20, F22; AUDIT
+//! (docs/hld/08-triggers.md; AUDIT
 //! W4B-10). Every engine call is armed and allocates nothing.
 
 gx_alloc::install!();
@@ -337,7 +337,7 @@ fn trigger_order_frame_is_its_header() {
     );
 }
 
-/// REVIEW-main F10 (CR 603.10a, 800.4a, D17): a look-back trigger whose
+/// CR 603.10a, 800.4a, D17: a look-back trigger whose
 /// source ceases to exist in the same batch keeps the source's owner in its
 /// LKI image. Phase 3 wipes a ceased slot before the image is taken, so the
 /// owner is the one phase 2 recorded; before the fix it read seat 0.
@@ -401,7 +401,7 @@ impl Program for Collide {
     }
 }
 
-/// REVIEW-main-c078104 F2 (CR 603.3, 608.2): a stub's triggered ability
+/// CR 603.3, 608.2: a stub's triggered ability
 /// (index 0 on its source) never resolves as the spell whose routine id is
 /// 0; a compiled one (its `PROGRAM` bit) resolves with its row's effect;
 /// a spell with its spell routine.
@@ -429,7 +429,7 @@ fn a_stack_object_resolves_with_its_own_kinds_routine() {
     assert_eq!(r, [None, Some(3), Some(1)]);
 }
 
-/// REVIEW-main-c078104 F14 (D17, CR 113.7a, 608.2h): a look-back trigger
+/// D17, CR 113.7a, 608.2h: a look-back trigger
 /// whose token source ceased in the same batch is put on the stack, the
 /// ability object taking the source's freed slot. The LKI rows stay held
 /// by the stack object (not freed at the put), the ability resolves with
@@ -477,7 +477,7 @@ fn trigger_lki_is_held_by_the_stack_object_until_it_leaves() {
     );
 }
 
-/// REVIEW-main-c078104 F28: an event amount past `u16::MAX` saturates in the
+/// An event amount past `u16::MAX` saturates in the
 /// pending row's `amount` (08-pending.toml, 2 bytes) rather than wrapping
 /// to a small number (65,536 damage is not 0).
 #[test]

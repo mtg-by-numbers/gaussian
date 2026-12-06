@@ -156,7 +156,7 @@ fn covers(p: &Plan, j: u8, x: u8) -> bool {
 /// The plan node entry `e` hangs off (CR 500.8, 500.9): the newest older
 /// entry whose run completes the id `e` follows, else the base plan. So the
 /// main phase of a "combat, then main" pair follows its own combat, never
-/// another pair's (REVIEW-224 F5).
+/// another pair's.
 pub fn parent(p: &Plan, e: u8) -> u8 {
     let after = ins(p, e).1;
     (0..e)
@@ -306,7 +306,7 @@ fn take(pos: &mut Pos, p: &Plan, e: u8) -> Option<Next> {
 
 /// The next base step: pushed, or skipped or dropped with the position's
 /// last node unchanged, so nothing queued after a step that did not happen
-/// runs (CR 500.11, 508.8; REVIEW-224 F5).
+/// runs (CR 500.11, 508.8).
 fn base_step(pos: &mut Pos, p: &Plan) -> Option<Next> {
     let Some(&s) = BASE.get(pos.base as usize) else {
         return Some(Next::End);
@@ -416,8 +416,7 @@ fn read_plan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let attackers = step::attackers_declared(cx.g);
     let r = cx.g.regions();
-    // CR 103.8a: the format row says whether the starting seat draws
-    // (REVIEW-main F21).
+    // CR 103.8a: the format row says whether the starting seat draws.
     let format = r
         .header
         .seat_fields
@@ -502,7 +501,7 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     match step::propose_one(cx, f.at, ev)? {
         Proposed::Done(_) => {
             // An instead routine emits other rows: whether the turn began is
-            // the plan's turn number, not the count (REVIEW-main-c078104 F7).
+            // the plan's turn number, not the count.
             let want = cx.read(at + TURN_NO, 4) as u32;
             if cx.g.regions().turn_plan.turn_no != want {
                 return no_turn(cx, seat, extra);
@@ -657,7 +656,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// holder the header names (a scenario's `priority p2`), and the `Step`
 /// frame waits at its end stage; untap and cleanup end at the next `step`.
 /// The store must have no frames, and the header's active seat must be the
-/// plan's (REVIEW-224 F10: the frames, the header and the plan agree, so
+/// plan's (the frames, the header and the plan agree, so
 /// nothing reads a stale active seat or turn number).
 pub fn enter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,

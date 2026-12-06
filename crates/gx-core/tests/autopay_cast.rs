@@ -400,7 +400,7 @@ fn autopay_rollback_is_byte_equal() {
     assert!(*w.g == *snap, "store differs after rollback");
 }
 
-/// REVIEW-main-1b83484 F23: the window's `DONE` is an answer only once the
+/// The window's `DONE` is an answer only once the
 /// pool pays the locked total, as the window lists it (CR 601.2g, 601.2h);
 /// before that `cast::resume` refuses it and the frame stays at stage 6.
 #[test]
@@ -425,7 +425,7 @@ fn cast_window_refuses_done_before_the_pool_pays() {
     assert_eq!(pc, gx_core::control::cast::stage::MANA);
 }
 
-/// REVIEW-main-c078104 F11 (04 "apply"; D6): a priority cast answer with no
+/// 04 "apply", D6: a priority cast answer with no
 /// mark open skips the guard, so `begin`'s checks must run before
 /// `ChoiceMade`. A listed entry whose cached code names no slot (a stale
 /// legal cache) is refused with the decision still pending and the store
@@ -453,7 +453,7 @@ fn a_refused_cast_code_leaves_the_decision_pending() {
     assert_eq!(p.kind, DecisionKind::Priority, "then the cast goes through");
 }
 
-/// REVIEW-main-f7b03ba F6: a mana ability with a cost part past `{T}` (pay
+/// A mana ability with a cost part past `{T}` (pay
 /// life) is not mechanical (05 "Automatic payment", rule 1): automatic
 /// payment takes the higher-slot plain source, never the lower-slot one
 /// with the cost part (which the old rule chose on the slot tie).
@@ -475,7 +475,7 @@ fn autopay_skips_a_source_with_a_cost_part() {
     assert_eq!(w.g.seats[usize::from(me)].life, 20);
 }
 
-/// REVIEW-main-f7b03ba F6, fx8 (CR 602.2b, 118.3): a mana ability whose cost
+/// CR 602.2b, 118.3: a mana ability whose cost
 /// parts cannot be paid together (two life legs of 15 at 20 life) is not
 /// offered, so the window never pays one and fails on the second. The
 /// rollback of a part that fails after the first is paid is

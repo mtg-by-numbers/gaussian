@@ -508,7 +508,7 @@ fn a_fresh_trigger_with_no_legal_target_is_dropped() {
     assert!(d.count > 0);
 }
 
-/// REVIEW-main-c078104 F27 (c), D4: the removal is all or nothing under an
+/// D4: the removal is all or nothing under an
 /// open undo mark. The buffer is filled a record at a time; at every fill one
 /// step runs on a copy: a stall leaves the store as it was (the ability on
 /// the stack, the frame at its target stage), never the ability gone with
