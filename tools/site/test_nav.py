@@ -22,7 +22,7 @@ def repo():
     for rel in nav.pages(DOCS):
         with open(os.path.join(DOCS, rel), encoding="utf-8") as f:
             titles[rel] = nav.page_title(f.read(), rel)
-    reports = sorted((r for r in titles if r.startswith("reports/") and not r.endswith("README.md")), reverse=True)
+    reports = sorted((r for r in titles if r.startswith("history/reports/")), reverse=True)
     return titles, nav.plan(lambda r: r in titles, titles, reports)
 
 
@@ -57,13 +57,13 @@ class NavTitles(unittest.TestCase):
 
     def test_the_top_bar_order(self):
         _, sections = repo()
-        self.assertEqual([s.name for s in sections], ["Design", "Compliance", "Roadmap", "Articles", "Benchmarks"])
+        self.assertEqual([s.name for s in sections], ["Design", "Compliance", "Roadmap", "Articles", "Benchmarks", "History"])
 
-    def test_design_starts_with_the_invariants_and_ends_with_the_feedback(self):
+    def test_design_starts_with_the_invariants_and_ends_with_the_measurements(self):
         _, sections = repo()
         design = sections[0]
         self.assertEqual(design.first(), "hld/00-invariants.md")
-        self.assertEqual(design.groups[-1].heading, "Dev agent feedback")
+        self.assertEqual(design.groups[-1].heading, "Measurements")
         self.assertEqual(design.groups[-1].items[0].rel, "reports/README.md")
 
     def test_coverage_pages_placed_in_roadmap_and_proof(self):

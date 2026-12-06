@@ -309,8 +309,9 @@ def report(text):
 
 
 def reviews(tree):
-    rels = [r for r in tree.list("docs/reports") if re.fullmatch(r"docs/reports/[^/]+\.md", r)
-            and not r.endswith("README.md")]
+    # The reviews lived in docs/reports/ until they moved to docs/history/reports/; older trees hold the first.
+    rels = [r for d in ("docs/reports", "docs/history/reports") for r in tree.list(d)
+            if re.fullmatch(re.escape(d) + r"/[^/]+\.md", r) and not r.endswith("README.md")]
     metas = []
     for rel in rels:
         m = report(tree.read(rel) or "")
@@ -684,10 +685,10 @@ def text(data):
     if rev:
         f = rev.get("findings") or {}
         out += ["## Reviews", "",
-                "Findings filed in every [report](reports/README.md), by severity, and the latest review of main.", "",
+                "Findings filed in every [report](history/README.md), by severity, and the latest review of main.", "",
                 "| Severity | Findings filed |", "|---|---:|"] + [f"| {s} | {num(f.get(s, 0))} |" for s in SEVERITIES] + [""]
         if latest:
-            out += [f"Latest review of main: [{latest['report']}](reports/{latest['report']}.md), filed {latest['filed']}:"
+            out += [f"Latest review of main: [{latest['report']}](history/reports/{latest['report']}.md), filed {latest['filed']}:"
                     f" {latest['blocker']} blockers, {latest['fix-soon']} fix-soon.", ""]
     dated = [r for r in rows if r.get("date") and r.get("pr")]
     out += ["## Merges per day", ""]

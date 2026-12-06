@@ -360,7 +360,7 @@ The search is 99.5% of gaussian's game at this budget; the game itself is the re
   (the cast's mark), [12](../hld/12-state-blob.md) (blob, replay, redaction),
   [14](../hld/14-speed-alloc.md) (live-bytes fork, allocation).
 - Where the instructions go: the [search sim](../bench/methods.md#the-path-each-engine-takes-d--8) stage tables;
-  the dated [performance review at 1b83484](../reports/audit-performance-1b83484.md).
+  the dated [performance review at 1b83484](../history/reports/audit-performance-1b83484.md).
 - Earlier in this series: [One door](05-one-door.md) for the store and undo marks,
   [Frames, not call stacks](06-frames.md) for decisions, [What gorge and dirac taught us](01-gorge-lessons.md).
 

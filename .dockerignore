@@ -10,6 +10,7 @@ target
 bazel-*
 site
 docs/reports
+docs/history
 docs/blog
 docs/bench
 deploy/docker/.env

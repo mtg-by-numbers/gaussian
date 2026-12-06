@@ -1,7 +1,7 @@
 # How the docs work
 
 Read them as a site: <https://mtg-by-numbers.github.io/gaussian/>
-(built by `tools/site/build.py`, with the [dev agent feedback](reports/README.md) and the
+(built by `tools/site/build.py`, with the [measurements](reports/README.md), the [history](history/README.md) and the
 [articles](blog/README.md)).
 
 Every rule of the game has exactly one home in gaussian. These docs say where,
@@ -34,7 +34,23 @@ every rule id has exactly one home.
 
 ## Site navigation
 
-The site has five sections: Design, Compliance, Roadmap, Articles and Benchmarks.
+The site has six sections. Live pages are the spec or a current measurement; history pages
+are records of finished waves, kept as filed and never the spec.
+
+<details>
+<summary>Full numbers: the sections and their status, 6 rows</summary>
+
+| Section | Holds | Status |
+|---|---|---|
+| Design | `hld/`, the glossary, the contributor pages, [measurements](reports/README.md) | live |
+| Compliance | [compliance](compliance.md), [proving](proving.md), `rules/` | live |
+| Roadmap | the build chart and the measures kept on every merge | live |
+| Articles | [blog](blog/README.md) | live |
+| Benchmarks | [bench](bench/README.md), [evaluation panel](eval/README.md) | live |
+| History | [wave audits and reviews](history/README.md) | history |
+
+</details>
+
 `tools/site/nav.py` places every page in one and gives it a **nav title** of at most
 `NAV_MAX` characters, so every menu item fits one line; a page's `# ` title can be longer.
 The build fails on a nav title over the limit, on a `<details>` and `<summary>`
