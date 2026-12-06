@@ -301,6 +301,9 @@ pub enum On {
     /// A prevention effect prevents damage from one source (CR 615.13): a
     /// `ShieldUse` row with an amount over 0, one trigger per row. Appended.
     DamagePrevented,
+    /// A permanent is sacrificed (CR 701.21a): a `ZoneMove` off the battlefield
+    /// whose cause is a sacrifice; it looks back (CR 603.10a). Appended.
+    Sacrifice,
 }
 
 impl On {
@@ -319,6 +322,7 @@ impl On {
                 | Self::Countered
                 | Self::PlayerLoses
                 | Self::PhasesOut
+                | Self::Sacrifice
         )
     }
 

@@ -184,7 +184,9 @@ fn zone_classes(on: On) -> u16 {
     match on {
         On::Enter => b(ZoneClass::Enter),
         On::Die => b(ZoneClass::Die),
-        On::Leave | On::Unattached => {
+        // CR 701.21a: a sacrifice leaves the battlefield for any zone; `gx-core`'s
+        // subject test keeps only the moves whose cause is a sacrifice.
+        On::Leave | On::Unattached | On::Sacrifice => {
             b(ZoneClass::Die)
                 | b(ZoneClass::LeaveExile)
                 | b(ZoneClass::LeaveHand)
@@ -273,6 +275,7 @@ pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             | On::LeaveToHand
             | On::ToGraveyard
             | On::Countered
+            | On::Sacrifice
             | On::Unattached => (EventKind::ZoneMove, 0),
             On::Step(s) => (EventKind::StepBegin, s.saturating_add(1)),
             On::Attacks => (EventKind::DeclareAttacker, 0),

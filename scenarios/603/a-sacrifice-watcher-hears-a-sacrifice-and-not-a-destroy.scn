@@ -1,0 +1,55 @@
+# A watcher that waits for "whenever you sacrifice a permanent" hears a
+# permanent moved off the battlefield by a sacrifice (CR 701.21a), tested as it
+# last existed (CR 603.10a). A destroyed creature leaves the battlefield too,
+# but it is no sacrifice, and an opponent's sacrifice is heard only by the
+# watcher that names opponents.
+scenario a-sacrifice-watcher-hears-a-sacrifice-and-not-a-destroy
+cites 603.2
+source cr-rule 603.2
+seats 2
+format duel
+tag trigger zone look-back
+def "Stand-in Altar" enchantment triggered you-sacrifice "GAIN_LIFE ctx.controller, #1; RET"
+def "Stand-in Spy" enchantment triggered opponent-sacrifices "GAIN_LIFE ctx.controller, #5; RET"
+def "Field Hound" creature cost {0} 2/2
+
+[setup]
+card p1 battlefield "Stand-in Altar"
+card p1 battlefield "Stand-in Spy"
+card p1 battlefield "Field Hound" as @mine
+card p1 battlefield "Field Hound" as @mine2
+card p2 battlefield "Field Hound" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+# A destroy is no sacrifice: no life.
+[actions]
+p1 op DESTROY @mine2
+p1 pass
+p2 pass
+
+[expect]
+zone @mine2 graveyard
+life p1 20
+
+# A sacrifice by the watcher's controller: the "you" watcher gains 1.
+[actions]
+p1 op SACRIFICE @mine
+p1 pass
+p2 pass
+
+[expect]
+zone @mine graveyard
+life p1 21
+
+# An opponent's sacrifice: only the opponent-naming watcher gains 5.
+[actions]
+p2 op SACRIFICE @theirs
+p1 pass
+p2 pass
+
+[expect]
+zone @theirs graveyard
+life p1 26

@@ -144,6 +144,8 @@ pub const LOWERED: &[&str] = &[
     "PlayerEvent::LosesLife",
     // "Whenever a player loses the game" (CR 603.9), `TriggerEvent::PlayerLoses`.
     "PlayerEvent::LosesGame",
+    // "Whenever you sacrifice a permanent" (CR 701.21a), `TriggerEvent::Sacrifices`.
+    "PlayerEvent::Sacrifices",
     "PlayerEvent::Draws",
     "PlayerEvent::EntersUnderControl",
     "SpellEvent::Cast",

@@ -69,6 +69,16 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
         name: "countered",
         on: |_| (On::Countered, seat::YOU),
     },
+    // "Whenever you sacrifice a permanent" (CR 701.21a, 603.10a).
+    TriggerWord {
+        name: "you-sacrifice",
+        on: |_| (On::Sacrifice, seat::YOU),
+    },
+    // "Whenever an opponent sacrifices a permanent" (CR 701.21a, 603.10a).
+    TriggerWord {
+        name: "opponent-sacrifices",
+        on: |_| (On::Sacrifice, seat::OPPONENT),
+    },
 ];
 
 /// The `objects` lane's part of def `i`'s row.

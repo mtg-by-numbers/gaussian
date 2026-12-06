@@ -169,7 +169,8 @@ fn class(e: &TriggerEvent) -> Class {
             to: Zone::Battlefield,
             ..
         } => Class::Enter,
-        T::ZoneChange { .. } | T::Leaves(_) => Class::Moves,
+        // CR 701.21a: a sacrifice is a move off the battlefield.
+        T::ZoneChange { .. } | T::Leaves(_) | T::Sacrifices { .. } => Class::Moves,
         T::Step { step, .. } => Class::Step(*step as u8),
         T::Attacks(_) => Class::Other(0),
         // The same engine event as a plain attack, so an alternative pair of
