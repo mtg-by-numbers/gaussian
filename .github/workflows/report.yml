@@ -55,6 +55,15 @@ jobs:
           BASE=$(git rev-list -1 --before='3 hours ago' HEAD)
           export BASE=${BASE:-HEAD~1}
           timeout --signal=TERM --kill-after=20 540 tools/static/report.sh mutants || { rc=$?; case $rc in 124|137|143) echo "report: mutants stopped at the 9-minute deadline (report-only)" ;; *) echo "report: mutants failed, exit $rc (report-only)" ;; esac; }
+      # The pins evidence job sums the day's summaries (#2940); a deadline stop still carries `status=`.
+      - name: upload the mutants summary
+        if: ${{ always() && !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutants-summary
+          path: target/static-report/mutants-summary.txt
+          if-no-files-found: ignore
+          retention-days: 3
       - name: remove mutation scratch copies
         if: always()
         run: rm -rf target/mutants-scratch

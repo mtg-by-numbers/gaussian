@@ -26,6 +26,8 @@ no cheap source stays "not yet measured", never a zero. Each number names the mi
   python3 -I tools/analytics/evidence.py append [INPUTS] [--commit SHA] [--date ISO]
         put the row in docs/hld/spec/evidence.json (a row on the same day as the newest replaces
         it, so the history is one row per day) and write the evidence section of docs/compliance.md
+  python3 -I tools/analytics/evidence.py sum-mutants FILE...
+        print one mutants summary adding the `status=ok` ones (the pins workflow sums the day's report runs)
   python3 -I tools/analytics/evidence.py page     write that section from the history
   python3 -I tools/analytics/evidence.py --check  exit 1 when that section is stale
 
@@ -70,7 +72,7 @@ MILESTONES = {
 }
 SOURCES = {
     "ledger": "`gx-ledger` (CR ids that follow: a passing scenario and a mutant that breaks it)",
-    "mutants": "`tools/static/report.sh mutants` (`mutants-summary.txt`)",
+    "mutants": "`tools/static/report.sh mutants` (`mutants-summary.txt`), summed over the report runs of the day: the kill rate over the day's changed code",
     "parity": "`docs/hld/spec/parity-latest.json`, the standing lockstep run's summary (`tools/xengine/parity/summary.py`)",
     "census": "the census floors (`crates/gx-compile/tests/census.counts`)",
     "bench": "`docs/hld/spec/bench-baseline.json`, gated rows",
@@ -126,6 +128,21 @@ def mutants(text):
     if kv.get("status") != "ok" or tried <= 0:
         return None
     return {"killed": tried - survived, "tried": tried}
+
+
+def sum_mutants(texts):
+    """One summary text adding `tried` and `survived` of every `status=ok` summary in `texts` (None and
+    other statuses are skipped). With none left it is `status=none`, which `mutants` reads as unmeasured."""
+    tried = survived = 0
+    ok = False
+    for text in texts:
+        got = mutants(text)
+        if got:
+            kv = dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
+            tried += got["tried"]
+            survived += int(kv["survived"])
+            ok = True
+    return f"status={'ok' if ok else 'none'}\ntried={tried}\nsurvived={survived}\n"
 
 
 def parity(doc):
@@ -372,7 +389,8 @@ def main(argv=None, root=ROOT):
             return 1
         return 0
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("verb", choices=("row", "append", "page"))
+    ap.add_argument("verb", choices=("row", "append", "page", "sum-mutants"))
+    ap.add_argument("files", nargs="*", help="sum-mutants: the mutants-summary.txt files to add")
     ap.add_argument("--ledger", help="gx-ledger's TSV (default .spike/ledger.tsv)")
     ap.add_argument("--mutants", help="report.sh's mutants-summary.txt (default under target/static-report)")
     ap.add_argument("--parity", help="parity.py's JSON over a farm run (default docs/hld/spec/parity-latest.json)")
@@ -381,6 +399,9 @@ def main(argv=None, root=ROOT):
     ap.add_argument("--commit")
     ap.add_argument("--date")
     a = ap.parse_args(argv)
+    if a.verb == "sum-mutants":
+        sys.stdout.write(sum_mutants([read(p) for p in a.files]))
+        return 0
     if a.verb == "page":
         return 0 if write_section(page, render(load(data))) else 1
     new = row(root, a.commit, a.date, a.ledger, a.mutants, a.parity, a.bench, a.nostall)
