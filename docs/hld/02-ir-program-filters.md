@@ -1374,6 +1374,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `MANIFEST` | 0x55 | `dst` | `obj` seat | `index` manifest or cloak | `ZONE`, `ORDER` | `ZoneMove`, `TurnFaceDown` | [708](../rules/708-face-down.md) | new |
 | `MOVE_SET` | 0x56 | `set` moved, then the result | `zone`, positions 3 owner orders and 4 random added (4 built: a library's own cards to its bottom in a random order) | `cause` move, destroy, sacrifice, discard, exile, put | `ZONE`, `ORDER`, `CHARS_BASE`, `CHARS_ABILITIES`, `CHARS_CONTROLLER` | `ZoneMove`, `LibraryOrder`, `LibraryRandomBottom`, `Chance`, `FrameSet` | [400](../rules/400-408-zones.md) | new |
 | `CAST` | 0x58 | `set` candidates | `index` flags: free, may, copy, any number | `val` mana value cap, `#0xFFFF` none | `ZONE`, `STACK`, `CONTROL` | `ChoiceMade`, `FrameSet`, `PushSpell` | [05](05-cast-resolve.md) | [608](../rules/608-resolving.md) |
+| `DRAWN` | 0x59 | `dst` the card the last `DRAW` drew, left dead when that draw was replaced, drew nothing or has not run | - | - | none | none | [121](../rules/121-drawing.md) | [121](../rules/121-drawing.md) |
 | `TAP` | 0x60 | `obj` | - | - | `TAPPED` | `Tap` | [701](../rules/701-choices-and-faces.md) | new |
 | `UNTAP` | 0x61 | `obj` | - | - | `TAPPED` | `Untap` | [701](../rules/701-choices-and-faces.md) | new |
 | `PHASE_OUT` | 0x62 | `obj` | - | - | `PHASING`, `ATTACH` | `PhaseOut` | [702](../rules/702-b-statics.md) | new |
@@ -1449,11 +1450,11 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
-  y-axis "ops" 0 --> 24
-  bar [13, 16, 15, 10, 24, 12, 13, 16, 13, 14]
+  y-axis "ops" 0 --> 26
+  bar [13, 16, 15, 10, 25, 12, 13, 16, 13, 14]
 ```
 
-146 ops, against the 120 target of the vocabulary chart below. Every op that
+147 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 

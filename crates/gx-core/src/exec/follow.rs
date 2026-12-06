@@ -112,7 +112,7 @@ impl Exec<'_> {
             (p, shuf),
             &mut crate::act::observe::NoObserve,
         ) {
-            Ok(crate::act::Acted::Done { .. }) => {}
+            Ok(crate::act::Acted::Done { result, .. }) => self.result = result,
             Ok(crate::act::Acted::Suspended { frame, .. }) => {
                 return Err(ExecError::Suspended { pc, frame });
             }

@@ -110,6 +110,10 @@ pub struct Exec<'w> {
     open: bool,
     rng: Option<Xoshiro256>,
     batches: u32,
+    /// The card the last `DRAW` drew and no replacement touched (CR 121.6c).
+    drawn: Option<u32>,
+    /// The `replace::result` bits of the last flushed batch.
+    result: u8,
 }
 
 /// An operand value: present, or read from a dead register (the op skips).
@@ -151,6 +155,8 @@ impl<'w> Exec<'w> {
             open: false,
             rng: None,
             batches: 0,
+            drawn: None,
+            result: 0,
         }
     }
 
@@ -522,6 +528,7 @@ impl<'w> Exec<'w> {
                 }
             }
             Opcode::Draw => self.draw::<J, L, G>(g, d, log, routine, ins, pc)?,
+            Opcode::Drawn => self.drawn_op(ins),
             Opcode::Shuffle => self.shuffle_op(g, chance, routine, ins, pc)?,
             // ---------------- mana (CR 106.4)
             Opcode::AddMana => self.add_mana(g, routine, ins, pc)?,

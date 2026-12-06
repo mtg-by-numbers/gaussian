@@ -1,0 +1,36 @@
+# "If the draw is replaced, the additional action is not performed on any
+# cards that are drawn as a result of that replacement effect" (CR 121.6c);
+# "the additional action is not performed" at all when nothing is drawn
+# (CR 614.11b). The draw is replaced by gaining life: no card is drawn, the
+# top card stays in the library, and the action that would have put the drawn
+# card into the graveyard has no card to act on.
+scenario a-draw-replaced-by-a-non-draw-skips-the-action-on-the-top-card
+cites 121.6c 614.11b
+source cr-rule 121.6c
+seats 2
+format duel
+tag draw replace resolve
+
+def "Fate Sketch" instant cost {0} does "DRAW ctx.controller, #1; DRAWN r0; MOVE r0, #3, #0; RET"
+
+[setup]
+card p1 battlefield "Stub Draw To Life"
+card p1 hand "Fate Sketch" as @spell
+card p1 library "Top Card" as @top
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+
+[expect]
+zone @top library
+count p1 library 5
+count p1 hand 0
+count p1 graveyard 1
+life p1 21
+events Draw 0
