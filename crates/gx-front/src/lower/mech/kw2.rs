@@ -2,8 +2,9 @@
 //! (`gx_front::toggle`, test-only): Afterlife (CR 702.135a), Soulshift
 //! (CR 702.46a), Living weapon (CR 702.92a), Prowess (CR 702.108a)
 //! and Reinforce (CR 702.77a); in [`echo`] the echo lowering (CR 702.30a),
-//! in [`evoke`] the evoke lowering (CR 702.74a), and in [`dash`] the dash
-//! and blitz lowerings (CR 702.109a, 702.152a).
+//! in [`evoke`] the evoke lowering (CR 702.74a), in [`dash`] the dash
+//! and blitz lowerings (CR 702.109a, 702.152a), and in [`buyback`] the
+//! buyback lowering (CR 702.27a).
 
 use crate::toggle;
 use gx_ir::ability::Ability;
@@ -11,6 +12,7 @@ use gx_ir::effect::Effect;
 use gx_ir::keyword::Keyword;
 use gx_ir::tokens::CreateTokens;
 
+pub mod buyback;
 pub mod dash;
 pub(super) mod echo;
 pub mod evoke;

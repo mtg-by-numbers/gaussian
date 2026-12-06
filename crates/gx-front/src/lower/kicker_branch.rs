@@ -109,7 +109,7 @@ fn lower(
 /// permanents (CR 702.33a, 118.3). The caster's own control is implied by the
 /// sacrifice (CR 701.21a), so the set is the shared battlefield. Any other
 /// cost keeps the mana-only refusal.
-fn kicker(x: &Value) -> Result<Casting, Refusal> {
+pub(crate) fn kicker(x: &Value) -> Result<Casting, Refusal> {
     let refused = match mech::branch_kicker_cost(x) {
         Ok(pips) => return Ok(Casting::Kicker(pips)),
         Err(e) => e,
