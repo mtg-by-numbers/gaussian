@@ -36,7 +36,7 @@ bash tools/repro/fast.sh --check                   # PGO build trained by runs/p
 codegen units, incremental; binaries under `target/fast/`): they need a binary that runs, and it builds
 in a fraction of fat LTO's time. `cost.sh` counts instructions the way the gate does, so it builds and
 reads `release` (fat LTO, one unit) from its own `<sha>-release` directory; a `fast` binary is never read
-for a count. `fast.sh` (and `pgo.sh`) stay on `release`. The cache is keyed by profile so the two never mix.
+for a count. `fast.sh` stays on `release`. The cache is keyed by profile so the two never mix.
 
 ## Notes
 

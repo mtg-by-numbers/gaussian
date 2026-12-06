@@ -71,7 +71,7 @@ nothing runs them except the census table's build. Use Cargo for every binary yo
 | the card census | `cargo test -p gx-compile --test census -- --nocapture` | `dev` | none |
 | a gated bench row | `python3 tools/bench/regress.py` | `release` | none |
 | where a bench row's instructions go | `bash tools/repro/cost.sh ROW@SEATS` | `release` | none |
-| the fastest `play` binary | `bash tools/repro/fast.sh` | `release` plus profile-guided optimisation | `tools/bench/pgo.sh` builds the same thing ([#2697](https://github.com/mtg-by-numbers/gaussian/issues/2697)) |
+| the fastest `play` binary | `bash tools/repro/fast.sh` | `release` plus profile-guided optimisation | `--bin gx-bench` builds the bench binary the same way |
 | cross-engine traces | the `xengine` example, `tools/xengine/gaussian/README.md` | `fast` for correctness, `release` for a speed comparison | the gorge half moves out ([#2689](https://github.com/mtg-by-numbers/gaussian/issues/2689)) |
 | the container image | push a `v*` tag; `image.yml` builds `deploy/docker/Dockerfile` | `release` | none |
 
