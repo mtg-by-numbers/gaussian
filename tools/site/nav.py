@@ -45,6 +45,7 @@ TITLES = {
     "templates/rules-doc.md": "Rules doc template",
     "reports/README.md": "Measurements",
     "history/README.md": "All history",
+    "history/merge-queue-what-it-replaced-2026-11-30.md": "What the queue replaced",
     "reports/review-main-870b6c6.md": "Review of main 870b6c6",
     "hld/00-invariants.md": "Invariants",
     "hld/00-decisions.md": "Decisions",
@@ -72,7 +73,6 @@ TITLES = {
     "hld/21-web-client.md": "Web client",
     "hld/22-encoders.md": "Encoders",
     "hld/23-merge-queue.md": "Merge queue",
-    "hld/24-queue-runbook.md": "Queue runbook",
     "hld/25-coverage.md": "Coverage",
     "hld/26-policies.md": "Policies",
     "hld/27-canon-contract.md": "Canon contract",
@@ -310,6 +310,9 @@ def plan(exists, titles, reports):
 
     # History: the wave audits and reviews, apart from the live spec.
     hist = [Group(None, [item(r) for r in take(["history/README.md"])])]
+    records = [r for r in pages if r.startswith("history/") and "/reports/" not in r and r != "history/README.md"]
+    if records:
+        hist.append(Group("Records", [item(r) for r in take(records)], closed=True))
     pool = [r for r in reports if r.startswith("history/reports/")]
     kinds = [("Wave audits", lambda t: "audit" in os.path.basename(t)),
              ("Reviews of main", lambda t: "review-main" in os.path.basename(t)),

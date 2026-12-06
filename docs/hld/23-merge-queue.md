@@ -3,33 +3,23 @@
 How a change lands on main: a pull request passes a short check, joins a **queue batch**
 of up to eight (a batch, on this page), and the batch pays for the full gate once. No
 test is cut to go faster, and no job runs for more than ten minutes. Terms:
-[glossary](../glossary.md#landing); day-to-day commands: [runbook](24-queue-runbook.md).
+[glossary](../glossary.md#landing); day-to-day commands: [Runbook](#runbook).
 
 **Status:** the gate in four groups with one verdict (L6, L7), the ten-minute cap (L6),
 the bench in the batch (L11) and the tools (`tools/ci/queue.sh`, `lab.sh`, `queue_stats.py`,
-`scope.py`, `intersect.py`, `shard.py`) are built. The batch queue's configuration is scoped to
-the lab branch `queue-lab`; main's queue is still the native one, described under
-[What it replaces](#what-it-replaces), until the cutover ([Migration](#migration-and-rollback)).
+`scope.py`, `intersect.py`, `shard.py`) are built. The batch queue's configuration (`.mergify.yml`)
+is scoped to the lab branch `queue-lab`; main still lands through the native queue, and the
+batch queue was declined on 2026-12-04 ([do not](../agents/do-not.md), item 12), so the cutover
+([Migration](#migration-and-rollback)) is not scheduled.
 
 ![overview](img/23-overview.svg)
 
 ## What it replaces
 
-The native queue builds one merge group per entry and runs the whole gate on each. Its
-documentation says so: merge limits "do not combine `merge_group` builds". When an entry
-fails or leaves, every group behind it is rebuilt and gated again.
-
-| Measured on 11-30, 16:40Z to 19:25Z, native queue | Value |
-|---|---|
-| gate runs per merged pull request | 3.08 (37 for 12) |
-| runner minutes per merged pull request | 39.6 |
-| queue to merge, median and 90th percentile | 28.6 and 43.5 minutes |
-| longest job | 1,036 s; 35 runs over 600 s |
-| batch runners busy | 83% to 86% |
-
-Source: `python3 tools/ci/queue_stats.py --engine native --since 2026-11-30T16:40:00Z
---until 2026-11-30T19:25:00Z`, main at `cfd86e2`. The gate itself took 700 s to 963 s in
-one job; `bench-regress` was 553 s to 644 s of that and `bazel-test` up to 243 s.
+The native queue builds one merge group per entry and runs the whole gate on each, and rebuilds
+every group behind an entry that fails or leaves. Measured on 11-30 against it: 3.08 gate runs
+and 39.6 runner minutes per merged pull request, a median of 28.6 minutes from queue to merge
+([the record](../history/merge-queue-what-it-replaced-2026-11-30.md)).
 
 ## Decisions
 
@@ -242,4 +232,107 @@ judged on the same rows.
 
 </details>
 
-Commands for each of these are in the [runbook](24-queue-runbook.md).
+Commands for each of these are in the [Runbook](#runbook).
+
+## Runbook
+
+<details>
+<summary>Commands: queue a pull request, read a batch, a red batch, hold, runners, cutover</summary>
+
+The commands work from the migration step each heading names; until the cutover (step 3) main
+lands through the native queue. `tools/ci/queue.sh` and `tools/ci/lab.sh` run against `queue-lab`.
+
+### Queue a pull request (from step 3)
+
+```sh
+gh pr ready N                    # a draft runs no checks, cannot queue
+tools/ci/queue.sh add N M ...    # queue them, or say why not
+tools/ci/queue.sh remove N       # take it out, wherever it is
+tools/ci/queue.sh status         # engine, queued in order, pools
+```
+
+- `add` refuses a draft, a red `pr` check, and a protected path (`AGENTS.md`, "Protected
+  paths") without the label `owner-ok`. Only the owner adds that label.
+- Before queueing several, run `python3 tools/ci/intersect.py N M ...`. A `TEXTUAL` pair
+  cannot share a batch: queue the first, rebase the second when the first has merged.
+- Never push to a queued pull request (L13). `remove`, push, wait for `pr`, `add` again.
+- Never turn on auto-merge: under the batched queue it does nothing useful, and after a
+  rollback it would queue the pull request on the native queue unasked.
+
+### Read a batch (from step 2)
+
+```sh
+python3 tools/ci/queue_stats.py --live       # the batch in test, job by job
+python3 tools/ci/queue_stats.py --since 6h   # one row per batch, then the measures
+gh pr list --search 'head:mergify/merge-queue/' --json number,title,statusCheckRollup
+```
+
+A batch is a draft pull request on a `mergify/merge-queue/<id>` branch; its description
+lists its members in order. Its checks are the gate's groups (`static`, `lint`,
+`test N/K`, `bench N/B`) and the status `gate`, which is the only one the queue reads.
+
+### A red batch
+
+Do nothing first: the queue splits it and finds the culprit in at most three more runs
+([When a batch is red](#when-a-batch-is-red)). Then:
+
+| What you see | Do |
+|---|---|
+| a pull request left the queue, a step named in its `gate` status | fix it in its worktree, push, wait for `pr`, `queue.sh add` it again |
+| it left by elimination (it was last and every other part passed) | rebase it onto main; if `pr` is green, label it once more |
+| the same pull request left twice | stop; read both logs; do not label it a third time without a fix |
+| `gate` pending for more than 12 minutes | a job is waiting for a runner: `ops/runner/worker.sh status` |
+| every batch red on the same step | main is red, or the runners are unwell: hold the queue (below) |
+| a job ended `gate: TIMEOUT` twice | hold the queue; a timeout is a runner or a too-long test, never a reason to raise a limit |
+
+### Hold and release
+
+```sh
+tools/ci/queue.sh hold "why"     # take every queued pull request out, keep the order
+tools/ci/queue.sh release        # put them back in that order
+```
+
+How the verbs follow the engine: [Holding the queue](#holding-the-queue). Never dequeue or
+re-arm by hand. Hold when main is red and the fix is not ready, when runners are being
+restarted, and for the whole of a cutover or rollback. A fix for a red main lands from a
+`hotfix/*` branch (L10).
+
+### Add a runner, change a pool
+
+```sh
+ops/runner/worker.sh check BOX
+ops/runner/worker.sh bootstrap BOX --runners N --labels gaussian-batch
+ops/runner/worker.sh status BOX
+gh variable set GX_BATCH_RUNS_ON --body '["self-hosted","gaussian-batch"]'
+gh variable set GX_PR_RUNS_ON    --body '["self-hosted","gaussian-pr"]'
+gh variable set GX_TEST_SHARDS   --body 2
+```
+
+- Pools and shard counts are repository variables ([Settings](#settings)): no pull request,
+  and the next run reads the new value. `gh variable list` shows what is set.
+- The other label is `gaussian-pr`; a shared or low-priority machine carries that one only.
+- `bootstrap` sets each runner's core budget (`GX_JOBS`: the machine's cores over its
+  runner count) and builds once before the runner goes online, so its first job is warm.
+- Raise a shard count when that group's 95th-percentile job time passes 6 minutes
+  (`queue_stats.py` prints it). Never raise a timeout.
+- At eight or more batch runners, raise `max_parallel_checks` to 2 in `.mergify.yml`
+  (a pull request, owner review): the halves of a split then run side by side.
+
+### Cutover and rollback (owner)
+
+Three settings each, minutes, no pull request; the queue configuration must already name
+main as a base, and `cutover` checks that first and stops if not.
+
+```sh
+tools/ci/queue.sh cutover            # print every step and its check; change nothing
+tools/ci/queue.sh cutover --apply    # run them; the first failed check stops it
+tools/ci/queue.sh rollback --apply   # the reverse
+```
+
+| | Cutover to batches | Rollback to the native queue |
+|---|---|---|
+| repository variable `QUEUE_ENGINE` | `batch` | `native` |
+| ruleset on main | `ops/queue/ruleset-batch.json`: requires `pr`, only the queue app updates main | `ops/queue/ruleset-native.json`: the native queue, requires `gate` |
+| open pull requests | auto-merge off, label `queue` | label off, auto-merge on |
+
+</details>

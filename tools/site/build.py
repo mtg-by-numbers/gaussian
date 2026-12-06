@@ -70,6 +70,8 @@ MOVED = {
     "bot-authors.html": ("bot-howto.html", "the-example-berserk"),
     # the Evidence report became a generated section of Compliance (owner, 12-06)
     "evidence.html": ("compliance.html", "evidence-over-time"),
+    # the queue runbook became a folded section of the merge queue design (owner, 12-06)
+    "hld/24-queue-runbook.html": ("hld/23-merge-queue.html", "runbook"),
 }
 # Old fragments that moved: "page.html" keeps the fragment's name there, "page.html#anchor" renames it.
 MOVED_FRAGMENTS = {
