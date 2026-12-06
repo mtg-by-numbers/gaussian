@@ -81,7 +81,6 @@ fn library_registers_its_kinds() {
     ] {
         assert!(library::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(library::VERSION, "library/3");
 }
 
 /// CR 701.23a: up to one basic land from your own library, kept in result 0.

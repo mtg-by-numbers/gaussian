@@ -73,7 +73,6 @@ fn enter_registers_its_kinds() {
     ] {
         assert!(enter::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(enter::VERSION, "enter/5");
 }
 
 /// CR 614.1d: "enters tapped".

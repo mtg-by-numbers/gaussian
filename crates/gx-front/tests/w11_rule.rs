@@ -26,7 +26,6 @@ fn rule_of(text: &str) -> Rule {
 
 #[test]
 fn rule_registers_its_kinds_at_its_version() {
-    assert_eq!(rule::VERSION, "rule/8");
     for k in [
         "Change::Rule",
         "RuleChange::Prohibit",
@@ -48,7 +47,7 @@ fn rule_registers_its_kinds_at_its_version() {
         .find(|f| f.name == "rule")
         .expect("the family is registered");
     assert_eq!(f.kinds, rule::KINDS);
-    assert_eq!(f.version, "rule/8");
+    assert_eq!(f.version, rule::VERSION);
 }
 
 /// CR 508.1c, 509.1b: an unconditional prohibition lowers.

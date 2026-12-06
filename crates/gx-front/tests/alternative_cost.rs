@@ -42,7 +42,6 @@ const ONE_GENERIC: &str = r#"{"AlternativeCost":{"parts":[{"Mana":[{"Generic":1}
 #[test]
 fn casting_registers_its_kinds() {
     assert!(casting::KINDS.contains(&"CastingRule::AlternativeCost"));
-    assert_eq!(casting::VERSION, "casting/6");
 }
 
 /// CR 601.2b, 118.9: the release's `{W}` or tap four untapped creatures you

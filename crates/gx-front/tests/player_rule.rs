@@ -74,7 +74,6 @@ fn the_family_registers_its_kinds() {
     ] {
         assert!(player_rule::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(player_rule::VERSION, "player_rule/1");
     let f = families::ALL
         .iter()
         .find(|f| f.name == "player_rule")

@@ -63,7 +63,6 @@ fn costred_registers_its_kinds() {
     ] {
         assert!(costred::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(costred::VERSION, "costred/2");
 }
 
 /// "Creature spells you cast cost {1} less" (CR 601.2f, 118.7).

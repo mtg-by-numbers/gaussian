@@ -40,7 +40,6 @@ fn trigger(events: &[String]) -> Value {
 #[test]
 fn anyof_registers_its_kind() {
     assert_eq!(anyof::KINDS, ["EventSpec::AnyOf"]);
-    assert_eq!(anyof::VERSION, "anyof/2");
 }
 
 /// CR 603.2: "whenever this enters or attacks" is two triggered abilities

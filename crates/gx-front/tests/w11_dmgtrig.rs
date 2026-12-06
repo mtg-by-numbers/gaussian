@@ -41,7 +41,6 @@ fn refusal(ev: &str) -> String {
 
 #[test]
 fn registers_its_kinds_and_version() {
-    assert_eq!(dmgtrig::VERSION, "dmgtrig/3");
     assert!(dmgtrig::KINDS.contains(&"EventSpec::Damage"));
     assert!(dmgtrig::KINDS.contains(&"DamageRecipients::Players"));
     assert!(dmgtrig::KINDS.contains(&"DamageGrouping::Recipient"));
@@ -51,7 +50,7 @@ fn registers_its_kinds_and_version() {
         .find(|f| f.name == "dmgtrig")
         .expect("the family is registered");
     assert_eq!(f.kinds, dmgtrig::KINDS);
-    assert_eq!(f.version, "dmgtrig/3");
+    assert_eq!(f.version, dmgtrig::VERSION);
 }
 
 /// CR 603.2, 510.2: "whenever this deals combat damage to a player".

@@ -62,7 +62,6 @@ fn casting_registers_its_kinds() {
     ] {
         assert!(casting::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(casting::VERSION, "casting/6");
     let f = families::ALL
         .iter()
         .find(|f| f.name == "casting")

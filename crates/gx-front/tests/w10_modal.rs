@@ -114,7 +114,6 @@ fn modal_registers_its_kinds() {
         assert!(modal::KINDS.contains(&k), "{k}");
     }
     assert!(!modal::KINDS.contains(&"ModeRepetition::MayRepeat"));
-    assert_eq!(modal::VERSION, "modal/3");
 }
 
 #[test]

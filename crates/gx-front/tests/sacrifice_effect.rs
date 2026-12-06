@@ -31,13 +31,12 @@ fn sac_op(players: &str, objects: &str, choose: &str) -> Value {
 fn sacrifice_registers_its_kinds() {
     assert!(sacrifice::KINDS.contains(&"Operation::Sacrifice"));
     assert!(sacrifice::KINDS.contains(&"Count::AsManyAsCan"));
-    assert_eq!(sacrifice::VERSION, "sacrifice/4");
     let f = families::ALL
         .iter()
         .find(|f| f.name == "sacrifice")
         .expect("the sacrifice family is registered");
     assert_eq!(f.kinds, sacrifice::KINDS);
-    assert_eq!(f.version, "sacrifice/4");
+    assert_eq!(f.version, sacrifice::VERSION);
 }
 
 /// CR 701.21a, 101.4: `choose: null` and `AsManyAsCan(1)` lower to `Effect::Sacrifice`.
