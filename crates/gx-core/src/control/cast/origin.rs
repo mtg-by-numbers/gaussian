@@ -55,23 +55,17 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md#algorithms).
 
-use core::mem::offset_of;
-
 use gx_prog::spell::{Pips, Spell, Timing};
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
-use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone::{self, status};
 use gx_view::ce::part::layout;
 use gx_view::chars;
 
 use super::candidates::feasible::x;
-use super::{
-    FLAGS, Listing, SEAT, SlotWalk, costmods, flag, header_byte, locked_total, main_phase, operand,
-    stack_empty,
-};
+use super::{FLAGS, Listing, SEAT, SlotWalk, costmods, flag, locked_total, operand};
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
@@ -363,13 +357,13 @@ fn printed_testable<
         return Ok(false);
     }
     let flash = printed.keywords & gx_view::chars::kw::FLASH != 0;
-    if spell.timing == Timing::Sorcery
-        && !flash
-        && (header_byte(cx.g, offset_of!(SeatHeader, active)) != seat
-            || !stack_empty(cx.g)
-            || !main_phase(cx.g))
-    {
-        return Ok(false);
+    // CR 601.3e, 702.8a: a flash permission applies to every way of casting.
+    if spell.timing == Timing::Sorcery && !flash {
+        let ok = memo.sorcery_ok(cx, seat, (card, face))?;
+        let open = memo.window.is_some_and(|w| w.0);
+        if !ok || (!open && gx_state::mutant::on("flashback-ignores-flash-permission")) {
+            return Ok(false);
+        }
     }
     // CR 601.2b, 601.2c, 734: priced at the least X that leaves a target.
     let spell = &mut { *spell };
