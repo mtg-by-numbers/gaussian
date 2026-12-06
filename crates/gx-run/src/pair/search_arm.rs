@@ -78,12 +78,13 @@ use gx_search::tree::macros::{NO_STEP, Variant, declaration, macro_step};
 use gx_view::ce::part::Program;
 
 use crate::pair::arm::{Arm, Bot, Pos};
+use crate::pair::clair_arm::ClairPol;
 
 /// The walk depth of a `search-flat-<sims>` or `search-tree-<sims>` arm.
 const WALK_CAP: u32 = 48;
 
 /// Positions a `-tt` arm's table holds, reserved once before its first search.
-const TT_ENTRIES: u32 = 4096;
+pub(crate) const TT_ENTRIES: u32 = 4096;
 
 /// The accepted forms, for an error text.
 pub const FORMS: &str = "search-flat, search-flat-<sims>, search-tree, search-tree-<sims>, \
@@ -121,6 +122,8 @@ enum Engine<'p> {
     Flat(flat::Searcher<'p>),
     Tree(tree::Searcher<'p>),
     TreeHbot(Box<tree::Searcher<'p, WithFacts<'p, Hbot>>>),
+    /// A clairvoyant tree (`clair_arm`): research only, named `clair-`.
+    Clair(Box<tree::Searcher<'p, ClairPol<'p>>>),
 }
 
 /// A searching seat.
@@ -483,6 +486,27 @@ pub fn of<'p>(
     }))
 }
 
+/// A clairvoyant tree arm called `name` over `s` (`clair_arm::of`): the
+/// search arm's seat, answering as a `search-tree` arm does.
+pub(crate) fn clair<'p>(
+    name: &str,
+    cfg: Config,
+    base: Bot,
+    s: tree::Searcher<'p, ClairPol<'p>>,
+) -> Box<dyn Arm + 'p> {
+    Box::new(SearchArm {
+        name: name.to_owned(),
+        s: Engine::Clair(Box::new(s)),
+        st: Seat {
+            cfg,
+            prev: None,
+            decl: None,
+            follow: Follow::NONE,
+            base,
+        },
+    })
+}
+
 /// The tree's cost row over the run, or `None` when no tree searched.
 pub fn report() -> Option<String> {
     let n = SEARCHES.load(Ordering::Relaxed);
@@ -684,6 +708,9 @@ impl Arm for SearchArm<'_> {
     }
 
     fn reset(&mut self, seed: u64, seat: u8) {
+        if let Engine::Clair(s) = &mut self.s {
+            s.base_policy_mut().sit(seat);
+        }
         self.st.base.reset(seed, seat);
         self.st.prev = None;
         self.st.decl = None;
@@ -695,6 +722,7 @@ impl Arm for SearchArm<'_> {
         let choice = match &mut self.s {
             Engine::Tree(s) => st.tree_answer(s, pos, dec, codes, cx),
             Engine::TreeHbot(s) => st.tree_answer(&mut **s, pos, dec, codes, cx),
+            Engine::Clair(s) => st.tree_answer(&mut **s, pos, dec, codes, cx),
             Engine::Flat(s) => {
                 let prev: Option<(DecisionKind, u8, u16)> =
                     st.prev.map(|p| (p.kind, p.answerer, p.frame));

@@ -44,6 +44,7 @@
 //! one beats the other. Neither picks an action.
 
 pub mod arm;
+pub mod clair_arm;
 pub mod game;
 mod json;
 pub mod search_arm;

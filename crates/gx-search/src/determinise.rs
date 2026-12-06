@@ -26,12 +26,16 @@
 mod deal;
 mod marks;
 
+use crate::clair::Sight;
+
 use gx_policy::seed::{self, tag};
 use gx_state::event::facet;
 use gx_state::event::{DerivedRegions, EmitDerived, EmitStore};
 use gx_state::fork::n4;
 use gx_state::rng::Xoshiro256;
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::n4 as lay;
+use gx_state::zone::{self, ZoneKind};
 use gx_view::chars::adopt;
 use gx_view::derive::{Buffer, Source};
 use gx_view::seat_view;
@@ -91,6 +95,9 @@ pub struct Redeal {
     /// The root's pinned slots, for the last [`Self::mark_derived`].
     pub(crate) pinned: [u32; adopt::WORDS],
     move_rows: bool,
+    /// What is dealt: every hidden slot unless a clairvoyant search said
+    /// otherwise ([`Self::set_sight`]).
+    sight: Sight,
 }
 
 impl Default for Redeal {
@@ -124,6 +131,26 @@ impl Redeal {
             n_links: 0,
             pinned: [0; adopt::WORDS],
             move_rows: true,
+            sight: Sight::Masked,
+        }
+    }
+
+    /// What [`Self::world`] deals (`crate::clair`): only a clairvoyant
+    /// search sets anything but [`Sight::Masked`].
+    pub(crate) fn set_sight(&mut self, sight: Sight) {
+        self.sight = sight;
+    }
+
+    /// Whether `s` is dealt for `seat`: hidden from it, and under
+    /// [`Sight::Hands`] not in a hand; nothing under [`Sight::Peek`]. The
+    /// masked sight is [`seat_view::hidden`] itself.
+    pub(crate) fn deals(&self, s: &Slot, seat: u8, n: usize) -> bool {
+        match self.sight {
+            Sight::Masked => seat_view::hidden(s, seat, n),
+            Sight::Hands => {
+                seat_view::hidden(s, seat, n) && !matches!(zone::kind(s.zone, n), ZoneKind::Hand)
+            }
+            Sight::Peek => false,
         }
     }
 
@@ -176,11 +203,7 @@ impl Redeal {
         let mut k = 0;
         for l in r.links.iter_mut() {
             let owner = usize::from(l.owner as u16);
-            if l.owner != 0
-                && r.slots
-                    .get(owner)
-                    .is_some_and(|s| seat_view::hidden(s, seat, n))
-            {
+            if l.owner != 0 && r.slots.get(owner).is_some_and(|s| self.deals(s, seat, n)) {
                 l.value = 0;
                 k += 1;
                 if let Some(x) = self.link_owners.get_mut(self.n_links) {

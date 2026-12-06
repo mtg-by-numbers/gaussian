@@ -4,6 +4,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod clair;
 pub mod determinise;
 pub mod fork;
 pub mod playout;

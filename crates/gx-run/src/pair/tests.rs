@@ -151,6 +151,28 @@ fn hbot_tree_walks_with_hbot() {
     panic!("the -hbot tree answered as the heuristic-walk tree at seeds {SEEDS:?}");
 }
 
+/// The clairvoyant arms (`clair_arm`): `-masked` is the search arm through the
+/// clairvoyant path and plays its game answer for answer; `-peek` is wired to
+/// the searcher, so some seed in the range shows it answering otherwise.
+#[test]
+fn a_masked_clair_arm_plays_the_search_arms_game() {
+    let t = tables();
+    let search = play(&t, SEED, &format!("search-tree-{SIMS}"), true, false);
+    let masked = play(&t, SEED, &format!("clair-tree-{SIMS}-masked"), true, false);
+    assert_eq!(
+        search, masked,
+        "the masked clairvoyant arm left the search arm"
+    );
+    for seed in SEEDS {
+        let masked = play(&t, seed, &format!("clair-tree-{SIMS}-masked"), true, false);
+        let peek = play(&t, seed, &format!("clair-tree-{SIMS}-peek"), true, false);
+        if masked != peek {
+            return;
+        }
+    }
+    panic!("the peek arm answered as the masked arm at seeds {SEEDS:?}");
+}
+
 /// `pair` over `args` with `--commit test`, the result at `out`; its text.
 fn run_to(args: &[&str], out: &str) -> String {
     let mut argv: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
