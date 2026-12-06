@@ -87,6 +87,16 @@ pub enum StaticCond {
         /// The least count.
         n: u8,
     },
+    // M1P-18b: a count of cards in a graveyard.
+    /// Applies only while the static's controller has at least `n` cards the
+    /// filter accepts in their own graveyard ("as long as seven or more cards
+    /// are in your graveyard", threshold; CR 611.3a, 404.1, 207.2c).
+    YardAtLeast {
+        /// The cards counted ([`Filter::Any`]: every card).
+        filter: Box<Filter>,
+        /// The least count.
+        n: u8,
+    },
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an

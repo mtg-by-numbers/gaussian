@@ -216,6 +216,10 @@ pub mod cond {
     /// Applies only while the controller of the static's host is not the
     /// monarch, or nobody is (CR 726.2, 611.3a).
     pub const HOST_CONTROLLER_NOT_MONARCH: u8 = 13;
+    /// Applies only while its controller has at least `n` cards of a card-type
+    /// mask (`0`: any card) in their own graveyard ([`StaticRow::arg`],
+    /// CR 611.3a, 404.1).
+    pub const YARD_AT_LEAST: u8 = 14;
 }
 
 /// One static ability: its parts, in printed order, and its condition code.
@@ -230,7 +234,8 @@ pub struct StaticRow {
     /// "unless" (CR 508.1c, 509.1b), `9` life over the starting total
     /// (CR 611.3a, 119.1, 103.4), `10` the source attacking (CR 506.4) and
     /// `11` the controller's own turn (CR 102.1, 500.1), `12` the host's
-    /// controller is the monarch and `13` it is not (CR 726.2).
+    /// controller is the monarch and `13` it is not (CR 726.2), `14` a count
+    /// of cards in its controller's graveyard (CR 611.3a, 404.1).
     pub cond: u8,
     /// The condition's argument: a card-type mask in `Face::types`' bit order
     /// ([`crate::filter::type_bit`]) and `n` (CR 611.3a, 119.1, 508.1c,
@@ -538,6 +543,10 @@ fn cond_arg(
         // CR 611.3a, 109.4: a count over any type, its filter beside the
         // row (`gate`).
         Some(&StaticCond::ControlsWhere { n, .. }) => (cond::CONTROLS_AT_LEAST, (0, n)),
+        // CR 611.3a, 404.1: cards of a type mask in the controller's graveyard.
+        Some(StaticCond::YardAtLeast { filter, n }) => {
+            (cond::YARD_AT_LEAST, (gate::yard_mask(filter)?, *n))
+        }
     })
 }
 

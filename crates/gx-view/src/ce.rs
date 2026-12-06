@@ -473,7 +473,8 @@ fn push_static_parts(
             | part::static_cond::DURING_YOUR_TURN
             | part::static_cond::HOST_CONTROLLER_MONARCH
             | part::static_cond::HOST_CONTROLLER_NOT_MONARCH
-    );
+    ) || (reserve as u8 == part::static_cond::YARD_AT_LEAST
+        && !gx_state::mutant::on("static-yard-count-not-rewalked"));
     for i in 0..st.parts {
         let Some(p) = part_of(prog, st.routine, i) else {
             continue;

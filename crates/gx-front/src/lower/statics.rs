@@ -571,7 +571,9 @@ fn compare(c: &Value) -> Result<StaticCond, Refusal> {
     let left = a.get("left").unwrap_or(&Value::Null);
     if let Some(n) = at_least(args(t)) {
         return match kind(left) {
-            Some("CountObjects") => counted_control(left, n),
+            Some("CountObjects") => {
+                gate::yard_at_least(left, n).unwrap_or_else(|| counted_control(left, n))
+            }
             Some("PlayerNumber") => life_at_least(args(left), n),
             _ => Err(refuse()),
         };
