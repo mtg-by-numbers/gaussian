@@ -80,7 +80,7 @@ class PreflightTests(unittest.TestCase):
         write_file(os.path.join(repo, ".gitignore"), ".spike/\ntarget/\n")
         write_file(os.path.join(repo, ".github", "CODEOWNERS"), CODEOWNERS)
         write_file(os.path.join(repo, "tools", "ci", "lanes.toml"), LANES_TOML)
-        for name in ("lanes.py", "scope.py", "pins.py"):
+        for name in ("lanes.py", "scope.py", "pins.py", "diffbase.py"):
             dst = os.path.join(repo, "tools", "ci", name)
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             shutil.copy2(os.path.join(ROOT, "tools", "ci", name), dst)
