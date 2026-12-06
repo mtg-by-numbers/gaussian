@@ -36,11 +36,14 @@ impl<P: Program> CanonSession<'_, P> {
             }
             Action::Cast { slot, face, mode } => {
                 let r = self.refs.ref_of(self.g, slot).ok_or("spell has no ref")?;
-                // Flashback (`cast::origin::FLASHBACK == 8`) and yard casts
-                // (`cast::origin::YARD == 9`) are casts permitted from another
-                // zone, not alternative costs: their `x` is the face (`0` for
-                // a front face).
-                let eff_mode = if matches!(mode, 8 | 9) { 0 } else { mode };
+                // Casts permitted from another zone are not alternative costs
+                // (CR 601.3, 702.34a): their `x` is the face (`0` for a front
+                // face). `cast::origin`: FLASHBACK 8, YARD 9, TURN 10 (a
+                // graveyard permission until the turn ends), AFTERMATH 11,
+                // EXILE_PERMIT 12 (an impulse draw), TOP 13 (the library's
+                // top). FREE_HAND 14 and MADNESS 16 are alternative costs;
+                // GRAVE_TYPE 15 keeps its mode, its face nibble is a type.
+                let eff_mode = if matches!(mode, 8..=13) { 0 } else { mode };
                 let x = match (face, eff_mode) {
                     (f, 0) => u16::from(f),
                     (0, m) => u16::from(m),

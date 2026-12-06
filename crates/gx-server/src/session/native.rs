@@ -12,8 +12,9 @@
 //! Design: `docs/hld/00-overview.md` (module map rows `gx-server`,
 //! `gx-policy`).
 
+use gx_encode::facts::CardFacts;
 use gx_policy::registry::Baseline;
-use gx_policy::{Ctx, Policy};
+use gx_policy::{Attach, Ctx, Policy};
 use gx_state::event::EmitStore;
 use gx_view::ce::part::Program;
 use gx_view::derive::Buffer;
@@ -32,6 +33,18 @@ impl<P: Program> Session<P> {
     /// posed decision is that seat's; `None` otherwise. Nothing changes in
     /// the session: apply the answer with [`Session::answer`].
     pub fn native_choose(&mut self, seat: u8, policy: &mut Baseline) -> Option<Answer> {
+        self.native_choose_with(seat, policy, None)
+    }
+
+    /// [`Session::native_choose`] with the printed card facts `facts`
+    /// attached to the decision (`gx_policy::Attach`), as a search seat
+    /// that walks with `hbot` answers its base (`session::search`).
+    pub fn native_choose_with(
+        &mut self,
+        seat: u8,
+        policy: &mut Baseline,
+        facts: Option<&CardFacts>,
+    ) -> Option<Answer> {
         let State::Posed(p) = &mut self.state else {
             return None;
         };
@@ -53,15 +66,11 @@ impl<P: Program> Session<P> {
             turn: EmitStore::regions(&mut *self.g).turn_plan.turn_no,
         };
         let chars = pulled.then(|| self.d.view());
-        let i = gx_policy::answer_with_names(
-            policy,
-            &mut *self.g,
-            chars,
-            &d,
-            &codes,
-            &cx,
-            self.prog.choosable_names(),
-        );
+        let attach = Attach {
+            names: self.prog.choosable_names(),
+            facts,
+        };
+        let i = gx_policy::answer_with_facts(policy, &mut *self.g, chars, &d, &codes, &cx, attach);
         let id = codes.get(usize::from(i)).or(codes.first()).copied();
         if let State::Posed(p) = &mut self.state {
             p.codes = codes;

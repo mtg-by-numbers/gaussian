@@ -10,6 +10,9 @@
 //! - **Top-1 agreement**: the leaf's best edge is one of the truth's best.
 //! - **Regret**: the truth of the truth's best edge less the truth of the
 //!   leaf's best edge (its first, on a tie): what trusting the leaf costs.
+//! - **A pick** (a search arm's choice, C05): top-1 when the chosen edge's
+//!   truth is at least the candidates' best, and regret that best less it
+//!   (below zero when the choice beat every candidate from outside them).
 //! - **Kendall tau-b** between the leaf's values and the truths over the
 //!   edges; `None` when either side is all ties.
 
@@ -51,6 +54,13 @@ pub fn top1(pred: &[f64], truth: &[f64]) -> Option<bool> {
 pub fn regret(pred: &[f64], truth: &[f64]) -> Option<f64> {
     let (p, t) = (best(pred)?, best(truth)?);
     Some(truth[t] - truth[p])
+}
+
+/// A choice whose truth is `v`, against the candidates' `truth`: whether it
+/// is one of the best, and its regret; `None` when there is no candidate.
+pub fn pick(truth: &[f64], v: f64) -> Option<(bool, f64)> {
+    let t = truth[best(truth)?];
+    Some((v >= t, t - v))
 }
 
 /// Kendall's tau-b of `pred` against `truth`; `None` when either is all ties
@@ -150,6 +160,18 @@ mod tests {
         let t = tau(&[1.0, 9.0, 2.0, 4.0], &truth).unwrap();
         assert!((t - 4.0 / 6.0).abs() < 1e-12, "{t}");
         assert!((regret(&[1.0, 9.0, 2.0, 4.0], &truth).unwrap() - 0.5).abs() < 1e-12);
+    }
+
+    #[test]
+    fn a_pick_is_a_best_edge_or_what_it_gives_up() {
+        let truth = [0.1, 0.4, 0.2];
+        assert_eq!(pick(&truth, 0.4), Some((true, 0.0)));
+        let (top, r) = pick(&truth, 0.1).unwrap();
+        assert!(!top && (r - 0.3).abs() < 1e-12);
+        // A choice from outside the candidates may beat them all.
+        let (top, r) = pick(&truth, 0.5).unwrap();
+        assert!(top && (r + 0.1).abs() < 1e-12);
+        assert_eq!(pick(&[], 0.5), None);
     }
 
     #[test]
