@@ -91,3 +91,16 @@ pub const DEFENDING_PLAYER: u8 = 20;
 /// [`FilterCx::event_player`](super::FilterCx::event_player); an ability with
 /// no such player matches nothing (`EQ` false, `NE` true).
 pub const EVENT_PLAYER: u8 = 21;
+/// Has a printed ability of a kind in the mask `value` ([`printed`]): `EQ`
+/// has at least one, `NE` has none (CR 702.29b, 702.77b: the ability exists in
+/// every zone). Reads [`Candidate::printed`](super::Candidate::printed), which
+/// the tester fills from `Program::printed_abilities`.
+pub const PRINTED: u8 = 22;
+
+/// Bits of a [`PRINTED`] atom's mask and of `Program::printed_abilities`.
+pub mod printed {
+    /// Cycling, typecycling included (CR 702.29b, 702.29f).
+    pub const CYCLING: u8 = 1;
+    /// Reinforce (CR 702.77b); no producer sets it yet.
+    pub const REINFORCE: u8 = 2;
+}

@@ -256,6 +256,27 @@ pub fn candidate(
         // walk does not have: a caller that has the store fills it
         // ([`reads_counters`](pf::Filter::reads_counters)).
         counters: 0,
+        // CR 702.29b: read from the program by a caller ([`fill_printed`]).
+        printed: 0,
+    }
+}
+
+/// Fills `c.printed` from the program when `f` tests printed ability kinds
+/// (CR 702.29b, 702.77b: the ability exists in every zone, so the slot's zone
+/// does not matter): one bit test for a filter that does not.
+#[inline]
+pub fn fill_printed(
+    c: &mut Candidate,
+    f: &pf::Filter,
+    prog: &dyn Program,
+    slot: Option<&gx_state::store::d01_store_identity_zones::Slot>,
+) {
+    if f.reads_printed()
+        && let Some(s) = slot
+        && !(gx_state::mutant::on("printed-ability-hand-only")
+            && s.zone != gx_state::zone::hand(usize::from(s.owner())))
+    {
+        c.printed = prog.printed_abilities(s.card, s.face);
     }
 }
 

@@ -255,6 +255,10 @@ fn apply_where(
         Where::PowerRead(..) | Where::AnotherTarget(_) | Where::AttackedYou => read::word(w, f, m)?,
         // CR 903.3: the object's commander marker, read from the slot.
         Where::Commander => push_atom(f, atom::COMMANDER, cmp::EQ, 1)?,
+        // CR 702.29b: the program's printed ability kinds, in any zone.
+        Where::HasCycling => {
+            push_atom(f, atom::PRINTED, cmp::EQ, i16::from(atom::printed::CYCLING))?
+        }
         Where::ProtectorControls => protector_where(f, c, m)?,
         // CR 506.2: the controller is the source attacker's defending player
         // (the mutant reads "an opponent" instead).

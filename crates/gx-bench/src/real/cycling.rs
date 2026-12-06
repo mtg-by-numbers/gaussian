@@ -11,6 +11,7 @@ use gx_compile::layout::Row;
 /// The hand abilities of every card, by card id - 1.
 pub struct HandAbilities {
     by_card: Vec<u8>,
+    printed: Vec<u8>,
     any: bool,
     yard: bool,
     yard_triggers: bool,
@@ -23,6 +24,10 @@ impl HandAbilities {
             .iter()
             .map(|r| gx_compile::cycling::hand_mask(&r.abilities))
             .collect();
+        let printed = rows
+            .iter()
+            .map(|r| gx_compile::cycling::printed_mask(&r.abilities))
+            .collect();
         let any = by_card.iter().any(|&m| m != 0);
         let yard = rows
             .iter()
@@ -34,6 +39,7 @@ impl HandAbilities {
         });
         Self {
             by_card,
+            printed,
             any,
             yard,
             yard_triggers,
@@ -60,9 +66,18 @@ impl HandAbilities {
     /// The hand abilities of card id `card`, a bit per ability index
     /// (`Program::hand_abilities`).
     pub fn of_card(&self, card: u16) -> u8 {
+        Self::at(&self.by_card, card)
+    }
+
+    /// The printed ability kinds of card id `card` (`Program::printed_abilities`).
+    pub fn printed_of_card(&self, card: u16) -> u8 {
+        Self::at(&self.printed, card)
+    }
+
+    fn at(v: &[u8], card: u16) -> u8 {
         usize::from(card)
             .checked_sub(1)
-            .and_then(|k| self.by_card.get(k))
+            .and_then(|k| v.get(k))
             .copied()
             .unwrap_or(0)
     }

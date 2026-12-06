@@ -634,21 +634,24 @@ impl Program for ScenarioProgram {
     fn has_entries(&self) -> bool {
         self.has.entries
     }
-    /// The `loyalty N` a planeswalker def prints (CR 306.5b), or 0 under
-    /// `PrintedLoyaltyZero` (CR 306.5a broken).
+    /// Printed `loyalty N` (CR 306.5b); 0 under `PrintedLoyaltyZero` (CR 306.5a broken).
     fn printed_loyalty(&self, card: u16, face: u8) -> i16 {
         if self.mutation == Mutation::Pb12(mutant::pb12::M::PrintedLoyaltyZero) {
-            return 0;
+            0
+        } else {
+            printed::loyalty(self, card, face)
         }
-        printed::loyalty(self, card, face)
     }
-    /// The `defense N` a battle def prints (CR 310.4b), or 0 under
-    /// `PrintedDefenseZero` (CR 310.4a broken).
+    /// Printed `defense N` (CR 310.4b); 0 under `PrintedDefenseZero` (CR 310.4a broken).
     fn printed_defense(&self, card: u16, face: u8) -> i16 {
         if self.mutation == Mutation::Pb12(mutant::pb12::M::PrintedDefenseZero) {
-            return 0;
+            0
+        } else {
+            printed::defense(self, card, face)
         }
-        printed::defense(self, card, face)
+    }
+    fn printed_abilities(&self, card: u16, face: u8) -> u8 {
+        printed::kinds(self, card, face)
     }
     fn entry(&self, card: u16, face: u8) -> Entry {
         self.face_at(card, face).map_or(Entry::NONE, |r| r.entry)

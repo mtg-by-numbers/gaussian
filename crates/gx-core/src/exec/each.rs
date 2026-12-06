@@ -147,6 +147,7 @@ impl Exec<'_> {
             let mut c = gx_view::chars::candidate(prog, &e, o, f, Some(s));
             // CR 122.1: the count of counters on the object.
             gx_view::chars::fill_counters(&mut c, f, r.counter_spill, Some(s));
+            gx_view::chars::fill_printed(&mut c, f, prog, Some(s)); // CR 702.29b
             // CR 508.1b: whom the creature attacks, from the combat table.
             if f.reads_defender() {
                 c.defender = crate::control::combat::defender_code(&r, si, cx.controller);
@@ -250,6 +251,7 @@ impl Exec<'_> {
             // CR 122.1: the count of counters on the live object.
             let r = g.regions();
             gx_view::chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
+            gx_view::chars::fill_printed(&mut c, f, prog, r.slots.get(si)); // CR 702.29b
             // CR 508.1b: whom the creature attacks, from the combat table.
             if f.reads_defender() {
                 c.defender = crate::control::combat::defender_code(&g.regions(), si, cx.controller);

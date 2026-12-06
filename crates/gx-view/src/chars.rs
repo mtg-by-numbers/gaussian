@@ -143,7 +143,9 @@ pub use keyword::{
 use patch::{diff, patch_status};
 use seed::seed;
 use sig::{field, of as sig_of, set_field};
-pub use subtype::{candidate, fill_counters, filter_subtypes, has_subtype, of as subtypes};
+pub use subtype::{
+    candidate, fill_counters, fill_printed, filter_subtypes, has_subtype, of as subtypes,
+};
 pub use trace::{L6Step, has_layer6, layer6_trace};
 
 // ---------------------------------------------------------------- read

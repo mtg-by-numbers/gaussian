@@ -1,0 +1,58 @@
+# Cycling is an ability that exists in every zone (CR 702.29b): a count of the
+# cards with cycling reaches a graveyard, a hand and the battlefield, and a
+# card without it is in none of the counts. Each census draws a card for each
+# card it counts: two in the graveyard, two in the hand (the census itself is
+# on the stack), three on the battlefield.
+scenario a-card-with-cycling-is-counted-in-every-zone
+cites 702.29b
+source cr-rule 702.29b
+seats 2
+format duel
+tag filter
+def "Travel Notes" sorcery cost {3}{U} cycling {1}
+def "Road Compass" artifact cycling {1}
+def "Stone Idol" artifact
+def "Yard Census" sorcery cost {0} does "COUNT r0, #0; DRAW ctx.controller, r0; RET" filter "has-cycling in-graveyard"
+def "Hand Census" sorcery cost {0} does "COUNT r0, #0; DRAW ctx.controller, r0; RET" filter "has-cycling in-hand"
+def "Field Census" sorcery cost {0} does "COUNT r0, #0; DRAW ctx.controller, r0; RET" filter "has-cycling"
+
+[setup]
+card p1 hand "Yard Census" as @yard
+card p1 hand "Hand Census" as @hand
+card p1 hand "Field Census" as @field
+card p1 hand "Travel Notes" x 2
+card p1 graveyard "Travel Notes" x 2
+card p1 graveyard "Stone Idol" x 2
+card p1 battlefield "Road Compass" x 3
+card p1 battlefield "Stone Idol" x 2
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+count p1 hand 5
+
+[actions]
+p1 cast @yard
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 6
+
+[actions]
+p1 cast @hand
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 7
+
+[actions]
+p1 cast @field
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 9

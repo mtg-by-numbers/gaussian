@@ -163,6 +163,14 @@ pub fn hand_mask(abilities: &[AbilityRow]) -> u8 {
         .fold(0, |m, (i, _)| m | 1 << i)
 }
 
+/// The printed ability kinds of a card's rows (`Program::printed_abilities`,
+/// `gx_prog::filter::atom::printed` bits): cycling when a row has the cycling
+/// bit, a card in any zone (CR 702.29b).
+pub fn printed_mask(abilities: &[AbilityRow]) -> u8 {
+    let cycles = abilities.iter().any(|a| a.zone & CYCLING != 0);
+    u8::from(cycles) * gx_prog::filter::atom::printed::CYCLING
+}
+
 /// Whether some row of `abilities` works from a graveyard
 /// (`Program::has_graveyard_abilities`).
 pub fn graveyard_any(abilities: &[AbilityRow]) -> bool {

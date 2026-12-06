@@ -6,6 +6,16 @@ use super::ScenarioProgram;
 use gx_view::ce::part::printed_counter;
 use gx_view::sba_cand::counter;
 
+/// The printed ability kinds of a def (CR 702.29b: cycling exists in every
+/// zone): an ability row with the cycling bit (`gx_compile::cycling::CYCLING`).
+pub(super) fn kinds(p: &ScenarioProgram, card: u16, face: u8) -> u8 {
+    use gx_prog::filter::atom::printed::CYCLING;
+    let cycles = |r: &super::row::Row| r.abilities.iter().any(|a| a.zone & 0x80 != 0);
+    p.face_at(card, face)
+        .filter(|r| cycles(r))
+        .map_or(0, |_| CYCLING)
+}
+
 /// The loyalty a def prints (CR 306.5b): the loyalty counters it enters with.
 pub(super) fn loyalty(p: &ScenarioProgram, card: u16, face: u8) -> i16 {
     printed_counter(p, card, face, counter::LOYALTY)
