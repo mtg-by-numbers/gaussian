@@ -32,7 +32,7 @@ pub(super) fn ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     seat: u8,
     (card, face): (u16, u8),
 ) -> Result<bool, StepError> {
-    if !cx.env.derive.prog.has_player_rules() {
+    if !cx.env.derive.prog.has_player_rules() || gx_state::mutant::on("as-though-flash-ignored") {
         return Ok(false);
     }
     let cand = candidate(cx.env.derive.prog, seat, (card, face));
@@ -43,6 +43,9 @@ pub(super) fn ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     for r in player_rules::active(cx, seat, gx_prog::player_rule::kind::FLASH_FOR)? {
         if gx_prog::filter::test(&r.filter, &cand, &fx) {
             return Ok(true);
+        }
+        if gx_state::mutant::on("second-as-though-flash-ignored") {
+            break;
         }
     }
     Ok(false)

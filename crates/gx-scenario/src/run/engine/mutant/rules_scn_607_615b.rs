@@ -28,10 +28,25 @@ group! {
     /// shield, kept by the first: the other recipients have none, and the
     /// first has them all (CR 615.11 broken).
     ShieldsCollapseToOneRecipient,
+    /// An "as though it had flash" player rule is never honoured when checking
+    /// cast timing (CR 609.4 broken). An engine point in
+    /// `gx-core::control::cast::flash`.
+    AsThoughFlashIgnored,
+    /// Only the first active "as though it had flash" player rule is checked;
+    /// a second permission is ignored (CR 609.4a broken). An engine point in
+    /// `gx-core::control::cast::flash`.
+    SecondAsThoughFlashIgnored,
 }
 
 /// The `gx_state::mutant::on` name each point variant turns on.
-pub const POINTS: &[(M, &str)] = &[(M::SecondLinkedReaderUnread, "second-linked-reader-unread")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::SecondLinkedReaderUnread, "second-linked-reader-unread"),
+    (M::AsThoughFlashIgnored, "as-though-flash-ignored"),
+    (
+        M::SecondAsThoughFlashIgnored,
+        "second-as-though-flash-ignored",
+    ),
+];
 
 /// This group declares no rule-wide row: each wrong engine is scoped.
 pub const ALL: &[(M, &[&str])] = &[];
@@ -54,6 +69,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["615.11"],
         &["a-resolving-spell-makes-one-shield-for-each-recipient-it-names"],
     ),
+    (
+        M::AsThoughFlashIgnored,
+        &["609.4"],
+        &["an-as-though-flash-effect-applies-only-to-casting"],
+    ),
+    (
+        M::SecondAsThoughFlashIgnored,
+        &["609.4a"],
+        &["two-as-though-flash-effects-each-apply"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -61,6 +86,11 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SecondLinkedReaderUnread, "gx-compile::layout"),
     (M::CantEffectReachesBack, "gx-core::replace"),
     (M::ShieldsCollapseToOneRecipient, "gx-state::store"),
+    (M::AsThoughFlashIgnored, "gx-core::control::cast::flash"),
+    (
+        M::SecondAsThoughFlashIgnored,
+        "gx-core::control::cast::flash",
+    ),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines
@@ -99,7 +129,9 @@ impl Hooks for M {
                 }
             }
             M::CantEffectReachesBack => back_in_time(g, b)?,
-            M::SecondLinkedReaderUnread => {}
+            M::SecondLinkedReaderUnread
+            | M::AsThoughFlashIgnored
+            | M::SecondAsThoughFlashIgnored => {}
         }
         Ok(())
     }
