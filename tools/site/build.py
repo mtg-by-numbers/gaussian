@@ -75,9 +75,28 @@ MOVED = {
     # State encoding folded into Encoders as the built rows/1 layout; the Canon contract became the Canonical decisions section of Policies (owner, 12-06)
     "state-encoding.html": ("hld/22-encoders.html", "built-today-the-rows1-layout"),
     "hld/27-canon-contract.html": ("hld/26-policies.html", "canonical-decisions"),
+    # the three not-yet-built multiplayer and variant rules pages became one (owner, 12-06)
+    "rules/801-805-multiplayer-options.html": ("rules/800-905-not-implemented.html", "deferred-cr-801-to-805-multiplayer-options"),
+    "rules/806-811-multiplayer-variants.html": ("rules/800-905-not-implemented.html", "deferred-cr-807-to-811-multiplayer-variants"),
+    "rules/904-905-archenemy-conspiracy.html": ("rules/800-905-not-implemented.html", "deferred-cr-904-to-905-archenemy-and-conspiracy-draft"),
 }
 # Old fragments that moved: "page.html" keeps the fragment's name there, "page.html#anchor" renames it.
 MOVED_FRAGMENTS = {
+    "rules/801-805-multiplayer-options.html": {
+        "rule-map": "rules/800-905-not-implemented.html#deferred-cr-801-to-805-multiplayer-options",
+        "scenarios": "rules/800-905-not-implemented.html#scenarios",
+        "how-the-reference-engines-do-it": "rules/800-905-not-implemented.html#the-reference-engines",
+    },
+    "rules/806-811-multiplayer-variants.html": {
+        "rule-map": "rules/800-905-not-implemented.html#deferred-cr-807-to-811-multiplayer-variants",
+        "scenarios": "rules/800-905-not-implemented.html#scenarios",
+        "how-the-reference-engines-do-it": "rules/800-905-not-implemented.html#the-reference-engines",
+    },
+    "rules/904-905-archenemy-conspiracy.html": {
+        "rule-map": "rules/800-905-not-implemented.html#deferred-cr-904-to-905-archenemy-and-conspiracy-draft",
+        "scenarios": "rules/800-905-not-implemented.html#scenarios",
+        "how-the-reference-engines-do-it": "rules/800-905-not-implemented.html#the-reference-engines",
+    },
     "state-encoding.html": {
         "what-a-seat-sees": "hld/22-encoders.html",
         "sizes-and-versioning": "hld/22-encoders.html",

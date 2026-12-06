@@ -32,8 +32,8 @@ seat record already reserves a team field for Two-Headed Giant
 | CR | What this topic designs | Rule doc |
 |---|---|---|
 | 800.1 to 800.7 | seat count, seating, leaving the game, multiplayer mulligan and first draw | [800 multiplayer general](../rules/800-multiplayer.md) |
-| 801 to 805 | range of influence, attack options, deploy, shared team turns: 802 designed, the rest deferred (D23) | [801 to 805 multiplayer options](../rules/801-805-multiplayer-options.md) |
-| 806 to 811 | Free-for-All designed; Grand Melee and team variants deferred (D23), Two-Headed Giant's team field reserved (D24) | [806 to 811 multiplayer variants](../rules/806-811-multiplayer-variants.md) |
+| 801 to 805 | range of influence, attack options, deploy, shared team turns: 802 designed, the rest deferred (D23) | [801 to 805, not implemented](../rules/800-905-not-implemented.md) |
+| 806 to 811 | Free-for-All designed; Grand Melee and team variants deferred (D23), Two-Headed Giant's team field reserved (D24) | [806 to 811, not implemented](../rules/800-905-not-implemented.md) |
 | 903 | Commander: designation, colour identity, deck rules, command zone, tax, return, commander damage, Brawl | [903 Commander](../rules/903-commander.md) |
 | 101.4, 603.3b | APNAP at more than two seats | [100-105-general.md](../rules/100-105-general.md), [603-triggered-abilities.md](../rules/603-triggered-abilities.md) |
 | 408.3, 704.6c | command zone start, commander damage loss | [400-408-zones.md](../rules/400-408-zones.md), [703-704-turn-and-state-based-actions.md](../rules/703-704-turn-and-state-based-actions.md) |

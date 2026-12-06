@@ -169,9 +169,8 @@ RULES = {
     "712-714-double-faced": "Double-faced", "715-723-card-frames": "Card frames",
     "724-730-control-designations-subgames": "Designations",
     "731-732-merge-day-night": "Merge, day/night", "733-734-shortcuts-illegal-actions": "Illegal actions",
-    "800-multiplayer": "General", "801-805-multiplayer-options": "Options",
-    "806-811-multiplayer-variants": "Variants", "900-902-casual-variants": "General",
-    "903-commander": "Commander", "904-905-archenemy-conspiracy": "Archenemy",
+    "800-multiplayer": "General", "800-905-not-implemented": "Not implemented",
+    "900-902-casual-variants": "General", "903-commander": "Commander",
 }
 
 
@@ -282,8 +281,22 @@ def plan(exists, titles, reports):
     compliance = [Group(None, [item(r) for r in take(["compliance.md", "proving.md", "coverage.md"])])]
     for digit, name in CR_SECTIONS.items():
         rels = take([r for r in rules if os.path.basename(r).startswith(digit)])
-        compliance.append(Group(name, [Item(r, RULES.get(os.path.basename(r)[:-3], titles.get(r, r)), rule_num(r))
-                                       for r in rels], closed=True))
+
+        def rule_item(r):
+            return Item(r, RULES.get(os.path.basename(r)[:-3], titles.get(r, r)), rule_num(r))
+
+        if digit == "7":
+            # 701 keyword actions and 702 keywords are menu groups of their own (a, then b; topics sorted)
+            def base(r):
+                return os.path.basename(r)
+            actions = [r for r in rels if base(r).startswith("701-")]
+            words = sorted((r for r in rels if base(r).startswith("702-")), key=lambda r: (base(r)[4], RULES.get(base(r)[:-3], "")))
+            rels = [r for r in rels if r not in actions and r not in words]
+            compliance.append(Group(name, [rule_item(r) for r in rels], closed=True))
+            compliance.append(Group("Keyword actions", [rule_item(r) for r in actions], closed=True))
+            compliance.append(Group("Keywords", [rule_item(r) for r in words], closed=True))
+            continue
+        compliance.append(Group(name, [rule_item(r) for r in rels], closed=True))
 
     roadmap = [Group(None, [item(r) for r in take([
         "roadmap.md", "analytics.md",

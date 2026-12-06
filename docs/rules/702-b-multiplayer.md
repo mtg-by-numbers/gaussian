@@ -4,7 +4,7 @@ Three keywords act before the game or from outside it. Partner and its
 variants and companion are deck rules: they compile to data the deck check
 reads, plus, for companion, a pregame reveal and one special action. Hidden
 agenda is a conspiracy and is `deferred` with the rest of Conspiracy
-([904-905](904-905-archenemy-conspiracy.md)); it lands through [15](../hld/15-everything-in.md). The two commanders a partner
+([800-905](800-905-not-implemented.md)); it lands through [15](../hld/15-everything-in.md). The two commanders a partner
 pair produces are the "two commander indexes" of
 [multiplayer](../hld/13-multiplayer.md). Keywords whose effect depends on
 the number of opponents (myriad, melee, undaunted, surge, assist) live in
@@ -29,7 +29,7 @@ core; the deck check runs in `gx-prog`, outside the core crates.
 
 | Keyword | Expands to (`gx-compile::keyword`) | Core topic | Forge `Keyword` | XMage class |
 |---|---|---|---|---|
-| Hidden Agenda (702.106) | deferred: a face-down conspiracy in the command zone with a secretly chosen name, as [904-905](904-905-archenemy-conspiracy.md) plans | [13 multiplayer](../hld/13-multiplayer.md) | [`HIDDEN_AGENDA`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L104) | none by name |
+| Hidden Agenda (702.106) | deferred: a face-down conspiracy in the command zone with a secretly chosen name, as [800-905](800-905-not-implemented.md) plans | [13 multiplayer](../hld/13-multiplayer.md) | [`HIDDEN_AGENDA`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L104) | none by name |
 | Partner (702.124) | deck rule only: a pairing kind on the card definition (`partner`, `partner-text`, `partner-with name`, `background`, `doctor's companion`) read by the deck check; `partner with` also compiles an entry trigger (search for the named card) | [13 multiplayer](../hld/13-multiplayer.md) | [`PARTNER`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L142) | [`PartnerAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/PartnerAbility.java) |
 | Companion (702.139) | deck rule: the companion condition as a filter over the starting deck; a pregame reveal; a special action ({3}, sorcery timing) that puts it from outside the game into the hand | [13 multiplayer](../hld/13-multiplayer.md), [04 control stack](../hld/04-control-stack.md) | [`COMPANION`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L39) | [`CompanionAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/CompanionAbility.java) |
 
@@ -39,7 +39,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
-| 702.106 | Hidden agenda: group title | `gx-compile::keyword` keyword row ([904-905](904-905-archenemy-conspiracy.md), [15](../hld/15-everything-in.md)) | `deferred` | not-impl: conspiracy hidden-agenda keyword absent; gx unbuilt |
+| 702.106 | Hidden agenda: group title | `gx-compile::keyword` keyword row ([800-905](800-905-not-implemented.md), [15](../hld/15-everything-in.md)) | `deferred` | not-impl: conspiracy hidden-agenda keyword absent; gx unbuilt |
 | 702.106a-702.106f | Hidden agenda and double agenda: face-down conspiracy, a secretly chosen name, the reveal special action, linked abilities, reveal on leaving | `gx-compile::keyword` face-down command-zone conspiracy, a hidden named-card choice, a reveal special action in `gx-core::legal` ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: secret name note and command-zone face-up action absent; gx unbuilt |
 | 702.124 | Partner: group title | `gx-compile::keyword` keyword row | `compile` | none; gx n/a: group title |
 | 702.124a | Partner abilities modify Commander deck construction before the game | `gx-prog::format` deck check ([903](903-commander.md)) pairs the compiled pairings: `gx-front::lower::cmdr::deck_rule` lowers a real card's partner ability to `gx-ir::keyword::Keyword::{Partner, PartnerText, ChooseBackground, DoctorsCompanion}` and `gx-compile::layout::identity::deck_facts` writes it into `DeckFacts::pairings`; scenario `two-real-partner-commanders-make-a-legal-hundred-card-deck`, mutant `PartnerDropped` (`cr_compile_kw2b`) | `check` | follows; gx follows (two-real-partner-commanders-make-a-legal-hundred-card-deck) |
