@@ -662,6 +662,8 @@ impl Exec<'_> {
             prop::COLOR_COUNT => e.map(|e| colour_count::of(&e)),
             // CR 120.3, 506.3, 508.1b: whom the attacker attacks now.
             prop::ATTACKED => attacked_by::of(g, &d.view(), si),
+            // CR 506.2: the attacker's defending player, as its filter atom reads it.
+            prop::DEFENDING => crate::control::combat::defended::get(g, &d.view(), v),
             _ => None,
         })
     }

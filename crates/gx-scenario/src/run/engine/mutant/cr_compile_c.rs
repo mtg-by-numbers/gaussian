@@ -71,6 +71,12 @@ group! {
     /// A real card's "[objects] target player controls" drops the relation:
     /// every player's objects are acted on (wrong, CR 601.2c, 109.5).
     TargetPlayerRelationDropped,
+    /// A real card's "[objects] that player controls" in a trigger drops the
+    /// relation: every player's objects are acted on (wrong, CR 603.2, 109.5).
+    EventPlayerRelationDropped,
+    /// A real card's "[objects] defending player controls" drops the
+    /// relation: every player's objects are acted on (wrong, CR 506.2).
+    DefendingPlayerRelationDropped,
     /// A creature card with bestow lowers with the normal layout: it has no
     /// bestowed face, so it cannot be cast bestowed (wrong, CR 702.103a).
     BestowLowersAsNormal,
@@ -213,6 +219,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::EventPlayerRelationDropped,
+        &["510.1a"],
+        &["a-real-combat-damage-trigger-hits-only-what-the-damaged-player-controls"],
+    ),
+    (
+        M::DefendingPlayerRelationDropped,
+        &["506.2"],
+        &["an-attack-trigger-reaches-only-what-the-defending-player-controls"],
+    ),
+    (
         M::BestowLowersAsNormal,
         &["702.103a"],
         &["a-real-bestow-card-cast-bestowed-is-an-aura-spell-that-enchants-a-creature"],
@@ -274,6 +290,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RaidConditionDropped, "gx-compile::routine::m1p_raid"),
     (M::UntapNextUnmarked, "gx-compile::routine::untap_next"),
     (M::TargetPlayerRelationDropped, "gx-compile::routine::guards"),
+    (M::EventPlayerRelationDropped, "gx-compile::routine::guards"),
+    (M::DefendingPlayerRelationDropped, "gx-compile::routine::guards"),
     (M::BestowLowersAsNormal, "gx-front::lower::mech::kw3::bestow"),
     (M::BestowedFaceStaysCreature, "gx-compile::bestow"),
     (M::SacrificedReadAfterMove, "gx-compile::routine::sacrifice"),
@@ -307,6 +325,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::RaidConditionDropped => "raid-condition-dropped",
         M::UntapNextUnmarked => "untap-next-unmarked",
         M::TargetPlayerRelationDropped => "target-player-relation-dropped",
+        M::EventPlayerRelationDropped => "event-player-relation-dropped",
+        M::DefendingPlayerRelationDropped => "defending-player-relation-dropped",
         M::BestowLowersAsNormal => "bestow-lowers-as-normal",
         M::BestowedFaceStaysCreature => "bestowed-face-stays-creature",
         M::SacrificedReadAfterMove => "sacrificed-read-after-move",
