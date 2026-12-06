@@ -11,24 +11,24 @@
 //!   `UNLESS` decisions, `canon_unless.rs`), so the spell's own pay ask is
 //!   encoded as MODE 0 (yes) and MODE 1 (no). A triggered or activated
 //!   ability's pay ask stays YES / NO: gorge poses those as trigger-cost asks.
-//! * Gorge offers a kicked cast as a second cast option with the same
-//!   canonical code as the plain cast, which its priority listing drops (the
-//!   plain cast's payment action covers it), so a kicker is never a canonical
-//!   decision there. The adapter answers gaussian's kicker ask itself, with
-//!   "no", and poses nothing (CR 601.2b, 702.33a).
+//! * Gorge offers a kicked cast as a second cast option; it is the plain
+//!   cast's code with `FLAG_KICKED` (`canon_kick.rs`), so a kicker is never a
+//!   canonical decision. The adapter answers gaussian's kicker ask itself,
+//!   "yes" when the leader chose the kicked cast and "no" otherwise, and poses
+//!   nothing (CR 601.2b, 702.33a).
 
 use std::mem::offset_of;
 
-use gx_core::control::{Decision, FrameKind, Topic, cast, choose, frame_at};
+use gx_core::control::{Decision, FrameKind, choose, frame_at};
 use gx_core::legal::operand::{Action, decode};
 use gx_oracle::canon::{act, pack};
 use gx_oracle::trace::ExceptionClass;
 use gx_state::event::EmitStore;
 use gx_state::store::d04_control_stack::FrameChoose;
-use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_state::zone;
 use gx_view::ce::part::Program;
 
+use super::super::kick;
 use super::{Cand, CanonSession};
 
 impl<P: Program> CanonSession<'_, P> {
@@ -77,37 +77,24 @@ impl<P: Program> CanonSession<'_, P> {
         Some(())
     }
 
-    /// The listing position of "no" when `d` is a single kicker's ask, which
-    /// the adapter answers itself (see the module comment); `None` otherwise.
-    pub(super) fn kick_declined(&mut self, d: &Decision, codes: &[u32]) -> Option<u16> {
-        if d.topic != Topic::Announce {
-            return None;
-        }
+    /// The listing position of the answer to a single kicker's ask, which the
+    /// adapter gives itself (see the module comment): "yes" when the cast the
+    /// leader chose is the kicked one, "no" otherwise; `None` for any other
+    /// decision.
+    pub(super) fn kick_answer(&mut self, d: &Decision, codes: &[u32]) -> Option<u16> {
+        let yes_offered = kick::ask_shape(self.g, d, codes)?;
         let f = self.frame_ref(d.frame)?;
-        if f.kind != FrameKind::Cast || f.pc == cast::stage::DIVIDE {
-            return None;
-        }
-        let part = {
-            let r = EmitStore::regions(self.g);
-            *r.frames
-                .get(usize::from(f.at) + offset_of!(CastFrame, part))?
-        };
-        if part != 0 || !self.book.has_casting() {
+        if !self.book.has_casting() {
             return None;
         }
         let (card, face, _) = self.cast_face(f)?;
         if !self.book.casting(card, face).iter().any(|c| c.kicker()) {
             return None;
         }
-        let yes_no = codes.len() == 2
-            && codes
-                .iter()
-                .all(|&c| matches!(decode(c), Action::Choose { n: 0 | 1 }));
-        yes_no.then(|| {
-            codes
-                .iter()
-                .position(|&c| matches!(decode(c), Action::Choose { n: 0 }))
-                .map(|i| i as u16)
-        })?
+        let want = std::mem::take(&mut self.kick.cast) && yes_offered;
+        codes
+            .iter()
+            .position(|&c| matches!(decode(c), Action::Choose { n } if (n != 0) == want))
+            .map(|i| i as u16)
     }
 }

@@ -1,0 +1,165 @@
+//! The kicker as part of the cast option (`canon_kick.rs`; CR 601.2b, 702.33a):
+//! a kicked cast is its own `CAST` code (the plain code with `FLAG_KICKED`),
+//! listed only where the engine would offer YES at the kicker ask, and the
+//! chosen option answers that ask without posing it.
+
+use gx_core::control::{DecisionKind, Outcome, Topic};
+use gx_core::legal::operand::{Action, decode};
+use gx_oracle::canon::{FLAG_KICKED, act, kind, unpack};
+use gx_oracle::trace::{Record, parse_line, parse_options_into};
+use gx_prog::casting::{Casting, flag};
+
+use super::advance_to;
+use super::unless_tests::{DivBook, with_session};
+use crate::canon_adapter::kick::ask_shape;
+
+/// Card 4: a sorcery costing {W}{1} with a kicker of one more generic mana.
+fn kicker_book() -> DivBook {
+    let mut b = DivBook::build(0, false);
+    b.castings = vec![Casting {
+        flags: flag::KICK,
+        pips: [0, 0, 0, 0, 0, 0, 0, 1],
+        ..Default::default()
+    }];
+    b
+}
+
+/// The option sets of every `PRIORITY` decision of `trace`.
+fn priority_options(trace: &str) -> Vec<Vec<u64>> {
+    let mut ks = Vec::new();
+    for l in trace.lines() {
+        if let Ok(Record::Decision(r)) = parse_line(l)
+            && r.kind == kind::PRIORITY
+        {
+            ks.push(r.k);
+        }
+    }
+    let mut out = Vec::new();
+    let mut buf = [0u64; 256];
+    for l in trace.lines() {
+        if let Ok(Record::OptionsRaw { k, raw, .. }) = parse_line(l)
+            && ks.contains(&k)
+        {
+            let n = parse_options_into(raw, &mut buf).expect("options");
+            out.push(buf[..n].to_vec());
+        }
+    }
+    out
+}
+
+fn kicked(c: u64) -> bool {
+    unpack(c).act == act::CAST && unpack(c).flags & FLAG_KICKED != 0
+}
+
+#[test]
+fn a_kicked_cast_is_listed_beside_the_plain_one_only_where_the_kicker_is_payable() {
+    let book = kicker_book();
+    let trace = with_session(&book, |sess, o| {
+        sess.kick.on = true;
+        let mut o = o;
+        for _ in 0..1500 {
+            let Outcome::Decision(d) = o else { break };
+            o = sess.handle_decision(d).expect("decision");
+            if sess.stopped {
+                break;
+            }
+        }
+        sess.out.trace.clone()
+    });
+    let sets = priority_options(&trace);
+    let mut plain_only = 0;
+    let mut with_kicked = 0;
+    for opts in &sets {
+        for &c in opts.iter().filter(|&&c| kicked(c)) {
+            let twin = c & !u64::from(FLAG_KICKED);
+            assert!(
+                opts.contains(&twin),
+                "plain twin of {c:016x} in {opts:016x?}"
+            );
+        }
+        for &c in opts
+            .iter()
+            .filter(|&&c| unpack(c).act == act::CAST && !kicked(c))
+        {
+            if opts.contains(&(c | u64::from(FLAG_KICKED))) {
+                with_kicked += 1;
+            } else {
+                plain_only += 1;
+            }
+        }
+    }
+    assert!(plain_only > 0, "a cast with the kicker unpayable: {trace}");
+    assert!(with_kicked > 0, "a cast with the kicker payable: {trace}");
+}
+
+#[test]
+fn choosing_the_kicked_cast_answers_the_kicker_ask_yes_and_the_plain_one_no() {
+    let book = kicker_book();
+    for want in [true, false] {
+        with_session(&book, |sess, o| {
+            sess.kick.on = true;
+            // A priority decision where the kicker is payable.
+            let d = advance_to(sess, o, |s, d| {
+                if d.kind != DecisionKind::Priority {
+                    return false;
+                }
+                let mut buf = [0u32; 1024];
+                let n = s.list_codes(d, &mut buf);
+                (0..n).any(|i| {
+                    matches!(decode(buf[i]), Action::Cast { slot, face, .. }
+                        if s.single_kicker(slot, face))
+                        && s.kick_offered(d, i as u16)
+                })
+            });
+            let mut buf = [0u32; 1024];
+            let n = sess.list_codes(&d, &mut buf);
+            let i = (0..n)
+                .find(|&i| matches!(decode(buf[i]), Action::Cast { .. }))
+                .expect("a cast") as u16;
+            let i = (0..n as u16)
+                .find(|&i| {
+                    matches!(decode(buf[usize::from(i)]), Action::Cast { slot, face, .. }
+                        if sess.single_kicker(slot, face))
+                })
+                .unwrap_or(i);
+            let o = sess.apply_native(&d, i).expect("begin the cast");
+            let Outcome::Decision(ask) = o else {
+                panic!("no kicker ask")
+            };
+            assert_eq!(ask.topic, Topic::Announce);
+            let mut codes = [0u32; 1024];
+            let n = sess.list_codes(&ask, &mut codes);
+            assert_eq!(
+                ask_shape(sess.g, &ask, &codes[..n]),
+                Some(true),
+                "a YES / NO kicker ask"
+            );
+            sess.kick.cast = want;
+            let pos = sess.kick_answer(&ask, &codes[..n]).expect("answered");
+            assert!(
+                matches!(decode(codes[usize::from(pos)]), Action::Choose { n } if (n != 0) == want),
+                "kicked={want}: answered position {pos}"
+            );
+            assert!(!sess.kick.cast, "the flag is spent");
+        });
+    }
+}
+
+#[test]
+fn with_the_listing_off_no_kicked_cast_is_listed() {
+    let book = kicker_book();
+    let trace = with_session(&book, |sess, o| {
+        let mut o = o;
+        for _ in 0..1500 {
+            let Outcome::Decision(d) = o else { break };
+            o = sess.handle_decision(d).expect("decision");
+            if sess.stopped {
+                break;
+            }
+        }
+        sess.out.trace.clone()
+    });
+    let sets = priority_options(&trace);
+    assert!(sets.iter().flatten().any(|&c| unpack(c).act == act::CAST));
+    assert!(!sets.iter().flatten().any(|&c| kicked(c)), "{trace}");
+}

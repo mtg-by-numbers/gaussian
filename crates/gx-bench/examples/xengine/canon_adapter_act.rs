@@ -2,7 +2,7 @@
 
 use gx_core::control::{Decision, Outcome, StepError};
 use gx_core::legal::operand::{Action, decode};
-use gx_oracle::canon::{act, kind, owner_flag, pack, unpack};
+use gx_oracle::canon::{FLAG_KICKED, act, kind, owner_flag, pack, unpack};
 use gx_oracle::trace::ExceptionClass;
 use gx_state::event::EmitStore;
 use gx_view::ce::part::Program;
@@ -87,9 +87,14 @@ impl<P: Program> CanonSession<'_, P> {
                 }
             }
         }
+        self.add_kicked_casts(&d);
         let Some(ch) = self.pose_canon(d.answerer, kind::PRIORITY, 0) else {
             return Ok(Outcome::Decision(d));
         };
+        // The kicked cast answers the kicker ask without posing it
+        // (`canon_kick.rs`); its payment windows carry the plain cast's code.
+        self.kick.cast = ch.code & u64::from(FLAG_KICKED) != 0;
+        let ch_code = ch.code & !u64::from(FLAG_KICKED);
         match unpack(ch.code).act {
             act::PLAY_LAND => self.lands += 1,
             act::CAST => self.casts += 1,
@@ -100,8 +105,8 @@ impl<P: Program> CanonSession<'_, P> {
         // decision's Grain Rule 10 code as its `M` record's `purpose`.
         // XPAY2b: a follower looks the leader's window up under the same code.
         if matches!(unpack(ch.code).act, act::CAST | act::ACTIVATE) {
-            self.pay_note_action(ch.code);
-            self.follow_note_action(ch.code);
+            self.pay_note_action(ch_code);
+            self.follow_note_action(ch_code);
         }
         Ok(out)
     }

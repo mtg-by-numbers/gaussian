@@ -397,7 +397,7 @@ impl<P: Program> CanonSession<'_, P> {
                 }
             };
         }
-        if let Some(i) = self.kick_declined(&d, &buf[..n]) {
+        if let Some(i) = self.kick_answer(&d, &buf[..n]) {
             return self.apply_native(&d, i);
         }
         if self.encode_choose_options(&d, &buf[..n]).is_none() {
