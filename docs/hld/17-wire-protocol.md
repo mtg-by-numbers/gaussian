@@ -242,8 +242,9 @@ After those members a listed object carries its board facts, each only when
 present: `ctr` (counter kind and count pairs, CR 122; public), `att` (the
 slot it is attached to, CR 701.3; public), `tg` (a stack object's targets,
 seats or objects, CR 601.2c), and, only for a battlefield object the seat
-knows, `pt` (power and toughness after layer 7) and `kw` (keyword bits after
-layer 6), read from `chars` (CR 613.4). The session pulls `chars` before
+knows or one that is face down (its face-down characteristics are public,
+CR 708.2; `seat_view::public_chars`), `pt` (power and toughness after layer
+7) and `kw` (keyword bits after layer 6), read from `chars` (CR 613.4). The session pulls `chars` before
 writing a view; when a layer it does not build is live the pull fails and
 no `pt` or `kw` is sent. Nothing is computed for the wire: counts and links
 are store fields, numbers are `chars` entries.
@@ -605,7 +606,7 @@ The adapter copies; the engine computes. Power and toughness are the
 `chars` entry (CR 613.4), so a token with two +1/+1 counters reads two more
 than printed because layer 7c put them there, and `printed_pt` comes from the
 card's definition. Redaction stays in the core seat view: `pt` and `kw` are
-written only for an object the seat knows, and counters and attachments are
+written only for an object the seat knows or a face-down one (CR 708.2), and counters and attachments are
 public (CR 122, 701.3).
 
 A table started with `--no-autopay` pays by hand. Casting goes to the

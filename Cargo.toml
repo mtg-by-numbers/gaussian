@@ -66,6 +66,15 @@ debug = "line-tables-only"
 lto = "fat"
 codegen-units = 1
 
+# Everyday tool builds that only need a binary that runs (repro, heap, policy_cost,
+# gameprof, search_sim, xengine runs, coverage): no LTO, 16 units, incremental.
+# Not for published numbers or the bench gate, which stay on `release`.
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+
 # For profilers only (same codegen as release, with DWARF line tables for symbol
 # and inline attribution). Published numbers never come from this profile.
 [profile.profiling]

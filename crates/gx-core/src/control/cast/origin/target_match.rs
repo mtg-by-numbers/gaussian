@@ -26,6 +26,31 @@ use gx_view::derive::{Buffer, ViewId};
 
 use crate::control::{Ctx, GameStore, StepError};
 
+/// The target-dependent reductions of a face: its `TARGETS_MATCH` records.
+pub(in crate::control::cast) struct Records {
+    pub recs: [Casting; gx_prog::casting::MAX_PER_FACE],
+    pub n: usize,
+}
+
+/// The `TARGETS_MATCH` reductions of `(card, face)`.
+pub(in crate::control::cast) fn records(
+    prog: &dyn gx_view::derive::Program,
+    card: u16,
+    face: u8,
+) -> Records {
+    let mut r = Records {
+        recs: [Casting::NONE; gx_prog::casting::MAX_PER_FACE],
+        n: 0,
+    };
+    for c in chars::casting_active(prog, card, face).filter(|c| c.reduces() && c.targets_match()) {
+        if let Some(d) = r.recs.get_mut(r.n) {
+            *d = *c;
+            r.n += 1;
+        }
+    }
+    r
+}
+
 /// Adds to `red` each `TARGETS_MATCH` reduction of `(card, face)` whose
 /// condition holds for the card in `slot` cast by `seat` (CR 601.2f, 118.7).
 pub(super) fn add<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -35,15 +60,7 @@ pub(super) fn add<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     (card, face): (u16, u8),
     red: &mut Pips,
 ) -> Result<(), StepError> {
-    let prog = cx.env.derive.prog;
-    let mut recs = [Casting::NONE; gx_prog::casting::MAX_PER_FACE];
-    let mut n = 0;
-    for c in chars::casting_active(prog, card, face).filter(|c| c.reduces() && c.targets_match()) {
-        if let Some(d) = recs.get_mut(n) {
-            *d = *c;
-            n += 1;
-        }
-    }
+    let Records { recs, n } = records(cx.env.derive.prog, card, face);
     for rec in recs.iter().take(n) {
         if holds(cx, seat, slot, (card, face), &rec.alt.filter)? {
             for (r, p) in red.iter_mut().zip(rec.pips) {
@@ -116,7 +133,12 @@ fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Whether object `o` (an `ObjRef`) passes `f` with `seat` as "you" (CR
 /// 109.5), from its current characteristics; `Chars` is pulled.
-fn passes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control::cast) fn passes<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     o: u32,

@@ -38,10 +38,11 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import profiles as P  # noqa: E402
 import run as R  # noqa: E402
 
-XENGINE_BIN = os.path.join(R.ROOT, "target", "release", "examples", "xengine")
-GX_BENCH_BIN = os.path.join(R.ROOT, "target", "release", "gx-bench")
+XENGINE_BIN = os.path.join(R.ROOT, "target", "fast", "examples", "xengine")
+GX_BENCH_BIN = os.path.join(R.ROOT, "target", "fast", "gx-bench")
 QUIET_LOCK = os.path.join(os.path.expanduser("~"), ".cache", "gx-perf-quiet.lock")
 
 PHASES = ("phase_reset", "phase_start", "phase_policy", "phase_engine")
@@ -82,8 +83,8 @@ def parse_counts(spec):
 
 def build_profile_desc(bin_path):
     """Describe the build profile and note line-tables-only debug info if present."""
-    base = R.build_profile()
-    env_dbg = os.environ.get("CARGO_PROFILE_RELEASE_DEBUG", "").strip()
+    base = P.describe("fast")
+    env_dbg = os.environ.get("CARGO_PROFILE_FAST_DEBUG", "").strip()
     if env_dbg:
         return f"{base}, debug={env_dbg}"
     if bin_path and os.path.exists(bin_path) and shutil.which("readelf"):
@@ -714,7 +715,7 @@ def run_cmdr_callgrind_section(bin_path, lo, hi, timeout_s):
             ]
             # Preserve GX_ORACLE_DIR / HOME so card data resolves.
             env = dict(R.MEASURE_ENV)
-            for k in ("HOME", "GX_ORACLE_DIR", "GX_CARD_DATA"):
+            for k in ("HOME", "GX_ORACLE_DIR"):
                 if k in os.environ:
                     env[k] = os.environ[k]
             p = subprocess.run(cmd, capture_output=True, text=True, cwd=tmp, env=env, timeout=timeout_s)

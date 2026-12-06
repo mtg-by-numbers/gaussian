@@ -1,0 +1,59 @@
+# A sorcery costs {5}{R}, or {R} and tapping a land, and "costs {R} less to cast
+# if it targets a tapped creature". The caster holds no mana: only the
+# alternative cost with the reduced total of nothing can be paid, so the cast
+# takes it with no question and the target decision (CR 601.2c, 601.2f, 118.9)
+# offers only the tapped creatures: an untapped one leaves {R} unpaid.
+scenario a-target-stage-keeps-cost-route-targets-for-an-alternative-cost
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag cast cost target
+def "Field Hound" creature 2/2 subtype Hound
+def "Far Hill" land
+def "Quiet Rite" sorcery cost {5}{R} alt-tap "land" 1 "{R}" reduce-if-target "creature tapped" "{R}" target creature does "DESTROY r0; RET"
+
+[setup]
+card p1 hand "Quiet Rite" as @rite
+card p1 battlefield "Far Hill" as @hill
+card p2 battlefield "Field Hound" as @awake
+card p2 battlefield "Field Hound" as @resting tapped
+card p2 battlefield "Field Hound" as @spent tapped
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @rite
+
+[actions]
+p1 cast @rite
+
+[expect]
+decision p1 choose
+offered target @resting
+offered target @spent
+not-offered target @awake
+
+[actions]
+p1 choose target @spent
+
+[expect]
+decision p1 choose
+offered choose @hill
+
+[actions]
+p1 choose @hill
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @hill
+zone @spent graveyard
+zone @resting battlefield
+zone @awake battlefield

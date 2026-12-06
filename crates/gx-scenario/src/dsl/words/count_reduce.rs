@@ -10,6 +10,10 @@
 //! (`battlefield`), N or more permanents of any of the types; a single word
 //! that is no card type names a subtype instead.
 //!
+//! `reduce-if-target "FILTER" "{1}"`: this spell costs that much less to cast
+//! if its first target passes the filter, "costs {3} less to cast if it targets
+//! a tapped creature" (CR 601.2c, 601.2f): a `TARGETS_MATCH` record.
+//!
 //! Parsing is tooling: it allocates.
 
 use super::{Def, Problem, Word};
@@ -31,6 +35,8 @@ pub struct CountReduce {
     pub at_least: u8,
     /// The mana taken off ("{1}" for a count).
     pub mana: String,
+    /// With `reduce-if-target`, the filter the first target must pass.
+    pub target: Option<super::ability::FilterWords>,
 }
 
 /// `"TYPES"`: card types, or one subtype name.
@@ -98,13 +104,36 @@ fn reduce_if_count(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         flags: whose | flag::AT_LEAST,
         at_least,
         mana,
+        target: None,
+    });
+    Ok(())
+}
+
+fn reduce_if_target(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let filter = super::ability::filter_words(line, &c.string("a filter")?)?;
+    let mana = c.string("a mana reduction")?;
+    if !is_mana(&mana) {
+        return err(line, format!("reduce-if-target: bad mana {mana:?}"));
+    }
+    d.cr2_costs.reduce_by_count.push(CountReduce {
+        mana,
+        target: Some(filter),
+        ..CountReduce::default()
     });
     Ok(())
 }
 
 /// This group's words (`reduce-by-count` is the `cr2_costs` group's).
-pub const WORDS: &[Word] = &[Word {
-    name: "reduce-if-count",
-    parse: reduce_if_count,
-    help: "reduce-if-count yours|battlefield \"TYPES\" N \"{1}\": this spell costs that much less while you control (or the battlefield holds) N or more such permanents (CR 601.2f, 118.7)",
-}];
+pub const WORDS: &[Word] = &[
+    Word {
+        name: "reduce-if-count",
+        parse: reduce_if_count,
+        help: "reduce-if-count yours|battlefield \"TYPES\" N \"{1}\": this spell costs that much less while you control (or the battlefield holds) N or more such permanents (CR 601.2f, 118.7)",
+    },
+    Word {
+        name: "reduce-if-target",
+        parse: reduce_if_target,
+        help: "reduce-if-target \"FILTER\" \"{1}\": this spell costs that much less to cast if its first target passes the filter (CR 601.2c, 601.2f)",
+    },
+];

@@ -12,9 +12,14 @@ root=/gaussian
 # binary refuses it: Pin("SHA256SUMS")). fetch.sh is a no-op when the tag's directory
 # is complete, and relinks .cards/oracle-grammar to it either way.
 tag=$(sed -n 's/^pub const TAG: &str = "\(.*\)";/\1/p' "$root/crates/gx-front/src/ogram.rs")
-store=${GX_CARD_DATA:-$root/.cards/store}
+if [ -n "${GX_CARD_DATA:-}" ]; then
+	echo "entrypoint: GX_CARD_DATA is deprecated; use GX_ORACLE_DIR (mapped for this release)" >&2
+	GX_ORACLE_DIR=${GX_ORACLE_DIR:-$GX_CARD_DATA}
+fi
+store=${GX_ORACLE_DIR:-$root/.cards/store}
 case $store in */"$tag") ;; *) store=$store/$tag ;; esac
-export GX_CARD_DATA=$store
+export GX_ORACLE_DIR="$store"
+unset GX_CARD_DATA
 if [ ! -s "$store/manifest.json" ]; then
 	echo "entrypoint: card release $tag missing; fetching it into $store (one download)" >&2
 fi

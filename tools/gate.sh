@@ -383,7 +383,7 @@ orch_tests() {
 
 # The card-data tests (census floors, real-card games and sessions) read the pinned release
 # through the `@oracle_grammar` repository rule (tools/build/oracle.bzl), which finds the release
-# through GX_ORACLE_DIR, else GX_CARD_DATA, else the fetch cache, and fails the build when a
+# through GX_ORACLE_DIR, else the fetch cache, and fails the build when a
 # pinned file's SHA-256 disagrees; each test then gets a read-only runfiles symlink, so its cache
 # key holds the data. Both variables are read by the rule, not the test, hence --repo_env. With
 # the release linked a missing or broken file fails the step; without it the rule finds the cache

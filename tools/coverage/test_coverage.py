@@ -231,7 +231,7 @@ class MissingToolsSkipTests(unittest.TestCase):
 
     def test_run_input_records_skip_and_cleans_profraw(self):
         with WorkspaceTempDir("skip-games") as tmp:
-            rel_dir = tmp / "release"
+            rel_dir = tmp / "fast"
             raw_dir = tmp / "raw"
             rel_dir.mkdir()
             raw_dir.mkdir()
@@ -302,8 +302,10 @@ class MissingToolsSkipTests(unittest.TestCase):
                     cov.build_drivers(inputs, root=tmp, target_dir=target_dir)
             env = run_mock.call_args.kwargs["env"]
             self.assertEqual(env["RUSTFLAGS"], "-C instrument-coverage")
-            self.assertEqual(env["CARGO_PROFILE_RELEASE_LTO"], "off")
-            self.assertEqual(env["CARGO_PROFILE_RELEASE_CODEGEN_UNITS"], "16")
+            cmd = run_mock.call_args.args[0]
+            self.assertEqual(cmd[cmd.index("--profile") + 1], "fast")
+            self.assertNotIn("--release", cmd)
+            self.assertNotIn("CARGO_PROFILE_RELEASE_LTO", env)
             self.assertEqual(env["CARGO_TARGET_DIR"], str(target_dir))
             self.assertTrue(env["LLVM_PROFILE_FILE"].startswith(str(target_dir)))
 
