@@ -432,6 +432,10 @@ fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         T::Draws(p) => (On::Draw, seat_of(p)?, &ANY),
         T::GainsLife(p) => (On::GainLife, seat_of(p)?, &ANY),
         T::LosesLife(p) => (On::LoseLife, seat_of(p)?, &ANY),
+        // CR 603.9, 603.10f: the loser's seat is the row's seat relation.
+        T::PlayerLoses(p) => (On::PlayerLoses, seat_of(p)?, &ANY),
+        // CR 603.10b: the phasing permanent is the event's subject.
+        T::PhasesOut(f) => (On::PhasesOut, seat::ANY, f),
         T::Damage(x) => crate::dmgtrig::row(x)?,
         T::Discards(x) => crate::discard::row(x)?,
         // CR 603.2, 122.1a: an inert `On::Enter` row carried by the

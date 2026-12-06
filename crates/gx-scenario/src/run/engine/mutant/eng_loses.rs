@@ -44,6 +44,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-player-losing-on-life-triggers-a-loses-the-game-watcher",
             "two-players-losing-at-once-trigger-a-watcher-twice",
+            "a-real-loses-the-game-watcher-triggers-when-a-player-loses",
         ],
     ),
     (
@@ -54,7 +55,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::LosesIgnoresLeavingObjects,
         &["603.10f"],
-        &["a-loses-the-game-trigger-looks-back-at-a-permanent-that-leaves-with-the-player"],
+        &[
+            "a-loses-the-game-trigger-looks-back-at-a-permanent-that-leaves-with-the-player",
+            "a-real-loses-the-game-watcher-looks-back-at-the-leaving-players-permanent",
+        ],
     ),
     (
         M::PhasesOutNoLookBack,

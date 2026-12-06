@@ -211,6 +211,9 @@ fn class(e: &TriggerEvent) -> Class {
         T::Countered { .. } => Class::Other(17),
         // CR 708.8: turning face up is its own occurrence.
         T::TurnedFaceUp(_) => Class::Other(19),
+        // CR 603.9, 603.10b: each its own occurrence.
+        T::PlayerLoses(_) => Class::Other(20),
+        T::PhasesOut(_) => Class::Other(21),
         // CR 603.2: "the Nth time each turn" hears its inner event, so it is
         // never provably disjoint from another alternative on that event.
         T::NthEachTurn(inner, _) | T::OnceEachTurn(inner) => class(inner),
@@ -227,7 +230,8 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         | T::Blocks(f)
         | T::BecomesTapped(f)
         | T::BecomesBlocked(f)
-        | T::TurnedFaceUp(f) => Some(f),
+        | T::TurnedFaceUp(f)
+        | T::PhasesOut(f) => Some(f),
         T::AttacksDefender { attackers, .. } => Some(attackers),
         T::CountersPut { objects, .. } => Some(objects),
         T::NthEachTurn(inner, _) | T::OnceEachTurn(inner) => objects(inner),
