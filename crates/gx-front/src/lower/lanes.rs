@@ -161,7 +161,7 @@ pub struct Lane {
 }
 
 /// Every M1 lane, one row each, in the order their hooks are asked.
-pub const ALL: [Lane; 70] = [
+pub const ALL: [Lane; 71] = [
     Lane {
         name: "m1_l17",
         kinds: m1_l17::KINDS,
