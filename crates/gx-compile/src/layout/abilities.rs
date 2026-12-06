@@ -85,6 +85,16 @@ pub(super) fn ability_row(
     if mana && c.regs >> 4 != 0 {
         return Err("engine:set in a mana ability".into());
     }
+    // CR 602.5b, 500.4: an activation condition that compares a this-turn
+    // tally with a constant reads it like a row does (CR 104.4b, 733.4).
+    let mut tally = c.tally;
+    for l in &legs {
+        if l.n & gx_prog::spell::tally::ACT_HISTORY != 0
+            && let Some((id, _)) = gx_prog::spell::tally::history_of(&l.filter)
+        {
+            tally.compares(id, i32::from(l.n & 0xFF));
+        }
+    }
     Ok(AbilityRow {
         cost: p,
         tap,
@@ -99,6 +109,7 @@ pub(super) fn ability_row(
         legs,
         identity,
         up_to: upto::mask(&body.targets),
+        tally: Box::new(tally),
         ..AbilityRow::default()
     })
 }

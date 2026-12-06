@@ -132,3 +132,32 @@ fn whose_turn_is_the_active_row() {
     // `EQ` (0x1A) of the active seat with the controller.
     assert!(c.ops.iter().any(|o| o.code() == 0x1A), "{:?}", c.ops);
 }
+
+/// CR 104.4b, 733.4 (#618): the loop fingerprint caps each tally a routine
+/// compares at the largest constant plus one, keeps one compared with
+/// anything else whole, and masks one nothing compares.
+#[test]
+fn a_compared_tally_notes_its_cap_for_the_loop_fingerprint() {
+    let st = Subtypes::default();
+    let c = compile(&body(History::DamageTaken), &st).expect("compiles");
+    assert_eq!(c.tally.of(usize::from(tally::DAMAGE_TAKEN)), 8, "7 or more");
+    assert_eq!(c.tally.of(usize::from(tally::LIFE_LOST)), 0, "not compared");
+    let ever = || {
+        Value::Expr(Box::new(Expr::TurnHistory(
+            PlayerSet::All,
+            History::CreaturesDied,
+        )))
+    };
+    let three = Cond::Compare(ever(), Cmp::Ge, Value::Fixed(3));
+    let c = compile(&branch(three), &st).expect("compiles");
+    let died_id = usize::from(tally::CREATURES_DIED);
+    assert_eq!(c.tally.of(died_id), 4, "3 or more");
+    let own = Value::Expr(Box::new(Expr::TurnHistory(
+        PlayerSet::One(PlayerRef::You),
+        History::LifeGained,
+    )));
+    let versus = Cond::Compare(ever(), Cmp::Gt, own);
+    let c = compile(&branch(versus), &st).expect("compiles");
+    assert_eq!(c.tally.of(died_id), u16::MAX, "against another tally");
+    assert_eq!(c.tally.of(usize::from(tally::LIFE_GAINED)), u16::MAX);
+}

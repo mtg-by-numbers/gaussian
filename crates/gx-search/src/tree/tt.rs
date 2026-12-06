@@ -121,6 +121,6 @@ impl Tt {
         n4::copy_store(g, &mut self.scratch);
         seat_view::redact_slots(&mut self.scratch.slots[..], searching, SEATS);
         self.scratch.set_rng(&Xoshiro256::from_seed(0));
-        fingerprint(&mut *self.scratch)
+        fingerprint(&mut *self.scratch, &gx_prog::spell::tally::Clamp::MASKED)
     }
 }

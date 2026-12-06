@@ -275,6 +275,7 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
             super::m1p::raid::compare(l, *op, r, t)?
         }
         C::Compare(l, op, r) => {
+            super::m1p::history::compares(l, r, &mut c.tally);
             let (a, b) = (amount(l, c, t)?, amount(r, c, t)?);
             let d = dst(&[&a, &b], t)?;
             let (name, x, y) = match op {

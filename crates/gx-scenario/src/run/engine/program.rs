@@ -179,6 +179,7 @@ pub struct ScenarioProgram {
     repl_defs: bool,                       // `program::repl`
     routine_repls: BTreeMap<u16, ReplDef>, // `program::repl`
     sagas: bool,                           // `program::saga`
+    tally: gx_prog::spell::tally::Clamp,   // `Program::tally_clamp`
 }
 
 impl ScenarioProgram {
@@ -260,6 +261,7 @@ impl ScenarioProgram {
         p.facts();
         // After `facts`, which rebuilds the set. CR 106.12a.
         p.has.mana_trigger = manatrig::flag(defs, mutation);
+        p.tally = ability::tally_of(&p.conds);
         Ok(p)
     }
 
@@ -397,6 +399,9 @@ impl Program for ScenarioProgram {
     }
     fn has_aftermath(&self) -> bool {
         self.aftermath
+    }
+    fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp {
+        &self.tally
     }
     /// CR 122.6, 122.6a: the entry's counter rows name the controller it
     /// enters under. The wrong engine names the card's owner instead.

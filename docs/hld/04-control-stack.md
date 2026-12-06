@@ -588,13 +588,14 @@ with no winner ends the game as a draw (CR 104.4a, 104.4b, 733.4). A game
 already over is not checked.
 
 <details>
-<summary>Full numbers: loop fingerprint, 7 rows</summary>
+<summary>Full numbers: loop fingerprint, 8 rows</summary>
 
 | Store bytes | In the fingerprint | Why |
 |---|---|---|
 | incarnation in slots and in every stored ObjRef | masked; a reference is hashed as the zone and the place it holds in that zone's order | bumps on every zone change (CR 400.7), so a bounce loop never repeats raw |
 | slot timestamps, header's next timestamp | masked; `ce` records are walked with their rank among the live ones | grow every cycle; only their order matters (CR 613.7) |
-| this-turn history tallies, event batch counter | masked | grow or churn every cycle |
+| this-turn history tallies | each value clamped at the program's largest threshold for that tally plus one (`Program::tally_clamp`, built from the rows and routines that compare a tally with a constant); a tally no card compares is masked (clamp 0); one compared with anything but a constant is kept whole | a card that asks "N or more this turn" acts differently once the tally reaches N, so the cycles on both sides of N are not a repeat (CR 104.4b, 733.4); a tally past every threshold repeats, so a loop that only grows one is still found; an amount read ("equal to the number") needs no clamp, its amount changes other kept bytes |
+| event batch counter | masked | churns every cycle |
 | LKI records and the LKI spill pool, mark buffer, the `Game` frame's own `forced` and ring bytes | masked | follow the objects ([D17](00-decisions.md)); no mark is open at a grant; the ring is the record |
 | zones in order (card, face, owner, controller, status, damage, counters and their spill chain, facts word, attachment, stack ability and cast words, targets as zone positions, choice words), seat records and facts, turn plan, seat bytes of the header, RNG state | kept | a real loop repeats them exactly; a shuffle draws new results, so no repeat |
 | shields, links, delayed and trigger records, frame kinds and pcs, the combat header | kept | the rest of the rules state a cycle can change |
@@ -609,7 +610,10 @@ draw needs a 64-bit collision repeated at one period, which is accepted.
 CR 733.6 ("[A] unless [B]") is not built: no such effect is lowered today, so
 no loop can reach it; when one is, its declined [B] must count as forced (not
 disarm), so the lane that lowers it adds that. A this-turn tally that changes
-behaviour inside a masked loop is #618.
+behaviour inside the loop is settled in the table above (#618): the clamp is a
+table of 64 `u16` on the program, one `min` per hashed tally while armed, no
+store bytes; a program with no tally read has the all-zero table, as masked as
+before.
 
 **Ending the turn (CR 725.1).**
 

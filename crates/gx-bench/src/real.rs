@@ -147,6 +147,8 @@ pub struct RealBook {
     /// Replacement and prevention definitions (`Program::has_repl_defs`,
     /// `Program::repl_defs`).
     replace: replace::Replaces,
+    /// The loop fingerprint's tally caps (`Program::tally_clamp`).
+    tally: gx_prog::spell::tally::Clamp,
 }
 
 /// The decks and the program they are built from.
@@ -201,6 +203,9 @@ impl Program for RealBook {
     }
     fn has_aftermath(&self) -> bool {
         self.dfc.has_aftermath()
+    }
+    fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp {
+        &self.tally
     }
     fn siege_subtype(&self) -> u16 {
         self.dfc.siege
@@ -622,6 +627,7 @@ impl RealBook {
             })
         });
         Ok(Self {
+            tally: rows::tally(&rows),
             statics,
             class,
             sagas,
@@ -681,16 +687,7 @@ pub fn load() -> Result<Real, Missing> {
     let book = RealBook::of(&cards).map_err(|e| broken(&e))?;
     let names: Vec<String> = cards.iter().map(|l| l.name.clone()).collect();
     let rows = &book.rows;
-    // Basic land per colour: a basic land whose only mana is that colour.
-    let mut basic = [None::<u16>; 5];
-    for (i, r) in rows.iter().enumerate() {
-        if r.types & types::LAND != 0 && r.supertypes & 1 != 0 && r.abilities.len() == 1 {
-            let c = usize::from(r.abilities[0].adds.first().map_or(u8::MAX, |a| a.0));
-            if c < 5 && basic[c].is_none() {
-                basic[c] = u16::try_from(i + 1).ok();
-            }
-        }
-    }
+    let basic = rows_of::basics(rows);
     // Nonland candidates per colour, (mana value, Oracle id) order.
     // The deck pool stays the proof of concept's (the cross-engine
     // comparison plays these exact decks): cards whose keywords were lowered

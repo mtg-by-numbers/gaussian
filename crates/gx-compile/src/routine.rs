@@ -136,6 +136,10 @@ pub struct Compiled {
     /// the source last existed (CR 608.2h): `follow::source_counters` limits
     /// the trigger rows that may.
     pub reads_source_counters: bool,
+    /// The tallies its conditions compare with a constant, and the largest
+    /// constant of each ([`gx_prog::spell::tally::Clamp`]; the loop
+    /// fingerprint's cap, CR 104.4b, 733.4).
+    pub tally: gx_prog::spell::tally::Clamp,
 }
 
 /// Routine text under construction: lines (one op each, so a line's index

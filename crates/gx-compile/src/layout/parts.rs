@@ -395,6 +395,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
         return Err("engine:event group outside batch trigger".into());
     }
     check_gift_targets(b)?;
+    row.tally = r.tally;
     row.ops = r.ops;
     row.adds = r.adds;
     row.words = r.words;
