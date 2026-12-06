@@ -7,22 +7,20 @@ D24; a decision beats any topic doc), [`docs/glossary.md`](docs/glossary.md) (th
 only words to use). Code that disagrees with the docs is wrong, or the docs change
 first.
 
+Setup, build, test one crate, the pull request steps and the pins are in
+[`CONTRIBUTING.md`](CONTRIBUTING.md); this file holds the rules agents follow and the CI
+internals they operate, and does not repeat it.
+
 Agent skills (orchestration, brief templates and worker contracts, invariants and
 measurements) are indexed in [`docs/agents/README.md`](docs/agents/README.md).
 The mistakes that recur, each with its evidence and rule, are in [`docs/agents/do-not.md`](docs/agents/do-not.md).
 
 ## Before a PR
 
-```sh
-tools/orch/preflight.sh                         # fast working-tree check while working (see --help)
-tools/gate.sh                                   # the pull request set: static, lint, test over the changed crates
-```
-
-Run it before opening a PR; it says that it is the pull request set and that the queue runs
-the rest. The last line is `gate: PASS`, `gate: FAIL <step>`, `gate: SKIP <reason>` or
-`gate: TIMEOUT <what>`. The gate is four groups, each one CI job
-(`.github/workflows/gate.yml`, self-hosted runners, never on fork PRs):
-`tools/gate.sh --group static|lint|test|bench [--shard I/K] [--base SHA] [--pr]`.
+Run `tools/orch/preflight.sh` while working and `tools/gate.sh` before opening a PR: see
+[`CONTRIBUTING.md` section 5](CONTRIBUTING.md#5-pull-request) for the verdict lines, the size caps and what runs where.
+The gate is four groups, each one CI job (`.github/workflows/gate.yml`, self-hosted runners, never
+on fork PRs): `tools/gate.sh --group static|lint|test|bench [--shard I/K] [--base SHA] [--pr]`.
 
 - `static`: the spike checks, every Python test, the generator tests, the reference client's
   checks, shell, python, deny, no-alloc, census-data.
@@ -68,17 +66,14 @@ It also runs the static checks in `tools/static/`; each step prints its tier:
   `tools/static/report.sh` (coverage per crate, cargo-mutants over the changed code,
   advisories), the `report` CI workflow.
 
-A new third-party crate needs a `bans.allow` entry in `deny.toml`; a new workspace
-crate does too.
+A new workspace crate needs a `bans.allow` entry in `deny.toml` too (a third-party crate: [`CONTRIBUTING.md` section 4](CONTRIBUTING.md#4-change)).
 
-Lanes that run in parallel claim their paths in `tools/ci/lanes.toml` (lane name, path globs,
-head-branch globs). The `lanes` step of the pull request check (`tools/ci/lanes.py`) fails a pull
-request that changes a claimed path unless its head branch matches the lane, it carries
-`lane:<name>`, or it carries the override label `lane-override`; the claims are read from the base
-commit, and the labels are read live, so a label added after a failure counts on a re-run of the
-failed job. Add a lane to the file when it starts and drop it when it lands. A new `Program`
-method gets a default body (and a line in `forward_program!`) so lanes do not force edits in every
-implementor.
+Lanes are claimed in `tools/ci/lanes.toml` (lane name, path globs, head-branch globs); the label
+rules are in [`CONTRIBUTING.md` section 4](CONTRIBUTING.md#4-change). The `lanes` step
+(`tools/ci/lanes.py`) reads the claims from the base commit and the labels live, so a label added
+after a failure counts on a re-run of the failed job. Add a lane to the file when it starts and drop
+it when it lands. A new `Program` method gets a default body (and a line in `forward_program!`) so
+lanes do not force edits in every implementor.
 
 New test-card stubs in `gx-view`'s `repl_index::stub` and `trig_index::stub` take ids from their
 CR section's block (`0xFs00..=0xFs7F` for replacement stubs and `0xFs80..=0xFsFF` for triggered
@@ -89,23 +84,19 @@ cross-table collisions, and out-of-range ids.
 
 ### CI and the gate
 
-`tools/toolchain.toml` pins Python, Node and bazelisk by version and sha256. The
-gate's first step (`toolchain-pin`, `tools/toolchain.sh`) fetches them once per box into
-`~/.cache/gaussian/tools` (`GX_TOOLS`), links them from `.bin/`, puts them first on
-`PATH` and checks the versions, so a box's own `python3` or `node` never matters. A
-workflow step that runs a tool script does the same (`eval "$(tools/toolchain.sh env)"`).
-The `web-client` step builds and tests the reference client on that Node; a pass is
-remembered in the tools cache, so it reruns only when the pin, the overlay or Node change.
+The gate's first step (`toolchain-pin`, `tools/toolchain.sh`) fetches the pinned Python, Node and
+bazelisk (`tools/toolchain.toml`, version and sha256) once per box into `~/.cache/gaussian/tools`
+(`GX_TOOLS`), links them from `.bin/`, puts them first on `PATH` and checks the versions. A workflow
+step that runs a tool script does the same (`eval "$(tools/toolchain.sh env)"`). The `web-client`
+step builds and tests the reference client on that Node; a pass is remembered in the tools cache, so
+it reruns only when the pin, the overlay or Node change.
 
-A landing is gated twice, by two statuses. The pull request check, `pr`, runs on a non-draft
-pull request to main from this repository: `static`, `lint` and the tests of the changed crates
-(a diff of the gate's own machinery runs every test). A draft, a stacked pull request and a
-fork run nothing. The batch's check, `gate`, runs all four groups once for the whole batch,
-and every gated bench row (instruction counts only, dealt over the `bench` shards; a batch
-that touches no benchmarked path skips them with the reason printed). A last job,
-`tools/ci/verdict.py`, joins the jobs into the one status: `success` only when every group ran
-and passed; a skipped group is never green. A push to main runs nothing, since main's head is
-the commit the queue just gated. Every 2 hours (and by hand, `gh workflow run gate --ref main`)
+The statuses are in [`CONTRIBUTING.md` section 5](CONTRIBUTING.md#5-pull-request). The batch's check, `gate`, runs every gated bench row (instruction
+counts only, dealt over the `bench` shards; a batch that touches no benchmarked path skips them with
+the reason printed). A diff of the gate's own machinery runs every test on the `pr` check. A last job,
+`tools/ci/verdict.py`, joins the jobs into the one status: `success` only when every group ran and
+passed; a skipped group is never green.
+A push to main runs nothing, since main's head is the commit the queue just gated. Every 2 hours (and by hand, `gh workflow run gate --ref main`)
 `gate.yml` runs full mode on main's head: all four groups, every crate's tests and every gated
 bench row, with no commit status; the run's conclusion is the result (`gh run list --workflow gate
 --event schedule --branch main --limit 1`), and a red one is the orchestrator's first priority. The `report` workflow (four jobs: coverage, mutants, advisories, bench; each
@@ -174,27 +165,18 @@ group ahead has no result). It only reads runs and writes issues: the queue remo
 
 ## Run
 
-```sh
-.bin/bazelisk test //...                        # build and test everything (Bazel 9.3.2, rules_rust 0.75.0, Rust 1.98.0)
-cargo test --workspace                          # same tests through Cargo; data tests skip unless the Oracle release is linked (`GX_ORACLE_DIR` or `.cards/oracle-grammar/`), and fail under `GX_ORACLE_REQUIRE=1`
-cargo clippy --workspace --all-targets -- -D warnings
-python3 tools/spike/check.py                    # every CR id has one home; diagrams; pinned links
-```
+The commands (`bazelisk test`, `cargo test -p <crate>`, clippy, `tools/spike/check.py`) are in
+[`CONTRIBUTING.md` sections 2 and 3](CONTRIBUTING.md#2-build). Agents test the crates they changed, never `--workspace`.
 
-Under Bazel the release is the `@oracle_grammar` repository rule (`tools/build/oracle.bzl`), found
+Under Bazel the card-data release is the `@oracle_grammar` repository rule (`tools/build/oracle.bzl`), found
 through `GX_ORACLE_DIR` (`--repo_env`), else the fetch cache (`GX_CARD_DATA` is a deprecated alias for one release), and checked
 against `crates/gx-front/src/ogram.rs`'s pins at fetch time; a test's cache key holds the data,
-not a path string, and `--test_tag_filters=-card-data` drops the tests that need it.
+not a path string.
 
-`tools/gate.sh` links the pinned bazelisk, Python and Node from `.bin/` (gitignored; see
-"CI and the gate"), and installs `rust-toolchain.toml`'s Rust for the Cargo steps when it is
-missing; it must equal MODULE.bazel's.
-Generated code is never committed: `tools/gen/` turns `docs/hld/layouts/*.toml` and
-`docs/hld/spec/*.toml` into the records and event tables of `gx-state`, `gx-prog` and
-`gx-blob`, through `gx_gen` (`tools/gen/gen.bzl`) under Bazel and each crate's `build.rs`
-under Cargo; sources `include!(env!("GX_GEN_LAYOUTS"))` (and `GX_GEN_EVENTS`).
-Box-local Bazel settings (remote or disk cache, output root) go in `user.bazelrc`
-(gitignored). Pipe long output to a file under `.spike/` and read its tail.
+`tools/gate.sh` installs `rust-toolchain.toml`'s Rust for the Cargo steps when it is missing; it must
+equal MODULE.bazel's (Bazel 9.3.2, rules_rust 0.75.0, Rust 1.98.0). Generated code sources
+`include!(env!("GX_GEN_LAYOUTS"))` (and `GX_GEN_EVENTS`); under Bazel it comes through `gx_gen`
+(`tools/gen/gen.bzl`) into `gx-state`, `gx-prog` and `gx-blob`.
 
 ## Where a change goes
 
@@ -214,30 +196,21 @@ module map in `docs/hld/00-overview.md` first. Each module's doc comment names i
 | sessions; the browser client; reference-engine exporters and harness | `gx-server`, `gx-client`, `gx-oracle` |
 | instruction-count benches; allocation sign-off and pools | `gx-bench`, `gx-alloc` |
 
-Dependencies follow the crate graph; no cycles (D3). A dependency is added to the
-crate's `Cargo.toml` and its `BUILD.bazel` together.
+Dependencies follow the crate graph; no cycles (D3).
 
 ## Rules
 
-- **Core crates** (`gx-state`, `gx-view`, `gx-core`, `gx-prog`) are `#![no_std]` and
-  never link `alloc`; their smoke tests check it.
-- **Allocation is signed off.** Every test binary installs `gx_alloc::install!()`.
-  On an armed thread (`gx_alloc::check::arm()`), an allocation outside an
-  `alloc_scope!(id)` fails the test; an id not in `alloc/signoffs.toml` fails to compile.
-- **No nondeterminism:** no `HashMap`/`HashSet`, no wall clock, no ambient
-  randomness (`clippy.toml`). `#![forbid(unsafe_code)]` everywhere but `gx-alloc`.
+The rules in [`CONTRIBUTING.md` section 3](CONTRIBUTING.md#3-test) (core crates `no_std`, signed-off allocation, no nondeterminism) apply; also:
+
+- **Core crates** never link `alloc`; their smoke tests check it. An `alloc_scope!` id not in
+  `alloc/signoffs.toml` fails to compile. `#![forbid(unsafe_code)]` everywhere but `gx-alloc`.
 - **Third-party crates** only where a crate cannot exist without one; say why in its
   `Cargo.toml`. They reach Bazel through `crate_universe` (`@crates//:<name>`).
 - **Copy nothing** from other engines, the CR or card text (docs/README.md rule 8).
 
 ## Protected paths (operator review; `.github/CODEOWNERS`)
 
-- store layouts: `docs/hld/layouts/`, `crates/gx-state/src/store.rs`
-- event kinds and facets: `crates/gx-state/src/event.rs`, `docs/glossary.md` catalogues
-- IR enums: `crates/gx-ir/src/`
-- `alloc/signoffs.toml`
-- the gate (`.github/`, `tools/gate.sh`), the merge queue's rules (`.mergify.yml`) and the bench (`crates/gx-bench/src/`,
-  `docs/hld/spec/bench-baseline.json`, `tools/bench/regress.py`, `run.py`, `gate-rows.json`)
+The list is in [`CONTRIBUTING.md` section 4](CONTRIBUTING.md#4-change), item 3.
 
 CODEOWNERS names `@mtg-by-numbers/maintainers`, a placeholder: the team must exist
 in the GitHub organisation, with write access, before review is enforced.
