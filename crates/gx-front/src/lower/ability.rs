@@ -638,11 +638,8 @@ pub(super) fn limits(l: Option<&Value>) -> Result<Limits, Refusal> {
         return r;
     }
     let any_player = super::activators::any_player(l)?;
-    if !(null(l.get("condition"))
-        && null(l.get("keyword"))
-        && empty(l.get("modifiers"))
-        && is_false(l.get("once")))
-    {
+    let once = super::activators::once(l)?;
+    if !(null(l.get("condition")) && null(l.get("keyword")) && empty(l.get("modifiers"))) {
         return Err(shape("activation limits"));
     }
     Ok(Limits {
@@ -651,6 +648,7 @@ pub(super) fn limits(l: Option<&Value>) -> Result<Limits, Refusal> {
         once_each_turn: matches!(l.get("once_each_turn"), Some(Value::Bool(true))),
         cond: None,
         any_player,
+        once,
     })
 }
 

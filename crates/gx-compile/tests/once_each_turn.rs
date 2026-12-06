@@ -52,6 +52,7 @@ fn once_each_turn_ability_compiles_with_leg() {
                 sorcery: false,
                 once_each_turn: true,
                 cond: None,
+                ..Limits::default()
             },
             body: gain_life_body(),
         }],
@@ -78,6 +79,7 @@ fn once_each_turn_sorcery_ability_keeps_sorcery() {
                 sorcery: true,
                 once_each_turn: true,
                 cond: None,
+                ..Limits::default()
             },
             body: gain_life_body(),
         }],
@@ -105,6 +107,7 @@ fn once_each_turn_mana_ability_gets_leg() {
                 sorcery: false,
                 once_each_turn: true,
                 cond: None,
+                ..Limits::default()
             },
             body: Body {
                 targets: Vec::new(),
@@ -136,6 +139,7 @@ fn once_each_turn_appends_after_cost_legs() {
                 sorcery: false,
                 once_each_turn: true,
                 cond: None,
+                ..Limits::default()
             },
             body: gain_life_body(),
         }],

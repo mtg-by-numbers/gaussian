@@ -1,0 +1,40 @@
+# "Activate only once" (CR 602.5b): after the ability is activated, it is not
+# offered again, this turn or on any later turn, while the same object stays
+# on the battlefield; a second permanent with the same ability has its own use.
+scenario an-only-once-ability-is-not-offered-again-on-a-later-turn
+cites 602.5b
+source cr-rule 602.5b
+seats 2
+format duel
+tag activate restriction
+def "Brass Idol" artifact activated {0} "GAIN_LIFE ctx.controller, #1; RET" once-ever
+
+[setup]
+card p1 battlefield "Brass Idol" as @idol
+card p1 battlefield "Brass Idol" as @twin
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @idol 0
+offered activate @twin 0
+
+[actions]
+p1 activate @idol ability 0
+p1 pass
+p2 pass
+
+[expect]
+life p1 21
+not-offered activate @idol 0
+offered activate @twin 0
+
+[actions]
+p2 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+not-offered activate @idol 0
+offered activate @twin 0

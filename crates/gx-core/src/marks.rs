@@ -134,6 +134,10 @@ pub mod link {
     /// Staged with the entering move. An object-lifetime mark. Rules sub-orch
     /// run 33's.
     pub const ALT_HASTE: u16 = 0x7F5D;
+    /// Id on a permanent holding the routine id of an activated ability it has
+    /// activated, "activate only once" (CR 602.5b): an object-lifetime mark, so
+    /// CR 400.7 ends it with the object (`control::activate::costs::loyalty`).
+    pub const ACT_ONCE: u16 = 0x7F65;
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
@@ -158,6 +162,7 @@ pub mod link {
         (FORETOLD, "FORETOLD"),
         (PLOTTED, "PLOTTED"),
         (ALT_HASTE, "ALT_HASTE"),
+        (ACT_ONCE, "ACT_ONCE"),
         (LOYALTY, "LOYALTY"),
     ];
 
