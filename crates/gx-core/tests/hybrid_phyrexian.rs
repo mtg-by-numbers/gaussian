@@ -410,10 +410,8 @@ fn two_colour_hybrid_pays_with_either_colour() {
         if should_cast {
             let choose = w.take(main1, cast_act);
             assert_eq!(choose.kind, DecisionKind::Choose);
-            assert_eq!(
-                w.legal(&choose),
-                &[code(class::CHOOSE, 0), code(class::CHOOSE, 1)]
-            );
+            // Only the colour the land pays is announced (CR 601.2b, 601.2h).
+            assert_eq!(w.legal(&choose), &[code(class::CHOOSE, opt)]);
             let on_stack = w.take(choose, code(class::CHOOSE, opt));
             assert_eq!(w.g.slots[usize::from(card.slot)].zone, zone::stack(4));
             w.resolve_stack(on_stack);

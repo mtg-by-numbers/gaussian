@@ -24,7 +24,7 @@ const SAMPLE_CAP: usize = 1_000;
 
 /// Pinned wiring gaps in [`RealBook`] (sorted). This list may only shrink;
 /// fixing a gap is `crates/gx-bench/src` work.
-const KNOWN_GAPS: &[&str] = &["face_down_cast", "flex_pips"];
+const KNOWN_GAPS: &[&str] = &["face_down_cast"];
 
 /// A casting record with its table-relative subtype id reduced to "names a
 /// subtype" (0 or 1). Two compilations number a program's subtypes from their

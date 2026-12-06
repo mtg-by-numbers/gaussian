@@ -104,6 +104,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     f: FrameRef,
     seat: u8,
     o: ObjRef,
+    spell: &Spell<'_>,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
     let Some(idx) = pending(cx, f, o) else {
@@ -114,10 +115,16 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return Ok(());
     };
     let committed_life = i32::from(cx.read(f.at as usize + LIFE_AT, 2) as u16);
+    let mut judge = Judge::of(cx, f, seat, o, spell, idx)?;
     for opt in 0..pip.options() {
         // CR 118.3, 107.4f, 119.8: cannot pay 2 more life with fewer than 2
         // remaining life, or while the seat can't lose life.
         if pip.is_life(opt) && !can_pay_life(cx, seat, committed_life + 2) {
+            continue;
+        }
+        // CR 601.2b, 601.2h: a symbol is announced the way some completion of
+        // the cast pays; an option none does would be rolled back at payment.
+        if !judge.allows(opt) {
             continue;
         }
         if !sink.push(code(class::CHOOSE, u32::from(opt))) {
@@ -236,6 +243,8 @@ struct PayCx<'a> {
     cells: &'a mana::Supply,
     gen_only: u8,
     additional: &'a Pips,
+    /// Further additional costs (kicker, modes, chosen), empty at a listing.
+    more: &'a [Pips],
     inc: &'a Pips,
     red: &'a Pips,
     admit: u128,
@@ -248,7 +257,12 @@ impl PayCx<'_> {
     fn search(&self, base: &Pips, rest: &[FlexPip], life: i32) -> bool {
         let Some((&pip, tail)) = rest.split_first() else {
             let red = if reductions_off() { &[0; 8] } else { self.red };
-            let mut t = cost::total(base, &[*self.additional], self.inc, red);
+            let mut adds = [*self.additional; 4];
+            for (a, m) in adds.iter_mut().skip(1).zip(self.more) {
+                *a = *m;
+            }
+            let n = 1 + self.more.len().min(3);
+            let mut t = cost::total(base, adds.get(..n).unwrap_or(&adds), self.inc, red);
             if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
                 *g = g.saturating_sub(self.gen_only);
             }
@@ -266,6 +280,105 @@ impl PayCx<'_> {
             }
         }
         false
+    }
+}
+
+/// The payability read for one pending flex pip at the `Cast` frame's
+/// announcement (CR 601.2b, 601.2h): the spell's cost with the symbols already
+/// announced, so that an option is offered only while some assignment of the
+/// symbols after it, with the rest of the cost, pays. `None` supply (free
+/// casts never announce) offers every option.
+struct Judge<'p> {
+    cells: mana::Supply,
+    gen_only: u8,
+    admit: u128,
+    base: Pips,
+    more: [Pips; 4],
+    inc: Pips,
+    red: Pips,
+    life: i32,
+    rest: &'p [FlexPip],
+    pip: FlexPip,
+    on: bool,
+}
+
+impl<'p> Judge<'p> {
+    fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, 'p, J, L, G, C>,
+        f: FrameRef,
+        seat: u8,
+        o: ObjRef,
+        spell: &Spell<'_>,
+        idx: usize,
+    ) -> Result<Judge<'p>, StepError> {
+        let at = f.at as usize;
+        let prog = cx.env.derive.prog;
+        let flex = slice(cx.g, prog, o.slot);
+        let cap = flex.len().min(MAX_FLEX);
+        let (Some(&pip), Some(rest)) = (flex.get(idx), flex.get(idx + 1..cap)) else {
+            return Err(StepError::OutOfRange);
+        };
+        let mut cells = super::super::activate::try_potential(cx, seat)?;
+        let admit = super::super::admit::admit(cx, f)?;
+        let gen_only = super::convoke::frame_units(cx, f, seat, admit, &mut cells)?;
+        let (inc, red) = super::costmods::at_total(cx, o)?;
+        let mut base = super::origin::base(cx, f, o, spell);
+        // The reductions engine point breaks payment, not this filter.
+        let on = base.is_some()
+            && !reductions_off()
+            && !gx_state::mutant::on("cast-flex-option-unfiltered");
+        let mut b = base.take().unwrap_or([0; 8]);
+        // The symbols announced so far, as stage `TOTAL` applies them.
+        let choices = cx.read(at + CHOICES_AT, 2) as u16;
+        let mut paid = 0u16;
+        for (i, &p) in flex.iter().take(idx).enumerate() {
+            p.apply(((choices >> (2 * i)) & 3) as u8, &mut b, &mut paid);
+        }
+        let fl = cx.read(at + FLAGS, 1) as u8;
+        super::flash_for::add(cx.g, prog, o.slot, fl, &mut b);
+        let tax = super::announce::command_tax(cx, f, o);
+        let x = cx.read(at + super::X_AT, 2) as u8;
+        if let Some(g) = b.get_mut(gx_prog::spell::GENERIC) {
+            *g = g.saturating_add(tax).saturating_add(x);
+        }
+        let addl = cx.read(at + super::ADDL_AT, 2) as u16;
+        let kick_sum = super::kick::sum(cx.g, prog, o.slot, addl);
+        let chosen = super::required_cost::pips(cx.g, prog, o.slot, addl);
+        let more = super::modes::surcharge(cx.g, prog, spell, o).unwrap_or([0; 8]);
+        let have = seat_life(cx.g, seat);
+        let life = spare_life(cx, seat, have) - i32::from(paid);
+        Ok(Self {
+            cells,
+            gen_only,
+            admit,
+            base: b,
+            more: [spell.additional, kick_sum, more, chosen],
+            inc,
+            red,
+            life,
+            rest,
+            pip,
+            on,
+        })
+    }
+
+    fn allows(&mut self, opt: u8) -> bool {
+        if !self.on {
+            return true;
+        }
+        let mut next = self.base;
+        let mut paid = 0u16;
+        self.pip.apply(opt, &mut next, &mut paid);
+        let pay = PayCx {
+            cells: &self.cells,
+            gen_only: self.gen_only,
+            additional: &[0; 8],
+            inc: &self.inc,
+            red: &self.red,
+            admit: self.admit,
+            more: &self.more,
+        };
+        pay.search(&next, self.rest, self.life - i32::from(paid))
     }
 }
 
@@ -328,6 +441,7 @@ pub(super) fn listing_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         cells: supply,
         gen_only,
         additional: &spell.additional,
+        more: &[],
         inc,
         red,
         admit,

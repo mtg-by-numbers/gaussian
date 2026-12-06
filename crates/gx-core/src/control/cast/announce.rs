@@ -176,7 +176,7 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
                 xs = Some(x::allowed(cx, &spell, (o.slot, seat, 0), hi)?);
                 (0, u32::from(hi))
             }
-            None => return flex::list(cx, f, seat, o, sink),
+            None => return flex::list(cx, f, seat, o, &spell, sink),
         }
     };
     for v in lo..=hi.min(lo + crate::legal::LIST as u32) {
