@@ -284,3 +284,28 @@ fn root_visits_sum_to_the_scored_simulations() {
         assert!(o.nodes >= 2, "root {i}: the tree did not grow: {o:?}");
     }
 }
+
+/// (R0) `root_q` is the root edge's `Tree::q` for each candidate, the
+/// searching seat's value, and the choice is still the most-visited edge.
+#[test]
+fn root_q_is_the_root_edges_q() {
+    let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = roots::build() else {
+        return;
+    };
+    let cfg = Config {
+        sims: 64,
+        ..Config::DEFAULT
+    };
+    let mut s = Searcher::new(fx.program());
+    for (i, r) in fx.all().enumerate() {
+        let o = outcome(&mut s, r, fx.program(), SEED, &cfg);
+        let t = s.tree();
+        for k in 0..usize::from(o.root_n) {
+            let e = t.edges_of(0).find(|&e| t.edge(e).key == o.root_keys[k]);
+            let q = e.map_or(0, |e| i64::try_from(t.q(0, e)).expect("a Q16 value"));
+            assert_eq!(o.root_q[k], q, "root {i} ({}) candidate {k}", r.label);
+        }
+        assert!(o.root_q[usize::from(o.root_n)..].iter().all(|&q| q == 0));
+    }
+}

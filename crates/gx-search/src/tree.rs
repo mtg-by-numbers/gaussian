@@ -227,6 +227,11 @@ pub struct Outcome {
     pub root_keys: [EdgeKey; MAX_CANDIDATES],
     /// Their visits.
     pub root_visits: [u32; MAX_CANDIDATES],
+    /// Their values for the searching seat in Q16 of the pot, as
+    /// [`node::Tree::q`] reads the root edge (the root's own mean for an edge
+    /// not yet visited; 0 for a candidate with no edge). Report-only (regret
+    /// R0): the choice is still the most-visited edge.
+    pub root_q: [i64; MAX_CANDIDATES],
     /// The root's value sum.
     pub root_value: [i64; SEATS],
 }
@@ -282,6 +287,7 @@ impl Default for Outcome {
             root_n: 0,
             root_keys: [EdgeKey(0); MAX_CANDIDATES],
             root_visits: [0; MAX_CANDIDATES],
+            root_q: [0; MAX_CANDIDATES],
             root_value: [0; SEATS],
         }
     }

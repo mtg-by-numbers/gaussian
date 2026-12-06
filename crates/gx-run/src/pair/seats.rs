@@ -209,6 +209,9 @@ pub(super) fn execute(
     if let Some(cost) = search_arm::report() {
         println!("{cost}");
     }
+    if a.qgap {
+        println!("{}", search_arm::qgap::report());
+    }
     if names.iter().all(|n| *n == names[0]) {
         self_check(&games, a, &names[0], &arms)?;
     }

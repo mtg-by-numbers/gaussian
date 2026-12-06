@@ -374,6 +374,17 @@ impl Tree {
         }
     }
 
+    /// [`Tree::q`] of node `i`'s edge keyed `key` in Q16 (saturated to
+    /// `i64`), or 0 when the node has no such edge: `Outcome::root_q`.
+    pub fn q_of(&self, i: u32, key: EdgeKey) -> i64 {
+        self.edges_of(i)
+            .find(|&e| self.edges[e as usize].key == key)
+            .map_or(0, |e| {
+                let q = self.q(i, e);
+                i64::try_from(q).unwrap_or(if q < 0 { i64::MIN } else { i64::MAX })
+            })
+    }
+
     /// Edge `e`'s PUCT score at node `i`, with `a` edges available and the
     /// available edges' values spanning `lo..=hi`: the value is rescaled to
     /// that span (`0..=ONE`) before the exploration term is added.

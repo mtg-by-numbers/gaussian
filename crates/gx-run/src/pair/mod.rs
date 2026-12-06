@@ -72,7 +72,7 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
             [--cap N] [--out PATH] [--lists DIR] [--standins true] [SETTINGS]
        pair --self-check NAME --seeds A..B --commit SHA
             [--cap N] [--out PATH] [--lists DIR]
-       each form also takes [--defaults K=V;...]
+       each form also takes [--defaults K=V;...] [--report qgap]
 
   --candidate NAME  the arm the scores are about
   --field NAME      the arm in the other three seats
@@ -89,6 +89,8 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
   --self-check NAME run NAME against itself and check the pairing
   --defaults K=V;.. keys every search arm reads before its own [K=V;...] block
                     (runs/README.md, \"Search seat roles and layers\")
+  --report qgap     after the cost row, each tree arm's root Q-gap (best minus
+                    chosen), chosen visit share and Q span (report only)
 
 SETTINGS of the sequential read (report only; with --seats each arm's, the run
 stopping once every arm has a verdict), each as its flag or as its key in the
@@ -122,6 +124,8 @@ struct Args {
     rule: Option<seq::rule::Source>,
     /// `--seats W,X,Y,Z`: the four arms of a four-arm run, in listed order.
     seats: Option<[String; N]>,
+    /// `--report qgap`: print each tree arm's root Q-gap histograms.
+    qgap: bool,
 }
 
 impl Args {
@@ -196,6 +200,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
     let mut standins = false;
     let mut seats = None;
     let mut defaults = None;
+    let mut qgap = false;
     let mut settings = seq::rule::Given::default();
     let mut i = 0;
     while i < args.len() {
@@ -218,6 +223,10 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--lists" => lists = Some(PathBuf::from(value)),
             "--self-check" => self_check = Some(value.clone()),
             "--seats" => seats = Some(parse_seats(value)?),
+            "--report" => match value.as_str() {
+                "qgap" => qgap = true,
+                _ => return Err(format!("--report {value}: qgap is the one report")),
+            },
             "--standins" => {
                 standins = match value.as_str() {
                     "true" => true,
@@ -275,6 +284,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
         },
         rule: read.source,
         seats,
+        qgap,
     })
 }
 
@@ -476,6 +486,9 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String>
     println!("{}", detail(win_share, seq));
     if let Some(cost) = search_arm::report() {
         println!("{cost}");
+    }
+    if a.qgap {
+        println!("{}", search_arm::qgap::report());
     }
     if a.self_check.is_some() {
         self_check(&rows, a, win_share, place)?;

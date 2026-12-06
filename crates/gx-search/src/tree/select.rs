@@ -435,6 +435,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 .find(|&e| self.tree.edge(e).key == c.key)
                 .map_or(0, |e| self.tree.edge(e).n);
             out.root_visits[i] = n;
+            out.root_q[i] = self.tree.q_of(r0, c.key);
             if best.is_none_or(|(b, _)| n > b) {
                 best = Some((n, i));
             }
