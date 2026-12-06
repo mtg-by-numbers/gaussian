@@ -261,6 +261,14 @@ tapped state: a tapped permanent loses the abilities whose cost has `{T}`
 decodes only those that remain; `ready` then decides each of them (timing,
 targets, costs, mana). No byte is added to the ledger.
 
+**Granted activated abilities** (CR 113.10a, 602.2) join the same sets: a
+permanent's ability index `i` is its face's printed ability `i` below the
+face's count, and granted ability `i - own` past it (`act_sets::ability_at`,
+`activate::ability_of`); the activation routine is the granting card's
+(`ability_by_routine`), and the permanent's controller activates it. A
+permanent that lost all abilities keeps the grants applied after the loss
+(06 "Granted abilities").
+
 **Abilities that work from a hand** (CR 113.6b, 702.29a) are not in these sets:
 a card in a hand is no activator, and the sets are of battlefield permanents.
 The program names them instead: `Program::has_hand_abilities` is one bool per
@@ -1303,8 +1311,18 @@ codes, with a count per segment, and is read in their place:
   payability answer. It reuses the target answer too when every target of the spell
   is a player chosen by a filter that reads neither X nor another target (CR
   601.2c): no candidate then depends on the slot cast from
-  (`candidates::feasible_again`). Any spell with an object target, a mode or a
-  division scans again, because an object candidate can be the slot itself.
+  (`candidates::seats_only`). Any spell with an object target, a mode or a
+  division scans again, because an object candidate can be the slot itself. The
+  copy answers before the program read: a refused card at once, and a card the
+  listing has found to target players only (`Listing::seats_only`) with no read
+  at all (`list_help::copy_again`).
+- **A program with no casting records.** The casting-record tests (a turn bound,
+  a flash-for surcharge, a required cost, the alternative-cost fallback) are
+  compiled out of the listing for such a program: the listing is chosen once
+  per call by the program's `has_casting` fact (`list_help::list_other`), and
+  its per-card test (`cast::castable`) takes a `CASTING` parameter, so a program
+  with records lists through its own copy that reads them. Either answers the
+  same.
 
 ```mermaid
 stateDiagram-v2

@@ -1,0 +1,95 @@
+//! `gx-compile::routine::counters_on`: the number of counters of a kind on
+//! one object (`Expr::CountersOn`, CR 122.1), and doubling them (CR 701.10e).
+//!
+//! | IR | Ops | CR |
+//! |---|---|---|
+//! | `AddCounters { on: One(o), counter: k, count: CountersOn(Some(k), o) }` | `COUNT_COUNTERS d, o, #k`, `ADD_COUNTERS o, #k, d`: as many again, counted as it resolves; an object that left has none and gets none | 701.10e |
+//! | `CountersOn(Some(k), Target(i))`, the body's lone target, read before any op that can move an object | `COUNT_COUNTERS d, ri, #k` | 122.1, 608.2b |
+//! | `CountersOn(Some(PlusOne), Source)` in a trigger | `ctx.event_n`, as `SubjectCountersLki(PlusOne)`: only the source's own leaves-the-battlefield row compiles it (`routine::counters_lki`) | 603.10a, 608.2h |
+//!
+//! `COUNT_COUNTERS` reads only a live object, and last-known information keeps
+//! no count (CR 608.2h), so every other read (the source, which may leave
+//! before its ability resolves; a target after a move) refuses
+//! `engine:counters as it last existed`, and a count of every kind refuses
+//! `engine:count of every counter kind`: never a wrong number.
+
+use super::{Compiled, Refusal, Text, counter, counter_test, each_obj, guards};
+use gx_ir::arith::Expr;
+use gx_ir::effect::Counter;
+use gx_ir::filter::{ObjRef, ObjSet};
+use gx_ir::value::Value;
+
+/// The refusal of a read last-known information would have to answer.
+const LKI: &str = "engine:counters as it last existed";
+
+/// `AddCounters`: a doubling of one kind on one object (CR 701.10e), else
+/// [`counter::add_counters`].
+pub(super) fn add_counters(
+    on: &ObjSet,
+    k: Counter,
+    count: &Value,
+    alone: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let ObjSet::One(o) = on else {
+        return counter::add_counters(on, k, count, alone, c, t);
+    };
+    let Value::Expr(e) = count else {
+        return counter::add_counters(on, k, count, alone, c, t);
+    };
+    if **e != Expr::CountersOn(Some(k), *o) {
+        return counter::add_counters(on, k, count, alone, c, t);
+    }
+    let id = counter::of(k)?;
+    let src = guards::resolve_obj(*o, t)?;
+    let d = t.reg()?;
+    t.lines.push(format!("COUNT_COUNTERS r{d}, {src}, #{id}"));
+    // Mutant: one counter more, not as many again.
+    let n = if crate::toggle::on("counters-doubled-by-one") {
+        "#1".to_string()
+    } else {
+        format!("r{d}")
+    };
+    each_obj(on, alone, false, t, c, |x| {
+        format!("ADD_COUNTERS {x}, #{id}, {n}")
+    })
+}
+
+/// `Expr::CountersOn(k, o)` as an operand.
+pub(super) fn read(
+    k: Option<Counter>,
+    o: ObjRef,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    let Some(k) = k else {
+        return Err("engine:count of every counter kind".into());
+    };
+    match o {
+        // CR 608.2b: a lone target that is illegal stops the whole body, so
+        // a legal one is on the battlefield until an op moves it.
+        ObjRef::Target(i)
+            if t.targets.len() == 1 && !t.lines.iter().any(|l| counter_test::moves(l)) =>
+        {
+            // Mutant: the other kind of the `±1/±1` pair is counted.
+            let k = match k {
+                Counter::PlusOne if crate::toggle::on("counters-on-reads-other-kind") => {
+                    Counter::MinusOne
+                }
+                k => k,
+            };
+            let id = counter::of(k)?;
+            let d = t.reg()?;
+            t.lines.push(format!("COUNT_COUNTERS r{d}, r{i}, #{id}"));
+            Ok(format!("r{d}"))
+        }
+        // CR 603.10a: the +1/+1 counters the source had as its own leave
+        // occurred, carried in the pending row's amount.
+        ObjRef::Source if k == Counter::PlusOne && t.trigger => {
+            c.reads_counters_lki = true;
+            Ok("ctx.event_n".into())
+        }
+        _ => Err(LKI.into()),
+    }
+}

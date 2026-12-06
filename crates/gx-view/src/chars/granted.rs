@@ -343,6 +343,21 @@ fn unchanged(
     }
 }
 
+/// The routines of the committed chain at `head` holding `count`, in walk
+/// order: granted triggers and granted activated abilities alike, told
+/// apart by the routine window the program serves them from.
+pub(crate) fn routines(spill: &[u8], head: u16, count: u8) -> impl Iterator<Item = u16> + '_ {
+    Chain {
+        b: spill,
+        cur: usize::from(head),
+        next: 0,
+        left: usize::from(count),
+        i: 0,
+        k: 0,
+        hw: usize::from(high_water(spill)),
+    }
+}
+
 /// One slot's committed chain, read a routine at a time.
 struct Chain<'a> {
     /// The `chars_spill` region.

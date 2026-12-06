@@ -27,7 +27,7 @@ pub(crate) fn in_filter(f: &Filter) -> bool {
 }
 
 /// Whether the op a routine line names can move an object between zones.
-fn moves(line: &str) -> bool {
+pub(super) fn moves(line: &str) -> bool {
     let name = line.split_whitespace().next().unwrap_or("");
     Opcode::from_name(name).is_some_and(|op| op.info().emits & K::ZoneMove.mask() != 0)
 }

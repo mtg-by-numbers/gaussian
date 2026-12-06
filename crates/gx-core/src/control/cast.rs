@@ -30,7 +30,7 @@
 
 use core::mem::offset_of;
 
-use gx_prog::spell::{Pips, Spell, Timing};
+use gx_prog::spell::{Pips, Spell};
 use gx_state::event::emit::close_mark_logged;
 use gx_state::event::{EmitStore, Event, EventKind as K, stack_word};
 use gx_state::journal::{FullLog, Journal, MarkHandle};
@@ -188,13 +188,40 @@ pub fn castable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     slot: u16,
 ) -> Result<bool, StepError> {
+    if cx.env.has_casting {
+        castable_with::<_, _, _, _, true>(cx, seat, slot)
+    } else {
+        castable_with::<_, _, _, _, false>(cx, seat, slot)
+    }
+}
+
+/// [`castable`] for a program with casting records (`CASTING`) or none.
+fn castable_with<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const CASTING: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+) -> Result<bool, StepError> {
     // 601.2f, 118.7: a program with cost modifiers has its own listing.
     let prog = cx.env.derive.prog;
     match (prog.has_cost_mods(), cx.env.flex_pips) {
-        (false, false) => castable_in(cx, seat, slot, 0, &mut Listing::<false, false>::new()),
-        (true, false) => castable_in(cx, seat, slot, 0, &mut Listing::<true, false>::new()),
-        (false, true) => castable_in(cx, seat, slot, 0, &mut Listing::<false, true>::new()),
-        (true, true) => castable_in(cx, seat, slot, 0, &mut Listing::<true, true>::new()),
+        (false, false) => {
+            castable_in::<_, _, _, _, false, false, CASTING>(cx, seat, slot, 0, &mut Listing::new())
+        }
+        (true, false) => {
+            castable_in::<_, _, _, _, true, false, CASTING>(cx, seat, slot, 0, &mut Listing::new())
+        }
+        (false, true) => {
+            castable_in::<_, _, _, _, false, true, CASTING>(cx, seat, slot, 0, &mut Listing::new())
+        }
+        (true, true) => {
+            castable_in::<_, _, _, _, true, true, CASTING>(cx, seat, slot, 0, &mut Listing::new())
+        }
     }
 }
 
@@ -210,6 +237,7 @@ struct Listing<const MODS: bool, const FLEX: bool> {
     /// Full potential when flexible/multi sources or `supply()` need it.
     full: Option<mana::Supply>,
     paid: Option<(u16, u8, bool)>,
+    seats_only: Option<(u16, u8)>, // a card and face whose targets are players only
     /// The battlefield's cost modifiers for the seat, once a card needs them.
     active: Option<costmods::Active>,
     /// The cells-only walk was tried before any target search, to pay first (`list_help`).
@@ -226,6 +254,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             cells: None,
             full: None,
             paid: None,
+            seats_only: None,
             active: None,
             tried: false,
             window: None,
@@ -288,6 +317,7 @@ fn castable_in<
     C: ChanceSource,
     const MODS: bool,
     const FLEX: bool,
+    const CASTING: bool,
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -296,136 +326,12 @@ fn castable_in<
     memo: &mut Listing<MODS, FLEX>,
 ) -> Result<bool, StepError> {
     let (card, in_hand, _) = faces::read_card(cx.g, seat, slot);
-    origin::alt_cast::listed(cx, seat, slot, (card, in_hand), face, memo)
+    castable_card::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, slot, (card, in_hand), face, memo)
 }
 
 /// Card types that are never cast (02 type bits): conspiracy, land, phenomenon,
 /// plane, scheme, vanguard (CR 305.9, 311.2, 312.2, 313.2, 314.2, 315.3).
 pub(crate) const UNCASTABLE: u16 = 1 << 2 | 1 << 8 | 1 << 9 | 1 << 10 | 1 << 12 | 1 << 14;
-
-/// [`castable_in`] for a card already read: `at` is its card id and whether
-/// its seat may cast it from where it is (a hand, or an adventure in exile,
-/// CR 716.3d), so a listing reads the slot once per card.
-#[inline(always)]
-fn castable_card<
-    J: Journal,
-    L: FullLog + ?Sized,
-    G: GameStore,
-    C: ChanceSource,
-    const MODS: bool,
-    const FLEX: bool,
->(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    slot: u16,
-    at: (u16, bool),
-    face: u8,
-    memo: &mut Listing<MODS, FLEX>,
-) -> Result<bool, StepError> {
-    let prog = cx.env.derive.prog;
-    let (card, in_hand) = at;
-    // 903.8: a commander its owner may cast from the command zone.
-    let command = !in_hand && super::commander::from_command(cx.g, seat, slot);
-    let read = prog.spell(card, face); // read in place; the pricing path copies it
-    let Some(spell) = read.as_ref().filter(|_| in_hand || command) else {
-        return Ok(false);
-    };
-    let swapped = fused_cost::listing(prog, card, face, spell);
-    let spell = swapped.as_ref().unwrap_or(spell);
-    // The printed checks and locked total depend only on (card, face) and the
-    // board (fixed within a listing), so a second copy in hand reuses the
-    // previous answer and re-checks only targets its own slot can change.
-    if !command
-        && let Some((c, f, ok)) = memo.paid
-        && (c, f) == (card, face)
-    {
-        return Ok(ok && candidates::feasible_again(cx, spell, slot, seat)?);
-    }
-    // CR 601.3, 117.1a: a face's turn bound refuses the cast until the seat's
-    // own turns begun reach it. The `has_casting` flag pays for the record read,
-    // after the timing test when that is exact (`turn_bound::late`).
-    let late = cx.env.has_casting && turn_bound::late(cx);
-    if cx.env.has_casting && !late && turn_bound::refuses(cx, memo, seat, (card, face))? {
-        return Ok(false);
-    }
-    // 307.5, 117.1a, 702.8a: sorcery timing unless flash on printed face.
-    // 305.9, 311.2..315.3, 118.6, 205.4e: no-cost, uncastable, or legendary spell without a legend.
-    let printed = prog.face(card, face);
-    if printed.no_cost {
-        return Ok(false);
-    }
-    if printed.types & UNCASTABLE != 0 {
-        return Ok(false);
-    }
-    if !legend::legendary_allowed(cx, seat, printed.types, printed.supertypes)? {
-        return Ok(false);
-    }
-    // CR 601.3c: a card's own flash-for permission prices its surcharge in.
-    let mut ff = None;
-    if spell.timing == Timing::Sorcery
-        && printed.keywords & gx_view::chars::kw::FLASH == 0
-        && !memo.sorcery_ok(cx, seat, (card, face))?
-        && !flash_for::listed(cx, (card, face), spell, &mut ff)
-    {
-        return Ok(false);
-    }
-    let spell = ff.as_ref().unwrap_or(spell);
-    if late && turn_bound::refuses(cx, memo, seat, (card, face))? {
-        return Ok(false);
-    }
-    // CR 601.2b, 118.3, 118.8: a required cost nothing can pay is no cast.
-    let mut own = None;
-    if cx.env.has_casting && !required_cost::listed(cx, (seat, slot, face), spell, &mut own)? {
-        return Ok(false);
-    }
-    let spell = own.as_ref().unwrap_or(spell);
-    if !MODS && !FLEX && !command && list_help::cells_first(cx, memo, seat, spell.x) {
-        return list_help::pay_first(cx, memo, seat, (slot, card, face), spell);
-    }
-    // CR 700.2a: a modal spell whose every target is not to be had may still
-    // have a mode whose targets are.
-    let mut spell = *spell;
-    if !candidates::feasible_priced(cx, &mut spell, slot, seat)? {
-        return Ok(false);
-    }
-    // 601.2f, 118.7: with cost modifiers the total is the battlefield's.
-    if MODS {
-        return costmods::pays(
-            cx,
-            memo,
-            seat,
-            (slot, card, face),
-            &spell,
-            costmods::PayOpt {
-                command,
-                face_down: None,
-                printed_cost: true,
-            },
-        );
-    }
-    // The pool and the mana abilities it could still activate (601.2g).
-    // By reference: the supply is read in place, never copied per card.
-    if !memo.has_pot() {
-        memo.fill_pot(cx, seat)?;
-    }
-    let red = origin::listed_reduction(cx, seat, slot, (card, face))?;
-    if FLEX
-        && let Some(ok) =
-            flex::listing_plain(cx, memo, seat, (slot, card, face), &spell, &red, command)
-    {
-        return Ok(ok);
-    }
-    // 903.8: a commander cast from the command zone pays its tax, so its
-    // answer is its own and is never shared with a copy in hand.
-    if command {
-        // One flag-gated admission mask read (0 with no restricted mana, #791).
-        let admit = super::admit::listing_spell(cx, (card, face), None);
-        let tax = super::commander::tax(cx.g, slot);
-        let t = total::with_generic(locked_total(&spell, &red), tax);
-        return convoke::pays(cx, seat, (card, face), memo.supply(), &t, admit);
-    }
-    list_help::pays_plain(cx, memo, seat, (card, face), &spell, &red)
-}
 
 fn obj<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -606,7 +512,7 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             origin::designate_alt(cx, o)?;
         }
         // `cause` is the zone the spell was cast from (03 `CastCommitted`).
-        let from = cx.read(at + FROM, 1) as u8;
+        let from = origin::rebound::note(cx, at, o)?;
         let ev = Event::new(K::CastCommitted, 0)
             .with_a(o.to_u32())
             .with_cause(from);
@@ -744,5 +650,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 use super::pay;
 pub use super::pay::ABANDON;
 mod asked;
+mod castable;
 use asked::ask;
 pub use asked::{Asked, asked, asked_admit};
+use castable::castable_card;

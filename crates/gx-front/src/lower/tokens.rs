@@ -2,7 +2,8 @@
 //! `gx-ir::tokens` (CR 111, 701.7), and the token census that ranks what
 //! the next step would unlock.
 //!
-//! Lowered: one `Defined` recipe named by its subtypes (CR 111.4), with
+//! Lowered: one `Defined` recipe named by its subtypes or by the name the
+//! effect gives it (CR 111.4), with
 //! types, supertypes, subtypes, colours, fixed power and toughness and
 //! abilities that lower as a card's do ([`super::ability::ability`]: no
 //! second lowering), a count the engine reads (a constant, X or a count of
@@ -31,12 +32,13 @@ use gx_ir::value::Value as Num;
 use std::collections::BTreeMap;
 
 /// The parser kinds this module has a case for (joined to `LOWERED`).
-pub const KINDS: [&str; 7] = [
+pub const KINDS: [&str; 8] = [
     "Operation::CreateTokens",
     "Operation::FightEach",
     "ObjectSet::Created",
     "TokenRecipe::Defined",
     "TokenName::FromSubtypes",
+    "TokenName::Explicit",
     "TokenWords::CreatingEffect",
     "TokenWords::Rules",
 ];
@@ -74,14 +76,17 @@ fn pt(v: &Value) -> Result<Option<(i16, i16)>, Refusal> {
 
 /// One `Defined` recipe as a face.
 fn face(d: &Value) -> Result<TokenFace, Refusal> {
-    match d.get("name") {
-        Some(Value::Str(s)) if s == "FromSubtypes" => {}
-        Some(Value::Obj(m)) => {
-            let k = m.first().map_or("?", |(k, _)| k.as_str());
-            return Err(format!("TokenName::{k}"));
-        }
+    // CR 111.4: a token the effect names keeps that name.
+    let name = match d.get("name") {
+        Some(Value::Str(s)) if s == "FromSubtypes" => None,
+        Some(Value::Obj(m)) => match m.first() {
+            Some((k, Value::Str(n))) if k == "Explicit" && !n.is_empty() => {
+                (!crate::toggle::on("token-name-from-subtypes")).then(|| n.clone())
+            }
+            x => return Err(format!("TokenName::{}", x.map_or("?", |(k, _)| k.as_str()))),
+        },
         _ => return Err("TokenName::?".into()),
-    }
+    };
     if !null(d.get("abilities_of")) {
         return Err("engine:token abilities of".into());
     }
@@ -99,6 +104,7 @@ fn face(d: &Value) -> Result<TokenFace, Refusal> {
     };
     let mut f = TokenFace {
         pt: pt(field(d, "power_toughness"))?,
+        name,
         ..TokenFace::default()
     };
     for t in strs("card_types") {
@@ -205,6 +211,7 @@ const MAX_INVESTIGATE_TIMES: i32 = 8;
 /// (CR 111.10f, 701.16a).
 fn clue_face() -> TokenFace {
     TokenFace {
+        name: None,
         types: vec![CardType::Artifact],
         supertypes: Vec::new(),
         subtypes: vec!["Clue".to_owned()],

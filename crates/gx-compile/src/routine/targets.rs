@@ -343,6 +343,13 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::OpponentsWithMore(m) => measure(m, seen),
             // M1P-0b (seam M1P): a tally of this turn names no target.
             Expr::TurnHistory(p, _) => player_set(p, seen),
+            // CR 122.1, 608.2h: a count of the counters on an object reads it.
+            Expr::CountersOn(_, o) => {
+                obj_ref(*o, seen);
+                if let ObjRef::Target(i) = *o {
+                    note_info(i, seen);
+                }
+            }
             Expr::Of(p, o) => match *o {
                 // CR 400.7j, 608.2h: the power, toughness or mana value of
                 // the object a cost paid; two different ones have no form.
@@ -397,8 +404,8 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::ActivePlayerIs(p) => player_ref(*p, seen),
         // M1P-5c: a tally of the opponents names no target.
         Cond::OpponentHistory(_, _, n) => value(n, seen),
-        // CR 702.30a: the echo-due mark names no target.
-        Cond::EchoDue => {}
+        // CR 702.30a, 702.74a: the echo-due mark and the alternative cost name no target.
+        Cond::EchoDue | Cond::AltCostPaid => {}
     }
 }
 

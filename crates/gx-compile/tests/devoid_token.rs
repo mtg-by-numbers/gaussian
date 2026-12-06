@@ -20,6 +20,7 @@ use gx_ir::tokens::TokenFace;
 
 fn spirit(abilities: Vec<Ability>) -> TokenFace {
     TokenFace {
+        name: None,
         types: vec![CardType::Creature],
         supertypes: vec![],
         subtypes: vec!["Spirit".into()],

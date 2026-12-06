@@ -32,6 +32,7 @@
 
 use crate::chars::{self, ch_flag};
 use crate::derive::{Facts, Program, View};
+use gx_prog::spell::Ability;
 use gx_state::zone;
 
 /// Activated abilities read per face (indices 0 to 7).
@@ -74,42 +75,133 @@ pub struct Class {
 }
 
 /// What slot `si` is to the seat that controls it: its [`Class`] when it is
-/// an activator, else `None`.
+/// an activator, else `None`; [`try_classify`] with a capacity stall read as
+/// `None`.
 pub fn classify(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> Option<Class> {
-    let s = f.slots.get(si)?;
+    try_classify(f, v, prog, si).ok().flatten()
+}
+
+/// [`classify`], with its capacity stall: an object whose printed and
+/// granted activated abilities pass [`MAX_ABILITIES`] is a declared stall
+/// (06 "Cost and allocation"), never a dropped ability.
+///
+/// One index space per object (CR 113.10a, 602.1): the face's printed
+/// abilities are `0..own` ([`own_count`]), the granted ones `own + j` in
+/// the `chars` chain's order ([`granted_ability`]). Under `LOST_ALL` the
+/// printed bits are cleared and the granted ones kept: the walk already
+/// dropped every grant applied before the removal (CR 613.1f, 113.10c).
+pub fn try_classify(
+    f: &Facts<'_>,
+    v: &View<'_>,
+    prog: &dyn Program,
+    si: usize,
+) -> Result<Option<Class>, crate::derive::DeriveError> {
+    let Some(s) = f.slots.get(si) else {
+        return Ok(None);
+    };
     if s.zone != zone::battlefield(f.n) {
-        return None;
+        return Ok(None);
     }
     // The face's abilities first: a vanilla permanent decodes no entry. A
     // face-down one has none (CR 708.2a); a copy has its copiable values'
     // (707.2, 613.2a); a transformed one its back face's (712.6d).
-    let (card, face) = chars::ability_face(prog, chars::copies(v.ce_orders), s, v.chars, si)?;
-    let (mut nonmana, mut mana, mut tap) = (0u8, 0u8, 0u8);
-    for i in 0..MAX_ABILITIES {
-        let Some(ab) = prog.ability(card, face, i) else {
+    let face = chars::ability_face(prog, chars::copies(v.ce_orders), s, v.chars, si);
+    let mut m = [0u8; 3];
+    let mut own = 0u8;
+    for i in 0..face.map_or(0, |_| MAX_ABILITIES) {
+        let Some(ab) = face.and_then(|(card, face)| prog.ability(card, face, i)) else {
             break;
         };
-        let bit = 1u8 << i;
-        if ab.mana {
-            mana |= bit;
-        } else {
-            nonmana |= bit;
-        }
-        if ab.tap {
-            tap |= bit;
+        own = i + 1;
+        put_bits(&mut m, i, &ab);
+    }
+    let granted = chars::grants_at(v.chars, si).1 != 0;
+    if m == [0; 3] && !granted {
+        return Ok(None);
+    }
+    let Some(e) = chars::get(v, si) else {
+        return Ok(None);
+    };
+    if e.flags & ch_flag::LOST_ALL != 0 {
+        m = [0; 3];
+    }
+    if granted && !gx_state::mutant::on("granted-ability-ignored") {
+        for (j, ab) in granted_abilities(prog, v, si).enumerate() {
+            let i = usize::from(own) + j;
+            if i >= usize::from(MAX_ABILITIES) {
+                return Err(crate::derive::DeriveError::Capacity(
+                    crate::derive::ViewId::SbaCand,
+                ));
+            }
+            put_bits(&mut m, i as u8, &ab);
         }
     }
-    if nonmana | mana == 0 {
-        return None;
-    }
-    let e = chars::get(v, si)?;
+    let [nonmana, mana, _] = m;
     let seat = usize::from(e.controller());
-    (e.flags & ch_flag::LOST_ALL == 0 && seat < f.n).then_some(Class {
+    Ok((nonmana | mana != 0 && seat < f.n).then_some(Class {
         seat,
         nonmana_any: nonmana != 0,
         mana_any: mana != 0,
-        masks: [nonmana, mana, tap],
-    })
+        masks: m,
+    }))
+}
+
+/// Sets ability `i`'s bits in masks `m` (`[non-mana, mana, {T}]`).
+fn put_bits(m: &mut [u8; 3], i: u8, ab: &Ability<'_>) {
+    let bit = 1u8 << i;
+    let [nonmana, mana, tap] = m;
+    if ab.mana {
+        *mana |= bit;
+    } else {
+        *nonmana |= bit;
+    }
+    if ab.tap {
+        *tap |= bit;
+    }
+}
+
+/// How many activated abilities face `face` of `card` prints: the indices
+/// `prog.ability` serves, from 0 (CR 602.1).
+pub fn own_count(prog: &dyn Program, card: u16, face: u8) -> u8 {
+    (0..MAX_ABILITIES)
+        .find(|&i| prog.ability(card, face, i).is_none())
+        .unwrap_or(MAX_ABILITIES)
+}
+
+/// The activated abilities layer 6 granted slot `si` (CR 113.10, 113.10a),
+/// in the `chars` chain's order: the chain's routines the program serves as
+/// abilities. A granted trigger in the same chain is not one.
+pub fn granted_abilities<'p>(
+    prog: &'p dyn Program,
+    v: &View<'_>,
+    si: usize,
+) -> impl Iterator<Item = Ability<'p>> {
+    let (head, count) = chars::grants_at(v.chars, si);
+    chars::granted_routines(v.chars_spill, head, count).filter_map(|r| prog.ability_by_routine(r))
+}
+
+/// Ability `i` of slot `si` in its one index space (see [`try_classify`]):
+/// printed ability `i` of `face` (the face [`chars::ability_face`] names,
+/// `None` face down), else granted ability `i - own`. Under `LOST_ALL` a
+/// printed index answers `None` (CR 613.1f). With no grant this is
+/// `prog.ability` alone, read as before.
+pub fn ability_at<'p>(
+    prog: &'p dyn Program,
+    v: &View<'_>,
+    face: Option<(u16, u8)>,
+    si: usize,
+    i: u8,
+) -> Option<Ability<'p>> {
+    let printed = face.and_then(|(card, f)| prog.ability(card, f, i));
+    if chars::grants_at(v.chars, si).1 == 0 {
+        return printed;
+    }
+    if printed.is_some() {
+        return printed.filter(|_| chars::flags_at(v.chars, si) & ch_flag::LOST_ALL == 0);
+    }
+    let own = face.map_or(0, |(card, f)| own_count(prog, card, f));
+    let j = i.checked_sub(own)?;
+    granted_abilities(prog, v, si).nth(usize::from(j))
 }
 
 /// Whether slot `si` is a face-down permanent on the battlefield (CR 708.2).

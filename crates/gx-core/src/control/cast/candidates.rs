@@ -294,25 +294,20 @@ pub(crate) fn targets_feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     Ok(true)
 }
 
-/// [`targets_feasible`] for another copy of a card whose copy earlier in the
-/// same listing passed it (CR 601.2c): a spell whose every target is a
-/// player chosen by a filter that reads neither X nor other targets has the
-/// answer that copy had, since no candidate depends on the slot cast from.
-/// Any other spell scans again: an object candidate can be the slot itself,
-/// and the filter reads the slot's own characteristics.
+/// Whether every target of `spell` is a player chosen by a filter that reads
+/// neither X nor other targets, with no division and no modes (CR 601.2c):
+/// then another copy of the card in the same listing has the answer the copy
+/// before it had, since no candidate depends on the slot cast from. Any other
+/// spell scans again ([`targets_feasible`]): an object candidate can be the
+/// slot itself, and the filter reads the slot's own characteristics. Reads
+/// the program alone.
 #[inline]
-pub(crate) fn feasible_again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    spell: &gx_prog::spell::Spell<'_>,
-    slot: u16,
-    seat: u8,
-) -> Result<bool, StepError> {
-    let seats_only = spell.divide | u16::from(spell.modes) == 0
+pub(crate) fn seats_only(spell: &gx_prog::spell::Spell<'_>) -> bool {
+    spell.divide | u16::from(spell.modes) == 0
         && spell
             .targets
             .iter()
-            .all(|t| t.zones == 0 && t.filter.needs & (needs::X | needs::TARGETS) == 0);
-    Ok(seats_only || targets_feasible(cx, spell, slot, seat)?)
+            .all(|t| t.zones == 0 && t.filter.needs & (needs::X | needs::TARGETS) == 0)
 }
 
 /// [`targets_feasible`] for a listing that goes on to price the spell (CR

@@ -1,0 +1,47 @@
+# Of an effect that adds an ability and one that removes all abilities, the
+# later one prevails (CR 113.10a, 113.10c, 613.1f, 613.7). A real Aura grants
+# "{B}: This creature gets +1/+1 until end of turn" (Oracle id
+# f3f2db4b-4a07-453c-ae18-aeec0adc8d3d); another real Aura makes its creature
+# lose all abilities (Oracle id 32249228-e300-4865-b977-5e1f285d02f2). On
+# p2's first creature the grant came first, so the ability is gone; on the
+# second the grant came last, so p2 may still activate it.
+scenario a-real-granted-ability-and-a-later-loss-of-all-abilities
+cites 113.10a
+source cr-rule 113.10a
+seats 4
+format commander
+tag activate layers grant oracle multiplayer
+def "Night Pact" oracle f3f2db4b-4a07-453c-ae18-aeec0adc8d3d
+def "Pond Curse" oracle 32249228-e300-4865-b977-5e1f285d02f2
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Ash Bear" as @first
+card p2 battlefield "Ash Bear" as @last
+card p1 battlefield "Night Pact" attached @first as @pact1
+card p1 battlefield "Pond Curse" attached @first as @curse1
+card p1 battlefield "Pond Curse" attached @last as @curse2
+card p1 battlefield "Night Pact" attached @last as @pact2
+mana p2 {B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[expect]
+stats @first 1 1
+stats @last 1 1
+not-offered activate @first
+offered activate @last
+
+[actions]
+p2 activate @last
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stats @last 2 2

@@ -110,7 +110,7 @@ mod keyword;
 mod level;
 pub use level::{casting_active, cda_active, level_of, record_active};
 mod granted;
-pub(crate) use granted::high_water as granted_high_water;
+pub(crate) use granted::{high_water as granted_high_water, routines as granted_routines};
 mod members;
 #[cfg(debug_assertions)]
 #[doc(hidden)]
@@ -347,7 +347,7 @@ impl Walk<'_, '_> {
         // None is a removal (113.10b); the recording stays out of `apply`, so
         // the trial apply (`chars::dep`) never acts on it.
         let grants = match p.op {
-            Op::GrantTrigger => Some(Some(p.arg as u16)),
+            Op::GrantTrigger | Op::GrantActivated => Some(Some(p.arg as u16)),
             Op::RemoveAll => Some(None),
             _ => None,
         };

@@ -235,7 +235,7 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::StartingLife(p) => player_ref(*p, seen),
             Expr::OpponentsWithMore(m) => measure(m, seen),
             Expr::TurnHistory(p, _) => player_set(p, seen),
-            Expr::Of(_, o) => {
+            Expr::Of(_, o) | Expr::CountersOn(_, o) => {
                 obj_ref(*o, seen);
                 if let ObjRef::Target(i) = *o {
                     seen.note(i, note_of);
@@ -271,8 +271,8 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::ActivePlayerIs(p) => player_ref(*p, seen),
         // M1P-5c: a tally of the opponents names no target.
         Cond::OpponentHistory(_, _, n) => value(n, seen),
-        // CR 702.30a: the echo-due mark names no target.
-        Cond::EchoDue => {}
+        // CR 702.30a, 702.74a: the echo-due mark and the alternative cost name no target.
+        Cond::EchoDue | Cond::AltCostPaid => {}
     }
 }
 

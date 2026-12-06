@@ -187,6 +187,12 @@ macro_rules! forward_program {
         fn madness_cost(&$s, card: u16, face: u8) -> Option<gx_prog::spell::Pips> {
             $inner.madness_cost(card, face)
         }
+        fn has_rebound(&$s) -> bool {
+            $inner.has_rebound()
+        }
+        fn rebound(&$s, card: u16, face: u8) -> bool {
+            $inner.rebound(card, face)
+        }
         fn casting(&$s, card: u16, face: u8) -> &[gx_prog::casting::Casting] {
             $inner.casting(card, face)
         }

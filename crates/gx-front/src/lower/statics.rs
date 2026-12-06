@@ -597,29 +597,39 @@ fn at_least(t: &Value) -> Option<u8> {
         .and_then(|n| u8::try_from(n).ok())
 }
 
-/// The constant `k` a `Compare` test adds to the seat's starting life, or
-/// `None` for any other value (CR 119.1, 103.4): "at least `k` more life than
-/// your starting life total" is always the one constant over the recorded
-/// start, so a start for another player, a difference or a second term is no
-/// condition this lowering reads.
+/// The least `k` a `Compare` test asks of the seat's life over its starting
+/// life, or `None` for any other value (CR 119.1, 103.4): "at least `k` more
+/// life than your starting life total" is the one constant over the recorded
+/// start, "greater than or equal to your starting life total" is 0, and a
+/// strict "greater than" asks one more (life totals are integers). A start for
+/// another player, a difference or a second term is no condition this
+/// lowering reads.
 fn starting_bonus(t: &Value) -> Option<u8> {
-    if !keys_are(t, &["comparison", "value"])
-        || t.get("comparison").and_then(Value::str) != Some("GreaterOrEqual")
-    {
+    let strict = match t.get("comparison").and_then(Value::str) {
+        Some("GreaterOrEqual") => 0,
+        Some("Greater") if !crate::toggle::on("strict-start-life-reads-at-least") => 1,
+        Some("Greater") => 0,
+        _ => return None,
+    };
+    if !keys_are(t, &["comparison", "value"]) {
         return None;
     }
     let v = t.get("value")?;
-    let [base, bonus] = (kind(v) == Some("Add")).then(|| args(v).arr()).flatten()? else {
-        return None;
+    let (base, k) = if kind(v) == Some("StartingLife") {
+        (v, 0)
+    } else {
+        let [base, bonus] = (kind(v) == Some("Add")).then(|| args(v).arr()).flatten()? else {
+            return None;
+        };
+        if kind(bonus) != Some("Constant") {
+            return None;
+        }
+        (base, bonus.get("args")?.int().filter(|k| *k != 0)?)
     };
     if kind(base) != Some("StartingLife") || kind(args(base)) != Some("AbilityController") {
         return None;
     }
-    if kind(bonus) != Some("Constant") {
-        return None;
-    }
-    let k = bonus.get("args")?.int()?;
-    u8::try_from(k).ok().filter(|k| *k != 0)
+    u8::try_from(k + strict).ok()
 }
 
 /// A battlefield set of one card type its controller controls, as a

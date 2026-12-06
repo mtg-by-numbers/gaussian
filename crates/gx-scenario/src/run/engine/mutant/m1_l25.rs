@@ -1,7 +1,7 @@
 //! `gx-scenario::run::engine::mutant::m1_l25`: the wrong engines of the
-//! M1L-25 and FILT-13 lane (a filter that counts counters, CR 122.1). Each
-//! is a one-line wrong branch in `gx-view`'s `sba_cand::counter::filter_count`
-//! behind `gx_state::mutant::on("name")` (docs/hld/16-scenarios.md, "Engine
+//! M1L-25, FILT-13 and FILT-14 lanes (a filter that counts counters, CR
+//! 122.1). Each is a one-line wrong branch in `gx-view`'s
+//! `sba_cand::counter::filter_count` or `chars::scope` behind `gx_state::mutant::on("name")` (docs/hld/16-scenarios.md, "Engine
 //! points"), compiled in a debug build only.
 
 use super::hooks::Hooks;
@@ -15,12 +15,16 @@ group! {
     /// A filter that names no kind ("a counter on it") counts only +1/+1
     /// counters, not counters of every kind (CR 122.1).
     CounterAnyReadsPlusOneOnly,
+    /// A static's scope reads no counters on its members: "creatures you
+    /// control with a +1/+1 counter" reaches none (CR 611.3a, 122.1).
+    StaticScopeCountersUnread,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::CounterCountIgnoresKind, "counter-count-ignores-kind"),
     (M::CounterAnyReadsPlusOneOnly, "counter-any-reads-plus-one-only"),
+    (M::StaticScopeCountersUnread, "static-scope-counters-unread"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -43,12 +47,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-sweep-spares-a-creature-with-a-counter",
         ],
     ),
+    (
+        M::StaticScopeCountersUnread,
+        &["611.3a"],
+        &["a-static-reaches-creatures-with-counters"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::CounterCountIgnoresKind, "gx-view::sba_cand::counter"),
     (M::CounterAnyReadsPlusOneOnly, "gx-view::sba_cand::counter"),
+    (M::StaticScopeCountersUnread, "gx-view::chars::scope"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

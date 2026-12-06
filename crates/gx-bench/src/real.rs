@@ -275,7 +275,7 @@ impl Program for RealBook {
     }
     fn ability(&self, card: u16, f: u8, i: u8) -> Option<Ability<'_>> {
         let card = self.dfc.row_of(card, f);
-        self.ability_row(card, i)
+        self.ability_printed(card, i)
     }
     fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
         let k = (routine < TRIGGERS)
@@ -376,6 +376,12 @@ impl Program for RealBook {
     fn enchant_controller(&self, card: u16, f: u8) -> u8 {
         let card = self.dfc.row_of(card, f);
         mech::enchant_controller(&self.rows, card)
+    }
+    fn has_rebound(&self) -> bool {
+        self.mech.rebound()
+    }
+    fn rebound(&self, card: u16, f: u8) -> bool {
+        mech::rebound(&self.rows, self.dfc.row_of(card, f))
     }
     fn protection_filters(&self, card: u16, f: u8) -> &[gx_prog::filter::Filter] {
         let card = self.dfc.row_of(card, f);

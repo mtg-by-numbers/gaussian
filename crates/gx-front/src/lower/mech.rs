@@ -41,7 +41,7 @@ use gx_ir::scoped::{ScopeZone, Scoped};
 use gx_ir::tokens::{CreateTokens, TokenFace};
 use gx_ir::value::{Cmp, Value as Num};
 
-mod kw2;
+pub mod kw2;
 pub mod kw3;
 
 /// The kinds this module lowers (added to the lowering's own list).
@@ -598,11 +598,10 @@ fn living_weapon(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Re
     }
     let face = TokenFace {
         types: vec![CardType::Creature],
-        supertypes: Vec::new(),
         subtypes: vec!["Phyrexian".to_owned(), "Germ".to_owned()],
         colours: vec![Colour::B],
         pt: Some((0, 0)),
-        abilities: Vec::new(),
+        ..TokenFace::default()
     };
     Ok(Ability::Triggered {
         event: TriggerEvent::ZoneChange {
@@ -635,11 +634,11 @@ fn afterlife(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusa
         .ok_or_else(refused)?;
     let face = TokenFace {
         types: vec![CardType::Creature],
-        supertypes: Vec::new(),
         subtypes: vec!["Spirit".to_owned()],
         colours: vec![Colour::W, Colour::B],
         pt: Some((1, 1)),
         abilities: kw2::afterlife_token_abilities(),
+        ..TokenFace::default()
     };
     Ok(Ability::Triggered {
         event: TriggerEvent::ZoneChange {

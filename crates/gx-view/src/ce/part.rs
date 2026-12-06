@@ -397,6 +397,18 @@ pub trait Program {
         let _ = (card, face);
         None
     }
+    /// Whether some face has rebound (CR 702.88a): a fact of the program, so
+    /// a cast and a resolution look for rebound only when it is true. False
+    /// by default.
+    fn has_rebound(&self) -> bool {
+        false
+    }
+    /// Whether face `face` of card `card` has rebound (CR 702.88a). False by
+    /// default.
+    fn rebound(&self, card: u16, face: u8) -> bool {
+        let _ = (card, face);
+        false
+    }
     /// The ways to cast face `face` of card `card` besides the printed one
     /// (CR 601.2b, 118.9; the w11-casting brief fills it). None by default.
     fn casting(&self, card: u16, face: u8) -> &[gx_prog::casting::Casting] {

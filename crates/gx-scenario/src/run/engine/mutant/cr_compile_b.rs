@@ -59,6 +59,10 @@ group! {
     /// "Create a token, then attach this Equipment to it" creates the token
     /// and attaches nothing (wrong, CR 701.3).
     CreatedTokenAttachDropped,
+    /// "Greater than your starting life total" is read as "greater than or
+    /// equal to", so the bonus is on at the starting total (wrong, CR 611.3a,
+    /// 119.1).
+    StrictStartLifeReadsAtLeast,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -156,6 +160,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::CreatedTokenAttachDropped,
     &["701.3"],
     &["a-real-equipment-attaches-to-the-token-it-creates"],
+),
+(
+    M::StrictStartLifeReadsAtLeast,
+    &["611.3a"],
+    &["a-real-static-needs-more-life-than-the-start"],
 )];
 
 /// The module each wrong compile breaks.
@@ -175,6 +184,7 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     (M::ChosenCardsFromHand, "gx-compile::routine::put_from_hand"),
     (M::ChosenCardsCountOne, "gx-compile::routine::put_from_hand"),
     (M::CreatedTokenAttachDropped, "gx-front::lower::lanes::m1_t15"),
+    (M::StrictStartLifeReadsAtLeast, "gx-front::lower::statics"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -197,5 +207,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::ChosenCardsFromHand => "chosen-cards-from-hand",
         M::ChosenCardsCountOne => "chosen-cards-count-one",
         M::CreatedTokenAttachDropped => "created-token-attach-dropped",
+        M::StrictStartLifeReadsAtLeast => "strict-start-life-reads-at-least",
     }
 }

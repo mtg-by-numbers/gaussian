@@ -55,6 +55,14 @@ fn part_of(e: EffectPart, routine: u16) -> Part {
             0,
             0,
         ),
+        // CR 113.10a, 602.2: a granted activated ability of the same card.
+        COp::GrantActivated(i) => (
+            layer::L6,
+            Op::GrantActivated,
+            u64::from(ABILITIES + card_of(routine) * 8 + u16::from(i)),
+            0,
+            0,
+        ),
     };
     Part {
         layer,

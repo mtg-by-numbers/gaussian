@@ -1,5 +1,6 @@
 //! `gx-scenario::run::engine::mutant::cr_compile_r8`: wrong lowerings for the
-//! rules chunk r8 (CR 719.1) and the rules chunk r24 (echo, CR 702.30a). A
+//! rules chunk r8 (CR 719.1), the rules chunk r24 (echo, CR 702.30a) and
+//! the rules sub-orch run 31 (rebound, CR 702.88a). A
 //! variant is a one-line wrong branch in `gx-front` or `gx-compile` behind
 //! `toggle::on("name")`, turned on while the scenario's `oracle` card table
 //! is built ([`toggle`] names it).
@@ -17,6 +18,9 @@ group! {
     /// "echo due" mark is written and its echo never triggers (wrong, CR
     /// 702.30a).
     EchoEntryFlagDropped,
+    /// A rebound face compiles without rebound, so the spell resolves into
+    /// its owner's graveyard (wrong, CR 702.88a).
+    ReboundNotCompiled,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to its scenario.
@@ -40,6 +44,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.30", "702.30a"],
         &["a-real-echo-creature-is-sacrificed-unless-its-echo-is-paid"],
     ),
+    (
+        M::ReboundNotCompiled,
+        &["702.88", "702.88a"],
+        &[
+            "a-real-rebound-spell-is-exiled-and-cast-again-at-the-next-upkeep",
+            "a-real-rebound-spell-not-cast-stays-in-exile",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -47,6 +59,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PrototypeLowersAsNormal, "gx-front::lower"),
     (M::EchoSacrificeDropped, "gx-front::lower::mech::kw2::echo"),
     (M::EchoEntryFlagDropped, "gx-compile::enter"),
+    (M::ReboundNotCompiled, "gx-compile::mech"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -56,5 +69,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::PrototypeLowersAsNormal => "prototype-lowers-as-normal",
         M::EchoSacrificeDropped => "echo-sacrifice-dropped",
         M::EchoEntryFlagDropped => "echo-entry-flag-dropped",
+        M::ReboundNotCompiled => "rebound-not-compiled",
     }
 }
