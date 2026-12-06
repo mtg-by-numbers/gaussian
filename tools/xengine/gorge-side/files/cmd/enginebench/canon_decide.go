@@ -307,8 +307,10 @@ func (c *canonGame) divisionRecipients(id state.ObjID) ([]state.ObjID, bool) {
 	return blockers, len(blockers) > 0
 }
 
-// maxDivisionOptions is the option cap both engines apply to one division ask.
-const maxDivisionOptions = 128
+// maxDivisionOptions is the option cap both engines apply to one division ask:
+// gorge's rules.Config.MaxDivisionOptions is set to it (canon.go), so a large
+// division is asked, not assigned (CR 510.1c).
+const maxDivisionOptions = 1 << 20
 
 // compositionCount is C(p+n-1, n-1): the number of ways p damage divides
 // among n recipients, saturating above the engines' option cap.

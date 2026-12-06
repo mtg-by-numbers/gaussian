@@ -116,8 +116,11 @@ split build is needed. `standing-driver-test.sh` tests the verb without building
 
 ### The lockstep follower pin
 
-The gaussian-led lockstep follower is pinned to gorge commit `58ba4a455a` (owner decision
-D-GORGE-PIN, 12-06; not on gorge `origin/main`). `gorge-side/files/` matches that commit: every
+The gaussian-led lockstep follower is pinned to gorge commit `a7efd53d64` (owner decision
+D-GORGE-PIN, 12-06; local branch `xe/r7-division-cap`, not on gorge `origin/main`). It is the
+earlier pin `58ba4a455a` plus one commit: `rules.Config.MaxDivisionOptions`, which `canon.go` sets
+to `maxDivisionOptions` (1<<20) so gorge asks every combat damage division (CR 510.1c) instead of
+assigning one past its default cap of 128 options. `gorge-side/files/` matches that commit: every
 `cmd/enginebench` and `internal/xcanon` file there is either the pin's own version or a newer one
 of this tree's (the canonical adapter files the later PRs changed), so the follower builds from the
 pin plus every overlay file, with nothing dropped. Build it without editing gorge, from a detached

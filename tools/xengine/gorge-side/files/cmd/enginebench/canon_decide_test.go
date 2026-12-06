@@ -534,3 +534,15 @@ func TestTriggerOrderOccurrencesAreConsecutive(t *testing.T) {
 		t.Fatalf("elided = %d, want 1 (the last occurrence is a single option)", c.elided)
 	}
 }
+
+// A 15-power attacker over 3 blockers has C(17,2) = 136 splits, over gorge's
+// default cap of 128: the follower sets Config.MaxDivisionOptions, so the
+// count is exact and the division is a canonical decision (CR 510.1c).
+func TestCompositionCountIsExactPastGorgesDefaultCap(t *testing.T) {
+	if got := compositionCount(15, 3); got != 136 {
+		t.Fatalf("compositionCount(15, 3) = %d, want 136", got)
+	}
+	if got := compositionCount(7, 5); got != 330 {
+		t.Fatalf("compositionCount(7, 5) = %d, want 330", got)
+	}
+}
