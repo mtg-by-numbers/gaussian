@@ -8,7 +8,7 @@
 # existed (CR 603.10a), so the trigger's intervening "if" fails and it stays
 # in the graveyard (CR 603.4). Four seats.
 scenario a-real-undying-creature-returns-once-with-a-counter
-cites 702.93a
+cites 702.93 702.93a
 source cr-rule 702.93a
 seats 4
 format commander

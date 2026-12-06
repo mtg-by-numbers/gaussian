@@ -20,6 +20,9 @@ group! {
     SolvedDesignationDropped,
     /// A "Solved" trigger works whether or not its Case is solved (CR 720.3c).
     SolvedGateIgnoresDesignation,
+    /// A seat's player rules are read before layer 6, so a permanent that lost
+    /// all abilities still gives them (wrong, CR 613.10).
+    PlayerRuleIgnoresLayerSix,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -32,6 +35,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::SolvedGateIgnoresDesignation,
         "solved-gate-ignores-designation",
     ),
+    (M::PlayerRuleIgnoresLayerSix, "player-rule-ignores-layer-six"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -49,6 +53,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::CaseSolveSkipped, &["720.3", "720.3a"], &[SOLVES]),
     (M::SolvedDesignationDropped, &["720.3b"], &[SOLVES]),
     (M::SolvedGateIgnoresDesignation, &["720.3c"], &[UNSOLVED]),
+    (M::PlayerRuleIgnoresLayerSix, &["613.10"], &["a-player-rule-reads-what-the-layers-made"]),
 ];
 
 /// The module each engine point breaks.
@@ -58,4 +63,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CaseSolveSkipped, "gx-core::control::resolve::levels"),
     (M::SolvedDesignationDropped, "gx-state::event::emit::faces"),
     (M::SolvedGateIgnoresDesignation, "gx-view::trig_index::rebuild"),
+    (M::PlayerRuleIgnoresLayerSix, "gx-core::control::player_rules"),
 ];

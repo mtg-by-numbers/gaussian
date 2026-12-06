@@ -146,7 +146,11 @@ impl Exec<'_> {
             return Err(ExecError::Operand { pc, op });
         }
         let slot = |x: Ctx| self.ctx.slots.get(x as usize).copied().unwrap_or(0);
-        let (source, controller) = (slot(Ctx::Source), slot(Ctx::Controller) as u8);
+        let (source, mut controller) = (slot(Ctx::Source), slot(Ctx::Controller) as u8);
+        // Engine point (CR 603.7e): the active player controls the delayed trigger.
+        if gx_state::mutant::on("delayed-controller-active") {
+            controller = g.regions().turn_plan.active;
+        }
         let Some(filter) = self.val(at.routine, b, pc, op)? else {
             return Ok(());
         };

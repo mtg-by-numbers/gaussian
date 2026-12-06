@@ -1,0 +1,51 @@
+# Seat 3 controls an artifact whose activated ability creates a delayed trigger
+# "at the beginning of the next end step, gain 3 life", and activates it during
+# seat 1's turn. The delayed trigger has the ability's source and is controlled
+# by the player who controlled the ability, seat 3, not by the active player
+# (CR 603.7e): at the end step seat 3 gains the life and no other seat does.
+scenario a-delayed-trigger-of-another-seats-ability-pays-that-seat
+cites 603.7e
+source cr-rule 603.7e
+seats 4
+format commander
+tag trigger delayed activate
+def "Patient Idol" artifact activated {1} "RET" delayed end "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p3 battlefield "Patient Idol" as @idol
+mana p3 {1}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p3
+
+[actions]
+p3 activate @idol
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+life p3 40
+events TriggerPend 0
+
+[actions]
+p3 pass-to p1 end
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 43
+life p1 40
+life p2 40
+life p4 40
