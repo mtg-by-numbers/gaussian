@@ -13,7 +13,7 @@ use crate::sim::walk::{self, At, WalkCfg};
 use crate::sim::world::World;
 use crate::sim::{CODES, MAX_CANDIDATES};
 use crate::tree::Outcome;
-use crate::tree::key::{Cand, Cands, EdgeKey, candidates};
+use crate::tree::key::{Cand, Cands, EdgeKey, candidates, sole};
 use crate::tree::macros::{NO_STEP, Variant, declaration, macro_candidates, macro_step};
 use crate::tree::node::{KIND_CAPPED, KIND_OVER, NO_SEAT, NONE};
 use crate::tree::pay::{self, Ask, Buf, Plan, Plans};
@@ -283,10 +283,33 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     /// The candidates at a searched point of this world, and the base answer
     /// (asked of a probe clone of the acting seat's policy). An opponent's
     /// point keeps at most `opponent_limit` of them.
+    ///
+    /// A point that is not a declaration and whose list has one code that is
+    /// not a priority mana ability has that code as its only candidate
+    /// whatever the base answers ([`sole`]), and the probe is thrown away
+    /// after the ask, so that point asks nothing: it makes only the `chars`
+    /// pull the ask would have made, and stands its one code in for the
+    /// base. Payment plans and `skip_pass` read the base, so with either on
+    /// every point asks.
     fn point(&mut self, dec: &Decision, codes: &[u32], sim: &Sim) -> (Cands, Plans, u16) {
         let (searching, cap, state) =
             (sim.searching, sim.cap_for(dec.answerer), sim.cfg.edge_state);
         let s = usize::from(dec.answerer);
+        if !declaration(dec)
+            && sim.cfg.payment_plans <= 1
+            && !sim.cfg.skip_pass
+            && let Some(one) = sole(codes)
+        {
+            if self.pols[s].info().needs_chars {
+                let World { g, d, x, .. } = &mut self.world;
+                let _ = gx_view::chars::pull(&**g, &mut **d, &self.program, &mut **x);
+            }
+            return (
+                candidates(&self.world.g, dec, searching, codes, one, cap, state),
+                Plans::default(),
+                one,
+            );
+        }
         self.probe.clone_from(&self.pols[s]);
         let pcx = self.pcx(dec.answerer, sim.seed, sim.ord);
         let base = walk::ask(

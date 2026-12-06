@@ -314,6 +314,19 @@ pub const fn unsearched(code: u32) -> bool {
     class_of(code) == class::MANA
 }
 
+/// The index of the only code in `codes` that is not a priority mana ability:
+/// `None` when there is none or more than one. A list that is not a
+/// declaration's and has one has that code as its only candidate, whatever
+/// the base answers ([`lead`], [`candidates`]).
+pub fn sole(codes: &[u32]) -> Option<u16> {
+    let mut kept = codes.iter().enumerate().filter(|&(_, &c)| !unsearched(c));
+    let (i, _) = kept.next()?;
+    if kept.next().is_some() {
+        return None;
+    }
+    u16::try_from(i).ok()
+}
+
 /// The index of the code the candidate list leads with: the base answer, or,
 /// when that is a priority mana ability and so never a candidate, the kept
 /// code with the smallest key -- a priority list's pass, which no filter

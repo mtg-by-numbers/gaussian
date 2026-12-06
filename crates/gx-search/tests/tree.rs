@@ -17,7 +17,8 @@
 //!   plays them (`tree/macro_root.rs`);
 //! - (j) 100 simulations of every root fit the test budget (`tree/cost.rs`);
 //! - (k) a priority mana ability is never a candidate or an edge, and a root
-//!   it empties to one candidate plays the base answer (`tree/mana.rs`);
+//!   it empties to one candidate plays the base answer, and a point it
+//!   empties to one candidate asks the base nothing (`tree/mana.rs`);
 //! - (l) the exact gap stop never changes a choice and skips about 40% of the
 //!   simulations (`tree/gap.rs`);
 //! - (m) a diverged simulation adds a sibling child whose value reaches the
