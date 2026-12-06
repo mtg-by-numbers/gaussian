@@ -434,10 +434,12 @@ fn build_index(path: &Path, mut entries: Vec<Entry>, schema: &Value) -> Option<I
         by_name.entry(e.name.clone()).or_insert(i);
     }
     // Open now, once: a later eviction of the path must not fail a lookup.
-    let file = File::open(path).ok().map(Arc::new)?;
+    // A path that cannot be opened (a test's in-memory bytes) still builds the
+    // index; its lookups fail with `Io` as they did before the handle was held.
+    let file = File::open(path).ok().map(Arc::new);
     Some(Index {
         path: path.to_path_buf(),
-        file: Some(file),
+        file,
         schema: schema.clone(),
         entries,
         by_id,
