@@ -186,15 +186,12 @@ fn every_byte_is_an_op_free_or_reserved() {
                 assert_eq!(Opcode::from_name(op.name()), Some(op));
                 assert!(v < FREE.0, "op {} outside the used range", op.name());
             }
-            None => assert_eq!(is_deferred(v), v >= 0xC0),
+            None => assert!(!is_deferred(v)),
         }
     }
-    // Reserved blocks: eight opcodes each, contiguous, ending at 0xFF.
-    for (i, (start, _)) in DEFERRED.iter().enumerate() {
-        assert_eq!(*start, 0xC0 + 8 * i as u8);
-        assert!(Opcode::from_u8(*start).is_none());
-    }
-    assert_eq!(FREE, (0xB0, 0xBF));
+    // The deferred blocks are released: 0xC0 to 0xFF is free, none reserved.
+    assert!(DEFERRED.is_empty());
+    assert_eq!(FREE, (0xB0, 0xFF));
     assert!((FREE.0..=0xFF).all(|v| Opcode::from_u8(v).is_none()));
 }
 

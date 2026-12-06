@@ -106,7 +106,7 @@ residual routine and its read-sets.
 | Program scope | per game: the linked cards of every deck and sideboard, all keyword templates, token definitions they create, and the shared name table | the whole card library | locality: about 100 card definitions instead of about 30,000; the name table serves CR 201.4 choices. |
 | Mana-ability bit | `gx-compile::routine` sets it once per activated ability from the IR: no target, could add mana, no loyalty cost, and no library move in its own cost parts or routine ops; replacement effects are never read, its own self-replacement steps are | decide at run time from the board; trust a keyword or a front-end label | CR 605.1a as changed for the 2026-11-06 pin ([rules blog post](https://magic.wizards.com/en/news/feature/magic-rules-blog-mana-abilities), [Hobbit update bulletin](https://magic.wizards.com/en/news/announcements/the-hobbit-update-bulletin)) makes the test a fact of the card's own text, so a static bit is exact and free at run time |
 | Op width | 8 bytes, fixed; three u16 operands | variable length; 16 bytes | fixed width decodes with one load; operands that do not fit go to the routine's constant pool. |
-| Op set | 109 ops in nine op groups with frozen opcodes, 0xC0 to 0xFF reserved for deferred groups ([Op catalogue](#op-catalogue)) | one op per oracle-grammar operation (162) or per Forge `ApiType` (204) | composite actions are routines of a few ops, so `verify` and the scenarios can cover every op; reserved blocks keep a deferred landing additive (D23, D24). |
+| Op set | 109 ops in nine op groups with frozen opcodes, 0xA0 to 0xFF free for growth, the deferred groups' blocks pending page 3 ([Op catalogue](#op-catalogue)) | one op per oracle-grammar operation (162) or per Forge `ApiType` (204) | composite actions are routines of a few ops, so `verify` and the scenarios can cover every op; reserved blocks keep a deferred landing additive (D23, D24). |
 | Op result | ops write results to a `dst` register; a predicate returns its `RETURN` operand | a condition flag in the frame | a flag must survive a suspension, so it would need frame bytes ([04](04-control-stack.md)); a register already does. |
 | How an ObjRef reaches an op | through a typed register or a context slot (`ctx.self`, `ctx.controller`, target *i*); an operand names the register, never the ObjRef | a 4-byte ObjRef inside the operand | an operand is u16 and the program is immutable, so it can never hold a run-time object; the register holds the 4-byte ObjRef and resolve checks its incarnation ([01](01-store-identity-zones.md)). |
 | Evaluation | flat linear routines over typed registers, applied in order (D14, below) | a pointer tree; a deferred command buffer | CR 608.2c; see *Evaluation model*. |
@@ -1206,7 +1206,7 @@ memory).
 | context slot | 3 | a context slot number, below 8 | `ctx.self` |
 
 <details>
-<summary>Full numbers: op catalogue, 8 rows</summary>
+<summary>Full numbers: deferred groups pending page 3, 8 rows</summary>
 
 | Context slot | # | Holds |
 |---|---|---|
@@ -1222,7 +1222,7 @@ memory).
 </details>
 
 <details>
-<summary>Full numbers: op catalogue, 8 rows</summary>
+<summary>Full numbers: deferred groups pending page 3, 8 rows</summary>
 
 | Slot | Accepts | Meaning |
 |---|---|---|
@@ -1249,25 +1249,22 @@ flowchart LR
     G2 --> G3["choice 0x30"] --> G4["zone 0x40"] --> G5["status 0x60"]
     G5 --> G6["amount 0x70"] --> G7["effect 0x80"] --> G8["turn 0x90"]
   end
-  subgraph free["free: 0xA0 to 0xBF"]
+  subgraph free["free: 0xA0 to 0xFF"]
     F0["ordinary growth"]
   end
-  subgraph held["reserved: 0xC0 to 0xFF"]
-    D0["deferred groups<br/>8 each"]
-  end
-  used --> free --> held
+  used --> free
 ```
 
 Each **op group** owns a range; a free opcode inside a range goes to that op
-group first, then 0xA0 to 0xBF. 0xC0 to 0xFF is held for the deferred groups
-of [15](15-everything-in.md), eight opcodes each (**planned**, D27: those blocks move to page 3 with
-the same low byte, 0x3C0 to 0x3FF, and 0xC0 to 0xFF on page 0 joins the ordinary pool), and a group claims its block
-only by amending 15 (D23, D24).
+group first, then 0xA0 to 0xFF. The blocks once held at 0xC0 to 0xFF for the
+deferred groups of [15](15-everything-in.md) are released to ordinary growth;
+the eight groups below are pending page 3 (**planned**, D27: the same low byte,
+0x3C0 to 0x3FF; op word, #2779), where each claims its block by amending 15 (D23, D24).
 
 <details>
-<summary>Full numbers: op catalogue, 8 rows</summary>
+<summary>Full numbers: deferred groups pending page 3, 8 rows</summary>
 
-| Opcodes | Held for | Ops it will need (from 15) |
+| Opcodes (planned) | Pending page 3 for | Ops it will need (from 15) |
 |---|---|---|
 | 0xC0 to 0xC7 | Stickers and tickets | put and remove a sticker (`StickerPut`, `StickerRemove`) |
 | 0xC8 to 0xCF | Ante | ante a card (`OwnerChange`) |
