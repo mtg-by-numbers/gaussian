@@ -29,7 +29,7 @@
 //!
 //! The `regret` tool (R1b) judges recorded games: [`walk`] replays a
 //! `gxgame/1` record and judges its sampled decisions, [`doc`] is the
-//! `gx-regret/1` document it writes.
+//! `gx-regret/1` document it writes, [`reduce`] the table by arm and class.
 
 use crate::pair::arm::{self, Arm};
 use crate::pair::game::{Live, N, Tables};
@@ -348,6 +348,7 @@ pub fn place(cands: &[u16], choices: &[u16]) -> (Vec<usize>, Vec<u16>) {
 }
 
 pub mod doc;
+pub mod reduce;
 pub mod walk;
 
 #[cfg(test)]

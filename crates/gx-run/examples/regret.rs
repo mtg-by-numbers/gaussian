@@ -5,6 +5,7 @@
 //!        [--judge playouts:64[:hbot]] [--playout-cap 6000] [--reference hbot|none]
 //!        [--propose ARM[,ARM...]] [--seats all|0,1,..] [--rotations all|0,..]
 //!        [--kinds all|priority,target,attack,block] [--every 12] [--max 12] [--salt 0]
+//! regret reduce DOC... [--by all|kind|pick|best|key]
 //! ```
 //!
 //! The first form plays every game again from its choices and checks it turn
@@ -20,6 +21,9 @@
 //! `--seats` entry). A stalled game is left out, as `pair` leaves it out.
 //! It writes a `gx-regret/1` document (`gx_run::judge::doc`); the same
 //! files and flags give the same bytes.
+//!
+//! `reduce` prints the regret by arm and group (`gx_run::judge::reduce`) with
+//! 95% seed-block intervals.
 
 gx_alloc::install!();
 
@@ -27,6 +31,7 @@ use std::process::ExitCode;
 
 use gx_log::game::End;
 use gx_run::judge::doc::{self, Doc};
+use gx_run::judge::reduce::{self, By};
 use gx_run::judge::walk::{self, KINDS, Select, Spec};
 use gx_run::judge::{Playouts, Search, Searcher};
 use gx_run::pair::game::{self, N};
@@ -35,10 +40,10 @@ use gx_run::pair::record;
 const USAGE: &str = "usage: regret FILE... --commit SHA --out PATH [--lists DIR [--standins true]] \
      [--judge playouts:R[:POLICY]] [--playout-cap N] [--reference NAME|none] [--propose ARM,...] \
      [--seats all|I,...] [--rotations all|R,...] [--kinds all|K,...] [--every N] [--max N] \
-     [--salt N]";
+     [--salt N]\n       regret reduce DOC... [--by all|kind|pick|best|key]";
 
 /// The flags that take a value.
-const FLAGS: [&str; 14] = [
+const FLAGS: [&str; 15] = [
     "--commit",
     "--out",
     "--lists",
@@ -53,6 +58,7 @@ const FLAGS: [&str; 14] = [
     "--every",
     "--max",
     "--salt",
+    "--by",
 ];
 
 fn flag<'a>(argv: &'a [String], f: &str) -> Option<&'a str> {
@@ -214,9 +220,27 @@ fn judge(argv: &[String]) -> Result<String, String> {
     ))
 }
 
+fn reduce(argv: &[String]) -> Result<String, String> {
+    let by = flag(argv, "--by").unwrap_or("kind");
+    let by = By::of(by).ok_or_else(|| format!("--by {by}: all, kind, pick, best or key"))?;
+    let mut docs = Vec::new();
+    for path in plain(argv) {
+        let text = std::fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?;
+        docs.push(doc::read(&text).map_err(|e| format!("{path}: {e}"))?);
+    }
+    if docs.is_empty() {
+        return Err(USAGE.to_owned());
+    }
+    Ok(reduce::table(&docs, by))
+}
+
 fn main() -> ExitCode {
     let argv: Vec<String> = std::env::args().skip(1).collect();
-    match judge(&argv) {
+    let r = match argv.first().map(String::as_str) {
+        Some("reduce") => reduce(&argv[1..]),
+        _ => judge(&argv),
+    };
+    match r {
         Ok(line) => {
             println!("{line}");
             ExitCode::SUCCESS
