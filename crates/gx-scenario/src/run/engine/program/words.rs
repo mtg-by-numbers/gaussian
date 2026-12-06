@@ -572,7 +572,7 @@ fn dropped(l: &LegWord, m: Mutation) -> bool {
                 | Mutation::LoyaltyRestrictionsDropped
                 | Mutation::OncePerTurnDropped
         ),
-        LegWord::OncePerTurn => m == Mutation::OncePerTurnDropped,
+        LegWord::OncePerTurn | LegWord::OnceEver => m == Mutation::OncePerTurnDropped,
         LegWord::RequiresControl(..) => m == Mutation::RestrictionDropped,
         // CR 601.2h: the chosen leg no longer counts toward the hand check.
         LegWord::Discard(..) => m == Mutation::DiscardLegsSeparate,
@@ -663,6 +663,11 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
             }),
             LegWord::OncePerTurn => Ok(Leg {
                 kind: leg::ONCE_PER_TURN,
+                n: 1,
+                filter: Filter::ANY,
+            }),
+            LegWord::OnceEver => Ok(Leg {
+                kind: gx_prog::spell_legs::ONCE_EVER,
                 n: 1,
                 filter: Filter::ANY,
             }),

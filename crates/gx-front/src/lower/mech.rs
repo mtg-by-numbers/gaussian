@@ -361,9 +361,7 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
             },
             limits: Limits {
                 sorcery: true,
-                once_each_turn: false,
-                cond: None,
-                any_player: false,
+                ..Limits::default()
             },
             body: Body {
                 targets: Vec::new(),

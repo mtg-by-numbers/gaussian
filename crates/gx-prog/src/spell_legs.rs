@@ -50,3 +50,6 @@ pub const BEHOLD: u8 = 33;
 /// read as the cost is paid, so a life total of 0 or less pays 0 (CR 119.4b).
 /// `n` unused.
 pub const LIFE_HALF: u8 = 34;
+/// Activate only once (CR 602.5b): tracked per object and ability for the
+/// object's life (CR 400.7), so a later turn does not free it. `n` unused.
+pub const ONCE_EVER: u8 = 35;

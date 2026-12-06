@@ -19,7 +19,7 @@ use super::super::super::GameStore;
 /// The life `seat`'s `LIFE_IDENTITY` cost part pays: the number of colours
 /// in its commanders' identity (CR 903.4, 119.4), or `None` when it has no
 /// commander and the quantity is undefined (CR 903.4f).
-pub(super) fn of<G: GameStore>(g: &mut G, seat: u8, kind: u8) -> Option<u32> {
+pub(in super::super) fn of<G: GameStore>(g: &mut G, seat: u8, kind: u8) -> Option<u32> {
     let r = g.regions();
     // CR 119.4, 107.1a: half the seat's life rounded up; none when it is 0 or less.
     if kind == spell_legs::LIFE_HALF {

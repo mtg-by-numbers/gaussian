@@ -178,6 +178,7 @@ fn the_activation_over_the_starting_life_is_a_flagged_requires_leg() {
                 sorcery: true,
                 once_each_turn: false,
                 cond: Some(ActCond::LifeAtLeastAboveStart(7)),
+                ..Limits::default()
             },
             body: Body {
                 targets: Vec::new(),
