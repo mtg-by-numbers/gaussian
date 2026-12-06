@@ -27,6 +27,9 @@ group! {
     /// A blocker-count change fires a count trigger whose condition already
     /// held before it, not only one it makes true (CR 509.3e, 603.2 broken).
     BlockerChangeRefiresHeldCount,
+    /// A blocker that leaves the battlefield or phases out stages no
+    /// blocker-count row for the attacker it blocked (CR 509.3e broken).
+    DepartedBlockerCountUnstaged,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -48,6 +51,10 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::BlockerChangeRefiresHeldCount,
         "blocker-change-refires-held-count",
+    ),
+    (
+        M::DepartedBlockerCountUnstaged,
+        "departed-blocker-count-unstaged",
     ),
 ];
 
@@ -90,6 +97,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "an-effect-removing-a-blocker-refires-a-blocker-count-trigger",
         ],
     ),
+    (
+        M::DepartedBlockerCountUnstaged,
+        &["509.3e"],
+        &[
+            "a-blocker-leaving-the-battlefield-refires-a-blocker-count-trigger",
+            "a-phased-out-blocker-refires-a-blocker-count-trigger",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -100,4 +115,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EnteredBlockerCountUnstaged, "gx-core::exec"),
     (M::RemovedBlockerCountUnstaged, "gx-core::exec"),
     (M::BlockerChangeRefiresHeldCount, "gx-core::trigger"),
+    (M::DepartedBlockerCountUnstaged, "gx-core::act"),
 ];

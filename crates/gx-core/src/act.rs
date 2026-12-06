@@ -94,7 +94,7 @@ mod quiet;
 pub mod shuffle;
 mod tally;
 mod toxic;
-use quiet::{emit_rows, empty_batch, leave_combat, quiet};
+use quiet::{blockers_fell, emit_rows, empty_batch, leave_combat, quiet};
 use shuffle::{Pay, ShuffleSource};
 pub mod observe;
 
@@ -572,6 +572,12 @@ where
 {
     let m = guard::<J, L, G>(g, log).map_err(|e| ActError::Batch(e.into()))?;
     let res = (|| -> Result<(), ActError> {
+        // CR 509.3e: the blocker counts before the batch writes.
+        let counts = if combat {
+            crate::control::combat::count::Counts::take(g)
+        } else {
+            crate::control::combat::count::Counts::NONE
+        };
         if !snaps.is_empty() {
             take_batch(g, batch)?;
             lki::emit_snaps::<J, L, G>(g, d, log, snaps, batch)?;
@@ -611,6 +617,7 @@ where
         tri.map_err(ActError::Trigger)?;
         if combat {
             leave_combat::<J, L, G>(g, d, log, pcx, (batch, pay), matches)?;
+            blockers_fell::<J, L, G>((g, d, log, pcx), (rows, batch, pay), (&counts, matches))?;
         }
         Ok(())
     })();

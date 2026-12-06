@@ -24,7 +24,7 @@
 //!
 //! Cost: runs only when `ENTER_BLOCKING` executes; zero cost otherwise.
 
-use gx_state::event::emit::{act_kind, combat_role, protector_of};
+use gx_state::event::emit::{combat_role, protector_of};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::zone::{self, status};
 use gx_view::derive::{Buffer, Source, ViewId};
@@ -37,9 +37,7 @@ use crate::control::combat::{self, ty};
 const LEFT_AT: usize = 4;
 /// `DeclareBlocker` `flags` bit 1: entered blocking, not declared (CR 509.4).
 const ENTERED_BLOCKER: u8 = 2;
-/// `Act(BLOCKERS_DECLARED)` flags bit 0: the attacker is marked blocked.
-const BLOCKED_MARK: u8 = 1;
-use combat::BLOCKERS_CHANGED;
+pub(super) use combat::count::{blockers_changed, live_blocker_count};
 
 impl Exec<'_> {
     /// `ENTER_BLOCKING creature, attacker` (CR 506.3e, 509.4, 509.4a, 509.4b).
@@ -109,44 +107,6 @@ impl Exec<'_> {
         }
         self.stage(blockers_changed(atk, before, before + 1, seat), pc)
     }
-}
-
-/// The `Act(BLOCKERS_DECLARED)` row an effect stages when it changes the
-/// blockers of attacker `atk` from `before` to `after` creatures (CR 509.3e).
-/// `b` carries the count before and flags bit 1 marks the row as a change, so
-/// a count condition fires when the change makes it true, not at every
-/// change; flags bit 0 is the blocked mark (CR 509.1h): the attacker is
-/// blocked, even when its blockers have all left.
-pub(super) fn blockers_changed(atk: u32, before: u32, after: u32, seat: u8) -> Event {
-    Event::new(K::Act, 0)
-        .with_a(atk)
-        .with_b(before)
-        .with_c(after)
-        .with_seat(seat)
-        .with_cause(act_kind::BLOCKERS_DECLARED)
-        .with_flags(BLOCKED_MARK | BLOCKERS_CHANGED)
-}
-
-/// Creatures blocking attacker row `arow` now (CR 509.3e): block pairs of the
-/// row whose blocker row is a live blocking creature.
-pub(super) fn live_blocker_count<G: EmitStore>(g: &mut G, arow: usize) -> u32 {
-    let (nr, np) = (combat::n_rows(g), combat::n_pairs(g));
-    let r = g.regions();
-    let Some((rows, pairs)) = r.combatants.get(..nr).zip(r.block_pairs.get(..np)) else {
-        return 0;
-    };
-    let live = pairs
-        .iter()
-        .filter(|p| usize::from(p.attacker) == arow)
-        .filter_map(|p| rows.get(usize::from(p.blocker)))
-        .filter(|b| {
-            matches!(
-                b.flags & combat_role::MASK,
-                combat_role::BLOCKER | combat_role::ATTACKED
-            ) && gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(b.obj))
-                .is_some()
-        });
-    live.count() as u32
 }
 
 /// The combatant row index and attack target of live attacker `atk` (CR 509.4a).
