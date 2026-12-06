@@ -42,6 +42,12 @@ pub enum History {
     /// one each (CR 400.7: revolt's "a permanent you controlled left the
     /// battlefield this turn").
     LeftBattlefield,
+    // sb-run18
+    /// Creatures the player controlled that left the battlefield this turn,
+    /// one each (CR 400.7: "a creature you controlled left the battlefield
+    /// this turn", "for each creature that left the battlefield under your
+    /// control this turn").
+    CreatureLeftBattlefield,
 }
 
 /// A number computed from other numbers (CR 107.1).

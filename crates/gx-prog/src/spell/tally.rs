@@ -27,6 +27,10 @@ pub const NONLAND_ENTERED: u16 = 7;
 /// (`gx_state::event::tally::FIRST`), which gx-core's `act` writes beside the
 /// move.
 pub const LEFT_BATTLEFIELD: u16 = 8;
+/// Creatures the seat controlled that left the battlefield this turn, one
+/// each (CR 400.7): the row's second open id, written beside
+/// [`LEFT_BATTLEFIELD`].
+pub const CREATURE_LEFT_BATTLEFIELD: u16 = 9;
 /// A flag on an id `GET_TALLY` and a [`super::cond::TURN_HISTORY`] row read:
 /// the tally summed over every seat of the game, a seat that left included,
 /// in place of the named seat's ("a creature died this turn", CR 700.4).
