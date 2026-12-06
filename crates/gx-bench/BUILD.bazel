@@ -213,7 +213,8 @@ gx_tests(
     shards = {
         "m1_standins": ["a", "b", "c", "d", "e", "f", "g", "h"],
         "real_attached": ["a", "b"],
-        "play_suites": ["a", "b", "c", "d"],
+        "play_evidence": ["a", "b", "c", "d", "e"],
+        "play_suites": ["a", "b", "c", "d", "e"],
         "real_commander": ["a", "b", "c"],
         "standins": ["a", "b", "c", "d", "e", "f", "g"],
         "suite": ["a", "b", "c"],

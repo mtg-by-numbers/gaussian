@@ -115,7 +115,7 @@ fn replay(bundle: &Path, fault: Option<u64>) -> Row {
 }
 
 #[test]
-fn a_forced_panic_leaves_a_bundle_that_replays_to_the_same_site() {
+fn a_forced_panic_leaves_a_bundle_that_replays_to_the_same_site_shard_a() {
     let dir = scratch("panic");
     let rf = run_file(1, 20_000, "[\"0123\"]", "stop_after_cycles = 1");
     let mut o = opts(&dir);
@@ -151,7 +151,7 @@ fn a_forced_panic_leaves_a_bundle_that_replays_to_the_same_site() {
 }
 
 #[test]
-fn a_decision_capped_game_leaves_its_whole_trace_and_replays_to_the_same_hashes() {
+fn a_decision_capped_game_leaves_its_whole_trace_and_replays_to_the_same_hashes_shard_b() {
     let dir = scratch("loop");
     let rf = run_file(1, 200, "[\"0123\"]", "stop_after_cycles = 1");
     let Some(done) = run(&rf, &opts(&dir)) else {
@@ -179,7 +179,7 @@ fn a_decision_capped_game_leaves_its_whole_trace_and_replays_to_the_same_hashes(
 }
 
 #[test]
-fn eight_identical_panics_keep_five_bundles_and_count_all_eight() {
+fn eight_identical_panics_keep_five_bundles_and_count_all_eight_shard_b() {
     let dir = scratch("dedupe");
     let rf = run_file(4, 20_000, "[\"0123\", \"1230\"]", "stop_after_cycles = 1");
     let mut o = opts(&dir);
@@ -199,7 +199,7 @@ fn eight_identical_panics_keep_five_bundles_and_count_all_eight() {
 }
 
 #[test]
-fn the_cursor_advances_and_resumes_across_two_runs() {
+fn the_cursor_advances_and_resumes_across_two_runs_shard_c() {
     let dir = scratch("cursor");
     let rf = run_file(2, 20_000, "[\"0123\"]", "stop_after_cycles = 1");
     let Some(_) = run(&rf, &opts(&dir)) else {
@@ -222,7 +222,7 @@ fn the_cursor_advances_and_resumes_across_two_runs() {
 }
 
 #[test]
-fn a_stop_request_leaves_whole_rows_and_a_cursor_that_resumes_the_block() {
+fn a_stop_request_leaves_whole_rows_and_a_cursor_that_resumes_the_block_shard_d() {
     let dir = scratch("stop");
     let rf = run_file(6, 20_000, "[\"0123\"]", "stop_after_cycles = 1");
     let mut o = opts(&dir);
@@ -256,7 +256,7 @@ fn a_stop_request_leaves_whole_rows_and_a_cursor_that_resumes_the_block() {
 }
 
 #[test]
-fn continuous_mode_refuses_to_start_without_a_soak_dir() {
+fn continuous_mode_refuses_to_start_without_a_soak_dir_shard_a() {
     let rf = run_file(1, 100, "[\"0123\"]", "stop_after_cycles = 1");
     let o = Opts {
         workers: 1,
@@ -270,7 +270,7 @@ fn continuous_mode_refuses_to_start_without_a_soak_dir() {
 }
 
 #[test]
-fn replaying_every_ended_game_finds_no_difference() {
+fn replaying_every_ended_game_finds_no_difference_shard_e() {
     let dir = scratch("replay");
     let text = include_str!("../../../runs/continuous.toml");
     let mut rf = RunFile::parse(Path::new("runs/continuous.toml"), text, play::policies())
@@ -309,7 +309,7 @@ fn panic_bundle(name: &str) -> Option<PathBuf> {
 }
 
 #[test]
-fn a_bundle_holds_the_store_as_a_state_blob_that_decodes() {
+fn a_bundle_holds_the_store_as_a_state_blob_that_decodes_shard_e() {
     use gx_blob::StoreCodec;
     use gx_state::store::n4::Store;
     let Some(b) = panic_bundle("blob") else {
@@ -329,7 +329,7 @@ fn a_bundle_holds_the_store_as_a_state_blob_that_decodes() {
 }
 
 #[test]
-fn decisions_carry_the_chosen_code_beside_the_option_count() {
+fn decisions_carry_the_chosen_code_beside_the_option_count_shard_d() {
     let Some(b) = panic_bundle("chosen") else {
         return;
     };
@@ -358,7 +358,7 @@ fn decisions_carry_the_chosen_code_beside_the_option_count() {
 }
 
 #[test]
-fn the_logged_rows_refold_to_the_recorded_chain_hash() {
+fn the_logged_rows_refold_to_the_recorded_chain_hash_shard_c() {
     let Some(b) = panic_bundle("refold") else {
         return;
     };
@@ -381,7 +381,7 @@ fn the_logged_rows_refold_to_the_recorded_chain_hash() {
 }
 
 #[test]
-fn a_bundles_record_re_applies_to_the_recorded_end_hash() {
+fn a_bundles_record_re_applies_to_the_recorded_end_hash_shard_a() {
     let Some(b) = panic_bundle("reapply") else {
         return;
     };
@@ -400,7 +400,7 @@ fn a_bundles_record_re_applies_to_the_recorded_end_hash() {
 }
 
 #[test]
-fn a_corrupted_record_does_not_re_apply() {
+fn a_corrupted_record_does_not_re_apply_shard_a() {
     use gx_log::replay::Record;
     use gx_state::event::{Event, EventKind};
     use gx_state::store::n4::Store;
